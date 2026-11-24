@@ -109,3 +109,44 @@ fuzz:
 			$(GO) test -run '^$$' -fuzz "^$$target$$" -fuzztime "$(FUZZTIME)" "$$package"; \
 		done; \
 	done
+
+# Everyday commands for a hub installed with systemd (docs/install.md, "Everyday commands").
+HUB_DIR ?= /var/lib/watchet
+HUB_RUN = sudo -u watchet /usr/local/bin/watchet
+# The listen address of the installed unit, drop-in overrides included.
+HUB_HTTP = $$(systemctl cat watchet | sed -n 's/^ExecStart=.*--http=\([^ ]*\).*/\1/p' | tail -1)
+
+.PHONY: hub-help hub-status hub-logs hub-start hub-stop hub-restart hub-health hub-version hub-backup hub-backups
+
+hub-help:
+	@printf '%s\n' \
+		'make hub-status    service state and recent log lines' \
+		'make hub-logs      follow the log (Ctrl-C to stop)' \
+		'make hub-start     start the hub' \
+		'make hub-stop      stop the hub' \
+		'make hub-restart   restart the hub' \
+		'make hub-health    ask the running hub whether it is healthy' \
+		'make hub-version   installed binary version' \
+		'make hub-backup    create a self-backup now' \
+		'make hub-backups   list self-backups'
+
+hub-status:
+	systemctl status watchet --no-pager
+
+hub-logs:
+	journalctl -u watchet -f
+
+hub-start hub-stop hub-restart:
+	sudo systemctl $(@:hub-%=%) watchet
+
+hub-health:
+	sudo -u watchet env WATCHET_HTTP="$(HUB_HTTP)" /usr/local/bin/watchet healthcheck && echo healthy
+
+hub-version:
+	/usr/local/bin/watchet version
+
+hub-backup:
+	$(HUB_RUN) backup create --dir $(HUB_DIR)
+
+hub-backups:
+	$(HUB_RUN) backup list --dir $(HUB_DIR)
