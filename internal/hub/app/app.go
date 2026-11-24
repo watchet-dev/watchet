@@ -25,6 +25,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
 	"github.com/watchet-dev/watchet/internal/hub/secrets"
 	"github.com/watchet-dev/watchet/internal/hub/settings"
+	"github.com/watchet-dev/watchet/internal/hub/setup"
 	"github.com/watchet-dev/watchet/internal/hub/users"
 	"github.com/watchet-dev/watchet/internal/version"
 )
@@ -45,6 +46,9 @@ type App struct {
 
 	startedModules []Module
 	setupRequired  atomic.Bool
+	setup          *setup.Service
+	setupLog       *slog.Logger
+	runtimeOrigins atomic.Pointer[origins]
 }
 
 // Module registers routes and services, then manages its background work.
@@ -115,12 +119,10 @@ func Run(ctx context.Context, args []string, env func(string) (string, bool), en
 	}
 	syscall.Umask(0o077)
 	config.applyMemory(func(n int64) { debug.SetMemoryLimit(n) }, func(n int) { debug.SetGCPercent(n) })
-	log := newLogger(config, out)
-	a := &App{Config: config, Clock: clock.Real(), Log: log}
-	a.Started = a.Clock.Now()
+	a := newApp(config, clock.Real(), out)
 	if err := a.serve(ctx, environ); err != nil {
 		if !errors.Is(err, db.ErrMigrationFailed) {
-			log.Error("hub stopped", "error", err)
+			a.Log.Error("hub stopped", "error", err)
 		}
 		return 1
 	}
@@ -161,7 +163,7 @@ func (a *App) serve(ctx context.Context, environ []string) (err error) {
 
 // StartInProcess starts the hub services with a caller-owned listener and clock.
 func StartInProcess(ctx context.Context, cfg Config, c clock.Clock, out io.Writer, modules ...Module) (*App, error) {
-	a := &App{Config: cfg, Clock: c, Log: newLogger(cfg, out), Started: c.Now()}
+	a := newApp(cfg, c, out)
 	if err := a.start(ctx, ctx, nil, append(Modules(), modules...)); err != nil {
 		return nil, err
 	}
@@ -205,6 +207,7 @@ func (a *App) start(ctx, background context.Context, environ []string, modules [
 	}
 	a.Auth.Start(background)
 	a.Jobs.Start(background)
+	a.setup.Start(a.setupRequired.Load())
 	return nil
 }
 
@@ -311,5 +314,15 @@ func lockDir(dir string) (*os.File, error) {
 }
 
 func (a *App) origins() (public, machine string) {
+	if current := a.runtimeOrigins.Load(); current != nil {
+		return current.public, current.machine
+	}
 	return a.Config.PublicURL, a.Config.MachineURL
+}
+
+type origins struct{ public, machine string }
+
+func (a *App) completeSetup(public, machine string) {
+	a.runtimeOrigins.Store(&origins{public: public, machine: machine})
+	a.setupRequired.Store(false)
 }

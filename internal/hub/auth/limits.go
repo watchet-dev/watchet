@@ -31,7 +31,12 @@ func newLimits(c clock.Clock) limits {
 	}
 }
 
-func pairKey(email string, ip netip.Addr) string { return email + "\x00" + ratelimit.IPKey(ip) }
+func emailKey(email string) string {
+	hash := TokenHash(email)
+	return string(hash[:])
+}
+
+func pairKey(email string, ip netip.Addr) string { return emailKey(email) + ratelimit.IPKey(ip) }
 
 func (l *limits) login(ctx context.Context, email string, ip netip.Addr) (func(), error) {
 	pairOK, pairWait := l.pair.Check(pairKey(email, ip))
@@ -39,7 +44,7 @@ func (l *limits) login(ctx context.Context, email string, ip netip.Addr) (func()
 	if !pairOK || !ipOK {
 		return nil, RateLimited{max(pairWait, ipWait)}
 	}
-	if ok, _ := l.email.Check(email); ok {
+	if ok, _ := l.email.Check(emailKey(email)); ok {
 		return func() {}, nil
 	}
 	select {
@@ -58,7 +63,7 @@ func (l *limits) login(ctx context.Context, email string, ip netip.Addr) (func()
 func (l *limits) loginFailure(email string, ip netip.Addr) {
 	l.pair.Charge(pairKey(email, ip))
 	l.ip.Charge(ratelimit.IPKey(ip))
-	l.email.Charge(email)
+	l.email.Charge(emailKey(email))
 }
 
 func (l *limits) loginSuccess(email string, ip netip.Addr) { l.pair.Reset(pairKey(email, ip)) }

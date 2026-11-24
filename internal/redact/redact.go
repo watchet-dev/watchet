@@ -2,6 +2,7 @@
 package redact
 
 import (
+	"encoding/json"
 	"net/url"
 	"regexp"
 	"slices"
@@ -23,6 +24,13 @@ func Secret(values ...string) {
 	for _, value := range values {
 		if len(value) >= 8 && !slices.Contains(secrets.values, value) {
 			secrets.values = append(secrets.values, value)
+			// Audit metadata passes through String after JSON encoding.
+			if jsonValue, err := json.Marshal(value); err == nil {
+				escaped := string(jsonValue[1 : len(jsonValue)-1])
+				if !slices.Contains(secrets.values, escaped) {
+					secrets.values = append(secrets.values, escaped)
+				}
+			}
 		}
 	}
 	slices.SortFunc(secrets.values, func(a, b string) int { return len(b) - len(a) })

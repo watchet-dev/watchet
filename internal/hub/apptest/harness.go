@@ -28,6 +28,7 @@ type Hub struct {
 	logs    logBuffer
 	env     map[string]string
 	modules []app.Module
+	setup   bool
 }
 
 type logBuffer struct {
@@ -79,10 +80,14 @@ func New(t *testing.T, opts ...Option) *Hub {
 	})
 	h.env["WATCHET_PUBLIC_URL"] = h.URL()
 	h.env["WATCHET_DATA_DIR"] = h.dir
+	h.env["WATCHET_METRICS_TOKEN"] = fixtureMetricsToken
 	for _, opt := range opts {
 		opt(h)
 	}
 	h.start()
+	if h.setup {
+		h.completeSetup()
+	}
 	return h
 }
 
@@ -168,8 +173,10 @@ func (h *Hub) Read(t *testing.T, query string, args ...any) []map[string]any {
 
 // Client holds a test browser's independent cookie jar.
 type Client struct {
-	hub  *Hub
-	http *http.Client
+	hub      *Hub
+	http     *http.Client
+	password string
+	bearer   string
 }
 
 // Anon returns a fresh client without cookies.
@@ -185,16 +192,16 @@ func (h *Hub) Anon() *Client {
 }
 
 // ReqOption adjusts a test HTTP request.
-type ReqOption func(*http.Request)
+type ReqOption func(*Client, *http.Request)
 
 // Header sets one HTTP request header.
 func Header(key, value string) ReqOption {
-	return func(r *http.Request) { r.Header.Set(key, value) }
+	return func(_ *Client, r *http.Request) { r.Header.Set(key, value) }
 }
 
 // CrossOrigin makes the request originate outside the hub.
 func CrossOrigin() ReqOption {
-	return func(r *http.Request) {
+	return func(_ *Client, r *http.Request) {
 		r.Header.Set("Sec-Fetch-Site", "cross-site")
 		r.Header.Set("Origin", "https://evil.example")
 	}
@@ -205,6 +212,10 @@ func FromIP(ip string) ReqOption { return Header("X-Forwarded-For", ip) }
 
 // Do makes a JSON request with a same-origin header by default.
 func (c *Client) Do(method, path string, body any, opts ...ReqOption) *Response {
+	return c.do(c.hub.t.Context(), method, path, body, opts...)
+}
+
+func (c *Client) do(ctx context.Context, method, path string, body any, opts ...ReqOption) *Response {
 	h := c.hub
 	h.t.Helper()
 	var payload io.Reader
@@ -215,16 +226,19 @@ func (c *Client) Do(method, path string, body any, opts ...ReqOption) *Response 
 		}
 		payload = bytes.NewReader(data)
 	}
-	req, err := http.NewRequestWithContext(h.t.Context(), method, h.URL()+path, payload)
+	req, err := http.NewRequestWithContext(ctx, method, h.URL()+path, payload)
 	if err != nil {
 		h.t.Fatal(err)
 	}
 	req.Header.Set("Origin", h.URL())
+	if c.bearer != "" {
+		req.Header.Set("Authorization", "Bearer "+c.bearer)
+	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
 	for _, opt := range opts {
-		opt(req)
+		opt(c, req)
 	}
 	res, err := c.http.Do(req)
 	if err != nil {

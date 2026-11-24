@@ -14,7 +14,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
+	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/redact"
 )
 
@@ -266,6 +268,29 @@ func newLogger(c Config, out io.Writer) *slog.Logger {
 		handler = slog.NewJSONHandler(out, opts)
 	}
 	return slog.New(redact.NewHandler(handler))
+}
+
+type logOutput struct {
+	mu  sync.Mutex
+	out io.Writer
+}
+
+func (o *logOutput) Write(data []byte) (int, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.out.Write(data)
+}
+
+func newApp(cfg Config, c clock.Clock, out io.Writer) *App {
+	writer := &logOutput{out: out}
+	log := newLogger(cfg, writer)
+	setupLog := log
+	if cfg.LogLevel == "warn" || cfg.LogLevel == "error" {
+		setupConfig := cfg
+		setupConfig.LogLevel = "info"
+		setupLog = newLogger(setupConfig, writer)
+	}
+	return &App{Config: cfg, Clock: c, Log: log, setupLog: setupLog, Started: c.Now()}
 }
 
 func (c Config) logEffective(log *slog.Logger, environ []string) {

@@ -105,3 +105,22 @@ func (s *Service) enqueueTouch(ctx context.Context, session Session, now time.Ti
 		complete(err)
 	}
 }
+
+// Revoke invalidates one active session and removes its confirmations on commit.
+func (s *Service) Revoke(ctx context.Context, tx *db.Tx, userID, id string) error {
+	if err := RevokeSession(ctx, tx, userID, id); err != nil {
+		return err
+	}
+	tx.AfterCommit(func() { s.DiscardConfirmations(userID, id) })
+	return nil
+}
+
+// RevokeAll invalidates a user's sessions other than an optional current session.
+func (s *Service) RevokeAll(ctx context.Context, tx *db.Tx, userID, except string) (int64, error) {
+	n, err := revokeSessions(ctx, tx, userID, except)
+	if err != nil {
+		return 0, err
+	}
+	tx.AfterCommit(func() { s.discardConfirmations(userID, func(id string) bool { return id != except }) })
+	return n, nil
+}

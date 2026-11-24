@@ -71,12 +71,16 @@ func (s *Service) ConsumeConfirm(token string, binding Confirmation) error {
 
 // DiscardConfirmations removes a user's tokens, limited to one session when supplied.
 func (s *Service) DiscardConfirmations(userID, sessionID string) {
+	s.discardConfirmations(userID, func(id string) bool { return sessionID == "" || id == sessionID })
+}
+
+func (s *Service) discardConfirmations(userID string, matches func(string) bool) {
 	c := &s.confirms
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for _, e := range c.byHash {
 		binding := e.Value.(confirmation).binding
-		if binding.UserID == userID && (sessionID == "" || binding.SessionID == sessionID) {
+		if binding.UserID == userID && matches(binding.SessionID) {
 			c.remove(e)
 		}
 	}

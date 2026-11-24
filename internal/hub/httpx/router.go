@@ -14,6 +14,7 @@ import (
 
 	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/access"
+	"github.com/watchet-dev/watchet/internal/hub/auth"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/redact"
 )
@@ -420,8 +421,14 @@ func apiHeaders(h http.Header, secure bool) {
 func (r *Router) render(w http.ResponseWriter, req *http.Request, err error) {
 	var e *Error
 	var fault *access.Fault
-	if errors.As(err, &fault) {
+	var limited auth.RateLimited
+	switch {
+	case errors.As(err, &fault):
 		err = &Error{Status: fault.Status, Code: fault.Code, Message: fault.Message}
+	case errors.As(err, &limited):
+		err = &Error{Status: 429, Code: "rate_limited", Message: "too many attempts", RetryAfter: limited.RetryAfter}
+	case errors.Is(err, db.ErrBusy):
+		err = &Error{Status: 503, Code: "busy", Message: "try again shortly"}
 	}
 	id := RequestID(req.Context())
 	if !errors.As(err, &e) || e == nil || e.Status >= 500 && e.Status != http.StatusServiceUnavailable {

@@ -112,34 +112,44 @@ func unsupportedMedia() *Error {
 // Decode accepts one validated JSON object.
 func Decode[T interface{ Validate() FieldErrors }](r *http.Request) (T, error) {
 	var value T
+	err := decode(r, &value, func() FieldErrors { return value.Validate() })
+	return value, err
+}
+
+// DecodeInto validates a request using a destination with preset validation dependencies.
+func DecodeInto(r *http.Request, value interface{ Validate() FieldErrors }) error {
+	return decode(r, value, value.Validate)
+}
+
+func decode(r *http.Request, value any, validate func() FieldErrors) error {
 	if r.Body == nil {
-		return value, badRequest()
+		return badRequest()
 	}
 	data, err := io.ReadAll(r.Body)
 	if err != nil {
 		var limit *http.MaxBytesError
 		if errors.As(err, &limit) {
-			return value, tooLarge()
+			return tooLarge()
 		}
-		return value, badRequest()
+		return badRequest()
 	}
 	data = bytes.TrimSpace(data)
 	if len(data) == 0 || data[0] != '{' || !json.Valid(data) {
-		return value, badRequest()
+		return badRequest()
 	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&value); err != nil {
+	if err := decoder.Decode(value); err != nil {
 		var wrongType *json.UnmarshalTypeError
 		if errors.As(err, &wrongType) && wrongType.Field != "" {
-			return value, &Error{Status: 400, Code: "validation", Message: "invalid fields", Fields: FieldErrors{
+			return &Error{Status: 400, Code: "validation", Message: "invalid fields", Fields: FieldErrors{
 				wrongType.Field: {Code: "invalid", Message: "invalid JSON type"},
 			}}
 		}
-		return value, badRequest()
+		return badRequest()
 	}
-	if fields := value.Validate(); len(fields) > 0 {
-		return value, &Error{Status: 400, Code: "validation", Message: "invalid fields", Fields: fields}
+	if fields := validate(); len(fields) > 0 {
+		return &Error{Status: 400, Code: "validation", Message: "invalid fields", Fields: fields}
 	}
-	return value, nil
+	return nil
 }

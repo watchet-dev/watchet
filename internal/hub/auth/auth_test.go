@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -384,5 +385,92 @@ func TestVerifyCurrentThrottlesBySession(t *testing.T) {
 	var limited RateLimited
 	if _, err := s.VerifyCurrent(t.Context(), session, "wrong", s.dummy); !errors.As(err, &limited) || limited.RetryAfter != 3*time.Minute {
 		t.Fatalf("limiter: %v", err)
+	}
+}
+
+func TestS0_AUTH_16_RefusedSignInDoesNotHash(t *testing.T) {
+	t.Parallel()
+	var calls int
+	s, d, _ := authFixture(t, func(_ context.Context, password string, _ []byte, _ parameters) ([]byte, error) {
+		calls++
+		hash := TokenHash(password)
+		return hash[:], nil
+	})
+	hash, err := s.HashPassword(t.Context(), fixturePassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	addUser(t, d, hash)
+	addr := netip.MustParseAddr("192.0.2.9")
+	attempt := func(email, password string) error {
+		_, _, _, err := s.SignIn(t.Context(), email, password, addr, "", nil)
+		return err
+	}
+	for range 4 {
+		if err := attempt("user@test.local", "wrong"); !errors.Is(err, ErrInvalidCredentials) {
+			t.Fatal(err)
+		}
+	}
+	if err := attempt("user@test.local", fixturePassword); err != nil {
+		t.Fatal(err)
+	}
+	for range 5 {
+		if err := attempt("user@test.local", "wrong"); !errors.Is(err, ErrInvalidCredentials) {
+			t.Fatal(err)
+		}
+	}
+	before := calls
+	var limited RateLimited
+	if err := attempt("user@test.local", fixturePassword); !errors.As(err, &limited) || calls != before {
+		t.Fatal("per-pair refusal hashed a password")
+	}
+	for i := range 11 {
+		if err := attempt(fmt.Sprintf("other%d@test.local", i), "wrong"); !errors.Is(err, ErrInvalidCredentials) {
+			t.Fatal(err)
+		}
+	}
+	before = calls
+	if err := attempt("one-more@test.local", "wrong"); !errors.As(err, &limited) || calls != before {
+		t.Fatal("IP refusal hashed a password")
+	}
+}
+
+func TestS0_AUTH_14_EmailDelayCapacity(t *testing.T) {
+	t.Parallel()
+	f := clock.NewFake(time.Unix(0, 0))
+	l := newLimits(f)
+	email := "user@test.local"
+	for i := range 10 {
+		l.loginFailure(email, netip.AddrFrom4([4]byte{192, 0, 2, byte(i + 1)}))
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	ip := netip.MustParseAddr("192.0.2.200")
+	results := make(chan error, 32)
+	for range cap(results) {
+		go func() {
+			release, err := l.login(ctx, email, ip)
+			if err == nil {
+				release()
+			}
+			results <- err
+		}()
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for f.Waiters() != cap(results) {
+		if time.Now().After(deadline) {
+			t.Fatal("delayed attempts did not fill the limit")
+		}
+		runtime.Gosched()
+	}
+	var limited RateLimited
+	if _, err := l.login(ctx, email, ip); !errors.As(err, &limited) || limited.RetryAfter != 2*time.Second {
+		t.Fatal("overflow did not report rate limit")
+	}
+	f.Advance(2 * time.Second)
+	for range cap(results) {
+		if err := <-results; err != nil {
+			t.Fatal(err)
+		}
 	}
 }

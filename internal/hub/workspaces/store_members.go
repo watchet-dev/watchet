@@ -2,6 +2,7 @@ package workspaces
 
 import (
 	"context"
+	"errors"
 
 	"github.com/watchet-dev/watchet/internal/hub/db"
 )
@@ -44,4 +45,31 @@ func RemoveMember(ctx context.Context, tx *db.Tx, workspaceID, userID string) er
 	return rowError(tx.QueryRowContext(ctx, `
 		DELETE FROM workspace_members WHERE workspace_id = ? AND user_id = ? RETURNING user_id`,
 		workspaceID, userID).Scan(new(string)))
+}
+
+// Memberships returns a user's visible workspace memberships in name order.
+func Memberships(ctx context.Context, q db.Querier, userID string) (items []Membership, err error) {
+	rows, err := q.QueryContext(ctx, `
+		SELECT w.id, w.slug, w.name, w.status, m.role
+		FROM workspace_members m JOIN workspaces w ON w.id = m.workspace_id
+		WHERE m.user_id = ? AND w.status <> 'deleted'
+		ORDER BY w.name, w.id`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	for rows.Next() {
+		var item Membership
+		if err := rows.Scan(&item.ID, &item.Slug, &item.Name, &item.Status, &item.Role); err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
+// Membership identifies a workspace and the user's role in it.
+type Membership struct {
+	ID, Slug, Name, Role string
+	Status               Status
 }

@@ -1,0 +1,245 @@
+package account
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/watchet-dev/watchet/internal/clock"
+	"github.com/watchet-dev/watchet/internal/hub/access"
+	"github.com/watchet-dev/watchet/internal/hub/auth"
+	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/httpx"
+	"github.com/watchet-dev/watchet/internal/hub/users"
+)
+
+const prefix = "/api/watchet"
+
+// Routes holds the dependencies for account handlers.
+type Routes struct {
+	Auth    *auth.Service
+	Access  *access.Service
+	DB      *db.DB
+	Clock   clock.Clock
+	Origins func() (string, string)
+}
+
+// Register adds the Stage 0 account and authentication routes.
+func (a Routes) Register(r *httpx.Router) {
+	r.Handle("POST "+prefix+"/auth/login", access.Public, a.login)
+	r.Handle("POST "+prefix+"/auth/logout", access.Session, a.logout)
+	r.Handle("POST "+prefix+"/auth/logout-all", access.Session, a.logoutAll)
+	r.Handle("GET "+prefix+"/auth/sessions", access.Session, a.sessions)
+	r.Handle("DELETE "+prefix+"/auth/sessions/{id}", access.Session, a.revoke)
+	r.Handle("POST "+prefix+"/auth/confirm", access.Session, a.confirm)
+	r.Handle("GET "+prefix+"/me", access.Session, a.me)
+	r.Handle("PATCH "+prefix+"/account", access.Session, a.update)
+	r.Handle("POST "+prefix+"/account/password", access.Session, a.password)
+}
+
+type loginBody struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+
+func (loginBody) Validate() httpx.FieldErrors { return nil }
+
+func (a Routes) login(w http.ResponseWriter, r *http.Request) error {
+	req, err := httpx.Decode[loginBody](r)
+	if err != nil {
+		return err
+	}
+	ctx := r.Context()
+	public, machine := a.Origins()
+	var view Me
+	_, session, token, err := a.Auth.SignIn(ctx, req.Email, req.Password, httpx.ClientIP(ctx), r.UserAgent(),
+		func(ctx context.Context, tx *db.Tx, session auth.Session) error {
+			u, err := users.ByID(ctx, tx, session.UserID)
+			if err != nil {
+				return err
+			}
+			view, err = ReadMe(ctx, tx, u, session, public, machine)
+			if err != nil {
+				return err
+			}
+			return access.Audit(ctx, tx, access.Entry{Actor: session.UserID, Action: "auth.login", TargetType: "session", TargetID: session.ID})
+		})
+	if errors.Is(err, auth.ErrInvalidCredentials) {
+		return &httpx.Error{Status: 400, Code: "invalid_credentials", Message: "invalid email or password"}
+	}
+	if err != nil {
+		return err
+	}
+	auth.WriteCookie(w, strings.HasPrefix(public, "https://"), token, time.UnixMilli(session.ExpiresMS).Sub(a.Clock.Now()))
+	return httpx.JSON(w, http.StatusOK, view)
+}
+
+func (a Routes) me(w http.ResponseWriter, r *http.Request) error {
+	ctx := r.Context()
+	u, _ := access.UserFrom(ctx)
+	session, _ := access.SessionFrom(ctx)
+	public, machine := a.Origins()
+	view, err := ReadMe(ctx, a.DB.Reader(), u, session, public, machine)
+	if err != nil {
+		return err
+	}
+	return httpx.JSON(w, http.StatusOK, view)
+}
+
+func (a Routes) clearCookie(w http.ResponseWriter) {
+	public, _ := a.Origins()
+	auth.WriteCookie(w, strings.HasPrefix(public, "https://"), "", 0)
+}
+
+func (a Routes) logout(w http.ResponseWriter, r *http.Request) error {
+	ctx := r.Context()
+	if err := a.DB.Write(ctx, func(tx *db.Tx) error {
+		u, session, err := access.RequireSession(ctx, tx)
+		if err != nil {
+			return err
+		}
+		return a.Auth.Revoke(ctx, tx, u.ID, session.ID)
+	}); err != nil {
+		return err
+	}
+	a.clearCookie(w)
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+type revokedMeta struct {
+	Revoked int64 `json:"sessions_revoked"`
+}
+
+func (a Routes) logoutAll(w http.ResponseWriter, r *http.Request) error {
+	ctx := r.Context()
+	if err := a.DB.Write(ctx, func(tx *db.Tx) error {
+		u, _, err := access.RequireSession(ctx, tx)
+		if err != nil {
+			return err
+		}
+		n, err := a.Auth.RevokeAll(ctx, tx, u.ID, "")
+		if err != nil {
+			return err
+		}
+		return access.Audit(ctx, tx, access.Entry{Action: "auth.logout_all", TargetType: "user", TargetID: u.ID, Meta: revokedMeta{n}})
+	}); err != nil {
+		return err
+	}
+	a.clearCookie(w)
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+type sessionItem struct {
+	ID         string `json:"id"`
+	CreatedMS  int64  `json:"created_ms"`
+	LastSeenMS int64  `json:"last_seen_ms"`
+	IP         string `json:"ip"`
+	UserAgent  string `json:"user_agent"`
+	Current    bool   `json:"current"`
+}
+
+func (a Routes) sessions(w http.ResponseWriter, r *http.Request) error {
+	ctx := r.Context()
+	session, _ := access.SessionFrom(ctx)
+	active, err := auth.ActiveSessions(ctx, a.DB.Reader(), session.UserID, a.Clock.Now())
+	if err != nil {
+		return err
+	}
+	items := make([]sessionItem, 0, len(active))
+	for _, s := range active {
+		items = append(items, sessionItem{ID: s.ID, CreatedMS: s.CreatedMS, LastSeenMS: s.LastSeenMS, IP: s.IP, UserAgent: s.UserAgent, Current: s.ID == session.ID})
+	}
+	return httpx.JSON(w, http.StatusOK, struct {
+		Items []sessionItem `json:"items"`
+	}{items})
+}
+
+func (a Routes) revoke(w http.ResponseWriter, r *http.Request) error {
+	ctx, id := r.Context(), r.PathValue("id")
+	var current bool
+	if err := a.DB.Write(ctx, func(tx *db.Tx) error {
+		u, session, err := access.RequireSession(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if err := a.Auth.Revoke(ctx, tx, u.ID, id); err != nil {
+			return err
+		}
+		current = id == session.ID
+		return access.Audit(ctx, tx, access.Entry{Action: "session.revoke", TargetType: "session", TargetID: id})
+	}); err != nil {
+		if errors.Is(err, db.ErrNotFound) {
+			return &httpx.Error{Status: 404, Code: "not_found", Message: "not found"}
+		}
+		return err
+	}
+	if current {
+		a.clearCookie(w)
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+type confirmBody struct {
+	Password string `json:"password"`
+	Action   string `json:"action"`
+	Target   string `json:"target"`
+	allowed  func(string) bool
+}
+
+func (req *confirmBody) Validate() httpx.FieldErrors {
+	fields := make(httpx.FieldErrors)
+	if len(req.Target) == 0 || len(req.Target) > 128 {
+		fields["target"] = httpx.FieldError{Code: "invalid", Message: "target must have 1 to 128 bytes"}
+	}
+	if !req.allowed(req.Action) {
+		fields["action"] = httpx.FieldError{Code: "not_allowed", Message: "action does not accept confirmation"}
+	}
+	return fields
+}
+
+func invalidPassword() *httpx.Error {
+	return &httpx.Error{Status: 403, Code: "password_invalid", Message: "invalid password"}
+}
+
+func (a Routes) confirm(w http.ResponseWriter, r *http.Request) error {
+	req := confirmBody{allowed: a.Access.NeedsConfirm}
+	if err := httpx.DecodeInto(r, &req); err != nil {
+		return err
+	}
+	ctx := r.Context()
+	u, _ := access.UserFrom(ctx)
+	session, _ := access.SessionFrom(ctx)
+	valid, err := a.Auth.VerifyCurrent(ctx, session, req.Password, u.PasswordHash)
+	if err != nil {
+		return err
+	}
+	if !valid {
+		return invalidPassword()
+	}
+	var token string
+	var expires int64
+	if err := a.DB.Write(ctx, func(tx *db.Tx) error {
+		current, _, err := access.RequireSession(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if !auth.SamePasswordHash(current.PasswordHash, u.PasswordHash) {
+			return invalidPassword()
+		}
+		tx.AfterCommit(func() {
+			token, expires = a.Auth.IssueConfirm(auth.Confirmation{SessionID: session.ID, UserID: u.ID, Action: req.Action, Target: req.Target})
+		})
+		return nil
+	}); err != nil {
+		return err
+	}
+	return httpx.JSON(w, http.StatusOK, struct {
+		Token  string `json:"confirm_token"`
+		Expiry int64  `json:"expires_ms"`
+	}{token, expires})
+}

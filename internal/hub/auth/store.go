@@ -54,7 +54,7 @@ func SessionByID(ctx context.Context, q db.Querier, userID, id string) (Session,
 	return scanSession(q.QueryRowContext(ctx, selectSession+" WHERE user_id = ? AND id = ?", userID, id))
 }
 
-func scanSession(row *sql.Row) (Session, error) {
+func scanSession(row interface{ Scan(...any) error }) (Session, error) {
 	var s Session
 	err := row.Scan(&s.ID, &s.UserID, &s.IP, &s.UserAgent, &s.CreatedMS, &s.LastSeenMS, &s.IdleExpiresMS, &s.ExpiresMS, &s.RevokedMS)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -132,4 +132,34 @@ func trimSessions(ctx context.Context, tx *db.Tx, userID, currentID string) (ids
 		ids = append(ids, id)
 	}
 	return ids, rows.Err()
+}
+
+// ActiveSessions returns the caller's active sessions in activity order.
+func ActiveSessions(ctx context.Context, q db.Querier, userID string, now time.Time) (items []Session, err error) {
+	at := now.UnixMilli()
+	rows, err := q.QueryContext(ctx, selectSession+`
+		WHERE user_id = ? AND revoked_ms IS NULL AND idle_expires_ms > ? AND expires_ms > ?
+		ORDER BY last_seen_ms DESC, id DESC`, userID, at, at)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	for rows.Next() {
+		s, err := scanSession(rows)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, s)
+	}
+	return items, rows.Err()
+}
+
+func revokeSessions(ctx context.Context, tx *db.Tx, userID, except string) (int64, error) {
+	result, err := tx.ExecContext(ctx, `
+		UPDATE sessions SET revoked_ms = ? WHERE user_id = ? AND id <> ? AND revoked_ms IS NULL`,
+		tx.Now().UnixMilli(), userID, except)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
