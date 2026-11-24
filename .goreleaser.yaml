@@ -73,7 +73,8 @@ dockers_v2:
       org.opencontainers.image.version: '{{ .Version }}'
 
 docker_signs:
-  - cmd: cosign
+  - artifacts: all
+    cmd: cosign
     args: [sign, '--yes', '${artifact}@${digest}']
 
 changelog:

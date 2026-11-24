@@ -14,7 +14,7 @@ NR == 1 { next }
     if ($3 > 0) covered[$1] = 1
 }
 function gate(pkg, minimum,    score) {
-    if (!(pkg in total)) return
+    if (!(pkg in total)) { printf "%s missing from the coverage profile\n", pkg; failed = 1; return }
     score = 100 * hit[pkg] / total[pkg]
     printf "%s %.2f%% (minimum %d%%)\n", pkg, score, minimum
     if (score < minimum) failed = 1
