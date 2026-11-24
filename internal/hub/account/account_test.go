@@ -321,14 +321,17 @@ func TestS0_AUTH_14_S0_AUTH_15_S0_AUTH_16_LoginThrottles(t *testing.T) {
 		want(t, anon.Do("POST", root+"auth/login", bad(apptest.AdminEmail), apptest.FromIP(fmt.Sprintf("192.0.2.%d", i+10))), 400, "invalid_credentials")
 	}
 	result := make(chan *apptest.Response, 1)
-	before := h.Clock().Waiters()
 	go func() {
 		result <- anon.Do("POST", root+"auth/login", map[string]any{"email": apptest.AdminEmail, "password": apptest.Password}, apptest.FromIP("192.0.2.30"))
 	}()
-	for h.Clock().Waiters() < before+2 {
+	// Wait for the 2 s throttle delay itself: counting all timers raced with earlier requests' deadlines.
+	giveUp := time.After(15 * time.Second)
+	for h.Clock().WaitersIn(2*time.Second) == 0 {
 		select {
 		case <-result:
 			t.Fatal("login completed without scheduling the delay")
+		case <-giveUp:
+			t.Fatal("the login never scheduled the 2 s delay")
 		default:
 		}
 		runtime.Gosched()

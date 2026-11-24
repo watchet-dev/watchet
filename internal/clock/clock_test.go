@@ -26,6 +26,9 @@ func TestS0_CLK_1_AdvanceAndDrop(t *testing.T) {
 	assertTime(t, late.C(), start.Add(3*time.Second))
 	f.Advance(2 * time.Second)
 	assertTime(t, tick.C(), start.Add(12*time.Second))
+	if f.WaitersIn(2*time.Second) != 1 || f.WaitersIn(time.Second) != 0 {
+		t.Fatalf("waiters due in 1 s = %d, in 2 s = %d", f.WaitersIn(time.Second), f.WaitersIn(2*time.Second))
+	}
 	if f.Now().Location() != time.UTC || f.Waiters() != 1 {
 		t.Fatalf("now = %v, waiters = %d", f.Now(), f.Waiters())
 	}

@@ -34,6 +34,19 @@ func (f *Fake) Waiters() int {
 	return len(f.waiting)
 }
 
+// WaitersIn returns the number of scheduled timers, tickers and sleeps due exactly d from now.
+func (f *Fake) WaitersIn(d time.Duration) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	n := 0
+	for timer := range f.waiting {
+		if timer.deadline.Equal(f.now.Add(d)) {
+			n++
+		}
+	}
+	return n
+}
+
 // Advance moves time forward and triggers due work.
 func (f *Fake) Advance(d time.Duration) {
 	f.mu.Lock()
