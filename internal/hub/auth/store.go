@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/users"
 )
 
 const (
@@ -64,13 +65,17 @@ func scanSession(row *sql.Row) (Session, error) {
 
 // TouchSession records activity while the session is still valid.
 func TouchSession(ctx context.Context, tx *db.Tx, userID, id string) error {
-	now := tx.Now()
+	return touchSession(ctx, tx, userID, id, tx.Now())
+}
+
+func touchSession(ctx context.Context, tx *db.Tx, userID, id string, at time.Time) error {
+	now := tx.Now().UnixMilli()
+	idle := at.Add(sessionIdle).UnixMilli()
 	return sessionChanged(tx.QueryRowContext(ctx, `
-		UPDATE sessions SET last_seen_ms = ?, idle_expires_ms = CASE WHEN expires_ms < ? THEN expires_ms ELSE ? END
+		UPDATE sessions SET last_seen_ms = ?, idle_expires_ms = min(expires_ms, ?)
 		WHERE user_id = ? AND id = ? AND revoked_ms IS NULL AND idle_expires_ms > ? AND expires_ms > ?
-		RETURNING id`,
-		now.UnixMilli(), now.Add(sessionIdle).UnixMilli(), now.Add(sessionIdle).UnixMilli(),
-		userID, id, now.UnixMilli(), now.UnixMilli()))
+			AND last_seen_ms <= ?
+		RETURNING id`, at.UnixMilli(), idle, userID, id, now, now, at.UnixMilli()))
 }
 
 // RevokeSession revokes an active session belonging to userID.
@@ -88,4 +93,43 @@ func sessionChanged(row *sql.Row) error {
 		return db.ErrNotFound
 	}
 	return err
+}
+
+func activeByToken(ctx context.Context, q db.Querier, hash [32]byte, at int64) (Session, users.User, error) {
+	var s Session
+	var u users.User
+	err := q.QueryRowContext(ctx, `
+		SELECT s.id, s.user_id, s.ip, s.user_agent, s.created_ms, s.last_seen_ms, s.idle_expires_ms, s.expires_ms,
+			u.email, u.password_hash, u.name, u.tz, u.lang, u.is_admin, u.created, u.updated
+		FROM sessions s JOIN users u ON u.id = s.user_id
+		WHERE s.token_hash = ? AND s.revoked_ms IS NULL AND s.idle_expires_ms > ? AND s.expires_ms > ? AND u.disabled = 0`,
+		hash[:], at, at).Scan(&s.ID, &s.UserID, &s.IP, &s.UserAgent, &s.CreatedMS, &s.LastSeenMS, &s.IdleExpiresMS, &s.ExpiresMS,
+		&u.Email, &u.PasswordHash, &u.Name, &u.TZ, &u.Lang, &u.IsAdmin, &u.Created, &u.Updated)
+	u.ID = s.UserID
+	if errors.Is(err, sql.ErrNoRows) {
+		err = db.ErrNotFound
+	}
+	return s, u, err
+}
+
+func trimSessions(ctx context.Context, tx *db.Tx, userID, currentID string) (ids []string, err error) {
+	now := tx.Now().UnixMilli()
+	rows, err := tx.QueryContext(ctx, `
+		UPDATE sessions SET revoked_ms = ? WHERE id IN (
+			SELECT id FROM sessions WHERE user_id = ? AND id <> ? AND revoked_ms IS NULL
+				AND idle_expires_ms > ? AND expires_ms > ?
+			ORDER BY last_seen_ms DESC, id DESC LIMIT -1 OFFSET 49
+		) RETURNING id`, now, userID, currentID, now, now)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
 }
