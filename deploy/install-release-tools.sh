@@ -4,8 +4,8 @@ set -eu
 
 destination=$1
 case $(uname -m) in
-	x86_64) arch=amd64 ;;
-	aarch64) arch=arm64 ;;
+	x86_64) arch=amd64 goreleaser_arch=x86_64 ;;
+	aarch64) arch=arm64 goreleaser_arch=arm64 ;;
 	*) echo "unsupported release runner architecture" >&2; exit 1 ;;
 esac
 
@@ -22,8 +22,8 @@ download() {
 	awk -v asset="$asset" '$2 == asset || $2 == "*" asset' "$checksums" | sha256sum --check -
 }
 
-download https://github.com/goreleaser/goreleaser/releases/download/v2.13.3 "goreleaser_Linux_$arch.tar.gz" checksums.txt
-tar -xzf "goreleaser_Linux_$arch.tar.gz" goreleaser
+download https://github.com/goreleaser/goreleaser/releases/download/v2.13.3 "goreleaser_Linux_$goreleaser_arch.tar.gz" checksums.txt
+tar -xzf "goreleaser_Linux_$goreleaser_arch.tar.gz" goreleaser
 install -m 0755 goreleaser "$destination/goreleaser"
 
 syft=1.40.1
