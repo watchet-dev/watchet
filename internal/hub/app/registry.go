@@ -6,12 +6,15 @@ import (
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/hub/access"
+	"github.com/watchet-dev/watchet/internal/hub/agentdist"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
+	"github.com/watchet-dev/watchet/internal/hub/webui"
+	"github.com/watchet-dev/watchet/web"
 )
 
 // Modules returns Stage 0 modules in registration order.
-func Modules() []Module { return []Module{&healthModule{}} }
+func Modules() []Module { return []Module{&healthModule{}, servingModule{}} }
 
 type healthModule struct {
 	app     *App
@@ -53,3 +56,23 @@ func (m *healthModule) diskStatus(context.Context) error {
 	defer m.mu.RUnlock()
 	return m.diskErr
 }
+
+type servingModule struct{}
+
+func (servingModule) Name() string { return "serving" }
+
+func (servingModule) Register(a *App, r *httpx.Router) error {
+	ui, err := webui.New(web.Build)
+	if err != nil {
+		return err
+	}
+	agentdist.Register(r)
+	ui.Register(r, func() string {
+		public, _ := a.origins()
+		return public
+	})
+	return nil
+}
+
+func (servingModule) Start(context.Context) error { return nil }
+func (servingModule) Stop(context.Context) error  { return nil }

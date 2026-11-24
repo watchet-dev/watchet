@@ -50,9 +50,19 @@ verify: lint test
 	$(MAKE) fuzz FUZZTIME=5s VERIFYING=1
 	$(MAKE) size VERIFYING=1
 
-agents build-all size:
-	@echo 'pending WP-14'
-	@test '$(VERIFYING)' != 1
+agents:
+	@sh tools/agents.sh "$(GO)" "$(LDFLAGS)"
+
+build-all: agents
+	$(MAKE) web
+	mkdir -p dist
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(GO) build -tags agents -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet-linux-amd64 ./cmd/hub
+	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 $(GO) build -tags agents -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet-linux-arm64 ./cmd/hub
+	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 $(GO) build -tags agents -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet-darwin-arm64 ./cmd/hub
+
+size: build-all
+	$(MAKE) build
+	$(GO) test -tags size ./tools/size
 
 itest memtest:
 	@echo 'pending WP-15'
