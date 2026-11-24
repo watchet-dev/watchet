@@ -15,9 +15,14 @@ IMPLEMENTED := $(IMPLEMENTED),S0-SET-,S0-OBS-,S0-HB-1,S0-HB-2,S0-JOB-6,S0-ARCH-1
 IMPLEMENTED := $(IMPLEMENTED),S0-BAK-,S0-KEY-11,S0-HLT-4,S0-CLI-2,S0-CLI-3,S0-AUD-,S0-MAT-,S0-HTTP-2
 PREFIX ?=
 VERIFYING ?= 0
+TAGGED_RESULTS = $(sort $(wildcard dist/test-*.json))
+TRACE_RESULTS = dist/test.json$(foreach result,$(TAGGED_RESULTS),$(comma)$(result))
+comma := ,
+empty :=
+space := $(empty) $(empty)
 TRACE_FLAGS = $(if $(filter 1,$(RELEASE)),-release) $(if $(PREFIX),-prefix '$(PREFIX)',$(if $(filter-out 1,$(VERIFYING)),-required '$(IMPLEMENTED)'))
 
-.PHONY: build agents build-all test lint itest proxytest memtest fuzz trace size web dev verify
+.PHONY: build agents build-all test lint itest proxytest memtest fuzz trace size web dev verify build-agent-hub build-failmigration test-agents
 
 build:
 	mkdir -p dist
@@ -39,7 +44,7 @@ lint:
 
 trace:
 	@if [ ! -f dist/test.json ]; then $(MAKE) test; fi
-	$(GO) run ./tools/trace -results dist/test.json $(TRACE_FLAGS)
+	$(GO) run ./tools/trace -results "$(subst $(space),,$(TRACE_RESULTS))" $(TRACE_FLAGS)
 
 web:
 	@if [ -f web/package.json ]; then cd web && pnpm build; else echo 'web/package.json absent, skipping web build'; fi
@@ -48,10 +53,11 @@ dev:
 	$(GO) run ./cmd/hub serve --dev --dir ./wt_data
 
 verify: lint test
-	$(MAKE) trace PREFIX= VERIFYING=1 RELEASE=$(RELEASE)
 	$(MAKE) itest VERIFYING=1
+	$(MAKE) memtest VERIFYING=1
 	$(MAKE) fuzz FUZZTIME=5s VERIFYING=1
-	$(MAKE) size VERIFYING=1
+	$(MAKE) size test-agents VERIFYING=1
+	$(MAKE) trace PREFIX= VERIFYING=1 RELEASE=$(RELEASE)
 
 agents:
 	@sh tools/agents.sh "$(GO)" "$(LDFLAGS)"
@@ -65,11 +71,26 @@ build-all: agents
 
 size: build-all
 	$(MAKE) build
-	$(GO) test -tags size ./tools/size
+	$(call tagged_test,size,./tools/size)
 
-itest memtest:
-	@echo 'pending WP-15'
-	@test '$(VERIFYING)' != 1
+build-agent-hub: agents
+	mkdir -p dist
+	CGO_ENABLED=0 $(GO) build -tags agents -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet-agents ./cmd/hub
+
+build-failmigration:
+	mkdir -p dist
+	CGO_ENABLED=0 $(GO) build -tags failmigration -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet-failmigration ./cmd/hub
+
+test-agents: agents
+	$(call tagged_test,agents,./internal/hub/agentdist)
+
+itest: build build-agent-hub build-failmigration
+	$(call tagged_test,itest,./test/acceptance,$(ITEST_FLAGS))
+
+memtest: build build-agent-hub
+	$(call tagged_test,memtest,./tools/memtest,$(MEMTEST_FLAGS))
+
+tagged_test = @bash -o pipefail -c '$(GO) test -json -shuffle=on -count=1 $(if $(filter-out 0,$(RACE)),-race) -tags $(1) $(2) $(3) | tee dist/test-$(1).json'
 
 proxytest:
 	$(GO) test -v -count=1 $(if $(filter-out 0,$(RACE)),-race) -tags proxytest ./test/proxy $(PROXYTEST_FLAGS)

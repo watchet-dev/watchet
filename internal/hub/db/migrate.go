@@ -33,7 +33,7 @@ func migrationSources() fs.FS {
 	if err != nil {
 		panic(err)
 	}
-	return source
+	return withFailMigration(source)
 }
 
 func newProvider(conn *sql.DB, source fs.FS) (*goose.Provider, error) {
