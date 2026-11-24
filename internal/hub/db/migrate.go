@@ -118,7 +118,11 @@ func (d *DB) migrate(ctx context.Context, snapshotDir, binVersion string, source
 		return result, err
 	}
 	if !pending {
-		return result, checkForeignKeys(ctx, d.reader)
+		if err := checkForeignKeys(ctx, d.reader); err != nil {
+			return result, err
+		}
+		d.cleanupMigrationSnapshots(ctx, snapshotDir)
+		return result, nil
 	}
 	if current > 0 {
 		if binVersion == "" || filepath.Base(binVersion) != binVersion {
@@ -145,12 +149,14 @@ func (d *DB) migrate(ctx context.Context, snapshotDir, binVersion string, source
 	if err := checkForeignKeys(ctx, d.reader); err != nil {
 		return result, err
 	}
-	if result.Snapshot != "" {
-		if err := retainMigrationSnapshots(snapshotDir); err != nil {
-			return result, err
-		}
-	}
+	d.cleanupMigrationSnapshots(ctx, snapshotDir)
 	return result, nil
+}
+
+func (d *DB) cleanupMigrationSnapshots(ctx context.Context, dir string) {
+	if err := retainMigrationSnapshots(dir); err != nil {
+		d.log.WarnContext(ctx, "migration snapshot cleanup failed; will retry on next start", "error", err)
+	}
 }
 
 func lastApplied(results []*goose.MigrationResult, previous int64) int64 {

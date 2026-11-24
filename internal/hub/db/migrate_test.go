@@ -177,6 +177,39 @@ func TestS0_MIG_3_FailureLeavesVersionAndSnapshot(t *testing.T) {
 	}
 }
 
+func TestS0_MIG_2_RetentionWarnsAndRetriesWithoutPendingMigrations(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	var log bytes.Buffer
+	d := migrationDB(t, filepath.Join(dir, "watchet.db"), slog.New(slog.NewTextHandler(&log, nil)))
+	if _, err := d.Migrate(t.Context(), dir, "test"); err != nil {
+		t.Fatal(err)
+	}
+	snapshots := filepath.Join(dir, "snapshots")
+	if _, err := d.Migrate(t.Context(), snapshots, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(log.String(), "level=WARN") {
+		t.Error("cleanup failure was not warned")
+	}
+	if err := os.Mkdir(snapshots, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 4 {
+		path := filepath.Join(snapshots, fmt.Sprintf("pre-test-from-v%d.db", i))
+		if err := os.WriteFile(path, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := d.Migrate(t.Context(), snapshots, "test"); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(snapshots)
+	if err != nil || len(entries) != 3 {
+		t.Fatalf("retained %d snapshots, error %v", len(entries), err)
+	}
+}
+
 func TestS0_MIG_4_RejectNewerWithoutWriting(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "watchet.db")

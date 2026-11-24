@@ -12,10 +12,12 @@ import (
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/clock"
+	"github.com/watchet-dev/watchet/internal/hub/access"
 	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/httpx"
 )
 
-func TestS0_HLT_1_S0_HLT_2_S0_HLT_3_CachedHealth(t *testing.T) {
+func TestS0_HLT_1_S0_HLT_2_S0_HLT_3_S0_HTTP_8_CachedHealth(t *testing.T) {
 	t.Parallel()
 	f := clock.NewFake(time.Unix(0, 0))
 	d, err := db.Open(t.Context(), db.Options{Path: filepath.Join(t.TempDir(), "watchet.db"), Clock: f})
@@ -56,12 +58,12 @@ func TestS0_HLT_1_S0_HLT_2_S0_HLT_3_CachedHealth(t *testing.T) {
 	}()
 	<-entered
 	probe := make(chan error, 1)
+	router := httpx.NewRouter(httpx.RouterDeps{Clock: f})
+	router.Handle("GET /api/watchet/health", access.Public, r.Handle, httpx.Hosts(httpx.AnyHost))
 	checkHTTP := func(want int) {
 		t.Helper()
 		w := httptest.NewRecorder()
-		if err := r.Handle(w, httptest.NewRequest(http.MethodGet, "/api/watchet/health", nil)); err != nil {
-			t.Fatal(err)
-		}
+		router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/watchet/health", nil))
 		if w.Code != want || w.Header().Get("Cache-Control") != "no-store" || !strings.Contains(w.Body.String(), `"version":"test"`) {
 			t.Fatalf("health %d: %s", w.Code, w.Body)
 		}

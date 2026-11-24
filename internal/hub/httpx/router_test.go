@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +19,32 @@ import (
 )
 
 const apiPath = "/api/watchet/test"
+
+func TestS0_LOG_3_LatePanicAborts(t *testing.T) {
+	t.Parallel()
+	for _, flush := range []bool{false, true} {
+		t.Run(strconv.FormatBool(flush), func(t *testing.T) {
+			r := fixtureRouter(RouterDeps{})
+			r.Handle("GET "+apiPath, access.Public, func(w http.ResponseWriter, _ *http.Request) error {
+				if flush {
+					if err := http.NewResponseController(w).Flush(); err != nil {
+						return err
+					}
+				} else {
+					w.WriteHeader(http.StatusAccepted)
+				}
+				panic("fixture")
+			})
+			defer func() {
+				err, _ := recover().(error)
+				if !errors.Is(err, http.ErrAbortHandler) {
+					t.Error("committed response was not aborted")
+				}
+			}()
+			request(r, http.MethodGet, apiPath, "localhost", "127.0.0.1:100")
+		})
+	}
+}
 
 func fixtureRouter(d RouterDeps) *Router {
 	if d.Clock == nil {

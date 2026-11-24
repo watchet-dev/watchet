@@ -235,11 +235,20 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	}
 	routePattern := ""
 	defer func() {
-		if recover() != nil {
+		panicValue := recover()
+		panicErr, _ := panicValue.(error)
+		abort := errors.Is(panicErr, http.ErrAbortHandler)
+		if panicValue != nil && !abort {
 			r.deps.Log.ErrorContext(ctx, "HTTP handler panicked", "stack", string(debug.Stack()), "request_id", id)
 			if response.status == 0 {
+				response.Header().Del("Content-Length")
 				writeError(response, id, internalError())
+			} else {
+				abort = true
 			}
+		}
+		if abort {
+			panic(http.ErrAbortHandler)
 		}
 		if response.status == 0 {
 			response.WriteHeader(http.StatusOK)
@@ -355,6 +364,13 @@ type responseWriter struct {
 }
 
 func (w *responseWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+func (w *responseWriter) FlushError() error {
+	if w.status == 0 {
+		w.WriteHeader(http.StatusOK)
+	}
+	return http.NewResponseController(w.ResponseWriter).Flush()
+}
 
 func (w *responseWriter) WriteHeader(status int) {
 	if w.status != 0 {
