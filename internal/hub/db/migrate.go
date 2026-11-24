@@ -19,6 +19,9 @@ import (
 //go:embed migrations/*.sql migrations/released.sha256
 var embeddedMigrations embed.FS
 
+// ErrMigrationFailed indicates a migration failure already reported by the DB logger.
+var ErrMigrationFailed = errors.New("migration failed")
+
 // MigrateResult records the schema versions before and after the attempt.
 type MigrateResult struct {
 	From, To int64
@@ -72,6 +75,10 @@ func checkOpenedVersion(ctx context.Context, path string) (err error) {
 		return err
 	}
 	defer func() { err = errors.Join(err, conn.Close()) }()
+	return checkConnectionVersion(ctx, conn)
+}
+
+func checkConnectionVersion(ctx context.Context, conn *sql.DB) error {
 	provider, err := newProvider(conn, migrationSources())
 	if err != nil {
 		return err
@@ -132,7 +139,7 @@ func (d *DB) migrate(ctx context.Context, snapshotDir, binVersion string, source
 		}
 		result.To = lastApplied(applied, result.To)
 		d.log.ErrorContext(ctx, "migration failed", "migration", file, "snapshot", result.Snapshot)
-		return result, fmt.Errorf("migration %s (snapshot %s): %w", file, result.Snapshot, err)
+		return result, fmt.Errorf("%w: %s (snapshot %s): %w", ErrMigrationFailed, file, result.Snapshot, err)
 	}
 	result.To = lastApplied(applied, result.To)
 	if err := checkForeignKeys(ctx, d.reader); err != nil {

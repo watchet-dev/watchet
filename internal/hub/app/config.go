@@ -1,0 +1,304 @@
+// Package app owns configuration and the hub lifecycle.
+package app
+
+import (
+	"encoding/hex"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/netip"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/watchet-dev/watchet/internal/redact"
+)
+
+// Config holds effective configuration. Source records its provenance by environment key.
+type Config struct {
+	HTTP, DataDir, PublicURL, MachineURL string
+	EncryptionKey, EncryptionKeysOld     string
+	LogLevel, LogFormat                  string
+	TrustedProxies                       []netip.Prefix
+	Dev                                  bool
+	MetricsToken, HeartbeatURL           string
+	MinFreeMB                            uint64
+	GOMEMLIMIT, GOGC                     string
+	Source                               map[string]string
+}
+
+type configKey struct{ env, flag, value string }
+
+var configKeys = []configKey{
+	{"WATCHET_HTTP", "http", "127.0.0.1:8090"},
+	{"WATCHET_DATA_DIR", "dir", "./wt_data"},
+	{"WATCHET_PUBLIC_URL", "public-url", ""},
+	{"WATCHET_MACHINE_URL", "machine-url", ""},
+	{"WATCHET_ENCRYPTION_KEY", "", ""},
+	{"WATCHET_ENCRYPTION_KEYS_OLD", "", ""},
+	{"WATCHET_LOG_LEVEL", "log-level", "info"},
+	{"WATCHET_LOG_FORMAT", "log-format", "text"},
+	{"WATCHET_TRUSTED_PROXIES", "", "127.0.0.1/32,::1/128"},
+	{"WATCHET_DEV", "dev", "false"},
+	{"WATCHET_METRICS_TOKEN", "", ""},
+	{"WATCHET_HEARTBEAT_URL", "", ""},
+	{"WATCHET_MIN_FREE_MB", "", "512"},
+	{"GOMEMLIMIT", "", "80MiB"},
+	{"GOGC", "", "50"},
+}
+
+// LoadConfig parses the environment supplied by the caller and the serve flags.
+func LoadConfig(args []string, env func(string) (string, bool)) (Config, error) {
+	cfg := Config{Source: make(map[string]string)}
+	values, usedNames := make(map[string]string), make(map[string]string)
+	flags := flag.NewFlagSet("serve", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	flagKeys := make(map[string]string)
+	for _, item := range configKeys {
+		value, source := item.value, "default"
+		if v, ok := env(item.env); ok {
+			value, source = v, "env"
+		}
+		cfg.Source[item.env], values[item.env], usedNames[item.env] = source, value, item.env
+		if item.flag == "dev" {
+			flags.Bool(item.flag, false, "")
+		} else if item.flag != "" {
+			flags.String(item.flag, "", "")
+		}
+		flagKeys[item.flag] = item.env
+	}
+	if err := flags.Parse(args); err != nil {
+		return Config{}, err
+	}
+	if flags.NArg() != 0 {
+		return Config{}, errors.New("serve takes flags only")
+	}
+	flags.Visit(func(f *flag.Flag) {
+		key := flagKeys[f.Name]
+		values[key], cfg.Source[key], usedNames[key] = f.Value.String(), "flag", "--"+f.Name
+	})
+
+	invalid := func(key, rule string) (Config, error) {
+		return Config{}, fmt.Errorf("%s: %s", usedNames[key], rule)
+	}
+	cfg.HTTP, cfg.DataDir = values["WATCHET_HTTP"], values["WATCHET_DATA_DIR"]
+	if _, port, err := net.SplitHostPort(cfg.HTTP); err != nil || !validPort(port) {
+		return invalid("WATCHET_HTTP", "expected host:port with port 1–65535")
+	}
+	var err error
+	cfg.Dev, err = strconv.ParseBool(values["WATCHET_DEV"])
+	if err != nil {
+		return invalid("WATCHET_DEV", "expected a boolean")
+	}
+	for _, key := range []string{"WATCHET_PUBLIC_URL", "WATCHET_MACHINE_URL"} {
+		if values[key] == "" {
+			continue
+		}
+		normalized, err := NormalizeOrigin(values[key], cfg.Dev)
+		if err != nil {
+			return invalid(key, err.Error())
+		}
+		values[key] = normalized
+	}
+	cfg.PublicURL, cfg.MachineURL = values["WATCHET_PUBLIC_URL"], values["WATCHET_MACHINE_URL"]
+	cfg.EncryptionKey, cfg.EncryptionKeysOld = values["WATCHET_ENCRYPTION_KEY"], values["WATCHET_ENCRYPTION_KEYS_OLD"]
+	if cfg.EncryptionKey != "" && !validHexKey(cfg.EncryptionKey) {
+		return invalid("WATCHET_ENCRYPTION_KEY", "expected 64 hex characters")
+	}
+	if !validOldKeys(cfg.EncryptionKey, cfg.EncryptionKeysOld) {
+		return invalid("WATCHET_ENCRYPTION_KEYS_OLD", "expected at most 15 distinct comma-separated 64-character hex keys, excluding the active key")
+	}
+	cfg.LogLevel, cfg.LogFormat = values["WATCHET_LOG_LEVEL"], values["WATCHET_LOG_FORMAT"]
+	if !slices.Contains([]string{"debug", "info", "warn", "error"}, cfg.LogLevel) {
+		return invalid("WATCHET_LOG_LEVEL", "expected debug, info, warn or error")
+	}
+	if cfg.LogFormat != "text" && cfg.LogFormat != "json" {
+		return invalid("WATCHET_LOG_FORMAT", "expected text or json")
+	}
+	cfg.TrustedProxies, err = parseProxies(values["WATCHET_TRUSTED_PROXIES"])
+	if err != nil {
+		return invalid("WATCHET_TRUSTED_PROXIES", "expected comma-separated IPs or CIDRs, or none")
+	}
+	cfg.MetricsToken = values["WATCHET_METRICS_TOKEN"]
+	if cfg.MetricsToken != "" && (len(cfg.MetricsToken) < 32 || strings.ContainsFunc(cfg.MetricsToken, func(c rune) bool { return c <= ' ' || c > '~' })) {
+		return invalid("WATCHET_METRICS_TOKEN", "expected at least 32 printable ASCII characters without spaces")
+	}
+	cfg.HeartbeatURL = values["WATCHET_HEARTBEAT_URL"]
+	if cfg.HeartbeatURL != "" {
+		u, err := url.Parse(cfg.HeartbeatURL)
+		if err != nil || u.Hostname() == "" || (u.Scheme != "https" && (!cfg.Dev || u.Scheme != "http")) {
+			return invalid("WATCHET_HEARTBEAT_URL", "expected an absolute HTTPS URL (HTTP requires --dev)")
+		}
+	}
+	cfg.MinFreeMB, err = strconv.ParseUint(values["WATCHET_MIN_FREE_MB"], 10, 64)
+	if err != nil || cfg.MinFreeMB > 1048576 {
+		return invalid("WATCHET_MIN_FREE_MB", "expected an integer from 0 to 1048576")
+	}
+	cfg.GOMEMLIMIT, cfg.GOGC = values["GOMEMLIMIT"], values["GOGC"]
+	return cfg, nil
+}
+
+func validPort(s string) bool {
+	port, err := strconv.ParseUint(s, 10, 16)
+	return err == nil && port > 0
+}
+
+func validHexKey(s string) bool {
+	_, err := hex.DecodeString(s)
+	return len(s) == 64 && err == nil
+}
+
+func validOldKeys(active, old string) bool {
+	if old == "" {
+		return true
+	}
+	keys := strings.Split(strings.ToLower(old), ",")
+	if len(keys) > 15 {
+		return false
+	}
+	seen := map[string]bool{strings.ToLower(active): true}
+	for _, key := range keys {
+		if !validHexKey(key) || seen[key] {
+			return false
+		}
+		seen[key] = true
+	}
+	return true
+}
+
+func parseProxies(s string) ([]netip.Prefix, error) {
+	if s == "none" {
+		return nil, nil
+	}
+	var out []netip.Prefix
+	for _, entry := range strings.Split(s, ",") {
+		entry = strings.TrimSpace(entry)
+		if ip, err := netip.ParseAddr(entry); err == nil && ip.Zone() == "" {
+			ip = ip.Unmap()
+			out = append(out, netip.PrefixFrom(ip, ip.BitLen()))
+			continue
+		}
+		prefix, err := netip.ParsePrefix(entry)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, prefix.Masked())
+	}
+	return out, nil
+}
+
+// NormalizeOrigin validates and normalizes a hub origin.
+func NormalizeOrigin(raw string, dev bool) (string, error) {
+	const rule = "expected an HTTP(S) origin without credentials, path, query or fragment"
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || strings.Contains(raw, "#") ||
+		(u.EscapedPath() != "" && u.EscapedPath() != "/") || (u.Scheme != "https" && u.Scheme != "http") {
+		return "", errors.New(rule)
+	}
+	host, port := strings.ToLower(u.Hostname()), u.Port()
+	if strings.HasSuffix(u.Host, ":") || (port != "" && !validPort(port)) {
+		return "", errors.New("origin port must be within 1–65535")
+	}
+	ip, ipErr := netip.ParseAddr(host)
+	if (strings.Contains(host, ":") || strings.HasPrefix(u.Host, "[")) && (ipErr != nil || !ip.Is6() || ip.Zone() != "") {
+		return "", errors.New(rule)
+	}
+	if u.Scheme == "http" && !dev && host != "localhost" && !ip.IsLoopback() {
+		return "", errors.New("HTTP requires a loopback host or --dev")
+	}
+	if port != "" {
+		port = strings.TrimLeft(port, "0")
+	}
+	if port == "443" && u.Scheme == "https" || port == "80" && u.Scheme == "http" {
+		port = ""
+	}
+	if port != "" {
+		host = net.JoinHostPort(host, port)
+	} else if ip.Is6() {
+		host = "[" + host + "]"
+	}
+	return u.Scheme + "://" + host, nil
+}
+
+// ApplySettings fills in effective URL values after reading the settings row.
+func (c *Config) ApplySettings(public, machine string) error {
+	for _, item := range []struct {
+		key, raw string
+		dest     *string
+	}{
+		{"WATCHET_PUBLIC_URL", public, &c.PublicURL},
+		{"WATCHET_MACHINE_URL", machine, &c.MachineURL},
+	} {
+		if *item.dest != "" || item.raw == "" {
+			continue
+		}
+		normalized, err := NormalizeOrigin(item.raw, c.Dev)
+		if err != nil {
+			return fmt.Errorf("stored %s: %w", item.key, err)
+		}
+		*item.dest, c.Source[item.key] = normalized, "settings"
+	}
+	if c.MachineURL == "" {
+		c.MachineURL = c.PublicURL
+	}
+	return nil
+}
+
+func (c Config) applyMemory(setLimit func(int64), setGC func(int)) {
+	if c.Source["GOMEMLIMIT"] == "default" {
+		setLimit(80 << 20)
+	}
+	if c.Source["GOGC"] == "default" {
+		setGC(50)
+	}
+}
+
+func newLogger(c Config, out io.Writer) *slog.Logger {
+	var level slog.Level
+	_ = level.UnmarshalText([]byte(c.LogLevel))
+	opts := &slog.HandlerOptions{Level: level}
+	var handler slog.Handler = slog.NewTextHandler(out, opts)
+	if c.LogFormat == "json" {
+		handler = slog.NewJSONHandler(out, opts)
+	}
+	return slog.New(redact.NewHandler(handler))
+}
+
+func (c Config) logEffective(log *slog.Logger, environ []string) {
+	redact.Secret(c.MetricsToken, c.EncryptionKey, c.EncryptionKeysOld, c.HeartbeatURL)
+	redact.Secret(strings.Split(c.EncryptionKeysOld, ",")...)
+	heartbeatHost := ""
+	if c.HeartbeatURL != "" {
+		heartbeat, _ := url.Parse(c.HeartbeatURL)
+		redact.Secret(heartbeat.Path, heartbeat.EscapedPath())
+		heartbeatHost = heartbeat.Host
+	}
+	var unknown []string
+	for _, item := range environ {
+		key, _, _ := strings.Cut(item, "=")
+		if strings.HasPrefix(key, "WATCHET_") && c.Source[key] == "" {
+			unknown = append(unknown, key)
+		}
+	}
+	if len(unknown) > 0 {
+		slices.Sort(unknown)
+		log.Warn("unknown WATCHET variables", "keys", unknown)
+	}
+	log.Info("effective config",
+		"http", c.HTTP, "data_dir", c.DataDir, "public_url", c.PublicURL, "machine_url", c.MachineURL,
+		"log_level", c.LogLevel, "log_format", c.LogFormat, "trusted_proxies", c.TrustedProxies,
+		"dev", c.Dev, "min_free_mb", c.MinFreeMB, "gomemlimit", c.GOMEMLIMIT, "gogc", c.GOGC,
+		"key_status", setStatus(c.EncryptionKey), "old_keys_status", setStatus(c.EncryptionKeysOld),
+		"metrics_token_status", setStatus(c.MetricsToken), "heartbeat_host", heartbeatHost)
+}
+
+func setStatus(value string) string {
+	if value == "" {
+		return "unset"
+	}
+	return "set"
+}

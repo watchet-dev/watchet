@@ -1,0 +1,103 @@
+package health
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/watchet-dev/watchet/internal/clock"
+	"github.com/watchet-dev/watchet/internal/hub/db"
+)
+
+func TestS0_HLT_1_S0_HLT_2_S0_HLT_3_CachedHealth(t *testing.T) {
+	t.Parallel()
+	f := clock.NewFake(time.Unix(0, 0))
+	d, err := db.Open(t.Context(), db.Options{Path: filepath.Join(t.TempDir(), "watchet.db"), Clock: f})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := d.Close(t.Context()); err != nil {
+			t.Error(err)
+		}
+	}()
+	r := New(f, d, "test")
+	fail := true
+	componentDone := make(chan struct{}, 1)
+	if err := r.Register("disk", func(context.Context) error {
+		if fail {
+			componentDone <- struct{}{}
+			return errors.New("wts_" + strings.Repeat("a", 43) + " " + strings.Repeat("z", 300))
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	r.Freeze()
+	if err := r.Register("late", func(context.Context) error { return nil }); err == nil {
+		t.Fatal("late component accepted")
+	}
+	block := make(chan struct{})
+	active := make(chan error, 1)
+	entered := make(chan struct{})
+	go func() { active <- d.Write(t.Context(), func(*db.Tx) error { close(entered); <-block; return nil }) }()
+	defer func() {
+		select {
+		case <-block:
+		default:
+			close(block)
+		}
+	}()
+	<-entered
+	probe := make(chan error, 1)
+	checkHTTP := func(want int) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		if err := r.Handle(w, httptest.NewRequest(http.MethodGet, "/api/watchet/health", nil)); err != nil {
+			t.Fatal(err)
+		}
+		if w.Code != want || w.Header().Get("Cache-Control") != "no-store" || !strings.Contains(w.Body.String(), `"version":"test"`) {
+			t.Fatalf("health %d: %s", w.Code, w.Body)
+		}
+	}
+	checkHTTP(200)
+	for i := 1; i <= 3; i++ {
+		go func() { probe <- r.Probe(t.Context()) }()
+		deadline := time.Now().Add(2 * time.Second)
+		for d.Stats().QueueNormal != 1 {
+			if time.Now().After(deadline) {
+				t.Fatal("not queued")
+			}
+			runtime.Gosched()
+		}
+		<-componentDone
+		f.Advance(5 * time.Second)
+		if err := <-probe; err != nil {
+			t.Fatal(err)
+		}
+		if i < 3 {
+			checkHTTP(200)
+		} else {
+			checkHTTP(503)
+		}
+	}
+	detail := r.Snapshot().Components["disk"].Detail
+	if len(detail) != 200 || !strings.HasPrefix(detail, "wts_*** ") {
+		t.Fatalf("unexpected detail: %q", detail)
+	}
+	close(block)
+	if err := <-active; err != nil {
+		t.Fatal(err)
+	}
+	fail = false
+	if err := r.Probe(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	checkHTTP(200)
+}
