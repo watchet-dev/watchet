@@ -63,13 +63,10 @@ func LongWrite(d time.Duration) RouteOption { return func(r *route) { r.longWrit
 func Confirm(action string) RouteOption { return func(r *route) { r.ConfirmAction = action } }
 
 // Identity describes the browser principal for policy evaluation.
-type Identity struct{ SignedIn, Admin bool }
+type Identity = access.Identity
 
 // WorkspaceAccess describes the authenticated caller's access to a resolved workspace.
-type WorkspaceAccess struct {
-	Found, Member, Developer bool
-	Status                   string
-}
+type WorkspaceAccess = access.WorkspaceAccess
 
 // RouterDeps supplies the clock, configuration and authorization callbacks.
 type RouterDeps struct {
@@ -219,6 +216,7 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	ip := forwardedIP(peer, req.Header.Values("X-Forwarded-For"), r.deps.TrustedProxies)
 	id := db.NewID(r.deps.Clock)
 	ctx := context.WithValue(req.Context(), requestKey{}, requestContext{id, ip, req.Header.Get("X-Watchet-Confirm")})
+	ctx = access.WithRequestData(ctx, ip.String(), req.Header.Get("X-Watchet-Confirm"))
 	if api {
 		var cancel context.CancelFunc
 		ctx, cancel = clock.WithTimeout(ctx, r.deps.Clock, 15*time.Second)
@@ -421,6 +419,10 @@ func apiHeaders(h http.Header, secure bool) {
 
 func (r *Router) render(w http.ResponseWriter, req *http.Request, err error) {
 	var e *Error
+	var fault *access.Fault
+	if errors.As(err, &fault) {
+		err = &Error{Status: fault.Status, Code: fault.Code, Message: fault.Message}
+	}
 	id := RequestID(req.Context())
 	if !errors.As(err, &e) || e == nil || e.Status >= 500 && e.Status != http.StatusServiceUnavailable {
 		r.deps.Log.ErrorContext(req.Context(), "HTTP handler failed", "error", redact.String(err.Error()), "request_id", id)

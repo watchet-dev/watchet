@@ -11,11 +11,14 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/clock"
+	"github.com/watchet-dev/watchet/internal/hub/access"
+	"github.com/watchet-dev/watchet/internal/hub/auth"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/health"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
@@ -35,6 +38,8 @@ type App struct {
 	Keys    *secrets.Keyring
 	Jobs    *jobs.Runner
 	Health  *health.Registry
+	Auth    *auth.Service
+	Access  *access.Service
 	Router  *httpx.Router
 	Started time.Time
 
@@ -57,6 +62,9 @@ func (a *App) startModules(ctx context.Context, modules []Module) error {
 		}
 	}
 	a.Router.Freeze()
+	if a.Access != nil {
+		a.Access.Freeze()
+	}
 	if a.Keys != nil {
 		a.Keys.Freeze()
 	}
@@ -125,29 +133,13 @@ func (a *App) serve(ctx context.Context, environ []string) (err error) {
 		return err
 	}
 	defer func() { err = errors.Join(err, lock.Close()) }()
-	bootCtx, cancel := clock.WithTimeout(ctx, a.Clock, 5*time.Minute)
-	defer cancel()
-	if err := a.open(bootCtx); err != nil {
-		if a.DB != nil {
-			err = errors.Join(err, a.DB.Close(context.WithoutCancel(ctx)))
-		}
-		return err
-	}
-	a.Config.logEffective(a.Log, environ)
-	a.Router = httpx.NewRouter(httpx.RouterDeps{
-		Clock: a.Clock, Log: a.Log, Origins: a.origins,
-		TrustedProxies: a.Config.TrustedProxies, SetupRequired: a.setupRequired.Load,
-	})
-	a.Jobs = jobs.NewRunner(a.Clock, a.Log)
-	a.Health = health.New(a.Clock, a.DB, version.Version)
 	background, stopBackground := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopBackground()
-	server := httpx.NewServer(a.Config.HTTP, a.Router)
-	defer func() { err = errors.Join(err, a.shutdown(ctx, server)) }()
-	if err := a.startModules(background, Modules()); err != nil {
+	if err := a.start(ctx, background, environ, Modules()); err != nil {
 		return err
 	}
-	a.Jobs.Start(background)
+	server := httpx.NewServer(a.Config.HTTP, a.Router)
+	defer func() { err = errors.Join(err, a.shutdown(ctx, server)) }()
 	listen := net.ListenConfig{}
 	listener, err := listen.Listen(ctx, "tcp", a.Config.HTTP)
 	if err != nil {
@@ -165,6 +157,55 @@ func (a *App) serve(ctx context.Context, environ []string) (err error) {
 		}
 		return err
 	}
+}
+
+// StartInProcess starts the hub services with a caller-owned listener and clock.
+func StartInProcess(ctx context.Context, cfg Config, c clock.Clock, out io.Writer, modules ...Module) (*App, error) {
+	a := &App{Config: cfg, Clock: c, Log: newLogger(cfg, out), Started: c.Now()}
+	if err := a.start(ctx, ctx, nil, append(Modules(), modules...)); err != nil {
+		return nil, err
+	}
+	return a, nil
+}
+
+func (a *App) start(ctx, background context.Context, environ []string, modules []Module) (err error) {
+	bootCtx, cancel := clock.WithTimeout(ctx, a.Clock, 5*time.Minute)
+	defer cancel()
+	defer func() {
+		if err != nil && a.DB != nil {
+			err = errors.Join(err, a.DB.Close(context.WithoutCancel(ctx)))
+		}
+	}()
+	if err := a.open(bootCtx); err != nil {
+		return err
+	}
+	a.Config.logEffective(a.Log, environ)
+	a.Auth, err = auth.New(bootCtx, a.DB, a.Clock, a.Log)
+	if err != nil {
+		return err
+	}
+	a.Access = access.New(a.DB, a.Auth)
+	if err := a.Access.RegisterMachineAuth("metrics", access.MetricsAuth(a.Config.MetricsToken)); err != nil {
+		return err
+	}
+	a.Router = httpx.NewRouter(httpx.RouterDeps{
+		Clock: a.Clock, Log: a.Log, Origins: a.origins,
+		TrustedProxies: a.Config.TrustedProxies, SetupRequired: a.setupRequired.Load,
+		Authenticate: func(r *http.Request) (*http.Request, httpx.Identity, error) {
+			public, _ := a.origins()
+			return a.Access.Authenticate(r, strings.HasPrefix(public, "https://"))
+		},
+		AuthenticateMachine: a.Access.AuthenticateMachine,
+		ResolveWorkspace:    a.Access.ResolveWorkspace,
+	})
+	a.Jobs = jobs.NewRunner(a.Clock, a.Log)
+	a.Health = health.New(a.Clock, a.DB, version.Version)
+	if err := a.startModules(background, modules); err != nil {
+		return err
+	}
+	a.Auth.Start(background)
+	a.Jobs.Start(background)
+	return nil
 }
 
 func (a *App) open(ctx context.Context) error {
@@ -222,9 +263,21 @@ func (a *App) shutdown(parent context.Context, server *http.Server) error {
 	if err != nil {
 		err = errors.Join(fmt.Errorf("HTTP server: %w", err), server.Close())
 	}
-	err = errors.Join(err, a.stopModules(components))
+	return errors.Join(err, a.stop(components, total))
+}
+
+// StopInProcess shuts down services after the caller's listener has stopped.
+func (a *App) StopInProcess(ctx context.Context) error {
+	return a.stop(ctx, ctx)
+}
+
+func (a *App) stop(components, total context.Context) (err error) {
+	err = a.stopModules(components)
 	if jobsErr := a.Jobs.Stop(components); jobsErr != nil {
 		err = errors.Join(err, fmt.Errorf("job runner: %w", jobsErr))
+	}
+	if authErr := a.Auth.Stop(components); authErr != nil {
+		err = errors.Join(err, fmt.Errorf("session activity: %w", authErr))
 	}
 	if dbErr := a.DB.Close(total); dbErr != nil {
 		err = errors.Join(err, fmt.Errorf("database: %w", dbErr))
