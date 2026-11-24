@@ -136,8 +136,14 @@ hub-status:
 hub-logs:
 	journalctl -u watchet -f
 
-hub-start hub-stop hub-restart:
-	sudo systemctl $(@:hub-%=%) watchet
+hub-start:
+	sudo systemctl start watchet
+
+hub-stop:
+	sudo systemctl stop watchet
+
+hub-restart:
+	sudo systemctl restart watchet
 
 hub-health:
 	sudo -u watchet env WATCHET_HTTP="$(HUB_HTTP)" /usr/local/bin/watchet healthcheck && echo healthy
