@@ -80,3 +80,23 @@ func freeBytes(dir string) (uint64, error) {
 	}
 	return uint64(size) * stat.Bavail, nil
 }
+
+// CheckBackupSpace verifies the current free space against the backup reserve.
+func (d *DB) CheckBackupSpace() error {
+	if d.DiskLow() {
+		return ErrDiskLow
+	}
+	info, err := os.Stat(d.path)
+	if err != nil {
+		return err
+	}
+	free, err := d.statfs(filepath.Dir(d.path))
+	if err != nil {
+		return err
+	}
+	size := uint64(max(0, info.Size()))
+	if free < d.minFreeBytes || (free-d.minFreeBytes)/2 < size {
+		return ErrDiskLow
+	}
+	return nil
+}

@@ -145,3 +145,9 @@ func ListInvites(ctx context.Context, q db.Querier, scope *string, now, before i
 	}
 	return items, rows.Err()
 }
+
+// RevokeOpenInvites invalidates outstanding invitation credentials after a restore.
+func RevokeOpenInvites(ctx context.Context, tx *db.Tx) error {
+	_, err := tx.ExecContext(ctx, "UPDATE invites SET revoked_ms=? WHERE "+inviteOpen, tx.Now().UnixMilli())
+	return err
+}

@@ -30,15 +30,16 @@ var (
 
 // Options configures SQLite, the writer and the disk guard.
 type Options struct {
-	Path         string
-	Clock        clock.Clock
-	Log          *slog.Logger
-	ReadConns    int
-	QueueNormal  int
-	QueueLow     int
-	WaitDefault  time.Duration
-	SlowTx       time.Duration
-	MinFreeBytes uint64
+	Path                string
+	Clock               clock.Clock
+	Log                 *slog.Logger
+	ReadConns           int
+	QueueNormal         int
+	QueueLow            int
+	WaitDefault         time.Duration
+	SlowTx              time.Duration
+	MinFreeBytes        uint64
+	NoCheckpointOnClose bool
 }
 
 // Querier is the read interface shared by the read pool and transactions.
@@ -143,7 +144,12 @@ func Open(ctx context.Context, o Options) (*DB, error) {
 			return info.Size(), nil
 		},
 	}
-	go d.serve(func() error { return d.closePools(context.WithoutCancel(ctx)) })
+	go d.serve(func() error {
+		if o.NoCheckpointOnClose {
+			return errors.Join(d.reader.Close(), d.writer.Close())
+		}
+		return d.closePools(context.WithoutCancel(ctx))
+	})
 	return d, nil
 }
 

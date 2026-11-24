@@ -24,6 +24,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
 	"github.com/watchet-dev/watchet/internal/hub/secrets"
+	"github.com/watchet-dev/watchet/internal/hub/selfbackup"
 	"github.com/watchet-dev/watchet/internal/hub/settings"
 	"github.com/watchet-dev/watchet/internal/hub/setup"
 	"github.com/watchet-dev/watchet/internal/hub/users"
@@ -43,6 +44,7 @@ type App struct {
 	Auth       *auth.Service
 	Access     *access.Service
 	Workspaces *workspaces.Service
+	SelfBackup *selfbackup.Service
 	Router     *httpx.Router
 	Started    time.Time
 
@@ -71,6 +73,9 @@ func (a *App) startModules(ctx context.Context, modules []Module) error {
 	a.Router.Freeze()
 	if a.Workspaces != nil {
 		a.Workspaces.Freeze()
+	}
+	if a.SelfBackup != nil {
+		a.SelfBackup.Freeze()
 	}
 	if a.Access != nil {
 		a.Access.Freeze()
@@ -194,6 +199,7 @@ func (a *App) start(ctx, background context.Context, environ []string, modules [
 	}
 	a.Access = access.New(a.DB, a.Auth)
 	a.Workspaces = workspaces.NewService()
+	a.SelfBackup = selfbackup.New(a.Config.DataDir, a.DB, a.Keys, a.Clock, a.Access)
 	if err := a.Access.RegisterMachineAuth("metrics", access.MetricsAuth(a.Config.MetricsToken)); err != nil {
 		return err
 	}
@@ -295,30 +301,7 @@ func (a *App) stop(components, total context.Context) (err error) {
 	return err
 }
 
-func lockDir(dir string) (*os.File, error) {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, err
-	}
-	info, err := os.Stat(dir)
-	if err != nil {
-		return nil, err
-	}
-	if !info.IsDir() || info.Mode().Perm()&0o022 != 0 {
-		return nil, errors.New("data dir may not be writable by group or others")
-	}
-	lock, err := os.OpenFile(filepath.Join(dir, "watchet.lock"), os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0o600)
-	if err != nil {
-		return nil, err
-	}
-	if err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		_ = lock.Close()
-		if errors.Is(err, syscall.EWOULDBLOCK) {
-			return nil, errors.New("another watchet process uses this data dir")
-		}
-		return nil, err
-	}
-	return lock, nil
-}
+func lockDir(dir string) (*os.File, error) { return db.LockDataDir(dir) }
 
 func (a *App) origins() (public, machine string) {
 	if current := a.runtimeOrigins.Load(); current != nil {

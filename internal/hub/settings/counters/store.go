@@ -3,6 +3,7 @@ package counters
 
 import (
 	"context"
+	"errors"
 
 	"github.com/watchet-dev/watchet/internal/hub/db"
 )
@@ -16,3 +17,31 @@ func Next(ctx context.Context, tx *db.Tx, name string) (int64, error) {
 		RETURNING value`, name).Scan(&value)
 	return value, err
 }
+
+// AdvanceAfterRestore moves every restored counter beyond its backup value.
+func AdvanceAfterRestore(ctx context.Context, tx *db.Tx) error {
+	_, err := tx.ExecContext(ctx, "UPDATE counters SET value=value+?", RestoreAdvance)
+	return err
+}
+
+// Values reads all counter high-water marks from a snapshot.
+func Values(ctx context.Context, q db.Querier) (values map[string]int64, err error) {
+	rows, err := q.QueryContext(ctx, "SELECT name,value FROM counters")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	values = make(map[string]int64)
+	for rows.Next() {
+		var name string
+		var value int64
+		if err := rows.Scan(&name, &value); err != nil {
+			return nil, err
+		}
+		values[name] = value
+	}
+	return values, rows.Err()
+}
+
+// RestoreAdvance is the increment applied to each restored counter.
+const RestoreAdvance int64 = 10000

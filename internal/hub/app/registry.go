@@ -20,7 +20,7 @@ import (
 
 // Modules returns Stage 0 modules in registration order.
 func Modules() []Module {
-	return []Module{&healthModule{}, identityModule{}, workspaceModule{}, operationsModule{}}
+	return []Module{&healthModule{}, identityModule{}, workspaceModule{}, operationsModule{}, &backupModule{}}
 }
 
 type identityModule struct{}
@@ -156,3 +156,33 @@ func (operationsModule) Register(a *App, r *httpx.Router) error {
 
 func (operationsModule) Start(context.Context) error { return nil }
 func (operationsModule) Stop(context.Context) error  { return nil }
+
+type backupModule struct{ a *App }
+
+func (*backupModule) Name() string { return "selfbackup" }
+
+func (m *backupModule) Register(a *App, r *httpx.Router) error {
+	m.a = a
+	a.SelfBackup.Register(r)
+	schedule, err := jobs.Cron("30 3 * * *", time.UTC)
+	if err != nil {
+		return err
+	}
+	return a.Jobs.Register(jobs.Job{
+		Name: "selfbackup", Schedule: schedule, Timeout: 10 * time.Minute,
+		Run: func(ctx context.Context) error { _, err := a.SelfBackup.Create(ctx, "schedule"); return err },
+	})
+}
+
+func (m *backupModule) Start(ctx context.Context) error {
+	values, err := settings.Get(ctx, m.a.DB.Reader())
+	if err != nil {
+		return err
+	}
+	schedule, err := jobs.Cron(values.SelfBackupCron, time.UTC)
+	if err != nil {
+		return err
+	}
+	return m.a.Jobs.Reschedule("selfbackup", schedule)
+}
+func (*backupModule) Stop(context.Context) error { return nil }

@@ -134,6 +134,15 @@ func parse(r io.Reader, register func(...string)) (*Keyring, error) {
 
 // Load reads a keyring from the environment or data directory.
 func Load(dir, active, old, keyCheck string, log *slog.Logger) (*Keyring, error) {
+	return load(dir, active, old, keyCheck, log, true)
+}
+
+// LoadExisting reads a keyring without generating a key file.
+func LoadExisting(dir, active, old string, log *slog.Logger) (*Keyring, error) {
+	return load(dir, active, old, "", log, false)
+}
+
+func load(dir, active, old, keyCheck string, log *slog.Logger, generate bool) (*Keyring, error) {
 	path := filepath.Join(dir, keyFilename)
 	if active != "" {
 		redact.Secret(active, strings.ToLower(active), strings.ToUpper(active))
@@ -161,6 +170,9 @@ func Load(dir, active, old, keyCheck string, log *slog.Logger) (*Keyring, error)
 
 	if k, err := loadFile(path); !errors.Is(err, os.ErrNotExist) {
 		return k, err
+	}
+	if !generate {
+		return nil, errors.New("encryption key missing")
 	}
 	if keyCheck != "" {
 		return nil, fmt.Errorf("encryption key missing (key id %s)", displayKID(keyCheck))

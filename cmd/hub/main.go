@@ -3,7 +3,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"io"
 	"os"
 	"os/signal"
@@ -12,7 +11,7 @@ import (
 	_ "time/tzdata" // Embed the database used to validate timezone names.
 
 	"github.com/watchet-dev/watchet/internal/hub/app"
-	"github.com/watchet-dev/watchet/internal/version"
+	"github.com/watchet-dev/watchet/internal/hub/cli"
 )
 
 func main() {
@@ -21,20 +20,10 @@ func main() {
 }
 
 func run(args []string, out, errOut io.Writer) int {
-	if len(args) > 0 {
-		switch args[0] {
-		case "version":
-			_, _ = fmt.Fprintln(out, "watchet "+version.String())
-			return 0
-		case "serve":
-			return serve(args[1:], out)
-		case "user", "backup", "key", "healthcheck":
-			_, _ = fmt.Fprintln(errOut, "not implemented")
-			return 2
-		}
+	if len(args) > 0 && args[0] == "serve" {
+		return serve(args[1:], out)
 	}
-	_, _ = fmt.Fprintln(errOut, "usage: watchet serve|user|backup|key|healthcheck|version")
-	return 2
+	return cli.Run(context.Background(), args, os.LookupEnv, os.Stdin, out, errOut)
 }
 
 func serve(args []string, out io.Writer) int {

@@ -35,3 +35,18 @@ func SQLiteVersion(ctx context.Context, q Querier) (string, error) {
 	err := q.QueryRowContext(ctx, "SELECT sqlite_version()").Scan(&version)
 	return version, err
 }
+
+// MigrationVersion reads the current Goose version from a database snapshot.
+func MigrationVersion(ctx context.Context, q Querier) (int64, error) { return currentVersion(ctx, q) }
+
+// QuickCheck checks the consistency of a database image.
+func QuickCheck(ctx context.Context, q Querier) error {
+	var result string
+	if err := q.QueryRowContext(ctx, "PRAGMA quick_check").Scan(&result); err != nil {
+		return err
+	}
+	if result != "ok" {
+		return errors.New("SQLite quick_check failed")
+	}
+	return nil
+}

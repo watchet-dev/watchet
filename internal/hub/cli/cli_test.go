@@ -1,0 +1,202 @@
+package cli_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/hex"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/watchet-dev/watchet/internal/hub/app"
+	"github.com/watchet-dev/watchet/internal/hub/apptest"
+	"github.com/watchet-dev/watchet/internal/hub/cli"
+	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/httpx"
+	"github.com/watchet-dev/watchet/internal/hub/secrets"
+)
+
+func TestS0_HLT_4_healthcheck(t *testing.T) {
+	var good atomic.Bool
+	good.Store(true)
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/watchet/health" {
+			t.Error("wrong health path")
+		}
+		if !good.Load() {
+			w.WriteHeader(503)
+			_, _ = w.Write([]byte(`{"ok":false}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	_, port, err := net.SplitHostPort(s.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := func(key string) (string, bool) {
+		if key == "WATCHET_HTTP" {
+			return "[::]:" + port, true
+		}
+		return "", false
+	}
+	run := func() int {
+		return cli.Run(t.Context(), []string{"healthcheck"}, opts, strings.NewReader(""), new(bytes.Buffer), new(bytes.Buffer))
+	}
+	if got := run(); got != 0 {
+		t.Fatalf("healthy exit = %d", got)
+	}
+	good.Store(false)
+	if got := run(); got != 1 {
+		t.Fatalf("unhealthy exit = %d", got)
+	}
+	s.Close()
+	if got := run(); got != 1 {
+		t.Fatalf("stopped exit = %d", got)
+	}
+}
+
+type capture struct{ a *app.App }
+
+func (*capture) Name() string                                 { return "cli_fixture" }
+func (m *capture) Register(a *app.App, _ *httpx.Router) error { m.a = a; return nil }
+func (*capture) Start(context.Context) error                  { return nil }
+func (*capture) Stop(context.Context) error                   { return nil }
+
+func TestS0_CLI_2_S0_CLI_3_S0_AUTH_10_liveUserRecovery(t *testing.T) {
+	fixture := new(capture)
+	h := apptest.New(t, apptest.WithSetup(), apptest.WithModules(fixture))
+	s := h.Seed()
+	run := func(input string, want int, args ...string) string {
+		t.Helper()
+		var out, errOut bytes.Buffer
+		args = append(args, "--dir", fixture.a.Config.DataDir)
+		if got := cli.Run(t.Context(), args, func(string) (string, bool) { return "", false }, strings.NewReader(input), &out, &errOut); got != want {
+			t.Fatalf("exit %d, want %d: %s", got, want, errOut.String())
+		}
+		return out.String()
+	}
+	run("", 2, "user", "reset-password", "dev@test.local", "password-in-argv")
+	const newPassword = "new fixture password"
+	run(newPassword+"\n", 0, "user", "reset-password", "dev@test.local", "--password-stdin")
+	if got := s.Dev.Do("GET", "/api/watchet/me", nil).Status(); got != 401 {
+		t.Fatalf("old session: %d", got)
+	}
+	dev := h.Login("dev@test.local", newPassword)
+	run("", 0, "user", "disable", "dev@test.local")
+	if got := dev.Do("GET", "/api/watchet/me", nil).Status(); got != 401 {
+		t.Fatalf("disabled session: %d", got)
+	}
+	run("", 1, "user", "disable", apptest.AdminEmail)
+	if rows := h.Read(t, "SELECT id FROM audit_log WHERE actor='cli' AND action IN ('user.reset_password','user.disable')"); len(rows) != 2 {
+		t.Fatalf("CLI audit rows=%d", len(rows))
+	}
+	if out := run("", 0, "user", "list"); !strings.Contains(out, "dev@test.local") || strings.Contains(out, "argon2id") {
+		t.Fatal("unexpected user list")
+	}
+}
+
+func TestS0_BAK_10_download(t *testing.T) {
+	fixture := new(capture)
+	h := apptest.New(t, apptest.WithSetup(), apptest.WithModules(fixture), apptest.WithEnv(map[string]string{"WATCHET_MIN_FREE_MB": "0"}))
+	a := h.Login(apptest.AdminEmail, apptest.Password)
+	if r := a.Do("POST", "/api/watchet/self-backups", nil); r.Status() != 201 {
+		t.Fatalf("backup: %d %s", r.Status(), r.Code())
+	}
+	var response struct{ Items []struct{ Name string } }
+	a.Do("GET", "/api/watchet/self-backups", nil).Decode(&response)
+	dest := filepath.Join(t.TempDir(), "output.tar.gz")
+	run := func(name string, want int, rest ...string) {
+		t.Helper()
+		var errOut bytes.Buffer
+		args := append([]string{"backup", "download", name, "--out", dest, "--dir", fixture.a.Config.DataDir}, rest...)
+		if got := cli.Run(t.Context(), args, func(string) (string, bool) { return "", false }, strings.NewReader(""), new(bytes.Buffer), &errOut); got != want {
+			t.Fatalf("exit %d, want %d: %s", got, want, errOut.String())
+		}
+	}
+	name := response.Items[0].Name
+	run("../"+name, 2)
+	run(name, 0)
+	run(name, 1)
+	run(name, 0, "--force")
+	if info, err := os.Stat(dest); err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("download mode: %v %v", info, err)
+	}
+	if rows := h.Read(t, "SELECT id FROM audit_log WHERE action='selfbackup.download' AND actor='cli'"); len(rows) != 2 {
+		t.Fatal("download audit mismatch")
+	}
+}
+
+func TestS0_KEY_11_rotation(t *testing.T) {
+	fixture := new(capture)
+	_ = apptest.New(t, apptest.WithSetup(), apptest.WithModules(fixture), apptest.WithEnv(map[string]string{"WATCHET_MIN_FREE_MB": "0"}))
+	a := fixture.a
+	oldFile, err := os.ReadFile(filepath.Join(a.Config.DataDir, "encryption.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var old string
+	for _, line := range strings.Split(string(oldFile), "\n") {
+		if key, ok := strings.CutPrefix(line, "active "); ok {
+			old = key
+		}
+	}
+	var replacement bytes.Buffer
+	exit := cli.Run(t.Context(), []string{"key", "generate"}, func(string) (string, bool) { return "", false }, strings.NewReader(""), &replacement, io.Discard)
+	newKey := strings.TrimSpace(replacement.String())
+	if key, err := hex.DecodeString(newKey); exit != 0 || err != nil || len(key) != 32 {
+		t.Fatal("key generate did not produce a key")
+	}
+	fresh := t.TempDir()
+	if err := os.Chmod(fresh, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(fresh, "watchet.db")
+	if err := a.DB.Snapshot(t.Context(), path); err != nil {
+		t.Fatal(err)
+	}
+	env := func(key string) (string, bool) {
+		switch key {
+		case "WATCHET_ENCRYPTION_KEY":
+			return newKey, true
+		case "WATCHET_ENCRYPTION_KEYS_OLD":
+			return old, true
+		}
+		return "", false
+	}
+	keys, err := secrets.LoadExisting(fresh, newKey, old, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func(verb string, want int) string {
+		t.Helper()
+		var out, errors bytes.Buffer
+		if got := cli.Run(t.Context(), []string{"key", verb, "--dir", fresh}, env, strings.NewReader(""), &out, &errors); got != want {
+			t.Fatalf("key %s exit=%d: %s", verb, got, errors.String())
+		}
+		return out.String()
+	}
+	lock, err := db.LockDataDir(fresh)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out := run("status", 0); !strings.Contains(out, "settings.key_check "+a.Keys.ActiveID()) {
+		t.Fatal("old key usage missing")
+	}
+	run("reencrypt", 1)
+	if err := lock.Close(); err != nil {
+		t.Fatal(err)
+	}
+	run("reencrypt", 0)
+	out := run("status", 0)
+	if !strings.Contains(out, "settings.key_check "+keys.ActiveID()) || strings.Contains(out, "settings.key_check "+a.Keys.ActiveID()) {
+		t.Fatal("key usage did not rotate")
+	}
+}

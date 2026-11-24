@@ -185,3 +185,14 @@ func CollectSessions(ctx context.Context, d *db.DB) error {
 		}
 	}
 }
+
+// ClearSessions invalidates all credentials restored from a snapshot.
+func ClearSessions(ctx context.Context, tx *db.Tx) error {
+	_, err := tx.ExecContext(ctx, "DELETE FROM sessions")
+	return err
+}
+
+// RevokeUserSessions revokes a user's sessions from an offline or CLI writer.
+func RevokeUserSessions(ctx context.Context, tx *db.Tx, userID string) (int64, error) {
+	return revokeSessions(ctx, tx, userID, "")
+}

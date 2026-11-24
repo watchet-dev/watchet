@@ -22,19 +22,6 @@ const (
 	metricsPath  = "/api/watchet/self/metrics"
 )
 
-type fixtureJob struct{}
-
-func (fixtureJob) Name() string { return "fixture_backup" }
-func (fixtureJob) Register(a *app.App, _ *httpx.Router) error {
-	schedule, err := jobs.Cron("30 3 * * *", time.UTC)
-	if err != nil {
-		return err
-	}
-	return a.Jobs.Register(jobs.Job{Name: "selfbackup", Schedule: schedule, Timeout: time.Minute, Run: func(context.Context) error { return nil }})
-}
-func (fixtureJob) Start(context.Context) error { return nil }
-func (fixtureJob) Stop(context.Context) error  { return nil }
-
 func expect(t *testing.T, r *apptest.Response, status int, code string) {
 	t.Helper()
 	if r.Status() != status || code != "" && r.Code() != code {
@@ -43,7 +30,7 @@ func expect(t *testing.T, r *apptest.Response, status int, code string) {
 }
 
 func TestS0_SET_1_S0_SET_3_S0_SET_4(t *testing.T) {
-	h := apptest.New(t, apptest.WithSetup(), apptest.WithModules(fixtureJob{}))
+	h := apptest.New(t, apptest.WithSetup())
 	a := h.Login(apptest.AdminEmail, apptest.Password)
 	expect(t, a.Do("GET", settingsPath, nil), 200, "")
 	invalid := map[string]any{"self_backup_keep": 91, "self_backup_cron": "@daily", "ssl_crit_d": 14, "retention_audit_d": 0}
