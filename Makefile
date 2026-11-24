@@ -1,0 +1,62 @@
+GO ?= go
+GOLANGCI_LINT ?= golangci-lint
+VERSION ?= dev
+COMMIT ?= $(shell git rev-parse --short HEAD)
+DATE ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
+FUZZTIME ?= 30s
+
+VERSION_PKG := github.com/watchet-dev/watchet/internal/version
+LDFLAGS := -s -w -X $(VERSION_PKG).Version=$(VERSION) -X $(VERSION_PKG).Commit=$(COMMIT) -X $(VERSION_PKG).Date=$(DATE)
+# Advance with the work packages. Verify always checks the entire stage.
+IMPLEMENTED := S0-ARCH-,S0-TRC-,S0-CI-2,S0-CI-3
+PREFIX ?=
+VERIFYING ?= 0
+TRACE_FLAGS = $(if $(filter 1,$(RELEASE)),-release) $(if $(PREFIX),-prefix '$(PREFIX)',$(if $(filter-out 1,$(VERIFYING)),-required '$(IMPLEMENTED)'))
+
+.PHONY: build agents build-all test lint itest proxytest memtest fuzz trace size web dev verify
+
+build:
+	mkdir -p dist
+	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet ./cmd/hub
+
+test:
+	mkdir -p dist
+	@$(GO) test -race -shuffle=on -count=1 -coverprofile=dist/coverage.out -json ./... >dist/test.json || { cat dist/test.json; exit 1; }
+	@awk '/"Action":"(pass|fail)"/ && !/"Test":/ {print}' dist/test.json
+	@sh tools/coverage.sh dist/coverage.out
+
+lint:
+	$(GOLANGCI_LINT) run ./...
+	$(GOLANGCI_LINT) fmt --diff
+	$(GO) mod tidy -diff
+	$(GO) mod verify
+	$(GO) tool govulncheck ./...
+	@output=$$($(GO) tool deadcode -test ./...) && { if [ -n "$$output" ]; then echo "$$output"; exit 1; fi; }
+
+trace:
+	@if [ ! -f dist/test.json ]; then $(MAKE) test; fi
+	$(GO) run ./tools/trace -results dist/test.json $(TRACE_FLAGS)
+
+web:
+	@if [ -f web/package.json ]; then cd web && pnpm build; else echo 'web/package.json absent, skipping web build'; fi
+
+dev:
+	$(GO) run ./cmd/hub serve --dev --dir ./wt_data
+
+verify: lint test
+	$(MAKE) trace PREFIX= VERIFYING=1 RELEASE=$(RELEASE)
+	$(MAKE) itest VERIFYING=1
+	$(MAKE) fuzz FUZZTIME=5s VERIFYING=1
+	$(MAKE) size VERIFYING=1
+
+agents build-all size:
+	@echo 'pending WP-14'
+	@test '$(VERIFYING)' != 1
+
+itest memtest fuzz:
+	@echo 'pending WP-15'
+	@test '$(VERIFYING)' != 1
+
+proxytest:
+	@echo 'pending WP-16'
+	@test '$(VERIFYING)' != 1

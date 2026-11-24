@@ -1,0 +1,75 @@
+package archtest
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const root = "../.."
+
+func TestArchitecture(t *testing.T) {
+	t.Parallel()
+	rules := []string{"S0-ARCH-1", "S0-ARCH-2", "S0-ARCH-3", "S0-ARCH-4", "S0-ARCH-5", "S0-ARCH-6", "S0-ARCH-7", "S0-ARCH-8", "S0-ARCH-9"}
+	findings, err := inspectSources(os.DirFS(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rule := range rules {
+		t.Run(rule, func(t *testing.T) {
+			for _, finding := range findings[rule] {
+				t.Error(finding)
+			}
+		})
+	}
+}
+
+func TestS0_ARCH_10_AgentDependencies(t *testing.T) {
+	t.Parallel()
+	cmd := exec.CommandContext(t.Context(), "go", "list", "-deps", "./cmd/agent")
+	cmd.Dir = root
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("go list: %v\n%s", err, out)
+	}
+	for pkg := range strings.Lines(string(out)) {
+		pkg = strings.TrimSpace(pkg)
+		if strings.Contains(pkg, "/internal/hub/") || pkg == "database/sql" || strings.HasPrefix(pkg, "modernc.org/sqlite") {
+			t.Errorf("cmd/agent depends on %s", pkg)
+		}
+	}
+}
+
+func TestS0_CI_2_Workflows(t *testing.T) {
+	t.Parallel()
+	files, err := filepath.Glob(root + "/.github/workflows/*.y*ml")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("workflow files = %v, error = %v", files, err)
+	}
+	for _, file := range files {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, problem := range inspectWorkflow(filepath.Base(file), string(data)) {
+			t.Errorf("%s:%s", file, problem)
+		}
+	}
+}
+
+func TestS0_CI_3_CoverageGate(t *testing.T) {
+	t.Parallel()
+	cmd := exec.CommandContext(t.Context(), "sh", "-c", `
+		profile="$1/coverage.out"
+		printf 'mode: count\ngithub.com/watchet-dev/watchet/internal/redact/x.go:1.1,2.1 80 1\ngithub.com/watchet-dev/watchet/internal/redact/x.go:3.1,4.1 20 0\n' > "$profile"
+		if sh tools/coverage.sh "$profile"; then exit 1; fi
+		printf 'mode: count\ngithub.com/watchet-dev/watchet/internal/redact/x.go:1.1,2.1 85 1\ngithub.com/watchet-dev/watchet/internal/redact/x.go:3.1,4.1 15 0\n' > "$profile"
+		sh tools/coverage.sh "$profile"
+	`, "coverage-test", t.TempDir())
+	cmd.Dir = root
+	if out, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(out), "80.00") {
+		t.Fatalf("coverage gate: %v\n%s", err, out)
+	}
+}

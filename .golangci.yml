@@ -1,0 +1,62 @@
+# Default .golangci.yml of the go stack (golangci-lint v2), copied into a
+# project at onboarding (~/.claude/stacks/go/README.md). Replace
+# github.com/watchet-dev/watchet with the module path from go.mod.
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  # standard: errcheck, govet, ineffassign, staticcheck, unused
+  default: standard
+  enable:
+    - bodyclose # an HTTP response body left open
+    - contextcheck # a function that drops the context it was given
+    - depguard # forbidden imports and layers, see settings
+    - errorlint # == on wrapped errors, %v instead of %w
+    - gosec # security: SQL by concatenation, weak crypto, file permissions
+    - nilerr # returns nil while holding a non-nil error
+    - revive # the golint successor: naming, doc comments, style
+    - sqlclosecheck # sql.Rows and Stmt left open
+  settings:
+    depguard:
+      rules:
+        deprecated:
+          deny:
+            - pkg: io/ioutil
+              desc: deprecated since Go 1.16, use io and os
+        agent:
+          files: ["**/cmd/agent/**", "**/internal/agent/**"]
+          deny:
+            - pkg: github.com/watchet-dev/watchet/internal/hub
+              desc: hub code cannot run in the agent
+            - pkg: database/sql
+              desc: SQLite is hub-only
+            - pkg: modernc.org/sqlite
+              desc: SQLite is hub-only
+        # Layers: who may import whom. One rule per layer; `files` are the
+        # importing files, `deny` the packages they may not import.
+        # domain:
+        #   files: ["**/internal/domain/**"]
+        #   deny:
+        #     - pkg: github.com/watchet-dev/watchet/internal/transport
+        #       desc: the domain knows nothing about HTTP
+        #     - pkg: github.com/watchet-dev/watchet/internal/storage
+        #       desc: the domain talks to storage through its own interfaces
+  exclusions:
+    presets:
+      - comments
+      - std-error-handling
+      - common-false-positives
+    rules:
+      - path: _test\.go
+        linters: [bodyclose, gosec]
+
+formatters:
+  enable:
+    - gofumpt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/watchet-dev/watchet

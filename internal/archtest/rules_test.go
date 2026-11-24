@@ -1,0 +1,274 @@
+package archtest
+
+import (
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"path"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+func inspectSources(tree fs.FS) (map[string][]string, error) {
+	findings := make(map[string][]string)
+	set := token.NewFileSet()
+	err := fs.WalkDir(tree, ".", func(file string, item fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		switch {
+		case item.IsDir():
+			if strings.HasPrefix(item.Name(), ".") && file != "." || item.Name() == "node_modules" ||
+				file == "tools" || file == "internal/hub/apptest" || file == "dist" {
+				return fs.SkipDir
+			}
+			return nil
+		case !strings.HasSuffix(file, ".go") || strings.HasSuffix(file, "_test.go"):
+			return nil
+		}
+
+		source, err := fs.ReadFile(tree, file)
+		if err != nil {
+			return err
+		}
+		parsed, err := parser.ParseFile(set, file, source, 0)
+		if err != nil {
+			return err
+		}
+		report := func(rule string, pos token.Pos, name string) {
+			findings[rule] = append(findings[rule], fmt.Sprintf("%s: %s", set.Position(pos), name))
+		}
+		inspectFile(file, parsed, report)
+		return nil
+	})
+	return findings, err
+}
+
+func within(file, dir string) bool {
+	return strings.HasPrefix(file, dir+"/")
+}
+
+func inspectFile(file string, source *ast.File, report func(string, token.Pos, string)) {
+	base := path.Base(file)
+	store := within(file, "internal/hub/db") || base == "store.go" || strings.HasPrefix(base, "store_")
+	imports := make(map[string]string)
+	dotImports := []string{}
+	for _, spec := range source.Imports {
+		pkg, _ := strconv.Unquote(spec.Path.Value)
+		name := path.Base(pkg)
+		if spec.Name != nil {
+			name = spec.Name.Name
+		}
+		if name == "." {
+			dotImports = append(dotImports, pkg)
+		}
+		imports[name] = pkg
+		switch {
+		case !store && (pkg == "database/sql" || pkg == "modernc.org/sqlite" || pkg == "github.com/pressly/goose/v3"):
+			report("S0-ARCH-2", spec.Pos(), pkg)
+		case pkg == "math/rand" || pkg == "math/rand/v2":
+			report("S0-ARCH-3", spec.Pos(), pkg)
+		case pkg == "log":
+			report("S0-ARCH-5", spec.Pos(), pkg)
+		case pkg == "os/exec" || pkg == "unsafe" || pkg == "plugin":
+			report("S0-ARCH-8", spec.Pos(), pkg)
+		}
+	}
+	names := func(expr ast.Expr) (pkg, name string) {
+		if sel, ok := expr.(*ast.SelectorExpr); ok {
+			if id, ok := sel.X.(*ast.Ident); ok && id.Obj == nil {
+				return imports[id.Name], sel.Sel.Name
+			}
+		}
+		return "", ""
+	}
+	check := func(pkg, name string, pos token.Pos) {
+		if rule := restricted(file, pkg, name); rule != "" {
+			report(rule, pos, pkg+"."+name)
+		}
+	}
+	isMuxType := func(expr ast.Expr) bool {
+		if star, ok := expr.(*ast.StarExpr); ok {
+			expr = star.X
+		}
+		pkg, name := names(expr)
+		return pkg == "net/http" && name == "ServeMux"
+	}
+	ast.Inspect(source, func(node ast.Node) bool {
+		switch n := node.(type) {
+		case *ast.SelectorExpr:
+			pkg, name := names(n)
+			check(pkg, name, n.Pos())
+			if n.Sel.Name == "InsecureSkipVerify" {
+				report("S0-ARCH-8", n.Pos(), n.Sel.Name)
+			}
+			if !within(file, "internal/hub/httpx") && (n.Sel.Name == "Handle" || n.Sel.Name == "HandleFunc") &&
+				(muxReceiver(n.X, isMuxType, names) || isMuxType(ast.Unparen(n.X))) {
+				report("S0-ARCH-6", n.Pos(), "ServeMux."+n.Sel.Name)
+			}
+		case *ast.Ident:
+			if n.Obj == nil {
+				for _, pkg := range dotImports {
+					check(pkg, n.Name, n.Pos())
+				}
+			}
+		case *ast.KeyValueExpr:
+			if id, ok := n.Key.(*ast.Ident); ok && id.Name == "InsecureSkipVerify" {
+				report("S0-ARCH-8", id.Pos(), id.Name)
+			}
+		case *ast.CompositeLit:
+			pkg, name := names(n.Type)
+			if pkg == "net/http" && name == "Client" && !outboundAllowed(file) {
+				report("S0-ARCH-7", n.Pos(), "http.Client literal")
+			}
+		case *ast.CallExpr:
+			if !store && len(n.Args) > 0 {
+				var name string
+				switch fun := n.Fun.(type) {
+				case *ast.SelectorExpr:
+					name = fun.Sel.Name
+				case *ast.Ident:
+					name = fun.Name
+				}
+				if slices.Contains([]string{"Exec", "ExecContext", "QueryContext", "QueryRow", "QueryRowContext", "Query"}, name) {
+					report("S0-ARCH-2", n.Pos(), name)
+				}
+			}
+		}
+		return true
+	})
+}
+
+func muxReceiver(expr ast.Expr, isType func(ast.Expr) bool, names func(ast.Expr) (string, string)) bool {
+	switch x := expr.(type) {
+	case *ast.UnaryExpr:
+		return muxReceiver(x.X, isType, names)
+	case *ast.CompositeLit:
+		return isType(x.Type)
+	case *ast.CallExpr:
+		pkg, name := names(x.Fun)
+		return pkg == "net/http" && name == "NewServeMux" ||
+			len(x.Args) == 1 && isType(x.Args[0])
+	case *ast.Ident:
+		if x.Obj != nil {
+			switch decl := x.Obj.Decl.(type) {
+			case *ast.Field:
+				return isType(decl.Type)
+			case *ast.ValueSpec:
+				return isType(decl.Type) || len(decl.Values) == 1 && muxReceiver(decl.Values[0], isType, names)
+			case *ast.AssignStmt:
+				for i, lhs := range decl.Lhs {
+					id, ok := lhs.(*ast.Ident)
+					if ok && id.Name == x.Name && i < len(decl.Rhs) && decl.Rhs[i] != expr {
+						return muxReceiver(decl.Rhs[i], isType, names)
+					}
+				}
+			}
+		}
+	}
+	return false
+}
+
+func outboundAllowed(file string) bool {
+	return within(file, "internal/hub/heartbeat") || within(file, "internal/hub/cli")
+}
+
+func restricted(file, pkg, name string) string {
+	switch pkg {
+	case "time":
+		if !within(file, "internal/clock") && slices.Contains([]string{
+			"Now", "Since", "Until", "Sleep", "After", "AfterFunc", "Tick", "NewTimer", "NewTicker",
+		}, name) {
+			return "S0-ARCH-1"
+		}
+	case "os":
+		if !within(file, "cmd") && file != "internal/hub/app/config.go" &&
+			slices.Contains([]string{"Getenv", "LookupEnv", "Environ"}, name) {
+			return "S0-ARCH-4"
+		}
+		if !loggingAllowed(file) && (name == "Stdout" || name == "Stderr") {
+			return "S0-ARCH-5"
+		}
+	case "fmt":
+		if strings.HasPrefix(name, "Print") && !loggingAllowed(file) {
+			return "S0-ARCH-5"
+		}
+	case "net/http":
+		if !within(file, "internal/hub/httpx") && slices.Contains([]string{"Handle", "HandleFunc", "DefaultServeMux"}, name) {
+			return "S0-ARCH-6"
+		}
+		if !outboundAllowed(file) && slices.Contains([]string{"Get", "Post", "Head", "DefaultClient", "DefaultTransport"}, name) {
+			return "S0-ARCH-7"
+		}
+	case "net":
+		if !outboundAllowed(file) && strings.HasPrefix(name, "Dial") {
+			return "S0-ARCH-7"
+		}
+	case "github.com/watchet-dev/watchet/internal/redact":
+		if name == "Allow" && !within(file, "internal/hub/setup") {
+			return "S0-ARCH-9"
+		}
+	}
+	return ""
+}
+
+func loggingAllowed(file string) bool {
+	return within(file, "cmd") || within(file, "internal/hub/cli") || within(file, "internal/hub/app")
+}
+
+var (
+	pinnedAction = regexp.MustCompile(`^[^@\s]+@[0-9a-fA-F]{40}$`)
+	writePerm    = regexp.MustCompile(`(?:^|[{, ])([a-z-]+):\s*write(?:$|[}, ])`)
+)
+
+func inspectWorkflow(file, body string) []string {
+	var problems []string
+	defaultRead := false
+	permissionIndent := -1
+	for i, raw := range strings.Split(body, "\n") {
+		line := strings.TrimSpace(strings.SplitN(raw, "#", 2)[0])
+		if line == "" {
+			continue
+		}
+		indent := len(raw) - len(strings.TrimLeft(raw, " "))
+		if strings.HasPrefix(line, "- ") {
+			line = strings.TrimSpace(strings.TrimPrefix(line, "- "))
+			indent += 2
+		}
+		if strings.HasPrefix(line, "uses:") {
+			action := strings.Trim(strings.TrimSpace(strings.TrimPrefix(line, "uses:")), "'\"")
+			if !strings.HasPrefix(action, "./") && !pinnedAction.MatchString(action) {
+				problems = append(problems, fmt.Sprintf("%d: action must be pinned: %s", i+1, action))
+			}
+		}
+		if indent <= permissionIndent {
+			permissionIndent = -1
+		}
+		if strings.HasPrefix(line, "permissions:") {
+			permissionIndent = indent
+		}
+		if permissionIndent == 0 && (line == "contents: read" || line == "permissions: {contents: read}") {
+			defaultRead = true
+		}
+		if permissionIndent < 0 {
+			continue
+		}
+		if strings.Contains(line, "write-all") {
+			problems = append(problems, fmt.Sprintf("%d: write-all token permissions", i+1))
+		}
+		for _, match := range writePerm.FindAllStringSubmatch(line, -1) {
+			if (file != "release.yml" && file != "release.yaml") ||
+				!slices.Contains([]string{"contents", "packages", "id-token"}, match[1]) {
+				problems = append(problems, fmt.Sprintf("%d: unexpected %s write permission", i+1, match[1]))
+			}
+		}
+	}
+	if !defaultRead {
+		problems = append(problems, "1: missing default contents: read permission")
+	}
+	return problems
+}

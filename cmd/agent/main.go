@@ -1,0 +1,18 @@
+// Command watchet-agent is the agent binary.
+package main
+
+import (
+	"fmt"
+	"os"
+
+	"github.com/watchet-dev/watchet/internal/version"
+)
+
+func main() {
+	if len(os.Args) == 2 && os.Args[1] == "version" {
+		fmt.Println("watchet-agent " + version.String())
+		return
+	}
+	fmt.Fprintln(os.Stderr, "usage: watchet-agent version")
+	os.Exit(2)
+}

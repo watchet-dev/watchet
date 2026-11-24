@@ -1,0 +1,44 @@
+name: CI
+on: push
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.4'
+      - name: Install pinned golangci-lint
+        env:
+          LINT_VERSION: '2.15.0'
+        run: |
+          cd "$RUNNER_TEMP"
+          asset="golangci-lint-${LINT_VERSION}-linux-amd64.tar.gz"
+          checksums="golangci-lint-${LINT_VERSION}-checksums.txt"
+          release="https://github.com/golangci/golangci-lint/releases/download/v${LINT_VERSION}"
+          curl -fsSLO "$release/$asset"
+          curl -fsSLO "$release/$checksums"
+          grep -F " $asset" "$checksums" | sha256sum -c -
+          tar -xzf "$asset"
+          echo "$RUNNER_TEMP/golangci-lint-${LINT_VERSION}-linux-amd64" >> "$GITHUB_PATH"
+      - run: make lint
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.4'
+      - run: make test trace
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.4'
+      - run: make build build-all size
