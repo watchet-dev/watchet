@@ -85,3 +85,10 @@ func changed(row *sql.Row) error {
 	}
 	return err
 }
+
+// Empty reports whether initial account setup is still required.
+func Empty(ctx context.Context, q db.Querier) (bool, error) {
+	var empty bool
+	err := q.QueryRowContext(ctx, "SELECT NOT EXISTS(SELECT 1 FROM users)").Scan(&empty)
+	return empty, err
+}

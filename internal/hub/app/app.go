@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -21,6 +22,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
 	"github.com/watchet-dev/watchet/internal/hub/secrets"
 	"github.com/watchet-dev/watchet/internal/hub/settings"
+	"github.com/watchet-dev/watchet/internal/hub/users"
 	"github.com/watchet-dev/watchet/internal/version"
 )
 
@@ -37,6 +39,7 @@ type App struct {
 	Started time.Time
 
 	startedModules []Module
+	setupRequired  atomic.Bool
 }
 
 // Module registers routes and services, then manages its background work.
@@ -131,7 +134,10 @@ func (a *App) serve(ctx context.Context, environ []string) (err error) {
 		return err
 	}
 	a.Config.logEffective(a.Log, environ)
-	a.Router = httpx.NewRouter(httpx.RouterDeps{})
+	a.Router = httpx.NewRouter(httpx.RouterDeps{
+		Clock: a.Clock, Log: a.Log, Origins: a.origins,
+		TrustedProxies: a.Config.TrustedProxies, SetupRequired: a.setupRequired.Load,
+	})
 	a.Jobs = jobs.NewRunner(a.Clock, a.Log)
 	a.Health = health.New(a.Clock, a.DB, version.Version)
 	background, stopBackground := context.WithCancel(context.WithoutCancel(ctx))
@@ -196,7 +202,12 @@ func (a *App) open(ctx context.Context) error {
 	if _, err := a.DB.Migrate(ctx, a.Config.DataDir, version.Version); err != nil {
 		return err
 	}
-	return keys.Check(ctx, a.DB)
+	if err := keys.Check(ctx, a.DB); err != nil {
+		return err
+	}
+	required, err := users.Empty(ctx, a.DB.Reader())
+	a.setupRequired.Store(required)
+	return err
 }
 
 func (a *App) shutdown(parent context.Context, server *http.Server) error {
@@ -244,4 +255,8 @@ func lockDir(dir string) (*os.File, error) {
 		return nil, err
 	}
 	return lock, nil
+}
+
+func (a *App) origins() (public, machine string) {
+	return a.Config.PublicURL, a.Config.MachineURL
 }
