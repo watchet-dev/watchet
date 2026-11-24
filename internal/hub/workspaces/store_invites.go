@@ -89,3 +89,12 @@ func revokeInvite(ctx context.Context, tx *db.Tx, workspaceID *string, id string
 		    AND accepted_ms IS NULL AND revoked_ms IS NULL
 		RETURNING id`, tx.Now().UnixMilli(), id, workspaceID, workspaceID).Scan(new(string)))
 }
+
+// InviteScopeByHash resolves the IDs needed for a subsequent scoped invite lookup.
+// A nil workspace ID denotes a hub invite.
+func InviteScopeByHash(ctx context.Context, q db.Querier, hash [32]byte) (string, *string, error) {
+	var id string
+	var workspaceID *string
+	err := q.QueryRowContext(ctx, "SELECT id, workspace_id FROM invites WHERE token_hash = ?", hash[:]).Scan(&id, &workspaceID)
+	return id, workspaceID, rowError(err)
+}

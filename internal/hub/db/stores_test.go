@@ -160,6 +160,13 @@ func TestS0_STORE_3_WorkspaceIsolation(t *testing.T) {
 			t.Errorf("%s from another workspace = %v, want ErrNotFound", name, err)
 		}
 	}
+	gotID, gotWorkspace, err := workspaces.InviteScopeByHash(ctx, d.Reader(), hash)
+	if err != nil || gotWorkspace == nil || *gotWorkspace != wsA || gotID != invID {
+		t.Fatalf("invite scope lookup: %v", err)
+	}
+	if _, _, err := workspaces.InviteScopeByHash(ctx, d.Reader(), [32]byte{8}); !errors.Is(err, db.ErrNotFound) {
+		t.Fatalf("unknown hash: %v", err)
+	}
 	member, err := workspaces.MemberByID(ctx, d.Reader(), wsA, userID)
 	if err != nil || member.Role != "developer" {
 		t.Fatalf("original membership changed: %+v, %v", member, err)

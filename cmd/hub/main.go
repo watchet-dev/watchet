@@ -5,11 +5,13 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"time"
 
 	"github.com/watchet-dev/watchet/internal/version"
 )
 
 func main() {
+	time.Local = time.UTC
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 

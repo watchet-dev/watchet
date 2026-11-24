@@ -223,7 +223,7 @@ func TestS0_DB_5_QueueExpiryAndCancellation(t *testing.T) {
 	ctx, cancel = context.WithCancel(t.Context())
 	defer cancel()
 	err := d.Write(ctx, func(tx *Tx) error {
-		if err := execSQL(ctx, tx, "INSERT INTO entries VALUES (1)"); err != nil {
+		if err := execSQL(tx.Context(), tx, "INSERT INTO entries VALUES (1)"); err != nil {
 			return err
 		}
 		cancel()

@@ -13,6 +13,7 @@ import (
 
 // Tx is a write transaction with a fixed timestamp and commit callbacks.
 type Tx struct {
+	ctx       context.Context
 	sql       *sql.Tx
 	now       time.Time
 	callbacks []func()
@@ -38,6 +39,11 @@ func (t *Tx) Now() time.Time { return t.now }
 
 // AfterCommit registers a callback to run in the Write caller after commit.
 func (t *Tx) AfterCommit(f func()) { t.callbacks = append(t.callbacks, f) }
+
+// Context is the caller context marked as running in the writer.
+func (t *Tx) Context() context.Context { return t.ctx }
+
+type writerKey struct{}
 
 type opKey struct{}
 
@@ -70,6 +76,9 @@ func (d *DB) WriteLow(ctx context.Context, fn func(tx *Tx) error) error {
 }
 
 func (d *DB) submit(ctx context.Context, fn func(*Tx) error, low bool) error {
+	if ctx.Value(writerKey{}) != nil {
+		return ErrNested
+	}
 	req := &writeRequest{result: make(chan writeResult, 1)}
 	req.run = func() writeResult { return d.execute(ctx, req.expires, fn) }
 	timer, err := d.enqueue(ctx, req, low)
@@ -186,7 +195,7 @@ func (d *DB) execute(ctx context.Context, expires time.Time, fn func(*Tx) error)
 	if err != nil {
 		return writeResult{err: err}
 	}
-	tx := &Tx{sql: transaction, now: d.clock.Now()}
+	tx := &Tx{ctx: context.WithValue(ctx, writerKey{}, true), sql: transaction, now: d.clock.Now()}
 	defer func() {
 		if recover() != nil {
 			d.log.ErrorContext(ctx, "write transaction panicked", "stack", string(debug.Stack()))
