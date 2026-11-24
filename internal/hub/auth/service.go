@@ -10,9 +10,11 @@ import (
 	"net/netip"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/ratelimit"
 	"github.com/watchet-dev/watchet/internal/hub/users"
 )
 
@@ -21,6 +23,7 @@ var ErrInvalidCredentials = errors.New("invalid credentials")
 
 // Service owns password processing, session activity, throttles and confirmations.
 type Service struct {
+	logins    [3]atomic.Uint64
 	db        *db.DB
 	clock     clock.Clock
 	log       *slog.Logger
@@ -88,6 +91,10 @@ func (s *Service) SignIn(ctx context.Context, email, password string, ip netip.A
 	email, wellFormed := NormalizeEmail(email)
 	release, err := s.limits.login(ctx, email, ip)
 	if err != nil {
+		var limited RateLimited
+		if errors.As(err, &limited) {
+			s.logins[2].Add(1)
+		}
 		return users.User{}, Session{}, "", err
 	}
 	defer release()
@@ -106,6 +113,7 @@ func (s *Service) SignIn(ctx context.Context, email, password string, ip netip.A
 	}
 	if !eligible || !valid {
 		s.limits.loginFailure(email, ip)
+		s.logins[1].Add(1)
 		return users.User{}, Session{}, "", ErrInvalidCredentials
 	}
 	newHash := ""
@@ -141,12 +149,29 @@ func (s *Service) SignIn(ctx context.Context, email, password string, ip netip.A
 	if err != nil {
 		if errors.Is(err, ErrInvalidCredentials) {
 			s.limits.loginFailure(email, ip)
+			s.logins[1].Add(1)
 		}
 		return users.User{}, Session{}, "", err
 	}
 	s.limits.loginSuccess(email, ip)
+	s.logins[0].Add(1)
 	return user, session, token, nil
 }
 
 // SamePasswordHash checks that a credential read outside a write transaction is still current.
 func SamePasswordHash(a, b string) bool { return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1 }
+
+// LoginCounts reports successful, failed and throttled login attempts.
+func (s *Service) LoginCounts() (counts [3]uint64) {
+	for i := range counts {
+		counts[i] = s.logins[i].Load()
+	}
+	return counts
+}
+
+// ReportLimits writes the rejected decision counts for the auth rules.
+func (s *Service) ReportLimits(counts map[string]uint64) {
+	for _, limiter := range []*ratelimit.Limiter{s.limits.pair, s.limits.ip, s.limits.email, s.limits.confirmSession, s.limits.confirmUser} {
+		limiter.Report(counts)
+	}
+}

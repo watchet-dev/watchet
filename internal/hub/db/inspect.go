@@ -28,3 +28,10 @@ func HasTable(ctx context.Context, q Querier, name string) (bool, error) {
 	err := q.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?)", name).Scan(&exists)
 	return exists, err
 }
+
+// SQLiteVersion returns the version of the database engine in use.
+func SQLiteVersion(ctx context.Context, q Querier) (string, error) {
+	var version string
+	err := q.QueryRowContext(ctx, "SELECT sqlite_version()").Scan(&version)
+	return version, err
+}

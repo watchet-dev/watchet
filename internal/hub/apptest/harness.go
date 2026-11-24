@@ -269,6 +269,9 @@ func (r *Response) Header(key string) string { return r.header.Get(key) }
 // Contains reports whether the response body contains text.
 func (r *Response) Contains(value string) bool { return bytes.Contains(r.data, []byte(value)) }
 
+// Body returns a copy of the response body for text format assertions.
+func (r *Response) Body() []byte { return bytes.Clone(r.data) }
+
 // Code returns the API error code when the body has one.
 func (r *Response) Code() string {
 	var envelope struct{ Code string }

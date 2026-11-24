@@ -46,11 +46,12 @@ type App struct {
 	Router     *httpx.Router
 	Started    time.Time
 
-	startedModules []Module
-	setupRequired  atomic.Bool
-	setup          *setup.Service
-	setupLog       *slog.Logger
-	runtimeOrigins atomic.Pointer[origins]
+	startedModules     []Module
+	setupRequired      atomic.Bool
+	setup              *setup.Service
+	setupLog           *slog.Logger
+	runtimeOrigins     atomic.Pointer[origins]
+	reportInviteLimits func(map[string]uint64)
 }
 
 // Module registers routes and services, then manages its background work.

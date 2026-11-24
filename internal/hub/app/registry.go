@@ -7,15 +7,21 @@ import (
 
 	"github.com/watchet-dev/watchet/internal/hub/access"
 	"github.com/watchet-dev/watchet/internal/hub/account"
+	"github.com/watchet-dev/watchet/internal/hub/auth"
+	"github.com/watchet-dev/watchet/internal/hub/heartbeat"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
+	"github.com/watchet-dev/watchet/internal/hub/settings"
+	settingsapi "github.com/watchet-dev/watchet/internal/hub/settings/api"
 	"github.com/watchet-dev/watchet/internal/hub/setup"
 	usersapi "github.com/watchet-dev/watchet/internal/hub/users/api"
 	workspacesapi "github.com/watchet-dev/watchet/internal/hub/workspaces/api"
 )
 
 // Modules returns Stage 0 modules in registration order.
-func Modules() []Module { return []Module{&healthModule{}, identityModule{}, workspaceModule{}} }
+func Modules() []Module {
+	return []Module{&healthModule{}, identityModule{}, workspaceModule{}, operationsModule{}}
+}
 
 type identityModule struct{}
 
@@ -86,9 +92,67 @@ func (workspaceModule) Name() string { return "workspaces" }
 func (workspaceModule) Register(a *App, r *httpx.Router) error {
 	routes := workspacesapi.Routes{DB: a.DB, Access: a.Access, Auth: a.Auth, Workspaces: a.Workspaces, Clock: a.Clock, Origins: a.origins}
 	routes.Register(r)
+	a.reportInviteLimits = routes.ReportLimits
 	usersapi.Routes{DB: a.DB, Access: a.Access, Auth: a.Auth}.Register(r)
 	return nil
 }
 
 func (workspaceModule) Start(context.Context) error { return nil }
 func (workspaceModule) Stop(context.Context) error  { return nil }
+
+type operationsModule struct{}
+
+func (operationsModule) Name() string { return "operations" }
+
+func (operationsModule) Register(a *App, r *httpx.Router) error {
+	locked := func(key string) bool { return a.Config.Source[key] == "env" || a.Config.Source[key] == "flag" }
+	publicLocked, machineLocked := locked("WATCHET_PUBLIC_URL"), locked("WATCHET_MACHINE_URL")
+	routes := settingsapi.Routes{
+		DB: a.DB, Access: a.Access, Clock: a.Clock, Keys: a.Keys, Jobs: a.Jobs, Router: r,
+		Options: settingsapi.Options{
+			Started: a.Started, DataDir: a.Config.DataDir, Config: a.systemConfig,
+			PublicLocked: publicLocked, MachineLocked: machineLocked,
+			Normalize:  func(raw string) (string, error) { return NormalizeOrigin(raw, a.Config.Dev) },
+			SetOrigins: func(public, machine string) { a.runtimeOrigins.Store(&origins{public: public, machine: machine}) },
+			EffectiveOrigins: func(s settings.Settings) (string, string) {
+				public, machine := s.PublicURL, s.MachineURL
+				if publicLocked && a.Config.PublicURL != "" {
+					public = a.Config.PublicURL
+				}
+				if machineLocked && a.Config.MachineURL != "" {
+					machine = a.Config.MachineURL
+				}
+				if machine == "" {
+					machine = public
+				}
+				return public, machine
+			},
+			JobError: func(ctx context.Context, err error) {
+				a.Log.WarnContext(ctx, "could not reschedule selfbackup", "error", err)
+			},
+			Rejected: func() map[string]uint64 {
+				counts := make(map[string]uint64)
+				a.Auth.ReportLimits(counts)
+				a.setup.ReportLimits(counts)
+				a.reportInviteLimits(counts)
+				return counts
+			},
+			Logins: a.Auth.LoginCounts,
+		},
+	}
+	routes.Register(r)
+	if err := a.Jobs.Register(jobs.Job{
+		Name: "sessions_gc", Schedule: jobs.Every(6 * time.Hour), Timeout: time.Minute,
+		Run: func(ctx context.Context) error { return auth.CollectSessions(ctx, a.DB) },
+	}); err != nil {
+		return err
+	}
+	if a.Config.HeartbeatURL == "" {
+		return nil
+	}
+	sender := heartbeat.New(a.Config.HeartbeatURL, a.Clock, a.Log, func() bool { return a.Health.Snapshot().OK }, nil)
+	return a.Jobs.Register(jobs.Job{Name: "heartbeat", Schedule: jobs.Every(time.Minute), Timeout: 10 * time.Second, Run: sender.Run})
+}
+
+func (operationsModule) Start(context.Context) error { return nil }
+func (operationsModule) Stop(context.Context) error  { return nil }

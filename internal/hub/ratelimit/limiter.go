@@ -7,6 +7,7 @@ import (
 	"math/bits"
 	"net/netip"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/clock"
@@ -29,15 +30,17 @@ type bucket struct {
 
 // Limiter maintains token buckets in least-recently-used order.
 type Limiter struct {
-	mu      sync.Mutex
-	clock   clock.Clock
-	events  uint64
-	per     uint64
-	burst   uint64
-	maxKeys int
-	swept   time.Time
-	buckets map[string]*list.Element
-	lru     list.List
+	name     string
+	rejected atomic.Uint64
+	mu       sync.Mutex
+	clock    clock.Clock
+	events   uint64
+	per      uint64
+	burst    uint64
+	maxKeys  int
+	swept    time.Time
+	buckets  map[string]*list.Element
+	lru      list.List
 }
 
 // New creates a limiter. A zero burst defaults to Events.
@@ -49,7 +52,7 @@ func New(c clock.Clock, r Rule, maxKeys int) *Limiter {
 		panic("ratelimit: invalid rule or capacity")
 	}
 	return &Limiter{
-		clock: c, maxKeys: maxKeys, swept: c.Now(), buckets: make(map[string]*list.Element),
+		name: r.Name, clock: c, maxKeys: maxKeys, swept: c.Now(), buckets: make(map[string]*list.Element),
 		events: uint64(max(0, r.Events)), per: uint64(max(0, r.Per)), burst: uint64(max(0, r.Burst)),
 	}
 }
@@ -63,6 +66,7 @@ func (l *Limiter) Allow(key string) (ok bool, retryAfter time.Duration) {
 		b.tokens--
 		return true, 0
 	}
+	l.rejected.Add(1)
 	return false, l.retry(b.credit)
 }
 
@@ -80,6 +84,7 @@ func (l *Limiter) Check(key string) (ok bool, retryAfter time.Duration) {
 	if b.tokens > 0 {
 		return true, 0
 	}
+	l.rejected.Add(1)
 	return false, l.retry(b.credit)
 }
 
@@ -171,4 +176,9 @@ func IPKey(ip netip.Addr) string {
 		return netip.PrefixFrom(ip, 64).Masked().String()
 	}
 	return ip.String()
+}
+
+// Report writes the rejected decision count for this rule.
+func (l *Limiter) Report(counts map[string]uint64) {
+	counts[l.name] = l.rejected.Load()
 }

@@ -10,6 +10,7 @@ import (
 	"runtime/debug"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/clock"
@@ -90,6 +91,7 @@ type Router struct {
 	frozen              bool
 	routes              []RouteInfo
 	byPattern           map[string]*route
+	responses           [4]atomic.Uint64
 }
 
 // NewRouter creates a router with registration open.
@@ -251,6 +253,9 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		}
 		if response.status == 0 {
 			response.WriteHeader(http.StatusOK)
+		}
+		if class := response.status / 100; class >= 2 && class <= 5 {
+			r.responses[class-2].Add(1)
 		}
 		if duration := r.deps.Clock.Now().Sub(started); response.status >= 500 || duration > time.Second {
 			r.deps.Log.InfoContext(ctx, "HTTP request", "method", req.Method, "route", routePattern, "status", response.status,
@@ -452,4 +457,12 @@ func writeError(w http.ResponseWriter, id string, e *Error) {
 		fields[key] = FieldError{Code: redact.String(v.Code), Message: redact.String(v.Message)}
 	}
 	_ = JSON(w, e.Status, errorBody{Code: redact.String(e.Code), Message: redact.String(e.Message), Fields: fields, ID: id})
+}
+
+// Responses counts completed HTTP responses by status class from 2xx to 5xx.
+func (r *Router) Responses() (counts [4]uint64) {
+	for i := range counts {
+		counts[i] = r.responses[i].Load()
+	}
+	return counts
 }

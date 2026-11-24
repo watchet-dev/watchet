@@ -283,3 +283,6 @@ func (s *Service) setup(w http.ResponseWriter, r *http.Request) error {
 	auth.WriteCookie(w, strings.HasPrefix(public, "https://"), token, time.UnixMilli(created.ExpiresMS).Sub(s.o.Clock.Now()))
 	return httpx.JSON(w, http.StatusCreated, response)
 }
+
+// ReportLimits writes the setup limiter's rejected decision count.
+func (s *Service) ReportLimits(counts map[string]uint64) { s.failures.Report(counts) }

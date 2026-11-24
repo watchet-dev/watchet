@@ -163,3 +163,25 @@ func revokeSessions(ctx context.Context, tx *db.Tx, userID, except string) (int6
 	}
 	return result.RowsAffected()
 }
+
+// CollectSessions deletes sessions whose absolute expiry or revocation is older than 30 days.
+func CollectSessions(ctx context.Context, d *db.DB) error {
+	for {
+		var n int64
+		if err := d.WriteLow(ctx, func(tx *db.Tx) error {
+			before := tx.Now().Add(-30 * 24 * time.Hour).UnixMilli()
+			result, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE id IN (
+    SELECT id FROM sessions WHERE expires_ms < ? OR revoked_ms < ? ORDER BY id LIMIT 500)`, before, before)
+			if err != nil {
+				return err
+			}
+			n, err = result.RowsAffected()
+			return err
+		}); err != nil {
+			return err
+		}
+		if n < 500 {
+			return nil
+		}
+	}
+}

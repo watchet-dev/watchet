@@ -9,12 +9,25 @@ import (
 
 // Settings contains the values stored in the global settings row.
 type Settings struct {
-	PublicURL, MachineURL, SelfBackupCron, KeyCheck                                            string
-	SelfBackupKeep                                                                             int
-	RetentionRawH, Retention1mD, Retention1hD                                                  int
-	RetentionChecksD, RetentionChecks1hD, RetentionIncidentsD, RetentionRunsD, RetentionAuditD int
-	SSLWarnD, SSLCritD, DomainWarnD, DomainCritD                                               int
-	Created, Updated                                                                           int64
+	PublicURL           string `json:"public_url"`
+	MachineURL          string `json:"machine_url"`
+	SelfBackupCron      string `json:"self_backup_cron"`
+	SelfBackupKeep      int    `json:"self_backup_keep"`
+	RetentionRawH       int    `json:"retention_raw_h"`
+	Retention1mD        int    `json:"retention_1m_d"`
+	Retention1hD        int    `json:"retention_1h_d"`
+	RetentionChecksD    int    `json:"retention_checks_d"`
+	RetentionChecks1hD  int    `json:"retention_checks_1h_d"`
+	RetentionIncidentsD int    `json:"retention_incidents_d"`
+	RetentionRunsD      int    `json:"retention_runs_d"`
+	RetentionAuditD     int    `json:"retention_audit_d"`
+	SSLWarnD            int    `json:"ssl_warn_d"`
+	SSLCritD            int    `json:"ssl_crit_d"`
+	DomainWarnD         int    `json:"domain_warn_d"`
+	DomainCritD         int    `json:"domain_crit_d"`
+	KeyCheck            string `json:"-"`
+	Created             int64  `json:"-"`
+	Updated             int64  `json:"updated"`
 }
 
 // Get reads the global settings row.

@@ -310,3 +310,10 @@ func nextStatus(ws workspaces.Workspace, operation string, now int64) (workspace
 	}
 	return "", fault(409, "invalid_state", "invalid workspace state")
 }
+
+// ReportLimits writes the invite and join rules' rejected decision counts.
+func (a *Routes) ReportLimits(counts map[string]uint64) {
+	for _, limiter := range []*ratelimit.Limiter{a.inviteLimit, a.viewLimit, a.acceptLimit} {
+		limiter.Report(counts)
+	}
+}

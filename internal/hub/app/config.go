@@ -17,6 +17,7 @@ import (
 	"sync"
 
 	"github.com/watchet-dev/watchet/internal/clock"
+	settingsapi "github.com/watchet-dev/watchet/internal/hub/settings/api"
 	"github.com/watchet-dev/watchet/internal/redact"
 )
 
@@ -326,4 +327,39 @@ func setStatus(value string) string {
 		return "unset"
 	}
 	return "set"
+}
+
+func (a *App) systemConfig() []settingsapi.ConfigEntry {
+	c := a.Config
+	public, machine := a.origins()
+	heartbeatHost := ""
+	if c.HeartbeatURL != "" {
+		u, _ := url.Parse(c.HeartbeatURL)
+		heartbeatHost = u.Host
+	}
+	proxies := make([]string, 0, len(c.TrustedProxies))
+	for _, p := range c.TrustedProxies {
+		proxies = append(proxies, p.String())
+	}
+	if len(proxies) == 0 {
+		proxies = append(proxies, "none")
+	}
+	values := map[string]string{
+		"WATCHET_HTTP": c.HTTP, "WATCHET_DATA_DIR": c.DataDir,
+		"WATCHET_PUBLIC_URL": public, "WATCHET_MACHINE_URL": machine,
+		"WATCHET_ENCRYPTION_KEY": setStatus(c.EncryptionKey), "WATCHET_ENCRYPTION_KEYS_OLD": setStatus(c.EncryptionKeysOld),
+		"WATCHET_LOG_LEVEL": c.LogLevel, "WATCHET_LOG_FORMAT": c.LogFormat,
+		"WATCHET_TRUSTED_PROXIES": strings.Join(proxies, ","), "WATCHET_DEV": strconv.FormatBool(c.Dev),
+		"WATCHET_METRICS_TOKEN": setStatus(c.MetricsToken), "WATCHET_HEARTBEAT_URL": heartbeatHost,
+		"WATCHET_MIN_FREE_MB": strconv.FormatUint(c.MinFreeMB, 10), "GOMEMLIMIT": c.GOMEMLIMIT, "GOGC": c.GOGC,
+	}
+	entries := make([]settingsapi.ConfigEntry, 0, len(configKeys))
+	for _, key := range configKeys {
+		source := c.Source[key.env]
+		if source == "default" && values[key.env] != "" && (key.env == "WATCHET_PUBLIC_URL" || key.env == "WATCHET_MACHINE_URL") {
+			source = "settings"
+		}
+		entries = append(entries, settingsapi.ConfigEntry{Key: key.env, Value: redact.String(values[key.env]), Source: source})
+	}
+	return entries
 }
