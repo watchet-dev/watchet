@@ -7,6 +7,7 @@ import (
 
 	"github.com/watchet-dev/watchet/internal/hub/access"
 	"github.com/watchet-dev/watchet/internal/hub/account"
+	"github.com/watchet-dev/watchet/internal/hub/agentdist"
 	"github.com/watchet-dev/watchet/internal/hub/auth"
 	"github.com/watchet-dev/watchet/internal/hub/heartbeat"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
@@ -15,12 +16,14 @@ import (
 	settingsapi "github.com/watchet-dev/watchet/internal/hub/settings/api"
 	"github.com/watchet-dev/watchet/internal/hub/setup"
 	usersapi "github.com/watchet-dev/watchet/internal/hub/users/api"
+	"github.com/watchet-dev/watchet/internal/hub/webui"
 	workspacesapi "github.com/watchet-dev/watchet/internal/hub/workspaces/api"
+	"github.com/watchet-dev/watchet/web"
 )
 
 // Modules returns Stage 0 modules in registration order.
 func Modules() []Module {
-	return []Module{&healthModule{}, identityModule{}, workspaceModule{}, operationsModule{}, &backupModule{}}
+	return []Module{&healthModule{}, identityModule{}, workspaceModule{}, operationsModule{}, &backupModule{}, servingModule{}}
 }
 
 type identityModule struct{}
@@ -186,3 +189,23 @@ func (m *backupModule) Start(ctx context.Context) error {
 	return m.a.Jobs.Reschedule("selfbackup", schedule)
 }
 func (*backupModule) Stop(context.Context) error { return nil }
+
+type servingModule struct{}
+
+func (servingModule) Name() string { return "serving" }
+
+func (servingModule) Register(a *App, r *httpx.Router) error {
+	ui, err := webui.New(web.Build)
+	if err != nil {
+		return err
+	}
+	agentdist.Register(r)
+	ui.Register(r, func() string {
+		public, _ := a.origins()
+		return public
+	})
+	return nil
+}
+
+func (servingModule) Start(context.Context) error { return nil }
+func (servingModule) Stop(context.Context) error  { return nil }
