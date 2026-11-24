@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"math"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"time"
@@ -35,7 +36,10 @@ type passwords struct {
 func newPasswords(c clock.Clock, engine hashEngine) *passwords {
 	if engine == nil {
 		engine = func(_ context.Context, password string, salt []byte, p parameters) ([]byte, error) {
-			return argon2.IDKey([]byte(password), salt, p.passes, p.memory, p.threads, 32), nil
+			key := argon2.IDKey([]byte(password), salt, p.passes, p.memory, p.threads, 32)
+			// The work area is p.memory KiB of garbage now; an idle hub may not collect it for minutes (S0-1).
+			debug.FreeOSMemory()
+			return key, nil
 		}
 	}
 	return &passwords{clock: c, slots: make(chan struct{}, 2), engine: engine}
