@@ -1,0 +1,14 @@
+.git
+.agents
+.aws
+.codex
+dist
+wt_data
+**/.env*
+**/encryption.key
+**/*.db
+**/*.db-wal
+**/*.db-shm
+internal/hub/agentdist/bin
+internal/hub/agentdist/checksums_gen.go
+web/node_modules

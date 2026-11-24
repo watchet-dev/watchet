@@ -1,0 +1,211 @@
+package app
+
+import (
+	"context"
+	"sync"
+	"time"
+
+	"github.com/watchet-dev/watchet/internal/hub/access"
+	"github.com/watchet-dev/watchet/internal/hub/account"
+	"github.com/watchet-dev/watchet/internal/hub/agentdist"
+	"github.com/watchet-dev/watchet/internal/hub/auth"
+	"github.com/watchet-dev/watchet/internal/hub/heartbeat"
+	"github.com/watchet-dev/watchet/internal/hub/httpx"
+	"github.com/watchet-dev/watchet/internal/hub/jobs"
+	"github.com/watchet-dev/watchet/internal/hub/settings"
+	settingsapi "github.com/watchet-dev/watchet/internal/hub/settings/api"
+	"github.com/watchet-dev/watchet/internal/hub/setup"
+	usersapi "github.com/watchet-dev/watchet/internal/hub/users/api"
+	"github.com/watchet-dev/watchet/internal/hub/webui"
+	workspacesapi "github.com/watchet-dev/watchet/internal/hub/workspaces/api"
+	"github.com/watchet-dev/watchet/web"
+)
+
+// Modules returns Stage 0 modules in registration order.
+func Modules() []Module {
+	return []Module{&healthModule{}, identityModule{}, workspaceModule{}, operationsModule{}, &backupModule{}, servingModule{}}
+}
+
+type identityModule struct{}
+
+func (identityModule) Name() string { return "identity" }
+
+func (identityModule) Register(a *App, r *httpx.Router) error {
+	source := a.Config.Source["WATCHET_PUBLIC_URL"]
+	a.setup = setup.New(setup.Options{
+		DB: a.DB, Auth: a.Auth, Workspaces: a.Workspaces, Clock: a.Clock, Log: a.setupLog, Started: a.Started,
+		Public: a.Config.PublicURL, Machine: a.Config.MachineURL, Listen: a.Config.HTTP,
+		OriginLocked:    a.Config.PublicURL != "" && (source == "env" || source == "flag"),
+		NormalizeOrigin: func(raw string) (string, error) { return NormalizeOrigin(raw, a.Config.Dev) },
+		Complete:        a.completeSetup,
+	})
+	a.setup.Register(r)
+	account.Routes{Auth: a.Auth, Access: a.Access, DB: a.DB, Clock: a.Clock, Origins: a.origins}.Register(r)
+	return nil
+}
+
+func (identityModule) Start(context.Context) error { return nil }
+func (identityModule) Stop(context.Context) error  { return nil }
+
+type healthModule struct {
+	app     *App
+	mu      sync.RWMutex
+	diskErr error
+}
+
+func (*healthModule) Name() string { return "health" }
+
+func (m *healthModule) Register(a *App, r *httpx.Router) error {
+	m.app = a
+	r.Handle("GET /api/watchet/health", access.Public, a.Health.Handle, httpx.Hosts(httpx.AnyHost))
+	if err := a.Health.Register("disk", m.diskStatus); err != nil {
+		return err
+	}
+	if err := a.Jobs.Register(jobs.Job{Name: "health_probe", Schedule: jobs.Every(10 * time.Second), Timeout: 8 * time.Second, Run: a.Health.Probe}); err != nil {
+		return err
+	}
+	return a.Jobs.Register(jobs.Job{Name: "disk_check", Schedule: jobs.Every(30 * time.Second), Timeout: 5 * time.Second, Run: m.checkDisk})
+}
+
+func (m *healthModule) Start(ctx context.Context) error {
+	_ = m.checkDisk(ctx)
+	return nil
+}
+
+func (*healthModule) Stop(context.Context) error { return nil }
+
+func (m *healthModule) checkDisk(ctx context.Context) error {
+	err := m.app.DB.CheckDisk(ctx)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.diskErr = err
+	return err
+}
+
+func (m *healthModule) diskStatus(context.Context) error {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.diskErr
+}
+
+type workspaceModule struct{}
+
+func (workspaceModule) Name() string { return "workspaces" }
+
+func (workspaceModule) Register(a *App, r *httpx.Router) error {
+	routes := workspacesapi.Routes{DB: a.DB, Access: a.Access, Auth: a.Auth, Workspaces: a.Workspaces, Clock: a.Clock, Origins: a.origins}
+	routes.Register(r)
+	a.reportInviteLimits = routes.ReportLimits
+	usersapi.Routes{DB: a.DB, Access: a.Access, Auth: a.Auth}.Register(r)
+	return nil
+}
+
+func (workspaceModule) Start(context.Context) error { return nil }
+func (workspaceModule) Stop(context.Context) error  { return nil }
+
+type operationsModule struct{}
+
+func (operationsModule) Name() string { return "operations" }
+
+func (operationsModule) Register(a *App, r *httpx.Router) error {
+	locked := func(key string) bool { return a.Config.Source[key] == "env" || a.Config.Source[key] == "flag" }
+	publicLocked, machineLocked := locked("WATCHET_PUBLIC_URL"), locked("WATCHET_MACHINE_URL")
+	routes := settingsapi.Routes{
+		DB: a.DB, Access: a.Access, Clock: a.Clock, Keys: a.Keys, Jobs: a.Jobs, Router: r,
+		Options: settingsapi.Options{
+			Started: a.Started, DataDir: a.Config.DataDir, Config: a.systemConfig,
+			PublicLocked: publicLocked, MachineLocked: machineLocked,
+			Normalize:  func(raw string) (string, error) { return NormalizeOrigin(raw, a.Config.Dev) },
+			SetOrigins: func(public, machine string) { a.runtimeOrigins.Store(&origins{public: public, machine: machine}) },
+			EffectiveOrigins: func(s settings.Settings) (string, string) {
+				public, machine := s.PublicURL, s.MachineURL
+				if publicLocked && a.Config.PublicURL != "" {
+					public = a.Config.PublicURL
+				}
+				if machineLocked && a.Config.MachineURL != "" {
+					machine = a.Config.MachineURL
+				}
+				if machine == "" {
+					machine = public
+				}
+				return public, machine
+			},
+			JobError: func(ctx context.Context, err error) {
+				a.Log.WarnContext(ctx, "could not reschedule selfbackup", "error", err)
+			},
+			Rejected: func() map[string]uint64 {
+				counts := make(map[string]uint64)
+				a.Auth.ReportLimits(counts)
+				a.setup.ReportLimits(counts)
+				a.reportInviteLimits(counts)
+				return counts
+			},
+			Logins: a.Auth.LoginCounts,
+		},
+	}
+	routes.Register(r)
+	if err := a.Jobs.Register(jobs.Job{
+		Name: "sessions_gc", Schedule: jobs.Every(6 * time.Hour), Timeout: time.Minute,
+		Run: func(ctx context.Context) error { return auth.CollectSessions(ctx, a.DB) },
+	}); err != nil {
+		return err
+	}
+	if a.Config.HeartbeatURL == "" {
+		return nil
+	}
+	sender := heartbeat.New(a.Config.HeartbeatURL, a.Clock, a.Log, func() bool { return a.Health.Snapshot().OK }, nil)
+	return a.Jobs.Register(jobs.Job{Name: "heartbeat", Schedule: jobs.Every(time.Minute), Timeout: 10 * time.Second, Run: sender.Run})
+}
+
+func (operationsModule) Start(context.Context) error { return nil }
+func (operationsModule) Stop(context.Context) error  { return nil }
+
+type backupModule struct{ a *App }
+
+func (*backupModule) Name() string { return "selfbackup" }
+
+func (m *backupModule) Register(a *App, r *httpx.Router) error {
+	m.a = a
+	a.SelfBackup.Register(r)
+	schedule, err := jobs.Cron("30 3 * * *", time.UTC)
+	if err != nil {
+		return err
+	}
+	return a.Jobs.Register(jobs.Job{
+		Name: "selfbackup", Schedule: schedule, Timeout: 10 * time.Minute,
+		Run: func(ctx context.Context) error { _, err := a.SelfBackup.Create(ctx, "schedule"); return err },
+	})
+}
+
+func (m *backupModule) Start(ctx context.Context) error {
+	values, err := settings.Get(ctx, m.a.DB.Reader())
+	if err != nil {
+		return err
+	}
+	schedule, err := jobs.Cron(values.SelfBackupCron, time.UTC)
+	if err != nil {
+		return err
+	}
+	return m.a.Jobs.Reschedule("selfbackup", schedule)
+}
+func (*backupModule) Stop(context.Context) error { return nil }
+
+type servingModule struct{}
+
+func (servingModule) Name() string { return "serving" }
+
+func (servingModule) Register(a *App, r *httpx.Router) error {
+	ui, err := webui.New(web.Build)
+	if err != nil {
+		return err
+	}
+	agentdist.Register(r)
+	ui.Register(r, func() string {
+		public, _ := a.origins()
+		return public
+	})
+	return nil
+}
+
+func (servingModule) Start(context.Context) error { return nil }
+func (servingModule) Stop(context.Context) error  { return nil }

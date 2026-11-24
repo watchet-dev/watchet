@@ -1,0 +1,350 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"runtime/debug"
+	"strings"
+	"sync/atomic"
+	"syscall"
+	"time"
+
+	"github.com/watchet-dev/watchet/internal/clock"
+	"github.com/watchet-dev/watchet/internal/hub/access"
+	"github.com/watchet-dev/watchet/internal/hub/auth"
+	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/health"
+	"github.com/watchet-dev/watchet/internal/hub/httpx"
+	"github.com/watchet-dev/watchet/internal/hub/jobs"
+	"github.com/watchet-dev/watchet/internal/hub/secrets"
+	"github.com/watchet-dev/watchet/internal/hub/selfbackup"
+	"github.com/watchet-dev/watchet/internal/hub/settings"
+	"github.com/watchet-dev/watchet/internal/hub/setup"
+	"github.com/watchet-dev/watchet/internal/hub/users"
+	"github.com/watchet-dev/watchet/internal/hub/workspaces"
+	"github.com/watchet-dev/watchet/internal/version"
+)
+
+// App holds the hub's shared services.
+type App struct {
+	Config     Config
+	Clock      clock.Clock
+	Log        *slog.Logger
+	DB         *db.DB
+	Keys       *secrets.Keyring
+	Jobs       *jobs.Runner
+	Health     *health.Registry
+	Auth       *auth.Service
+	Access     *access.Service
+	Workspaces *workspaces.Service
+	SelfBackup *selfbackup.Service
+	Router     *httpx.Router
+	Started    time.Time
+
+	modules            []Module
+	startedModules     []Module
+	setupRequired      atomic.Bool
+	setup              *setup.Service
+	setupLog           *slog.Logger
+	runtimeOrigins     atomic.Pointer[origins]
+	reportInviteLimits func(map[string]uint64)
+}
+
+// Module registers routes and services, then manages its background work.
+type Module interface {
+	Name() string
+	Register(a *App, r *httpx.Router) error
+	Start(ctx context.Context) error
+	Stop(ctx context.Context) error
+}
+
+func (a *App) registerModules(modules []Module) error {
+	for _, module := range modules {
+		if err := module.Register(a, a.Router); err != nil {
+			return fmt.Errorf("register %s: %w", module.Name(), err)
+		}
+	}
+	a.Router.Freeze()
+	if a.Workspaces != nil {
+		a.Workspaces.Freeze()
+	}
+	if a.SelfBackup != nil {
+		a.SelfBackup.Freeze()
+	}
+	if a.Access != nil {
+		a.Access.Freeze()
+	}
+	if a.Keys != nil {
+		a.Keys.Freeze()
+	}
+	if a.Health != nil {
+		a.Health.Freeze()
+	}
+	if a.Jobs != nil {
+		a.Jobs.Freeze()
+	}
+	return nil
+}
+
+func (a *App) startModules(ctx context.Context, modules []Module) error {
+	if err := a.registerModules(modules); err != nil {
+		return err
+	}
+	for _, module := range modules {
+		if err := module.Start(ctx); err != nil {
+			stop, cancel := clock.WithTimeout(ctx, a.Clock, 9*time.Second)
+			defer cancel()
+			return errors.Join(fmt.Errorf("start %s: %w", module.Name(), err), a.stopModules(stop))
+		}
+		a.startedModules = append(a.startedModules, module)
+	}
+	return nil
+}
+
+func (a *App) stopModules(ctx context.Context) error {
+	var result error
+	for len(a.startedModules) > 0 {
+		last := len(a.startedModules) - 1
+		module := a.startedModules[last]
+		a.startedModules = a.startedModules[:last]
+		done := make(chan error, 1)
+		go func() { done <- module.Stop(ctx) }()
+		select {
+		case err := <-done:
+			if err != nil {
+				result = errors.Join(result, fmt.Errorf("module %s: %w", module.Name(), err))
+			}
+		case <-ctx.Done():
+			return errors.Join(result, fmt.Errorf("module %s: %w", module.Name(), ctx.Err()))
+		}
+	}
+	return result
+}
+
+// Run serves the hub until ctx is cancelled and returns the process exit code.
+func Run(ctx context.Context, args []string, env func(string) (string, bool), environ []string, out io.Writer) int {
+	config, err := LoadConfig(args, env)
+	if err != nil {
+		log := newLogger(Config{}, out)
+		log.Error("invalid configuration", "error", err)
+		return 2
+	}
+	syscall.Umask(0o077)
+	config.applyMemory(func(n int64) { debug.SetMemoryLimit(n) }, func(n int) { debug.SetGCPercent(n) })
+	a := newApp(config, clock.Real(), out)
+	if err := a.serve(ctx, environ); err != nil {
+		if !errors.Is(err, db.ErrMigrationFailed) {
+			a.Log.Error("hub stopped", "error", err)
+		}
+		return 1
+	}
+	return 0
+}
+
+func (a *App) serve(ctx context.Context, environ []string) (err error) {
+	lock, err := lockDir(a.Config.DataDir)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, lock.Close()) }()
+	background, stopBackground := context.WithCancel(context.WithoutCancel(ctx))
+	defer stopBackground()
+	if err := a.start(ctx, background, environ, Modules()); err != nil {
+		return err
+	}
+	server := httpx.NewServer(a.Config.HTTP, a.Router)
+	defer func() { err = errors.Join(err, a.shutdown(ctx, server)) }()
+	listen := net.ListenConfig{}
+	listener, err := listen.Listen(ctx, "tcp", a.Config.HTTP)
+	if err != nil {
+		return err
+	}
+	a.Log.Info("listening", "address", listener.Addr().String(), "version", version.Version, "data_dir", a.Config.DataDir)
+	served := make(chan error, 1)
+	go func() { served <- server.Serve(listener) }()
+	select {
+	case <-ctx.Done():
+		return nil
+	case err := <-served:
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+		return err
+	}
+}
+
+// StartInProcess starts the hub services with a caller-owned listener and clock.
+func StartInProcess(ctx context.Context, cfg Config, c clock.Clock, out io.Writer, modules ...Module) (*App, error) {
+	a := newApp(cfg, c, out)
+	if err := a.start(ctx, ctx, nil, append(Modules(), modules...)); err != nil {
+		return nil, err
+	}
+	return a, nil
+}
+
+func (a *App) start(ctx, background context.Context, environ []string, modules []Module) (err error) {
+	bootCtx, cancel := clock.WithTimeout(ctx, a.Clock, 5*time.Minute)
+	defer cancel()
+	defer func() {
+		if err != nil && a.DB != nil {
+			err = errors.Join(err, a.DB.Close(context.WithoutCancel(ctx)))
+		}
+	}()
+	if err := a.open(bootCtx); err != nil {
+		return err
+	}
+	a.Config.logEffective(a.Log, environ)
+	a.Auth, err = auth.New(bootCtx, a.DB, a.Clock, a.Log)
+	if err != nil {
+		return err
+	}
+	a.initRegistries()
+	if err := a.Access.RegisterMachineAuth("metrics", access.MetricsAuth(a.Config.MetricsToken)); err != nil {
+		return err
+	}
+	if err := a.startModules(background, modules); err != nil {
+		return err
+	}
+	a.Auth.Start(background)
+	a.Jobs.Start(background)
+	a.setup.Start(a.setupRequired.Load())
+	return nil
+}
+
+// NewForRestore prepares module registries without opening the database or starting services.
+func NewForRestore(cfg Config, keys *secrets.Keyring, c clock.Clock, out io.Writer) *App {
+	a := newApp(cfg, c, out)
+	a.Keys = keys
+	a.modules = Modules()
+	a.initRegistries()
+	return a
+}
+
+// RestoreHooks registers modules without starting them and returns their restore hooks.
+func (a *App) RestoreHooks() []selfbackup.RestoreHook {
+	if !a.Router.Frozen() {
+		if err := a.registerModules(a.modules); err != nil {
+			return []selfbackup.RestoreHook{func(context.Context, *db.Tx, io.Writer) error { return err }}
+		}
+	}
+	return a.SelfBackup.RestoreHooks()
+}
+
+func (a *App) initRegistries() {
+	a.Access = access.New(a.DB, a.Auth)
+	a.Workspaces = workspaces.NewService()
+	a.SelfBackup = selfbackup.New(a.Config.DataDir, a.DB, a.Keys, a.Clock, a.Access)
+
+	a.Router = httpx.NewRouter(httpx.RouterDeps{
+		Clock: a.Clock, Log: a.Log, Origins: a.origins,
+		TrustedProxies: a.Config.TrustedProxies, SetupRequired: a.setupRequired.Load,
+		Authenticate: func(r *http.Request) (*http.Request, httpx.Identity, error) {
+			public, _ := a.origins()
+			return a.Access.Authenticate(r, strings.HasPrefix(public, "https://"))
+		},
+		AuthenticateMachine: a.Access.AuthenticateMachine,
+		ResolveWorkspace:    a.Access.ResolveWorkspace,
+	})
+	a.Jobs = jobs.NewRunner(a.Clock, a.Log)
+	a.Health = health.New(a.Clock, a.DB, version.Version)
+}
+
+func (a *App) open(ctx context.Context) error {
+	path := filepath.Join(a.Config.DataDir, "watchet.db")
+	var existing settings.Settings
+	if _, err := os.Stat(path); err == nil {
+		if err := db.Inspect(ctx, path, func(ctx context.Context, q db.Querier) error {
+			hasSettings, err := db.HasTable(ctx, q, "settings")
+			if err != nil || !hasSettings {
+				return err
+			}
+			existing, err = settings.Get(ctx, q)
+			return err
+		}); err != nil {
+			return err
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	keys, err := secrets.Load(a.Config.DataDir, a.Config.EncryptionKey, a.Config.EncryptionKeysOld, existing.KeyCheck, a.Log)
+	if err != nil {
+		return err
+	}
+	if err := keys.Verify(existing.KeyCheck); err != nil {
+		return err
+	}
+	if err := a.Config.ApplySettings(existing.PublicURL, existing.MachineURL); err != nil {
+		return err
+	}
+	a.Keys = keys
+	a.DB, err = db.Open(ctx, db.Options{Path: path, Clock: a.Clock, Log: a.Log, MinFreeBytes: a.Config.MinFreeMB << 20})
+	if err != nil {
+		return err
+	}
+	if _, err := a.DB.Migrate(ctx, a.Config.DataDir, version.Version); err != nil {
+		return err
+	}
+	if err := keys.Check(ctx, a.DB); err != nil {
+		return err
+	}
+	required, err := users.Empty(ctx, a.DB.Reader())
+	a.setupRequired.Store(required)
+	return err
+}
+
+func (a *App) shutdown(parent context.Context, server *http.Server) error {
+	parent = context.WithoutCancel(parent)
+	total, cancel := clock.WithTimeout(parent, a.Clock, 10*time.Second)
+	defer cancel()
+	components, stopComponents := clock.WithTimeout(total, a.Clock, 9*time.Second)
+	defer stopComponents()
+	requests, stopRequests := clock.WithTimeout(components, a.Clock, 5*time.Second)
+	err := server.Shutdown(requests)
+	stopRequests()
+	if err != nil {
+		err = errors.Join(fmt.Errorf("HTTP server: %w", err), server.Close())
+	}
+	return errors.Join(err, a.stop(components, total))
+}
+
+// StopInProcess shuts down services after the caller's listener has stopped.
+func (a *App) StopInProcess(ctx context.Context) error {
+	return a.stop(ctx, ctx)
+}
+
+func (a *App) stop(components, total context.Context) (err error) {
+	err = a.stopModules(components)
+	if jobsErr := a.Jobs.Stop(components); jobsErr != nil {
+		err = errors.Join(err, fmt.Errorf("job runner: %w", jobsErr))
+	}
+	if authErr := a.Auth.Stop(components); authErr != nil {
+		err = errors.Join(err, fmt.Errorf("session activity: %w", authErr))
+	}
+	if dbErr := a.DB.Close(total); dbErr != nil {
+		err = errors.Join(err, fmt.Errorf("database: %w", dbErr))
+	}
+	return err
+}
+
+func lockDir(dir string) (*os.File, error) { return db.LockDataDir(dir) }
+
+func (a *App) origins() (public, machine string) {
+	if current := a.runtimeOrigins.Load(); current != nil {
+		return current.public, current.machine
+	}
+	return a.Config.PublicURL, a.Config.MachineURL
+}
+
+type origins struct{ public, machine string }
+
+func (a *App) completeSetup(public, machine string) {
+	a.runtimeOrigins.Store(&origins{public: public, machine: machine})
+	a.setupRequired.Store(false)
+}

@@ -1,0 +1,177 @@
+package auth
+
+import (
+	"container/list"
+	"context"
+	"crypto/subtle"
+	"errors"
+	"log/slog"
+	"net/mail"
+	"net/netip"
+	"strings"
+	"sync"
+	"sync/atomic"
+
+	"github.com/watchet-dev/watchet/internal/clock"
+	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/ratelimit"
+	"github.com/watchet-dev/watchet/internal/hub/users"
+)
+
+// ErrInvalidCredentials is the uniform response to a rejected sign-in.
+var ErrInvalidCredentials = errors.New("invalid credentials")
+
+// Service owns password processing, session activity, throttles and confirmations.
+type Service struct {
+	logins    [3]atomic.Uint64
+	db        *db.DB
+	clock     clock.Clock
+	log       *slog.Logger
+	passwords *passwords
+	dummy     string
+	limits    limits
+	confirms  confirmations
+	touch     *db.Batcher[sessionTouch]
+	touching  sync.Map
+}
+
+// New constructs an auth service and prepares the dummy password hash.
+func New(ctx context.Context, d *db.DB, c clock.Clock, log *slog.Logger) (*Service, error) {
+	return newService(ctx, d, c, log, nil)
+}
+
+func newService(ctx context.Context, d *db.DB, c clock.Clock, log *slog.Logger, engine hashEngine) (*Service, error) {
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	s := &Service{
+		db: d, clock: c, log: log, passwords: newPasswords(c, engine), limits: newLimits(c),
+		confirms: confirmations{byHash: make(map[[32]byte]*list.Element)},
+	}
+	dummy, _ := NewToken("wts_")
+	var err error
+	s.dummy, err = s.passwords.Hash(ctx, dummy)
+	if err != nil {
+		return nil, err
+	}
+	s.initTouch()
+	return s, nil
+}
+
+// HashPassword encodes a new password with the current parameters.
+func (s *Service) HashPassword(ctx context.Context, password string) (string, error) {
+	return s.passwords.Hash(ctx, password)
+}
+
+// VerifyCurrent checks the password using the shared confirmation failure limits.
+func (s *Service) VerifyCurrent(ctx context.Context, session Session, password, hash string) (bool, error) {
+	if err := s.limits.checkConfirm(session); err != nil {
+		return false, err
+	}
+	valid, _, err := s.passwords.Verify(ctx, password, hash)
+	if err == nil && !valid {
+		s.limits.confirmFailure(session)
+	}
+	return valid, err
+}
+
+// NormalizeEmail returns the canonical address and whether it matches the API rules.
+func NormalizeEmail(email string) (string, bool) {
+	email = strings.ToLower(strings.TrimSpace(email))
+	if len(email) < 3 || len(email) > 254 || strings.Count(email, "@") != 1 {
+		return email, false
+	}
+	parsed, err := mail.ParseAddress(email)
+	return email, err == nil && parsed.Name == "" && parsed.Address == email
+}
+
+// SignIn checks credentials and commits both a new session and any hash upgrade.
+// The optional audit function participates in the same transaction.
+func (s *Service) SignIn(ctx context.Context, email, password string, ip netip.Addr, agent string, audit func(context.Context, *db.Tx, Session) error) (users.User, Session, string, error) {
+	email, wellFormed := NormalizeEmail(email)
+	release, err := s.limits.login(ctx, email, ip)
+	if err != nil {
+		var limited RateLimited
+		if errors.As(err, &limited) {
+			s.logins[2].Add(1)
+		}
+		return users.User{}, Session{}, "", err
+	}
+	defer release()
+	user, err := users.ByEmail(ctx, s.db.Reader(), email)
+	if err != nil && !errors.Is(err, db.ErrNotFound) {
+		return users.User{}, Session{}, "", err
+	}
+	eligible := wellFormed && err == nil && !user.Disabled
+	hash := s.dummy
+	if eligible {
+		hash = user.PasswordHash
+	}
+	valid, upgrade, err := s.passwords.Verify(ctx, password, hash)
+	if err != nil {
+		return users.User{}, Session{}, "", err
+	}
+	if !eligible || !valid {
+		s.limits.loginFailure(email, ip)
+		s.logins[1].Add(1)
+		return users.User{}, Session{}, "", ErrInvalidCredentials
+	}
+	newHash := ""
+	if upgrade {
+		newHash, err = s.HashPassword(ctx, password)
+		if err != nil {
+			return users.User{}, Session{}, "", err
+		}
+	}
+	var session Session
+	var token string
+	err = s.db.Write(ctx, func(tx *db.Tx) error {
+		current, err := users.ByID(ctx, tx, user.ID)
+		if errors.Is(err, db.ErrNotFound) || err == nil && (current.Disabled || !SamePasswordHash(current.PasswordHash, hash)) {
+			return ErrInvalidCredentials
+		}
+		if err != nil {
+			return err
+		}
+		user = current
+		if upgrade {
+			if err := users.SetPassword(ctx, tx, user.ID, newHash); err != nil {
+				return err
+			}
+			user.PasswordHash = newHash
+		}
+		session, token, err = s.NewSession(ctx, tx, user.ID, ip, agent)
+		if err == nil && audit != nil {
+			err = audit(ctx, tx, session)
+		}
+		return err
+	})
+	if err != nil {
+		if errors.Is(err, ErrInvalidCredentials) {
+			s.limits.loginFailure(email, ip)
+			s.logins[1].Add(1)
+		}
+		return users.User{}, Session{}, "", err
+	}
+	s.limits.loginSuccess(email, ip)
+	s.logins[0].Add(1)
+	return user, session, token, nil
+}
+
+// SamePasswordHash checks that a credential read outside a write transaction is still current.
+func SamePasswordHash(a, b string) bool { return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1 }
+
+// LoginCounts reports successful, failed and throttled login attempts.
+func (s *Service) LoginCounts() (counts [3]uint64) {
+	for i := range counts {
+		counts[i] = s.logins[i].Load()
+	}
+	return counts
+}
+
+// ReportLimits writes the rejected decision counts for the auth rules.
+func (s *Service) ReportLimits(counts map[string]uint64) {
+	for _, limiter := range []*ratelimit.Limiter{s.limits.pair, s.limits.ip, s.limits.email, s.limits.confirmSession, s.limits.confirmUser} {
+		limiter.Report(counts)
+	}
+}

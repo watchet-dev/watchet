@@ -1,0 +1,4 @@
+{$WATCHET_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy watchet:8090
+}

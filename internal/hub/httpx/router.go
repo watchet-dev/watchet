@@ -1,0 +1,468 @@
+// Package httpx routes hub requests and applies the API's HTTP conventions.
+package httpx
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/netip"
+	"runtime/debug"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/watchet-dev/watchet/internal/clock"
+	"github.com/watchet-dev/watchet/internal/hub/access"
+	"github.com/watchet-dev/watchet/internal/hub/auth"
+	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/redact"
+)
+
+// Handler serves a route and returns any rendering or application error.
+type Handler func(http.ResponseWriter, *http.Request) error
+
+// HostClass controls which configured hosts may serve a route.
+type HostClass uint8
+
+const (
+	UIHost HostClass = iota
+	MachineHost
+	AnyHost
+)
+
+const defaultBodyLimit = 64 << 10
+
+// RouteInfo describes a registered route.
+type RouteInfo struct {
+	Method, Pattern, Policy string
+	HostClass               HostClass
+	BodyLimit               int64
+	ConfirmAction           string
+}
+
+type route struct {
+	RouteInfo
+	policy    access.Policy
+	workspace bool
+	longWrite time.Duration
+}
+
+// RouteOption configures a route at registration.
+type RouteOption func(*route)
+
+// Hosts assigns the route's host class.
+func Hosts(c HostClass) RouteOption { return func(r *route) { r.HostClass = c } }
+
+// BodyLimit overrides the default request body size.
+func BodyLimit(n int64) RouteOption { return func(r *route) { r.BodyLimit = n } }
+
+// LongWrite raises the write deadline for a streaming route.
+func LongWrite(d time.Duration) RouteOption { return func(r *route) { r.longWrite = d } }
+
+// Confirm records the action whose confirmation a write handler verifies.
+func Confirm(action string) RouteOption { return func(r *route) { r.ConfirmAction = action } }
+
+// Identity describes the browser principal for policy evaluation.
+type Identity = access.Identity
+
+// WorkspaceAccess describes the authenticated caller's access to a resolved workspace.
+type WorkspaceAccess = access.WorkspaceAccess
+
+// RouterDeps supplies the clock, configuration and authorization callbacks.
+type RouterDeps struct {
+	Clock          clock.Clock
+	Log            *slog.Logger
+	Origins        func() (public, machine string)
+	SetupRequired  func() bool
+	TrustedProxies []netip.Prefix
+
+	Authenticate        func(*http.Request) (*http.Request, Identity, error)
+	AuthenticateMachine func(*http.Request, string) (*http.Request, func(), error)
+	ResolveWorkspace    func(*http.Request, string) (*http.Request, WorkspaceAccess, error)
+}
+
+// Router owns registration and dispatch.
+type Router struct {
+	deps                RouterDeps
+	mux, api, downloads *http.ServeMux
+	crossOrigin         http.CrossOriginProtection
+	frozen              bool
+	routes              []RouteInfo
+	byPattern           map[string]*route
+	responses           [4]atomic.Uint64
+}
+
+// NewRouter creates a router with registration open.
+func NewRouter(d RouterDeps) *Router {
+	if d.Clock == nil {
+		d.Clock = clock.Real()
+	}
+	if d.Log == nil {
+		d.Log = slog.New(slog.DiscardHandler)
+	}
+	d.TrustedProxies = slices.Clone(d.TrustedProxies)
+	return &Router{deps: d, mux: http.NewServeMux(), api: http.NewServeMux(), downloads: http.NewServeMux(), byPattern: make(map[string]*route)}
+}
+
+// Handle registers one route with its policy.
+func (r *Router) Handle(pattern string, p access.Policy, h Handler, opts ...RouteOption) {
+	r.handle(pattern, p, h, false, opts)
+}
+
+func (r *Router) handle(pattern string, p access.Policy, h Handler, workspace bool, opts []RouteOption) {
+	if r.frozen {
+		panic(errors.New("route registry is frozen"))
+	}
+	if p.Name() == "" {
+		panic(errors.New("route policy is required"))
+	}
+	method, path, ok := strings.Cut(pattern, " ")
+	if !ok || method == "" || !strings.HasPrefix(path, "/") || method == http.MethodOptions || h == nil {
+		panic(errors.New("route requires a supported method, absolute path and handler"))
+	}
+	entry := &route{RouteInfo: RouteInfo{Method: method, Pattern: pattern, Policy: p.Name(), BodyLimit: defaultBodyLimit}, policy: p, workspace: workspace}
+	for _, opt := range opts {
+		opt(entry)
+	}
+	if entry.BodyLimit <= 0 {
+		panic(errors.New("route body limit must be positive"))
+	}
+	r.muxFor(path).HandleFunc(pattern, func(w http.ResponseWriter, req *http.Request) {
+		if err := r.serveRoute(w, req, entry, h); err != nil {
+			r.render(w, req, err)
+		}
+	})
+	r.routes = append(r.routes, entry.RouteInfo)
+	r.byPattern[pattern] = entry
+}
+
+func (r *Router) muxFor(path string) *http.ServeMux {
+	switch {
+	case strings.HasPrefix(path, "/api/"):
+		return r.api
+	case strings.HasPrefix(path, "/dl/"):
+		return r.downloads
+	default:
+		return r.mux
+	}
+}
+
+// Workspace prefixes routes whose workspace slug is resolved after authentication.
+func (r *Router) Workspace(prefix string) *WorkspaceRouter {
+	if !strings.Contains(prefix, "/{ws}") {
+		panic(errors.New("workspace prefix must contain {ws}"))
+	}
+	return &WorkspaceRouter{router: r, prefix: strings.TrimSuffix(prefix, "/")}
+}
+
+// WorkspaceRouter registers a group of routes scoped to a workspace slug.
+type WorkspaceRouter struct {
+	router *Router
+	prefix string
+}
+
+// Handle registers a method and a path relative to the workspace prefix.
+func (w *WorkspaceRouter) Handle(pattern string, p access.Policy, h Handler, opts ...RouteOption) {
+	method, path, ok := strings.Cut(pattern, " ")
+	if !ok || !strings.HasPrefix(path, "/") {
+		panic(errors.New("workspace route requires a method and relative path"))
+	}
+	w.router.handle(method+" "+w.prefix+path, p, h, true, opts)
+}
+
+// Routes returns every route in registration order.
+func (r *Router) Routes() []RouteInfo { return slices.Clone(r.routes) }
+
+// Freeze completes route registration.
+func (r *Router) Freeze() { r.frozen = true }
+
+// Frozen reports whether route registration has finished.
+func (r *Router) Frozen() bool { return r.frozen }
+
+type requestContext struct {
+	id      string
+	ip      netip.Addr
+	confirm string
+}
+
+type requestKey struct{}
+
+// ClientIP returns the client address computed from the peer and trusted proxies.
+func ClientIP(ctx context.Context) netip.Addr {
+	v, _ := ctx.Value(requestKey{}).(requestContext)
+	return v.ip
+}
+
+// RequestID returns the generated request identifier.
+func RequestID(ctx context.Context) string {
+	v, _ := ctx.Value(requestKey{}).(requestContext)
+	return v.id
+}
+
+// ConfirmToken returns the supplied confirmation token for transaction-level verification.
+func ConfirmToken(ctx context.Context) string {
+	v, _ := ctx.Value(requestKey{}).(requestContext)
+	return v.confirm
+}
+
+func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
+	mux := r.muxFor(req.URL.Path)
+	api := mux == r.api
+	started := r.deps.Clock.Now()
+	public, machine := "", ""
+	if r.deps.Origins != nil {
+		public, machine = r.deps.Origins()
+	}
+	peer := peerIP(req.RemoteAddr)
+	ip := forwardedIP(peer, req.Header.Values("X-Forwarded-For"), r.deps.TrustedProxies)
+	id := db.NewID(r.deps.Clock)
+	ctx := context.WithValue(req.Context(), requestKey{}, requestContext{id, ip, req.Header.Get("X-Watchet-Confirm")})
+	ctx = access.WithRequestData(ctx, ip.String(), req.Header.Get("X-Watchet-Confirm"))
+	if api {
+		var cancel context.CancelFunc
+		ctx, cancel = clock.WithTimeout(ctx, r.deps.Clock, 15*time.Second)
+		defer cancel()
+	}
+	req = req.WithContext(ctx)
+	w.Header().Set("X-Request-Id", id)
+	if api {
+		apiHeaders(w.Header(), strings.HasPrefix(public, "https://"))
+	}
+	response := &responseWriter{
+		ResponseWriter: w, head: req.Method == http.MethodHead,
+		id: id, api: api, secure: strings.HasPrefix(public, "https://"),
+	}
+	routePattern := ""
+	defer func() {
+		panicValue := recover()
+		panicErr, _ := panicValue.(error)
+		abort := errors.Is(panicErr, http.ErrAbortHandler)
+		if panicValue != nil && !abort {
+			r.deps.Log.ErrorContext(ctx, "HTTP handler panicked", "stack", string(debug.Stack()), "request_id", id)
+			if response.status == 0 {
+				response.Header().Del("Content-Length")
+				writeError(response, id, internalError())
+			} else {
+				abort = true
+			}
+		}
+		if abort {
+			panic(http.ErrAbortHandler)
+		}
+		if response.status == 0 {
+			response.WriteHeader(http.StatusOK)
+		}
+		if class := response.status / 100; class >= 2 && class <= 5 {
+			r.responses[class-2].Add(1)
+		}
+		if duration := r.deps.Clock.Now().Sub(started); response.status >= 500 || duration > time.Second {
+			r.deps.Log.InfoContext(ctx, "HTTP request", "method", req.Method, "route", routePattern, "status", response.status,
+				"duration_ms", duration.Milliseconds(), "request_id", id, "ip", ip.String())
+		}
+	}()
+	ok, machineOnly := classifyHost(req.Host, public, machine, peer)
+	if !ok {
+		response.WriteHeader(http.StatusMisdirectedRequest)
+		return
+	}
+	handler, pattern := mux.Handler(req)
+	entry := r.byPattern[pattern]
+	if entry == nil {
+		if api || mux == r.downloads || machineOnly {
+			r.unmatched(response, req, mux, handler, machineOnly)
+		} else {
+			handler.ServeHTTP(response, req)
+		}
+		return
+	}
+	routePattern = pattern
+	if machineOnly && entry.HostClass == UIHost {
+		r.render(response, req, notFound())
+		return
+	}
+	if r.deps.SetupRequired != nil && r.deps.SetupRequired() && !setupAllowed(req, pattern) {
+		r.render(response, req, &Error{Status: 503, Code: "setup_required", Message: "setup required"})
+		return
+	}
+	mux.ServeHTTP(response, req)
+}
+
+func setupAllowed(req *http.Request, pattern string) bool {
+	switch pattern {
+	case "GET /api/watchet/health", "GET /api/watchet/setup/status":
+		return req.Method == http.MethodGet
+	case "POST /api/watchet/setup", "GET /{path...}":
+		return true
+	default:
+		return false
+	}
+}
+
+func (r *Router) unmatched(w *responseWriter, req *http.Request, mux *http.ServeMux, handler http.Handler, machineOnly bool) {
+	info := &responseWriter{ResponseWriter: discardWriter{header: make(http.Header)}}
+	handler.ServeHTTP(info, req)
+	if info.status == http.StatusMethodNotAllowed {
+		allow := info.Header().Get("Allow")
+		if machineOnly {
+			methods := strings.Split(allow, ", ")
+			methods = slices.DeleteFunc(methods, func(method string) bool {
+				candidate := *req
+				candidate.Method = method
+				_, pattern := mux.Handler(&candidate)
+				entry := r.byPattern[pattern]
+				return entry == nil || entry.HostClass == UIHost
+			})
+			allow = strings.Join(methods, ", ")
+		}
+		if allow != "" {
+			w.Header().Set("Allow", allow)
+			r.render(w, req, &Error{Status: 405, Code: "method_not_allowed", Message: "method not allowed"})
+			return
+		}
+	}
+	r.render(w, req, notFound())
+}
+
+func (r *Router) serveRoute(w http.ResponseWriter, req *http.Request, entry *route, h Handler) error {
+	if entry.policy.MachineKind() == "" {
+		if err := r.crossOrigin.Check(req); err != nil {
+			return &Error{Status: 403, Code: "cross_origin", Message: "cross-origin request denied"}
+		}
+	}
+	if err := limitBody(w, req, entry.BodyLimit); err != nil {
+		return err
+	}
+	req, cleanup, err := r.authorize(req, entry)
+	if cleanup != nil {
+		defer cleanup()
+	}
+	if err != nil {
+		return err
+	}
+	if entry.longWrite > 0 {
+		err := http.NewResponseController(w).SetWriteDeadline(r.deps.Clock.Now().Add(entry.longWrite))
+		if err != nil && !errors.Is(err, http.ErrNotSupported) {
+			return err
+		}
+	}
+	return h(w, req)
+}
+
+// NewServer applies the hub's HTTP limits.
+func NewServer(addr string, h http.Handler) *http.Server {
+	return &http.Server{
+		Addr: addr, Handler: h, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second,
+		WriteTimeout: 60 * time.Second, IdleTimeout: 120 * time.Second, MaxHeaderBytes: 16 << 10,
+	}
+}
+
+type responseWriter struct {
+	http.ResponseWriter
+	status int
+	head   bool
+	id     string
+	api    bool
+	secure bool
+}
+
+func (w *responseWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+func (w *responseWriter) FlushError() error {
+	if w.status == 0 {
+		w.WriteHeader(http.StatusOK)
+	}
+	return http.NewResponseController(w.ResponseWriter).Flush()
+}
+
+func (w *responseWriter) WriteHeader(status int) {
+	if w.status != 0 {
+		return
+	}
+	for key := range w.Header() {
+		if strings.HasPrefix(strings.ToLower(key), "access-control-") {
+			delete(w.Header(), key)
+		}
+	}
+	if status >= 200 {
+		w.status = status
+	}
+	if w.id != "" {
+		w.Header().Set("X-Request-Id", w.id)
+	}
+	if w.api {
+		apiHeaders(w.Header(), w.secure)
+	}
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *responseWriter) Write(data []byte) (int, error) {
+	if w.status == 0 {
+		w.WriteHeader(http.StatusOK)
+	}
+	if w.head {
+		return len(data), nil
+	}
+	return w.ResponseWriter.Write(data)
+}
+
+type discardWriter struct{ header http.Header }
+
+func (w discardWriter) Header() http.Header       { return w.header }
+func (discardWriter) WriteHeader(int)             {}
+func (discardWriter) Write(p []byte) (int, error) { return len(p), nil }
+
+func apiHeaders(h http.Header, secure bool) {
+	h.Set("Cache-Control", "no-store")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Referrer-Policy", "same-origin")
+	h.Set("X-Frame-Options", "DENY")
+	if secure {
+		h.Set("Strict-Transport-Security", "max-age=31536000")
+	}
+}
+
+func (r *Router) render(w http.ResponseWriter, req *http.Request, err error) {
+	var e *Error
+	var fault *access.Fault
+	var limited auth.RateLimited
+	switch {
+	case errors.As(err, &fault):
+		err = &Error{Status: fault.Status, Code: fault.Code, Message: fault.Message}
+	case errors.As(err, &limited):
+		err = &Error{Status: 429, Code: "rate_limited", Message: "too many attempts", RetryAfter: limited.RetryAfter}
+	case errors.Is(err, db.ErrBusy):
+		err = &Error{Status: 503, Code: "busy", Message: "try again shortly"}
+	}
+	id := RequestID(req.Context())
+	if !errors.As(err, &e) || e == nil || e.Status >= 500 && e.Status != http.StatusServiceUnavailable {
+		r.deps.Log.ErrorContext(req.Context(), "HTTP handler failed", "error", redact.String(err.Error()), "request_id", id)
+		e = internalError()
+	}
+	if response, ok := w.(*responseWriter); ok && response.status != 0 {
+		return
+	}
+	writeError(w, id, e)
+}
+
+func writeError(w http.ResponseWriter, id string, e *Error) {
+	if e.RetryAfter > 0 {
+		w.Header().Set("Retry-After", retrySeconds(e.RetryAfter))
+	} else if e.Status == http.StatusServiceUnavailable && e.Code == "busy" {
+		w.Header().Set("Retry-After", "1")
+	}
+	fields := make(FieldErrors, len(e.Fields))
+	for key, v := range e.Fields {
+		fields[key] = FieldError{Code: redact.String(v.Code), Message: redact.String(v.Message)}
+	}
+	_ = JSON(w, e.Status, errorBody{Code: redact.String(e.Code), Message: redact.String(e.Message), Fields: fields, ID: id})
+}
+
+// Responses counts completed HTTP responses by status class from 2xx to 5xx.
+func (r *Router) Responses() (counts [4]uint64) {
+	for i := range counts {
+		counts[i] = r.responses[i].Load()
+	}
+	return counts
+}
