@@ -1,0 +1,292 @@
+package db
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/watchet-dev/watchet/internal/clock"
+)
+
+func migrationDB(t *testing.T, path string, logger *slog.Logger) *DB {
+	t.Helper()
+	d, err := Open(t.Context(), Options{Path: path, Clock: clock.NewFake(time.Unix(10, 0)), Log: logger})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), time.Second)
+		defer cancel()
+		if err := d.Close(ctx); err != nil {
+			t.Error(err)
+		}
+	})
+	return d
+}
+
+func TestS0_MIG_1_FreshSchema(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	result, err := d.Migrate(ctx, dir, "test")
+	if err != nil || result.From != 0 || result.To != 4 || result.Snapshot != "" {
+		t.Fatalf("migrate = %+v, %v", result, err)
+	}
+	rows, err := d.Reader().QueryContext(ctx, "PRAGMA foreign_key_check")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	if rows.Next() || rows.Err() != nil {
+		t.Fatalf("foreign key check returned rows or error: %v", rows.Err())
+	}
+	schema, err := d.Reader().QueryContext(ctx, "SELECT sql FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' ORDER BY type, name")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer schema.Close()
+	var got strings.Builder
+	for schema.Next() {
+		var statement string
+		if err := schema.Scan(&statement); err != nil {
+			t.Fatal(err)
+		}
+		got.WriteString(statement)
+		got.WriteString(";\n")
+	}
+	if err := schema.Err(); err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.ReadFile("testdata/schema.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.String() != string(want) {
+		t.Fatalf("schema differs from golden:\n%s", got.String())
+	}
+}
+
+func TestS0_MIG_2_SnapshotAndUpgrade(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
+	ctx := t.Context()
+	if err := d.migrateTo(ctx, 3); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Write(ctx, func(tx *Tx) error {
+		return execSQL(ctx, tx, "INSERT INTO workspaces (id, name, slug, created, updated) VALUES ('preserved', 'Old', 'old', 1, 1)")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"pre-a-from-v1.db", "pre-b-from-v2.db", "pre-c-from-v3.db", "pre-restore-20260102T000000Z.db"} {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte("fixture"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		ts := time.Unix(int64(name[4]), 0)
+		if err := os.Chtimes(path, ts, ts); err != nil {
+			t.Fatal(err)
+		}
+	}
+	snapshot := filepath.Join(dir, "pre-test-from-v3.db")
+	if err := d.Snapshot(ctx, snapshot); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Write(ctx, func(tx *Tx) error {
+		return execSQL(ctx, tx, "UPDATE workspaces SET name = 'New' WHERE id = 'preserved'")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	result, err := d.Migrate(ctx, dir, "test")
+	if err != nil || result.From != 3 || result.To != 4 || result.Snapshot != snapshot {
+		t.Fatalf("upgrade = %+v, %v", result, err)
+	}
+	after, err := os.ReadFile(snapshot)
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("snapshot changed on retry: %v", err)
+	}
+	var name string
+	if err := d.Reader().QueryRowContext(ctx, "SELECT name FROM workspaces WHERE id = 'preserved'").Scan(&name); err != nil || name != "New" {
+		t.Fatalf("seed row after upgrade = %q, %v", name, err)
+	}
+	for _, file := range []string{"pre-b-from-v2.db", "pre-c-from-v3.db", "pre-test-from-v3.db", "pre-restore-20260102T000000Z.db"} {
+		if _, err := os.Stat(filepath.Join(dir, file)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "pre-a-from-v1.db")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("old snapshot remains: %v", err)
+	}
+}
+
+func TestS0_MIG_3_FailureLeavesVersionAndSnapshot(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	var log bytes.Buffer
+	d := migrationDB(t, filepath.Join(dir, "watchet.db"), slog.New(slog.NewTextHandler(&log, nil)))
+	ctx := t.Context()
+	if err := d.migrateTo(ctx, 4); err != nil {
+		t.Fatal(err)
+	}
+	source := fstest.MapFS{}
+	names, err := fs.Glob(migrationSources(), "*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		data, err := fs.ReadFile(migrationSources(), name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		source[name] = &fstest.MapFile{Data: data}
+	}
+	source["0005_fail.sql"] = &fstest.MapFile{Data: []byte("-- +goose Up\nCREATE TABLE rolled_back (id INTEGER);\nINSERT INTO missing_table VALUES (1);\n")}
+	result, err := d.migrate(ctx, dir, "failtest", source)
+	snapshot := filepath.Join(dir, "pre-failtest-from-v4.db")
+	if err == nil || result.Snapshot != snapshot || !strings.Contains(log.String(), "0005_fail.sql") || !strings.Contains(log.String(), snapshot) {
+		t.Fatalf("failed upgrade = %+v, %v, log: %s", result, err, log.String())
+	}
+	if info, err := os.Stat(snapshot); err != nil || info.Size() == 0 {
+		t.Fatalf("missing pre-migration image: %v", err)
+	}
+	var version, tables int
+	if err := d.Reader().QueryRowContext(ctx, "SELECT max(version_id) FROM goose_db_version").Scan(&version); err != nil || version != 4 {
+		t.Fatalf("migration version after failure = %d, %v", version, err)
+	}
+	if err := d.Reader().QueryRowContext(ctx, "SELECT count(*) FROM sqlite_schema WHERE name = 'rolled_back'").Scan(&tables); err != nil || tables != 0 {
+		t.Fatalf("partially migrated table = %d, %v", tables, err)
+	}
+}
+
+func TestS0_MIG_4_RejectNewerWithoutWriting(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "watchet.db")
+	original, err := sql.Open("sqlite", sqliteDSN(path, ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	_, err = original.ExecContext(ctx, "CREATE TABLE goose_db_version (version_id INTEGER, is_applied INTEGER); INSERT INTO goose_db_version VALUES (9999, 1)")
+	if err := errors.Join(err, original.Close()); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := Open(ctx, Options{Path: path, Clock: clock.NewFake(time.Unix(0, 0))})
+	if d != nil {
+		if closeErr := d.Close(ctx); closeErr != nil {
+			t.Error(closeErr)
+		}
+	}
+	if err == nil || !strings.Contains(err.Error(), "9999") || !strings.Contains(err.Error(), "binary version 4") {
+		t.Fatalf("newer database result = %v", err)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("newer DB changed: %v", err)
+	}
+}
+
+func TestS0_MIG_5_ReleasedMigrations(t *testing.T) {
+	t.Parallel()
+	if err := checkReleased(migrationSources()); err != nil {
+		t.Fatal(err)
+	}
+	mismatch := fstest.MapFS{
+		"released.sha256": {Data: []byte(strings.Repeat("0", 64) + "  0001_edit.sql\n")},
+		"0001_edit.sql":   {Data: []byte("changed")},
+	}
+	if err := checkReleased(mismatch); err == nil {
+		t.Fatal("changed released migration accepted")
+	}
+}
+
+func TestS0_STORE_5_Triggers(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
+	ctx := t.Context()
+	if _, err := d.Migrate(ctx, dir, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Write(ctx, func(tx *Tx) error {
+		return execSQL(ctx, tx, `
+			INSERT INTO workspaces (id, name, slug, created, updated) VALUES ('one', 'One', 'one', 1, 1);
+			INSERT INTO counters VALUES ('one', 2);
+			INSERT INTO audit_log (id, ts_ms, actor, action) VALUES
+				(1, CAST(strftime('%s', 'now') AS INTEGER) * 1000, 'system', 'fixture.new'),
+				(2, (CAST(strftime('%s', 'now') AS INTEGER) - 366 * 86400) * 1000, 'system', 'fixture.old');
+		`)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ statement, errorMessage string }{
+		{"UPDATE workspaces SET slug = 'two' WHERE id = 'one'", "workspace slug is immutable"},
+		{"DELETE FROM workspaces WHERE id = 'one'", "workspaces are never deleted"},
+		{"DELETE FROM settings WHERE id = 'global'", "settings row is permanent"},
+		{"UPDATE counters SET value = 1 WHERE name = 'one'", "counters only grow"},
+		{"DELETE FROM counters WHERE name = 'one'", "counters are never deleted"},
+		{"UPDATE audit_log SET actor = 'cli' WHERE id = 1", "audit_log is append-only"},
+		{"DELETE FROM audit_log WHERE id = 1", "audit entries younger than 365 days cannot be deleted"},
+	} {
+		if err := d.Write(ctx, func(tx *Tx) error { return execSQL(ctx, tx, tc.statement) }); err == nil || !strings.Contains(err.Error(), tc.errorMessage) {
+			t.Errorf("expected trigger %q: %v", tc.errorMessage, err)
+		}
+	}
+	if err := d.Write(ctx, func(tx *Tx) error { return execSQL(ctx, tx, "DELETE FROM audit_log WHERE id = 2") }); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (d *DB) migrateTo(ctx context.Context, version int64) error {
+	provider, err := newProvider(d.writer, migrationSources())
+	if err != nil {
+		return err
+	}
+	_, err = provider.UpTo(ctx, version)
+	return err
+}
+
+func checkReleased(source fs.FS) error {
+	manifest, err := fs.ReadFile(source, "released.sha256")
+	if err != nil {
+		return err
+	}
+	for _, row := range strings.Split(string(manifest), "\n") {
+		fields := strings.Fields(row)
+		if len(fields) == 0 {
+			continue
+		}
+		if len(fields) != 2 || len(fields[0]) != 64 || filepath.Base(fields[1]) != fields[1] || !strings.HasSuffix(fields[1], ".sql") {
+			return errors.New("invalid line in released migration checksums")
+		}
+		content, err := fs.ReadFile(source, fields[1])
+		if err != nil {
+			return err
+		}
+		if fmt.Sprintf("%x", sha256.Sum256(content)) != fields[0] {
+			return fmt.Errorf("released migration %s has changed", fields[1])
+		}
+	}
+	return nil
+}

@@ -8,11 +8,10 @@ NR == 1 { next }
     file = loc[1]
     sub(/^github\.com\/watchet-dev\/watchet\//, "", file)
     if (file !~ /^internal\//) next
-    total["internal/"] += $2
-    if ($3 > 0) hit["internal/"] += $2
     sub(/\/[^/]+$/, "", file)
-    total[file] += $2
-    if ($3 > 0) hit[file] += $2
+    package[$1] = file
+    statements[$1] = $2
+    if ($3 > 0) covered[$1] = 1
 }
 function gate(pkg, minimum,    score) {
     if (!(pkg in total)) return
@@ -21,6 +20,15 @@ function gate(pkg, minimum,    score) {
     if (score < minimum) failed = 1
 }
 END {
+    for (block in package) {
+        file = package[block]
+        total["internal/"] += statements[block]
+        total[file] += statements[block]
+        if (covered[block]) {
+            hit["internal/"] += statements[block]
+            hit[file] += statements[block]
+        }
+    }
     gate("internal/", 70)
     gate("internal/hub/auth", 85)
     gate("internal/hub/access", 85)

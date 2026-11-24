@@ -66,6 +66,7 @@ func TestS0_CI_3_CoverageGate(t *testing.T) {
 		printf 'mode: count\ngithub.com/watchet-dev/watchet/internal/redact/x.go:1.1,2.1 80 1\ngithub.com/watchet-dev/watchet/internal/redact/x.go:3.1,4.1 20 0\n' > "$profile"
 		if sh tools/coverage.sh "$profile"; then exit 1; fi
 		printf 'mode: count\ngithub.com/watchet-dev/watchet/internal/redact/x.go:1.1,2.1 85 1\ngithub.com/watchet-dev/watchet/internal/redact/x.go:3.1,4.1 15 0\n' > "$profile"
+		printf 'github.com/watchet-dev/watchet/internal/redact/x.go:1.1,2.1 85 0\ngithub.com/watchet-dev/watchet/internal/redact/x.go:3.1,4.1 15 0\n' >> "$profile"
 		sh tools/coverage.sh "$profile"
 	`, "coverage-test", t.TempDir())
 	cmd.Dir = root

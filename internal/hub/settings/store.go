@@ -1,0 +1,57 @@
+// Package settings owns the hub's singleton settings row.
+package settings
+
+import (
+	"context"
+
+	"github.com/watchet-dev/watchet/internal/hub/db"
+)
+
+// Settings contains the values stored in the global settings row.
+type Settings struct {
+	PublicURL, MachineURL, SelfBackupCron, KeyCheck                                            string
+	SelfBackupKeep                                                                             int
+	RetentionRawH, Retention1mD, Retention1hD                                                  int
+	RetentionChecksD, RetentionChecks1hD, RetentionIncidentsD, RetentionRunsD, RetentionAuditD int
+	SSLWarnD, SSLCritD, DomainWarnD, DomainCritD                                               int
+	Created, Updated                                                                           int64
+}
+
+// Get reads the global settings row.
+func Get(ctx context.Context, q db.Querier) (Settings, error) {
+	var s Settings
+	err := q.QueryRowContext(ctx, `
+		SELECT public_url, machine_url, self_backup_cron, key_check, self_backup_keep,
+		       retention_raw_h, retention_1m_d, retention_1h_d, retention_checks_d, retention_checks_1h_d,
+		       retention_incidents_d, retention_runs_d, retention_audit_d,
+		       ssl_warn_d, ssl_crit_d, domain_warn_d, domain_crit_d, created, updated
+		FROM settings WHERE id = 'global'`).Scan(
+		&s.PublicURL, &s.MachineURL, &s.SelfBackupCron, &s.KeyCheck, &s.SelfBackupKeep,
+		&s.RetentionRawH, &s.Retention1mD, &s.Retention1hD, &s.RetentionChecksD, &s.RetentionChecks1hD,
+		&s.RetentionIncidentsD, &s.RetentionRunsD, &s.RetentionAuditD,
+		&s.SSLWarnD, &s.SSLCritD, &s.DomainWarnD, &s.DomainCritD, &s.Created, &s.Updated)
+	return s, err
+}
+
+// Save writes the editable settings. Read and merge the row inside the same transaction.
+func Save(ctx context.Context, tx *db.Tx, s Settings) error {
+	_, err := tx.ExecContext(ctx, `
+		UPDATE settings
+		SET public_url = ?, machine_url = ?, self_backup_cron = ?, self_backup_keep = ?,
+		    retention_raw_h = ?, retention_1m_d = ?, retention_1h_d = ?,
+		    retention_checks_d = ?, retention_checks_1h_d = ?, retention_incidents_d = ?,
+		    retention_runs_d = ?, retention_audit_d = ?, ssl_warn_d = ?, ssl_crit_d = ?,
+		    domain_warn_d = ?, domain_crit_d = ?, updated = ?
+		WHERE id = 'global'`,
+		s.PublicURL, s.MachineURL, s.SelfBackupCron, s.SelfBackupKeep,
+		s.RetentionRawH, s.Retention1mD, s.Retention1hD, s.RetentionChecksD, s.RetentionChecks1hD,
+		s.RetentionIncidentsD, s.RetentionRunsD, s.RetentionAuditD, s.SSLWarnD, s.SSLCritD,
+		s.DomainWarnD, s.DomainCritD, tx.Now().UnixMilli())
+	return err
+}
+
+// SetKeyCheck stores the hub's encrypted key check.
+func SetKeyCheck(ctx context.Context, tx *db.Tx, envelope string) error {
+	_, err := tx.ExecContext(ctx, "UPDATE settings SET key_check = ?, updated = ? WHERE id = 'global'", envelope, tx.Now().UnixMilli())
+	return err
+}

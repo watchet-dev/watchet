@@ -1,0 +1,198 @@
+package db
+
+import (
+	"context"
+	"database/sql"
+	"embed"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/pressly/goose/v3"
+)
+
+//go:embed migrations/*.sql migrations/released.sha256
+var embeddedMigrations embed.FS
+
+// MigrateResult records the schema versions before and after the attempt.
+type MigrateResult struct {
+	From, To int64
+	Snapshot string
+}
+
+func migrationSources() fs.FS {
+	source, err := fs.Sub(embeddedMigrations, "migrations")
+	if err != nil {
+		panic(err)
+	}
+	return source
+}
+
+func newProvider(conn *sql.DB, source fs.FS) (*goose.Provider, error) {
+	return goose.NewProvider(goose.DialectSQLite3, conn, source, goose.WithDisableGlobalRegistry(true))
+}
+
+func newestVersion(provider *goose.Provider) int64 {
+	var version int64
+	for _, source := range provider.ListSources() {
+		version = max(version, source.Version)
+	}
+	return version
+}
+
+func currentVersion(ctx context.Context, q Querier) (int64, error) {
+	var exists bool
+	if err := q.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'goose_db_version')").Scan(&exists); err != nil {
+		return 0, fmt.Errorf("read migration table: %w", err)
+	}
+	if !exists {
+		return 0, nil
+	}
+	var version int64
+	err := q.QueryRowContext(ctx, "SELECT coalesce(max(version_id), 0) FROM goose_db_version WHERE is_applied = 1").Scan(&version)
+	return version, err
+}
+
+func checkVersion(current, newest int64) error {
+	if current > newest {
+		return fmt.Errorf("database migration version %d is newer than binary version %d", current, newest)
+	}
+	return nil
+}
+
+// Refuse an unknown schema before opening any write connection or setting WAL.
+func checkOpenedVersion(ctx context.Context, path string) (err error) {
+	conn, err := sql.Open("sqlite", sqliteDSN(path, "")+"&mode=ro")
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, conn.Close()) }()
+	provider, err := newProvider(conn, migrationSources())
+	if err != nil {
+		return err
+	}
+	version, err := currentVersion(ctx, conn)
+	if err != nil {
+		return err
+	}
+	return checkVersion(version, newestVersion(provider))
+}
+
+// Migrate applies pending migrations. Call it during startup before serving writes.
+func (d *DB) Migrate(ctx context.Context, snapshotDir, binVersion string) (MigrateResult, error) {
+	return d.migrate(ctx, snapshotDir, binVersion, migrationSources())
+}
+
+func (d *DB) migrate(ctx context.Context, snapshotDir, binVersion string, source fs.FS) (MigrateResult, error) {
+	if d.isClosing() {
+		return MigrateResult{}, ErrClosed
+	}
+	provider, err := newProvider(d.writer, source)
+	if err != nil {
+		return MigrateResult{}, err
+	}
+	current, err := currentVersion(ctx, d.reader)
+	if err != nil {
+		return MigrateResult{}, err
+	}
+	result := MigrateResult{From: current, To: current}
+	newest := newestVersion(provider)
+	if err := checkVersion(current, newest); err != nil {
+		return result, err
+	}
+
+	pending, err := provider.HasPending(ctx)
+	if err != nil {
+		return result, err
+	}
+	if !pending {
+		return result, checkForeignKeys(ctx, d.reader)
+	}
+	if current > 0 {
+		if binVersion == "" || filepath.Base(binVersion) != binVersion {
+			return result, errors.New("invalid version for migration snapshot")
+		}
+		result.Snapshot = filepath.Join(snapshotDir, fmt.Sprintf("pre-%s-from-v%d.db", binVersion, current))
+		if err := d.Snapshot(ctx, result.Snapshot); err != nil && !errors.Is(err, fs.ErrExist) {
+			return result, fmt.Errorf("create pre-migration snapshot: %w", err)
+		}
+	}
+	applied, err := provider.Up(ctx)
+	if err != nil {
+		file := ""
+		var failure *goose.PartialError
+		if errors.As(err, &failure) {
+			file = filepath.Base(failure.Failed.Source.Path)
+			applied = failure.Applied
+		}
+		result.To = lastApplied(applied, result.To)
+		d.log.ErrorContext(ctx, "migration failed", "migration", file, "snapshot", result.Snapshot)
+		return result, fmt.Errorf("migration %s (snapshot %s): %w", file, result.Snapshot, err)
+	}
+	result.To = lastApplied(applied, result.To)
+	if err := checkForeignKeys(ctx, d.reader); err != nil {
+		return result, err
+	}
+	if result.Snapshot != "" {
+		if err := retainMigrationSnapshots(snapshotDir); err != nil {
+			return result, err
+		}
+	}
+	return result, nil
+}
+
+func lastApplied(results []*goose.MigrationResult, previous int64) int64 {
+	for _, applied := range results {
+		previous = max(previous, applied.Source.Version)
+	}
+	return previous
+}
+
+func checkForeignKeys(ctx context.Context, q Querier) (err error) {
+	rows, err := q.QueryContext(ctx, "PRAGMA foreign_key_check")
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	if rows.Next() {
+		return errors.New("foreign_key_check found inconsistent rows")
+	}
+	return rows.Err()
+}
+
+var migrationSnapshotName = regexp.MustCompile(`^pre-.+-from-v[0-9]+\.db$`)
+
+func retainMigrationSnapshots(dir string) error {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	var snapshots []fs.FileInfo
+	for _, entry := range entries {
+		if !entry.Type().IsRegular() || !migrationSnapshotName.MatchString(entry.Name()) {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		snapshots = append(snapshots, info)
+	}
+	slices.SortFunc(snapshots, func(a, b fs.FileInfo) int {
+		if byTime := b.ModTime().Compare(a.ModTime()); byTime != 0 {
+			return byTime
+		}
+		return strings.Compare(b.Name(), a.Name())
+	})
+	for _, snapshot := range snapshots[min(len(snapshots), 3):] {
+		if err := os.Remove(filepath.Join(dir, snapshot.Name())); err != nil {
+			return err
+		}
+	}
+	return nil
+}

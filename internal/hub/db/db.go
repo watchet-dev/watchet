@@ -112,6 +112,11 @@ func Open(ctx context.Context, o Options) (*DB, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open database file: %w", err)
 	}
+	if !fresh {
+		if err := checkOpenedVersion(ctx, path); err != nil {
+			return nil, err
+		}
+	}
 	writer, err := openWriter(ctx, path, fresh)
 	if err != nil {
 		return nil, err

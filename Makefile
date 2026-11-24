@@ -8,7 +8,7 @@ FUZZTIME ?= 30s
 VERSION_PKG := github.com/watchet-dev/watchet/internal/version
 LDFLAGS := -s -w -X $(VERSION_PKG).Version=$(VERSION) -X $(VERSION_PKG).Commit=$(COMMIT) -X $(VERSION_PKG).Date=$(DATE)
 # Advance with the work packages. Verify always checks the entire stage.
-IMPLEMENTED := S0-ARCH-,S0-TRC-,S0-CI-2,S0-CI-3,S0-CLK-1,S0-RL-,S0-RED-1,S0-RED-2,S0-RED-3,S0-RED-4,S0-DB-1,S0-DB-2,S0-DB-4,S0-DB-5,S0-DB-6,S0-DB-7,S0-DB-9,S0-DB-10,S0-DB-11,S0-DB-12,S0-DB-14,S0-DB-15,S0-DB-16,S0-DB-17,S0-DB-18,S0-DB-19,S0-DB-20,S0-DB-21,S0-STORE-1
+IMPLEMENTED := S0-ARCH-,S0-TRC-,S0-CI-2,S0-CI-3,S0-CLK-1,S0-RL-,S0-RED-1,S0-RED-2,S0-RED-3,S0-RED-4,S0-DB-1,S0-DB-2,S0-DB-4,S0-DB-5,S0-DB-6,S0-DB-7,S0-DB-9,S0-DB-10,S0-DB-11,S0-DB-12,S0-DB-14,S0-DB-15,S0-DB-16,S0-DB-17,S0-DB-18,S0-DB-19,S0-DB-20,S0-DB-21,S0-STORE-1,S0-MIG-1,S0-MIG-2,S0-MIG-3,S0-MIG-4,S0-MIG-5,S0-STORE-2,S0-STORE-3,S0-STORE-4,S0-STORE-5
 PREFIX ?=
 VERIFYING ?= 0
 TRACE_FLAGS = $(if $(filter 1,$(RELEASE)),-release) $(if $(PREFIX),-prefix '$(PREFIX)',$(if $(filter-out 1,$(VERIFYING)),-required '$(IMPLEMENTED)'))
@@ -21,7 +21,7 @@ build:
 
 test:
 	mkdir -p dist
-	@$(GO) test -race -shuffle=on -count=1 -coverprofile=dist/coverage.out -json ./... >dist/test.json || { cat dist/test.json; exit 1; }
+	@$(GO) test -race -shuffle=on -count=1 -coverpkg=./internal/... -coverprofile=dist/coverage.out -json ./... >dist/test.json || { cat dist/test.json; exit 1; }
 	@awk '/"Action":"(pass|fail)"/ && !/"Test":/ {print}' dist/test.json
 	@sh tools/coverage.sh dist/coverage.out
 
