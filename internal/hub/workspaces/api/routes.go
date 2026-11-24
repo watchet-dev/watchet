@@ -44,6 +44,8 @@ func (a *Routes) Register(r *httpx.Router) {
 	}
 	ws := r.Workspace(root + "/w/{ws}")
 	ws.Handle("GET /members", access.MemberOrAdmin, a.listMembers)
+	ws.Handle("GET /audit", access.MemberOrAdmin, a.listAudit)
+	r.Handle("GET "+root+"/audit", access.Admin, a.listAudit)
 	ws.Handle("PATCH /members/{userId}", access.DeveloperOrAdmin, a.changeMember("member.update"))
 	ws.Handle("DELETE /members/{userId}", access.DeveloperOrAdmin, a.changeMember("member.remove"))
 	ws.Handle("POST /members/self", access.Admin, a.changeMember("member.self"))

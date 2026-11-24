@@ -16,3 +16,5 @@ func handler() httpx.Handler {
 		}
 	}
 }
+
+func writeDeadline() httpx.RouteOption { return httpx.LongWrite(0) }

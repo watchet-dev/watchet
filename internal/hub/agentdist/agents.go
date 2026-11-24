@@ -70,3 +70,5 @@ func downloadHeaders(h http.Header, bin binary) {
 	h.Set("X-Checksum-SHA256", bin.sha256)
 	h.Set("Cache-Control", "no-cache")
 }
+
+func writeDeadline() httpx.RouteOption { return httpx.LongWrite(10 * time.Minute) }

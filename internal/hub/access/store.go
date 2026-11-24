@@ -54,3 +54,83 @@ func WorkspaceAuditByID(ctx context.Context, q db.Querier, workspaceID string, i
 	}
 	return entry, err
 }
+
+// AuditView is the public representation of an audit entry.
+type AuditView struct {
+	ID          int64           `json:"id"`
+	TimestampMS int64           `json:"ts_ms"`
+	Actor       AuditActor      `json:"actor"`
+	IP          string          `json:"ip"`
+	Workspace   *AuditWorkspace `json:"workspace"`
+	Action      string          `json:"action"`
+	Target      AuditTarget     `json:"target"`
+	Meta        json.RawMessage `json:"meta"`
+}
+
+type AuditActor struct {
+	Kind  string  `json:"kind"`
+	ID    *string `json:"id"`
+	Name  *string `json:"name"`
+	Email *string `json:"email"`
+}
+
+type AuditWorkspace struct {
+	ID   string `json:"id"`
+	Slug string `json:"slug"`
+}
+
+type AuditTarget struct {
+	Type string `json:"type"`
+	ID   string `json:"id"`
+}
+
+// AuditFilter describes a page of newest-first audit entries.
+type AuditFilter struct {
+	WorkspaceID   *string
+	WorkspaceSlug string
+	Action        string
+	Before        *int64
+	Limit         int
+	MetadataOnly  bool
+	HideIP        bool
+}
+
+// ListAudit reads entries visible in the requested scope.
+func ListAudit(ctx context.Context, q db.Querier, f AuditFilter) (items []AuditView, err error) {
+	rows, err := q.QueryContext(ctx, `
+		SELECT a.id, a.ts_ms,
+		       CASE WHEN a.actor IN ('cli', 'system') THEN a.actor ELSE 'user' END,
+		       CASE WHEN a.actor NOT IN ('cli', 'system') THEN a.actor END, u.name, u.email,
+		       CASE WHEN ? THEN '' ELSE a.ip END,
+		       a.workspace_id, w.slug, a.action, a.target_type, a.target_id, a.meta
+		FROM audit_log a
+		LEFT JOIN users u ON u.id = a.actor
+		LEFT JOIN workspaces w ON w.id = a.workspace_id
+		WHERE (? IS NULL OR a.workspace_id = ?)
+		  AND (? = '' OR w.slug = ?)
+		  AND (? IS NULL OR a.id < ?)
+		  AND (? = '' OR a.action = ? OR (? AND substr(a.action, 1, length(?)) = ?))
+		  AND (NOT ? OR a.workspace_id IS NULL OR substr(a.action, 1, 7) IN ('member.', 'invite.')
+		       OR substr(a.action, 1, 10) = 'workspace.')
+		ORDER BY a.id DESC LIMIT ?`, f.HideIP, f.WorkspaceID, f.WorkspaceID, f.WorkspaceSlug, f.WorkspaceSlug,
+		f.Before, f.Before, f.Action, f.Action, strings.HasSuffix(f.Action, "."), f.Action, f.Action, f.MetadataOnly, f.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	for rows.Next() {
+		var row AuditView
+		var workspaceID, slug *string
+		var meta string
+		if err := rows.Scan(&row.ID, &row.TimestampMS, &row.Actor.Kind, &row.Actor.ID, &row.Actor.Name, &row.Actor.Email,
+			&row.IP, &workspaceID, &slug, &row.Action, &row.Target.Type, &row.Target.ID, &meta); err != nil {
+			return nil, err
+		}
+		if workspaceID != nil && slug != nil {
+			row.Workspace = &AuditWorkspace{ID: *workspaceID, Slug: *slug}
+		}
+		row.Meta = json.RawMessage(meta)
+		items = append(items, row)
+	}
+	return items, rows.Err()
+}
