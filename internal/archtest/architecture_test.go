@@ -63,9 +63,17 @@ func TestS0_CI_3_CoverageGate(t *testing.T) {
 	t.Parallel()
 	cmd := exec.CommandContext(t.Context(), "sh", "-c", `
 		profile="$1/coverage.out"
-		printf 'mode: count\ngithub.com/watchet-dev/watchet/internal/redact/x.go:1.1,2.1 80 1\ngithub.com/watchet-dev/watchet/internal/redact/x.go:3.1,4.1 20 0\n' > "$profile"
+		others() {
+			for pkg in hub/auth hub/access hub/secrets hub/httpx; do
+				printf 'github.com/watchet-dev/watchet/internal/%s/x.go:1.1,2.1 1 1\n' "$pkg"
+			done
+		}
+		{ printf 'mode: count\n'; others; printf 'github.com/watchet-dev/watchet/internal/redact/x.go:1.1,2.1 80 1\ngithub.com/watchet-dev/watchet/internal/redact/x.go:3.1,4.1 20 0\n'; } > "$profile"
 		if sh tools/coverage.sh "$profile"; then exit 1; fi
 		printf 'mode: count\ngithub.com/watchet-dev/watchet/internal/redact/x.go:1.1,2.1 85 1\ngithub.com/watchet-dev/watchet/internal/redact/x.go:3.1,4.1 15 0\n' > "$profile"
+		if sh tools/coverage.sh "$profile" | grep -q 'internal/hub/auth missing'; then :; else exit 1; fi
+		if sh tools/coverage.sh "$profile"; then exit 1; fi
+		{ printf 'mode: count\n'; others; printf 'github.com/watchet-dev/watchet/internal/redact/x.go:1.1,2.1 85 1\ngithub.com/watchet-dev/watchet/internal/redact/x.go:3.1,4.1 15 0\n'; } > "$profile"
 		printf 'github.com/watchet-dev/watchet/internal/redact/x.go:1.1,2.1 85 0\ngithub.com/watchet-dev/watchet/internal/redact/x.go:3.1,4.1 15 0\n' >> "$profile"
 		sh tools/coverage.sh "$profile"
 	`, "coverage-test", t.TempDir())
