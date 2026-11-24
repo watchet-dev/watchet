@@ -1,0 +1,80 @@
+version: 2
+project_name: watchet
+dist: dist/release
+
+before:
+  hooks:
+    - make agents web VERSION={{ .Version }} COMMIT={{ .ShortCommit }} DATE={{ .Date }}
+
+builds:
+  - id: hub
+    main: ./cmd/hub
+    binary: watchet
+    env: [CGO_ENABLED=0]
+    goos: [linux]
+    goarch: [amd64, arm64]
+    tags: [agents]
+    flags: [-trimpath, -buildvcs=false]
+    ldflags: >-
+      -s -w
+      -X github.com/watchet-dev/watchet/internal/version.Version={{ .Version }}
+      -X github.com/watchet-dev/watchet/internal/version.Commit={{ .ShortCommit }}
+      -X github.com/watchet-dev/watchet/internal/version.Date={{ .Date }}
+  - id: agent
+    main: ./cmd/agent
+    binary: watchet-agent
+    env: [CGO_ENABLED=0]
+    goos: [linux]
+    goarch: [amd64, arm64, arm]
+    goarm: ['7']
+    flags: [-trimpath, -buildvcs=false]
+    ldflags: >-
+      -s -w
+      -X github.com/watchet-dev/watchet/internal/version.Version={{ .Version }}
+      -X github.com/watchet-dev/watchet/internal/version.Commit={{ .ShortCommit }}
+      -X github.com/watchet-dev/watchet/internal/version.Date={{ .Date }}
+
+archives:
+  - id: hub
+    ids: [hub]
+    formats: [tar.gz]
+    name_template: 'watchet_{{ .Version }}_{{ .Os }}_{{ .Arch }}'
+  - id: agent
+    ids: [agent]
+    formats: [tar.gz]
+    name_template: 'watchet-agent_{{ .Version }}_{{ .Os }}_{{ .Arch }}{{ if .Arm }}v{{ .Arm }}{{ end }}'
+
+checksum:
+  name_template: SHA256SUMS
+  algorithm: sha256
+
+sboms:
+  - artifacts: archive
+    documents: ['${artifact}.spdx.json']
+    args: ['${artifact}', '--output', 'spdx-json=${document}']
+
+signs:
+  - artifacts: checksum
+    cmd: sh
+    signature: '${artifact}.sigstore.json'
+    args: [deploy/sign-release-checksums.sh, '{{ .IsSnapshot }}', '${artifact}', '${signature}']
+
+dockers_v2:
+  - ids: [hub]
+    dockerfile: deploy/Dockerfile
+    images: [ghcr.io/watchet-dev/watchet]
+    tags: ['{{ .Version }}', '{{ .Major }}.{{ .Minor }}', latest]
+    platforms: [linux/amd64, linux/arm64]
+    build_args:
+      ARTIFACT_STAGE: release
+    labels:
+      org.opencontainers.image.source: https://github.com/watchet-dev/watchet
+      org.opencontainers.image.revision: '{{ .FullCommit }}'
+      org.opencontainers.image.version: '{{ .Version }}'
+
+docker_signs:
+  - cmd: cosign
+    args: [sign, '--yes', '${artifact}@${digest}']
+
+changelog:
+  disable: true

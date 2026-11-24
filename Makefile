@@ -69,8 +69,7 @@ itest memtest:
 	@test '$(VERIFYING)' != 1
 
 proxytest:
-	@echo 'pending WP-16'
-	@test '$(VERIFYING)' != 1
+	$(GO) test -v -count=1 $(if $(filter-out 0,$(RACE)),-race) -tags proxytest ./test/proxy $(PROXYTEST_FLAGS)
 
 PKG ?= ./internal/...
 

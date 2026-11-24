@@ -1,0 +1,22 @@
+{$WATCHET_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy watchet:8090
+}
+
+{$WATCHET_MACHINE_URL} {
+	encode zstd gzip
+
+	@machine path /api/watchet/agent/ws /api/watchet/agent/enroll /api/watchet/restic/* /install-agent.sh /dl/agent/*
+	handle @machine {
+		reverse_proxy watchet:8090
+	}
+
+	@sentry path_regexp sentry ^/api/[0-9]+/(envelope|store|security)/$
+	handle @sentry {
+		reverse_proxy watchet:8090
+	}
+
+	handle {
+		respond 404
+	}
+}
