@@ -34,6 +34,7 @@ func TestTrace(t *testing.T) {
 		{name: "S0-TRC-5 missing anchor", readme: "[broken](docs/spec/impl/spec.md#wrong)", want: "missing heading", fail: true},
 		{name: "S0-TRC-5 missing file", readme: "[broken](docs/missing.md)", want: "missing file", fail: true},
 		{name: "S0-TRC-6 prefix", spec: requirement + "- **S0-ARCH-1** Other.\n", results: passed, prefix: "S0-DB-,S0-MIG-", want: "S0-DB-1 passed"},
+		{name: "S0-TRC-6 exact ID", spec: requirement + "- **S0-DB-10** Other.\n", results: passed, prefix: "S0-DB-1", want: "S0-DB-1 passed"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

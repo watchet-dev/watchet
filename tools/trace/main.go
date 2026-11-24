@@ -84,7 +84,7 @@ func run(tree fs.FS, opts options, out io.Writer) error {
 	}
 	for _, id := range sortedKeys(definitions) {
 		if len(opts.prefixes) > 0 && !slices.ContainsFunc(opts.prefixes, func(prefix string) bool {
-			return strings.HasPrefix(id, prefix)
+			return matchesID(id, prefix)
 		}) {
 			continue
 		}
@@ -106,7 +106,7 @@ func run(tree fs.FS, opts options, out io.Writer) error {
 			case failed[id]:
 				report.problem("%s failed or skipped", id)
 			case !passed[id]:
-				if len(opts.required) > 0 && !slices.ContainsFunc(opts.required, func(prefix string) bool { return strings.HasPrefix(id, prefix) }) {
+				if len(opts.required) > 0 && !slices.ContainsFunc(opts.required, func(prefix string) bool { return matchesID(id, prefix) }) {
 					report.line("%s uncovered (%s)", id, d.location)
 					break
 				}
@@ -121,6 +121,13 @@ func run(tree fs.FS, opts options, out io.Writer) error {
 		return errors.New("trace failed")
 	}
 	return nil
+}
+
+func matchesID(id, selector string) bool {
+	if selector != "" && idRE.FindString(selector) == selector {
+		return id == selector
+	}
+	return strings.HasPrefix(id, selector)
 }
 
 func scanRequirements(docs map[string]string, report *traceReport) (map[string]requirementDefinition, map[string]string, map[string]bool) {
