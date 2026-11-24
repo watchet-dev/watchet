@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -268,6 +269,74 @@ func TestS0_KEY_9_KeyCheckRotation(t *testing.T) {
 	if err := wrong.Check(ctx, d); err == nil || !strings.Contains(err.Error(), "users.name: "+missing+" (1 rows)") {
 		t.Fatalf("missing key report: %v", err)
 	}
+}
+
+func TestS0_KEY_11_ReencryptIntegerIDs(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	dir := t.TempDir()
+	d, err := db.Open(ctx, db.Options{Path: filepath.Join(dir, "watchet.db"), Clock: clock.NewFake(time.Unix(0, 0))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := d.Close(ctx); err != nil {
+			t.Error(err)
+		}
+	}()
+	if _, err := d.Migrate(ctx, dir, "test"); err != nil {
+		t.Fatal(err)
+	}
+	log := slog.New(slog.DiscardHandler)
+	old, err := Load(dir, keyA, "", "", log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rotated, err := Load(dir, keyB, keyA, "", log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ring := range []*Keyring{old, rotated} {
+		if err := ring.RegisterField("numbered", "secret"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const n = 600 // more than one 500-row page
+	if err := d.Write(ctx, func(tx *db.Tx) error {
+		if _, err := tx.ExecContext(tx.Context(), "CREATE TABLE numbered (id INTEGER PRIMARY KEY, secret TEXT NOT NULL DEFAULT '') STRICT"); err != nil {
+			return err
+		}
+		for id := 1; id <= n; id++ {
+			sealed, err := old.Seal("numbered", "secret", strconv.Itoa(id), []byte("fixture"))
+			if err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(tx.Context(), "INSERT INTO numbered VALUES (?,?)", id, sealed); err != nil {
+				return err
+			}
+		}
+		_, err := rotated.Reencrypt(tx.Context(), tx)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var resealed int
+	if err := d.Reader().QueryRowContext(ctx, "SELECT count(*) FROM numbered WHERE secret LIKE ?", "v1:"+rotated.ActiveID()+":%").Scan(&resealed); err != nil || resealed != n {
+		t.Fatalf("resealed %d of %d integer-id rows: %v", resealed, n, err)
+	}
+	got, err := rotated.Open("numbered", "secret", strconv.Itoa(n), mustSecret(t, d, n))
+	if err != nil || string(got) != "fixture" {
+		t.Fatalf("resealed value does not open: %v", err)
+	}
+}
+
+func mustSecret(t *testing.T, d *db.DB, id int) string {
+	t.Helper()
+	var secret string
+	if err := d.Reader().QueryRowContext(t.Context(), "SELECT secret FROM numbered WHERE id=?", id).Scan(&secret); err != nil {
+		t.Fatal(err)
+	}
+	return secret
 }
 
 func TestS0_KEY_10_Mask(t *testing.T) {

@@ -154,7 +154,16 @@ func TestS0_INV_6_signedIn(t *testing.T) {
 	body := map[string]string{"token": token}
 	want(t, s.Obs.Do("POST", root+"/join/accept", body), 403, "invite_email_mismatch")
 	want(t, s.Other.Do("POST", root+"/join/accept", map[string]string{"token": token, "name": "Other"}), 400, "validation")
-	want(t, s.Other.Do("POST", root+"/join/accept", body), 200, "")
+	sessions := func() int64 {
+		return h.Read(t, "SELECT count(*) AS n FROM sessions s JOIN users u ON u.id=s.user_id WHERE u.email='other@test.local' AND s.revoked_ms IS NULL")[0]["n"].(int64)
+	}
+	before := sessions()
+	accepted := s.Other.Do("POST", root+"/join/accept", body)
+	want(t, accepted, 200, "")
+	if accepted.Header("Set-Cookie") != "" || sessions() != before {
+		t.Fatalf("signed-in accept replaced the session: cookie %q, sessions %d -> %d", accepted.Header("Set-Cookie"), before, sessions())
+	}
+	want(t, s.Other.Do("GET", root+"/me", nil), 200, "")
 }
 
 func TestS0_AUTH_14_joinLimits(t *testing.T) {

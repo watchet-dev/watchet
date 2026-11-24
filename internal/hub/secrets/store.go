@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/watchet-dev/watchet/internal/hub/db"
@@ -133,9 +134,10 @@ func (k *Keyring) reencryptField(ctx context.Context, tx *db.Tx, f field) (int64
 	// Table and column identifiers were validated during keyring registration.
 	table, column := `"`+f.table+`"`, `"`+f.column+`"`
 	var total int64
-	var after string
+	// The cursor keeps the id's SQLite type: a TEXT cursor never matches INTEGER ids.
+	var after any
 	for {
-		rows, err := tx.QueryContext(ctx, `SELECT id,`+column+` FROM `+table+` WHERE `+column+`<>'' AND id>? ORDER BY id LIMIT 500`, after)
+		rows, err := tx.QueryContext(ctx, `SELECT id,`+column+` FROM `+table+` WHERE `+column+`<>'' AND (? IS NULL OR id>?) ORDER BY id LIMIT 500`, after, after)
 		if err != nil {
 			return 0, err
 		}
@@ -153,10 +155,10 @@ func (k *Keyring) reencryptField(ctx context.Context, tx *db.Tx, f field) (int64
 			if err != nil {
 				return 0, err
 			}
-			if _, err := tx.ExecContext(ctx, `UPDATE `+table+` SET `+column+`=? WHERE id=?`, sealed, v.id); err != nil {
+			if _, err := tx.ExecContext(ctx, `UPDATE `+table+` SET `+column+`=? WHERE id=?`, sealed, v.key); err != nil {
 				return 0, err
 			}
-			after = v.id
+			after = v.key
 			total++
 		}
 		if len(batch) < 500 {
@@ -165,14 +167,28 @@ func (k *Keyring) reencryptField(ctx context.Context, tx *db.Tx, f field) (int64
 	}
 }
 
-type envelopeRow struct{ id, value string }
+type envelopeRow struct {
+	key       any // the id as stored, for paging and the update
+	id, value string
+}
 
 func scanEnvelopes(rows *sql.Rows) (batch []envelopeRow, err error) {
 	defer func() { err = errors.Join(err, rows.Close()) }()
 	for rows.Next() {
 		var v envelopeRow
-		if err := rows.Scan(&v.id, &v.value); err != nil {
+		if err := rows.Scan(&v.key, &v.value); err != nil {
 			return nil, err
+		}
+		switch key := v.key.(type) {
+		case int64:
+			v.id = strconv.FormatInt(key, 10)
+		case string:
+			v.id = key
+		case []byte:
+			v.id = string(key)
+			v.key = v.id
+		default:
+			return nil, fmt.Errorf("unsupported id type %T", key)
 		}
 		batch = append(batch, v)
 	}

@@ -184,8 +184,9 @@ func (a *Routes) joinAccept(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
-		session, token, err = a.Auth.NewSession(ctx, tx, user.ID, ip, r.UserAgent())
-		if err != nil {
+		if current, ok := access.SessionFrom(ctx); signedIn && ok {
+			session = current // keep the caller's session; a second one would only linger until expiry
+		} else if session, token, err = a.Auth.NewSession(ctx, tx, user.ID, ip, r.UserAgent()); err != nil {
 			return err
 		}
 		view, err = account.ReadMe(ctx, tx, user, session, public, machine)
@@ -208,7 +209,9 @@ func (a *Routes) joinAccept(w http.ResponseWriter, r *http.Request) error {
 	if signedIn {
 		status = http.StatusOK
 	}
-	auth.WriteCookie(w, strings.HasPrefix(public, "https://"), token, time.UnixMilli(session.ExpiresMS).Sub(a.Clock.Now()))
+	if token != "" {
+		auth.WriteCookie(w, strings.HasPrefix(public, "https://"), token, time.UnixMilli(session.ExpiresMS).Sub(a.Clock.Now()))
+	}
 	return httpx.JSON(w, status, view)
 }
 
