@@ -9,7 +9,7 @@ RACE ?= 1
 VERSION_PKG := github.com/watchet-dev/watchet/internal/version
 LDFLAGS := -s -w -X $(VERSION_PKG).Version=$(VERSION) -X $(VERSION_PKG).Commit=$(COMMIT) -X $(VERSION_PKG).Date=$(DATE)
 # Advance with the work packages. Verify always checks the entire stage.
-IMPLEMENTED := S0-ARCH-,S0-TRC-,S0-CI-2,S0-CI-3,S0-CLK-,S0-RL-,S0-RED-1,S0-RED-2,S0-RED-3,S0-RED-4,S0-DB-1,S0-DB-2,S0-DB-3,S0-DB-4,S0-DB-5,S0-DB-6,S0-DB-7,S0-DB-9,S0-DB-10,S0-DB-11,S0-DB-12,S0-DB-14,S0-DB-15,S0-DB-16,S0-DB-17,S0-DB-18,S0-DB-19,S0-DB-20,S0-DB-21,S0-STORE-1,S0-MIG-1,S0-MIG-2,S0-MIG-3,S0-MIG-4,S0-MIG-5,S0-STORE-2,S0-STORE-3,S0-STORE-4,S0-STORE-5
+IMPLEMENTED := S0-ARCH-,S0-TRC-,S0-CI-2,S0-CI-3,S0-CLK-,S0-RL-,S0-RED-1,S0-RED-2,S0-RED-3,S0-RED-4,S0-DB-1,S0-DB-2,S0-DB-3,S0-DB-4,S0-DB-5,S0-DB-6,S0-DB-7,S0-DB-9,S0-DB-10,S0-DB-11,S0-DB-12,S0-DB-14,S0-DB-15,S0-DB-16,S0-DB-17,S0-DB-18,S0-DB-19,S0-DB-20,S0-DB-21,S0-STORE-1,S0-MIG-1,S0-MIG-2,S0-MIG-3,S0-MIG-4,S0-MIG-5,S0-STORE-2,S0-STORE-3,S0-STORE-4,S0-STORE-5,S0-KEY-1,S0-KEY-2,S0-KEY-3,S0-KEY-4,S0-KEY-5,S0-KEY-6,S0-KEY-7,S0-KEY-8,S0-KEY-9,S0-KEY-10,S0-KEY-12
 PREFIX ?=
 VERIFYING ?= 0
 TRACE_FLAGS = $(if $(filter 1,$(RELEASE)),-release) $(if $(PREFIX),-prefix '$(PREFIX)',$(if $(filter-out 1,$(VERIFYING)),-required '$(IMPLEMENTED)'))
@@ -54,10 +54,21 @@ agents build-all size:
 	@echo 'pending WP-14'
 	@test '$(VERIFYING)' != 1
 
-itest memtest fuzz:
+itest memtest:
 	@echo 'pending WP-15'
 	@test '$(VERIFYING)' != 1
 
 proxytest:
 	@echo 'pending WP-16'
 	@test '$(VERIFYING)' != 1
+
+PKG ?= ./internal/...
+
+fuzz:
+	@set -eu; packages=$$($(GO) list $(PKG)); for package in $$packages; do \
+		tests=$$($(GO) test -list '^Fuzz' "$$package"); \
+		for target in $$(printf '%s\n' "$$tests" | awk '/^Fuzz/'); do \
+			echo "Fuzzing $$package/$$target"; \
+			$(GO) test -run '^$$' -fuzz "^$$target$$" -fuzztime "$(FUZZTIME)" "$$package"; \
+		done; \
+	done
