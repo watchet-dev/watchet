@@ -20,6 +20,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -62,7 +63,6 @@ func TestS0_DEP_1_S0_DEP_2_RuntimeAndDownloads(t *testing.T) {
 			Healthcheck struct{ Test []string }
 		}
 		HostConfig struct {
-			Memory               int64
 			ReadonlyRootfs       bool
 			Tmpfs                map[string]string
 			CapDrop, SecurityOpt []string
@@ -117,11 +117,27 @@ func TestS0_DEP_1_S0_DEP_2_RuntimeAndDownloads(t *testing.T) {
 	if got := s.request("GET", uiOrigin+"/", nil, "", ""); got.status != 200 {
 		t.Errorf("UI shell = %d", got.status)
 	}
-	t.Run("memory_limit", func(t *testing.T) {
-		if host.Memory != 200*1024*1024 {
-			t.Errorf("container memory limit = %d, want 209715200", host.Memory)
-		}
-	})
+}
+
+func TestDockerMemoryLimit(t *testing.T) {
+	cmd := exec.CommandContext(t.Context(), "docker", "info", "--format", "{{.MemoryLimit}}")
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("read Docker memory limit capability: %v", err)
+	}
+	supported, err := strconv.ParseBool(strings.TrimSpace(string(out)))
+	if err != nil {
+		t.Fatalf("invalid Docker MemoryLimit capability: %v", err)
+	}
+	if !supported {
+		t.Skip("Docker daemon reports MemoryLimit=false (memory cgroup unavailable)")
+	}
+	s := startStack(t, false, nil)
+	var hub struct{ HostConfig struct{ Memory int64 } }
+	s.inspect(s.hubID, &hub)
+	if hub.HostConfig.Memory != 200*1024*1024 {
+		t.Errorf("container memory limit = %d, want 209715200", hub.HostConfig.Memory)
+	}
 }
 
 func TestS0_DEP_1_ContainerHealthy(t *testing.T) {
@@ -136,6 +152,19 @@ func TestS0_DEP_1_ContainerHealthy(t *testing.T) {
 		}
 		return false
 	})
+	var hub struct {
+		State struct {
+			Health struct {
+				Log []struct{ ExitCode int }
+			}
+		}
+	}
+	s.inspect(s.hubID, &hub)
+	results := hub.State.Health.Log
+	if len(results) == 0 || results[len(results)-1].ExitCode != 0 {
+		t.Fatal("Docker did not record a successful healthcheck CLI exit")
+	}
+	t.Log("Docker recorded a successful healthcheck CLI exit")
 }
 
 func TestS0_A14_ProxyAuth(t *testing.T) {
@@ -157,15 +186,22 @@ func TestS0_A14_ProxyAuth(t *testing.T) {
 				"tz": "UTC", "lang": "en", "workspace_name": "Proxy", "workspace_slug": "proxy",
 			}
 			created := s.request("POST", uiOrigin+api+"/setup", setup, uiOrigin, "9.9.9.9")
-			assertSecureCookie(t, created, 201)
+			setupSession := assertSecureCookie(t, created, 201)
+			t.Log("setup set a secure __Host-wt_session cookie")
+			s.requestWant("GET", uiOrigin+api+"/me", 200)
 
 			login := map[string]string{"email": email, "password": password}
 			signedIn := s.request("POST", uiOrigin+api+"/auth/login", login, uiOrigin, "9.9.9.9")
-			assertSecureCookie(t, signedIn, 200)
+			if loginSession := assertSecureCookie(t, signedIn, 200); loginSession == setupSession {
+				t.Fatal("sign-in reused the setup session")
+			}
+			t.Log("sign-in set a distinct secure __Host-wt_session cookie")
 			denied := s.request("POST", uiOrigin+api+"/auth/login", login, "https://evil.example", "")
 			if denied.status != 403 || codeFrom(denied.body) != "cross_origin" {
 				t.Errorf("foreign Origin: %d %s", denied.status, codeFrom(denied.body))
 			}
+			t.Log("cross-origin sign-in refused")
+			s.requestWant("GET", uiOrigin+api+"/me", 200)
 
 			audit := s.request("GET", uiOrigin+api+"/audit?action=auth.login", nil, "", "")
 			var page struct{ Items []struct{ IP string } }
@@ -174,6 +210,7 @@ func TestS0_A14_ProxyAuth(t *testing.T) {
 				page.Items[0].IP != clientIP || net.ParseIP(clientIP) == nil || clientIP == "9.9.9.9" {
 				t.Errorf("audit status %d, IPs %v, Caddy client IP %q", audit.status, page.Items, clientIP)
 			}
+			t.Logf("audit recorded Caddy client IP %s", clientIP)
 
 			login["password"] = "wrong-proxy-password"
 			for i := 1; i <= 6; i++ {
@@ -188,6 +225,7 @@ func TestS0_A14_ProxyAuth(t *testing.T) {
 					t.Errorf("login attempt %d: %d %s, want %d %s", i, failed.status, codeFrom(failed.body), wantStatus, wantCode)
 				}
 			}
+			t.Log("spoofed forwarding headers did not change the throttling key")
 			for _, path := range []string{"/", api + "/me"} {
 				if got := s.request("GET", uiOrigin+path, nil, "", ""); got.status != 200 {
 					t.Errorf("UI %s = %d", path, got.status)
@@ -207,18 +245,19 @@ func TestS0_A14_ProxyAuth(t *testing.T) {
 	}
 }
 
-func assertSecureCookie(t *testing.T, response reply, status int) {
+func assertSecureCookie(t *testing.T, response reply, status int) string {
 	t.Helper()
 	if response.status != status {
 		t.Fatalf("auth response = %d %s, want %d", response.status, codeFrom(response.body), status)
 	}
 	for _, cookie := range response.cookies {
 		if cookie.Name == "__Host-wt_session" && cookie.Secure && cookie.HttpOnly && cookie.Path == "/" &&
-			cookie.Domain == "" && cookie.SameSite == http.SameSiteLaxMode {
-			return
+			cookie.Domain == "" && cookie.SameSite == http.SameSiteLaxMode && cookie.Value != "" {
+			return cookie.Value
 		}
 	}
 	t.Fatal("missing secure host-only session cookie")
+	return ""
 }
 
 func checkDownload(t *testing.T, response reply, status int) {
@@ -417,6 +456,14 @@ func (s *stack) inspect(id string, out any) {
 	raw := s.docker("inspect", "--format", "{{json .}}", id)
 	if err := json.Unmarshal(raw, out); err != nil {
 		s.t.Fatal(err)
+	}
+}
+
+func (s *stack) requestWant(method, target string, status int) {
+	s.t.Helper()
+	r := s.request(method, target, nil, "", "")
+	if r.status != status {
+		s.t.Fatalf("%s %s returned %d, want %d", method, target, r.status, status)
 	}
 }
 

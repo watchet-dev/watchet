@@ -23,7 +23,7 @@ func inspectSources(tree fs.FS) (map[string][]string, error) {
 		switch {
 		case item.IsDir():
 			if strings.HasPrefix(item.Name(), ".") && file != "." || item.Name() == "node_modules" ||
-				file == "tools" || file == "internal/hub/apptest" || file == "dist" {
+				file == "tools" || file == "test" || file == "internal/hub/apptest" || file == "dist" {
 				return fs.SkipDir
 			}
 			return nil

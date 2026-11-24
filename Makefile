@@ -57,6 +57,7 @@ verify: lint test
 	$(MAKE) memtest VERIFYING=1
 	$(MAKE) fuzz FUZZTIME=5s VERIFYING=1
 	$(MAKE) size test-agents VERIFYING=1
+	$(MAKE) proxytest VERIFYING=1
 	$(MAKE) trace PREFIX= VERIFYING=1 RELEASE=$(RELEASE)
 
 agents:
@@ -93,7 +94,8 @@ memtest: build build-agent-hub
 tagged_test = @bash -o pipefail -c '$(GO) test -json -shuffle=on -count=1 $(if $(filter-out 0,$(RACE)),-race) -tags $(1) $(2) $(3) | tee dist/test-$(1).json'
 
 proxytest:
-	$(GO) test -v -count=1 $(if $(filter-out 0,$(RACE)),-race) -tags proxytest ./test/proxy $(PROXYTEST_FLAGS)
+	mkdir -p dist
+	$(call tagged_test,proxytest,./test/proxy,$(PROXYTEST_FLAGS))
 
 PKG ?= ./internal/...
 
