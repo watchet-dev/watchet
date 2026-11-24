@@ -26,6 +26,7 @@ import (
 type Options struct {
 	DB                      *db.DB
 	Auth                    *auth.Service
+	Workspaces              *workspaces.Service
 	Clock                   clock.Clock
 	Log                     *slog.Logger
 	Started                 time.Time
@@ -227,6 +228,13 @@ func (s *Service) setup(w http.ResponseWriter, r *http.Request) error {
 		}
 		workspace := db.NewID(s.o.Clock)
 		if err := workspaces.Create(ctx, tx, workspace, name, slug); err != nil {
+			return err
+		}
+		workspaceRow, err := workspaces.ByID(ctx, tx, workspace)
+		if err != nil {
+			return err
+		}
+		if err := s.o.Workspaces.RunCreate(ctx, tx, workspaceRow); err != nil {
 			return err
 		}
 		if err := workspaces.AddMember(ctx, tx, workspace, u.ID, "developer"); err != nil {

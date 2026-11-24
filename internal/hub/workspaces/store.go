@@ -14,7 +14,9 @@ import (
 type Status string
 
 const (
-	Deleted Status = "deleted"
+	Active    Status = "active"
+	Suspended Status = "suspended"
+	Deleted   Status = "deleted"
 )
 
 // Workspace describes a workspace in storage.
@@ -75,4 +77,52 @@ func rowError(err error) error {
 		return db.ErrNotFound
 	}
 	return err
+}
+
+// ListedWorkspace combines a workspace with the viewer's optional role.
+type ListedWorkspace struct {
+	Workspace
+	Role *string
+}
+
+// List returns the next workspace page visible to the viewer.
+func List(ctx context.Context, q db.Querier, userID string, admin bool, status Status, name, id string, limit int) (items []ListedWorkspace, err error) {
+	rows, err := q.QueryContext(ctx, `
+ SELECT w.id,w.name,w.slug,w.status,w.purge_at,w.created,w.updated,m.role
+ FROM workspaces w LEFT JOIN workspace_members m ON m.workspace_id=w.id AND m.user_id=?
+ WHERE (? OR (m.user_id IS NOT NULL AND w.status<>'deleted'))
+ AND (?='' OR w.status=?) AND (w.name,w.id)>(?,?)
+ ORDER BY w.name,w.id LIMIT ?`, userID, admin, status, status, name, id, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	for rows.Next() {
+		var w ListedWorkspace
+		if err := rows.Scan(&w.ID, &w.Name, &w.Slug, &w.Status, &w.PurgeAt, &w.Created, &w.Updated, &w.Role); err != nil {
+			return nil, err
+		}
+		items = append(items, w)
+	}
+	return items, rows.Err()
+}
+
+func countMembers(ctx context.Context, q db.Querier, id string) (int64, error) {
+	var n int64
+	err := q.QueryRowContext(ctx, "SELECT count(*) FROM workspace_members WHERE workspace_id = ?", id).Scan(&n)
+	return n, err
+}
+
+// CountDevelopers counts developers in one workspace.
+func CountDevelopers(ctx context.Context, q db.Querier, id string) (int64, error) {
+	var n int64
+	err := q.QueryRowContext(ctx, "SELECT count(*) FROM workspace_members WHERE workspace_id = ? AND role = 'developer'", id).Scan(&n)
+	return n, err
+}
+
+func countOpenInvites(ctx context.Context, q db.Querier, id string) (int64, error) {
+	var n int64
+	err := q.QueryRowContext(ctx, `SELECT count(*) FROM invites
+ WHERE workspace_id = ? AND revoked_ms IS NULL AND accepted_ms IS NULL`, id).Scan(&n)
+	return n, err
 }

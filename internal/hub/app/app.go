@@ -27,22 +27,24 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/settings"
 	"github.com/watchet-dev/watchet/internal/hub/setup"
 	"github.com/watchet-dev/watchet/internal/hub/users"
+	"github.com/watchet-dev/watchet/internal/hub/workspaces"
 	"github.com/watchet-dev/watchet/internal/version"
 )
 
 // App holds the hub's shared services.
 type App struct {
-	Config  Config
-	Clock   clock.Clock
-	Log     *slog.Logger
-	DB      *db.DB
-	Keys    *secrets.Keyring
-	Jobs    *jobs.Runner
-	Health  *health.Registry
-	Auth    *auth.Service
-	Access  *access.Service
-	Router  *httpx.Router
-	Started time.Time
+	Config     Config
+	Clock      clock.Clock
+	Log        *slog.Logger
+	DB         *db.DB
+	Keys       *secrets.Keyring
+	Jobs       *jobs.Runner
+	Health     *health.Registry
+	Auth       *auth.Service
+	Access     *access.Service
+	Workspaces *workspaces.Service
+	Router     *httpx.Router
+	Started    time.Time
 
 	startedModules []Module
 	setupRequired  atomic.Bool
@@ -66,6 +68,9 @@ func (a *App) startModules(ctx context.Context, modules []Module) error {
 		}
 	}
 	a.Router.Freeze()
+	if a.Workspaces != nil {
+		a.Workspaces.Freeze()
+	}
 	if a.Access != nil {
 		a.Access.Freeze()
 	}
@@ -187,6 +192,7 @@ func (a *App) start(ctx, background context.Context, environ []string, modules [
 		return err
 	}
 	a.Access = access.New(a.DB, a.Auth)
+	a.Workspaces = workspaces.NewService()
 	if err := a.Access.RegisterMachineAuth("metrics", access.MetricsAuth(a.Config.MetricsToken)); err != nil {
 		return err
 	}

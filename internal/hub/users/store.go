@@ -92,3 +92,60 @@ func Empty(ctx context.Context, q db.Querier) (bool, error) {
 	err := q.QueryRowContext(ctx, "SELECT NOT EXISTS(SELECT 1 FROM users)").Scan(&empty)
 	return empty, err
 }
+
+// AdminUser contains the account fields exposed to a hub administrator.
+type AdminUser struct {
+	ID          string `json:"id"`
+	Email       string `json:"email"`
+	Name        string `json:"name"`
+	IsAdmin     bool   `json:"is_admin"`
+	Disabled    bool   `json:"disabled"`
+	Created     int64  `json:"created"`
+	LastSeenMS  *int64 `json:"last_seen_ms"`
+	Memberships int64  `json:"memberships"`
+}
+
+const adminUserQuery = `SELECT u.id,u.email,u.name,u.is_admin,u.disabled,u.created,
+ (SELECT max(s.last_seen_ms) FROM sessions s WHERE s.user_id=u.id),
+ (SELECT count(*) FROM workspace_members m WHERE m.user_id=u.id)
+ FROM users u`
+
+type scanner interface{ Scan(...any) error }
+
+func scanAdminUser(r scanner) (AdminUser, error) {
+	var u AdminUser
+	err := r.Scan(&u.ID, &u.Email, &u.Name, &u.IsAdmin, &u.Disabled, &u.Created, &u.LastSeenMS, &u.Memberships)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = db.ErrNotFound
+	}
+	return u, err
+}
+
+// AdminByID reads one account's administrator view.
+func AdminByID(ctx context.Context, q db.Querier, id string) (AdminUser, error) {
+	return scanAdminUser(q.QueryRowContext(ctx, adminUserQuery+" WHERE u.id=?", id))
+}
+
+// AdminList returns a page of account records ordered by email.
+func AdminList(ctx context.Context, q db.Querier, email string, limit int) (items []AdminUser, err error) {
+	rows, err := q.QueryContext(ctx, adminUserQuery+" WHERE u.email>? ORDER BY u.email LIMIT ?", email, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	for rows.Next() {
+		u, err := scanAdminUser(rows)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, u)
+	}
+	return items, rows.Err()
+}
+
+// CountEnabledAdmins counts the administrators who can still sign in.
+func CountEnabledAdmins(ctx context.Context, q db.Querier) (int64, error) {
+	var n int64
+	err := q.QueryRowContext(ctx, "SELECT count(*) FROM users WHERE is_admin=1 AND disabled=0").Scan(&n)
+	return n, err
+}

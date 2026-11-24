@@ -10,10 +10,12 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
 	"github.com/watchet-dev/watchet/internal/hub/setup"
+	usersapi "github.com/watchet-dev/watchet/internal/hub/users/api"
+	workspacesapi "github.com/watchet-dev/watchet/internal/hub/workspaces/api"
 )
 
 // Modules returns Stage 0 modules in registration order.
-func Modules() []Module { return []Module{&healthModule{}, identityModule{}} }
+func Modules() []Module { return []Module{&healthModule{}, identityModule{}, workspaceModule{}} }
 
 type identityModule struct{}
 
@@ -22,7 +24,7 @@ func (identityModule) Name() string { return "identity" }
 func (identityModule) Register(a *App, r *httpx.Router) error {
 	source := a.Config.Source["WATCHET_PUBLIC_URL"]
 	a.setup = setup.New(setup.Options{
-		DB: a.DB, Auth: a.Auth, Clock: a.Clock, Log: a.setupLog, Started: a.Started,
+		DB: a.DB, Auth: a.Auth, Workspaces: a.Workspaces, Clock: a.Clock, Log: a.setupLog, Started: a.Started,
 		Public: a.Config.PublicURL, Machine: a.Config.MachineURL, Listen: a.Config.HTTP,
 		OriginLocked:    a.Config.PublicURL != "" && (source == "env" || source == "flag"),
 		NormalizeOrigin: func(raw string) (string, error) { return NormalizeOrigin(raw, a.Config.Dev) },
@@ -76,3 +78,17 @@ func (m *healthModule) diskStatus(context.Context) error {
 	defer m.mu.RUnlock()
 	return m.diskErr
 }
+
+type workspaceModule struct{}
+
+func (workspaceModule) Name() string { return "workspaces" }
+
+func (workspaceModule) Register(a *App, r *httpx.Router) error {
+	routes := workspacesapi.Routes{DB: a.DB, Access: a.Access, Auth: a.Auth, Workspaces: a.Workspaces, Clock: a.Clock, Origins: a.origins}
+	routes.Register(r)
+	usersapi.Routes{DB: a.DB, Access: a.Access, Auth: a.Auth}.Register(r)
+	return nil
+}
+
+func (workspaceModule) Start(context.Context) error { return nil }
+func (workspaceModule) Stop(context.Context) error  { return nil }

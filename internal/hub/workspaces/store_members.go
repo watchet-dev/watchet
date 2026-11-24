@@ -73,3 +73,45 @@ type Membership struct {
 	ID, Slug, Name, Role string
 	Status               Status
 }
+
+// MemberDetails joins a membership with its public user profile.
+type MemberDetails struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Email string `json:"email"`
+}
+
+// ListedMember is the API projection of a membership.
+type ListedMember struct {
+	User    MemberDetails `json:"user"`
+	Role    string        `json:"role"`
+	Created int64         `json:"created"`
+}
+
+const memberDetailsQuery = `SELECT u.id,u.name,u.email,m.role,m.created
+ FROM workspace_members m JOIN users u ON u.id=m.user_id WHERE m.workspace_id=?`
+
+// ReadMember returns the public projection of a scoped membership.
+func ReadMember(ctx context.Context, q db.Querier, workspaceID, userID string) (ListedMember, error) {
+	var item ListedMember
+	err := q.QueryRowContext(ctx, memberDetailsQuery+" AND m.user_id=?", workspaceID, userID).
+		Scan(&item.User.ID, &item.User.Name, &item.User.Email, &item.Role, &item.Created)
+	return item, rowError(err)
+}
+
+// ListMembers returns a page of public member records.
+func ListMembers(ctx context.Context, q db.Querier, workspaceID, name, id string, limit int) (items []ListedMember, err error) {
+	rows, err := q.QueryContext(ctx, memberDetailsQuery+" AND (u.name,u.id)>(?,?) ORDER BY u.name,u.id LIMIT ?", workspaceID, name, id, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	for rows.Next() {
+		var item ListedMember
+		if err := rows.Scan(&item.User.ID, &item.User.Name, &item.User.Email, &item.Role, &item.Created); err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}

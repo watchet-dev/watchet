@@ -118,3 +118,23 @@ func scalar(data []byte) bool {
 		return false
 	}
 }
+
+// WritePage emits a page from a query that requested one extra row.
+func WritePage[T any](w http.ResponseWriter, page Page, items []T, key func(T) []any) error {
+	var next *string
+	if len(items) > page.Limit {
+		items = items[:page.Limit]
+		cursor, err := EncodeCursor(key(items[len(items)-1])...)
+		if err != nil {
+			return err
+		}
+		next = &cursor
+	}
+	if items == nil {
+		items = []T{}
+	}
+	return JSON(w, http.StatusOK, struct {
+		Items []T     `json:"items"`
+		Next  *string `json:"next_cursor"`
+	}{items, next})
+}
