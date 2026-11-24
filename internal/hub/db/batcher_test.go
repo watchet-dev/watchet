@@ -84,6 +84,25 @@ func TestS0_DB_15_PoisonRow(t *testing.T) {
 	}
 }
 
+func TestS0_DB_17_FlushAfterContextEnds(t *testing.T) {
+	t.Parallel()
+	d, _ := fixture(t, nil)
+	b := NewBatcher(d, BatcherOptions{Name: "cancel", FlushEvery: time.Hour, MaxRows: 10, QueueCap: 10}, batchWriter(t.Context()))
+	ctx, cancel := context.WithCancel(t.Context())
+	b.Start(ctx)
+	result := make(chan error, 1)
+	if err := b.Add(1, func(err error) { result <- err }); err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	if err := b.Stop(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-result; err != nil || entries(t, d.Reader()) != 1 {
+		t.Fatalf("row after cancelled context: %v, %d entries", err, entries(t, d.Reader()))
+	}
+}
+
 func TestS0_DB_16_S0_DB_17_FullAndStop(t *testing.T) {
 	t.Parallel()
 	d, _ := fixture(t, nil)

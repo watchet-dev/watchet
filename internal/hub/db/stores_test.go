@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -140,9 +141,14 @@ func TestS0_STORE_3_WorkspaceIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, lookup := range map[string]func() error{
-		"member": func() error { _, err := workspaces.MemberByID(ctx, d.Reader(), wsB, userID); return err },
-		"invite": func() error { _, err := workspaces.InviteByID(ctx, d.Reader(), wsB, invID); return err },
-		"audit":  func() error { _, err := access.WorkspaceAuditByID(ctx, d.Reader(), wsB, entryID); return err },
+		"member":         func() error { _, err := workspaces.MemberByID(ctx, d.Reader(), wsB, userID); return err },
+		"invite":         func() error { _, err := workspaces.InviteByID(ctx, d.Reader(), wsB, invID); return err },
+		"audit":          func() error { _, err := access.WorkspaceAuditByID(ctx, d.Reader(), wsB, entryID); return err },
+		"member details": func() error { _, err := workspaces.ReadMember(ctx, d.Reader(), wsB, userID); return err },
+		"open invite": func() error {
+			_, _, err := workspaces.OpenInvite(ctx, d.Reader(), &wsB, "reader@test.local")
+			return err
+		},
 		"member role": func() error {
 			return d.Write(ctx, func(tx *db.Tx) error { return workspaces.SetMemberRole(ctx, tx, wsB, userID, "observer") })
 		},
@@ -158,6 +164,23 @@ func TestS0_STORE_3_WorkspaceIsolation(t *testing.T) {
 	} {
 		if err := lookup(); !errors.Is(err, db.ErrNotFound) {
 			t.Errorf("%s from another workspace = %v, want ErrNotFound", name, err)
+		}
+	}
+	for _, ws := range []struct {
+		id   string
+		want int
+	}{{wsA, 1}, {wsB, 0}} {
+		members, err := workspaces.ListMembers(ctx, d.Reader(), ws.id, "", "", 10)
+		if err != nil || len(members) != ws.want {
+			t.Errorf("members of %s = %d, %v; want %d", ws.id, len(members), err, ws.want)
+		}
+		invites, err := workspaces.ListInvites(ctx, d.Reader(), &ws.id, f.Now().UnixMilli(), math.MaxInt64, "~", 10)
+		if err != nil || len(invites) != ws.want {
+			t.Errorf("invites of %s = %d, %v; want %d", ws.id, len(invites), err, ws.want)
+		}
+		developers, err := workspaces.CountDevelopers(ctx, d.Reader(), ws.id)
+		if err != nil || developers != int64(ws.want) {
+			t.Errorf("developers of %s = %d, %v; want %d", ws.id, developers, err, ws.want)
 		}
 	}
 	gotID, gotWorkspace, err := workspaces.InviteScopeByHash(ctx, d.Reader(), hash)

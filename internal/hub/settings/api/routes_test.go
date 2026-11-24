@@ -2,8 +2,14 @@ package api_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -109,25 +115,95 @@ func TestS0_OBS_1_S0_OBS_2_S0_OBS_3(t *testing.T) {
 	if got := response.Header("Content-Type"); got != "text/plain; version=0.0.4" {
 		t.Fatalf("content type %q", got)
 	}
-	for _, metric := range []string{"watchet_build_info{", "watchet_uptime_seconds", "watchet_http_responses_total{", "watchet_job_failures_total{", "watchet_disk_free_bytes"} {
-		if !strings.Contains(string(response.Body()), metric) {
-			t.Errorf("missing sample for %q", metric)
-		}
-	}
+	samples := map[string]bool{}
+	labels := regexp.MustCompile(`(class|result)="([^"]*)"`)
 	for _, line := range strings.Split(strings.TrimSpace(string(response.Body())), "\n") {
 		if strings.HasPrefix(line, "#") {
 			continue
 		}
+		samples[line[:strings.IndexAny(line, "{ ")]] = true
 		if _, err := fmt.Sscanf(line[strings.LastIndex(line, " ")+1:], "%f", new(float64)); err != nil {
 			t.Errorf("invalid sample value: %s", line)
 		}
+		for _, m := range labels.FindAllStringSubmatch(line, -1) {
+			if !slices.Contains([]string{"2xx", "3xx", "4xx", "5xx", "ok", "fail", "throttled"}, m[2]) {
+				t.Errorf("label outside its fixed set: %s", line)
+			}
+		}
 	}
-	r := a.Do(http.MethodGet, systemPath, nil)
-	expect(t, r, 200, "")
-	body := string(r.Body())
-	if strings.Contains(body, token) || strings.Contains(body, "fixture-secret-path") || !strings.Contains(body, "heartbeat.example") {
-		t.Fatal("incorrect system secret masking")
+	for _, metric := range []string{
+		"watchet_build_info", "watchet_uptime_seconds", "watchet_process_resident_memory_bytes", "watchet_go_heap_bytes",
+		"watchet_go_goroutines", "watchet_db_write_queue", "watchet_db_commits_total", "watchet_db_rollbacks_total",
+		"watchet_db_busy_total", "watchet_db_write_seconds_sum", "watchet_db_write_seconds_count", "watchet_db_write_seconds_max",
+		"watchet_http_responses_total", "watchet_auth_logins_total", "watchet_ratelimit_rejected_total",
+		"watchet_job_last_success_timestamp_seconds", "watchet_job_failures_total", "watchet_disk_free_bytes", "watchet_disk_low",
+	} {
+		if !samples[metric] {
+			t.Errorf("missing sample for %q", metric)
+		}
 	}
+
+	system := func() map[string]any {
+		r := a.Do(http.MethodGet, systemPath, nil)
+		expect(t, r, 200, "")
+		var got map[string]any
+		if err := json.Unmarshal(r.Body(), &got); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	first := system()
+	if got, want := slices.Sorted(maps.Keys(first)), []string{
+		"build_date", "commit", "config", "data_dir", "data_dir_bytes", "db_bytes", "disk_free_bytes", "disk_low",
+		"go_version", "goroutines", "jobs", "keyring", "rss_bytes", "sqlite_version", "started_ms", "uptime_s",
+		"url_locks", "version", "wal_bytes", "writer",
+	}; !slices.Equal(got, want) {
+		t.Fatalf("system keys %v, want %v", got, want)
+	}
+	for field, want := range map[string][]string{
+		"url_locks": {"machine_url", "public_url"},
+		"keyring":   {"active_kid", "kids"},
+		"writer":    {"busy", "commits", "queue_low", "queue_normal", "rollbacks", "slow"},
+	} {
+		if got := slices.Sorted(maps.Keys(first[field].(map[string]any))); !slices.Equal(got, want) {
+			t.Errorf("%s keys %v, want %v", field, got, want)
+		}
+	}
+	config := map[string]string{}
+	for _, entry := range first["config"].([]any) {
+		e := entry.(map[string]any)
+		config[e["key"].(string)] = e["value"].(string)
+		if e["source"] == "" {
+			t.Errorf("config %v without source", e)
+		}
+	}
+	if config["WATCHET_METRICS_TOKEN"] != "set" || config["WATCHET_ENCRYPTION_KEYS_OLD"] != "unset" ||
+		config["WATCHET_HEARTBEAT_URL"] != "heartbeat.example" {
+		t.Fatalf("secret config display %v", config)
+	}
+	if body, _ := json.Marshal(first); strings.Contains(string(body), token) || strings.Contains(string(body), "fixture-secret-path") {
+		t.Fatal("system leaks a secret")
+	}
+
+	size := first["data_dir_bytes"].(float64)
+	if err := os.WriteFile(filepath.Join(first["data_dir"].(string), "usage-fixture"), make([]byte, 1<<20), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.Clock().Advance(59 * time.Second)
+	if got := system()["data_dir_bytes"].(float64); got != size {
+		t.Fatalf("data_dir_bytes refreshed before 60 s: %v -> %v", size, got)
+	}
+	h.Clock().Advance(2 * time.Second)
+	if got := system()["data_dir_bytes"].(float64); got < size+1<<20 {
+		t.Fatalf("data_dir_bytes not refreshed after 60 s: %v -> %v", size, got)
+	}
+	locked := filepath.Join(first["data_dir"].(string), "unreadable")
+	if err := os.Mkdir(locked, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o700) })
+	h.Clock().Advance(61 * time.Second)
+	system()
 }
 
 type sessionsJob struct{ app *app.App }

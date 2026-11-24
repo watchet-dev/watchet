@@ -135,6 +135,9 @@ func (h *Handler) Serve(w http.ResponseWriter, r *http.Request, secure bool) {
 		headers.Set("Content-Encoding", encoding)
 		// ServeContent omits Content-Length for encoded responses.
 		headers.Set("Content-Length", strconv.Itoa(h.assets[representation].size))
+		// A range of an encoded body would contradict that length; serve encoded variants whole.
+		r.Header.Del("Range")
+		r.Header.Del("If-Range")
 	}
 	if strings.HasPrefix(name, "_app/immutable/") {
 		headers.Set("Cache-Control", "public, max-age=31536000, immutable")

@@ -315,6 +315,27 @@ func TestS0_DB_10_DrainOnClose(t *testing.T) {
 	}
 }
 
+func TestS0_DB_21_EmptyFileIsNew(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "watchet.db")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d, err := Open(t.Context(), Options{Path: path, Clock: clock.NewFake(time.Unix(10, 0)), Log: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := d.Close(context.WithoutCancel(t.Context())); err != nil {
+			t.Error(err)
+		}
+	}()
+	var mode int
+	if err := d.Reader().QueryRowContext(t.Context(), "PRAGMA auto_vacuum").Scan(&mode); err != nil || mode != 2 {
+		t.Fatalf("auto_vacuum = %d, %v; want 2", mode, err)
+	}
+}
+
 func TestS0_DB_12_S0_DB_21_PragmasAndPool(t *testing.T) {
 	t.Parallel()
 	d, _ := fixture(t, nil)

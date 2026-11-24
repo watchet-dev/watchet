@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -92,6 +93,12 @@ func TestS0_WEB_3_S0_WEB_4_CachingAndEncoding(t *testing.T) {
 			h.Get("Vary") != "Accept-Encoding" || !strings.Contains(h.Get("Content-Type"), "javascript") ||
 			h.Get("ETag") != tag || h.Get("Cache-Control") != "public, max-age=31536000, immutable" {
 			t.Errorf("%q: %d %q %v", tt.accept, w.Code, w.Body, h)
+		}
+		ranged := http.Header{"Accept-Encoding": {tt.accept}, "Range": {"bytes=0-0"}}
+		part := call(t, fixture("start()"), "GET", asset, ranged)
+		if tt.encoding != "" && (part.Code != 200 || part.Body.String() != tt.body ||
+			part.Header().Get("Content-Length") != strconv.Itoa(len(tt.body))) {
+			t.Errorf("range %q: %d %q %v", tt.accept, part.Code, part.Body, part.Header())
 		}
 		headers.Set("If-None-Match", tag)
 		cached := call(t, fixture("start()"), "GET", asset, headers)

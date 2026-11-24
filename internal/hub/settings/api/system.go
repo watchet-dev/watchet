@@ -3,6 +3,7 @@ package api
 import (
 	"bufio"
 	"context"
+	"errors"
 	"io/fs"
 	"net/http"
 	"os"
@@ -118,7 +119,14 @@ func (a *Routes) usageBytes(ctx context.Context, now time.Time) (int64, error) {
 		return a.usage.size, nil
 	}
 	var size int64
-	err := filepath.WalkDir(a.Options.DataDir, func(_ string, d fs.DirEntry, err error) error {
+	err := filepath.WalkDir(a.Options.DataDir, func(path string, d fs.DirEntry, err error) error {
+		// Entries that vanish mid-walk (backup temp dirs) or cannot be read (lost+found) are left out.
+		if err != nil && path != a.Options.DataDir && (errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission)) {
+			if d != nil && d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		}
 		if err != nil {
 			return err
 		}

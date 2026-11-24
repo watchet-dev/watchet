@@ -114,6 +114,14 @@ func Open(ctx context.Context, o Options) (*DB, error) {
 		return nil, fmt.Errorf("open database file: %w", err)
 	}
 	if !fresh {
+		// An empty file is left behind when a first start fails before SQLite writes a page.
+		info, err := os.Stat(path)
+		if err != nil {
+			return nil, fmt.Errorf("open database file: %w", err)
+		}
+		fresh = info.Size() == 0
+	}
+	if !fresh {
 		if err := checkOpenedVersion(ctx, path); err != nil {
 			return nil, err
 		}

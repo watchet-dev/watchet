@@ -145,7 +145,8 @@ func (b *Batcher[T]) flush(ctx context.Context, queued []batchRow[T]) {
 	for i, row := range queued {
 		rows[i] = row.value
 	}
-	ctx = WithOp(ctx, b.o.Name)
+	// Queued rows are flushed even after the worker's context ends (S0-DB-17); Write bounds each attempt.
+	ctx = WithOp(context.WithoutCancel(ctx), b.o.Name)
 	write := b.db.Write
 	if b.o.Low {
 		write = b.db.WriteLow

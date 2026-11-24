@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/hex"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"net"
@@ -198,6 +199,24 @@ func TestS0_KEY_11_rotation(t *testing.T) {
 	out := run("status", 0)
 	if !strings.Contains(out, "settings.key_check "+keys.ActiveID()) || strings.Contains(out, "settings.key_check "+a.Keys.ActiveID()) {
 		t.Fatal("key usage did not rotate")
+	}
+	if !strings.Contains(out, "active "+keys.ActiveID()+"\n") ||
+		!strings.Contains(out, "kids "+strings.Join(keys.KIDs(), " ")+"\n") || len(keys.KIDs()) != 2 {
+		t.Fatalf("key status lacks the active kid or the kid list:\n%s", out)
+	}
+	var actor, target, meta string
+	if err := db.Inspect(t.Context(), path, func(ctx context.Context, q db.Querier) error {
+		return q.QueryRowContext(ctx, "SELECT actor,target_id,meta FROM audit_log WHERE action='key.reencrypt'").Scan(&actor, &target, &meta)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var m struct {
+		KID  string `json:"kid"`
+		Rows int64  `json:"rows"`
+	}
+	if err := json.Unmarshal([]byte(meta), &m); err != nil || actor != "cli" || target != keys.ActiveID() ||
+		m.KID != keys.ActiveID() || m.Rows < 1 {
+		t.Fatalf("key.reencrypt audit: actor=%q target=%q meta=%s (%v)", actor, target, meta, err)
 	}
 }
 
