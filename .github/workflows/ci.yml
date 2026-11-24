@@ -27,7 +27,7 @@ jobs:
           release="https://github.com/golangci/golangci-lint/releases/download/v${LINT_VERSION}"
           curl -fsSLO "$release/$asset"
           curl -fsSLO "$release/$checksums"
-          grep -F " $asset" "$checksums" | sha256sum -c -
+          awk -v f="$asset" '$2 == f' "$checksums" | sha256sum -c -
           tar -xzf "$asset"
           echo "$RUNNER_TEMP/golangci-lint-${LINT_VERSION}-linux-amd64" >> "$GITHUB_PATH"
       - run: make lint
