@@ -35,7 +35,8 @@ type Info struct {
 	Created int64  `json:"created"`
 }
 
-type restoreHook = func(context.Context, *db.Tx, io.Writer) error
+// RestoreHook runs inside the restore transaction.
+type RestoreHook func(context.Context, *db.Tx, io.Writer) error
 
 // Service manages archive operations in one data directory.
 type Service struct {
@@ -44,7 +45,7 @@ type Service struct {
 	keys   *secrets.Keyring
 	clock  clock.Clock
 	access *access.Service
-	hooks  []restoreHook
+	hooks  []RestoreHook
 	frozen bool
 }
 
@@ -56,8 +57,11 @@ func New(dir string, d *db.DB, keys *secrets.Keyring, c clock.Clock, policies *a
 // Freeze closes restore hook registration.
 func (s *Service) Freeze() { s.frozen = true }
 
+// RestoreHooks returns the hooks in registration order.
+func (s *Service) RestoreHooks() []RestoreHook { return slices.Clone(s.hooks) }
+
 // OnRestore registers one transactional restore hook before startup.
-func (s *Service) OnRestore(fn restoreHook) error {
+func (s *Service) OnRestore(fn RestoreHook) error {
 	if s.frozen || fn == nil {
 		return errors.New("invalid restore hook registration")
 	}
@@ -179,11 +183,11 @@ func (s *Service) Create(ctx context.Context, trigger string) (Info, error) {
 }
 
 // CreateExport creates and exports a CLI backup under the same backup lock.
-func (s *Service) CreateExport(ctx context.Context, export func(Info, *os.File) error) (Info, error) {
-	return s.create(ctx, "cli", export)
+func (s *Service) CreateExport(ctx context.Context, stage func(*os.File) (publish func() error, cleanup func() error, err error)) (Info, error) {
+	return s.create(ctx, "cli", stage)
 }
 
-func (s *Service) create(ctx context.Context, trigger string, export func(Info, *os.File) error) (info Info, err error) {
+func (s *Service) create(ctx context.Context, trigger string, stage func(*os.File) (publish func() error, cleanup func() error, err error)) (info Info, err error) {
 	switch trigger {
 	case "api", "schedule", "cli":
 	default:
@@ -231,13 +235,26 @@ func (s *Service) create(ctx context.Context, trigger string, export func(Info, 
 		return info, err
 	}
 	info = Info{name, size, manifest.CreatedMS}
-	err = s.auditAndPublish(ctx, trigger, info, temp)
-	if err == nil && export != nil {
-		source, openErr := s.Open(name)
+	var publish func() error
+	if stage != nil {
+		source, openErr := os.Open(temp)
 		if openErr != nil {
 			return info, openErr
 		}
-		err = errors.Join(export(info, source), source.Close())
+		var cleanup func() error
+		publish, cleanup, err = stage(source)
+		if cleanup != nil {
+			defer func() { err = errors.Join(err, cleanup()) }()
+		}
+		if err := errors.Join(err, source.Close()); err != nil {
+			return info, err
+		}
+	}
+	if err := s.auditAndPublish(ctx, trigger, info, temp); err != nil {
+		return info, err
+	}
+	if publish != nil {
+		return info, publish()
 	}
 	return info, err
 }

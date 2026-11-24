@@ -48,6 +48,7 @@ type App struct {
 	Router     *httpx.Router
 	Started    time.Time
 
+	modules            []Module
 	startedModules     []Module
 	setupRequired      atomic.Bool
 	setup              *setup.Service
@@ -64,7 +65,7 @@ type Module interface {
 	Stop(ctx context.Context) error
 }
 
-func (a *App) startModules(ctx context.Context, modules []Module) error {
+func (a *App) registerModules(modules []Module) error {
 	for _, module := range modules {
 		if err := module.Register(a, a.Router); err != nil {
 			return fmt.Errorf("register %s: %w", module.Name(), err)
@@ -88,6 +89,13 @@ func (a *App) startModules(ctx context.Context, modules []Module) error {
 	}
 	if a.Jobs != nil {
 		a.Jobs.Freeze()
+	}
+	return nil
+}
+
+func (a *App) startModules(ctx context.Context, modules []Module) error {
+	if err := a.registerModules(modules); err != nil {
+		return err
 	}
 	for _, module := range modules {
 		if err := module.Start(ctx); err != nil {
@@ -197,12 +205,43 @@ func (a *App) start(ctx, background context.Context, environ []string, modules [
 	if err != nil {
 		return err
 	}
-	a.Access = access.New(a.DB, a.Auth)
-	a.Workspaces = workspaces.NewService()
-	a.SelfBackup = selfbackup.New(a.Config.DataDir, a.DB, a.Keys, a.Clock, a.Access)
+	a.initRegistries()
 	if err := a.Access.RegisterMachineAuth("metrics", access.MetricsAuth(a.Config.MetricsToken)); err != nil {
 		return err
 	}
+	if err := a.startModules(background, modules); err != nil {
+		return err
+	}
+	a.Auth.Start(background)
+	a.Jobs.Start(background)
+	a.setup.Start(a.setupRequired.Load())
+	return nil
+}
+
+// NewForRestore prepares module registries without opening the database or starting services.
+func NewForRestore(cfg Config, keys *secrets.Keyring, c clock.Clock, out io.Writer) *App {
+	a := newApp(cfg, c, out)
+	a.Keys = keys
+	a.modules = Modules()
+	a.initRegistries()
+	return a
+}
+
+// RestoreHooks registers modules without starting them and returns their restore hooks.
+func (a *App) RestoreHooks() []selfbackup.RestoreHook {
+	if !a.Router.Frozen() {
+		if err := a.registerModules(a.modules); err != nil {
+			return []selfbackup.RestoreHook{func(context.Context, *db.Tx, io.Writer) error { return err }}
+		}
+	}
+	return a.SelfBackup.RestoreHooks()
+}
+
+func (a *App) initRegistries() {
+	a.Access = access.New(a.DB, a.Auth)
+	a.Workspaces = workspaces.NewService()
+	a.SelfBackup = selfbackup.New(a.Config.DataDir, a.DB, a.Keys, a.Clock, a.Access)
+
 	a.Router = httpx.NewRouter(httpx.RouterDeps{
 		Clock: a.Clock, Log: a.Log, Origins: a.origins,
 		TrustedProxies: a.Config.TrustedProxies, SetupRequired: a.setupRequired.Load,
@@ -215,13 +254,6 @@ func (a *App) start(ctx, background context.Context, environ []string, modules [
 	})
 	a.Jobs = jobs.NewRunner(a.Clock, a.Log)
 	a.Health = health.New(a.Clock, a.DB, version.Version)
-	if err := a.startModules(background, modules); err != nil {
-		return err
-	}
-	a.Auth.Start(background)
-	a.Jobs.Start(background)
-	a.setup.Start(a.setupRequired.Load())
-	return nil
 }
 
 func (a *App) open(ctx context.Context) error {

@@ -4,10 +4,15 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"path/filepath"
 )
 
 // Inspect opens a database read-only for startup validation.
 func Inspect(ctx context.Context, path string, inspect func(context.Context, Querier) error) (err error) {
+	path, err = filepath.Abs(path)
+	if err != nil {
+		return err
+	}
 	conn, err := sql.Open("sqlite", sqliteDSN(path, "", "query_only(ON)")+"&mode=ro")
 	if err != nil {
 		return err

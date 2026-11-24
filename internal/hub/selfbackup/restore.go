@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -25,8 +24,9 @@ import (
 )
 
 // Restore restores an archive with the built-in recovery transition.
-func Restore(ctx context.Context, dataDir, archive string, keys *secrets.Keyring, out io.Writer) error {
+func Restore(ctx context.Context, dataDir, archive string, keys *secrets.Keyring, hooks []RestoreHook, out io.Writer) error {
 	service := New(dataDir, nil, keys, clock.Real(), nil)
+	service.hooks = slices.Clone(hooks)
 	service.Freeze()
 	return service.Restore(ctx, archive, out)
 }
@@ -61,11 +61,12 @@ func (s *Service) Restore(ctx context.Context, archive string, out io.Writer) (e
 		name = "watchet-" + time.UnixMilli(manifest.CreatedMS).UTC().Format(nameLayout) + ".tar.gz"
 	}
 	current := filepath.Join(s.dir, "watchet.db")
-	if err := checkCounterWatermarks(ctx, current, restored); err != nil {
+	latest, err := readCounters(ctx, current)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	var report bytes.Buffer
-	if err := s.transition(ctx, restored, name, manifest, &report); err != nil {
+	if err := s.transition(ctx, restored, name, manifest, latest, &report); err != nil {
 		return err
 	}
 	if err := s.keepPrevious(ctx, current); err != nil {
@@ -163,16 +164,16 @@ func isKeyID(id string) bool {
 	return true
 }
 
-func (s *Service) transition(ctx context.Context, path, name string, m Manifest, report io.Writer) (err error) {
+func (s *Service) transition(ctx context.Context, path, name string, m Manifest, latest map[string]int64, report io.Writer) (err error) {
 	temp, err := db.Open(ctx, db.Options{Path: path, Clock: s.clock})
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, temp.Close(context.WithoutCancel(ctx))) }()
-	return temp.Write(ctx, func(tx *db.Tx) error { return s.restoreRows(ctx, tx, name, m, report) })
+	return temp.Write(ctx, func(tx *db.Tx) error { return s.restoreRows(ctx, tx, name, m, latest, report) })
 }
 
-func (s *Service) restoreRows(ctx context.Context, tx *db.Tx, name string, m Manifest, report io.Writer) error {
+func (s *Service) restoreRows(ctx context.Context, tx *db.Tx, name string, m Manifest, latest map[string]int64, report io.Writer) error {
 	if err := auth.ClearSessions(ctx, tx); err != nil {
 		return err
 	}
@@ -184,7 +185,7 @@ func (s *Service) restoreRows(ctx context.Context, tx *db.Tx, name string, m Man
 			return err
 		}
 	}
-	if err := counters.AdvanceAfterRestore(ctx, tx); err != nil {
+	if err := counters.AdvanceAfterRestore(ctx, tx, latest); err != nil {
 		return err
 	}
 	return access.Audit(ctx, tx, access.Entry{
@@ -225,37 +226,6 @@ func (s *Service) keepPrevious(ctx context.Context, current string) (err error) 
 		}
 		return errors.Join(file.Sync(), file.Close(), syncDirectory(s.dir))
 	}
-}
-
-func checkCounterWatermarks(ctx context.Context, current, restored string) error {
-	prior, err := readCounters(ctx, restored)
-	if err != nil {
-		return err
-	}
-	latest, err := readCounters(ctx, current)
-	if errors.Is(err, os.ErrNotExist) {
-		if len(prior) > 0 {
-			return errors.New("counter high-water marks unavailable for clean-directory restore")
-		}
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	for name, value := range prior {
-		if value > math.MaxInt64-counters.RestoreAdvance {
-			return errors.New("restored counter would overflow")
-		}
-		if value+counters.RestoreAdvance <= latest[name] {
-			return errors.New("restore would reuse an issued counter value")
-		}
-	}
-	for name := range latest {
-		if _, ok := prior[name]; !ok {
-			return errors.New("restore would remove a counter")
-		}
-	}
-	return nil
 }
 
 func readCounters(ctx context.Context, path string) (map[string]int64, error) {

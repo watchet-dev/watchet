@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/watchet-dev/watchet/internal/hub/access"
+	"github.com/watchet-dev/watchet/internal/hub/app"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/selfbackup"
 )
@@ -71,7 +72,8 @@ func (c command) backup(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		return selfbackup.Restore(ctx, c.cfg.DataDir, args[1], keys, c.output)
+		a := app.NewForRestore(c.cfg, keys, c.clock, io.Discard)
+		return selfbackup.Restore(ctx, c.cfg.DataDir, args[1], keys, a.RestoreHooks(), c.output)
 	case "create":
 		o, err := parseExport(args[1:])
 		if err != nil {
@@ -124,8 +126,18 @@ func (c command) backupExport(ctx context.Context, name string, o exportOptions)
 				return err
 			}
 			service := selfbackup.New(c.cfg.DataDir, d, keys, c.clock, nil)
-			info, err := service.CreateExport(ctx, func(_ selfbackup.Info, source *os.File) error {
-				return exportFile(ctx, o, source)
+			info, err := service.CreateExport(ctx, func(source *os.File) (func() error, func() error, error) {
+				temp, err := stageExport(ctx, o, source)
+				if err != nil {
+					return nil, nil, err
+				}
+				return func() error { return publishExport(o, temp) }, func() error {
+					err := os.Remove(temp)
+					if errors.Is(err, os.ErrNotExist) {
+						return nil
+					}
+					return err
+				}, nil
 			})
 			if err != nil {
 				return err
@@ -178,15 +190,6 @@ func (r exportReader) Read(b []byte) (int, error) {
 		return 0, err
 	}
 	return r.from.Read(b)
-}
-
-func exportFile(ctx context.Context, o exportOptions, from io.Reader) error {
-	temp, err := stageExport(ctx, o, from)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = os.Remove(temp) }()
-	return publishExport(o, temp)
 }
 
 func stageExport(ctx context.Context, o exportOptions, from io.Reader) (name string, err error) {

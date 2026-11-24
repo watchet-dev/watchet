@@ -3,9 +3,11 @@ package app
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -13,6 +15,7 @@ import (
 
 	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/access"
+	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/health"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
@@ -130,5 +133,59 @@ func TestS0_RUN_7_ReportsModuleThatExceedsBudget(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("the blocked module exceeded its shutdown budget")
+	}
+}
+
+func TestS0_CFG_1_RestartWithRelativeDataDir(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.Mkdir("data #1", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadConfig([]string{"--dir", "data #1"}, func(string) (string, bool) { return "", false })
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		a, err := StartInProcess(t.Context(), cfg, clock.Real(), io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := a.StopInProcess(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+type restoreModule struct {
+	testModule
+	hooks *[]string
+}
+
+func (m restoreModule) Register(a *App, r *httpx.Router) error {
+	if err := m.testModule.Register(a, r); err != nil {
+		return err
+	}
+	return a.SelfBackup.OnRestore(func(context.Context, *db.Tx, io.Writer) error {
+		*m.hooks = append(*m.hooks, m.name)
+		return nil
+	})
+}
+
+func TestRestoreHooksRegisterWithoutStartingModules(t *testing.T) {
+	var events, called []string
+	c := clock.NewFake(time.Unix(0, 0))
+	a := NewForRestore(Config{}, nil, c, io.Discard)
+	for _, name := range []string{"first", "second"} {
+		a.modules = append(a.modules, restoreModule{testModule{name: name, events: &events}, &called})
+	}
+	hooks := a.RestoreHooks()
+	for _, hook := range hooks {
+		if err := hook(t.Context(), nil, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !slices.Equal(events, []string{"register first", "register second"}) ||
+		!slices.Equal(called, []string{"first", "second"}) {
+		t.Fatalf("events %v, hooks %v", events, called)
 	}
 }

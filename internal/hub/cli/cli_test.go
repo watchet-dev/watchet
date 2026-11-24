@@ -200,3 +200,21 @@ func TestS0_KEY_11_rotation(t *testing.T) {
 		t.Fatal("key usage did not rotate")
 	}
 }
+
+func TestBackupCreateCannotStageExport(t *testing.T) {
+	fixture := new(capture)
+	h := apptest.New(t, apptest.WithSetup(), apptest.WithModules(fixture), apptest.WithEnv(map[string]string{"WATCHET_MIN_FREE_MB": "0"}))
+	dest := filepath.Join(t.TempDir(), "missing", "output.tar.gz")
+	args := []string{"backup", "create", "--out", dest, "--dir", fixture.a.Config.DataDir}
+	var stderr bytes.Buffer
+	if got := cli.Run(t.Context(), args, func(string) (string, bool) { return "", false }, strings.NewReader(""), io.Discard, &stderr); got != 1 {
+		t.Fatalf("export with missing parent exited %d: %s", got, &stderr)
+	}
+	if rows := h.Read(t, "SELECT id FROM audit_log WHERE action='selfbackup.create'"); len(rows) != 0 {
+		t.Fatal("backup was audited before the export could be staged")
+	}
+	items, err := fixture.a.SelfBackup.List()
+	if err != nil || len(items) != 0 {
+		t.Fatalf("archive published after failed staging: %v, %v", items, err)
+	}
+}

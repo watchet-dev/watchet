@@ -192,10 +192,10 @@ func TestS0_BAK_7_S0_BAK_8_S0_BAK_9_restore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := selfbackup.Restore(ctx, dest, archive, wrongKeys, io.Discard); err == nil || !strings.Contains(err.Error(), a.Keys.ActiveID()) {
+	if err := selfbackup.Restore(ctx, dest, archive, wrongKeys, nil, io.Discard); err == nil || !strings.Contains(err.Error(), a.Keys.ActiveID()) {
 		t.Fatalf("restore with wrong key: %v", err)
 	}
-	if err := selfbackup.Restore(ctx, dest, archive, a.Keys, io.Discard); err != nil {
+	if err := selfbackup.Restore(ctx, dest, archive, a.Keys, nil, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(dest, "watchet.db")
@@ -214,7 +214,7 @@ func TestS0_BAK_7_S0_BAK_8_S0_BAK_9_restore(t *testing.T) {
 	if err := d.Close(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := selfbackup.Restore(ctx, dest, archive, a.Keys, io.Discard); err != nil {
+	if err := selfbackup.Restore(ctx, dest, archive, a.Keys, nil, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	replaced, err := filepath.Glob(filepath.Join(dest, "pre-restore-*.db"))
@@ -271,7 +271,7 @@ func TestS0_BAK_8_hooksAndInvites(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := selfbackup.Restore(ctx, a.Config.DataDir, archive, a.Keys, io.Discard); err == nil {
+	if err := selfbackup.Restore(ctx, a.Config.DataDir, archive, a.Keys, nil, io.Discard); err == nil {
 		t.Fatal("restore bypassed the data-dir lock")
 	}
 	if err := liveLock.Close(); err != nil {
@@ -322,7 +322,7 @@ func TestS0_BAK_8_hooksAndInvites(t *testing.T) {
 	}
 }
 
-func TestRestoreRefusesCounterReuse(t *testing.T) {
+func TestRestoreAdvancesPastReplacedCounter(t *testing.T) {
 	h, a := fixture(t)
 	admin := h.Login(apptest.AdminEmail, apptest.Password)
 	ctx := t.Context()
@@ -355,16 +355,16 @@ func TestRestoreRefusesCounterReuse(t *testing.T) {
 	if err := a.DB.Snapshot(ctx, current); err != nil {
 		t.Fatal(err)
 	}
-	if err := selfbackup.Restore(ctx, dir, archive, a.Keys, io.Discard); err == nil {
-		t.Fatal("restore would reuse a counter value")
+	if err := selfbackup.Restore(ctx, dir, archive, a.Keys, nil, io.Discard); err != nil {
+		t.Fatal(err)
 	}
 	if err := db.Inspect(ctx, current, func(ctx context.Context, q db.Querier) error {
 		var count int
 		if err := q.QueryRowContext(ctx, "SELECT value FROM counters WHERE name='advanced_fixture'").Scan(&count); err != nil {
 			return err
 		}
-		if count != 10002 {
-			return fmt.Errorf("original counter = %d", count)
+		if count != 10003 {
+			return fmt.Errorf("restored counter = %d", count)
 		}
 		return nil
 	}); err != nil {

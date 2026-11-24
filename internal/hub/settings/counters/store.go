@@ -18,10 +18,19 @@ func Next(ctx context.Context, tx *db.Tx, name string) (int64, error) {
 	return value, err
 }
 
-// AdvanceAfterRestore moves every restored counter beyond its backup value.
-func AdvanceAfterRestore(ctx context.Context, tx *db.Tx) error {
-	_, err := tx.ExecContext(ctx, "UPDATE counters SET value=value+?", RestoreAdvance)
-	return err
+// AdvanceAfterRestore keeps counters ahead of the backup and replaced database.
+func AdvanceAfterRestore(ctx context.Context, tx *db.Tx, latest map[string]int64) error {
+	if _, err := tx.ExecContext(ctx, "UPDATE counters SET value=value+?", RestoreAdvance); err != nil {
+		return err
+	}
+	for name, value := range latest {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO counters(name, value) VALUES (?, ? + 1)
+			ON CONFLICT(name) DO UPDATE SET value = excluded.value WHERE excluded.value > counters.value`, name, value); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Values reads all counter high-water marks from a snapshot.

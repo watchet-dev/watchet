@@ -295,6 +295,9 @@ func (a *Routes) transition(name string) httpx.Handler {
 }
 
 func nextStatus(ws workspaces.Workspace, operation string, now int64) (workspaces.Status, error) {
+	if ws.Status == workspaces.Deleted && operation != "restore" {
+		return "", fault(409, "workspace_deleted", "workspace is deleted")
+	}
 	switch {
 	case operation == "suspend" && ws.Status == workspaces.Active:
 		return workspaces.Suspended, nil

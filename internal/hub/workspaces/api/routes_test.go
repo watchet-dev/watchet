@@ -75,6 +75,9 @@ func TestS0_WS_3_S0_WS_4_S0_WS_5_S0_WS_6(t *testing.T) {
 	want(t, s.Dev.Do("POST", root+"/w/"+s.W.Slug+"/invites", map[string]string{"email": "new@test.local", "role": "observer"}), 409, "workspace_suspended")
 	want(t, transition("resume"), 200, "")
 	want(t, transition("delete"), 200, "")
+	for _, name := range []string{"delete", "resume", "suspend"} {
+		want(t, transition(name), 409, "workspace_deleted")
+	}
 	want(t, s.Dev.Do("GET", members, nil), 404, "not_found")
 	want(t, s.Adm.Do("GET", members, nil), 200, "")
 	want(t, s.Adm.Do("PATCH", path, map[string]string{"name": "Gone"}), 409, "workspace_deleted")

@@ -325,10 +325,11 @@ func TestS0_AUTH_14_S0_AUTH_15_S0_AUTH_16_LoginThrottles(t *testing.T) {
 	go func() {
 		result <- anon.Do("POST", root+"auth/login", map[string]any{"email": apptest.AdminEmail, "password": apptest.Password}, apptest.FromIP("192.0.2.30"))
 	}()
-	deadline := time.Now().Add(5 * time.Second)
 	for h.Clock().Waiters() < before+2 {
-		if time.Now().After(deadline) {
-			t.Fatal("delayed attempt did not schedule timer")
+		select {
+		case <-result:
+			t.Fatal("login completed without scheduling the delay")
+		default:
 		}
 		runtime.Gosched()
 	}
