@@ -5,6 +5,7 @@
 dist
 wt_data
 /data
+/data-dev
 **/.env*
 **/encryption.key
 **/*.db

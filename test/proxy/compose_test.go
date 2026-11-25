@@ -23,11 +23,11 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/db"
 )
 
-// TestS0_DEP_2_Compose runs the owner's install, compose.yaml in the repo root, the way `make up` and
-// `make admin` do: the container settings, the data dir owned by the caller, and a sign-in through the port.
+// TestS0_DEP_2_Compose runs the owner's install, compose.yaml in the repo root, the way `make prod` and
+// `make prod-admin` do: the container settings, the data dir owned by the caller, and a sign-in through the port.
 func TestS0_DEP_2_Compose(t *testing.T) {
 	data := t.TempDir()
-	// As `make up` creates it: the hub refuses a data dir that group or others can write.
+	// As `make prod` creates it: the hub refuses a data dir that group or others can write.
 	if err := os.Chmod(data, 0o700); err != nil {
 		t.Fatal(err)
 	}
