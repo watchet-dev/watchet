@@ -20,7 +20,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -50,25 +49,14 @@ type reply struct {
 	body    []byte
 }
 
-func TestS0_DEP_1_S0_DEP_2_RuntimeAndDownloads(t *testing.T) {
+func TestS0_DEP_1_ImageAndDownloads(t *testing.T) {
 	s := startStack(t, true, fixtureDB(t))
-	type mount struct {
-		Type, Destination string
-		RW                bool
-	}
 	var hub struct {
 		Config struct {
 			User        string
 			Env         []string
 			Healthcheck struct{ Test []string }
 		}
-		HostConfig struct {
-			ReadonlyRootfs       bool
-			Tmpfs                map[string]string
-			CapDrop, SecurityOpt []string
-			PortBindings         map[string]json.RawMessage
-		}
-		Mounts []mount
 	}
 	s.inspect(s.hubID, &hub)
 	if strings.SplitN(hub.Config.User, ":", 2)[0] != "65532" {
@@ -76,18 +64,6 @@ func TestS0_DEP_1_S0_DEP_2_RuntimeAndDownloads(t *testing.T) {
 	}
 	if !slices.Equal(hub.Config.Healthcheck.Test, []string{"CMD", "/watchet", "healthcheck"}) {
 		t.Errorf("healthcheck = %v", hub.Config.Healthcheck.Test)
-	}
-	host := hub.HostConfig
-	_, temp := host.Tmpfs["/tmp"]
-	if !host.ReadonlyRootfs || !temp || !slices.Contains(host.CapDrop, "ALL") ||
-		(!slices.Contains(host.SecurityOpt, "no-new-privileges:true") && !slices.Contains(host.SecurityOpt, "no-new-privileges=true")) ||
-		len(host.PortBindings) != 0 {
-		t.Errorf("hub isolation settings = %+v", host)
-	}
-	if !slices.ContainsFunc(hub.Mounts, func(m mount) bool {
-		return m.Type == "volume" && m.Destination == "/data" && m.RW
-	}) {
-		t.Error("hub has no writable named volume on /data")
 	}
 	var caddy struct {
 		NetworkSettings struct {
@@ -116,27 +92,6 @@ func TestS0_DEP_1_S0_DEP_2_RuntimeAndDownloads(t *testing.T) {
 	}
 	if got := s.request("GET", uiOrigin+"/", nil, "", ""); got.status != 200 {
 		t.Errorf("UI shell = %d", got.status)
-	}
-}
-
-func TestDockerMemoryLimit(t *testing.T) {
-	cmd := exec.CommandContext(t.Context(), "docker", "info", "--format", "{{.MemoryLimit}}")
-	out, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("read Docker memory limit capability: %v", err)
-	}
-	supported, err := strconv.ParseBool(strings.TrimSpace(string(out)))
-	if err != nil {
-		t.Fatalf("invalid Docker MemoryLimit capability: %v", err)
-	}
-	if !supported {
-		t.Skip("Docker daemon reports MemoryLimit=false (memory cgroup unavailable)")
-	}
-	s := startStack(t, false, nil)
-	var hub struct{ HostConfig struct{ Memory int64 } }
-	s.inspect(s.hubID, &hub)
-	if hub.HostConfig.Memory != 200*1024*1024 {
-		t.Errorf("container memory limit = %d, want 209715200", hub.HostConfig.Memory)
 	}
 }
 
@@ -174,28 +129,12 @@ func TestS0_A14_ProxyAuth(t *testing.T) {
 	}{{"single", false}, {"split", true}} {
 		t.Run(mode.name, func(t *testing.T) {
 			s := startStack(t, mode.split, nil)
-			var code string
-			pattern := regexp.MustCompile(`[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){2}`)
-			s.wait("setup code", 10*time.Second, func() bool {
-				code = pattern.FindString(string(s.compose("logs", "--no-log-prefix", "watchet")))
-				return code != ""
-			})
 			const email, password = "admin@watchet.test", "ProxyTest-Only-42"
-			setup := map[string]string{
-				"code": code, "email": email, "password": password, "name": "Proxy Admin",
-				"tz": "UTC", "lang": "en", "workspace_name": "Proxy", "workspace_slug": "proxy",
-			}
-			created := s.request("POST", uiOrigin+api+"/setup", setup, uiOrigin, "9.9.9.9")
-			setupSession := assertSecureCookie(t, created, 201)
-			t.Log("setup set a secure __Host-wt_session cookie")
-			s.requestWant("GET", uiOrigin+api+"/me", 200)
-
+			s.createAdmin(email, password)
 			login := map[string]string{"email": email, "password": password}
 			signedIn := s.request("POST", uiOrigin+api+"/auth/login", login, uiOrigin, "9.9.9.9")
-			if loginSession := assertSecureCookie(t, signedIn, 200); loginSession == setupSession {
-				t.Fatal("sign-in reused the setup session")
-			}
-			t.Log("sign-in set a distinct secure __Host-wt_session cookie")
+			assertSecureCookie(t, signedIn, 200)
+			t.Log("sign-in set a secure __Host-wt_session cookie")
 			denied := s.request("POST", uiOrigin+api+"/auth/login", login, "https://evil.example", "")
 			if denied.status != 403 || codeFrom(denied.body) != "cross_origin" {
 				t.Errorf("foreign Origin: %d %s", denied.status, codeFrom(denied.body))
@@ -325,7 +264,7 @@ func startStack(t *testing.T, split bool, fixture []byte) *stack {
 		config += ".split"
 		machine = machineOrigin
 	}
-	data, err := os.ReadFile(deployment + config)
+	data, err := os.ReadFile(config)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -339,7 +278,7 @@ func startStack(t *testing.T, split bool, fixture []byte) *stack {
 	project := "watchet-proxy-" + strings.ToLower(db.NewID(clock.Real()))
 	s := &stack{
 		t:           t,
-		composeArgs: []string{"compose", "--progress", "plain", "-p", project, "-f", deployment + "docker-compose.yml", "-f", "compose.yml"},
+		composeArgs: []string{"compose", "--progress", "plain", "-p", project, "-f", "compose.yml"},
 		env: append(os.Environ(), "WATCHET_DOMAIN=watchet.test", "WATCHET_MACHINE_URL="+machine,
 			"PROXY_CADDYFILE="+caddyfile, "PROXY_IMAGE="+project),
 	}
@@ -442,10 +381,6 @@ func (s *stack) docker(args ...string) []byte {
 	cmd.Env = s.env
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		// Compose logs can hold the one-time setup code.
-		if slices.Contains(args, "logs") {
-			s.t.Fatalf("docker compose logs: %v", err)
-		}
 		s.t.Fatalf("docker %s: %v\n%s", args[0], err, out)
 	}
 	return out
@@ -500,4 +435,15 @@ func (s *stack) request(method, target string, payload map[string]string, origin
 		s.t.Fatal(err)
 	}
 	return reply{status: res.StatusCode, headers: res.Header, cookies: res.Cookies(), body: data}
+}
+
+// createAdmin runs `watchet user create-admin` in the hub container, as `make admin` does.
+func (s *stack) createAdmin(email, password string) {
+	s.t.Helper()
+	cmd := exec.CommandContext(s.t.Context(), "docker", "exec", "-i", s.hubID,
+		"/watchet", "user", "create-admin", email, "--name", "Proxy Admin", "--password-stdin")
+	cmd.Env, cmd.Stdin = s.env, strings.NewReader(password+"\n")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		s.t.Fatalf("create-admin: %v\n%s", err, out)
+	}
 }

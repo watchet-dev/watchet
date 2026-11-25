@@ -75,8 +75,6 @@ var (
 
 var matrix = []matrixRow{
 	{"GET /api/watchet/health", publicRow, ""},
-	{"GET /api/watchet/setup/status", publicRow, ""},
-	{"POST /api/watchet/setup", [6]int{403, 403, 403, 403, 403, 403}, ""},
 	{"POST /api/watchet/auth/login", publicRow, ""},
 	{"POST /api/watchet/auth/logout", [6]int{401, 204, 204, 204, 204, 401}, ""},
 	{"POST /api/watchet/auth/logout-all", [6]int{401, 204, 204, 204, 204, 401}, ""},
@@ -150,7 +148,7 @@ type matrixFixture struct {
 }
 
 func newMatrixFixture(t *testing.T) matrixFixture {
-	h := apptest.New(t, apptest.WithSetup(), apptest.WithModules(new(matrixProbes)), apptest.WithEnv(map[string]string{
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithModules(new(matrixProbes)), apptest.WithEnv(map[string]string{
 		"WATCHET_MIN_FREE_MB": "0",
 		"WATCHET_PUBLIC_URL":  "",
 	}))
@@ -210,11 +208,6 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 	id, target := w.ID, w.ID
 	var body any
 	switch row.pattern {
-	case "POST /api/watchet/setup":
-		body = map[string]string{
-			"code": "ABCD-EFGH-JKMN", "email": email, "password": apptest.Password,
-			"name": "Already set up", "lang": "en", "tz": "UTC", "workspace_name": "Test", "workspace_slug": "test",
-		}
 	case "POST /api/watchet/auth/login":
 		body = map[string]string{"email": apptest.AdminEmail, "password": apptest.Password}
 	case "DELETE /api/watchet/auth/sessions/{id}":

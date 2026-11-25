@@ -36,7 +36,7 @@ func expect(t *testing.T, r *apptest.Response, status int, code string) {
 }
 
 func TestS0_SET_1_S0_SET_3_S0_SET_4(t *testing.T) {
-	h := apptest.New(t, apptest.WithSetup())
+	h := apptest.New(t, apptest.WithAdmin())
 	a := h.Login(apptest.AdminEmail, apptest.Password)
 	expect(t, a.Do("GET", settingsPath, nil), 200, "")
 	invalid := map[string]any{"self_backup_keep": 91, "self_backup_cron": "@daily", "ssl_crit_d": 14, "retention_audit_d": 0}
@@ -76,7 +76,7 @@ func TestS0_SET_1_S0_SET_3_S0_SET_4(t *testing.T) {
 
 func TestS0_SET_2_originConfirmationAndLock(t *testing.T) {
 	t.Run("confirm", func(t *testing.T) {
-		h := apptest.New(t, apptest.WithSetup())
+		h := apptest.New(t, apptest.WithAdmin())
 		a := h.Login(apptest.AdminEmail, apptest.Password)
 		body := map[string]string{"machine_url": "https://MACHINE.EXAMPLE:443/"}
 		expect(t, a.Do("PATCH", settingsPath, body), 403, "confirm_required")
@@ -95,17 +95,17 @@ func TestS0_SET_2_originConfirmationAndLock(t *testing.T) {
 		}
 	})
 	t.Run("locked", func(t *testing.T) {
-		h := apptest.New(t, apptest.WithSetup(), apptest.WithEnv(map[string]string{"WATCHET_MACHINE_URL": "https://machine.example"}))
+		h := apptest.New(t, apptest.WithAdmin(), apptest.WithEnv(map[string]string{"WATCHET_MACHINE_URL": "https://machine.example"}))
 		a := h.Login(apptest.AdminEmail, apptest.Password)
 		expect(t, a.Do("PATCH", settingsPath, map[string]any{"machine_url": "", "self_backup_keep": 99}), 409, "url_locked")
 	})
 }
 
 func TestS0_OBS_1_S0_OBS_2_S0_OBS_3(t *testing.T) {
-	unset := apptest.New(t, apptest.WithSetup(), apptest.WithEnv(map[string]string{"WATCHET_METRICS_TOKEN": ""}))
+	unset := apptest.New(t, apptest.WithAdmin(), apptest.WithEnv(map[string]string{"WATCHET_METRICS_TOKEN": ""}))
 	expect(t, unset.Anon().Do("GET", metricsPath, nil), 404, "not_found")
 	const token = "metrics-fixture-secret-string-for-tests"
-	h := apptest.New(t, apptest.WithSetup(), apptest.WithEnv(map[string]string{
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithEnv(map[string]string{
 		"WATCHET_METRICS_TOKEN": token, "WATCHET_HEARTBEAT_URL": "https://heartbeat.example/fixture-secret-path",
 	}))
 	a := h.Login(apptest.AdminEmail, apptest.Password)
@@ -214,7 +214,7 @@ func (*sessionsJob) Start(context.Context) error                  { return nil }
 func (*sessionsJob) Stop(context.Context) error                   { return nil }
 func TestS0_JOB_6_sessionBoundaries(t *testing.T) {
 	fixture := new(sessionsJob)
-	h := apptest.New(t, apptest.WithSetup(), apptest.WithModules(fixture), apptest.WithEnv(map[string]string{"WATCHET_MIN_FREE_MB": "0"}))
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithModules(fixture), apptest.WithEnv(map[string]string{"WATCHET_MIN_FREE_MB": "0"}))
 	a := fixture.app
 	now := h.Clock().Now().UnixMilli()
 	threshold := now - (30 * 24 * time.Hour).Milliseconds()

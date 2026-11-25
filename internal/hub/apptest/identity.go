@@ -2,7 +2,6 @@ package apptest
 
 import (
 	"net/http"
-	"regexp"
 	"strings"
 
 	"github.com/watchet-dev/watchet/internal/hub/db"
@@ -20,32 +19,30 @@ const (
 	apiRoot             = "/api/watchet"
 )
 
-var setupCodePattern = regexp.MustCompile(`(?:setup_code=|"setup_code":")([0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4})`)
+// WithAdmin creates the default fixture administrator, as `watchet user create-admin` does, and workspace "w"
+// (slug "ws") with the administrator as a developer.
+func WithAdmin() Option { return func(h *Hub) { h.admin = true } }
 
-// WithSetup completes setup with the default fixture administrator.
-func WithSetup() Option { return func(h *Hub) { h.setup = true } }
-
-// SetupCode returns the latest setup code captured from the first-run log.
-func (h *Hub) SetupCode() string {
-	matches := setupCodePattern.FindAllStringSubmatch(h.Logs(), -1)
-	if len(matches) == 0 {
-		return ""
-	}
-	return matches[len(matches)-1][1]
-}
-
-func (h *Hub) completeSetup() {
+func (h *Hub) createAdmin() {
 	h.t.Helper()
-	client := h.Anon()
-	body := map[string]string{
-		"code": h.SetupCode(), "email": AdminEmail, "name": "Fixture Administrator", "password": Password,
-		"lang": "en", "tz": "UTC", "workspace_name": "w", "workspace_slug": "ws",
+	ctx := h.t.Context()
+	hash, err := h.app.Auth.HashPassword(ctx, Password)
+	if err != nil {
+		h.t.Fatal(err)
 	}
-	if h.env["WATCHET_PUBLIC_URL"] == "" {
-		body["public_url"] = h.URL()
-	}
-	if response := client.Do("POST", apiRoot+"/setup", body); response.Status() != 201 {
-		h.t.Fatalf("fixture setup: %d %s", response.Status(), response.Code())
+	if err := h.app.DB.Write(ctx, func(tx *db.Tx) error {
+		id, workspace := db.NewID(h.clock), db.NewID(h.clock)
+		if err := users.Create(ctx, tx, users.NewUser{
+			ID: id, Email: AdminEmail, PasswordHash: hash, Name: "Fixture Administrator", Lang: "en", TZ: "UTC", IsAdmin: true,
+		}); err != nil {
+			return err
+		}
+		if err := workspaces.Create(ctx, tx, workspace, "w", "ws"); err != nil {
+			return err
+		}
+		return workspaces.AddMember(ctx, tx, workspace, id, "developer")
+	}); err != nil {
+		h.t.Fatal(err)
 	}
 }
 

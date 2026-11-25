@@ -75,7 +75,6 @@ type RouterDeps struct {
 	Clock          clock.Clock
 	Log            *slog.Logger
 	Origins        func() (public, machine string)
-	SetupRequired  func() bool
 	TrustedProxies []netip.Prefix
 
 	Authenticate        func(*http.Request) (*http.Request, Identity, error)
@@ -282,22 +281,7 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		r.render(response, req, notFound())
 		return
 	}
-	if r.deps.SetupRequired != nil && r.deps.SetupRequired() && !setupAllowed(req, pattern) {
-		r.render(response, req, &Error{Status: 503, Code: "setup_required", Message: "setup required"})
-		return
-	}
 	mux.ServeHTTP(response, req)
-}
-
-func setupAllowed(req *http.Request, pattern string) bool {
-	switch pattern {
-	case "GET /api/watchet/health", "GET /api/watchet/setup/status":
-		return req.Method == http.MethodGet
-	case "POST /api/watchet/setup", "GET /{path...}":
-		return true
-	default:
-		return false
-	}
 }
 
 func (r *Router) unmatched(w *responseWriter, req *http.Request, mux *http.ServeMux, handler http.Handler, machineOnly bool) {

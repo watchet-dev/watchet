@@ -1,16 +1,52 @@
+# The hub behind Caddy, single or split origin (S0-A14, S0-DEP-3). A test fixture for a later public install:
+# the owner's own install is compose.yaml in the repo root, without a proxy.
 services:
   watchet:
     image: ${PROXY_IMAGE}
     build:
-      context: ..
+      context: ../..
       dockerfile: deploy/Dockerfile
     restart: "no"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
     environment:
+      WATCHET_PUBLIC_URL: https://${WATCHET_DOMAIN:?set WATCHET_DOMAIN}
+      WATCHET_MACHINE_URL: ${WATCHET_MACHINE_URL:-}
+      WATCHET_TRUSTED_PROXIES: 172.30.89.2
       WATCHET_LOG_FORMAT: json
       WATCHET_MIN_FREE_MB: "0"
+    volumes:
+      - watchet_data:/data
+    networks:
+      - hub
   caddy:
+    image: caddy:2-alpine
     restart: "no"
-    ports: !override
+    environment:
+      WATCHET_DOMAIN: ${WATCHET_DOMAIN:?set WATCHET_DOMAIN}
+      WATCHET_MACHINE_URL: ${WATCHET_MACHINE_URL:-}
+    ports:
       - "127.0.0.1::443"
     volumes:
       - ${PROXY_CADDYFILE}:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      hub:
+        ipv4_address: 172.30.89.2
+
+networks:
+  hub:
+    ipam:
+      config:
+        - subnet: 172.30.89.0/24
+          ip_range: 172.30.89.128/25
+
+volumes:
+  watchet_data:
+  caddy_data:
+  caddy_config:

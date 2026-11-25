@@ -16,6 +16,9 @@ import (
 )
 
 func (c command) user(ctx context.Context, args []string) error {
+	if len(args) > 0 && args[0] == "create-admin" {
+		return c.createAdmin(ctx, args[1:])
+	}
 	if len(args) == 1 && args[0] == "list" {
 		return c.maintenance(false, func() error {
 			return db.Inspect(ctx, c.path(), c.listUsers)
@@ -163,4 +166,78 @@ func (c command) newPassword(stdin bool) (string, error) {
 		password.WriteByte(alphabet[b&31])
 	}
 	return password.String(), nil
+}
+
+// createAdmin parses `user create-admin <email> --name <name> [--password-stdin]` (S0-SETUP-2).
+func (c command) createAdmin(ctx context.Context, args []string) error {
+	var email, name string
+	var stdin, named bool
+	for i := 0; i < len(args); i++ {
+		switch {
+		case args[i] == "--password-stdin" && !stdin:
+			stdin = true
+		case args[i] == "--name" && !named && i+1 < len(args):
+			name, named = args[i+1], true
+			i++
+		case !strings.HasPrefix(args[i], "-") && email == "":
+			email = args[i]
+		default:
+			return errUsage
+		}
+	}
+	if email == "" || !named {
+		return errUsage
+	}
+	normalized, ok := auth.NormalizeEmail(email)
+	if !ok {
+		return errors.New("invalid email address")
+	}
+	if e := httpx.NameError(name); e != nil {
+		return errors.New("name: " + e.Message)
+	}
+	return c.maintenance(false, func() error {
+		return c.writer(ctx, func(d *db.DB) error {
+			return c.insertAdmin(ctx, d, normalized, strings.TrimSpace(name), stdin)
+		})
+	})
+}
+
+func (c command) insertAdmin(ctx context.Context, d *db.DB, email, name string, stdin bool) error {
+	password, err := c.newPassword(stdin)
+	if err != nil {
+		return err
+	}
+	service, err := auth.New(ctx, d, c.clock, c.log)
+	if err != nil {
+		return err
+	}
+	hash, err := service.HashPassword(ctx, password)
+	if err != nil {
+		return err
+	}
+	err = d.Write(ctx, func(tx *db.Tx) error {
+		if _, err := users.ByEmail(ctx, tx, email); err == nil {
+			return errors.New("user already exists")
+		} else if !errors.Is(err, db.ErrNotFound) {
+			return err
+		}
+		id := db.NewID(c.clock)
+		if err := users.Create(ctx, tx, users.NewUser{
+			ID: id, Email: email, PasswordHash: hash, Name: name, Lang: "en", TZ: "UTC", IsAdmin: true,
+		}); err != nil {
+			return err
+		}
+		return access.Audit(ctx, tx, access.Entry{Actor: "cli", Action: "user.create_admin", TargetType: "user", TargetID: id, Meta: struct {
+			Email string `json:"email"`
+		}{email}})
+	})
+	if err != nil {
+		return err
+	}
+	if stdin {
+		_, err = fmt.Fprintln(c.output, "Admin created")
+	} else {
+		_, err = fmt.Fprintln(c.output, password)
+	}
+	return err
 }

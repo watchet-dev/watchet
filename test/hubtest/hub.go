@@ -15,7 +15,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -190,17 +189,6 @@ func (h *Hub) Kill() {
 
 func (h *Hub) Logs() string { return h.log.text() }
 
-var codePattern = regexp.MustCompile(`"setup_code":"([A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4})"`)
-
-func (h *Hub) SetupCode() string {
-	h.T.Helper()
-	match := codePattern.FindStringSubmatch(h.Logs())
-	if len(match) != 2 {
-		h.T.Fatal("startup log did not contain a setup code")
-	}
-	return match[1]
-}
-
 func (h *Hub) Client() *http.Client {
 	h.T.Helper()
 	jar, err := cookiejar.New(nil)
@@ -284,16 +272,13 @@ func (h *Hub) Do(c *http.Client, method, path string, body any, headers ...strin
 	return resp
 }
 
-func SetupBody(code, password string) map[string]string {
-	return map[string]string{
-		"code": code, "email": Email, "password": password, "name": "Admin", "lang": "en",
-		"tz": "UTC", "workspace_name": "Initial workspace", "workspace_slug": "initial",
-	}
-}
-
-func (h *Hub) Setup(c *http.Client) Response {
+// CreateAdmin runs `watchet user create-admin` for the fixture admin while the hub runs, then signs c in.
+func (h *Hub) CreateAdmin(c *http.Client) Response {
 	h.T.Helper()
-	return h.Do(c, "POST", API+"/setup", SetupBody(h.SetupCode(), Password)).Want(h.T, 201, "")
+	if out, errs, exit := h.CLI(Password+"\n", "user", "create-admin", Email, "--name", "Admin", "--password-stdin"); exit != 0 {
+		h.T.Fatalf("create-admin exit %d: %s %s", exit, out, errs)
+	}
+	return h.Login(c, Email, Password).Want(h.T, 200, "")
 }
 
 func (h *Hub) Login(c *http.Client, email, password string, headers ...string) Response {

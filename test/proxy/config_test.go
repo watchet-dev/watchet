@@ -14,11 +14,9 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 )
 
-const deployment = "../../deploy/"
-
 func TestS0_DEP_3_SplitMachineRoutes(t *testing.T) {
 	t.Parallel()
-	source, err := os.ReadFile(deployment + "Caddyfile.split")
+	source, err := os.ReadFile("Caddyfile.split")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,42 +75,3 @@ func (m *proxyRegistry) Register(_ *app.App, r *httpx.Router) error {
 
 func (*proxyRegistry) Start(context.Context) error { return nil }
 func (*proxyRegistry) Stop(context.Context) error  { return nil }
-
-func TestS0_DEP_4_SystemdUnit(t *testing.T) {
-	t.Parallel()
-	source, err := os.ReadFile(deployment + "watchet.service")
-	if err != nil {
-		t.Fatal(err)
-	}
-	directives := map[string]string{}
-	section := ""
-	for line := range strings.Lines(string(source)) {
-		line = strings.TrimSpace(line)
-		if strings.HasPrefix(line, "[") {
-			section = line
-			continue
-		}
-		if key, value, ok := strings.Cut(line, "="); ok && section == "[Service]" {
-			if _, duplicate := directives[key]; duplicate {
-				t.Errorf("duplicate service directive %s", key)
-			}
-			directives[key] = value
-		}
-	}
-	for key, expected := range map[string]string{
-		"User": "watchet", "Group": "watchet",
-		"ExecStart":       "/usr/local/bin/watchet serve --http=127.0.0.1:8090 --dir=/var/lib/watchet",
-		"EnvironmentFile": "-/etc/watchet/hub.env", "Restart": "always", "RestartSec": "2",
-		"TimeoutStopSec": "15", "MemoryMax": "200M", "UMask": "0077", "NoNewPrivileges": "true",
-		"ProtectSystem": "strict", "ReadWritePaths": "/var/lib/watchet", "ProtectHome": "true",
-		"PrivateTmp": "true", "PrivateDevices": "true", "ProtectKernelTunables": "true",
-		"ProtectKernelModules": "true", "ProtectControlGroups": "true",
-		"RestrictAddressFamilies": "AF_INET AF_INET6 AF_UNIX", "RestrictNamespaces": "true",
-		"LockPersonality": "true", "MemoryDenyWriteExecute": "true", "SystemCallArchitectures": "native",
-		"CapabilityBoundingSet": "",
-	} {
-		if actual, found := directives[key]; !found || actual != expected {
-			t.Errorf("%s = %q (present %t), want %q", key, actual, found, expected)
-		}
-	}
-}

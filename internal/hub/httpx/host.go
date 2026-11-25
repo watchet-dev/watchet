@@ -52,19 +52,18 @@ func classifyHost(requestHost, public, machine string, peer netip.Addr) (ok, mac
 	if public == "" {
 		return true, false
 	}
-	if isLoopback(requestHost) {
-		return peer.IsLoopback(), false
-	}
+	// The configured hosts come first: a hub whose public URL is localhost sits behind Docker's port publishing,
+	// where the peer is the bridge gateway, not a loopback address.
 	ui, _ := url.Parse(public)
-	if ui == nil || ui.Host == "" {
-		return false, false
-	}
-	if normalizeHost(requestHost, ui.Scheme) == ui.Host {
+	if ui != nil && ui.Host != "" && normalizeHost(requestHost, ui.Scheme) == ui.Host {
 		return true, false
 	}
 	m, _ := url.Parse(machine)
 	if m != nil && m.Host != "" && normalizeHost(requestHost, m.Scheme) == m.Host {
 		return true, true
+	}
+	if isLoopback(requestHost) {
+		return peer.IsLoopback(), false
 	}
 	return false, false
 }

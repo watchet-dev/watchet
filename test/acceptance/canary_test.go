@@ -25,9 +25,8 @@ func TestS0_A15_S0_RED_7_Canaries(t *testing.T) {
 	h := hubtest.New(t, "watchet")
 	h.Env = []string{"WATCHET_METRICS_TOKEN=" + metrics, "WATCHET_HEARTBEAT_URL=https://127.0.0.1" + heartbeat}
 	h.StartReady(3 * time.Second)
-	code := h.SetupCode()
-	all := [][]byte{[]byte(code), []byte(password), []byte(metrics), []byte(heartbeat)}
-	dbSecrets := [][]byte{[]byte(password), []byte(code)}
+	all := [][]byte{[]byte(password), []byte(metrics), []byte(heartbeat)}
+	dbSecrets := [][]byte{[]byte(password)}
 	type result struct {
 		body    []byte
 		allowed string
@@ -53,17 +52,12 @@ func TestS0_A15_S0_RED_7_Canaries(t *testing.T) {
 	}
 
 	admin := h.Client()
-	do(admin, "GET", api+"/me", nil, 503)
-	do(admin, "GET", api+"/setup/status", nil, 200)
-	wrong := "ABCD-EFGH-JKMN"
-	if wrong == code {
-		wrong = "NPQR-STVW-XYZA"
+	do(admin, "GET", api+"/me", nil, 401)
+	if out, errs, exit := h.CLI(password+"\n", "user", "create-admin", hubtest.Email, "--name", "Admin", "--password-stdin"); exit != 0 {
+		t.Fatalf("create-admin exit %d: %s %s", exit, out, errs)
 	}
-	do(admin, "POST", api+"/setup", hubtest.SetupBody(wrong, password), 403)
-	setup := do(admin, "POST", api+"/setup", hubtest.SetupBody(code, password), 201)
-	record(sessionCookie(t, setup).Value, false)
-	do(admin, "GET", api+"/setup/status", nil, 200)
-	do(admin, "POST", api+"/setup", hubtest.SetupBody(code, password), 403)
+	first := do(admin, "POST", api+"/auth/login", map[string]string{"email": hubtest.Email, "password": password}, 200)
+	record(sessionCookie(t, first).Value, false)
 	do(admin, "GET", api+"/me", nil, 200)
 	beforeRestart := h.Logs()
 	h.Stop()
@@ -143,10 +137,7 @@ func TestS0_A15_S0_RED_7_Canaries(t *testing.T) {
 	do(admin, "GET", api+"/me", nil, 401)
 	do(third, "GET", api+"/me", nil, 401)
 	logs := beforeRestart + h.Logs()
-	if count := strings.Count(logs, code); count != 1 {
-		t.Errorf("setup code appeared %d times in logs, want once", count)
-	}
-	refuseCanaries(t, "logs", []byte(logs), all[1:]...)
+	refuseCanaries(t, "logs", []byte(logs), all...)
 	for _, response := range results {
 		for index, secret := range all {
 			if string(secret) != response.allowed && bytes.Contains(response.body, secret) {

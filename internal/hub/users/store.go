@@ -86,7 +86,7 @@ func changed(row *sql.Row) error {
 	return err
 }
 
-// Empty reports whether initial account setup is still required.
+// Empty reports whether no user exists yet (the hub then logs the create-admin hint).
 func Empty(ctx context.Context, q db.Querier) (bool, error) {
 	var empty bool
 	err := q.QueryRowContext(ctx, "SELECT NOT EXISTS(SELECT 1 FROM users)").Scan(&empty)

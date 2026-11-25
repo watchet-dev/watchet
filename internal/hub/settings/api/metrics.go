@@ -9,7 +9,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/version"
 )
 
-var fixedLimiters = []string{"login_email_ip", "login_ip", "login_email", "setup", "confirm_session", "confirm_user", "join_view", "join_accept", "invite_create", "download"}
+var fixedLimiters = []string{"login_email_ip", "login_ip", "login_email", "confirm_session", "confirm_user", "join_view", "join_accept", "invite_create", "download"}
 
 func (a *Routes) metrics(w http.ResponseWriter, _ *http.Request) error {
 	var report strings.Builder

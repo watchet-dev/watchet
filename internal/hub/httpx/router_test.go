@@ -195,15 +195,12 @@ func TestS0_HTTP_8_S0_HTTP_9_S0_HTTP_10_S0_HTTP_17_ErrorsAndHeaders(t *testing.T
 	}
 }
 
-func TestS0_HTTP_11_S0_HTTP_12_HostAndSetup(t *testing.T) {
+func TestS0_HTTP_11_Host(t *testing.T) {
 	public, machine := "https://hub.test", "https://machine.test:9443"
-	required := false
-	r := fixtureRouter(RouterDeps{Origins: func() (string, string) { return public, machine }, SetupRequired: func() bool { return required }})
+	r := fixtureRouter(RouterDeps{Origins: func() (string, string) { return public, machine }})
 	r.Handle("GET "+apiPath, access.Public, noContent)
 	r.Handle("GET /api/watchet/machine", access.Public, noContent, Hosts(MachineHost))
 	r.Handle("GET /api/watchet/health", access.Public, noContent, Hosts(AnyHost))
-	r.Handle("GET /api/watchet/setup/status", access.Public, noContent)
-	r.Handle("POST /api/watchet/setup", access.Public, noContent)
 	r.Handle("GET /{path...}", access.Public, noContent)
 	for _, tc := range []struct {
 		path, host, peer string
@@ -224,16 +221,22 @@ func TestS0_HTTP_11_S0_HTTP_12_HostAndSetup(t *testing.T) {
 			t.Fatalf("%s from %s %s: %d", tc.host, tc.peer, tc.path, w.Code)
 		}
 	}
+	// A localhost public URL behind Docker port publishing: the peer is the bridge gateway.
+	public, machine = "http://localhost:9090", ""
+	if w := request(r, "GET", apiPath, "localhost:9090", "172.17.0.1:100"); w.Code != 204 {
+		t.Fatalf("configured localhost host from a bridge peer: %d", w.Code)
+	}
+	if w := request(r, "GET", apiPath, "127.0.0.1:9090", "172.17.0.1:100"); w.Code != 421 {
+		t.Fatalf("other loopback host from a bridge peer: %d", w.Code)
+	}
+	// Before a public URL is known every host is served.
 	public = ""
-	required = true
 	for _, tc := range []struct {
 		method, path string
 		want         int
 	}{
-		{"GET", apiPath, 503},
+		{"GET", apiPath, 204},
 		{"GET", "/api/watchet/health", 204},
-		{"GET", "/api/watchet/setup/status", 204},
-		{"POST", "/api/watchet/setup", 204},
 		{"GET", "/setup", 204},
 	} {
 		if w := request(r, tc.method, tc.path, "foreign.test", "192.0.2.10:100"); w.Code != tc.want {

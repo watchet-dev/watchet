@@ -18,7 +18,7 @@ func want(t *testing.T, r *apptest.Response, status int, code string) {
 }
 
 func TestS0_WS_1_S0_WS_2(t *testing.T) {
-	h := apptest.New(t, apptest.WithSetup())
+	h := apptest.New(t, apptest.WithAdmin())
 	s := h.Seed()
 	for _, slug := range []string{"hello-world", "hello-world-2"} {
 		r := s.Adm.Do("POST", root+"/workspaces", map[string]string{"name": " Héllo, World ", "slug": slug})
@@ -59,7 +59,7 @@ func TestS0_WS_1_S0_WS_2(t *testing.T) {
 }
 
 func TestS0_WS_3_S0_WS_4_S0_WS_5_S0_WS_6(t *testing.T) {
-	h := apptest.New(t, apptest.WithSetup())
+	h := apptest.New(t, apptest.WithAdmin())
 	s := h.Seed()
 	path := root + "/workspaces/" + s.W.ID
 	members := root + "/w/" + s.W.Slug + "/members"
@@ -89,7 +89,7 @@ func TestS0_WS_3_S0_WS_4_S0_WS_5_S0_WS_6(t *testing.T) {
 }
 
 func TestS0_MEM_1_S0_MEM_2_S0_MEM_3_S0_MEM_5(t *testing.T) {
-	h := apptest.New(t, apptest.WithSetup())
+	h := apptest.New(t, apptest.WithAdmin())
 	s := h.Seed()
 	path := root + "/w/" + s.W.Slug + "/members"
 	dev := h.Read(t, "SELECT id FROM users WHERE email = ?", "dev@test.local")[0]["id"].(string)
@@ -106,7 +106,7 @@ func TestS0_MEM_1_S0_MEM_2_S0_MEM_3_S0_MEM_5(t *testing.T) {
 }
 
 func TestS0_INV_1_S0_INV_2_S0_INV_3_S0_INV_4_S0_INV_5_S0_INV_7_S0_INV_8_S0_INV_9_S0_AUTH_13(t *testing.T) {
-	h := apptest.New(t, apptest.WithSetup())
+	h := apptest.New(t, apptest.WithAdmin())
 	s := h.Seed()
 	path := root + "/w/" + s.W.Slug + "/invites"
 	invite := func(email string) *apptest.Response {
@@ -143,7 +143,7 @@ func TestS0_INV_1_S0_INV_2_S0_INV_3_S0_INV_4_S0_INV_5_S0_INV_7_S0_INV_8_S0_INV_9
 }
 
 func TestS0_INV_6_signedIn(t *testing.T) {
-	h := apptest.New(t, apptest.WithSetup())
+	h := apptest.New(t, apptest.WithAdmin())
 	s := h.Seed()
 	path := root + "/w/" + s.W.Slug + "/invites"
 	r := s.Dev.Do("POST", path, map[string]string{"email": "other@test.local", "role": "observer"}, apptest.Confirm("invite.create", s.W.ID))
@@ -167,7 +167,7 @@ func TestS0_INV_6_signedIn(t *testing.T) {
 }
 
 func TestS0_AUTH_14_joinLimits(t *testing.T) {
-	h := apptest.New(t, apptest.WithSetup())
+	h := apptest.New(t, apptest.WithAdmin())
 	for path, n := range map[string]int{"view": 30, "accept": 10} {
 		body := map[string]string{"token": "unknown"}
 		if path == "accept" {
@@ -182,7 +182,7 @@ func TestS0_AUTH_14_joinLimits(t *testing.T) {
 }
 
 func TestS0_INV_7_concurrent(t *testing.T) {
-	h := apptest.New(t, apptest.WithSetup())
+	h := apptest.New(t, apptest.WithAdmin())
 	s := h.Seed()
 	r := s.Adm.Do("POST", root+"/invites", map[string]string{"email": "second@test.local"}, apptest.Confirm("hub_invite.create", "hub"))
 	want(t, r, 201, "")
@@ -207,7 +207,7 @@ func TestS0_INV_7_concurrent(t *testing.T) {
 }
 
 func TestS0_AUTH_14_inviteLimit(t *testing.T) {
-	h := apptest.New(t, apptest.WithSetup())
+	h := apptest.New(t, apptest.WithAdmin())
 	s := h.Seed()
 	path := root + "/w/" + s.W.Slug + "/invites"
 	for range 20 {

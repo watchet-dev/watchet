@@ -65,7 +65,7 @@ func TestHarnessTLSHealthAndRestart(t *testing.T) {
 
 func TestHarnessSetupLoginConfirmAndPersistence(t *testing.T) {
 	t.Parallel()
-	h := apptest.New(t, apptest.WithSetup(), apptest.WithModules(fixtureModule{}))
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithModules(fixtureModule{}))
 	client := h.Login(apptest.AdminEmail, apptest.Password)
 	var confirmation struct {
 		ConfirmToken string `json:"confirm_token"`
@@ -87,8 +87,8 @@ func TestHarnessSetupLoginConfirmAndPersistence(t *testing.T) {
 	if got := client.Do("GET", "/api/watchet/me", nil).Status(); got != 200 {
 		t.Fatalf("persisted session: %d", got)
 	}
-	if strings.Count(h.Logs(), "/setup") != strings.Count(before, "/setup") {
-		t.Fatal("restart reissued setup")
+	if strings.Count(h.Logs(), "no users yet") != strings.Count(before, "no users yet") {
+		t.Fatal("restart logged the create-admin hint although users exist")
 	}
 	if got := client.Do("POST", "/api/watchet/fixture/confirm", nil, apptest.Header("X-Watchet-Confirm", confirmation.ConfirmToken)).Code(); got != "confirm_invalid" {
 		t.Fatalf("confirmation survived restart: %s", got)
@@ -97,7 +97,7 @@ func TestHarnessSetupLoginConfirmAndPersistence(t *testing.T) {
 
 func TestHarnessMatrixActors(t *testing.T) {
 	t.Parallel()
-	h := apptest.New(t, apptest.WithSetup())
+	h := apptest.New(t, apptest.WithAdmin())
 	seed := h.Seed()
 	if seed.W.ID == seed.W2.ID || seed.W.Slug == seed.W2.Slug {
 		t.Fatal("workspaces are not distinct")
