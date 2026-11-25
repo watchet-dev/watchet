@@ -372,7 +372,8 @@ var tailnet = netip.MustParsePrefix("100.64.0.0/10")
 // only inside a trusted network, where WireGuard or the LAN carries the traffic (owner, 2026-11-25).
 func plainHTTPHost(host string, ip netip.Addr, isIP bool) bool {
 	if !isIP {
-		return host == "localhost" || (strings.HasSuffix(host, ".ts.net") && len(host) > len(".ts.net"))
+		// Not *.ts.net: the domain is HSTS-preloaded, so browsers never open it over http.
+		return host == "localhost"
 	}
 	return ip.IsLoopback() || ip.IsPrivate() || tailnet.Contains(ip.Unmap())
 }
