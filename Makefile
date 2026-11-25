@@ -24,7 +24,7 @@ empty :=
 space := $(empty) $(empty)
 TRACE_FLAGS = $(if $(filter 1,$(RELEASE)),-release) $(if $(PREFIX),-prefix '$(PREFIX)',$(if $(filter-out 1,$(VERIFYING)),-required '$(IMPLEMENTED)'))
 
-.PHONY: build agents build-all test lint itest proxytest memtest fuzz trace size web dev verify build-agent-hub build-failmigration test-agents
+.PHONY: build agents build-all test lint itest proxytest memtest fuzz trace size web run verify build-agent-hub build-failmigration test-agents
 
 build:
 	mkdir -p dist
@@ -51,7 +51,7 @@ trace:
 web:
 	@if [ -f web/package.json ]; then cd web && pnpm build; else echo 'web/package.json absent, skipping web build'; fi
 
-dev:
+run:
 	$(GO) run ./cmd/hub serve --dev --dir ./wt_data
 
 verify: lint test
@@ -110,48 +110,132 @@ fuzz:
 		done; \
 	done
 
-# Run the hub in Docker (compose.yaml; docs/install.md, "Everyday commands"). `-f` keeps a host's compose
-# wrapper out of the way: the hub publishes its own port and checks Host and Origin against its public URL.
+# Two hubs in Docker (compose.yaml; docs/install.md, "Everyday commands"):
+#   prod: the last commit of main on GitHub, whatever this folder holds; port 9090, data in data/;
+#   dev:  this folder as it is, uncommitted changes included; port 9091, data in data-dev/.
+# `-f` keeps a host's compose wrapper out of the way: the hub publishes its own port and checks Host and Origin
+# against its public URL.
 -include .env
+PROD_PORT = $(or $(WATCHET_PORT),9090)
+DEV_PORT = $(or $(WATCHET_DEV_PORT),9091)
+# The dev hub's address: WATCHET_DEV_PUBLIC_URL, or the prod address with the dev port.
+DEV_URL = $(or $(WATCHET_DEV_PUBLIC_URL),$(patsubst %:$(PROD_PORT),%:$(DEV_PORT),$(WATCHET_PUBLIC_URL)))
+HUB_INSTANCE ?= prod
+ifeq ($(HUB_INSTANCE),dev)
+HUB_DATA = $(or $(WATCHET_DEV_DATA),./data-dev)
+HUB_ENV = WATCHET_IMAGE=watchet:dev WATCHET_PORT=$(DEV_PORT) WATCHET_DATA='$(HUB_DATA)' \
+	WATCHET_PUBLIC_URL='$(DEV_URL)' WATCHET_HEARTBEAT_URL= WATCHET_VERSION=dev WATCHET_COMMIT='$(COMMIT)' \
+	WATCHET_DATE="$$(git log -1 --format=%cI)"
+HUB_PROJECT = watchet-dev
+else
 HUB_DATA = $(or $(WATCHET_DATA),data)
-COMPOSE = WATCHET_UID=$$(id -u) WATCHET_GID=$$(id -g) WATCHET_VERSION='$(VERSION)' WATCHET_COMMIT='$(COMMIT)' \
-	WATCHET_DATE="$$(git log -1 --format=%cI)" docker compose -f compose.yaml
+HUB_ENV = WATCHET_IMAGE=watchet:prod
+HUB_PROJECT = watchet
+endif
+COMPOSE = WATCHET_UID=$$(id -u) WATCHET_GID=$$(id -g) $(HUB_ENV) docker compose -p $(HUB_PROJECT) -f compose.yaml
 HUB = $(COMPOSE) exec watchet /watchet
+HUB_URL = $$($(COMPOSE) config | sed -n 's/^ *WATCHET_PUBLIC_URL: //p')
 
-.PHONY: help up down restart logs ps admin backup backups cli cli-offline
+.PHONY: help prod dev hub-prod-up hub-dev-up hub-down hub-restart hub-logs hub-ps hub-admin hub-backup \
+	hub-backups hub-cli hub-cli-offline
 
 help:
 	@printf '%s\n' \
-		'make up        build the image from this checkout and start the hub' \
-		'make admin     create an admin (asks for email, name, password)' \
-		'make logs      follow the log (Ctrl-C to stop)' \
-		'make ps        container state and health' \
-		'make restart   restart the hub' \
-		'make down      stop and remove the container (the data dir stays)' \
-		'make backup    create a self-backup now' \
-		'make backups   list self-backups' \
-		"make cli ARGS='user list'   any other CLI command" \
-		"make cli-offline ARGS='key reencrypt'   a command that needs the hub stopped (after make down)"
+		'make prod        update the prod hub to the last commit of main on GitHub and start it' \
+		'make dev         rebuild the dev hub from this folder as it is and start it' \
+		'' \
+		'Then, with prod- or dev- in front:' \
+		'  make prod-admin     create an admin (asks for email, name, password)' \
+		'  make prod-logs      follow the log (Ctrl-C to stop)' \
+		'  make prod-ps        container state and health' \
+		'  make prod-restart   restart the hub' \
+		'  make prod-down      stop and remove the container (the data dir stays)' \
+		'  make prod-backup    create a self-backup now' \
+		'  make prod-backups   list self-backups' \
+		"  make prod-cli ARGS='user list'   any other CLI command" \
+		"  make prod-cli-offline ARGS='key reencrypt'   a command that needs the hub stopped (after prod-down)"
 
-up:
+prod:
+	@$(MAKE) --no-print-directory hub-prod-up HUB_INSTANCE=prod
+
+dev:
+	@$(MAKE) --no-print-directory hub-dev-up HUB_INSTANCE=dev
+
+# Each prod-X and dev-X runs hub-X for that hub.
+PROD_RUN = @$(MAKE) --no-print-directory hub-$(@:prod-%=%) HUB_INSTANCE=prod
+DEV_RUN = @$(MAKE) --no-print-directory hub-$(@:dev-%=%) HUB_INSTANCE=dev
+
+.PHONY: prod-down prod-restart prod-logs prod-ps prod-admin prod-backup prod-backups prod-cli prod-cli-offline \
+	dev-down dev-restart dev-logs dev-ps dev-admin dev-backup dev-backups dev-cli dev-cli-offline
+
+prod-down:
+	$(PROD_RUN)
+prod-restart:
+	$(PROD_RUN)
+prod-logs:
+	$(PROD_RUN)
+prod-ps:
+	$(PROD_RUN)
+prod-admin:
+	$(PROD_RUN)
+prod-backup:
+	$(PROD_RUN)
+prod-backups:
+	$(PROD_RUN)
+prod-cli:
+	$(PROD_RUN)
+prod-cli-offline:
+	$(PROD_RUN)
+
+dev-down:
+	$(DEV_RUN)
+dev-restart:
+	$(DEV_RUN)
+dev-logs:
+	$(DEV_RUN)
+dev-ps:
+	$(DEV_RUN)
+dev-admin:
+	$(DEV_RUN)
+dev-backup:
+	$(DEV_RUN)
+dev-backups:
+	$(DEV_RUN)
+dev-cli:
+	$(DEV_RUN)
+dev-cli-offline:
+	$(DEV_RUN)
+
+# The image is built from `git archive` of origin/main, so the folder's branch and uncommitted changes never
+# reach prod.
+hub-prod-up:
+	git fetch origin main
+	mkdir -p -m 0700 '$(HUB_DATA)'
+	git archive origin/main | docker build -t watchet:prod -f deploy/Dockerfile \
+		--build-arg VERSION=main --build-arg COMMIT="$$(git rev-parse --short origin/main)" \
+		--build-arg DATE="$$(git log -1 --format=%cI origin/main)" -
+	$(COMPOSE) up -d --no-build --wait
+	@echo "prod hub (main at $$(git rev-parse --short origin/main)) is up: $(HUB_URL)"
+
+hub-dev-up:
 	mkdir -p -m 0700 '$(HUB_DATA)'
 	$(COMPOSE) up -d --build --wait
-	@echo "watchet is up: $$($(COMPOSE) config | sed -n 's/^ *WATCHET_PUBLIC_URL: //p')"
+	@echo "dev hub ($$(git branch --show-current) at $$(git rev-parse --short HEAD), working tree as is) is up: $(HUB_URL)"
 
-down:
+hub-down:
 	$(COMPOSE) down
 
-restart:
+hub-restart:
 	$(COMPOSE) restart watchet
 
-logs:
+hub-logs:
 	$(COMPOSE) logs -f --tail=100 watchet
 
-ps:
+hub-ps:
 	$(COMPOSE) ps
 
 # The password goes to the CLI on stdin, never in argv.
-admin:
+hub-admin:
 	@trap 'stty echo 2>/dev/null' EXIT; trap 'exit 130' INT; \
 	printf 'email: '; read -r email; printf 'name: '; read -r name; \
 	stty -echo 2>/dev/null; printf 'password (10+ characters): '; read -r password; \
@@ -159,15 +243,15 @@ admin:
 	[ "$$password" = "$$again" ] || { echo 'the passwords differ'; exit 1; }; \
 	printf '%s\n' "$$password" | $(COMPOSE) exec -T watchet /watchet user create-admin "$$email" --name "$$name" --password-stdin
 
-backup:
+hub-backup:
 	$(HUB) backup create
 
-backups:
+hub-backups:
 	$(HUB) backup list
 
-cli:
+hub-cli:
 	$(HUB) $(ARGS)
 
 # For backup restore and key reencrypt, which refuse to run while the hub runs.
-cli-offline:
+hub-cli-offline:
 	$(COMPOSE) run --rm --no-deps watchet $(ARGS)

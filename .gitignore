@@ -1,5 +1,6 @@
 /wt_data/
 /data/
+/data-dev/
 /dist/
 web/build/*
 !web/build/.gitkeep

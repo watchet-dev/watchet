@@ -437,7 +437,7 @@ func (s *stack) request(method, target string, payload map[string]string, origin
 	return reply{status: res.StatusCode, headers: res.Header, cookies: res.Cookies(), body: data}
 }
 
-// createAdmin runs `watchet user create-admin` in the hub container, as `make admin` does.
+// createAdmin runs `watchet user create-admin` in the hub container, as `make prod-admin` does.
 func (s *stack) createAdmin(email, password string) {
 	s.t.Helper()
 	cmd := exec.CommandContext(s.t.Context(), "docker", "exec", "-i", s.hubID,
