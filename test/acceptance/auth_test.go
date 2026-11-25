@@ -23,7 +23,7 @@ func running(t *testing.T) (*hubtest.Hub, *http.Client) {
 	h := hubtest.New(t, "watchet")
 	h.StartReady(3 * time.Second)
 	admin := h.Client()
-	h.Setup(admin)
+	h.CreateAdmin(admin)
 	return h, admin
 }
 
@@ -45,8 +45,7 @@ func TestS0_A1_S0_RUN_4_S0_HB_3_S0_6_FirstRun(t *testing.T) {
 	stopWatching := watchSockets(t, h.PID())
 	c := h.Client()
 	log := h.Logs()
-	code := h.SetupCode()
-	for _, line := range []string{h.Origin + "/setup", "one-time setup code", "back it up"} {
+	for _, line := range []string{"no users yet; create the admin with: watchet user create-admin", "back it up"} {
 		if !strings.Contains(strings.ToLower(log), line) {
 			t.Errorf("missing first-run instructions %q", line)
 		}
@@ -54,30 +53,18 @@ func TestS0_A1_S0_RUN_4_S0_HB_3_S0_6_FirstRun(t *testing.T) {
 	if info, err := os.Stat(filepath.Join(h.Dir, "encryption.key")); err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatal("generated key file not private")
 	}
-	h.Do(c, "GET", api+"/me", nil).Want(t, 503, "setup_required")
-	status := func(want bool) {
-		t.Helper()
-		var body struct{ Required *bool }
-		h.Do(c, "GET", api+"/setup/status", nil).Want(t, 200, "").Decode(t, &body)
-		if body.Required == nil || *body.Required != want {
-			t.Fatalf("setup status did not report required=%v", want)
-		}
+	h.Do(c, "GET", api+"/me", nil).Want(t, 401, "")
+	h.Login(c, hubtest.Email, hubtest.Password).Want(t, 400, "invalid_credentials")
+	sessionCookie(t, h.CreateAdmin(c))
+	if out, _, exit := h.CLI(hubtest.Password+"\n", "user", "create-admin", hubtest.Email, "--name", "Again", "--password-stdin"); exit != 1 {
+		t.Fatalf("second create-admin exit %d: %s", exit, out)
 	}
-	status(true)
-	wrong := "ABCD-EFGH-JKMN"
-	if code == wrong {
-		wrong = "NPQR-STVW-XYZA"
-	}
-	h.Do(c, "POST", api+"/setup", hubtest.SetupBody(wrong, hubtest.Password)).Want(t, 403, "setup_code_invalid")
-	sessionCookie(t, h.Setup(c))
-	status(false)
-	h.Do(c, "POST", api+"/setup", hubtest.SetupBody(code, hubtest.Password)).Want(t, 403, "setup_done")
 	me := h.Do(c, "GET", api+"/me", nil).Want(t, 200, "")
-	if !bytes.Contains(me.Body, []byte(`"role":"developer"`)) {
-		t.Fatal("initial developer membership missing")
+	if !bytes.Contains(me.Body, []byte(`"is_admin":true`)) {
+		t.Fatal("created user is not an admin")
 	}
 	audit := h.Do(c, "GET", api+"/audit", nil).Want(t, 200, "")
-	for _, action := range []string{"setup.complete", "workspace.create"} {
+	for _, action := range []string{"user.create_admin", "auth.login"} {
 		if !bytes.Contains(audit.Body, []byte(action)) {
 			t.Errorf("missing %s audit", action)
 		}
@@ -110,8 +97,8 @@ func TestS0_A1_S0_RUN_4_S0_HB_3_S0_6_FirstRun(t *testing.T) {
 	h.StartReady(3 * time.Second)
 	stopWatching = watchSockets(t, h.PID())
 	h.Do(c, "GET", api+"/me", nil).Want(t, 200, "")
-	if strings.Contains(h.Logs(), "setup_code") {
-		t.Fatal("restarted hub logged setup code")
+	if strings.Contains(h.Logs(), "no users yet") {
+		t.Fatal("restarted hub logged the create-admin hint")
 	}
 	stopWatching()
 	h.Stop()
@@ -323,7 +310,7 @@ func TestS0_A6_ForwardedHeaders(t *testing.T) {
 			}
 			h.StartReady(3 * time.Second)
 			c := h.Client()
-			h.Setup(c)
+			h.CreateAdmin(c)
 			r := h.Do(c, "GET", api+"/health", nil, "Host", "evil.example").Want(t, 421, "")
 			if len(r.Body) != 0 {
 				t.Fatal("foreign host response contained a body")

@@ -45,15 +45,15 @@ func TestS0_ARCH_10_AgentDependencies(t *testing.T) {
 func TestS0_CI_2_Workflows(t *testing.T) {
 	t.Parallel()
 	files, err := filepath.Glob(root + "/.github/workflows/*.y*ml")
-	if err != nil || len(files) == 0 {
-		t.Fatalf("workflow files = %v, error = %v", files, err)
+	if err != nil || len(files) != 1 || filepath.Base(files[0]) != "ci.yml" {
+		t.Fatalf("workflow files = %v, error = %v; ci.yml must be the only workflow", files, err)
 	}
 	for _, file := range files {
 		data, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, problem := range inspectWorkflow(filepath.Base(file), string(data)) {
+		for _, problem := range inspectWorkflow(string(data)) {
 			t.Errorf("%s:%s", file, problem)
 		}
 	}

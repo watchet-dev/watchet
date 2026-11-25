@@ -7,7 +7,7 @@ import (
 )
 
 func TestS0_USR_1_S0_USR_2_S0_USR_3_S0_AUTH_10(t *testing.T) {
-	h := apptest.New(t, apptest.WithSetup())
+	h := apptest.New(t, apptest.WithAdmin())
 	s := h.Seed()
 	const users = "/api/watchet/users"
 	id := func(email string) string {
@@ -32,7 +32,7 @@ func TestS0_USR_1_S0_USR_2_S0_USR_3_S0_AUTH_10(t *testing.T) {
 }
 
 func TestS0_USR_2_concurrentAdminRevocation(t *testing.T) {
-	h := apptest.New(t, apptest.WithSetup())
+	h := apptest.New(t, apptest.WithAdmin())
 	s := h.Seed()
 	const base = "/api/watchet/users/"
 	id := func(email string) string {

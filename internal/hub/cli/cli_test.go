@@ -73,7 +73,7 @@ func (*capture) Stop(context.Context) error                   { return nil }
 
 func TestS0_CLI_2_S0_CLI_3_S0_AUTH_10_liveUserRecovery(t *testing.T) {
 	fixture := new(capture)
-	h := apptest.New(t, apptest.WithSetup(), apptest.WithModules(fixture))
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithModules(fixture))
 	s := h.Seed()
 	run := func(input string, want int, args ...string) string {
 		t.Helper()
@@ -106,7 +106,7 @@ func TestS0_CLI_2_S0_CLI_3_S0_AUTH_10_liveUserRecovery(t *testing.T) {
 
 func TestS0_BAK_10_download(t *testing.T) {
 	fixture := new(capture)
-	h := apptest.New(t, apptest.WithSetup(), apptest.WithModules(fixture), apptest.WithEnv(map[string]string{"WATCHET_MIN_FREE_MB": "0"}))
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithModules(fixture), apptest.WithEnv(map[string]string{"WATCHET_MIN_FREE_MB": "0"}))
 	a := h.Login(apptest.AdminEmail, apptest.Password)
 	if r := a.Do("POST", "/api/watchet/self-backups", nil); r.Status() != 201 {
 		t.Fatalf("backup: %d %s", r.Status(), r.Code())
@@ -137,7 +137,7 @@ func TestS0_BAK_10_download(t *testing.T) {
 
 func TestS0_KEY_11_rotation(t *testing.T) {
 	fixture := new(capture)
-	_ = apptest.New(t, apptest.WithSetup(), apptest.WithModules(fixture), apptest.WithEnv(map[string]string{"WATCHET_MIN_FREE_MB": "0"}))
+	_ = apptest.New(t, apptest.WithAdmin(), apptest.WithModules(fixture), apptest.WithEnv(map[string]string{"WATCHET_MIN_FREE_MB": "0"}))
 	a := fixture.a
 	oldFile, err := os.ReadFile(filepath.Join(a.Config.DataDir, "encryption.key"))
 	if err != nil {
@@ -222,7 +222,7 @@ func TestS0_KEY_11_rotation(t *testing.T) {
 
 func TestBackupCreateCannotStageExport(t *testing.T) {
 	fixture := new(capture)
-	h := apptest.New(t, apptest.WithSetup(), apptest.WithModules(fixture), apptest.WithEnv(map[string]string{"WATCHET_MIN_FREE_MB": "0"}))
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithModules(fixture), apptest.WithEnv(map[string]string{"WATCHET_MIN_FREE_MB": "0"}))
 	dest := filepath.Join(t.TempDir(), "missing", "output.tar.gz")
 	args := []string{"backup", "create", "--out", dest, "--dir", fixture.a.Config.DataDir}
 	var stderr bytes.Buffer
@@ -235,5 +235,53 @@ func TestBackupCreateCannotStageExport(t *testing.T) {
 	items, err := fixture.a.SelfBackup.List()
 	if err != nil || len(items) != 0 {
 		t.Fatalf("archive published after failed staging: %v, %v", items, err)
+	}
+}
+
+func TestS0_SETUP_2_S0_SETUP_3_CreateAdmin(t *testing.T) {
+	fixture := new(capture)
+	h := apptest.New(t, apptest.WithModules(fixture))
+	run := func(input string, want int, args ...string) string {
+		t.Helper()
+		var out, errOut bytes.Buffer
+		args = append(args, "--dir", fixture.a.Config.DataDir)
+		if got := cli.Run(t.Context(), args, func(string) (string, bool) { return "", false }, strings.NewReader(input), &out, &errOut); got != want {
+			t.Fatalf("exit %d, want %d: %s", got, want, errOut.String())
+		}
+		return out.String() + errOut.String()
+	}
+	const password = "created admin password"
+	run("", 2, "user", "create-admin", "owner@test.local")
+	run("", 2, "user", "create-admin", "owner@test.local", "--name", "Owner", password)
+	run(password+"\n", 1, "user", "create-admin", "not an email", "--name", "Owner", "--password-stdin")
+	run("short\n", 1, "user", "create-admin", "owner@test.local", "--name", "Owner", "--password-stdin")
+	if rows := h.Read(t, "SELECT id FROM users"); len(rows) != 0 {
+		t.Fatal("a refused create-admin wrote a user")
+	}
+	if out := run(password+"\n", 0, "user", "create-admin", "Owner@Test.Local", "--name", " Owner ", "--password-stdin"); out != "Admin created\n" {
+		t.Fatalf("output %q", out)
+	}
+	admin := h.Login("owner@test.local", password)
+	var me struct {
+		User struct {
+			Name, Lang, TZ string
+			IsAdmin        bool `json:"is_admin"`
+		}
+	}
+	admin.Do("GET", "/api/watchet/me", nil).Decode(&me)
+	if !me.User.IsAdmin || me.User.Name != "Owner" || me.User.Lang != "en" || me.User.TZ != "UTC" {
+		t.Fatalf("created user = %+v", me.User)
+	}
+	if out := run(password+"\n", 1, "user", "create-admin", "owner@test.local", "--name", "Again", "--password-stdin"); !strings.Contains(out, "user already exists") {
+		t.Fatalf("duplicate output %q", out)
+	}
+	generated := strings.TrimSpace(run("", 0, "user", "create-admin", "second@test.local", "--name", "Second"))
+	if len(generated) != 20 {
+		t.Fatalf("generated password length %d", len(generated))
+	}
+	h.Login("second@test.local", generated)
+	rows := h.Read(t, "SELECT actor, meta FROM audit_log WHERE action = 'user.create_admin'")
+	if len(rows) != 2 || rows[0]["actor"] != "cli" || !strings.Contains(rows[0]["meta"].(string), "owner@test.local") {
+		t.Fatalf("audit rows = %v", rows)
 	}
 }

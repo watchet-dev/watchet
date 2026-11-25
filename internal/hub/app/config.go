@@ -210,8 +210,8 @@ func NormalizeOrigin(raw string, dev bool) (string, error) {
 	if (strings.Contains(host, ":") || strings.HasPrefix(u.Host, "[")) && (ipErr != nil || !ip.Is6() || ip.Zone() != "") {
 		return "", errors.New(rule)
 	}
-	if u.Scheme == "http" && !dev && host != "localhost" && !ip.IsLoopback() {
-		return "", errors.New("HTTP requires a loopback host or --dev")
+	if u.Scheme == "http" && !dev && !plainHTTPHost(host, ip, ipErr == nil) {
+		return "", errors.New("HTTP requires a loopback, private or Tailscale host, or --dev")
 	}
 	if port != "" {
 		port = strings.TrimLeft(port, "0")
@@ -285,13 +285,14 @@ func (o *logOutput) Write(data []byte) (int, error) {
 func newApp(cfg Config, c clock.Clock, out io.Writer) *App {
 	writer := &logOutput{out: out}
 	log := newLogger(cfg, writer)
-	setupLog := log
+	// The first-run hint is shown even when the log level hides info lines.
+	notice := log
 	if cfg.LogLevel == "warn" || cfg.LogLevel == "error" {
-		setupConfig := cfg
-		setupConfig.LogLevel = "info"
-		setupLog = newLogger(setupConfig, writer)
+		noticeConfig := cfg
+		noticeConfig.LogLevel = "info"
+		notice = newLogger(noticeConfig, writer)
 	}
-	return &App{Config: cfg, Clock: c, Log: log, setupLog: setupLog, Started: c.Now()}
+	return &App{Config: cfg, Clock: c, Log: log, notice: notice, Started: c.Now()}
 }
 
 func (c Config) logEffective(log *slog.Logger, environ []string) {
@@ -362,4 +363,16 @@ func (a *App) systemConfig() []settingsapi.ConfigEntry {
 		entries = append(entries, settingsapi.ConfigEntry{Key: key.env, Value: redact.String(values[key.env]), Source: source})
 	}
 	return entries
+}
+
+// tailnet is the CGNAT range Tailscale assigns its node addresses from.
+var tailnet = netip.MustParsePrefix("100.64.0.0/10")
+
+// plainHTTPHost reports whether an http origin may use host: loopback, private and Tailscale hosts are reached
+// only inside a trusted network, where WireGuard or the LAN carries the traffic (owner, 2026-11-25).
+func plainHTTPHost(host string, ip netip.Addr, isIP bool) bool {
+	if !isIP {
+		return host == "localhost" || (strings.HasSuffix(host, ".ts.net") && len(host) > len(".ts.net"))
+	}
+	return ip.IsLoopback() || ip.IsPrivate() || tailnet.Contains(ip.Unmap())
 }

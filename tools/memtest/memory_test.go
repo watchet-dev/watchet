@@ -27,7 +27,7 @@ func idleHub(t *testing.T, artifact string) (*hubtest.Hub, int64) {
 	h := hubtest.New(t, artifact)
 	h.StartReady(3 * time.Second)
 	c := h.Client()
-	h.Setup(c)
+	h.CreateAdmin(c)
 	h.Do(c, "GET", "/", nil).Want(t, 200, "")
 	ticker := time.NewTicker(15 * time.Second)
 	defer ticker.Stop()

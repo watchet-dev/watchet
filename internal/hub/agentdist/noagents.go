@@ -12,7 +12,7 @@ func handler() httpx.Handler {
 	return func(http.ResponseWriter, *http.Request) error {
 		return &httpx.Error{
 			Status: http.StatusNotFound, Code: "not_found",
-			Message: "agent binaries are not embedded in this build; use a release build",
+			Message: "agent binaries are not embedded in this build; use the Docker image",
 		}
 	}
 }

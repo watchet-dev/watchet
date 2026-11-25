@@ -190,7 +190,7 @@ func TestS0_A13_HealthAndHeartbeat(t *testing.T) {
 	h.Env = []string{"WATCHET_DEV=true", "WATCHET_HEARTBEAT_URL=" + sink.URL + "/hb-canary-" + rand.Text()}
 	h.StartReady(3 * time.Second)
 	c := h.Client()
-	h.Setup(c)
+	h.CreateAdmin(c)
 	waitHit := func(limit time.Duration) time.Time {
 		t.Helper()
 		t.Log("waiting for scheduled heartbeat")
@@ -241,7 +241,7 @@ func TestS0_A17_AgentDownloads(t *testing.T) {
 	h := hubtest.New(t, "watchet-agents")
 	h.StartReady(3 * time.Second)
 	c := h.Client()
-	h.Setup(c)
+	h.CreateAdmin(c)
 	for _, spec := range []struct {
 		arch    string
 		machine elf.Machine

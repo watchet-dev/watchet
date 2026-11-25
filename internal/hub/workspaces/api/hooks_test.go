@@ -61,7 +61,7 @@ func (hooks) Stop(context.Context) error  { return nil }
 
 func TestS0_WS_7_S0_WS_8_hooks(t *testing.T) {
 	fixture := hooks{events: make(chan string, 16)}
-	h := apptest.New(t, apptest.WithSetup(), apptest.WithModules(fixture))
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithModules(fixture))
 	a := h.Login(apptest.AdminEmail, apptest.Password)
 	create := func(name string) *apptest.Response {
 		return a.Do("POST", root+"/workspaces", map[string]string{"name": name})

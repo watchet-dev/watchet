@@ -4,6 +4,7 @@
 .codex
 dist
 wt_data
+/data
 **/.env*
 **/encryption.key
 **/*.db

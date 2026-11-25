@@ -26,7 +26,6 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/secrets"
 	"github.com/watchet-dev/watchet/internal/hub/selfbackup"
 	"github.com/watchet-dev/watchet/internal/hub/settings"
-	"github.com/watchet-dev/watchet/internal/hub/setup"
 	"github.com/watchet-dev/watchet/internal/hub/users"
 	"github.com/watchet-dev/watchet/internal/hub/workspaces"
 	"github.com/watchet-dev/watchet/internal/version"
@@ -50,9 +49,8 @@ type App struct {
 
 	modules            []Module
 	startedModules     []Module
-	setupRequired      atomic.Bool
-	setup              *setup.Service
-	setupLog           *slog.Logger
+	noUsers            bool
+	notice             *slog.Logger
 	runtimeOrigins     atomic.Pointer[origins]
 	reportInviteLimits func(map[string]uint64)
 }
@@ -214,7 +212,9 @@ func (a *App) start(ctx, background context.Context, environ []string, modules [
 	}
 	a.Auth.Start(background)
 	a.Jobs.Start(background)
-	a.setup.Start(a.setupRequired.Load())
+	if a.noUsers {
+		a.notice.Info("no users yet; create the admin with: watchet user create-admin <email> --name <name>")
+	}
 	return nil
 }
 
@@ -244,7 +244,7 @@ func (a *App) initRegistries() {
 
 	a.Router = httpx.NewRouter(httpx.RouterDeps{
 		Clock: a.Clock, Log: a.Log, Origins: a.origins,
-		TrustedProxies: a.Config.TrustedProxies, SetupRequired: a.setupRequired.Load,
+		TrustedProxies: a.Config.TrustedProxies,
 		Authenticate: func(r *http.Request) (*http.Request, httpx.Identity, error) {
 			public, _ := a.origins()
 			return a.Access.Authenticate(r, strings.HasPrefix(public, "https://"))
@@ -294,8 +294,7 @@ func (a *App) open(ctx context.Context) error {
 	if err := keys.Check(ctx, a.DB); err != nil {
 		return err
 	}
-	required, err := users.Empty(ctx, a.DB.Reader())
-	a.setupRequired.Store(required)
+	a.noUsers, err = users.Empty(ctx, a.DB.Reader())
 	return err
 }
 
@@ -343,8 +342,3 @@ func (a *App) origins() (public, machine string) {
 }
 
 type origins struct{ public, machine string }
-
-func (a *App) completeSetup(public, machine string) {
-	a.runtimeOrigins.Store(&origins{public: public, machine: machine})
-	a.setupRequired.Store(false)
-}

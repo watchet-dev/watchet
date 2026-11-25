@@ -1,0 +1,30 @@
+# The hub, built from this checkout. Start it with `make up`; docs/install.md lists the other targets.
+# Settings come from the environment or a .env file next to this one: WATCHET_PORT, WATCHET_PUBLIC_URL,
+# WATCHET_DATA, WATCHET_HEARTBEAT_URL. The Makefile sets WATCHET_UID/WATCHET_GID to the caller's ids, so the
+# data dir belongs to them.
+services:
+  watchet:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+      args:
+        VERSION: ${WATCHET_VERSION:-dev}
+        COMMIT: ${WATCHET_COMMIT:-unknown}
+        DATE: ${WATCHET_DATE:-unknown}
+    image: ${WATCHET_IMAGE:-watchet:local}
+    user: "${WATCHET_UID:?run it through make}:${WATCHET_GID:?run it through make}"
+    restart: unless-stopped
+    mem_limit: 200m
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      WATCHET_PUBLIC_URL: ${WATCHET_PUBLIC_URL:-http://localhost:${WATCHET_PORT:-9090}}
+      WATCHET_HEARTBEAT_URL: ${WATCHET_HEARTBEAT_URL:-}
+    ports:
+      - "${WATCHET_PORT:-9090}:8090"
+    volumes:
+      - ${WATCHET_DATA:-./data}:/data

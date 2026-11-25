@@ -209,7 +209,7 @@ func restricted(file, pkg, name string) string {
 			return "S0-ARCH-7"
 		}
 	case "github.com/watchet-dev/watchet/internal/redact":
-		if name == "Allow" && !within(file, "internal/hub/setup") {
+		if name == "Allow" && !within(file, "internal/redact") {
 			return "S0-ARCH-9"
 		}
 	}
@@ -225,7 +225,7 @@ var (
 	writePerm    = regexp.MustCompile(`(?:^|[{, ])([a-z-]+):\s*write(?:$|[}, ])`)
 )
 
-func inspectWorkflow(file, body string) []string {
+func inspectWorkflow(body string) []string {
 	var problems []string
 	defaultRead := false
 	permissionIndent := -1
@@ -261,10 +261,7 @@ func inspectWorkflow(file, body string) []string {
 			problems = append(problems, fmt.Sprintf("%d: write-all token permissions", i+1))
 		}
 		for _, match := range writePerm.FindAllStringSubmatch(line, -1) {
-			if (file != "release.yml" && file != "release.yaml") ||
-				!slices.Contains([]string{"contents", "packages", "id-token"}, match[1]) {
-				problems = append(problems, fmt.Sprintf("%d: unexpected %s write permission", i+1, match[1]))
-			}
+			problems = append(problems, fmt.Sprintf("%d: unexpected %s write permission", i+1, match[1]))
 		}
 	}
 	if !defaultRead {

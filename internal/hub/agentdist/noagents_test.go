@@ -18,7 +18,7 @@ func TestS0_DIST_3_NoEmbeddedAgents(t *testing.T) {
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, httptest.NewRequest("GET", "/dl/agent/"+arch, nil))
 		if w.Code != 404 || !strings.Contains(w.Body.String(), `"code":"not_found"`) ||
-			!strings.Contains(w.Body.String(), "agent binaries are not embedded in this build; use a release build") {
+			!strings.Contains(w.Body.String(), "agent binaries are not embedded in this build; use the Docker image") {
 			t.Errorf("%s: %d %s", arch, w.Code, w.Body)
 		}
 	}

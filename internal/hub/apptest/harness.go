@@ -28,7 +28,7 @@ type Hub struct {
 	logs    logBuffer
 	env     map[string]string
 	modules []app.Module
-	setup   bool
+	admin   bool
 }
 
 type logBuffer struct {
@@ -85,8 +85,8 @@ func New(t *testing.T, opts ...Option) *Hub {
 		opt(h)
 	}
 	h.start()
-	if h.setup {
-		h.completeSetup()
+	if h.admin {
+		h.createAdmin()
 	}
 	return h
 }

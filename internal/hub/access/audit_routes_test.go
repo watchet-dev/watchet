@@ -14,7 +14,7 @@ import (
 
 func TestS0_AUD_1_S0_AUD_2_S0_AUD_3_AuditViews(t *testing.T) {
 	probes := new(matrixProbes)
-	h := apptest.New(t, apptest.WithSetup(), apptest.WithModules(probes))
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithModules(probes))
 	s := h.Seed()
 	ctx := t.Context()
 	userID := h.Read(t, "SELECT id FROM users WHERE email = ?", "dev@test.local")[0]["id"].(string)

@@ -110,49 +110,64 @@ fuzz:
 		done; \
 	done
 
-# Everyday commands for a hub installed with systemd (docs/install.md, "Everyday commands").
-HUB_DIR ?= /var/lib/watchet
-HUB_RUN = sudo -u watchet /usr/local/bin/watchet
-# The listen address of the installed unit, drop-in overrides included.
-HUB_HTTP = $$(systemctl cat watchet | sed -n 's/^ExecStart=.*--http=\([^ ]*\).*/\1/p' | tail -1)
+# Run the hub in Docker (compose.yaml; docs/install.md, "Everyday commands"). `-f` keeps a host's compose
+# wrapper out of the way: the hub publishes its own port and checks Host and Origin against its public URL.
+-include .env
+HUB_DATA = $(or $(WATCHET_DATA),data)
+COMPOSE = WATCHET_UID=$$(id -u) WATCHET_GID=$$(id -g) WATCHET_VERSION='$(VERSION)' WATCHET_COMMIT='$(COMMIT)' \
+	WATCHET_DATE="$$(git log -1 --format=%cI)" docker compose -f compose.yaml
+HUB = $(COMPOSE) exec watchet /watchet
 
-.PHONY: hub-help hub-status hub-logs hub-start hub-stop hub-restart hub-health hub-version hub-backup hub-backups
+.PHONY: help up down restart logs ps admin backup backups cli cli-offline
 
-hub-help:
+help:
 	@printf '%s\n' \
-		'make hub-status    service state and recent log lines' \
-		'make hub-logs      follow the log (Ctrl-C to stop)' \
-		'make hub-start     start the hub' \
-		'make hub-stop      stop the hub' \
-		'make hub-restart   restart the hub' \
-		'make hub-health    ask the running hub whether it is healthy' \
-		'make hub-version   installed binary version' \
-		'make hub-backup    create a self-backup now' \
-		'make hub-backups   list self-backups'
+		'make up        build the image from this checkout and start the hub' \
+		'make admin     create an admin (asks for email, name, password)' \
+		'make logs      follow the log (Ctrl-C to stop)' \
+		'make ps        container state and health' \
+		'make restart   restart the hub' \
+		'make down      stop and remove the container (the data dir stays)' \
+		'make backup    create a self-backup now' \
+		'make backups   list self-backups' \
+		"make cli ARGS='user list'   any other CLI command" \
+		"make cli-offline ARGS='key reencrypt'   a command that needs the hub stopped (after make down)"
 
-hub-status:
-	systemctl status watchet --no-pager
+up:
+	mkdir -p -m 0700 '$(HUB_DATA)'
+	$(COMPOSE) up -d --build --wait
+	@echo "watchet is up: $$($(COMPOSE) config | sed -n 's/^ *WATCHET_PUBLIC_URL: //p')"
 
-hub-logs:
-	journalctl -u watchet -f
+down:
+	$(COMPOSE) down
 
-hub-start:
-	sudo systemctl start watchet
+restart:
+	$(COMPOSE) restart watchet
 
-hub-stop:
-	sudo systemctl stop watchet
+logs:
+	$(COMPOSE) logs -f --tail=100 watchet
 
-hub-restart:
-	sudo systemctl restart watchet
+ps:
+	$(COMPOSE) ps
 
-hub-health:
-	sudo -u watchet env WATCHET_HTTP="$(HUB_HTTP)" /usr/local/bin/watchet healthcheck && echo healthy
+# The password goes to the CLI on stdin, never in argv.
+admin:
+	@trap 'stty echo 2>/dev/null' EXIT; trap 'exit 130' INT; \
+	printf 'email: '; read -r email; printf 'name: '; read -r name; \
+	stty -echo 2>/dev/null; printf 'password (10+ characters): '; read -r password; \
+	printf '\nrepeat the password: '; read -r again; stty echo 2>/dev/null; echo; \
+	[ "$$password" = "$$again" ] || { echo 'the passwords differ'; exit 1; }; \
+	printf '%s\n' "$$password" | $(COMPOSE) exec -T watchet /watchet user create-admin "$$email" --name "$$name" --password-stdin
 
-hub-version:
-	/usr/local/bin/watchet version
+backup:
+	$(HUB) backup create
 
-hub-backup:
-	$(HUB_RUN) backup create --dir $(HUB_DIR)
+backups:
+	$(HUB) backup list
 
-hub-backups:
-	$(HUB_RUN) backup list --dir $(HUB_DIR)
+cli:
+	$(HUB) $(ARGS)
+
+# For backup restore and key reencrypt, which refuse to run while the hub runs.
+cli-offline:
+	$(COMPOSE) run --rm --no-deps watchet $(ARGS)

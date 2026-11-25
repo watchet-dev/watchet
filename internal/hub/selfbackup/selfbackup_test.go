@@ -38,7 +38,7 @@ func (*capture) Stop(context.Context) error                   { return nil }
 func fixture(t *testing.T) (*apptest.Hub, *app.App) {
 	t.Helper()
 	m := new(capture)
-	h := apptest.New(t, apptest.WithSetup(), apptest.WithModules(m), apptest.WithEnv(map[string]string{"WATCHET_MIN_FREE_MB": "0"}))
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithModules(m), apptest.WithEnv(map[string]string{"WATCHET_MIN_FREE_MB": "0"}))
 	if err := os.Chmod(m.a.Config.DataDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +159,7 @@ func TestS0_BAK_1_S0_BAK_2_S0_BAK_4_S0_BAK_5_S0_BAK_6_archive(t *testing.T) {
 
 func TestS0_BAK_3_diskRefusal(t *testing.T) {
 	m := new(capture)
-	h := apptest.New(t, apptest.WithSetup(), apptest.WithModules(m), apptest.WithEnv(map[string]string{"WATCHET_MIN_FREE_MB": "1048576"}))
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithModules(m), apptest.WithEnv(map[string]string{"WATCHET_MIN_FREE_MB": "1048576"}))
 	admin := h.Login(apptest.AdminEmail, apptest.Password)
 	r := admin.Do("POST", backups, nil)
 	if r.Status() != 503 || r.Code() != "disk_low" {

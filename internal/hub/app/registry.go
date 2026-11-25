@@ -14,7 +14,6 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
 	"github.com/watchet-dev/watchet/internal/hub/settings"
 	settingsapi "github.com/watchet-dev/watchet/internal/hub/settings/api"
-	"github.com/watchet-dev/watchet/internal/hub/setup"
 	usersapi "github.com/watchet-dev/watchet/internal/hub/users/api"
 	"github.com/watchet-dev/watchet/internal/hub/webui"
 	workspacesapi "github.com/watchet-dev/watchet/internal/hub/workspaces/api"
@@ -31,15 +30,6 @@ type identityModule struct{}
 func (identityModule) Name() string { return "identity" }
 
 func (identityModule) Register(a *App, r *httpx.Router) error {
-	source := a.Config.Source["WATCHET_PUBLIC_URL"]
-	a.setup = setup.New(setup.Options{
-		DB: a.DB, Auth: a.Auth, Workspaces: a.Workspaces, Clock: a.Clock, Log: a.setupLog, Started: a.Started,
-		Public: a.Config.PublicURL, Machine: a.Config.MachineURL, Listen: a.Config.HTTP,
-		OriginLocked:    a.Config.PublicURL != "" && (source == "env" || source == "flag"),
-		NormalizeOrigin: func(raw string) (string, error) { return NormalizeOrigin(raw, a.Config.Dev) },
-		Complete:        a.completeSetup,
-	})
-	a.setup.Register(r)
 	account.Routes{Auth: a.Auth, Access: a.Access, DB: a.DB, Clock: a.Clock, Origins: a.origins}.Register(r)
 	return nil
 }
@@ -136,7 +126,6 @@ func (operationsModule) Register(a *App, r *httpx.Router) error {
 			Rejected: func() map[string]uint64 {
 				counts := make(map[string]uint64)
 				a.Auth.ReportLimits(counts)
-				a.setup.ReportLimits(counts)
 				a.reportInviteLimits(counts)
 				return counts
 			},
