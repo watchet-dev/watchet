@@ -1,13 +1,10 @@
 name: CI
 # Only what the reference Pi cannot run: the unit tests with -race (the Pi's 39-bit address space rules it out),
-# plus nightly fuzzing. Everything else runs locally with `make verify RACE=0` before a push (S0-CI-1).
+# plus fuzzing. Everything else runs locally with `make verify RACE=0` before a push (S0-CI-1).
+# Off until the MVP (owner, 2026-11-25): it runs only when started by hand. To turn it back on, restore
+#   push: {branches: [main]}, pull_request: {branches: [main]}, schedule: [{cron: '30 1 * * *'}]
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
-  schedule:
-    - cron: '30 1 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -22,7 +19,7 @@ jobs:
           go-version: '1.27.4'
       - run: make test trace
   fuzz:
-    if: github.event_name == 'schedule'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
