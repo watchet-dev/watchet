@@ -1,0 +1,121 @@
+package maintenance
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"time"
+
+	"github.com/watchet-dev/watchet/internal/hub/db"
+)
+
+const chunkSize = 5000
+
+func watermark(ctx context.Context, q db.Querier, name string) (time.Time, error) {
+	var ms int64
+	err := q.QueryRowContext(ctx, "SELECT watermark_ms FROM maintenance_state WHERE task = ?", name).Scan(&ms)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, nil
+	}
+	return time.UnixMilli(ms).UTC(), err
+}
+
+func setWatermark(ctx context.Context, tx *db.Tx, name string, hour time.Time) error {
+	_, err := tx.ExecContext(ctx, `
+		INSERT INTO maintenance_state (task, watermark_ms) VALUES (?, ?)
+		ON CONFLICT (task) DO UPDATE SET watermark_ms = excluded.watermark_ms`, name, hour.UnixMilli())
+	return err
+}
+
+const pruneIncidents = `DELETE FROM incidents WHERE id IN (
+	SELECT id FROM incidents WHERE state = 'resolved' AND resolved_ms < ? ORDER BY resolved_ms, id LIMIT ?
+)`
+
+const pruneNotifications = `DELETE FROM notifications_log WHERE id IN (
+	SELECT id FROM notifications_log WHERE state <> 'pending' AND created < ? ORDER BY created, id LIMIT ?
+)`
+
+const pruneAudit = `DELETE FROM audit_log WHERE id IN (
+	SELECT id FROM audit_log WHERE ts_ms < ? ORDER BY ts_ms, id LIMIT ?
+)`
+
+func deleteChunk(ctx context.Context, tx *db.Tx, statement string, args ...any) (int64, error) {
+	result, err := tx.ExecContext(ctx, statement, args...)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+func dueWorkspaces(ctx context.Context, q db.Querier, now time.Time) ([]string, error) {
+	rows, err := q.QueryContext(ctx, `
+		SELECT id FROM workspaces WHERE status = 'deleted' AND purged_ms IS NULL AND purge_at <= ?
+		ORDER BY purge_at, id`, now.UnixMilli())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// These identifiers are fixed here and never originate from configuration.
+var purgeTables = []struct{ table, id string }{
+	{"notifications_log", "id"},
+	{"incidents", "id"},
+	{"alert_rules", "id"},
+	{"notification_channels", "id"},
+	{"workspace_members", "user_id"},
+	{"invites", "id"},
+}
+
+func purgePlatformRows(ctx context.Context, tx *db.Tx, workspaceID string) (int64, error) {
+	var total int64
+	for _, item := range purgeTables {
+		query := "DELETE FROM " + item.table + " WHERE workspace_id = ? AND " + item.id + " IN (" +
+			"SELECT " + item.id + " FROM " + item.table + " WHERE workspace_id = ? ORDER BY " + item.id + " LIMIT ?)"
+		for {
+			n, err := deleteChunk(ctx, tx, query, workspaceID, workspaceID, chunkSize)
+			if err != nil {
+				return 0, err
+			}
+			total += n
+			if n < chunkSize {
+				break
+			}
+		}
+	}
+	return total, nil
+}
+
+func markPurged(ctx context.Context, tx *db.Tx, workspaceID string) (bool, error) {
+	now := tx.Now().UnixMilli()
+	n, err := deleteChunk(ctx, tx, `
+		UPDATE workspaces SET purged_ms = ?, updated = ?
+		WHERE id = ? AND status = 'deleted' AND purged_ms IS NULL AND purge_at <= ?`,
+		now, now, workspaceID, now)
+	return n == 1, err
+}
+
+func vacuum(ctx context.Context, tx *db.Tx) error {
+	_, err := tx.ExecContext(ctx, "PRAGMA incremental_vacuum(2000)")
+	return err
+}
+
+func optimize(ctx context.Context, tx *db.Tx) error {
+	_, err := tx.ExecContext(ctx, "PRAGMA optimize")
+	return err
+}
+
+func skipPendingOnRestore(ctx context.Context, tx *db.Tx) (int64, error) {
+	return deleteChunk(ctx, tx, `
+		UPDATE notifications_log SET state = 'skipped', error = 'restored', next_attempt_ms = NULL, updated = ?
+		WHERE state = 'pending'`, tx.Now().UnixMilli())
+}
