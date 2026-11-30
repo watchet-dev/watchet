@@ -1,0 +1,189 @@
+package notify
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"time"
+
+	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/secrets"
+)
+
+const (
+	channelTable = "notification_channels"
+	configColumn = "config"
+)
+
+// RegisterSecrets declares the channel config envelope before key verification.
+func RegisterSecrets(keys *secrets.Keyring) error {
+	return keys.RegisterField(channelTable, configColumn)
+}
+
+// ErrChannelNotFound indicates that a channel is absent from the requested scope.
+var ErrChannelNotFound = errors.New("notification channel not found")
+
+type channel struct {
+	kind, envelope string
+	enabled        bool
+}
+
+func readChannel(ctx context.Context, q db.Querier, workspaceID *string, id string) (channel, error) {
+	var ch channel
+	err := q.QueryRowContext(ctx, `SELECT type, config, enabled FROM notification_channels
+		WHERE workspace_id IS ? AND id = ?`, workspaceID, id).Scan(&ch.kind, &ch.envelope, &ch.enabled)
+	if errors.Is(err, sql.ErrNoRows) {
+		return channel{}, ErrChannelNotFound
+	}
+	return ch, err
+}
+
+type delivery struct {
+	id          string
+	workspaceID *string
+	channelID   *string
+	event       string
+	title       string
+	body        string
+	attempts    int
+}
+
+func due(ctx context.Context, q db.Querier, now time.Time) ([]delivery, error) {
+	rows, err := q.QueryContext(ctx, `SELECT n.id, n.workspace_id, n.channel_id, n.event, n.title, n.attempts
+		FROM notifications_log n
+		WHERE n.state = 'pending' AND n.next_attempt_ms <= ? AND n.event <> 'test'
+		AND (n.incident_id IS NULL OR n.channel_id IS NULL OR NOT EXISTS (
+			SELECT 1 FROM notifications_log p
+			WHERE p.incident_id = n.incident_id AND p.channel_id = n.channel_id AND p.workspace_id IS n.workspace_id
+				AND (p.created, p.id) < (n.created, n.id) AND p.state = 'pending'
+		))
+		ORDER BY n.created, n.id LIMIT 100`, now.UnixMilli())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var pending []delivery
+	for rows.Next() {
+		var d delivery
+		if err := rows.Scan(&d.id, &d.workspaceID, &d.channelID, &d.event, &d.title, &d.attempts); err != nil {
+			return nil, err
+		}
+		pending = append(pending, d)
+	}
+	return pending, rows.Err()
+}
+
+func readPending(ctx context.Context, q db.Querier, d delivery, now time.Time) (string, bool, error) {
+	var body string
+	err := q.QueryRowContext(ctx, `SELECT body FROM notifications_log
+		WHERE workspace_id IS ? AND id = ? AND state = 'pending' AND attempts = ? AND next_attempt_ms <= ?`,
+		d.workspaceID, d.id, d.attempts, now.UnixMilli()).Scan(&body)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	return body, err == nil, err
+}
+
+func skipDelivery(ctx context.Context, tx *db.Tx, d delivery, detail string) (bool, error) {
+	result, err := tx.ExecContext(ctx, `UPDATE notifications_log
+		SET state = 'skipped', error = ?, next_attempt_ms = NULL, updated = ?
+		WHERE workspace_id IS ? AND id = ? AND state = 'pending' AND attempts = ?`,
+		detail, tx.Now().UnixMilli(), d.workspaceID, d.id, d.attempts)
+	return changed(result, err)
+}
+
+func changed(result sql.Result, err error) (bool, error) {
+	if err != nil {
+		return false, err
+	}
+	count, err := result.RowsAffected()
+	return count > 0, err
+}
+
+// DeleteChannel marks pending rows skipped and removes a channel in the caller's transaction.
+func DeleteChannel(ctx context.Context, tx *db.Tx, workspaceID *string, channelID string) (bool, error) {
+	_, err := tx.ExecContext(ctx, `UPDATE notifications_log
+		SET state = 'skipped', error = 'channel_deleted', next_attempt_ms = NULL, updated = ?
+		WHERE workspace_id IS ? AND channel_id = ? AND state = 'pending'
+		AND EXISTS (SELECT 1 FROM notification_channels WHERE workspace_id IS ? AND id = ?)`,
+		tx.Now().UnixMilli(), workspaceID, channelID, workspaceID, channelID)
+	if err != nil {
+		return false, err
+	}
+	result, err := tx.ExecContext(ctx, "DELETE FROM notification_channels WHERE workspace_id IS ? AND id = ?", workspaceID, channelID)
+	return changed(result, err)
+}
+
+func recordAttempt(ctx context.Context, tx *db.Tx, d delivery, detail string, success, retry bool, delay time.Duration) (bool, error) {
+	now := tx.Now()
+	state, status := "failed", "failed"
+	var sent, next *int64
+	switch {
+	case success:
+		state, status = "sent", "ok"
+		ms := now.UnixMilli()
+		sent = &ms
+	case retry:
+		state = "pending"
+		ms := now.Add(delay).UnixMilli()
+		next = &ms
+	}
+	result, err := tx.ExecContext(ctx, `UPDATE notifications_log
+		SET state = ?, error = ?, attempts = attempts + 1, sent_ms = ?, next_attempt_ms = ?, updated = ?
+		WHERE workspace_id IS ? AND id = ? AND state = 'pending' AND attempts = ?`,
+		state, detail, sent, next, now.UnixMilli(), d.workspaceID, d.id, d.attempts)
+	applied, err := changed(result, err)
+	if err != nil || !applied || retry {
+		return applied, err
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE notification_channels SET last_status = ?, last_error = ?,
+		last_sent_ms = coalesce(?, last_sent_ms) WHERE workspace_id IS ? AND id = ?`,
+		status, detail, sent, d.workspaceID, d.channelID)
+	return applied, err
+}
+
+func insertStandalone(ctx context.Context, tx *db.Tx, d delivery, next time.Time) error {
+	ms := tx.Now().UnixMilli()
+	_, err := tx.ExecContext(ctx, `INSERT INTO notifications_log
+		(id, workspace_id, channel_id, event, state, next_attempt_ms, title, body, created, updated)
+		VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)`,
+		d.id, d.workspaceID, d.channelID, d.event, next.UnixMilli(), d.title, d.body, ms, ms)
+	return err
+}
+
+func readSummary(ctx context.Context, tx *db.Tx, d delivery) (id string, m Message, err error) {
+	var body string
+	err = tx.QueryRowContext(ctx, `SELECT id, body FROM notifications_log
+		WHERE workspace_id IS ? AND channel_id = ? AND event = 'summary' AND state = 'pending'
+		ORDER BY created, id LIMIT 1`, d.workspaceID, d.channelID).Scan(&id, &body)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", Message{}, nil
+	}
+	if err != nil {
+		return "", Message{}, err
+	}
+	err = json.Unmarshal([]byte(body), &m)
+	return id, m, err
+}
+
+func updateSummary(ctx context.Context, tx *db.Tx, d delivery, id, body string) error {
+	_, err := tx.ExecContext(ctx, `UPDATE notifications_log SET body = ?, updated = ?
+		WHERE workspace_id IS ? AND channel_id = ? AND id = ? AND state = 'pending'`,
+		body, tx.Now().UnixMilli(), d.workspaceID, d.channelID, id)
+	return err
+}
+
+func delaySummary(ctx context.Context, tx *db.Tx, d delivery, next time.Time) error {
+	_, err := tx.ExecContext(ctx, `UPDATE notifications_log SET next_attempt_ms = ?, updated = ?
+		WHERE workspace_id IS ? AND id = ? AND state = 'pending' AND attempts = ?`,
+		next.UnixMilli(), tx.Now().UnixMilli(), d.workspaceID, d.id, d.attempts)
+	return err
+}
+
+func skipInterruptedTests(ctx context.Context, tx *db.Tx) error {
+	_, err := tx.ExecContext(ctx, `UPDATE notifications_log
+		SET state = 'skipped', error = 'test_interrupted', next_attempt_ms = NULL, updated = ?
+		WHERE event = 'test' AND state = 'pending'`, tx.Now().UnixMilli())
+	return err
+}

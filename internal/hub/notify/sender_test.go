@@ -1,0 +1,527 @@
+package notify
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+	"unicode/utf8"
+
+	"github.com/watchet-dev/watchet/internal/clock"
+	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/secrets"
+)
+
+type fakeNotifier func(context.Context, json.RawMessage, Message) error
+
+func (fakeNotifier) Kind() string { return "telegram" }
+
+func (f fakeNotifier) Send(ctx context.Context, cfg json.RawMessage, m Message) error {
+	return f(ctx, cfg, m)
+}
+
+type fixture struct {
+	t     *testing.T
+	db    *db.DB
+	clock *clock.Fake
+	keys  *secrets.Keyring
+}
+
+func setup(t *testing.T) fixture {
+	t.Helper()
+	dir := t.TempDir()
+	c := clock.NewFake(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+	d, err := db.Open(t.Context(), db.Options{Path: filepath.Join(dir, "watchet.db"), Clock: c, MinFreeBytes: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := d.Close(context.Background()); err != nil {
+			t.Error(err)
+		}
+	})
+	if _, err := d.Migrate(t.Context(), dir, "test"); err != nil {
+		t.Fatal(err)
+	}
+	keys, err := secrets.Load(dir, "", "", "", slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := RegisterSecrets(keys); err != nil {
+		t.Fatal(err)
+	}
+	keys.Freeze()
+	return fixture{t: t, db: d, clock: c, keys: keys}
+}
+
+func (f fixture) sender(n fakeNotifier, net Network) *Sender {
+	f.t.Helper()
+	s := New(f.db, f.keys, f.clock, nil, net)
+	if err := s.Register(n); err != nil {
+		f.t.Fatal(err)
+	}
+	s.Freeze()
+	return s
+}
+
+func (f fixture) write(fn func(*db.Tx) error) {
+	f.t.Helper()
+	if err := f.db.Write(f.t.Context(), fn); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func (f fixture) channel(id string, enabled bool, config string) {
+	f.t.Helper()
+	envelope, err := f.keys.Seal("notification_channels", "config", id, []byte(config))
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	f.write(func(tx *db.Tx) error {
+		ms := tx.Now().UnixMilli()
+		_, err := tx.ExecContext(f.t.Context(), `INSERT INTO notification_channels
+			(id, name, type, enabled, config, created, updated) VALUES (?, ?, 'telegram', ?, ?, ?, ?)`,
+			id, id, enabled, envelope, ms, ms)
+		return err
+	})
+}
+
+func (f fixture) incident(id string) {
+	f.t.Helper()
+	f.write(func(tx *db.Tx) error {
+		ms := tx.Now().UnixMilli()
+		_, err := tx.ExecContext(f.t.Context(), `INSERT INTO incidents
+			(id, source_type, source_id, kind, severity, state, dedupe_key, url, started_ms, last_seen_ms, created, updated)
+			VALUES (?, 'hub', 'hub', 'test_kind', 'info', 'open', ?, '/admin/system', ?, ?, ?, ?)`, id, id, ms, ms, ms, ms)
+		return err
+	})
+}
+
+func (f fixture) queue(id string, incident *string, channelID, event string, delay time.Duration) {
+	f.t.Helper()
+	body, err := json.Marshal(Message{Event: event, Title: id, Body: "Original", URL: "https://watchet.test/admin/system", At: f.clock.Now()})
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	f.write(func(tx *db.Tx) error {
+		ms := tx.Now().UnixMilli()
+		_, err := tx.ExecContext(f.t.Context(), `INSERT INTO notifications_log
+			(id, incident_id, channel_id, event, state, next_attempt_ms, title, body, created, updated)
+			VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)`, id, incident, channelID, event, ms+delay.Milliseconds(), id, string(body), ms, ms)
+		return err
+	})
+}
+
+type deliveryState struct {
+	state, detail string
+	attempts      int
+	next          int64
+}
+
+func (f fixture) status(id string) deliveryState {
+	f.t.Helper()
+	var r deliveryState
+	err := f.db.Reader().QueryRowContext(f.t.Context(), `SELECT state, error, attempts, coalesce(next_attempt_ms, 0)
+		FROM notifications_log WHERE id = ?`, id).Scan(&r.state, &r.detail, &r.attempts, &r.next)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return r
+}
+
+func TestS1_OUT_1_OrderAndParallelChannels(t *testing.T) {
+	t.Parallel()
+	f := setup(t)
+	incident := "incident"
+	f.incident(incident)
+	for _, id := range []string{"a", "b", "c", "d", "e"} {
+		f.channel(id, true, `{}`)
+	}
+	f.queue("a-first", &incident, "a", "opened", time.Second)
+	f.queue("a-next", &incident, "a", "escalated", 0)
+	for _, id := range []string{"b", "c", "d", "e"} {
+		f.queue(id, nil, id, "opened", 0)
+	}
+	entered := make(chan string, 8)
+	release := make(chan struct{})
+	s := f.sender(func(ctx context.Context, _ json.RawMessage, m Message) error {
+		entered <- m.Title
+		select {
+		case <-release:
+		case <-ctx.Done():
+		}
+		return nil
+	}, Network{})
+	done := make(chan struct{})
+	go func() {
+		s.pass(t.Context())
+		close(done)
+	}()
+	got := map[string]bool{}
+	for range 4 {
+		select {
+		case title := <-entered:
+			got[title] = true
+		case <-time.After(5 * time.Second):
+			close(release)
+			t.Fatal("four independent channels did not enter in parallel")
+		}
+	}
+	close(release)
+	<-done
+	for _, id := range []string{"b", "c", "d", "e"} {
+		if !got[id] {
+			t.Errorf("expected %s in the first pass", id)
+		}
+	}
+	if r := f.status("a-next"); r.state != "pending" || r.attempts != 0 {
+		t.Fatalf("later row bypassed its pending predecessor: %+v", r)
+	}
+	f.clock.Advance(time.Second)
+	s.pass(t.Context())
+	s.pass(t.Context())
+	if first, next := <-entered, <-entered; first != "a-first" || next != "a-next" {
+		t.Fatalf("incident order = %s, %s", first, next)
+	}
+}
+
+func TestS1_OUT_2_StoredMessage(t *testing.T) {
+	t.Parallel()
+	f := setup(t)
+	f.channel("a", true, `{}`)
+	f.queue("queue-id", nil, "a", "opened", 0)
+	f.write(func(tx *db.Tx) error {
+		_, err := tx.ExecContext(t.Context(), "UPDATE notifications_log SET title = 'Later title' WHERE id = 'queue-id'")
+		return err
+	})
+	var sent Message
+	s := f.sender(func(_ context.Context, _ json.RawMessage, m Message) error { sent = m; return nil }, Network{})
+	s.pass(t.Context())
+	if sent.Title != "queue-id" || sent.Body != "Original" || sent.URL != "https://watchet.test/admin/system" {
+		t.Fatal("sender did not use the stored snapshot")
+	}
+}
+
+func TestS1_OUT_3_RetryAndChannelStatus(t *testing.T) {
+	t.Parallel()
+	f := setup(t)
+	f.channel("a", true, `{}`)
+	f.queue("row", nil, "a", "opened", 0)
+	s := f.sender(func(ctx context.Context, _ json.RawMessage, _ Message) error {
+		deadline, ok := ctx.Deadline()
+		if !ok || deadline != f.clock.Now().Add(15*time.Second) {
+			t.Error("send deadline must be 15s")
+		}
+		return errors.New("remote error")
+	}, Network{})
+	for attempt, delay := range []time.Duration{10 * time.Second, time.Minute, 5 * time.Minute} {
+		s.pass(t.Context())
+		r := f.status("row")
+		if r.state != "pending" || r.attempts != attempt+1 || r.next != f.clock.Now().Add(delay).UnixMilli() || r.detail != "remote error" {
+			t.Fatalf("attempt %d: %+v", attempt+1, r)
+		}
+		s.pass(t.Context())
+		if got := f.status("row"); got != r {
+			t.Fatal("attempt ran early")
+		}
+		f.clock.Advance(delay)
+	}
+	s.pass(t.Context())
+	if r := f.status("row"); r.state != "failed" || r.attempts != 4 || r.next != 0 {
+		t.Fatalf("final result: %+v", r)
+	}
+	var status, detail string
+	err := f.db.Reader().QueryRowContext(t.Context(), "SELECT last_status, last_error FROM notification_channels WHERE id = 'a'").Scan(&status, &detail)
+	if err != nil || status != "failed" || detail != "remote error" {
+		t.Fatalf("channel result: %s %s %v", status, detail, err)
+	}
+}
+
+func TestS1_OUT_3_SkipWinsAgainstLateSuccess(t *testing.T) {
+	t.Parallel()
+	f := setup(t)
+	f.channel("a", true, `{}`)
+	f.queue("row", nil, "a", "opened", 0)
+	s := f.sender(func(ctx context.Context, _ json.RawMessage, _ Message) error {
+		return f.db.Write(ctx, func(tx *db.Tx) error {
+			_, err := tx.ExecContext(ctx, `UPDATE notifications_log SET state = 'skipped',
+				error = 'superseded', next_attempt_ms = NULL WHERE id = 'row'`)
+			return err
+		})
+	}, Network{})
+	s.pass(t.Context())
+	if r := f.status("row"); r.state != "skipped" || r.detail != "superseded" || r.attempts != 0 {
+		t.Fatalf("late result overwrote skip: %+v", r)
+	}
+	var status string
+	if err := f.db.Reader().QueryRowContext(t.Context(), "SELECT last_status FROM notification_channels WHERE id = 'a'").Scan(&status); err != nil || status != "" {
+		t.Fatalf("late result changed channel status: %q %v", status, err)
+	}
+}
+
+func TestS1_OUT_4_InterruptedAttemptResumesOnStart(t *testing.T) {
+	t.Parallel()
+	f := setup(t)
+	f.channel("a", true, `{}`)
+	f.queue("row", nil, "a", "opened", 0)
+	s := f.sender(func(ctx context.Context, _ json.RawMessage, m Message) error {
+		if m.Fields["delivery_id"] != "row" {
+			t.Error("incorrect delivery id on first send")
+		}
+		// Fail the result transaction by simulating shutdown before the notifier returns.
+		<-ctx.Done()
+		return ctx.Err()
+	}, Network{})
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	started := make(chan struct{})
+	if err := s.Register(nil); err == nil {
+		t.Fatal("freeze must prevent registration")
+	}
+	first := f.sender(func(ctx context.Context, cfg json.RawMessage, m Message) error {
+		close(started)
+		return s.notifiers["telegram"].Send(ctx, cfg, m)
+	}, Network{})
+	if err := first.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("sender did not process pending row on start")
+	}
+	cancel()
+	if err := first.Stop(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if r := f.status("row"); r.state != "pending" || r.attempts != 0 {
+		t.Fatalf("interrupted attempt result: %+v", r)
+	}
+	sent := make(chan string, 1)
+	resumed := f.sender(func(_ context.Context, _ json.RawMessage, m Message) error {
+		sent <- m.Fields["delivery_id"]
+		return nil
+	}, Network{})
+	if err := resumed.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case id := <-sent:
+		if id != "row" {
+			t.Fatalf("delivery id changed to %q", id)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("sender did not resume the pending row")
+	}
+	// A second pass cannot acquire the channel until the startup attempt has recorded its result.
+	resumed.pass(t.Context())
+	if err := resumed.Stop(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if r := f.status("row"); r.state != "sent" || r.attempts != 1 {
+		t.Fatalf("resumed result: %+v", r)
+	}
+}
+
+func TestS1_OUT_5_UnavailableChannel(t *testing.T) {
+	t.Parallel()
+	f := setup(t)
+	f.channel("deleted", true, `{}`)
+	f.channel("disabled", false, `{}`)
+	f.channel("tampered", true, `{}`)
+	for _, id := range []string{"deleted", "disabled", "tampered"} {
+		f.queue(id, nil, id, "opened", 0)
+	}
+	f.write(func(tx *db.Tx) error {
+		if _, err := tx.ExecContext(t.Context(), "DELETE FROM notification_channels WHERE id = 'deleted'"); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(t.Context(), "UPDATE notification_channels SET config = 'invalid' WHERE id = 'tampered'")
+		return err
+	})
+	s := f.sender(func(context.Context, json.RawMessage, Message) error {
+		t.Error("unavailable channel was called")
+		return nil
+	}, Network{})
+	s.pass(t.Context())
+	for _, id := range []string{"deleted", "disabled", "tampered"} {
+		if r := f.status(id); r.state != "skipped" || r.detail != "channel_unavailable" || r.attempts != 0 {
+			t.Fatalf("%s result: %+v", id, r)
+		}
+	}
+}
+
+func TestS1_OUT_6_RollingWindowAndSummary(t *testing.T) {
+	t.Parallel()
+	f := setup(t)
+	f.channel("a", true, `{}`)
+	var sent []Message
+	s := f.sender(func(_ context.Context, _ json.RawMessage, m Message) error {
+		sent = append(sent, m)
+		return nil
+	}, Network{})
+	for i := range 32 {
+		f.queue(fmt.Sprintf("row %02d", i), nil, "a", "opened", 0)
+	}
+	s.pass(t.Context())
+	if len(sent) != 20 || sent[0].Title != "row 00" || sent[19].Title != "row 19" {
+		t.Fatal("the first twenty due rows should be sent in order")
+	}
+	f.clock.Advance(59 * time.Second)
+	f.queue("extra", nil, "a", "opened", 0)
+	s.pass(t.Context())
+	if len(sent) != 20 {
+		t.Fatal("rolling window allowed an early send")
+	}
+	f.clock.Advance(time.Second)
+	s.pass(t.Context())
+	if len(sent) != 21 || sent[20].Event != "summary" || sent[20].Body != "13 more alerts: row 20, row 21, row 22, row 23, row 24, row 25, row 26, row 27, row 28, row 29 (+3)" {
+		t.Fatal("expected one summary with the first ten titles and the remainder count")
+	}
+	if r := f.status("extra"); r.state != "skipped" || r.detail != "collapsed" || r.attempts != 0 {
+		t.Fatalf("collapsed result: %+v", r)
+	}
+}
+
+func TestS1_OUT_7_OnlineTransitionWakesSender(t *testing.T) {
+	t.Parallel()
+	f := setup(t)
+	f.channel("a", true, `{}`)
+	f.queue("row", nil, "a", "opened", 0)
+	var online atomic.Bool
+	var wake func()
+	entered := make(chan struct{}, 1)
+	s := f.sender(func(context.Context, json.RawMessage, Message) error {
+		entered <- struct{}{}
+		return nil
+	}, Network{Online: online.Load, OnOnline: func(fn func()) { wake = fn }})
+	s.pass(t.Context())
+	if r := f.status("row"); r.state != "pending" || r.attempts != 0 {
+		t.Fatalf("offline row: %+v", r)
+	}
+	if err := s.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Stop(context.Background()) })
+	online.Store(true)
+	wake()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("transition did not wake the sender without a clock tick")
+	}
+}
+
+func TestS1_OUT_8_SynchronousFailureDoesNotRetry(t *testing.T) {
+	t.Parallel()
+	f := setup(t)
+	f.channel("a", true, `{}`)
+	var calls atomic.Int32
+	s := f.sender(func(ctx context.Context, _ json.RawMessage, m Message) error {
+		calls.Add(1)
+		var event string
+		err := f.db.Reader().QueryRowContext(ctx, "SELECT event FROM notifications_log WHERE id = ?", m.Fields["delivery_id"]).Scan(&event)
+		if err != nil || event != "test" {
+			t.Error("test notification was not committed before send")
+		}
+		return errors.New("remote error")
+	}, Network{})
+	result, err := s.TestSend(t.Context(), nil, "a", nil)
+	if err != nil || result.OK || result.Error != "remote error" {
+		t.Fatalf("test result: %+v %v", result, err)
+	}
+	f.clock.Advance(time.Hour)
+	s.pass(t.Context())
+	var deliveries int
+	err = f.db.Reader().QueryRowContext(t.Context(), `SELECT count(*) FROM notifications_log
+		WHERE event = 'test' AND state = 'failed' AND attempts = 1 AND incident_id IS NULL`).Scan(&deliveries)
+	if err != nil || calls.Load() != 1 || deliveries != 1 {
+		t.Fatalf("expected one attempted and failed test with no retry: %v", err)
+	}
+}
+
+func TestS1_OUT_9_SecretsAreRedactedBeforeStorage(t *testing.T) {
+	t.Parallel()
+	const secret = "private-sample-value"
+	f := setup(t)
+	f.channel("a", true, `{"bot_token":"`+secret+`","chat_id":123}`)
+	s := f.sender(func(context.Context, json.RawMessage, Message) error {
+		return errors.New(secret + " / 123 / " + strings.Repeat("界", 500))
+	}, Network{})
+	result, err := s.TestSend(t.Context(), nil, "a", nil)
+	if err != nil || strings.Contains(result.Error, secret) || strings.Contains(result.Error, "123") || len(result.Error) > 500 || !utf8.ValidString(result.Error) {
+		t.Fatal("test send did not return a bounded and redacted error")
+	}
+	var detail string
+	if err := f.db.Reader().QueryRowContext(t.Context(), "SELECT error FROM notifications_log WHERE event = 'test'").Scan(&detail); err != nil || detail != result.Error {
+		t.Fatal("stored error must match the returned redacted error")
+	}
+}
+
+func TestS1_DB_2_S1_DB_5_ChannelSecretAndDeletion(t *testing.T) {
+	t.Parallel()
+	const secret = "fixture-token-private"
+	f := setup(t)
+	f.channel("a", true, `{"bot_token":"`+secret+`"}`)
+	var envelope string
+	if err := f.db.Reader().QueryRowContext(t.Context(), "SELECT config FROM notification_channels WHERE id = 'a'").Scan(&envelope); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(envelope, "v1:") || strings.Contains(envelope, secret) {
+		t.Fatal("channel configuration was not encrypted")
+	}
+	if _, err := f.keys.Open("notification_channels", "config", "other", envelope); err == nil {
+		t.Fatal("encrypted config was not bound to the channel id")
+	}
+	f.queue("row", nil, "a", "opened", 0)
+	f.write(func(tx *db.Tx) error {
+		_, err := DeleteChannel(t.Context(), tx, nil, "a")
+		return err
+	})
+	var dropped bool
+	err := f.db.Reader().QueryRowContext(t.Context(), "SELECT channel_id IS NULL FROM notifications_log WHERE id = 'row'").Scan(&dropped)
+	if r := f.status("row"); err != nil || !dropped || r.state != "skipped" || r.detail != "channel_deleted" {
+		t.Fatalf("deletion history: %+v %v", r, err)
+	}
+}
+
+func TestRegistryFreezeAndDuplicate(t *testing.T) {
+	t.Parallel()
+	s := New(nil, nil, nil, nil, Network{})
+	n := fakeNotifier(func(context.Context, json.RawMessage, Message) error { return nil })
+	if err := s.Register(n); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Register(n); err == nil {
+		t.Fatal("duplicate notifier registration succeeded")
+	}
+	s.Freeze()
+	if err := s.Register(n); err == nil {
+		t.Fatal("registration after freeze succeeded")
+	}
+}
+
+func TestS1_TG_4_UsesRetryAfter(t *testing.T) {
+	t.Parallel()
+	f := setup(t)
+	f.channel("a", true, `{}`)
+	f.queue("row", nil, "a", "opened", 0)
+	s := f.sender(func(context.Context, json.RawMessage, Message) error {
+		return throttleError{}
+	}, Network{})
+	s.pass(t.Context())
+	if r := f.status("row"); r.next != f.clock.Now().Add(90*time.Second).UnixMilli() {
+		t.Fatalf("retry_after result: %+v", r)
+	}
+}
+
+type throttleError struct{}
+
+func (throttleError) Error() string             { return "throttled" }
+func (throttleError) RetryAfter() time.Duration { return 90 * time.Second }

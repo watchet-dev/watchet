@@ -24,6 +24,7 @@ func TestS0_CFG_1_Precedence(t *testing.T) {
 		{"WATCHET_METRICS_TOKEN", "", "MetricsToken", strings.Repeat("m", 32), ""},
 		{"WATCHET_HEARTBEAT_URL", "", "HeartbeatURL", "https://beat.test/fixture", ""},
 		{"WATCHET_MIN_FREE_MB", "", "MinFreeMB", "128", ""},
+		{"WATCHET_TELEGRAM_API_URL", "", "TelegramAPIURL", "http://127.0.0.1:9", ""},
 		{"GOMEMLIMIT", "", "GOMEMLIMIT", "off", ""},
 		{"GOGC", "", "GOGC", "off", ""},
 	}
@@ -69,7 +70,7 @@ func TestS0_CFG_2_InvalidConfigDoesNotEchoValues(t *testing.T) {
 	for _, name := range []string{
 		"WATCHET_HTTP", "WATCHET_PUBLIC_URL", "WATCHET_MACHINE_URL", "WATCHET_ENCRYPTION_KEY",
 		"WATCHET_ENCRYPTION_KEYS_OLD", "WATCHET_LOG_LEVEL", "WATCHET_LOG_FORMAT", "WATCHET_TRUSTED_PROXIES",
-		"WATCHET_DEV", "WATCHET_METRICS_TOKEN", "WATCHET_HEARTBEAT_URL", "WATCHET_MIN_FREE_MB",
+		"WATCHET_DEV", "WATCHET_METRICS_TOKEN", "WATCHET_HEARTBEAT_URL", "WATCHET_MIN_FREE_MB", "WATCHET_TELEGRAM_API_URL",
 	} {
 		const input = "test-canary: value"
 		_, err := LoadConfig(nil, envLookup(map[string]string{name: input}))
