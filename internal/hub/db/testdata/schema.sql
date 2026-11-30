@@ -1,11 +1,42 @@
+CREATE INDEX alert_rule_channels_channel ON alert_rule_channels (channel_id);
+CREATE UNIQUE INDEX alert_rules_key ON alert_rules (ifnull(workspace_id, ''), kind, target_type, target_id);
 CREATE INDEX audit_log_ts ON audit_log (ts_ms);
 CREATE INDEX audit_log_workspace ON audit_log (workspace_id, id);
+CREATE UNIQUE INDEX incidents_open ON incidents (dedupe_key) WHERE state = 'open';
+CREATE INDEX incidents_resolved ON incidents (resolved_ms) WHERE state = 'resolved';
+CREATE INDEX incidents_source ON incidents (source_type, source_id, started_ms DESC);
+CREATE INDEX incidents_workspace ON incidents (workspace_id, state, started_ms DESC);
 CREATE UNIQUE INDEX invites_one_open ON invites (ifnull(workspace_id, ''), email)
 WHERE accepted_ms IS NULL AND revoked_ms IS NULL;
 CREATE INDEX invites_workspace ON invites (workspace_id, created_ms);
+CREATE INDEX notification_channels_workspace ON notification_channels (workspace_id, created);
+CREATE INDEX notifications_log_channel ON notifications_log (channel_id, created);
+CREATE INDEX notifications_log_due ON notifications_log (next_attempt_ms) WHERE state = 'pending';
+CREATE INDEX notifications_log_incident ON notifications_log (incident_id, channel_id, created, id);
+CREATE INDEX notifications_log_workspace ON notifications_log (workspace_id, created DESC, id DESC);
 CREATE INDEX sessions_expires ON sessions (expires_ms);
 CREATE INDEX sessions_user_active ON sessions (user_id) WHERE revoked_ms IS NULL;
 CREATE INDEX workspace_members_user ON workspace_members (user_id);
+CREATE TABLE alert_rule_channels (
+    rule_id    TEXT NOT NULL REFERENCES alert_rules (id) ON DELETE CASCADE,
+    channel_id TEXT NOT NULL REFERENCES notification_channels (id) ON DELETE CASCADE,
+    PRIMARY KEY (rule_id, channel_id)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE alert_rules (
+    id           TEXT PRIMARY KEY,
+    workspace_id TEXT REFERENCES workspaces (id),
+    name         TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 80),
+    kind         TEXT NOT NULL CHECK (length(kind) BETWEEN 2 AND 64 AND kind NOT GLOB '*[^a-z0-9_]*'),
+    target_type  TEXT NOT NULL CHECK (length(target_type) BETWEEN 2 AND 64
+                     AND target_type NOT GLOB '*[^a-z0-9_]*'),
+    target_id    TEXT NOT NULL DEFAULT '' CHECK (length(target_id) <= 64),
+    threshold    REAL NOT NULL DEFAULT 0,
+    duration_s   INTEGER NOT NULL DEFAULT 0 CHECK (duration_s BETWEEN 0 AND 86400),
+    repeat_s     INTEGER NOT NULL DEFAULT 0 CHECK (repeat_s = 0 OR repeat_s BETWEEN 300 AND 604800),
+    enabled      INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+    created      INTEGER NOT NULL,
+    updated      INTEGER NOT NULL
+) STRICT;
 CREATE TABLE audit_log (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     ts_ms        INTEGER NOT NULL,
@@ -27,6 +58,35 @@ CREATE TABLE goose_db_version (
 		is_applied INTEGER NOT NULL,
 		tstamp TIMESTAMP DEFAULT (datetime('now'))
 	);
+CREATE TABLE incidents (
+    id               TEXT PRIMARY KEY,
+    workspace_id     TEXT REFERENCES workspaces (id),
+    source_type      TEXT NOT NULL CHECK (length(source_type) BETWEEN 2 AND 64),
+    source_id        TEXT NOT NULL CHECK (length(source_id) BETWEEN 1 AND 64),
+    detail_id        TEXT NOT NULL DEFAULT '' CHECK (length(detail_id) <= 128),
+    source_name      TEXT NOT NULL DEFAULT '' CHECK (length(source_name) <= 200),
+    kind             TEXT NOT NULL CHECK (length(kind) BETWEEN 2 AND 64),
+    rule_id          TEXT REFERENCES alert_rules (id) ON DELETE SET NULL,
+    severity         TEXT NOT NULL CHECK (severity IN ('info', 'warning', 'critical')),
+    state            TEXT NOT NULL CHECK (state IN ('open', 'resolved')),
+    point            INTEGER NOT NULL DEFAULT 0 CHECK (point IN (0, 1)),
+    dedupe_key       TEXT NOT NULL CHECK (length(dedupe_key) <= 330),
+    cause            TEXT NOT NULL DEFAULT '' CHECK (length(cause) <= 500),
+    last_reason      TEXT NOT NULL DEFAULT '' CHECK (length(last_reason) <= 500),
+    url              TEXT NOT NULL CHECK (length(url) BETWEEN 1 AND 500),
+    value            REAL,
+    started_ms       INTEGER NOT NULL,
+    resolved_ms      INTEGER,
+    last_seen_ms     INTEGER NOT NULL,
+    last_notified_ms INTEGER,
+    event_count      INTEGER NOT NULL DEFAULT 1 CHECK (event_count >= 1),
+    acked            INTEGER NOT NULL DEFAULT 0 CHECK (acked IN (0, 1)),
+    created          INTEGER NOT NULL,
+    updated          INTEGER NOT NULL,
+    CHECK ((workspace_id IS NULL) = (source_type = 'hub')),
+    CHECK ((state = 'resolved') = (resolved_ms IS NOT NULL)),
+    CHECK (point = 0 OR state = 'resolved')
+) STRICT;
 CREATE TABLE invites (
     id           TEXT PRIMARY KEY,
     workspace_id TEXT REFERENCES workspaces (id),
@@ -42,6 +102,43 @@ CREATE TABLE invites (
     CHECK ((workspace_id IS NULL) = (role = 'admin')),
     CHECK ((accepted_ms IS NULL) = (accepted_by IS NULL)),
     CHECK (accepted_ms IS NULL OR revoked_ms IS NULL)
+) STRICT;
+CREATE TABLE maintenance_state (
+    task         TEXT PRIMARY KEY CHECK (length(task) BETWEEN 1 AND 64),
+    watermark_ms INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+CREATE TABLE notification_channels (
+    id           TEXT PRIMARY KEY,
+    workspace_id TEXT REFERENCES workspaces (id),
+    name         TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 80),
+    type         TEXT NOT NULL CHECK (type IN ('telegram', 'ntfy', 'webhook', 'email')),
+    enabled      INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+    is_default   INTEGER NOT NULL DEFAULT 1 CHECK (is_default IN (0, 1)),
+    config       TEXT NOT NULL,
+    last_status  TEXT NOT NULL DEFAULT '' CHECK (last_status IN ('', 'ok', 'failed')),
+    last_error   TEXT NOT NULL DEFAULT '' CHECK (length(last_error) <= 500),
+    last_sent_ms INTEGER,
+    created      INTEGER NOT NULL,
+    updated      INTEGER NOT NULL
+) STRICT;
+CREATE TABLE notifications_log (
+    id              TEXT PRIMARY KEY,
+    workspace_id    TEXT REFERENCES workspaces (id),
+    incident_id     TEXT REFERENCES incidents (id) ON DELETE SET NULL,
+    channel_id      TEXT REFERENCES notification_channels (id) ON DELETE SET NULL,
+    event           TEXT NOT NULL CHECK (event IN ('opened', 'escalated', 'resolved', 'reminder', 'point',
+                        'test', 'summary')),
+    state           TEXT NOT NULL CHECK (state IN ('pending', 'sent', 'failed', 'skipped')),
+    error           TEXT NOT NULL DEFAULT '' CHECK (length(error) <= 500),
+    attempts        INTEGER NOT NULL DEFAULT 0 CHECK (attempts BETWEEN 0 AND 4),
+    next_attempt_ms INTEGER,
+    sent_ms         INTEGER,
+    title           TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 200),
+    body            TEXT NOT NULL CHECK (length(body) <= 4096),
+    created         INTEGER NOT NULL,
+    updated         INTEGER NOT NULL,
+    CHECK ((state = 'pending') = (next_attempt_ms IS NOT NULL)),
+    CHECK ((state = 'sent') = (sent_ms IS NOT NULL))
 ) STRICT;
 CREATE TABLE sessions (
     id              TEXT PRIMARY KEY,
@@ -76,7 +173,9 @@ CREATE TABLE settings (
     domain_crit_d         INTEGER NOT NULL DEFAULT 7   CHECK (domain_crit_d BETWEEN 1 AND 365),
     key_check             TEXT NOT NULL DEFAULT '',
     created               INTEGER NOT NULL,
-    updated               INTEGER NOT NULL,
+    updated               INTEGER NOT NULL, netcheck_targets TEXT NOT NULL DEFAULT '1.1.1.1:443,8.8.8.8:443,9.9.9.9:443'
+    CHECK (length(netcheck_targets) <= 600), retention_notifications_d INTEGER NOT NULL DEFAULT 90
+    CHECK (retention_notifications_d BETWEEN 1 AND 3650),
     CHECK (ssl_crit_d < ssl_warn_d),
     CHECK (domain_crit_d < domain_warn_d)
 ) STRICT;
@@ -111,7 +210,9 @@ CREATE TABLE workspaces (
     status   TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'suspended', 'deleted')),
     purge_at INTEGER,
     created  INTEGER NOT NULL,
-    updated  INTEGER NOT NULL,
+    updated  INTEGER NOT NULL, allow_private_targets INTEGER NOT NULL DEFAULT 0
+    CHECK (allow_private_targets IN (0, 1)), limit_channels INTEGER NOT NULL DEFAULT 10
+    CHECK (limit_channels BETWEEN 0 AND 1000), purged_ms INTEGER,
     CHECK ((status = 'deleted') = (purge_at IS NOT NULL))
 ) STRICT;
 CREATE TRIGGER audit_log_keep_365d BEFORE DELETE ON audit_log

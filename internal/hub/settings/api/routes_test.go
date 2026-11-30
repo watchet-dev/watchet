@@ -35,6 +35,30 @@ func expect(t *testing.T, r *apptest.Response, status int, code string) {
 	}
 }
 
+func TestS1_NET_4_SettingsTargets(t *testing.T) {
+	h := apptest.New(t, apptest.WithAdmin())
+	a := h.Login(apptest.AdminEmail, apptest.Password)
+	for _, target := range []string{"", "dns.example:1,[2001:db8::1]:65535,192.0.2.1:443"} {
+		r := a.Do("PATCH", settingsPath, map[string]any{"netcheck_targets": target, "retention_notifications_d": 123})
+		expect(t, r, 200, "")
+		var got map[string]any
+		r.Decode(&got)
+		if got["netcheck_targets"] != target || got["retention_notifications_d"] != float64(123) {
+			t.Fatalf("settings response omitted new values: %v", got)
+		}
+	}
+	for _, target := range []string{"a:1,b:1,c:1,d:1,e:1,f:1", "dns.example", "dns.example:0", "dns.example:65536", "a:+123", "-dns:443", "a..b:443", "a:443,", "[fe80::1%eth0]:443", "http://a:443"} {
+		r := a.Do("PATCH", settingsPath, map[string]any{"netcheck_targets": target})
+		expect(t, r, 400, "validation")
+		var got struct{ Fields map[string]httpx.FieldError }
+		r.Decode(&got)
+		if _, ok := got.Fields["netcheck_targets"]; !ok {
+			t.Errorf("no field error for %q", target)
+		}
+	}
+	expect(t, a.Do("PATCH", settingsPath, map[string]any{"retention_notifications_d": 0}), 400, "validation")
+}
+
 func TestS0_SET_1_S0_SET_3_S0_SET_4(t *testing.T) {
 	h := apptest.New(t, apptest.WithAdmin())
 	a := h.Login(apptest.AdminEmail, apptest.Password)

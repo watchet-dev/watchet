@@ -33,22 +33,24 @@ func (a *Routes) get(w http.ResponseWriter, r *http.Request) error {
 }
 
 type settingsPatch struct {
-	PublicURL           *string `json:"public_url"`
-	MachineURL          *string `json:"machine_url"`
-	SelfBackupCron      *string `json:"self_backup_cron"`
-	SelfBackupKeep      *int    `json:"self_backup_keep"`
-	RetentionRawH       *int    `json:"retention_raw_h"`
-	Retention1mD        *int    `json:"retention_1m_d"`
-	Retention1hD        *int    `json:"retention_1h_d"`
-	RetentionChecksD    *int    `json:"retention_checks_d"`
-	RetentionChecks1hD  *int    `json:"retention_checks_1h_d"`
-	RetentionIncidentsD *int    `json:"retention_incidents_d"`
-	RetentionRunsD      *int    `json:"retention_runs_d"`
-	RetentionAuditD     *int    `json:"retention_audit_d"`
-	SSLWarnD            *int    `json:"ssl_warn_d"`
-	SSLCritD            *int    `json:"ssl_crit_d"`
-	DomainWarnD         *int    `json:"domain_warn_d"`
-	DomainCritD         *int    `json:"domain_crit_d"`
+	PublicURL               *string `json:"public_url"`
+	MachineURL              *string `json:"machine_url"`
+	NetcheckTargets         *string `json:"netcheck_targets"`
+	SelfBackupCron          *string `json:"self_backup_cron"`
+	SelfBackupKeep          *int    `json:"self_backup_keep"`
+	RetentionRawH           *int    `json:"retention_raw_h"`
+	Retention1mD            *int    `json:"retention_1m_d"`
+	Retention1hD            *int    `json:"retention_1h_d"`
+	RetentionChecksD        *int    `json:"retention_checks_d"`
+	RetentionChecks1hD      *int    `json:"retention_checks_1h_d"`
+	RetentionIncidentsD     *int    `json:"retention_incidents_d"`
+	RetentionNotificationsD *int    `json:"retention_notifications_d"`
+	RetentionRunsD          *int    `json:"retention_runs_d"`
+	RetentionAuditD         *int    `json:"retention_audit_d"`
+	SSLWarnD                *int    `json:"ssl_warn_d"`
+	SSLCritD                *int    `json:"ssl_crit_d"`
+	DomainWarnD             *int    `json:"domain_warn_d"`
+	DomainCritD             *int    `json:"domain_crit_d"`
 }
 
 func (settingsPatch) Validate() httpx.FieldErrors { return nil }
@@ -150,6 +152,14 @@ func (a *Routes) merge(s settings.Settings, b settingsPatch) (settings.Settings,
 		}
 	}
 	var schedule jobs.Schedule
+	if b.NetcheckTargets != nil {
+		if !settings.ValidNetcheckTargets(*b.NetcheckTargets) {
+			fields["netcheck_targets"] = httpx.FieldError{Code: "invalid", Message: "expected up to five host:port targets"}
+		} else if s.NetcheckTargets != *b.NetcheckTargets {
+			s.NetcheckTargets = *b.NetcheckTargets
+			meta.Fields = append(meta.Fields, "netcheck_targets")
+		}
+	}
 	if b.SelfBackupCron != nil {
 		var err error
 		schedule, err = jobs.Cron(*b.SelfBackupCron, time.UTC)
@@ -173,6 +183,7 @@ func (a *Routes) merge(s settings.Settings, b settingsPatch) (settings.Settings,
 		{"retention_checks_d", b.RetentionChecksD, &s.RetentionChecksD, 1, 90},
 		{"retention_checks_1h_d", b.RetentionChecks1hD, &s.RetentionChecks1hD, 1, 3650},
 		{"retention_incidents_d", b.RetentionIncidentsD, &s.RetentionIncidentsD, 1, 3650},
+		{"retention_notifications_d", b.RetentionNotificationsD, &s.RetentionNotificationsD, 1, 3650},
 		{"retention_runs_d", b.RetentionRunsD, &s.RetentionRunsD, 1, 3650},
 		{"retention_audit_d", b.RetentionAuditD, &s.RetentionAuditD, 365, 3650},
 		{"ssl_warn_d", b.SSLWarnD, &s.SSLWarnD, 1, 365},

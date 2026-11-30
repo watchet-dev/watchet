@@ -15,8 +15,9 @@ IMPLEMENTED := $(strip $(IMPLEMENTED)),S0-WS-,S0-MEM-,S0-INV-,S0-USR-
 IMPLEMENTED := $(IMPLEMENTED),S0-SET-,S0-OBS-,S0-HB-1,S0-HB-2,S0-JOB-6,S0-ARCH-11
 IMPLEMENTED := $(IMPLEMENTED),S0-BAK-,S0-KEY-11,S0-HLT-4,S0-CLI-2,S0-CLI-3,S0-AUD-,S0-MAT-,S0-HTTP-2
 IMPLEMENTED := $(IMPLEMENTED),S0-WEB-,S0-DIST-3,S0-RUN-7
-IMPLEMENTED := $(IMPLEMENTED),S1-OUT-,S1-TG-
+IMPLEMENTED := $(IMPLEMENTED),S1-DB-
 IMPLEMENTED := $(IMPLEMENTED),S1-QTA-,S1-API-8
+IMPLEMENTED := $(IMPLEMENTED),S1-OUT-,S1-TG-
 PREFIX ?=
 VERIFYING ?= 0
 TAGGED_RESULTS = $(sort $(wildcard dist/test-*.json))
@@ -28,7 +29,7 @@ TRACE_FLAGS = $(if $(filter 1,$(RELEASE)),-release) $(if $(PREFIX),-prefix '$(PR
 # Stages whose every untagged ID `make verify` enforces; a stage under construction is enforced through IMPLEMENTED.
 VERIFY_REQUIRED := S0-,$(IMPLEMENTED)
 
-.PHONY: build agents build-all test lint itest proxytest memtest fuzz trace size web run verify build-agent-hub build-failmigration test-agents
+.PHONY: build agents build-all test lint itest proxytest memtest fuzz trace size web run verify build-agent-hub build-alerttest-hub build-failmigration test-agents
 
 build:
 	mkdir -p dist
@@ -83,6 +84,10 @@ size: build-all
 build-agent-hub: agents
 	mkdir -p dist
 	CGO_ENABLED=0 $(GO) build -tags agents -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet-agents ./cmd/hub
+
+build-alerttest-hub:
+	mkdir -p dist
+	CGO_ENABLED=0 $(GO) build -tags alerttest -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet-alerttest ./cmd/hub
 
 build-failmigration:
 	mkdir -p dist
