@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
@@ -89,8 +90,19 @@ func (s *Service) Workspace(ctx context.Context, workspaceID string) (*http.Clie
 	if err != nil {
 		return nil, err
 	}
-	client := s.makeClient(s.Dialer(Policy{AllowPrivate: allowPrivate}))
-	client.Transport = &workspaceTransport{Transport: client.Transport.(*http.Transport), allowPrivate: allowPrivate}
+	transport := &workspaceTransport{allowPrivate: allowPrivate}
+	dialer := s.Dialer(Policy{AllowPrivate: allowPrivate})
+	control := dialer.Control
+	dialer.Control = func(network, address string, conn syscall.RawConn) error {
+		// A request may pass RoundTrip's check and still be resolving when the policy changes.
+		if transport.retired.Load() {
+			return ErrNotAllowed
+		}
+		return control(network, address, conn)
+	}
+	client := s.makeClient(dialer)
+	transport.Transport = client.Transport.(*http.Transport)
+	client.Transport = transport
 	s.workspaces[workspaceID] = client
 	return client, nil
 }

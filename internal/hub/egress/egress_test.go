@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"net/url"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -314,4 +315,39 @@ func testRequest(t *testing.T, url string) *http.Request {
 		t.Fatal(err)
 	}
 	return req
+}
+
+func TestS1_EGR_5_InvalidateDuringResolveRefusesDial(t *testing.T) {
+	t.Parallel()
+	resolving, proceed := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	resolver := dnsResolver(func() [4]byte {
+		once.Do(func() { close(resolving) })
+		<-proceed
+		return [4]byte{10, 0, 0, 5}
+	})
+	policy := func(context.Context, string) (bool, error) { return true, nil }
+	s := newService(policy, nil, withNetwork(resolver, func() ([]net.Addr, error) { return nil, nil }))
+	client, err := s.Workspace(t.Context(), "w")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	go func() {
+		<-resolving
+		s.Invalidate("w")
+		close(proceed)
+	}()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://private.test/", http.NoBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := client.Do(req)
+	if resp != nil {
+		_ = resp.Body.Close()
+	}
+	if !errors.Is(err, ErrNotAllowed) {
+		t.Fatalf("got %v, want ErrNotAllowed", err)
+	}
 }
