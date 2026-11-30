@@ -291,3 +291,11 @@ func (r *Response) Decode(v any) {
 		r.t.Fatal(err)
 	}
 }
+
+// RunJob runs a registered job once, synchronously, at the fake clock's time.
+func (h *Hub) RunJob(name string) error {
+	h.t.Helper()
+	h.appMu.RLock()
+	defer h.appMu.RUnlock()
+	return h.app.Jobs.RunNow(h.t.Context(), name)
+}

@@ -12,6 +12,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/heartbeat"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
+	"github.com/watchet-dev/watchet/internal/hub/maintenance"
 	"github.com/watchet-dev/watchet/internal/hub/settings"
 	settingsapi "github.com/watchet-dev/watchet/internal/hub/settings/api"
 	usersapi "github.com/watchet-dev/watchet/internal/hub/users/api"
@@ -22,8 +23,42 @@ import (
 
 // Modules returns Stage 0 modules in registration order.
 func Modules() []Module {
-	return []Module{&healthModule{}, identityModule{}, workspaceModule{}, operationsModule{}, &backupModule{}, servingModule{}}
+	return append([]Module{&healthModule{}, identityModule{}, workspaceModule{}, &platformModule{}, operationsModule{}, &backupModule{}, servingModule{}}, extraModules...)
 }
+
+var extraModules []Module
+
+// AddModule appends a module to Modules; build-tagged test binaries use it from main.
+func AddModule(m Module) { extraModules = append(extraModules, m) }
+
+// platformModule wires the alert engine and maintenance into the Stage 0 registries.
+type platformModule struct{ a *App }
+
+func (*platformModule) Name() string { return "platform" }
+
+func (m *platformModule) Register(a *App, _ *httpx.Router) error {
+	m.a = a
+	if err := a.Workspaces.OnCreate(a.Alerting.SeedWorkspace); err != nil {
+		return err
+	}
+	if err := a.Alerting.RegisterJobs(a.Jobs, a.Health.Snapshot); err != nil {
+		return err
+	}
+	if err := a.Maintenance.RegisterJobs(a.Jobs); err != nil {
+		return err
+	}
+	if err := a.Maintenance.RegisterHealth(a.Health); err != nil {
+		return err
+	}
+	return a.SelfBackup.OnRestore(maintenance.SkipRestored)
+}
+
+func (m *platformModule) Start(ctx context.Context) error {
+	m.a.Maintenance.Start()
+	return m.a.Alerting.Seed(ctx)
+}
+
+func (*platformModule) Stop(context.Context) error { return nil }
 
 type identityModule struct{}
 

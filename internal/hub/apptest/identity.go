@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/watchet-dev/watchet/internal/hub/alerting/alerttest"
+
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/users"
 	"github.com/watchet-dev/watchet/internal/hub/workspaces"
@@ -135,4 +137,9 @@ func (h *Hub) Seed() Seed {
 	fixture.Mach = h.Anon()
 	fixture.Mach.bearer = strings.TrimSpace(h.env["WATCHET_METRICS_TOKEN"])
 	return fixture
+}
+
+// WithTestSource registers the alerttest module: source "test", its kinds and the t-alert routes.
+func WithTestSource() Option {
+	return WithModules(alerttest.New())
 }

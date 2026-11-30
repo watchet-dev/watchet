@@ -1,7 +1,10 @@
 package archtest
 
 import (
+	"io/fs"
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"testing/fstest"
 )
@@ -28,5 +31,30 @@ func TestS1_WIRE_2_S1_DB_4_Stage1Boundaries(t *testing.T) {
 		for _, finding := range findings[rule] {
 			t.Error(finding)
 		}
+	}
+}
+
+func TestS1_WIRE_1_TestSourceIsLinkedOnlyUnderItsBuildTag(t *testing.T) {
+	t.Parallel()
+	guard, err := os.ReadFile(filepath.Join(root, "cmd/hub/alerttest.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(string(guard), "//go:build alerttest\n") {
+		t.Fatal("cmd/hub/alerttest.go lacks the alerttest build constraint")
+	}
+	const imported = "internal/hub/alerting/alerttest\""
+	err = filepath.WalkDir(filepath.Join(root, "cmd"), func(file string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || !strings.HasSuffix(file, ".go") || strings.HasSuffix(file, "_test.go") {
+			return err
+		}
+		source, err := os.ReadFile(file)
+		if err == nil && strings.Contains(string(source), imported) && filepath.Base(file) != "alerttest.go" {
+			t.Errorf("%s imports the test source without the build tag", file)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }

@@ -18,11 +18,13 @@ import (
 
 	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/access"
+	"github.com/watchet-dev/watchet/internal/hub/alerting"
 	"github.com/watchet-dev/watchet/internal/hub/auth"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/health"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
+	"github.com/watchet-dev/watchet/internal/hub/maintenance"
 	"github.com/watchet-dev/watchet/internal/hub/secrets"
 	"github.com/watchet-dev/watchet/internal/hub/selfbackup"
 	"github.com/watchet-dev/watchet/internal/hub/settings"
@@ -33,19 +35,21 @@ import (
 
 // App holds the hub's shared services.
 type App struct {
-	Config     Config
-	Clock      clock.Clock
-	Log        *slog.Logger
-	DB         *db.DB
-	Keys       *secrets.Keyring
-	Jobs       *jobs.Runner
-	Health     *health.Registry
-	Auth       *auth.Service
-	Access     *access.Service
-	Workspaces *workspaces.Service
-	SelfBackup *selfbackup.Service
-	Router     *httpx.Router
-	Started    time.Time
+	Config      Config
+	Clock       clock.Clock
+	Log         *slog.Logger
+	DB          *db.DB
+	Keys        *secrets.Keyring
+	Jobs        *jobs.Runner
+	Health      *health.Registry
+	Auth        *auth.Service
+	Access      *access.Service
+	Workspaces  *workspaces.Service
+	SelfBackup  *selfbackup.Service
+	Alerting    *alerting.Engine
+	Maintenance *maintenance.Service
+	Router      *httpx.Router
+	Started     time.Time
 
 	modules            []Module
 	startedModules     []Module
@@ -84,6 +88,12 @@ func (a *App) registerModules(modules []Module) error {
 	}
 	if a.Health != nil {
 		a.Health.Freeze()
+	}
+	if a.Alerting != nil {
+		a.Alerting.Freeze()
+	}
+	if a.Maintenance != nil {
+		a.Maintenance.Freeze()
 	}
 	if a.Jobs != nil {
 		a.Jobs.Freeze()
@@ -254,6 +264,8 @@ func (a *App) initRegistries() {
 	})
 	a.Jobs = jobs.NewRunner(a.Clock, a.Log)
 	a.Health = health.New(a.Clock, a.DB, version.Version)
+	a.Alerting = alerting.New(a.DB, a.Clock, a.Log, func() string { public, _ := a.origins(); return public })
+	a.Maintenance = maintenance.New(a.DB, a.Clock, a.Log)
 }
 
 func (a *App) open(ctx context.Context) error {
