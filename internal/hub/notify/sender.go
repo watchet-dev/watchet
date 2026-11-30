@@ -273,7 +273,22 @@ func (s *Sender) process(ctx context.Context, channel *channelState, d delivery,
 		m.Fields = make(map[string]string, 1)
 	}
 	m.Fields["delivery_id"] = d.id
-	attempt, err := s.send(ctx, channel, n, cfg, m)
+	attempt, err := s.send(ctx, channel, n, cfg, m, func(ctx context.Context) error {
+		// The row or channel may have changed while waiting for a send slot.
+		if _, pending, err := readPending(ctx, s.db.Reader(), d, s.clock.Now()); err != nil {
+			return err
+		} else if !pending {
+			return errNotPending
+		}
+		_, _, err := s.notifier(ctx, d.workspaceID, *d.channelID)
+		if errors.Is(err, errChannelUnavailable) || errors.Is(err, ErrChannelNotFound) {
+			return errNotPending
+		}
+		return err
+	})
+	if errors.Is(err, errNotPending) {
+		return TestResult{Error: "delivery_unavailable"}, nil
+	}
 	if errors.Is(err, errOffline) {
 		if test {
 			return s.skip(context.WithoutCancel(ctx), d, "offline")
@@ -321,9 +336,13 @@ type attemptResult struct {
 	delay time.Duration
 }
 
-var errOffline = errors.New("offline")
+var (
+	errOffline    = errors.New("offline")
+	errNotPending = errors.New("delivery_unavailable")
+)
 
-func (s *Sender) send(ctx context.Context, state *channelState, n Notifier, cfg json.RawMessage, m Message) (attemptResult, error) {
+// send runs one attempt. ready, when set, is checked after a send slot is held.
+func (s *Sender) send(ctx context.Context, state *channelState, n Notifier, cfg json.RawMessage, m Message, ready func(context.Context) error) (attemptResult, error) {
 	select {
 	case s.slots <- struct{}{}:
 		defer func() { <-s.slots }()
@@ -335,6 +354,11 @@ func (s *Sender) send(ctx context.Context, state *channelState, n Notifier, cfg 
 	}
 	if !s.online() {
 		return attemptResult{}, errOffline
+	}
+	if ready != nil {
+		if err := ready(ctx); err != nil {
+			return attemptResult{}, err
+		}
 	}
 	clean := configRedactor(cfg)
 	state.attempts = append(state.attempts, s.clock.Now())

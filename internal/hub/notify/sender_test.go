@@ -525,3 +525,39 @@ type throttleError struct{}
 
 func (throttleError) Error() string             { return "throttled" }
 func (throttleError) RetryAfter() time.Duration { return 90 * time.Second }
+
+func TestS1_A3_SupersededWhileWaitingForSlotIsNotSent(t *testing.T) {
+	t.Parallel()
+	f := setup(t)
+	f.channel("a", true, `{}`)
+	f.queue("row", nil, "a", "opened", 0)
+	var sent atomic.Int32
+	s := f.sender(func(context.Context, json.RawMessage, Message) error {
+		sent.Add(1)
+		return nil
+	}, Network{})
+	for range cap(s.slots) {
+		s.slots <- struct{}{}
+	}
+	done := make(chan struct{})
+	go func() {
+		s.pass(t.Context())
+		close(done)
+	}()
+	time.Sleep(200 * time.Millisecond)
+	f.write(func(tx *db.Tx) error {
+		_, err := tx.ExecContext(t.Context(), `UPDATE notifications_log SET state = 'skipped',
+			error = 'superseded', next_attempt_ms = NULL WHERE id = 'row'`)
+		return err
+	})
+	for range cap(s.slots) {
+		<-s.slots
+	}
+	<-done
+	if n := sent.Load(); n != 0 {
+		t.Fatalf("superseded row was sent %d times", n)
+	}
+	if r := f.status("row"); r.state != "skipped" || r.detail != "superseded" || r.attempts != 0 {
+		t.Fatalf("row changed: %+v", r)
+	}
+}
