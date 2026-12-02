@@ -40,6 +40,8 @@ type Sender struct {
 	done      chan struct{}
 	mu        sync.Mutex
 	channels  map[string]*channelState
+	busy      map[string]bool // channels with a dispatched worker; protected by mu
+	inflight  sync.WaitGroup
 }
 
 type channelState struct {
@@ -57,6 +59,7 @@ func New(d *db.DB, keys *secrets.Keyring, c clock.Clock, log *slog.Logger, netwo
 		db: d, keys: keys, clock: c, log: log, network: network,
 		notifiers: make(map[string]Notifier), wake: make(chan struct{}, 1),
 		slots: make(chan struct{}, maxParallel), channels: make(map[string]*channelState),
+		busy: make(map[string]bool),
 	}
 }
 
@@ -123,10 +126,11 @@ func (s *Sender) online() bool { return s.network.Online == nil || s.network.Onl
 
 func (s *Sender) run(ctx context.Context) {
 	defer close(s.done)
+	defer s.inflight.Wait()
 	ticker := s.clock.NewTicker(time.Second)
 	defer ticker.Stop()
 	for {
-		s.pass(ctx)
+		s.dispatch(ctx)
 		select {
 		case <-ctx.Done():
 			return
@@ -136,7 +140,15 @@ func (s *Sender) run(ctx context.Context) {
 	}
 }
 
+// pass dispatches due deliveries and waits for every worker; tests use it for a deterministic pass.
 func (s *Sender) pass(ctx context.Context) {
+	s.dispatch(ctx)
+	s.inflight.Wait()
+}
+
+// dispatch starts one worker per channel that has due rows and no worker yet, and returns at once, so a
+// slow channel never holds back a wake for another channel. The send slots bound parallel attempts.
+func (s *Sender) dispatch(ctx context.Context) {
 	if ctx.Err() != nil || !s.online() {
 		return
 	}
@@ -159,21 +171,24 @@ func (s *Sender) pass(ctx context.Context) {
 		}
 		byChannel[key] = append(byChannel[key], d)
 	}
-	var workers sync.WaitGroup
-	work := make(chan string)
-	for range min(maxParallel, len(order)) {
-		workers.Go(func() {
-			for key := range work {
-				err := s.processChannel(ctx, key, byChannel[key])
-				s.logError(ctx, err)
-			}
+	for _, key := range order {
+		s.mu.Lock()
+		if s.busy[key] {
+			s.mu.Unlock()
+			continue
+		}
+		s.busy[key] = true
+		s.mu.Unlock()
+		batch := byChannel[key]
+		s.inflight.Go(func() {
+			defer func() {
+				s.mu.Lock()
+				delete(s.busy, key)
+				s.mu.Unlock()
+			}()
+			s.logError(ctx, s.processChannel(ctx, key, batch))
 		})
 	}
-	for _, key := range order {
-		work <- key
-	}
-	close(work)
-	workers.Wait()
 }
 
 func (s *Sender) logError(ctx context.Context, err error) {

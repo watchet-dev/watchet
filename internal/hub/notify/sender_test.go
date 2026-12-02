@@ -561,3 +561,49 @@ func TestS1_A3_SupersededWhileWaitingForSlotIsNotSent(t *testing.T) {
 		t.Fatalf("row changed: %+v", r)
 	}
 }
+
+// TestS1_1_SlowChannelDoesNotDelayOthers: a hung delivery on one channel must not hold back a later wake for
+// another channel (the 10 s bound of S1-1).
+func TestS1_1_SlowChannelDoesNotDelayOthers(t *testing.T) {
+	t.Parallel()
+	f := setup(t)
+	f.channel("slow", true, `{}`)
+	f.channel("fast", true, `{}`)
+	f.queue("slow-row", nil, "slow", "opened", 0)
+	entered := make(chan string, 4)
+	release := make(chan struct{})
+	s := f.sender(func(ctx context.Context, _ json.RawMessage, m Message) error {
+		entered <- m.Title
+		if m.Title == "slow-row" {
+			select {
+			case <-release:
+			case <-ctx.Done():
+			}
+		}
+		return nil
+	}, Network{})
+	defer func() {
+		close(release)
+		s.inflight.Wait()
+	}()
+	s.dispatch(t.Context())
+	if got := <-entered; got != "slow-row" {
+		t.Fatalf("first send = %s", got)
+	}
+	f.queue("fast-row", nil, "fast", "opened", 0)
+	s.dispatch(t.Context())
+	select {
+	case got := <-entered:
+		if got != "fast-row" {
+			t.Fatalf("second send = %s", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("a hung channel blocked delivery to another channel")
+	}
+	s.dispatch(t.Context())
+	select {
+	case got := <-entered:
+		t.Fatalf("busy channel got a second worker: %s", got)
+	case <-time.After(100 * time.Millisecond):
+	}
+}
