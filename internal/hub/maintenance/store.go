@@ -32,7 +32,9 @@ const pruneIncidents = `DELETE FROM incidents WHERE id IN (
 )`
 
 const pruneNotifications = `DELETE FROM notifications_log WHERE id IN (
-	SELECT id FROM notifications_log WHERE state <> 'pending' AND created < ? ORDER BY created, id LIMIT ?
+	SELECT id FROM notifications_log WHERE state <> 'pending' AND created < ?
+		AND (incident_id IS NULL OR incident_id NOT IN (SELECT id FROM incidents WHERE state = 'open'))
+	ORDER BY created, id LIMIT ?
 )`
 
 const pruneAudit = `DELETE FROM audit_log WHERE id IN (

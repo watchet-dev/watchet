@@ -170,3 +170,57 @@ func TestS1_MNT_2_S1_MNT_4_S1_MNT_6_PrunePurgeRestore(t *testing.T) {
 		t.Fatalf("restore report = %q", report.String())
 	}
 }
+
+// TestS1_MNT_2_PruneBoundaries checks the watermark bound on its own: the watermark is older than every
+// retention cutoff, so only rows strictly before it may go. Rows of an open incident stay until it resolves.
+func TestS1_MNT_2_PruneBoundaries(t *testing.T) {
+	t.Parallel()
+	s, d, c := setup(t)
+	ctx := t.Context()
+	now := c.Now()
+	mark := now.AddDate(0, 0, -400).Truncate(time.Hour)
+	at := func(offset time.Duration) int64 { return mark.Add(offset).UnixMilli() }
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if err := d.Write(ctx, func(tx *db.Tx) error { _, err := tx.ExecContext(ctx, query, args...); return err }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO workspaces (id, name, slug, status, created, updated) VALUES ('w', 'W', 'ww', 'active', 0, 0)`)
+	exec(`INSERT INTO incidents (id, workspace_id, source_type, source_id, kind, severity, state, dedupe_key, url,
+		started_ms, resolved_ms, last_seen_ms, created, updated) VALUES
+		('open', 'w', 'test', 'a', 'test', 'info', 'open', 'a', '/w/ww/test', 0, NULL, 0, 0, 0),
+		('done', 'w', 'test', 'b', 'test', 'info', 'resolved', 'b', '/w/ww/test', 0, ?, 0, 0, 0)`, at(-time.Hour))
+	for id, row := range map[string]struct {
+		incident any
+		created  int64
+	}{
+		"before": {nil, at(-time.Millisecond)}, "at": {nil, at(0)}, "after": {nil, at(time.Millisecond)},
+		"open-opened": {"open", at(-time.Hour)}, "done-opened": {"done", at(-time.Hour)},
+	} {
+		exec(`INSERT INTO notifications_log (id, workspace_id, incident_id, event, state, sent_ms, title, body, created, updated)
+			VALUES (?, 'w', ?, 'opened', 'sent', 1, 'Fixture', '{}', ?, 0)`, id, row.incident, row.created)
+	}
+	if err := s.prune(ctx, now, mark); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := d.Reader().QueryContext(ctx, "SELECT id FROM notifications_log ORDER BY id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var kept []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		kept = append(kept, id)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"after", "at", "open-opened"}; !reflect.DeepEqual(kept, want) {
+		t.Fatalf("kept %v, want %v", kept, want)
+	}
+}
