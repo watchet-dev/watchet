@@ -97,7 +97,7 @@ build-failmigration:
 test-agents: agents
 	$(call tagged_test,agents,./internal/hub/agentdist)
 
-itest: build build-agent-hub build-failmigration
+itest: build build-agent-hub build-failmigration build-alerttest-hub
 	$(call tagged_test,itest,./test/acceptance,$(ITEST_FLAGS))
 
 memtest: build build-agent-hub
