@@ -21,10 +21,14 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/alerting"
 	"github.com/watchet-dev/watchet/internal/hub/auth"
 	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/egress"
 	"github.com/watchet-dev/watchet/internal/hub/health"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
 	"github.com/watchet-dev/watchet/internal/hub/maintenance"
+	"github.com/watchet-dev/watchet/internal/hub/netcheck"
+	"github.com/watchet-dev/watchet/internal/hub/notify"
+	"github.com/watchet-dev/watchet/internal/hub/quota"
 	"github.com/watchet-dev/watchet/internal/hub/secrets"
 	"github.com/watchet-dev/watchet/internal/hub/selfbackup"
 	"github.com/watchet-dev/watchet/internal/hub/settings"
@@ -46,8 +50,12 @@ type App struct {
 	Access      *access.Service
 	Workspaces  *workspaces.Service
 	SelfBackup  *selfbackup.Service
+	Egress      *egress.Service
+	Netcheck    *netcheck.Service
 	Alerting    *alerting.Engine
+	Notify      *notify.Sender
 	Maintenance *maintenance.Service
+	Quota       *quota.Service
 	Router      *httpx.Router
 	Started     time.Time
 
@@ -92,8 +100,14 @@ func (a *App) registerModules(modules []Module) error {
 	if a.Alerting != nil {
 		a.Alerting.Freeze()
 	}
+	if a.Notify != nil {
+		a.Notify.Freeze()
+	}
 	if a.Maintenance != nil {
 		a.Maintenance.Freeze()
+	}
+	if a.Quota != nil {
+		a.Quota.Freeze()
 	}
 	if a.Jobs != nil {
 		a.Jobs.Freeze()
@@ -232,6 +246,11 @@ func (a *App) start(ctx, background context.Context, environ []string, modules [
 func NewForRestore(cfg Config, keys *secrets.Keyring, c clock.Clock, out io.Writer) *App {
 	a := newApp(cfg, c, out)
 	a.Keys = keys
+	if keys != nil {
+		if err := notify.RegisterSecrets(keys); err != nil {
+			a.Log.Error("register encrypted fields", "error", err)
+		}
+	}
 	a.modules = Modules()
 	a.initRegistries()
 	return a
@@ -264,8 +283,23 @@ func (a *App) initRegistries() {
 	})
 	a.Jobs = jobs.NewRunner(a.Clock, a.Log)
 	a.Health = health.New(a.Clock, a.DB, version.Version)
+	a.Egress = egress.New(func(ctx context.Context, workspaceID string) (bool, error) {
+		return quota.AllowPrivateTargets(ctx, a.DB.Reader(), workspaceID)
+	}, a.origins)
+	dial := netcheck.DialContextFunc(a.Egress.HubDialContext)
+	if a.Config.NetDial != nil {
+		dial = a.Config.NetDial
+	}
+	a.Netcheck = netcheck.New(a.Clock, func(ctx context.Context) ([]string, error) {
+		values, err := settings.Get(ctx, a.DB.Reader())
+		return settings.NetcheckTargetList(values.NetcheckTargets), err
+	}, dial)
 	a.Alerting = alerting.New(a.DB, a.Clock, a.Log, func() string { public, _ := a.origins(); return public })
+	a.Notify = notify.New(a.DB, a.Keys, a.Clock, a.Log, notify.Network{Online: a.Netcheck.Online, OnOnline: a.Netcheck.OnChange})
+	a.Alerting.SetWake(a.Notify.Wake)
+	a.Alerting.SetNotifierLookup(a.Notify.SendDirect)
 	a.Maintenance = maintenance.New(a.DB, a.Clock, a.Log)
+	a.Quota = quota.New(a.Clock, a.Egress.Invalidate)
 }
 
 func (a *App) open(ctx context.Context) error {
@@ -287,6 +321,9 @@ func (a *App) open(ctx context.Context) error {
 	}
 	keys, err := secrets.Load(a.Config.DataDir, a.Config.EncryptionKey, a.Config.EncryptionKeysOld, existing.KeyCheck, a.Log)
 	if err != nil {
+		return err
+	}
+	if err := notify.RegisterSecrets(keys); err != nil {
 		return err
 	}
 	if err := keys.Verify(existing.KeyCheck); err != nil {

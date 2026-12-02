@@ -30,14 +30,7 @@ func (*quotaModule) Start(context.Context) error { return nil }
 
 func (m *quotaModule) Register(a *app.App, r *httpx.Router) error {
 	m.db, m.clock = a.DB, a.Clock
-	m.egress = egress.New(func(ctx context.Context, id string) (bool, error) {
-		return quota.AllowPrivateTargets(ctx, a.DB.Reader(), id)
-	}, nil)
-	m.service = quota.New(a.Clock, m.egress.Invalidate)
-	if err := m.service.RegisterRoutes(r, a.Access, a.DB); err != nil {
-		return err
-	}
-	m.service.Freeze()
+	m.egress, m.service = a.Egress, a.Quota
 	r.Workspace("/api/watchet/w/{ws}").Handle("POST /quota-fixture", access.Developer, m.create)
 	r.Handle("POST /api/watchet/quota-fixture/test", access.Session, func(w http.ResponseWriter, r *http.Request) error {
 		user, _ := access.UserFrom(r.Context())

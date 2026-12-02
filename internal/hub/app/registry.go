@@ -13,6 +13,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
 	"github.com/watchet-dev/watchet/internal/hub/maintenance"
+	"github.com/watchet-dev/watchet/internal/hub/notify/telegram"
 	"github.com/watchet-dev/watchet/internal/hub/settings"
 	settingsapi "github.com/watchet-dev/watchet/internal/hub/settings/api"
 	usersapi "github.com/watchet-dev/watchet/internal/hub/users/api"
@@ -23,7 +24,7 @@ import (
 
 // Modules returns Stage 0 modules in registration order.
 func Modules() []Module {
-	return append([]Module{&healthModule{}, identityModule{}, workspaceModule{}, &platformModule{}, operationsModule{}, &backupModule{}, servingModule{}}, extraModules...)
+	return append([]Module{&healthModule{}, identityModule{}, workspaceModule{}, &platformModule{}, &deliveryModule{}, operationsModule{}, &backupModule{}, servingModule{}}, extraModules...)
 }
 
 var extraModules []Module
@@ -59,6 +60,42 @@ func (m *platformModule) Start(ctx context.Context) error {
 }
 
 func (*platformModule) Stop(context.Context) error { return nil }
+
+// deliveryModule wires egress, netcheck, the notification sender and quotas.
+type deliveryModule struct{ a *App }
+
+func (*deliveryModule) Name() string { return "delivery" }
+
+func (m *deliveryModule) Register(a *App, r *httpx.Router) error {
+	m.a = a
+	tg, err := telegram.New(a.Egress.Hub(), a.Config.TelegramAPIURL)
+	if err != nil {
+		return err
+	}
+	if err := a.Notify.Register(tg); err != nil {
+		return err
+	}
+	if err := a.Egress.RegisterJobs(a.Jobs); err != nil {
+		return err
+	}
+	if err := a.Netcheck.Register(r, a.Access, a.Health, a.Jobs); err != nil {
+		return err
+	}
+	return a.Quota.RegisterRoutes(r, a.Access, a.DB)
+}
+
+func (m *deliveryModule) Start(ctx context.Context) error {
+	if err := m.a.Egress.RefreshAddresses(ctx); err != nil {
+		m.a.Log.WarnContext(ctx, "could not resolve the hub's own addresses", "error", err)
+	}
+	return m.a.Notify.Start(ctx)
+}
+
+func (m *deliveryModule) Stop(ctx context.Context) error {
+	err := m.a.Notify.Stop(ctx)
+	m.a.Egress.CloseIdleConnections()
+	return err
+}
 
 type identityModule struct{}
 

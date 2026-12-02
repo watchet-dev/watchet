@@ -112,6 +112,9 @@ var matrix = []matrixRow{
 	{"GET /api/watchet/self-backups", adminRow, ""},
 	{"POST /api/watchet/self-backups", [6]int{401, 403, 403, 403, 201, 401}, ""},
 	{"GET /api/watchet/system", adminRow, ""},
+	{"GET /api/watchet/workspaces/{id}/limits", adminRow, ""},
+	{"PATCH /api/watchet/workspaces/{id}/limits", adminRow, "workspace.limits"},
+	{"GET /api/watchet/hub/netcheck", adminRow, ""},
 	{"GET /api/watchet/self/metrics", [6]int{401, 401, 401, 401, 401, 200}, ""},
 	{"GET /dl/agent/{arch}", [6]int{404, 404, 404, 404, 404, 404}, ""},
 	{"GET /{path...}", publicRow, ""},
@@ -228,6 +231,8 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 		body = map[string]string{"name": "New Workspace", "slug": "new-workspace"}
 	case "PATCH /api/watchet/workspaces/{id}":
 		body = map[string]string{"name": "Renamed Workspace"}
+	case "PATCH /api/watchet/workspaces/{id}/limits":
+		body = map[string]any{"limits": map[string]int{"channels": 5}}
 	case "PATCH /api/watchet/w/{ws}/members/{userId}":
 		body, target = map[string]string{"role": "developer"}, w.ID+":"+userID
 	case "DELETE /api/watchet/w/{ws}/members/{userId}":
