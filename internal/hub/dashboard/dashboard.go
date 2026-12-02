@@ -23,7 +23,6 @@ import (
 const (
 	problemLimit  = 50
 	recentLimit   = 20
-	noticeWindow  = 30 * 24 * time.Hour
 	keyTimeout    = 2 * time.Second
 	summaryAction = "dashboard.read"
 )
@@ -96,7 +95,7 @@ func (r *Registry) summary(w http.ResponseWriter, req *http.Request) error {
 	if err != nil {
 		return err
 	}
-	notices, err := r.engine.Notices(ctx, q, ws.ID, r.clock.Now().Add(-noticeWindow))
+	notices, err := r.engine.Notices(ctx, q, ws.ID, r.clock.Now().Add(-alerting.NoticeWindow))
 	if err != nil {
 		return err
 	}

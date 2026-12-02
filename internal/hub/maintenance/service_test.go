@@ -236,17 +236,25 @@ func TestS1_DSH_3_PruneKeepsNotices(t *testing.T) {
 		if _, err := tx.ExecContext(ctx, `UPDATE settings SET retention_incidents_d = 1`); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO incidents (id, source_type, source_id, kind, severity, state, point,
-			dedupe_key, url, started_ms, resolved_ms, last_seen_ms, last_notified_ms, created, updated) VALUES
-			('notice-new', 'hub', 'hub', 'test', 'info', 'resolved', 1, 'a', '/', ?1, ?1, ?1, NULL, 0, 0),
-			('notice-old', 'hub', 'hub', 'test', 'info', 'resolved', 1, 'b', '/', ?2, ?2, ?2, NULL, 0, 0),
-			('notified', 'hub', 'hub', 'test', 'info', 'resolved', 1, 'c', '/', ?1, ?1, ?1, ?1, 0, 0)`, day(5), day(40))
+		if _, err := tx.ExecContext(ctx, `INSERT INTO workspaces (id, name, slug, status, created, updated)
+			VALUES ('w', 'W', 'ww', 'active', 0, 0)`); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO incidents (id, workspace_id, source_type, source_id, kind, severity,
+			state, point, dedupe_key, url, started_ms, resolved_ms, last_seen_ms, last_notified_ms, created, updated) VALUES
+			('notice-new', 'w', 'test', 'a', 'test', 'info', 'resolved', 1, 'a', '/', ?1, ?1, ?1, NULL, 0, 0),
+			('notice-old', 'w', 'test', 'b', 'test', 'info', 'resolved', 1, 'b', '/', ?2, ?2, ?2, NULL, 0, 0),
+			('notified', 'w', 'test', 'c', 'test', 'info', 'resolved', 1, 'c', '/', ?1, ?1, ?1, ?1, 0, 0),
+			('hub-point', NULL, 'hub', 'hub', 'test', 'info', 'resolved', 1, 'd', '/', ?1, ?1, ?1, NULL, 0, 0)`, day(5), day(40))
 		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.prune(ctx, now, now); err != nil {
-		t.Fatal(err)
+	// Pruning twice keeps the same notice: a repeated run changes nothing.
+	for range 2 {
+		if err := s.prune(ctx, now, now); err != nil {
+			t.Fatal(err)
+		}
 	}
 	var kept []string
 	rows, err := d.Reader().QueryContext(ctx, "SELECT id FROM incidents ORDER BY id")

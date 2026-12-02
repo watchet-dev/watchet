@@ -91,6 +91,67 @@ func TestS1_EGR_3_RefreshOrigins(t *testing.T) {
 	}
 }
 
+// TestS1_EGR_3_OriginsChangedRetiresAtOnce: a URL change retires pooled restricted transports before the
+// address refresh finishes, and restricted dials to the new hub address are refused while it runs.
+func TestS1_EGR_3_OriginsChangedRetiresAtOnce(t *testing.T) {
+	t.Parallel()
+	var public atomic.Value
+	public.Store("https://[2001:db8::1]")
+	gate := make(chan struct{})
+	var paused atomic.Bool
+	s := newService(func(context.Context, string) (bool, error) { return false, nil },
+		func() (string, string) { return public.Load().(string), "https://machine.test" }, withNetwork(
+			dnsResolver(func() [4]byte {
+				if paused.Load() {
+					<-gate
+				}
+				return [4]byte{203, 0, 113, 42}
+			}),
+			func() ([]net.Addr, error) { return nil, nil },
+		))
+	ctx := context.Background()
+	if err := s.RefreshAddresses(ctx); err != nil {
+		t.Fatal(err)
+	}
+	before, err := s.Workspace(ctx, "w")
+	if err != nil {
+		t.Fatal(err)
+	}
+	blocked := func(addr string) bool {
+		return errors.Is(s.Dialer(Policy{}).Control("tcp", net.JoinHostPort(addr, "80"), nil), ErrNotAllowed)
+	}
+	paused.Store(true)
+	public.Store("https://[2001:db8::2]")
+	done := make(chan error, 1)
+	s.OriginsChanged(func(err error) { done <- err })
+	if _, err := before.Get("http://example.test/"); !errors.Is(err, ErrNotAllowed) {
+		t.Fatalf("pooled transport still used after the URL change: %v", err)
+	}
+	if after, err := s.Workspace(ctx, "w"); err != nil || after == before {
+		t.Fatalf("restricted client not replaced: %v", err)
+	}
+	if !blocked("2001:db8::2") {
+		t.Fatal("the new hub address was dialable while the refresh ran")
+	}
+	paused.Store(false)
+	close(gate)
+	deadline := time.Now().Add(5 * time.Second)
+	for blocked("2001:db8::1") {
+		if time.Now().After(deadline) {
+			t.Fatal("refresh did not finish")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !blocked("2001:db8::2") {
+		t.Fatal("the new hub address is dialable after the refresh")
+	}
+	select {
+	case err := <-done:
+		t.Fatalf("refresh warned: %v", err)
+	default:
+	}
+}
+
 func TestS1_EGR_1_WorkspaceRedirectsCheckConnection(t *testing.T) {
 	t.Parallel()
 	s := newService(func(context.Context, string) (bool, error) { return false, nil }, nil, withNetwork(

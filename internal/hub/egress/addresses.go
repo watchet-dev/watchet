@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"net/url"
 	"syscall"
+	"time"
 )
 
 var (
@@ -71,15 +72,35 @@ func (s *Service) RefreshAddresses(ctx context.Context) error {
 	previous := s.addresses.Swap(next)
 	if previous == nil || next == nil || previous.public != next.public || previous.machine != next.machine ||
 		!maps.Equal(previous.addrs, next.addrs) {
-		for id, client := range s.workspaces {
-			transport := client.Transport.(*workspaceTransport)
-			if !transport.allowPrivate {
-				transport.retire()
-				delete(s.workspaces, id)
-			}
-		}
+		s.retireRestrictedLocked()
 	}
 	return err
+}
+
+// OriginsChanged runs right after the hub's public or machine URL changed. It retires the restricted transports
+// at once, so no pooled connection to an address that just became the hub's own is reused, and refreshes the
+// address set in the background. Until that refresh finishes, restricted dials are refused (see allows).
+func (s *Service) OriginsChanged(warn func(error)) {
+	s.mu.Lock()
+	s.retireRestrictedLocked()
+	s.mu.Unlock()
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := s.RefreshAddresses(ctx); err != nil && warn != nil {
+			warn(err)
+		}
+	}()
+}
+
+func (s *Service) retireRestrictedLocked() {
+	for id, client := range s.workspaces {
+		transport := client.Transport.(*workspaceTransport)
+		if !transport.allowPrivate {
+			transport.retire()
+			delete(s.workspaces, id)
+		}
+	}
 }
 
 func (s *Service) hubAddresses(ctx context.Context, public, machine string) (map[netip.Addr]struct{}, error) {

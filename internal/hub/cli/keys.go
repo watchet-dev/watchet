@@ -72,8 +72,8 @@ func (c command) reencrypt(ctx context.Context, d *db.DB, keys *secrets.Keyring)
 	err := d.Write(ctx, func(tx *db.Tx) error {
 		var err error
 		count, err = keys.Reencrypt(ctx, tx)
-		if err != nil {
-			return err
+		if err != nil || count == 0 {
+			return err // a repeated run that changed nothing leaves no audit row
 		}
 		return access.Audit(ctx, tx, access.Entry{
 			Actor: "cli", Action: "key.reencrypt", TargetType: "keyring", TargetID: keys.ActiveID(),

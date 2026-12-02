@@ -13,6 +13,7 @@ import (
 
 	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/access"
+	"github.com/watchet-dev/watchet/internal/hub/alerting"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/health"
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
@@ -196,7 +197,7 @@ func (s *Service) prune(ctx context.Context, now, mark time.Time) error {
 		days        int
 		extra       []any
 	}{
-		{"incidents", pruneIncidents, cfg.RetentionIncidentsD, []any{now.AddDate(0, 0, -30).UnixMilli()}},
+		{"incidents", pruneIncidents, cfg.RetentionIncidentsD, []any{now.Add(-alerting.NoticeWindow).UnixMilli()}},
 		{"notifications", pruneNotifications, cfg.RetentionNotificationsD, nil},
 		{"audit", pruneAudit, cfg.RetentionAuditD, nil},
 	} {

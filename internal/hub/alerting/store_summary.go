@@ -97,6 +97,10 @@ func RecentDeliveries(ctx context.Context, q db.Querier, workspaceID string, lim
 	return items, rows.Err()
 }
 
+// NoticeWindow is how long a mandatory point that notified nobody shows on the dashboard (S1-DSH-3); pruning
+// keeps such incidents at least this long.
+const NoticeWindow = 30 * 24 * time.Hour
+
 // Notices returns the mandatory point incidents since since that queued no notification (S1-ENG-13).
 func (e *Engine) Notices(ctx context.Context, q db.Querier, workspaceID string, since time.Time) ([]Notice, error) {
 	var kinds []any

@@ -132,7 +132,7 @@ func keyCounts(ctx context.Context, q db.Querier, f field) (map[string]int, erro
 	return counts, rows.Err()
 }
 
-// Reencrypt reseals every encrypted field value in the supplied transaction.
+// Reencrypt reseals every encrypted field value not yet under the active key and returns how many it resealed.
 func (k *Keyring) Reencrypt(ctx context.Context, tx *db.Tx) (int64, error) {
 	var total int64
 	for _, f := range k.fields {
@@ -168,6 +168,10 @@ func (k *Keyring) reencryptField(ctx context.Context, tx *db.Tx, f field) (int64
 			return 0, err
 		}
 		for _, v := range batch {
+			after = v.key
+			if displayKID(v.value) == k.ActiveID() {
+				continue // already under the active key: a repeated run changes nothing
+			}
 			plain, err := k.Open(f.table, f.column, v.id, v.value)
 			if err != nil {
 				return 0, err
@@ -180,7 +184,6 @@ func (k *Keyring) reencryptField(ctx context.Context, tx *db.Tx, f field) (int64
 			if _, err := tx.ExecContext(ctx, `UPDATE `+table+` SET `+column+`=? WHERE id=?`, sealed, v.key); err != nil {
 				return 0, err
 			}
-			after = v.key
 			total++
 		}
 		if len(batch) < 500 {
