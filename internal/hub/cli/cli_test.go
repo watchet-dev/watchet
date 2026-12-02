@@ -159,6 +159,18 @@ func TestS0_KEY_11_rotation(t *testing.T) {
 	if err := os.Chmod(fresh, 0o700); err != nil {
 		t.Fatal(err)
 	}
+	// A hub channel config is sealed too; the CLI must see and rotate it (S1-DB-2).
+	sealed, err := a.Keys.Seal("notification_channels", "config", "cli-ch", []byte(`{"chat_id":1}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.DB.Write(t.Context(), func(tx *db.Tx) error {
+		_, err := tx.ExecContext(tx.Context(), `INSERT INTO notification_channels (id, name, type, config, created, updated)
+			VALUES ('cli-ch', 'Ops', 'telegram', ?, 0, 0)`, sealed)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
 	path := filepath.Join(fresh, "watchet.db")
 	if err := a.DB.Snapshot(t.Context(), path); err != nil {
 		t.Fatal(err)
@@ -188,7 +200,8 @@ func TestS0_KEY_11_rotation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out := run("status", 0); !strings.Contains(out, "settings.key_check "+a.Keys.ActiveID()) {
+	if out := run("status", 0); !strings.Contains(out, "settings.key_check "+a.Keys.ActiveID()) ||
+		!strings.Contains(out, "notification_channels.config "+a.Keys.ActiveID()+" 1") {
 		t.Fatal("old key usage missing")
 	}
 	run("reencrypt", 1)
@@ -197,8 +210,14 @@ func TestS0_KEY_11_rotation(t *testing.T) {
 	}
 	run("reencrypt", 0)
 	out := run("status", 0)
-	if !strings.Contains(out, "settings.key_check "+keys.ActiveID()) || strings.Contains(out, "settings.key_check "+a.Keys.ActiveID()) {
-		t.Fatal("key usage did not rotate")
+	stale := false
+	for _, line := range strings.Split(out, "\n") {
+		// usage lines are "table.column kid rows"; the kids line may list the old key in any position
+		stale = stale || strings.Contains(line, ".") && strings.Contains(line, " "+a.Keys.ActiveID()+" ")
+	}
+	if !strings.Contains(out, "settings.key_check "+keys.ActiveID()) || stale ||
+		!strings.Contains(out, "notification_channels.config "+keys.ActiveID()+" 1") {
+		t.Fatalf("key usage did not rotate:\n%s", out)
 	}
 	if !strings.Contains(out, "active "+keys.ActiveID()+"\n") ||
 		!strings.Contains(out, "kids "+strings.Join(keys.KIDs(), " ")+"\n") || len(keys.KIDs()) != 2 {
@@ -217,6 +236,24 @@ func TestS0_KEY_11_rotation(t *testing.T) {
 	if err := json.Unmarshal([]byte(meta), &m); err != nil || actor != "cli" || target != keys.ActiveID() ||
 		m.KID != keys.ActiveID() || m.Rows < 1 {
 		t.Fatalf("key.reencrypt audit: actor=%q target=%q meta=%s (%v)", actor, target, meta, err)
+	}
+	// A repeated run is a no-op: the envelopes stay byte for byte and no second audit row appears.
+	snapshot := func() (envelope string, audits int) {
+		t.Helper()
+		if err := db.Inspect(t.Context(), path, func(ctx context.Context, q db.Querier) error {
+			return q.QueryRowContext(ctx, `SELECT (SELECT config FROM notification_channels WHERE id = 'cli-ch'),
+				(SELECT count(*) FROM audit_log WHERE action = 'key.reencrypt')`).Scan(&envelope, &audits)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return envelope, audits
+	}
+	envelope, audits := snapshot()
+	if out := run("reencrypt", 0); out != "Reencrypted 0 rows\n" {
+		t.Fatalf("repeated reencrypt: %q", out)
+	}
+	if again, n := snapshot(); again != envelope || n != audits || audits != 1 {
+		t.Fatalf("repeated reencrypt changed state: envelope same=%v audits %d -> %d", again == envelope, audits, n)
 	}
 }
 

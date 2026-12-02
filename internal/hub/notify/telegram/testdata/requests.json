@@ -1,0 +1,50 @@
+{
+  "opened": {
+    "chat_id": "@hello_1",
+    "text": "🟠 *A \\*title\\*\\_*\n\\_\\*\\[\\]\\(\\)\\~\\`\\>\\#\\+\\-\\=\\|\\{\\}\\.\\!\\\\\nline 2\n[Open](https://watchet.test/a\\)\\\\b)",
+    "parse_mode": "MarkdownV2",
+    "disable_web_page_preview": true
+  },
+  "escalated": {
+    "chat_id": "@hello_1",
+    "text": "🔴 *A \\*title\\*\\_*\n\\_\\*\\[\\]\\(\\)\\~\\`\\>\\#\\+\\-\\=\\|\\{\\}\\.\\!\\\\\nline 2\n[Open](https://watchet.test/a\\)\\\\b)",
+    "parse_mode": "MarkdownV2",
+    "disable_web_page_preview": true
+  },
+  "opened_info": {
+    "chat_id": "@hello_1",
+    "text": "🔵 *A \\*title\\*\\_*\n\\_\\*\\[\\]\\(\\)\\~\\`\\>\\#\\+\\-\\=\\|\\{\\}\\.\\!\\\\\nline 2\n[Open](https://watchet.test/a\\)\\\\b)",
+    "parse_mode": "MarkdownV2",
+    "disable_web_page_preview": true
+  },
+  "resolved": {
+    "chat_id": "@hello_1",
+    "text": "✅ *A \\*title\\*\\_*\n\\_\\*\\[\\]\\(\\)\\~\\`\\>\\#\\+\\-\\=\\|\\{\\}\\.\\!\\\\\nline 2\n[Open](https://watchet.test/a\\)\\\\b)",
+    "parse_mode": "MarkdownV2",
+    "disable_web_page_preview": true
+  },
+  "reminder": {
+    "chat_id": "@hello_1",
+    "text": "🔁 *A \\*title\\*\\_*\n\\_\\*\\[\\]\\(\\)\\~\\`\\>\\#\\+\\-\\=\\|\\{\\}\\.\\!\\\\\nline 2\n[Open](https://watchet.test/a\\)\\\\b)",
+    "parse_mode": "MarkdownV2",
+    "disable_web_page_preview": true
+  },
+  "point": {
+    "chat_id": "@hello_1",
+    "text": "ℹ️ *A \\*title\\*\\_*\n\\_\\*\\[\\]\\(\\)\\~\\`\\>\\#\\+\\-\\=\\|\\{\\}\\.\\!\\\\\nline 2\n[Open](https://watchet.test/a\\)\\\\b)",
+    "parse_mode": "MarkdownV2",
+    "disable_web_page_preview": true
+  },
+  "test": {
+    "chat_id": "@hello_1",
+    "text": "🧪 *A \\*title\\*\\_*\n\\_\\*\\[\\]\\(\\)\\~\\`\\>\\#\\+\\-\\=\\|\\{\\}\\.\\!\\\\\nline 2\n[Open](https://watchet.test/a\\)\\\\b)",
+    "parse_mode": "MarkdownV2",
+    "disable_web_page_preview": true
+  },
+  "summary": {
+    "chat_id": "@hello_1",
+    "text": "📋 *A \\*title\\*\\_*\n\\_\\*\\[\\]\\(\\)\\~\\`\\>\\#\\+\\-\\=\\|\\{\\}\\.\\!\\\\\nline 2\n[Open](https://watchet.test/a\\)\\\\b)",
+    "parse_mode": "MarkdownV2",
+    "disable_web_page_preview": true
+  }
+}

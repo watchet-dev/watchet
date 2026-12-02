@@ -2,6 +2,7 @@
 package app
 
 import (
+	"context"
 	"encoding/hex"
 	"errors"
 	"flag"
@@ -17,6 +18,7 @@ import (
 	"sync"
 
 	"github.com/watchet-dev/watchet/internal/clock"
+	"github.com/watchet-dev/watchet/internal/hub/notify/telegram"
 	settingsapi "github.com/watchet-dev/watchet/internal/hub/settings/api"
 	"github.com/watchet-dev/watchet/internal/redact"
 )
@@ -30,8 +32,11 @@ type Config struct {
 	Dev                                  bool
 	MetricsToken, HeartbeatURL           string
 	MinFreeMB                            uint64
+	TelegramAPIURL                       string
 	GOMEMLIMIT, GOGC                     string
 	Source                               map[string]string
+	// NetDial replaces the netcheck dialer; tests set it, LoadConfig never does.
+	NetDial func(ctx context.Context, network, address string) (net.Conn, error)
 }
 
 type configKey struct{ env, flag, value string }
@@ -50,6 +55,7 @@ var configKeys = []configKey{
 	{"WATCHET_METRICS_TOKEN", "", ""},
 	{"WATCHET_HEARTBEAT_URL", "", ""},
 	{"WATCHET_MIN_FREE_MB", "", "512"},
+	{"WATCHET_TELEGRAM_API_URL", "", ""},
 	{"GOMEMLIMIT", "", "80MiB"},
 	{"GOGC", "", "50"},
 }
@@ -140,6 +146,9 @@ func LoadConfig(args []string, env func(string) (string, bool)) (Config, error) 
 	cfg.MinFreeMB, err = strconv.ParseUint(values["WATCHET_MIN_FREE_MB"], 10, 64)
 	if err != nil || cfg.MinFreeMB > 1048576 {
 		return invalid("WATCHET_MIN_FREE_MB", "expected an integer from 0 to 1048576")
+	}
+	if cfg.TelegramAPIURL, err = telegram.NormalizeAPIURL(values["WATCHET_TELEGRAM_API_URL"]); err != nil {
+		return invalid("WATCHET_TELEGRAM_API_URL", "expected an absolute HTTPS URL, or HTTP on a loopback host")
 	}
 	cfg.GOMEMLIMIT, cfg.GOGC = values["GOMEMLIMIT"], values["GOGC"]
 	return cfg, nil
@@ -320,7 +329,7 @@ func (c Config) logEffective(log *slog.Logger, environ []string) {
 		"log_level", c.LogLevel, "log_format", c.LogFormat, "trusted_proxies", c.TrustedProxies,
 		"dev", c.Dev, "min_free_mb", c.MinFreeMB, "gomemlimit", c.GOMEMLIMIT, "gogc", c.GOGC,
 		"key_status", setStatus(c.EncryptionKey), "old_keys_status", setStatus(c.EncryptionKeysOld),
-		"metrics_token_status", setStatus(c.MetricsToken), "heartbeat_host", heartbeatHost)
+		"metrics_token_status", setStatus(c.MetricsToken), "heartbeat_host", heartbeatHost, "telegram_api_url", c.TelegramAPIURL)
 }
 
 func setStatus(value string) string {
@@ -352,7 +361,7 @@ func (a *App) systemConfig() []settingsapi.ConfigEntry {
 		"WATCHET_LOG_LEVEL": c.LogLevel, "WATCHET_LOG_FORMAT": c.LogFormat,
 		"WATCHET_TRUSTED_PROXIES": strings.Join(proxies, ","), "WATCHET_DEV": strconv.FormatBool(c.Dev),
 		"WATCHET_METRICS_TOKEN": setStatus(c.MetricsToken), "WATCHET_HEARTBEAT_URL": heartbeatHost,
-		"WATCHET_MIN_FREE_MB": strconv.FormatUint(c.MinFreeMB, 10), "GOMEMLIMIT": c.GOMEMLIMIT, "GOGC": c.GOGC,
+		"WATCHET_MIN_FREE_MB": strconv.FormatUint(c.MinFreeMB, 10), "WATCHET_TELEGRAM_API_URL": c.TelegramAPIURL, "GOMEMLIMIT": c.GOMEMLIMIT, "GOGC": c.GOGC,
 	}
 	entries := make([]settingsapi.ConfigEntry, 0, len(configKeys))
 	for _, key := range configKeys {

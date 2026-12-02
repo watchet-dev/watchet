@@ -15,6 +15,10 @@ IMPLEMENTED := $(strip $(IMPLEMENTED)),S0-WS-,S0-MEM-,S0-INV-,S0-USR-
 IMPLEMENTED := $(IMPLEMENTED),S0-SET-,S0-OBS-,S0-HB-1,S0-HB-2,S0-JOB-6,S0-ARCH-11
 IMPLEMENTED := $(IMPLEMENTED),S0-BAK-,S0-KEY-11,S0-HLT-4,S0-CLI-2,S0-CLI-3,S0-AUD-,S0-MAT-,S0-HTTP-2
 IMPLEMENTED := $(IMPLEMENTED),S0-WEB-,S0-DIST-3,S0-RUN-7
+IMPLEMENTED := $(IMPLEMENTED),S1-DB-,S1-MNT-,S1-ENG-
+IMPLEMENTED := $(IMPLEMENTED),S1-QTA-,S1-API-,S1-MAT-
+IMPLEMENTED := $(IMPLEMENTED),S1-OUT-,S1-TG-
+IMPLEMENTED := $(IMPLEMENTED),S1-EGR-,S1-NET-,S1-DSH-,S1-WIRE-
 PREFIX ?=
 VERIFYING ?= 0
 TAGGED_RESULTS = $(sort $(wildcard dist/test-*.json))
@@ -22,9 +26,11 @@ TRACE_RESULTS = dist/test.json$(foreach result,$(TAGGED_RESULTS),$(comma)$(resul
 comma := ,
 empty :=
 space := $(empty) $(empty)
-TRACE_FLAGS = $(if $(filter 1,$(RELEASE)),-release) $(if $(PREFIX),-prefix '$(PREFIX)',$(if $(filter-out 1,$(VERIFYING)),-required '$(IMPLEMENTED)'))
+TRACE_FLAGS = $(if $(filter 1,$(RELEASE)),-release) $(if $(PREFIX),-prefix '$(PREFIX)',$(if $(filter-out 1,$(VERIFYING)),-required '$(IMPLEMENTED)',-required '$(VERIFY_REQUIRED)'))
+# Stages whose every untagged ID `make verify` enforces; a stage under construction is enforced through IMPLEMENTED.
+VERIFY_REQUIRED := S0-,S1-,$(IMPLEMENTED)
 
-.PHONY: build agents build-all test lint itest proxytest memtest fuzz trace size web run verify build-agent-hub build-failmigration test-agents
+.PHONY: build agents build-all test lint itest proxytest memtest fuzz trace size web run verify build-agent-hub build-alerttest-hub build-failmigration test-agents
 
 build:
 	mkdir -p dist
@@ -42,7 +48,7 @@ lint:
 	$(GO) mod tidy -diff
 	$(GO) mod verify
 	$(GO) tool govulncheck ./...
-	@output=$$($(GO) tool deadcode -test ./...) && { if [ -n "$$output" ]; then echo "$$output"; exit 1; fi; }
+	@output=$$($(GO) tool deadcode -tags alerttest -test ./...) && { if [ -n "$$output" ]; then echo "$$output"; exit 1; fi; }
 
 trace:
 	@if [ ! -f dist/test.json ]; then $(MAKE) test; fi
@@ -80,6 +86,10 @@ build-agent-hub: agents
 	mkdir -p dist
 	CGO_ENABLED=0 $(GO) build -tags agents -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet-agents ./cmd/hub
 
+build-alerttest-hub:
+	mkdir -p dist
+	CGO_ENABLED=0 $(GO) build -tags alerttest -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet-alerttest ./cmd/hub
+
 build-failmigration:
 	mkdir -p dist
 	CGO_ENABLED=0 $(GO) build -tags failmigration -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet-failmigration ./cmd/hub
@@ -87,7 +97,7 @@ build-failmigration:
 test-agents: agents
 	$(call tagged_test,agents,./internal/hub/agentdist)
 
-itest: build build-agent-hub build-failmigration
+itest: build build-agent-hub build-failmigration build-alerttest-hub
 	$(call tagged_test,itest,./test/acceptance,$(ITEST_FLAGS))
 
 memtest: build build-agent-hub

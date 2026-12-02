@@ -8,10 +8,14 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/access"
 	"github.com/watchet-dev/watchet/internal/hub/account"
 	"github.com/watchet-dev/watchet/internal/hub/agentdist"
+	alertingapi "github.com/watchet-dev/watchet/internal/hub/alerting/api"
 	"github.com/watchet-dev/watchet/internal/hub/auth"
 	"github.com/watchet-dev/watchet/internal/hub/heartbeat"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
+	"github.com/watchet-dev/watchet/internal/hub/maintenance"
+	notifyapi "github.com/watchet-dev/watchet/internal/hub/notify/api"
+	"github.com/watchet-dev/watchet/internal/hub/notify/telegram"
 	"github.com/watchet-dev/watchet/internal/hub/settings"
 	settingsapi "github.com/watchet-dev/watchet/internal/hub/settings/api"
 	usersapi "github.com/watchet-dev/watchet/internal/hub/users/api"
@@ -22,7 +26,91 @@ import (
 
 // Modules returns Stage 0 modules in registration order.
 func Modules() []Module {
-	return []Module{&healthModule{}, identityModule{}, workspaceModule{}, operationsModule{}, &backupModule{}, servingModule{}}
+	return append([]Module{&healthModule{}, identityModule{}, workspaceModule{}, &platformModule{}, &deliveryModule{}, operationsModule{}, &backupModule{}, servingModule{}}, extraModules...)
+}
+
+var extraModules []Module
+
+// AddModule appends a module to Modules; build-tagged test binaries use it from main.
+func AddModule(m Module) { extraModules = append(extraModules, m) }
+
+// platformModule wires the alert engine and maintenance into the Stage 0 registries.
+type platformModule struct{ a *App }
+
+func (*platformModule) Name() string { return "platform" }
+
+func (m *platformModule) Register(a *App, _ *httpx.Router) error {
+	m.a = a
+	if err := a.Workspaces.OnCreate(a.Alerting.SeedWorkspace); err != nil {
+		return err
+	}
+	if err := a.Workspaces.OnMemberChange(a.Alerting.AdminJoined); err != nil {
+		return err
+	}
+	if err := a.Alerting.RegisterJobs(a.Jobs, a.Health.Snapshot); err != nil {
+		return err
+	}
+	if err := a.Maintenance.RegisterJobs(a.Jobs); err != nil {
+		return err
+	}
+	if err := a.Maintenance.RegisterHealth(a.Health); err != nil {
+		return err
+	}
+	return a.SelfBackup.OnRestore(maintenance.SkipRestored)
+}
+
+func (m *platformModule) Start(ctx context.Context) error {
+	m.a.Maintenance.Start()
+	return m.a.Alerting.Seed(ctx)
+}
+
+func (*platformModule) Stop(context.Context) error { return nil }
+
+// deliveryModule wires egress, netcheck, the notification sender and quotas.
+type deliveryModule struct{ a *App }
+
+func (*deliveryModule) Name() string { return "delivery" }
+
+func (m *deliveryModule) Register(a *App, r *httpx.Router) error {
+	m.a = a
+	tg, err := telegram.New(a.Egress.Hub(), a.Config.TelegramAPIURL)
+	if err != nil {
+		return err
+	}
+	if err := a.Notify.Register(tg); err != nil {
+		return err
+	}
+	if err := a.Egress.RegisterJobs(a.Jobs); err != nil {
+		return err
+	}
+	if err := a.Netcheck.Register(r, a.Access, a.Health, a.Jobs); err != nil {
+		return err
+	}
+	if err := a.Quota.RegisterRoutes(r, a.Access, a.DB); err != nil {
+		return err
+	}
+	alerts := alertingapi.Routes{DB: a.DB, Access: a.Access, Engine: a.Alerting, Clock: a.Clock}
+	if err := alerts.Register(r); err != nil {
+		return err
+	}
+	channels := notifyapi.Routes{DB: a.DB, Access: a.Access, Keys: a.Keys, Sender: a.Notify, Quota: a.Quota, Clock: a.Clock}
+	if err := channels.Register(r); err != nil {
+		return err
+	}
+	return a.Dashboard.RegisterRoutes(r, a.Access)
+}
+
+func (m *deliveryModule) Start(ctx context.Context) error {
+	if err := m.a.Egress.RefreshAddresses(ctx); err != nil {
+		m.a.Log.WarnContext(ctx, "could not resolve the hub's own addresses", "error", err)
+	}
+	return m.a.Notify.Start(ctx)
+}
+
+func (m *deliveryModule) Stop(ctx context.Context) error {
+	err := m.a.Notify.Stop(ctx)
+	m.a.Egress.CloseIdleConnections()
+	return err
 }
 
 type identityModule struct{}
@@ -105,8 +193,11 @@ func (operationsModule) Register(a *App, r *httpx.Router) error {
 		Options: settingsapi.Options{
 			Started: a.Started, DataDir: a.Config.DataDir, Config: a.systemConfig,
 			PublicLocked: publicLocked, MachineLocked: machineLocked,
-			Normalize:  func(raw string) (string, error) { return NormalizeOrigin(raw, a.Config.Dev) },
-			SetOrigins: func(public, machine string) { a.runtimeOrigins.Store(&origins{public: public, machine: machine}) },
+			Normalize: func(raw string) (string, error) { return NormalizeOrigin(raw, a.Config.Dev) },
+			SetOrigins: func(public, machine string) {
+				a.runtimeOrigins.Store(&origins{public: public, machine: machine})
+				a.Egress.OriginsChanged(func(err error) { a.Log.Warn("could not refresh hub addresses", "error", err) })
+			},
 			EffectiveOrigins: func(s settings.Settings) (string, string) {
 				public, machine := s.PublicURL, s.MachineURL
 				if publicLocked && a.Config.PublicURL != "" {

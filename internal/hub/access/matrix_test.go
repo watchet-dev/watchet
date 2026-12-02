@@ -4,14 +4,17 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/hub/access"
+	"github.com/watchet-dev/watchet/internal/hub/alerting"
 	"github.com/watchet-dev/watchet/internal/hub/app"
 	"github.com/watchet-dev/watchet/internal/hub/apptest"
+	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 )
 
@@ -27,7 +30,23 @@ func (m *matrixProbes) Register(a *app.App, r *httpx.Router) error {
 	ws := r.Workspace("/api/watchet/w/{ws}")
 	ws.Handle("GET /t-member", access.Member, matrixOK)
 	ws.Handle("POST /t-dev", access.Developer, matrixOK)
-	return nil
+	if err := a.Alerting.RegisterSource("matrix", matrixSource{}); err != nil {
+		return err
+	}
+	if err := a.Alerting.RegisterKind(alerting.KindSpec{Name: "matrix_down", SourceType: "matrix", Severity: alerting.Warning, DefaultOn: true}); err != nil {
+		return err
+	}
+	return a.Alerting.RegisterKind(alerting.KindSpec{Name: "matrix_hub", SourceType: "hub", Severity: alerting.Warning, HubLevel: true})
+}
+
+// matrixSource accepts every target so that rule creation can succeed for the allowed actor.
+type matrixSource struct{}
+
+func (matrixSource) Channels(context.Context, string) ([]string, error)    { return nil, nil }
+func (matrixSource) MutedUntil(context.Context, string) (time.Time, error) { return time.Time{}, nil }
+
+func (matrixSource) Exists(context.Context, db.Querier, string, string) (bool, error) {
+	return true, nil
 }
 func (*matrixProbes) Start(context.Context) error           { return nil }
 func (*matrixProbes) Stop(context.Context) error            { return nil }
@@ -71,7 +90,13 @@ var (
 	adminRow     = [6]int{401, 403, 403, 403, 200, 401}
 	memberRow    = [6]int{401, 404, 200, 200, 200, 401}
 	developerRow = [6]int{401, 404, 403, 200, 200, 401}
+	// Stage 1 workspace alerting routes use the Member and Developer policies: a hub admin who is not a member
+	// gets 403.
+	wsReadRow = [6]int{401, 404, 200, 200, 403, 401}
 )
+
+func wsWriteRow(status int) [6]int { return [6]int{401, 404, 403, status, 403, 401} }
+func hubRow(status int) [6]int     { return [6]int{401, 403, 403, 403, status, 401} }
 
 var matrix = []matrixRow{
 	{"GET /api/watchet/health", publicRow, ""},
@@ -112,6 +137,40 @@ var matrix = []matrixRow{
 	{"GET /api/watchet/self-backups", adminRow, ""},
 	{"POST /api/watchet/self-backups", [6]int{401, 403, 403, 403, 201, 401}, ""},
 	{"GET /api/watchet/system", adminRow, ""},
+	{"GET /api/watchet/workspaces/{id}/limits", adminRow, ""},
+	{"PATCH /api/watchet/workspaces/{id}/limits", adminRow, "workspace.limits"},
+	{"GET /api/watchet/hub/netcheck", adminRow, ""},
+	{"GET /api/watchet/w/{ws}/channels", wsReadRow, ""},
+	{"POST /api/watchet/w/{ws}/channels", wsWriteRow(201), ""},
+	{"GET /api/watchet/w/{ws}/channels/{id}", wsReadRow, ""},
+	{"PATCH /api/watchet/w/{ws}/channels/{id}", wsWriteRow(200), ""},
+	{"DELETE /api/watchet/w/{ws}/channels/{id}", wsWriteRow(204), ""},
+	{"POST /api/watchet/w/{ws}/channels/{id}/test", wsWriteRow(200), ""},
+	{"GET /api/watchet/w/{ws}/alert-rules", wsReadRow, ""},
+	{"POST /api/watchet/w/{ws}/alert-rules", wsWriteRow(201), ""},
+	{"GET /api/watchet/w/{ws}/alert-rules/{id}", wsReadRow, ""},
+	{"PATCH /api/watchet/w/{ws}/alert-rules/{id}", wsWriteRow(200), ""},
+	{"DELETE /api/watchet/w/{ws}/alert-rules/{id}", wsWriteRow(204), ""},
+	{"GET /api/watchet/w/{ws}/incidents", wsReadRow, ""},
+	{"GET /api/watchet/w/{ws}/incidents/{id}", wsReadRow, ""},
+	{"POST /api/watchet/w/{ws}/incidents/{id}/ack", wsWriteRow(200), ""},
+	{"GET /api/watchet/w/{ws}/notifications", wsReadRow, ""},
+	{"GET /api/watchet/w/{ws}/dashboard/summary", wsReadRow, ""},
+	{"GET /api/watchet/hub/channels", adminRow, ""},
+	{"POST /api/watchet/hub/channels", hubRow(201), ""},
+	{"GET /api/watchet/hub/channels/{id}", adminRow, ""},
+	{"PATCH /api/watchet/hub/channels/{id}", adminRow, ""},
+	{"DELETE /api/watchet/hub/channels/{id}", hubRow(204), ""},
+	{"POST /api/watchet/hub/channels/{id}/test", adminRow, ""},
+	{"GET /api/watchet/hub/alert-rules", adminRow, ""},
+	{"POST /api/watchet/hub/alert-rules", hubRow(201), ""},
+	{"GET /api/watchet/hub/alert-rules/{id}", adminRow, ""},
+	{"PATCH /api/watchet/hub/alert-rules/{id}", adminRow, ""},
+	{"DELETE /api/watchet/hub/alert-rules/{id}", hubRow(204), ""},
+	{"GET /api/watchet/hub/incidents", adminRow, ""},
+	{"GET /api/watchet/hub/incidents/{id}", adminRow, ""},
+	{"POST /api/watchet/hub/incidents/{id}/ack", adminRow, ""},
+	{"GET /api/watchet/hub/notifications", adminRow, ""},
 	{"GET /api/watchet/self/metrics", [6]int{401, 401, 401, 401, 401, 200}, ""},
 	{"GET /dl/agent/{arch}", [6]int{404, 404, 404, 404, 404, 404}, ""},
 	{"GET /{path...}", publicRow, ""},
@@ -153,6 +212,14 @@ func newMatrixFixture(t *testing.T) matrixFixture {
 		"WATCHET_PUBLIC_URL":  "",
 	}))
 	s := h.Seed()
+	h.Exec(t, `INSERT INTO notification_channels (id, workspace_id, name, type, config, created, updated) VALUES
+		('mx-ch-w', ?, 'Channel', 'telegram', 'sealed', 0, 0), ('mx-ch-h', NULL, 'Channel', 'telegram', 'sealed', 0, 0)`, s.W.ID)
+	h.Exec(t, `INSERT INTO alert_rules (id, workspace_id, name, kind, target_type, target_id, created, updated) VALUES
+		('mx-rule-w', ?, 'Rule', 'matrix_down', 'matrix', 'fixture', 0, 0), ('mx-rule-h', NULL, 'Rule', 'hub_health', 'hub', 'hub', 0, 0)`, s.W.ID)
+	h.Exec(t, `INSERT INTO incidents (id, workspace_id, source_type, source_id, kind, severity, state, dedupe_key, url,
+		started_ms, last_seen_ms, created, updated) VALUES
+		('mx-inc-w', ?, 'matrix', 'fixture', 'matrix_down', 'warning', 'open', 'mx-w', '/w/fixture', 0, 0, 0, 0),
+		('mx-inc-h', NULL, 'hub', 'hub', 'hub_health', 'critical', 'open', 'mx-h', '/admin/system', 0, 0, 0, 0)`, s.W.ID)
 	return matrixFixture{t, h, s, []*apptest.Client{h.Anon(), s.Other, s.Obs, s.Dev, s.Adm, s.Mach}}
 }
 
@@ -228,6 +295,36 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 		body = map[string]string{"name": "New Workspace", "slug": "new-workspace"}
 	case "PATCH /api/watchet/workspaces/{id}":
 		body = map[string]string{"name": "Renamed Workspace"}
+	case "POST /api/watchet/w/{ws}/channels", "POST /api/watchet/hub/channels":
+		body = map[string]any{"name": "New", "type": "telegram", "config": map[string]any{
+			"bot_token": "123456:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij", "chat_id": -100123,
+		}}
+	case "GET /api/watchet/w/{ws}/channels/{id}", "DELETE /api/watchet/w/{ws}/channels/{id}", "POST /api/watchet/w/{ws}/channels/{id}/test":
+		id = "mx-ch-w"
+	case "PATCH /api/watchet/w/{ws}/channels/{id}":
+		id, body = "mx-ch-w", map[string]string{"name": "Renamed"}
+	case "GET /api/watchet/hub/channels/{id}", "DELETE /api/watchet/hub/channels/{id}", "POST /api/watchet/hub/channels/{id}/test":
+		id = "mx-ch-h"
+	case "PATCH /api/watchet/hub/channels/{id}":
+		id, body = "mx-ch-h", map[string]string{"name": "Renamed"}
+	case "POST /api/watchet/w/{ws}/alert-rules":
+		body = map[string]string{"name": "Override", "kind": "matrix_down", "target_type": "matrix", "target_id": "new"}
+	case "POST /api/watchet/hub/alert-rules":
+		body = map[string]string{"name": "Override", "kind": "matrix_hub", "target_type": "hub", "target_id": "hub"}
+	case "GET /api/watchet/w/{ws}/alert-rules/{id}", "DELETE /api/watchet/w/{ws}/alert-rules/{id}":
+		id = "mx-rule-w"
+	case "PATCH /api/watchet/w/{ws}/alert-rules/{id}":
+		id, body = "mx-rule-w", map[string]int{"repeat_s": 600}
+	case "GET /api/watchet/hub/alert-rules/{id}", "DELETE /api/watchet/hub/alert-rules/{id}":
+		id = "mx-rule-h"
+	case "PATCH /api/watchet/hub/alert-rules/{id}":
+		id, body = "mx-rule-h", map[string]int{"repeat_s": 600}
+	case "GET /api/watchet/w/{ws}/incidents/{id}", "POST /api/watchet/w/{ws}/incidents/{id}/ack":
+		id = "mx-inc-w"
+	case "GET /api/watchet/hub/incidents/{id}", "POST /api/watchet/hub/incidents/{id}/ack":
+		id = "mx-inc-h"
+	case "PATCH /api/watchet/workspaces/{id}/limits":
+		body = map[string]any{"limits": map[string]int{"channels": 5}}
 	case "PATCH /api/watchet/w/{ws}/members/{userId}":
 		body, target = map[string]string{"role": "developer"}, w.ID+":"+userID
 	case "DELETE /api/watchet/w/{ws}/members/{userId}":
@@ -418,5 +515,39 @@ func TestS0_MAT_5_ConfirmationMatrix(t *testing.T) {
 			}
 			f.want(send(valid), 403, "confirm_invalid")
 		})
+	}
+}
+
+// TestS1_MAT_1_AlertingRowsFollowTheSpec checks that every Stage 1 route has the row class of the Stage 1 matrix;
+// TestS0_MAT_1..3 exercise those rows against the running hub.
+func TestS1_MAT_1_AlertingRowsFollowTheSpec(t *testing.T) {
+	t.Parallel()
+	stage1 := []string{"/channels", "/alert-rules", "/incidents", "/notifications", "/dashboard/", "/limits", "/hub/netcheck"}
+	seen := 0
+	for _, row := range matrix {
+		if !slices.ContainsFunc(stage1, func(part string) bool { return strings.Contains(row.pattern, part) }) {
+			continue
+		}
+		seen++
+		method, _, _ := strings.Cut(row.pattern, " ")
+		success := row.expect[3]
+		if !strings.Contains(row.pattern, "{ws}") {
+			success = row.expect[4]
+		}
+		var want [6]int
+		switch {
+		case !strings.Contains(row.pattern, "{ws}"):
+			want = hubRow(success)
+		case method == http.MethodGet:
+			want = wsReadRow
+		default:
+			want = wsWriteRow(success)
+		}
+		if row.expect != want || success < 200 || success > 299 {
+			t.Errorf("%s: row %v, want %v", row.pattern, row.expect, want)
+		}
+	}
+	if seen != 34 {
+		t.Errorf("Stage 1 routes in the matrix = %d, want 34 (routes 44–77)", seen)
 	}
 }

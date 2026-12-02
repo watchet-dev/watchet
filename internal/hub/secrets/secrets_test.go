@@ -301,6 +301,10 @@ func TestS0_KEY_11_ReencryptIntegerIDs(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// A field whose table is absent, as in a backup from an older schema, is skipped.
+	if err := rotated.RegisterField("absent", "secret"); err != nil {
+		t.Fatal(err)
+	}
 	const n = 600 // more than one 500-row page
 	if err := d.Write(ctx, func(tx *db.Tx) error {
 		if _, err := tx.ExecContext(tx.Context(), "CREATE TABLE numbered (id INTEGER PRIMARY KEY, secret TEXT NOT NULL DEFAULT '') STRICT"); err != nil {
@@ -327,6 +331,10 @@ func TestS0_KEY_11_ReencryptIntegerIDs(t *testing.T) {
 	got, err := rotated.Open("numbered", "secret", strconv.Itoa(n), mustSecret(t, d, n))
 	if err != nil || string(got) != "fixture" {
 		t.Fatalf("resealed value does not open: %v", err)
+	}
+	used, err := rotated.UsedKeys(ctx, d.Reader())
+	if err != nil || len(used) != 1 || used[0].Table != "numbered" || used[0].Rows != n {
+		t.Fatalf("used keys = %+v, %v", used, err)
 	}
 }
 

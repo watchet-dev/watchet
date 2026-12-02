@@ -1,0 +1,128 @@
+package dashboard_test
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"testing"
+	"time"
+
+	"github.com/watchet-dev/watchet/internal/clock"
+	"github.com/watchet-dev/watchet/internal/hub/app"
+	"github.com/watchet-dev/watchet/internal/hub/apptest"
+	"github.com/watchet-dev/watchet/internal/hub/dashboard"
+	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/httpx"
+)
+
+type keys struct{}
+
+func (keys) Name() string                { return "dashboard-keys" }
+func (keys) Start(context.Context) error { return nil }
+func (keys) Stop(context.Context) error  { return nil }
+func (keys) Register(a *app.App, _ *httpx.Router) error {
+	return errors.Join(
+		a.Dashboard.Register("sites", func(context.Context, string) (any, error) { return map[string]int{"up": 3}, nil }),
+		a.Dashboard.Register("broken", func(context.Context, string) (any, error) { return nil, errors.New("fixture failure") }),
+		a.Dashboard.Register("slow", func(ctx context.Context, _ string) (any, error) { <-ctx.Done(); return "late", nil }),
+	)
+}
+
+func TestS1_DSH_1_KeyRegistration(t *testing.T) {
+	t.Parallel()
+	r := dashboard.New(nil, clock.NewFake(time.Unix(0, 0)), nil, nil, nil)
+	ok := func(context.Context, string) (any, error) { return nil, nil }
+	if err := r.Register("sites", ok); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"", "Sites", "1x", "sites", "problems", "recent", "notices", "workspace", "a234567890123456789012345678901234"} {
+		if err := r.Register(key, ok); err == nil {
+			t.Errorf("key %q was accepted", key)
+		}
+	}
+	r.Freeze()
+	if err := r.Register("later", ok); err == nil {
+		t.Error("registration after freeze was accepted")
+	}
+}
+
+type summary struct {
+	Problems []struct {
+		Kind, Severity string
+		StartedMS      int64 `json:"started_ms"`
+	} `json:"problems"`
+	Recent  []struct{ Event string } `json:"recent"`
+	Notices []struct {
+		Kind   string
+		Reason string
+	} `json:"notices"`
+	Workspace struct {
+		AllowPrivateTargets bool           `json:"allow_private_targets"`
+		Limits              map[string]int `json:"limits"`
+	} `json:"workspace"`
+	Sites  map[string]int `json:"sites"`
+	Broken *string        `json:"broken"`
+	Slow   *string        `json:"slow"`
+}
+
+func TestS1_DSH_2_S1_DSH_3_S1_DSH_4_Summary(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithTestSource(), apptest.WithModules(keys{}))
+	s := h.Seed()
+	base := "/api/watchet/w/" + s.W.Slug
+	open := func(src, severity string) {
+		t.Helper()
+		body := map[string]any{"source_id": src, "name": src, "kind": "test_down", "severity": severity, "reason": "down"}
+		if res := s.Dev.Do(http.MethodPost, base+"/t-alert/open", body); res.Status() != http.StatusOK {
+			t.Fatalf("open: %d", res.Status())
+		}
+		h.Clock().Advance(time.Second)
+	}
+	open("a", "warning")
+	open("b", "critical")
+	open("c", "warning")
+	notice := map[string]any{"source_id": "n", "name": "n", "kind": "test_notice", "severity": "info", "reason": "admin joined"}
+	if res := s.Dev.Do(http.MethodPost, base+"/t-alert/notify", notice); res.Status() != http.StatusOK {
+		t.Fatalf("notify: %d", res.Status())
+	}
+	h.Exec(t, `INSERT INTO notifications_log (id, workspace_id, event, state, title, body, created, updated)
+		VALUES (?, ?, 'test', 'failed', 'Fixture', '{}', ?, 0)`, db.NewID(h.Clock()), s.W.ID, h.Clock().Now().UnixMilli())
+
+	done := make(chan *apptest.Response, 1)
+	go func() { done <- s.Obs.Do(http.MethodGet, base+"/dashboard/summary", nil) }()
+	var res *apptest.Response
+	for res == nil {
+		select {
+		case res = <-done:
+		case <-time.After(20 * time.Millisecond):
+			h.Clock().Advance(500 * time.Millisecond)
+		}
+	}
+	if res.Status() != http.StatusOK {
+		t.Fatalf("summary: %d %s", res.Status(), res.Body())
+	}
+	var got summary
+	res.Decode(&got)
+	if len(got.Problems) != 3 || got.Problems[0].Severity != "critical" ||
+		got.Problems[1].StartedMS < got.Problems[2].StartedMS {
+		t.Fatalf("problems = %+v", got.Problems)
+	}
+	if len(got.Recent) != 1 || got.Recent[0].Event != "test" {
+		t.Fatalf("recent = %+v", got.Recent)
+	}
+	if len(got.Notices) != 1 || got.Notices[0].Kind != "test_notice" || got.Notices[0].Reason != "admin joined" {
+		t.Fatalf("notices = %+v", got.Notices)
+	}
+	if got.Workspace.AllowPrivateTargets || got.Workspace.Limits["channels"] != 10 {
+		t.Fatalf("workspace = %+v", got.Workspace)
+	}
+	if got.Sites["up"] != 3 || got.Broken != nil || got.Slow != nil {
+		t.Fatalf("keys: sites=%v broken=%v slow=%v", got.Sites, got.Broken, got.Slow)
+	}
+	if !res.Contains(`"broken":null`) || !res.Contains(`"slow":null`) {
+		t.Fatalf("failed keys are not null: %s", res.Body())
+	}
+	if res := s.Adm.Do(http.MethodGet, base+"/dashboard/summary", nil); res.Status() != http.StatusForbidden {
+		t.Fatalf("non-member admin got %d", res.Status())
+	}
+}

@@ -9,40 +9,61 @@ import (
 
 // Settings contains the values stored in the global settings row.
 type Settings struct {
-	PublicURL           string `json:"public_url"`
-	MachineURL          string `json:"machine_url"`
-	SelfBackupCron      string `json:"self_backup_cron"`
-	SelfBackupKeep      int    `json:"self_backup_keep"`
-	RetentionRawH       int    `json:"retention_raw_h"`
-	Retention1mD        int    `json:"retention_1m_d"`
-	Retention1hD        int    `json:"retention_1h_d"`
-	RetentionChecksD    int    `json:"retention_checks_d"`
-	RetentionChecks1hD  int    `json:"retention_checks_1h_d"`
-	RetentionIncidentsD int    `json:"retention_incidents_d"`
-	RetentionRunsD      int    `json:"retention_runs_d"`
-	RetentionAuditD     int    `json:"retention_audit_d"`
-	SSLWarnD            int    `json:"ssl_warn_d"`
-	SSLCritD            int    `json:"ssl_crit_d"`
-	DomainWarnD         int    `json:"domain_warn_d"`
-	DomainCritD         int    `json:"domain_crit_d"`
-	KeyCheck            string `json:"-"`
-	Created             int64  `json:"-"`
-	Updated             int64  `json:"updated"`
+	PublicURL               string `json:"public_url"`
+	MachineURL              string `json:"machine_url"`
+	NetcheckTargets         string `json:"netcheck_targets"`
+	SelfBackupCron          string `json:"self_backup_cron"`
+	SelfBackupKeep          int    `json:"self_backup_keep"`
+	RetentionRawH           int    `json:"retention_raw_h"`
+	Retention1mD            int    `json:"retention_1m_d"`
+	Retention1hD            int    `json:"retention_1h_d"`
+	RetentionChecksD        int    `json:"retention_checks_d"`
+	RetentionChecks1hD      int    `json:"retention_checks_1h_d"`
+	RetentionIncidentsD     int    `json:"retention_incidents_d"`
+	RetentionNotificationsD int    `json:"retention_notifications_d"`
+	RetentionRunsD          int    `json:"retention_runs_d"`
+	RetentionAuditD         int    `json:"retention_audit_d"`
+	SSLWarnD                int    `json:"ssl_warn_d"`
+	SSLCritD                int    `json:"ssl_crit_d"`
+	DomainWarnD             int    `json:"domain_warn_d"`
+	DomainCritD             int    `json:"domain_crit_d"`
+	KeyCheck                string `json:"-"`
+	Created                 int64  `json:"-"`
+	Updated                 int64  `json:"updated"`
 }
 
 // Get reads the global settings row.
 func Get(ctx context.Context, q db.Querier) (Settings, error) {
-	var s Settings
-	err := q.QueryRowContext(ctx, `
+	s, err := get(ctx, q, true)
+	if err == nil {
+		return s, nil
+	}
+	version, versionErr := db.MigrationVersion(ctx, q)
+	if versionErr == nil && version < 5 {
+		return get(ctx, q, false)
+	}
+	return Settings{}, err
+}
+
+func get(ctx context.Context, q db.Querier, stage1 bool) (Settings, error) {
+	s := Settings{NetcheckTargets: "1.1.1.1:443,8.8.8.8:443,9.9.9.9:443", RetentionNotificationsD: 90}
+	const columns = `
 		SELECT public_url, machine_url, self_backup_cron, key_check, self_backup_keep,
 		       retention_raw_h, retention_1m_d, retention_1h_d, retention_checks_d, retention_checks_1h_d,
 		       retention_incidents_d, retention_runs_d, retention_audit_d,
-		       ssl_warn_d, ssl_crit_d, domain_warn_d, domain_crit_d, created, updated
-		FROM settings WHERE id = 'global'`).Scan(
+		       ssl_warn_d, ssl_crit_d, domain_warn_d, domain_crit_d, created, updated`
+	query := columns
+	args := []any{
 		&s.PublicURL, &s.MachineURL, &s.SelfBackupCron, &s.KeyCheck, &s.SelfBackupKeep,
 		&s.RetentionRawH, &s.Retention1mD, &s.Retention1hD, &s.RetentionChecksD, &s.RetentionChecks1hD,
 		&s.RetentionIncidentsD, &s.RetentionRunsD, &s.RetentionAuditD,
-		&s.SSLWarnD, &s.SSLCritD, &s.DomainWarnD, &s.DomainCritD, &s.Created, &s.Updated)
+		&s.SSLWarnD, &s.SSLCritD, &s.DomainWarnD, &s.DomainCritD, &s.Created, &s.Updated,
+	}
+	if stage1 {
+		query += ", netcheck_targets, retention_notifications_d"
+		args = append(args, &s.NetcheckTargets, &s.RetentionNotificationsD)
+	}
+	err := q.QueryRowContext(ctx, query+" FROM settings WHERE id = 'global'").Scan(args...)
 	return s, err
 }
 
@@ -54,12 +75,12 @@ func Save(ctx context.Context, tx *db.Tx, s Settings) error {
 		    retention_raw_h = ?, retention_1m_d = ?, retention_1h_d = ?,
 		    retention_checks_d = ?, retention_checks_1h_d = ?, retention_incidents_d = ?,
 		    retention_runs_d = ?, retention_audit_d = ?, ssl_warn_d = ?, ssl_crit_d = ?,
-		    domain_warn_d = ?, domain_crit_d = ?, updated = ?
+		    domain_warn_d = ?, domain_crit_d = ?, netcheck_targets = ?, retention_notifications_d = ?, updated = ?
 		WHERE id = 'global'`,
 		s.PublicURL, s.MachineURL, s.SelfBackupCron, s.SelfBackupKeep,
 		s.RetentionRawH, s.Retention1mD, s.Retention1hD, s.RetentionChecksD, s.RetentionChecks1hD,
 		s.RetentionIncidentsD, s.RetentionRunsD, s.RetentionAuditD, s.SSLWarnD, s.SSLCritD,
-		s.DomainWarnD, s.DomainCritD, tx.Now().UnixMilli())
+		s.DomainWarnD, s.DomainCritD, s.NetcheckTargets, s.RetentionNotificationsD, tx.Now().UnixMilli())
 	return err
 }
 

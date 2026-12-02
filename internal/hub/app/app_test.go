@@ -179,7 +179,11 @@ func TestRestoreHooksRegisterWithoutStartingModules(t *testing.T) {
 		a.modules = append(a.modules, restoreModule{testModule{name: name, events: &events}, &called})
 	}
 	hooks := a.RestoreHooks()
-	for _, hook := range hooks {
+	if len(hooks) < 3 {
+		t.Fatalf("restore hooks = %d, want the platform hook and the two test hooks", len(hooks))
+	}
+	// The platform hook (S1-MNT-6) needs a real transaction; it has its own test in maintenance.
+	for _, hook := range hooks[len(hooks)-2:] {
 		if err := hook(t.Context(), nil, io.Discard); err != nil {
 			t.Fatal(err)
 		}

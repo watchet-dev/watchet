@@ -15,20 +15,23 @@ import (
 
 	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/app"
+	"github.com/watchet-dev/watchet/internal/hub/db"
 )
 
 // Hub owns the test's TLS listener, fake clock and temporary database.
 type Hub struct {
-	t       *testing.T
-	dir     string
-	clock   *clock.Fake
-	server  *httptest.Server
-	app     *app.App
-	appMu   sync.RWMutex
-	logs    logBuffer
-	env     map[string]string
-	modules []app.Module
-	admin   bool
+	t        *testing.T
+	dir      string
+	clock    *clock.Fake
+	server   *httptest.Server
+	app      *app.App
+	appMu    sync.RWMutex
+	logs     logBuffer
+	env      map[string]string
+	modules  []app.Module
+	admin    bool
+	telegram *Telegram
+	net      *fakeNet
 }
 
 type logBuffer struct {
@@ -100,6 +103,9 @@ func (h *Hub) start() {
 	if err != nil {
 		h.t.Fatal(err)
 	}
+	if h.net != nil {
+		config.NetDial = h.net.dial
+	}
 	h.app, err = app.StartInProcess(h.t.Context(), config, h.clock, &h.logs, h.modules...)
 	if err != nil {
 		h.t.Fatal(err)
@@ -169,6 +175,17 @@ func (h *Hub) Read(t *testing.T, query string, args ...any) []map[string]any {
 		t.Fatal(err)
 	}
 	return result
+}
+
+// Exec writes fixture rows through the hub's writer.
+func (h *Hub) Exec(t *testing.T, query string, args ...any) {
+	t.Helper()
+	if err := h.app.DB.Write(t.Context(), func(tx *db.Tx) error {
+		_, err := tx.ExecContext(t.Context(), query, args...)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // Client holds a test browser's independent cookie jar.
@@ -285,4 +302,12 @@ func (r *Response) Decode(v any) {
 	if err := json.Unmarshal(r.data, v); err != nil {
 		r.t.Fatal(err)
 	}
+}
+
+// RunJob runs a registered job once, synchronously, at the fake clock's time.
+func (h *Hub) RunJob(name string) error {
+	h.t.Helper()
+	h.appMu.RLock()
+	defer h.appMu.RUnlock()
+	return h.app.Jobs.RunNow(h.t.Context(), name)
 }

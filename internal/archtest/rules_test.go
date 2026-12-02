@@ -67,6 +67,9 @@ func inspectFile(file string, source *ast.File, report func(string, token.Pos, s
 			dotImports = append(dotImports, pkg)
 		}
 		imports[name] = pkg
+		if !stage1ImportAllowed(path.Dir(file), pkg) {
+			report("S1-WIRE-2", spec.Pos(), pkg)
+		}
 		switch {
 		case !store && (pkg == "database/sql" || pkg == "modernc.org/sqlite" || pkg == "github.com/pressly/goose/v3"):
 			report("S0-ARCH-2", spec.Pos(), pkg)
@@ -125,6 +128,13 @@ func inspectFile(file string, source *ast.File, report func(string, token.Pos, s
 			if pkg == "net/http" && name == "Client" && !outboundAllowed(file) {
 				report("S0-ARCH-7", n.Pos(), "http.Client literal")
 			}
+		case *ast.BasicLit:
+			if n.Kind == token.STRING && !stage1AlertTablesAllowed(file) {
+				s, _ := strconv.Unquote(n.Value)
+				if alertTableSQL.MatchString(s) {
+					report("S1-DB-4", n.Pos(), "incident or notification SQL outside its owning packages")
+				}
+			}
 		case *ast.CallExpr:
 			if !store && len(n.Args) > 0 {
 				var name string
@@ -174,7 +184,38 @@ func muxReceiver(expr ast.Expr, isType func(ast.Expr) bool, names func(ast.Expr)
 }
 
 func outboundAllowed(file string) bool {
-	return within(file, "internal/hub/heartbeat") || within(file, "internal/hub/cli")
+	return within(file, "internal/hub/heartbeat") || within(file, "internal/hub/cli") || within(file, "internal/hub/egress")
+}
+
+var stage1Deps = map[string][]string{
+	"alerting": {}, "egress": {}, "quota": {},
+	"netcheck":    {"egress"},
+	"notify":      {"alerting", "egress", "netcheck"},
+	"maintenance": {"alerting", "quota"},
+	"dashboard":   {"alerting", "quota"},
+}
+
+func stage1ImportAllowed(dir, imported string) bool {
+	deps, stage1 := stage1Deps[strings.TrimPrefix(dir, "internal/hub/")]
+	if !stage1 {
+		return true
+	}
+	if dir == "internal/hub/alerting" && imported == "net/http" {
+		return false
+	}
+	const prefix = "github.com/watchet-dev/watchet/internal/hub/"
+	if !strings.HasPrefix(imported, prefix) {
+		return true
+	}
+	pkg, _, _ := strings.Cut(strings.TrimPrefix(imported, prefix), "/")
+	_, isStage1 := stage1Deps[pkg]
+	return pkg != "app" && (!isStage1 || slices.Contains(deps, pkg))
+}
+
+var alertTableSQL = regexp.MustCompile("(?i)\\b(?:from|join|into|update|table)\\s+[`\"\\[]?(?:incidents|notifications_log)\\b")
+
+func stage1AlertTablesAllowed(file string) bool {
+	return within(file, "internal/hub/alerting") || within(file, "internal/hub/notify") || within(file, "internal/hub/maintenance")
 }
 
 func restricted(file, pkg, name string) string {

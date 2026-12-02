@@ -18,11 +18,18 @@ import (
 
 	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/access"
+	"github.com/watchet-dev/watchet/internal/hub/alerting"
 	"github.com/watchet-dev/watchet/internal/hub/auth"
+	"github.com/watchet-dev/watchet/internal/hub/dashboard"
 	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/egress"
 	"github.com/watchet-dev/watchet/internal/hub/health"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
+	"github.com/watchet-dev/watchet/internal/hub/maintenance"
+	"github.com/watchet-dev/watchet/internal/hub/netcheck"
+	"github.com/watchet-dev/watchet/internal/hub/notify"
+	"github.com/watchet-dev/watchet/internal/hub/quota"
 	"github.com/watchet-dev/watchet/internal/hub/secrets"
 	"github.com/watchet-dev/watchet/internal/hub/selfbackup"
 	"github.com/watchet-dev/watchet/internal/hub/settings"
@@ -33,19 +40,26 @@ import (
 
 // App holds the hub's shared services.
 type App struct {
-	Config     Config
-	Clock      clock.Clock
-	Log        *slog.Logger
-	DB         *db.DB
-	Keys       *secrets.Keyring
-	Jobs       *jobs.Runner
-	Health     *health.Registry
-	Auth       *auth.Service
-	Access     *access.Service
-	Workspaces *workspaces.Service
-	SelfBackup *selfbackup.Service
-	Router     *httpx.Router
-	Started    time.Time
+	Config      Config
+	Clock       clock.Clock
+	Log         *slog.Logger
+	DB          *db.DB
+	Keys        *secrets.Keyring
+	Jobs        *jobs.Runner
+	Health      *health.Registry
+	Auth        *auth.Service
+	Access      *access.Service
+	Workspaces  *workspaces.Service
+	SelfBackup  *selfbackup.Service
+	Egress      *egress.Service
+	Netcheck    *netcheck.Service
+	Alerting    *alerting.Engine
+	Notify      *notify.Sender
+	Maintenance *maintenance.Service
+	Quota       *quota.Service
+	Dashboard   *dashboard.Registry
+	Router      *httpx.Router
+	Started     time.Time
 
 	modules            []Module
 	startedModules     []Module
@@ -84,6 +98,21 @@ func (a *App) registerModules(modules []Module) error {
 	}
 	if a.Health != nil {
 		a.Health.Freeze()
+	}
+	if a.Alerting != nil {
+		a.Alerting.Freeze()
+	}
+	if a.Notify != nil {
+		a.Notify.Freeze()
+	}
+	if a.Maintenance != nil {
+		a.Maintenance.Freeze()
+	}
+	if a.Quota != nil {
+		a.Quota.Freeze()
+	}
+	if a.Dashboard != nil {
+		a.Dashboard.Freeze()
 	}
 	if a.Jobs != nil {
 		a.Jobs.Freeze()
@@ -218,7 +247,8 @@ func (a *App) start(ctx, background context.Context, environ []string, modules [
 	return nil
 }
 
-// NewForRestore prepares module registries without opening the database or starting services.
+// NewForRestore prepares module registries without opening the database or starting services. The keyring
+// must already carry the encrypted fields (RegisterSecrets).
 func NewForRestore(cfg Config, keys *secrets.Keyring, c clock.Clock, out io.Writer) *App {
 	a := newApp(cfg, c, out)
 	a.Keys = keys
@@ -235,6 +265,12 @@ func (a *App) RestoreHooks() []selfbackup.RestoreHook {
 		}
 	}
 	return a.SelfBackup.RestoreHooks()
+}
+
+// RegisterSecrets declares every encrypted field on a keyring. Serve, restore and the key CLI share it, so key
+// status, re-encryption and backup manifests see the same fields.
+func RegisterSecrets(keys *secrets.Keyring) error {
+	return notify.RegisterSecrets(keys)
 }
 
 func (a *App) initRegistries() {
@@ -254,6 +290,24 @@ func (a *App) initRegistries() {
 	})
 	a.Jobs = jobs.NewRunner(a.Clock, a.Log)
 	a.Health = health.New(a.Clock, a.DB, version.Version)
+	a.Egress = egress.New(func(ctx context.Context, workspaceID string) (bool, error) {
+		return quota.AllowPrivateTargets(ctx, a.DB.Reader(), workspaceID)
+	}, a.origins)
+	dial := netcheck.DialContextFunc(a.Egress.HubDialContext)
+	if a.Config.NetDial != nil {
+		dial = a.Config.NetDial
+	}
+	a.Netcheck = netcheck.New(a.Clock, func(ctx context.Context) ([]string, error) {
+		values, err := settings.Get(ctx, a.DB.Reader())
+		return settings.NetcheckTargetList(values.NetcheckTargets), err
+	}, dial)
+	a.Alerting = alerting.New(a.DB, a.Clock, a.Log, func() string { public, _ := a.origins(); return public })
+	a.Notify = notify.New(a.DB, a.Keys, a.Clock, a.Log, notify.Network{Online: a.Netcheck.Online, OnOnline: a.Netcheck.OnChange})
+	a.Alerting.SetWake(a.Notify.Wake)
+	a.Alerting.SetNotifierLookup(a.Notify.SendDirect)
+	a.Maintenance = maintenance.New(a.DB, a.Clock, a.Log)
+	a.Quota = quota.New(a.Clock, a.Egress.Invalidate)
+	a.Dashboard = dashboard.New(a.DB, a.Clock, a.Log, a.Alerting, a.Quota)
 }
 
 func (a *App) open(ctx context.Context) error {
@@ -275,6 +329,9 @@ func (a *App) open(ctx context.Context) error {
 	}
 	keys, err := secrets.Load(a.Config.DataDir, a.Config.EncryptionKey, a.Config.EncryptionKeysOld, existing.KeyCheck, a.Log)
 	if err != nil {
+		return err
+	}
+	if err := RegisterSecrets(keys); err != nil {
 		return err
 	}
 	if err := keys.Verify(existing.KeyCheck); err != nil {
