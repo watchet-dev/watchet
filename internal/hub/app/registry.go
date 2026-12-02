@@ -8,11 +8,13 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/access"
 	"github.com/watchet-dev/watchet/internal/hub/account"
 	"github.com/watchet-dev/watchet/internal/hub/agentdist"
+	alertingapi "github.com/watchet-dev/watchet/internal/hub/alerting/api"
 	"github.com/watchet-dev/watchet/internal/hub/auth"
 	"github.com/watchet-dev/watchet/internal/hub/heartbeat"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
 	"github.com/watchet-dev/watchet/internal/hub/maintenance"
+	notifyapi "github.com/watchet-dev/watchet/internal/hub/notify/api"
 	"github.com/watchet-dev/watchet/internal/hub/notify/telegram"
 	"github.com/watchet-dev/watchet/internal/hub/settings"
 	settingsapi "github.com/watchet-dev/watchet/internal/hub/settings/api"
@@ -84,7 +86,15 @@ func (m *deliveryModule) Register(a *App, r *httpx.Router) error {
 	if err := a.Netcheck.Register(r, a.Access, a.Health, a.Jobs); err != nil {
 		return err
 	}
-	return a.Quota.RegisterRoutes(r, a.Access, a.DB)
+	if err := a.Quota.RegisterRoutes(r, a.Access, a.DB); err != nil {
+		return err
+	}
+	alerts := alertingapi.Routes{DB: a.DB, Access: a.Access, Engine: a.Alerting, Clock: a.Clock}
+	if err := alerts.Register(r); err != nil {
+		return err
+	}
+	channels := notifyapi.Routes{DB: a.DB, Access: a.Access, Keys: a.Keys, Sender: a.Notify, Quota: a.Quota, Clock: a.Clock}
+	return channels.Register(r)
 }
 
 func (m *deliveryModule) Start(ctx context.Context) error {

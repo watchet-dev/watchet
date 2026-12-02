@@ -15,6 +15,7 @@ import (
 
 	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/app"
+	"github.com/watchet-dev/watchet/internal/hub/db"
 )
 
 // Hub owns the test's TLS listener, fake clock and temporary database.
@@ -174,6 +175,17 @@ func (h *Hub) Read(t *testing.T, query string, args ...any) []map[string]any {
 		t.Fatal(err)
 	}
 	return result
+}
+
+// Exec writes fixture rows through the hub's writer.
+func (h *Hub) Exec(t *testing.T, query string, args ...any) {
+	t.Helper()
+	if err := h.app.DB.Write(t.Context(), func(tx *db.Tx) error {
+		_, err := tx.ExecContext(t.Context(), query, args...)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // Client holds a test browser's independent cookie jar.
