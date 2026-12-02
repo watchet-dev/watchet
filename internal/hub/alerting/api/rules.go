@@ -2,8 +2,6 @@ package api
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"math"
 	"net/http"
 	"slices"
@@ -47,35 +45,6 @@ func (a *Routes) scanRule(row interface{ Scan(...any) error }) (Rule, error) {
 	return r, nil
 }
 
-func (a *Routes) withChannels(ctx context.Context, q db.Querier, r *Rule) error {
-	rows, err := q.QueryContext(ctx, "SELECT channel_id FROM alert_rule_channels WHERE rule_id = ? ORDER BY channel_id", r.ID)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	r.ChannelIDs = []string{}
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return err
-		}
-		r.ChannelIDs = append(r.ChannelIDs, id)
-	}
-	return rows.Err()
-}
-
-func (a *Routes) readRule(ctx context.Context, q db.Querier, s scope, id string) (Rule, error) {
-	r, err := a.scanRule(q.QueryRowContext(ctx, `SELECT `+ruleColumns+` FROM alert_rules
-		WHERE workspace_id IS ? AND id = ?`, s.id, id))
-	if errors.Is(err, sql.ErrNoRows) {
-		return r, db.ErrNotFound
-	}
-	if err != nil {
-		return r, err
-	}
-	return r, a.withChannels(ctx, q, &r)
-}
-
 func (a *Routes) listRules(w http.ResponseWriter, r *http.Request) error {
 	page, err := httpx.ParsePage(r)
 	if err != nil {
@@ -101,23 +70,6 @@ func (a *Routes) listRules(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	return httpx.WritePage(w, page, items, func(r Rule) []any { return []any{r.Created, r.ID} })
-}
-
-func (a *Routes) queryRules(ctx context.Context, q db.Querier, where string, args ...any) ([]Rule, error) {
-	rows, err := q.QueryContext(ctx, `SELECT `+ruleColumns+` FROM alert_rules `+where, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []Rule
-	for rows.Next() {
-		rule, err := a.scanRule(rows)
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, rule)
-	}
-	return items, rows.Err()
 }
 
 func (a *Routes) getRule(w http.ResponseWriter, r *http.Request) error {
@@ -188,32 +140,6 @@ type ruleMeta struct {
 	TargetID   string `json:"target_id"`
 }
 
-// checkChannels requires every channel to belong to the rule's scope; any other id is not found.
-func checkChannels(ctx context.Context, q db.Querier, s scope, ids []string) error {
-	for _, id := range ids {
-		var n int
-		if err := q.QueryRowContext(ctx, "SELECT count(*) FROM notification_channels WHERE workspace_id IS ? AND id = ?", s.id, id).Scan(&n); err != nil {
-			return err
-		}
-		if n == 0 {
-			return db.ErrNotFound
-		}
-	}
-	return nil
-}
-
-func setChannels(ctx context.Context, tx *db.Tx, ruleID string, ids []string) error {
-	if _, err := tx.ExecContext(ctx, "DELETE FROM alert_rule_channels WHERE rule_id = ?", ruleID); err != nil {
-		return err
-	}
-	for _, id := range ids {
-		if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO alert_rule_channels (rule_id, channel_id) VALUES (?, ?)", ruleID, id); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 func (a *Routes) createRule(w http.ResponseWriter, r *http.Request) error {
 	b, err := httpx.Decode[createBody](r)
 	if err != nil {
@@ -244,12 +170,11 @@ func (a *Routes) createRule(w http.ResponseWriter, r *http.Request) error {
 		if err := checkChannels(ctx, tx, s, channels); err != nil {
 			return err
 		}
-		var duplicate int
-		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM alert_rules WHERE workspace_id IS ? AND kind = ?
-			AND target_type = ? AND target_id = ?`, s.id, b.Kind, b.TargetType, b.TargetID).Scan(&duplicate); err != nil {
+		duplicate, err := ruleExists(ctx, tx, s, b.Kind, b.TargetType, b.TargetID)
+		if err != nil {
 			return err
 		}
-		if duplicate > 0 {
+		if duplicate {
 			return fault(http.StatusConflict, "rule_exists", "a rule for this kind and target already exists")
 		}
 		threshold, duration, repeat, enabled := k.Threshold, k.DurationS, 0, true
@@ -265,10 +190,10 @@ func (a *Routes) createRule(w http.ResponseWriter, r *http.Request) error {
 		if b.Enabled != nil {
 			enabled = *b.Enabled
 		}
-		now := tx.Now().UnixMilli()
-		if _, err := tx.ExecContext(ctx, `INSERT INTO alert_rules (id, workspace_id, name, kind, target_type, target_id,
-			threshold, duration_s, repeat_s, enabled, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			id, s.id, strings.TrimSpace(*b.Name), b.Kind, b.TargetType, b.TargetID, threshold, duration, repeat, enabled, now, now); err != nil {
+		if err := insertRule(ctx, tx, Rule{
+			ID: id, Name: strings.TrimSpace(*b.Name), Kind: b.Kind, TargetType: b.TargetType, TargetID: b.TargetID,
+			Threshold: threshold, DurationS: duration, RepeatS: repeat, Enabled: enabled,
+		}, s.id); err != nil {
 			return err
 		}
 		if err := setChannels(ctx, tx, id, channels); err != nil {
@@ -329,8 +254,7 @@ func (a *Routes) patchRule(w http.ResponseWriter, r *http.Request) error {
 		meta := ruleUpdateMeta{}
 		set := func(field string, value any) error {
 			meta.Fields = append(meta.Fields, field)
-			_, err := tx.ExecContext(ctx, `UPDATE alert_rules SET `+field+` = ? WHERE id = ?`, value, id)
-			return err
+			return updateRule(ctx, tx, id, field, value)
 		}
 		type change struct {
 			field   string
@@ -376,7 +300,7 @@ func (a *Routes) patchRule(w http.ResponseWriter, r *http.Request) error {
 			}
 		}
 		if len(meta.Fields) > 0 {
-			if _, err := tx.ExecContext(ctx, "UPDATE alert_rules SET updated = ? WHERE id = ?", tx.Now().UnixMilli(), id); err != nil {
+			if err := updateRule(ctx, tx, id, "updated", tx.Now().UnixMilli()); err != nil {
 				return err
 			}
 		}
@@ -410,7 +334,7 @@ func (a *Routes) deleteRule(w http.ResponseWriter, r *http.Request) error {
 		if current.Global {
 			return fault(http.StatusConflict, "rule_global", "a global rule cannot be deleted; disable it instead")
 		}
-		if _, err := tx.ExecContext(ctx, "DELETE FROM alert_rules WHERE id = ?", id); err != nil {
+		if err := deleteRule(ctx, tx, id); err != nil {
 			return err
 		}
 		return access.Audit(ctx, tx, access.Entry{

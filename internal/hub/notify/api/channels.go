@@ -1,10 +1,7 @@
 package api
 
 import (
-	"context"
-	"database/sql"
 	"encoding/json"
-	"errors"
 	"math"
 	"net/http"
 	"slices"
@@ -50,15 +47,6 @@ func scanChannel(row interface{ Scan(...any) error }) (channelRow, error) {
 	var c channelRow
 	err := row.Scan(&c.ID, &c.Name, &c.Type, &c.Enabled, &c.IsDefault, &c.envelope, &c.LastStatus, &c.LastError,
 		&c.LastSentMS, &c.Created, &c.Updated)
-	return c, err
-}
-
-func readChannel(ctx context.Context, q db.Querier, s scope, id string) (channelRow, error) {
-	c, err := scanChannel(q.QueryRowContext(ctx, `SELECT `+channelColumns+` FROM notification_channels
-		WHERE workspace_id IS ? AND id = ?`, s.id, id))
-	if errors.Is(err, sql.ErrNoRows) {
-		return c, db.ErrNotFound
-	}
 	return c, err
 }
 
@@ -110,23 +98,13 @@ func (a *Routes) listChannels(w http.ResponseWriter, r *http.Request) error {
 	}
 	ctx := r.Context()
 	s := scopeOf(ctx)
-	rows, err := a.DB.Reader().QueryContext(ctx, `SELECT `+channelColumns+` FROM notification_channels
-		WHERE workspace_id IS ? AND (created < ? OR created = ? AND id < ?)
-		ORDER BY created DESC, id DESC LIMIT ?`, s.id, before, before, id, page.Limit+1)
+	rows, err := listChannels(ctx, a.DB.Reader(), s, before, id, page.Limit+1)
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
-	var items []Channel
-	for rows.Next() {
-		c, err := scanChannel(rows)
-		if err != nil {
-			return err
-		}
+	items := make([]Channel, 0, len(rows))
+	for _, c := range rows {
 		items = append(items, a.view(c, s))
-	}
-	if err := rows.Err(); err != nil {
-		return err
 	}
 	return httpx.WritePage(w, page, items, func(c Channel) []any { return []any{c.Created, c.ID} })
 }
@@ -185,17 +163,16 @@ func (a *Routes) createChannel(w http.ResponseWriter, r *http.Request) error {
 		if err := a.Access.Require(ctx, tx, s.manage, s.target); err != nil {
 			return err
 		}
-		var count int64
-		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM notification_channels WHERE workspace_id IS ?", s.id).Scan(&count); err != nil {
+		count, err := countChannels(ctx, tx, s)
+		if err != nil {
 			return err
 		}
 		if err := a.Quota.Check(ctx, tx, s.workspaceID(), "channels", count); err != nil {
 			return err
 		}
-		now := tx.Now().UnixMilli()
-		if _, err := tx.ExecContext(ctx, `INSERT INTO notification_channels
-			(id, workspace_id, name, type, enabled, is_default, config, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			id, s.id, name, b.Type, orDefault(b.Enabled), orDefault(b.IsDefault), envelope, now, now); err != nil {
+		if err := insertChannel(ctx, tx, s, channelRow{Channel: Channel{
+			ID: id, Name: name, Type: b.Type, Enabled: orDefault(b.Enabled), IsDefault: orDefault(b.IsDefault),
+		}, envelope: envelope}); err != nil {
 			return err
 		}
 		if c, err = readChannel(ctx, tx, s, id); err != nil {
@@ -257,8 +234,7 @@ func (a *Routes) patchChannel(w http.ResponseWriter, r *http.Request) error {
 		var fields []string
 		set := func(field string, value any) error {
 			fields = append(fields, field)
-			_, err := tx.ExecContext(ctx, `UPDATE notification_channels SET `+field+` = ? WHERE id = ?`, value, id)
-			return err
+			return updateChannel(ctx, tx, id, field, value)
 		}
 		if b.Name != nil && strings.TrimSpace(*b.Name) != current.Name {
 			if err := set("name", strings.TrimSpace(*b.Name)); err != nil {
@@ -285,7 +261,7 @@ func (a *Routes) patchChannel(w http.ResponseWriter, r *http.Request) error {
 			}
 		}
 		if len(fields) > 0 {
-			if _, err := tx.ExecContext(ctx, "UPDATE notification_channels SET updated = ? WHERE id = ?", tx.Now().UnixMilli(), id); err != nil {
+			if err := updateChannel(ctx, tx, id, "updated", tx.Now().UnixMilli()); err != nil {
 				return err
 			}
 		}

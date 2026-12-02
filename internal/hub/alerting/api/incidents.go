@@ -1,8 +1,6 @@
 package api
 
 import (
-	"database/sql"
-	"errors"
 	"math"
 	"net/http"
 
@@ -45,15 +43,6 @@ func scanIncident(row interface{ Scan(...any) error }) (Incident, error) {
 	return i, err
 }
 
-func readIncident(r *http.Request, q db.Querier, s scope, id string) (Incident, error) {
-	i, err := scanIncident(q.QueryRowContext(r.Context(), `SELECT `+incidentColumns+` FROM incidents
-		WHERE workspace_id IS ? AND id = ?`, s.id, id))
-	if errors.Is(err, sql.ErrNoRows) {
-		return i, db.ErrNotFound
-	}
-	return i, err
-}
-
 func (a *Routes) listIncidents(w http.ResponseWriter, r *http.Request) error {
 	page, err := httpx.ParsePage(r)
 	if err != nil {
@@ -84,21 +73,8 @@ func (a *Routes) listIncidents(w http.ResponseWriter, r *http.Request) error {
 		where += " AND " + filter + " = ?"
 		args = append(args, value)
 	}
-	rows, err := a.DB.Reader().QueryContext(ctx, `SELECT `+incidentColumns+` FROM incidents WHERE `+where+`
-		ORDER BY started_ms DESC, id DESC LIMIT ?`, append(args, page.Limit+1)...)
+	items, err := queryIncidents(ctx, a.DB.Reader(), where, append(args, page.Limit+1)...)
 	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	var items []Incident
-	for rows.Next() {
-		i, err := scanIncident(rows)
-		if err != nil {
-			return err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
 		return err
 	}
 	return httpx.WritePage(w, page, items, func(i Incident) []any { return []any{i.StartedMS, i.ID} })
@@ -131,7 +107,7 @@ func (a *Routes) ackIncident(w http.ResponseWriter, r *http.Request) error {
 		if i.Acked {
 			return nil
 		}
-		if _, err := tx.ExecContext(ctx, "UPDATE incidents SET acked = 1, updated = ? WHERE id = ?", tx.Now().UnixMilli(), id); err != nil {
+		if err := ackIncident(ctx, tx, id); err != nil {
 			return err
 		}
 		return access.Audit(ctx, tx, access.Entry{

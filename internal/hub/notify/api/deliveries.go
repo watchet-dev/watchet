@@ -6,24 +6,12 @@ import (
 	"net/url"
 	"slices"
 
+	"github.com/watchet-dev/watchet/internal/hub/alerting"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 )
 
 // Delivery is one notifications_log row without its body.
-type Delivery struct {
-	ID            string  `json:"id"`
-	IncidentID    *string `json:"incident_id"`
-	ChannelID     *string `json:"channel_id"`
-	Event         string  `json:"event"`
-	State         string  `json:"state"`
-	OK            bool    `json:"ok"`
-	Error         string  `json:"error"`
-	Attempts      int     `json:"attempts"`
-	NextAttemptMS *int64  `json:"next_attempt_ms"`
-	SentMS        *int64  `json:"sent_ms"`
-	Title         string  `json:"title"`
-	Created       int64   `json:"created"`
-}
+type Delivery = alerting.Delivery
 
 var deliveryEvents = []string{"opened", "escalated", "resolved", "reminder", "point", "test", "summary"}
 
@@ -81,24 +69,8 @@ func (a *Routes) listDeliveries(w http.ResponseWriter, r *http.Request) error {
 			return fault(http.StatusBadRequest, "bad_request", "invalid filter ok")
 		}
 	}
-	rows, err := a.DB.Reader().QueryContext(ctx, `SELECT id, incident_id, channel_id, event, state, error, attempts,
-		next_attempt_ms, sent_ms, title, created FROM notifications_log WHERE `+where+`
-		ORDER BY created DESC, id DESC LIMIT ?`, append(args, page.Limit+1)...)
+	items, err := queryDeliveries(ctx, a.DB.Reader(), where, append(args, page.Limit+1)...)
 	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	var items []Delivery
-	for rows.Next() {
-		var d Delivery
-		if err := rows.Scan(&d.ID, &d.IncidentID, &d.ChannelID, &d.Event, &d.State, &d.Error, &d.Attempts,
-			&d.NextAttemptMS, &d.SentMS, &d.Title, &d.Created); err != nil {
-			return err
-		}
-		d.OK = d.State == "sent"
-		items = append(items, d)
-	}
-	if err := rows.Err(); err != nil {
 		return err
 	}
 	return httpx.WritePage(w, page, items, func(d Delivery) []any { return []any{d.Created, d.ID} })

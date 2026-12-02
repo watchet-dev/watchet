@@ -155,6 +155,7 @@ var matrix = []matrixRow{
 	{"GET /api/watchet/w/{ws}/incidents/{id}", wsReadRow, ""},
 	{"POST /api/watchet/w/{ws}/incidents/{id}/ack", wsWriteRow(200), ""},
 	{"GET /api/watchet/w/{ws}/notifications", wsReadRow, ""},
+	{"GET /api/watchet/w/{ws}/dashboard/summary", wsReadRow, ""},
 	{"GET /api/watchet/hub/channels", adminRow, ""},
 	{"POST /api/watchet/hub/channels", hubRow(201), ""},
 	{"GET /api/watchet/hub/channels/{id}", adminRow, ""},
@@ -521,7 +522,7 @@ func TestS0_MAT_5_ConfirmationMatrix(t *testing.T) {
 // TestS0_MAT_1..3 exercise those rows against the running hub.
 func TestS1_MAT_1_AlertingRowsFollowTheSpec(t *testing.T) {
 	t.Parallel()
-	stage1 := []string{"/channels", "/alert-rules", "/incidents", "/notifications", "/limits", "/hub/netcheck"}
+	stage1 := []string{"/channels", "/alert-rules", "/incidents", "/notifications", "/dashboard/", "/limits", "/hub/netcheck"}
 	seen := 0
 	for _, row := range matrix {
 		if !slices.ContainsFunc(stage1, func(part string) bool { return strings.Contains(row.pattern, part) }) {
@@ -546,7 +547,7 @@ func TestS1_MAT_1_AlertingRowsFollowTheSpec(t *testing.T) {
 			t.Errorf("%s: row %v, want %v", row.pattern, row.expect, want)
 		}
 	}
-	if seen != 33 {
-		t.Errorf("Stage 1 routes in the matrix = %d, want 33 (routes 44–58, 60–74, 75–77)", seen)
+	if seen != 34 {
+		t.Errorf("Stage 1 routes in the matrix = %d, want 34 (routes 44–77)", seen)
 	}
 }

@@ -94,7 +94,10 @@ func (m *deliveryModule) Register(a *App, r *httpx.Router) error {
 		return err
 	}
 	channels := notifyapi.Routes{DB: a.DB, Access: a.Access, Keys: a.Keys, Sender: a.Notify, Quota: a.Quota, Clock: a.Clock}
-	return channels.Register(r)
+	if err := channels.Register(r); err != nil {
+		return err
+	}
+	return a.Dashboard.RegisterRoutes(r, a.Access)
 }
 
 func (m *deliveryModule) Start(ctx context.Context) error {

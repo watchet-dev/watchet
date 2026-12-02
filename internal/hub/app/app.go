@@ -20,6 +20,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/access"
 	"github.com/watchet-dev/watchet/internal/hub/alerting"
 	"github.com/watchet-dev/watchet/internal/hub/auth"
+	"github.com/watchet-dev/watchet/internal/hub/dashboard"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/egress"
 	"github.com/watchet-dev/watchet/internal/hub/health"
@@ -56,6 +57,7 @@ type App struct {
 	Notify      *notify.Sender
 	Maintenance *maintenance.Service
 	Quota       *quota.Service
+	Dashboard   *dashboard.Registry
 	Router      *httpx.Router
 	Started     time.Time
 
@@ -108,6 +110,9 @@ func (a *App) registerModules(modules []Module) error {
 	}
 	if a.Quota != nil {
 		a.Quota.Freeze()
+	}
+	if a.Dashboard != nil {
+		a.Dashboard.Freeze()
 	}
 	if a.Jobs != nil {
 		a.Jobs.Freeze()
@@ -300,6 +305,7 @@ func (a *App) initRegistries() {
 	a.Alerting.SetNotifierLookup(a.Notify.SendDirect)
 	a.Maintenance = maintenance.New(a.DB, a.Clock, a.Log)
 	a.Quota = quota.New(a.Clock, a.Egress.Invalidate)
+	a.Dashboard = dashboard.New(a.DB, a.Clock, a.Log, a.Alerting, a.Quota)
 }
 
 func (a *App) open(ctx context.Context) error {
