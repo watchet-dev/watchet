@@ -42,6 +42,9 @@ func (m *platformModule) Register(a *App, _ *httpx.Router) error {
 	if err := a.Workspaces.OnCreate(a.Alerting.SeedWorkspace); err != nil {
 		return err
 	}
+	if err := a.Workspaces.OnMemberChange(a.Alerting.AdminJoined); err != nil {
+		return err
+	}
 	if err := a.Alerting.RegisterJobs(a.Jobs, a.Health.Snapshot); err != nil {
 		return err
 	}
