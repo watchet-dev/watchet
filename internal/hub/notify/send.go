@@ -64,14 +64,15 @@ func (s *Sender) SendDirect(ctx context.Context, channelID string, m Message) er
 		return err
 	}
 	defer release()
-	n, cfg, err := s.notifier(ctx, nil, channelID)
-	if err != nil {
+	if _, _, err := s.notifier(ctx, nil, channelID); err != nil {
 		return err
 	}
 	if !state.nextAvailable(s.clock.Now()).IsZero() {
 		return errors.New("rate_limited")
 	}
-	attempt, err := s.send(ctx, state, n, cfg, m, nil)
+	attempt, err := s.send(ctx, state, m, func(ctx context.Context) (Notifier, json.RawMessage, error) {
+		return s.notifier(ctx, nil, channelID)
+	})
 	if err != nil {
 		return err
 	}

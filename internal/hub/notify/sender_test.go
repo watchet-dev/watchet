@@ -590,6 +590,10 @@ func TestS1_1_SlowChannelDoesNotDelayOthers(t *testing.T) {
 	if got := <-entered; got != "slow-row" {
 		t.Fatalf("first send = %s", got)
 	}
+	// A backlog on the busy channel larger than one page must not hide the other channel's row.
+	for i := range 100 {
+		f.queue(fmt.Sprintf("backlog-%03d", i), nil, "slow", "opened", 0)
+	}
 	f.queue("fast-row", nil, "fast", "opened", 0)
 	s.dispatch(t.Context())
 	select {
@@ -605,5 +609,86 @@ func TestS1_1_SlowChannelDoesNotDelayOthers(t *testing.T) {
 	case got := <-entered:
 		t.Fatalf("busy channel got a second worker: %s", got)
 	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+// fillSlots holds every send slot until the returned release is called.
+func fillSlots(s *Sender) func() {
+	for range cap(s.slots) {
+		s.slots <- struct{}{}
+	}
+	return func() {
+		for range cap(s.slots) {
+			<-s.slots
+		}
+	}
+}
+
+func TestS1_OUT_3_ConfigEditedWhileWaitingForSlot(t *testing.T) {
+	t.Parallel()
+	f := setup(t)
+	f.channel("a", true, `{"chat_id":1}`)
+	f.queue("row", nil, "a", "opened", 0)
+	got := make(chan string, 1)
+	s := f.sender(func(_ context.Context, cfg json.RawMessage, _ Message) error {
+		got <- string(cfg)
+		return nil
+	}, Network{})
+	release := fillSlots(s)
+	done := make(chan struct{})
+	go func() {
+		s.pass(t.Context())
+		close(done)
+	}()
+	time.Sleep(200 * time.Millisecond)
+	envelope, err := f.keys.Seal("notification_channels", "config", "a", []byte(`{"chat_id":2}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.write(func(tx *db.Tx) error {
+		_, err := tx.ExecContext(t.Context(), "UPDATE notification_channels SET config = ? WHERE id = 'a'", envelope)
+		return err
+	})
+	release()
+	<-done
+	if cfg := <-got; cfg != `{"chat_id":2}` {
+		t.Fatalf("sent with config %s, want the edited one", cfg)
+	}
+}
+
+func TestS1_OUT_5_TestSendChannelDisabledWhileWaiting(t *testing.T) {
+	t.Parallel()
+	f := setup(t)
+	f.channel("a", true, `{}`)
+	s := f.sender(func(context.Context, json.RawMessage, Message) error {
+		t.Error("a disabled channel was called")
+		return nil
+	}, Network{})
+	release := fillSlots(s)
+	type outcome struct {
+		result TestResult
+		err    error
+	}
+	done := make(chan outcome, 1)
+	go func() {
+		r, err := s.TestSend(t.Context(), nil, "a", nil)
+		done <- outcome{r, err}
+	}()
+	time.Sleep(200 * time.Millisecond)
+	f.write(func(tx *db.Tx) error {
+		_, err := tx.ExecContext(t.Context(), "UPDATE notification_channels SET enabled = 0 WHERE id = 'a'")
+		return err
+	})
+	release()
+	out := <-done
+	if out.err != nil || out.result.Error != "channel_unavailable" {
+		t.Fatalf("test send = %+v, %v", out.result, out.err)
+	}
+	var state, detail string
+	if err := f.db.Reader().QueryRowContext(t.Context(), `SELECT state, error FROM notifications_log WHERE event = 'test'`).Scan(&state, &detail); err != nil {
+		t.Fatal(err)
+	}
+	if state != "skipped" || detail != "channel_unavailable" {
+		t.Fatalf("test row left %s %q", state, detail)
 	}
 }

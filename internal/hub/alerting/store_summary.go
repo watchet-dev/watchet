@@ -114,9 +114,9 @@ func (e *Engine) Notices(ctx context.Context, q db.Querier, workspaceID string, 
 		marks += ", ?"
 	}
 	args := append([]any{workspaceID, since.UnixMilli()}, kinds...)
-	rows, err := q.QueryContext(ctx, `SELECT id, kind, started_ms, last_reason FROM incidents i
+	rows, err := q.QueryContext(ctx, `SELECT id, kind, started_ms, last_reason FROM incidents
 		WHERE workspace_id = ? AND point = 1 AND started_ms >= ? AND kind IN (`+marks+`)
-		AND NOT EXISTS (SELECT 1 FROM notifications_log n WHERE n.incident_id = i.id)
+		AND last_notified_ms IS NULL
 		ORDER BY started_ms DESC, id DESC`, args...)
 	if err != nil {
 		return nil, err

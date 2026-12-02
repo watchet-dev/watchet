@@ -193,8 +193,18 @@ func (operationsModule) Register(a *App, r *httpx.Router) error {
 		Options: settingsapi.Options{
 			Started: a.Started, DataDir: a.Config.DataDir, Config: a.systemConfig,
 			PublicLocked: publicLocked, MachineLocked: machineLocked,
-			Normalize:  func(raw string) (string, error) { return NormalizeOrigin(raw, a.Config.Dev) },
-			SetOrigins: func(public, machine string) { a.runtimeOrigins.Store(&origins{public: public, machine: machine}) },
+			Normalize: func(raw string) (string, error) { return NormalizeOrigin(raw, a.Config.Dev) },
+			SetOrigins: func(public, machine string) {
+				a.runtimeOrigins.Store(&origins{public: public, machine: machine})
+				// Restricted clients refuse to dial until the hub's own addresses match the new origins.
+				go func() {
+					ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+					defer cancel()
+					if err := a.Egress.RefreshAddresses(ctx); err != nil {
+						a.Log.WarnContext(ctx, "could not refresh hub addresses", "error", err)
+					}
+				}()
+			},
 			EffectiveOrigins: func(s settings.Settings) (string, string) {
 				public, machine := s.PublicURL, s.MachineURL
 				if publicLocked && a.Config.PublicURL != "" {

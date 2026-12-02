@@ -159,6 +159,18 @@ func TestS0_KEY_11_rotation(t *testing.T) {
 	if err := os.Chmod(fresh, 0o700); err != nil {
 		t.Fatal(err)
 	}
+	// A hub channel config is sealed too; the CLI must see and rotate it (S1-DB-2).
+	sealed, err := a.Keys.Seal("notification_channels", "config", "cli-ch", []byte(`{"chat_id":1}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.DB.Write(t.Context(), func(tx *db.Tx) error {
+		_, err := tx.ExecContext(tx.Context(), `INSERT INTO notification_channels (id, name, type, config, created, updated)
+			VALUES ('cli-ch', 'Ops', 'telegram', ?, 0, 0)`, sealed)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
 	path := filepath.Join(fresh, "watchet.db")
 	if err := a.DB.Snapshot(t.Context(), path); err != nil {
 		t.Fatal(err)
@@ -188,7 +200,8 @@ func TestS0_KEY_11_rotation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out := run("status", 0); !strings.Contains(out, "settings.key_check "+a.Keys.ActiveID()) {
+	if out := run("status", 0); !strings.Contains(out, "settings.key_check "+a.Keys.ActiveID()) ||
+		!strings.Contains(out, "notification_channels.config "+a.Keys.ActiveID()+" 1") {
 		t.Fatal("old key usage missing")
 	}
 	run("reencrypt", 1)
@@ -197,7 +210,8 @@ func TestS0_KEY_11_rotation(t *testing.T) {
 	}
 	run("reencrypt", 0)
 	out := run("status", 0)
-	if !strings.Contains(out, "settings.key_check "+keys.ActiveID()) || strings.Contains(out, "settings.key_check "+a.Keys.ActiveID()) {
+	if !strings.Contains(out, "settings.key_check "+keys.ActiveID()) || strings.Contains(out, " "+a.Keys.ActiveID()+" ") ||
+		!strings.Contains(out, "notification_channels.config "+keys.ActiveID()+" 1") {
 		t.Fatal("key usage did not rotate")
 	}
 	if !strings.Contains(out, "active "+keys.ActiveID()+"\n") ||

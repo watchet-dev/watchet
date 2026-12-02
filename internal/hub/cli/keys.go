@@ -7,12 +7,17 @@ import (
 	"strings"
 
 	"github.com/watchet-dev/watchet/internal/hub/access"
+	"github.com/watchet-dev/watchet/internal/hub/app"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/secrets"
 )
 
 func (c command) keyring() (*secrets.Keyring, error) {
-	return secrets.LoadExisting(c.cfg.DataDir, c.cfg.EncryptionKey, c.cfg.EncryptionKeysOld, c.log)
+	keys, err := secrets.LoadExisting(c.cfg.DataDir, c.cfg.EncryptionKey, c.cfg.EncryptionKeysOld, c.log)
+	if err != nil {
+		return nil, err
+	}
+	return keys, app.RegisterSecrets(keys)
 }
 
 func (c command) key(ctx context.Context, args []string) error {

@@ -49,16 +49,23 @@ type delivery struct {
 	attempts    int
 }
 
-func due(ctx context.Context, q db.Querier, now time.Time) ([]delivery, error) {
+// due lists up to 100 sendable rows. Channels in busy already have a worker; their rows are left out so a
+// backlog on one slow channel cannot fill the page and hold back the others.
+func due(ctx context.Context, q db.Querier, now time.Time, busy []string) ([]delivery, error) {
+	skip, err := json.Marshal(busy)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := q.QueryContext(ctx, `SELECT n.id, n.workspace_id, n.channel_id, n.event, n.title, n.attempts
 		FROM notifications_log n
 		WHERE n.state = 'pending' AND n.next_attempt_ms <= ? AND n.event <> 'test'
+		AND coalesce(n.channel_id, '') NOT IN (SELECT value FROM json_each(?))
 		AND (n.incident_id IS NULL OR n.channel_id IS NULL OR NOT EXISTS (
 			SELECT 1 FROM notifications_log p
 			WHERE p.incident_id = n.incident_id AND p.channel_id = n.channel_id AND p.workspace_id IS n.workspace_id
 				AND (p.created, p.id) < (n.created, n.id) AND p.state = 'pending'
 		))
-		ORDER BY n.created, n.id LIMIT 100`, now.UnixMilli())
+		ORDER BY n.created, n.id LIMIT 100`, now.UnixMilli(), string(skip))
 	if err != nil {
 		return nil, err
 	}

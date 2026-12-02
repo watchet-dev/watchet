@@ -224,3 +224,47 @@ func TestS1_MNT_2_PruneBoundaries(t *testing.T) {
 		t.Fatalf("kept %v, want %v", kept, want)
 	}
 }
+
+// TestS1_DSH_3_PruneKeepsNotices: a short incident retention must not drop a notice before its 30 days.
+func TestS1_DSH_3_PruneKeepsNotices(t *testing.T) {
+	t.Parallel()
+	s, d, c := setup(t)
+	ctx := t.Context()
+	now := c.Now()
+	day := func(n int) int64 { return now.AddDate(0, 0, -n).UnixMilli() }
+	if err := d.Write(ctx, func(tx *db.Tx) error {
+		if _, err := tx.ExecContext(ctx, `UPDATE settings SET retention_incidents_d = 1`); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO incidents (id, source_type, source_id, kind, severity, state, point,
+			dedupe_key, url, started_ms, resolved_ms, last_seen_ms, last_notified_ms, created, updated) VALUES
+			('notice-new', 'hub', 'hub', 'test', 'info', 'resolved', 1, 'a', '/', ?1, ?1, ?1, NULL, 0, 0),
+			('notice-old', 'hub', 'hub', 'test', 'info', 'resolved', 1, 'b', '/', ?2, ?2, ?2, NULL, 0, 0),
+			('notified', 'hub', 'hub', 'test', 'info', 'resolved', 1, 'c', '/', ?1, ?1, ?1, ?1, 0, 0)`, day(5), day(40))
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.prune(ctx, now, now); err != nil {
+		t.Fatal(err)
+	}
+	var kept []string
+	rows, err := d.Reader().QueryContext(ctx, "SELECT id FROM incidents ORDER BY id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		kept = append(kept, id)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"notice-new"}; !reflect.DeepEqual(kept, want) {
+		t.Fatalf("kept %v, want %v", kept, want)
+	}
+}

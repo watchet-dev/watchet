@@ -247,15 +247,11 @@ func (a *App) start(ctx, background context.Context, environ []string, modules [
 	return nil
 }
 
-// NewForRestore prepares module registries without opening the database or starting services.
+// NewForRestore prepares module registries without opening the database or starting services. The keyring
+// must already carry the encrypted fields (RegisterSecrets).
 func NewForRestore(cfg Config, keys *secrets.Keyring, c clock.Clock, out io.Writer) *App {
 	a := newApp(cfg, c, out)
 	a.Keys = keys
-	if keys != nil {
-		if err := notify.RegisterSecrets(keys); err != nil {
-			a.Log.Error("register encrypted fields", "error", err)
-		}
-	}
 	a.modules = Modules()
 	a.initRegistries()
 	return a
@@ -269,6 +265,12 @@ func (a *App) RestoreHooks() []selfbackup.RestoreHook {
 		}
 	}
 	return a.SelfBackup.RestoreHooks()
+}
+
+// RegisterSecrets declares every encrypted field on a keyring. Serve, restore and the key CLI share it, so key
+// status, re-encryption and backup manifests see the same fields.
+func RegisterSecrets(keys *secrets.Keyring) error {
+	return notify.RegisterSecrets(keys)
 }
 
 func (a *App) initRegistries() {
@@ -329,7 +331,7 @@ func (a *App) open(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := notify.RegisterSecrets(keys); err != nil {
+	if err := RegisterSecrets(keys); err != nil {
 		return err
 	}
 	if err := keys.Verify(existing.KeyCheck); err != nil {

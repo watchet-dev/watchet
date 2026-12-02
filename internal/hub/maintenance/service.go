@@ -194,10 +194,11 @@ func (s *Service) prune(ctx context.Context, now, mark time.Time) error {
 	for _, p := range []struct {
 		name, query string
 		days        int
+		extra       []any
 	}{
-		{"incidents", pruneIncidents, cfg.RetentionIncidentsD},
-		{"notifications", pruneNotifications, cfg.RetentionNotificationsD},
-		{"audit", pruneAudit, cfg.RetentionAuditD},
+		{"incidents", pruneIncidents, cfg.RetentionIncidentsD, []any{now.AddDate(0, 0, -30).UnixMilli()}},
+		{"notifications", pruneNotifications, cfg.RetentionNotificationsD, nil},
+		{"audit", pruneAudit, cfg.RetentionAuditD, nil},
 	} {
 		cutoff := now.AddDate(0, 0, -p.days)
 		if mark.Before(cutoff) {
@@ -207,7 +208,7 @@ func (s *Service) prune(ctx context.Context, now, mark time.Time) error {
 			var deleted int64
 			err := s.db.WriteLow(ctx, func(tx *db.Tx) error {
 				var err error
-				deleted, err = deleteChunk(ctx, tx, p.query, cutoff.UnixMilli(), chunkSize)
+				deleted, err = deleteChunk(ctx, tx, p.query, append([]any{cutoff.UnixMilli(), chunkSize}, p.extra...)...)
 				return err
 			})
 			if err != nil {

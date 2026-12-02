@@ -67,8 +67,8 @@ func (a *Routes) listIncidents(w http.ResponseWriter, r *http.Request) error {
 		if !ok {
 			continue
 		}
-		if filter == "state" && value != "open" && value != "resolved" {
-			return fault(http.StatusBadRequest, "bad_request", "invalid filter state")
+		if !a.knownFilter(filter, value) {
+			return fault(http.StatusBadRequest, "bad_request", "invalid filter "+filter)
 		}
 		where += " AND " + filter + " = ?"
 		args = append(args, value)
@@ -122,4 +122,19 @@ func (a *Routes) ackIncident(w http.ResponseWriter, r *http.Request) error {
 		ID    string `json:"id"`
 		Acked bool   `json:"acked"`
 	}{id, true})
+}
+
+// knownFilter rejects filter values nothing can match (S1-API-6).
+func (a *Routes) knownFilter(filter, value string) bool {
+	switch filter {
+	case "state":
+		return value == "open" || value == "resolved"
+	case "source_type":
+		_, ok := a.Engine.Source(value)
+		return ok
+	case "kind":
+		_, ok := a.Engine.Kind(value)
+		return ok
+	}
+	return true
 }

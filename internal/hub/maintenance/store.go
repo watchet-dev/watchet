@@ -27,8 +27,12 @@ func setWatermark(ctx context.Context, tx *db.Tx, name string, hour time.Time) e
 	return err
 }
 
+// pruneIncidents keeps a point incident that notified nobody for the dashboard's 30-day notice window
+// (S1-DSH-3), even when the incident retention is shorter. ?3 is the start of that window.
 const pruneIncidents = `DELETE FROM incidents WHERE id IN (
-	SELECT id FROM incidents WHERE state = 'resolved' AND resolved_ms < ? ORDER BY resolved_ms, id LIMIT ?
+	SELECT id FROM incidents WHERE state = 'resolved' AND resolved_ms < ?1
+		AND NOT (point = 1 AND last_notified_ms IS NULL AND started_ms >= ?3)
+	ORDER BY resolved_ms, id LIMIT ?2
 )`
 
 const pruneNotifications = `DELETE FROM notifications_log WHERE id IN (

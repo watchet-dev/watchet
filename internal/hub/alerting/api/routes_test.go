@@ -118,6 +118,12 @@ func TestS1_API_6_IncidentsAndAck(t *testing.T) {
 		t.Fatalf("filtered incidents = %+v", page.Items)
 	}
 	want(t, s.Obs.Do(http.MethodGet, base+"/incidents?state=closed", nil), http.StatusBadRequest, "bad_request")
+	for _, filter := range []string{"source_type=nosuch", "kind=nosuch"} {
+		want(t, s.Obs.Do(http.MethodGet, base+"/incidents?"+filter, nil), http.StatusBadRequest, "bad_request")
+	}
+	if res := s.Obs.Do(http.MethodGet, base+"/incidents?source_type=test&kind=test_down", nil); res.Status() != http.StatusOK {
+		t.Fatalf("known filters: %d %s", res.Status(), res.Body())
+	}
 	want(t, s.Obs.Do(http.MethodPost, base+"/incidents/"+open+"/ack", nil), http.StatusForbidden, "")
 	for range 2 {
 		want(t, s.Dev.Do(http.MethodPost, base+"/incidents/"+open+"/ack", nil), http.StatusOK, "")
