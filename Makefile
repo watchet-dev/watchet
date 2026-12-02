@@ -28,7 +28,7 @@ empty :=
 space := $(empty) $(empty)
 TRACE_FLAGS = $(if $(filter 1,$(RELEASE)),-release) $(if $(PREFIX),-prefix '$(PREFIX)',$(if $(filter-out 1,$(VERIFYING)),-required '$(IMPLEMENTED)',-required '$(VERIFY_REQUIRED)'))
 # Stages whose every untagged ID `make verify` enforces; a stage under construction is enforced through IMPLEMENTED.
-VERIFY_REQUIRED := S0-,$(IMPLEMENTED)
+VERIFY_REQUIRED := S0-,S1-,$(IMPLEMENTED)
 
 .PHONY: build agents build-all test lint itest proxytest memtest fuzz trace size web run verify build-agent-hub build-alerttest-hub build-failmigration test-agents
 
@@ -48,7 +48,7 @@ lint:
 	$(GO) mod tidy -diff
 	$(GO) mod verify
 	$(GO) tool govulncheck ./...
-	@output=$$($(GO) tool deadcode -test ./...) && { if [ -n "$$output" ]; then echo "$$output"; exit 1; fi; }
+	@output=$$($(GO) tool deadcode -tags alerttest -test ./...) && { if [ -n "$$output" ]; then echo "$$output"; exit 1; fi; }
 
 trace:
 	@if [ ! -f dist/test.json ]; then $(MAKE) test; fi

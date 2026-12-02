@@ -28,6 +28,12 @@ func idleHub(t *testing.T, artifact string) (*hubtest.Hub, int64) {
 	h.StartReady(3 * time.Second)
 	c := h.Client()
 	h.CreateAdmin(c)
+	return idle(t, h, c)
+}
+
+// idle loads the SPA once, waits 60 s and reads the hub's RSS.
+func idle(t *testing.T, h *hubtest.Hub, c *http.Client) (*hubtest.Hub, int64) {
+	t.Helper()
 	h.Do(c, "GET", "/", nil).Want(t, 200, "")
 	ticker := time.NewTicker(15 * time.Second)
 	defer ticker.Stop()

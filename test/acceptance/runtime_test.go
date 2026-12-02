@@ -180,7 +180,7 @@ func TestS0_A13_HealthAndHeartbeat(t *testing.T) {
 	hits := make(chan time.Time, 8)
 	sink := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasPrefix(r.URL.Path, "/hb-canary-") {
-			t.Error("unexpected heartbeat path")
+			t.Errorf("unexpected heartbeat request %s %s %q", r.Method, r.URL.Path, r.UserAgent())
 		}
 		hits <- time.Now()
 		w.WriteHeader(204)
