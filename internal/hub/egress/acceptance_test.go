@@ -14,7 +14,8 @@ import (
 // TestS1_A8_S1_7_WorkspaceEgress is the Block A egress scenario: hosts that resolve to private, CGNAT, metadata,
 // loopback and the hub's own address are refused; after the workspace is allowed private targets the private
 // and hub addresses pass the guard while loopback and metadata stay refused; a proxy from the environment is
-// never used.
+// never used. The policy is flipped in memory here because the scenario needs an injected resolver; the
+// confirmed admin route that flips it in the real app is covered by TestS1_API_8_InvalidateAfterCommit.
 func TestS1_A8_S1_7_WorkspaceEgress(t *testing.T) {
 	var proxied atomic.Int64
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

@@ -191,6 +191,28 @@ func TestS1_API_8_InvalidateAfterCommit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// private dials a private address with the workspace's current client; only the guard's verdict matters.
+	private := func() error {
+		t.Helper()
+		client, err := m.egress.Workspace(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dial, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
+		defer cancel()
+		req, err := http.NewRequestWithContext(dial, http.MethodGet, "http://10.0.0.5:9/", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := client.Do(req)
+		if err == nil {
+			_ = res.Body.Close()
+		}
+		return err
+	}
+	if err := private(); !errors.Is(err, egress.ErrNotAllowed) {
+		t.Fatalf("private target before the policy change: %v", err)
+	}
 	body := map[string]bool{"allow_private_targets": true}
 	if res := actors.Adm.Do(http.MethodPatch, path, body); res.Status() != http.StatusForbidden {
 		t.Fatalf("unconfirmed policy change returned %d", res.Status())
@@ -210,6 +232,9 @@ func TestS1_API_8_InvalidateAfterCommit(t *testing.T) {
 	after, err := m.egress.Workspace(ctx, id)
 	if err != nil || after == before {
 		t.Fatalf("policy change did not invalidate cached client: %v", err)
+	}
+	if err := private(); errors.Is(err, egress.ErrNotAllowed) {
+		t.Fatal("private target still refused after the confirmed policy change")
 	}
 	audit := h.Read(t, `SELECT json_extract(meta, '$.allow_private_targets.from') AS old,
 		json_extract(meta, '$.allow_private_targets.to') AS new FROM audit_log
