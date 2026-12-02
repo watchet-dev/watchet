@@ -148,6 +148,23 @@ func (a alertHub) deliveries(t *testing.T) []delivery {
 	return page.Items
 }
 
+// waitSent waits until no delivery is pending: the Bot API answer arrives before the hub records it.
+func (a alertHub) waitSent(t *testing.T) []delivery {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		ds := a.deliveries(t)
+		pending := false
+		for _, d := range ds {
+			pending = pending || d.State == "pending"
+		}
+		if !pending || time.Now().After(deadline) {
+			return ds
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
 // waitRetry waits until the failed first attempt is recorded and the row waits for its retry.
 func (a alertHub) waitRetry(t *testing.T) {
 	t.Helper()
@@ -187,7 +204,7 @@ func TestS1_A1_S1_1_AlertEndToEnd(t *testing.T) {
 	a.bot.await(t, 10*time.Second)
 
 	sent := 0
-	for _, d := range a.deliveries(t) {
+	for _, d := range a.waitSent(t) {
 		if d.State == "sent" {
 			sent++
 		}
@@ -216,6 +233,10 @@ func TestS1_A2_S1_2_CrashDuringDelivery(t *testing.T) {
 	a.bot.setMode("hold")
 	a.alert(t, "open", "warning")
 	a.bot.await(t, 10*time.Second)
+	before := a.deliveries(t)
+	if len(before) != 1 || before[0].State != "pending" {
+		t.Fatalf("deliveries before the crash = %+v", before)
+	}
 	a.h.Kill()
 	a.bot.setMode("ok")
 	a.h.StartReady(5 * time.Second)
@@ -224,9 +245,9 @@ func TestS1_A2_S1_2_CrashDuringDelivery(t *testing.T) {
 	if len(texts) != 2 || texts[0] != texts[1] {
 		t.Fatalf("redelivery differs or repeats: %q", texts)
 	}
-	ds := a.deliveries(t)
-	if len(ds) != 1 || ds[0].State != "sent" || ds[0].Attempts != 1 {
-		t.Fatalf("deliveries after crash = %+v", ds)
+	ds := a.waitSent(t)
+	if len(ds) != 1 || ds[0].ID != before[0].ID || ds[0].State != "sent" || ds[0].Attempts != 1 {
+		t.Fatalf("deliveries after crash = %+v, want the same row %s sent once", ds, before[0].ID)
 	}
 	a.bot.quiet(t, 2*time.Second)
 }

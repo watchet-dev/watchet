@@ -17,7 +17,7 @@ import (
 	"github.com/watchet-dev/watchet/test/hubtest"
 )
 
-func TestS0_A15_S0_RED_7_Canaries(t *testing.T) {
+func TestS0_A15_S0_RED_7_S1_DB_2_Canaries(t *testing.T) {
 	suffix := rand.Text()
 	password := "Canary-Pass-" + suffix
 	metrics := "canary-metrics-" + suffix
@@ -130,6 +130,14 @@ func TestS0_A15_S0_RED_7_Canaries(t *testing.T) {
 		403, "X-Watchet-Confirm", "malformed-"+password)
 	do(admin, "GET", api+"/system", nil, 200)
 	do(h.Client(), "GET", api+"/self/metrics", nil, 200, "Authorization", "Bearer "+metrics)
+	// S1-DB-2: a channel's bot token is sealed in the database, the WAL and the backup, and masked in responses.
+	botToken := "987654321:CanaryBot" + rand.Text()
+	all, dbSecrets = append(all, []byte(botToken)), append(dbSecrets, []byte(botToken))
+	do(admin, "POST", api+"/hub/channels", map[string]any{
+		"name": "Canary channel", "type": "telegram",
+		"config": map[string]any{"bot_token": botToken, "chat_id": -100123},
+	}, 201)
+	do(admin, "GET", api+"/hub/channels", nil, 200)
 	var backup struct{ Name string }
 	do(admin, "POST", api+"/self-backups", nil, 201).Decode(t, &backup)
 
