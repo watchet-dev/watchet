@@ -15,10 +15,9 @@ IMPLEMENTED := $(strip $(IMPLEMENTED)),S0-WS-,S0-MEM-,S0-INV-,S0-USR-
 IMPLEMENTED := $(IMPLEMENTED),S0-SET-,S0-OBS-,S0-HB-1,S0-HB-2,S0-JOB-6,S0-ARCH-11
 IMPLEMENTED := $(IMPLEMENTED),S0-BAK-,S0-KEY-11,S0-HLT-4,S0-CLI-2,S0-CLI-3,S0-AUD-,S0-MAT-,S0-HTTP-2
 IMPLEMENTED := $(IMPLEMENTED),S0-WEB-,S0-DIST-3,S0-RUN-7
-IMPLEMENTED := $(IMPLEMENTED),S1-DB-,S1-MNT-,S1-ENG-
-IMPLEMENTED := $(IMPLEMENTED),S1-QTA-,S1-API-,S1-MAT-
-IMPLEMENTED := $(IMPLEMENTED),S1-OUT-,S1-TG-
-IMPLEMENTED := $(IMPLEMENTED),S1-EGR-,S1-NET-,S1-DSH-,S1-WIRE-
+# Stage 1 Block A by exact ID where Block B shares the prefix (S1-DB-, S1-API-, S1-MAT-, S1-WIRE-, S1-A).
+STAGE1_BLOCK_A := S1-MNT-,S1-ENG-,S1-QTA-,S1-OUT-,S1-TG-,S1-EGR-,S1-NET-,S1-DSH-,S1-DB-1,S1-DB-2,S1-DB-3,S1-DB-4,S1-DB-5,S1-DB-6,S1-API-1,S1-API-2,S1-API-3,S1-API-4,S1-API-5,S1-API-6,S1-API-7,S1-API-8,S1-API-9,S1-API-10,S1-MAT-1,S1-MAT-2,S1-WIRE-1,S1-WIRE-2,S1-A1,S1-A2,S1-A3,S1-A4,S1-A5,S1-A6,S1-A7,S1-A8,S1-1,S1-2,S1-7
+IMPLEMENTED := $(IMPLEMENTED),$(STAGE1_BLOCK_A)
 PREFIX ?=
 VERIFYING ?= 0
 TAGGED_RESULTS = $(sort $(wildcard dist/test-*.json))
@@ -28,7 +27,8 @@ empty :=
 space := $(empty) $(empty)
 TRACE_FLAGS = $(if $(filter 1,$(RELEASE)),-release) $(if $(PREFIX),-prefix '$(PREFIX)',$(if $(filter-out 1,$(VERIFYING)),-required '$(IMPLEMENTED)',-required '$(VERIFY_REQUIRED)'))
 # Stages whose every untagged ID `make verify` enforces; a stage under construction is enforced through IMPLEMENTED.
-VERIFY_REQUIRED := S0-,S1-,$(IMPLEMENTED)
+# Block B is under construction: S1- returns here in its WP-09.
+VERIFY_REQUIRED := S0-,$(IMPLEMENTED)
 
 .PHONY: build agents build-all test lint itest proxytest memtest fuzz trace size web run verify build-agent-hub build-alerttest-hub build-failmigration test-agents
 
