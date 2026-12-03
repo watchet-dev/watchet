@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"log/slog"
 	"path/filepath"
 	"testing"
@@ -181,4 +182,17 @@ func testDB(t *testing.T) *db.DB {
 		t.Fatal(err)
 	}
 	return d
+}
+
+func TestS1_GW_6_CleanupQueueIsBoundedPerServer(t *testing.T) {
+	g := New(nil, clock.Real(), slog.Default())
+	for i := range 1000 {
+		g.queueCleanup(Peer{ServerID: "a"}, fmt.Sprint(i))
+		g.queueCleanup(Peer{ServerID: "b"}, fmt.Sprint(i))
+	}
+	g.cleanupMu.Lock()
+	defer g.cleanupMu.Unlock()
+	if len(g.cleanups) != 2 || g.cleanups["a"].id != "999" {
+		t.Fatalf("cleanups = %v, want the newest session of each server", g.cleanups)
+	}
 }

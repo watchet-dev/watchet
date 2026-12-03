@@ -54,10 +54,11 @@ func RenderInstall(origin, version string, sums Checksums) ([]byte, error) {
 }
 
 // ValidInstallOrigin reports whether raw is safe to use in the install script and command.
+// The scheme must be lowercase: the script compares it literally to pick its proxy settings.
 func ValidInstallOrigin(raw string) bool {
 	origin, err := url.Parse(raw)
 	if err != nil || origin.User != nil || origin.Path != "" || origin.RawQuery != "" || origin.ForceQuery ||
-		strings.ContainsAny(raw, "#%") || origin.Scheme != "https" && (origin.Scheme != "http" || !proto.PlainAllowed(origin)) {
+		strings.ContainsAny(raw, "#%") || !strings.HasPrefix(raw, origin.Scheme+"://") || origin.Scheme != "https" && (origin.Scheme != "http" || !proto.PlainAllowed(origin)) {
 		return false
 	}
 	host, port := origin.Hostname(), origin.Port()

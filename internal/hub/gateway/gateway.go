@@ -64,7 +64,9 @@ type Gateway struct {
 	sockets     map[*session]struct{}
 	requests    map[string]map[*httpRequest]context.CancelFunc
 	waiters     map[string]chan CommandResult
-	cleanupCtx  context.Context
+	cleanupMu   sync.Mutex
+	cleanups    map[string]pendingClear // by server id: one entry per server, newest session wins
+	cleanupKick chan struct{}
 	sweepCancel context.CancelFunc
 	sweepDone   chan struct{}
 }
@@ -77,6 +79,7 @@ func New(d *db.DB, c clock.Clock, logger *slog.Logger) *Gateway {
 		reports:  make(map[string]func(context.Context, *db.Tx, Peer, string, json.RawMessage) error),
 		results:  make(map[string]func(context.Context, *db.Tx, Peer, CommandResult) error),
 		progress: make(map[string][]func(ProgressEvent)), waiters: make(map[string]chan CommandResult),
+		cleanups: make(map[string]pendingClear), cleanupKick: make(chan struct{}, 1),
 		live: make(map[string]*session), sockets: make(map[*session]struct{}), requests: make(map[string]map[*httpRequest]context.CancelFunc),
 	}
 }
@@ -104,11 +107,13 @@ func (g *Gateway) Start(ctx context.Context) error {
 		return err
 	}
 	sweeper, cancel := context.WithCancel(ctx)
-	g.cleanupCtx = sweeper
 	g.sweepCancel = cancel
 	g.sweepDone = make(chan struct{})
 	ticker := g.clock.NewTicker(5 * time.Second)
-	go func() { defer close(g.sweepDone); g.runSweeper(sweeper, ticker) }()
+	var workers sync.WaitGroup
+	workers.Go(func() { g.runSweeper(sweeper, ticker) })
+	workers.Go(func() { g.runCleanup(sweeper) })
+	go func() { workers.Wait(); close(g.sweepDone) }()
 	return nil
 }
 
@@ -303,3 +308,75 @@ func (g *Gateway) noteClose(s *session, code websocket.StatusCode) {
 }
 
 func socketDeadline() time.Time { return clock.Real().Now().Add(500 * time.Millisecond) }
+
+type pendingClear struct {
+	peer Peer
+	id   string
+}
+
+// queueCleanup asks the single cleanup worker to clear a closed session's row. A
+// later session of the same server replaces the entry: clearSession is guarded by
+// the session id, so the older clear would change nothing.
+func (g *Gateway) queueCleanup(peer Peer, id string) {
+	g.cleanupMu.Lock()
+	g.cleanups[peer.ServerID] = pendingClear{peer: peer, id: id}
+	g.cleanupMu.Unlock()
+	select {
+	case g.cleanupKick <- struct{}{}:
+	default:
+	}
+}
+
+// runCleanup clears closed sessions until the hub stops, retrying failed writes
+// (a busy writer, or low disk rejecting low-priority work) with bounded backoff.
+func (g *Gateway) runCleanup(ctx context.Context) {
+	wall := clock.Real()
+	const initialBackoff = 50 * time.Millisecond
+	delay := initialBackoff
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-g.cleanupKick:
+		}
+		for g.clearPending(ctx) {
+			if delay == initialBackoff {
+				g.log.WarnContext(ctx, "will retry clearing agent sessions")
+			}
+			if wall.Sleep(ctx, delay) != nil {
+				return
+			}
+			delay = min(delay*2, 2*time.Second)
+		}
+		delay = initialBackoff
+	}
+}
+
+// clearPending tries every queued clear once and reports whether any is left.
+func (g *Gateway) clearPending(ctx context.Context) bool {
+	g.cleanupMu.Lock()
+	batch := make([]pendingClear, 0, len(g.cleanups))
+	for _, c := range g.cleanups {
+		batch = append(batch, c)
+	}
+	g.cleanupMu.Unlock()
+	for _, c := range batch {
+		if ctx.Err() != nil {
+			return false
+		}
+		attempt, cancel := clock.WithTimeout(ctx, clock.Real(), 250*time.Millisecond)
+		err := g.db.WriteLow(attempt, func(tx *db.Tx) error { return clearSession(attempt, tx, c.peer, c.id) })
+		cancel()
+		if err != nil && !errors.Is(err, db.ErrClosed) {
+			continue
+		}
+		g.cleanupMu.Lock()
+		if g.cleanups[c.peer.ServerID] == c {
+			delete(g.cleanups, c.peer.ServerID)
+		}
+		g.cleanupMu.Unlock()
+	}
+	g.cleanupMu.Lock()
+	defer g.cleanupMu.Unlock()
+	return len(g.cleanups) > 0
+}

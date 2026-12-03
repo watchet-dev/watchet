@@ -112,3 +112,18 @@ func TestS0_RED_2_NestedStructuredValues(t *testing.T) {
 		t.Fatal("output includes a masked or disabled value")
 	}
 }
+
+func TestS1_DB_11_JSONKeepsNumbersAndSize(t *testing.T) {
+	t.Parallel()
+	Secret("98765432109876")
+	escaped := `wta_` + fakeToken[4:]
+	raw := `{"n":98765432109876543210,"html":"<a&b>","t":"` + escaped + `","nested":[{"k":null}]}`
+	got, err := JSON([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"html":"<a&b>","n":98765432109876543210,"nested":[{"k":null}],"t":"wta_***"}`
+	if string(got) != want {
+		t.Fatalf("JSON() = %s, want %s", got, want)
+	}
+}

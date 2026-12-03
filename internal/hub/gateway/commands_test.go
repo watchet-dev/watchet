@@ -249,11 +249,13 @@ func TestS1_CMD_7_RestartKeepsInFlightTimeouts(t *testing.T) {
 		}
 		return id
 	}
+	// Deadlines are the latest persisted time + timeout_s (10) + 30 s. With t0 the
+	// submit time: sent expires after t0+40, acked after t0+50, recent after t0+55.
 	sent, acked := submit(), submit()
-	h.Clock().Advance(time.Second)
+	h.Clock().Advance(10 * time.Second)
 	send(t, a, h, "command_ack", &acked, "{}")
 	eventually(t, func() bool { return command(t, h, acked)["state"] == "acked" })
-	h.Clock().Advance(14 * time.Second)
+	h.Clock().Advance(5 * time.Second)
 	recent := submit()
 	timestamps := make(map[string]map[string]any)
 	for _, id := range []string{sent, acked, recent} {
@@ -269,10 +271,13 @@ func TestS1_CMD_7_RestartKeepsInFlightTimeouts(t *testing.T) {
 			}
 		}
 	}
-	h.Clock().Advance(30 * time.Second)
-	eventually(t, func() bool {
-		return command(t, h, sent)["state"] == "outcome_unknown" && command(t, h, acked)["state"] == "outcome_unknown"
-	})
+	h.Clock().Advance(30 * time.Second) // t0+45: only sent_ms has passed its deadline
+	eventually(t, func() bool { return command(t, h, sent)["state"] == "outcome_unknown" })
+	if state := command(t, h, acked)["state"]; state != "acked" {
+		t.Fatalf("acked command state at t0+45 = %v, want acked (its deadline counts from acked_ms)", state)
+	}
+	h.Clock().Advance(6 * time.Second) // t0+51: acked_ms has passed too
+	eventually(t, func() bool { return command(t, h, acked)["state"] == "outcome_unknown" })
 	if state := command(t, h, recent)["state"]; state != "sent" {
 		t.Fatalf("recent command state = %v, want sent", state)
 	}

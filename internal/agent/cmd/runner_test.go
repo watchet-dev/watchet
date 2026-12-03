@@ -135,3 +135,62 @@ func TestS1_A16_JournalAndResultRedactEscapedCredential(t *testing.T) {
 		}
 	}
 }
+
+func TestS1_AGT_11_RetryFailedJournalWrite(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores directory permissions")
+	}
+	c := clock.NewFake(time.Unix(10, 0))
+	out := recorder{Client: &conn.Client{Clock: c}, events: make(chan proto.Envelope, 8)}
+	release := make(chan struct{})
+	runs := 0
+	var registry Registry
+	if err := registry.Register("test.once", Spec{Recovery: Fail, Run: func(context.Context, json.RawMessage, func(any)) (any, error) {
+		runs++
+		<-release
+		return map[string]int{"n": 1}, nil
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	r, err := Open(t.Context(), dir, c, &registry, out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	journal := filepath.Join(dir, "journal")
+	r.Handle(message(1, "test.once"))
+	if got := next(t, out); got.Type != "command_ack" {
+		t.Fatal(got.Type)
+	}
+	if err := os.Chmod(journal, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(journal, 0o700) })
+	close(release)
+	deadline := time.Now().Add(3 * time.Second)
+	for c.WaitersIn(100*time.Millisecond) == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the failed journal write is not retried")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	r.Handle(message(1, "test.once"))
+	if got := next(t, out); got.Type != "command_ack" {
+		t.Fatalf("redelivery during the retry: %s, want command_ack", got.Type)
+	}
+	if err := os.Chmod(journal, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	c.Advance(100 * time.Millisecond)
+	if got := next(t, out); got.Type != "command_result" {
+		t.Fatalf("after the retry: %s, want command_result", got.Type)
+	}
+	if runs != 1 {
+		t.Fatalf("handler ran %d times, want 1", runs)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.running) != 0 || len(r.slots) != 0 {
+		t.Fatalf("running %d, slots %d after the result was journaled", len(r.running), len(r.slots))
+	}
+}

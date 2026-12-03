@@ -46,6 +46,7 @@ func TestS1_INS_1_InvalidRenderHasNoScript(t *testing.T) {
 	}{
 		{"https://example.test';echo", "dev", fixtureChecksums()},
 		{"http://example.test", "dev", fixtureChecksums()},
+		{"HTTP://127.0.0.1:8080", "dev", fixtureChecksums()},
 		{"https://example.test", "dev;echo", fixtureChecksums()},
 		{"https://example.test", "dev", Checksums{}},
 	} {

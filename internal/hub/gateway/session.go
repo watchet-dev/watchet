@@ -274,7 +274,7 @@ func (s *session) finish() {
 	s.configMu.Unlock()
 	s.configWorkers.Wait()
 	if s.stored {
-		go s.clearStoredSession(s.g.cleanupCtx)
+		s.g.queueCleanup(s.peer, s.id)
 	}
 	s.g.mu.Lock()
 	delete(s.g.sockets, s)
@@ -283,25 +283,6 @@ func (s *session) finish() {
 	}
 	s.g.mu.Unlock()
 	close(s.done)
-}
-
-func (s *session) clearStoredSession(ctx context.Context) {
-	wall := clock.Real()
-	const initialBackoff = 50 * time.Millisecond
-	for delay := initialBackoff; ctx.Err() == nil; delay = min(delay*2, 2*time.Second) {
-		attempt, cancel := clock.WithTimeout(ctx, wall, 250*time.Millisecond)
-		err := s.g.db.WriteLow(attempt, func(tx *db.Tx) error { return clearSession(attempt, tx, s.peer, s.id) })
-		cancel()
-		if err == nil || errors.Is(err, db.ErrClosed) || ctx.Err() != nil {
-			return
-		}
-		if delay == initialBackoff {
-			s.g.log.WarnContext(ctx, "will retry clearing agent session", "server_id", s.peer.ServerID, "error", err)
-		}
-		if err := wall.Sleep(ctx, delay); err != nil {
-			return
-		}
-	}
 }
 
 func (s *session) close(code websocket.StatusCode, reason string) {

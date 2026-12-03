@@ -148,20 +148,40 @@ func (r *Runner) launch(parent context.Context, e *entry, spec Spec) {
 			}
 		}
 		result, failure := r.execute(ctx, e, spec, release)
+		r.finish(e, result, failure, release)
+	}()
+}
+
+// finish journals the result, retrying a failed journal write without rerunning
+// the handler. The command stays running (a redelivery gets command_ack) and keeps
+// its slot until the result is saved or the agent stops.
+func (r *Runner) finish(e *entry, result any, failure *proto.ResultError, release func()) {
+	delay := 100 * time.Millisecond
+	for {
 		r.mu.Lock()
-		defer r.mu.Unlock()
-		delete(r.running, e.ID)
 		if r.ctx.Err() != nil {
+			delete(r.running, e.ID)
+			r.mu.Unlock()
 			release()
 			return
 		}
-		if err := r.complete(e, result, failure); err != nil {
-			slog.Error("journal command result", "error", err)
-		}
+		err := r.complete(e, result, failure)
 		if saved := r.entries[e.ID]; saved == nil || saved.Result != nil {
+			delete(r.running, e.ID)
+			r.mu.Unlock()
+			if err != nil {
+				slog.Error("publish command result", "error", err)
+			}
 			release()
+			return
 		}
-	}()
+		r.mu.Unlock()
+		slog.Error("journal command result, will retry", "error", err)
+		if r.clock.Sleep(r.ctx, delay) != nil {
+			continue // the next pass sees the stopped context and releases
+		}
+		delay = min(delay*2, 5*time.Second)
+	}
 }
 
 type execution struct {
