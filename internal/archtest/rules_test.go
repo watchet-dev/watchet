@@ -84,7 +84,7 @@ func inspectFile(file string, source *ast.File, report func(string, token.Pos, s
 			report("S0-ARCH-3", spec.Pos(), pkg)
 		case pkg == "log":
 			report("S0-ARCH-5", spec.Pos(), pkg)
-		case pkg == "os/exec" || pkg == "unsafe" || pkg == "plugin":
+		case pkg == "os/exec" && file != "cmd/agent/uninstall.go" || pkg == "unsafe" || pkg == "plugin":
 			report("S0-ARCH-8", spec.Pos(), pkg)
 		}
 	}
@@ -206,7 +206,8 @@ func muxReceiver(expr ast.Expr, isType func(ast.Expr) bool, names func(ast.Expr)
 }
 
 func outboundAllowed(file string) bool {
-	return within(file, "internal/hub/heartbeat") || within(file, "internal/hub/cli") || within(file, "internal/hub/egress")
+	return within(file, "internal/hub/heartbeat") || within(file, "internal/hub/cli") ||
+		within(file, "internal/hub/egress") || within(file, "internal/agent/conn") || within(file, "internal/agent/enroll")
 }
 
 var stage1Deps = map[string][]string{

@@ -87,7 +87,8 @@ func TestS1_A15_InstallUpgradeRotateAndUninstall(t *testing.T) {
 	dockerOK(t, "", "build", "--progress=plain", "-t", name, ".")
 	t.Cleanup(func() { cleanupDocker(t, "image", "rm", name) })
 	t.Cleanup(func() { cleanupDocker(t, "rm", "-f", name) })
-	dockerOK(t, "", "run", "--name", name, "--detach", "--tty", "--cgroupns=private",
+	dockerOK(t, "", "run", "--name", name, "--detach", "--tty", "--cgroupns=host",
+		"--mount", "type=bind,src=/sys/fs/cgroup,dst=/sys/fs/cgroup",
 		"--env", "SYSTEMD_LOG_TARGET=console",
 		"--tmpfs", "/run", "--tmpfs", "/run/lock", "--tmpfs", "/tmp", name)
 	c := container{t, name}

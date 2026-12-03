@@ -291,9 +291,31 @@ func (s *Service) Get(ctx context.Context, q db.Querier, ws, id string) (Server,
 	if err != nil {
 		return Server{}, err
 	}
-	item.Outdated = outdated(item.AgentVersion, cfg.AgentMinVersion)
-	item.EnrollPending = item.EnrollExpiresMS != nil && *item.EnrollExpiresMS > s.clock.Now().UnixMilli()
+	setServerStatus(&item, cfg.AgentMinVersion, s.clock.Now().UnixMilli())
 	return item, nil
+}
+
+// List returns a page of server views in workspace name and ID order.
+func (s *Service) List(ctx context.Context, ws, search, name, id string, limit int) ([]Server, error) {
+	q := s.db.Reader()
+	cfg, err := settings.Get(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	items, err := listServers(ctx, q, ws, search, name, id, limit, s.columns)
+	if err != nil {
+		return nil, err
+	}
+	now := s.clock.Now().UnixMilli()
+	for i := range items {
+		setServerStatus(&items[i], cfg.AgentMinVersion, now)
+	}
+	return items, nil
+}
+
+func setServerStatus(item *Server, minimum string, now int64) {
+	item.Outdated = outdated(item.AgentVersion, minimum)
+	item.EnrollPending = item.EnrollExpiresMS != nil && *item.EnrollExpiresMS > now
 }
 
 func (*Service) Channels(context.Context, string) ([]string, error) { return nil, nil }

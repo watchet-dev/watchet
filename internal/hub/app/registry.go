@@ -18,6 +18,7 @@ import (
 	notifyapi "github.com/watchet-dev/watchet/internal/hub/notify/api"
 	"github.com/watchet-dev/watchet/internal/hub/notify/telegram"
 	"github.com/watchet-dev/watchet/internal/hub/servers"
+	serversapi "github.com/watchet-dev/watchet/internal/hub/servers/api"
 	"github.com/watchet-dev/watchet/internal/hub/settings"
 	settingsapi "github.com/watchet-dev/watchet/internal/hub/settings/api"
 	usersapi "github.com/watchet-dev/watchet/internal/hub/users/api"
@@ -35,9 +36,13 @@ type serversModule struct{ service *servers.Service }
 
 func (*serversModule) Name() string { return "servers" }
 
-func (m *serversModule) Register(a *App, _ *httpx.Router) error {
+func (m *serversModule) Register(a *App, r *httpx.Router) error {
 	m.service = a.Servers
 	if err := m.service.Register(a.Maintenance); err != nil {
+		return err
+	}
+	routes := serversapi.Routes{DB: a.DB, Access: a.Access, Servers: m.service, Clock: a.Clock, Origins: a.origins}
+	if err := routes.Register(r); err != nil {
 		return err
 	}
 	return a.SelfBackup.OnRestore(servers.Restore)

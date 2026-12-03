@@ -41,9 +41,26 @@ func insertServer(ctx context.Context, tx *db.Tx, ws, id, name, tags string, cod
 	return err
 }
 
-func readServer(ctx context.Context, q db.Querier, ws, id string, columns []string) (Server, error) {
-	const fields = `SELECT id,name,tags,muted_until_ms,connected,connected_ms,last_seen_ms,agent_version,
+const serverColumns = `SELECT id,name,tags,muted_until_ms,connected,connected_ms,last_seen_ms,agent_version,
  host_info,capabilities,token_prefix,enroll_expires_ms,created,updated`
+
+func serverSelect(columns []string) string {
+	if len(columns) == 0 {
+		return serverColumns
+	}
+	quoted := make([]string, len(columns))
+	for i, column := range columns {
+		quoted[i] = `"` + column + `"`
+	}
+	return serverColumns + ", " + strings.Join(quoted, ", ")
+}
+
+func readServer(ctx context.Context, q db.Querier, ws, id string, columns []string) (Server, error) {
+	row := q.QueryRowContext(ctx, serverSelect(columns)+" FROM servers WHERE workspace_id=? AND id=?", ws, id)
+	return scanServer(row, columns)
+}
+
+func scanServer(row interface{ Scan(...any) error }, columns []string) (Server, error) {
 	s := Server{Fields: make(map[string]any, len(columns))}
 	var tags, capabilities, host string
 	args := []any{
@@ -51,16 +68,10 @@ func readServer(ctx context.Context, q db.Querier, ws, id string, columns []stri
 		&host, &capabilities, &s.TokenPrefix, &s.EnrollExpiresMS, &s.Created, &s.Updated,
 	}
 	values := make([]any, len(columns))
-	quoted := make([]string, len(columns))
-	for i, column := range columns {
-		quoted[i] = `"` + column + `"`
+	for i := range columns {
 		args = append(args, &values[i])
 	}
-	query := fields
-	if len(columns) > 0 {
-		query += ", " + strings.Join(quoted, ", ")
-	}
-	err := q.QueryRowContext(ctx, query+" FROM servers WHERE workspace_id=? AND id=?", ws, id).Scan(args...)
+	err := row.Scan(args...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Server{}, db.ErrNotFound
 	}
@@ -79,6 +90,34 @@ func readServer(ctx context.Context, q db.Querier, ws, id string, columns []stri
 		return Server{}, err
 	}
 	return s, nil
+}
+
+func listServers(ctx context.Context, q db.Querier, ws, search, name, id string, limit int, columns []string) ([]Server, error) {
+	query := serverSelect(columns) + " FROM servers WHERE workspace_id=? AND (name,id)>(?,?) ORDER BY name,id"
+	rows, err := q.QueryContext(ctx, query, ws, name, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	search = strings.ToLower(search)
+	items := make([]Server, 0, limit)
+	for len(items) < limit && rows.Next() {
+		item, err := scanServer(rows, columns)
+		if err != nil {
+			return nil, err
+		}
+		if !strings.Contains(strings.ToLower(item.Name), search) {
+			var info struct{ Hostname string }
+			if err := json.Unmarshal(item.HostInfo, &info); err != nil {
+				return nil, err
+			}
+			if !strings.Contains(strings.ToLower(info.Hostname), search) {
+				continue
+			}
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
 }
 
 func deleteServer(ctx context.Context, tx *db.Tx, ws, id string) error {

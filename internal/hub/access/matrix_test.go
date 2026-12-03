@@ -171,6 +171,15 @@ var matrix = []matrixRow{
 	{"GET /api/watchet/hub/incidents/{id}", adminRow, ""},
 	{"POST /api/watchet/hub/incidents/{id}/ack", adminRow, ""},
 	{"GET /api/watchet/hub/notifications", adminRow, ""},
+	{"GET /api/watchet/w/{ws}/servers", wsReadRow, ""},
+	{"POST /api/watchet/w/{ws}/servers", wsWriteRow(201), ""},
+	{"GET /api/watchet/w/{ws}/servers/{id}", wsReadRow, ""},
+	{"PATCH /api/watchet/w/{ws}/servers/{id}", wsWriteRow(200), ""},
+	{"POST /api/watchet/w/{ws}/servers/{id}/rotate-token", wsWriteRow(200), "server.rotate_token"},
+	{"DELETE /api/watchet/w/{ws}/servers/{id}", wsWriteRow(204), "server.delete"},
+	{"POST /api/watchet/agent/enroll", [6]int{403, 403, 403, 403, 403, 403}, ""},
+	{"GET /api/watchet/agent/ws", [6]int{401, 401, 401, 401, 401, -1}, ""},
+	{"GET /install-agent.sh", [6]int{404, 404, 404, 404, 404, 404}, ""},
 	{"GET /api/watchet/self/metrics", [6]int{401, 401, 401, 401, 401, 200}, ""},
 	{"GET /dl/agent/{arch}", [6]int{404, 404, 404, 404, 404, 404}, ""},
 	{"GET /{path...}", publicRow, ""},
@@ -200,10 +209,11 @@ func TestS0_HTTP_2_CompleteRouteInventory(t *testing.T) {
 }
 
 type matrixFixture struct {
-	t       *testing.T
-	h       *apptest.Hub
-	seed    apptest.Seed
-	clients []*apptest.Client
+	t                    *testing.T
+	h                    *apptest.Hub
+	seed                 apptest.Seed
+	clients              []*apptest.Client
+	serverID, agentToken string
 }
 
 func newMatrixFixture(t *testing.T) matrixFixture {
@@ -220,7 +230,27 @@ func newMatrixFixture(t *testing.T) matrixFixture {
 		started_ms, last_seen_ms, created, updated) VALUES
 		('mx-inc-w', ?, 'matrix', 'fixture', 'matrix_down', 'warning', 'open', 'mx-w', '/w/fixture', 0, 0, 0, 0),
 		('mx-inc-h', NULL, 'hub', 'hub', 'hub_health', 'critical', 'open', 'mx-h', '/admin/system', 0, 0, 0, 0)`, s.W.ID)
-	return matrixFixture{t, h, s, []*apptest.Client{h.Anon(), s.Other, s.Obs, s.Dev, s.Adm, s.Mach}}
+	return matrixFixture{t: t, h: h, seed: s, clients: []*apptest.Client{h.Anon(), s.Other, s.Obs, s.Dev, s.Adm, s.Mach}}
+}
+
+func (f *matrixFixture) seedServer(row matrixRow) {
+	f.t.Helper()
+	if !strings.Contains(row.pattern, "/servers") && !strings.Contains(row.pattern, "/api/watchet/agent/") &&
+		row.pattern != "GET /install-agent.sh" {
+		return
+	}
+	r := f.seed.Dev.Do("POST", matrixAPI+"/w/"+f.seed.W.Slug+"/servers", map[string]string{"name": "Matrix agent"})
+	f.want(r, 201, "")
+	var issue struct {
+		Server struct{ ID string }
+		Code   string `json:"enroll_code"`
+	}
+	r.Decode(&issue)
+	r = f.h.Anon().Do("POST", matrixAPI+"/agent/enroll", map[string]string{"code": issue.Code, "hostname": "matrix"})
+	f.want(r, 200, "")
+	var enrolled struct{ Token string }
+	r.Decode(&enrolled)
+	f.serverID, f.agentToken = issue.Server.ID, enrolled.Token
 }
 
 func (f matrixFixture) transition(action string) {
@@ -275,6 +305,16 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 	id, target := w.ID, w.ID
 	var body any
 	switch row.pattern {
+	case "POST /api/watchet/agent/enroll":
+		body = map[string]string{"code": "invalid", "hostname": "matrix"}
+	case "POST /api/watchet/w/{ws}/servers":
+		body = map[string]string{"name": "New matrix server"}
+	case "GET /api/watchet/w/{ws}/servers/{id}", "PATCH /api/watchet/w/{ws}/servers/{id}",
+		"POST /api/watchet/w/{ws}/servers/{id}/rotate-token", "DELETE /api/watchet/w/{ws}/servers/{id}":
+		id, target = f.serverID, f.serverID
+		if method == http.MethodPatch {
+			body = map[string]string{"name": "Updated matrix server"}
+		}
 	case "POST /api/watchet/auth/login":
 		body = map[string]string{"email": apptest.AdminEmail, "password": apptest.Password}
 	case "DELETE /api/watchet/auth/sessions/{id}":
@@ -363,6 +403,7 @@ func TestS0_MAT_1_ActiveMatrix(t *testing.T) {
 	for _, row := range matrix {
 		t.Run(row.pattern, func(t *testing.T) {
 			f := newMatrixFixture(t)
+			f.seedServer(row)
 			switch row.action {
 			case "workspace.resume":
 				f.transition("suspend")
@@ -397,7 +438,13 @@ func (f matrixFixture) exercise(row matrixRow, state string) {
 			if row.action != "" && actor >= 1 && actor <= 4 {
 				opts = append(opts, apptest.Confirm(row.action, req.target))
 			}
+			if actor == 5 && f.agentToken != "" {
+				opts = append(opts, apptest.Header("Authorization", "Bearer "+f.agentToken))
+			}
 			got := client.Do(req.method, req.path, req.body, opts...)
+			if want == -1 && got.Status() >= 400 && got.Status() < 500 && got.Status() != 401 && got.Status() != 403 {
+				return
+			}
 			if got.Status() != want || code != "" && got.Code() != code {
 				t.Fatalf("got %d %s, want %d %s", got.Status(), got.Code(), want, code)
 			}
@@ -417,6 +464,7 @@ func workspaceStateMatrix(t *testing.T, action, state string) {
 		t.Run(row.pattern, func(t *testing.T) {
 			f := newMatrixFixture(t)
 			// Supply open invite targets before the workspace changes state.
+			f.seedServer(row)
 			if row.pattern == "DELETE /api/watchet/w/{ws}/invites/{id}" {
 				f.workspaceInviteMatrix(row, action, state)
 				return
@@ -475,6 +523,12 @@ func TestS0_MAT_5_ConfirmationMatrix(t *testing.T) {
 		}
 		t.Run(row.action, func(t *testing.T) {
 			f := newMatrixFixture(t)
+			f.seedServer(row)
+			client := f.seed.Adm
+			expected := row.expect[4]
+			if strings.HasPrefix(row.action, "server.") {
+				client, expected = f.seed.Dev, row.expect[3]
+			}
 			switch row.action {
 			case "workspace.resume":
 				f.transition("suspend")
@@ -483,7 +537,7 @@ func TestS0_MAT_5_ConfirmationMatrix(t *testing.T) {
 			}
 			req := f.request(row, 4)
 			send := func(token string) *apptest.Response {
-				return f.seed.Adm.Do(req.method, req.path, req.body, apptest.Header("X-Watchet-Confirm", token))
+				return client.Do(req.method, req.path, req.body, apptest.Header("X-Watchet-Confirm", token))
 			}
 			issue := func(client *apptest.Client, action, target string) string {
 				var body struct {
@@ -501,19 +555,27 @@ func TestS0_MAT_5_ConfirmationMatrix(t *testing.T) {
 			if row.action == other {
 				other = "workspace.delete"
 			}
-			f.want(send(issue(f.seed.Adm, other, req.target)), 403, "confirm_invalid")
-			f.want(send(issue(f.seed.Adm, row.action, f.seed.W2.ID+":different")), 403, "confirm_invalid")
-			second := f.h.Login(apptest.AdminEmail, apptest.Password)
+			f.want(send(issue(client, other, req.target)), 403, "confirm_invalid")
+			f.want(send(issue(client, row.action, f.seed.W2.ID+":different")), 403, "confirm_invalid")
+			email := apptest.AdminEmail
+			if client == f.seed.Dev {
+				email = "dev@test.local"
+			}
+			second := f.h.Login(email, apptest.Password)
 			f.want(send(issue(second, row.action, req.target)), 403, "confirm_invalid")
-			expired := issue(f.seed.Adm, row.action, req.target)
+			expired := issue(client, row.action, req.target)
 			f.h.Clock().Advance(5*time.Minute + time.Millisecond)
 			f.want(send(expired), 403, "confirm_invalid")
-			valid := issue(f.seed.Adm, row.action, req.target)
-			f.want(send(valid), row.expect[4], "")
+			valid := issue(client, row.action, req.target)
+			f.want(send(valid), expected, "")
 			if row.action == "settings.urls" {
 				req.body = map[string]string{"machine_url": "https://another-machine.test.local"}
 			}
-			f.want(send(valid), 403, "confirm_invalid")
+			if row.action == "server.delete" {
+				f.want(send(valid), 404, "not_found")
+			} else {
+				f.want(send(valid), 403, "confirm_invalid")
+			}
 		})
 	}
 }
