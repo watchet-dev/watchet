@@ -2,6 +2,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -19,18 +20,22 @@ import (
 )
 
 const (
-	manage = "server.manage"
-	rotate = "server.rotate_token"
-	remove = "server.delete"
+	manage  = "server.manage"
+	rotate  = "server.rotate_token"
+	remove  = "server.delete"
+	command = "server.command"
 )
 
 type Routes struct {
-	DB          *db.DB
-	Access      *access.Service
-	Servers     *servers.Service
-	Clock       clock.Clock
-	Origins     func() (public, machine string)
-	enrollLimit *ratelimit.Limiter
+	DB           *db.DB
+	Access       *access.Service
+	Servers      *servers.Service
+	Clock        clock.Clock
+	Origins      func() (public, machine string)
+	Commands     CommandStore
+	CallInfo     func(context.Context, string, func(context.Context, *db.Tx) error) (string, error)
+	enrollLimit  *ratelimit.Limiter
+	commandLimit *ratelimit.Limiter
 }
 
 func (a *Routes) Register(r *httpx.Router) error {
@@ -39,12 +44,14 @@ func (a *Routes) Register(r *httpx.Router) error {
 		{Name: manage, Policy: access.Developer, Workspace: true, Write: true},
 		{Name: rotate, Policy: access.Developer, Workspace: true, Write: true, Confirm: true},
 		{Name: remove, Policy: access.Developer, Workspace: true, Write: true, Confirm: true},
+		{Name: command, Policy: access.Developer, Workspace: true, Write: true},
 	} {
 		if err := a.Access.RegisterAction(action); err != nil {
 			return err
 		}
 	}
 	a.enrollLimit = ratelimit.New(a.Clock, ratelimit.Rule{Name: "agent_enroll", Events: 10, Per: 15 * time.Minute}, 4096)
+	a.commandLimit = ratelimit.New(a.Clock, ratelimit.Rule{Name: "servers.command", Events: 10, Per: time.Minute}, 4096)
 	ws := r.Workspace("/api/watchet/w/{ws}")
 	ws.Handle("GET /servers", access.Member, a.list)
 	ws.Handle("POST /servers", access.Developer, a.create)
@@ -52,7 +59,9 @@ func (a *Routes) Register(r *httpx.Router) error {
 	ws.Handle("PATCH /servers/{id}", access.Developer, a.patch)
 	ws.Handle("POST /servers/{id}/rotate-token", access.Developer, a.rotate, httpx.Confirm(rotate))
 	ws.Handle("DELETE /servers/{id}", access.Developer, a.delete, httpx.Confirm(remove))
-	r.Handle("POST /api/watchet/agent/enroll", access.Public, a.enroll, httpx.Hosts(httpx.MachineHost), httpx.BodyLimit(4<<10))
+	ws.Handle("GET /servers/{id}/commands", access.Member, a.listCommands)
+	ws.Handle("POST /servers/{id}/commands", access.Developer, a.runCommand, httpx.Deadline(30*time.Second))
+	r.Handle("POST /api/watchet/agent/enroll", access.Public, a.enroll, httpx.Hosts(httpx.MachineHost), httpx.BodyLimit(4<<10), httpx.PreBody(a.checkEnroll))
 	return nil
 }
 
@@ -181,7 +190,7 @@ func write[T any](a *Routes, w http.ResponseWriter, r *http.Request, action stri
 	return httpx.JSON(w, status, item)
 }
 
-func (a *Routes) enroll(w http.ResponseWriter, r *http.Request) error {
+func (a *Routes) checkEnroll(r *http.Request) error {
 	public, machine := a.Origins()
 	if public != "" && machine != "" {
 		ui, err := url.Parse(public)
@@ -193,14 +202,17 @@ func (a *Routes) enroll(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		if sameAuthority(r.Host, ui) && !sameAuthority(r.Host, agent) {
-			w.WriteHeader(http.StatusMisdirectedRequest)
-			return nil
+			return &httpx.Error{Status: http.StatusMisdirectedRequest, Code: "misdirected_request", Message: "misdirected request"}
 		}
 	}
-	ctx := r.Context()
-	if ok, wait := a.enrollLimit.Allow(ratelimit.IPKey(httpx.ClientIP(ctx))); !ok {
+	if ok, wait := a.enrollLimit.Allow(ratelimit.IPKey(httpx.ClientIP(r.Context()))); !ok {
 		return auth.RateLimited{RetryAfter: wait}
 	}
+	return nil
+}
+
+func (a *Routes) enroll(w http.ResponseWriter, r *http.Request) error {
+	ctx := r.Context()
 	body, err := httpx.Decode[enrollBody](r)
 	if err != nil {
 		return err

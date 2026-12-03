@@ -25,6 +25,15 @@ func TestS0_2_S0_CI_4_ArtifactSizes(t *testing.T) {
 	if hub.Size() > 45_000_000 {
 		t.Errorf("hub exceeds 45 MB")
 	}
+	for _, artifact := range []string{"watchet", "watchet-linux-amd64", "watchet-linux-arm64", "watchet-darwin-arm64"} {
+		binary, err := os.ReadFile(filepath.Join(root, "dist", artifact))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bytes.Contains(binary, []byte("POST /servers/{id}/test-commands")) {
+			t.Errorf("%s includes the hub agent fixture", artifact)
+		}
+	}
 	var total int64
 	for _, arch := range []string{"amd64", "arm64", "armv7"} {
 		name := filepath.Join(root, "internal/hub/agentdist/bin", arch+".gz")
@@ -60,6 +69,9 @@ func checkAgent(t *testing.T, name string) int64 {
 	if len(binary) > 15_000_000 {
 		t.Errorf("%s exceeds 15 MB", name)
 		return info.Size()
+	}
+	if bytes.Contains(binary, []byte("test.once")) || bytes.Contains(binary, []byte("test.sleep")) {
+		t.Errorf("%s includes the agent fixture commands", name)
 	}
 	image, err := elf.NewFile(bytes.NewReader(binary))
 	if err != nil {

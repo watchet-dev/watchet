@@ -177,6 +177,8 @@ var matrix = []matrixRow{
 	{"PATCH /api/watchet/w/{ws}/servers/{id}", wsWriteRow(200), ""},
 	{"POST /api/watchet/w/{ws}/servers/{id}/rotate-token", wsWriteRow(200), "server.rotate_token"},
 	{"DELETE /api/watchet/w/{ws}/servers/{id}", wsWriteRow(204), "server.delete"},
+	{"GET /api/watchet/w/{ws}/servers/{id}/commands", wsReadRow, ""},
+	{"POST /api/watchet/w/{ws}/servers/{id}/commands", wsWriteRow(200), ""},
 	{"POST /api/watchet/agent/enroll", [6]int{403, 403, 403, 403, 403, 403}, ""},
 	{"GET /api/watchet/agent/ws", [6]int{401, 401, 401, 401, 401, -1}, ""},
 	{"GET /install-agent.sh", [6]int{404, 404, 404, 404, 404, 404}, ""},
@@ -217,7 +219,7 @@ type matrixFixture struct {
 }
 
 func newMatrixFixture(t *testing.T) matrixFixture {
-	h := apptest.New(t, apptest.WithAdmin(), apptest.WithModules(new(matrixProbes)), apptest.WithEnv(map[string]string{
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithAgents(), apptest.WithModules(new(matrixProbes)), apptest.WithEnv(map[string]string{
 		"WATCHET_MIN_FREE_MB": "0",
 		"WATCHET_PUBLIC_URL":  "",
 	}))
@@ -251,6 +253,11 @@ func (f *matrixFixture) seedServer(row matrixRow) {
 	var enrolled struct{ Token string }
 	r.Decode(&enrolled)
 	f.serverID, f.agentToken = issue.Server.ID, enrolled.Token
+	if row.pattern == "POST /api/watchet/w/{ws}/servers/{id}/commands" {
+		if err := f.h.Agent(f.t, f.serverID, f.agentToken).Connect(f.t.Context()); err != nil {
+			f.t.Fatal(err)
+		}
+	}
 }
 
 func (f matrixFixture) transition(action string) {
@@ -309,6 +316,11 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 		body = map[string]string{"code": "invalid", "hostname": "matrix"}
 	case "POST /api/watchet/w/{ws}/servers":
 		body = map[string]string{"name": "New matrix server"}
+	case "GET /api/watchet/w/{ws}/servers/{id}/commands", "POST /api/watchet/w/{ws}/servers/{id}/commands":
+		id = f.serverID
+		if method == http.MethodPost {
+			body = map[string]any{"name": "agent.info", "args": map[string]any{}}
+		}
 	case "GET /api/watchet/w/{ws}/servers/{id}", "PATCH /api/watchet/w/{ws}/servers/{id}",
 		"POST /api/watchet/w/{ws}/servers/{id}/rotate-token", "DELETE /api/watchet/w/{ws}/servers/{id}":
 		id, target = f.serverID, f.serverID
@@ -399,7 +411,7 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 	return matrixRequest{method, path, target, body}
 }
 
-func TestS0_MAT_1_ActiveMatrix(t *testing.T) {
+func TestS0_MAT_1_S1_MAT_3_ActiveMatrix(t *testing.T) {
 	for _, row := range matrix {
 		t.Run(row.pattern, func(t *testing.T) {
 			f := newMatrixFixture(t)

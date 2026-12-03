@@ -33,8 +33,7 @@ empty :=
 space := $(empty) $(empty)
 TRACE_FLAGS = $(if $(filter 1,$(RELEASE)),-release) $(if $(PREFIX),-prefix '$(PREFIX)',$(if $(filter-out 1,$(VERIFYING)),-required '$(IMPLEMENTED)',-required '$(VERIFY_REQUIRED)'))
 # Stages whose every untagged ID `make verify` enforces; a stage under construction is enforced through IMPLEMENTED.
-# Block B is under construction: S1- returns here in its WP-09.
-VERIFY_REQUIRED := S0-,$(IMPLEMENTED)
+VERIFY_REQUIRED := S0-,S1-,$(IMPLEMENTED)
 
 .PHONY: build agents build-all test lint itest proxytest memtest fuzz trace size web run verify build-agent-hub build-alerttest-hub build-failmigration test-agents
 
@@ -110,12 +109,16 @@ test-agents: agents
 installtest: build-agent-hub
 	@WATCHET_INSTALLTEST=1 bash -o pipefail -c '$(GO) test -json -count=1 $(if $(filter-out 0,$(RACE)),-race) -tags installtest,itest ./test/install | tee dist/test-installtest.json'
 
-.PHONY: build-agenttest-agent
+.PHONY: build-agenttest-agent build-agenttest-hub
 build-agenttest-agent:
 	mkdir -p dist
 	CGO_ENABLED=0 $(GO) build -tags agenttest -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet-agent-test ./cmd/agent
 
-itest: build build-agent-hub build-failmigration build-alerttest-hub build-agenttest-agent
+build-agenttest-hub: agents
+	mkdir -p dist
+	CGO_ENABLED=0 $(GO) build -tags agents,agenttest -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet-agenttest ./cmd/hub
+
+itest: build build-agent-hub build-failmigration build-alerttest-hub build-agenttest-agent build-agenttest-hub
 	$(call tagged_test,itest,./test/acceptance,$(ITEST_FLAGS))
 
 memtest: build build-agent-hub

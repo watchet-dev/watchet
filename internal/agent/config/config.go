@@ -2,15 +2,11 @@
 package config
 
 import (
-	"crypto/tls"
-	"crypto/x509"
 	"errors"
 	"flag"
 	"io"
-	"net/http"
 	"net/netip"
 	"net/url"
-	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -80,20 +76,4 @@ func Parse(args []string, getenv func(string) string) (Config, error) {
 		c.DataDir = DefaultDataDir
 	}
 	return c, nil
-}
-
-func (c Config) HTTPClient() (*http.Client, error) {
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	if c.CAFile != "" {
-		roots, err := x509.SystemCertPool()
-		if err != nil {
-			return nil, errors.New("invalid WATCHET_AGENT_CA_FILE: cannot read system roots")
-		}
-		pem, err := os.ReadFile(c.CAFile)
-		if err != nil || !roots.AppendCertsFromPEM(pem) {
-			return nil, errors.New("invalid WATCHET_AGENT_CA_FILE")
-		}
-		transport.TLSClientConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
-	}
-	return &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, nil
 }

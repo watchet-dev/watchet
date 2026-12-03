@@ -47,6 +47,8 @@ type route struct {
 	policy    access.Policy
 	workspace bool
 	longWrite time.Duration
+	deadline  time.Duration
+	preBody   func(*http.Request) error
 	upgrade   bool
 }
 
@@ -61,6 +63,14 @@ func BodyLimit(n int64) RouteOption { return func(r *route) { r.BodyLimit = n } 
 
 // LongWrite raises the write deadline for a streaming route.
 func LongWrite(d time.Duration) RouteOption { return func(r *route) { r.longWrite = d } }
+
+// Deadline overrides the default API request deadline for a route.
+func Deadline(d time.Duration) RouteOption { return func(r *route) { r.deadline = d } }
+
+// PreBody runs a request check before media type and body size validation.
+func PreBody(check func(*http.Request) error) RouteOption {
+	return func(r *route) { r.preBody = check }
+}
 
 // Upgrade removes HTTP connection deadlines for a machine protocol upgrade.
 func Upgrade() RouteOption { return func(r *route) { r.upgrade = true } }
@@ -226,9 +236,15 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	id := db.NewID(r.deps.Clock)
 	ctx := context.WithValue(req.Context(), requestKey{}, requestContext{id, ip, req.Header.Get("X-Watchet-Confirm")})
 	ctx = access.WithRequestData(ctx, ip.String(), req.Header.Get("X-Watchet-Confirm"))
+	handler, pattern := mux.Handler(req)
+	entry := r.byPattern[pattern]
 	if api {
+		deadline := 15 * time.Second
+		if entry != nil && entry.deadline > 0 {
+			deadline = entry.deadline
+		}
 		var cancel context.CancelFunc
-		ctx, cancel = clock.WithTimeout(ctx, r.deps.Clock, 15*time.Second)
+		ctx, cancel = clock.WithTimeout(ctx, r.deps.Clock, deadline)
 		defer cancel()
 	}
 	req = req.WithContext(ctx)
@@ -273,8 +289,6 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		response.WriteHeader(http.StatusMisdirectedRequest)
 		return
 	}
-	handler, pattern := mux.Handler(req)
-	entry := r.byPattern[pattern]
 	if entry == nil {
 		if api || mux == r.downloads || machineOnly {
 			r.unmatched(response, req, mux, handler, machineOnly)
@@ -320,6 +334,11 @@ func (r *Router) serveRoute(w http.ResponseWriter, req *http.Request, entry *rou
 	if entry.policy.MachineKind() == "" {
 		if err := r.crossOrigin.Check(req); err != nil {
 			return &Error{Status: 403, Code: "cross_origin", Message: "cross-origin request denied"}
+		}
+	}
+	if entry.preBody != nil {
+		if err := entry.preBody(req); err != nil {
+			return err
 		}
 	}
 	if err := limitBody(w, req, entry.BodyLimit); err != nil {
@@ -434,7 +453,7 @@ func (r *Router) render(w http.ResponseWriter, req *http.Request, err error) {
 		err = &Error{Status: 503, Code: "busy", Message: "try again shortly"}
 	}
 	id := RequestID(req.Context())
-	if !errors.As(err, &e) || e == nil || e.Status >= 500 && e.Status != http.StatusServiceUnavailable {
+	if !errors.As(err, &e) || e == nil || !e.renderable() {
 		r.deps.Log.ErrorContext(req.Context(), "HTTP handler failed", "error", redact.String(err.Error()), "request_id", id)
 		e = internalError()
 	}
@@ -445,6 +464,10 @@ func (r *Router) render(w http.ResponseWriter, req *http.Request, err error) {
 }
 
 func writeError(w http.ResponseWriter, id string, e *Error) {
+	if e.Status == http.StatusMisdirectedRequest {
+		w.WriteHeader(e.Status)
+		return
+	}
 	if e.RetryAfter > 0 {
 		w.Header().Set("Retry-After", retrySeconds(e.RetryAfter))
 	} else if e.Status == http.StatusServiceUnavailable && e.Code == "busy" {
@@ -454,7 +477,11 @@ func writeError(w http.ResponseWriter, id string, e *Error) {
 	for key, v := range e.Fields {
 		fields[key] = FieldError{Code: redact.String(v.Code), Message: redact.String(v.Message)}
 	}
-	_ = JSON(w, e.Status, errorBody{Code: redact.String(e.Code), Message: redact.String(e.Message), Fields: fields, ID: id})
+	var details *AgentTimeoutDetails
+	if e.Status == http.StatusGatewayTimeout && e.Code == "agent_timeout" && e.AgentTimeout != nil {
+		details = &AgentTimeoutDetails{CommandID: redact.String(e.AgentTimeout.CommandID)}
+	}
+	_ = JSON(w, e.Status, errorBody{Code: redact.String(e.Code), Message: redact.String(e.Message), Fields: fields, Details: details, ID: id})
 }
 
 // Responses counts completed HTTP responses by status class from 2xx to 5xx.

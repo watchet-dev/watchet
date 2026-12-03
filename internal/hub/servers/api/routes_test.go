@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/watchet-dev/watchet/internal/hub/apptest"
 	"github.com/watchet-dev/watchet/internal/hub/servers"
@@ -109,14 +110,20 @@ func TestS1_API_15_Enroll(t *testing.T) {
 	want(t, anon.Do("POST", enrollPath, body), 403, "enroll_invalid")
 
 	h := apptest.New(t, apptest.WithEnv(map[string]string{"WATCHET_MACHINE_URL": "https://machine.test"}))
-	want(t, h.Anon().Do("POST", enrollPath, body), 421, "")
+	r = h.Anon().Do("POST", enrollPath, body)
+	want(t, r, 421, "")
+	if len(r.Body()) != 0 {
+		t.Fatal("misdirected enrollment returned a response body")
+	}
 }
 
-func TestEnrollmentLimitsEveryDecodedAttempt(t *testing.T) {
+func TestS1_SRV_3_EnrollmentLimitsRejectedBodies(t *testing.T) {
 	h := apptest.New(t)
 	anon := h.Anon()
-	for range 10 {
-		want(t, anon.Do("POST", enrollPath, map[string]string{"unexpected": "x"}), 400, "bad_request")
+	for range 5 {
+		want(t, anon.Do("POST", enrollPath, map[string]string{"unexpected": "x"},
+			apptest.Header("Content-Type", "text/plain")), 415, "unsupported_media_type")
+		want(t, anon.Do("POST", enrollPath, map[string]string{"hostname": strings.Repeat("x", 4096)}), 413, "payload_too_large")
 	}
 	r := anon.Do("POST", enrollPath, map[string]string{"code": "invalid", "hostname": "pi"})
 	want(t, r, 429, "rate_limited")
@@ -125,12 +132,18 @@ func TestEnrollmentLimitsEveryDecodedAttempt(t *testing.T) {
 	}
 }
 
-func TestServerIdentityRouteWorkspaceIsolation(t *testing.T) {
+func TestS1_API_16_S1_MAT_4_ServerIdentityRouteWorkspaceIsolation(t *testing.T) {
 	f := setup(t)
 	var issue servers.Enrollment
 	r := f.seed.Other.Do("POST", "/api/watchet/w/"+f.seed.W2.Slug+"/servers", map[string]string{"name": "other"})
 	want(t, r, 201, "")
 	r.Decode(&issue)
+	want(t, f.seed.Other.Do("GET", "/api/watchet/w/"+f.seed.W2.Slug+"/servers/"+issue.Server.ID+"/commands", nil), 200, "")
+	for _, id := range []string{issue.Server.ID, "unknown"} {
+		path := f.path + "/" + id + "/commands"
+		want(t, f.seed.Obs.Do("GET", path, nil), 404, "not_found")
+		want(t, f.seed.Dev.Do("POST", path, infoRequest()), 404, "not_found")
+	}
 	for _, method := range []string{"GET", "PATCH", "DELETE", "POST"} {
 		for _, id := range []string{issue.Server.ID, "unknown"} {
 			path := f.path + "/" + id
@@ -172,7 +185,7 @@ func TestS1_API_17_EnrollmentResponseBoundaries(t *testing.T) {
 	}
 }
 
-func TestServerLifecycleAudit(t *testing.T) {
+func TestS1_API_18_ServerLifecycleAudit(t *testing.T) {
 	f := setup(t)
 	issue := f.create(t, "pi")
 	path := f.path + "/" + issue.Server.ID
@@ -200,5 +213,143 @@ func TestServerLifecycleAudit(t *testing.T) {
 	}
 	if rows[2]["actor"] != "agent:"+issue.Server.ID {
 		t.Fatal("wrong enrollment actor")
+	}
+}
+
+func infoRequest() map[string]any {
+	return map[string]any{"name": "agent.info", "args": map[string]any{}}
+}
+
+func TestS1_API_13_CommandPages(t *testing.T) {
+	f := setup(t)
+	id := f.create(t, "pi").Server.ID
+	old, newest, failed := strings.Repeat("0", 26), strings.Repeat("1", 26), strings.Repeat("2", 26)
+	f.h.Exec(t, `INSERT INTO agent_commands(id,server_id,name,args,state,timeout_s,created,finished_ms,result)
+		VALUES (?,?,'agent.info','{}','done',30,1,3,'{"value":"[redacted]"}'),
+		       (?,?,'agent.info','{}','done',30,1,3,'{}'),
+		       (?,?,'agent.info','{}','failed',30,2,3,NULL)`, old, id, newest, id, failed, id)
+	path := f.path + "/" + id + "/commands"
+	want(t, f.seed.Obs.Do("GET", path+"?state=bogus", nil), 400, "bad_request")
+	want(t, f.seed.Obs.Do("GET", path+"?cursor=bogus", nil), 400, "bad_request")
+	var page struct {
+		Items []struct{ ID string }
+		Next  *string `json:"next_cursor"`
+	}
+	query := path + "?state=done&limit=1"
+	r := f.seed.Obs.Do("GET", query, nil)
+	want(t, r, 200, "")
+	r.Decode(&page)
+	if len(page.Items) != 1 || page.Items[0].ID != newest || page.Next == nil {
+		t.Fatal("unexpected first command page")
+	}
+	r = f.seed.Obs.Do("GET", query+"&cursor="+*page.Next, nil)
+	want(t, r, 200, "")
+	r.Decode(&page)
+	if len(page.Items) != 1 || page.Items[0].ID != old || page.Next != nil || !r.Contains(`"result":{"value":"[redacted]"}`) {
+		t.Fatal("unexpected last command page")
+	}
+}
+
+func TestS1_API_14_S1_API_18_RunAgentInfo(t *testing.T) {
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithAgents())
+	s := h.Seed()
+	f := fixture{h, s, "/api/watchet/w/" + s.W.Slug + "/servers"}
+	issue := f.create(t, "pi")
+	id := issue.Server.ID
+	var enrolled servers.Enrolled
+	enroll := h.Anon().Do("POST", enrollPath, map[string]string{"code": issue.Code, "hostname": "pi"})
+	want(t, enroll, 200, "")
+	enroll.Decode(&enrolled)
+	path := f.path + "/" + id + "/commands"
+	run := func() *apptest.Response { return s.Dev.Do("POST", path, infoRequest()) }
+	r := s.Dev.Do("POST", path, map[string]any{"name": "test.sleep", "args": map[string]any{}})
+	want(t, r, 400, "validation")
+	if !r.Contains("not_allowed") {
+		t.Fatal("unsupported command did not return not_allowed")
+	}
+	r = run()
+	want(t, r, 503, "agent_offline")
+	if !r.Contains(`"message":"agent offline"`) {
+		t.Fatal("missing offline message")
+	}
+	agent := h.Agent(t, id, enrolled.Token)
+	if err := agent.Connect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	r = run()
+	want(t, r, 200, "")
+	var command struct {
+		ID, State string
+		TimeoutS  int `json:"timeout_s"`
+	}
+	r.Decode(&command)
+	if command.ID == "" || command.State != "done" || command.TimeoutS != 30 || !r.Contains("uptime_s") {
+		t.Fatal("agent.info did not return the final command")
+	}
+	release := make(chan struct{})
+	defer close(release)
+	agent.HoldNext("command", release)
+	response := make(chan *apptest.Response, 1)
+	go func() { response <- run() }()
+	timer := time.NewTimer(3 * time.Second)
+	defer timer.Stop()
+	tick := time.NewTicker(time.Millisecond)
+	defer tick.Stop()
+	received := func() bool {
+		for _, frame := range agent.Received() {
+			if frame.Type == "command" && frame.ID != command.ID {
+				return true
+			}
+		}
+		return false
+	}
+	for !received() {
+		select {
+		case r := <-response:
+			t.Fatalf("command returned early: %d %s", r.Status(), r.Code())
+		case <-timer.C:
+			t.Fatal("command did not reach the agent")
+		case <-tick.C:
+		}
+	}
+	h.Clock().Advance(29 * time.Second)
+	select {
+	case r := <-response:
+		t.Fatalf("command returned before its deadline: %d %s", r.Status(), r.Code())
+	default:
+	}
+	h.Clock().Advance(time.Second)
+	select {
+	case r = <-response:
+	case <-timer.C:
+		t.Fatal("command did not time out")
+	}
+	want(t, r, 504, "agent_timeout")
+	var timeout struct {
+		Details struct {
+			CommandID string `json:"command_id"`
+		}
+	}
+	r.Decode(&timeout)
+	rows := h.Read(t, "SELECT id FROM agent_commands WHERE server_id=? AND id<>?", id, command.ID)
+	if len(rows) != 1 || timeout.Details.CommandID != rows[0]["id"] {
+		t.Fatal("timeout is missing the submitted command ID")
+	}
+	rows = h.Read(t, "SELECT meta FROM audit_log WHERE action='server.command' AND target_id=?", id)
+	if len(rows) != 1 || rows[0]["meta"] != fmt.Sprintf(`{"name":"agent.info","command_id":"%s"}`, command.ID) {
+		t.Fatal("command audit did not record exactly the successful call")
+	}
+}
+
+func TestS1_API_14_CommandRateLimit(t *testing.T) {
+	f := setup(t)
+	path := f.path + "/" + f.create(t, "pi").Server.ID + "/commands"
+	for range 10 {
+		want(t, f.seed.Dev.Do("POST", path, infoRequest()), 503, "agent_offline")
+	}
+	r := f.seed.Dev.Do("POST", path, infoRequest())
+	want(t, r, 429, "rate_limited")
+	if r.Header("Retry-After") != "6" {
+		t.Fatal("incorrect command Retry-After")
 	}
 }

@@ -1,10 +1,38 @@
 package archtest
 
 import (
+	"go/build"
 	"os"
+	"path/filepath"
 	"testing"
 	"testing/fstest"
 )
+
+func TestAgentFixturesRequireBuildTags(t *testing.T) {
+	for _, check := range []struct {
+		dir, file string
+		tags      []string
+		included  bool
+	}{
+		{"cmd/hub", "agenttest.go", nil, false},
+		{"cmd/hub", "agenttest.go", []string{"agents"}, false},
+		{"cmd/hub", "agenttest.go", []string{"agenttest"}, false},
+		{"cmd/hub", "agenttest.go", []string{"agents", "agenttest"}, true},
+		{"internal/hub/gateway", "agenttest.go", nil, false},
+		{"internal/hub/gateway", "agenttest.go", []string{"agents"}, false},
+		{"internal/hub/gateway", "agenttest.go", []string{"agenttest"}, false},
+		{"internal/hub/gateway", "agenttest.go", []string{"agents", "agenttest"}, true},
+		{"cmd/agent", "features_agenttest.go", nil, false},
+		{"cmd/agent", "features_agenttest.go", []string{"agenttest"}, true},
+	} {
+		ctx := build.Default
+		ctx.BuildTags = check.tags
+		included, err := ctx.MatchFile(filepath.Join(root, check.dir), check.file)
+		if err != nil || included != check.included {
+			t.Errorf("%s/%s with tags %v: included %t, want %t (%v)", check.dir, check.file, check.tags, included, check.included, err)
+		}
+	}
+}
 
 func TestS1_DB_9_AgentStoreOwnership(t *testing.T) {
 	fixtures := fstest.MapFS{

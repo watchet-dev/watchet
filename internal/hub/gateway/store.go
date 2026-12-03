@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/servers"
 	"github.com/watchet-dev/watchet/internal/hub/workspaces"
 )
 
@@ -19,22 +20,7 @@ type Peer struct {
 	TokenGen    int64
 }
 
-type commandRow struct {
-	ID             string
-	Name           string
-	Args           json.RawMessage
-	State          string
-	TimeoutS       int
-	Redeliver      bool
-	UntilMS        *int64
-	Result         json.RawMessage
-	Error          string
-	Created        int64
-	SentMS         *int64
-	AckedMS        *int64
-	LastProgressMS *int64
-	FinishedMS     *int64
-}
+type commandRow = servers.Command
 
 const commandColumns = `SELECT c.id,c.name,c.args,c.state,c.timeout_s,c.redeliver,c.until_ms,c.result,
  c.error,c.created,c.sent_ms,c.acked_ms,c.last_progress_ms,c.finished_ms
@@ -66,9 +52,34 @@ func getCommand(ctx context.Context, q db.Querier, peer Peer, id string) (comman
 	return scanCommand(q.QueryRowContext(ctx, commandColumns+" AND c.id=?", peer.WorkspaceID, peer.ServerID, id))
 }
 
+// GetCommand reads one command scoped to its workspace and server.
+func (g *Gateway) GetCommand(ctx context.Context, q db.Querier, workspace, server, id string) (servers.Command, error) {
+	return getCommand(ctx, q, Peer{WorkspaceID: workspace, ServerID: server}, id)
+}
+
+// ListCommands reads the newest commands for a server, optionally filtered by state.
+func (g *Gateway) ListCommands(ctx context.Context, workspace, server, state string, before int64, beforeID string, limit int) ([]servers.Command, error) {
+	query := commandColumns
+	args := []any{workspace, server}
+	if state != "" {
+		query += " AND c.state=?"
+		args = append(args, state)
+	}
+	if beforeID != "" {
+		query += " AND (c.created,c.id)<(?,?)"
+		args = append(args, before, beforeID)
+	}
+	query += " ORDER BY c.created DESC,c.id DESC LIMIT ?"
+	return readCommands(ctx, g.db.Reader(), query, append(args, limit)...)
+}
+
 func deliverableCommands(ctx context.Context, q db.Querier, peer Peer, now int64) ([]commandRow, error) {
-	rows, err := q.QueryContext(ctx, commandColumns+` AND (c.state='pending' OR c.state='sent' AND c.redeliver=1)
+	return readCommands(ctx, q, commandColumns+` AND (c.state='pending' OR c.state='sent' AND c.redeliver=1)
  AND (c.until_ms IS NULL OR c.until_ms>?) ORDER BY c.created,c.id`, peer.WorkspaceID, peer.ServerID, now)
+}
+
+func readCommands(ctx context.Context, q db.Querier, query string, args ...any) ([]commandRow, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

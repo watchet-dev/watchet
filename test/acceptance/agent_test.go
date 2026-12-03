@@ -98,7 +98,12 @@ type agentHub struct {
 
 func newAgentHub(t *testing.T) agentHub {
 	t.Helper()
-	h := hubtest.New(t, "watchet-agents")
+	return startAgentHub(t, "watchet-agents")
+}
+
+func startAgentHub(t *testing.T, binary string) agentHub {
+	t.Helper()
+	h := hubtest.New(t, binary)
 	h.Env = []string{"WATCHET_LOG_LEVEL=debug"}
 	h.StartReady(3 * time.Second)
 	admin := h.Client()
@@ -177,7 +182,7 @@ func (a agentHub) awaitConnected(path string, p agentProcess) servers.Server {
 	return item
 }
 
-func TestS1_A10_S1_5_S1_6_AgentRotation(t *testing.T) {
+func TestS1_A9_S1_A10_S1_A16_S1_5_S1_6_AgentEnrollmentAndRotation(t *testing.T) {
 	a := newAgentHub(t)
 	h := a.hub
 	issue, created := a.create()
@@ -187,6 +192,7 @@ func TestS1_A10_S1_5_S1_6_AgentRotation(t *testing.T) {
 	env := "WATCHET_HUB_URL=" + h.Origin
 	p := startTestAgent(t, t.TempDir(), env, "WATCHET_AGENT_TOKEN="+first.Token)
 	a.awaitConnected(path, p)
+	info := a.agentInfo(path)
 	used := h.Do(h.Client(), http.MethodPost, agentEnroll, map[string]string{"code": issue.Code, "hostname": "pi"}).Want(t, 403, "enroll_invalid")
 
 	confirm := h.Confirm(a.admin, hubtest.Password, "server.rotate_token", first.ServerID)
@@ -229,7 +235,25 @@ func TestS1_A10_S1_5_S1_6_AgentRotation(t *testing.T) {
 	}
 	verifyAgentCanaries(t, a, path, []agentProcess{p, next}, [][]byte{
 		[]byte(issue.Code), []byte(first.Token), []byte(rotation.Code), []byte(second.Token),
-	}, [][]byte{created, enrolled, rotated.Body, reEnrolled}, [][]byte{used.Body, oldDial.Body, repeat.Body})
+	}, [][]byte{created, enrolled, rotated.Body, reEnrolled}, [][]byte{info, a.agentInfo(path), used.Body, oldDial.Body, repeat.Body})
+}
+
+func (a agentHub) agentInfo(path string) []byte {
+	a.t.Helper()
+	r := a.hub.Do(a.admin, http.MethodPost, path+"/commands", map[string]any{"name": "agent.info", "args": struct{}{}}).
+		Want(a.t, 200, "")
+	var command struct {
+		State  string
+		Result struct {
+			Version string `json:"agent_version"`
+			Uptime  *int64 `json:"uptime_s"`
+		}
+	}
+	r.Decode(a.t, &command)
+	if command.State != "done" || command.Result.Version == "" || command.Result.Uptime == nil {
+		a.t.Fatal("agent.info did not report the agent version and uptime")
+	}
+	return r.Body
 }
 
 func verifyAgentCanaries(t *testing.T, a agentHub, path string, agents []agentProcess, secrets, credentialResponses, otherResponses [][]byte) {
@@ -242,15 +266,25 @@ func verifyAgentCanaries(t *testing.T, a agentHub, path string, agents []agentPr
 			}
 		}
 	}
-	for _, suffix := range []string{path, a.base + "/servers", a.base + "/audit"} {
+	for _, suffix := range []string{path, path + "/commands", a.base + "/servers", a.base + "/audit"} {
 		r := h.Do(a.admin, http.MethodGet, suffix, nil).Want(t, 200, "")
 		otherResponses = append(otherResponses, r.Body)
 	}
 	for _, body := range otherResponses {
 		refuseCanaries(t, "non-credential response", body, secrets...)
 	}
+	dbQuery(t, h.Dir, func(ctx context.Context, q db.Querier) error {
+		var audit string
+		if err := q.QueryRowContext(ctx, "SELECT json_group_array(json_array(actor,ip,workspace_id,action,target_type,target_id,meta)) FROM audit_log").Scan(&audit); err != nil {
+			return err
+		}
+		refuseCanaries(t, "audit rows", []byte(audit), secrets...)
+		return nil
+	})
 	var backup struct{ Name string }
-	h.Do(a.admin, http.MethodPost, hubtest.API+"/self-backups", nil).Want(t, 201, "").Decode(t, &backup)
+	r := h.Do(a.admin, http.MethodPost, hubtest.API+"/self-backups", nil).Want(t, 201, "")
+	refuseCanaries(t, "backup response", r.Body, secrets...)
+	r.Decode(t, &backup)
 	readArchive(t, filepath.Join(h.Dir, "backups", backup.Name), secrets...)
 	for _, name := range []string{"watchet.db", "watchet.db-wal"} {
 		refuseCanaries(t, name, mustRead(t, filepath.Join(h.Dir, name)), secrets...)

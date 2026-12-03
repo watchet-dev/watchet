@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"sync"
 	"time"
 
@@ -10,6 +12,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/agentdist"
 	alertingapi "github.com/watchet-dev/watchet/internal/hub/alerting/api"
 	"github.com/watchet-dev/watchet/internal/hub/auth"
+	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/gateway"
 	"github.com/watchet-dev/watchet/internal/hub/heartbeat"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
@@ -41,7 +44,16 @@ func (m *serversModule) Register(a *App, r *httpx.Router) error {
 	if err := m.service.Register(a.Maintenance); err != nil {
 		return err
 	}
-	routes := serversapi.Routes{DB: a.DB, Access: a.Access, Servers: m.service, Clock: a.Clock, Origins: a.origins}
+	routes := serversapi.Routes{
+		DB: a.DB, Access: a.Access, Servers: m.service, Clock: a.Clock, Origins: a.origins, Commands: a.Gateway,
+		CallInfo: func(ctx context.Context, id string, check func(context.Context, *db.Tx) error) (string, error) {
+			result, err := a.Gateway.Call(ctx, id, gateway.AgentInfo, struct{}{}, gateway.SendOpts{TimeoutS: 30, Check: check})
+			if errors.Is(err, gateway.ErrAgentOffline) {
+				err = &httpx.Error{Status: http.StatusServiceUnavailable, Code: "agent_offline", Message: "agent offline"}
+			}
+			return result.ID, err
+		},
+	}
 	if err := routes.Register(r); err != nil {
 		return err
 	}

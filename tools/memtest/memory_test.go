@@ -155,7 +155,9 @@ func TestS0_2_Download(t *testing.T) {
 			if err != nil {
 				return nil, err
 			}
-			if err := conn.(*net.TCPConn).SetReadBuffer(16384); err != nil {
+			// Keep socket backpressure without making the larger agent hit
+			// the request deadline on the Pi's loopback interface.
+			if err := conn.(*net.TCPConn).SetReadBuffer(64 << 10); err != nil {
 				_ = conn.Close()
 				return nil, err
 			}

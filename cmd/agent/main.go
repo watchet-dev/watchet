@@ -60,7 +60,7 @@ func execute(ctx context.Context, args []string, out, errOut io.Writer) int {
 				fmt.Fprintln(errOut, err)
 				return 2
 			}
-			httpClient, err := cfg.HTTPClient()
+			httpClient, err := conn.HTTPClient(cfg.CAFile)
 			if err != nil {
 				fmt.Fprintln(errOut, err)
 				return 2

@@ -35,6 +35,8 @@ type SendOpts struct {
 	TimeoutS  int
 	Redeliver bool
 	Until     time.Time
+	// Check runs inside the command insertion transaction before any delivery.
+	Check func(context.Context, *db.Tx) error
 }
 
 type CommandResult struct {
@@ -81,7 +83,7 @@ func (g *Gateway) Send(ctx context.Context, serverID, name string, args any, opt
 	if err != nil {
 		return "", err
 	}
-	return g.submitCommand(ctx, serverID, c)
+	return g.submitCommand(ctx, serverID, c, opt.Check)
 }
 
 func (g *Gateway) Call(ctx context.Context, serverID, name string, args any, opt SendOpts) (CommandResult, error) {
@@ -98,7 +100,7 @@ func (g *Gateway) Call(ctx context.Context, serverID, name string, args any, opt
 		delete(g.waiters, c.ID)
 		g.mu.Unlock()
 	}()
-	id, err := g.submitCommand(ctx, serverID, c)
+	id, err := g.submitCommand(ctx, serverID, c, opt.Check)
 	if err != nil {
 		return CommandResult{ID: id, Name: name}, err
 	}
@@ -135,18 +137,12 @@ func (g *Gateway) newCommand(name string, args any, opt SendOpts) (commandRow, e
 	return commandRow{ID: db.NewID(g.clock), Name: name, Args: raw, TimeoutS: opt.TimeoutS, Redeliver: opt.Redeliver, UntilMS: until}, nil
 }
 
-func (g *Gateway) submitCommand(ctx context.Context, serverID string, c commandRow) (string, error) {
+func (g *Gateway) submitCommand(ctx context.Context, serverID string, c commandRow, check func(context.Context, *db.Tx) error) (string, error) {
 	s := g.liveSession(serverID)
 	if s == nil && !c.Redeliver {
 		return "", ErrAgentOffline
 	}
-	if err := g.db.Write(ctx, func(tx *db.Tx) error {
-		workspace, err := servers.Scope(ctx, tx, serverID)
-		if err != nil {
-			return err
-		}
-		return insertCommand(ctx, tx, Peer{ServerID: serverID, WorkspaceID: workspace}, c)
-	}); err != nil {
+	if err := g.enqueueCommand(ctx, serverID, c, check); err != nil {
 		return "", err
 	}
 	// Check again after commit so a reconnect concurrent with the insert sees it.
@@ -166,6 +162,21 @@ func (g *Gateway) submitCommand(ctx context.Context, serverID string, c commandR
 	defer cancel()
 	err := g.db.WriteLow(tail, func(tx *db.Tx) error { return failUnsent(tail, tx, s.peer, c.ID) })
 	return c.ID, errors.Join(sendErr, err)
+}
+
+func (g *Gateway) enqueueCommand(ctx context.Context, serverID string, c commandRow, check func(context.Context, *db.Tx) error) error {
+	return g.db.Write(ctx, func(tx *db.Tx) error {
+		if check != nil {
+			if err := check(transactionContext(ctx, tx), tx); err != nil {
+				return err
+			}
+		}
+		workspace, err := servers.Scope(ctx, tx, serverID)
+		if err != nil {
+			return err
+		}
+		return insertCommand(ctx, tx, Peer{ServerID: serverID, WorkspaceID: workspace}, c)
+	})
 }
 
 func (s *session) deliver(ctx context.Context, c commandRow, redelivery bool) error {

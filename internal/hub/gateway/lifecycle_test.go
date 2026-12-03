@@ -118,7 +118,7 @@ func (m *serverLifecycle) Register(a *app.App, _ *httpx.Router) error {
 func (*serverLifecycle) Start(context.Context) error { return nil }
 func (*serverLifecycle) Stop(context.Context) error  { return nil }
 
-func TestAgentCommandAndHTTPPeerStayInWorkspace(t *testing.T) {
+func TestS1_MAT_4_AgentCommandAndHTTPPeerStayInWorkspace(t *testing.T) {
 	f := &fixture{}
 	h := apptest.New(t, apptest.WithAdmin(), apptest.WithAgents(), apptest.WithModules(f))
 	seed := h.Seed()
@@ -130,7 +130,7 @@ func TestAgentCommandAndHTTPPeerStayInWorkspace(t *testing.T) {
 		t.Fatal(err)
 	}
 	wire := live(t, h, a.Token)
-	send(t, wire, h, "command_result", &commandID, `{"ok":true,"result":{}}`)
+	send(t, wire, h, "command_result", &commandID, `{"name":"test.pending","ok":true,"result":{}}`)
 	expectError(t, wire, "bad_message")
 	rows := h.Read(t, "SELECT state, result FROM agent_commands WHERE id=?", commandID)
 	if len(rows) != 1 || rows[0]["state"] != "pending" || rows[0]["result"] != nil {

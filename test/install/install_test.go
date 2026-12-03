@@ -135,6 +135,22 @@ func TestS1_A15_InstallUpgradeRotateAndUninstall(t *testing.T) {
 		}
 	}
 	install(issue.Code)
+	t.Run("S1_A9_EnrollCLI", func(t *testing.T) {
+		var cliIssue struct {
+			Code string `json:"enroll_code"`
+		}
+		h.Do(admin, http.MethodPost, route, map[string]string{"name": "Standalone enrollment"}).
+			Want(t, 201, "").Decode(t, &cliIssue)
+		const script = `read -r code
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+/usr/local/bin/watchet-agent enroll --hub-url "$1" --code "$code" --config-dir "$dir"
+[ "$(stat -c %a "$dir/agent.env")" = 640 ]`
+		out, err := c.exec(cliIssue.Code+"\n", "sh", "-ec", script, "sh", machine)
+		if err != nil {
+			t.Fatalf("standalone enrollment or file mode check failed: %v: %s", err, out)
+		}
+	})
 	server := route + "/" + issue.Server.ID
 	connected := func() {
 		poll(t, 15*time.Second, func() bool {
