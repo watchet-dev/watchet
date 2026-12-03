@@ -1,5 +1,6 @@
 GO ?= go
 GOLANGCI_LINT ?= golangci-lint
+SHELLCHECK ?= shellcheck
 VERSION ?= dev
 COMMIT ?= $(shell git rev-parse --short HEAD)
 DATE ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
@@ -15,10 +16,14 @@ IMPLEMENTED := $(strip $(IMPLEMENTED)),S0-WS-,S0-MEM-,S0-INV-,S0-USR-
 IMPLEMENTED := $(IMPLEMENTED),S0-SET-,S0-OBS-,S0-HB-1,S0-HB-2,S0-JOB-6,S0-ARCH-11
 IMPLEMENTED := $(IMPLEMENTED),S0-BAK-,S0-KEY-11,S0-HLT-4,S0-CLI-2,S0-CLI-3,S0-AUD-,S0-MAT-,S0-HTTP-2
 IMPLEMENTED := $(IMPLEMENTED),S0-WEB-,S0-DIST-3,S0-RUN-7
-IMPLEMENTED := $(IMPLEMENTED),S1-DB-,S1-MNT-,S1-ENG-
-IMPLEMENTED := $(IMPLEMENTED),S1-QTA-,S1-API-,S1-MAT-
-IMPLEMENTED := $(IMPLEMENTED),S1-OUT-,S1-TG-
-IMPLEMENTED := $(IMPLEMENTED),S1-EGR-,S1-NET-,S1-DSH-,S1-WIRE-
+# Stage 1 Block A by exact ID where Block B shares the prefix (S1-DB-, S1-API-, S1-MAT-, S1-WIRE-, S1-A).
+STAGE1_BLOCK_A := S1-MNT-,S1-ENG-,S1-QTA-,S1-OUT-,S1-TG-,S1-EGR-,S1-NET-,S1-DSH-,S1-DB-1,S1-DB-2,S1-DB-3,S1-DB-4,S1-DB-5,S1-DB-6,S1-API-1,S1-API-2,S1-API-3,S1-API-4,S1-API-5,S1-API-6,S1-API-7,S1-API-8,S1-API-9,S1-API-10,S1-MAT-1,S1-MAT-2,S1-WIRE-1,S1-WIRE-2,S1-A1,S1-A2,S1-A3,S1-A4,S1-A5,S1-A6,S1-A7,S1-A8,S1-1,S1-2,S1-7
+IMPLEMENTED := $(IMPLEMENTED),$(STAGE1_BLOCK_A)
+IMPLEMENTED := $(IMPLEMENTED),S1-DB-7,S1-DB-8,S1-DB-9,S1-DB-10,S1-DB-11,S1-PRO-,S1-WIRE-3
+IMPLEMENTED := $(IMPLEMENTED),S1-SRV-,S1-GW-,S1-CMD-1,S1-CMD-2,S1-CMD-3,S1-CMD-4,S1-CMD-5,S1-CMD-6,S1-CMD-7,S1-CMD-9
+IMPLEMENTED := $(IMPLEMENTED),S1-AGT-1,S1-AGT-2,S1-AGT-3,S1-AGT-4,S1-AGT-5,S1-AGT-6,S1-AGT-7,S1-AGT-8
+IMPLEMENTED := $(IMPLEMENTED),S1-AGT-9,S1-AGT-10,S1-AGT-11,S1-AGT-12,S1-AGT-13,S1-AGT-14,S1-CMD-8
+IMPLEMENTED := $(IMPLEMENTED),S1-AGT-15,S1-INS-,S1-WIRE-4,S1-WIRE-5
 PREFIX ?=
 VERIFYING ?= 0
 TAGGED_RESULTS = $(sort $(wildcard dist/test-*.json))
@@ -49,6 +54,8 @@ lint:
 	$(GO) mod verify
 	$(GO) tool govulncheck ./...
 	@output=$$($(GO) tool deadcode -tags alerttest -test ./...) && { if [ -n "$$output" ]; then echo "$$output"; exit 1; fi; }
+	WATCHET_RENDER_INSTALL="$(CURDIR)/dist/install-agent.sh" $(GO) test -count=1 -run '^TestS1_INS_1_RenderGolden$$' ./internal/hub/agentdist
+	$(SHELLCHECK) -s sh dist/install-agent.sh
 
 trace:
 	@if [ ! -f dist/test.json ]; then $(MAKE) test; fi
@@ -66,6 +73,7 @@ verify: lint test
 	$(MAKE) fuzz FUZZTIME=5s VERIFYING=1
 	$(MAKE) size test-agents VERIFYING=1
 	$(MAKE) proxytest VERIFYING=1
+	$(MAKE) installtest VERIFYING=1
 	$(MAKE) trace PREFIX= VERIFYING=1 RELEASE=$(RELEASE)
 
 agents:
@@ -97,7 +105,20 @@ build-failmigration:
 test-agents: agents
 	$(call tagged_test,agents,./internal/hub/agentdist)
 
-itest: build build-agent-hub build-failmigration build-alerttest-hub
+.PHONY: installtest
+installtest: build-agent-hub
+	@WATCHET_INSTALLTEST=1 bash -o pipefail -c '$(GO) test -json -count=1 $(if $(filter-out 0,$(RACE)),-race) -tags installtest,itest ./test/install | tee dist/test-installtest.json'
+
+.PHONY: build-agenttest-agent build-agenttest-hub
+build-agenttest-agent:
+	mkdir -p dist
+	CGO_ENABLED=0 $(GO) build -tags agenttest -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet-agent-test ./cmd/agent
+
+build-agenttest-hub: agents
+	mkdir -p dist
+	CGO_ENABLED=0 $(GO) build -tags agents,agenttest -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet-agenttest ./cmd/hub
+
+itest: build build-agent-hub build-failmigration build-alerttest-hub build-agenttest-agent build-agenttest-hub
 	$(call tagged_test,itest,./test/acceptance,$(ITEST_FLAGS))
 
 memtest: build build-agent-hub

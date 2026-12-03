@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"sync"
 	"time"
 
@@ -10,12 +12,16 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/agentdist"
 	alertingapi "github.com/watchet-dev/watchet/internal/hub/alerting/api"
 	"github.com/watchet-dev/watchet/internal/hub/auth"
+	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/gateway"
 	"github.com/watchet-dev/watchet/internal/hub/heartbeat"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
 	"github.com/watchet-dev/watchet/internal/hub/maintenance"
 	notifyapi "github.com/watchet-dev/watchet/internal/hub/notify/api"
 	"github.com/watchet-dev/watchet/internal/hub/notify/telegram"
+	"github.com/watchet-dev/watchet/internal/hub/servers"
+	serversapi "github.com/watchet-dev/watchet/internal/hub/servers/api"
 	"github.com/watchet-dev/watchet/internal/hub/settings"
 	settingsapi "github.com/watchet-dev/watchet/internal/hub/settings/api"
 	usersapi "github.com/watchet-dev/watchet/internal/hub/users/api"
@@ -26,8 +32,51 @@ import (
 
 // Modules returns Stage 0 modules in registration order.
 func Modules() []Module {
-	return append([]Module{&healthModule{}, identityModule{}, workspaceModule{}, &platformModule{}, &deliveryModule{}, operationsModule{}, &backupModule{}, servingModule{}}, extraModules...)
+	return append([]Module{&healthModule{}, identityModule{}, workspaceModule{}, &platformModule{}, &deliveryModule{}, &serversModule{}, &gatewayModule{}, operationsModule{}, &backupModule{}, servingModule{}}, extraModules...)
 }
+
+type serversModule struct{ service *servers.Service }
+
+func (*serversModule) Name() string { return "servers" }
+
+func (m *serversModule) Register(a *App, r *httpx.Router) error {
+	m.service = a.Servers
+	if err := m.service.Register(a.Maintenance); err != nil {
+		return err
+	}
+	routes := serversapi.Routes{
+		DB: a.DB, Access: a.Access, Servers: m.service, Clock: a.Clock, Origins: a.origins, Commands: a.Gateway,
+		CallInfo: func(ctx context.Context, id string, check func(context.Context, *db.Tx) error) (string, error) {
+			result, err := a.Gateway.Call(ctx, id, gateway.AgentInfo, struct{}{}, gateway.SendOpts{TimeoutS: 30, Check: check})
+			if errors.Is(err, gateway.ErrAgentOffline) {
+				err = &httpx.Error{Status: http.StatusServiceUnavailable, Code: "agent_offline", Message: "agent offline"}
+			}
+			return result.ID, err
+		},
+	}
+	if err := routes.Register(r); err != nil {
+		return err
+	}
+	return a.SelfBackup.OnRestore(servers.Restore)
+}
+
+func (m *serversModule) Start(ctx context.Context) error { return m.service.CheckSchema(ctx) }
+func (*serversModule) Stop(context.Context) error        { return nil }
+
+type gatewayModule struct{ service *gateway.Gateway }
+
+func (*gatewayModule) Name() string { return "gateway" }
+
+func (m *gatewayModule) Register(a *App, r *httpx.Router) error {
+	m.service = a.Gateway
+	if err := a.Maintenance.Register(maintenance.Task{Name: "agent", Prune: m.service.Prune}); err != nil {
+		return err
+	}
+	return m.service.Register(r, a.Access, a.Workspaces)
+}
+
+func (m *gatewayModule) Start(ctx context.Context) error { return m.service.Start(ctx) }
+func (m *gatewayModule) Stop(ctx context.Context) error  { return m.service.Stop(ctx) }
 
 var extraModules []Module
 
@@ -279,7 +328,10 @@ func (servingModule) Register(a *App, r *httpx.Router) error {
 	if err != nil {
 		return err
 	}
-	agentdist.Register(r)
+	agentdist.Register(r, func() string {
+		_, machine := a.origins()
+		return machine
+	})
 	ui.Register(r, func() string {
 		public, _ := a.origins()
 		return public

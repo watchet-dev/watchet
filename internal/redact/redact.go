@@ -2,13 +2,56 @@
 package redact
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"net/url"
 	"regexp"
 	"slices"
 	"strings"
 	"sync"
 )
+
+// JSON masks secrets in the decoded strings and keys of raw. Numbers stay exact and
+// no HTML escaping is added, so a clean payload keeps its size.
+func JSON(raw json.RawMessage) (json.RawMessage, error) {
+	if !json.Valid(raw) {
+		return nil, errors.New("invalid JSON for redaction")
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	var value any
+	if err := decoder.Decode(&value); err != nil {
+		return nil, err
+	}
+	var out bytes.Buffer
+	encoder := json.NewEncoder(&out)
+	encoder.SetEscapeHTML(false)
+	if err := encoder.Encode(redactValue(value)); err != nil {
+		return nil, err
+	}
+	return json.RawMessage(bytes.TrimSuffix(out.Bytes(), []byte("\n"))), nil
+}
+
+func redactValue(value any) any {
+	switch v := value.(type) {
+	case string:
+		return String(v)
+	case []any:
+		for i := range v {
+			v[i] = redactValue(v[i])
+		}
+		return v
+	case map[string]any:
+		clean := make(map[string]any, len(v))
+		for key, item := range v {
+			clean[String(key)] = redactValue(item)
+		}
+		return clean
+	default:
+		return v
+	}
+}
 
 var tokenPattern = regexp.MustCompile(`wt[a-z]_[A-Za-z0-9_-]{43}`)
 

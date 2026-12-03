@@ -21,6 +21,11 @@ linters:
   settings:
     depguard:
       rules:
+        websocket:
+          files: ["$all", "!**/internal/hub/gateway/*.go", "!**/internal/agent/conn/*.go", "!**/internal/hub/gateway/gatewaytest/*.go"]
+          deny:
+            - pkg: github.com/coder/websocket
+              desc: WebSocket transport belongs in gateway, agent conn, and the gatewaytest helper
         deprecated:
           deny:
             - pkg: io/ioutil

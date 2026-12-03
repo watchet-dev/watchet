@@ -469,7 +469,7 @@ func FuzzHost(f *testing.F) {
 	f.Fuzz(func(t *testing.T, host, peer string) {
 		addr, _ := netip.ParseAddr(peer)
 		ok, _ := classifyHost(host, "https://hub.test", "https://machine.test", addr.Unmap())
-		if ok && !slices.Contains([]string{"hub.test", "machine.test"}, normalizeHost(host, "https")) &&
+		if ok && !slices.Contains([]string{"hub.test", "machine.test"}, NormalizeHost(host, "https")) &&
 			(!addr.Unmap().IsLoopback() || !isLoopback(host)) {
 			t.Fatal("accepted unexpected host")
 		}

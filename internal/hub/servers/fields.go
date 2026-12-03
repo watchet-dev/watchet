@@ -1,0 +1,190 @@
+package servers
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"maps"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/httpx"
+)
+
+type FieldSet struct {
+	Name     string
+	Columns  []string
+	Writable []string
+	Validate func(column string, raw json.RawMessage) (any, error)
+}
+
+var (
+	fieldName      = regexp.MustCompile(`^[a-z][a-z0-9_]{1,62}$`)
+	tagName        = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{0,31}$`)
+	reservedFields = strings.Fields("id workspace_id name tags muted_until_ms token_hash token_prefix token_gen enroll_code_hash enroll_expires_ms enrolled_ms connected session_id connected_ms last_seen_ms agent_version host_info capabilities created updated outdated enrolled enroll_pending")
+)
+
+func (s *Service) RegisterFields(f FieldSet) error {
+	if s.frozen || f.Name == "" || len(f.Columns) == 0 || len(f.Writable) > 0 && f.Validate == nil {
+		return errors.New("invalid server field set")
+	}
+	for _, existing := range s.fields {
+		if existing.Name == f.Name {
+			return errors.New("duplicate server field set")
+		}
+	}
+	seen := make(map[string]bool, len(f.Columns))
+	for _, column := range f.Columns {
+		if !fieldName.MatchString(column) || slices.Contains(reservedFields, column) || slices.Contains(s.columns, column) || seen[column] {
+			return errors.New("invalid or duplicate server field")
+		}
+		seen[column] = true
+	}
+	for _, column := range f.Writable {
+		if !seen[column] {
+			return errors.New("writable server field is outside its field set")
+		}
+	}
+	s.columns = append(s.columns, f.Columns...)
+	s.fields = append(s.fields, FieldSet{Name: f.Name})
+	for _, column := range f.Writable {
+		s.writable[column] = f.Validate
+	}
+	return nil
+}
+
+func (s *Service) Patch(ctx context.Context, tx *db.Tx, ws, id, actor string, fields map[string]json.RawMessage) (Server, error) {
+	keys := slices.Sorted(maps.Keys(fields))
+	if len(keys) == 0 {
+		return s.Get(ctx, tx, ws, id)
+	}
+	values := make([]any, 0, len(keys))
+	for _, key := range keys {
+		value, err := s.validateField(key, fields[key], tx.Now())
+		if err != nil {
+			return Server{}, err
+		}
+		values = append(values, value)
+	}
+	if err := updateFields(ctx, tx, ws, id, keys, values); err != nil {
+		return Server{}, err
+	}
+	meta := struct {
+		Fields []string `json:"fields"`
+	}{keys}
+	if err := auditServer(ctx, tx, ws, id, actor, "server.update", meta); err != nil {
+		return Server{}, err
+	}
+	if s.pushConfig != nil {
+		tx.AfterCommit(func() { _ = s.pushConfig(context.WithoutCancel(ctx), id) })
+	}
+	return s.Get(ctx, tx, ws, id)
+}
+
+func (s *Service) validateField(key string, raw json.RawMessage, now time.Time) (any, error) {
+	switch key {
+	case "name":
+		var name string
+		if json.Unmarshal(raw, &name) != nil || !validName(name) {
+			return nil, badFields()
+		}
+		return name, nil
+	case "tags":
+		var tags []string
+		if json.Unmarshal(raw, &tags) != nil || tags == nil || !validTags(tags) {
+			return nil, badFields()
+		}
+		return encodeTags(tags)
+	case "muted_until_ms":
+		var stamp *int64
+		if json.Unmarshal(raw, &stamp) != nil || stamp != nil && (*stamp < now.AddDate(-1, 0, 0).UnixMilli() || *stamp > now.AddDate(1, 0, 0).UnixMilli()) {
+			return nil, badFields()
+		}
+		return stamp, nil
+	default:
+		validate := s.writable[key]
+		if validate == nil {
+			return nil, badFields()
+		}
+		value, err := validate(key, raw)
+		if err != nil {
+			return nil, badFields()
+		}
+		return value, nil
+	}
+}
+
+func validName(name string) bool {
+	return utf8.ValidString(name) && len(name) > 0 && utf8.RuneCountInString(name) <= 80
+}
+
+func validTags(tags []string) bool {
+	if len(tags) > 10 {
+		return false
+	}
+	seen := make(map[string]bool, len(tags))
+	for _, tag := range tags {
+		if seen[tag] || !tagName.MatchString(tag) {
+			return false
+		}
+		seen[tag] = true
+	}
+	return true
+}
+
+func encodeTags(tags []string) (string, error) {
+	if tags == nil {
+		return "[]", nil
+	}
+	raw, err := json.Marshal(tags)
+	return string(raw), err
+}
+
+func badFields() error {
+	return &httpx.Error{Status: 400, Code: "bad_request", Message: "Invalid server fields"}
+}
+
+func (s Server) MarshalJSON() ([]byte, error) {
+	type plain Server
+	raw, err := json.Marshal(plain(s))
+	if err != nil || len(s.Fields) == 0 {
+		return raw, err
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return nil, err
+	}
+	for key, value := range s.Fields {
+		encoded, err := json.Marshal(value)
+		if err != nil {
+			return nil, err
+		}
+		fields[key] = encoded
+	}
+	return json.Marshal(fields)
+}
+
+var numericVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
+
+func outdated(version, minimum string) bool {
+	core, _, _ := strings.Cut(version, "+")
+	core, _, _ = strings.Cut(core, "-")
+	if !numericVersion.MatchString(core) || !numericVersion.MatchString(minimum) {
+		return false
+	}
+	a, b := strings.Split(core, "."), strings.Split(minimum, ".")
+	for i := range a {
+		x, y := strings.TrimLeft(a[i], "0"), strings.TrimLeft(b[i], "0")
+		if len(x) != len(y) {
+			return len(x) < len(y)
+		}
+		if x != y {
+			return x < y
+		}
+	}
+	return false
+}

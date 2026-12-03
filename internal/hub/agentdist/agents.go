@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
+	"github.com/watchet-dev/watchet/internal/version"
 )
 
 //go:embed bin/*.gz
@@ -72,3 +73,9 @@ func downloadHeaders(h http.Header, bin binary) {
 }
 
 func writeDeadline() httpx.RouteOption { return httpx.LongWrite(10 * time.Minute) }
+
+func installHandler(origin func() string) httpx.Handler {
+	return serveInstall(origin, version.Version, Checksums{
+		AMD64: binaries["amd64"].sha256, ARM64: binaries["arm64"].sha256, ARMv7: binaries["armv7"].sha256,
+	})
+}

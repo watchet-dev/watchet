@@ -42,7 +42,7 @@ func TestS0_MIG_1_FreshSchema(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	result, err := d.Migrate(ctx, dir, "test")
-	if err != nil || result.From != 0 || result.To != 5 || result.Snapshot != "" {
+	if err != nil || result.From != 0 || result.To != 6 || result.Snapshot != "" {
 		t.Fatalf("migrate = %+v, %v", result, err)
 	}
 	rows, err := d.Reader().QueryContext(ctx, "PRAGMA foreign_key_check")
@@ -53,7 +53,12 @@ func TestS0_MIG_1_FreshSchema(t *testing.T) {
 	if rows.Next() || rows.Err() != nil {
 		t.Fatalf("foreign key check returned rows or error: %v", rows.Err())
 	}
-	schema, err := d.Reader().QueryContext(ctx, "SELECT sql FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' ORDER BY type, name")
+	assertGoldenSchema(ctx, t, d.Reader())
+}
+
+func assertGoldenSchema(ctx context.Context, t *testing.T, q Querier) {
+	t.Helper()
+	schema, err := q.QueryContext(ctx, "SELECT sql FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' ORDER BY type, name")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +121,7 @@ func TestS0_MIG_2_SnapshotAndUpgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	result, err := d.Migrate(ctx, dir, "test")
-	if err != nil || result.From != 3 || result.To != 5 || result.Snapshot != snapshot {
+	if err != nil || result.From != 3 || result.To != 6 || result.Snapshot != snapshot {
 		t.Fatalf("upgrade = %+v, %v", result, err)
 	}
 	after, err := os.ReadFile(snapshot)
@@ -158,18 +163,18 @@ func TestS0_MIG_3_FailureLeavesVersionAndSnapshot(t *testing.T) {
 		}
 		source[name] = &fstest.MapFile{Data: data}
 	}
-	source["0006_success.sql"] = &fstest.MapFile{Data: []byte("-- +goose Up\nCREATE TABLE kept (id INTEGER);\n")}
-	source["0007_fail.sql"] = &fstest.MapFile{Data: []byte("-- +goose Up\nCREATE TABLE rolled_back (id INTEGER);\nINSERT INTO missing_table VALUES (1);\n")}
+	source["0007_success.sql"] = &fstest.MapFile{Data: []byte("-- +goose Up\nCREATE TABLE kept (id INTEGER);\n")}
+	source["0008_fail.sql"] = &fstest.MapFile{Data: []byte("-- +goose Up\nCREATE TABLE rolled_back (id INTEGER);\nINSERT INTO missing_table VALUES (1);\n")}
 	result, err := d.migrate(ctx, dir, "failtest", source)
 	snapshot := filepath.Join(dir, "pre-failtest-from-v4.db")
-	if err == nil || result.Snapshot != snapshot || !strings.Contains(log.String(), "0007_fail.sql") || !strings.Contains(log.String(), snapshot) {
+	if err == nil || result.Snapshot != snapshot || !strings.Contains(log.String(), "0008_fail.sql") || !strings.Contains(log.String(), snapshot) {
 		t.Fatalf("failed upgrade = %+v, %v, log: %s", result, err, log.String())
 	}
 	if info, err := os.Stat(snapshot); err != nil || info.Size() == 0 {
 		t.Fatalf("missing pre-migration image: %v", err)
 	}
 	var version, tables int
-	if err := d.Reader().QueryRowContext(ctx, "SELECT max(version_id) FROM goose_db_version").Scan(&version); err != nil || version != 6 {
+	if err := d.Reader().QueryRowContext(ctx, "SELECT max(version_id) FROM goose_db_version").Scan(&version); err != nil || version != 7 {
 		t.Fatalf("migration version after failure = %d, %v", version, err)
 	}
 	if err := d.Reader().QueryRowContext(ctx, "SELECT count(*) FROM sqlite_schema WHERE name = 'rolled_back'").Scan(&tables); err != nil || tables != 0 {
@@ -232,7 +237,7 @@ func TestS0_MIG_4_RejectNewerWithoutWriting(t *testing.T) {
 			t.Error(closeErr)
 		}
 	}
-	if err == nil || !strings.Contains(err.Error(), "9999") || !strings.Contains(err.Error(), "binary version 5") {
+	if err == nil || !strings.Contains(err.Error(), "9999") || !strings.Contains(err.Error(), "binary version 6") {
 		t.Fatalf("newer database result = %v", err)
 	}
 	after, err := os.ReadFile(path)

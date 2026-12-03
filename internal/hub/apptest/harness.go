@@ -30,6 +30,7 @@ type Hub struct {
 	env      map[string]string
 	modules  []app.Module
 	admin    bool
+	agents   bool
 	telegram *Telegram
 	net      *fakeNet
 }
@@ -74,8 +75,9 @@ func New(t *testing.T, opts ...Option) *Hub {
 	h := &Hub{t: t, dir: t.TempDir(), clock: clock.NewFake(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)), env: map[string]string{}}
 	h.server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.appMu.RLock()
-		defer h.appMu.RUnlock()
-		h.app.Router.ServeHTTP(w, r)
+		router := h.app.Router
+		h.appMu.RUnlock()
+		router.ServeHTTP(w, r)
 	}))
 	t.Cleanup(func() {
 		h.server.Close()

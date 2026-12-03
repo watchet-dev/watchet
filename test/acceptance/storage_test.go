@@ -282,7 +282,7 @@ func TestS0_A10_S0_MIG_6_S0_RUN_3_Upgrade(t *testing.T) {
 		h := hubtest.New(t, "watchet")
 		prepareVersion(t, h.Dir, 3)
 		h.StartReady(3 * time.Second)
-		verifyUpgrade(t, h.Dir, 5)
+		verifyUpgrade(t, h.Dir, 6)
 		h.Stop()
 		files, err := filepath.Glob(filepath.Join(h.Dir, "pre-*-from-v3.db"))
 		if err != nil || len(files) != 1 {
@@ -301,7 +301,7 @@ func TestS0_A10_S0_MIG_6_S0_RUN_3_Upgrade(t *testing.T) {
 			!strings.Contains(h.Logs(), "9999_fail.sql") {
 			t.Fatal("failed migration or snapshot missing from log")
 		}
-		verifyUpgrade(t, h.Dir, 5)
+		verifyUpgrade(t, h.Dir, 6)
 		if err := db.Inspect(t.Context(), files[0], func(ctx context.Context, q db.Querier) error {
 			v, err := db.MigrationVersion(ctx, q)
 			if err != nil || v != 3 {

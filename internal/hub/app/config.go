@@ -20,6 +20,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/notify/telegram"
 	settingsapi "github.com/watchet-dev/watchet/internal/hub/settings/api"
+	"github.com/watchet-dev/watchet/internal/proto"
 	"github.com/watchet-dev/watchet/internal/redact"
 )
 
@@ -219,7 +220,7 @@ func NormalizeOrigin(raw string, dev bool) (string, error) {
 	if (strings.Contains(host, ":") || strings.HasPrefix(u.Host, "[")) && (ipErr != nil || !ip.Is6() || ip.Zone() != "") {
 		return "", errors.New(rule)
 	}
-	if u.Scheme == "http" && !dev && !plainHTTPHost(host, ip, ipErr == nil) {
+	if u.Scheme == "http" && !dev && !proto.PlainAllowed(u) {
 		return "", errors.New("HTTP requires a loopback, private or Tailscale host, or --dev")
 	}
 	if port != "" {
@@ -372,16 +373,4 @@ func (a *App) systemConfig() []settingsapi.ConfigEntry {
 		entries = append(entries, settingsapi.ConfigEntry{Key: key.env, Value: redact.String(values[key.env]), Source: source})
 	}
 	return entries
-}
-
-// tailnet is the CGNAT range Tailscale assigns its node addresses from.
-var tailnet = netip.MustParsePrefix("100.64.0.0/10")
-
-// plainHTTPHost reports whether an http origin may use host: loopback, private and Tailscale hosts are reached
-// only inside a trusted network, where WireGuard or the LAN carries the traffic (owner, 2026-11-25).
-func plainHTTPHost(host string, ip netip.Addr, isIP bool) bool {
-	if !isIP {
-		return host == "localhost" || (strings.HasSuffix(host, ".ts.net") && len(host) > len(".ts.net"))
-	}
-	return ip.IsLoopback() || ip.IsPrivate() || tailnet.Contains(ip.Unmap())
 }

@@ -103,7 +103,7 @@ func TestS0_BAK_1_S0_BAK_2_S0_BAK_4_S0_BAK_5_S0_BAK_6_archive(t *testing.T) {
 	manifest, sqlite := unpack(t, path)
 	sum := sha256.Sum256(sqlite)
 	if manifest.Format != 1 || manifest.DBSHA256 != hex.EncodeToString(sum[:]) || manifest.DBSize != int64(len(sqlite)) ||
-		manifest.LastMigration != 5 || manifest.KeyID != a.Keys.ActiveID() || !slices.Contains(manifest.KeyIDs, a.Keys.ActiveID()) {
+		manifest.LastMigration != 6 || manifest.KeyID != a.Keys.ActiveID() || !slices.Contains(manifest.KeyIDs, a.Keys.ActiveID()) {
 		t.Fatalf("unexpected manifest %+v", manifest)
 	}
 	keys, err := os.ReadFile(filepath.Join(a.Config.DataDir, "encryption.key"))

@@ -23,6 +23,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/dashboard"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/egress"
+	"github.com/watchet-dev/watchet/internal/hub/gateway"
 	"github.com/watchet-dev/watchet/internal/hub/health"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
@@ -32,6 +33,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/quota"
 	"github.com/watchet-dev/watchet/internal/hub/secrets"
 	"github.com/watchet-dev/watchet/internal/hub/selfbackup"
+	"github.com/watchet-dev/watchet/internal/hub/servers"
 	"github.com/watchet-dev/watchet/internal/hub/settings"
 	"github.com/watchet-dev/watchet/internal/hub/users"
 	"github.com/watchet-dev/watchet/internal/hub/workspaces"
@@ -58,6 +60,8 @@ type App struct {
 	Maintenance *maintenance.Service
 	Quota       *quota.Service
 	Dashboard   *dashboard.Registry
+	Servers     *servers.Service
+	Gateway     *gateway.Gateway
 	Router      *httpx.Router
 	Started     time.Time
 
@@ -113,6 +117,12 @@ func (a *App) registerModules(modules []Module) error {
 	}
 	if a.Dashboard != nil {
 		a.Dashboard.Freeze()
+	}
+	if a.Servers != nil {
+		a.Servers.Freeze()
+	}
+	if a.Gateway != nil {
+		a.Gateway.Freeze()
 	}
 	if a.Jobs != nil {
 		a.Jobs.Freeze()
@@ -308,6 +318,9 @@ func (a *App) initRegistries() {
 	a.Maintenance = maintenance.New(a.DB, a.Clock, a.Log)
 	a.Quota = quota.New(a.Clock, a.Egress.Invalidate)
 	a.Dashboard = dashboard.New(a.DB, a.Clock, a.Log, a.Alerting, a.Quota)
+	a.Servers = servers.New(a.DB, a.Clock, a.Alerting, a.Quota, func() string { _, machine := a.origins(); return machine })
+	a.Gateway = gateway.New(a.DB, a.Clock, a.Log)
+	a.Servers.SetGateway(a.Gateway, a.Gateway.PushConfig)
 }
 
 func (a *App) open(ctx context.Context) error {

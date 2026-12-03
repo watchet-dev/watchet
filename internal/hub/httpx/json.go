@@ -26,15 +26,27 @@ type Error struct {
 	Code, Message string
 	Fields        FieldErrors
 	RetryAfter    time.Duration
+	AgentTimeout  *AgentTimeoutDetails
 }
 
 func (e *Error) Error() string { return e.Message }
 
+func (e *Error) renderable() bool {
+	return e.Status < 500 || e.Status == http.StatusServiceUnavailable ||
+		e.Status == http.StatusGatewayTimeout && e.Code == "agent_timeout" && e.AgentTimeout != nil
+}
+
+// AgentTimeoutDetails identifies the submitted command when the HTTP wait expires.
+type AgentTimeoutDetails struct {
+	CommandID string `json:"command_id,omitempty"`
+}
+
 type errorBody struct {
-	Code    string      `json:"code"`
-	Message string      `json:"message"`
-	Fields  FieldErrors `json:"fields,omitempty"`
-	ID      string      `json:"request_id"`
+	Code    string               `json:"code"`
+	Message string               `json:"message"`
+	Fields  FieldErrors          `json:"fields,omitempty"`
+	Details *AgentTimeoutDetails `json:"details,omitempty"`
+	ID      string               `json:"request_id"`
 }
 
 func badRequest() *Error    { return &Error{Status: 400, Code: "bad_request", Message: "invalid request"} }

@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"regexp"
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/hub/access"
@@ -45,6 +46,8 @@ type settingsPatch struct {
 	RetentionChecks1hD      *int    `json:"retention_checks_1h_d"`
 	RetentionIncidentsD     *int    `json:"retention_incidents_d"`
 	RetentionNotificationsD *int    `json:"retention_notifications_d"`
+	AgentMinVersion         *string `json:"agent_min_version"`
+	RetentionCommandsD      *int    `json:"retention_commands_d"`
 	RetentionRunsD          *int    `json:"retention_runs_d"`
 	RetentionAuditD         *int    `json:"retention_audit_d"`
 	SSLWarnD                *int    `json:"ssl_warn_d"`
@@ -54,6 +57,8 @@ type settingsPatch struct {
 }
 
 func (settingsPatch) Validate() httpx.FieldErrors { return nil }
+
+var minVersionPattern = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
 
 type urlChange struct {
 	From string `json:"from"`
@@ -152,6 +157,15 @@ func (a *Routes) merge(s settings.Settings, b settingsPatch) (settings.Settings,
 		}
 	}
 	var schedule jobs.Schedule
+	if b.AgentMinVersion != nil {
+		v := *b.AgentMinVersion
+		if len(v) > 32 || v != "" && !minVersionPattern.MatchString(v) {
+			fields["agent_min_version"] = httpx.FieldError{Code: "invalid", Message: "expected MAJOR.MINOR.PATCH or an empty string"}
+		} else if s.AgentMinVersion != v {
+			s.AgentMinVersion = v
+			meta.Fields = append(meta.Fields, "agent_min_version")
+		}
+	}
 	if b.NetcheckTargets != nil {
 		if !settings.ValidNetcheckTargets(*b.NetcheckTargets) {
 			fields["netcheck_targets"] = httpx.FieldError{Code: "invalid", Message: "expected up to five host:port targets"}
@@ -184,6 +198,7 @@ func (a *Routes) merge(s settings.Settings, b settingsPatch) (settings.Settings,
 		{"retention_checks_1h_d", b.RetentionChecks1hD, &s.RetentionChecks1hD, 1, 3650},
 		{"retention_incidents_d", b.RetentionIncidentsD, &s.RetentionIncidentsD, 1, 3650},
 		{"retention_notifications_d", b.RetentionNotificationsD, &s.RetentionNotificationsD, 1, 3650},
+		{"retention_commands_d", b.RetentionCommandsD, &s.RetentionCommandsD, 1, 3650},
 		{"retention_runs_d", b.RetentionRunsD, &s.RetentionRunsD, 1, 3650},
 		{"retention_audit_d", b.RetentionAuditD, &s.RetentionAuditD, 365, 3650},
 		{"ssl_warn_d", b.SSLWarnD, &s.SSLWarnD, 1, 365},

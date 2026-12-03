@@ -21,6 +21,8 @@ type Settings struct {
 	RetentionChecks1hD      int    `json:"retention_checks_1h_d"`
 	RetentionIncidentsD     int    `json:"retention_incidents_d"`
 	RetentionNotificationsD int    `json:"retention_notifications_d"`
+	AgentMinVersion         string `json:"agent_min_version"`
+	RetentionCommandsD      int    `json:"retention_commands_d"`
 	RetentionRunsD          int    `json:"retention_runs_d"`
 	RetentionAuditD         int    `json:"retention_audit_d"`
 	SSLWarnD                int    `json:"ssl_warn_d"`
@@ -34,19 +36,19 @@ type Settings struct {
 
 // Get reads the global settings row.
 func Get(ctx context.Context, q db.Querier) (Settings, error) {
-	s, err := get(ctx, q, true)
+	s, err := get(ctx, q, 6)
 	if err == nil {
 		return s, nil
 	}
 	version, versionErr := db.MigrationVersion(ctx, q)
-	if versionErr == nil && version < 5 {
-		return get(ctx, q, false)
+	if versionErr == nil && version < 6 {
+		return get(ctx, q, version)
 	}
 	return Settings{}, err
 }
 
-func get(ctx context.Context, q db.Querier, stage1 bool) (Settings, error) {
-	s := Settings{NetcheckTargets: "1.1.1.1:443,8.8.8.8:443,9.9.9.9:443", RetentionNotificationsD: 90}
+func get(ctx context.Context, q db.Querier, version int64) (Settings, error) {
+	s := Settings{NetcheckTargets: "1.1.1.1:443,8.8.8.8:443,9.9.9.9:443", RetentionNotificationsD: 90, RetentionCommandsD: 30}
 	const columns = `
 		SELECT public_url, machine_url, self_backup_cron, key_check, self_backup_keep,
 		       retention_raw_h, retention_1m_d, retention_1h_d, retention_checks_d, retention_checks_1h_d,
@@ -59,9 +61,13 @@ func get(ctx context.Context, q db.Querier, stage1 bool) (Settings, error) {
 		&s.RetentionIncidentsD, &s.RetentionRunsD, &s.RetentionAuditD,
 		&s.SSLWarnD, &s.SSLCritD, &s.DomainWarnD, &s.DomainCritD, &s.Created, &s.Updated,
 	}
-	if stage1 {
+	if version >= 5 {
 		query += ", netcheck_targets, retention_notifications_d"
 		args = append(args, &s.NetcheckTargets, &s.RetentionNotificationsD)
+	}
+	if version >= 6 {
+		query += ", agent_min_version, retention_commands_d"
+		args = append(args, &s.AgentMinVersion, &s.RetentionCommandsD)
 	}
 	err := q.QueryRowContext(ctx, query+" FROM settings WHERE id = 'global'").Scan(args...)
 	return s, err
@@ -75,12 +81,14 @@ func Save(ctx context.Context, tx *db.Tx, s Settings) error {
 		    retention_raw_h = ?, retention_1m_d = ?, retention_1h_d = ?,
 		    retention_checks_d = ?, retention_checks_1h_d = ?, retention_incidents_d = ?,
 		    retention_runs_d = ?, retention_audit_d = ?, ssl_warn_d = ?, ssl_crit_d = ?,
-		    domain_warn_d = ?, domain_crit_d = ?, netcheck_targets = ?, retention_notifications_d = ?, updated = ?
+		    domain_warn_d = ?, domain_crit_d = ?, netcheck_targets = ?, retention_notifications_d = ?,
+		    agent_min_version = ?, retention_commands_d = ?, updated = ?
 		WHERE id = 'global'`,
 		s.PublicURL, s.MachineURL, s.SelfBackupCron, s.SelfBackupKeep,
 		s.RetentionRawH, s.Retention1mD, s.Retention1hD, s.RetentionChecksD, s.RetentionChecks1hD,
 		s.RetentionIncidentsD, s.RetentionRunsD, s.RetentionAuditD, s.SSLWarnD, s.SSLCritD,
-		s.DomainWarnD, s.DomainCritD, s.NetcheckTargets, s.RetentionNotificationsD, tx.Now().UnixMilli())
+		s.DomainWarnD, s.DomainCritD, s.NetcheckTargets, s.RetentionNotificationsD,
+		s.AgentMinVersion, s.RetentionCommandsD, tx.Now().UnixMilli())
 	return err
 }
 

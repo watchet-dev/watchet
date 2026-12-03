@@ -1,0 +1,419 @@
+package gateway
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"time"
+	"unicode/utf8"
+
+	"github.com/watchet-dev/watchet/internal/clock"
+	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/servers"
+	"github.com/watchet-dev/watchet/internal/hub/settings"
+	"github.com/watchet-dev/watchet/internal/proto"
+	"github.com/watchet-dev/watchet/internal/redact"
+)
+
+const AgentInfo = "agent.info"
+
+const (
+	maxCommandData = 64 << 10
+	defaultTimeout = 30
+	maxError       = 500
+)
+
+var (
+	ErrAgentOffline   = errors.New("agent offline")
+	ErrInvalidCommand = errors.New("invalid agent command")
+	commandName       = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}\.[a-z][a-z0-9_]{0,31}$`)
+)
+
+type SendOpts struct {
+	TimeoutS  int
+	Redeliver bool
+	Until     time.Time
+	// Check runs inside the command insertion transaction before any delivery.
+	Check func(context.Context, *db.Tx) error
+}
+
+type CommandResult struct {
+	ID, Name, State string
+	Result          json.RawMessage
+	Error           string
+}
+
+type ProgressEvent struct {
+	ID, ServerID, Name string
+	Data               json.RawMessage
+	At                 time.Time
+}
+
+type Dispatcher interface {
+	Send(context.Context, string, string, any, SendOpts) (string, error)
+	Call(context.Context, string, string, any, SendOpts) (CommandResult, error)
+	OnResult(string, func(context.Context, *db.Tx, Peer, CommandResult) error) error
+	OnProgress(string, func(ProgressEvent)) error
+}
+
+var _ Dispatcher = (*Gateway)(nil)
+
+func (g *Gateway) OnResult(name string, h func(context.Context, *db.Tx, Peer, CommandResult) error) error {
+	if g.frozen || !validCommand(name) || h == nil || g.results[name] != nil {
+		return errRegistryEntry
+	}
+	g.results[name] = h
+	return nil
+}
+
+func (g *Gateway) OnProgress(name string, h func(ProgressEvent)) error {
+	if g.frozen || !validCommand(name) || h == nil {
+		return errRegistryEntry
+	}
+	g.progress[name] = append(g.progress[name], h)
+	return nil
+}
+
+func validCommand(name string) bool { return commandName.MatchString(name) && name != "agent.update" }
+
+func (g *Gateway) Send(ctx context.Context, serverID, name string, args any, opt SendOpts) (string, error) {
+	c, err := g.newCommand(name, args, opt)
+	if err != nil {
+		return "", err
+	}
+	return g.submitCommand(ctx, serverID, c, opt.Check)
+}
+
+func (g *Gateway) Call(ctx context.Context, serverID, name string, args any, opt SendOpts) (CommandResult, error) {
+	c, err := g.newCommand(name, args, opt)
+	if err != nil {
+		return CommandResult{}, err
+	}
+	wake := make(chan CommandResult, 1)
+	g.mu.Lock()
+	g.waiters[c.ID] = wake
+	g.mu.Unlock()
+	defer func() {
+		g.mu.Lock()
+		delete(g.waiters, c.ID)
+		g.mu.Unlock()
+	}()
+	id, err := g.submitCommand(ctx, serverID, c, opt.Check)
+	if err != nil {
+		return CommandResult{}, err
+	}
+	select {
+	case result := <-wake:
+		return result, nil
+	case <-ctx.Done():
+		return CommandResult{ID: id, Name: name}, ctx.Err()
+	}
+}
+
+func (g *Gateway) newCommand(name string, args any, opt SendOpts) (commandRow, error) {
+	if !validCommand(name) {
+		return commandRow{}, fmt.Errorf("%w: name", ErrInvalidCommand)
+	}
+	if opt.TimeoutS == 0 {
+		opt.TimeoutS = defaultTimeout
+	}
+	if opt.TimeoutS < 1 || opt.TimeoutS > 86400 {
+		return commandRow{}, fmt.Errorf("%w: timeout", ErrInvalidCommand)
+	}
+	var until *int64
+	if !opt.Until.IsZero() {
+		if !opt.Redeliver || !opt.Until.After(g.clock.Now()) {
+			return commandRow{}, fmt.Errorf("%w: redelivery expiry", ErrInvalidCommand)
+		}
+		stamp := opt.Until.UnixMilli()
+		until = &stamp
+	}
+	raw, err := json.Marshal(args)
+	if err != nil || len(raw) > maxCommandData || !proto.IsObject(raw) {
+		return commandRow{}, fmt.Errorf("%w: arguments", ErrInvalidCommand)
+	}
+	return commandRow{ID: db.NewID(g.clock), Name: name, Args: raw, TimeoutS: opt.TimeoutS, Redeliver: opt.Redeliver, UntilMS: until}, nil
+}
+
+func (g *Gateway) submitCommand(ctx context.Context, serverID string, c commandRow, check func(context.Context, *db.Tx) error) (string, error) {
+	s := g.liveSession(serverID)
+	if s == nil && !c.Redeliver {
+		return "", ErrAgentOffline
+	}
+	if err := g.enqueueCommand(ctx, serverID, c, check); err != nil {
+		return "", err
+	}
+	// Check again after commit so a reconnect concurrent with the insert sees it.
+	current := g.liveSession(serverID)
+	sendErr := ErrAgentOffline
+	if current != nil {
+		sendErr = current.deliver(ctx, c, false)
+		if !errors.Is(sendErr, ErrAgentOffline) || c.Redeliver {
+			return c.ID, sendErr
+		}
+	}
+	if c.Redeliver {
+		return c.ID, nil
+	}
+	// The connection was lost before delivery began.
+	tail, cancel := clock.WithTimeout(context.WithoutCancel(ctx), clock.Real(), time.Second)
+	defer cancel()
+	err := g.db.WriteLow(tail, func(tx *db.Tx) error { return failUnsent(tail, tx, s.peer, c.ID) })
+	return c.ID, errors.Join(sendErr, err)
+}
+
+func (g *Gateway) enqueueCommand(ctx context.Context, serverID string, c commandRow, check func(context.Context, *db.Tx) error) error {
+	return g.db.Write(ctx, func(tx *db.Tx) error {
+		if check != nil {
+			if err := check(transactionContext(ctx, tx), tx); err != nil {
+				return err
+			}
+		}
+		workspace, err := servers.Scope(ctx, tx, serverID)
+		if err != nil {
+			return err
+		}
+		return insertCommand(ctx, tx, Peer{ServerID: serverID, WorkspaceID: workspace}, c)
+	})
+}
+
+func (s *session) deliver(ctx context.Context, c commandRow, redelivery bool) error {
+	data, err := json.Marshal(proto.Command{Name: c.Name, Args: c.Args, TimeoutS: c.TimeoutS})
+	if err != nil {
+		return err
+	}
+	var sent bool
+	var stamp int64
+	err = s.write(ctx, true, func(tx *db.Tx) error {
+		var err error
+		stamp = tx.Now().UnixMilli()
+		sent, err = markSent(ctx, tx, s.peer, s.id, c.ID, stamp, redelivery)
+		if err != nil || sent || redelivery {
+			return err
+		}
+		row, err := getCommand(ctx, tx, s.peer, c.ID)
+		if err == nil && row.State == "pending" && (row.UntilMS == nil || *row.UntilMS > stamp) {
+			return ErrAgentOffline
+		}
+		return err
+	})
+	if err != nil {
+		if errors.Is(err, ErrRevoked) || errors.Is(err, db.ErrNotFound) {
+			return errors.Join(ErrAgentOffline, err)
+		}
+		return err
+	}
+	if !sent {
+		return nil
+	}
+	m := s.g.frame(s.version, "command", nil, data)
+	m.ID = c.ID
+	if err := s.sendLive(ctx, m); err == nil {
+		return nil
+	}
+	repair, cancel := clock.WithTimeout(context.WithoutCancel(ctx), clock.Real(), time.Second)
+	defer cancel()
+	err = s.g.db.WriteLow(repair, func(tx *db.Tx) error {
+		return failDelivery(repair, tx, s.peer, s.id, c, stamp)
+	})
+	return errors.Join(ErrAgentOffline, err)
+}
+
+func (s *session) redeliver(ctx context.Context) {
+	commands, err := deliverableCommands(ctx, s.g.db.Reader(), s.peer, s.g.clock.Now().UnixMilli())
+	if err != nil {
+		if ctx.Err() == nil {
+			s.g.log.WarnContext(ctx, "could not load pending agent commands", "server_id", s.peer.ServerID, "error", err)
+		}
+		return
+	}
+	for _, c := range commands {
+		if err := s.deliver(ctx, c, c.State == "sent"); err != nil {
+			if ctx.Err() == nil && !errors.Is(err, ErrAgentOffline) {
+				s.g.log.WarnContext(ctx, "could not deliver agent command", "server_id", s.peer.ServerID, "error", err)
+			}
+			return
+		}
+	}
+}
+
+func (s *session) commandAck(ctx context.Context, id string) error {
+	return s.Write(ctx, func(tx *db.Tx) error {
+		c, err := s.lookupCommand(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if c.State != "pending" && c.State != "sent" {
+			return nil
+		}
+		return ackCommand(ctx, tx, s.peer, id, tx.Now().UnixMilli())
+	})
+}
+
+func (s *session) commandProgress(ctx context.Context, m proto.Envelope) error {
+	var event ProgressEvent
+	err := s.Write(ctx, func(tx *db.Tx) error {
+		c, err := s.lookupCommand(ctx, tx, *m.Re)
+		if err != nil {
+			return err
+		}
+		event = ProgressEvent{ID: c.ID, ServerID: s.peer.ServerID, Name: c.Name, Data: m.Data, At: tx.Now()}
+		return recordProgress(ctx, tx, s.peer, c.ID, event.At.UnixMilli())
+	})
+	if err != nil {
+		return err
+	}
+	for _, h := range s.g.progress[event.Name] {
+		h(event)
+	}
+	return nil
+}
+
+func (s *session) commandResult(ctx context.Context, m proto.Envelope) error {
+	var wire struct {
+		proto.CommandResult
+		OK *bool `json:"ok"`
+	}
+	if json.Unmarshal(m.Data, &wire) != nil || wire.OK == nil || !validCommand(wire.Name) ||
+		*wire.OK && (!proto.IsObject(wire.Result) || wire.Error != nil) ||
+		!*wire.OK && (wire.Error == nil || wire.Error.Code == "") {
+		return errBadMessage
+	}
+	body := wire.CommandResult
+	body.OK = *wire.OK
+	var result CommandResult
+	err := s.Write(ctx, func(tx *db.Tx) error {
+		c, err := s.lookupCommand(ctx, tx, *m.Re)
+		if err != nil {
+			return err
+		}
+		if c.Name != body.Name {
+			return errBadMessage
+		}
+		if c.State == "done" || c.State == "failed" {
+			return nil
+		}
+		result = makeResult(c, body)
+		if err := finishCommand(ctx, tx, s.peer, result); err != nil {
+			return err
+		}
+		if handler := s.g.results[c.Name]; handler != nil {
+			return handler(transactionContext(ctx, tx), tx, s.peer, result)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	err = s.sendAck(ctx, m.ID)
+	if result.ID != "" {
+		s.g.wake(result)
+	}
+	return err
+}
+
+func (s *session) lookupCommand(ctx context.Context, tx *db.Tx, id string) (commandRow, error) {
+	c, err := getCommand(ctx, tx, s.peer, id)
+	if errors.Is(err, db.ErrNotFound) {
+		return c, errBadMessage
+	}
+	return c, err
+}
+
+func makeResult(c commandRow, body proto.CommandResult) CommandResult {
+	res := CommandResult{ID: c.ID, Name: c.Name, State: "done"}
+	if !body.OK {
+		res.State = "failed"
+		res.Error = truncateError(redact.String(body.Error.Code + ": " + body.Error.Message))
+	}
+	if len(body.Result) > maxCommandData {
+		res.State = "failed"
+		res.Error = "result too large"
+	} else if len(body.Result) > 0 && string(body.Result) != "null" {
+		raw, err := redact.JSON(body.Result)
+		switch {
+		case err != nil:
+			res.State = "failed"
+			res.Error = "invalid result"
+		case len(raw) > maxCommandData:
+			res.State = "failed"
+			res.Error = "result too large"
+		default:
+			res.Result = raw
+		}
+	}
+	return res
+}
+
+func truncateError(message string) string {
+	if len(message) <= maxError {
+		return message
+	}
+	end := maxError
+	for !utf8.RuneStart(message[end]) {
+		end--
+	}
+	return message[:end]
+}
+
+func (g *Gateway) wake(result CommandResult) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if c := g.waiters[result.ID]; c != nil {
+		select {
+		case c <- result:
+		default:
+		}
+	}
+}
+
+func (g *Gateway) runSweeper(ctx context.Context, ticker clock.Ticker) {
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C():
+			var results []CommandResult
+			err := g.db.WriteLow(ctx, func(tx *db.Tx) error {
+				var err error
+				results, err = sweepCommands(ctx, tx)
+				return err
+			})
+			if err != nil {
+				if ctx.Err() == nil {
+					g.log.WarnContext(ctx, "agent command sweep failed", "error", err)
+				}
+				continue
+			}
+			for _, result := range results {
+				g.wake(result)
+			}
+		}
+	}
+}
+
+func (g *Gateway) Prune(ctx context.Context, now, watermark time.Time) error {
+	cfg, err := settings.Get(ctx, g.db.Reader())
+	if err != nil {
+		return err
+	}
+	cutoff := now.AddDate(0, 0, -cfg.RetentionCommandsD)
+	if watermark.Before(cutoff) {
+		cutoff = watermark
+	}
+	const chunk = 5000
+	for {
+		var removed int64
+		err := g.db.WriteLow(ctx, func(tx *db.Tx) error {
+			var err error
+			removed, err = pruneCommands(ctx, tx, cutoff.UnixMilli(), chunk)
+			return err
+		})
+		if err != nil || removed < chunk {
+			return err
+		}
+	}
+}
