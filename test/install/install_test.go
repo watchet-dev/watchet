@@ -1,0 +1,231 @@
+//go:build installtest && itest
+
+package install
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"strings"
+	"testing"
+	"time"
+
+	_ "modernc.org/sqlite"
+
+	"github.com/watchet-dev/watchet/internal/clock"
+	"github.com/watchet-dev/watchet/internal/hub/agentdist"
+	"github.com/watchet-dev/watchet/internal/proto"
+	"github.com/watchet-dev/watchet/internal/redact"
+	"github.com/watchet-dev/watchet/test/hubtest"
+)
+
+type container struct {
+	t    *testing.T
+	name string
+}
+
+func docker(ctx context.Context, input string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, "docker", args...)
+	cmd.Stdin = strings.NewReader(input)
+	raw, err := cmd.CombinedOutput()
+	return redact.String(string(raw)), err
+}
+
+func dockerOK(t *testing.T, input string, args ...string) string {
+	t.Helper()
+	ctx, cancel := clock.WithTimeout(t.Context(), clock.Real(), 3*time.Minute)
+	defer cancel()
+	out, err := docker(ctx, input, args...)
+	if err != nil {
+		t.Fatalf("docker %s: %v\n%s", args[0], err, out)
+	}
+	return strings.TrimSpace(out)
+}
+
+func (c container) exec(input string, args ...string) (string, error) {
+	ctx, cancel := clock.WithTimeout(c.t.Context(), clock.Real(), 30*time.Second)
+	defer cancel()
+	return docker(ctx, input, append([]string{"exec", "-i", c.name}, args...)...)
+}
+
+func (c container) sh(script string, args ...string) string {
+	c.t.Helper()
+	return dockerOK(c.t, "", append([]string{"exec", c.name, "sh", "-ec", script, "sh"}, args...)...)
+}
+
+func cleanupDocker(t *testing.T, args ...string) {
+	t.Helper()
+	ctx, cancel := clock.WithTimeout(context.WithoutCancel(t.Context()), clock.Real(), 30*time.Second)
+	defer cancel()
+	if output, err := docker(ctx, "", args...); err != nil && !strings.Contains(output, "No such container:") {
+		t.Errorf("docker cleanup: %v: %s", err, output)
+	}
+}
+
+func TestS1_A15_InstallUpgradeRotateAndUninstall(t *testing.T) {
+	if os.Getenv("WATCHET_INSTALLTEST") != "1" {
+		t.Skip("run through make installtest")
+	}
+	gateway := dockerOK(t, "", "network", "inspect", "bridge", "--format", "{{(index .IPAM.Config 0).Gateway}}")
+	if ip := net.ParseIP(gateway); ip == nil || !ip.IsPrivate() {
+		t.Fatalf("Docker bridge must have a private gateway: %q", gateway)
+	}
+	var suffix [6]byte
+	if _, err := rand.Read(suffix[:]); err != nil {
+		t.Fatal(err)
+	}
+	name := "watchet-installtest-" + hex.EncodeToString(suffix[:])
+	t.Log("building Debian systemd fixture")
+	dockerOK(t, "", "build", "--progress=plain", "-t", name, ".")
+	t.Cleanup(func() { cleanupDocker(t, "image", "rm", name) })
+	t.Cleanup(func() { cleanupDocker(t, "rm", "-f", name) })
+	dockerOK(t, "", "run", "--name", name, "--detach", "--tty", "--cgroupns=private",
+		"--env", "SYSTEMD_LOG_TARGET=console",
+		"--tmpfs", "/run", "--tmpfs", "/run/lock", "--tmpfs", "/tmp", name)
+	c := container{t, name}
+	t.Log("waiting for systemd")
+	poll(t, 15*time.Second, func() bool {
+		state, _ := c.exec("", "systemctl", "is-system-running")
+		return strings.TrimSpace(state) == "running" || strings.TrimSpace(state) == "degraded"
+	}, func() string {
+		state, err := c.exec("", "systemctl", "is-system-running")
+		exit := dockerOK(t, "", "inspect", "--format", "{{.State.ExitCode}} {{.State.Error}}", name)
+		return fmt.Sprintf("systemd did not start (container exit %s): %v: %s; container logs: %s",
+			exit, err, state, dockerOK(t, "", "logs", name))
+	})
+
+	h := hubtest.New(t, "watchet-agents")
+	_, port, err := net.SplitHostPort(h.Address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	machine := "http://" + net.JoinHostPort(gateway, port)
+	h.Env = append(h.Env, "WATCHET_HTTP=0.0.0.0:"+port, "WATCHET_MACHINE_URL="+machine)
+	h.StartReady(15 * time.Second)
+	admin := h.Client()
+	h.CreateAdmin(admin)
+	var workspace struct{ ID string }
+	h.Do(admin, http.MethodPost, hubtest.API+"/workspaces", map[string]string{"name": "Installer", "slug": "installer"}).
+		Want(t, 201, "").Decode(t, &workspace)
+	workspacePath := hubtest.API + "/w/installer"
+	h.Do(admin, http.MethodPost, workspacePath+"/members/self", map[string]string{"role": "developer"},
+		"X-Watchet-Confirm", h.Confirm(admin, hubtest.Password, "member.self", workspace.ID)).Want(t, 200, "")
+	route := workspacePath + "/servers"
+	var issue struct {
+		Code   string `json:"enroll_code"`
+		Server struct{ ID string }
+	}
+	t.Log("enrolling and connecting the service")
+	h.Do(admin, http.MethodPost, route, map[string]string{"name": "Installer agent"}).Want(t, 201, "").Decode(t, &issue)
+	c.sh("mkdir -p /etc/watchet && useradd --system watchet")
+	install := func(code string) {
+		const script = "read -r code; curl -fsS \"$1/install-agent.sh\" -o /tmp/install.sh; if [ -n \"$code\" ]; then set -- --enroll \"$code\"; else set --; fi; sh /tmp/install.sh \"$@\""
+		out, err := c.exec(code+"\n", "sh", "-ec", script, "sh", machine)
+		if err != nil {
+			t.Fatalf("install failed: %v\n%s", err, out)
+		}
+	}
+	install(issue.Code)
+	server := route + "/" + issue.Server.ID
+	connected := func() {
+		poll(t, 15*time.Second, func() bool {
+			var state struct{ Connected bool }
+			h.Do(admin, http.MethodGet, server, nil).Want(t, 200, "").Decode(t, &state)
+			return state.Connected
+		}, func() string { return "agent did not connect" })
+	}
+	connected()
+	c.sh("systemctl is-active --quiet watchet-agent; [ \"$(systemctl show --value -p User watchet-agent)\" = watchet-agent ]; ! runuser -u watchet-agent -- test -w /etc/watchet-agent")
+	before := c.sh("systemctl show --value -p InvocationID watchet-agent")
+	generation := tokenGeneration(t, h.Dir, issue.Server.ID)
+	t.Log("upgrading without changing the token")
+	install("")
+	connected()
+	if tokenGeneration(t, h.Dir, issue.Server.ID) != generation || before == c.sh("systemctl show --value -p InvocationID watchet-agent") {
+		t.Fatal("upgrade did not preserve the token and restart the unit")
+	}
+	var rotation struct {
+		Code string `json:"enroll_code"`
+	}
+	confirm := h.Confirm(admin, hubtest.Password, "server.rotate_token", issue.Server.ID)
+	h.Do(admin, http.MethodPost, server+"/rotate-token", nil, "X-Watchet-Confirm", confirm).Want(t, 200, "").Decode(t, &rotation)
+	install(rotation.Code)
+	connected()
+	if tokenGeneration(t, h.Dir, issue.Server.ID) != generation+2 {
+		t.Fatal("rotated token generation did not advance")
+	}
+
+	t.Log("uninstalling the service and checking the checksum refusal")
+	c.sh("sh /tmp/install.sh --uninstall; sh /tmp/install.sh --uninstall; test -d /etc/watchet; getent passwd watchet >/dev/null; ! getent passwd watchet-agent; ! getent group watchet-agent; test ! -e /etc/systemd/system/watchet-agent.service; test ! -e /usr/local/bin/watchet-agent; test ! -e /etc/watchet-agent; test ! -e /var/lib/watchet-agent")
+	bad := badInstall(t, gateway)
+	output, err := c.exec("", "sh", "-ec", "curl -fsS \"$1/install-agent.sh\" -o /tmp/bad.sh && sh /tmp/bad.sh --enroll fixture", "sh", bad)
+	if err == nil || !strings.Contains(output, "agent checksum mismatch") {
+		t.Fatalf("bad checksum was not refused: %v: %s", err, output)
+	}
+	c.sh("test ! -e /usr/local/bin/watchet-agent")
+}
+
+func poll(t *testing.T, budget time.Duration, check func() bool, diagnostic func() string) {
+	t.Helper()
+	c := clock.Real()
+	ctx, cancel := clock.WithTimeout(t.Context(), c, budget)
+	defer cancel()
+	for !check() {
+		if c.Sleep(ctx, 100*time.Millisecond) != nil {
+			t.Fatal(diagnostic())
+		}
+	}
+}
+
+func badInstall(t *testing.T, host string) string {
+	t.Helper()
+	listener, err := net.Listen("tcp4", net.JoinHostPort(host, "0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	origin := "http://" + listener.Addr().String()
+	if u, err := http.NewRequest(http.MethodGet, origin, nil); err != nil || !proto.PlainAllowed(u.URL) {
+		t.Fatal("invalid checksum fixture origin")
+	}
+	sum := strings.Repeat("0", 64)
+	rendered, err := agentdist.RenderInstall(origin, "test", agentdist.Checksums{AMD64: sum, ARM64: sum, ARMv7: sum})
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/install-agent.sh" {
+			_, _ = w.Write(rendered)
+			return
+		}
+		_, _ = io.WriteString(w, "wrong checksum fixture")
+	}))
+	if err := server.Listener.Close(); err != nil {
+		t.Fatal(err)
+	}
+	server.Listener = listener
+	server.Start()
+	t.Cleanup(server.Close)
+	return origin
+}
+
+func tokenGeneration(t *testing.T, dir, id string) int64 {
+	t.Helper()
+	db, err := sql.Open("sqlite", "file:"+dir+"/watchet.db?mode=ro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var generation int64
+	if err := db.QueryRowContext(t.Context(), "SELECT token_gen FROM servers WHERE id=?", id).Scan(&generation); err != nil {
+		t.Fatal(err)
+	}
+	return generation
+}

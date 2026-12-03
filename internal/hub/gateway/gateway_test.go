@@ -17,6 +17,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/apptest"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/gateway"
+	"github.com/watchet-dev/watchet/internal/hub/gateway/gatewaytest"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/servers"
 	"github.com/watchet-dev/watchet/internal/hub/workspaces"
@@ -66,16 +67,16 @@ func enrolled(t *testing.T, f *fixture, ws string) servers.Enrolled {
 	return token
 }
 
-func dial(t *testing.T, h *apptest.Hub, token string) *apptest.TestAgent {
+func dial(t *testing.T, h *apptest.Hub, token string) *gatewaytest.Agent {
 	t.Helper()
-	a := h.Agent(t, "", token)
+	a := h.WireAgent(t, token)
 	if err := a.Connect(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	return a
 }
 
-func send(t *testing.T, a *apptest.TestAgent, h *apptest.Hub, kind string, re *string, data string) string {
+func send(t *testing.T, a *gatewaytest.Agent, h *apptest.Hub, kind string, re *string, data string) string {
 	t.Helper()
 	id := db.NewID(h.Clock())
 	e := proto.Envelope{V: 1, Type: kind, ID: id, Re: re, TS: h.Clock().Now().Unix(), Data: json.RawMessage(data)}
@@ -85,7 +86,7 @@ func send(t *testing.T, a *apptest.TestAgent, h *apptest.Hub, kind string, re *s
 	return id
 }
 
-func read(t *testing.T, a *apptest.TestAgent) proto.Envelope {
+func read(t *testing.T, a *gatewaytest.Agent) proto.Envelope {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()
@@ -96,7 +97,7 @@ func read(t *testing.T, a *apptest.TestAgent) proto.Envelope {
 	return e
 }
 
-func closeCode(t *testing.T, a *apptest.TestAgent, want int) {
+func closeCode(t *testing.T, a *gatewaytest.Agent, want int) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
@@ -106,12 +107,12 @@ func closeCode(t *testing.T, a *apptest.TestAgent, want int) {
 	}
 }
 
-func hello(t *testing.T, a *apptest.TestAgent, h *apptest.Hub) string {
+func hello(t *testing.T, a *gatewaytest.Agent, h *apptest.Hub) string {
 	t.Helper()
 	return send(t, a, h, "hello", nil, `{"agent_version":"1.2.3","protocol":{"min":1,"max":2},"host":{"hostname":"pi","tz":"UTC"},"capabilities":["test"]}`)
 }
 
-func live(t *testing.T, h *apptest.Hub, token string) *apptest.TestAgent {
+func live(t *testing.T, h *apptest.Hub, token string) *gatewaytest.Agent {
 	t.Helper()
 	a := dial(t, h, token)
 	id := hello(t, a, h)
@@ -122,7 +123,7 @@ func live(t *testing.T, h *apptest.Hub, token string) *apptest.TestAgent {
 	return a
 }
 
-func expectError(t *testing.T, a *apptest.TestAgent, code string) {
+func expectError(t *testing.T, a *gatewaytest.Agent, code string) {
 	t.Helper()
 	e := read(t, a)
 	var body proto.Error
@@ -210,7 +211,7 @@ func TestS1_GW_6_S1_GW_7_ReplaceAndLimits(t *testing.T) {
 func TestS1_GW_7_PingTimeout(t *testing.T) {
 	h, _, token := hub(t, nil)
 	ping := make(chan struct{}, 1)
-	a := h.Agent(t, token.ServerID, token.Token, apptest.OnAgentPing(func() bool {
+	a := h.WireAgent(t, token.Token, apptest.OnAgentPing(func() bool {
 		ping <- struct{}{}
 		return false
 	}))

@@ -1,0 +1,119 @@
+#!/bin/sh
+set -eu
+
+hub='http://127.0.0.1:9000'
+version='1.2.3+test'
+code=
+docker=0
+uninstall=0
+
+fail() {
+    printf '%s\n' "$1" >&2
+    exit 1
+}
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --enroll)
+            [ "$#" -ge 2 ] || fail 'missing enrollment code'
+            [ -n "$2" ] || fail 'missing enrollment code'
+            code=$2
+            shift
+            ;;
+        --docker) docker=1 ;;
+        --backup) printf '%s\n' 'warning: --backup is not supported by this hub yet' >&2 ;;
+        --uninstall) uninstall=1 ;;
+        *) printf '%s\n' 'warning: unknown flag ignored' >&2 ;;
+    esac
+    shift
+done
+
+[ "$(id -u)" -eq 0 ] || fail 'root required'
+command -v systemctl >/dev/null 2>&1 || fail 'systemd required'
+
+if [ "$uninstall" -eq 1 ]; then
+    if [ -x /usr/local/bin/watchet-agent ]; then
+        exec /usr/local/bin/watchet-agent uninstall
+    fi
+    unit=/etc/systemd/system/watchet-agent.service
+    if [ -e "$unit" ] || [ -L "$unit" ]; then
+        systemctl disable --now watchet-agent
+        rm -f -- "$unit"
+        rm -rf -- "$unit.d"
+        systemctl daemon-reload
+    elif [ -e "$unit.d" ] || [ -L "$unit.d" ]; then
+        rm -rf -- "$unit.d"
+        systemctl daemon-reload
+    fi
+    rm -rf -- /etc/watchet-agent /var/lib/watchet-agent /var/cache/watchet-agent
+    if getent passwd watchet-agent >/dev/null; then userdel watchet-agent; fi
+    if getent group watchet-agent >/dev/null; then groupdel watchet-agent; fi
+    rm -f -- /usr/local/bin/watchet-agent
+    exit 0
+fi
+
+case "$(uname -m)" in
+    x86_64) arch=amd64; expected='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' ;;
+    aarch64|arm64) arch=arm64; expected='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' ;;
+    armv7l) arch=armv7; expected='cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc' ;;
+    *) fail 'unsupported architecture' ;;
+esac
+[ -n "$code" ] || [ -f /etc/watchet-agent/agent.env ] || fail 'first install needs --enroll'
+
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+trap 'exit 1' HUP INT TERM
+scheme=${hub%%:*}
+status=$(curl -fsS --globoff --proto "=$scheme" --max-redirs 0 \
+    --output "$tmp/watchet-agent" --write-out '%{http_code}' "$hub/dl/agent/$arch")
+[ "$status" = 200 ] || fail 'download did not return HTTP 200'
+actual=$(sha256sum "$tmp/watchet-agent")
+[ "${actual%% *}" = "$expected" ] || fail 'agent checksum mismatch'
+printf '%s\n' 'The checksum proves the download was not corrupted, not who built it.'
+printf 'Installing watchet-agent %s\n' "$version"
+
+if ! getent group watchet-agent >/dev/null; then groupadd --system watchet-agent; fi
+if ! getent passwd watchet-agent >/dev/null; then
+    useradd --system --gid watchet-agent --no-create-home --home-dir /nonexistent \
+        --shell /usr/sbin/nologin watchet-agent
+fi
+if [ "$docker" -eq 1 ]; then
+    printf '%s\n' 'warning: members of the docker group are root-equivalent on this host' >&2
+    usermod -aG docker watchet-agent
+fi
+
+install -d -m 0700 -o watchet-agent -g watchet-agent /var/lib/watchet-agent
+install -d -m 0750 -o root -g watchet-agent /etc/watchet-agent
+install -m 0755 -o root -g root "$tmp/watchet-agent" /usr/local/bin/watchet-agent.new
+mv -f -- /usr/local/bin/watchet-agent.new /usr/local/bin/watchet-agent
+if [ -n "$code" ]; then
+    /usr/local/bin/watchet-agent enroll --hub-url "$hub" --code "$code"
+fi
+
+cat >"$tmp/watchet-agent.service" <<'UNIT'
+[Unit]
+Description=Watchet agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/watchet-agent run
+EnvironmentFile=/etc/watchet-agent/agent.env
+User=watchet-agent
+Restart=always
+RestartSec=5
+ProtectSystem=strict
+ProtectHome=read-only
+NoNewPrivileges=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/watchet-agent
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+install -m 0644 -o root -g root "$tmp/watchet-agent.service" /etc/systemd/system/watchet-agent.service
+systemctl daemon-reload
+systemctl enable watchet-agent
+systemctl restart watchet-agent
+systemctl --no-pager status watchet-agent
+printf '%s\n' 'waiting for hub…'

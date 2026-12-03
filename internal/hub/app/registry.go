@@ -311,7 +311,10 @@ func (servingModule) Register(a *App, r *httpx.Router) error {
 	if err != nil {
 		return err
 	}
-	agentdist.Register(r)
+	agentdist.Register(r, func() string {
+		_, machine := a.origins()
+		return machine
+	})
 	ui.Register(r, func() string {
 		public, _ := a.origins()
 		return public

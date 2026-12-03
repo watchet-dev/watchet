@@ -12,6 +12,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/apptest"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/gateway"
+	"github.com/watchet-dev/watchet/internal/hub/gateway/gatewaytest"
 	"github.com/watchet-dev/watchet/internal/proto"
 )
 
@@ -62,7 +63,7 @@ func command(t *testing.T, h *apptest.Hub, id string) map[string]any {
 	return rows[0]
 }
 
-func checkedCommand(t *testing.T, a *apptest.TestAgent, name string) proto.Envelope {
+func checkedCommand(t *testing.T, a *gatewaytest.Agent, name string) proto.Envelope {
 	t.Helper()
 	e := read(t, a)
 	var data proto.Command
@@ -72,12 +73,12 @@ func checkedCommand(t *testing.T, a *apptest.TestAgent, name string) proto.Envel
 	return e
 }
 
-func resultFrame(t *testing.T, a *apptest.TestAgent, h *apptest.Hub, id string) string {
+func resultFrame(t *testing.T, a *gatewaytest.Agent, h *apptest.Hub, id string) string {
 	t.Helper()
 	return send(t, a, h, "command_result", &id, `{"name":"agent.info","ok":true,"started_at":1,"finished_at":2,"result":{"agent_version":"1.0.0","uptime_s":20,"modules":[],"spool_entries":0,"spool_dropped":0,"protocol":1},"error":null}`)
 }
 
-func expectAck(t *testing.T, a *apptest.TestAgent, id string) {
+func expectAck(t *testing.T, a *gatewaytest.Agent, id string) {
 	t.Helper()
 	e := read(t, a)
 	if e.Type != "ack" || e.Re == nil || *e.Re != id {

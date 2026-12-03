@@ -21,7 +21,7 @@ import (
 func TestS0_DIST_1_S0_DIST_2_S0_DIST_3_EmbeddedAgents(t *testing.T) {
 	t.Parallel()
 	r := httpx.NewRouter(httpx.RouterDeps{})
-	Register(r)
+	Register(r, func() string { return "https://machine.test" })
 	for arch, machine := range map[string]elf.Machine{"amd64": elf.EM_X86_64, "arm64": elf.EM_AARCH64, "armv7": elf.EM_ARM} {
 		target := "/dl/agent/" + arch
 		got := httptest.NewRecorder()
@@ -83,7 +83,7 @@ func TestS0_DIST_4_DownloadLimit(t *testing.T) {
 	t.Parallel()
 	fake := clock.NewFake(time.Unix(100, 0))
 	r := httpx.NewRouter(httpx.RouterDeps{Clock: fake})
-	Register(r)
+	Register(r, func() string { return "https://machine.test" })
 	started := make(chan time.Time, 4)
 	release := make(chan struct{})
 	var active sync.WaitGroup
@@ -110,5 +110,21 @@ func TestS0_DIST_4_DownloadLimit(t *testing.T) {
 	r.ServeHTTP(w, httptest.NewRequest("GET", "/dl/agent/arm64", nil))
 	if w.Code != 503 || w.Header().Get("Retry-After") != "5" || !strings.Contains(w.Body.String(), `"code":"busy"`) {
 		t.Errorf("fifth download: %d %v %s", w.Code, w.Header(), w.Body)
+	}
+}
+
+func TestS1_INS_1_EmbeddedInstaller(t *testing.T) {
+	r := httpx.NewRouter(httpx.RouterDeps{})
+	Register(r, func() string { return "https://machine.test" })
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest("GET", "/install-agent.sh", nil))
+	if w.Code != 200 || w.Header().Get("Content-Type") != "text/x-shellscript; charset=utf-8" ||
+		w.Header().Get("Cache-Control") != "no-store" || !strings.Contains(w.Body.String(), "https://machine.test") {
+		t.Fatalf("installer response: %d %v", w.Code, w.Header())
+	}
+	for _, binary := range binaries {
+		if !strings.Contains(w.Body.String(), binary.sha256) {
+			t.Fatal("installer missing embedded checksum")
+		}
 	}
 }

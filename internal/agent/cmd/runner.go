@@ -1,0 +1,295 @@
+package cmd
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/watchet-dev/watchet/internal/clock"
+	"github.com/watchet-dev/watchet/internal/proto"
+	"github.com/watchet-dev/watchet/internal/redact"
+)
+
+var commandID = regexp.MustCompile("(?i)^[0-7][0123456789ABCDEFGHJKMNPQRSTVWXYZ]{25}$")
+
+type Output interface {
+	New(string, *string, any) (proto.Envelope, error)
+	Send(context.Context, proto.Envelope) error
+	Durable(context.Context, proto.Envelope) error
+}
+
+type Runner struct {
+	mu       sync.Mutex
+	ctx      context.Context
+	dir      string
+	clock    clock.Clock
+	registry *Registry
+	output   Output
+	entries  map[string]*entry
+	running  map[string]bool
+	slots    chan struct{}
+	sequence uint64
+}
+
+func Open(ctx context.Context, dir string, c clock.Clock, registry *Registry, out Output) (*Runner, error) {
+	registry.freeze()
+	r := &Runner{
+		ctx: ctx, dir: filepath.Join(dir, "journal"), clock: c, registry: registry, output: out,
+		entries: make(map[string]*entry), running: make(map[string]bool), slots: make(chan struct{}, 4),
+	}
+	if err := r.readJournal(); err != nil {
+		return nil, err
+	}
+	entries := make([]*entry, 0, len(r.entries))
+	for _, e := range r.entries {
+		if e.State == "started" {
+			entries = append(entries, e)
+		}
+	}
+	slices.SortFunc(entries, bySequence)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, e := range entries {
+		if e.Result != nil {
+			if err := r.publish(e); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		spec := registry.specs[e.Name]
+		if spec.Recovery != Rerun {
+			if err := r.complete(e, nil, resultError(proto.CodeInternal, "interrupted by agent restart")); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		if e.TimeoutS < 1 || !proto.IsObject(e.Args) {
+			return nil, errors.New("missing recovery arguments in command journal")
+		}
+		select {
+		case r.slots <- struct{}{}:
+			r.launch(ctx, e, spec)
+		default:
+			return nil, errors.New("too many interrupted commands in journal")
+		}
+	}
+	return r, nil
+}
+
+func (r *Runner) Handle(frame proto.Envelope) {
+	if r.ctx.Err() != nil || !commandID.MatchString(frame.ID) {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if err := r.handle(frame); err != nil {
+		slog.Error("agent command", "error", err)
+	}
+}
+
+func (r *Runner) handle(frame proto.Envelope) error {
+	if e := r.entries[frame.ID]; e != nil {
+		switch {
+		case e.Result != nil:
+			return r.publish(e)
+		case r.running[e.ID]:
+			return r.live("command_ack", e.ID, proto.CommandAck{})
+		default:
+			return errors.New("command journal entry has no active execution")
+		}
+	}
+	var request proto.Command
+	if json.Unmarshal(frame.Data, &request) != nil || !commandName.MatchString(request.Name) ||
+		!proto.IsObject(request.Args) || request.TimeoutS < 1 || request.TimeoutS > 86400 {
+		return proto.ErrBadMessage
+	}
+	spec, known := r.registry.specs[request.Name]
+	r.sequence++
+	e := &entry{
+		ID: frame.ID, Name: request.Name, State: "started", Sequence: r.sequence, StartedAt: r.clock.Now().Unix(),
+		Args: request.Args, TimeoutS: request.TimeoutS,
+	}
+	if !known {
+		return r.complete(e, nil, resultError(proto.CodeUnknownCommand, "unknown command"))
+	}
+	select {
+	case r.slots <- struct{}{}:
+	default:
+		return r.complete(e, nil, resultError(proto.CodeBusy, "agent busy"))
+	}
+	if err := r.save(e); err != nil {
+		<-r.slots
+		return err
+	}
+	r.launch(r.ctx, e, spec)
+	return nil
+}
+
+func (r *Runner) launch(parent context.Context, e *entry, spec Spec) {
+	r.running[e.ID] = true
+	ctx, cancel := clock.WithTimeout(parent, r.clock, time.Duration(e.TimeoutS)*time.Second)
+	if err := r.live("command_ack", e.ID, proto.CommandAck{}); err != nil {
+		slog.Debug("command ack dropped", "error", err)
+	}
+	go func() {
+		defer cancel()
+		result, failure := r.execute(ctx, e, spec)
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		delete(r.running, e.ID)
+		if r.ctx.Err() != nil {
+			return
+		}
+		if err := r.complete(e, result, failure); err != nil {
+			slog.Error("journal command result", "error", err)
+		}
+	}()
+}
+
+type execution struct {
+	result any
+	err    error
+}
+
+func (r *Runner) execute(ctx context.Context, e *entry, spec Spec) (any, *proto.ResultError) {
+	updates := make(chan json.RawMessage, 1)
+	var progressMu sync.Mutex
+	progress := func(value any) {
+		if ctx.Err() != nil {
+			return
+		}
+		data, err := json.Marshal(value)
+		if err != nil || !proto.IsObject(data) {
+			return
+		}
+		progressMu.Lock()
+		defer progressMu.Unlock()
+		select {
+		case <-updates:
+		default:
+		}
+		updates <- data
+	}
+	returned := make(chan execution, 1)
+	go func() {
+		result, err := spec.Run(ctx, e.Args, progress)
+		<-r.slots
+		returned <- execution{result, err}
+	}()
+	var last time.Time
+	var pending json.RawMessage
+	var timer clock.Timer
+	var tick <-chan time.Time
+	defer func() {
+		if timer != nil {
+			timer.Stop()
+		}
+	}()
+	send := func(raw json.RawMessage) {
+		if err := r.live("command_progress", e.ID, raw); err != nil {
+			slog.Debug("command progress dropped", "error", err)
+		}
+		last = r.clock.Now()
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return nil, resultError(proto.CodeTimeout, "command timed out")
+		case done := <-returned:
+			if ctx.Err() != nil {
+				return nil, resultError(proto.CodeTimeout, "command timed out")
+			}
+			var bad BadArgs
+			switch {
+			case errors.As(done.err, &bad):
+				return nil, resultError(proto.CodeBadArgs, bad.Error())
+			case done.err != nil:
+				return nil, resultError(proto.CodeInternal, done.err.Error())
+			default:
+				return done.result, nil
+			}
+		case update := <-updates:
+			if tick != nil {
+				pending = update
+				continue
+			}
+			delay := 5*time.Second - r.clock.Now().Sub(last)
+			if last.IsZero() || delay <= 0 {
+				send(update)
+				continue
+			}
+			pending = update
+			timer = r.clock.NewTimer(delay)
+			tick = timer.C()
+		case <-tick:
+			select {
+			case pending = <-updates:
+			default:
+			}
+			send(pending)
+			tick = nil
+		}
+	}
+}
+
+func resultError(code, message string) *proto.ResultError {
+	clean := redact.String(message)
+	if len(clean) > 500 {
+		end := 500
+		for clean[end]&0xc0 == 0x80 {
+			end--
+		}
+		clean = clean[:end]
+	}
+	return &proto.ResultError{Code: code, Message: clean}
+}
+
+func (r *Runner) live(typ, id string, data any) error {
+	frame, err := r.output.New(typ, &id, data)
+	if err != nil {
+		return err
+	}
+	return r.output.Send(r.ctx, frame)
+}
+
+func (r *Runner) complete(e *entry, value any, failure *proto.ResultError) error {
+	data, err := json.Marshal(value)
+	if err != nil || len(data) > 64<<10 {
+		data = nil
+		failure = resultError(proto.CodeInternal, "invalid command result")
+	}
+	result := proto.CommandResult{
+		Name: e.Name, OK: failure == nil, StartedAt: e.StartedAt,
+		FinishedAt: r.clock.Now().Unix(), Result: data, Error: failure,
+	}
+	frame, err := r.output.New("command_result", &e.ID, result)
+	if err != nil {
+		return err
+	}
+	frame.Data = json.RawMessage(redact.String(string(frame.Data)))
+	finished := *e
+	finished.Result = &frame
+	finished.Args = nil
+	if err := r.save(&finished); err != nil {
+		return err
+	}
+	return r.publish(&finished)
+}
+
+func (r *Runner) publish(e *entry) error {
+	if err := r.output.Durable(r.ctx, *e.Result); err != nil {
+		return err
+	}
+	if e.State == "done" {
+		return nil
+	}
+	done := *e
+	done.State = "done"
+	return r.save(&done)
+}

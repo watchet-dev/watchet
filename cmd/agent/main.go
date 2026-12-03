@@ -2,19 +2,113 @@
 package main
 
 import (
+	"context"
+	"flag"
 	"fmt"
+	"io"
+	"log/slog"
 	"os"
+	"os/signal"
+	"runtime"
+	"runtime/debug"
+	"syscall"
 	"time"
 
+	agentcmd "github.com/watchet-dev/watchet/internal/agent/cmd"
+	"github.com/watchet-dev/watchet/internal/agent/config"
+	"github.com/watchet-dev/watchet/internal/agent/conn"
+	"github.com/watchet-dev/watchet/internal/agent/enroll"
+	"github.com/watchet-dev/watchet/internal/agent/module"
+	"github.com/watchet-dev/watchet/internal/clock"
+	"github.com/watchet-dev/watchet/internal/redact"
 	"github.com/watchet-dev/watchet/internal/version"
 )
 
 func main() {
 	time.Local = time.UTC
-	if len(os.Args) == 2 && os.Args[1] == "version" {
-		fmt.Println("watchet-agent " + version.String())
-		return
+	tune(func(n int64) { debug.SetMemoryLimit(n) }, func(n int) { debug.SetGCPercent(n) })
+	slog.SetDefault(slog.New(redact.NewHandler(slog.NewTextHandler(os.Stderr, nil))))
+	os.Exit(entry())
+}
+
+func entry() int {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return execute(ctx, os.Args[1:], os.Stdout, os.Stderr)
+}
+
+func tune(setLimit func(int64), setGC func(int)) {
+	if os.Getenv("GOMEMLIMIT") == "" {
+		setLimit(18 << 20)
 	}
-	fmt.Fprintln(os.Stderr, "usage: watchet-agent version")
-	os.Exit(2)
+	if os.Getenv("GOGC") == "" {
+		setGC(50)
+	}
+}
+
+func execute(ctx context.Context, args []string, out, errOut io.Writer) int {
+	if len(args) > 0 {
+		switch args[0] {
+		case "version":
+			if len(args) == 1 {
+				fmt.Fprintln(out, "watchet-agent "+version.String())
+				return 0
+			}
+		case "run":
+			cfg, err := config.Parse(args[1:], os.Getenv)
+			if err != nil {
+				fmt.Fprintln(errOut, err)
+				return 2
+			}
+			httpClient, err := cfg.HTTPClient()
+			if err != nil {
+				fmt.Fprintln(errOut, err)
+				return 2
+			}
+			redact.Secret(cfg.Token)
+			hostname, _ := os.Hostname()
+			client := &conn.Client{
+				Socket: cfg.Socket, Token: cfg.Token, HTTP: httpClient, Clock: clock.Real(),
+				Hello:   conn.Hello(version.Version, hostname, runtime.GOOS, runtime.GOARCH, runtime.NumCPU()),
+				Modules: &module.Registry{},
+			}
+			registry := &agentcmd.Registry{}
+			if err := registerFeatures(client, registry); err != nil {
+				fmt.Fprintln(errOut, redact.String(err.Error()))
+				return 1
+			}
+			if err := agentcmd.Start(ctx, client, cfg.DataDir, registry); err != nil {
+				fmt.Fprintln(errOut, redact.String(err.Error()))
+				return 1
+			}
+			client.Run(ctx)
+			return 0
+		case "enroll":
+			flags := flag.NewFlagSet("enroll", flag.ContinueOnError)
+			flags.SetOutput(io.Discard)
+			hub := flags.String("hub-url", "", "")
+			code := flags.String("code", "", "")
+			dir := flags.String("config-dir", enroll.DefaultDir, "")
+			if flags.Parse(args[1:]) != nil || flags.NArg() != 0 || *hub == "" || *code == "" || *dir == "" {
+				fmt.Fprintln(errOut, "usage: watchet-agent enroll --hub-url URL --code CODE [--config-dir DIR]")
+				return 2
+			}
+			redact.Secret(*code)
+			if err := enroll.Run(ctx, *hub, *code, *dir); err != nil {
+				fmt.Fprintln(errOut, redact.String(err.Error()))
+				return 1
+			}
+			return 0
+		case "uninstall":
+			if len(args) == 1 {
+				if err := uninstall(ctx); err != nil {
+					fmt.Fprintln(errOut, redact.String(err.Error()))
+					return 1
+				}
+				return 0
+			}
+		}
+	}
+	fmt.Fprintln(errOut, "usage: watchet-agent run | enroll | uninstall | version")
+	return 2
 }
