@@ -123,7 +123,7 @@ func (a agentHub) create() (servers.Enrollment, []byte) {
 	r := a.hub.Do(a.admin, http.MethodPost, a.base+"/servers", map[string]any{"name": "pi", "tags": []string{"edge"}}).Want(a.t, 201, "")
 	r.Decode(a.t, &issue)
 	if issue.Server == nil || !strings.HasPrefix(issue.Code, "wte_") ||
-		issue.InstallCmd != "curl -fsSL "+a.hub.Origin+"/install-agent.sh | sudo sh -s -- --enroll "+issue.Code {
+		issue.InstallCmd != "curl -fsSL '"+a.hub.Origin+"/install-agent.sh' | sudo sh -s -- --enroll "+issue.Code {
 		a.t.Fatal("invalid server creation fields")
 	}
 	a.requireHash(issue.Server.ID, issue.Code, false)

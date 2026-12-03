@@ -7,7 +7,6 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"strings"
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/clock"
@@ -225,11 +224,8 @@ func (a *Routes) enroll(w http.ResponseWriter, r *http.Request) error {
 }
 
 func sameAuthority(host string, origin *url.URL) bool {
-	port := ":443"
-	if origin.Scheme == "http" {
-		port = ":80"
-	}
-	return strings.EqualFold(strings.TrimSuffix(host, port), strings.TrimSuffix(origin.Host, port))
+	normalized := httpx.NormalizeHost(host, origin.Scheme)
+	return normalized != "" && normalized == httpx.NormalizeHost(origin.Host, origin.Scheme)
 }
 
 func found(err error) error {

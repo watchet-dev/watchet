@@ -62,7 +62,11 @@ func (r *Runner) save(e *entry) error {
 	if err != nil {
 		return err
 	}
-	if err := spool.WriteAtomic(filepath.Join(r.dir, e.ID+".json"), []byte(redact.String(string(raw))), time.Time{}); err != nil {
+	clean, err := redact.JSON(raw)
+	if err != nil {
+		return err
+	}
+	if err := spool.WriteAtomic(filepath.Join(r.dir, e.ID+".json"), clean, time.Time{}); err != nil {
 		return err
 	}
 	r.entries[e.ID] = e

@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/agent/config"
+	"github.com/watchet-dev/watchet/internal/agent/conn"
 	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/redact"
 )
@@ -65,7 +66,10 @@ func enroll(ctx context.Context, raw, code, dir string, uid, gid int) error {
 		return errors.New("cannot create enrollment request")
 	}
 	req.Header.Set("Content-Type", "application/json")
-	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client, err := conn.HTTPClient("")
+	if err != nil {
+		return err
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		return errors.New("enroll: request failed")

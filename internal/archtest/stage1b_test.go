@@ -3,7 +3,9 @@ package archtest
 import (
 	"go/build"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/fstest"
 )
@@ -54,12 +56,15 @@ func TestS1_DB_9_AgentStoreOwnership(t *testing.T) {
 
 func TestS1_WIRE_3_WebsocketLayer(t *testing.T) {
 	fixtures := fstest.MapFS{
-		"internal/hub/app/illegal.go":   {Data: []byte(`package app; import "github.com/coder/websocket"`)},
-		"internal/hub/gateway/legal.go": {Data: []byte(`package gateway; import "github.com/coder/websocket"`)},
-		"internal/agent/conn/legal.go":  {Data: []byte(`package conn; import "github.com/coder/websocket"`)},
+		"internal/hub/app/illegal.go":               {Data: []byte(`package app; import "github.com/coder/websocket"`)},
+		"internal/hub/gateway/legal.go":             {Data: []byte(`package gateway; import "github.com/coder/websocket"`)},
+		"internal/agent/conn/legal.go":              {Data: []byte(`package conn; import "github.com/coder/websocket"`)},
+		"internal/hub/gateway/gatewaytest/legal.go": {Data: []byte(`package gatewaytest; import "github.com/coder/websocket"`)},
+		"internal/hub/gateway/extra/illegal.go":     {Data: []byte(`package extra; import "github.com/coder/websocket/wsjson"`)},
+		"internal/agent/conn/extra/illegal.go":      {Data: []byte(`package extra; import "github.com/coder/websocket"`)},
 	}
 	findings, err := inspectSources(fixtures)
-	if err != nil || len(findings["S1-WIRE-3"]) != 1 {
+	if err != nil || len(findings["S1-WIRE-3"]) != 3 {
 		t.Fatalf("findings: %v, %v", findings, err)
 	}
 	findings, err = inspectSources(os.DirFS(root))
@@ -68,6 +73,22 @@ func TestS1_WIRE_3_WebsocketLayer(t *testing.T) {
 	}
 	for _, finding := range findings["S1-WIRE-3"] {
 		t.Error(finding)
+	}
+}
+
+func TestS1_WIRE_3_ReleaseBinariesExcludeGatewayTest(t *testing.T) {
+	for _, tags := range []string{"", "agents"} {
+		cmd := exec.CommandContext(t.Context(), "go", "list", "-deps", "-tags", tags, "./cmd/hub", "./cmd/agent")
+		cmd.Dir = root
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("go list (tags %q): %v\n%s", tags, err, out)
+		}
+		for line := range strings.Lines(string(out)) {
+			if strings.HasSuffix(strings.TrimSpace(line), "/internal/hub/gateway/gatewaytest") {
+				t.Errorf("release dependency with tags %q: %s", tags, line)
+			}
+		}
 	}
 }
 

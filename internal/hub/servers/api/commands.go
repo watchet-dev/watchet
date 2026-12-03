@@ -92,7 +92,7 @@ func (a *Routes) runCommand(w http.ResponseWriter, r *http.Request) error {
 		return a.requireServer(ctx, tx, ws.ID, id)
 	})
 	if err != nil {
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		if commandID != "" && errors.Is(err, context.DeadlineExceeded) {
 			return &httpx.Error{
 				Status: http.StatusGatewayTimeout, Code: "agent_timeout", Message: "agent timed out",
 				AgentTimeout: &httpx.AgentTimeoutDetails{CommandID: commandID},

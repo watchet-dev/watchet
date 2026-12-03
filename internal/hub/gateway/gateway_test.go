@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"runtime"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -206,6 +207,43 @@ func TestS1_GW_6_S1_GW_7_ReplaceAndLimits(t *testing.T) {
 	}
 	closeCode(t, second, 1008)
 	eventually(t, func() bool { return !f.a.Gateway.Connected(token.ServerID) })
+}
+
+func TestS1_GW_6_RetryDisconnectCleanup(t *testing.T) {
+	h, f, token := hub(t, nil)
+	a := live(t, h, token.Token)
+	d := f.a.DB
+	started, release := make(chan struct{}), make(chan struct{})
+	done := make(chan error, 1)
+	unblock := sync.OnceFunc(func() {
+		close(release)
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	})
+	defer unblock()
+	go func() {
+		done <- d.Write(t.Context(), func(*db.Tx) error {
+			close(started)
+			<-release
+			return nil
+		})
+	}()
+	<-started
+	a.Disconnect()
+	eventually(t, func() bool { return d.Stats().QueueLow == 1 })
+	eventually(t, func() bool { return d.Stats().QueueLow == 0 })
+	// Release the writer after the first clear has timed out.
+	row := h.Read(t, "SELECT connected FROM servers WHERE id=?", token.ServerID)[0]
+	if row["connected"] != int64(1) {
+		t.Fatal("session cleared while the writer was occupied")
+	}
+	// The same close must eventually clear the row once writes work again.
+	unblock()
+	eventually(t, func() bool {
+		row := h.Read(t, "SELECT connected,session_id FROM servers WHERE id=?", token.ServerID)[0]
+		return row["connected"] == int64(0) && row["session_id"] == nil
+	})
 }
 
 func TestS1_GW_7_PingTimeout(t *testing.T) {

@@ -74,7 +74,7 @@ func inspectFile(file string, source *ast.File, report func(string, token.Pos, s
 			report("S1-WIRE-5", spec.Pos(), pkg)
 		}
 		if (pkg == "github.com/coder/websocket" || within(pkg, "github.com/coder/websocket")) &&
-			!within(file, "internal/hub/gateway") && !within(file, "internal/agent/conn") {
+			!slices.Contains([]string{"internal/hub/gateway", "internal/agent/conn", "internal/hub/gateway/gatewaytest"}, path.Dir(file)) {
 			report("S1-WIRE-3", spec.Pos(), pkg)
 		}
 		switch {

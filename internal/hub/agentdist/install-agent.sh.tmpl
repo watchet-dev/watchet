@@ -64,7 +64,9 @@ tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 trap 'exit 1' HUP INT TERM
 scheme=${hub%%:*}
-status=$(curl -fsS --globoff --proto "=$scheme" --max-redirs 0 \
+set --
+if [ "$scheme" = http ]; then set -- --noproxy '*'; fi
+status=$(curl -q -fsS "$@" --globoff --proto "=$scheme" --max-redirs 0 \
     --output "$tmp/watchet-agent" --write-out '%{http_code}' "$hub/dl/agent/$arch")
 [ "$status" = 200 ] || fail 'download did not return HTTP 200'
 actual=$(sha256sum "$tmp/watchet-agent")

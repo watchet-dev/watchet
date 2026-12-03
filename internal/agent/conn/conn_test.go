@@ -1,11 +1,16 @@
 package conn
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -16,6 +21,62 @@ import (
 	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/proto"
 )
+
+func TestS1_AGT_2_PlainTransportBypassesEnvironmentProxy(t *testing.T) {
+	// net/http caches the environment proxy settings for the entire process.
+	const child = "WATCHET_TEST_PLAIN_PROXY"
+	if os.Getenv(child) == "" {
+		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestS1_AGT_2_PlainTransportBypassesEnvironmentProxy$")
+		cmd.Env = append(os.Environ(), child+"=1")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("isolated proxy test: %v\n%s", err, out)
+		}
+		return
+	}
+	var proxied atomic.Int32
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		proxied.Add(1)
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	defer proxy.Close()
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer target.Close()
+	t.Setenv("HTTP_PROXY", proxy.URL)
+	t.Setenv("HTTPS_PROXY", proxy.URL)
+	t.Setenv("NO_PROXY", "")
+	client, err := HTTPClient("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	transport := client.Transport.(*http.Transport)
+	transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+		if address == "100.64.0.1:80" {
+			address = target.Listener.Addr().String()
+		}
+		return (&net.Dialer{}).DialContext(ctx, network, address)
+	}
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://100.64.0.1", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if proxied.Load() != 0 || resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("plain request returned %d, proxy received %d requests", resp.StatusCode, proxied.Load())
+	}
+	secure, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://100.64.0.1", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := transport.Proxy(secure); err != nil || got == nil || got.String() != proxy.URL {
+		t.Fatalf("secure request lost environment proxy: %v, %v", got, err)
+	}
+}
 
 func TestS1_AGT_5_S1_AGT_7_HandshakeAndConfig(t *testing.T) {
 	ctx, cancel := clock.WithTimeout(t.Context(), clock.Real(), 5*time.Second)

@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/clock"
@@ -63,7 +64,7 @@ func Open(ctx context.Context, dir string, c clock.Clock, registry *Registry, ou
 			continue
 		}
 		spec := registry.specs[e.Name]
-		if spec.Recovery != Rerun {
+		if spec.Recovery != Rerun || len(r.slots) == cap(r.slots) {
 			if err := r.complete(e, nil, resultError(proto.CodeInternal, "interrupted by agent restart")); err != nil {
 				return nil, err
 			}
@@ -72,12 +73,8 @@ func Open(ctx context.Context, dir string, c clock.Clock, registry *Registry, ou
 		if e.TimeoutS < 1 || !proto.IsObject(e.Args) {
 			return nil, errors.New("missing recovery arguments in command journal")
 		}
-		select {
-		case r.slots <- struct{}{}:
-			r.launch(ctx, e, spec)
-		default:
-			return nil, errors.New("too many interrupted commands in journal")
-		}
+		r.slots <- struct{}{}
+		r.launch(ctx, e, spec)
 	}
 	return r, nil
 }
@@ -124,7 +121,9 @@ func (r *Runner) handle(frame proto.Envelope) error {
 		return r.complete(e, nil, resultError(proto.CodeBusy, "agent busy"))
 	}
 	if err := r.save(e); err != nil {
-		<-r.slots
+		if r.entries[e.ID] == nil {
+			<-r.slots
+		}
 		return err
 	}
 	r.launch(r.ctx, e, spec)
@@ -139,15 +138,28 @@ func (r *Runner) launch(parent context.Context, e *entry, spec Spec) {
 	}
 	go func() {
 		defer cancel()
-		result, failure := r.execute(ctx, e, spec)
+		// Both the handler and the journal write must finish before this slot
+		// can be reused. A handler can still be running after a timeout.
+		var remaining atomic.Int32
+		remaining.Store(2)
+		release := func() {
+			if remaining.Add(-1) == 0 {
+				<-r.slots
+			}
+		}
+		result, failure := r.execute(ctx, e, spec, release)
 		r.mu.Lock()
 		defer r.mu.Unlock()
 		delete(r.running, e.ID)
 		if r.ctx.Err() != nil {
+			release()
 			return
 		}
 		if err := r.complete(e, result, failure); err != nil {
 			slog.Error("journal command result", "error", err)
+		}
+		if saved := r.entries[e.ID]; saved == nil || saved.Result != nil {
+			release()
 		}
 	}()
 }
@@ -157,7 +169,7 @@ type execution struct {
 	err    error
 }
 
-func (r *Runner) execute(ctx context.Context, e *entry, spec Spec) (any, *proto.ResultError) {
+func (r *Runner) execute(ctx context.Context, e *entry, spec Spec, handlerFinished func()) (any, *proto.ResultError) {
 	updates := make(chan json.RawMessage, 1)
 	var progressMu sync.Mutex
 	progress := func(value any) {
@@ -179,7 +191,7 @@ func (r *Runner) execute(ctx context.Context, e *entry, spec Spec) (any, *proto.
 	returned := make(chan execution, 1)
 	go func() {
 		result, err := spec.Run(ctx, e.Args, progress)
-		<-r.slots
+		handlerFinished()
 		returned <- execution{result, err}
 	}()
 	var last time.Time
@@ -272,7 +284,10 @@ func (r *Runner) complete(e *entry, value any, failure *proto.ResultError) error
 	if err != nil {
 		return err
 	}
-	frame.Data = json.RawMessage(redact.String(string(frame.Data)))
+	frame.Data, err = redact.JSON(frame.Data)
+	if err != nil {
+		return err
+	}
 	finished := *e
 	finished.Result = &frame
 	finished.Args = nil

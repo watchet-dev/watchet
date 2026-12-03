@@ -235,6 +235,67 @@ func TestS1_CMD_6_S1_CMD_7_RestartAndRedelivery(t *testing.T) {
 	}
 }
 
+func TestS1_CMD_7_RestartKeepsInFlightTimeouts(t *testing.T) {
+	h, f, token := hub(t, nil)
+	a := live(t, h, token.Token)
+	submit := func() string {
+		t.Helper()
+		id, err := f.a.Gateway.Send(t.Context(), token.ServerID, gateway.AgentInfo, noArgs, gateway.SendOpts{TimeoutS: 10})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if checkedCommand(t, a, "agent.info").ID != id {
+			t.Fatal("agent received a different command")
+		}
+		return id
+	}
+	sent, acked := submit(), submit()
+	h.Clock().Advance(time.Second)
+	send(t, a, h, "command_ack", &acked, "{}")
+	eventually(t, func() bool { return command(t, h, acked)["state"] == "acked" })
+	h.Clock().Advance(14 * time.Second)
+	recent := submit()
+	timestamps := make(map[string]map[string]any)
+	for _, id := range []string{sent, acked, recent} {
+		timestamps[id] = command(t, h, id)
+	}
+	a.Disconnect()
+	h.Restart()
+	for id, before := range timestamps {
+		after := command(t, h, id)
+		for _, key := range []string{"state", "sent_ms", "acked_ms"} {
+			if after[key] != before[key] {
+				t.Errorf("%s changed on restart for %s: got %v, want %v", key, id, after[key], before[key])
+			}
+		}
+	}
+	h.Clock().Advance(30 * time.Second)
+	eventually(t, func() bool {
+		return command(t, h, sent)["state"] == "outcome_unknown" && command(t, h, acked)["state"] == "outcome_unknown"
+	})
+	if state := command(t, h, recent)["state"]; state != "sent" {
+		t.Fatalf("recent command state = %v, want sent", state)
+	}
+}
+
+func TestS1_DB_11_S1_A16_CommandResultRedactsEscapedCredential(t *testing.T) {
+	h, f, token := hub(t, nil)
+	a := live(t, h, token.Token)
+	id, err := f.a.Gateway.Send(t.Context(), token.ServerID, gateway.AgentInfo, noArgs, gateway.SendOpts{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkedCommand(t, a, "agent.info")
+	canary := strings.Repeat("A", 43)
+	frame := send(t, a, h, "command_result", &id, `{"name":"agent.info","ok":true,"started_at":1,"finished_at":2,"result":{"literal":"wta_`+canary+`","escaped":"w\u0074a_`+canary+`"}}`)
+	expectAck(t, a, frame)
+	var result map[string]string
+	raw, ok := command(t, h, id)["result"].(string)
+	if !ok || json.Unmarshal([]byte(raw), &result) != nil || result["literal"] != "wta_***" || result["escaped"] != "wta_***" {
+		t.Fatal("stored result did not redact both credential spellings")
+	}
+}
+
 func TestS1_CMD_9_MaintenancePrune(t *testing.T) {
 	h, _, token := hub(t, nil)
 	for i, state := range []string{"pending", "sent", "acked", "done", "failed", "outcome_unknown"} {

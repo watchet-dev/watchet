@@ -1,13 +1,17 @@
 package api_test
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/watchet-dev/watchet/internal/hub/app"
 	"github.com/watchet-dev/watchet/internal/hub/apptest"
+	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/servers"
 )
 
@@ -114,6 +118,26 @@ func TestS1_API_15_Enroll(t *testing.T) {
 	want(t, r, 421, "")
 	if len(r.Body()) != 0 {
 		t.Fatal("misdirected enrollment returned a response body")
+	}
+}
+
+func TestS1_API_15_EquivalentEnrollmentAuthorityPorts(t *testing.T) {
+	h := apptest.New(t, apptest.WithEnv(map[string]string{
+		"WATCHET_PUBLIC_URL": "https://ui.test", "WATCHET_MACHINE_URL": "https://machine.test:8443",
+	}))
+	for _, tc := range []struct {
+		host   string
+		status int
+		code   string
+	}{
+		{"ui.test:00443", 421, ""},
+		{"machine.test:08443", 403, "enroll_invalid"},
+	} {
+		r := h.Anon().Do("POST", enrollPath, map[string]string{"code": "invalid", "hostname": "pi"}, func(_ *apptest.Client, req *http.Request) {
+			req.Host = tc.host
+			req.Header.Del("Origin")
+		})
+		want(t, r, tc.status, tc.code)
 	}
 }
 
@@ -351,5 +375,76 @@ func TestS1_API_14_CommandRateLimit(t *testing.T) {
 	want(t, r, 429, "rate_limited")
 	if r.Header("Retry-After") != "6" {
 		t.Fatal("incorrect command Retry-After")
+	}
+}
+
+type commandWriterFixture struct{ db *db.DB }
+
+func (*commandWriterFixture) Name() string { return "command_writer_fixture" }
+
+func (f *commandWriterFixture) Register(a *app.App, _ *httpx.Router) error {
+	f.db = a.DB
+	return nil
+}
+
+func (*commandWriterFixture) Start(context.Context) error { return nil }
+func (*commandWriterFixture) Stop(context.Context) error  { return nil }
+
+func TestS1_API_14_SubmissionDeadline(t *testing.T) {
+	writer := &commandWriterFixture{}
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithAgents(), apptest.WithModules(writer))
+	s := h.Seed()
+	f := fixture{h, s, "/api/watchet/w/" + s.W.Slug + "/servers"}
+	issue := f.create(t, "pi")
+	var enrolled servers.Enrolled
+	enroll := h.Anon().Do("POST", enrollPath, map[string]string{"code": issue.Code, "hostname": "pi"})
+	want(t, enroll, http.StatusOK, "")
+	enroll.Decode(&enrolled)
+	id := issue.Server.ID
+	agent := h.Agent(t, id, enrolled.Token)
+	if err := agent.Connect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	started, release := make(chan struct{}), make(chan struct{})
+	done := make(chan error, 1)
+	defer func() {
+		close(release)
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}()
+	go func() {
+		done <- writer.db.Write(t.Context(), func(*db.Tx) error {
+			close(started)
+			<-release
+			return nil
+		})
+	}()
+	<-started
+	response := make(chan *apptest.Response, 1)
+	path := "/api/watchet/w/" + s.W.Slug + "/servers/" + id + "/commands"
+	go func() { response <- s.Dev.Do("POST", path, infoRequest()) }()
+	deadline := time.NewTimer(3 * time.Second)
+	defer deadline.Stop()
+	ticker := time.NewTicker(time.Millisecond)
+	defer ticker.Stop()
+	for writer.db.Stats().QueueNormal == 0 {
+		select {
+		case r := <-response:
+			t.Fatalf("command returned before queuing: %d %s", r.Status(), r.Code())
+		case <-deadline.C:
+			t.Fatal("command submission did not enter the writer queue")
+		case <-ticker.C:
+		}
+	}
+	h.Clock().Advance(30 * time.Second)
+	select {
+	case r := <-response:
+		want(t, r, 500, "internal")
+	case <-deadline.C:
+		t.Fatal("command submission did not time out")
+	}
+	if rows := h.Read(t, "SELECT id FROM agent_commands WHERE server_id=?", id); len(rows) != 0 {
+		t.Fatal("expired submission created a command")
 	}
 }

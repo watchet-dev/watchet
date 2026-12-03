@@ -55,11 +55,11 @@ func classifyHost(requestHost, public, machine string, peer netip.Addr) (ok, mac
 	// The configured hosts come first: a hub whose public URL is localhost sits behind Docker's port publishing,
 	// where the peer is the bridge gateway, not a loopback address.
 	ui, _ := url.Parse(public)
-	if ui != nil && ui.Host != "" && normalizeHost(requestHost, ui.Scheme) == ui.Host {
+	if ui != nil && ui.Host != "" && NormalizeHost(requestHost, ui.Scheme) == ui.Host {
 		return true, false
 	}
 	m, _ := url.Parse(machine)
-	if m != nil && m.Host != "" && normalizeHost(requestHost, m.Scheme) == m.Host {
+	if m != nil && m.Host != "" && NormalizeHost(requestHost, m.Scheme) == m.Host {
 		return true, true
 	}
 	if isLoopback(requestHost) {
@@ -68,7 +68,8 @@ func classifyHost(requestHost, public, machine string, peer netip.Addr) (ok, mac
 	return false, false
 }
 
-func normalizeHost(authority, scheme string) string {
+// NormalizeHost canonicalizes an authority for host routing, or returns empty if invalid.
+func NormalizeHost(authority, scheme string) string {
 	host, port := hostAndPort(authority)
 	if host == "" {
 		return ""

@@ -115,7 +115,13 @@ func (c *Client) Send(ctx context.Context, e proto.Envelope) error {
 // Durable records the frame before trying the current session. A write failure
 // leaves the frame queued for the next welcome.
 func (c *Client) Durable(ctx context.Context, e proto.Envelope) error {
-	e.Data = json.RawMessage(redact.String(string(e.Data)))
+	if len(e.Data) > 0 {
+		clean, err := redact.JSON(e.Data)
+		if err != nil {
+			return err
+		}
+		e.Data = clean
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.Spool.Put(e); err != nil {

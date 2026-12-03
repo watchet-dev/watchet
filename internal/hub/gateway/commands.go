@@ -102,7 +102,7 @@ func (g *Gateway) Call(ctx context.Context, serverID, name string, args any, opt
 	}()
 	id, err := g.submitCommand(ctx, serverID, c, opt.Check)
 	if err != nil {
-		return CommandResult{ID: id, Name: name}, err
+		return CommandResult{}, err
 	}
 	select {
 	case result := <-wake:
@@ -332,12 +332,16 @@ func makeResult(c commandRow, body proto.CommandResult) CommandResult {
 		res.State = "failed"
 		res.Error = "result too large"
 	} else if len(body.Result) > 0 && string(body.Result) != "null" {
-		raw := json.RawMessage(redact.String(string(body.Result)))
-		if json.Valid(raw) {
-			res.Result = raw
-		} else {
+		raw, err := redact.JSON(body.Result)
+		switch {
+		case err != nil:
 			res.State = "failed"
 			res.Error = "invalid result"
+		case len(raw) > maxCommandData:
+			res.State = "failed"
+			res.Error = "result too large"
+		default:
+			res.Result = raw
 		}
 	}
 	return res

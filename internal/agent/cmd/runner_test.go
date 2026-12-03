@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -84,5 +87,51 @@ func assertCode(t *testing.T, e proto.Envelope, want string) {
 	var result proto.CommandResult
 	if e.Type != "command_result" || json.Unmarshal(e.Data, &result) != nil || result.Error == nil || result.Error.Code != want {
 		t.Fatalf("%s %s, want %s", e.Type, e.Data, want)
+	}
+}
+
+func TestS1_A16_JournalAndResultRedactEscapedCredential(t *testing.T) {
+	c := clock.NewFake(time.Unix(10, 0))
+	out := recorder{Client: &conn.Client{Clock: c}, events: make(chan proto.Envelope, 8)}
+	release := make(chan struct{})
+	var registry Registry
+	if err := registry.Register("test.redact", Spec{Recovery: Rerun, Run: func(ctx context.Context, args json.RawMessage, _ func(any)) (any, error) {
+		select {
+		case <-release:
+			return args, nil
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	r, err := Open(t.Context(), dir, c, &registry, out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	canary := strings.Repeat("A", 43)
+	req := message(1, "test.redact")
+	req.Data = json.RawMessage(`{"name":"test.redact","timeout_s":10,"args":{"literal":"wta_` + canary + `","escaped":"w\u0074a_` + canary + `"}}`)
+	r.Handle(req)
+	_ = next(t, out)
+	raw, err := os.ReadFile(filepath.Join(dir, "journal", req.ID+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	close(release)
+	frame := next(t, out)
+	for _, data := range []struct {
+		field string
+		raw   json.RawMessage
+	}{{"args", raw}, {"result", frame.Data}} {
+		var object map[string]json.RawMessage
+		if err := json.Unmarshal(data.raw, &object); err != nil {
+			t.Fatal(err)
+		}
+		var values map[string]string
+		if err := json.Unmarshal(object[data.field], &values); err != nil || values["literal"] != "wta_***" || values["escaped"] != "wta_***" {
+			t.Errorf("%s did not redact both credential spellings", data.field)
+		}
 	}
 }

@@ -85,6 +85,71 @@ func TestS1_AGT_10_JournalKeepsNewest(t *testing.T) {
 	}
 }
 
+func TestS1_AGT_11_RecoverOverCapacityJournal(t *testing.T) {
+	c := clock.NewFake(time.Unix(10, 0))
+	out := recorder{Client: &conn.Client{Clock: c}, events: make(chan proto.Envelope, 32)}
+	dir := t.TempDir()
+	journal := Runner{dir: filepath.Join(dir, "journal"), entries: make(map[string]*entry)}
+	if err := journal.readJournal(); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 5 {
+		e := entry{
+			ID: fmt.Sprintf("%026d", i), Name: "test.rerun", State: "started",
+			Args: json.RawMessage(fmt.Sprintf(`{"index":%d}`, i)), TimeoutS: 10, Sequence: uint64(i),
+		}
+		if err := journal.save(&e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var registry Registry
+	var calls atomic.Int32
+	if err := registry.Register("test.rerun", Spec{Recovery: Rerun, Run: func(_ context.Context, args json.RawMessage, _ func(any)) (any, error) {
+		calls.Add(1)
+		return args, nil
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	r, err := Open(t.Context(), dir, c, &registry, out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	results := make(map[string]string)
+	for len(results) < 5 {
+		e := next(t, out)
+		if e.Type != "command_result" {
+			continue
+		}
+		if results[*e.Re] != "" {
+			t.Fatal("command completed twice")
+		}
+		results[*e.Re] = e.ID
+		var result proto.CommandResult
+		if err := json.Unmarshal(e.Data, &result); err != nil {
+			t.Fatal(err)
+		}
+		if *e.Re == fmt.Sprintf("%026d", 4) {
+			assertCode(t, e, proto.CodeInternal)
+			if result.Error.Message != "interrupted by agent restart" {
+				t.Fatal(result.Error.Message)
+			}
+		} else if !result.OK {
+			t.Fatal("command did not rerun")
+		}
+	}
+	for i := range 5 {
+		req := message(i, "test.rerun")
+		r.Handle(req)
+		got := next(t, out)
+		if got.Type != "command_result" || got.ID != results[req.ID] {
+			t.Fatal("command replay changed the stored result")
+		}
+	}
+	if calls.Load() != 4 {
+		t.Fatalf("executed %d commands, want 4", calls.Load())
+	}
+}
+
 func TestS1_AGT_9_S1_AGT_12_ProgressAndErrors(t *testing.T) {
 	c := clock.NewFake(time.Unix(10, 0))
 	out := recorder{Client: &conn.Client{Clock: c}, events: make(chan proto.Envelope, 16)}

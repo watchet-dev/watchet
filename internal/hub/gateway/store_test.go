@@ -2,14 +2,72 @@ package gateway
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"log/slog"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/proto"
 )
+
+func TestS1_GW_12_RevokeWhileHandshakeReaderIsBlocked(t *testing.T) {
+	d := testDB(t)
+	if err := d.Write(t.Context(), func(tx *db.Tx) error {
+		_, err := tx.ExecContext(tx.Context(), "UPDATE servers SET token_hash=zeroblob(32), token_prefix='wta_12345678' WHERE id='server'")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	reader := d.Reader().(*sql.DB)
+	reader.SetMaxOpenConns(1)
+	conn, err := reader.Conn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	g := New(d, clock.Real(), slog.Default())
+	s := &session{g: g, peer: Peer{ServerID: "server", WorkspaceID: "one"}, id: db.NewID(g.clock)}
+	blocked := reader.Stats().WaitCount
+	attached := make(chan error, 1)
+	go func() {
+		_, err := s.attach(t.Context(), proto.Hello{AgentVersion: "1.2.3", Capabilities: []string{}})
+		attached <- err
+	}()
+	wall := clock.Real()
+	deadline := wall.Now().Add(3 * time.Second)
+	for reader.Stats().WaitCount == blocked {
+		select {
+		case err := <-attached:
+			t.Fatalf("handshake finished before reaching the blocked reader: %v", err)
+		default:
+		}
+		if wall.Now().After(deadline) {
+			t.Fatal("handshake did not reach the blocked reader")
+		}
+		_ = wall.Sleep(t.Context(), time.Millisecond)
+	}
+	revoked := make(chan struct{})
+	go func() {
+		g.Revoke("other", RevokeToken)
+		close(revoked)
+	}()
+	select {
+	case <-revoked:
+	case <-time.After(time.Second):
+		t.Error("a blocked reader delayed revocation of another server")
+	}
+	if err := conn.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-attached; err != nil {
+		t.Fatal(err)
+	}
+	<-revoked
+}
 
 func TestS1_DB_8_CommandStoreScope(t *testing.T) {
 	d := testDB(t)

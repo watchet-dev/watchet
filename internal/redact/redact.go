@@ -2,13 +2,37 @@
 package redact
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"net/url"
 	"regexp"
 	"slices"
 	"strings"
 	"sync"
 )
+
+// JSON normalizes string escapes before masking secrets, keeping numbers exact.
+func JSON(raw json.RawMessage) (json.RawMessage, error) {
+	if !json.Valid(raw) {
+		return nil, errors.New("invalid JSON for redaction")
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	var value any
+	if err := decoder.Decode(&value); err != nil {
+		return nil, err
+	}
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return nil, err
+	}
+	clean := json.RawMessage(String(string(raw)))
+	if !json.Valid(clean) {
+		return nil, errors.New("invalid redacted JSON")
+	}
+	return clean, nil
+}
 
 var tokenPattern = regexp.MustCompile(`wt[a-z]_[A-Za-z0-9_-]{43}`)
 

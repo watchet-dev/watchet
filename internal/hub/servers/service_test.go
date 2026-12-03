@@ -94,7 +94,7 @@ func TestS1_SRV_1_S1_SRV_2_CreateAndQuota(t *testing.T) {
 	h, f := newFixture(t, false)
 	item := f.create(t, "one")
 	if item.Server.Enrolled || !item.Server.EnrollPending || !strings.HasPrefix(item.Code, "wte_") ||
-		item.InstallCmd != "curl -fsSL https://machine.example/install-agent.sh | sudo sh -s -- --enroll "+item.Code {
+		item.InstallCmd != "curl -fsSL 'https://machine.example/install-agent.sh' | sudo sh -s -- --enroll "+item.Code {
 		t.Fatal("invalid enrollment response")
 	}
 	rows := h.Read(t, "SELECT action,meta FROM audit_log WHERE action='server.create'")
@@ -116,6 +116,23 @@ func TestS1_SRV_1_S1_SRV_2_CreateAndQuota(t *testing.T) {
 	var problem *httpx.Error
 	if !errors.As(err, &problem) || problem.Code != "quota_exceeded" {
 		t.Fatalf("quota: %v", err)
+	}
+}
+
+func TestS1_SRV_2_RejectUnsafeInstallerOrigin(t *testing.T) {
+	_, f := newFixture(t, false)
+	svc := servers.New(f.a.DB, f.a.Clock, f.a.Alerting, f.a.Quota, func() string {
+		return "https://machine.example;echo"
+	})
+	err := f.a.DB.Write(t.Context(), func(tx *db.Tx) error {
+		issue, err := svc.Create(tx.Context(), tx, "one", "tester", "Server", nil)
+		if issue.InstallCmd != "" {
+			t.Error("invalid origin returned an installer command")
+		}
+		return err
+	})
+	if err == nil {
+		t.Fatal("accepted a machine origin containing a shell metacharacter")
 	}
 }
 

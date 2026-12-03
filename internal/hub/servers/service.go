@@ -12,6 +12,7 @@ import (
 
 	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/access"
+	"github.com/watchet-dev/watchet/internal/hub/agentdist"
 	"github.com/watchet-dev/watchet/internal/hub/alerting"
 	"github.com/watchet-dev/watchet/internal/hub/auth"
 	"github.com/watchet-dev/watchet/internal/hub/db"
@@ -102,13 +103,17 @@ type Enrolled struct {
 
 var ErrEnrollInvalid = &httpx.Error{Status: http.StatusForbidden, Code: "enroll_invalid", Message: "Enrollment code is invalid"}
 
-func (s *Service) issue(now time.Time) (Enrollment, [32]byte) {
+func (s *Service) issue(now time.Time) (Enrollment, [32]byte, error) {
+	origin := s.machineURL()
+	if !agentdist.ValidInstallOrigin(origin) {
+		return Enrollment{}, [32]byte{}, errors.New("invalid machine URL for agent installer")
+	}
 	code, hash := auth.NewToken("wte_")
 	return Enrollment{
 		Code:       code,
-		InstallCmd: "curl -fsSL " + s.machineURL() + "/install-agent.sh | sudo sh -s -- --enroll " + code,
+		InstallCmd: "curl -fsSL '" + origin + "/install-agent.sh' | sudo sh -s -- --enroll " + code,
 		ExpiresMS:  now.Add(enrollmentTTL).UnixMilli(),
-	}, hash
+	}, hash, nil
 }
 
 // Create stores a server and its one-time enrollment code in the caller's transaction.
@@ -123,7 +128,10 @@ func (s *Service) Create(ctx context.Context, tx *db.Tx, ws, actor, name string,
 	if err := s.quota.Check(ctx, tx, ws, "servers", count); err != nil {
 		return Enrollment{}, err
 	}
-	issue, hash := s.issue(tx.Now())
+	issue, hash, err := s.issue(tx.Now())
+	if err != nil {
+		return Enrollment{}, err
+	}
 	id := db.NewID(s.clock)
 	encoded, err := encodeTags(tags)
 	if err != nil {
@@ -186,7 +194,10 @@ func (s *Service) Enroll(ctx context.Context, code, hostname string) (Enrolled, 
 }
 
 func (s *Service) Rotate(ctx context.Context, tx *db.Tx, ws, id, actor string) (Enrollment, error) {
-	issue, hash := s.issue(tx.Now())
+	issue, hash, err := s.issue(tx.Now())
+	if err != nil {
+		return Enrollment{}, err
+	}
 	gen, err := rotateServer(ctx, tx, ws, id, hash, issue.ExpiresMS)
 	if err != nil {
 		return Enrollment{}, err

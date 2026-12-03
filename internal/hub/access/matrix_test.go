@@ -218,11 +218,15 @@ type matrixFixture struct {
 	serverID, agentToken string
 }
 
-func newMatrixFixture(t *testing.T) matrixFixture {
-	h := apptest.New(t, apptest.WithAdmin(), apptest.WithAgents(), apptest.WithModules(new(matrixProbes)), apptest.WithEnv(map[string]string{
+func newMatrixFixture(t *testing.T, pattern string) matrixFixture {
+	env := map[string]string{
 		"WATCHET_MIN_FREE_MB": "0",
 		"WATCHET_PUBLIC_URL":  "",
-	}))
+	}
+	if serverMatrixRoute(pattern) {
+		env["WATCHET_MACHINE_URL"] = "https://machine.test"
+	}
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithAgents(), apptest.WithModules(new(matrixProbes)), apptest.WithEnv(env))
 	s := h.Seed()
 	h.Exec(t, `INSERT INTO notification_channels (id, workspace_id, name, type, config, created, updated) VALUES
 		('mx-ch-w', ?, 'Channel', 'telegram', 'sealed', 0, 0), ('mx-ch-h', NULL, 'Channel', 'telegram', 'sealed', 0, 0)`, s.W.ID)
@@ -235,10 +239,14 @@ func newMatrixFixture(t *testing.T) matrixFixture {
 	return matrixFixture{t: t, h: h, seed: s, clients: []*apptest.Client{h.Anon(), s.Other, s.Obs, s.Dev, s.Adm, s.Mach}}
 }
 
+func serverMatrixRoute(pattern string) bool {
+	return strings.Contains(pattern, "/servers") || strings.Contains(pattern, "/api/watchet/agent/") ||
+		pattern == "GET /install-agent.sh"
+}
+
 func (f *matrixFixture) seedServer(row matrixRow) {
 	f.t.Helper()
-	if !strings.Contains(row.pattern, "/servers") && !strings.Contains(row.pattern, "/api/watchet/agent/") &&
-		row.pattern != "GET /install-agent.sh" {
+	if !serverMatrixRoute(row.pattern) {
 		return
 	}
 	r := f.seed.Dev.Do("POST", matrixAPI+"/w/"+f.seed.W.Slug+"/servers", map[string]string{"name": "Matrix agent"})
@@ -414,7 +422,7 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 func TestS0_MAT_1_S1_MAT_3_ActiveMatrix(t *testing.T) {
 	for _, row := range matrix {
 		t.Run(row.pattern, func(t *testing.T) {
-			f := newMatrixFixture(t)
+			f := newMatrixFixture(t, row.pattern)
 			f.seedServer(row)
 			switch row.action {
 			case "workspace.resume":
@@ -474,7 +482,7 @@ func workspaceStateMatrix(t *testing.T, action, state string) {
 			continue
 		}
 		t.Run(row.pattern, func(t *testing.T) {
-			f := newMatrixFixture(t)
+			f := newMatrixFixture(t, row.pattern)
 			// Supply open invite targets before the workspace changes state.
 			f.seedServer(row)
 			if row.pattern == "DELETE /api/watchet/w/{ws}/invites/{id}" {
@@ -510,7 +518,7 @@ func (f matrixFixture) workspaceInviteMatrix(row matrixRow, action, state string
 func TestS0_MAT_4_LossOfAccess(t *testing.T) {
 	for _, disabled := range []bool{false, true} {
 		t.Run(strconv.FormatBool(disabled), func(t *testing.T) {
-			f := newMatrixFixture(t)
+			f := newMatrixFixture(t, "")
 			id := f.user("dev@test.local")
 			w := f.seed.W
 			path := matrixAPI + "/w/" + w.Slug + "/members"
@@ -534,7 +542,7 @@ func TestS0_MAT_5_ConfirmationMatrix(t *testing.T) {
 			continue
 		}
 		t.Run(row.action, func(t *testing.T) {
-			f := newMatrixFixture(t)
+			f := newMatrixFixture(t, row.pattern)
 			f.seedServer(row)
 			client := f.seed.Adm
 			expected := row.expect[4]

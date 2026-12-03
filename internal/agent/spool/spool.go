@@ -82,7 +82,10 @@ func (s *Spool) Put(e proto.Envelope) error {
 	if err != nil {
 		return err
 	}
-	clean := []byte(redact.String(string(raw)))
+	clean, err := redact.JSON(raw)
+	if err != nil {
+		return err
+	}
 	if _, err := proto.Decode(clean); err != nil {
 		return err
 	}

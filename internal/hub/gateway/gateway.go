@@ -64,6 +64,7 @@ type Gateway struct {
 	sockets     map[*session]struct{}
 	requests    map[string]map[*httpRequest]context.CancelFunc
 	waiters     map[string]chan CommandResult
+	cleanupCtx  context.Context
 	sweepCancel context.CancelFunc
 	sweepDone   chan struct{}
 }
@@ -103,6 +104,7 @@ func (g *Gateway) Start(ctx context.Context) error {
 		return err
 	}
 	sweeper, cancel := context.WithCancel(ctx)
+	g.cleanupCtx = sweeper
 	g.sweepCancel = cancel
 	g.sweepDone = make(chan struct{})
 	ticker := g.clock.NewTicker(5 * time.Second)
@@ -181,28 +183,22 @@ func (g *Gateway) AuthenticateHTTP(r *http.Request) (Peer, func(), error) {
 	if err != nil {
 		return Peer{}, nil, err
 	}
+	child, cancel := context.WithCancel(r.Context())
+	key := &httpRequest{ctx: child}
 	g.mu.Lock()
-	defer g.mu.Unlock()
-	current, status, err := peerStatus(r.Context(), g.db.Reader(), peer)
-	if errors.Is(err, db.ErrNotFound) || err == nil && (current != peer.TokenGen || g.stopping) {
+	if g.stopping {
+		g.mu.Unlock()
+		cancel()
 		return Peer{}, nil, unauthenticated
 	}
-	if err != nil {
-		return Peer{}, nil, err
-	}
-	if status != workspaces.Active {
-		return Peer{}, nil, inactive
-	}
-	child, cancel := context.WithCancel(r.Context())
-	*r = *r.WithContext(child)
-	key := &httpRequest{ctx: child}
 	requests := g.requests[peer.ServerID]
 	if requests == nil {
 		requests = make(map[*httpRequest]context.CancelFunc)
 		g.requests[peer.ServerID] = requests
 	}
 	requests[key] = cancel
-	return peer, func() {
+	g.mu.Unlock()
+	cleanup := func() {
 		cancel()
 		g.mu.Lock()
 		defer g.mu.Unlock()
@@ -211,7 +207,26 @@ func (g *Gateway) AuthenticateHTTP(r *http.Request) (Peer, func(), error) {
 		if len(requests) == 0 {
 			delete(g.requests, peer.ServerID)
 		}
-	}, nil
+	}
+
+	current, status, err := peerStatus(child, g.db.Reader(), peer)
+	g.mu.Lock()
+	_, registered := g.requests[peer.ServerID][key]
+	g.mu.Unlock()
+	if !registered || errors.Is(err, db.ErrNotFound) || err == nil && current != peer.TokenGen {
+		cleanup()
+		return Peer{}, nil, unauthenticated
+	}
+	if err != nil {
+		cleanup()
+		return Peer{}, nil, err
+	}
+	if status != workspaces.Active {
+		cleanup()
+		return Peer{}, nil, inactive
+	}
+	*r = *r.WithContext(child)
+	return peer, cleanup, nil
 }
 
 func (g *Gateway) statusChanged(ctx context.Context, tx *db.Tx, ws workspaces.Workspace, _, next workspaces.Status) error {
@@ -237,6 +252,7 @@ func (g *Gateway) Revoke(serverID string, why RevokeReason) {
 	var sockets []*session
 	for s := range g.sockets {
 		if s.peer.ServerID == serverID {
+			s.revoked = why
 			sockets = append(sockets, s)
 		}
 	}
@@ -247,18 +263,23 @@ func (g *Gateway) Revoke(serverID string, why RevokeReason) {
 	for _, cancel := range requests {
 		cancel()
 	}
-	code, reason := websocket.StatusCode(proto.CloseRevoked), "token revoked"
-	switch why {
-	case RevokeWorkspace:
-		reason = "workspace inactive"
-	case RevokeDeleted:
-		code, reason = proto.CloseDeleted, "server deleted"
-	}
+	code, reason := revocationClose(why)
 	var group sync.WaitGroup
 	for _, s := range sockets {
 		group.Go(func() { s.close(code, reason) })
 	}
 	group.Wait()
+}
+
+func revocationClose(why RevokeReason) (websocket.StatusCode, string) {
+	switch why {
+	case RevokeWorkspace:
+		return proto.CloseRevoked, "workspace inactive"
+	case RevokeDeleted:
+		return proto.CloseDeleted, "server deleted"
+	default:
+		return proto.CloseRevoked, "token revoked"
+	}
 }
 
 func (g *Gateway) liveSession(id string) *session {

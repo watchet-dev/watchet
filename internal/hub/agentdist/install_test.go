@@ -67,6 +67,7 @@ func TestS1_INS_2_S1_INS_3_S1_INS_4_S1_INS_5_S1_INS_6_S1_INS_7_InstallScriptCont
 	for _, text := range []string{
 		"#!/bin/sh\nset -eu", "--enroll", "--docker", "--backup", "--uninstall",
 		"systemd required", "sha256sum", "--max-redirs 0", "The checksum proves the download was not corrupted, not who built it.",
+		"curl -q ", `if [ "$scheme" = http ]; then set -- --noproxy '*'; fi`,
 		"members of the docker group are root-equivalent on this host", "first install needs --enroll",
 		"ProtectSystem=strict", "ProtectHome=read-only", "NoNewPrivileges=yes", "PrivateTmp=yes",
 		"ReadWritePaths=/var/lib/watchet-agent",

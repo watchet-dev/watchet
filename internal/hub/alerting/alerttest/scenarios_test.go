@@ -190,8 +190,9 @@ func TestS1_A6_Purge(t *testing.T) {
 		t.Fatalf("delete: %d", res.Status())
 	}
 	purgeAt := h.Read(t, "SELECT purge_at FROM workspaces WHERE id = ?", s.W.ID)[0]["purge_at"].(int64)
-	h.Clock().Advance(time.Duration(purgeAt-h.Clock().Now().UnixMilli())*time.Millisecond + time.Hour)
+	// The baseline is read before the clock moves: a scheduled maintenance run may purge right after Advance.
 	auditBefore := n(t, h, "audit_log WHERE workspace_id = ?", s.W.ID)
+	h.Clock().Advance(time.Duration(purgeAt-h.Clock().Now().UnixMilli())*time.Millisecond + time.Hour)
 	runJob(t, h, "maintenance_hourly")
 	for _, table := range []string{"notification_channels", "alert_rules", "incidents", "notifications_log", "workspace_members", "invites"} {
 		if got := n(t, h, table+" WHERE workspace_id = ?", s.W.ID); got != 0 {

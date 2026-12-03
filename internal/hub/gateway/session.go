@@ -33,6 +33,7 @@ type session struct {
 	once          sync.Once
 	version       int
 	stored        bool
+	revoked       RevokeReason // guarded by g.mu
 	ready         atomic.Bool
 	welcomeMu     sync.Mutex
 	seenMu        sync.Mutex
@@ -90,7 +91,7 @@ func (g *Gateway) serve(w http.ResponseWriter, r *http.Request) error {
 	}
 	g.sockets[s] = struct{}{}
 	g.mu.Unlock()
-	defer s.finish(ctx)
+	defer s.finish()
 	s.run(ctx, helloDeadline)
 	return nil
 }
@@ -196,9 +197,13 @@ func (s *session) attach(ctx context.Context, hello proto.Hello) (*session, erro
 		return nil, err
 	}
 	s.stored = true
-	s.g.mu.Lock()
 	code, reason, err := s.check(ctx, s.g.db.Reader())
-	if err == nil && s.g.stopping {
+	s.g.mu.Lock()
+	switch {
+	case s.revoked != 0:
+		code, reason = revocationClose(s.revoked)
+		err = ErrRevoked
+	case s.g.stopping:
 		code, reason, err = websocket.StatusGoingAway, "going away", ErrRevoked
 	}
 	previous := s.g.live[s.peer.ServerID]
@@ -260,7 +265,7 @@ func (s *session) write(ctx context.Context, low bool, fn func(*db.Tx) error) er
 	return err
 }
 
-func (s *session) finish(ctx context.Context) {
+func (s *session) finish() {
 	s.cancel()
 	_ = s.conn.CloseNow()
 	s.ready.Store(false)
@@ -269,11 +274,7 @@ func (s *session) finish(ctx context.Context) {
 	s.configMu.Unlock()
 	s.configWorkers.Wait()
 	if s.stored {
-		ctx, cancel := clock.WithTimeout(context.WithoutCancel(ctx), clock.Real(), 250*time.Millisecond)
-		defer cancel()
-		if err := s.g.db.WriteLow(ctx, func(tx *db.Tx) error { return clearSession(ctx, tx, s.peer, s.id) }); err != nil {
-			s.g.log.WarnContext(ctx, "could not clear agent session", "server_id", s.peer.ServerID, "error", err)
-		}
+		go s.clearStoredSession(s.g.cleanupCtx)
 	}
 	s.g.mu.Lock()
 	delete(s.g.sockets, s)
@@ -282,6 +283,25 @@ func (s *session) finish(ctx context.Context) {
 	}
 	s.g.mu.Unlock()
 	close(s.done)
+}
+
+func (s *session) clearStoredSession(ctx context.Context) {
+	wall := clock.Real()
+	const initialBackoff = 50 * time.Millisecond
+	for delay := initialBackoff; ctx.Err() == nil; delay = min(delay*2, 2*time.Second) {
+		attempt, cancel := clock.WithTimeout(ctx, wall, 250*time.Millisecond)
+		err := s.g.db.WriteLow(attempt, func(tx *db.Tx) error { return clearSession(attempt, tx, s.peer, s.id) })
+		cancel()
+		if err == nil || errors.Is(err, db.ErrClosed) || ctx.Err() != nil {
+			return
+		}
+		if delay == initialBackoff {
+			s.g.log.WarnContext(ctx, "will retry clearing agent session", "server_id", s.peer.ServerID, "error", err)
+		}
+		if err := wall.Sleep(ctx, delay); err != nil {
+			return
+		}
+	}
 }
 
 func (s *session) close(code websocket.StatusCode, reason string) {

@@ -31,7 +31,7 @@ type Checksums struct {
 }
 
 func RenderInstall(origin, version string, sums Checksums) ([]byte, error) {
-	if !validInstallOrigin(origin) {
+	if !ValidInstallOrigin(origin) {
 		return nil, errors.New("invalid machine URL for agent installer")
 	}
 	if !installVersion.MatchString(version) {
@@ -53,7 +53,8 @@ func RenderInstall(origin, version string, sums Checksums) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-func validInstallOrigin(raw string) bool {
+// ValidInstallOrigin reports whether raw is safe to use in the install script and command.
+func ValidInstallOrigin(raw string) bool {
 	origin, err := url.Parse(raw)
 	if err != nil || origin.User != nil || origin.Path != "" || origin.RawQuery != "" || origin.ForceQuery ||
 		strings.ContainsAny(raw, "#%") || origin.Scheme != "https" && (origin.Scheme != "http" || !proto.PlainAllowed(origin)) {
