@@ -47,6 +47,7 @@ type route struct {
 	policy    access.Policy
 	workspace bool
 	longWrite time.Duration
+	upgrade   bool
 }
 
 // RouteOption configures a route at registration.
@@ -60,6 +61,9 @@ func BodyLimit(n int64) RouteOption { return func(r *route) { r.BodyLimit = n } 
 
 // LongWrite raises the write deadline for a streaming route.
 func LongWrite(d time.Duration) RouteOption { return func(r *route) { r.longWrite = d } }
+
+// Upgrade removes HTTP connection deadlines for a machine protocol upgrade.
+func Upgrade() RouteOption { return func(r *route) { r.upgrade = true } }
 
 // Confirm records the action whose confirmation a write handler verifies.
 func Confirm(action string) RouteOption { return func(r *route) { r.ConfirmAction = action } }
@@ -127,6 +131,9 @@ func (r *Router) handle(pattern string, p access.Policy, h Handler, workspace bo
 	}
 	if entry.BodyLimit <= 0 {
 		panic(errors.New("route body limit must be positive"))
+	}
+	if entry.upgrade && p.MachineKind() == "" {
+		panic(errors.New("protocol upgrades require a machine policy"))
 	}
 	r.muxFor(path).HandleFunc(pattern, func(w http.ResponseWriter, req *http.Request) {
 		if err := r.serveRoute(w, req, entry, h); err != nil {
@@ -325,7 +332,14 @@ func (r *Router) serveRoute(w http.ResponseWriter, req *http.Request, entry *rou
 	if err != nil {
 		return err
 	}
-	if entry.longWrite > 0 {
+	if entry.upgrade {
+		c := http.NewResponseController(w)
+		for _, err := range []error{c.SetReadDeadline(time.Time{}), c.SetWriteDeadline(time.Time{})} {
+			if err != nil && !errors.Is(err, http.ErrNotSupported) {
+				return err
+			}
+		}
+	} else if entry.longWrite > 0 {
 		err := http.NewResponseController(w).SetWriteDeadline(r.deps.Clock.Now().Add(entry.longWrite))
 		if err != nil && !errors.Is(err, http.ErrNotSupported) {
 			return err
@@ -369,7 +383,7 @@ func (w *responseWriter) WriteHeader(status int) {
 			delete(w.Header(), key)
 		}
 	}
-	if status >= 200 {
+	if status >= 200 || status == http.StatusSwitchingProtocols {
 		w.status = status
 	}
 	if w.id != "" {

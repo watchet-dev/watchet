@@ -1,3 +1,6 @@
+CREATE INDEX agent_commands_finished ON agent_commands (finished_ms) WHERE finished_ms IS NOT NULL;
+CREATE INDEX agent_commands_recent ON agent_commands (server_id, created DESC, id DESC);
+CREATE INDEX agent_commands_server ON agent_commands (server_id, state);
 CREATE INDEX alert_rule_channels_channel ON alert_rule_channels (channel_id);
 CREATE UNIQUE INDEX alert_rules_key ON alert_rules (ifnull(workspace_id, ''), kind, target_type, target_id);
 CREATE INDEX audit_log_ts ON audit_log (ts_ms);
@@ -14,9 +17,30 @@ CREATE INDEX notifications_log_channel ON notifications_log (channel_id, created
 CREATE INDEX notifications_log_due ON notifications_log (next_attempt_ms) WHERE state = 'pending';
 CREATE INDEX notifications_log_incident ON notifications_log (incident_id, channel_id, created, id);
 CREATE INDEX notifications_log_workspace ON notifications_log (workspace_id, created DESC, id DESC);
+CREATE INDEX servers_workspace ON servers (workspace_id, name, id);
 CREATE INDEX sessions_expires ON sessions (expires_ms);
 CREATE INDEX sessions_user_active ON sessions (user_id) WHERE revoked_ms IS NULL;
 CREATE INDEX workspace_members_user ON workspace_members (user_id);
+CREATE TABLE agent_commands (
+    id               TEXT PRIMARY KEY CHECK (length(id) = 26),
+    server_id        TEXT NOT NULL REFERENCES servers (id) ON DELETE CASCADE,
+    name             TEXT NOT NULL CHECK (length(name) BETWEEN 3 AND 65),
+    args             TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(args) AND length(args) <= 65536),
+    state            TEXT NOT NULL CHECK (state IN ('pending', 'sent', 'acked', 'done', 'failed',
+                         'outcome_unknown')),
+    timeout_s        INTEGER NOT NULL CHECK (timeout_s BETWEEN 1 AND 86400),
+    redeliver        INTEGER NOT NULL DEFAULT 0 CHECK (redeliver IN (0, 1)),
+    until_ms         INTEGER,
+    result           TEXT CHECK (result IS NULL OR (json_valid(result) AND length(result) <= 65536)),
+    error            TEXT NOT NULL DEFAULT '' CHECK (length(error) <= 500),
+    created          INTEGER NOT NULL,
+    sent_ms          INTEGER,
+    acked_ms         INTEGER,
+    last_progress_ms INTEGER,
+    finished_ms      INTEGER,
+    CHECK (until_ms IS NULL OR redeliver = 1),
+    CHECK ((state IN ('done', 'failed', 'outcome_unknown')) = (finished_ms IS NOT NULL))
+) STRICT;
 CREATE TABLE alert_rule_channels (
     rule_id    TEXT NOT NULL REFERENCES alert_rules (id) ON DELETE CASCADE,
     channel_id TEXT NOT NULL REFERENCES notification_channels (id) ON DELETE CASCADE,
@@ -140,6 +164,32 @@ CREATE TABLE notifications_log (
     CHECK ((state = 'pending') = (next_attempt_ms IS NOT NULL)),
     CHECK ((state = 'sent') = (sent_ms IS NOT NULL))
 ) STRICT;
+CREATE TABLE servers (
+    id                TEXT PRIMARY KEY,
+    workspace_id      TEXT NOT NULL REFERENCES workspaces (id),
+    name              TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 80),
+    tags              TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(tags) AND json_type(tags) = 'array'
+                          AND json_array_length(tags) <= 10 AND length(tags) <= 400),
+    muted_until_ms    INTEGER,
+    token_hash        BLOB UNIQUE CHECK (token_hash IS NULL OR length(token_hash) = 32),
+    token_prefix      TEXT NOT NULL DEFAULT '' CHECK (length(token_prefix) IN (0, 12)),
+    token_gen         INTEGER NOT NULL DEFAULT 0 CHECK (token_gen >= 0),
+    enroll_code_hash  BLOB UNIQUE CHECK (enroll_code_hash IS NULL OR length(enroll_code_hash) = 32),
+    enroll_expires_ms INTEGER,
+    enrolled_ms       INTEGER,
+    connected         INTEGER NOT NULL DEFAULT 0 CHECK (connected IN (0, 1)),
+    session_id        TEXT CHECK (session_id IS NULL OR length(session_id) = 26),
+    connected_ms      INTEGER,
+    last_seen_ms      INTEGER,
+    agent_version     TEXT NOT NULL DEFAULT '' CHECK (length(agent_version) <= 32),
+    host_info         TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(host_info) AND length(host_info) <= 8192),
+    capabilities      TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(capabilities) AND length(capabilities) <= 1024),
+    created           INTEGER NOT NULL,
+    updated           INTEGER NOT NULL,
+    CHECK ((enroll_code_hash IS NULL) = (enroll_expires_ms IS NULL)),
+    CHECK ((token_hash IS NULL) = (token_prefix = '')),
+    CHECK (connected = 0 OR (session_id IS NOT NULL AND token_hash IS NOT NULL))
+) STRICT;
 CREATE TABLE sessions (
     id              TEXT PRIMARY KEY,
     user_id         TEXT NOT NULL REFERENCES users (id),
@@ -175,7 +225,9 @@ CREATE TABLE settings (
     created               INTEGER NOT NULL,
     updated               INTEGER NOT NULL, netcheck_targets TEXT NOT NULL DEFAULT '1.1.1.1:443,8.8.8.8:443,9.9.9.9:443'
     CHECK (length(netcheck_targets) <= 600), retention_notifications_d INTEGER NOT NULL DEFAULT 90
-    CHECK (retention_notifications_d BETWEEN 1 AND 3650),
+    CHECK (retention_notifications_d BETWEEN 1 AND 3650), agent_min_version TEXT NOT NULL DEFAULT ''
+    CHECK (length(agent_min_version) <= 32), retention_commands_d INTEGER NOT NULL DEFAULT 30
+    CHECK (retention_commands_d BETWEEN 1 AND 3650),
     CHECK (ssl_crit_d < ssl_warn_d),
     CHECK (domain_crit_d < domain_warn_d)
 ) STRICT;
@@ -212,7 +264,8 @@ CREATE TABLE workspaces (
     created  INTEGER NOT NULL,
     updated  INTEGER NOT NULL, allow_private_targets INTEGER NOT NULL DEFAULT 0
     CHECK (allow_private_targets IN (0, 1)), limit_channels INTEGER NOT NULL DEFAULT 10
-    CHECK (limit_channels BETWEEN 0 AND 1000), purged_ms INTEGER,
+    CHECK (limit_channels BETWEEN 0 AND 1000), purged_ms INTEGER, limit_servers INTEGER NOT NULL DEFAULT 10
+    CHECK (limit_servers BETWEEN 0 AND 1000),
     CHECK ((status = 'deleted') = (purge_at IS NOT NULL))
 ) STRICT;
 CREATE TRIGGER audit_log_keep_365d BEFORE DELETE ON audit_log
@@ -224,6 +277,8 @@ CREATE TRIGGER counters_no_delete BEFORE DELETE ON counters
 BEGIN SELECT RAISE(ABORT, 'counters are never deleted'); END;
 CREATE TRIGGER counters_only_grow BEFORE UPDATE OF value ON counters
 WHEN NEW.value <= OLD.value BEGIN SELECT RAISE(ABORT, 'counters only grow'); END;
+CREATE TRIGGER servers_workspace_immutable BEFORE UPDATE OF workspace_id ON servers
+WHEN NEW.workspace_id IS NOT OLD.workspace_id BEGIN SELECT RAISE(ABORT, 'server workspace is immutable'); END;
 CREATE TRIGGER settings_no_delete BEFORE DELETE ON settings
 BEGIN SELECT RAISE(ABORT, 'settings row is permanent'); END;
 CREATE TRIGGER workspaces_no_delete BEFORE DELETE ON workspaces

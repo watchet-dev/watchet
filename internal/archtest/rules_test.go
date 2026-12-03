@@ -70,6 +70,13 @@ func inspectFile(file string, source *ast.File, report func(string, token.Pos, s
 		if !stage1ImportAllowed(path.Dir(file), pkg) {
 			report("S1-WIRE-2", spec.Pos(), pkg)
 		}
+		if !agentLinkImportAllowed(file, pkg) {
+			report("S1-WIRE-5", spec.Pos(), pkg)
+		}
+		if (pkg == "github.com/coder/websocket" || within(pkg, "github.com/coder/websocket")) &&
+			!within(file, "internal/hub/gateway") && !within(file, "internal/agent/conn") {
+			report("S1-WIRE-3", spec.Pos(), pkg)
+		}
 		switch {
 		case !store && (pkg == "database/sql" || pkg == "modernc.org/sqlite" || pkg == "github.com/pressly/goose/v3"):
 			report("S0-ARCH-2", spec.Pos(), pkg)
@@ -129,10 +136,18 @@ func inspectFile(file string, source *ast.File, report func(string, token.Pos, s
 				report("S0-ARCH-7", n.Pos(), "http.Client literal")
 			}
 		case *ast.BasicLit:
-			if n.Kind == token.STRING && !stage1AlertTablesAllowed(file) {
+			if n.Kind == token.STRING {
 				s, _ := strconv.Unquote(n.Value)
-				if alertTableSQL.MatchString(s) {
+				if !stage1AlertTablesAllowed(file) && alertTableSQL.MatchString(s) {
 					report("S1-DB-4", n.Pos(), "incident or notification SQL outside its owning packages")
+				}
+				if !within(file, "internal/hub/servers") && !within(file, "internal/hub/gateway") &&
+					serverTableSQL.MatchString(s) && serverCredentialSQL.MatchString(s) {
+					report("S1-DB-9", n.Pos(), "server credentials or session SQL outside its owning packages")
+				}
+				if !within(file, "internal/hub/gateway") && (!within(file, "internal/hub/maintenance") || !commandPruneSQL.MatchString(s)) &&
+					commandTableSQL.MatchString(s) {
+					report("S1-DB-9", n.Pos(), "command SQL outside its owning packages")
 				}
 			}
 		case *ast.CallExpr:
@@ -152,6 +167,13 @@ func inspectFile(file string, source *ast.File, report func(string, token.Pos, s
 		return true
 	})
 }
+
+var (
+	serverTableSQL      = regexp.MustCompile(`(?i)\b(?:FROM|JOIN|UPDATE|INTO)\s+servers\b`)
+	serverCredentialSQL = regexp.MustCompile(`(?i)\b(?:token_hash|token_gen|enroll_code_hash|session_id|connected)\b`)
+	commandTableSQL     = regexp.MustCompile(`(?i)\b(?:FROM|JOIN|UPDATE|INTO)\s+agent_commands\b`)
+	commandPruneSQL     = regexp.MustCompile(`(?i)^\s*DELETE\s+FROM\s+agent_commands\b`)
+)
 
 func muxReceiver(expr ast.Expr, isType func(ast.Expr) bool, names func(ast.Expr) (string, string)) bool {
 	switch x := expr.(type) {
@@ -210,6 +232,34 @@ func stage1ImportAllowed(dir, imported string) bool {
 	pkg, _, _ := strings.Cut(strings.TrimPrefix(imported, prefix), "/")
 	_, isStage1 := stage1Deps[pkg]
 	return pkg != "app" && (!isStage1 || slices.Contains(deps, pkg))
+}
+
+func agentLinkImportAllowed(file, imported string) bool {
+	const module = "github.com/watchet-dev/watchet/"
+	first, _, _ := strings.Cut(imported, "/")
+	standard := !strings.Contains(first, ".")
+	switch {
+	case within(file, "internal/proto"):
+		return standard || imported == module+"internal/version"
+	case within(file, "internal/agent") || within(file, "cmd/agent"):
+		return standard || within(imported, module+"internal/agent") ||
+			slices.Contains([]string{module + "internal/clock", module + "internal/proto", module + "internal/redact", module + "internal/version"}, imported) ||
+			within(file, "internal/agent/conn") && within(imported+"/", "github.com/coder/websocket")
+	}
+	const hub = module + "internal/hub/"
+	if !strings.HasPrefix(imported, hub) {
+		return true
+	}
+	pkg, _, _ := strings.Cut(strings.TrimPrefix(imported, hub), "/")
+	_, blockA := stage1Deps[pkg]
+	switch {
+	case within(file, "internal/hub/servers"):
+		return pkg != "app" && pkg != "gateway" && (!blockA || slices.Contains([]string{"alerting", "quota", "maintenance"}, pkg))
+	case within(file, "internal/hub/gateway"):
+		return pkg != "app" && !blockA
+	default:
+		return true
+	}
 }
 
 var alertTableSQL = regexp.MustCompile("(?i)\\b(?:from|join|into|update|table)\\s+[`\"\\[]?(?:incidents|notifications_log)\\b")

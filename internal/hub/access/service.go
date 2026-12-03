@@ -98,6 +98,22 @@ type Principal struct {
 	User    users.User
 	Session auth.Session
 	Machine string
+	Agent   *Agent
+}
+
+type Agent struct {
+	WorkspaceID string
+	ServerID    string
+	TokenGen    int64
+}
+
+// AgentFrom returns the authenticated server identity for a machine request.
+func AgentFrom(ctx context.Context) (Agent, bool) {
+	p, _ := ctx.Value(principalKey{}).(Principal)
+	if p.Agent == nil {
+		return Agent{}, false
+	}
+	return *p.Agent, true
 }
 
 type (

@@ -1,0 +1,284 @@
+package gateway
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/coder/websocket"
+
+	"github.com/watchet-dev/watchet/internal/clock"
+	"github.com/watchet-dev/watchet/internal/hub/access"
+	"github.com/watchet-dev/watchet/internal/hub/auth"
+	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/httpx"
+	"github.com/watchet-dev/watchet/internal/hub/servers"
+	"github.com/watchet-dev/watchet/internal/hub/workspaces"
+	"github.com/watchet-dev/watchet/internal/proto"
+)
+
+type Session interface {
+	Peer() Peer
+	Write(ctx context.Context, fn func(*db.Tx) error) error
+}
+
+type RevokeReason = servers.RevokeReason
+
+const (
+	RevokeToken     = servers.RevokeToken
+	RevokeWorkspace = servers.RevokeWorkspace
+	RevokeDeleted   = servers.RevokeDeleted
+)
+
+var ErrRevoked = errors.New("agent revoked")
+
+var (
+	errBadMessage   = errors.New("bad agent message")
+	unauthenticated = &httpx.Error{Status: 401, Code: "unauthenticated", Message: "Authentication required"}
+	inactive        = &httpx.Error{Status: 403, Code: "workspace_inactive", Message: "Workspace is not active"}
+)
+
+type Gateway struct {
+	db     *db.DB
+	clock  clock.Clock
+	log    *slog.Logger
+	frozen bool
+
+	messages  map[string]func(context.Context, Session, proto.Envelope) error
+	reports   map[string]func(context.Context, *db.Tx, Peer, string, json.RawMessage) error
+	configs   []configSection
+	onConnect []func(context.Context, Peer, proto.Hello)
+	results   map[string]func(context.Context, *db.Tx, Peer, CommandResult) error
+	progress  map[string][]func(ProgressEvent)
+
+	mu          sync.Mutex
+	stopping    bool
+	attachMu    sync.Mutex
+	live        map[string]*session
+	sockets     map[*session]struct{}
+	requests    map[string]map[*httpRequest]context.CancelFunc
+	waiters     map[string]chan CommandResult
+	sweepCancel context.CancelFunc
+	sweepDone   chan struct{}
+}
+type httpRequest struct{ ctx context.Context }
+
+func New(d *db.DB, c clock.Clock, logger *slog.Logger) *Gateway {
+	return &Gateway{
+		db: d, clock: c, log: logger,
+		messages: make(map[string]func(context.Context, Session, proto.Envelope) error),
+		reports:  make(map[string]func(context.Context, *db.Tx, Peer, string, json.RawMessage) error),
+		results:  make(map[string]func(context.Context, *db.Tx, Peer, CommandResult) error),
+		progress: make(map[string][]func(ProgressEvent)), waiters: make(map[string]chan CommandResult),
+		live: make(map[string]*session), sockets: make(map[*session]struct{}), requests: make(map[string]map[*httpRequest]context.CancelFunc),
+	}
+}
+
+func (g *Gateway) Freeze() { g.frozen = true }
+
+func (g *Gateway) Register(r *httpx.Router, accessSvc *access.Service, ws *workspaces.Service) error {
+	if err := accessSvc.RegisterMachineAuth("agent", g.machineAuth); err != nil {
+		return err
+	}
+	if err := ws.OnStatusChange(g.statusChanged); err != nil {
+		return err
+	}
+	r.Handle("GET /api/watchet/agent/ws", access.Machine("agent"), g.serve, httpx.Hosts(httpx.MachineHost), httpx.Upgrade())
+	return nil
+}
+
+func (g *Gateway) Start(ctx context.Context) error {
+	if err := g.db.Write(ctx, func(tx *db.Tx) error {
+		if err := resetSessions(tx.Context(), tx); err != nil {
+			return err
+		}
+		return failPendingOnStart(tx.Context(), tx)
+	}); err != nil {
+		return err
+	}
+	sweeper, cancel := context.WithCancel(ctx)
+	g.sweepCancel = cancel
+	g.sweepDone = make(chan struct{})
+	ticker := g.clock.NewTicker(5 * time.Second)
+	go func() { defer close(g.sweepDone); g.runSweeper(sweeper, ticker) }()
+	return nil
+}
+
+func (g *Gateway) Stop(ctx context.Context) error {
+	g.mu.Lock()
+	g.stopping = true
+	sockets := make([]*session, 0, len(g.sockets))
+	for s := range g.sockets {
+		sockets = append(sockets, s)
+	}
+	for _, requests := range g.requests {
+		for _, cancel := range requests {
+			cancel()
+		}
+	}
+	clear(g.requests)
+	g.mu.Unlock()
+	if g.sweepCancel != nil {
+		g.sweepCancel()
+	}
+	for _, s := range sockets {
+		go s.close(websocket.StatusGoingAway, "going away")
+	}
+	for _, s := range sockets {
+		select {
+		case <-s.done:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	if g.sweepDone != nil {
+		select {
+		case <-g.sweepDone:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	return nil
+}
+
+func (g *Gateway) machineAuth(r *http.Request) (access.Principal, func(), error) {
+	peer, err := g.authenticate(r)
+	if err != nil {
+		return access.Principal{}, nil, err
+	}
+	agent := access.Agent(peer)
+	return access.Principal{Machine: "agent", Agent: &agent}, nil, nil
+}
+
+func (g *Gateway) authenticate(r *http.Request) (Peer, error) {
+	headers := r.Header.Values("Authorization")
+	if len(headers) != 1 {
+		return Peer{}, unauthenticated
+	}
+	scheme, token, ok := strings.Cut(headers[0], " ")
+	if !ok || !strings.EqualFold(scheme, "Bearer") || len(token) != 47 || !strings.HasPrefix(token, "wta_") {
+		return Peer{}, unauthenticated
+	}
+	if _, err := base64.RawURLEncoding.Strict().DecodeString(token[4:]); err != nil {
+		return Peer{}, unauthenticated
+	}
+	peer, err := peerByToken(r.Context(), g.db.Reader(), auth.TokenHash(token))
+	if errors.Is(err, db.ErrNotFound) {
+		return Peer{}, unauthenticated
+	}
+	return peer, err
+}
+
+// AuthenticateHTTP binds the request context to the lifetime of its agent credential.
+func (g *Gateway) AuthenticateHTTP(r *http.Request) (Peer, func(), error) {
+	peer, err := g.authenticate(r)
+	if err != nil {
+		return Peer{}, nil, err
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	current, status, err := peerStatus(r.Context(), g.db.Reader(), peer)
+	if errors.Is(err, db.ErrNotFound) || err == nil && (current != peer.TokenGen || g.stopping) {
+		return Peer{}, nil, unauthenticated
+	}
+	if err != nil {
+		return Peer{}, nil, err
+	}
+	if status != workspaces.Active {
+		return Peer{}, nil, inactive
+	}
+	child, cancel := context.WithCancel(r.Context())
+	*r = *r.WithContext(child)
+	key := &httpRequest{ctx: child}
+	requests := g.requests[peer.ServerID]
+	if requests == nil {
+		requests = make(map[*httpRequest]context.CancelFunc)
+		g.requests[peer.ServerID] = requests
+	}
+	requests[key] = cancel
+	return peer, func() {
+		cancel()
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		requests := g.requests[peer.ServerID]
+		delete(requests, key)
+		if len(requests) == 0 {
+			delete(g.requests, peer.ServerID)
+		}
+	}, nil
+}
+
+func (g *Gateway) statusChanged(ctx context.Context, tx *db.Tx, ws workspaces.Workspace, _, next workspaces.Status) error {
+	if next == workspaces.Active {
+		return nil
+	}
+	ids, err := servers.IDs(ctx, tx, ws.ID)
+	if err != nil {
+		return err
+	}
+	tx.AfterCommit(func() {
+		var group sync.WaitGroup
+		for _, id := range ids {
+			group.Go(func() { g.Revoke(id, RevokeWorkspace) })
+		}
+		group.Wait()
+	})
+	return nil
+}
+
+func (g *Gateway) Revoke(serverID string, why RevokeReason) {
+	g.mu.Lock()
+	var sockets []*session
+	for s := range g.sockets {
+		if s.peer.ServerID == serverID {
+			sockets = append(sockets, s)
+		}
+	}
+	delete(g.live, serverID)
+	requests := g.requests[serverID]
+	delete(g.requests, serverID)
+	g.mu.Unlock()
+	for _, cancel := range requests {
+		cancel()
+	}
+	code, reason := websocket.StatusCode(proto.CloseRevoked), "token revoked"
+	switch why {
+	case RevokeWorkspace:
+		reason = "workspace inactive"
+	case RevokeDeleted:
+		code, reason = proto.CloseDeleted, "server deleted"
+	}
+	var group sync.WaitGroup
+	for _, s := range sockets {
+		group.Go(func() { s.close(code, reason) })
+	}
+	group.Wait()
+}
+
+func (g *Gateway) liveSession(id string) *session {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	s := g.live[id]
+	if s != nil && s.ready.Load() {
+		return s
+	}
+	return nil
+}
+
+func (g *Gateway) Connected(serverID string) bool { return g.liveSession(serverID) != nil }
+
+func (g *Gateway) frame(v int, kind string, re *string, data json.RawMessage) proto.Envelope {
+	return proto.Envelope{V: v, Type: kind, ID: db.NewID(g.clock), Re: re, TS: g.clock.Now().Unix(), Data: data}
+}
+
+func (g *Gateway) noteClose(s *session, code websocket.StatusCode) {
+	g.log.DebugContext(s.ctx, "agent session closed", "server_id", s.peer.ServerID, "code", int(code))
+}
+
+func socketDeadline() time.Time { return clock.Real().Now().Add(500 * time.Millisecond) }
