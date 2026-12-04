@@ -62,14 +62,17 @@ func TestS2_1_S2_2_SitesProfile(t *testing.T) {
 			t.Fatal(err)
 		}
 		raw := h.Do(h.Client(), "GET", hubtest.API+"/self/metrics", nil, "Authorization", "Bearer "+sitesToken).Want(t, 200, "").Body
-		worst = max(worst, readSiteMetric(t, string(raw), `watchet_check_drift_seconds{quantile="0.99"}`))
+		// The 10-minute drift window holds the creation burst of all monitors until minute 10.
+		if minute >= 10 {
+			worst = max(worst, readSiteMetric(t, string(raw), `watchet_check_drift_seconds{quantile="0.99"}`))
+		}
 		spacing = readSiteMetric(t, string(raw), "watchet_test_check_start_spacing_seconds_min")
 		if minute%10 == 9 {
 			t.Logf("sampled %d minutes", minute+1)
 		}
 	}
 	rss := readRSS(t, h.PID())
-	t.Logf("%s Sites RSS %d bytes, max sampled drift p99 %.6fs, minimum start spacing %.6fs", runtime.GOARCH, rss, worst, spacing)
+	t.Logf("%s Sites RSS %d bytes, max sampled drift p99 after warm-up %.6fs, minimum start spacing %.6fs", runtime.GOARCH, rss, worst, spacing)
 	if rss > 60*mb || worst > 1 || spacing < 0.025 {
 		t.Fatal("Sites profile exceeded its RSS, drift or spacing bound")
 	}
