@@ -63,7 +63,8 @@ func validHeaderName(name string) bool {
 		return false
 	}
 	for _, c := range name {
-		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || strings.ContainsRune("!#$%&'*+-.^`_|~", c)) {
+		token := c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || strings.ContainsRune("!#$%&'*+-.^`_|~", c)
+		if !token {
 			return false
 		}
 	}

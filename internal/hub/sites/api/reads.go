@@ -1,0 +1,289 @@
+package api
+
+import (
+	"math"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/watchet-dev/watchet/internal/clock"
+	"github.com/watchet-dev/watchet/internal/hub/access"
+	"github.com/watchet-dev/watchet/internal/hub/auth"
+	"github.com/watchet-dev/watchet/internal/hub/httpx"
+	"github.com/watchet-dev/watchet/internal/hub/ratelimit"
+	"github.com/watchet-dev/watchet/internal/hub/sites"
+)
+
+const (
+	checkNowLimit = "sites.check_now"
+	draftLimit    = "sites.test"
+	sslNowLimit   = "ssl.check_now"
+)
+
+// Register installs the complete Sites route group.
+func (a *Routes) Register(r *httpx.Router, c clock.Clock) error {
+	if err := a.registerWrites(r); err != nil {
+		return err
+	}
+	a.limits = make(map[string]*ratelimit.Limiter, 3)
+	for _, name := range []string{checkNowLimit, draftLimit, sslNowLimit} {
+		a.limits[name] = ratelimit.New(c, ratelimit.Rule{Name: name, Events: 10, Per: time.Minute}, 4096)
+	}
+	ws := r.Workspace("/api/watchet/w/{ws}")
+	ws.Handle("GET /sites", access.Member, a.listSites)
+	ws.Handle("GET /sites/{id}", access.Member, a.getSite)
+	ws.Handle("GET /sites/{id}/checks", access.Member, a.checks)
+	ws.Handle("GET /sites/{id}/uptime", access.Member, a.uptime)
+	ws.Handle("GET /sites/{id}/latency", access.Member, a.latency)
+	ws.Handle("GET /sites/sparklines", access.Member, a.sparklines)
+	ws.Handle("POST /sites/{id}/check-now", access.Developer, a.checkNow, httpx.Deadline(70*time.Second), httpx.LongWrite(75*time.Second))
+	ws.Handle("POST /sites/test", access.Developer, a.testDraft, httpx.Deadline(70*time.Second), httpx.LongWrite(75*time.Second), httpx.BodyLimit(160<<10))
+	ws.Handle("GET /ssl", access.Member, a.listTargets)
+	ws.Handle("GET /ssl/{id}", access.Member, a.getTarget)
+	ws.Handle("POST /ssl/{id}/check-now", access.Developer, a.checkTarget, httpx.Deadline(20*time.Second))
+	return nil
+}
+
+// ReportLimits adds the sites endpoint rejections to the fixed metrics.
+func (a *Routes) ReportLimits(counts map[string]uint64) {
+	for _, limiter := range a.limits {
+		limiter.Report(counts)
+	}
+}
+
+func (a Routes) listSites(w http.ResponseWriter, r *http.Request) error {
+	page, err := httpx.ParsePage(r)
+	if err != nil {
+		return err
+	}
+	query := r.URL.Query()
+	f := sites.SiteFilter{Query: strings.ToLower(query.Get("q")), Status: query.Get("status"), Limit: page.Limit}
+	order := query.Get("sort")
+	f.OrderByStatus = order == "status"
+	_, valid := sites.StatusRank(f.Status)
+	if page.Limit > 100 || len(query.Get("q")) > 80 || f.Status != "" && !valid || order != "" && order != "name" && !f.OrderByStatus {
+		return badQuery()
+	}
+	if page.HasCursor() {
+		if f.OrderByStatus {
+			err = page.DecodeCursor(&f.AfterRank, &f.AfterName, &f.AfterID)
+		} else {
+			err = page.DecodeCursor(&f.AfterName, &f.AfterID)
+		}
+		if err != nil {
+			return err
+		}
+		if f.AfterID == "" || f.AfterRank < 0 || f.AfterRank > 4 {
+			return badQuery()
+		}
+	}
+	ctx := r.Context()
+	ws, _, _ := access.WorkspaceFrom(ctx)
+	items, err := a.Sites.ListSites(ctx, ws.ID, f)
+	if err != nil {
+		return err
+	}
+	return httpx.WritePage(w, page, items, func(s sites.SiteItem) []any {
+		if f.OrderByStatus {
+			rank, _ := sites.StatusRank(s.Status)
+			return []any{rank, s.Name, s.ID}
+		}
+		return []any{s.Name, s.ID}
+	})
+}
+
+func (a Routes) getSite(w http.ResponseWriter, r *http.Request) error {
+	ctx := r.Context()
+	ws, _, _ := access.WorkspaceFrom(ctx)
+	item, err := a.Sites.GetSite(ctx, ws.ID, r.PathValue("id"))
+	if err != nil {
+		return found(err)
+	}
+	return httpx.JSON(w, 200, item)
+}
+
+func (a Routes) checks(w http.ResponseWriter, r *http.Request) error {
+	page, err := httpx.ParsePage(r)
+	if err != nil {
+		return err
+	}
+	from, err := millis(r, "from", math.MinInt64)
+	if err != nil {
+		return err
+	}
+	to, err := millis(r, "to", math.MaxInt64)
+	if err != nil || to < from {
+		return badQuery()
+	}
+	before := int64(math.MaxInt64)
+	if page.HasCursor() {
+		if err := page.DecodeCursor(&before); err != nil {
+			return err
+		}
+	}
+	ctx := r.Context()
+	ws, _, _ := access.WorkspaceFrom(ctx)
+	rows, err := a.Sites.ListChecks(ctx, ws.ID, r.PathValue("id"), from, to, before, page.Limit+1)
+	if err != nil {
+		return found(err)
+	}
+	return httpx.WritePage(w, page, rows, func(row sites.CheckView) []any { return []any{row.TSMS} })
+}
+
+func (a Routes) uptime(w http.ResponseWriter, r *http.Request) error {
+	days, err := bounded(r, "days", 90, 90)
+	if err != nil {
+		return err
+	}
+	ctx := r.Context()
+	ws, _, _ := access.WorkspaceFrom(ctx)
+	item, err := a.Sites.SiteUptime(ctx, ws.ID, r.PathValue("id"), days)
+	if err != nil {
+		return found(err)
+	}
+	return httpx.JSON(w, 200, item)
+}
+
+func (a Routes) latency(w http.ResponseWriter, r *http.Request) error {
+	name := r.URL.Query().Get("range")
+	if !sites.ValidLatencyRange(name) {
+		return badQuery()
+	}
+	ctx := r.Context()
+	ws, _, _ := access.WorkspaceFrom(ctx)
+	item, err := a.Sites.SiteLatency(ctx, ws.ID, r.PathValue("id"), name)
+	if err != nil {
+		return found(err)
+	}
+	return httpx.JSON(w, 200, item)
+}
+
+func (a Routes) sparklines(w http.ResponseWriter, r *http.Request) error {
+	ids := strings.Split(r.URL.Query().Get("ids"), ",")
+	if len(ids) > 100 || slices.Contains(ids, "") {
+		return badQuery()
+	}
+	hours, err := bounded(r, "hours", 24, 168)
+	if err != nil {
+		return err
+	}
+	ctx := r.Context()
+	ws, _, _ := access.WorkspaceFrom(ctx)
+	items, err := a.Sites.Sparklines(ctx, ws.ID, ids, hours)
+	if err != nil {
+		return found(err)
+	}
+	return httpx.JSON(w, 200, items)
+}
+
+func (a Routes) listTargets(w http.ResponseWriter, r *http.Request) error {
+	page, err := httpx.ParsePage(r)
+	if err != nil {
+		return err
+	}
+	f := sites.TargetFilter{State: r.URL.Query().Get("state"), AfterExpiry: math.MinInt64, Limit: page.Limit}
+	if f.State != "" && !slices.Contains(sites.TargetStates(), f.State) {
+		return badQuery()
+	}
+	if page.HasCursor() {
+		if err := page.DecodeCursor(&f.AfterExpiry, &f.AfterHost, &f.AfterPort); err != nil {
+			return err
+		}
+		if f.AfterHost == "" || f.AfterPort < 1 || f.AfterPort > 65535 {
+			return badQuery()
+		}
+	}
+	ctx := r.Context()
+	ws, _, _ := access.WorkspaceFrom(ctx)
+	rows, err := a.Sites.ListTargets(ctx, ws.ID, f)
+	if err != nil {
+		return err
+	}
+	return httpx.WritePage(w, page, rows, func(v sites.TargetView) []any {
+		return []any{sites.TargetExpiryKey(v), v.Host, v.Port}
+	})
+}
+
+func (a Routes) getTarget(w http.ResponseWriter, r *http.Request) error {
+	ctx := r.Context()
+	ws, _, _ := access.WorkspaceFrom(ctx)
+	item, err := a.Sites.GetTarget(ctx, ws.ID, r.PathValue("id"))
+	if err != nil {
+		return found(err)
+	}
+	return httpx.JSON(w, 200, item)
+}
+
+func (a Routes) checkNow(w http.ResponseWriter, r *http.Request) error {
+	if err := a.limit(r, checkNowLimit); err != nil {
+		return err
+	}
+	ctx := r.Context()
+	ws, _, _ := access.WorkspaceFrom(ctx)
+	result, err := a.Sites.CheckNow(ctx, ws.ID, r.PathValue("id"))
+	if err != nil {
+		return found(err)
+	}
+	return httpx.JSON(w, 200, result)
+}
+
+func (a Routes) testDraft(w http.ResponseWriter, r *http.Request) error {
+	if err := a.limit(r, draftLimit); err != nil {
+		return err
+	}
+	fields, err := httpx.Decode[sites.Fields](r)
+	if err != nil {
+		return err
+	}
+	ctx := r.Context()
+	ws, _, _ := access.WorkspaceFrom(ctx)
+	result, err := a.Sites.TestDraft(ctx, ws.ID, fields)
+	if err != nil {
+		return found(err)
+	}
+	return httpx.JSON(w, 200, result)
+}
+
+func (a Routes) checkTarget(_ http.ResponseWriter, r *http.Request) error {
+	if err := a.limit(r, sslNowLimit); err != nil {
+		return err
+	}
+	ctx := r.Context()
+	ws, _, _ := access.WorkspaceFrom(ctx)
+	return found(a.Sites.CheckTarget(ctx, ws.ID, r.PathValue("id")))
+}
+
+func (a Routes) limit(r *http.Request, name string) error {
+	user, _ := access.UserFrom(r.Context())
+	if allowed, wait := a.limits[name].Allow(user.ID); !allowed {
+		return auth.RateLimited{RetryAfter: wait}
+	}
+	return nil
+}
+
+func badQuery() error {
+	return &httpx.Error{Status: 400, Code: "bad_request", Message: "invalid query parameters"}
+}
+
+func millis(r *http.Request, name string, fallback int64) (int64, error) {
+	values := r.URL.Query()[name]
+	if len(values) == 0 {
+		return fallback, nil
+	}
+	if len(values) == 1 {
+		if value, err := strconv.ParseInt(values[0], 10, 64); err == nil {
+			return value, nil
+		}
+	}
+	return 0, badQuery()
+}
+
+func bounded(r *http.Request, name string, fallback, upper int) (int, error) {
+	value, err := millis(r, name, int64(fallback))
+	if err != nil || value < 1 || value > int64(upper) {
+		return 0, badQuery()
+	}
+	return int(value), nil
+}

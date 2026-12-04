@@ -198,14 +198,17 @@ func putHour(ctx context.Context, tx *db.Tx, ws, id string, row Hour) error {
 		row.TS, row.Checks, row.Fails, row.AvgMS, row.P95MS, row.MaxMS, row.DownS, row.PausedS, row.UnknownS, ws, id))
 }
 
-func readChecks(ctx context.Context, q db.Querier, ws, id string, from, to int64) ([]Check, error) {
-	return collect(ctx, q, `SELECT c.ts_ms,c.trigger,c.interval_s,c.ok,c.status_code,c.latency_ms,c.error
+const checkSelect = `SELECT c.ts_ms,c.trigger,c.interval_s,c.ok,c.status_code,c.latency_ms,c.error
  FROM site_checks c JOIN sites s ON s.id=c.site_id
- WHERE s.workspace_id=? AND c.site_id=? AND c.ts_ms>=? AND c.ts_ms<? ORDER BY c.ts_ms`,
-		func(row scanner) (c Check, err error) {
-			err = row.Scan(&c.TSMS, &c.Trigger, &c.IntervalS, &c.OK, &c.StatusCode, &c.LatencyMS, &c.Error)
-			return c, err
-		}, ws, id, from, to)
+ WHERE s.workspace_id=? AND c.site_id=?`
+
+func scanCheck(row scanner) (c Check, err error) {
+	err = row.Scan(&c.TSMS, &c.Trigger, &c.IntervalS, &c.OK, &c.StatusCode, &c.LatencyMS, &c.Error)
+	return c, err
+}
+
+func readChecks(ctx context.Context, q db.Querier, ws, id string, from, to int64) ([]Check, error) {
+	return collect(ctx, q, checkSelect+" AND c.ts_ms>=? AND c.ts_ms<? ORDER BY c.ts_ms", scanCheck, ws, id, from, to)
 }
 
 func readStatuses(ctx context.Context, q db.Querier, ws, id string, from, to int64) ([]StatusRow, error) {

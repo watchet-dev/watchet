@@ -1,25 +1,11 @@
 package api_test
 
 import (
-	"context"
 	"strings"
 	"testing"
 
-	"github.com/watchet-dev/watchet/internal/hub/app"
 	"github.com/watchet-dev/watchet/internal/hub/apptest"
-	"github.com/watchet-dev/watchet/internal/hub/httpx"
-	"github.com/watchet-dev/watchet/internal/hub/sites/api"
 )
-
-type writesModule struct{}
-
-func (writesModule) Name() string { return "sites_write_fixture" }
-
-func (writesModule) Register(a *app.App, r *httpx.Router) error {
-	return (api.Routes{DB: a.DB, Access: a.Access, Sites: a.Sites, Quota: a.Quota}).RegisterWrites(r)
-}
-func (writesModule) Start(context.Context) error { return nil }
-func (writesModule) Stop(context.Context) error  { return nil }
 
 func expect(t *testing.T, r *apptest.Response, status int, code string) {
 	t.Helper()
@@ -36,7 +22,7 @@ type siteView struct {
 }
 
 func TestS2_API_2_S2_API_3_S2_API_4_S2_API_17_S2_API_18_S2_REV_1_SiteWrites(t *testing.T) {
-	h := apptest.New(t, apptest.WithAdmin(), apptest.WithModules(writesModule{}))
+	h := apptest.New(t, apptest.WithAdmin())
 	client := h.Login(apptest.AdminEmail, apptest.Password)
 	const path = "/api/watchet/w/ws/sites"
 	const canary = "fixture-site-header-canary"
@@ -83,7 +69,7 @@ func TestS2_API_2_S2_API_3_S2_API_4_S2_API_17_S2_API_18_S2_REV_1_SiteWrites(t *t
 }
 
 func TestS2_LNK_1_S2_LNK_2_S2_LNK_3_S2_API_12_S2_API_13_S2_API_14_S2_MNT_4_TargetLinks(t *testing.T) {
-	h := apptest.New(t, apptest.WithAdmin(), apptest.WithModules(writesModule{}))
+	h := apptest.New(t, apptest.WithAdmin())
 	client := h.Login(apptest.AdminEmail, apptest.Password)
 	const path = "/api/watchet/w/ws/"
 	r := client.Do("POST", path+"ssl", map[string]any{"host": "EXAMPLE.test."})
@@ -117,7 +103,7 @@ func TestS2_LNK_1_S2_LNK_2_S2_LNK_3_S2_API_12_S2_API_13_S2_API_14_S2_MNT_4_Targe
 }
 
 func TestS2_API_16_SiteWriteScope(t *testing.T) {
-	h := apptest.New(t, apptest.WithAdmin(), apptest.WithModules(writesModule{}))
+	h := apptest.New(t, apptest.WithAdmin())
 	seed := h.Seed()
 	r := seed.Dev.Do("POST", "/api/watchet/w/"+seed.W.Slug+"/sites", map[string]string{"url": "http://example.test/"})
 	expect(t, r, 201, "")
@@ -130,7 +116,7 @@ func TestS2_API_16_SiteWriteScope(t *testing.T) {
 }
 
 func TestS2_API_2_S2_API_12_Quota(t *testing.T) {
-	h := apptest.New(t, apptest.WithAdmin(), apptest.WithModules(writesModule{}))
+	h := apptest.New(t, apptest.WithAdmin())
 	seed := h.Seed()
 	limits := "/api/watchet/workspaces/" + seed.W.ID + "/limits"
 	expect(t, seed.Adm.Do("PATCH", limits, map[string]any{"limits": map[string]int{"sites": 1, "ssl_targets": 1}},

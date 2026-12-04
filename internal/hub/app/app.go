@@ -74,6 +74,7 @@ type App struct {
 	notice             *slog.Logger
 	runtimeOrigins     atomic.Pointer[origins]
 	reportInviteLimits func(map[string]uint64)
+	reportSiteLimits   func(map[string]uint64)
 }
 
 // Module registers routes and services, then manages its background work.

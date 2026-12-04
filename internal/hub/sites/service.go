@@ -107,7 +107,7 @@ func (s *Service) Start(ctx context.Context) error {
 	s.writer.batch.Start(context.WithoutCancel(ctx))
 	s.scheduler.Start(ctx)
 	for _, item := range items {
-		s.configure(item.key, item.scope, item.first, false) //nolint:contextcheck // Scheduler controls are independent of the caller's lifetime.
+		s.configure(ctx, item.key, item.scope, item.first, false)
 	}
 	return nil
 }
@@ -118,7 +118,7 @@ func (s *Service) Stop(ctx context.Context) error {
 	return errors.Join(err, s.writer.batch.Stop(ctx))
 }
 
-func (s *Service) configure(key schedule.Key, scope checkScope, first time.Time, immediate bool) {
+func (s *Service) configure(ctx context.Context, key schedule.Key, scope checkScope, first time.Time, immediate bool) {
 	s.scopesMu.Lock()
 	if previous, exists := s.scopes[key]; exists && previous.rev > scope.rev {
 		s.scopesMu.Unlock()
@@ -126,11 +126,7 @@ func (s *Service) configure(key schedule.Key, scope checkScope, first time.Time,
 	}
 	s.scopes[key] = scope
 	s.scopesMu.Unlock()
-	if scope.interval <= 0 {
-		s.scheduler.Remove(key, scope.rev)
-		return
-	}
-	s.scheduler.Upsert(schedule.Item{Key: key, Rev: scope.rev, Interval: scope.interval, First: first, Immediate: immediate})
+	s.scheduler.Apply(ctx, schedule.Item{Key: key, Rev: scope.rev, Interval: scope.interval, First: first, Immediate: immediate})
 }
 
 func (s *Service) scope(key schedule.Key) checkScope {
@@ -168,3 +164,6 @@ func (s *Service) writeMetrics(w io.Writer) {
 	}
 	fmt.Fprintf(w, "watchet_check_results_dropped_total %d\nwatchet_checks_in_flight %d\n", s.writer.dropped.Load(), s.scheduler.InFlight())
 }
+
+// Drift reports recent scheduled start delays.
+func (s *Service) Drift() []time.Duration { return s.scheduler.Drift() }

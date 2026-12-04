@@ -218,7 +218,8 @@ func canonicalURL(text string, allow allowAddress, policy egress.Policy) (*url.U
 	if strings.Contains(host, ":") {
 		u.Host = "[" + host + "]"
 	}
-	if port != "" && !(u.Scheme == "http" && port == "80" || u.Scheme == "https" && port == "443") {
+	defaultPort := u.Scheme == "http" && port == "80" || u.Scheme == "https" && port == "443"
+	if port != "" && !defaultPort {
 		u.Host = net.JoinHostPort(host, port)
 	}
 	u.Fragment, u.RawFragment = "", ""
@@ -247,7 +248,8 @@ func canonicalHost(host string, allow allowAddress, policy egress.Policy) (strin
 			return "", "invalid"
 		}
 		for _, c := range label {
-			if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-') {
+			valid := c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-'
+			if !valid {
 				return "", "invalid"
 			}
 		}

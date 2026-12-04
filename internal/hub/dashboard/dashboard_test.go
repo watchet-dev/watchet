@@ -22,7 +22,7 @@ func (keys) Start(context.Context) error { return nil }
 func (keys) Stop(context.Context) error  { return nil }
 func (keys) Register(a *app.App, _ *httpx.Router) error {
 	return errors.Join(
-		a.Dashboard.Register("sites", func(context.Context, string) (any, error) { return map[string]int{"up": 3}, nil }),
+		a.Dashboard.Register("fixtures", func(context.Context, string) (any, error) { return map[string]int{"up": 3}, nil }),
 		a.Dashboard.Register("broken", func(context.Context, string) (any, error) { return nil, errors.New("fixture failure") }),
 		a.Dashboard.Register("slow", func(ctx context.Context, _ string) (any, error) { <-ctx.Done(); return "late", nil }),
 	)
@@ -60,7 +60,7 @@ type summary struct {
 		AllowPrivateTargets bool           `json:"allow_private_targets"`
 		Limits              map[string]int `json:"limits"`
 	} `json:"workspace"`
-	Sites  map[string]int `json:"sites"`
+	Sites  map[string]int `json:"fixtures"`
 	Broken *string        `json:"broken"`
 	Slow   *string        `json:"slow"`
 }

@@ -40,6 +40,21 @@ type logBuffer struct {
 	b  bytes.Buffer
 }
 
+// fixtureWriter translates fake-clock deadlines for the test server's real socket.
+type fixtureWriter struct {
+	http.ResponseWriter
+	clock *clock.Fake
+}
+
+func (w fixtureWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+func (w fixtureWriter) SetWriteDeadline(deadline time.Time) error {
+	if !deadline.IsZero() {
+		deadline = clock.Real().Now().Add(deadline.Sub(w.clock.Now()))
+	}
+	return http.NewResponseController(w.ResponseWriter).SetWriteDeadline(deadline)
+}
+
 func (l *logBuffer) Write(p []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -77,7 +92,7 @@ func New(t *testing.T, opts ...Option) *Hub {
 		h.appMu.RLock()
 		router := h.app.Router
 		h.appMu.RUnlock()
-		router.ServeHTTP(w, r)
+		router.ServeHTTP(fixtureWriter{ResponseWriter: w, clock: h.clock}, r)
 	}))
 	t.Cleanup(func() {
 		h.server.Close()

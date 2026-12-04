@@ -26,6 +26,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/settings"
 	settingsapi "github.com/watchet-dev/watchet/internal/hub/settings/api"
 	"github.com/watchet-dev/watchet/internal/hub/sites"
+	sitesapi "github.com/watchet-dev/watchet/internal/hub/sites/api"
 	usersapi "github.com/watchet-dev/watchet/internal/hub/users/api"
 	"github.com/watchet-dev/watchet/internal/hub/webui"
 	workspacesapi "github.com/watchet-dev/watchet/internal/hub/workspaces/api"
@@ -274,6 +275,7 @@ func (operationsModule) Register(a *App, r *httpx.Router) error {
 				counts := make(map[string]uint64)
 				a.Auth.ReportLimits(counts)
 				a.reportInviteLimits(counts)
+				a.reportSiteLimits(counts)
 				return counts
 			},
 			Logins: a.Auth.LoginCounts,
@@ -353,9 +355,12 @@ type sitesModule struct{ service *sites.Service }
 
 func (*sitesModule) Name() string { return "sites" }
 
-func (m *sitesModule) Register(a *App, _ *httpx.Router) error {
+func (m *sitesModule) Register(a *App, r *httpx.Router) error {
 	m.service = a.Sites
-	return m.service.Register(a.Quota, a.Health, a.RegisterMetrics)
+	routes := &sitesapi.Routes{DB: a.DB, Access: a.Access, Sites: a.Sites, Quota: a.Quota}
+	a.reportSiteLimits = routes.ReportLimits
+	return errors.Join(m.service.Register(a.Quota, a.Health, a.RegisterMetrics), routes.Register(r, a.Clock),
+		a.Dashboard.Register("sites", a.Sites.SiteSummary), a.Dashboard.Register("ssl", a.Sites.SSLSummary))
 }
 
 func (m *sitesModule) Start(ctx context.Context) error { return m.service.Start(ctx) }

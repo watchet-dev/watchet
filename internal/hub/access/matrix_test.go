@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/access"
 	"github.com/watchet-dev/watchet/internal/hub/alerting"
 	"github.com/watchet-dev/watchet/internal/hub/app"
@@ -179,6 +180,25 @@ var matrix = []matrixRow{
 	{"DELETE /api/watchet/w/{ws}/servers/{id}", wsWriteRow(204), "server.delete"},
 	{"GET /api/watchet/w/{ws}/servers/{id}/commands", wsReadRow, ""},
 	{"POST /api/watchet/w/{ws}/servers/{id}/commands", wsWriteRow(200), ""},
+	{"GET /api/watchet/w/{ws}/sites", wsReadRow, ""},
+	{"POST /api/watchet/w/{ws}/sites", wsWriteRow(201), ""},
+	{"GET /api/watchet/w/{ws}/sites/{id}", wsReadRow, ""},
+	{"PATCH /api/watchet/w/{ws}/sites/{id}", wsWriteRow(200), ""},
+	{"DELETE /api/watchet/w/{ws}/sites/{id}", wsWriteRow(204), ""},
+	{"POST /api/watchet/w/{ws}/sites/{id}/pause", wsWriteRow(200), ""},
+	{"POST /api/watchet/w/{ws}/sites/{id}/resume", wsWriteRow(200), ""},
+	{"POST /api/watchet/w/{ws}/sites/{id}/check-now", wsWriteRow(200), ""},
+	{"POST /api/watchet/w/{ws}/sites/test", wsWriteRow(200), ""},
+	{"GET /api/watchet/w/{ws}/sites/{id}/checks", wsReadRow, ""},
+	{"GET /api/watchet/w/{ws}/sites/{id}/uptime", wsReadRow, ""},
+	{"GET /api/watchet/w/{ws}/sites/{id}/latency", wsReadRow, ""},
+	{"GET /api/watchet/w/{ws}/sites/sparklines", wsReadRow, ""},
+	{"GET /api/watchet/w/{ws}/ssl", wsReadRow, ""},
+	{"POST /api/watchet/w/{ws}/ssl", wsWriteRow(201), ""},
+	{"GET /api/watchet/w/{ws}/ssl/{id}", wsReadRow, ""},
+	{"PATCH /api/watchet/w/{ws}/ssl/{id}", wsWriteRow(200), ""},
+	{"DELETE /api/watchet/w/{ws}/ssl/{id}", wsWriteRow(204), ""},
+	{"POST /api/watchet/w/{ws}/ssl/{id}/check-now", wsWriteRow(503), ""},
 	{"POST /api/watchet/agent/enroll", [6]int{403, 403, 403, 403, 403, 403}, ""},
 	{"GET /api/watchet/agent/ws", [6]int{401, 401, 401, 401, 401, -1}, ""},
 	{"GET /install-agent.sh", [6]int{404, 404, 404, 404, 404, 404}, ""},
@@ -216,6 +236,7 @@ type matrixFixture struct {
 	seed                 apptest.Seed
 	clients              []*apptest.Client
 	serverID, agentToken string
+	siteID, sslID        string
 }
 
 func newMatrixFixture(t *testing.T, pattern string) matrixFixture {
@@ -226,7 +247,11 @@ func newMatrixFixture(t *testing.T, pattern string) matrixFixture {
 	if serverMatrixRoute(pattern) {
 		env["WATCHET_MACHINE_URL"] = "https://machine.test"
 	}
-	h := apptest.New(t, apptest.WithAdmin(), apptest.WithAgents(), apptest.WithModules(new(matrixProbes)), apptest.WithEnv(env))
+	opts := []apptest.Option{apptest.WithAdmin(), apptest.WithAgents(), apptest.WithModules(new(matrixProbes)), apptest.WithEnv(env)}
+	if strings.Contains(pattern, "/sites") {
+		opts = append(opts, apptest.WithFakeNet(true))
+	}
+	h := apptest.New(t, opts...)
 	s := h.Seed()
 	h.Exec(t, `INSERT INTO notification_channels (id, workspace_id, name, type, config, created, updated) VALUES
 		('mx-ch-w', ?, 'Channel', 'telegram', 'sealed', 0, 0), ('mx-ch-h', NULL, 'Channel', 'telegram', 'sealed', 0, 0)`, s.W.ID)
@@ -236,7 +261,22 @@ func newMatrixFixture(t *testing.T, pattern string) matrixFixture {
 		started_ms, last_seen_ms, created, updated) VALUES
 		('mx-inc-w', ?, 'matrix', 'fixture', 'matrix_down', 'warning', 'open', 'mx-w', '/w/fixture', 0, 0, 0, 0),
 		('mx-inc-h', NULL, 'hub', 'hub', 'hub_health', 'critical', 'open', 'mx-h', '/admin/system', 0, 0, 0, 0)`, s.W.ID)
-	return matrixFixture{t: t, h: h, seed: s, clients: []*apptest.Client{h.Anon(), s.Other, s.Obs, s.Dev, s.Adm, s.Mach}}
+	f := matrixFixture{t: t, h: h, seed: s, clients: []*apptest.Client{h.Anon(), s.Other, s.Obs, s.Dev, s.Adm, s.Mach}}
+	if strings.Contains(pattern, "/sites") {
+		r := s.Dev.Do("POST", matrixAPI+"/w/"+s.W.Slug+"/sites", map[string]string{"url": "http://localhost/"})
+		f.want(r, 201, "")
+		var item struct{ ID string }
+		r.Decode(&item)
+		f.siteID = item.ID
+	}
+	if strings.Contains(pattern, "/ssl") {
+		r := s.Dev.Do("POST", matrixAPI+"/w/"+s.W.Slug+"/ssl", map[string]string{"host": "fixture.test"})
+		f.want(r, 201, "")
+		var item struct{ ID string }
+		r.Decode(&item)
+		f.sslID = item.ID
+	}
+	return f
 }
 
 func serverMatrixRoute(pattern string) bool {
@@ -319,6 +359,28 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 	email := "test-" + strconv.Itoa(actor) + "@test.local"
 	id, target := w.ID, w.ID
 	var body any
+	switch row.pattern {
+	case "POST /api/watchet/w/{ws}/sites", "POST /api/watchet/w/{ws}/sites/test":
+		body = map[string]string{"url": "http://localhost/"}
+	case "POST /api/watchet/w/{ws}/ssl":
+		body = map[string]string{"host": "another.test"}
+	case "PATCH /api/watchet/w/{ws}/sites/{id}":
+		body = map[string]string{"name": "Renamed"}
+	case "PATCH /api/watchet/w/{ws}/ssl/{id}":
+		body = map[string]bool{"enabled": false}
+	}
+	if strings.Contains(row.pattern, "/sites") {
+		id = f.siteID
+	}
+	if strings.Contains(row.pattern, "/ssl") {
+		id = f.sslID
+	}
+	if strings.HasSuffix(path, "/sparklines") {
+		path += "?ids=" + id
+	}
+	if strings.HasSuffix(path, "/latency") {
+		path += "?range=1h"
+	}
 	switch row.pattern {
 	case "POST /api/watchet/agent/enroll":
 		body = map[string]string{"code": "invalid", "hostname": "matrix"}
@@ -451,7 +513,7 @@ func (f matrixFixture) exercise(row matrixRow, state string) {
 				want, code = 404, "not_found"
 			case state == "deleted" && actor == 4 && req.method != "GET" && want < 300:
 				want, code = 409, "workspace_deleted"
-			case state == "suspended" && actor == 3 && req.method != "GET" && want < 300:
+			case state == "suspended" && actor == 3 && req.method != "GET" && (want < 300 || strings.Contains(req.path, "/ssl/") && want == 503):
 				want, code = 409, "workspace_suspended"
 			}
 			var opts []apptest.ReqOption
@@ -461,7 +523,7 @@ func (f matrixFixture) exercise(row matrixRow, state string) {
 			if actor == 5 && f.agentToken != "" {
 				opts = append(opts, apptest.Header("Authorization", "Bearer "+f.agentToken))
 			}
-			got := client.Do(req.method, req.path, req.body, opts...)
+			got := f.call(client, req, opts...)
 			if want == -1 && got.Status() >= 400 && got.Status() < 500 && got.Status() != 401 && got.Status() != 403 {
 				return
 			}
@@ -470,6 +532,28 @@ func (f matrixFixture) exercise(row matrixRow, state string) {
 			}
 		})
 	}
+}
+
+func (f matrixFixture) call(client *apptest.Client, req matrixRequest, opts ...apptest.ReqOption) *apptest.Response {
+	if !strings.Contains(req.path, "/sites/") || !strings.HasSuffix(req.path, "/check-now") && !strings.HasSuffix(req.path, "/test") {
+		return client.Do(req.method, req.path, req.body, opts...)
+	}
+	stop, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		ticker := clock.Real().NewTicker(20 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-ticker.C():
+				f.h.Clock().Advance(250 * time.Millisecond)
+			}
+		}
+	}()
+	defer func() { close(stop); <-done }()
+	return client.Do(req.method, req.path, req.body, opts...)
 }
 
 func TestS0_MAT_2_SuspendedMatrix(t *testing.T) { workspaceStateMatrix(t, "suspend", "suspended") }

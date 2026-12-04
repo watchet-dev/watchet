@@ -128,6 +128,17 @@ func (s *Scheduler) Remove(key Key, rev int64) {
 	_ = s.send(context.Background(), func(q *runQueue) { q.remove(key, rev) })
 }
 
+// Apply sets or removes a committed plan. A plan without an interval is retired.
+func (s *Scheduler) Apply(ctx context.Context, it Item) {
+	_ = s.send(ctx, func(q *runQueue) {
+		if it.Interval > 0 {
+			q.upsert(it)
+		} else {
+			q.remove(it.Key, it.Rev)
+		}
+	})
+}
+
 // After schedules a one-off run with optional run metadata.
 func (s *Scheduler) After(key Key, delay time.Duration, trigger Trigger, token any) {
 	_ = s.send(context.Background(), func(q *runQueue) { q.after(key, delay, trigger, token) })

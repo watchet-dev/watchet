@@ -10,6 +10,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/quota"
+	"github.com/watchet-dev/watchet/internal/hub/ratelimit"
 	"github.com/watchet-dev/watchet/internal/hub/sites"
 )
 
@@ -24,10 +25,11 @@ type Routes struct {
 	Access *access.Service
 	Sites  *sites.Service
 	Quota  *quota.Service
+	limits map[string]*ratelimit.Limiter
 }
 
-// RegisterWrites declares the workspace actions and mutation routes.
-func (a Routes) RegisterWrites(r *httpx.Router) error {
+// registerWrites declares the workspace actions and mutation routes.
+func (a Routes) registerWrites(r *httpx.Router) error {
 	for _, action := range []access.Action{
 		{Name: "site.list", Policy: access.Member, Workspace: true},
 		{Name: "ssl.list", Policy: access.Member, Workspace: true},
@@ -62,7 +64,7 @@ func (a Routes) createSite(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return nil, err
 		}
-		return a.Sites.ViewSite(site)
+		return a.Sites.ViewSite(ctx, tx, ws, site)
 	})
 }
 
@@ -76,7 +78,7 @@ func (a Routes) patchSite(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return nil, err
 		}
-		return a.Sites.ViewSite(site)
+		return a.Sites.ViewSite(ctx, tx, ws, site)
 	})
 }
 
@@ -100,7 +102,7 @@ func (a Routes) setPaused(w http.ResponseWriter, r *http.Request, pause bool) er
 		if err != nil {
 			return nil, err
 		}
-		return a.Sites.ViewSite(site)
+		return a.Sites.ViewSite(ctx, tx, ws, site)
 	})
 }
 
