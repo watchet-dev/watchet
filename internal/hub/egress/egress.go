@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
@@ -29,7 +28,8 @@ type Service struct {
 	hubDialer  *net.Dialer
 	hub        *http.Client
 	mu         sync.Mutex
-	workspaces map[string]*http.Client
+	workspaces map[string]*workspaceClients
+	testHooks  atomic.Pointer[resolverOverrides]
 	refreshMu  sync.Mutex
 	addresses  atomic.Pointer[addressSnapshot]
 }
@@ -54,7 +54,7 @@ func newService(policy func(context.Context, string) (bool, error), origins func
 	}
 	s := &Service{
 		policy: policy, origins: origins, resolver: net.DefaultResolver, interfaces: net.InterfaceAddrs,
-		workspaces: make(map[string]*http.Client),
+		workspaces: make(map[string]*workspaceClients),
 	}
 	for _, opt := range opts {
 		opt(s)
@@ -76,56 +76,7 @@ func (s *Service) Hub() *http.Client { return s.hub }
 
 // HubDialContext opens a TCP connection to a hub-configured destination.
 func (s *Service) HubDialContext(ctx context.Context, network, address string) (net.Conn, error) {
-	return s.hubDialer.DialContext(ctx, network, address)
-}
-
-// Workspace returns the client for the current policy of a workspace.
-func (s *Service) Workspace(ctx context.Context, workspaceID string) (*http.Client, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if client := s.workspaces[workspaceID]; client != nil {
-		return client, nil
-	}
-	allowPrivate, err := s.policy(ctx, workspaceID)
-	if err != nil {
-		return nil, err
-	}
-	transport := &workspaceTransport{allowPrivate: allowPrivate}
-	dialer := s.Dialer(Policy{AllowPrivate: allowPrivate})
-	control := dialer.Control
-	dialer.Control = func(network, address string, conn syscall.RawConn) error {
-		// A request may pass RoundTrip's check and still be resolving when the policy changes.
-		if transport.retired.Load() {
-			return ErrNotAllowed
-		}
-		return control(network, address, conn)
-	}
-	client := s.makeClient(dialer)
-	transport.Transport = client.Transport.(*http.Transport)
-	client.Transport = transport
-	s.workspaces[workspaceID] = client
-	return client, nil
-}
-
-// Invalidate retires the transport cached under the previous workspace policy.
-func (s *Service) Invalidate(workspaceID string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if client := s.workspaces[workspaceID]; client != nil {
-		client.Transport.(*workspaceTransport).retire()
-		delete(s.workspaces, workspaceID)
-	}
-}
-
-// CloseIdleConnections releases idle sockets as the app shuts down.
-func (s *Service) CloseIdleConnections() {
-	s.hub.CloseIdleConnections()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for id, client := range s.workspaces {
-		client.Transport.(*workspaceTransport).retire()
-		delete(s.workspaces, id)
-	}
+	return s.dial(ctx, s.hubDialer, network, address)
 }
 
 func (s *Service) newDialer() *net.Dialer {
@@ -134,8 +85,11 @@ func (s *Service) newDialer() *net.Dialer {
 
 func (s *Service) makeClient(dialer *net.Dialer) *http.Client {
 	transport := &http.Transport{
-		DialContext: dialer.DialContext, TLSHandshakeTimeout: 5 * time.Second,
-		ForceAttemptHTTP2: true, MaxIdleConns: 100, IdleConnTimeout: 90 * time.Second,
+		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+			return s.dial(ctx, dialer, network, address)
+		},
+		TLSHandshakeTimeout: 5 * time.Second,
+		ForceAttemptHTTP2:   true, MaxIdleConns: 100, IdleConnTimeout: 90 * time.Second,
 		ExpectContinueTimeout: time.Second,
 	}
 	return &http.Client{Transport: transport, CheckRedirect: func(_ *http.Request, via []*http.Request) error {
@@ -144,29 +98,4 @@ func (s *Service) makeClient(dialer *net.Dialer) *http.Client {
 		}
 		return nil
 	}}
-}
-
-type workspaceTransport struct {
-	*http.Transport
-	allowPrivate bool
-	retired      atomic.Bool
-}
-
-func (t *workspaceTransport) retire() {
-	t.retired.Store(true)
-	t.CloseIdleConnections()
-}
-
-func (t *workspaceTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	if t.retired.Load() {
-		return nil, ErrNotAllowed
-	}
-	resp, err := t.Transport.RoundTrip(req)
-	if t.retired.Load() {
-		t.CloseIdleConnections()
-	}
-	if errors.Is(err, ErrNotAllowed) {
-		return nil, ErrNotAllowed
-	}
-	return resp, err
 }

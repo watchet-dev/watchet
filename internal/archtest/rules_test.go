@@ -100,6 +100,10 @@ func inspectFile(file string, source *ast.File, report func(string, token.Pos, s
 		return "", ""
 	}
 	check := func(pkg, name string, pos token.Pos) {
+		if sitesOutboundScope(file) && (pkg == "net/http" && (name == "Get" || name == "DefaultClient") ||
+			pkg == "net" && name == "Dial" || pkg == "crypto/tls" && name == "Dial") {
+			report("S2-ARCH-1", pos, pkg+"."+name)
+		}
 		if rule := restricted(file, pkg, name); rule != "" {
 			report(rule, pos, pkg+"."+name)
 		}
@@ -135,6 +139,10 @@ func inspectFile(file string, source *ast.File, report func(string, token.Pos, s
 			}
 		case *ast.CompositeLit:
 			pkg, name := names(n.Type)
+			if sitesOutboundScope(file) && (pkg == "net/http" && (name == "Client" || name == "Transport") ||
+				pkg == "net" && name == "Dialer") {
+				report("S2-ARCH-1", n.Pos(), pkg+"."+name)
+			}
 			if pkg == "net/http" && name == "Client" && !outboundAllowed(file) {
 				report("S0-ARCH-7", n.Pos(), "http.Client literal")
 			}
@@ -369,6 +377,11 @@ func inspectWorkflow(body string) []string {
 }
 
 var siteTableSQL = regexp.MustCompile("(?i)\\b(?:from|join|into|update|table)\\s+[`\"\\[]?(?:sites|site_state|site_status_log|site_checks|site_checks_1h|ssl_targets|ssl_target_sites)\\b")
+
+func sitesOutboundScope(file string) bool {
+	return within(file, "internal/hub/sites") || within(file, "internal/hub/alerting") ||
+		within(file, "internal/hub/notify") || within(file, "internal/hub/netcheck")
+}
 
 func sitesImportAllowed(file, imported string) bool {
 	const hub = "github.com/watchet-dev/watchet/internal/hub/"

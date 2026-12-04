@@ -60,6 +60,9 @@ func (a *Routes) metrics(w http.ResponseWriter, _ *http.Request) error {
 		diskLow = 1
 	}
 	sample("disk_low", diskLow)
+	for _, write := range a.Extra {
+		write(&report)
+	}
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4")
 	_, err := w.Write([]byte(report.String()))
 	return err

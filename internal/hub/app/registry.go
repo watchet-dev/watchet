@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"sync"
 	"time"
@@ -239,6 +240,11 @@ func (operationsModule) Register(a *App, r *httpx.Router) error {
 	publicLocked, machineLocked := locked("WATCHET_PUBLIC_URL"), locked("WATCHET_MACHINE_URL")
 	routes := settingsapi.Routes{
 		DB: a.DB, Access: a.Access, Clock: a.Clock, Keys: a.Keys, Jobs: a.Jobs, Router: r,
+		Extra: []func(io.Writer){func(w io.Writer) {
+			for _, write := range a.Metrics {
+				write(w)
+			}
+		}},
 		Options: settingsapi.Options{
 			Started: a.Started, DataDir: a.Config.DataDir, Config: a.systemConfig,
 			PublicLocked: publicLocked, MachineLocked: machineLocked,

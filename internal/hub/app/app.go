@@ -42,6 +42,7 @@ import (
 
 // App holds the hub's shared services.
 type App struct {
+	Metrics     []func(io.Writer)
 	Config      Config
 	Clock       clock.Clock
 	Log         *slog.Logger
@@ -415,3 +416,12 @@ func (a *App) origins() (public, machine string) {
 }
 
 type origins struct{ public, machine string }
+
+// RegisterMetrics appends a metric writer before module registration freezes.
+func (a *App) RegisterMetrics(write func(io.Writer)) error {
+	if write == nil || a.Router.Frozen() {
+		return errors.New("invalid metrics registration")
+	}
+	a.Metrics = append(a.Metrics, write)
+	return nil
+}

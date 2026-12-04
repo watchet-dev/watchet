@@ -25,6 +25,7 @@ IMPLEMENTED := $(IMPLEMENTED),S1-AGT-1,S1-AGT-2,S1-AGT-3,S1-AGT-4,S1-AGT-5,S1-AG
 IMPLEMENTED := $(IMPLEMENTED),S1-AGT-9,S1-AGT-10,S1-AGT-11,S1-AGT-12,S1-AGT-13,S1-AGT-14,S1-CMD-8
 IMPLEMENTED := $(IMPLEMENTED),S1-AGT-15,S1-INS-,S1-WIRE-4,S1-WIRE-5
 IMPLEMENTED := $(IMPLEMENTED),S2-DB-,S2-WIRE-2,S2-4
+IMPLEMENTED := $(IMPLEMENTED),S2-EGR-1,S2-EGR-3,S2-EGR-4,S2-ARCH-1
 PREFIX ?=
 VERIFYING ?= 0
 TAGGED_RESULTS = $(sort $(wildcard dist/test-*.json))
@@ -110,7 +111,7 @@ build-sitestest-hub:
 
 test-sites:
 	mkdir -p dist
-	$(call tagged_test,egresstest,./internal/hub/sites/...)
+	$(call tagged_test,egresstest,./internal/hub/egress/... ./internal/hub/sites/...)
 
 test-agents: agents
 	$(call tagged_test,agents,./internal/hub/agentdist)

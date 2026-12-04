@@ -2,6 +2,7 @@
 package api
 
 import (
+	"io"
 	"sync"
 
 	"github.com/watchet-dev/watchet/internal/clock"
@@ -21,6 +22,7 @@ type Routes struct {
 	Keys    *secrets.Keyring
 	Router  *httpx.Router
 	Options Options
+	Extra   []func(io.Writer)
 	patchMu sync.Mutex
 	usageMu sync.Mutex
 	usage   usageCache

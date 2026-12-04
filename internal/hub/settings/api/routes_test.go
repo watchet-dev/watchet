@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"os"
@@ -275,5 +276,29 @@ func TestS0_JOB_6_sessionBoundaries(t *testing.T) {
 	got := h.Read(t, "SELECT id FROM sessions WHERE length(id)<26 ORDER BY id")
 	if len(got) != 4 || got[0]["id"] != "active" || got[1]["id"] != "expired-at" || got[2]["id"] != "idle-only" || got[3]["id"] != "revoked-at" {
 		t.Fatalf("unexpected retained sessions %v", got)
+	}
+}
+
+type metricsFixture struct{}
+
+func (metricsFixture) Name() string { return "metrics_fixture" }
+
+func (metricsFixture) Register(a *app.App, _ *httpx.Router) error {
+	return a.RegisterMetrics(func(w io.Writer) {
+		_, _ = io.WriteString(w, "watchet_test_metric 42\n")
+	})
+}
+
+func (metricsFixture) Start(context.Context) error { return nil }
+func (metricsFixture) Stop(context.Context) error  { return nil }
+
+func TestS2_OBS_1_AdditionalMetrics(t *testing.T) {
+	const token = "known-fixture-metrics-token-at-least-32"
+	h := apptest.New(t, apptest.WithModules(metricsFixture{}), apptest.WithEnv(map[string]string{"WATCHET_METRICS_TOKEN": token}))
+	r := h.Anon().Do("GET", metricsPath, nil, apptest.Header("Authorization", "Bearer "+token))
+	expect(t, r, 200, "")
+	body := string(r.Body())
+	if !strings.Contains(body, "watchet_disk_low ") || !strings.HasSuffix(body, "watchet_test_metric 42\n") {
+		t.Fatal("extra metrics did not follow the built-in metrics")
 	}
 }

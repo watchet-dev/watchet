@@ -28,7 +28,7 @@ func (s *Service) Dialer(policy Policy) *net.Dialer {
 	dialer := s.newDialer()
 	dialer.Control = func(_, address string, _ syscall.RawConn) error {
 		addrPort, err := netip.ParseAddrPort(address)
-		if err != nil || !s.allows(addrPort.Addr().Unmap().WithZone(""), policy) {
+		if err != nil || !s.Allows(addrPort.Addr(), policy) {
 			return ErrNotAllowed
 		}
 		return nil
@@ -36,8 +36,14 @@ func (s *Service) Dialer(policy Policy) *net.Dialer {
 	return dialer
 }
 
-func (s *Service) allows(ip netip.Addr, policy Policy) bool {
-	if ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() || ip.IsMulticast() ||
+// Allows checks a single address against the workspace dial policy.
+func (s *Service) Allows(ip netip.Addr, policy Policy) bool {
+	ip = ip.Unmap().WithZone("")
+	if ip.IsLoopback() {
+		hooks := s.testHooks.Load()
+		return hooks != nil && hooks.loopback && policy.AllowPrivate
+	}
+	if !ip.IsValid() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() || ip.IsMulticast() ||
 		ip == broadcast || ip == metadata || anyNetwork.Contains(ip) {
 		return false
 	}
@@ -79,7 +85,7 @@ func (s *Service) RefreshAddresses(ctx context.Context) error {
 
 // OriginsChanged runs right after the hub's public or machine URL changed. It retires the restricted transports
 // at once, so no pooled connection to an address that just became the hub's own is reused, and refreshes the
-// address set in the background. Until that refresh finishes, restricted dials are refused (see allows).
+// address set in the background. Until that refresh finishes, restricted dials are refused (see Allows).
 func (s *Service) OriginsChanged(warn func(error)) {
 	s.mu.Lock()
 	s.retireRestrictedLocked()
@@ -94,11 +100,9 @@ func (s *Service) OriginsChanged(warn func(error)) {
 }
 
 func (s *Service) retireRestrictedLocked() {
-	for id, client := range s.workspaces {
-		transport := client.Transport.(*workspaceTransport)
-		if !transport.allowPrivate {
-			transport.retire()
-			delete(s.workspaces, id)
+	for id, clients := range s.workspaces {
+		if !clients.policy.AllowPrivate {
+			s.retireWorkspaceLocked(id)
 		}
 	}
 }
@@ -135,7 +139,7 @@ func (s *Service) hubAddresses(ctx context.Context, public, machine string) (map
 			continue
 		}
 		seen[host] = true
-		resolved, err := s.resolver.LookupNetIP(ctx, "ip", host)
+		resolved, err := s.lookupHost(ctx, host)
 		if err != nil {
 			return nil, errors.New("egress: could not resolve hub origin")
 		}
