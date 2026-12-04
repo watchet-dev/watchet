@@ -70,6 +70,9 @@ func inspectFile(file string, source *ast.File, report func(string, token.Pos, s
 		if !stage1ImportAllowed(path.Dir(file), pkg) {
 			report("S1-WIRE-2", spec.Pos(), pkg)
 		}
+		if !sitesImportAllowed(file, pkg) {
+			report("S2-WIRE-2", spec.Pos(), pkg)
+		}
 		if !agentLinkImportAllowed(file, pkg) {
 			report("S1-WIRE-5", spec.Pos(), pkg)
 		}
@@ -138,6 +141,9 @@ func inspectFile(file string, source *ast.File, report func(string, token.Pos, s
 		case *ast.BasicLit:
 			if n.Kind == token.STRING {
 				s, _ := strconv.Unquote(n.Value)
+				if !within(file, "internal/hub/sites") && siteTableSQL.MatchString(s) {
+					report("S2-DB-4", n.Pos(), "sites SQL outside its owning package")
+				}
 				if !stage1AlertTablesAllowed(file) && alertTableSQL.MatchString(s) {
 					report("S1-DB-4", n.Pos(), "incident or notification SQL outside its owning packages")
 				}
@@ -360,4 +366,23 @@ func inspectWorkflow(body string) []string {
 		problems = append(problems, "1: missing default contents: read permission")
 	}
 	return problems
+}
+
+var siteTableSQL = regexp.MustCompile("(?i)\\b(?:from|join|into|update|table)\\s+[`\"\\[]?(?:sites|site_state|site_status_log|site_checks|site_checks_1h|ssl_targets|ssl_target_sites)\\b")
+
+func sitesImportAllowed(file, imported string) bool {
+	const hub = "github.com/watchet-dev/watchet/internal/hub/"
+	const sites = "internal/hub/sites"
+	switch {
+	case within(file, sites+"/probe"):
+		return !strings.HasPrefix(imported, hub) || imported == hub+"egress"
+	case within(file, sites+"/schedule"):
+		return !strings.HasPrefix(imported, hub)
+	case path.Dir(file) == sites:
+		return imported != hub+"sites/api"
+	case !within(file, sites):
+		return imported != hub+"sites/probe" && imported != hub+"sites/schedule"
+	default:
+		return true
+	}
 }

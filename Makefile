@@ -24,6 +24,7 @@ IMPLEMENTED := $(IMPLEMENTED),S1-SRV-,S1-GW-,S1-CMD-1,S1-CMD-2,S1-CMD-3,S1-CMD-4
 IMPLEMENTED := $(IMPLEMENTED),S1-AGT-1,S1-AGT-2,S1-AGT-3,S1-AGT-4,S1-AGT-5,S1-AGT-6,S1-AGT-7,S1-AGT-8
 IMPLEMENTED := $(IMPLEMENTED),S1-AGT-9,S1-AGT-10,S1-AGT-11,S1-AGT-12,S1-AGT-13,S1-AGT-14,S1-CMD-8
 IMPLEMENTED := $(IMPLEMENTED),S1-AGT-15,S1-INS-,S1-WIRE-4,S1-WIRE-5
+IMPLEMENTED := $(IMPLEMENTED),S2-DB-,S2-WIRE-2,S2-4
 PREFIX ?=
 VERIFYING ?= 0
 TAGGED_RESULTS = $(sort $(wildcard dist/test-*.json))
@@ -41,7 +42,7 @@ build:
 	mkdir -p dist
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet ./cmd/hub
 
-test:
+test: test-sites
 	mkdir -p dist
 	@$(GO) test $(if $(filter-out 0,$(RACE)),-race) -shuffle=on -count=1 -coverpkg=./internal/... -coverprofile=dist/coverage.out -json ./... >dist/test.json || { cat dist/test.json; exit 1; }
 	@awk '/"Action":"(pass|fail)"/ && !/"Test":/ {print}' dist/test.json
@@ -102,6 +103,15 @@ build-failmigration:
 	mkdir -p dist
 	CGO_ENABLED=0 $(GO) build -tags failmigration -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet-failmigration ./cmd/hub
 
+.PHONY: test-sites build-sitestest-hub
+build-sitestest-hub:
+	mkdir -p dist
+	CGO_ENABLED=0 $(GO) build -tags egresstest,alerttest -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet-sitestest ./cmd/hub
+
+test-sites:
+	mkdir -p dist
+	$(call tagged_test,egresstest,./internal/hub/sites/...)
+
 test-agents: agents
 	$(call tagged_test,agents,./internal/hub/agentdist)
 
@@ -118,7 +128,7 @@ build-agenttest-hub: agents
 	mkdir -p dist
 	CGO_ENABLED=0 $(GO) build -tags agents,agenttest -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet-agenttest ./cmd/hub
 
-itest: build build-agent-hub build-failmigration build-alerttest-hub build-agenttest-agent build-agenttest-hub
+itest: build build-agent-hub build-failmigration build-alerttest-hub build-agenttest-agent build-agenttest-hub build-sitestest-hub
 	$(call tagged_test,itest,./test/acceptance,$(ITEST_FLAGS))
 
 memtest: build build-agent-hub

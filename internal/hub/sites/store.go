@@ -1,0 +1,245 @@
+// Package sites manages HTTP monitors and certificate targets.
+package sites
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+
+	"github.com/watchet-dev/watchet/internal/hub/db"
+)
+
+// Site combines monitor configuration with its persisted check state.
+// Site combines monitor configuration with its persisted check state.
+type Site struct {
+	ID, Name, URL, Method, Body       string
+	headerEnvelope                    string
+	Tags                              []string
+	IntervalS, TimeoutMS              int
+	ExpectedStatus                    string
+	Keyword, KeywordMode              string
+	FollowRedirects, InsecureTLS      bool
+	FailThreshold, LatencyThresholdMS int
+	CheckSSL, Paused                  bool
+	MutedUntilMS                      *int64
+	SSLTargetID                       *string
+	ConfigRev, Created, Updated       int64
+	State
+}
+
+// State is the last committed observation and transition state of a site.
+// State is the last committed observation and transition state of a site.
+type State struct {
+	Status                            string
+	StatusSinceMS                     int64
+	ConsecutiveFails, ConsecutiveSlow int
+	LastCheckMS, LastLatencyMS        *int64
+	LastOK                            *bool
+	LastStatusCode                    *int
+	LastError                         string
+	LastCountedMS                     *int64
+}
+
+// SSLTarget holds the settings and last observation for a TLS origin.
+// SSLTarget holds the settings and last observation for a TLS origin.
+type SSLTarget struct {
+	ID, Host                       string
+	Port                           int
+	Enabled, AutoCreated           bool
+	Rev, Created, Updated          int64
+	MutedUntilMS                   *int64
+	ConsecutiveConnFails           int
+	Issuer, Subject, Serial, Error string
+	SANs                           []string
+	NotBeforeMS, NotAfterMS        *int64
+	ChainValid, HostnameOK         *bool
+	LastCheckedMS, LastOKMS        *int64
+}
+
+// Check is a single stored HTTP observation.
+// Check is a single stored HTTP observation.
+type Check struct {
+	TSMS, LatencyMS                int64
+	Trigger, IntervalS, StatusCode int
+	OK                             bool
+	Error                          string
+}
+
+// StatusRow marks the start of a site status.
+// StatusRow marks the start of a site status.
+type StatusRow struct {
+	TSMS   int64
+	Status string
+}
+
+// Hour is the persisted summary of a site's checks and status durations.
+type Hour struct {
+	TS                       int64
+	Checks, Fails            int
+	AvgMS, P95MS, MaxMS      int64
+	DownS, PausedS, UnknownS int64
+}
+
+func insertSite(ctx context.Context, tx *db.Tx, ws string, s Site) error {
+	tags, err := json.Marshal(append([]string{}, s.Tags...))
+	if err != nil {
+		return err
+	}
+	now := tx.Now().UnixMilli()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO sites (id,workspace_id,name,url,method,body,headers,tags,interval_s,
+ timeout_ms,expected_status,keyword,keyword_mode,follow_redirects,tls_skip_verify,fail_threshold,latency_threshold_ms,
+ check_ssl,muted_until_ms,created,updated) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		s.ID, ws, s.Name, s.URL, s.Method, s.Body, s.headerEnvelope, string(tags), s.IntervalS, s.TimeoutMS,
+		s.ExpectedStatus, s.Keyword, s.KeywordMode, s.FollowRedirects, s.InsecureTLS, s.FailThreshold,
+		s.LatencyThresholdMS, s.CheckSSL, s.MutedUntilMS, now, now); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO site_state (site_id,status,status_since_ms)
+ SELECT id,'unknown',? FROM sites WHERE workspace_id=? AND id=?`, now, ws, s.ID); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO site_status_log (site_id,ts_ms,status)
+ SELECT id,?,'unknown' FROM sites WHERE workspace_id=? AND id=?`, now, ws, s.ID)
+	return err
+}
+
+const siteSelect = `SELECT s.id,s.name,s.url,s.method,s.body,s.headers,s.tags,s.interval_s,s.timeout_ms,
+ s.expected_status,s.keyword,s.keyword_mode,s.follow_redirects,s.tls_skip_verify,s.fail_threshold,
+ s.latency_threshold_ms,s.check_ssl,s.paused,s.muted_until_ms,l.ssl_target_id,s.config_rev,s.created,s.updated,
+ st.status,st.status_since_ms,st.consecutive_fails,st.consecutive_slow,st.last_check_ms,st.last_latency_ms,
+ st.last_ok,st.last_status_code,st.last_error,st.last_counted_ms
+ FROM sites s JOIN site_state st ON st.site_id=s.id
+ LEFT JOIN ssl_target_sites l ON l.site_id=s.id
+ WHERE s.workspace_id=?`
+
+func readSite(ctx context.Context, q db.Querier, ws, id string) (Site, error) {
+	return scanSite(q.QueryRowContext(ctx, siteSelect+" AND s.id=?", ws, id))
+}
+
+type scanner interface{ Scan(...any) error }
+
+func scanSite(row scanner) (s Site, err error) {
+	var tags string
+	err = row.Scan(&s.ID, &s.Name, &s.URL, &s.Method, &s.Body, &s.headerEnvelope, &tags, &s.IntervalS,
+		&s.TimeoutMS, &s.ExpectedStatus, &s.Keyword, &s.KeywordMode, &s.FollowRedirects, &s.InsecureTLS,
+		&s.FailThreshold, &s.LatencyThresholdMS, &s.CheckSSL, &s.Paused, &s.MutedUntilMS, &s.SSLTargetID,
+		&s.ConfigRev, &s.Created, &s.Updated, &s.Status, &s.StatusSinceMS, &s.ConsecutiveFails, &s.ConsecutiveSlow,
+		&s.LastCheckMS, &s.LastLatencyMS, &s.LastOK, &s.LastStatusCode, &s.LastError, &s.LastCountedMS)
+	if err != nil {
+		return Site{}, notFound(err)
+	}
+	err = json.Unmarshal([]byte(tags), &s.Tags)
+	return s, err
+}
+
+func insertTarget(ctx context.Context, tx *db.Tx, ws string, t SSLTarget) error {
+	now := tx.Now().UnixMilli()
+	_, err := tx.ExecContext(ctx, `INSERT INTO ssl_targets
+ (id,workspace_id,host,port,enabled,auto_created,muted_until_ms,created,updated) VALUES (?,?,?,?,?,?,?,?,?)`,
+		t.ID, ws, t.Host, t.Port, t.Enabled, t.AutoCreated, t.MutedUntilMS, now, now)
+	return err
+}
+
+const targetSelect = `SELECT id,host,port,enabled,auto_created,rev,created,updated,muted_until_ms,
+ consecutive_conn_fails,issuer,subject,serial,error,sans,not_before_ms,not_after_ms,chain_valid,hostname_ok,
+ last_checked_ms,last_ok_ms FROM ssl_targets WHERE workspace_id=?`
+
+func readTarget(ctx context.Context, q db.Querier, ws, id string) (SSLTarget, error) {
+	return scanTarget(q.QueryRowContext(ctx, targetSelect+" AND id=?", ws, id))
+}
+
+func scanTarget(row scanner) (t SSLTarget, err error) {
+	var sans string
+	err = row.Scan(&t.ID, &t.Host, &t.Port, &t.Enabled, &t.AutoCreated, &t.Rev, &t.Created, &t.Updated,
+		&t.MutedUntilMS, &t.ConsecutiveConnFails, &t.Issuer, &t.Subject, &t.Serial, &t.Error, &sans,
+		&t.NotBeforeMS, &t.NotAfterMS, &t.ChainValid, &t.HostnameOK, &t.LastCheckedMS, &t.LastOKMS)
+	if err != nil {
+		return SSLTarget{}, notFound(err)
+	}
+	err = json.Unmarshal([]byte(sans), &t.SANs)
+	return t, err
+}
+
+func insertLink(ctx context.Context, tx *db.Tx, ws, targetID, siteID string) error {
+	return affected(tx.ExecContext(ctx, `INSERT INTO ssl_target_sites (ssl_target_id,site_id)
+ SELECT t.id,s.id FROM ssl_targets t JOIN sites s ON s.workspace_id=t.workspace_id
+ WHERE t.workspace_id=? AND t.id=? AND s.id=?`, ws, targetID, siteID))
+}
+
+func insertCheck(ctx context.Context, tx *db.Tx, ws, id string, row Check) error {
+	return affected(tx.ExecContext(ctx, `INSERT INTO site_checks (site_id,ts_ms,trigger,interval_s,ok,status_code,latency_ms,error)
+ SELECT id,?,?,?,?,?,?,? FROM sites WHERE workspace_id=? AND id=?`,
+		row.TSMS, row.Trigger, row.IntervalS, row.OK, row.StatusCode, row.LatencyMS, row.Error, ws, id))
+}
+
+func putHour(ctx context.Context, tx *db.Tx, ws, id string, row Hour) error {
+	return affected(tx.ExecContext(ctx, `INSERT OR REPLACE INTO site_checks_1h
+ (site_id,ts,checks,fails,avg_ms,p95_ms,max_ms,down_s,paused_s,unknown_s)
+ SELECT id,?,?,?,?,?,?,?,?,? FROM sites WHERE workspace_id=? AND id=?`,
+		row.TS, row.Checks, row.Fails, row.AvgMS, row.P95MS, row.MaxMS, row.DownS, row.PausedS, row.UnknownS, ws, id))
+}
+
+func readChecks(ctx context.Context, q db.Querier, ws, id string, from, to int64) ([]Check, error) {
+	return collect(ctx, q, `SELECT c.ts_ms,c.trigger,c.interval_s,c.ok,c.status_code,c.latency_ms,c.error
+ FROM site_checks c JOIN sites s ON s.id=c.site_id
+ WHERE s.workspace_id=? AND c.site_id=? AND c.ts_ms>=? AND c.ts_ms<? ORDER BY c.ts_ms`,
+		func(row scanner) (c Check, err error) {
+			err = row.Scan(&c.TSMS, &c.Trigger, &c.IntervalS, &c.OK, &c.StatusCode, &c.LatencyMS, &c.Error)
+			return c, err
+		}, ws, id, from, to)
+}
+
+func readStatuses(ctx context.Context, q db.Querier, ws, id string, from, to int64) ([]StatusRow, error) {
+	return collect(ctx, q, `SELECT l.ts_ms,l.status FROM site_status_log l JOIN sites s ON s.id=l.site_id
+ WHERE s.workspace_id=? AND l.site_id=? AND l.ts_ms>=? AND l.ts_ms<? ORDER BY l.ts_ms`,
+		func(row scanner) (r StatusRow, err error) {
+			err = row.Scan(&r.TSMS, &r.Status)
+			return r, err
+		}, ws, id, from, to)
+}
+
+func readHours(ctx context.Context, q db.Querier, ws, id string, from, to int64) ([]Hour, error) {
+	return collect(ctx, q, `SELECT h.ts,h.checks,h.fails,h.avg_ms,h.p95_ms,h.max_ms,h.down_s,h.paused_s,h.unknown_s
+ FROM site_checks_1h h JOIN sites s ON s.id=h.site_id
+ WHERE s.workspace_id=? AND h.site_id=? AND h.ts>=? AND h.ts<? ORDER BY h.ts`,
+		func(row scanner) (h Hour, err error) {
+			err = row.Scan(&h.TS, &h.Checks, &h.Fails, &h.AvgMS, &h.P95MS, &h.MaxMS, &h.DownS, &h.PausedS, &h.UnknownS)
+			return h, err
+		}, ws, id, from, to)
+}
+
+func collect[T any](ctx context.Context, q db.Querier, query string, scan func(scanner) (T, error), args ...any) ([]T, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []T{}
+	for rows.Next() {
+		item, err := scan(rows)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
+func affected(result sql.Result, err error) error {
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err == nil && n == 0 {
+		return db.ErrNotFound
+	}
+	return err
+}
+
+func notFound(err error) error {
+	if errors.Is(err, sql.ErrNoRows) {
+		return db.ErrNotFound
+	}
+	return err
+}

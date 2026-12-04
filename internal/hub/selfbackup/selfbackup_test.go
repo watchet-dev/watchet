@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -103,7 +104,7 @@ func TestS0_BAK_1_S0_BAK_2_S0_BAK_4_S0_BAK_5_S0_BAK_6_archive(t *testing.T) {
 	manifest, sqlite := unpack(t, path)
 	sum := sha256.Sum256(sqlite)
 	if manifest.Format != 1 || manifest.DBSHA256 != hex.EncodeToString(sum[:]) || manifest.DBSize != int64(len(sqlite)) ||
-		manifest.LastMigration != 6 || manifest.KeyID != a.Keys.ActiveID() || !slices.Contains(manifest.KeyIDs, a.Keys.ActiveID()) {
+		manifest.LastMigration != 7 || manifest.KeyID != a.Keys.ActiveID() || !slices.Contains(manifest.KeyIDs, a.Keys.ActiveID()) {
 		t.Fatalf("unexpected manifest %+v", manifest)
 	}
 	keys, err := os.ReadFile(filepath.Join(a.Config.DataDir, "encryption.key"))
@@ -416,6 +417,69 @@ func TestS0_BAK_1_concurrentSnapshot(t *testing.T) {
 		}
 		if low != high || low < 1 || low > 26 {
 			return fmt.Errorf("inconsistent snapshot counters: %d, %d", low, high)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestS2_DB_0_S2_DB_2_S2_6_RestoreSiteHeaders(t *testing.T) {
+	_, a := fixture(t)
+	ctx := t.Context()
+	const id = "site-fixture"
+	const canary = "fake-site-header-canary"
+	plain := []byte(`{"X-Canary":"` + canary + `"}`)
+	envelope, err := a.Keys.Seal("sites", "headers", id, plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.DB.Write(ctx, func(tx *db.Tx) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO workspaces(id,slug,name,created,updated)
+ VALUES ('site-fixture-ws','site-fixture','Site fixture',1,1)`); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO sites(id,workspace_id,name,url,headers,check_ssl,created,updated)
+ VALUES (?,'site-fixture-ws','Site','https://example.test',?,1,1,1)`, id, envelope)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	info, err := a.SelfBackup.Create(ctx, "cli")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(where string, data []byte) {
+		t.Helper()
+		if bytes.Contains(data, []byte(canary)) {
+			t.Errorf("plaintext header in %s", where)
+		}
+	}
+	archive := filepath.Join(a.Config.DataDir, "backups", info.Name)
+	_, image := unpack(t, archive)
+	check("backup snapshot", image)
+	for _, name := range []string{"watchet.db", "watchet.db-wal"} {
+		raw, err := os.ReadFile(filepath.Join(a.Config.DataDir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		check(name, raw)
+	}
+	dest := t.TempDir()
+	if err := os.Chmod(dest, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := selfbackup.Restore(ctx, dest, archive, a.Keys, nil, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Inspect(ctx, filepath.Join(dest, "watchet.db"), func(ctx context.Context, q db.Querier) error {
+		var restored string
+		if err := q.QueryRowContext(ctx, "SELECT headers FROM sites WHERE id=?", id).Scan(&restored); err != nil {
+			return err
+		}
+		got, err := a.Keys.Open("sites", "headers", id, restored)
+		if err != nil || !bytes.Equal(got, plain) {
+			return errors.New("restored header could not be decrypted")
 		}
 		return nil
 	}); err != nil {

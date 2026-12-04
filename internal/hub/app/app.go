@@ -280,7 +280,10 @@ func (a *App) RestoreHooks() []selfbackup.RestoreHook {
 // RegisterSecrets declares every encrypted field on a keyring. Serve, restore and the key CLI share it, so key
 // status, re-encryption and backup manifests see the same fields.
 func RegisterSecrets(keys *secrets.Keyring) error {
-	return notify.RegisterSecrets(keys)
+	if err := notify.RegisterSecrets(keys); err != nil {
+		return err
+	}
+	return keys.RegisterField("sites", "headers")
 }
 
 func (a *App) initRegistries() {
