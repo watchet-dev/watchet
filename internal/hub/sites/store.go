@@ -11,53 +11,72 @@ import (
 )
 
 // Site combines monitor configuration with its persisted check state.
-// Site combines monitor configuration with its persisted check state.
 type Site struct {
-	ID, Name, URL, Method, Body       string
-	headerEnvelope                    string
-	Tags                              []string
-	IntervalS, TimeoutMS              int
-	ExpectedStatus                    string
-	Keyword, KeywordMode              string
-	FollowRedirects, InsecureTLS      bool
-	FailThreshold, LatencyThresholdMS int
-	CheckSSL, Paused                  bool
-	MutedUntilMS                      *int64
-	SSLTargetID                       *string
-	ConfigRev, Created, Updated       int64
+	ID                 string `json:"id"`
+	Name               string `json:"name"`
+	URL                string `json:"url"`
+	Method             string `json:"method"`
+	Body               string `json:"body"`
+	headerEnvelope     string
+	Tags               []string `json:"tags"`
+	IntervalS          int      `json:"interval_s"`
+	TimeoutMS          int      `json:"timeout_ms"`
+	ExpectedStatus     string   `json:"expected_status"`
+	Keyword            string   `json:"keyword"`
+	KeywordMode        string   `json:"keyword_mode"`
+	FollowRedirects    bool     `json:"follow_redirects"`
+	InsecureTLS        bool     `json:"tls_skip_verify"`
+	FailThreshold      int      `json:"fail_threshold"`
+	LatencyThresholdMS int      `json:"latency_threshold_ms"`
+	CheckSSL           bool     `json:"check_ssl"`
+	Paused             bool     `json:"paused"`
+	MutedUntilMS       *int64   `json:"muted_until_ms"`
+	SSLTargetID        *string  `json:"ssl_target_id"`
+	ConfigRev          int64    `json:"-"`
+	Created            int64    `json:"created"`
+	Updated            int64    `json:"updated"`
 	State
 }
 
 // State is the last committed observation and transition state of a site.
-// State is the last committed observation and transition state of a site.
 type State struct {
-	Status                            string
-	StatusSinceMS                     int64
-	ConsecutiveFails, ConsecutiveSlow int
-	LastCheckMS, LastLatencyMS        *int64
-	LastOK                            *bool
-	LastStatusCode                    *int
-	LastError                         string
-	LastCountedMS                     *int64
+	Status           string `json:"status"`
+	StatusSinceMS    int64  `json:"status_since_ms"`
+	ConsecutiveFails int    `json:"-"`
+	ConsecutiveSlow  int    `json:"-"`
+	LastCheckMS      *int64 `json:"last_check_ms"`
+	LastLatencyMS    *int64 `json:"last_latency_ms"`
+	LastOK           *bool  `json:"last_ok"`
+	LastStatusCode   *int   `json:"last_status_code"`
+	LastError        string `json:"last_error"`
+	LastCountedMS    *int64 `json:"-"`
 }
 
-// SSLTarget holds the settings and last observation for a TLS origin.
 // SSLTarget holds the settings and last observation for a TLS origin.
 type SSLTarget struct {
-	ID, Host                       string
-	Port                           int
-	Enabled, AutoCreated           bool
-	Rev, Created, Updated          int64
-	MutedUntilMS                   *int64
-	ConsecutiveConnFails           int
-	Issuer, Subject, Serial, Error string
-	SANs                           []string
-	NotBeforeMS, NotAfterMS        *int64
-	ChainValid, HostnameOK         *bool
-	LastCheckedMS, LastOKMS        *int64
+	ID                   string   `json:"id"`
+	Host                 string   `json:"host"`
+	Port                 int      `json:"port"`
+	Enabled              bool     `json:"enabled"`
+	AutoCreated          bool     `json:"auto_created"`
+	Rev                  int64    `json:"-"`
+	Created              int64    `json:"created"`
+	Updated              int64    `json:"updated"`
+	MutedUntilMS         *int64   `json:"muted_until_ms"`
+	ConsecutiveConnFails int      `json:"-"`
+	Issuer               string   `json:"issuer"`
+	Subject              string   `json:"subject"`
+	Serial               string   `json:"serial"`
+	Error                string   `json:"error"`
+	SANs                 []string `json:"sans"`
+	NotBeforeMS          *int64   `json:"not_before_ms"`
+	NotAfterMS           *int64   `json:"not_after_ms"`
+	ChainValid           *bool    `json:"chain_valid"`
+	HostnameOK           *bool    `json:"hostname_ok"`
+	LastCheckedMS        *int64   `json:"last_checked_ms"`
+	LastOKMS             *int64   `json:"last_ok_ms"`
 }
 
-// Check is a single stored HTTP observation.
 // Check is a single stored HTTP observation.
 type Check struct {
 	TSMS, LatencyMS                int64
@@ -66,7 +85,6 @@ type Check struct {
 	Error                          string
 }
 
-// StatusRow marks the start of a site status.
 // StatusRow marks the start of a site status.
 type StatusRow struct {
 	TSMS   int64

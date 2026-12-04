@@ -1,0 +1,398 @@
+package sites
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/url"
+	"strconv"
+	"time"
+
+	"github.com/watchet-dev/watchet/internal/hub/access"
+	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/egress"
+	"github.com/watchet-dev/watchet/internal/hub/httpx"
+	"github.com/watchet-dev/watchet/internal/hub/quota"
+	"github.com/watchet-dev/watchet/internal/hub/sites/schedule"
+	"github.com/watchet-dev/watchet/internal/hub/workspaces"
+	"github.com/watchet-dev/watchet/internal/redact"
+)
+
+type siteMeta struct {
+	Name string `json:"name"`
+	URL  string `json:"url,omitempty"`
+}
+
+type fieldsMeta struct {
+	Fields []string `json:"fields"`
+}
+
+type targetMeta struct {
+	Host string `json:"host"`
+	Port int    `json:"port"`
+}
+
+type enabledChange struct {
+	From bool `json:"from"`
+	To   bool `json:"to"`
+}
+
+type targetPatchMeta struct {
+	fieldsMeta
+	Enabled *enabledChange `json:"enabled,omitempty"`
+}
+
+// CreateSite validates and stores a monitor, its initial state, SSL link and audit.
+func (s *Service) CreateSite(ctx context.Context, tx *db.Tx, limits *quota.Service, ws, actor string, input Fields) (Site, error) {
+	site, headers, _, err := s.checkSiteFields(ctx, tx, ws, input, Site{}, true)
+	if err != nil {
+		return Site{}, err
+	}
+	count, err := countSites(ctx, tx, ws)
+	if err != nil {
+		return Site{}, err
+	}
+	if err := limits.Check(ctx, tx, ws, "sites", count); err != nil {
+		return Site{}, err
+	}
+	site.ID = db.NewID(s.clock)
+	if err := s.sealSiteHeaders(&site, headers); err != nil {
+		return Site{}, err
+	}
+	if err := insertSite(ctx, tx, ws, site); err != nil {
+		return Site{}, err
+	}
+	if err := s.linkSite(ctx, tx, ws, site); err != nil {
+		return Site{}, err
+	}
+	u, _ := url.Parse(site.URL)
+	if err := auditConfig(ctx, tx, ws, actor, "site.create", "site", site.ID, siteMeta{Name: site.Name, URL: redact.URL(u)}); err != nil {
+		return Site{}, err
+	}
+	return s.configuredSite(ctx, tx, ws, site.ID, false)
+}
+
+// PatchSite applies a revision, updates SSL links and resets the consecutive counters.
+func (s *Service) PatchSite(ctx context.Context, tx *db.Tx, ws, actor, id string, input Fields) (Site, error) {
+	previous, err := readSite(ctx, tx, ws, id)
+	if err != nil {
+		return Site{}, err
+	}
+	site, headers, fields, err := s.checkSiteFields(ctx, tx, ws, input, previous, false)
+	if err != nil {
+		return Site{}, err
+	}
+	if input["headers"] != nil {
+		if err := s.sealSiteHeaders(&site, headers); err != nil {
+			return Site{}, err
+		}
+	}
+	urlChanged := site.URL != previous.URL
+	if urlChanged || site.CheckSSL != previous.CheckSSL {
+		if err := s.detachSite(ctx, tx, ws, previous); err != nil {
+			return Site{}, err
+		}
+		if err := s.linkSite(ctx, tx, ws, site); err != nil {
+			return Site{}, err
+		}
+	}
+	if err := updateSite(ctx, tx, ws, site); err != nil {
+		return Site{}, err
+	}
+	site.ConsecutiveFails, site.ConsecutiveSlow = 0, 0
+	if err := saveState(ctx, tx, ws, id, site.State); err != nil {
+		return Site{}, err
+	}
+	if err := auditConfig(ctx, tx, ws, actor, "site.update", "site", id, fieldsMeta{Fields: fields}); err != nil {
+		return Site{}, err
+	}
+	return s.configuredSite(ctx, tx, ws, id, urlChanged)
+}
+
+// PauseSite commits an idempotent pause or resume and its incident transition.
+func (s *Service) PauseSite(ctx context.Context, tx *db.Tx, ws, actor, id string, pause bool) (Site, error) {
+	site, err := readSite(ctx, tx, ws, id)
+	if err != nil || site.Paused == pause {
+		return site, err
+	}
+	if err := s.writer.setPaused(ctx, tx, ws, id, pause); err != nil {
+		return Site{}, err
+	}
+	action := "site.resume"
+	if pause {
+		action = "site.pause"
+	}
+	if err := auditConfig(ctx, tx, ws, actor, action, "site", id, siteMeta{Name: site.Name}); err != nil {
+		return Site{}, err
+	}
+	return s.configuredSite(ctx, tx, ws, id, false)
+}
+
+// DeleteSite resolves incidents and removes the site's rows and links.
+func (s *Service) DeleteSite(ctx context.Context, tx *db.Tx, ws, actor, id string) error {
+	site, err := readSite(ctx, tx, ws, id)
+	if err != nil {
+		return err
+	}
+	if err := s.engine.ResolveAll(ctx, tx, "site", id, "deleted"); err != nil {
+		return err
+	}
+	if err := s.detachSite(ctx, tx, ws, site); err != nil {
+		return err
+	}
+	if err := deleteSite(ctx, tx, ws, id); err != nil {
+		return err
+	}
+	u, _ := url.Parse(site.URL)
+	queueSitePlan(s, tx, site, checkScope{rev: site.ConfigRev + 1}, false)
+	return auditConfig(ctx, tx, ws, actor, "site.delete", "site", id, siteMeta{Name: site.Name, URL: redact.URL(u)})
+}
+
+func (s *Service) checkSiteFields(ctx context.Context, q db.Querier, ws string, input Fields, site Site, create bool) (Site, map[string]string, []string, error) {
+	private, err := quota.AllowPrivateTargets(ctx, q, ws)
+	if err != nil {
+		return Site{}, nil, nil, err
+	}
+	headers, err := s.readSiteHeaders(site)
+	if err != nil {
+		return Site{}, nil, nil, err
+	}
+	return validateSite(input, site, headers, create, s.clock.Now(), s.egress.Allows, egress.Policy{AllowPrivate: private})
+}
+
+func (s *Service) configuredSite(ctx context.Context, tx *db.Tx, ws, id string, immediate bool) (Site, error) {
+	site, err := readSite(ctx, tx, ws, id)
+	if err != nil {
+		return Site{}, err
+	}
+	workspace, err := workspaces.ByID(ctx, tx, ws)
+	if err != nil {
+		return Site{}, err
+	}
+	scope := checkScope{workspace: ws, rev: site.ConfigRev}
+	if workspace.Status == workspaces.Active && !site.Paused {
+		scope.interval = time.Duration(site.IntervalS) * time.Second
+	}
+	queueSitePlan(s, tx, site, scope, immediate)
+	return site, nil
+}
+
+func queueSitePlan(s *Service, tx *db.Tx, site Site, scope checkScope, immediate bool) {
+	key := schedule.Key("site:" + site.ID)
+	tx.AfterCommit(func() { s.configure(key, scope, time.Time{}, immediate) })
+}
+
+func queueSSLPlan(s *Service, tx *db.Tx, id, ws string, rev int64) {
+	key := schedule.Key("ssl:" + id)
+	// The immutable scope is needed by the alert resolver while TLS inspection is pending.
+	tx.AfterCommit(func() { s.configure(key, checkScope{workspace: ws, rev: rev}, time.Time{}, false) })
+}
+
+func (s *Service) sealSiteHeaders(site *Site, headers map[string]string) error {
+	if len(headers) == 0 {
+		site.headerEnvelope = ""
+		return nil
+	}
+	plain, err := json.Marshal(headers)
+	if err != nil {
+		return err
+	}
+	defer clear(plain)
+	site.headerEnvelope, err = s.keys.Seal("sites", "headers", site.ID, plain)
+	return err
+}
+
+func (s *Service) readSiteHeaders(site Site) (map[string]string, error) {
+	if site.headerEnvelope == "" {
+		return nil, nil
+	}
+	raw, err := s.keys.Open("sites", "headers", site.ID, site.headerEnvelope)
+	if err != nil {
+		return nil, err
+	}
+	defer clear(raw)
+	var headers map[string]string
+	if err := json.Unmarshal(raw, &headers); err != nil {
+		return nil, errors.New("invalid encrypted header object")
+	}
+	return headers, nil
+}
+
+// MaskedHeaders returns only the header names and mask markers.
+func (s *Service) MaskedHeaders(site Site) (map[string]string, error) {
+	headers, err := s.readSiteHeaders(site)
+	if headers == nil {
+		headers = map[string]string{}
+	}
+	for name := range headers {
+		headers[name] = headerMask
+	}
+	return headers, err
+}
+
+func (s *Service) linkSite(ctx context.Context, tx *db.Tx, ws string, site Site) error {
+	if !site.CheckSSL {
+		return nil
+	}
+	u, err := url.Parse(site.URL)
+	if err != nil {
+		return err
+	}
+	port := 443
+	if u.Port() != "" {
+		port, err = strconv.Atoi(u.Port())
+		if err != nil {
+			return err
+		}
+	}
+	target, err := targetByAddress(ctx, tx, ws, u.Hostname(), port)
+	if errors.Is(err, db.ErrNotFound) {
+		target = SSLTarget{ID: db.NewID(s.clock), Host: u.Hostname(), Port: port, Enabled: true, AutoCreated: true}
+		err = insertTarget(ctx, tx, ws, target)
+	}
+	if err != nil {
+		return err
+	}
+	count, err := linkCount(ctx, tx, ws, target.ID)
+	if err != nil {
+		return err
+	}
+	if count == 0 {
+		workspace, err := workspaces.ByID(ctx, tx, ws)
+		if err != nil {
+			return err
+		}
+		event := sslEvent(ws, workspace.Slug, target, sslResolve(sslUnreachable, "linked"))
+		if err := s.engine.Resolve(ctx, tx, event); err != nil {
+			return err
+		}
+	}
+	if err := insertLink(ctx, tx, ws, target.ID, site.ID); err != nil {
+		return err
+	}
+	rev, err := bumpTarget(ctx, tx, ws, target.ID, count == 0)
+	if err == nil {
+		queueSSLPlan(s, tx, target.ID, ws, rev)
+	}
+	return err
+}
+
+func (s *Service) detachSite(ctx context.Context, tx *db.Tx, ws string, site Site) error {
+	if site.SSLTargetID == nil {
+		return nil
+	}
+	target, err := readTarget(ctx, tx, ws, *site.SSLTargetID)
+	if err != nil {
+		return err
+	}
+	count, err := linkCount(ctx, tx, ws, target.ID)
+	if err != nil {
+		return err
+	}
+	if target.AutoCreated && count == 1 {
+		if err := s.engine.ResolveAll(ctx, tx, "ssl", target.ID, "deleted"); err != nil {
+			return err
+		}
+		queueSSLPlan(s, tx, target.ID, "", target.Rev+1)
+		return deleteTarget(ctx, tx, ws, target.ID)
+	}
+	if err := unlinkSite(ctx, tx, ws, target.ID, site.ID); err != nil {
+		return err
+	}
+	rev, err := bumpTarget(ctx, tx, ws, target.ID, false)
+	if err == nil {
+		queueSSLPlan(s, tx, target.ID, ws, rev)
+	}
+	return err
+}
+
+// CreateTarget stores a standalone TLS target after enforcing the workspace quota.
+func (s *Service) CreateTarget(ctx context.Context, tx *db.Tx, limits *quota.Service, ws, actor string, input Fields) (SSLTarget, error) {
+	private, err := quota.AllowPrivateTargets(ctx, tx, ws)
+	if err != nil {
+		return SSLTarget{}, err
+	}
+	target, _, err := validateTarget(input, SSLTarget{}, true, tx.Now(), s.egress.Allows, egress.Policy{AllowPrivate: private})
+	if err != nil {
+		return SSLTarget{}, err
+	}
+	if _, err := targetByAddress(ctx, tx, ws, target.Host, target.Port); err == nil {
+		return SSLTarget{}, &httpx.Error{Status: http.StatusConflict, Code: "ssl_target_exists", Message: "certificate target already exists"}
+	} else if !errors.Is(err, db.ErrNotFound) {
+		return SSLTarget{}, err
+	}
+	count, err := countUserTargets(ctx, tx, ws)
+	if err != nil {
+		return SSLTarget{}, err
+	}
+	if err := limits.Check(ctx, tx, ws, "ssl_targets", count); err != nil {
+		return SSLTarget{}, err
+	}
+	target.ID = db.NewID(s.clock)
+	if err := insertTarget(ctx, tx, ws, target); err != nil {
+		return SSLTarget{}, err
+	}
+	if err := auditConfig(ctx, tx, ws, actor, "ssl.create", "ssl", target.ID, targetMeta{Host: target.Host, Port: target.Port}); err != nil {
+		return SSLTarget{}, err
+	}
+	queueSSLPlan(s, tx, target.ID, ws, 1)
+	return readTarget(ctx, tx, ws, target.ID)
+}
+
+// PatchTarget changes target settings and resolves open incidents when disabling it.
+func (s *Service) PatchTarget(ctx context.Context, tx *db.Tx, ws, actor, id string, input Fields) (SSLTarget, error) {
+	previous, err := readTarget(ctx, tx, ws, id)
+	if err != nil {
+		return SSLTarget{}, err
+	}
+	target, names, err := validateTarget(input, previous, false, tx.Now(), s.egress.Allows, egress.Policy{})
+	if err != nil {
+		return SSLTarget{}, err
+	}
+	if input["enabled"] != nil && !target.Enabled {
+		if err := s.engine.ResolveAll(ctx, tx, "ssl", id, "disabled"); err != nil {
+			return SSLTarget{}, err
+		}
+		target.ConsecutiveConnFails = 0
+	}
+	meta := targetPatchMeta{fieldsMeta: fieldsMeta{Fields: names}}
+	if previous.Enabled != target.Enabled {
+		meta.Enabled = &enabledChange{From: previous.Enabled, To: target.Enabled}
+	}
+	if err := updateTarget(ctx, tx, ws, target); err != nil {
+		return SSLTarget{}, err
+	}
+	if err := auditConfig(ctx, tx, ws, actor, "ssl.update", "ssl", id, meta); err != nil {
+		return SSLTarget{}, err
+	}
+	queueSSLPlan(s, tx, id, ws, previous.Rev+1)
+	return readTarget(ctx, tx, ws, id)
+}
+
+// DeleteTarget removes a standalone target and resolves its incidents.
+func (s *Service) DeleteTarget(ctx context.Context, tx *db.Tx, ws, actor, id string) error {
+	t, err := readTarget(ctx, tx, ws, id)
+	if err != nil {
+		return err
+	}
+	linked, err := targetLinked(ctx, tx, ws, id)
+	if err != nil {
+		return err
+	}
+	if t.AutoCreated || linked {
+		return &httpx.Error{Status: http.StatusConflict, Code: "ssl_target_linked", Message: "certificate target is linked to a site"}
+	}
+	if err := s.engine.ResolveAll(ctx, tx, "ssl", id, "deleted"); err != nil {
+		return err
+	}
+	if err := deleteTarget(ctx, tx, ws, id); err != nil {
+		return err
+	}
+	queueSSLPlan(s, tx, id, "", t.Rev+1)
+	return auditConfig(ctx, tx, ws, actor, "ssl.delete", "ssl", id, targetMeta{Host: t.Host, Port: t.Port})
+}
+
+func auditConfig(ctx context.Context, tx *db.Tx, ws, actor, action, typ, id string, meta any) error {
+	return access.Audit(ctx, tx, access.Entry{Actor: actor, Action: action, WorkspaceID: &ws, TargetType: typ, TargetID: id, Meta: meta})
+}

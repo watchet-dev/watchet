@@ -2,7 +2,6 @@ package sites
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"strings"
 	"sync"
@@ -143,16 +142,9 @@ func (s *Service) probeRequest(workspace string, site Site) (probe.Request, erro
 	if err != nil {
 		return probe.Request{}, err
 	}
-	var headers map[string]string
-	if site.headerEnvelope != "" {
-		raw, err := s.keys.Open("sites", "headers", site.ID, site.headerEnvelope)
-		if err != nil {
-			return probe.Request{}, err
-		}
-		defer clear(raw)
-		if err := json.Unmarshal(raw, &headers); err != nil {
-			return probe.Request{}, errors.New("invalid encrypted header object")
-		}
+	headers, err := s.readSiteHeaders(site)
+	if err != nil {
+		return probe.Request{}, err
 	}
 	return probe.Request{
 		WorkspaceID: workspace, URL: site.URL, Method: site.Method, Body: []byte(site.Body), Headers: headers,

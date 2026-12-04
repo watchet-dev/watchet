@@ -41,6 +41,7 @@ type Service struct {
 	clock         clock.Clock
 	log           *slog.Logger
 	keys          *secrets.Keyring
+	egress        *egress.Service
 	probe         *probe.HTTP
 	engine        *alerting.Engine
 	writer        *resultWriter
@@ -61,7 +62,7 @@ func New(d *db.DB, c clock.Clock, log *slog.Logger, keys *secrets.Keyring,
 		workers = 8
 	}
 	s := &Service{
-		db: d, clock: c, log: log, keys: keys, engine: engine,
+		db: d, clock: c, log: log, keys: keys, egress: clients, engine: engine,
 		probe: probe.NewHTTP(c, clients), confirm: confirmation{clock: c, confirm: network.Confirm},
 		scopes: make(map[schedule.Key]checkScope),
 	}
