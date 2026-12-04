@@ -35,6 +35,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/selfbackup"
 	"github.com/watchet-dev/watchet/internal/hub/servers"
 	"github.com/watchet-dev/watchet/internal/hub/settings"
+	"github.com/watchet-dev/watchet/internal/hub/sites"
 	"github.com/watchet-dev/watchet/internal/hub/users"
 	"github.com/watchet-dev/watchet/internal/hub/workspaces"
 	"github.com/watchet-dev/watchet/internal/version"
@@ -62,6 +63,7 @@ type App struct {
 	Quota       *quota.Service
 	Dashboard   *dashboard.Registry
 	Servers     *servers.Service
+	Sites       *sites.Service
 	Gateway     *gateway.Gateway
 	Router      *httpx.Router
 	Started     time.Time
@@ -118,6 +120,9 @@ func (a *App) registerModules(modules []Module) error {
 	}
 	if a.Dashboard != nil {
 		a.Dashboard.Freeze()
+	}
+	if a.Sites != nil {
+		a.Sites.Freeze()
 	}
 	if a.Servers != nil {
 		a.Servers.Freeze()
@@ -322,6 +327,7 @@ func (a *App) initRegistries() {
 	a.Maintenance = maintenance.New(a.DB, a.Clock, a.Log)
 	a.Quota = quota.New(a.Clock, a.Egress.Invalidate)
 	a.Dashboard = dashboard.New(a.DB, a.Clock, a.Log, a.Alerting, a.Quota)
+	a.Sites = sites.New(a.DB, a.Clock, a.Log, a.Keys, a.Egress, a.Alerting, a.Netcheck, a.Config.ChecksConcurrency)
 	a.Servers = servers.New(a.DB, a.Clock, a.Alerting, a.Quota, func() string { _, machine := a.origins(); return machine })
 	a.Gateway = gateway.New(a.DB, a.Clock, a.Log)
 	a.Servers.SetGateway(a.Gateway, a.Gateway.PushConfig)

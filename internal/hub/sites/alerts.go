@@ -2,9 +2,12 @@ package sites
 
 import (
 	"context"
+	"errors"
+	"time"
 
 	"github.com/watchet-dev/watchet/internal/hub/alerting"
 	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/sites/schedule"
 )
 
 func registerKinds(engine *alerting.Engine) error {
@@ -35,4 +38,34 @@ func applyAlert(ctx context.Context, tx *db.Tx, engine alerting.Opener, open boo
 		return engine.Open(ctx, tx, event)
 	}
 	return engine.Resolve(ctx, tx, event)
+}
+
+type resolver struct {
+	service *Service
+	source  string
+}
+
+func (resolver) Channels(context.Context, string) ([]string, error) { return nil, nil }
+
+func (r resolver) Exists(ctx context.Context, q db.Querier, ws, id string) (bool, error) {
+	_, err := sourceMute(ctx, q, ws, id, r.source)
+	if errors.Is(err, db.ErrNotFound) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+func (r resolver) MutedUntil(ctx context.Context, id string) (time.Time, error) {
+	scope := r.service.scope(schedule.Key(r.source + ":" + id))
+	if scope.workspace == "" {
+		return time.Time{}, nil
+	}
+	stamp, err := sourceMute(ctx, r.service.db.Reader(), scope.workspace, id, r.source)
+	if errors.Is(err, db.ErrNotFound) {
+		return time.Time{}, nil
+	}
+	if err != nil || stamp == nil {
+		return time.Time{}, err
+	}
+	return time.UnixMilli(*stamp), nil
 }

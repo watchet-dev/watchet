@@ -34,6 +34,7 @@ type Config struct {
 	MetricsToken, HeartbeatURL           string
 	MinFreeMB                            uint64
 	TelegramAPIURL                       string
+	ChecksConcurrency                    int
 	GOMEMLIMIT, GOGC                     string
 	Source                               map[string]string
 	// NetDial replaces the netcheck dialer; tests set it, LoadConfig never does.
@@ -57,6 +58,7 @@ var configKeys = []configKey{
 	{"WATCHET_HEARTBEAT_URL", "", ""},
 	{"WATCHET_MIN_FREE_MB", "", "512"},
 	{"WATCHET_TELEGRAM_API_URL", "", ""},
+	{"WATCHET_CHECKS_CONCURRENCY", "", "8"},
 	{"GOMEMLIMIT", "", "80MiB"},
 	{"GOGC", "", "50"},
 }
@@ -150,6 +152,10 @@ func LoadConfig(args []string, env func(string) (string, bool)) (Config, error) 
 	}
 	if cfg.TelegramAPIURL, err = telegram.NormalizeAPIURL(values["WATCHET_TELEGRAM_API_URL"]); err != nil {
 		return invalid("WATCHET_TELEGRAM_API_URL", "expected an absolute HTTPS URL, or HTTP on a loopback host")
+	}
+	cfg.ChecksConcurrency, err = strconv.Atoi(values["WATCHET_CHECKS_CONCURRENCY"])
+	if err != nil || cfg.ChecksConcurrency < 1 || cfg.ChecksConcurrency > 64 {
+		return invalid("WATCHET_CHECKS_CONCURRENCY", "expected an integer from 1 to 64")
 	}
 	cfg.GOMEMLIMIT, cfg.GOGC = values["GOMEMLIMIT"], values["GOGC"]
 	return cfg, nil
@@ -363,6 +369,7 @@ func (a *App) systemConfig() []settingsapi.ConfigEntry {
 		"WATCHET_TRUSTED_PROXIES": strings.Join(proxies, ","), "WATCHET_DEV": strconv.FormatBool(c.Dev),
 		"WATCHET_METRICS_TOKEN": setStatus(c.MetricsToken), "WATCHET_HEARTBEAT_URL": heartbeatHost,
 		"WATCHET_MIN_FREE_MB": strconv.FormatUint(c.MinFreeMB, 10), "WATCHET_TELEGRAM_API_URL": c.TelegramAPIURL, "GOMEMLIMIT": c.GOMEMLIMIT, "GOGC": c.GOGC,
+		"WATCHET_CHECKS_CONCURRENCY": strconv.Itoa(c.ChecksConcurrency),
 	}
 	entries := make([]settingsapi.ConfigEntry, 0, len(configKeys))
 	for _, key := range configKeys {

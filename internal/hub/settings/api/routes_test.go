@@ -146,12 +146,22 @@ func TestS0_OBS_1_S0_OBS_2_S0_OBS_3(t *testing.T) {
 		if strings.HasPrefix(line, "#") {
 			continue
 		}
-		samples[line[:strings.IndexAny(line, "{ ")]] = true
+		metric := line[:strings.IndexAny(line, "{ ")]
+		samples[metric] = true
 		if _, err := fmt.Sscanf(line[strings.LastIndex(line, " ")+1:], "%f", new(float64)); err != nil {
 			t.Errorf("invalid sample value: %s", line)
 		}
 		for _, m := range labels.FindAllStringSubmatch(line, -1) {
-			if !slices.Contains([]string{"2xx", "3xx", "4xx", "5xx", "ok", "fail", "throttled"}, m[2]) {
+			var allowed []string
+			switch metric {
+			case "watchet_http_responses_total":
+				allowed = []string{"2xx", "3xx", "4xx", "5xx"}
+			case "watchet_auth_logins_total":
+				allowed = []string{"ok", "fail", "throttled"}
+			case "watchet_checks_total":
+				allowed = []string{"ok", "fail", "uncounted"}
+			}
+			if !slices.Contains(allowed, m[2]) {
 				t.Errorf("label outside its fixed set: %s", line)
 			}
 		}
@@ -300,5 +310,16 @@ func TestS2_OBS_1_AdditionalMetrics(t *testing.T) {
 	body := string(r.Body())
 	if !strings.Contains(body, "watchet_disk_low ") || !strings.HasSuffix(body, "watchet_test_metric 42\n") {
 		t.Fatal("extra metrics did not follow the built-in metrics")
+	}
+	for _, sample := range []string{
+		"watchet_check_drift_seconds{quantile=\"0.5\"} 0",
+		"watchet_check_drift_seconds{quantile=\"0.99\"} 0",
+		"watchet_check_drift_seconds_max 0", "watchet_checks_in_flight 0",
+		"watchet_checks_total{result=\"ok\"} 0", "watchet_checks_total{result=\"fail\"} 0",
+		"watchet_checks_total{result=\"uncounted\"} 0", "watchet_check_results_dropped_total 0",
+	} {
+		if !strings.Contains(body, sample+"\n") {
+			t.Errorf("missing %s", sample)
+		}
 	}
 }

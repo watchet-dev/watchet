@@ -194,3 +194,20 @@ func FuzzOrigin(f *testing.F) {
 		}
 	})
 }
+
+func TestS2_SCH_1_ChecksConcurrency(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		value string
+		want  int
+	}{
+		{"", 8}, {"1", 1}, {"64", 64}, {"0", 0}, {"65", 0}, {"two", 0},
+	} {
+		cfg, err := LoadConfig(nil, func(name string) (string, bool) {
+			return tc.value, name == "WATCHET_CHECKS_CONCURRENCY" && tc.value != ""
+		})
+		if cfg.ChecksConcurrency != tc.want || (err != nil) != (tc.want == 0) {
+			t.Errorf("concurrency %q: got %d (%v)", tc.value, cfg.ChecksConcurrency, err)
+		}
+	}
+}
