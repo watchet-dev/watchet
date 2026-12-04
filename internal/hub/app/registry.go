@@ -360,6 +360,7 @@ func (m *sitesModule) Register(a *App, r *httpx.Router) error {
 	routes := &sitesapi.Routes{DB: a.DB, Access: a.Access, Sites: a.Sites, Quota: a.Quota}
 	a.reportSiteLimits = routes.ReportLimits
 	return errors.Join(m.service.Register(a.Quota, a.Health, a.RegisterMetrics), routes.Register(r, a.Clock),
+		m.service.RegisterMaintenance(a.Maintenance, a.Workspaces),
 		a.Dashboard.Register("sites", a.Sites.SiteSummary), a.Dashboard.Register("ssl", a.Sites.SSLSummary))
 }
 

@@ -12,7 +12,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/db"
 )
 
-func testDB(t *testing.T) *db.DB {
+func testDB(t testing.TB) *db.DB {
 	t.Helper()
 	dir := t.TempDir()
 	d, err := db.Open(t.Context(), db.Options{Path: filepath.Join(dir, "watchet.db"), Clock: clock.NewFake(time.Unix(3600, 0))})
