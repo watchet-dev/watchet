@@ -135,7 +135,21 @@ func (h *Hub) stop() {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(h.t.Context()), 5*time.Second)
-	defer cancel()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		ticker := clock.Real().NewTicker(20 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C():
+				h.clock.Advance(250 * time.Millisecond)
+			}
+		}
+	}()
+	defer func() { cancel(); <-done }()
 	if err := h.app.StopInProcess(ctx); err != nil {
 		h.t.Error(err)
 	}

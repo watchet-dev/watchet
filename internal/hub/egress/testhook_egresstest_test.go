@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"strconv"
 	"testing"
 )
 
@@ -64,5 +65,50 @@ func TestS2_EGR_4_TaggedWorkspaceHooks(t *testing.T) {
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusFound {
 		t.Fatalf("probe followed redirect: %d", response.StatusCode)
+	}
+}
+
+func TestS2_EGR_2_S2_EGR_5_ProbeTLSModes(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+	_, port, err := net.SplitHostPort(server.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	portNumber, err := strconv.Atoi(port)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New(func(_ context.Context, ws string) (bool, error) { return ws == "private", nil }, nil)
+	SetTestHooks(s, TestHooks{
+		Loopback: true, Roots: x509.NewCertPool(),
+		Hosts: map[string][]netip.Addr{"fixture.test": {netip.MustParseAddr("127.0.0.1")}},
+	})
+	url := "https://" + net.JoinHostPort("fixture.test", port)
+	for _, insecure := range []bool{false, true} {
+		c, err := s.Probe(t.Context(), "private", ProbeOptions{InsecureTLS: insecure})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := c.Do(testRequest(t, url))
+		if r != nil {
+			_ = r.Body.Close()
+		}
+		if insecure != (err == nil) {
+			t.Fatalf("insecure=%v: %v", insecure, err)
+		}
+	}
+	if _, err := s.InspectTLS(t.Context(), "public", "fixture.test", portNumber); !errors.Is(err, ErrNotAllowed) {
+		t.Fatalf("restricted inspection: %v", err)
+	}
+	state, err := s.InspectTLS(t.Context(), "private", "fixture.test", portNumber)
+	if err != nil || len(state.PeerCertificates) == 0 || state.ServerName != "fixture.test" {
+		t.Fatalf("inspection state = %v, error = %v", state, err)
+	}
+	state, err = s.InspectTLS(t.Context(), "private", "127.0.0.1", portNumber)
+	if err != nil || state.ServerName != "" {
+		t.Fatalf("IP inspection state = %v, error = %v", state, err)
 	}
 }

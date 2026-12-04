@@ -119,6 +119,14 @@ func (s *Service) PauseSite(ctx context.Context, tx *db.Tx, ws, actor, id string
 	if err := s.writer.setPaused(ctx, tx, ws, id, pause); err != nil {
 		return Site{}, err
 	}
+	if site.SSLTargetID != nil {
+		if _, err := bumpTarget(ctx, tx, ws, *site.SSLTargetID, false); err != nil {
+			return Site{}, err
+		}
+		if err := s.queueTargetPlan(ctx, tx, ws, *site.SSLTargetID, false); err != nil {
+			return Site{}, err
+		}
+	}
 	action := "site.resume"
 	if pause {
 		action = "site.pause"
@@ -184,11 +192,28 @@ func queueSitePlan(ctx context.Context, s *Service, tx *db.Tx, site Site, scope 
 	tx.AfterCommit(func() { s.configure(ctx, key, scope, time.Time{}, immediate) })
 }
 
-func queueSSLPlan(ctx context.Context, s *Service, tx *db.Tx, id, ws string, rev int64) {
-	key := schedule.Key("ssl:" + id)
-	// The immutable scope is needed by the alert resolver while TLS inspection is pending.
+func (s *Service) queueTargetPlan(ctx context.Context, tx *db.Tx, ws, id string, immediate bool) error {
+	workspace, err := workspaces.ByID(ctx, tx, ws)
+	if err != nil {
+		return err
+	}
+	plans, err := workspaceTLSScopes(ctx, tx, ws, id, workspace.Status == workspaces.Active)
+	if err != nil {
+		return err
+	}
+	if len(plans) == 0 {
+		return db.ErrNotFound
+	}
+	plan := plans[0]
 	ctx = context.WithoutCancel(ctx)
-	tx.AfterCommit(func() { s.configure(ctx, key, checkScope{workspace: ws, rev: rev}, time.Time{}, false) })
+	tx.AfterCommit(func() { s.configure(ctx, plan.key, plan.scope, time.Time{}, immediate) })
+	return nil
+}
+
+func (s *Service) retireTargetPlan(ctx context.Context, tx *db.Tx, id string, rev int64) {
+	key := schedule.Key("ssl:" + id)
+	ctx = context.WithoutCancel(ctx)
+	tx.AfterCommit(func() { s.configure(ctx, key, checkScope{rev: rev}, time.Time{}, false) })
 }
 
 func (s *Service) sealSiteHeaders(site *Site, headers map[string]string) error {
@@ -249,7 +274,8 @@ func (s *Service) linkSite(ctx context.Context, tx *db.Tx, ws string, site Site)
 		}
 	}
 	target, err := targetByAddress(ctx, tx, ws, u.Hostname(), port)
-	if errors.Is(err, db.ErrNotFound) {
+	created := errors.Is(err, db.ErrNotFound)
+	if created {
 		target = SSLTarget{ID: db.NewID(s.clock), Host: u.Hostname(), Port: port, Enabled: true, AutoCreated: true}
 		err = insertTarget(ctx, tx, ws, target)
 	}
@@ -273,11 +299,10 @@ func (s *Service) linkSite(ctx context.Context, tx *db.Tx, ws string, site Site)
 	if err := insertLink(ctx, tx, ws, target.ID, site.ID); err != nil {
 		return err
 	}
-	rev, err := bumpTarget(ctx, tx, ws, target.ID, count == 0)
-	if err == nil {
-		queueSSLPlan(ctx, s, tx, target.ID, ws, rev)
+	if _, err := bumpTarget(ctx, tx, ws, target.ID, count == 0); err != nil {
+		return err
 	}
-	return err
+	return s.queueTargetPlan(ctx, tx, ws, target.ID, created)
 }
 
 func (s *Service) detachSite(ctx context.Context, tx *db.Tx, ws string, site Site) error {
@@ -296,17 +321,16 @@ func (s *Service) detachSite(ctx context.Context, tx *db.Tx, ws string, site Sit
 		if err := s.engine.ResolveAll(ctx, tx, "ssl", target.ID, "deleted"); err != nil {
 			return err
 		}
-		queueSSLPlan(ctx, s, tx, target.ID, "", target.Rev+1)
+		s.retireTargetPlan(ctx, tx, target.ID, target.Rev+1)
 		return deleteTarget(ctx, tx, ws, target.ID)
 	}
 	if err := unlinkSite(ctx, tx, ws, target.ID, site.ID); err != nil {
 		return err
 	}
-	rev, err := bumpTarget(ctx, tx, ws, target.ID, false)
-	if err == nil {
-		queueSSLPlan(ctx, s, tx, target.ID, ws, rev)
+	if _, err := bumpTarget(ctx, tx, ws, target.ID, false); err != nil {
+		return err
 	}
-	return err
+	return s.queueTargetPlan(ctx, tx, ws, target.ID, false)
 }
 
 // CreateTarget stores a standalone TLS target after enforcing the workspace quota.
@@ -338,7 +362,9 @@ func (s *Service) CreateTarget(ctx context.Context, tx *db.Tx, limits *quota.Ser
 	if err := auditConfig(ctx, tx, ws, actor, "ssl.create", "ssl", target.ID, targetMeta{Host: target.Host, Port: target.Port}); err != nil {
 		return SSLTarget{}, err
 	}
-	queueSSLPlan(ctx, s, tx, target.ID, ws, 1)
+	if err := s.queueTargetPlan(ctx, tx, ws, target.ID, true); err != nil {
+		return SSLTarget{}, err
+	}
 	return readTarget(ctx, tx, ws, target.ID)
 }
 
@@ -368,7 +394,9 @@ func (s *Service) PatchTarget(ctx context.Context, tx *db.Tx, ws, actor, id stri
 	if err := auditConfig(ctx, tx, ws, actor, "ssl.update", "ssl", id, meta); err != nil {
 		return SSLTarget{}, err
 	}
-	queueSSLPlan(ctx, s, tx, id, ws, previous.Rev+1)
+	if err := s.queueTargetPlan(ctx, tx, ws, id, false); err != nil {
+		return SSLTarget{}, err
+	}
 	return readTarget(ctx, tx, ws, id)
 }
 
@@ -391,7 +419,7 @@ func (s *Service) DeleteTarget(ctx context.Context, tx *db.Tx, ws, actor, id str
 	if err := deleteTarget(ctx, tx, ws, id); err != nil {
 		return err
 	}
-	queueSSLPlan(ctx, s, tx, id, "", t.Rev+1)
+	s.retireTargetPlan(ctx, tx, id, t.Rev+1)
 	return auditConfig(ctx, tx, ws, actor, "ssl.delete", "ssl", id, targetMeta{Host: t.Host, Port: t.Port})
 }
 

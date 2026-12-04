@@ -2,6 +2,7 @@ package sites
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -213,4 +214,54 @@ func BenchmarkS2_MNT_5_Rollup(b *testing.B) {
 			b.Fatal(err)
 		}
 	}
+}
+
+func TestS2_SCH_6_CertificatePlansTrackLinkedSites(t *testing.T) {
+	d, writer := fixtureWriter(t)
+	ctx := t.Context()
+	last := writer.clock.Now().UnixMilli()
+	if err := d.Write(ctx, func(tx *db.Tx) error {
+		for _, target := range []SSLTarget{
+			{ID: "enabled", Host: "enabled.test", Port: 443, Enabled: true},
+			{ID: "disabled", Host: "disabled.test", Port: 443},
+			{ID: "linked", Host: "linked.test", Port: 443, Enabled: true},
+		} {
+			if err := insertTarget(ctx, tx, "one", target); err != nil {
+				return err
+			}
+		}
+		if err := insertLink(ctx, tx, "one", "linked", "site"); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, "UPDATE ssl_targets SET last_checked_ms=? WHERE workspace_id=?", last, "one")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	assert := func(active bool, keys ...schedule.Key) {
+		t.Helper()
+		plans, err := workspaceTLSScopes(ctx, d.Reader(), "one", "", active)
+		if err != nil || len(plans) != 3 {
+			t.Fatalf("plans %v, error %v", plans, err)
+		}
+		var got []schedule.Key
+		for _, plan := range plans {
+			if plan.scope.interval == 0 {
+				continue
+			}
+			if plan.scope.interval != 12*time.Hour || !plan.first.Equal(time.UnixMilli(last).Add(12*time.Hour)) {
+				t.Fatalf("bad plan: %+v", plan)
+			}
+			got = append(got, plan.key)
+		}
+		if !slices.Equal(got, keys) {
+			t.Fatalf("scheduled %v, want %v", got, keys)
+		}
+	}
+	assert(true, "ssl:enabled", "ssl:linked")
+	if err := d.Write(ctx, func(tx *db.Tx) error { return setPauseFlag(ctx, tx, "one", "site", true) }); err != nil {
+		t.Fatal(err)
+	}
+	assert(true, "ssl:enabled")
+	assert(false)
 }

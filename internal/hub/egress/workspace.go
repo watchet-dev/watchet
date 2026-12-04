@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -18,10 +19,11 @@ import (
 type ProbeOptions struct{ InsecureTLS bool }
 
 type workspaceClients struct {
-	policy  Policy
-	retired atomic.Bool
-	client  *http.Client
-	probe   *http.Client
+	policy        Policy
+	retired       atomic.Bool
+	client        *http.Client
+	probe         *http.Client
+	insecureProbe *http.Client
 }
 
 type resolverOverrides struct {
@@ -52,29 +54,32 @@ func (s *Service) Workspace(ctx context.Context, id string) (*http.Client, error
 		return nil, err
 	}
 	if clients.client == nil {
-		clients.client = s.workspaceClient(clients, false)
+		clients.client = s.workspaceClient(clients, false, false)
 	}
 	return clients.client, nil
 }
 
 // Probe returns a workspace client whose caller controls redirects.
 func (s *Service) Probe(ctx context.Context, id string, opts ProbeOptions) (*http.Client, error) {
-	if opts.InsecureTLS {
-		return nil, errors.New("insecure TLS probe unavailable")
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	clients, err := s.workspaceLocked(ctx, id)
 	if err != nil {
 		return nil, err
 	}
+	if opts.InsecureTLS {
+		if clients.insecureProbe == nil {
+			clients.insecureProbe = s.workspaceClient(clients, true, true)
+		}
+		return clients.insecureProbe, nil
+	}
 	if clients.probe == nil {
-		clients.probe = s.workspaceClient(clients, true)
+		clients.probe = s.workspaceClient(clients, true, false)
 	}
 	return clients.probe, nil
 }
 
-func (s *Service) workspaceClient(clients *workspaceClients, probe bool) *http.Client {
+func (s *Service) workspaceClient(clients *workspaceClients, probe, insecure bool) *http.Client {
 	dial := s.workspaceDialer(clients)
 	client := s.makeClient(dial)
 	transport := client.Transport.(*http.Transport)
@@ -82,7 +87,7 @@ func (s *Service) workspaceClient(clients *workspaceClients, probe bool) *http.C
 		return s.dialCurrent(ctx, clients, dial, network, address)
 	}
 	if probe {
-		transport.TLSClientConfig = &tls.Config{RootCAs: s.RootCAs(), MinVersion: tls.VersionTLS12}
+		transport.TLSClientConfig = &tls.Config{RootCAs: s.RootCAs(), MinVersion: tls.VersionTLS12, InsecureSkipVerify: insecure} // #nosec G402 -- Explicit workspace probe opt-in.
 		transport.MaxIdleConnsPerHost = 1
 		transport.IdleConnTimeout = 30 * time.Second
 		client.CheckRedirect = func(_ *http.Request, _ []*http.Request) error {
@@ -91,6 +96,22 @@ func (s *Service) workspaceClient(clients *workspaceClients, probe bool) *http.C
 	}
 	client.Transport = &workspaceTransport{Transport: transport, retired: &clients.retired}
 	return client
+}
+
+// InspectTLS performs a guarded handshake and returns the peer chain for caller verification.
+func (s *Service) InspectTLS(ctx context.Context, id, host string, port int) (*tls.ConnectionState, error) {
+	conn, err := s.DialWorkspace(ctx, id, "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+	// crypto/tls omits SNI automatically when ServerName is an IP literal.
+	tlsConn := tls.Client(conn, &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12, InsecureSkipVerify: true}) // #nosec G402 -- The certificate probe verifies chain and hostname separately.
+	if err := tlsConn.HandshakeContext(ctx); err != nil {
+		return nil, err
+	}
+	state := tlsConn.ConnectionState()
+	return &state, nil
 }
 
 // RootCAs returns the configured probe trust pool, or nil to use the system roots.
@@ -200,7 +221,7 @@ func (s *Service) retireWorkspaceLocked(id string) {
 		return
 	}
 	clients.retired.Store(true)
-	for _, client := range []*http.Client{clients.client, clients.probe} {
+	for _, client := range []*http.Client{clients.client, clients.probe, clients.insecureProbe} {
 		if client != nil {
 			client.CloseIdleConnections()
 		}

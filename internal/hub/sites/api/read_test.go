@@ -9,12 +9,12 @@ import (
 )
 
 func TestS2_API_1_S2_API_7_S2_API_8_S2_API_9_S2_API_10_S2_API_11_S2_DSH_1_S2_DSH_2_Reads(t *testing.T) {
-	h := apptest.New(t, apptest.WithAdmin())
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithFakeNet(true))
 	client := h.Login(apptest.AdminEmail, apptest.Password)
 	const root = "/api/watchet/w/ws/"
 	create := func(name string) string {
 		t.Helper()
-		r := client.Do("POST", root+"sites", map[string]string{"name": name, "url": "https://example.test/"})
+		r := client.Do("POST", root+"sites", map[string]string{"name": name, "url": "https://localhost/"})
 		expect(t, r, 201, "")
 		var item siteView
 		r.Decode(&item)
@@ -62,10 +62,10 @@ func TestS2_API_1_S2_API_7_S2_API_8_S2_API_9_S2_API_10_S2_API_11_S2_DSH_1_S2_DSH
 }
 
 func TestS2_API_5_S2_API_6_S2_RUN_6_PauseAndDraftValidation(t *testing.T) {
-	h := apptest.New(t, apptest.WithAdmin())
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithFakeNet(true))
 	client := h.Login(apptest.AdminEmail, apptest.Password)
 	const root = "/api/watchet/w/ws/"
-	r := client.Do("POST", root+"sites", map[string]string{"url": "http://example.test/"})
+	r := client.Do("POST", root+"sites", map[string]string{"url": "http://localhost/"})
 	expect(t, r, 201, "")
 	var site siteView
 	r.Decode(&site)

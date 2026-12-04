@@ -65,9 +65,15 @@ func TestS2_EGR_2_ProbeTransportRetirement(t *testing.T) {
 			if err != nil || same != client {
 				t.Fatalf("client is not cached: %v", err)
 			}
+			insecure, err := s.Probe(t.Context(), "w", ProbeOptions{InsecureTLS: true})
+			if err != nil || insecure == client {
+				t.Fatalf("missing separate insecure client: %v", err)
+			}
 			retire.fn()
-			if _, err := client.Do(testRequest(t, "http://example.test")); !errors.Is(err, ErrNotAllowed) {
-				t.Fatalf("retired client: %v", err)
+			for _, retired := range []*http.Client{client, insecure} {
+				if _, err := retired.Do(testRequest(t, "http://example.test")); !errors.Is(err, ErrNotAllowed) {
+					t.Fatalf("retired client: %v", err)
+				}
 			}
 		})
 	}

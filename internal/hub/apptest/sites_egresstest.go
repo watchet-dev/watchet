@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -28,16 +29,17 @@ import (
 const SiteHost = "site-target.test"
 
 type siteTargets struct {
-	ca  *x509.Certificate
-	key *ecdsa.PrivateKey
+	ca     *x509.Certificate
+	key    *ecdsa.PrivateKey
+	serial atomic.Int64
 }
 
-func makeTargetCA(t *testing.T) *siteTargets {
+func makeTargetCA(t *testing.T, fakeNow time.Time) *siteTargets {
 	t.Helper()
 	now := clock.Real().Now()
 	tmpl := &x509.Certificate{
 		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "Sites fixture CA"},
-		NotBefore: now.Add(-time.Hour), NotAfter: now.AddDate(1, 0, 0), IsCA: true,
+		NotBefore: fakeNow.Add(-time.Hour), NotAfter: now.AddDate(1, 0, 0), IsCA: true,
 		BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign,
 	}
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -58,7 +60,7 @@ func makeTargetCA(t *testing.T) *siteTargets {
 // WithSiteTargets installs a test CA and enables workspace-controlled loopback for probe fixtures.
 func WithSiteTargets() Option {
 	return func(h *Hub) {
-		h.modules = append(h.modules, makeTargetCA(h.t))
+		h.modules = append(h.modules, makeTargetCA(h.t, h.clock.Now()))
 	}
 }
 
@@ -85,6 +87,28 @@ func (h *Hub) SiteHTTP(handler http.Handler) string {
 
 // SiteTLS starts a trusted target with explicitly selected certificate dates and DNS names.
 func (h *Hub) SiteTLS(handler http.Handler, from, until time.Time, names ...string) string {
+	url, _ := h.RotatingSiteTLS(handler, from, until, names...)
+	return url
+}
+
+// RotatingSiteTLS returns a target and a function to replace its certificate on the same socket.
+func (h *Hub) RotatingSiteTLS(handler http.Handler, from, until time.Time, names ...string) (string, func(time.Time, time.Time, ...string)) {
+	h.t.Helper()
+	var current atomic.Pointer[tls.Certificate]
+	rotate := func(from, until time.Time, names ...string) {
+		current.Store(h.siteCertificate(from, until, names))
+	}
+	rotate(from, until, names...)
+	server := httptest.NewUnstartedServer(handler)
+	h.t.Cleanup(server.Close)
+	server.TLS = &tls.Config{MinVersion: tls.VersionTLS12, GetConfigForClient: func(*tls.ClientHelloInfo) (*tls.Config, error) {
+		return &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{*current.Load()}}, nil
+	}}
+	server.StartTLS()
+	return "https://" + h.siteAddress(server), rotate
+}
+
+func (h *Hub) siteCertificate(from, until time.Time, names []string) *tls.Certificate {
 	h.t.Helper()
 	var targets *siteTargets
 	for _, m := range h.modules {
@@ -97,7 +121,7 @@ func (h *Hub) SiteTLS(handler http.Handler, from, until time.Time, names ...stri
 		h.t.Fatal("WithSiteTargets is required")
 	}
 	tmpl := &x509.Certificate{
-		SerialNumber: big.NewInt(2), NotBefore: from, NotAfter: until, DNSNames: names,
+		SerialNumber: big.NewInt(targets.serial.Add(1) + 1), NotBefore: from, NotAfter: until, DNSNames: names,
 		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 	}
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -108,11 +132,7 @@ func (h *Hub) SiteTLS(handler http.Handler, from, until time.Time, names ...stri
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	s := httptest.NewUnstartedServer(handler)
-	h.t.Cleanup(s.Close)
-	s.TLS = &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{{Certificate: [][]byte{cert}, PrivateKey: key}}}
-	s.StartTLS()
-	return "https://" + h.siteAddress(s)
+	return &tls.Certificate{Certificate: [][]byte{cert}, PrivateKey: key}
 }
 
 func (h *Hub) siteAddress(s *httptest.Server) string {

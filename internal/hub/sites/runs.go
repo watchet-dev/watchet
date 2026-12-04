@@ -67,8 +67,8 @@ func (s *Service) run(ctx context.Context, key schedule.Key, trigger schedule.Tr
 		return resultOutcome{disposition: resultDropped}, nil
 	}
 	source, id, _ := strings.Cut(string(key), ":")
-	if source != "site" {
-		return nil, errors.New("TLS inspection unavailable")
+	if source == "ssl" {
+		return s.runTLS(ctx, scope, id, trigger)
 	}
 	site, err := readSite(ctx, s.db.Reader(), scope.workspace, id)
 	if errors.Is(err, db.ErrNotFound) {
@@ -93,28 +93,47 @@ func (s *Service) run(ctx context.Context, key schedule.Key, trigger schedule.Tr
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
-	done, err := s.writer.add(ctx, resultInput{
+	out, err := s.commitResult(ctx, resultInput{
 		workspace: scope.workspace, id: id, rev: site.ConfigRev,
 		trigger: int(trigger), offline: offline, http: res,
 	})
 	if err != nil {
 		return nil, err
 	}
-	var result resultCompletion
-	select {
-	case result = <-done:
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
-	if result.err != nil {
-		return nil, result.err
-	}
-	out := result.outcome
 	s.recordCompletion(trigger, out)
 	if needsRetry(trigger, out) {
 		s.scheduler.After(key, 5*time.Second, schedule.Retry, site.ConfigRev) //nolint:contextcheck // The retry belongs to the schedule after this run returns.
 	}
 	return out, nil
+}
+
+func (s *Service) runTLS(ctx context.Context, scope checkScope, id string, trigger schedule.Trigger) (resultOutcome, error) {
+	target, err := readTarget(ctx, s.db.Reader(), scope.workspace, id)
+	if errors.Is(err, db.ErrNotFound) || err == nil && (!target.Enabled || trigger == schedule.Scheduled && scope.interval == 0) {
+		return resultOutcome{disposition: resultDropped}, nil
+	}
+	if err != nil {
+		return resultOutcome{}, err
+	}
+	observation := s.tls.Check(ctx, scope.workspace, target.Host, target.Port)
+	offline := !observation.Connected && !s.confirm.online(ctx)
+	if ctx.Err() != nil {
+		return resultOutcome{}, ctx.Err()
+	}
+	return s.commitResult(ctx, resultInput{workspace: scope.workspace, id: id, rev: target.Rev, tls: &observation, offline: offline})
+}
+
+func (s *Service) commitResult(ctx context.Context, row resultInput) (resultOutcome, error) {
+	done, err := s.writer.add(ctx, row)
+	if err != nil {
+		return resultOutcome{}, err
+	}
+	select {
+	case result := <-done:
+		return result.outcome, result.err
+	case <-ctx.Done():
+		return resultOutcome{}, ctx.Err()
+	}
 }
 
 func (s *Service) recordCompletion(trigger schedule.Trigger, out resultOutcome) {

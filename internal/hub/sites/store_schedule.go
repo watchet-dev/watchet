@@ -33,7 +33,7 @@ func loadPlans(ctx context.Context, q db.Querier) ([]storedPlan, error) {
 		if err != nil {
 			return nil, err
 		}
-		targets, err := workspaceTLSScopes(ctx, q, ws.id)
+		targets, err := workspaceTLSScopes(ctx, q, ws.id, "", ws.active)
 		if err != nil {
 			return nil, err
 		}
@@ -63,12 +63,31 @@ func workspaceSitePlans(ctx context.Context, q db.Querier, ws string, active boo
 		}, ws)
 }
 
-func workspaceTLSScopes(ctx context.Context, q db.Querier, ws string) ([]storedPlan, error) {
-	return collect(ctx, q, "SELECT id,rev FROM ssl_targets WHERE workspace_id=? ORDER BY id",
-		func(row scanner) (p storedPlan, err error) {
-			var id string
-			err = row.Scan(&id, &p.scope.rev)
-			p.key, p.scope.workspace = schedule.Key("ssl:"+id), ws
-			return p, err
-		}, ws)
+const sslInterval = 12 * time.Hour
+
+func workspaceTLSScopes(ctx context.Context, q db.Querier, ws, id string, active bool) ([]storedPlan, error) {
+	query := `SELECT t.id,t.rev,t.last_checked_ms,t.enabled AND (
+ NOT EXISTS(SELECT 1 FROM ssl_target_sites l WHERE l.ssl_target_id=t.id) OR
+ EXISTS(SELECT 1 FROM ssl_target_sites l JOIN sites s ON s.id=l.site_id
+ WHERE l.ssl_target_id=t.id AND s.workspace_id=t.workspace_id AND s.paused=0))
+ FROM ssl_targets t WHERE t.workspace_id=?`
+	args := []any{ws}
+	if id != "" {
+		query += " AND t.id=?"
+		args = append(args, id)
+	}
+	return collect(ctx, q, query+" ORDER BY t.id", func(row scanner) (p storedPlan, err error) {
+		var id string
+		var eligible bool
+		var last *int64
+		err = row.Scan(&id, &p.scope.rev, &last, &eligible)
+		p.key, p.scope.workspace = schedule.Key("ssl:"+id), ws
+		if active && eligible {
+			p.scope.interval = sslInterval
+			if last != nil {
+				p.first = time.UnixMilli(*last).Add(sslInterval)
+			}
+		}
+		return p, err
+	}, args...)
 }

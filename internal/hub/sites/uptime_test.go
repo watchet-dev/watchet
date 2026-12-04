@@ -75,3 +75,35 @@ func TestS2_UP_4_StoredAndLiveHours(t *testing.T) {
 		t.Fatalf("hours = %+v", got)
 	}
 }
+
+func TestS2_UP_4_OldMissingHoursRemainUnknown(t *testing.T) {
+	d, writer := fixtureWriter(t)
+	ctx := t.Context()
+	start := writer.clock.Now()
+	now := start.Add(4*time.Hour + time.Minute)
+	stamp := now.Truncate(time.Hour).UnixMilli()
+	if err := d.Write(ctx, func(tx *db.Tx) error {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO maintenance_state (task,watermark_ms) VALUES ('sites',?)", start.Add(-time.Hour).UnixMilli()); err != nil {
+			return err
+		}
+		if _, err := appendStatus(ctx, tx, "one", "site", up); err != nil {
+			return err
+		}
+		return insertCheck(ctx, tx, "one", "site", Check{TSMS: stamp - 4*hourS*1000, IntervalS: 86400, OK: true})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	site, err := readSite(ctx, d.Reader(), "one", "site")
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := hoursFor(ctx, d.Reader(), "one", []Site{site}, start, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hours := result[site.ID]
+	if len(hours) != 5 || hours[0].UnknownS != 3600 || hours[1].UnknownS != 3600 ||
+		hours[2].UnknownS != 0 || hours[3].UnknownS != 0 || hours[4].UnknownS != 0 {
+		t.Fatalf("out-of-cap hours and live hours = %+v", hours)
+	}
+}

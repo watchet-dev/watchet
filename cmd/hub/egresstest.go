@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/x509"
 	"errors"
+	"io"
 	"net/netip"
 	"os"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/app"
 	"github.com/watchet-dev/watchet/internal/hub/egress"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
+	"github.com/watchet-dev/watchet/internal/hub/sites"
 )
 
 func init() { app.AddModule(egressTestModule{}) }
@@ -24,7 +26,7 @@ func (egressTestModule) Name() string { return "egress_test" }
 func (egressTestModule) Register(a *app.App, _ *httpx.Router) error {
 	hooks := egress.TestHooks{Loopback: os.Getenv("WATCHET_TEST_EGRESS_LOOPBACK") == "1"}
 	if path := os.Getenv("WATCHET_TEST_ROOTS"); path != "" {
-		pem, err := os.ReadFile(path)
+		pem, err := os.ReadFile(path) // #nosec G703 -- This tagged binary reads the operator-supplied test CA fixture.
 		if err != nil {
 			return errors.New("could not read egress test roots")
 		}
@@ -45,6 +47,9 @@ func (egressTestModule) Register(a *app.App, _ *httpx.Router) error {
 		}
 	}
 	egress.SetTestHooks(a.Egress, hooks)
+	if os.Getenv("WATCHET_TEST_SITE_METRICS") == "1" {
+		return a.RegisterMetrics(func(w io.Writer) { sites.TestMetrics(a.Sites, w) })
+	}
 	return nil
 }
 

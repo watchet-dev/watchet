@@ -198,7 +198,7 @@ var matrix = []matrixRow{
 	{"GET /api/watchet/w/{ws}/ssl/{id}", wsReadRow, ""},
 	{"PATCH /api/watchet/w/{ws}/ssl/{id}", wsWriteRow(200), ""},
 	{"DELETE /api/watchet/w/{ws}/ssl/{id}", wsWriteRow(204), ""},
-	{"POST /api/watchet/w/{ws}/ssl/{id}/check-now", wsWriteRow(503), ""},
+	{"POST /api/watchet/w/{ws}/ssl/{id}/check-now", wsWriteRow(200), ""},
 	{"POST /api/watchet/agent/enroll", [6]int{403, 403, 403, 403, 403, 403}, ""},
 	{"GET /api/watchet/agent/ws", [6]int{401, 401, 401, 401, 401, -1}, ""},
 	{"GET /install-agent.sh", [6]int{404, 404, 404, 404, 404, 404}, ""},
@@ -248,7 +248,7 @@ func newMatrixFixture(t *testing.T, pattern string) matrixFixture {
 		env["WATCHET_MACHINE_URL"] = "https://machine.test"
 	}
 	opts := []apptest.Option{apptest.WithAdmin(), apptest.WithAgents(), apptest.WithModules(new(matrixProbes)), apptest.WithEnv(env)}
-	if strings.Contains(pattern, "/sites") {
+	if strings.Contains(pattern, "/sites") || strings.Contains(pattern, "/ssl") {
 		opts = append(opts, apptest.WithFakeNet(true))
 	}
 	h := apptest.New(t, opts...)
@@ -270,7 +270,7 @@ func newMatrixFixture(t *testing.T, pattern string) matrixFixture {
 		f.siteID = item.ID
 	}
 	if strings.Contains(pattern, "/ssl") {
-		r := s.Dev.Do("POST", matrixAPI+"/w/"+s.W.Slug+"/ssl", map[string]string{"host": "fixture.test"})
+		r := s.Dev.Do("POST", matrixAPI+"/w/"+s.W.Slug+"/ssl", map[string]string{"host": "localhost"})
 		f.want(r, 201, "")
 		var item struct{ ID string }
 		r.Decode(&item)
@@ -481,7 +481,7 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 	return matrixRequest{method, path, target, body}
 }
 
-func TestS0_MAT_1_S1_MAT_3_ActiveMatrix(t *testing.T) {
+func TestS0_MAT_1_S1_MAT_3_S2_MAT_1_ActiveMatrix(t *testing.T) {
 	for _, row := range matrix {
 		t.Run(row.pattern, func(t *testing.T) {
 			f := newMatrixFixture(t, row.pattern)
@@ -513,7 +513,7 @@ func (f matrixFixture) exercise(row matrixRow, state string) {
 				want, code = 404, "not_found"
 			case state == "deleted" && actor == 4 && req.method != "GET" && want < 300:
 				want, code = 409, "workspace_deleted"
-			case state == "suspended" && actor == 3 && req.method != "GET" && (want < 300 || strings.Contains(req.path, "/ssl/") && want == 503):
+			case state == "suspended" && actor == 3 && req.method != "GET" && want < 300:
 				want, code = 409, "workspace_suspended"
 			}
 			var opts []apptest.ReqOption
@@ -535,7 +535,7 @@ func (f matrixFixture) exercise(row matrixRow, state string) {
 }
 
 func (f matrixFixture) call(client *apptest.Client, req matrixRequest, opts ...apptest.ReqOption) *apptest.Response {
-	if !strings.Contains(req.path, "/sites/") || !strings.HasSuffix(req.path, "/check-now") && !strings.HasSuffix(req.path, "/test") {
+	if !strings.HasSuffix(req.path, "/check-now") && !strings.HasSuffix(req.path, "/sites/test") {
 		return client.Do(req.method, req.path, req.body, opts...)
 	}
 	stop, done := make(chan struct{}), make(chan struct{})

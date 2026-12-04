@@ -84,11 +84,8 @@ func (s *Service) pruneSite(ctx context.Context, ws, id string, raw, long int64)
 
 func (s *Service) purgeWorkspace(ctx context.Context, ws string) error {
 	q := s.db.Reader()
-	if err := q.QueryRowContext(ctx, `SELECT id FROM workspaces
- WHERE id=? AND status='deleted' AND purged_ms IS NULL AND purge_at<=?`, ws, s.clock.Now().UnixMilli()).Scan(&ws); err != nil {
-		if errors.Is(notFound(err), db.ErrNotFound) {
-			return nil
-		}
+	due, err := workspacePurgeDue(ctx, q, ws, s.clock.Now().UnixMilli())
+	if err != nil || !due {
 		return err
 	}
 	items, err := historySites(ctx, q, ws, math.MaxInt64)
@@ -121,10 +118,8 @@ func (s *Service) deleteChunks(ctx context.Context, query string, args ...any) e
 	for {
 		var deleted int64
 		err := s.db.WriteLow(ctx, func(tx *db.Tx) error {
-			res, err := tx.ExecContext(ctx, query, args...)
-			if err == nil {
-				deleted, err = res.RowsAffected()
-			}
+			var err error
+			deleted, err = deleteMaintenanceChunk(ctx, tx, query, args...)
 			return err
 		})
 		if err != nil || deleted < maintenanceChunk {
@@ -141,14 +136,14 @@ func (s *Service) workspaceChanged(ctx context.Context, tx *db.Tx, ws workspaces
 	if err != nil {
 		return err
 	}
-	targets, err := workspaceTLSScopes(ctx, tx, ws.ID)
+	targets, err := workspaceTLSScopes(ctx, tx, ws.ID, "", to == workspaces.Active)
 	if err != nil {
 		return err
 	}
 	ctx = context.WithoutCancel(ctx)
 	tx.AfterCommit(func() {
 		for _, plan := range append(sites, targets...) {
-			s.configure(ctx, plan.key, plan.scope, plan.first, false)
+			s.configure(ctx, plan.key, plan.scope, time.Time{}, false)
 		}
 	})
 	return nil

@@ -58,7 +58,7 @@ func (s *Service) SSLSummary(ctx context.Context, ws string) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	targets, err := collect(ctx, q, targetSelect+" AND enabled=1", scanTarget, ws)
+	targets, err := enabledTargets(ctx, q, ws)
 	if err != nil {
 		return nil, err
 	}

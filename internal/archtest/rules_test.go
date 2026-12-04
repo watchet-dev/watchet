@@ -115,6 +115,7 @@ func inspectFile(file string, source *ast.File, report func(string, token.Pos, s
 		pkg, name := names(expr)
 		return pkg == "net/http" && name == "ServeMux"
 	}
+	tlsExceptions := insecureTLSExceptions(file, source)
 	ast.Inspect(source, func(node ast.Node) bool {
 		switch n := node.(type) {
 		case *ast.SelectorExpr:
@@ -134,7 +135,7 @@ func inspectFile(file string, source *ast.File, report func(string, token.Pos, s
 				}
 			}
 		case *ast.KeyValueExpr:
-			if id, ok := n.Key.(*ast.Ident); ok && id.Name == "InsecureSkipVerify" {
+			if id, ok := n.Key.(*ast.Ident); ok && id.Name == "InsecureSkipVerify" && !tlsExceptions[id.Pos()] {
 				report("S0-ARCH-8", id.Pos(), id.Name)
 			}
 		case *ast.CompositeLit:
@@ -180,6 +181,40 @@ func inspectFile(file string, source *ast.File, report func(string, token.Pos, s
 		}
 		return true
 	})
+}
+
+func insecureTLSExceptions(file string, source *ast.File) map[token.Pos]bool {
+	if file != "internal/hub/egress/workspace.go" {
+		return nil
+	}
+	allowed := make(map[token.Pos]bool)
+	for _, decl := range source.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || fn.Recv == nil || (fn.Name.Name != "workspaceClient" && fn.Name.Name != "InspectTLS") {
+			continue
+		}
+		receiver, ok := fn.Recv.List[0].Type.(*ast.StarExpr)
+		if !ok || fn.Body == nil {
+			continue
+		}
+		service, ok := receiver.X.(*ast.Ident)
+		if !ok || service.Name != "Service" {
+			continue
+		}
+		var fields []token.Pos
+		ast.Inspect(fn.Body, func(node ast.Node) bool {
+			if field, ok := node.(*ast.KeyValueExpr); ok {
+				if id, ok := field.Key.(*ast.Ident); ok && id.Name == "InsecureSkipVerify" {
+					fields = append(fields, id.Pos())
+				}
+			}
+			return true
+		})
+		if len(fields) == 1 {
+			allowed[fields[0]] = true
+		}
+	}
+	return allowed
 }
 
 var (

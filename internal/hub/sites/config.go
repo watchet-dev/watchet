@@ -72,9 +72,6 @@ func validateSite(input Fields, site Site, headers map[string]string, create boo
 	if site.CheckSSL && (u != nil && u.Scheme != "https" || site.InsecureTLS) {
 		addField(errors, "check_ssl", "invalid", "certificate checking requires HTTPS with verification")
 	}
-	if site.InsecureTLS {
-		addField(errors, "tls_skip_verify", "not_allowed", "insecure TLS is unavailable")
-	}
 	validateSiteSettings(&site, errors)
 	validateMute(errors, site.MutedUntilMS, now, create || input["muted_until_ms"] != nil)
 	if headerJSON != nil {

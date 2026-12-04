@@ -1,3 +1,5 @@
+//go:build egresstest
+
 package apptest
 
 import (

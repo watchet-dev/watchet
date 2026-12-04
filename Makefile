@@ -33,6 +33,8 @@ IMPLEMENTED := $(IMPLEMENTED),S2-SCH-1,S2-SCH-2,S2-SCH-3,S2-SCH-4,S2-SCH-5,S2-RE
 IMPLEMENTED := $(IMPLEMENTED),S2-VAL-1,S2-VAL-2,S2-VAL-3,S2-VAL-4,S2-VAL-6,S2-VAL-7,S2-LNK-,S2-API-3,S2-API-4,S2-API-14,S2-API-17,S2-MNT-4
 IMPLEMENTED := $(IMPLEMENTED),S2-API-1,S2-API-6,S2-API-7,S2-API-8,S2-API-9,S2-API-10,S2-API-11,S2-UP-1,S2-UP-2,S2-UP-3,S2-DSH-,S2-RUN-1,S2-RUN-6
 IMPLEMENTED := $(IMPLEMENTED),S2-MNT-1,S2-MNT-2,S2-MNT-3,S2-REV-1
+IMPLEMENTED := $(IMPLEMENTED),S2-6,S2-A5,S2-A8,S2-ALR-,S2-WIRE-1,S2-SCH-7,S2-SSL-4
+IMPLEMENTED := $(IMPLEMENTED),S2-EGR-,S2-TLS-,S2-PRB-8,S2-UP-4,S2-VAL-5,S2-RUN-4,S2-RUN-5,S2-SCH-6,S2-SCH-8,S2-API-,S2-MAT-1,S2-A4
 PREFIX ?=
 VERIFYING ?= 0
 TAGGED_RESULTS = $(sort $(wildcard dist/test-*.json))
@@ -42,7 +44,7 @@ empty :=
 space := $(empty) $(empty)
 TRACE_FLAGS = $(if $(filter 1,$(RELEASE)),-release) $(if $(PREFIX),-prefix '$(PREFIX)',$(if $(filter-out 1,$(VERIFYING)),-required '$(IMPLEMENTED)',-required '$(VERIFY_REQUIRED)'))
 # Stages whose every untagged ID `make verify` enforces; a stage under construction is enforced through IMPLEMENTED.
-VERIFY_REQUIRED := S0-,S1-,$(IMPLEMENTED)
+VERIFY_REQUIRED := S0-,S1-,S2-,$(IMPLEMENTED)
 
 .PHONY: build agents build-all test lint itest proxytest memtest fuzz trace size web run verify build-agent-hub build-alerttest-hub build-failmigration test-agents
 
@@ -141,6 +143,12 @@ itest: build build-agent-hub build-failmigration build-alerttest-hub build-agent
 
 memtest: build build-agent-hub
 	$(call tagged_test,memtest,./tools/memtest,$(MEMTEST_FLAGS))
+
+.PHONY: memtest-sites
+memtest-sites: build-sitestest-hub
+	$(call tagged_test,memtest,./tools/memtest,-run '^TestS2_1_S2_2_SitesProfile$$' -timeout 70m)
+
+memtest-sites: export WATCHET_MEMTEST_PROFILE = sites
 
 tagged_test = @bash -o pipefail -c '$(GO) test -json -shuffle=on -count=1 $(if $(filter-out 0,$(RACE)),-race) -tags $(1) $(2) $(3) | tee dist/test-$(1).json'
 

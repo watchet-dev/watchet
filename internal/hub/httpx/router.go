@@ -36,18 +36,17 @@ const defaultBodyLimit = 64 << 10
 
 // RouteInfo describes a registered route.
 type RouteInfo struct {
-	Method, Pattern, Policy string
-	HostClass               HostClass
-	BodyLimit               int64
-	ConfirmAction           string
+	Method, Pattern, Policy       string
+	HostClass                     HostClass
+	BodyLimit                     int64
+	RequestDeadline, WriteTimeout time.Duration
+	ConfirmAction                 string
 }
 
 type route struct {
 	RouteInfo
 	policy    access.Policy
 	workspace bool
-	longWrite time.Duration
-	deadline  time.Duration
 	preBody   func(*http.Request) error
 	upgrade   bool
 }
@@ -62,10 +61,10 @@ func Hosts(c HostClass) RouteOption { return func(r *route) { r.HostClass = c } 
 func BodyLimit(n int64) RouteOption { return func(r *route) { r.BodyLimit = n } }
 
 // LongWrite raises the write deadline for a streaming route.
-func LongWrite(d time.Duration) RouteOption { return func(r *route) { r.longWrite = d } }
+func LongWrite(d time.Duration) RouteOption { return func(r *route) { r.WriteTimeout = d } }
 
 // Deadline overrides the default API request deadline for a route.
-func Deadline(d time.Duration) RouteOption { return func(r *route) { r.deadline = d } }
+func Deadline(d time.Duration) RouteOption { return func(r *route) { r.RequestDeadline = d } }
 
 // PreBody runs a request check before media type and body size validation.
 func PreBody(check func(*http.Request) error) RouteOption {
@@ -240,8 +239,8 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	entry := r.byPattern[pattern]
 	if api {
 		deadline := 15 * time.Second
-		if entry != nil && entry.deadline > 0 {
-			deadline = entry.deadline
+		if entry != nil && entry.RequestDeadline > 0 {
+			deadline = entry.RequestDeadline
 		}
 		var cancel context.CancelFunc
 		ctx, cancel = clock.WithTimeout(ctx, r.deps.Clock, deadline)
@@ -358,8 +357,8 @@ func (r *Router) serveRoute(w http.ResponseWriter, req *http.Request, entry *rou
 				return err
 			}
 		}
-	} else if entry.longWrite > 0 {
-		err := http.NewResponseController(w).SetWriteDeadline(r.deps.Clock.Now().Add(entry.longWrite))
+	} else if entry.WriteTimeout > 0 {
+		err := http.NewResponseController(w).SetWriteDeadline(r.deps.Clock.Now().Add(entry.WriteTimeout))
 		if err != nil && !errors.Is(err, http.ErrNotSupported) {
 			return err
 		}

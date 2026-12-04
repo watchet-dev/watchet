@@ -33,7 +33,8 @@ func (e *Error) Error() string { return e.Message }
 
 func (e *Error) renderable() bool {
 	return e.Status < 500 || e.Status == http.StatusServiceUnavailable ||
-		e.Status == http.StatusGatewayTimeout && e.Code == "agent_timeout" && e.AgentTimeout != nil
+		e.Status == http.StatusGatewayTimeout && (e.Code == "agent_timeout" && e.AgentTimeout != nil ||
+			e.Code == "check_timeout" && e.AgentTimeout == nil && len(e.Fields) == 0)
 }
 
 // AgentTimeoutDetails identifies the submitted command when the HTTP wait expires.

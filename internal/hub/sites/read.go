@@ -37,11 +37,6 @@ type SiteFilter struct {
 	OrderByStatus bool
 }
 
-func siteRows(ctx context.Context, q db.Querier, ws string) ([]Site, error) {
-	selection := strings.Replace(siteSelect, "s.body,s.headers", "'',''", 1)
-	return collect(ctx, q, selection+" ORDER BY s.name,s.id", scanSite, ws)
-}
-
 func compareSite(a, b Site, statusOrder bool) int {
 	if statusOrder && a.Status != b.Status {
 		return cmp.Compare(ranks[a.Status], ranks[b.Status])
@@ -155,9 +150,7 @@ func (s *Service) ListChecks(ctx context.Context, ws, id string, from, to, befor
 	if _, err := readSite(ctx, q, ws, id); err != nil {
 		return nil, err
 	}
-	checks, err := collect(ctx, q, checkSelect+
-		" AND c.ts_ms>=? AND c.ts_ms<=? AND c.ts_ms<? ORDER BY c.ts_ms DESC LIMIT ?",
-		scanCheck, ws, id, from, to, before, limit)
+	checks, err := checkPage(ctx, q, ws, id, from, to, before, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -263,17 +256,7 @@ func latencySeries(ctx context.Context, q db.Querier, ws string, site Site, star
 		hours, err := hoursFor(ctx, q, ws, []Site{site}, now.Truncate(time.Hour).Add(time.Hour-now.Sub(start)), now)
 		return hourlySeries(hours[site.ID]), err
 	}
-	query := `SELECT c.ts_ms,c.latency_ms FROM site_checks c JOIN sites s ON s.id=c.site_id
- WHERE s.workspace_id=? AND c.site_id=? AND c.ts_ms>=? AND c.ts_ms<=? AND c.trigger<3 ORDER BY c.ts_ms`
-	if step == 600 {
-		query = `SELECT (c.ts_ms/600000)*600000 AS bucket,SUM(c.latency_ms)/COUNT(*)
- FROM site_checks c JOIN sites s ON s.id=c.site_id
- WHERE s.workspace_id=? AND c.site_id=? AND c.ts_ms>=? AND c.ts_ms<=? AND c.trigger<3 GROUP BY bucket ORDER BY bucket`
-	}
-	rows, err := collect(ctx, q, query, func(row scanner) (p point, err error) {
-		err = row.Scan(&p.ts, &p.ms)
-		return p, err
-	}, ws, site.ID, start.UnixMilli(), now.UnixMilli())
+	rows, err := readLatencyPoints(ctx, q, ws, site.ID, start, now, step)
 	points := emptySeries()
 	for _, row := range rows {
 		points.add(row.ts, row.ms)
@@ -332,8 +315,7 @@ func (s *Service) ListTargets(ctx context.Context, ws string, filter TargetFilte
 	if err != nil {
 		return nil, err
 	}
-	targets, err := collect(ctx, q, targetSelect+` AND (COALESCE(not_after_ms,9223372036854775807),host,port)>(?,?,?)
- ORDER BY not_after_ms IS NULL,not_after_ms,host,port`, scanTarget, ws, filter.AfterExpiry, filter.AfterHost, filter.AfterPort)
+	targets, err := targetPageRows(ctx, q, ws, filter)
 	if err != nil {
 		return nil, err
 	}

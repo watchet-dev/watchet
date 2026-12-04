@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"math/big"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -43,6 +44,7 @@ type Service struct {
 	keys          *secrets.Keyring
 	egress        *egress.Service
 	probe         *probe.HTTP
+	tls           *probe.TLS
 	engine        *alerting.Engine
 	writer        *resultWriter
 	scheduler     *schedule.Scheduler
@@ -63,8 +65,9 @@ func New(d *db.DB, c clock.Clock, log *slog.Logger, keys *secrets.Keyring,
 	}
 	s := &Service{
 		db: d, clock: c, log: log, keys: keys, egress: clients, engine: engine,
-		probe: probe.NewHTTP(c, clients), confirm: confirmation{clock: c, confirm: network.Confirm},
-		scopes: make(map[schedule.Key]checkScope),
+		probe: probe.NewHTTP(c, clients), tls: probe.NewTLS(c, clients),
+		confirm: confirmation{clock: c, confirm: network.Confirm},
+		scopes:  make(map[schedule.Key]checkScope),
 	}
 	s.writer = newResultWriter(d, c, log, engine)
 	s.scheduler = schedule.New(c, workers, s.run, randomBelow)
@@ -97,7 +100,7 @@ func (s *Service) Register(quotas *quota.Service, health *health.Registry, addMe
 // Freeze closes registration before startup.
 func (s *Service) Freeze() { s.frozen = true }
 
-// Start loads workspace scopes and restores the cadence of enabled HTTP checks.
+// Start loads workspace scopes and restores the cadence of enabled checks.
 func (s *Service) Start(ctx context.Context) error {
 	items, err := loadPlans(ctx, s.db.Reader())
 	if err != nil {
@@ -139,8 +142,10 @@ func (s *Service) checkHealth(context.Context) error {
 	s.scopesMu.RLock()
 	defer s.scopesMu.RUnlock()
 	var longest time.Duration
-	for _, scope := range s.scopes {
-		longest = max(longest, scope.interval)
+	for key, scope := range s.scopes {
+		if strings.HasPrefix(string(key), "site:") {
+			longest = max(longest, scope.interval)
+		}
 	}
 	if longest > 0 && s.clock.Now().Sub(s.lastScheduled) > max(3*time.Minute, 2*longest) {
 		return errors.New("no recent scheduled site checks")
@@ -149,7 +154,7 @@ func (s *Service) checkHealth(context.Context) error {
 }
 
 func (s *Service) writeMetrics(w io.Writer) {
-	drift := s.scheduler.Drift()
+	drift := s.Drift()
 	slices.Sort(drift)
 	median, p99, peak := 0.0, 0.0, 0.0
 	if n := len(drift); n != 0 {

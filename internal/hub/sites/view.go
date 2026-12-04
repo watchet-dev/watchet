@@ -2,7 +2,6 @@ package sites
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/hub/db"
@@ -38,9 +37,6 @@ func (s *Service) ViewSite(ctx context.Context, q db.Querier, ws string, site Si
 		return SiteView{}, err
 	}
 	percentages, err := s.uptime24(ctx, q, ws, []Site{site})
-	if _, inWrite := q.(*db.Tx); inWrite && errors.Is(err, errRollupLag) {
-		err = nil
-	}
 	return SiteView{Site: site, Headers: headers, Uptime24H: percentages[site.ID]}, err
 }
 

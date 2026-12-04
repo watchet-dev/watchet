@@ -30,6 +30,7 @@ func TestS2_VAL_1_S2_VAL_2_S2_VAL_5_SiteDefaults(t *testing.T) {
 	}{
 		{`{"url":"HTTPS://EXAMPLE.test.:443/path?secret=fixture#drop"}`, "https://example.test/path?secret=fixture", "example.test", "", true, false},
 		{`{"url":"http://example.test:80/test", "name":"  Health  "}`, "http://example.test/test", "Health", "", false, false},
+		{`{"url":"https://example.test","tls_skip_verify":true}`, "https://example.test", "example.test", "", false, false},
 		{`{"url":"http://192.168.1.10/"}`, "", "", "not_allowed", false, false},
 		{`{"url":"http://192.168.1.10/"}`, "http://192.168.1.10/", "192.168.1.10", "", false, true},
 		{`{"url":"https://user:fixture@example.test"}`, "", "", "invalid", false, false},
@@ -46,6 +47,17 @@ func TestS2_VAL_1_S2_VAL_2_S2_VAL_5_SiteDefaults(t *testing.T) {
 		}
 		if err != nil || got.URL != tc.canon || got.Name != tc.name || got.CheckSSL != tc.ssl || got.IntervalS != 60 || got.TimeoutMS != 10000 {
 			t.Errorf("config: %+v, %v", got, err)
+		}
+	}
+	allow := s.Allows
+	for _, input := range []string{
+		`{"url":"http://example.test","check_ssl":true}`,
+		`{"url":"https://example.test","tls_skip_verify":true,"check_ssl":true}`,
+	} {
+		_, _, _, err := validateSite(testFields(t, input), Site{}, nil, true, now, allow, egress.Policy{})
+		var invalid *httpx.Error
+		if !errors.As(err, &invalid) || invalid.Fields["check_ssl"].Code != "invalid" {
+			t.Errorf("wrong certificate configuration error: %v", err)
 		}
 	}
 }

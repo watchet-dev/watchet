@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"time"
 
@@ -28,13 +27,9 @@ func (s *Service) CheckNow(ctx context.Context, ws, id string) (CheckResult, err
 	}
 	ctx, cancel := clock.WithTimeout(ctx, s.clock, time.Duration(site.TimeoutMS)*time.Millisecond+5*time.Second)
 	defer cancel()
-	outcome, err := s.scheduler.RunNow(ctx, schedule.Key("site:"+id))
+	result, err := s.awaitCheck(ctx, schedule.Key("site:"+id))
 	if err != nil {
-		return CheckResult{}, fmt.Errorf("wait for check outcome: %w", err)
-	}
-	result, ok := outcome.Value.(resultOutcome)
-	if !ok {
-		return CheckResult{}, errors.New("unexpected check outcome")
+		return CheckResult{}, err
 	}
 	if result.status == paused {
 		return CheckResult{}, pausedError()
@@ -49,16 +44,55 @@ func pausedError() error {
 	return &httpx.Error{Status: http.StatusConflict, Code: "site_paused", Message: "site is paused"}
 }
 
-// CheckTarget verifies that a check can be requested for this workspace's enabled target.
-func (s *Service) CheckTarget(ctx context.Context, ws, id string) error {
+// CheckTarget returns the committed observation for an enabled certificate target.
+func (s *Service) CheckTarget(ctx context.Context, ws, id string) (TargetView, error) {
 	target, err := readTarget(ctx, s.db.Reader(), ws, id)
 	if err != nil {
-		return err
+		return TargetView{}, err
 	}
 	if !target.Enabled {
-		return &httpx.Error{Status: http.StatusConflict, Code: "ssl_disabled", Message: "SSL target is disabled"}
+		return TargetView{}, sslDisabled()
 	}
-	return &httpx.Error{Status: http.StatusServiceUnavailable, Code: "busy", Message: "SSL check unavailable"}
+	wait, cancel := clock.WithTimeout(ctx, s.clock, 15*time.Second)
+	defer cancel()
+	result, err := s.awaitCheck(wait, schedule.Key("ssl:"+id))
+	if err != nil {
+		return TargetView{}, err
+	}
+	if result.disposition == resultDropped {
+		current, err := readTarget(ctx, s.db.Reader(), ws, id)
+		if err != nil {
+			return TargetView{}, err
+		}
+		if !current.Enabled {
+			return TargetView{}, sslDisabled()
+		}
+		return TargetView{}, db.ErrBusy
+	}
+	return s.ViewTarget(ctx, s.db.Reader(), ws, result.target)
+}
+
+func sslDisabled() error {
+	return &httpx.Error{Status: http.StatusConflict, Code: "ssl_disabled", Message: "SSL target is disabled"}
+}
+
+func (s *Service) awaitCheck(ctx context.Context, key schedule.Key) (resultOutcome, error) {
+	for {
+		outcome, err := s.scheduler.RunNow(ctx, key)
+		switch {
+		case errors.Is(err, schedule.ErrRemoved):
+			continue
+		case errors.Is(err, context.DeadlineExceeded):
+			return resultOutcome{}, &httpx.Error{Status: http.StatusGatewayTimeout, Code: "check_timeout", Message: "check did not finish in time"}
+		case err != nil:
+			return resultOutcome{}, err
+		}
+		result, ok := outcome.Value.(resultOutcome)
+		if !ok {
+			return resultOutcome{}, errors.New("unexpected check outcome")
+		}
+		return result, nil
+	}
 }
 
 // TestDraft shares the worker pool with scheduled checks and discards its observation.

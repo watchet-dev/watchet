@@ -246,13 +246,17 @@ func (a Routes) testDraft(w http.ResponseWriter, r *http.Request) error {
 	return httpx.JSON(w, 200, result)
 }
 
-func (a Routes) checkTarget(_ http.ResponseWriter, r *http.Request) error {
+func (a Routes) checkTarget(w http.ResponseWriter, r *http.Request) error {
 	if err := a.limit(r, sslNowLimit); err != nil {
 		return err
 	}
 	ctx := r.Context()
 	ws, _, _ := access.WorkspaceFrom(ctx)
-	return found(a.Sites.CheckTarget(ctx, ws.ID, r.PathValue("id")))
+	item, err := a.Sites.CheckTarget(ctx, ws.ID, r.PathValue("id"))
+	if err != nil {
+		return found(err)
+	}
+	return httpx.JSON(w, 200, item)
 }
 
 func (a Routes) limit(r *http.Request, name string) error {

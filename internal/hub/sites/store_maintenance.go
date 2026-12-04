@@ -73,3 +73,18 @@ const purgeSiteStates = `DELETE FROM site_state WHERE site_id IN (
 const purgeSites = `DELETE FROM sites WHERE id IN (SELECT id FROM sites WHERE workspace_id=? ORDER BY id LIMIT ?)`
 
 const purgeTargets = `DELETE FROM ssl_targets WHERE id IN (SELECT id FROM ssl_targets WHERE workspace_id=? ORDER BY id LIMIT ?)`
+
+func workspacePurgeDue(ctx context.Context, q db.Querier, ws string, now int64) (bool, error) {
+	var due bool
+	err := q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM workspaces
+ WHERE id=? AND status='deleted' AND purged_ms IS NULL AND purge_at<=?)`, ws, now).Scan(&due)
+	return due, err
+}
+
+func deleteMaintenanceChunk(ctx context.Context, tx *db.Tx, query string, args ...any) (int64, error) {
+	res, err := tx.ExecContext(ctx, query, args...)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}

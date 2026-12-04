@@ -2,10 +2,6 @@ package sites
 
 import (
 	"context"
-	"database/sql"
-	"encoding/json"
-	"errors"
-	"fmt"
 	"math"
 	"slices"
 	"time"
@@ -17,8 +13,6 @@ const (
 	hourS           = 3600
 	historyLookback = 48 * time.Hour
 )
-
-var errRollupLag = fmt.Errorf("site rollup behind: %w", db.ErrBusy)
 
 func summarizeHour(start, end time.Time, created int64, statuses []StatusRow, checks []Check) Hour {
 	from, to := start.UnixMilli(), end.UnixMilli()
@@ -95,36 +89,11 @@ func computeHour(ctx context.Context, q db.Querier, ws string, site Site, start,
 	if err != nil {
 		return Hour{}, err
 	}
-	checks, err := collect(ctx, q, checkSelect+
-		" AND c.ts_ms>=? AND c.ts_ms<? AND c.trigger<3 AND c.ts_ms+c.interval_s*2000>? ORDER BY c.ts_ms",
-		scanCheck, ws, site.ID, start.Add(-historyLookback).UnixMilli(), end.UnixMilli(), start.UnixMilli())
+	checks, err := coverageChecks(ctx, q, ws, site.ID, start, end)
 	if err != nil {
 		return Hour{}, err
 	}
 	return summarizeHour(start, end, site.Created, status, checks), nil
-}
-
-func statusWindow(ctx context.Context, q db.Querier, ws, id string, start, end int64) ([]StatusRow, error) {
-	inside, err := readStatuses(ctx, q, ws, id, start, end)
-	if err != nil {
-		return nil, err
-	}
-	var previous StatusRow
-	err = q.QueryRowContext(ctx, `SELECT l.ts_ms,l.status FROM site_status_log l JOIN sites s ON s.id=l.site_id
- WHERE s.workspace_id=? AND l.site_id=? AND l.ts_ms<? ORDER BY l.ts_ms DESC LIMIT 1`, ws, id, start).
-		Scan(&previous.TSMS, &previous.Status)
-	if errors.Is(err, sql.ErrNoRows) {
-		return inside, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return append([]StatusRow{previous}, inside...), nil
-}
-
-type storedHour struct {
-	id string
-	Hour
 }
 
 func hoursFor(ctx context.Context, q db.Querier, ws string, items []Site, start, now time.Time) (map[string][]Hour, error) {
@@ -136,17 +105,12 @@ func hoursFor(ctx context.Context, q db.Querier, ws string, items []Site, start,
 	for _, site := range items {
 		ids = append(ids, site.ID)
 	}
-	encoded, err := json.Marshal(ids)
+	// A rollup may commit between the reads. Fetch its watermark first so a newer row still wins.
+	mark, err := rollupWatermark(ctx, q, now.Truncate(time.Hour).Add(-3*time.Hour).UnixMilli())
 	if err != nil {
 		return nil, err
 	}
-	rows, err := collect(ctx, q, `SELECT h.site_id,h.ts,h.checks,h.fails,h.avg_ms,h.p95_ms,h.max_ms,h.down_s,h.paused_s,h.unknown_s
- FROM site_checks_1h h JOIN sites s ON s.id=h.site_id
- WHERE s.workspace_id=? AND h.site_id IN (SELECT value FROM json_each(?))
- AND h.ts>=? AND h.ts<=? ORDER BY h.site_id,h.ts`, func(row scanner) (r storedHour, err error) {
-		err = row.Scan(&r.id, &r.TS, &r.Checks, &r.Fails, &r.AvgMS, &r.P95MS, &r.MaxMS, &r.DownS, &r.PausedS, &r.UnknownS)
-		return r, err
-	}, ws, string(encoded), start.Unix(), now.Unix())
+	rows, err := storedHours(ctx, q, ws, ids, start, now)
 	if err != nil {
 		return nil, err
 	}
@@ -156,14 +120,6 @@ func hoursFor(ctx context.Context, q db.Querier, ws string, items []Site, start,
 			saved[row.id] = make(map[int64]Hour)
 		}
 		saved[row.id][row.TS] = row.Hour
-	}
-	current := now.Truncate(time.Hour)
-	var mark int64
-	err = q.QueryRowContext(ctx, "SELECT watermark_ms FROM maintenance_state WHERE task='sites'").Scan(&mark)
-	if errors.Is(err, sql.ErrNoRows) {
-		mark = current.Add(-2 * time.Hour).UnixMilli()
-	} else if err != nil {
-		return nil, err
 	}
 	for _, site := range items {
 		hours, err := fillHours(ctx, q, ws, site, start, now, mark, saved[site.ID])
@@ -177,22 +133,18 @@ func hoursFor(ctx context.Context, q db.Querier, ws string, items []Site, start,
 
 func fillHours(ctx context.Context, q db.Querier, ws string, site Site, start, now time.Time, watermark int64, saved map[int64]Hour) ([]Hour, error) {
 	var hours []Hour
-	live := 0
+	oldestLive := now.Truncate(time.Hour).Add(-2 * time.Hour)
 	for at := start; at.Before(now); at = at.Add(time.Hour) {
 		h, ok := saved[at.Unix()]
 		if !ok {
 			end := minTime(at.Add(time.Hour), now)
 			h = Hour{TS: at.Unix(), UnknownS: int64(end.Sub(at) / time.Second)}
-			if at.UnixMilli() > watermark && site.Created < end.UnixMilli() {
-				if live == 2 {
-					return nil, errRollupLag
-				}
+			if !at.Before(oldestLive) && at.UnixMilli() > watermark && site.Created < end.UnixMilli() {
 				var err error
 				h, err = computeHour(ctx, q, ws, site, at, end)
 				if err != nil {
 					return nil, err
 				}
-				live++
 			}
 		}
 		hours = append(hours, h)

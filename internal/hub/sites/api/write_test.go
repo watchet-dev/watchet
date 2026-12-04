@@ -21,13 +21,13 @@ type siteView struct {
 	Status      string            `json:"status"`
 }
 
-func TestS2_API_2_S2_API_3_S2_API_4_S2_API_17_S2_API_18_S2_REV_1_SiteWrites(t *testing.T) {
-	h := apptest.New(t, apptest.WithAdmin())
+func TestS2_API_2_S2_API_3_S2_API_4_S2_API_17_S2_API_18_S2_REV_1_S2_6_SiteWrites(t *testing.T) {
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithFakeNet(true))
 	client := h.Login(apptest.AdminEmail, apptest.Password)
 	const path = "/api/watchet/w/ws/sites"
 	const canary = "fixture-site-header-canary"
 	r := client.Do("POST", path, map[string]any{
-		"url": "https://example.test/?probe=fixture-query", "headers": map[string]string{"X-A": canary, "X-B": "remove"},
+		"url": "https://localhost/?probe=fixture-query", "headers": map[string]string{"X-A": canary, "X-B": "remove"},
 	})
 	expect(t, r, 201, "")
 	var view siteView
@@ -69,15 +69,15 @@ func TestS2_API_2_S2_API_3_S2_API_4_S2_API_17_S2_API_18_S2_REV_1_SiteWrites(t *t
 }
 
 func TestS2_LNK_1_S2_LNK_2_S2_LNK_3_S2_API_12_S2_API_13_S2_API_14_S2_MNT_4_TargetLinks(t *testing.T) {
-	h := apptest.New(t, apptest.WithAdmin())
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithFakeNet(true))
 	client := h.Login(apptest.AdminEmail, apptest.Password)
 	const path = "/api/watchet/w/ws/"
-	r := client.Do("POST", path+"ssl", map[string]any{"host": "EXAMPLE.test."})
+	r := client.Do("POST", path+"ssl", map[string]any{"host": "LOCALHOST."})
 	expect(t, r, 201, "")
 	var target struct{ ID string }
 	r.Decode(&target)
-	expect(t, client.Do("POST", path+"ssl", map[string]any{"host": "example.test"}), 409, "ssl_target_exists")
-	r = client.Do("POST", path+"sites", map[string]string{"url": "https://example.test/"})
+	expect(t, client.Do("POST", path+"ssl", map[string]any{"host": "localhost"}), 409, "ssl_target_exists")
+	r = client.Do("POST", path+"sites", map[string]string{"url": "https://localhost/"})
 	expect(t, r, 201, "")
 	var view siteView
 	r.Decode(&view)
@@ -87,7 +87,7 @@ func TestS2_LNK_1_S2_LNK_2_S2_LNK_3_S2_API_12_S2_API_13_S2_API_14_S2_MNT_4_Targe
 	expect(t, client.Do("DELETE", path+"ssl/"+target.ID, nil), 409, "ssl_target_linked")
 	expect(t, client.Do("PATCH", path+"ssl/"+target.ID, map[string]bool{"enabled": false}), 200, "")
 	expect(t, client.Do("POST", path+"sites/"+view.ID+"/pause", nil), 200, "")
-	r = client.Do("PATCH", path+"sites/"+view.ID, map[string]string{"url": "https://other.test/"})
+	r = client.Do("PATCH", path+"sites/"+view.ID, map[string]string{"url": "https://localhost:444/"})
 	expect(t, r, 200, "")
 	r.Decode(&view)
 	if view.SSLTargetID == nil || *view.SSLTargetID == target.ID {
@@ -103,9 +103,9 @@ func TestS2_LNK_1_S2_LNK_2_S2_LNK_3_S2_API_12_S2_API_13_S2_API_14_S2_MNT_4_Targe
 }
 
 func TestS2_API_16_SiteWriteScope(t *testing.T) {
-	h := apptest.New(t, apptest.WithAdmin())
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithFakeNet(true))
 	seed := h.Seed()
-	r := seed.Dev.Do("POST", "/api/watchet/w/"+seed.W.Slug+"/sites", map[string]string{"url": "http://example.test/"})
+	r := seed.Dev.Do("POST", "/api/watchet/w/"+seed.W.Slug+"/sites", map[string]string{"url": "http://localhost/"})
 	expect(t, r, 201, "")
 	var view siteView
 	r.Decode(&view)
@@ -116,14 +116,14 @@ func TestS2_API_16_SiteWriteScope(t *testing.T) {
 }
 
 func TestS2_API_2_S2_API_12_Quota(t *testing.T) {
-	h := apptest.New(t, apptest.WithAdmin())
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithFakeNet(true))
 	seed := h.Seed()
 	limits := "/api/watchet/workspaces/" + seed.W.ID + "/limits"
 	expect(t, seed.Adm.Do("PATCH", limits, map[string]any{"limits": map[string]int{"sites": 1, "ssl_targets": 1}},
 		apptest.Confirm("workspace.limits", seed.W.ID)), 200, "")
 	path := "/api/watchet/w/" + seed.W.Slug + "/"
-	expect(t, seed.Dev.Do("POST", path+"sites", map[string]string{"url": "https://example.test/"}), 201, "")
-	expect(t, seed.Dev.Do("POST", path+"sites", map[string]string{"url": "https://example.test/"}), 409, "quota_exceeded")
-	expect(t, seed.Dev.Do("POST", path+"ssl", map[string]string{"host": "first.test"}), 201, "")
-	expect(t, seed.Dev.Do("POST", path+"ssl", map[string]string{"host": "second.test"}), 409, "quota_exceeded")
+	expect(t, seed.Dev.Do("POST", path+"sites", map[string]string{"url": "https://localhost/"}), 201, "")
+	expect(t, seed.Dev.Do("POST", path+"sites", map[string]string{"url": "https://localhost/"}), 409, "quota_exceeded")
+	expect(t, seed.Dev.Do("POST", path+"ssl", map[string]any{"host": "localhost", "port": 444}), 201, "")
+	expect(t, seed.Dev.Do("POST", path+"ssl", map[string]any{"host": "localhost", "port": 445}), 409, "quota_exceeded")
 }
