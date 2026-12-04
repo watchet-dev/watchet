@@ -70,7 +70,7 @@ func failedTLS(target SSLTarget, reason string, linked, offline bool) (SSLTarget
 	}
 	target.Error = reason
 	target.ConsecutiveConnFails++
-	if linked || target.ConsecutiveConnFails != 2 {
+	if linked || target.ConsecutiveConnFails < 2 {
 		return target, nil
 	}
 	return target, []alertAction{{open: true, kind: sslUnreachable, severity: alerting.Warning, reason: reason}}

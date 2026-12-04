@@ -237,6 +237,14 @@ func skipPending(ctx context.Context, tx *db.Tx, scope *string, id, channelID st
 	return err
 }
 
+// skipAllPending supersedes every pending delivery of the incident on any channel.
+func skipAllPending(ctx context.Context, tx *db.Tx, scope *string, id string) error {
+	_, err := tx.ExecContext(ctx, `
+		UPDATE notifications_log SET state = 'skipped', error = 'superseded', next_attempt_ms = NULL, updated = ?
+		WHERE workspace_id IS ? AND incident_id = ? AND state = 'pending'`, tx.Now().UnixMilli(), scope, id)
+	return err
+}
+
 // reminderCandidates is a platform-only traversal. Each candidate carries its scope.
 func reminderCandidates(ctx context.Context, q db.Querier, now time.Time) ([]incident, error) {
 	return queryIncidents(ctx, q, "SELECT "+incidentColumns+`

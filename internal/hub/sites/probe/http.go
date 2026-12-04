@@ -167,6 +167,9 @@ func usableURL(u *url.URL) bool {
 	return u != nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != "" && u.User == nil
 }
 
+// Origin returns the scheme, lowercase host and effective port of u.
+func Origin(u *url.URL) string { return origin(u) }
+
 func origin(u *url.URL) string {
 	port := u.Port()
 	if port == "" {

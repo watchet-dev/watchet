@@ -101,6 +101,13 @@ func TestS2_SSL_3_ConnectFailures(t *testing.T) {
 			t.Fatalf("second connect failure: %+v %+v", target, actions)
 		}
 	}
+	// A target that failed while linked still alerts once its last site unlinks.
+	target := SSLTarget{ConsecutiveConnFails: 5}
+	res := probe.TLSResult{CheckedMS: now.UnixMilli(), Error: "connect: refused"}
+	_, actions := evaluateTLS(target, res, now, 14, 3, false, false)
+	if len(actions) != 1 || actions[0].kind != "ssl_unreachable" || !actions[0].open {
+		t.Fatalf("unlinked failing target did not alert: %+v", actions)
+	}
 }
 
 func TestS2_SSL_5_CertificateEventAddress(t *testing.T) {

@@ -33,7 +33,8 @@ func validSiteDefaults() Site {
 	}
 }
 
-func validateSite(input Fields, site Site, headers map[string]string, create bool, now time.Time, allow allowAddress, policy egress.Policy) (Site, map[string]string, []string, error) {
+// validateSite rejects reused stored header values when the URL origin differs from savedURL.
+func validateSite(input Fields, site Site, savedURL string, headers map[string]string, create bool, now time.Time, allow allowAddress, policy egress.Policy) (Site, map[string]string, []string, error) {
 	if create {
 		site = validSiteDefaults()
 	}
@@ -74,10 +75,16 @@ func validateSite(input Fields, site Site, headers map[string]string, create boo
 	}
 	validateSiteSettings(&site, errors)
 	validateMute(errors, site.MutedUntilMS, now, create || input["muted_until_ms"] != nil)
+	reused := len(headers) > 0
 	if headerJSON != nil {
-		headers, err = parseHeaders(headerJSON, headers)
+		headers, reused, err = parseHeaders(headerJSON, headers)
 		if err != nil {
 			addField(errors, "headers", "invalid", "invalid check headers")
+		}
+	}
+	if reused && u != nil && savedURL != "" {
+		if saved, parseErr := url.Parse(savedURL); parseErr != nil || probe.Origin(saved) != probe.Origin(u) {
+			addField(errors, "headers", "invalid", "enter header values again when the URL origin changes")
 		}
 	}
 	if len(errors) != 0 {

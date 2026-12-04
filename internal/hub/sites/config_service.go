@@ -166,7 +166,11 @@ func (s *Service) checkSiteFields(ctx context.Context, q db.Querier, ws string, 
 	if err != nil {
 		return Site{}, nil, nil, err
 	}
-	return validateSite(input, site, headers, create, s.clock.Now(), s.egress.Allows, egress.Policy{AllowPrivate: private})
+	saved := ""
+	if !create {
+		saved = site.URL
+	}
+	return validateSite(input, site, saved, headers, create, s.clock.Now(), s.egress.Allows, egress.Policy{AllowPrivate: private})
 }
 
 func (s *Service) configuredSite(ctx context.Context, tx *db.Tx, ws, id string, immediate bool) (Site, error) {

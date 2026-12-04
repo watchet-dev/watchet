@@ -37,7 +37,7 @@ func TestS2_VAL_1_S2_VAL_2_S2_VAL_5_SiteDefaults(t *testing.T) {
 		{`{"url":"http://example.test:65536"}`, "", "", "invalid", false, false},
 		{`{"url":"http://á.example.test"}`, "", "", "invalid", false, false},
 	} {
-		got, _, _, err := validateSite(testFields(t, tc.input), Site{}, nil, true, now, s.Allows, egress.Policy{AllowPrivate: tc.private})
+		got, _, _, err := validateSite(testFields(t, tc.input), Site{}, "", nil, true, now, s.Allows, egress.Policy{AllowPrivate: tc.private})
 		if tc.code != "" {
 			var invalid *httpx.Error
 			if !errors.As(err, &invalid) || invalid.Fields["url"].Code != tc.code {
@@ -54,7 +54,7 @@ func TestS2_VAL_1_S2_VAL_2_S2_VAL_5_SiteDefaults(t *testing.T) {
 		`{"url":"http://example.test","check_ssl":true}`,
 		`{"url":"https://example.test","tls_skip_verify":true,"check_ssl":true}`,
 	} {
-		_, _, _, err := validateSite(testFields(t, input), Site{}, nil, true, now, allow, egress.Policy{})
+		_, _, _, err := validateSite(testFields(t, input), Site{}, "", nil, true, now, allow, egress.Policy{})
 		var invalid *httpx.Error
 		if !errors.As(err, &invalid) || invalid.Fields["check_ssl"].Code != "invalid" {
 			t.Errorf("wrong certificate configuration error: %v", err)
@@ -67,7 +67,7 @@ func TestS2_VAL_3_S2_VAL_6_AggregateInvalidFields(t *testing.T) {
 	raw := testFields(t, `{"url":"https://example.test","interval_s":29,"timeout_ms":60002,
  "fail_threshold":0,"latency_threshold_ms":40,"expected_status":"99","keyword":"abc","method":"HEAD",
  "body":"no","tags":["foo"," foo "],"muted_until_ms":99}`)
-	_, _, _, err := validateSite(raw, Site{}, nil, true, time.Unix(1, 0), egress.New(nil, nil).Allows, egress.Policy{})
+	_, _, _, err := validateSite(raw, Site{}, "", nil, true, time.Unix(1, 0), egress.New(nil, nil).Allows, egress.Policy{})
 	var invalid *httpx.Error
 	if !errors.As(err, &invalid) {
 		t.Fatalf("wanted validation error: %v", err)
@@ -97,7 +97,7 @@ func TestS2_VAL_4_S2_API_3_MergeHeaders(t *testing.T) {
 		settings := validSiteDefaults()
 		settings.URL = "https://example.test"
 		settings.Name = "Fixture"
-		_, got, _, err := validateSite(testFields(t, tc.text), settings, old, false, time.Unix(1, 0), egress.New(nil, nil).Allows, egress.Policy{})
+		_, got, _, err := validateSite(testFields(t, tc.text), settings, settings.URL, old, false, time.Unix(1, 0), egress.New(nil, nil).Allows, egress.Policy{})
 		if tc.good {
 			if err != nil || len(got) != 2 || got["X-Keep"] != "keep-value" || got["X-New"] != "added" {
 				t.Errorf("headers did not merge: %v", err)
@@ -107,6 +107,33 @@ func TestS2_VAL_4_S2_API_3_MergeHeaders(t *testing.T) {
 			if !errors.As(err, &invalid) || invalid.Fields["headers"].Code != "invalid" {
 				t.Errorf("invalid header accepted: %s, %v", tc.text, err)
 			}
+		}
+	}
+}
+
+func TestS2_API_3_StoredHeadersStayOnOrigin(t *testing.T) {
+	t.Parallel()
+	old := map[string]string{"X-Keep": "keep-value"}
+	for _, tc := range []struct {
+		text string
+		good bool
+	}{
+		{`{"url":"https://example.test:443/other"}`, true},
+		{`{"url":"https://elsewhere.test/"}`, false},
+		{`{"url":"http://example.test/"}`, false},
+		{`{"url":"https://example.test:8443/"}`, false},
+		{`{"url":"https://elsewhere.test/","headers":{"X-Keep":"••••"}}`, false},
+		{`{"url":"https://elsewhere.test/","headers":{"X-Keep":"fresh"}}`, true},
+		{`{"url":"https://elsewhere.test/","headers":{}}`, true},
+	} {
+		settings := validSiteDefaults()
+		settings.URL = "https://example.test/"
+		settings.Name = "Fixture"
+		_, _, _, err := validateSite(testFields(t, tc.text), settings, settings.URL, old, false, time.Unix(1, 0), egress.New(nil, nil).Allows, egress.Policy{})
+		var invalid *httpx.Error
+		rejected := errors.As(err, &invalid) && invalid.Fields["headers"].Code == "invalid"
+		if tc.good && err != nil || !tc.good && !rejected {
+			t.Errorf("%s: good=%v, err=%v", tc.text, tc.good, err)
 		}
 	}
 }

@@ -119,7 +119,7 @@ func (s *Service) TestDraft(ctx context.Context, ws string, input Fields) (Check
 	if err != nil {
 		return CheckResult{}, err
 	}
-	site, merged, _, err := validateSite(input, Site{}, headers, true, s.clock.Now(), s.egress.Allows, egress.Policy{AllowPrivate: private})
+	site, merged, _, err := validateSite(input, Site{}, previous.URL, headers, true, s.clock.Now(), s.egress.Allows, egress.Policy{AllowPrivate: private})
 	if err != nil {
 		return CheckResult{}, err
 	}

@@ -88,11 +88,12 @@ func (s *Service) run(ctx context.Context, key schedule.Key, trigger schedule.Tr
 		return nil, err
 	}
 	res := s.probe.Check(ctx, r)
-	s.log.DebugContext(ctx, "check done", "id", id, "ts_ms", res.StartMS)
 	offline := !res.OK && !s.confirm.online(ctx)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
+	// Logged once the result is complete (after the connectivity confirm) and goes to the writer.
+	s.log.DebugContext(ctx, "check done", "id", id, "ts_ms", res.StartMS)
 	out, err := s.commitResult(ctx, resultInput{
 		workspace: scope.workspace, id: id, rev: site.ConfigRev,
 		trigger: int(trigger), offline: offline, http: res,

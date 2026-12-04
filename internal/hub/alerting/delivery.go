@@ -140,9 +140,13 @@ func (e *Engine) route(ctx context.Context, q db.Querier, scope *string, i incid
 	return routed, nil
 }
 
-func (e *Engine) resolve(ctx context.Context, tx *db.Tx, scope *string, i incident) error {
+// resolve closes i; silent (a workspace that is not active) skips every pending message and queues no recovery.
+func (e *Engine) resolve(ctx context.Context, tx *db.Tx, scope *string, i incident, silent bool) error {
 	if err := updateResolved(ctx, tx, scope, i); err != nil {
 		return err
+	}
+	if silent {
+		return skipAllPending(ctx, tx, scope, i.ID)
 	}
 	routes, err := recoveryChannels(ctx, tx, scope, i.ID)
 	if err != nil {

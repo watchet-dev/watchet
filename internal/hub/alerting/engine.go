@@ -253,7 +253,7 @@ func sameSource(i incident, event Event) bool {
 // Resolve closes an open incident in the caller's transaction.
 func (e *Engine) Resolve(ctx context.Context, tx *db.Tx, event Event) error {
 	_, active, err := e.validate(ctx, tx, &event, false)
-	if err != nil || !active {
+	if err != nil {
 		return err
 	}
 	scope := scopeID(event.WorkspaceID)
@@ -265,7 +265,7 @@ func (e *Engine) Resolve(ctx context.Context, tx *db.Tx, event Event) error {
 		return fmt.Errorf("%w: ambiguous open key", ErrInvalidEvent)
 	}
 	i.Reason = event.Reason
-	return e.resolve(ctx, tx, scope, i)
+	return e.resolve(ctx, tx, scope, i, !active)
 }
 
 // ResolveAll closes the source's incidents when their scope is unambiguous.
@@ -278,11 +278,13 @@ func (e *Engine) ResolveAll(ctx context.Context, tx *db.Tx, sourceType, sourceID
 		return fmt.Errorf("%w: source is present in multiple workspaces", ErrInvalidEvent)
 	}
 	scope := scopeID(scopes[0])
+	silent := false
 	if scope != nil {
 		w, err := workspaces.ByID(ctx, tx, *scope)
-		if err != nil || w.Status != workspaces.Active {
+		if err != nil {
 			return err
 		}
+		silent = w.Status != workspaces.Active
 	}
 	incidents, err := openSource(ctx, tx, scope, sourceType, sourceID)
 	if err != nil {
@@ -290,7 +292,7 @@ func (e *Engine) ResolveAll(ctx context.Context, tx *db.Tx, sourceType, sourceID
 	}
 	for _, i := range incidents {
 		i.Reason = truncate(reason, 500)
-		if err := e.resolve(ctx, tx, scope, i); err != nil {
+		if err := e.resolve(ctx, tx, scope, i, silent); err != nil {
 			return err
 		}
 	}

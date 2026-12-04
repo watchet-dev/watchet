@@ -192,3 +192,58 @@ func TestS1_ENG_17_S1_ENG_18_HubHealth(t *testing.T) {
 		t.Fatalf("hub incident = %q, %v", state, err)
 	}
 }
+
+func TestS1_ENG_5_SuspendedResolveIsSilent(t *testing.T) {
+	t.Parallel()
+	e, d, _ := fixture(t)
+	ctx := t.Context()
+	if err := e.RegisterSource("test", new(routeFixture)); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.RegisterKind(KindSpec{Name: "test_down", SourceType: "test", Severity: Warning, DefaultOn: true}); err != nil {
+		t.Fatal(err)
+	}
+	exec := func(f func(*db.Tx) error) {
+		t.Helper()
+		if err := d.Write(ctx, f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sql := func(query string) {
+		t.Helper()
+		exec(func(tx *db.Tx) error { _, err := tx.ExecContext(ctx, query); return err })
+	}
+	count := func(query string) int {
+		t.Helper()
+		var n int
+		if err := d.Reader().QueryRowContext(ctx, query).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	sql(`INSERT INTO workspaces (id, name, slug, created, updated) VALUES ('one', 'One', 'one', 0, 0);
+		INSERT INTO notification_channels (id, workspace_id, name, type, is_default, config, created, updated)
+		VALUES ('default', 'one', 'Default', 'telegram', 1, 'fixture', 0, 0)`)
+	if err := e.Seed(ctx); err != nil {
+		t.Fatal(err)
+	}
+	sent := Event{WorkspaceID: "one", SourceType: "test", SourceID: "sent", Kind: "test_down", Severity: Warning, URL: "/w/one/test"}
+	pending := sent
+	pending.SourceID = "pending"
+	exec(func(tx *db.Tx) error { return e.Open(ctx, tx, sent) })
+	sql("UPDATE notifications_log SET state = 'sent', sent_ms = created, next_attempt_ms = NULL")
+	exec(func(tx *db.Tx) error { return e.Open(ctx, tx, pending) })
+	if count("SELECT count(*) FROM notifications_log WHERE event = 'opened'") != 2 {
+		t.Fatal("opening messages were not queued")
+	}
+	sql("UPDATE workspaces SET status = 'suspended' WHERE id = 'one'")
+	exec(func(tx *db.Tx) error { return e.Resolve(ctx, tx, sent) })
+	exec(func(tx *db.Tx) error { return e.ResolveAll(ctx, tx, "test", "pending", "paused") })
+	if n := count("SELECT count(*) FROM incidents WHERE state = 'resolved'"); n != 2 {
+		t.Fatalf("suspended workspace left %d of 2 incidents open", 2-n)
+	}
+	if count("SELECT count(*) FROM notifications_log WHERE event = 'resolved'") != 0 ||
+		count("SELECT count(*) FROM notifications_log WHERE state = 'pending'") != 0 {
+		t.Fatal("suspended resolve queued or kept a delivery")
+	}
+}
