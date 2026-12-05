@@ -173,6 +173,11 @@ var matrix = []matrixRow{
 	{"POST /api/watchet/hub/incidents/{id}/ack", adminRow, ""},
 	{"GET /api/watchet/hub/notifications", adminRow, ""},
 	{"GET /api/watchet/w/{ws}/servers", wsReadRow, ""},
+	{"GET /api/watchet/w/{ws}/servers/live", wsReadRow, ""},
+	{"GET /api/watchet/w/{ws}/servers/sparklines", wsReadRow, ""},
+	{"GET /api/watchet/w/{ws}/servers/{id}/latest", wsReadRow, ""},
+	{"GET /api/watchet/w/{ws}/servers/{id}/metrics", wsReadRow, ""},
+	{"GET /api/watchet/w/{ws}/servers/{id}/metrics/disks", wsReadRow, ""},
 	{"POST /api/watchet/w/{ws}/servers", wsWriteRow(201), ""},
 	{"GET /api/watchet/w/{ws}/servers/{id}", wsReadRow, ""},
 	{"PATCH /api/watchet/w/{ws}/servers/{id}", wsWriteRow(200), ""},
@@ -358,6 +363,9 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 	userID := f.user("obs@test.local")
 	email := "test-" + strconv.Itoa(actor) + "@test.local"
 	id, target := w.ID, w.ID
+	if strings.Contains(path, "/servers") {
+		id = f.serverID
+	}
 	var body any
 	switch row.pattern {
 	case "POST /api/watchet/w/{ws}/sites", "POST /api/watchet/w/{ws}/sites/test":
@@ -395,7 +403,7 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 		"POST /api/watchet/w/{ws}/servers/{id}/rotate-token", "DELETE /api/watchet/w/{ws}/servers/{id}":
 		id, target = f.serverID, f.serverID
 		if method == http.MethodPatch {
-			body = map[string]string{"name": "Updated matrix server"}
+			body = map[string]any{"name": "Updated matrix server", "docker_enabled": true, "send_interval_s": 40}
 		}
 	case "POST /api/watchet/auth/login":
 		body = map[string]string{"email": apptest.AdminEmail, "password": apptest.Password}
@@ -481,7 +489,7 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 	return matrixRequest{method, path, target, body}
 }
 
-func TestS0_MAT_1_S1_MAT_3_S2_MAT_1_ActiveMatrix(t *testing.T) {
+func TestS0_MAT_1_S1_MAT_3_S2_MAT_1_S3_MAT_1_ActiveMatrix(t *testing.T) {
 	for _, row := range matrix {
 		t.Run(row.pattern, func(t *testing.T) {
 			f := newMatrixFixture(t, row.pattern)

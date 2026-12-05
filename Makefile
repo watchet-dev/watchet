@@ -48,6 +48,7 @@ IMPLEMENTED := $(IMPLEMENTED),S3-ING-1,S3-ING-2,S3-ING-3,S3-ING-4,S3-ING-7,S3-MS
 IMPLEMENTED := $(IMPLEMENTED),S3-ROL-1,S3-ROL-2,S3-ROL-3,S3-ROL-5,S3-ROL-6,S3-MNT-1,S3-MNT-2,S3-MNT-3,S3-MNT-4,S3-MNT-5,S3-HLT-1,S3-DB-6
 IMPLEMENTED := $(IMPLEMENTED),S3-ST-3,S3-ST-4,S3-ST-5,S3-ST-6,S3-ST-7,S3-ING-6,S3-ALR-2,S3-ALR-3
 IMPLEMENTED := $(IMPLEMENTED),S3-THR-1,S3-THR-2,S3-THR-3,S3-THR-4,S3-THR-5,S3-THR-6,S3-THR-7,S3-CTR-1,S3-CTR-2,S3-CTR-3,S3-CTR-4,S3-CTR-5,S3-CTR-6,S3-ALR-1,S3-ING-5
+IMPLEMENTED := $(IMPLEMENTED),S3-API-1,S3-API-2,S3-API-3,S3-API-4,S3-API-5,S3-API-6,S3-API-7,S3-API-8,S3-API-9,S3-API-10,S3-CFG-3,S3-DSH-1,S3-OBS-1,S3-MAT-1,S3-WIRE-1,S3-WIRE-2,S3-4
 PREFIX ?=
 VERIFYING ?= 0
 TAGGED_RESULTS = $(sort $(wildcard dist/test-*.json))
@@ -145,7 +146,7 @@ test-storage:
 	$(call tagged_test,storagetest,./internal/hub/hostmetrics,-run "^TestS3_DB_5")
 
 acceptance-stage3: build-alerttest-hub build-agenttest-agent
-	$(call tagged_test,itest,./test/acceptance,-run "^TestS3_.*(A1|A3|A5)(_|$$)",stage3-itest)
+	$(call tagged_test,itest,./test/acceptance,-run "^TestS3_.*(A1|A3|A5|WIRE_1)(_|$$)",stage3-itest)
 
 test-agents: agents
 	$(call tagged_test,agents,./internal/hub/agentdist)

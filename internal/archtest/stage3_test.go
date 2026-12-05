@@ -2,6 +2,7 @@ package archtest
 
 import (
 	"os"
+	"strconv"
 	"testing"
 	"testing/fstest"
 )
@@ -69,5 +70,27 @@ func dial() { (&net.Dialer{}).DialContext(ctx, ` + test.network + `, address) }`
 		if err != nil || len(findings["S0-ARCH-7"]) != test.want {
 			t.Fatalf("network %s: findings %v, error %v", test.network, findings, err)
 		}
+	}
+}
+
+func TestS3_WIRE_2_MetricsDependencies(t *testing.T) {
+	const prefix = "github.com/watchet-dev/watchet/internal/"
+	tree := fstest.MapFS{
+		"internal/agent/docker/bad.go":         {Data: []byte("package docker; import " + strconv.Quote(prefix+"proto"))},
+		"internal/agent/metrics/bad.go":        {Data: []byte("package metrics; import " + strconv.Quote(prefix+"hub/db"))},
+		"internal/hub/hostmetrics/bad.go":      {Data: []byte("package hostmetrics; import (" + strconv.Quote(prefix+"hub/hostmetrics/api") + "; " + strconv.Quote(prefix+"hub/sites") + ")")},
+		"internal/hub/hostmetrics/api/bad.go":  {Data: []byte("package api; import " + strconv.Quote(prefix+"hub/alerting"))},
+		"internal/hub/hostmetrics/api/good.go": {Data: []byte("package api; import " + strconv.Quote(prefix+"hub/hostmetrics"))},
+	}
+	findings, err := inspectSources(tree)
+	if err != nil || len(findings["S3-WIRE-2"]) != 5 {
+		t.Fatalf("findings: %v, %v", findings, err)
+	}
+	findings, err = inspectSources(os.DirFS(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, finding := range findings["S3-WIRE-2"] {
+		t.Error(finding)
 	}
 }

@@ -141,7 +141,7 @@ func TestS0_OBS_1_S0_OBS_2_S0_OBS_3(t *testing.T) {
 		t.Fatalf("content type %q", got)
 	}
 	samples := map[string]bool{}
-	labels := regexp.MustCompile(`(class|result)="([^"]*)"`)
+	labels := regexp.MustCompile(`(class|result|queue|status)="([^"]*)"`)
 	for _, line := range strings.Split(strings.TrimSpace(string(response.Body())), "\n") {
 		if strings.HasPrefix(line, "#") {
 			continue
@@ -160,6 +160,14 @@ func TestS0_OBS_1_S0_OBS_2_S0_OBS_3(t *testing.T) {
 				allowed = []string{"ok", "fail", "throttled"}
 			case "watchet_checks_total":
 				allowed = []string{"ok", "fail", "uncounted"}
+			case "watchet_metrics_samples_total":
+				allowed = []string{"stored", "duplicate", "skipped"}
+			case "watchet_metrics_task_result":
+				allowed = []string{"ok", "deferred", "failed"}
+			case "watchet_metrics_busy_total":
+				allowed = []string{"live", "replay"}
+			case "watchet_servers":
+				allowed = []string{"pending", "online", "offline"}
 			}
 			if !slices.Contains(allowed, m[2]) {
 				t.Errorf("label outside its fixed set: %s", line)
@@ -172,6 +180,8 @@ func TestS0_OBS_1_S0_OBS_2_S0_OBS_3(t *testing.T) {
 		"watchet_db_busy_total", "watchet_db_write_seconds_sum", "watchet_db_write_seconds_count", "watchet_db_write_seconds_max",
 		"watchet_http_responses_total", "watchet_auth_logins_total", "watchet_ratelimit_rejected_total",
 		"watchet_job_last_success_timestamp_seconds", "watchet_job_failures_total", "watchet_disk_free_bytes", "watchet_disk_low",
+		"watchet_metrics_samples_total", "watchet_metrics_task_result", "watchet_metrics_busy_total", "watchet_servers",
+		"watchet_metrics_rollup_lag_seconds", "watchet_metrics_task_started_ms", "watchet_metrics_task_seconds",
 	} {
 		if !samples[metric] {
 			t.Errorf("missing sample for %q", metric)

@@ -235,8 +235,15 @@ func checkRangePlans(t *testing.T, q db.Querier, id string, from int64) {
 		{minuteRollupSQL, []any{id, from, to, id, "one"}},
 		{hourRollupSQL, []any{id, from, id, from, to, id, "one"}},
 		{diskHourRollupSQL, []any{from, id, from, to, id, "one"}},
+		{sparkSQL, []any{id, from, to, id, "one"}},
 	} {
 		assertRangePlan(t, q, test.query, test.args...)
+	}
+	for _, query := range bucketQueries {
+		assertRangePlan(t, q, query, id, from, to, id, "one", 60, 60)
+	}
+	for _, query := range diskBucketQueries[minute:] {
+		assertRangePlan(t, q, query, id, from, to, id, "one", 60, 60, id, from, to, id, "one")
 	}
 	for _, query := range pruneQueries {
 		assertRangePlan(t, q, query, id, id, from, to, pruneLimit)

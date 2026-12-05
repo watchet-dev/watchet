@@ -38,6 +38,7 @@ type Service struct {
 
 	stored, duplicate, skipped atomic.Uint64
 	busyLive, busyReplay       atomic.Uint64
+	task                       taskMetrics
 }
 
 func New(d *db.DB, c clock.Clock, alerts *alerting.Engine) *Service {
@@ -107,6 +108,6 @@ func (s *Service) Stop(ctx context.Context) error {
 }
 
 func (s *Service) RegisterMaintenance(m *maintenance.Service, health *health.Registry, sv *servers.Service) error {
-	return errors.Join(m.Register(maintenance.Task{Name: "metrics", Rollup: s.rollup, Prune: s.prune}),
+	return errors.Join(m.Register(maintenance.Task{Name: "metrics", Rollup: s.timedRollup, Prune: s.timedPrune}),
 		health.Register("metrics_rollup", s.rollupHealth), sv.RegisterPurge("metrics", s.purgeServer))
 }

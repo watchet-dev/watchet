@@ -17,6 +17,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/gateway"
 	"github.com/watchet-dev/watchet/internal/hub/heartbeat"
 	"github.com/watchet-dev/watchet/internal/hub/hostmetrics"
+	metricsapi "github.com/watchet-dev/watchet/internal/hub/hostmetrics/api"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
 	"github.com/watchet-dev/watchet/internal/hub/maintenance"
@@ -372,9 +373,14 @@ type hostMetricsModule struct{ service *hostmetrics.Service }
 
 func (*hostMetricsModule) Name() string { return "hostmetrics" }
 
-func (m *hostMetricsModule) Register(a *App, _ *httpx.Router) error {
+func (m *hostMetricsModule) Register(a *App, r *httpx.Router) error {
 	m.service = a.HostMetrics
-	return errors.Join(m.service.Register(a.Gateway, a.Servers), m.service.RegisterMaintenance(a.Maintenance, a.Health, a.Servers), m.service.RegisterStatus(a.Servers, a.Workspaces, a.Netcheck))
+	metricsapi.Routes{Metrics: m.service, Clock: a.Clock}.Register(r)
+	return errors.Join(m.service.Register(a.Gateway, a.Servers),
+		m.service.RegisterMaintenance(a.Maintenance, a.Health, a.Servers),
+		m.service.RegisterStatus(a.Servers, a.Workspaces, a.Netcheck),
+		a.Dashboard.Register("servers", m.service.Dashboard),
+		a.RegisterMetrics(m.service.WriteMetrics))
 }
 
 func (m *hostMetricsModule) Start(ctx context.Context) error { return m.service.Start(ctx) }

@@ -33,8 +33,13 @@ func metricsFieldSet() servers.FieldSet {
 	}
 	return servers.FieldSet{
 		Name: "metrics", Columns: append([]string{"status", "status_since_ms", "last_sample_ms"}, writable...),
-		Writable: writable, Validate: validateField,
+		Writable: writable, Validate: validateField, Derived: derivedMetricsFields,
 	}
+}
+
+func derivedMetricsFields(row map[string]any) map[string]any {
+	send, _ := row["send_interval_s"].(int64)
+	return map[string]any{"offline_after_s": offlineAfter(int(send))}
 }
 
 var nicPattern = regexp.MustCompile(`^[A-Za-z0-9_.:*?-]+$`)

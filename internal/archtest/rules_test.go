@@ -70,6 +70,9 @@ func inspectFile(file string, source *ast.File, report func(string, token.Pos, s
 		if !stage1ImportAllowed(path.Dir(file), pkg) {
 			report("S1-WIRE-2", spec.Pos(), pkg)
 		}
+		if !metricsImportAllowed(file, pkg) {
+			report("S3-WIRE-2", spec.Pos(), pkg)
+		}
 		if !sitesImportAllowed(file, pkg) {
 			report("S2-WIRE-2", spec.Pos(), pkg)
 		}
@@ -489,4 +492,31 @@ func metricsWrite(sql string) bool {
 		}
 	}
 	return false
+}
+
+func metricsImportAllowed(file, imported string) bool {
+	const prefix = "github.com/watchet-dev/watchet/internal/"
+	first, _, _ := strings.Cut(imported, "/")
+	if !strings.Contains(first, ".") {
+		return true
+	}
+	pkg, ok := strings.CutPrefix(imported, prefix)
+	switch {
+	case within(file, "internal/agent/metrics"):
+		return ok && slices.Contains([]string{"clock", "proto", "redact", "agent/module", "agent/docker"}, pkg)
+	case within(file, "internal/agent/docker"):
+		return ok && pkg == "clock"
+	case within(file, "internal/hub/hostmetrics"):
+		common := []string{
+			"clock", "proto", "redact", "version", "hub/access", "hub/auth", "hub/db", "hub/health",
+			"hub/httpx", "hub/jobs", "hub/ratelimit", "hub/secrets", "hub/selfbackup", "hub/settings", "hub/users", "hub/workspaces",
+		}
+		if within(file, "internal/hub/hostmetrics/api") {
+			return ok && (slices.Contains(common, pkg) || pkg == "hub/hostmetrics")
+		}
+		return ok && (slices.Contains(common, pkg) ||
+			slices.Contains([]string{"hub/alerting", "hub/gateway", "hub/servers", "hub/maintenance", "hub/netcheck", "hub/dashboard"}, pkg))
+	default:
+		return true
+	}
 }
