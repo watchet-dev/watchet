@@ -41,6 +41,7 @@ ifeq ($(REQUIRE_STORAGE),1)
 IMPLEMENTED := $(IMPLEMENTED),S3-DB-5
 endif
 IMPLEMENTED := $(IMPLEMENTED),S3-GW-1,S3-GW-2,S3-GW-3,S3-SRV-1,S3-SRV-2,S3-SRV-3,S3-AMD-1,S3-AMD-2,S3-ENG-1
+IMPLEMENTED := $(IMPLEMENTED),S3-COL-1,S3-COL-2,S3-COL-3,S3-COL-4,S3-COL-5,S3-COL-6,S3-COL-7,S3-COL-8,S3-COL-9,S3-ARCH-1
 PREFIX ?=
 VERIFYING ?= 0
 TAGGED_RESULTS = $(sort $(wildcard dist/test-*.json))
@@ -131,7 +132,7 @@ test-sites:
 
 test-hostproc:
 	mkdir -p dist
-	$(call tagged_test,hostproc,./internal/agent/...,-run "^TestS3_COL_9.*Host")
+	$(call tagged_test,hostproc,./internal/agent/metrics,-run "^TestS3_COL_9_HostProc$$")
 
 test-storage:
 	mkdir -p dist

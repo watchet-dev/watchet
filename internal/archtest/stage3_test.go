@@ -29,3 +29,23 @@ func TestS3_DB_4_MetricsTableOwnership(t *testing.T) {
 		t.Error(finding)
 	}
 }
+
+func TestS3_ARCH_1_S3_6_CollectorFileAccess(t *testing.T) {
+	fixtures := fstest.MapFS{
+		"internal/agent/metrics/bad.go":    {Data: []byte("package metrics; import \"os\"; var read = os.ReadFile; var open = os.Open")},
+		"internal/agent/docker/unsafe.go":  {Data: []byte("package docker; import \"os\"; var stat = os.Stat; var entries = os.ReadDir")},
+		"internal/agent/docker/command.go": {Data: []byte("package docker; import \"os/exec\"; var run = exec.Command")},
+		"internal/agent/metrics/good.go":   {Data: []byte("package metrics; import \"io/fs\"; var read = fs.ReadFile")},
+	}
+	findings, err := inspectSources(fixtures)
+	if err != nil || len(findings["S3-ARCH-1"]) != 5 {
+		t.Fatalf("findings: %v, %v", findings, err)
+	}
+	findings, err = inspectSources(os.DirFS(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, finding := range findings["S3-ARCH-1"] {
+		t.Error(finding)
+	}
+}

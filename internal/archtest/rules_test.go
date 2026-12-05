@@ -100,6 +100,11 @@ func inspectFile(file string, source *ast.File, report func(string, token.Pos, s
 		return "", ""
 	}
 	check := func(pkg, name string, pos token.Pos) {
+		if (within(file, "internal/agent/metrics") || within(file, "internal/agent/docker")) &&
+			(pkg == "os" && slices.Contains([]string{"Open", "ReadFile", "ReadDir", "Stat"}, name) ||
+				pkg == "os/exec" && (name == "Command" || name == "CommandContext")) {
+			report("S3-ARCH-1", pos, pkg+"."+name)
+		}
 		if sitesOutboundScope(file) && (pkg == "net/http" && (name == "Get" || name == "DefaultClient") ||
 			pkg == "net" && name == "Dial" || pkg == "crypto/tls" && name == "Dial") {
 			report("S2-ARCH-1", pos, pkg+"."+name)
