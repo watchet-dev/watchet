@@ -153,6 +153,9 @@ func inspectFile(file string, source *ast.File, report func(string, token.Pos, s
 				if !within(file, "internal/hub/sites") && siteTableSQL.MatchString(s) {
 					report("S2-DB-4", n.Pos(), "sites SQL outside its owning package")
 				}
+				if !within(file, "internal/hub/hostmetrics") && metricsWrite(s) {
+					report("S3-DB-4", n.Pos(), "metrics writes outside the owning package")
+				}
 				if !stage1AlertTablesAllowed(file) && alertTableSQL.MatchString(s) {
 					report("S1-DB-4", n.Pos(), "incident or notification SQL outside its owning packages")
 				}
@@ -433,4 +436,25 @@ func sitesImportAllowed(file, imported string) bool {
 	default:
 		return true
 	}
+}
+
+var (
+	metricsTableWrite = regexp.MustCompile("(?i)\\b(?:DELETE\\s+FROM|UPDATE(?:\\s+OR\\s+\\w+)?|INTO|TABLE)\\s+[`\\\"\\[]?(?:metrics_raw|metrics_1m|metrics_1h|disk_metrics_1m|disk_metrics_1h|rollup_dirty|metrics_state|server_containers)\\b")
+	serverUpdate      = regexp.MustCompile("(?is)\\bUPDATE(?:\\s+OR\\s+\\w+)?\\s+[\x60\"\\[]?servers[\x60\"\\]]?\\s+SET\\s+([^;]*?)(?:\\bWHERE\\b|\\bRETURNING\\b|;|$)")
+	serverInsert      = regexp.MustCompile("(?is)\\bINTO\\s+[\x60\"\\[]?servers[\x60\"\\]]?\\s*\\(([^)]*)\\)")
+	serverMetrics     = regexp.MustCompile(`(?i)\b(?:status|status_since_ms|last_sample_ms|grace_until_ms|docker_enabled|docker_alert_removed|sample_interval_s|send_interval_s|disk_interval_s|mounts_exclude|nic_exclude)\b`)
+)
+
+func metricsWrite(sql string) bool {
+	if metricsTableWrite.MatchString(sql) {
+		return true
+	}
+	for _, pattern := range []*regexp.Regexp{serverUpdate, serverInsert} {
+		for _, write := range pattern.FindAllStringSubmatch(sql, -1) {
+			if serverMetrics.MatchString(write[1]) {
+				return true
+			}
+		}
+	}
+	return false
 }

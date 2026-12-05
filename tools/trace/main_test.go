@@ -25,6 +25,8 @@ func TestTrace(t *testing.T) {
 		{name: "S0-TRC-3 fail", spec: requirement, results: passed + strings.ReplaceAll(passed, "pass", "fail"), want: "S0-DB-1 failed or skipped", fail: true},
 		{name: "S0-TRC-3 skip", spec: requirement, results: strings.ReplaceAll(passed, "pass", "skip"), want: "S0-DB-1 failed or skipped", fail: true},
 		{name: "S0-TRC-4 pending", spec: "- **S0-DB-1** Measure. [pi]\n", want: "S0-DB-1 pending"},
+		{name: "S0-TRC-4 inline Pi tag", spec: "- **S0-DB-1** Measure on the Pi `[pi]`; record the result.\n", want: "S0-DB-1 pending [pi]"},
+		{name: "S0-TRC-4 inline release gate", spec: "- **S0-DB-1** Measure on the Pi `[pi]`. CI runs it too.\n", release: true, want: "S0-DB-1 pending [pi]", fail: true},
 		{name: "S0-TRC-4 release", spec: "- **S0-DB-1** Measure. [manual]\n", release: true, want: "S0-DB-1 pending", fail: true},
 		{name: "S0-TRC-4 incomplete row", spec: "- **S0-DB-1** Measure. [manual]\n", evidence: "## Manual checks\n| S0-DB-1 | steps | yes | 2026-11-24 | |", release: true, want: "S0-DB-1 pending", fail: true},
 		{name: "S0-TRC-4 recorded", spec: "- **S0-DB-1** Measure. [manual]\n", evidence: "## Manual checks\n| S0-DB-1 | steps | yes | 2026-11-24 | abc1234 |", release: true, want: "S0-DB-1 evidenced"},

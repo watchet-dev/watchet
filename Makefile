@@ -35,6 +35,11 @@ IMPLEMENTED := $(IMPLEMENTED),S2-API-1,S2-API-6,S2-API-7,S2-API-8,S2-API-9,S2-AP
 IMPLEMENTED := $(IMPLEMENTED),S2-MNT-1,S2-MNT-2,S2-MNT-3,S2-REV-1
 IMPLEMENTED := $(IMPLEMENTED),S2-6,S2-A5,S2-A8,S2-ALR-,S2-WIRE-1,S2-SCH-7,S2-SSL-4
 IMPLEMENTED := $(IMPLEMENTED),S2-EGR-,S2-TLS-,S2-PRB-8,S2-UP-4,S2-VAL-5,S2-RUN-4,S2-RUN-5,S2-SCH-6,S2-SCH-8,S2-API-,S2-MAT-1,S2-A4
+IMPLEMENTED := $(IMPLEMENTED),S3-DB-0,S3-DB-1,S3-DB-2,S3-DB-3,S3-DB-4
+REQUIRE_STORAGE ?= 1
+ifeq ($(REQUIRE_STORAGE),1)
+IMPLEMENTED := $(IMPLEMENTED),S3-DB-5
+endif
 PREFIX ?=
 VERIFYING ?= 0
 TAGGED_RESULTS = $(sort $(wildcard dist/test-*.json))
@@ -79,6 +84,7 @@ run:
 	$(GO) run ./cmd/hub serve --dev --dir ./wt_data
 
 verify: lint test
+	$(MAKE) test-storage test-hostproc acceptance-stage3 VERIFYING=1
 	$(MAKE) itest VERIFYING=1
 	$(MAKE) memtest VERIFYING=1
 	$(MAKE) fuzz FUZZTIME=5s VERIFYING=1
@@ -113,7 +119,7 @@ build-failmigration:
 	mkdir -p dist
 	CGO_ENABLED=0 $(GO) build -tags failmigration -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet-failmigration ./cmd/hub
 
-.PHONY: test-sites build-sitestest-hub
+.PHONY: test-sites build-sitestest-hub test-hostproc test-storage acceptance-stage3
 build-sitestest-hub:
 	mkdir -p dist
 	CGO_ENABLED=0 $(GO) build -tags egresstest,alerttest -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet-sitestest ./cmd/hub
@@ -121,6 +127,17 @@ build-sitestest-hub:
 test-sites:
 	mkdir -p dist
 	$(call tagged_test,egresstest,./internal/hub/egress/... ./internal/hub/sites/...)
+
+test-hostproc:
+	mkdir -p dist
+	$(call tagged_test,hostproc,./internal/agent/...,-run "^TestS3_COL_9.*Host")
+
+test-storage:
+	mkdir -p dist
+	$(call tagged_test,storagetest,./internal/hub/hostmetrics,-run "^TestS3_DB_5")
+
+acceptance-stage3: build-alerttest-hub build-agenttest-agent
+	$(call tagged_test,itest,./test/acceptance,-run "^TestS3_.*(A1|A3|A5)(_|$$)",stage3-itest)
 
 test-agents: agents
 	$(call tagged_test,agents,./internal/hub/agentdist)
@@ -150,7 +167,7 @@ memtest-sites: build-sitestest-hub
 
 memtest-sites: export WATCHET_MEMTEST_PROFILE = sites
 
-tagged_test = @bash -o pipefail -c '$(GO) test -json -shuffle=on -count=1 $(if $(filter-out 0,$(RACE)),-race) -tags $(1) $(2) $(3) | tee dist/test-$(1).json'
+tagged_test = @bash -o pipefail -c '$(GO) test -json -shuffle=on -count=1 $(if $(filter-out 0,$(RACE)),-race) -tags $(1) $(2) $(3) | tee dist/test-$(or $(4),$(1)).json'
 
 proxytest:
 	mkdir -p dist

@@ -21,7 +21,7 @@ const idPattern = `S[0-9]+[-_](?:[A-Z]{2,}[-_][0-9]+|A[0-9]+|[0-9]+)`
 var (
 	idRE         = regexp.MustCompile(idPattern)
 	definitionRE = regexp.MustCompile(`^\s*[-*+]\s+\*\*(` + idPattern + `)\*\*`)
-	tagRE        = regexp.MustCompile(`\x60?\[(pi|manual|review|out)\]\x60?\.?\s*$`)
+	tagRE        = regexp.MustCompile(`\x60?\[(pi|manual|review|out)\](?:\x60?\.?\s*$|\x60[.;]\s)`)
 )
 
 type options struct {
