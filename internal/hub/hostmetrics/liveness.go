@@ -25,13 +25,9 @@ func applyLiveness(tx *db.Tx, scope serverScope, row serverConfig, receivedMS in
 	if err := setServerStatus(ctx, tx, scope, row); err != nil {
 		return err
 	}
-	name, slug, err := readServerIdentity(ctx, tx, scope)
+	event, err := serverEvent(ctx, tx, scope, "server_offline", alerting.Critical, "back online")
 	if err != nil {
 		return err
 	}
-	return resolve(ctx, tx, alerting.Event{
-		WorkspaceID: scope.workspace, SourceType: "server", SourceID: scope.id, SourceName: name,
-		Kind: "server_offline", Severity: alerting.Critical, Reason: "back online",
-		URL: "/w/" + slug + "/servers/" + scope.id, At: tx.Now(),
-	})
+	return resolve(ctx, tx, event)
 }

@@ -22,11 +22,17 @@ type Service struct {
 	alerts       *alerting.Engine
 	live, replay *db.Batcher[*ingestItem]
 
-	mu          sync.RWMutex
-	latest      map[string]latestObservation
-	minuteErr   error
-	minutesDone chan struct{}
-	stopMinutes context.CancelFunc
+	mu           sync.RWMutex
+	latest       map[string]latestObservation
+	stateVersion uint64
+	pending      *statePublication
+	minuteErr    error
+	minutesDone  chan struct{}
+	stopMinutes  context.CancelFunc
+	network      Network
+	started      time.Time
+	statusDone   chan struct{}
+	stopStatus   context.CancelFunc
 
 	stored, duplicate, skipped atomic.Uint64
 	busyLive, busyReplay       atomic.Uint64
@@ -61,6 +67,7 @@ func (s *Service) agentConfig(ctx context.Context, serverID string) (any, error)
 }
 
 func (s *Service) Start(ctx context.Context) error {
+	s.started = s.clock.Now()
 	if err := s.initializeMinutes(ctx); err != nil {
 		return err
 	}
@@ -70,10 +77,23 @@ func (s *Service) Start(ctx context.Context) error {
 	go s.minuteLoop(minuteCtx, s.clock.NewTicker(minuteTick))
 	s.live.Start(context.WithoutCancel(ctx))
 	s.replay.Start(context.WithoutCancel(ctx))
+	if s.network != nil {
+		statusCtx, stop := context.WithCancel(ctx)
+		s.stopStatus = stop
+		s.statusDone = make(chan struct{})
+		go s.statusLoop(statusCtx, s.clock.NewTicker(10*time.Second))
+	}
 	return nil
 }
 
 func (s *Service) Stop(ctx context.Context) error {
+	if s.stopStatus != nil {
+		s.stopStatus()
+		select {
+		case <-s.statusDone:
+		case <-ctx.Done():
+		}
+	}
 	if s.stopMinutes != nil {
 		s.stopMinutes()
 		select {

@@ -1,6 +1,8 @@
 package hostmetrics
 
 type latestObservation struct {
+	tokenGen   int64
+	version    uint64
 	sample     metricRow
 	receivedMS int64
 	disks      []observedDisk

@@ -71,14 +71,10 @@ func (s *Service) write(tx *db.Tx, items []*ingestItem) error {
 		s.stored.Add(tally.stored)
 		s.duplicate.Add(tally.duplicate)
 		s.skipped.Add(tally.skipped)
-		if len(working) > 0 {
-			s.mu.Lock()
-			defer s.mu.Unlock()
-			for id, value := range working {
-				s.latest[id] = value
-			}
-		}
 	})
+	if len(working) > 0 {
+		s.publishStateAfterCommit(tx, working)
+	}
 	return nil
 }
 
@@ -128,6 +124,9 @@ func (s *Service) writeItem(tx *db.Tx, item *ingestItem, working map[string]late
 				s.mu.RLock()
 				last = s.latest[scope.id]
 				s.mu.RUnlock()
+			}
+			if last.tokenGen != item.peer.TokenGen {
+				last = latestObservation{tokenGen: item.peer.TokenGen}
 			}
 			last.apply(obs, item.receivedMS)
 			working[scope.id] = last

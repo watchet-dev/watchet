@@ -94,10 +94,6 @@ func (s *Service) purgeServer(ctx context.Context, tx *db.Tx, id string) error {
 	if err := purgeMetricRows(ctx, tx, id); err != nil {
 		return err
 	}
-	tx.AfterCommit(func() {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		delete(s.latest, id)
-	})
+	s.removeStateAfterCommit(tx, id)
 	return nil
 }
