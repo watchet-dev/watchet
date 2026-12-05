@@ -337,7 +337,7 @@ func TestS1_GW_11_Config(t *testing.T) {
 	a := dial(t, h, token.Token)
 	hello(t, a, h)
 	welcome := read(t, a)
-	if !strings.Contains(string(welcome.Data), `"config":{"z":"initial","a":true}`) {
+	if !strings.Contains(string(welcome.Data), `,"z":"initial","a":true}`) {
 		t.Fatalf("config order: %s", welcome.Data)
 	}
 	value.Store("next")
@@ -345,7 +345,7 @@ func TestS1_GW_11_Config(t *testing.T) {
 		t.Fatal(err)
 	}
 	config := read(t, a)
-	if config.Type != "config" || string(config.Data) != `{"z":"next","a":true}` {
+	if config.Type != "config" || !strings.HasSuffix(string(config.Data), `,"z":"next","a":true}`) {
 		t.Fatalf("push: %s %s", config.Type, config.Data)
 	}
 	send(t, a, h, "ack", &config.ID, `{}`)

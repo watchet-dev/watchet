@@ -6,11 +6,12 @@ import (
 	"testing/fstest"
 )
 
-func TestS3_DB_4_MetricsTableOwnership(t *testing.T) {
+func TestS3_DB_4_S3_ST_1_MetricsTableOwnership(t *testing.T) {
 	fixtures := fstest.MapFS{
 		"internal/hub/app/raw.go":           {Data: []byte("package app; const sql = \"INSERT INTO metrics_raw VALUES (1)\"")},
 		"internal/hub/app/hour.go":          {Data: []byte("package app; const sql = \"DELETE FROM disk_metrics_1h\"")},
 		"internal/hub/app/status.go":        {Data: []byte("package app; const sql = \"UPDATE servers SET status = 'online'\"")},
+		"internal/hub/app/transition.go":    {Data: []byte(`package app; const sql = "UPDATE servers SET status_since_ms = 1, grace_until_ms = 2"`)},
 		"internal/hub/servers/config.go":    {Data: []byte("package servers; const sql = \"UPDATE servers SET docker_enabled = 0\"")},
 		"internal/hub/servers/store.go":     {Data: []byte("package servers; var sql = \"UPDATE servers SET \" + assignments + \" WHERE workspace_id=? AND id=?\"")},
 		"internal/hub/servers/status.go":    {Data: []byte("package servers; const sql = \"UPDATE servers SET last_sample_ms = NULL\"")},
@@ -18,7 +19,7 @@ func TestS3_DB_4_MetricsTableOwnership(t *testing.T) {
 		"internal/hub/hostmetrics/store.go": {Data: []byte("package hostmetrics; const sql = \"UPDATE metrics_state SET minute_done = 0\"")},
 	}
 	findings, err := inspectSources(fixtures)
-	if err != nil || len(findings["S3-DB-4"]) != 5 {
+	if err != nil || len(findings["S3-DB-4"]) != 6 {
 		t.Fatalf("findings: %v, %v", findings, err)
 	}
 	findings, err = inspectSources(os.DirFS(root))

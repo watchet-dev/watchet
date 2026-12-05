@@ -1,0 +1,157 @@
+package hostmetrics
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/gateway"
+	"github.com/watchet-dev/watchet/internal/hub/settings"
+	"github.com/watchet-dev/watchet/internal/proto"
+)
+
+type ingestItem struct {
+	session    gateway.Session
+	peer       gateway.Peer
+	replay     bool
+	samples    []sample
+	receivedMS int64
+	revoked    bool
+}
+
+func (s *Service) handleMetrics(_ context.Context, session gateway.Session, envelope proto.Envelope, done func(error)) error {
+	received := s.clock.Now().UnixMilli()
+	msg, err := decodeMetrics(envelope.Data)
+	if err != nil {
+		return err
+	}
+	item := &ingestItem{session: session, peer: session.Peer(), replay: msg.replay, samples: msg.samples, receivedMS: received}
+	batch, busy := s.live, &s.busyLive
+	if msg.replay {
+		batch, busy = s.replay, &s.busyReplay
+	}
+	err = batch.Add(item, func(err error) {
+		if errors.Is(err, db.ErrDiskLow) || errors.Is(err, db.ErrBusy) {
+			busy.Add(1)
+		}
+		if err == nil && item.revoked {
+			err = gateway.ErrRevoked
+		}
+		done(err)
+	})
+	if err != nil {
+		if errors.Is(err, db.ErrBusy) {
+			busy.Add(1)
+		}
+		done(err)
+	}
+	return nil
+}
+
+type writeTally struct{ stored, duplicate, skipped uint64 }
+
+func (s *Service) write(tx *db.Tx, items []*ingestItem) error {
+	var tally writeTally
+	working := make(map[string]latestObservation)
+	for _, item := range items {
+		err := item.session.Verify(tx.Context(), tx)
+		item.revoked = errors.Is(err, gateway.ErrRevoked)
+		if item.revoked {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if err := s.writeItem(tx, item, working, &tally); err != nil {
+			return err
+		}
+	}
+	tx.AfterCommit(func() {
+		s.stored.Add(tally.stored)
+		s.duplicate.Add(tally.duplicate)
+		s.skipped.Add(tally.skipped)
+		if len(working) > 0 {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			for id, value := range working {
+				s.latest[id] = value
+			}
+		}
+	})
+	return nil
+}
+
+func (s *Service) writeItem(tx *db.Tx, item *ingestItem, working map[string]latestObservation, tally *writeTally) error {
+	ctx := tx.Context()
+	scope := serverScope{workspace: item.peer.WorkspaceID, id: item.peer.ServerID}
+	cfg, err := readServer(ctx, tx, scope)
+	if err != nil {
+		return err
+	}
+	if s.db.DiskLow() {
+		if item.replay {
+			return db.ErrDiskLow
+		}
+		tally.skipped += uint64(len(item.samples))
+		return applyLiveness(tx, scope, cfg, item.receivedMS, s.alerts.Resolve)
+	}
+	state, err := readState(ctx, tx)
+	if err != nil {
+		return err
+	}
+	opts, err := settings.Get(ctx, tx)
+	if err != nil {
+		return err
+	}
+	window := newAdmissionWindow(tx.Now(), opts.RetentionRawH, state.rawPrunedBefore)
+	for _, obs := range item.samples {
+		if !window.allows(obs.ts) {
+			tally.skipped++
+			continue
+		}
+		inserted, err := putMetric(ctx, tx, scope, raw, obs.metricRow)
+		if err != nil {
+			return err
+		}
+		if !inserted {
+			tally.duplicate++
+			continue
+		}
+		tally.stored++
+		if err := recordDiskAndDirty(tx, scope, state, obs); err != nil {
+			return err
+		}
+		if !item.replay {
+			last, ok := working[scope.id]
+			if !ok {
+				s.mu.RLock()
+				last = s.latest[scope.id]
+				s.mu.RUnlock()
+			}
+			last.apply(obs, item.receivedMS)
+			working[scope.id] = last
+		}
+	}
+	if !item.replay {
+		return applyLiveness(tx, scope, cfg, item.receivedMS, s.alerts.Resolve)
+	}
+	return nil
+}
+
+func recordDiskAndDirty(tx *db.Tx, scope serverScope, state metricsState, obs sample) error {
+	ctx := tx.Context()
+	m := time.Unix(obs.ts, 0).Truncate(time.Minute).Unix()
+	for _, disk := range obs.disks {
+		if err := mergeDiskMinute(ctx, tx, scope, diskRow{
+			ts: m, mount: disk.Mount, usedSum: *disk.Used, availSum: *disk.Avail, totalMax: *disk.Total,
+			pctMax: disk.pct(), inodesPctMax: disk.InodesPct, n: 1,
+		}); err != nil {
+			return err
+		}
+	}
+	if m <= state.minuteDone {
+		return markDirty(ctx, tx, scope, m)
+	}
+	return nil
+}

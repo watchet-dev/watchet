@@ -20,11 +20,16 @@ func AgentCommand(name string, spec agentcmd.Spec) AgentOption {
 	return func(a *TestAgent) { a.commands[name] = spec }
 }
 
+func AgentModule(m module.Module) AgentOption {
+	return func(a *TestAgent) { a.modules = append(a.modules, m) }
+}
+
 type TestAgent struct {
 	t                *testing.T
 	hub              *Hub
 	dir, token       string
 	commands         map[string]agentcmd.Spec
+	modules          []module.Module
 	client           *conn.Client
 	stop, disconnect context.CancelFunc
 	done             chan struct{}
@@ -58,6 +63,11 @@ func (a *TestAgent) start(parent context.Context) {
 		Socket: "wss" + strings.TrimPrefix(a.hub.URL(), "https") + "/api/watchet/agent/ws",
 		Token:  a.token, HTTP: a.hub.server.Client(), Clock: a.hub.Clock(), Hello: conn.Hello("dev", "test", "linux", "arm64", 1),
 		Modules: &module.Registry{}, Receive: a.receive, Sent: func(e proto.Envelope) { a.mu.Lock(); a.sent = append(a.sent, e); a.mu.Unlock() },
+	}
+	for _, m := range a.modules {
+		if err := a.client.Modules.Register(m); err != nil {
+			a.t.Fatal(err)
+		}
 	}
 	registry := &agentcmd.Registry{}
 	for name, spec := range a.commands {
