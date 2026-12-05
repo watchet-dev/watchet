@@ -99,6 +99,7 @@ func inspectFile(file string, source *ast.File, report func(string, token.Pos, s
 		}
 		return "", ""
 	}
+	var dockerDialer token.Pos
 	check := func(pkg, name string, pos token.Pos) {
 		if (within(file, "internal/agent/metrics") || within(file, "internal/agent/docker")) &&
 			(pkg == "os" && slices.Contains([]string{"Open", "ReadFile", "ReadDir", "Stat"}, name) ||
@@ -109,7 +110,7 @@ func inspectFile(file string, source *ast.File, report func(string, token.Pos, s
 			pkg == "net" && name == "Dial" || pkg == "crypto/tls" && name == "Dial") {
 			report("S2-ARCH-1", pos, pkg+"."+name)
 		}
-		if rule := restricted(file, pkg, name); rule != "" {
+		if rule := restricted(file, pkg, name); rule != "" && pos != dockerDialer {
 			report(rule, pos, pkg+"."+name)
 		}
 	}
@@ -174,6 +175,9 @@ func inspectFile(file string, source *ast.File, report func(string, token.Pos, s
 				}
 			}
 		case *ast.CallExpr:
+			if file == "internal/agent/docker/docker.go" {
+				dockerDialer = unixDialer(n, names)
+			}
 			if !store && len(n.Args) > 0 {
 				var name string
 				switch fun := n.Fun.(type) {
@@ -324,6 +328,29 @@ var alertTableSQL = regexp.MustCompile("(?i)\\b(?:from|join|into|update|table)\\
 
 func stage1AlertTablesAllowed(file string) bool {
 	return within(file, "internal/hub/alerting") || within(file, "internal/hub/notify") || within(file, "internal/hub/maintenance")
+}
+
+func unixDialer(call *ast.CallExpr, names func(ast.Expr) (string, string)) token.Pos {
+	fun, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok || fun.Sel.Name != "DialContext" || len(call.Args) != 3 {
+		return token.NoPos
+	}
+	network, ok := call.Args[1].(*ast.BasicLit)
+	if !ok || network.Kind != token.STRING || network.Value != `"unix"` {
+		return token.NoPos
+	}
+	receiver, ok := ast.Unparen(fun.X).(*ast.UnaryExpr)
+	if !ok || receiver.Op != token.AND {
+		return token.NoPos
+	}
+	literal, ok := receiver.X.(*ast.CompositeLit)
+	if !ok || len(literal.Elts) != 0 {
+		return token.NoPos
+	}
+	if pkg, name := names(literal.Type); pkg != "net" || name != "Dialer" {
+		return token.NoPos
+	}
+	return literal.Type.Pos()
 }
 
 func restricted(file, pkg, name string) string {

@@ -72,6 +72,10 @@ func execute(ctx context.Context, args []string, out, errOut io.Writer) int {
 				Hello:   conn.Hello(version.Version, hostname, runtime.GOOS, runtime.GOARCH, runtime.NumCPU()),
 				Modules: &module.Registry{},
 			}
+			if err := registerMetrics(client, cfg); err != nil {
+				fmt.Fprintln(errOut, redact.String(err.Error()))
+				return 1
+			}
 			registry := &agentcmd.Registry{}
 			if err := registerFeatures(client, registry); err != nil {
 				fmt.Fprintln(errOut, redact.String(err.Error()))

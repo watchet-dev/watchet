@@ -49,3 +49,24 @@ func TestS3_ARCH_1_S3_6_CollectorFileAccess(t *testing.T) {
 		t.Error(finding)
 	}
 }
+
+func TestS3_DOC_1_DockerDialStaysOnUnix(t *testing.T) {
+	for _, test := range []struct {
+		network string
+		want    int
+	}{
+		{`"unix"`, 0},
+		{`"tcp"`, 1},
+		{`network`, 1},
+	} {
+		tree := fstest.MapFS{
+			"internal/agent/docker/docker.go": {Data: []byte(`package docker
+import "net"
+func dial() { (&net.Dialer{}).DialContext(ctx, ` + test.network + `, address) }`)},
+		}
+		findings, err := inspectSources(tree)
+		if err != nil || len(findings["S0-ARCH-7"]) != test.want {
+			t.Fatalf("network %s: findings %v, error %v", test.network, findings, err)
+		}
+	}
+}

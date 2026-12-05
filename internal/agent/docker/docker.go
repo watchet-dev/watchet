@@ -60,8 +60,7 @@ func New(root fs.FS, socket string, c clock.Clock, log *slog.Logger) *Client {
 		DisableKeepAlives:  true,
 		DisableCompression: true,
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			var dialer net.Dialer
-			return dialer.DialContext(ctx, "unix", socket)
+			return (&net.Dialer{}).DialContext(ctx, "unix", socket)
 		},
 	}
 	return &Client{root: root, transport: transport, clock: c, log: log}

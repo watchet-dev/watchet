@@ -79,7 +79,7 @@ func (c *Client) WaitOnline(ctx context.Context) (uint64, error) {
 // Request sends a message on the ready session and waits for its correlated answer.
 func (c *Client) Request(ctx context.Context, typ string, data any) error {
 	session := c.currentSession()
-	if session == nil {
+	if seq := module.SessionFromContext(ctx); session == nil || seq != 0 && session.seq != seq {
 		return module.ErrOffline
 	}
 	if err := ctx.Err(); err != nil {
