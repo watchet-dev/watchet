@@ -35,7 +35,7 @@ func wait(t *testing.T, f func() bool) {
 	}
 }
 
-func TestS3_VAL_1_S3_CFG_2_S3_MSG_4_AgentIngest(t *testing.T) {
+func TestS3_VAL_1_S3_CFG_2_S3_MSG_4_S3_MNT_5_AgentIngest(t *testing.T) {
 	h := apptest.New(t, apptest.WithAdmin(), apptest.WithAgents())
 	seed := h.Seed()
 	base := "/api/watchet/w/" + seed.W.Slug + "/servers"

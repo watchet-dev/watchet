@@ -11,6 +11,8 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/alerting"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/gateway"
+	"github.com/watchet-dev/watchet/internal/hub/health"
+	"github.com/watchet-dev/watchet/internal/hub/maintenance"
 	"github.com/watchet-dev/watchet/internal/hub/servers"
 )
 
@@ -20,8 +22,11 @@ type Service struct {
 	alerts       *alerting.Engine
 	live, replay *db.Batcher[*ingestItem]
 
-	mu     sync.RWMutex
-	latest map[string]latestObservation
+	mu          sync.RWMutex
+	latest      map[string]latestObservation
+	minuteErr   error
+	minutesDone chan struct{}
+	stopMinutes context.CancelFunc
 
 	stored, duplicate, skipped atomic.Uint64
 	busyLive, busyReplay       atomic.Uint64
@@ -56,11 +61,30 @@ func (s *Service) agentConfig(ctx context.Context, serverID string) (any, error)
 }
 
 func (s *Service) Start(ctx context.Context) error {
+	if err := s.initializeMinutes(ctx); err != nil {
+		return err
+	}
+	minuteCtx, cancel := context.WithCancel(ctx)
+	s.stopMinutes = cancel
+	s.minutesDone = make(chan struct{})
+	go s.minuteLoop(minuteCtx, s.clock.NewTicker(minuteTick))
 	s.live.Start(context.WithoutCancel(ctx))
 	s.replay.Start(context.WithoutCancel(ctx))
 	return nil
 }
 
 func (s *Service) Stop(ctx context.Context) error {
+	if s.stopMinutes != nil {
+		s.stopMinutes()
+		select {
+		case <-s.minutesDone:
+		case <-ctx.Done():
+		}
+	}
 	return errors.Join(s.live.Stop(ctx), s.replay.Stop(ctx))
+}
+
+func (s *Service) RegisterMaintenance(m *maintenance.Service, health *health.Registry, sv *servers.Service) error {
+	return errors.Join(m.Register(maintenance.Task{Name: "metrics", Rollup: s.rollup, Prune: s.prune}),
+		health.Register("metrics_rollup", s.rollupHealth), sv.RegisterPurge("metrics", s.purgeServer))
 }

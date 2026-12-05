@@ -374,7 +374,7 @@ func (*hostMetricsModule) Name() string { return "hostmetrics" }
 
 func (m *hostMetricsModule) Register(a *App, _ *httpx.Router) error {
 	m.service = a.HostMetrics
-	return m.service.Register(a.Gateway, a.Servers)
+	return errors.Join(m.service.Register(a.Gateway, a.Servers), m.service.RegisterMaintenance(a.Maintenance, a.Health, a.Servers))
 }
 
 func (m *hostMetricsModule) Start(ctx context.Context) error { return m.service.Start(ctx) }

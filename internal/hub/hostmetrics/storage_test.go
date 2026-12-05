@@ -57,6 +57,7 @@ func TestS3_DB_5_StoragePages(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	checkRangePlans(t, d.Reader(), fmt.Sprintf("%026d", 0), epoch)
 	var rawAndMinute, hourly int64
 	for _, table := range []string{"metrics_raw", "metrics_1m", "disk_metrics_1m", "metrics_1h", "disk_metrics_1h"} {
 		var pages, size int64
