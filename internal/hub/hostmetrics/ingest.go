@@ -101,6 +101,7 @@ func (s *Service) writeItem(tx *db.Tx, item *ingestItem, working map[string]late
 		return err
 	}
 	window := newAdmissionWindow(tx.Now(), opts.RetentionRawH, state.rawPrunedBefore)
+	var live []sample
 	for _, obs := range item.samples {
 		if !window.allows(obs.ts) {
 			tally.skipped++
@@ -119,22 +120,32 @@ func (s *Service) writeItem(tx *db.Tx, item *ingestItem, working map[string]late
 			return err
 		}
 		if !item.replay {
-			last, ok := working[scope.id]
-			if !ok {
-				s.mu.RLock()
-				last = s.latest[scope.id]
-				s.mu.RUnlock()
-			}
-			if last.tokenGen != item.peer.TokenGen {
-				last = latestObservation{tokenGen: item.peer.TokenGen}
-			}
-			last.apply(obs, item.receivedMS)
-			working[scope.id] = last
+			live = append(live, obs)
 		}
 	}
-	if !item.replay {
-		return applyLiveness(tx, scope, cfg, item.receivedMS, s.alerts.Resolve)
+	if item.replay {
+		return nil
 	}
+	if err := applyLiveness(tx, scope, cfg, item.receivedMS, s.alerts.Resolve); err != nil || len(live) == 0 {
+		return err
+	}
+	last, ok := working[scope.id]
+	if !ok {
+		s.mu.RLock()
+		last = s.latest[scope.id]
+		s.mu.RUnlock()
+		last.evaluation = last.evaluation.clone()
+	}
+	if last.tokenGen != item.peer.TokenGen {
+		last = latestObservation{tokenGen: item.peer.TokenGen}
+	}
+	for _, obs := range live {
+		last.apply(obs, item.receivedMS)
+	}
+	if err := s.evaluate(ctx, tx, scope, cfg, &last, live, item.samples[len(item.samples)-1].ts, item.receivedMS); err != nil {
+		return err
+	}
+	working[scope.id] = last
 	return nil
 }
 

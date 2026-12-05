@@ -50,6 +50,9 @@ func fixtureIngest(t *testing.T, low bool) (*db.DB, *Service, metricsSessionFake
 		t.Fatal(err)
 	}
 	s := New(d, c, engine)
+	if err := s.registerMetricKinds(); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.registerOfflineKind(); err != nil {
 		t.Fatal(err)
 	}

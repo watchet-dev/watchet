@@ -3,6 +3,7 @@ package hostmetrics
 type latestObservation struct {
 	tokenGen   int64
 	version    uint64
+	evaluation evaluation
 	sample     metricRow
 	receivedMS int64
 	disks      []observedDisk
@@ -25,13 +26,7 @@ func (l *latestObservation) apply(obs sample, receivedMS int64) {
 	}
 }
 
-func (l latestObservation) memPct() *float64 {
-	if l.sample.memUsed == nil || l.sample.memTotal == nil || *l.sample.memTotal == 0 {
-		return nil
-	}
-	v := 100 * float64(*l.sample.memUsed) / float64(*l.sample.memTotal)
-	return &v
-}
+func (l latestObservation) memPct() *float64 { return pctOf(l.sample.memUsed, l.sample.memTotal) }
 
 func (l latestObservation) diskMaxPct() *float64 {
 	if len(l.disks) == 0 {

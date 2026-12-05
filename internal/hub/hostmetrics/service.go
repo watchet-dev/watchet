@@ -26,6 +26,8 @@ type Service struct {
 	latest       map[string]latestObservation
 	stateVersion uint64
 	pending      *statePublication
+	warnMu       sync.Mutex
+	warnings     map[string]time.Time
 	minuteErr    error
 	minutesDone  chan struct{}
 	stopMinutes  context.CancelFunc
@@ -46,7 +48,7 @@ func New(d *db.DB, c clock.Clock, alerts *alerting.Engine) *Service {
 }
 
 func (s *Service) Register(gw *gateway.Gateway, sv *servers.Service) error {
-	return errors.Join(s.registerOfflineKind(), sv.RegisterFields(metricsFieldSet()),
+	return errors.Join(s.registerOfflineKind(), s.registerMetricKinds(), sv.RegisterFields(metricsFieldSet()),
 		gw.OnMessageAsync("metrics", s.handleMetrics), gw.RegisterConfig("metrics", s.agentConfig))
 }
 

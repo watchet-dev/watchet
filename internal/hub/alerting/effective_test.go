@@ -58,3 +58,51 @@ func TestS3_ENG_1_EffectiveRules(t *testing.T) {
 		}
 	}
 }
+
+func TestS3_ENG_1_OpenDetails(t *testing.T) {
+	t.Parallel()
+	e, d, _ := fixture(t)
+	ctx := t.Context()
+	if err := e.RegisterSource("server", nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.RegisterKind(KindSpec{Name: "disk", SourceType: "server", Severity: Warning, DefaultOn: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Write(ctx, func(tx *db.Tx) error {
+		for _, ws := range []string{"one", "two"} {
+			if err := workspaces.Create(ctx, tx, ws, ws, ws); err != nil {
+				return err
+			}
+		}
+		for _, test := range []struct {
+			ws, id, detail string
+			resolved       bool
+		}{
+			{"one", "fixture", "/data", false},
+			{"one", "fixture", "/old", true},
+			{"one", "other", "/foreign", false},
+			{"two", "fixture", "/workspace", false},
+		} {
+			ev := Event{
+				WorkspaceID: test.ws, SourceType: "server", SourceID: test.id, DetailID: test.detail, SourceName: "Fixture",
+				Kind: "disk", Severity: Warning, Reason: "full", URL: "/w/" + test.ws + "/servers/" + test.id, At: tx.Now(),
+			}
+			if err := e.Open(ctx, tx, ev); err != nil {
+				return err
+			}
+			if test.resolved {
+				if err := e.Resolve(ctx, tx, ev); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := OpenDetails(ctx, d.Reader(), "one", "server", "fixture")
+	if err != nil || len(got) != 1 || got[0].Kind != "disk" || got[0].DetailID != "/data" {
+		t.Fatal(got, err)
+	}
+}

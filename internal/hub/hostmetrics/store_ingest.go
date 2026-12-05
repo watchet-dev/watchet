@@ -35,3 +35,20 @@ func findServerScope(ctx context.Context, q db.Querier, id string) (serverScope,
 	err := q.QueryRowContext(ctx, "SELECT workspace_id FROM servers WHERE id=?", id).Scan(&scope.workspace)
 	return scope, err
 }
+
+func readCores(ctx context.Context, q db.Querier, scope serverScope) (int, error) {
+	var cores int
+	err := q.QueryRowContext(ctx, `SELECT coalesce(cast(json_extract(host_info,'$.cores') as integer),1) FROM servers WHERE id=? AND workspace_id=?`,
+		scope.id, scope.workspace).Scan(&cores)
+	return max(1, cores), err
+}
+
+func deleteContainer(ctx context.Context, tx *db.Tx, scope serverScope, name string) error {
+	_, err := tx.ExecContext(ctx, `DELETE FROM server_containers WHERE server_id=? AND name=? AND `+serverExists, scope.id, name, scope.id, scope.workspace)
+	return err
+}
+
+func deleteContainers(ctx context.Context, tx *db.Tx, scope serverScope) error {
+	_, err := tx.ExecContext(ctx, `DELETE FROM server_containers WHERE server_id=? AND `+serverExists, scope.id, scope.id, scope.workspace)
+	return err
+}

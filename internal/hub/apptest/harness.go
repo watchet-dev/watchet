@@ -342,3 +342,21 @@ func (h *Hub) RunJob(name string) error {
 	defer h.appMu.RUnlock()
 	return h.app.Jobs.RunNow(h.t.Context(), name)
 }
+
+// AwaitHourlyMetrics prepares a manually triggered hourly job by allowing the
+// minute rollup to catch up through the end of the preceding hour.
+func (h *Hub) AwaitHourlyMetrics(t *testing.T) {
+	t.Helper()
+	hour := h.clock.Now().Truncate(time.Hour)
+	if delay := hour.Add(2 * time.Minute).Sub(h.clock.Now()); delay > 0 {
+		h.clock.Advance(delay)
+	}
+	want := hour.Add(-time.Minute).Unix()
+	timeout := time.Now().Add(3 * time.Second)
+	for h.Read(t, `SELECT minute_done FROM metrics_state`)[0]["minute_done"].(int64) < want {
+		if time.Now().After(timeout) {
+			t.Fatal("metrics rollup did not finish the previous hour")
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
