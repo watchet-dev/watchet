@@ -3,7 +3,10 @@
 package main
 
 import (
+	"context"
 	"os"
+
+	"github.com/watchet-dev/watchet/internal/agent/enroll"
 
 	agentcmd "github.com/watchet-dev/watchet/internal/agent/cmd"
 	"github.com/watchet-dev/watchet/internal/agent/conn"
@@ -17,4 +20,8 @@ func registerFeatures(*conn.Client, *agentcmd.Registry) error { return nil }
 func metricsSources(c clock.Clock) (metrics.Source, metrics.DockerSource) {
 	root := os.DirFS("/")
 	return metrics.NewCollector(root, c, nil, nil), docker.New(root, "", c, nil)
+}
+
+func runEnrollment(ctx context.Context, hub, code, dir string) error {
+	return enroll.Run(ctx, hub, code, dir)
 }

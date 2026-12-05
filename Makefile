@@ -49,6 +49,7 @@ IMPLEMENTED := $(IMPLEMENTED),S3-ROL-1,S3-ROL-2,S3-ROL-3,S3-ROL-5,S3-ROL-6,S3-MN
 IMPLEMENTED := $(IMPLEMENTED),S3-ST-3,S3-ST-4,S3-ST-5,S3-ST-6,S3-ST-7,S3-ING-6,S3-ALR-2,S3-ALR-3
 IMPLEMENTED := $(IMPLEMENTED),S3-THR-1,S3-THR-2,S3-THR-3,S3-THR-4,S3-THR-5,S3-THR-6,S3-THR-7,S3-CTR-1,S3-CTR-2,S3-CTR-3,S3-CTR-4,S3-CTR-5,S3-CTR-6,S3-ALR-1,S3-ING-5
 IMPLEMENTED := $(IMPLEMENTED),S3-API-1,S3-API-2,S3-API-3,S3-API-4,S3-API-5,S3-API-6,S3-API-7,S3-API-8,S3-API-9,S3-API-10,S3-CFG-3,S3-DSH-1,S3-OBS-1,S3-MAT-1,S3-WIRE-1,S3-WIRE-2,S3-4
+IMPLEMENTED := $(IMPLEMENTED),S3-A1,S3-A2,S3-A3,S3-A4,S3-A5,S3-A6,S3-A7,S3-A8,S3-3,S3-5,S3-6,S3-1,S3-2,S3-7,S3-8,S3-MNT-6,S3-REL-1,S3-MAN-1,S3-MAN-2
 PREFIX ?=
 VERIFYING ?= 0
 TAGGED_RESULTS = $(sort $(wildcard dist/test-*.json))
@@ -58,7 +59,7 @@ empty :=
 space := $(empty) $(empty)
 TRACE_FLAGS = $(if $(filter 1,$(RELEASE)),-release) $(if $(PREFIX),-prefix '$(PREFIX)',$(if $(filter-out 1,$(VERIFYING)),-required '$(IMPLEMENTED)',-required '$(VERIFY_REQUIRED)'))
 # Stages whose every untagged ID `make verify` enforces; a stage under construction is enforced through IMPLEMENTED.
-VERIFY_REQUIRED := S0-,S1-,S2-,$(IMPLEMENTED)
+VERIFY_REQUIRED := S0-,S1-,S2-,S3-,$(IMPLEMENTED)
 
 .PHONY: build agents build-all test lint itest proxytest memtest fuzz trace size web run verify build-agent-hub build-alerttest-hub build-failmigration test-agents
 
@@ -167,7 +168,7 @@ build-agenttest-hub: agents
 itest: build build-agent-hub build-failmigration build-alerttest-hub build-agenttest-agent build-agenttest-hub build-sitestest-hub
 	$(call tagged_test,itest,./test/acceptance,$(ITEST_FLAGS))
 
-memtest: build build-agent-hub
+memtest: build build-agent-hub build-agenttest-agent build-sitestest-hub
 	$(call tagged_test,memtest,./tools/memtest,$(MEMTEST_FLAGS))
 
 .PHONY: memtest-sites

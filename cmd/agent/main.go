@@ -98,7 +98,7 @@ func execute(ctx context.Context, args []string, out, errOut io.Writer) int {
 				return 2
 			}
 			redact.Secret(*code)
-			if err := enroll.Run(ctx, *hub, *code, *dir); err != nil {
+			if err := runEnrollment(ctx, *hub, *code, *dir); err != nil {
 				fmt.Fprintln(errOut, redact.String(err.Error()))
 				return 1
 			}

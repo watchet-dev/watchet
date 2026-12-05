@@ -118,6 +118,9 @@ func (c *Client) Request(ctx context.Context, typ string, data any) error {
 		case err := <-answer:
 			return err
 		default:
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 			return module.ErrOffline
 		}
 	}

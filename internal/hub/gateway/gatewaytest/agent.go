@@ -80,3 +80,6 @@ func (a *Agent) Receive(ctx context.Context) (proto.Envelope, error) {
 	}
 	return proto.Decode(raw)
 }
+
+// CloseCode returns the WebSocket status from a fixture connection error.
+func CloseCode(err error) int { return int(websocket.CloseStatus(err)) }

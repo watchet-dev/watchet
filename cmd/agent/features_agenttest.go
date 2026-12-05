@@ -13,6 +13,7 @@ import (
 	agentcmd "github.com/watchet-dev/watchet/internal/agent/cmd"
 	"github.com/watchet-dev/watchet/internal/agent/conn"
 	"github.com/watchet-dev/watchet/internal/agent/docker"
+	"github.com/watchet-dev/watchet/internal/agent/enroll"
 	"github.com/watchet-dev/watchet/internal/agent/metrics"
 	"github.com/watchet-dev/watchet/internal/agent/module"
 	"github.com/watchet-dev/watchet/internal/agent/spool"
@@ -108,4 +109,11 @@ func (s *testMetricsSource) StatFS(mount string) (metrics.DiskStats, error) {
 		}
 	}
 	return metrics.DiskStats{}, fs.ErrNotExist
+}
+
+func runEnrollment(ctx context.Context, hub, code, dir string) error {
+	if dir != enroll.DefaultDir && os.Getenv("WATCHET_TEST_ENROLL") == "1" {
+		return enroll.RunFixture(ctx, hub, code, dir)
+	}
+	return enroll.Run(ctx, hub, code, dir)
 }
