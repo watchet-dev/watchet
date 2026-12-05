@@ -7,6 +7,8 @@ import (
 	"errors"
 	"regexp"
 	"slices"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -24,12 +26,26 @@ var (
 func transactionContext(_ context.Context, tx *db.Tx) context.Context { return tx.Context() }
 
 func (g *Gateway) OnMessage(kind string, h func(context.Context, Session, proto.Envelope) error) error {
-	_, builtin := proto.DirectionOf(kind)
-	if g.frozen || builtin || !messageName.MatchString(kind) || h == nil || g.messages[kind] != nil {
+	if h == nil || !g.canRegisterMessage(kind) {
 		return errRegistryEntry
 	}
 	g.messages[kind] = h
 	return nil
+}
+
+type asyncHandler = func(context.Context, Session, proto.Envelope, func(error)) error
+
+func (g *Gateway) OnMessageAsync(kind string, h asyncHandler) error {
+	if h == nil || !g.canRegisterMessage(kind) {
+		return errRegistryEntry
+	}
+	g.async[kind] = h
+	return nil
+}
+
+func (g *Gateway) canRegisterMessage(kind string) bool {
+	_, builtin := proto.DirectionOf(kind)
+	return !g.frozen && !builtin && messageName.MatchString(kind) && g.messages[kind] == nil && g.async[kind] == nil
 }
 
 func (g *Gateway) OnReport(name string, h func(context.Context, *db.Tx, Peer, string, json.RawMessage) error) error {
@@ -169,29 +185,29 @@ func (m *messageSession) Write(ctx context.Context, fn func(*db.Tx) error) error
 func (s *session) dispatch(ctx context.Context, m proto.Envelope) error {
 	dir, builtin := proto.DirectionOf(m.Type)
 	if m.V != s.version || dir == proto.HubToAgent || m.Type == "hello" {
-		return errBadMessage
+		return ErrBadMessage
 	}
 	switch m.Type {
 	case "ack":
 		if m.Re == nil || !emptyData(m.Data) {
-			return errBadMessage
+			return ErrBadMessage
 		}
 		s.ackConfig(*m.Re)
 		return nil
 	case "error":
 		var body proto.Error
 		if json.Unmarshal(m.Data, &body) != nil || body.Code == "" {
-			return errBadMessage
+			return ErrBadMessage
 		}
 		return nil
 	case "report":
 		var body proto.Report
 		if m.Re != nil || json.Unmarshal(m.Data, &body) != nil || !proto.IsObject(body.Data) {
-			return errBadMessage
+			return ErrBadMessage
 		}
 		handler := s.g.reports[body.Name]
 		if handler == nil {
-			return errBadMessage
+			return ErrBadMessage
 		}
 		return s.handleDurable(ctx, m, func(ctx context.Context, session Session, _ proto.Envelope) error {
 			return session.Write(ctx, func(tx *db.Tx) error {
@@ -200,20 +216,23 @@ func (s *session) dispatch(ctx context.Context, m proto.Envelope) error {
 		})
 	case "command_ack":
 		if m.Re == nil || !emptyData(m.Data) {
-			return errBadMessage
+			return ErrBadMessage
 		}
 		return s.commandAck(ctx, *m.Re)
 	case "command_progress":
 		if m.Re == nil {
-			return errBadMessage
+			return ErrBadMessage
 		}
 		return s.commandProgress(ctx, m)
 	case "command_result":
 		if m.Re == nil {
-			return errBadMessage
+			return ErrBadMessage
 		}
 		return s.commandResult(ctx, m)
 	default:
+		if h := s.g.async[m.Type]; h != nil {
+			return s.handleAsync(ctx, m, h)
+		}
 		if h := s.g.messages[m.Type]; h != nil {
 			return s.handleDurable(ctx, m, h)
 		}
@@ -221,7 +240,64 @@ func (s *session) dispatch(ctx context.Context, m proto.Envelope) error {
 			s.g.log.DebugContext(ctx, "unknown agent message type", "server_id", s.peer.ServerID, "type", m.Type)
 			return nil
 		}
-		return errBadMessage
+		return ErrBadMessage
+	}
+}
+
+func (s *session) handleAsync(ctx context.Context, m proto.Envelope, handler asyncHandler) error {
+	if s.outstanding.Add(1) > 8 {
+		s.outstanding.Add(-1)
+		return s.sendError(ctx, &m.ID, proto.CodeBusy)
+	}
+	answer := func(err error) {
+		s.outstanding.Add(-1)
+		go s.answerAsync(m, err)
+	}
+	var called atomic.Bool
+	var mu sync.Mutex
+	var returned, accepted, early bool
+	var outcome error
+	err := handler(ctx, s, m, func(err error) {
+		if called.Swap(true) {
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if !returned {
+			early, outcome = true, err
+		} else if accepted {
+			answer(err)
+		}
+	})
+	mu.Lock()
+	returned, accepted = true, err == nil
+	if accepted && early {
+		answer(outcome)
+	}
+	mu.Unlock()
+	if err != nil {
+		s.outstanding.Add(-1)
+		if !errors.Is(err, ErrBadMessage) {
+			s.g.log.WarnContext(ctx, "async agent message rejected", "server_id", s.peer.ServerID, "type", m.Type, "error", err)
+			return s.sendError(ctx, &m.ID, proto.CodeInternal)
+		}
+	}
+	return err
+}
+
+func (s *session) answerAsync(m proto.Envelope, err error) {
+	ctx := s.ctx
+	if ctx.Err() != nil || errors.Is(err, ErrRevoked) {
+		return
+	}
+	switch {
+	case err == nil:
+		_ = s.sendAck(ctx, m.ID)
+	case errors.Is(err, db.ErrBusy), errors.Is(err, db.ErrDiskLow):
+		_ = s.sendError(ctx, &m.ID, proto.CodeBusy)
+	default:
+		s.g.log.WarnContext(ctx, "async agent message failed", "server_id", s.peer.ServerID, "type", m.Type, "error", err)
+		_ = s.sendError(ctx, &m.ID, proto.CodeInternal)
 	}
 }
 

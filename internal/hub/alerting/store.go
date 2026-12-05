@@ -3,6 +3,7 @@ package alerting
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -12,6 +13,29 @@ import (
 type rule struct {
 	ID      string
 	Enabled bool
+}
+
+func readEffectiveRules(ctx context.Context, q db.Querier, workspace, sourceType, sourceID string, kinds []string, result map[string]RuleView) error {
+	encoded, err := json.Marshal(kinds)
+	if err != nil {
+		return err
+	}
+	rows, err := q.QueryContext(ctx, `SELECT kind,id,threshold,duration_s,enabled,target_id <> ''
+ FROM alert_rules WHERE ifnull(workspace_id,'')=? AND kind IN (SELECT value FROM json_each(?))
+ AND target_type=? AND target_id IN ('',?) ORDER BY target_id`, workspace, string(encoded), sourceType, sourceID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var kind string
+		var view RuleView
+		if err := rows.Scan(&kind, &view.ID, &view.Threshold, &view.DurationS, &view.Enabled, &view.Override); err != nil {
+			return err
+		}
+		result[kind] = view
+	}
+	return rows.Err()
 }
 
 func matchRule(ctx context.Context, q db.Querier, scope *string, e Event) (rule, error) {

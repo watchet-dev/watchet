@@ -14,7 +14,16 @@ import (
 type Sender interface {
 	Live(typ string, data any) error
 	Durable(typ string, data any) error
+	Request(ctx context.Context, typ string, data any) error
+	WaitOnline(ctx context.Context) (uint64, error)
 }
+
+var ErrOffline = errors.New("hub link offline")
+
+// HubError is an error reply correlated to a request.
+type HubError struct{ Code string }
+
+func (e *HubError) Error() string { return "hub request failed: " + e.Code }
 
 type Module struct {
 	Name  string

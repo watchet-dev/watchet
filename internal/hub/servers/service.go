@@ -49,6 +49,7 @@ type Service struct {
 	columns    []string
 	writable   map[string]func(string, json.RawMessage) (any, error)
 	purges     []purgeHook
+	tokenHooks []func(context.Context, *db.Tx, string) error
 	frozen     bool
 }
 
@@ -202,6 +203,11 @@ func (s *Service) Rotate(ctx context.Context, tx *db.Tx, ws, id, actor string) (
 	if err != nil {
 		return Enrollment{}, err
 	}
+	for _, hook := range s.tokenHooks {
+		if err := hook(transactionContext(ctx, tx), tx, id); err != nil {
+			return Enrollment{}, err
+		}
+	}
 	meta := struct {
 		TokenGen int64 `json:"token_gen"`
 	}{gen}
@@ -274,6 +280,14 @@ func (s *Service) RegisterPurge(name string, fn func(context.Context, *db.Tx, st
 	return nil
 }
 
+func (s *Service) RegisterTokenHook(fn func(context.Context, *db.Tx, string) error) error {
+	if s.frozen || fn == nil {
+		return errors.New("invalid server token hook")
+	}
+	s.tokenHooks = append(s.tokenHooks, fn)
+	return nil
+}
+
 func (s *Service) revokeAfter(tx *db.Tx, id string, reason RevokeReason) {
 	if s.revoker != nil {
 		tx.AfterCommit(func() { s.revoker.Revoke(id, reason) })
@@ -303,6 +317,7 @@ func (s *Service) Get(ctx context.Context, q db.Querier, ws, id string) (Server,
 		return Server{}, err
 	}
 	setServerStatus(&item, cfg.AgentMinVersion, s.clock.Now().UnixMilli())
+	s.applyDerived(&item)
 	return item, nil
 }
 
@@ -320,6 +335,7 @@ func (s *Service) List(ctx context.Context, ws, search, name, id string, limit i
 	now := s.clock.Now().UnixMilli()
 	for i := range items {
 		setServerStatus(&items[i], cfg.AgentMinVersion, now)
+		s.applyDerived(&items[i])
 	}
 	return items, nil
 }

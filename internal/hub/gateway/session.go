@@ -35,6 +35,7 @@ type session struct {
 	stored        bool
 	revoked       RevokeReason // guarded by g.mu
 	ready         atomic.Bool
+	outstanding   atomic.Int32
 	welcomeMu     sync.Mutex
 	seenMu        sync.Mutex
 	lastSeen      time.Time
@@ -244,6 +245,15 @@ func (s *session) Write(ctx context.Context, fn func(*db.Tx) error) error {
 	return s.write(ctx, false, fn)
 }
 
+// Verify checks the peer in the caller's transaction and closes revoked sessions after commit.
+func (s *session) Verify(ctx context.Context, tx *db.Tx) error {
+	code, reason, err := s.check(ctx, tx)
+	if errors.Is(err, ErrRevoked) {
+		tx.AfterCommit(func() { s.close(code, reason) })
+	}
+	return err
+}
+
 func (s *session) write(ctx context.Context, low bool, fn func(*db.Tx) error) error {
 	write := s.g.db.Write
 	if low {
@@ -331,6 +341,8 @@ func stringsForCode(code string) string {
 		return "Unsupported protocol version"
 	case proto.CodeBadMessage:
 		return "Invalid message"
+	case proto.CodeBusy:
+		return "Busy"
 	default:
 		return "Internal error"
 	}
@@ -362,7 +374,7 @@ func (s *session) receive(ctx context.Context) {
 				return
 			}
 			code := proto.CodeInternal
-			if errors.Is(err, errBadMessage) {
+			if errors.Is(err, ErrBadMessage) {
 				code = proto.CodeBadMessage
 			} else {
 				s.g.log.WarnContext(ctx, "agent message failed", "server_id", s.peer.ServerID, "type", m.Type, "error", err)

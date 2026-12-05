@@ -20,6 +20,7 @@ type FieldSet struct {
 	Columns  []string
 	Writable []string
 	Validate func(column string, raw json.RawMessage) (any, error)
+	Derived  func(row map[string]any) map[string]any
 }
 
 var (
@@ -50,7 +51,7 @@ func (s *Service) RegisterFields(f FieldSet) error {
 		}
 	}
 	s.columns = append(s.columns, f.Columns...)
-	s.fields = append(s.fields, FieldSet{Name: f.Name})
+	s.fields = append(s.fields, FieldSet{Name: f.Name, Derived: f.Derived})
 	for _, column := range f.Writable {
 		s.writable[column] = f.Validate
 	}
@@ -63,12 +64,26 @@ func (s *Service) Patch(ctx context.Context, tx *db.Tx, ws, id, actor string, fi
 		return s.Get(ctx, tx, ws, id)
 	}
 	values := make([]any, 0, len(keys))
+	var validation *httpx.Error
 	for _, key := range keys {
 		value, err := s.validateField(key, fields[key], tx.Now())
 		if err != nil {
-			return Server{}, err
+			var problem *httpx.Error
+			if !errors.As(err, &problem) || problem.Code != "validation" || len(problem.Fields) == 0 {
+				return Server{}, err
+			}
+			if validation == nil {
+				details := *problem
+				details.Fields = maps.Clone(problem.Fields)
+				validation = &details
+			} else {
+				maps.Copy(validation.Fields, problem.Fields)
+			}
 		}
 		values = append(values, value)
+	}
+	if validation != nil {
+		return Server{}, validation
 	}
 	if err := updateFields(ctx, tx, ws, id, keys, values); err != nil {
 		return Server{}, err
@@ -112,9 +127,21 @@ func (s *Service) validateField(key string, raw json.RawMessage, now time.Time) 
 		}
 		value, err := validate(key, raw)
 		if err != nil {
+			var problem *httpx.Error
+			if errors.As(err, &problem) && problem.Code == "validation" && len(problem.Fields) != 0 {
+				return nil, problem
+			}
 			return nil, badFields()
 		}
 		return value, nil
+	}
+}
+
+func (s *Service) applyDerived(item *Server) {
+	for _, fields := range s.fields {
+		if fields.Derived != nil {
+			maps.Copy(item.Fields, fields.Derived(item.Fields))
+		}
 	}
 }
 
