@@ -1,6 +1,24 @@
 #!/bin/sh
 set -eu
 
+# CLI commands such as create-admin run inside the serving container. A second docker run would reuse
+# the container name, and the host --dir path does not exist inside the container.
+if [ "${1:-}" != serve ]; then
+    skip=0
+    for arg do
+        shift
+        if [ "$skip" = 1 ]; then
+            skip=0
+        elif [ "$arg" = --dir ]; then
+            skip=1
+        else
+            set -- "$@" "$arg"
+        fi
+    done
+    exec docker exec -i "$WATCHET_PROFILE_CONTAINER" /watchet-fixture "$@" --dir /data
+fi
+
+docker rm -f "$WATCHET_PROFILE_CONTAINER" >/dev/null 2>&1 || true
 exec docker run --rm --name "$WATCHET_PROFILE_CONTAINER" --network host \
     --memory 200m --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
     --user "$(id -u):$(id -g)" \
