@@ -62,6 +62,7 @@ IMPLEMENTED := $(IMPLEMENTED),S4-ALR-1,S4-ALR-2,S4-ALR-3,S4-ALR-4,S4-ALR-5,S4-AL
 IMPLEMENTED := $(IMPLEMENTED),S4-MNT-1,S4-MNT-2,S4-MNT-3,S4-MNT-4,S4-MNT-5,S4-DB-5
 IMPLEMENTED := $(IMPLEMENTED),S4-API-2,S4-API-3,S4-API-4,S4-API-5,S4-API-6,S4-API-7,S4-API-8,S4-API-9,S4-API-10,S4-API-11,S4-API-12,S4-API-13
 IMPLEMENTED := $(IMPLEMENTED),S4-VAL-1,S4-VAL-2,S4-VAL-3,S4-VAL-4,S4-VAL-5,S4-MAT-1,S4-TST-1,S4-DSH-1,S4-OBS-1,S4-WIRE-1,S4-WIRE-2,S4-6
+IMPLEMENTED := $(IMPLEMENTED),S4-A1,S4-A2,S4-A3,S4-A4,S4-A5,S4-A6,S4-A7,S4-4,S4-5
 PREFIX ?=
 VERIFYING ?= 0
 TAGGED_RESULTS = $(sort $(wildcard dist/test-*.json))
@@ -71,7 +72,7 @@ empty :=
 space := $(empty) $(empty)
 TRACE_FLAGS = $(if $(filter 1,$(RELEASE)),-release) $(if $(PREFIX),-prefix '$(PREFIX)',$(if $(filter-out 1,$(VERIFYING)),-required '$(IMPLEMENTED)',-required '$(VERIFY_REQUIRED)'))
 # Stages whose every untagged ID `make verify` enforces; a stage under construction is enforced through IMPLEMENTED.
-VERIFY_REQUIRED := S0-,S1-,S2-,S3-,$(IMPLEMENTED)
+VERIFY_REQUIRED := S0-,S1-,S2-,S3-,S4-,$(IMPLEMENTED)
 
 .PHONY: build agents build-all test lint itest proxytest memtest fuzz trace size web run verify build-agent-hub build-alerttest-hub build-failmigration test-agents
 
@@ -106,7 +107,7 @@ run:
 	$(GO) run ./cmd/hub serve --dev --dir ./wt_data
 
 verify: lint test
-	$(MAKE) test-storage test-hostproc acceptance-stage3 VERIFYING=1
+	$(MAKE) test-storage test-hostproc acceptance-stage3 acceptance-stage4 VERIFYING=1
 	$(MAKE) itest VERIFYING=1
 	$(MAKE) memtest VERIFYING=1
 	$(MAKE) fuzz FUZZTIME=5s VERIFYING=1

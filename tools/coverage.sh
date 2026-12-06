@@ -34,6 +34,7 @@ END {
     gate("internal/hub/access", 85)
     gate("internal/hub/secrets", 85)
     gate("internal/hub/httpx", 85)
+    gate("internal/hub/errtrack", 70)
     gate("internal/redact", 85)
     exit failed
 }' "$1"

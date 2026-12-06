@@ -28,7 +28,7 @@ const combinedToken = "stage3-combined-fixture-metrics-token"
 
 type combinedWorkspace struct{ base string }
 
-func TestS3_8_S3_MNT_6_CombinedProfile(t *testing.T) {
+func TestS3_8_S3_MNT_6_S4_7_CombinedProfile(t *testing.T) {
 	if *metricsProfile != "combined" {
 		t.Skip("owner Pi profile, use -profile combined")
 	}
@@ -65,6 +65,12 @@ func TestS3_8_S3_MNT_6_CombinedProfile(t *testing.T) {
 			agents = append(agents, provisionLoadAgent(t, h, admin, group.base+"/servers", name, len(agents)+1, sampleEvery, sendEvery))
 		}
 	}
+	errorProjects, errorEvery := 2, 3600*time.Millisecond
+	if maximum {
+		errorProjects, errorEvery = 5, time.Second
+	}
+	ingestClients := profileErrorProjects(t, h, admin, groups, errorProjects, 60)
+	ingestFixtures := profileErrorFixtures(t)
 	c := clock.Real()
 	phaseStart := c.Now().UTC().Truncate(time.Hour).Add(50 * time.Minute)
 	if !phaseStart.After(c.Now()) {
@@ -92,6 +98,7 @@ func TestS3_8_S3_MNT_6_CombinedProfile(t *testing.T) {
 		}
 	}
 	active := startLoad(ctx, agents, func(i int) hostmetricstest.Load { return plans[i] })
+	ingestLoad := startErrorLoad(ctx, ingestClients, ingestFixtures, errorEvery)
 	defer func() { finishLoad(t, cancel, active) }()
 	url := strings.Replace(plain.URL, "127.0.0.1", "example.com", 1)
 	for i, group := range groups {
@@ -136,6 +143,11 @@ func TestS3_8_S3_MNT_6_CombinedProfile(t *testing.T) {
 	finishLoad(t, cancel, active)
 	active = nil
 	h.Stop()
+	ingest := collectErrorLoad(ingestLoad)
+	ingest = slices.DeleteFunc(ingest, func(s ingestSample) bool {
+		return !inWindow(s.started, measureStart, end) || inWindow(s.started, excludedFrom, excludedTo)
+	})
+	reportIngest(t, "combined", ingest, false, true)
 	latencies := collectProfileAcks(t, agents, measureStart, end, excludedFrom, excludedTo)
 	falseIncidents := profileIncidents(t, h.Dir, phaseStart, end, agents, plans)
 	metrics.report(t, maximum, len(latencies), nearestRank99(latencies), falseIncidents)

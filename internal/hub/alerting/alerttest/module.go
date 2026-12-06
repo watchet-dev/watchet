@@ -58,6 +58,15 @@ func (m *Module) Register(a *app.App, r *httpx.Router) error {
 		ws.Handle("POST /t-alert/"+action, access.Developer, m.call(action))
 	}
 	ws.Handle("POST /t-alert/config", access.Developer, m.configure)
+	r.Handle("POST /api/watchet/t-alert/maintenance", access.Admin, m.runMaintenance)
+	return nil
+}
+
+func (m *Module) runMaintenance(w http.ResponseWriter, r *http.Request) error {
+	if err := m.app.Jobs.RunNow(r.Context(), "maintenance_hourly"); err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
 	return nil
 }
 

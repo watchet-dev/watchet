@@ -23,7 +23,7 @@ import (
 )
 
 var (
-	metricsProfile = flag.String("profile", "", "owner Stage 3 profile: agent-metrics, servers, or combined")
+	metricsProfile = flag.String("profile", "", "owner load profile: agent-metrics, servers, combined, or errors")
 	combinedPhase  = flag.String("phase", "default", "combined phase: default or max")
 )
 

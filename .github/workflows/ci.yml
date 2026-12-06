@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
         with:
           go-version: '1.27.4'
-      - run: make agents test test-hostproc itest memtest acceptance-stage3 trace REQUIRE_STORAGE=0
+      - run: make agents test test-hostproc itest memtest acceptance-stage3 acceptance-stage4 trace REQUIRE_STORAGE=0
   fuzz:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
