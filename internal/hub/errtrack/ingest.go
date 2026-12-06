@@ -48,14 +48,15 @@ const (
 
 // Service owns Sentry ingest and its shared admission limits.
 type Service struct {
-	db          *db.DB
-	clock       clock.Clock
-	keys        *secrets.Keyring
-	alerts      *alerting.Engine
-	globalSlots chan struct{}
-	globalRate  *ratelimit.Limiter
-	inFlight    atomic.Int64
-	counts      [4]atomic.Uint64
+	db              *db.DB
+	clock           clock.Clock
+	keys            *secrets.Keyring
+	alerts          *alerting.Engine
+	globalSlots     chan struct{}
+	globalRate      *ratelimit.Limiter
+	inFlight        atomic.Int64
+	counts          [4]atomic.Uint64
+	projectRejected atomic.Uint64
 
 	mu        sync.Mutex
 	slots     map[projectScope]*projectSlot
@@ -317,6 +318,7 @@ func (s *Service) takeToken(p projectRow) (bool, time.Duration) {
 	bucket.lastUsed = now
 	s.buckets[scope] = bucket
 	if ok, retry := bucket.limiter.Check(""); !ok {
+		s.projectRejected.Add(1)
 		return false, retry
 	}
 	if ok, retry := s.globalRate.Allow(""); !ok {

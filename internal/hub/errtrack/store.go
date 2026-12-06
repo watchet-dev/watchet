@@ -48,7 +48,9 @@ const projectColumns = `p.id, p.workspace_id, p.int_id, p.name, p.platform, p.pu
 	p.min_alert_level, p.alert_envs, p.stored_bytes, p.dropped_rate, p.dropped_size, p.dropped_invalid,
 	p.dropped_flood, p.dropped_budget, p.digest_window_ms, p.digest_count, p.deleted_ms, p.created, p.updated`
 
-func scanProject(row *sql.Row) (p projectRow, err error) {
+type scanner interface{ Scan(...any) error }
+
+func scanProject(row scanner) (p projectRow, err error) {
 	var origins, envs []byte
 	err = row.Scan(&p.id, &p.workspace, &p.intID, &p.name, &p.platform, &p.publicKey, &p.userHashKey,
 		&origins, &p.rateLimit, &p.retentionDays, &p.budgetMiB, &p.maxIssues, &p.paused, &p.mutedUntil,
@@ -93,6 +95,7 @@ func insertProject(ctx context.Context, tx *db.Tx, scope projectScope, intID int
 }
 
 type issueRow struct {
+	projectID                                                string
 	id, fingerprint, title, culprit, level, platform, status string
 	groupingVersion                                          int
 	firstSeen, lastSeen, lastReceived                        int64
@@ -104,7 +107,7 @@ type issueRow struct {
 	regressionCount, created, updated                        int64
 }
 
-const issueColumns = `i.id, i.fingerprint, i.grouping_version, i.title, i.culprit, i.level, i.platform,
+const issueColumns = `i.project_id, i.id, i.fingerprint, i.grouping_version, i.title, i.culprit, i.level, i.platform,
 	i.status, i.first_seen_ms, i.last_seen_ms, i.event_count, i.user_count, i.environments,
 	i.first_release, i.last_release, i.last_env, i.resolved_ms, i.resolved_in_release, i.ignored_until_ms,
 	i.ignore_until_count, i.last_received_ms, i.regressed_ms, i.regression_count, i.created, i.updated`
@@ -116,10 +119,10 @@ func readIssue(ctx context.Context, q db.Querier, scope projectScope, id string)
 	return scanIssue(q.QueryRowContext(ctx, `SELECT `+issueColumns+scopedIssue, scope.workspace, scope.project, id))
 }
 
-func scanIssue(row *sql.Row) (i issueRow, err error) {
+func scanIssue(row scanner) (i issueRow, err error) {
 	var envs []byte
 	err = row.Scan(
-		&i.id, &i.fingerprint, &i.groupingVersion, &i.title, &i.culprit, &i.level, &i.platform,
+		&i.projectID, &i.id, &i.fingerprint, &i.groupingVersion, &i.title, &i.culprit, &i.level, &i.platform,
 		&i.status, &i.firstSeen, &i.lastSeen, &i.eventCount, &i.userCount, &envs, &i.firstRelease,
 		&i.lastRelease, &i.lastEnv, &i.resolved, &i.resolvedInRelease, &i.ignoredUntil, &i.ignoreUntilCount,
 		&i.lastReceived, &i.regressed, &i.regressionCount, &i.created, &i.updated)

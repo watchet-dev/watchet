@@ -61,12 +61,20 @@ func samePrivacy(a, b projectRow) bool {
 }
 
 func (s *Service) commit(ctx context.Context, auth authenticatedProject, events []preparedEvent, drops dropCounts) (string, error) {
+	return s.commitWithCheck(ctx, auth, events, drops, func(tx *db.Tx) (projectRow, error) {
+		return s.recheck(ctx, tx, auth.project)
+	})
+}
+
+func (s *Service) commitWithCheck(ctx context.Context, auth authenticatedProject, events []preparedEvent, drops dropCounts,
+	check func(*db.Tx) (projectRow, error),
+) (string, error) {
 	if len(events) == 0 && drops == (dropCounts{}) {
 		return "", nil
 	}
 	var issueID string
 	err := s.db.WriteLow(db.WithOp(ctx, "errors.ingest"), func(tx *db.Tx) error {
-		p, err := s.recheck(ctx, tx, auth.project)
+		p, err := check(tx)
 		if err != nil {
 			return err
 		}

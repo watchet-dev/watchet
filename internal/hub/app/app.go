@@ -67,6 +67,7 @@ type App struct {
 	Servers     *servers.Service
 	Sites       *sites.Service
 	HostMetrics *hostmetrics.Service
+	Errors      *errtrack.Service
 	Gateway     *gateway.Gateway
 	Router      *httpx.Router
 	Started     time.Time
@@ -78,6 +79,7 @@ type App struct {
 	runtimeOrigins     atomic.Pointer[origins]
 	reportInviteLimits func(map[string]uint64)
 	reportSiteLimits   func(map[string]uint64)
+	reportErrorLimits  func(map[string]uint64)
 }
 
 // Module registers routes and services, then manages its background work.
@@ -336,6 +338,7 @@ func (a *App) initRegistries() {
 	a.Dashboard = dashboard.New(a.DB, a.Clock, a.Log, a.Alerting, a.Quota)
 	a.Sites = sites.New(a.DB, a.Clock, a.Log, a.Keys, a.Egress, a.Alerting, a.Netcheck, a.Config.ChecksConcurrency)
 	a.HostMetrics = hostmetrics.New(a.DB, a.Clock, a.Alerting)
+	a.Errors = errtrack.New(a.DB, a.Clock, a.Keys)
 	a.Servers = servers.New(a.DB, a.Clock, a.Alerting, a.Quota, func() string { _, machine := a.origins(); return machine })
 	a.Gateway = gateway.New(a.DB, a.Clock, a.Log)
 	a.Servers.SetGateway(a.Gateway, a.Gateway.PushConfig)

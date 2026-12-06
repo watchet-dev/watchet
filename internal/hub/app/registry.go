@@ -15,6 +15,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/auth"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/errtrack"
+	errorsapi "github.com/watchet-dev/watchet/internal/hub/errtrack/api"
 	"github.com/watchet-dev/watchet/internal/hub/gateway"
 	"github.com/watchet-dev/watchet/internal/hub/heartbeat"
 	"github.com/watchet-dev/watchet/internal/hub/hostmetrics"
@@ -279,6 +280,7 @@ func (operationsModule) Register(a *App, r *httpx.Router) error {
 				a.Auth.ReportLimits(counts)
 				a.reportInviteLimits(counts)
 				a.reportSiteLimits(counts)
+				a.reportErrorLimits(counts)
 				return counts
 			},
 			Logins: a.Auth.LoginCounts,
@@ -391,8 +393,19 @@ type errorsModule struct{}
 
 func (errorsModule) Name() string { return "errors" }
 
-func (errorsModule) Register(a *App, _ *httpx.Router) error {
-	return a.Quota.Register(errtrack.QuotaColumn, 5)
+func (errorsModule) Register(a *App, r *httpx.Router) error {
+	service := a.Errors
+	routes := &errorsapi.Routes{DB: a.DB, Access: a.Access, Errors: service, Quota: a.Quota, MachineOrigin: func() string {
+		_, machine := a.origins()
+		return machine
+	}}
+	a.reportErrorLimits = func(counts map[string]uint64) {
+		service.ReportLimits(counts)
+		routes.ReportLimits(counts)
+	}
+	return errors.Join(a.Quota.Register(errtrack.QuotaColumn, 5), service.RegisterIngest(a.Access, a.Jobs, r),
+		service.RegisterAlerts(a.Alerting), service.RegisterMaintenance(a.Maintenance), routes.Register(r, a.Clock),
+		a.Dashboard.Register("errors", service.Dashboard), a.RegisterMetrics(service.WriteMetrics))
 }
 
 func (errorsModule) Start(context.Context) error { return nil }

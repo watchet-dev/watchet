@@ -32,3 +32,27 @@ const l = "UPDATE workspaces SET limit_error_projects=2"
 		t.Error(finding)
 	}
 }
+
+func TestS4_WIRE_2_ErrorDependencies(t *testing.T) {
+	fixtures := fstest.MapFS{
+		"internal/hub/errtrack/views.go": {Data: []byte(`package errtrack
+import (
+	"github.com/watchet-dev/watchet/internal/hub/errtrack/api"
+	"github.com/watchet-dev/watchet/internal/hub/sites"
+	"github.com/watchet-dev/watchet/internal/hub/hostmetrics"
+	"github.com/watchet-dev/watchet/internal/hub/access"
+)
+`)},
+	}
+	findings, err := inspectSources(fixtures)
+	if err != nil || len(findings["S4-WIRE-2"]) != 3 {
+		t.Fatalf("dependency findings = %v, %v", findings, err)
+	}
+	findings, err = inspectSources(os.DirFS(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, finding := range findings["S4-WIRE-2"] {
+		t.Error(finding)
+	}
+}

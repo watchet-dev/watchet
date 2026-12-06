@@ -94,6 +94,7 @@ var (
 	// Stage 1 workspace alerting routes use the Member and Developer policies: a hub admin who is not a member
 	// gets 403.
 	wsReadRow = [6]int{401, 404, 200, 200, 403, 401}
+	sentryRow = [6]int{401, 401, 401, 401, 401, 401}
 )
 
 func wsWriteRow(status int) [6]int { return [6]int{401, 404, 403, status, 403, 401} }
@@ -204,6 +205,27 @@ var matrix = []matrixRow{
 	{"PATCH /api/watchet/w/{ws}/ssl/{id}", wsWriteRow(200), ""},
 	{"DELETE /api/watchet/w/{ws}/ssl/{id}", wsWriteRow(204), ""},
 	{"POST /api/watchet/w/{ws}/ssl/{id}/check-now", wsWriteRow(200), ""},
+	{"POST /api/{pid}/envelope", sentryRow, ""},
+	{"POST /api/{pid}/envelope/{$}", sentryRow, ""},
+	{"POST /api/{pid}/store", sentryRow, ""},
+	{"POST /api/{pid}/store/{$}", sentryRow, ""},
+	{"POST /api/{pid}/security", sentryRow, ""},
+	{"POST /api/{pid}/security/{$}", sentryRow, ""},
+	{"GET /api/watchet/w/{ws}/errors/projects", wsReadRow, ""},
+	{"POST /api/watchet/w/{ws}/errors/projects", wsWriteRow(201), ""},
+	{"GET /api/watchet/w/{ws}/errors/projects/{id}", wsReadRow, ""},
+	{"PATCH /api/watchet/w/{ws}/errors/projects/{id}", wsWriteRow(200), ""},
+	{"DELETE /api/watchet/w/{ws}/errors/projects/{id}", wsWriteRow(204), "errors.delete"},
+	{"POST /api/watchet/w/{ws}/errors/projects/{id}/rotate-key", wsWriteRow(200), "errors.rotate_key"},
+	{"POST /api/watchet/w/{ws}/errors/projects/{id}/test-event", wsWriteRow(200), ""},
+	{"GET /api/watchet/w/{ws}/errors/issues", wsReadRow, ""},
+	{"GET /api/watchet/w/{ws}/errors/issues/{id}", wsReadRow, ""},
+	{"PATCH /api/watchet/w/{ws}/errors/issues/{id}", wsWriteRow(200), ""},
+	{"DELETE /api/watchet/w/{ws}/errors/issues/{id}", wsWriteRow(204), ""},
+	{"POST /api/watchet/w/{ws}/errors/issues/bulk", wsWriteRow(200), ""},
+	{"GET /api/watchet/w/{ws}/errors/issues/{id}/events", wsReadRow, ""},
+	{"GET /api/watchet/w/{ws}/errors/issues/{id}/events/{eventId}", wsReadRow, ""},
+	{"GET /api/watchet/w/{ws}/errors/issues/{id}/histogram", wsReadRow, ""},
 	{"POST /api/watchet/agent/enroll", [6]int{403, 403, 403, 403, 403, 403}, ""},
 	{"GET /api/watchet/agent/ws", [6]int{401, 401, 401, 401, 401, -1}, ""},
 	{"GET /install-agent.sh", [6]int{404, 404, 404, 404, 404, 404}, ""},
@@ -236,12 +258,13 @@ func TestS0_HTTP_2_CompleteRouteInventory(t *testing.T) {
 }
 
 type matrixFixture struct {
-	t                    *testing.T
-	h                    *apptest.Hub
-	seed                 apptest.Seed
-	clients              []*apptest.Client
-	serverID, agentToken string
-	siteID, sslID        string
+	t                           *testing.T
+	h                           *apptest.Hub
+	seed                        apptest.Seed
+	clients                     []*apptest.Client
+	serverID, agentToken        string
+	siteID, sslID               string
+	projectID, issueID, eventID string
 }
 
 func newMatrixFixture(t *testing.T, pattern string) matrixFixture {
@@ -281,12 +304,28 @@ func newMatrixFixture(t *testing.T, pattern string) matrixFixture {
 		r.Decode(&item)
 		f.sslID = item.ID
 	}
+	if strings.Contains(pattern, "/errors/") {
+		base := matrixAPI + "/w/" + s.W.Slug + "/errors/projects"
+		r := s.Dev.Do("POST", base, map[string]string{"name": "Matrix project"})
+		f.want(r, 201, "")
+		var project struct{ ID string }
+		r.Decode(&project)
+		f.projectID = project.ID
+		r = s.Dev.Do("POST", base+"/"+project.ID+"/test-event", nil)
+		f.want(r, 200, "")
+		var event struct {
+			ID      string `json:"event_id"`
+			IssueID string `json:"issue_id"`
+		}
+		r.Decode(&event)
+		f.issueID, f.eventID = event.IssueID, event.ID
+	}
 	return f
 }
 
 func serverMatrixRoute(pattern string) bool {
 	return strings.Contains(pattern, "/servers") || strings.Contains(pattern, "/api/watchet/agent/") ||
-		pattern == "GET /install-agent.sh"
+		strings.Contains(pattern, "/api/{pid}/") || pattern == "GET /install-agent.sh"
 }
 
 func (f *matrixFixture) seedServer(row matrixRow) {
@@ -366,8 +405,20 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 	if strings.Contains(path, "/servers") {
 		id = f.serverID
 	}
+	if strings.Contains(path, "/errors/projects/") {
+		id, target = f.projectID, f.projectID
+	}
+	if strings.Contains(path, "/errors/issues/") {
+		id = f.issueID
+	}
 	var body any
 	switch row.pattern {
+	case "POST /api/watchet/w/{ws}/errors/projects", "PATCH /api/watchet/w/{ws}/errors/projects/{id}":
+		body = map[string]string{"name": "Matrix update"}
+	case "PATCH /api/watchet/w/{ws}/errors/issues/{id}":
+		body = map[string]string{"status": "resolved"}
+	case "POST /api/watchet/w/{ws}/errors/issues/bulk":
+		body = map[string]any{"ids": []string{f.issueID}, "action": "resolve"}
 	case "POST /api/watchet/w/{ws}/sites", "POST /api/watchet/w/{ws}/sites/test":
 		body = map[string]string{"url": "http://localhost/"}
 	case "POST /api/watchet/w/{ws}/ssl":
@@ -485,11 +536,12 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 			body = map[string]bool{"is_admin": true}
 		}
 	}
-	path = strings.NewReplacer("{id}", id, "{ws}", w.Slug, "{userId}", userID, "{arch}", "arm64", "{path...}", "").Replace(path)
+	path = strings.NewReplacer("{id}", id, "{ws}", w.Slug, "{userId}", userID, "{arch}", "arm64",
+		"{path...}", "", "{pid}", "1", "{$}", "", "{eventId}", f.eventID).Replace(path)
 	return matrixRequest{method, path, target, body}
 }
 
-func TestS0_MAT_1_S1_MAT_3_S2_MAT_1_S3_MAT_1_ActiveMatrix(t *testing.T) {
+func TestS0_MAT_1_S1_MAT_3_S2_MAT_1_S3_MAT_1_S4_MAT_1_ActiveMatrix(t *testing.T) {
 	for _, row := range matrix {
 		t.Run(row.pattern, func(t *testing.T) {
 			f := newMatrixFixture(t, row.pattern)
@@ -638,7 +690,7 @@ func TestS0_MAT_5_ConfirmationMatrix(t *testing.T) {
 			f.seedServer(row)
 			client := f.seed.Adm
 			expected := row.expect[4]
-			if strings.HasPrefix(row.action, "server.") {
+			if strings.HasPrefix(row.action, "server.") || strings.HasPrefix(row.action, "errors.") {
 				client, expected = f.seed.Dev, row.expect[3]
 			}
 			switch row.action {

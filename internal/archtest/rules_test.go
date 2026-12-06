@@ -76,6 +76,14 @@ func inspectFile(file string, source *ast.File, report func(string, token.Pos, s
 		if !sitesImportAllowed(file, pkg) {
 			report("S2-WIRE-2", spec.Pos(), pkg)
 		}
+		if path.Dir(file) == "internal/hub/errtrack" {
+			for _, forbidden := range []string{"errtrack/api", "sites", "hostmetrics"} {
+				hubPackage := "github.com/watchet-dev/watchet/internal/hub/" + forbidden
+				if pkg == hubPackage || within(pkg, hubPackage) {
+					report("S4-WIRE-2", spec.Pos(), pkg)
+				}
+			}
+		}
 		if !agentLinkImportAllowed(file, pkg) {
 			report("S1-WIRE-5", spec.Pos(), pkg)
 		}
