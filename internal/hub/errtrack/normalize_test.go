@@ -63,7 +63,9 @@ func TestS4_NRM_3_S4_NRM_4_IdentityAndTime(t *testing.T) {
 		raw  string
 		want int64
 	}{
-		{"null", now.UnixMilli()}, {"true", now.UnixMilli()}, {`"invalid"`, now.UnixMilli()},
+		{"null", now.UnixMilli()},
+		{"true", now.UnixMilli()},
+		{`"invalid"`, now.UnixMilli()},
 		{fmt.Sprintf("%q", now.Add(-31*24*time.Hour).Format(time.RFC3339)), now.UnixMilli()},
 		{fmt.Sprintf("%q", now.Add(61*time.Second).Format(time.RFC3339)), now.UnixMilli()},
 		{fmt.Sprintf("%q", now.Add(-time.Hour).Format(time.RFC3339)), now.Add(-time.Hour).UnixMilli()},
@@ -78,8 +80,10 @@ func TestS4_NRM_3_S4_NRM_4_IdentityAndTime(t *testing.T) {
 
 func TestS4_NRM_7_S4_NRM_8_SizedStoredEvent(t *testing.T) {
 	t.Parallel()
-	largeFrame := Frame{Filename: strings.Repeat("f", 500), Function: strings.Repeat("g", 200),
-		ContextLine: strings.Repeat("c", 200), PreContext: []string{strings.Repeat("p", 200)}, InApp: true}
+	largeFrame := Frame{
+		Filename: strings.Repeat("f", 500), Function: strings.Repeat("g", 200),
+		ContextLine: strings.Repeat("c", 200), PreContext: []string{strings.Repeat("p", 200)}, InApp: true,
+	}
 	event := Event{ID: testEventID, Platform: "php", Level: "error", Message: strings.Repeat("a", 8192), Transaction: "tx"}
 	for range 5 {
 		ex := Exception{Type: "Failure", Value: "first\nsecond"}
@@ -126,9 +130,11 @@ func TestS4_NRM_8_MinimalStoredEvent(t *testing.T) {
 	t.Parallel()
 	escaped := strings.Repeat("\x01", 200)
 	frame := Frame{Filename: strings.Repeat("\x01", 500), AbsPath: strings.Repeat("\x01", 500), Function: escaped, Module: escaped}
-	e := Event{ID: testEventID, Platform: "php", Level: "error",
+	e := Event{
+		ID: testEventID, Platform: "php", Level: "error",
 		Logger: escaped, Transaction: escaped, Release: escaped, Environment: escaped,
-		ServerName: escaped, Dist: escaped, Message: strings.Repeat("\x01", 8<<10)}
+		ServerName: escaped, Dist: escaped, Message: strings.Repeat("\x01", 8<<10),
+	}
 	for range 5 {
 		ex := Exception{Type: escaped, Value: escaped, Mechanism: &Mechanism{Type: escaped}}
 		for range 50 {
@@ -176,8 +182,10 @@ func TestS4_SCR_1_S4_SCR_2_S4_SCR_3_S4_SCR_4_S4_SCR_5_S4_SCR_6_S4_SCR_7_Scrub(t 
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, canary := range []string{"4111-1111-1111-1111", "Bearer TOKEN", "x=one", "synthetic@example.test", "192.0.2.114",
-		"\"never\"", "tag-canary", "crumb-canary", "nested-canary", "extra-canary", "Bearer sample"} {
+	for _, canary := range []string{
+		"4111-1111-1111-1111", "Bearer TOKEN", "x=one", "synthetic@example.test", "192.0.2.114",
+		"\"never\"", "tag-canary", "crumb-canary", "nested-canary", "extra-canary", "Bearer sample",
+	} {
 		if bytes.Contains(data, []byte(canary)) {
 			t.Errorf("scrubbed event retained %q", canary)
 		}

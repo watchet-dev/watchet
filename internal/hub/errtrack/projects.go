@@ -257,6 +257,8 @@ func makePublicKey() string {
 }
 
 func auditProject(ctx context.Context, tx *db.Tx, p projectRow, action string, meta any) error {
-	return access.Audit(ctx, tx, access.Entry{Action: action, WorkspaceID: &p.workspace,
-		TargetType: "error_project", TargetID: p.id, Meta: meta})
+	return access.Audit(ctx, tx, access.Entry{
+		Action: action, WorkspaceID: &p.workspace,
+		TargetType: "error_project", TargetID: p.id, Meta: meta,
+	})
 }

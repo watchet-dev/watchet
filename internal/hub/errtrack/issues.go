@@ -183,8 +183,10 @@ func (s *Service) recordEvent(ctx context.Context, tx *db.Tx, p *projectRow, pre
 	case p.storedBytes+size > int64(p.budgetMiB)<<20 || *hubBytes+size > hubBudget:
 		drops.budget++
 	default:
-		if err := insertEvent(ctx, tx, scope, issue.id, eventRow{id: e.ID, level: e.Level, release: e.Release,
-			environment: e.Environment, message: e.Title, ts: e.TS, received: e.Received, data: prepared.data}); err != nil {
+		if err := insertEvent(ctx, tx, scope, issue.id, eventRow{
+			id: e.ID, level: e.Level, release: e.Release,
+			environment: e.Environment, message: e.Title, ts: e.TS, received: e.Received, data: prepared.data,
+		}); err != nil {
 			return "", err
 		}
 		trimmed, err := trimIssueEvents(ctx, tx, scope, issue.id)
@@ -222,8 +224,10 @@ func (s *Service) eventIssue(ctx context.Context, tx *db.Tx, p projectRow, prepa
 	if fp == fallbackFingerprint {
 		title, culprit = "Too many issues", ""
 	}
-	issue = issueRow{id: db.NewID(s.clock), fingerprint: fp, title: title, culprit: culprit, level: e.Level,
-		platform: e.Platform, status: "unresolved", firstSeen: e.TS, lastSeen: e.TS, lastReceived: e.Received}
+	issue = issueRow{
+		id: db.NewID(s.clock), fingerprint: fp, title: title, culprit: culprit, level: e.Level,
+		platform: e.Platform, status: "unresolved", firstSeen: e.TS, lastSeen: e.TS, lastReceived: e.Received,
+	}
 	return issue, true, insertIssue(ctx, tx, scope, issue)
 }
 

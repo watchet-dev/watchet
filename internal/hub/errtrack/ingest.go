@@ -55,7 +55,7 @@ type Service struct {
 	globalSlots     chan struct{}
 	globalRate      *ratelimit.Limiter
 	inFlight        atomic.Int64
-	counts          [4]atomic.Uint64
+	counts          [4]atomic.Int64
 	projectRejected atomic.Uint64
 
 	mu        sync.Mutex
@@ -348,6 +348,7 @@ func (s *Service) ingest(w http.ResponseWriter, r *http.Request, endpoint string
 		defer decoded.Close()
 	}
 	bounded := http.MaxBytesReader(w, decoded, decodedLimit)
+	clientIP := httpx.ClientIP(r.Context())
 	var events []preparedEvent
 	var prepareErr error
 	prepare := func(data []byte, fallbackID string) string {
@@ -355,7 +356,7 @@ func (s *Service) ingest(w http.ResponseWriter, r *http.Request, endpoint string
 			return ""
 		}
 		var event preparedEvent
-		event, prepareErr = s.prepare(data, fallbackID, auth, httpx.ClientIP(r.Context()))
+		event, prepareErr = s.prepare(data, fallbackID, auth, clientIP)
 		if prepareErr != nil {
 			return ""
 		}
@@ -389,9 +390,9 @@ func (s *Service) ingest(w http.ResponseWriter, r *http.Request, endpoint string
 	if _, err := s.commit(r.Context(), auth, events, result.drops); err != nil {
 		return s.commitError(auth.project.scope(), err)
 	}
-	s.counts[accepted].Add(uint64(result.accepted))
-	s.counts[dropped].Add(uint64(result.skipped + result.drops.invalid + result.drops.size))
-	s.counts[rateLimited].Add(uint64(result.drops.rate))
+	s.counts[accepted].Add(result.accepted)
+	s.counts[dropped].Add(result.skipped + result.drops.invalid + result.drops.size)
+	s.counts[rateLimited].Add(result.drops.rate)
 	if result.id == "" {
 		result.id = newEventID()
 	}

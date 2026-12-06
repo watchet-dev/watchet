@@ -265,9 +265,11 @@ func normalizeFrames(raw json.RawMessage) []Frame {
 		if r == nil {
 			continue
 		}
-		f := Frame{Filename: cutBytes(rawString(r["filename"]), 500), AbsPath: cutBytes(rawString(r["abs_path"]), 500),
+		f := Frame{
+			Filename: cutBytes(rawString(r["filename"]), 500), AbsPath: cutBytes(rawString(r["abs_path"]), 500),
 			Module: r.str("module"), Function: r.str("function"), LineNo: r.int("lineno"), ColNo: r.int("colno"),
-			PreContext: normalizeLines(r["pre_context"]), ContextLine: r.str("context_line"), PostContext: normalizeLines(r["post_context"])}
+			PreContext: normalizeLines(r["pre_context"]), ContextLine: r.str("context_line"), PostContext: normalizeLines(r["post_context"]),
+		}
 		_ = json.Unmarshal(r["in_app"], &f.InApp)
 		frames = append(frames, f)
 	}
@@ -421,8 +423,10 @@ func normalizeBreadcrumbs(raw json.RawMessage) []Breadcrumb {
 		if r == nil {
 			continue
 		}
-		b := Breadcrumb{Type: r.str("type"), Category: r.str("category"), Level: r.str("level"),
-			Message: cutBytes(rawString(r["message"]), 500), Data: boundedObject(r["data"], 1024, 500)}
+		b := Breadcrumb{
+			Type: r.str("type"), Category: r.str("category"), Level: r.str("level"),
+			Message: cutBytes(rawString(r["message"]), 500), Data: boundedObject(r["data"], 1024, 500),
+		}
 		if err := json.Unmarshal(r["timestamp"], &b.Timestamp); err != nil {
 			if parsed, err := time.Parse(time.RFC3339, rawString(r["timestamp"])); err == nil {
 				b.Timestamp = float64(parsed.UnixMilli()) / 1000

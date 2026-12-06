@@ -25,8 +25,10 @@ func (s *Service) RegisterAlerts(engine *alerting.Engine) error {
 		return err
 	}
 	for _, kind := range []string{alertNewIssue, alertRegression} {
-		if err := engine.RegisterKind(alerting.KindSpec{Name: kind, SourceType: alertSource,
-			Severity: alerting.Warning, Point: true, DefaultOn: true}); err != nil {
+		if err := engine.RegisterKind(alerting.KindSpec{
+			Name: kind, SourceType: alertSource,
+			Severity: alerting.Warning, Point: true, DefaultOn: true,
+		}); err != nil {
 			return err
 		}
 	}

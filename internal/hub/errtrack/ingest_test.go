@@ -175,9 +175,12 @@ func TestS4_ING_3_S4_ING_4_OriginAndPaused(t *testing.T) {
 		origin string
 		want   int
 	}{
-		{"https://EXAMPLE.test:443", 200}, {"http://local.test:80", 200},
-		{"https://example.test:444", 403}, {"https://example.test/path", 403},
-		{"null", 403}, {"", 403},
+		{"https://EXAMPLE.test:443", 200},
+		{"http://local.test:80", 200},
+		{"https://example.test:444", 403},
+		{"https://example.test/path", 403},
+		{"null", 403},
+		{"", 403},
 	} {
 		if out := f.req("POST", validPath, strings.NewReader("{}"), map[string]string{"Origin": tc.origin}); out.Code != tc.want {
 			t.Errorf("Origin %q returned %d, want %d", tc.origin, out.Code, tc.want)
@@ -382,9 +385,14 @@ func TestS4_ING_8_S4_API_1_Transport(t *testing.T) {
 		payload []byte
 		code    int
 	}{
-		{"", []byte("{}"), 200}, {"identity", []byte("{}"), 200}, {"gzip", gzipBody.Bytes(), 200},
-		{"deflate", deflateBody.Bytes(), 200}, {"br", []byte("{}"), 415}, {"gzip, identity", gzipBody.Bytes(), 415},
-		{"gzip", oversized.Bytes(), 413}, {"gzip", []byte("bad gzip"), 400},
+		{"", []byte("{}"), 200},
+		{"identity", []byte("{}"), 200},
+		{"gzip", gzipBody.Bytes(), 200},
+		{"deflate", deflateBody.Bytes(), 200},
+		{"br", []byte("{}"), 415},
+		{"gzip, identity", gzipBody.Bytes(), 415},
+		{"gzip", oversized.Bytes(), 413},
+		{"gzip", []byte("bad gzip"), 400},
 	} {
 		out := f.req("POST", validPath, bytes.NewReader(tc.payload), map[string]string{"Content-Encoding": tc.enc})
 		if out.Code != tc.code {

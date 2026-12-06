@@ -14,12 +14,11 @@ func TestS4_MNT_1_S4_DB_5_PruneAndReceiptTime(t *testing.T) {
 	t.Parallel()
 	f := ingestFixture(t)
 	f.clock.Advance(90 * 24 * time.Hour)
-	now := f.clock.Now()
 	if out := sendEvent(f, 1, 1, `,"fingerprint":["expired"]`); out.Code != 200 {
 		t.Fatal(out.Code)
 	}
 	f.clock.Advance(31 * 24 * time.Hour)
-	now = f.clock.Now()
+	now := f.clock.Now()
 	if out := sendEvent(f, 1, 2, fmt.Sprintf(`,"fingerprint":["fresh"],"timestamp":%d`, now.Add(-40*24*time.Hour).Unix())); out.Code != 200 {
 		t.Fatal(out.Code)
 	}

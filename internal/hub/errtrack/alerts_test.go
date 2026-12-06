@@ -96,11 +96,13 @@ func TestS4_ALR_4_S4_ALR_6_OverridesAndMute(t *testing.T) {
 
 func TestS4_ALR_5_AlertReason(t *testing.T) {
 	t.Parallel()
-	event := Event{Exceptions: []Exception{{Type: "Error a@example.test 192.0.2.3 4111-1111-1111-1111", Value: "unlisted-canary"}},
+	event := Event{
+		Exceptions:  []Exception{{Type: "Error a@example.test 192.0.2.3 4111-1111-1111-1111", Value: "unlisted-canary"}},
 		Culprit:     "worker b@example.test 2001:db8::1 4111-1111-1111-1111",
 		Environment: "test c@example.test 192.0.2.4 4111-1111-1111-1111",
 		Release:     "r1 d@example.test 192.0.2.5 4111-1111-1111-1111",
-		Title:       "Title e@example.test 192.0.2.6 4111-1111-1111-1111"}
+		Title:       "Title e@example.test 192.0.2.6 4111-1111-1111-1111",
+	}
 	for _, enabled := range []bool{false, true} {
 		got := alertReason(event, enabled)
 		if strings.Contains(got, "@example.test") || strings.Contains(got, "192.0.2.") ||

@@ -123,8 +123,10 @@ func (b issueBody) Validate() httpx.FieldErrors {
 }
 
 func (b issueBody) changes() errtrack.IssueChanges {
-	return errtrack.IssueChanges{Status: b.Status, InNextRelease: value(b.InNextRelease),
-		IgnoreFor: b.IgnoreFor.value, IgnoreCount: b.IgnoreCount.value}
+	return errtrack.IssueChanges{
+		Status: b.Status, InNextRelease: value(b.InNextRelease),
+		IgnoreFor: b.IgnoreFor.value, IgnoreCount: b.IgnoreCount.value,
+	}
 }
 
 var bulkActions = map[string]string{"resolve": "resolved", "ignore": "ignored", "unresolve": "unresolved"}

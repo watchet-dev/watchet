@@ -102,8 +102,10 @@ func (s *Service) ChangeIssue(ctx context.Context, tx *db.Tx, workspace, id stri
 	switch x.Status {
 	case "resolved":
 		if x.InNextRelease && i.lastRelease == "" {
-			return Issue{}, false, &httpx.Error{Status: 400, Code: "validation", Message: "validation failed",
-				Fields: httpx.FieldErrors{"in_next_release": {Code: "invalid", Message: "issue has no release"}}}
+			return Issue{}, false, &httpx.Error{
+				Status: 400, Code: "validation", Message: "validation failed",
+				Fields: httpx.FieldErrors{"in_next_release": {Code: "invalid", Message: "issue has no release"}},
+			}
 		}
 		i.resolved = &now
 		if x.InNextRelease {
@@ -139,8 +141,10 @@ func (s *Service) RemoveIssue(ctx context.Context, tx *db.Tx, workspace, id stri
 }
 
 func auditIssue(ctx context.Context, tx *db.Tx, workspace string, i issueRow, action string, meta issueAudit) error {
-	return access.Audit(ctx, tx, access.Entry{Action: action, WorkspaceID: &workspace,
-		TargetType: "error_issue", TargetID: i.id, Meta: meta})
+	return access.Audit(ctx, tx, access.Entry{
+		Action: action, WorkspaceID: &workspace,
+		TargetType: "error_issue", TargetID: i.id, Meta: meta,
+	})
 }
 
 // EventItem is the bounded list projection for stored events.

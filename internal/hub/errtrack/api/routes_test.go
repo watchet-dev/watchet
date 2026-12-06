@@ -83,11 +83,20 @@ func TestS4_VAL_1_S4_VAL_2_S4_VAL_3_S4_VAL_4_S4_VAL_5_Validation(t *testing.T) {
 	s := h.Seed()
 	base := "/api/watchet/w/" + s.W.Slug + "/errors"
 	invalidProjects := []map[string]any{
-		{"name": ""}, {"platform": "unknown"}, {"ip_mode": "hash"}, {"min_alert_level": "trace"},
-		{"rate_limit_per_min": 601}, {"retention_d": 91}, {"storage_budget_mb": 9}, {"max_issues": 10001},
-		{"muted_until_ms": -1}, {"allowed_origins": []string{"HTTPS://Example.com:443", "https://example.com"}},
-		{"allowed_origins": []string{"https://example.com/"}}, {"alert_envs": []string{"same", "same"}},
-		{"alert_envs": []string{"\n"}}, {"alert_envs": []string{strings.Repeat("あ", 22)}},
+		{"name": ""},
+		{"platform": "unknown"},
+		{"ip_mode": "hash"},
+		{"min_alert_level": "trace"},
+		{"rate_limit_per_min": 601},
+		{"retention_d": 91},
+		{"storage_budget_mb": 9},
+		{"max_issues": 10001},
+		{"muted_until_ms": -1},
+		{"allowed_origins": []string{"HTTPS://Example.com:443", "https://example.com"}},
+		{"allowed_origins": []string{"https://example.com/"}},
+		{"alert_envs": []string{"same", "same"}},
+		{"alert_envs": []string{"\n"}},
+		{"alert_envs": []string{strings.Repeat("あ", 22)}},
 	}
 	var project struct{ ID string }
 	expect(t, s.Dev.Do("POST", base+"/projects", map[string]string{"name": "Valid"}), 201, "").Decode(&project)
@@ -105,14 +114,19 @@ func TestS4_VAL_1_S4_VAL_2_S4_VAL_3_S4_VAL_4_S4_VAL_5_Validation(t *testing.T) {
 	expect(t, s.Dev.Do("POST", path+"/test-event", nil), 200, "").Decode(&event)
 	issue := base + "/issues/" + event.IssueID
 	for _, body := range []map[string]any{
-		{}, {"status": "finished"}, {"status": "resolved", "in_next_release": true},
-		{"status": "unresolved", "in_next_release": false}, {"status": "ignored", "ignore_for_s": 59},
-		{"status": "ignored", "ignore_count": 1000001}, {"status": "resolved", "ignore_count": 1},
+		{},
+		{"status": "finished"},
+		{"status": "resolved", "in_next_release": true},
+		{"status": "unresolved", "in_next_release": false},
+		{"status": "ignored", "ignore_for_s": 59},
+		{"status": "ignored", "ignore_count": 1000001},
+		{"status": "resolved", "ignore_count": 1},
 	} {
 		expect(t, s.Dev.Do("PATCH", issue, body), 400, "validation")
 	}
 	for _, body := range []map[string]any{
-		{"ids": []string{}, "action": "resolve"}, {"ids": []string{event.IssueID, event.IssueID}, "action": "ignore"},
+		{"ids": []string{}, "action": "resolve"},
+		{"ids": []string{event.IssueID, event.IssueID}, "action": "ignore"},
 		{"ids": []string{event.IssueID}, "action": "archive"},
 	} {
 		expect(t, s.Dev.Do("POST", base+"/issues/bulk", body), 400, "validation")
@@ -205,8 +219,10 @@ func TestS4_API_2_S4_WIRE_1_DSN(t *testing.T) {
 		origin string
 		valid  bool
 	}{
-		{"https://errors.example", true}, {"https://192.0.2.1:8443", true},
-		{"https://[2001:db8::1]:8443", false}, {"", false},
+		{"https://errors.example", true},
+		{"https://192.0.2.1:8443", true},
+		{"https://[2001:db8::1]:8443", false},
+		{"", false},
 	} {
 		t.Run(tc.origin, func(t *testing.T) {
 			h := apptest.New(t, apptest.WithAdmin(), apptest.WithEnv(map[string]string{"WATCHET_PUBLIC_URL": "", "WATCHET_MACHINE_URL": tc.origin}))
