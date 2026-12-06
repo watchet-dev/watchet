@@ -70,6 +70,9 @@ func inspectFile(file string, source *ast.File, report func(string, token.Pos, s
 		if !stage1ImportAllowed(path.Dir(file), pkg) {
 			report("S1-WIRE-2", spec.Pos(), pkg)
 		}
+		if !metricsImportAllowed(file, pkg) {
+			report("S3-WIRE-2", spec.Pos(), pkg)
+		}
 		if !sitesImportAllowed(file, pkg) {
 			report("S2-WIRE-2", spec.Pos(), pkg)
 		}
@@ -99,12 +102,18 @@ func inspectFile(file string, source *ast.File, report func(string, token.Pos, s
 		}
 		return "", ""
 	}
+	var dockerDialer token.Pos
 	check := func(pkg, name string, pos token.Pos) {
+		if (within(file, "internal/agent/metrics") || within(file, "internal/agent/docker")) &&
+			(pkg == "os" && slices.Contains([]string{"Open", "ReadFile", "ReadDir", "Stat"}, name) ||
+				pkg == "os/exec" && (name == "Command" || name == "CommandContext")) {
+			report("S3-ARCH-1", pos, pkg+"."+name)
+		}
 		if sitesOutboundScope(file) && (pkg == "net/http" && (name == "Get" || name == "DefaultClient") ||
 			pkg == "net" && name == "Dial" || pkg == "crypto/tls" && name == "Dial") {
 			report("S2-ARCH-1", pos, pkg+"."+name)
 		}
-		if rule := restricted(file, pkg, name); rule != "" {
+		if rule := restricted(file, pkg, name); rule != "" && pos != dockerDialer {
 			report(rule, pos, pkg+"."+name)
 		}
 	}
@@ -153,6 +162,9 @@ func inspectFile(file string, source *ast.File, report func(string, token.Pos, s
 				if !within(file, "internal/hub/sites") && siteTableSQL.MatchString(s) {
 					report("S2-DB-4", n.Pos(), "sites SQL outside its owning package")
 				}
+				if !within(file, "internal/hub/hostmetrics") && metricsWrite(s) {
+					report("S3-DB-4", n.Pos(), "metrics writes outside the owning package")
+				}
 				if !stage1AlertTablesAllowed(file) && alertTableSQL.MatchString(s) {
 					report("S1-DB-4", n.Pos(), "incident or notification SQL outside its owning packages")
 				}
@@ -166,6 +178,9 @@ func inspectFile(file string, source *ast.File, report func(string, token.Pos, s
 				}
 			}
 		case *ast.CallExpr:
+			if file == "internal/agent/docker/docker.go" {
+				dockerDialer = unixDialer(n, names)
+			}
 			if !store && len(n.Args) > 0 {
 				var name string
 				switch fun := n.Fun.(type) {
@@ -318,6 +333,29 @@ func stage1AlertTablesAllowed(file string) bool {
 	return within(file, "internal/hub/alerting") || within(file, "internal/hub/notify") || within(file, "internal/hub/maintenance")
 }
 
+func unixDialer(call *ast.CallExpr, names func(ast.Expr) (string, string)) token.Pos {
+	fun, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok || fun.Sel.Name != "DialContext" || len(call.Args) != 3 {
+		return token.NoPos
+	}
+	network, ok := call.Args[1].(*ast.BasicLit)
+	if !ok || network.Kind != token.STRING || network.Value != `"unix"` {
+		return token.NoPos
+	}
+	receiver, ok := ast.Unparen(fun.X).(*ast.UnaryExpr)
+	if !ok || receiver.Op != token.AND {
+		return token.NoPos
+	}
+	literal, ok := receiver.X.(*ast.CompositeLit)
+	if !ok || len(literal.Elts) != 0 {
+		return token.NoPos
+	}
+	if pkg, name := names(literal.Type); pkg != "net" || name != "Dialer" {
+		return token.NoPos
+	}
+	return literal.Type.Pos()
+}
+
 func restricted(file, pkg, name string) string {
 	switch pkg {
 	case "time":
@@ -430,6 +468,54 @@ func sitesImportAllowed(file, imported string) bool {
 		return imported != hub+"sites/api"
 	case !within(file, sites):
 		return imported != hub+"sites/probe" && imported != hub+"sites/schedule"
+	default:
+		return true
+	}
+}
+
+var (
+	metricsTableWrite = regexp.MustCompile("(?i)\\b(?:DELETE\\s+FROM|UPDATE(?:\\s+OR\\s+\\w+)?|INTO|TABLE)\\s+[`\\\"\\[]?(?:metrics_raw|metrics_1m|metrics_1h|disk_metrics_1m|disk_metrics_1h|rollup_dirty|metrics_state|server_containers)\\b")
+	serverUpdate      = regexp.MustCompile("(?is)\\bUPDATE(?:\\s+OR\\s+\\w+)?\\s+[\x60\"\\[]?servers[\x60\"\\]]?\\s+SET\\s+([^;]*?)(?:\\bWHERE\\b|\\bRETURNING\\b|;|$)")
+	serverInsert      = regexp.MustCompile("(?is)\\bINTO\\s+[\x60\"\\[]?servers[\x60\"\\]]?\\s*\\(([^)]*)\\)")
+	serverMetrics     = regexp.MustCompile(`(?i)\b(?:status|status_since_ms|last_sample_ms|grace_until_ms|docker_enabled|docker_alert_removed|sample_interval_s|send_interval_s|disk_interval_s|mounts_exclude|nic_exclude)\b`)
+)
+
+func metricsWrite(sql string) bool {
+	if metricsTableWrite.MatchString(sql) {
+		return true
+	}
+	for _, pattern := range []*regexp.Regexp{serverUpdate, serverInsert} {
+		for _, write := range pattern.FindAllStringSubmatch(sql, -1) {
+			if serverMetrics.MatchString(write[1]) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func metricsImportAllowed(file, imported string) bool {
+	const prefix = "github.com/watchet-dev/watchet/internal/"
+	first, _, _ := strings.Cut(imported, "/")
+	if !strings.Contains(first, ".") {
+		return true
+	}
+	pkg, ok := strings.CutPrefix(imported, prefix)
+	switch {
+	case within(file, "internal/agent/metrics"):
+		return ok && slices.Contains([]string{"clock", "proto", "redact", "agent/module", "agent/docker"}, pkg)
+	case within(file, "internal/agent/docker"):
+		return ok && pkg == "clock"
+	case within(file, "internal/hub/hostmetrics"):
+		common := []string{
+			"clock", "proto", "redact", "version", "hub/access", "hub/auth", "hub/db", "hub/health",
+			"hub/httpx", "hub/jobs", "hub/ratelimit", "hub/secrets", "hub/selfbackup", "hub/settings", "hub/users", "hub/workspaces",
+		}
+		if within(file, "internal/hub/hostmetrics/api") {
+			return ok && (slices.Contains(common, pkg) || pkg == "hub/hostmetrics")
+		}
+		return ok && (slices.Contains(common, pkg) ||
+			slices.Contains([]string{"hub/alerting", "hub/gateway", "hub/servers", "hub/maintenance", "hub/netcheck", "hub/dashboard"}, pkg))
 	default:
 		return true
 	}

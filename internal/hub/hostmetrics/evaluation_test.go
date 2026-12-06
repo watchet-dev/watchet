@@ -1,0 +1,235 @@
+package hostmetrics
+
+import (
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/watchet-dev/watchet/internal/hub/db"
+)
+
+func TestS3_THR_2_S3_THR_4_StreakBoundaries(t *testing.T) {
+	var streak thresholdStreak
+	for _, test := range []struct {
+		ts        int64
+		value     float64
+		threshold float64
+		duration  int
+		action    streakAction
+	}{
+		{1, 92, 90, 20, noAction},
+		{21, 93, 90, 20, openAction},
+		{22, 85, 90, 20, noAction},
+		{23, 86, 90, 20, noAction},
+		{24, 85, 90, 20, noAction},
+		{25, 85, 90, 20, resolveAction},
+		{40, 95, 90, 20, noAction},
+		{61, 95, 90, 20, noAction},
+		{80, 95, 90, 20, noAction},
+		{81, 95, 89, 20, noAction},
+		{101, 95, 89, 20, openAction},
+		{102, 1, 3, 20, noAction},
+		{103, 0, 3, 20, noAction},
+		{104, 0, 3, 20, resolveAction},
+	} {
+		if action := streak.observe(test.ts, test.value, test.threshold, max(0, test.threshold-5), test.duration, 10); action != test.action {
+			t.Fatalf("reading %+v: %v vs %v", test, action, streak)
+		}
+	}
+}
+
+func TestS3_THR_1_S3_THR_3_S3_THR_5_S3_THR_6_S3_THR_7_S3_ING_5_ThresholdIntegration(t *testing.T) {
+	d, s, session, c := fixtureIngest(t, false)
+	ctx := t.Context()
+	scope := serverScope{"one", "server"}
+	if err := s.alerts.Seed(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Write(ctx, func(tx *db.Tx) error {
+		_, err := tx.ExecContext(tx.Context(), `UPDATE servers SET host_info='{"cores":4}' WHERE id='server'`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	now := c.Now().Unix()
+	disk := []observedDisk{{Mount: "/", Used: ptr(int64(92)), Avail: ptr(int64(8)), Total: ptr(int64(100))}}
+	observe := func(ts int64, obs sample) {
+		t.Helper()
+		obs.ts = ts
+		in := &ingestItem{session: session, peer: session.peer, receivedMS: c.Now().UnixMilli(), samples: []sample{obs}}
+		writeEvaluationFixture(t, d, s, in)
+	}
+	reason := func(kind string) string {
+		t.Helper()
+		var reason string
+		if err := d.Reader().QueryRowContext(ctx, `SELECT last_reason FROM incidents WHERE source_id=? AND kind=? ORDER BY id DESC LIMIT 1`, scope.id, kind).Scan(&reason); err != nil {
+			t.Fatal(err)
+		}
+		return reason
+	}
+	observe(now, sample{disks: disk})
+	if got := reason("disk"); got != "/ at 92.0% (threshold 90%)" {
+		t.Fatal(got)
+	}
+	observe(now+1, sample{disks: []observedDisk{}, partial: true})
+	if got := reason("disk"); got != "/ at 92.0% (threshold 90%)" {
+		t.Fatal(got)
+	}
+	observe(now-1, sample{disks: []observedDisk{}})
+	if got := reason("disk"); got != "/ at 92.0% (threshold 90%)" {
+		t.Fatal(got)
+	}
+	observe(now+2, sample{disks: []observedDisk{}})
+	if got := reason("disk"); got != "mount gone" {
+		t.Fatal(got)
+	}
+	for i := range int64(31) {
+		c.Advance(10 * time.Second)
+		observe(now+10+i*10, sample{metricRow: metricRow{cpu: ptr(93.1), load1: ptr(8.2)}})
+	}
+	if got := reason("cpu"); got != "CPU 93.1% for 5 min (threshold 90%)" {
+		t.Fatal(got)
+	}
+	if got := reason("load"); got != "load 8.2 for 5 min (threshold 8.0 = 2.0 × 4 cores)" {
+		t.Fatal(got)
+	}
+	s.latest = map[string]latestObservation{}
+	observe(now+312, sample{metricRow: metricRow{cpu: ptr(10.0)}})
+	observe(now+313, sample{metricRow: metricRow{cpu: ptr(10.0)}})
+	if got := reason("cpu"); got != "back to normal" {
+		t.Fatal(got)
+	}
+}
+
+func TestS3_CTR_1_S3_CTR_2_S3_CTR_3_S3_CTR_4_S3_CTR_5_S3_CTR_6_S3_ALR_1_ContainerMessages(t *testing.T) {
+	d, s, session, c := fixtureIngest(t, false)
+	ctx := t.Context()
+	scope := serverScope{"one", "server"}
+	if err := s.alerts.Seed(ctx); err != nil {
+		t.Fatal(err)
+	}
+	set := func(removed, enabled bool) {
+		t.Helper()
+		if err := d.Write(ctx, func(tx *db.Tx) error {
+			_, err := tx.ExecContext(ctx, `UPDATE servers SET docker_enabled=?,docker_alert_removed=? WHERE id=?`, enabled, removed, scope.id)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set(false, true)
+	send := func(count int, info *dockerState, names ...observedContainer) {
+		t.Helper()
+		now := c.Now().Unix()
+		in := &ingestItem{session: session, peer: session.peer, receivedMS: c.Now().UnixMilli()}
+		for i := range count {
+			in.samples = append(in.samples, sample{metricRow: metricRow{ts: now - int64(count-i-1)}})
+		}
+		last := &in.samples[len(in.samples)-1]
+		last.docker, last.containers = info, names
+		writeEvaluationFixture(t, d, s, in)
+		c.Advance(time.Second)
+	}
+	status := func(want int, state, reason string) {
+		t.Helper()
+		rows, err := readContainers(ctx, d.Reader(), scope)
+		if err != nil || len(rows) != want || want != 0 && rows[0].state != state {
+			t.Fatal(rows, err)
+		}
+		if reason == "" {
+			return
+		}
+		var got string
+		if err := d.Reader().QueryRowContext(ctx, `SELECT last_reason FROM incidents WHERE source_id='server' AND kind='container_down' ORDER BY id DESC LIMIT 1`).Scan(&got); err != nil || got != reason {
+			t.Fatal(got, reason, err)
+		}
+	}
+	ok := &dockerState{State: "ok"}
+	web := observedContainer{Name: "web", State: "running"}
+	send(5, ok, web)
+	status(1, "running", "")
+	send(1, &dockerState{State: "ok", Truncated: true})
+	status(1, "running", "")
+	unavailable := &dockerState{State: "unavailable"}
+	send(1, unavailable)
+	c.Advance(120 * time.Second)
+	send(1, unavailable)
+	status(1, "running", "docker unavailable")
+	send(1, ok, web)
+	send(1, ok, web)
+	status(1, "running", "running")
+	set(true, true)
+	send(1, ok)
+	c.Advance(120 * time.Second)
+	send(1, ok)
+	status(1, "missing", "removed")
+	set(false, true)
+	send(1, ok)
+	status(0, "", "removed")
+	for j := range 3 {
+		var list []observedContainer
+		for i := range 50 {
+			list = append(list, observedContainer{Name: fmt.Sprintf("web%03d", j*50+i), State: "running"})
+		}
+		send(1, &dockerState{State: "ok", Truncated: true}, list...)
+	}
+	status(100, "running", "")
+	set(false, false)
+	send(1, nil)
+	status(0, "", "")
+}
+
+func TestS3_THR_3_S3_THR_4_OverrideAndRotation(t *testing.T) {
+	d, s, session, c := fixtureIngest(t, false)
+	ctx := t.Context()
+	scope := serverScope{"one", "server"}
+	if err := s.alerts.Seed(ctx); err != nil {
+		t.Fatal(err)
+	}
+	observe := func(value float64) {
+		t.Helper()
+		c.Advance(time.Second)
+		in := &ingestItem{
+			session: session, peer: session.peer, receivedMS: c.Now().UnixMilli(),
+			samples: []sample{{metricRow: metricRow{ts: c.Now().Unix(), cpu: &value}}},
+		}
+		writeEvaluationFixture(t, d, s, in)
+	}
+	if err := d.Write(ctx, func(tx *db.Tx) error {
+		_, err := tx.ExecContext(tx.Context(), `INSERT INTO alert_rules
+(id,workspace_id,name,kind,target_type,target_id,threshold,duration_s,enabled,created,updated)
+VALUES ('cpu-override','one','CPU','cpu','server','server',90,0,1,1,1)`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	observe(99)
+	if err := d.Write(ctx, func(tx *db.Tx) error { return s.rotateToken(tx.Context(), tx, scope.id) }); err != nil {
+		t.Fatal(err)
+	}
+	observe(70)
+	observe(70)
+	var resolved int
+	if err := d.Reader().QueryRowContext(ctx, `SELECT count(*) FROM incidents WHERE source_id=? AND kind='cpu' AND state='resolved' AND last_reason='back to normal'`, scope.id).Scan(&resolved); err != nil || resolved != 1 {
+		t.Fatal(resolved, err)
+	}
+	observe(99)
+	if err := d.Write(ctx, func(tx *db.Tx) error {
+		_, err := tx.ExecContext(tx.Context(), `UPDATE alert_rules SET enabled=0 WHERE id='cpu-override'`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	observe(99)
+	observe(99)
+	if err := d.Reader().QueryRowContext(ctx, `SELECT count(*) FROM incidents WHERE source_id=? AND kind='cpu' AND state='resolved' AND last_reason='rule disabled'`, scope.id).Scan(&resolved); err != nil || resolved != 1 {
+		t.Fatal(resolved, err)
+	}
+}
+
+func writeEvaluationFixture(t *testing.T, d *db.DB, s *Service, in *ingestItem) {
+	t.Helper()
+	if err := d.Write(t.Context(), func(tx *db.Tx) error { return s.write(tx, []*ingestItem{in}) }); err != nil {
+		t.Fatal(err)
+	}
+}

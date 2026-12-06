@@ -1,0 +1,134 @@
+package hostmetrics
+
+import (
+	"context"
+	"log/slog"
+	"maps"
+	"time"
+
+	"github.com/watchet-dev/watchet/internal/hub/alerting"
+	"github.com/watchet-dev/watchet/internal/hub/db"
+)
+
+var metricKinds = []string{"cpu", "mem", "swap", "disk", "load", "container_down"}
+
+func (s *Service) registerMetricKinds() error {
+	for _, spec := range []struct {
+		name     string
+		on       bool
+		value    float64
+		duration int
+	}{
+		{"cpu", true, 90, 300},
+		{"mem", true, 90, 300},
+		{"swap", false, 50, 600},
+		{"disk", true, 90, 0},
+		{"load", true, 2, 300},
+		{"container_down", true, 0, 120},
+	} {
+		if err := s.alerts.RegisterKind(alerting.KindSpec{
+			Name: spec.name, SourceType: "server", Severity: alerting.Warning,
+			DefaultOn: spec.on, Threshold: spec.value, DurationS: spec.duration,
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+type evaluation struct {
+	lastTS     int64
+	thresholds map[thresholdKey]thresholdStreak
+	containers map[string]containerStreak
+}
+
+func (e evaluation) clone() evaluation {
+	return evaluation{lastTS: e.lastTS, thresholds: maps.Clone(e.thresholds), containers: maps.Clone(e.containers)}
+}
+
+func (s *Service) seedEvaluation(ctx context.Context, tx *db.Tx, scope serverScope) (evaluation, error) {
+	open, err := alerting.OpenDetails(ctx, tx, scope.workspace, "server", scope.id)
+	if err != nil {
+		return evaluation{}, err
+	}
+	e := evaluation{thresholds: make(map[thresholdKey]thresholdStreak), containers: make(map[string]containerStreak)}
+	for _, item := range open {
+		switch item.Kind {
+		case "cpu", "mem", "swap", "disk", "load":
+			e.thresholds[thresholdKey{item.Kind, item.DetailID}] = thresholdStreak{open: true}
+		case "container_down":
+			e.containers[item.DetailID] = containerStreak{open: true}
+		}
+	}
+	return e, nil
+}
+
+func (s *Service) evaluate(ctx context.Context, tx *db.Tx, scope serverScope, cfg serverConfig,
+	last *latestObservation, inserted []sample, newest int64, receivedMS int64,
+) error {
+	e := &last.evaluation
+	var err error
+	if e.thresholds == nil {
+		*e, err = s.seedEvaluation(ctx, tx, scope)
+		if err != nil {
+			return err
+		}
+	}
+	rules, err := s.alerts.EffectiveRules(ctx, tx, scope.workspace, "server", scope.id, metricKinds)
+	if err != nil {
+		return err
+	}
+	cores, err := readCores(ctx, tx, scope)
+	if err != nil {
+		return err
+	}
+	for _, obs := range inserted {
+		if obs.ts <= e.lastTS {
+			continue
+		}
+		if err := s.evaluateThresholds(ctx, tx, scope, cfg, e, obs, cores, rules); err != nil {
+			return err
+		}
+		e.lastTS = obs.ts
+	}
+	observation := inserted[len(inserted)-1]
+	if !cfg.dockerEnabled || observation.ts == newest && observation.docker != nil {
+		return s.evaluateContainers(ctx, tx, scope, cfg, e, observation, receivedMS, rules["container_down"])
+	}
+	return nil
+}
+
+func (s *Service) warnHourly(key, message string, now time.Time) {
+	s.warnMu.Lock()
+	defer s.warnMu.Unlock()
+	if last, ok := s.warnings[key]; ok && now.Sub(last) < time.Hour {
+		return
+	}
+	if s.warnings == nil {
+		s.warnings = make(map[string]time.Time)
+	}
+	for old, at := range s.warnings {
+		if now.Sub(at) >= time.Hour {
+			delete(s.warnings, old)
+		}
+	}
+	s.warnings[key] = now
+	slog.Warn(message, "key", key)
+}
+
+func (s *Service) applyAlert(ctx context.Context, tx *db.Tx, scope serverScope, key thresholdKey,
+	action streakAction, reason string, value float64,
+) error {
+	if action == noAction {
+		return nil
+	}
+	event, err := serverEvent(ctx, tx, scope, key.kind, alerting.Warning, reason)
+	if err != nil {
+		return err
+	}
+	event.DetailID, event.Value = key.detail, value
+	if action == openAction {
+		return s.alerts.Open(ctx, tx, event)
+	}
+	return s.alerts.Resolve(ctx, tx, event)
+}

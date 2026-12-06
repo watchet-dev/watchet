@@ -35,6 +35,21 @@ IMPLEMENTED := $(IMPLEMENTED),S2-API-1,S2-API-6,S2-API-7,S2-API-8,S2-API-9,S2-AP
 IMPLEMENTED := $(IMPLEMENTED),S2-MNT-1,S2-MNT-2,S2-MNT-3,S2-REV-1
 IMPLEMENTED := $(IMPLEMENTED),S2-6,S2-A5,S2-A8,S2-ALR-,S2-WIRE-1,S2-SCH-7,S2-SSL-4
 IMPLEMENTED := $(IMPLEMENTED),S2-EGR-,S2-TLS-,S2-PRB-8,S2-UP-4,S2-VAL-5,S2-RUN-4,S2-RUN-5,S2-SCH-6,S2-SCH-8,S2-API-,S2-MAT-1,S2-A4
+IMPLEMENTED := $(IMPLEMENTED),S3-DB-0,S3-DB-1,S3-DB-2,S3-DB-3,S3-DB-4
+REQUIRE_STORAGE ?= 1
+ifeq ($(REQUIRE_STORAGE),1)
+IMPLEMENTED := $(IMPLEMENTED),S3-DB-5
+endif
+IMPLEMENTED := $(IMPLEMENTED),S3-GW-1,S3-GW-2,S3-GW-3,S3-SRV-1,S3-SRV-2,S3-SRV-3,S3-AMD-1,S3-AMD-2,S3-ENG-1
+IMPLEMENTED := $(IMPLEMENTED),S3-COL-1,S3-COL-2,S3-COL-3,S3-COL-4,S3-COL-5,S3-COL-6,S3-COL-7,S3-COL-8,S3-COL-9,S3-ARCH-1
+IMPLEMENTED := $(IMPLEMENTED),S3-DOC-1,S3-DOC-2,S3-DOC-3,S3-DOC-4,S3-DOC-5
+IMPLEMENTED := $(IMPLEMENTED),S3-AGM-1,S3-AGM-2,S3-AGM-3,S3-AGM-4,S3-AGM-5,S3-AGM-6,S3-AGM-7,S3-AGM-8
+IMPLEMENTED := $(IMPLEMENTED),S3-ING-1,S3-ING-2,S3-ING-3,S3-ING-4,S3-ING-7,S3-MSG-1,S3-MSG-2,S3-MSG-3,S3-MSG-4,S3-ROL-4,S3-LAT-1,S3-LAT-2,S3-ST-1,S3-ST-2,S3-CFG-1,S3-CFG-2,S3-VAL-1
+IMPLEMENTED := $(IMPLEMENTED),S3-ROL-1,S3-ROL-2,S3-ROL-3,S3-ROL-5,S3-ROL-6,S3-MNT-1,S3-MNT-2,S3-MNT-3,S3-MNT-4,S3-MNT-5,S3-HLT-1,S3-DB-6
+IMPLEMENTED := $(IMPLEMENTED),S3-ST-3,S3-ST-4,S3-ST-5,S3-ST-6,S3-ST-7,S3-ING-6,S3-ALR-2,S3-ALR-3
+IMPLEMENTED := $(IMPLEMENTED),S3-THR-1,S3-THR-2,S3-THR-3,S3-THR-4,S3-THR-5,S3-THR-6,S3-THR-7,S3-CTR-1,S3-CTR-2,S3-CTR-3,S3-CTR-4,S3-CTR-5,S3-CTR-6,S3-ALR-1,S3-ING-5
+IMPLEMENTED := $(IMPLEMENTED),S3-API-1,S3-API-2,S3-API-3,S3-API-4,S3-API-5,S3-API-6,S3-API-7,S3-API-8,S3-API-9,S3-API-10,S3-CFG-3,S3-DSH-1,S3-OBS-1,S3-MAT-1,S3-WIRE-1,S3-WIRE-2,S3-4
+IMPLEMENTED := $(IMPLEMENTED),S3-A1,S3-A2,S3-A3,S3-A4,S3-A5,S3-A6,S3-A7,S3-A8,S3-3,S3-5,S3-6,S3-1,S3-2,S3-7,S3-8,S3-MNT-6,S3-REL-1,S3-MAN-1,S3-MAN-2
 PREFIX ?=
 VERIFYING ?= 0
 TAGGED_RESULTS = $(sort $(wildcard dist/test-*.json))
@@ -44,7 +59,7 @@ empty :=
 space := $(empty) $(empty)
 TRACE_FLAGS = $(if $(filter 1,$(RELEASE)),-release) $(if $(PREFIX),-prefix '$(PREFIX)',$(if $(filter-out 1,$(VERIFYING)),-required '$(IMPLEMENTED)',-required '$(VERIFY_REQUIRED)'))
 # Stages whose every untagged ID `make verify` enforces; a stage under construction is enforced through IMPLEMENTED.
-VERIFY_REQUIRED := S0-,S1-,S2-,$(IMPLEMENTED)
+VERIFY_REQUIRED := S0-,S1-,S2-,S3-,$(IMPLEMENTED)
 
 .PHONY: build agents build-all test lint itest proxytest memtest fuzz trace size web run verify build-agent-hub build-alerttest-hub build-failmigration test-agents
 
@@ -79,6 +94,7 @@ run:
 	$(GO) run ./cmd/hub serve --dev --dir ./wt_data
 
 verify: lint test
+	$(MAKE) test-storage test-hostproc acceptance-stage3 VERIFYING=1
 	$(MAKE) itest VERIFYING=1
 	$(MAKE) memtest VERIFYING=1
 	$(MAKE) fuzz FUZZTIME=5s VERIFYING=1
@@ -113,7 +129,7 @@ build-failmigration:
 	mkdir -p dist
 	CGO_ENABLED=0 $(GO) build -tags failmigration -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet-failmigration ./cmd/hub
 
-.PHONY: test-sites build-sitestest-hub
+.PHONY: test-sites build-sitestest-hub test-hostproc test-storage acceptance-stage3
 build-sitestest-hub:
 	mkdir -p dist
 	CGO_ENABLED=0 $(GO) build -tags egresstest,alerttest -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet-sitestest ./cmd/hub
@@ -121,6 +137,17 @@ build-sitestest-hub:
 test-sites:
 	mkdir -p dist
 	$(call tagged_test,egresstest,./internal/hub/egress/... ./internal/hub/sites/...)
+
+test-hostproc:
+	mkdir -p dist
+	$(call tagged_test,hostproc,./internal/agent/metrics,-run "^TestS3_COL_9_HostProc$$")
+
+test-storage:
+	mkdir -p dist
+	$(call tagged_test,storagetest,./internal/hub/hostmetrics,-run "^TestS3_DB_5")
+
+acceptance-stage3: build-alerttest-hub build-agenttest-agent
+	$(call tagged_test,itest,./test/acceptance,-run "^TestS3_.*(A1|A3|A5|WIRE_1)(_|$$)",stage3-itest)
 
 test-agents: agents
 	$(call tagged_test,agents,./internal/hub/agentdist)
@@ -141,7 +168,7 @@ build-agenttest-hub: agents
 itest: build build-agent-hub build-failmigration build-alerttest-hub build-agenttest-agent build-agenttest-hub build-sitestest-hub
 	$(call tagged_test,itest,./test/acceptance,$(ITEST_FLAGS))
 
-memtest: build build-agent-hub
+memtest: build build-agent-hub build-agenttest-agent build-sitestest-hub
 	$(call tagged_test,memtest,./tools/memtest,$(MEMTEST_FLAGS))
 
 .PHONY: memtest-sites
@@ -150,7 +177,7 @@ memtest-sites: build-sitestest-hub
 
 memtest-sites: export WATCHET_MEMTEST_PROFILE = sites
 
-tagged_test = @bash -o pipefail -c '$(GO) test -json -shuffle=on -count=1 $(if $(filter-out 0,$(RACE)),-race) -tags $(1) $(2) $(3) | tee dist/test-$(1).json'
+tagged_test = @bash -o pipefail -c '$(GO) test -json -shuffle=on -count=1 $(if $(filter-out 0,$(RACE)),-race) -tags $(1) $(2) $(3) | tee dist/test-$(or $(4),$(1)).json'
 
 proxytest:
 	mkdir -p dist

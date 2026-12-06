@@ -35,15 +35,23 @@ type Client struct {
 	Receive func(context.Context, proto.Envelope) bool
 	Sent    func(proto.Envelope)
 
-	mu       sync.RWMutex
-	session  *Session
+	mu       sync.Mutex
 	protocol atomic.Int64
+	welcomes atomic.Uint64
+	onlineMu sync.Mutex
+	online   *Session
+	changed  chan struct{}
 }
 
 type Session struct {
 	socket   *websocket.Conn
 	protocol int
 	sent     func(proto.Envelope)
+	seq      uint64
+	offline  chan struct{}
+	retired  sync.Once
+	replyMu  sync.Mutex
+	replies  map[string]chan error
 }
 
 func (s *Session) Send(ctx context.Context, e proto.Envelope) error {
@@ -101,9 +109,7 @@ func newID(now time.Time) (string, error) {
 }
 
 func (c *Client) Send(ctx context.Context, e proto.Envelope) error {
-	c.mu.RLock()
-	session := c.session
-	c.mu.RUnlock()
+	session := c.currentSession()
 	if session == nil {
 		return nil
 	}
@@ -127,10 +133,10 @@ func (c *Client) Durable(ctx context.Context, e proto.Envelope) error {
 	if err := c.Spool.Put(e); err != nil {
 		return err
 	}
-	if c.session != nil {
+	if session := c.currentSession(); session != nil {
 		ctx, cancel := clock.WithTimeout(ctx, c.Clock, 5*time.Second)
 		defer cancel()
-		if err := c.session.Send(ctx, e); err != nil {
+		if err := session.Send(ctx, e); err != nil {
 			slog.Debug("durable frame queued for reconnect", "error", err)
 		}
 	}
@@ -185,7 +191,7 @@ func (c *Client) attempt(ctx context.Context) (time.Duration, int, error) {
 	}
 	defer func() { _ = ws.CloseNow() }()
 	ws.SetReadLimit(proto.MaxFrame)
-	session := &Session{socket: ws, protocol: proto.Current, sent: c.Sent}
+	session := &Session{socket: ws, protocol: proto.Current, sent: c.Sent, offline: make(chan struct{})}
 	if err := c.welcome(ctx, session); err != nil {
 		return 0, 0, err
 	}
@@ -193,7 +199,7 @@ func (c *Client) attempt(ctx context.Context) (time.Duration, int, error) {
 	if err := c.activate(ctx, session); err != nil {
 		return 0, 0, err
 	}
-	defer func() { c.mu.Lock(); c.session = nil; c.mu.Unlock() }()
+	defer c.disconnect(session)
 	if c.Ready != nil {
 		c.Ready()
 	}
@@ -217,8 +223,7 @@ func (c *Client) activate(ctx context.Context, s *Session) error {
 			}
 		}
 	}
-	c.session = s
-	return nil
+	return c.markOnline(s)
 }
 
 func (c *Client) welcome(ctx context.Context, s *Session) error {
@@ -250,6 +255,7 @@ func (c *Client) welcome(ctx context.Context, s *Session) error {
 		return errors.New("invalid welcome")
 	}
 	s.protocol = welcome.Protocol
+	s.seq = c.welcomes.Add(1)
 	c.protocol.Store(int64(welcome.Protocol))
 	c.Modules.Apply(welcome.Config)
 	return nil
@@ -288,6 +294,7 @@ func (c *Client) readLoop(ctx context.Context, s *Session) error {
 				}
 			}
 		}
+		s.handleReply(e)
 		if c.Receive != nil {
 			c.Receive(ctx, e)
 		}

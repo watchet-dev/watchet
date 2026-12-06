@@ -279,7 +279,7 @@ func (s *session) commandResult(ctx context.Context, m proto.Envelope) error {
 	if json.Unmarshal(m.Data, &wire) != nil || wire.OK == nil || !validCommand(wire.Name) ||
 		*wire.OK && (!proto.IsObject(wire.Result) || wire.Error != nil) ||
 		!*wire.OK && (wire.Error == nil || wire.Error.Code == "") {
-		return errBadMessage
+		return ErrBadMessage
 	}
 	body := wire.CommandResult
 	body.OK = *wire.OK
@@ -290,7 +290,7 @@ func (s *session) commandResult(ctx context.Context, m proto.Envelope) error {
 			return err
 		}
 		if c.Name != body.Name {
-			return errBadMessage
+			return ErrBadMessage
 		}
 		if c.State == "done" || c.State == "failed" {
 			return nil
@@ -317,7 +317,7 @@ func (s *session) commandResult(ctx context.Context, m proto.Envelope) error {
 func (s *session) lookupCommand(ctx context.Context, tx *db.Tx, id string) (commandRow, error) {
 	c, err := getCommand(ctx, tx, s.peer, id)
 	if errors.Is(err, db.ErrNotFound) {
-		return c, errBadMessage
+		return c, ErrBadMessage
 	}
 	return c, err
 }

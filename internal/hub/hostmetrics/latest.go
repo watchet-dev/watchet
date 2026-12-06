@@ -1,0 +1,48 @@
+package hostmetrics
+
+type latestObservation struct {
+	tokenGen   int64
+	version    uint64
+	evaluation evaluation
+	sample     metricRow
+	receivedMS int64
+	disks      []observedDisk
+	diskTS     int64
+	docker     *dockerState
+	containers []observedContainer
+	dockerTS   int64
+}
+
+func (l *latestObservation) apply(obs sample, receivedMS int64) {
+	if obs.ts > l.sample.ts {
+		l.sample = obs.metricRow
+	}
+	l.receivedMS = max(l.receivedMS, receivedMS)
+	if obs.disks != nil && obs.ts > l.diskTS {
+		l.disks, l.diskTS = obs.disks, obs.ts
+	}
+	if obs.docker != nil && obs.ts > l.dockerTS {
+		l.docker, l.containers, l.dockerTS = obs.docker, obs.containers, obs.ts
+	}
+}
+
+func (l latestObservation) memPct() *float64 { return pctOf(l.sample.memUsed, l.sample.memTotal) }
+
+func (l latestObservation) diskMaxPct() *float64 {
+	if len(l.disks) == 0 {
+		return nil
+	}
+	var best float64
+	for _, d := range l.disks {
+		best = max(best, d.pct())
+	}
+	return &best
+}
+
+func (d observedDisk) pct() float64 {
+	if *d.Used+*d.Avail == 0 {
+		return 0
+	}
+	// Rounding can exceed 100 for byte counts near the 2^50 limit, which the pct_max CHECK rejects.
+	return min(100, 100*float64(*d.Used)/float64(*d.Used+*d.Avail))
+}

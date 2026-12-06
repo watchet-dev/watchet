@@ -1,0 +1,9 @@
+31 1 253:0 / / rw,relatime - ext4 /dev/dm-0 rw
+35 31 259:2 / /boot rw,relatime - ext4 /dev/nvme0n1p2 rw
+36 35 259:1 / /boot/firmware/efi rw,relatime - vfat /dev/nvme0n1p1 rw
+40 31 8:1 / /srv/media\040drive rw,relatime - ext4 /dev/sda1 rw
+41 31 8:1 / /sandbox/var/lib/media rw,relatime - ext4 /dev/sda1 rw
+42 31 253:0 /private /run/sandbox rw,relatime - ext4 /dev/dm-0 rw
+51 31 0:42 / /var/lib/docker/overlay2/active/merged rw,relatime - overlay overlay rw
+52 31 0:18 / /proc rw,relatime - proc proc rw
+55 31 0:22 / /sys/fs/cgroup rw,relatime - cgroup2 cgroup rw

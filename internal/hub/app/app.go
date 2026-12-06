@@ -25,6 +25,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/egress"
 	"github.com/watchet-dev/watchet/internal/hub/gateway"
 	"github.com/watchet-dev/watchet/internal/hub/health"
+	"github.com/watchet-dev/watchet/internal/hub/hostmetrics"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
 	"github.com/watchet-dev/watchet/internal/hub/maintenance"
@@ -64,6 +65,7 @@ type App struct {
 	Dashboard   *dashboard.Registry
 	Servers     *servers.Service
 	Sites       *sites.Service
+	HostMetrics *hostmetrics.Service
 	Gateway     *gateway.Gateway
 	Router      *httpx.Router
 	Started     time.Time
@@ -329,6 +331,7 @@ func (a *App) initRegistries() {
 	a.Quota = quota.New(a.Clock, a.Egress.Invalidate)
 	a.Dashboard = dashboard.New(a.DB, a.Clock, a.Log, a.Alerting, a.Quota)
 	a.Sites = sites.New(a.DB, a.Clock, a.Log, a.Keys, a.Egress, a.Alerting, a.Netcheck, a.Config.ChecksConcurrency)
+	a.HostMetrics = hostmetrics.New(a.DB, a.Clock, a.Alerting)
 	a.Servers = servers.New(a.DB, a.Clock, a.Alerting, a.Quota, func() string { _, machine := a.origins(); return machine })
 	a.Gateway = gateway.New(a.DB, a.Clock, a.Log)
 	a.Servers.SetGateway(a.Gateway, a.Gateway.PushConfig)

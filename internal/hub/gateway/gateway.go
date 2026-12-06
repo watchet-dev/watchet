@@ -26,6 +26,7 @@ import (
 type Session interface {
 	Peer() Peer
 	Write(ctx context.Context, fn func(*db.Tx) error) error
+	Verify(ctx context.Context, tx *db.Tx) error
 }
 
 type RevokeReason = servers.RevokeReason
@@ -36,10 +37,9 @@ const (
 	RevokeDeleted   = servers.RevokeDeleted
 )
 
-var ErrRevoked = errors.New("agent revoked")
-
 var (
-	errBadMessage   = errors.New("bad agent message")
+	ErrRevoked      = errors.New("agent revoked")
+	ErrBadMessage   = errors.New("bad agent message")
 	unauthenticated = &httpx.Error{Status: 401, Code: "unauthenticated", Message: "Authentication required"}
 	inactive        = &httpx.Error{Status: 403, Code: "workspace_inactive", Message: "Workspace is not active"}
 )
@@ -51,6 +51,7 @@ type Gateway struct {
 	frozen bool
 
 	messages  map[string]func(context.Context, Session, proto.Envelope) error
+	async     map[string]asyncHandler
 	reports   map[string]func(context.Context, *db.Tx, Peer, string, json.RawMessage) error
 	configs   []configSection
 	onConnect []func(context.Context, Peer, proto.Hello)
@@ -76,6 +77,7 @@ func New(d *db.DB, c clock.Clock, logger *slog.Logger) *Gateway {
 	return &Gateway{
 		db: d, clock: c, log: logger,
 		messages: make(map[string]func(context.Context, Session, proto.Envelope) error),
+		async:    make(map[string]asyncHandler),
 		reports:  make(map[string]func(context.Context, *db.Tx, Peer, string, json.RawMessage) error),
 		results:  make(map[string]func(context.Context, *db.Tx, Peer, CommandResult) error),
 		progress: make(map[string][]func(ProgressEvent)), waiters: make(map[string]chan CommandResult),

@@ -1,0 +1,224 @@
+package metrics
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"math"
+	"os"
+	"reflect"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/watchet-dev/watchet/internal/clock"
+)
+
+type readingTree struct{ current fs.FS }
+
+func (tree *readingTree) Open(name string) (fs.File, error) { return tree.current.Open(name) }
+
+type statFunc func(string) (DiskStats, error)
+
+func (f statFunc) StatFS(path string) (DiskStats, error) { return f(path) }
+
+func TestS3_COL_1_S3_COL_2_S3_COL_3_S3_COL_4_S3_COL_5_S3_COL_6_S3_COL_7_FixtureReadings(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		cpu    float64
+		load   [3]float64
+		mem    Memory
+		swap   Swap
+		net    Network
+		io     DiskIO
+		uptime uint64
+		mounts []string
+	}{
+		{
+			"pi5", 100 * 37.0 / 404,
+			[3]float64{1.44, 2.17, 2.15},
+			Memory{2913508 * 1024, 8145732 * 1024, 3127952 * 1024},
+			Swap{2072584 * 1024, 8388604 * 1024},
+			Network{},
+			DiskIO{77824, 387072},
+			152915,
+			[]string{"/"},
+		},
+		{
+			"amd64", 26.25,
+			[3]float64{0.80, 0.72, 0.70},
+			Memory{8768000 * 1024, 32768000 * 1024, 8250000 * 1024},
+			Swap{250000 * 1024, 2000000 * 1024},
+			Network{2048, 1024},
+			DiskIO{12800, 30720},
+			12347,
+			[]string{"/", "/srv/media drive"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := clock.NewFake(time.Unix(100, 0))
+			tree := &readingTree{current: os.DirFS("testdata/" + tc.name + "/1")}
+			fake := statFunc(func(string) (DiskStats, error) {
+				return DiskStats{Blocks: 100, Free: 25, Available: 20, Fragment: 4096, Files: 40, FreeFiles: 30}, nil
+			})
+			reader := NewCollector(tree, c, nil, fake)
+			exclude := Filters{Mounts: []string{"/boot", "/boot/*", "/snap/*"}, NICs: []string{"lo", "veth*", "docker*", "br-*"}}
+			first := reader.Read(t.Context(), 100, false, exclude)
+			if first.CPU != nil || first.Net != nil || first.DiskIO != nil || first.Disks != nil {
+				t.Fatalf("priming sample = %+v", first)
+			}
+			c.Advance(2 * time.Second)
+			tree.current = os.DirFS("testdata/" + tc.name + "/2")
+			got := reader.Read(t.Context(), 102, true, exclude)
+			if got.TS != 102 || got.CPU == nil || math.Abs(*got.CPU-tc.cpu) > 1e-9 ||
+				!reflect.DeepEqual(got.Load, &tc.load) || !reflect.DeepEqual(got.Mem, &tc.mem) ||
+				!reflect.DeepEqual(got.Swap, &tc.swap) || !reflect.DeepEqual(got.Net, &tc.net) ||
+				!reflect.DeepEqual(got.DiskIO, &tc.io) || !reflect.DeepEqual(got.Uptime, &tc.uptime) {
+				t.Fatalf("sample values = %s", sampleValues(got))
+			}
+			var mounts []string
+			for _, disk := range *got.Disks {
+				mounts = append(mounts, disk.Mount)
+				if disk.Total != 409600 || disk.Used != 307200 || disk.Avail != 81920 || disk.InodesPct == nil || *disk.InodesPct != 25 {
+					t.Errorf("disk values = %+v", disk)
+				}
+			}
+			if !reflect.DeepEqual(mounts, tc.mounts) || got.DisksPartial == nil || *got.DisksPartial {
+				t.Fatalf("mounts = %v, sample = %s", mounts, sampleValues(got))
+			}
+		})
+	}
+}
+
+func sampleValues(s Sample) string {
+	return fmt.Sprintf("ts=%d cpu=%v load=%v memory=%v swap=%v net=%v diskio=%v uptime=%v disks=%v partial=%v",
+		s.TS, value(s.CPU), value(s.Load), value(s.Mem), value(s.Swap), value(s.Net),
+		value(s.DiskIO), value(s.Uptime), value(s.Disks), value(s.DisksPartial))
+}
+
+func value[T any](ptr *T) any {
+	if ptr == nil {
+		return nil
+	}
+	return *ptr
+}
+
+func TestS3_COL_1_S3_COL_3_S3_COL_4_CounterResetAndMissingAvailable(t *testing.T) {
+	c := clock.NewFake(time.Unix(100, 0))
+	tree := fstest.MapFS{
+		"proc/stat":    {Data: []byte("cpu 200 0 20 400 10 0 0 0\n")},
+		"proc/meminfo": {Data: []byte("MemTotal: 100 kB\nMemFree: 7 kB\nBuffers: 3 kB\nCached: 10 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\n")},
+		"proc/net/dev": {Data: []byte("eth0: 100 1 0 0 0 0 0 0 600 1\neth1: 99 1 0 0 0 0 0 0 200 1\n")},
+	}
+	r := NewCollector(tree, c, nil, nil)
+	r.Read(t.Context(), 100, false, Filters{})
+	tree["proc/stat"].Data = []byte("cpu 100 0 30 800 20 0 0 0\n")
+	tree["proc/net/dev"].Data = []byte("eth0: 4 2 0 0 0 0 0 0 800 2\neth1: 111 2 0 0 0 0 0 0 250 2\neth2: 500 2 0 0 0 0 0 0 500 2\n")
+	c.Advance(2 * time.Second)
+	got := r.Read(t.Context(), 102, false, Filters{})
+	if got.CPU != nil || got.Mem == nil || got.Mem.Used != 80*1024 || got.Net == nil || *got.Net != (Network{6, 25}) {
+		t.Fatal(sampleValues(got))
+	}
+}
+
+func TestS3_COL_7_MountFilterAndCap(t *testing.T) {
+	var input strings.Builder
+	fmt.Fprintf(&input, "9 1 1:1 / /%s rw - ext4 /dev/sda rw\n", strings.Repeat("a", 128))
+	for i := range 70 {
+		fmt.Fprintf(&input, "%d 1 8:%d / /mnt/%02d rw - ext4 /dev/sda rw\n", i+10, i, i)
+	}
+	input.WriteString("99 1 9:0 / /mnt/00 rw - ext4 /dev/sdb rw\n")
+	tree := fstest.MapFS{"proc/self/mountinfo": {Data: []byte(input.String())}}
+	got, partial, err := readMounts(tree, nil)
+	if err != nil || len(got) != 64 || got[0] != "/mnt/00" || got[1] != "/mnt/01" || got[63] != "/mnt/63" || !partial {
+		t.Fatalf("mounts = %v, %v, %v", got, partial, err)
+	}
+}
+
+func TestS3_COL_8_StatfsTimeoutAndFailure(t *testing.T) {
+	c := clock.NewFake(time.Unix(100, 0))
+	var input strings.Builder
+	for i := range 10 {
+		fmt.Fprintf(&input, "%d 1 8:%d / /hang/%02d rw - ext4 /dev/sda rw\n", i+10, i, i)
+	}
+	tree := fstest.MapFS{
+		"proc/self/mountinfo": {Data: []byte(input.String())},
+		"proc/uptime":         {Data: []byte("1000.25 0.25")},
+	}
+	block := make(chan struct{})
+	defer close(block)
+	started := make(chan string, 12)
+	r := NewCollector(tree, c, nil, statFunc(func(p string) (DiskStats, error) {
+		started <- p
+		<-block
+		return DiskStats{}, errors.New("hung mount")
+	}))
+	for i := range 3 {
+		result := make(chan Sample, 1)
+		go func() { result <- r.Read(t.Context(), 100+int64(i), true, Filters{}) }()
+		if i == 0 {
+			for range 4 {
+				select {
+				case <-started:
+				case <-time.After(time.Second):
+					t.Fatal("worker did not start")
+				}
+			}
+		}
+		deadline := time.After(time.Second)
+		for {
+			if c.WaitersIn(3*time.Second) != 0 {
+				c.Advance(3 * time.Second)
+			}
+			select {
+			case s := <-result:
+				if s.DisksPartial == nil || !*s.DisksPartial || s.Disks == nil || len(*s.Disks) != 0 || s.Uptime == nil || *s.Uptime != 1000 {
+					t.Fatalf("hung sample = %s", sampleValues(s))
+				}
+			case <-deadline:
+				t.Fatal("hung statfs stopped the sampler")
+			default:
+				time.Sleep(time.Millisecond)
+				continue
+			}
+			break
+		}
+	}
+	if len(started) != 0 {
+		t.Fatalf("started %d calls while four mounts were still blocked", len(started))
+	}
+
+	tree = fstest.MapFS{"proc/self/mountinfo": {Data: []byte("2 1 8:1 / /bad rw - ext4 /dev/sda rw\n3 1 8:2 / /good rw - ext4 /dev/sdb rw\n")}}
+	r = NewCollector(tree, c, nil, statFunc(func(p string) (DiskStats, error) {
+		if p == "/bad" {
+			return DiskStats{}, errors.New("unreadable")
+		}
+		return DiskStats{Blocks: 10, Free: 5, Available: 4, Fragment: 1024}, nil
+	}))
+	got := r.Read(t.Context(), 110, true, Filters{})
+	if got.Disks == nil || len(*got.Disks) != 1 || (*got.Disks)[0].Mount != "/good" ||
+		(*got.Disks)[0].InodesPct != nil || got.DisksPartial == nil || !*got.DisksPartial {
+		t.Fatal(sampleValues(got))
+	}
+}
+
+func TestS3_COL_9_CollectorFailuresAreThrottled(t *testing.T) {
+	tree := fstest.MapFS{"proc/uptime": {Data: []byte("123.45 234.00")}}
+	c := clock.NewFake(time.Unix(100, 0))
+	var log bytes.Buffer
+	r := NewCollector(tree, c, slog.New(slog.NewTextHandler(&log, nil)), nil)
+	last := r.Read(t.Context(), 100, false, Filters{})
+	c.Advance(59 * time.Minute)
+	r.Read(t.Context(), 3640, false, Filters{})
+	if got := strings.Count(log.String(), "collector=cpu"); got != 1 {
+		t.Fatalf("CPU logged %d times in an hour", got)
+	}
+	c.Advance(time.Minute)
+	r.Read(t.Context(), 3700, false, Filters{})
+	if got := strings.Count(log.String(), "collector=cpu"); got != 2 || last.CPU != nil || last.Uptime == nil || *last.Uptime != 123 {
+		t.Fatalf("failed sample = %s, CPU log count %d", sampleValues(last), got)
+	}
+}

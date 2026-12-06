@@ -1,0 +1,2 @@
+974 839 8:2 / / ro,nosuid,nodev,noatime - ext4 /dev/fixture rw
+1011 974 8:1 / /boot/firmware ro,nosuid,nodev,relatime - vfat /dev/fixture rw

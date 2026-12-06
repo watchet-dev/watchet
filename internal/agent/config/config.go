@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/watchet-dev/watchet/internal/proto"
 )
@@ -18,6 +19,7 @@ const DefaultDataDir = "/var/lib/watchet-agent"
 
 type Config struct {
 	Socket, Token, DataDir, CAFile string
+	Buffer                         time.Duration
 }
 
 var tokenPattern = regexp.MustCompile("^wta_[A-Za-z0-9_-]{43}$")
@@ -74,6 +76,14 @@ func Parse(args []string, getenv func(string) string) (Config, error) {
 	}
 	if c.DataDir == "" {
 		c.DataDir = DefaultDataDir
+	}
+	c.Buffer = time.Hour
+	if raw := getenv("WATCHET_AGENT_BUFFER"); raw != "" {
+		buffer, err := time.ParseDuration(raw)
+		if err != nil || buffer < 10*time.Minute || buffer > 6*time.Hour {
+			return Config{}, errors.New("invalid WATCHET_AGENT_BUFFER")
+		}
+		c.Buffer = buffer
 	}
 	return c, nil
 }

@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -96,7 +98,7 @@ func New(t *testing.T, opts ...Option) *Hub {
 	}))
 	t.Cleanup(func() {
 		h.server.Close()
-		h.stop()
+		h.stop(true)
 	})
 	h.env["WATCHET_PUBLIC_URL"] = h.URL()
 	h.env["WATCHET_DATA_DIR"] = h.dir
@@ -129,27 +131,30 @@ func (h *Hub) start() {
 	}
 }
 
-func (h *Hub) stop() {
+func (h *Hub) stop(advanceClock bool) {
 	h.t.Helper()
 	if h.app == nil {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(h.t.Context()), 5*time.Second)
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		ticker := clock.Real().NewTicker(20 * time.Millisecond)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C():
-				h.clock.Advance(250 * time.Millisecond)
+	defer cancel()
+	if advanceClock {
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			ticker := clock.Real().NewTicker(20 * time.Millisecond)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C():
+					h.clock.Advance(250 * time.Millisecond)
+				}
 			}
-		}
-	}()
-	defer func() { cancel(); <-done }()
+		}()
+		defer func() { cancel(); <-done }()
+	}
 	if err := h.app.StopInProcess(ctx); err != nil {
 		h.t.Error(err)
 	}
@@ -158,10 +163,51 @@ func (h *Hub) stop() {
 
 // Restart restarts the hub against the same data and fake clock.
 func (h *Hub) Restart() {
+	h.RestartAfter(0)
+}
+
+// RestartAfter advances the fake clock while the hub is stopped.
+func (h *Hub) RestartAfter(downtime time.Duration) {
 	h.t.Helper()
 	h.appMu.Lock()
 	defer h.appMu.Unlock()
-	h.stop()
+	h.stop(false)
+	h.clock.Advance(downtime)
+	h.start()
+}
+
+// RestartFromWAL restores the database and WAL at a writer boundary before
+// shutting down the old services. The fresh app opens the pre-shutdown image.
+func (h *Hub) RestartFromWAL() {
+	h.t.Helper()
+	h.appMu.Lock()
+	defer h.appMu.Unlock()
+	path := filepath.Join(h.dir, "watchet.db")
+	var main, wal []byte
+	ctx := h.t.Context()
+	if err := h.app.DB.Write(ctx, func(*db.Tx) error {
+		var err error
+		main, err = os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		wal, err = os.ReadFile(path + "-wal")
+		return err
+	}); err != nil {
+		h.t.Fatal(err)
+	}
+	if len(wal) <= 32 {
+		h.t.Fatal("crash fixture requires a WAL with committed frames")
+	}
+	if err := h.app.DB.Close(ctx); err != nil {
+		h.t.Fatal(err)
+	}
+	h.stop(false)
+	for file, content := range map[string][]byte{path: main, path + "-wal": wal} {
+		if err := os.WriteFile(file, content, 0o600); err != nil {
+			h.t.Fatal(err)
+		}
+	}
 	h.start()
 }
 
@@ -341,4 +387,22 @@ func (h *Hub) RunJob(name string) error {
 	h.appMu.RLock()
 	defer h.appMu.RUnlock()
 	return h.app.Jobs.RunNow(h.t.Context(), name)
+}
+
+// AwaitHourlyMetrics prepares a manually triggered hourly job by allowing the
+// minute rollup to catch up through the end of the preceding hour.
+func (h *Hub) AwaitHourlyMetrics(t *testing.T) {
+	t.Helper()
+	hour := h.clock.Now().Truncate(time.Hour)
+	if delay := hour.Add(2 * time.Minute).Sub(h.clock.Now()); delay > 0 {
+		h.clock.Advance(delay)
+	}
+	want := hour.Add(-time.Minute).Unix()
+	timeout := time.Now().Add(3 * time.Second)
+	for h.Read(t, `SELECT minute_done FROM metrics_state`)[0]["minute_done"].(int64) < want {
+		if time.Now().After(timeout) {
+			t.Fatal("metrics rollup did not finish the previous hour")
+		}
+		time.Sleep(time.Millisecond)
+	}
 }

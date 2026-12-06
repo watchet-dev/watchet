@@ -1,6 +1,6 @@
 name: CI
-# Only what the reference Pi cannot run: the unit tests with -race (the Pi's 39-bit address space rules it out),
-# plus fuzzing. Everything else runs locally with `make verify RACE=0` before a push (S0-CI-1).
+# Run with -race because the reference Pi has a 39-bit address space. Include the tagged results needed by trace.
+# The full verification suite runs locally with `make verify RACE=0` before a push (S0-CI-1).
 # Off until the MVP (owner, 2026-11-25): it runs only when started by hand. To turn it back on, restore
 #   push: {branches: [main]}, pull_request: {branches: [main]}, schedule: [{cron: '30 1 * * *'}]
 on:
@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
         with:
           go-version: '1.27.4'
-      - run: make test trace
+      - run: make agents test test-hostproc itest memtest acceptance-stage3 trace REQUIRE_STORAGE=0
   fuzz:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest

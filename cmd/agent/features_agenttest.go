@@ -5,13 +5,19 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"io/fs"
 	"os"
+	"sync/atomic"
 	"time"
 
 	agentcmd "github.com/watchet-dev/watchet/internal/agent/cmd"
 	"github.com/watchet-dev/watchet/internal/agent/conn"
+	"github.com/watchet-dev/watchet/internal/agent/docker"
+	"github.com/watchet-dev/watchet/internal/agent/enroll"
+	"github.com/watchet-dev/watchet/internal/agent/metrics"
 	"github.com/watchet-dev/watchet/internal/agent/module"
 	"github.com/watchet-dev/watchet/internal/agent/spool"
+	"github.com/watchet-dev/watchet/internal/clock"
 )
 
 func registerFeatures(client *conn.Client, registry *agentcmd.Registry) error {
@@ -60,4 +66,54 @@ func once(ctx context.Context, raw json.RawMessage, _ func(any)) (any, error) {
 	}
 	<-ctx.Done()
 	return nil, ctx.Err()
+}
+
+func metricsSources(c clock.Clock) (metrics.Source, metrics.DockerSource) {
+	root := os.DirFS("/")
+	if path := os.Getenv("WATCHET_TEST_METRICS_ROOT"); path != "" {
+		root = os.DirFS(path)
+	}
+	containers := docker.New(root, os.Getenv("WATCHET_TEST_DOCKER_SOCKET"), c, nil)
+	path := os.Getenv("WATCHET_TEST_STATFS")
+	if path == "" {
+		return metrics.NewCollector(root, c, nil, nil), containers
+	}
+	source := &testMetricsSource{path: path}
+	source.collector = metrics.NewCollector(root, c, nil, source)
+	return source, containers
+}
+
+type testMetricsSource struct {
+	path      string
+	collector *metrics.Collector
+	mounts    atomic.Pointer[map[string]metrics.DiskStats]
+}
+
+func (s *testMetricsSource) Read(ctx context.Context, ts int64, disks bool, filters metrics.Filters) metrics.Sample {
+	if disks {
+		var mounts map[string]metrics.DiskStats
+		if raw, err := os.ReadFile(s.path); err == nil {
+			if json.Unmarshal(raw, &mounts) != nil {
+				mounts = nil
+			}
+		}
+		s.mounts.Store(&mounts)
+	}
+	return s.collector.Read(ctx, ts, disks, filters)
+}
+
+func (s *testMetricsSource) StatFS(mount string) (metrics.DiskStats, error) {
+	if mounts := s.mounts.Load(); mounts != nil {
+		if stat, ok := (*mounts)[mount]; ok {
+			return stat, nil
+		}
+	}
+	return metrics.DiskStats{}, fs.ErrNotExist
+}
+
+func runEnrollment(ctx context.Context, hub, code, dir string) error {
+	if dir != enroll.DefaultDir && os.Getenv("WATCHET_TEST_ENROLL") == "1" {
+		return enroll.RunFixture(ctx, hub, code, dir)
+	}
+	return enroll.Run(ctx, hub, code, dir)
 }

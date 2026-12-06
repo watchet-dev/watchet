@@ -26,7 +26,12 @@ func OnPing(fn func() bool) Option { return func(a *Agent) { a.ping = fn } }
 
 func New(t *testing.T, client *http.Client, origin, token string, opts ...Option) *Agent {
 	t.Helper()
-	a := &Agent{url: "wss://" + strings.TrimPrefix(origin, "https://") + "/api/watchet/agent/ws", token: token, client: client}
+	scheme, host, _ := strings.Cut(origin, "://")
+	wsScheme := "ws"
+	if scheme == "https" {
+		wsScheme = "wss"
+	}
+	a := &Agent{url: wsScheme + "://" + host + "/api/watchet/agent/ws", token: token, client: client}
 	for _, opt := range opts {
 		opt(a)
 	}
@@ -75,3 +80,6 @@ func (a *Agent) Receive(ctx context.Context) (proto.Envelope, error) {
 	}
 	return proto.Decode(raw)
 }
+
+// CloseCode returns the WebSocket status from a fixture connection error.
+func CloseCode(err error) int { return int(websocket.CloseStatus(err)) }

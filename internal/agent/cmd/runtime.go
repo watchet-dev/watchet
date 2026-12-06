@@ -77,6 +77,14 @@ func (s sender) Live(typ string, data any) error {
 	return s.client.Send(s.ctx, e)
 }
 
+func (s sender) Request(ctx context.Context, typ string, data any) error {
+	return s.client.Request(ctx, typ, data)
+}
+
+func (s sender) WaitOnline(ctx context.Context) (uint64, error) {
+	return s.client.WaitOnline(ctx)
+}
+
 func (s sender) Durable(typ string, data any) error {
 	if typ != "report" {
 		if _, known := proto.DirectionOf(typ); known {

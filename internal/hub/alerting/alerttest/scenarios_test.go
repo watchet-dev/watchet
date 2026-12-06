@@ -193,6 +193,7 @@ func TestS1_A6_Purge(t *testing.T) {
 	// The baseline is read before the clock moves: a scheduled maintenance run may purge right after Advance.
 	auditBefore := n(t, h, "audit_log WHERE workspace_id = ?", s.W.ID)
 	h.Clock().Advance(time.Duration(purgeAt-h.Clock().Now().UnixMilli())*time.Millisecond + time.Hour)
+	h.AwaitHourlyMetrics(t)
 	runJob(t, h, "maintenance_hourly")
 	for _, table := range []string{"notification_channels", "alert_rules", "incidents", "notifications_log", "workspace_members", "invites"} {
 		if got := n(t, h, table+" WHERE workspace_id = ?", s.W.ID); got != 0 {
@@ -212,6 +213,7 @@ func TestS1_A6_Purge(t *testing.T) {
 	if res.Status() != http.StatusConflict || res.Code() != "purge_due" {
 		t.Fatalf("restore after purge: %d %s", res.Status(), res.Code())
 	}
+	h.AwaitHourlyMetrics(t)
 	runJob(t, h, "maintenance_hourly")
 	if n(t, h, "audit_log WHERE action = 'workspace.purged'") != 1 {
 		t.Fatal("a second run purged again")

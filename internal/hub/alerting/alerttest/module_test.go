@@ -39,6 +39,9 @@ func TestS1_WIRE_1_EngineAndMaintenanceAreWiredIntoTheApp(t *testing.T) {
 		t.Fatalf("resolved incidents = %d", n)
 	}
 	for _, job := range []string{"alerting_remind", "alerting_hub_health", "maintenance_hourly"} {
+		if job == "maintenance_hourly" {
+			h.AwaitHourlyMetrics(t)
+		}
 		if err := h.RunJob(job); err != nil {
 			t.Errorf("job %s: %v", job, err)
 		}

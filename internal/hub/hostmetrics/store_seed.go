@@ -1,0 +1,82 @@
+//go:build storagetest || seedmetrics
+
+package hostmetrics
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/watchet-dev/watchet/internal/hub/db"
+)
+
+const SeedServerCount = 10
+
+// SeedRetention creates ten synthetic servers and fills each tier at the
+// default retention, ending at the given minute and hour watermarks.
+func SeedRetention(ctx context.Context, d *db.DB, workspace string, now time.Time, progress func(string)) error {
+	minuteEnd := now.UTC().Add(-2 * time.Minute).Truncate(time.Minute).Unix()
+	hourEnd := now.UTC().Truncate(time.Hour).Add(-time.Hour)
+	return d.WriteLow(ctx, func(tx *db.Tx) error {
+		for server := range SeedServerCount {
+			scope := serverScope{workspace: workspace, id: fmt.Sprintf("seedmetrics%015d", server)}
+			progress(scope.id)
+			if _, err := tx.ExecContext(ctx, `INSERT INTO servers(id,workspace_id,name,created,updated) VALUES(?,?,?,?,?)`,
+				scope.id, workspace, fmt.Sprintf("Metrics fixture %02d", server+1), now.UnixMilli(), now.UnixMilli()); err != nil {
+				return err
+			}
+			if err := seedServerMetrics(ctx, tx, scope, now.Unix(), minuteEnd+60, hourEnd.Unix()+3600); err != nil {
+				return err
+			}
+		}
+		state, err := readState(ctx, tx)
+		if err != nil {
+			return err
+		}
+		state.minuteDone = max(state.minuteDone, minuteEnd)
+		if err := saveState(ctx, tx, state); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO maintenance_state(task,watermark_ms) VALUES ('metrics',?)
+ ON CONFLICT(task) DO UPDATE SET watermark_ms=max(watermark_ms,excluded.watermark_ms)`, hourEnd.UnixMilli())
+		return err
+	})
+}
+
+func seedServerMetrics(ctx context.Context, tx *db.Tx, scope serverScope, rawEnd, minuteEnd, hourEnd int64) error {
+	sample := metricRow{
+		cpu: seedPtr(21.25), cpuMax: seedPtr(46.5), load1: seedPtr(1.54), load5: seedPtr(1.23), load15: seedPtr(0.77),
+		memUsed: seedPtr(int64(2158248752)), memUsedMax: seedPtr(int64(2983129008)), memTotal: seedPtr(int64(8589934592)),
+		memCached: seedPtr(int64(1362115123)), swapUsed: seedPtr(int64(20848123)), swapTotal: seedPtr(int64(1073741824)),
+		netRX: seedPtr(30899.76), netTX: seedPtr(9238.2), diskRead: seedPtr(9328.3), diskWrite: seedPtr(28310.1), uptime: seedPtr(int64(143298)),
+	}
+	for ts := rawEnd - 24*3600; ts < rawEnd; ts += 10 {
+		sample.ts = ts
+		if _, err := putMetric(ctx, tx, scope, raw, sample); err != nil {
+			return err
+		}
+	}
+	for _, tier := range []struct {
+		res                 resolution
+		step, count, n, end int64
+	}{{minute, 60, 7 * 24 * 60, 6, minuteEnd}, {hour, 3600, 365 * 24, 360, hourEnd}} {
+		for ts := tier.end - tier.count*tier.step; ts < tier.end; ts += tier.step {
+			sample.ts, sample.n = ts, tier.n
+			if _, err := putMetric(ctx, tx, scope, tier.res, sample); err != nil {
+				return err
+			}
+			for _, mount := range []string{"/", "/data"} {
+				row := diskRow{
+					ts: ts, mount: mount, usedSum: 30351988736 * tier.n, availSum: 69077835264 * tier.n,
+					totalMax: 100000000000, pctMax: 32.14, inodesPctMax: seedPtr(8.1), n: tier.n,
+				}
+				if err := putDisk(ctx, tx, scope, tier.res, row); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func seedPtr[T any](value T) *T { return &value }

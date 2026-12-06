@@ -1,0 +1,174 @@
+package hostmetrics
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/watchet-dev/watchet/internal/hub/alerting"
+	"github.com/watchet-dev/watchet/internal/hub/db"
+)
+
+type (
+	thresholdKey    struct{ kind, detail string }
+	thresholdStreak struct {
+		since, last     int64
+		threshold       float64
+		duration, below int
+		open            bool
+	}
+)
+type streakAction int
+
+const (
+	noAction streakAction = iota
+	openAction
+	resolveAction
+)
+
+func (s *thresholdStreak) observe(ts int64, value, threshold, resolve float64, duration, interval int) streakAction {
+	if s.threshold != threshold || s.duration != duration {
+		*s = thresholdStreak{threshold: threshold, duration: duration, open: s.open}
+	}
+	if value > resolve {
+		s.below = 0
+	}
+	if value > threshold {
+		if s.since == 0 || ts-s.last > int64(2*interval) {
+			s.since = ts
+		}
+		s.last = ts
+		if !s.open && ts-s.since >= int64(duration) {
+			s.open = true
+			return openAction
+		}
+		return noAction
+	}
+	s.since, s.last = 0, ts
+	if s.open && value <= resolve {
+		s.below++
+		if s.below == 2 {
+			s.open, s.below = false, 0
+			return resolveAction
+		}
+	}
+	return noAction
+}
+
+func (s *Service) evaluateThresholds(ctx context.Context, tx *db.Tx, scope serverScope, cfg serverConfig,
+	e *evaluation, obs sample, cores int, rules map[string]alerting.RuleView,
+) error {
+	// Apply rule changes even when the collector has no value for the kind.
+	for key, streak := range e.thresholds {
+		rule := rules[key.kind]
+		if rule.Enabled {
+			threshold := effectiveThreshold(key.kind, rule.Threshold, cores)
+			if threshold != streak.threshold || rule.DurationS != streak.duration {
+				e.thresholds[key] = thresholdStreak{threshold: threshold, duration: rule.DurationS, open: streak.open}
+			}
+			continue
+		}
+		if streak.open {
+			if err := s.applyAlert(ctx, tx, scope, key, resolveAction, "rule disabled", 0); err != nil {
+				return err
+			}
+		}
+		delete(e.thresholds, key)
+	}
+	for _, value := range []struct {
+		kind  string
+		value *float64
+	}{
+		{"cpu", obs.cpu},
+		{"mem", pctOf(obs.memUsed, obs.memTotal)},
+		{"swap", pctOf(obs.swapUsed, obs.swapTotal)},
+		{"load", obs.load1},
+	} {
+		if err := s.evaluateThreshold(ctx, tx, scope, e, thresholdKey{kind: value.kind}, rules[value.kind], obs.ts, value.value, cfg.sampleInterval, cores); err != nil {
+			return err
+		}
+	}
+	seen := make(map[string]bool, len(obs.disks))
+	for _, disk := range obs.disks {
+		seen[disk.Mount] = true
+		value := disk.pct()
+		if err := s.evaluateThreshold(ctx, tx, scope, e, thresholdKey{"disk", disk.Mount}, rules["disk"], obs.ts, &value, max(cfg.diskInterval, cfg.sampleInterval), cores); err != nil {
+			return err
+		}
+	}
+	if obs.disks != nil && !obs.partial {
+		for key, streak := range e.thresholds {
+			if key.kind != "disk" || seen[key.detail] {
+				continue
+			}
+			if streak.open {
+				if err := s.applyAlert(ctx, tx, scope, key, resolveAction, "mount gone", 0); err != nil {
+					return err
+				}
+			}
+			delete(e.thresholds, key)
+		}
+	}
+	return nil
+}
+
+func (s *Service) evaluateThreshold(ctx context.Context, tx *db.Tx, scope serverScope, e *evaluation, key thresholdKey,
+	rule alerting.RuleView, ts int64, value *float64, interval, cores int,
+) error {
+	if !rule.Enabled {
+		return nil
+	}
+	if rule.Threshold <= 0 || key.kind != "load" && rule.Threshold > 100 {
+		s.warnHourly("rule "+rule.ID, "invalid server metric threshold", tx.Now())
+		return nil
+	}
+	if value == nil {
+		return nil
+	}
+	threshold := effectiveThreshold(key.kind, rule.Threshold, cores)
+	resolve := max(0, threshold-5)
+	if key.kind == "load" {
+		resolve = threshold
+	}
+	streak := e.thresholds[key]
+	action := streak.observe(ts, *value, threshold, resolve, rule.DurationS, interval)
+	e.thresholds[key] = streak
+	switch action {
+	case resolveAction:
+		return s.applyAlert(ctx, tx, scope, key, action, "back to normal", *value)
+	case openAction:
+		return s.applyAlert(ctx, tx, scope, key, action, thresholdReason(key, *value, threshold, rule, cores), *value)
+	}
+	return nil
+}
+
+func effectiveThreshold(kind string, threshold float64, cores int) float64 {
+	if kind == "load" {
+		return threshold * float64(cores)
+	}
+	return threshold
+}
+
+func pctOf(used, total *int64) *float64 {
+	if used == nil || total == nil || *total == 0 {
+		return nil
+	}
+	value := 100 * float64(*used) / float64(*total)
+	return &value
+}
+
+func thresholdReason(key thresholdKey, value, threshold float64, rule alerting.RuleView, cores int) string {
+	duration := fmt.Sprintf("%d s", rule.DurationS)
+	if rule.DurationS >= 60 {
+		duration = fmt.Sprintf("%d min", rule.DurationS/60)
+	}
+	pctLimit := strings.TrimSuffix(fmt.Sprintf("%.1f", threshold), ".0")
+	switch key.kind {
+	case "load":
+		return fmt.Sprintf("load %.1f for %s (threshold %.1f = %.1f × %d cores)", value, duration, threshold, rule.Threshold, cores)
+	case "disk":
+		return fmt.Sprintf("%s at %.1f%% (threshold %s%%)", key.detail, value, pctLimit)
+	}
+	label := map[string]string{"cpu": "CPU", "mem": "memory", "swap": "swap"}[key.kind]
+	return fmt.Sprintf("%s %.1f%% for %s (threshold %s%%)", label, value, duration, pctLimit)
+}

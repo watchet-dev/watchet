@@ -303,12 +303,21 @@ func TestS1_DB_11_S1_A16_CommandResultRedactsEscapedCredential(t *testing.T) {
 
 func TestS1_CMD_9_MaintenancePrune(t *testing.T) {
 	h, _, token := hub(t, nil)
+	h.AwaitHourlyMetrics(t)
+	now := h.Clock().Now().UnixMilli()
 	for i, state := range []string{"pending", "sent", "acked", "done", "failed", "outcome_unknown"} {
-		var finished any
+		var sent, acked, finished any
+		if state == "sent" || state == "acked" {
+			sent = now
+		}
+		if state == "acked" {
+			acked = now
+		}
 		if i >= 3 {
 			finished = h.Clock().Now().AddDate(0, 0, -31).UnixMilli()
 		}
-		h.Exec(t, "INSERT INTO agent_commands(id,server_id,name,state,timeout_s,created,finished_ms) VALUES (?,?,'agent.info',?,30,1,?)", db.NewID(h.Clock()), token.ServerID, state, finished)
+		h.Exec(t, "INSERT INTO agent_commands(id,server_id,name,state,timeout_s,created,sent_ms,acked_ms,finished_ms) VALUES (?,?,'agent.info',?,30,?,?,?,?)",
+			db.NewID(h.Clock()), token.ServerID, state, now, sent, acked, finished)
 	}
 	if err := h.RunJob("maintenance_hourly"); err != nil {
 		t.Fatal(err)
