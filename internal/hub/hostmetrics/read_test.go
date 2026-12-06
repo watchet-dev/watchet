@@ -70,9 +70,12 @@ func TestS3_API_3_S3_API_6_S3_API_8_S3_API_10_LatestAndLaggedSeries(t *testing.T
 		series.TSMS[2] != (first+240)*1000 || series.Series["cpu"][1] != nil {
 		t.Fatal(series, err)
 	}
-	sparks, err := s.Sparklines(ctx, scope.workspace, []string{scope.id}, 60)
-	if err != nil || len(sparks[scope.id].TSMS) != 2 {
+	sparks, err := s.Sparklines(ctx, scope.workspace, []string{scope.id, scope.id}, 60)
+	if err != nil || len(sparks) != 1 || len(sparks[scope.id].TSMS) != 2 {
 		t.Fatal(sparks, err)
+	}
+	if _, err := s.Sparklines(ctx, scope.workspace, []string{scope.id, "missing"}, 60); !errors.Is(err, db.ErrNotFound) {
+		t.Fatal("an unknown id among known ones must be not found:", err)
 	}
 }
 

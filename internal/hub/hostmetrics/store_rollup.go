@@ -32,26 +32,34 @@ func firstRawStamp(ctx context.Context, q db.Querier, scopes []serverScope, from
 
 const minuteRangeSQL = `SELECT ts-ts%60,count(*) FROM metrics_raw WHERE server_id=? AND ts>=? AND ts<? GROUP BY ts/60`
 
-func countRawMinutes(ctx context.Context, tx *db.Tx, scopes []serverScope, from int64, counts []int) error {
+// countRawMinutes counts raw rows per minute in windows of 1, 2, 4… minutes and stops once the
+// counted rows exceed maxRangeRows, so a dense catch-up does not count all 60 minutes in every
+// transaction (S3-ROL-3). It returns the number of minutes counted.
+func countRawMinutes(ctx context.Context, tx *db.Tx, scopes []serverScope, from int64, counts []int) (int, error) {
 	type volume struct {
 		minute int64
 		count  int
 	}
-	to := from + 60*int64(len(counts))
-	for _, scope := range scopes {
-		rows, err := readRows(ctx, tx, minuteRangeSQL, func(r *sql.Rows) (volume, error) {
-			var v volume
-			err := r.Scan(&v.minute, &v.count)
-			return v, err
-		}, scope.id, from, to)
-		if err != nil {
-			return err
+	var done, total int
+	for size := 1; done < len(counts) && total <= maxRangeRows; size *= 2 {
+		end := min(len(counts), done+size)
+		for _, scope := range scopes {
+			rows, err := readRows(ctx, tx, minuteRangeSQL, func(r *sql.Rows) (volume, error) {
+				var v volume
+				err := r.Scan(&v.minute, &v.count)
+				return v, err
+			}, scope.id, from+60*int64(done), from+60*int64(end))
+			if err != nil {
+				return 0, err
+			}
+			for _, v := range rows {
+				counts[(v.minute-from)/60] += v.count
+				total += v.count
+			}
 		}
-		for _, v := range rows {
-			counts[(v.minute-from)/60] += v.count
-		}
+		done = end
 	}
-	return nil
+	return done, nil
 }
 
 const minuteRollupSQL = `INSERT OR REPLACE INTO metrics_1m (server_id,` + rollupFields + `)

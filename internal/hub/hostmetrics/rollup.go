@@ -102,10 +102,11 @@ func advanceMinutes(ctx context.Context, tx *db.Tx) (bool, error) {
 	}
 
 	counts := make([]int, min(60, (eligible-from)/60+1))
-	if err := countRawMinutes(ctx, tx, scopes, from, counts); err != nil {
+	counted, err := countRawMinutes(ctx, tx, scopes, from, counts)
+	if err != nil {
 		return false, err
 	}
-	to := from + 60*int64(rangeLength(counts))
+	to := from + 60*int64(rangeLength(counts[:counted]))
 	for _, scope := range scopes {
 		if err := rollupMinutes(ctx, tx, scope, from, to); err != nil {
 			return false, err
@@ -115,10 +116,13 @@ func advanceMinutes(ctx context.Context, tx *db.Tx) (bool, error) {
 	return true, saveState(ctx, tx, state)
 }
 
+// maxRangeRows caps the raw rows of one minute range; a single denser minute is processed whole.
+const maxRangeRows = 20000
+
 func rangeLength(counts []int) int {
 	var total int
 	for i, n := range counts {
-		if i > 0 && total+n > 20000 {
+		if i > 0 && total+n > maxRangeRows {
 			return i
 		}
 		total += n

@@ -235,7 +235,7 @@ func checkRangePlans(t *testing.T, q db.Querier, id string, from int64) {
 		{minuteRollupSQL, []any{id, from, to, id, "one"}},
 		{hourRollupSQL, []any{id, from, id, from, to, id, "one"}},
 		{diskHourRollupSQL, []any{from, id, from, to, id, "one"}},
-		{sparkSQL, []any{id, from, to, id, "one"}},
+		{sparkSQL, []any{"one", `["` + id + `"]`, from, to}},
 	} {
 		assertRangePlan(t, q, test.query, test.args...)
 	}

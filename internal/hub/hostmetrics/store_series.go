@@ -3,6 +3,7 @@ package hostmetrics
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"strings"
 
 	"github.com/watchet-dev/watchet/internal/hub/db"
@@ -82,12 +83,41 @@ type sparkPoint struct {
 	cpu *float64
 }
 
-const sparkSQL = `SELECT ts,cpu FROM metrics_1m` + bucketWhere + ` ORDER BY ts`
+const sparkOwnedSQL = `SELECT count(*) FROM servers WHERE workspace_id=? AND id IN (SELECT value FROM json_each(?))`
 
-func readSparkline(ctx context.Context, q db.Querier, scope serverScope, from, to int64) ([]sparkPoint, error) {
-	return readRows(ctx, q, sparkSQL, func(rs *sql.Rows) (sparkPoint, error) {
-		var p sparkPoint
-		err := rs.Scan(&p.ts, &p.cpu)
+const sparkSQL = `SELECT server_id,ts,cpu FROM metrics_1m
+ WHERE server_id IN (SELECT id FROM servers WHERE workspace_id=? AND id IN (SELECT value FROM json_each(?)))
+ AND ts>=? AND ts<? ORDER BY server_id,ts`
+
+// readSparklines returns the minute CPU averages of distinct server ids in one query, or db.ErrNotFound
+// when any id is not a server of the workspace (S3-API-2).
+func readSparklines(ctx context.Context, q db.Querier, workspace string, ids []string, from, to int64) (map[string][]sparkPoint, error) {
+	list, err := json.Marshal(ids)
+	if err != nil {
+		return nil, err
+	}
+	var owned int
+	if err := q.QueryRowContext(ctx, sparkOwnedSQL, workspace, string(list)).Scan(&owned); err != nil {
+		return nil, err
+	}
+	if owned != len(ids) {
+		return nil, db.ErrNotFound
+	}
+	type point struct {
+		id string
+		sparkPoint
+	}
+	rows, err := readRows(ctx, q, sparkSQL, func(rs *sql.Rows) (point, error) {
+		var p point
+		err := rs.Scan(&p.id, &p.ts, &p.cpu)
 		return p, err
-	}, scope.id, from, to, scope.id, scope.workspace)
+	}, workspace, string(list), from, to)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string][]sparkPoint, len(ids))
+	for _, p := range rows {
+		out[p.id] = append(out[p.id], p.sparkPoint)
+	}
+	return out, nil
 }

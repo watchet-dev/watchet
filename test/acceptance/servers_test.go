@@ -51,6 +51,10 @@ func TestS3_A3_DiskHysteresis(t *testing.T) {
 	}
 	a.bot.quiet(t, time.Second)
 	fixture.disk(t, 84)
+	a.awaitDisk(t, path, agent, 84)
+	if got := a.findIncidents(t, path, "disk", "/", "open"); len(got) != 1 {
+		t.Fatalf("disk resolved on the first 84%% sample: %+v", got)
+	}
 	a.awaitIncident(t, path, agent, "disk", "/", "resolved", "", 32*time.Second)
 	a.bot.await(t, 5*time.Second)
 }

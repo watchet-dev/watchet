@@ -3,6 +3,7 @@ package hostmetrics
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"testing"
 	"time"
@@ -37,6 +38,45 @@ func TestS3_ROL_3_OneDenseMinute(t *testing.T) {
 		if got := rangeLength(test.counts); got != test.want {
 			t.Errorf("counts %v: got %d want %d", test.counts, got, test.want)
 		}
+	}
+}
+
+func TestS3_ROL_3_CountStopsAfterRowLimit(t *testing.T) {
+	t.Parallel()
+	d := storeDB(t)
+	scopes := make([]serverScope, 400)
+	err := d.Write(t.Context(), func(tx *db.Tx) error {
+		for i := range scopes {
+			scopes[i] = serverScope{"one", fmt.Sprintf("s%03d", i)}
+			if err := addStoreServer(tx.Context(), tx, scopes[i]); err != nil {
+				return err
+			}
+		}
+		// Every server fills minute 6000 (24 000 rows); one row sits 59 minutes later.
+		if _, err := tx.ExecContext(tx.Context(), `WITH RECURSIVE s(n) AS (SELECT 0 UNION ALL SELECT n+1 FROM s WHERE n<59)
+			INSERT INTO metrics_raw (server_id, ts) SELECT servers.id, 6000+s.n FROM servers, s`); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(tx.Context(), `INSERT INTO metrics_raw (server_id, ts) VALUES ('s000', 6000+59*60)`); err != nil {
+			return err
+		}
+		for _, test := range []struct {
+			from    int64
+			counted int
+		}{{6000, 1}, {6060, 60}} {
+			counts := make([]int, 60)
+			counted, err := countRawMinutes(tx.Context(), tx, scopes, test.from, counts)
+			if err != nil {
+				return err
+			}
+			if counted != test.counted || rangeLength(counts[:counted]) != test.counted {
+				t.Errorf("from %d: counted %d minutes, counts %v", test.from, counted, counts)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 

@@ -230,20 +230,17 @@ func (s *Service) Sparklines(ctx context.Context, workspace string, ids []string
 	if err != nil {
 		return nil, err
 	}
+	if slices.Contains(ids, "") {
+		return nil, ErrQuery
+	}
+	ids = slices.Compact(slices.Sorted(slices.Values(ids)))
+	lines, err := readSparklines(ctx, s.db.Reader(), workspace, ids, from, to)
+	if err != nil {
+		return nil, err
+	}
 	out := make(map[string]Sparkline, len(ids))
-	q := s.db.Reader()
 	for _, id := range ids {
-		if id == "" {
-			return nil, ErrQuery
-		}
-		scope := serverScope{workspace: workspace, id: id}
-		if _, err := readServer(ctx, q, scope); err != nil {
-			return nil, err
-		}
-		rows, err := readSparkline(ctx, q, scope, from, to)
-		if err != nil {
-			return nil, err
-		}
+		rows := lines[id]
 		line := Sparkline{TSMS: make([]int64, 0, len(rows)), CPU: make([]*float64, 0, len(rows))}
 		for _, row := range rows {
 			line.TSMS = append(line.TSMS, row.ts*1000)
