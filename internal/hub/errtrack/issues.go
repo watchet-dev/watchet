@@ -28,8 +28,8 @@ type preparedEvent struct {
 	data        []byte
 }
 
-func (s *Service) prepare(payload []byte, auth authenticatedProject, client netip.Addr) (preparedEvent, error) {
-	e := normalize(payload, auth.received, auth.project.keepExtra)
+func (s *Service) prepare(payload []byte, fallbackID string, auth authenticatedProject, client netip.Addr) (preparedEvent, error) {
+	e := normalize(payload, fallbackID, auth.received, auth.project.keepExtra)
 	p := preparedEvent{event: e}
 	if user := e.User; user != nil && (user.ID != "" || user.Email != "" || eventIP(user.IP, client).IsValid()) {
 		if s.keys == nil {

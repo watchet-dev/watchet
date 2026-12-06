@@ -350,12 +350,12 @@ func (s *Service) ingest(w http.ResponseWriter, r *http.Request, endpoint string
 	bounded := http.MaxBytesReader(w, decoded, decodedLimit)
 	var events []preparedEvent
 	var prepareErr error
-	prepare := func(data []byte) string {
+	prepare := func(data []byte, fallbackID string) string {
 		if prepareErr != nil {
 			return ""
 		}
 		var event preparedEvent
-		event, prepareErr = s.prepare(data, auth, httpx.ClientIP(r.Context()))
+		event, prepareErr = s.prepare(data, fallbackID, auth, httpx.ClientIP(r.Context()))
 		if prepareErr != nil {
 			return ""
 		}

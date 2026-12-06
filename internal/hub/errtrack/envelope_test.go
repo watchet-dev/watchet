@@ -49,7 +49,7 @@ func TestS4_ENV_1_S4_ENV_2_S4_ENV_3_S4_ENV_4_S4_ENV_5_EnvelopeItems(t *testing.T
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var got int64
-			result, err := parseEnvelope(strings.NewReader(tc.body), func() bool { return true }, func(b []byte) string {
+			result, err := parseEnvelope(strings.NewReader(tc.body), func() bool { return true }, func(b []byte, _ string) string {
 				got++
 				return payloadID(b)
 			})
@@ -59,7 +59,7 @@ func TestS4_ENV_1_S4_ENV_2_S4_ENV_3_S4_ENV_4_S4_ENV_5_EnvelopeItems(t *testing.T
 		})
 	}
 	for _, kind := range strings.Fields("session sessions client_report transaction span profile profile_chunk replay_event replay_recording check_in statsd metric_buckets attachment user_report feedback another") {
-		res, err := parseEnvelope(strings.NewReader("{}\n"+item(kind, "not JSON", true)), func() bool { return true }, func([]byte) string {
+		res, err := parseEnvelope(strings.NewReader("{}\n"+item(kind, "not JSON", true)), func() bool { return true }, func([]byte, string) string {
 			t.Fatalf("%s was passed to event parser", kind)
 			return ""
 		})
@@ -76,7 +76,7 @@ func TestS4_2_OversizeItemsStream(t *testing.T) {
 		data := "{}\n" + strings.Repeat(item("event", payload, sized), 4)
 		var before, after runtime.MemStats
 		runtime.ReadMemStats(&before)
-		result, err := parseEnvelope(strings.NewReader(data), func() bool { return true }, func([]byte) string {
+		result, err := parseEnvelope(strings.NewReader(data), func() bool { return true }, func([]byte, string) string {
 			t.Fatal("oversized payload was parsed")
 			return ""
 		})
@@ -91,7 +91,7 @@ func TestS4_ING_9_ExtraEventToken(t *testing.T) {
 	t.Parallel()
 	admitted := 0
 	event := item("event", "{}", false)
-	res, err := parseEnvelope(strings.NewReader("{}\n"+event+event), func() bool { return false }, func([]byte) string {
+	res, err := parseEnvelope(strings.NewReader("{}\n"+event+event), func() bool { return false }, func([]byte, string) string {
 		admitted++
 		return testEventID
 	})
@@ -195,7 +195,7 @@ func TestSDKFixturesParse(t *testing.T) {
 				r = gz
 			}
 			events := 0
-			process := func(b []byte) string { events++; return payloadID(b) }
+			process := func(b []byte, _ string) string { events++; return payloadID(b) }
 			var result parsedEnvelope
 			if strings.Contains(meta.Path, "/store") {
 				result, err = parseStore(r, process)

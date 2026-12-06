@@ -28,7 +28,7 @@ func TestS4_NRM_1_S4_NRM_2_S4_NRM_5_S4_NRM_6_Normalize(t *testing.T) {
 	exception := `{"type":"RuntimeException","value":"` + text + `","stacktrace":{"frames":[` + strings.TrimSuffix(strings.Repeat(frame+",", 60), ",") + `]}}`
 	payload := `{"level":[],"platform":"cocoa","logger":"` + text + `","exception":{"values":[` +
 		strings.Repeat(`{"type":"inner"},`, 5) + exception + `]},"tags":{"other":42,"obj":{"ok":true}},"logentry":{"formatted":"formatted","message":"template"},"user":{"username":"` + string([]byte{0xff}) + `"},"obsolete":true}`
-	e := normalize([]byte(payload), fixtureReceived, false)
+	e := normalize([]byte(payload), "", fixtureReceived, false)
 	if e.Level != "error" || e.Platform != "other" || e.Environment != "production" || len(e.Logger) != 200 ||
 		len(e.Exceptions) != 5 || len(e.Exceptions[4].Frames) != 50 || len(e.Exceptions[4].Value) != 1024 ||
 		len(e.Exceptions[4].Frames[0].Filename) != 500 || e.Message != "formatted" || e.messageTemplate != "template" ||
@@ -36,12 +36,12 @@ func TestS4_NRM_1_S4_NRM_2_S4_NRM_5_S4_NRM_6_Normalize(t *testing.T) {
 		e.User.Username != "�" || !utf8.ValidString(e.Logger) {
 		t.Fatal("normalized scalar, sequence or exception bounds were not applied")
 	}
-	legacy := normalize([]byte(`{"exception":{"type":"Legacy"},"message":{"message":"text"},"tags":[["a",1],["b","two"],[17,"bad"]]}`), fixtureReceived, false)
+	legacy := normalize([]byte(`{"exception":{"type":"Legacy"},"message":{"message":"text"},"tags":[["a",1],["b","two"],[17,"bad"]]}`), "", fixtureReceived, false)
 	if len(legacy.Exceptions) != 1 || legacy.Exceptions[0].Type != "Legacy" || legacy.Message != "text" ||
 		len(legacy.Tags) != 2 || legacy.Tags[0] != [2]string{"a", "1"} {
 		t.Fatal("legacy fields were not accepted")
 	}
-	bare := normalize([]byte(`{"exception":[{"type":"One"},{"type":"Two"}],"message":"string"}`), fixtureReceived, false)
+	bare := normalize([]byte(`{"exception":[{"type":"One"},{"type":"Two"}],"message":"string"}`), "", fixtureReceived, false)
 	if len(bare.Exceptions) != 2 || bare.Exceptions[1].Type != "Two" || bare.Message != "string" {
 		t.Fatal("bare exception sequence or string message not accepted")
 	}
@@ -54,7 +54,7 @@ func TestS4_NRM_3_S4_NRM_4_IdentityAndTime(t *testing.T) {
 		{"ABCDEF0123456789abcdef0123456789", "abcdef0123456789abcdef0123456789"},
 		{"ABCDEF01-2345-6789-ABCD-EF0123456789", "abcdef0123456789abcdef0123456789"},
 	} {
-		e := normalize([]byte(fmt.Sprintf(`{"event_id":%q}`, tc.raw)), now, false)
+		e := normalize([]byte(fmt.Sprintf(`{"event_id":%q}`, tc.raw)), "", now, false)
 		if e.ID != tc.want {
 			t.Errorf("id=%s, want %s", e.ID, tc.want)
 		}
@@ -69,7 +69,7 @@ func TestS4_NRM_3_S4_NRM_4_IdentityAndTime(t *testing.T) {
 		{fmt.Sprintf("%q", now.Add(-time.Hour).Format(time.RFC3339)), now.Add(-time.Hour).UnixMilli()},
 		{fmt.Sprintf("%d.250", now.Unix()), now.UnixMilli() + 250},
 	} {
-		e := normalize([]byte(`{"event_id":"bad","timestamp":`+tc.raw+`}`), now, false)
+		e := normalize([]byte(`{"event_id":"bad","timestamp":`+tc.raw+`}`), "", now, false)
 		if e.TS != tc.want || e.Received != now.UnixMilli() || !validSentryKey(e.ID) {
 			t.Errorf("timestamp %s -> %d (want %d), invalid identity or receipt", tc.raw, e.TS, tc.want)
 		}
@@ -163,7 +163,7 @@ func TestS4_SCR_1_S4_SCR_2_S4_SCR_3_S4_SCR_4_S4_SCR_5_S4_SCR_6_S4_SCR_7_Scrub(t 
 	}`
 	cfg := testProjectPrivacy()
 	cfg.keepExtra = true
-	e := normalize([]byte(body), fixtureReceived, cfg.keepExtra)
+	e := normalize([]byte(body), "", fixtureReceived, cfg.keepExtra)
 	ip := netip.MustParseAddr("192.0.2.114")
 	key := bytes.Repeat([]byte{42}, 32)
 	hash := eventUserHash(e.User, ip, key)
@@ -193,7 +193,7 @@ func TestS4_SCR_1_S4_SCR_2_S4_SCR_3_S4_SCR_4_S4_SCR_5_S4_SCR_6_S4_SCR_7_Scrub(t 
 		{"full", "invalid", ""},
 		{"full", "{{auto}}", "192.0.2.114"},
 	} {
-		event := normalize([]byte(body), fixtureReceived, true)
+		event := normalize([]byte(body), "", fixtureReceived, true)
 		event.User.IP = tc.input
 		cfg.ipMode, cfg.keepEmail, cfg.scrubEnabled, cfg.keepExtra = tc.mode, true, false, false
 		scrub(&event, cfg, ip)
@@ -221,16 +221,8 @@ func fixtureEvent(t *testing.T, dir string) Event {
 	}
 	cfg := testProjectPrivacy()
 	var event Event
-	process := func(b []byte) string {
-		event = normalize(b, fixtureReceived, cfg.keepExtra)
-		if payloadID(b) == "" {
-			if !validSentryKey(event.ID) {
-				t.Fatal("event without an SDK id did not receive an id")
-			}
-			// PHP captures carry the SDK id only in the envelope header.
-			// Use a stable placeholder for the generated storage id in the golden.
-			event.ID = strings.Repeat("0", 32)
-		}
+	process := func(b []byte, fallbackID string) string {
+		event = normalize(b, fallbackID, fixtureReceived, cfg.keepExtra)
 		scrub(&event, cfg, netip.MustParseAddr("127.0.0.1"))
 		deriveLabels(&event)
 		return event.ID

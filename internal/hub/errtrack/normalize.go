@@ -141,10 +141,10 @@ func (r rawObject) int(key string) int {
 	return value
 }
 
-func normalize(payload []byte, received time.Time, keepExtra bool) Event {
+func normalize(payload []byte, fallbackID string, received time.Time, keepExtra bool) Event {
 	root := object(payload)
 	e := Event{
-		ID: normalizeID(rawString(root["event_id"])), TS: eventTimestamp(root["timestamp"], received), Received: received.UnixMilli(),
+		ID: firstString(normalizeID(rawString(root["event_id"])), fallbackID), TS: eventTimestamp(root["timestamp"], received), Received: received.UnixMilli(),
 		Level: root.str("level"), Platform: root.str("platform"), Logger: root.str("logger"),
 		Transaction: root.str("transaction"), Release: root.str("release"), Environment: root.str("environment"),
 		ServerName: root.str("server_name"), Dist: root.str("dist"),

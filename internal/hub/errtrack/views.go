@@ -232,7 +232,7 @@ func (s *Service) TestEvent(ctx context.Context, authz *access.Service, workspac
 	}
 	auth := authenticatedProject{p, s.clock.Now()}
 	// The normalized event receives a fresh event ID because the synthetic payload has none.
-	event, err := s.prepare([]byte(`{"level":"error","platform":"other","exception":{"values":[{"type":"WatchetTestEvent","value":"This is a test event sent from watchet"}]},"fingerprint":["watchet-test-event"]}`), auth, netip.Addr{})
+	event, err := s.prepare([]byte(`{"level":"error","platform":"other","exception":{"values":[{"type":"WatchetTestEvent","value":"This is a test event sent from watchet"}]},"fingerprint":["watchet-test-event"]}`), "", auth, netip.Addr{})
 	if err != nil {
 		return TestEventResult{}, err
 	}

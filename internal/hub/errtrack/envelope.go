@@ -26,7 +26,7 @@ type parsedEnvelope struct {
 	drops             dropCounts
 }
 
-func parseEnvelope(body io.Reader, allowEvent func() bool, process func([]byte) string) (parsedEnvelope, error) {
+func parseEnvelope(body io.Reader, allowEvent func() bool, process func([]byte, string) string) (parsedEnvelope, error) {
 	b := bufio.NewReader(body)
 	var result parsedEnvelope
 	var headerBuffer, payloadBuffer []byte
@@ -89,7 +89,11 @@ func parseEnvelope(body io.Reader, allowEvent func() bool, process func([]byte) 
 		case !objectJSON(payload):
 			result.drops.invalid++
 		default:
-			id := process(payload)
+			var fallbackID string
+			if eventCount == 1 {
+				fallbackID = result.id
+			}
+			id := process(payload, fallbackID)
 			if result.id == "" && eventCount == 1 {
 				result.id = id
 			}
@@ -192,7 +196,7 @@ func limitedLine(b *bufio.Reader, scratch *[]byte, limit int, keep bool) ([]byte
 	return (*scratch)[:total], false, nil
 }
 
-func parseStore(r io.Reader, process func([]byte) string) (parsedEnvelope, error) {
+func parseStore(r io.Reader, process func([]byte, string) string) (parsedEnvelope, error) {
 	var result parsedEnvelope
 	buf := make([]byte, itemLimit+1)
 	n, err := io.ReadFull(r, buf)
@@ -205,7 +209,7 @@ func parseStore(r io.Reader, process func([]byte) string) (parsedEnvelope, error
 	if !objectJSON(buf[:n]) {
 		return result, errInvalidEnvelope
 	}
-	result.id = process(buf[:n])
+	result.id = process(buf[:n], "")
 	result.accepted = 1
 	return result, nil
 }

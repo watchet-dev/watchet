@@ -8,6 +8,7 @@ import (
 	"math"
 	"net/http/httptest"
 	"net/netip"
+	"os"
 	"runtime"
 	"strings"
 	"testing"
@@ -33,6 +34,55 @@ func scalar(t *testing.T, f ingestTest, sql string, args ...any) int64 {
 		t.Fatal(err)
 	}
 	return n
+}
+
+func TestS4_NRM_3_S4_ISS_2_LaravelEnvelopeResend(t *testing.T) {
+	t.Parallel()
+	f := ingestFixture(t)
+	body, err := os.ReadFile("testdata/sentry/laravel-boom/body.bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	headers := map[string]string{"Content-Encoding": "gzip"}
+	const id = "7269c3a88e5d454e9583b8e556ee40df"
+	for range 2 {
+		out := f.req("POST", validPath, bytes.NewReader(body), headers)
+		if out.Code != 200 || !strings.Contains(out.Body.String(), id) {
+			t.Fatalf("ingest returned %d %s, want 200 and %s", out.Code, out.Body.String(), id)
+		}
+	}
+	if rows, count := scalar(t, f, "SELECT count(*) FROM error_events"),
+		scalar(t, f, "SELECT event_count FROM error_issues WHERE project_id='home'"); rows != 1 || count != 1 {
+		t.Fatalf("resend left %d event rows and event_count=%d, want one of each", rows, count)
+	}
+}
+
+func TestS4_NRM_3_EnvelopeEventIDPrecedence(t *testing.T) {
+	t.Parallel()
+	const headerID = "11111111111111111111111111111111"
+	const payloadID = "22222222222222222222222222222222"
+	const header = `{"event_id":"11111111-1111-1111-1111-111111111111"}` + "\n"
+	for _, tc := range []struct {
+		name, body              string
+		headerRows, payloadRows int64
+	}{
+		{"invalid first ID", item("attachment", "", true) + item("event", `{"event_id":123}`, true) + item("event", "{}", true), 1, 0},
+		{"valid first ID", item("event", `{"event_id":"`+payloadID+`"}`, true) + item("event", "{}", true), 0, 1},
+		{"invalid first item", item("event", "[]", true) + item("event", "{}", true), 0, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := ingestFixture(t)
+			out := f.req("POST", validPath, strings.NewReader(header+tc.body), nil)
+			if out.Code != 200 {
+				t.Fatalf("ingest returned %d", out.Code)
+			}
+			for id, want := range map[string]int64{headerID: tc.headerRows, payloadID: tc.payloadRows} {
+				if got := scalar(t, f, "SELECT count(*) FROM error_events WHERE id=?", id); got != want {
+					t.Errorf("found %d rows for ID %s, want %d", got, id, want)
+				}
+			}
+		})
+	}
 }
 
 func TestS4_ING_10_S4_ING_11_S4_ISS_2_DedupeTransaction(t *testing.T) {
@@ -98,7 +148,7 @@ func TestS4_ISS_1_S4_ISS_7_RecheckBeforeCommit(t *testing.T) {
 	f.exec(t, "UPDATE error_projects SET keep_email=1, keep_extra=1 WHERE id='home'")
 	auth := readAuth()
 	body := []byte(`{"event_id":"00000000000000000000000000000100","message":"Test privacy","user":{"email":"fixture@example.test"},"extra":{"note":"private"}}`)
-	e, err := s.prepare(body, auth, netip.Addr{})
+	e, err := s.prepare(body, "", auth, netip.Addr{})
 	if err != nil || e.event.User.Email == "" || e.event.Extra == nil {
 		t.Fatalf("event was not prepared under the original policy: %v", err)
 	}
