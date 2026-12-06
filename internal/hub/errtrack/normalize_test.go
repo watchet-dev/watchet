@@ -212,6 +212,34 @@ func TestS4_SCR_1_S4_SCR_2_S4_SCR_3_S4_SCR_4_S4_SCR_5_S4_SCR_6_S4_SCR_7_Scrub(t 
 	}
 }
 
+func TestS4_SCR_1_SensitiveKeysBeforeTruncation(t *testing.T) {
+	t.Parallel()
+	tagKey := strings.Repeat("x", 32) + "password"
+	dataKey := strings.Repeat("y", shortString) + "password"
+	payload := []byte(fmt.Sprintf(`{
+		"tags":[[%q,"tag-canary"]],
+		"breadcrumbs":[{"data":{%q:"breadcrumb-canary",%q:"short-canary"}}],
+		"extra":{%q:"extra-canary",%q:"short-canary"}
+	}`, tagKey, dataKey, tagKey, dataKey, tagKey))
+	e := normalize(payload, "", fixtureReceived, true)
+	for _, enabled := range []bool{false, true} {
+		scrub(&e, projectRow{keepExtra: true, scrubEnabled: enabled}, netip.Addr{})
+		tag, crumb, extra, short := "tag-canary", "breadcrumb-canary", "extra-canary", "short-canary"
+		if enabled {
+			tag, crumb, extra, short = filtered, filtered, filtered, filtered
+		}
+		if got := e.Tags[0]; got != [2]string{tagKey[:32], tag} {
+			t.Errorf("tag with scrubbing %t = %q", enabled, got)
+		}
+		if got := e.Breadcrumbs[0].Data; got[dataKey[:shortString]] != crumb || got[tagKey] != short {
+			t.Errorf("breadcrumb data with scrubbing %t = %v", enabled, got)
+		}
+		if got := e.Extra; got[dataKey[:shortString]] != extra || got[tagKey] != short {
+			t.Errorf("extra with scrubbing %t = %v", enabled, got)
+		}
+	}
+}
+
 func fixtureEvent(t *testing.T, dir string) Event {
 	t.Helper()
 	wire, err := os.ReadFile(filepath.Join(dir, "body.bin"))

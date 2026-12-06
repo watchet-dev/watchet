@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"unicode"
@@ -11,13 +12,21 @@ import (
 )
 
 type field[T any] struct {
-	set   bool
-	value *T
+	set     bool
+	badType bool
+	value   *T
 }
 
 func (f *field[T]) UnmarshalJSON(data []byte) error {
 	f.set = true
-	return json.Unmarshal(data, &f.value)
+	err := json.Unmarshal(data, &f.value)
+	var wrongType *json.UnmarshalTypeError
+	if errors.As(err, &wrongType) {
+		f.badType = true
+		f.value = nil
+		return nil
+	}
+	return err
 }
 
 type projectBody struct {
@@ -53,7 +62,9 @@ var levels = []string{"fatal", "error", "warning", "info", "debug"}
 
 func (b projectBody) Validate() httpx.FieldErrors {
 	f := httpx.FieldErrors{}
-	if b.Name.set {
+	if b.Name.badType {
+		invalid(f, "name")
+	} else if b.Name.set {
 		f.Add("name", httpx.NameError(value(b.Name)))
 	}
 	check(f, "platform", b.Platform, oneOf("laravel", "php", "javascript", "node", "python", "go", "other"))
@@ -69,11 +80,16 @@ func (b projectBody) Validate() httpx.FieldErrors {
 	} {
 		check(f, k, v, func(bool) bool { return true })
 	}
-	if b.MutedUntil.value != nil && *b.MutedUntil.value < 0 {
+	if b.MutedUntil.badType || b.MutedUntil.value != nil && *b.MutedUntil.value < 0 {
 		invalid(f, "muted_until_ms")
 	}
 	check(f, "allowed_origins", b.AllowedOrigins, func(items []string) bool {
-		return distinct(items, 0, 20, errtrack.CanonicalOrigin)
+		return distinct(items, 0, 20, func(origin string) string {
+			if len(origin) > 255 {
+				return ""
+			}
+			return errtrack.CanonicalOrigin(origin)
+		})
 	})
 	check(f, "alert_envs", b.AlertEnvs, func(items []string) bool {
 		return distinct(items, 0, 10, func(item string) string {
@@ -156,7 +172,7 @@ func value[T any](f field[T]) T {
 }
 
 func check[T any](f httpx.FieldErrors, name string, v field[T], valid func(T) bool) {
-	if v.set && (v.value == nil || !valid(*v.value)) {
+	if v.set && (v.badType || v.value == nil || !valid(*v.value)) {
 		invalid(f, name)
 	}
 }

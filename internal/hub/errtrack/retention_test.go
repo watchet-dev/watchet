@@ -3,6 +3,7 @@ package errtrack
 import (
 	"context"
 	"fmt"
+	"net/netip"
 	"path/filepath"
 	"testing"
 	"time"
@@ -35,6 +36,44 @@ func TestS4_MNT_1_S4_DB_5_PruneAndReceiptTime(t *testing.T) {
 	}
 	if scalar(t, f, "SELECT stored_bytes=(SELECT sum(size) FROM error_events) FROM error_projects WHERE id='home'") != 1 {
 		t.Fatal("retention did not keep exact bytes")
+	}
+}
+
+func TestS4_MNT_1_OutOfOrderReceipts(t *testing.T) {
+	t.Parallel()
+	f := ingestFixture(t)
+	ctx := t.Context()
+	scope := projectScope{"home", "home"}
+	project, err := readProject(ctx, f.db.Reader(), scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	auth := authenticatedProject{project, f.clock.Now()}
+	payload := []byte(`{"event_id":"00000000000000000000000000000001","fingerprint":["same"]}`)
+	older, err := f.service.prepare(payload, "", auth, netip.Addr{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.clock.Advance(48 * time.Hour)
+	if out := sendEvent(f, 1, 2, `,"fingerprint":["same"]`); out.Code != 200 {
+		t.Fatal(out.Code)
+	}
+	issue, err := f.service.commit(ctx, auth, []preparedEvent{older}, dropCounts{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.clock.Advance(29 * 24 * time.Hour)
+	if err := f.service.prune(ctx, f.clock.Now(), time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if n := scalar(t, f, "SELECT count(*) FROM error_issues WHERE id=?", issue); n != 1 {
+		t.Fatalf("retention kept %d issues with an in-retention event, want 1", n)
+	}
+	if n := scalar(t, f, "SELECT count(*) FROM error_events WHERE issue_id=? AND id=printf('%032x',2)", issue); n != 1 {
+		t.Fatalf("retention kept %d recent events, want 1", n)
+	}
+	if n := scalar(t, f, "SELECT count(*) FROM error_events WHERE issue_id=? AND id=printf('%032x',1)", issue); n != 0 {
+		t.Fatalf("retention kept %d expired events, want 0", n)
 	}
 }
 

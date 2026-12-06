@@ -94,6 +94,29 @@ func TestS4_ALR_4_S4_ALR_6_OverridesAndMute(t *testing.T) {
 	}
 }
 
+func TestS4_ALR_5_IPLiteralURLReasonCanary(t *testing.T) {
+	t.Parallel()
+	const canary = "http://10.1.2.3/x?token=synthetic-query-canary#synthetic-fragment-canary"
+	event := Event{
+		Title: canary, Exceptions: []Exception{{Type: canary}},
+		Culprit: canary, Environment: canary, Release: canary,
+	}
+	for _, includeMessage := range []bool{false, true} {
+		reason := alertReason(event, includeMessage)
+		if strings.Contains(reason, "canary") || strings.Count(reason, "http://<ip>/x") != 4 {
+			t.Errorf("reason did not strip URL secrets in every part (include message %t): %q", includeMessage, reason)
+		}
+	}
+}
+
+func TestS4_ALR_5_IPv6ReasonPunctuation(t *testing.T) {
+	t.Parallel()
+	event := Event{Title: "2001:db8::1: [2001:db8::2], 2001:db8::3..."}
+	if got := alertReason(event, true); got != "<ip>: [<ip>], <ip>..." {
+		t.Errorf("IPv6 reason = %q", got)
+	}
+}
+
 func TestS4_ALR_5_AlertReason(t *testing.T) {
 	t.Parallel()
 	event := Event{

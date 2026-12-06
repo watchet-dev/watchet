@@ -90,6 +90,7 @@ func TestS4_GRP_3_NormalizeMessage(t *testing.T) {
 		{"id abcdef001234 and 234", "id <hex> and <n>"},
 		{"mail test.user+hint@example.test", "mail <email>"},
 		{"peer 192.0.2.32 and [2001:db8::1]", "peer <ip> and [<ip>]"},
+		{"peer 2001:db8::1: [2001:db8::2], 2001:db8::3... or 2001:db8::", "peer <ip>: [<ip>], <ip>... or <ip>"},
 		{"page https://example.test/about?e=12345678#response", "page https://example.test/about"},
 		{"at 2026-12-06 and 2026-12-06T19:00:42Z", "at <ts> and <ts>"},
 		{"value \"" + strings.Repeat("z", 33) + "\" short 'foo'", "value <str> short 'foo'"},

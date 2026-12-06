@@ -258,7 +258,7 @@ func applyAggregates(issue *issueRow, e Event) {
 	issue.eventCount++
 	issue.firstSeen = min(issue.firstSeen, e.TS)
 	issue.lastSeen = max(issue.lastSeen, e.TS)
-	issue.lastReceived = e.Received
+	issue.lastReceived = max(issue.lastReceived, e.Received)
 	if levelRank(e.Level) > levelRank(issue.level) {
 		issue.level = e.Level
 	}

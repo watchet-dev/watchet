@@ -118,6 +118,10 @@ func scrubValues(e *Event) {
 			r.Headers[key] = maskedString(value, shortString)
 		}
 	}
+	// Classifications saved before truncation also apply during a privacy recheck.
+	for _, i := range e.sensitiveTags {
+		e.Tags[i][1] = filtered
+	}
 	for i := range e.Tags {
 		tag := &e.Tags[i]
 		if sensitiveKey.MatchString(tag[0]) {
@@ -133,16 +137,21 @@ func scrubValues(e *Event) {
 	if e.SDK != nil {
 		maskFields(shortString, &e.SDK.Name, &e.SDK.Version)
 	}
-	scrubJSON(e.Extra, 4<<10, shortString)
+	scrubJSON(e.Extra, e.sensitiveExtraKeys, 4<<10, shortString)
 	for i := range e.Breadcrumbs {
 		b := &e.Breadcrumbs[i]
 		maskFields(shortString, &b.Type, &b.Category, &b.Level)
 		maskFields(500, &b.Message)
-		scrubJSON(b.Data, 1024, 500)
+		scrubJSON(b.Data, b.sensitiveDataKeys, 1024, 500)
 	}
 }
 
-func scrubJSON(obj map[string]any, size, stringSize int) {
+func scrubJSON(obj map[string]any, sensitiveKeys map[string]bool, size, stringSize int) {
+	for key := range sensitiveKeys {
+		if _, exists := obj[key]; exists {
+			obj[key] = filtered
+		}
+	}
 	mapStrings(obj, func(s string) string { return maskedString(s, stringSize) }, true)
 	limitObject(obj, size)
 }

@@ -199,8 +199,12 @@ func maskContact(s string) string {
 }
 
 func maskAddress(s string) string {
-	address := strings.TrimSuffix(s, ".")
+	address := strings.TrimRight(s, ".")
 	a, err := netip.ParseAddr(address)
+	if withoutColon, found := strings.CutSuffix(address, ":"); err != nil && found {
+		address = strings.TrimRight(withoutColon, ".")
+		a, err = netip.ParseAddr(address)
+	}
 	if err == nil && a.IsValid() {
 		return "<ip>" + s[len(address):]
 	}

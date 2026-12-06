@@ -106,7 +106,14 @@ func TestS4_VAL_1_S4_VAL_2_S4_VAL_3_S4_VAL_4_S4_VAL_5_Validation(t *testing.T) {
 	}
 	expect(t, s.Dev.Do("POST", base+"/projects", map[string]any{}), 400, "validation")
 	expect(t, s.Dev.Do("PATCH", path, map[string]any{"public_key": "secret"}), 400, "bad_request")
-	expect(t, s.Dev.Do("PATCH", path, map[string]any{"paused": "true"}), 400, "bad_request")
+	for field, wrongType := range map[string]any{"paused": "true", "muted_until_ms": "never"} {
+		response := expect(t, s.Dev.Do("PATCH", path, map[string]any{field: wrongType}), 400, "validation")
+		var body struct{ Fields map[string]json.RawMessage }
+		response.Decode(&body)
+		if _, ok := body.Fields[field]; !ok {
+			t.Errorf("wrong type response omitted field %q: %s", field, response.Body())
+		}
+	}
 	expect(t, s.Dev.Do("PATCH", path, map[string]any{"muted_until_ms": nil}), 200, "")
 	var event struct {
 		IssueID string `json:"issue_id"`
@@ -130,6 +137,27 @@ func TestS4_VAL_1_S4_VAL_2_S4_VAL_3_S4_VAL_4_S4_VAL_5_Validation(t *testing.T) {
 		{"ids": []string{event.IssueID}, "action": "archive"},
 	} {
 		expect(t, s.Dev.Do("POST", base+"/issues/bulk", body), 400, "validation")
+	}
+}
+
+func TestS4_VAL_2_RawOriginLength(t *testing.T) {
+	h := apptest.New(t, apptest.WithAdmin())
+	s := h.Seed()
+	base := "/api/watchet/w/" + s.W.Slug + "/errors/projects"
+	var project struct{ ID string }
+	expect(t, s.Dev.Do("POST", base, map[string]string{"name": "Origins"}), 201, "").Decode(&project)
+	path := base + "/" + project.ID
+	for _, size := range []int{255, 256} {
+		t.Run(fmt.Sprint(size), func(t *testing.T) {
+			prefix := "https://" + strings.Repeat(strings.Repeat("a", 63)+".", 3)
+			origin := prefix + strings.Repeat("d", size-len(prefix)-len(":443")) + ":443"
+			body := map[string][]string{"allowed_origins": {origin}}
+			if size == 255 {
+				expect(t, s.Dev.Do("PATCH", path, body), 200, "")
+				return
+			}
+			expect(t, s.Dev.Do("PATCH", path, body), 400, "validation")
+		})
 	}
 }
 

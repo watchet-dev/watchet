@@ -46,6 +46,9 @@ type Event struct {
 	SDK             *SDK           `json:"sdk,omitempty"`
 	Extra           map[string]any `json:"extra,omitempty"`
 	messageTemplate string
+
+	sensitiveTags      []int
+	sensitiveExtraKeys map[string]bool
 }
 
 // Exception is the normalized exception stored by the hub.
@@ -100,6 +103,8 @@ type Breadcrumb struct {
 	Level     string         `json:"level,omitempty"`
 	Message   string         `json:"message,omitempty"`
 	Data      map[string]any `json:"data,omitempty"`
+
+	sensitiveDataKeys map[string]bool
 }
 
 // SDK is the normalized SDK identity stored by the hub.
@@ -148,10 +153,11 @@ func normalize(payload []byte, fallbackID string, received time.Time, keepExtra 
 		Level: root.str("level"), Platform: root.str("platform"), Logger: root.str("logger"),
 		Transaction: root.str("transaction"), Release: root.str("release"), Environment: root.str("environment"),
 		ServerName: root.str("server_name"), Dist: root.str("dist"),
-		Exceptions: normalizeExceptions(root["exception"]), Tags: normalizeTags(root["tags"]),
-		Contexts: normalizeContexts(root["contexts"]), Breadcrumbs: normalizeBreadcrumbs(root["breadcrumbs"]),
+		Exceptions: normalizeExceptions(root["exception"]),
+		Contexts:   normalizeContexts(root["contexts"]), Breadcrumbs: normalizeBreadcrumbs(root["breadcrumbs"]),
 		Fingerprint: normalizeFingerprint(root["fingerprint"]),
 	}
+	e.Tags, e.sensitiveTags = normalizeTags(root["tags"])
 	if e.ID == "" {
 		e.ID = newEventID()
 	}
@@ -175,7 +181,7 @@ func normalize(payload []byte, fallbackID string, received time.Time, keepExtra 
 		e.SDK = &SDK{sdk.str("name"), sdk.str("version")}
 	}
 	if keepExtra {
-		e.Extra = boundedObject(root["extra"], 4<<10, shortString)
+		e.Extra, e.sensitiveExtraKeys = boundedObject(root["extra"], 4<<10, shortString)
 	}
 	return e
 }
@@ -326,9 +332,14 @@ func normalizeRequest(r rawObject) *EventRequest {
 	return request
 }
 
-func normalizeTags(raw json.RawMessage) [][2]string {
+func normalizeTags(raw json.RawMessage) ([][2]string, []int) {
 	var tags [][2]string
+	var sensitiveTags []int
 	add := func(key string, raw json.RawMessage) {
+		sensitive := len(key) > 32 && sensitiveKey.MatchString(key)
+		if sensitive {
+			sensitiveTags = append(sensitiveTags, len(tags))
+		}
 		tags = append(tags, [2]string{cutBytes(key, 32), cutBytes(tagValue(raw), shortString)})
 	}
 	if len(raw) > 0 && raw[0] == '{' {
@@ -336,7 +347,7 @@ func normalizeTags(raw json.RawMessage) [][2]string {
 			add(key, raw)
 			return len(tags) < 50
 		})
-		return tags
+		return tags, sensitiveTags
 	}
 	for _, entry := range array(raw) {
 		pair := array(entry)
@@ -352,7 +363,7 @@ func normalizeTags(raw json.RawMessage) [][2]string {
 			break
 		}
 	}
-	return tags
+	return tags, sensitiveTags
 }
 
 func tagValue(raw json.RawMessage) string {
@@ -425,8 +436,9 @@ func normalizeBreadcrumbs(raw json.RawMessage) []Breadcrumb {
 		}
 		b := Breadcrumb{
 			Type: r.str("type"), Category: r.str("category"), Level: r.str("level"),
-			Message: cutBytes(rawString(r["message"]), 500), Data: boundedObject(r["data"], 1024, 500),
+			Message: cutBytes(rawString(r["message"]), 500),
 		}
+		b.Data, b.sensitiveDataKeys = boundedObject(r["data"], 1024, 500)
 		if err := json.Unmarshal(r["timestamp"], &b.Timestamp); err != nil {
 			if parsed, err := time.Parse(time.RFC3339, rawString(r["timestamp"])); err == nil {
 				b.Timestamp = float64(parsed.UnixMilli()) / 1000
@@ -454,8 +466,9 @@ func eachObjectEntry(raw json.RawMessage, visit func(string, json.RawMessage) bo
 	}
 }
 
-func boundedObject(raw json.RawMessage, maxSize, stringSize int) map[string]any {
+func boundedObject(raw json.RawMessage, maxSize, stringSize int) (map[string]any, map[string]bool) {
 	values := make(map[string]any)
+	var sensitiveKeys map[string]bool
 	eachObjectEntry(raw, func(k string, raw json.RawMessage) bool {
 		dec := json.NewDecoder(bytes.NewReader(raw))
 		dec.UseNumber()
@@ -463,6 +476,7 @@ func boundedObject(raw json.RawMessage, maxSize, stringSize int) map[string]any 
 		if dec.Decode(&value) != nil {
 			return true
 		}
+		sensitive := len(k) > shortString && sensitiveKey.MatchString(k)
 		key := cutBytes(k, shortString)
 		old, exists := values[key]
 		values[key] = mapStrings(value, func(s string) string { return cutBytes(s, stringSize) }, false)
@@ -475,12 +489,20 @@ func boundedObject(raw json.RawMessage, maxSize, stringSize int) map[string]any 
 			}
 			return false
 		}
+		if sensitive {
+			if sensitiveKeys == nil {
+				sensitiveKeys = make(map[string]bool)
+			}
+			sensitiveKeys[key] = true
+		} else {
+			delete(sensitiveKeys, key)
+		}
 		return true
 	})
 	if len(values) == 0 {
-		return nil
+		return nil, nil
 	}
-	return values
+	return values, sensitiveKeys
 }
 
 func objectSize(value map[string]any) int {
