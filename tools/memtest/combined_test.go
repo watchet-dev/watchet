@@ -292,6 +292,8 @@ func profileIncidents(t *testing.T, dir string, start, end time.Time, agents []*
 			at := time.UnixMilli(timestamp)
 			index := slices.IndexFunc(agents, func(a *hostmetricstest.FakeAgent) bool { return a.ServerID == id })
 			allowed := source == "server" && kind == "server_offline" && index >= 0 && inWindow(at, plans[index].PauseFrom, plans[index].PauseTo)
+			// The ingest load opens a genuine new-issue incident for each fixture group in each profile project.
+			allowed = allowed || source == "error_project" && kind == "error_new_issue"
 			if !allowed {
 				unexpected++
 				t.Logf("unexpected incident %s %s %s at %s: %s", source, id, kind, at, cause)
