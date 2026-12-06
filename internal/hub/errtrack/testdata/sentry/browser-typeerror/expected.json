@@ -1,25 +1,25 @@
 {
-  "id": "3fc53ef962f64eb0be7b45c6d0dbdeca",
-  "ts_ms": 1796583139171,
+  "id": "38516c600c3a404aafa26e2ba3b69a91",
+  "ts_ms": 1796584500000,
   "received_ms": 1796584500000,
   "level": "error",
   "platform": "javascript",
   "release": "r1",
   "environment": "fixture",
   "title": "TypeError: Synthetic browser type error",
-  "culprit": "http://127.0.0.1:8086/app.3f9a1c.js in ?",
+  "culprit": "http://127.0.0.1:8086/app.3f9a1c.js in HTMLButtonElement.\u003canonymous\u003e",
   "exceptions": [
     {
       "type": "TypeError",
       "value": "Synthetic browser type error",
       "mechanism": {
-        "type": "onerror",
+        "type": "auto.browser.browserapierrors.addEventListener",
         "handled": false
       },
       "frames": [
         {
           "filename": "http://127.0.0.1:8086/app.3f9a1c.js",
-          "function": "?",
+          "function": "HTMLButtonElement.\u003canonymous\u003e",
           "lineno": 10,
           "colno": 9,
           "in_app": true
@@ -27,9 +27,22 @@
       ]
     }
   ],
-  "contexts": {
-    "trace_id": "b470d35465114c44a14cfc951ba9c003"
+  "request": {
+    "url": "http://127.0.0.1:8086/",
+    "headers": {
+      "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
+    }
   },
+  "contexts": {
+    "trace_id": "068910ff8a694b80b3f1ddcb4fe3a0ff"
+  },
+  "breadcrumbs": [
+    {
+      "timestamp": 1796597638.919,
+      "category": "ui.click",
+      "message": "body \u003e button#typeerror[type=\"button\"]"
+    }
+  ],
   "sdk": {
     "name": "sentry.javascript.browser",
     "version": "10.22.0"

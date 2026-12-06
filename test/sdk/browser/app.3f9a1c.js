@@ -2,7 +2,7 @@ Sentry.init({
   dsn: new URLSearchParams(location.search).get("dsn"),
   environment: "fixture",
   release: "r1",
-  autoSessionTracking: false,
+  integrations: (defaults) => defaults.filter((integration) => integration.name !== "BrowserSession"),
   sendClientReports: false,
 });
 

@@ -1,6 +1,6 @@
 {
-  "id": "71f64606dbdb45e38ce523473eb41327",
-  "ts_ms": 1796583176004,
+  "id": "e925c3aac75b4c078ae4e0b14395e51d",
+  "ts_ms": 1796584500000,
   "received_ms": 1796584500000,
   "level": "info",
   "platform": "javascript",
@@ -8,9 +8,44 @@
   "environment": "fixture",
   "message": "Synthetic browser message",
   "title": "Synthetic browser message",
-  "contexts": {
-    "trace_id": "b1804e5bdccd4175a543987d9495b430"
+  "request": {
+    "url": "http://127.0.0.1:8086/",
+    "headers": {
+      "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
+    }
   },
+  "contexts": {
+    "trace_id": "a2aee3f4f2da43f8b3bb6163eb19523c"
+  },
+  "breadcrumbs": [
+    {
+      "timestamp": 1796599397.934,
+      "category": "ui.click",
+      "message": "body \u003e button#typeerror[type=\"button\"]"
+    },
+    {
+      "timestamp": 1796599397.943,
+      "category": "sentry.event",
+      "level": "error",
+      "message": "TypeError: Synthetic browser type error"
+    },
+    {
+      "timestamp": 1796599399.582,
+      "category": "ui.click",
+      "message": "body \u003e button#rejection[type=\"button\"]"
+    },
+    {
+      "timestamp": 1796599399.588,
+      "category": "sentry.event",
+      "level": "error",
+      "message": "Error: Synthetic browser rejection"
+    },
+    {
+      "timestamp": 1796599401.299,
+      "category": "ui.click",
+      "message": "body \u003e button#message[type=\"button\"]"
+    }
+  ],
   "sdk": {
     "name": "sentry.javascript.browser",
     "version": "10.22.0"
