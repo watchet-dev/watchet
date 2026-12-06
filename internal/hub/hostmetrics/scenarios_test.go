@@ -101,7 +101,9 @@ func (s scenario) step(duration time.Duration) {
 		step := min(duration, time.Second)
 		s.h.Clock().Advance(step)
 		duration -= step
-		time.Sleep(time.Millisecond)
+		// The gateway closes a link whose pong misses a 10 s fake-clock timer, so
+		// each fake second leaves the fake agents real time to answer pings.
+		time.Sleep(5 * time.Millisecond)
 	}
 }
 

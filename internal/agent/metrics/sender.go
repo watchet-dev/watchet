@@ -52,20 +52,6 @@ type result struct {
 }
 
 func (s *sampler) build(replay bool) *message {
-	if !replay {
-		remaining := maxSamples
-		for i := s.ring.size - 1; i >= 0; i-- {
-			item := s.ring.at(i)
-			if item.seq != s.seq {
-				continue
-			}
-			if remaining == 0 {
-				item.seq = 0
-			} else {
-				remaining--
-			}
-		}
-	}
 	msg := &message{replay: replay, samples: make(map[int64]struct{})}
 	if replay {
 		msg.data = append(msg.data, `{"replay":true,"samples":[`...)
@@ -73,6 +59,30 @@ func (s *sampler) build(replay bool) *message {
 		msg.data = append(msg.data, `{"replay":false,"samples":[`...)
 	}
 	emptyLen := len(msg.data)
+	if !replay {
+		// Keep the newest samples that fit by count and size, so the live message always ends with the
+		// newest sample and its Docker observation. Older ones become backlog (S3-AGM-5, S3-AGM-7).
+		remaining, size := maxSamples, emptyLen+len("]}")+envelopeOverhead
+		for i := s.ring.size - 1; i >= 0; i-- {
+			item := s.ring.at(i)
+			if item.seq != s.seq {
+				continue
+			}
+			if remaining > 0 {
+				raw, err := json.Marshal(s.wire(item, false))
+				if err != nil || emptyLen+len(raw)+len("]}")+envelopeOverhead > maxEnvelope {
+					continue // dropped by the loop below
+				}
+				if size+len(raw)+1 <= maxEnvelope {
+					size += len(raw) + 1
+					remaining--
+					continue
+				}
+				remaining = 0
+			}
+			item.seq = 0
+		}
+	}
 	var dropped map[int64]struct{}
 	for i := range s.ring.size {
 		if len(msg.samples) == maxSamples {
@@ -82,10 +92,7 @@ func (s *sampler) build(replay bool) *message {
 		if replay == (s.seq != 0 && item.seq == s.seq) {
 			continue
 		}
-		value := wireSample{Sample: item.sample}
-		if !replay && item.sample.TS == s.observation.TS {
-			value = s.observation
-		}
+		value := s.wire(item, replay)
 		raw, err := json.Marshal(value)
 		if err != nil || emptyLen+len(raw)+len("]}")+envelopeOverhead > maxEnvelope {
 			if dropped == nil {
@@ -118,6 +125,14 @@ func (s *sampler) build(replay bool) *message {
 	return msg
 }
 
+// wire adds the newest Docker observation to the live copy of the newest sample.
+func (s *sampler) wire(item *queuedSample, replay bool) wireSample {
+	if !replay && item.sample.TS == s.observation.TS {
+		return s.observation
+	}
+	return wireSample{Sample: item.sample}
+}
+
 func (s *sampler) sendWhenDue(ctx context.Context, msg *message, now, sendAt time.Time) {
 	if msg == nil || msg.cancel != nil || msg.retryAt.After(now) {
 		return
@@ -144,6 +159,11 @@ func (s *sampler) handleAnswer(answer result) {
 		current = &s.replay
 	}
 	if *current != msg {
+		// A message of an ended session: the hub stored an acked one, so its samples
+		// leave the backlog; retry and first-ack state stay with the current session.
+		if answer.err == nil {
+			s.ring.remove(msg.samples)
+		}
 		return
 	}
 	msg.cancel()

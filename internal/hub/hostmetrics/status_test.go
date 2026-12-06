@@ -65,6 +65,30 @@ func TestS3_ST_3_DeadlineStartGraceAndNetworkHold(t *testing.T) {
 	}
 }
 
+// droppingNetwork is online for the first check only.
+type droppingNetwork struct{ calls int }
+
+func (f *droppingNetwork) Online() bool             { f.calls++; return f.calls == 1 }
+func (f *droppingNetwork) OnlineFor() time.Duration { return 3 * time.Minute }
+
+func TestS3_ST_3_NetworkDropWhileWriteQueued(t *testing.T) {
+	d, s, session, c := fixtureIngest(t, false)
+	ctx := t.Context()
+	scope := serverScope{"one", "server"}
+	s.started = c.Now()
+	if err := d.Write(ctx, func(tx *db.Tx) error {
+		return s.write(tx, []*ingestItem{{session: session, peer: session.peer, receivedMS: c.Now().UnixMilli(), samples: []sample{{metricRow: metricRow{ts: c.Now().Unix()}}}}})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	c.Advance(91 * time.Second)
+	s.network = &droppingNetwork{}
+	if err := s.checkOffline(ctx); err != nil {
+		t.Fatal(err)
+	}
+	testStatus(t, d, scope, "online")
+}
+
 func TestS3_ST_4_S3_ING_6_RotationClearsState(t *testing.T) {
 	d, s, session, c := fixtureIngest(t, false)
 	ctx := t.Context()

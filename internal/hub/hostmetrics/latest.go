@@ -43,5 +43,6 @@ func (d observedDisk) pct() float64 {
 	if *d.Used+*d.Avail == 0 {
 		return 0
 	}
-	return 100 * float64(*d.Used) / float64(*d.Used+*d.Avail)
+	// Rounding can exceed 100 for byte counts near the 2^50 limit, which the pct_max CHECK rejects.
+	return min(100, 100*float64(*d.Used)/float64(*d.Used+*d.Avail))
 }

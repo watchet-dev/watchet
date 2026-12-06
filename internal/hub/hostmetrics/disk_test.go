@@ -50,3 +50,27 @@ func TestS3_ROL_4_DiskMinuteMergeOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestS3_ROL_4_FullDiskAtByteLimit(t *testing.T) {
+	t.Parallel()
+	d := storeDB(t)
+	scope := serverScope{"one", "a"}
+	used, avail := int64(maxDiskBytes-2), int64(0)
+	disk := observedDisk{Mount: "/", Used: &used, Avail: &avail, Total: &used}
+	row := diskRow{ts: 120, mount: "/", usedSum: used, totalMax: used, pctMax: disk.pct(), n: 1}
+	if err := d.Write(t.Context(), func(tx *db.Tx) error {
+		if err := addStoreServer(tx.Context(), tx, scope); err != nil {
+			return err
+		}
+		if _, err := putMetric(tx.Context(), tx, scope, raw, metricRow{ts: 121}); err != nil {
+			return err
+		}
+		return mergeDiskMinute(tx.Context(), tx, scope, row)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := readDisks(t.Context(), d.Reader(), scope, minute, 120, 180)
+	if err != nil || len(got) != 1 || got[0].pctMax != 100 {
+		t.Fatalf("full disk minute = %+v, %v", got, err)
+	}
+}

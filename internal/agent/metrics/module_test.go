@@ -360,3 +360,43 @@ func TestS3_AGM_7_ChunkLimits(t *testing.T) {
 		t.Fatal(err, replay, len(samples), len(envelope), s.ring.size)
 	}
 }
+
+func TestS3_AGM_5_S3_AGM_7_LiveSizeLimitKeepsNewest(t *testing.T) {
+	c := clock.NewFake(time.Unix(100, 0))
+	s := newSampler(Options{Clock: c, Log: slog.Default(), Buffer: time.Hour}, DefaultConfig(), nil)
+	s.seq = 1
+	big := []Disk{{Mount: strings.Repeat("a", 100<<10)}}
+	for ts := int64(1); ts <= 3; ts++ {
+		s.ring.push(queuedSample{sample: Sample{TS: ts, Disks: &big}, seq: 1})
+	}
+	s.observation = wireSample{Sample: Sample{TS: 3, Disks: &big}, Docker: &docker.Observation{State: "ok"}}
+	replay, samples := decodeRequest(t, requestCall{data: s.build(false).data})
+	if replay || len(samples) != 2 || samples[0].TS != 2 || samples[1].TS != 3 || samples[1].Docker == nil {
+		t.Fatal(replay, len(samples))
+	}
+	if s.ring.at(0).seq != 0 || s.ring.at(1).seq != 1 || s.ring.size != 3 {
+		t.Fatal("the oldest sample should become backlog")
+	}
+}
+
+func TestS3_AGM_4_AckAfterSessionEndRetiresSamples(t *testing.T) {
+	_, c, f, ticks := startAgentModule(t, 0, cfgJSON)
+	tick(t, c, ticks, 122, true)
+	tick(t, c, ticks, 125, false)
+	f.seq.Store(1)
+	tick(t, c, ticks, 130, true)
+	first := receive(t, f.calls)
+	f.seq.Store(2)
+	c.reply(t, first, nil)
+	tick(t, c, ticks, 135, false)
+	live := receive(t, f.calls)
+	if replay, s := decodeRequest(t, live); replay || len(s) != 1 || s[0].TS != 135 {
+		t.Fatal(replay, s)
+	}
+	c.reply(t, live, nil)
+	backlog := receive(t, f.calls)
+	if replay, s := decodeRequest(t, backlog); !replay || len(s) != 2 || s[0].TS != 122 || s[1].TS != 125 {
+		t.Fatal(replay, s)
+	}
+	c.reply(t, backlog, nil)
+}

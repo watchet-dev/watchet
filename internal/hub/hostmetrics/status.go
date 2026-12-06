@@ -41,9 +41,13 @@ func (s *Service) statusLoop(ctx context.Context, ticker clock.Ticker) {
 	}
 }
 
+func (s *Service) offlineHold(now time.Time) bool {
+	return now.Sub(s.started) < 90*time.Second || s.network == nil || !s.network.Online() || s.network.OnlineFor() < 2*time.Minute
+}
+
 func (s *Service) checkOffline(ctx context.Context) error {
 	now := s.clock.Now()
-	if now.Sub(s.started) < 90*time.Second || s.network == nil || !s.network.Online() || s.network.OnlineFor() < 2*time.Minute {
+	if s.offlineHold(now) {
 		return nil
 	}
 	candidates, err := offlineCandidates(ctx, s.db.Reader(), now.UnixMilli())
@@ -51,6 +55,10 @@ func (s *Service) checkOffline(ctx context.Context) error {
 		return err
 	}
 	return s.db.Write(db.WithOp(ctx, "metrics_offline"), func(tx *db.Tx) error {
+		// The network may have dropped while this write waited in the queue (S3-ST-3).
+		if s.offlineHold(tx.Now()) {
+			return nil
+		}
 		for _, scope := range candidates {
 			if err := s.maybeOffline(ctx, tx, scope); err != nil {
 				return err
