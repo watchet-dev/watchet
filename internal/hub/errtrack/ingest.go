@@ -24,6 +24,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
 	"github.com/watchet-dev/watchet/internal/hub/ratelimit"
+	"github.com/watchet-dev/watchet/internal/hub/secrets"
 )
 
 const (
@@ -48,6 +49,7 @@ const (
 type Service struct {
 	db          *db.DB
 	clock       clock.Clock
+	keys        *secrets.Keyring
 	globalSlots chan struct{}
 	globalRate  *ratelimit.Limiter
 	inFlight    atomic.Int64
@@ -83,10 +85,10 @@ type authenticatedProject struct {
 type ingestContextKey struct{}
 
 // New creates an error-tracking service with independent rate limits for each project.
-func New(d *db.DB, c clock.Clock) *Service {
+func New(d *db.DB, c clock.Clock, keys *secrets.Keyring) *Service {
 	rule := ratelimit.Rule{Name: "errors_global", Events: 600, Burst: 600, Per: time.Minute}
 	return &Service{
-		db: d, clock: c, globalSlots: make(chan struct{}, 4), globalRate: ratelimit.New(c, rule, 1),
+		db: d, clock: c, keys: keys, globalSlots: make(chan struct{}, 4), globalRate: ratelimit.New(c, rule, 1),
 		slots: make(map[projectScope]*projectSlot), buckets: make(map[projectScope]projectBucket),
 		refusals: make(map[projectScope]dropCounts), lastSweep: c.Now(),
 	}
@@ -342,14 +344,28 @@ func (s *Service) ingest(w http.ResponseWriter, r *http.Request, endpoint string
 		defer decoded.Close()
 	}
 	bounded := http.MaxBytesReader(w, decoded, decodedLimit)
+	var events []preparedEvent
+	var prepareErr error
+	prepare := func(data []byte) string {
+		if prepareErr != nil {
+			return ""
+		}
+		var event preparedEvent
+		event, prepareErr = s.prepare(data, auth, httpx.ClientIP(r.Context()))
+		if prepareErr != nil {
+			return ""
+		}
+		events = append(events, event)
+		return event.event.ID
+	}
 	var result parsedEnvelope
 	if endpoint == "store" {
-		result, err = parseStore(bounded, payloadID)
+		result, err = parseStore(bounded, prepare)
 	} else {
 		result, err = parseEnvelope(bounded, func() bool {
 			ok, _ := s.takeToken(auth.project)
 			return ok
-		}, payloadID)
+		}, prepare)
 	}
 	// A parse error can precede a transport error. Enforce both byte limits and
 	// decoder integrity before choosing the response or consuming any results.
@@ -363,6 +379,13 @@ func (s *Service) ingest(w http.ResponseWriter, r *http.Request, endpoint string
 	if _, err := io.Copy(io.Discard, r.Body); err != nil {
 		return s.transportError(auth.project.scope(), err)
 	}
+	if prepareErr != nil {
+		return ingestInternal()
+	}
+	if _, err := s.commit(r.Context(), auth, events, result.drops); err != nil {
+		return s.commitError(auth.project.scope(), err)
+	}
+	s.counts[accepted].Add(uint64(result.accepted))
 	s.counts[dropped].Add(uint64(result.skipped + result.drops.invalid + result.drops.size))
 	s.counts[rateLimited].Add(uint64(result.drops.rate))
 	if result.id == "" {

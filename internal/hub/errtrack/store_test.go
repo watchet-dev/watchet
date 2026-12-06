@@ -48,7 +48,7 @@ func TestS4_DB_2_ScopedStores(t *testing.T) {
 		if err := insertEvent(ctx, tx, home, "issue", eventRow{id: eventID, level: "error", data: []byte{1}}); err != nil {
 			return err
 		}
-		if _, err := rememberEvent(ctx, tx, home, eventID); err != nil {
+		if _, err := rememberEvent(ctx, tx, home, eventID, tx.Now().UnixMilli()); err != nil {
 			return err
 		}
 		if _, err := incrementHour(ctx, tx, home, "issue", 0); err != nil {

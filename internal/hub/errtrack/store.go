@@ -112,9 +112,13 @@ const issueColumns = `i.id, i.fingerprint, i.grouping_version, i.title, i.culpri
 const scopedIssue = ` FROM error_issues i JOIN error_projects p ON p.id=i.project_id
 	WHERE p.workspace_id=? AND p.id=? AND p.deleted_ms IS NULL AND i.id=?`
 
-func readIssue(ctx context.Context, q db.Querier, scope projectScope, id string) (i issueRow, err error) {
+func readIssue(ctx context.Context, q db.Querier, scope projectScope, id string) (issueRow, error) {
+	return scanIssue(q.QueryRowContext(ctx, `SELECT `+issueColumns+scopedIssue, scope.workspace, scope.project, id))
+}
+
+func scanIssue(row *sql.Row) (i issueRow, err error) {
 	var envs []byte
-	err = q.QueryRowContext(ctx, `SELECT `+issueColumns+scopedIssue, scope.workspace, scope.project, id).Scan(
+	err = row.Scan(
 		&i.id, &i.fingerprint, &i.groupingVersion, &i.title, &i.culprit, &i.level, &i.platform,
 		&i.status, &i.firstSeen, &i.lastSeen, &i.eventCount, &i.userCount, &envs, &i.firstRelease,
 		&i.lastRelease, &i.lastEnv, &i.resolved, &i.resolvedInRelease, &i.ignoredUntil, &i.ignoreUntilCount,
@@ -133,7 +137,7 @@ func insertIssue(ctx context.Context, tx *db.Tx, scope projectScope, i issueRow)
 		SELECT ?, p.id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM error_projects p
 		WHERE p.workspace_id=? AND p.id=? AND p.deleted_ms IS NULL`,
 		i.id, i.fingerprint, i.title, i.culprit, i.level, i.platform, i.firstSeen, i.lastSeen,
-		i.firstRelease, i.lastRelease, i.lastEnv, now, now, now, scope.workspace, scope.project)
+		i.firstRelease, i.lastRelease, i.lastEnv, i.lastReceived, now, now, scope.workspace, scope.project)
 	return requireChange(res, err)
 }
 
@@ -157,15 +161,15 @@ func insertEvent(ctx context.Context, tx *db.Tx, scope projectScope, issueID str
 	res, err := tx.ExecContext(ctx, `INSERT INTO error_events
 		(project_id, id, issue_id, ts_ms, received_ms, level, release, environment, message, size, data)
 		SELECT p.id, ?, i.id, ?, ?, ?, ?, ?, ?, ?, ?`+scopedIssue,
-		e.id, e.ts, tx.Now().UnixMilli(), e.level, e.release, e.environment, e.message, len(e.data), e.data,
+		e.id, e.ts, e.received, e.level, e.release, e.environment, e.message, len(e.data), e.data,
 		scope.workspace, scope.project, issueID)
 	return requireChange(res, err)
 }
 
-func rememberEvent(ctx context.Context, tx *db.Tx, scope projectScope, eventID string) (bool, error) {
+func rememberEvent(ctx context.Context, tx *db.Tx, scope projectScope, eventID string, received int64) (bool, error) {
 	res, err := tx.ExecContext(ctx, `INSERT INTO error_event_ids (project_id, event_id, received_ms)
 		SELECT id, ?, ? FROM error_projects WHERE workspace_id=? AND id=? AND deleted_ms IS NULL
-		ON CONFLICT (project_id, event_id) DO NOTHING`, eventID, tx.Now().UnixMilli(), scope.workspace, scope.project)
+		ON CONFLICT (project_id, event_id) DO NOTHING`, eventID, received, scope.workspace, scope.project)
 	return changed(res, err)
 }
 
@@ -183,6 +187,77 @@ func insertUserHash(ctx context.Context, tx *db.Tx, scope projectScope, issueID 
 		SELECT i.id, ?`+scopedIssue+` ON CONFLICT (issue_id, h) DO NOTHING`,
 		hash[:], scope.workspace, scope.project, issueID)
 	return changed(res, err)
+}
+
+func readIssueFingerprint(ctx context.Context, q db.Querier, scope projectScope, fingerprint string) (issueRow, error) {
+	return scanIssue(q.QueryRowContext(ctx, `SELECT `+issueColumns+` FROM error_issues i JOIN error_projects p ON p.id=i.project_id
+		WHERE p.workspace_id=? AND p.id=? AND p.deleted_ms IS NULL AND i.fingerprint=?`, scope.workspace, scope.project, fingerprint))
+}
+
+func ordinaryIssues(ctx context.Context, q db.Querier, scope projectScope) (int64, error) {
+	var count int64
+	err := q.QueryRowContext(ctx, `SELECT count(*) FROM error_issues i JOIN error_projects p ON p.id=i.project_id
+		WHERE p.workspace_id=? AND p.id=? AND p.deleted_ms IS NULL AND i.fingerprint<>?`,
+		scope.workspace, scope.project, fallbackFingerprint).Scan(&count)
+	return count, err
+}
+
+func updateIssue(ctx context.Context, tx *db.Tx, scope projectScope, i issueRow) error {
+	envs := i.environments
+	if envs == nil {
+		envs = []string{}
+	}
+	env, err := json.Marshal(envs)
+	if err != nil {
+		return err
+	}
+	res, err := tx.ExecContext(ctx, `UPDATE error_issues SET level=?, status=?, first_seen_ms=?, last_seen_ms=?,
+		event_count=?, user_count=?, environments=?, first_release=?, last_release=?, last_env=?,
+		resolved_ms=?, resolved_in_release=?, ignored_until_ms=?, ignore_until_count=?, last_received_ms=?,
+		regressed_ms=?, regression_count=?, updated=? WHERE id=(SELECT i.id`+scopedIssue+`)`,
+		i.level, i.status, i.firstSeen, i.lastSeen, i.eventCount, i.userCount, string(env), i.firstRelease,
+		i.lastRelease, i.lastEnv, i.resolved, i.resolvedInRelease, i.ignoredUntil, i.ignoreUntilCount, i.lastReceived,
+		i.regressed, i.regressionCount, tx.Now().UnixMilli(), scope.workspace, scope.project, i.id)
+	return requireChange(res, err)
+}
+
+func eventExists(ctx context.Context, q db.Querier, scope projectScope, id string) (bool, error) {
+	var found bool
+	err := q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM error_events e JOIN error_projects p ON p.id=e.project_id
+		WHERE p.workspace_id=? AND p.id=? AND p.deleted_ms IS NULL AND e.id=?)`,
+		scope.workspace, scope.project, id).Scan(&found)
+	return found, err
+}
+
+func trimIssueEvents(ctx context.Context, tx *db.Tx, scope projectScope, issueID string) (int64, error) {
+	rows, err := tx.QueryContext(ctx, `DELETE FROM error_events WHERE project_id=? AND issue_id=(SELECT i.id`+scopedIssue+`)
+		AND id IN (SELECT id FROM error_events WHERE project_id=? AND issue_id=? ORDER BY ts_ms DESC,id DESC LIMIT -1 OFFSET ?)
+		RETURNING size`, scope.project, scope.workspace, scope.project, issueID, scope.project, issueID, eventsPerIssue)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	var total int64
+	for rows.Next() {
+		var n int64
+		if err := rows.Scan(&n); err != nil {
+			return 0, err
+		}
+		total += n
+	}
+	return total, rows.Err()
+}
+
+func setStoredBytes(ctx context.Context, tx *db.Tx, scope projectScope, amount int64) error {
+	res, err := tx.ExecContext(ctx, `UPDATE error_projects SET stored_bytes=? WHERE workspace_id=? AND id=? AND deleted_ms IS NULL`,
+		amount, scope.workspace, scope.project)
+	return requireChange(res, err)
+}
+
+func totalStored(ctx context.Context, q db.Querier) (int64, error) {
+	var total int64
+	err := q.QueryRowContext(ctx, `SELECT COALESCE(sum(stored_bytes),0) FROM error_projects`).Scan(&total)
+	return total, err
 }
 
 func storeError(err error) error {

@@ -21,6 +21,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
+	"github.com/watchet-dev/watchet/internal/hub/secrets"
 	"github.com/watchet-dev/watchet/internal/hub/workspaces"
 )
 
@@ -31,18 +32,26 @@ const (
 )
 
 type ingestTest struct {
-	db     *db.DB
-	clock  *clock.Fake
-	router *httpx.Router
-	jobs   *jobs.Runner
+	db      *db.DB
+	clock   *clock.Fake
+	router  *httpx.Router
+	jobs    *jobs.Runner
+	service *Service
 }
 
 func ingestFixture(t *testing.T) ingestTest {
 	t.Helper()
+	return ingestFixtureOptions(t, func(*db.Options) {})
+}
+
+func ingestFixtureOptions(t *testing.T, amend func(*db.Options)) ingestTest {
+	t.Helper()
 	f := ingestTest{clock: clock.NewFake(time.Unix(1000, 0))}
 	dir := t.TempDir()
 	var err error
-	f.db, err = db.Open(t.Context(), db.Options{Path: filepath.Join(dir, "test.db"), Clock: f.clock})
+	opts := db.Options{Path: filepath.Join(dir, "test.db"), Clock: f.clock}
+	amend(&opts)
+	f.db, err = db.Open(t.Context(), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,12 +63,23 @@ func ingestFixture(t *testing.T) ingestTest {
 	if _, err := f.db.Migrate(t.Context(), dir, "test"); err != nil {
 		t.Fatal(err)
 	}
+	keys, err := secrets.Load(dir, strings.Repeat("01", 32), "", "", slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := RegisterSecrets(keys); err != nil {
+		t.Fatal(err)
+	}
 	if err := f.db.Write(t.Context(), func(tx *db.Tx) error {
 		for i, ws := range []string{"home", "separate"} {
 			if err := workspaces.Create(t.Context(), tx, ws, ws, ws); err != nil {
 				return err
 			}
-			if err := insertProject(t.Context(), tx, projectScope{workspace: ws, project: ws}, int64(i+1), ws, "php", []string{testKey, testKey2}[i], "fixture"); err != nil {
+			sealed, err := keys.Seal(projectTable, hashKeyColumn, ws, bytes.Repeat([]byte{byte(i + 1)}, 32))
+			if err != nil {
+				return err
+			}
+			if err := insertProject(t.Context(), tx, projectScope{workspace: ws, project: ws}, int64(i+1), ws, "php", []string{testKey, testKey2}[i], sealed); err != nil {
 				return err
 			}
 		}
@@ -70,7 +90,8 @@ func ingestFixture(t *testing.T) ingestTest {
 	a := access.New(f.db, nil)
 	f.jobs = jobs.NewRunner(f.clock, slog.New(slog.DiscardHandler))
 	f.router = httpx.NewRouter(httpx.RouterDeps{Clock: f.clock, AuthenticateMachine: a.AuthenticateMachine})
-	if err := New(f.db, f.clock).RegisterIngest(a, f.jobs, f.router); err != nil {
+	f.service = New(f.db, f.clock, keys)
+	if err := f.service.RegisterIngest(a, f.jobs, f.router); err != nil {
 		t.Fatal(err)
 	}
 	return f
@@ -370,6 +391,10 @@ func TestS4_ING_8_S4_API_1_Transport(t *testing.T) {
 			t.Errorf("%q/%d bytes returned %d, want %d", tc.enc, len(tc.payload), out.Code, tc.code)
 		}
 	}
+	var n int
+	if err := f.db.Reader().QueryRowContext(t.Context(), "SELECT count(*) FROM error_events").Scan(&n); err != nil || n != 0 {
+		t.Fatalf("ingest failure wrote events: %d, %v", n, err)
+	}
 	for _, path := range []string{"/api/1/envelope", "/api/1/envelope/", "/api/1/store", "/api/1/store/", "/api/1/security", "/api/1/security/"} {
 		if resp := f.req("OPTIONS", path, nil, nil); resp.Code != 204 {
 			t.Errorf("preflight %s: %d", path, resp.Code)
@@ -381,9 +406,5 @@ func TestS4_ING_8_S4_API_1_Transport(t *testing.T) {
 	out := f.req("POST", "/api/1/envelope", strings.NewReader(strings.Repeat("a", 1<<20+1)), nil)
 	if out.Code != 413 {
 		t.Fatalf("compressed size did not precede auth: %d", out.Code)
-	}
-	var n int
-	if err := f.db.Reader().QueryRowContext(t.Context(), "SELECT count(*) FROM error_events").Scan(&n); err != nil || n != 0 {
-		t.Fatalf("ingest failure wrote events: %d, %v", n, err)
 	}
 }

@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"slices"
 	"strconv"
@@ -601,6 +603,23 @@ func encodeEvent(e Event) ([]byte, error) {
 		return nil, err
 	}
 	return buf.Bytes(), nil
+}
+
+func decodeStored(data []byte) ([]byte, error) {
+	r, err := gzip.NewReader(bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	defer r.Close()
+	var raw bytes.Buffer
+	n, err := io.CopyN(&raw, r, maxStoredJSON+1)
+	if n > maxStoredJSON {
+		return nil, errors.New("stored event exceeds the body limit")
+	}
+	if !errors.Is(err, io.EOF) && err != nil {
+		return nil, err
+	}
+	return raw.Bytes(), nil
 }
 
 func mapStrings(value any, filter func(string) string, filterKeys bool) any {

@@ -1,0 +1,285 @@
+package errtrack
+
+import (
+	"context"
+	"crypto/subtle"
+	"errors"
+	"net/http"
+	"net/netip"
+	"slices"
+	"time"
+
+	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/httpx"
+	"github.com/watchet-dev/watchet/internal/hub/workspaces"
+)
+
+const (
+	hubBudget      = 1 << 30
+	eventsPerIssue = 50
+	floodThreshold = 100
+	usersPerIssue  = 1000
+)
+
+type preparedEvent struct {
+	event       Event
+	fingerprint string
+	hash        *[16]byte
+	data        []byte
+}
+
+func (s *Service) prepare(payload []byte, auth authenticatedProject, client netip.Addr) (preparedEvent, error) {
+	e := normalize(payload, auth.received, auth.project.keepExtra)
+	p := preparedEvent{event: e}
+	if user := e.User; user != nil && (user.ID != "" || user.Email != "" || eventIP(user.IP, client).IsValid()) {
+		if s.keys == nil {
+			return preparedEvent{}, errors.New("error project keyring unavailable")
+		}
+		key, err := s.keys.Open(projectTable, hashKeyColumn, auth.project.id, auth.project.userHashKey)
+		if err != nil {
+			return preparedEvent{}, err
+		}
+		p.hash = eventUserHash(user, client, key)
+		clear(key)
+	}
+	err := p.applyPrivacy(auth.project, client)
+	return p, err
+}
+
+func (e *preparedEvent) applyPrivacy(p projectRow, client netip.Addr) error {
+	scrub(&e.event, p, client)
+	deriveLabels(&e.event)
+	e.fingerprint = fingerprint(e.event)
+	var err error
+	e.data, err = encodeEvent(e.event)
+	return err
+}
+
+func samePrivacy(a, b projectRow) bool {
+	return a.ipMode == b.ipMode && a.scrubEnabled == b.scrubEnabled &&
+		a.keepExtra == b.keepExtra && a.keepEmail == b.keepEmail
+}
+
+func (s *Service) commit(ctx context.Context, auth authenticatedProject, events []preparedEvent, drops dropCounts) (string, error) {
+	if len(events) == 0 && drops == (dropCounts{}) {
+		return "", nil
+	}
+	var issueID string
+	err := s.db.WriteLow(db.WithOp(ctx, "errors.ingest"), func(tx *db.Tx) error {
+		p, err := s.recheck(ctx, tx, auth.project)
+		if err != nil {
+			return err
+		}
+		hubBytes := int64(0)
+		if len(events) > 0 {
+			hubBytes, err = totalStored(ctx, tx)
+			if err != nil {
+				return err
+			}
+		}
+		before := p.storedBytes
+		for _, event := range events {
+			if !samePrivacy(auth.project, p) {
+				if err := event.applyPrivacy(p, netip.Addr{}); err != nil {
+					return err
+				}
+			}
+			id, err := s.recordEvent(ctx, tx, &p, event, &hubBytes, &drops)
+			if err != nil {
+				return err
+			}
+			if issueID == "" {
+				issueID = id
+			}
+		}
+		if p.storedBytes != before {
+			if err := setStoredBytes(ctx, tx, p.scope(), p.storedBytes); err != nil {
+				return err
+			}
+		}
+		if drops != (dropCounts{}) {
+			return addDrops(ctx, tx, p.scope(), drops)
+		}
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	return issueID, nil
+}
+
+func (s *Service) recheck(ctx context.Context, tx *db.Tx, snapshot projectRow) (projectRow, error) {
+	p, err := readProject(ctx, tx, snapshot.scope())
+	if errors.Is(err, db.ErrNotFound) {
+		return projectRow{}, invalidProject()
+	}
+	if err != nil {
+		return projectRow{}, err
+	}
+	w, err := workspaces.ByID(ctx, tx, p.workspace)
+	if err != nil {
+		return projectRow{}, err
+	}
+	if w.Status != workspaces.Active || subtle.ConstantTimeCompare([]byte(p.publicKey), []byte(snapshot.publicKey)) != 1 {
+		return projectRow{}, invalidProject()
+	}
+	if p.paused {
+		return projectRow{}, limitedIngest(pauseRetry)
+	}
+	return p, nil
+}
+
+func (s *Service) recordEvent(ctx context.Context, tx *db.Tx, p *projectRow, prepared preparedEvent, hubBytes *int64, drops *dropCounts) (string, error) {
+	e := prepared.event
+	scope := p.scope()
+	added, err := rememberEvent(ctx, tx, scope, e.ID, e.Received)
+	if err != nil || !added {
+		return "", err
+	}
+	exists, err := eventExists(ctx, tx, scope, e.ID)
+	if err != nil || exists {
+		return "", err
+	}
+	issue, newIssue, err := s.eventIssue(ctx, tx, *p, prepared)
+	if err != nil {
+		return "", err
+	}
+	if !newIssue {
+		updateLifecycle(&issue, e, tx.Now().UnixMilli())
+	}
+	applyAggregates(&issue, e)
+	if prepared.hash != nil && issue.userCount < usersPerIssue {
+		added, err := insertUserHash(ctx, tx, scope, issue.id, *prepared.hash)
+		if err != nil {
+			return "", err
+		}
+		if added {
+			issue.userCount++
+		}
+	}
+	if err := updateIssue(ctx, tx, scope, issue); err != nil {
+		return "", err
+	}
+	hour := time.UnixMilli(e.Received).Truncate(time.Hour).Unix()
+	count, err := incrementHour(ctx, tx, scope, issue.id, hour)
+	if err != nil {
+		return "", err
+	}
+	size := int64(len(prepared.data))
+	switch {
+	case count > floodThreshold:
+		drops.flood++
+	case p.storedBytes+size > int64(p.budgetMiB)<<20 || *hubBytes+size > hubBudget:
+		drops.budget++
+	default:
+		if err := insertEvent(ctx, tx, scope, issue.id, eventRow{id: e.ID, level: e.Level, release: e.Release,
+			environment: e.Environment, message: e.Title, ts: e.TS, received: e.Received, data: prepared.data}); err != nil {
+			return "", err
+		}
+		trimmed, err := trimIssueEvents(ctx, tx, scope, issue.id)
+		if err != nil {
+			return "", err
+		}
+		p.storedBytes += size - trimmed
+		*hubBytes += size - trimmed
+	}
+	return issue.id, nil
+}
+
+func (s *Service) eventIssue(ctx context.Context, tx *db.Tx, p projectRow, prepared preparedEvent) (issueRow, bool, error) {
+	scope := p.scope()
+	issue, err := readIssueFingerprint(ctx, tx, scope, prepared.fingerprint)
+	if !errors.Is(err, db.ErrNotFound) {
+		return issue, false, err
+	}
+	fp := prepared.fingerprint
+	e := prepared.event
+	title, culprit := e.Title, e.Culprit
+	if fp != fallbackFingerprint {
+		count, err := ordinaryIssues(ctx, tx, scope)
+		if err != nil {
+			return issue, false, err
+		}
+		if count >= int64(p.maxIssues) {
+			fp = fallbackFingerprint
+			issue, err = readIssueFingerprint(ctx, tx, scope, fp)
+			if !errors.Is(err, db.ErrNotFound) {
+				return issue, false, err
+			}
+		}
+	}
+	if fp == fallbackFingerprint {
+		title, culprit = "Too many issues", ""
+	}
+	issue = issueRow{id: db.NewID(s.clock), fingerprint: fp, title: title, culprit: culprit, level: e.Level,
+		platform: e.Platform, status: "unresolved", firstSeen: e.TS, lastSeen: e.TS, lastReceived: e.Received}
+	return issue, true, insertIssue(ctx, tx, scope, issue)
+}
+
+func updateLifecycle(issue *issueRow, e Event, now int64) bool {
+	switch issue.status {
+	case "resolved":
+		if e.Received-e.TS > time.Hour.Milliseconds() && e.TS < *issue.resolved {
+			return false
+		}
+		if issue.resolvedInRelease != nil && (e.Release == "" || e.Release == *issue.resolvedInRelease) {
+			return false
+		}
+		issue.status = "unresolved"
+		issue.resolved, issue.resolvedInRelease = nil, nil
+		issue.regressed = &now
+		issue.regressionCount++
+		return true
+	case "ignored":
+		if issue.ignoredUntil != nil && *issue.ignoredUntil <= now || issue.ignoreUntilCount != nil && issue.eventCount+1 >= *issue.ignoreUntilCount {
+			issue.status = "unresolved"
+			issue.ignoredUntil, issue.ignoreUntilCount = nil, nil
+		}
+	}
+	return false
+}
+
+func applyAggregates(issue *issueRow, e Event) {
+	issue.eventCount++
+	issue.firstSeen = min(issue.firstSeen, e.TS)
+	issue.lastSeen = max(issue.lastSeen, e.TS)
+	issue.lastReceived = e.Received
+	if levelRank(e.Level) > levelRank(issue.level) {
+		issue.level = e.Level
+	}
+	if e.Release != "" {
+		issue.firstRelease = firstString(issue.firstRelease, e.Release)
+		issue.lastRelease = e.Release
+	}
+	issue.lastEnv = e.Environment
+	if len(issue.environments) < 10 && !slices.Contains(issue.environments, e.Environment) {
+		issue.environments = append(issue.environments, e.Environment)
+	}
+}
+
+func ingestErrorStatus(err error) int {
+	var response *httpx.Error
+	if errors.As(err, &response) {
+		return response.Status
+	}
+	return http.StatusInternalServerError
+}
+
+func (s *Service) commitError(scope projectScope, err error) error {
+	switch {
+	case errors.Is(err, db.ErrDiskLow):
+		err = limitedIngest(pauseRetry)
+	case errors.Is(err, db.ErrBusy), errors.Is(err, context.DeadlineExceeded):
+		err = limitedIngest(slotRetry)
+	}
+	switch ingestErrorStatus(err) {
+	case http.StatusForbidden:
+		s.counts[rejected].Add(1)
+	case http.StatusTooManyRequests:
+		s.counts[rateLimited].Add(1)
+		s.recordDrop(scope, dropCounts{rate: 1})
+	default:
+		err = ingestInternal()
+	}
+	return err
+}
