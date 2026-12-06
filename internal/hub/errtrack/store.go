@@ -61,6 +61,24 @@ func scanProject(row *sql.Row) (p projectRow, err error) {
 	return p, errors.Join(json.Unmarshal(origins, &p.allowedOrigins), json.Unmarshal(envs, &p.alertEnvs))
 }
 
+func (p projectRow) scope() projectScope {
+	return projectScope{workspace: p.workspace, project: p.id}
+}
+
+func ingestProject(ctx context.Context, q db.Querier, intID int64) (projectRow, error) {
+	return scanProject(q.QueryRowContext(ctx, `SELECT `+projectColumns+` FROM error_projects p
+		JOIN workspaces w ON w.id=p.workspace_id
+		WHERE p.int_id=? AND p.deleted_ms IS NULL AND w.status='active'`, intID))
+}
+
+func addDrops(ctx context.Context, tx *db.Tx, scope projectScope, d dropCounts) error {
+	_, err := tx.ExecContext(ctx, `UPDATE error_projects SET dropped_rate=dropped_rate+?,
+		dropped_size=dropped_size+?, dropped_invalid=dropped_invalid+?, dropped_flood=dropped_flood+?,
+		dropped_budget=dropped_budget+? WHERE workspace_id=? AND id=? AND deleted_ms IS NULL`,
+		d.rate, d.size, d.invalid, d.flood, d.budget, scope.workspace, scope.project)
+	return err
+}
+
 func readProject(ctx context.Context, q db.Querier, scope projectScope) (projectRow, error) {
 	return scanProject(q.QueryRowContext(ctx, `SELECT `+projectColumns+` FROM error_projects p
 		WHERE p.workspace_id=? AND p.id=? AND p.deleted_ms IS NULL`, scope.workspace, scope.project))

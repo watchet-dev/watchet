@@ -1,0 +1,384 @@
+package errtrack
+
+import (
+	"bytes"
+	"compress/gzip"
+	"compress/zlib"
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http/httptest"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/watchet-dev/watchet/internal/clock"
+	"github.com/watchet-dev/watchet/internal/hub/access"
+	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/httpx"
+	"github.com/watchet-dev/watchet/internal/hub/jobs"
+	"github.com/watchet-dev/watchet/internal/hub/workspaces"
+)
+
+const (
+	testKey   = "00000000000000000000000000000001"
+	testKey2  = "00000000000000000000000000000002"
+	validPath = "/api/1/envelope/?sentry_key=" + testKey
+)
+
+type ingestTest struct {
+	db     *db.DB
+	clock  *clock.Fake
+	router *httpx.Router
+	jobs   *jobs.Runner
+}
+
+func ingestFixture(t *testing.T) ingestTest {
+	t.Helper()
+	f := ingestTest{clock: clock.NewFake(time.Unix(1000, 0))}
+	dir := t.TempDir()
+	var err error
+	f.db, err = db.Open(t.Context(), db.Options{Path: filepath.Join(dir, "test.db"), Clock: f.clock})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := f.db.Close(context.WithoutCancel(t.Context())); err != nil {
+			t.Error(err)
+		}
+	})
+	if _, err := f.db.Migrate(t.Context(), dir, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.Write(t.Context(), func(tx *db.Tx) error {
+		for i, ws := range []string{"home", "separate"} {
+			if err := workspaces.Create(t.Context(), tx, ws, ws, ws); err != nil {
+				return err
+			}
+			if err := insertProject(t.Context(), tx, projectScope{workspace: ws, project: ws}, int64(i+1), ws, "php", []string{testKey, testKey2}[i], "fixture"); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	a := access.New(f.db, nil)
+	f.jobs = jobs.NewRunner(f.clock, slog.New(slog.DiscardHandler))
+	f.router = httpx.NewRouter(httpx.RouterDeps{Clock: f.clock, AuthenticateMachine: a.AuthenticateMachine})
+	if err := New(f.db, f.clock).RegisterIngest(a, f.jobs, f.router); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func (f ingestTest) req(method, path string, body io.Reader, headers map[string]string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(method, path, body)
+	for field, value := range headers {
+		r.Header.Set(field, value)
+	}
+	w := httptest.NewRecorder()
+	f.router.ServeHTTP(w, r)
+	return w
+}
+
+func (f ingestTest) exec(t *testing.T, stmt string) {
+	t.Helper()
+	if err := f.db.Write(t.Context(), func(tx *db.Tx) error {
+		_, err := tx.ExecContext(t.Context(), stmt)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestS4_ING_1_S4_ING_2_S4_ING_7_Auth(t *testing.T) {
+	t.Parallel()
+	f := ingestFixture(t)
+	const path = "/api/1/envelope/"
+	for _, tc := range []struct {
+		name, path, sentryAuth, auth string
+		code                         int
+	}{
+		{"header", path, "sEnTrY sentry_version = 7, sentry_key = \"" + testKey + "\"", "", 200},
+		{"authorization", path, "Basic sentry_key=" + testKey2, "Sentry sentry_key=" + testKey, 200},
+		{"query", validPath, "", "", 200},
+		{"precedence header", path + "?sentry_key=" + testKey2, "Sentry sentry_key=" + testKey, "Sentry sentry_key=" + testKey2, 200},
+		{"precedence authorization", validPath, "Sentry sentry_version=7", "Sentry sentry_key=" + testKey2, 403},
+		{"precedence wrong header", validPath, "Sentry sentry_key=" + testKey2, "", 403},
+		{"missing", path, "", "Bearer " + testKey, 401},
+		{"empty", path + "?sentry_key=", "", "", 403},
+		{"not hex", path + "?sentry_key=" + strings.Repeat("A", 32), "", "", 403},
+		{"wrong", path + "?sentry_key=" + testKey2, "", "", 403},
+		{"unknown project", "/api/3/envelope/?sentry_key=" + testKey, "", "", 403},
+		{"leading zero", "/api/01/envelope/?sentry_key=" + testKey, "", "", 404},
+		{"11 digits", "/api/10000000000/envelope/?sentry_key=" + testKey, "", "", 404},
+		{"out of range", "/api/2147483648/envelope/?sentry_key=" + testKey, "", "", 404},
+		{"not a digit", "/api/a/envelope/?sentry_key=" + testKey, "", "", 404},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out := f.req("POST", tc.path, strings.NewReader("{}"), map[string]string{"X-Sentry-Auth": tc.sentryAuth, "Authorization": tc.auth})
+			if out.Code != tc.code {
+				t.Fatalf("response %d, want %d", out.Code, tc.code)
+			}
+			if tc.code == 403 {
+				assertInvalidProject(t, out)
+			}
+		})
+	}
+	f.exec(t, "UPDATE workspaces SET status='suspended' WHERE id='home'")
+	assertInvalidProject(t, f.req("POST", validPath, nil, nil))
+	f.exec(t, "UPDATE workspaces SET status='active' WHERE id='home'")
+	f.exec(t, "UPDATE error_projects SET deleted_ms=1 WHERE id='home'")
+	assertInvalidProject(t, f.req("POST", validPath, nil, nil))
+}
+
+func assertInvalidProject(t *testing.T, out *httptest.ResponseRecorder) {
+	t.Helper()
+	var got struct{ Code, Message string }
+	if err := json.Unmarshal(out.Body.Bytes(), &got); err != nil || out.Code != 403 ||
+		got.Code != "forbidden" || got.Message != "invalid key or project" {
+		t.Fatalf("invalid project response = %d %+v (%v)", out.Code, got, err)
+	}
+}
+
+func TestS4_ING_3_S4_ING_4_OriginAndPaused(t *testing.T) {
+	t.Parallel()
+	f := ingestFixture(t)
+	f.exec(t, `UPDATE error_projects SET allowed_origins='["https://example.test","http://local.test"]' WHERE id='home'`)
+	for _, tc := range []struct {
+		origin string
+		want   int
+	}{
+		{"https://EXAMPLE.test:443", 200}, {"http://local.test:80", 200},
+		{"https://example.test:444", 403}, {"https://example.test/path", 403},
+		{"null", 403}, {"", 403},
+	} {
+		if out := f.req("POST", validPath, strings.NewReader("{}"), map[string]string{"Origin": tc.origin}); out.Code != tc.want {
+			t.Errorf("Origin %q returned %d, want %d", tc.origin, out.Code, tc.want)
+		}
+	}
+	if got := f.req("POST", validPath, strings.NewReader("{}"), nil).Code; got != 200 {
+		t.Errorf("request without Origin returned %d", got)
+	}
+	f.exec(t, "UPDATE error_projects SET paused=1 WHERE id='home'")
+	out := f.req("POST", validPath, nil, map[string]string{"Origin": "null"})
+	if out.Code != 429 || out.Header().Get("Retry-After") != "60" {
+		t.Fatalf("paused response = %d, %q", out.Code, out.Header().Get("Retry-After"))
+	}
+}
+
+type holdBody struct {
+	started, released chan struct{}
+	release           sync.Once
+}
+
+func (b *holdBody) Read(_ []byte) (int, error) {
+	close(b.started)
+	<-b.released
+	return 0, io.EOF
+}
+
+func (b *holdBody) Close() error {
+	b.release.Do(func() { close(b.released) })
+	return nil
+}
+
+func waitForSlotWaiters(t *testing.T, f ingestTest, want int) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	for f.clock.WaitersIn(2*time.Second) != want {
+		if ctx.Err() != nil {
+			t.Fatalf("waiting at slot = %d, want %d", f.clock.WaitersIn(2*time.Second), want)
+		}
+		runtime.Gosched()
+	}
+}
+
+func TestS4_ING_5_ProjectAdmission(t *testing.T) {
+	t.Parallel()
+	f := ingestFixture(t)
+	holder := &holdBody{started: make(chan struct{}), released: make(chan struct{})}
+	t.Cleanup(func() { _ = holder.Close() })
+	run := func(body io.Reader) <-chan *httptest.ResponseRecorder {
+		result := make(chan *httptest.ResponseRecorder, 1)
+		go func() { result <- f.req("POST", validPath, body, nil) }()
+		return result
+	}
+	first := run(holder)
+	select {
+	case <-holder.started:
+	case <-t.Context().Done():
+		t.Fatal("first request did not read")
+	}
+	pending := make([]<-chan *httptest.ResponseRecorder, 16)
+	for i := range pending {
+		pending[i] = run(strings.NewReader("{}"))
+	}
+	waitForSlotWaiters(t, f, len(pending))
+	out := f.req("POST", validPath, nil, nil)
+	if out.Code != 429 || out.Header().Get("Retry-After") != "5" {
+		t.Fatalf("17th waiter = %d %q", out.Code, out.Header().Get("Retry-After"))
+	}
+	if got := f.req("POST", "/api/2/envelope/?sentry_key="+testKey2, strings.NewReader("{}"), nil).Code; got != 200 {
+		t.Fatalf("other project returned %d", got)
+	}
+	_ = holder.Close()
+	if (<-first).Code != 200 {
+		t.Fatal("first request failed")
+	}
+	for _, result := range pending {
+		if (<-result).Code != 200 {
+			t.Fatal("waiting request failed")
+		}
+	}
+	holder = &holdBody{started: make(chan struct{}), released: make(chan struct{})}
+	first = run(holder)
+	<-holder.started
+	timed := run(strings.NewReader("{}"))
+	waitForSlotWaiters(t, f, 1)
+	f.clock.Advance(2 * time.Second)
+	if out := <-timed; out.Code != 429 || out.Header().Get("Retry-After") != "5" {
+		t.Fatalf("timed waiter = %d %q", out.Code, out.Header().Get("Retry-After"))
+	}
+	_ = holder.Close()
+	<-first
+}
+
+func TestS4_ING_6_S4_STO_6_RateAndDropFlush(t *testing.T) {
+	t.Parallel()
+	f := ingestFixture(t)
+	f.exec(t, "UPDATE error_projects SET rate_limit_per_min=1 WHERE id='home'")
+	call := func() *httptest.ResponseRecorder { return f.req("POST", validPath, strings.NewReader("{}"), nil) }
+	for range 2 {
+		if call().Code != 200 {
+			t.Fatal("initial burst failed")
+		}
+	}
+	f.clock.Advance(500 * time.Millisecond)
+	if got := call(); got.Code != 429 || got.Header().Get("Retry-After") != "60" {
+		t.Fatalf("refill wait = %d %q", got.Code, got.Header().Get("Retry-After"))
+	}
+	read := func() int64 {
+		p, err := readProject(t.Context(), f.db.Reader(), projectScope{"home", "home"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p.droppedRate
+	}
+	if read() != 0 {
+		t.Fatal("refusal wrote immediately")
+	}
+	status := f.jobs.Status()
+	if len(status) != 1 || status[0].Name != "errors_drop_flush" || status[0].Schedule != "1m0s" {
+		t.Fatalf("unexpected schedule: %+v", status)
+	}
+	f.jobs.Start(t.Context())
+	t.Cleanup(func() {
+		if err := f.jobs.Stop(context.WithoutCancel(t.Context())); err != nil {
+			t.Error(err)
+		}
+	})
+	f.clock.Advance(time.Minute)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	for f.jobs.Status()[0].LastSuccess.IsZero() {
+		if ctx.Err() != nil {
+			t.Fatal("scheduled flush did not finish")
+		}
+		runtime.Gosched()
+	}
+	if read() != 1 {
+		t.Fatal("flush did not persist refusal")
+	}
+	if err := f.jobs.RunNow(t.Context(), "errors_drop_flush"); err != nil {
+		t.Fatal(err)
+	}
+	if read() != 1 {
+		t.Fatal("flush was not idempotent")
+	}
+	if call().Code != 200 {
+		t.Fatal("refill did not restore the token")
+	}
+	f.exec(t, "UPDATE error_projects SET rate_limit_per_min=2 WHERE id='home'")
+	for range 4 {
+		if call().Code != 200 {
+			t.Fatal("changed rate did not restore a full burst")
+		}
+	}
+}
+
+func TestS4_ING_6_GlobalRate(t *testing.T) {
+	t.Parallel()
+	f := ingestFixture(t)
+	f.exec(t, "UPDATE error_projects SET rate_limit_per_min=600 WHERE id='home'")
+	for range 600 {
+		if got := f.req("POST", validPath, strings.NewReader("{}"), nil).Code; got != 200 {
+			t.Fatalf("global burst rejected a request (%d)", got)
+		}
+	}
+	other := "/api/2/envelope/?sentry_key=" + testKey2
+	if got := f.req("POST", other, strings.NewReader("{}"), nil); got.Code != 429 || got.Header().Get("Retry-After") != "1" {
+		t.Fatalf("global rate = %d, retry %q", got.Code, got.Header().Get("Retry-After"))
+	}
+	f.clock.Advance(100 * time.Millisecond)
+	if got := f.req("POST", other, strings.NewReader("{}"), nil).Code; got != 200 {
+		t.Fatalf("global refill rejected a request (%d)", got)
+	}
+}
+
+func TestS4_ING_8_S4_API_1_Transport(t *testing.T) {
+	t.Parallel()
+	f := ingestFixture(t)
+	var gzipBody, deflateBody, oversized bytes.Buffer
+	for _, tc := range []struct {
+		writer io.WriteCloser
+		body   string
+	}{
+		{gzip.NewWriter(&gzipBody), "{}"},
+		{zlib.NewWriter(&deflateBody), "{}"},
+		{gzip.NewWriter(&oversized), strings.Repeat("a", 5<<20+1)},
+	} {
+		if _, err := io.WriteString(tc.writer, tc.body); err != nil {
+			t.Fatal(err)
+		}
+		if err := tc.writer.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		enc     string
+		payload []byte
+		code    int
+	}{
+		{"", []byte("{}"), 200}, {"identity", []byte("{}"), 200}, {"gzip", gzipBody.Bytes(), 200},
+		{"deflate", deflateBody.Bytes(), 200}, {"br", []byte("{}"), 415}, {"gzip, identity", gzipBody.Bytes(), 415},
+		{"gzip", oversized.Bytes(), 413}, {"gzip", []byte("bad gzip"), 400},
+	} {
+		out := f.req("POST", validPath, bytes.NewReader(tc.payload), map[string]string{"Content-Encoding": tc.enc})
+		if out.Code != tc.code {
+			t.Errorf("%q/%d bytes returned %d, want %d", tc.enc, len(tc.payload), out.Code, tc.code)
+		}
+	}
+	for _, path := range []string{"/api/1/envelope", "/api/1/envelope/", "/api/1/store", "/api/1/store/", "/api/1/security", "/api/1/security/"} {
+		if resp := f.req("OPTIONS", path, nil, nil); resp.Code != 204 {
+			t.Errorf("preflight %s: %d", path, resp.Code)
+		}
+		if resp := f.req("POST", path+"?sentry_key="+testKey, strings.NewReader("{}"), nil); resp.Code != 200 {
+			t.Errorf("POST %s: %d", path, resp.Code)
+		}
+	}
+	out := f.req("POST", "/api/1/envelope", strings.NewReader(strings.Repeat("a", 1<<20+1)), nil)
+	if out.Code != 413 {
+		t.Fatalf("compressed size did not precede auth: %d", out.Code)
+	}
+	var n int
+	if err := f.db.Reader().QueryRowContext(t.Context(), "SELECT count(*) FROM error_events").Scan(&n); err != nil || n != 0 {
+		t.Fatalf("ingest failure wrote events: %d, %v", n, err)
+	}
+}
