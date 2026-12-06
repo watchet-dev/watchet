@@ -135,20 +135,13 @@ func TestS0_BAK_10_download(t *testing.T) {
 	}
 }
 
-func TestS0_KEY_11_rotation(t *testing.T) {
+func TestS0_KEY_11_S4_DB_6_rotation(t *testing.T) {
 	fixture := new(capture)
-	_ = apptest.New(t, apptest.WithAdmin(), apptest.WithModules(fixture), apptest.WithEnv(map[string]string{"WATCHET_MIN_FREE_MB": "0"}))
+	old := strings.Repeat("ab", 32)
+	_ = apptest.New(t, apptest.WithAdmin(), apptest.WithModules(fixture), apptest.WithEnv(map[string]string{
+		"WATCHET_MIN_FREE_MB": "0", "WATCHET_ENCRYPTION_KEY": old,
+	}))
 	a := fixture.a
-	oldFile, err := os.ReadFile(filepath.Join(a.Config.DataDir, "encryption.key"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var old string
-	for _, line := range strings.Split(string(oldFile), "\n") {
-		if key, ok := strings.CutPrefix(line, "active "); ok {
-			old = key
-		}
-	}
 	var replacement bytes.Buffer
 	exit := cli.Run(t.Context(), []string{"key", "generate"}, func(string) (string, bool) { return "", false }, strings.NewReader(""), &replacement, io.Discard)
 	newKey := strings.TrimSpace(replacement.String())
@@ -164,9 +157,23 @@ func TestS0_KEY_11_rotation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	hashKey := bytes.Repeat([]byte{42}, 32)
+	hashEnvelope, err := a.Keys.Seal("error_projects", "user_hash_key", "cli-project", hashKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Keys.Open("error_projects", "user_hash_key", "different-project", hashEnvelope); err == nil {
+		t.Fatal("hash key opened with another project id")
+	}
 	if err := a.DB.Write(t.Context(), func(tx *db.Tx) error {
 		_, err := tx.ExecContext(tx.Context(), `INSERT INTO notification_channels (id, name, type, config, created, updated)
 			VALUES ('cli-ch', 'Ops', 'telegram', ?, 0, 0)`, sealed)
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(tx.Context(), `INSERT INTO error_projects
+			(id, workspace_id, int_id, name, public_key, user_hash_key, created, updated)
+			SELECT 'cli-project', id, 1, 'Errors', printf('%032d', 0), ?, 0, 0 FROM workspaces WHERE slug='ws'`, hashEnvelope)
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -188,6 +195,9 @@ func TestS0_KEY_11_rotation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := app.RegisterSecrets(keys); err != nil {
+		t.Fatal(err)
+	}
 	run := func(verb string, want int) string {
 		t.Helper()
 		var out, errors bytes.Buffer
@@ -201,7 +211,8 @@ func TestS0_KEY_11_rotation(t *testing.T) {
 		t.Fatal(err)
 	}
 	if out := run("status", 0); !strings.Contains(out, "settings.key_check "+a.Keys.ActiveID()) ||
-		!strings.Contains(out, "notification_channels.config "+a.Keys.ActiveID()+" 1") {
+		!strings.Contains(out, "notification_channels.config "+a.Keys.ActiveID()+" 1") ||
+		!strings.Contains(out, "error_projects.user_hash_key "+a.Keys.ActiveID()+" 1") {
 		t.Fatal("old key usage missing")
 	}
 	run("reencrypt", 1)
@@ -216,7 +227,8 @@ func TestS0_KEY_11_rotation(t *testing.T) {
 		stale = stale || strings.Contains(line, ".") && strings.Contains(line, " "+a.Keys.ActiveID()+" ")
 	}
 	if !strings.Contains(out, "settings.key_check "+keys.ActiveID()) || stale ||
-		!strings.Contains(out, "notification_channels.config "+keys.ActiveID()+" 1") {
+		!strings.Contains(out, "notification_channels.config "+keys.ActiveID()+" 1") ||
+		!strings.Contains(out, "error_projects.user_hash_key "+keys.ActiveID()+" 1") {
 		t.Fatalf("key usage did not rotate:\n%s", out)
 	}
 	if !strings.Contains(out, "active "+keys.ActiveID()+"\n") ||
@@ -225,6 +237,14 @@ func TestS0_KEY_11_rotation(t *testing.T) {
 	}
 	var actor, target, meta string
 	if err := db.Inspect(t.Context(), path, func(ctx context.Context, q db.Querier) error {
+		var rotated string
+		if err := q.QueryRowContext(ctx, "SELECT user_hash_key FROM error_projects WHERE id='cli-project'").Scan(&rotated); err != nil {
+			return err
+		}
+		got, err := keys.Open("error_projects", "user_hash_key", "cli-project", rotated)
+		if err != nil || !bytes.Equal(got, hashKey) {
+			t.Fatal("rotated hash key could not be opened")
+		}
 		return q.QueryRowContext(ctx, "SELECT actor,target_id,meta FROM audit_log WHERE action='key.reencrypt'").Scan(&actor, &target, &meta)
 	}); err != nil {
 		t.Fatal(err)

@@ -23,6 +23,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/dashboard"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/egress"
+	"github.com/watchet-dev/watchet/internal/hub/errtrack"
 	"github.com/watchet-dev/watchet/internal/hub/gateway"
 	"github.com/watchet-dev/watchet/internal/hub/health"
 	"github.com/watchet-dev/watchet/internal/hub/hostmetrics"
@@ -292,7 +293,10 @@ func RegisterSecrets(keys *secrets.Keyring) error {
 	if err := notify.RegisterSecrets(keys); err != nil {
 		return err
 	}
-	return keys.RegisterField("sites", "headers")
+	if err := keys.RegisterField("sites", "headers"); err != nil {
+		return err
+	}
+	return errtrack.RegisterSecrets(keys)
 }
 
 func (a *App) initRegistries() {

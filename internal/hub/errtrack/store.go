@@ -1,0 +1,191 @@
+// Package errtrack stores and processes Sentry-compatible error reports.
+package errtrack
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+
+	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/secrets"
+)
+
+const (
+	projectTable  = "error_projects"
+	hashKeyColumn = "user_hash_key"
+	// QuotaColumn names the workspace quota for live error projects.
+	QuotaColumn = "error_projects"
+)
+
+// RegisterSecrets registers the per-project user hash key for key checks and rotation.
+func RegisterSecrets(keys *secrets.Keyring) error {
+	return keys.RegisterField(projectTable, hashKeyColumn)
+}
+
+type projectScope struct {
+	workspace string
+	project   string
+}
+
+type projectRow struct {
+	id, workspace, name, platform                                                      string
+	intID                                                                              int64
+	publicKey, userHashKey                                                             string
+	allowedOrigins, alertEnvs                                                          []string
+	rateLimit, retentionDays, budgetMiB, maxIssues                                     int
+	paused, scrubEnabled, keepEmail, keepExtra, alertIncludeMessage                    bool
+	ipMode, minAlertLevel                                                              string
+	mutedUntil, deleted                                                                *int64
+	storedBytes, droppedRate, droppedSize, droppedInvalid, droppedFlood, droppedBudget int64
+	digestWindow, digestCount                                                          int64
+	created, updated                                                                   int64
+}
+
+const projectColumns = `p.id, p.workspace_id, p.int_id, p.name, p.platform, p.public_key, p.user_hash_key,
+	p.allowed_origins, p.rate_limit_per_min, p.retention_d, p.storage_budget_mb, p.max_issues, p.paused,
+	p.muted_until_ms, p.scrub_enabled, p.ip_mode, p.keep_email, p.keep_extra, p.alert_include_message,
+	p.min_alert_level, p.alert_envs, p.stored_bytes, p.dropped_rate, p.dropped_size, p.dropped_invalid,
+	p.dropped_flood, p.dropped_budget, p.digest_window_ms, p.digest_count, p.deleted_ms, p.created, p.updated`
+
+func scanProject(row *sql.Row) (p projectRow, err error) {
+	var origins, envs []byte
+	err = row.Scan(&p.id, &p.workspace, &p.intID, &p.name, &p.platform, &p.publicKey, &p.userHashKey,
+		&origins, &p.rateLimit, &p.retentionDays, &p.budgetMiB, &p.maxIssues, &p.paused, &p.mutedUntil,
+		&p.scrubEnabled, &p.ipMode, &p.keepEmail, &p.keepExtra, &p.alertIncludeMessage, &p.minAlertLevel,
+		&envs, &p.storedBytes, &p.droppedRate, &p.droppedSize, &p.droppedInvalid, &p.droppedFlood, &p.droppedBudget,
+		&p.digestWindow, &p.digestCount, &p.deleted, &p.created, &p.updated)
+	if err != nil {
+		return p, storeError(err)
+	}
+	return p, errors.Join(json.Unmarshal(origins, &p.allowedOrigins), json.Unmarshal(envs, &p.alertEnvs))
+}
+
+func readProject(ctx context.Context, q db.Querier, scope projectScope) (projectRow, error) {
+	return scanProject(q.QueryRowContext(ctx, `SELECT `+projectColumns+` FROM error_projects p
+		WHERE p.workspace_id=? AND p.id=? AND p.deleted_ms IS NULL`, scope.workspace, scope.project))
+}
+
+func insertProject(ctx context.Context, tx *db.Tx, scope projectScope, intID int64, name, platform, publicKey, hashEnvelope string) error {
+	now := tx.Now().UnixMilli()
+	_, err := tx.ExecContext(ctx, `INSERT INTO error_projects
+		(id, workspace_id, int_id, name, platform, public_key, user_hash_key, created, updated)
+		VALUES (?,?,?,?,?,?,?,?,?)`, scope.project, scope.workspace, intID, name, platform, publicKey, hashEnvelope, now, now)
+	return err
+}
+
+type issueRow struct {
+	id, fingerprint, title, culprit, level, platform, status string
+	groupingVersion                                          int
+	firstSeen, lastSeen, lastReceived                        int64
+	eventCount, userCount                                    int64
+	environments                                             []string
+	firstRelease, lastRelease, lastEnv                       string
+	resolved, ignoredUntil, ignoreUntilCount, regressed      *int64
+	resolvedInRelease                                        *string
+	regressionCount, created, updated                        int64
+}
+
+const issueColumns = `i.id, i.fingerprint, i.grouping_version, i.title, i.culprit, i.level, i.platform,
+	i.status, i.first_seen_ms, i.last_seen_ms, i.event_count, i.user_count, i.environments,
+	i.first_release, i.last_release, i.last_env, i.resolved_ms, i.resolved_in_release, i.ignored_until_ms,
+	i.ignore_until_count, i.last_received_ms, i.regressed_ms, i.regression_count, i.created, i.updated`
+
+const scopedIssue = ` FROM error_issues i JOIN error_projects p ON p.id=i.project_id
+	WHERE p.workspace_id=? AND p.id=? AND p.deleted_ms IS NULL AND i.id=?`
+
+func readIssue(ctx context.Context, q db.Querier, scope projectScope, id string) (i issueRow, err error) {
+	var envs []byte
+	err = q.QueryRowContext(ctx, `SELECT `+issueColumns+scopedIssue, scope.workspace, scope.project, id).Scan(
+		&i.id, &i.fingerprint, &i.groupingVersion, &i.title, &i.culprit, &i.level, &i.platform,
+		&i.status, &i.firstSeen, &i.lastSeen, &i.eventCount, &i.userCount, &envs, &i.firstRelease,
+		&i.lastRelease, &i.lastEnv, &i.resolved, &i.resolvedInRelease, &i.ignoredUntil, &i.ignoreUntilCount,
+		&i.lastReceived, &i.regressed, &i.regressionCount, &i.created, &i.updated)
+	if err != nil {
+		return i, storeError(err)
+	}
+	return i, json.Unmarshal(envs, &i.environments)
+}
+
+func insertIssue(ctx context.Context, tx *db.Tx, scope projectScope, i issueRow) error {
+	now := tx.Now().UnixMilli()
+	res, err := tx.ExecContext(ctx, `INSERT INTO error_issues
+		(id, project_id, fingerprint, title, culprit, level, platform, first_seen_ms, last_seen_ms,
+		first_release, last_release, last_env, last_received_ms, created, updated)
+		SELECT ?, p.id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM error_projects p
+		WHERE p.workspace_id=? AND p.id=? AND p.deleted_ms IS NULL`,
+		i.id, i.fingerprint, i.title, i.culprit, i.level, i.platform, i.firstSeen, i.lastSeen,
+		i.firstRelease, i.lastRelease, i.lastEnv, now, now, now, scope.workspace, scope.project)
+	return requireChange(res, err)
+}
+
+type eventRow struct {
+	id, level, release, environment, message string
+	ts, received                             int64
+	data                                     []byte
+}
+
+func readEvent(ctx context.Context, q db.Querier, scope projectScope, issueID, eventID string) (e eventRow, err error) {
+	err = q.QueryRowContext(ctx, `SELECT e.id, e.level, e.release, e.environment, e.message, e.ts_ms, e.received_ms, e.data
+		FROM error_events e JOIN error_issues i ON i.id=e.issue_id AND i.project_id=e.project_id
+		JOIN error_projects p ON p.id=i.project_id
+		WHERE p.workspace_id=? AND p.id=? AND p.deleted_ms IS NULL AND i.id=? AND e.id=?`,
+		scope.workspace, scope.project, issueID, eventID).
+		Scan(&e.id, &e.level, &e.release, &e.environment, &e.message, &e.ts, &e.received, &e.data)
+	return e, storeError(err)
+}
+
+func insertEvent(ctx context.Context, tx *db.Tx, scope projectScope, issueID string, e eventRow) error {
+	res, err := tx.ExecContext(ctx, `INSERT INTO error_events
+		(project_id, id, issue_id, ts_ms, received_ms, level, release, environment, message, size, data)
+		SELECT p.id, ?, i.id, ?, ?, ?, ?, ?, ?, ?, ?`+scopedIssue,
+		e.id, e.ts, tx.Now().UnixMilli(), e.level, e.release, e.environment, e.message, len(e.data), e.data,
+		scope.workspace, scope.project, issueID)
+	return requireChange(res, err)
+}
+
+func rememberEvent(ctx context.Context, tx *db.Tx, scope projectScope, eventID string) (bool, error) {
+	res, err := tx.ExecContext(ctx, `INSERT INTO error_event_ids (project_id, event_id, received_ms)
+		SELECT id, ?, ? FROM error_projects WHERE workspace_id=? AND id=? AND deleted_ms IS NULL
+		ON CONFLICT (project_id, event_id) DO NOTHING`, eventID, tx.Now().UnixMilli(), scope.workspace, scope.project)
+	return changed(res, err)
+}
+
+func incrementHour(ctx context.Context, tx *db.Tx, scope projectScope, issueID string, hour int64) (int64, error) {
+	var count int64
+	err := tx.QueryRowContext(ctx, `INSERT INTO error_counts_1h (issue_id, ts, n)
+		SELECT i.id, ?, 1`+scopedIssue+`
+		ON CONFLICT (issue_id, ts) DO UPDATE SET n=n+1 RETURNING n`,
+		hour, scope.workspace, scope.project, issueID).Scan(&count)
+	return count, storeError(err)
+}
+
+func insertUserHash(ctx context.Context, tx *db.Tx, scope projectScope, issueID string, hash [16]byte) (bool, error) {
+	res, err := tx.ExecContext(ctx, `INSERT INTO error_user_hashes (issue_id, h)
+		SELECT i.id, ?`+scopedIssue+` ON CONFLICT (issue_id, h) DO NOTHING`,
+		hash[:], scope.workspace, scope.project, issueID)
+	return changed(res, err)
+}
+
+func storeError(err error) error {
+	if errors.Is(err, sql.ErrNoRows) {
+		return db.ErrNotFound
+	}
+	return err
+}
+
+func changed(result sql.Result, err error) (bool, error) {
+	if err != nil {
+		return false, err
+	}
+	n, err := result.RowsAffected()
+	return n != 0, err
+}
+
+func requireChange(result sql.Result, err error) error {
+	ok, err := changed(result, err)
+	if err == nil && !ok {
+		return db.ErrNotFound
+	}
+	return err
+}

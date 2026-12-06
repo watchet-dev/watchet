@@ -14,6 +14,7 @@ import (
 	alertingapi "github.com/watchet-dev/watchet/internal/hub/alerting/api"
 	"github.com/watchet-dev/watchet/internal/hub/auth"
 	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/errtrack"
 	"github.com/watchet-dev/watchet/internal/hub/gateway"
 	"github.com/watchet-dev/watchet/internal/hub/heartbeat"
 	"github.com/watchet-dev/watchet/internal/hub/hostmetrics"
@@ -37,7 +38,7 @@ import (
 
 // Modules returns Stage 0 modules in registration order.
 func Modules() []Module {
-	return append([]Module{&healthModule{}, identityModule{}, workspaceModule{}, &platformModule{}, &deliveryModule{}, &serversModule{}, &gatewayModule{}, &sitesModule{}, &hostMetricsModule{}, operationsModule{}, &backupModule{}, servingModule{}}, extraModules...)
+	return append([]Module{&healthModule{}, identityModule{}, workspaceModule{}, &platformModule{}, &deliveryModule{}, &serversModule{}, &gatewayModule{}, &sitesModule{}, &hostMetricsModule{}, errorsModule{}, operationsModule{}, &backupModule{}, servingModule{}}, extraModules...)
 }
 
 type serversModule struct{ service *servers.Service }
@@ -385,3 +386,14 @@ func (m *hostMetricsModule) Register(a *App, r *httpx.Router) error {
 
 func (m *hostMetricsModule) Start(ctx context.Context) error { return m.service.Start(ctx) }
 func (m *hostMetricsModule) Stop(ctx context.Context) error  { return m.service.Stop(ctx) }
+
+type errorsModule struct{}
+
+func (errorsModule) Name() string { return "errors" }
+
+func (errorsModule) Register(a *App, _ *httpx.Router) error {
+	return a.Quota.Register(errtrack.QuotaColumn, 5)
+}
+
+func (errorsModule) Start(context.Context) error { return nil }
+func (errorsModule) Stop(context.Context) error  { return nil }
