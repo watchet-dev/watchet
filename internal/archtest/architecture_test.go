@@ -64,7 +64,7 @@ func TestS0_CI_3_CoverageGate(t *testing.T) {
 	cmd := exec.CommandContext(t.Context(), "sh", "-c", `
 		profile="$1/coverage.out"
 		others() {
-			for pkg in hub/auth hub/access hub/secrets hub/httpx; do
+			for pkg in hub/auth hub/access hub/secrets hub/httpx hub/errtrack; do
 				printf 'github.com/watchet-dev/watchet/internal/%s/x.go:1.1,2.1 1 1\n' "$pkg"
 			done
 		}
