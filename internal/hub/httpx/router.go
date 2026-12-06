@@ -49,6 +49,8 @@ type route struct {
 	workspace bool
 	preBody   func(*http.Request) error
 	upgrade   bool
+	rawBody   bool
+	cors      bool
 }
 
 // RouteOption configures a route at registration.
@@ -59,6 +61,12 @@ func Hosts(c HostClass) RouteOption { return func(r *route) { r.HostClass = c } 
 
 // BodyLimit overrides the default request body size.
 func BodyLimit(n int64) RouteOption { return func(r *route) { r.BodyLimit = n } }
+
+// RawBody accepts a body of any media type while enforcing the route's size limit.
+func RawBody() RouteOption { return func(r *route) { r.rawBody = true } }
+
+// CORS enables the fixed SDK CORS policy and automatic preflight for a machine route.
+func CORS() RouteOption { return func(r *route) { r.cors = true } }
 
 // LongWrite raises the write deadline for a streaming route.
 func LongWrite(d time.Duration) RouteOption { return func(r *route) { r.WriteTimeout = d } }
@@ -144,13 +152,24 @@ func (r *Router) handle(pattern string, p access.Policy, h Handler, workspace bo
 	if entry.upgrade && p.MachineKind() == "" {
 		panic(errors.New("protocol upgrades require a machine policy"))
 	}
-	r.muxFor(path).HandleFunc(pattern, func(w http.ResponseWriter, req *http.Request) {
+	if entry.cors && p.MachineKind() == "" {
+		panic(errors.New("CORS requires a machine policy"))
+	}
+	mux := r.muxFor(path)
+	mux.HandleFunc(pattern, func(w http.ResponseWriter, req *http.Request) {
 		if err := r.serveRoute(w, req, entry, h); err != nil {
 			r.render(w, req, err)
 		}
 	})
 	r.routes = append(r.routes, entry.RouteInfo)
 	r.byPattern[pattern] = entry
+	if entry.cors {
+		options := http.MethodOptions + " " + path
+		mux.HandleFunc(options, func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusNoContent)
+		})
+		r.byPattern[options] = entry
+	}
 }
 
 func (r *Router) muxFor(path string) *http.ServeMux {
@@ -254,6 +273,7 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	response := &responseWriter{
 		ResponseWriter: w, head: req.Method == http.MethodHead,
 		id: id, api: api, secure: strings.HasPrefix(public, "https://"),
+		cors: entry != nil && entry.cors,
 	}
 	routePattern := ""
 	defer func() {
@@ -340,7 +360,7 @@ func (r *Router) serveRoute(w http.ResponseWriter, req *http.Request, entry *rou
 			return err
 		}
 	}
-	if err := limitBody(w, req, entry.BodyLimit); err != nil {
+	if err := limitBody(w, req, entry.BodyLimit, entry.rawBody); err != nil {
 		return err
 	}
 	req, cleanup, err := r.authorize(req, entry)
@@ -381,6 +401,7 @@ type responseWriter struct {
 	id     string
 	api    bool
 	secure bool
+	cors   bool
 }
 
 func (w *responseWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
@@ -400,6 +421,14 @@ func (w *responseWriter) WriteHeader(status int) {
 		if strings.HasPrefix(strings.ToLower(key), "access-control-") {
 			delete(w.Header(), key)
 		}
+	}
+	if w.cors {
+		h := w.Header()
+		h.Set("Access-Control-Allow-Origin", "*")
+		h.Set("Access-Control-Allow-Methods", "POST, OPTIONS")
+		h.Set("Access-Control-Allow-Headers", "content-type, content-encoding, x-sentry-auth, authorization, sentry-trace, baggage")
+		h.Set("Access-Control-Expose-Headers", "retry-after")
+		h.Set("Access-Control-Max-Age", "86400")
 	}
 	if status >= 200 || status == http.StatusSwitchingProtocols {
 		w.status = status

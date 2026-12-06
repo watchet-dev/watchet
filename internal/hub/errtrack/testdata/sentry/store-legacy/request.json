@@ -1,0 +1,8 @@
+{
+  "method": "POST",
+  "path": "/api/1/store/",
+  "query": "sentry_key=%3Ckey%3E&sentry_version=7",
+  "headers": {
+    "Content-Type": "application/json"
+  }
+}

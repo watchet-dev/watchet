@@ -91,11 +91,11 @@ func unsafe(method string) bool {
 	}
 }
 
-func limitBody(w http.ResponseWriter, r *http.Request, limit int64) error {
+func limitBody(w http.ResponseWriter, r *http.Request, limit int64, raw bool) error {
 	if r.Body == nil || r.Body == http.NoBody {
 		return nil
 	}
-	if unsafe(r.Method) && r.ContentLength != 0 {
+	if !raw && unsafe(r.Method) && r.ContentLength != 0 {
 		media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 		if err != nil || media != "application/json" {
 			if r.ContentLength > 0 {

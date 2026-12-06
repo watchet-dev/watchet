@@ -1,0 +1,15 @@
+services:
+  composer:
+    image: composer:2
+    volumes:
+      - .:/app
+    working_dir: /app
+  php:
+    image: php:8.4-cli
+    network_mode: host
+    working_dir: /app
+    volumes:
+      - .:/app
+    environment:
+      SENTRY_LARAVEL_DSN: ${SENTRY_LARAVEL_DSN:?Set the fixture project DSN}
+    command: php -S 127.0.0.1:8087 public/index.php

@@ -1,0 +1,11 @@
+{
+  "method": "POST",
+  "path": "/api/1/envelope/",
+  "query": "",
+  "headers": {
+    "Content-Encoding": "gzip",
+    "Content-Type": "application/x-sentry-envelope",
+    "User-Agent": "sentry.php.laravel/4.31.0",
+    "X-Sentry-Auth": "Sentry sentry_version=7, sentry_client=sentry.php.laravel/4.31.0, sentry_key=\u003ckey\u003e"
+  }
+}

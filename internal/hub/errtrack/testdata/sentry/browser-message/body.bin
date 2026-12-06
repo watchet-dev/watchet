@@ -1,0 +1,3 @@
+{"event_id":"71f64606dbdb45e38ce523473eb41327","sent_at":"2026-12-06T18:52:56.005Z","sdk":{"name":"sentry.javascript.browser","version":"10.22.0"},"trace":{"environment":"fixture","release":"r1","public_key":"0123456789abcdef0123456789abcdef","trace_id":"b1804e5bdccd4175a543987d9495b430"}}
+{"type":"event"}
+{"message":"Synthetic browser message","level":"info","event_id":"71f64606dbdb45e38ce523473eb41327","platform":"javascript","timestamp":1796583176.004,"environment":"fixture","release":"r1","contexts":{"trace":{"trace_id":"b1804e5bdccd4175a543987d9495b430","span_id":"90bfb0942ce69d69"}},"sdk":{"name":"sentry.javascript.browser","version":"10.22.0","integrations":[],"packages":[{"name":"cdn:@sentry/browser","version":"10.22.0"}],"settings":{"infer_ip":"never"}}}

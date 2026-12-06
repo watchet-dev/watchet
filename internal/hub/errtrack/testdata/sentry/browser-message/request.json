@@ -1,0 +1,10 @@
+{
+  "method": "POST",
+  "path": "/api/1/envelope/",
+  "query": "sentry_client=sentry.javascript.browser%2F10.22.0\u0026sentry_key=%3Ckey%3E\u0026sentry_version=7",
+  "headers": {
+    "Content-Type": "text/plain;charset=UTF-8",
+    "Origin": "http://127.0.0.1:8086",
+    "User-Agent": "node"
+  }
+}

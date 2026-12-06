@@ -1,0 +1,16 @@
+{
+    "name": "watchet/sentry-laravel-fixture",
+    "description": "Synthetic Sentry integration fixture for watchet",
+    "type": "project",
+    "require": {
+        "php": "^8.4",
+        "laravel/framework": "^12.0",
+        "sentry/sentry-laravel": "^4.27"
+    },
+    "config": {
+        "platform": {
+            "php": "8.4.0"
+        },
+        "sort-packages": true
+    }
+}
