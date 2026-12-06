@@ -265,14 +265,29 @@ func TestS4_A5_AbuseIsolatedByProject(t *testing.T) {
 		"X-Watchet-Confirm", a.h.Confirm(a.admin, hubtest.Password, "member.self", w.ID)).Want(t, 200, "")
 	other, good := errorProject(t, a, base, "Healthy", nil)
 	large := errtracktest.Event{Message: strings.Repeat("x", (1<<20)-256)}.Envelope()
-	bomb := []byte(strings.Repeat("z", (5<<20)+1))
+	// A stored gzip member makes the wire load close to 1 MiB. A second,
+	// compressed member takes the decoded stream past 5 MiB.
+	const wirePrefix = (1 << 20) - (16 << 10)
 	var compressed bytes.Buffer
+	storedMember, err := gzip.NewWriterLevel(&compressed, gzip.NoCompression)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.WriteString(storedMember, strings.Repeat("z", wirePrefix)); err != nil {
+		t.Fatal(err)
+	}
+	if err := storedMember.Close(); err != nil {
+		t.Fatal(err)
+	}
 	z := gzip.NewWriter(&compressed)
-	if _, err := z.Write(bomb); err != nil {
+	if _, err := io.WriteString(z, strings.Repeat("z", (5<<20)+1-wirePrefix)); err != nil {
 		t.Fatal(err)
 	}
 	if err := z.Close(); err != nil {
 		t.Fatal(err)
+	}
+	if compressed.Len() > 1<<20 {
+		t.Fatalf("compression fixture size %d exceeds the wire limit", compressed.Len())
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
