@@ -20,6 +20,7 @@ import (
 
 	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/access"
+	"github.com/watchet-dev/watchet/internal/hub/alerting"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
@@ -50,6 +51,7 @@ type Service struct {
 	db          *db.DB
 	clock       clock.Clock
 	keys        *secrets.Keyring
+	alerts      *alerting.Engine
 	globalSlots chan struct{}
 	globalRate  *ratelimit.Limiter
 	inFlight    atomic.Int64

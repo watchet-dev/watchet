@@ -260,6 +260,22 @@ func totalStored(ctx context.Context, q db.Querier) (int64, error) {
 	return total, err
 }
 
+func setDigest(ctx context.Context, tx *db.Tx, scope projectScope, window, count int64) error {
+	res, err := tx.ExecContext(ctx, `UPDATE error_projects SET digest_window_ms=?, digest_count=?
+		WHERE workspace_id=? AND id=? AND deleted_ms IS NULL`, window, count, scope.workspace, scope.project)
+	return requireChange(res, err)
+}
+
+// The engine's mute callback supplies only the globally unique source ID.
+func projectMute(ctx context.Context, q db.Querier, id string) (*int64, error) {
+	var stamp *int64
+	err := q.QueryRowContext(ctx, `SELECT muted_until_ms FROM error_projects WHERE id=? AND deleted_ms IS NULL`, id).Scan(&stamp)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return stamp, err
+}
+
 func storeError(err error) error {
 	if errors.Is(err, sql.ErrNoRows) {
 		return db.ErrNotFound

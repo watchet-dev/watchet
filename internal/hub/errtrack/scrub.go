@@ -160,7 +160,34 @@ func maskedString(s string, limit int) string {
 func maskValue(s string) string {
 	s = bearerValue.ReplaceAllString(s, "Bearer "+filtered)
 	s = urlValue.ReplaceAllStringFunc(s, stripURL)
-	return cardRun.ReplaceAllStringFunc(s, maskCardRun)
+	var out strings.Builder
+	consumed := 0
+	for _, match := range cardRun.FindAllStringIndex(s, -1) {
+		start, end := match[0], match[1]
+		out.WriteString(s[consumed:start])
+		run := s[start:end]
+		// A preceding address can share a space with a card number. Keep
+		// its last numeric group out of the Luhn scan.
+		if start > 0 && (s[start-1] == '.' || s[start-1] == ':') {
+			groupEnd := start
+			for groupEnd < end && isDigit(s[groupEnd]) {
+				groupEnd++
+			}
+			prefixEnd := strings.LastIndexAny(s[max(0, start-46):start], " \t\r\n[(")
+			prefixStart := max(0, start-46) + prefixEnd + 1
+			if ip, err := netip.ParseAddr(s[prefixStart:groupEnd]); err == nil && ip.IsValid() {
+				out.WriteString(s[start:groupEnd])
+				run = s[groupEnd:end]
+			}
+		}
+		out.WriteString(maskCardRun(run))
+		consumed = end
+	}
+	if consumed == 0 {
+		return s
+	}
+	out.WriteString(s[consumed:])
+	return out.String()
 }
 
 func stripURL(s string) string {

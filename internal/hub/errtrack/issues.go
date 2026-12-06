@@ -144,8 +144,11 @@ func (s *Service) recordEvent(ctx context.Context, tx *db.Tx, p *projectRow, pre
 	if err != nil {
 		return "", err
 	}
-	if !newIssue {
-		updateLifecycle(&issue, e, tx.Now().UnixMilli())
+	kind := ""
+	if newIssue {
+		kind = alertNewIssue
+	} else if updateLifecycle(&issue, e, tx.Now().UnixMilli()) {
+		kind = alertRegression
 	}
 	applyAggregates(&issue, e)
 	if prepared.hash != nil && issue.userCount < usersPerIssue {
@@ -183,7 +186,7 @@ func (s *Service) recordEvent(ctx context.Context, tx *db.Tx, p *projectRow, pre
 		p.storedBytes += size - trimmed
 		*hubBytes += size - trimmed
 	}
-	return issue.id, nil
+	return issue.id, s.emitAlert(ctx, tx, p, issue, e, kind)
 }
 
 func (s *Service) eventIssue(ctx context.Context, tx *db.Tx, p projectRow, prepared preparedEvent) (issueRow, bool, error) {
