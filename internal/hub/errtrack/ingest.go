@@ -114,7 +114,9 @@ func (s *Service) RegisterIngest(a *access.Service, jobsRunner *jobs.Runner, rou
 	}
 	for _, endpoint := range []string{"envelope", "store", "security"} {
 		for _, suffix := range []string{"", "/{$}"} {
-			router.Handle("POST /api/{pid}/"+endpoint+suffix, policy, s.ingest, opts...)
+			router.Handle("POST /api/{pid}/"+endpoint+suffix, policy, func(w http.ResponseWriter, r *http.Request) error {
+				return s.ingest(w, r, endpoint)
+			}, opts...)
 		}
 	}
 	return nil
@@ -320,10 +322,13 @@ func (s *Service) takeToken(p projectRow) (bool, time.Duration) {
 	return true, 0
 }
 
-func (s *Service) ingest(w http.ResponseWriter, r *http.Request) error {
+func (s *Service) ingest(w http.ResponseWriter, r *http.Request, endpoint string) error {
 	auth, ok := r.Context().Value(ingestContextKey{}).(authenticatedProject)
 	if !ok {
 		return ingestInternal()
+	}
+	if endpoint == "security" {
+		return writeIngestID(w, newEventID())
 	}
 	err := http.NewResponseController(w).SetReadDeadline(s.clock.Now().Add(readWindow))
 	if err != nil && !errors.Is(err, http.ErrNotSupported) {
@@ -337,14 +342,33 @@ func (s *Service) ingest(w http.ResponseWriter, r *http.Request) error {
 		defer decoded.Close()
 	}
 	bounded := http.MaxBytesReader(w, decoded, decodedLimit)
-	if _, err := io.Copy(io.Discard, bounded); err != nil {
+	var result parsedEnvelope
+	if endpoint == "store" {
+		result, err = parseStore(bounded, payloadID)
+	} else {
+		result, err = parseEnvelope(bounded, func() bool {
+			ok, _ := s.takeToken(auth.project)
+			return ok
+		}, payloadID)
+	}
+	// A parse error can precede a transport error. Enforce both byte limits and
+	// decoder integrity before choosing the response or consuming any results.
+	if _, readErr := io.Copy(io.Discard, bounded); readErr != nil {
+		err = readErr
+	}
+	if err != nil {
 		return s.transportError(auth.project.scope(), err)
 	}
 	// The compressed body cap covers any bytes left after a decoder's end marker.
 	if _, err := io.Copy(io.Discard, r.Body); err != nil {
 		return s.transportError(auth.project.scope(), err)
 	}
-	return writeIngestID(w, newEventID())
+	s.counts[dropped].Add(uint64(result.skipped + result.drops.invalid + result.drops.size))
+	s.counts[rateLimited].Add(uint64(result.drops.rate))
+	if result.id == "" {
+		result.id = newEventID()
+	}
+	return writeIngestID(w, result.id)
 }
 
 func decoder(r *http.Request) (io.ReadCloser, error) {

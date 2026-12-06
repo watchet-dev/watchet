@@ -175,12 +175,17 @@ func TestS4_ING_3_S4_ING_4_OriginAndPaused(t *testing.T) {
 type holdBody struct {
 	started, released chan struct{}
 	release           sync.Once
+	read              bool
 }
 
-func (b *holdBody) Read(_ []byte) (int, error) {
+func (b *holdBody) Read(p []byte) (int, error) {
+	if b.read {
+		return 0, io.EOF
+	}
+	b.read = true
 	close(b.started)
 	<-b.released
-	return 0, io.EOF
+	return copy(p, "{}"), io.EOF
 }
 
 func (b *holdBody) Close() error {
