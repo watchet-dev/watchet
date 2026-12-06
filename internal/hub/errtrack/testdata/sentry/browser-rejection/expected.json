@@ -1,0 +1,37 @@
+{
+  "id": "a7407248d8dd4113941b723a4dd30ca4",
+  "ts_ms": 1796583170862,
+  "received_ms": 1796584500000,
+  "level": "error",
+  "platform": "javascript",
+  "release": "r1",
+  "environment": "fixture",
+  "title": "Error: Synthetic browser rejection",
+  "culprit": "http://127.0.0.1:8086/app.3f9a1c.js in ?",
+  "exceptions": [
+    {
+      "type": "Error",
+      "value": "Synthetic browser rejection",
+      "mechanism": {
+        "type": "onunhandledrejection",
+        "handled": false
+      },
+      "frames": [
+        {
+          "filename": "http://127.0.0.1:8086/app.3f9a1c.js",
+          "function": "?",
+          "lineno": 13,
+          "colno": 18,
+          "in_app": true
+        }
+      ]
+    }
+  ],
+  "contexts": {
+    "trace_id": "a0ff087fce8448ca904247afa92a0b7a"
+  },
+  "sdk": {
+    "name": "sentry.javascript.browser",
+    "version": "10.22.0"
+  }
+}

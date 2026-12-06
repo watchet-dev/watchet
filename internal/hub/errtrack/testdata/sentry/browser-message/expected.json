@@ -1,0 +1,18 @@
+{
+  "id": "71f64606dbdb45e38ce523473eb41327",
+  "ts_ms": 1796583176004,
+  "received_ms": 1796584500000,
+  "level": "info",
+  "platform": "javascript",
+  "release": "r1",
+  "environment": "fixture",
+  "message": "Synthetic browser message",
+  "title": "Synthetic browser message",
+  "contexts": {
+    "trace_id": "b1804e5bdccd4175a543987d9495b430"
+  },
+  "sdk": {
+    "name": "sentry.javascript.browser",
+    "version": "10.22.0"
+  }
+}

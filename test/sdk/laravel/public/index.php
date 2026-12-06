@@ -28,7 +28,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
 
         Route::post('/private', static function (): never {
             Sentry\configureScope(static function (Scope $scope): void {
-                $scope->setUser(['id' => 'fixture-user', 'email' => 'fixture@example.test', 'ip_address' => '127.0.0.1']);
+                $scope->setUser(['id' => 'fixture-user', 'email' => config('fixture.email'), 'ip_address' => '127.0.0.1']);
             });
             throw new RuntimeException('Synthetic privacy check');
         });

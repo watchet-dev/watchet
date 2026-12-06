@@ -1,0 +1,37 @@
+{
+  "id": "3fc53ef962f64eb0be7b45c6d0dbdeca",
+  "ts_ms": 1796583139171,
+  "received_ms": 1796584500000,
+  "level": "error",
+  "platform": "javascript",
+  "release": "r1",
+  "environment": "fixture",
+  "title": "TypeError: Synthetic browser type error",
+  "culprit": "http://127.0.0.1:8086/app.3f9a1c.js in ?",
+  "exceptions": [
+    {
+      "type": "TypeError",
+      "value": "Synthetic browser type error",
+      "mechanism": {
+        "type": "onerror",
+        "handled": false
+      },
+      "frames": [
+        {
+          "filename": "http://127.0.0.1:8086/app.3f9a1c.js",
+          "function": "?",
+          "lineno": 10,
+          "colno": 9,
+          "in_app": true
+        }
+      ]
+    }
+  ],
+  "contexts": {
+    "trace_id": "b470d35465114c44a14cfc951ba9c003"
+  },
+  "sdk": {
+    "name": "sentry.javascript.browser",
+    "version": "10.22.0"
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "id": "00000000000000000000000000000000",
+  "ts_ms": 1796583195263,
+  "received_ms": 1796584500000,
+  "level": "error",
+  "platform": "php",
+  "transaction": "/message",
+  "release": "r1",
+  "environment": "fixture",
+  "server_name": "fixture",
+  "message": "Synthetic Laravel message",
+  "title": "Synthetic Laravel message",
+  "culprit": "/message",
+  "user": {
+    "ip_address": "127.0.0.0"
+  },
+  "request": {
+    "url": "http://127.0.0.1:8087/message",
+    "method": "GET"
+  },
+  "contexts": {
+    "os": {
+      "name": "Linux",
+      "version": "6.18.50+rpt-rpi-v8"
+    },
+    "runtime": {
+      "name": "php",
+      "version": "8.4.27"
+    },
+    "trace_id": "2a69fa41f7dc4b7fb27dcd1786740618"
+  },
+  "breadcrumbs": [
+    {
+      "timestamp": 1796583195.263341,
+      "type": "navigation",
+      "category": "route",
+      "level": "info",
+      "message": "/message"
+    }
+  ],
+  "sdk": {
+    "name": "sentry.php.laravel",
+    "version": "4.31.0"
+  }
+}

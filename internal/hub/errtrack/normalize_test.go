@@ -1,0 +1,286 @@
+package errtrack
+
+import (
+	"bytes"
+	"compress/gzip"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+	"unicode/utf8"
+)
+
+var fixtureReceived = time.Date(2026, 12, 6, 19, 15, 0, 0, time.UTC)
+
+func testProjectPrivacy() projectRow {
+	return projectRow{scrubEnabled: true, ipMode: "truncate"}
+}
+
+func TestS4_NRM_1_S4_NRM_2_S4_NRM_5_S4_NRM_6_Normalize(t *testing.T) {
+	t.Parallel()
+	text := strings.Repeat("é", 550)
+	frame := `{"filename":"` + text + `","function":"fn","in_app":true,"lineno":42}`
+	exception := `{"type":"RuntimeException","value":"` + text + `","stacktrace":{"frames":[` + strings.TrimSuffix(strings.Repeat(frame+",", 60), ",") + `]}}`
+	payload := `{"level":[],"platform":"cocoa","logger":"` + text + `","exception":{"values":[` +
+		strings.Repeat(`{"type":"inner"},`, 5) + exception + `]},"tags":{"other":42,"obj":{"ok":true}},"logentry":{"formatted":"formatted","message":"template"},"user":{"username":"` + string([]byte{0xff}) + `"},"obsolete":true}`
+	e := normalize([]byte(payload), fixtureReceived, false)
+	if e.Level != "error" || e.Platform != "other" || e.Environment != "production" || len(e.Logger) != 200 ||
+		len(e.Exceptions) != 5 || len(e.Exceptions[4].Frames) != 50 || len(e.Exceptions[4].Value) != 1024 ||
+		len(e.Exceptions[4].Frames[0].Filename) != 500 || e.Message != "formatted" || e.messageTemplate != "template" ||
+		len(e.Tags) != 2 || e.Tags[0] != [2]string{"other", "42"} || e.Tags[1] != [2]string{"obj", `{"ok":true}`} ||
+		e.User.Username != "�" || !utf8.ValidString(e.Logger) {
+		t.Fatal("normalized scalar, sequence or exception bounds were not applied")
+	}
+	legacy := normalize([]byte(`{"exception":{"type":"Legacy"},"message":{"message":"text"},"tags":[["a",1],["b","two"],[17,"bad"]]}`), fixtureReceived, false)
+	if len(legacy.Exceptions) != 1 || legacy.Exceptions[0].Type != "Legacy" || legacy.Message != "text" ||
+		len(legacy.Tags) != 2 || legacy.Tags[0] != [2]string{"a", "1"} {
+		t.Fatal("legacy fields were not accepted")
+	}
+	bare := normalize([]byte(`{"exception":[{"type":"One"},{"type":"Two"}],"message":"string"}`), fixtureReceived, false)
+	if len(bare.Exceptions) != 2 || bare.Exceptions[1].Type != "Two" || bare.Message != "string" {
+		t.Fatal("bare exception sequence or string message not accepted")
+	}
+}
+
+func TestS4_NRM_3_S4_NRM_4_IdentityAndTime(t *testing.T) {
+	t.Parallel()
+	now := fixtureReceived
+	for _, tc := range []struct{ raw, want string }{
+		{"ABCDEF0123456789abcdef0123456789", "abcdef0123456789abcdef0123456789"},
+		{"ABCDEF01-2345-6789-ABCD-EF0123456789", "abcdef0123456789abcdef0123456789"},
+	} {
+		e := normalize([]byte(fmt.Sprintf(`{"event_id":%q}`, tc.raw)), now, false)
+		if e.ID != tc.want {
+			t.Errorf("id=%s, want %s", e.ID, tc.want)
+		}
+	}
+	for _, tc := range []struct {
+		raw  string
+		want int64
+	}{
+		{"null", now.UnixMilli()}, {"true", now.UnixMilli()}, {`"invalid"`, now.UnixMilli()},
+		{fmt.Sprintf("%q", now.Add(-31*24*time.Hour).Format(time.RFC3339)), now.UnixMilli()},
+		{fmt.Sprintf("%q", now.Add(61*time.Second).Format(time.RFC3339)), now.UnixMilli()},
+		{fmt.Sprintf("%q", now.Add(-time.Hour).Format(time.RFC3339)), now.Add(-time.Hour).UnixMilli()},
+		{fmt.Sprintf("%d.250", now.Unix()), now.UnixMilli() + 250},
+	} {
+		e := normalize([]byte(`{"event_id":"bad","timestamp":`+tc.raw+`}`), now, false)
+		if e.TS != tc.want || e.Received != now.UnixMilli() || !validSentryKey(e.ID) {
+			t.Errorf("timestamp %s -> %d (want %d), invalid identity or receipt", tc.raw, e.TS, tc.want)
+		}
+	}
+}
+
+func TestS4_NRM_7_S4_NRM_8_SizedStoredEvent(t *testing.T) {
+	t.Parallel()
+	largeFrame := Frame{Filename: strings.Repeat("f", 500), Function: strings.Repeat("g", 200),
+		ContextLine: strings.Repeat("c", 200), PreContext: []string{strings.Repeat("p", 200)}, InApp: true}
+	event := Event{ID: testEventID, Platform: "php", Level: "error", Message: strings.Repeat("a", 8192), Transaction: "tx"}
+	for range 5 {
+		ex := Exception{Type: "Failure", Value: "first\nsecond"}
+		for range 50 {
+			ex.Frames = append(ex.Frames, largeFrame)
+		}
+		event.Exceptions = append(event.Exceptions, ex)
+	}
+	for range 30 {
+		event.Breadcrumbs = append(event.Breadcrumbs, Breadcrumb{Message: strings.Repeat("b", 500)})
+	}
+	event.Extra = map[string]any{"note": strings.Repeat("e", 3500)}
+	deriveLabels(&event)
+	if event.Title != "Failure: first" || len(event.Culprit) != 200 {
+		t.Fatal("title or culprit does not match scrubbed outermost exception")
+	}
+	packed, err := encodeEvent(event)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(packed) > 66560 {
+		t.Fatal("compressed event exceeds the store cap")
+	}
+	reader, err := gzip.NewReader(bytes.NewReader(packed))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	data, err := io.ReadAll(reader)
+	if err != nil || len(data) > 64<<10 {
+		t.Fatalf("stored event bytes=%d: %v", len(data), err)
+	}
+	var got Event
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Breadcrumbs) != 0 || len(got.Extra) != 0 || len(got.Exceptions[0].Frames) < 10 ||
+		len(got.Exceptions[0].Frames) >= 50 || got.Exceptions[0].Frames[0].ContextLine != "" {
+		t.Fatal("stored event did not trim the required fields or frame range")
+	}
+}
+
+func TestS4_NRM_8_MinimalStoredEvent(t *testing.T) {
+	t.Parallel()
+	escaped := strings.Repeat("\x01", 200)
+	frame := Frame{Filename: strings.Repeat("\x01", 500), AbsPath: strings.Repeat("\x01", 500), Function: escaped, Module: escaped}
+	e := Event{ID: testEventID, Platform: "php", Level: "error",
+		Logger: escaped, Transaction: escaped, Release: escaped, Environment: escaped,
+		ServerName: escaped, Dist: escaped, Message: strings.Repeat("\x01", 8<<10)}
+	for range 5 {
+		ex := Exception{Type: escaped, Value: escaped, Mechanism: &Mechanism{Type: escaped}}
+		for range 50 {
+			ex.Frames = append(ex.Frames, frame)
+		}
+		e.Exceptions = append(e.Exceptions, ex)
+	}
+	deriveLabels(&e)
+	data, err := storedJSON(e)
+	if err != nil || len(data) > maxStoredJSON {
+		t.Fatalf("minimal event serialized to %d bytes: %v", len(data), err)
+	}
+	var result Event
+	err = json.Unmarshal(data, &result)
+	if err != nil || len(result.Exceptions) != 5 || len(result.Exceptions[0].Frames) != 0 {
+		t.Fatalf("expected minimal event: %v", err)
+	}
+	t.Logf("minimal event serialized to %d bytes with maximum escaped fields", len(data))
+}
+
+func TestS4_SCR_1_S4_SCR_2_S4_SCR_3_S4_SCR_4_S4_SCR_5_S4_SCR_6_S4_SCR_7_Scrub(t *testing.T) {
+	t.Parallel()
+	const body = `{
+		"message":"4111-1111-1111-1111 4111-1111-1111-1112 Bearer TOKEN https://host.test/path?x=one#frag",
+		"user":{"id":"fixture","email":"synthetic@example.test","ip_address":"{{auto}}"},
+		"request":{"url":"https://host.test/path?secret=x#frag","data":"never","query_string":"never","env":{"x":true},
+			"headers":{"Cookie":"never","Authorization":"never","Set-Cookie":"never","User-Agent":"test","Referer":"https://host.test/ref?x=y"}},
+		"exception":{"type":"Failure","value":"Bearer sample\nignored"},
+		"tags":[["api-key","tag-canary"]],
+		"breadcrumbs":{"values":[{"message":"crumb","data":{"private-key":"crumb-canary","nested":[{"password":"nested-canary"}]}}]},
+		"extra":{"sub":{"session":"extra-canary"}}
+	}`
+	cfg := testProjectPrivacy()
+	cfg.keepExtra = true
+	e := normalize([]byte(body), fixtureReceived, cfg.keepExtra)
+	ip := netip.MustParseAddr("192.0.2.114")
+	key := bytes.Repeat([]byte{42}, 32)
+	hash := eventUserHash(e.User, ip, key)
+	if hash == nil || *hash != *eventUserHash(e.User, ip, key) || *hash == *eventUserHash(e.User, ip, bytes.Repeat([]byte{43}, 32)) {
+		t.Fatal("user hash is unstable or shared across projects")
+	}
+	scrub(&e, cfg, ip)
+	deriveLabels(&e)
+	data, err := json.Marshal(e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, canary := range []string{"4111-1111-1111-1111", "Bearer TOKEN", "x=one", "synthetic@example.test", "192.0.2.114",
+		"\"never\"", "tag-canary", "crumb-canary", "nested-canary", "extra-canary", "Bearer sample"} {
+		if bytes.Contains(data, []byte(canary)) {
+			t.Errorf("scrubbed event retained %q", canary)
+		}
+	}
+	if e.User.IP != "192.0.2.0" || len(e.Request.Headers) != 2 || e.Title != "Failure: Bearer [Filtered]" ||
+		!strings.Contains(e.Message, "4111-1111-1111-1112") || e.Request.Headers["Referer"] != "https://host.test/ref" {
+		t.Fatal("privacy rule removed a permitted field or did not redact the title")
+	}
+	for _, tc := range []struct{ mode, input, want string }{
+		{"truncate", "2001:db8:abcd:1234::9", "2001:db8:abcd::"},
+		{"full", "2001:db8:abcd:1234::9", "2001:db8:abcd:1234::9"},
+		{"none", "192.0.2.200", ""},
+		{"full", "invalid", ""},
+		{"full", "{{auto}}", "192.0.2.114"},
+	} {
+		event := normalize([]byte(body), fixtureReceived, true)
+		event.User.IP = tc.input
+		cfg.ipMode, cfg.keepEmail, cfg.scrubEnabled, cfg.keepExtra = tc.mode, true, false, false
+		scrub(&event, cfg, ip)
+		if event.User.IP != tc.want || event.User.Email != "synthetic@example.test" || event.Request.URL != "https://host.test/path" ||
+			len(event.Request.Headers) != 2 || event.Extra != nil || !strings.Contains(event.Message, "Bearer TOKEN") {
+			t.Errorf("privacy config %s/%s did not apply", tc.mode, tc.input)
+		}
+	}
+}
+
+func fixtureEvent(t *testing.T, dir string) Event {
+	t.Helper()
+	wire, err := os.ReadFile(filepath.Join(dir, "body.bin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var body io.Reader = bytes.NewReader(wire)
+	if len(wire) > 2 && wire[0] == 0x1f && wire[1] == 0x8b {
+		gz, err := gzip.NewReader(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer gz.Close()
+		body = gz
+	}
+	cfg := testProjectPrivacy()
+	var event Event
+	process := func(b []byte) string {
+		event = normalize(b, fixtureReceived, cfg.keepExtra)
+		if payloadID(b) == "" {
+			if !validSentryKey(event.ID) {
+				t.Fatal("event without an SDK id did not receive an id")
+			}
+			// PHP captures carry the SDK id only in the envelope header.
+			// Use a stable placeholder for the generated storage id in the golden.
+			event.ID = strings.Repeat("0", 32)
+		}
+		scrub(&event, cfg, netip.MustParseAddr("127.0.0.1"))
+		deriveLabels(&event)
+		return event.ID
+	}
+	if filepath.Base(dir) == "store-legacy" {
+		_, err = parseStore(body, process)
+	} else {
+		_, err = parseEnvelope(body, func() bool { return true }, process)
+	}
+	if err != nil || event.ID == "" {
+		t.Fatalf("fixture parsing failed: %v", err)
+	}
+	return event
+}
+
+func TestS4_NRM_1_S4_SCR_7_FixtureExpected(t *testing.T) {
+	t.Parallel()
+	paths, err := os.ReadDir("testdata/sentry")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range paths {
+		if !path.IsDir() {
+			continue
+		}
+		t.Run(path.Name(), func(t *testing.T) {
+			dir := filepath.Join("testdata/sentry", path.Name())
+			got, err := storedJSON(fixtureEvent(t, dir))
+			if err != nil {
+				t.Fatal(err)
+			}
+			golden := filepath.Join(dir, "expected.json")
+			want, err := os.ReadFile(golden)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var compact bytes.Buffer
+			if err := json.Compact(&compact, want); err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(got, compact.Bytes()) {
+				offset := len(got)
+				for i := range min(len(got), compact.Len()) {
+					if got[i] != compact.Bytes()[i] {
+						offset = i
+						break
+					}
+				}
+				t.Fatalf("normalized event differs from golden fixture at byte %d (%d vs %d bytes)", offset, len(got), compact.Len())
+			}
+		})
+	}
+}

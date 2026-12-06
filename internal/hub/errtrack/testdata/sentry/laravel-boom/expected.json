@@ -1,0 +1,680 @@
+{
+  "id": "00000000000000000000000000000000",
+  "ts_ms": 1796583195034,
+  "received_ms": 1796584500000,
+  "level": "error",
+  "platform": "php",
+  "transaction": "/boom",
+  "release": "r1",
+  "environment": "fixture",
+  "server_name": "fixture",
+  "title": "RuntimeException: Synthetic Laravel error",
+  "culprit": "/public/index.php in {closure:{closure:/app/public/index.php:15}:16}",
+  "exceptions": [
+    {
+      "type": "RuntimeException",
+      "value": "Synthetic Laravel error",
+      "mechanism": {
+        "type": "generic",
+        "handled": false
+      },
+      "frames": [
+        {
+          "filename": "/public/index.php",
+          "abs_path": "/app/public/index.php",
+          "lineno": 40,
+          "in_app": true,
+          "pre_context": [
+            "    })",
+            "    -\u003ewithExceptions(static function (Exceptions $exceptions): void {",
+            "        Integration::handles($exceptions);",
+            "    })-\u003ecreate();",
+            ""
+          ],
+          "context_line": "$app-\u003ehandleRequest(Request::capture());"
+        },
+        {
+          "filename": "/vendor/laravel/framework/src/Illuminate/Foundation/Application.php",
+          "abs_path": "/app/vendor/laravel/framework/src/Illuminate/Foundation/Application.php",
+          "function": "Illuminate\\Foundation\\Application::handleRequest",
+          "lineno": 1220,
+          "in_app": false,
+          "pre_context": [
+            "     */",
+            "    public function handleRequest(Request $request)",
+            "    {",
+            "        $kernel = $this-\u003emake(HttpKernelContract::class);",
+            ""
+          ],
+          "context_line": "        $response = $kernel-\u003ehandle($request)-\u003esend();",
+          "post_context": [
+            "",
+            "        $kernel-\u003eterminate($request, $response);",
+            "    }",
+            "",
+            "    /**"
+          ]
+        },
+        {
+          "filename": "/vendor/laravel/framework/src/Illuminate/Foundation/Http/Kernel.php",
+          "abs_path": "/app/vendor/laravel/framework/src/Illuminate/Foundation/Http/Kernel.php",
+          "function": "Illuminate\\Foundation\\Http\\Kernel::handle",
+          "lineno": 144,
+          "in_app": false,
+          "pre_context": [
+            "        $this-\u003erequestStartedAt = Carbon::now();",
+            "",
+            "        try {",
+            "            $request-\u003eenableHttpMethodParameterOverride();",
+            ""
+          ],
+          "context_line": "            $response = $this-\u003esendRequestThroughRouter($request);",
+          "post_context": [
+            "        } catch (Throwable $e) {",
+            "            $this-\u003ereportException($e);",
+            "",
+            "            $response = $this-\u003erenderException($request, $e);",
+            "        }"
+          ]
+        },
+        {
+          "filename": "/vendor/laravel/framework/src/Illuminate/Foundation/Http/Kernel.php",
+          "abs_path": "/app/vendor/laravel/framework/src/Illuminate/Foundation/Http/Kernel.php",
+          "function": "Illuminate\\Foundation\\Http\\Kernel::sendRequestThroughRouter",
+          "lineno": 175,
+          "in_app": false,
+          "pre_context": [
+            "        $this-\u003ebootstrap();",
+            "",
+            "        return (new Pipeline($this-\u003eapp))",
+            "            -\u003esend($request)",
+            "            -\u003ethrough($this-\u003eapp-\u003eshouldSkipMiddleware() ? [] : $this-\u003emiddleware)"
+          ],
+          "context_line": "            -\u003ethen($this-\u003edispatchToRouter());",
+          "post_context": [
+            "    }",
+            "",
+            "    /**",
+            "     * Bootstrap the application for HTTP requests.",
+            "     *"
+          ]
+        },
+        {
+          "filename": "/vendor/laravel/framework/src/Illuminate/Pipeline/Pipeline.php",
+          "abs_path": "/app/vendor/laravel/framework/src/Illuminate/Pipeline/Pipeline.php",
+          "function": "Illuminate\\Pipeline\\Pipeline::then",
+          "lineno": 137,
+          "in_app": false,
+          "pre_context": [
+            "        );",
+            "",
+            "        try {",
+            "            return $this-\u003ewithinTransaction !== false",
+            "                ? $this-\u003egetContainer()-\u003emake('db')-\u003econnection($this-\u003ewithinTransaction)-\u003etransaction(fn () =\u003e $pipeline($this-\u003epassable))"
+          ],
+          "context_line": "                : $pipeline($this-\u003epassable);",
+          "post_context": [
+            "        } finally {",
+            "            if ($this-\u003efinally) {",
+            "                ($this-\u003efinally)($this-\u003epassable);",
+            "            }",
+            "        }"
+          ]
+        },
+        {
+          "filename": "/vendor/laravel/framework/src/Illuminate/Pipeline/Pipeline.php",
+          "abs_path": "/app/vendor/laravel/framework/src/Illuminate/Pipeline/Pipeline.php",
+          "function": "Illuminate\\Pipeline\\Pipeline::{closure:{closure:Illuminate\\Pipeline\\Pipeline::carry():194}:195}",
+          "lineno": 219,
+          "in_app": false,
+          "pre_context": [
+            "                        // since the object we're given was already a fully instantiated object.",
+            "                        $parameters = [$passable, $stack];",
+            "                    }",
+            "",
+            "                    $carry = method_exists($pipe, $this-\u003emethod)"
+          ],
+          "context_line": "                        ? $pipe-\u003e{$this-\u003emethod}(...$parameters)",
+          "post_context": [
+            "                        : $pipe(...$parameters);",
+            "",
+            "                    return $this-\u003ehandleCarry($carry);",
+            "                } catch (Throwable $e) {",
+            "                    return $this-\u003ehandleException($passable, $e);"
+          ]
+        },
+        {
+          "filename": "/vendor/sentry/sentry-laravel/src/Sentry/Laravel/Tracing/Middleware.php",
+          "abs_path": "/app/vendor/sentry/sentry-laravel/src/Sentry/Laravel/Tracing/Middleware.php",
+          "function": "Sentry\\Laravel\\Tracing\\Middleware::handle",
+          "lineno": 84,
+          "in_app": false,
+          "pre_context": [
+            "    {",
+            "        if (app()-\u003ebound(HubInterface::class)) {",
+            "            $this-\u003estartTransaction($request);",
+            "        }",
+            ""
+          ],
+          "context_line": "        return $next($request);",
+          "post_context": [
+            "    }",
+            "",
+            "    /**",
+            "     * Handle the application termination.",
+            "     *"
+          ]
+        },
+        {
+          "filename": "/vendor/laravel/framework/src/Illuminate/Pipeline/Pipeline.php",
+          "abs_path": "/app/vendor/laravel/framework/src/Illuminate/Pipeline/Pipeline.php",
+          "function": "Illuminate\\Pipeline\\Pipeline::{closure:{closure:Illuminate\\Pipeline\\Pipeline::carry():194}:195}",
+          "lineno": 219,
+          "in_app": false,
+          "pre_context": [
+            "                        // since the object we're given was already a fully instantiated object.",
+            "                        $parameters = [$passable, $stack];",
+            "                    }",
+            "",
+            "                    $carry = method_exists($pipe, $this-\u003emethod)"
+          ],
+          "context_line": "                        ? $pipe-\u003e{$this-\u003emethod}(...$parameters)",
+          "post_context": [
+            "                        : $pipe(...$parameters);",
+            "",
+            "                    return $this-\u003ehandleCarry($carry);",
+            "                } catch (Throwable $e) {",
+            "                    return $this-\u003ehandleException($passable, $e);"
+          ]
+        },
+        {
+          "filename": "/vendor/sentry/sentry-laravel/src/Sentry/Laravel/Http/SetRequestMiddleware.php",
+          "abs_path": "/app/vendor/sentry/sentry-laravel/src/Sentry/Laravel/Http/SetRequestMiddleware.php",
+          "function": "Sentry\\Laravel\\Http\\SetRequestMiddleware::handle",
+          "lineno": 34,
+          "in_app": false,
+          "pre_context": [
+            "            if ($psrRequest !== null) {",
+            "                $container-\u003einstance(LaravelRequestFetcher::CONTAINER_PSR7_INSTANCE_KEY, $psrRequest);",
+            "            }",
+            "        }",
+            ""
+          ],
+          "context_line": "        return $next($request);",
+          "post_context": [
+            "    }",
+            "",
+            "    private function resolvePsrRequest(Container $container): ?ServerRequestInterface",
+            "    {",
+            "        try {"
+          ]
+        },
+        {
+          "filename": "/vendor/laravel/framework/src/Illuminate/Pipeline/Pipeline.php",
+          "abs_path": "/app/vendor/laravel/framework/src/Illuminate/Pipeline/Pipeline.php",
+          "function": "Illuminate\\Pipeline\\Pipeline::{closure:{closure:Illuminate\\Pipeline\\Pipeline::carry():194}:195}",
+          "lineno": 219,
+          "in_app": false,
+          "pre_context": [
+            "                        // since the object we're given was already a fully instantiated object.",
+            "                        $parameters = [$passable, $stack];",
+            "                    }",
+            "",
+            "                    $carry = method_exists($pipe, $this-\u003emethod)"
+          ],
+          "context_line": "                        ? $pipe-\u003e{$this-\u003emethod}(...$parameters)",
+          "post_context": [
+            "                        : $pipe(...$parameters);",
+            "",
+            "                    return $this-\u003ehandleCarry($carry);",
+            "                } catch (Throwable $e) {",
+            "                    return $this-\u003ehandleException($passable, $e);"
+          ]
+        },
+        {
+          "filename": "/vendor/sentry/sentry-laravel/src/Sentry/Laravel/Http/SetRequestIpMiddleware.php",
+          "abs_path": "/app/vendor/sentry/sentry-laravel/src/Sentry/Laravel/Http/SetRequestIpMiddleware.php",
+          "function": "Sentry\\Laravel\\Http\\SetRequestIpMiddleware::handle",
+          "lineno": 44,
+          "in_app": false,
+          "pre_context": [
+            "                    ]);",
+            "                });",
+            "            }",
+            "        }",
+            ""
+          ],
+          "context_line": "        return $next($request);",
+          "post_context": [
+            "    }",
+            "}"
+          ]
+        },
+        {
+          "filename": "/vendor/laravel/framework/src/Illuminate/Pipeline/Pipeline.php",
+          "abs_path": "/app/vendor/laravel/framework/src/Illuminate/Pipeline/Pipeline.php",
+          "function": "Illuminate\\Pipeline\\Pipeline::{closure:{closure:Illuminate\\Pipeline\\Pipeline::carry():194}:195}",
+          "lineno": 219,
+          "in_app": false,
+          "pre_context": [
+            "                        // since the object we're given was already a fully instantiated object.",
+            "                        $parameters = [$passable, $stack];",
+            "                    }",
+            "",
+            "                    $carry = method_exists($pipe, $this-\u003emethod)"
+          ],
+          "context_line": "                        ? $pipe-\u003e{$this-\u003emethod}(...$parameters)",
+          "post_context": [
+            "                        : $pipe(...$parameters);",
+            "",
+            "                    return $this-\u003ehandleCarry($carry);",
+            "                } catch (Throwable $e) {",
+            "                    return $this-\u003ehandleException($passable, $e);"
+          ]
+        },
+        {
+          "filename": "/vendor/sentry/sentry-laravel/src/Sentry/Laravel/Http/FlushEventsMiddleware.php",
+          "abs_path": "/app/vendor/sentry/sentry-laravel/src/Sentry/Laravel/Http/FlushEventsMiddleware.php",
+          "function": "Sentry\\Laravel\\Http\\FlushEventsMiddleware::handle",
+          "lineno": 13,
+          "in_app": false,
+          "pre_context": [
+            "",
+            "class FlushEventsMiddleware",
+            "{",
+            "    public function handle(Request $request, Closure $next)",
+            "    {"
+          ],
+          "context_line": "        return $next($request);",
+          "post_context": [
+            "    }",
+            "",
+            "    public function terminate(Request $request, $response): void",
+            "    {",
+            "        Integration::flushEvents();"
+          ]
+        },
+        {
+          "filename": "/vendor/laravel/framework/src/Illuminate/Pipeline/Pipeline.php",
+          "abs_path": "/app/vendor/laravel/framework/src/Illuminate/Pipeline/Pipeline.php",
+          "function": "Illuminate\\Pipeline\\Pipeline::{closure:Illuminate\\Pipeline\\Pipeline::prepareDestination():178}",
+          "lineno": 180,
+          "in_app": false,
+          "pre_context": [
+            "     */",
+            "    protected function prepareDestination(Closure $destination)",
+            "    {",
+            "        return function ($passable) use ($destination) {",
+            "            try {"
+          ],
+          "context_line": "                return $destination($passable);",
+          "post_context": [
+            "            } catch (Throwable $e) {",
+            "                return $this-\u003ehandleException($passable, $e);",
+            "            }",
+            "        };",
+            "    }"
+          ]
+        },
+        {
+          "filename": "/vendor/laravel/framework/src/Illuminate/Foundation/Http/Kernel.php",
+          "abs_path": "/app/vendor/laravel/framework/src/Illuminate/Foundation/Http/Kernel.php",
+          "function": "Illuminate\\Foundation\\Http\\Kernel::{closure:Illuminate\\Foundation\\Http\\Kernel::dispatchToRouter():197}",
+          "lineno": 200,
+          "in_app": false,
+          "pre_context": [
+            "    protected function dispatchToRouter()",
+            "    {",
+            "        return function ($request) {",
+            "            $this-\u003eapp-\u003einstance('request', $request);",
+            ""
+          ],
+          "context_line": "            return $this-\u003erouter-\u003edispatch($request);",
+          "post_context": [
+            "        };",
+            "    }",
+            "",
+            "    /**",
+            "     * Call the terminate method on any terminable middleware."
+          ]
+        },
+        {
+          "filename": "/vendor/laravel/framework/src/Illuminate/Routing/Router.php",
+          "abs_path": "/app/vendor/laravel/framework/src/Illuminate/Routing/Router.php",
+          "function": "Illuminate\\Routing\\Router::dispatch",
+          "lineno": 753,
+          "in_app": false,
+          "pre_context": [
+            "     */",
+            "    public function dispatch(Request $request)",
+            "    {",
+            "        $this-\u003ecurrentRequest = $request;",
+            ""
+          ],
+          "context_line": "        return $this-\u003edispatchToRoute($request);",
+          "post_context": [
+            "    }",
+            "",
+            "    /**",
+            "     * Dispatch the request to a route and return the response.",
+            "     *"
+          ]
+        },
+        {
+          "filename": "/vendor/laravel/framework/src/Illuminate/Routing/Router.php",
+          "abs_path": "/app/vendor/laravel/framework/src/Illuminate/Routing/Router.php",
+          "function": "Illuminate\\Routing\\Router::dispatchToRoute",
+          "lineno": 764,
+          "in_app": false,
+          "pre_context": [
+            "     * @param  \\Illuminate\\Http\\Request  $request",
+            "     * @return \\Symfony\\Component\\HttpFoundation\\Response",
+            "     */",
+            "    public function dispatchToRoute(Request $request)",
+            "    {"
+          ],
+          "context_line": "        return $this-\u003erunRoute($request, $this-\u003efindRoute($request));",
+          "post_context": [
+            "    }",
+            "",
+            "    /**",
+            "     * Find the route matching a given request.",
+            "     *"
+          ]
+        },
+        {
+          "filename": "/vendor/laravel/framework/src/Illuminate/Routing/Router.php",
+          "abs_path": "/app/vendor/laravel/framework/src/Illuminate/Routing/Router.php",
+          "function": "Illuminate\\Routing\\Router::runRoute",
+          "lineno": 800,
+          "in_app": false,
+          "pre_context": [
+            "        $request-\u003esetRouteResolver(fn () =\u003e $route);",
+            "",
+            "        $this-\u003eevents-\u003edispatch(new RouteMatched($route, $request));",
+            "",
+            "        return $this-\u003eprepareResponse($request,"
+          ],
+          "context_line": "            $this-\u003erunRouteWithinStack($route, $request)",
+          "post_context": [
+            "        );",
+            "    }",
+            "",
+            "    /**",
+            "     * Run the given route within a Stack \"onion\" instance."
+          ]
+        },
+        {
+          "filename": "/vendor/laravel/framework/src/Illuminate/Routing/Router.php",
+          "abs_path": "/app/vendor/laravel/framework/src/Illuminate/Routing/Router.php",
+          "function": "Illuminate\\Routing\\Router::runRouteWithinStack",
+          "lineno": 821,
+          "in_app": false,
+          "pre_context": [
+            "        $middleware = $shouldSkipMiddleware ? [] : $this-\u003egatherRouteMiddleware($route);",
+            "",
+            "        return (new Pipeline($this-\u003econtainer))",
+            "            -\u003esend($request)",
+            "            -\u003ethrough($middleware)"
+          ],
+          "context_line": "            -\u003ethen(fn ($request) =\u003e $this-\u003eprepareResponse(",
+          "post_context": [
+            "                $request, $route-\u003erun()",
+            "            ));",
+            "    }",
+            "",
+            "    /**"
+          ]
+        },
+        {
+          "filename": "/vendor/laravel/framework/src/Illuminate/Pipeline/Pipeline.php",
+          "abs_path": "/app/vendor/laravel/framework/src/Illuminate/Pipeline/Pipeline.php",
+          "function": "Illuminate\\Pipeline\\Pipeline::then",
+          "lineno": 137,
+          "in_app": false,
+          "pre_context": [
+            "        );",
+            "",
+            "        try {",
+            "            return $this-\u003ewithinTransaction !== false",
+            "                ? $this-\u003egetContainer()-\u003emake('db')-\u003econnection($this-\u003ewithinTransaction)-\u003etransaction(fn () =\u003e $pipeline($this-\u003epassable))"
+          ],
+          "context_line": "                : $pipeline($this-\u003epassable);",
+          "post_context": [
+            "        } finally {",
+            "            if ($this-\u003efinally) {",
+            "                ($this-\u003efinally)($this-\u003epassable);",
+            "            }",
+            "        }"
+          ]
+        },
+        {
+          "filename": "/vendor/laravel/framework/src/Illuminate/Pipeline/Pipeline.php",
+          "abs_path": "/app/vendor/laravel/framework/src/Illuminate/Pipeline/Pipeline.php",
+          "function": "Illuminate\\Pipeline\\Pipeline::{closure:Illuminate\\Pipeline\\Pipeline::prepareDestination():178}",
+          "lineno": 180,
+          "in_app": false,
+          "pre_context": [
+            "     */",
+            "    protected function prepareDestination(Closure $destination)",
+            "    {",
+            "        return function ($passable) use ($destination) {",
+            "            try {"
+          ],
+          "context_line": "                return $destination($passable);",
+          "post_context": [
+            "            } catch (Throwable $e) {",
+            "                return $this-\u003ehandleException($passable, $e);",
+            "            }",
+            "        };",
+            "    }"
+          ]
+        },
+        {
+          "filename": "/vendor/laravel/framework/src/Illuminate/Routing/Router.php",
+          "abs_path": "/app/vendor/laravel/framework/src/Illuminate/Routing/Router.php",
+          "function": "Illuminate\\Routing\\Router::{closure:Illuminate\\Routing\\Router::runRouteWithinStack():821}",
+          "lineno": 822,
+          "in_app": false,
+          "pre_context": [
+            "",
+            "        return (new Pipeline($this-\u003econtainer))",
+            "            -\u003esend($request)",
+            "            -\u003ethrough($middleware)",
+            "            -\u003ethen(fn ($request) =\u003e $this-\u003eprepareResponse("
+          ],
+          "context_line": "                $request, $route-\u003erun()",
+          "post_context": [
+            "            ));",
+            "    }",
+            "",
+            "    /**",
+            "     * Gather the middleware for the given route with resolved class names."
+          ]
+        },
+        {
+          "filename": "/vendor/laravel/framework/src/Illuminate/Routing/Route.php",
+          "abs_path": "/app/vendor/laravel/framework/src/Illuminate/Routing/Route.php",
+          "function": "Illuminate\\Routing\\Route::run",
+          "lineno": 214,
+          "in_app": false,
+          "pre_context": [
+            "        try {",
+            "            if ($this-\u003eisControllerAction()) {",
+            "                return $this-\u003erunController();",
+            "            }",
+            ""
+          ],
+          "context_line": "            return $this-\u003erunCallable();",
+          "post_context": [
+            "        } catch (HttpResponseException $e) {",
+            "            return $e-\u003egetResponse();",
+            "        }",
+            "    }",
+            ""
+          ]
+        },
+        {
+          "filename": "/vendor/laravel/framework/src/Illuminate/Routing/Route.php",
+          "abs_path": "/app/vendor/laravel/framework/src/Illuminate/Routing/Route.php",
+          "function": "Illuminate\\Routing\\Route::runCallable",
+          "lineno": 243,
+          "in_app": false,
+          "pre_context": [
+            "",
+            "        if ($this-\u003eisSerializedClosure()) {",
+            "            $callable = unserialize($this-\u003eaction['uses'])-\u003egetClosure();",
+            "        }",
+            ""
+          ],
+          "context_line": "        return $this-\u003econtainer[CallableDispatcher::class]-\u003edispatch($this, $callable);",
+          "post_context": [
+            "    }",
+            "",
+            "    /**",
+            "     * Determine if the route action is a serialized Closure.",
+            "     *"
+          ]
+        },
+        {
+          "filename": "/vendor/sentry/sentry-laravel/src/Sentry/Laravel/Tracing/Routing/TracingCallableDispatcherTracing.php",
+          "abs_path": "/app/vendor/sentry/sentry-laravel/src/Sentry/Laravel/Tracing/Routing/TracingCallableDispatcherTracing.php",
+          "function": "Sentry\\Laravel\\Tracing\\Routing\\TracingCallableDispatcherTracing::dispatch",
+          "lineno": 20,
+          "in_app": false,
+          "pre_context": [
+            "        $this-\u003edispatcher = $dispatcher;",
+            "    }",
+            "",
+            "    public function dispatch(Route $route, $callable)",
+            "    {"
+          ],
+          "context_line": "        return $this-\u003ewrapRouteDispatch(function () use ($route, $callable) {",
+          "post_context": [
+            "            return $this-\u003edispatcher-\u003edispatch($route, $callable);",
+            "        }, $route);",
+            "    }",
+            "}"
+          ]
+        },
+        {
+          "filename": "/vendor/sentry/sentry-laravel/src/Sentry/Laravel/Tracing/Routing/TracingRoutingDispatcher.php",
+          "abs_path": "/app/vendor/sentry/sentry-laravel/src/Sentry/Laravel/Tracing/Routing/TracingRoutingDispatcher.php",
+          "function": "Sentry\\Laravel\\Tracing\\Routing\\TracingRoutingDispatcher::wrapRouteDispatch",
+          "lineno": 21,
+          "in_app": false,
+          "pre_context": [
+            "    {",
+            "        $parentSpan = SentrySdk::getCurrentHub()-\u003egetSpan();",
+            "",
+            "        // If there is no sampled span there is no need to wrap the dispatch",
+            "        if ($parentSpan === null || !$parentSpan-\u003egetSampled()) {"
+          ],
+          "context_line": "            return $dispatch();",
+          "post_context": [
+            "        }",
+            "",
+            "        // The action name can be a Closure curiously enough... so we guard againt that here",
+            "        // @see: https://github.com/getsentry/sentry-laravel/issues/917",
+            "        $action = $route-\u003egetActionName() instanceof Closure ? 'Closure' : $route-\u003egetActionName();"
+          ]
+        },
+        {
+          "filename": "/vendor/sentry/sentry-laravel/src/Sentry/Laravel/Tracing/Routing/TracingCallableDispatcherTracing.php",
+          "abs_path": "/app/vendor/sentry/sentry-laravel/src/Sentry/Laravel/Tracing/Routing/TracingCallableDispatcherTracing.php",
+          "function": "Sentry\\Laravel\\Tracing\\Routing\\TracingCallableDispatcherTracing::{closure:Sentry\\Laravel\\Tracing\\Routing\\TracingCallableDispatcherTracing::dispatch():20}",
+          "lineno": 21,
+          "in_app": false,
+          "pre_context": [
+            "    }",
+            "",
+            "    public function dispatch(Route $route, $callable)",
+            "    {",
+            "        return $this-\u003ewrapRouteDispatch(function () use ($route, $callable) {"
+          ],
+          "context_line": "            return $this-\u003edispatcher-\u003edispatch($route, $callable);",
+          "post_context": [
+            "        }, $route);",
+            "    }",
+            "}"
+          ]
+        },
+        {
+          "filename": "/vendor/laravel/framework/src/Illuminate/Routing/CallableDispatcher.php",
+          "abs_path": "/app/vendor/laravel/framework/src/Illuminate/Routing/CallableDispatcher.php",
+          "function": "Illuminate\\Routing\\CallableDispatcher::dispatch",
+          "lineno": 39,
+          "in_app": false,
+          "pre_context": [
+            "     * @param  callable  $callable",
+            "     * @return mixed",
+            "     */",
+            "    public function dispatch(Route $route, $callable)",
+            "    {"
+          ],
+          "context_line": "        return $callable(...array_values($this-\u003eresolveParameters($route, $callable)));",
+          "post_context": [
+            "    }",
+            "",
+            "    /**",
+            "     * Resolve the parameters for the callable.",
+            "     *"
+          ]
+        },
+        {
+          "filename": "/public/index.php",
+          "abs_path": "/app/public/index.php",
+          "function": "{closure:{closure:/app/public/index.php:15}:16}",
+          "lineno": 17,
+          "in_app": true,
+          "pre_context": [
+            "require dirname(__DIR__) . '/vendor/autoload.php';",
+            "",
+            "$app = Application::configure(basePath: dirname(__DIR__))",
+            "    -\u003ewithRouting(using: static function (): void {",
+            "        Route::get('/boom', static function (): never {"
+          ],
+          "context_line": "            throw new RuntimeException('Synthetic Laravel error');",
+          "post_context": [
+            "        });",
+            "",
+            "        Route::get('/boom-chained', static function (): never {",
+            "            throw new RuntimeException('Synthetic outer error', previous: new LogicException('Synthetic inner error'));",
+            "        });"
+          ]
+        }
+      ]
+    }
+  ],
+  "user": {
+    "ip_address": "127.0.0.0"
+  },
+  "request": {
+    "url": "http://127.0.0.1:8087/boom",
+    "method": "GET"
+  },
+  "contexts": {
+    "os": {
+      "name": "Linux",
+      "version": "6.18.50+rpt-rpi-v8"
+    },
+    "runtime": {
+      "name": "php",
+      "version": "8.4.27"
+    },
+    "trace_id": "6e12ba5ade7f4f59a382bee84cb165eb"
+  },
+  "breadcrumbs": [
+    {
+      "timestamp": 1796583195.028715,
+      "type": "navigation",
+      "category": "route",
+      "level": "info",
+      "message": "/boom"
+    }
+  ],
+  "sdk": {
+    "name": "sentry.php.laravel",
+    "version": "4.31.0"
+  }
+}
