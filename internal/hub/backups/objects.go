@@ -152,11 +152,21 @@ func (s *Storage) download(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	root, err := os.OpenRoot(s.root)
+	root, view, err := s.readRoot(r)
 	if err != nil {
 		return err
 	}
 	defer root.Close()
+	if view != nil {
+		kind := r.PathValue("type")
+		path, err = view.find(path, kind, name)
+		if errors.Is(err, os.ErrNotExist) {
+			return storageNotFound
+		}
+		if err != nil {
+			return err
+		}
+	}
 	f, err := root.Open(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return storageNotFound
@@ -172,7 +182,7 @@ func (s *Storage) download(w http.ResponseWriter, r *http.Request) error {
 	if !info.Mode().IsRegular() {
 		return storageNotFound
 	}
-	if name == "config" {
+	if _, read := readScope(r.Context()); name == "config" && !read {
 		if err := s.recordInitialization(r.Context(), repo, info.ModTime()); err != nil {
 			return err
 		}
@@ -217,7 +227,7 @@ func (s *Storage) list(w http.ResponseWriter, r *http.Request) error {
 	if _, err := s.repository(r.Context()); err != nil {
 		return err
 	}
-	root, err := os.OpenRoot(s.root)
+	root, view, err := s.readRoot(r)
 	if err != nil {
 		return err
 	}
@@ -259,16 +269,12 @@ func (s *Storage) list(w http.ResponseWriter, r *http.Request) error {
 		prefix = ","
 		return encoder.Encode(value)
 	}
-	if kind == "data" {
-		if err := scanDirectory(root, dir, func(entry os.DirEntry) error {
-			if !entry.IsDir() || !hexName(entry.Name(), 2) {
-				return nil
-			}
-			return scanDirectory(root, filepath.Join(dir, entry.Name()), write)
-		}); err != nil {
-			return err
-		}
-	} else if err := scanDirectory(root, dir, write); err != nil {
+	if view != nil {
+		err = view.walk(repoDirectory(r), kind, write)
+	} else {
+		err = walkLiveObjects(root, dir, kind, func(_ string, entry os.DirEntry) error { return write(entry) })
+	}
+	if err != nil {
 		return err
 	}
 	if prefix == "[" {

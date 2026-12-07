@@ -51,6 +51,11 @@ func (s *backupAlertSpy) Notify(_ context.Context, _ *db.Tx, event alerting.Even
 	return nil
 }
 
+func (s *backupAlertSpy) ResolveAll(_ context.Context, _ *db.Tx, source, _, _ string) error {
+	s.record("resolved:" + source)
+	return nil
+}
+
 func (s *backupAlertSpy) record(kind string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

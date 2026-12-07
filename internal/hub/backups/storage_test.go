@@ -401,7 +401,8 @@ func waitForTempCount(t *testing.T, dir string, want int) {
 	}
 }
 
-func TestS5_RST_2_S5_RST_5_RealRestic(t *testing.T) {
+func fixtureRestic(t *testing.T, f storageFixture) func(string, string, ...string) []byte {
+	t.Helper()
 	binary := os.Getenv("WATCHET_TEST_RESTIC")
 	if binary == "" {
 		binary = filepath.Join("..", "..", "..", ".cache", "restic", agentdist.ResticVersion, "restic")
@@ -413,7 +414,6 @@ func TestS5_RST_2_S5_RST_5_RealRestic(t *testing.T) {
 	if _, err := os.Stat(binary); err != nil {
 		t.Fatalf("build the pinned restic with make restic-bin: %v", err)
 	}
-	f := newStorageFixture(t)
 	req, err := f.request(t.Context(), "GET", "keys/", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -427,26 +427,32 @@ func TestS5_RST_2_S5_RST_5_RealRestic(t *testing.T) {
 	if err := os.WriteFile(cert, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: res.TLS.PeerCertificates[0].Raw}), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	run := func(args ...string) []byte {
+	home := t.TempDir()
+	return func(username, password string, args ...string) []byte {
 		t.Helper()
 		cmd := exec.CommandContext(t.Context(), binary, append([]string{"--cacert", cert, "-o", "rest.connections=2", "--json"}, args...)...)
 		cmd.Env = []string{
-			"RESTIC_REPOSITORY=rest:" + f.url(), "RESTIC_REST_USERNAME=" + f.server,
-			"RESTIC_REST_PASSWORD=" + f.token, "RESTIC_PASSWORD=fixture-repository-password", "HOME=" + t.TempDir(),
+			"RESTIC_REPOSITORY=rest:" + f.url(), "RESTIC_REST_USERNAME=" + username,
+			"RESTIC_REST_PASSWORD=" + password, "RESTIC_PASSWORD=fixture-repository-password", "HOME=" + home,
 		}
 		out, err := cmd.CombinedOutput()
 		if err != nil {
-			t.Fatalf("restic %s: %v: %s", args[0], err, strings.ReplaceAll(string(out), f.token, "[redacted]"))
+			t.Fatalf("restic %s: %v: %s", args[0], err, strings.ReplaceAll(string(out), password, "[redacted]"))
 		}
 		return out
 	}
-	run("init")
+}
+
+func TestS5_RST_2_S5_RST_5_RealRestic(t *testing.T) {
+	f := newStorageFixture(t)
+	run := fixtureRestic(t, f)
+	run(f.server, f.token, "init")
 	file := filepath.Join(t.TempDir(), "fixture.sql")
 	if err := os.WriteFile(file, []byte("SELECT 1;\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	run("backup", file)
-	if out := run("snapshots"); !bytes.Contains(out, []byte("fixture.sql")) {
+	run(f.server, f.token, "backup", file)
+	if out := run(f.server, f.token, "snapshots"); !bytes.Contains(out, []byte("fixture.sql")) {
 		t.Fatalf("snapshots = %s", out)
 	}
 }

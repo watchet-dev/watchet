@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -137,37 +138,57 @@ func (s *Storage) Start(ctx context.Context) error {
 }
 
 func (s *Storage) authenticate(r *http.Request) (access.Principal, func(), error) {
-	if _, _, ok := r.BasicAuth(); !ok {
+	user, password, ok := r.BasicAuth()
+	if !ok || len(r.Header.Values("Authorization")) != 1 {
 		return access.Principal{}, nil, basicRequired
+	}
+	if strings.HasPrefix(user, "read-") {
+		return s.authenticateRead(r, user, password)
 	}
 	peer, release, err := s.gateway.AuthenticateHTTP(r)
 	if err != nil {
 		return access.Principal{}, release, basicRequired
 	}
-	if peer.ServerID != r.PathValue("server") || !filepath.IsLocal(peer.ServerID) ||
-		filepath.Base(peer.ServerID) != peer.ServerID || peer.ServerID == "." {
+	if peer.ServerID != r.PathValue("server") || !validRepositoryServer(peer.ServerID) {
 		return access.Principal{}, release, forbiddenStorage
 	}
-	s.mu.Lock()
-	if s.inFlight[peer.ServerID] >= maxInFlight {
-		s.mu.Unlock()
-		return access.Principal{}, release, &httpx.Error{Status: http.StatusTooManyRequests, Code: "rate_limited", Message: "too many requests", RetryAfter: time.Second}
+	slot, err := s.acquire(peer.ServerID)
+	if err != nil {
+		return access.Principal{}, release, err
 	}
-	s.inFlight[peer.ServerID]++
-	s.mu.Unlock()
 	agent := access.Agent(peer)
 	return access.Principal{Machine: "restic", Agent: &agent}, func() {
 		release()
+		slot()
+	}, nil
+}
+
+func validRepositoryServer(server string) bool {
+	return filepath.IsLocal(server) && filepath.Base(server) == server && server != "."
+}
+
+func (s *Storage) acquire(key string) (func(), error) {
+	s.mu.Lock()
+	if s.inFlight[key] >= maxInFlight {
+		s.mu.Unlock()
+		return nil, &httpx.Error{Status: http.StatusTooManyRequests, Code: "rate_limited", Message: "too many requests", RetryAfter: time.Second}
+	}
+	s.inFlight[key]++
+	s.mu.Unlock()
+	return func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		s.inFlight[peer.ServerID]--
-		if s.inFlight[peer.ServerID] == 0 {
-			delete(s.inFlight, peer.ServerID)
+		s.inFlight[key]--
+		if s.inFlight[key] == 0 {
+			delete(s.inFlight, key)
 		}
 	}, nil
 }
 
 func (s *Storage) repository(ctx context.Context) (repoStorage, error) {
+	if read, ok := readScope(ctx); ok {
+		return read.repo, nil
+	}
 	agent, _ := access.AgentFrom(ctx)
 	repo, err := repoForAgent(ctx, s.db.Reader(), agent.WorkspaceID, agent.ServerID)
 	if errors.Is(err, db.ErrNotFound) {
