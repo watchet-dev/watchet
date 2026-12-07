@@ -1,5 +1,18 @@
 <script lang="ts">
-	// Placeholder: Account
+	// Account (stage-0 spec, `/account` row): Profile, Sessions, Appearance. Dark only, so no theme.
+	import { t } from '#lib/i18n/index.svelte.js';
+	import PageHeader from '#lib/components/common/PageHeader.svelte';
+	import Profile from './Profile.svelte';
+	import Password from './Password.svelte';
+	import Sessions from './Sessions.svelte';
+	import Appearance from './Appearance.svelte';
 </script>
 
-<h1 class="text-xl font-semibold">Account</h1>
+<PageHeader title={t('account.title')} subtitle={t('account.subtitle')} />
+
+<div class="grid max-w-[760px] gap-5">
+	<Profile />
+	<Password />
+	<Sessions />
+	<Appearance />
+</div>

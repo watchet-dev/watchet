@@ -1,0 +1,113 @@
+<script lang="ts">
+	// Left sidebar of mockup L (`side()`): wordmark, workspace block, nav, then hub status, language
+	// and the user menu at the bottom. Collapses to icons.
+	import { page } from '$app/state';
+	import PanelLeftClose from '@lucide/svelte/icons/panel-left-close';
+	import PanelLeftOpen from '@lucide/svelte/icons/panel-left-open';
+	import { nav } from '#lib/nav.js';
+	import { t } from '#lib/i18n/index.svelte.js';
+	import { auth } from '#lib/stores/auth.svelte.js';
+	import { connection } from '#lib/stores/connection.svelte.js';
+	import { prefs } from '#lib/stores/prefs.svelte.js';
+	import StatusDot from '#lib/components/common/StatusDot.svelte';
+	import { btn } from '#lib/components/common/styles.js';
+	import { errorMessage } from '#lib/components/common/errors.js';
+	import { isActive, shownNav } from './nav-items.js';
+	import LangSwitch from './LangSwitch.svelte';
+	import UserMenu from './UserMenu.svelte';
+	import WorkspaceSwitcher from './WorkspaceSwitcher.svelte';
+
+	type Props = { slug: string | null };
+	let { slug }: Props = $props();
+
+	const collapsed = $derived(prefs.sidebarCollapsed);
+	let langError = $state('');
+	$effect(() => {
+		if (!langError) return;
+		const id = setTimeout(() => (langError = ''), 6000);
+		return () => clearTimeout(id);
+	});
+	const items = $derived(
+		shownNav(nav, { slug, role: slug ? auth.role(slug) : null, isAdmin: auth.isAdmin })
+	);
+	// Mockup L sets the secondary items (notifications, settings, admin) apart with a gap.
+	const SECONDARY = 80;
+	const conn = $derived(
+		{
+			ok: { tone: 'ok', key: 'shell.conn.ok' },
+			retrying: { tone: 'warning', key: 'shell.conn.retrying' },
+			offline: { tone: 'neutral', key: 'shell.conn.offline' }
+		}[connection.state] as { tone: 'ok' | 'warning' | 'neutral'; key: string }
+	);
+</script>
+
+<aside
+	class={[
+		'sticky top-0 flex h-screen flex-col gap-0.5 overflow-y-auto border-r border-line bg-canvas py-[18px]',
+		collapsed ? 'w-16 px-3' : 'w-60 px-3'
+	]}
+	aria-label={t('shell.sidebar')}
+>
+	<div class={['flex items-center pb-[18px]', collapsed ? 'flex-col gap-3' : 'gap-2 pr-0 pl-2.5']}>
+		<a href="/" class="flex items-center gap-[9px] text-[17px] font-bold tracking-[-0.02em]">
+			<i class="size-2.5 rounded-full bg-brand-green" aria-hidden="true"></i>
+			{#if !collapsed}watchet{:else}<span class="sr-only">watchet</span>{/if}
+		</a>
+		<button
+			type="button"
+			class={[btn('ghost', 'icon'), !collapsed && 'ml-auto size-7']}
+			aria-label={collapsed ? t('shell.expand') : t('shell.collapse')}
+			title={collapsed ? t('shell.expand') : t('shell.collapse')}
+			aria-expanded={!collapsed}
+			onclick={() => prefs.toggleSidebar()}
+		>
+			{#if collapsed}<PanelLeftOpen size={16} />{:else}<PanelLeftClose size={16} />{/if}
+		</button>
+	</div>
+
+	<WorkspaceSwitcher {slug} {collapsed} />
+
+	<nav aria-label={t('shell.nav')} class="flex flex-col gap-0.5">
+		{#each items as it, i (it.id)}
+			{@const on = isActive(page.url.pathname, it)}
+			{#if i > 0 && it.order >= SECONDARY && items[i - 1].order < SECONDARY}
+				<div class="h-4" aria-hidden="true"></div>
+			{/if}
+			<a
+				href={it.to}
+				aria-current={on ? 'page' : undefined}
+				title={collapsed ? t(it.labelKey) : undefined}
+				class={[
+					'group flex h-[38px] items-center gap-[11px] rounded-lg px-2.5 font-medium transition-colors',
+					collapsed && 'justify-center px-0',
+					on
+						? 'bg-surface-selected text-text-primary'
+						: 'text-text-tertiary hover:bg-fill-hover hover:text-text-primary'
+				]}
+			>
+				<it.icon size={17} class={on ? 'text-brand-blue' : ''} aria-hidden="true" />
+				{#if !collapsed}{t(it.labelKey)}{:else}<span class="sr-only">{t(it.labelKey)}</span>{/if}
+			</a>
+		{/each}
+	</nav>
+
+	<div
+		class="mt-auto grid gap-2.5 border-t border-line px-1 pt-3.5 pb-1 text-xs text-text-muted"
+		class:justify-items-center={collapsed}
+	>
+		<div class="flex items-center gap-2 px-1.5" role="status" title={t(conn.key)}>
+			<StatusDot tone={conn.tone} />
+			{#if !collapsed}<span>{t(conn.key)}</span>{:else}<span class="sr-only">
+					{t(conn.key)}
+				</span>{/if}
+		</div>
+		{#if !collapsed}
+			<LangSwitch
+				class="ml-1.5 justify-self-start"
+				onerror={(e) => (langError = errorMessage(e))}
+			/>
+			{#if langError}<p role="alert" class="px-1.5 text-danger">{langError}</p>{/if}
+		{/if}
+		<UserMenu {collapsed} />
+	</div>
+</aside>
