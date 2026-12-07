@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Button } from '#lib/components/ui/button/index.js';
 	// One stack frame: file, function and line; context lines in monospace with the hit line marked.
 	// In-app frames start expanded, library frames collapsed.
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -15,9 +16,9 @@
 </script>
 
 <div class="border-t border-border-subtle first:border-t-0">
-	<button
-		type="button"
-		class="flex w-full items-center gap-2 px-3 py-2 text-left font-mono text-xs hover:bg-fill-hover disabled:pointer-events-none"
+	<Button
+		variant="ghost"
+		class="h-auto w-full justify-start rounded-none px-3 py-2 text-left font-mono text-xs font-normal"
 		aria-expanded={open}
 		disabled={!lines.length}
 		onclick={() => (open = !open)}
@@ -39,7 +40,7 @@
 				{t('errors.trace.line', { n: frame.lineno })}{frame.colno ? `:${frame.colno}` : ''}
 			</span>
 		{/if}
-	</button>
+	</Button>
 	{#if open && lines.length}
 		<pre
 			class="overflow-x-auto border-t border-border-subtle py-1 font-mono text-xs leading-6">{#each lines as l (l.n)}<div

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Button } from '#lib/components/ui/button/index.js';
 	// TimeChart: uPlot loaded on demand, shared cursor across the page's charts, tooltip and a
 	// toggling legend for 2+ series (docs/design/app.md "Charts (uPlot)").
 	import 'uplot/dist/uPlot.min.css';
@@ -130,14 +131,15 @@
 		<div class="mt-2 flex flex-wrap gap-4 text-xs">
 			{#each series as s, k (s.label)}
 				{#if s.bandOf == null}
-					<button
-						class="flex items-center gap-1.5 {hidden[k]
-							? 'text-text-disabled'
-							: 'text-text-secondary'}"
+					<Button
+						variant="ghost"
+						size="xs"
+						aria-pressed={!hidden[k]}
+						class={hidden[k] ? 'text-text-disabled' : ''}
 						onclick={() => handleToggle(k)}
 					>
 						<span class="size-2 rounded-[2px]" style:background={s.color}></span>{s.label}
-					</button>
+					</Button>
 				{/if}
 			{/each}
 		</div>

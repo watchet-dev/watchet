@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Button } from '#lib/components/ui/button/index.js';
 	import Server from '@lucide/svelte/icons/server';
 	import type { Repo } from '#lib/api/types/backups.js';
 	import { t } from '#lib/i18n/index.svelte.js';
@@ -42,9 +43,9 @@
 	</Table.Cell>
 	<Table.Cell class="text-right">
 		{#if repo}
-			<button type="button" class="{overline} text-link hover:underline" onclick={onOpen}>
+			<Button variant="link" class={overline} onclick={onOpen}>
 				{t('backups.repo.open')}
-			</button>
+			</Button>
 		{/if}
 	</Table.Cell>
 </Table.Row>

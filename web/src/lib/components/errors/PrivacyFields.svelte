@@ -3,7 +3,7 @@
 	// each change is audited.
 	import type { IpMode } from '#lib/api/types/errors.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import Choice from './Choice.svelte';
+	import Segmented from '#lib/components/common/Segmented.svelte';
 	import SwitchField from '#lib/components/common/SwitchField.svelte';
 	import { label } from '#lib/components/common/styles.js';
 
@@ -28,10 +28,13 @@
 	/>
 	<div class="py-3">
 		<span class={label}>{t('errors.privacy.ip')}</span>
-		<Choice
-			bind:value={value.ip_mode}
+		<Segmented
+			items={IP.map((m) => ({ id: m, label: t(`errors.privacy.ip.${m}`) }))}
+			bind:value={
+				() => value.ip_mode,
+				(x: string) => (value.ip_mode = IP.find((m) => m === x) ?? value.ip_mode)
+			}
 			label={t('errors.privacy.ip')}
-			options={IP.map((m) => ({ value: m, label: t(`errors.privacy.ip.${m}`) }))}
 		/>
 	</div>
 	<SwitchField

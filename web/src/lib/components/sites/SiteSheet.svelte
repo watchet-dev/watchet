@@ -15,7 +15,7 @@
 	import SiteFormMain from './SiteFormMain.svelte';
 	import SiteFormMore from './SiteFormMore.svelte';
 	import TestResult from './TestResult.svelte';
-	import { errorText, fieldErrors } from './errors.js';
+	import { errorMessage, fieldErrors } from '#lib/utils/errors.js';
 	import { emptyForm, formFromSite, toDraft, validate, type SiteForm } from './form.js';
 
 	type Props = { open: boolean; slug: string; siteId?: string | null; onsaved: (s: Site) => void };
@@ -59,7 +59,7 @@
 
 	function fail(e: unknown) {
 		if (!(e instanceof ApiError)) throw e;
-		if (e.code === 'validation') errors = fieldErrors(e);
+		if (e.code === 'validation') errors = fieldErrors(e, 'sites');
 		else alert = e;
 	}
 
@@ -107,7 +107,7 @@
 				{#if alert}
 					<Alert.Root variant="destructive">
 						<CircleAlert />
-						<Alert.Description>{errorText(alert)}</Alert.Description>
+						<Alert.Description>{errorMessage(alert, 'sites')}</Alert.Description>
 					</Alert.Root>
 				{/if}
 				{#if loading}

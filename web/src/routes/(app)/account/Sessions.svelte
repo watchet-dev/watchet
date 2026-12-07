@@ -12,10 +12,10 @@
 	import Skeleton from '#lib/components/common/Skeleton.svelte';
 	import StatusBadge from '#lib/components/common/StatusBadge.svelte';
 	import TimeAgo from '#lib/components/common/TimeAgo.svelte';
-	import { btn } from '#lib/components/common/styles.js';
 	import { formatDateTime } from '#lib/utils/time.js';
 	import { describeAgent } from './agent.js';
 	import Section from './Section.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
 
 	const sessions = poll((signal) => api.get<SessionList>('/auth/sessions', { signal }), 30_000);
 	$effect(() => sessions.start());
@@ -64,9 +64,9 @@
 
 <Section title={t('account.sessions.title')} text={t('account.sessions.text')}>
 	{#snippet actions()}
-		<button type="button" class={btn('danger')} disabled={busy !== null} onclick={everywhere}>
+		<Button variant="destructive" disabled={busy !== null} onclick={everywhere}>
 			{t('account.sessions.all')}
-		</button>
+		</Button>
 	{/snippet}
 
 	{#if error}<div class="mb-3"><ErrorState {error} compact /></div>{/if}
@@ -95,14 +95,9 @@
 							<TimeAgo ms={s.last_seen_ms} />
 						</div>
 					</div>
-					<button
-						type="button"
-						class={btn('secondary', 'sm')}
-						disabled={busy !== null}
-						onclick={() => revoke(s)}
-					>
+					<Button variant="outline" size="sm" disabled={busy !== null} onclick={() => revoke(s)}>
 						{s.current ? t('shell.sign_out') : t('account.sessions.revoke')}
-					</button>
+					</Button>
 				</li>
 			{/each}
 		</ul>

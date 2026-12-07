@@ -14,7 +14,7 @@
 	import JobSummary from '#lib/components/backups/JobSummary.svelte';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
 	import Tabs from '#lib/components/common/Tabs.svelte';
-	import Notice from '#lib/components/backups/Notice.svelte';
+	import { toast } from '#lib/components/common/toast.js';
 	import PageHeader from '#lib/components/common/PageHeader.svelte';
 	import { Paged } from '#lib/components/backups/paged.svelte.js';
 	import RunTable from '#lib/components/backups/RunTable.svelte';
@@ -48,12 +48,11 @@
 
 	let tab = $state<'runs' | 'snapshots'>('runs');
 	let editing = $state<Job | null>(null);
-	let notice = $state<{ text: string; ok: boolean; at: number } | null>(null);
 	const refresh = () => void res.refresh();
 	const jobActions = useJobActions(
 		() => slug,
 		refresh,
-		(text, ok) => (notice = { text, ok, at: Date.now() })
+		(text, ok) => (ok ? toast.success(text) : toast.error(text))
 	);
 </script>
 
@@ -103,7 +102,6 @@
 			{/if}
 		{/snippet}
 	</PageHeader>
-	<Notice {notice} />
 	{#if res.error}<div class="mb-4">
 			<ErrorState scope="backups" error={res.error} onretry={res.refresh} />
 		</div>{/if}

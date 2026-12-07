@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { cn } from '#lib/utils.js';
+	import { toneTile } from '#lib/components/common/styles.js';
 	// Add channel: type cards, then the type's fields. Edit: the same fields; the token is never shown.
 	// After a create the dialog stays open on the saved channel so a test can be sent (saving needs no test).
 	import { untrack } from 'svelte';
@@ -74,12 +76,12 @@
 	description={step === 'type' ? t('notifications.channel.pick_type') : undefined}
 >
 	{#if step === 'type'}
-		<button
-			type="button"
+		<Button
+			variant="outline"
 			onclick={() => (step = 'form')}
-			class="flex w-full items-center gap-4 rounded-lg border border-border-default p-4 text-left hover:border-border-hover hover:bg-fill-hover"
+			class="h-auto w-full justify-start gap-4 p-4 text-left font-normal"
 		>
-			<span class="flex size-10 items-center justify-center rounded-lg bg-info-tint text-info">
+			<span class={cn('flex size-10 items-center justify-center rounded-lg', toneTile('info'))}>
 				<Send class="size-5" />
 			</span>
 			<span>
@@ -88,7 +90,7 @@
 					{t('notifications.type.telegram_text')}
 				</span>
 			</span>
-		</button>
+		</Button>
 	{:else}
 		<form id="channel-form" onsubmit={handleSave} novalidate>
 			<ChannelFields bind:draft {errors} editing={!!current} masked={current?.config.bot_token} />

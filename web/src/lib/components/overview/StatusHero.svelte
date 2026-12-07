@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { cn } from '#lib/utils.js';
+	import { toneTile } from '#lib/components/common/styles.js';
 	// "Problems now" (Stage 1 A.11): open incidents, critical first, durations ticking; calm state otherwise.
 	import Check from '@lucide/svelte/icons/check';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
@@ -27,8 +29,13 @@
 <section class="overflow-hidden rounded-xl border border-border-subtle bg-surface">
 	<header class="flex items-center gap-4 px-6 py-5">
 		{#if problems.length}
-			<div class="flex size-12 shrink-0 items-center justify-center rounded-full bg-danger-tint">
-				<TriangleAlert class="size-5 text-danger" />
+			<div
+				class={cn(
+					'flex size-12 shrink-0 items-center justify-center rounded-full',
+					toneTile('danger')
+				)}
+			>
+				<TriangleAlert class="size-5" />
 			</div>
 			<div class="min-w-0">
 				<h2 class="text-xl leading-7 font-semibold tracking-[-0.015em]">
@@ -41,8 +48,13 @@
 				</p>
 			</div>
 		{:else}
-			<div class="flex size-12 shrink-0 items-center justify-center rounded-full bg-success-tint">
-				<Check class="size-5 text-success" />
+			<div
+				class={cn(
+					'flex size-12 shrink-0 items-center justify-center rounded-full',
+					toneTile('success')
+				)}
+			>
+				<Check class="size-5" />
 			</div>
 			<div class="min-w-0">
 				<h2 class="text-xl leading-7 font-semibold tracking-[-0.015em]">

@@ -7,15 +7,17 @@
 		items: { id: string; label: string; count?: number | null }[];
 		value: string;
 		label?: string;
+		disabled?: boolean;
 		class?: string;
 	};
-	let { items, value = $bindable(), label, class: cls }: Props = $props();
+	let { items, value = $bindable(), label, disabled = false, class: cls }: Props = $props();
 </script>
 
 <ToggleGroup.Root
 	type="single"
 	bind:value={() => value, (v: string) => v && (value = v)}
 	aria-label={label}
+	{disabled}
 	class={cls}
 >
 	{#each items as it (it.id)}

@@ -9,9 +9,9 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import Field from '#lib/components/sites/Field.svelte';
+	import Field from '#lib/components/common/Field.svelte';
 	import SwitchField from '#lib/components/common/SwitchField.svelte';
-	import { errorText, fieldErrors } from '#lib/components/sites/errors.js';
+	import { errorMessage, fieldErrors } from '#lib/utils/errors.js';
 	import { toLocalInput } from '#lib/components/sites/form.js';
 
 	type Props = { open: boolean; slug: string; target: SSLTarget | null; onsaved: () => void };
@@ -62,7 +62,7 @@
 			onsaved();
 		} catch (e) {
 			if (!(e instanceof ApiError)) throw e;
-			if (e.code === 'validation') errors = fieldErrors(e);
+			if (e.code === 'validation') errors = fieldErrors(e, 'sites');
 			else alert = e;
 		} finally {
 			saving = false;
@@ -82,14 +82,14 @@
 				{#if alert}
 					<Alert.Root variant="destructive">
 						<CircleAlert />
-						<Alert.Description>{errorText(alert)}</Alert.Description>
+						<Alert.Description>{errorMessage(alert, 'sites')}</Alert.Description>
 					</Alert.Root>
 				{/if}
 				<div class="grid grid-cols-[1fr_96px] gap-3">
 					<Field
 						label={t('ssl.form.host')}
 						id="ssl-host"
-						hint={t('ssl.form.host_hint')}
+						help={t('ssl.form.host_hint')}
 						error={errors.host}
 					>
 						<Input
@@ -123,7 +123,7 @@
 						label={t('sites.form.mute_until')}
 						id="ssl-mute"
 						optional
-						hint={t('sites.form.mute_until_hint')}
+						help={t('sites.form.mute_until_hint')}
 						error={errors.muted_until_ms}
 					>
 						<Input

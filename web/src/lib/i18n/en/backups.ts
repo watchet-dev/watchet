@@ -17,7 +17,6 @@ export default {
 	'backups.status': 'Status',
 	'backups.last_success': 'Last success',
 	'backups.database': 'Database',
-	'backups.password': 'Account password',
 	'backups.show_more': 'Show more',
 	'backups.retention_value': '{last} last, {daily} daily, {weekly} weekly, {monthly} monthly',
 	'backups.job.subtitle': '{type} on {server}',

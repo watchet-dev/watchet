@@ -18,7 +18,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import ChecksCard from '#lib/components/sites/ChecksCard.svelte';
-	import ConfirmDialog from '#lib/components/sites/ConfirmDialog.svelte';
+	import ConfirmDialog from '#lib/components/common/ConfirmDialog.svelte';
 	import IncidentsCard from '#lib/components/sites/IncidentsCard.svelte';
 	import LatencyCard from '#lib/components/sites/LatencyCard.svelte';
 	import SiteActions from '#lib/components/sites/SiteActions.svelte';
@@ -27,7 +27,7 @@
 	import TestResult from '#lib/components/sites/TestResult.svelte';
 	import UptimeCard from '#lib/components/sites/UptimeCard.svelte';
 	import { siteActions } from '#lib/components/sites/api.js';
-	import { errorText } from '#lib/components/sites/errors.js';
+	import { errorMessage } from '#lib/utils/errors.js';
 	import {
 		ago,
 		bareUrl,
@@ -151,7 +151,7 @@
 		{#if notice}
 			<Alert.Root variant="destructive">
 				<CircleAlert />
-				<Alert.Description>{errorText(notice)}</Alert.Description>
+				<Alert.Description>{errorMessage(notice, 'sites')}</Alert.Description>
 				<Alert.Action>
 					<Button variant="ghost" size="sm" onclick={() => (notice = null)}>
 						{t('sites.dismiss')}
@@ -192,9 +192,10 @@
 	{#if canWrite}
 		<SiteSheet bind:open={sheetOpen} {slug} siteId={id} onsaved={() => void res.refresh()} />
 		<ConfirmDialog
+			scope="sites"
 			bind:open={delOpen}
 			title={t('sites.delete.title', { name: site.name })}
-			text={t('sites.delete.text')}
+			description={t('sites.delete.text')}
 			confirmLabel={t('sites.delete.confirm')}
 			onconfirm={handleDelete}
 		/>

@@ -8,9 +8,9 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import CheckField from './CheckField.svelte';
+	import CheckboxField from '#lib/components/common/CheckboxField.svelte';
 	import InstallCommand from './InstallCommand.svelte';
-	import SettingsField from './SettingsField.svelte';
+	import Field from '#lib/components/common/Field.svelte';
 	import { DEFAULT_MOUNTS_EXCLUDE, listText, parseList } from './metrics.js';
 
 	type Props = { open: boolean; slug: string; oncreated: () => void };
@@ -78,29 +78,26 @@
 			</Dialog.Footer>
 		{:else}
 			<form class="space-y-4" onsubmit={handleSubmit}>
-				<SettingsField label={t('servers.field.name')} error={nameErr}>
+				<Field label={t('servers.field.name')} error={nameErr}>
 					{#snippet children(id)}
 						<Input {id} bind:value={name} required maxlength={80} aria-invalid={!!nameErr} />
 					{/snippet}
-				</SettingsField>
-				<SettingsField label={t('servers.field.tags')} optional={t('servers.optional')}>
+				</Field>
+				<Field label={t('servers.field.tags')} optional={t('servers.optional')}>
 					{#snippet children(id)}
 						<Input {id} bind:value={tags} placeholder="prod, db" />
 					{/snippet}
-				</SettingsField>
-				<CheckField
+				</Field>
+				<CheckboxField
 					bind:checked={docker}
 					label={t('servers.field.docker')}
 					hint={t('servers.docker.warning')}
 				/>
-				<SettingsField
-					label={t('servers.field.mounts_exclude')}
-					hint={t('servers.field.patterns_hint')}
-				>
+				<Field label={t('servers.field.mounts_exclude')} help={t('servers.field.patterns_hint')}>
 					{#snippet children(id)}
 						<Input {id} class="font-mono" bind:value={mounts} />
 					{/snippet}
-				</SettingsField>
+				</Field>
 				{#if error && !nameErr}<ErrorState {error} />{/if}
 				<Dialog.Footer>
 					<Button variant="ghost" onclick={() => (open = false)}>{t('common.cancel')}</Button>

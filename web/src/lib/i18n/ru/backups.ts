@@ -18,7 +18,6 @@ export default {
 	'backups.status': 'Статус',
 	'backups.last_success': 'Последний успешный',
 	'backups.database': 'База данных',
-	'backups.password': 'Пароль аккаунта',
 	'backups.show_more': 'Показать ещё',
 	'backups.retention_value':
 		'последних {last}, дневных {daily}, недельных {weekly}, месячных {monthly}',

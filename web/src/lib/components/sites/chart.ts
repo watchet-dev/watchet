@@ -20,28 +20,6 @@ export function dayTone(d: UptimeDay): Tone | null {
 	return 'danger';
 }
 
-/** SVG path of a series scaled into w×h (y grows down); null values break the line. */
-export function sparkPaths(ms: (number | null)[], max: number, w: number, h: number) {
-	const n = ms.length;
-	let d = '';
-	let last: [number, number] | null = null;
-	let pen = false;
-	const top = max > 0 ? max : 1;
-	for (let i = 0; i < n; i++) {
-		const v = ms[i];
-		if (v == null) {
-			pen = false;
-			continue;
-		}
-		const x = n > 1 ? (i / (n - 1)) * w : w;
-		const y = h - 1 - (Math.min(v, top) / top) * (h - 2);
-		d += `${pen ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`;
-		pen = true;
-		last = [x, y];
-	}
-	return { d, last };
-}
-
 /** The highest value across every sparkline: one y scale per table. */
 export function sharedMax(sp: Sparklines | undefined): number {
 	let m = 0;

@@ -8,8 +8,8 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import CheckField from './CheckField.svelte';
-	import SettingsField from './SettingsField.svelte';
+	import CheckboxField from '#lib/components/common/CheckboxField.svelte';
+	import Field from '#lib/components/common/Field.svelte';
 	import { listText, parseList } from './metrics.js';
 
 	type Props = { slug: string; server: Server; onsaved: (s: Server) => void };
@@ -71,47 +71,47 @@
 <Card.Root class="max-w-[640px]">
 	<Card.Content>
 		<form class="space-y-4" onsubmit={handleSubmit}>
-			<SettingsField label={t('servers.field.name')} error={fe.name?.message}>
+			<Field label={t('servers.field.name')} error={fe.name?.message}>
 				{#snippet children(id)}<Input {id} bind:value={f.name} required maxlength={80} />{/snippet}
-			</SettingsField>
-			<SettingsField label={t('servers.field.tags')} error={fe.tags?.message}>
+			</Field>
+			<Field label={t('servers.field.tags')} error={fe.tags?.message}>
 				{#snippet children(id)}<Input {id} bind:value={f.tags} />{/snippet}
-			</SettingsField>
+			</Field>
 			<div class="grid grid-cols-3 gap-4">
-				<SettingsField
+				<Field
 					label={t('servers.field.sample_interval')}
-					hint="5–60"
+					help="5–60"
 					error={fe.sample_interval_s?.message}
 				>
 					{#snippet children(id)}
 						<Input {id} type="number" min="5" max="60" bind:value={f.sample_interval_s} />
 					{/snippet}
-				</SettingsField>
-				<SettingsField
+				</Field>
+				<Field
 					label={t('servers.field.send_interval')}
-					hint="10–300"
+					help="10–300"
 					error={fe.send_interval_s?.message}
 				>
 					{#snippet children(id)}
 						<Input {id} type="number" min="10" max="300" bind:value={f.send_interval_s} />
 					{/snippet}
-				</SettingsField>
-				<SettingsField
+				</Field>
+				<Field
 					label={t('servers.field.disk_interval')}
-					hint="10–3600"
+					help="10–3600"
 					error={fe.disk_interval_s?.message}
 				>
 					{#snippet children(id)}
 						<Input {id} type="number" min="10" max="3600" bind:value={f.disk_interval_s} />
 					{/snippet}
-				</SettingsField>
+				</Field>
 			</div>
 			<p class="text-xs text-text-tertiary">
 				{t('servers.field.offline_after', { s: Math.max(90, 3 * Number(f.send_interval_s)) })}
 			</p>
-			<SettingsField
+			<Field
 				label={t('servers.field.mounts_exclude')}
-				hint={t('servers.field.patterns_hint')}
+				help={t('servers.field.patterns_hint')}
 				error={fe.mounts_exclude?.message}
 			>
 				{#snippet children(id)}<Input
@@ -119,20 +119,20 @@
 						class="font-mono"
 						bind:value={f.mounts_exclude}
 					/>{/snippet}
-			</SettingsField>
-			<SettingsField
+			</Field>
+			<Field
 				label={t('servers.field.nic_exclude')}
-				hint={t('servers.field.patterns_hint')}
+				help={t('servers.field.patterns_hint')}
 				error={fe.nic_exclude?.message}
 			>
 				{#snippet children(id)}<Input {id} class="font-mono" bind:value={f.nic_exclude} />{/snippet}
-			</SettingsField>
-			<CheckField
+			</Field>
+			<CheckboxField
 				bind:checked={f.docker_enabled}
 				label={t('servers.field.docker')}
 				hint={t('servers.docker.reinstall')}
 			/>
-			<CheckField
+			<CheckboxField
 				bind:checked={f.docker_alert_removed}
 				disabled={!f.docker_enabled}
 				label={t('servers.field.docker_alert_removed')}

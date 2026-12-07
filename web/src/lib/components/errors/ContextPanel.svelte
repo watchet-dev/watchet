@@ -1,4 +1,5 @@
 <script lang="ts">
+	import TagPair from '#lib/components/common/TagPair.svelte';
 	// Request, user, runtime contexts and tags of the event on screen. Values are already scrubbed by
 	// the hub (spec 4.5).
 	import type { EventDetail } from '#lib/api/types/errors.js';
@@ -67,12 +68,7 @@
 			<h3 class="mb-2 text-xs font-medium text-text-secondary">{t('errors.ctx.tags')}</h3>
 			<ul class="flex flex-wrap gap-1.5">
 				{#each detail.tags as [k, v], i (i)}
-					<li
-						class="flex h-6 items-center overflow-hidden rounded-sm border border-border-default font-mono text-xs"
-					>
-						<span class="border-r border-border-default px-1.5 text-text-tertiary">{k}</span>
-						<span class="max-w-60 truncate px-1.5">{v}</span>
-					</li>
+					<li><TagPair name={k} value={v} /></li>
 				{/each}
 			</ul>
 		</div>

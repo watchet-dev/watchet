@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Button } from '#lib/components/ui/button/index.js';
 	// Left sidebar of mockup L (`side()`): wordmark, workspace block, nav, then hub status, language
 	// and the user menu at the bottom. Collapses to icons.
 	import { page } from '$app/state';
@@ -10,8 +11,7 @@
 	import { connection } from '#lib/stores/connection.svelte.js';
 	import { prefs } from '#lib/stores/prefs.svelte.js';
 	import StatusDot from '#lib/components/common/StatusDot.svelte';
-	import { btn } from '#lib/components/common/styles.js';
-	import { errorMessage } from '#lib/components/common/errors.js';
+	import { errorMessage } from '#lib/utils/errors.js';
 	import { isActive, shownNav } from './nav-items.js';
 	import LangSwitch from './LangSwitch.svelte';
 	import UserMenu from './UserMenu.svelte';
@@ -53,16 +53,17 @@
 			<i class="size-2.5 rounded-full bg-brand-green" aria-hidden="true"></i>
 			{#if !collapsed}watchet{:else}<span class="sr-only">watchet</span>{/if}
 		</a>
-		<button
-			type="button"
-			class={[btn('ghost', 'icon'), !collapsed && 'ml-auto size-7']}
+		<Button
+			variant="ghost"
+			size={collapsed ? 'icon' : 'icon-sm'}
+			class={collapsed ? undefined : 'ml-auto'}
 			aria-label={collapsed ? t('shell.expand') : t('shell.collapse')}
 			title={collapsed ? t('shell.expand') : t('shell.collapse')}
 			aria-expanded={!collapsed}
 			onclick={() => prefs.toggleSidebar()}
 		>
 			{#if collapsed}<PanelLeftOpen size={16} />{:else}<PanelLeftClose size={16} />{/if}
-		</button>
+		</Button>
 	</div>
 
 	<WorkspaceSwitcher {slug} {collapsed} />

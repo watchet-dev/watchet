@@ -18,7 +18,7 @@
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
-	import ConfirmDialog from '#lib/components/sites/ConfirmDialog.svelte';
+	import ConfirmDialog from '#lib/components/common/ConfirmDialog.svelte';
 	import SiteSheet from '#lib/components/sites/SiteSheet.svelte';
 	import SitesStats from '#lib/components/sites/SitesStats.svelte';
 	import SitesTable from '#lib/components/sites/SitesTable.svelte';
@@ -26,7 +26,7 @@
 	import SitesToolbar from '#lib/components/sites/SitesToolbar.svelte';
 	import { listSites, listSsl, siteActions, sparklines } from '#lib/components/sites/api.js';
 	import { summarize } from '#lib/components/sites/chart.js';
-	import { errorText } from '#lib/components/sites/errors.js';
+	import { errorMessage } from '#lib/utils/errors.js';
 	import {
 		countByStatus,
 		filterSites,
@@ -159,7 +159,7 @@
 		{#if notice}
 			<Alert.Root variant="destructive">
 				<CircleAlert />
-				<Alert.Description>{errorText(notice)}</Alert.Description>
+				<Alert.Description>{errorMessage(notice, 'sites')}</Alert.Description>
 				<Alert.Action>
 					<Button variant="ghost" size="sm" onclick={() => (notice = null)}>
 						{t('sites.dismiss')}
@@ -186,9 +186,10 @@
 {#if canWrite}
 	<SiteSheet bind:open={sheetOpen} {slug} siteId={editId} onsaved={() => void sites.refresh()} />
 	<ConfirmDialog
+		scope="sites"
 		bind:open={delOpen}
 		title={t('sites.delete.title', { name: delSite?.name ?? '' })}
-		text={t('sites.delete.text')}
+		description={t('sites.delete.text')}
 		confirmLabel={t('sites.delete.confirm')}
 		onconfirm={handleDelete}
 	/>

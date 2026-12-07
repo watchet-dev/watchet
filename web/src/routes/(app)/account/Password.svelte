@@ -4,9 +4,11 @@
 	import type { PasswordChange } from '#lib/api/types/account.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
-	import { fieldErrors } from '#lib/components/common/errors.js';
-	import { btn, fieldError, input, label } from '#lib/components/common/styles.js';
+	import { fieldErrors } from '#lib/utils/errors.js';
 	import Section from './Section.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import Field from '#lib/components/common/Field.svelte';
+	import { Input } from '#lib/components/ui/input/index.js';
 
 	let current = $state('');
 	let next = $state('');
@@ -44,55 +46,42 @@
 <Section title={t('account.password.title')} text={t('account.password.text')}>
 	<form class="grid gap-4" onsubmit={submit} novalidate>
 		<div class="grid grid-cols-3 gap-4">
-			<div>
-				<label for="pw-cur" class={label}>{t('account.password.current')}</label>
-				<input
+			<Field id="pw-cur" label={t('account.password.current')} error={fields.current}>
+				<Input
 					id="pw-cur"
 					type="password"
-					class={input}
 					bind:value={current}
 					autocomplete="current-password"
 					aria-invalid={fields.current ? 'true' : undefined}
 				/>
-				{#if fields.current}<p class={fieldError}>{fields.current}</p>{/if}
-			</div>
-			<div>
-				<label for="pw-new" class={label}>{t('account.password.new')}</label>
-				<input
+			</Field>
+			<Field id="pw-new" label={t('account.password.new')} error={fields.new}>
+				<Input
 					id="pw-new"
 					type="password"
-					class={input}
 					bind:value={next}
 					autocomplete="new-password"
 					minlength={10}
 					aria-invalid={fields.new ? 'true' : undefined}
 					aria-describedby="pw-help"
 				/>
-				{#if fields.new}<p class={fieldError}>{fields.new}</p>{/if}
-			</div>
-			<div>
-				<label for="pw-rep" class={label}>{t('account.password.repeat')}</label>
-				<input
+			</Field>
+			<Field id="pw-rep" label={t('account.password.repeat')} error={fields.repeat}>
+				<Input
 					id="pw-rep"
 					type="password"
-					class={input}
 					bind:value={repeat}
 					autocomplete="new-password"
 					aria-invalid={fields.repeat ? 'true' : undefined}
 				/>
-				{#if fields.repeat}<p class={fieldError}>{fields.repeat}</p>{/if}
-			</div>
+			</Field>
 		</div>
 		<p id="pw-help" class="-mt-2 text-xs text-text-tertiary">{t('account.password.rule')}</p>
 		{#if error}<ErrorState {error} compact />{/if}
 		<div class="flex items-center gap-3">
-			<button
-				type="submit"
-				class={btn('secondary')}
-				disabled={busy || !current || !next || !repeat}
-			>
+			<Button variant="outline" type="submit" disabled={busy || !current || !next || !repeat}>
 				{t('account.password.submit')}
-			</button>
+			</Button>
 			{#if done}<span role="status" class="text-[13px] text-success">
 					{t('account.password.done')}
 				</span>{/if}

@@ -11,7 +11,7 @@
 	import Meter from '#lib/components/common/Meter.svelte';
 	import StatusBadge from '#lib/components/common/StatusBadge.svelte';
 	import StatusDot from '#lib/components/common/StatusDot.svelte';
-	import Sparkline from './Sparkline.svelte';
+	import Sparkline from '#lib/components/common/Sparkline.svelte';
 	import { ago, clock, duration, num, pct, stamp } from './format.js';
 	import { attentionReasons, limit, over, type Effective } from './metrics.js';
 
@@ -83,7 +83,7 @@
 			</div>
 		{/each}
 		<span class="text-right text-sm tabular-nums">{num(live.load1, 2)}</span>
-		<Sparkline values={spark} max={100} />
+		<Sparkline values={spark} max={100} dot fill={false} />
 		<span class="text-right text-sm text-text-tertiary tabular-nums">
 			{duration(live.uptime_s, 1)}
 		</span>

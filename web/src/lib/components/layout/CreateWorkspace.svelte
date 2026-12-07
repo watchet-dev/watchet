@@ -6,8 +6,11 @@
 	import type { Workspace } from '#lib/api/types/core.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
-	import { errorMessage, fieldErrors } from '#lib/components/common/errors.js';
-	import { btn, card, fieldError, input, label } from '#lib/components/common/styles.js';
+	import { errorMessage, fieldErrors } from '#lib/utils/errors.js';
+	import { card } from '#lib/components/common/styles.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import Field from '#lib/components/common/Field.svelte';
+	import { Input } from '#lib/components/ui/input/index.js';
 
 	let name = $state('');
 	let slug = $state('');
@@ -36,35 +39,33 @@
 </script>
 
 <form class="{card} grid max-w-[480px] gap-4 p-5" onsubmit={submit} novalidate>
-	<div>
-		<label for="ws-name" class={label}>{t('shell.create.name')}</label>
-		<input
+	<Field id="ws-name" label={t('shell.create.name')} error={fields.name}>
+		<Input
 			id="ws-name"
-			class={input}
 			bind:value={name}
 			required
 			maxlength={80}
 			aria-invalid={fields.name ? 'true' : undefined}
 		/>
-		{#if fields.name}<p class={fieldError}>{fields.name}</p>{/if}
-	</div>
-	<div>
-		<label for="ws-slug" class={label}>{t('shell.create.slug')}</label>
-		<input
+	</Field>
+	<Field
+		id="ws-slug"
+		label={t('shell.create.slug')}
+		error={fields.slug}
+		help={t('shell.create.slug_help')}
+	>
+		<Input
 			id="ws-slug"
-			class="{input} font-mono"
+			class="font-mono"
 			bind:value={slug}
 			maxlength={40}
 			aria-invalid={fields.slug ? 'true' : undefined}
-			aria-describedby="ws-slug-help"
 		/>
-		{#if fields.slug}<p class={fieldError}>{fields.slug}</p>{/if}
-		<p id="ws-slug-help" class="mt-1.5 text-xs text-text-tertiary">{t('shell.create.slug_help')}</p>
-	</div>
+	</Field>
 	{#if error}<ErrorState {error} compact />{/if}
 	<div>
-		<button type="submit" class={btn('primary', 'lg')} disabled={busy || !name.trim()}>
+		<Button size="lg" type="submit" disabled={busy || !name.trim()}>
 			{t('shell.create.submit')}
-		</button>
+		</Button>
 	</div>
 </form>

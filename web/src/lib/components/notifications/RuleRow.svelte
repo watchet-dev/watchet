@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Button } from '#lib/components/ui/button/index.js';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import type { Rule } from '#lib/api/types/notifications.js';
@@ -72,23 +73,19 @@
 	{#if canWrite}
 		<Table.Cell class="text-right">
 			<div class="flex justify-end gap-1">
-				<button
-					type="button"
-					class="flex size-7 items-center justify-center rounded-sm text-text-secondary hover:bg-fill-hover hover:text-text-primary"
-					aria-label={t('common.edit')}
-					onclick={onedit}
-				>
+				<Button variant="ghost" size="icon-sm" aria-label={t('common.edit')} onclick={onedit}>
 					<Pencil class="size-4" />
-				</button>
+				</Button>
 				{#if !r.global}
-					<button
-						type="button"
-						class="flex size-7 items-center justify-center rounded-sm text-text-secondary hover:bg-danger-tint hover:text-danger"
+					<Button
+						variant="ghost"
+						size="icon-sm"
+						class="hover:bg-danger-tint hover:text-danger"
 						aria-label={t('common.delete')}
 						onclick={ondelete}
 					>
 						<Trash2 class="size-4" />
-					</button>
+					</Button>
 				{/if}
 			</div>
 		</Table.Cell>

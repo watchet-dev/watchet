@@ -10,7 +10,7 @@
 	import DaysLeft from '#lib/components/ssl/DaysLeft.svelte';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import Sparkline from './Sparkline.svelte';
+	import Sparkline from '#lib/components/common/Sparkline.svelte';
 	import SiteRowMenu from './SiteRowMenu.svelte';
 	import type { SiteAction } from './list.js';
 	import { toneColor } from './chart.js';
@@ -70,8 +70,12 @@
 						: latency(site.last_latency_ms)}
 				</span>
 				<Sparkline
-					ms={spark}
+					values={spark}
 					{max}
+					dot
+					fill={false}
+					width={72}
+					height={22}
 					color={tone === 'ok' || tone === 'neutral' ? 'var(--color-brand-blue)' : toneColor[tone]}
 				/>
 			{/if}

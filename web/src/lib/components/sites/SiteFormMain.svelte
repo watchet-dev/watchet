@@ -5,7 +5,7 @@
 	import * as Select from '#lib/components/ui/select/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import Field from './Field.svelte';
+	import Field from '#lib/components/common/Field.svelte';
 	import { INTERVALS, type SiteForm } from './form.js';
 	import { interval } from './format.js';
 
@@ -36,7 +36,7 @@
 	label={t('sites.form.name')}
 	id="site-name"
 	optional
-	hint={t('sites.form.name_hint')}
+	help={t('sites.form.name_hint')}
 	error={errors.name}
 >
 	<Input id="site-name" aria-invalid={!!errors.name} maxlength={80} bind:value={form.name} />
@@ -91,7 +91,7 @@
 <Field
 	label={t('sites.form.expected_status')}
 	id="site-status"
-	hint={t('sites.form.expected_status_hint')}
+	help={t('sites.form.expected_status_hint')}
 	error={errors.expected_status}
 >
 	<Input

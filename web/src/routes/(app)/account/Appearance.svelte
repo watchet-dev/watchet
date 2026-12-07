@@ -1,4 +1,5 @@
 <script lang="ts">
+	import * as RadioGroup from '#lib/components/ui/radio-group/index.js';
 	// Language (saved to the account) and density (this browser only). Dark only: no theme choice.
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { prefs, type Density } from '#lib/stores/prefs.svelte.js';
@@ -24,21 +25,20 @@
 		</div>
 		<fieldset>
 			<legend class={label}>{t('account.appearance.density')}</legend>
-			<div class="flex gap-5">
+			<RadioGroup.Root
+				class="flex gap-5"
+				bind:value={
+					() => prefs.density,
+					(v: string) => prefs.setDensity(densities.find((d) => d === v) ?? prefs.density)
+				}
+			>
 				{#each densities as d (d)}
 					<label class="flex items-center gap-2 text-sm">
-						<input
-							type="radio"
-							name="density"
-							value={d}
-							checked={prefs.density === d}
-							onchange={() => prefs.setDensity(d)}
-							class="size-4 accent-brand-blue"
-						/>
+						<RadioGroup.Item value={d} />
 						{t(`account.appearance.${d}`)}
 					</label>
 				{/each}
-			</div>
+			</RadioGroup.Root>
 			<p class="mt-1.5 text-xs text-text-tertiary">{t('account.appearance.density_help')}</p>
 		</fieldset>
 	</div>

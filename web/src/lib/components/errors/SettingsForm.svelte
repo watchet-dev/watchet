@@ -5,7 +5,7 @@
 	import { api, ws } from '#lib/api/http.js';
 	import { LEVELS, type ProjectDetail } from '#lib/api/types/errors.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import Choice from './Choice.svelte';
+	import Segmented from '#lib/components/common/Segmented.svelte';
 	import { fieldErr } from './format.js';
 	import { errorMessage } from '#lib/utils/errors.js';
 	import { lines, projectChanges } from './logic.js';
@@ -118,10 +118,14 @@
 		<h2 class="font-semibold">{t('errors.settings.alerts')}</h2>
 		<div>
 			<span class={label}>{t('errors.field.min_level')}</span>
-			<Choice
-				bind:value={draft.min_alert_level}
+			<Segmented
+				items={LEVELS.map((l) => ({ id: l, label: t(`errors.level.${l}`) }))}
+				bind:value={
+					() => draft.min_alert_level,
+					(x: string) =>
+						(draft.min_alert_level = LEVELS.find((l) => l === x) ?? draft.min_alert_level)
+				}
 				label={t('errors.field.min_level')}
-				options={LEVELS.map((l) => ({ value: l, label: t(`errors.level.${l}`) }))}
 			/>
 		</div>
 		<div>

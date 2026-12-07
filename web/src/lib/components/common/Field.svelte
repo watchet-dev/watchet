@@ -1,6 +1,7 @@
 <script lang="ts">
 	// DESIGN.md "Form controls": label 6 px above the control; the error (danger) or help text
-	// (tertiary) 6 px below. Give the control `id` and `aria-describedby="{id}-error"` on error.
+	// (tertiary) 6 px below. The children snippet gets the control's id (given or generated); set
+	// `aria-describedby="{id}-error"` on the control when there is an error.
 	import type { Snippet } from 'svelte';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { cn } from '#lib/utils.js';
@@ -10,22 +11,25 @@
 		id?: string;
 		help?: string;
 		error?: string;
-		optional?: boolean;
+		/** true shows the common "optional" word; a string shows that text instead. */
+		optional?: boolean | string;
 		class?: string;
-		children: Snippet;
+		children: Snippet<[string]>;
 	};
 	let { label, id, help, error, optional = false, class: cls, children }: Props = $props();
+	const auto = $props.id();
+	const fid = $derived(id ?? auto);
 </script>
 
 <div class={cn('flex min-w-0 flex-col gap-1.5', cls)}>
-	<label for={id} class="text-[13px] leading-[18px] font-medium text-text-secondary">
+	<label for={fid} class="text-[13px] leading-[18px] font-medium text-text-secondary">
 		{label}{#if optional}<span class="font-normal text-text-tertiary">
-				{t('common.optional')}
+				{typeof optional === 'string' ? optional : t('common.optional')}
 			</span>{/if}
 	</label>
-	{@render children()}
+	{@render children(fid)}
 	{#if error}
-		<p id={id ? `${id}-error` : undefined} class="text-xs text-danger">{error}</p>
+		<p id="{fid}-error" class="text-xs text-danger">{error}</p>
 	{:else if help}
 		<p class="text-xs text-text-tertiary">{help}</p>
 	{/if}

@@ -11,7 +11,7 @@
 	import JobEditSheet from '#lib/components/backups/JobEditSheet.svelte';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
 	import Modal from '#lib/components/common/Modal.svelte';
-	import Notice from '#lib/components/backups/Notice.svelte';
+	import { toast } from '#lib/components/common/toast.js';
 	import PageHeader from '#lib/components/common/PageHeader.svelte';
 	import RepoSheet from '#lib/components/backups/RepoSheet.svelte';
 	import SetupGuide from '#lib/components/backups/SetupGuide.svelte';
@@ -29,11 +29,10 @@
 	let repoId = $state<string | null>(page.url.searchParams.get('repo'));
 	const repo = $derived<Repo | undefined>(res.data?.repos.find((r) => r.id === repoId));
 	let setup = $state(false);
-	let notice = $state<{ text: string; ok: boolean; at: number } | null>(null);
 
 	const actions = {
 		onChanged: () => void res.refresh(),
-		onNotice: (text: string, ok: boolean) => (notice = { text, ok, at: Date.now() })
+		onNotice: (text: string, ok: boolean) => (ok ? toast.success(text) : toast.error(text))
 	};
 </script>
 
@@ -46,8 +45,6 @@
 		{/if}
 	{/snippet}
 </PageHeader>
-
-<Notice {notice} />
 
 {#if res.error && !res.data}
 	<ErrorState scope="backups" error={res.error} onretry={res.refresh} />

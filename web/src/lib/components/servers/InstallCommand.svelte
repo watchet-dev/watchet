@@ -9,7 +9,7 @@
 	import type { Enrollment, Latest } from '#lib/api/types/servers.js';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import CopyBlock from './CopyBlock.svelte';
+	import CodeBlock from '#lib/components/common/CodeBlock.svelte';
 	import { clock } from './format.js';
 
 	type Props = { enrollment: Enrollment; docker: boolean; slug: string; serverId: string };
@@ -29,7 +29,7 @@
 
 <div class="space-y-4">
 	<p class="text-[13px] text-text-secondary">{t('servers.install.run')}</p>
-	<CopyBlock value={cmd} />
+	<CodeBlock code={cmd} />
 	<Alert.Root>
 		<TriangleAlert />
 		<Alert.Title>

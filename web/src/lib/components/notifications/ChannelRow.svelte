@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { cn } from '#lib/utils.js';
+	import { toneTile } from '#lib/components/common/styles.js';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import Send from '@lucide/svelte/icons/send';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
@@ -24,7 +27,7 @@
 <Table.Row class="group">
 	<Table.Cell>
 		<div class="flex items-center gap-3">
-			<span class="flex size-7 items-center justify-center rounded-md bg-info-tint text-info">
+			<span class={cn('flex size-7 items-center justify-center rounded-md', toneTile('info'))}>
 				<Send class="size-3.5" />
 			</span>
 			<div class="min-w-0">
@@ -72,22 +75,18 @@
 		<Table.Cell class="text-right">
 			<div class="flex items-center justify-end gap-1">
 				<TestSend {slug} channelId={c.id} />
-				<button
-					type="button"
-					class="flex size-7 items-center justify-center rounded-sm text-text-secondary hover:bg-fill-hover hover:text-text-primary"
-					aria-label={t('common.edit')}
-					onclick={onedit}
-				>
+				<Button variant="ghost" size="icon-sm" aria-label={t('common.edit')} onclick={onedit}>
 					<Pencil class="size-4" />
-				</button>
-				<button
-					type="button"
-					class="flex size-7 items-center justify-center rounded-sm text-text-secondary hover:bg-danger-tint hover:text-danger"
+				</Button>
+				<Button
+					variant="ghost"
+					size="icon-sm"
+					class="hover:bg-danger-tint hover:text-danger"
 					aria-label={t('common.delete')}
 					onclick={ondelete}
 				>
 					<Trash2 class="size-4" />
-				</button>
+				</Button>
 			</div>
 		</Table.Cell>
 	{/if}

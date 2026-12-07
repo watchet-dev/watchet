@@ -17,10 +17,10 @@
 	import Skeleton from '#lib/components/common/Skeleton.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import ConfirmDialog from '#lib/components/sites/ConfirmDialog.svelte';
+	import ConfirmDialog from '#lib/components/common/ConfirmDialog.svelte';
 	import SitesTabs from '#lib/components/sites/SitesTabs.svelte';
 	import { listSsl } from '#lib/components/sites/api.js';
-	import { errorText } from '#lib/components/sites/errors.js';
+	import { errorMessage } from '#lib/utils/errors.js';
 	import SslSheet from '#lib/components/ssl/SslSheet.svelte';
 	import SslTable from '#lib/components/ssl/SslTable.svelte';
 	import { needsAttention, type SslAction } from '#lib/components/ssl/state.js';
@@ -107,7 +107,7 @@
 		{#if notice}
 			<Alert.Root variant="destructive">
 				<CircleAlert />
-				<Alert.Description>{errorText(notice)}</Alert.Description>
+				<Alert.Description>{errorMessage(notice, 'sites')}</Alert.Description>
 				<Alert.Action>
 					<Button variant="ghost" size="sm" onclick={() => (notice = null)}>
 						{t('sites.dismiss')}
@@ -122,9 +122,10 @@
 {#if canWrite}
 	<SslSheet bind:open={sheetOpen} {slug} target={editing} onsaved={() => void res.refresh()} />
 	<ConfirmDialog
+		scope="sites"
 		bind:open={delOpen}
 		title={t('ssl.delete.title', { host: delTarget?.host ?? '' })}
-		text={t('ssl.delete.text')}
+		description={t('ssl.delete.text')}
 		confirmLabel={t('ssl.delete.confirm')}
 		onconfirm={handleDelete}
 	/>

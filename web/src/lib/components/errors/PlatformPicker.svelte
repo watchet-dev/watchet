@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Segmented from '#lib/components/common/Segmented.svelte';
 	// Platform as chips (no native select). PHP is folded into Laravel/PHP for the user; the API keeps
 	// both values, and an existing 'php' project shows as selected on that chip.
 	import type { Platform } from '#lib/api/types/errors.js';
@@ -11,19 +12,14 @@
 	const shown = $derived(value === 'php' ? 'laravel' : value);
 </script>
 
-<div class="flex flex-wrap gap-1.5" role="radiogroup">
-	{#each CHOICES as p (p)}
-		<button
-			type="button"
-			role="radio"
-			aria-checked={shown === p}
-			{disabled}
-			class="h-8 rounded-sm border px-3 text-sm transition-colors disabled:opacity-40 {shown === p
-				? 'border-focus-ring bg-info-tint text-text-primary'
-				: 'border-border-default text-text-secondary hover:border-border-strong hover:bg-fill-hover hover:text-text-primary'}"
-			onclick={() => (value = p === 'laravel' && value === 'php' ? 'php' : p)}
-		>
-			{t(`errors.platform.${p}`)}
-		</button>
-	{/each}
-</div>
+<Segmented
+	items={CHOICES.map((p) => ({ id: p, label: t(`errors.platform.${p}`) }))}
+	bind:value={
+		() => shown,
+		(v: string) => {
+			const p = CHOICES.find((c) => c === v);
+			if (p) value = p === 'laravel' && value === 'php' ? 'php' : p;
+		}
+	}
+	{disabled}
+/>

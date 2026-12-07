@@ -1,4 +1,6 @@
 <script lang="ts">
+	import NativeSelect from '#lib/components/common/NativeSelect.svelte';
+	import Field from '#lib/components/common/Field.svelte';
 	// "No access" card for /w/<slug> without a membership (stage-0 spec, Overview row). The hub
 	// answers 404 for both an unknown slug and a workspace the caller may not see, so the text does not
 	// tell them apart. A hub admin may add themselves (route 25, confirm `member.self` [wsID]).
@@ -10,7 +12,9 @@
 	import ConfirmPassword from '#lib/components/common/ConfirmPassword.svelte';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
 	import Skeleton from '#lib/components/common/Skeleton.svelte';
-	import { btn, card, input, label } from '#lib/components/common/styles.js';
+	import { card } from '#lib/components/common/styles.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { buttonVariants } from '#lib/components/ui/button/index.js';
 
 	type Props = { slug: string };
 	let { slug }: Props = $props();
@@ -64,16 +68,24 @@
 				<p class="text-[13px] text-text-secondary">
 					{t('shell.noaccess.admin', { name: target.name })}
 				</p>
-				<label for="self-role" class="{label} mt-4">{t('shell.noaccess.role')}</label>
-				<div class="flex gap-2">
-					<select id="self-role" class="{input} w-44" bind:value={role}>
-						<option value="developer">{t('shell.role.developer')}</option>
-						<option value="observer">{t('shell.role.observer')}</option>
-					</select>
-					<button type="button" class={btn('primary')} onclick={() => (open = true)}>
-						{t('shell.noaccess.add_me')}
-					</button>
-				</div>
+				<Field id="self-role" label={t('shell.noaccess.role')} class="mt-4">
+					<div class="flex gap-2">
+						<NativeSelect
+							id="self-role"
+							class="w-44"
+							bind:value={
+								() => role, (v: string) => (role = v === 'observer' ? 'observer' : 'developer')
+							}
+							options={[
+								{ value: 'developer', label: t('shell.role.developer') },
+								{ value: 'observer', label: t('shell.role.observer') }
+							]}
+						/>
+						<Button onclick={() => (open = true)}>
+							{t('shell.noaccess.add_me')}
+						</Button>
+					</div>
+				</Field>
 				<p class="mt-2 text-xs text-text-tertiary">{t('shell.noaccess.logged')}</p>
 				<ConfirmPassword
 					bind:open
@@ -90,6 +102,8 @@
 	{/if}
 
 	<div class="mt-6">
-		<a href="/?pick" class={btn('secondary')}>{t('shell.noaccess.back')}</a>
+		<a href="/?pick" class={buttonVariants({ variant: 'outline', size: 'default' })}>
+			{t('shell.noaccess.back')}
+		</a>
 	</div>
 </div>

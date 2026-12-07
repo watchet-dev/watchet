@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Button } from '#lib/components/ui/button/index.js';
 	import Segmented from '#lib/components/common/Segmented.svelte';
 	// Stack trace (spec 4.11): chained exceptions stacked (outermost first), App / Full / Raw. App folds
 	// runs of library frames into one expandable row; Raw shows the event JSON (built only when
@@ -53,13 +54,13 @@
 								{:else if unfolded.includes(`${ei}:${row.key}`)}
 									{#each row.frames as f, fi (fi)}<FrameView frame={f} />{/each}
 								{:else}
-									<button
-										type="button"
-										class="flex w-full items-center gap-2 border-t border-border-subtle px-3 py-2 text-left font-mono text-xs text-text-tertiary first:border-t-0 hover:bg-fill-hover"
+									<Button
+										variant="ghost"
+										class="h-auto w-full justify-start rounded-none border-t border-border-subtle px-3 py-2 font-mono text-xs font-normal text-text-tertiary first:border-t-0"
 										onclick={() => (unfolded = [...unfolded, `${ei}:${row.key}`])}
 									>
 										<ChevronRight class="size-3.5" />{tn('errors.trace.library', row.frames.length)}
-									</button>
+									</Button>
 								{/if}
 							{/each}
 						</div>

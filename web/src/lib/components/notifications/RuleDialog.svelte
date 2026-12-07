@@ -1,7 +1,7 @@
 <script lang="ts">
+	import Callout from '#lib/components/common/Callout.svelte';
 	// Edit a rule, or add a per-target override of a global rule (S1-API-4/5).
 	import { untrack } from 'svelte';
-	import CircleAlert from '@lucide/svelte/icons/circle-alert';
 	import { api, ws } from '#lib/api/http.js';
 	import type { Channel, Rule } from '#lib/api/types/notifications.js';
 	import { t } from '#lib/i18n/index.svelte.js';
@@ -113,12 +113,7 @@
 >
 	<form id="rule-form" onsubmit={handleSave} novalidate class="space-y-4">
 		{#if errors.form}
-			<p
-				role="alert"
-				class="flex items-center gap-2 rounded-lg border border-danger-edge bg-danger-tint px-4 py-3 text-[13px]"
-			>
-				<CircleAlert class="size-4 shrink-0 text-danger" />{errors.form}
-			</p>
+			<Callout tone="danger">{errors.form}</Callout>
 		{/if}
 		{#if !rule}
 			<div class="grid grid-cols-2 gap-4">

@@ -2,7 +2,7 @@
 	// Advanced fields of the add/edit site sheet: headers, TLS, alerting thresholds, tags, mute.
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import Field from './Field.svelte';
+	import Field from '#lib/components/common/Field.svelte';
 	import HeadersEditor from './HeadersEditor.svelte';
 	import SwitchField from '#lib/components/common/SwitchField.svelte';
 	import { canCheckSsl, type SiteForm } from './form.js';
@@ -34,7 +34,7 @@
 	<Field
 		label={t('sites.form.fail_threshold')}
 		id="site-fails"
-		hint={t('sites.form.fail_threshold_hint')}
+		help={t('sites.form.fail_threshold_hint')}
 		error={errors.fail_threshold}
 	>
 		<Input
@@ -49,7 +49,7 @@
 	<Field
 		label={t('sites.form.latency_threshold')}
 		id="site-slow"
-		hint={t('sites.form.latency_threshold_hint')}
+		help={t('sites.form.latency_threshold_hint')}
 		error={errors.latency_threshold_ms}
 	>
 		<Input
@@ -68,7 +68,7 @@
 	label={t('sites.form.tags')}
 	id="site-tags"
 	optional
-	hint={t('sites.form.tags_hint')}
+	help={t('sites.form.tags_hint')}
 	error={errors.tags}
 >
 	<Input id="site-tags" aria-invalid={!!errors.tags} bind:value={form.tags} />
@@ -78,7 +78,7 @@
 	label={t('sites.form.mute_until')}
 	id="site-mute"
 	optional
-	hint={t('sites.form.mute_until_hint')}
+	help={t('sites.form.mute_until_hint')}
 	error={errors.muted_until_ms}
 >
 	<Input

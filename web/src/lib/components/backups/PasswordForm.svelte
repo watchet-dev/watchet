@@ -3,8 +3,7 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { errorMessage } from '#lib/utils/errors.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
-	import { label } from '#lib/components/common/styles.js';
+	import PasswordField from '#lib/components/common/PasswordField.svelte';
 
 	type Props = {
 		submitLabel: string;
@@ -35,19 +34,15 @@
 </script>
 
 <form onsubmit={handleSubmit}>
-	<label class="block">
-		<span class={label}>{t('backups.password')}</span>
-		<Input
-			type="password"
-			autocomplete="current-password"
-			bind:value={password}
-			aria-invalid={!!error}
-		/>
-	</label>
-	{#if error}<p class="mt-1.5 text-xs text-danger" role="alert">{error}</p>{/if}
+	<PasswordField id="backups-password" bind:value={password} error={error || undefined} />
 	<div class="mt-5 flex justify-end gap-2">
 		<Button variant="ghost" onclick={onCancel}>{t('common.cancel')}</Button>
-		<Button variant={danger ? 'destructive' : 'default'} type="submit" disabled={busy || !password}>
+		<Button
+			variant={danger ? 'destructive' : 'default'}
+			type="submit"
+			loading={busy}
+			disabled={!password}
+		>
 			{submitLabel}
 		</Button>
 	</div>

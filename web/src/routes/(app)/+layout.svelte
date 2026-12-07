@@ -1,10 +1,10 @@
 <script lang="ts">
+	import Callout from '#lib/components/common/Callout.svelte';
 	// Auth guard + AppShell (stage-0 spec, "UI"): loads /me, sends anonymous users to /login?next=,
 	// and shows the "No access" card instead of a workspace page the caller is not a member of.
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { LayoutProps } from './$types';
-	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
 	import { prefs } from '#lib/stores/prefs.svelte.js';
@@ -55,13 +55,7 @@
 				{#key slug}<NoAccess {slug} />{/key}
 			{:else}
 				{#if membership?.workspace.status === 'suspended'}
-					<div
-						role="status"
-						class="mb-6 flex items-center gap-3 rounded-lg border border-warning-edge bg-warning-tint px-4 py-3 text-sm"
-					>
-						<TriangleAlert size={16} class="shrink-0 text-warning" aria-hidden="true" />
-						{t('shell.ws.suspended_banner')}
-					</div>
+					<Callout tone="warning" class="mb-6">{t('shell.ws.suspended_banner')}</Callout>
 				{/if}
 				{@render children()}
 			{/if}

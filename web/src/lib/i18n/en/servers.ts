@@ -94,8 +94,6 @@ export default {
 		'An install command was issued and works until {time}. Lost it? Make a new one.',
 	'servers.install.expired': 'The install command expired or was used. Make a new one.',
 	'servers.install.new': 'New install command',
-	'servers.copy': 'Copy',
-	'servers.copied': 'Copied',
 	'servers.close': 'Close',
 	'servers.more': 'More actions',
 

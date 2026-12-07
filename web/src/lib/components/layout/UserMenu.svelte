@@ -1,13 +1,12 @@
 <script lang="ts">
 	// Avatar + name at the bottom of the sidebar; opens Account and Sign out.
-	import { DropdownMenu } from 'bits-ui';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { goto } from '$app/navigation';
 	import UserRound from '@lucide/svelte/icons/user-round';
 	import LogOut from '@lucide/svelte/icons/log-out';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
 	import { initials } from './nav-items.js';
-	import { menuContent, menuItem } from './menu.js';
 
 	type Props = { collapsed: boolean };
 	let { collapsed }: Props = $props();
@@ -29,20 +28,18 @@
 			</span>
 			{#if !collapsed}<span class="truncate">{user.name}</span>{/if}
 		</DropdownMenu.Trigger>
-		<DropdownMenu.Portal>
-			<DropdownMenu.Content side="top" align="start" sideOffset={6} class={menuContent}>
-				<div class="px-2 py-1.5">
-					<div class="truncate text-[13px] font-semibold">{user.name}</div>
-					<div class="truncate text-xs text-text-muted">{user.email}</div>
-				</div>
-				<DropdownMenu.Separator class="my-1 h-px bg-line" />
-				<DropdownMenu.Item class={menuItem} onSelect={() => goto('/account')}>
-					<UserRound size={16} aria-hidden="true" />{t('shell.account')}
-				</DropdownMenu.Item>
-				<DropdownMenu.Item class={menuItem} onSelect={() => auth.logout()}>
-					<LogOut size={16} aria-hidden="true" />{t('shell.sign_out')}
-				</DropdownMenu.Item>
-			</DropdownMenu.Content>
-		</DropdownMenu.Portal>
+		<DropdownMenu.Content side="top" align="start" sideOffset={6}>
+			<div class="px-2 py-1.5">
+				<div class="truncate text-[13px] font-semibold">{user.name}</div>
+				<div class="truncate text-xs text-text-muted">{user.email}</div>
+			</div>
+			<DropdownMenu.Separator />
+			<DropdownMenu.Item onSelect={() => goto('/account')}>
+				<UserRound size={16} aria-hidden="true" />{t('shell.account')}
+			</DropdownMenu.Item>
+			<DropdownMenu.Item onSelect={() => auth.logout()}>
+				<LogOut size={16} aria-hidden="true" />{t('shell.sign_out')}
+			</DropdownMenu.Item>
+		</DropdownMenu.Content>
 	</DropdownMenu.Root>
 {/if}

@@ -5,7 +5,7 @@
 	import type { DiskSeries, LatestDisk } from '#lib/api/types/servers.js';
 	import { t, tn } from '#lib/i18n/index.svelte.js';
 	import Meter from '#lib/components/common/Meter.svelte';
-	import Sparkline from './Sparkline.svelte';
+	import Sparkline from '#lib/components/common/Sparkline.svelte';
 	import { bytes, pct } from './format.js';
 	import { daysToFull, growthPerDay, over, RANGE_MS } from './metrics.js';
 
@@ -55,7 +55,7 @@
 						{/if}
 						{#if d.inodes_pct != null}· {t('servers.disks.inodes', { v: pct(d.inodes_pct) })}{/if}
 					</span>
-					<Sparkline values={spark} max={100} width={96} height={20} />
+					<Sparkline values={spark} max={100} dot fill={false} width={96} height={20} />
 				</div>
 			</li>
 		{/each}

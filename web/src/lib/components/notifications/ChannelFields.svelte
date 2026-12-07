@@ -1,7 +1,7 @@
 <script lang="ts">
+	import Callout from '#lib/components/common/Callout.svelte';
 	// Telegram fields (S1-TG-1): bot token and chat id; name; enabled and default flags.
 	import { t } from '#lib/i18n/index.svelte.js';
-	import CircleAlert from '@lucide/svelte/icons/circle-alert';
 	import type { ChannelDraft, ChannelErrors } from './channel.js';
 	import Field from '#lib/components/common/Field.svelte';
 	import { Switch } from '#lib/components/ui/switch/index.js';
@@ -13,12 +13,7 @@
 
 <div class="space-y-4">
 	{#if errors.form}
-		<p
-			role="alert"
-			class="flex items-center gap-2 rounded-lg border border-danger-edge bg-danger-tint px-4 py-3 text-[13px]"
-		>
-			<CircleAlert class="size-4 shrink-0 text-danger" />{errors.form}
-		</p>
+		<Callout tone="danger">{errors.form}</Callout>
 	{/if}
 	<Field id="ch-name" label={t('notifications.field.name')} error={errors.name}>
 		<Input

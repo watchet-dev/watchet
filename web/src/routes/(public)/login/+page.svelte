@@ -1,15 +1,18 @@
 <script lang="ts">
+	import Callout from '#lib/components/common/Callout.svelte';
 	// Sign in (stage-0 spec, `/login` row): errors inline, 429 countdown, network error + Retry,
 	// success → `?next=` (same-origin path only) or `/`. No sign-up.
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import CircleAlert from '@lucide/svelte/icons/circle-alert';
 	import { ApiError } from '#lib/api/http.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
-	import { errorMessage } from '#lib/components/common/errors.js';
-	import { btn, card, input, label } from '#lib/components/common/styles.js';
+	import { errorMessage } from '#lib/utils/errors.js';
+	import { card } from '#lib/components/common/styles.js';
 	import { safeNext } from './next.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import Field from '#lib/components/common/Field.svelte';
+	import { Input } from '#lib/components/ui/input/index.js';
 
 	let email = $state('');
 	let password = $state('');
@@ -73,55 +76,45 @@
 		</div>
 		<form class="{card} grid gap-4 p-6" onsubmit={submit}>
 			<h1 class="text-lg font-semibold">{t('auth.login.title')}</h1>
-			<div>
-				<label for="email" class={label}>{t('auth.login.email')}</label>
-				<input
+			<Field id="email" label={t('auth.login.email')}>
+				<Input
 					id="email"
 					type="email"
 					autocomplete="username"
 					required
-					class={input}
 					bind:value={email}
 					aria-invalid={error && !network ? 'true' : undefined}
 				/>
-			</div>
-			<div>
-				<label for="password" class={label}>{t('auth.login.password')}</label>
-				<input
+			</Field>
+			<Field id="password" label={t('auth.login.password')}>
+				<Input
 					id="password"
 					type="password"
 					autocomplete="current-password"
 					required
-					class={input}
 					bind:value={password}
 					aria-invalid={error && !network ? 'true' : undefined}
 				/>
-			</div>
+			</Field>
 
 			{#if wait > 0}
-				<p role="alert" class="flex gap-2 text-[13px] text-warning">
-					<CircleAlert size={16} class="mt-[3px] shrink-0" aria-hidden="true" />
-					{t('common.error.rate_limited', { s: wait })}
-				</p>
+				<Callout tone="warning">{t('common.error.rate_limited', { s: wait })}</Callout>
 			{:else if error}
-				<div role="alert" class="flex items-start gap-2 text-[13px] text-danger">
-					<CircleAlert size={16} class="mt-[3px] shrink-0" aria-hidden="true" />
-					<span class="flex-1">{error}</span>
-					{#if network}
-						<button type="button" class={btn('secondary', 'sm')} onclick={signIn} disabled={busy}>
-							{t('common.retry')}
-						</button>
-					{/if}
-				</div>
+				<Callout tone="danger">
+					{error}
+					{#snippet action()}
+						{#if network}
+							<Button variant="outline" size="sm" onclick={signIn} disabled={busy}>
+								{t('common.retry')}
+							</Button>
+						{/if}
+					{/snippet}
+				</Callout>
 			{/if}
 
-			<button
-				type="submit"
-				class="{btn('primary', 'lg')} justify-center"
-				disabled={busy || wait > 0 || !email || !password}
-			>
+			<Button type="submit" size="lg" loading={busy} disabled={wait > 0 || !email || !password}>
 				{busy ? t('auth.login.submitting') : t('auth.login.submit')}
-			</button>
+			</Button>
 		</form>
 		<p class="mt-4 text-center text-xs text-text-muted">{t('auth.login.no_account')}</p>
 	</div>

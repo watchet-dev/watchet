@@ -92,13 +92,12 @@ export default {
 	'sites.error.check_timeout': 'Проверка не успела завершиться. Попробуйте ещё раз.',
 	'sites.error.quota_exceeded':
 		'Достигнут лимит пространства. Попросите администратора хаба его поднять.',
-	'sites.field_error.required': 'Обязательное поле.',
-	'sites.field_error.invalid': 'Неверное значение.',
-	'sites.field_error.not_allowed': 'Здесь не разрешено.',
+	'sites.field.required': 'Обязательное поле.',
+	'sites.field.invalid': 'Неверное значение.',
+	'sites.field.not_allowed': 'Здесь не разрешено.',
 
 	'sites.form.add_title': 'Добавить сайт',
 	'sites.form.edit_title': 'Изменить сайт',
-	'sites.form.optional': '(необязательно)',
 	'sites.form.url': 'URL',
 	'sites.form.name': 'Название',
 	'sites.form.name_hint': 'Пусто: хост из URL.',

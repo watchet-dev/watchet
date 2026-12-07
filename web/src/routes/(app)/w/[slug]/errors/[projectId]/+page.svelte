@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Tabs from '#lib/components/common/Tabs.svelte';
 	// One error project: tabs Issues | Settings (spec 4.11, "/errors/[projectId]"); `?tab=settings`.
 	// Observers get the Settings tab with the DSN and snippets only.
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
@@ -63,21 +64,13 @@
 				</Badge>{/if}
 		</header>
 
-		<div class="flex gap-1 border-b border-border-subtle" role="tablist">
-			{#each ['issues', 'settings'] as k (k)}
-				<button
-					type="button"
-					role="tab"
-					aria-selected={tab === k}
-					class="-mb-px border-b-2 px-3 pb-2.5 text-sm transition-colors {tab === k
-						? 'border-text-primary text-text-primary'
-						: 'border-transparent text-text-tertiary hover:text-text-primary'}"
-					onclick={() => setTab(k)}
-				>
-					{t(`errors.tab.${k}`)}
-				</button>
-			{/each}
-		</div>
+		<Tabs
+			tabs={[
+				{ id: 'issues', label: t('errors.tab.issues') },
+				{ id: 'settings', label: t('errors.tab.settings') }
+			]}
+			bind:active={() => tab, (v: string) => setTab(v === 'settings' ? 'settings' : 'issues')}
+		/>
 
 		{#if tab === 'issues'}
 			<IssueTable {slug} projectId={project.id} projects={[project]} {canWrite} />

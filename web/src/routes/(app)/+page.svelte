@@ -12,8 +12,9 @@
 	import PageHeader from '#lib/components/common/PageHeader.svelte';
 	import EmptyState from '#lib/components/common/EmptyState.svelte';
 	import StatusBadge from '#lib/components/common/StatusBadge.svelte';
-	import { btn, card } from '#lib/components/common/styles.js';
+	import { card } from '#lib/components/common/styles.js';
 	import CreateWorkspace from '#lib/components/layout/CreateWorkspace.svelte';
+	import { buttonVariants } from '#lib/components/ui/button/index.js';
 
 	const list = $derived(auth.me?.memberships ?? []);
 	const pick = $derived(page.url.searchParams.has('pick'));
@@ -34,7 +35,12 @@
 		<PageHeader title={t('shell.picker.title')} subtitle={t('shell.picker.subtitle')}>
 			{#snippet actions()}
 				{#if auth.isAdmin}
-					<a href="/admin/workspaces" class={btn('secondary')}>{t('shell.picker.manage')}</a>
+					<a
+						href="/admin/workspaces"
+						class={buttonVariants({ variant: 'outline', size: 'default' })}
+					>
+						{t('shell.picker.manage')}
+					</a>
 				{/if}
 			{/snippet}
 		</PageHeader>
