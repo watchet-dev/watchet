@@ -1,0 +1,119 @@
+// uPlot options for TimeChart, styled per docs/design/app.md "Charts (uPlot)": transparent canvas,
+// horizontal grid only, no axis lines, 1.5 px series, area fill for a single series, dashed
+// threshold line, gaps break the line.
+import type uPlot from 'uplot';
+
+export const CHART = ['#0091ff', '#29ea9e', '#9e77dc', '#d1649c', '#9d9f9d'];
+const MUTED = '#858785';
+const GRID = '#ffffff0f';
+const WARNING = '#d47027';
+const FONT = '11px "JetBrains Mono", ui-monospace, monospace';
+
+export type ChartSeries = {
+	label: string;
+	values: (number | null)[];
+	color: string;
+	/** Index of the series this one is the upper band of (drawn as a fill, not a line). */
+	bandOf?: number;
+};
+
+export type ChartOpts = {
+	width: number;
+	height: number;
+	series: ChartSeries[];
+	fmt: (v: number) => string;
+	yMax?: number;
+	threshold?: { value: number; label: string };
+	syncKey: string;
+	onCursor: (u: uPlot) => void;
+};
+
+function areaFill(color: string) {
+	return (u: uPlot) => {
+		const g = u.ctx.createLinearGradient(0, u.bbox.top, 0, u.bbox.top + u.bbox.height);
+		g.addColorStop(0, `${color}29`);
+		g.addColorStop(1, `${color}00`);
+		return g;
+	};
+}
+
+function drawThreshold(th: { value: number; label: string }) {
+	return (u: uPlot) => {
+		const y = u.valToPos(th.value, 'y', true);
+		if (y < u.bbox.top || y > u.bbox.top + u.bbox.height) return;
+		const ctx = u.ctx;
+		ctx.save();
+		ctx.strokeStyle = WARNING;
+		ctx.lineWidth = devicePixelRatio;
+		ctx.setLineDash([4 * devicePixelRatio, 4 * devicePixelRatio]);
+		ctx.beginPath();
+		ctx.moveTo(u.bbox.left, y);
+		ctx.lineTo(u.bbox.left + u.bbox.width, y);
+		ctx.stroke();
+		ctx.setLineDash([]);
+		ctx.fillStyle = WARNING;
+		ctx.font = FONT.replace('11px', `${11 * devicePixelRatio}px`);
+		ctx.textAlign = 'right';
+		ctx.fillText(th.label, u.bbox.left + u.bbox.width, y - 4 * devicePixelRatio);
+		ctx.restore();
+	};
+}
+
+export function chartOptions(o: ChartOpts): uPlot.Options {
+	const lines = o.series.filter((s) => s.bandOf == null).length;
+	const bands: uPlot.Band[] = [];
+	const series: uPlot.Series[] = [{}];
+	o.series.forEach((s, i) => {
+		if (s.bandOf != null) {
+			bands.push({ series: [i + 1, s.bandOf + 1], fill: `${s.color}24` });
+			series.push({ label: s.label, stroke: 'transparent', width: 0, points: { show: false } });
+			return;
+		}
+		series.push({
+			label: s.label,
+			stroke: s.color,
+			width: 1.5,
+			fill: lines === 1 ? areaFill(s.color) : undefined,
+			points: { show: false },
+			spanGaps: false
+		});
+	});
+	const axis = { stroke: MUTED, font: FONT, ticks: { show: false }, border: { show: false } };
+	return {
+		width: o.width,
+		height: o.height,
+		series,
+		bands,
+		legend: { show: false },
+		padding: [8, 8, 0, 0],
+		cursor: {
+			sync: { key: o.syncKey },
+			points: { size: 6, width: 2, stroke: '#080908' },
+			drag: { x: false, y: false }
+		},
+		scales: {
+			x: { time: true },
+			y: { range: (_u, _min, max) => [0, o.yMax ?? (max > 0 ? max * 1.1 : 1)] }
+		},
+		axes: [
+			{ ...axis, grid: { show: false } },
+			{
+				...axis,
+				size: 56,
+				grid: { stroke: GRID, width: 1 },
+				values: (_u, splits) => splits.map((v) => o.fmt(v)),
+				splits: (_u, _ax, min, max) => [0, 1, 2, 3, 4].map((i) => min + ((max - min) * i) / 4)
+			}
+		],
+		hooks: {
+			draw: o.threshold ? [drawThreshold(o.threshold)] : [],
+			setCursor: [o.onCursor]
+		}
+	};
+}
+
+/** uPlot data: x in seconds, then one array per series. */
+export const chartData = (ts: number[], series: ChartSeries[]): uPlot.AlignedData => [
+	ts.map((t) => t / 1000),
+	...series.map((s) => s.values)
+];
