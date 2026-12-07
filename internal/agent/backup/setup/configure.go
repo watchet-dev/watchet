@@ -60,6 +60,7 @@ func (o Options) configure(ctx context.Context, in *bufio.Reader, candidates []c
 
 func (o Options) configureDatabase(ctx context.Context, server databaseServer, sources []backup.Source, opts flags, existingPassword string) ([]backup.Source, int) {
 	plan := o.planGrant(ctx, server, sources, opts)
+	missingDatabase := slices.ContainsFunc(sources, func(source backup.Source) bool { return source.Database == "" })
 	if plan.Unsafe {
 		fmt.Fprintf(o.Out, "%s: %s\n", server.label(), backup.MaskOutput(plan.Issue, plan.Password, server.Env["MYSQL_ROOT_PASSWORD"], server.Env["MARIADB_ROOT_PASSWORD"]))
 		if server.Kind == "postgres" {
@@ -71,7 +72,7 @@ func (o Options) configureDatabase(ctx context.Context, server databaseServer, s
 	}
 	if opts.dryRun {
 		o.printPlan(server, plan)
-		if plan.Manual && opts.existing == "" {
+		if plan.Manual && (opts.existing == "" || missingDatabase) {
 			return nil, 3
 		}
 		return nil, 0
@@ -86,7 +87,7 @@ func (o Options) configureDatabase(ctx context.Context, server databaseServer, s
 		}
 	}
 	if plan.Manual {
-		if opts.existing == "" {
+		if opts.existing == "" || missingDatabase {
 			o.printPlan(server, plan)
 			return nil, 3
 		}
@@ -123,7 +124,14 @@ func (o Options) printPlan(server databaseServer, plan grantPlan) {
 		fmt.Fprint(o.Out, sql)
 	}
 	if plan.Manual {
-		fmt.Fprintln(o.Out, "sudo watchet-agent backup setup --existing-user watchet_backup --password-file <f>")
+		if server.Kind == "postgres" {
+			fmt.Fprintln(o.Out, rejectRules)
+		}
+		command := "sudo watchet-agent backup setup --existing-user watchet_backup --password-file <f>"
+		if server.Manual {
+			command += " --database <database>"
+		}
+		fmt.Fprintln(o.Out, command)
 	}
 }
 
@@ -242,14 +250,20 @@ func (o Options) testDump(ctx context.Context, source backup.Source) bool {
 			return false
 		}
 	}
-	plan, err := backup.PrepareDump(source, o.Self, filepath.Join(o.Cache, "tmp"))
+	private, err := os.MkdirTemp("/tmp", "watchet-setup-")
+	if err != nil {
+		fmt.Fprintf(o.Out, "%s: cannot prepare test dump directory\n", source.Name)
+		return false
+	}
+	defer func() { _ = os.RemoveAll(private) }()
+	tempDir := filepath.Join(private, "dump")
+	plan, err := backup.PrepareDump(source, o.Self, tempDir)
 	if err != nil {
 		fmt.Fprintf(o.Out, "%s: cannot prepare test dump\n", source.Name)
 		return false
 	}
-	defer plan.Cleanup()
 	if plan.Temp != "" && credential != nil {
-		if err := os.Chown(plan.Temp, int(credential.Uid), int(credential.Gid)); err != nil {
+		if err := allowTestDumpAccess(private, tempDir, plan.Temp, credential); err != nil {
 			fmt.Fprintf(o.Out, "%s: cannot assign test file to watchet-agent\n", source.Name)
 			return false
 		}
@@ -279,6 +293,24 @@ func (o Options) testDump(ctx context.Context, source backup.Source) bool {
 	}
 	fmt.Fprintf(o.Out, "%s (%s): ok, %.1f MB, %.1f s\n", source.Name, version, float64(size)/1e6, o.Now().Sub(started).Seconds())
 	return true
+}
+
+func allowTestDumpAccess(private, tempDir, tempFile string, user *syscall.Credential) error {
+	if err := assignDumpOwner(tempFile, user); err != nil {
+		return err
+	}
+	if err := assignDumpOwner(tempDir, user); err != nil {
+		return err
+	}
+	return os.Chmod(private, 0o711)
+}
+
+func assignDumpOwner(path string, user *syscall.Credential) error {
+	file, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	return errors.Join(file.Chown(int(user.Uid), int(user.Gid)), file.Close())
 }
 
 func (o Options) dumpTool(ctx context.Context, source backup.Source) (string, string, error) {

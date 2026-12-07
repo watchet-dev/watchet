@@ -112,7 +112,7 @@ func appendYAML(original []byte, proposed []backup.Source, secrets string) ([]by
 		yamlField(&additions, indent, "host", source.Host)
 		yamlField(&additions, indent, "socket", source.Socket)
 		yamlField(&additions, indent, "docker", source.Docker)
-		if source.Host != "" && source.Port != 0 {
+		if source.Port != 0 && (source.Host != "" || source.Type == "postgres" && source.Socket != "" && source.Port != 5432) {
 			yamlField(&additions, indent, "port", strconv.Itoa(source.Port))
 		}
 		yamlField(&additions, indent, "user", source.User)

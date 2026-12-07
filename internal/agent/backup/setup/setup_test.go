@@ -6,10 +6,12 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -282,9 +284,10 @@ func slicesContain(values []string, target string) bool {
 }
 
 type setupDocker struct {
-	writes  []string
-	adminOK bool
-	version string
+	writes   []string
+	adminOK  bool
+	version  string
+	denyList bool
 }
 
 func (*setupDocker) RunningContainers(context.Context) ([]docker.Container, error) {
@@ -302,6 +305,9 @@ func (d *setupDocker) Exec(_ context.Context, _ string, argv, _ []string, in io.
 	}
 	value, _ := io.ReadAll(in)
 	sql := strings.TrimSpace(string(value))
+	if d.denyList && sql == postgresDatabases {
+		return 1, nil
+	}
 	responses := map[string]string{
 		postgresDatabases: "postgres\napp\n", postgresRLS: "public.private_entries", "SHOW server_version_num;": d.version,
 		postgresHBA: `[{"type":"local","database":["all"],"user_name":["all"],"auth_method":"trust"}]`,
@@ -392,5 +398,91 @@ func TestS5_SET_1_S5_SET_10_S5_SET_11_S5_SET_12_S5_SET_13_S5_SET_14_SetupWorkflo
 	data, err := os.ReadFile(filepath.Join(etc, "databases.yaml"))
 	if err != nil || strings.Count(string(data), "- name:") != 1 || strings.Contains(string(data), "password_file") {
 		t.Fatalf("unexpected local trust config: %v", err)
+	}
+
+	docker.denyList = true
+	grants := len(docker.writes)
+	out.Reset()
+	if code := Run(t.Context(), []string{"setup", "--yes", "--dry-run"}, strings.NewReader(""), options); code != 3 ||
+		!strings.Contains(out.String(), "<database>") || !strings.Contains(out.String(), "--database") {
+		t.Fatalf("inaccessible server did not produce a manual plan (exit %d)", code)
+	}
+	out.Reset()
+	commandCalls = nil
+	if code := Run(t.Context(), []string{"setup", "--yes", "--existing-user", "manual_backup", "--password-file", passwordFile,
+		"--database", "ledger", "--database", "shop"}, strings.NewReader(""), options); code != 0 {
+		t.Fatalf("manual setup exit %d", code)
+	}
+	if len(docker.writes) != grants || !slices.ContainsFunc(commandCalls, func(s string) bool { return strings.Contains(s, "dbname='ledger'") }) ||
+		!slices.ContainsFunc(commandCalls, func(s string) bool { return strings.Contains(s, "dbname='shop'") }) {
+		t.Fatal("manual setup did not test both requested databases with the existing user")
+	}
+}
+
+func TestS5_SET_12_TestDumpKeepsRootArtifactsOutsideAgentCache(t *testing.T) {
+	tools, cache, other := t.TempDir(), t.TempDir(), t.TempDir()
+	if err := os.Symlink(other, filepath.Join(cache, "tmp")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tools, "pg_dump"), []byte("#!/bin/sh\nprintf 'pg_dump fixture\\n'\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var path string
+	options := Options{
+		Options: backup.Options{Cache: cache, Search: tools, Self: "watchet-agent"}, TestMode: true,
+		Out: io.Discard, Now: time.Now,
+		RunLocal: func(_ context.Context, cmd backup.LocalCommand) (int, error) {
+			for _, env := range cmd.Env {
+				if value, ok := strings.CutPrefix(env, "PGPASSFILE="); ok {
+					path = value
+				}
+			}
+			return 0, nil
+		},
+	}
+	source := backup.Source{Name: "fixture", Type: "postgres", Host: "localhost", Port: 5432, Database: "fixture", User: "watchet_backup"}
+	if !options.testDump(t.Context(), source) || path == "" || strings.HasPrefix(path, cache+"/") {
+		t.Fatal("setup did not isolate the dump file from the agent-owned cache")
+	}
+	if _, err := os.Stat(filepath.Dir(path)); !os.IsNotExist(err) {
+		t.Fatal("test dump left its temporary directory behind")
+	}
+}
+
+func TestS5_SET_2_S5_SET_4_S5_SET_9_PostgresSocketPorts(t *testing.T) {
+	dir := t.TempDir()
+	for _, port := range []string{"5432", "5544"} {
+		listener, err := net.Listen("unix", filepath.Join(dir, ".s.PGSQL."+port))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = listener.Close() })
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".s.PGSQL.6543"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	servers := postgresSocketServers(dir)
+	if len(servers) != 2 || servers[0].key() != "host-postgres" || servers[1].key() != "host-postgres-5544" {
+		t.Fatalf("socket discovery did not separate the two clusters: %+v", servers)
+	}
+	var argv []string
+	o := Options{TestMode: true, RunLocal: func(_ context.Context, command backup.LocalCommand) (int, error) {
+		argv = command.Argv
+		return 0, nil
+	}}
+	if _, err := o.query(t.Context(), servers[1], "fixture", "SELECT 1;"); err != nil ||
+		!strings.HasSuffix(strings.Join(argv, " "), "-h "+dir+" -p 5544") {
+		t.Fatalf("admin client did not select the socket port: %v (%v)", argv, err)
+	}
+	secrets := t.TempDir()
+	source := backup.Source{Name: "fixture", Type: "postgres", Socket: dir, Port: 5544, Database: "fixture",
+		PasswordFile: filepath.Join(secrets, servers[1].key()+".pw")}
+	yaml, err := appendYAML(nil, []backup.Source{source}, secrets)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sources, err := backup.ParseSources(bytes.NewReader(yaml), secrets)
+	if err != nil || len(sources) != 1 || sources[0].Error != "" || sources[0].Port != 5544 {
+		t.Fatalf("generated YAML lost the socket port: %+v (%v)", sources, err)
 	}
 }

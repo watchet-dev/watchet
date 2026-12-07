@@ -116,6 +116,27 @@ func TestS5_CONF_2_S5_SRC_1_DuplicateSourcesCannotRun(t *testing.T) {
 	}
 }
 
+func TestS5_CONF_2_S5_DMP_1_PostgresSocketUsesConfiguredPort(t *testing.T) {
+	config := `sources:
+  - name: cluster
+    type: postgres
+    socket: /var/run/postgresql
+    port: 5544
+    database: db
+    password_file: /etc/watchet-agent/secrets/cluster.pw
+`
+	sources, err := ParseSources(strings.NewReader(config), "")
+	if err != nil || len(sources) != 1 || sources[0].Error != "" || sources[0].Port != 5544 {
+		t.Fatalf("nondefault socket: %+v (%v)", sources, err)
+	}
+	sources[0].PasswordFile = ""
+	plan, err := PrepareDump(sources[0], "watchet-agent", t.TempDir())
+	if err != nil || !strings.Contains(strings.Join(plan.Argv, " "), "-h /var/run/postgresql -p 5544") {
+		t.Fatalf("dump argv: %v (%v)", plan.Argv, err)
+	}
+	defer plan.Cleanup()
+}
+
 type testSender struct {
 	module.Sender
 	reports []AgentStatus

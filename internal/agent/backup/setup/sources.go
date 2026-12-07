@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/watchet-dev/watchet/internal/agent/backup"
@@ -21,29 +22,34 @@ type candidate struct {
 
 var allowedContainer = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
 
-func (o Options) discover(ctx context.Context, laravel []string, existing []backup.Source) []candidate {
+func (o Options) discover(ctx context.Context, opts flags, existing []backup.Source) []candidate {
 	servers, aliases := o.discoverServers(ctx)
 	var candidates []candidate
+	manual := make(map[string]bool)
 	for _, server := range servers {
 		query := postgresDatabases
-		port := 5432
 		if server.Kind == "mysql" {
-			query, port = "SHOW DATABASES;", 3306
+			query = "SHOW DATABASES;"
 		}
 		dbs, err := o.query(ctx, server, "", query)
+		names := strings.Split(dbs, "\n")
 		if err != nil {
-			fmt.Fprintf(o.Out, "%s: cannot list databases using admin access\n", server.label())
-			continue
+			server.Manual = true
+			manual[server.key()] = true
+			names = opts.databases
+			if len(names) == 0 {
+				names = []string{""}
+			}
 		}
-		for name := range strings.SplitSeq(dbs, "\n") {
-			if !validDatabaseName(name) || systemDatabase(name) {
+		for _, name := range names {
+			if !(server.Manual && name == "") && (!validDatabaseName(name) || systemDatabase(name)) {
 				continue
 			}
-			source := backup.Source{Type: server.Kind, Database: name, Docker: server.Container, Socket: server.Socket, Port: port, User: backupUser}
+			source := backup.Source{Type: server.Kind, Database: name, Docker: server.Container, Socket: server.Socket, Port: server.port(), User: backupUser}
 			candidates = append(candidates, candidate{source, server})
 		}
 	}
-	for _, project := range laravelPaths(laravel, !o.TestMode) {
+	for _, project := range laravelPaths(opts.laravel, !o.TestMode) {
 		value, err := readFile(filepath.Join(project, ".env"))
 		if err != nil {
 			continue
@@ -56,16 +62,28 @@ func (o Options) discover(ctx context.Context, laravel []string, existing []back
 		if source.Type == "" || source.Type != "sqlite" && !validDatabaseName(source.Database) {
 			continue
 		}
-		server := databaseServer{Kind: source.Type}
-		if current, ok := aliases[source.Type+"/"+source.Docker]; ok {
-			server = current
+		server := databaseServer{Kind: source.Type, Port: source.Port}
+		key := source.Type + "/" + source.Docker
+		if source.Type == "postgres" && source.Docker == "" {
+			key += strconv.Itoa(source.Port)
 		}
-		if source.Docker == "" && source.Type != "sqlite" && source.Port != defaultPort(source.Type) {
-			fmt.Fprintf(o.Out, "%s: admin access for port %d requires manual setup\n", project, source.Port)
-			server.Socket = ""
+		if current, ok := aliases[key]; ok {
+			server = current
+			server.Manual = manual[server.key()]
+		} else if source.Docker == "" && source.Type != "sqlite" {
+			server.Manual = true
 		}
 		candidates = append(candidates, candidate{source, server})
 	}
+	known := make(map[string]bool)
+	for _, item := range candidates {
+		if item.source.Database != "" {
+			known[item.server.key()] = true
+		}
+	}
+	candidates = slices.DeleteFunc(candidates, func(item candidate) bool {
+		return item.server.Manual && item.source.Database == "" && known[item.server.key()]
+	})
 	return nameCandidates(candidates, existing)
 }
 
@@ -80,7 +98,7 @@ func (o Options) discoverServers(ctx context.Context) ([]databaseServer, map[str
 				continue
 			}
 			config, _ := o.Docker.InspectConfig(ctx, container.Name)
-			server := databaseServer{Kind: kind, Container: container.Name, Env: make(map[string]string)}
+			server := databaseServer{Kind: kind, Container: container.Name, Maria: imageName(container.Image) == "mariadb", Env: make(map[string]string)}
 			for _, variable := range config.Env {
 				key, value, ok := strings.Cut(variable, "=")
 				if ok && slices.Contains([]string{"POSTGRES_USER", "MYSQL_ROOT_PASSWORD", "MARIADB_ROOT_PASSWORD"}, key) {
@@ -95,17 +113,32 @@ func (o Options) discoverServers(ctx context.Context) ([]databaseServer, map[str
 			}
 		}
 	}
-	for _, server := range []databaseServer{{Kind: "postgres", Socket: "/var/run/postgresql"}, {Kind: "mysql", Socket: "/var/run/mysqld/mysqld.sock"}} {
-		path := server.Socket
-		if server.Kind == "postgres" {
-			path = filepath.Join(path, ".s.PGSQL.5432")
-		}
-		if info, err := os.Stat(path); err == nil && info.Mode()&os.ModeSocket != 0 {
-			aliases[server.Kind+"/"] = server
-			result = append(result, server)
-		}
+	for _, server := range postgresSocketServers("/var/run/postgresql") {
+		aliases["postgres/"+strconv.Itoa(server.Port)] = server
+		result = append(result, server)
+	}
+	mysql := databaseServer{Kind: "mysql", Socket: "/var/run/mysqld/mysqld.sock"}
+	if info, err := os.Stat(mysql.Socket); err == nil && info.Mode()&os.ModeSocket != 0 {
+		aliases["mysql/"] = mysql
+		result = append(result, mysql)
 	}
 	return result, aliases
+}
+
+func postgresSocketServers(dir string) []databaseServer {
+	entries, _ := os.ReadDir(dir)
+	var result []databaseServer
+	for _, entry := range entries {
+		suffix, matches := strings.CutPrefix(entry.Name(), ".s.PGSQL.")
+		if !matches || entry.Type()&os.ModeSocket == 0 {
+			continue
+		}
+		port, err := strconv.Atoi(suffix)
+		if err == nil && port > 0 && port <= 65535 && strconv.Itoa(port) == suffix {
+			result = append(result, databaseServer{Kind: "postgres", Socket: dir, Port: port})
+		}
+	}
+	return result
 }
 
 func laravelPaths(explicit []string, includeSystem bool) []string {

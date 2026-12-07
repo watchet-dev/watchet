@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/watchet-dev/watchet/internal/agent/backup"
@@ -35,7 +36,7 @@ func (o Options) query(ctx context.Context, server databaseServer, database, sql
 		}
 		argv = []string{"psql", "-X", "-Aqt", "-v", "ON_ERROR_STOP=1", "-U", user, "-d", "dbname=" + postgresConnString(database)}
 		if server.Container == "" {
-			argv = append(argv, "-h", server.Socket)
+			argv = append(argv, "-h", server.Socket, "-p", strconv.Itoa(server.port()))
 		}
 	case "mysql":
 		user := "root"
@@ -112,10 +113,23 @@ func (o Options) planGrant(ctx context.Context, server databaseServer, selected 
 	var databases []string
 	var tcp bool
 	for _, source := range selected {
-		if !slices.Contains(databases, source.Database) {
-			databases = append(databases, source.Database)
+		name := firstNonEmpty(source.Database, "<database>")
+		if !slices.Contains(databases, name) {
+			databases = append(databases, name)
 		}
 		tcp = tcp || source.Host != ""
+	}
+	if server.Manual {
+		plan := grantPlan{Password: "<password>", Issue: errAdmin.Error(), Manual: true}
+		if server.Kind == "postgres" {
+			plan.SQL = postgresGrant(databases, false, false, opts.rotate, plan.Password)
+		} else {
+			if slices.Contains(databases, "<database>") {
+				plan.SQL = "-- Database: <database>\n"
+			}
+			plan.SQL += mysqlGrant(server.Maria, tcp, opts.rotate, plan.Password)
+		}
+		return plan
 	}
 	if server.Kind == "postgres" {
 		return o.planPostgres(ctx, server, databases, opts)

@@ -17,12 +17,18 @@ import (
 type databaseServer struct {
 	Kind, Container, Socket string
 	Env                     map[string]string
+	Port                    int
+	Manual, Maria           bool
+}
+
+func imageName(image string) string {
+	name, _, _ := strings.Cut(path.Base(image), "@")
+	name, _, _ = strings.Cut(name, ":")
+	return name
 }
 
 func imageKind(image string) string {
-	name, _, _ := strings.Cut(path.Base(image), "@")
-	name, _, _ = strings.Cut(name, ":")
-	switch name {
+	switch name := imageName(image); name {
 	case "postgres":
 		return "postgres"
 	case "mysql", "mariadb":

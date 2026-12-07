@@ -46,7 +46,7 @@ type Options struct {
 }
 
 type flags struct {
-	laravel                  directories
+	laravel, databases       directories
 	supplied, existing, file string
 	dryRun, yes, rotate      bool
 }
@@ -93,14 +93,20 @@ func (o Options) setup(ctx context.Context, args []string, in *bufio.Reader) int
 	set := flag.NewFlagSet("backup setup", flag.ContinueOnError)
 	set.SetOutput(o.Out)
 	set.Var(&opts.laravel, "laravel", "Laravel project directory")
+	set.Var(&opts.databases, "database", "database to use when admin discovery is unavailable (repeatable)")
 	set.StringVar(&opts.supplied, "repo-password-file", "", "existing repository password file")
 	set.StringVar(&opts.existing, "existing-user", "", "database backup user")
 	set.StringVar(&opts.file, "password-file", "", "database backup user password file")
 	set.BoolVar(&opts.dryRun, "dry-run", false, "show planned changes")
 	set.BoolVar(&opts.yes, "yes", false, "select all sources")
 	set.BoolVar(&opts.rotate, "rotate", false, "rotate database backup user passwords")
-	if set.Parse(args) != nil || set.NArg() != 0 || (opts.existing == "") != (opts.file == "") {
+	if set.Parse(args) != nil || set.NArg() != 0 || (opts.existing == "") != (opts.file == "") || len(opts.databases) != 0 && opts.existing == "" {
 		return 2
+	}
+	for _, name := range opts.databases {
+		if !validDatabaseName(name) || systemDatabase(name) || name == "<database>" {
+			return o.fail("invalid database name")
+		}
 	}
 	if !opts.yes && !o.Terminal {
 		return o.fail("use --yes")
@@ -132,13 +138,13 @@ func (o Options) setup(ctx context.Context, args []string, in *bufio.Reader) int
 			return o.fail(err.Error())
 		}
 	}
-	sources := o.discover(ctx, opts.laravel, previous)
+	sources := o.discover(ctx, opts, previous)
 	if len(sources) == 0 {
 		fmt.Fprintln(o.Out, "No supported databases found")
 		return 0
 	}
 	for i, candidate := range sources {
-		fmt.Fprintf(o.Out, "%d. %s %s → %s\n", i+1, candidate.server.label(), firstNonEmpty(candidate.source.Database, candidate.source.Path), candidate.source.Name)
+		fmt.Fprintf(o.Out, "%d. %s %s → %s\n", i+1, candidate.server.label(), firstNonEmpty(candidate.source.Database, candidate.source.Path, "<database>"), candidate.source.Name)
 	}
 	if !opts.yes {
 		fmt.Fprintln(o.Out, "Select all, none, or a comma-separated list of numbers")
@@ -150,7 +156,12 @@ func (o Options) setup(ctx context.Context, args []string, in *bufio.Reader) int
 	if len(indices) == 0 {
 		return 0
 	}
-	if !opts.dryRun {
+	var ready bool
+	for _, index := range indices {
+		candidate := sources[index]
+		ready = ready || !candidate.server.Manual || opts.existing != "" && candidate.source.Database != ""
+	}
+	if !opts.dryRun && ready {
 		if err := o.ensurePassword(in, opts.supplied, opts.yes); err != nil {
 			return o.fail(err.Error())
 		}
@@ -295,10 +306,26 @@ func userCredentials(name string) (*syscall.Credential, error) {
 	return credential, nil
 }
 
-func (s databaseServer) label() string { return firstNonEmpty(s.Container, s.Socket, s.Kind) }
+func (s databaseServer) label() string {
+	if s.Kind == "postgres" && s.Socket != "" && s.port() != 5432 {
+		return filepath.Join(s.Socket, ".s.PGSQL."+strconv.Itoa(s.port()))
+	}
+	return firstNonEmpty(s.Container, s.Socket, s.Kind)
+}
+
+func (s databaseServer) port() int {
+	if s.Port != 0 {
+		return s.Port
+	}
+	return defaultPort(s.Kind)
+}
+
 func (s databaseServer) key() string {
 	if s.Container != "" {
 		return "docker-" + s.Container
+	}
+	if s.Kind == "postgres" && s.port() != 5432 {
+		return "host-postgres-" + strconv.Itoa(s.port())
 	}
 	return "host-" + s.Kind
 }

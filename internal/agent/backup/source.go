@@ -218,7 +218,8 @@ func (s *Source) validationError(fields map[string]string, secrets string) strin
 	}
 	if port, ok := fields["port"]; ok {
 		value, err := strconv.Atoi(port)
-		if s.Host == "" || err != nil || value < 1 || value > 65535 {
+		canSetPort := s.Host != "" || s.Type == "postgres" && s.Socket != ""
+		if !canSetPort || err != nil || value < 1 || value > 65535 {
 			return "invalid port"
 		}
 		s.Port = value
