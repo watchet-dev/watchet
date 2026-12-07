@@ -1,0 +1,53 @@
+<script lang="ts">
+	import type { Problem } from '#lib/api/types/overview.js';
+	import { t } from '#lib/i18n/index.svelte.js';
+	import { cn } from '#lib/utils.js';
+	import { kindLabel } from '../notifications/kinds.js';
+	import Button from './Button.svelte';
+	import { duration } from './format.js';
+	import { sourceIcon } from './source.js';
+	import { severityTone, toneTile } from './tone.js';
+
+	type Props = { problem: Problem; now: number };
+	let { problem: p, now }: Props = $props();
+
+	const tone = $derived(severityTone(p.severity));
+	const Icon = $derived(sourceIcon(p.source_type));
+	const edge = $derived(
+		tone === 'danger'
+			? 'before:bg-danger'
+			: tone === 'warning'
+				? 'before:bg-warning'
+				: 'before:bg-info'
+	);
+	// Only same-origin SPA paths become links.
+	const href = $derived(p.url.startsWith('/') && !p.url.startsWith('//') ? p.url : undefined);
+</script>
+
+<li
+	class={cn(
+		'relative flex items-start gap-4 border-t border-border-subtle px-6 py-4 before:absolute before:inset-y-0 before:left-0 before:w-[3px]',
+		edge
+	)}
+>
+	<div class={cn('flex size-10 shrink-0 items-center justify-center rounded-lg', toneTile[tone])}>
+		<Icon class="size-[18px]" />
+	</div>
+	<div class="min-w-0 flex-1">
+		<p class="truncate text-[15px] leading-6 font-medium">
+			{p.name}<span class="font-normal text-text-tertiary"> · {kindLabel(p.kind)}</span>
+		</p>
+		{#if p.reason}
+			<p class="text-[13px] leading-5 text-text-secondary">{p.reason}</p>
+		{/if}
+	</div>
+	<span
+		class="mt-1.5 font-mono text-[13px] whitespace-nowrap text-text-secondary tabular-nums"
+		title={t('overview.problem.since', { d: duration(now - p.started_ms) })}
+	>
+		{duration(now - p.started_ms)}
+	</span>
+	{#if href}
+		<Button size="sm" {href} class="mt-0.5">{t('overview.problem.open')}</Button>
+	{/if}
+</li>
