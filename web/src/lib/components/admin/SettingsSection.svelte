@@ -5,11 +5,11 @@
 	import { api } from '#lib/api/http.js';
 	import type { HubSettings } from '#lib/api/types/admin.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import Button from '#lib/components/settings/Button.svelte';
-	import Callout from '#lib/components/settings/Callout.svelte';
-	import ConfirmDialog from '#lib/components/settings/ConfirmDialog.svelte';
-	import { errorText, fieldErrors } from '#lib/components/settings/errors.js';
-	import { toast } from '#lib/components/settings/toast.svelte.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import Callout from '#lib/components/common/Callout.svelte';
+	import ConfirmDialog from '#lib/components/common/ConfirmDialog.svelte';
+	import { toast } from '#lib/components/common/toast.js';
+	import { errorMessage, fieldErrors, fieldMessage } from '#lib/utils/errors.js';
 	import SettingsField from './SettingsField.svelte';
 	import { diff, toDraft, type Draft, type FieldDef } from './settingsFields.js';
 
@@ -46,7 +46,7 @@
 		e.preventDefault();
 		const r = diff(settings, defs, draft);
 		errors = Object.fromEntries(
-			Object.entries(r.errors).map(([k, c]) => [k, t(`settings.field.${c}`)])
+			Object.entries(r.errors).map(([k, c]) => [k, fieldMessage(c, '', 'settings')])
 		);
 		message = undefined;
 		if (Object.keys(errors).length || !Object.keys(r.body).length) return;
@@ -58,8 +58,8 @@
 		try {
 			await send(r.body);
 		} catch (err) {
-			errors = fieldErrors(err);
-			if (!Object.keys(errors).length) message = errorText(err);
+			errors = fieldErrors(err, 'settings');
+			if (!Object.keys(errors).length) message = errorMessage(err, 'settings');
 		} finally {
 			busy = false;
 		}
@@ -78,7 +78,7 @@
 				{t('common.cancel')}
 			</Button>
 		{/if}
-		<Button type="submit" variant="primary" loading={busy} disabled={!changed}>
+		<Button type="submit" loading={busy} disabled={!changed}>
 			{t('common.save')}
 		</Button>
 	</div>
@@ -92,6 +92,7 @@
 		confirmLabel={t('common.save')}
 		tone="primary"
 		confirmAction={{ action: 'settings.urls', target: 'global' }}
+		scope="settings"
 		onconfirm={(token: string | undefined) => send(diff(settings, defs, draft).body, token)}
 	/>
 {/if}

@@ -15,9 +15,9 @@
 		URL_FIELDS,
 		type FieldDef
 	} from '#lib/components/admin/settingsFields.js';
-	import ErrorCallout from '#lib/components/settings/ErrorCallout.svelte';
-	import PageHeader from '#lib/components/settings/PageHeader.svelte';
-	import Skeleton from '#lib/components/settings/Skeleton.svelte';
+	import ErrorState from '#lib/components/common/ErrorState.svelte';
+	import PageHeader from '#lib/components/common/PageHeader.svelte';
+	import Skeleton from '#lib/components/common/Skeleton.svelte';
 
 	const settings = poll((signal) => api.get<HubSettings>('/settings', { signal }));
 	$effect(() => settings.start());
@@ -39,12 +39,12 @@
 </script>
 
 <div class="max-w-[1200px]">
-	<PageHeader title={t('admin.set.title')} description={t('admin.set.subtitle')} />
+	<PageHeader title={t('admin.set.title')} subtitle={t('admin.set.subtitle')} />
 
 	{#if settings.loading && !settings.data}
-		<div class="max-w-[640px]"><Skeleton rows={6} height="h-14" /></div>
+		<div class="max-w-[640px]"><Skeleton rows={6} height={56} /></div>
 	{:else if settings.error && !settings.data}
-		<ErrorCallout error={settings.error} onretry={settings.refresh} />
+		<ErrorState error={settings.error} scope="settings" onretry={settings.refresh} />
 	{:else if settings.data}
 		{@const data = settings.data}
 		<div class="flex gap-10">

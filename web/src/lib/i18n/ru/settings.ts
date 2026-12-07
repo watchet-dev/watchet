@@ -10,18 +10,11 @@ export default {
 	'settings.tab.audit': 'Журнал аудита',
 	'settings.actions': 'Действия',
 	'settings.you': 'Вы',
-	'settings.optional': ' (необязательно)',
-	'settings.close': 'Закрыть',
-	'settings.copy': 'Копировать',
-	'settings.done': 'Готово',
 
 	'settings.role.developer': 'Разработчик',
 	'settings.role.observer': 'Наблюдатель',
 	'settings.role.admin': 'Администратор хаба',
 	'settings.role.help': 'Разработчик меняет всё в пространстве, наблюдатель только смотрит.',
-
-	'settings.confirm.password': 'Ваш пароль',
-	'settings.confirm.password_help': 'Действие записывается в журнал и требует пароля.',
 
 	'settings.members.col_member': 'Участник',
 	'settings.members.col_role': 'Роль',
@@ -76,27 +69,8 @@ export default {
 	'settings.audit.actor_cli': 'CLI на сервере',
 	'settings.audit.actor_system': 'Система',
 
-	'settings.time.now': 'только что',
-	'settings.time.min_ago': '{n} мин назад',
-	'settings.time.h_ago': '{n} ч назад',
-	'settings.unit.d': '{n} д',
-	'settings.unit.h': '{n} ч',
-	'settings.unit.m': '{n} мин',
-	'settings.unit.s': '{n} с',
-
-	'settings.field.required': 'Обязательное поле',
-	'settings.field.invalid': 'Неверное значение',
-	'settings.field.too_short': 'Слишком коротко',
-	'settings.field.too_long': 'Слишком длинно',
-	'settings.field.out_of_range': 'Вне допустимого диапазона',
-	'settings.field.mismatch': 'Не совпадает',
-	'settings.field.taken': 'Уже занято',
-	'settings.field.not_allowed': 'Не разрешено',
 	'settings.field.crit_below_warn': 'Должно быть меньше порога предупреждения',
 
-	'settings.error.password_invalid': 'Неверный пароль.',
-	'settings.error.confirm_invalid': 'Подтверждение истекло. Попробуйте ещё раз.',
-	'settings.error.confirm_required': 'Для этого действия нужен пароль. Попробуйте ещё раз.',
 	'settings.error.self_action': 'Своё участие и свой аккаунт здесь изменить нельзя.',
 	'settings.error.not_member': 'Сначала вступите в пространство.',
 	'settings.error.slug_taken': 'Такой идентификатор занят. Выберите другой.',
@@ -111,7 +85,5 @@ export default {
 	'settings.error.purge_due': 'Восстановить уже нельзя: данные пространства удаляются.',
 	'settings.error.url_locked': 'Этот адрес задан на сервере и здесь не меняется.',
 	'settings.error.backup_running': 'Резервная копия уже создаётся. Дождитесь окончания.',
-	'settings.error.disk_low': 'На хабе мало свободного места для резервной копии.',
-	'settings.error.busy': 'Хаб занят. Повторите через секунду.',
-	'settings.error.validation': 'Проверьте отмеченные поля.'
+	'settings.error.disk_low': 'На хабе мало свободного места для резервной копии.'
 };

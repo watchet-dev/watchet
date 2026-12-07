@@ -6,16 +6,17 @@
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { Member, Role } from '#lib/api/types/settings.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import Badge from './Badge.svelte';
-	import Button from './Button.svelte';
-	import ConfirmDialog from './ConfirmDialog.svelte';
-	import Empty from './Empty.svelte';
-	import ErrorCallout from './ErrorCallout.svelte';
-	import NativeSelect from './NativeSelect.svelte';
-	import Skeleton from './Skeleton.svelte';
-	import { dateTime, relTime } from './format.js';
-	import { card, td, th } from './table.js';
-	import { toast } from './toast.svelte.js';
+	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import * as Table from '#lib/components/ui/table/index.js';
+	import ConfirmDialog from '#lib/components/common/ConfirmDialog.svelte';
+	import EmptyState from '#lib/components/common/EmptyState.svelte';
+	import ErrorState from '#lib/components/common/ErrorState.svelte';
+	import NativeSelect from '#lib/components/common/NativeSelect.svelte';
+	import Skeleton from '#lib/components/common/Skeleton.svelte';
+	import TimeAgo from '#lib/components/common/TimeAgo.svelte';
+	import { toast } from '#lib/components/common/toast.js';
 
 	type Props = { slug: string; wsId: string | null; canWrite: boolean; selfId: string };
 	let { slug, wsId, canWrite, selfId }: Props = $props();
@@ -59,36 +60,38 @@
 </script>
 
 {#if members.loading && !members.data}
-	<Skeleton />
+	<Skeleton rows={4} height={44} />
 {:else if members.error && !members.data}
-	<ErrorCallout error={members.error} onretry={members.refresh} />
+	<ErrorState error={members.error} scope="settings" onretry={members.refresh} />
 {:else if members.data && members.data.length === 0}
-	<div class={card}><Empty icon={Users} title={t('settings.members.empty')} /></div>
+	<Card.Root><EmptyState icon={Users} title={t('settings.members.empty')} /></Card.Root>
 {:else if members.data}
-	<div class={card}>
-		<table class="w-full border-collapse">
-			<thead>
-				<tr>
-					<th class={th}>{t('settings.members.col_member')}</th>
-					<th class="{th} w-48">{t('settings.members.col_role')}</th>
-					<th class="{th} w-40">{t('settings.members.col_since')}</th>
-					{#if canWrite}<th class="{th} w-28">
+	<Card.Root>
+		<Table.Root>
+			<Table.Header>
+				<Table.Row>
+					<Table.Head>{t('settings.members.col_member')}</Table.Head>
+					<Table.Head class="w-48">{t('settings.members.col_role')}</Table.Head>
+					<Table.Head class="w-40">{t('settings.members.col_since')}</Table.Head>
+					{#if canWrite}
+						<Table.Head class="w-28">
 							<span class="sr-only">{t('settings.actions')}</span>
-						</th>{/if}
-				</tr>
-			</thead>
-			<tbody>
+						</Table.Head>
+					{/if}
+				</Table.Row>
+			</Table.Header>
+			<Table.Body>
 				{#each members.data as m (m.user.id)}
 					{@const self = m.user.id === selfId}
-					<tr class="group hover:bg-fill-hover">
-						<td class={td}>
+					<Table.Row>
+						<Table.Cell>
 							<div class="flex items-center gap-2">
 								<span class="font-medium text-text-primary">{m.user.name}</span>
 								{#if self}<Badge>{t('settings.you')}</Badge>{/if}
 							</div>
 							<div class="text-xs text-text-tertiary">{m.user.email}</div>
-						</td>
-						<td class={td}>
+						</Table.Cell>
+						<Table.Cell>
 							{#if canWrite && !self}
 								<NativeSelect
 									value={m.role}
@@ -99,24 +102,24 @@
 							{:else}
 								<span class="text-text-secondary">{t(`settings.role.${m.role}`)}</span>
 							{/if}
-						</td>
-						<td class="{td} text-text-tertiary" title={dateTime(m.created)}>
-							{relTime(m.created)}
-						</td>
+						</Table.Cell>
+						<Table.Cell class="text-text-tertiary">
+							<TimeAgo ms={m.created} style="short" />
+						</Table.Cell>
 						{#if canWrite}
-							<td class="{td} text-right">
+							<Table.Cell class="text-right">
 								{#if !self}
 									<Button size="sm" variant="ghost" onclick={() => handleRemove(m)}>
 										{t('settings.members.remove')}
 									</Button>
 								{/if}
-							</td>
+							</Table.Cell>
 						{/if}
-					</tr>
+					</Table.Row>
 				{/each}
-			</tbody>
-		</table>
-	</div>
+			</Table.Body>
+		</Table.Root>
+	</Card.Root>
 {/if}
 
 {#if pending && wsId}
@@ -137,6 +140,7 @@
 			action: pending.role ? 'member.update' : 'member.remove',
 			target: `${wsId}:${pending.member.user.id}`
 		}}
+		scope="settings"
 		onconfirm={handleConfirm}
 	/>
 {/if}

@@ -6,15 +6,15 @@
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { Invite } from '#lib/api/types/settings.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import Button from './Button.svelte';
-	import ConfirmDialog from './ConfirmDialog.svelte';
-	import Empty from './Empty.svelte';
-	import ErrorCallout from './ErrorCallout.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import ConfirmDialog from '#lib/components/common/ConfirmDialog.svelte';
+	import EmptyState from '#lib/components/common/EmptyState.svelte';
+	import ErrorState from '#lib/components/common/ErrorState.svelte';
+	import Skeleton from '#lib/components/common/Skeleton.svelte';
+	import { toast } from '#lib/components/common/toast.js';
 	import InviteDialog from './InviteDialog.svelte';
 	import InviteTable from './InviteTable.svelte';
-	import Skeleton from './Skeleton.svelte';
-	import { card } from './table.js';
-	import { toast } from './toast.svelte.js';
 
 	type Props = { slug: string; wsId: string | null };
 	let { slug, wsId }: Props = $props();
@@ -41,23 +41,23 @@
 
 <div class="mb-4 flex items-center">
 	<p class="text-[13px] text-text-secondary">{t('settings.invites.intro')}</p>
-	<Button class="ml-auto" variant="primary" disabled={!wsId} onclick={() => (createOpen = true)}>
-		<Plus class="size-3.5" />{t('settings.invites.create')}
+	<Button class="ml-auto" disabled={!wsId} onclick={() => (createOpen = true)}>
+		<Plus />{t('settings.invites.create')}
 	</Button>
 </div>
 
 {#if invites.loading && !invites.data}
-	<Skeleton rows={3} />
+	<Skeleton rows={3} height={44} />
 {:else if invites.error && !invites.data}
-	<ErrorCallout error={invites.error} onretry={invites.refresh} />
+	<ErrorState error={invites.error} scope="settings" onretry={invites.refresh} />
 {:else if invites.data && invites.data.length === 0}
-	<div class={card}>
-		<Empty
+	<Card.Root>
+		<EmptyState
 			icon={Mail}
 			title={t('settings.invites.empty')}
 			text={t('settings.invites.empty_text')}
 		/>
-	</div>
+	</Card.Root>
 {:else if invites.data}
 	<InviteTable invites={invites.data} showRole onrevoke={handleRevoke} />
 {/if}
@@ -75,6 +75,7 @@
 		title={t('settings.invites.revoke_title')}
 		description={t('settings.invites.revoke_text', { email: revoking.email })}
 		confirmLabel={t('settings.invites.revoke')}
+		scope="settings"
 		onconfirm={handleConfirmRevoke}
 	/>
 {/if}

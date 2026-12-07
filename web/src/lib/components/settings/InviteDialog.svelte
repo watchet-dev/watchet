@@ -4,16 +4,16 @@
 	import { api, ws } from '#lib/api/http.js';
 	import type { InviteCreated } from '#lib/api/types/settings.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import Button from './Button.svelte';
-	import Callout from './Callout.svelte';
-	import CopyBlock from './CopyBlock.svelte';
-	import Field from './Field.svelte';
-	import Modal from './Modal.svelte';
-	import NativeSelect from './NativeSelect.svelte';
-	import PasswordField from './PasswordField.svelte';
-	import TextInput from './TextInput.svelte';
-	import { withConfirm } from './confirm.js';
-	import { dateTime } from './format.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import Callout from '#lib/components/common/Callout.svelte';
+	import CodeBlock from '#lib/components/common/CodeBlock.svelte';
+	import Field from '#lib/components/common/Field.svelte';
+	import Modal from '#lib/components/common/Modal.svelte';
+	import NativeSelect from '#lib/components/common/NativeSelect.svelte';
+	import PasswordField from '#lib/components/common/PasswordField.svelte';
+	import { withConfirm } from '#lib/components/common/confirm.js';
+	import { formatDateTime } from '#lib/utils/time.js';
 
 	type Props = {
 		open: boolean;
@@ -64,7 +64,8 @@
 							{ confirm: token }
 						)
 					: await api.post<InviteCreated>('/invites', { email: email.trim() }, { confirm: token });
-			}
+			},
+			'settings'
 		);
 		busy = false;
 		if (r.ok) oncreated();
@@ -88,23 +89,24 @@
 	{#if created}
 		<div class="flex flex-col gap-4">
 			<Callout tone="warning">{t('settings.invites.link_once')}</Callout>
-			<CopyBlock value={created.link} />
+			<CodeBlock code={created.link} />
 			<p class="text-[13px] text-text-secondary">
 				{t('settings.invites.link_for', {
 					email: created.invite.email,
-					date: dateTime(created.expires_ms)
+					date: formatDateTime(created.expires_ms)
 				})}
 			</p>
 		</div>
 	{:else}
 		<form id="invite-form" class="flex flex-col gap-4" onsubmit={handleSubmit}>
 			<Field id="invite-email" label={t('settings.invites.email')} error={errors.email}>
-				<TextInput
+				<Input
 					id="invite-email"
 					type="email"
 					autocomplete="off"
 					bind:value={email}
-					invalid={!!errors.email}
+					aria-invalid={errors.email ? 'true' : undefined}
+					aria-describedby={errors.email ? 'invite-email-error' : undefined}
 				/>
 			</Field>
 			{#if workspace}
@@ -123,18 +125,12 @@
 	{/if}
 	{#snippet footer()}
 		{#if created}
-			<Button variant="primary" onclick={() => (open = false)}>{t('settings.done')}</Button>
+			<Button onclick={() => (open = false)}>{t('common.done')}</Button>
 		{:else}
 			<Button variant="ghost" disabled={busy} onclick={() => (open = false)}>
 				{t('common.cancel')}
 			</Button>
-			<Button
-				type="submit"
-				form="invite-form"
-				variant="primary"
-				loading={busy}
-				disabled={!email.trim() || !password}
-			>
+			<Button type="submit" form="invite-form" loading={busy} disabled={!email.trim() || !password}>
 				{t('settings.invites.create')}
 			</Button>
 		{/if}

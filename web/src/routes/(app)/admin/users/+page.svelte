@@ -9,13 +9,13 @@
 	import HubInvites from '#lib/components/admin/HubInvites.svelte';
 	import UsersTable from '#lib/components/admin/UsersTable.svelte';
 	import type { UserChange } from '#lib/components/admin/status.js';
-	import Button from '#lib/components/settings/Button.svelte';
-	import ConfirmDialog from '#lib/components/settings/ConfirmDialog.svelte';
-	import ErrorCallout from '#lib/components/settings/ErrorCallout.svelte';
 	import InviteDialog from '#lib/components/settings/InviteDialog.svelte';
-	import PageHeader from '#lib/components/settings/PageHeader.svelte';
-	import Skeleton from '#lib/components/settings/Skeleton.svelte';
-	import { toast } from '#lib/components/settings/toast.svelte.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import ConfirmDialog from '#lib/components/common/ConfirmDialog.svelte';
+	import ErrorState from '#lib/components/common/ErrorState.svelte';
+	import PageHeader from '#lib/components/common/PageHeader.svelte';
+	import Skeleton from '#lib/components/common/Skeleton.svelte';
+	import { toast } from '#lib/components/common/toast.js';
 
 	const users = poll(() => all<AdminUser>('/users'), 30_000);
 	$effect(() => users.start());
@@ -49,18 +49,18 @@
 </script>
 
 <div class="max-w-[1440px]">
-	<PageHeader title={t('admin.users.title')} description={t('admin.users.subtitle')}>
+	<PageHeader title={t('admin.users.title')} subtitle={t('admin.users.subtitle')}>
 		{#snippet actions()}
-			<Button variant="primary" onclick={() => (inviteOpen = true)}>
-				<UserPlus class="size-3.5" />{t('admin.users.invite')}
+			<Button onclick={() => (inviteOpen = true)}>
+				<UserPlus />{t('admin.users.invite')}
 			</Button>
 		{/snippet}
 	</PageHeader>
 
 	{#if users.loading && !users.data}
-		<Skeleton rows={4} />
+		<Skeleton rows={4} height={44} />
 	{:else if users.error && !users.data}
-		<ErrorCallout error={users.error} onretry={users.refresh} />
+		<ErrorState error={users.error} scope="settings" onretry={users.refresh} />
 	{:else if users.data}
 		<UsersTable items={users.data} selfId={auth.me?.user.id ?? ''} onchange={handleChange} />
 	{/if}
@@ -81,6 +81,7 @@
 				pending.change === 'disable' || pending.change === 'enable' ? 'user.status' : 'user.admin',
 			target: pending.u.id
 		}}
+		scope="settings"
 		onconfirm={handleConfirm}
 	/>
 {/if}

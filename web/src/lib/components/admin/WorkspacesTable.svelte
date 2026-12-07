@@ -2,10 +2,12 @@
 	// Admin workspace list: status, counts, role, and the row actions for each status.
 	import type { Workspace } from '#lib/api/types/admin.js';
 	import { t, tn } from '#lib/i18n/index.svelte.js';
-	import Badge from '#lib/components/settings/Badge.svelte';
-	import Button from '#lib/components/settings/Button.svelte';
-	import { dateTime, daysLeft, relTime } from '#lib/components/settings/format.js';
-	import { card, td, th } from '#lib/components/settings/table.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import * as Table from '#lib/components/ui/table/index.js';
+	import StatusBadge from '#lib/components/common/StatusBadge.svelte';
+	import TimeAgo from '#lib/components/common/TimeAgo.svelte';
+	import { daysLeft, formatDateTime } from '#lib/utils/time.js';
 	import { canRestore, statusTone, transitions, type Transition } from './status.js';
 
 	type Props = {
@@ -23,47 +25,51 @@
 			.join(' · ');
 </script>
 
-<div class={card}>
-	<table class="w-full border-collapse">
-		<thead>
-			<tr>
-				<th class={th}>{t('admin.ws.col_workspace')}</th>
-				<th class={th}>{t('admin.ws.col_status')}</th>
-				<th class={th}>{t('admin.ws.col_role')}</th>
-				<th class="{th} text-right">{t('admin.ws.col_members')}</th>
-				<th class="{th} text-right">{t('admin.ws.col_invites')}</th>
-				<th class={th}>{t('admin.ws.col_objects')}</th>
-				<th class={th}>{t('admin.ws.col_created')}</th>
-				<th class={th}><span class="sr-only">{t('settings.actions')}</span></th>
-			</tr>
-		</thead>
-		<tbody>
+<Card.Root>
+	<Table.Root>
+		<Table.Header>
+			<Table.Row>
+				<Table.Head>{t('admin.ws.col_workspace')}</Table.Head>
+				<Table.Head>{t('admin.ws.col_status')}</Table.Head>
+				<Table.Head>{t('admin.ws.col_role')}</Table.Head>
+				<Table.Head class="text-right">{t('admin.ws.col_members')}</Table.Head>
+				<Table.Head class="text-right">{t('admin.ws.col_invites')}</Table.Head>
+				<Table.Head>{t('admin.ws.col_objects')}</Table.Head>
+				<Table.Head>{t('admin.ws.col_created')}</Table.Head>
+				<Table.Head><span class="sr-only">{t('settings.actions')}</span></Table.Head>
+			</Table.Row>
+		</Table.Header>
+		<Table.Body>
 			{#each items as w (w.id)}
-				<tr class="hover:bg-fill-hover">
-					<td class={td}>
+				<Table.Row>
+					<Table.Cell>
 						<div class="font-medium text-text-primary">{w.name}</div>
 						<div class="font-mono text-xs text-text-tertiary">{w.slug}</div>
-					</td>
-					<td class={td}>
+					</Table.Cell>
+					<Table.Cell>
 						<div class="flex items-center gap-2">
-							<Badge tone={statusTone[w.status]} dot>{t(`admin.ws.status.${w.status}`)}</Badge>
+							<StatusBadge tone={statusTone[w.status]}>
+								{t(`admin.ws.status.${w.status}`)}
+							</StatusBadge>
 							{#if w.status === 'deleted' && w.purge_at != null}
-								<span class="text-xs text-text-tertiary" title={dateTime(w.purge_at)}>
+								<span class="text-xs text-text-tertiary" title={formatDateTime(w.purge_at)}>
 									{canRestore(w)
 										? tn('admin.ws.purge_in', daysLeft(w.purge_at))
 										: t('admin.ws.purge_due')}
 								</span>
 							{/if}
 						</div>
-					</td>
-					<td class="{td} text-text-secondary">
+					</Table.Cell>
+					<Table.Cell class="text-text-secondary">
 						{w.role ? t(`settings.role.${w.role}`) : '—'}
-					</td>
-					<td class="{td} text-right">{w.counts?.members ?? '—'}</td>
-					<td class="{td} text-right">{w.counts?.invites_open ?? '—'}</td>
-					<td class="{td} text-xs text-text-tertiary">{extra(w) || '—'}</td>
-					<td class="{td} text-text-tertiary" title={dateTime(w.created)}>{relTime(w.created)}</td>
-					<td class="{td} text-right">
+					</Table.Cell>
+					<Table.Cell class="text-right">{w.counts?.members ?? '—'}</Table.Cell>
+					<Table.Cell class="text-right">{w.counts?.invites_open ?? '—'}</Table.Cell>
+					<Table.Cell class="text-xs text-text-tertiary">{extra(w) || '—'}</Table.Cell>
+					<Table.Cell class="text-text-tertiary">
+						<TimeAgo ms={w.created} style="short" />
+					</Table.Cell>
+					<Table.Cell class="text-right">
 						<div class="flex justify-end gap-1">
 							{#if w.status !== 'deleted'}
 								<Button size="sm" variant="ghost" onclick={() => onrename(w)}>
@@ -73,7 +79,7 @@
 							{#each transitions(w.status) as tr (tr)}
 								<Button
 									size="sm"
-									variant={tr === 'delete' ? 'danger' : 'ghost'}
+									variant={tr === 'delete' ? 'destructive' : 'ghost'}
 									disabled={tr === 'restore' && !canRestore(w)}
 									onclick={() => ontransition(w, tr)}
 								>
@@ -81,9 +87,9 @@
 								</Button>
 							{/each}
 						</div>
-					</td>
-				</tr>
+					</Table.Cell>
+				</Table.Row>
 			{/each}
-		</tbody>
-	</table>
-</div>
+		</Table.Body>
+	</Table.Root>
+</Card.Root>

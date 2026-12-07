@@ -2,9 +2,10 @@
 	// Audit entries: time, actor, action, target, IP (empty for observers), details.
 	import type { AuditEntry } from '#lib/api/types/settings.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import * as Table from '#lib/components/ui/table/index.js';
+	import TimeAgo from '#lib/components/common/TimeAgo.svelte';
 	import { metaLine } from './audit.js';
-	import { dateTime, relTime } from './format.js';
-	import { card, td, th } from './table.js';
 
 	type Props = { entries: AuditEntry[] };
 	let { entries }: Props = $props();
@@ -16,39 +17,43 @@
 	}
 </script>
 
-<div class="{card} overflow-x-auto">
-	<table class="w-full border-collapse">
-		<thead>
-			<tr>
-				<th class="{th} w-32">{t('settings.audit.col_time')}</th>
-				<th class={th}>{t('settings.audit.col_actor')}</th>
-				<th class={th}>{t('settings.audit.col_action')}</th>
-				<th class={th}>{t('settings.audit.col_target')}</th>
-				<th class={th}>{t('settings.audit.col_ip')}</th>
-				<th class={th}>{t('settings.audit.col_details')}</th>
-			</tr>
-		</thead>
-		<tbody>
+<Card.Root>
+	<Table.Root>
+		<Table.Header>
+			<Table.Row>
+				<Table.Head class="w-32">{t('settings.audit.col_time')}</Table.Head>
+				<Table.Head>{t('settings.audit.col_actor')}</Table.Head>
+				<Table.Head>{t('settings.audit.col_action')}</Table.Head>
+				<Table.Head>{t('settings.audit.col_target')}</Table.Head>
+				<Table.Head>{t('settings.audit.col_ip')}</Table.Head>
+				<Table.Head>{t('settings.audit.col_details')}</Table.Head>
+			</Table.Row>
+		</Table.Header>
+		<Table.Body>
 			{#each entries as e (e.id)}
-				<tr class="hover:bg-fill-hover">
-					<td class="{td} text-text-tertiary" title={dateTime(e.ts_ms)}>{relTime(e.ts_ms)}</td>
-					<td class={td}>
+				<Table.Row>
+					<Table.Cell class="text-text-tertiary"><TimeAgo ms={e.ts_ms} style="short" /></Table.Cell>
+					<Table.Cell>
 						<div class="text-text-primary">{actor(e)}</div>
 						{#if e.actor.kind === 'user' && e.actor.email}
 							<div class="text-xs text-text-tertiary">{e.actor.email}</div>
 						{/if}
-					</td>
-					<td class={td}><code class="font-mono text-xs text-text-primary">{e.action}</code></td>
-					<td class="{td} font-mono text-xs text-text-tertiary">{e.target.type}:{e.target.id}</td>
-					<td class="{td} font-mono text-xs text-text-tertiary">{e.ip || '—'}</td>
-					<td
-						class="{td} max-w-[360px] truncate font-mono text-xs text-text-tertiary"
+					</Table.Cell>
+					<Table.Cell>
+						<code class="font-mono text-xs text-text-primary">{e.action}</code>
+					</Table.Cell>
+					<Table.Cell class="font-mono text-xs text-text-tertiary">
+						{e.target.type}:{e.target.id}
+					</Table.Cell>
+					<Table.Cell class="font-mono text-xs text-text-tertiary">{e.ip || '—'}</Table.Cell>
+					<Table.Cell
+						class="max-w-[360px] truncate font-mono text-xs text-text-tertiary"
 						title={metaLine(e.meta)}
 					>
 						{metaLine(e.meta) || '—'}
-					</td>
-				</tr>
+					</Table.Cell>
+				</Table.Row>
 			{/each}
-		</tbody>
-	</table>
-</div>
+		</Table.Body>
+	</Table.Root>
+</Card.Root>

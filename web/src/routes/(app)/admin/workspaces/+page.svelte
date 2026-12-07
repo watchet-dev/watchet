@@ -6,18 +6,18 @@
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { Workspace } from '#lib/api/types/admin.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import Segmented from '#lib/components/admin/Segmented.svelte';
 	import WorkspaceDialog from '#lib/components/admin/WorkspaceDialog.svelte';
 	import WorkspacesTable from '#lib/components/admin/WorkspacesTable.svelte';
 	import type { Transition } from '#lib/components/admin/status.js';
-	import Button from '#lib/components/settings/Button.svelte';
-	import ConfirmDialog from '#lib/components/settings/ConfirmDialog.svelte';
-	import Empty from '#lib/components/settings/Empty.svelte';
-	import ErrorCallout from '#lib/components/settings/ErrorCallout.svelte';
-	import PageHeader from '#lib/components/settings/PageHeader.svelte';
-	import Skeleton from '#lib/components/settings/Skeleton.svelte';
-	import { card } from '#lib/components/settings/table.js';
-	import { toast } from '#lib/components/settings/toast.svelte.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import ConfirmDialog from '#lib/components/common/ConfirmDialog.svelte';
+	import EmptyState from '#lib/components/common/EmptyState.svelte';
+	import ErrorState from '#lib/components/common/ErrorState.svelte';
+	import PageHeader from '#lib/components/common/PageHeader.svelte';
+	import Segmented from '#lib/components/common/Segmented.svelte';
+	import Skeleton from '#lib/components/common/Skeleton.svelte';
+	import { toast } from '#lib/components/common/toast.js';
 
 	const list = poll(() => all<Workspace>('/workspaces'), 30_000);
 	$effect(() => list.start());
@@ -61,30 +61,30 @@
 </script>
 
 <div class="max-w-[1440px]">
-	<PageHeader title={t('admin.ws.title')} description={t('admin.ws.subtitle')}>
+	<PageHeader title={t('admin.ws.title')} subtitle={t('admin.ws.subtitle')}>
 		{#snippet actions()}
-			<Button variant="primary" onclick={handleCreate}>
-				<Plus class="size-3.5" />{t('admin.ws.create')}
+			<Button onclick={handleCreate}>
+				<Plus />{t('admin.ws.create')}
 			</Button>
 		{/snippet}
 	</PageHeader>
 
 	{#if list.loading && !list.data}
-		<Skeleton rows={5} />
+		<Skeleton rows={5} height={44} />
 	{:else if list.error && !list.data}
-		<ErrorCallout error={list.error} onretry={list.refresh} />
+		<ErrorState error={list.error} scope="settings" onretry={list.refresh} />
 	{:else if list.data && list.data.length === 0}
-		<div class={card}>
-			<Empty icon={Building} title={t('admin.ws.empty')} text={t('admin.ws.empty_text')}>
-				{#snippet action()}
-					<Button variant="primary" onclick={handleCreate}>{t('admin.ws.create')}</Button>
+		<Card.Root>
+			<EmptyState icon={Building} title={t('admin.ws.empty')} text={t('admin.ws.empty_text')}>
+				{#snippet actions()}
+					<Button onclick={handleCreate}>{t('admin.ws.create')}</Button>
 				{/snippet}
-			</Empty>
-		</div>
+			</EmptyState>
+		</Card.Root>
 	{:else if list.data}
-		<div class="mb-4"><Segmented items={filters} bind:value={filter} /></div>
+		<Segmented class="mb-4" items={filters} bind:value={filter} />
 		{#if items.length === 0}
-			<div class={card}><Empty icon={Building} title={t('admin.ws.empty_filter')} /></div>
+			<Card.Root><EmptyState icon={Building} title={t('admin.ws.empty_filter')} /></Card.Root>
 		{:else}
 			<WorkspacesTable {items} onrename={handleRename} ontransition={handleTransition} />
 		{/if}
@@ -100,6 +100,7 @@
 		confirmLabel={t(`admin.ws.${pending.tr}`)}
 		tone={pending.tr === 'delete' || pending.tr === 'suspend' ? 'danger' : 'success'}
 		confirmAction={{ action: `workspace.${pending.tr}`, target: pending.w.id }}
+		scope="settings"
 		onconfirm={handleConfirm}
 	/>
 {/if}

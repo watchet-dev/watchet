@@ -4,14 +4,14 @@
 	import { api, ws, type Page } from '#lib/api/http.js';
 	import type { AuditEntry } from '#lib/api/types/settings.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import Button from './Button.svelte';
-	import Empty from './Empty.svelte';
-	import ErrorCallout from './ErrorCallout.svelte';
-	import NativeSelect from './NativeSelect.svelte';
-	import Skeleton from './Skeleton.svelte';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import EmptyState from '#lib/components/common/EmptyState.svelte';
+	import ErrorState from '#lib/components/common/ErrorState.svelte';
+	import NativeSelect from '#lib/components/common/NativeSelect.svelte';
+	import Skeleton from '#lib/components/common/Skeleton.svelte';
 	import AuditTable from './AuditTable.svelte';
 	import { ACTION_PREFIXES } from './audit.js';
-	import { card } from './table.js';
 
 	type Props = { slug: string };
 	let { slug }: Props = $props();
@@ -64,20 +64,20 @@
 </div>
 
 {#if loading}
-	<Skeleton rows={6} />
+	<Skeleton rows={6} height={44} />
 {:else if error && items.length === 0}
-	<ErrorCallout {error} onretry={() => void load(null)} />
+	<ErrorState {error} scope="settings" onretry={() => void load(null)} />
 {:else if items.length === 0}
-	<div class={card}>
-		<Empty icon={ScrollText} title={t('settings.audit.empty')} />
-	</div>
+	<Card.Root><EmptyState icon={ScrollText} title={t('settings.audit.empty')} /></Card.Root>
 {:else}
 	<AuditTable entries={items} />
 	{#if error}
-		<div class="mt-3"><ErrorCallout {error} onretry={() => void load(cursor)} /></div>
+		<ErrorState class="mt-3" {error} scope="settings" onretry={() => void load(cursor)} />
 	{:else if cursor}
 		<div class="mt-4 flex justify-center">
-			<Button loading={more} onclick={() => void load(cursor)}>{t('settings.audit.more')}</Button>
+			<Button variant="outline" loading={more} onclick={() => void load(cursor)}>
+				{t('settings.audit.more')}
+			</Button>
 		</div>
 	{/if}
 {/if}
