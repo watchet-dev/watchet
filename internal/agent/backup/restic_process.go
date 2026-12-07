@@ -123,18 +123,21 @@ func MaskOutput(message string, secrets ...string) string {
 
 type resticMessages struct {
 	storageRefused bool
+	deleteRefused  bool
 	framing        string
 	dumpExit       string
 }
 
 var (
 	storage507  = regexp.MustCompile(`(?i)(?:HTTP[^0-9\n]*507\b|\b507 Insufficient Storage)`)
+	delete403   = regexp.MustCompile(`^Remove\(<(?:data|index)/[a-f0-9]+>\) failed: unexpected HTTP response \(403\): 403 Forbidden\b`)
 	badFraming  = regexp.MustCompile(`framing check failed: missing (?:head|trailer)`)
 	dumpFailure = regexp.MustCompile(`dump tool exited with code -?[0-9]+`)
 )
 
 func (e *resticMessages) line(line []byte) {
 	e.storageRefused = e.storageRefused || storage507.Match(line)
+	e.deleteRefused = e.deleteRefused || delete403.Match(line)
 	if match := badFraming.Find(line); len(match) != 0 {
 		e.framing = string(match)
 	}

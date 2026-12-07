@@ -81,9 +81,12 @@ func (e *Engine) maintain(parent context.Context, raw json.RawMessage, emit func
 		step.Store("prune")
 		prune := e.restic(ctx, env, log, nil, "prune")
 		cannotOpen = prune.code == 10 || prune.code == 12
-		if prune.failure != "" {
+		switch {
+		case prune.stderrErr.deleteRefused || prune.stdoutErr.deleteRefused:
+			result.Error = "prune: deletes refused by hub"
+		case prune.failure != "":
 			result.Error = "prune: " + prune.failure
-		} else {
+		default:
 			result.PrunedBytes = prune.prunedBytes
 		}
 	}

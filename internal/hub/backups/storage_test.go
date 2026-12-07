@@ -202,7 +202,7 @@ func TestS5_RST_1_S5_RST_2_S5_REPO_1_RepositoryCreation(t *testing.T) {
 	}
 }
 
-func TestS5_RST_3_S5_RST_4_S5_RST_5_S5_RST_6_S5_RST_7_S5_RST_8_StorageOperations(t *testing.T) {
+func TestS5_RST_3_S5_RST_4_S5_RST_5_S5_RST_6_S5_RST_7_S5_RST_8_S5_POL_1_StorageOperations(t *testing.T) {
 	f := newStorageFixture(t)
 	f.do(t, "POST", "?create=true", nil, 200)
 	f.do(t, "HEAD", "config", nil, 404)
@@ -405,7 +405,26 @@ func waitForTempCount(t *testing.T, dir string, want int) {
 
 func fixtureRestic(t *testing.T, f storageFixture) func(string, string, ...string) []byte {
 	t.Helper()
-	binary := os.Getenv("WATCHET_TEST_RESTIC")
+	binary, cert := fixtureResticPaths(t, f)
+	home := t.TempDir()
+	return func(username, password string, args ...string) []byte {
+		t.Helper()
+		cmd := exec.CommandContext(t.Context(), binary, append([]string{"--cacert", cert, "-o", "rest.connections=2", "--json"}, args...)...)
+		cmd.Env = []string{
+			"RESTIC_REPOSITORY=rest:" + f.url(), "RESTIC_REST_USERNAME=" + username,
+			"RESTIC_REST_PASSWORD=" + password, "RESTIC_PASSWORD=fixture-repository-password", "HOME=" + home, "TZ=UTC",
+		}
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("restic %s: %v: %s", args[0], err, strings.ReplaceAll(string(out), password, "[redacted]"))
+		}
+		return out
+	}
+}
+
+func fixtureResticPaths(t *testing.T, f storageFixture) (binary, cert string) {
+	t.Helper()
+	binary = os.Getenv("WATCHET_TEST_RESTIC")
 	if binary == "" {
 		binary = filepath.Join("..", "..", "..", ".cache", "restic", agentdist.ResticVersion, "restic")
 	}
@@ -425,24 +444,11 @@ func fixtureRestic(t *testing.T, f storageFixture) func(string, string, ...strin
 		t.Fatal(err)
 	}
 	_ = res.Body.Close()
-	cert := filepath.Join(t.TempDir(), "fixture.pem")
+	cert = filepath.Join(t.TempDir(), "fixture.pem")
 	if err := os.WriteFile(cert, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: res.TLS.PeerCertificates[0].Raw}), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	home := t.TempDir()
-	return func(username, password string, args ...string) []byte {
-		t.Helper()
-		cmd := exec.CommandContext(t.Context(), binary, append([]string{"--cacert", cert, "-o", "rest.connections=2", "--json"}, args...)...)
-		cmd.Env = []string{
-			"RESTIC_REPOSITORY=rest:" + f.url(), "RESTIC_REST_USERNAME=" + username,
-			"RESTIC_REST_PASSWORD=" + password, "RESTIC_PASSWORD=fixture-repository-password", "HOME=" + home, "TZ=UTC",
-		}
-		out, err := cmd.CombinedOutput()
-		if err != nil {
-			t.Fatalf("restic %s: %v: %s", args[0], err, strings.ReplaceAll(string(out), password, "[redacted]"))
-		}
-		return out
-	}
+	return binary, cert
 }
 
 func TestS5_RST_2_S5_RST_5_RealRestic(t *testing.T) {

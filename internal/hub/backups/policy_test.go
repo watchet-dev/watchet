@@ -76,9 +76,10 @@ func (s *backupAlertSpy) count(kind string) int {
 
 type policyModule struct {
 	storageModule
-	app  *app.App
-	spy  *backupAlertSpy
-	free *atomic.Int64
+	app         *app.App
+	spy         *backupAlertSpy
+	free        *atomic.Int64
+	minKeepDays int
 }
 
 func (m *policyModule) Register(a *app.App, r *httpx.Router) error {
@@ -90,8 +91,12 @@ func (m *policyModule) Register(a *app.App, r *httpx.Router) error {
 	if m.spy != nil {
 		opener = m.spy
 	}
+	days := m.minKeepDays
+	if days == 0 {
+		days = 14
+	}
 	return m.storage.RegisterPolicy(backups.PolicyConfig{
-		MinKeepDays: 14, MinFreeGB: 5,
+		MinKeepDays: days, MinFreeGB: 5,
 		Space: func(string) (int64, int64, error) { return m.free.Load(), 100 << 30, nil },
 	}, a.Alerting, a.Jobs, a.SelfBackup, opener)
 }

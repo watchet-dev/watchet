@@ -16,6 +16,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/app"
 	"github.com/watchet-dev/watchet/internal/hub/apptest"
 	"github.com/watchet-dev/watchet/internal/hub/backups"
+	backupapi "github.com/watchet-dev/watchet/internal/hub/backups/api"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/gateway/gatewaytest"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
@@ -32,12 +33,22 @@ func (m *housekeepingModule) Register(a *app.App, r *httpx.Router) error {
 	if err := m.service.RegisterRepositoryLifecycle(a.Servers, a.Maintenance); err != nil {
 		return err
 	}
-	return m.service.RegisterHousekeeping(a.Maintenance, a.Jobs, 7)
+	if err := m.service.RegisterHousekeeping(a.Maintenance, a.Jobs, 7); err != nil {
+		return err
+	}
+	routes := backupapi.Routes{DB: a.DB, Access: a.Access, Backups: m.service, TrashDays: 7}
+	return routes.Register(r, a.Clock)
 }
 
 func housekeepingFixture(t *testing.T, withSpy bool) (storageFixture, *housekeepingModule, string) {
 	t.Helper()
+	return housekeepingFixtureWithFloor(t, withSpy, 14)
+}
+
+func housekeepingFixtureWithFloor(t *testing.T, withSpy bool, minKeepDays int) (storageFixture, *housekeepingModule, string) {
+	t.Helper()
 	m := &housekeepingModule{}
+	m.minKeepDays = minKeepDays
 	m.dir = t.TempDir()
 	m.free = &atomic.Int64{}
 	m.free.Store(50 << 30)
