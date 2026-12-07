@@ -14,7 +14,7 @@
 	bind:ref
 	data-slot="select-scroll-up-button"
 	class={cn(
-		"z-10 flex cursor-default items-center justify-center bg-popover py-1 [&_svg:not([class*='size-'])]:size-4",
+		"z-10 flex cursor-default items-center justify-center py-1 text-text-tertiary [&_svg:not([class*='size-'])]:size-4",
 		className
 	)}
 	{...restProps}

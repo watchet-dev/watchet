@@ -1,6 +1,7 @@
 export default {
 	'common.save': 'Сохранить',
 	'common.cancel': 'Отмена',
+	'common.close': 'Закрыть',
 	'common.delete': 'Удалить',
 	'common.edit': 'Изменить',
 	'common.retry': 'Повторить',

@@ -14,7 +14,7 @@
 	bind:this={ref}
 	data-slot="dropdown-menu-shortcut"
 	class={cn(
-		'ml-auto text-xs tracking-widest text-muted-foreground group-focus/dropdown-menu-item:text-accent-foreground',
+		'ml-auto inline-flex h-[18px] items-center rounded-xs border border-border-default bg-surface-raised px-1 font-mono text-[11px] text-text-tertiary',
 		className
 	)}
 	{...restProps}

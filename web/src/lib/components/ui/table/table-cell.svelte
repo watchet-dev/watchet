@@ -13,7 +13,10 @@
 <td
 	bind:this={ref}
 	data-slot="table-cell"
-	class={cn('p-2 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0', className)}
+	class={cn(
+		'h-11 px-3.5 align-middle whitespace-nowrap tabular-nums first:pl-5 last:pr-5',
+		className
+	)}
 	{...restProps}
 >
 	{@render children?.()}

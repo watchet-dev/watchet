@@ -13,7 +13,7 @@
 <div
 	bind:this={ref}
 	data-slot="sheet-header"
-	class={cn('flex flex-col gap-0.5 p-4', className)}
+	class={cn('flex flex-col gap-1 px-6 pt-5 pr-14 pb-4', className)}
 	{...restProps}
 >
 	{@render children?.()}

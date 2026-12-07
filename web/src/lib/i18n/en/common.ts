@@ -2,6 +2,7 @@
 export default {
 	'common.save': 'Save',
 	'common.cancel': 'Cancel',
+	'common.close': 'Close',
 	'common.delete': 'Delete',
 	'common.edit': 'Edit',
 	'common.retry': 'Retry',

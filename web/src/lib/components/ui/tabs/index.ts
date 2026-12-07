@@ -1,13 +1,15 @@
 import Content from './tabs-content.svelte';
 import Trigger from './tabs-trigger.svelte';
 import Root from './tabs.svelte';
-import List, { tabsListVariants, type TabsListVariant } from './tabs-list.svelte';
+import List from './tabs-list.svelte';
+import { tabClass, tabsListVariants, type TabsListVariant } from './variants.js';
 
 export {
 	Root,
 	Content,
 	List,
 	Trigger,
+	tabClass,
 	tabsListVariants,
 	type TabsListVariant,
 	//
