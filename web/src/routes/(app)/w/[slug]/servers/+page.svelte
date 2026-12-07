@@ -1,5 +1,8 @@
 <script lang="ts">
-	// Placeholder: Servers
+	import { page } from '$app/state';
+	import ServersList from '#lib/components/servers/ServersList.svelte';
+
+	const slug = $derived(page.params.slug ?? '');
 </script>
 
-<h1 class="text-xl font-semibold">Servers</h1>
+{#key slug}<ServersList {slug} />{/key}

@@ -1,0 +1,65 @@
+<script lang="ts">
+	// Disks: bar, used/total, growth per day from the 7-day slope, a 7-day sparkline (stage-3 §7).
+	import { api, ws } from '#lib/api/http.js';
+	import { poll } from '#lib/api/poll.svelte.js';
+	import type { DiskSeries, LatestDisk } from '#lib/api/types/servers.js';
+	import { t, tn } from '#lib/i18n/index.svelte.js';
+	import Sparkline from './Sparkline.svelte';
+	import { bytes, pct } from './format.js';
+	import { daysToFull, growthPerDay, over, RANGE_MS } from './metrics.js';
+
+	type Props = { slug: string; id: string; disks: LatestDisk[]; limit: number | null };
+	let { slug, id, disks, limit }: Props = $props();
+
+	const hist = poll((signal) => {
+		const to = Date.now();
+		return api.get<DiskSeries>(ws(slug, `/servers/${id}/metrics/disks`), {
+			query: { from: to - RANGE_MS['7d'], to, res: '1h' },
+			signal
+		});
+	}, 300_000);
+	$effect(() => hist.start());
+
+	const rows = $derived(
+		disks.map((d) => {
+			const h = hist.data?.mounts[d.mount];
+			const perDay = h && hist.data ? growthPerDay(hist.data.ts_ms, h.used) : null;
+			return { d, perDay, full: daysToFull(d.avail, perDay), spark: h?.pct ?? [] };
+		})
+	);
+</script>
+
+{#if disks.length === 0}
+	<p class="py-6 text-center text-[13px] text-text-tertiary">{t('servers.disks.none')}</p>
+{:else}
+	<ul class="space-y-5">
+		{#each rows as { d, perDay, full, spark } (d.mount)}
+			{@const warn = over(d.pct, limit)}
+			<li>
+				<div class="flex items-baseline gap-2 text-[13px]">
+					<span class="truncate font-mono font-medium" title={d.mount}>{d.mount}</span>
+					<span class="text-text-tertiary tabular-nums">{bytes(d.used)} / {bytes(d.total)}</span>
+					<span class="ml-auto tabular-nums {warn ? 'text-warning' : ''}">{pct(d.pct)}</span>
+				</div>
+				<div class="mt-1.5 h-1 overflow-hidden rounded-full bg-track">
+					<div
+						class="h-full rounded-full {warn ? 'bg-warning' : 'bg-chart-1'}"
+						style:width="{Math.min(100, d.pct)}%"
+					></div>
+				</div>
+				<div class="mt-1.5 flex items-center justify-between gap-3 text-xs text-text-tertiary">
+					<span class={full != null && full < 14 ? 'text-warning' : ''}>
+						{#if perDay != null}
+							{t('servers.disks.per_day', { v: `${perDay >= 0 ? '+' : ''}${bytes(perDay)}` })}
+							{#if full != null}· {tn('servers.disks.full_in', full)}{/if}
+						{:else}
+							{t('servers.disks.free', { v: bytes(d.avail) })}
+						{/if}
+						{#if d.inodes_pct != null}· {t('servers.disks.inodes', { v: pct(d.inodes_pct) })}{/if}
+					</span>
+					<Sparkline values={spark} max={100} width={96} height={20} />
+				</div>
+			</li>
+		{/each}
+	</ul>
+{/if}

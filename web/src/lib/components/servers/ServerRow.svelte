@@ -1,0 +1,89 @@
+<script lang="ts">
+	import type { LiveItem, Server, ServerAlertKind } from '#lib/api/types/servers.js';
+	import { ws } from '#lib/api/http.js';
+	import { t } from '#lib/i18n/index.svelte.js';
+	import Badge from './Badge.svelte';
+	import Meter from './Meter.svelte';
+	import Sparkline from './Sparkline.svelte';
+	import StatusDot from './StatusDot.svelte';
+	import { ago, clock, duration, num, stamp } from './format.js';
+	import { attentionReasons, limit, over, type Effective } from './metrics.js';
+	import { rowGrid } from './ui.js';
+
+	type Props = {
+		server: Server;
+		live: LiveItem | undefined;
+		spark: (number | null)[];
+		eff: Record<ServerAlertKind, Effective> | null;
+		slug: string;
+	};
+	let { server, live, spark, eff, slug }: Props = $props();
+
+	const status = $derived(live?.status ?? server.status);
+	const reasons = $derived(attentionReasons(live, eff, t));
+	const since = $derived(live?.last_sample_ms ?? server.last_sample_ms ?? server.last_seen_ms);
+	const tone = $derived(
+		status === 'offline'
+			? 'danger'
+			: status === 'pending'
+				? 'neutral'
+				: reasons.length
+					? 'warning'
+					: 'success'
+	);
+	const edge = $derived(
+		tone === 'danger'
+			? 'border-l-danger'
+			: tone === 'warning'
+				? 'border-l-warning'
+				: 'border-l-transparent'
+	);
+	const meta = $derived(
+		[server.host_info?.hostname, server.host_info?.os].filter(Boolean).join(' · ')
+	);
+</script>
+
+<a
+	href={ws(slug, `/servers/${server.id}`)}
+	class="grid {rowGrid} min-h-[68px] items-center border-t border-l-2 border-t-border-subtle px-4 py-2.5 hover:bg-fill-hover {edge}"
+>
+	<StatusDot {tone} pulse={tone === 'danger'} />
+	<div class="min-w-0">
+		<div class="truncate text-sm font-semibold">{server.name}</div>
+		{#if meta}<div class="truncate font-mono text-xs text-text-tertiary">{meta}</div>{/if}
+		{#if status === 'offline' && since}
+			<div class="text-xs text-danger" title={stamp(since)}>
+				{t('servers.no_data_since', { time: clock(since) })}
+			</div>
+		{:else if reasons.length}
+			<div class="truncate text-xs text-warning">{reasons.join(', ')}</div>
+		{/if}
+	</div>
+	{#if status === 'online' && live}
+		<Meter value={live.cpu} warn={over(live.cpu, limit(eff, 'cpu'))} />
+		<Meter value={live.mem_pct} warn={over(live.mem_pct, limit(eff, 'mem'))} />
+		<Meter value={live.disk_max_pct} warn={over(live.disk_max_pct, limit(eff, 'disk'))} />
+		<span class="text-right text-sm tabular-nums">{num(live.load1, 2)}</span>
+		<Sparkline values={spark} max={100} />
+		<span class="text-right text-sm text-text-tertiary tabular-nums">
+			{duration(live.uptime_s, 1)}
+		</span>
+	{:else}
+		<span class="col-span-6 text-[13px] text-text-tertiary">
+			{#if status === 'offline'}
+				{since ? t('servers.offline_since', { time: ago(since) }) : t('servers.status.offline')}
+			{:else if status === 'online'}
+				{t('servers.waiting_sample')}
+			{:else}
+				{t('servers.waiting_agent')}
+			{/if}
+		</span>
+	{/if}
+	<span class="flex justify-end text-sm text-text-tertiary tabular-nums">
+		{#if server.outdated}
+			<Badge tone="info" title={server.agent_version}>{t('servers.outdated')}</Badge>
+		{:else}
+			{server.agent_version || '—'}
+		{/if}
+	</span>
+</a>

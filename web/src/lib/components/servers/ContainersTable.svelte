@@ -1,0 +1,55 @@
+<script lang="ts">
+	// Containers from the last sample and the stored list (stage-3 §7); history is (later).
+	import type { Container, DockerState } from '#lib/api/types/servers.js';
+	import { t } from '#lib/i18n/index.svelte.js';
+	import StatusDot from './StatusDot.svelte';
+	import { ago, bytes, num, stamp } from './format.js';
+
+	type Props = { docker: DockerState | null; containers: Container[]; compact?: boolean };
+	let { docker, containers, compact = false }: Props = $props();
+</script>
+
+{#if docker?.state === 'unavailable'}
+	<p class="mb-3 rounded-md border border-warning-edge bg-warning-tint px-3 py-2 text-[13px]">
+		{t('servers.docker.unavailable')}{#if docker.error}: <span class="font-mono text-xs">
+				{docker.error}
+			</span>{/if}
+	</p>
+{/if}
+{#if docker?.truncated}
+	<p class="mb-3 text-xs text-text-tertiary">{t('servers.docker.truncated')}</p>
+{/if}
+{#if containers.length === 0}
+	<p class="py-6 text-center text-[13px] text-text-tertiary">{t('servers.containers.none')}</p>
+{:else}
+	<ul class="divide-y divide-border-subtle">
+		{#each containers as c (c.name)}
+			{@const running = c.state === 'running'}
+			<li class="flex items-center gap-3 py-2.5">
+				<StatusDot tone={running ? 'success' : c.down_since_ms ? 'warning' : 'neutral'} />
+				<div class="min-w-0 flex-1">
+					<div class="flex items-baseline gap-2">
+						<span class="truncate text-[13px] font-semibold">{c.name}</span>
+						<span class="truncate font-mono text-xs text-text-tertiary">{c.image}</span>
+					</div>
+					{#if !running}
+						<div class="text-xs {c.down_since_ms ? 'text-warning' : 'text-text-tertiary'}">
+							{c.state}{#if c.down_since_ms}
+								<span title={stamp(c.down_since_ms)}>
+									· {t('servers.containers.down_since', { time: ago(c.down_since_ms) })}
+								</span>{/if}
+						</div>
+					{/if}
+				</div>
+				<div class="text-right font-mono text-xs leading-5 tabular-nums">
+					<div>{c.cpu == null ? '—' : `${num(c.cpu, 1)}%`}</div>
+					<div class="text-text-secondary">
+						{bytes(c.mem_used)}{#if !compact && c.mem_limit}<span class="text-text-tertiary">
+								/ {bytes(c.mem_limit)}
+							</span>{/if}
+					</div>
+				</div>
+			</li>
+		{/each}
+	</ul>
+{/if}

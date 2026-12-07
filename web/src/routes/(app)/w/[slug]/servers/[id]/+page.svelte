@@ -1,5 +1,9 @@
 <script lang="ts">
-	// Placeholder: Server
+	import { page } from '$app/state';
+	import ServerPage from '#lib/components/servers/ServerPage.svelte';
+
+	const slug = $derived(page.params.slug ?? '');
+	const id = $derived(page.params.id ?? '');
 </script>
 
-<h1 class="text-xl font-semibold">Server</h1>
+{#key `${slug}/${id}`}<ServerPage {slug} {id} />{/key}
