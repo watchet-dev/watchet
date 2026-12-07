@@ -111,6 +111,10 @@ func PrepareDump(source Source, self, tempDir string) (DumpPlan, error) {
 			fields[i] = pgPassEscaper.Replace(fields[i])
 		}
 		contents = strings.Join(fields, ":") + "\n"
+		if source.Host == "" {
+			// libpq looks up its default socket directory as "localhost".
+			contents += "localhost:" + strings.Join(fields[1:], ":") + "\n"
+		}
 		plan.Temp, err = createTemp(tempDir, contents)
 		plan.Env = []string{"PGPASSFILE=" + plan.Temp}
 	case "mysql":

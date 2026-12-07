@@ -124,3 +124,27 @@ esac
 		t.Fatal("accepted a corrupt SQLite dump")
 	}
 }
+
+// libpq matches a connection through its default socket directory against the
+// pgpass host "localhost", and any other directory against its path.
+func TestS5_DMP_1_PostgresSocketPasswordFileMatchesLocalhost(t *testing.T) {
+	dir := t.TempDir()
+	passwordFile := filepath.Join(dir, "fixture.pw")
+	if err := os.WriteFile(passwordFile, []byte("secret\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	source := Source{Type: "postgres", Socket: "/var/run/postgresql", Port: 5432, User: "backup", Database: "db", PasswordFile: passwordFile}
+	plan, err := PrepareDump(source, "/usr/bin/watchet-agent", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer plan.Cleanup()
+	contents, err := os.ReadFile(plan.Temp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "/var/run/postgresql:5432:db:backup:secret\nlocalhost:5432:db:backup:secret\n"
+	if string(contents) != want {
+		t.Fatalf("pgpass lines: %q", contents)
+	}
+}

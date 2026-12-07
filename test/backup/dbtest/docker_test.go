@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -51,7 +52,12 @@ func (f databaseFixture) docker(input []byte, env []string, args ...string) []by
 	f.t.Helper()
 	out, err := f.command(input, env, args...)
 	if err != nil {
-		f.t.Fatalf("disposable fixture: docker %s failed: %v", args[0], err)
+		var stderr []byte
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			stderr = exit.Stderr
+		}
+		f.t.Fatalf("disposable fixture: docker %s failed: %v\nstdout: %s\nstderr: %s", strings.Join(args, " "), err, out, stderr)
 	}
 	return out
 }

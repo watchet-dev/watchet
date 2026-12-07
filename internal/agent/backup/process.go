@@ -57,11 +57,8 @@ func startProcess(command LocalCommand, group bool) (childProcess, error) {
 	if err != nil {
 		return childProcess{}, err
 	}
+	// Keep the symlink: Debian's pg_wrapper picks the client by its invoked name.
 	path, err = filepath.Abs(path)
-	if err != nil {
-		return childProcess{}, err
-	}
-	path, err = filepath.EvalSymlinks(path)
 	if err != nil {
 		return childProcess{}, err
 	}

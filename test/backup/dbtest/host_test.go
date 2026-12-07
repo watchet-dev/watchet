@@ -40,7 +40,8 @@ service mariadb start`)
 		pg("fixture", seed+" ALTER TABLE example ENABLE ROW LEVEL SECURITY;")
 		f.docker([]byte(seed), nil, "exec", "-i", container, "sqlite3", sqlite)
 	} else {
-		f.docker(nil, nil, "exec", container, "service", "mysql", "start")
+		// systemd recreates the socket directory with RuntimeDirectoryMode=755; the image keeps 0700.
+		f.docker(nil, nil, "exec", container, "sh", "-ec", "chmod 0755 /var/run/mysqld; service mysql start")
 	}
 	k := databaseKind{cli: mysql}
 	k.seed(f, container)
@@ -51,6 +52,7 @@ service mariadb start`)
 	backupstest.Write(t, pw, "host-style-fixture-repository-password\n", 0o640)
 	f.docker(nil, nil, "exec", container, "sh", "-ec", `
 groupadd --system watchet-agent
+useradd --system --gid watchet-agent --no-create-home --shell /usr/sbin/nologin watchet-agent
 install -d -m 0750 -g watchet-agent /etc/watchet-agent /etc/watchet-agent/secrets
 install -d -m 0700 /var/tmp/watchet-fixture-state /var/tmp/watchet-fixture-cache`)
 	for src, dst := range map[string]string{
