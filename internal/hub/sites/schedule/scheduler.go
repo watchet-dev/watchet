@@ -68,6 +68,7 @@ type task struct {
 	trigger        Trigger
 	plan           *planning
 	at             time.Time
+	asap           bool
 	token          any
 	waiters        []chan result
 	draft          func(context.Context)
@@ -282,7 +283,8 @@ func (s *Scheduler) loop(ctx context.Context) {
 func (s *Scheduler) worker(ctx context.Context) {
 	for t := range s.jobs {
 		now := s.clock.Now()
-		if t.trigger == Scheduled && t.plan != nil {
+		// An immediate first run waits in the queue behind other new work; it has no cadence to drift from.
+		if t.trigger == Scheduled && t.plan != nil && !t.asap {
 			s.drift.add(now, now.Sub(t.at))
 		}
 		accepted := make(chan struct{})

@@ -78,6 +78,19 @@ func TestS3_8_S3_MNT_6_S4_7_CombinedProfile(t *testing.T) {
 	}
 	measureStart, end := phaseStart.Add(10*time.Minute), phaseStart.Add(time.Hour)
 	t.Logf("phase %s starts at %s UTC, measured window ends at %s UTC", *combinedPhase, phaseStart.Format(time.RFC3339), end.Format(time.RFC3339))
+	// Monitors exist before the phase: the 10-minute drift window of the first measured sample must not reach
+	// back to their creation burst (owner decision for S2-2, 2026-12-05).
+	url := strings.Replace(plain.URL, "127.0.0.1", "example.com", 1)
+	for i, group := range groups {
+		for j := range 20 {
+			h.Do(admin, http.MethodPost, group.base+"/sites", map[string]any{
+				"name": fmt.Sprintf("Site %02d", j+1), "url": fmt.Sprintf("%s/%d/%d", url, i, j), "interval_s": siteEvery,
+			}).Want(t, 201, "")
+		}
+	}
+	if !maximum {
+		createProfileSSL(t, h, admin, groups, ports)
+	}
 	sleepUntil(t, phaseStart)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -100,17 +113,6 @@ func TestS3_8_S3_MNT_6_S4_7_CombinedProfile(t *testing.T) {
 	active := startLoad(ctx, agents, func(i int) hostmetricstest.Load { return plans[i] })
 	ingestLoad := startErrorLoad(ctx, ingestClients, ingestFixtures, errorEvery)
 	defer func() { finishLoad(t, cancel, active) }()
-	url := strings.Replace(plain.URL, "127.0.0.1", "example.com", 1)
-	for i, group := range groups {
-		for j := range 20 {
-			h.Do(admin, http.MethodPost, group.base+"/sites", map[string]any{
-				"name": fmt.Sprintf("Site %02d", j+1), "url": fmt.Sprintf("%s/%d/%d", url, i, j), "interval_s": siteEvery,
-			}).Want(t, 201, "")
-		}
-	}
-	if !maximum {
-		createProfileSSL(t, h, admin, groups, ports)
-	}
 	sleepUntil(t, measureStart)
 	metrics := combinedMeasurements{start: measureStart, end: end}
 	restartAt := phaseStart.Add(30 * time.Minute)

@@ -10,6 +10,7 @@ type planning struct {
 	at      time.Time
 	index   int
 	oneOff  bool
+	asap    bool
 	trigger Trigger
 	token   any
 }
@@ -77,7 +78,7 @@ func (q *runQueue) upsert(it Item) {
 	case !at.After(now):
 		at = now.Add(time.Duration(q.s.rnd(int64(min(it.Interval, 30*time.Second)))))
 	}
-	p := &planning{item: it, at: at}
+	p := &planning{item: it, at: at, asap: it.Immediate}
 	q.plans[it.Key] = p
 	heap.Push(&q.heap, p)
 }
@@ -135,7 +136,8 @@ func (q *runQueue) promote(now time.Time) {
 	}
 	for len(q.heap) > 0 && !q.heap[0].at.After(now) {
 		p := heap.Pop(&q.heap).(*planning)
-		key := p.item.Key
+		key, asap := p.item.Key, p.asap
+		p.asap = false
 		if p.oneOff {
 			delete(q.extras, key)
 		}
@@ -143,7 +145,7 @@ func (q *runQueue) promote(now time.Time) {
 			q.planNext(p, now)
 			continue
 		}
-		t := &task{key: key, trigger: p.trigger, plan: p, at: p.at, token: p.token}
+		t := &task{key: key, trigger: p.trigger, plan: p, at: p.at, token: p.token, asap: asap}
 		q.keyed[key], q.ready = t, append(q.ready, t)
 	}
 }
