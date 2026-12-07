@@ -38,8 +38,22 @@ type childProcess struct {
 	group   bool
 }
 
-func startProcess(argv []string, search string, env []string, out, stderr io.Writer, group bool) (childProcess, error) {
-	path, err := toolPath(argv[0], search)
+// LocalCommand invokes a database tool without a shell. Setup can drop to the
+// database owner or the agent user and deliver SQL on stdin.
+type LocalCommand struct {
+	Argv, Env      []string
+	Search         string
+	User           *syscall.Credential
+	Stdin          io.Reader
+	Stdout, Stderr io.Writer
+}
+
+func (command LocalCommand) Run(ctx context.Context) (int, error) {
+	return command.run(ctx, true)
+}
+
+func startProcess(command LocalCommand, group bool) (childProcess, error) {
+	path, err := toolPath(command.Argv[0], command.Search)
 	if err != nil {
 		return childProcess{}, err
 	}
@@ -62,21 +76,44 @@ func startProcess(argv []string, search string, env []string, out, stderr io.Wri
 		return childProcess{}, err
 	}
 	defer errWrite.Close()
-	p, err := os.StartProcess(path, argv, &os.ProcAttr{
-		Env: env, Files: []*os.File{nil, outWrite, errWrite}, Sys: &syscall.SysProcAttr{Setpgid: group},
+	var input, writeInput *os.File
+	if command.Stdin != nil {
+		input, writeInput, err = os.Pipe()
+		if err != nil {
+			_ = outRead.Close()
+			_ = errRead.Close()
+			return childProcess{}, err
+		}
+		defer input.Close()
+	}
+	p, err := os.StartProcess(path, command.Argv, &os.ProcAttr{
+		Env: command.Env, Files: []*os.File{input, outWrite, errWrite},
+		Sys: &syscall.SysProcAttr{Setpgid: group, Credential: command.User},
 	})
 	if err != nil {
 		_ = outRead.Close()
 		_ = errRead.Close()
+		if writeInput != nil {
+			_ = writeInput.Close()
+		}
 		return childProcess{}, err
 	}
 	child := childProcess{process: p, group: group}
-	child.output = child.drain(outRead, out)
-	child.stderr = child.drain(errRead, stderr)
+	child.output = child.drain(outRead, command.Stdout)
+	child.stderr = child.drain(errRead, command.Stderr)
+	if writeInput != nil {
+		go func() {
+			defer writeInput.Close()
+			_, _ = io.Copy(writeInput, command.Stdin)
+		}()
+	}
 	return child, nil
 }
 
 func (p childProcess) drain(src *os.File, dst io.Writer) <-chan error {
+	if dst == nil {
+		dst = io.Discard
+	}
 	done := make(chan error, 1)
 	go func() {
 		defer src.Close()
@@ -106,10 +143,14 @@ func (p childProcess) wait() (int, error) {
 }
 
 func runProcess(ctx context.Context, argv []string, search string, env []string, stdout, stderr io.Writer, group bool) (int, error) {
+	return LocalCommand{Argv: argv, Search: search, Env: env, Stdout: stdout, Stderr: stderr}.run(ctx, group)
+}
+
+func (command LocalCommand) run(ctx context.Context, group bool) (int, error) {
 	if err := ctx.Err(); err != nil {
 		return -1, err
 	}
-	child, err := startProcess(argv, search, env, stdout, stderr, group)
+	child, err := startProcess(command, group)
 	if err != nil {
 		return -1, err
 	}

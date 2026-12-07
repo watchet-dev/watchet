@@ -89,19 +89,7 @@ func (e *Engine) apply(data json.RawMessage) error {
 		return errors.New("invalid backup configuration")
 	}
 	server := e.options.ServerID()
-	hub, err := url.Parse(e.options.HubSocket)
-	if err != nil {
-		return errors.New("invalid hub URL")
-	}
-	scheme := "https"
-	if hub.Scheme == "ws" {
-		scheme = "http"
-	}
-	repo, err := url.Parse(config.URL)
-	if err != nil || !idPattern.MatchString(server) || repo.Scheme != scheme || !strings.EqualFold(repo.Hostname(), hub.Hostname()) ||
-		originPort(repo, scheme) != originPort(hub, scheme) ||
-		repo.User != nil || repo.RawQuery != "" || repo.ForceQuery || strings.Contains(config.URL, "#") ||
-		repo.EscapedPath() != "/api/watchet/restic/"+server+"/" {
+	if !ValidRepositoryURL(e.options.HubSocket, server, config.URL) {
 		return errors.New("invalid backup repository URL")
 	}
 	e.repoMu.Lock()
@@ -109,6 +97,22 @@ func (e *Engine) apply(data json.RawMessage) error {
 	e.repoMu.Unlock()
 	e.configOnce.Do(func() { close(e.configured) })
 	return nil
+}
+
+// ValidRepositoryURL verifies the authenticated server's repository origin and path.
+func ValidRepositoryURL(hubURL, server, repository string) bool {
+	hub, hubErr := url.Parse(hubURL)
+	repo, repoErr := url.Parse(repository)
+	if hubErr != nil || repoErr != nil || !idPattern.MatchString(server) || hub.Hostname() == "" {
+		return false
+	}
+	scheme := "https"
+	if hub.Scheme == "ws" || hub.Scheme == "http" {
+		scheme = "http"
+	}
+	return repo.Scheme == scheme && strings.EqualFold(repo.Hostname(), hub.Hostname()) &&
+		originPort(repo, scheme) == originPort(hub, scheme) && repo.User == nil && repo.RawQuery == "" && !repo.ForceQuery &&
+		!strings.Contains(repository, "#") && repo.EscapedPath() == "/api/watchet/restic/"+server+"/"
 }
 
 func originPort(origin *url.URL, scheme string) string {
@@ -224,6 +228,13 @@ func (e *Engine) environment() []string {
 	return append(e.baseEnvironment(), "RESTIC_REPOSITORY=rest:"+e.repoURL, "RESTIC_REST_USERNAME="+e.server,
 		"RESTIC_REST_PASSWORD="+e.options.AgentToken, "RESTIC_PASSWORD_FILE="+e.repositoryPasswordFile(),
 		"RESTIC_CACHE_DIR="+filepath.Join(e.options.Cache, "restic"))
+}
+
+// SetupRepositoryCommand prepares the same isolated restic invocation used by the module.
+func SetupRepositoryCommand(options Options, server, repository string, args ...string) LocalCommand {
+	e := New(options)
+	e.server, e.repoURL = server, repository
+	return LocalCommand{Argv: e.resticArgs(args...), Search: options.Search, Env: e.environment()}
 }
 
 func (e *Engine) resticArgs(args ...string) []string {

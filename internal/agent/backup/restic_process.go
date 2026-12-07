@@ -113,6 +113,13 @@ func (t *secretTail) String() string {
 	return cutString(redact.String(string(t.tail)), logTailSize)
 }
 
+// MaskOutput applies the backup log masker to local setup diagnostics.
+func MaskOutput(message string, secrets ...string) string {
+	log := newSecretTail(secrets...)
+	_, _ = log.Write([]byte(message))
+	return log.String()
+}
+
 type resticMessages struct {
 	storageRefused bool
 	framing        string
@@ -204,7 +211,9 @@ func (e *Engine) restic(ctx context.Context, env []string, log *secretTail, onBy
 		result.failure = "timeout"
 		return result
 	}
-	child, err := startProcess(e.resticArgs(args...), e.options.Search, env, &result.stdout, stderr, true)
+	child, err := startProcess(LocalCommand{
+		Argv: e.resticArgs(args...), Search: e.options.Search, Env: env, Stdout: &result.stdout, Stderr: stderr,
+	}, true)
 	if err != nil {
 		result.failure = "cannot start restic"
 		return result

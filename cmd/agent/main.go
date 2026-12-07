@@ -126,9 +126,11 @@ func execute(ctx context.Context, args []string, out, errOut io.Writer) int {
 			return backup.DumpCheck(ctx, args[1:], os.Getenv("PATH"), out, errOut)
 		case "docker-exec":
 			return backup.DockerExec(ctx, args[1:], backupDocker(), os.Getenv, out, errOut)
+		case "backup":
+			return backupSetup(ctx, args[1:], out)
 		}
 	}
-	fmt.Fprintln(errOut, "usage: watchet-agent run | enroll | uninstall | version | dump-check | docker-exec")
+	fmt.Fprintln(errOut, "usage: watchet-agent run | enroll | uninstall | version | backup setup | backup password | dump-check | docker-exec")
 	return 2
 }
 

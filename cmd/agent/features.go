@@ -24,6 +24,8 @@ func backupOptions() backup.Options {
 	return backup.Options{Restic: backup.DefaultRestic, Etc: backup.DefaultEtcDir, Cache: backup.DefaultCacheDir}
 }
 
+func setupTestMode() bool { return false }
+
 func metricsSources(c clock.Clock) (metrics.Source, metrics.DockerSource) {
 	root := os.DirFS("/")
 	return metrics.NewCollector(root, c, nil, nil), docker.New(root, "", c, nil)

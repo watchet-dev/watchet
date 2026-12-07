@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
 type DumpPlan struct {
@@ -25,12 +26,17 @@ func (p DumpPlan) Cleanup() {
 }
 
 func (p DumpPlan) PrepareSQLite(ctx context.Context, search string, env []string, stderr io.Writer) error {
-	if code, err := runProcess(ctx, p.Argv, search, env, io.Discard, stderr, true); err != nil || code != 0 {
+	return p.PrepareSQLiteAs(ctx, search, env, stderr, nil)
+}
+
+func (p DumpPlan) PrepareSQLiteAs(ctx context.Context, search string, env []string, stderr io.Writer, user *syscall.Credential) error {
+	command := LocalCommand{Argv: p.Argv, Search: search, Env: env, Stderr: stderr, User: user}
+	if code, err := command.Run(ctx); err != nil || code != 0 {
 		return fmt.Errorf("sqlite backup failed with code %d", code)
 	}
 	var output firstLine
-	check := []string{"sqlite3", p.Temp, "PRAGMA integrity_check"}
-	if code, err := runProcess(ctx, check, search, env, &output, stderr, true); err != nil || code != 0 {
+	command.Argv, command.Stdout = []string{"sqlite3", p.Temp, "PRAGMA integrity_check"}, &output
+	if code, err := command.Run(ctx); err != nil || code != 0 {
 		return fmt.Errorf("sqlite integrity check failed with code %d", code)
 	}
 	if strings.TrimSpace(output.String()) != "ok" {

@@ -67,6 +67,8 @@ func backupOptions() backup.Options {
 	return backup.Options{Restic: restic, Etc: etc, Cache: cache, Databases: os.Getenv("WATCHET_AGENT_DATABASES")}
 }
 
+func setupTestMode() bool { return os.Getenv("WATCHET_AGENT_ETC") != "" }
+
 func once(ctx context.Context, raw json.RawMessage, _ func(any)) (any, error) {
 	var args struct{ File string }
 	if json.Unmarshal(raw, &args) != nil || args.File == "" {
