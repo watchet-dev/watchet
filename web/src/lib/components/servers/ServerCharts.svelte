@@ -6,8 +6,9 @@
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { LatestSample, MetricField, Series } from '#lib/api/types/servers.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import ErrorState from '#lib/components/common/ErrorState.svelte';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import ChartPanel from './ChartPanel.svelte';
-	import ErrorCallout from './ErrorCallout.svelte';
 	import TimeChart from './TimeChart.svelte';
 	import { CHART } from './chart.js';
 	import { bytes, num, rate } from './format.js';
@@ -68,12 +69,10 @@
 </script>
 
 {#if metrics.error && !metrics.data}
-	<ErrorCallout error={metrics.error} onretry={metrics.refresh} />
+	<ErrorState error={metrics.error} onretry={metrics.refresh} />
 {:else if !metrics.data}
 	<div class="grid grid-cols-2 gap-4">
-		{#each [1, 2, 3, 4] as i (i)}<div
-				class="h-[280px] animate-pulse rounded-xl bg-fill-hover"
-			></div>{/each}
+		{#each [1, 2, 3, 4] as i (i)}<Skeleton class="h-[280px] rounded-xl" />{/each}
 	</div>
 {:else}
 	<div class="grid grid-cols-2 gap-4">

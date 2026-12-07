@@ -1,6 +1,8 @@
 <script lang="ts">
+	// A one-line command with a Copy button; the icon turns into a check for 2 s after copying.
 	import Copy from '@lucide/svelte/icons/copy';
 	import Check from '@lucide/svelte/icons/check';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	type Props = { value: string };
 	let { value }: Props = $props();
@@ -21,12 +23,13 @@
 	<code class="flex-1 font-mono text-xs leading-5 break-all text-text-primary select-all">
 		{value}
 	</code>
-	<button
-		class="inline-flex size-7 shrink-0 items-center justify-center rounded-sm text-text-secondary hover:bg-fill-hover hover:text-text-primary"
+	<Button
+		variant="ghost"
+		size="icon-sm"
 		onclick={handleCopy}
 		aria-label={t('servers.copy')}
 		title={copied ? t('servers.copied') : t('servers.copy')}
 	>
-		{#if copied}<Check class="size-4 text-success" />{:else}<Copy class="size-4" />{/if}
-	</button>
+		{#if copied}<Check class="text-success" />{:else}<Copy />{/if}
+	</Button>
 </div>

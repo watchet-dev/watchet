@@ -2,11 +2,12 @@
 	// The sites table in a card; sparklines share one y scale (docs/design/app.md "Sparkline").
 	import type { SiteItem, Sparklines } from '#lib/api/types/sites.js';
 	import type { SSLTarget } from '#lib/api/types/ssl.js';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import * as Table from '#lib/components/ui/table/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import SiteRow from './SiteRow.svelte';
 	import type { SiteAction } from './list.js';
 	import { sharedMax } from './chart.js';
-	import { card, th } from './ui.js';
 
 	type Props = {
 		sites: SiteItem[];
@@ -20,23 +21,23 @@
 	const max = $derived(sharedMax(spark));
 </script>
 
-<div class="{card} overflow-hidden">
-	<table class="w-full table-fixed border-collapse">
-		<thead>
-			<tr>
-				<th class="{th} w-12"><span class="sr-only">{t('sites.col.status')}</span></th>
-				<th class={th}>{t('sites.col.site')}</th>
-				<th class="{th} w-28 text-right">{t('sites.col.uptime')}</th>
-				<th class="{th} w-48 text-right">{t('sites.col.response')}</th>
-				<th class="{th} w-28 text-right">{t('sites.col.ssl')}</th>
-				<th class="{th} w-24 text-right">{t('sites.col.interval')}</th>
-				<th class="{th} w-28 text-right">{t('sites.col.checked')}</th>
-				{#if canWrite}<th class="{th} w-24">
+<Card.Root class="gap-0 py-0">
+	<Table.Root class="table-fixed">
+		<Table.Header>
+			<Table.Row>
+				<Table.Head class="w-12"><span class="sr-only">{t('sites.col.status')}</span></Table.Head>
+				<Table.Head>{t('sites.col.site')}</Table.Head>
+				<Table.Head class="w-28 text-right">{t('sites.col.uptime')}</Table.Head>
+				<Table.Head class="w-48 text-right">{t('sites.col.response')}</Table.Head>
+				<Table.Head class="w-28 text-right">{t('sites.col.ssl')}</Table.Head>
+				<Table.Head class="w-24 text-right">{t('sites.col.interval')}</Table.Head>
+				<Table.Head class="w-28 text-right">{t('sites.col.checked')}</Table.Head>
+				{#if canWrite}<Table.Head class="w-24">
 						<span class="sr-only">{t('sites.col.actions')}</span>
-					</th>{/if}
-			</tr>
-		</thead>
-		<tbody>
+					</Table.Head>{/if}
+			</Table.Row>
+		</Table.Header>
+		<Table.Body>
 			{#each sites as site (site.id)}
 				<SiteRow
 					{site}
@@ -48,6 +49,6 @@
 					onaction={(a: SiteAction) => onaction(a, site)}
 				/>
 			{/each}
-		</tbody>
-	</table>
-</div>
+		</Table.Body>
+	</Table.Root>
+</Card.Root>

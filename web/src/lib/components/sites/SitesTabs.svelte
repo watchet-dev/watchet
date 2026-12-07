@@ -1,6 +1,8 @@
 <script lang="ts">
-	// Tabs between the Sites list and SSL certificates (mockup L "Sites").
+	// Tabs between the Sites list and SSL certificates (mockup L "Sites"). They are links between
+	// two routes, so they stay plain navigation rather than ui Tabs (which switch panels in place).
 	import { ws } from '#lib/api/http.js';
+	import StatusDot from '#lib/components/common/StatusDot.svelte';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { cn } from '#lib/utils.js';
 
@@ -37,10 +39,6 @@
 	>
 		{t('sites.tab.ssl')}
 		{#if certs != null}<i class="font-mono text-[11px] text-text-muted not-italic">{certs}</i>{/if}
-		{#if warn}<span
-				role="img"
-				class="size-1.5 rounded-full bg-warning"
-				aria-label={t('sites.tab.ssl_warn')}
-			></span>{/if}
+		{#if warn}<StatusDot tone="warning" label={t('sites.tab.ssl_warn')} class="size-1.5" />{/if}
 	</a>
 </nav>

@@ -6,10 +6,10 @@
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import type { Site } from '#lib/api/types/sites.js';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import MuteMenu from './MuteMenu.svelte';
 	import type { SiteAction } from './list.js';
-	import { btn, iconBtn } from './ui.js';
 
 	type Props = {
 		site: Site;
@@ -20,43 +20,28 @@
 	let { site, busy, onaction, onmute }: Props = $props();
 </script>
 
-<button
-	type="button"
-	class={btn('secondary', 'lg')}
-	disabled={busy != null || site.paused}
-	onclick={() => onaction('check')}
->
-	<RefreshCw class="size-4 {busy === 'check' ? 'animate-spin' : ''}" />{t('sites.action.check_now')}
-</button>
+<Button variant="outline" disabled={busy != null || site.paused} onclick={() => onaction('check')}>
+	<RefreshCw class={busy === 'check' ? 'animate-spin' : ''} />{t('sites.action.check_now')}
+</Button>
 {#if site.paused}
-	<button
-		type="button"
-		class={btn('success', 'lg')}
-		disabled={busy != null}
-		onclick={() => onaction('resume')}
-	>
-		<Play class="size-4" />{t('sites.action.resume')}
-	</button>
+	<Button variant="outline" disabled={busy != null} onclick={() => onaction('resume')}>
+		<Play />{t('sites.action.resume')}
+	</Button>
 {:else}
-	<button
-		type="button"
-		class={btn('secondary', 'lg')}
-		disabled={busy != null}
-		onclick={() => onaction('pause')}
-	>
-		<Pause class="size-4" />{t('sites.action.pause')}
-	</button>
+	<Button variant="outline" disabled={busy != null} onclick={() => onaction('pause')}>
+		<Pause />{t('sites.action.pause')}
+	</Button>
 {/if}
 <MuteMenu mutedUntil={site.muted_until_ms} disabled={busy != null} {onmute} />
-<button type="button" class={btn('secondary', 'lg')} onclick={() => onaction('edit')}>
-	<Pencil class="size-4" />{t('common.edit')}
-</button>
-<button
-	type="button"
-	class={iconBtn('md', 'text-danger hover:text-danger')}
+<Button variant="outline" onclick={() => onaction('edit')}>
+	<Pencil />{t('common.edit')}
+</Button>
+<Button
+	variant="destructive"
+	size="icon"
 	title={t('common.delete')}
 	aria-label={t('common.delete')}
 	onclick={() => onaction('delete')}
 >
-	<Trash2 class="size-4" />
-</button>
+	<Trash2 />
+</Button>

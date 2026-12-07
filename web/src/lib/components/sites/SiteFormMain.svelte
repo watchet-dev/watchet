@@ -1,10 +1,13 @@
 <script lang="ts">
 	// Main fields of the add/edit site sheet: what to check and how often.
+	import type { KeywordMode, SiteMethod } from '#lib/api/types/sites.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import * as Select from '#lib/components/ui/select/index.js';
+	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import Field from './Field.svelte';
 	import { INTERVALS, type SiteForm } from './form.js';
 	import { interval } from './format.js';
-	import { input } from './ui.js';
 
 	type Props = { form: SiteForm; errors: Record<string, string> };
 	let { form = $bindable(), errors }: Props = $props();
@@ -13,12 +16,15 @@
 			? INTERVALS
 			: [...INTERVALS, form.interval_s].sort((a, b) => a - b)
 	);
+	const METHODS: SiteMethod[] = ['GET', 'HEAD', 'POST'];
+	const MODES: KeywordMode[] = ['contains', 'not_contains'];
 </script>
 
 <Field label={t('sites.form.url')} id="site-url" error={errors.url}>
-	<input
+	<Input
 		id="site-url"
-		class={input(!!errors.url, 'font-mono text-[13px]')}
+		class="font-mono"
+		aria-invalid={!!errors.url}
 		type="url"
 		placeholder="https://example.com/health"
 		autocomplete="off"
@@ -33,26 +39,46 @@
 	hint={t('sites.form.name_hint')}
 	error={errors.name}
 >
-	<input id="site-name" class={input(!!errors.name)} maxlength="80" bind:value={form.name} />
+	<Input id="site-name" aria-invalid={!!errors.name} maxlength={80} bind:value={form.name} />
 </Field>
 
 <div class="grid grid-cols-3 gap-3">
 	<Field label={t('sites.form.method')} id="site-method" error={errors.method}>
-		<select id="site-method" class={input(!!errors.method)} bind:value={form.method}>
-			<option value="GET">GET</option>
-			<option value="HEAD">HEAD</option>
-			<option value="POST">POST</option>
-		</select>
+		<Select.Root
+			type="single"
+			bind:value={
+				() => form.method,
+				(v) => {
+					const m = METHODS.find((x) => x === v);
+					if (m) form.method = m;
+				}
+			}
+		>
+			<Select.Trigger id="site-method" class="w-full" aria-invalid={!!errors.method}>
+				{form.method}
+			</Select.Trigger>
+			<Select.Content>
+				{#each METHODS as m (m)}<Select.Item value={m} label={m} />{/each}
+			</Select.Content>
+		</Select.Root>
 	</Field>
 	<Field label={t('sites.form.interval')} id="site-interval" error={errors.interval_s}>
-		<select id="site-interval" class={input(!!errors.interval_s)} bind:value={form.interval_s}>
-			{#each intervals as s (s)}<option value={s}>{interval(s)}</option>{/each}
-		</select>
+		<Select.Root
+			type="single"
+			bind:value={() => String(form.interval_s), (v) => (form.interval_s = Number(v))}
+		>
+			<Select.Trigger id="site-interval" class="w-full" aria-invalid={!!errors.interval_s}>
+				{interval(form.interval_s)}
+			</Select.Trigger>
+			<Select.Content>
+				{#each intervals as s (s)}<Select.Item value={String(s)} label={interval(s)} />{/each}
+			</Select.Content>
+		</Select.Root>
 	</Field>
 	<Field label={t('sites.form.timeout')} id="site-timeout" error={errors.timeout_ms}>
-		<input
+		<Input
 			id="site-timeout"
-			class={input(!!errors.timeout_ms)}
+			aria-invalid={!!errors.timeout_ms}
 			type="number"
 			min="1"
 			max="60"
@@ -68,9 +94,10 @@
 	hint={t('sites.form.expected_status_hint')}
 	error={errors.expected_status}
 >
-	<input
+	<Input
 		id="site-status"
-		class={input(!!errors.expected_status, 'font-mono text-[13px]')}
+		class="font-mono"
+		aria-invalid={!!errors.expected_status}
 		bind:value={form.expected_status}
 	/>
 </Field>
@@ -78,29 +105,44 @@
 {#if form.method !== 'HEAD'}
 	<div class="grid grid-cols-[1fr_160px] gap-3">
 		<Field label={t('sites.form.keyword')} id="site-keyword" optional error={errors.keyword}>
-			<input
+			<Input
 				id="site-keyword"
-				class={input(!!errors.keyword)}
-				maxlength="200"
+				aria-invalid={!!errors.keyword}
+				maxlength={200}
 				placeholder={t('sites.form.keyword_placeholder')}
 				bind:value={form.keyword}
 			/>
 		</Field>
 		<Field label={t('sites.form.keyword_mode')} id="site-kwmode" error={errors.keyword_mode}>
-			<select id="site-kwmode" class={input(!!errors.keyword_mode)} bind:value={form.keyword_mode}>
-				<option value="contains">{t('sites.form.contains')}</option>
-				<option value="not_contains">{t('sites.form.not_contains')}</option>
-			</select>
+			<Select.Root
+				type="single"
+				bind:value={
+					() => form.keyword_mode,
+					(v) => {
+						const m = MODES.find((x) => x === v);
+						if (m) form.keyword_mode = m;
+					}
+				}
+			>
+				<Select.Trigger id="site-kwmode" class="w-full" aria-invalid={!!errors.keyword_mode}>
+					{t(`sites.form.${form.keyword_mode}`)}
+				</Select.Trigger>
+				<Select.Content>
+					{#each MODES as m (m)}<Select.Item value={m} label={t(`sites.form.${m}`)} />{/each}
+				</Select.Content>
+			</Select.Root>
 		</Field>
 	</div>
 {/if}
 
 {#if form.method === 'POST'}
 	<Field label={t('sites.form.body')} id="site-body" optional error={errors.body}>
-		<textarea
+		<Textarea
 			id="site-body"
-			class={input(!!errors.body, 'h-auto min-h-20 resize-y py-2 font-mono text-[13px]')}
-			rows="3"
-			bind:value={form.body}></textarea>
+			class="min-h-20 font-mono"
+			aria-invalid={!!errors.body}
+			rows={3}
+			bind:value={form.body}
+		/>
 	</Field>
 {/if}

@@ -2,7 +2,8 @@
 	// Containers from the last sample and the stored list (stage-3 §7); history is (later).
 	import type { Container, DockerState } from '#lib/api/types/servers.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import StatusDot from './StatusDot.svelte';
+	import StatusDot from '#lib/components/common/StatusDot.svelte';
+	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { ago, bytes, num, stamp } from './format.js';
 
 	type Props = { docker: DockerState | null; containers: Container[]; compact?: boolean };
@@ -10,11 +11,13 @@
 </script>
 
 {#if docker?.state === 'unavailable'}
-	<p class="mb-3 rounded-md border border-warning-edge bg-warning-tint px-3 py-2 text-[13px]">
-		{t('servers.docker.unavailable')}{#if docker.error}: <span class="font-mono text-xs">
-				{docker.error}
-			</span>{/if}
-	</p>
+	<Alert.Root class="mb-3">
+		<Alert.Description>
+			{t('servers.docker.unavailable')}{#if docker.error}: <span class="font-mono text-xs">
+					{docker.error}
+				</span>{/if}
+		</Alert.Description>
+	</Alert.Root>
 {/if}
 {#if docker?.truncated}
 	<p class="mb-3 text-xs text-text-tertiary">{t('servers.docker.truncated')}</p>
@@ -26,7 +29,7 @@
 		{#each containers as c (c.name)}
 			{@const running = c.state === 'running'}
 			<li class="flex items-center gap-3 py-2.5">
-				<StatusDot tone={running ? 'success' : c.down_since_ms ? 'warning' : 'neutral'} />
+				<StatusDot tone={running ? 'ok' : c.down_since_ms ? 'warning' : 'neutral'} />
 				<div class="min-w-0 flex-1">
 					<div class="flex items-baseline gap-2">
 						<span class="truncate text-[13px] font-semibold">{c.name}</span>

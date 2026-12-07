@@ -1,14 +1,19 @@
+<script lang="ts" module>
+	/** Columns of the server list: dot, server, CPU, memory, disk, load, CPU 1 h, up, agent. */
+	export const rowGrid =
+		'grid-cols-[8px_minmax(0,1fr)_112px_112px_112px_44px_120px_44px_96px] gap-x-6';
+</script>
+
 <script lang="ts">
 	import type { LiveItem, Server, ServerAlertKind } from '#lib/api/types/servers.js';
 	import { ws } from '#lib/api/http.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import Badge from './Badge.svelte';
-	import Meter from './Meter.svelte';
+	import Meter from '#lib/components/common/Meter.svelte';
+	import StatusBadge from '#lib/components/common/StatusBadge.svelte';
+	import StatusDot from '#lib/components/common/StatusDot.svelte';
 	import Sparkline from './Sparkline.svelte';
-	import StatusDot from './StatusDot.svelte';
-	import { ago, clock, duration, num, stamp } from './format.js';
+	import { ago, clock, duration, num, pct, stamp } from './format.js';
 	import { attentionReasons, limit, over, type Effective } from './metrics.js';
-	import { rowGrid } from './ui.js';
 
 	type Props = {
 		server: Server;
@@ -29,7 +34,7 @@
 				? 'neutral'
 				: reasons.length
 					? 'warning'
-					: 'success'
+					: 'ok'
 	);
 	const edge = $derived(
 		tone === 'danger'
@@ -37,6 +42,15 @@
 			: tone === 'warning'
 				? 'border-l-warning'
 				: 'border-l-transparent'
+	);
+	const meters = $derived(
+		live
+			? [
+					{ v: live.cpu, warn: over(live.cpu, limit(eff, 'cpu')) },
+					{ v: live.mem_pct, warn: over(live.mem_pct, limit(eff, 'mem')) },
+					{ v: live.disk_max_pct, warn: over(live.disk_max_pct, limit(eff, 'disk')) }
+				]
+			: []
 	);
 	const meta = $derived(
 		[server.host_info?.hostname, server.host_info?.os].filter(Boolean).join(' · ')
@@ -60,9 +74,14 @@
 		{/if}
 	</div>
 	{#if status === 'online' && live}
-		<Meter value={live.cpu} warn={over(live.cpu, limit(eff, 'cpu'))} />
-		<Meter value={live.mem_pct} warn={over(live.mem_pct, limit(eff, 'mem'))} />
-		<Meter value={live.disk_max_pct} warn={over(live.disk_max_pct, limit(eff, 'disk'))} />
+		{#each meters as m, i (i)}
+			<div class="min-w-0">
+				<div class={['mb-1 text-right text-xs tabular-nums', m.warn && 'text-warning']}>
+					{pct(m.v)}
+				</div>
+				<Meter value={m.v} warn={m.warn ? 0 : Infinity} crit={Infinity} />
+			</div>
+		{/each}
 		<span class="text-right text-sm tabular-nums">{num(live.load1, 2)}</span>
 		<Sparkline values={spark} max={100} />
 		<span class="text-right text-sm text-text-tertiary tabular-nums">
@@ -81,7 +100,9 @@
 	{/if}
 	<span class="flex justify-end text-sm text-text-tertiary tabular-nums">
 		{#if server.outdated}
-			<Badge tone="info" title={server.agent_version}>{t('servers.outdated')}</Badge>
+			<span title={server.agent_version}>
+				<StatusBadge tone="info" dot={false}>{t('servers.outdated')}</StatusBadge>
+			</span>
 		{:else}
 			{server.agent_version || '—'}
 		{/if}

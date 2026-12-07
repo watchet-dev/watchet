@@ -1,7 +1,8 @@
 <script lang="ts">
 	// Four stat tiles above the sites table (mockup L "Sites").
+	import StatCard from '#lib/components/common/StatCard.svelte';
 	import { t, tn } from '#lib/i18n/index.svelte.js';
-	import StatCard from './StatCard.svelte';
+	import { formatNumber } from '#lib/utils/format.js';
 	import type { SitesSummary } from './chart.js';
 	import { pct } from './format.js';
 
@@ -10,53 +11,38 @@
 </script>
 
 <div class="grid grid-cols-4 gap-4">
-	<StatCard label={t('sites.stat.up_now')}>
-		{#snippet value()}
-			<span class:text-success={sum.down === 0 && sum.up > 0}>{sum.up}</span><small
-				class="ml-1 text-sm font-medium text-text-muted"
-			>
-				{t('sites.stat.of', { n: sum.active })}
-			</small>
-		{/snippet}
-		{#snippet sub()}
+	<StatCard
+		label={t('sites.stat.up_now')}
+		value={sum.up}
+		unit={t('sites.stat.of', { n: sum.active })}
+		tone={sum.down === 0 && sum.up > 0 ? 'ok' : undefined}
+	>
+		<div class="text-xs text-text-muted">
 			{#if sum.down}<span class="text-danger">{tn('sites.stat.down', sum.down)}</span>
 			{:else if sum.degraded}<span class="text-warning">
 					{tn('sites.stat.degraded', sum.degraded)}
 				</span>
 			{:else if sum.paused}{tn('sites.stat.paused', sum.paused)}
 			{:else}{t('sites.stat.all_up')}{/if}
-		{/snippet}
+		</div>
 	</StatCard>
-	<StatCard label={t('sites.stat.uptime')}>
-		{#snippet value()}
-			{pct(sum.uptime24)}{#if sum.uptime24 != null}<small
-					class="ml-1 text-sm font-medium text-text-muted"
-				>
-					%
-				</small>{/if}
-		{/snippet}
-		{#snippet sub()}{t('sites.stat.all_together')}{/snippet}
-	</StatCard>
-	<StatCard label={t('sites.stat.avg_response')}>
-		{#snippet value()}
-			{sum.avgMs == null
-				? '—'
-				: Math.round(sum.avgMs).toLocaleString('en')}{#if sum.avgMs != null}<small
-					class="ml-1 text-sm font-medium text-text-muted"
-				>
-					ms
-				</small>{/if}
-		{/snippet}
-		{#snippet sub()}{t('sites.stat.last_24h')}{/snippet}
-	</StatCard>
-	<StatCard label={t('sites.stat.certificates')}>
-		{#snippet value()}
-			<span class:text-warning={!!certs}>{certs ?? '—'}</span><small
-				class="ml-1 text-sm font-medium text-text-muted"
-			>
-				{t('sites.stat.need_attention')}
-			</small>
-		{/snippet}
-		{#snippet sub()}{t('sites.stat.within', { n: warnDays })}{/snippet}
-	</StatCard>
+	<StatCard
+		label={t('sites.stat.uptime')}
+		value={pct(sum.uptime24)}
+		unit={sum.uptime24 != null ? '%' : undefined}
+		note={t('sites.stat.all_together')}
+	/>
+	<StatCard
+		label={t('sites.stat.avg_response')}
+		value={sum.avgMs == null ? '—' : formatNumber(sum.avgMs)}
+		unit={sum.avgMs != null ? 'ms' : undefined}
+		note={t('sites.stat.last_24h')}
+	/>
+	<StatCard
+		label={t('sites.stat.certificates')}
+		value={certs ?? '—'}
+		unit={t('sites.stat.need_attention')}
+		tone={certs ? 'warning' : undefined}
+		note={t('sites.stat.within', { n: warnDays })}
+	/>
 </div>

@@ -3,6 +3,7 @@
 	// standalone hosts, sorted by days left (the API's order). Polls every 15 s.
 	import { page } from '$app/state';
 	import { SvelteSet } from 'svelte/reactivity';
+	import CircleAlert from '@lucide/svelte/icons/circle-alert';
 	import Plus from '@lucide/svelte/icons/plus';
 	import ShieldCheck from '@lucide/svelte/icons/shield-check';
 	import { api, ApiError, ws } from '#lib/api/http.js';
@@ -10,14 +11,16 @@
 	import type { SSLTarget } from '#lib/api/types/ssl.js';
 	import { t, tn } from '#lib/i18n/index.svelte.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
+	import EmptyState from '#lib/components/common/EmptyState.svelte';
+	import ErrorState from '#lib/components/common/ErrorState.svelte';
+	import PageHeader from '#lib/components/common/PageHeader.svelte';
+	import Skeleton from '#lib/components/common/Skeleton.svelte';
+	import * as Alert from '#lib/components/ui/alert/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import ConfirmDialog from '#lib/components/sites/ConfirmDialog.svelte';
-	import EmptyState from '#lib/components/sites/EmptyState.svelte';
-	import ErrorCallout from '#lib/components/sites/ErrorCallout.svelte';
-	import PageHeader from '#lib/components/sites/PageHeader.svelte';
 	import SitesTabs from '#lib/components/sites/SitesTabs.svelte';
-	import Skeleton from '#lib/components/sites/Skeleton.svelte';
 	import { listSsl } from '#lib/components/sites/api.js';
-	import { btn } from '#lib/components/sites/ui.js';
+	import { errorText } from '#lib/components/sites/errors.js';
 	import SslSheet from '#lib/components/ssl/SslSheet.svelte';
 	import SslTable from '#lib/components/ssl/SslTable.svelte';
 	import { needsAttention, type SslAction } from '#lib/components/ssl/state.js';
@@ -71,7 +74,7 @@
 
 <PageHeader
 	title={t('ssl.title')}
-	description={res.data
+	subtitle={res.data
 		? attention
 			? tn('ssl.attention', attention)
 			: tn('ssl.count', items.length)
@@ -79,9 +82,7 @@
 >
 	{#snippet actions()}
 		{#if canWrite}
-			<button type="button" class={btn('primary')} onclick={() => openSheet(null)}>
-				<Plus class="size-4" />{t('ssl.add')}
-			</button>
+			<Button onclick={() => openSheet(null)}><Plus />{t('ssl.add')}</Button>
 		{/if}
 	{/snippet}
 </PageHeader>
@@ -89,25 +90,31 @@
 <SitesTabs {slug} active="ssl" certs={res.data ? items.length : undefined} warn={attention > 0} />
 
 {#if res.error && !res.data}
-	<ErrorCallout error={res.error} onretry={res.refresh} />
+	<ErrorState error={res.error} onretry={res.refresh} />
 {:else if !res.data}
-	<div class="flex flex-col gap-2">
-		{#each [0, 1, 2, 3, 4] as i (i)}<Skeleton class="h-12" />{/each}
-	</div>
+	<Skeleton rows={5} height={48} label={t('ssl.title')} />
 {:else if items.length === 0}
 	<EmptyState icon={ShieldCheck} title={t('ssl.empty.title')} text={t('ssl.empty.text')}>
-		{#snippet action()}
+		{#snippet actions()}
 			{#if canWrite}
-				<button type="button" class={btn('primary')} onclick={() => openSheet(null)}>
-					<Plus class="size-4" />{t('ssl.add')}
-				</button>
+				<Button onclick={() => openSheet(null)}><Plus />{t('ssl.add')}</Button>
 			{/if}
 		{/snippet}
 	</EmptyState>
 {:else}
 	<div class="flex flex-col gap-4">
-		{#if res.error}<ErrorCallout error={res.error} onretry={res.refresh} />{/if}
-		{#if notice}<ErrorCallout error={notice} ondismiss={() => (notice = null)} />{/if}
+		{#if res.error}<ErrorState error={res.error} onretry={res.refresh} />{/if}
+		{#if notice}
+			<Alert.Root variant="destructive">
+				<CircleAlert />
+				<Alert.Description>{errorText(notice)}</Alert.Description>
+				<Alert.Action>
+					<Button variant="ghost" size="sm" onclick={() => (notice = null)}>
+						{t('sites.dismiss')}
+					</Button>
+				</Alert.Action>
+			</Alert.Root>
+		{/if}
 		<SslTable {slug} {items} {canWrite} {busy} onaction={handleAction} />
 	</div>
 {/if}

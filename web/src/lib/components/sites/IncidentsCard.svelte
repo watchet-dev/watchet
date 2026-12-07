@@ -4,12 +4,13 @@
 	import { api, ws, type Page } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { Incident } from '#lib/api/types/sites.js';
+	import ErrorState from '#lib/components/common/ErrorState.svelte';
+	import StatusBadge from '#lib/components/common/StatusBadge.svelte';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
+	import * as Table from '#lib/components/ui/table/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import Badge from './Badge.svelte';
-	import ErrorCallout from './ErrorCallout.svelte';
-	import Skeleton from './Skeleton.svelte';
 	import { dateTime, duration, shortTime } from './format.js';
-	import { card, td, th } from './ui.js';
 
 	type Props = { slug: string; id: string };
 	let { slug, id }: Props = $props();
@@ -26,47 +27,52 @@
 	const items = $derived(res.data?.items ?? []);
 </script>
 
-<section class="{card} overflow-hidden">
-	<h2 class="px-5 py-4 text-[15px] font-semibold">{t('sites.incidents.title')}</h2>
+<Card.Root class="pb-0">
+	<Card.Header><Card.Title>{t('sites.incidents.title')}</Card.Title></Card.Header>
 	{#if res.error && !res.data}
-		<div class="px-5 pb-5"><ErrorCallout error={res.error} onretry={res.refresh} /></div>
+		<Card.Content class="pb-5"><ErrorState error={res.error} onretry={res.refresh} /></Card.Content>
 	{:else if !res.data}
-		<div class="px-5 pb-5"><Skeleton class="h-24" /></div>
+		<Card.Content class="pb-5"><Skeleton class="h-24" /></Card.Content>
 	{:else if items.length === 0}
-		<p class="px-5 pb-5 text-sm text-text-tertiary">{t('sites.incidents.empty')}</p>
+		<Card.Content class="pb-5 text-sm text-text-tertiary">
+			{t('sites.incidents.empty')}
+		</Card.Content>
 	{:else}
-		<table class="w-full border-collapse border-t border-border-subtle">
-			<thead>
-				<tr>
-					<th class={th}>{t('sites.incidents.start')}</th>
-					<th class={th}>{t('sites.incidents.end')}</th>
-					<th class="{th} text-right">{t('sites.incidents.duration')}</th>
-					<th class={th}>{t('sites.incidents.reason')}</th>
-					<th class="{th} text-right">{t('sites.incidents.ack')}</th>
-				</tr>
-			</thead>
-			<tbody>
+		<Table.Root class="border-t border-border-subtle tabular-nums">
+			<Table.Header>
+				<Table.Row>
+					<Table.Head>{t('sites.incidents.start')}</Table.Head>
+					<Table.Head>{t('sites.incidents.end')}</Table.Head>
+					<Table.Head class="text-right">{t('sites.incidents.duration')}</Table.Head>
+					<Table.Head>{t('sites.incidents.reason')}</Table.Head>
+					<Table.Head class="text-right">{t('sites.incidents.ack')}</Table.Head>
+				</Table.Row>
+			</Table.Header>
+			<Table.Body>
 				{#each items as x (x.id)}
-					<tr class="group">
-						<td class={td} title={dateTime(x.started_ms)}>{shortTime(x.started_ms)}</td>
-						<td class={td} title={dateTime(x.resolved_ms)}>
+					<Table.Row>
+						<Table.Cell title={dateTime(x.started_ms)}>{shortTime(x.started_ms)}</Table.Cell>
+						<Table.Cell title={dateTime(x.resolved_ms)}>
 							{#if x.resolved_ms}{shortTime(x.resolved_ms)}
-							{:else}<Badge tone={x.severity === 'warning' ? 'warn' : 'bad'} dot>
+							{:else}<StatusBadge tone={x.severity === 'warning' ? 'warning' : 'danger'}>
 									{t('sites.incidents.ongoing')}
-								</Badge>{/if}
-						</td>
-						<td class="{td} text-right">
+								</StatusBadge>{/if}
+						</Table.Cell>
+						<Table.Cell class="text-right">
 							{duration((x.resolved_ms ?? Date.now()) - x.started_ms)}
-						</td>
-						<td class="{td} max-w-0 truncate text-text-secondary" title={x.last_reason || x.cause}>
+						</Table.Cell>
+						<Table.Cell
+							class="max-w-0 truncate text-text-secondary"
+							title={x.last_reason || x.cause}
+						>
 							{x.last_reason || x.cause || t(`sites.kind.${x.kind}`)}
-						</td>
-						<td class="{td} text-right text-text-tertiary">
+						</Table.Cell>
+						<Table.Cell class="text-right text-text-tertiary">
 							{x.acked ? t('sites.incidents.acked') : '—'}
-						</td>
-					</tr>
+						</Table.Cell>
+					</Table.Row>
 				{/each}
-			</tbody>
-		</table>
+			</Table.Body>
+		</Table.Root>
 	{/if}
-</section>
+</Card.Root>

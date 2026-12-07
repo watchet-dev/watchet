@@ -4,6 +4,7 @@
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { DiskSeries, LatestDisk } from '#lib/api/types/servers.js';
 	import { t, tn } from '#lib/i18n/index.svelte.js';
+	import Meter from '#lib/components/common/Meter.svelte';
 	import Sparkline from './Sparkline.svelte';
 	import { bytes, pct } from './format.js';
 	import { daysToFull, growthPerDay, over, RANGE_MS } from './metrics.js';
@@ -41,11 +42,8 @@
 					<span class="text-text-tertiary tabular-nums">{bytes(d.used)} / {bytes(d.total)}</span>
 					<span class="ml-auto tabular-nums {warn ? 'text-warning' : ''}">{pct(d.pct)}</span>
 				</div>
-				<div class="mt-1.5 h-1 overflow-hidden rounded-full bg-track">
-					<div
-						class="h-full rounded-full {warn ? 'bg-warning' : 'bg-chart-1'}"
-						style:width="{Math.min(100, d.pct)}%"
-					></div>
+				<div class="mt-1.5">
+					<Meter value={d.pct} warn={warn ? 0 : Infinity} crit={Infinity} />
 				</div>
 				<div class="mt-1.5 flex items-center justify-between gap-3 text-xs text-text-tertiary">
 					<span class={full != null && full < 14 ? 'text-warning' : ''}>

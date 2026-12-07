@@ -4,11 +4,14 @@
 	import { api, ApiError, ws } from '#lib/api/http.js';
 	import type { Enrollment, Server } from '#lib/api/types/servers.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import ErrorCallout from './ErrorCallout.svelte';
+	import ErrorState from '#lib/components/common/ErrorState.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import CheckField from './CheckField.svelte';
 	import InstallCommand from './InstallCommand.svelte';
-	import Modal from './Modal.svelte';
+	import SettingsField from './SettingsField.svelte';
 	import { DEFAULT_MOUNTS_EXCLUDE, listText, parseList } from './metrics.js';
-	import { btn, input, label } from './ui.js';
 
 	type Props = { open: boolean; slug: string; oncreated: () => void };
 	let { open = $bindable(), slug, oncreated }: Props = $props();
@@ -58,54 +61,54 @@
 	}
 </script>
 
-<Modal bind:open title={t('servers.add.title')} description={t('servers.add.text')} width={640}>
-	{#if done?.server}
-		{#if warn}<div class="mb-4"><ErrorCallout error={warn} /></div>{/if}
-		<InstallCommand enrollment={done} {docker} {slug} serverId={done.server.id} />
-		<div class="mt-6 flex justify-end gap-2">
-			<button class={btn.ghost} onclick={() => (open = false)}>{t('servers.close')}</button>
-			<button
-				class={btn.primary}
-				onclick={() => done?.server && goto(ws(slug, `/servers/${done.server.id}`))}
-			>
-				{t('servers.add.open')}
-			</button>
-		</div>
-	{:else}
-		<form class="space-y-4" onsubmit={handleSubmit}>
-			<label class="block space-y-1.5">
-				<span class={label}>{t('servers.field.name')}</span>
-				<input class={input} bind:value={name} required maxlength="80" aria-invalid={!!nameErr} />
-				{#if nameErr}<span class="text-xs text-danger">{nameErr}</span>{/if}
-			</label>
-			<label class="block space-y-1.5">
-				<span class={label}>
-					{t('servers.field.tags')}
-					<span class="text-text-tertiary">{t('servers.optional')}</span>
-				</span>
-				<input class={input} bind:value={tags} placeholder="prod, db" />
-			</label>
-			<label class="flex items-start gap-2.5">
-				<input type="checkbox" class="mt-1 accent-brand-blue" bind:checked={docker} />
-				<span>
-					<span class="block text-[13px] font-medium">{t('servers.field.docker')}</span>
-					<span class="block text-xs text-text-tertiary">{t('servers.docker.warning')}</span>
-				</span>
-			</label>
-			<label class="block space-y-1.5">
-				<span class={label}>{t('servers.field.mounts_exclude')}</span>
-				<input class="{input} font-mono" bind:value={mounts} />
-				<span class="text-xs text-text-tertiary">{t('servers.field.patterns_hint')}</span>
-			</label>
-			{#if error && !nameErr}<ErrorCallout {error} />{/if}
-			<div class="flex justify-end gap-2 pt-2">
-				<button type="button" class={btn.ghost} onclick={() => (open = false)}>
-					{t('common.cancel')}
-				</button>
-				<button class={btn.primary} disabled={busy || !name.trim()}>
-					{t('servers.add.submit')}
-				</button>
-			</div>
-		</form>
-	{/if}
-</Modal>
+<Dialog.Root bind:open>
+	<Dialog.Content class="max-h-[90vh] overflow-y-auto sm:max-w-[640px]">
+		<Dialog.Header>
+			<Dialog.Title>{t('servers.add.title')}</Dialog.Title>
+			<Dialog.Description>{t('servers.add.text')}</Dialog.Description>
+		</Dialog.Header>
+		{#if done?.server}
+			{#if warn}<ErrorState error={warn} />{/if}
+			<InstallCommand enrollment={done} {docker} {slug} serverId={done.server.id} />
+			<Dialog.Footer>
+				<Button variant="ghost" onclick={() => (open = false)}>{t('servers.close')}</Button>
+				<Button onclick={() => done?.server && goto(ws(slug, `/servers/${done.server.id}`))}>
+					{t('servers.add.open')}
+				</Button>
+			</Dialog.Footer>
+		{:else}
+			<form class="space-y-4" onsubmit={handleSubmit}>
+				<SettingsField label={t('servers.field.name')} error={nameErr}>
+					{#snippet children(id)}
+						<Input {id} bind:value={name} required maxlength={80} aria-invalid={!!nameErr} />
+					{/snippet}
+				</SettingsField>
+				<SettingsField label={t('servers.field.tags')} optional={t('servers.optional')}>
+					{#snippet children(id)}
+						<Input {id} bind:value={tags} placeholder="prod, db" />
+					{/snippet}
+				</SettingsField>
+				<CheckField
+					bind:checked={docker}
+					label={t('servers.field.docker')}
+					hint={t('servers.docker.warning')}
+				/>
+				<SettingsField
+					label={t('servers.field.mounts_exclude')}
+					hint={t('servers.field.patterns_hint')}
+				>
+					{#snippet children(id)}
+						<Input {id} class="font-mono" bind:value={mounts} />
+					{/snippet}
+				</SettingsField>
+				{#if error && !nameErr}<ErrorState {error} />{/if}
+				<Dialog.Footer>
+					<Button variant="ghost" onclick={() => (open = false)}>{t('common.cancel')}</Button>
+					<Button type="submit" disabled={busy || !name.trim()}>
+						{t('servers.add.submit')}
+					</Button>
+				</Dialog.Footer>
+			</form>
+		{/if}
+	</Dialog.Content>
+</Dialog.Root>

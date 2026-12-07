@@ -1,6 +1,8 @@
 <script lang="ts">
-	// DESIGN.md "Form controls": label 6px above, help or error 6px below.
+	// DESIGN.md "Form controls": label 6px above, help or error 6px below. A thin wrapper over the
+	// ui Label until a shared form field lands in common/.
 	import type { Snippet } from 'svelte';
+	import { Label } from '#lib/components/ui/label/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 
 	type Props = {
@@ -15,12 +17,12 @@
 </script>
 
 <div class="flex min-w-0 flex-col gap-1.5">
-	<label for={id} class="text-[13px] font-medium text-text-secondary">
+	<Label for={id}>
 		{label}
 		{#if optional}<span class="font-normal text-text-tertiary">
 				{t('sites.form.optional')}
 			</span>{/if}
-	</label>
+	</Label>
 	{@render children()}
 	{#if error}
 		<span class="text-xs text-danger">{error}</span>

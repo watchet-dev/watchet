@@ -3,12 +3,13 @@
 	import { api, ws, type Page } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { Check } from '#lib/api/types/sites.js';
+	import ErrorState from '#lib/components/common/ErrorState.svelte';
+	import StatusDot from '#lib/components/common/StatusDot.svelte';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
+	import * as Table from '#lib/components/ui/table/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import ErrorCallout from './ErrorCallout.svelte';
-	import Skeleton from './Skeleton.svelte';
-	import StatusDot from './StatusDot.svelte';
 	import { ago, dateTime, latency } from './format.js';
-	import { card, td, th } from './ui.js';
 
 	type Props = { slug: string; id: string };
 	let { slug, id }: Props = $props();
@@ -22,45 +23,47 @@
 	const items = $derived(res.data?.items ?? []);
 </script>
 
-<section class="{card} overflow-hidden">
-	<h2 class="px-5 py-4 text-[15px] font-semibold">{t('sites.checks.title')}</h2>
+<Card.Root class="pb-0">
+	<Card.Header><Card.Title>{t('sites.checks.title')}</Card.Title></Card.Header>
 	{#if res.error && !res.data}
-		<div class="px-5 pb-5"><ErrorCallout error={res.error} onretry={res.refresh} /></div>
+		<Card.Content class="pb-5"><ErrorState error={res.error} onretry={res.refresh} /></Card.Content>
 	{:else if !res.data}
-		<div class="px-5 pb-5"><Skeleton class="h-40" /></div>
+		<Card.Content class="pb-5"><Skeleton class="h-40" /></Card.Content>
 	{:else if items.length === 0}
-		<p class="px-5 pb-5 text-sm text-text-tertiary">{t('sites.checks.empty')}</p>
+		<Card.Content class="pb-5 text-sm text-text-tertiary">{t('sites.checks.empty')}</Card.Content>
 	{:else}
 		<div class="max-h-[480px] overflow-y-auto border-t border-border-subtle">
-			<table class="w-full border-collapse">
-				<thead class="sticky top-0 bg-surface">
-					<tr>
-						<th class="{th} w-12"><span class="sr-only">{t('sites.col.status')}</span></th>
-						<th class={th}>{t('sites.checks.time')}</th>
-						<th class={th}>{t('sites.checks.trigger')}</th>
-						<th class="{th} text-right">{t('sites.checks.code')}</th>
-						<th class="{th} text-right">{t('sites.col.response')}</th>
-						<th class={th}>{t('sites.checks.error')}</th>
-					</tr>
-				</thead>
-				<tbody>
+			<Table.Root class="tabular-nums">
+				<Table.Header class="sticky top-0 bg-surface">
+					<Table.Row>
+						<Table.Head class="w-12">
+							<span class="sr-only">{t('sites.col.status')}</span>
+						</Table.Head>
+						<Table.Head>{t('sites.checks.time')}</Table.Head>
+						<Table.Head>{t('sites.checks.trigger')}</Table.Head>
+						<Table.Head class="text-right">{t('sites.checks.code')}</Table.Head>
+						<Table.Head class="text-right">{t('sites.col.response')}</Table.Head>
+						<Table.Head>{t('sites.checks.error')}</Table.Head>
+					</Table.Row>
+				</Table.Header>
+				<Table.Body>
 					{#each items as c (c.ts_ms)}
-						<tr class="group">
-							<td class="{td} h-9"><StatusDot tone={c.ok ? 'ok' : 'bad'} /></td>
-							<td class="{td} h-9" title={dateTime(c.ts_ms)}>{ago(c.ts_ms)}</td>
-							<td class="{td} h-9 text-text-tertiary">{t(`sites.trigger.${c.trigger}`)}</td>
-							<td class="{td} h-9 text-right font-mono">{c.status_code ?? '—'}</td>
-							<td class="{td} h-9 text-right">{latency(c.latency_ms)}</td>
-							<td
-								class="{td} h-9 max-w-0 truncate font-mono text-xs text-danger"
+						<Table.Row>
+							<Table.Cell><StatusDot tone={c.ok ? 'ok' : 'danger'} /></Table.Cell>
+							<Table.Cell title={dateTime(c.ts_ms)}>{ago(c.ts_ms)}</Table.Cell>
+							<Table.Cell class="text-text-tertiary">{t(`sites.trigger.${c.trigger}`)}</Table.Cell>
+							<Table.Cell class="text-right font-mono">{c.status_code ?? '—'}</Table.Cell>
+							<Table.Cell class="text-right">{latency(c.latency_ms)}</Table.Cell>
+							<Table.Cell
+								class="max-w-0 truncate font-mono text-xs text-danger"
 								title={c.error ?? ''}
 							>
 								{c.error ?? ''}
-							</td>
-						</tr>
+							</Table.Cell>
+						</Table.Row>
 					{/each}
-				</tbody>
-			</table>
+				</Table.Body>
+			</Table.Root>
 		</div>
 	{/if}
-</section>
+</Card.Root>

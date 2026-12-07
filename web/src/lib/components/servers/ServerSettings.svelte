@@ -4,10 +4,13 @@
 	import { api, ApiError, ws } from '#lib/api/http.js';
 	import type { Server, ServerPatch } from '#lib/api/types/servers.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import ErrorCallout from './ErrorCallout.svelte';
+	import ErrorState from '#lib/components/common/ErrorState.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import CheckField from './CheckField.svelte';
 	import SettingsField from './SettingsField.svelte';
 	import { listText, parseList } from './metrics.js';
-	import { btn, card, input } from './ui.js';
 
 	type Props = { slug: string; server: Server; onsaved: (s: Server) => void };
 	let { slug, server, onsaved }: Props = $props();
@@ -65,79 +68,83 @@
 	}
 </script>
 
-<form class="{card} max-w-[640px] space-y-4 p-6" onsubmit={handleSubmit}>
-	<SettingsField label={t('servers.field.name')} error={fe.name?.message}>
-		<input class={input} bind:value={f.name} required maxlength="80" />
-	</SettingsField>
-	<SettingsField label={t('servers.field.tags')} error={fe.tags?.message}>
-		<input class={input} bind:value={f.tags} />
-	</SettingsField>
-	<div class="grid grid-cols-3 gap-4">
-		<SettingsField
-			label={t('servers.field.sample_interval')}
-			hint="5–60"
-			error={fe.sample_interval_s?.message}
-		>
-			<input type="number" min="5" max="60" class={input} bind:value={f.sample_interval_s} />
-		</SettingsField>
-		<SettingsField
-			label={t('servers.field.send_interval')}
-			hint="10–300"
-			error={fe.send_interval_s?.message}
-		>
-			<input type="number" min="10" max="300" class={input} bind:value={f.send_interval_s} />
-		</SettingsField>
-		<SettingsField
-			label={t('servers.field.disk_interval')}
-			hint="10–3600"
-			error={fe.disk_interval_s?.message}
-		>
-			<input type="number" min="10" max="3600" class={input} bind:value={f.disk_interval_s} />
-		</SettingsField>
-	</div>
-	<p class="text-xs text-text-tertiary">
-		{t('servers.field.offline_after', { s: Math.max(90, 3 * Number(f.send_interval_s)) })}
-	</p>
-	<SettingsField
-		label={t('servers.field.mounts_exclude')}
-		hint={t('servers.field.patterns_hint')}
-		error={fe.mounts_exclude?.message}
-	>
-		<input class="{input} font-mono" bind:value={f.mounts_exclude} />
-	</SettingsField>
-	<SettingsField
-		label={t('servers.field.nic_exclude')}
-		hint={t('servers.field.patterns_hint')}
-		error={fe.nic_exclude?.message}
-	>
-		<input class="{input} font-mono" bind:value={f.nic_exclude} />
-	</SettingsField>
-	<label class="flex items-start gap-2.5">
-		<input type="checkbox" class="mt-1 accent-brand-blue" bind:checked={f.docker_enabled} />
-		<span>
-			<span class="block text-[13px] font-medium">{t('servers.field.docker')}</span>
-			<span class="block text-xs text-text-tertiary">{t('servers.docker.reinstall')}</span>
-		</span>
-	</label>
-	<label class="flex items-start gap-2.5">
-		<input
-			type="checkbox"
-			class="mt-1 accent-brand-blue"
-			bind:checked={f.docker_alert_removed}
-			disabled={!f.docker_enabled}
-		/>
-		<span>
-			<span class="block text-[13px] font-medium">{t('servers.field.docker_alert_removed')}</span>
-			<span class="block text-xs text-text-tertiary">
-				{t('servers.field.docker_alert_removed_hint')}
-			</span>
-		</span>
-	</label>
-	{#if error && Object.keys(fe).length === 0}<ErrorCallout {error} />{/if}
-	<div class="flex items-center justify-end gap-3 pt-2">
-		{#if saved}<span class="text-[13px] text-success">{t('servers.saved')}</span>{/if}
-		<button class={btn.primary} disabled={busy || Object.keys(patch).length === 0}>
-			{t('common.save')}
-		</button>
-	</div>
-</form>
+<Card.Root class="max-w-[640px]">
+	<Card.Content>
+		<form class="space-y-4" onsubmit={handleSubmit}>
+			<SettingsField label={t('servers.field.name')} error={fe.name?.message}>
+				{#snippet children(id)}<Input {id} bind:value={f.name} required maxlength={80} />{/snippet}
+			</SettingsField>
+			<SettingsField label={t('servers.field.tags')} error={fe.tags?.message}>
+				{#snippet children(id)}<Input {id} bind:value={f.tags} />{/snippet}
+			</SettingsField>
+			<div class="grid grid-cols-3 gap-4">
+				<SettingsField
+					label={t('servers.field.sample_interval')}
+					hint="5–60"
+					error={fe.sample_interval_s?.message}
+				>
+					{#snippet children(id)}
+						<Input {id} type="number" min="5" max="60" bind:value={f.sample_interval_s} />
+					{/snippet}
+				</SettingsField>
+				<SettingsField
+					label={t('servers.field.send_interval')}
+					hint="10–300"
+					error={fe.send_interval_s?.message}
+				>
+					{#snippet children(id)}
+						<Input {id} type="number" min="10" max="300" bind:value={f.send_interval_s} />
+					{/snippet}
+				</SettingsField>
+				<SettingsField
+					label={t('servers.field.disk_interval')}
+					hint="10–3600"
+					error={fe.disk_interval_s?.message}
+				>
+					{#snippet children(id)}
+						<Input {id} type="number" min="10" max="3600" bind:value={f.disk_interval_s} />
+					{/snippet}
+				</SettingsField>
+			</div>
+			<p class="text-xs text-text-tertiary">
+				{t('servers.field.offline_after', { s: Math.max(90, 3 * Number(f.send_interval_s)) })}
+			</p>
+			<SettingsField
+				label={t('servers.field.mounts_exclude')}
+				hint={t('servers.field.patterns_hint')}
+				error={fe.mounts_exclude?.message}
+			>
+				{#snippet children(id)}<Input
+						{id}
+						class="font-mono"
+						bind:value={f.mounts_exclude}
+					/>{/snippet}
+			</SettingsField>
+			<SettingsField
+				label={t('servers.field.nic_exclude')}
+				hint={t('servers.field.patterns_hint')}
+				error={fe.nic_exclude?.message}
+			>
+				{#snippet children(id)}<Input {id} class="font-mono" bind:value={f.nic_exclude} />{/snippet}
+			</SettingsField>
+			<CheckField
+				bind:checked={f.docker_enabled}
+				label={t('servers.field.docker')}
+				hint={t('servers.docker.reinstall')}
+			/>
+			<CheckField
+				bind:checked={f.docker_alert_removed}
+				disabled={!f.docker_enabled}
+				label={t('servers.field.docker_alert_removed')}
+				hint={t('servers.field.docker_alert_removed_hint')}
+			/>
+			{#if error && Object.keys(fe).length === 0}<ErrorState {error} />{/if}
+			<div class="flex items-center justify-end gap-3 pt-2">
+				{#if saved}<span class="text-[13px] text-success">{t('servers.saved')}</span>{/if}
+				<Button type="submit" disabled={busy || Object.keys(patch).length === 0}>
+					{t('common.save')}
+				</Button>
+			</div>
+		</form>
+	</Card.Content>
+</Card.Root>

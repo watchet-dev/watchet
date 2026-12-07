@@ -1,5 +1,7 @@
 <script lang="ts">
 	import type { Latest, Server } from '#lib/api/types/servers.js';
+	import * as Tabs from '#lib/components/ui/tabs/index.js';
+	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { RANGES, type Range, type Tab } from './metrics.js';
 
@@ -29,33 +31,44 @@
 </script>
 
 <div class="flex items-end justify-between border-b border-border-subtle">
-	<div class="flex gap-6" role="tablist">
-		{#each tabs as x (x.id)}
-			<button
-				role="tab"
-				aria-selected={tab === x.id}
-				class="-mb-px flex items-center gap-1.5 border-b-2 pb-2.5 text-sm font-medium {tab === x.id
-					? 'border-brand-blue text-text-primary'
-					: 'border-transparent text-text-secondary hover:text-text-primary'}"
-				onclick={() => (tab = x.id)}
-			>
-				{t(`servers.tab.${x.id}`)}
-				{#if x.n}<span class="text-xs text-text-tertiary tabular-nums">{x.n}</span>{/if}
-			</button>
-		{/each}
-	</div>
-	{#if tab === 'overview'}
-		<div class="mb-2 flex h-8 items-center gap-0.5 rounded-sm border border-border-default p-0.5">
-			{#each RANGES as r (r)}
-				<button
-					class="h-6 rounded-sm px-2.5 text-[13px] font-medium tabular-nums {range === r
-						? 'bg-surface-selected text-text-primary'
-						: 'text-text-secondary hover:text-text-primary'}"
-					onclick={() => (range = r)}
-				>
-					{t(`servers.range.${r}`)}
-				</button>
+	<!-- The panels render in ServerPage; these tabs only switch `tab`. -->
+	<Tabs.Root
+		bind:value={
+			() => tab,
+			(v) => {
+				const x = tabs.find((y) => y.id === v);
+				if (x) tab = x.id;
+			}
+		}
+	>
+		<Tabs.List variant="line">
+			{#each tabs as x (x.id)}
+				<Tabs.Trigger value={x.id}>
+					{t(`servers.tab.${x.id}`)}
+					{#if x.n}<span class="text-xs text-text-tertiary tabular-nums">{x.n}</span>{/if}
+				</Tabs.Trigger>
 			{/each}
-		</div>
+		</Tabs.List>
+	</Tabs.Root>
+	{#if tab === 'overview'}
+		<ToggleGroup.Root
+			type="single"
+			variant="outline"
+			size="sm"
+			class="mb-2"
+			bind:value={
+				() => range,
+				(v) => {
+					const r = RANGES.find((x) => x === v);
+					if (r) range = r;
+				}
+			}
+		>
+			{#each RANGES as r (r)}
+				<ToggleGroup.Item value={r} class="tabular-nums">
+					{t(`servers.range.${r}`)}
+				</ToggleGroup.Item>
+			{/each}
+		</ToggleGroup.Root>
 	{/if}
 </div>

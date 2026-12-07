@@ -9,13 +9,18 @@
 	import type { AlertRule, Live, Server, Sparklines } from '#lib/api/types/servers.js';
 	import { t, tn } from '#lib/i18n/index.svelte.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
+	import EmptyState from '#lib/components/common/EmptyState.svelte';
+	import ErrorState from '#lib/components/common/ErrorState.svelte';
+	import PageHeader from '#lib/components/common/PageHeader.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
+	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
 	import AddServerDialog from './AddServerDialog.svelte';
-	import EmptyState from './EmptyState.svelte';
-	import ErrorCallout from './ErrorCallout.svelte';
-	import ServerRow from './ServerRow.svelte';
+	import ServerRow, { rowGrid } from './ServerRow.svelte';
 	import ServersSummary from './ServersSummary.svelte';
 	import { effectiveRules, limit, needsAttention, sortServers, summarize } from './metrics.js';
-	import { btn, card, input, rowGrid } from './ui.js';
 
 	type Props = { slug: string };
 	let { slug }: Props = $props();
@@ -68,71 +73,75 @@
 			attention
 		)
 	);
-	const seg = (on: boolean) =>
-		`flex h-6 items-center gap-1.5 rounded-sm px-2.5 text-[13px] font-medium ${on ? 'bg-surface-selected text-text-primary' : 'text-text-secondary hover:text-text-primary'}`;
 </script>
 
 <div class="mx-auto max-w-[1440px] space-y-6">
-	<header class="flex items-start justify-between gap-4">
-		<div>
-			<h1 class="text-2xl font-semibold">{t('servers.title')}</h1>
-			{#if servers.data}
-				<p class="mt-1 text-[13px] text-text-secondary">
-					{tn('servers.subtitle', list.length)}
-				</p>
+	<PageHeader
+		title={t('servers.title')}
+		subtitle={servers.data ? tn('servers.subtitle', list.length) : undefined}
+	>
+		{#snippet actions()}
+			{#if canWrite}
+				<Button onclick={() => (adding = true)}><Plus />{t('servers.add.button')}</Button>
 			{/if}
-		</div>
-		{#if canWrite}
-			<button class={btn.accent} onclick={() => (adding = true)}>
-				<Plus class="size-4" />{t('servers.add.button')}
-			</button>
-		{/if}
-	</header>
+		{/snippet}
+	</PageHeader>
 
 	{#if servers.error && !servers.data}
-		<ErrorCallout error={servers.error} onretry={servers.refresh} />
+		<ErrorState error={servers.error} onretry={servers.refresh} />
 	{:else if servers.loading && !servers.data}
 		<div class="grid grid-cols-4 gap-4">
-			{#each [1, 2, 3, 4] as i (i)}<div
-					class="h-[102px] animate-pulse rounded-xl bg-fill-hover"
-				></div>{/each}
+			{#each [1, 2, 3, 4] as i (i)}<Skeleton class="h-[102px] rounded-xl" />{/each}
 		</div>
-		<div class="h-64 animate-pulse rounded-xl bg-fill-hover"></div>
+		<Skeleton class="h-64 rounded-xl" />
 	{:else if list.length === 0}
-		<div class={card}>
+		<Card.Root>
 			<EmptyState icon={ServerIcon} title={t('servers.empty.title')} text={t('servers.empty.text')}>
-				{#snippet action()}
+				{#snippet actions()}
 					{#if canWrite}
-						<button class={btn.accent} onclick={() => (adding = true)}>
-							<Plus class="size-4" />{t('servers.add.button')}
-						</button>
+						<Button onclick={() => (adding = true)}><Plus />{t('servers.add.button')}</Button>
 					{/if}
 				{/snippet}
 			</EmptyState>
-		</div>
+		</Card.Root>
 	{:else}
 		<ServersSummary s={summarize(list, liveMap)} diskLimit={limit(effOf(''), 'disk')} />
-		{#if live.error}<ErrorCallout error={live.error} onretry={live.refresh} />{/if}
+		{#if live.error}<ErrorState error={live.error} onretry={live.refresh} />{/if}
 		<div class="flex items-center gap-3">
 			<div class="relative w-60">
 				<Search class="absolute top-2 left-2.5 size-4 text-text-muted" />
-				<input class="{input} pl-8" bind:value={q} placeholder={t('servers.filter')} />
+				<Input
+					class="pl-8"
+					bind:value={q}
+					placeholder={t('servers.filter')}
+					aria-label={t('servers.filter')}
+				/>
 			</div>
-			<div class="flex h-8 items-center gap-0.5 rounded-sm border border-border-default p-0.5">
-				<button class={seg(!onlyAttention)} onclick={() => (onlyAttention = false)}>
+			<ToggleGroup.Root
+				type="single"
+				variant="outline"
+				size="sm"
+				bind:value={
+					() => (onlyAttention ? 'attention' : 'all'),
+					(v) => {
+						if (v) onlyAttention = v === 'attention';
+					}
+				}
+			>
+				<ToggleGroup.Item value="all">
 					{t('servers.seg.all')}<span class="text-text-tertiary tabular-nums">{list.length}</span>
-				</button>
-				<button class={seg(onlyAttention)} onclick={() => (onlyAttention = true)}>
+				</ToggleGroup.Item>
+				<ToggleGroup.Item value="attention">
 					{t('servers.seg.attention')}<span
 						class="tabular-nums {flagged ? 'text-warning' : 'text-text-tertiary'}"
 					>
 						{flagged}
 					</span>
-				</button>
-			</div>
+				</ToggleGroup.Item>
+			</ToggleGroup.Root>
 			<span class="ml-auto text-[13px] text-text-tertiary">{t('servers.sorted')}</span>
 		</div>
-		<div class="{card} overflow-hidden">
+		<Card.Root class="gap-0 py-0">
 			<div
 				class="grid {rowGrid} border-l-2 border-l-transparent px-4 py-2.5 text-[13px] text-text-tertiary"
 			>
@@ -160,7 +169,7 @@
 					{t('servers.no_match')}
 				</div>
 			{/each}
-		</div>
+		</Card.Root>
 	{/if}
 </div>
 

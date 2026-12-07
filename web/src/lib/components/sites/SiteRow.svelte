@@ -6,14 +6,15 @@
 	import { ws } from '#lib/api/http.js';
 	import type { SiteItem } from '#lib/api/types/sites.js';
 	import type { SSLTarget } from '#lib/api/types/ssl.js';
-	import { t } from '#lib/i18n/index.svelte.js';
+	import StatusDot from '#lib/components/common/StatusDot.svelte';
 	import DaysLeft from '#lib/components/ssl/DaysLeft.svelte';
+	import * as Table from '#lib/components/ui/table/index.js';
+	import { t } from '#lib/i18n/index.svelte.js';
 	import Sparkline from './Sparkline.svelte';
-	import StatusDot from './StatusDot.svelte';
 	import SiteRowMenu from './SiteRowMenu.svelte';
 	import type { SiteAction } from './list.js';
+	import { toneColor } from './chart.js';
 	import { ago, bareUrl, dateTime, interval, latency, pct, siteTone } from './format.js';
-	import { td, toneColor } from './ui.js';
 
 	type Props = {
 		site: SiteItem;
@@ -38,9 +39,11 @@
 </script>
 
 <!-- The name link stretches over the row (whole-row click, docs/design/app.md "Data table"). -->
-<tr class="group relative hover:bg-fill-hover">
-	<td class="{td} w-7 {edge}"><StatusDot {tone} label={t(`sites.status.${site.status}`)} /></td>
-	<td class="{td} max-w-0">
+<Table.Row class="group relative h-[54px] tabular-nums">
+	<Table.Cell class="w-7 {edge}">
+		<StatusDot {tone} pulse label={t(`sites.status.${site.status}`)} />
+	</Table.Cell>
+	<Table.Cell class="max-w-0">
 		<a {href} class="block truncate leading-5 font-semibold after:absolute after:inset-0">
 			{site.name}
 			{#if muted}<BellOff
@@ -51,12 +54,12 @@
 		<span class="block truncate font-mono text-[11px] leading-4 text-text-muted">
 			{bareUrl(site.url)}
 		</span>
-	</td>
-	<td class="{td} text-right">
+	</Table.Cell>
+	<Table.Cell class="text-right">
 		{#if site.uptime_24h == null}<span class="text-text-muted">—</span>
 		{:else}{pct(site.uptime_24h)}<span class="ml-0.5 text-text-muted">%</span>{/if}
-	</td>
-	<td class="{td} text-right">
+	</Table.Cell>
+	<Table.Cell class="text-right">
 		<div class="flex items-center justify-end gap-3">
 			{#if site.paused}
 				<span class="text-text-muted">{t('sites.status.paused')}</span>
@@ -73,19 +76,19 @@
 				/>
 			{/if}
 		</div>
-	</td>
-	<td class="{td} text-right">
+	</Table.Cell>
+	<Table.Cell class="text-right">
 		{#if ssl}<DaysLeft target={ssl} />{:else}<span class="text-text-muted">—</span>{/if}
-	</td>
-	<td class="{td} text-right text-text-tertiary">{interval(site.interval_s)}</td>
-	<td class="{td} text-right text-text-tertiary" title={dateTime(site.last_check_ms)}>
+	</Table.Cell>
+	<Table.Cell class="text-right text-text-tertiary">{interval(site.interval_s)}</Table.Cell>
+	<Table.Cell class="text-right text-text-tertiary" title={dateTime(site.last_check_ms)}>
 		{ago(site.last_check_ms)}
-	</td>
+	</Table.Cell>
 	{#if canWrite}
-		<td class="{td} w-20">
+		<Table.Cell class="w-20">
 			<div class="relative z-10 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100">
 				<SiteRowMenu {site} {busy} {onaction} />
 			</div>
-		</td>
+		</Table.Cell>
 	{/if}
-</tr>
+</Table.Row>

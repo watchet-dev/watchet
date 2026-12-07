@@ -3,13 +3,13 @@
 	import { api, ws } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { Uptime } from '#lib/api/types/sites.js';
+	import ErrorState from '#lib/components/common/ErrorState.svelte';
+	import StatCard from '#lib/components/common/StatCard.svelte';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import ErrorCallout from './ErrorCallout.svelte';
-	import Skeleton from './Skeleton.svelte';
-	import StatCard from './StatCard.svelte';
 	import UptimeBars from './UptimeBars.svelte';
 	import { pct } from './format.js';
-	import { card } from './ui.js';
 
 	type Props = { slug: string; id: string };
 	let { slug, id }: Props = $props();
@@ -22,7 +22,7 @@
 </script>
 
 {#if res.error && !res.data}
-	<ErrorCallout error={res.error} onretry={res.refresh} />
+	<ErrorState error={res.error} onretry={res.refresh} />
 {:else if !res.data}
 	<div class="grid grid-cols-4 gap-4">
 		{#each KEYS as k (k)}<Skeleton class="h-[90px] rounded-xl" />{/each}
@@ -32,19 +32,17 @@
 	{@const u = res.data}
 	<div class="grid grid-cols-4 gap-4">
 		{#each KEYS as k (k)}
-			<StatCard label={t(`sites.uptime.${k}`)}>
-				{#snippet value()}
-					{pct(u.uptime_pct[k])}{#if u.uptime_pct[k] != null}<small
-							class="ml-1 text-sm font-medium text-text-muted"
-						>
-							%
-						</small>{/if}
-				{/snippet}
-			</StatCard>
+			<StatCard
+				label={t(`sites.uptime.${k}`)}
+				value={pct(u.uptime_pct[k])}
+				unit={u.uptime_pct[k] != null ? '%' : undefined}
+			/>
 		{/each}
 	</div>
-	<section class="{card} p-5">
-		<h2 class="mb-4 text-[15px] font-semibold">{t('sites.uptime.title', { n: u.days.length })}</h2>
-		<UptimeBars days={u.days} />
-	</section>
+	<Card.Root>
+		<Card.Header>
+			<Card.Title>{t('sites.uptime.title', { n: u.days.length })}</Card.Title>
+		</Card.Header>
+		<Card.Content><UptimeBars days={u.days} /></Card.Content>
+	</Card.Root>
 {/if}

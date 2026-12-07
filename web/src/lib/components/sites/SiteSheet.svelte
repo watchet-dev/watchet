@@ -2,20 +2,21 @@
 	// Add/edit site sheet (docs/spec/stage-2-sites.md, UI "Add/edit site"). Editing loads the full
 	// site (the list has no body and headers). Field errors come inline from a 400 `validation`;
 	// any other error (quota, rate limit) shows as an alert.
-	import { Dialog } from 'bits-ui';
+	import CircleAlert from '@lucide/svelte/icons/circle-alert';
 	import Play from '@lucide/svelte/icons/play';
-	import X from '@lucide/svelte/icons/x';
 	import { api, ApiError, ws } from '#lib/api/http.js';
 	import type { CheckResult, Site } from '#lib/api/types/sites.js';
+	import Skeleton from '#lib/components/common/Skeleton.svelte';
+	import * as Alert from '#lib/components/ui/alert/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Separator } from '#lib/components/ui/separator/index.js';
+	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import ErrorCallout from './ErrorCallout.svelte';
 	import SiteFormMain from './SiteFormMain.svelte';
 	import SiteFormMore from './SiteFormMore.svelte';
 	import TestResult from './TestResult.svelte';
-	import Skeleton from './Skeleton.svelte';
-	import { fieldErrors } from './errors.js';
+	import { errorText, fieldErrors } from './errors.js';
 	import { emptyForm, formFromSite, toDraft, validate, type SiteForm } from './form.js';
-	import { btn, iconBtn } from './ui.js';
 
 	type Props = { open: boolean; slug: string; siteId?: string | null; onsaved: (s: Site) => void };
 	let { open = $bindable(), slug, siteId = null, onsaved }: Props = $props();
@@ -96,49 +97,39 @@
 	}
 </script>
 
-<Dialog.Root bind:open>
-	<Dialog.Portal>
-		<Dialog.Overlay class="fixed inset-0 z-50 bg-backdrop" />
-		<Dialog.Content
-			class="fixed inset-y-0 right-0 z-50 flex w-[560px] max-w-full flex-col border-l border-border-default bg-surface-raised shadow-2xl shadow-black/50"
-		>
-			<div class="flex items-center gap-3 border-b border-line px-6 py-4">
-				<Dialog.Title class="text-[15px] font-semibold">
-					{siteId ? t('sites.form.edit_title') : t('sites.form.add_title')}
-				</Dialog.Title>
-				<Dialog.Close class={iconBtn('md', 'ml-auto')} aria-label={t('common.cancel')}>
-					<X class="size-4" />
-				</Dialog.Close>
+<Sheet.Root bind:open>
+	<Sheet.Content class="w-[560px] gap-0 sm:max-w-[560px]">
+		<Sheet.Header class="border-b border-line px-6 py-4">
+			<Sheet.Title>{siteId ? t('sites.form.edit_title') : t('sites.form.add_title')}</Sheet.Title>
+		</Sheet.Header>
+		<form class="flex min-h-0 flex-1 flex-col" onsubmit={handleSubmit} novalidate>
+			<div class="flex flex-1 flex-col gap-4 overflow-y-auto px-6 py-5">
+				{#if alert}
+					<Alert.Root variant="destructive">
+						<CircleAlert />
+						<Alert.Description>{errorText(alert)}</Alert.Description>
+					</Alert.Root>
+				{/if}
+				{#if loading}
+					<Skeleton rows={4} height={56} />
+				{:else}
+					<SiteFormMain bind:form {errors} />
+					<Separator class="my-2" />
+					<SiteFormMore bind:form {errors} />
+				{/if}
+				{#if tested}<TestResult result={tested} />{/if}
 			</div>
-			<form class="flex min-h-0 flex-1 flex-col" onsubmit={handleSubmit} novalidate>
-				<div class="flex flex-1 flex-col gap-4 overflow-y-auto px-6 py-5">
-					{#if alert}<ErrorCallout error={alert} />{/if}
-					{#if loading}
-						{#each [0, 1, 2, 3] as i (i)}<Skeleton class="h-14" />{/each}
-					{:else}
-						<SiteFormMain bind:form {errors} />
-						<div class="my-2 border-t border-line"></div>
-						<SiteFormMore bind:form {errors} />
-					{/if}
-					{#if tested}<TestResult result={tested} />{/if}
-				</div>
-				<div class="flex items-center gap-2 border-t border-line px-6 py-4">
-					<button
-						type="button"
-						class={btn('secondary')}
-						disabled={testing || loading}
-						onclick={handleTest}
-					>
-						<Play class="size-3.5" />{testing ? t('sites.test.running') : t('sites.test.now')}
-					</button>
-					<Dialog.Close type="button" class={btn('ghost', 'md', 'ml-auto')}>
-						{t('common.cancel')}
-					</Dialog.Close>
-					<button type="submit" class={btn('primary', 'lg')} disabled={saving || loading}>
-						{siteId ? t('common.save') : t('sites.add')}
-					</button>
-				</div>
-			</form>
-		</Dialog.Content>
-	</Dialog.Portal>
-</Dialog.Root>
+			<Sheet.Footer class="flex-row items-center border-t border-line px-6 py-4">
+				<Button variant="outline" disabled={testing || loading} onclick={handleTest}>
+					<Play />{testing ? t('sites.test.running') : t('sites.test.now')}
+				</Button>
+				<Button variant="ghost" class="ml-auto" onclick={() => (open = false)}>
+					{t('common.cancel')}
+				</Button>
+				<Button type="submit" disabled={saving || loading}>
+					{siteId ? t('common.save') : t('sites.add')}
+				</Button>
+			</Sheet.Footer>
+		</form>
+	</Sheet.Content>
+</Sheet.Root>

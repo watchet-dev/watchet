@@ -1,9 +1,9 @@
 <script lang="ts">
 	import type { AlertRule, Server } from '#lib/api/types/servers.js';
+	import * as Card from '#lib/components/ui/card/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import ThresholdRow from './ThresholdRow.svelte';
 	import { effectiveRules, SERVER_KINDS } from './metrics.js';
-	import { card } from './ui.js';
 
 	type Props = { slug: string; server: Server; rules: AlertRule[]; onchange: () => void };
 	let { slug, server, rules, onchange }: Props = $props();
@@ -13,16 +13,14 @@
 	);
 </script>
 
-<div class={card}>
-	<div class="border-b border-border-subtle px-5 py-4">
-		<h3 class="text-[15px] font-semibold">{t('servers.thr.title')}</h3>
-		<p class="mt-0.5 text-[13px] text-text-secondary">
-			{t('servers.thr.text', { s: server.offline_after_s })}
-		</p>
-	</div>
+<Card.Root class="gap-0 pb-0">
+	<Card.Header class="border-b border-border-subtle">
+		<Card.Title>{t('servers.thr.title')}</Card.Title>
+		<Card.Description>{t('servers.thr.text', { s: server.offline_after_s })}</Card.Description>
+	</Card.Header>
 	<div class="divide-y divide-border-subtle">
 		{#each kinds as kind (kind)}
 			<ThresholdRow {kind} eff={eff[kind]} {slug} id={server.id} {onchange} />
 		{/each}
 	</div>
-</div>
+</Card.Root>

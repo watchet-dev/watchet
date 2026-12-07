@@ -3,13 +3,13 @@
 	import { api, ws } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { Latency, LatencyRange } from '#lib/api/types/sites.js';
+	import ErrorState from '#lib/components/common/ErrorState.svelte';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
+	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import { cn } from '#lib/utils.js';
-	import ErrorCallout from './ErrorCallout.svelte';
 	import LatencyChart from './LatencyChart.svelte';
-	import Skeleton from './Skeleton.svelte';
 	import { latency } from './format.js';
-	import { card } from './ui.js';
 
 	type Props = { slug: string; id: string; current: number | null };
 	let { slug, id, current }: Props = $props();
@@ -24,34 +24,33 @@
 	const data = $derived(res.data?.range === range ? res.data : undefined);
 </script>
 
-<section class="{card} p-5">
-	<div class="mb-4 flex items-center gap-3">
-		<h2 class="text-[15px] font-semibold">{t('sites.chart.title')}</h2>
+<Card.Root>
+	<Card.Header class="flex items-center gap-3">
+		<Card.Title>{t('sites.chart.title')}</Card.Title>
 		<span class="ml-auto text-lg font-semibold tabular-nums">{latency(current)}</span>
-		<div
-			class="inline-flex h-8 items-center rounded-lg border border-border-default p-0.5"
-			role="group"
+		<ToggleGroup.Root
+			type="single"
+			variant="outline"
+			size="sm"
+			bind:value={
+				() => range,
+				(v) => {
+					if (v) range = v;
+				}
+			}
 		>
 			{#each RANGES as r (r)}
-				<button
-					type="button"
-					aria-pressed={range === r}
-					class={cn(
-						'h-full cursor-pointer rounded-md px-2.5 text-xs font-semibold text-text-tertiary hover:text-text-primary',
-						range === r && 'bg-surface-selected text-text-primary'
-					)}
-					onclick={() => (range = r)}
-				>
-					{t(`sites.range.${r}`)}
-				</button>
+				<ToggleGroup.Item value={r}>{t(`sites.range.${r}`)}</ToggleGroup.Item>
 			{/each}
-		</div>
-	</div>
-	{#if res.error && !data}
-		<ErrorCallout error={res.error} onretry={res.refresh} />
-	{:else if !data}
-		<Skeleton class="h-60" />
-	{:else}
-		<LatencyChart {data} />
-	{/if}
-</section>
+		</ToggleGroup.Root>
+	</Card.Header>
+	<Card.Content>
+		{#if res.error && !data}
+			<ErrorState error={res.error} onretry={res.refresh} />
+		{:else if !data}
+			<Skeleton class="h-60" />
+		{:else}
+			<LatencyChart {data} />
+		{/if}
+	</Card.Content>
+</Card.Root>

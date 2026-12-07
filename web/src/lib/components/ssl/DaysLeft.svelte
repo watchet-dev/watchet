@@ -3,7 +3,7 @@
 	import type { SSLTarget } from '#lib/api/types/ssl.js';
 	import { tn, t } from '#lib/i18n/index.svelte.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
-	import Badge from '#lib/components/sites/Badge.svelte';
+	import StatusBadge from '#lib/components/common/StatusBadge.svelte';
 	import { sslTone } from './state.js';
 
 	type Props = { target: SSLTarget };
@@ -15,9 +15,9 @@
 {#if target.days_left == null}
 	<span class="text-text-muted">—</span>
 {:else if target.state === 'expired'}
-	<Badge tone="bad">{t('ssl.state.expired')}</Badge>
+	<StatusBadge tone="danger" dot={false}>{t('ssl.state.expired')}</StatusBadge>
 {:else if tone === 'ok'}
 	<span class="text-text-tertiary">{tn('ssl.days', target.days_left)}</span>
 {:else}
-	<Badge {tone}>{tn('ssl.days', target.days_left)}</Badge>
+	<StatusBadge {tone} dot={false}>{tn('ssl.days', target.days_left)}</StatusBadge>
 {/if}
