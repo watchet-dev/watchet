@@ -1,3 +1,11 @@
+# The SPA is built once on the build platform; the hub embeds web/build (web/embed.go).
+FROM --platform=$BUILDPLATFORM node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS web
+WORKDIR /web
+COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml web/.npmrc ./
+RUN corepack enable && pnpm install --frozen-lockfile
+COPY web/ ./
+RUN pnpm build
+
 FROM --platform=$BUILDPLATFORM golang:1.27.4-bookworm@sha256:b754301872c53d3dff666ec39e3fae971dc6f5ecd5a9b01fdefabbebb0f59901 AS build
 ARG TARGETOS
 ARG TARGETARCH
@@ -11,8 +19,9 @@ COPY Makefile ./
 COPY cmd/ ./cmd/
 COPY internal/ ./internal/
 COPY tools/agents.sh ./tools/
-COPY web/ ./web/
-RUN make agents web VERSION="$VERSION" COMMIT="$COMMIT" DATE="$DATE" && \
+COPY web/embed.go ./web/
+COPY --from=web /web/build/ ./web/build/
+RUN make agents VERSION="$VERSION" COMMIT="$COMMIT" DATE="$DATE" && \
     CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" go build -tags agents -trimpath -buildvcs=false \
     -ldflags "-s -w -X github.com/watchet-dev/watchet/internal/version.Version=$VERSION -X github.com/watchet-dev/watchet/internal/version.Commit=$COMMIT -X github.com/watchet-dev/watchet/internal/version.Date=$DATE" \
     -o /out/watchet ./cmd/hub

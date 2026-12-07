@@ -1,0 +1,4 @@
+# Host-side build state of the SPA; the image installs and builds it itself.
+web/node_modules
+web/.svelte-kit
+web/build
