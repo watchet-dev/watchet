@@ -1,0 +1,90 @@
+<script lang="ts">
+	// Advanced fields of the add/edit site sheet: headers, TLS, alerting thresholds, tags, mute.
+	import { t } from '#lib/i18n/index.svelte.js';
+	import Field from './Field.svelte';
+	import HeadersEditor from './HeadersEditor.svelte';
+	import Toggle from './Toggle.svelte';
+	import { canCheckSsl, type SiteForm } from './form.js';
+	import { input } from './ui.js';
+
+	type Props = { form: SiteForm; errors: Record<string, string> };
+	let { form = $bindable(), errors }: Props = $props();
+	const sslPossible = $derived(canCheckSsl(form));
+</script>
+
+<HeadersEditor bind:rows={form.headers} error={errors.headers} />
+
+<div class="flex flex-col gap-3">
+	<Toggle bind:checked={form.follow_redirects} label={t('sites.form.follow_redirects')} />
+	<Toggle
+		bind:checked={form.tls_skip_verify}
+		label={t('sites.form.tls_skip_verify')}
+		hint={t('sites.form.tls_skip_verify_hint')}
+	/>
+	<Toggle
+		bind:checked={form.check_ssl}
+		disabled={!sslPossible}
+		label={t('sites.form.check_ssl')}
+		hint={sslPossible ? t('sites.form.check_ssl_hint') : t('sites.form.check_ssl_off')}
+	/>
+	{#if errors.check_ssl}<span class="text-xs text-danger">{errors.check_ssl}</span>{/if}
+</div>
+
+<div class="grid grid-cols-2 gap-3">
+	<Field
+		label={t('sites.form.fail_threshold')}
+		id="site-fails"
+		hint={t('sites.form.fail_threshold_hint')}
+		error={errors.fail_threshold}
+	>
+		<input
+			id="site-fails"
+			class={input(!!errors.fail_threshold)}
+			type="number"
+			min="1"
+			max="10"
+			bind:value={form.fail_threshold}
+		/>
+	</Field>
+	<Field
+		label={t('sites.form.latency_threshold')}
+		id="site-slow"
+		hint={t('sites.form.latency_threshold_hint')}
+		error={errors.latency_threshold_ms}
+	>
+		<input
+			id="site-slow"
+			class={input(!!errors.latency_threshold_ms)}
+			type="number"
+			min="0"
+			max="60000"
+			step="100"
+			bind:value={form.latency_threshold_ms}
+		/>
+	</Field>
+</div>
+
+<Field
+	label={t('sites.form.tags')}
+	id="site-tags"
+	optional
+	hint={t('sites.form.tags_hint')}
+	error={errors.tags}
+>
+	<input id="site-tags" class={input(!!errors.tags)} bind:value={form.tags} />
+</Field>
+
+<Field
+	label={t('sites.form.mute_until')}
+	id="site-mute"
+	optional
+	hint={t('sites.form.mute_until_hint')}
+	error={errors.muted_until_ms}
+>
+	<input
+		id="site-mute"
+		class={input(!!errors.muted_until_ms)}
+		type="datetime-local"
+		bind:value={form.muted_until}
+	/>
+</Field>

@@ -1,5 +1,176 @@
 <script lang="ts">
-	// Placeholder: Site
+	// /w/[slug]/sites/[id] (docs/spec/stage-2-sites.md, UI "/sites/[id]"). The site and its last
+	// checks poll every 5 s; uptime, latency and incidents poll in their own cards.
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+	import CircleDashed from '@lucide/svelte/icons/circle-dashed';
+	import PauseCircle from '@lucide/svelte/icons/circle-pause';
+	import { api, ApiError, ws } from '#lib/api/http.js';
+	import { poll } from '#lib/api/poll.svelte.js';
+	import type { CheckResult, Site } from '#lib/api/types/sites.js';
+	import { t } from '#lib/i18n/index.svelte.js';
+	import { auth } from '#lib/stores/auth.svelte.js';
+	import Badge from '#lib/components/sites/Badge.svelte';
+	import ChecksCard from '#lib/components/sites/ChecksCard.svelte';
+	import ConfirmDialog from '#lib/components/sites/ConfirmDialog.svelte';
+	import ErrorCallout from '#lib/components/sites/ErrorCallout.svelte';
+	import IncidentsCard from '#lib/components/sites/IncidentsCard.svelte';
+	import LatencyCard from '#lib/components/sites/LatencyCard.svelte';
+	import PageHeader from '#lib/components/sites/PageHeader.svelte';
+	import SiteActions from '#lib/components/sites/SiteActions.svelte';
+	import SiteSheet from '#lib/components/sites/SiteSheet.svelte';
+	import Skeleton from '#lib/components/sites/Skeleton.svelte';
+	import SslCard from '#lib/components/sites/SslCard.svelte';
+	import TestResult from '#lib/components/sites/TestResult.svelte';
+	import UptimeCard from '#lib/components/sites/UptimeCard.svelte';
+	import { siteActions } from '#lib/components/sites/api.js';
+	import {
+		ago,
+		bareUrl,
+		dateTime,
+		duration,
+		interval,
+		safeHref,
+		siteTone
+	} from '#lib/components/sites/format.js';
+	import type { SiteAction } from '#lib/components/sites/list.js';
+
+	const slug = $derived(page.params.slug ?? '');
+	const id = $derived(page.params.id ?? '');
+	const canWrite = $derived(auth.role(slug) === 'developer');
+	const act = $derived(siteActions(slug));
+
+	const res = poll((signal) => api.get<Site>(ws(slug, `/sites/${id}`), { signal }), 5_000);
+	$effect(() => res.start());
+	const site = $derived(res.data?.id === id ? res.data : undefined);
+
+	let busy = $state<SiteAction | 'mute' | null>(null);
+	let notice = $state<ApiError | null>(null);
+	let result = $state<CheckResult | null>(null);
+	let sheetOpen = $state(false);
+	let delOpen = $state(false);
+
+	async function run(kind: SiteAction | 'mute', fn: () => Promise<unknown>) {
+		busy = kind;
+		notice = null;
+		try {
+			await fn();
+			await res.refresh();
+		} catch (e) {
+			if (!(e instanceof ApiError)) throw e;
+			notice = e;
+		} finally {
+			busy = null;
+		}
+	}
+
+	function handleAction(a: SiteAction) {
+		if (a === 'edit') sheetOpen = true;
+		else if (a === 'delete') delOpen = true;
+		else if (a === 'check') void run(a, async () => (result = await act.checkNow(id)));
+		else if (a === 'pause') void run(a, () => act.pause(id));
+		else void run(a, () => act.resume(id));
+	}
+
+	async function handleDelete() {
+		await act.remove(id);
+		await goto(ws(slug, '/sites'));
+	}
 </script>
 
-<h1 class="text-xl font-semibold">Site</h1>
+<a
+	href={ws(slug, '/sites')}
+	class="mb-3 inline-flex items-center gap-1.5 text-[13px] text-text-tertiary hover:text-text-primary"
+>
+	<ArrowLeft class="size-3.5" />{t('sites.title')}
+</a>
+
+{#if res.error && !site}
+	<ErrorCallout error={res.error} onretry={res.refresh} />
+{:else if !site}
+	<Skeleton class="mb-6 h-14 w-1/2" />
+	<div class="grid grid-cols-4 gap-4">
+		{#each [0, 1, 2, 3] as i (i)}<Skeleton class="h-[90px] rounded-xl" />{/each}
+	</div>
+{:else}
+	<PageHeader title={site.name}>
+		{#snippet badge()}
+			<Badge tone={siteTone[site.status]} dot title={dateTime(site.status_since_ms)}>
+				{t(`sites.status.${site.status}`)}{#if site.status_since_ms && site.status !== 'unknown'}
+					· {t('sites.for', { d: duration(Date.now() - site.status_since_ms) })}{/if}
+			</Badge>
+		{/snippet}
+		{#snippet meta()}
+			{#if safeHref(site.url)}
+				<a
+					href={safeHref(site.url)}
+					target="_blank"
+					rel="noopener noreferrer"
+					class="font-mono text-link hover:underline"
+				>
+					{bareUrl(site.url)}
+				</a>
+			{:else}<span class="font-mono">{bareUrl(site.url)}</span>{/if}
+			<span>{t('sites.meta.every', { i: interval(site.interval_s) })}</span>
+			<span title={dateTime(site.last_check_ms)}>
+				{t('sites.meta.checked', { ago: ago(site.last_check_ms) })}
+			</span>
+			{#if site.muted_until_ms && site.muted_until_ms > Date.now()}
+				<span title={dateTime(site.muted_until_ms)}>{t('sites.meta.muted')}</span>
+			{/if}
+		{/snippet}
+		{#snippet actions()}
+			{#if canWrite}
+				<SiteActions
+					{site}
+					{busy}
+					onaction={handleAction}
+					onmute={(until: number | null) => void run('mute', () => act.mute(id, until))}
+				/>
+			{/if}
+		{/snippet}
+	</PageHeader>
+
+	<div class="flex flex-col gap-5">
+		{#if notice}<ErrorCallout error={notice} ondismiss={() => (notice = null)} />{/if}
+		{#if result}<TestResult {result} />{/if}
+		{#if site.paused}
+			<div
+				class="flex items-center gap-3 rounded-lg border border-neutral-edge bg-neutral-tint px-4 py-3 text-sm"
+			>
+				<PauseCircle class="size-4 text-text-tertiary" />{t('sites.banner.paused')}
+			</div>
+		{:else if site.status === 'unknown'}
+			<div
+				class="flex items-center gap-3 rounded-lg border border-info-edge bg-info-tint px-4 py-3 text-sm"
+			>
+				<CircleDashed class="size-4 text-info" />{t('sites.banner.waiting')}
+			</div>
+		{/if}
+		{#if site.last_ok === false && site.last_error}
+			<ErrorCallout error={site.last_error} />
+		{/if}
+
+		{#key id}
+			<UptimeCard {slug} {id} />
+			<LatencyCard {slug} {id} current={site.last_latency_ms} />
+			<div class="grid grid-cols-[1fr_320px] items-start gap-5">
+				<IncidentsCard {slug} {id} />
+				{#if site.ssl_target_id}<SslCard {slug} targetId={site.ssl_target_id} />{/if}
+			</div>
+			<ChecksCard {slug} {id} />
+		{/key}
+	</div>
+
+	{#if canWrite}
+		<SiteSheet bind:open={sheetOpen} {slug} siteId={id} onsaved={() => void res.refresh()} />
+		<ConfirmDialog
+			bind:open={delOpen}
+			title={t('sites.delete.title', { name: site.name })}
+			text={t('sites.delete.text')}
+			confirmLabel={t('sites.delete.confirm')}
+			onconfirm={handleDelete}
+		/>
+	{/if}
+{/if}

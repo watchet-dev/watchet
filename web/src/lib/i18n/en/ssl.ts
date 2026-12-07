@@ -1,0 +1,54 @@
+// SSL screen: /w/[slug]/ssl.
+export default {
+	'ssl.title': 'SSL certificates',
+	'ssl.count.one': '{n} certificate',
+	'ssl.count.other': '{n} certificates',
+	'ssl.attention.one': '{n} certificate needs attention',
+	'ssl.attention.other': '{n} certificates need attention',
+	'ssl.add': 'Add host',
+	'ssl.days.one': '{n} day',
+	'ssl.days.other': '{n} days',
+	'ssl.standalone': 'Standalone host',
+	'ssl.disabled': 'Disabled',
+	'ssl.stale': 'Stale, last OK {ago}',
+	'ssl.chain': 'Chain',
+	'ssl.hostname': 'Hostname',
+	'ssl.ok': 'OK',
+	'ssl.not_ok': 'not OK',
+
+	'ssl.state.pending': 'Pending',
+	'ssl.state.error': 'Unreachable',
+	'ssl.state.expired': 'Expired',
+	'ssl.state.invalid': 'Invalid',
+	'ssl.state.expiring': 'Expiring',
+	'ssl.state.ok': 'Valid',
+
+	'ssl.col.state': 'State',
+	'ssl.col.host': 'Host',
+	'ssl.col.issuer': 'Issuer',
+	'ssl.col.valid_to': 'Valid to',
+	'ssl.col.days_left': 'Days left',
+	'ssl.col.chain_host': 'Chain, host',
+	'ssl.col.checked': 'Checked',
+	'ssl.col.error': 'Error',
+
+	'ssl.action.recheck': 'Recheck',
+
+	'ssl.empty.title': 'No certificates yet',
+	'ssl.empty.text':
+		'Certificates of https sites appear here. Add a host to watch one without a site.',
+
+	'ssl.form.add_title': 'Add host',
+	'ssl.form.edit_title': 'Edit {host}',
+	'ssl.form.host': 'Host',
+	'ssl.form.host_hint': 'A domain name or IP. Non-ASCII names in punycode.',
+	'ssl.form.port': 'Port',
+	'ssl.form.enabled': 'Enabled',
+	'ssl.form.enabled_hint': 'Checked every 12 hours.',
+	'ssl.form.mute_attached':
+		'This certificate belongs to a site: it is muted while all its sites are.',
+
+	'ssl.delete.title': 'Delete {host}?',
+	'ssl.delete.text': 'The host is no longer checked. Open incidents are resolved.',
+	'ssl.delete.confirm': 'Delete host'
+};
