@@ -5,6 +5,7 @@
 </script>
 
 <script lang="ts">
+	import { formatStamp } from '#lib/utils/time.js';
 	import type { LiveItem, Server, ServerAlertKind } from '#lib/api/types/servers.js';
 	import { ws } from '#lib/api/http.js';
 	import { t } from '#lib/i18n/index.svelte.js';
@@ -12,7 +13,7 @@
 	import StatusBadge from '#lib/components/common/StatusBadge.svelte';
 	import StatusDot from '#lib/components/common/StatusDot.svelte';
 	import Sparkline from '#lib/components/common/Sparkline.svelte';
-	import { ago, clock, duration, num, pct, stamp } from './format.js';
+	import { ago, clock, duration, num, pct } from './format.js';
 	import { attentionReasons, limit, over, type Effective } from './metrics.js';
 
 	type Props = {
@@ -66,7 +67,7 @@
 		<div class="truncate text-sm font-semibold">{server.name}</div>
 		{#if meta}<div class="truncate font-mono text-xs text-text-tertiary">{meta}</div>{/if}
 		{#if status === 'offline' && since}
-			<div class="text-xs text-danger" title={stamp(since)}>
+			<div class="text-xs text-danger" title={formatStamp(since)}>
 				{t('servers.no_data_since', { time: clock(since) })}
 			</div>
 		{:else if reasons.length}

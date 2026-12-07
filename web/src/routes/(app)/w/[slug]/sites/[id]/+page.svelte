@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatStamp } from '#lib/utils/time.js';
 	// /w/[slug]/sites/[id] (docs/spec/stage-2-sites.md, UI "/sites/[id]"). The site and its last
 	// checks poll every 5 s; uptime, latency and incidents poll in their own cards.
 	import { goto } from '$app/navigation';
@@ -31,7 +32,6 @@
 	import {
 		ago,
 		bareUrl,
-		dateTime,
 		duration,
 		interval,
 		safeHref,
@@ -106,7 +106,7 @@
 		<div class="min-w-0 flex-1">
 			<div class="flex items-center gap-3">
 				<h1 class="truncate text-2xl leading-8 font-semibold tracking-[-0.02em]">{site.name}</h1>
-				<span title={dateTime(site.status_since_ms)}>
+				<span title={formatStamp(site.status_since_ms)}>
 					<StatusBadge tone={siteTone[site.status]}>
 						{t(
 							`sites.status.${site.status}`
@@ -127,11 +127,11 @@
 					</a>
 				{:else}<span class="font-mono">{bareUrl(site.url)}</span>{/if}
 				<span>{t('sites.meta.every', { i: interval(site.interval_s) })}</span>
-				<span title={dateTime(site.last_check_ms)}>
+				<span title={formatStamp(site.last_check_ms)}>
 					{t('sites.meta.checked', { ago: ago(site.last_check_ms) })}
 				</span>
 				{#if site.muted_until_ms && site.muted_until_ms > Date.now()}
-					<span title={dateTime(site.muted_until_ms)}>{t('sites.meta.muted')}</span>
+					<span title={formatStamp(site.muted_until_ms)}>{t('sites.meta.muted')}</span>
 				{/if}
 			</div>
 		</div>

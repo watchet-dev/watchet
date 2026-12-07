@@ -18,16 +18,6 @@ export function ago(ms: number | null | undefined, now = Date.now()): string {
 	return formatDate(ms);
 }
 
-/** Absolute local date and time with the time zone, for tooltips. */
-export function dateTime(ms: number | null | undefined): string {
-	if (ms == null) return '';
-	return new Intl.DateTimeFormat(i18n.lang, {
-		dateStyle: 'medium',
-		timeStyle: 'medium',
-		timeZoneName: 'short'
-	}).format(ms);
-}
-
 /** Short local date and time without seconds: "Dec 7, 14:05". */
 export function shortTime(ms: number): string {
 	return new Intl.DateTimeFormat(i18n.lang, {

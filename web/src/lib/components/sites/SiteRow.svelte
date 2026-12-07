@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatStamp } from '#lib/utils/time.js';
 	// One monitor row (docs/design/app.md "Monitor row"): status, name and URL, 24 h uptime,
 	// latency with sparkline, SSL days, interval, last check, actions. Whole row opens the site.
 	import { page } from '$app/state';
@@ -14,7 +15,7 @@
 	import SiteRowMenu from './SiteRowMenu.svelte';
 	import type { SiteAction } from './list.js';
 	import { toneColor } from './chart.js';
-	import { ago, bareUrl, dateTime, interval, latency, pct, siteTone } from './format.js';
+	import { ago, bareUrl, interval, latency, pct, siteTone } from './format.js';
 
 	type Props = {
 		site: SiteItem;
@@ -85,7 +86,7 @@
 		{#if ssl}<DaysLeft target={ssl} />{:else}<span class="text-text-muted">—</span>{/if}
 	</Table.Cell>
 	<Table.Cell class="text-right text-text-tertiary">{interval(site.interval_s)}</Table.Cell>
-	<Table.Cell class="text-right text-text-tertiary" title={dateTime(site.last_check_ms)}>
+	<Table.Cell class="text-right text-text-tertiary" title={formatStamp(site.last_check_ms)}>
 		{ago(site.last_check_ms)}
 	</Table.Cell>
 	{#if canWrite}

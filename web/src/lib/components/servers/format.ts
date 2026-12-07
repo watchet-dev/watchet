@@ -57,14 +57,6 @@ export function duration(s: number | null | undefined, parts = 2): string {
 export const clock = (ms: number) =>
 	new Date(ms).toLocaleTimeString(i18n.lang, { hour: '2-digit', minute: '2-digit' });
 
-/** Full timestamp with the time zone, for the hover title. */
-export const stamp = (ms: number) =>
-	new Intl.DateTimeFormat(i18n.lang, {
-		dateStyle: 'medium',
-		timeStyle: 'medium',
-		timeZoneName: 'short'
-	}).format(ms);
-
 /** Relative for the last 24 h ("3m ago"), then the date and time. */
 export function ago(ms: number | null | undefined, now = Date.now()): string {
 	if (ms == null) return '—';

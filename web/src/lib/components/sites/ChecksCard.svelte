@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatStamp } from '#lib/utils/time.js';
 	// The last 50 checks of a site (route 98), polled every 5 s.
 	import { api, ws, type Page } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
@@ -9,7 +10,7 @@
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import { ago, dateTime, latency } from './format.js';
+	import { ago, latency } from './format.js';
 
 	type Props = { slug: string; id: string };
 	let { slug, id }: Props = $props();
@@ -50,7 +51,7 @@
 					{#each items as c (c.ts_ms)}
 						<Table.Row>
 							<Table.Cell><StatusDot tone={c.ok ? 'ok' : 'danger'} /></Table.Cell>
-							<Table.Cell title={dateTime(c.ts_ms)}>{ago(c.ts_ms)}</Table.Cell>
+							<Table.Cell title={formatStamp(c.ts_ms)}>{ago(c.ts_ms)}</Table.Cell>
 							<Table.Cell class="text-text-tertiary">{t(`sites.trigger.${c.trigger}`)}</Table.Cell>
 							<Table.Cell class="text-right font-mono">{c.status_code ?? '—'}</Table.Cell>
 							<Table.Cell class="text-right">{latency(c.latency_ms)}</Table.Cell>

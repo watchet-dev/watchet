@@ -1,10 +1,11 @@
 <script lang="ts">
+	import { formatStamp } from '#lib/utils/time.js';
 	// Containers from the last sample and the stored list (stage-3 §7); history is (later).
 	import type { Container, DockerState } from '#lib/api/types/servers.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import StatusDot from '#lib/components/common/StatusDot.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
-	import { ago, bytes, num, stamp } from './format.js';
+	import { ago, bytes, num } from './format.js';
 
 	type Props = { docker: DockerState | null; containers: Container[]; compact?: boolean };
 	let { docker, containers, compact = false }: Props = $props();
@@ -38,7 +39,7 @@
 					{#if !running}
 						<div class="text-xs {c.down_since_ms ? 'text-warning' : 'text-text-tertiary'}">
 							{c.state}{#if c.down_since_ms}
-								<span title={stamp(c.down_since_ms)}>
+								<span title={formatStamp(c.down_since_ms)}>
 									· {t('servers.containers.down_since', { time: ago(c.down_since_ms) })}
 								</span>{/if}
 						</div>

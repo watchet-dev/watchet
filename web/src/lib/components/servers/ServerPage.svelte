@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatStamp } from '#lib/utils/time.js';
 	// /w/[slug]/servers/[id] (stage-1 B.8 + stage-3 §7): header, stat tiles, tabs with charts,
 	// containers, disks, incidents, thresholds and settings.
 	import { all, api, ApiError, ws } from '#lib/api/http.js';
@@ -22,7 +23,7 @@
 	import IncidentList from './IncidentList.svelte';
 	import ServerSettings from './ServerSettings.svelte';
 	import ThresholdsPanel from './ThresholdsPanel.svelte';
-	import { clock, stamp } from './format.js';
+	import { clock } from './format.js';
 	import {
 		attentionReasons,
 		effectiveRules,
@@ -99,7 +100,7 @@
 			<Alert.Root variant="destructive" role="status">
 				<Alert.Title>
 					{#if lastSample}
-						<span title={stamp(lastSample)}>
+						<span title={formatStamp(lastSample)}>
 							{t('servers.no_data_since', { time: clock(lastSample) })}
 						</span>
 					{:else}{t('servers.status.offline')}{/if}

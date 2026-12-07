@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatStamp } from '#lib/utils/time.js';
 	// Incidents of this server: route 55 with source_type=server&source_id=<id> (stage-3 03-api).
 	import { api, ws, type Page } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
@@ -10,7 +11,7 @@
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import { ago, duration, stamp } from './format.js';
+	import { ago, duration } from './format.js';
 
 	type Props = { slug: string; id: string };
 	let { slug, id }: Props = $props();
@@ -56,7 +57,7 @@
 							</div>{/if}
 					</div>
 					<div class="text-right text-xs text-text-tertiary tabular-nums">
-						<div title={stamp(i.started_ms)}>{ago(i.started_ms)}</div>
+						<div title={formatStamp(i.started_ms)}>{ago(i.started_ms)}</div>
 						<div>
 							{open
 								? t('servers.incidents.for', { d: duration((Date.now() - i.started_ms) / 1000) })

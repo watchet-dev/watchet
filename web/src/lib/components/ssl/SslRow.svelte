@@ -7,9 +7,9 @@
 	import type { SSLTarget } from '#lib/api/types/ssl.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import StatusDot from '#lib/components/common/StatusDot.svelte';
-	import { ago, dateTime } from '#lib/components/sites/format.js';
+	import { ago } from '#lib/components/sites/format.js';
 	import * as Table from '#lib/components/ui/table/index.js';
-	import { formatDate } from '#lib/utils/time.js';
+	import { formatDate, formatStamp } from '#lib/utils/time.js';
 	import DaysLeft from './DaysLeft.svelte';
 	import SslRowMenu from './SslRowMenu.svelte';
 	import { stateTone, type SslAction } from './state.js';
@@ -49,7 +49,7 @@
 	<Table.Cell class="max-w-0 truncate text-text-secondary" title={x.issuer ?? ''}>
 		{x.issuer ?? '—'}
 	</Table.Cell>
-	<Table.Cell class="text-right" title={dateTime(x.not_after_ms)}>
+	<Table.Cell class="text-right" title={formatStamp(x.not_after_ms)}>
 		{x.not_after_ms ? formatDate(x.not_after_ms) : '—'}
 	</Table.Cell>
 	<Table.Cell class="text-right"><DaysLeft target={x} /></Table.Cell>
@@ -68,7 +68,7 @@
 			</span>
 		{/if}
 	</Table.Cell>
-	<Table.Cell class="text-right text-text-tertiary" title={dateTime(x.last_checked_ms)}>
+	<Table.Cell class="text-right text-text-tertiary" title={formatStamp(x.last_checked_ms)}>
 		{ago(x.last_checked_ms)}
 		{#if x.stale}<div class="text-[11px] text-warning">
 				{t('ssl.stale', { ago: ago(x.last_ok_ms) })}

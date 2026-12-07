@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatStamp } from '#lib/utils/time.js';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import KeyRound from '@lucide/svelte/icons/key-round';
@@ -10,7 +11,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import { ago, bytes, duration, stamp } from './format.js';
+	import { ago, bytes, duration } from './format.js';
 
 	type Props = {
 		slug: string;
@@ -67,7 +68,7 @@
 			{#if h?.hostname}<span class="font-mono">{h.hostname}</span> ·{/if}
 			{meta.join(' · ')}
 			{#if lastSample}
-				· <span title={stamp(lastSample)}>
+				· <span title={formatStamp(lastSample)}>
 					{t('servers.meta.last_sample', { t: ago(lastSample) })}
 				</span>
 			{/if}

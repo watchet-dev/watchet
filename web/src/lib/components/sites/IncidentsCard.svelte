@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatStamp } from '#lib/utils/time.js';
 	// Incidents of one site (Stage 1 route 55 with source_type=site), polled every 15 s:
 	// start, end, duration, reason, ack.
 	import { api, ws, type Page } from '#lib/api/http.js';
@@ -10,7 +11,7 @@
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import { dateTime, duration, shortTime } from './format.js';
+	import { duration, shortTime } from './format.js';
 
 	type Props = { slug: string; id: string };
 	let { slug, id }: Props = $props();
@@ -51,8 +52,8 @@
 			<Table.Body>
 				{#each items as x (x.id)}
 					<Table.Row>
-						<Table.Cell title={dateTime(x.started_ms)}>{shortTime(x.started_ms)}</Table.Cell>
-						<Table.Cell title={dateTime(x.resolved_ms)}>
+						<Table.Cell title={formatStamp(x.started_ms)}>{shortTime(x.started_ms)}</Table.Cell>
+						<Table.Cell title={formatStamp(x.resolved_ms)}>
 							{#if x.resolved_ms}{shortTime(x.resolved_ms)}
 							{:else}<StatusBadge tone={x.severity === 'warning' ? 'warning' : 'danger'}>
 									{t('sites.incidents.ongoing')}

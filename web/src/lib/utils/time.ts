@@ -60,7 +60,8 @@ export function formatTime(ms: number, tz = userTz()): string {
 }
 
 /** "Dec 6, 2026, 14:08:31 CET": the full stamp for tooltips. */
-export function formatStamp(ms: number, tz = userTz()): string {
+export function formatStamp(ms: number | null | undefined, tz = userTz()): string {
+	if (ms == null) return '';
 	return new Intl.DateTimeFormat(i18n.lang, {
 		dateStyle: 'medium',
 		timeStyle: 'long',
