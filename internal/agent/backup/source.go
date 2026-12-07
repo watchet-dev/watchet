@@ -94,14 +94,16 @@ func ParseSources(input io.Reader, secrets string) ([]Source, error) {
 		}
 	}
 	sources := make([]Source, 0, len(items))
-	names := make(map[string]bool)
+	names := make(map[string]int)
 	for _, fields := range items {
 		s := validateSource(fields, secrets)
-		if names[s.Name] {
-			s.Error = "name is already used"
-		}
-		names[s.Name] = true
+		names[s.Name]++
 		sources = append(sources, s)
+	}
+	for i := range sources {
+		if names[sources[i].Name] > 1 {
+			sources[i].Error = "name is already used"
+		}
 	}
 	return sources, parseErr
 }

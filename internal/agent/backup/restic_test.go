@@ -234,6 +234,35 @@ esac
 	}
 }
 
+func TestS5_AGT_6_S5_AGT_8_MaintenanceStreamsLargeArrays(t *testing.T) {
+	removed := `{"id":"` + testSnapshot + `"}`
+	kept := `{"id":"` + strings.Repeat("a", 64) + `"}`
+	large := strings.Repeat(kept+",", 1000) + kept
+	for _, command := range []string{"forget", "snapshots"} {
+		t.Run(command, func(t *testing.T) {
+			forget, snapshots := `[{"remove":[`+removed+`]}]`, `[`+kept+`]`
+			if command == "forget" {
+				forget = `[{"keep":[` + large + `],"remove":[` + removed + `]}]`
+			} else {
+				snapshots = `[` + large + `]`
+			}
+			engine, _ := resticFixture(t, "0.20.0", `
+case "$1" in
+  forget) printf '%s\n' '`+forget+`' ;;
+  snapshots) printf '%s\n' '`+snapshots+`' ;;
+  prune) printf '{"size_removed":42}\n' ;;
+esac
+`)
+			configureEngine(t, engine)
+			args := json.RawMessage(`{"policies":[{"source":"shop","keep":{"last":3}}],"keep_within_days":15,"check_subset_pct":5}`)
+			got := engine.maintain(t.Context(), args, func(any) {})
+			if !got.OK || got.Forgotten != 1 || got.PrunedBytes != 42 {
+				t.Fatalf("maintenance rejected the large %s array: %+v", command, got)
+			}
+		})
+	}
+}
+
 func TestS5_AGT_7_S5_CONF_3_WaitsForReadinessAndRejectsOldVersion(t *testing.T) {
 	engine, options := resticFixture(t, "0.17.0", "exit 1")
 	registry := &module.Registry{}

@@ -99,6 +99,7 @@ func (s *LocalSources) Reload(ctx context.Context) error {
 	}
 	seen := make(map[string]bool)
 	var checkError string
+	var unreportable int
 	if s.CheckError != nil {
 		checkError = s.CheckError()
 	}
@@ -106,12 +107,18 @@ func (s *LocalSources) Reload(ctx context.Context) error {
 		source := &sources[i]
 		if fileErr != nil {
 			source.Error = fileErr.Error()
-		} else if checkError != "" {
-			source.Error = checkError
 		} else if source.Error == "" {
-			source.Tool, source.ToolVersion, source.Error = s.probe(ctx, *source)
+			if checkError != "" {
+				source.Error = checkError
+			} else {
+				source.Tool, source.ToolVersion, source.Error = s.probe(ctx, *source)
+			}
 		}
-		if sourceName.MatchString(source.Name) && !seen[source.Name] && reportableType(source.Type) && len(status.Sources) < 100 {
+		if !sourceName.MatchString(source.Name) || !reportableType(source.Type) {
+			unreportable++
+			continue
+		}
+		if !seen[source.Name] && len(status.Sources) < 100 {
 			seen[source.Name] = true
 			status.Sources = append(status.Sources, SourceStatus{
 				Name: source.Name, Type: source.Type, Database: cutString(source.Database, 255), Docker: cutString(source.Docker, 128),
@@ -124,6 +131,9 @@ func (s *LocalSources) Reload(ctx context.Context) error {
 	s.mu.Unlock()
 	if fileErr != nil {
 		slog.WarnContext(ctx, "invalid database source file", "error", redact.String(fileErr.Error()))
+	}
+	if unreportable != 0 {
+		slog.WarnContext(ctx, "database sources have an invalid name or type", "count", unreportable)
 	}
 	if s.sender != nil {
 		data, err := json.Marshal(status)

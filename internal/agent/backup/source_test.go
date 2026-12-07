@@ -53,7 +53,6 @@ func TestS5_CONF_2_SourceValidationIsIsolated(t *testing.T) {
 	for _, input := range []string{
 		"    type: postgres\n    database: x\n    docker: db\n",
 		"  - name: BAD\n    type: sqlite\n    path: /db\n",
-		"  - name: good\n    type: sqlite\n    path: /db\n",
 		"  - name: bad\n    type: sqlite\n    path: relative\n",
 		"  - name: bad\n    type: sqlite\n    path: /db\n    host: localhost\n",
 		"  - name: bad\n    type: other\n",
@@ -79,6 +78,41 @@ func TestS5_CONF_2_SourceValidationIsIsolated(t *testing.T) {
 	sources, err := ParseSources(strings.NewReader("sources:\n - name: trust\n   type: postgres\n   database: db\n   docker: postgres-16\n"), "")
 	if err != nil || len(sources) != 1 || sources[0].Error != "" {
 		t.Fatalf("Docker trust: %+v %v", sources, err)
+	}
+}
+
+func TestS5_CONF_2_S5_SRC_1_DuplicateSourcesCannotRun(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "databases.yaml")
+	const yaml = `sources:
+  - name: duplicate
+    type: sqlite
+    path: /first.db
+  - name: duplicate
+    type: sqlite
+    path: /second.db
+  - name: good
+    type: sqlite
+    path: /good.db
+  - name: BAD
+    type: unknown
+`
+	if err := os.WriteFile(path, []byte(yaml), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var probed []string
+	sources := LocalSources{Path: path, ToolVersion: func(_ context.Context, s Source, _ string) (string, error) {
+		probed = append(probed, s.Name)
+		return "sqlite fixture", nil
+	}}
+	sender := &testSender{}
+	if err := sources.start(t.Context(), sender); err != nil {
+		t.Fatal(err)
+	}
+	duplicate, ok := sources.Lookup("duplicate")
+	report := sender.reports[0].Sources
+	if !ok || duplicate.Error != "name is already used" || len(report) != 2 || report[0].Name != "duplicate" ||
+		report[0].Error != duplicate.Error || strings.Join(probed, ",") != "good" {
+		t.Fatalf("duplicate source remained runnable: lookup %+v, report %+v, probed %v", duplicate, report, probed)
 	}
 }
 

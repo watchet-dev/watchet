@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"regexp"
 	"strconv"
 	"strings"
@@ -182,12 +183,12 @@ type backupSummary struct {
 }
 
 func (e *Engine) restic(ctx context.Context, env []string, log *secretTail, onBytes func(int64), args ...string) *resticOutput {
+	return e.runRestic(ctx, env, log, nil, onBytes, args...)
+}
+
+func (e *Engine) runRestic(ctx context.Context, env []string, log *secretTail, stdout io.Writer, onBytes func(int64), args ...string) *resticOutput {
 	result := &resticOutput{code: -1}
 	result.stdout.consume = func(line []byte) {
-		if line[0] == '[' {
-			result.result = append(result.result[:0], line...)
-			return
-		}
 		var event backupSummary
 		if json.Unmarshal(line, &event) == nil {
 			if event.RemovedSize > 0 {
@@ -205,6 +206,9 @@ func (e *Engine) restic(ctx context.Context, env []string, log *secretTail, onBy
 		}
 		result.stdoutErr.line(line)
 	}
+	if stdout == nil {
+		stdout = &result.stdout
+	}
 	result.stderr.consume = result.stderrErr.line
 	stderr := streamLog{lines: &result.stderr, log: log}
 	if ctx.Err() != nil {
@@ -212,7 +216,7 @@ func (e *Engine) restic(ctx context.Context, env []string, log *secretTail, onBy
 		return result
 	}
 	child, err := startProcess(LocalCommand{
-		Argv: e.resticArgs(args...), Search: e.options.Search, Env: env, Stdout: &result.stdout, Stderr: stderr,
+		Argv: e.resticArgs(args...), Search: e.options.Search, Env: env, Stdout: stdout, Stderr: stderr,
 	}, true)
 	if err != nil {
 		result.failure = "cannot start restic"

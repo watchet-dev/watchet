@@ -73,16 +73,21 @@ func (e *Engine) run(parent context.Context, raw json.RawMessage, emit func(any)
 	log := newSecretTail(e.options.AgentToken, password)
 	defer func() { result.LogTail = log.String() }()
 	if cmd.Recovered(parent) {
-		lookup := e.restic(ctx, env, log, nil, "snapshots", "--json", "--tag", "watchet-run:"+args.RunID)
+		var snapshot resticSnapshot
+		lookup, decodeErr := e.resticArray(ctx, env, log, func(d *resticJSON) error {
+			item, err := d.snapshot()
+			if err == nil && snapshot.ID == "" {
+				snapshot = item
+			}
+			return err
+		}, "snapshots", "--json", "--tag", "watchet-run:"+args.RunID)
 		if lookup.failure != "" {
 			return RunResult{Error: lookup.failure}
 		}
-		var snapshots []resticSnapshot
-		if json.Unmarshal(lookup.result, &snapshots) != nil {
+		if decodeErr != nil {
 			return RunResult{Error: "invalid restic snapshots response"}
 		}
-		if len(snapshots) > 0 {
-			snapshot := snapshots[0]
+		if snapshot.ID != "" {
 			return makeRunResult(snapshot.ID, filename, snapshot.Time, snapshot.Summary)
 		}
 	}

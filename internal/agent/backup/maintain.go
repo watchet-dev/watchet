@@ -127,38 +127,32 @@ func (e *Engine) forget(ctx context.Context, env []string, log *secretTail, poli
 		}
 	}
 	argv = append(argv, "--keep-within", strconv.Itoa(days)+"d", "--json")
-	forget := e.restic(ctx, env, log, nil, argv...)
+	removed := make(map[string]int)
+	forget, decodeErr := e.resticArray(ctx, env, log, func(d *resticJSON) error { return d.forgottenGroup(removed) }, argv...)
 	if forget.failure != "" {
 		return 0, forget.code == 10 || forget.code == 12, forget.failure
 	}
-	var groups []struct {
-		Remove []resticSnapshot `json:"remove"`
-	}
-	if json.Unmarshal(forget.result, &groups) != nil {
+	if decodeErr != nil {
 		return 0, false, "invalid restic forget response"
 	}
-	list := e.restic(ctx, env, log, nil, "snapshots", "--json", "--tag", tag)
+	var issue string
+	list, decodeErr := e.resticArray(ctx, env, log, func(d *resticJSON) error {
+		snapshot, err := d.snapshot()
+		if err == nil && removed[snapshot.ID] > 0 {
+			issue = "deletes refused by hub"
+			delete(removed, snapshot.ID)
+		}
+		return err
+	}, "snapshots", "--json", "--tag", tag)
 	if list.failure != "" {
 		return 0, list.code == 10 || list.code == 12, list.failure
 	}
-	var snapshots []resticSnapshot
-	if json.Unmarshal(list.result, &snapshots) != nil {
+	if decodeErr != nil {
 		return 0, false, "invalid restic snapshots response"
 	}
-	remaining := make(map[string]bool, len(snapshots))
-	for _, snapshot := range snapshots {
-		remaining[snapshot.ID] = true
-	}
 	var forgotten int
-	var issue string
-	for _, group := range groups {
-		for _, removed := range group.Remove {
-			if remaining[removed.ID] {
-				issue = "deletes refused by hub"
-			} else {
-				forgotten++
-			}
-		}
+	for _, count := range removed {
+		forgotten += count
 	}
 	return forgotten, false, issue
 }
