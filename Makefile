@@ -63,6 +63,21 @@ IMPLEMENTED := $(IMPLEMENTED),S4-MNT-1,S4-MNT-2,S4-MNT-3,S4-MNT-4,S4-MNT-5,S4-DB
 IMPLEMENTED := $(IMPLEMENTED),S4-API-2,S4-API-3,S4-API-4,S4-API-5,S4-API-6,S4-API-7,S4-API-8,S4-API-9,S4-API-10,S4-API-11,S4-API-12,S4-API-13
 IMPLEMENTED := $(IMPLEMENTED),S4-VAL-1,S4-VAL-2,S4-VAL-3,S4-VAL-4,S4-VAL-5,S4-MAT-1,S4-TST-1,S4-DSH-1,S4-OBS-1,S4-WIRE-1,S4-WIRE-2,S4-6
 IMPLEMENTED := $(IMPLEMENTED),S4-A1,S4-A2,S4-A3,S4-A4,S4-A5,S4-A6,S4-A7,S4-4,S4-5
+IMPLEMENTED := $(IMPLEMENTED),S5-DB-0,S5-DB-1,S5-DB-2,S5-DB-3,S5-DB-4,S5-CFG-1,S5-INS-5
+IMPLEMENTED := $(IMPLEMENTED),S5-GW-1,S5-GW-2,S5-GW-3,S5-GW-4,S5-CMD-1,S5-CMD-2,S5-HTTP-1,S5-HTTP-2,S5-API-9
+IMPLEMENTED := $(IMPLEMENTED),S5-RST-1,S5-RST-2,S5-RST-3,S5-RST-4,S5-RST-6,S5-RST-8,S5-REPO-1
+IMPLEMENTED := $(IMPLEMENTED),S5-RST-5,S5-POL-3,S5-POL-4,S5-POL-5,S5-POL-7,S5-POL-8,S5-BUD-1,S5-BUD-2,S5-BUD-3,S5-BUD-4,S5-BUD-5,S5-ALR-1,S5-ALR-2,S5-2
+IMPLEMENTED := $(IMPLEMENTED),S5-AUTH-1,S5-AUTH-2,S5-AUTH-3,S5-TOK-2,S5-TOK-3,S5-TOK-5,S5-REPO-2,S5-REPO-3,S5-REPO-4,S5-CLI-2,S5-CLI-3,S5-CLI-5
+IMPLEMENTED := $(IMPLEMENTED),S5-CONF-1,S5-CONF-4,S5-DMP-1,S5-DMP-2,S5-DMP-3,S5-DMP-5,S5-DMP-7,S5-DCK-1
+IMPLEMENTED := $(IMPLEMENTED),S5-CONF-3,S5-CONF-5,S5-AGT-1,S5-AGT-2,S5-AGT-3,S5-AGT-4,S5-AGT-5,S5-AGT-7,S5-AGT-8,S5-DMP-4,S5-DMP-6
+IMPLEMENTED := $(IMPLEMENTED),S5-SET-1,S5-SET-3,S5-SET-4,S5-SET-5,S5-SET-6,S5-SET-7,S5-SET-8,S5-SET-9,S5-SET-10,S5-SET-11,S5-SET-12,S5-SET-13,S5-SET-14,S5-PWD-1,S5-PWD-2,S5-PWD-3,S5-PWD-4
+IMPLEMENTED := $(IMPLEMENTED),S5-SRC-1,S5-SRC-2,S5-SRC-3,S5-SCH-1,S5-SCH-2,S5-SCH-3,S5-SCH-4,S5-SCH-5,S5-SCH-6,S5-SCH-7,S5-RES-1,S5-RES-2,S5-RES-3,S5-RES-4,S5-MAI-1,S5-MAI-2,S5-MAI-3,S5-POL-2,S5-RET-1,S5-RET-2,S5-RET-3,S5-RET-4,S5-RET-5,S5-7,S5-A3
+IMPLEMENTED := $(IMPLEMENTED),S5-ALR-4,S5-HK-1,S5-HK-2,S5-HK-3,S5-MAI-4,S5-MAI-5,S5-POL-6,S5-TOK-4
+IMPLEMENTED := $(IMPLEMENTED),S5-API-1,S5-API-2,S5-API-3,S5-API-4,S5-API-5,S5-API-6,S5-API-7,S5-API-8,S5-API-10,S5-VAL-1,S5-VAL-2,S5-TOK-1,S5-MAT-1,S5-DSH-1,S5-OBS-1,S5-WIRE-1,S5-WIRE-2,S5-WIRE-3,S5-ALR-3,S5-DB-5
+IMPLEMENTED := $(IMPLEMENTED),S5-INS-1,S5-INS-2,S5-INS-3,S5-INS-4
+IMPLEMENTED := $(IMPLEMENTED),S5-A1,S5-A2,S5-A4,S5-A6,S5-PWD-5,S5-3,S5-5,S5-6
+IMPLEMENTED := $(IMPLEMENTED),S5-CLI-1,S5-CLI-4
+IMPLEMENTED := $(IMPLEMENTED),S5-CONF-2,S5-SET-2,S5-AGT-6,S5-A5,S5-4,S5-POL-1
 PREFIX ?=
 VERIFYING ?= 0
 TAGGED_RESULTS = $(sort $(wildcard dist/test-*.json))
@@ -80,7 +95,7 @@ build:
 	mkdir -p dist
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet ./cmd/hub
 
-test: test-sites
+test: test-sites restic-bin
 	mkdir -p dist
 	@$(GO) test $(if $(filter-out 0,$(RACE)),-race) -shuffle=on -count=1 -coverpkg=./internal/... -coverprofile=dist/coverage.out -json ./... >dist/test.json || { cat dist/test.json; exit 1; }
 	@awk '/"Action":"(pass|fail)"/ && !/"Test":/ {print}' dist/test.json
@@ -108,6 +123,7 @@ run:
 
 verify: lint test
 	$(MAKE) test-storage test-hostproc acceptance-stage3 acceptance-stage4 VERIFYING=1
+	$(MAKE) acceptance-stage5 itest-backup VERIFYING=1
 	$(MAKE) itest VERIFYING=1
 	$(MAKE) memtest VERIFYING=1
 	$(MAKE) fuzz FUZZTIME=5s VERIFYING=1
@@ -165,6 +181,44 @@ acceptance-stage3: build-alerttest-hub build-agenttest-agent
 acceptance-stage4: build-alerttest-hub
 	$(call tagged_test,itest,./test/acceptance,-run "^TestS4_.*(A1|A2|A4|A5|A6|A7|5)(_|$$)",stage4-itest)
 
+.PHONY: acceptance-stage5 itest-backup itest-images restic-bin
+RESTIC_PIN := internal/hub/agentdist/restic.go
+RESTIC_VERSION := $(shell awk -F '"' '/^const ResticVersion = / {print $$2}' $(RESTIC_PIN))
+RESTIC_BIN := .cache/restic/$(RESTIC_VERSION)/restic
+
+restic-bin: $(RESTIC_BIN)
+
+$(RESTIC_BIN): $(RESTIC_PIN)
+	@set -eu; \
+	arch=$$($(GO) env GOHOSTARCH); \
+	sha=$$(awk -F '"' -v arch="$$arch" '$$2 == arch {print $$4}' $(RESTIC_PIN)); \
+	if [ -z "$$sha" ]; then echo "unsupported restic architecture: $$arch" >&2; exit 1; fi; \
+	mkdir -p "$(@D)"; \
+	tmp=$$(mktemp -d "$(@D)/.download.XXXXXXXX"); \
+	trap 'rm -rf "$$tmp"' EXIT; \
+	file="restic_$(RESTIC_VERSION)_linux_$${arch}.bz2"; \
+	curl -fSL --max-redirs 5 --proto '=https' --proto-redir '=https' \
+		-o "$$tmp/$$file" "https://github.com/restic/restic/releases/download/v$(RESTIC_VERSION)/$$file"; \
+	printf '%s  %s\n' "$$sha" "$$tmp/$$file" | sha256sum -c -; \
+	bzip2 -dc "$$tmp/$$file" > "$$tmp/restic"; \
+	chmod 0755 "$$tmp/restic"; \
+	mv "$$tmp/restic" "$@"
+
+acceptance-stage5: export WATCHET_AGENT_RESTIC = $(abspath $(RESTIC_BIN))
+acceptance-stage5: export WATCHET_TEST_RESTIC = $(abspath $(RESTIC_BIN))
+acceptance-stage5: export TMPDIR = $(abspath dist)
+acceptance-stage5: test/acceptance/backups_test.go build-alerttest-hub build-agenttest-agent restic-bin
+	$(call tagged_test,itest$(comma)stage5acceptance,./test/acceptance,-run "^TestS5_.*(A2|A4|A6|A7)(_|$$)",stage5-itest)
+
+.PHONY: acceptance-stage5 itest-images itest-backup
+itest-images:
+	docker build -t watchet-it-hostdb-debian:stage5 -f test/backup/hostdb/debian.Dockerfile test/backup/hostdb
+	docker build -t watchet-it-hostdb-ubuntu:stage5 -f test/backup/hostdb/ubuntu.Dockerfile test/backup/hostdb
+
+itest-backup: export WATCHET_TEST_RESTIC = $(abspath $(RESTIC_BIN))
+itest-backup: build-alerttest-hub build-agenttest-agent restic-bin
+	$(call tagged_test,dbtest,./test/backup/dbtest)
+
 test-agents: agents
 	$(call tagged_test,agents,./internal/hub/agentdist)
 
@@ -184,8 +238,15 @@ build-agenttest-hub: agents
 itest: build build-agent-hub build-failmigration build-alerttest-hub build-agenttest-agent build-agenttest-hub build-sitestest-hub
 	$(call tagged_test,itest,./test/acceptance,$(ITEST_FLAGS))
 
-memtest: build build-agent-hub build-agenttest-agent build-sitestest-hub
+memtest: export WATCHET_TEST_RESTIC = $(abspath $(RESTIC_BIN))
+memtest: build build-agent-hub build-agenttest-agent build-sitestest-hub restic-bin
 	$(call tagged_test,memtest,./tools/memtest,$(MEMTEST_FLAGS))
+
+.PHONY: memtest-backups
+memtest-backups: export WATCHET_MEMTEST_PROFILE = backups
+memtest-backups: export WATCHET_TEST_RESTIC = $(abspath $(RESTIC_BIN))
+memtest-backups: build build-agenttest-agent restic-bin
+	$(call tagged_test,memtest,./tools/memtest,-run '^TestS5_1_S5_9_BackupsProfile$$' -timeout 90m,backups-memtest)
 
 .PHONY: memtest-sites
 memtest-sites: build-sitestest-hub

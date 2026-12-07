@@ -28,7 +28,7 @@ const combinedToken = "stage3-combined-fixture-metrics-token"
 
 type combinedWorkspace struct{ base string }
 
-func TestS3_8_S3_MNT_6_S4_7_CombinedProfile(t *testing.T) {
+func TestS3_8_S3_MNT_6_S4_7_S5_8_CombinedProfile(t *testing.T) {
 	if *metricsProfile != "combined" {
 		t.Skip("owner Pi profile, use -profile combined")
 	}
@@ -56,10 +56,17 @@ func TestS3_8_S3_MNT_6_S4_7_CombinedProfile(t *testing.T) {
 		"netcheck_targets": strings.TrimPrefix(plain.URL, "http://"),
 	}).Want(t, 200, "")
 	var groups []combinedWorkspace
+	var backupJobs []profileBackupJob
 	var agents []*hostmetricstest.FakeAgent
 	for i := range workspaces {
 		group := setupCombinedWorkspace(t, h, admin, i+1)
 		groups = append(groups, group)
+		size := 256
+		if maximum {
+			size = 1024
+		}
+		jobs, _ := prepareBackupProfile(t, h, admin, group.base, 1, size)
+		backupJobs = append(backupJobs, jobs[0])
 		for j := range 10 {
 			name := fmt.Sprintf("workspace-%d-agent-%02d", i+1, j+1)
 			agents = append(agents, provisionLoadAgent(t, h, admin, group.base+"/servers", name, len(agents)+1, sampleEvery, sendEvery))
@@ -119,6 +126,7 @@ func TestS3_8_S3_MNT_6_S4_7_CombinedProfile(t *testing.T) {
 	var excludedFrom, excludedTo time.Time
 	process := 1
 	var sslDone <-chan struct{}
+	var backupRuns []string
 	for at := measureStart; !at.After(end); at = at.Add(10 * time.Second) {
 		sleepUntil(t, at)
 		body := h.Do(h.Client(), http.MethodGet, hubtest.API+"/self/metrics", nil, "Authorization", "Bearer "+combinedToken).Want(t, 200, "").Body
@@ -126,6 +134,11 @@ func TestS3_8_S3_MNT_6_S4_7_CombinedProfile(t *testing.T) {
 		metrics.observe(sample, inWindow(at, excludedFrom, excludedTo))
 		if at.Equal(measureStart) && maximum {
 			sslDone = startMaximumSSL(t, h, admin, groups, ports)
+		}
+		if at.Equal(measureStart.Add(5 * time.Minute)) {
+			for _, job := range backupJobs {
+				backupRuns = append(backupRuns, job.start(t))
+			}
 		}
 		if maximum && at.Equal(restartAt) {
 			excludedFrom = c.Now()
@@ -141,6 +154,9 @@ func TestS3_8_S3_MNT_6_S4_7_CombinedProfile(t *testing.T) {
 	}
 	if sslDone != nil {
 		<-sslDone
+	}
+	for i, job := range backupJobs {
+		job.await(t, backupRuns[i])
 	}
 	finishLoad(t, cancel, active)
 	active = nil
@@ -189,7 +205,7 @@ func combinedHub(t *testing.T, roots, botURL string) *hubtest.Hub {
 	h.Env = []string{
 		"WATCHET_PROFILE_CONTAINER=" + name, "WATCHET_PROFILE_DATA=" + data, "WATCHET_PROFILE_BINARY=" + h.Binary,
 		"WATCHET_PROFILE_ROOTS=" + roots, "WATCHET_TEST_EGRESS_LOOPBACK=1", "WATCHET_TEST_HOSTS=example.com=127.0.0.1",
-		"WATCHET_MIN_FREE_MB=512",
+		"WATCHET_MIN_FREE_MB=512", "WATCHET_BACKUP_MIN_FREE_GB=1",
 		"WATCHET_TELEGRAM_API_URL=" + botURL, "WATCHET_METRICS_TOKEN=" + combinedToken,
 	}
 	h.Binary, h.Dir = "./container.sh", data

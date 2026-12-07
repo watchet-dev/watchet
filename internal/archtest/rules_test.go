@@ -76,6 +76,9 @@ func inspectFile(file string, source *ast.File, report func(string, token.Pos, s
 		if !sitesImportAllowed(file, pkg) {
 			report("S2-WIRE-2", spec.Pos(), pkg)
 		}
+		if !backupImportAllowed(file, pkg) {
+			report("S5-WIRE-2", spec.Pos(), pkg)
+		}
 		if path.Dir(file) == "internal/hub/errtrack" {
 			for _, forbidden := range []string{"errtrack/api", "sites", "hostmetrics"} {
 				hubPackage := "github.com/watchet-dev/watchet/internal/hub/" + forbidden
@@ -177,6 +180,10 @@ func inspectFile(file string, source *ast.File, report func(string, token.Pos, s
 					!within(file, "internal/hub/quota") && errorQuotaWrite.MatchString(s) {
 					report("S4-DB-4", n.Pos(), "error tracking writes outside the owning package")
 				}
+				if !within(file, "internal/hub/backups") && backupTableWrite.MatchString(s) ||
+					!within(file, "internal/hub/quota") && backupQuotaWrite.MatchString(s) {
+					report("S5-DB-4", n.Pos(), "backup writes outside the owning package")
+				}
 				if !stage1AlertTablesAllowed(file) && alertTableSQL.MatchString(s) {
 					report("S1-DB-4", n.Pos(), "incident or notification SQL outside its owning packages")
 				}
@@ -201,7 +208,9 @@ func inspectFile(file string, source *ast.File, report func(string, token.Pos, s
 				case *ast.Ident:
 					name = fun.Name
 				}
-				if slices.Contains([]string{"Exec", "ExecContext", "QueryContext", "QueryRow", "QueryRowContext", "Query"}, name) {
+				// The agent's Docker Exec takes seven arguments and streams a remote process.
+				dockerExec := name == "Exec" && len(n.Args) == 7 && within(file, "internal/agent/backup")
+				if !dockerExec && slices.Contains([]string{"Exec", "ExecContext", "QueryContext", "QueryRow", "QueryRowContext", "Query"}, name) {
 					report("S0-ARCH-2", n.Pos(), name)
 				}
 			}
@@ -247,6 +256,8 @@ func insecureTLSExceptions(file string, source *ast.File) map[token.Pos]bool {
 var (
 	errorTableWrite     = regexp.MustCompile("(?i)\\b(?:DELETE\\s+FROM|UPDATE(?:\\s+OR\\s+\\w+)?|INTO|TABLE)\\s+[`\\\"\\[]?(?:error_projects|error_issues|error_events|error_event_ids|error_counts_1h|error_user_hashes)\\b")
 	errorQuotaWrite     = regexp.MustCompile(`(?is)\bUPDATE\s+workspaces\s+SET\s+[^;]*?\blimit_error_projects\s*=`)
+	backupTableWrite    = regexp.MustCompile("(?i)\\b(?:DELETE\\s+FROM|UPDATE(?:\\s+OR\\s+\\w+)?|INTO|TABLE)\\s+[`\\\"\\[]?(?:backup_repos|backup_sources|backup_jobs|backup_runs|backup_snapshots|backup_read_tokens)\\b")
+	backupQuotaWrite    = regexp.MustCompile(`(?is)\bUPDATE\s+workspaces\s+SET\s+[^;]*?\blimit_backup_gb\s*=`)
 	serverTableSQL      = regexp.MustCompile(`(?i)\b(?:FROM|JOIN|UPDATE|INTO)\s+servers\b`)
 	serverCredentialSQL = regexp.MustCompile(`(?i)\b(?:token_hash|token_gen|enroll_code_hash|session_id|connected)\b`)
 	commandTableSQL     = regexp.MustCompile(`(?i)\b(?:FROM|JOIN|UPDATE|INTO)\s+agent_commands\b`)
@@ -533,4 +544,26 @@ func metricsImportAllowed(file, imported string) bool {
 	default:
 		return true
 	}
+}
+
+func backupImportAllowed(file, imported string) bool {
+	const prefix = "github.com/watchet-dev/watchet/internal/"
+	first, _, _ := strings.Cut(imported, "/")
+	if !strings.Contains(first, ".") {
+		return true
+	}
+	pkg, ok := strings.CutPrefix(imported, prefix)
+	switch {
+	case within(file, "internal/agent/backup/setup"):
+		return ok && slices.Contains([]string{"agent/backup", "agent/config", "agent/docker"}, pkg)
+	case within(file, "internal/agent/backup"):
+		return ok && slices.Contains([]string{"clock", "proto", "redact", "version", "agent/cmd", "agent/module", "agent/docker"}, pkg)
+	case path.Dir(file) == "internal/hub/backups":
+		for _, forbidden := range []string{"hub/backups/api", "hub/sites", "hub/hostmetrics", "hub/errtrack"} {
+			if pkg == forbidden || within(pkg, forbidden) {
+				return false
+			}
+		}
+	}
+	return true
 }

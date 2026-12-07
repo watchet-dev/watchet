@@ -47,7 +47,9 @@ func RenderInstall(origin, version string, sums Checksums) ([]byte, error) {
 	if err := installScript.Execute(&out, struct {
 		Origin, Version string
 		Sums            Checksums
-	}{origin, version, sums}); err != nil {
+		ResticVersion   string
+		ResticSums      map[string]string
+	}{origin, version, sums, ResticVersion, ResticSHA256}); err != nil {
 		return nil, err
 	}
 	return out.Bytes(), nil

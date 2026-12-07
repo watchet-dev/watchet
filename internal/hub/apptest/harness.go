@@ -57,6 +57,13 @@ func (w fixtureWriter) SetWriteDeadline(deadline time.Time) error {
 	return http.NewResponseController(w.ResponseWriter).SetWriteDeadline(deadline)
 }
 
+func (w fixtureWriter) SetReadDeadline(deadline time.Time) error {
+	if !deadline.IsZero() {
+		deadline = clock.Real().Now().Add(deadline.Sub(w.clock.Now()))
+	}
+	return http.NewResponseController(w.ResponseWriter).SetReadDeadline(deadline)
+}
+
 func (l *logBuffer) Write(p []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -103,6 +110,7 @@ func New(t *testing.T, opts ...Option) *Hub {
 	h.env["WATCHET_PUBLIC_URL"] = h.URL()
 	h.env["WATCHET_DATA_DIR"] = h.dir
 	h.env["WATCHET_METRICS_TOKEN"] = fixtureMetricsToken
+	h.env["WATCHET_BACKUP_MIN_FREE_GB"] = "1"
 	for _, opt := range opts {
 		opt(h)
 	}
@@ -213,6 +221,9 @@ func (h *Hub) RestartFromWAL() {
 
 // URL returns the test server's TLS origin.
 func (h *Hub) URL() string { return h.server.URL }
+
+// HTTPClient returns the fixture's TLS client for raw protocol tests.
+func (h *Hub) HTTPClient() *http.Client { return h.server.Client() }
 
 // Clock returns the manually advanced clock.
 func (h *Hub) Clock() *clock.Fake { return h.clock }

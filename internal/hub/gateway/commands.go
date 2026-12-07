@@ -68,6 +68,23 @@ func (g *Gateway) OnResult(name string, h func(context.Context, *db.Tx, Peer, Co
 	return nil
 }
 
+// OnLateResult lets a module reconcile its own state from a result arriving after command finality.
+func (g *Gateway) OnLateResult(name string, h func(context.Context, *db.Tx, Peer, CommandResult) error) error {
+	if g.frozen || !validCommand(name) || h == nil || g.lateResults[name] != nil {
+		return errRegistryEntry
+	}
+	g.lateResults[name] = h
+	return nil
+}
+
+func (g *Gateway) OnSent(name string, h func(context.Context, *db.Tx, Peer, string) error) error {
+	if g.frozen || !validCommand(name) || h == nil || g.sent[name] != nil {
+		return errRegistryEntry
+	}
+	g.sent[name] = h
+	return nil
+}
+
 func (g *Gateway) OnProgress(name string, h func(ProgressEvent)) error {
 	if g.frozen || !validCommand(name) || h == nil {
 		return errRegistryEntry
@@ -84,6 +101,29 @@ func (g *Gateway) Send(ctx context.Context, serverID, name string, args any, opt
 		return "", err
 	}
 	return g.submitCommand(ctx, serverID, c, opt.Check)
+}
+
+// SendTx inserts a command with the caller's transaction and delivers it after commit.
+func (g *Gateway) SendTx(ctx context.Context, tx *db.Tx, serverID, name string, args any, opt SendOpts) (string, error) {
+	c, err := g.newCommand(name, args, opt)
+	if err != nil {
+		return "", err
+	}
+	initial := g.liveSession(serverID)
+	if initial == nil && !c.Redeliver {
+		return "", ErrAgentOffline
+	}
+	if err := insertForServer(ctx, tx, serverID, c, opt.Check); err != nil {
+		return "", err
+	}
+	tx.AfterCommitContext(func(ctx context.Context) {
+		delivery, cancel := clock.WithTimeout(context.WithoutCancel(ctx), clock.Real(), 5*time.Second)
+		defer cancel()
+		if err := g.sendCommitted(delivery, serverID, c, initial); err != nil {
+			g.log.WarnContext(delivery, "agent command delivery failed", "command_id", c.ID, "error", err)
+		}
+	})
+	return c.ID, nil
 }
 
 func (g *Gateway) Call(ctx context.Context, serverID, name string, args any, opt SendOpts) (CommandResult, error) {
@@ -145,38 +185,48 @@ func (g *Gateway) submitCommand(ctx context.Context, serverID string, c commandR
 	if err := g.enqueueCommand(ctx, serverID, c, check); err != nil {
 		return "", err
 	}
+	return c.ID, g.sendCommitted(ctx, serverID, c, s)
+}
+
+func (g *Gateway) sendCommitted(ctx context.Context, serverID string, c commandRow, initial *session) error {
 	// Check again after commit so a reconnect concurrent with the insert sees it.
 	current := g.liveSession(serverID)
 	sendErr := ErrAgentOffline
 	if current != nil {
 		sendErr = current.deliver(ctx, c, false)
 		if !errors.Is(sendErr, ErrAgentOffline) || c.Redeliver {
-			return c.ID, sendErr
+			return sendErr
 		}
 	}
 	if c.Redeliver {
-		return c.ID, nil
+		return nil
 	}
 	// The connection was lost before delivery began.
 	tail, cancel := clock.WithTimeout(context.WithoutCancel(ctx), clock.Real(), time.Second)
 	defer cancel()
-	err := g.db.WriteLow(tail, func(tx *db.Tx) error { return failUnsent(tail, tx, s.peer, c.ID) })
-	return c.ID, errors.Join(sendErr, err)
+	err := g.finishHubCommand(tail, finalRetry{
+		final: commandFailure(initial.peer, c, "agent offline"), previousState: "pending",
+	})
+	return errors.Join(sendErr, err)
 }
 
 func (g *Gateway) enqueueCommand(ctx context.Context, serverID string, c commandRow, check func(context.Context, *db.Tx) error) error {
 	return g.db.Write(ctx, func(tx *db.Tx) error {
-		if check != nil {
-			if err := check(transactionContext(ctx, tx), tx); err != nil {
-				return err
-			}
-		}
-		workspace, err := servers.Scope(ctx, tx, serverID)
-		if err != nil {
+		return insertForServer(ctx, tx, serverID, c, check)
+	})
+}
+
+func insertForServer(ctx context.Context, tx *db.Tx, serverID string, c commandRow, check func(context.Context, *db.Tx) error) error {
+	if check != nil {
+		if err := check(transactionContext(ctx, tx), tx); err != nil {
 			return err
 		}
-		return insertCommand(ctx, tx, Peer{ServerID: serverID, WorkspaceID: workspace}, c)
-	})
+	}
+	workspace, err := servers.Scope(ctx, tx, serverID)
+	if err != nil {
+		return err
+	}
+	return insertCommand(ctx, tx, Peer{ServerID: serverID, WorkspaceID: workspace}, c)
 }
 
 func (s *session) deliver(ctx context.Context, c commandRow, redelivery bool) error {
@@ -190,6 +240,11 @@ func (s *session) deliver(ctx context.Context, c commandRow, redelivery bool) er
 		var err error
 		stamp = tx.Now().UnixMilli()
 		sent, err = markSent(ctx, tx, s.peer, s.id, c.ID, stamp, redelivery)
+		if sent && err == nil {
+			if hook := s.g.sent[c.Name]; hook != nil {
+				return hook(transactionContext(ctx, tx), tx, s.peer, c.ID)
+			}
+		}
 		if err != nil || sent || redelivery {
 			return err
 		}
@@ -215,9 +270,15 @@ func (s *session) deliver(ctx context.Context, c commandRow, redelivery bool) er
 	}
 	repair, cancel := clock.WithTimeout(context.WithoutCancel(ctx), clock.Real(), time.Second)
 	defer cancel()
-	err = s.g.db.WriteLow(repair, func(tx *db.Tx) error {
-		return failDelivery(repair, tx, s.peer, s.id, c, stamp)
-	})
+	if c.Redeliver {
+		err = s.g.db.WriteLow(repair, func(tx *db.Tx) error {
+			return failDelivery(repair, tx, s.peer, s.id, c, stamp)
+		})
+	} else {
+		err = s.g.finishHubCommand(repair, finalRetry{
+			final: commandFailure(s.peer, c, "agent offline"), previousState: "sent", sentMS: stamp,
+		})
+	}
 	return errors.Join(ErrAgentOffline, err)
 }
 
@@ -293,16 +354,16 @@ func (s *session) commandResult(ctx context.Context, m proto.Envelope) error {
 			return ErrBadMessage
 		}
 		if c.State == "done" || c.State == "failed" {
+			if handler := s.g.lateResults[c.Name]; handler != nil {
+				return handler(transactionContext(ctx, tx), tx, s.peer, makeResult(c, body))
+			}
 			return nil
 		}
 		result = makeResult(c, body)
 		if err := finishCommand(ctx, tx, s.peer, result); err != nil {
 			return err
 		}
-		if handler := s.g.results[c.Name]; handler != nil {
-			return handler(transactionContext(ctx, tx), tx, s.peer, result)
-		}
-		return nil
+		return s.g.runResultHandler(ctx, tx, hubResult{result: result, peer: s.peer})
 	})
 	if err != nil {
 		return err
@@ -376,11 +437,15 @@ func (g *Gateway) runSweeper(ctx context.Context, ticker clock.Ticker) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C():
-			var results []CommandResult
+			retries := g.retryHubCommands(ctx)
+			var results []hubResult
 			err := g.db.WriteLow(ctx, func(tx *db.Tx) error {
 				var err error
-				results, err = sweepCommands(ctx, tx)
-				return err
+				results, err = sweepCommands(ctx, tx, retries)
+				if err != nil {
+					return err
+				}
+				return g.runResultHandlers(ctx, tx, results)
 			})
 			if err != nil {
 				if ctx.Err() == nil {
@@ -389,7 +454,7 @@ func (g *Gateway) runSweeper(ctx context.Context, ticker clock.Ticker) {
 				continue
 			}
 			for _, result := range results {
-				g.wake(result)
+				g.wake(result.result)
 			}
 		}
 	}

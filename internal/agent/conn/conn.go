@@ -37,6 +37,7 @@ type Client struct {
 
 	mu       sync.Mutex
 	protocol atomic.Int64
+	serverID atomic.Pointer[string]
 	welcomes atomic.Uint64
 	onlineMu sync.Mutex
 	online   *Session
@@ -70,6 +71,14 @@ func (s *Session) Send(ctx context.Context, e proto.Envelope) error {
 }
 
 func (c *Client) Protocol() int { return int(c.protocol.Load()) }
+
+// ServerID is the server identity in the most recent authenticated welcome.
+func (c *Client) ServerID() string {
+	if id := c.serverID.Load(); id != nil {
+		return *id
+	}
+	return ""
+}
 
 func (c *Client) New(typ string, re *string, data any) (proto.Envelope, error) {
 	now := c.Clock.Now()
@@ -257,6 +266,7 @@ func (c *Client) welcome(ctx context.Context, s *Session) error {
 	s.protocol = welcome.Protocol
 	s.seq = c.welcomes.Add(1)
 	c.protocol.Store(int64(welcome.Protocol))
+	c.serverID.Store(&welcome.ServerID)
 	c.Modules.Apply(welcome.Config)
 	return nil
 }

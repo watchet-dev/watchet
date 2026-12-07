@@ -26,6 +26,7 @@ type Error struct {
 	Code, Message string
 	Fields        FieldErrors
 	RetryAfter    time.Duration
+	Authenticate  string
 	AgentTimeout  *AgentTimeoutDetails
 }
 
@@ -33,6 +34,7 @@ func (e *Error) Error() string { return e.Message }
 
 func (e *Error) renderable() bool {
 	return e.Status < 500 || e.Status == http.StatusServiceUnavailable ||
+		e.Status == http.StatusInsufficientStorage && (e.Code == "storage_quota" || e.Code == "storage_reserve") ||
 		e.Status == http.StatusGatewayTimeout && (e.Code == "agent_timeout" && e.AgentTimeout != nil ||
 			e.Code == "check_timeout" && e.AgentTimeout == nil && len(e.Fields) == 0)
 }

@@ -1,0 +1,192 @@
+// Package api serves session routes for database backups.
+package api
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/watchet-dev/watchet/internal/clock"
+	"github.com/watchet-dev/watchet/internal/hub/access"
+	"github.com/watchet-dev/watchet/internal/hub/auth"
+	"github.com/watchet-dev/watchet/internal/hub/backups"
+	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/httpx"
+	"github.com/watchet-dev/watchet/internal/hub/ratelimit"
+)
+
+const (
+	manageAction  = "backups.manage"
+	cleanupAction = "backup.allow_large_cleanup"
+	readAction    = "backup.read_access"
+)
+
+type Routes struct {
+	DB                                    *db.DB
+	Access                                *access.Service
+	Backups                               *backups.Service
+	TrashDays                             int
+	runLimit, maintenanceLimit, readLimit *ratelimit.Limiter
+}
+
+func (a *Routes) Register(r *httpx.Router, c clock.Clock) error {
+	for _, rule := range []access.Action{
+		{Name: "backups.list", Policy: access.Member, Workspace: true},
+		{Name: manageAction, Policy: access.Developer, Workspace: true, Write: true},
+		{Name: cleanupAction, Policy: access.Developer, Workspace: true, Write: true, Confirm: true},
+		{Name: readAction, Policy: access.Developer, Workspace: true, Write: true, Confirm: true},
+	} {
+		if err := a.Access.RegisterAction(rule); err != nil {
+			return err
+		}
+	}
+	limiter := func(name string) *ratelimit.Limiter {
+		return ratelimit.New(c, ratelimit.Rule{Name: name, Events: 10, Burst: 10, Per: time.Minute}, 4096)
+	}
+	a.runLimit = limiter("backups.run_now")
+	a.maintenanceLimit = limiter("backups.maintain")
+	a.readLimit = limiter("backups.read_token")
+	ws := r.Workspace("/api/watchet/w/{ws}/backups")
+	ws.Handle("GET /sources", access.Member, a.sources)
+	ws.Handle("GET /jobs", access.Member, a.jobs)
+	ws.Handle("GET /jobs/{id}", access.Member, a.job)
+	ws.Handle("PATCH /jobs/{id}", access.Developer, a.patchJob)
+	ws.Handle("POST /jobs/{id}/cancel-pending", access.Developer, a.cancelPending)
+	ws.Handle("GET /jobs/{id}/runs", access.Member, a.runs)
+	ws.Handle("GET /jobs/{id}/snapshots", access.Member, a.jobSnapshots)
+	ws.Handle("POST /jobs/{id}/run", access.Developer, a.run)
+	ws.Handle("GET /repos", access.Member, a.repos)
+	ws.Handle("POST /repos/{id}/maintain", access.Developer, a.maintain)
+	ws.Handle("POST /repos/{id}/allow-large-cleanup", access.Developer, a.cleanup, httpx.Confirm(cleanupAction))
+	ws.Handle("POST /repos/{id}/read-token", access.Developer, a.readToken, httpx.Confirm(readAction))
+	ws.Handle("GET /repos/{id}/snapshots", access.Member, a.repoSnapshots)
+	ws.Handle("GET /storage", access.Member, a.workspaceStorage)
+	r.Handle("GET /api/watchet/hub/backups/storage", access.Admin, a.hubStorage)
+	return nil
+}
+
+func (a *Routes) ReportLimits(counts map[string]uint64) {
+	for _, limiter := range []*ratelimit.Limiter{a.runLimit, a.maintenanceLimit, a.readLimit} {
+		limiter.Report(counts)
+	}
+}
+
+func workspace(ctx context.Context) string {
+	w, _, _ := access.WorkspaceFrom(ctx)
+	return w.ID
+}
+
+func respond(w http.ResponseWriter, status int, value any, err error) error {
+	switch {
+	case errors.Is(err, db.ErrNotFound):
+		return &httpx.Error{Status: http.StatusNotFound, Code: "not_found", Message: "not found"}
+	case errors.Is(err, backups.ErrInvalidState):
+		return &httpx.Error{Status: http.StatusConflict, Code: "invalid_state", Message: "backup is unavailable in the current state"}
+	case errors.Is(err, backups.ErrBackupRunning):
+		return &httpx.Error{Status: http.StatusConflict, Code: "backup_running", Message: "backup is already active"}
+	case errors.Is(err, backups.ErrBadBackup):
+		return badRequest()
+	case errors.Is(err, backups.ErrAgentOffline):
+		return &httpx.Error{Status: http.StatusServiceUnavailable, Code: "agent_offline", Message: "agent offline"}
+	case err != nil:
+		return err
+	default:
+		return httpx.JSON(w, status, value)
+	}
+}
+
+func (a *Routes) write(w http.ResponseWriter, r *http.Request, action string, status int,
+	limiter *ratelimit.Limiter, fn func(context.Context, *db.Tx, string, string) (any, error),
+) error {
+	ctx := r.Context()
+	ws, id := workspace(ctx), r.PathValue("id")
+	var value any
+	err := a.DB.Write(ctx, func(tx *db.Tx) error {
+		if err := a.Access.Require(ctx, tx, action, ws); err != nil {
+			return err
+		}
+		if a.Access.NeedsConfirm(action) {
+			if err := a.Access.RequireConfirm(ctx, tx, action, id); err != nil {
+				return err
+			}
+		}
+		if limiter != nil {
+			user, _ := access.UserFrom(ctx)
+			if allowed, retry := limiter.Allow(user.ID); !allowed {
+				return auth.RateLimited{RetryAfter: retry}
+			}
+		}
+		var err error
+		value, err = fn(ctx, tx, ws, id)
+		return err
+	})
+	if err == nil && action == readAction {
+		w.Header().Set("Cache-Control", "no-store")
+	}
+	return respond(w, status, value, err)
+}
+
+func (a *Routes) patchJob(w http.ResponseWriter, r *http.Request) error {
+	patch, err := decodePatch(r)
+	if err != nil {
+		return err
+	}
+	return a.write(w, r, manageAction, http.StatusOK, nil, func(ctx context.Context, tx *db.Tx, ws, id string) (any, error) {
+		if _, err := a.Backups.UpdateJobTx(ctx, tx, ws, id, "", patch); err != nil {
+			return nil, err
+		}
+		return a.Backups.JobView(ctx, tx, ws, id)
+	})
+}
+
+func (a *Routes) cancelPending(w http.ResponseWriter, r *http.Request) error {
+	return a.write(w, r, manageAction, http.StatusOK, nil, func(ctx context.Context, tx *db.Tx, ws, id string) (any, error) {
+		if _, err := a.Backups.CancelPendingRetentionTx(ctx, tx, ws, id, ""); err != nil {
+			return nil, err
+		}
+		return a.Backups.JobView(ctx, tx, ws, id)
+	})
+}
+
+func (a *Routes) run(w http.ResponseWriter, r *http.Request) error {
+	request, err := decodeRequestID(r)
+	if err != nil {
+		return err
+	}
+	return a.write(w, r, manageAction, http.StatusAccepted, a.runLimit, func(ctx context.Context, tx *db.Tx, ws, id string) (any, error) {
+		value, err := a.Backups.RunNowAudited(ctx, tx, ws, id, request)
+		return struct {
+			RunID string `json:"run_id"`
+		}{value}, err
+	})
+}
+
+func (a *Routes) maintain(w http.ResponseWriter, r *http.Request) error {
+	request, err := decodeRequestID(r)
+	if err != nil {
+		return err
+	}
+	return a.write(w, r, manageAction, http.StatusAccepted, a.maintenanceLimit, func(ctx context.Context, tx *db.Tx, ws, id string) (any, error) {
+		value, err := a.Backups.MaintainNowAudited(ctx, tx, ws, id, request)
+		return struct {
+			CommandID string `json:"command_id"`
+		}{value}, err
+	})
+}
+
+func (a *Routes) cleanup(w http.ResponseWriter, r *http.Request) error {
+	return a.write(w, r, cleanupAction, http.StatusOK, nil, func(ctx context.Context, tx *db.Tx, ws, id string) (any, error) {
+		return a.Backups.AllowLargeCleanup(ctx, tx, ws, id)
+	})
+}
+
+func (a *Routes) readToken(w http.ResponseWriter, r *http.Request) error {
+	asOf, err := decodeOptional[int64](r, "as_of_ms")
+	if err != nil {
+		return err
+	}
+	return a.write(w, r, readAction, http.StatusCreated, a.readLimit, func(ctx context.Context, tx *db.Tx, ws, id string) (any, error) {
+		return a.Backups.IssueSessionReadToken(ctx, tx, ws, id, asOf, a.TrashDays)
+	})
+}

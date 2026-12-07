@@ -57,6 +57,29 @@ func (g *Gateway) GetCommand(ctx context.Context, q db.Querier, workspace, serve
 	return getCommand(ctx, q, Peer{WorkspaceID: workspace, ServerID: server}, id)
 }
 
+// ActiveCommandIDs finds unsettled commands in the given workspace.
+func (*Gateway) ActiveCommandIDs(ctx context.Context, q db.Querier, workspace string, ids []string) (map[string]bool, error) {
+	data, err := json.Marshal(ids)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.QueryContext(ctx, `SELECT c.id FROM agent_commands c JOIN servers s ON s.id=c.server_id
+WHERE s.workspace_id=? AND c.state IN ('pending','sent','acked') AND c.id IN (SELECT value FROM json_each(?))`, workspace, string(data))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	active := make(map[string]bool)
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		active[id] = true
+	}
+	return active, rows.Err()
+}
+
 // ListCommands reads the newest commands for a server, optionally filtered by state.
 func (g *Gateway) ListCommands(ctx context.Context, workspace, server, state string, before int64, beforeID string, limit int) ([]servers.Command, error) {
 	query := commandColumns
@@ -168,8 +191,7 @@ func markSent(ctx context.Context, tx *db.Tx, p Peer, sessionID, id string, stam
 }
 
 func failUnsent(ctx context.Context, tx *db.Tx, p Peer, id string) error {
-	_, err := tx.ExecContext(ctx, "UPDATE agent_commands SET state='failed',error='agent offline',finished_ms=? WHERE id=? AND state='pending'"+owningServer,
-		tx.Now().UnixMilli(), id, p.WorkspaceID, p.ServerID)
+	_, err := retryFinal(ctx, tx, commandFailure(p, commandRow{ID: id}, "agent offline"), "pending", 0)
 	return err
 }
 
@@ -180,8 +202,7 @@ func failDelivery(ctx context.Context, tx *db.Tx, p Peer, sessionID string, c co
 			c.ID, stamp, p.WorkspaceID, p.ServerID, sessionID)
 		return err
 	}
-	_, err := tx.ExecContext(ctx, `UPDATE agent_commands SET state='failed',error='agent offline',finished_ms=?
- WHERE id=? AND state='sent' AND sent_ms=?`+owningServer, tx.Now().UnixMilli(), c.ID, stamp, p.WorkspaceID, p.ServerID)
+	_, err := retryFinal(ctx, tx, commandFailure(p, c, "agent offline"), "sent", stamp)
 	return err
 }
 
@@ -200,22 +221,37 @@ func finishCommand(ctx context.Context, tx *db.Tx, p Peer, res CommandResult) er
 		res.State, payload, res.Error, tx.Now().UnixMilli(), res.ID, p.WorkspaceID, p.ServerID))
 }
 
-func sweepCommands(ctx context.Context, tx *db.Tx) ([]CommandResult, error) {
+type hubResult struct {
+	result CommandResult
+	peer   Peer
+}
+
+const hubResultColumns = ` RETURNING id,name,state,error,server_id,
+ (SELECT workspace_id FROM servers WHERE id=agent_commands.server_id)`
+
+func sweepCommands(ctx context.Context, tx *db.Tx, retries string) ([]hubResult, error) {
 	stamp := tx.Now().UnixMilli()
-	rows, err := tx.QueryContext(ctx, `UPDATE agent_commands SET
+	return hubResults(tx.QueryContext(ctx, `UPDATE agent_commands SET
   state=CASE WHEN state='pending' THEN 'failed' ELSE 'outcome_unknown' END,
-  error=CASE WHEN state='pending' THEN 'agent offline' ELSE 'agent did not report' END, finished_ms=?
- WHERE state='pending' AND until_ms<=? OR state IN('sent','acked') AND
-  max(coalesce(sent_ms,0),coalesce(acked_ms,0),coalesce(last_progress_ms,0)) + (timeout_s+30)*1000 < ?
- RETURNING id,name,state,error`, stamp, stamp, stamp)
+  error=CASE WHEN state<>'pending' THEN 'agent did not report'
+             WHEN redeliver=0 THEN 'not delivered' ELSE 'agent offline' END, finished_ms=?
+ WHERE id NOT IN (SELECT value FROM json_each(?)) AND (
+ state='pending' AND (until_ms<=? OR redeliver=0 AND created<?)
+ OR state IN('sent','acked') AND
+  max(coalesce(sent_ms,0),coalesce(acked_ms,0),coalesce(last_progress_ms,0)) + (timeout_s+30)*1000 < ?)`+
+		hubResultColumns, stamp, retries, stamp, stamp-(30*time.Second).Milliseconds(), stamp))
+}
+
+func hubResults(rows *sql.Rows, err error) ([]hubResult, error) {
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var result []CommandResult
+	var result []hubResult
 	for rows.Next() {
-		var item CommandResult
-		if err := rows.Scan(&item.ID, &item.Name, &item.State, &item.Error); err != nil {
+		var item hubResult
+		if err := rows.Scan(&item.result.ID, &item.result.Name, &item.result.State, &item.result.Error,
+			&item.peer.ServerID, &item.peer.WorkspaceID); err != nil {
 			return nil, err
 		}
 		result = append(result, item)
@@ -223,10 +259,20 @@ func sweepCommands(ctx context.Context, tx *db.Tx) ([]CommandResult, error) {
 	return result, rows.Err()
 }
 
-func failPendingOnStart(ctx context.Context, tx *db.Tx) error {
-	_, err := tx.ExecContext(ctx, `UPDATE agent_commands SET state='failed',error='hub restarted',finished_ms=?
- WHERE state='pending' AND redeliver=0`, tx.Now().UnixMilli())
-	return err
+func failPendingOnStart(ctx context.Context, tx *db.Tx) ([]hubResult, error) {
+	return hubResults(tx.QueryContext(ctx, `UPDATE agent_commands SET state='failed',error='hub restarted',finished_ms=?
+ WHERE state='pending' AND redeliver=0`+hubResultColumns, tx.Now().UnixMilli()))
+}
+
+func retryFinal(ctx context.Context, tx *db.Tx, final hubResult, state string, sentMS int64) (bool, error) {
+	out, err := tx.ExecContext(ctx, `UPDATE agent_commands SET state=?,error=?,finished_ms=?
+ WHERE id=? AND state=? AND coalesce(sent_ms,0)=?`+owningServer,
+		final.result.State, final.result.Error, tx.Now().UnixMilli(), final.result.ID, state, sentMS, final.peer.WorkspaceID, final.peer.ServerID)
+	if err != nil {
+		return false, err
+	}
+	count, err := out.RowsAffected()
+	return count == 1, err
 }
 
 func pruneCommands(ctx context.Context, tx *db.Tx, cutoff int64, chunk int) (int64, error) {

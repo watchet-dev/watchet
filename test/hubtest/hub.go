@@ -1,4 +1,4 @@
-//go:build itest || memtest
+//go:build itest || memtest || dbtest
 
 // Package hubtest runs a built watchet binary for black-box checks.
 package hubtest
@@ -67,7 +67,10 @@ func New(t *testing.T, artifact string) *Hub {
 	if err := listener.Close(); err != nil {
 		t.Fatal(err)
 	}
-	binary, err := filepath.Abs(filepath.Join("../../dist", artifact))
+	if !filepath.IsAbs(artifact) {
+		artifact = filepath.Join("../../dist", artifact)
+	}
+	binary, err := filepath.Abs(artifact)
 	if err != nil {
 		t.Fatal(err)
 	}

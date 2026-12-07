@@ -2,6 +2,7 @@
 /data/
 /data-dev/
 /dist/
+/.cache/restic/
 web/build/*
 !web/build/.gitkeep
 internal/hub/agentdist/bin/

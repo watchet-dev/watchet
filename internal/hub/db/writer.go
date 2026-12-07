@@ -16,7 +16,7 @@ type Tx struct {
 	ctx       context.Context
 	sql       *sql.Tx
 	now       time.Time
-	callbacks []func()
+	callbacks []func(context.Context)
 }
 
 // ExecContext executes a write statement.
@@ -38,7 +38,12 @@ func (t *Tx) QueryRowContext(ctx context.Context, query string, args ...any) *sq
 func (t *Tx) Now() time.Time { return t.now }
 
 // AfterCommit registers a callback to run in the Write caller after commit.
-func (t *Tx) AfterCommit(f func()) { t.callbacks = append(t.callbacks, f) }
+func (t *Tx) AfterCommit(f func()) {
+	t.AfterCommitContext(func(context.Context) { f() })
+}
+
+// AfterCommitContext passes the original Write context to a post-commit callback.
+func (t *Tx) AfterCommitContext(f func(context.Context)) { t.callbacks = append(t.callbacks, f) }
 
 // Context is the caller context marked as running in the writer.
 func (t *Tx) Context() context.Context { return t.ctx }
@@ -62,7 +67,7 @@ type writeRequest struct {
 
 type writeResult struct {
 	err       error
-	callbacks []func()
+	callbacks []func(context.Context)
 }
 
 // Write queues a normal-priority transaction and waits for its result.
@@ -230,7 +235,7 @@ func (d *DB) afterCommit(ctx context.Context, result writeResult) error {
 					d.log.ErrorContext(ctx, "after-commit callback panicked", "stack", string(debug.Stack()))
 				}
 			}()
-			callback()
+			callback(ctx)
 		}()
 	}
 	return result.err

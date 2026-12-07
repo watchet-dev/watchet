@@ -36,11 +36,11 @@ const defaultBodyLimit = 64 << 10
 
 // RouteInfo describes a registered route.
 type RouteInfo struct {
-	Method, Pattern, Policy       string
-	HostClass                     HostClass
-	BodyLimit                     int64
-	RequestDeadline, WriteTimeout time.Duration
-	ConfirmAction                 string
+	Method, Pattern, Policy                    string
+	HostClass                                  HostClass
+	BodyLimit                                  int64
+	RequestDeadline, ReadTimeout, WriteTimeout time.Duration
+	ConfirmAction                              string
 }
 
 type route struct {
@@ -48,6 +48,7 @@ type route struct {
 	policy    access.Policy
 	workspace bool
 	preBody   func(*http.Request) error
+	observe   func(int)
 	upgrade   bool
 	rawBody   bool
 	cors      bool
@@ -71,12 +72,20 @@ func CORS() RouteOption { return func(r *route) { r.cors = true } }
 // LongWrite raises the write deadline for a streaming route.
 func LongWrite(d time.Duration) RouteOption { return func(r *route) { r.WriteTimeout = d } }
 
+// LongRead raises the read deadline for a streaming route.
+func LongRead(d time.Duration) RouteOption { return func(r *route) { r.ReadTimeout = d } }
+
 // Deadline overrides the default API request deadline for a route.
 func Deadline(d time.Duration) RouteOption { return func(r *route) { r.RequestDeadline = d } }
 
 // PreBody runs a request check before media type and body size validation.
 func PreBody(check func(*http.Request) error) RouteOption {
 	return func(r *route) { r.preBody = check }
+}
+
+// ObserveStatus reports a matched route's final result, including early refusals.
+func ObserveStatus(observe func(int)) RouteOption {
+	return func(r *route) { r.observe = observe }
 }
 
 // Upgrade removes HTTP connection deadlines for a machine protocol upgrade.
@@ -290,10 +299,16 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 			}
 		}
 		if abort {
+			if entry != nil && entry.observe != nil {
+				entry.observe(http.StatusInternalServerError)
+			}
 			panic(http.ErrAbortHandler)
 		}
 		if response.status == 0 {
 			response.WriteHeader(http.StatusOK)
+		}
+		if entry != nil && entry.observe != nil {
+			entry.observe(response.status)
 		}
 		if class := response.status / 100; class >= 2 && class <= 5 {
 			r.responses[class-2].Add(1)
@@ -377,10 +392,18 @@ func (r *Router) serveRoute(w http.ResponseWriter, req *http.Request, entry *rou
 				return err
 			}
 		}
-	} else if entry.WriteTimeout > 0 {
-		err := http.NewResponseController(w).SetWriteDeadline(r.deps.Clock.Now().Add(entry.WriteTimeout))
-		if err != nil && !errors.Is(err, http.ErrNotSupported) {
-			return err
+	} else if entry.ReadTimeout > 0 || entry.WriteTimeout > 0 {
+		c := http.NewResponseController(w)
+		now := r.deps.Clock.Now()
+		if entry.ReadTimeout > 0 {
+			if err := c.SetReadDeadline(now.Add(entry.ReadTimeout)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+				return err
+			}
+		}
+		if entry.WriteTimeout > 0 {
+			if err := c.SetWriteDeadline(now.Add(entry.WriteTimeout)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+				return err
+			}
 		}
 	}
 	return h(w, req)
@@ -492,6 +515,9 @@ func (r *Router) render(w http.ResponseWriter, req *http.Request, err error) {
 }
 
 func writeError(w http.ResponseWriter, id string, e *Error) {
+	if e.Status == http.StatusUnauthorized && e.Authenticate != "" {
+		w.Header().Set("WWW-Authenticate", e.Authenticate)
+	}
 	if e.Status == http.StatusMisdirectedRequest {
 		w.WriteHeader(e.Status)
 		return

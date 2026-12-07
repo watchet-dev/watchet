@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/watchet-dev/watchet/internal/agent/backup"
 	agentcmd "github.com/watchet-dev/watchet/internal/agent/cmd"
 	"github.com/watchet-dev/watchet/internal/agent/config"
 	"github.com/watchet-dev/watchet/internal/agent/conn"
@@ -77,14 +78,24 @@ func execute(ctx context.Context, args []string, out, errOut io.Writer) int {
 				return 1
 			}
 			registry := &agentcmd.Registry{}
+			if err := registerBackup(client, registry); err != nil {
+				fmt.Fprintln(errOut, redact.String(err.Error()))
+				return 1
+			}
 			if err := registerFeatures(client, registry); err != nil {
 				fmt.Fprintln(errOut, redact.String(err.Error()))
 				return 1
 			}
+			reload := make(chan os.Signal, 1)
+			signal.Notify(reload, syscall.SIGHUP)
+			defer signal.Stop(reload)
 			if err := agentcmd.Start(ctx, client, cfg.DataDir, registry); err != nil {
 				fmt.Fprintln(errOut, redact.String(err.Error()))
 				return 1
 			}
+			reloadCtx, cancelReload := context.WithCancel(ctx)
+			defer cancelReload()
+			go watchReload(reloadCtx, reload, client.Modules)
 			client.Run(ctx)
 			return 0
 		case "enroll":
@@ -111,8 +122,25 @@ func execute(ctx context.Context, args []string, out, errOut io.Writer) int {
 				}
 				return 0
 			}
+		case "dump-check":
+			return backup.DumpCheck(ctx, args[1:], os.Getenv("PATH"), out, errOut)
+		case "docker-exec":
+			return backup.DockerExec(ctx, args[1:], backupDocker(), os.Getenv, out, errOut)
+		case "backup":
+			return backupSetup(ctx, args[1:], out)
 		}
 	}
-	fmt.Fprintln(errOut, "usage: watchet-agent run | enroll | uninstall | version")
+	fmt.Fprintln(errOut, "usage: watchet-agent run | enroll | uninstall | version | backup setup | backup password | dump-check | docker-exec")
 	return 2
+}
+
+func watchReload(ctx context.Context, requests <-chan os.Signal, registry *module.Registry) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-requests:
+			registry.Reload(ctx)
+		}
+	}
 }

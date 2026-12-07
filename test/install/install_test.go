@@ -5,8 +5,10 @@ package install
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"encoding/pem"
 	"fmt"
 	"io"
 	"net"
@@ -160,6 +162,7 @@ trap 'rm -rf "$dir"' EXIT
 		}, func() string { return "agent did not connect" })
 	}
 	connected()
+	c.sh("test ! -e /usr/local/lib/watchet-agent/restic; test ! -e /etc/systemd/system/watchet-agent.service.d/backup.conf")
 	c.sh("systemctl is-active --quiet watchet-agent; [ \"$(systemctl show --value -p User watchet-agent)\" = watchet-agent ]; ! runuser -u watchet-agent -- test -w /etc/watchet-agent")
 	before := c.sh("systemctl show --value -p InvocationID watchet-agent")
 	generation := tokenGeneration(t, h.Dir, issue.Server.ID)
@@ -179,6 +182,7 @@ trap 'rm -rf "$dir"' EXIT
 	if tokenGeneration(t, h.Dir, issue.Server.ID) != generation+2 {
 		t.Fatal("rotated token generation did not advance")
 	}
+	testBackupUpgrade(t, c, gateway, machine)
 
 	t.Log("uninstalling the service and checking the checksum refusal")
 	c.sh("sh /tmp/install.sh --uninstall; sh /tmp/install.sh --uninstall; test -d /etc/watchet; getent passwd watchet >/dev/null; ! getent passwd watchet-agent; ! getent group watchet-agent; test ! -e /etc/systemd/system/watchet-agent.service; test ! -e /usr/local/bin/watchet-agent; test ! -e /etc/watchet-agent; test ! -e /var/lib/watchet-agent")
@@ -188,6 +192,58 @@ trap 'rm -rf "$dir"' EXIT
 		t.Fatalf("bad checksum was not refused: %v: %s", err, output)
 	}
 	c.sh("test ! -e /usr/local/bin/watchet-agent")
+}
+
+func testBackupUpgrade(t *testing.T, c container, gateway, machine string) {
+	t.Helper()
+	compress := exec.CommandContext(t.Context(), "bzip2", "-c")
+	compress.Stdin = strings.NewReader("#!/bin/sh\necho 'restic " + agentdist.ResticVersion + " fixture'\n")
+	release, err := compress.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	listener, err := net.Listen("tcp4", net.JoinHostPort(gateway, "0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixture := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/archive" {
+			_, _ = w.Write(release)
+			return
+		}
+		http.Redirect(w, r, "/archive", http.StatusFound)
+	}))
+	_ = fixture.Listener.Close()
+	fixture.Listener = listener
+	fixture.StartTLS()
+	t.Cleanup(fixture.Close)
+	cert := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: fixture.Certificate().Raw})
+	// httptest's certificate covers the fixture's DNS name. Resolve it to the bridge in this container.
+	addr, port, err := net.SplitHostPort(listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.sh("printf '%s example.com\n' \"$1\" >> /etc/hosts", addr)
+	requestURL := "https://example.com:" + port
+	script := c.sh("curl -fsS \"$1/install-agent.sh\"", machine)
+	script = strings.ReplaceAll(script, "https://github.com", requestURL)
+	for _, pin := range agentdist.ResticSHA256 {
+		script = strings.ReplaceAll(script, pin, fmt.Sprintf("%x", sha256.Sum256(release)))
+	}
+	if out, err := c.exec(string(cert), "sh", "-ec", "cat >/tmp/restic-ca.pem"); err != nil {
+		t.Fatalf("install test CA: %v %s", err, out)
+	}
+	for range 2 {
+		const invoke = "env NO_PROXY=example.com CURL_CA_BUNDLE=/tmp/restic-ca.pem sh -s -- --backup"
+		out, err := c.exec(script, "sh", "-ec", invoke)
+		if err != nil || !strings.Contains(out, "Run watchet-agent backup setup") {
+			t.Fatalf("installer backup upgrade: %v %s", err, out)
+		}
+	}
+	c.sh(`test "$(stat -c %a:%U:%G /var/cache/watchet-agent)" = 700:watchet-agent:watchet-agent
+test "$(stat -c %a:%U:%G /etc/watchet-agent/secrets)" = 750:root:watchet-agent
+test "$(stat -c %a:%U /usr/local/lib/watchet-agent/restic)" = 755:root
+grep -Fx 'ExecReload=/bin/kill -HUP $MAINPID' /etc/systemd/system/watchet-agent.service.d/backup.conf`)
 }
 
 func poll(t *testing.T, budget time.Duration, check func() bool, diagnostic func() string) {

@@ -61,6 +61,8 @@ func Run(ctx context.Context, args []string, env func(string) (string, bool), in
 		err = c.key(ctx, rest[1:])
 	case "backup":
 		err = c.backup(ctx, rest[1:])
+	case "dumps":
+		err = c.dumps(ctx, rest[1:])
 	default:
 		err = errUsage
 	}
@@ -77,7 +79,7 @@ func Run(ctx context.Context, args []string, env func(string) (string, bool), in
 func report(out io.Writer, err error, status int) int {
 	_, _ = fmt.Fprintln(out, redact.String(err.Error()))
 	if errors.Is(err, errUsage) {
-		_, _ = fmt.Fprintln(out, "usage: watchet serve|user|backup|key|healthcheck|version")
+		_, _ = fmt.Fprintln(out, "usage: watchet serve|user|backup|dumps|key|healthcheck|version")
 	}
 	return status
 }

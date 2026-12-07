@@ -1,0 +1,501 @@
+package setup
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/watchet-dev/watchet/internal/agent/backup"
+	"github.com/watchet-dev/watchet/internal/agent/docker"
+)
+
+func TestS5_SET_2_DiscoveryAndDotenv(t *testing.T) {
+	for image, expected := range map[string]string{"postgres:16": "postgres", "registry:5000/team/postgres@sha256:0": "postgres", "mariadb:11.4": "mysql", "library/mysql": "mysql", "registry/other-postgres": "", "registry/postgresql": ""} {
+		if kind := imageKind(image); kind != expected {
+			t.Errorf("%s resolved as %q", image, kind)
+		}
+	}
+	values := parseEnv(strings.NewReader(`# comment
+export DB_CONNECTION=mysql
+DB_HOST='project-db'
+DB_DATABASE="example # name"
+DB_PASSWORD='literal#!'
+DB_PORT=3307 # inline comment
+DB_USERNAME=${UNRESOLVED}
+`))
+	if values["DB_CONNECTION"] != "mysql" || values["DB_HOST"] != "project-db" || values["DB_DATABASE"] != "example # name" || values["DB_PORT"] != "3307" || values["DB_USERNAME"] != "" || values["DB_PASSWORD"] != "literal#!" {
+		t.Fatal("dotenv quoting or substitution differs from the contract")
+	}
+	containers := map[string]databaseServer{"project-db": {Kind: "mysql", Container: "container1"}}
+	if got, issue := applicationSource(values, "/srv/app", containers); issue != "" || got.Docker != "container1" || got.Database != "example # name" {
+		t.Fatalf("service-addressed application: %+v %q", got, issue)
+	}
+	values["DB_HOST"] = "over.the.network"
+	if _, issue := applicationSource(values, "/srv/app", containers); issue != "remote database hosts are not supported" {
+		t.Fatalf("unexpected remote host result %q", issue)
+	}
+	for _, database := range []string{"postgres", "template1", "mysql", "sys", "information_schema", "performance_schema"} {
+		if !systemDatabase(database) {
+			t.Errorf("system database %q accepted", database)
+		}
+	}
+}
+
+func TestS5_SET_2_NonDefaultMySQLDoesNotUseTheDiscoveredDefaultSocket(t *testing.T) {
+	defaultServer := databaseServer{Kind: "mysql", Socket: "/var/run/mysqld/mysqld.sock"}
+	aliases := map[string]databaseServer{applicationServerKey(backup.Source{Type: "mysql", Port: 3306}): defaultServer}
+	source := backup.Source{Type: "mysql", Host: "127.0.0.1", Port: 3307}
+	if _, ok := aliases[applicationServerKey(source)]; ok {
+		t.Fatal("the non-default port matched the default socket")
+	}
+}
+
+func TestS5_SET_3_NamesAndSelection(t *testing.T) {
+	names := map[string]bool{"sales-test": true, "sales-test-2": true}
+	if got := uniqueName("Sales Test", names); got != "sales-test-3" {
+		t.Fatalf("name %q", got)
+	}
+	for _, selection := range []struct {
+		input    string
+		count    int
+		terminal bool
+		yes      bool
+	}{{"all", 3, true, false}, {"none", 0, true, false}, {"1, 3", 2, true, false}, {"", 3, false, true}} {
+		found, err := choose(strings.NewReader(selection.input+"\n"), 3, selection.terminal, selection.yes)
+		if err != nil || len(found) != selection.count {
+			t.Errorf("selection %q: %v %v", selection.input, found, err)
+		}
+	}
+	if _, err := choose(strings.NewReader("all\n"), 3, false, false); err == nil || err.Error() != "use --yes" {
+		t.Fatalf("missing terminal error %v", err)
+	}
+}
+
+func TestS5_SET_4_S5_SET_5_S5_SET_7_GrantSQL(t *testing.T) {
+	postgres := postgresGrant([]string{`sales"db`}, true, false, false, "fixture-password")
+	if !strings.Contains(postgres, `GRANT CONNECT ON DATABASE "sales""db" TO watchet_backup`) || !strings.Contains(postgres, "GRANT pg_read_all_data") || !strings.Contains(postgres, "ALTER ROLE watchet_backup BYPASSRLS") {
+		t.Fatal("incomplete PostgreSQL grants")
+	}
+	if sql := postgresGrant([]string{"app"}, false, false, false, ""); strings.Contains(sql, "PASSWORD") {
+		t.Fatal("local trust plan added a password")
+	}
+	for _, maria := range []bool{false, true} {
+		grant := mysqlGrant(maria, true, false, "fixture-password")
+		if strings.Contains(grant, "'%'") || !strings.Contains(grant, "'watchet_backup'@'127.0.0.1'") || !strings.Contains(grant, "SELECT, SHOW VIEW, TRIGGER, EVENT") ||
+			(maria != strings.Contains(grant, "SHOW CREATE ROUTINE")) || (!maria != strings.Contains(grant, "SHOW_ROUTINE")) {
+			t.Fatal("incorrect MySQL/MariaDB grants")
+		}
+	}
+	if err := checkMySQLHosts("localhost\n%\n"); err == nil {
+		t.Fatal("existing wildcard host accepted")
+	}
+	for _, tt := range []struct {
+		kind, version string
+		supported     bool
+	}{
+		{"postgres", "140000", true},
+		{"postgres", "139999", false},
+		{"mysql", "8.0.20", true},
+		{"mysql", "8.0.19", false},
+		{"mysql", "11.4.1-MariaDB", true},
+		{"mysql", "10.11.3-MariaDB", false},
+	} {
+		if supportedDatabase(tt.kind, tt.version) != tt.supported {
+			t.Errorf("incorrect version gate for %s %s", tt.kind, tt.version)
+		}
+	}
+}
+
+func TestS5_SET_5_S5_SET_6_PostgresLocalTrustAndRemoteRules(t *testing.T) {
+	local := hbaRule{Type: "local", Database: []string{"all"}, User: []string{"all"}, Method: "trust"}
+	remote := hbaRule{Type: "host", Database: []string{"all"}, User: []string{"all"}, Address: "0.0.0.0", Netmask: "0.0.0.0", Method: "md5"}
+	loopback := hbaRule{Type: "host", Database: []string{"all"}, User: []string{"all"}, Address: "127.0.0.1", Netmask: "255.255.255.255", Method: "scram-sha-256"}
+	reject := hbaRule{Type: "host", Database: []string{"all"}, User: []string{"watchet_backup"}, Address: "0.0.0.0", Netmask: "0.0.0.0", Method: "reject"}
+	for _, tt := range []struct {
+		rules                    []hbaRule
+		withPassword, wantUnsafe bool
+	}{
+		{[]hbaRule{local, remote}, true, true},
+		{[]hbaRule{local, remote}, false, false},
+		{[]hbaRule{local, loopback}, true, false},
+		{[]hbaRule{reject, remote}, true, false},
+		{[]hbaRule{remote, reject}, true, true},
+	} {
+		if unsafeHBA(tt.rules, []string{"app"}, tt.withPassword) != tt.wantUnsafe {
+			t.Errorf("unexpected HBA result for %+v", tt)
+		}
+	}
+	if !localTrust([]hbaRule{local, remote}, []string{"app"}) {
+		t.Fatal("official image's matching local trust rule was ignored")
+	}
+	remote.Method = "trust"
+	if !unsafeHBA([]hbaRule{local, remote}, []string{"app"}, false) {
+		t.Fatal("remote trust allowed even without a password")
+	}
+}
+
+func TestS5_SET_9_S5_SET_14_YAMLAppendKeepsExistingText(t *testing.T) {
+	original := []byte("# existing owner's comment\nsources:\n  - name: app\n    type: sqlite\n    path: /data/original.db\n")
+	newSources := []backup.Source{{Name: "app", Type: "sqlite", Path: "/data/replacement.db"}, {Name: "extra", Type: "sqlite", Path: "/data/with space # tag.db"}}
+	got, err := appendYAML(original, newSources, "")
+	if err != nil || !bytes.HasPrefix(got, original) || bytes.Contains(got, []byte("replacement.db")) {
+		t.Fatalf("unexpected YAML append: %v", err)
+	}
+	parsed, err := backup.ParseSources(bytes.NewReader(got), "")
+	if err != nil || len(parsed) != 2 || parsed[1].Path != newSources[1].Path {
+		t.Fatalf("round trip: %+v %v", parsed, err)
+	}
+	again, err := appendYAML(got, newSources, "")
+	if err != nil || !bytes.Equal(again, got) {
+		t.Fatal("rerun changed source definitions")
+	}
+}
+
+func TestS5_PWD_1_S5_PWD_2_RepositoryPasswordLifecycle(t *testing.T) {
+	var out bytes.Buffer
+	etc := t.TempDir()
+	options := Options{Etc: etc, TestMode: true, UID: 0, Now: func() time.Time { return time.Unix(1234, 0) }, Out: &out}
+	input := strings.NewReader("")
+	if err := options.ensurePassword(input, "", true); err != nil {
+		t.Fatal(err)
+	}
+	password, err := os.ReadFile(filepath.Join(etc, "secrets", "restic.pw"))
+	if err != nil || len(strings.TrimSpace(string(password))) != 43 || !strings.Contains(out.String(), strings.TrimSpace(string(password))) {
+		t.Fatal("generated repository password was not printed and written as requested")
+	}
+	if _, err := os.Stat(filepath.Join(etc, "secrets", "restic.confirmed")); !os.IsNotExist(err) {
+		t.Fatal("--yes unexpectedly confirmed the password")
+	}
+	if code := options.passwordCommand([]string{"--confirm"}); code != 0 {
+		t.Fatalf("confirm exited %d", code)
+	}
+	confirmation, err := os.ReadFile(filepath.Join(etc, "secrets", "restic.confirmed"))
+	if err != nil || strings.TrimSpace(string(confirmation)) != "1970-01-01T00:20:34Z" {
+		t.Fatal("confirmation timestamp not stored")
+	}
+	file, err := os.Stat(filepath.Join(etc, "secrets", "restic.pw"))
+	if err != nil || file.Mode().Perm() != 0o640 {
+		t.Fatalf("repository secret mode %v", file)
+	}
+	options.UID = 1000
+	if code := options.passwordCommand(nil); code != 1 {
+		t.Fatalf("password command accepted non-root with code %d", code)
+	}
+}
+
+func TestS5_PWD_3_RepositoryInitUsesProbeExitCode(t *testing.T) {
+	for _, tt := range []struct {
+		probe               int
+		wantInit, wantError bool
+	}{{0, false, false}, {10, true, false}, {12, false, true}} {
+		var calls []string
+		err := initializeRepository(t.Context(), func(_ context.Context, argv ...string) (int, error) {
+			calls = append(calls, strings.Join(argv, " "))
+			if argv[0] == "cat" {
+				return tt.probe, nil
+			}
+			return 0, nil
+		})
+		if len(calls) == 0 || calls[0] != "cat config" || slicesContain(calls, "init") != tt.wantInit || (err != nil) != tt.wantError {
+			t.Errorf("probe %d produced %v and %v", tt.probe, calls, err)
+		}
+	}
+}
+
+func TestS5_PWD_3_S5_PWD_4_SuppliedPasswordCorrectsLocalMismatch(t *testing.T) {
+	etc := t.TempDir()
+	o := Options{
+		Options: backup.Options{Restic: "/fixture/restic", Etc: etc}, Etc: etc,
+		TestMode: true, Now: func() time.Time { return time.Unix(1234, 0) },
+	}
+	const wrongPassword, suppliedValue = "old incorrect local fixture password", "repository fixture password from owner"
+	if err := o.writeSecret("restic.pw", wrongPassword+"\n"); err != nil {
+		t.Fatal(err)
+	}
+	suppliedPath := filepath.Join(etc, "user-supplied.fixture")
+	if err := os.WriteFile(suppliedPath, []byte(suppliedValue+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var called int
+	o.RunLocal = func(_ context.Context, command backup.LocalCommand) (int, error) {
+		called++
+		if strings.Contains(strings.Join(command.Argv, " ")+strings.Join(command.Env, " "), suppliedValue) {
+			t.Fatal("repository password passed as a value")
+		}
+		if slicesContain(command.Env, "RESTIC_PASSWORD_FILE="+suppliedPath) {
+			return 0, nil
+		}
+		return 12, nil
+	}
+	if err := o.initRepository(t.Context(), identity{}, suppliedPath); err != nil || called != 2 {
+		t.Fatalf("correcting local password: %v, probes %d", err, called)
+	}
+	password, err := os.ReadFile(filepath.Join(etc, "secrets", "restic.pw"))
+	if err != nil || strings.TrimSpace(string(password)) != suppliedValue {
+		t.Fatal("verified repository password was not saved")
+	}
+}
+
+func TestS5_SET_8_SQLiteGroupPermissions(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	db := filepath.Join(dir, "app.sqlite")
+	for _, path := range []string{db, db + "-wal", db + "-shm"} {
+		if err := os.WriteFile(path, []byte("fixture"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	info, err := os.Stat(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	options := Options{TestMode: true, Out: &out}
+	_, err = options.sqliteAccess(t.Context(), db, bufio.NewReader(strings.NewReader("")), flags{yes: true})
+	if info.Sys().(*syscall.Stat_t).Gid == 0 {
+		if err == nil || !strings.Contains(err.Error(), "group root") {
+			t.Fatalf("root group was accepted: %v", err)
+		}
+		return
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, mode := range map[string]os.FileMode{db: 0o640, db + "-wal": 0o640, db + "-shm": 0o660, dir: 0o750} {
+		info, err := os.Stat(path)
+		if err != nil || info.Mode().Perm() != mode {
+			t.Fatalf("group mode of %s: %v %v", filepath.Base(path), info, err)
+		}
+	}
+}
+
+func slicesContain(values []string, target string) bool {
+	for _, value := range values {
+		if value == target {
+			return true
+		}
+	}
+	return false
+}
+
+type setupDocker struct {
+	writes   []string
+	adminOK  bool
+	version  string
+	denyList bool
+}
+
+func (*setupDocker) RunningContainers(context.Context) ([]docker.Container, error) {
+	return []docker.Container{{Name: "db", Image: "registry.example/database/postgres:16", State: "running"}}, nil
+}
+
+func (*setupDocker) InspectConfig(context.Context, string) (docker.ContainerConfig, error) {
+	return docker.ContainerConfig{Env: []string{"POSTGRES_USER=postgres"}, Labels: map[string]string{"com.docker.compose.service": "postgres"}}, nil
+}
+
+func (d *setupDocker) Exec(_ context.Context, _ string, argv, _ []string, in io.Reader, out, _ io.Writer) (int, error) {
+	if argv[0] == "pg_dump" {
+		_, _ = fmt.Fprintln(out, "fixture PostgreSQL 16.4")
+		return 0, nil
+	}
+	value, _ := io.ReadAll(in)
+	sql := strings.TrimSpace(string(value))
+	if d.denyList && sql == postgresDatabases {
+		return 1, nil
+	}
+	responses := map[string]string{
+		postgresDatabases: "postgres\napp\n", postgresRLS: "public.private_entries", "SHOW server_version_num;": d.version,
+		postgresHBA: `[{"type":"local","database":["all"],"user_name":["all"],"auth_method":"trust"}]`,
+	}
+	if response, ok := responses[sql]; ok {
+		_, _ = io.WriteString(out, response)
+	} else if strings.Contains(sql, "pg_authid") {
+		if len(d.writes) > 0 {
+			_, _ = io.WriteString(out, "trust")
+		}
+	} else {
+		d.writes = append(d.writes, sql)
+		if !d.adminOK {
+			return 1, nil
+		}
+	}
+	return 0, nil
+}
+
+func TestS5_SET_1_S5_SET_10_S5_SET_11_S5_SET_12_S5_SET_13_S5_SET_14_SetupWorkflow(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/watchet/agent/self" || !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer wta_") {
+			t.Error("agent identity not requested")
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		const id = "01J00000000000000000000000"
+		_, _ = fmt.Fprintf(w, `{"server_id":%q,"repo_url":%q}`, id, "https://"+r.Host+"/api/watchet/restic/"+id+"/")
+	}))
+	defer server.Close()
+	etc := t.TempDir()
+	config := "WATCHET_HUB_URL=" + server.URL + "\nWATCHET_AGENT_TOKEN=wta_" + strings.Repeat("x", 43) + "\n"
+	if err := os.WriteFile(filepath.Join(etc, "agent.env"), []byte(config), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	docker := &setupDocker{adminOK: true, version: "160004"}
+	var commandCalls []string
+	options := Options{
+		Options: backup.Options{Restic: "/fixture/restic", Etc: etc, Cache: t.TempDir(), Self: "/fixture/watchet-agent"},
+		Etc:     etc, UID: 1000, TestMode: true, Out: &out, Docker: docker, Now: func() time.Time { return time.Unix(1234, 0) },
+		HTTPClient: func(string) (*http.Client, error) { return server.Client(), nil },
+		RunLocal: func(_ context.Context, command backup.LocalCommand) (int, error) {
+			args := strings.Join(command.Argv, " ")
+			commandCalls = append(commandCalls, args)
+			if strings.Contains(args, "dump-check") {
+				_, _ = io.WriteString(command.Stdout, "PGDMPgenerated")
+			}
+			return 0, nil
+		},
+	}
+	if code := Run(t.Context(), []string{"setup", "--yes", "--dry-run"}, strings.NewReader(""), options); code != 0 ||
+		len(docker.writes) != 0 || len(commandCalls) != 0 || !strings.Contains(out.String(), "BYPASSRLS") || strings.Contains(out.String(), "wta_") {
+		t.Fatalf("dry run: exit %d, command count %d, SQL write count %d", code, len(commandCalls), len(docker.writes))
+	}
+	if _, err := os.Stat(filepath.Join(etc, "secrets")); !os.IsNotExist(err) {
+		t.Fatal("dry run created secrets")
+	}
+	tooShort := filepath.Join(etc, "short.fixture")
+	if err := os.WriteFile(tooShort, []byte("short\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code := Run(t.Context(), []string{"setup", "--yes", "--existing-user", "backup", "--password-file", tooShort}, strings.NewReader(""), options); code != 1 {
+		t.Fatalf("short password exit %d", code)
+	}
+	docker.version = "130000"
+	out.Reset()
+	if code := Run(t.Context(), []string{"setup", "--yes", "--dry-run"}, strings.NewReader(""), options); code != 3 ||
+		!strings.Contains(out.String(), "<password>") || !strings.Contains(out.String(), "--existing-user") || len(docker.writes) != 0 {
+		t.Fatalf("unsupported server manual plan exit %d", code)
+	}
+	docker.version = "160004"
+	passwordFile := filepath.Join(etc, "repository.fixture")
+	const fixturePassword = "a fixture repository password"
+	if err := os.WriteFile(passwordFile, []byte(fixturePassword+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	for range 2 {
+		if code := Run(t.Context(), []string{"setup", "--yes", "--repo-password-file", passwordFile}, strings.NewReader(""), options); code != 0 {
+			t.Fatalf("setup exit %d: %s", code, strings.ReplaceAll(out.String(), fixturePassword, "[redacted]"))
+		}
+	}
+	if len(docker.writes) != 2 || strings.Contains(docker.writes[1], "CREATE ROLE") || strings.Contains(out.String(), fixturePassword) ||
+		!strings.Contains(out.String(), "systemctl reload watchet-agent") || !strings.Contains(out.String(), "ok, 0.0 MB") {
+		t.Fatal("setup did not repeat grants without rotating or printing the repository password")
+	}
+	data, err := os.ReadFile(filepath.Join(etc, "databases.yaml"))
+	if err != nil || strings.Count(string(data), "- name:") != 1 || strings.Contains(string(data), "password_file") {
+		t.Fatalf("unexpected local trust config: %v", err)
+	}
+
+	docker.denyList = true
+	grants := len(docker.writes)
+	out.Reset()
+	if code := Run(t.Context(), []string{"setup", "--yes", "--dry-run"}, strings.NewReader(""), options); code != 3 ||
+		!strings.Contains(out.String(), "<database>") || !strings.Contains(out.String(), "--database") {
+		t.Fatalf("inaccessible server did not produce a manual plan (exit %d)", code)
+	}
+	out.Reset()
+	commandCalls = nil
+	if code := Run(t.Context(), []string{
+		"setup", "--yes", "--existing-user", "manual_backup", "--password-file", passwordFile,
+		"--database", "ledger", "--database", "shop",
+	}, strings.NewReader(""), options); code != 0 {
+		t.Fatalf("manual setup exit %d", code)
+	}
+	if len(docker.writes) != grants || !slices.ContainsFunc(commandCalls, func(s string) bool { return strings.Contains(s, "dbname='ledger'") }) ||
+		!slices.ContainsFunc(commandCalls, func(s string) bool { return strings.Contains(s, "dbname='shop'") }) {
+		t.Fatal("manual setup did not test both requested databases with the existing user")
+	}
+}
+
+func TestS5_SET_12_TestDumpKeepsRootArtifactsOutsideAgentCache(t *testing.T) {
+	tools, cache, other := t.TempDir(), t.TempDir(), t.TempDir()
+	if err := os.Symlink(other, filepath.Join(cache, "tmp")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tools, "pg_dump"), []byte("#!/bin/sh\nprintf 'pg_dump fixture\\n'\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var path string
+	options := Options{
+		Options: backup.Options{Cache: cache, Search: tools, Self: "watchet-agent"}, TestMode: true,
+		Out: io.Discard, Now: time.Now,
+		RunLocal: func(_ context.Context, cmd backup.LocalCommand) (int, error) {
+			for _, env := range cmd.Env {
+				if value, ok := strings.CutPrefix(env, "PGPASSFILE="); ok {
+					path = value
+				}
+			}
+			return 0, nil
+		},
+	}
+	source := backup.Source{Name: "fixture", Type: "postgres", Host: "localhost", Port: 5432, Database: "fixture", User: "watchet_backup"}
+	if !options.testDump(t.Context(), source) || path == "" || strings.HasPrefix(path, cache+"/") {
+		t.Fatal("setup did not isolate the dump file from the agent-owned cache")
+	}
+	if _, err := os.Stat(filepath.Dir(path)); !os.IsNotExist(err) {
+		t.Fatal("test dump left its temporary directory behind")
+	}
+}
+
+func TestS5_SET_2_S5_SET_4_S5_SET_9_PostgresSocketPorts(t *testing.T) {
+	dir := t.TempDir()
+	for _, port := range []string{"5432", "5544"} {
+		listener, err := net.Listen("unix", filepath.Join(dir, ".s.PGSQL."+port))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = listener.Close() })
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".s.PGSQL.6543"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	servers := postgresSocketServers(dir)
+	if len(servers) != 2 || servers[0].key() != "host-postgres" || servers[1].key() != "host-postgres-5544" {
+		t.Fatalf("socket discovery did not separate the two clusters: %+v", servers)
+	}
+	var argv []string
+	o := Options{TestMode: true, RunLocal: func(_ context.Context, command backup.LocalCommand) (int, error) {
+		argv = command.Argv
+		return 0, nil
+	}}
+	if _, err := o.query(t.Context(), servers[1], "fixture", "SELECT 1;"); err != nil ||
+		!strings.HasSuffix(strings.Join(argv, " "), "-h "+dir+" -p 5544") {
+		t.Fatalf("admin client did not select the socket port: %v (%v)", argv, err)
+	}
+	secrets := t.TempDir()
+	source := backup.Source{
+		Name: "fixture", Type: "postgres", Socket: dir, Port: 5544, Database: "fixture",
+		PasswordFile: filepath.Join(secrets, servers[1].key()+".pw"),
+	}
+	yaml, err := appendYAML(nil, []backup.Source{source}, secrets)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sources, err := backup.ParseSources(bytes.NewReader(yaml), secrets)
+	if err != nil || len(sources) != 1 || sources[0].Error != "" || sources[0].Port != 5544 {
+		t.Fatalf("generated YAML lost the socket port: %+v (%v)", sources, err)
+	}
+}

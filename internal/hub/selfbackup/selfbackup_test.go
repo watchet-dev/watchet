@@ -104,7 +104,7 @@ func TestS0_BAK_1_S0_BAK_2_S0_BAK_4_S0_BAK_5_S0_BAK_6_archive(t *testing.T) {
 	manifest, sqlite := unpack(t, path)
 	sum := sha256.Sum256(sqlite)
 	if manifest.Format != 1 || manifest.DBSHA256 != hex.EncodeToString(sum[:]) || manifest.DBSize != int64(len(sqlite)) ||
-		manifest.LastMigration != 9 || manifest.KeyID != a.Keys.ActiveID() || !slices.Contains(manifest.KeyIDs, a.Keys.ActiveID()) {
+		manifest.LastMigration != 10 || manifest.KeyID != a.Keys.ActiveID() || !slices.Contains(manifest.KeyIDs, a.Keys.ActiveID()) {
 		t.Fatalf("unexpected manifest %+v", manifest)
 	}
 	keys, err := os.ReadFile(filepath.Join(a.Config.DataDir, "encryption.key"))
@@ -160,7 +160,9 @@ func TestS0_BAK_1_S0_BAK_2_S0_BAK_4_S0_BAK_5_S0_BAK_6_archive(t *testing.T) {
 
 func TestS0_BAK_3_diskRefusal(t *testing.T) {
 	m := new(capture)
-	h := apptest.New(t, apptest.WithAdmin(), apptest.WithModules(m), apptest.WithEnv(map[string]string{"WATCHET_MIN_FREE_MB": "1048576"}))
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithModules(m), apptest.WithEnv(map[string]string{
+		"WATCHET_MIN_FREE_MB": "1048576", "WATCHET_BACKUP_MIN_FREE_GB": "1025",
+	}))
 	admin := h.Login(apptest.AdminEmail, apptest.Password)
 	r := admin.Do("POST", backups, nil)
 	if r.Status() != 503 || r.Code() != "disk_low" {

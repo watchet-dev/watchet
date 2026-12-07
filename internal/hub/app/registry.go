@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"sync"
 	"time"
@@ -13,6 +14,8 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/agentdist"
 	alertingapi "github.com/watchet-dev/watchet/internal/hub/alerting/api"
 	"github.com/watchet-dev/watchet/internal/hub/auth"
+	"github.com/watchet-dev/watchet/internal/hub/backups"
+	backupsapi "github.com/watchet-dev/watchet/internal/hub/backups/api"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/errtrack"
 	errorsapi "github.com/watchet-dev/watchet/internal/hub/errtrack/api"
@@ -39,7 +42,7 @@ import (
 
 // Modules returns Stage 0 modules in registration order.
 func Modules() []Module {
-	return append([]Module{&healthModule{}, identityModule{}, workspaceModule{}, &platformModule{}, &deliveryModule{}, &serversModule{}, &gatewayModule{}, &sitesModule{}, &hostMetricsModule{}, errorsModule{}, operationsModule{}, &backupModule{}, servingModule{}}, extraModules...)
+	return append([]Module{&healthModule{}, identityModule{}, workspaceModule{}, &platformModule{}, &deliveryModule{}, &serversModule{}, &gatewayModule{}, &sitesModule{}, &hostMetricsModule{}, errorsModule{}, &backupsModule{}, operationsModule{}, &backupModule{}, servingModule{}}, extraModules...)
 }
 
 type serversModule struct{ service *servers.Service }
@@ -79,6 +82,19 @@ func (m *gatewayModule) Register(a *App, r *httpx.Router) error {
 	if err := a.Maintenance.Register(maintenance.Task{Name: "agent", Prune: m.service.Prune}); err != nil {
 		return err
 	}
+	r.Handle("GET /api/watchet/agent/self", access.Machine("agent"), func(w http.ResponseWriter, r *http.Request) error {
+		agent, _ := access.AgentFrom(r.Context())
+		_, machine := a.origins()
+		var repoURL *string
+		if machine != "" {
+			value := machine + "/api/watchet/restic/" + agent.ServerID + "/"
+			repoURL = &value
+		}
+		return httpx.JSON(w, http.StatusOK, struct {
+			ServerID string  `json:"server_id"`
+			RepoURL  *string `json:"repo_url"`
+		}{ServerID: agent.ServerID, RepoURL: repoURL})
+	}, httpx.Hosts(httpx.MachineHost))
 	return m.service.Register(r, a.Access, a.Workspaces)
 }
 
@@ -281,6 +297,9 @@ func (operationsModule) Register(a *App, r *httpx.Router) error {
 				a.reportInviteLimits(counts)
 				a.reportSiteLimits(counts)
 				a.reportErrorLimits(counts)
+				if a.reportBackupLimits != nil {
+					a.reportBackupLimits(counts)
+				}
 				return counts
 			},
 			Logins: a.Auth.LoginCounts,
@@ -410,3 +429,32 @@ func (errorsModule) Register(a *App, r *httpx.Router) error {
 
 func (errorsModule) Start(context.Context) error { return nil }
 func (errorsModule) Stop(context.Context) error  { return nil }
+
+type backupsModule struct{ service *backups.Service }
+
+func (*backupsModule) Name() string { return "backups" }
+
+func (m *backupsModule) Register(a *App, r *httpx.Router) error {
+	m.service = a.Backups
+	minFree := a.Config.BackupMinFreeGB
+	if minFree > math.MaxInt64>>30 {
+		return errors.New("backup reserve exceeds the supported size")
+	}
+	if err := m.service.Register(backups.Registration{
+		Router: r, Access: a.Access, Alerting: a.Alerting, Jobs: a.Jobs, Restore: a.SelfBackup,
+		Servers: a.Servers, Maintenance: a.Maintenance, Dashboard: a.Dashboard, Quota: a.Quota,
+		AddMetrics: a.RegisterMetrics, TrashDays: a.Config.BackupTrashDays,
+		Policy: backups.PolicyConfig{MinKeepDays: a.Config.BackupMinKeepDays, MinFreeGB: int64(minFree)},
+	}); err != nil {
+		return err
+	}
+	routes := &backupsapi.Routes{DB: a.DB, Access: a.Access, Backups: m.service, TrashDays: a.Config.BackupTrashDays}
+	if err := routes.Register(r, a.Clock); err != nil {
+		return err
+	}
+	a.reportBackupLimits = routes.ReportLimits
+	return nil
+}
+
+func (m *backupsModule) Start(ctx context.Context) error { return m.service.Start(ctx) }
+func (*backupsModule) Stop(context.Context) error        { return nil }

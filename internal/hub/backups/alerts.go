@@ -1,0 +1,58 @@
+package backups
+
+import (
+	"context"
+	"time"
+
+	"github.com/watchet-dev/watchet/internal/hub/alerting"
+	"github.com/watchet-dev/watchet/internal/hub/db"
+)
+
+type backupAlertSource struct {
+	db  *db.DB
+	job bool
+}
+
+func (backupAlertSource) Channels(context.Context, string) ([]string, error) { return nil, nil }
+
+func (s backupAlertSource) MutedUntil(ctx context.Context, id string) (time.Time, error) {
+	value, err := backupMutedUntil(ctx, s.db.Reader(), id, s.job)
+	if value == nil || err != nil {
+		return time.Time{}, err
+	}
+	return time.UnixMilli(*value), nil
+}
+
+func (s backupAlertSource) Exists(ctx context.Context, q db.Querier, workspace, id string) (bool, error) {
+	if s.job {
+		return alertJobExists(ctx, q, workspace, id)
+	}
+	return alertRepoExists(ctx, q, workspace, id)
+}
+
+func registerBackupAlerts(e *alerting.Engine, d *db.DB) error {
+	if err := e.RegisterSource("backup_job", backupAlertSource{db: d, job: true}); err != nil {
+		return err
+	}
+	if err := e.RegisterSource("backup_repo", backupAlertSource{db: d}); err != nil {
+		return err
+	}
+	for _, kind := range []alerting.KindSpec{
+		{Name: "backup_failed", SourceType: "backup_job", Severity: alerting.Critical},
+		{Name: "backup_missed", SourceType: "backup_job", Severity: alerting.Critical},
+		{Name: "backup_check_failed", SourceType: "backup_repo", Severity: alerting.Critical},
+		{Name: "backup_maintenance_failed", SourceType: "backup_repo", Severity: alerting.Warning},
+		{Name: "backup_unexpected_delete", SourceType: "backup_repo", Severity: alerting.Critical, Point: true, Mandatory: true},
+		{Name: "backup_mass_delete", SourceType: "backup_repo", Severity: alerting.Critical, Point: true, Mandatory: true},
+		{Name: "backup_large_cleanup_allowed", SourceType: "backup_repo", Severity: alerting.Info, Point: true, Mandatory: true},
+		{Name: "backup_retention_lowered", SourceType: "backup_job", Severity: alerting.Info, Point: true, Mandatory: true},
+		{Name: "backup_read_access", SourceType: "backup_repo", Severity: alerting.Info, Point: true, Mandatory: true},
+		{Name: "backup_storage_low", SourceType: "hub", Severity: alerting.Critical, HubLevel: true},
+	} {
+		kind.DefaultOn = true
+		if err := e.RegisterKind(kind); err != nil {
+			return err
+		}
+	}
+	return nil
+}
