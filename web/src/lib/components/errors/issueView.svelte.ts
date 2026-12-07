@@ -1,0 +1,95 @@
+// State of the issue page: the issue (polled), its stored events (at most 50, S4 "Rules"), the event
+// on screen (`?event=`, latest by default) and the 24 h histogram. When the polled event count grows
+// past what the list was loaded with, `newEvents` drives the "new event" pill.
+import { all, api, ApiError } from '#lib/api/http.js';
+import { poll, type Resource } from '#lib/api/poll.svelte.js';
+import type {
+	EventDetail,
+	EventItem,
+	Histogram,
+	Issue,
+	IssuePatch,
+	ProjectDetail
+} from '#lib/api/types/errors.js';
+
+export class IssueView {
+	issue: Resource<Issue>;
+	events = $state<EventItem[] | null>(null);
+	eventsError = $state<ApiError | null>(null);
+	detail = $state<EventDetail | null>(null);
+	detailError = $state<ApiError | null>(null);
+	hist = $state<Histogram | null>(null);
+	project = $state<ProjectDetail | null>(null);
+	/** Event count the event list on screen matches; 0 until the first issue answer. */
+	#seen = $state(0);
+	/** Event count the histogram was loaded at. */
+	#histAt = 0;
+
+	constructor(
+		private base: string,
+		private id: string
+	) {
+		this.issue = poll(async (signal) => {
+			const i = await api.get<Issue>(`${base}/issues/${id}`, { signal });
+			if (!this.#seen) this.#seen = i.event_count;
+			if (this.#histAt && i.event_count > this.#histAt) void this.loadHist();
+			return i;
+		}, 15_000);
+	}
+
+	get path() {
+		return `${this.base}/issues/${this.id}`;
+	}
+
+	get newEvents() {
+		const n = this.issue.data?.event_count ?? 0;
+		return this.events && this.#seen ? Math.max(0, n - this.#seen) : 0;
+	}
+
+	async loadEvents() {
+		this.eventsError = null;
+		try {
+			this.events = await all<EventItem>(`${this.path}/events`);
+			this.#seen = this.issue.data?.event_count ?? 0;
+		} catch (e) {
+			this.eventsError = toApi(e);
+		}
+	}
+
+	async loadDetail(eventId: string) {
+		this.detailError = null;
+		try {
+			this.detail = await api.get<EventDetail>(`${this.path}/events/${eventId}`);
+		} catch (e) {
+			this.detailError = toApi(e);
+		}
+	}
+
+	async loadHist() {
+		try {
+			const count = this.issue.data?.event_count ?? 0;
+			this.hist = await api.get<Histogram>(`${this.path}/histogram`, { query: { hours: 24 } });
+			this.#histAt = Math.max(count, 1);
+		} catch {
+			// The chart is secondary: it stays as it was and the next poll tries again.
+		}
+	}
+
+	async loadProject(projectId: string) {
+		try {
+			this.project = await api.get<ProjectDetail>(`${this.base}/projects/${projectId}`);
+		} catch {
+			// Only the breadcrumb uses it; the page works without the name.
+		}
+	}
+
+	async patch(body: IssuePatch) {
+		this.issue.data = await api.patch<Issue>(this.path, body);
+	}
+
+	async remove() {
+		await api.del(this.path);
+	}
+}
+
+const toApi = (e: unknown) => (e instanceof ApiError ? e : new ApiError(0, 'network', String(e)));

@@ -1,0 +1,125 @@
+<script lang="ts">
+	// Add project (spec 4.11): name, platform, allowed origins, rate limit. After save the same dialog
+	// shows the DSN, the SDK snippets and "Send test event".
+	import { goto } from '$app/navigation';
+	import { api, ws } from '#lib/api/http.js';
+	import type { Platform, ProjectDetail } from '#lib/api/types/errors.js';
+	import { t } from '#lib/i18n/index.svelte.js';
+	import { errText, fieldErr } from './format.js';
+	import { lines } from './logic.js';
+	import Modal from './Modal.svelte';
+	import PlatformPicker from './PlatformPicker.svelte';
+	import SetupGuide from './SetupGuide.svelte';
+	import { btn, help, input, label } from './ui.js';
+
+	type Props = { open: boolean; slug: string; oncreated: () => void };
+	let { open = $bindable(), slug, oncreated }: Props = $props();
+
+	let name = $state('');
+	let platform = $state<Platform>('laravel');
+	let origins = $state('');
+	let rate = $state(60);
+	let busy = $state(false);
+	let err = $state<unknown>(null);
+	let created = $state<ProjectDetail | null>(null);
+
+	$effect(() => {
+		if (open) {
+			name = '';
+			platform = 'laravel';
+			origins = '';
+			rate = 60;
+			err = null;
+			created = null;
+		}
+	});
+
+	async function handleSubmit(e: SubmitEvent) {
+		e.preventDefault();
+		busy = true;
+		err = null;
+		try {
+			created = await api.post<ProjectDetail>(ws(slug, '/errors/projects'), {
+				name: name.trim(),
+				platform,
+				allowed_origins: lines(origins),
+				rate_limit_per_min: rate
+			});
+			oncreated();
+		} catch (e) {
+			err = e;
+		} finally {
+			busy = false;
+		}
+	}
+</script>
+
+<Modal
+	bind:open
+	wide={!!created}
+	title={created ? t('errors.new.done_title', { name: created.name }) : t('errors.new.title')}
+	description={created ? t('errors.new.done_text') : undefined}
+>
+	{#if created}
+		<SetupGuide {slug} project={created} canWrite />
+	{:else}
+		<form id="new-error-project" class="space-y-4" onsubmit={handleSubmit}>
+			<div>
+				<label class={label} for="ep-name">{t('errors.field.name')}</label>
+				<input
+					id="ep-name"
+					class={input}
+					required
+					maxlength={80}
+					bind:value={name}
+					aria-invalid={!!fieldErr(err, 'name')}
+				/>
+			</div>
+			<div>
+				<span class={label}>{t('errors.field.platform')}</span>
+				<PlatformPicker bind:value={platform} />
+			</div>
+			<div>
+				<label class={label} for="ep-origins">{t('errors.field.origins')}</label>
+				<textarea
+					id="ep-origins"
+					class="{input} h-20 py-2 font-mono text-xs"
+					placeholder="https://shop.example.com"
+					bind:value={origins}
+					aria-invalid={!!fieldErr(err, 'allowed_origins')}></textarea>
+				<p class={help}>{t('errors.field.origins.help')}</p>
+			</div>
+			<div>
+				<label class={label} for="ep-rate">{t('errors.field.rate')}</label>
+				<input
+					id="ep-rate"
+					type="number"
+					min="1"
+					max="600"
+					class="{input} w-32"
+					bind:value={rate}
+				/>
+				<p class={help}>{t('errors.field.rate.help')}</p>
+			</div>
+			{#if err}<p class="text-sm text-danger">{errText(err)}</p>{/if}
+		</form>
+	{/if}
+	{#snippet footer()}
+		{#if created}
+			<button
+				type="button"
+				class={btn('primary')}
+				onclick={() => created && goto(ws(slug, `/errors/${created.id}`))}
+			>
+				{t('errors.new.open')}
+			</button>
+		{:else}
+			<button type="button" class={btn('secondary')} onclick={() => (open = false)}>
+				{t('common.cancel')}
+			</button>
+			<button type="submit" form="new-error-project" class={btn('primary')} disabled={busy}>
+				{t('errors.new.submit')}
+			</button>
+		{/if}
+	{/snippet}
+</Modal>

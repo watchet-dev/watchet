@@ -1,0 +1,72 @@
+<script lang="ts">
+	// Hourly event counts as bars. Hover shows the exact count and hour of the bar under the pointer;
+	// the tip stays inside the chart. `compact` is the table sparkline: no axes.
+	import type { Histogram } from '#lib/api/types/errors.js';
+	import { t } from '#lib/i18n/index.svelte.js';
+	import { clock, num, shortDate } from './format.js';
+
+	type Props = { hist: Histogram; compact?: boolean; label: string };
+	let { hist, compact = false, label }: Props = $props();
+
+	const max = $derived(Math.max(1, ...hist.n));
+	const total = $derived(hist.n.reduce((a, b) => a + b, 0));
+	let hover = $state<number | null>(null);
+	let box = $state<HTMLDivElement>();
+
+	function handleMove(e: PointerEvent) {
+		if (!box || !hist.n.length) return;
+		const r = box.getBoundingClientRect();
+		const i = Math.floor(((e.clientX - r.left) / r.width) * hist.n.length);
+		hover = Math.min(hist.n.length - 1, Math.max(0, i));
+	}
+	const tipLeft = $derived(
+		hover === null ? 0 : Math.min(85, Math.max(15, ((hover + 0.5) / hist.n.length) * 100))
+	);
+	const mid = $derived(hist.ts_ms[Math.floor(hist.ts_ms.length / 2)]);
+</script>
+
+<div class="relative">
+	{#if !compact}
+		<div class="mb-1 font-mono text-xs text-text-muted tabular-nums">{num(max)}</div>
+	{/if}
+	<div
+		bind:this={box}
+		role="img"
+		aria-label="{label}: {num(total)}"
+		class="flex items-end gap-px {compact ? 'h-7' : 'h-32 border-b border-chart-grid'}"
+		onpointermove={handleMove}
+		onpointerleave={() => (hover = null)}
+	>
+		{#each hist.n as n, i (hist.ts_ms[i])}
+			<div
+				class="min-h-px flex-1 rounded-t-xs {n ? 'bg-brand-blue' : 'bg-track'} {hover === i
+					? 'brightness-125'
+					: hover !== null
+						? 'opacity-60'
+						: ''}"
+				style:height="{n ? Math.max(6, (n / max) * 100) : 4}%"
+			></div>
+		{/each}
+	</div>
+	{#if !compact && hist.ts_ms.length}
+		<div class="mt-1 flex justify-between font-mono text-xs text-text-muted">
+			<span>{shortDate(hist.ts_ms[0])} {clock(hist.ts_ms[0])}</span>
+			<span>{clock(mid)}</span>
+			<span>{t('errors.time.now')}</span>
+		</div>
+	{/if}
+	{#if hover !== null}
+		<div
+			class="pointer-events-none absolute z-10 -translate-x-1/2 rounded-md border border-border-strong bg-surface-raised px-2 py-1 text-xs whitespace-nowrap {compact
+				? 'bottom-full mb-1'
+				: 'top-0'}"
+			style:left="{tipLeft}%"
+		>
+			<span class="font-medium tabular-nums">{num(hist.n[hover])}</span>
+			<span class="text-text-tertiary">
+				· {shortDate(hist.ts_ms[hover])}
+				{clock(hist.ts_ms[hover])}
+			</span>
+		</div>
+	{/if}
+</div>
