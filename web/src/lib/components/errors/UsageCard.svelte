@@ -1,0 +1,60 @@
+<script lang="ts">
+	// Storage use against the budget, stored counts and events the hub dropped (by reason).
+	import type { ProjectDetail } from '#lib/api/types/errors.js';
+	import { t } from '#lib/i18n/index.svelte.js';
+	import { bytes, num } from './format.js';
+	import { card } from './ui.js';
+
+	type Props = { project: ProjectDetail };
+	let { project }: Props = $props();
+
+	const budget = $derived(project.storage_budget_mb * 1024 * 1024);
+	const pct = $derived(Math.min(100, Math.round((project.stored_bytes / budget) * 100)));
+	const drops = $derived(
+		(['rate', 'size', 'invalid', 'flood', 'budget'] as const).map((k) => ({
+			k,
+			n: project.dropped[k]
+		}))
+	);
+</script>
+
+<section class="{card} space-y-4 p-5">
+	<h2 class="font-semibold">{t('errors.usage.title')}</h2>
+	<div>
+		<div class="mb-1.5 flex justify-between text-sm">
+			<span class="tabular-nums">{bytes(project.stored_bytes)}</span>
+			<span class="text-text-tertiary">
+				{t('errors.usage.of', { budget: bytes(budget), pct })}
+			</span>
+		</div>
+		<div class="h-1.5 overflow-hidden rounded-full bg-track">
+			<div
+				class="h-full rounded-full {pct >= 90
+					? 'bg-danger'
+					: pct >= 75
+						? 'bg-warning'
+						: 'bg-brand-blue'}"
+				style:width="{pct}%"
+			></div>
+		</div>
+	</div>
+	<dl class="grid grid-cols-3 gap-3 text-sm">
+		{#each [['events', project.usage.events], ['issues', project.usage.issues], ['unresolved', project.usage.unresolved]] as const as [k, n] (k)}
+			<div>
+				<dt class="text-xs text-text-tertiary">{t(`errors.usage.${k}`)}</dt>
+				<dd class="tabular-nums">{num(n)}</dd>
+			</div>
+		{/each}
+	</dl>
+	<div>
+		<h3 class="mb-1.5 text-xs font-medium text-text-secondary">{t('errors.usage.dropped')}</h3>
+		<dl class="grid grid-cols-5 gap-2 text-sm">
+			{#each drops as d (d.k)}
+				<div>
+					<dt class="text-xs text-text-tertiary">{t(`errors.usage.dropped.${d.k}`)}</dt>
+					<dd class="tabular-nums {d.n ? 'text-warning' : ''}">{num(d.n)}</dd>
+				</div>
+			{/each}
+		</dl>
+	</div>
+</section>
