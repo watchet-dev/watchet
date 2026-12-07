@@ -23,6 +23,8 @@ export default defineConfig({
 	],
 	server: {
 		host: true,
+		// The dev hub's host name; IPs and localhost pass Vite's host check by themselves.
+		allowedHosts: ['localhost'],
 		proxy: {
 			'/api': { target: hub, headers: { host: hubHost } },
 			'/dl': { target: hub, headers: { host: hubHost } }
