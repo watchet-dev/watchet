@@ -4,6 +4,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+	import CircleAlert from '@lucide/svelte/icons/circle-alert';
 	import CircleDashed from '@lucide/svelte/icons/circle-dashed';
 	import PauseCircle from '@lucide/svelte/icons/circle-pause';
 	import { api, ApiError, ws } from '#lib/api/http.js';
@@ -11,20 +12,22 @@
 	import type { CheckResult, Site } from '#lib/api/types/sites.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
-	import Badge from '#lib/components/sites/Badge.svelte';
+	import ErrorState from '#lib/components/common/ErrorState.svelte';
+	import StatusBadge from '#lib/components/common/StatusBadge.svelte';
+	import * as Alert from '#lib/components/ui/alert/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import ChecksCard from '#lib/components/sites/ChecksCard.svelte';
 	import ConfirmDialog from '#lib/components/sites/ConfirmDialog.svelte';
-	import ErrorCallout from '#lib/components/sites/ErrorCallout.svelte';
 	import IncidentsCard from '#lib/components/sites/IncidentsCard.svelte';
 	import LatencyCard from '#lib/components/sites/LatencyCard.svelte';
-	import PageHeader from '#lib/components/sites/PageHeader.svelte';
 	import SiteActions from '#lib/components/sites/SiteActions.svelte';
 	import SiteSheet from '#lib/components/sites/SiteSheet.svelte';
-	import Skeleton from '#lib/components/sites/Skeleton.svelte';
 	import SslCard from '#lib/components/sites/SslCard.svelte';
 	import TestResult from '#lib/components/sites/TestResult.svelte';
 	import UptimeCard from '#lib/components/sites/UptimeCard.svelte';
 	import { siteActions } from '#lib/components/sites/api.js';
+	import { errorText } from '#lib/components/sites/errors.js';
 	import {
 		ago,
 		bareUrl,
@@ -79,6 +82,10 @@
 	}
 </script>
 
+<svelte:head>
+	{#if site}<title>{site.name} · watchet</title>{/if}
+</svelte:head>
+
 <a
 	href={ws(slug, '/sites')}
 	class="mb-3 inline-flex items-center gap-1.5 text-[13px] text-text-tertiary hover:text-text-primary"
@@ -87,69 +94,88 @@
 </a>
 
 {#if res.error && !site}
-	<ErrorCallout error={res.error} onretry={res.refresh} />
+	<ErrorState error={res.error} onretry={res.refresh} />
 {:else if !site}
 	<Skeleton class="mb-6 h-14 w-1/2" />
 	<div class="grid grid-cols-4 gap-4">
 		{#each [0, 1, 2, 3] as i (i)}<Skeleton class="h-[90px] rounded-xl" />{/each}
 	</div>
 {:else}
-	<PageHeader title={site.name}>
-		{#snippet badge()}
-			<Badge tone={siteTone[site.status]} dot title={dateTime(site.status_since_ms)}>
-				{t(`sites.status.${site.status}`)}{#if site.status_since_ms && site.status !== 'unknown'}
-					· {t('sites.for', { d: duration(Date.now() - site.status_since_ms) })}{/if}
-			</Badge>
-		{/snippet}
-		{#snippet meta()}
-			{#if safeHref(site.url)}
-				<a
-					href={safeHref(site.url)}
-					target="_blank"
-					rel="noopener noreferrer"
-					class="font-mono text-link hover:underline"
-				>
-					{bareUrl(site.url)}
-				</a>
-			{:else}<span class="font-mono">{bareUrl(site.url)}</span>{/if}
-			<span>{t('sites.meta.every', { i: interval(site.interval_s) })}</span>
-			<span title={dateTime(site.last_check_ms)}>
-				{t('sites.meta.checked', { ago: ago(site.last_check_ms) })}
-			</span>
-			{#if site.muted_until_ms && site.muted_until_ms > Date.now()}
-				<span title={dateTime(site.muted_until_ms)}>{t('sites.meta.muted')}</span>
-			{/if}
-		{/snippet}
-		{#snippet actions()}
-			{#if canWrite}
+	<!-- Page header with a status badge and a meta line, which common/PageHeader does not take. -->
+	<header class="mb-6 flex items-start gap-4">
+		<div class="min-w-0 flex-1">
+			<div class="flex items-center gap-3">
+				<h1 class="truncate text-2xl leading-8 font-semibold tracking-[-0.02em]">{site.name}</h1>
+				<span title={dateTime(site.status_since_ms)}>
+					<StatusBadge tone={siteTone[site.status]}>
+						{t(
+							`sites.status.${site.status}`
+						)}{#if site.status_since_ms && site.status !== 'unknown'}
+							· {t('sites.for', { d: duration(Date.now() - site.status_since_ms) })}{/if}
+					</StatusBadge>
+				</span>
+			</div>
+			<div class="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-text-tertiary">
+				{#if safeHref(site.url)}
+					<a
+						href={safeHref(site.url)}
+						target="_blank"
+						rel="noopener noreferrer"
+						class="font-mono text-link hover:underline"
+					>
+						{bareUrl(site.url)}
+					</a>
+				{:else}<span class="font-mono">{bareUrl(site.url)}</span>{/if}
+				<span>{t('sites.meta.every', { i: interval(site.interval_s) })}</span>
+				<span title={dateTime(site.last_check_ms)}>
+					{t('sites.meta.checked', { ago: ago(site.last_check_ms) })}
+				</span>
+				{#if site.muted_until_ms && site.muted_until_ms > Date.now()}
+					<span title={dateTime(site.muted_until_ms)}>{t('sites.meta.muted')}</span>
+				{/if}
+			</div>
+		</div>
+		{#if canWrite}
+			<div class="flex shrink-0 items-center gap-2">
 				<SiteActions
 					{site}
 					{busy}
 					onaction={handleAction}
 					onmute={(until: number | null) => void run('mute', () => act.mute(id, until))}
 				/>
-			{/if}
-		{/snippet}
-	</PageHeader>
-
-	<div class="flex flex-col gap-5">
-		{#if notice}<ErrorCallout error={notice} ondismiss={() => (notice = null)} />{/if}
-		{#if result}<TestResult {result} />{/if}
-		{#if site.paused}
-			<div
-				class="flex items-center gap-3 rounded-lg border border-neutral-edge bg-neutral-tint px-4 py-3 text-sm"
-			>
-				<PauseCircle class="size-4 text-text-tertiary" />{t('sites.banner.paused')}
-			</div>
-		{:else if site.status === 'unknown'}
-			<div
-				class="flex items-center gap-3 rounded-lg border border-info-edge bg-info-tint px-4 py-3 text-sm"
-			>
-				<CircleDashed class="size-4 text-info" />{t('sites.banner.waiting')}
 			</div>
 		{/if}
+	</header>
+
+	<div class="flex flex-col gap-5">
+		{#if notice}
+			<Alert.Root variant="destructive">
+				<CircleAlert />
+				<Alert.Description>{errorText(notice)}</Alert.Description>
+				<Alert.Action>
+					<Button variant="ghost" size="sm" onclick={() => (notice = null)}>
+						{t('sites.dismiss')}
+					</Button>
+				</Alert.Action>
+			</Alert.Root>
+		{/if}
+		{#if result}<TestResult {result} />{/if}
+		{#if site.paused}
+			<Alert.Root>
+				<PauseCircle />
+				<Alert.Description>{t('sites.banner.paused')}</Alert.Description>
+			</Alert.Root>
+		{:else if site.status === 'unknown'}
+			<Alert.Root>
+				<CircleDashed />
+				<Alert.Description>{t('sites.banner.waiting')}</Alert.Description>
+			</Alert.Root>
+		{/if}
 		{#if site.last_ok === false && site.last_error}
-			<ErrorCallout error={site.last_error} />
+			<Alert.Root variant="destructive">
+				<CircleAlert />
+				<Alert.Description>{site.last_error}</Alert.Description>
+			</Alert.Root>
 		{/if}
 
 		{#key id}

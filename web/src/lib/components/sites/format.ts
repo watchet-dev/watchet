@@ -1,6 +1,8 @@
 // Formatting and small pure helpers of the Sites and SSL screens (docs/design/app.md, "Formatting").
 import { i18n, t } from '#lib/i18n/index.svelte.js';
 import type { SiteStatus } from '#lib/api/types/sites.js';
+import type { Tone } from '#lib/components/common/styles.js';
+import { formatDate } from '#lib/utils/time.js';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -13,7 +15,7 @@ export function ago(ms: number | null | undefined, now = Date.now()): string {
 	if (d < MIN) return t('sites.ago.s', { n: Math.floor(d / 1000) });
 	if (d < HOUR) return t('sites.ago.m', { n: Math.floor(d / MIN) });
 	if (d < DAY) return t('sites.ago.h', { n: Math.floor(d / HOUR) });
-	return date(ms);
+	return formatDate(ms);
 }
 
 /** Absolute local date and time with the time zone, for tooltips. */
@@ -23,14 +25,6 @@ export function dateTime(ms: number | null | undefined): string {
 		dateStyle: 'medium',
 		timeStyle: 'medium',
 		timeZoneName: 'short'
-	}).format(ms);
-}
-
-export function date(ms: number): string {
-	return new Intl.DateTimeFormat(i18n.lang, {
-		day: 'numeric',
-		month: 'short',
-		year: 'numeric'
 	}).format(ms);
 }
 
@@ -96,11 +90,10 @@ export function interval(s: number): string {
 }
 
 /** Status → color group shared by dots and badges. */
-export type Tone = 'ok' | 'bad' | 'warn' | 'info' | 'neutral';
 export const siteTone: Record<SiteStatus, Tone> = {
 	up: 'ok',
-	down: 'bad',
-	degraded: 'warn',
+	down: 'danger',
+	degraded: 'warning',
 	paused: 'neutral',
 	unknown: 'neutral'
 };

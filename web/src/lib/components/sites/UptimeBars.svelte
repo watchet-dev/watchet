@@ -2,9 +2,8 @@
 	// DESIGN.md "Uptime bar": one segment per UTC day with a hover tooltip.
 	import type { UptimeDay } from '#lib/api/types/sites.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import { dayTone } from './chart.js';
+	import { dayTone, toneColor } from './chart.js';
 	import { latency, pct, utcDay } from './format.js';
-	import { toneColor } from './ui.js';
 
 	type Props = { days: UptimeDay[] };
 	let { days }: Props = $props();

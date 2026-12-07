@@ -1,22 +1,22 @@
 // Status colors of an SSL target (docs/spec/stage-2-sites.md, UI "/ssl").
 import type { SSLState, SSLTarget } from '#lib/api/types/ssl.js';
-import type { Tone } from '#lib/components/sites/format.js';
+import type { Tone } from '#lib/components/common/styles.js';
 
 /** Days-left tone: danger ≤ critical or expired, warning ≤ warning days, else ok. */
 export function sslTone(x: SSLTarget, warnD: number, critD: number): Tone {
-	if (x.state === 'expired') return 'bad';
+	if (x.state === 'expired') return 'danger';
 	if (x.days_left == null) return 'neutral';
-	if (x.days_left <= critD) return 'bad';
-	if (x.days_left <= warnD) return 'warn';
+	if (x.days_left <= critD) return 'danger';
+	if (x.days_left <= warnD) return 'warning';
 	return 'ok';
 }
 
 export const stateTone: Record<SSLState, Tone> = {
 	ok: 'ok',
-	expiring: 'warn',
-	expired: 'bad',
-	invalid: 'bad',
-	error: 'bad',
+	expiring: 'warning',
+	expired: 'danger',
+	invalid: 'danger',
+	error: 'danger',
 	pending: 'neutral'
 };
 

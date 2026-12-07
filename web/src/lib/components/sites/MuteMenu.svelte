@@ -1,10 +1,10 @@
 <script lang="ts">
 	// Mute a site for a while: incidents are recorded but not notified (muted_until_ms).
-	import { DropdownMenu } from 'bits-ui';
 	import Bell from '@lucide/svelte/icons/bell';
 	import BellOff from '@lucide/svelte/icons/bell-off';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import { btn, menuContent, menuItem } from './ui.js';
 
 	type Props = {
 		mutedUntil: number | null;
@@ -23,24 +23,22 @@
 </script>
 
 <DropdownMenu.Root>
-	<DropdownMenu.Trigger class={btn('secondary', 'lg')} {disabled}>
-		{#if muted}<BellOff class="size-4" />{t('sites.mute.muted')}{:else}<Bell class="size-4" />{t(
-				'sites.mute.mute'
-			)}{/if}
+	<DropdownMenu.Trigger {disabled}>
+		{#snippet child({ props })}
+			<Button {...props} variant="outline">
+				{#if muted}<BellOff />{t('sites.mute.muted')}{:else}<Bell />{t('sites.mute.mute')}{/if}
+			</Button>
+		{/snippet}
 	</DropdownMenu.Trigger>
-	<DropdownMenu.Portal>
-		<DropdownMenu.Content class={menuContent} align="end" sideOffset={4}>
-			{#each OPTIONS as o (o.key)}
-				<DropdownMenu.Item class={menuItem} onSelect={() => onmute(Date.now() + o.ms)}>
-					{t(`sites.mute.for_${o.key}`)}
-				</DropdownMenu.Item>
-			{/each}
-			{#if muted}
-				<DropdownMenu.Separator class="my-1 h-px bg-line" />
-				<DropdownMenu.Item class={menuItem} onSelect={() => onmute(null)}>
-					{t('sites.mute.unmute')}
-				</DropdownMenu.Item>
-			{/if}
-		</DropdownMenu.Content>
-	</DropdownMenu.Portal>
+	<DropdownMenu.Content align="end" class="min-w-44">
+		{#each OPTIONS as o (o.key)}
+			<DropdownMenu.Item onSelect={() => onmute(Date.now() + o.ms)}>
+				{t(`sites.mute.for_${o.key}`)}
+			</DropdownMenu.Item>
+		{/each}
+		{#if muted}
+			<DropdownMenu.Separator />
+			<DropdownMenu.Item onSelect={() => onmute(null)}>{t('sites.mute.unmute')}</DropdownMenu.Item>
+		{/if}
+	</DropdownMenu.Content>
 </DropdownMenu.Root>

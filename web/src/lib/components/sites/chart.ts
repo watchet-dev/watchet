@@ -1,13 +1,22 @@
 // Pure geometry for sparklines and summaries of the Sites list.
 import type { SiteItem, Sparklines, UptimeDay } from '#lib/api/types/sites.js';
-import type { Tone } from './format.js';
+import type { Tone } from '#lib/components/common/styles.js';
 
-/** Uptime bar color of a day: no data → none (track), 100 % → ok, ≥ 99 % → warn, else bad. */
+/** CSS color per tone, for SVG strokes and uptime segments. */
+export const toneColor: Record<Tone, string> = {
+	ok: 'var(--color-success)',
+	danger: 'var(--color-danger)',
+	warning: 'var(--color-warning)',
+	info: 'var(--color-info)',
+	neutral: 'var(--color-neutral)'
+};
+
+/** Uptime bar color of a day: no data → none (track), 100 % → ok, ≥ 99 % → warning, else danger. */
 export function dayTone(d: UptimeDay): Tone | null {
 	if (d.pct == null) return null;
 	if (d.pct >= 1) return 'ok';
-	if (d.pct >= 0.99) return 'warn';
-	return 'bad';
+	if (d.pct >= 0.99) return 'warning';
+	return 'danger';
 }
 
 /** SVG path of a series scaled into w×h (y grows down); null values break the line. */

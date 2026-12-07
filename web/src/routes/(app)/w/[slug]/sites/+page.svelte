@@ -4,6 +4,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { SvelteSet } from 'svelte/reactivity';
+	import CircleAlert from '@lucide/svelte/icons/circle-alert';
 	import Globe from '@lucide/svelte/icons/globe';
 	import Plus from '@lucide/svelte/icons/plus';
 	import { ApiError } from '#lib/api/http.js';
@@ -11,18 +12,21 @@
 	import type { SiteItem } from '#lib/api/types/sites.js';
 	import { t, tn } from '#lib/i18n/index.svelte.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
+	import EmptyState from '#lib/components/common/EmptyState.svelte';
+	import ErrorState from '#lib/components/common/ErrorState.svelte';
+	import PageHeader from '#lib/components/common/PageHeader.svelte';
+	import * as Alert from '#lib/components/ui/alert/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import ConfirmDialog from '#lib/components/sites/ConfirmDialog.svelte';
-	import EmptyState from '#lib/components/sites/EmptyState.svelte';
-	import ErrorCallout from '#lib/components/sites/ErrorCallout.svelte';
-	import PageHeader from '#lib/components/sites/PageHeader.svelte';
 	import SiteSheet from '#lib/components/sites/SiteSheet.svelte';
 	import SitesStats from '#lib/components/sites/SitesStats.svelte';
 	import SitesTable from '#lib/components/sites/SitesTable.svelte';
 	import SitesTabs from '#lib/components/sites/SitesTabs.svelte';
 	import SitesToolbar from '#lib/components/sites/SitesToolbar.svelte';
-	import Skeleton from '#lib/components/sites/Skeleton.svelte';
 	import { listSites, listSsl, siteActions, sparklines } from '#lib/components/sites/api.js';
 	import { summarize } from '#lib/components/sites/chart.js';
+	import { errorText } from '#lib/components/sites/errors.js';
 	import {
 		countByStatus,
 		filterSites,
@@ -30,7 +34,6 @@
 		type SiteAction,
 		type StatusFilter
 	} from '#lib/components/sites/list.js';
-	import { btn } from '#lib/components/sites/ui.js';
 	import { needsAttention } from '#lib/components/ssl/state.js';
 
 	const slug = $derived(page.params.slug ?? '');
@@ -115,13 +118,11 @@
 
 <PageHeader
 	title={t('sites.title')}
-	description={sites.data ? tn('sites.count', items.length) : undefined}
+	subtitle={sites.data ? tn('sites.count', items.length) : undefined}
 >
 	{#snippet actions()}
 		{#if canWrite}
-			<button type="button" class={btn('primary')} onclick={() => openSheet(null)}>
-				<Plus class="size-4" />{t('sites.add')}
-			</button>
+			<Button onclick={() => openSheet(null)}><Plus />{t('sites.add')}</Button>
 		{/if}
 	{/snippet}
 </PageHeader>
@@ -135,7 +136,7 @@
 />
 
 {#if sites.error && !sites.data}
-	<ErrorCallout error={sites.error} onretry={sites.refresh} />
+	<ErrorState error={sites.error} onretry={sites.refresh} />
 {:else if !sites.data}
 	<div class="grid grid-cols-4 gap-4">
 		{#each [0, 1, 2, 3] as i (i)}<Skeleton class="h-[106px] rounded-xl" />{/each}
@@ -145,19 +146,27 @@
 	</div>
 {:else if items.length === 0}
 	<EmptyState icon={Globe} title={t('sites.empty.title')} text={t('sites.empty.text')}>
-		{#snippet action()}
+		{#snippet actions()}
 			{#if canWrite}
-				<button type="button" class={btn('primary')} onclick={() => openSheet(null)}>
-					<Plus class="size-4" />{t('sites.add')}
-				</button>
+				<Button onclick={() => openSheet(null)}><Plus />{t('sites.add')}</Button>
 			{/if}
 		{/snippet}
 	</EmptyState>
 {:else}
 	<SitesStats {sum} {certs} {warnDays} />
 	<div class="mt-5 flex flex-col gap-4">
-		{#if sites.error}<ErrorCallout error={sites.error} onretry={sites.refresh} />{/if}
-		{#if notice}<ErrorCallout error={notice} ondismiss={() => (notice = null)} />{/if}
+		{#if sites.error}<ErrorState error={sites.error} onretry={sites.refresh} />{/if}
+		{#if notice}
+			<Alert.Root variant="destructive">
+				<CircleAlert />
+				<Alert.Description>{errorText(notice)}</Alert.Description>
+				<Alert.Action>
+					<Button variant="ghost" size="sm" onclick={() => (notice = null)}>
+						{t('sites.dismiss')}
+					</Button>
+				</Alert.Action>
+			</Alert.Root>
+		{/if}
 		<SitesToolbar bind:q bind:status={() => status, setStatus} bind:sort {counts} />
 		{#if shown.length}
 			<SitesTable

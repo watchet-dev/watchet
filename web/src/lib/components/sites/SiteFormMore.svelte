@@ -1,11 +1,11 @@
 <script lang="ts">
 	// Advanced fields of the add/edit site sheet: headers, TLS, alerting thresholds, tags, mute.
+	import { Input } from '#lib/components/ui/input/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import Field from './Field.svelte';
 	import HeadersEditor from './HeadersEditor.svelte';
-	import Toggle from './Toggle.svelte';
+	import SwitchField from './SwitchField.svelte';
 	import { canCheckSsl, type SiteForm } from './form.js';
-	import { input } from './ui.js';
 
 	type Props = { form: SiteForm; errors: Record<string, string> };
 	let { form = $bindable(), errors }: Props = $props();
@@ -15,13 +15,13 @@
 <HeadersEditor bind:rows={form.headers} error={errors.headers} />
 
 <div class="flex flex-col gap-3">
-	<Toggle bind:checked={form.follow_redirects} label={t('sites.form.follow_redirects')} />
-	<Toggle
+	<SwitchField bind:checked={form.follow_redirects} label={t('sites.form.follow_redirects')} />
+	<SwitchField
 		bind:checked={form.tls_skip_verify}
 		label={t('sites.form.tls_skip_verify')}
 		hint={t('sites.form.tls_skip_verify_hint')}
 	/>
-	<Toggle
+	<SwitchField
 		bind:checked={form.check_ssl}
 		disabled={!sslPossible}
 		label={t('sites.form.check_ssl')}
@@ -37,9 +37,9 @@
 		hint={t('sites.form.fail_threshold_hint')}
 		error={errors.fail_threshold}
 	>
-		<input
+		<Input
 			id="site-fails"
-			class={input(!!errors.fail_threshold)}
+			aria-invalid={!!errors.fail_threshold}
 			type="number"
 			min="1"
 			max="10"
@@ -52,9 +52,9 @@
 		hint={t('sites.form.latency_threshold_hint')}
 		error={errors.latency_threshold_ms}
 	>
-		<input
+		<Input
 			id="site-slow"
-			class={input(!!errors.latency_threshold_ms)}
+			aria-invalid={!!errors.latency_threshold_ms}
 			type="number"
 			min="0"
 			max="60000"
@@ -71,7 +71,7 @@
 	hint={t('sites.form.tags_hint')}
 	error={errors.tags}
 >
-	<input id="site-tags" class={input(!!errors.tags)} bind:value={form.tags} />
+	<Input id="site-tags" aria-invalid={!!errors.tags} bind:value={form.tags} />
 </Field>
 
 <Field
@@ -81,9 +81,9 @@
 	hint={t('sites.form.mute_until_hint')}
 	error={errors.muted_until_ms}
 >
-	<input
+	<Input
 		id="site-mute"
-		class={input(!!errors.muted_until_ms)}
+		aria-invalid={!!errors.muted_until_ms}
 		type="datetime-local"
 		bind:value={form.muted_until}
 	/>

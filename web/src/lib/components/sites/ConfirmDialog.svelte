@@ -1,10 +1,10 @@
 <script lang="ts">
-	// DESIGN.md "Dialogs": a 400px destructive confirmation that names the object.
-	import { Dialog } from 'bits-ui';
+	// DESIGN.md "Dialogs": a destructive confirmation that names the object; stays open and shows
+	// the error when the action fails.
+	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { ApiError } from '#lib/api/http.js';
 	import { errorText } from './errors.js';
-	import { btn } from './ui.js';
 
 	type Props = {
 		open: boolean;
@@ -31,21 +31,18 @@
 	}
 </script>
 
-<Dialog.Root bind:open>
-	<Dialog.Portal>
-		<Dialog.Overlay class="fixed inset-0 z-50 bg-backdrop" />
-		<Dialog.Content
-			class="fixed top-1/2 left-1/2 z-50 w-[400px] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border-default bg-surface-raised p-5 shadow-2xl shadow-black/50"
-		>
-			<Dialog.Title class="text-[15px] font-semibold">{title}</Dialog.Title>
-			<Dialog.Description class="mt-1.5 text-sm text-text-secondary">{text}</Dialog.Description>
-			{#if error}<p class="mt-3 text-xs text-danger" role="alert">{error}</p>{/if}
-			<div class="mt-5 flex justify-end gap-2">
-				<Dialog.Close class={btn('ghost')}>{t('common.cancel')}</Dialog.Close>
-				<button type="button" class={btn('danger')} disabled={busy} onclick={handleConfirm}>
-					{confirmLabel}
-				</button>
-			</div>
-		</Dialog.Content>
-	</Dialog.Portal>
-</Dialog.Root>
+<AlertDialog.Root bind:open>
+	<AlertDialog.Content>
+		<AlertDialog.Header>
+			<AlertDialog.Title>{title}</AlertDialog.Title>
+			<AlertDialog.Description>{text}</AlertDialog.Description>
+		</AlertDialog.Header>
+		{#if error}<p class="text-xs text-danger" role="alert">{error}</p>{/if}
+		<AlertDialog.Footer>
+			<AlertDialog.Cancel>{t('common.cancel')}</AlertDialog.Cancel>
+			<AlertDialog.Action variant="destructive" disabled={busy} onclick={handleConfirm}>
+				{confirmLabel}
+			</AlertDialog.Action>
+		</AlertDialog.Footer>
+	</AlertDialog.Content>
+</AlertDialog.Root>

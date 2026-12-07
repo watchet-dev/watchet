@@ -1,5 +1,7 @@
-// User-facing text for an ApiError of the Sites and SSL routes.
+// User-facing text for an ApiError of the Sites and SSL routes: the area's own codes, then the
+// shared messages.
 import type { ApiError } from '#lib/api/http.js';
+import { errorMessage } from '#lib/components/common/errors.js';
 import { t } from '#lib/i18n/index.svelte.js';
 
 const AREA_CODES = new Set([
@@ -12,13 +14,8 @@ const AREA_CODES = new Set([
 ]);
 
 export function errorText(e: ApiError): string {
-	if (e.isNetwork) return t('common.error.network');
-	if (e.code === 'rate_limited') return t('common.error.rate_limited', { s: e.retryAfter || 60 });
-	if (e.status === 403) return t('common.error.forbidden');
-	if (e.status === 404) return t('common.error.not_found');
-	if (AREA_CODES.has(e.code)) return t(`sites.error.${e.code}`);
-	if (e.status >= 500) return t('common.error.internal');
-	return e.message;
+	if (!e.isNetwork && AREA_CODES.has(e.code)) return t(`sites.error.${e.code}`);
+	return errorMessage(e);
 }
 
 /** Field errors of a 400 `validation`, as text per field name. */
