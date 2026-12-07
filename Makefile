@@ -63,6 +63,7 @@ IMPLEMENTED := $(IMPLEMENTED),S4-MNT-1,S4-MNT-2,S4-MNT-3,S4-MNT-4,S4-MNT-5,S4-DB
 IMPLEMENTED := $(IMPLEMENTED),S4-API-2,S4-API-3,S4-API-4,S4-API-5,S4-API-6,S4-API-7,S4-API-8,S4-API-9,S4-API-10,S4-API-11,S4-API-12,S4-API-13
 IMPLEMENTED := $(IMPLEMENTED),S4-VAL-1,S4-VAL-2,S4-VAL-3,S4-VAL-4,S4-VAL-5,S4-MAT-1,S4-TST-1,S4-DSH-1,S4-OBS-1,S4-WIRE-1,S4-WIRE-2,S4-6
 IMPLEMENTED := $(IMPLEMENTED),S4-A1,S4-A2,S4-A3,S4-A4,S4-A5,S4-A6,S4-A7,S4-4,S4-5
+IMPLEMENTED := $(IMPLEMENTED),S5-DB-0,S5-DB-1,S5-DB-2,S5-DB-3,S5-DB-4,S5-CFG-1,S5-INS-5
 PREFIX ?=
 VERIFYING ?= 0
 TAGGED_RESULTS = $(sort $(wildcard dist/test-*.json))
@@ -164,6 +165,37 @@ acceptance-stage3: build-alerttest-hub build-agenttest-agent
 
 acceptance-stage4: build-alerttest-hub
 	$(call tagged_test,itest,./test/acceptance,-run "^TestS4_.*(A1|A2|A4|A5|A6|A7|5)(_|$$)",stage4-itest)
+
+.PHONY: acceptance-stage5 itest-backup itest-images restic-bin
+RESTIC_PIN := internal/hub/agentdist/restic.go
+RESTIC_VERSION := $(shell awk -F '"' '/^const ResticVersion = / {print $$2}' $(RESTIC_PIN))
+RESTIC_BIN := .cache/restic/$(RESTIC_VERSION)/restic
+
+restic-bin: $(RESTIC_BIN)
+
+$(RESTIC_BIN): $(RESTIC_PIN)
+	@set -eu; \
+	arch=$$($(GO) env GOHOSTARCH); \
+	sha=$$(awk -F '"' -v arch="$$arch" '$$2 == arch {print $$4}' $(RESTIC_PIN)); \
+	if [ -z "$$sha" ]; then echo "unsupported restic architecture: $$arch" >&2; exit 1; fi; \
+	mkdir -p "$(@D)"; \
+	tmp=$$(mktemp -d "$(@D)/.download.XXXXXXXX"); \
+	trap 'rm -rf "$$tmp"' EXIT; \
+	file="restic_$(RESTIC_VERSION)_linux_$${arch}.bz2"; \
+	curl -fSL --max-redirs 5 --proto '=https' --proto-redir '=https' \
+		-o "$$tmp/$$file" "https://github.com/restic/restic/releases/download/v$(RESTIC_VERSION)/$$file"; \
+	printf '%s  %s\n' "$$sha" "$$tmp/$$file" | sha256sum -c -; \
+	bzip2 -dc "$$tmp/$$file" > "$$tmp/restic"; \
+	chmod 0755 "$$tmp/restic"; \
+	mv "$$tmp/restic" "$@"
+
+acceptance-stage5: export WATCHET_AGENT_RESTIC = $(abspath $(RESTIC_BIN))
+acceptance-stage5: test/acceptance/backups_test.go build-alerttest-hub build-agenttest-agent restic-bin
+	$(call tagged_test,itest,./test/acceptance,-run "^TestS5_.*(A2|A4|A6|A7)(_|$$)",stage5-itest)
+
+itest-images itest-backup:
+	@echo "$@: not yet implemented" >&2
+	@exit 1
 
 test-agents: agents
 	$(call tagged_test,agents,./internal/hub/agentdist)

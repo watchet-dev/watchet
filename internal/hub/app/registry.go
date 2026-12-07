@@ -142,6 +142,9 @@ func (m *deliveryModule) Register(a *App, r *httpx.Router) error {
 	if err := a.Netcheck.Register(r, a.Access, a.Health, a.Jobs); err != nil {
 		return err
 	}
+	if err := a.Quota.Register("backup_gb", 20); err != nil {
+		return err
+	}
 	if err := a.Quota.RegisterRoutes(r, a.Access, a.DB); err != nil {
 		return err
 	}

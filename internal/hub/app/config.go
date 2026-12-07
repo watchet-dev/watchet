@@ -33,6 +33,9 @@ type Config struct {
 	Dev                                  bool
 	MetricsToken, HeartbeatURL           string
 	MinFreeMB                            uint64
+	BackupMinKeepDays, BackupMinKeepLast int
+	BackupTrashDays                      int
+	BackupMinFreeGB                      uint64
 	TelegramAPIURL                       string
 	ChecksConcurrency                    int
 	GOMEMLIMIT, GOGC                     string
@@ -57,6 +60,10 @@ var configKeys = []configKey{
 	{"WATCHET_METRICS_TOKEN", "", ""},
 	{"WATCHET_HEARTBEAT_URL", "", ""},
 	{"WATCHET_MIN_FREE_MB", "", "512"},
+	{"WATCHET_BACKUP_MIN_KEEP_DAYS", "", "14"},
+	{"WATCHET_BACKUP_MIN_KEEP_LAST", "", "3"},
+	{"WATCHET_BACKUP_TRASH_DAYS", "", "30"},
+	{"WATCHET_BACKUP_MIN_FREE_GB", "", "5"},
 	{"WATCHET_TELEGRAM_API_URL", "", ""},
 	{"WATCHET_CHECKS_CONCURRENCY", "", "8"},
 	{"GOMEMLIMIT", "", "80MiB"},
@@ -149,6 +156,28 @@ func LoadConfig(args []string, env func(string) (string, bool)) (Config, error) 
 	cfg.MinFreeMB, err = strconv.ParseUint(values["WATCHET_MIN_FREE_MB"], 10, 64)
 	if err != nil || cfg.MinFreeMB > 1048576 {
 		return invalid("WATCHET_MIN_FREE_MB", "expected an integer from 0 to 1048576")
+	}
+	for _, option := range []struct {
+		key  string
+		dest *int
+		max  int
+	}{
+		{"WATCHET_BACKUP_MIN_KEEP_DAYS", &cfg.BackupMinKeepDays, 365},
+		{"WATCHET_BACKUP_MIN_KEEP_LAST", &cfg.BackupMinKeepLast, 100},
+		{"WATCHET_BACKUP_TRASH_DAYS", &cfg.BackupTrashDays, 365},
+	} {
+		value, err := strconv.Atoi(values[option.key])
+		if err != nil || value < 1 || value > option.max {
+			return invalid(option.key, fmt.Sprintf("expected an integer from 1 to %d", option.max))
+		}
+		*option.dest = value
+	}
+	cfg.BackupMinFreeGB, err = strconv.ParseUint(values["WATCHET_BACKUP_MIN_FREE_GB"], 10, 64)
+	if err != nil || cfg.BackupMinFreeGB < 1 || cfg.BackupMinFreeGB > 100000 {
+		return invalid("WATCHET_BACKUP_MIN_FREE_GB", "expected an integer from 1 to 100000")
+	}
+	if cfg.BackupMinFreeGB*1024 <= cfg.MinFreeMB {
+		return invalid("WATCHET_BACKUP_MIN_FREE_GB", "must exceed WATCHET_MIN_FREE_MB after conversion to MiB")
 	}
 	if cfg.TelegramAPIURL, err = telegram.NormalizeAPIURL(values["WATCHET_TELEGRAM_API_URL"]); err != nil {
 		return invalid("WATCHET_TELEGRAM_API_URL", "expected an absolute HTTPS URL, or HTTP on a loopback host")
@@ -335,6 +364,8 @@ func (c Config) logEffective(log *slog.Logger, environ []string) {
 		"http", c.HTTP, "data_dir", c.DataDir, "public_url", c.PublicURL, "machine_url", c.MachineURL,
 		"log_level", c.LogLevel, "log_format", c.LogFormat, "trusted_proxies", c.TrustedProxies,
 		"dev", c.Dev, "min_free_mb", c.MinFreeMB, "gomemlimit", c.GOMEMLIMIT, "gogc", c.GOGC,
+		"backup_min_keep_days", c.BackupMinKeepDays, "backup_min_keep_last", c.BackupMinKeepLast,
+		"backup_trash_days", c.BackupTrashDays, "backup_min_free_gb", c.BackupMinFreeGB,
 		"key_status", setStatus(c.EncryptionKey), "old_keys_status", setStatus(c.EncryptionKeysOld),
 		"metrics_token_status", setStatus(c.MetricsToken), "heartbeat_host", heartbeatHost, "telegram_api_url", c.TelegramAPIURL)
 }
@@ -369,7 +400,11 @@ func (a *App) systemConfig() []settingsapi.ConfigEntry {
 		"WATCHET_TRUSTED_PROXIES": strings.Join(proxies, ","), "WATCHET_DEV": strconv.FormatBool(c.Dev),
 		"WATCHET_METRICS_TOKEN": setStatus(c.MetricsToken), "WATCHET_HEARTBEAT_URL": heartbeatHost,
 		"WATCHET_MIN_FREE_MB": strconv.FormatUint(c.MinFreeMB, 10), "WATCHET_TELEGRAM_API_URL": c.TelegramAPIURL, "GOMEMLIMIT": c.GOMEMLIMIT, "GOGC": c.GOGC,
-		"WATCHET_CHECKS_CONCURRENCY": strconv.Itoa(c.ChecksConcurrency),
+		"WATCHET_CHECKS_CONCURRENCY":   strconv.Itoa(c.ChecksConcurrency),
+		"WATCHET_BACKUP_MIN_KEEP_DAYS": strconv.Itoa(c.BackupMinKeepDays),
+		"WATCHET_BACKUP_MIN_KEEP_LAST": strconv.Itoa(c.BackupMinKeepLast),
+		"WATCHET_BACKUP_TRASH_DAYS":    strconv.Itoa(c.BackupTrashDays),
+		"WATCHET_BACKUP_MIN_FREE_GB":   strconv.FormatUint(c.BackupMinFreeGB, 10),
 	}
 	entries := make([]settingsapi.ConfigEntry, 0, len(configKeys))
 	for _, key := range configKeys {

@@ -177,6 +177,10 @@ func inspectFile(file string, source *ast.File, report func(string, token.Pos, s
 					!within(file, "internal/hub/quota") && errorQuotaWrite.MatchString(s) {
 					report("S4-DB-4", n.Pos(), "error tracking writes outside the owning package")
 				}
+				if !within(file, "internal/hub/backups") && backupTableWrite.MatchString(s) ||
+					!within(file, "internal/hub/quota") && backupQuotaWrite.MatchString(s) {
+					report("S5-DB-4", n.Pos(), "backup writes outside the owning package")
+				}
 				if !stage1AlertTablesAllowed(file) && alertTableSQL.MatchString(s) {
 					report("S1-DB-4", n.Pos(), "incident or notification SQL outside its owning packages")
 				}
@@ -247,6 +251,8 @@ func insecureTLSExceptions(file string, source *ast.File) map[token.Pos]bool {
 var (
 	errorTableWrite     = regexp.MustCompile("(?i)\\b(?:DELETE\\s+FROM|UPDATE(?:\\s+OR\\s+\\w+)?|INTO|TABLE)\\s+[`\\\"\\[]?(?:error_projects|error_issues|error_events|error_event_ids|error_counts_1h|error_user_hashes)\\b")
 	errorQuotaWrite     = regexp.MustCompile(`(?is)\bUPDATE\s+workspaces\s+SET\s+[^;]*?\blimit_error_projects\s*=`)
+	backupTableWrite    = regexp.MustCompile("(?i)\\b(?:DELETE\\s+FROM|UPDATE(?:\\s+OR\\s+\\w+)?|INTO|TABLE)\\s+[`\\\"\\[]?(?:backup_repos|backup_sources|backup_jobs|backup_runs|backup_snapshots|backup_read_tokens)\\b")
+	backupQuotaWrite    = regexp.MustCompile(`(?is)\bUPDATE\s+workspaces\s+SET\s+[^;]*?\blimit_backup_gb\s*=`)
 	serverTableSQL      = regexp.MustCompile(`(?i)\b(?:FROM|JOIN|UPDATE|INTO)\s+servers\b`)
 	serverCredentialSQL = regexp.MustCompile(`(?i)\b(?:token_hash|token_gen|enroll_code_hash|session_id|connected)\b`)
 	commandTableSQL     = regexp.MustCompile(`(?i)\b(?:FROM|JOIN|UPDATE|INTO)\s+agent_commands\b`)
