@@ -302,7 +302,12 @@ func allowTestDumpAccess(private, tempDir, tempFile string, user *syscall.Creden
 	if err := assignDumpOwner(tempDir, user); err != nil {
 		return err
 	}
-	return os.Chmod(private, 0o711)
+	parent, err := os.Open(private)
+	if err != nil {
+		return err
+	}
+	// The agent can traverse the root-owned parent after the artifacts are assigned.
+	return errors.Join(parent.Chmod(0o711), parent.Close())
 }
 
 func assignDumpOwner(path string, user *syscall.Credential) error {

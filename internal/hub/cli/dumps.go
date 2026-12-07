@@ -78,7 +78,8 @@ func (c command) dumpRepo(ctx context.Context, d *db.DB, s *backups.Storage, arg
 			}
 		}
 		return d.Write(ctx, func(tx *db.Tx) error {
-			return access.Audit(ctx, tx, access.Entry{Actor: "cli", Action: "backup_repo.list", TargetType: "backup_repo",
+			return access.Audit(ctx, tx, access.Entry{
+				Actor: "cli", Action: "backup_repo.list", TargetType: "backup_repo",
 				Meta: struct {
 					Count int `json:"count"`
 				}{len(repos)},

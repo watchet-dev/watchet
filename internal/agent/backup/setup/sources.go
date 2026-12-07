@@ -42,7 +42,7 @@ func (o Options) discover(ctx context.Context, opts flags, existing []backup.Sou
 			}
 		}
 		for _, name := range names {
-			if !(server.Manual && name == "") && (!validDatabaseName(name) || systemDatabase(name)) {
+			if (name != "" || !server.Manual) && (!validDatabaseName(name) || systemDatabase(name)) {
 				continue
 			}
 			source := backup.Source{Type: server.Kind, Database: name, Docker: server.Container, Socket: server.Socket, Port: server.port(), User: backupUser}

@@ -418,8 +418,10 @@ func TestS5_SET_1_S5_SET_10_S5_SET_11_S5_SET_12_S5_SET_13_S5_SET_14_SetupWorkflo
 	}
 	out.Reset()
 	commandCalls = nil
-	if code := Run(t.Context(), []string{"setup", "--yes", "--existing-user", "manual_backup", "--password-file", passwordFile,
-		"--database", "ledger", "--database", "shop"}, strings.NewReader(""), options); code != 0 {
+	if code := Run(t.Context(), []string{
+		"setup", "--yes", "--existing-user", "manual_backup", "--password-file", passwordFile,
+		"--database", "ledger", "--database", "shop",
+	}, strings.NewReader(""), options); code != 0 {
 		t.Fatalf("manual setup exit %d", code)
 	}
 	if len(docker.writes) != grants || !slices.ContainsFunc(commandCalls, func(s string) bool { return strings.Contains(s, "dbname='ledger'") }) ||
@@ -484,8 +486,10 @@ func TestS5_SET_2_S5_SET_4_S5_SET_9_PostgresSocketPorts(t *testing.T) {
 		t.Fatalf("admin client did not select the socket port: %v (%v)", argv, err)
 	}
 	secrets := t.TempDir()
-	source := backup.Source{Name: "fixture", Type: "postgres", Socket: dir, Port: 5544, Database: "fixture",
-		PasswordFile: filepath.Join(secrets, servers[1].key()+".pw")}
+	source := backup.Source{
+		Name: "fixture", Type: "postgres", Socket: dir, Port: 5544, Database: "fixture",
+		PasswordFile: filepath.Join(secrets, servers[1].key()+".pw"),
+	}
 	yaml, err := appendYAML(nil, []backup.Source{source}, secrets)
 	if err != nil {
 		t.Fatal(err)
