@@ -7,7 +7,35 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/watchet-dev/watchet/internal/hub/gateway"
 )
+
+func TestS5_TOK_5_S5_4_SameDayTrashKeepsHistoricalReceipt(t *testing.T) {
+	f, m := newPolicyFixture(t)
+	connectPolicyAgent(t, f, m)
+	if _, err := m.app.Gateway.Send(t.Context(), f.server, maintenanceCommand, struct{}{}, gateway.SendOpts{}); err != nil {
+		t.Fatal(err)
+	}
+	const payload = "identical index contents"
+	name := nameOf(payload)
+	path := "index/" + name
+	f.do(t, "POST", path, strings.NewReader(payload), 200)
+	at := f.hub.Clock().Now().UnixMilli()
+	f.hub.Clock().Advance(time.Second)
+	f.do(t, "DELETE", path, nil, 200)
+	f.do(t, "POST", path, strings.NewReader(payload), 200)
+	f.do(t, "DELETE", path, nil, 200)
+	header := readTokenHeader(seedReadToken(t, f, false, &at))
+	list, _ := f.do(t, "GET", "index/", nil, 200, "Authorization", header)
+	if !strings.Contains(string(list), name) {
+		t.Fatal("historical index disappeared from the listing")
+	}
+	got, _ := f.do(t, "GET", path, nil, 200, "Authorization", header)
+	if string(got) != payload {
+		t.Fatal("historical index contained the wrong bytes")
+	}
+}
 
 func TestS5_TOK_2_LongDownloadChecksIssuerAndExpiry(t *testing.T) {
 	for _, mode := range []string{"membership", "expiry"} {

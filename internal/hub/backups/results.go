@@ -104,6 +104,7 @@ func (s *Service) runSucceeded(ctx context.Context, tx *db.Tx, job scheduleJob, 
 		}
 	}
 	run.Status, run.SnapshotID, run.DurationMS, run.DumpBytes, run.AddedBytes = "success", &item.ID, result.DurationMS, result.DumpBytes, result.AddedBytes
+	run.Error = ""
 	run.LogTail = limitedText(result.LogTail, 4096)
 	if err := finishRun(ctx, tx, run); err != nil {
 		return err

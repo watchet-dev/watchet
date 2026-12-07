@@ -320,11 +320,7 @@ func TestS5_A7_PointInTimeReadAfterUntrustedWrites(t *testing.T) {
 	before := repositoryDigests(t, root)
 	backupstest.Poll(t, time.Second, "clock did not pass original receipt timestamp", func() bool { return time.Now().UnixMilli() > taken })
 	for path := range before {
-		if path == "config" {
-			f.store.Want(t, 405, "DELETE", path, nil)
-		} else {
-			f.store.Want(t, 403, "DELETE", path, nil)
-		}
+		f.store.Want(t, 403, "DELETE", path, nil)
 		want := 400
 		if path == "config" {
 			want = 403

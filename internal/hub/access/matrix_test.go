@@ -248,6 +248,7 @@ var matrix = []matrixRow{
 	{"POST /api/watchet/restic/{server}/{$}", resticRow, ""},
 	{"GET /api/watchet/restic/{server}/config", resticRow, ""},
 	{"POST /api/watchet/restic/{server}/config", resticRow, ""},
+	{"DELETE /api/watchet/restic/{server}/config", resticRow, ""},
 	{"GET /api/watchet/restic/{server}/{type}/{$}", resticRow, ""},
 	{"GET /api/watchet/restic/{server}/{type}/{name}", resticRow, ""},
 	{"POST /api/watchet/restic/{server}/{type}/{name}", resticRow, ""},

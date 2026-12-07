@@ -14,7 +14,9 @@ import (
 
 func (p *storagePolicy) remove(ctx context.Context, repo policyRepo, path, kind, name string) error {
 	st := p.track(repo)
-	st.files.Lock()
+	if err := st.files.LockContext(ctx); err != nil {
+		return err
+	}
 	defer st.files.Unlock()
 	root, err := os.OpenRoot(filepath.Dir(p.storage.root))
 	if err != nil {
@@ -68,27 +70,38 @@ func (p *storagePolicy) remove(ctx context.Context, repo policyRepo, path, kind,
 	if err := root.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
 		return err
 	}
-	var replaced int64
-	if old, err := root.Lstat(dst); err == nil {
-		if !old.Mode().IsRegular() {
-			return forbiddenStorage
-		}
-		replaced = old.Size()
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	if err := root.Rename(src, dst); err != nil {
+	trashDelta, err := moveToTrash(root, src, dst, info)
+	if err != nil {
 		return err
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	st.used = max(0, st.used-size)
-	st.trash = max(0, st.trash-replaced) + size
+	st.trash = max(0, st.trash+trashDelta)
 	if st.window.command == window.command {
 		st.window.deletedBytes += size
 	}
 	st.change()
 	return nil
+}
+
+func moveToTrash(root *os.Root, src, dst string, info os.FileInfo) (int64, error) {
+	delta := info.Size()
+	if old, err := root.Lstat(dst); err == nil {
+		if !old.Mode().IsRegular() {
+			return 0, forbiddenStorage
+		}
+		if !info.ModTime().Before(old.ModTime()) {
+			return 0, root.Remove(src)
+		}
+		delta -= old.Size()
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return 0, err
+	}
+	if err := root.Rename(src, dst); err != nil {
+		return 0, err
+	}
+	return delta, nil
 }
 
 func repoAlert(repo policyRepo, kind, reason string, now time.Time) alerting.Event {

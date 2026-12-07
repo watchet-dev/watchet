@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 )
 
@@ -80,11 +81,8 @@ func (s *Storage) upload(w http.ResponseWriter, r *http.Request) error {
 	if err := f.Sync(); err != nil {
 		return err
 	}
-	now := s.clock.Now()
-	if err := root.Chtimes(temp, now, now); err != nil {
-		return err
-	}
-	if err := linkUpload(r.Context(), root, temp, path, state, admission); err != nil {
+	now, err := linkUpload(r.Context(), root, temp, path, state, admission, s.clock)
+	if err != nil {
 		if errors.Is(err, os.ErrExist) {
 			if name == "config" {
 				return forbiddenStorage
@@ -109,19 +107,25 @@ func (s *Storage) upload(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-func linkUpload(ctx context.Context, root *os.Root, temp, path string, state *repositoryState, admission *reservation) error {
+func linkUpload(ctx context.Context, root *os.Root, temp, path string, state *repositoryState, admission *reservation, c clock.Clock) (time.Time, error) {
 	if state != nil {
-		state.files.Lock()
+		if err := state.files.LockContext(ctx); err != nil {
+			return time.Time{}, storageBadRequest("upload interrupted")
+		}
 		defer state.files.Unlock()
 	}
 	if err := ctx.Err(); err != nil {
-		return storageBadRequest("upload interrupted")
+		return time.Time{}, storageBadRequest("upload interrupted")
+	}
+	now := c.Now()
+	if err := root.Chtimes(temp, now, now); err != nil {
+		return time.Time{}, err
 	}
 	if err := root.Link(temp, path); err != nil {
-		return err
+		return time.Time{}, err
 	}
 	admission.finish(true)
-	return nil
+	return now, nil
 }
 
 func copyUpload(to io.Writer, r *http.Request, name string) error {
@@ -317,13 +321,13 @@ func (s *Storage) deleteObject(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	kind := r.PathValue("type")
+	if kind == "" || kind == "keys" {
+		return forbiddenStorage
+	}
 	repo, err := s.repository(r.Context())
 	if err != nil {
 		return err
-	}
-	kind := r.PathValue("type")
-	if kind == "keys" {
-		return forbiddenStorage
 	}
 	if s.policy != nil {
 		if err := s.policy.remove(r.Context(), repo.policyRepo, path, kind, name); err != nil {

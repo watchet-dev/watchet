@@ -435,6 +435,10 @@ func TestS5_RES_2_S5_RES_3_S5_RES_4_FailedRunCanRecoverWithLateSuccess(t *testin
 	result := fmt.Appendf(nil, `{"name":"backup.run","ok":true,"result":{"ok":true,"snapshot":{"id":%q,"short_id":%q,"file":"app.dump","time":1234,"size":10},"dump_bytes":10,"added_bytes":6,"duration_ms":10}}`, snapshot, snapshot[:8])
 	send(result, "success")
 	send(result, "success")
+	got, err = backups.ReadRun(ctx, m.app.DB.Reader(), workspace, run.ID)
+	if err != nil || got.Error != "" {
+		t.Fatalf("late success retained the failure: %q (%v)", got.Error, err)
+	}
 	if m.spy.count("backup_failed") != 1 || m.spy.count("resolved:backup_failed") != 1 {
 		t.Fatal("duplicate result changed incidents")
 	}

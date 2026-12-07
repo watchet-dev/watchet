@@ -47,7 +47,7 @@ type storagePolicy struct {
 }
 
 type repositoryState struct {
-	files                 sync.Mutex
+	files                 repositoryLock
 	repo                  policyRepo
 	window                maintenanceWindow
 	used, trash, reserved int64
@@ -55,6 +55,24 @@ type repositoryState struct {
 	dirty                 bool
 	refusal               storageRefusal
 }
+
+type repositoryLock chan struct{}
+
+func (l repositoryLock) Lock() { l <- struct{}{} }
+
+func (l repositoryLock) LockContext(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	select {
+	case l <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (l repositoryLock) Unlock() { <-l }
 
 type storageRefusal struct {
 	at   int64
@@ -120,7 +138,7 @@ func (p *storagePolicy) track(repo policyRepo) *repositoryState {
 	defer p.mu.Unlock()
 	st := p.repos[repo.id]
 	if st == nil {
-		st = &repositoryState{repo: repo}
+		st = &repositoryState{repo: repo, files: make(repositoryLock, 1)}
 		p.repos[repo.id] = st
 	}
 	return st
@@ -285,12 +303,12 @@ func (p *storagePolicy) reserve(ctx context.Context, st *repositoryState, worksp
 	if err != nil {
 		return nil, err
 	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	free, reserve, err := p.freeSpace()
 	if err != nil {
 		return nil, err
 	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
 	usage := bytes
 	for _, repo := range p.repos {
 		if repo.repo.workspace == workspace && !repo.repo.purged {

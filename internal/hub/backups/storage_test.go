@@ -206,8 +206,10 @@ func TestS5_RST_3_S5_RST_4_S5_RST_5_S5_RST_6_S5_RST_7_S5_RST_8_StorageOperations
 	f := newStorageFixture(t)
 	f.do(t, "POST", "?create=true", nil, 200)
 	f.do(t, "HEAD", "config", nil, 404)
+	f.do(t, "DELETE", "config", nil, 403)
 	f.do(t, "POST", "config", strings.NewReader("config"), 200)
 	f.do(t, "POST", "config", strings.NewReader("alternate"), 403)
+	f.do(t, "DELETE", "config", nil, 403, "Authorization", readTokenHeader(seedReadToken(t, f, false, nil)))
 	raw, headers := f.do(t, "GET", "config", nil, 200)
 	if string(raw) != "config" || headers.Get("Content-Length") != "6" {
 		t.Fatalf("config = %q, %v", raw, headers)

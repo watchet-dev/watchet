@@ -75,6 +75,7 @@ func (s *Storage) Register(r *httpx.Router, service *access.Service) error {
 	handle("POST "+resticPrefix+"/{$}", s.create, storageCreate)
 	handle("GET "+resticPrefix+"/config", s.download, storageRead)
 	handle("POST "+resticPrefix+"/config", s.upload, storageCreate)
+	handle("DELETE "+resticPrefix+"/config", s.deleteObject, storageDelete)
 	handle("GET "+resticPrefix+"/{type}/{$}", s.list, storageList)
 	handle("GET "+resticPrefix+"/{type}/{name}", s.download, storageRead)
 	handle("POST "+resticPrefix+"/{type}/{name}", s.upload, storageCreate)
