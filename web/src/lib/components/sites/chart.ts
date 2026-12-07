@@ -4,6 +4,7 @@ import type { Tone } from '#lib/components/common/styles.js';
 
 /** CSS color per tone, for SVG strokes and uptime segments. */
 export const toneColor: Record<Tone, string> = {
+	success: 'var(--color-success)',
 	ok: 'var(--color-success)',
 	danger: 'var(--color-danger)',
 	warning: 'var(--color-warning)',
