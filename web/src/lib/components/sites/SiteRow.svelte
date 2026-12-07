@@ -1,0 +1,91 @@
+<script lang="ts">
+	// One monitor row (docs/design/app.md "Monitor row"): status, name and URL, 24 h uptime,
+	// latency with sparkline, SSL days, interval, last check, actions. Whole row opens the site.
+	import { page } from '$app/state';
+	import BellOff from '@lucide/svelte/icons/bell-off';
+	import { ws } from '#lib/api/http.js';
+	import type { SiteItem } from '#lib/api/types/sites.js';
+	import type { SSLTarget } from '#lib/api/types/ssl.js';
+	import { t } from '#lib/i18n/index.svelte.js';
+	import DaysLeft from '#lib/components/ssl/DaysLeft.svelte';
+	import Sparkline from './Sparkline.svelte';
+	import StatusDot from './StatusDot.svelte';
+	import SiteRowMenu from './SiteRowMenu.svelte';
+	import type { SiteAction } from './list.js';
+	import { ago, bareUrl, dateTime, interval, latency, pct, siteTone } from './format.js';
+	import { td, toneColor } from './ui.js';
+
+	type Props = {
+		site: SiteItem;
+		spark: (number | null)[];
+		max: number;
+		ssl?: SSLTarget;
+		canWrite: boolean;
+		busy: boolean;
+		onaction: (a: SiteAction) => void;
+	};
+	let { site, spark, max, ssl, canWrite, busy, onaction }: Props = $props();
+	const tone = $derived(siteTone[site.status]);
+	const muted = $derived(site.muted_until_ms != null && site.muted_until_ms > Date.now());
+	const href = $derived(ws(page.params.slug ?? '', `/sites/${site.id}`));
+	const edge = $derived(
+		site.status === 'down'
+			? 'shadow-[inset_3px_0_var(--color-danger)]'
+			: site.status === 'degraded'
+				? 'shadow-[inset_3px_0_var(--color-warning)]'
+				: ''
+	);
+</script>
+
+<!-- The name link stretches over the row (whole-row click, docs/design/app.md "Data table"). -->
+<tr class="group relative hover:bg-fill-hover">
+	<td class="{td} w-7 {edge}"><StatusDot {tone} label={t(`sites.status.${site.status}`)} /></td>
+	<td class="{td} max-w-0">
+		<a {href} class="block truncate leading-5 font-semibold after:absolute after:inset-0">
+			{site.name}
+			{#if muted}<BellOff
+					class="ml-1 inline size-3.5 text-text-muted"
+					aria-label={t('sites.muted')}
+				/>{/if}
+		</a>
+		<span class="block truncate font-mono text-[11px] leading-4 text-text-muted">
+			{bareUrl(site.url)}
+		</span>
+	</td>
+	<td class="{td} text-right">
+		{#if site.uptime_24h == null}<span class="text-text-muted">—</span>
+		{:else}{pct(site.uptime_24h)}<span class="ml-0.5 text-text-muted">%</span>{/if}
+	</td>
+	<td class="{td} text-right">
+		<div class="flex items-center justify-end gap-3">
+			{#if site.paused}
+				<span class="text-text-muted">{t('sites.status.paused')}</span>
+			{:else}
+				<span class:text-danger={site.last_ok === false}>
+					{site.last_ok === false && site.last_status_code
+						? site.last_status_code
+						: latency(site.last_latency_ms)}
+				</span>
+				<Sparkline
+					ms={spark}
+					{max}
+					color={tone === 'ok' || tone === 'neutral' ? 'var(--color-brand-blue)' : toneColor[tone]}
+				/>
+			{/if}
+		</div>
+	</td>
+	<td class="{td} text-right">
+		{#if ssl}<DaysLeft target={ssl} />{:else}<span class="text-text-muted">—</span>{/if}
+	</td>
+	<td class="{td} text-right text-text-tertiary">{interval(site.interval_s)}</td>
+	<td class="{td} text-right text-text-tertiary" title={dateTime(site.last_check_ms)}>
+		{ago(site.last_check_ms)}
+	</td>
+	{#if canWrite}
+		<td class="{td} w-20">
+			<div class="relative z-10 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100">
+				<SiteRowMenu {site} {busy} {onaction} />
+			</div>
+		</td>
+	{/if}
+</tr>

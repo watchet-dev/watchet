@@ -1,0 +1,30 @@
+// Status colors of an SSL target (docs/spec/stage-2-sites.md, UI "/ssl").
+import type { SSLState, SSLTarget } from '#lib/api/types/ssl.js';
+import type { Tone } from '#lib/components/sites/format.js';
+
+/** Days-left tone: danger ≤ critical or expired, warning ≤ warning days, else ok. */
+export function sslTone(x: SSLTarget, warnD: number, critD: number): Tone {
+	if (x.state === 'expired') return 'bad';
+	if (x.days_left == null) return 'neutral';
+	if (x.days_left <= critD) return 'bad';
+	if (x.days_left <= warnD) return 'warn';
+	return 'ok';
+}
+
+export const stateTone: Record<SSLState, Tone> = {
+	ok: 'ok',
+	expiring: 'warn',
+	expired: 'bad',
+	invalid: 'bad',
+	error: 'bad',
+	pending: 'neutral'
+};
+
+/** Targets that need attention: the "Certificates" stat card and the SSL tab dot. */
+export const needsAttention = (x: SSLTarget) =>
+	x.enabled && (x.state === 'expiring' || x.state === 'expired' || x.state === 'invalid');
+
+export type SslAction = 'check' | 'edit' | 'delete';
+
+/** Only a standalone target (not auto-created, no linked site) can be deleted (S2-API-14). */
+export const canDelete = (x: SSLTarget) => !x.auto_created && x.sites.length === 0;
