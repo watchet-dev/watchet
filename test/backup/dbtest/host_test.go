@@ -92,7 +92,7 @@ install -d -m 0700 /var/tmp/watchet-fixture-state /var/tmp/watchet-fixture-cache
 		return len(jobs) == want
 	})
 	for kind, job := range jobs {
-		raw := runAndRestoreDump(t, h, admin, base, a, job)
+		raw, _ := runAndRestoreDump(t, h, admin, base, a, job)
 		var before, after []byte
 		switch kind {
 		case "postgres":

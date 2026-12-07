@@ -9,10 +9,13 @@ import (
 	"database/sql"
 	"fmt"
 	"io/fs"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -148,7 +151,6 @@ func (f backupAcceptance) awaitRun(t *testing.T, id, status string) backups.Run 
 	job := f.base + "/backups/jobs/" + f.job
 	var result backups.Run
 	backupstest.Poll(t, 5*time.Minute, "backup run did not finish", func() bool {
-		f.h.Do(f.h.Client(), "GET", api+"/health", nil).Want(t, 200, "")
 		var rows struct{ Items []backups.Run }
 		f.h.Do(f.admin, "GET", job+"/runs", nil).Want(t, 200, "").Decode(t, &rows)
 		for _, run := range rows.Items {
@@ -401,9 +403,23 @@ func TestS5_A6_S5_6_WorkspaceBudgetIsolation(t *testing.T) {
 		"X-Watchet-Confirm", confirm).Want(t, 200, "")
 	backupstest.FillSQLite(t, f.source, 1040)
 	backupstest.FillSQLite(t, peer.source, 32)
+	client := f.h.Client()
+	f.h.Do(client, "GET", api+"/health", nil).Want(t, 200, "")
+	stop := make(chan struct{})
+	health := make(chan error, 1)
+	go func() { health <- monitorBackupHealth(t.Context(), f.h, client, 100*time.Millisecond, stop) }()
+	finish := sync.OnceFunc(func() {
+		close(stop)
+		if err := <-health; err != nil {
+			t.Error(err)
+		}
+	})
+	defer finish()
 	first, second := f.startRun(t), peer.startRun(t)
 	peer.awaitRun(t, second, "success")
 	failed := f.awaitRun(t, first, "failed")
+	finish()
+	f.h.Do(client, "GET", api+"/health", nil).Want(t, 200, "")
 	if !strings.Contains(failed.Error, "workspace storage limit reached") {
 		t.Fatalf("expected workspace storage refusal, got %q", failed.Error)
 	}
@@ -411,5 +427,48 @@ func TestS5_A6_S5_6_WorkspaceBudgetIsolation(t *testing.T) {
 	texts, _ := f.bot.snapshot()
 	if len(texts) != 1 || !strings.Contains(texts[0], "workspace storage limit reached") {
 		t.Fatalf("expected one quota failure notification, got %d messages", len(texts))
+	}
+}
+
+func monitorBackupHealth(ctx context.Context, h *hubtest.Hub, client *http.Client, period time.Duration, stop <-chan struct{}) error {
+	ticker := time.NewTicker(period)
+	defer ticker.Stop()
+	for {
+		res, err := h.Request(ctx, client, http.MethodGet, api+"/health", nil)
+		if err != nil {
+			return fmt.Errorf("probe backup health: %w", err)
+		}
+		if res.Status != http.StatusOK {
+			return fmt.Errorf("backup health returned HTTP %d", res.Status)
+		}
+		select {
+		case <-stop:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ticker.C:
+		}
+	}
+}
+
+func TestS5_A6_HealthProbeReportsFailureBetweenRunPolls(t *testing.T) {
+	probes := make(chan struct{}, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != api+"/health" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		select {
+		case probes <- struct{}{}:
+			w.WriteHeader(http.StatusOK)
+		default:
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}
+	}))
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	if err := monitorBackupHealth(ctx, &hubtest.Hub{Origin: srv.URL}, srv.Client(), time.Millisecond, nil); err == nil || !strings.Contains(err.Error(), "503") {
+		t.Fatalf("health probe error = %v, want HTTP 503", err)
 	}
 }

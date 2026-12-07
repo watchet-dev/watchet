@@ -4,6 +4,7 @@ package dbtest
 
 import (
 	"bytes"
+	"io/fs"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -23,6 +24,8 @@ import (
 )
 
 const dbFixturePassword = "disposable-db-fixture-password-7"
+
+const postgresDataCanary = "fixture-postgres-restore-lantern-5738"
 
 type databaseKind struct {
 	image, cli string
@@ -56,6 +59,7 @@ func (k databaseKind) seed(f databaseFixture, name string) {
 	k.sql(f, name, systemDatabase, "CREATE DATABASE fixture;")
 	k.sql(f, name, "fixture", "CREATE TABLE example(id integer PRIMARY KEY, name varchar(80)); INSERT INTO example VALUES (1,'apple'),(2,'pear'),(3,'plum');")
 	if k.postgres() {
+		k.sql(f, name, "fixture", "INSERT INTO example VALUES (4,'"+postgresDataCanary+"');")
 		k.sql(f, name, "fixture", "ALTER TABLE example ENABLE ROW LEVEL SECURITY;")
 		f.docker(nil, nil, "exec", name, "sh", "-ec", `
 			file="$PGDATA/pg_hba.conf"
@@ -146,9 +150,9 @@ func runBackupDrill(t *testing.T, k databaseKind, secondServer bool) {
 	if output := setup(); strings.Contains(output, "This password is the only key to your backups") {
 		t.Fatal("repeated setup printed the password")
 	}
-	a.Start(t)
+	stopAgent := a.Start(t)
 	job := awaitDatabaseJob(t, h, admin, base)
-	raw := runAndRestoreDump(t, h, admin, base, a, job)
+	raw, filename := runAndRestoreDump(t, h, admin, base, a, job)
 	restore := container
 	if secondServer {
 		restore = f.start(k.image, k.env)
@@ -168,11 +172,55 @@ func runBackupDrill(t *testing.T, k databaseKind, secondServer bool) {
 	query := "SELECT id,name FROM example ORDER BY id;"
 	if before, after := k.sql(f, container, "fixture", query), k.sql(f, restore, "restored", query); !bytes.Equal(before, after) || !bytes.Contains(after, []byte("plum")) {
 		t.Fatal("restored rows differ")
+	} else if k.postgres() && !bytes.Contains(after, []byte(postgresDataCanary)) {
+		t.Fatal("restored PostgreSQL rows are missing the canary")
 	}
 	backupstest.Poll(t, 10*time.Second, "no read access notification", func() bool { return readAlerts.Load() == 1 })
+	if k.postgres() {
+		stopAgent()
+		h.Stop()
+		assertOfflinePostgresRestore(t, h, a, raw, filename)
+	}
 }
 
-func runAndRestoreDump(t *testing.T, h *hubtest.Hub, admin *http.Client, base string, a backupstest.Agent, job string) []byte {
+func assertOfflinePostgresRestore(t *testing.T, h *hubtest.Hub, a backupstest.Agent, raw []byte, filename string) {
+	t.Helper()
+	moved := t.TempDir()
+	for _, name := range []string{"watchet.db", "encryption.key"} {
+		if err := os.Rename(filepath.Join(h.Dir, name), filepath.Join(moved, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	assertCanaryAbsent := func(path string) {
+		t.Helper()
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bytes.Contains(data, []byte(postgresDataCanary)) {
+			t.Fatalf("PostgreSQL canary found in hub file %s", filepath.Base(path))
+		}
+	}
+	assertCanaryAbsent(filepath.Join(moved, "watchet.db"))
+	if err := filepath.WalkDir(h.Dir, func(path string, entry fs.DirEntry, err error) error {
+		if err == nil && entry.Type().IsRegular() {
+			assertCanaryAbsent(path)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	copyDir := t.TempDir()
+	if err := os.CopyFS(copyDir, os.DirFS(filepath.Join(h.Dir, "restic", a.Enrolled.ServerID))); err != nil {
+		t.Fatal(err)
+	}
+	recovered := backupstest.Restic(t, a, copyDir, "", "", "--no-lock", "dump", "latest", "/"+filename)
+	if !bytes.Equal(recovered, raw) {
+		t.Fatal("offline PostgreSQL dump differs from the read-token dump")
+	}
+}
+
+func runAndRestoreDump(t *testing.T, h *hubtest.Hub, admin *http.Client, base string, a backupstest.Agent, job string) ([]byte, string) {
 	t.Helper()
 	h.Do(admin, "PATCH", base+"/backups/jobs/"+job, map[string]bool{"enabled": true}).Want(t, 200, "")
 	var command struct {
@@ -201,7 +249,7 @@ func runAndRestoreDump(t *testing.T, h *hubtest.Hub, admin *http.Client, base st
 		"X-Watchet-Confirm", h.Confirm(admin, hubtest.Password, "backup.read_access", snapshot.RepoID)).
 		Want(t, 201, "").Decode(t, &token)
 	return backupstest.Restic(t, a, "rest:"+token.RepoURL, token.Username, token.Token,
-		"--no-lock", "dump", snapshot.ShortID, "/"+snapshot.FileName)
+		"--no-lock", "dump", snapshot.ShortID, "/"+snapshot.FileName), snapshot.FileName
 }
 
 func awaitDatabaseJob(t *testing.T, h *hubtest.Hub, admin *http.Client, base string) string {
@@ -219,7 +267,7 @@ func awaitDatabaseJob(t *testing.T, h *hubtest.Hub, admin *http.Client, base str
 	return id
 }
 
-func TestS5_A1_DockerPostgreSQLRestore(t *testing.T) {
+func TestS5_A1_S5_A4_DockerPostgreSQLRestore(t *testing.T) {
 	runBackupDrill(t, dockerDatabases[0], true)
 }
 
