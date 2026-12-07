@@ -49,6 +49,14 @@ VALUES ('repo','ws','server','Fixture','restic/server',1,1)`)
 	if out := run(0, "trash", "list", "server"); !strings.Contains(out, "2026-01-10") {
 		t.Fatalf("trash list = %q", out)
 	}
+	for _, want := range []struct{ action, target string }{
+		{"backup_repo.list", ""}, {"backup_repo.trash_list", "repo"},
+	} {
+		rows := h.Read(t, "SELECT target_id FROM audit_log WHERE actor='cli' AND action=?", want.action)
+		if len(rows) != 1 || rows[0]["target_id"] != want.target {
+			t.Errorf("expected one audit row for %s, got %v", want.action, rows)
+		}
+	}
 	run(0, "trash", "restore", "server", "--since", "2026-01-11")
 	if _, err := os.Stat(dest); !os.IsNotExist(err) {
 		t.Fatalf("since admitted older object: %v", err)

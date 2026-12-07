@@ -200,6 +200,24 @@ type TrashRestore struct {
 	Skipped int `json:"skipped"`
 }
 
+// AuditCLITrashList records a listing after the CLI has printed it successfully.
+func (s *Storage) AuditCLITrashList(ctx context.Context, server string, days int) error {
+	return s.db.Write(ctx, func(tx *db.Tx) error {
+		meta := struct {
+			ServerID string `json:"server_id"`
+			Days     int    `json:"days"`
+		}{server, days}
+		repo, err := dumpRepoForServer(ctx, tx, server)
+		if errors.Is(err, db.ErrNotFound) {
+			return access.Audit(ctx, tx, access.Entry{Actor: "cli", Action: "backup_repo.trash_list", TargetType: "backup_repo", Meta: meta})
+		}
+		if err != nil {
+			return err
+		}
+		return auditCLIRepo(ctx, tx, repo, "backup_repo.trash_list", meta)
+	})
+}
+
 func (s *Storage) RestoreTrash(ctx context.Context, server, since string) (TrashRestore, error) {
 	var result TrashRestore
 	if !validRepositoryServer(server) {

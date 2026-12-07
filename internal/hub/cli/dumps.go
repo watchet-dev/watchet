@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/watchet-dev/watchet/internal/hub/access"
 	"github.com/watchet-dev/watchet/internal/hub/backups"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/settings"
@@ -76,7 +77,13 @@ func (c command) dumpRepo(ctx context.Context, d *db.DB, s *backups.Storage, arg
 				return err
 			}
 		}
-		return nil
+		return d.Write(ctx, func(tx *db.Tx) error {
+			return access.Audit(ctx, tx, access.Entry{Actor: "cli", Action: "backup_repo.list", TargetType: "backup_repo",
+				Meta: struct {
+					Count int `json:"count"`
+				}{len(repos)},
+			})
+		})
 	case "purge":
 		return s.PurgeRepository(ctx, args[1])
 	case "read-token":
@@ -114,7 +121,7 @@ func (c command) dumpTrash(ctx context.Context, s *backups.Storage, args []strin
 				return err
 			}
 		}
-		return nil
+		return s.AuditCLITrashList(ctx, args[1], len(days))
 	}
 	var since string
 	if len(args) == 4 {
