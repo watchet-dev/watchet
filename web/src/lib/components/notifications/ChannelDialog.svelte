@@ -1,0 +1,115 @@
+<script lang="ts">
+	// Add channel: type cards, then the type's fields. Edit: the same fields; the token is never shown.
+	// After a create the dialog stays open on the saved channel so a test can be sent (saving needs no test).
+	import { untrack } from 'svelte';
+	import CircleCheck from '@lucide/svelte/icons/circle-check';
+	import Send from '@lucide/svelte/icons/send';
+	import { api, ws } from '#lib/api/http.js';
+	import type { Channel } from '#lib/api/types/notifications.js';
+	import { t } from '#lib/i18n/index.svelte.js';
+	import Button from '../overview/Button.svelte';
+	import {
+		channelErrors,
+		createBody,
+		draftOf,
+		emptyDraft,
+		patchBody,
+		type ChannelErrors
+	} from './channel.js';
+	import ChannelFields from './ChannelFields.svelte';
+	import Dialog from './Dialog.svelte';
+	import TestSend from './TestSend.svelte';
+
+	type Props = {
+		open: boolean;
+		slug: string;
+		channel: Channel | null;
+		onsaved: (c: Channel) => void;
+	};
+	let { open = $bindable(), slug, channel, onsaved }: Props = $props();
+
+	let current = $state<Channel | null>(null);
+	let step = $state<'type' | 'form'>('type');
+	let draft = $state(emptyDraft());
+	let errors = $state<ChannelErrors>({});
+	let pending = $state(false);
+	let saved = $state(false);
+
+	$effect(() => {
+		if (!open) return;
+		untrack(() => {
+			current = channel;
+			step = channel ? 'form' : 'type';
+			draft = channel ? draftOf(channel) : emptyDraft();
+			errors = {};
+			saved = false;
+		});
+	});
+
+	async function handleSave(e: SubmitEvent) {
+		e.preventDefault();
+		pending = true;
+		errors = {};
+		saved = false;
+		try {
+			const c = current
+				? await api.patch<Channel>(ws(slug, `/channels/${current.id}`), patchBody(current, draft))
+				: await api.post<Channel>(ws(slug, '/channels'), createBody(draft));
+			current = c;
+			draft = draftOf(c);
+			saved = true;
+			onsaved(c);
+		} catch (err) {
+			errors = channelErrors(err);
+		} finally {
+			pending = false;
+		}
+	}
+</script>
+
+<Dialog
+	bind:open
+	size="lg"
+	title={current ? t('notifications.channel.edit') : t('notifications.channel.add')}
+	description={step === 'type' ? t('notifications.channel.pick_type') : undefined}
+>
+	{#if step === 'type'}
+		<button
+			type="button"
+			onclick={() => (step = 'form')}
+			class="flex w-full items-center gap-4 rounded-lg border border-border-default p-4 text-left hover:border-border-hover hover:bg-fill-hover"
+		>
+			<span class="flex size-10 items-center justify-center rounded-lg bg-info-tint text-info">
+				<Send class="size-5" />
+			</span>
+			<span>
+				<span class="block text-sm font-medium">{t('notifications.type.telegram')}</span>
+				<span class="block text-[13px] text-text-secondary">
+					{t('notifications.type.telegram_text')}
+				</span>
+			</span>
+		</button>
+	{:else}
+		<form id="channel-form" onsubmit={handleSave} novalidate>
+			<ChannelFields bind:draft {errors} editing={!!current} masked={current?.config.bot_token} />
+		</form>
+		{#if saved}
+			<p class="mt-4 flex items-center gap-1.5 text-[13px] text-success" role="status">
+				<CircleCheck class="size-4" />{t('notifications.channel.saved')}
+			</p>
+		{/if}
+	{/if}
+	{#snippet footer()}
+		{#if step === 'form'}
+			{#if current}
+				<span class="mr-auto min-w-0"><TestSend {slug} channelId={current.id} size="md" /></span>
+			{/if}
+			<Button variant="ghost" onclick={() => (open = false)}>
+				{saved ? t('notifications.done') : t('common.cancel')}
+			</Button>
+			<Button variant="primary" size="lg" type="submit" form="channel-form" {pending}>
+				{t('common.save')}
+			</Button>
+		{/if}
+	{/snippet}
+</Dialog>

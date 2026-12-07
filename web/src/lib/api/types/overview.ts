@@ -1,0 +1,94 @@
+// Workspace dashboard summary: docs/spec/impl/stage-1/03-api.md (`Summary`) plus the keys stages 2–5
+// register (`sites`, `ssl`, `servers`, `errors`, `backups`). A key is null when its module failed or was
+// slow, and absent when the module is not built in; the page hides its card in both cases.
+import type { Delivery, Severity } from './notifications.js';
+
+export type Problem = {
+	incident_id: string;
+	source_type: string;
+	source_id: string;
+	name: string;
+	kind: string;
+	severity: Severity;
+	started_ms: number;
+	reason: string;
+	/** SPA path of the affected object, e.g. "/w/acme/sites/01H…". */
+	url: string;
+};
+
+/** A mandatory notice of the last 30 days that had no channel to go to. */
+export type Notice = { incident_id: string; kind: string; at: number; reason: string };
+
+export type SiteStatus = 'up' | 'down' | 'degraded' | 'unknown' | 'paused';
+
+export type SitesTile = {
+	total: number;
+	up: number;
+	down: number;
+	degraded: number;
+	unknown: number;
+	paused: number;
+	/** First 100 sites, worst status first. */
+	rows: { id: string; name: string; status: SiteStatus; uptime_24h: number | null }[];
+};
+
+/** Counts of enabled certificate targets by state. */
+export type SSLTile = {
+	total: number;
+	pending: number;
+	ok: number;
+	expiring: number;
+	expired: number;
+	invalid: number;
+	error: number;
+};
+
+export type ServerStatus = 'online' | 'offline' | 'pending';
+
+export type ServersTile = {
+	total: number;
+	online: number;
+	offline: number;
+	pending: number;
+	/** First 100 servers, offline first. */
+	cards: {
+		id: string;
+		name: string;
+		status: ServerStatus;
+		cpu: number | null;
+		mem_pct: number | null;
+		disk_max_pct: number | null;
+	}[];
+};
+
+export type ErrorsTile = {
+	unresolved: number;
+	new_24h: number;
+	top: {
+		issue_id: string;
+		project_id: string;
+		project: string;
+		title: string;
+		events_24h: number;
+	}[];
+};
+
+export type BackupsTile = {
+	jobs: number;
+	ok: number;
+	failed: number;
+	missed: number;
+	running: number;
+};
+
+export type Summary = {
+	problems: Problem[];
+	recent: Delivery[];
+	notices: Notice[];
+	workspace: { allow_private_targets: boolean; limits: Record<string, number> };
+	sites?: SitesTile | null;
+	ssl?: SSLTile | null;
+	servers?: ServersTile | null;
+	errors?: ErrorsTile | null;
+	backups?: BackupsTile | null;
+};
