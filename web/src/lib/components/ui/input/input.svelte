@@ -1,12 +1,17 @@
 <script lang="ts">
 	import { cn, type WithElementRef } from '#lib/utils.js';
 	import type { HTMLInputAttributes, HTMLInputTypeAttribute } from 'svelte/elements';
+	import { inputClass } from './variants.js';
 
 	type InputType = Exclude<HTMLInputTypeAttribute, 'file'>;
 
+	// svelte/elements types `value` as any; the app binds strings and numbers only.
 	type Props = WithElementRef<
-		Omit<HTMLInputAttributes, 'type'> &
-			({ type: 'file'; files?: FileList | null } | { type?: InputType; files?: undefined })
+		Omit<HTMLInputAttributes, 'type' | 'value'> & {
+			value?: string | number | null;
+			/** JetBrains Mono for URLs, tokens, ids. */
+			mono?: boolean;
+		} & ({ type: 'file'; files?: FileList | null } | { type?: InputType; files?: undefined })
 	>;
 
 	let {
@@ -14,35 +19,32 @@
 		value = $bindable(),
 		type,
 		files = $bindable(),
+		mono = false,
 		class: className,
 		'data-slot': dataSlot = 'input',
 		...restProps
 	}: Props = $props();
+
+	const cls = $derived(
+		cn(
+			inputClass,
+			'tabular-nums file:mr-2 file:border-0 file:bg-transparent file:text-[13px] file:font-semibold file:text-text-primary',
+			mono && 'font-mono text-[13px]',
+			className
+		)
+	);
 </script>
 
 {#if type === 'file'}
 	<input
 		bind:this={ref}
 		data-slot={dataSlot}
-		class={cn(
-			'h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-base transition-colors outline-none file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30 dark:disabled:bg-input/80 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40',
-			className
-		)}
+		class={cls}
 		type="file"
 		bind:files
 		bind:value
 		{...restProps}
 	/>
 {:else}
-	<input
-		bind:this={ref}
-		data-slot={dataSlot}
-		class={cn(
-			'h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-base transition-colors outline-none file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30 dark:disabled:bg-input/80 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40',
-			className
-		)}
-		{type}
-		bind:value
-		{...restProps}
-	/>
+	<input bind:this={ref} data-slot={dataSlot} class={cls} {type} bind:value {...restProps} />
 {/if}

@@ -2,8 +2,8 @@
 	// One settings input with its label, unit, range help and lock state (URL set on the server).
 	import type { HubSettings } from '#lib/api/types/admin.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import Field from '#lib/components/settings/Field.svelte';
-	import TextInput from '#lib/components/settings/TextInput.svelte';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import Field from '#lib/components/common/Field.svelte';
 	import type { FieldDef } from './settingsFields.js';
 
 	type Props = {
@@ -38,7 +38,7 @@
 
 <Field id={fid} label={t(`admin.set.f.${def.key}`)} {help} {error} optional={def.optional}>
 	<div class="flex items-center gap-2">
-		<TextInput
+		<Input
 			id={fid}
 			bind:value
 			type={def.kind === 'number' ? 'number' : 'text'}
@@ -47,7 +47,7 @@
 			max={def.max}
 			mono={def.mono}
 			disabled={locked}
-			invalid={!!error}
+			aria-invalid={error ? 'true' : undefined}
 			aria-describedby={error ? `${fid}-error` : undefined}
 			class={def.kind === 'number' ? 'w-28' : ''}
 		/>

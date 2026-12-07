@@ -1,39 +1,41 @@
 <script lang="ts">
-	import { mode } from 'mode-watcher';
+	// docs/design/app.md "Toasts": bottom right, level 2 surface, 360 px, 16 px status icon; success
+	// and info close after 5 s, errors stay until closed (the caller passes `duration: Infinity`,
+	// see common/toast.ts). Dark only, so the theme is fixed.
 	import { Toaster as Sonner, type ToasterProps as SonnerProps } from 'svelte-sonner';
-	import Loader2Icon from '@lucide/svelte/icons/loader-2';
-	import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
-	import OctagonXIcon from '@lucide/svelte/icons/octagon-x';
-	import InfoIcon from '@lucide/svelte/icons/info';
-	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
+	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+	import CircleCheck from '@lucide/svelte/icons/circle-check';
+	import CircleX from '@lucide/svelte/icons/circle-x';
+	import Info from '@lucide/svelte/icons/info';
+	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 
 	let { ...restProps }: SonnerProps = $props();
 </script>
 
 <Sonner
-	theme={mode.current}
+	theme="dark"
+	position="bottom-right"
+	duration={5000}
+	gap={8}
+	closeButton
 	class="toaster group"
-	style="--normal-bg: var(--color-popover); --normal-text: var(--color-popover-foreground); --normal-border: var(--color-border);"
+	style="--width: 360px; --normal-bg: var(--color-surface-raised); --normal-text: var(--color-text-primary); --normal-border: var(--color-border-default); --border-radius: 8px;"
 	toastOptions={{
 		classes: {
-			toast: 'cn-toast'
+			toast:
+				'!items-start !gap-3 !px-4 !py-3 !font-sans !shadow-[0_8px_24px_-8px_#000000b3,inset_0_1px_0_#ffffff0a]',
+			title: '!text-[13px] !leading-[18px] !font-semibold',
+			description: '!mt-0.5 !text-[13px] !leading-5 !text-text-secondary',
+			icon: '!mt-px',
+			closeButton:
+				'!border-border-default !bg-surface-raised !text-text-tertiary hover:!text-text-primary'
 		}
 	}}
 	{...restProps}
 >
-	{#snippet loadingIcon()}
-		<Loader2Icon class="size-4 animate-spin" />
-	{/snippet}
-	{#snippet successIcon()}
-		<CircleCheckIcon class="size-4" />
-	{/snippet}
-	{#snippet errorIcon()}
-		<OctagonXIcon class="size-4" />
-	{/snippet}
-	{#snippet infoIcon()}
-		<InfoIcon class="size-4" />
-	{/snippet}
-	{#snippet warningIcon()}
-		<TriangleAlertIcon class="size-4" />
-	{/snippet}
+	{#snippet loadingIcon()}<LoaderCircle class="size-4 animate-spin text-text-tertiary" />{/snippet}
+	{#snippet successIcon()}<CircleCheck class="size-4 text-success" />{/snippet}
+	{#snippet errorIcon()}<CircleX class="size-4 text-danger" />{/snippet}
+	{#snippet infoIcon()}<Info class="size-4 text-info" />{/snippet}
+	{#snippet warningIcon()}<TriangleAlert class="size-4 text-warning" />{/snippet}
 </Sonner>

@@ -11,18 +11,11 @@ export default {
 	'settings.tab.audit': 'Audit log',
 	'settings.actions': 'Actions',
 	'settings.you': 'You',
-	'settings.optional': ' (optional)',
-	'settings.close': 'Close',
-	'settings.copy': 'Copy',
-	'settings.done': 'Done',
 
 	'settings.role.developer': 'Developer',
 	'settings.role.observer': 'Observer',
 	'settings.role.admin': 'Hub admin',
 	'settings.role.help': 'Developers change everything in the workspace; observers only look.',
-
-	'settings.confirm.password': 'Your password',
-	'settings.confirm.password_help': 'This action is logged and needs your password.',
 
 	'settings.members.col_member': 'Member',
 	'settings.members.col_role': 'Role',
@@ -75,27 +68,8 @@ export default {
 	'settings.audit.actor_cli': 'Server CLI',
 	'settings.audit.actor_system': 'System',
 
-	'settings.time.now': 'just now',
-	'settings.time.min_ago': '{n}m ago',
-	'settings.time.h_ago': '{n}h ago',
-	'settings.unit.d': '{n}d',
-	'settings.unit.h': '{n}h',
-	'settings.unit.m': '{n}m',
-	'settings.unit.s': '{n}s',
-
-	'settings.field.required': 'Required',
-	'settings.field.invalid': 'Invalid value',
-	'settings.field.too_short': 'Too short',
-	'settings.field.too_long': 'Too long',
-	'settings.field.out_of_range': 'Outside the allowed range',
-	'settings.field.mismatch': 'Does not match',
-	'settings.field.taken': 'Already taken',
-	'settings.field.not_allowed': 'Not allowed',
 	'settings.field.crit_below_warn': 'Must be lower than the warning value',
 
-	'settings.error.password_invalid': 'Wrong password.',
-	'settings.error.confirm_invalid': 'The confirmation expired. Try again.',
-	'settings.error.confirm_required': 'This action needs your password. Try again.',
 	'settings.error.self_action': 'You cannot change your own membership or account here.',
 	'settings.error.not_member': 'Join the workspace first to do this.',
 	'settings.error.slug_taken': 'This slug is taken. Choose another one.',
@@ -110,7 +84,5 @@ export default {
 	'settings.error.purge_due': 'Too late to restore: the workspace is being purged.',
 	'settings.error.url_locked': 'This URL is set on the server and cannot be changed here.',
 	'settings.error.backup_running': 'A backup is already running. Wait for it to finish.',
-	'settings.error.disk_low': 'Not enough free disk space on the hub for a backup.',
-	'settings.error.busy': 'The hub is busy. Retry in a second.',
-	'settings.error.validation': 'Check the highlighted fields.'
+	'settings.error.disk_low': 'Not enough free disk space on the hub for a backup.'
 };

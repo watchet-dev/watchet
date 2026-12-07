@@ -4,11 +4,11 @@
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { Invite } from '#lib/api/types/settings.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import ConfirmDialog from '#lib/components/settings/ConfirmDialog.svelte';
-	import ErrorCallout from '#lib/components/settings/ErrorCallout.svelte';
 	import InviteTable from '#lib/components/settings/InviteTable.svelte';
-	import Skeleton from '#lib/components/settings/Skeleton.svelte';
-	import { toast } from '#lib/components/settings/toast.svelte.js';
+	import ConfirmDialog from '#lib/components/common/ConfirmDialog.svelte';
+	import ErrorState from '#lib/components/common/ErrorState.svelte';
+	import Skeleton from '#lib/components/common/Skeleton.svelte';
+	import { toast } from '#lib/components/common/toast.js';
 
 	type Props = { reload: number };
 	let { reload }: Props = $props();
@@ -31,9 +31,9 @@
 </script>
 
 {#if invites.loading && !invites.data}
-	<Skeleton rows={2} />
+	<Skeleton rows={2} height={44} />
 {:else if invites.error && !invites.data}
-	<ErrorCallout error={invites.error} onretry={invites.refresh} />
+	<ErrorState error={invites.error} scope="settings" onretry={invites.refresh} />
 {:else if invites.data && invites.data.length > 0}
 	<section class="mt-8">
 		<h2 class="mb-3 text-base font-semibold tracking-[-0.01em]">{t('admin.users.pending')}</h2>
@@ -53,6 +53,7 @@
 		title={t('settings.invites.revoke_title')}
 		description={t('settings.invites.revoke_text', { email: revoking.email })}
 		confirmLabel={t('settings.invites.revoke')}
+		scope="settings"
 		onconfirm={handleConfirm}
 	/>
 {/if}

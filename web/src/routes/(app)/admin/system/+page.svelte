@@ -6,27 +6,30 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import InfoCard from '#lib/components/admin/InfoCard.svelte';
 	import JobsTable from '#lib/components/admin/JobsTable.svelte';
-	import Badge from '#lib/components/settings/Badge.svelte';
-	import Callout from '#lib/components/settings/Callout.svelte';
-	import ErrorCallout from '#lib/components/settings/ErrorCallout.svelte';
-	import PageHeader from '#lib/components/settings/PageHeader.svelte';
-	import Skeleton from '#lib/components/settings/Skeleton.svelte';
-	import { bytes, dateTime, duration } from '#lib/components/settings/format.js';
-	import { card, td, th } from '#lib/components/settings/table.js';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import * as Table from '#lib/components/ui/table/index.js';
+	import Callout from '#lib/components/common/Callout.svelte';
+	import ErrorState from '#lib/components/common/ErrorState.svelte';
+	import PageHeader from '#lib/components/common/PageHeader.svelte';
+	import Skeleton from '#lib/components/common/Skeleton.svelte';
+	import StatusBadge from '#lib/components/common/StatusBadge.svelte';
+	import { formatBytes } from '#lib/utils/bytes.js';
+	import { formatDurationShort, formatNumber } from '#lib/utils/format.js';
+	import { formatDateTime } from '#lib/utils/time.js';
 
 	const sys = poll((signal) => api.get<SystemInfo>('/system', { signal }), 30_000);
 	$effect(() => sys.start());
 
-	const num = (n: number) => n.toLocaleString();
+	const num = (n: number) => formatNumber(n);
 </script>
 
 <div class="max-w-[1200px]">
-	<PageHeader title={t('admin.sys.title')} description={t('admin.sys.subtitle')} />
+	<PageHeader title={t('admin.sys.title')} subtitle={t('admin.sys.subtitle')} />
 
 	{#if sys.loading && !sys.data}
-		<Skeleton rows={6} height="h-16" />
+		<Skeleton rows={6} height={64} />
 	{:else if sys.error && !sys.data}
-		<ErrorCallout error={sys.error} onretry={sys.refresh} />
+		<ErrorState error={sys.error} scope="settings" onretry={sys.refresh} />
 	{:else if sys.data}
 		{@const s = sys.data}
 		{#if s.disk_low}
@@ -46,9 +49,9 @@
 			<InfoCard
 				title={t('admin.sys.runtime')}
 				rows={[
-					{ label: t('admin.sys.started'), value: dateTime(s.started_ms) },
-					{ label: t('admin.sys.uptime'), value: duration(s.uptime_s) },
-					{ label: t('admin.sys.rss'), value: bytes(s.rss_bytes) },
+					{ label: t('admin.sys.started'), value: formatDateTime(s.started_ms) },
+					{ label: t('admin.sys.uptime'), value: formatDurationShort(s.uptime_s * 1000) },
+					{ label: t('admin.sys.rss'), value: formatBytes(s.rss_bytes) },
 					{ label: t('admin.sys.goroutines'), value: num(s.goroutines) },
 					{
 						label: t('admin.sys.writer'),
@@ -66,17 +69,17 @@
 				title={t('admin.sys.storage')}
 				rows={[
 					{ label: t('admin.sys.data_dir'), value: s.data_dir, mono: true },
-					{ label: t('admin.sys.data_dir_size'), value: bytes(s.data_dir_bytes) },
-					{ label: t('admin.sys.db'), value: bytes(s.db_bytes) },
-					{ label: t('admin.sys.wal'), value: bytes(s.wal_bytes) },
-					{ label: t('admin.sys.disk_free'), value: bytes(s.disk_free_bytes) }
+					{ label: t('admin.sys.data_dir_size'), value: formatBytes(s.data_dir_bytes) },
+					{ label: t('admin.sys.db'), value: formatBytes(s.db_bytes) },
+					{ label: t('admin.sys.wal'), value: formatBytes(s.wal_bytes) },
+					{ label: t('admin.sys.disk_free'), value: formatBytes(s.disk_free_bytes) }
 				]}
 			>
 				{#snippet badge()}
 					{#if s.disk_low}
-						<Badge tone="warning" dot>{t('admin.sys.low')}</Badge>
+						<StatusBadge tone="warning">{t('admin.sys.low')}</StatusBadge>
 					{:else}
-						<Badge tone="success" dot>{t('admin.sys.ok')}</Badge>
+						<StatusBadge tone="success">{t('admin.sys.ok')}</StatusBadge>
 					{/if}
 				{/snippet}
 			</InfoCard>
@@ -103,27 +106,27 @@
 		<JobsTable jobs={s.jobs} />
 
 		<h2 class="mt-8 mb-3 text-base font-semibold tracking-[-0.01em]">{t('admin.sys.config')}</h2>
-		<div class={card}>
-			<table class="w-full border-collapse">
-				<thead>
-					<tr>
-						<th class={th}>{t('admin.sys.key')}</th>
-						<th class={th}>{t('admin.sys.value')}</th>
-						<th class={th}>{t('admin.sys.source')}</th>
-					</tr>
-				</thead>
-				<tbody>
+		<Card.Root>
+			<Table.Root>
+				<Table.Header>
+					<Table.Row>
+						<Table.Head>{t('admin.sys.key')}</Table.Head>
+						<Table.Head>{t('admin.sys.value')}</Table.Head>
+						<Table.Head>{t('admin.sys.source')}</Table.Head>
+					</Table.Row>
+				</Table.Header>
+				<Table.Body>
 					{#each s.config as c (c.key)}
-						<tr class="hover:bg-fill-hover">
-							<td class="{td} font-mono text-xs">{c.key}</td>
-							<td class="{td} max-w-[480px] truncate font-mono text-xs" title={c.value}>
+						<Table.Row>
+							<Table.Cell class="font-mono text-xs">{c.key}</Table.Cell>
+							<Table.Cell class="max-w-[480px] truncate font-mono text-xs" title={c.value}>
 								{c.value || '—'}
-							</td>
-							<td class="{td} text-text-tertiary">{c.source}</td>
-						</tr>
+							</Table.Cell>
+							<Table.Cell class="text-text-tertiary">{c.source}</Table.Cell>
+						</Table.Row>
 					{/each}
-				</tbody>
-			</table>
-		</div>
+				</Table.Body>
+			</Table.Root>
+		</Card.Root>
 	{/if}
 </div>

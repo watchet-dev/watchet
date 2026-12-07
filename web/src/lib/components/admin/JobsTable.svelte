@@ -2,60 +2,60 @@
 	// Scheduled jobs of the hub (S0-OBS-3 `jobs`): schedule, state, next run, last success, failures.
 	import type { JobStatus } from '#lib/api/types/admin.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import Badge from '#lib/components/settings/Badge.svelte';
-	import { dateTime, goTime, relTime } from '#lib/components/settings/format.js';
-	import { card, td, th } from '#lib/components/settings/table.js';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import * as Table from '#lib/components/ui/table/index.js';
+	import StatusBadge from '#lib/components/common/StatusBadge.svelte';
+	import TimeAgo from '#lib/components/common/TimeAgo.svelte';
+	import { formatDateTime, goTime } from '#lib/utils/time.js';
 
 	type Props = { jobs: JobStatus[] };
 	let { jobs }: Props = $props();
 
 	const sorted = $derived([...jobs].sort((a, b) => a.Name.localeCompare(b.Name)));
-	const when = (s: string) => {
-		const ms = goTime(s);
-		return ms ? { text: relTime(ms), title: dateTime(ms) } : { text: '—', title: '' };
-	};
 	const next = (s: string) => {
 		const ms = goTime(s);
-		return ms ? dateTime(ms) : '—';
+		return ms ? formatDateTime(ms) : '—';
 	};
 </script>
 
-<div class="{card} overflow-x-auto">
-	<table class="w-full border-collapse">
-		<thead>
-			<tr>
-				<th class={th}>{t('admin.sys.job')}</th>
-				<th class={th}>{t('admin.sys.schedule')}</th>
-				<th class={th}>{t('admin.sys.state')}</th>
-				<th class={th}>{t('admin.sys.next_run')}</th>
-				<th class={th}>{t('admin.sys.last_success')}</th>
-				<th class="{th} text-right">{t('admin.sys.runs')}</th>
-				<th class="{th} text-right">{t('admin.sys.failures')}</th>
-			</tr>
-		</thead>
-		<tbody>
+<Card.Root>
+	<Table.Root>
+		<Table.Header>
+			<Table.Row>
+				<Table.Head>{t('admin.sys.job')}</Table.Head>
+				<Table.Head>{t('admin.sys.schedule')}</Table.Head>
+				<Table.Head>{t('admin.sys.state')}</Table.Head>
+				<Table.Head>{t('admin.sys.next_run')}</Table.Head>
+				<Table.Head>{t('admin.sys.last_success')}</Table.Head>
+				<Table.Head class="text-right">{t('admin.sys.runs')}</Table.Head>
+				<Table.Head class="text-right">{t('admin.sys.failures')}</Table.Head>
+			</Table.Row>
+		</Table.Header>
+		<Table.Body>
 			{#each sorted as j (j.Name)}
-				{@const last = when(j.LastSuccess)}
-				<tr class="hover:bg-fill-hover">
-					<td class="{td} font-mono text-xs">{j.Name}</td>
-					<td class="{td} font-mono text-xs text-text-tertiary">{j.Schedule || '—'}</td>
-					<td class={td}>
+				{@const last = goTime(j.LastSuccess)}
+				<Table.Row>
+					<Table.Cell class="font-mono text-xs">{j.Name}</Table.Cell>
+					<Table.Cell class="font-mono text-xs text-text-tertiary">{j.Schedule || '—'}</Table.Cell>
+					<Table.Cell>
 						{#if j.Running}
-							<Badge tone="info" dot>{t('admin.sys.running')}</Badge>
+							<StatusBadge tone="info">{t('admin.sys.running')}</StatusBadge>
 						{:else if j.LastErr}
-							<span title={j.LastErr}>
-								<Badge tone="danger" dot>{t('admin.sys.failed')}</Badge>
-							</span>
+							<StatusBadge tone="danger" title={j.LastErr}>{t('admin.sys.failed')}</StatusBadge>
 						{:else}
-							<Badge tone="success" dot>{t('admin.sys.ok')}</Badge>
+							<StatusBadge tone="success">{t('admin.sys.ok')}</StatusBadge>
 						{/if}
-					</td>
-					<td class="{td} text-text-tertiary">{next(j.NextRun)}</td>
-					<td class="{td} text-text-tertiary" title={last.title}>{last.text}</td>
-					<td class="{td} text-right">{j.Runs}</td>
-					<td class="{td} text-right {j.Failures > 0 ? 'text-danger' : ''}">{j.Failures}</td>
-				</tr>
+					</Table.Cell>
+					<Table.Cell class="text-text-tertiary">{next(j.NextRun)}</Table.Cell>
+					<Table.Cell class="text-text-tertiary">
+						{#if last}<TimeAgo ms={last} style="short" />{:else}—{/if}
+					</Table.Cell>
+					<Table.Cell class="text-right">{j.Runs}</Table.Cell>
+					<Table.Cell class={['text-right', j.Failures > 0 && 'text-danger']}>
+						{j.Failures}
+					</Table.Cell>
+				</Table.Row>
 			{/each}
-		</tbody>
-	</table>
-</div>
+		</Table.Body>
+	</Table.Root>
+</Card.Root>

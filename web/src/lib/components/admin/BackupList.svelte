@@ -6,15 +6,18 @@
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { SelfBackup, SystemInfo } from '#lib/api/types/admin.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import Button from '#lib/components/settings/Button.svelte';
-	import CopyBlock from '#lib/components/settings/CopyBlock.svelte';
-	import Empty from '#lib/components/settings/Empty.svelte';
-	import ErrorCallout from '#lib/components/settings/ErrorCallout.svelte';
-	import Skeleton from '#lib/components/settings/Skeleton.svelte';
-	import { errorText } from '#lib/components/settings/errors.js';
-	import { bytes, dateTime, goTime, relTime } from '#lib/components/settings/format.js';
-	import { card, td, th } from '#lib/components/settings/table.js';
-	import { toast } from '#lib/components/settings/toast.svelte.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import * as Table from '#lib/components/ui/table/index.js';
+	import CodeBlock from '#lib/components/common/CodeBlock.svelte';
+	import EmptyState from '#lib/components/common/EmptyState.svelte';
+	import ErrorState from '#lib/components/common/ErrorState.svelte';
+	import Skeleton from '#lib/components/common/Skeleton.svelte';
+	import TimeAgo from '#lib/components/common/TimeAgo.svelte';
+	import { toast } from '#lib/components/common/toast.js';
+	import { formatBytes } from '#lib/utils/bytes.js';
+	import { errorMessage } from '#lib/utils/errors.js';
+	import { formatDateTime, goTime } from '#lib/utils/time.js';
 
 	const backups = poll(
 		(signal) => api.get<{ items: SelfBackup[] }>('/self-backups', { signal }),
@@ -42,10 +45,10 @@
 		creating = true;
 		try {
 			const b = await api.post<SelfBackup>('/self-backups');
-			toast.success(t('admin.backup.created', { name: b.name }), bytes(b.size));
+			toast.success(t('admin.backup.created', { name: b.name }), formatBytes(b.size));
 			void backups.refresh();
 		} catch (e) {
-			toast.error(t('admin.backup.failed'), errorText(e));
+			toast.error(t('admin.backup.failed'), errorMessage(e, 'settings'));
 		} finally {
 			creating = false;
 		}
@@ -61,49 +64,49 @@
 	<div class="flex items-center gap-3">
 		<h3 class="text-sm font-semibold">{t('admin.backup.archives')}</h3>
 		{#if nextRun}
-			<span class="text-xs text-text-tertiary" title={dateTime(nextRun)}>
-				{t('admin.backup.next', { date: dateTime(nextRun) })}
+			<span class="text-xs text-text-tertiary">
+				{t('admin.backup.next', { date: formatDateTime(nextRun) })}
 			</span>
 		{/if}
-		<Button class="ml-auto" loading={creating} onclick={handleCreate}>
+		<Button class="ml-auto" variant="outline" loading={creating} onclick={handleCreate}>
 			{t('admin.backup.create')}
 		</Button>
 	</div>
 
 	{#if backups.loading && !backups.data}
-		<Skeleton rows={3} height="h-9" />
+		<Skeleton rows={3} height={36} />
 	{:else if backups.error && !backups.data}
-		<ErrorCallout error={backups.error} onretry={backups.refresh} />
+		<ErrorState error={backups.error} scope="settings" onretry={backups.refresh} />
 	{:else if items.length === 0}
-		<div class={card}><Empty icon={Archive} title={t('admin.backup.empty')} /></div>
+		<Card.Root><EmptyState icon={Archive} title={t('admin.backup.empty')} /></Card.Root>
 	{:else}
-		<div class={card}>
-			<table class="w-full border-collapse">
-				<thead>
-					<tr>
-						<th class={th}>{t('admin.backup.col_name')}</th>
-						<th class="{th} text-right">{t('admin.backup.col_size')}</th>
-						<th class={th}>{t('admin.backup.col_created')}</th>
-					</tr>
-				</thead>
-				<tbody>
+		<Card.Root>
+			<Table.Root>
+				<Table.Header>
+					<Table.Row>
+						<Table.Head>{t('admin.backup.col_name')}</Table.Head>
+						<Table.Head class="text-right">{t('admin.backup.col_size')}</Table.Head>
+						<Table.Head>{t('admin.backup.col_created')}</Table.Head>
+					</Table.Row>
+				</Table.Header>
+				<Table.Body>
 					{#each items as b (b.name)}
-						<tr class="hover:bg-fill-hover">
-							<td class="{td} font-mono text-xs">{b.name}</td>
-							<td class="{td} text-right">{bytes(b.size)}</td>
-							<td class="{td} text-text-tertiary" title={dateTime(b.created)}>
-								{relTime(b.created)}
-							</td>
-						</tr>
+						<Table.Row>
+							<Table.Cell class="font-mono text-xs">{b.name}</Table.Cell>
+							<Table.Cell class="text-right">{formatBytes(b.size)}</Table.Cell>
+							<Table.Cell class="text-text-tertiary">
+								<TimeAgo ms={b.created} style="short" />
+							</Table.Cell>
+						</Table.Row>
 					{/each}
-				</tbody>
-			</table>
-		</div>
+				</Table.Body>
+			</Table.Root>
+		</Card.Root>
 	{/if}
 
 	<div class="flex flex-col gap-1.5">
 		<p class="text-[13px] font-medium text-text-secondary">{t('admin.backup.download')}</p>
-		<CopyBlock value={command} />
+		<CodeBlock code={command} />
 		<p class="text-xs text-text-tertiary">{t('admin.backup.download_help')}</p>
 	</div>
 </div>

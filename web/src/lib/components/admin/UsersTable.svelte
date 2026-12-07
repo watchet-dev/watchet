@@ -2,10 +2,12 @@
 	// Admin user list: status, admin flag, memberships, last seen; row actions except on oneself.
 	import type { AdminUser } from '#lib/api/types/admin.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import Badge from '#lib/components/settings/Badge.svelte';
-	import Button from '#lib/components/settings/Button.svelte';
-	import { dateTime, relTime } from '#lib/components/settings/format.js';
-	import { card, td, th } from '#lib/components/settings/table.js';
+	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import * as Table from '#lib/components/ui/table/index.js';
+	import StatusBadge from '#lib/components/common/StatusBadge.svelte';
+	import TimeAgo from '#lib/components/common/TimeAgo.svelte';
 	import type { UserChange } from './status.js';
 
 	type Props = {
@@ -16,48 +18,50 @@
 	let { items, selfId, onchange }: Props = $props();
 </script>
 
-<div class={card}>
-	<table class="w-full border-collapse">
-		<thead>
-			<tr>
-				<th class={th}>{t('admin.users.col_user')}</th>
-				<th class={th}>{t('admin.users.col_status')}</th>
-				<th class="{th} text-right">{t('admin.users.col_workspaces')}</th>
-				<th class={th}>{t('admin.users.col_seen')}</th>
-				<th class={th}>{t('admin.users.col_created')}</th>
-				<th class={th}><span class="sr-only">{t('settings.actions')}</span></th>
-			</tr>
-		</thead>
-		<tbody>
+<Card.Root>
+	<Table.Root>
+		<Table.Header>
+			<Table.Row>
+				<Table.Head>{t('admin.users.col_user')}</Table.Head>
+				<Table.Head>{t('admin.users.col_status')}</Table.Head>
+				<Table.Head class="text-right">{t('admin.users.col_workspaces')}</Table.Head>
+				<Table.Head>{t('admin.users.col_seen')}</Table.Head>
+				<Table.Head>{t('admin.users.col_created')}</Table.Head>
+				<Table.Head><span class="sr-only">{t('settings.actions')}</span></Table.Head>
+			</Table.Row>
+		</Table.Header>
+		<Table.Body>
 			{#each items as u (u.id)}
-				<tr class="hover:bg-fill-hover">
-					<td class={td}>
+				<Table.Row>
+					<Table.Cell>
 						<div class="flex items-center gap-2">
 							<span class="font-medium text-text-primary">{u.name}</span>
 							{#if u.id === selfId}<Badge>{t('settings.you')}</Badge>{/if}
 						</div>
 						<div class="text-xs text-text-tertiary">{u.email}</div>
-					</td>
-					<td class={td}>
+					</Table.Cell>
+					<Table.Cell>
 						<div class="flex gap-1.5">
 							{#if u.disabled}
-								<Badge tone="danger" dot>{t('admin.users.disabled')}</Badge>
+								<StatusBadge tone="danger">{t('admin.users.disabled')}</StatusBadge>
 							{:else}
-								<Badge tone="success" dot>{t('admin.users.active')}</Badge>
+								<StatusBadge tone="success">{t('admin.users.active')}</StatusBadge>
 							{/if}
-							{#if u.is_admin}<Badge tone="info">{t('admin.users.admin')}</Badge>{/if}
+							{#if u.is_admin}<Badge variant="info">{t('admin.users.admin')}</Badge>{/if}
 						</div>
-					</td>
-					<td class="{td} text-right">{u.memberships}</td>
-					<td class="{td} text-text-tertiary">
+					</Table.Cell>
+					<Table.Cell class="text-right">{u.memberships}</Table.Cell>
+					<Table.Cell class="text-text-tertiary">
 						{#if u.last_seen_ms}
-							<span title={dateTime(u.last_seen_ms)}>{relTime(u.last_seen_ms)}</span>
+							<TimeAgo ms={u.last_seen_ms} style="short" />
 						{:else}
 							{t('admin.users.never')}
 						{/if}
-					</td>
-					<td class="{td} text-text-tertiary" title={dateTime(u.created)}>{relTime(u.created)}</td>
-					<td class="{td} text-right">
+					</Table.Cell>
+					<Table.Cell class="text-text-tertiary">
+						<TimeAgo ms={u.created} style="short" />
+					</Table.Cell>
+					<Table.Cell class="text-right">
 						{#if u.id !== selfId}
 							<div class="flex justify-end gap-1">
 								<Button
@@ -72,15 +76,15 @@
 										{t('admin.users.enable')}
 									</Button>
 								{:else}
-									<Button size="sm" variant="danger" onclick={() => onchange(u, 'disable')}>
+									<Button size="sm" variant="destructive" onclick={() => onchange(u, 'disable')}>
 										{t('admin.users.disable')}
 									</Button>
 								{/if}
 							</div>
 						{/if}
-					</td>
-				</tr>
+					</Table.Cell>
+				</Table.Row>
 			{/each}
-		</tbody>
-	</table>
-</div>
+		</Table.Body>
+	</Table.Root>
+</Card.Root>

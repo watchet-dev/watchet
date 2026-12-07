@@ -10,6 +10,7 @@
 	import { prefs } from '#lib/stores/prefs.svelte.js';
 	import Sidebar from '#lib/components/layout/Sidebar.svelte';
 	import NoAccess from '#lib/components/layout/NoAccess.svelte';
+	import { Toaster } from '#lib/components/ui/sonner/index.js';
 
 	let { children }: LayoutProps = $props();
 
@@ -66,4 +67,5 @@
 			{/if}
 		</main>
 	</div>
+	<Toaster />
 {/if}

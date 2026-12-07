@@ -3,13 +3,13 @@
 	import { ApiError, api } from '#lib/api/http.js';
 	import type { Workspace } from '#lib/api/types/admin.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import Button from '#lib/components/settings/Button.svelte';
-	import Callout from '#lib/components/settings/Callout.svelte';
-	import Field from '#lib/components/settings/Field.svelte';
-	import Modal from '#lib/components/settings/Modal.svelte';
-	import TextInput from '#lib/components/settings/TextInput.svelte';
-	import { errorText, fieldErrors } from '#lib/components/settings/errors.js';
-	import { toast } from '#lib/components/settings/toast.svelte.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import Callout from '#lib/components/common/Callout.svelte';
+	import Field from '#lib/components/common/Field.svelte';
+	import Modal from '#lib/components/common/Modal.svelte';
+	import { toast } from '#lib/components/common/toast.js';
+	import { errorMessage, fieldErrors } from '#lib/utils/errors.js';
 
 	type Props = { open: boolean; workspace?: Workspace | null; onsaved: (w: Workspace) => void };
 	let { open = $bindable(), workspace = null, onsaved }: Props = $props();
@@ -52,10 +52,10 @@
 			onsaved(w);
 			open = false;
 		} catch (err) {
-			errors = fieldErrors(err);
+			errors = fieldErrors(err, 'settings');
 			if (err instanceof ApiError && err.code === 'slug_taken')
-				errors = { ...errors, slug: errorText(err) };
-			else if (!Object.keys(errors).length) message = errorText(err);
+				errors = { ...errors, slug: errorMessage(err, 'settings') };
+			else if (!Object.keys(errors).length) message = errorMessage(err, 'settings');
 		} finally {
 			busy = false;
 		}
@@ -70,7 +70,13 @@
 >
 	<form id="ws-form" class="flex flex-col gap-4" onsubmit={handleSubmit}>
 		<Field id="ws-name" label={t('admin.ws.name')} error={errors.name}>
-			<TextInput id="ws-name" bind:value={name} invalid={!!errors.name} maxlength={80} />
+			<Input
+				id="ws-name"
+				bind:value={name}
+				aria-invalid={errors.name ? 'true' : undefined}
+				aria-describedby={errors.name ? 'ws-name-error' : undefined}
+				maxlength={80}
+			/>
 		</Field>
 		{#if !workspace}
 			<Field
@@ -80,7 +86,14 @@
 				error={errors.slug}
 				optional
 			>
-				<TextInput id="ws-slug" bind:value={slug} invalid={!!errors.slug} mono maxlength={40} />
+				<Input
+					id="ws-slug"
+					bind:value={slug}
+					aria-invalid={errors.slug ? 'true' : undefined}
+					aria-describedby={errors.slug ? 'ws-slug-error' : undefined}
+					mono
+					maxlength={40}
+				/>
 			</Field>
 		{/if}
 		{#if message}<Callout tone="danger">{message}</Callout>{/if}
@@ -89,7 +102,7 @@
 		<Button variant="ghost" disabled={busy} onclick={() => (open = false)}>
 			{t('common.cancel')}
 		</Button>
-		<Button type="submit" form="ws-form" variant="primary" loading={busy} disabled={!name.trim()}>
+		<Button type="submit" form="ws-form" loading={busy} disabled={!name.trim()}>
 			{workspace ? t('common.save') : t('admin.ws.create')}
 		</Button>
 	{/snippet}

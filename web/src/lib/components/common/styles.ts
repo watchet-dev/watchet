@@ -1,49 +1,45 @@
-// Class strings for buttons and form controls (DESIGN.md "Buttons", "Form controls"), for screens that
-// use plain elements until the shadcn ui components land.
+// Status tones of DESIGN.md "Status" as Tailwind classes (dynamic classes stay visible to
+// Tailwind). `btn`, `input`, `label`, `fieldError` and `card` are kept for existing callers; new
+// code uses ui/button, ui/input, common/Field and ui/card.
+import { buttonVariants } from '#lib/components/ui/button/index.js';
+import { inputClass } from '#lib/components/ui/input/index.js';
 import { cn } from '#lib/utils.js';
 
-export type Tone = 'ok' | 'warning' | 'danger' | 'neutral' | 'info';
+/** `ok` is the older name of `success`; both stay. */
+export type Tone = 'success' | 'ok' | 'warning' | 'danger' | 'neutral' | 'info';
 
 const variants = {
-	primary: 'bg-inverse text-on-inverse hover:bg-inverse-hover active:bg-inverse-pressed',
-	secondary:
-		'border border-border-default text-text-primary hover:bg-fill-hover hover:border-border-strong',
-	ghost: 'text-text-secondary hover:bg-fill-hover hover:text-text-primary',
-	danger: 'bg-danger-tint border border-danger-edge text-danger hover:border-danger',
-	success: 'bg-success-tint border border-success-edge text-success hover:border-success'
-};
-const sizes = {
-	sm: 'h-7 px-2.5 text-xs',
-	md: 'h-8 px-3 text-[13px]',
-	lg: 'h-9 px-3.5 text-sm',
-	icon: 'size-8 justify-center'
-};
+	primary: 'default',
+	secondary: 'outline',
+	ghost: 'ghost',
+	danger: 'destructive',
+	success: 'success'
+} as const;
+const sizes = { sm: 'sm', md: 'default', lg: 'lg', icon: 'icon' } as const;
 
 export function btn(variant: keyof typeof variants = 'secondary', size: keyof typeof sizes = 'md') {
-	return cn(
-		'inline-flex shrink-0 items-center gap-1.5 rounded-sm font-semibold whitespace-nowrap transition-colors disabled:pointer-events-none disabled:opacity-40',
-		variants[variant],
-		sizes[size]
-	);
+	return buttonVariants({ variant: variants[variant], size: sizes[size] });
 }
 
-export const input =
-	'h-8 w-full rounded-sm border border-border-strong bg-canvas px-2.5 text-sm text-text-primary placeholder:text-text-muted hover:border-border-hover focus-visible:border-focus-ring focus-visible:shadow-[0_0_0_3px_var(--color-focus-halo)] focus-visible:outline-none aria-invalid:border-danger aria-invalid:focus-visible:shadow-[0_0_0_3px_var(--color-danger-halo)] disabled:opacity-40';
+export const input = inputClass;
 
-export const label = 'mb-1.5 block text-[13px] font-semibold text-text-secondary';
+export const label = 'mb-1.5 block text-[13px] leading-[18px] font-medium text-text-secondary';
 
 export const fieldError = 'mt-1.5 text-xs text-danger';
 
 export const card = 'rounded-xl border border-border-subtle bg-surface';
 
+const success = {
+	text: 'text-success',
+	tint: 'bg-success-tint',
+	edge: 'border-success-edge',
+	fill: 'bg-success'
+};
+
 /** Text, tint, edge and fill classes per tone. */
 export const tones: Record<Tone, { text: string; tint: string; edge: string; fill: string }> = {
-	ok: {
-		text: 'text-success',
-		tint: 'bg-success-tint',
-		edge: 'border-success-edge',
-		fill: 'bg-success'
-	},
+	success,
+	ok: success,
 	warning: {
 		text: 'text-warning',
 		tint: 'bg-warning-tint',
@@ -64,3 +60,9 @@ export const tones: Record<Tone, { text: string; tint: string; edge: string; fil
 	},
 	info: { text: 'text-info', tint: 'bg-info-tint', edge: 'border-info-edge', fill: 'bg-info' }
 };
+
+/** The same tone without the `ok` alias, for ui variants (badge, callout). */
+export const toneVariant = (tone: Tone) => (tone === 'ok' ? 'success' : tone);
+
+/** A tinted square behind a status icon. */
+export const toneTile = (tone: Tone) => cn(tones[tone].tint, tones[tone].text);

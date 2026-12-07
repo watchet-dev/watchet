@@ -1,21 +1,27 @@
 <script lang="ts">
+	// DESIGN.md "Textarea": the input's colors and states, 8x10 px padding, 80 px min height,
+	// vertical resize only, scrolls past 320 px.
 	import { cn, type WithElementRef, type WithoutChildren } from '#lib/utils.js';
 	import type { HTMLTextareaAttributes } from 'svelte/elements';
+	import { inputBase } from '#lib/components/ui/input/index.js';
 
 	let {
 		ref = $bindable(null),
 		value = $bindable(),
+		mono = false,
 		class: className,
 		'data-slot': dataSlot = 'textarea',
 		...restProps
-	}: WithoutChildren<WithElementRef<HTMLTextareaAttributes>> = $props();
+	}: WithoutChildren<WithElementRef<HTMLTextareaAttributes>> & { mono?: boolean } = $props();
 </script>
 
 <textarea
 	bind:this={ref}
 	data-slot={dataSlot}
 	class={cn(
-		'flex field-sizing-content min-h-16 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-base transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30 dark:disabled:bg-input/80 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40',
+		inputBase,
+		'block max-h-80 min-h-20 resize-y px-2.5 py-2 leading-5',
+		mono && 'font-mono text-[13px]',
 		className
 	)}
 	bind:value

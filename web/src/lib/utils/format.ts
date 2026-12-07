@@ -48,3 +48,33 @@ export function formatDuration(ms: number): string {
 		.map(([v, u]) => unit(v, u))
 		.join(' ');
 }
+
+/**
+ * Milliseconds in the largest `parts` units, localized: "2h 14m", "45s", "3d 2h" (en);
+ * "2 ч 14 мин" (ru). Zero reads "0s".
+ */
+export function formatDurationShort(ms: number, parts = 2): string {
+	const s = Math.max(0, Math.floor(ms / 1000));
+	const all: [number, 'day' | 'hour' | 'minute' | 'second'][] = [
+		[Math.floor(s / 86400), 'day'],
+		[Math.floor((s % 86400) / 3600), 'hour'],
+		[Math.floor((s % 3600) / 60), 'minute'],
+		[s % 60, 'second']
+	];
+	const unit = (v: number, u: (typeof all)[number][1]) =>
+		new Intl.NumberFormat(i18n.lang, { style: 'unit', unit: u, unitDisplay: 'narrow' }).format(v);
+	const first = all.findIndex(([v]) => v > 0);
+	if (first < 0) return unit(0, 'second');
+	return all
+		.slice(first, first + parts)
+		.filter(([v]) => v > 0)
+		.map(([v, u]) => unit(v, u))
+		.join(' ');
+}
+
+/** Uptime ratio as a percentage, truncated, never rounded up: 0.99996 → "99.99%". */
+export function formatUptime(ratio: number, digits = 2): string {
+	const f = 10 ** digits;
+	// The epsilon keeps float noise (0.29 * 10000 = 2899.999…) from dropping a digit.
+	return formatPercent(Math.floor(ratio * 100 * f + 1e-9) / f / 100, digits);
+}

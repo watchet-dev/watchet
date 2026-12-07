@@ -1,28 +1,34 @@
 <script lang="ts">
-	// Error alert with Retry (stage-0 spec, "Common rules"). The message comes from errorMessage().
+	// A failed load or action (stage-0 spec, "Common rules"): what happened, then Retry, and
+	// Dismiss where the error can be put away. `scope` picks an area's own error texts.
 	import CircleAlert from '@lucide/svelte/icons/circle-alert';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import { errorMessage } from './errors.js';
-	import { btn } from './styles.js';
+	import { errorMessage } from '#lib/utils/errors.js';
+	import { cn } from '#lib/utils.js';
+	import Callout from './Callout.svelte';
 
-	type Props = { error: unknown; onretry?: () => void; compact?: boolean };
-	let { error, onretry, compact = false }: Props = $props();
+	type Props = {
+		/** An ApiError (or anything thrown), or a ready message. */
+		error: unknown;
+		onretry?: () => void;
+		ondismiss?: () => void;
+		compact?: boolean;
+		scope?: string;
+		class?: string;
+	};
+	let { error, onretry, ondismiss, compact = false, scope, class: cls }: Props = $props();
+	const text = $derived(typeof error === 'string' ? error : errorMessage(error, scope));
 </script>
 
-<div
-	role="alert"
-	class={[
-		'flex items-start gap-3 rounded-lg border border-danger-edge bg-danger-tint text-sm',
-		compact ? 'px-3 py-2' : 'px-4 py-3'
-	]}
->
-	<CircleAlert size={16} class="mt-[3px] shrink-0 text-danger" aria-hidden="true" />
-	<div class="min-w-0 flex-1">
-		<p>{errorMessage(error)}</p>
-	</div>
-	{#if onretry}
-		<button type="button" class={btn('secondary', 'sm')} onclick={onretry}>
-			{t('common.retry')}
-		</button>
-	{/if}
-</div>
+<Callout tone="danger" icon={CircleAlert} class={cn(compact && 'px-3 py-2', cls)}>
+	{text}
+	{#snippet action()}
+		{#if onretry}
+			<Button variant="outline" size="sm" onclick={onretry}>{t('common.retry')}</Button>
+		{/if}
+		{#if ondismiss}
+			<Button variant="ghost" size="sm" onclick={ondismiss}>{t('common.dismiss')}</Button>
+		{/if}
+	{/snippet}
+</Callout>

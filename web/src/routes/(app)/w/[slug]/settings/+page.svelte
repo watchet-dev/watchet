@@ -5,12 +5,11 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
 	import AuditTab from '#lib/components/settings/AuditTab.svelte';
-	import Callout from '#lib/components/settings/Callout.svelte';
 	import InvitesTab from '#lib/components/settings/InvitesTab.svelte';
 	import MembersTab from '#lib/components/settings/MembersTab.svelte';
-	import PageHeader from '#lib/components/settings/PageHeader.svelte';
-	import Tabs from '#lib/components/settings/Tabs.svelte';
-	import Toaster from '#lib/components/settings/Toaster.svelte';
+	import Callout from '#lib/components/common/Callout.svelte';
+	import PageHeader from '#lib/components/common/PageHeader.svelte';
+	import Tabs from '#lib/components/common/Tabs.svelte';
 	import { resolveWorkspace } from '#lib/components/settings/workspace.js';
 
 	const slug = $derived(page.params.slug ?? '');
@@ -40,7 +39,7 @@
 <div class="max-w-[1200px]">
 	<PageHeader
 		title={t('settings.title')}
-		description={workspace ? t('settings.subtitle', { name: workspace.name }) : undefined}
+		subtitle={workspace ? t('settings.subtitle', { name: workspace.name }) : undefined}
 	/>
 	{#if workspace?.status === 'suspended'}
 		<div class="mb-5"><Callout tone="warning">{t('settings.suspended')}</Callout></div>
@@ -48,7 +47,7 @@
 	{#if !canWrite}
 		<div class="mb-5"><Callout>{t('settings.read_only')}</Callout></div>
 	{/if}
-	<Tabs {tabs} bind:active />
+	<Tabs class="mb-5" {tabs} bind:active param="tab" />
 	{#key slug}
 		{#if current === 'members'}
 			<MembersTab {slug} wsId={workspace?.id ?? null} {canWrite} selfId={auth.me?.user.id ?? ''} />
@@ -59,4 +58,3 @@
 		{/if}
 	{/key}
 </div>
-<Toaster />

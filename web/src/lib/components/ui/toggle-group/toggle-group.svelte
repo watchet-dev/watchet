@@ -1,27 +1,10 @@
-<script lang="ts" module>
-	import { getContext, setContext } from 'svelte';
-	import { toggleVariants } from '#lib/components/ui/toggle/index.js';
-	import type { VariantProps } from 'tailwind-variants';
-
-	type ToggleVariants = VariantProps<typeof toggleVariants>;
-
-	interface ToggleGroupContext extends ToggleVariants {
-		spacing?: number;
-		orientation?: 'horizontal' | 'vertical';
-	}
-
-	export function setToggleGroupCtx(props: ToggleGroupContext) {
-		setContext('toggleGroup', props);
-	}
-
-	export function getToggleGroupCtx() {
-		return getContext<Required<ToggleGroupContext>>('toggleGroup');
-	}
-</script>
-
 <script lang="ts">
+	// Segmented control (docs/design/app.md "Segmented control"): canvas track with a border,
+	// 6 px radius, 2 px padding, 28 px high by default. `spacing` adds gaps between items.
 	import { ToggleGroup as ToggleGroupPrimitive } from 'bits-ui';
+	import type { ToggleVariants } from '#lib/components/ui/toggle/index.js';
 	import { cn } from '#lib/utils.js';
+	import { setToggleGroupCtx } from './context.js';
 
 	let {
 		ref = $bindable(null),
@@ -65,10 +48,9 @@ get along, so we shut typescript up by casting `value` to `never`.
 	data-slot="toggle-group"
 	data-variant={variant}
 	data-size={size}
-	data-spacing={spacing}
-	style={`--gap: ${spacing}`}
+	style={spacing ? `gap: ${spacing * 4}px` : undefined}
 	class={cn(
-		'group/toggle-group flex w-fit flex-row items-center gap-[--spacing(var(--gap))] rounded-lg data-vertical:flex-col data-vertical:items-stretch data-[size=sm]:rounded-[min(var(--radius-md),10px)]',
+		'inline-flex w-fit items-center gap-0.5 rounded-md border border-border-default bg-canvas p-0.5 data-[orientation=vertical]:flex-col data-[orientation=vertical]:items-stretch',
 		className
 	)}
 	{...restProps}

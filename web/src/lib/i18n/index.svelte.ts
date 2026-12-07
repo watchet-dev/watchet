@@ -54,6 +54,11 @@ export function t(key: string, params?: Record<string, string | number>): string
 	return fill(s ?? key, params);
 }
 
+/** Whether a key exists in the current language or in English. */
+export function has(key: string): boolean {
+	return key in catalogs[i18n.lang] || key in catalogs.en;
+}
+
 /** Plural: picks `<key>.one|few|many|other` by Intl.PluralRules of the current language. */
 export function tn(key: string, n: number, params?: Record<string, string | number>): string {
 	const form = new Intl.PluralRules(i18n.lang).select(n);
