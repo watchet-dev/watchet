@@ -50,14 +50,15 @@ type Gateway struct {
 	log    *slog.Logger
 	frozen bool
 
-	messages  map[string]func(context.Context, Session, proto.Envelope) error
-	async     map[string]asyncHandler
-	reports   map[string]func(context.Context, *db.Tx, Peer, string, json.RawMessage) error
-	configs   []configSection
-	onConnect []func(context.Context, Peer, proto.Hello)
-	results   map[string]func(context.Context, *db.Tx, Peer, CommandResult) error
-	sent      map[string]func(context.Context, *db.Tx, Peer, string) error
-	progress  map[string][]func(ProgressEvent)
+	messages    map[string]func(context.Context, Session, proto.Envelope) error
+	async       map[string]asyncHandler
+	reports     map[string]func(context.Context, *db.Tx, Peer, string, json.RawMessage) error
+	configs     []configSection
+	onConnect   []func(context.Context, Peer, proto.Hello)
+	results     map[string]func(context.Context, *db.Tx, Peer, CommandResult) error
+	lateResults map[string]func(context.Context, *db.Tx, Peer, CommandResult) error
+	sent        map[string]func(context.Context, *db.Tx, Peer, string) error
+	progress    map[string][]func(ProgressEvent)
 
 	mu           sync.Mutex
 	stopping     bool
@@ -78,12 +79,13 @@ type httpRequest struct{ ctx context.Context }
 func New(d *db.DB, c clock.Clock, logger *slog.Logger) *Gateway {
 	return &Gateway{
 		db: d, clock: c, log: logger,
-		messages: make(map[string]func(context.Context, Session, proto.Envelope) error),
-		async:    make(map[string]asyncHandler),
-		reports:  make(map[string]func(context.Context, *db.Tx, Peer, string, json.RawMessage) error),
-		results:  make(map[string]func(context.Context, *db.Tx, Peer, CommandResult) error),
-		sent:     make(map[string]func(context.Context, *db.Tx, Peer, string) error),
-		progress: make(map[string][]func(ProgressEvent)), waiters: make(map[string]chan CommandResult),
+		messages:    make(map[string]func(context.Context, Session, proto.Envelope) error),
+		async:       make(map[string]asyncHandler),
+		reports:     make(map[string]func(context.Context, *db.Tx, Peer, string, json.RawMessage) error),
+		results:     make(map[string]func(context.Context, *db.Tx, Peer, CommandResult) error),
+		lateResults: make(map[string]func(context.Context, *db.Tx, Peer, CommandResult) error),
+		sent:        make(map[string]func(context.Context, *db.Tx, Peer, string) error),
+		progress:    make(map[string][]func(ProgressEvent)), waiters: make(map[string]chan CommandResult),
 		cleanups: make(map[string]pendingClear), cleanupKick: make(chan struct{}, 1),
 		live: make(map[string]*session), sockets: make(map[*session]struct{}), requests: make(map[string]map[*httpRequest]context.CancelFunc),
 		finalRetries: make(map[string]finalRetry),

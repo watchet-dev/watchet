@@ -36,12 +36,13 @@ type PolicyConfig struct {
 }
 
 type storagePolicy struct {
-	storage  *Storage
-	config   PolicyConfig
-	alerts   alerting.Opener
-	mu       sync.Mutex
-	repos    map[string]*repositoryState
-	reserved int64
+	storage           *Storage
+	config            PolicyConfig
+	alerts            alerting.Opener
+	mu                sync.Mutex
+	repos             map[string]*repositoryState
+	reserved          int64
+	maintenanceResult func(context.Context, *db.Tx, gateway.Peer, gateway.CommandResult) error
 }
 
 type repositoryState struct {
@@ -51,6 +52,12 @@ type repositoryState struct {
 	used, trash, reserved int64
 	revision              uint64
 	dirty                 bool
+	refusal               storageRefusal
+}
+
+type storageRefusal struct {
+	at   int64
+	code string
 }
 
 type policyRepo struct {
@@ -283,9 +290,11 @@ func (p *storagePolicy) reserve(ctx context.Context, st *repositoryState, worksp
 		}
 	}
 	if usage > limit {
+		st.refusal = storageRefusal{at: p.storage.clock.Now().UnixMilli(), code: "storage_quota"}
 		return nil, &httpx.Error{Status: http.StatusInsufficientStorage, Code: "storage_quota", Message: "workspace backup storage limit reached"}
 	}
 	if free < reserve || p.reserved > free-reserve || bytes > free-reserve-p.reserved {
+		st.refusal = storageRefusal{at: p.storage.clock.Now().UnixMilli(), code: "storage_reserve"}
 		return nil, &httpx.Error{Status: http.StatusInsufficientStorage, Code: "storage_reserve", Message: "hub backup storage reserve reached"}
 	}
 	st.reserved += bytes
@@ -384,6 +393,16 @@ func (p *storagePolicy) onSent(ctx context.Context, tx *db.Tx, peer gateway.Peer
 var errBackupRunning = &httpx.Error{Status: http.StatusConflict, Code: "backup_running", Message: "backup maintenance is active"}
 
 func (p *storagePolicy) onResult(ctx context.Context, tx *db.Tx, peer gateway.Peer, result gateway.CommandResult) error {
+	if err := p.closeResultWindow(ctx, tx, peer, result); err != nil {
+		return err
+	}
+	if p.maintenanceResult != nil {
+		return p.maintenanceResult(ctx, tx, peer, result)
+	}
+	return nil
+}
+
+func (p *storagePolicy) closeResultWindow(ctx context.Context, tx *db.Tx, peer gateway.Peer, result gateway.CommandResult) error {
 	record, err := policyRepoForServer(ctx, tx, peer.WorkspaceID, peer.ServerID)
 	if errors.Is(err, db.ErrNotFound) {
 		return nil

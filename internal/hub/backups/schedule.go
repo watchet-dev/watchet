@@ -1,0 +1,241 @@
+package backups
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"hash/fnv"
+	"log/slog"
+	"time"
+
+	"github.com/watchet-dev/watchet/internal/clock"
+	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/gateway"
+	"github.com/watchet-dev/watchet/internal/hub/jobs"
+)
+
+const missedPeriod = 7 * 24 * time.Hour
+
+type scheduleJob struct {
+	job, workspace, slug, server, serverName, source, expression, zone string
+	from, checked                                                      int64
+	timeout                                                            int
+	enabled, present, active                                           bool
+}
+
+func serverZone(value string) *time.Location {
+	if zone, err := time.LoadLocation(value); err == nil && value != "" {
+		return zone
+	}
+	return time.UTC
+}
+
+func ValidateSchedule(expression string, zone *time.Location, now time.Time) error {
+	schedule, err := jobs.Cron(expression, zone)
+	if err != nil {
+		return ErrBadBackup
+	}
+	end := now.AddDate(0, 0, 30)
+	for slot := schedule.Next(now); !slot.IsZero() && !slot.After(end); {
+		next := schedule.Next(slot)
+		if !next.IsZero() && !next.After(end) && next.Sub(slot) < time.Hour {
+			return ErrBadBackup
+		}
+		slot = next
+	}
+	return nil
+}
+
+func LatestSlot(expression string, zone *time.Location, now time.Time) time.Time {
+	schedule, err := jobs.Cron(expression, zone)
+	if err != nil {
+		return time.Time{}
+	}
+	return latestSlot(schedule, now)
+}
+
+func latestSlot(schedule jobs.Schedule, now time.Time) time.Time {
+	// Try short ranges first so hourly jobs do not replay months of occurrences.
+	for lookback := time.Hour; lookback <= 8*366*24*time.Hour; lookback *= 2 {
+		next := schedule.Next(now.Add(-lookback))
+		if next.IsZero() || next.After(now) {
+			continue
+		}
+		latest := next
+		for next = schedule.Next(latest); !next.IsZero() && !next.After(now); next = schedule.Next(latest) {
+			latest = next
+		}
+		return latest
+	}
+	return time.Time{}
+}
+
+func SlotJitter(job string, slot time.Time) time.Duration {
+	hash := fnv.New64a()
+	_, _ = fmt.Fprintf(hash, "%s:%d", job, slot.UnixMilli())
+	return time.Duration(hash.Sum64()%300) * time.Second
+}
+
+func slotDeadline(schedule jobs.Schedule, slot time.Time) time.Time {
+	return slot.Add(max(schedule.Next(slot).Sub(slot)/2, 2*time.Hour))
+}
+
+func (s *Service) Schedule(ctx context.Context) error {
+	keys, err := schedulableJobs(ctx, s.db.Reader())
+	if err != nil {
+		return err
+	}
+	for _, key := range keys {
+		if err := s.db.Write(ctx, func(tx *db.Tx) error { return s.claimSlot(ctx, tx, key.workspace, key.job) }); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) claimSlot(ctx context.Context, tx *db.Tx, workspace, id string) error {
+	job, err := scheduleJobByID(ctx, tx, workspace, id)
+	if errors.Is(err, db.ErrNotFound) {
+		return nil
+	}
+	if err != nil || !job.active || !job.enabled || !job.present {
+		return err
+	}
+	schedule, err := jobs.Cron(job.expression, serverZone(job.zone))
+	if err != nil {
+		slog.WarnContext(ctx, "invalid stored backup schedule", "job_id", id, "error", err)
+		return nil
+	}
+	now := tx.Now()
+	slot := latestSlot(schedule, now)
+	if slot.IsZero() || slot.UnixMilli() < job.from || now.Before(slot.Add(SlotJitter(id, slot))) || !now.Before(slotDeadline(schedule, slot)) {
+		return nil
+	}
+	if claimed, err := slotClaimed(ctx, tx, id, slot.UnixMilli()); err != nil || claimed {
+		return err
+	}
+	stamp := slot.UnixMilli()
+	_, err = s.queueRun(ctx, tx, job, &stamp, nil, slotDeadline(schedule, slot))
+	return err
+}
+
+func (s *Service) RunNow(ctx context.Context, workspace, id string, requestID *string) (run Run, reused bool, err error) {
+	err = s.db.Write(ctx, func(tx *db.Tx) error {
+		var err error
+		run, reused, err = s.RunNowTx(ctx, tx, workspace, id, requestID)
+		return err
+	})
+	return run, reused, err
+}
+
+func (s *Service) RunNowTx(ctx context.Context, tx *db.Tx, workspace, id string, requestID *string) (Run, bool, error) {
+	job, err := scheduleJobByID(ctx, tx, workspace, id)
+	if err != nil {
+		return Run{}, false, err
+	}
+	if requestID != nil {
+		prior, err := runByRequest(ctx, tx, id, *requestID)
+		if err == nil {
+			run, err := ReadRun(ctx, tx, workspace, prior)
+			return run, true, err
+		}
+		if !errors.Is(err, db.ErrNotFound) {
+			return Run{}, false, err
+		}
+	}
+	if !job.active || !job.present {
+		return Run{}, false, ErrInvalidState
+	}
+	active, err := runningJob(ctx, tx, id)
+	if err != nil {
+		return Run{}, false, err
+	}
+	if active {
+		return Run{}, false, ErrBackupRunning
+	}
+	run, err := s.queueRun(ctx, tx, job, nil, requestID, time.Time{})
+	return run, false, err
+}
+
+func (s *Service) queueRun(ctx context.Context, tx *db.Tx, job scheduleJob, slot *int64, request *string, until time.Time) (Run, error) {
+	run := Run{ID: db.NewID(s.clock), JobID: job.job, Trigger: "manual", SlotMS: slot, RequestID: request, Status: "queued", CreatedMS: tx.Now().UnixMilli()}
+	if slot != nil {
+		run.Trigger = "schedule"
+	}
+	args := struct {
+		RunID  string `json:"run_id"`
+		JobID  string `json:"job_id"`
+		Source string `json:"source"`
+		Slot   *int64 `json:"slot_ms"`
+	}{RunID: run.ID, JobID: job.job, Source: job.source, Slot: slot}
+	command, err := s.gateway.SendTx(ctx, tx, job.server, runCommand, args, gateway.SendOpts{TimeoutS: job.timeout, Redeliver: slot != nil, Until: until})
+	if err != nil {
+		return Run{}, err
+	}
+	run.CommandID = command
+	return run, insertRun(ctx, tx, run)
+}
+
+func (s *Service) onRunProgress(event gateway.ProgressEvent) {
+	var value struct{ State string }
+	if json.Unmarshal(event.Data, &value) != nil || value.State != "running" {
+		return
+	}
+	ctx, cancel := clock.WithTimeout(context.Background(), clock.Real(), 5*time.Second)
+	defer cancel()
+	if err := s.db.WriteLow(ctx, func(tx *db.Tx) error { return startRun(ctx, tx, event.ID, event.At.UnixMilli()) }); err != nil {
+		slog.WarnContext(ctx, "cannot record backup progress", "command_id", event.ID, "error", err)
+	}
+}
+
+func (s *Service) CheckMissed(ctx context.Context) error {
+	keys, err := schedulableJobs(ctx, s.db.Reader())
+	if err != nil {
+		return err
+	}
+	for _, key := range keys {
+		if err := s.db.WriteLow(ctx, func(tx *db.Tx) error { return s.checkJobMissed(ctx, tx, key) }); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) checkJobMissed(ctx context.Context, tx *db.Tx, key scheduleJob) error {
+	job, err := scheduleJobByID(ctx, tx, key.workspace, key.job)
+	if errors.Is(err, db.ErrNotFound) {
+		return nil
+	}
+	if err != nil || !job.active || !job.enabled || !job.present {
+		return err
+	}
+	zone := serverZone(job.zone)
+	schedule, err := jobs.Cron(job.expression, zone)
+	if err != nil {
+		slog.WarnContext(ctx, "invalid stored backup schedule", "job_id", job.job, "error", err)
+		return nil
+	}
+	now := tx.Now()
+	after := max(job.checked, job.from-1, now.Add(-missedPeriod).UnixMilli()-1)
+	for slot := schedule.Next(time.UnixMilli(after)); !slot.IsZero() && !slot.After(now); slot = schedule.Next(slot) {
+		deadline := slotDeadline(schedule, slot)
+		if deadline.After(now) {
+			break
+		}
+		satisfied, err := satisfiedSlot(ctx, tx, job.job, slot.UnixMilli(), deadline.UnixMilli())
+		if err != nil {
+			return err
+		}
+		if !satisfied {
+			reason := "backup due at " + slot.In(zone).Format("2006-01-02 15:04 MST") + " did not complete"
+			if err := s.policy.alerts.Open(ctx, tx, jobEvent(job, "backup_missed", reason)); err != nil {
+				return err
+			}
+		}
+		if err := markSlotChecked(ctx, tx, job.job, slot.UnixMilli(), satisfied); err != nil {
+			return err
+		}
+	}
+	return nil
+}

@@ -1,0 +1,186 @@
+package backups
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"time"
+
+	"github.com/watchet-dev/watchet/internal/hub/alerting"
+	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/gateway"
+	"github.com/watchet-dev/watchet/internal/hub/jobs"
+)
+
+const maintenanceCron = "0 4 * * 0"
+
+type maintenanceTarget struct {
+	repo             policyRepo
+	zone             string
+	archived         bool
+	slot             *int64
+	command, request *string
+	window           maintenanceWindow
+}
+
+type maintenancePolicy struct {
+	Source string    `json:"source"`
+	Keep   Retention `json:"keep"`
+}
+
+func (s *Service) ScheduleMaintenance(ctx context.Context) error {
+	targets, err := maintainableRepos(ctx, s.db.Reader())
+	if err != nil {
+		return err
+	}
+	for _, key := range targets {
+		if err := s.db.Write(ctx, func(tx *db.Tx) error { return s.claimMaintenance(ctx, tx, key.workspace, key.id) }); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) claimMaintenance(ctx context.Context, tx *db.Tx, workspace, id string) error {
+	target, err := maintenanceRepo(ctx, tx, workspace, id)
+	if errors.Is(err, db.ErrNotFound) {
+		return nil
+	}
+	if err != nil || target.archived {
+		return err
+	}
+	now := tx.Now()
+	schedule, err := jobs.Cron(maintenanceCron, serverZone(target.zone))
+	if err != nil {
+		return err
+	}
+	slot := latestSlot(schedule, now)
+	if slot.IsZero() || !now.Before(slot.Add(24*time.Hour)) || target.slot != nil && *target.slot >= slot.UnixMilli() {
+		return nil
+	}
+	if blocked, err := s.maintenanceActive(ctx, tx, target); err != nil || blocked {
+		return err
+	}
+	stamp := slot.UnixMilli()
+	_, err = s.sendMaintenance(ctx, tx, target, &stamp, nil, schedule.Next(slot))
+	return err
+}
+
+func (s *Service) MaintainNow(ctx context.Context, workspace, id string, request *string) (Repo, bool, error) {
+	var repo Repo
+	var reused bool
+	err := s.db.Write(ctx, func(tx *db.Tx) error {
+		var err error
+		repo, reused, err = s.MaintainNowTx(ctx, tx, workspace, id, request)
+		return err
+	})
+	return repo, reused, err
+}
+
+func (s *Service) MaintainNowTx(ctx context.Context, tx *db.Tx, workspace, id string, request *string) (Repo, bool, error) {
+	target, err := maintenanceRepo(ctx, tx, workspace, id)
+	if err != nil {
+		return Repo{}, false, err
+	}
+	if target.archived {
+		return Repo{}, false, ErrInvalidState
+	}
+	if request != nil && target.request != nil && *request == *target.request {
+		repo, err := ReadRepo(ctx, tx, workspace, id)
+		return repo, true, err
+	}
+	if blocked, err := s.maintenanceActive(ctx, tx, target); err != nil || blocked {
+		if blocked {
+			err = ErrBackupRunning
+		}
+		return Repo{}, false, err
+	}
+	if _, err := s.sendMaintenance(ctx, tx, target, nil, request, time.Time{}); err != nil {
+		return Repo{}, false, err
+	}
+	repo, err := ReadRepo(ctx, tx, workspace, id)
+	return repo, false, err
+}
+
+func (s *Service) maintenanceActive(ctx context.Context, tx *db.Tx, target maintenanceTarget) (bool, error) {
+	now := tx.Now().UnixMilli()
+	if target.window.open(now) || target.window.closing(now) {
+		return true, nil
+	}
+	if target.command == nil {
+		return false, nil
+	}
+	command, err := s.gateway.GetCommand(ctx, tx, target.repo.workspace, target.repo.server, *target.command)
+	if errors.Is(err, db.ErrNotFound) {
+		return false, nil
+	}
+	return command.State == "pending" || command.State == "sent" || command.State == "acked", err
+}
+
+func (s *Service) sendMaintenance(ctx context.Context, tx *db.Tx, target maintenanceTarget, slot *int64, request *string, until time.Time) (string, error) {
+	policies, err := repositoryPolicies(ctx, tx, target.repo.server, s.minKeepLast)
+	if err != nil {
+		return "", err
+	}
+	args := struct {
+		Policies []maintenancePolicy `json:"policies"`
+		Days     int                 `json:"keep_within_days"`
+		Subset   int                 `json:"check_subset_pct"`
+	}{Policies: policies, Days: s.policy.config.MinKeepDays + 1, Subset: 5}
+	id, err := s.gateway.SendTx(ctx, tx, target.repo.server, maintenanceCommand, args,
+		gateway.SendOpts{TimeoutS: 14400, Redeliver: slot != nil, Until: until})
+	if err != nil {
+		return "", err
+	}
+	return id, setMaintenanceCommand(ctx, tx, target.repo.id, id, slot, request)
+}
+
+func (s *Service) onMaintenanceResult(ctx context.Context, tx *db.Tx, peer gateway.Peer, result gateway.CommandResult) error {
+	record, err := policyRepoForServer(ctx, tx, peer.WorkspaceID, peer.ServerID)
+	if errors.Is(err, db.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var body struct {
+		OK         bool   `json:"ok"`
+		Error      string `json:"error"`
+		CheckOK    *bool  `json:"check_ok"`
+		CheckError string `json:"check_error"`
+	}
+	decoded := json.Unmarshal(result.Result, &body) == nil
+	ok := result.State == "done" && decoded && body.OK
+	if !decoded {
+		body.CheckOK = nil
+	}
+	if err := setMaintenanceResult(ctx, tx, record.repo.id, ok, body.CheckOK); err != nil {
+		return err
+	}
+	issue := body.Error
+	if issue == "" {
+		issue = result.Error
+	}
+	if issue == "" && !ok {
+		issue = "maintenance failed"
+	}
+	maintenance := repoAlert(record.repo, "backup_maintenance_failed", limitedText(issue, 300), tx.Now())
+	maintenance.Severity = alerting.Warning
+	if err := s.maintenanceAlert(ctx, tx, maintenance, ok); err != nil {
+		return err
+	}
+	if body.CheckOK != nil {
+		check := repoAlert(record.repo, "backup_check_failed", limitedText(body.CheckError, 300), tx.Now())
+		if err := s.maintenanceAlert(ctx, tx, check, *body.CheckOK); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) maintenanceAlert(ctx context.Context, tx *db.Tx, event alerting.Event, ok bool) error {
+	if ok {
+		return s.policy.alerts.Resolve(ctx, tx, event)
+	}
+	return s.policy.alerts.Open(ctx, tx, event)
+}

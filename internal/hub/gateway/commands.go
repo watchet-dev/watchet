@@ -68,6 +68,15 @@ func (g *Gateway) OnResult(name string, h func(context.Context, *db.Tx, Peer, Co
 	return nil
 }
 
+// OnLateResult lets a module reconcile its own state from a result arriving after command finality.
+func (g *Gateway) OnLateResult(name string, h func(context.Context, *db.Tx, Peer, CommandResult) error) error {
+	if g.frozen || !validCommand(name) || h == nil || g.lateResults[name] != nil {
+		return errRegistryEntry
+	}
+	g.lateResults[name] = h
+	return nil
+}
+
 func (g *Gateway) OnSent(name string, h func(context.Context, *db.Tx, Peer, string) error) error {
 	if g.frozen || !validCommand(name) || h == nil || g.sent[name] != nil {
 		return errRegistryEntry
@@ -345,6 +354,9 @@ func (s *session) commandResult(ctx context.Context, m proto.Envelope) error {
 			return ErrBadMessage
 		}
 		if c.State == "done" || c.State == "failed" {
+			if handler := s.g.lateResults[c.Name]; handler != nil {
+				return handler(transactionContext(ctx, tx), tx, s.peer, makeResult(c, body))
+			}
 			return nil
 		}
 		result = makeResult(c, body)

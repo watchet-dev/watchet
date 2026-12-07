@@ -1,0 +1,169 @@
+package backups
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/watchet-dev/watchet/internal/hub/alerting"
+	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/gateway"
+)
+
+type backupResult struct {
+	OK         *bool  `json:"ok"`
+	Error      string `json:"error"`
+	DumpBytes  *int64 `json:"dump_bytes"`
+	AddedBytes *int64 `json:"added_bytes"`
+	DurationMS *int64 `json:"duration_ms"`
+	LogTail    string `json:"log_tail"`
+	Snapshot   *struct {
+		ID      string `json:"id"`
+		ShortID string `json:"short_id"`
+		File    string `json:"file"`
+		Time    *int64 `json:"time"`
+		Size    *int64 `json:"size"`
+	} `json:"snapshot"`
+}
+
+var shortSnapshot = regexp.MustCompile(`^[0-9a-f]{8}$`)
+
+func (result backupResult) validSuccess(source string) bool {
+	if result.Snapshot == nil || !validFileHash(result.Snapshot.ID) || !shortSnapshot.MatchString(result.Snapshot.ShortID) ||
+		result.Snapshot.Time == nil || !validUnixSeconds(*result.Snapshot.Time) || !nonnegative(result.Snapshot.Size) ||
+		!nonnegative(result.DumpBytes) || !nonnegative(result.AddedBytes) || !nonnegative(result.DurationMS) {
+		return false
+	}
+	file := result.Snapshot.File
+	return file == source+".dump" || file == source+".sql" || file == source+".sqlite"
+}
+
+func nonnegative(value *int64) bool { return value != nil && *value >= 0 }
+
+func jobEvent(job scheduleJob, kind, reason string) alerting.Event {
+	return alerting.Event{
+		WorkspaceID: job.workspace, SourceType: "backup_job", SourceID: job.job,
+		SourceName: job.source + " @ " + job.serverName, Kind: kind, Severity: alerting.Critical, Reason: reason,
+		URL: "/w/" + job.slug + "/backups/" + job.job,
+	}
+}
+
+func (s *Service) onRunResult(ctx context.Context, tx *db.Tx, peer gateway.Peer, command gateway.CommandResult) error {
+	id, err := runByCommand(ctx, tx, peer.WorkspaceID, peer.ServerID, command.ID)
+	if errors.Is(err, db.ErrNotFound) {
+		slog.InfoContext(ctx, "backup result has no run", "command_id", command.ID)
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	run, err := ReadRun(ctx, tx, peer.WorkspaceID, id)
+	if err != nil || run.Status == "success" {
+		return err
+	}
+	job, err := scheduleJobByID(ctx, tx, peer.WorkspaceID, run.JobID)
+	if errors.Is(err, db.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var result backupResult
+	decodeErr := json.Unmarshal(command.Result, &result)
+	if command.State == "done" && decodeErr == nil && result.OK != nil && *result.OK && result.validSuccess(job.source) {
+		return s.runSucceeded(ctx, tx, job, run, result)
+	}
+	if run.Status == "failed" || run.Status == "outcome_unknown" && command.State == "outcome_unknown" {
+		return nil
+	}
+	return s.runFailed(ctx, tx, job, run, command, result, decodeErr)
+}
+
+func (s *Service) runSucceeded(ctx context.Context, tx *db.Tx, job scheduleJob, run Run, result backupResult) error {
+	repo, err := repoForAgent(ctx, tx, job.workspace, job.server)
+	if err != nil {
+		return err
+	}
+	now := tx.Now().UnixMilli()
+	item := result.Snapshot
+	snapshot := Snapshot{
+		RepoID: repo.id, SnapshotID: item.ID, ShortID: item.ShortID, SourceName: job.source,
+		FileName: item.File, JobID: &job.job, TimeMS: *item.Time * 1000, SizeBytes: *item.Size, ReceivedMS: now, AbsentMS: &now,
+	}
+	if root, err := os.OpenRoot(filepath.Join(s.root, repo.server)); err == nil {
+		info, statErr := root.Stat("snapshots/" + item.ID)
+		_ = root.Close()
+		if statErr == nil && info.Mode().IsRegular() {
+			snapshot.ReceivedMS, snapshot.Present, snapshot.AbsentMS = info.ModTime().UnixMilli(), true, nil
+		}
+	}
+	run.Status, run.SnapshotID, run.DurationMS, run.DumpBytes, run.AddedBytes = "success", &item.ID, result.DurationMS, result.DumpBytes, result.AddedBytes
+	run.LogTail = limitedText(result.LogTail, 4096)
+	if err := finishRun(ctx, tx, run); err != nil {
+		return err
+	}
+	if err := insertSnapshot(ctx, tx, snapshot); err != nil {
+		return err
+	}
+	if err := s.policy.alerts.Resolve(ctx, tx, jobEvent(job, "backup_failed", "backup succeeded")); err != nil {
+		return err
+	}
+	return s.policy.alerts.Resolve(ctx, tx, jobEvent(job, "backup_missed", "backup succeeded"))
+}
+
+func (s *Service) runFailed(ctx context.Context, tx *db.Tx, job scheduleJob, run Run, command gateway.CommandResult, result backupResult, decodeErr error) error {
+	run.Status = "failed"
+	if command.State == "outcome_unknown" {
+		run.Status = "outcome_unknown"
+	}
+	run.Error = result.Error
+	if command.State == "done" && (decodeErr != nil || result.OK == nil || *result.OK) {
+		run.Error = "invalid result"
+	}
+	if run.Error == "" {
+		run.Error = command.Error
+	}
+	if run.Error == "" {
+		run.Error = "backup failed"
+	}
+	if refusal := s.policy.lastRefusal(job.server, run.CreatedMS, tx.Now()); refusal != "" {
+		run.Error = refusal
+	}
+	run.Error, run.LogTail = limitedText(run.Error, 500), limitedText(result.LogTail, 4096)
+	if nonnegative(result.DurationMS) {
+		run.DurationMS = result.DurationMS
+	} else if run.StartedMS != nil {
+		elapsed := max(0, tx.Now().UnixMilli()-*run.StartedMS)
+		run.DurationMS = &elapsed
+	}
+	if err := finishRun(ctx, tx, run); err != nil {
+		return err
+	}
+	return s.policy.alerts.Open(ctx, tx, jobEvent(job, "backup_failed", run.Error))
+}
+
+func (p *storagePolicy) lastRefusal(server string, start int64, now time.Time) string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, state := range p.repos {
+		if state.repo.server != server || state.refusal.code == "" || state.refusal.at < start || state.refusal.at > now.UnixMilli() {
+			continue
+		}
+		reason := "hub disk space low"
+		if state.refusal.code == "storage_quota" {
+			reason = "workspace storage limit reached"
+		}
+		return "storage refused by hub: " + reason
+	}
+	return ""
+}
+
+func validFileHash(name string) bool {
+	return len(name) == 64 && strings.Trim(name, "0123456789abcdef") == ""
+}
