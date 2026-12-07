@@ -81,10 +81,16 @@ func execute(ctx context.Context, args []string, out, errOut io.Writer) int {
 				fmt.Fprintln(errOut, redact.String(err.Error()))
 				return 1
 			}
+			reload := make(chan os.Signal, 1)
+			signal.Notify(reload, syscall.SIGHUP)
+			defer signal.Stop(reload)
 			if err := agentcmd.Start(ctx, client, cfg.DataDir, registry); err != nil {
 				fmt.Fprintln(errOut, redact.String(err.Error()))
 				return 1
 			}
+			reloadCtx, cancelReload := context.WithCancel(ctx)
+			defer cancelReload()
+			go watchReload(reloadCtx, reload, client.Modules)
 			client.Run(ctx)
 			return 0
 		case "enroll":
@@ -115,4 +121,15 @@ func execute(ctx context.Context, args []string, out, errOut io.Writer) int {
 	}
 	fmt.Fprintln(errOut, "usage: watchet-agent run | enroll | uninstall | version")
 	return 2
+}
+
+func watchReload(ctx context.Context, requests <-chan os.Signal, registry *module.Registry) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-requests:
+			registry.Reload(ctx)
+		}
+	}
 }

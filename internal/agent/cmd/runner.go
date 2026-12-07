@@ -35,6 +35,7 @@ type Runner struct {
 	entries  map[string]*entry
 	running  map[string]bool
 	slots    chan struct{}
+	queues   map[string]*commandQueue
 	sequence uint64
 }
 
@@ -43,6 +44,7 @@ func Open(ctx context.Context, dir string, c clock.Clock, registry *Registry, ou
 	r := &Runner{
 		ctx: ctx, dir: filepath.Join(dir, "journal"), clock: c, registry: registry, output: out,
 		entries: make(map[string]*entry), running: make(map[string]bool), slots: make(chan struct{}, 4),
+		queues: make(map[string]*commandQueue),
 	}
 	if err := r.readJournal(); err != nil {
 		return nil, err
@@ -64,7 +66,7 @@ func Open(ctx context.Context, dir string, c clock.Clock, registry *Registry, ou
 			continue
 		}
 		spec := registry.specs[e.Name]
-		if spec.Recovery != Rerun || len(r.slots) == cap(r.slots) {
+		if spec.Recovery != Rerun || spec.Queue == "" && len(r.slots) == cap(r.slots) {
 			if err := r.complete(e, nil, resultError(proto.CodeInternal, "interrupted by agent restart")); err != nil {
 				return nil, err
 			}
@@ -73,8 +75,12 @@ func Open(ctx context.Context, dir string, c clock.Clock, registry *Registry, ou
 		if e.TimeoutS < 1 || !proto.IsObject(e.Args) {
 			return nil, errors.New("missing recovery arguments in command journal")
 		}
-		r.slots <- struct{}{}
-		r.launch(ctx, e, spec)
+		if spec.Queue != "" {
+			r.enqueue(e, spec)
+		} else {
+			r.slots <- struct{}{}
+			r.launch(ctx, e, spec, time.Time{})
+		}
 	}
 	return r, nil
 }
@@ -115,6 +121,16 @@ func (r *Runner) handle(frame proto.Envelope) error {
 	if !known {
 		return r.complete(e, nil, resultError(proto.CodeUnknownCommand, "unknown command"))
 	}
+	if spec.Queue != "" {
+		if queue := r.queues[spec.Queue]; queue != nil && len(queue.waiting) >= 10 {
+			return r.complete(e, nil, resultError(proto.CodeBusy, "agent busy"))
+		}
+		if err := r.save(e); err != nil {
+			return err
+		}
+		r.enqueue(e, spec)
+		return nil
+	}
 	select {
 	case r.slots <- struct{}{}:
 	default:
@@ -126,15 +142,21 @@ func (r *Runner) handle(frame proto.Envelope) error {
 		}
 		return err
 	}
-	r.launch(r.ctx, e, spec)
+	r.launch(r.ctx, e, spec, time.Time{})
 	return nil
 }
 
-func (r *Runner) launch(parent context.Context, e *entry, spec Spec) {
-	r.running[e.ID] = true
-	ctx, cancel := clock.WithTimeout(parent, r.clock, time.Duration(e.TimeoutS)*time.Second)
+func (r *Runner) ack(e *entry) {
 	if err := r.live("command_ack", e.ID, proto.CommandAck{}); err != nil {
 		slog.Debug("command ack dropped", "error", err)
+	}
+}
+
+func (r *Runner) launch(parent context.Context, e *entry, spec Spec, lastProgress time.Time) {
+	r.running[e.ID] = true
+	ctx, cancel := clock.WithTimeout(parent, r.clock, time.Duration(e.TimeoutS)*time.Second)
+	if spec.Queue == "" {
+		r.ack(e)
 	}
 	go func() {
 		defer cancel()
@@ -144,10 +166,16 @@ func (r *Runner) launch(parent context.Context, e *entry, spec Spec) {
 		remaining.Store(2)
 		release := func() {
 			if remaining.Add(-1) == 0 {
+				r.mu.Lock()
 				<-r.slots
+				if spec.Queue != "" {
+					r.queues[spec.Queue].active = false
+				}
+				r.startQueued()
+				r.mu.Unlock()
 			}
 		}
-		result, failure := r.execute(ctx, e, spec, release)
+		result, failure := r.execute(ctx, e, spec, release, lastProgress)
 		r.finish(e, result, failure, release)
 	}()
 }
@@ -189,7 +217,7 @@ type execution struct {
 	err    error
 }
 
-func (r *Runner) execute(ctx context.Context, e *entry, spec Spec, handlerFinished func()) (any, *proto.ResultError) {
+func (r *Runner) execute(ctx context.Context, e *entry, spec Spec, handlerFinished func(), last time.Time) (any, *proto.ResultError) {
 	updates := make(chan json.RawMessage, 1)
 	var progressMu sync.Mutex
 	progress := func(value any) {
@@ -214,7 +242,6 @@ func (r *Runner) execute(ctx context.Context, e *entry, spec Spec, handlerFinish
 		handlerFinished()
 		returned <- execution{result, err}
 	}()
-	var last time.Time
 	var pending json.RawMessage
 	var timer clock.Timer
 	var tick <-chan time.Time

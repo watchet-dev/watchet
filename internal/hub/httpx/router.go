@@ -36,11 +36,11 @@ const defaultBodyLimit = 64 << 10
 
 // RouteInfo describes a registered route.
 type RouteInfo struct {
-	Method, Pattern, Policy       string
-	HostClass                     HostClass
-	BodyLimit                     int64
-	RequestDeadline, WriteTimeout time.Duration
-	ConfirmAction                 string
+	Method, Pattern, Policy                    string
+	HostClass                                  HostClass
+	BodyLimit                                  int64
+	RequestDeadline, ReadTimeout, WriteTimeout time.Duration
+	ConfirmAction                              string
 }
 
 type route struct {
@@ -70,6 +70,9 @@ func CORS() RouteOption { return func(r *route) { r.cors = true } }
 
 // LongWrite raises the write deadline for a streaming route.
 func LongWrite(d time.Duration) RouteOption { return func(r *route) { r.WriteTimeout = d } }
+
+// LongRead raises the read deadline for a streaming route.
+func LongRead(d time.Duration) RouteOption { return func(r *route) { r.ReadTimeout = d } }
 
 // Deadline overrides the default API request deadline for a route.
 func Deadline(d time.Duration) RouteOption { return func(r *route) { r.RequestDeadline = d } }
@@ -377,10 +380,18 @@ func (r *Router) serveRoute(w http.ResponseWriter, req *http.Request, entry *rou
 				return err
 			}
 		}
-	} else if entry.WriteTimeout > 0 {
-		err := http.NewResponseController(w).SetWriteDeadline(r.deps.Clock.Now().Add(entry.WriteTimeout))
-		if err != nil && !errors.Is(err, http.ErrNotSupported) {
-			return err
+	} else if entry.ReadTimeout > 0 || entry.WriteTimeout > 0 {
+		c := http.NewResponseController(w)
+		now := r.deps.Clock.Now()
+		if entry.ReadTimeout > 0 {
+			if err := c.SetReadDeadline(now.Add(entry.ReadTimeout)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+				return err
+			}
+		}
+		if entry.WriteTimeout > 0 {
+			if err := c.SetWriteDeadline(now.Add(entry.WriteTimeout)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+				return err
+			}
 		}
 	}
 	return h(w, req)

@@ -56,20 +56,22 @@ type Gateway struct {
 	configs   []configSection
 	onConnect []func(context.Context, Peer, proto.Hello)
 	results   map[string]func(context.Context, *db.Tx, Peer, CommandResult) error
+	sent      map[string]func(context.Context, *db.Tx, Peer, string) error
 	progress  map[string][]func(ProgressEvent)
 
-	mu          sync.Mutex
-	stopping    bool
-	attachMu    sync.Mutex
-	live        map[string]*session
-	sockets     map[*session]struct{}
-	requests    map[string]map[*httpRequest]context.CancelFunc
-	waiters     map[string]chan CommandResult
-	cleanupMu   sync.Mutex
-	cleanups    map[string]pendingClear // by server id: one entry per server, newest session wins
-	cleanupKick chan struct{}
-	sweepCancel context.CancelFunc
-	sweepDone   chan struct{}
+	mu           sync.Mutex
+	stopping     bool
+	attachMu     sync.Mutex
+	live         map[string]*session
+	sockets      map[*session]struct{}
+	requests     map[string]map[*httpRequest]context.CancelFunc
+	waiters      map[string]chan CommandResult
+	finalRetries map[string]finalRetry
+	cleanupMu    sync.Mutex
+	cleanups     map[string]pendingClear // by server id: one entry per server, newest session wins
+	cleanupKick  chan struct{}
+	sweepCancel  context.CancelFunc
+	sweepDone    chan struct{}
 }
 type httpRequest struct{ ctx context.Context }
 
@@ -80,9 +82,11 @@ func New(d *db.DB, c clock.Clock, logger *slog.Logger) *Gateway {
 		async:    make(map[string]asyncHandler),
 		reports:  make(map[string]func(context.Context, *db.Tx, Peer, string, json.RawMessage) error),
 		results:  make(map[string]func(context.Context, *db.Tx, Peer, CommandResult) error),
+		sent:     make(map[string]func(context.Context, *db.Tx, Peer, string) error),
 		progress: make(map[string][]func(ProgressEvent)), waiters: make(map[string]chan CommandResult),
 		cleanups: make(map[string]pendingClear), cleanupKick: make(chan struct{}, 1),
 		live: make(map[string]*session), sockets: make(map[*session]struct{}), requests: make(map[string]map[*httpRequest]context.CancelFunc),
+		finalRetries: make(map[string]finalRetry),
 	}
 }
 
@@ -101,11 +105,11 @@ func (g *Gateway) Register(r *httpx.Router, accessSvc *access.Service, ws *works
 
 func (g *Gateway) Start(ctx context.Context) error {
 	if err := g.db.Write(ctx, func(tx *db.Tx) error {
-		if err := resetSessions(tx.Context(), tx); err != nil {
-			return err
-		}
-		return failPendingOnStart(tx.Context(), tx)
+		return resetSessions(tx.Context(), tx)
 	}); err != nil {
+		return err
+	}
+	if err := g.finishOnStart(ctx); err != nil {
 		return err
 	}
 	sweeper, cancel := context.WithCancel(ctx)
@@ -171,13 +175,20 @@ func (g *Gateway) authenticate(r *http.Request) (Peer, error) {
 		return Peer{}, unauthenticated
 	}
 	scheme, token, ok := strings.Cut(headers[0], " ")
-	if !ok || !strings.EqualFold(scheme, "Bearer") || len(token) != 47 || !strings.HasPrefix(token, "wta_") {
+	if !ok || !strings.EqualFold(scheme, "Bearer") {
+		return Peer{}, unauthenticated
+	}
+	return g.authenticateToken(r.Context(), token)
+}
+
+func (g *Gateway) authenticateToken(ctx context.Context, token string) (Peer, error) {
+	if len(token) != 47 || !strings.HasPrefix(token, "wta_") {
 		return Peer{}, unauthenticated
 	}
 	if _, err := base64.RawURLEncoding.Strict().DecodeString(token[4:]); err != nil {
 		return Peer{}, unauthenticated
 	}
-	peer, err := peerByToken(r.Context(), g.db.Reader(), auth.TokenHash(token))
+	peer, err := peerByToken(ctx, g.db.Reader(), auth.TokenHash(token))
 	if errors.Is(err, db.ErrNotFound) {
 		return Peer{}, unauthenticated
 	}
@@ -186,7 +197,16 @@ func (g *Gateway) authenticate(r *http.Request) (Peer, error) {
 
 // AuthenticateHTTP binds the request context to the lifetime of its agent credential.
 func (g *Gateway) AuthenticateHTTP(r *http.Request) (Peer, func(), error) {
-	peer, err := g.authenticate(r)
+	var peer Peer
+	var err error
+	if user, token, ok := r.BasicAuth(); ok && len(r.Header.Values("Authorization")) == 1 {
+		peer, err = g.authenticateToken(r.Context(), token)
+		if err == nil && user != peer.ServerID {
+			err = unauthenticated
+		}
+	} else {
+		peer, err = g.authenticate(r)
+	}
 	if err != nil {
 		return Peer{}, nil, err
 	}

@@ -79,6 +79,19 @@ func (m *gatewayModule) Register(a *App, r *httpx.Router) error {
 	if err := a.Maintenance.Register(maintenance.Task{Name: "agent", Prune: m.service.Prune}); err != nil {
 		return err
 	}
+	r.Handle("GET /api/watchet/agent/self", access.Machine("agent"), func(w http.ResponseWriter, r *http.Request) error {
+		agent, _ := access.AgentFrom(r.Context())
+		_, machine := a.origins()
+		var repoURL *string
+		if machine != "" {
+			value := machine + "/api/watchet/restic/" + agent.ServerID + "/"
+			repoURL = &value
+		}
+		return httpx.JSON(w, http.StatusOK, struct {
+			ServerID string  `json:"server_id"`
+			RepoURL  *string `json:"repo_url"`
+		}{ServerID: agent.ServerID, RepoURL: repoURL})
+	}, httpx.Hosts(httpx.MachineHost))
 	return m.service.Register(r, a.Access, a.Workspaces)
 }
 

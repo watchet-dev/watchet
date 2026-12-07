@@ -21,6 +21,7 @@ const (
 type Spec struct {
 	Run      CommandFunc
 	Recovery Recovery
+	Queue    string
 }
 
 type BadArgs string

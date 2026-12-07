@@ -28,6 +28,8 @@ func (e *HubError) Error() string { return "hub request failed: " + e.Code }
 type Module struct {
 	Name  string
 	Start func(context.Context, Sender) error
+	// Reload rereads local configuration without stopping the agent.
+	Reload func(context.Context) error
 	// ApplyConfig must leave the active configuration intact on error.
 	ApplyConfig func(json.RawMessage) error
 }
@@ -102,6 +104,16 @@ func (r *Registry) Apply(data json.RawMessage) {
 		if raw, ok := config[m.Name]; ok && m.ApplyConfig != nil {
 			if err := m.ApplyConfig(raw); err != nil {
 				slog.Warn("module configuration rejected", "module", m.Name, "error", err)
+			}
+		}
+	}
+}
+
+func (r *Registry) Reload(ctx context.Context) {
+	for _, m := range r.snapshot() {
+		if m.Reload != nil {
+			if err := m.Reload(ctx); err != nil {
+				slog.WarnContext(ctx, "module reload failed", "module", m.Name, "error", err)
 			}
 		}
 	}
