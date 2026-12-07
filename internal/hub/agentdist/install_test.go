@@ -79,3 +79,27 @@ func TestS1_INS_2_S1_INS_3_S1_INS_4_S1_INS_5_S1_INS_6_S1_INS_7_InstallScriptCont
 		}
 	}
 }
+
+func TestS5_INS_1_S5_INS_2_S5_INS_3_S5_INS_4_RenderBackup(t *testing.T) {
+	script, err := RenderInstall("https://hub.test", "dev", fixtureChecksums())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{
+		"restic_version='" + ResticVersion + "'",
+		"restic_expected='" + ResticSHA256["amd64"] + "'",
+		"restic_expected='" + ResticSHA256["arm64"] + "'",
+		"restic_expected='" + ResticSHA256["arm"] + "'",
+		"https://github.com/restic/restic/releases/download/v",
+		"--max-redirs 5 --proto '=https' --proto-redir '=https'",
+		"bzip2 is required for --backup", "restic checksum mismatch",
+		"0700 -o watchet-agent -g watchet-agent /var/cache/watchet-agent",
+		"0750 -o root -g watchet-agent /etc/watchet-agent/secrets",
+		"ReadWritePaths=/var/cache/watchet-agent", "ExecReload=/bin/kill -HUP $MAINPID",
+		"Run watchet-agent backup setup now? [y/N]", "Docker sources need --docker",
+	} {
+		if !bytes.Contains(script, []byte(text)) {
+			t.Errorf("script missing %q", text)
+		}
+	}
+}

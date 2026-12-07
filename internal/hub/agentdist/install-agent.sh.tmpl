@@ -3,8 +3,11 @@ set -eu
 
 hub='{{.Origin}}'
 version='{{.Version}}'
+restic_version='{{.ResticVersion}}'
+restic_path=/usr/local/lib/watchet-agent/restic
 code=
 docker=0
+backup=0
 uninstall=0
 
 fail() {
@@ -21,7 +24,7 @@ while [ "$#" -gt 0 ]; do
             shift
             ;;
         --docker) docker=1 ;;
-        --backup) printf '%s\n' 'warning: --backup is not supported by this hub yet' >&2 ;;
+        --backup) backup=1 ;;
         --uninstall) uninstall=1 ;;
         *) printf '%s\n' 'warning: unknown flag ignored' >&2 ;;
     esac
@@ -53,9 +56,15 @@ if [ "$uninstall" -eq 1 ]; then
 fi
 
 case "$(uname -m)" in
-    x86_64) arch=amd64; expected='{{.Sums.AMD64}}' ;;
-    aarch64|arm64) arch=arm64; expected='{{.Sums.ARM64}}' ;;
-    armv7l) arch=armv7; expected='{{.Sums.ARMv7}}' ;;
+    x86_64)
+        arch=amd64; expected='{{.Sums.AMD64}}'
+        restic_arch=amd64; restic_expected='{{.ResticSums.amd64}}' ;;
+    aarch64|arm64)
+        arch=arm64; expected='{{.Sums.ARM64}}'
+        restic_arch=arm64; restic_expected='{{.ResticSums.arm64}}' ;;
+    armv7l)
+        arch=armv7; expected='{{.Sums.ARMv7}}'
+        restic_arch=arm; restic_expected='{{.ResticSums.arm}}' ;;
     *) fail 'unsupported architecture' ;;
 esac
 [ -n "$code" ] || [ -f /etc/watchet-agent/agent.env ] || fail 'first install needs --enroll'
@@ -63,6 +72,22 @@ esac
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 trap 'exit 1' HUP INT TERM
+
+download_restic() {
+    case "$("$restic_path" version 2>/dev/null || :)" in
+        "restic $restic_version"|"restic $restic_version "*) return ;;
+    esac
+    command -v bzip2 >/dev/null 2>&1 || fail 'bzip2 is required for --backup'
+    restic_file="restic_${restic_version}_linux_${restic_arch}.bz2"
+    curl -q -fsS -L --max-redirs 5 --proto '=https' --proto-redir '=https' \
+        --output "$tmp/restic.bz2" "https://github.com/restic/restic/releases/download/v$restic_version/$restic_file"
+    restic_actual=$(sha256sum "$tmp/restic.bz2")
+    [ "${restic_actual%% *}" = "$restic_expected" ] || fail 'restic checksum mismatch'
+    bzip2 -d "$tmp/restic.bz2"
+}
+
+if [ "$backup" -eq 1 ]; then download_restic; fi
+
 scheme=${hub%%:*}
 set --
 if [ "$scheme" = http ]; then set -- --noproxy '*'; fi
@@ -114,8 +139,38 @@ ReadWritePaths=/var/lib/watchet-agent
 WantedBy=multi-user.target
 UNIT
 install -m 0644 -o root -g root "$tmp/watchet-agent.service" /etc/systemd/system/watchet-agent.service
+if [ "$backup" -eq 1 ]; then
+    if [ -f "$tmp/restic" ]; then
+        install -d -m 0755 -o root -g root /usr/local/lib/watchet-agent
+        install -m 0755 -o root -g root "$tmp/restic" "$restic_path.new"
+        mv -f -- "$restic_path.new" "$restic_path"
+    fi
+    install -d -m 0750 -o root -g watchet-agent /etc/watchet-agent/secrets
+    install -d -m 0700 -o watchet-agent -g watchet-agent /var/cache/watchet-agent
+    dropin=/etc/systemd/system/watchet-agent.service.d
+    install -d -m 0755 -o root -g root "$dropin"
+    cat >"$tmp/backup.conf" <<'UNIT'
+[Service]
+ReadWritePaths=/var/cache/watchet-agent
+ExecReload=/bin/kill -HUP $MAINPID
+UNIT
+    install -m 0644 -o root -g root "$tmp/backup.conf" "$dropin/backup.conf"
+fi
 systemctl daemon-reload
 systemctl enable watchet-agent
 systemctl restart watchet-agent
 systemctl --no-pager status watchet-agent
 printf '%s\n' 'waiting for hub…'
+if [ "$backup" -eq 1 ]; then
+    printf '%s\n' 'Docker sources need --docker.'
+    if (exec 3</dev/tty) 2>/dev/null; then
+        printf '%s ' 'Run watchet-agent backup setup now? [y/N]'
+        if IFS= read -r answer </dev/tty; then
+            case "$answer" in
+                y|Y) /usr/local/bin/watchet-agent backup setup </dev/tty ;;
+            esac
+        fi
+    else
+        printf '%s\n' 'Run watchet-agent backup setup'
+    fi
+fi
