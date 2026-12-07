@@ -5,9 +5,9 @@
 	import { api, ws } from '#lib/api/http.js';
 	import type { Channel, Rule } from '#lib/api/types/notifications.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import Button from '../overview/Button.svelte';
-	import Dialog from './Dialog.svelte';
-	import Field from './Field.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import Modal from '#lib/components/common/Modal.svelte';
+	import Field from '#lib/components/common/Field.svelte';
 	import { kindLabel, sourceLabel } from './kinds.js';
 	import {
 		createRuleBody,
@@ -18,7 +18,7 @@
 	} from './rule.js';
 	import RuleFields from './RuleFields.svelte';
 	import { canTarget, type Targets } from './targets.svelte.js';
-	import { selectCls } from './ui.js';
+	import NativeSelect from '#lib/components/common/NativeSelect.svelte';
 
 	type Props = {
 		open: boolean;
@@ -103,7 +103,7 @@
 	}
 </script>
 
-<Dialog
+<Modal
 	bind:open
 	size="lg"
 	title={rule
@@ -123,30 +123,30 @@
 		{#if !rule}
 			<div class="grid grid-cols-2 gap-4">
 				<Field id="r-kind" label={t('notifications.field.kind')}>
-					<select
+					<NativeSelect
 						id="r-kind"
-						class={selectCls}
 						value={baseId}
 						onchange={(e) => handleBase(e.currentTarget.value)}
-					>
-						{#each bases as g (g.id)}
-							<option value={g.id}>{sourceLabel(g.target_type)}: {kindLabel(g.kind)}</option>
-						{/each}
-					</select>
+						options={bases.map((g) => ({
+							value: g.id,
+							label: `${sourceLabel(g.target_type)}: ${kindLabel(g.kind)}`
+						}))}
+					/>
 				</Field>
 				<Field id="r-target" label={t('notifications.field.target')} error={errors.target_id}>
-					<select
+					<NativeSelect
 						id="r-target"
-						class={selectCls}
 						bind:value={targetId}
 						required
-						aria-invalid={!!errors.target_id}
-					>
-						<option value="" disabled>{t('notifications.field.target_ph')}</option>
-						{#each (base && targets.lists[base.target_type]) || [] as x (x.id)}
-							<option value={x.id}>{x.label}</option>
-						{/each}
-					</select>
+						invalid={!!errors.target_id}
+						options={[
+							{ value: '', label: t('notifications.field.target_ph'), disabled: true },
+							...((base && targets.lists[base.target_type]) || []).map((x) => ({
+								value: x.id,
+								label: x.label
+							}))
+						]}
+					/>
 				</Field>
 			</div>
 		{/if}
@@ -165,14 +165,14 @@
 	{#snippet footer()}
 		<Button variant="ghost" onclick={() => (open = false)}>{t('common.cancel')}</Button>
 		<Button
-			variant="primary"
+			variant="default"
 			size="lg"
 			type="submit"
 			form="rule-form"
-			{pending}
+			loading={pending}
 			disabled={!base || (!rule && !targetId)}
 		>
 			{t('common.save')}
 		</Button>
 	{/snippet}
-</Dialog>
+</Modal>

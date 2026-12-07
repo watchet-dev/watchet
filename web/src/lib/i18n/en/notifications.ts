@@ -4,7 +4,6 @@ export default {
 	'notifications.tab.channels': 'Channels',
 	'notifications.tab.rules': 'Rules',
 	'notifications.tab.history': 'History',
-	'notifications.close': 'Close',
 	'notifications.done': 'Done',
 	'notifications.on': 'On',
 	'notifications.off': 'Off',

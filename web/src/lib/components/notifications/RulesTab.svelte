@@ -5,17 +5,17 @@
 	import { poll, type Resource } from '#lib/api/poll.svelte.js';
 	import type { Channel, Rule } from '#lib/api/types/notifications.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import Button from '../overview/Button.svelte';
-	import ErrorCallout from '../overview/ErrorCallout.svelte';
-	import { errorText } from '../overview/format.js';
-	import Skeleton from '../overview/Skeleton.svelte';
-	import ConfirmDelete from './ConfirmDelete.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import ErrorState from '#lib/components/common/ErrorState.svelte';
+	import { errorMessage } from '#lib/utils/errors.js';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
+	import ConfirmDialog from '#lib/components/common/ConfirmDialog.svelte';
 	import { sourceLabel } from './kinds.js';
 	import { sortRules } from './rule.js';
 	import RuleDialog from './RuleDialog.svelte';
 	import RuleRow from './RuleRow.svelte';
 	import { Targets } from './targets.svelte.js';
-	import { thCls } from './ui.js';
+	import * as Table from '#lib/components/ui/table/index.js';
 
 	type Props = { slug: string; channels: Resource<Channel[]>; canWrite: boolean };
 	let { slug, channels, canWrite }: Props = $props();
@@ -52,7 +52,7 @@
 		try {
 			await api.patch(ws(slug, `/alert-rules/${r.id}`), { enabled });
 		} catch (e) {
-			toggleError = errorText(e);
+			toggleError = errorMessage(e);
 		}
 		void rules.refresh();
 	}
@@ -61,7 +61,7 @@
 <div class="mb-4 flex items-center justify-between gap-4">
 	<p class="text-[13px] text-text-secondary">{t('notifications.rule.intro')}</p>
 	{#if canWrite && globals.length}
-		<Button variant="primary" onclick={() => openDialog(null)}>
+		<Button variant="default" onclick={() => openDialog(null)}>
 			<Plus class="size-4" />{t('notifications.rule.add')}
 		</Button>
 	{/if}
@@ -69,36 +69,36 @@
 {#if toggleError}<p role="alert" class="mb-3 text-[13px] text-danger">{toggleError}</p>{/if}
 
 {#if rules.error && !rules.data}
-	<ErrorCallout error={rules.error} onretry={rules.refresh} />
+	<ErrorState error={rules.error} onretry={rules.refresh} />
 {:else if !rules.data}
 	<Skeleton class="h-64 rounded-xl" />
 {:else}
 	<div class="overflow-hidden rounded-xl border border-border-subtle bg-surface">
-		<table class="w-full">
-			<thead>
-				<tr>
-					<th class={thCls}>{t('notifications.col.kind')}</th>
-					<th class={thCls}>{t('notifications.col.scope')}</th>
-					<th class={thCls}>{t('notifications.col.condition')}</th>
-					<th class={thCls}>{t('notifications.col.repeat')}</th>
-					<th class={thCls}>{t('notifications.col.channels')}</th>
-					<th class={thCls}>{t('notifications.col.enabled')}</th>
-					{#if canWrite}<th class={thCls}>
+		<Table.Root>
+			<Table.Header>
+				<Table.Row>
+					<Table.Head>{t('notifications.col.kind')}</Table.Head>
+					<Table.Head>{t('notifications.col.scope')}</Table.Head>
+					<Table.Head>{t('notifications.col.condition')}</Table.Head>
+					<Table.Head>{t('notifications.col.repeat')}</Table.Head>
+					<Table.Head>{t('notifications.col.channels')}</Table.Head>
+					<Table.Head>{t('notifications.col.enabled')}</Table.Head>
+					{#if canWrite}<Table.Head>
 							<span class="sr-only">{t('notifications.col.actions')}</span>
-						</th>{/if}
-				</tr>
-			</thead>
-			<tbody>
+						</Table.Head>{/if}
+				</Table.Row>
+			</Table.Header>
+			<Table.Body>
 				{#each sorted as r, i (r.id)}
 					{#if i === 0 || sorted[i - 1].target_type !== r.target_type}
-						<tr class="border-t border-border-subtle bg-canvas/40">
-							<td
-								colspan="7"
+						<Table.Row class="border-t border-border-subtle bg-canvas/40">
+							<Table.Cell
+								colspan={7}
 								class="px-4 pt-3 pb-1.5 text-[11px] leading-4 font-semibold tracking-[0.06em] text-text-muted uppercase"
 							>
 								{sourceLabel(r.target_type)}
-							</td>
-						</tr>
+							</Table.Cell>
+						</Table.Row>
 					{/if}
 					<RuleRow
 						rule={r}
@@ -113,8 +113,8 @@
 						ontoggle={(v: boolean) => handleToggle(r, v)}
 					/>
 				{/each}
-			</tbody>
-		</table>
+			</Table.Body>
+		</Table.Root>
 	</div>
 {/if}
 
@@ -128,11 +128,12 @@
 		{targets}
 		onsaved={() => rules.refresh()}
 	/>
-	<ConfirmDelete
+	<ConfirmDialog
 		bind:open={deleteOpen}
 		title={t('notifications.rule.delete_title', { name: deleting?.name ?? '' })}
-		text={t('notifications.rule.delete_text')}
-		ondelete={async () => {
+		confirmLabel={t('common.delete')}
+		description={t('notifications.rule.delete_text')}
+		onconfirm={async () => {
 			await api.del(ws(slug, `/alert-rules/${deleting?.id ?? ''}`));
 			await rules.refresh();
 		}}

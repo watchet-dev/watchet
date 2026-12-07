@@ -4,12 +4,6 @@ export default {
 	'overview.greeting.afternoon': 'Добрый день',
 	'overview.greeting.evening': 'Добрый вечер',
 
-	'overview.fmt.d': ' д',
-	'overview.fmt.h': ' ч',
-	'overview.fmt.m': ' мин',
-	'overview.fmt.s': ' с',
-	'overview.fmt.just_now': 'только что',
-	'overview.fmt.ago': '{d} назад',
 
 	'overview.problems.title.one': '{n} проблема требует внимания',
 	'overview.problems.title.few': '{n} проблемы требуют внимания',

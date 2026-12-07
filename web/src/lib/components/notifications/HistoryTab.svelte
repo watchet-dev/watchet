@@ -5,12 +5,13 @@
 	import { poll, type Resource } from '#lib/api/poll.svelte.js';
 	import type { Channel, Delivery } from '#lib/api/types/notifications.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import Button from '../overview/Button.svelte';
-	import EmptyState from '../overview/EmptyState.svelte';
-	import ErrorCallout from '../overview/ErrorCallout.svelte';
-	import Skeleton from '../overview/Skeleton.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import EmptyState from '#lib/components/common/EmptyState.svelte';
+	import ErrorState from '#lib/components/common/ErrorState.svelte';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import DeliveryRow from './DeliveryRow.svelte';
-	import { selectCls, thCls } from './ui.js';
+	import * as Table from '#lib/components/ui/table/index.js';
+	import NativeSelect from '#lib/components/common/NativeSelect.svelte';
 
 	type Props = { slug: string; channels: Resource<Channel[]> };
 	let { slug, channels }: Props = $props();
@@ -50,38 +51,41 @@
 </script>
 
 <div class="mb-4 flex items-center gap-3">
-	<select
-		class="{selectCls} w-48"
+	<NativeSelect
+		class="w-48"
 		bind:value={channel}
 		onchange={resetPages}
 		aria-label={t('notifications.col.channel')}
-	>
-		<option value="">{t('notifications.filter.all_channels')}</option>
-		{#each channels.data ?? [] as c (c.id)}<option value={c.id}>{c.name}</option>{/each}
-	</select>
-	<select
-		class="{selectCls} w-44"
+		options={[
+			{ value: '', label: t('notifications.filter.all_channels') },
+			...(channels.data ?? []).map((c) => ({ value: c.id, label: c.name }))
+		]}
+	/>
+	<NativeSelect
+		class="w-44"
 		bind:value={event}
 		onchange={resetPages}
 		aria-label={t('notifications.col.event')}
-	>
-		<option value="">{t('notifications.filter.all_events')}</option>
-		{#each events as e (e)}<option value={e}>{t(`notifications.event.${e}`)}</option>{/each}
-	</select>
-	<select
-		class="{selectCls} w-40"
+		options={[
+			{ value: '', label: t('notifications.filter.all_events') },
+			...events.map((e) => ({ value: e, label: t(`notifications.event.${e}`) }))
+		]}
+	/>
+	<NativeSelect
+		class="w-40"
 		bind:value={ok}
 		onchange={resetPages}
 		aria-label={t('notifications.col.state')}
-	>
-		<option value="">{t('notifications.filter.any_result')}</option>
-		<option value="true">{t('notifications.filter.ok')}</option>
-		<option value="false">{t('notifications.filter.not_ok')}</option>
-	</select>
+		options={[
+			{ value: '', label: t('notifications.filter.any_result') },
+			{ value: 'true', label: t('notifications.filter.ok') },
+			{ value: 'false', label: t('notifications.filter.not_ok') }
+		]}
+	/>
 </div>
 
 {#if log.error && !log.data}
-	<ErrorCallout error={log.error} onretry={log.refresh} />
+	<ErrorState error={log.error} onretry={log.refresh} />
 {:else if !log.data}
 	<Skeleton class="h-64 rounded-xl" />
 {:else if log.data.items.length === 0 && cursors.length === 1}
@@ -94,18 +98,18 @@
 	</div>
 {:else}
 	<div class="overflow-hidden rounded-xl border border-border-subtle bg-surface">
-		<table class="w-full">
-			<thead>
-				<tr>
-					<th class={thCls}>{t('notifications.col.time')}</th>
-					<th class={thCls}>{t('notifications.col.event')}</th>
-					<th class={thCls}>{t('notifications.col.title')}</th>
-					<th class={thCls}>{t('notifications.col.channel')}</th>
-					<th class={thCls}>{t('notifications.col.state')}</th>
-					<th class="{thCls} text-right">{t('notifications.col.attempts')}</th>
-				</tr>
-			</thead>
-			<tbody>
+		<Table.Root>
+			<Table.Header>
+				<Table.Row>
+					<Table.Head>{t('notifications.col.time')}</Table.Head>
+					<Table.Head>{t('notifications.col.event')}</Table.Head>
+					<Table.Head>{t('notifications.col.title')}</Table.Head>
+					<Table.Head>{t('notifications.col.channel')}</Table.Head>
+					<Table.Head>{t('notifications.col.state')}</Table.Head>
+					<Table.Head class="text-right">{t('notifications.col.attempts')}</Table.Head>
+				</Table.Row>
+			</Table.Header>
+			<Table.Body>
 				{#each log.data.items as d (d.id)}
 					<DeliveryRow
 						delivery={d}
@@ -113,14 +117,14 @@
 						{now}
 					/>
 				{/each}
-			</tbody>
-		</table>
+			</Table.Body>
+		</Table.Root>
 	</div>
 	<div class="mt-4 flex justify-end gap-2">
-		<Button disabled={cursors.length === 1} onclick={() => (cursors = cursors.slice(0, -1))}>
+		<Button variant="outline" disabled={cursors.length === 1} onclick={() => (cursors = cursors.slice(0, -1))}>
 			{t('notifications.page.prev')}
 		</Button>
-		<Button
+		<Button variant="outline"
 			disabled={!log.data.next_cursor}
 			onclick={() => (cursors = [...cursors, log.data?.next_cursor ?? null])}
 		>

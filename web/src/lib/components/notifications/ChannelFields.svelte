@@ -3,9 +3,9 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import CircleAlert from '@lucide/svelte/icons/circle-alert';
 	import type { ChannelDraft, ChannelErrors } from './channel.js';
-	import Field from './Field.svelte';
-	import Toggle from './Toggle.svelte';
-	import { inputCls } from './ui.js';
+	import Field from '#lib/components/common/Field.svelte';
+	import { Switch } from '#lib/components/ui/switch/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
 
 	type Props = { draft: ChannelDraft; errors: ChannelErrors; editing: boolean; masked?: string };
 	let { draft = $bindable(), errors, editing, masked }: Props = $props();
@@ -21,12 +21,12 @@
 		</p>
 	{/if}
 	<Field id="ch-name" label={t('notifications.field.name')} error={errors.name}>
-		<input
+		<Input
 			id="ch-name"
-			class={inputCls}
+			
 			bind:value={draft.name}
 			required
-			maxlength="100"
+			maxlength={100}
 			placeholder={t('notifications.field.name_ph')}
 			aria-invalid={!!errors.name}
 		/>
@@ -39,9 +39,9 @@
 			: t('notifications.field.token_help')}
 		error={errors.bot_token}
 	>
-		<input
+		<Input
 			id="ch-token"
-			class="{inputCls} font-mono"
+			class="font-mono"
 			type="password"
 			autocomplete="off"
 			bind:value={draft.bot_token}
@@ -56,9 +56,9 @@
 		help={t('notifications.field.chat_help')}
 		error={errors.chat_id}
 	>
-		<input
+		<Input
 			id="ch-chat"
-			class="{inputCls} font-mono"
+			class="font-mono"
 			bind:value={draft.chat_id}
 			required
 			placeholder="-1001234567890"
@@ -67,11 +67,11 @@
 	</Field>
 	<div class="flex items-center gap-8 pt-1">
 		<label class="flex items-center gap-2.5 text-[13px]">
-			<Toggle bind:checked={draft.enabled} label={t('notifications.field.enabled')} />
+			<Switch bind:checked={draft.enabled} aria-label={t('notifications.field.enabled')} />
 			{t('notifications.field.enabled')}
 		</label>
 		<label class="flex items-center gap-2.5 text-[13px]">
-			<Toggle bind:checked={draft.is_default} label={t('notifications.field.default')} />
+			<Switch bind:checked={draft.is_default} aria-label={t('notifications.field.default')} />
 			{t('notifications.field.default')}
 		</label>
 	</div>

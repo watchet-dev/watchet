@@ -8,7 +8,7 @@ import type {
 	Summary
 } from '#lib/api/types/overview.js';
 import type { Delivery } from '#lib/api/types/notifications.js';
-import type { Tone } from './tone.js';
+import type { Tone } from '#lib/components/common/styles.js';
 
 export type CardState = 'ok' | 'attention' | 'problem';
 
@@ -90,3 +90,6 @@ export function serverMetrics(c: ServersTile['cards'][number]): { label: string;
 	if (c.disk_max_pct != null) out.push({ label: 'disk', v: c.disk_max_pct });
 	return out;
 }
+
+export const severityTone = (s: string): Tone =>
+	s === 'critical' ? 'danger' : s === 'warning' ? 'warning' : 'info';

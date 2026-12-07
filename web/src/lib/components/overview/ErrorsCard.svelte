@@ -3,7 +3,7 @@
 	import { ws } from '#lib/api/http.js';
 	import type { ErrorsTile } from '#lib/api/types/overview.js';
 	import { t, tn } from '#lib/i18n/index.svelte.js';
-	import { num } from './format.js';
+	import { formatNumber } from '#lib/utils/format.js';
 	import ModuleCard from './ModuleCard.svelte';
 	import { errorsState } from './summary.js';
 	import TileRow from './TileRow.svelte';
@@ -22,7 +22,7 @@
 >
 	{#each e.top.slice(0, 5) as i (i.issue_id)}
 		<TileRow tone={null} name={i.title} href={ws(slug, `/errors/issues/${i.issue_id}`)}>
-			{num(i.events_24h)}
+			{formatNumber(i.events_24h)}
 		</TileRow>
 	{/each}
 </ModuleCard>

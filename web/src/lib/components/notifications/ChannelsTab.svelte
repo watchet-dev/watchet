@@ -6,15 +6,15 @@
 	import type { Resource } from '#lib/api/poll.svelte.js';
 	import type { Channel } from '#lib/api/types/notifications.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import Button from '../overview/Button.svelte';
-	import EmptyState from '../overview/EmptyState.svelte';
-	import ErrorCallout from '../overview/ErrorCallout.svelte';
-	import { errorText } from '../overview/format.js';
-	import Skeleton from '../overview/Skeleton.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import EmptyState from '#lib/components/common/EmptyState.svelte';
+	import ErrorState from '#lib/components/common/ErrorState.svelte';
+	import { errorMessage } from '#lib/utils/errors.js';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import ChannelDialog from './ChannelDialog.svelte';
 	import ChannelRow from './ChannelRow.svelte';
-	import ConfirmDelete from './ConfirmDelete.svelte';
-	import { thCls } from './ui.js';
+	import ConfirmDialog from '#lib/components/common/ConfirmDialog.svelte';
+	import * as Table from '#lib/components/ui/table/index.js';
 
 	type Props = { slug: string; channels: Resource<Channel[]>; canWrite: boolean };
 	let { slug, channels, canWrite }: Props = $props();
@@ -35,7 +35,7 @@
 		try {
 			await api.patch(ws(slug, `/channels/${c.id}`), { enabled });
 		} catch (e) {
-			toggleError = errorText(e);
+			toggleError = errorMessage(e);
 		}
 		void channels.refresh();
 	}
@@ -43,7 +43,7 @@
 
 {#if canWrite && channels.data?.length}
 	<div class="mb-4 flex justify-end">
-		<Button variant="primary" onclick={() => openDialog(null)}>
+		<Button variant="default" onclick={() => openDialog(null)}>
 			<Plus class="size-4" />{t('notifications.channel.add')}
 		</Button>
 	</div>
@@ -51,7 +51,7 @@
 {#if toggleError}<p role="alert" class="mb-3 text-[13px] text-danger">{toggleError}</p>{/if}
 
 {#if channels.error && !channels.data}
-	<ErrorCallout error={channels.error} onretry={channels.refresh} />
+	<ErrorState error={channels.error} onretry={channels.refresh} />
 {:else if !channels.data}
 	<Skeleton class="h-40 rounded-xl" />
 {:else if channels.data.length === 0}
@@ -63,29 +63,31 @@
 				? t('notifications.channel.empty_text')
 				: t('notifications.channel.empty_observer')}
 		>
-			{#if canWrite}
-				<Button variant="primary" onclick={() => openDialog(null)}>
-					<Plus class="size-4" />{t('notifications.channel.add')}
-				</Button>
-			{/if}
+			{#snippet actions()}
+				{#if canWrite}
+					<Button onclick={() => openDialog(null)}>
+						<Plus class="size-4" />{t('notifications.channel.add')}
+					</Button>
+				{/if}
+			{/snippet}
 		</EmptyState>
 	</div>
 {:else}
 	<div class="overflow-hidden rounded-xl border border-border-subtle bg-surface">
-		<table class="w-full">
-			<thead>
-				<tr>
-					<th class={thCls}>{t('notifications.col.channel')}</th>
-					<th class={thCls}>{t('notifications.col.target')}</th>
-					<th class={thCls}>{t('notifications.col.last')}</th>
-					<th class={thCls}>{t('notifications.col.default')}</th>
-					<th class={thCls}>{t('notifications.col.enabled')}</th>
-					{#if canWrite}<th class={thCls}>
+		<Table.Root>
+			<Table.Header>
+				<Table.Row>
+					<Table.Head>{t('notifications.col.channel')}</Table.Head>
+					<Table.Head>{t('notifications.col.target')}</Table.Head>
+					<Table.Head>{t('notifications.col.last')}</Table.Head>
+					<Table.Head>{t('notifications.col.default')}</Table.Head>
+					<Table.Head>{t('notifications.col.enabled')}</Table.Head>
+					{#if canWrite}<Table.Head>
 							<span class="sr-only">{t('notifications.col.actions')}</span>
-						</th>{/if}
-				</tr>
-			</thead>
-			<tbody>
+						</Table.Head>{/if}
+				</Table.Row>
+			</Table.Header>
+			<Table.Body>
 				{#each channels.data as c (c.id)}
 					<ChannelRow
 						channel={c}
@@ -99,8 +101,8 @@
 						ontoggle={(v: boolean) => handleToggle(c, v)}
 					/>
 				{/each}
-			</tbody>
-		</table>
+			</Table.Body>
+		</Table.Root>
 	</div>
 {/if}
 
@@ -111,11 +113,12 @@
 		channel={editing}
 		onsaved={() => channels.refresh()}
 	/>
-	<ConfirmDelete
+	<ConfirmDialog
 		bind:open={deleteOpen}
 		title={t('notifications.channel.delete_title', { name: deleting?.name ?? '' })}
-		text={t('notifications.channel.delete_text')}
-		ondelete={async () => {
+		confirmLabel={t('common.delete')}
+		description={t('notifications.channel.delete_text')}
+		onconfirm={async () => {
 			await api.del(ws(slug, `/channels/${deleting?.id ?? ''}`));
 			await channels.refresh();
 		}}

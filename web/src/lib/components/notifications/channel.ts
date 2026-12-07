@@ -1,7 +1,7 @@
 // Channel form logic: draft ↔ request bodies (S1-API-2, S1-API-3) and field errors.
 import { ApiError } from '#lib/api/http.js';
 import type { Channel } from '#lib/api/types/notifications.js';
-import { errorText } from '../overview/format.js';
+import { errorMessage } from '#lib/utils/errors.js';
 
 export type ChannelDraft = {
 	name: string;
@@ -59,7 +59,7 @@ export type ChannelErrors = Partial<Record<'name' | 'bot_token' | 'chat_id' | 'f
 
 /** Maps a failed save to the fields it names; config errors name the key in their message. */
 export function channelErrors(e: unknown): ChannelErrors {
-	if (!(e instanceof ApiError) || e.code !== 'validation') return { form: errorText(e) };
+	if (!(e instanceof ApiError) || e.code !== 'validation') return { form: errorMessage(e) };
 	const out: ChannelErrors = {};
 	for (const [key, f] of Object.entries(e.fields)) {
 		if (key === 'name') out.name = f.message;

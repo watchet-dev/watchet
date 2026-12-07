@@ -5,10 +5,10 @@
 	import { api, ws } from '#lib/api/http.js';
 	import type { ChannelTest } from '#lib/api/types/notifications.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import Button from '../overview/Button.svelte';
-	import { errorText } from '../overview/format.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { errorMessage } from '#lib/utils/errors.js';
 
-	type Props = { slug: string; channelId: string; size?: 'sm' | 'md' };
+	type Props = { slug: string; channelId: string; size?: 'sm' | 'default' };
 	let { slug, channelId, size = 'sm' }: Props = $props();
 
 	let pending = $state(false);
@@ -21,7 +21,7 @@
 			const r = await api.post<ChannelTest>(ws(slug, `/channels/${channelId}/test`));
 			result = { ok: r.ok, text: r.ok ? t('notifications.test.ok') : (r.error ?? '') };
 		} catch (e) {
-			result = { ok: false, text: errorText(e) };
+			result = { ok: false, text: errorMessage(e) };
 		} finally {
 			pending = false;
 		}
@@ -29,7 +29,7 @@
 </script>
 
 <span class="inline-flex min-w-0 items-center gap-2">
-	<Button {size} {pending} onclick={handleTest}>{t('notifications.test.send')}</Button>
+	<Button variant="outline" {size} loading={pending} onclick={handleTest}>{t('notifications.test.send')}</Button>
 	{#if result}
 		<span
 			role="status"

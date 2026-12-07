@@ -8,9 +8,9 @@
 	import Activity from '#lib/components/overview/Activity.svelte';
 	import BackupsCard from '#lib/components/overview/BackupsCard.svelte';
 	import Checklist from '#lib/components/overview/Checklist.svelte';
-	import ErrorCallout from '#lib/components/overview/ErrorCallout.svelte';
+	import ErrorState from '#lib/components/common/ErrorState.svelte';
 	import ErrorsCard from '#lib/components/overview/ErrorsCard.svelte';
-	import { long } from '#lib/components/overview/format.js';
+	import { formatLongDay } from '#lib/utils/time.js';
 	import Notices from '#lib/components/overview/Notices.svelte';
 	import OverviewSkeleton from '#lib/components/overview/OverviewSkeleton.svelte';
 	import ServersCard from '#lib/components/overview/ServersCard.svelte';
@@ -51,13 +51,13 @@
 		<h1 class="text-[28px] leading-9 font-semibold tracking-[-0.02em]">
 			{t(`overview.greeting.${greetingKey(new Date(now).getHours())}`)}
 		</h1>
-		<p class="mt-1 text-sm text-text-tertiary">{long(now)} · {workspace}</p>
+		<p class="mt-1 text-sm text-text-tertiary">{formatLongDay(now)} · {workspace}</p>
 	</header>
 
 	{#if summary.data}
 		{@const s = summary.data}
 		{#if summary.error}
-			<ErrorCallout error={summary.error} onretry={summary.refresh} class="mb-6" />
+			<ErrorState error={summary.error} onretry={summary.refresh} class="mb-6" />
 		{/if}
 		<div class="grid grid-cols-[minmax(0,1fr)_340px] items-start gap-6">
 			<div class="space-y-6">
@@ -81,7 +81,7 @@
 			</aside>
 		</div>
 	{:else if summary.error}
-		<ErrorCallout error={summary.error} onretry={summary.refresh} />
+		<ErrorState error={summary.error} onretry={summary.refresh} />
 	{:else}
 		<OverviewSkeleton />
 	{/if}

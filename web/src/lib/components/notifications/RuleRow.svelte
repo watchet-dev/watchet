@@ -3,11 +3,11 @@
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import type { Rule } from '#lib/api/types/notifications.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import Badge from '../overview/Badge.svelte';
-	import { duration } from '../overview/format.js';
+	import Badge from '#lib/components/common/StatusBadge.svelte';
+	import { formatDurationShort } from '#lib/utils/format.js';
 	import { kindLabel, thresholdUnit } from './kinds.js';
-	import Toggle from './Toggle.svelte';
-	import { tdCls } from './ui.js';
+	import { Switch } from '#lib/components/ui/switch/index.js';
+	import * as Table from '#lib/components/ui/table/index.js';
 
 	type Props = {
 		rule: Rule;
@@ -23,7 +23,7 @@
 	const condition = $derived(
 		[
 			r.threshold ? `≥ ${r.threshold}${thresholdUnit(r.kind)}` : '',
-			r.duration_s ? t('notifications.rule.for', { d: duration(r.duration_s * 1000) }) : ''
+			r.duration_s ? t('notifications.rule.for', { d: formatDurationShort(r.duration_s * 1000) }) : ''
 		]
 			.filter(Boolean)
 			.join(' ') || t('notifications.rule.at_once')
@@ -35,34 +35,34 @@
 	);
 </script>
 
-<tr class="border-t border-border-subtle hover:bg-fill-hover">
-	<td class={tdCls}>
+<Table.Row>
+	<Table.Cell>
 		<div class="flex items-center gap-2">
 			<span class="font-medium">{kindLabel(r.kind)}</span>
-			{#if r.mandatory}<Badge tone="info">{t('notifications.rule.required')}</Badge>{/if}
+			{#if r.mandatory}<Badge dot={false} tone="info">{t('notifications.rule.required')}</Badge>{/if}
 		</div>
 		{#if r.name && r.name !== r.kind}<p class="text-xs text-text-tertiary">{r.name}</p>{/if}
-	</td>
-	<td class="{tdCls} {r.global ? 'text-text-tertiary' : ''}">
+	</Table.Cell>
+	<Table.Cell class={r.global ? 'text-text-tertiary' : ''}>
 		{r.global ? t('notifications.rule.global') : (target ?? r.target_id)}
-	</td>
-	<td class="{tdCls} text-text-secondary tabular-nums">{condition}</td>
-	<td class="{tdCls} text-text-secondary">
-		{r.repeat_s ? t('notifications.rule.every', { d: duration(r.repeat_s * 1000) }) : '—'}
-	</td>
-	<td class="{tdCls} max-w-[200px] truncate text-text-secondary" title={routed}>{routed}</td>
-	<td class={tdCls}>
+	</Table.Cell>
+	<Table.Cell class="text-text-secondary tabular-nums">{condition}</Table.Cell>
+	<Table.Cell class="text-text-secondary">
+		{r.repeat_s ? t('notifications.rule.every', { d: formatDurationShort(r.repeat_s * 1000) }) : '—'}
+	</Table.Cell>
+	<Table.Cell class="max-w-[200px] truncate text-text-secondary" title={routed}>{routed}</Table.Cell>
+	<Table.Cell>
 		<span title={r.mandatory ? t('notifications.rule.mandatory_text') : undefined}>
-			<Toggle
+			<Switch
 				checked={r.enabled}
-				label={t('notifications.field.enabled')}
+				aria-label={t('notifications.field.enabled')}
 				disabled={!canWrite || r.mandatory}
-				onchange={ontoggle}
+				onCheckedChange={ontoggle}
 			/>
 		</span>
-	</td>
+	</Table.Cell>
 	{#if canWrite}
-		<td class="{tdCls} text-right">
+		<Table.Cell class="text-right">
 			<div class="flex justify-end gap-1">
 				<button
 					type="button"
@@ -83,6 +83,6 @@
 					</button>
 				{/if}
 			</div>
-		</td>
+		</Table.Cell>
 	{/if}
-</tr>
+</Table.Row>

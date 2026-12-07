@@ -2,7 +2,7 @@
 import { ApiError } from '#lib/api/http.js';
 import type { Rule } from '#lib/api/types/notifications.js';
 import { t } from '#lib/i18n/index.svelte.js';
-import { errorText } from '../overview/format.js';
+import { errorMessage } from '#lib/utils/errors.js';
 
 /** Repeat choices; the hub accepts 0 or 300–604800 s. */
 export const repeatOptions = [0, 300, 900, 1800, 3600, 10_800, 21_600, 43_200, 86_400, 604_800];
@@ -78,10 +78,10 @@ export type RuleErrors = Partial<
 >;
 
 export function ruleErrors(e: unknown): RuleErrors {
-	if (!(e instanceof ApiError)) return { form: errorText(e) };
+	if (!(e instanceof ApiError)) return { form: errorMessage(e) };
 	if (e.code === 'rule_exists') return { target_id: t('notifications.rule.exists') };
 	if (e.code === 'rule_mandatory') return { form: t('notifications.rule.mandatory_text') };
-	if (e.code !== 'validation') return { form: errorText(e) };
+	if (e.code !== 'validation') return { form: errorMessage(e) };
 	const out: RuleErrors = {};
 	const known = [
 		'name',

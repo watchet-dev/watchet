@@ -4,7 +4,6 @@ export default {
 	'notifications.tab.channels': 'Каналы',
 	'notifications.tab.rules': 'Правила',
 	'notifications.tab.history': 'История',
-	'notifications.close': 'Закрыть',
 	'notifications.done': 'Готово',
 	'notifications.on': 'Вкл.',
 	'notifications.off': 'Выкл.',

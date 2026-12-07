@@ -2,7 +2,7 @@
 	// A module tile on the right column of the overview: icon, title, state badge, headline, rows.
 	import type { Component, Snippet } from 'svelte';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import Badge from './Badge.svelte';
+	import Badge from '#lib/components/common/StatusBadge.svelte';
 	import { stateTone, type CardState } from './summary.js';
 
 	type Props = {
@@ -22,7 +22,7 @@
 		<Icon class="size-4 text-text-tertiary" />
 		<a {href} class="text-[15px] leading-6 font-semibold hover:underline">{title}</a>
 		{#if state}
-			<Badge tone={stateTone[state]} class="ml-auto">{t(`overview.state.${state}`)}</Badge>
+			<Badge dot={false} tone={stateTone[state]} class="ml-auto">{t(`overview.state.${state}`)}</Badge>
 		{/if}
 	</header>
 	<p class="mt-3 text-xl leading-7 font-semibold tracking-[-0.015em]">{headline}</p>

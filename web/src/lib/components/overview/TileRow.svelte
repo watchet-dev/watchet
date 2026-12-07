@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import StatusDot from './StatusDot.svelte';
-	import type { Tone } from './tone.js';
+	import StatusDot from '#lib/components/common/StatusDot.svelte';
+	import type { Tone } from '#lib/components/common/styles.js';
 
 	type Props = { tone: Tone | null; name: string; href: string; children?: Snippet };
 	let { tone, name, href, children }: Props = $props();

@@ -4,12 +4,6 @@ export default {
 	'overview.greeting.afternoon': 'Good afternoon',
 	'overview.greeting.evening': 'Good evening',
 
-	'overview.fmt.d': 'd',
-	'overview.fmt.h': 'h',
-	'overview.fmt.m': 'm',
-	'overview.fmt.s': 's',
-	'overview.fmt.just_now': 'just now',
-	'overview.fmt.ago': '{d} ago',
 
 	'overview.problems.title.one': '{n} problem needs you now',
 	'overview.problems.title.other': '{n} problems need you now',

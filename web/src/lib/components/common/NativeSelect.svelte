@@ -8,7 +8,7 @@
 
 	type Props = Omit<HTMLSelectAttributes, 'value'> & {
 		value?: string;
-		options: { value: string; label: string }[];
+		options: { value: string; label: string; disabled?: boolean }[];
 		invalid?: boolean;
 	};
 	let { value = $bindable(), options, invalid = false, class: cls, ...rest }: Props = $props();
@@ -22,7 +22,7 @@
 		{...rest}
 	>
 		{#each options as o (o.value)}
-			<option value={o.value}>{o.label}</option>
+			<option value={o.value} disabled={o.disabled}>{o.label}</option>
 		{/each}
 	</select>
 	<ChevronDown

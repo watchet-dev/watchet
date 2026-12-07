@@ -3,10 +3,11 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { cn } from '#lib/utils.js';
 	import { kindLabel } from '../notifications/kinds.js';
-	import Button from './Button.svelte';
-	import { duration } from './format.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { formatDurationShort } from '#lib/utils/format.js';
 	import { sourceIcon } from './source.js';
-	import { severityTone, toneTile } from './tone.js';
+	import { toneTile } from '#lib/components/common/styles.js';
+	import { severityTone } from './summary.js';
 
 	type Props = { problem: Problem; now: number };
 	let { problem: p, now }: Props = $props();
@@ -30,7 +31,7 @@
 		edge
 	)}
 >
-	<div class={cn('flex size-10 shrink-0 items-center justify-center rounded-lg', toneTile[tone])}>
+	<div class={cn('flex size-10 shrink-0 items-center justify-center rounded-lg', toneTile(tone))}>
 		<Icon class="size-[18px]" />
 	</div>
 	<div class="min-w-0 flex-1">
@@ -43,11 +44,11 @@
 	</div>
 	<span
 		class="mt-1.5 font-mono text-[13px] whitespace-nowrap text-text-secondary tabular-nums"
-		title={t('overview.problem.since', { d: duration(now - p.started_ms) })}
+		title={t('overview.problem.since', { d: formatDurationShort(now - p.started_ms) })}
 	>
-		{duration(now - p.started_ms)}
+		{formatDurationShort(now - p.started_ms)}
 	</span>
 	{#if href}
-		<Button size="sm" {href} class="mt-0.5">{t('overview.problem.open')}</Button>
+		<Button variant="outline" size="sm" {href} class="mt-0.5">{t('overview.problem.open')}</Button>
 	{/if}
 </li>

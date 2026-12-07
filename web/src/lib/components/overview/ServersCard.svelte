@@ -6,7 +6,7 @@
 	import ModuleCard from './ModuleCard.svelte';
 	import { loadTone, serverMetrics, serversState } from './summary.js';
 	import TileRow from './TileRow.svelte';
-	import { toneText, type Tone } from './tone.js';
+	import { tones as toneCls, type Tone } from '#lib/components/common/styles.js';
 
 	type Props = { servers: ServersTile; slug: string };
 	let { servers: s, slug }: Props = $props();
@@ -41,7 +41,7 @@
 			{:else}
 				{#each serverMetrics(c) as m, i (m.label)}
 					{@const mt = loadTone(m.v)}
-					{i ? ' · ' : ''}<span class={mt ? toneText[mt] : ''}>{m.label} {Math.round(m.v)}%</span>
+					{i ? ' · ' : ''}<span class={mt ? toneCls[mt].text : ''}>{m.label} {Math.round(m.v)}%</span>
 				{/each}
 			{/if}
 		</TileRow>

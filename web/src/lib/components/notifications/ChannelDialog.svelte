@@ -7,7 +7,7 @@
 	import { api, ws } from '#lib/api/http.js';
 	import type { Channel } from '#lib/api/types/notifications.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import Button from '../overview/Button.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import {
 		channelErrors,
 		createBody,
@@ -17,7 +17,7 @@
 		type ChannelErrors
 	} from './channel.js';
 	import ChannelFields from './ChannelFields.svelte';
-	import Dialog from './Dialog.svelte';
+	import Modal from '#lib/components/common/Modal.svelte';
 	import TestSend from './TestSend.svelte';
 
 	type Props = {
@@ -67,7 +67,7 @@
 	}
 </script>
 
-<Dialog
+<Modal
 	bind:open
 	size="lg"
 	title={current ? t('notifications.channel.edit') : t('notifications.channel.add')}
@@ -102,14 +102,14 @@
 	{#snippet footer()}
 		{#if step === 'form'}
 			{#if current}
-				<span class="mr-auto min-w-0"><TestSend {slug} channelId={current.id} size="md" /></span>
+				<span class="mr-auto min-w-0"><TestSend {slug} channelId={current.id} size="default" /></span>
 			{/if}
 			<Button variant="ghost" onclick={() => (open = false)}>
 				{saved ? t('notifications.done') : t('common.cancel')}
 			</Button>
-			<Button variant="primary" size="lg" type="submit" form="channel-form" {pending}>
+			<Button variant="default" size="lg" type="submit" form="channel-form" loading={pending}>
 				{t('common.save')}
 			</Button>
 		{/if}
 	{/snippet}
-</Dialog>
+</Modal>

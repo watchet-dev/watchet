@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Notifications (Stage 1 A.11): Channels | Rules | History. Observers read only, targets masked by the hub.
-	import { Tabs } from 'bits-ui';
-	import { goto } from '$app/navigation';
+	import PageHeader from '#lib/components/common/PageHeader.svelte';
+	import Tabs from '#lib/components/common/Tabs.svelte';
 	import { page } from '$app/state';
 	import { all, ws } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
@@ -25,39 +25,18 @@
 		return poll(() => all<Channel>(ws(s, '/channels')), 30_000);
 	});
 	$effect(() => channels.start());
-
-	function handleTab(v: string) {
-		const url = new URL(page.url.href);
-		url.searchParams.set('tab', v);
-		void goto(url.pathname + url.search, { replace: true, reset: false });
-	}
 </script>
 
 <div class="mx-auto max-w-[1440px]">
-	<header class="mb-6">
-		<h1 class="text-xl leading-7 font-semibold tracking-[-0.015em]">{t('nav.notifications')}</h1>
-		<p class="mt-1 text-[13px] leading-5 text-text-secondary">{t('notifications.intro')}</p>
-	</header>
+	<PageHeader title={t('nav.notifications')} subtitle={t('notifications.intro')} />
 
-	<Tabs.Root value={tab} onValueChange={handleTab}>
-		<Tabs.List class="mb-6 flex gap-6 border-b border-line">
-			{#each tabs as x (x)}
-				<Tabs.Trigger
-					value={x}
-					class="-mb-px border-b-2 border-transparent pb-2.5 text-sm font-medium text-text-tertiary hover:text-text-primary data-[state=active]:border-text-primary data-[state=active]:text-text-primary"
-				>
-					{t(`notifications.tab.${x}`)}
-				</Tabs.Trigger>
-			{/each}
-		</Tabs.List>
-		<Tabs.Content value="channels">
-			{#if tab === 'channels'}<ChannelsTab {slug} {channels} {canWrite} />{/if}
-		</Tabs.Content>
-		<Tabs.Content value="rules">
-			{#if tab === 'rules'}<RulesTab {slug} {channels} {canWrite} />{/if}
-		</Tabs.Content>
-		<Tabs.Content value="history">
-			{#if tab === 'history'}<HistoryTab {slug} {channels} />{/if}
-		</Tabs.Content>
-	</Tabs.Root>
+	<Tabs
+		tabs={tabs.map((x) => ({ id: x, label: t(`notifications.tab.${x}`) }))}
+		active={tab}
+		param="tab"
+		class="mb-6"
+	/>
+	{#if tab === 'channels'}<ChannelsTab {slug} {channels} {canWrite} />
+	{:else if tab === 'rules'}<RulesTab {slug} {channels} {canWrite} />
+	{:else}<HistoryTab {slug} {channels} />{/if}
 </div>

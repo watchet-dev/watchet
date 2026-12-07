@@ -1,10 +1,10 @@
 <script lang="ts">
 	import type { Delivery, DeliveryState } from '#lib/api/types/notifications.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import Badge from '../overview/Badge.svelte';
-	import { ago, stamp } from '../overview/format.js';
-	import type { Tone } from '../overview/tone.js';
-	import { tdCls } from './ui.js';
+	import Badge from '#lib/components/common/StatusBadge.svelte';
+	import { formatStamp, recentTime } from '#lib/utils/time.js';
+	import type { Tone } from '#lib/components/common/styles.js';
+	import * as Table from '#lib/components/ui/table/index.js';
 
 	type Props = { delivery: Delivery; channel: string | undefined; now: number };
 	let { delivery: d, channel, now }: Props = $props();
@@ -17,23 +17,23 @@
 	};
 </script>
 
-<tr class="border-t border-border-subtle hover:bg-fill-hover">
-	<td class="{tdCls} whitespace-nowrap text-text-secondary" title={stamp(d.created)}>
-		{ago(d.created, now)}
-	</td>
-	<td class={tdCls}><Badge tone="neutral">{t(`notifications.event.${d.event}`)}</Badge></td>
-	<td class={tdCls}>
+<Table.Row>
+	<Table.Cell class="whitespace-nowrap text-text-secondary" title={formatStamp(d.created)}>
+		{recentTime(d.created, now)}
+	</Table.Cell>
+	<Table.Cell><Badge dot={false} tone="neutral">{t(`notifications.event.${d.event}`)}</Badge></Table.Cell>
+	<Table.Cell>
 		<p class="font-medium">{d.title}</p>
 		{#if d.error}<p class="text-xs text-text-tertiary">{d.error}</p>{/if}
-	</td>
-	<td class="{tdCls} text-text-secondary">{channel ?? '—'}</td>
-	<td class={tdCls}>
-		<Badge tone={tones[d.state] ?? 'neutral'} dot>{t(`notifications.state.${d.state}`)}</Badge>
+	</Table.Cell>
+	<Table.Cell class="text-text-secondary">{channel ?? '—'}</Table.Cell>
+	<Table.Cell>
+		<Badge tone={tones[d.state] ?? 'neutral'}>{t(`notifications.state.${d.state}`)}</Badge>
 		{#if d.state === 'pending' && d.next_attempt_ms}
-			<p class="mt-0.5 text-xs text-text-tertiary" title={stamp(d.next_attempt_ms)}>
+			<p class="mt-0.5 text-xs text-text-tertiary" title={formatStamp(d.next_attempt_ms)}>
 				{t('notifications.state.retry', { n: d.attempts })}
 			</p>
 		{/if}
-	</td>
-	<td class="{tdCls} text-right text-text-secondary tabular-nums">{d.attempts}</td>
-</tr>
+	</Table.Cell>
+	<Table.Cell class="text-right text-text-secondary tabular-nums">{d.attempts}</Table.Cell>
+</Table.Row>

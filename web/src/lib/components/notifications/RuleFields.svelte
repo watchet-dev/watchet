@@ -2,12 +2,14 @@
 	// Shared fields of a rule: name, threshold, duration, repeat, channels, enabled.
 	import type { Channel } from '#lib/api/types/notifications.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import { duration } from '../overview/format.js';
-	import Field from './Field.svelte';
+	import { formatDurationShort } from '#lib/utils/format.js';
+	import Field from '#lib/components/common/Field.svelte';
 	import { thresholdUnit } from './kinds.js';
 	import { repeatOptions, type RuleDraft, type RuleErrors } from './rule.js';
-	import Toggle from './Toggle.svelte';
-	import { inputCls, selectCls } from './ui.js';
+	import { Switch } from '#lib/components/ui/switch/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
+	import NativeSelect from '#lib/components/common/NativeSelect.svelte';
 
 	type Props = {
 		draft: RuleDraft;
@@ -26,11 +28,11 @@
 
 <div class="space-y-4">
 	<Field id="r-name" label={t('notifications.field.name')} error={errors.name}>
-		<input
+		<Input
 			id="r-name"
-			class={inputCls}
+			
 			bind:value={draft.name}
-			maxlength="100"
+			maxlength={100}
 			aria-invalid={!!errors.name}
 		/>
 	</Field>
@@ -41,11 +43,11 @@
 				label={t('notifications.field.threshold', { unit: thresholdUnit(kind) })}
 				error={errors.threshold}
 			>
-				<input
+				<Input
 					id="r-threshold"
 					type="number"
 					step="any"
-					class={inputCls}
+					
 					bind:value={draft.threshold}
 					aria-invalid={!!errors.threshold}
 				/>
@@ -57,23 +59,26 @@
 			help={t('notifications.field.duration_help')}
 			error={errors.duration_s}
 		>
-			<input
+			<Input
 				id="r-duration"
 				type="number"
 				min="0"
 				max="1440"
 				step="any"
-				class={inputCls}
+				
 				bind:value={draft.duration_min}
 				aria-invalid={!!errors.duration_s}
 			/>
 		</Field>
 		<Field id="r-repeat" label={t('notifications.field.repeat')} error={errors.repeat_s}>
-			<select id="r-repeat" class={selectCls} bind:value={draft.repeat_s}>
-				{#each repeatOptions as s (s)}
-					<option value={s}>{s ? duration(s * 1000) : t('notifications.rule.repeat_off')}</option>
-				{/each}
-			</select>
+			<NativeSelect
+				id="r-repeat"
+				bind:value={() => String(draft.repeat_s), (v: string) => (draft.repeat_s = Number(v))}
+				options={repeatOptions.map((s) => ({
+					value: String(s),
+					label: s ? formatDurationShort(s * 1000) : t('notifications.rule.repeat_off')
+				}))}
+			/>
 		</Field>
 	</div>
 	<fieldset>
@@ -84,11 +89,9 @@
 			<div class="flex flex-wrap gap-x-5 gap-y-2">
 				{#each channels as c (c.id)}
 					<label class="flex items-center gap-2 text-[13px]">
-						<input
-							type="checkbox"
-							class="size-4 accent-brand-blue"
+						<Checkbox
 							checked={draft.channel_ids.includes(c.id)}
-							onchange={(e) => toggleChannel(c.id, e.currentTarget.checked)}
+							onCheckedChange={(v) => toggleChannel(c.id, v)}
 						/>
 						{c.name}
 					</label>
@@ -100,9 +103,9 @@
 		</p>
 	</fieldset>
 	<label class="flex items-center gap-2.5 text-[13px]">
-		<Toggle
+		<Switch
 			bind:checked={draft.enabled}
-			label={t('notifications.field.enabled')}
+			aria-label={t('notifications.field.enabled')}
 			disabled={mandatory}
 		/>
 		{t('notifications.field.enabled')}

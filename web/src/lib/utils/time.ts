@@ -97,3 +97,8 @@ export function goTime(s: string): number | null {
 export function daysLeft(ms: number, now = Date.now()): number {
 	return Math.max(0, Math.ceil((ms - now) / 86_400_000));
 }
+
+/** Relative within the last day ("3 min. ago"), then the day ("Dec 6"): activity lists. */
+export function recentTime(ms: number, now = Date.now()): string {
+	return now - ms < 86_400_000 ? timeAgo(ms, now, 'short') : formatDay(ms);
+}

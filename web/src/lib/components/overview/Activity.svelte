@@ -7,7 +7,7 @@
 	import { t, tn } from '#lib/i18n/index.svelte.js';
 	import { cn } from '#lib/utils.js';
 	import ActivityRow from './ActivityRow.svelte';
-	import { num } from './format.js';
+	import { formatNumber } from '#lib/utils/format.js';
 	import { daySum } from './summary.js';
 
 	type Props = { summary: Summary; channels: Map<string, string>; slug: string; now: number };
@@ -17,22 +17,22 @@
 	const cells = $derived.by(() => {
 		const out: { value: string; label: string; bad: boolean }[] = [
 			{
-				value: num(summary.problems.length),
+				value: formatNumber(summary.problems.length),
 				label: t('overview.day.open'),
 				bad: summary.problems.length > 0
 			},
-			{ value: num(day.sent) + (day.capped ? '+' : ''), label: t('overview.day.sent'), bad: false },
-			{ value: num(day.failed), label: t('overview.day.failed'), bad: day.failed > 0 }
+			{ value: formatNumber(day.sent) + (day.capped ? '+' : ''), label: t('overview.day.sent'), bad: false },
+			{ value: formatNumber(day.failed), label: t('overview.day.failed'), bad: day.failed > 0 }
 		];
 		const b = summary.backups;
 		const e = summary.errors;
 		if (b?.jobs)
 			out.push({
-				value: t('overview.day.of', { n: num(b.ok), total: num(b.jobs) }),
+				value: t('overview.day.of', { n: formatNumber(b.ok), total: formatNumber(b.jobs) }),
 				label: t('overview.day.backups'),
 				bad: b.failed + b.missed > 0
 			});
-		else if (e) out.push({ value: num(e.new_24h), label: t('overview.day.errors'), bad: false });
+		else if (e) out.push({ value: formatNumber(e.new_24h), label: t('overview.day.errors'), bad: false });
 		return out;
 	});
 </script>

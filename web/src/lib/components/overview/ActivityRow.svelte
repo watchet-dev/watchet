@@ -9,8 +9,8 @@
 	import type { Delivery, DeliveryEvent } from '#lib/api/types/notifications.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { cn } from '#lib/utils.js';
-	import { clock, stamp } from './format.js';
-	import { toneTile, type Tone } from './tone.js';
+	import { formatStamp, formatTime } from '#lib/utils/time.js';
+	import { toneTile, type Tone } from '#lib/components/common/styles.js';
 
 	type Props = { delivery: Delivery; channel: string | undefined };
 	let { delivery: d, channel }: Props = $props();
@@ -32,10 +32,10 @@
 </script>
 
 <li class="flex items-start gap-4 border-t border-border-subtle px-6 py-3">
-	<time class="mt-0.5 w-11 font-mono text-[13px] text-text-tertiary" title={stamp(d.created)}>
-		{clock(d.created)}
+	<time class="mt-0.5 w-11 font-mono text-[13px] text-text-tertiary" title={formatStamp(d.created)}>
+		{formatTime(d.created)}
 	</time>
-	<div class={cn('flex size-7 shrink-0 items-center justify-center rounded-md', toneTile[tone])}>
+	<div class={cn('flex size-7 shrink-0 items-center justify-center rounded-md', toneTile(tone))}>
 		<Icon class="size-3.5" />
 	</div>
 	<div class="min-w-0 flex-1">

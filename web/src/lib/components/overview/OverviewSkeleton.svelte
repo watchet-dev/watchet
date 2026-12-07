@@ -1,5 +1,5 @@
 <script lang="ts">
-	import Skeleton from './Skeleton.svelte';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 </script>
 
 <div class="grid grid-cols-[minmax(0,1fr)_340px] gap-6">
