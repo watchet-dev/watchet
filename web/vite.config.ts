@@ -1,12 +1,23 @@
 import tailwindcss from '@tailwindcss/vite';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
-import { defineConfig } from 'vite';
+import { defineConfig, type ProxyOptions } from 'vite';
 
 // The dev server proxies the API to a running hub. The hub answers 421 to a Host it does not
-// know (S0-HTTP-11), so the proxy sends the hub's public host. Defaults fit a dev hub on this machine.
+// know (S0-HTTP-11), so the proxy sends the hub's public host. Over plain http on a LAN or Tailscale
+// address the browser sends no Sec-Fetch-Site, so the hub's cross-origin check compares Origin with
+// Host and answers 403; the proxy rewrites Origin to the hub's host as well. Defaults fit a dev hub
+// on this machine.
 const hub = process.env.WATCHET_DEV_HUB ?? 'http://127.0.0.1:9091';
 const hubHost = process.env.WATCHET_DEV_HUB_HOST ?? 'localhost:9091';
+const toHub: ProxyOptions = {
+	target: hub,
+	headers: { host: hubHost },
+	configure: (proxy) =>
+		proxy.on('proxyReq', (req) => {
+			if (req.getHeader('origin')) req.setHeader('origin', `http://${hubHost}`);
+		})
+};
 
 export default defineConfig({
 	plugins: [
@@ -26,8 +37,8 @@ export default defineConfig({
 		// The dev hub's host name; IPs and localhost pass Vite's host check by themselves.
 		allowedHosts: ['localhost'],
 		proxy: {
-			'/api': { target: hub, headers: { host: hubHost } },
-			'/dl': { target: hub, headers: { host: hubHost } }
+			'/api': toHub,
+			'/dl': toHub
 		}
 	}
 });
