@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 
+	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 )
 
@@ -154,5 +155,31 @@ func storeError(err error) error {
 	if errors.Is(err, sql.ErrNoRows) {
 		return db.ErrNotFound
 	}
+	return err
+}
+
+func repoForAgent(ctx context.Context, q db.Querier, workspaceID, serverID string) (repoStorage, error) {
+	var out repoStorage
+	err := q.QueryRowContext(ctx, `
+SELECT id, initialized_ms, archived_ms IS NOT NULL FROM backup_repos WHERE workspace_id=? AND server_id=?`,
+		workspaceID, serverID).Scan(&out.id, &out.initializedMS, &out.archived)
+	return out, storeError(err)
+}
+
+func createRepo(ctx context.Context, tx *db.Tx, c clock.Clock, workspaceID, serverID string) error {
+	now := tx.Now().UnixMilli()
+	_, err := tx.ExecContext(ctx, `
+INSERT INTO backup_repos(id, workspace_id, server_id, server_name, location, created_ms, updated)
+SELECT ?, workspace_id, id, name, 'restic/' || id, ?, ? FROM servers
+WHERE workspace_id=? AND id=?
+ON CONFLICT (server_id) DO NOTHING`, db.NewID(c), now, now, workspaceID, serverID)
+	return err
+}
+
+func markRepoInitialized(ctx context.Context, tx *db.Tx, workspaceID, repoID string, receivedMS int64) error {
+	_, err := tx.ExecContext(ctx, `
+UPDATE backup_repos SET initialized_ms=?, updated=?
+WHERE workspace_id=? AND id=? AND initialized_ms IS NULL AND archived_ms IS NULL`,
+		receivedMS, tx.Now().UnixMilli(), workspaceID, repoID)
 	return err
 }

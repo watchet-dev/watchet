@@ -503,6 +503,9 @@ func (r *Router) render(w http.ResponseWriter, req *http.Request, err error) {
 }
 
 func writeError(w http.ResponseWriter, id string, e *Error) {
+	if e.Status == http.StatusUnauthorized && e.Authenticate != "" {
+		w.Header().Set("WWW-Authenticate", e.Authenticate)
+	}
 	if e.Status == http.StatusMisdirectedRequest {
 		w.WriteHeader(e.Status)
 		return

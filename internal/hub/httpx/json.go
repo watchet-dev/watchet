@@ -26,6 +26,7 @@ type Error struct {
 	Code, Message string
 	Fields        FieldErrors
 	RetryAfter    time.Duration
+	Authenticate  string
 	AgentTimeout  *AgentTimeoutDetails
 }
 
