@@ -3,11 +3,11 @@
 	import { goto } from '$app/navigation';
 	import { api, ws } from '#lib/api/http.js';
 	import type { Enrollment, Server } from '#lib/api/types/servers.js';
+	import ConfirmPassword from '#lib/components/common/ConfirmPassword.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import ConfirmDialog from './ConfirmDialog.svelte';
 	import InstallCommand from './InstallCommand.svelte';
-	import Modal from './Modal.svelte';
-	import { btn } from './ui.js';
 
 	type Props = {
 		slug: string;
@@ -43,29 +43,35 @@
 	}
 </script>
 
-<ConfirmDialog
+<ConfirmPassword
 	bind:open={() => isOpen('rotate'), close('rotate')}
 	title={t('servers.rotate.title', { name: server.name })}
-	text={t('servers.rotate.text')}
 	action="server.rotate_token"
 	target={server.id}
-	cta={t('servers.rotate.submit')}
+	confirmLabel={t('servers.rotate.submit')}
 	onconfirm={handleRotate}
-/>
-<ConfirmDialog
+>
+	{t('servers.rotate.text')}
+</ConfirmPassword>
+<ConfirmPassword
 	bind:open={() => isOpen('delete'), close('delete')}
 	title={t('servers.delete.title', { name: server.name })}
-	text={t('servers.delete.text')}
 	action="server.delete"
 	target={server.id}
-	cta={t('servers.delete.submit')}
+	confirmLabel={t('servers.delete.submit')}
+	danger
 	onconfirm={handleDelete}
-/>
-<Modal bind:open={showCmd} title={t('servers.rotate.done')} width={640}>
-	{#if enrollment}
-		<InstallCommand {enrollment} docker={server.docker_enabled} {slug} serverId={server.id} />
-		<div class="mt-6 flex justify-end">
-			<button class={btn.primary} onclick={() => (showCmd = false)}>{t('servers.close')}</button>
-		</div>
-	{/if}
-</Modal>
+>
+	{t('servers.delete.text')}
+</ConfirmPassword>
+<Dialog.Root bind:open={showCmd}>
+	<Dialog.Content class="sm:max-w-[640px]">
+		<Dialog.Header><Dialog.Title>{t('servers.rotate.done')}</Dialog.Title></Dialog.Header>
+		{#if enrollment}
+			<InstallCommand {enrollment} docker={server.docker_enabled} {slug} serverId={server.id} />
+			<Dialog.Footer>
+				<Button onclick={() => (showCmd = false)}>{t('servers.close')}</Button>
+			</Dialog.Footer>
+		{/if}
+	</Dialog.Content>
+</Dialog.Root>

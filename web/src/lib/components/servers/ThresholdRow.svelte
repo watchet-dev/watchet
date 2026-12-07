@@ -4,10 +4,13 @@
 	import { api, ws } from '#lib/api/http.js';
 	import type { AlertRule, ServerAlertKind } from '#lib/api/types/servers.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import Badge from './Badge.svelte';
-	import ErrorCallout from './ErrorCallout.svelte';
+	import ErrorState from '#lib/components/common/ErrorState.svelte';
+	import StatusBadge from '#lib/components/common/StatusBadge.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
 	import { KIND_DEFAULTS, type Effective } from './metrics.js';
-	import { btn, input } from './ui.js';
 
 	type Props = {
 		kind: ServerAlertKind;
@@ -25,6 +28,7 @@
 	let busy = $state(false);
 	let error = $state<unknown>(null);
 
+	const uid = $props.id();
 	const hasValue = $derived(kind !== 'server_offline' && kind !== 'container_down');
 	const hasDuration = $derived(kind !== 'server_offline');
 	const dirty = $derived(
@@ -66,23 +70,21 @@
 	<div class="min-w-0">
 		<div class="flex items-center gap-2">
 			<span class="text-[13px] font-semibold">{t(`servers.kind.${kind}`)}</span>
-			{#if eff.override}<Badge tone="info">{t('servers.thr.custom')}</Badge>{/if}
+			{#if eff.override}<StatusBadge tone="info" dot={false}>
+					{t('servers.thr.custom')}
+				</StatusBadge>{/if}
 		</div>
 		<div class="text-xs text-text-tertiary">{t(`servers.kind_hint.${kind}`)}</div>
 	</div>
-	<label class="flex items-center gap-2 text-[13px] text-text-secondary">
-		<input
-			type="checkbox"
-			class="accent-brand-blue"
-			bind:checked={enabled}
-			disabled={base.mandatory}
-		/>{t('servers.thr.on')}
-	</label>
+	<div class="flex items-center gap-2">
+		<Checkbox id="{uid}-on" bind:checked={enabled} disabled={base.mandatory} />
+		<Label for="{uid}-on" class="font-normal text-text-secondary">{t('servers.thr.on')}</Label>
+	</div>
 	{#if hasValue}
-		<label class="relative block">
-			<input
+		<div class="relative">
+			<Input
 				type="number"
-				class="{input} pr-14 tabular-nums"
+				class="pr-14 tabular-nums"
 				min="0"
 				step="any"
 				bind:value={threshold}
@@ -91,13 +93,13 @@
 			<span class="absolute top-1.5 right-2.5 text-xs text-text-tertiary">
 				{kind === 'load' ? t('servers.thr.per_core') : '%'}
 			</span>
-		</label>
+		</div>
 	{:else}<span></span>{/if}
 	{#if hasDuration}
-		<label class="relative block">
-			<input
+		<div class="relative">
+			<Input
 				type="number"
-				class="{input} pr-8 tabular-nums"
+				class="pr-8 tabular-nums"
 				min="0"
 				step="1"
 				bind:value={durationS}
@@ -106,17 +108,17 @@
 			<span class="absolute top-1.5 right-2.5 text-xs text-text-tertiary">
 				{t('servers.unit.s', { n: '' })}
 			</span>
-		</label>
+		</div>
 	{:else}<span></span>{/if}
 	<div class="flex justify-end gap-2">
 		{#if eff.override}
-			<button class={btn.ghost} disabled={busy} onclick={handleReset}>
+			<Button variant="ghost" disabled={busy} onclick={handleReset}>
 				{t('servers.thr.reset')}
-			</button>
+			</Button>
 		{/if}
-		<button class={btn.secondary} disabled={busy || !dirty} onclick={handleSave}>
+		<Button variant="outline" disabled={busy || !dirty} onclick={handleSave}>
 			{t('common.save')}
-		</button>
+		</Button>
 	</div>
-	{#if error}<div class="col-span-5"><ErrorCallout {error} /></div>{/if}
+	{#if error}<div class="col-span-5"><ErrorState {error} /></div>{/if}
 </div>

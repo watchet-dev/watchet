@@ -7,6 +7,7 @@
 	import { api, ws } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { Enrollment, Latest } from '#lib/api/types/servers.js';
+	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import CopyBlock from './CopyBlock.svelte';
 	import { clock } from './format.js';
@@ -29,15 +30,13 @@
 <div class="space-y-4">
 	<p class="text-[13px] text-text-secondary">{t('servers.install.run')}</p>
 	<CopyBlock value={cmd} />
-	<div
-		class="flex gap-2 rounded-lg border border-warning-edge bg-warning-tint px-3 py-2.5 text-[13px]"
-	>
-		<TriangleAlert class="mt-0.5 size-4 shrink-0 text-warning" />
-		<div>
+	<Alert.Root>
+		<TriangleAlert />
+		<Alert.Title>
 			{t('servers.install.once', { time: clock(enrollment.enroll_expires_ms) })}
-			{#if docker}<div class="mt-1 text-text-secondary">{t('servers.docker.warning')}</div>{/if}
-		</div>
-	</div>
+		</Alert.Title>
+		{#if docker}<Alert.Description>{t('servers.docker.warning')}</Alert.Description>{/if}
+	</Alert.Root>
 	<div class="flex items-center gap-2 text-[13px]">
 		{#if connected}
 			<CircleCheck class="size-4 text-success" />

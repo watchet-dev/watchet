@@ -6,7 +6,11 @@
 	import type { AlertRule, Latest, Server } from '#lib/api/types/servers.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
-	import ErrorCallout from './ErrorCallout.svelte';
+	import EmptyState from '#lib/components/common/EmptyState.svelte';
+	import ErrorState from '#lib/components/common/ErrorState.svelte';
+	import * as Alert from '#lib/components/ui/alert/index.js';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import InstallCard from './InstallCard.svelte';
 	import ServerActions from './ServerActions.svelte';
 	import ServerHeader from './ServerHeader.svelte';
@@ -27,7 +31,6 @@
 		type Range,
 		type Tab
 	} from './metrics.js';
-	import { card } from './ui.js';
 
 	type Props = { slug: string; id: string };
 	let { slug, id }: Props = $props();
@@ -73,14 +76,12 @@
 <div class="mx-auto max-w-[1440px] space-y-6">
 	{#if !server.data}
 		{#if notFound}
-			<div class="{card} px-5 py-12 text-center text-[13px] text-text-secondary">
-				{t('servers.not_found')}
-			</div>
+			<Card.Root><EmptyState title={t('servers.not_found')} /></Card.Root>
 		{:else if server.error}
-			<ErrorCallout error={server.error} onretry={server.refresh} />
+			<ErrorState error={server.error} onretry={server.refresh} />
 		{:else}
-			<div class="h-16 w-96 animate-pulse rounded-lg bg-fill-hover"></div>
-			<div class="h-[102px] animate-pulse rounded-xl bg-fill-hover"></div>
+			<Skeleton class="h-16 w-96" />
+			<Skeleton class="h-[102px] rounded-xl" />
 		{/if}
 	{:else}
 		{@const srv = server.data}
@@ -95,27 +96,25 @@
 			/>
 		</div>
 		{#if latest.data?.status === 'offline'}
-			<div
-				role="status"
-				class="rounded-lg border border-danger-edge bg-danger-tint px-4 py-2.5 text-[13px]"
-			>
-				{#if lastSample}
-					<span title={stamp(lastSample)}>
-						{t('servers.no_data_since', { time: clock(lastSample) })}
-					</span>
-				{:else}{t('servers.status.offline')}{/if}
-				<span class="text-text-secondary">
-					· {t('servers.offline_hint', { s: srv.offline_after_s })}
-				</span>
-			</div>
+			<Alert.Root variant="destructive" role="status">
+				<Alert.Title>
+					{#if lastSample}
+						<span title={stamp(lastSample)}>
+							{t('servers.no_data_since', { time: clock(lastSample) })}
+						</span>
+					{:else}{t('servers.status.offline')}{/if}
+				</Alert.Title>
+				<Alert.Description>
+					{t('servers.offline_hint', { s: srv.offline_after_s })}
+				</Alert.Description>
+			</Alert.Root>
 		{/if}
 		{#if neverConnected}
 			<InstallCard server={srv} {canWrite} onrotate={() => (action = 'rotate')} />
 		{/if}
-		{#if latest.error && !latest.data}<ErrorCallout
-				error={latest.error}
-				onretry={latest.refresh}
-			/>{/if}
+		{#if latest.error && !latest.data}
+			<ErrorState error={latest.error} onretry={latest.refresh} />
+		{/if}
 		{#if latest.data}<ServerStats latest={latest.data} server={srv} {eff} />{/if}
 
 		<ServerTabs bind:tab bind:range server={srv} latest={latest.data} {canWrite} />
@@ -123,21 +122,25 @@
 		{#if tab === 'overview'}
 			<ServerOverview {slug} server={srv} latest={latest.data} {range} {eff} />
 		{:else if tab === 'containers'}
-			<div class="{card} px-5 py-2">
-				<ContainersTable
-					docker={latest.data?.docker ?? null}
-					containers={latest.data?.containers ?? []}
-				/>
-			</div>
+			<Card.Root class="py-2">
+				<Card.Content>
+					<ContainersTable
+						docker={latest.data?.docker ?? null}
+						containers={latest.data?.containers ?? []}
+					/>
+				</Card.Content>
+			</Card.Root>
 		{:else if tab === 'disks'}
-			<div class="{card} max-w-[720px] px-5 py-5">
-				<DiskList {slug} {id} disks={latest.data?.disks ?? []} limit={limit(eff, 'disk')} />
-			</div>
+			<Card.Root class="max-w-[720px]">
+				<Card.Content>
+					<DiskList {slug} {id} disks={latest.data?.disks ?? []} limit={limit(eff, 'disk')} />
+				</Card.Content>
+			</Card.Root>
 		{:else if tab === 'incidents'}
 			<IncidentList {slug} {id} />
 		{:else if tab === 'thresholds'}
 			{#if rules.error && !rules.data}
-				<ErrorCallout error={rules.error} onretry={rules.refresh} />
+				<ErrorState error={rules.error} onretry={rules.refresh} />
 			{:else if rules.data}
 				<ThresholdsPanel {slug} server={srv} rules={rules.data} onchange={rules.refresh} />
 			{/if}

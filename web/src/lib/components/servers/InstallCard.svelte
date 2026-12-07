@@ -3,9 +3,10 @@
 	// the card offers "New install command", which is rotate-token.
 	import KeyRound from '@lucide/svelte/icons/key-round';
 	import type { Server } from '#lib/api/types/servers.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Card from '#lib/components/ui/card/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { clock } from './format.js';
-	import { btn, card } from './ui.js';
 
 	type Props = { server: Server; canWrite: boolean; onrotate: () => void };
 	let { server, canWrite, onrotate }: Props = $props();
@@ -16,18 +17,20 @@
 	);
 </script>
 
-<div class="{card} flex items-center gap-4 px-5 py-4">
-	<div class="flex-1">
-		<div class="text-[15px] font-semibold">{t('servers.install.title')}</div>
-		<p class="mt-0.5 text-[13px] text-text-secondary">
+<Card.Root>
+	<Card.Header>
+		<Card.Title>{t('servers.install.title')}</Card.Title>
+		<Card.Description>
 			{pending && server.enroll_expires_ms
 				? t('servers.install.pending', { time: clock(server.enroll_expires_ms) })
 				: t('servers.install.expired')}
-		</p>
-	</div>
-	{#if canWrite}
-		<button class={btn.secondary} onclick={onrotate}>
-			<KeyRound class="size-4" />{t('servers.install.new')}
-		</button>
-	{/if}
-</div>
+		</Card.Description>
+		{#if canWrite}
+			<Card.Action>
+				<Button variant="outline" onclick={onrotate}>
+					<KeyRound />{t('servers.install.new')}
+				</Button>
+			</Card.Action>
+		{/if}
+	</Card.Header>
+</Card.Root>

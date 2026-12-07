@@ -1,6 +1,6 @@
 <script lang="ts">
+	import StatCard from '#lib/components/common/StatCard.svelte';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import StatTile from './StatTile.svelte';
 	import { num } from './format.js';
 	import type { Summary } from './metrics.js';
 
@@ -11,13 +11,13 @@
 </script>
 
 <div class="grid grid-cols-4 gap-4">
-	<StatTile
+	<StatCard
 		label={t('servers.tile.healthy')}
-		value={String(healthy)}
+		value={healthy}
 		unit={t('servers.tile.of', { n: s.total })}
-		tone={s.offline ? 'danger' : healthy === s.total && s.total > 0 ? 'success' : 'default'}
+		tone={s.offline ? 'danger' : healthy === s.total && s.total > 0 ? 'ok' : undefined}
 	>
-		{#snippet sub()}
+		<div class="truncate text-xs text-text-muted">
 			{#if s.offline || s.pending}
 				<span class={s.offline ? 'text-danger' : ''}>
 					{[
@@ -30,34 +30,28 @@
 			{:else}
 				{t('servers.tile.all_reporting')}
 			{/if}
-		{/snippet}
-	</StatTile>
-	<StatTile
+		</div>
+	</StatCard>
+	<StatCard
 		label={t('servers.tile.avg_cpu')}
 		value={num(s.avgCpu)}
-		unit={s.avgCpu == null ? '' : '%'}
-	>
-		{#snippet sub()}{t('servers.tile.now')}{/snippet}
-	</StatTile>
-	<StatTile
+		unit={s.avgCpu == null ? undefined : '%'}
+		note={t('servers.tile.now')}
+	/>
+	<StatCard
 		label={t('servers.tile.fullest_disk')}
 		value={num(s.fullest?.pct)}
-		unit={s.fullest ? '%' : ''}
-		tone={diskWarn ? 'warning' : 'default'}
-	>
-		{#snippet sub()}{s.fullest?.name ?? '—'}{/snippet}
-	</StatTile>
-	<StatTile
-		label={t('servers.tile.agents')}
-		value={String(s.current)}
-		unit={t('servers.tile.current')}
-	>
-		{#snippet sub()}
+		unit={s.fullest ? '%' : undefined}
+		tone={diskWarn ? 'warning' : undefined}
+		note={s.fullest?.name ?? '—'}
+	/>
+	<StatCard label={t('servers.tile.agents')} value={s.current} unit={t('servers.tile.current')}>
+		<div class="truncate text-xs text-text-muted">
 			{#if s.outdated}
 				<span class="text-info">{t('servers.tile.n_outdated', { n: s.outdated })}</span>
 			{:else}
 				{t('servers.tile.none_outdated')}
 			{/if}
-		{/snippet}
-	</StatTile>
+		</div>
+	</StatCard>
 </div>

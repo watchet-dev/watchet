@@ -3,12 +3,14 @@
 	import { api, ws, type Page } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { Incident } from '#lib/api/types/servers.js';
+	import EmptyState from '#lib/components/common/EmptyState.svelte';
+	import ErrorState from '#lib/components/common/ErrorState.svelte';
+	import StatusBadge from '#lib/components/common/StatusBadge.svelte';
+	import StatusDot from '#lib/components/common/StatusDot.svelte';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import Badge from './Badge.svelte';
-	import ErrorCallout from './ErrorCallout.svelte';
-	import StatusDot from './StatusDot.svelte';
 	import { ago, duration, stamp } from './format.js';
-	import { card } from './ui.js';
 
 	type Props = { slug: string; id: string };
 	let { slug, id }: Props = $props();
@@ -26,47 +28,45 @@
 </script>
 
 {#if res.error && !res.data}
-	<ErrorCallout error={res.error} onretry={res.refresh} />
+	<ErrorState error={res.error} onretry={res.refresh} />
 {:else if !res.data}
-	<div class="h-40 animate-pulse rounded-xl bg-fill-hover"></div>
+	<Skeleton class="h-40 rounded-xl" />
 {:else if res.data.items.length === 0}
-	<div class="{card} px-5 py-10 text-center text-[13px] text-text-tertiary">
-		{t('servers.incidents.none')}
-	</div>
+	<Card.Root><EmptyState title={t('servers.incidents.none')} /></Card.Root>
 {:else}
-	<ul class="{card} divide-y divide-border-subtle">
-		{#each res.data.items as i (i.id)}
-			{@const open = i.state === 'open'}
-			<li class="flex items-start gap-3 px-5 py-3">
-				<span class="mt-2">
-					<StatusDot
-						tone={open ? (i.severity === 'critical' ? 'danger' : 'warning') : 'success'}
-						pulse={open}
-					/>
-				</span>
-				<div class="min-w-0 flex-1">
-					<div class="flex items-center gap-2">
-						<span class="text-[13px] font-semibold">{kindLabel(i.kind)}</span>
-						{#if i.detail_id}<span class="font-mono text-xs text-text-tertiary">
-								{i.detail_id}
-							</span>{/if}
-						{#if open}<Badge tone={i.severity === 'critical' ? 'danger' : 'warning'}>
-								{t('servers.incidents.open')}
-							</Badge>{/if}
+	<Card.Root class="gap-0 py-0">
+		<ul class="divide-y divide-border-subtle">
+			{#each res.data.items as i (i.id)}
+				{@const open = i.state === 'open'}
+				{@const tone = open ? (i.severity === 'critical' ? 'danger' : 'warning') : 'ok'}
+				<li class="flex items-start gap-3 px-5 py-3">
+					<span class="mt-2"><StatusDot {tone} pulse={open} /></span>
+					<div class="min-w-0 flex-1">
+						<div class="flex items-center gap-2">
+							<span class="text-[13px] font-semibold">{kindLabel(i.kind)}</span>
+							{#if i.detail_id}<span class="font-mono text-xs text-text-tertiary">
+									{i.detail_id}
+								</span>{/if}
+							{#if open}<StatusBadge tone={i.severity === 'critical' ? 'danger' : 'warning'}>
+									{t('servers.incidents.open')}
+								</StatusBadge>{/if}
+						</div>
+						{#if i.last_reason}<div class="text-[13px] text-text-secondary">
+								{i.last_reason}
+							</div>{/if}
 					</div>
-					{#if i.last_reason}<div class="text-[13px] text-text-secondary">{i.last_reason}</div>{/if}
-				</div>
-				<div class="text-right text-xs text-text-tertiary tabular-nums">
-					<div title={stamp(i.started_ms)}>{ago(i.started_ms)}</div>
-					<div>
-						{open
-							? t('servers.incidents.for', { d: duration((Date.now() - i.started_ms) / 1000) })
-							: t('servers.incidents.lasted', {
-									d: duration(((i.resolved_ms ?? i.started_ms) - i.started_ms) / 1000)
-								})}
+					<div class="text-right text-xs text-text-tertiary tabular-nums">
+						<div title={stamp(i.started_ms)}>{ago(i.started_ms)}</div>
+						<div>
+							{open
+								? t('servers.incidents.for', { d: duration((Date.now() - i.started_ms) / 1000) })
+								: t('servers.incidents.lasted', {
+										d: duration(((i.resolved_ms ?? i.started_ms) - i.started_ms) / 1000)
+									})}
+						</div>
 					</div>
-				</div>
-			</li>
-		{/each}
-	</ul>
+				</li>
+			{/each}
+		</ul>
+	</Card.Root>
 {/if}
