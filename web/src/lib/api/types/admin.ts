@@ -1,0 +1,75 @@
+// Hub admin area: settings, self-backups, system. Contracts: docs/spec/impl/stage-0/03-api.md
+// (routes 13-14, 38-40), 05-operations.md (S0-OBS-3); later stages add settings fields
+// (stage-1 and stage-1b 03-api.md, "Settings route 14 gains …").
+import type { Settings } from './core.js';
+
+export type { AdminUser, Workspace, WorkspaceStatus } from './core.js';
+
+/** GET/PATCH /settings with the fields later stages add; absent on a hub without that stage. */
+export type HubSettings = Settings & {
+	netcheck_targets?: string;
+	retention_notifications_d?: number;
+	agent_min_version?: string;
+	retention_commands_d?: number;
+};
+
+/** Writable subset for PATCH /settings (S0-SET-1). */
+export type SettingsPatch = Partial<
+	Omit<
+		HubSettings,
+		| 'public_url_locked'
+		| 'machine_url_locked'
+		| 'effective_public_url'
+		| 'effective_machine_url'
+		| 'updated'
+	>
+>;
+
+/** GET /self-backups item, POST /self-backups answer. */
+export type SelfBackup = { name: string; size: number; created: number };
+
+/** jobs.Status as the hub encodes it (no JSON tags: Go field names, RFC 3339 times). */
+export type JobStatus = {
+	Name: string;
+	Schedule: string;
+	LastErr: string;
+	Running: boolean;
+	NextRun: string;
+	LastStart: string;
+	LastFinish: string;
+	LastSuccess: string;
+	Runs: number;
+	Failures: number;
+	Skipped: number;
+};
+
+/** GET /system (S0-OBS-3). */
+export type SystemInfo = {
+	version: string;
+	commit: string;
+	build_date: string;
+	go_version: string;
+	sqlite_version: string;
+	started_ms: number;
+	uptime_s: number;
+	rss_bytes: number;
+	goroutines: number;
+	data_dir: string;
+	data_dir_bytes: number;
+	db_bytes: number;
+	wal_bytes: number;
+	disk_free_bytes: number;
+	disk_low: boolean;
+	config: { key: string; value: string; source: string }[];
+	url_locks: { public_url: boolean; machine_url: boolean };
+	keyring: { active_kid: string; kids: string[] };
+	jobs: JobStatus[];
+	writer: {
+		queue_normal: number;
+		queue_low: number;
+		commits: number;
+		rollbacks: number;
+		busy: number;
+		slow: number;
+	};
+};

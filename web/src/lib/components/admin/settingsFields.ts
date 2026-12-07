@@ -1,0 +1,101 @@
+// Field definitions of the admin settings sections (S0-SET-1, ranges from the settings DDL and
+// the later stages' 03-api.md). A field whose key is absent from the hub's answer belongs to a
+// stage this hub does not run yet and is hidden.
+import type { HubSettings } from '#lib/api/types/admin.js';
+
+export type FieldKey = Extract<keyof HubSettings, string>;
+export type FieldDef = {
+	key: FieldKey;
+	kind: 'number' | 'text';
+	unit?: 'h' | 'd';
+	min?: number;
+	max?: number;
+	mono?: boolean;
+	/** Empty is a valid value with a meaning (machine URL = public URL). */
+	optional?: boolean;
+};
+
+export const URL_FIELDS: FieldDef[] = [
+	{ key: 'public_url', kind: 'text', mono: true },
+	{ key: 'machine_url', kind: 'text', mono: true, optional: true }
+];
+
+export const RETENTION_FIELDS: FieldDef[] = [
+	{ key: 'retention_raw_h', kind: 'number', unit: 'h', min: 1, max: 720 },
+	{ key: 'retention_1m_d', kind: 'number', unit: 'd', min: 1, max: 90 },
+	{ key: 'retention_1h_d', kind: 'number', unit: 'd', min: 1, max: 3650 },
+	{ key: 'retention_checks_d', kind: 'number', unit: 'd', min: 1, max: 90 },
+	{ key: 'retention_checks_1h_d', kind: 'number', unit: 'd', min: 1, max: 3650 },
+	{ key: 'retention_incidents_d', kind: 'number', unit: 'd', min: 1, max: 3650 },
+	{ key: 'retention_notifications_d', kind: 'number', unit: 'd', min: 1, max: 3650 },
+	{ key: 'retention_commands_d', kind: 'number', unit: 'd', min: 1, max: 3650 },
+	{ key: 'retention_runs_d', kind: 'number', unit: 'd', min: 1, max: 3650 },
+	{ key: 'retention_audit_d', kind: 'number', unit: 'd', min: 365, max: 3650 }
+];
+
+export const THRESHOLD_FIELDS: FieldDef[] = [
+	{ key: 'ssl_warn_d', kind: 'number', unit: 'd', min: 1, max: 365 },
+	{ key: 'ssl_crit_d', kind: 'number', unit: 'd', min: 1, max: 365 },
+	{ key: 'domain_warn_d', kind: 'number', unit: 'd', min: 1, max: 365 },
+	{ key: 'domain_crit_d', kind: 'number', unit: 'd', min: 1, max: 365 }
+];
+
+export const AGENT_FIELDS: FieldDef[] = [
+	{ key: 'netcheck_targets', kind: 'text', mono: true },
+	{ key: 'agent_min_version', kind: 'text', mono: true, optional: true }
+];
+
+export const BACKUP_FIELDS: FieldDef[] = [
+	{ key: 'self_backup_cron', kind: 'text', mono: true },
+	{ key: 'self_backup_keep', kind: 'number', min: 1, max: 90 }
+];
+
+/** Pairs where the critical value must stay below the warning value. */
+const PAIRS: [FieldKey, FieldKey][] = [
+	['ssl_warn_d', 'ssl_crit_d'],
+	['domain_warn_d', 'domain_crit_d']
+];
+
+/** Input values; a number input binds numbers (or null when empty). */
+export type Draft = Record<string, string | number | null>;
+
+export function toDraft(s: HubSettings, defs: FieldDef[]): Draft {
+	const d: Draft = {};
+	for (const f of defs) if (s[f.key] !== undefined) d[f.key] = String(s[f.key]);
+	return d;
+}
+
+/**
+ * Validates the draft and returns the changed fields as the PATCH body, or field error codes
+ * ('required', 'out_of_range', 'crit_below_warn').
+ */
+export function diff(
+	s: HubSettings,
+	defs: FieldDef[],
+	draft: Draft
+): { body: Record<string, string | number>; errors: Record<string, string> } {
+	const body: Record<string, string | number> = {};
+	const errors: Record<string, string> = {};
+	const values: Record<string, string | number> = {};
+	for (const f of defs) {
+		if (!(f.key in draft)) continue;
+		const v = draft[f.key];
+		const raw = v == null ? '' : String(v).trim();
+		if (f.kind === 'number') {
+			const n = Number(raw);
+			if (raw === '') errors[f.key] = 'required';
+			else if (!Number.isInteger(n) || n < (f.min ?? -Infinity) || n > (f.max ?? Infinity))
+				errors[f.key] = 'out_of_range';
+			values[f.key] = n;
+		} else {
+			if (raw === '' && !f.optional) errors[f.key] = 'required';
+			values[f.key] = raw;
+		}
+		if (!errors[f.key] && values[f.key] !== s[f.key]) body[f.key] = values[f.key];
+	}
+	for (const [warn, crit] of PAIRS) {
+		if (!(warn in values) || !(crit in values) || errors[warn] || errors[crit]) continue;
+		if (Number(values[crit]) >= Number(values[warn])) errors[crit] = 'crit_below_warn';
+	}
+	return { body, errors };
+}
