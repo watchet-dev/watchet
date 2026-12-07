@@ -1,5 +1,6 @@
 <script lang="ts">
 	// Admin workspace list: status, counts, role, and the row actions for each status.
+	import { ws } from '#lib/api/http.js';
 	import type { Workspace } from '#lib/api/types/admin.js';
 	import { t, tn } from '#lib/i18n/index.svelte.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -43,7 +44,14 @@
 			{#each items as w (w.id)}
 				<Table.Row>
 					<Table.Cell>
-						<div class="font-medium text-text-primary">{w.name}</div>
+						{#if w.status === 'deleted'}
+							<div class="font-medium text-text-primary">{w.name}</div>
+						{:else}
+							<!-- A non-member admin lands on the "No access" card, which offers to add themselves. -->
+							<a href={ws(w.slug)} class="font-medium text-text-primary hover:underline">
+								{w.name}
+							</a>
+						{/if}
 						<div class="font-mono text-xs text-text-tertiary">{w.slug}</div>
 					</Table.Cell>
 					<Table.Cell>
