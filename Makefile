@@ -75,6 +75,7 @@ IMPLEMENTED := $(IMPLEMENTED),S5-SRC-1,S5-SRC-2,S5-SRC-3,S5-SCH-1,S5-SCH-2,S5-SC
 IMPLEMENTED := $(IMPLEMENTED),S5-ALR-4,S5-HK-1,S5-HK-2,S5-HK-3,S5-MAI-4,S5-POL-6,S5-TOK-4
 IMPLEMENTED := $(IMPLEMENTED),S5-API-1,S5-API-2,S5-API-3,S5-API-4,S5-API-5,S5-API-6,S5-API-7,S5-API-8,S5-API-10,S5-VAL-1,S5-VAL-2,S5-TOK-1,S5-MAT-1,S5-DSH-1,S5-OBS-1,S5-WIRE-1,S5-WIRE-2,S5-WIRE-3,S5-ALR-3,S5-DB-5
 IMPLEMENTED := $(IMPLEMENTED),S5-INS-1,S5-INS-2,S5-INS-3,S5-INS-4
+IMPLEMENTED := $(IMPLEMENTED),S5-A1,S5-A2,S5-A4,S5-A6,S5-PWD-5,S5-3,S5-5,S5-6
 PREFIX ?=
 VERIFYING ?= 0
 TAGGED_RESULTS = $(sort $(wildcard dist/test-*.json))
@@ -92,7 +93,7 @@ build:
 	mkdir -p dist
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet ./cmd/hub
 
-test: test-sites
+test: test-sites restic-bin
 	mkdir -p dist
 	@$(GO) test $(if $(filter-out 0,$(RACE)),-race) -shuffle=on -count=1 -coverpkg=./internal/... -coverprofile=dist/coverage.out -json ./... >dist/test.json || { cat dist/test.json; exit 1; }
 	@awk '/"Action":"(pass|fail)"/ && !/"Test":/ {print}' dist/test.json
@@ -120,6 +121,7 @@ run:
 
 verify: lint test
 	$(MAKE) test-storage test-hostproc acceptance-stage3 acceptance-stage4 VERIFYING=1
+	$(MAKE) acceptance-stage5 itest-backup VERIFYING=1
 	$(MAKE) itest VERIFYING=1
 	$(MAKE) memtest VERIFYING=1
 	$(MAKE) fuzz FUZZTIME=5s VERIFYING=1
@@ -201,12 +203,19 @@ $(RESTIC_BIN): $(RESTIC_PIN)
 	mv "$$tmp/restic" "$@"
 
 acceptance-stage5: export WATCHET_AGENT_RESTIC = $(abspath $(RESTIC_BIN))
+acceptance-stage5: export WATCHET_TEST_RESTIC = $(abspath $(RESTIC_BIN))
+acceptance-stage5: export TMPDIR = $(abspath dist)
 acceptance-stage5: test/acceptance/backups_test.go build-alerttest-hub build-agenttest-agent restic-bin
-	$(call tagged_test,itest,./test/acceptance,-run "^TestS5_.*(A2|A4|A6|A7)(_|$$)",stage5-itest)
+	$(call tagged_test,itest$(comma)stage5acceptance,./test/acceptance,-run "^TestS5_.*(A2|A4|A6|A7)(_|$$)",stage5-itest)
 
-itest-images itest-backup:
-	@echo "$@: not yet implemented" >&2
-	@exit 1
+.PHONY: acceptance-stage5 itest-images itest-backup
+itest-images:
+	docker build -t watchet-it-hostdb-debian:stage5 -f test/backup/hostdb/debian.Dockerfile test/backup/hostdb
+	docker build -t watchet-it-hostdb-ubuntu:stage5 -f test/backup/hostdb/ubuntu.Dockerfile test/backup/hostdb
+
+itest-backup: export WATCHET_TEST_RESTIC = $(abspath $(RESTIC_BIN))
+itest-backup: build-alerttest-hub build-agenttest-agent restic-bin
+	$(call tagged_test,dbtest,./test/backup/dbtest)
 
 test-agents: agents
 	$(call tagged_test,agents,./internal/hub/agentdist)
@@ -227,8 +236,15 @@ build-agenttest-hub: agents
 itest: build build-agent-hub build-failmigration build-alerttest-hub build-agenttest-agent build-agenttest-hub build-sitestest-hub
 	$(call tagged_test,itest,./test/acceptance,$(ITEST_FLAGS))
 
-memtest: build build-agent-hub build-agenttest-agent build-sitestest-hub
+memtest: export WATCHET_TEST_RESTIC = $(abspath $(RESTIC_BIN))
+memtest: build build-agent-hub build-agenttest-agent build-sitestest-hub restic-bin
 	$(call tagged_test,memtest,./tools/memtest,$(MEMTEST_FLAGS))
+
+.PHONY: memtest-backups
+memtest-backups: export WATCHET_MEMTEST_PROFILE = backups
+memtest-backups: export WATCHET_TEST_RESTIC = $(abspath $(RESTIC_BIN))
+memtest-backups: build build-agenttest-agent restic-bin
+	$(call tagged_test,memtest,./tools/memtest,-run '^TestS5_1_S5_9_BackupsProfile$$' -timeout 90m,backups-memtest)
 
 .PHONY: memtest-sites
 memtest-sites: build-sitestest-hub

@@ -433,7 +433,7 @@ func fixtureRestic(t *testing.T, f storageFixture) func(string, string, ...strin
 		cmd := exec.CommandContext(t.Context(), binary, append([]string{"--cacert", cert, "-o", "rest.connections=2", "--json"}, args...)...)
 		cmd.Env = []string{
 			"RESTIC_REPOSITORY=rest:" + f.url(), "RESTIC_REST_USERNAME=" + username,
-			"RESTIC_REST_PASSWORD=" + password, "RESTIC_PASSWORD=fixture-repository-password", "HOME=" + home,
+			"RESTIC_REST_PASSWORD=" + password, "RESTIC_PASSWORD=fixture-repository-password", "HOME=" + home, "TZ=UTC",
 		}
 		out, err := cmd.CombinedOutput()
 		if err != nil {

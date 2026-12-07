@@ -103,11 +103,12 @@ type alertHub struct {
 
 // alertingHub starts the alerttest binary with a fake Bot API, a workspace the admin develops in, no network
 // check targets (always online), and one default Telegram channel. It returns before any message is sent.
-func alertingHub(t *testing.T) alertHub {
+func alertingHub(t *testing.T, extraEnv ...string) alertHub {
 	t.Helper()
 	bot := newBotAPI(t)
 	h := hubtest.New(t, "watchet-alerttest")
 	h.Env = append(h.Env, "WATCHET_TELEGRAM_API_URL="+bot.server.URL)
+	h.Env = append(h.Env, extraEnv...)
 	h.StartReady(5 * time.Second)
 	admin := h.Client()
 	h.CreateAdmin(admin)

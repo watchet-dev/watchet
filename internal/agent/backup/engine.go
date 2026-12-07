@@ -126,6 +126,9 @@ func originPort(origin *url.URL, scheme string) string {
 }
 
 func (e *Engine) start(ctx context.Context, sender module.Sender) error {
+	if err := os.MkdirAll(e.tempDir(), 0o700); err != nil {
+		return err
+	}
 	if err := CleanTemp(e.tempDir()); err != nil {
 		return err
 	}
