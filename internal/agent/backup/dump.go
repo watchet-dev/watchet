@@ -1,0 +1,231 @@
+package backup
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+type DumpPlan struct {
+	Argv, Env []string
+	Temp      string
+	secrets   []string
+}
+
+func (p DumpPlan) Cleanup() {
+	if p.Temp != "" {
+		_ = os.Remove(p.Temp)
+	}
+}
+
+func (p DumpPlan) PrepareSQLite(ctx context.Context, search string, env []string, stderr io.Writer) error {
+	if code, err := runProcess(ctx, p.Argv, search, env, io.Discard, stderr, true); err != nil || code != 0 {
+		return fmt.Errorf("sqlite backup failed with code %d", code)
+	}
+	var output firstLine
+	check := []string{"sqlite3", p.Temp, "PRAGMA integrity_check"}
+	if code, err := runProcess(ctx, check, search, env, &output, stderr, true); err != nil || code != 0 {
+		return fmt.Errorf("sqlite integrity check failed with code %d", code)
+	}
+	if strings.TrimSpace(output.String()) != "ok" {
+		return errors.New("sqlite integrity check failed")
+	}
+	return nil
+}
+
+// CleanTemp clears abandoned files from the backup module's temp directory.
+func CleanTemp(dir string) error {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), "dump-") && !entry.IsDir() {
+			if err := os.Remove(filepath.Join(dir, entry.Name())); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+var (
+	pgPassEscaper = strings.NewReplacer(`\`, `\\`, `:`, `\:`)
+	pgConnEscaper = strings.NewReplacer(`\`, `\\`, `'`, `\'`)
+	mySQLEscaper  = strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`, "\r", `\r`, "\t", `\t`)
+)
+
+func PrepareDump(source Source, self, tempDir string) (DumpPlan, error) {
+	var plan DumpPlan
+	if source.Error != "" {
+		return plan, errors.New(source.Error)
+	}
+	var password string
+	if source.PasswordFile != "" {
+		value, err := os.ReadFile(source.PasswordFile)
+		if err != nil {
+			return plan, fmt.Errorf("cannot read database password: %w", err)
+		}
+		password = strings.TrimSuffix(strings.TrimSuffix(string(value), "\n"), "\r")
+		plan.secrets = []string{password}
+	}
+	var contents string
+	var err error
+	switch source.Type {
+	case "postgres":
+		base := []string{"pg_dump", "-Fc", "--no-owner"}
+		database := "dbname='" + pgConnEscaper.Replace(source.Database) + "'"
+		if source.Docker != "" {
+			plan.Argv = []string{self, "docker-exec"}
+			if source.PasswordFile != "" {
+				plan.Argv = append(plan.Argv, "--env", "PGPASSWORD")
+				plan.Env = []string{"PGPASSWORD=" + password}
+			}
+			plan.Argv = append(plan.Argv, source.Docker, "--")
+			plan.Argv = append(plan.Argv, append(base, "-U", source.User, "-d", database)...)
+			return plan, nil
+		}
+		host := source.Host
+		if host == "" {
+			host = source.Socket
+		}
+		port := strconv.Itoa(source.Port)
+		plan.Argv = append(base, "-h", host, "-p", port, "-U", source.User, "-d", database)
+		fields := []string{host, port, source.Database, source.User, password}
+		for i := range fields {
+			fields[i] = pgPassEscaper.Replace(fields[i])
+		}
+		contents = strings.Join(fields, ":") + "\n"
+		plan.Temp, err = createTemp(tempDir, contents)
+		plan.Env = []string{"PGPASSFILE=" + plan.Temp}
+	case "mysql":
+		options := []string{"--single-transaction", "--quick", "--no-tablespaces", "--routines", "--triggers", "--events", source.Database}
+		if source.Docker != "" {
+			plan.Argv = append([]string{self, "docker-exec", "--env", "MYSQL_PWD", source.Docker, "--", source.Tool, "--user=" + source.User}, options...)
+			plan.Env = []string{"MYSQL_PWD=" + password}
+			return plan, nil
+		}
+		contents = "[client]\n" + mysqlOption("user", source.User) + mysqlOption("password", password)
+		if source.Socket != "" {
+			contents += mysqlOption("socket", source.Socket)
+		} else {
+			contents += mysqlOption("host", source.Host) + mysqlOption("port", strconv.Itoa(source.Port))
+		}
+		plan.Temp, err = createTemp(tempDir, contents)
+		plan.Argv = append([]string{source.Tool, "--defaults-extra-file=" + plan.Temp}, options...)
+	case "sqlite":
+		plan.Temp, err = createTemp(tempDir, "")
+		plan.Argv = []string{"sqlite3", "-bail", source.Path, ".backup " + strconv.Quote(plan.Temp)}
+	default:
+		return DumpPlan{}, errors.New("unknown database source type")
+	}
+	if err != nil {
+		return DumpPlan{}, err
+	}
+	return plan, nil
+}
+
+func mysqlOption(key, value string) string { return key + `="` + mySQLEscaper.Replace(value) + "\"\n" }
+
+func createTemp(dir, data string) (string, error) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	file, err := os.CreateTemp(dir, "dump-")
+	if err != nil {
+		return "", err
+	}
+	_, writeErr := file.WriteString(data)
+	if err := errors.Join(writeErr, file.Close()); err != nil {
+		_ = os.Remove(file.Name())
+		return "", err
+	}
+	return file.Name(), nil
+}
+
+// DumpCheck copies a dump to stdout and returns a CLI exit code after checking framing.
+func DumpCheck(ctx context.Context, args []string, search string, out, errOut io.Writer) int {
+	if len(args) < 4 || args[0] != "--type" || !reportableType(args[1]) ||
+		(args[2] != "--" && (args[2] != "--file" || len(args) != 4)) {
+		fmt.Fprintln(errOut, "usage: watchet-agent dump-check --type postgres|mysql|sqlite (--file PATH | -- COMMAND)")
+		return 2
+	}
+	marks := &dumpMarks{out: out}
+	var err error
+	if args[2] == "--file" {
+		stream, openErr := os.Open(args[3])
+		if openErr != nil {
+			fmt.Fprintln(errOut, "cannot open dump stream")
+			return 2
+		}
+		_, err = io.CopyBuffer(marks, struct{ io.Reader }{stream}, make([]byte, 256<<10))
+		_ = stream.Close()
+	} else {
+		var code int
+		// Keep the dump tool in restic's process group so timeout signals reach it.
+		code, err = runProcess(ctx, args[3:], search, nil, marks, errOut, false)
+		if code != 0 {
+			fmt.Fprintf(errOut, "dump tool exited with code %d\n", code)
+			return 2
+		}
+	}
+	if err != nil {
+		fmt.Fprintln(errOut, "cannot copy dump stream")
+		return 2
+	}
+	if missing := marks.check(args[1]); missing != "" {
+		fmt.Fprintln(errOut, "framing check failed:", missing)
+		return 3
+	}
+	return 0
+}
+
+type dumpMarks struct {
+	out     io.Writer
+	head    [16]byte
+	tail    [4096]byte
+	headLen int
+	tailLen int
+}
+
+func (m *dumpMarks) Write(p []byte) (int, error) {
+	m.headLen += copy(m.head[m.headLen:], p)
+	if len(p) >= len(m.tail) {
+		m.tailLen = copy(m.tail[:], p[len(p)-len(m.tail):])
+	} else {
+		overflow := max(0, m.tailLen+len(p)-len(m.tail))
+		m.tailLen -= overflow
+		copy(m.tail[:], m.tail[overflow:overflow+m.tailLen])
+		m.tailLen += copy(m.tail[m.tailLen:], p)
+	}
+	return m.out.Write(p)
+}
+
+func (m *dumpMarks) check(typ string) string {
+	switch typ {
+	case "postgres":
+		if !bytes.HasPrefix(m.head[:m.headLen], []byte("PGDMP")) {
+			return "missing head"
+		}
+	case "sqlite":
+		if !bytes.HasPrefix(m.head[:m.headLen], []byte("SQLite format 3\x00")) {
+			return "missing head"
+		}
+	case "mysql":
+		tail := bytes.TrimRight(m.tail[:m.tailLen], " \t\r\n")
+		line := tail[bytes.LastIndexByte(tail, '\n')+1:]
+		if !bytes.HasPrefix(line, []byte("-- Dump completed")) {
+			return "missing trailer"
+		}
+	}
+	return ""
+}

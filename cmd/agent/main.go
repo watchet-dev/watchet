@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/watchet-dev/watchet/internal/agent/backup"
 	agentcmd "github.com/watchet-dev/watchet/internal/agent/cmd"
 	"github.com/watchet-dev/watchet/internal/agent/config"
 	"github.com/watchet-dev/watchet/internal/agent/conn"
@@ -117,9 +118,13 @@ func execute(ctx context.Context, args []string, out, errOut io.Writer) int {
 				}
 				return 0
 			}
+		case "dump-check":
+			return backup.DumpCheck(ctx, args[1:], os.Getenv("PATH"), out, errOut)
+		case "docker-exec":
+			return backup.DockerExec(ctx, args[1:], backupDocker(), os.Getenv, out, errOut)
 		}
 	}
-	fmt.Fprintln(errOut, "usage: watchet-agent run | enroll | uninstall | version")
+	fmt.Fprintln(errOut, "usage: watchet-agent run | enroll | uninstall | version | dump-check | docker-exec")
 	return 2
 }
 

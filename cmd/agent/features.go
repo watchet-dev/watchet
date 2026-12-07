@@ -17,6 +17,8 @@ import (
 
 func registerFeatures(*conn.Client, *agentcmd.Registry) error { return nil }
 
+func backupDocker() *docker.Client { return docker.New(nil, "", clock.Real(), nil) }
+
 func metricsSources(c clock.Clock) (metrics.Source, metrics.DockerSource) {
 	root := os.DirFS("/")
 	return metrics.NewCollector(root, c, nil, nil), docker.New(root, "", c, nil)

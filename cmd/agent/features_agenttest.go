@@ -48,6 +48,10 @@ func registerFeatures(client *conn.Client, registry *agentcmd.Registry) error {
 	return registry.Register("test.once", agentcmd.Spec{Recovery: agentcmd.Fail, Run: once})
 }
 
+func backupDocker() *docker.Client {
+	return docker.New(nil, os.Getenv("WATCHET_TEST_DOCKER_SOCKET"), clock.Real(), nil)
+}
+
 func once(ctx context.Context, raw json.RawMessage, _ func(any)) (any, error) {
 	var args struct{ File string }
 	if json.Unmarshal(raw, &args) != nil || args.File == "" {
