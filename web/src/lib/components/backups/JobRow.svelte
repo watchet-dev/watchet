@@ -83,9 +83,9 @@
 	</Table.Cell>
 	<Table.Cell class="text-right whitespace-nowrap">
 		{#if canWrite}
-			<Button variant="ghost" size="icon-sm"
-			
-			
+			<Button
+				variant="ghost"
+				size="icon-sm"
 				title={t('backups.run_now')}
 				aria-label={t('backups.run_now')}
 				disabled={actions.running || !!job.active_run_id || !job.source.present}
@@ -95,9 +95,9 @@
 						class="size-4"
 					/>{/if}
 			</Button>
-			<Button variant="ghost" size="icon-sm"
-			
-			
+			<Button
+				variant="ghost"
+				size="icon-sm"
 				title={t('common.edit')}
 				aria-label={t('common.edit')}
 				onclick={() => onEdit(job)}

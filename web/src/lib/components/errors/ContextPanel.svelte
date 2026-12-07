@@ -3,7 +3,7 @@
 	// the hub (spec 4.5).
 	import type { EventDetail } from '#lib/api/types/errors.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import { card } from './ui.js';
+	import { card } from '#lib/components/common/styles.js';
 
 	type Props = { detail: EventDetail };
 	let { detail }: Props = $props();

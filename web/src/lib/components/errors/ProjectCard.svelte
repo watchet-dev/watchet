@@ -2,17 +2,19 @@
 	// One error project on the Errors page: name, platform, open issues, stored events; menu with
 	// settings, DSN, rotate key and delete (the last two behind a password confirm).
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
-	import { DropdownMenu } from 'bits-ui';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { goto } from '$app/navigation';
 	import { api, ws } from '#lib/api/http.js';
 	import type { ProjectDetail } from '#lib/api/types/errors.js';
 	import { t, tn } from '#lib/i18n/index.svelte.js';
-	import Badge from './Badge.svelte';
-	import ConfirmPassword from './ConfirmPassword.svelte';
-	import { bytes, num } from './format.js';
-	import Modal from './Modal.svelte';
+	import Badge from '#lib/components/common/StatusBadge.svelte';
+	import ConfirmPassword from '#lib/components/common/ConfirmPassword.svelte';
+	import { formatBytes } from '#lib/utils/bytes.js';
+	import { formatNumber } from '#lib/utils/format.js';
+	import Modal from '#lib/components/common/Modal.svelte';
 	import SetupGuide from './SetupGuide.svelte';
-	import { btn, card, menu, menuItem } from './ui.js';
+	import { buttonVariants } from '#lib/components/ui/button/index.js';
+	import { card } from '#lib/components/common/styles.js';
 
 	type Props = { slug: string; project: ProjectDetail; canWrite: boolean; onchanged: () => void };
 	let { slug, project, canWrite, onchanged }: Props = $props();
@@ -46,32 +48,30 @@
 				{t(`errors.platform.${project.platform}`)}
 			</div>
 		</div>
-		{#if project.paused}<Badge tone="neutral">{t('errors.project.paused')}</Badge>{/if}
+		{#if project.paused}<Badge dot={false} tone="neutral">{t('errors.project.paused')}</Badge>{/if}
 		<DropdownMenu.Root>
-			<DropdownMenu.Trigger class={btn('ghost', 'sm', 'w-7 px-0')} aria-label={t('errors.actions')}>
+			<DropdownMenu.Trigger
+				class={buttonVariants({ variant: 'ghost', size: 'icon-sm' })}
+				aria-label={t('errors.actions')}
+			>
 				<Ellipsis class="size-4" />
 			</DropdownMenu.Trigger>
-			<DropdownMenu.Portal>
-				<DropdownMenu.Content class={menu} align="end" sideOffset={4}>
-					<DropdownMenu.Item
-						class={menuItem}
-						onSelect={() => goto(ws(slug, `/errors/${project.id}?tab=settings`))}
-					>
-						{canWrite ? t('errors.project.edit') : t('errors.project.settings')}
+			<DropdownMenu.Content align="end" sideOffset={4}>
+				<DropdownMenu.Item onSelect={() => goto(ws(slug, `/errors/${project.id}?tab=settings`))}>
+					{canWrite ? t('errors.project.edit') : t('errors.project.settings')}
+				</DropdownMenu.Item>
+				<DropdownMenu.Item onSelect={() => (showDsn = true)}>
+					{t('errors.project.show_dsn')}
+				</DropdownMenu.Item>
+				{#if canWrite}
+					<DropdownMenu.Item onSelect={() => (rotating = true)}>
+						{t('errors.project.rotate')}
 					</DropdownMenu.Item>
-					<DropdownMenu.Item class={menuItem} onSelect={() => (showDsn = true)}>
-						{t('errors.project.show_dsn')}
+					<DropdownMenu.Item class="text-danger" onSelect={() => (deleting = true)}>
+						{t('common.delete')}
 					</DropdownMenu.Item>
-					{#if canWrite}
-						<DropdownMenu.Item class={menuItem} onSelect={() => (rotating = true)}>
-							{t('errors.project.rotate')}
-						</DropdownMenu.Item>
-						<DropdownMenu.Item class="{menuItem} text-danger" onSelect={() => (deleting = true)}>
-							{t('common.delete')}
-						</DropdownMenu.Item>
-					{/if}
-				</DropdownMenu.Content>
-			</DropdownMenu.Portal>
+				{/if}
+			</DropdownMenu.Content>
 		</DropdownMenu.Root>
 	</div>
 	<div class="flex items-end gap-6">
@@ -81,41 +81,45 @@
 					? 'text-danger'
 					: 'text-text-primary'}"
 			>
-				{num(project.usage.unresolved)}
+				{formatNumber(project.usage.unresolved)}
 			</div>
 			<div class="text-xs text-text-tertiary group-hover:text-text-secondary">
 				{tn('errors.project.open', project.usage.unresolved)}
 			</div>
 		</a>
 		<div>
-			<div class="text-sm tabular-nums">{num(project.usage.events)}</div>
+			<div class="text-sm tabular-nums">{formatNumber(project.usage.events)}</div>
 			<div class="text-xs text-text-tertiary">{t('errors.project.stored')}</div>
 		</div>
 		<div>
-			<div class="text-sm tabular-nums">{bytes(project.stored_bytes)}</div>
+			<div class="text-sm tabular-nums">{formatBytes(project.stored_bytes)}</div>
 			<div class="text-xs text-text-tertiary">{t('errors.project.size')}</div>
 		</div>
 	</div>
 </div>
 
-<Modal bind:open={showDsn} wide title={t('errors.project.dsn_title', { name: project.name })}>
+<Modal bind:open={showDsn} size="lg" title={t('errors.project.dsn_title', { name: project.name })}>
 	<SetupGuide {slug} {project} canWrite={false} />
 </Modal>
 <ConfirmPassword
 	bind:open={rotating}
 	title={t('errors.rotate.title')}
-	text={t('errors.rotate.text')}
 	action="errors.rotate_key"
 	target={project.id}
-	submit={t('errors.rotate.submit')}
+	confirmLabel={t('errors.rotate.submit')}
 	onconfirm={handleRotate}
-/>
+	danger
+>
+	{t('errors.rotate.text')}
+</ConfirmPassword>
 <ConfirmPassword
 	bind:open={deleting}
 	title={t('errors.delete.title', { name: project.name })}
-	text={t('errors.delete.text')}
 	action="errors.delete"
 	target={project.id}
-	submit={t('errors.delete.submit')}
+	confirmLabel={t('errors.delete.submit')}
 	onconfirm={handleDelete}
-/>
+	danger
+>
+	{t('errors.delete.text')}
+</ConfirmPassword>

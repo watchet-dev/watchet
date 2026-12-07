@@ -5,10 +5,12 @@
 	import { ws } from '#lib/api/http.js';
 	import type { EventDetail, Issue, IssuePatch } from '#lib/api/types/errors.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import Badge from './Badge.svelte';
-	import { ago, dateTime, levelTone, num, shortDate } from './format.js';
+	import Badge from '#lib/components/common/StatusBadge.svelte';
+	import { ago, levelTone } from './format.js';
+	import { formatNumber } from '#lib/utils/format.js';
+	import { formatDateTime, formatDay } from '#lib/utils/time.js';
 	import IssueActions from './IssueActions.svelte';
-	import { card } from './ui.js';
+	import { card } from '#lib/components/common/styles.js';
 
 	type Props = {
 		slug: string;
@@ -32,17 +34,17 @@
 		return all.filter((c): c is [string, string] => !!c[1]);
 	});
 	const facts = $derived([
-		{ v: num(issue.event_count), k: t('errors.facts.events') },
-		{ v: num(issue.user_count), k: t('errors.facts.users') },
+		{ v: formatNumber(issue.event_count), k: t('errors.facts.events') },
+		{ v: formatNumber(issue.user_count), k: t('errors.facts.users') },
 		{
-			v: shortDate(issue.first_seen_ms),
+			v: formatDay(issue.first_seen_ms),
 			k: t('errors.facts.first_seen'),
-			title: dateTime(issue.first_seen_ms)
+			title: formatDateTime(issue.first_seen_ms)
 		},
 		{
 			v: ago(issue.last_seen_ms),
 			k: t('errors.facts.last_seen'),
-			title: dateTime(issue.last_seen_ms)
+			title: formatDateTime(issue.last_seen_ms)
 		},
 		{ v: issue.first_release || '—', k: t('errors.facts.first_release') },
 		{ v: issue.last_release || '—', k: t('errors.facts.last_release') }
@@ -63,10 +65,10 @@
 	<div class="flex items-start gap-6">
 		<div class="min-w-0 flex-1 space-y-2">
 			<div class="flex items-center gap-2">
-				<Badge tone={levelTone(issue.level)}>{t(`errors.level.${issue.level}`)}</Badge>
-				<Badge tone={statusTone}>{t(`errors.status.${issue.status}`)}</Badge>
+				<Badge dot={false} tone={levelTone(issue.level)}>{t(`errors.level.${issue.level}`)}</Badge>
+				<Badge dot={false} tone={statusTone}>{t(`errors.status.${issue.status}`)}</Badge>
 				{#if issue.regression_count}
-					<Badge tone="warning">
+					<Badge dot={false} tone="warning">
 						{t('errors.facts.regressions', { n: issue.regression_count })}
 					</Badge>
 				{/if}

@@ -1,10 +1,11 @@
 <script lang="ts">
+	import Callout from '#lib/components/common/Callout.svelte';
+	import Segmented from '#lib/components/common/Segmented.svelte';
 	// DSN with copy, SDK snippets per platform and "Send test event" (spec 4.11, "Add project form").
-	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import type { Project } from '#lib/api/types/errors.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import CodeBlock from './CodeBlock.svelte';
-	import CopyButton from './CopyButton.svelte';
+	import CodeBlock from '#lib/components/common/CodeBlock.svelte';
+	import CopyButton from '#lib/components/common/CopyButton.svelte';
 	import TestSend from './TestSend.svelte';
 	import { SNIPPET_TABS, UNTESTED, snippet, tabFor, type SnippetTab } from './logic.js';
 
@@ -28,32 +29,17 @@
 			</div>
 			<p class="mt-1.5 text-xs text-text-tertiary">{t('errors.dsn.help')}</p>
 		{:else}
-			<div
-				class="flex gap-2 rounded-lg border border-warning-edge bg-warning-tint px-4 py-3 text-sm"
-			>
-				<TriangleAlert class="mt-0.5 size-4 shrink-0 text-warning" />
-				<span>{t('errors.dsn.missing')}</span>
-			</div>
+			<Callout tone="warning">{t('errors.dsn.missing')}</Callout>
 		{/if}
 	</div>
 
 	{#if code}
 		<div>
-			<div class="mb-2 flex gap-1" role="tablist">
-				{#each SNIPPET_TABS as s (s)}
-					<button
-						type="button"
-						role="tab"
-						aria-selected={tab === s}
-						class="h-7 rounded-sm px-2.5 text-xs font-medium transition-colors {tab === s
-							? 'bg-surface-selected text-text-primary'
-							: 'text-text-tertiary hover:bg-fill-hover hover:text-text-primary'}"
-						onclick={() => (picked = s)}
-					>
-						{t(`errors.snippet.${s}`)}
-					</button>
-				{/each}
-			</div>
+			<Segmented
+				items={SNIPPET_TABS.map((s) => ({ id: s, label: t(`errors.snippet.${s}`) }))}
+				bind:value={() => tab, (v: string) => (picked = SNIPPET_TABS.find((s) => s === v) ?? tab)}
+				class="mb-2"
+			/>
 			{#if UNTESTED.includes(tab)}
 				<p class="mb-2 text-xs text-text-tertiary">{t('errors.snippet.untested')}</p>
 			{/if}

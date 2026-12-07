@@ -4,7 +4,6 @@ export default {
 	'overview.greeting.afternoon': 'Good afternoon',
 	'overview.greeting.evening': 'Good evening',
 
-
 	'overview.problems.title.one': '{n} problem needs you now',
 	'overview.problems.title.other': '{n} problems need you now',
 	'overview.problems.critical.one': '{n} critical. Critical problems come first.',

@@ -65,9 +65,8 @@
 
 		{#if canWrite && repo.server_live}
 			<div class="flex items-center gap-3">
-				<Button variant="outline"
-				
-				
+				<Button
+					variant="outline"
 					disabled={busy || repo.maintenance_active}
 					onclick={handleMaintain}
 				>

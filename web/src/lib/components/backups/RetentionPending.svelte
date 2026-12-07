@@ -33,19 +33,21 @@
 
 {#if p}
 	<Callout tone="warning" class="mt-4">
-			<p>
-				{t('backups.pending.text', {
-					value: t('backups.retention_value', {
-						last: p.last,
-						daily: p.daily,
-						weekly: p.weekly,
-						monthly: p.monthly
-					}),
-					in: countdown(at)
-				})}
-			</p>
-			<p class="mt-0.5 text-text-secondary">{t('backups.pending.at', { time: formatDateTime(at) })}</p>
-			{#if error}<p class="mt-1 text-danger" role="alert">{error}</p>{/if}
+		<p>
+			{t('backups.pending.text', {
+				value: t('backups.retention_value', {
+					last: p.last,
+					daily: p.daily,
+					weekly: p.weekly,
+					monthly: p.monthly
+				}),
+				in: countdown(at)
+			})}
+		</p>
+		<p class="mt-0.5 text-text-secondary">
+			{t('backups.pending.at', { time: formatDateTime(at) })}
+		</p>
+		{#if error}<p class="mt-1 text-danger" role="alert">{error}</p>{/if}
 		{#snippet action()}
 			{#if canWrite}
 				<Button variant="outline" size="sm" loading={busy} onclick={handleCancel}>

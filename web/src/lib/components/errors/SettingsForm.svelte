@@ -6,12 +6,16 @@
 	import { LEVELS, type ProjectDetail } from '#lib/api/types/errors.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import Choice from './Choice.svelte';
-	import { errText, fieldErr } from './format.js';
+	import { fieldErr } from './format.js';
+	import { errorMessage } from '#lib/utils/errors.js';
 	import { lines, projectChanges } from './logic.js';
 	import PlatformPicker from './PlatformPicker.svelte';
 	import PrivacyFields from './PrivacyFields.svelte';
-	import Toggle from './Toggle.svelte';
-	import { btn, card, help, input, label } from './ui.js';
+	import SwitchField from '#lib/components/common/SwitchField.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { Textarea } from '#lib/components/ui/textarea/index.js';
+	import { card, label } from '#lib/components/common/styles.js';
 
 	type Props = { slug: string; project: ProjectDetail; onsaved: (p: ProjectDetail) => void };
 	let { slug, project, onsaved }: Props = $props();
@@ -50,7 +54,6 @@
 			busy = false;
 		}
 	}
-	const num = 'w-32 ' + input;
 	const LIMITS = [
 		{ key: 'rate_limit_per_min', label: 'errors.field.rate', min: 1, max: 600 },
 		{ key: 'retention_d', label: 'errors.field.retention', min: 1, max: 90 },
@@ -62,7 +65,7 @@
 {#snippet field(id: string, title: string, hint?: string, key?: string)}
 	<label class={label} for={id}>{title}</label>
 	{#if key && fieldErr(err, key)}<p class="text-xs text-danger">{fieldErr(err, key)}</p>{/if}
-	{#if hint}<p class="{help} mt-0 mb-1.5">{hint}</p>{/if}
+	{#if hint}<p class="mt-0 mb-1.5 text-xs text-text-tertiary">{hint}</p>{/if}
 {/snippet}
 
 <form class="{card} divide-y divide-border-subtle" onsubmit={handleSubmit}>
@@ -70,16 +73,16 @@
 		<h2 class="font-semibold">{t('errors.settings.general')}</h2>
 		<div>
 			{@render field('ps-name', t('errors.field.name'), undefined, 'name')}
-			<input id="ps-name" class={input} required maxlength={80} bind:value={draft.name} />
+			<Input id="ps-name" required maxlength={80} bind:value={draft.name} />
 		</div>
 		<div>
 			<span class={label}>{t('errors.field.platform')}</span>
 			<PlatformPicker bind:value={draft.platform} />
 		</div>
-		<Toggle
+		<SwitchField
 			bind:checked={draft.paused}
 			label={t('errors.field.paused')}
-			help={t('errors.field.paused.help')}
+			hint={t('errors.field.paused.help')}
 		/>
 	</div>
 	<div class="grid grid-cols-2 gap-x-8 gap-y-4 p-5">
@@ -91,20 +94,17 @@
 				t('errors.field.origins.help'),
 				'allowed_origins'
 			)}
-			<textarea
-				id="ps-origins"
-				class="{input} h-20 py-2 font-mono text-xs"
-				bind:value={draft.origins}></textarea>
+			<Textarea id="ps-origins" class="font-mono text-xs" bind:value={draft.origins}></Textarea>
 		</div>
 		{#each LIMITS as f (f.key)}
 			<div>
 				{@render field(`ps-${f.key}`, t(f.label), t(`${f.label}.help`), f.key)}
-				<input
+				<Input
 					id="ps-{f.key}"
 					type="number"
 					min={f.min}
 					max={f.max}
-					class={num}
+					class="w-32"
 					bind:value={draft[f.key]}
 				/>
 			</div>
@@ -131,15 +131,14 @@
 				t('errors.field.alert_envs.help'),
 				'alert_envs'
 			)}
-			<textarea id="ps-envs" class="{input} h-20 py-2 font-mono text-xs" bind:value={draft.envs}
-			></textarea>
+			<Textarea id="ps-envs" class="font-mono text-xs" bind:value={draft.envs}></Textarea>
 		</div>
 	</div>
 	<div class="flex items-center justify-end gap-3 px-5 py-3">
-		{#if err}<span class="text-sm text-danger">{errText(err)}</span>{/if}
+		{#if err}<span class="text-sm text-danger">{errorMessage(err, 'errors')}</span>{/if}
 		{#if saved && !dirty}<span class="text-sm text-success">{t('errors.settings.saved')}</span>{/if}
-		<button type="submit" class={btn('primary')} disabled={busy || !dirty}>
+		<Button type="submit" disabled={busy || !dirty}>
 			{t('common.save')}
-		</button>
+		</Button>
 	</div>
 </form>

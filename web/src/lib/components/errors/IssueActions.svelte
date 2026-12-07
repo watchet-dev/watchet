@@ -4,15 +4,17 @@
 	import Check from '@lucide/svelte/icons/check';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
-	import { DropdownMenu } from 'bits-ui';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { page } from '$app/state';
 	import type { Issue, IssuePatch } from '#lib/api/types/errors.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import CopyButton from './CopyButton.svelte';
-	import { errText } from './format.js';
+	import CopyButton from '#lib/components/common/CopyButton.svelte';
+	import { errorMessage } from '#lib/utils/errors.js';
 	import { IGNORE_OPTIONS } from './logic.js';
-	import Modal from './Modal.svelte';
-	import { btn, menu, menuItem } from './ui.js';
+	import Modal from '#lib/components/common/Modal.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { buttonVariants } from '#lib/components/ui/button/index.js';
+	import { cn } from '#lib/utils.js';
 
 	type Props = {
 		issue: Issue;
@@ -32,7 +34,7 @@
 		try {
 			await fn();
 		} catch (e) {
-			error = errText(e);
+			error = errorMessage(e, 'errors');
 		} finally {
 			busy = false;
 		}
@@ -44,74 +46,76 @@
 		<CopyButton text={page.url.href} label={t('errors.action.link')} />
 		{#if canWrite}
 			{#if issue.status !== 'unresolved'}
-				<button
-					class={btn('secondary')}
+				<Button
+					variant="outline"
 					disabled={busy}
 					onclick={() => run(() => onpatch({ status: 'unresolved' }))}
 				>
 					{t('errors.action.unresolve')}
-				</button>
+				</Button>
 			{/if}
 			{#if issue.status !== 'ignored'}
 				<DropdownMenu.Root>
-					<DropdownMenu.Trigger class={btn('secondary')} disabled={busy}>
+					<DropdownMenu.Trigger
+						class={buttonVariants({ variant: 'outline', size: 'default' })}
+						disabled={busy}
+					>
 						{t('errors.action.ignore')}<ChevronDown class="size-3.5 text-text-tertiary" />
 					</DropdownMenu.Trigger>
-					<DropdownMenu.Portal>
-						<DropdownMenu.Content class={menu} align="end" sideOffset={4}>
-							{#each IGNORE_OPTIONS as o (o.key)}
-								<DropdownMenu.Item
-									class={menuItem}
-									onSelect={() => run(() => onpatch({ status: 'ignored', ...o.body }))}
-								>
-									{t(`errors.ignore.${o.key}`)}
-								</DropdownMenu.Item>
-							{/each}
-						</DropdownMenu.Content>
-					</DropdownMenu.Portal>
+					<DropdownMenu.Content align="end" sideOffset={4}>
+						{#each IGNORE_OPTIONS as o (o.key)}
+							<DropdownMenu.Item
+								onSelect={() => run(() => onpatch({ status: 'ignored', ...o.body }))}
+							>
+								{t(`errors.ignore.${o.key}`)}
+							</DropdownMenu.Item>
+						{/each}
+					</DropdownMenu.Content>
 				</DropdownMenu.Root>
 			{/if}
 			{#if issue.status !== 'resolved'}
 				<div class="flex">
-					<button
-						class={btn('success', 'md', 'rounded-r-none')}
+					<Button
+						variant="success"
+						class="rounded-r-none"
 						disabled={busy}
 						onclick={() => run(() => onpatch({ status: 'resolved' }))}
 					>
 						<Check class="size-4" />{t('errors.action.resolve')}
-					</button>
+					</Button>
 					<DropdownMenu.Root>
 						<DropdownMenu.Trigger
-							class={btn('success', 'md', '-ml-px w-8 rounded-l-none px-0')}
+							class={cn(
+								buttonVariants({ variant: 'success', size: 'default' }),
+								'-ml-px w-8 rounded-l-none px-0'
+							)}
 							disabled={busy}
 							aria-label={t('errors.action.resolve_more')}
 						>
 							<ChevronDown class="size-3.5" />
 						</DropdownMenu.Trigger>
-						<DropdownMenu.Portal>
-							<DropdownMenu.Content class={menu} align="end" sideOffset={4}>
-								<DropdownMenu.Item
-									class={menuItem}
-									disabled={!issue.last_release}
-									onSelect={() => run(() => onpatch({ status: 'resolved', in_next_release: true }))}
-								>
-									{issue.last_release
-										? t('errors.action.resolve_next', { release: issue.last_release })
-										: t('errors.action.resolve_next_none')}
-								</DropdownMenu.Item>
-							</DropdownMenu.Content>
-						</DropdownMenu.Portal>
+						<DropdownMenu.Content align="end" sideOffset={4}>
+							<DropdownMenu.Item
+								disabled={!issue.last_release}
+								onSelect={() => run(() => onpatch({ status: 'resolved', in_next_release: true }))}
+							>
+								{issue.last_release
+									? t('errors.action.resolve_next', { release: issue.last_release })
+									: t('errors.action.resolve_next_none')}
+							</DropdownMenu.Item>
+						</DropdownMenu.Content>
 					</DropdownMenu.Root>
 				</div>
 			{/if}
-			<button
-				class={btn('ghost', 'md', 'w-8 px-0')}
+			<Button
+				variant="ghost"
+				size="icon"
 				aria-label={t('errors.action.delete')}
 				title={t('errors.action.delete')}
 				onclick={() => (deleting = true)}
 			>
 				<Trash2 class="size-4" />
-			</button>
+			</Button>
 		{/if}
 	</div>
 	{#if error}<p class="text-sm text-danger">{error}</p>{/if}
@@ -124,11 +128,11 @@
 >
 	<p class="text-sm">{issue.title}</p>
 	{#snippet footer()}
-		<button class={btn('secondary')} onclick={() => (deleting = false)}>
+		<Button variant="outline" onclick={() => (deleting = false)}>
 			{t('common.cancel')}
-		</button>
-		<button class={btn('danger')} disabled={busy} onclick={() => run(ondelete)}>
+		</Button>
+		<Button variant="destructive" disabled={busy} onclick={() => run(ondelete)}>
 			{t('errors.action.delete')}
-		</button>
+		</Button>
 	{/snippet}
 </Modal>

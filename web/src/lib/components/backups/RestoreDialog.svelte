@@ -55,10 +55,18 @@
 		<div class="mb-3 flex items-end gap-4">
 			<Tabs
 				tabs={SHELLS.map((s) => ({ id: s, label: t(`backups.restore.shell.${s}`) }))}
-				bind:active={() => shell, (v: string) => (shell = v === 'powershell' ? 'powershell' : 'bash')}
+				bind:active={
+					() => shell, (v: string) => (shell = v === 'powershell' ? 'powershell' : 'bash')
+				}
 				class="flex-1"
 			/>
-			<Button variant="link" href={RESTIC_INSTALL} target="_blank" rel="noopener noreferrer" class="mb-2">
+			<Button
+				variant="link"
+				href={RESTIC_INSTALL}
+				target="_blank"
+				rel="noopener noreferrer"
+				class="mb-2"
+			>
 				{t('backups.restore.install')}
 			</Button>
 		</div>

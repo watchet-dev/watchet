@@ -2,8 +2,9 @@
 	// Storage use against the budget, stored counts and events the hub dropped (by reason).
 	import type { ProjectDetail } from '#lib/api/types/errors.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import { bytes, num } from './format.js';
-	import { card } from './ui.js';
+	import { formatBytes } from '#lib/utils/bytes.js';
+	import { formatNumber } from '#lib/utils/format.js';
+	import { card } from '#lib/components/common/styles.js';
 
 	type Props = { project: ProjectDetail };
 	let { project }: Props = $props();
@@ -22,9 +23,9 @@
 	<h2 class="font-semibold">{t('errors.usage.title')}</h2>
 	<div>
 		<div class="mb-1.5 flex justify-between text-sm">
-			<span class="tabular-nums">{bytes(project.stored_bytes)}</span>
+			<span class="tabular-nums">{formatBytes(project.stored_bytes)}</span>
 			<span class="text-text-tertiary">
-				{t('errors.usage.of', { budget: bytes(budget), pct })}
+				{t('errors.usage.of', { budget: formatBytes(budget), pct })}
 			</span>
 		</div>
 		<div class="h-1.5 overflow-hidden rounded-full bg-track">
@@ -42,7 +43,7 @@
 		{#each [['events', project.usage.events], ['issues', project.usage.issues], ['unresolved', project.usage.unresolved]] as const as [k, n] (k)}
 			<div>
 				<dt class="text-xs text-text-tertiary">{t(`errors.usage.${k}`)}</dt>
-				<dd class="tabular-nums">{num(n)}</dd>
+				<dd class="tabular-nums">{formatNumber(n)}</dd>
 			</div>
 		{/each}
 	</dl>
@@ -52,7 +53,7 @@
 			{#each drops as d (d.k)}
 				<div>
 					<dt class="text-xs text-text-tertiary">{t(`errors.usage.dropped.${d.k}`)}</dt>
-					<dd class="tabular-nums {d.n ? 'text-warning' : ''}">{num(d.n)}</dd>
+					<dd class="tabular-nums {d.n ? 'text-warning' : ''}">{formatNumber(d.n)}</dd>
 				</div>
 			{/each}
 		</dl>

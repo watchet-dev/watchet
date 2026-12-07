@@ -3,7 +3,7 @@ import type { Job } from '#lib/api/types/backups.js';
 import { t } from '#lib/i18n/index.svelte.js';
 import { patchJob, runNow } from './data.js';
 import { requestId } from './format.js';
-	import { errorMessage } from '#lib/utils/errors.js';
+import { errorMessage } from '#lib/utils/errors.js';
 
 export function useJobActions(
 	slug: () => string,

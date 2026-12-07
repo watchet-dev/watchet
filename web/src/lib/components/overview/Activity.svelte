@@ -21,7 +21,11 @@
 				label: t('overview.day.open'),
 				bad: summary.problems.length > 0
 			},
-			{ value: formatNumber(day.sent) + (day.capped ? '+' : ''), label: t('overview.day.sent'), bad: false },
+			{
+				value: formatNumber(day.sent) + (day.capped ? '+' : ''),
+				label: t('overview.day.sent'),
+				bad: false
+			},
 			{ value: formatNumber(day.failed), label: t('overview.day.failed'), bad: day.failed > 0 }
 		];
 		const b = summary.backups;
@@ -32,7 +36,8 @@
 				label: t('overview.day.backups'),
 				bad: b.failed + b.missed > 0
 			});
-		else if (e) out.push({ value: formatNumber(e.new_24h), label: t('overview.day.errors'), bad: false });
+		else if (e)
+			out.push({ value: formatNumber(e.new_24h), label: t('overview.day.errors'), bad: false });
 		return out;
 	});
 </script>

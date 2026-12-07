@@ -5,12 +5,16 @@
 	import { api, ws } from '#lib/api/http.js';
 	import type { Platform, ProjectDetail } from '#lib/api/types/errors.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import { errText, fieldErr } from './format.js';
+	import { fieldErr } from './format.js';
+	import { errorMessage } from '#lib/utils/errors.js';
 	import { lines } from './logic.js';
-	import Modal from './Modal.svelte';
+	import Modal from '#lib/components/common/Modal.svelte';
 	import PlatformPicker from './PlatformPicker.svelte';
 	import SetupGuide from './SetupGuide.svelte';
-	import { btn, help, input, label } from './ui.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { Textarea } from '#lib/components/ui/textarea/index.js';
+	import { label } from '#lib/components/common/styles.js';
 
 	type Props = { open: boolean; slug: string; oncreated: () => void };
 	let { open = $bindable(), slug, oncreated }: Props = $props();
@@ -56,7 +60,7 @@
 
 <Modal
 	bind:open
-	wide={!!created}
+	size={created ? 'lg' : 'md'}
 	title={created ? t('errors.new.done_title', { name: created.name }) : t('errors.new.title')}
 	description={created ? t('errors.new.done_text') : undefined}
 >
@@ -66,9 +70,8 @@
 		<form id="new-error-project" class="space-y-4" onsubmit={handleSubmit}>
 			<div>
 				<label class={label} for="ep-name">{t('errors.field.name')}</label>
-				<input
+				<Input
 					id="ep-name"
-					class={input}
 					required
 					maxlength={80}
 					bind:value={name}
@@ -81,45 +84,35 @@
 			</div>
 			<div>
 				<label class={label} for="ep-origins">{t('errors.field.origins')}</label>
-				<textarea
+				<Textarea
 					id="ep-origins"
-					class="{input} h-20 py-2 font-mono text-xs"
+					class="font-mono text-xs"
 					placeholder="https://shop.example.com"
 					bind:value={origins}
-					aria-invalid={!!fieldErr(err, 'allowed_origins')}></textarea>
-				<p class={help}>{t('errors.field.origins.help')}</p>
+					aria-invalid={!!fieldErr(err, 'allowed_origins')}
+				></Textarea>
+				<p class="mt-1.5 text-xs text-text-tertiary">{t('errors.field.origins.help')}</p>
 			</div>
 			<div>
 				<label class={label} for="ep-rate">{t('errors.field.rate')}</label>
-				<input
-					id="ep-rate"
-					type="number"
-					min="1"
-					max="600"
-					class="{input} w-32"
-					bind:value={rate}
-				/>
-				<p class={help}>{t('errors.field.rate.help')}</p>
+				<Input id="ep-rate" type="number" min="1" max="600" class="w-32" bind:value={rate} />
+				<p class="mt-1.5 text-xs text-text-tertiary">{t('errors.field.rate.help')}</p>
 			</div>
-			{#if err}<p class="text-sm text-danger">{errText(err)}</p>{/if}
+			{#if err}<p class="text-sm text-danger">{errorMessage(err, 'errors')}</p>{/if}
 		</form>
 	{/if}
 	{#snippet footer()}
 		{#if created}
-			<button
-				type="button"
-				class={btn('primary')}
-				onclick={() => created && goto(ws(slug, `/errors/${created.id}`))}
-			>
+			<Button onclick={() => created && goto(ws(slug, `/errors/${created.id}`))}>
 				{t('errors.new.open')}
-			</button>
+			</Button>
 		{:else}
-			<button type="button" class={btn('secondary')} onclick={() => (open = false)}>
+			<Button variant="outline" onclick={() => (open = false)}>
 				{t('common.cancel')}
-			</button>
-			<button type="submit" form="new-error-project" class={btn('primary')} disabled={busy}>
+			</Button>
+			<Button type="submit" form="new-error-project" disabled={busy}>
 				{t('errors.new.submit')}
-			</button>
+			</Button>
 		{/if}
 	{/snippet}
 </Modal>

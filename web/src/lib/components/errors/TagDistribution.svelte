@@ -3,7 +3,7 @@
 	import type { EventItem } from '#lib/api/types/errors.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { distribution } from './logic.js';
-	import { card } from './ui.js';
+	import { card } from '#lib/components/common/styles.js';
 
 	type Props = { events: EventItem[] };
 	let { events }: Props = $props();

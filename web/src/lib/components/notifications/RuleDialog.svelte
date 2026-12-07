@@ -125,8 +125,7 @@
 				<Field id="r-kind" label={t('notifications.field.kind')}>
 					<NativeSelect
 						id="r-kind"
-						value={baseId}
-						onchange={(e) => handleBase(e.currentTarget.value)}
+						bind:value={() => baseId, (v: string) => handleBase(v)}
 						options={bases.map((g) => ({
 							value: g.id,
 							label: `${sourceLabel(g.target_type)}: ${kindLabel(g.kind)}`

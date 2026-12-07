@@ -80,33 +80,33 @@
 		})}
 		{back}
 	>
-{#snippet actions()}
-		{#if canWrite}
-			<Switch
-				checked={job.enabled}
-				disabled={jobActions.busy || (!job.enabled && !job.source.present)}
-				aria-label={job.enabled ? t('backups.disable') : t('backups.enable')}
-				onCheckedChange={(v: boolean) => jobActions.setEnabled(job, v)}
-			/>
-			<span class="mr-2 text-[13px] text-text-secondary">
-				{job.enabled ? t('backups.enabled') : t('backups.disabled')}
-			</span>
-			<Button variant="outline" onclick={() => (editing = $state.snapshot(job))}>
-				<Pencil class="size-3.5" />{t('common.edit')}
-			</Button>
-			<Button
-			
-			
-				disabled={jobActions.running || !!job.active_run_id || !job.source.present}
-				onclick={() => jobActions.run(job)}
-			>
-				<Play class="size-3.5" />{job.active_run_id ? t('backups.running') : t('backups.run_now')}
-			</Button>
-		{/if}
-	{/snippet}
-</PageHeader>
+		{#snippet actions()}
+			{#if canWrite}
+				<Switch
+					checked={job.enabled}
+					disabled={jobActions.busy || (!job.enabled && !job.source.present)}
+					aria-label={job.enabled ? t('backups.disable') : t('backups.enable')}
+					onCheckedChange={(v: boolean) => jobActions.setEnabled(job, v)}
+				/>
+				<span class="mr-2 text-[13px] text-text-secondary">
+					{job.enabled ? t('backups.enabled') : t('backups.disabled')}
+				</span>
+				<Button variant="outline" onclick={() => (editing = $state.snapshot(job))}>
+					<Pencil class="size-3.5" />{t('common.edit')}
+				</Button>
+				<Button
+					disabled={jobActions.running || !!job.active_run_id || !job.source.present}
+					onclick={() => jobActions.run(job)}
+				>
+					<Play class="size-3.5" />{job.active_run_id ? t('backups.running') : t('backups.run_now')}
+				</Button>
+			{/if}
+		{/snippet}
+	</PageHeader>
 	<Notice {notice} />
-	{#if res.error}<div class="mb-4"><ErrorState scope="backups" error={res.error} onretry={res.refresh} /></div>{/if}
+	{#if res.error}<div class="mb-4">
+			<ErrorState scope="backups" error={res.error} onretry={res.refresh} />
+		</div>{/if}
 	<JobSummary {slug} {job} {canWrite} onChanged={refresh} />
 
 	<div class="{card} overflow-hidden">

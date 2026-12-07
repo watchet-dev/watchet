@@ -8,16 +8,16 @@
 	import { api, ws } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { ProjectDetail } from '#lib/api/types/errors.js';
-	import Badge from '#lib/components/errors/Badge.svelte';
+	import Badge from '#lib/components/common/StatusBadge.svelte';
 	import DangerZone from '#lib/components/errors/DangerZone.svelte';
-	import ErrorState from '#lib/components/errors/ErrorState.svelte';
+	import ErrorState from '#lib/components/common/ErrorState.svelte';
 	import IssueTable from '#lib/components/errors/IssueTable.svelte';
 	import SettingsForm from '#lib/components/errors/SettingsForm.svelte';
 	import SetupGuide from '#lib/components/errors/SetupGuide.svelte';
 	import UsageCard from '#lib/components/errors/UsageCard.svelte';
-	import { card } from '#lib/components/errors/ui.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
+	import { card } from '#lib/components/common/styles.js';
 
 	let { params }: PageProps = $props();
 	const slug = $derived(params.slug);
@@ -51,14 +51,16 @@
 	</a>
 
 	{#if res.error && !project}
-		<ErrorState error={res.error} onretry={res.refresh} />
+		<ErrorState scope="errors" error={res.error} onretry={res.refresh} />
 	{:else if !project}
 		<div class="h-16 w-80 animate-pulse rounded-lg bg-track" aria-busy="true"></div>
 	{:else}
 		<header class="flex items-center gap-3">
 			<h1 class="truncate text-2xl font-semibold">{project.name}</h1>
 			<span class="text-sm text-text-tertiary">{t(`errors.platform.${project.platform}`)}</span>
-			{#if project.paused}<Badge tone="neutral">{t('errors.project.paused')}</Badge>{/if}
+			{#if project.paused}<Badge dot={false} tone="neutral">
+					{t('errors.project.paused')}
+				</Badge>{/if}
 		</header>
 
 		<div class="flex gap-1 border-b border-border-subtle" role="tablist">

@@ -121,10 +121,15 @@
 		</Table.Root>
 	</div>
 	<div class="mt-4 flex justify-end gap-2">
-		<Button variant="outline" disabled={cursors.length === 1} onclick={() => (cursors = cursors.slice(0, -1))}>
+		<Button
+			variant="outline"
+			disabled={cursors.length === 1}
+			onclick={() => (cursors = cursors.slice(0, -1))}
+		>
 			{t('notifications.page.prev')}
 		</Button>
-		<Button variant="outline"
+		<Button
+			variant="outline"
 			disabled={!log.data.next_cursor}
 			onclick={() => (cursors = [...cursors, log.data?.next_cursor ?? null])}
 		>

@@ -32,12 +32,7 @@
 	/>
 	{#if list.more}
 		<div class="border-t border-border-subtle px-5 py-2.5">
-			<Button variant="ghost" size="sm"
-			
-			
-				disabled={list.loading}
-				onclick={list.loadMore}
-			>
+			<Button variant="ghost" size="sm" disabled={list.loading} onclick={list.loadMore}>
 				{t('backups.show_more')}
 			</Button>
 		</div>

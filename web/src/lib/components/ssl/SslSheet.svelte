@@ -10,7 +10,7 @@
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import Field from '#lib/components/sites/Field.svelte';
-	import SwitchField from '#lib/components/sites/SwitchField.svelte';
+	import SwitchField from '#lib/components/common/SwitchField.svelte';
 	import { errorText, fieldErrors } from '#lib/components/sites/errors.js';
 	import { toLocalInput } from '#lib/components/sites/form.js';
 

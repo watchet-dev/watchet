@@ -41,7 +41,10 @@
 			{:else}
 				{#each serverMetrics(c) as m, i (m.label)}
 					{@const mt = loadTone(m.v)}
-					{i ? ' · ' : ''}<span class={mt ? toneCls[mt].text : ''}>{m.label} {Math.round(m.v)}%</span>
+					{i ? ' · ' : ''}<span class={mt ? toneCls[mt].text : ''}>
+						{m.label}
+						{Math.round(m.v)}%
+					</span>
 				{/each}
 			{/if}
 		</TileRow>

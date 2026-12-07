@@ -45,9 +45,9 @@
 					</Table.Cell>
 					<Table.Cell class="text-right">
 						{#if canRestore}
-							<Button variant="outline" size="sm"
-							
-							
+							<Button
+								variant="outline"
+								size="sm"
 								disabled={!s.present}
 								onclick={() => onRestore(s)}
 							>

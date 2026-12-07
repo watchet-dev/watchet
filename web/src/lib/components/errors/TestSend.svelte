@@ -5,8 +5,8 @@
 	import Send from '@lucide/svelte/icons/send';
 	import { api, ws } from '#lib/api/http.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import { errText } from './format.js';
-	import { btn } from './ui.js';
+	import { errorMessage } from '#lib/utils/errors.js';
+	import { Button } from '#lib/components/ui/button/index.js';
 
 	type Props = { slug: string; projectId: string };
 	let { slug, projectId }: Props = $props();
@@ -45,21 +45,20 @@
 				? { s: 'ok', issue: r.issue_id }
 				: { s: 'timeout' };
 		} catch (e) {
-			st = { s: 'error', text: errText(e) };
+			st = { s: 'error', text: errorMessage(e, 'errors') };
 		}
 	}
 </script>
 
 <div class="flex flex-wrap items-center gap-3">
-	<button
-		type="button"
-		class={btn('secondary')}
+	<Button
+		variant="outline"
 		disabled={st.s === 'sending' || st.s === 'waiting'}
 		onclick={handleSend}
 	>
 		<Send class="size-3.5" />
 		{st.s === 'waiting' ? t('errors.test.waiting') : t('errors.test.send')}
-	</button>
+	</Button>
 	{#if st.s === 'ok'}
 		<span class="flex items-center gap-1.5 text-sm text-success">
 			<CircleCheck class="size-4" />{t('errors.test.ok')}

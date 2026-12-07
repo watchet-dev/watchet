@@ -4,13 +4,10 @@ export default {
 	'errors.subtitle': 'Sent by your apps with the Sentry SDK',
 	'errors.issues': 'Issues',
 	'errors.actions': 'Actions',
-	'errors.copy': 'Copy',
-	'errors.copied': 'Copied',
 	'errors.time.now': 'now',
 
-	'errors.error.quota': 'This workspace has reached its limit of error projects.',
+	'errors.error.quota_exceeded': 'This workspace has reached its limit of error projects.',
 	'errors.error.busy': 'The hub is busy. Retry in a few seconds.',
-	'errors.error.invalid': 'Some values are not valid. Check the marked fields.',
 	'errors.error.field_invalid': 'Not a valid value',
 
 	'errors.empty.title': 'No error projects yet',
@@ -82,7 +79,6 @@ export default {
 	'errors.test.open': 'Open issue',
 	'errors.test.timeout': 'The event did not show up within 15 s. Retry, or check the hub log.',
 
-	'errors.confirm.password': 'Your password',
 	'errors.rotate.title': 'Rotate key',
 	'errors.rotate.text':
 		'The current DSN stops working at once. Every app that sends to this project needs the new DSN.',

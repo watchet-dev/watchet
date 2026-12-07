@@ -39,7 +39,6 @@
 		<span class={label}>{t('backups.password')}</span>
 		<Input
 			type="password"
-			
 			autocomplete="current-password"
 			bind:value={password}
 			aria-invalid={!!error}

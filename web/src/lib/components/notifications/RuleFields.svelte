@@ -28,13 +28,7 @@
 
 <div class="space-y-4">
 	<Field id="r-name" label={t('notifications.field.name')} error={errors.name}>
-		<Input
-			id="r-name"
-			
-			bind:value={draft.name}
-			maxlength={100}
-			aria-invalid={!!errors.name}
-		/>
+		<Input id="r-name" bind:value={draft.name} maxlength={100} aria-invalid={!!errors.name} />
 	</Field>
 	<div class="grid grid-cols-3 gap-4">
 		{#if hasThreshold}
@@ -47,7 +41,6 @@
 					id="r-threshold"
 					type="number"
 					step="any"
-					
 					bind:value={draft.threshold}
 					aria-invalid={!!errors.threshold}
 				/>
@@ -65,7 +58,6 @@
 				min="0"
 				max="1440"
 				step="any"
-				
 				bind:value={draft.duration_min}
 				aria-invalid={!!errors.duration_s}
 			/>
@@ -91,7 +83,7 @@
 					<label class="flex items-center gap-2 text-[13px]">
 						<Checkbox
 							checked={draft.channel_ids.includes(c.id)}
-							onCheckedChange={(v) => toggleChannel(c.id, v)}
+							onCheckedChange={(v: boolean) => toggleChannel(c.id, v)}
 						/>
 						{c.name}
 					</label>

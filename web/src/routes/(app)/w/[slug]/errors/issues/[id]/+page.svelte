@@ -10,16 +10,16 @@
 	import Bars from '#lib/components/errors/Bars.svelte';
 	import Breadcrumbs from '#lib/components/errors/Breadcrumbs.svelte';
 	import ContextPanel from '#lib/components/errors/ContextPanel.svelte';
-	import ErrorState from '#lib/components/errors/ErrorState.svelte';
+	import ErrorState from '#lib/components/common/ErrorState.svelte';
 	import IssueHeader from '#lib/components/errors/IssueHeader.svelte';
 	import { IssueView } from '#lib/components/errors/issueView.svelte.js';
 	import Pager from '#lib/components/errors/Pager.svelte';
 	import StackTrace from '#lib/components/errors/StackTrace.svelte';
 	import TagDistribution from '#lib/components/errors/TagDistribution.svelte';
-	import { num } from '#lib/components/errors/format.js';
-	import { card } from '#lib/components/errors/ui.js';
+	import { formatNumber } from '#lib/utils/format.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
+	import { card } from '#lib/components/common/styles.js';
 
 	let { params }: PageProps = $props();
 	const slug = $derived(params.slug);
@@ -63,7 +63,7 @@
 
 <div class="space-y-6">
 	{#if view.issue.error && !issue}
-		<ErrorState error={view.issue.error} onretry={view.issue.refresh} />
+		<ErrorState scope="errors" error={view.issue.error} onretry={view.issue.refresh} />
 	{:else if !issue}
 		<div class="space-y-3" aria-busy="true">
 			<div class="h-5 w-40 animate-pulse rounded-sm bg-track"></div>
@@ -84,7 +84,7 @@
 		<div class="grid grid-cols-3 items-start gap-6">
 			<div class="col-span-2 space-y-6">
 				{#if view.eventsError}
-					<ErrorState error={view.eventsError} onretry={() => view.loadEvents()} />
+					<ErrorState scope="errors" error={view.eventsError} onretry={() => view.loadEvents()} />
 				{:else if view.events && !view.events.length}
 					<div class="{card} p-5 text-sm text-text-secondary">{t('errors.pager.none')}</div>
 				{:else if view.events && current}
@@ -100,6 +100,7 @@
 				{/if}
 				{#if view.detailError}
 					<ErrorState
+						scope="errors"
 						error={view.detailError}
 						onretry={() => current && view.loadDetail(current)}
 					/>
@@ -116,7 +117,7 @@
 				<section class="{card} p-5">
 					<div class="mb-3 flex items-baseline justify-between">
 						<h2 class="font-semibold">{t('errors.hist.title')}</h2>
-						<span class="text-lg font-medium tabular-nums">{num(total24)}</span>
+						<span class="text-lg font-medium tabular-nums">{formatNumber(total24)}</span>
 					</div>
 					{#if view.hist}
 						<Bars hist={view.hist} label={t('errors.hist.title')} />

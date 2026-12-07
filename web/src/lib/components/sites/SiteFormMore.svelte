@@ -4,7 +4,7 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import Field from './Field.svelte';
 	import HeadersEditor from './HeadersEditor.svelte';
-	import SwitchField from './SwitchField.svelte';
+	import SwitchField from '#lib/components/common/SwitchField.svelte';
 	import { canCheckSsl, type SiteForm } from './form.js';
 
 	type Props = { form: SiteForm; errors: Record<string, string> };

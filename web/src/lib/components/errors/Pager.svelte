@@ -7,8 +7,8 @@
 	import ChevronsRight from '@lucide/svelte/icons/chevrons-right';
 	import type { EventItem } from '#lib/api/types/errors.js';
 	import { t, tn } from '#lib/i18n/index.svelte.js';
-	import { dateTime } from './format.js';
-	import { btn } from './ui.js';
+	import { formatDateTime } from '#lib/utils/time.js';
+	import { Button } from '#lib/components/ui/button/index.js';
 
 	type Props = {
 		events: EventItem[];
@@ -28,7 +28,6 @@
 	const ev = $derived(events[i]);
 	const last = $derived(events.length - 1);
 	const go = (j: number) => onpick(events[j].id);
-	const icon = btn('secondary', 'sm', 'w-7 px-0');
 </script>
 
 <div class="flex items-center gap-3">
@@ -38,55 +37,55 @@
 		</span>
 		{#if ev}
 			<span class="text-text-tertiary">
-				· {dateTime(ev.ts_ms)} · <span class="font-mono text-xs">{ev.id.slice(0, 12)}</span>
+				· {formatDateTime(ev.ts_ms)} · <span class="font-mono text-xs">{ev.id.slice(0, 12)}</span>
 			</span>
 		{/if}
 	</div>
 	{#if newCount}
-		<button type="button" class={btn('secondary', 'sm', 'rounded-full')} onclick={onshownew}>
+		<Button variant="outline" size="sm" class="rounded-full" onclick={onshownew}>
 			{tn('errors.pager.new', newCount)}
-		</button>
+		</Button>
 	{/if}
 	<div class="flex gap-1">
-		<button
-			type="button"
-			class={icon}
+		<Button
+			variant="outline"
+			size="icon-sm"
 			disabled={i >= last}
 			onclick={() => go(last)}
 			title={t('errors.pager.oldest')}
 			aria-label={t('errors.pager.oldest')}
 		>
 			<ChevronsLeft class="size-4" />
-		</button>
-		<button
-			type="button"
-			class={icon}
+		</Button>
+		<Button
+			variant="outline"
+			size="icon-sm"
 			disabled={i >= last}
 			onclick={() => go(i + 1)}
 			title={t('errors.pager.older')}
 			aria-label={t('errors.pager.older')}
 		>
 			<ChevronLeft class="size-4" />
-		</button>
-		<button
-			type="button"
-			class={icon}
+		</Button>
+		<Button
+			variant="outline"
+			size="icon-sm"
 			disabled={i <= 0}
 			onclick={() => go(i - 1)}
 			title={t('errors.pager.newer')}
 			aria-label={t('errors.pager.newer')}
 		>
 			<ChevronRight class="size-4" />
-		</button>
-		<button
-			type="button"
-			class={icon}
+		</Button>
+		<Button
+			variant="outline"
+			size="icon-sm"
 			disabled={i <= 0}
 			onclick={() => go(0)}
 			title={t('errors.pager.latest')}
 			aria-label={t('errors.pager.latest')}
 		>
 			<ChevronsRight class="size-4" />
-		</button>
+		</Button>
 	</div>
 </div>

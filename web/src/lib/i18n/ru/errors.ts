@@ -4,13 +4,10 @@ export default {
 	'errors.subtitle': 'Приходят из ваших приложений через Sentry SDK',
 	'errors.issues': 'Проблемы',
 	'errors.actions': 'Действия',
-	'errors.copy': 'Копировать',
-	'errors.copied': 'Скопировано',
 	'errors.time.now': 'сейчас',
 
-	'errors.error.quota': 'В этом пространстве достигнут лимит проектов ошибок.',
+	'errors.error.quota_exceeded': 'В этом пространстве достигнут лимит проектов ошибок.',
 	'errors.error.busy': 'Хаб занят. Повторите через несколько секунд.',
-	'errors.error.invalid': 'Некоторые значения неверны. Проверьте отмеченные поля.',
 	'errors.error.field_invalid': 'Неверное значение',
 
 	'errors.empty.title': 'Проектов ошибок пока нет',
@@ -84,7 +81,6 @@ export default {
 	'errors.test.open': 'Открыть проблему',
 	'errors.test.timeout': 'Событие не появилось за 15 с. Повторите или посмотрите лог хаба.',
 
-	'errors.confirm.password': 'Ваш пароль',
 	'errors.rotate.title': 'Сменить ключ',
 	'errors.rotate.text':
 		'Текущий DSN сразу перестанет работать. Всем приложениям, которые шлют в этот проект, нужен будет новый DSN.',

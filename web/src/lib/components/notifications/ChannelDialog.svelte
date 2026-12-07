@@ -102,7 +102,9 @@
 	{#snippet footer()}
 		{#if step === 'form'}
 			{#if current}
-				<span class="mr-auto min-w-0"><TestSend {slug} channelId={current.id} size="default" /></span>
+				<span class="mr-auto min-w-0">
+					<TestSend {slug} channelId={current.id} size="default" />
+				</span>
 			{/if}
 			<Button variant="ghost" onclick={() => (open = false)}>
 				{saved ? t('notifications.done') : t('common.cancel')}

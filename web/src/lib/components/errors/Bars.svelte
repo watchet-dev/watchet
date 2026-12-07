@@ -3,7 +3,9 @@
 	// the tip stays inside the chart. `compact` is the table sparkline: no axes.
 	import type { Histogram } from '#lib/api/types/errors.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import { clock, num, shortDate } from './format.js';
+	import { clock } from './format.js';
+	import { formatNumber } from '#lib/utils/format.js';
+	import { formatDay } from '#lib/utils/time.js';
 
 	type Props = { hist: Histogram; compact?: boolean; label: string };
 	let { hist, compact = false, label }: Props = $props();
@@ -27,12 +29,12 @@
 
 <div class="relative">
 	{#if !compact}
-		<div class="mb-1 font-mono text-xs text-text-muted tabular-nums">{num(max)}</div>
+		<div class="mb-1 font-mono text-xs text-text-muted tabular-nums">{formatNumber(max)}</div>
 	{/if}
 	<div
 		bind:this={box}
 		role="img"
-		aria-label="{label}: {num(total)}"
+		aria-label="{label}: {formatNumber(total)}"
 		class="flex items-end gap-px {compact ? 'h-7' : 'h-32 border-b border-chart-grid'}"
 		onpointermove={handleMove}
 		onpointerleave={() => (hover = null)}
@@ -50,7 +52,7 @@
 	</div>
 	{#if !compact && hist.ts_ms.length}
 		<div class="mt-1 flex justify-between font-mono text-xs text-text-muted">
-			<span>{shortDate(hist.ts_ms[0])} {clock(hist.ts_ms[0])}</span>
+			<span>{formatDay(hist.ts_ms[0])} {clock(hist.ts_ms[0])}</span>
 			<span>{clock(mid)}</span>
 			<span>{t('errors.time.now')}</span>
 		</div>
@@ -62,9 +64,9 @@
 				: 'top-0'}"
 			style:left="{tipLeft}%"
 		>
-			<span class="font-medium tabular-nums">{num(hist.n[hover])}</span>
+			<span class="font-medium tabular-nums">{formatNumber(hist.n[hover])}</span>
 			<span class="text-text-tertiary">
-				· {shortDate(hist.ts_ms[hover])}
+				· {formatDay(hist.ts_ms[hover])}
 				{clock(hist.ts_ms[hover])}
 			</span>
 		</div>

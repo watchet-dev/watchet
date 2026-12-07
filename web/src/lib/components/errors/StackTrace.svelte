@@ -1,14 +1,15 @@
 <script lang="ts">
+	import Segmented from '#lib/components/common/Segmented.svelte';
 	// Stack trace (spec 4.11): chained exceptions stacked (outermost first), App / Full / Raw. App folds
 	// runs of library frames into one expandable row; Raw shows the event JSON (built only when
 	// opened) with copy.
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import type { EventDetail } from '#lib/api/types/errors.js';
 	import { t, tn } from '#lib/i18n/index.svelte.js';
-	import CodeBlock from './CodeBlock.svelte';
+	import CodeBlock from '#lib/components/common/CodeBlock.svelte';
 	import FrameView from './FrameView.svelte';
 	import { frameRows } from './logic.js';
-	import { card } from './ui.js';
+	import { card } from '#lib/components/common/styles.js';
 
 	type Props = { detail: EventDetail };
 	let { detail }: Props = $props();
@@ -17,26 +18,16 @@
 	let mode = $state<Mode>('app');
 	let unfolded = $state<string[]>([]);
 	const chain = $derived([...(detail.exceptions ?? [])].reverse());
+	const MODES = ['app', 'full', 'raw'] as const;
 </script>
 
 <section class="{card} p-5">
 	<div class="mb-4 flex items-center gap-3">
 		<h2 class="flex-1 font-semibold">{t('errors.trace.title')}</h2>
-		<div class="flex h-8 items-center rounded-sm border border-border-default p-0.5" role="tablist">
-			{#each ['app', 'full', 'raw'] as const as m (m)}
-				<button
-					type="button"
-					role="tab"
-					aria-selected={mode === m}
-					class="h-full rounded-xs px-2.5 text-sm transition-colors {mode === m
-						? 'bg-surface-selected text-text-primary'
-						: 'text-text-tertiary hover:text-text-primary'}"
-					onclick={() => (mode = m)}
-				>
-					{t(`errors.trace.${m}`)}
-				</button>
-			{/each}
-		</div>
+		<Segmented
+			items={MODES.map((m) => ({ id: m, label: t(`errors.trace.${m}`) }))}
+			bind:value={() => mode, (v: string) => (mode = MODES.find((m) => m === v) ?? mode)}
+		/>
 	</div>
 
 	{#if mode === 'raw'}

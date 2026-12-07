@@ -23,7 +23,6 @@
 	<Field id="ch-name" label={t('notifications.field.name')} error={errors.name}>
 		<Input
 			id="ch-name"
-			
 			bind:value={draft.name}
 			required
 			maxlength={100}

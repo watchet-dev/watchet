@@ -38,13 +38,13 @@
 </script>
 
 <PageHeader title={t('nav.backups')} subtitle={t('backups.subtitle')}>
-{#snippet actions()}
-	{#if canWrite}
-		<Button onclick={() => (setup = true)}>
-			<Plus class="size-3.5" />{t('backups.setup.button')}
-		</Button>
-	{/if}
-{/snippet}
+	{#snippet actions()}
+		{#if canWrite}
+			<Button onclick={() => (setup = true)}>
+				<Plus class="size-3.5" />{t('backups.setup.button')}
+			</Button>
+		{/if}
+	{/snippet}
 </PageHeader>
 
 <Notice {notice} />
@@ -54,7 +54,9 @@
 {:else if !res.data}
 	<Skeleton stats />
 {:else}
-	{#if res.error}<div class="mb-4"><ErrorState scope="backups" error={res.error} onretry={res.refresh} /></div>{/if}
+	{#if res.error}<div class="mb-4">
+			<ErrorState scope="backups" error={res.error} onretry={res.refresh} />
+		</div>{/if}
 	<BackupStats jobs={res.data.jobs} runs={res.data.runs} storage={res.data.storage} />
 	{#if groups.length}
 		<BackupsTable

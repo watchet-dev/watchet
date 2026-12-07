@@ -1,6 +1,5 @@
 <script lang="ts">
-	// A ui Switch with its label and an optional hint (DESIGN.md "Switch"), until a shared form
-	// field lands in common/.
+	// A ui Switch with its label and an optional hint (DESIGN.md "Switch").
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 

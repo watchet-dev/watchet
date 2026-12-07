@@ -22,7 +22,9 @@
 		<Icon class="size-4 text-text-tertiary" />
 		<a {href} class="text-[15px] leading-6 font-semibold hover:underline">{title}</a>
 		{#if state}
-			<Badge dot={false} tone={stateTone[state]} class="ml-auto">{t(`overview.state.${state}`)}</Badge>
+			<Badge dot={false} tone={stateTone[state]} class="ml-auto">
+				{t(`overview.state.${state}`)}
+			</Badge>
 		{/if}
 	</header>
 	<p class="mt-3 text-xl leading-7 font-semibold tracking-[-0.015em]">{headline}</p>

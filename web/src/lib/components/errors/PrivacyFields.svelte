@@ -4,8 +4,8 @@
 	import type { IpMode } from '#lib/api/types/errors.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import Choice from './Choice.svelte';
-	import Toggle from './Toggle.svelte';
-	import { label } from './ui.js';
+	import SwitchField from '#lib/components/common/SwitchField.svelte';
+	import { label } from '#lib/components/common/styles.js';
 
 	type Privacy = {
 		scrub_enabled: boolean;
@@ -21,10 +21,10 @@
 </script>
 
 <div class="divide-y divide-border-subtle">
-	<Toggle
+	<SwitchField
 		bind:checked={value.scrub_enabled}
 		label={t('errors.privacy.scrub')}
-		help={t('errors.privacy.scrub.help')}
+		hint={t('errors.privacy.scrub.help')}
 	/>
 	<div class="py-3">
 		<span class={label}>{t('errors.privacy.ip')}</span>
@@ -34,19 +34,19 @@
 			options={IP.map((m) => ({ value: m, label: t(`errors.privacy.ip.${m}`) }))}
 		/>
 	</div>
-	<Toggle
+	<SwitchField
 		bind:checked={value.keep_email}
 		label={t('errors.privacy.email')}
-		help={t('errors.privacy.email.help')}
+		hint={t('errors.privacy.email.help')}
 	/>
-	<Toggle
+	<SwitchField
 		bind:checked={value.keep_extra}
 		label={t('errors.privacy.extra')}
-		help={t('errors.privacy.extra.help')}
+		hint={t('errors.privacy.extra.help')}
 	/>
-	<Toggle
+	<SwitchField
 		bind:checked={value.alert_include_message}
 		label={t('errors.privacy.alert_message')}
-		help={t('errors.privacy.alert_message.help')}
+		hint={t('errors.privacy.alert_message.help')}
 	/>
 </div>

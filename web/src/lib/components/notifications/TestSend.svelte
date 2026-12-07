@@ -29,7 +29,9 @@
 </script>
 
 <span class="inline-flex min-w-0 items-center gap-2">
-	<Button variant="outline" {size} loading={pending} onclick={handleTest}>{t('notifications.test.send')}</Button>
+	<Button variant="outline" {size} loading={pending} onclick={handleTest}>
+		{t('notifications.test.send')}
+	</Button>
 	{#if result}
 		<span
 			role="status"

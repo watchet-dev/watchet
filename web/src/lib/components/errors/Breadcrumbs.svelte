@@ -3,7 +3,7 @@
 	import type { Breadcrumb } from '#lib/api/types/errors.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { clock } from './format.js';
-	import { card } from './ui.js';
+	import { card } from '#lib/components/common/styles.js';
 
 	type Props = { items: Breadcrumb[] };
 	let { items }: Props = $props();

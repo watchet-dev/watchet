@@ -51,11 +51,17 @@
 		{/if}
 	</Table.Cell>
 	<Table.Cell>
-		{#if c.is_default}<Badge dot={false} tone="info">{t('notifications.channel.default')}</Badge>{/if}
+		{#if c.is_default}<Badge dot={false} tone="info">
+				{t('notifications.channel.default')}
+			</Badge>{/if}
 	</Table.Cell>
 	<Table.Cell>
 		{#if canWrite}
-			<Switch checked={c.enabled} aria-label={t('notifications.field.enabled')} onCheckedChange={ontoggle} />
+			<Switch
+				checked={c.enabled}
+				aria-label={t('notifications.field.enabled')}
+				onCheckedChange={ontoggle}
+			/>
 		{:else}
 			<span class="text-text-secondary">
 				{c.enabled ? t('notifications.on') : t('notifications.off')}

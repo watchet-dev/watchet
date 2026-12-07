@@ -1,11 +1,12 @@
 <script lang="ts">
+	import Segmented from '#lib/components/common/Segmented.svelte';
 	// Issue filters (spec 4.11): status, project (on the all-projects list), level, environment, search.
 	import Search from '@lucide/svelte/icons/search';
 	import { LEVELS, type Project } from '#lib/api/types/errors.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import FilterMenu from './FilterMenu.svelte';
 	import type { IssueFilters } from './logic.js';
-	import { input } from './ui.js';
+	import { Input } from '#lib/components/ui/input/index.js';
 
 	type Props = { filters: IssueFilters; projects?: Project[]; envs: string[] };
 	let { filters = $bindable(), projects, envs }: Props = $props();
@@ -23,21 +24,14 @@
 </script>
 
 <div class="flex flex-wrap items-center gap-2">
-	<div class="flex h-8 items-center rounded-sm border border-border-default p-0.5" role="tablist">
-		{#each STATUSES as s (s)}
-			<button
-				type="button"
-				role="tab"
-				aria-selected={filters.status === s}
-				class="h-full rounded-xs px-2.5 text-sm transition-colors {filters.status === s
-					? 'bg-surface-selected text-text-primary'
-					: 'text-text-tertiary hover:text-text-primary'}"
-				onclick={() => (filters = { ...filters, status: s })}
-			>
-				{t(`errors.status.${s}`)}
-			</button>
-		{/each}
-	</div>
+	<Segmented
+		items={STATUSES.map((s) => ({ id: s, label: t(`errors.status.${s}`) }))}
+		bind:value={
+			() => filters.status,
+			(v: string) =>
+				(filters = { ...filters, status: STATUSES.find((s) => s === v) ?? filters.status })
+		}
+	/>
 	{#if projects}
 		<FilterMenu
 			bind:value={filters.project}
@@ -57,9 +51,9 @@
 	/>
 	<div class="relative ml-auto w-72">
 		<Search class="absolute top-2 left-2.5 size-4 text-text-muted" />
-		<input
+		<Input
 			type="search"
-			class="{input} pl-8"
+			class="pl-8"
 			maxlength={100}
 			placeholder={t('errors.filter.search')}
 			aria-label={t('errors.filter.search')}

@@ -48,7 +48,9 @@
 			{#if r.status === 'up' && r.uptime_24h != null}
 				{formatUptime(r.uptime_24h / 100)}
 			{:else}
-				<span class={toneCls[tones[r.status] ?? 'neutral'].text}>{t(`overview.site.${r.status}`)}</span>
+				<span class={toneCls[tones[r.status] ?? 'neutral'].text}>
+					{t(`overview.site.${r.status}`)}
+				</span>
 			{/if}
 		</TileRow>
 	{/each}

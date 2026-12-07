@@ -21,7 +21,9 @@
 	<Table.Cell class="whitespace-nowrap text-text-secondary" title={formatStamp(d.created)}>
 		{recentTime(d.created, now)}
 	</Table.Cell>
-	<Table.Cell><Badge dot={false} tone="neutral">{t(`notifications.event.${d.event}`)}</Badge></Table.Cell>
+	<Table.Cell>
+		<Badge dot={false} tone="neutral">{t(`notifications.event.${d.event}`)}</Badge>
+	</Table.Cell>
 	<Table.Cell>
 		<p class="font-medium">{d.title}</p>
 		{#if d.error}<p class="text-xs text-text-tertiary">{d.error}</p>{/if}

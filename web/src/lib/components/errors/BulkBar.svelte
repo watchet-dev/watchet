@@ -2,7 +2,7 @@
 	// Bulk actions over the selected issues (route 127): resolve, ignore, unresolve.
 	import type { BulkAction } from '#lib/api/types/errors.js';
 	import { t, tn } from '#lib/i18n/index.svelte.js';
-	import { btn } from './ui.js';
+	import { Button } from '#lib/components/ui/button/index.js';
 
 	type Props = {
 		count: number;
@@ -15,14 +15,14 @@
 
 <div class="flex items-center gap-2 text-sm">
 	<span class="text-text-secondary">{tn('errors.bulk.selected', count)}</span>
-	<button class={btn('success', 'sm')} disabled={busy} onclick={() => onaction('resolve')}>
+	<Button variant="success" size="sm" disabled={busy} onclick={() => onaction('resolve')}>
 		{t('errors.action.resolve')}
-	</button>
-	<button class={btn('secondary', 'sm')} disabled={busy} onclick={() => onaction('ignore')}>
+	</Button>
+	<Button variant="outline" size="sm" disabled={busy} onclick={() => onaction('ignore')}>
 		{t('errors.action.ignore')}
-	</button>
-	<button class={btn('ghost', 'sm')} disabled={busy} onclick={() => onaction('unresolve')}>
+	</Button>
+	<Button variant="ghost" size="sm" disabled={busy} onclick={() => onaction('unresolve')}>
 		{t('errors.action.unresolve')}
-	</button>
+	</Button>
 	{#if error}<span class="text-danger">{error}</span>{/if}
 </div>

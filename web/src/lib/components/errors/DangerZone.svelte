@@ -4,8 +4,9 @@
 	import { api, ws } from '#lib/api/http.js';
 	import type { ProjectDetail } from '#lib/api/types/errors.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import ConfirmPassword from './ConfirmPassword.svelte';
-	import { btn, card } from './ui.js';
+	import ConfirmPassword from '#lib/components/common/ConfirmPassword.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { card } from '#lib/components/common/styles.js';
 
 	type Props = { slug: string; project: ProjectDetail; onrotated: (p: ProjectDetail) => void };
 	let { slug, project, onrotated }: Props = $props();
@@ -29,36 +30,40 @@
 			<h2 class="font-semibold">{t('errors.rotate.title')}</h2>
 			<p class="text-sm text-text-secondary">{t('errors.rotate.text')}</p>
 		</div>
-		<button type="button" class={btn('secondary')} onclick={() => (rotating = true)}>
+		<Button variant="outline" onclick={() => (rotating = true)}>
 			{t('errors.rotate.submit')}
-		</button>
+		</Button>
 	</div>
 	<div class="flex items-center gap-4 p-5">
 		<div class="min-w-0 flex-1">
 			<h2 class="font-semibold">{t('errors.delete.title', { name: project.name })}</h2>
 			<p class="text-sm text-text-secondary">{t('errors.delete.text')}</p>
 		</div>
-		<button type="button" class={btn('danger')} onclick={() => (deleting = true)}>
+		<Button variant="destructive" onclick={() => (deleting = true)}>
 			{t('errors.delete.submit')}
-		</button>
+		</Button>
 	</div>
 </section>
 
 <ConfirmPassword
 	bind:open={rotating}
 	title={t('errors.rotate.title')}
-	text={t('errors.rotate.text')}
 	action="errors.rotate_key"
 	target={project.id}
-	submit={t('errors.rotate.submit')}
+	confirmLabel={t('errors.rotate.submit')}
 	onconfirm={handleRotate}
-/>
+	danger
+>
+	{t('errors.rotate.text')}
+</ConfirmPassword>
 <ConfirmPassword
 	bind:open={deleting}
 	title={t('errors.delete.title', { name: project.name })}
-	text={t('errors.delete.text')}
 	action="errors.delete"
 	target={project.id}
-	submit={t('errors.delete.submit')}
+	confirmLabel={t('errors.delete.submit')}
 	onconfirm={handleDelete}
-/>
+	danger
+>
+	{t('errors.delete.text')}
+</ConfirmPassword>

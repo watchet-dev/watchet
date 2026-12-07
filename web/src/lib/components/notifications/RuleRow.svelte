@@ -23,7 +23,9 @@
 	const condition = $derived(
 		[
 			r.threshold ? `≥ ${r.threshold}${thresholdUnit(r.kind)}` : '',
-			r.duration_s ? t('notifications.rule.for', { d: formatDurationShort(r.duration_s * 1000) }) : ''
+			r.duration_s
+				? t('notifications.rule.for', { d: formatDurationShort(r.duration_s * 1000) })
+				: ''
 		]
 			.filter(Boolean)
 			.join(' ') || t('notifications.rule.at_once')
@@ -39,7 +41,9 @@
 	<Table.Cell>
 		<div class="flex items-center gap-2">
 			<span class="font-medium">{kindLabel(r.kind)}</span>
-			{#if r.mandatory}<Badge dot={false} tone="info">{t('notifications.rule.required')}</Badge>{/if}
+			{#if r.mandatory}<Badge dot={false} tone="info">
+					{t('notifications.rule.required')}
+				</Badge>{/if}
 		</div>
 		{#if r.name && r.name !== r.kind}<p class="text-xs text-text-tertiary">{r.name}</p>{/if}
 	</Table.Cell>
@@ -48,9 +52,13 @@
 	</Table.Cell>
 	<Table.Cell class="text-text-secondary tabular-nums">{condition}</Table.Cell>
 	<Table.Cell class="text-text-secondary">
-		{r.repeat_s ? t('notifications.rule.every', { d: formatDurationShort(r.repeat_s * 1000) }) : '—'}
+		{r.repeat_s
+			? t('notifications.rule.every', { d: formatDurationShort(r.repeat_s * 1000) })
+			: '—'}
 	</Table.Cell>
-	<Table.Cell class="max-w-[200px] truncate text-text-secondary" title={routed}>{routed}</Table.Cell>
+	<Table.Cell class="max-w-[200px] truncate text-text-secondary" title={routed}>
+		{routed}
+	</Table.Cell>
 	<Table.Cell>
 		<span title={r.mandatory ? t('notifications.rule.mandatory_text') : undefined}>
 			<Switch

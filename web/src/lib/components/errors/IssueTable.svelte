@@ -4,14 +4,17 @@
 	import type { BulkAction, Project } from '#lib/api/types/errors.js';
 	import { t, tn } from '#lib/i18n/index.svelte.js';
 	import BulkBar from './BulkBar.svelte';
-	import ErrorState from './ErrorState.svelte';
-	import { errText } from './format.js';
+	import ErrorState from '#lib/components/common/ErrorState.svelte';
+	import { errorMessage } from '#lib/utils/errors.js';
 	import IssueFilterBar from './IssueFilterBar.svelte';
 	import IssueRow from './IssueRow.svelte';
 	import { IssueList } from './issues.svelte.js';
 	import { knownEnvs, type IssueFilters } from './logic.js';
 	import { Sparks } from './sparks.svelte.js';
-	import { btn, card } from './ui.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { card } from '#lib/components/common/styles.js';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
+	import * as Table from '#lib/components/ui/table/index.js';
 
 	type Props = { slug: string; projectId?: string; projects: Project[]; canWrite: boolean };
 	let { slug, projectId, projects, canWrite }: Props = $props();
@@ -43,7 +46,7 @@
 			await list.bulk(selected.slice(0, 100), action);
 			selected = [];
 		} catch (e) {
-			bulkError = errText(e);
+			bulkError = errorMessage(e, 'errors');
 		} finally {
 			bulkBusy = false;
 		}
@@ -61,14 +64,14 @@
 
 	{#if list.newCount}
 		<div class="flex justify-center">
-			<button class={btn('secondary', 'sm', 'rounded-full')} onclick={() => list.show()}>
+			<Button variant="outline" size="sm" class="rounded-full" onclick={() => list.show()}>
 				{tn('errors.table.new', list.newCount)}
-			</button>
+			</Button>
 		</div>
 	{/if}
 
 	{#if list.res.error && !list.rows.length}
-		<ErrorState error={list.res.error} onretry={list.res.refresh} />
+		<ErrorState scope="errors" error={list.res.error} onretry={list.res.refresh} />
 	{:else if list.res.loading && !list.rows.length}
 		<div class="{card} space-y-3 p-4" aria-busy="true">
 			{#each [1, 2, 3, 4] as i (i)}<div class="h-10 animate-pulse rounded-md bg-track"></div>{/each}
@@ -81,30 +84,27 @@
 		</div>
 	{:else}
 		<div class="{card} overflow-hidden">
-			<table class="w-full text-sm">
-				<thead class="text-left text-xs text-text-tertiary">
-					<tr>
+			<Table.Root>
+				<Table.Header>
+					<Table.Row>
 						{#if canWrite}
-							<th class="w-10 pl-4">
-								<input
-									type="checkbox"
-									class="size-4 cursor-pointer accent-brand-blue"
+							<Table.Head class="w-10">
+								<Checkbox
 									aria-label={t('errors.table.select_all')}
 									checked={allOn}
-									onchange={(e) =>
-										(selected = e.currentTarget.checked ? list.rows.map((i) => i.id) : [])}
+									onCheckedChange={(v: boolean) => (selected = v ? list.rows.map((i) => i.id) : [])}
 								/>
-							</th>
+							</Table.Head>
 						{/if}
-						<th class="py-2.5 pl-6 font-medium">{t('errors.table.issue')}</th>
-						<th class="px-3 text-right font-medium">{t('errors.table.events')}</th>
-						<th class="px-3 text-right font-medium">{t('errors.table.users')}</th>
-						<th class="px-3 font-medium">{t('errors.table.last24')}</th>
-						<th class="px-3 text-right font-medium">{t('errors.table.last_seen')}</th>
-						<th class="pr-4 text-right font-medium">{t('errors.table.status')}</th>
-					</tr>
-				</thead>
-				<tbody>
+						<Table.Head class="font-medium">{t('errors.table.issue')}</Table.Head>
+						<Table.Head class="text-right font-medium">{t('errors.table.events')}</Table.Head>
+						<Table.Head class="text-right font-medium">{t('errors.table.users')}</Table.Head>
+						<Table.Head class="font-medium">{t('errors.table.last24')}</Table.Head>
+						<Table.Head class="text-right font-medium">{t('errors.table.last_seen')}</Table.Head>
+						<Table.Head class="text-right font-medium">{t('errors.table.status')}</Table.Head>
+					</Table.Row>
+				</Table.Header>
+				<Table.Body>
 					{#each list.rows as issue (issue.id)}
 						<IssueRow
 							{slug}
@@ -116,15 +116,17 @@
 							onselect={(on: boolean) => toggle(issue.id, on)}
 						/>
 					{/each}
-				</tbody>
-			</table>
+				</Table.Body>
+			</Table.Root>
 		</div>
 		{#if list.cursor}
 			<div class="flex items-center justify-center gap-3">
-				<button class={btn('secondary')} disabled={list.loadingMore} onclick={() => list.more()}>
+				<Button variant="outline" disabled={list.loadingMore} onclick={() => list.more()}>
 					{t('errors.table.more')}
-				</button>
-				{#if list.moreError}<span class="text-sm text-danger">{errText(list.moreError)}</span>{/if}
+				</Button>
+				{#if list.moreError}<span class="text-sm text-danger">
+						{errorMessage(list.moreError, 'errors')}
+					</span>{/if}
 			</div>
 		{/if}
 	{/if}

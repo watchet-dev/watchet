@@ -6,13 +6,14 @@
 	import { all, api, ws } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { Project, ProjectDetail } from '#lib/api/types/errors.js';
-	import ErrorState from '#lib/components/errors/ErrorState.svelte';
+	import ErrorState from '#lib/components/common/ErrorState.svelte';
 	import IssueTable from '#lib/components/errors/IssueTable.svelte';
 	import NewProjectDialog from '#lib/components/errors/NewProjectDialog.svelte';
 	import ProjectCard from '#lib/components/errors/ProjectCard.svelte';
-	import { btn, card } from '#lib/components/errors/ui.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { card } from '#lib/components/common/styles.js';
 
 	let { params }: PageProps = $props();
 	const slug = $derived(params.slug);
@@ -38,14 +39,14 @@
 			<p class="text-sm text-text-secondary">{t('errors.subtitle')}</p>
 		</div>
 		{#if canWrite && projects.data?.length}
-			<button type="button" class={btn('secondary')} onclick={() => (creating = true)}>
+			<Button variant="outline" onclick={() => (creating = true)}>
 				<Plus class="size-4" />{t('errors.new.button')}
-			</button>
+			</Button>
 		{/if}
 	</header>
 
 	{#if projects.error && !projects.data}
-		<ErrorState error={projects.error} onretry={projects.refresh} />
+		<ErrorState scope="errors" error={projects.error} onretry={projects.refresh} />
 	{:else if !projects.data}
 		<div class="grid grid-cols-3 gap-4" aria-busy="true">
 			{#each [1, 2, 3] as i (i)}<div class="{card} h-36 animate-pulse"></div>{/each}
@@ -56,13 +57,9 @@
 			<h2 class="font-semibold">{t('errors.empty.title')}</h2>
 			<p class="mt-1 max-w-md text-sm text-text-secondary">{t('errors.empty.text')}</p>
 			{#if canWrite}
-				<button
-					type="button"
-					class={btn('primary', 'md', 'mt-5')}
-					onclick={() => (creating = true)}
-				>
+				<Button class="mt-5" onclick={() => (creating = true)}>
 					<Plus class="size-4" />{t('errors.empty.create')}
-				</button>
+				</Button>
 			{:else}
 				<p class="mt-3 text-sm text-text-tertiary">{t('errors.empty.observer')}</p>
 			{/if}

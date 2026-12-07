@@ -72,10 +72,11 @@
 			<span class={label}>{t('backups.edit.schedule')}</span>
 			<div class="mb-2 flex flex-wrap gap-1.5">
 				{#each PRESETS as p (p.id)}
-					<Button variant="outline" size="sm"
-					
-					
-						onclick={() => (form.schedule = p.cron)} class={form.schedule.trim() === p.cron ? 'border-brand-blue' : ''}
+					<Button
+						variant="outline"
+						size="sm"
+						onclick={() => (form.schedule = p.cron)}
+						class={form.schedule.trim() === p.cron ? 'border-brand-blue' : ''}
 					>
 						{t(`backups.preset.${p.id}`)}
 					</Button>
@@ -91,7 +92,9 @@
 			{#if fieldError('schedule')}<p class="mt-1.5 text-xs text-danger">
 					{fieldError('schedule')}
 				</p>{/if}
-			<p class="mt-1.5 text-xs text-text-tertiary">{t('backups.edit.cron_help', { tz: job.time_zone })}</p>
+			<p class="mt-1.5 text-xs text-text-tertiary">
+				{t('backups.edit.cron_help', { tz: job.time_zone })}
+			</p>
 			{#if preview.length}
 				<p class="mt-2 text-xs text-text-secondary">{t('backups.edit.next_runs')}</p>
 				<ul class="mt-1 space-y-0.5 text-[13px] text-text-primary tabular-nums">
@@ -131,13 +134,7 @@
 		<section>
 			<label class="block max-w-[200px]">
 				<span class={label}>{t('backups.edit.timeout')}</span>
-				<Input
-					type="number"
-					min="1"
-					max="360"
-					class="tabular-nums"
-					bind:value={form.timeoutMin}
-				/>
+				<Input type="number" min="1" max="360" class="tabular-nums" bind:value={form.timeoutMin} />
 			</label>
 			{#if fieldError('timeout_s')}<p class="mt-1.5 text-xs text-danger">
 					{fieldError('timeout_s')}

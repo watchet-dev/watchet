@@ -4,7 +4,6 @@ export default {
 	'overview.greeting.afternoon': 'Добрый день',
 	'overview.greeting.evening': 'Добрый вечер',
 
-
 	'overview.problems.title.one': '{n} проблема требует внимания',
 	'overview.problems.title.few': '{n} проблемы требуют внимания',
 	'overview.problems.title.many': '{n} проблем требуют внимания',

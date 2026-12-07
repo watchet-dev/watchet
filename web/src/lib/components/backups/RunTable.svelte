@@ -45,16 +45,18 @@
 						</span>
 					</Table.Cell>
 					<Table.Cell class="text-text-secondary">{t(`backups.trigger.${r.trigger}`)}</Table.Cell>
-					<Table.Cell class="tabular-nums">{formatDateTime(r.started_ms ?? r.created_ms)}</Table.Cell>
+					<Table.Cell class="tabular-nums">
+						{formatDateTime(r.started_ms ?? r.created_ms)}
+					</Table.Cell>
 					<Table.Cell class="text-right tabular-nums">{duration(r.duration_ms)}</Table.Cell>
 					<Table.Cell class="text-right tabular-nums">{formatBytes(r.dump_bytes)}</Table.Cell>
 					<Table.Cell>
 						<div class="flex max-w-[420px] items-center gap-3">
 							<span class="truncate text-danger" title={r.error}>{r.error}</span>
-							<Button variant="link"
-							
-							
-								onclick={() => (open = r)} class="ml-auto shrink-0 text-[13px]"
+							<Button
+								variant="link"
+								onclick={() => (open = r)}
+								class="ml-auto shrink-0 text-[13px]"
 							>
 								{t('backups.log.open')}
 							</Button>
@@ -66,12 +68,7 @@
 	</Table.Root>
 	{#if list.more}
 		<div class="border-t border-border-subtle px-5 py-2.5">
-			<Button variant="ghost" size="sm"
-			
-			
-				disabled={list.loading}
-				onclick={list.loadMore}
-			>
+			<Button variant="ghost" size="sm" disabled={list.loading} onclick={list.loadMore}>
 				{t('backups.show_more')}
 			</Button>
 		</div>
