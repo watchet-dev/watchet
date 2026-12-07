@@ -86,10 +86,14 @@ func (m *policyModule) Register(a *app.App, r *httpx.Router) error {
 	if err := m.storageModule.Register(a, r); err != nil {
 		return err
 	}
+	var opener alerting.Opener
+	if m.spy != nil {
+		opener = m.spy
+	}
 	return m.storage.RegisterPolicy(backups.PolicyConfig{
 		MinKeepDays: 14, MinFreeGB: 5,
 		Space: func(string) (int64, int64, error) { return m.free.Load(), 100 << 30, nil },
-	}, a.Alerting, a.Jobs, a.SelfBackup, m.spy)
+	}, a.Alerting, a.Jobs, a.SelfBackup, opener)
 }
 
 func newPolicyFixture(t *testing.T) (storageFixture, *policyModule) {

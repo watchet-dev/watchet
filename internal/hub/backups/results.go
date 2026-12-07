@@ -145,7 +145,7 @@ func (s *Service) runFailed(ctx context.Context, tx *db.Tx, job scheduleJob, run
 	if err := finishRun(ctx, tx, run); err != nil {
 		return err
 	}
-	return s.policy.alerts.Open(ctx, tx, jobEvent(job, "backup_failed", run.Error))
+	return s.policy.alerts.Open(ctx, tx, jobEvent(job, "backup_failed", limitedText(run.Error, 300)))
 }
 
 func (p *storagePolicy) lastRefusal(server string, start int64, now time.Time) string {

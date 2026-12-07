@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/hub/alerting"
@@ -144,10 +146,8 @@ func (s *Service) onMaintenanceResult(ctx context.Context, tx *db.Tx, peer gatew
 		return err
 	}
 	var body struct {
-		OK         bool   `json:"ok"`
-		Error      string `json:"error"`
-		CheckOK    *bool  `json:"check_ok"`
-		CheckError string `json:"check_error"`
+		OK      bool  `json:"ok"`
+		CheckOK *bool `json:"check_ok"`
 	}
 	decoded := json.Unmarshal(result.Result, &body) == nil
 	ok := result.State == "done" && decoded && body.OK
@@ -157,25 +157,34 @@ func (s *Service) onMaintenanceResult(ctx context.Context, tx *db.Tx, peer gatew
 	if err := setMaintenanceResult(ctx, tx, record.repo.id, ok, body.CheckOK); err != nil {
 		return err
 	}
-	issue := body.Error
-	if issue == "" {
-		issue = result.Error
-	}
-	if issue == "" && !ok {
-		issue = "maintenance failed"
-	}
-	maintenance := repoAlert(record.repo, "backup_maintenance_failed", limitedText(issue, 300), tx.Now())
+	now := tx.Now()
+	maintenance := repoAlert(record.repo, "backup_maintenance_failed",
+		repositoryOutcome(record.repo.name, "Backup maintenance", now, ok), now)
 	maintenance.Severity = alerting.Warning
 	if err := s.maintenanceAlert(ctx, tx, maintenance, ok); err != nil {
 		return err
 	}
 	if body.CheckOK != nil {
-		check := repoAlert(record.repo, "backup_check_failed", limitedText(body.CheckError, 300), tx.Now())
+		check := repoAlert(record.repo, "backup_check_failed",
+			repositoryOutcome(record.repo.name, "Backup check", now, *body.CheckOK), now)
 		if err := s.maintenanceAlert(ctx, tx, check, *body.CheckOK); err != nil {
 			return err
 		}
 	}
+	tx.AfterCommitContext(func(ctx context.Context) {
+		if err := errors.Join(s.reconcileRepository(ctx, record), s.policy.flush(ctx)); err != nil {
+			slog.WarnContext(ctx, "backup maintenance reconciliation failed", "repo_id", record.repo.id, "error", err)
+		}
+	})
 	return nil
+}
+
+func repositoryOutcome(name, operation string, at time.Time, ok bool) string {
+	outcome := "failed"
+	if ok {
+		outcome = "succeeded"
+	}
+	return fmt.Sprintf("%s for %s %s at %s", operation, name, outcome, at.UTC().Format(time.RFC3339))
 }
 
 func (s *Service) maintenanceAlert(ctx context.Context, tx *db.Tx, event alerting.Event, ok bool) error {

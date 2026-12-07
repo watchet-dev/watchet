@@ -37,8 +37,3 @@ UPDATE backup_read_tokens SET last_used_ms=? WHERE id=? AND (last_used_ms IS NUL
 		now.UnixMilli(), id, now.Add(-time.Minute).UnixMilli())
 	return err
 }
-
-func pruneReadTokens(ctx context.Context, tx *db.Tx, cutoff int64) error {
-	_, err := tx.ExecContext(ctx, "DELETE FROM backup_read_tokens WHERE expires_ms<?", cutoff)
-	return err
-}

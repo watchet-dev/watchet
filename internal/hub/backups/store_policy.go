@@ -78,11 +78,14 @@ func closeWindow(ctx context.Context, tx *db.Tx, repoID, command string, now int
 	return err
 }
 
-func closeEveryWindow(ctx context.Context, tx *db.Tx) error {
+func closeEveryWindow(ctx context.Context, tx *db.Tx) (int64, error) {
 	now := tx.Now().UnixMilli()
-	_, err := tx.ExecContext(ctx, `UPDATE backup_repos SET window_close_ms=?,updated=?
+	result, err := tx.ExecContext(ctx, `UPDATE backup_repos SET window_close_ms=?,updated=?
 WHERE window_open_ms IS NOT NULL AND (window_close_ms IS NULL OR window_close_ms>?)`, now, now, now)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 func recordUnexpectedDelete(ctx context.Context, tx *db.Tx, id string, now, cutoff int64) (bool, error) {

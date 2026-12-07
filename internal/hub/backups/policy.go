@@ -40,6 +40,7 @@ type storagePolicy struct {
 	config            PolicyConfig
 	alerts            alerting.Opener
 	mu                sync.Mutex
+	flushMu           sync.Mutex
 	repos             map[string]*repositoryState
 	reserved          int64
 	maintenanceResult func(context.Context, *db.Tx, gateway.Peer, gateway.CommandResult) error
@@ -137,7 +138,8 @@ func (s *Storage) RescanStorage(ctx context.Context) error {
 func (p *storagePolicy) scan(ctx context.Context, startup bool) error {
 	if startup {
 		if err := p.storage.db.Write(ctx, func(tx *db.Tx) error {
-			return closeEveryWindow(ctx, tx)
+			_, err := closeEveryWindow(ctx, tx)
+			return err
 		}); err != nil {
 			return err
 		}
@@ -175,6 +177,10 @@ func (p *storagePolicy) scan(ctx context.Context, startup bool) error {
 func (p *storagePolicy) scanRepository(st *repositoryState, record policyRecord, startup bool) error {
 	st.files.Lock()
 	defer st.files.Unlock()
+	return p.measureRepository(st, record, startup)
+}
+
+func (p *storagePolicy) measureRepository(st *repositoryState, record policyRecord, startup bool) error {
 	used, err := sumStorageFiles(filepath.Join(p.storage.root, record.repo.server), true)
 	if err != nil {
 		return err
@@ -234,6 +240,8 @@ type counterUpdate struct {
 }
 
 func (p *storagePolicy) flush(ctx context.Context) error {
+	p.flushMu.Lock()
+	defer p.flushMu.Unlock()
 	p.mu.Lock()
 	var edits []counterUpdate
 	for id, st := range p.repos {
@@ -431,8 +439,13 @@ func (p *storagePolicy) closeResultWindow(ctx context.Context, tx *db.Tx, peer g
 	return nil
 }
 
-func (p *storagePolicy) restoreWindows(ctx context.Context, tx *db.Tx, _ io.Writer) error {
-	if err := closeEveryWindow(ctx, tx); err != nil {
+func (p *storagePolicy) restoreWindows(ctx context.Context, tx *db.Tx, report io.Writer) error {
+	exists, err := db.HasTable(ctx, tx, "backup_repos")
+	if err != nil || !exists {
+		return err
+	}
+	count, err := closeEveryWindow(ctx, tx)
+	if err != nil {
 		return err
 	}
 	now := tx.Now().UnixMilli()
@@ -445,5 +458,10 @@ func (p *storagePolicy) restoreWindows(ctx context.Context, tx *db.Tx, _ io.Writ
 			}
 		}
 	})
-	return nil
+	noun := "windows"
+	if count == 1 {
+		noun = "window"
+	}
+	_, err = fmt.Fprintf(report, "%d backup maintenance %s closed\n", count, noun)
+	return err
 }

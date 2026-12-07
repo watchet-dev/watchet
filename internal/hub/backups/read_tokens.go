@@ -115,5 +115,5 @@ func readScope(ctx context.Context) (readGrant, bool) {
 
 // PruneReadTokens deletes token rows expired beyond the audit window.
 func (s *Storage) PruneReadTokens(ctx context.Context, now time.Time) error {
-	return s.db.WriteLow(ctx, func(tx *db.Tx) error { return pruneReadTokens(ctx, tx, now.AddDate(0, 0, -30).UnixMilli()) })
+	return s.pruneChunks(ctx, pruneReadTokens, now.UTC().AddDate(0, 0, -30).UnixMilli())
 }
