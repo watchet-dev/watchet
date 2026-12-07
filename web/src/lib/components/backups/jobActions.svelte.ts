@@ -1,0 +1,50 @@
+// Run now and the enabled toggle, shared by the list row and the job page.
+import type { Job } from '#lib/api/types/backups.js';
+import { t } from '#lib/i18n/index.svelte.js';
+import { patchJob, runNow } from './data.js';
+import { errorText, requestId } from './format.js';
+
+export function useJobActions(
+	slug: () => string,
+	onChanged: () => void,
+	onNotice: (text: string, ok: boolean) => void
+) {
+	let running = $state(false);
+	let busy = $state(false);
+	// One key per click: a retry of the same click (network error) is not a second run.
+	let key = '';
+
+	return {
+		get running() {
+			return running;
+		},
+		get busy() {
+			return busy;
+		},
+		async run(job: Job) {
+			running = true;
+			key ||= requestId();
+			try {
+				await runNow(slug(), job.id, key);
+				key = '';
+				onNotice(t('backups.run_started', { name: job.source.name }), true);
+				onChanged();
+			} catch (e) {
+				onNotice(errorText(e), false);
+			} finally {
+				running = false;
+			}
+		},
+		async setEnabled(job: Job, enabled: boolean) {
+			busy = true;
+			try {
+				await patchJob(slug(), job.id, { enabled });
+				onChanged();
+			} catch (e) {
+				onNotice(errorText(e), false);
+			} finally {
+				busy = false;
+			}
+		}
+	};
+}

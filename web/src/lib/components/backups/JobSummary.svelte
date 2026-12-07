@@ -1,0 +1,75 @@
+<script lang="ts">
+	import type { Job } from '#lib/api/types/backups.js';
+	import { t } from '#lib/i18n/index.svelte.js';
+	import { ago, bytes, duration, fullTime, jobTone, scheduleText, toneText } from './format.js';
+	import RetentionPending from './RetentionPending.svelte';
+	import { card } from './ui.js';
+
+	type Props = { slug: string; job: Job; canWrite: boolean; onChanged: () => void };
+	let { slug, job, canWrite, onChanged }: Props = $props();
+
+	const r = $derived(job.retention);
+	const status = $derived(
+		job.active_run_id
+			? t('backups.running')
+			: job.missed_since_ms != null
+				? t('backups.missed_since', { time: fullTime(job.missed_since_ms) })
+				: job.last_status
+					? `${t(`backups.run.${job.last_status}`)} · ${ago(job.last_run_ms)}`
+					: t('backups.never')
+	);
+</script>
+
+{#snippet fact(name: string, value: string, sub = '', tone = '')}
+	<div>
+		<dt class="text-xs text-text-tertiary">{name}</dt>
+		<dd class="mt-0.5 text-sm text-text-primary tabular-nums {tone}">{value}</dd>
+		{#if sub}<dd class="text-xs text-text-tertiary">{sub}</dd>{/if}
+	</div>
+{/snippet}
+
+<div class="{card} mb-6 p-5">
+	{#if job.source.error}
+		<p class="mb-4 text-sm text-danger">{job.source.error}</p>
+	{/if}
+	<dl class="grid grid-cols-4 gap-x-6 gap-y-4">
+		{@render fact(
+			t('backups.edit.schedule'),
+			scheduleText(job.schedule),
+			`${job.schedule} · ${job.time_zone}`
+		)}
+		{@render fact(
+			t('backups.col.next'),
+			job.enabled
+				? job.next_run_ms != null
+					? fullTime(job.next_run_ms)
+					: '—'
+				: t('backups.disabled')
+		)}
+		{@render fact(t('backups.status'), status, '', toneText[jobTone(job)])}
+		{@render fact(
+			t('backups.last_success'),
+			job.last_success_ms != null ? fullTime(job.last_success_ms) : t('backups.never'),
+			job.last_size_bytes != null ? bytes(job.last_size_bytes) : ''
+		)}
+		{@render fact(
+			t('backups.edit.retention'),
+			t('backups.retention_value', {
+				last: r.last,
+				daily: r.daily,
+				weekly: r.weekly,
+				monthly: r.monthly
+			})
+		)}
+		{@render fact(t('backups.edit.timeout'), duration(job.timeout_s * 1000))}
+		{@render fact(t('backups.col.snapshots'), String(job.snapshot_count))}
+		{@render fact(
+			t('backups.database'),
+			job.source.database || '—',
+			t(`backups.type.${job.source.type}`)
+		)}
+	</dl>
+	{#if job.retention_pending && job.retention_effective_ms != null}
+		<RetentionPending {slug} {job} {canWrite} {onChanged} />
+	{/if}
+</div>
