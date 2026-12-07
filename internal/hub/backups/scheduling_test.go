@@ -445,3 +445,49 @@ func TestS5_RES_2_S5_RES_3_S5_RES_4_FailedRunCanRecoverWithLateSuccess(t *testin
 	f.hub.Exec(t, `DELETE FROM backup_jobs WHERE id=?`, job)
 	send(result, "")
 }
+
+func TestS5_MAI_5_DeletesAfterWindowExpiryFailMaintenance(t *testing.T) {
+	f, m := schedulerFixture(t)
+	old := nameOf("expired-window")
+	f.do(t, "POST", "?create=true", nil, 200)
+	f.do(t, "POST", "snapshots/"+old, strings.NewReader("expired-window"), 200)
+	f.hub.Clock().Advance(15 * 24 * time.Hour)
+	agent := connectPolicyAgent(t, f, &m.policyModule)
+	reportSources(t, f, agent, "db")
+	workspace := schedulerWorkspace(t, f)
+	id := f.hub.Read(t, `SELECT id FROM backup_repos WHERE server_id=?`, f.server)[0]["id"].(string)
+	repo, _, err := m.service.MaintainNow(t.Context(), workspace, id, nil)
+	if err != nil || repo.MaintCommandID == nil {
+		t.Fatalf("maintenance now: %+v %v", repo, err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	frame, err := agent.Receive(ctx)
+	if err != nil || frame.ID != *repo.MaintCommandID {
+		t.Fatalf("maintenance command %+v %v", frame, err)
+	}
+	// The command waited in the agent's queue behind a long backup: its deletes arrive after the 6 h window.
+	f.hub.Clock().Advance(6*time.Hour + time.Minute)
+	f.do(t, "DELETE", "snapshots/"+old, nil, 403)
+	if m.spy.count("backup_unexpected_delete") != 1 {
+		t.Fatalf("expired window delete alerts = %d", m.spy.count("backup_unexpected_delete"))
+	}
+	result := []byte(`{"name":"backup.maintain","ok":true,"result":{"ok":false,"error":"forget db: deletes refused by hub"},"error":null}`)
+	if err := agent.Send(ctx, proto.Envelope{
+		V: 1, ID: db.NewID(f.hub.Clock()), Re: &frame.ID, Type: "command_result", Data: result,
+		TS: f.hub.Clock().Now().Unix(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	waitPolicy(t, func() bool {
+		got, err := backups.ReadRepo(ctx, m.app.DB.Reader(), workspace, id)
+		return err == nil && got.LastMaintenanceOK != nil && !*got.LastMaintenanceOK
+	})
+	if m.spy.count("backup_maintenance_failed") != 1 {
+		t.Fatalf("maintenance failure alerts = %d", m.spy.count("backup_maintenance_failed"))
+	}
+	f.do(t, "HEAD", "snapshots/"+old, nil, 200)
+	if _, _, err := m.service.MaintainNow(t.Context(), workspace, id, nil); err != nil {
+		t.Fatalf("the next maintenance could not repeat the cleanup: %v", err)
+	}
+}
