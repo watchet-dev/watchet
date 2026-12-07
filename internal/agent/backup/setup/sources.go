@@ -63,11 +63,7 @@ func (o Options) discover(ctx context.Context, opts flags, existing []backup.Sou
 			continue
 		}
 		server := databaseServer{Kind: source.Type, Port: source.Port}
-		key := source.Type + "/" + source.Docker
-		if source.Type == "postgres" && source.Docker == "" {
-			key += strconv.Itoa(source.Port)
-		}
-		if current, ok := aliases[key]; ok {
+		if current, ok := aliases[applicationServerKey(source)]; ok {
 			server = current
 			server.Manual = manual[server.key()]
 		} else if source.Docker == "" && source.Type != "sqlite" {
@@ -78,13 +74,20 @@ func (o Options) discover(ctx context.Context, opts flags, existing []backup.Sou
 	known := make(map[string]bool)
 	for _, item := range candidates {
 		if item.source.Database != "" {
-			known[item.server.key()] = true
+			known[applicationServerKey(item.source)] = true
 		}
 	}
 	candidates = slices.DeleteFunc(candidates, func(item candidate) bool {
-		return item.server.Manual && item.source.Database == "" && known[item.server.key()]
+		return item.server.Manual && item.source.Database == "" && known[applicationServerKey(item.source)]
 	})
 	return nameCandidates(candidates, existing)
+}
+
+func applicationServerKey(source backup.Source) string {
+	if source.Docker != "" {
+		return source.Type + "/" + source.Docker
+	}
+	return source.Type + "/" + strconv.Itoa(source.Port)
 }
 
 func (o Options) discoverServers(ctx context.Context) ([]databaseServer, map[string]databaseServer) {
@@ -119,7 +122,7 @@ func (o Options) discoverServers(ctx context.Context) ([]databaseServer, map[str
 	}
 	mysql := databaseServer{Kind: "mysql", Socket: "/var/run/mysqld/mysqld.sock"}
 	if info, err := os.Stat(mysql.Socket); err == nil && info.Mode()&os.ModeSocket != 0 {
-		aliases["mysql/"] = mysql
+		aliases["mysql/3306"] = mysql
 		result = append(result, mysql)
 	}
 	return result, aliases

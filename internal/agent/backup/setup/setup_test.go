@@ -53,6 +53,15 @@ DB_USERNAME=${UNRESOLVED}
 	}
 }
 
+func TestS5_SET_2_NonDefaultMySQLDoesNotUseTheDiscoveredDefaultSocket(t *testing.T) {
+	defaultServer := databaseServer{Kind: "mysql", Socket: "/var/run/mysqld/mysqld.sock"}
+	aliases := map[string]databaseServer{applicationServerKey(backup.Source{Type: "mysql", Port: 3306}): defaultServer}
+	source := backup.Source{Type: "mysql", Host: "127.0.0.1", Port: 3307}
+	if _, ok := aliases[applicationServerKey(source)]; ok {
+		t.Fatal("the non-default port matched the default socket")
+	}
+}
+
 func TestS5_SET_3_NamesAndSelection(t *testing.T) {
 	names := map[string]bool{"sales-test": true, "sales-test-2": true}
 	if got := uniqueName("Sales Test", names); got != "sales-test-3" {
