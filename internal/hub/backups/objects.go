@@ -52,6 +52,16 @@ func (s *Storage) upload(w http.ResponseWriter, r *http.Request) error {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
+	var state *repositoryState
+	var admission *reservation
+	if s.policy != nil {
+		state = s.policy.track(repo.policyRepo)
+		admission, err = s.policy.reserve(r.Context(), state, repo.workspace, r.ContentLength)
+		if err != nil {
+			return err
+		}
+		defer admission.finish(false)
+	}
 	temp := filepath.Join(repoDirectory(r), ".tmp", "upload-"+rand.Text())
 	f, err := root.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if errors.Is(err, os.ErrNotExist) {
@@ -72,10 +82,7 @@ func (s *Storage) upload(w http.ResponseWriter, r *http.Request) error {
 	if err := root.Chtimes(temp, now, now); err != nil {
 		return err
 	}
-	if err := r.Context().Err(); err != nil {
-		return storageBadRequest("upload interrupted")
-	}
-	if err := root.Link(temp, path); err != nil {
+	if err := linkUpload(r.Context(), root, temp, path, state, admission); err != nil {
 		if errors.Is(err, os.ErrExist) {
 			if name == "config" {
 				return forbiddenStorage
@@ -97,6 +104,21 @@ func (s *Storage) upload(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	w.WriteHeader(http.StatusOK)
+	return nil
+}
+
+func linkUpload(ctx context.Context, root *os.Root, temp, path string, state *repositoryState, admission *reservation) error {
+	if state != nil {
+		state.files.Lock()
+		defer state.files.Unlock()
+	}
+	if err := ctx.Err(); err != nil {
+		return storageBadRequest("upload interrupted")
+	}
+	if err := root.Link(temp, path); err != nil {
+		return err
+	}
+	admission.finish(true)
 	return nil
 }
 
@@ -283,16 +305,24 @@ func scanDirectory(root *os.Root, path string, visit func(os.DirEntry) error) er
 }
 
 func (s *Storage) deleteObject(w http.ResponseWriter, r *http.Request) error {
-	path, _, err := s.object(r)
+	path, name, err := s.object(r)
 	if err != nil {
 		return err
 	}
-	if _, err := s.repository(r.Context()); err != nil {
+	repo, err := s.repository(r.Context())
+	if err != nil {
 		return err
 	}
 	kind := r.PathValue("type")
 	if kind == "keys" {
 		return forbiddenStorage
+	}
+	if s.policy != nil {
+		if err := s.policy.remove(r.Context(), repo.policyRepo, path, kind, name); err != nil {
+			return err
+		}
+		w.WriteHeader(http.StatusOK)
+		return nil
 	}
 	root, err := os.OpenRoot(s.root)
 	if err != nil {

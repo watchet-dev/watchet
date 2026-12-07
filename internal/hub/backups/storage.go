@@ -39,12 +39,13 @@ type Storage struct {
 	db          *db.DB
 	clock       clock.Clock
 	gateway     *gateway.Gateway
+	policy      *storagePolicy
 	mu          sync.Mutex
 	inFlight    map[string]int
 }
 
 type repoStorage struct {
-	id            string
+	policyRepo
 	initializedMS *int64
 	archived      bool
 }
@@ -128,6 +129,9 @@ func (s *Storage) Start(ctx context.Context) error {
 				return err
 			}
 		}
+	}
+	if s.policy != nil {
+		return s.policy.start(ctx)
 	}
 	return nil
 }

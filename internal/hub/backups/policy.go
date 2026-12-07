@@ -1,0 +1,430 @@
+package backups
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/watchet-dev/watchet/internal/hub/alerting"
+	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/gateway"
+	"github.com/watchet-dev/watchet/internal/hub/httpx"
+	"github.com/watchet-dev/watchet/internal/hub/jobs"
+	"github.com/watchet-dev/watchet/internal/hub/selfbackup"
+)
+
+const (
+	maintenanceCommand = "backup.maintain"
+	windowLifetime     = 6 * time.Hour
+	windowGrace        = 10 * time.Minute
+	minimumBrakeBytes  = 100 << 20
+)
+
+type PolicyConfig struct {
+	MinKeepDays int
+	MinFreeGB   int64
+	// Space samples free and total bytes. Tests may supply a deterministic filesystem.
+	Space func(string) (free, total int64, err error)
+}
+
+type storagePolicy struct {
+	storage  *Storage
+	config   PolicyConfig
+	alerts   alerting.Opener
+	mu       sync.Mutex
+	repos    map[string]*repositoryState
+	reserved int64
+}
+
+type repositoryState struct {
+	files                 sync.Mutex
+	repo                  policyRepo
+	window                maintenanceWindow
+	used, trash, reserved int64
+	revision              uint64
+	dirty                 bool
+}
+
+type policyRepo struct {
+	id, workspace, server, name, slug string
+	purged                            bool
+}
+
+type maintenanceWindow struct {
+	command                  string
+	openMS                   int64
+	closeMS                  *int64
+	startBytes, deletedBytes int64
+	allowed, held            bool
+}
+
+func (w maintenanceWindow) open(now int64) bool {
+	return w.command != "" && now < w.openMS+windowLifetime.Milliseconds() && (w.closeMS == nil || now < *w.closeMS)
+}
+
+func (w maintenanceWindow) closing(now int64) bool {
+	return w.closeMS != nil && now < *w.closeMS
+}
+
+// RegisterPolicy installs backup admission, maintenance windows, alerts and counters.
+func (s *Storage) RegisterPolicy(cfg PolicyConfig, engine *alerting.Engine, runner *jobs.Runner, restore *selfbackup.Service, opener alerting.Opener) error {
+	if cfg.Space == nil {
+		cfg.Space = filesystemSpace
+	}
+	if opener == nil {
+		opener = engine
+	}
+	p := &storagePolicy{storage: s, config: cfg, alerts: opener, repos: make(map[string]*repositoryState)}
+	s.policy = p
+	if err := registerBackupAlerts(engine, s.db); err != nil {
+		return err
+	}
+	if err := s.gateway.OnSent(maintenanceCommand, p.onSent); err != nil {
+		return err
+	}
+	if err := s.gateway.OnResult(maintenanceCommand, p.onResult); err != nil {
+		return err
+	}
+	if err := restore.OnRestore(p.restoreWindows); err != nil {
+		return err
+	}
+	for _, job := range []jobs.Job{
+		{Name: "backups_flush", Schedule: jobs.Every(time.Minute), Timeout: 30 * time.Second, Run: p.flush},
+		{Name: "backups_storage", Schedule: jobs.Every(time.Minute), Timeout: 30 * time.Second, Run: p.checkFreeSpace},
+	} {
+		if err := runner.Register(job); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (p *storagePolicy) track(repo policyRepo) *repositoryState {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	st := p.repos[repo.id]
+	if st == nil {
+		st = &repositoryState{repo: repo}
+		p.repos[repo.id] = st
+	}
+	return st
+}
+
+func (p *storagePolicy) start(ctx context.Context) error {
+	return p.scan(ctx, true)
+}
+
+// RescanStorage reconciles measured bytes with files on disk while preserving reservations.
+func (s *Storage) RescanStorage(ctx context.Context) error {
+	return s.policy.scan(ctx, false)
+}
+
+func (p *storagePolicy) scan(ctx context.Context, startup bool) error {
+	if startup {
+		if err := p.storage.db.Write(ctx, func(tx *db.Tx) error {
+			return closeEveryWindow(ctx, tx)
+		}); err != nil {
+			return err
+		}
+	}
+	p.mu.Lock()
+	previous := make(map[string]*repositoryState, len(p.repos))
+	for id, st := range p.repos {
+		previous[id] = st
+	}
+	p.mu.Unlock()
+	repos, err := allPolicyRepos(ctx, p.storage.db.Reader())
+	if err != nil {
+		return err
+	}
+	for _, record := range repos {
+		delete(previous, record.repo.id)
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		st := p.track(record.repo)
+		if err := p.scanRepository(st, record, startup); err != nil {
+			return err
+		}
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for id, st := range previous {
+		if p.repos[id] == st && st.reserved == 0 {
+			delete(p.repos, id)
+		}
+	}
+	return nil
+}
+
+func (p *storagePolicy) scanRepository(st *repositoryState, record policyRecord, startup bool) error {
+	st.files.Lock()
+	defer st.files.Unlock()
+	used, err := sumStorageFiles(filepath.Join(p.storage.root, record.repo.server), true)
+	if err != nil {
+		return err
+	}
+	trash, err := sumStorageFiles(filepath.Join(p.storage.trash, record.repo.server), false)
+	if err != nil {
+		return err
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	st.repo = record.repo
+	st.used, st.trash = used, trash
+	if startup {
+		st.window = record.window
+	}
+	st.change()
+	return nil
+}
+
+func sumStorageFiles(dir string, skipTmp bool) (int64, error) {
+	var bytes int64
+	err := filepath.WalkDir(dir, func(_ string, entry os.DirEntry, err error) error {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() && skipTmp && entry.Name() == ".tmp" {
+			return filepath.SkipDir
+		}
+		if !entry.Type().IsRegular() {
+			return nil
+		}
+		info, err := entry.Info()
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		bytes += info.Size()
+		return nil
+	})
+	return bytes, err
+}
+
+func (st *repositoryState) change() {
+	st.revision++
+	st.dirty = true
+}
+
+type counterUpdate struct {
+	repoID, command      string
+	used, trash, deleted int64
+	revision             uint64
+}
+
+func (p *storagePolicy) flush(ctx context.Context) error {
+	p.mu.Lock()
+	var edits []counterUpdate
+	for id, st := range p.repos {
+		if st.dirty {
+			edits = append(edits, counterUpdate{id, st.window.command, st.used, st.trash, st.window.deletedBytes, st.revision})
+		}
+	}
+	p.mu.Unlock()
+	if len(edits) == 0 {
+		return nil
+	}
+	if err := p.storage.db.WriteLow(ctx, func(tx *db.Tx) error {
+		for _, edit := range edits {
+			if err := writeCounters(ctx, tx, edit); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, edit := range edits {
+		if st := p.repos[edit.repoID]; st != nil && st.revision == edit.revision {
+			st.dirty = false
+		}
+	}
+	return nil
+}
+
+type reservation struct {
+	policy   *storagePolicy
+	state    *repositoryState
+	bytes    int64
+	complete bool
+}
+
+func (p *storagePolicy) reserve(ctx context.Context, st *repositoryState, workspace string, bytes int64) (*reservation, error) {
+	limit, err := backupBudget(ctx, p.storage.db.Reader(), workspace)
+	if err != nil {
+		return nil, err
+	}
+	free, reserve, err := p.freeSpace()
+	if err != nil {
+		return nil, err
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	usage := bytes
+	for _, repo := range p.repos {
+		if repo.repo.workspace == workspace && !repo.repo.purged {
+			usage += repo.used + repo.trash + repo.reserved
+		}
+	}
+	if usage > limit {
+		return nil, &httpx.Error{Status: http.StatusInsufficientStorage, Code: "storage_quota", Message: "workspace backup storage limit reached"}
+	}
+	if free < reserve || p.reserved > free-reserve || bytes > free-reserve-p.reserved {
+		return nil, &httpx.Error{Status: http.StatusInsufficientStorage, Code: "storage_reserve", Message: "hub backup storage reserve reached"}
+	}
+	st.reserved += bytes
+	p.reserved += bytes
+	return &reservation{policy: p, state: st, bytes: bytes}, nil
+}
+
+func (r *reservation) finish(landed bool) {
+	if r == nil || r.complete {
+		return
+	}
+	p := r.policy
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	r.complete = true
+	r.state.reserved -= r.bytes
+	p.reserved -= r.bytes
+	if landed {
+		r.state.used += r.bytes
+		r.state.change()
+	}
+}
+
+func (p *storagePolicy) freeSpace() (int64, int64, error) {
+	free, total, err := p.config.Space(filepath.Dir(p.storage.root))
+	return free, max(p.config.MinFreeGB<<30, total/10), err
+}
+
+func filesystemSpace(dir string) (int64, int64, error) {
+	var stat syscall.Statfs_t
+	if err := syscall.Statfs(dir, &stat); err != nil {
+		return 0, 0, err
+	}
+	block := stat.Bsize
+	freeBlocks, totalBlocks := stat.Bavail, stat.Blocks
+	if freeBlocks > math.MaxInt64 || totalBlocks > math.MaxInt64 {
+		return 0, 0, errors.New("invalid filesystem capacity")
+	}
+	free, total := int64(freeBlocks), int64(totalBlocks)
+	if block <= 0 || free > math.MaxInt64/block || total > math.MaxInt64/block {
+		return 0, 0, errors.New("invalid filesystem capacity")
+	}
+	return free * block, total * block, nil
+}
+
+func (p *storagePolicy) checkFreeSpace(ctx context.Context) error {
+	free, reserve, err := p.freeSpace()
+	if err != nil {
+		return err
+	}
+	e := alerting.Event{
+		SourceType: "hub", SourceID: "hub", SourceName: "Backup storage", Kind: "backup_storage_low",
+		Severity: alerting.Critical, URL: "/admin/settings", Reason: fmt.Sprintf("Backup storage has %d bytes free; reserve is %d bytes", free, reserve),
+	}
+	return p.storage.db.Write(ctx, func(tx *db.Tx) error {
+		e.At = tx.Now()
+		if free < reserve {
+			return p.alerts.Open(ctx, tx, e)
+		}
+		return p.alerts.Resolve(ctx, tx, e)
+	})
+}
+
+func (p *storagePolicy) onSent(ctx context.Context, tx *db.Tx, peer gateway.Peer, command string) error {
+	record, err := policyRepoForServer(ctx, tx, peer.WorkspaceID, peer.ServerID)
+	if errors.Is(err, db.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	now := tx.Now().UnixMilli()
+	if record.window.command == command {
+		return nil
+	}
+	if record.window.open(now) || record.window.closing(now) {
+		return errBackupRunning
+	}
+	st := p.track(record.repo)
+	p.mu.Lock()
+	used := st.used
+	p.mu.Unlock()
+	window, opened, err := openWindow(ctx, tx, record.repo.id, command, used)
+	if err != nil || !opened {
+		return err
+	}
+	tx.AfterCommit(func() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		st.window = window
+		st.change()
+	})
+	return nil
+}
+
+var errBackupRunning = &httpx.Error{Status: http.StatusConflict, Code: "backup_running", Message: "backup maintenance is active"}
+
+func (p *storagePolicy) onResult(ctx context.Context, tx *db.Tx, peer gateway.Peer, result gateway.CommandResult) error {
+	record, err := policyRepoForServer(ctx, tx, peer.WorkspaceID, peer.ServerID)
+	if errors.Is(err, db.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if record.window.command != result.ID {
+		return nil
+	}
+	closeMS := min(tx.Now().Add(windowGrace).UnixMilli(), record.window.openMS+windowLifetime.Milliseconds())
+	if record.window.closeMS != nil {
+		closeMS = min(closeMS, *record.window.closeMS)
+	}
+	if err := closeWindow(ctx, tx, record.repo.id, result.ID, closeMS); err != nil {
+		return err
+	}
+	st := p.track(record.repo)
+	tx.AfterCommit(func() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if st.window.command == result.ID {
+			st.window.closeMS = &closeMS
+		}
+	})
+	return nil
+}
+
+func (p *storagePolicy) restoreWindows(ctx context.Context, tx *db.Tx, _ io.Writer) error {
+	if err := closeEveryWindow(ctx, tx); err != nil {
+		return err
+	}
+	now := tx.Now().UnixMilli()
+	tx.AfterCommit(func() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		for _, st := range p.repos {
+			if st.window.command != "" && (st.window.closeMS == nil || *st.window.closeMS > now) {
+				st.window.closeMS = &now
+			}
+		}
+	})
+	return nil
+}

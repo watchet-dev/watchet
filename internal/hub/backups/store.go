@@ -161,8 +161,10 @@ func storeError(err error) error {
 func repoForAgent(ctx context.Context, q db.Querier, workspaceID, serverID string) (repoStorage, error) {
 	var out repoStorage
 	err := q.QueryRowContext(ctx, `
-SELECT id, initialized_ms, archived_ms IS NOT NULL FROM backup_repos WHERE workspace_id=? AND server_id=?`,
-		workspaceID, serverID).Scan(&out.id, &out.initializedMS, &out.archived)
+SELECT r.id,r.workspace_id,r.server_id,r.server_name,w.slug,r.workspace_purged_ms IS NOT NULL,
+       r.initialized_ms,r.archived_ms IS NOT NULL FROM backup_repos r JOIN workspaces w ON w.id=r.workspace_id
+WHERE r.workspace_id=? AND r.server_id=?`, workspaceID, serverID).Scan(
+		&out.id, &out.workspace, &out.server, &out.name, &out.slug, &out.purged, &out.initializedMS, &out.archived)
 	return out, storeError(err)
 }
 

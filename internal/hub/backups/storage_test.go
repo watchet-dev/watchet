@@ -47,6 +47,11 @@ func newStorageFixture(t *testing.T) storageFixture {
 	dir := t.TempDir()
 	module := &storageModule{dir: dir}
 	h := apptest.New(t, apptest.WithAdmin(), apptest.WithModules(module))
+	return enrollStorageFixture(t, h, dir)
+}
+
+func enrollStorageFixture(t *testing.T, h *apptest.Hub, dir string) storageFixture {
+	t.Helper()
 	actors := h.Seed()
 	for _, ws := range []string{actors.W.ID, actors.W2.ID} {
 		h.Exec(t, `INSERT INTO workspace_members(workspace_id,user_id,role,created,updated)
