@@ -1,0 +1,128 @@
+// Requests and grouping of the backups screens (docs/spec/impl/stage-5/03-api.md, routes 131–144).
+import { all, api, confirm, ws, type Page } from '#lib/api/http.js';
+import type {
+	BackupServerRef,
+	Job,
+	JobPatch,
+	MaintainAccepted,
+	ReadToken,
+	Repo,
+	Run,
+	RunAccepted,
+	Storage
+} from '#lib/api/types/backups.js';
+import { requestId } from './format.js';
+
+const path = (slug: string, p: string) => ws(slug, `/backups${p}`);
+const enc = encodeURIComponent;
+
+export const STRIP = 14;
+
+export type Overview = {
+	servers: BackupServerRef[];
+	jobs: Job[];
+	repos: Repo[];
+	storage: Storage;
+	runs: Record<string, Run[]>;
+};
+
+export async function loadOverview(slug: string, signal: AbortSignal): Promise<Overview> {
+	const [servers, jobs, repos, storage] = await Promise.all([
+		all<BackupServerRef>(ws(slug, '/servers')),
+		all<Job>(path(slug, '/jobs')),
+		all<Repo>(path(slug, '/repos')),
+		api.get<Storage>(path(slug, '/storage'), { signal })
+	]);
+	const pages = await Promise.all(
+		jobs.map((j) =>
+			api.get<Page<Run>>(path(slug, `/jobs/${enc(j.id)}/runs`), {
+				query: { limit: STRIP },
+				signal
+			})
+		)
+	);
+	const runs: Record<string, Run[]> = {};
+	jobs.forEach((j, i) => (runs[j.id] = pages[i].items));
+	return { servers, jobs, repos, storage, runs };
+}
+
+export type Group = {
+	serverId: string;
+	serverName: string;
+	/** false for an archived repository whose server was deleted. */
+	live: boolean;
+	repo: Repo | null;
+	jobs: Job[];
+};
+
+/** One group per live server (with or without sources), then archived repositories; by name. */
+export function groupByServer(o: Pick<Overview, 'servers' | 'jobs' | 'repos'>): Group[] {
+	const out = new Map<string, Group>();
+	for (const s of o.servers)
+		out.set(s.id, { serverId: s.id, serverName: s.name, live: true, repo: null, jobs: [] });
+	for (const r of o.repos) {
+		const key = r.server_live ? r.server_id : `repo:${r.id}`;
+		const g = out.get(key) ?? {
+			serverId: r.server_id,
+			serverName: r.server_name,
+			live: r.server_live,
+			repo: null,
+			jobs: []
+		};
+		g.repo = r;
+		out.set(key, g);
+	}
+	for (const j of o.jobs) {
+		const g = out.get(j.server_id) ?? {
+			serverId: j.server_id,
+			serverName: j.server_name,
+			live: true,
+			repo: null,
+			jobs: []
+		};
+		g.jobs.push(j);
+		out.set(j.server_id, g);
+	}
+	return [...out.values()].sort(
+		(a, b) => Number(b.live) - Number(a.live) || a.serverName.localeCompare(b.serverName)
+	);
+}
+
+export const getJob = (slug: string, id: string, signal?: AbortSignal) =>
+	api.get<Job>(path(slug, `/jobs/${enc(id)}`), { signal });
+
+export const patchJob = (slug: string, id: string, body: JobPatch) =>
+	api.patch<Job>(path(slug, `/jobs/${enc(id)}`), body);
+
+export const cancelPending = (slug: string, id: string) =>
+	api.post<Job>(path(slug, `/jobs/${enc(id)}/cancel-pending`), {});
+
+export const runNow = (slug: string, id: string, key = requestId()) =>
+	api.post<RunAccepted>(path(slug, `/jobs/${enc(id)}/run`), { request_id: key });
+
+export const maintain = (slug: string, repoId: string, key = requestId()) =>
+	api.post<MaintainAccepted>(path(slug, `/repos/${enc(repoId)}/maintain`), { request_id: key });
+
+export async function allowLargeCleanup(slug: string, repoId: string, password: string) {
+	const token = await confirm(password, 'backup.allow_large_cleanup', repoId);
+	return api.post<Repo>(
+		path(slug, `/repos/${enc(repoId)}/allow-large-cleanup`),
+		{},
+		{ confirm: token }
+	);
+}
+
+export async function issueReadToken(slug: string, repoId: string, password: string) {
+	const token = await confirm(password, 'backup.read_access', repoId);
+	return api.post<ReadToken>(
+		path(slug, `/repos/${enc(repoId)}/read-token`),
+		{},
+		{ confirm: token }
+	);
+}
+
+export const runsPath = (slug: string, jobId: string) => path(slug, `/jobs/${enc(jobId)}/runs`);
+export const jobSnapshotsPath = (slug: string, jobId: string) =>
+	path(slug, `/jobs/${enc(jobId)}/snapshots`);
+export const repoSnapshotsPath = (slug: string, repoId: string) =>
+	path(slug, `/repos/${enc(repoId)}/snapshots`);
