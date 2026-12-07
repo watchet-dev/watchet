@@ -22,6 +22,7 @@ var (
 	ErrBackupRunning = errors.New("backup is already active")
 	ErrInvalidState  = errors.New("backup is unavailable in the current state")
 	ErrBadBackup     = errors.New("invalid backup settings")
+	ErrAgentOffline  = gateway.ErrAgentOffline
 )
 
 // Service owns scheduling, results and the metadata for repositories served by Storage.

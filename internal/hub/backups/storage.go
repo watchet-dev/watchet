@@ -41,6 +41,7 @@ type Storage struct {
 	clock       clock.Clock
 	gateway     *gateway.Gateway
 	policy      *storagePolicy
+	metrics     storageMetrics
 	mu          sync.Mutex
 	inFlight    map[string]int
 }
@@ -68,13 +69,16 @@ func (s *Storage) Register(r *httpx.Router, service *access.Service) error {
 		httpx.Hosts(httpx.MachineHost), httpx.BodyLimit(maxObjectBytes), httpx.RawBody(),
 		httpx.LongRead(storageDeadline), httpx.LongWrite(storageDeadline), httpx.Deadline(storageDeadline),
 	}
-	r.Handle("POST "+resticPrefix+"/{$}", policy, s.create, opts...)
-	r.Handle("GET "+resticPrefix+"/config", policy, s.download, opts...)
-	r.Handle("POST "+resticPrefix+"/config", policy, s.upload, opts...)
-	r.Handle("GET "+resticPrefix+"/{type}/{$}", policy, s.list, opts...)
-	r.Handle("GET "+resticPrefix+"/{type}/{name}", policy, s.download, opts...)
-	r.Handle("POST "+resticPrefix+"/{type}/{name}", policy, s.upload, opts...)
-	r.Handle("DELETE "+resticPrefix+"/{type}/{name}", policy, s.deleteObject, opts...)
+	handle := func(pattern string, handler httpx.Handler, op storageOperation) {
+		r.Handle(pattern, policy, handler, append(opts, httpx.ObserveStatus(s.observeRequest(op)))...)
+	}
+	handle("POST "+resticPrefix+"/{$}", s.create, storageCreate)
+	handle("GET "+resticPrefix+"/config", s.download, storageRead)
+	handle("POST "+resticPrefix+"/config", s.upload, storageCreate)
+	handle("GET "+resticPrefix+"/{type}/{$}", s.list, storageList)
+	handle("GET "+resticPrefix+"/{type}/{name}", s.download, storageRead)
+	handle("POST "+resticPrefix+"/{type}/{name}", s.upload, storageCreate)
+	handle("DELETE "+resticPrefix+"/{type}/{name}", s.deleteObject, storageDelete)
 	return nil
 }
 

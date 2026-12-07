@@ -76,6 +76,9 @@ func inspectFile(file string, source *ast.File, report func(string, token.Pos, s
 		if !sitesImportAllowed(file, pkg) {
 			report("S2-WIRE-2", spec.Pos(), pkg)
 		}
+		if !backupImportAllowed(file, pkg) {
+			report("S5-WIRE-2", spec.Pos(), pkg)
+		}
 		if path.Dir(file) == "internal/hub/errtrack" {
 			for _, forbidden := range []string{"errtrack/api", "sites", "hostmetrics"} {
 				hubPackage := "github.com/watchet-dev/watchet/internal/hub/" + forbidden
@@ -205,7 +208,9 @@ func inspectFile(file string, source *ast.File, report func(string, token.Pos, s
 				case *ast.Ident:
 					name = fun.Name
 				}
-				if slices.Contains([]string{"Exec", "ExecContext", "QueryContext", "QueryRow", "QueryRowContext", "Query"}, name) {
+				// The agent's Docker Exec takes seven arguments and streams a remote process.
+				dockerExec := name == "Exec" && len(n.Args) == 7 && within(file, "internal/agent/backup")
+				if !dockerExec && slices.Contains([]string{"Exec", "ExecContext", "QueryContext", "QueryRow", "QueryRowContext", "Query"}, name) {
 					report("S0-ARCH-2", n.Pos(), name)
 				}
 			}
@@ -539,4 +544,26 @@ func metricsImportAllowed(file, imported string) bool {
 	default:
 		return true
 	}
+}
+
+func backupImportAllowed(file, imported string) bool {
+	const prefix = "github.com/watchet-dev/watchet/internal/"
+	first, _, _ := strings.Cut(imported, "/")
+	if !strings.Contains(first, ".") {
+		return true
+	}
+	pkg, ok := strings.CutPrefix(imported, prefix)
+	switch {
+	case within(file, "internal/agent/backup/setup"):
+		return ok && slices.Contains([]string{"agent/backup", "agent/config", "agent/docker"}, pkg)
+	case within(file, "internal/agent/backup"):
+		return ok && slices.Contains([]string{"clock", "proto", "redact", "version", "agent/cmd", "agent/module", "agent/docker"}, pkg)
+	case path.Dir(file) == "internal/hub/backups":
+		for _, forbidden := range []string{"hub/backups/api", "hub/sites", "hub/hostmetrics", "hub/errtrack"} {
+			if pkg == forbidden || within(pkg, forbidden) {
+				return false
+			}
+		}
+	}
+	return true
 }

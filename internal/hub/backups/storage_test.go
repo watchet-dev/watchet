@@ -28,7 +28,7 @@ type storageModule struct {
 	storage *backups.Storage
 }
 
-func (*storageModule) Name() string { return "backup-storage-fixture" }
+func (*storageModule) Name() string { return "backups" }
 func (m *storageModule) Register(a *app.App, router *httpx.Router) error {
 	m.storage = backups.NewStorage(m.dir, a.DB, a.Clock, a.Gateway)
 	return m.storage.Register(router, a.Access)

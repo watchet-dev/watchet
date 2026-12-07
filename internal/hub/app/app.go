@@ -20,6 +20,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/access"
 	"github.com/watchet-dev/watchet/internal/hub/alerting"
 	"github.com/watchet-dev/watchet/internal/hub/auth"
+	"github.com/watchet-dev/watchet/internal/hub/backups"
 	"github.com/watchet-dev/watchet/internal/hub/dashboard"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/egress"
@@ -68,6 +69,7 @@ type App struct {
 	Sites       *sites.Service
 	HostMetrics *hostmetrics.Service
 	Errors      *errtrack.Service
+	Backups     *backups.Service
 	Gateway     *gateway.Gateway
 	Router      *httpx.Router
 	Started     time.Time
@@ -80,6 +82,7 @@ type App struct {
 	reportInviteLimits func(map[string]uint64)
 	reportSiteLimits   func(map[string]uint64)
 	reportErrorLimits  func(map[string]uint64)
+	reportBackupLimits func(map[string]uint64)
 }
 
 // Module registers routes and services, then manages its background work.
@@ -229,10 +232,24 @@ func (a *App) serve(ctx context.Context, environ []string) (err error) {
 	}
 }
 
-// StartInProcess starts the hub services with a caller-owned listener and clock.
+// StartInProcess starts the hub with a caller-owned listener and clock. A supplied
+// module may replace a default module by name for an in-process fixture.
 func StartInProcess(ctx context.Context, cfg Config, c clock.Clock, out io.Writer, modules ...Module) (*App, error) {
 	a := newApp(cfg, c, out)
-	if err := a.start(ctx, ctx, nil, append(Modules(), modules...)); err != nil {
+	selected := Modules()
+	for _, module := range modules {
+		replaced := false
+		for i, existing := range selected {
+			if existing.Name() == module.Name() {
+				selected[i], replaced = module, true
+				break
+			}
+		}
+		if !replaced {
+			selected = append(selected, module)
+		}
+	}
+	if err := a.start(ctx, ctx, nil, selected); err != nil {
 		return nil, err
 	}
 	return a, nil
@@ -342,6 +359,8 @@ func (a *App) initRegistries() {
 	a.Servers = servers.New(a.DB, a.Clock, a.Alerting, a.Quota, func() string { _, machine := a.origins(); return machine })
 	a.Gateway = gateway.New(a.DB, a.Clock, a.Log)
 	a.Servers.SetGateway(a.Gateway, a.Gateway.PushConfig)
+	a.Backups = backups.NewService(backups.NewStorage(a.Config.DataDir, a.DB, a.Clock, a.Gateway),
+		a.Config.BackupMinKeepLast, func() string { _, machine := a.origins(); return machine })
 }
 
 func (a *App) open(ctx context.Context) error {

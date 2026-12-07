@@ -32,3 +32,33 @@ const g = "UPDATE workspaces SET limit_backup_gb=1"
 		t.Error(finding)
 	}
 }
+
+func TestS5_WIRE_2_BackupDependencyDirection(t *testing.T) {
+	fixtures := fstest.MapFS{
+		"internal/hub/backups/store.go": {Data: []byte(`package backups
+import _ "github.com/watchet-dev/watchet/internal/hub/backups/api"
+import _ "github.com/watchet-dev/watchet/internal/hub/sites"
+import _ "github.com/watchet-dev/watchet/internal/hub/hostmetrics"
+import _ "github.com/watchet-dev/watchet/internal/hub/errtrack"
+import _ "github.com/watchet-dev/watchet/internal/hub/db"
+`)},
+		"internal/agent/backup/backup.go": {Data: []byte(`package backup
+import _ "github.com/watchet-dev/watchet/internal/hub/gateway"
+import _ "github.com/watchet-dev/watchet/internal/proto"
+`)},
+		"internal/agent/backup/setup/setup.go": {Data: []byte(`package setup
+import _ "github.com/watchet-dev/watchet/internal/agent/config"
+`)},
+	}
+	findings, err := inspectSources(fixtures)
+	if err != nil || len(findings["S5-WIRE-2"]) != 5 {
+		t.Fatalf("backup dependency findings = %v, %v", findings, err)
+	}
+	findings, err = inspectSources(os.DirFS(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, finding := range findings["S5-WIRE-2"] {
+		t.Error(finding)
+	}
+}

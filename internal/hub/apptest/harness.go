@@ -110,6 +110,7 @@ func New(t *testing.T, opts ...Option) *Hub {
 	h.env["WATCHET_PUBLIC_URL"] = h.URL()
 	h.env["WATCHET_DATA_DIR"] = h.dir
 	h.env["WATCHET_METRICS_TOKEN"] = fixtureMetricsToken
+	h.env["WATCHET_BACKUP_MIN_FREE_GB"] = "1"
 	for _, opt := range opts {
 		opt(h)
 	}

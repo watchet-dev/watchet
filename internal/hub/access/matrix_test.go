@@ -2,6 +2,7 @@ package access_test
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"net/http"
 	"slices"
@@ -93,8 +94,10 @@ var (
 	developerRow = [6]int{401, 404, 403, 200, 200, 401}
 	// Stage 1 workspace alerting routes use the Member and Developer policies: a hub admin who is not a member
 	// gets 403.
-	wsReadRow = [6]int{401, 404, 200, 200, 403, 401}
-	sentryRow = [6]int{401, 401, 401, 401, 401, 401}
+	wsReadRow    = [6]int{401, 404, 200, 200, 403, 401}
+	sentryRow    = [6]int{401, 401, 401, 401, 401, 401}
+	resticRow    = [6]int{401, 401, 401, 401, 401, 403}
+	agentSelfRow = [6]int{401, 401, 401, 401, 401, 200}
 )
 
 func wsWriteRow(status int) [6]int { return [6]int{401, 404, 403, status, 403, 401} }
@@ -226,6 +229,29 @@ var matrix = []matrixRow{
 	{"GET /api/watchet/w/{ws}/errors/issues/{id}/events", wsReadRow, ""},
 	{"GET /api/watchet/w/{ws}/errors/issues/{id}/events/{eventId}", wsReadRow, ""},
 	{"GET /api/watchet/w/{ws}/errors/issues/{id}/histogram", wsReadRow, ""},
+	{"GET /api/watchet/w/{ws}/backups/sources", wsReadRow, ""},
+	{"GET /api/watchet/w/{ws}/backups/jobs", wsReadRow, ""},
+	{"GET /api/watchet/w/{ws}/backups/jobs/{id}", wsReadRow, ""},
+	{"PATCH /api/watchet/w/{ws}/backups/jobs/{id}", wsWriteRow(200), ""},
+	{"POST /api/watchet/w/{ws}/backups/jobs/{id}/cancel-pending", wsWriteRow(200), ""},
+	{"GET /api/watchet/w/{ws}/backups/jobs/{id}/runs", wsReadRow, ""},
+	{"GET /api/watchet/w/{ws}/backups/jobs/{id}/snapshots", wsReadRow, ""},
+	{"POST /api/watchet/w/{ws}/backups/jobs/{id}/run", wsWriteRow(202), ""},
+	{"GET /api/watchet/w/{ws}/backups/repos", wsReadRow, ""},
+	{"POST /api/watchet/w/{ws}/backups/repos/{id}/maintain", wsWriteRow(202), ""},
+	{"POST /api/watchet/w/{ws}/backups/repos/{id}/allow-large-cleanup", wsWriteRow(200), "backup.allow_large_cleanup"},
+	{"POST /api/watchet/w/{ws}/backups/repos/{id}/read-token", wsWriteRow(201), "backup.read_access"},
+	{"GET /api/watchet/w/{ws}/backups/repos/{id}/snapshots", wsReadRow, ""},
+	{"GET /api/watchet/w/{ws}/backups/storage", wsReadRow, ""},
+	{"GET /api/watchet/hub/backups/storage", adminRow, ""},
+	{"GET /api/watchet/agent/self", agentSelfRow, ""},
+	{"POST /api/watchet/restic/{server}/{$}", resticRow, ""},
+	{"GET /api/watchet/restic/{server}/config", resticRow, ""},
+	{"POST /api/watchet/restic/{server}/config", resticRow, ""},
+	{"GET /api/watchet/restic/{server}/{type}/{$}", resticRow, ""},
+	{"GET /api/watchet/restic/{server}/{type}/{name}", resticRow, ""},
+	{"POST /api/watchet/restic/{server}/{type}/{name}", resticRow, ""},
+	{"DELETE /api/watchet/restic/{server}/{type}/{name}", resticRow, ""},
 	{"POST /api/watchet/agent/enroll", [6]int{403, 403, 403, 403, 403, 403}, ""},
 	{"GET /api/watchet/agent/ws", [6]int{401, 401, 401, 401, 401, -1}, ""},
 	{"GET /install-agent.sh", [6]int{404, 404, 404, 404, 404, 404}, ""},
@@ -263,6 +289,7 @@ type matrixFixture struct {
 	seed                        apptest.Seed
 	clients                     []*apptest.Client
 	serverID, agentToken        string
+	resticServerID              string
 	siteID, sslID               string
 	projectID, issueID, eventID string
 }
@@ -325,7 +352,8 @@ func newMatrixFixture(t *testing.T, pattern string) matrixFixture {
 
 func serverMatrixRoute(pattern string) bool {
 	return strings.Contains(pattern, "/servers") || strings.Contains(pattern, "/api/watchet/agent/") ||
-		strings.Contains(pattern, "/api/{pid}/") || pattern == "GET /install-agent.sh"
+		strings.Contains(pattern, "/api/{pid}/") || pattern == "GET /install-agent.sh" ||
+		strings.Contains(pattern, "/backups/") || strings.Contains(pattern, "/restic/")
 }
 
 func (f *matrixFixture) seedServer(row matrixRow) {
@@ -345,7 +373,24 @@ func (f *matrixFixture) seedServer(row matrixRow) {
 	var enrolled struct{ Token string }
 	r.Decode(&enrolled)
 	f.serverID, f.agentToken = issue.Server.ID, enrolled.Token
-	if row.pattern == "POST /api/watchet/w/{ws}/servers/{id}/commands" {
+	if strings.Contains(row.pattern, "/backups/") {
+		f.h.Exec(f.t, `INSERT INTO backup_repos(id,workspace_id,server_id,server_name,location,created_ms,updated)
+VALUES ('mx-repo',?,?,'Matrix agent','restic/'||?,1,1)`, f.seed.W.ID, f.serverID, f.serverID)
+		f.h.Exec(f.t, "INSERT INTO backup_sources(id,server_id,name,type,created,updated) VALUES ('mx-source',?,'db','sqlite',1,1)", f.serverID)
+		f.h.Exec(f.t, "INSERT INTO backup_jobs(id,source_id,schedule_from_ms,created,updated) VALUES ('mx-job','mx-source',1,1,1)")
+		if strings.HasSuffix(row.pattern, "/cancel-pending") {
+			f.h.Exec(f.t, `UPDATE backup_jobs SET retention_pending=retention,retention_effective_ms=? WHERE id='mx-job'`,
+				f.h.Clock().Now().Add(24*time.Hour).UnixMilli())
+		}
+	}
+	if strings.Contains(row.pattern, "/restic/") {
+		r = f.seed.Dev.Do("POST", matrixAPI+"/w/"+f.seed.W.Slug+"/servers", map[string]string{"name": "Other Matrix agent"})
+		f.want(r, 201, "")
+		r.Decode(&issue)
+		f.resticServerID = issue.Server.ID
+	}
+	if row.pattern == "POST /api/watchet/w/{ws}/servers/{id}/commands" ||
+		strings.HasSuffix(row.pattern, "/run") || strings.HasSuffix(row.pattern, "/maintain") {
 		if err := f.h.Agent(f.t, f.serverID, f.agentToken).Connect(f.t.Context()); err != nil {
 			f.t.Fatal(err)
 		}
@@ -412,6 +457,15 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 		id = f.issueID
 	}
 	var body any
+	if strings.Contains(path, "/backups/jobs/") {
+		id = "mx-job"
+		if method == http.MethodPatch {
+			body = map[string]bool{"enabled": true}
+		}
+	}
+	if strings.Contains(path, "/backups/repos/") {
+		id, target = "mx-repo", "mx-repo"
+	}
 	switch row.pattern {
 	case "POST /api/watchet/w/{ws}/errors/projects", "PATCH /api/watchet/w/{ws}/errors/projects/{id}":
 		body = map[string]string{"name": "Matrix update"}
@@ -537,11 +591,12 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 		}
 	}
 	path = strings.NewReplacer("{id}", id, "{ws}", w.Slug, "{userId}", userID, "{arch}", "arm64",
-		"{path...}", "", "{pid}", "1", "{$}", "", "{eventId}", f.eventID).Replace(path)
+		"{path...}", "", "{pid}", "1", "{$}", "", "{eventId}", f.eventID,
+		"{server}", f.resticServerID, "{type}", "snapshots", "{name}", strings.Repeat("a", 64)).Replace(path)
 	return matrixRequest{method, path, target, body}
 }
 
-func TestS0_MAT_1_S1_MAT_3_S2_MAT_1_S3_MAT_1_S4_MAT_1_ActiveMatrix(t *testing.T) {
+func TestS0_MAT_1_S1_MAT_3_S2_MAT_1_S3_MAT_1_S4_MAT_1_S5_MAT_1_ActiveMatrix(t *testing.T) {
 	for _, row := range matrix {
 		t.Run(row.pattern, func(t *testing.T) {
 			f := newMatrixFixture(t, row.pattern)
@@ -581,7 +636,7 @@ func (f matrixFixture) exercise(row matrixRow, state string) {
 				opts = append(opts, apptest.Confirm(row.action, req.target))
 			}
 			if actor == 5 && f.agentToken != "" {
-				opts = append(opts, apptest.Header("Authorization", "Bearer "+f.agentToken))
+				opts = append(opts, f.machineCredentials(row))
 			}
 			got := f.call(client, req, opts...)
 			if want == -1 && got.Status() >= 400 && got.Status() < 500 && got.Status() != 401 && got.Status() != 403 {
@@ -590,8 +645,19 @@ func (f matrixFixture) exercise(row matrixRow, state string) {
 			if got.Status() != want || code != "" && got.Code() != code {
 				t.Fatalf("got %d %s, want %d %s", got.Status(), got.Code(), want, code)
 			}
+			if actor >= 1 && actor <= 4 && (row.expect == resticRow || row.pattern == "GET /api/watchet/agent/self") {
+				f.want(f.call(client, req, f.machineCredentials(row)), row.expect[5], "")
+			}
 		})
 	}
+}
+
+func (f matrixFixture) machineCredentials(row matrixRow) apptest.ReqOption {
+	if row.expect == resticRow {
+		pair := base64.StdEncoding.EncodeToString([]byte(f.serverID + ":" + f.agentToken))
+		return apptest.Header("Authorization", "Basic "+pair)
+	}
+	return apptest.Header("Authorization", "Bearer "+f.agentToken)
 }
 
 func (f matrixFixture) call(client *apptest.Client, req matrixRequest, opts ...apptest.ReqOption) *apptest.Response {
@@ -690,7 +756,7 @@ func TestS0_MAT_5_ConfirmationMatrix(t *testing.T) {
 			f.seedServer(row)
 			client := f.seed.Adm
 			expected := row.expect[4]
-			if strings.HasPrefix(row.action, "server.") || strings.HasPrefix(row.action, "errors.") {
+			if strings.HasPrefix(row.action, "server.") || strings.HasPrefix(row.action, "errors.") || strings.HasPrefix(row.action, "backup.") {
 				client, expected = f.seed.Dev, row.expect[3]
 			}
 			switch row.action {

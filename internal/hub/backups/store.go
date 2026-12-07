@@ -43,18 +43,36 @@ type Job struct {
 }
 
 type Run struct {
-	ID, JobID, Trigger, CommandID, Status, Error, LogTail            string
-	RequestID, SnapshotID                                            *string
-	SlotMS, StartedMS, FinishedMS, DurationMS, DumpBytes, AddedBytes *int64
-	CreatedMS                                                        int64
+	ID         string  `json:"id"`
+	JobID      string  `json:"job_id"`
+	Trigger    string  `json:"trigger"`
+	CommandID  string  `json:"-"`
+	Status     string  `json:"status"`
+	Error      string  `json:"error"`
+	LogTail    string  `json:"log_tail"`
+	RequestID  *string `json:"-"`
+	SnapshotID *string `json:"snapshot_id"`
+	SlotMS     *int64  `json:"slot_ms"`
+	StartedMS  *int64  `json:"started_ms"`
+	FinishedMS *int64  `json:"finished_ms"`
+	DurationMS *int64  `json:"duration_ms"`
+	DumpBytes  *int64  `json:"dump_bytes"`
+	AddedBytes *int64  `json:"added_bytes"`
+	CreatedMS  int64   `json:"created_ms"`
 }
 
 type Snapshot struct {
-	RepoID, SnapshotID, ShortID, SourceName, FileName string
-	JobID                                             *string
-	TimeMS, ReceivedMS, SizeBytes                     int64
-	Present                                           bool
-	AbsentMS                                          *int64
+	RepoID     string  `json:"repo_id"`
+	SnapshotID string  `json:"snapshot_id"`
+	ShortID    string  `json:"short_id"`
+	SourceName string  `json:"source_name"`
+	FileName   string  `json:"file_name"`
+	JobID      *string `json:"job_id"`
+	TimeMS     int64   `json:"time_ms"`
+	ReceivedMS int64   `json:"received_ms"`
+	SizeBytes  int64   `json:"size_bytes"`
+	Present    bool    `json:"present"`
+	AbsentMS   *int64  `json:"-"`
 }
 
 type TokenRecord struct {

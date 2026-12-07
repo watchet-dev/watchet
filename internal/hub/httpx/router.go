@@ -48,6 +48,7 @@ type route struct {
 	policy    access.Policy
 	workspace bool
 	preBody   func(*http.Request) error
+	observe   func(int)
 	upgrade   bool
 	rawBody   bool
 	cors      bool
@@ -80,6 +81,11 @@ func Deadline(d time.Duration) RouteOption { return func(r *route) { r.RequestDe
 // PreBody runs a request check before media type and body size validation.
 func PreBody(check func(*http.Request) error) RouteOption {
 	return func(r *route) { r.preBody = check }
+}
+
+// ObserveStatus reports a matched route's final result, including early refusals.
+func ObserveStatus(observe func(int)) RouteOption {
+	return func(r *route) { r.observe = observe }
 }
 
 // Upgrade removes HTTP connection deadlines for a machine protocol upgrade.
@@ -293,10 +299,16 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 			}
 		}
 		if abort {
+			if entry != nil && entry.observe != nil {
+				entry.observe(http.StatusInternalServerError)
+			}
 			panic(http.ErrAbortHandler)
 		}
 		if response.status == 0 {
 			response.WriteHeader(http.StatusOK)
+		}
+		if entry != nil && entry.observe != nil {
+			entry.observe(response.status)
 		}
 		if class := response.status / 100; class >= 2 && class <= 5 {
 			r.responses[class-2].Add(1)

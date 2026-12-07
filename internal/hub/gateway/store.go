@@ -57,6 +57,29 @@ func (g *Gateway) GetCommand(ctx context.Context, q db.Querier, workspace, serve
 	return getCommand(ctx, q, Peer{WorkspaceID: workspace, ServerID: server}, id)
 }
 
+// ActiveCommandIDs finds unsettled commands in the given workspace.
+func (*Gateway) ActiveCommandIDs(ctx context.Context, q db.Querier, workspace string, ids []string) (map[string]bool, error) {
+	data, err := json.Marshal(ids)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.QueryContext(ctx, `SELECT c.id FROM agent_commands c JOIN servers s ON s.id=c.server_id
+WHERE s.workspace_id=? AND c.state IN ('pending','sent','acked') AND c.id IN (SELECT value FROM json_each(?))`, workspace, string(data))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	active := make(map[string]bool)
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		active[id] = true
+	}
+	return active, rows.Err()
+}
+
 // ListCommands reads the newest commands for a server, optionally filtered by state.
 func (g *Gateway) ListCommands(ctx context.Context, workspace, server, state string, before int64, beforeID string, limit int) ([]servers.Command, error) {
 	query := commandColumns

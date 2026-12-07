@@ -327,8 +327,13 @@ func (r *reservation) finish(landed bool) {
 }
 
 func (p *storagePolicy) freeSpace() (int64, int64, error) {
+	free, _, reserve, err := p.diskSpace()
+	return free, reserve, err
+}
+
+func (p *storagePolicy) diskSpace() (int64, int64, int64, error) {
 	free, total, err := p.config.Space(filepath.Dir(p.storage.root))
-	return free, max(p.config.MinFreeGB<<30, total/10), err
+	return free, total, max(p.config.MinFreeGB<<30, total/10), err
 }
 
 func filesystemSpace(dir string) (int64, int64, error) {

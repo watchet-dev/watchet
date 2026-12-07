@@ -19,6 +19,8 @@ import (
 )
 
 func (s *Storage) upload(w http.ResponseWriter, r *http.Request) error {
+	s.metrics.uploads.Add(1)
+	defer s.metrics.uploads.Add(-1)
 	path, name, err := s.object(r)
 	if err != nil {
 		return err
