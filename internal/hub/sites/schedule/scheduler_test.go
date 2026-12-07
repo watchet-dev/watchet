@@ -50,8 +50,9 @@ func TestS2_SCH_1_S2_SCH_2_S2_SCH_4_S2_SCH_5_SpreadSpacing(t *testing.T) {
 		}
 		prior = got.at
 	}
-	if len(s.Drift()) != 22 {
-		t.Fatalf("want 22 scheduled drift samples, got %d", len(s.Drift()))
+	// Immediate first runs queue behind each other; only the two cadence runs are drift samples.
+	if len(s.Drift()) != 2 {
+		t.Fatalf("want 2 scheduled drift samples, got %d", len(s.Drift()))
 	}
 }
 
