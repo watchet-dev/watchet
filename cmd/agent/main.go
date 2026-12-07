@@ -78,6 +78,10 @@ func execute(ctx context.Context, args []string, out, errOut io.Writer) int {
 				return 1
 			}
 			registry := &agentcmd.Registry{}
+			if err := registerBackup(client, registry); err != nil {
+				fmt.Fprintln(errOut, redact.String(err.Error()))
+				return 1
+			}
 			if err := registerFeatures(client, registry); err != nil {
 				fmt.Fprintln(errOut, redact.String(err.Error()))
 				return 1

@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/watchet-dev/watchet/internal/agent/backup"
 	agentcmd "github.com/watchet-dev/watchet/internal/agent/cmd"
 	"github.com/watchet-dev/watchet/internal/agent/conn"
 	"github.com/watchet-dev/watchet/internal/agent/docker"
@@ -50,6 +51,20 @@ func registerFeatures(client *conn.Client, registry *agentcmd.Registry) error {
 
 func backupDocker() *docker.Client {
 	return docker.New(nil, os.Getenv("WATCHET_TEST_DOCKER_SOCKET"), clock.Real(), nil)
+}
+
+func backupOptions() backup.Options {
+	restic, etc, cache := os.Getenv("WATCHET_AGENT_RESTIC"), os.Getenv("WATCHET_AGENT_ETC"), os.Getenv("WATCHET_AGENT_CACHE")
+	if restic == "" {
+		restic = backup.DefaultRestic
+	}
+	if etc == "" {
+		etc = backup.DefaultEtcDir
+	}
+	if cache == "" {
+		cache = backup.DefaultCacheDir
+	}
+	return backup.Options{Restic: restic, Etc: etc, Cache: cache, Databases: os.Getenv("WATCHET_AGENT_DATABASES")}
 }
 
 func once(ctx context.Context, raw json.RawMessage, _ func(any)) (any, error) {

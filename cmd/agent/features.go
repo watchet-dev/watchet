@@ -8,6 +8,7 @@ import (
 
 	"github.com/watchet-dev/watchet/internal/agent/enroll"
 
+	"github.com/watchet-dev/watchet/internal/agent/backup"
 	agentcmd "github.com/watchet-dev/watchet/internal/agent/cmd"
 	"github.com/watchet-dev/watchet/internal/agent/conn"
 	"github.com/watchet-dev/watchet/internal/agent/docker"
@@ -18,6 +19,10 @@ import (
 func registerFeatures(*conn.Client, *agentcmd.Registry) error { return nil }
 
 func backupDocker() *docker.Client { return docker.New(nil, "", clock.Real(), nil) }
+
+func backupOptions() backup.Options {
+	return backup.Options{Restic: backup.DefaultRestic, Etc: backup.DefaultEtcDir, Cache: backup.DefaultCacheDir}
+}
 
 func metricsSources(c clock.Clock) (metrics.Source, metrics.DockerSource) {
 	root := os.DirFS("/")

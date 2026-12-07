@@ -42,6 +42,7 @@ type LocalSources struct {
 	Path, Secrets, Confirmation string
 	ToolVersion                 func(context.Context, Source, string) (string, error)
 	RepositoryStatus            func(context.Context) (string, bool)
+	CheckError                  func() string
 
 	reloadMu sync.Mutex
 	mu       sync.RWMutex
@@ -97,10 +98,16 @@ func (s *LocalSources) Reload(ctx context.Context) error {
 		}
 	}
 	seen := make(map[string]bool)
+	var checkError string
+	if s.CheckError != nil {
+		checkError = s.CheckError()
+	}
 	for i := range sources {
 		source := &sources[i]
 		if fileErr != nil {
 			source.Error = fileErr.Error()
+		} else if checkError != "" {
+			source.Error = checkError
 		} else if source.Error == "" {
 			source.Tool, source.ToolVersion, source.Error = s.probe(ctx, *source)
 		}
@@ -161,11 +168,12 @@ func ToolProbe(docker Execer, search string) func(context.Context, Source, strin
 	return func(ctx context.Context, source Source, tool string) (string, error) {
 		var output firstLine
 		if source.Docker != "" {
-			code, err := docker.Exec(ctx, source.Docker, []string{tool, "--version"}, nil, nil, &output, io.Discard)
+			var diagnostic firstLine
+			code, err := docker.Exec(ctx, source.Docker, []string{tool, "--version"}, nil, nil, &output, &diagnostic)
 			switch {
 			case err != nil:
 				return "", err
-			case code == 127:
+			case code == 127 || code != 0 && strings.Contains(diagnostic.String(), "executable file not found"):
 				return "", os.ErrNotExist
 			case code != 0:
 				return "", fmt.Errorf("version check exited with code %d", code)

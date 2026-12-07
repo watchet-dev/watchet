@@ -25,6 +25,7 @@ type entry struct {
 	TimeoutS  int             `json:"timeout_s,omitempty"`
 	StartedAt int64           `json:"started_at"`
 	Sequence  uint64          `json:"sequence"`
+	recovered bool
 }
 
 func (r *Runner) readJournal() error {

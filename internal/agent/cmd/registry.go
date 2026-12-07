@@ -28,6 +28,15 @@ type BadArgs string
 
 func (e BadArgs) Error() string { return string(e) }
 
+type recoveryKey struct{}
+
+// WithRecovery marks an invocation resumed from the journal after a restart.
+func WithRecovery(ctx context.Context) context.Context {
+	return context.WithValue(ctx, recoveryKey{}, true)
+}
+
+func Recovered(ctx context.Context) bool { return ctx.Value(recoveryKey{}) == true }
+
 type Registry struct {
 	mu     sync.Mutex
 	frozen bool

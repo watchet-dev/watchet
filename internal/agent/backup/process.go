@@ -43,6 +43,14 @@ func startProcess(argv []string, search string, env []string, out, stderr io.Wri
 	if err != nil {
 		return childProcess{}, err
 	}
+	path, err = filepath.Abs(path)
+	if err != nil {
+		return childProcess{}, err
+	}
+	path, err = filepath.EvalSymlinks(path)
+	if err != nil {
+		return childProcess{}, err
+	}
 	outRead, outWrite, err := os.Pipe()
 	if err != nil {
 		return childProcess{}, err

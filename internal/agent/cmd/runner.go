@@ -75,6 +75,7 @@ func Open(ctx context.Context, dir string, c clock.Clock, registry *Registry, ou
 		if e.TimeoutS < 1 || !proto.IsObject(e.Args) {
 			return nil, errors.New("missing recovery arguments in command journal")
 		}
+		e.recovered = true
 		if spec.Queue != "" {
 			r.enqueue(e, spec)
 		} else {
@@ -154,6 +155,9 @@ func (r *Runner) ack(e *entry) {
 
 func (r *Runner) launch(parent context.Context, e *entry, spec Spec, lastProgress time.Time) {
 	r.running[e.ID] = true
+	if e.recovered {
+		parent = WithRecovery(parent)
+	}
 	ctx, cancel := clock.WithTimeout(parent, r.clock, time.Duration(e.TimeoutS)*time.Second)
 	if spec.Queue == "" {
 		r.ack(e)

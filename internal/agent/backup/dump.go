@@ -162,7 +162,7 @@ func DumpCheck(ctx context.Context, args []string, search string, out, errOut io
 	marks := &dumpMarks{out: out}
 	var err error
 	if args[2] == "--file" {
-		stream, openErr := os.Open(args[3])
+		stream, openErr := openDumpFile(args[3])
 		if openErr != nil {
 			fmt.Fprintln(errOut, "cannot open dump stream")
 			return 2
@@ -187,6 +187,19 @@ func DumpCheck(ctx context.Context, args []string, search string, out, errOut io
 		return 3
 	}
 	return 0
+}
+
+func openDumpFile(name string) (*os.File, error) {
+	path, err := filepath.EvalSymlinks(name)
+	if err != nil {
+		return nil, err
+	}
+	root, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	return root.Open(filepath.Base(path))
 }
 
 type dumpMarks struct {
