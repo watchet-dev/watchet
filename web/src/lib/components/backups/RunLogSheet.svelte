@@ -1,8 +1,12 @@
 <script lang="ts">
+	import Callout from '#lib/components/common/Callout.svelte';
 	import type { Run } from '#lib/api/types/backups.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import { bytes, duration, fullTime, statusTone, toneText } from './format.js';
-	import Modal from './Modal.svelte';
+	import { duration, statusTone } from './format.js';
+	import { tones } from '#lib/components/common/styles.js';
+	import { formatBytes } from '#lib/utils/bytes.js';
+	import { formatDateTime } from '#lib/utils/time.js';
+	import Sheet from '#lib/components/common/Sheet.svelte';
 
 	type Props = { run: Run; onClose: () => void };
 	let { run, onClose }: Props = $props();
@@ -14,11 +18,11 @@
 	const started = $derived(run.started_ms ?? run.created_ms);
 </script>
 
-<Modal bind:open sheet title={t('backups.log.title', { time: fullTime(started) })}>
+<Sheet bind:open title={t('backups.log.title', { time: formatDateTime(started) })}>
 	<dl class="mb-4 grid grid-cols-2 gap-3 text-sm">
 		<div>
 			<dt class="text-xs text-text-tertiary">{t('backups.status')}</dt>
-			<dd class={toneText[statusTone(run.status)]}>{t(`backups.run.${run.status}`)}</dd>
+			<dd class={tones[statusTone(run.status)].text}>{t(`backups.run.${run.status}`)}</dd>
 		</div>
 		<div>
 			<dt class="text-xs text-text-tertiary">{t('backups.runs.trigger')}</dt>
@@ -31,21 +35,19 @@
 		<div>
 			<dt class="text-xs text-text-tertiary">{t('backups.runs.size')}</dt>
 			<dd class="tabular-nums">
-				{bytes(run.dump_bytes)}
+				{formatBytes(run.dump_bytes)}
 				{#if run.added_bytes != null}
 					<span class="text-text-tertiary">
-						{t('backups.runs.added', { size: bytes(run.added_bytes) })}
+						{t('backups.runs.added', { size: formatBytes(run.added_bytes) })}
 					</span>
 				{/if}
 			</dd>
 		</div>
 	</dl>
 	{#if run.error}
-		<p
-			class="mb-4 rounded-lg border border-danger-edge bg-danger-tint px-3 py-2 text-[13px] text-text-primary"
-		>
+		<Callout tone="danger" class="mb-4">
 			{run.error}
-		</p>
+		</Callout>
 	{/if}
 	<h3 class="mb-2 text-[13px] text-text-secondary">{t('backups.log.tail')}</h3>
 	{#if run.log_tail}
@@ -54,4 +56,4 @@
 	{:else}
 		<p class="text-sm text-text-tertiary">{t('backups.log.empty')}</p>
 	{/if}
-</Modal>
+</Sheet>

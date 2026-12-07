@@ -9,14 +9,14 @@
 	import BackupsTable from '#lib/components/backups/BackupsTable.svelte';
 	import { groupByServer, loadOverview } from '#lib/components/backups/data.js';
 	import JobEditSheet from '#lib/components/backups/JobEditSheet.svelte';
-	import LoadError from '#lib/components/backups/LoadError.svelte';
-	import Modal from '#lib/components/backups/Modal.svelte';
+	import ErrorState from '#lib/components/common/ErrorState.svelte';
+	import Modal from '#lib/components/common/Modal.svelte';
 	import Notice from '#lib/components/backups/Notice.svelte';
-	import PageHeader from '#lib/components/backups/PageHeader.svelte';
+	import PageHeader from '#lib/components/common/PageHeader.svelte';
 	import RepoSheet from '#lib/components/backups/RepoSheet.svelte';
 	import SetupGuide from '#lib/components/backups/SetupGuide.svelte';
 	import Skeleton from '#lib/components/backups/Skeleton.svelte';
-	import { btn } from '#lib/components/backups/ui.js';
+	import { Button } from '#lib/components/ui/button/index.js';
 
 	const slug = $derived(page.params.slug ?? '');
 	const canWrite = $derived(auth.role(slug) === 'developer');
@@ -38,21 +38,23 @@
 </script>
 
 <PageHeader title={t('nav.backups')} subtitle={t('backups.subtitle')}>
+{#snippet actions()}
 	{#if canWrite}
-		<button type="button" class={btn.primary} onclick={() => (setup = true)}>
+		<Button onclick={() => (setup = true)}>
 			<Plus class="size-3.5" />{t('backups.setup.button')}
-		</button>
+		</Button>
 	{/if}
+{/snippet}
 </PageHeader>
 
 <Notice {notice} />
 
 {#if res.error && !res.data}
-	<LoadError error={res.error} onRetry={res.refresh} />
+	<ErrorState scope="backups" error={res.error} onretry={res.refresh} />
 {:else if !res.data}
 	<Skeleton stats />
 {:else}
-	{#if res.error}<div class="mb-4"><LoadError error={res.error} onRetry={res.refresh} /></div>{/if}
+	{#if res.error}<div class="mb-4"><ErrorState scope="backups" error={res.error} onretry={res.refresh} /></div>{/if}
 	<BackupStats jobs={res.data.jobs} runs={res.data.runs} storage={res.data.storage} />
 	{#if groups.length}
 		<BackupsTable
@@ -86,7 +88,7 @@
 	/>
 {/if}
 {#if setup}
-	<Modal bind:open={setup} wide title={t('backups.setup.title')}>
+	<Modal bind:open={setup} size="xl" title={t('backups.setup.title')}>
 		<SetupGuide />
 	</Modal>
 {/if}

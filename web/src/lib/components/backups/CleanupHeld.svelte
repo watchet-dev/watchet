@@ -1,11 +1,12 @@
 <script lang="ts">
+	import Callout from '#lib/components/common/Callout.svelte';
 	// "Large cleanup held" after backup_mass_delete, with Allow behind the account password (§3, S5-API-5).
 	import type { Repo } from '#lib/api/types/backups.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { allowLargeCleanup } from './data.js';
-	import Modal from './Modal.svelte';
+	import Modal from '#lib/components/common/Modal.svelte';
 	import PasswordForm from './PasswordForm.svelte';
-	import { btn } from './ui.js';
+	import { Button } from '#lib/components/ui/button/index.js';
 
 	type Props = { slug: string; repo: Repo; canWrite: boolean; onChanged: () => void };
 	let { slug, repo, canWrite, onChanged }: Props = $props();
@@ -20,23 +21,19 @@
 </script>
 
 {#if repo.large_cleanup_allowed}
-	<div
-		class="rounded-lg border border-info-edge bg-info-tint px-4 py-3 text-[13px] text-text-primary"
-	>
+	<Callout tone="info">
 		{t('backups.cleanup.allowed')}
-	</div>
+	</Callout>
 {:else if repo.window?.held}
-	<div
-		class="rounded-lg border border-warning-edge bg-warning-tint px-4 py-3 text-[13px] text-text-primary"
-	>
+	<Callout tone="warning">
 		<p class="font-medium">{t('backups.repo.held')}</p>
 		<p class="mt-1 text-text-secondary">{t('backups.cleanup.why')}</p>
 		{#if canWrite}
-			<button type="button" class="{btn.secondary} {btn.sm} mt-3" onclick={() => (asking = true)}>
+			<Button variant="outline" size="sm" onclick={() => (asking = true)} class="mt-3">
 				{t('backups.cleanup.allow')}
-			</button>
+			</Button>
 		{/if}
-	</div>
+	</Callout>
 {/if}
 
 {#if asking}

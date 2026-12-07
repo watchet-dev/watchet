@@ -1,9 +1,12 @@
 <script lang="ts">
 	import type { Job } from '#lib/api/types/backups.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import { ago, bytes, duration, fullTime, jobTone, scheduleText, toneText } from './format.js';
+	import { ago, duration, jobTone, scheduleText } from './format.js';
+	import { tones } from '#lib/components/common/styles.js';
+	import { formatBytes } from '#lib/utils/bytes.js';
+	import { formatDateTime } from '#lib/utils/time.js';
 	import RetentionPending from './RetentionPending.svelte';
-	import { card } from './ui.js';
+	import { card } from '#lib/components/common/styles.js';
 
 	type Props = { slug: string; job: Job; canWrite: boolean; onChanged: () => void };
 	let { slug, job, canWrite, onChanged }: Props = $props();
@@ -13,7 +16,7 @@
 		job.active_run_id
 			? t('backups.running')
 			: job.missed_since_ms != null
-				? t('backups.missed_since', { time: fullTime(job.missed_since_ms) })
+				? t('backups.missed_since', { time: formatDateTime(job.missed_since_ms) })
 				: job.last_status
 					? `${t(`backups.run.${job.last_status}`)} · ${ago(job.last_run_ms)}`
 					: t('backups.never')
@@ -42,15 +45,15 @@
 			t('backups.col.next'),
 			job.enabled
 				? job.next_run_ms != null
-					? fullTime(job.next_run_ms)
+					? formatDateTime(job.next_run_ms)
 					: '—'
 				: t('backups.disabled')
 		)}
-		{@render fact(t('backups.status'), status, '', toneText[jobTone(job)])}
+		{@render fact(t('backups.status'), status, '', tones[jobTone(job)].text)}
 		{@render fact(
 			t('backups.last_success'),
-			job.last_success_ms != null ? fullTime(job.last_success_ms) : t('backups.never'),
-			job.last_size_bytes != null ? bytes(job.last_size_bytes) : ''
+			job.last_success_ms != null ? formatDateTime(job.last_success_ms) : t('backups.never'),
+			job.last_size_bytes != null ? formatBytes(job.last_size_bytes) : ''
 		)}
 		{@render fact(
 			t('backups.edit.retention'),

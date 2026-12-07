@@ -6,9 +6,9 @@
 
 	type Props = {
 		label: string;
-		value: string | number;
+		value: string | number | Snippet;
 		unit?: string;
-		note?: string;
+		note?: string | Snippet;
 		tone?: Tone;
 		icon?: Component;
 		children?: Snippet;
@@ -26,8 +26,9 @@
 			tone && tones[tone].text
 		)}
 	>
-		{value}{#if unit}<small class="ml-0.5 text-sm font-medium text-text-muted">{unit}</small>{/if}
+		{#if typeof value === 'function'}{@render value()}{:else}{value}{/if}{#if unit}<small class="ml-0.5 text-sm font-medium text-text-muted">{unit}</small>{/if}
 	</div>
-	{#if note}<div class="text-xs text-text-muted">{note}</div>{/if}
+	{#if typeof note === 'function'}<div class="mt-1 text-xs text-text-muted">{@render note()}</div>
+	{:else if note}<div class="text-xs text-text-muted">{note}</div>{/if}
 	{@render children?.()}
 </div>

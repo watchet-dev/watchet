@@ -1,7 +1,7 @@
 <script lang="ts">
 	// The per-server empty state of §8: the setup command, what it does, the manual fallback.
 	import { t } from '#lib/i18n/index.svelte.js';
-	import CodeBlock from './CodeBlock.svelte';
+	import CodeBlock from '#lib/components/common/CodeBlock.svelte';
 
 	const DOCS =
 		'https://github.com/watchet-dev/watchet/blob/main/docs/backups.md#discover-and-configure-sources';

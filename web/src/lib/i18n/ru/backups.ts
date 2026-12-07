@@ -2,8 +2,6 @@
 export default {
 	'backups.subtitle':
 		'Дампы баз данных, которые делает агент; хранятся на хабе в зашифрованном виде',
-	'backups.close': 'Закрыть',
-	'backups.copy': 'Копировать',
 	'backups.never': 'Ни разу',
 	'backups.of': 'из {n}',
 	'backups.on_server': '{name} на {server}',

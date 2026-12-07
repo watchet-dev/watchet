@@ -2,7 +2,10 @@
 	// The last N runs, oldest first, one segment each; empty slots in `track` (DESIGN.md uptime bar).
 	import type { Run } from '#lib/api/types/backups.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import { bytes, duration, fullTime, statusTone, toneBg } from './format.js';
+	import { duration, statusTone } from './format.js';
+	import { tones } from '#lib/components/common/styles.js';
+	import { formatBytes } from '#lib/utils/bytes.js';
+	import { formatDateTime } from '#lib/utils/time.js';
 
 	type Props = { runs: Run[]; size?: number };
 	let { runs, size = 14 }: Props = $props();
@@ -12,10 +15,10 @@
 
 	const tip = (r: Run) =>
 		[
-			fullTime(r.started_ms ?? r.created_ms),
+			formatDateTime(r.started_ms ?? r.created_ms),
 			t(`backups.run.${r.status}`),
 			r.duration_ms != null ? duration(r.duration_ms) : '',
-			r.dump_bytes != null ? bytes(r.dump_bytes) : '',
+			r.dump_bytes != null ? formatBytes(r.dump_bytes) : '',
 			r.error
 		]
 			.filter(Boolean)
@@ -28,7 +31,7 @@
 	{/each}
 	{#each shown as r (r.id)}
 		<span
-			class="w-2.5 rounded-xs hover:brightness-125 {toneBg[statusTone(r.status)]}"
+			class="w-2.5 rounded-xs hover:brightness-125 {tones[statusTone(r.status)].fill}"
 			title={tip(r)}
 		></span>
 	{/each}

@@ -5,7 +5,8 @@
 	import GroupHeader from './GroupHeader.svelte';
 	import JobRow from './JobRow.svelte';
 	import SetupGuide from './SetupGuide.svelte';
-	import { card } from './ui.js';
+	import { card } from '#lib/components/common/styles.js';
+	import * as Table from '#lib/components/ui/table/index.js';
 
 	type Props = {
 		slug: string;
@@ -20,21 +21,21 @@
 </script>
 
 <div class="{card} overflow-hidden">
-	<table class="w-full">
-		<thead>
-			<tr class="text-left text-[13px] text-text-tertiary">
-				<th class="w-10"></th>
-				<th class="py-3 pr-4 font-normal">{t('backups.col.database')}</th>
-				<th class="pr-4 font-normal">{t('backups.col.runs', { n: STRIP })}</th>
-				<th class="pr-4 font-normal">{t('backups.col.last_run')}</th>
-				<th class="pr-4 text-right font-normal">{t('backups.col.size')}</th>
-				<th class="pr-4 text-right font-normal">{t('backups.col.snapshots')}</th>
-				<th class="pr-4 font-normal">{t('backups.col.next')}</th>
-				<th class="pr-2 font-normal">{t('backups.col.on')}</th>
-				<th class="pr-5"></th>
-			</tr>
-		</thead>
-		<tbody>
+	<Table.Root>
+		<Table.Header>
+			<Table.Row>
+				<Table.Head class="w-10"></Table.Head>
+				<Table.Head>{t('backups.col.database')}</Table.Head>
+				<Table.Head>{t('backups.col.runs', { n: STRIP })}</Table.Head>
+				<Table.Head>{t('backups.col.last_run')}</Table.Head>
+				<Table.Head class="text-right">{t('backups.col.size')}</Table.Head>
+				<Table.Head class="text-right">{t('backups.col.snapshots')}</Table.Head>
+				<Table.Head>{t('backups.col.next')}</Table.Head>
+				<Table.Head>{t('backups.col.on')}</Table.Head>
+				<Table.Head></Table.Head>
+			</Table.Row>
+		</Table.Header>
+		<Table.Body>
 			{#each groups as g (g.live ? g.serverId : `repo:${g.repo?.id}`)}
 				<GroupHeader
 					name={g.serverName}
@@ -54,18 +55,18 @@
 					/>
 				{:else}
 					{#if g.live}
-						<tr class="border-t border-border-subtle">
-							<td></td>
-							<td colspan="8" class="py-4 pr-5">
+						<Table.Row>
+							<Table.Cell></Table.Cell>
+							<Table.Cell colspan={8}>
 								<p class="mb-3 text-sm font-medium text-text-primary">
 									{t('backups.empty.server', { server: g.serverName })}
 								</p>
 								<SetupGuide />
-							</td>
-						</tr>
+							</Table.Cell>
+						</Table.Row>
 					{/if}
 				{/each}
 			{/each}
-		</tbody>
-	</table>
+		</Table.Body>
+	</Table.Root>
 </div>

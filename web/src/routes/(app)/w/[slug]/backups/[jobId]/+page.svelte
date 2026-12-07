@@ -12,15 +12,17 @@
 	import JobEditSheet from '#lib/components/backups/JobEditSheet.svelte';
 	import { useJobActions } from '#lib/components/backups/jobActions.svelte.js';
 	import JobSummary from '#lib/components/backups/JobSummary.svelte';
-	import LoadError from '#lib/components/backups/LoadError.svelte';
+	import ErrorState from '#lib/components/common/ErrorState.svelte';
+	import Tabs from '#lib/components/common/Tabs.svelte';
 	import Notice from '#lib/components/backups/Notice.svelte';
-	import PageHeader from '#lib/components/backups/PageHeader.svelte';
+	import PageHeader from '#lib/components/common/PageHeader.svelte';
 	import { Paged } from '#lib/components/backups/paged.svelte.js';
 	import RunTable from '#lib/components/backups/RunTable.svelte';
 	import Skeleton from '#lib/components/backups/Skeleton.svelte';
 	import SnapshotList from '#lib/components/backups/SnapshotList.svelte';
-	import Toggle from '#lib/components/backups/Toggle.svelte';
-	import { btn, card } from '#lib/components/backups/ui.js';
+	import { Switch } from '#lib/components/ui/switch/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { card } from '#lib/components/common/styles.js';
 
 	const slug = $derived(page.params.slug ?? '');
 	const id = $derived(page.params.jobId ?? '');
@@ -48,7 +50,7 @@
 	let editing = $state<Job | null>(null);
 	let notice = $state<{ text: string; ok: boolean; at: number } | null>(null);
 	const refresh = () => void res.refresh();
-	const actions = useJobActions(
+	const jobActions = useJobActions(
 		() => slug,
 		refresh,
 		(text, ok) => (notice = { text, ok, at: Date.now() })
@@ -66,7 +68,7 @@
 
 {#if res.error && !job}
 	<PageHeader title={t('nav.backups')} {back} />
-	<LoadError error={res.error} onRetry={res.refresh} />
+	<ErrorState scope="backups" error={res.error} onretry={res.refresh} />
 {:else if !job}
 	<Skeleton rows={3} />
 {:else}
@@ -78,49 +80,44 @@
 		})}
 		{back}
 	>
+{#snippet actions()}
 		{#if canWrite}
-			<Toggle
+			<Switch
 				checked={job.enabled}
-				disabled={actions.busy || (!job.enabled && !job.source.present)}
-				label={job.enabled ? t('backups.disable') : t('backups.enable')}
-				onChange={(v: boolean) => actions.setEnabled(job, v)}
+				disabled={jobActions.busy || (!job.enabled && !job.source.present)}
+				aria-label={job.enabled ? t('backups.disable') : t('backups.enable')}
+				onCheckedChange={(v: boolean) => jobActions.setEnabled(job, v)}
 			/>
 			<span class="mr-2 text-[13px] text-text-secondary">
 				{job.enabled ? t('backups.enabled') : t('backups.disabled')}
 			</span>
-			<button type="button" class={btn.secondary} onclick={() => (editing = $state.snapshot(job))}>
+			<Button variant="outline" onclick={() => (editing = $state.snapshot(job))}>
 				<Pencil class="size-3.5" />{t('common.edit')}
-			</button>
-			<button
-				type="button"
-				class={btn.primary}
-				disabled={actions.running || !!job.active_run_id || !job.source.present}
-				onclick={() => actions.run(job)}
+			</Button>
+			<Button
+			
+			
+				disabled={jobActions.running || !!job.active_run_id || !job.source.present}
+				onclick={() => jobActions.run(job)}
 			>
 				<Play class="size-3.5" />{job.active_run_id ? t('backups.running') : t('backups.run_now')}
-			</button>
+			</Button>
 		{/if}
-	</PageHeader>
+	{/snippet}
+</PageHeader>
 	<Notice {notice} />
-	{#if res.error}<div class="mb-4"><LoadError error={res.error} onRetry={res.refresh} /></div>{/if}
+	{#if res.error}<div class="mb-4"><ErrorState scope="backups" error={res.error} onretry={res.refresh} /></div>{/if}
 	<JobSummary {slug} {job} {canWrite} onChanged={refresh} />
 
 	<div class="{card} overflow-hidden">
-		<div class="flex gap-1 border-b border-border-subtle px-3" role="tablist">
-			{#each ['runs', 'snapshots'] as const as k (k)}
-				<button
-					type="button"
-					role="tab"
-					aria-selected={tab === k}
-					class="-mb-px border-b-2 px-3 py-3 text-sm font-medium {tab === k
-						? 'border-text-primary text-text-primary'
-						: 'border-transparent text-text-tertiary hover:text-text-primary'}"
-					onclick={() => (tab = k)}
-				>
-					{t(`backups.tab.${k}`)}
-				</button>
-			{/each}
-		</div>
+		<Tabs
+			tabs={[
+				{ id: 'runs', label: t('backups.tab.runs') },
+				{ id: 'snapshots', label: t('backups.tab.snapshots') }
+			]}
+			bind:active={() => tab, (v: string) => (tab = v === 'snapshots' ? 'snapshots' : 'runs')}
+			class="px-5"
+		/>
 		{#if tab === 'runs'}
 			<RunTable list={runs} />
 		{:else}

@@ -1,8 +1,9 @@
 <script lang="ts">
 	import type { Job, Run, Storage } from '#lib/api/types/backups.js';
 	import { t, tn } from '#lib/i18n/index.svelte.js';
-	import { bytes, when } from './format.js';
-	import StatCard from './StatCard.svelte';
+	import { when } from './format.js';
+	import { formatBytes } from '#lib/utils/bytes.js';
+	import StatCard from '#lib/components/common/StatCard.svelte';
 	import { summarize } from './summary.js';
 
 	type Props = { jobs: Job[]; runs: Record<string, Run[]>; storage: Storage };
@@ -48,10 +49,10 @@
 		{#snippet note()}{s.nextRun ? at(s.nextRun) : t('backups.stat.nothing_scheduled')}{/snippet}
 	</StatCard>
 	<StatCard label={t('backups.stat.stored')}>
-		{#snippet value()}{bytes(storage.used_bytes)}{/snippet}
+		{#snippet value()}{formatBytes(storage.used_bytes)}{/snippet}
 		{#snippet note()}
 			<div class="flex items-center justify-between gap-2">
-				<span>{t('backups.stat.of_limit', { limit: bytes(storage.limit_bytes) })}</span>
+				<span>{t('backups.stat.of_limit', { limit: formatBytes(storage.limit_bytes) })}</span>
 				<span class="tabular-nums">{Math.round(pct)}%</span>
 			</div>
 			<div class="mt-1.5 h-1 rounded-full bg-track">

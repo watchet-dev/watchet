@@ -6,12 +6,14 @@
 	import type { Job, Run } from '#lib/api/types/backups.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { useJobActions } from './jobActions.svelte.js';
-	import { bytes, duration, jobTone, scheduleText, when } from './format.js';
-	import Dot from './Dot.svelte';
+	import { duration, jobTone, scheduleText, when } from './format.js';
+	import { formatBytes } from '#lib/utils/bytes.js';
+	import StatusDot from '#lib/components/common/StatusDot.svelte';
 	import RunStrip from './RunStrip.svelte';
 	import SourceMeta from './SourceMeta.svelte';
-	import Toggle from './Toggle.svelte';
-	import { btn } from './ui.js';
+	import { Switch } from '#lib/components/ui/switch/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Table from '#lib/components/ui/table/index.js';
 
 	type Props = {
 		slug: string;
@@ -34,19 +36,19 @@
 	const failed = $derived(job.last_status === 'failed' || job.last_status === 'outcome_unknown');
 </script>
 
-<tr class="group border-t border-border-subtle hover:bg-fill-hover">
-	<td class="relative w-10 pl-5">
+<Table.Row class="group">
+	<Table.Cell class="relative w-10">
 		{#if tone === 'danger'}<span class="absolute inset-y-0 left-0 w-0.5 bg-danger"></span>{/if}
-		<Dot {tone} pulse={job.enabled} />
-	</td>
-	<td class="py-2.5 pr-4">
+		<StatusDot {tone} pulse={job.enabled} />
+	</Table.Cell>
+	<Table.Cell>
 		<a href={ws(slug, `/backups/${job.id}`)} class="font-medium text-text-primary hover:underline">
 			{job.source.name}
 		</a>
 		<SourceMeta source={job.source} />
-	</td>
-	<td class="pr-4"><RunStrip {runs} /></td>
-	<td class="pr-4 text-sm whitespace-nowrap tabular-nums">
+	</Table.Cell>
+	<Table.Cell><RunStrip {runs} /></Table.Cell>
+	<Table.Cell class="whitespace-nowrap tabular-nums">
 		{#if job.active_run_id}
 			<span class="text-info">{t('backups.running')}</span>
 		{:else if job.missed_since_ms != null}
@@ -62,28 +64,28 @@
 		{:else}
 			<span class="text-text-tertiary">{t('backups.never')}</span>
 		{/if}
-	</td>
-	<td class="pr-4 text-right text-sm tabular-nums">{bytes(job.last_size_bytes)}</td>
-	<td class="pr-4 text-right text-sm tabular-nums">{job.snapshot_count}</td>
-	<td class="pr-4 text-sm whitespace-nowrap">
+	</Table.Cell>
+	<Table.Cell class="text-right tabular-nums">{formatBytes(job.last_size_bytes)}</Table.Cell>
+	<Table.Cell class="text-right tabular-nums">{job.snapshot_count}</Table.Cell>
+	<Table.Cell class="whitespace-nowrap">
 		<div class="tabular-nums">
 			{job.enabled ? when(job.next_run_ms) : t('backups.disabled')}
 		</div>
 		<div class="text-xs text-text-tertiary">{scheduleText(job.schedule)}</div>
-	</td>
-	<td class="pr-2">
-		<Toggle
+	</Table.Cell>
+	<Table.Cell>
+		<Switch
 			checked={job.enabled}
 			disabled={!canWrite || actions.busy || (!job.enabled && !job.source.present)}
-			label={job.enabled ? t('backups.disable') : t('backups.enable')}
-			onChange={(v: boolean) => actions.setEnabled(job, v)}
+			aria-label={job.enabled ? t('backups.disable') : t('backups.enable')}
+			onCheckedChange={(v: boolean) => actions.setEnabled(job, v)}
 		/>
-	</td>
-	<td class="pr-5 text-right whitespace-nowrap">
+	</Table.Cell>
+	<Table.Cell class="text-right whitespace-nowrap">
 		{#if canWrite}
-			<button
-				type="button"
-				class="{btn.ghost} {btn.icon}"
+			<Button variant="ghost" size="icon-sm"
+			
+			
 				title={t('backups.run_now')}
 				aria-label={t('backups.run_now')}
 				disabled={actions.running || !!job.active_run_id || !job.source.present}
@@ -92,16 +94,16 @@
 				{#if actions.running}<LoaderCircle class="size-4 animate-spin" />{:else}<Play
 						class="size-4"
 					/>{/if}
-			</button>
-			<button
-				type="button"
-				class="{btn.ghost} {btn.icon}"
+			</Button>
+			<Button variant="ghost" size="icon-sm"
+			
+			
 				title={t('common.edit')}
 				aria-label={t('common.edit')}
 				onclick={() => onEdit(job)}
 			>
 				<Pencil class="size-4" />
-			</button>
+			</Button>
 		{/if}
-	</td>
-</tr>
+	</Table.Cell>
+</Table.Row>

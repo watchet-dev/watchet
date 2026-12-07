@@ -1,10 +1,13 @@
 <script lang="ts">
+	import Callout from '#lib/components/common/Callout.svelte';
 	// A lowered retention waits 7 days and any developer can cancel it (§3a).
 	import type { Job } from '#lib/api/types/backups.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { cancelPending } from './data.js';
-	import { countdown, errorText, fullTime } from './format.js';
-	import { btn } from './ui.js';
+	import { countdown } from './format.js';
+	import { errorMessage } from '#lib/utils/errors.js';
+	import { formatDateTime } from '#lib/utils/time.js';
+	import { Button } from '#lib/components/ui/button/index.js';
 
 	type Props = { slug: string; job: Job; canWrite: boolean; onChanged: () => void };
 	let { slug, job, canWrite, onChanged }: Props = $props();
@@ -21,7 +24,7 @@
 			await cancelPending(slug, job.id);
 			onChanged();
 		} catch (e) {
-			error = errorText(e);
+			error = errorMessage(e, 'backups');
 		} finally {
 			busy = false;
 		}
@@ -29,10 +32,7 @@
 </script>
 
 {#if p}
-	<div
-		class="mt-4 flex items-start gap-4 rounded-lg border border-warning-edge bg-warning-tint px-4 py-3 text-[13px]"
-	>
-		<div class="flex-1 text-text-primary">
+	<Callout tone="warning" class="mt-4">
 			<p>
 				{t('backups.pending.text', {
 					value: t('backups.retention_value', {
@@ -44,13 +44,14 @@
 					in: countdown(at)
 				})}
 			</p>
-			<p class="mt-0.5 text-text-secondary">{t('backups.pending.at', { time: fullTime(at) })}</p>
+			<p class="mt-0.5 text-text-secondary">{t('backups.pending.at', { time: formatDateTime(at) })}</p>
 			{#if error}<p class="mt-1 text-danger" role="alert">{error}</p>{/if}
-		</div>
-		{#if canWrite}
-			<button type="button" class="{btn.secondary} {btn.sm}" disabled={busy} onclick={handleCancel}>
-				{t('backups.pending.cancel')}
-			</button>
-		{/if}
-	</div>
+		{#snippet action()}
+			{#if canWrite}
+				<Button variant="outline" size="sm" loading={busy} onclick={handleCancel}>
+					{t('backups.pending.cancel')}
+				</Button>
+			{/if}
+		{/snippet}
+	</Callout>
 {/if}

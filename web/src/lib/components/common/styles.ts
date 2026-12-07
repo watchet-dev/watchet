@@ -66,3 +66,6 @@ export const toneVariant = (tone: Tone) => (tone === 'ok' ? 'success' : tone);
 
 /** A tinted square behind a status icon. */
 export const toneTile = (tone: Tone) => cn(tones[tone].tint, tones[tone].text);
+
+/** Small uppercase group label (table groups, sheet sections). */
+export const overline = 'text-[11px] font-semibold tracking-[0.08em] uppercase';

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Callout from '#lib/components/common/Callout.svelte';
 	import { untrack } from 'svelte';
 	import { ApiError } from '#lib/api/http.js';
 	import type { Job } from '#lib/api/types/backups.js';
@@ -14,9 +15,12 @@
 		validate,
 		type Form
 	} from './editJob.js';
-	import { errorText, fullTime } from './format.js';
-	import Modal from './Modal.svelte';
-	import { btn, help, input, label } from './ui.js';
+	import { errorMessage } from '#lib/utils/errors.js';
+	import { formatDateTime } from '#lib/utils/time.js';
+	import Sheet from '#lib/components/common/Sheet.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { label } from '#lib/components/common/styles.js';
 
 	type Props = { slug: string; job: Job; onClose: () => void; onSaved: () => void };
 	let { slug, job, onClose, onSaved }: Props = $props();
@@ -55,32 +59,30 @@
 		} catch (err) {
 			if (err instanceof ApiError && err.code === 'validation')
 				for (const [k, v] of Object.entries(err.fields)) serverErrors[k] = v.message;
-			error = errorText(err);
+			error = errorMessage(err, 'backups');
 		} finally {
 			saving = false;
 		}
 	}
 </script>
 
-<Modal bind:open sheet title={t('backups.edit.title', { name: job.source.name })}>
+<Sheet bind:open title={t('backups.edit.title', { name: job.source.name })}>
 	<form id="job-edit" class="space-y-6" onsubmit={handleSave} novalidate>
 		<section>
 			<span class={label}>{t('backups.edit.schedule')}</span>
 			<div class="mb-2 flex flex-wrap gap-1.5">
 				{#each PRESETS as p (p.id)}
-					<button
-						type="button"
-						class="{btn.secondary} {btn.sm} {form.schedule.trim() === p.cron
-							? 'border-brand-blue'
-							: ''}"
-						onclick={() => (form.schedule = p.cron)}
+					<Button variant="outline" size="sm"
+					
+					
+						onclick={() => (form.schedule = p.cron)} class={form.schedule.trim() === p.cron ? 'border-brand-blue' : ''}
 					>
 						{t(`backups.preset.${p.id}`)}
-					</button>
+					</Button>
 				{/each}
 			</div>
-			<input
-				class="{input} font-mono"
+			<Input
+				class="font-mono"
 				bind:value={form.schedule}
 				aria-label={t('backups.edit.cron')}
 				aria-invalid={!!fieldError('schedule')}
@@ -89,11 +91,11 @@
 			{#if fieldError('schedule')}<p class="mt-1.5 text-xs text-danger">
 					{fieldError('schedule')}
 				</p>{/if}
-			<p class={help}>{t('backups.edit.cron_help', { tz: job.time_zone })}</p>
+			<p class="mt-1.5 text-xs text-text-tertiary">{t('backups.edit.cron_help', { tz: job.time_zone })}</p>
 			{#if preview.length}
 				<p class="mt-2 text-xs text-text-secondary">{t('backups.edit.next_runs')}</p>
 				<ul class="mt-1 space-y-0.5 text-[13px] text-text-primary tabular-nums">
-					{#each preview as ms (ms)}<li>{fullTime(ms)}</li>{/each}
+					{#each preview as ms (ms)}<li>{formatDateTime(ms)}</li>{/each}
 				</ul>
 			{/if}
 		</section>
@@ -104,11 +106,11 @@
 				{#each RETENTION_KEYS as k (k)}
 					<label class="block">
 						<span class="mb-1 block text-xs text-text-tertiary">{t(`backups.keep.${k}`)}</span>
-						<input
+						<Input
 							type="number"
 							min="0"
 							max="1000"
-							class="{input} tabular-nums"
+							class="tabular-nums"
 							bind:value={form.retention[k]}
 							aria-invalid={!!fieldError('retention')}
 						/>
@@ -118,24 +120,22 @@
 			{#if fieldError('retention')}<p class="mt-1.5 text-xs text-danger">
 					{fieldError('retention')}
 				</p>{/if}
-			<p class={help}>{t('backups.edit.retention_help')}</p>
+			<p class="mt-1.5 text-xs text-text-tertiary">{t('backups.edit.retention_help')}</p>
 			{#if lowered}
-				<p
-					class="mt-2 rounded-lg border border-warning-edge bg-warning-tint px-3 py-2 text-[13px] text-text-primary"
-				>
+				<Callout tone="warning" class="mt-2">
 					{t('backups.edit.lowered')}
-				</p>
+				</Callout>
 			{/if}
 		</section>
 
 		<section>
 			<label class="block max-w-[200px]">
 				<span class={label}>{t('backups.edit.timeout')}</span>
-				<input
+				<Input
 					type="number"
 					min="1"
 					max="360"
-					class="{input} tabular-nums"
+					class="tabular-nums"
 					bind:value={form.timeoutMin}
 				/>
 			</label>
@@ -147,11 +147,11 @@
 		{#if error}<p class="text-sm text-danger" role="alert">{error}</p>{/if}
 	</form>
 	{#snippet footer()}
-		<button type="button" class={btn.ghost} onclick={() => (open = false)}>
+		<Button variant="ghost" onclick={() => (open = false)}>
 			{t('common.cancel')}
-		</button>
-		<button type="submit" form="job-edit" class={btn.primary} disabled={saving}>
+		</Button>
+		<Button type="submit" form="job-edit" disabled={saving}>
 			{t('common.save')}
-		</button>
+		</Button>
 	{/snippet}
-</Modal>
+</Sheet>

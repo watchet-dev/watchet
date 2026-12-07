@@ -2,8 +2,11 @@
 	import Server from '@lucide/svelte/icons/server';
 	import type { Repo } from '#lib/api/types/backups.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import { ago, bytes } from './format.js';
-	import { badge, overline } from './ui.js';
+	import { ago } from './format.js';
+	import { formatBytes } from '#lib/utils/bytes.js';
+	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { overline } from '#lib/components/common/styles.js';
+	import * as Table from '#lib/components/ui/table/index.js';
 
 	type Props = { name: string; live: boolean; repo: Repo | null; onOpen: () => void };
 	let { name, live, repo, onOpen }: Props = $props();
@@ -13,35 +16,35 @@
 	const unconfirmed = $derived(!!repo && live && repo.password_confirmed_ms == null);
 </script>
 
-<tr class="border-t border-border-subtle bg-surface-raised/60">
-	<td class="w-10 pl-5 text-text-tertiary"><Server class="size-3.5" /></td>
-	<td colspan="7" class="py-2.5">
+<Table.Row class="bg-surface-raised/60">
+	<Table.Cell class="w-10"><Server class="size-3.5" /></Table.Cell>
+	<Table.Cell colspan={7}>
 		<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
 			<span class="{overline} text-text-primary">{name}</span>
 			{#if repo}
 				<span class="{overline} font-normal text-text-tertiary">
 					{t('backups.repo.summary', {
-						used: bytes(repo.used_bytes),
-						trash: bytes(repo.trash_bytes),
+						used: formatBytes(repo.used_bytes),
+						trash: formatBytes(repo.trash_bytes),
 						checked: ago(repo.last_check_ms)
 					})}
 				</span>
 			{/if}
-			{#if !live}<span class="{badge.base} {badge.neutral}">{t('backups.repo.archived')}</span>{/if}
-			{#if checkBad}<span class="{badge.base} {badge.danger}">
+			{#if !live}<Badge variant="neutral">{t('backups.repo.archived')}</Badge>{/if}
+			{#if checkBad}<Badge variant="danger">
 					{t('backups.repo.check_failed')}
-				</span>{/if}
-			{#if held}<span class="{badge.base} {badge.warning}">{t('backups.repo.held')}</span>{/if}
+				</Badge>{/if}
+			{#if held}<Badge variant="warning">{t('backups.repo.held')}</Badge>{/if}
 			{#if unconfirmed}
-				<span class="{badge.base} {badge.warning}">{t('backups.repo.password_short')}</span>
+				<Badge variant="warning">{t('backups.repo.password_short')}</Badge>
 			{/if}
 		</div>
-	</td>
-	<td class="pr-5 text-right">
+	</Table.Cell>
+	<Table.Cell class="text-right">
 		{#if repo}
 			<button type="button" class="{overline} text-link hover:underline" onclick={onOpen}>
 				{t('backups.repo.open')}
 			</button>
 		{/if}
-	</td>
-</tr>
+	</Table.Cell>
+</Table.Row>

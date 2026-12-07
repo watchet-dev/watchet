@@ -1,8 +1,10 @@
 <script lang="ts">
 	// Re-enter the account password for a confirmed action (stage-0 "Confirm tokens").
 	import { t } from '#lib/i18n/index.svelte.js';
-	import { errorText } from './format.js';
-	import { btn, input, label } from './ui.js';
+	import { errorMessage } from '#lib/utils/errors.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { label } from '#lib/components/common/styles.js';
 
 	type Props = {
 		submitLabel: string;
@@ -24,7 +26,7 @@
 		try {
 			await onSubmit(password);
 		} catch (err) {
-			error = errorText(err);
+			error = errorMessage(err, 'backups');
 		} finally {
 			busy = false;
 			password = '';
@@ -35,9 +37,9 @@
 <form onsubmit={handleSubmit}>
 	<label class="block">
 		<span class={label}>{t('backups.password')}</span>
-		<input
+		<Input
 			type="password"
-			class={input}
+			
 			autocomplete="current-password"
 			bind:value={password}
 			aria-invalid={!!error}
@@ -45,9 +47,9 @@
 	</label>
 	{#if error}<p class="mt-1.5 text-xs text-danger" role="alert">{error}</p>{/if}
 	<div class="mt-5 flex justify-end gap-2">
-		<button type="button" class={btn.ghost} onclick={onCancel}>{t('common.cancel')}</button>
-		<button type="submit" class={danger ? btn.danger : btn.primary} disabled={busy || !password}>
+		<Button variant="ghost" onclick={onCancel}>{t('common.cancel')}</Button>
+		<Button variant={danger ? 'destructive' : 'default'} type="submit" disabled={busy || !password}>
 			{submitLabel}
-		</button>
+		</Button>
 	</div>
 </form>

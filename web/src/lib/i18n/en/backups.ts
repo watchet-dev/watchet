@@ -1,8 +1,6 @@
 // Backups area (stage-5-backups.md §8).
 export default {
 	'backups.subtitle': 'Database dumps made by the agent, stored encrypted on the hub',
-	'backups.close': 'Close',
-	'backups.copy': 'Copy',
 	'backups.never': 'Never',
 	'backups.of': 'of {n}',
 	'backups.on_server': '{name} on {server}',
