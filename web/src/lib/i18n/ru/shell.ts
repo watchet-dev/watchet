@@ -1,0 +1,54 @@
+// App shell: sidebar, workspace picker, "No access", confirm-password dialog.
+export default {
+	'shell.skip': 'Перейти к содержимому',
+	'shell.sidebar': 'Боковая панель',
+	'shell.nav': 'Основное меню',
+	'shell.collapse': 'Свернуть панель',
+	'shell.expand': 'Развернуть панель',
+	'shell.language': 'Язык',
+	'shell.user_menu': 'Меню аккаунта',
+	'shell.account': 'Аккаунт',
+	'shell.sign_out': 'Выйти',
+	'shell.conn.ok': 'Хаб на связи',
+	'shell.conn.retrying': 'Переподключение к хабу…',
+	'shell.conn.offline': 'Хаб недоступен',
+	'shell.role.developer': 'Разработчик',
+	'shell.role.observer': 'Наблюдатель',
+
+	'shell.ws.title': 'Пространства',
+	'shell.ws.choose': 'Выберите пространство',
+	'shell.ws.switch': 'Сменить пространство',
+	'shell.ws.all': 'Все пространства',
+	'shell.ws.suspended': 'Приостановлено',
+	'shell.ws.suspended_banner':
+		'Администратор хаба приостановил это пространство. Просматривать его можно, изменения отключены.',
+
+	'shell.picker.title': 'Пространства',
+	'shell.picker.subtitle': 'Выберите, какое пространство открыть',
+	'shell.picker.manage': 'Управление пространствами',
+	'shell.picker.none': 'Вы пока не состоите ни в одном пространстве',
+	'shell.picker.none_text': 'Попросите разработчика вашей команды прислать ссылку-приглашение.',
+
+	'shell.create.title': 'Новое пространство',
+	'shell.create.subtitle':
+		'В пространстве хранятся сайты, серверы и участники одной команды или клиента.',
+	'shell.create.name': 'Название',
+	'shell.create.slug': 'Адрес (необязательно)',
+	'shell.create.slug_help':
+		'Используется в ссылках, например /w/acme. Строчные латинские буквы, цифры и дефисы; изменить потом нельзя. Если оставить пустым, адрес получится из названия.',
+	'shell.create.submit': 'Создать пространство',
+
+	'shell.noaccess.title': 'Нет доступа',
+	'shell.noaccess.text':
+		'Такого пространства нет, или вы не его участник. Попросите приглашение у разработчика этого пространства.',
+	'shell.noaccess.admin': 'Вы администратор хаба и можете добавить себя в {name}.',
+	'shell.noaccess.role': 'Ваша роль',
+	'shell.noaccess.add_me': 'Добавить меня в участники',
+	'shell.noaccess.logged': 'Это попадёт в журнал аудита пространства.',
+	'shell.noaccess.confirm':
+		'Введите пароль, чтобы вступить в {name}. Участники увидят это в журнале аудита.',
+	'shell.noaccess.back': 'Все пространства',
+
+	'shell.confirm.text': 'Введите пароль, чтобы подтвердить действие.',
+	'shell.confirm.password': 'Пароль'
+};
