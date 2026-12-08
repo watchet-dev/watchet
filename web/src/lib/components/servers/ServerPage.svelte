@@ -20,6 +20,7 @@
 	import ServerTabs from './ServerTabs.svelte';
 	import ContainersTable from './ContainersTable.svelte';
 	import DiskList from './DiskList.svelte';
+	import CommandsPanel from './CommandsPanel.svelte';
 	import IncidentList from './IncidentList.svelte';
 	import ServerSettings from './ServerSettings.svelte';
 	import ThresholdsPanel from './ThresholdsPanel.svelte';
@@ -139,6 +140,8 @@
 			</Card.Root>
 		{:else if tab === 'incidents'}
 			<IncidentList {slug} {id} {canWrite} />
+		{:else if tab === 'commands'}
+			<CommandsPanel {slug} {id} {canWrite} />
 		{:else if tab === 'thresholds'}
 			{#if rules.error && !rules.data}
 				<ErrorState error={rules.error} onretry={rules.refresh} />

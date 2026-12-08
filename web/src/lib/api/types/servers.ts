@@ -200,6 +200,24 @@ export type AlertRule = {
 	updated: number;
 };
 
+/** A command sent to an agent (servers.Command, docs/agent.md). `args` and `result` are the agent's JSON. */
+export type Command = {
+	id: string;
+	name: string;
+	args: unknown;
+	state: 'pending' | 'sent' | 'acked' | 'done' | 'failed' | 'outcome_unknown';
+	timeout_s: number;
+	redeliver: boolean;
+	until_ms: number | null;
+	result: unknown;
+	error: string;
+	created: number;
+	sent_ms: number | null;
+	acked_ms: number | null;
+	last_progress_ms: number | null;
+	finished_ms: number | null;
+};
+
 export type Incident = {
 	id: string;
 	source_type: string;
