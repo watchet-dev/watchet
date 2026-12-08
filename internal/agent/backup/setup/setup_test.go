@@ -355,8 +355,12 @@ func TestS5_SET_1_S5_SET_10_S5_SET_11_S5_SET_12_S5_SET_13_S5_SET_14_SetupWorkflo
 	var out bytes.Buffer
 	docker := &setupDocker{adminOK: true, version: "160004"}
 	var commandCalls []string
+	restic := filepath.Join(t.TempDir(), "restic")
+	if err := os.WriteFile(restic, nil, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	options := Options{
-		Options: backup.Options{Restic: "/fixture/restic", Etc: etc, Cache: t.TempDir(), Self: "/fixture/watchet-agent"},
+		Options: backup.Options{Restic: restic, Etc: etc, Cache: t.TempDir(), Self: "/fixture/watchet-agent"},
 		Etc:     etc, UID: 1000, TestMode: true, Out: &out, Docker: docker, Now: func() time.Time { return time.Unix(1234, 0) },
 		HTTPClient: func(string) (*http.Client, error) { return server.Client(), nil },
 		RunLocal: func(_ context.Context, command backup.LocalCommand) (int, error) {
@@ -497,5 +501,35 @@ func TestS5_SET_2_S5_SET_4_S5_SET_9_PostgresSocketPorts(t *testing.T) {
 	sources, err := backup.ParseSources(bytes.NewReader(yaml), secrets)
 	if err != nil || len(sources) != 1 || sources[0].Error != "" || sources[0].Port != 5544 {
 		t.Fatalf("generated YAML lost the socket port: %+v (%v)", sources, err)
+	}
+}
+
+func TestSetupStopsBeforeQuestionsWhenResticIsMissing(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		const id = "01J00000000000000000000000"
+		_, _ = fmt.Fprintf(w, `{"server_id":%q,"repo_url":%q}`, id, "https://"+r.Host+"/api/watchet/restic/"+id+"/")
+	}))
+	defer server.Close()
+	etc := t.TempDir()
+	config := "WATCHET_HUB_URL=" + server.URL + "\nWATCHET_AGENT_TOKEN=wta_" + strings.Repeat("x", 43) + "\n"
+	if err := os.WriteFile(filepath.Join(etc, "agent.env"), []byte(config), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	docker := &setupDocker{adminOK: true, version: "160004"}
+	var commands int
+	options := Options{
+		Options: backup.Options{Restic: filepath.Join(t.TempDir(), "restic"), Etc: etc, Cache: t.TempDir()},
+		Etc:     etc, UID: 1000, TestMode: true, Out: &out, Docker: docker, Now: func() time.Time { return time.Unix(1234, 0) },
+		HTTPClient: func(string) (*http.Client, error) { return server.Client(), nil },
+		RunLocal: func(context.Context, backup.LocalCommand) (int, error) {
+			commands++
+			return 127, nil
+		},
+	}
+	code := Run(t.Context(), []string{"setup", "--yes"}, strings.NewReader(""), options)
+	want := "curl -fsSL '" + server.URL + "/install-agent.sh' | sudo sh -s -- --backup"
+	if code != 1 || commands != 0 || len(docker.writes) != 0 || !strings.Contains(out.String(), want) {
+		t.Fatalf("exit %d, %d commands, %d SQL writes, output:\n%s", code, commands, len(docker.writes), out.String())
 	}
 }

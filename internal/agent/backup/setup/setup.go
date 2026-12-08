@@ -126,6 +126,12 @@ func (o Options) setup(ctx context.Context, args []string, in *bufio.Reader) int
 	if err != nil {
 		return o.fail(err.Error())
 	}
+	// Without restic every repository command fails with exit 127 from its nice/ionice wrapper, and
+	// only after the questions and a new repository password; stop here with the way to install it.
+	if !opts.dryRun && !executable(o.Restic) {
+		return o.fail("restic is not installed at " + o.Restic + ". Rerun the agent installer with --backup:\n" +
+			"  curl -fsSL '" + self.origin + "/install-agent.sh' | sudo sh -s -- --backup")
+	}
 	path := filepath.Join(o.Etc, "databases.yaml")
 	original, err := readFile(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -202,6 +208,12 @@ type identity struct {
 	ServerID string `json:"server_id"`
 	RepoURL  string `json:"repo_url"`
 	token    string
+	origin   string
+}
+
+func executable(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0o111 != 0
 }
 
 func (o Options) hubIdentity(ctx context.Context) (identity, error) {
@@ -240,7 +252,7 @@ func (o Options) hubIdentity(ctx context.Context) (identity, error) {
 		!backup.ValidRepositoryURL(origin.String(), result.ServerID, result.RepoURL) {
 		return identity{}, errors.New("hub did not return this agent's backup repository")
 	}
-	result.token = token
+	result.token, result.origin = token, origin.String()
 	return result, nil
 }
 
