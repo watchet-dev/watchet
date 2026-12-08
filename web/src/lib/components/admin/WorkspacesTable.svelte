@@ -14,9 +14,10 @@
 	type Props = {
 		items: Workspace[];
 		onrename: (w: Workspace) => void;
+		onprivate: (w: Workspace) => void;
 		ontransition: (w: Workspace, tr: Transition) => void;
 	};
-	let { items, onrename, ontransition }: Props = $props();
+	let { items, onrename, onprivate, ontransition }: Props = $props();
 
 	const SHOWN = new Set(['members', 'invites_open']);
 	const extra = (w: Workspace) =>
@@ -82,6 +83,9 @@
 							{#if w.status !== 'deleted'}
 								<Button size="sm" variant="ghost" onclick={() => onrename(w)}>
 									{t('admin.ws.rename')}
+								</Button>
+								<Button size="sm" variant="ghost" onclick={() => onprivate(w)}>
+									{t('admin.ws.private')}
 								</Button>
 							{/if}
 							{#each transitions(w.status) as tr (tr)}

@@ -4,7 +4,7 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import { all, api } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
-	import type { Workspace } from '#lib/api/types/admin.js';
+	import type { Workspace, WorkspaceLimits } from '#lib/api/types/admin.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import WorkspaceDialog from '#lib/components/admin/WorkspaceDialog.svelte';
 	import WorkspacesTable from '#lib/components/admin/WorkspacesTable.svelte';
@@ -18,6 +18,7 @@
 	import Segmented from '#lib/components/common/Segmented.svelte';
 	import Skeleton from '#lib/components/common/Skeleton.svelte';
 	import { toast } from '#lib/components/common/toast.js';
+	import { errorMessage } from '#lib/utils/errors.js';
 
 	const list = poll(() => all<Workspace>('/workspaces'), 30_000);
 	$effect(() => list.start());
@@ -36,6 +37,10 @@
 	let editing = $state<Workspace | null>(null);
 	let pending = $state<{ w: Workspace; tr: Transition } | null>(null);
 	let confirmOpen = $state(false);
+	// The private-targets switch: the state to set, read from the limits route when asked.
+	let privatePending = $state<{ w: Workspace; allow: boolean } | null>(null);
+	let privateOpen = $state(false);
+	let privateLoading = $state<string | null>(null);
 
 	function handleCreate() {
 		editing = null;
@@ -48,6 +53,31 @@
 	function handleTransition(w: Workspace, tr: Transition) {
 		pending = { w, tr };
 		confirmOpen = true;
+	}
+	async function handlePrivate(w: Workspace) {
+		if (privateLoading) return;
+		privateLoading = w.id;
+		try {
+			const limits = await api.get<WorkspaceLimits>(
+				`/workspaces/${encodeURIComponent(w.id)}/limits`
+			);
+			privatePending = { w, allow: !limits.allow_private_targets };
+			privateOpen = true;
+		} catch (err) {
+			toast.error(errorMessage(err, 'settings'));
+		} finally {
+			privateLoading = null;
+		}
+	}
+	async function handlePrivateConfirm(token: string | undefined) {
+		if (!privatePending) return;
+		const { w, allow } = privatePending;
+		await api.patch<WorkspaceLimits>(
+			`/workspaces/${encodeURIComponent(w.id)}/limits`,
+			{ allow_private_targets: allow },
+			{ confirm: token }
+		);
+		toast.success(t(`admin.ws.done.private_${allow ? 'on' : 'off'}`, { name: w.name }));
 	}
 	async function handleConfirm(token: string | undefined) {
 		if (!pending) return;
@@ -86,7 +116,12 @@
 		{#if items.length === 0}
 			<Card.Root><EmptyState icon={Building} title={t('admin.ws.empty_filter')} /></Card.Root>
 		{:else}
-			<WorkspacesTable {items} onrename={handleRename} ontransition={handleTransition} />
+			<WorkspacesTable
+				{items}
+				onrename={handleRename}
+				onprivate={handlePrivate}
+				ontransition={handleTransition}
+			/>
 		{/if}
 	{/if}
 </div>
@@ -102,5 +137,18 @@
 		confirmAction={{ action: `workspace.${pending.tr}`, target: pending.w.id }}
 		scope="settings"
 		onconfirm={handleConfirm}
+	/>
+{/if}
+{#if privatePending}
+	{@const key = privatePending.allow ? 'private_on' : 'private_off'}
+	<ConfirmDialog
+		bind:open={privateOpen}
+		title={t(`admin.ws.confirm.${key}_title`, { name: privatePending.w.name })}
+		description={t(`admin.ws.confirm.${key}_text`)}
+		confirmLabel={t(privatePending.allow ? 'admin.ws.private_allow' : 'admin.ws.private_block')}
+		tone={privatePending.allow ? 'danger' : 'primary'}
+		confirmAction={{ action: 'workspace.limits', target: privatePending.w.id }}
+		scope="settings"
+		onconfirm={handlePrivateConfirm}
 	/>
 {/if}

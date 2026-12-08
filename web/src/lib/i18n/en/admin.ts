@@ -52,6 +52,17 @@ export default {
 	'admin.ws.done.resume': '{name} resumed',
 	'admin.ws.done.delete': '{name} deleted, restorable for 7 days',
 	'admin.ws.done.restore': '{name} restored',
+	'admin.ws.private': 'Private targets',
+	'admin.ws.private_allow': 'Allow',
+	'admin.ws.private_block': 'Block',
+	'admin.ws.confirm.private_on_title': 'Allow private targets for {name}?',
+	'admin.ws.confirm.private_on_text':
+		"Site checks of this workspace may reach private networks (LAN, Tailscale) and this hub's own addresses, for example a site on the same server. Loopback and cloud metadata stay blocked. Allow it only for a workspace you trust.",
+	'admin.ws.confirm.private_off_title': 'Block private targets for {name}?',
+	'admin.ws.confirm.private_off_text':
+		"Checks of private networks and of this hub's own addresses will fail with “address not allowed”.",
+	'admin.ws.done.private_on': 'Private targets allowed for {name}',
+	'admin.ws.done.private_off': 'Private targets blocked for {name}',
 
 	'admin.users.title': 'Users',
 	'admin.users.subtitle': 'Everyone with an account on this hub.',

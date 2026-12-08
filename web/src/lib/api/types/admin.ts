@@ -25,6 +25,13 @@ export type SettingsPatch = Partial<
 	>
 >;
 
+/** GET/PATCH /workspaces/{id}/limits (stage-1 03-api.md, S1-API-8). */
+export type WorkspaceLimits = {
+	workspace_id: string;
+	allow_private_targets: boolean;
+	limits: Record<string, number>;
+};
+
 /** GET /self-backups item, POST /self-backups answer. */
 export type SelfBackup = { name: string; size: number; created: number };
 

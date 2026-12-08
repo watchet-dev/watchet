@@ -54,6 +54,17 @@ export default {
 	'admin.ws.done.resume': '{name}: возобновлено',
 	'admin.ws.done.delete': '{name}: удалено, восстановить можно 7 дней',
 	'admin.ws.done.restore': '{name}: восстановлено',
+	'admin.ws.private': 'Приватные адреса',
+	'admin.ws.private_allow': 'Разрешить',
+	'admin.ws.private_block': 'Запретить',
+	'admin.ws.confirm.private_on_title': 'Разрешить {name} приватные адреса?',
+	'admin.ws.confirm.private_on_text':
+		'Проверки сайтов этого пространства смогут обращаться к приватным сетям (LAN, Tailscale) и к адресам самого хаба, например к сайту на том же сервере. Loopback и метаданные облака останутся закрыты. Разрешайте только пространству, которому доверяете.',
+	'admin.ws.confirm.private_off_title': 'Запретить {name} приватные адреса?',
+	'admin.ws.confirm.private_off_text':
+		'Проверки приватных сетей и адресов самого хаба будут падать с ошибкой «address not allowed».',
+	'admin.ws.done.private_on': '{name}: приватные адреса разрешены',
+	'admin.ws.done.private_off': '{name}: приватные адреса запрещены',
 
 	'admin.users.title': 'Пользователи',
 	'admin.users.subtitle': 'Все, у кого есть аккаунт на этом хабе.',
