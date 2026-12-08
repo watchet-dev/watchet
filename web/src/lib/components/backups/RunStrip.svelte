@@ -25,13 +25,16 @@
 			.join(' · ');
 </script>
 
-<div class="flex h-7 gap-0.5" aria-label={t('backups.col.runs', { n: size })}>
+<div class="flex h-4 gap-0.75" aria-label={t('backups.col.runs', { n: size })}>
 	{#each { length: pad }, i (i)}
 		<span class="w-2.5 rounded-xs bg-track"></span>
 	{/each}
 	{#each shown as r (r.id)}
 		<span
-			class="w-2.5 rounded-xs hover:brightness-125 {tones[statusTone(r.status)].fill}"
+			class="w-2.5 rounded-xs hover:opacity-100 {tones[statusTone(r.status)].fill} {r.status ===
+			'success'
+				? 'opacity-75'
+				: ''}"
 			title={tip(r)}
 		></span>
 	{/each}
