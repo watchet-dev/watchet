@@ -74,7 +74,6 @@
 				fmt,
 				yMax,
 				threshold,
-				syncKey: 'server',
 				onCursor: handleCursor
 			});
 			plot = new U(opts, chartData(ts, series), el);
