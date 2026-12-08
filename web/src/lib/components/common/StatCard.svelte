@@ -32,9 +32,9 @@
 				{unit}
 			</small>{/if}
 	</div>
-	{#if typeof note === 'function'}<div class="text-xs leading-5.5 text-text-muted">
+	{#if typeof note === 'function'}<div class="mt-1.5 text-xs leading-5.5 text-text-muted">
 			{@render note()}
 		</div>
-	{:else if note}<div class="text-xs leading-5.5 text-text-muted">{note}</div>{/if}
+	{:else if note}<div class="mt-1.5 text-xs leading-5.5 text-text-muted">{note}</div>{/if}
 	{@render children?.()}
 </div>

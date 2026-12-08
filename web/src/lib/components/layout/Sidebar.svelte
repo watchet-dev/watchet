@@ -96,19 +96,18 @@
 		class="mt-auto grid gap-2.5 border-t border-line px-1 pt-3.5 pb-1 text-xs text-text-muted"
 		class:justify-items-center={collapsed}
 	>
-		<div class="flex items-center gap-2 px-1.5" role="status" title={t(conn.key)}>
-			<StatusDot tone={conn.tone} />
-			{#if !collapsed}<span>{t(conn.key)}</span>{:else}<span class="sr-only">
-					{t(conn.key)}
-				</span>{/if}
+		<div class="flex items-center justify-between gap-2 px-1">
+			<div class="flex min-w-0 items-center gap-2 pl-1" role="status" title={t(conn.key)}>
+				<StatusDot tone={conn.tone} />
+				{#if !collapsed}<span class="truncate">{t(conn.key)}</span>{:else}<span class="sr-only">
+						{t(conn.key)}
+					</span>{/if}
+			</div>
+			{#if !collapsed}
+				<LangSwitch onerror={(e) => (langError = errorMessage(e))} />
+			{/if}
 		</div>
-		{#if !collapsed}
-			<LangSwitch
-				class="ml-1.5 justify-self-start"
-				onerror={(e) => (langError = errorMessage(e))}
-			/>
-			{#if langError}<p role="alert" class="px-1.5 text-danger">{langError}</p>{/if}
-		{/if}
+		{#if !collapsed && langError}<p role="alert" class="px-2 text-danger">{langError}</p>{/if}
 		<UserMenu {collapsed} />
 	</div>
 </aside>
