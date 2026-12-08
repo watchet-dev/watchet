@@ -6,6 +6,7 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import InfoCard from '#lib/components/admin/InfoCard.svelte';
 	import JobsTable from '#lib/components/admin/JobsTable.svelte';
+	import NetcheckCard from '#lib/components/admin/NetcheckCard.svelte';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import Callout from '#lib/components/common/Callout.svelte';
@@ -100,6 +101,7 @@
 					}
 				]}
 			/>
+			<NetcheckCard />
 		</div>
 
 		<h2 class="mt-8 mb-3 text-base font-semibold tracking-[-0.01em]">{t('admin.sys.jobs')}</h2>

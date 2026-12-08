@@ -32,6 +32,14 @@ export type WorkspaceLimits = {
 	limits: Record<string, number>;
 };
 
+/** GET /hub/netcheck (netcheck.Status): the last probe of the hub's connectivity targets. */
+export type NetcheckStatus = {
+	online: boolean;
+	online_for_s: number;
+	checked_ms: number;
+	targets: { target: string; ok: boolean; error: string }[];
+};
+
 /** GET /self-backups item, POST /self-backups answer. */
 export type SelfBackup = { name: string; size: number; created: number };
 
