@@ -308,6 +308,7 @@ fi
 
 say "Backups"
 info "skipped: jobs come only from an agent with restic at /usr/local/lib/watchet-agent/restic and"
-info "sources configured by 'watchet-agent backup setup' (root); the API has no route to create them"
+info "sources configured by 'watchet-agent backup setup' (root); the API has no route to create them."
+info "Demo rows straight into the dev database: tools/devseed/backups.sh"
 
 say "Done: $BASE (Host $HOST), workspace /$WS_SLUG, sign in as $EMAIL"
