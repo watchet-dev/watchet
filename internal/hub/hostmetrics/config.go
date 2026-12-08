@@ -37,9 +37,22 @@ func metricsFieldSet() servers.FieldSet {
 	}
 }
 
+// derivedMetricsFields also gives the stored columns their API types: SQLite hands back the flags as
+// integers and the pattern lists as JSON text, which would otherwise reach clients as 0/1 and a string.
 func derivedMetricsFields(row map[string]any) map[string]any {
 	send, _ := row["send_interval_s"].(int64)
-	return map[string]any{"offline_after_s": offlineAfter(int(send))}
+	out := map[string]any{"offline_after_s": offlineAfter(int(send))}
+	for _, column := range []string{"docker_enabled", "docker_alert_removed"} {
+		if flag, ok := row[column].(int64); ok {
+			out[column] = flag != 0
+		}
+	}
+	for _, column := range []string{"mounts_exclude", "nic_exclude"} {
+		if text, ok := row[column].(string); ok && json.Valid([]byte(text)) {
+			out[column] = json.RawMessage(text)
+		}
+	}
+	return out
 }
 
 var nicPattern = regexp.MustCompile(`^[A-Za-z0-9_.:*?-]+$`)
