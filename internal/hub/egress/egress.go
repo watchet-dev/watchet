@@ -13,6 +13,13 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
 )
 
+// HTTP/2 health check: ping a connection that read nothing for h2PingAfter and close it
+// when the ping gets no answer within h2PingTimeout. Variables so a test can shorten them.
+var (
+	h2PingAfter   = 10 * time.Second
+	h2PingTimeout = 5 * time.Second
+)
+
 // ErrNotAllowed is the sanitized cause of an address-policy refusal.
 var ErrNotAllowed = errors.New("egress: address not allowed")
 
@@ -91,6 +98,10 @@ func (s *Service) makeClient(dialer *net.Dialer) *http.Client {
 		TLSHandshakeTimeout: 5 * time.Second,
 		ForceAttemptHTTP2:   true, MaxIdleConns: 100, IdleConnTimeout: 90 * time.Second,
 		ExpectContinueTimeout: time.Second,
+		// A peer can go silent without a reset (a dropped NAT entry). Without a health
+		// check the pooled HTTP/2 connection is never closed: cancelled streams keep it
+		// busy, so every later request to that host times out on it.
+		HTTP2: &http.HTTP2Config{SendPingTimeout: h2PingAfter, PingTimeout: h2PingTimeout},
 	}
 	return &http.Client{Transport: transport, CheckRedirect: func(_ *http.Request, via []*http.Request) error {
 		if len(via) > 10 {
