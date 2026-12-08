@@ -95,5 +95,9 @@ export default {
 	'overview.start.server': 'Add a server',
 
 	'overview.notice.undelivered': 'Nobody got this notice: the workspace had no enabled channel.',
-	'overview.notice.add': 'Set up a channel'
+	'overview.notice.add': 'Set up a channel',
+	'overview.notice.collapse': 'Collapse',
+	'overview.notice.expand': 'Show',
+	'overview.notice.summary.one': '{n} security notice reached nobody',
+	'overview.notice.summary.other': '{n} security notices reached nobody'
 };

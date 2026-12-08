@@ -126,5 +126,11 @@ export default {
 
 	'overview.notice.undelivered':
 		'Это уведомление никто не получил: в пространстве не было включённого канала.',
-	'overview.notice.add': 'Настроить канал'
+	'overview.notice.add': 'Настроить канал',
+	'overview.notice.collapse': 'Свернуть',
+	'overview.notice.expand': 'Показать',
+	'overview.notice.summary.one': '{n} уведомление безопасности никто не получил',
+	'overview.notice.summary.few': '{n} уведомления безопасности никто не получил',
+	'overview.notice.summary.many': '{n} уведомлений безопасности никто не получил',
+	'overview.notice.summary.other': '{n} уведомления безопасности никто не получил'
 };

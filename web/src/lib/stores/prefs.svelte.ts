@@ -4,10 +4,21 @@ export type Density = 'comfortable' | 'compact';
 
 const KEY = 'wt_prefs';
 
-type Stored = { lastWorkspace: string | null; density: Density; sidebarCollapsed: boolean };
+type Stored = {
+	lastWorkspace: string | null;
+	density: Density;
+	sidebarCollapsed: boolean;
+	/** Newest overview notice the user collapsed; a newer one shows the notices again. */
+	noticesSeen: string | null;
+};
 
 function read(): Stored {
-	const base: Stored = { lastWorkspace: null, density: 'comfortable', sidebarCollapsed: false };
+	const base: Stored = {
+		lastWorkspace: null,
+		density: 'comfortable',
+		sidebarCollapsed: false,
+		noticesSeen: null
+	};
 	try {
 		const raw = localStorage.getItem(KEY);
 		if (!raw) return base;
@@ -15,7 +26,8 @@ function read(): Stored {
 		return {
 			lastWorkspace: typeof v.lastWorkspace === 'string' ? v.lastWorkspace : null,
 			density: v.density === 'compact' ? 'compact' : 'comfortable',
-			sidebarCollapsed: v.sidebarCollapsed === true
+			sidebarCollapsed: v.sidebarCollapsed === true,
+			noticesSeen: typeof v.noticesSeen === 'string' ? v.noticesSeen : null
 		};
 	} catch {
 		return base;
@@ -27,6 +39,7 @@ class Prefs {
 	lastWorkspace = $state<string | null>(this.#s.lastWorkspace);
 	density = $state<Density>(this.#s.density);
 	sidebarCollapsed = $state(this.#s.sidebarCollapsed);
+	noticesSeen = $state<string | null>(this.#s.noticesSeen);
 
 	constructor() {
 		this.#apply();
@@ -46,6 +59,10 @@ class Prefs {
 		this.sidebarCollapsed = !this.sidebarCollapsed;
 		this.#save();
 	}
+	setNoticesSeen(id: string | null) {
+		this.noticesSeen = id;
+		this.#save();
+	}
 
 	#apply() {
 		document.documentElement.dataset.density = this.density;
@@ -57,7 +74,8 @@ class Prefs {
 				JSON.stringify({
 					lastWorkspace: this.lastWorkspace,
 					density: this.density,
-					sidebarCollapsed: this.sidebarCollapsed
+					sidebarCollapsed: this.sidebarCollapsed,
+					noticesSeen: this.noticesSeen
 				})
 			);
 		} catch {
