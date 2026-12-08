@@ -95,6 +95,8 @@ export default {
 		'Creates the repository password on the first run. Keep a copy: watchet never has it.',
 	'backups.setup.step.test':
 		'Makes a test dump of each database, then reloads the agent. The sources show up here within seconds.',
+	'backups.setup.restic':
+		'Needs restic, which the agent installer adds with --backup. If the agent was installed without it, setup stops and prints the command that adds it.',
 	'backups.setup.manual': 'Managed database or no admin access?',
 	'backups.setup.manual_link': 'Write databases.yaml by hand',
 
