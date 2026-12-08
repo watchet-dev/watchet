@@ -147,6 +147,7 @@ export default {
 	'sites.mute.for_8h': 'For 8 hours',
 	'sites.mute.for_24h': 'For 24 hours',
 	'sites.mute.for_7d': 'For 7 days',
+	'sites.mute.for_1y': 'For a year',
 	'sites.mute.unmute': 'Unmute',
 
 	'sites.uptime.title': 'Uptime, last {n} days',

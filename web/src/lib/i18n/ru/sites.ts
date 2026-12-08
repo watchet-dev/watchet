@@ -157,6 +157,7 @@ export default {
 	'sites.mute.for_8h': 'На 8 часов',
 	'sites.mute.for_24h': 'На 24 часа',
 	'sites.mute.for_7d': 'На 7 дней',
+	'sites.mute.for_1y': 'На год',
 	'sites.mute.unmute': 'Включить уведомления',
 
 	'sites.uptime.title': 'Доступность за {n} дн.',
