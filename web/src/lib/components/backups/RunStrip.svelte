@@ -25,7 +25,7 @@
 			.join(' · ');
 </script>
 
-<div class="flex h-4 gap-0.75" aria-label={t('backups.col.runs', { n: size })}>
+<div class="flex h-7 gap-0.5" aria-label={t('backups.col.runs', { n: size })}>
 	{#each { length: pad }, i (i)}
 		<span class="w-2.5 rounded-xs bg-track"></span>
 	{/each}
