@@ -84,11 +84,11 @@
 		</div>
 	{:else}
 		<div class="{card} overflow-hidden">
-			<Table.Root>
+			<Table.Root class="table-fixed">
 				<Table.Header>
 					<Table.Row>
 						{#if canWrite}
-							<Table.Head class="w-10">
+							<Table.Head class="w-12">
 								<Checkbox
 									aria-label={t('errors.table.select_all')}
 									checked={allOn}
@@ -96,12 +96,14 @@
 								/>
 							</Table.Head>
 						{/if}
-						<Table.Head class="font-medium">{t('errors.table.issue')}</Table.Head>
-						<Table.Head class="text-right font-medium">{t('errors.table.events')}</Table.Head>
-						<Table.Head class="text-right font-medium">{t('errors.table.users')}</Table.Head>
-						<Table.Head class="font-medium">{t('errors.table.last24')}</Table.Head>
-						<Table.Head class="text-right font-medium">{t('errors.table.last_seen')}</Table.Head>
-						<Table.Head class="text-right font-medium">{t('errors.table.status')}</Table.Head>
+						<Table.Head class="w-7 pr-0">
+							<span class="sr-only">{t('errors.table.level')}</span>
+						</Table.Head>
+						<Table.Head>{t('errors.table.issue')}</Table.Head>
+						<Table.Head class="w-24 text-right">{t('errors.table.events')}</Table.Head>
+						<Table.Head class="w-20 text-right">{t('errors.table.users')}</Table.Head>
+						<Table.Head class="w-44">{t('errors.table.last24')}</Table.Head>
+						<Table.Head class="w-28 text-right">{t('errors.table.last_seen')}</Table.Head>
 					</Table.Row>
 				</Table.Header>
 				<Table.Body>

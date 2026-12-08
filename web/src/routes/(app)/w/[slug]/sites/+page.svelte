@@ -24,7 +24,13 @@
 	import SitesTable from '#lib/components/sites/SitesTable.svelte';
 	import SitesTabs from '#lib/components/sites/SitesTabs.svelte';
 	import SitesToolbar from '#lib/components/sites/SitesToolbar.svelte';
-	import { listSites, listSsl, siteActions, sparklines } from '#lib/components/sites/api.js';
+	import {
+		listSites,
+		listSsl,
+		siteActions,
+		sparklines,
+		uptimeDays
+	} from '#lib/components/sites/api.js';
 	import { summarize } from '#lib/components/sites/chart.js';
 	import { errorMessage } from '#lib/utils/errors.js';
 	import {
@@ -61,6 +67,10 @@
 		60_000
 	);
 	$effect(() => spark.start());
+
+	// Daily bars change once a day; every 5 min is enough.
+	const days = poll((signal) => uptimeDays(slug, idKey ? idKey.split(',') : [], signal), 300_000);
+	$effect(() => days.start());
 
 	const ssl = poll((signal) => listSsl(slug, signal), 60_000);
 	$effect(() => ssl.start());
@@ -172,6 +182,7 @@
 			<SitesTable
 				sites={shown}
 				spark={spark.data}
+				days={days.data}
 				ssl={sslBySite}
 				{canWrite}
 				{busy}

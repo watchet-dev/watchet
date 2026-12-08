@@ -16,11 +16,21 @@
 	import ConfirmDialog from '#lib/components/common/ConfirmDialog.svelte';
 	import * as Table from '#lib/components/ui/table/index.js';
 
-	type Props = { slug: string; channels: Resource<Channel[]>; canWrite: boolean };
-	let { slug, channels, canWrite }: Props = $props();
-
-	let editing = $state<Channel | null>(null);
-	let dialogOpen = $state(false);
+	/** `editing` and `dialogOpen` are bindable: the page header's "Add channel" button opens the dialog. */
+	type Props = {
+		slug: string;
+		channels: Resource<Channel[]>;
+		canWrite: boolean;
+		editing?: Channel | null;
+		dialogOpen?: boolean;
+	};
+	let {
+		slug,
+		channels,
+		canWrite,
+		editing = $bindable(null),
+		dialogOpen = $bindable(false)
+	}: Props = $props();
 	let deleting = $state<Channel | null>(null);
 	let deleteOpen = $state(false);
 	let toggleError = $state<string | null>(null);
@@ -41,13 +51,6 @@
 	}
 </script>
 
-{#if canWrite && channels.data?.length}
-	<div class="mb-4 flex justify-end">
-		<Button variant="default" onclick={() => openDialog(null)}>
-			<Plus class="size-4" />{t('notifications.channel.add')}
-		</Button>
-	</div>
-{/if}
 {#if toggleError}<p role="alert" class="mb-3 text-[13px] text-danger">{toggleError}</p>{/if}
 
 {#if channels.error && !channels.data}

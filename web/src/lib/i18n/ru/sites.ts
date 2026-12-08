@@ -68,7 +68,7 @@ export default {
 	'sites.col.uptime': 'Доступность, 24 ч',
 	'sites.col.response': 'Ответ',
 	'sites.col.ssl': 'SSL',
-	'sites.col.interval': 'Интервал',
+	'sites.col.days': 'Последние 30 дней',
 	'sites.col.checked': 'Проверен',
 	'sites.col.actions': 'Действия',
 

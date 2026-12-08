@@ -11,6 +11,8 @@
 	import RulesTab from '#lib/components/notifications/RulesTab.svelte';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
+	import Plus from '@lucide/svelte/icons/plus';
+	import { Button } from '#lib/components/ui/button/index.js';
 
 	const tabs = ['channels', 'rules', 'history'] as const;
 	const slug = $derived(page.params.slug ?? '');
@@ -25,10 +27,24 @@
 		return poll(() => all<Channel>(ws(s, '/channels')), 30_000);
 	});
 	$effect(() => channels.start());
+	let editing = $state<Channel | null>(null);
+	let adding = $state(false);
+	function handleAdd() {
+		editing = null;
+		adding = true;
+	}
 </script>
 
 <div class="mx-auto max-w-[1440px]">
-	<PageHeader title={t('nav.notifications')} subtitle={t('notifications.intro')} />
+	<PageHeader title={t('nav.notifications')} subtitle={t('notifications.intro')}>
+		{#snippet actions()}
+			{#if tab === 'channels' && canWrite && channels.data?.length}
+				<Button onclick={handleAdd}>
+					<Plus class="size-4" />{t('notifications.channel.add')}
+				</Button>
+			{/if}
+		{/snippet}
+	</PageHeader>
 
 	<Tabs
 		tabs={tabs.map((x) => ({ id: x, label: t(`notifications.tab.${x}`) }))}
@@ -36,7 +52,13 @@
 		param="tab"
 		class="mb-6"
 	/>
-	{#if tab === 'channels'}<ChannelsTab {slug} {channels} {canWrite} />
+	{#if tab === 'channels'}<ChannelsTab
+			bind:editing
+			bind:dialogOpen={adding}
+			{slug}
+			{channels}
+			{canWrite}
+		/>
 	{:else if tab === 'rules'}<RulesTab {slug} {channels} {canWrite} />
 	{:else}<HistoryTab {slug} {channels} />{/if}
 </div>

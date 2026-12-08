@@ -1,6 +1,13 @@
 // Requests of the Sites screens (docs/spec/impl/stage-2/03-api.md, routes 89–101).
 import { api, ws, type Page } from '#lib/api/http.js';
-import type { CheckResult, Site, SiteItem, Sparklines } from '#lib/api/types/sites.js';
+import type {
+	CheckResult,
+	Site,
+	SiteItem,
+	Sparklines,
+	Uptime,
+	UptimeDay
+} from '#lib/api/types/sites.js';
 import type { SSLTarget } from '#lib/api/types/ssl.js';
 
 /** Every site, in pages of 100 (the route's maximum, S2-API-1). */
@@ -54,3 +61,20 @@ export const siteActions = (slug: string) => ({
 		api.patch<Site>(ws(slug, `/sites/${id}`), { muted_until_ms: until }),
 	remove: (id: string) => api.del(ws(slug, `/sites/${id}`))
 });
+
+/**
+ * Daily uptime of the last 30 days per site for the list's bars. The API has no batch route for it
+ * (route 99 is per site), so the list asks for each site; a workspace has at most 20 sites by default.
+ */
+export async function uptimeDays(slug: string, ids: string[], signal?: AbortSignal) {
+	const pairs = await Promise.all(
+		ids.map(async (id) => {
+			const u = await api.get<Uptime>(ws(slug, `/sites/${id}/uptime`), {
+				query: { days: 30 },
+				signal
+			});
+			return [id, u.days] as const;
+		})
+	);
+	return Object.fromEntries(pairs) as Record<string, UptimeDay[]>;
+}

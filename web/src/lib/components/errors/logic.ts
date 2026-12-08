@@ -5,6 +5,7 @@ import type {
 	Issue,
 	Platform,
 	Project,
+	ProjectDetail,
 	ProjectInput
 } from '#lib/api/types/errors.js';
 
@@ -181,3 +182,39 @@ export const IGNORE_OPTIONS = [
 	{ key: '24h', body: { ignore_for_s: 86400 } },
 	{ key: '100', body: { ignore_count: 100 } }
 ] as const;
+
+/** Totals of the Errors page's stat tiles over every project. */
+export function projectTotals(projects: ProjectDetail[]) {
+	let unresolved = 0;
+	let withOpen = 0;
+	let events = 0;
+	let bytes = 0;
+	let paused = 0;
+	for (const p of projects) {
+		unresolved += p.usage.unresolved;
+		if (p.usage.unresolved > 0) withOpen++;
+		events += p.usage.events;
+		bytes += p.stored_bytes;
+		if (p.paused) paused++;
+	}
+	return { unresolved, withOpen, events, bytes, paused };
+}
+
+/**
+ * "Illuminate\Database\QueryException: SQLSTATE[HY000]…" → type "QueryException" and the message,
+ * for the issue table's two lines. A title that does not start with an exception name stays whole.
+ */
+export function splitTitle(title: string): { type: string; message: string } {
+	const at = title.indexOf(': ');
+	const head = at > 0 ? title.slice(0, at) : '';
+	if (!head || head.includes(' ')) return { type: title, message: '' };
+	const short = head.slice(Math.max(head.lastIndexOf('\\'), head.lastIndexOf('.')) + 1);
+	return { type: short || head, message: title.slice(at + 2) };
+}
+
+/** The mockup's row tag: regressed wins over new; only unresolved issues carry one. */
+export function issueTag(issue: Issue, now = Date.now()): 'regressed' | 'new' | null {
+	if (issue.status !== 'unresolved') return null;
+	if (issue.regressed_ms) return 'regressed';
+	return issue.first_seen_ms >= now - 24 * 3600_000 ? 'new' : null;
+}

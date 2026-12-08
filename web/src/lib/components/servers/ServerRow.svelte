@@ -84,7 +84,7 @@
 			</div>
 		{/each}
 		<span class="text-right text-sm tabular-nums">{num(live.load1, 2)}</span>
-		<Sparkline values={spark} max={100} dot fill={false} />
+		<Sparkline values={spark} max={100} fill={false} />
 		<span class="text-right text-sm text-text-tertiary tabular-nums">
 			{duration(live.uptime_s, 1)}
 		</span>

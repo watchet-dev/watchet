@@ -2,14 +2,13 @@
 /** With `top` the scale is fixed to 0..top (shared across rows); otherwise min..max of the data. */
 export function sparkPath(values: (number | null)[], w: number, h: number, top?: number) {
 	const nums = values.filter((v): v is number => v !== null && Number.isFinite(v));
-	if (nums.length === 0) return { line: '', area: '', last: null };
+	if (nums.length === 0) return { line: '', area: '' };
 	const min = top != null ? 0 : Math.min(...nums);
 	const max = top != null ? Math.max(top, 1) : Math.max(...nums);
 	const span = max - min || 1;
 	const pad = 1;
 	const step = values.length > 1 ? w / (values.length - 1) : 0;
 	const y = (v: number) => (pad + (h - 2 * pad) * (1 - (Math.min(v, max) - min) / span)).toFixed(1);
-	let last: [number, number] | null = null;
 
 	let line = '';
 	let area = '';
@@ -29,8 +28,7 @@ export function sparkPath(values: (number | null)[], w: number, h: number, top?:
 		}
 		if (run.length === 0) runStart = x;
 		run.push(`${x.toFixed(1)},${y(v)}`);
-		last = [x, Number(y(v))];
 	});
 	flush(values.length > 1 ? (values.length - 1) * step : w / 2);
-	return { line, area, last };
+	return { line, area };
 }

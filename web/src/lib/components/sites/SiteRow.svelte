@@ -5,7 +5,7 @@
 	import { page } from '$app/state';
 	import BellOff from '@lucide/svelte/icons/bell-off';
 	import { ws } from '#lib/api/http.js';
-	import type { SiteItem } from '#lib/api/types/sites.js';
+	import type { SiteItem, UptimeDay } from '#lib/api/types/sites.js';
 	import type { SSLTarget } from '#lib/api/types/ssl.js';
 	import StatusDot from '#lib/components/common/StatusDot.svelte';
 	import DaysLeft from '#lib/components/ssl/DaysLeft.svelte';
@@ -15,18 +15,20 @@
 	import SiteRowMenu from './SiteRowMenu.svelte';
 	import type { SiteAction } from './list.js';
 	import { toneColor } from './chart.js';
-	import { ago, bareUrl, interval, latency, pct, siteTone } from './format.js';
+	import { ago, bareUrl, latency, pct, siteTone } from './format.js';
+	import UptimeBars from './UptimeBars.svelte';
 
 	type Props = {
 		site: SiteItem;
 		spark: (number | null)[];
+		days?: UptimeDay[];
 		max: number;
 		ssl?: SSLTarget;
 		canWrite: boolean;
 		busy: boolean;
 		onaction: (a: SiteAction) => void;
 	};
-	let { site, spark, max, ssl, canWrite, busy, onaction }: Props = $props();
+	let { site, spark, days, max, ssl, canWrite, busy, onaction }: Props = $props();
 	const tone = $derived(siteTone[site.status]);
 	const muted = $derived(site.muted_until_ms != null && site.muted_until_ms > Date.now());
 	const href = $derived(ws(page.params.slug ?? '', `/sites/${site.id}`));
@@ -40,7 +42,7 @@
 </script>
 
 <!-- The name link stretches over the row (whole-row click, docs/design/app.md "Data table"). -->
-<Table.Row class="group relative h-[54px] tabular-nums">
+<Table.Row class="group relative tabular-nums">
 	<Table.Cell class="w-7 {edge}">
 		<StatusDot {tone} pulse label={t(`sites.status.${site.status}`)} />
 	</Table.Cell>
@@ -55,6 +57,14 @@
 		<span class="block truncate font-mono text-[11px] leading-4 text-text-muted">
 			{bareUrl(site.url)}
 		</span>
+	</Table.Cell>
+	<Table.Cell>
+		<!-- Above the row link, so the bars keep their day tooltip. -->
+		<div class="relative z-10">
+			{#if days?.length}<UptimeBars {days} compact />{:else}<div
+					class="h-5 rounded-xs bg-track"
+				></div>{/if}
+		</div>
 	</Table.Cell>
 	<Table.Cell class="text-right">
 		{#if site.uptime_24h == null}<span class="text-text-muted">—</span>
@@ -73,7 +83,6 @@
 				<Sparkline
 					values={spark}
 					{max}
-					dot
 					fill={false}
 					width={72}
 					height={22}
@@ -85,7 +94,6 @@
 	<Table.Cell class="text-right">
 		{#if ssl}<DaysLeft target={ssl} />{:else}<span class="text-text-muted">—</span>{/if}
 	</Table.Cell>
-	<Table.Cell class="text-right text-text-tertiary">{interval(site.interval_s)}</Table.Cell>
 	<Table.Cell class="text-right text-text-tertiary" title={formatStamp(site.last_check_ms)}>
 		{ago(site.last_check_ms)}
 	</Table.Cell>

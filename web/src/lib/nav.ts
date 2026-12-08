@@ -3,7 +3,6 @@
 import type { Component } from 'svelte';
 import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
 import Globe from '@lucide/svelte/icons/globe';
-import ShieldCheck from '@lucide/svelte/icons/shield-check';
 import Server from '@lucide/svelte/icons/server';
 import Bug from '@lucide/svelte/icons/bug';
 import Database from '@lucide/svelte/icons/database';
@@ -21,6 +20,8 @@ export type NavItem = {
 	order: number;
 	scope: 'workspace' | 'admin';
 	minRole?: Role;
+	/** More paths inside the workspace this item stays active on (SSL lives under Sites). */
+	also?: string[];
 };
 
 export const nav: NavItem[] = [
@@ -38,15 +39,8 @@ export const nav: NavItem[] = [
 		icon: Globe,
 		labelKey: 'nav.sites',
 		order: 10,
-		scope: 'workspace'
-	},
-	{
-		id: 'ssl',
-		href: '/ssl',
-		icon: ShieldCheck,
-		labelKey: 'nav.ssl',
-		order: 20,
-		scope: 'workspace'
+		scope: 'workspace',
+		also: ['/ssl']
 	},
 	{
 		id: 'servers',

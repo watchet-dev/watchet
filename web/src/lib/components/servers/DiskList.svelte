@@ -55,7 +55,7 @@
 						{/if}
 						{#if d.inodes_pct != null}· {t('servers.disks.inodes', { v: pct(d.inodes_pct) })}{/if}
 					</span>
-					<Sparkline values={spark} max={100} dot fill={false} width={96} height={20} />
+					<Sparkline values={spark} max={100} fill={false} width={96} height={20} />
 				</div>
 			</li>
 		{/each}

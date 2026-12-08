@@ -5,14 +5,19 @@
 	import { dayTone, toneColor } from './chart.js';
 	import { latency, pct, utcDay } from './format.js';
 
-	type Props = { days: UptimeDay[] };
-	let { days }: Props = $props();
+	/** `compact`: 20px high, no day labels (the sites list). */
+	type Props = { days: UptimeDay[]; compact?: boolean };
+	let { days, compact = false }: Props = $props();
 	let hover = $state<number | null>(null);
 	const cur = $derived(hover == null ? null : days[hover]);
 </script>
 
 <div class="relative">
-	<div class="flex h-7 items-stretch gap-0.5" role="list" onmouseleave={() => (hover = null)}>
+	<div
+		class="flex items-stretch gap-0.5 {compact ? 'h-5' : 'h-7'}"
+		role="list"
+		onmouseleave={() => (hover = null)}
+	>
 		{#each days as d, i (d.day)}
 			{@const tone = dayTone(d)}
 			<span
@@ -38,8 +43,10 @@
 			{#if cur.partial}<div class="text-text-muted">{t('sites.uptime.partial')}</div>{/if}
 		</div>
 	{/if}
-	<div class="mt-2 flex justify-between text-xs text-text-muted">
-		<span>{t('sites.uptime.days_ago', { n: days.length })}</span>
-		<span>{t('sites.uptime.today')}</span>
-	</div>
+	{#if !compact}
+		<div class="mt-2 flex justify-between text-xs text-text-muted">
+			<span>{t('sites.uptime.days_ago', { n: days.length })}</span>
+			<span>{t('sites.uptime.today')}</span>
+		</div>
+	{/if}
 </div>

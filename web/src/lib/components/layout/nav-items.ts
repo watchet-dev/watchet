@@ -5,7 +5,7 @@ import type { NavItem } from '#lib/nav.js';
 
 const rank: Record<Role, number> = { observer: 0, developer: 1 };
 
-export type ShownItem = NavItem & { to: string; exact: boolean };
+export type ShownItem = NavItem & { to: string; exact: boolean; alsoTo: string[] };
 
 /**
  * Workspace items need a workspace; items above the caller's role are hidden (the hub enforces it
@@ -27,7 +27,8 @@ export function shownNav(
 		.map((it) => ({
 			...it,
 			to: it.scope === 'admin' ? it.href : ws(ctx.slug ?? '', it.href),
-			exact: it.scope === 'workspace' && it.href === ''
+			exact: it.scope === 'workspace' && it.href === '',
+			alsoTo: (it.also ?? []).map((p) => ws(ctx.slug ?? '', p))
 		}));
 }
 
@@ -35,7 +36,7 @@ export function shownNav(
 export function isActive(pathname: string, item: ShownItem): boolean {
 	if (item.exact) return pathname === item.to || pathname === item.to + '/';
 	const base = item.scope === 'admin' ? '/admin' : item.to;
-	return pathname === base || pathname.startsWith(base + '/');
+	return [base, ...item.alsoTo].some((b) => pathname === b || pathname.startsWith(b + '/'));
 }
 
 /** "Ada Lovelace" → "DB"; falls back to the e-mail's first letter. */

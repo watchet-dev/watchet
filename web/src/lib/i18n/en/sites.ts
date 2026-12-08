@@ -60,7 +60,7 @@ export default {
 	'sites.col.uptime': 'Uptime, 24 h',
 	'sites.col.response': 'Response',
 	'sites.col.ssl': 'SSL',
-	'sites.col.interval': 'Interval',
+	'sites.col.days': 'Last 30 days',
 	'sites.col.checked': 'Checked',
 	'sites.col.actions': 'Actions',
 

@@ -17,7 +17,7 @@
 </script>
 
 <div class="rounded-xl border border-border-subtle bg-surface px-5 py-4">
-	<div class="flex items-center gap-1.5 text-xs text-text-muted">
+	<div class="flex items-center gap-1.5 text-xs leading-5.5 text-text-muted">
 		{#if Icon}<Icon size={14} aria-hidden="true" />{/if}{label}
 	</div>
 	<div
@@ -32,7 +32,9 @@
 				{unit}
 			</small>{/if}
 	</div>
-	{#if typeof note === 'function'}<div class="mt-1 text-xs text-text-muted">{@render note()}</div>
-	{:else if note}<div class="text-xs text-text-muted">{note}</div>{/if}
+	{#if typeof note === 'function'}<div class="text-xs leading-5.5 text-text-muted">
+			{@render note()}
+		</div>
+	{:else if note}<div class="text-xs leading-5.5 text-text-muted">{note}</div>{/if}
 	{@render children?.()}
 </div>

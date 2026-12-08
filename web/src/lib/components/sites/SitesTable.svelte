@@ -1,6 +1,6 @@
 <script lang="ts">
 	// The sites table in a card; sparklines share one y scale (docs/design/app.md "Sparkline").
-	import type { SiteItem, Sparklines } from '#lib/api/types/sites.js';
+	import type { SiteItem, Sparklines, UptimeDay } from '#lib/api/types/sites.js';
 	import type { SSLTarget } from '#lib/api/types/ssl.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
@@ -12,12 +12,13 @@
 	type Props = {
 		sites: SiteItem[];
 		spark?: Sparklines;
+		days?: Record<string, UptimeDay[]>;
 		ssl: Map<string, SSLTarget>;
 		canWrite: boolean;
 		busy: Set<string>;
 		onaction: (a: SiteAction, s: SiteItem) => void;
 	};
-	let { sites, spark, ssl, canWrite, busy, onaction }: Props = $props();
+	let { sites, spark, days, ssl, canWrite, busy, onaction }: Props = $props();
 	const max = $derived(sharedMax(spark));
 </script>
 
@@ -27,10 +28,10 @@
 			<Table.Row>
 				<Table.Head class="w-12"><span class="sr-only">{t('sites.col.status')}</span></Table.Head>
 				<Table.Head>{t('sites.col.site')}</Table.Head>
+				<Table.Head class="w-56">{t('sites.col.days')}</Table.Head>
 				<Table.Head class="w-28 text-right">{t('sites.col.uptime')}</Table.Head>
 				<Table.Head class="w-48 text-right">{t('sites.col.response')}</Table.Head>
 				<Table.Head class="w-28 text-right">{t('sites.col.ssl')}</Table.Head>
-				<Table.Head class="w-24 text-right">{t('sites.col.interval')}</Table.Head>
 				<Table.Head class="w-28 text-right">{t('sites.col.checked')}</Table.Head>
 				{#if canWrite}<Table.Head class="w-24">
 						<span class="sr-only">{t('sites.col.actions')}</span>
@@ -42,6 +43,7 @@
 				<SiteRow
 					{site}
 					spark={spark?.[site.id]?.ms ?? []}
+					days={days?.[site.id]}
 					{max}
 					ssl={ssl.get(site.id)}
 					{canWrite}

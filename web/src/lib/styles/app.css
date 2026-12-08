@@ -26,7 +26,7 @@
 	--muted-foreground: #858785;
 	--accent: #ffffff0d;
 	--accent-foreground: #f4f5f4;
-	--destructive: #dc655f;
+	--destructive: #ff5a5f;
 	--border: #ffffff12;
 	--input: #ffffff26;
 	--ring: #0091ff;
@@ -111,19 +111,19 @@
 	--color-inverse-hover: #e3e5e3;
 	--color-inverse-pressed: #d0d1d0;
 	--color-on-inverse: #080908;
-	--color-success: #00aa6f;
-	--color-danger: #dc655f;
-	--color-warning: #d47027;
+	--color-success: #29ea9e;
+	--color-danger: #ff5a5f;
+	--color-warning: #f08a3c;
 	--color-info: #3a93e6;
 	--color-neutral: #686968;
-	--color-success-tint: #00aa6f1f;
-	--color-danger-tint: #dc655f1f;
-	--color-warning-tint: #d470271f;
+	--color-success-tint: #29ea9e14;
+	--color-danger-tint: #ff5a5f17;
+	--color-warning-tint: #f08a3c17;
 	--color-info-tint: #3a93e61f;
 	--color-neutral-tint: #ffffff0d;
-	--color-success-edge: #00aa6f52;
-	--color-danger-edge: #dc655f52;
-	--color-warning-edge: #d4702752;
+	--color-success-edge: #29ea9e40;
+	--color-danger-edge: #ff5a5f50;
+	--color-warning-edge: #f08a3c50;
 	--color-info-edge: #3a93e652;
 	--color-neutral-edge: #ffffff26;
 	--color-chart-grid: #ffffff0f;
@@ -131,7 +131,7 @@
 	--color-on-accent: #ffffff;
 	--color-focus-ring: #0091ff;
 	--color-focus-halo: #0091ff40;
-	--color-danger-halo: #dc655f40;
+	--color-danger-halo: #ff5a5f40;
 	--color-backdrop: #000000a6;
 }
 

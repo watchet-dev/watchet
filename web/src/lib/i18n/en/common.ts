@@ -36,7 +36,6 @@ export default {
 
 	'nav.overview': 'Overview',
 	'nav.sites': 'Sites',
-	'nav.ssl': 'SSL',
 	'nav.servers': 'Servers',
 	'nav.errors': 'Errors',
 	'nav.backups': 'Backups',
