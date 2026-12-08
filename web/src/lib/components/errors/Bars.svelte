@@ -14,18 +14,24 @@
 	const total = $derived(hist.n.reduce((a, b) => a + b, 0));
 	let hover = $state<number | null>(null);
 	let box = $state<HTMLDivElement>();
+	// The chart's viewport rectangle: the tip is `fixed`, so a table's overflow box cannot cut it off.
+	let rect = $state<DOMRect | null>(null);
 
 	function handleMove(e: PointerEvent) {
 		if (!box || !hist.n.length) return;
 		const r = box.getBoundingClientRect();
+		rect = r;
 		const i = Math.floor(((e.clientX - r.left) / r.width) * hist.n.length);
 		hover = Math.min(hist.n.length - 1, Math.max(0, i));
 	}
 	const tipLeft = $derived(
 		hover === null ? 0 : Math.min(85, Math.max(15, ((hover + 0.5) / hist.n.length) * 100))
 	);
+	const tipX = $derived(rect ? rect.left + (rect.width * tipLeft) / 100 : 0);
 	const mid = $derived(hist.ts_ms[Math.floor(hist.ts_ms.length / 2)]);
 </script>
+
+<svelte:window onscrollcapture={() => (hover = null)} />
 
 <div class="relative">
 	{#if !compact}
@@ -57,12 +63,13 @@
 			<span>{t('errors.time.now')}</span>
 		</div>
 	{/if}
-	{#if hover !== null}
+	{#if hover !== null && rect}
 		<div
-			class="pointer-events-none absolute z-10 -translate-x-1/2 rounded-md border border-border-strong bg-surface-raised px-2 py-1 text-xs whitespace-nowrap {compact
-				? 'bottom-full mb-1'
-				: 'top-0'}"
-			style:left="{tipLeft}%"
+			class="pointer-events-none fixed z-50 -translate-x-1/2 rounded-md border border-border-strong bg-surface-raised px-2 py-1 text-xs whitespace-nowrap {compact
+				? '-translate-y-full'
+				: ''}"
+			style:left="{tipX}px"
+			style:top="{compact ? rect.top - 4 : rect.top}px"
 		>
 			<span class="font-medium tabular-nums">{formatNumber(hist.n[hover])}</span>
 			<span class="text-text-tertiary">

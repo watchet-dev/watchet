@@ -9,8 +9,19 @@
 	type Props = { days: UptimeDay[]; compact?: boolean };
 	let { days, compact = false }: Props = $props();
 	let hover = $state<number | null>(null);
+	// Viewport point above the hovered segment: the tip is `fixed`, so the table's overflow box
+	// (overflow-x-auto clips vertically too) cannot cut it off.
+	let anchor = $state<{ x: number; y: number } | null>(null);
 	const cur = $derived(hover == null ? null : days[hover]);
+
+	function handleEnter(e: MouseEvent & { currentTarget: HTMLElement }, i: number) {
+		const r = e.currentTarget.getBoundingClientRect();
+		hover = i;
+		anchor = { x: r.left + r.width / 2, y: r.top };
+	}
 </script>
+
+<svelte:window onscrollcapture={() => (hover = null)} />
 
 <div class="relative">
 	<div
@@ -26,14 +37,15 @@
 				class="min-w-0.5 flex-1 rounded-xs hover:brightness-125"
 				class:opacity-60={d.partial}
 				style:background={tone ? toneColor[tone] : 'var(--color-track)'}
-				onmouseenter={() => (hover = i)}
+				onmouseenter={(e) => handleEnter(e, i)}
 			></span>
 		{/each}
 	</div>
-	{#if cur && hover != null}
+	{#if cur && anchor}
 		<div
-			class="pointer-events-none absolute bottom-full z-10 mb-2 w-max -translate-x-1/2 rounded-md border border-border-strong bg-surface-raised px-2.5 py-1.5 text-xs"
-			style:left="{((hover + 0.5) / days.length) * 100}%"
+			class="pointer-events-none fixed z-50 w-max -translate-x-1/2 -translate-y-full rounded-md border border-border-strong bg-surface-raised px-2.5 py-1.5 text-xs"
+			style:left="{anchor.x}px"
+			style:top="{anchor.y - 8}px"
 		>
 			<div class="text-text-tertiary">{utcDay(cur.day)}</div>
 			<div class="tabular-nums">
