@@ -233,6 +233,15 @@ func cli(t *testing.T, h *hubtest.Hub, stdin string, want int, contains string, 
 	return out
 }
 
+func latestMigration(t *testing.T) int64 {
+	t.Helper()
+	migrations, err := filepath.Glob("../../internal/hub/db/migrations/*.sql")
+	if err != nil || len(migrations) == 0 {
+		t.Fatal("migration fixtures missing")
+	}
+	return int64(len(migrations))
+}
+
 func prepareVersion(t *testing.T, dir string, latest int) {
 	t.Helper()
 	uri := url.URL{Scheme: "file", Path: filepath.Join(dir, "watchet.db")}
@@ -282,7 +291,7 @@ func TestS0_A10_S0_MIG_6_S0_RUN_3_Upgrade(t *testing.T) {
 		h := hubtest.New(t, "watchet")
 		prepareVersion(t, h.Dir, 3)
 		h.StartReady(3 * time.Second)
-		verifyUpgrade(t, h.Dir, 9)
+		verifyUpgrade(t, h.Dir, latestMigration(t))
 		h.Stop()
 		files, err := filepath.Glob(filepath.Join(h.Dir, "pre-*-from-v3.db"))
 		if err != nil || len(files) != 1 {
@@ -301,7 +310,7 @@ func TestS0_A10_S0_MIG_6_S0_RUN_3_Upgrade(t *testing.T) {
 			!strings.Contains(h.Logs(), "9999_fail.sql") {
 			t.Fatal("failed migration or snapshot missing from log")
 		}
-		verifyUpgrade(t, h.Dir, 9)
+		verifyUpgrade(t, h.Dir, latestMigration(t))
 		if err := db.Inspect(t.Context(), files[0], func(ctx context.Context, q db.Querier) error {
 			v, err := db.MigrationVersion(ctx, q)
 			if err != nil || v != 3 {

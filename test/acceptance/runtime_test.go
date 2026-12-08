@@ -211,7 +211,7 @@ func TestS0_A13_HealthAndHeartbeat(t *testing.T) {
 	}
 	h.Stop()
 
-	h.Env = append(h.Env, "WATCHET_MIN_FREE_MB=1048576")
+	h.Env = append(h.Env, "WATCHET_MIN_FREE_MB=1048576", "WATCHET_BACKUP_MIN_FREE_GB=2048")
 	restarted := time.Now()
 	h.Start()
 	h.PollHealth(40*time.Second, 503)
