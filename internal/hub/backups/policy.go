@@ -359,7 +359,7 @@ func filesystemSpace(dir string) (int64, int64, error) {
 	if err := syscall.Statfs(dir, &stat); err != nil {
 		return 0, 0, err
 	}
-	block := stat.Bsize
+	block := int64(stat.Bsize) // int64 on Linux, uint32 on Darwin
 	freeBlocks, totalBlocks := stat.Bavail, stat.Blocks
 	if freeBlocks > math.MaxInt64 || totalBlocks > math.MaxInt64 {
 		return 0, 0, errors.New("invalid filesystem capacity")
