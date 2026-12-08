@@ -40,6 +40,15 @@ export type NetcheckStatus = {
 	targets: { target: string; ok: boolean; error: string }[];
 };
 
+/** GET /hub/backups/storage (backups.HubUsage): restic storage of every workspace and the disk. */
+export type HubBackupStorage = {
+	used_bytes: number;
+	trash_bytes: number;
+	free_bytes: number;
+	total_bytes: number;
+	reserve_bytes: number;
+};
+
 /** GET /self-backups item, POST /self-backups answer. */
 export type SelfBackup = { name: string; size: number; created: number };
 

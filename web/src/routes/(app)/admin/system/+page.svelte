@@ -4,6 +4,7 @@
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { SystemInfo } from '#lib/api/types/admin.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import BackupStorageCard from '#lib/components/admin/BackupStorageCard.svelte';
 	import InfoCard from '#lib/components/admin/InfoCard.svelte';
 	import JobsTable from '#lib/components/admin/JobsTable.svelte';
 	import NetcheckCard from '#lib/components/admin/NetcheckCard.svelte';
@@ -102,6 +103,7 @@
 				]}
 			/>
 			<NetcheckCard />
+			<BackupStorageCard />
 		</div>
 
 		<h2 class="mt-8 mb-3 text-base font-semibold tracking-[-0.01em]">{t('admin.sys.jobs')}</h2>
