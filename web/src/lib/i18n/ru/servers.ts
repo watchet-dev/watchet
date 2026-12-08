@@ -177,6 +177,7 @@ export default {
 	'servers.incidents.open': 'Открыт',
 	'servers.incidents.for': 'уже {d}',
 	'servers.incidents.lasted': 'длился {d}',
+	'servers.incidents.acked': 'Принят',
 
 	'servers.kind.server_offline': 'Сервер не в сети',
 	'servers.kind.cpu': 'CPU',

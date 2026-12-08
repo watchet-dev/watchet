@@ -1,6 +1,8 @@
 export default {
 	'common.save': 'Сохранить',
 	'common.cancel': 'Отмена',
+	'common.ack': 'Принять',
+	'common.ack_failed': 'Не удалось принять инцидент',
 	'common.close': 'Закрыть',
 	'common.delete': 'Удалить',
 	'common.edit': 'Изменить',

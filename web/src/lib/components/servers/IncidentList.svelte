@@ -4,6 +4,7 @@
 	import { api, ws, type Page } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { Incident } from '#lib/api/types/servers.js';
+	import AckButton from '#lib/components/common/AckButton.svelte';
 	import EmptyState from '#lib/components/common/EmptyState.svelte';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
 	import StatusBadge from '#lib/components/common/StatusBadge.svelte';
@@ -13,8 +14,8 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { ago, duration } from './format.js';
 
-	type Props = { slug: string; id: string };
-	let { slug, id }: Props = $props();
+	type Props = { slug: string; id: string; canWrite: boolean };
+	let { slug, id, canWrite }: Props = $props();
 
 	const res = poll(
 		(signal) =>
@@ -65,6 +66,10 @@
 										d: duration(((i.resolved_ms ?? i.started_ms) - i.started_ms) / 1000)
 									})}
 						</div>
+						{#if i.acked}<div>{t('servers.incidents.acked')}</div>
+						{:else if canWrite}<div class="mt-1">
+								<AckButton {slug} id={i.id} onacked={res.refresh} />
+							</div>{/if}
 					</div>
 				</li>
 			{/each}

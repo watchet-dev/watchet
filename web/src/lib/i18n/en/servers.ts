@@ -169,6 +169,7 @@ export default {
 	'servers.incidents.open': 'Open',
 	'servers.incidents.for': 'for {d}',
 	'servers.incidents.lasted': 'lasted {d}',
+	'servers.incidents.acked': 'Acknowledged',
 
 	'servers.kind.server_offline': 'Server offline',
 	'servers.kind.cpu': 'CPU',

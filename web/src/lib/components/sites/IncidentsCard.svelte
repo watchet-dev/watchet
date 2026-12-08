@@ -5,6 +5,7 @@
 	import { api, ws, type Page } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { Incident } from '#lib/api/types/sites.js';
+	import AckButton from '#lib/components/common/AckButton.svelte';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
 	import StatusBadge from '#lib/components/common/StatusBadge.svelte';
 	import * as Card from '#lib/components/ui/card/index.js';
@@ -13,8 +14,8 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { duration, shortTime } from './format.js';
 
-	type Props = { slug: string; id: string };
-	let { slug, id }: Props = $props();
+	type Props = { slug: string; id: string; canWrite: boolean };
+	let { slug, id, canWrite }: Props = $props();
 
 	const res = poll(
 		(signal) =>
@@ -69,7 +70,9 @@
 							{x.last_reason || x.cause || t(`sites.kind.${x.kind}`)}
 						</Table.Cell>
 						<Table.Cell class="text-right text-text-tertiary">
-							{x.acked ? t('sites.incidents.acked') : '—'}
+							{#if x.acked}{t('sites.incidents.acked')}
+							{:else if canWrite}<AckButton {slug} id={x.id} onacked={res.refresh} />
+							{:else}—{/if}
 						</Table.Cell>
 					</Table.Row>
 				{/each}

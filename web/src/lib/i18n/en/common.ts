@@ -2,6 +2,8 @@
 export default {
 	'common.save': 'Save',
 	'common.cancel': 'Cancel',
+	'common.ack': 'Acknowledge',
+	'common.ack_failed': 'Could not acknowledge the incident',
 	'common.close': 'Close',
 	'common.delete': 'Delete',
 	'common.edit': 'Edit',

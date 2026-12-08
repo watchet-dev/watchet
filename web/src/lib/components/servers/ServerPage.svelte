@@ -138,7 +138,7 @@
 				</Card.Content>
 			</Card.Root>
 		{:else if tab === 'incidents'}
-			<IncidentList {slug} {id} />
+			<IncidentList {slug} {id} {canWrite} />
 		{:else if tab === 'thresholds'}
 			{#if rules.error && !rules.data}
 				<ErrorState error={rules.error} onretry={rules.refresh} />
