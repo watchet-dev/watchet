@@ -40,6 +40,7 @@ export default {
 	'nav.servers': 'Серверы',
 	'nav.errors': 'Ошибки',
 	'nav.backups': 'Бэкапы',
+	'nav.incidents': 'Инциденты',
 	'nav.notifications': 'Уведомления',
 	'nav.settings': 'Настройки',
 	'nav.admin': 'Админка'

@@ -41,6 +41,7 @@ export default {
 	'nav.servers': 'Servers',
 	'nav.errors': 'Errors',
 	'nav.backups': 'Backups',
+	'nav.incidents': 'Incidents',
 	'nav.notifications': 'Notifications',
 	'nav.settings': 'Settings',
 	'nav.admin': 'Admin'
