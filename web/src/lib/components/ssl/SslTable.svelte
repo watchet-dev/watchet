@@ -1,5 +1,6 @@
 <script lang="ts">
 	// SSL targets in a card, in the API's order (days left ascending, never checked last).
+	import Pager from '#lib/components/common/Pager.svelte';
 	import type { SSLTarget } from '#lib/api/types/ssl.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
@@ -18,32 +19,36 @@
 </script>
 
 <Card.Root class="gap-0 py-0">
-	<Table.Root class="table-fixed">
-		<Table.Header>
-			<Table.Row>
-				<Table.Head class="w-12"><span class="sr-only">{t('ssl.col.state')}</span></Table.Head>
-				<Table.Head>{t('ssl.col.host')}</Table.Head>
-				<Table.Head class="w-44">{t('ssl.col.issuer')}</Table.Head>
-				<Table.Head class="w-32 text-right">{t('ssl.col.valid_to')}</Table.Head>
-				<Table.Head class="w-28 text-right">{t('ssl.col.days_left')}</Table.Head>
-				<Table.Head class="w-28 text-center">{t('ssl.col.chain_host')}</Table.Head>
-				<Table.Head class="w-32 text-right">{t('ssl.col.checked')}</Table.Head>
-				<Table.Head class="w-48">{t('ssl.col.error')}</Table.Head>
-				{#if canWrite}<Table.Head class="w-24">
-						<span class="sr-only">{t('sites.col.actions')}</span>
-					</Table.Head>{/if}
-			</Table.Row>
-		</Table.Header>
-		<Table.Body>
-			{#each items as x (x.id)}
-				<SslRow
-					{slug}
-					{x}
-					{canWrite}
-					busy={busy.has(x.id)}
-					onaction={(a: SslAction) => onaction(a, x)}
-				/>
-			{/each}
-		</Table.Body>
-	</Table.Root>
+	<Pager {items}>
+		{#snippet children(pageItems: typeof items)}
+			<Table.Root class="table-fixed">
+				<Table.Header>
+					<Table.Row>
+						<Table.Head class="w-12"><span class="sr-only">{t('ssl.col.state')}</span></Table.Head>
+						<Table.Head>{t('ssl.col.host')}</Table.Head>
+						<Table.Head class="w-44">{t('ssl.col.issuer')}</Table.Head>
+						<Table.Head class="w-32 text-right">{t('ssl.col.valid_to')}</Table.Head>
+						<Table.Head class="w-28 text-right">{t('ssl.col.days_left')}</Table.Head>
+						<Table.Head class="w-28 text-center">{t('ssl.col.chain_host')}</Table.Head>
+						<Table.Head class="w-32 text-right">{t('ssl.col.checked')}</Table.Head>
+						<Table.Head class="w-48">{t('ssl.col.error')}</Table.Head>
+						{#if canWrite}<Table.Head class="w-24">
+								<span class="sr-only">{t('sites.col.actions')}</span>
+							</Table.Head>{/if}
+					</Table.Row>
+				</Table.Header>
+				<Table.Body>
+					{#each pageItems as x (x.id)}
+						<SslRow
+							{slug}
+							{x}
+							{canWrite}
+							busy={busy.has(x.id)}
+							onaction={(a: SslAction) => onaction(a, x)}
+						/>
+					{/each}
+				</Table.Body>
+			</Table.Root>
+		{/snippet}
+	</Pager>
 </Card.Root>

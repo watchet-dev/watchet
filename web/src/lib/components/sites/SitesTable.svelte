@@ -1,5 +1,6 @@
 <script lang="ts">
 	// The sites table in a card; sparklines share one y scale (docs/design/app.md "Sparkline").
+	import Pager from '#lib/components/common/Pager.svelte';
 	import type { SiteItem, Sparklines, UptimeDay } from '#lib/api/types/sites.js';
 	import type { SSLTarget } from '#lib/api/types/ssl.js';
 	import * as Card from '#lib/components/ui/card/index.js';
@@ -23,34 +24,40 @@
 </script>
 
 <Card.Root class="gap-0 py-0">
-	<Table.Root class="table-fixed">
-		<Table.Header>
-			<Table.Row>
-				<Table.Head class="w-12"><span class="sr-only">{t('sites.col.status')}</span></Table.Head>
-				<Table.Head>{t('sites.col.site')}</Table.Head>
-				<Table.Head class="w-56">{t('sites.col.days')}</Table.Head>
-				<Table.Head class="w-28 text-right">{t('sites.col.uptime')}</Table.Head>
-				<Table.Head class="w-48 text-right">{t('sites.col.response')}</Table.Head>
-				<Table.Head class="w-28 text-right">{t('sites.col.ssl')}</Table.Head>
-				<Table.Head class="w-28 text-right">{t('sites.col.checked')}</Table.Head>
-				{#if canWrite}<Table.Head class="w-24">
-						<span class="sr-only">{t('sites.col.actions')}</span>
-					</Table.Head>{/if}
-			</Table.Row>
-		</Table.Header>
-		<Table.Body>
-			{#each sites as site (site.id)}
-				<SiteRow
-					{site}
-					spark={spark?.[site.id]?.ms ?? []}
-					days={days?.[site.id]}
-					{max}
-					ssl={ssl.get(site.id)}
-					{canWrite}
-					busy={busy.has(site.id)}
-					onaction={(a: SiteAction) => onaction(a, site)}
-				/>
-			{/each}
-		</Table.Body>
-	</Table.Root>
+	<Pager items={sites}>
+		{#snippet children(pageItems: typeof sites)}
+			<Table.Root class="table-fixed">
+				<Table.Header>
+					<Table.Row>
+						<Table.Head class="w-12">
+							<span class="sr-only">{t('sites.col.status')}</span>
+						</Table.Head>
+						<Table.Head>{t('sites.col.site')}</Table.Head>
+						<Table.Head class="w-56">{t('sites.col.days')}</Table.Head>
+						<Table.Head class="w-28 text-right">{t('sites.col.uptime')}</Table.Head>
+						<Table.Head class="w-48 text-right">{t('sites.col.response')}</Table.Head>
+						<Table.Head class="w-28 text-right">{t('sites.col.ssl')}</Table.Head>
+						<Table.Head class="w-28 text-right">{t('sites.col.checked')}</Table.Head>
+						{#if canWrite}<Table.Head class="w-24">
+								<span class="sr-only">{t('sites.col.actions')}</span>
+							</Table.Head>{/if}
+					</Table.Row>
+				</Table.Header>
+				<Table.Body>
+					{#each pageItems as site (site.id)}
+						<SiteRow
+							{site}
+							spark={spark?.[site.id]?.ms ?? []}
+							days={days?.[site.id]}
+							{max}
+							ssl={ssl.get(site.id)}
+							{canWrite}
+							busy={busy.has(site.id)}
+							onaction={(a: SiteAction) => onaction(a, site)}
+						/>
+					{/each}
+				</Table.Body>
+			</Table.Root>
+		{/snippet}
+	</Pager>
 </Card.Root>

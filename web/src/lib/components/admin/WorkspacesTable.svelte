@@ -1,5 +1,6 @@
 <script lang="ts">
 	// Admin workspace list: status, counts, role, and the row actions for each status.
+	import Pager from '#lib/components/common/Pager.svelte';
 	import { ws } from '#lib/api/http.js';
 	import type { Workspace } from '#lib/api/types/admin.js';
 	import { t, tn } from '#lib/i18n/index.svelte.js';
@@ -28,80 +29,84 @@
 </script>
 
 <Card.Root>
-	<Table.Root>
-		<Table.Header>
-			<Table.Row>
-				<Table.Head>{t('admin.ws.col_workspace')}</Table.Head>
-				<Table.Head>{t('admin.ws.col_status')}</Table.Head>
-				<Table.Head>{t('admin.ws.col_role')}</Table.Head>
-				<Table.Head class="text-right">{t('admin.ws.col_members')}</Table.Head>
-				<Table.Head class="text-right">{t('admin.ws.col_invites')}</Table.Head>
-				<Table.Head>{t('admin.ws.col_objects')}</Table.Head>
-				<Table.Head>{t('admin.ws.col_created')}</Table.Head>
-				<Table.Head><span class="sr-only">{t('settings.actions')}</span></Table.Head>
-			</Table.Row>
-		</Table.Header>
-		<Table.Body>
-			{#each items as w (w.id)}
-				<Table.Row>
-					<Table.Cell>
-						{#if w.status === 'deleted'}
-							<div class="font-medium text-text-primary">{w.name}</div>
-						{:else}
-							<!-- A non-member admin lands on the "No access" card, which offers to add themselves. -->
-							<a href={ws(w.slug)} class="font-medium text-text-primary hover:underline">
-								{w.name}
-							</a>
-						{/if}
-						<div class="font-mono text-xs text-text-tertiary">{w.slug}</div>
-					</Table.Cell>
-					<Table.Cell>
-						<div class="flex items-center gap-2">
-							<StatusBadge tone={statusTone[w.status]}>
-								{t(`admin.ws.status.${w.status}`)}
-							</StatusBadge>
-							{#if w.status === 'deleted' && w.purge_at != null}
-								<span class="text-xs text-text-tertiary" title={formatDateTime(w.purge_at)}>
-									{canRestore(w)
-										? tn('admin.ws.purge_in', daysLeft(w.purge_at))
-										: t('admin.ws.purge_due')}
-								</span>
-							{/if}
-						</div>
-					</Table.Cell>
-					<Table.Cell class="text-text-secondary">
-						{w.role ? t(`settings.role.${w.role}`) : '—'}
-					</Table.Cell>
-					<Table.Cell class="text-right">{w.counts?.members ?? '—'}</Table.Cell>
-					<Table.Cell class="text-right">{w.counts?.invites_open ?? '—'}</Table.Cell>
-					<Table.Cell class="text-xs text-text-tertiary">{extra(w) || '—'}</Table.Cell>
-					<Table.Cell class="text-text-tertiary">
-						<TimeAgo ms={w.created} style="short" />
-					</Table.Cell>
-					<Table.Cell class="text-right">
-						<div class="flex justify-end gap-1">
-							{#if w.status !== 'deleted'}
-								<Button size="sm" variant="ghost" onclick={() => onrename(w)}>
-									{t('admin.ws.rename')}
-								</Button>
-								<Button size="sm" variant="ghost" onclick={() => onprivate(w)}>
-									{t('admin.ws.private')}
-								</Button>
-							{/if}
-							{#each transitions(w.status) as tr (tr)}
-								<Button
-									size="sm"
-									variant={tr === 'delete' ? 'destructive' : 'ghost'}
-									disabled={tr === 'restore' && !canRestore(w)}
-									onclick={() => ontransition(w, tr)}
-								>
-									{t(`admin.ws.${tr}`)}
-								</Button>
-							{/each}
-						</div>
-					</Table.Cell>
-				</Table.Row>
-			{/each}
-		</Table.Body>
-	</Table.Root>
+	<Pager {items}>
+		{#snippet children(pageItems: typeof items)}
+			<Table.Root>
+				<Table.Header>
+					<Table.Row>
+						<Table.Head>{t('admin.ws.col_workspace')}</Table.Head>
+						<Table.Head>{t('admin.ws.col_status')}</Table.Head>
+						<Table.Head>{t('admin.ws.col_role')}</Table.Head>
+						<Table.Head class="text-right">{t('admin.ws.col_members')}</Table.Head>
+						<Table.Head class="text-right">{t('admin.ws.col_invites')}</Table.Head>
+						<Table.Head>{t('admin.ws.col_objects')}</Table.Head>
+						<Table.Head>{t('admin.ws.col_created')}</Table.Head>
+						<Table.Head><span class="sr-only">{t('settings.actions')}</span></Table.Head>
+					</Table.Row>
+				</Table.Header>
+				<Table.Body>
+					{#each pageItems as w (w.id)}
+						<Table.Row>
+							<Table.Cell>
+								{#if w.status === 'deleted'}
+									<div class="font-medium text-text-primary">{w.name}</div>
+								{:else}
+									<!-- A non-member admin lands on the "No access" card, which offers to add themselves. -->
+									<a href={ws(w.slug)} class="font-medium text-text-primary hover:underline">
+										{w.name}
+									</a>
+								{/if}
+								<div class="font-mono text-xs text-text-tertiary">{w.slug}</div>
+							</Table.Cell>
+							<Table.Cell>
+								<div class="flex items-center gap-2">
+									<StatusBadge tone={statusTone[w.status]}>
+										{t(`admin.ws.status.${w.status}`)}
+									</StatusBadge>
+									{#if w.status === 'deleted' && w.purge_at != null}
+										<span class="text-xs text-text-tertiary" title={formatDateTime(w.purge_at)}>
+											{canRestore(w)
+												? tn('admin.ws.purge_in', daysLeft(w.purge_at))
+												: t('admin.ws.purge_due')}
+										</span>
+									{/if}
+								</div>
+							</Table.Cell>
+							<Table.Cell class="text-text-secondary">
+								{w.role ? t(`settings.role.${w.role}`) : '—'}
+							</Table.Cell>
+							<Table.Cell class="text-right">{w.counts?.members ?? '—'}</Table.Cell>
+							<Table.Cell class="text-right">{w.counts?.invites_open ?? '—'}</Table.Cell>
+							<Table.Cell class="text-xs text-text-tertiary">{extra(w) || '—'}</Table.Cell>
+							<Table.Cell class="text-text-tertiary">
+								<TimeAgo ms={w.created} style="short" />
+							</Table.Cell>
+							<Table.Cell class="text-right">
+								<div class="flex justify-end gap-1">
+									{#if w.status !== 'deleted'}
+										<Button size="sm" variant="ghost" onclick={() => onrename(w)}>
+											{t('admin.ws.rename')}
+										</Button>
+										<Button size="sm" variant="ghost" onclick={() => onprivate(w)}>
+											{t('admin.ws.private')}
+										</Button>
+									{/if}
+									{#each transitions(w.status) as tr (tr)}
+										<Button
+											size="sm"
+											variant={tr === 'delete' ? 'destructive' : 'ghost'}
+											disabled={tr === 'restore' && !canRestore(w)}
+											onclick={() => ontransition(w, tr)}
+										>
+											{t(`admin.ws.${tr}`)}
+										</Button>
+									{/each}
+								</div>
+							</Table.Cell>
+						</Table.Row>
+					{/each}
+				</Table.Body>
+			</Table.Root>
+		{/snippet}
+	</Pager>
 </Card.Root>

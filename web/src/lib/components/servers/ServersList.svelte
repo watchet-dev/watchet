@@ -1,6 +1,7 @@
 <script lang="ts">
 	// /w/[slug]/servers: stat tiles, filter row and the server list (stage-3 spec §7). The list is
 	// polled every 30 s, live values every 15 s, CPU sparklines every 60 s (minute averages).
+	import Pager from '#lib/components/common/Pager.svelte';
 	import Plus from '@lucide/svelte/icons/plus';
 	import Search from '@lucide/svelte/icons/search';
 	import ServerIcon from '@lucide/svelte/icons/server';
@@ -154,21 +155,25 @@
 					{t('servers.col.agent')}
 				</span>
 			</div>
-			{#each shown as s (s.id)}
-				<ServerRow
-					server={s}
-					live={liveMap[s.id]}
-					spark={sparks.data?.[s.id]?.cpu ?? []}
-					eff={effOf(s.id)}
-					{slug}
-				/>
-			{:else}
-				<div
-					class="border-t border-border-subtle px-4 py-10 text-center text-[13px] text-text-tertiary"
-				>
-					{t('servers.no_match')}
-				</div>
-			{/each}
+			<Pager items={shown}>
+				{#snippet children(pageItems: typeof shown)}
+					{#each pageItems as s (s.id)}
+						<ServerRow
+							server={s}
+							live={liveMap[s.id]}
+							spark={sparks.data?.[s.id]?.cpu ?? []}
+							eff={effOf(s.id)}
+							{slug}
+						/>
+					{:else}
+						<div
+							class="border-t border-border-subtle px-4 py-10 text-center text-[13px] text-text-tertiary"
+						>
+							{t('servers.no_match')}
+						</div>
+					{/each}
+				{/snippet}
+			</Pager>
 		</Card.Root>
 	{/if}
 </div>

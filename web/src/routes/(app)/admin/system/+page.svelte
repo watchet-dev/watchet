@@ -1,5 +1,6 @@
 <script lang="ts">
 	// Admin → System (GET /system, S0-OBS-3) with About (version, commit).
+	import Pager from '#lib/components/common/Pager.svelte';
 	import { api } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { SystemInfo } from '#lib/api/types/admin.js';
@@ -111,26 +112,30 @@
 
 		<h2 class="mt-8 mb-3 text-base font-semibold tracking-[-0.01em]">{t('admin.sys.config')}</h2>
 		<Card.Root>
-			<Table.Root>
-				<Table.Header>
-					<Table.Row>
-						<Table.Head>{t('admin.sys.key')}</Table.Head>
-						<Table.Head>{t('admin.sys.value')}</Table.Head>
-						<Table.Head>{t('admin.sys.source')}</Table.Head>
-					</Table.Row>
-				</Table.Header>
-				<Table.Body>
-					{#each s.config as c (c.key)}
-						<Table.Row>
-							<Table.Cell class="font-mono text-xs">{c.key}</Table.Cell>
-							<Table.Cell class="max-w-[480px] truncate font-mono text-xs" title={c.value}>
-								{c.value || '—'}
-							</Table.Cell>
-							<Table.Cell class="text-text-tertiary">{c.source}</Table.Cell>
-						</Table.Row>
-					{/each}
-				</Table.Body>
-			</Table.Root>
+			<Pager items={s.config}>
+				{#snippet children(pageItems: SystemInfo['config'])}
+					<Table.Root>
+						<Table.Header>
+							<Table.Row>
+								<Table.Head>{t('admin.sys.key')}</Table.Head>
+								<Table.Head>{t('admin.sys.value')}</Table.Head>
+								<Table.Head>{t('admin.sys.source')}</Table.Head>
+							</Table.Row>
+						</Table.Header>
+						<Table.Body>
+							{#each pageItems as c (c.key)}
+								<Table.Row>
+									<Table.Cell class="font-mono text-xs">{c.key}</Table.Cell>
+									<Table.Cell class="max-w-[480px] truncate font-mono text-xs" title={c.value}>
+										{c.value || '—'}
+									</Table.Cell>
+									<Table.Cell class="text-text-tertiary">{c.source}</Table.Cell>
+								</Table.Row>
+							{/each}
+						</Table.Body>
+					</Table.Root>
+				{/snippet}
+			</Pager>
 		</Card.Root>
 	{/if}
 </div>

@@ -2,6 +2,7 @@
 	// Commands sent to this server's agent (docs/agent.md): newest-first history with each result,
 	// and for a developer the one allowed command, `agent.info`. The run waits up to 30 s for the
 	// agent; 503 means the agent is offline, 504 that the result did not arrive in time.
+	import Pager from '#lib/components/common/Pager.svelte';
 	import { api, ws, type Page } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { Command } from '#lib/api/types/servers.js';
@@ -22,7 +23,7 @@
 
 	const path = $derived(ws(slug, `/servers/${encodeURIComponent(id)}/commands`));
 	const res = poll(
-		(signal) => api.get<Page<Command>>(path, { query: { limit: 20 }, signal }),
+		(signal) => api.get<Page<Command>>(path, { query: { limit: 200 }, signal }),
 		30_000
 	);
 	$effect(() => res.start());
@@ -66,30 +67,34 @@
 		<Card.Root><EmptyState title={t('servers.commands.none')} /></Card.Root>
 	{:else}
 		<Card.Root class="gap-0 py-0">
-			<ul class="divide-y divide-border-subtle">
-				{#each res.data.items as c (c.id)}
-					<li class="px-5 py-3">
-						<details>
-							<summary class="flex cursor-pointer items-center gap-3">
-								<span class="font-mono text-[13px]">{c.name}</span>
-								<StatusBadge tone={tone(c.state)}>
-									{t(`servers.commands.state.${c.state}`)}
-								</StatusBadge>
-								<span class="ml-auto text-xs text-text-tertiary" title={formatStamp(c.created)}>
-									{ago(c.created)}
-								</span>
-							</summary>
-							{#if c.error}<p class="mt-2 text-[13px] text-danger">{c.error}</p>{/if}
-							{#if c.result != null}
-								<pre
-									class="mt-2 max-h-96 overflow-auto rounded-md bg-surface-raised p-3 font-mono text-xs">{pretty(
-										c.result
-									)}</pre>
-							{/if}
-						</details>
-					</li>
-				{/each}
-			</ul>
+			<Pager items={res.data.items}>
+				{#snippet children(pageItems: NonNullable<typeof res.data>['items'])}
+					<ul class="divide-y divide-border-subtle">
+						{#each pageItems as c (c.id)}
+							<li class="px-5 py-3">
+								<details>
+									<summary class="flex cursor-pointer items-center gap-3">
+										<span class="font-mono text-[13px]">{c.name}</span>
+										<StatusBadge tone={tone(c.state)}>
+											{t(`servers.commands.state.${c.state}`)}
+										</StatusBadge>
+										<span class="ml-auto text-xs text-text-tertiary" title={formatStamp(c.created)}>
+											{ago(c.created)}
+										</span>
+									</summary>
+									{#if c.error}<p class="mt-2 text-[13px] text-danger">{c.error}</p>{/if}
+									{#if c.result != null}
+										<pre
+											class="mt-2 max-h-96 overflow-auto rounded-md bg-surface-raised p-3 font-mono text-xs">{pretty(
+												c.result
+											)}</pre>
+									{/if}
+								</details>
+							</li>
+						{/each}
+					</ul>
+				{/snippet}
+			</Pager>
 		</Card.Root>
 	{/if}
 </div>
