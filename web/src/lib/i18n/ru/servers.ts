@@ -184,6 +184,7 @@ export default {
 	'servers.disks.inodes': 'inodes {v}',
 	'servers.containers.none': 'Контейнеров пока не видно.',
 	'servers.containers.running': 'работает {n} из {total}',
+	'servers.containers.show_all': 'Показать все {n}',
 	'servers.containers.down_since': 'не работает с {time}',
 
 	'servers.incidents.none': 'У этого сервера нет инцидентов.',

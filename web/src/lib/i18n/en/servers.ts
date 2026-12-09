@@ -177,6 +177,7 @@ export default {
 	'servers.disks.inodes': 'inodes {v}',
 	'servers.containers.none': 'No containers seen yet.',
 	'servers.containers.running': '{n} of {total} running',
+	'servers.containers.show_all': 'Show all {n}',
 	'servers.containers.down_since': 'down since {time}',
 
 	'servers.incidents.none': 'No incidents for this server.',

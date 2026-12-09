@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Latest, Server, ServerAlertKind } from '#lib/api/types/servers.js';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import ChartPanel from './ChartPanel.svelte';
 	import ContainersTable from './ContainersTable.svelte';
@@ -13,8 +14,13 @@
 		latest: Latest | undefined;
 		range: Range;
 		eff: Record<ServerAlertKind, Effective> | null;
+		onallcontainers: () => void;
 	};
-	let { slug, server, latest, range, eff }: Props = $props();
+	let { slug, server, latest, range, eff, onallcontainers }: Props = $props();
+
+	// The card stays about as tall as a chart: a few containers, stopped ones first so a problem
+	// is never hidden; the full list is the Containers tab.
+	const PREVIEW = 4;
 
 	const cores = $derived(server.host_info?.cores ?? 0);
 	const loadLim = $derived(limit(eff, 'load'));
@@ -22,7 +28,13 @@
 		cpu: limit(eff, 'cpu'),
 		load: loadLim != null && cores ? loadLim * cores : null
 	});
-	const running = $derived(latest?.containers.filter((c) => c.state === 'running').length ?? 0);
+	const containers = $derived(latest?.containers ?? []);
+	const running = $derived(containers.filter((c) => c.state === 'running').length);
+	const preview = $derived(
+		[...containers]
+			.sort((a, b) => Number(a.state === 'running') - Number(b.state === 'running'))
+			.slice(0, PREVIEW)
+	);
 </script>
 
 <div class="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] items-start gap-4">
@@ -37,11 +49,12 @@
 					? t('servers.containers.running', { n: running, total: latest.containers.length })
 					: ''}
 			>
-				<ContainersTable
-					docker={latest?.docker ?? null}
-					containers={latest?.containers ?? []}
-					compact
-				/>
+				<ContainersTable docker={latest?.docker ?? null} containers={preview} compact />
+				{#if containers.length > PREVIEW}
+					<Button variant="ghost" size="sm" class="mt-2 w-full" onclick={onallcontainers}>
+						{t('servers.containers.show_all', { n: containers.length })}
+					</Button>
+				{/if}
 			</ChartPanel>
 		{/if}
 		<ChartPanel title={t('servers.tab.disks')}>

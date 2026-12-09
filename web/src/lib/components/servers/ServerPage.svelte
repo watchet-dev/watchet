@@ -122,7 +122,14 @@
 		<ServerTabs bind:tab bind:range server={srv} latest={latest.data} {canWrite} />
 
 		{#if tab === 'overview'}
-			<ServerOverview {slug} server={srv} latest={latest.data} {range} {eff} />
+			<ServerOverview
+				{slug}
+				server={srv}
+				latest={latest.data}
+				{range}
+				{eff}
+				onallcontainers={() => (tab = 'containers')}
+			/>
 		{:else if tab === 'containers'}
 			<Card.Root class="py-2">
 				<Card.Content>
