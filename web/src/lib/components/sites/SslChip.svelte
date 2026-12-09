@@ -28,14 +28,13 @@
 		const byState = stateTone[x.state];
 		return byState === 'ok' ? sslTone(x, th.ssl_warn_d, th.ssl_crit_d) : byState;
 	});
-	const label = $derived.by(() => {
+	// After "SSL": days left while the certificate is usable, else its state.
+	const detail = $derived.by(() => {
 		const x = res.data;
-		if (!x) return t('sites.ssl.chip');
+		if (!x) return '';
 		if (x.state === 'ok' || x.state === 'expiring')
-			return x.days_left == null
-				? t('sites.ssl.chip')
-				: `${t('sites.ssl.chip')} · ${tn('ssl.days', x.days_left)}`;
-		return `${t('sites.ssl.chip')} · ${t(`ssl.state.${x.state}`)}`;
+			return x.days_left == null ? '' : tn('ssl.days', x.days_left);
+		return t(`ssl.state.${x.state}`);
 	});
 	const Icon = $derived(tone === 'ok' || tone === 'neutral' ? ShieldCheck : ShieldAlert);
 </script>
@@ -53,7 +52,9 @@
 							? 'text-text-tertiary'
 							: tones[tone].text}"
 					>
-						<Icon class="size-3.5" />{label}
+						<span class="inline-flex items-center gap-1 font-medium {tones[tone].text}">
+							<Icon class="size-3.5" />{t('sites.ssl.chip')}
+						</span>{#if detail}<span>· {detail}</span>{/if}
 					</a>
 				{/snippet}
 			</Tooltip.Trigger>
