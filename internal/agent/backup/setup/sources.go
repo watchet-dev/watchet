@@ -38,7 +38,8 @@ func (o Options) discover(ctx context.Context, opts flags, existing []backup.Sou
 			manual[server.key()] = true
 			names = opts.databases
 			if len(names) == 0 {
-				names = []string{""}
+				// Without admin access the list is unavailable; the database the image created is still known.
+				names = []string{firstNonEmpty(server.Env["MYSQL_DATABASE"], server.Env["MARIADB_DATABASE"], server.Env["POSTGRES_DB"])}
 			}
 		}
 		for _, name := range names {
@@ -104,7 +105,7 @@ func (o Options) discoverServers(ctx context.Context) ([]databaseServer, map[str
 			server := databaseServer{Kind: kind, Container: container.Name, Maria: imageName(container.Image) == "mariadb", Env: make(map[string]string)}
 			for _, variable := range config.Env {
 				key, value, ok := strings.Cut(variable, "=")
-				if ok && slices.Contains([]string{"POSTGRES_USER", "MYSQL_ROOT_PASSWORD", "MARIADB_ROOT_PASSWORD"}, key) {
+				if ok && slices.Contains([]string{"POSTGRES_USER", "POSTGRES_DB", "MYSQL_ROOT_PASSWORD", "MARIADB_ROOT_PASSWORD", "MYSQL_DATABASE", "MARIADB_DATABASE"}, key) {
 					server.Env[key] = value
 				}
 			}

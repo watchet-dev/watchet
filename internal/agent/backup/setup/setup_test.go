@@ -576,7 +576,7 @@ func TestS5_SET_4_ManualPlanPrintsReadyCommandsAndKeepsPassword(t *testing.T) {
 	var passwords []string
 	for range 2 {
 		out.Reset()
-		o.printManual(server, plan, false)
+		o.printManual(server, nil, plan, false)
 		pw, err := os.ReadFile(filepath.Join(etc, "secrets", "docker-shop-db.pw"))
 		if err != nil {
 			t.Fatal(err)
@@ -613,7 +613,7 @@ func TestS5_SET_4_FinishingManualSetupRemovesGrantSQL(t *testing.T) {
 	o := Options{Options: backup.Options{Etc: etc}, Etc: etc, TestMode: true, Out: io.Discard, Docker: deniedDocker{}}
 	server := databaseServer{Kind: "mysql", Container: "shop-db", Env: map[string]string{}}
 	sqlPath := filepath.Join(etc, "secrets", "docker-shop-db.sql")
-	o.printManual(server, grantPlan{SQL: mysqlGrant(false, false, false, "<password>"), Password: "<password>", Manual: true}, false)
+	o.printManual(server, nil, grantPlan{SQL: mysqlGrant(false, false, false, "<password>"), Password: "<password>", Manual: true}, false)
 	if _, err := os.Stat(sqlPath); err != nil {
 		t.Fatalf("manual plan did not save the grant SQL: %v", err)
 	}
@@ -627,5 +627,34 @@ func TestS5_SET_4_FinishingManualSetupRemovesGrantSQL(t *testing.T) {
 	}
 	if _, err := os.Stat(sqlPath); !os.IsNotExist(err) {
 		t.Fatalf("grant SQL with the password stayed on disk: %v", err)
+	}
+}
+
+type imageEnvDocker struct{ deniedDocker }
+
+func (imageEnvDocker) RunningContainers(context.Context) ([]docker.Container, error) {
+	return []docker.Container{{Name: "shop-db", Image: "mysql:8.4"}}, nil
+}
+
+func (imageEnvDocker) InspectConfig(context.Context, string) (docker.ContainerConfig, error) {
+	return docker.ContainerConfig{Env: []string{"MYSQL_RANDOM_ROOT_PASSWORD=yes", "MYSQL_DATABASE=shop"}}, nil
+}
+
+func TestS5_SET_4_NoAdminUsesImageDatabaseInReadyCommands(t *testing.T) {
+	etc := t.TempDir()
+	var out bytes.Buffer
+	o := Options{Options: backup.Options{Etc: etc}, Etc: etc, TestMode: true, Out: &out, Docker: imageEnvDocker{}}
+	found := o.discover(t.Context(), flags{}, nil)
+	if len(found) != 1 || found[0].source.Database != "shop" {
+		t.Fatalf("discovered %+v", found)
+	}
+	if _, code := o.configureDatabase(t.Context(), found[0].server, []backup.Source{found[0].source}, flags{}, ""); code != 3 {
+		t.Fatalf("exit %d:\n%s", code, out.String())
+	}
+	text := out.String()
+	finish := "sudo watchet-agent backup setup --existing-user watchet_backup --password-file " +
+		filepath.Join(etc, "secrets", "docker-shop-db.pw") + " --database shop\n"
+	if !strings.Contains(text, finish) || strings.Contains(text, "<database>") || strings.Contains(text, "DATABASE_NAME") {
+		t.Fatalf("output lacks the image database or holds a placeholder:\n%s", text)
 	}
 }

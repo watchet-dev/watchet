@@ -3,6 +3,8 @@ package setup
 import (
 	"strconv"
 	"strings"
+
+	"github.com/watchet-dev/watchet/internal/agent/backup"
 )
 
 // grantInside is where the prepared SQL is copied inside a MySQL container, so the client there can
@@ -13,7 +15,7 @@ const grantInside = "/tmp/watchet-grant.sql"
 // Every explanation is a shell comment above its single command, so the text stays pasteable.
 // The SQL, with the real password, waits in sqlPath beside the password file; the agent cannot run it
 // because it lacks the database admin's credentials, which the commands ask for interactively instead.
-func manualSteps(server databaseServer, sqlPath, passwordPath string) string {
+func manualSteps(server databaseServer, sources []backup.Source, sqlPath, passwordPath string) string {
 	type step struct{ note, command string }
 	var steps []step
 	switch {
@@ -41,8 +43,15 @@ func manualSteps(server databaseServer, sqlPath, passwordPath string) string {
 	}
 	finish := step{"Finish the setup", "sudo watchet-agent backup setup --existing-user " + backupUser + " --password-file " + passwordPath}
 	if server.Manual {
-		finish.note = "Finish the setup, with the database name in place of <database>"
-		finish.command += " --database <database>"
+		// The agent could not list this server's databases, so the rerun names them.
+		for _, source := range sources {
+			name := source.Database
+			if name == "" {
+				name = "DATABASE_NAME"
+				finish.note = "Finish the setup, with the database name in place of DATABASE_NAME"
+			}
+			finish.command += " --database " + name
+		}
 	}
 	steps = append(steps, finish)
 

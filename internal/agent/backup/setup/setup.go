@@ -150,7 +150,7 @@ func (o Options) setup(ctx context.Context, args []string, in *bufio.Reader) int
 		return 0
 	}
 	for i, candidate := range sources {
-		fmt.Fprintf(o.Out, "%d. %s %s → %s\n", i+1, candidate.server.label(), firstNonEmpty(candidate.source.Database, candidate.source.Path, "<database>"), candidate.source.Name)
+		fmt.Fprintf(o.Out, "%d. %s %s → %s\n", i+1, candidate.server.label(), firstNonEmpty(candidate.source.Database, candidate.source.Path, "(unknown database)"), candidate.source.Name)
 	}
 	if !opts.yes {
 		fmt.Fprintln(o.Out, "Select all, none, or a comma-separated list of numbers")
