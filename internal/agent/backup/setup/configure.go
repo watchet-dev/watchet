@@ -88,7 +88,7 @@ func (o Options) configureDatabase(ctx context.Context, server databaseServer, s
 	}
 	if plan.Manual {
 		if opts.existing == "" || missingDatabase {
-			o.printPlan(server, plan)
+			o.printManual(server, plan, opts.rotate)
 			return nil, 3
 		}
 		password, dbUser = existingPassword, opts.existing
@@ -108,6 +108,30 @@ func (o Options) configureDatabase(ctx context.Context, server databaseServer, s
 		sources[i].User, sources[i].PasswordFile = dbUser, passwordPath
 	}
 	return sources, 0
+}
+
+// printManual saves the password and the ready SQL next to the other secrets and prints the steps
+// that apply them, so nothing has to be edited by hand. A rerun reuses the saved password.
+func (o Options) printManual(server databaseServer, plan grantPlan, rotate bool) {
+	password := plan.Password
+	if password == "<password>" {
+		var err error
+		if password, err = o.databasePassword(server, rotate, false); err != nil {
+			o.printPlan(server, plan)
+			return
+		}
+	}
+	sql := strings.ReplaceAll(plan.SQL, "<password>", password)
+	name := server.key()
+	if o.writeSecret(name+".pw", password+"\n") != nil || o.writeSecret(name+".sql", sql) != nil {
+		o.printPlan(server, plan)
+		return
+	}
+	if plan.Issue != "" {
+		fmt.Fprintf(o.Out, "%s: %s\n", server.label(), backup.MaskOutput(plan.Issue, password, server.Env["MYSQL_ROOT_PASSWORD"], server.Env["MARIADB_ROOT_PASSWORD"]))
+	}
+	dir := o.secretDir()
+	fmt.Fprint(o.Out, manualSteps(server, filepath.Join(dir, name+".sql"), filepath.Join(dir, name+".pw")))
 }
 
 func (o Options) printPlan(server databaseServer, plan grantPlan) {

@@ -533,3 +533,72 @@ func TestSetupStopsBeforeQuestionsWhenResticIsMissing(t *testing.T) {
 		t.Fatalf("exit %d, %d commands, %d SQL writes, output:\n%s", code, commands, len(docker.writes), out.String())
 	}
 }
+
+type versionDocker struct{ version string }
+
+func (d versionDocker) Exec(_ context.Context, _ string, _, _ []string, in io.Reader, out, _ io.Writer) (int, error) {
+	value, _ := io.ReadAll(in)
+	if strings.TrimSpace(string(value)) == "SELECT VERSION();" {
+		_, _ = io.WriteString(out, d.version)
+	}
+	return 0, nil
+}
+
+func (versionDocker) RunningContainers(context.Context) ([]docker.Container, error) { return nil, nil }
+
+func (versionDocker) InspectConfig(context.Context, string) (docker.ContainerConfig, error) {
+	return docker.ContainerConfig{}, nil
+}
+
+func TestS5_SET_4_MySQLGrantFollowsServerVersionNotEnv(t *testing.T) {
+	// A MySQL image may carry MARIADB_ROOT_PASSWORD too (shared compose files); the server's own
+	// VERSION() decides the privilege name, because MySQL rejects MariaDB's SHOW CREATE ROUTINE.
+	env := map[string]string{"MYSQL_ROOT_PASSWORD": "fixture", "MARIADB_ROOT_PASSWORD": "fixture"}
+	for _, tt := range []struct{ version, want string }{
+		{"8.4.3", "SHOW_ROUTINE"},
+		{"11.4.2-MariaDB-ubu2404", "SHOW CREATE ROUTINE"},
+	} {
+		etc := t.TempDir()
+		o := Options{Options: backup.Options{Etc: etc}, Etc: etc, TestMode: true, Docker: versionDocker{tt.version}}
+		plan := o.planMySQL(t.Context(), databaseServer{Kind: "mysql", Container: "db", Env: env}, false, flags{})
+		if plan.Manual || !strings.Contains(plan.SQL, tt.want) {
+			t.Errorf("version %s: manual=%v SQL:\n%s", tt.version, plan.Manual, plan.SQL)
+		}
+	}
+}
+
+func TestS5_SET_4_ManualPlanPrintsReadyCommandsAndKeepsPassword(t *testing.T) {
+	etc := t.TempDir()
+	var out bytes.Buffer
+	o := Options{Options: backup.Options{Etc: etc}, Etc: etc, TestMode: true, Out: &out}
+	server := databaseServer{Kind: "mysql", Container: "shop-db", Env: map[string]string{}}
+	plan := grantPlan{SQL: mysqlGrant(false, false, false, "<password>"), Issue: errAdmin.Error(), Password: "<password>", Manual: true}
+	var passwords []string
+	for range 2 {
+		out.Reset()
+		o.printManual(server, plan, false)
+		pw, err := os.ReadFile(filepath.Join(etc, "secrets", "docker-shop-db.pw"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		passwords = append(passwords, strings.TrimSpace(string(pw)))
+	}
+	sql, err := os.ReadFile(filepath.Join(etc, "secrets", "docker-shop-db.sql"))
+	if err != nil || passwords[0] == "" || passwords[0] != passwords[1] || !strings.Contains(string(sql), "'"+passwords[0]+"'") {
+		t.Fatalf("password changed on rerun or missing from SQL: %v", err)
+	}
+	text := out.String()
+	for _, want := range []string{
+		"1. Create the backup user",
+		"sudo docker exec -it shop-db sh -c 'mysql -uroot -p",
+		"2. Finish the setup",
+		"--password-file " + filepath.Join(etc, "secrets", "docker-shop-db.pw"),
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("output lacks %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, passwords[0]) || strings.Contains(text, "<password>") || strings.Contains(text, "<f>") {
+		t.Errorf("output prints the password or a placeholder:\n%s", text)
+	}
+}

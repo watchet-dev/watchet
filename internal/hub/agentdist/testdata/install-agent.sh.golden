@@ -162,7 +162,9 @@ systemctl restart watchet-agent
 systemctl --no-pager status watchet-agent
 printf '%s\n' 'waiting for hub…'
 if [ "$backup" -eq 1 ]; then
-    printf '%s\n' 'Docker sources need --docker.'
+    if ! id -nG watchet-agent | tr ' ' '\n' | grep -qx docker; then
+        printf '%s\n' 'Docker database sources need --docker.'
+    fi
     if (exec 3</dev/tty) 2>/dev/null; then
         printf '%s ' 'Run watchet-agent backup setup now? [y/N]'
         if IFS= read -r answer </dev/tty; then
