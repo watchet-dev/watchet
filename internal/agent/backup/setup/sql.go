@@ -186,7 +186,12 @@ func (o Options) planPostgres(ctx context.Context, server databaseServer, databa
 
 func (o Options) planMySQL(ctx context.Context, server databaseServer, tcp bool, opts flags) grantPlan {
 	version, err := o.query(ctx, server, "", "SELECT VERSION();")
-	maria := strings.Contains(strings.ToLower(version), "mariadb") || server.Env["MARIADB_ROOT_PASSWORD"] != ""
+	// The server's own VERSION() decides; without it, the image name. Env vars do not: shared compose
+	// files set MARIADB_ROOT_PASSWORD on MySQL images too, and MySQL rejects MariaDB's privilege names.
+	maria := server.Maria
+	if err == nil {
+		maria = strings.Contains(strings.ToLower(version), "mariadb")
+	}
 	manual := grantPlan{SQL: mysqlGrant(maria, tcp, opts.rotate, "<password>"), Issue: errAdmin.Error(), Password: "<password>", Manual: true}
 	if err != nil || !supportedDatabase("mysql", version) {
 		return manual
