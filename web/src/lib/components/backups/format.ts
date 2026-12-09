@@ -81,4 +81,9 @@ export function statusTone(s: JobStatus | RunStatus): Tone {
 export const runSort = (a: Run, b: Run) => a.created_ms - b.created_ms;
 
 /** Idempotency key for Run now and maintenance (S5-API-3/4): a retry of one click repeats it. */
-export const requestId = () => crypto.randomUUID().replaceAll('-', '');
+// crypto.randomUUID exists only in secure contexts (HTTPS, localhost); a hub opened over plain HTTP lacks it,
+// while getRandomValues works everywhere.
+export const requestId = () =>
+	Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+		b.toString(16).padStart(2, '0')
+	).join('');
