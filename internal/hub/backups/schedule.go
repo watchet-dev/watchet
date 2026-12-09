@@ -18,10 +18,10 @@ import (
 const missedPeriod = 7 * 24 * time.Hour
 
 type scheduleJob struct {
-	job, workspace, slug, server, serverName, source, expression, zone string
-	from, checked                                                      int64
-	timeout                                                            int
-	enabled, present, active                                           bool
+	job, workspace, slug, server, serverName, source, label, expression, zone string
+	from, checked                                                             int64
+	timeout                                                                   int
+	enabled, present, active                                                  bool
 }
 
 func serverZone(value string) *time.Location {

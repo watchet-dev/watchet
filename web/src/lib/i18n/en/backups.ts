@@ -68,13 +68,16 @@ export default {
 	'backups.stat.last_run': 'Last run',
 	'backups.stat.next_run': 'Next run',
 	'backups.stat.nothing_scheduled': 'Nothing scheduled',
-	'backups.stat.stored': 'Stored',
+	'backups.stat.stored': 'Stored, compressed',
 	'backups.stat.of_limit': 'of {limit} limit',
 
 	'backups.col.database': 'Database',
 	'backups.col.runs': 'Last {n} runs',
 	'backups.col.last_run': 'Last run',
 	'backups.col.size': 'Size',
+	'backups.col.dump': 'Dump size',
+	'backups.col.dump_hint':
+		'Size of the last dump before compression. The repository keeps it compressed and stores only what changed, so "Stored" is smaller.',
 	'backups.col.snapshots': 'Snapshots',
 	'backups.col.next': 'Next run',
 	'backups.col.on': 'On',
@@ -135,6 +138,8 @@ export default {
 		'The next maintenance window may delete more than half of the backups. Deleted data stays in the hub trash, 30 days by default. Every member is notified.',
 
 	'backups.edit.title': 'Edit {name}',
+	'backups.edit.label': 'Name',
+	'backups.edit.label_help': 'Your name for this backup. Empty shows the database name, {name}.',
 	'backups.edit.schedule': 'Schedule',
 	'backups.edit.cron': 'Cron expression',
 	'backups.edit.cron_help':
@@ -149,6 +154,7 @@ export default {
 	'backups.edit.err.schedule': 'Enter five cron fields, for example 0 3 * * *',
 	'backups.edit.err.retention': 'Use whole numbers from 0 to 1000, at least one above 0',
 	'backups.edit.err.timeout': 'Use 1 to 360 minutes',
+	'backups.edit.err.label': 'Use at most 80 characters',
 	'backups.keep.last': 'Last',
 	'backups.keep.daily': 'Daily',
 	'backups.keep.weekly': 'Weekly',

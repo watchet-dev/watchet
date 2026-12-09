@@ -111,6 +111,33 @@ func TestS5_API_2_S5_API_10_S5_VAL_1_JobPatch(t *testing.T) {
 	assertStatus(t, f.seed.Dev.Do("PATCH", path, map[string]any{"timeout_s": 21600}), 200, "")
 }
 
+func TestS5_VAL_3_JobLabel(t *testing.T) {
+	f := newBackupFixture(t)
+	path := f.base + "/jobs/job"
+	for _, body := range []string{`{"label":null}`, `{"label":1}`, `{"label":"` + strings.Repeat("x", 81) + `"}`} {
+		assertStatus(t, f.seed.Dev.Do("PATCH", path, json.RawMessage(body)), 400, "bad_request")
+	}
+	var job struct {
+		Label *string `json:"label"`
+	}
+	assertStatus(t, f.seed.Dev.Do("PATCH", path, map[string]any{"label": "  Shop orders  "}), 200, "").Decode(&job)
+	if job.Label == nil || *job.Label != "Shop orders" {
+		t.Fatalf("patched label = %v", job.Label)
+	}
+	assertStatus(t, f.seed.Obs.Do("GET", path, nil), 200, "").Decode(&job)
+	if job.Label == nil || *job.Label != "Shop orders" {
+		t.Fatalf("read label = %v", job.Label)
+	}
+	rows := f.h.Read(t, "SELECT meta FROM audit_log WHERE action='backup_job.update'")
+	if len(rows) != 1 || !strings.Contains(rows[0]["meta"].(string), `"label":{"from":null,"to":"Shop orders"}`) {
+		t.Fatalf("label audit: %v", rows)
+	}
+	assertStatus(t, f.seed.Dev.Do("PATCH", path, map[string]any{"label": "  "}), 200, "").Decode(&job)
+	if job.Label != nil || f.h.Read(t, "SELECT label FROM backup_jobs WHERE id='job'")[0]["label"] != nil {
+		t.Fatalf("cleared label = %v", job.Label)
+	}
+}
+
 func TestS5_API_3_S5_API_4_S5_DB_5_RequestValidationAndRateLimits(t *testing.T) {
 	f := newBackupFixture(t)
 	for _, path := range []string{"/jobs/job/run", "/repos/repo/maintain"} {

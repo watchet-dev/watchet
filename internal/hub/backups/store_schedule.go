@@ -46,9 +46,9 @@ func schedulableJobs(ctx context.Context, q db.Querier) ([]scheduleJob, error) {
 
 func scheduleJobByID(ctx context.Context, q db.Querier, workspace, id string) (scheduleJob, error) {
 	var job scheduleJob
-	err := q.QueryRowContext(ctx, `SELECT j.id,w.id,w.slug,v.id,v.name,s.name,j.schedule,coalesce(json_extract(v.host_info,'$.tz'),''),
+	err := q.QueryRowContext(ctx, `SELECT j.id,w.id,w.slug,v.id,v.name,s.name,coalesce(j.label,''),j.schedule,coalesce(json_extract(v.host_info,'$.tz'),''),
 j.schedule_from_ms,j.missed_checked_ms,j.timeout_s,j.enabled,s.present,w.status='active'`+scheduleJobsJoin+` WHERE w.id=? AND j.id=?`, workspace, id).Scan(
-		&job.job, &job.workspace, &job.slug, &job.server, &job.serverName, &job.source, &job.expression, &job.zone,
+		&job.job, &job.workspace, &job.slug, &job.server, &job.serverName, &job.source, &job.label, &job.expression, &job.zone,
 		&job.from, &job.checked, &job.timeout, &job.enabled, &job.present, &job.active)
 	return job, storeError(err)
 }
@@ -97,8 +97,9 @@ missed_since_ms=CASE WHEN ? THEN missed_since_ms ELSE coalesce(missed_since_ms,?
 
 func storeJobSettings(ctx context.Context, tx *db.Tx, job Job) error {
 	_, err := tx.ExecContext(ctx, `UPDATE backup_jobs SET enabled=?,enabled_ms=?,schedule=?,schedule_from_ms=?,missed_checked_ms=?,
-retention=?,retention_pending=?,retention_effective_ms=?,timeout_s=?,updated=? WHERE id=?`, job.Enabled, job.EnabledMS, job.Schedule,
-		job.ScheduleFromMS, job.MissedCheckedMS, job.Retention, job.RetentionPending, job.RetentionEffectiveMS, job.TimeoutS, job.Updated, job.ID)
+retention=?,retention_pending=?,retention_effective_ms=?,timeout_s=?,label=?,updated=? WHERE id=?`, job.Enabled, job.EnabledMS, job.Schedule,
+		job.ScheduleFromMS, job.MissedCheckedMS, job.Retention, job.RetentionPending, job.RetentionEffectiveMS, job.TimeoutS, job.Label,
+		job.Updated, job.ID)
 	return err
 }
 

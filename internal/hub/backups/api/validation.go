@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"regexp"
+	"strings"
 
 	"github.com/watchet-dev/watchet/internal/hub/backups"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
@@ -67,6 +68,11 @@ func decodePatch(r *http.Request) (backups.JobPatch, error) {
 			patch.Schedule, err = nonNull[string](raw)
 		case "timeout_s":
 			patch.TimeoutS, err = nonNull[int](raw)
+		case "label":
+			if patch.Label, err = nonNull[string](raw); err == nil {
+				trimmed := strings.TrimSpace(*patch.Label)
+				patch.Label = &trimmed
+			}
 		case "retention":
 			patch.Retention, err = decodeRetention(raw)
 		default:

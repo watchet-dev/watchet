@@ -47,9 +47,13 @@ func (result backupResult) validSuccess(source string) bool {
 func nonnegative(value *int64) bool { return value != nil && *value >= 0 }
 
 func jobEvent(job scheduleJob, kind, reason string) alerting.Event {
+	name := job.source
+	if job.label != "" {
+		name = job.label
+	}
 	return alerting.Event{
 		WorkspaceID: job.workspace, SourceType: "backup_job", SourceID: job.job,
-		SourceName: job.source + " @ " + job.serverName, Kind: kind, Severity: alerting.Critical, Reason: reason,
+		SourceName: name + " @ " + job.serverName, Kind: kind, Severity: alerting.Critical, Reason: reason,
 		URL: "/w/" + job.slug + "/backups/" + job.job,
 	}
 }

@@ -31,6 +31,8 @@ export type Job = {
 	server_id: string;
 	server_name: string;
 	time_zone: string;
+	/** The owner's name for the job; null shows the source name. */
+	label: string | null;
 	source: SourceDetails;
 	enabled: boolean;
 	schedule: string;
@@ -50,7 +52,9 @@ export type Job = {
 
 export type JobFilter = 'all' | 'enabled' | 'disabled' | 'failed' | 'missed';
 
-export type JobPatch = Partial<Pick<Job, 'enabled' | 'schedule' | 'retention' | 'timeout_s'>>;
+export type JobPatch = Partial<
+	Pick<Job, 'enabled' | 'schedule' | 'retention' | 'timeout_s'> & { label: string }
+>;
 
 export type RunStatus = 'queued' | 'running' | 'success' | 'failed' | 'outcome_unknown';
 

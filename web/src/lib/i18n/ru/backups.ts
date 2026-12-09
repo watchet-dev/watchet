@@ -80,13 +80,16 @@ export default {
 	'backups.stat.last_run': 'Последний запуск',
 	'backups.stat.next_run': 'Следующий запуск',
 	'backups.stat.nothing_scheduled': 'Ничего не запланировано',
-	'backups.stat.stored': 'Хранится',
+	'backups.stat.stored': 'Хранится, сжато',
 	'backups.stat.of_limit': 'из лимита {limit}',
 
 	'backups.col.database': 'База данных',
 	'backups.col.runs': 'Последние {n} запусков',
 	'backups.col.last_run': 'Последний запуск',
 	'backups.col.size': 'Размер',
+	'backups.col.dump': 'Размер дампа',
+	'backups.col.dump_hint':
+		'Размер последнего дампа до сжатия. Репозиторий хранит его сжатым и сохраняет только изменения, поэтому «Хранится» меньше.',
 	'backups.col.snapshots': 'Снимки',
 	'backups.col.next': 'Следующий запуск',
 	'backups.col.on': 'Вкл.',
@@ -149,6 +152,8 @@ export default {
 		'Следующее окно обслуживания может удалить больше половины бэкапов. Удалённое остаётся в корзине хаба, по умолчанию 30 дней. Все участники получат уведомление.',
 
 	'backups.edit.title': 'Изменить {name}',
+	'backups.edit.label': 'Название',
+	'backups.edit.label_help': 'Ваше название этого бэкапа. Пустое поле покажет имя базы, {name}.',
 	'backups.edit.schedule': 'Расписание',
 	'backups.edit.cron': 'Выражение cron',
 	'backups.edit.cron_help':
@@ -163,6 +168,7 @@ export default {
 	'backups.edit.err.schedule': 'Введите пять полей cron, например 0 3 * * *',
 	'backups.edit.err.retention': 'Целые числа от 0 до 1000, хотя бы одно больше 0',
 	'backups.edit.err.timeout': 'От 1 до 360 минут',
+	'backups.edit.err.label': 'Не больше 80 символов',
 	'backups.keep.last': 'Последних',
 	'backups.keep.daily': 'Дневных',
 	'backups.keep.weekly': 'Недельных',

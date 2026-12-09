@@ -28,7 +28,9 @@
 				<Table.Head>{t('backups.col.database')}</Table.Head>
 				<Table.Head>{t('backups.col.runs', { n: STRIP })}</Table.Head>
 				<Table.Head>{t('backups.col.last_run')}</Table.Head>
-				<Table.Head class="text-right">{t('backups.col.size')}</Table.Head>
+				<Table.Head class="text-right" title={t('backups.col.dump_hint')}>
+					{t('backups.col.dump')}
+				</Table.Head>
 				<Table.Head class="text-right">{t('backups.col.snapshots')}</Table.Head>
 				<Table.Head>{t('backups.col.next')}</Table.Head>
 				<Table.Head>{t('backups.col.on')}</Table.Head>
