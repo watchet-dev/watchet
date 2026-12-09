@@ -215,6 +215,5 @@ export default {
 	'sites.trigger.check_now': 'Вручную',
 	'sites.trigger.not_counted': 'Не учтена',
 
-	'sites.ssl.title': 'SSL-сертификат',
-	'sites.ssl.all': 'Все сертификаты'
+	'sites.ssl.chip': 'SSL'
 };

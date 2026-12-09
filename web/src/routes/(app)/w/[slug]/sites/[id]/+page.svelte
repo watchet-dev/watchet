@@ -24,7 +24,7 @@
 	import LatencyCard from '#lib/components/sites/LatencyCard.svelte';
 	import SiteActions from '#lib/components/sites/SiteActions.svelte';
 	import SiteSheet from '#lib/components/sites/SiteSheet.svelte';
-	import SslCard from '#lib/components/sites/SslCard.svelte';
+	import SslChip from '#lib/components/sites/SslChip.svelte';
 	import TestResult from '#lib/components/sites/TestResult.svelte';
 	import UptimeCard from '#lib/components/sites/UptimeCard.svelte';
 	import { siteActions } from '#lib/components/sites/api.js';
@@ -130,6 +130,7 @@
 				<span title={formatStamp(site.last_check_ms)}>
 					{t('sites.meta.checked', { ago: ago(site.last_check_ms) })}
 				</span>
+				{#if site.ssl_target_id}<SslChip {slug} targetId={site.ssl_target_id} />{/if}
 				{#if site.muted_until_ms && site.muted_until_ms > Date.now()}
 					<span title={formatStamp(site.muted_until_ms)}>{t('sites.meta.muted')}</span>
 				{/if}
@@ -181,10 +182,7 @@
 		{#key id}
 			<UptimeCard {slug} {id} />
 			<LatencyCard {slug} {id} current={site.last_latency_ms} />
-			<div class="grid grid-cols-[1fr_320px] items-start gap-5">
-				<IncidentsCard {slug} {id} {canWrite} />
-				{#if site.ssl_target_id}<SslCard {slug} targetId={site.ssl_target_id} />{/if}
-			</div>
+			<IncidentsCard {slug} {id} {canWrite} />
 			<ChecksCard {slug} {id} />
 		{/key}
 	</div>

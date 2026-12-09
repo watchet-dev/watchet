@@ -205,6 +205,5 @@ export default {
 	'sites.trigger.check_now': 'Check now',
 	'sites.trigger.not_counted': 'Not counted',
 
-	'sites.ssl.title': 'SSL certificate',
-	'sites.ssl.all': 'All certificates'
+	'sites.ssl.chip': 'SSL'
 };
