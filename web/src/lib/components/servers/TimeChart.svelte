@@ -2,12 +2,12 @@
 	import { formatStamp } from '#lib/utils/time.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	// TimeChart: uPlot loaded on demand, a toggling legend for 2+ series (docs/design/app.md
-	// "Charts (uPlot)"). The values under the cursor show in the row below the plot, never over it.
+	// "Charts (uPlot)"). The values under the cursor show in a label in the strip above the plot area: it
+	// follows the cursor horizontally and never covers a line.
 	import 'uplot/dist/uPlot.min.css';
 	import type uPlot from 'uplot';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import { chartData, chartOptions, type ChartSeries } from './chart.js';
-	import {} from './format.js';
+	import { chartData, chartOptions, HOVER_STRIP, type ChartSeries } from './chart.js';
 
 	type Props = {
 		ts: number[];
@@ -21,7 +21,8 @@
 
 	let host = $state<HTMLDivElement>();
 	let width = $state(0);
-	let tip = $state<{ time: number; values: string[] }>();
+	let tip = $state<{ time: number; values: string[]; x: number; top: number }>();
+	let tipWidth = $state(0);
 	let hidden = $state<Record<number, boolean>>({});
 	let plot: uPlot | null = null;
 
@@ -37,8 +38,17 @@
 			tip = undefined;
 			return;
 		}
-		tip = { time: ts[i], values: series.map((s) => fmtAt(s.values[i])) };
+		tip = {
+			time: ts[i],
+			values: series.map((s) => fmtAt(s.values[i])),
+			x: u.over.offsetLeft + u.cursor.left,
+			top: u.over.offsetTop - HOVER_STRIP + 4
+		};
 	}
+	// Right of the cursor; left of it when the label would run past the right edge.
+	const tipLeft = $derived(
+		tip ? (tip.x + 10 + tipWidth > width ? Math.max(0, tip.x - 10 - tipWidth) : tip.x + 10) : 0
+	);
 
 	// (Re)build when the series set changes; plain data updates go through setData.
 	const shape = $derived(
@@ -97,8 +107,27 @@
 	{:else}
 		<div bind:this={host} onmouseleave={() => (tip = undefined)} role="presentation"></div>
 	{/if}
-	<div class="mt-2 flex min-h-6 flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-		{#if legend.length > 1}
+	{#if tip}
+		<div
+			class="pointer-events-none absolute z-10 flex items-center gap-3 rounded-md border border-border-subtle bg-surface-raised px-2 py-0.5 text-xs whitespace-nowrap shadow-sm"
+			style:left="{tipLeft}px"
+			style:top="{tip.top}px"
+			bind:clientWidth={tipWidth}
+		>
+			<span class="text-text-tertiary tabular-nums">{formatStamp(tip.time)}</span>
+			{#each series as s, k (s.label)}
+				{#if s.bandOf == null && !hidden[k]}
+					<span class="flex items-center gap-1.5">
+						<span class="size-2 rounded-[2px]" style:background={s.color}></span>
+						{#if legend.length > 1}<span class="text-text-secondary">{s.label}</span>{/if}
+						<span class="text-text-primary tabular-nums">{tip.values[k]}</span>
+					</span>
+				{/if}
+			{/each}
+		</div>
+	{/if}
+	{#if legend.length > 1}
+		<div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
 			{#each series as s, k (s.label)}
 				{#if s.bandOf == null}
 					<Button
@@ -109,21 +138,9 @@
 						onclick={() => handleToggle(k)}
 					>
 						<span class="size-2 rounded-[2px]" style:background={s.color}></span>{s.label}
-						{#if tip && !hidden[k]}<span class="text-text-primary tabular-nums">
-								{tip.values[k]}
-							</span>{/if}
 					</Button>
 				{/if}
 			{/each}
-		{:else if tip && legend.length === 1}
-			<span class="flex items-center gap-2 px-2">
-				<span class="size-2 rounded-[2px]" style:background={legend[0].color}></span>
-				<span class="text-text-secondary">{legend[0].label}</span>
-				<span class="text-text-primary tabular-nums">{tip.values[series.indexOf(legend[0])]}</span>
-			</span>
-		{/if}
-		{#if tip}<span class="ml-auto text-text-tertiary tabular-nums">
-				{formatStamp(tip.time)}
-			</span>{/if}
-	</div>
+		</div>
+	{/if}
 </div>

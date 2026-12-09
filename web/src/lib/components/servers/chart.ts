@@ -58,6 +58,9 @@ function drawThreshold(th: { value: number; label: string }) {
 	};
 }
 
+/** Height of the strip above the plot area where the hover label sits. */
+export const HOVER_STRIP = 30;
+
 export function chartOptions(o: ChartOpts): uPlot.Options {
 	const lines = o.series.filter((s) => s.bandOf == null).length;
 	const bands: uPlot.Band[] = [];
@@ -84,7 +87,8 @@ export function chartOptions(o: ChartOpts): uPlot.Options {
 		series,
 		bands,
 		legend: { show: false },
-		padding: [8, 8, 0, 0],
+		// The top strip holds the hover label (TimeChart), so it never covers a line.
+		padding: [HOVER_STRIP, 8, 0, 0],
 		cursor: {
 			points: { size: 6, width: 2, stroke: '#080908' },
 			drag: { x: false, y: false }

@@ -32,7 +32,10 @@
 </script>
 
 <li class="flex items-start gap-4 border-t border-border-subtle px-6 py-3">
-	<time class="mt-0.5 w-11 font-mono text-[13px] text-text-tertiary" title={formatStamp(d.created)}>
+	<time
+		class="mt-0.5 w-16 shrink-0 font-mono text-[13px] whitespace-nowrap text-text-tertiary"
+		title={formatStamp(d.created)}
+	>
 		{formatTime(d.created)}
 	</time>
 	<div class={cn('flex size-7 shrink-0 items-center justify-center rounded-md', toneTile(tone))}>
