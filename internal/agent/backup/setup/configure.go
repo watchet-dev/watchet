@@ -115,6 +115,11 @@ func (o Options) configureDatabase(ctx context.Context, server databaseServer, s
 // printManual saves the password and the ready SQL next to the other secrets and prints the steps
 // that apply them, so nothing has to be edited by hand. A rerun reuses the saved password.
 func (o Options) printManual(server databaseServer, sources []backup.Source, plan grantPlan, rotate bool) {
+	if plan.Issue == errPasswordMissing.Error() {
+		// A new password here would not reach the existing user (CREATE USER IF NOT EXISTS keeps the old one).
+		fmt.Fprintf(o.Out, "%s: %s\n\nRun this command to give it a new password:\n\nsudo watchet-agent backup setup --rotate\n", server.label(), plan.Issue)
+		return
+	}
 	password := plan.Password
 	if password == "<password>" {
 		var err error

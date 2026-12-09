@@ -572,7 +572,7 @@ func TestS5_SET_4_ManualPlanPrintsReadyCommandsAndKeepsPassword(t *testing.T) {
 	var out bytes.Buffer
 	o := Options{Options: backup.Options{Etc: etc}, Etc: etc, TestMode: true, Out: &out}
 	server := databaseServer{Kind: "mysql", Container: "shop-db", Env: map[string]string{}}
-	plan := grantPlan{SQL: mysqlGrant(false, false, false, "<password>"), Issue: errAdmin.Error(), Password: "<password>", Manual: true}
+	plan := grantPlan{SQL: mysqlGrant(false, false, true, "<password>"), Issue: errAdmin.Error(), Password: "<password>", Manual: true}
 	var passwords []string
 	for range 2 {
 		out.Reset()
@@ -656,5 +656,46 @@ func TestS5_SET_4_NoAdminUsesImageDatabaseInReadyCommands(t *testing.T) {
 		filepath.Join(etc, "secrets", "docker-shop-db.pw") + " --database shop\n"
 	if !strings.Contains(text, finish) || strings.Contains(text, "<database>") || strings.Contains(text, "DATABASE_NAME") {
 		t.Fatalf("output lacks the image database or holds a placeholder:\n%s", text)
+	}
+}
+
+// existingUserDocker is a MySQL 8.4 server reachable as admin where watchet_backup already exists.
+type existingUserDocker struct{ versionDocker }
+
+func (existingUserDocker) Exec(_ context.Context, _ string, _, _ []string, in io.Reader, out, _ io.Writer) (int, error) {
+	value, _ := io.ReadAll(in)
+	answer := "localhost"
+	if strings.TrimSpace(string(value)) == "SELECT VERSION();" {
+		answer = "8.4.3"
+	}
+	_, _ = io.WriteString(out, answer)
+	return 0, nil
+}
+
+func TestS5_SET_14_LostPasswordAsksForRotateWithoutWritingOne(t *testing.T) {
+	etc := t.TempDir()
+	var out bytes.Buffer
+	o := Options{Options: backup.Options{Etc: etc}, Etc: etc, TestMode: true, Out: &out, Docker: existingUserDocker{}}
+	server := databaseServer{Kind: "mysql", Container: "shared-db", Env: map[string]string{"MYSQL_ROOT_PASSWORD": "fixture"}}
+	sources := []backup.Source{{Name: "shop", Type: "mysql", Database: "shop", Docker: "shared-db"}}
+	for range 2 {
+		if _, code := o.configureDatabase(t.Context(), server, sources, flags{}, ""); code != 3 {
+			t.Fatalf("exit %d:\n%s", code, out.String())
+		}
+	}
+	if _, err := os.Stat(filepath.Join(etc, "secrets", "docker-shared-db.pw")); !os.IsNotExist(err) {
+		t.Fatalf("setup saved a password the existing user does not have: %v", err)
+	}
+	if !strings.Contains(out.String(), "\nsudo watchet-agent backup setup --rotate\n") {
+		t.Fatalf("output lacks the --rotate command:\n%s", out.String())
+	}
+}
+
+func TestS5_SET_4_ManualMySQLSQLSetsThePassword(t *testing.T) {
+	etc := t.TempDir()
+	o := Options{Options: backup.Options{Etc: etc}, Etc: etc, TestMode: true, Docker: deniedDocker{}}
+	plan := o.planMySQL(t.Context(), databaseServer{Kind: "mysql", Container: "db", Env: map[string]string{}}, false, flags{})
+	if !plan.Manual || !strings.Contains(plan.SQL, "ALTER USER 'watchet_backup'@'localhost' IDENTIFIED BY '<password>';") {
+		t.Fatalf("manual SQL leaves an existing user's password unchanged:\n%s", plan.SQL)
 	}
 }

@@ -127,7 +127,7 @@ func (o Options) planGrant(ctx context.Context, server databaseServer, selected 
 			if slices.Contains(databases, "<database>") {
 				plan.SQL = "-- Database: <database>\n"
 			}
-			plan.SQL += mysqlGrant(server.Maria, tcp, opts.rotate, plan.Password)
+			plan.SQL += mysqlGrant(server.Maria, tcp, true, plan.Password)
 		}
 		return plan
 	}
@@ -188,11 +188,13 @@ func (o Options) planMySQL(ctx context.Context, server databaseServer, tcp bool,
 	version, err := o.query(ctx, server, "", "SELECT VERSION();")
 	// The server's own VERSION() decides; without it, the image name. Env vars do not: shared compose
 	// files set MARIADB_ROOT_PASSWORD on MySQL images too, and MySQL rejects MariaDB's privilege names.
+	// The manual SQL always sets the password: the operator applies it together with the file setup saves,
+	// and a user created earlier would otherwise keep a password nobody has.
 	maria := server.Maria
 	if err == nil {
 		maria = strings.Contains(strings.ToLower(version), "mariadb")
 	}
-	manual := grantPlan{SQL: mysqlGrant(maria, tcp, opts.rotate, "<password>"), Issue: errAdmin.Error(), Password: "<password>", Manual: true}
+	manual := grantPlan{SQL: mysqlGrant(maria, tcp, true, "<password>"), Issue: errAdmin.Error(), Password: "<password>", Manual: true}
 	if err != nil || !supportedDatabase("mysql", version) {
 		return manual
 	}

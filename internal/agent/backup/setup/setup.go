@@ -342,6 +342,9 @@ func (s databaseServer) key() string {
 	return "host-" + s.Kind
 }
 
+// errPasswordMissing: the backup user exists but its password is lost; only --rotate may set a new one (S5-SET-14).
+var errPasswordMissing = errors.New("backup user exists but its password file is missing")
+
 func (o Options) databasePassword(server databaseServer, rotate, exists bool) (string, error) {
 	if !rotate {
 		value, err := readFile(filepath.Join(o.secretDir(), server.key()+".pw"))
@@ -349,7 +352,7 @@ func (o Options) databasePassword(server databaseServer, rotate, exists bool) (s
 			return strings.TrimSuffix(string(value), "\n"), nil
 		}
 		if exists {
-			return "", errors.New("backup user exists but its password file is missing")
+			return "", errPasswordMissing
 		}
 	}
 	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
