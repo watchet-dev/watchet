@@ -126,6 +126,12 @@ func (o Options) setup(ctx context.Context, args []string, in *bufio.Reader) int
 	if err != nil {
 		return o.fail(err.Error())
 	}
+	// Without restic every repository command fails with exit 127 from its nice/ionice wrapper, and
+	// only after the questions and a new repository password; stop here with the way to install it.
+	if !opts.dryRun && !executable(o.Restic) {
+		return o.fail("restic is not installed at " + o.Restic + ". Rerun the agent installer with --backup:\n" +
+			"  curl -fsSL '" + self.origin + "/install-agent.sh' | sudo sh -s -- --backup")
+	}
 	path := filepath.Join(o.Etc, "databases.yaml")
 	original, err := readFile(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -144,7 +150,7 @@ func (o Options) setup(ctx context.Context, args []string, in *bufio.Reader) int
 		return 0
 	}
 	for i, candidate := range sources {
-		fmt.Fprintf(o.Out, "%d. %s %s → %s\n", i+1, candidate.server.label(), firstNonEmpty(candidate.source.Database, candidate.source.Path, "<database>"), candidate.source.Name)
+		fmt.Fprintf(o.Out, "%d. %s %s → %s\n", i+1, candidate.server.label(), firstNonEmpty(candidate.source.Database, candidate.source.Path, "(unknown database)"), candidate.source.Name)
 	}
 	if !opts.yes {
 		fmt.Fprintln(o.Out, "Select all, none, or a comma-separated list of numbers")
@@ -202,6 +208,12 @@ type identity struct {
 	ServerID string `json:"server_id"`
 	RepoURL  string `json:"repo_url"`
 	token    string
+	origin   string
+}
+
+func executable(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0o111 != 0
 }
 
 func (o Options) hubIdentity(ctx context.Context) (identity, error) {
@@ -240,7 +252,7 @@ func (o Options) hubIdentity(ctx context.Context) (identity, error) {
 		!backup.ValidRepositoryURL(origin.String(), result.ServerID, result.RepoURL) {
 		return identity{}, errors.New("hub did not return this agent's backup repository")
 	}
-	result.token = token
+	result.token, result.origin = token, origin.String()
 	return result, nil
 }
 
@@ -330,6 +342,9 @@ func (s databaseServer) key() string {
 	return "host-" + s.Kind
 }
 
+// errPasswordMissing: the backup user exists but its password is lost; only --rotate may set a new one (S5-SET-14).
+var errPasswordMissing = errors.New("backup user exists but its password file is missing")
+
 func (o Options) databasePassword(server databaseServer, rotate, exists bool) (string, error) {
 	if !rotate {
 		value, err := readFile(filepath.Join(o.secretDir(), server.key()+".pw"))
@@ -337,7 +352,7 @@ func (o Options) databasePassword(server databaseServer, rotate, exists bool) (s
 			return strings.TrimSuffix(string(value), "\n"), nil
 		}
 		if exists {
-			return "", errors.New("backup user exists but its password file is missing")
+			return "", errPasswordMissing
 		}
 	}
 	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"

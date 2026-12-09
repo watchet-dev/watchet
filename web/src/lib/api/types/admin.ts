@@ -25,6 +25,30 @@ export type SettingsPatch = Partial<
 	>
 >;
 
+/** GET/PATCH /workspaces/{id}/limits (stage-1 03-api.md, S1-API-8). */
+export type WorkspaceLimits = {
+	workspace_id: string;
+	allow_private_targets: boolean;
+	limits: Record<string, number>;
+};
+
+/** GET /hub/netcheck (netcheck.Status): the last probe of the hub's connectivity targets. */
+export type NetcheckStatus = {
+	online: boolean;
+	online_for_s: number;
+	checked_ms: number;
+	targets: { target: string; ok: boolean; error: string }[];
+};
+
+/** GET /hub/backups/storage (backups.HubUsage): restic storage of every workspace and the disk. */
+export type HubBackupStorage = {
+	used_bytes: number;
+	trash_bytes: number;
+	free_bytes: number;
+	total_bytes: number;
+	reserve_bytes: number;
+};
+
 /** GET /self-backups item, POST /self-backups answer. */
 export type SelfBackup = { name: string; size: number; created: number };
 

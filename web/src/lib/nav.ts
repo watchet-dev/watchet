@@ -7,6 +7,7 @@ import Server from '@lucide/svelte/icons/server';
 import Bug from '@lucide/svelte/icons/bug';
 import Database from '@lucide/svelte/icons/database';
 import Bell from '@lucide/svelte/icons/bell';
+import Siren from '@lucide/svelte/icons/siren';
 import Settings from '@lucide/svelte/icons/settings';
 import Shield from '@lucide/svelte/icons/shield';
 import type { Role } from '#lib/api/types/core.js';
@@ -64,6 +65,14 @@ export const nav: NavItem[] = [
 		icon: Database,
 		labelKey: 'nav.backups',
 		order: 50,
+		scope: 'workspace'
+	},
+	{
+		id: 'incidents',
+		href: '/incidents',
+		icon: Siren,
+		labelKey: 'nav.incidents',
+		order: 70,
 		scope: 'workspace'
 	},
 	{

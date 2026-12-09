@@ -2,6 +2,11 @@
 export default {
 	'common.save': 'Save',
 	'common.cancel': 'Cancel',
+	'common.ack': 'Acknowledge',
+	'common.pager.range': '{from}–{to} of {total}',
+	'common.pager.prev': 'Previous page',
+	'common.pager.next': 'Next page',
+	'common.ack_failed': 'Could not acknowledge the incident',
 	'common.close': 'Close',
 	'common.delete': 'Delete',
 	'common.edit': 'Edit',
@@ -39,6 +44,7 @@ export default {
 	'nav.servers': 'Servers',
 	'nav.errors': 'Errors',
 	'nav.backups': 'Backups',
+	'nav.incidents': 'Incidents',
 	'nav.notifications': 'Notifications',
 	'nav.settings': 'Settings',
 	'nav.admin': 'Admin'

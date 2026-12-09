@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Hub self-backups (routes 38-39): list, "Create now", next scheduled run, and the CLI command
 	// that is the only way to download an archive (O-12, S0-BAK-6).
+	import Pager from '#lib/components/common/Pager.svelte';
 	import Archive from '@lucide/svelte/icons/archive';
 	import { api } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
@@ -81,26 +82,30 @@
 		<Card.Root><EmptyState icon={Archive} title={t('admin.backup.empty')} /></Card.Root>
 	{:else}
 		<Card.Root>
-			<Table.Root>
-				<Table.Header>
-					<Table.Row>
-						<Table.Head>{t('admin.backup.col_name')}</Table.Head>
-						<Table.Head class="text-right">{t('admin.backup.col_size')}</Table.Head>
-						<Table.Head>{t('admin.backup.col_created')}</Table.Head>
-					</Table.Row>
-				</Table.Header>
-				<Table.Body>
-					{#each items as b (b.name)}
-						<Table.Row>
-							<Table.Cell class="font-mono text-xs">{b.name}</Table.Cell>
-							<Table.Cell class="text-right">{formatBytes(b.size)}</Table.Cell>
-							<Table.Cell class="text-text-tertiary">
-								<TimeAgo ms={b.created} style="short" />
-							</Table.Cell>
-						</Table.Row>
-					{/each}
-				</Table.Body>
-			</Table.Root>
+			<Pager {items}>
+				{#snippet children(pageItems: typeof items)}
+					<Table.Root>
+						<Table.Header>
+							<Table.Row>
+								<Table.Head>{t('admin.backup.col_name')}</Table.Head>
+								<Table.Head class="text-right">{t('admin.backup.col_size')}</Table.Head>
+								<Table.Head>{t('admin.backup.col_created')}</Table.Head>
+							</Table.Row>
+						</Table.Header>
+						<Table.Body>
+							{#each pageItems as b (b.name)}
+								<Table.Row>
+									<Table.Cell class="font-mono text-xs">{b.name}</Table.Cell>
+									<Table.Cell class="text-right">{formatBytes(b.size)}</Table.Cell>
+									<Table.Cell class="text-text-tertiary">
+										<TimeAgo ms={b.created} style="short" />
+									</Table.Cell>
+								</Table.Row>
+							{/each}
+						</Table.Body>
+					</Table.Root>
+				{/snippet}
+			</Pager>
 		</Card.Root>
 	{/if}
 

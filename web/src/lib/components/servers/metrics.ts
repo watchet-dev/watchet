@@ -253,4 +253,5 @@ export function liveFromLatest(l: Latest, cores: number | null): LiveItem {
 export const fullestDisk = (disks: LatestDisk[]) =>
 	disks.reduce<LatestDisk | null>((a, d) => (!a || d.pct > a.pct ? d : a), null);
 
-export type Tab = 'overview' | 'containers' | 'disks' | 'incidents' | 'thresholds' | 'settings';
+export type Tab =
+	'overview' | 'containers' | 'disks' | 'incidents' | 'commands' | 'thresholds' | 'settings';

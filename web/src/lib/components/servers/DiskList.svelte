@@ -1,5 +1,6 @@
 <script lang="ts">
 	// Disks: bar, used/total, growth per day from the 7-day slope, a 7-day sparkline (stage-3 §7).
+	import Pager from '#lib/components/common/Pager.svelte';
 	import { api, ws } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { DiskSeries, LatestDisk } from '#lib/api/types/servers.js';
@@ -33,31 +34,39 @@
 {#if disks.length === 0}
 	<p class="py-6 text-center text-[13px] text-text-tertiary">{t('servers.disks.none')}</p>
 {:else}
-	<ul class="space-y-5">
-		{#each rows as { d, perDay, full, spark } (d.mount)}
-			{@const warn = over(d.pct, limit)}
-			<li>
-				<div class="flex items-baseline gap-2 text-[13px]">
-					<span class="truncate font-mono font-medium" title={d.mount}>{d.mount}</span>
-					<span class="text-text-tertiary tabular-nums">{bytes(d.used)} / {bytes(d.total)}</span>
-					<span class="ml-auto tabular-nums {warn ? 'text-warning' : ''}">{pct(d.pct)}</span>
-				</div>
-				<div class="mt-1.5">
-					<Meter value={d.pct} warn={warn ? 0 : Infinity} crit={Infinity} />
-				</div>
-				<div class="mt-1.5 flex items-center justify-between gap-3 text-xs text-text-tertiary">
-					<span class={full != null && full < 14 ? 'text-warning' : ''}>
-						{#if perDay != null}
-							{t('servers.disks.per_day', { v: `${perDay >= 0 ? '+' : ''}${bytes(perDay)}` })}
-							{#if full != null}· {tn('servers.disks.full_in', full)}{/if}
-						{:else}
-							{t('servers.disks.free', { v: bytes(d.avail) })}
-						{/if}
-						{#if d.inodes_pct != null}· {t('servers.disks.inodes', { v: pct(d.inodes_pct) })}{/if}
-					</span>
-					<Sparkline values={spark} max={100} fill={false} width={96} height={20} />
-				</div>
-			</li>
-		{/each}
-	</ul>
+	<Pager items={rows}>
+		{#snippet children(pageItems: typeof rows)}
+			<ul class="space-y-5">
+				{#each pageItems as { d, perDay, full, spark } (d.mount)}
+					{@const warn = over(d.pct, limit)}
+					<li>
+						<div class="flex items-baseline gap-2 text-[13px]">
+							<span class="truncate font-mono font-medium" title={d.mount}>{d.mount}</span>
+							<span class="text-text-tertiary tabular-nums">
+								{bytes(d.used)} / {bytes(d.total)}
+							</span>
+							<span class="ml-auto tabular-nums {warn ? 'text-warning' : ''}">{pct(d.pct)}</span>
+						</div>
+						<div class="mt-1.5">
+							<Meter value={d.pct} warn={warn ? 0 : Infinity} crit={Infinity} />
+						</div>
+						<div class="mt-1.5 flex items-center justify-between gap-3 text-xs text-text-tertiary">
+							<span class={full != null && full < 14 ? 'text-warning' : ''}>
+								{#if perDay != null}
+									{t('servers.disks.per_day', { v: `${perDay >= 0 ? '+' : ''}${bytes(perDay)}` })}
+									{#if full != null}· {tn('servers.disks.full_in', full)}{/if}
+								{:else}
+									{t('servers.disks.free', { v: bytes(d.avail) })}
+								{/if}
+								{#if d.inodes_pct != null}· {t('servers.disks.inodes', {
+										v: pct(d.inodes_pct)
+									})}{/if}
+							</span>
+							<Sparkline values={spark} max={100} fill={false} width={96} height={20} />
+						</div>
+					</li>
+				{/each}
+			</ul>
+		{/snippet}
+	</Pager>
 {/if}

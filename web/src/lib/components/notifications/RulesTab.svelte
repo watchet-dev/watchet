@@ -1,5 +1,6 @@
 <script lang="ts">
 	// Rules tab (Stage 1 A.11): kind, scope, threshold/duration, repeat, channels, enabled toggle.
+	import Pager from '#lib/components/common/Pager.svelte';
 	import Plus from '@lucide/svelte/icons/plus';
 	import { all, api, ws } from '#lib/api/http.js';
 	import { poll, type Resource } from '#lib/api/poll.svelte.js';
@@ -74,47 +75,51 @@
 	<Skeleton class="h-64 rounded-xl" />
 {:else}
 	<div class="overflow-hidden rounded-xl border border-border-subtle bg-surface">
-		<Table.Root>
-			<Table.Header>
-				<Table.Row>
-					<Table.Head>{t('notifications.col.kind')}</Table.Head>
-					<Table.Head>{t('notifications.col.scope')}</Table.Head>
-					<Table.Head>{t('notifications.col.condition')}</Table.Head>
-					<Table.Head>{t('notifications.col.repeat')}</Table.Head>
-					<Table.Head>{t('notifications.col.channels')}</Table.Head>
-					<Table.Head>{t('notifications.col.enabled')}</Table.Head>
-					{#if canWrite}<Table.Head>
-							<span class="sr-only">{t('notifications.col.actions')}</span>
-						</Table.Head>{/if}
-				</Table.Row>
-			</Table.Header>
-			<Table.Body>
-				{#each sorted as r, i (r.id)}
-					{#if i === 0 || sorted[i - 1].target_type !== r.target_type}
-						<Table.Row class="border-t border-border-subtle bg-canvas/40">
-							<Table.Cell
-								colspan={7}
-								class="px-4 pt-3 pb-1.5 text-[11px] leading-4 font-semibold tracking-[0.06em] text-text-muted uppercase"
-							>
-								{sourceLabel(r.target_type)}
-							</Table.Cell>
+		<Pager items={sorted}>
+			{#snippet children(pageItems: typeof sorted)}
+				<Table.Root>
+					<Table.Header>
+						<Table.Row>
+							<Table.Head>{t('notifications.col.kind')}</Table.Head>
+							<Table.Head>{t('notifications.col.scope')}</Table.Head>
+							<Table.Head>{t('notifications.col.condition')}</Table.Head>
+							<Table.Head>{t('notifications.col.repeat')}</Table.Head>
+							<Table.Head>{t('notifications.col.channels')}</Table.Head>
+							<Table.Head>{t('notifications.col.enabled')}</Table.Head>
+							{#if canWrite}<Table.Head>
+									<span class="sr-only">{t('notifications.col.actions')}</span>
+								</Table.Head>{/if}
 						</Table.Row>
-					{/if}
-					<RuleRow
-						rule={r}
-						target={targets.label(r.target_type, r.target_id)}
-						channels={names}
-						{canWrite}
-						onedit={() => openDialog(r)}
-						ondelete={() => {
-							deleting = r;
-							deleteOpen = true;
-						}}
-						ontoggle={(v: boolean) => handleToggle(r, v)}
-					/>
-				{/each}
-			</Table.Body>
-		</Table.Root>
+					</Table.Header>
+					<Table.Body>
+						{#each pageItems as r, i (r.id)}
+							{#if i === 0 || pageItems[i - 1].target_type !== r.target_type}
+								<Table.Row class="border-t border-border-subtle bg-canvas/40">
+									<Table.Cell
+										colspan={7}
+										class="px-4 pt-3 pb-1.5 text-[11px] leading-4 font-semibold tracking-[0.06em] text-text-muted uppercase"
+									>
+										{sourceLabel(r.target_type)}
+									</Table.Cell>
+								</Table.Row>
+							{/if}
+							<RuleRow
+								rule={r}
+								target={targets.label(r.target_type, r.target_id)}
+								channels={names}
+								{canWrite}
+								onedit={() => openDialog(r)}
+								ondelete={() => {
+									deleting = r;
+									deleteOpen = true;
+								}}
+								ontoggle={(v: boolean) => handleToggle(r, v)}
+							/>
+						{/each}
+					</Table.Body>
+				</Table.Root>
+			{/snippet}
+		</Pager>
 	</div>
 {/if}
 

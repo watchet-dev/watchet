@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Members of a workspace (routes 22-24): role change and removal for developers and admins,
 	// read-only for observers. Nobody changes their own membership here (S0-MEM-1).
+	import Pager from '#lib/components/common/Pager.svelte';
 	import Users from '@lucide/svelte/icons/users';
 	import { all, api, ws } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
@@ -67,58 +68,63 @@
 	<Card.Root><EmptyState icon={Users} title={t('settings.members.empty')} /></Card.Root>
 {:else if members.data}
 	<Card.Root>
-		<Table.Root>
-			<Table.Header>
-				<Table.Row>
-					<Table.Head>{t('settings.members.col_member')}</Table.Head>
-					<Table.Head class="w-48">{t('settings.members.col_role')}</Table.Head>
-					<Table.Head class="w-40">{t('settings.members.col_since')}</Table.Head>
-					{#if canWrite}
-						<Table.Head class="w-28">
-							<span class="sr-only">{t('settings.actions')}</span>
-						</Table.Head>
-					{/if}
-				</Table.Row>
-			</Table.Header>
-			<Table.Body>
-				{#each members.data as m (m.user.id)}
-					{@const self = m.user.id === selfId}
-					<Table.Row>
-						<Table.Cell>
-							<div class="flex items-center gap-2">
-								<span class="font-medium text-text-primary">{m.user.name}</span>
-								{#if self}<Badge>{t('settings.you')}</Badge>{/if}
-							</div>
-							<div class="text-xs text-text-tertiary">{m.user.email}</div>
-						</Table.Cell>
-						<Table.Cell>
-							{#if canWrite && !self}
-								<NativeSelect
-									value={m.role}
-									options={roles}
-									aria-label={t('settings.members.role_of', { name: m.user.name })}
-									onchange={(e: Event & { currentTarget: HTMLSelectElement }) => handleRole(m, e)}
-								/>
-							{:else}
-								<span class="text-text-secondary">{t(`settings.role.${m.role}`)}</span>
+		<Pager items={members.data}>
+			{#snippet children(pageItems: NonNullable<typeof members.data>)}
+				<Table.Root>
+					<Table.Header>
+						<Table.Row>
+							<Table.Head>{t('settings.members.col_member')}</Table.Head>
+							<Table.Head class="w-48">{t('settings.members.col_role')}</Table.Head>
+							<Table.Head class="w-40">{t('settings.members.col_since')}</Table.Head>
+							{#if canWrite}
+								<Table.Head class="w-28">
+									<span class="sr-only">{t('settings.actions')}</span>
+								</Table.Head>
 							{/if}
-						</Table.Cell>
-						<Table.Cell class="text-text-tertiary">
-							<TimeAgo ms={m.created} style="short" />
-						</Table.Cell>
-						{#if canWrite}
-							<Table.Cell class="text-right">
-								{#if !self}
-									<Button size="sm" variant="ghost" onclick={() => handleRemove(m)}>
-										{t('settings.members.remove')}
-									</Button>
+						</Table.Row>
+					</Table.Header>
+					<Table.Body>
+						{#each pageItems as m (m.user.id)}
+							{@const self = m.user.id === selfId}
+							<Table.Row>
+								<Table.Cell>
+									<div class="flex items-center gap-2">
+										<span class="font-medium text-text-primary">{m.user.name}</span>
+										{#if self}<Badge>{t('settings.you')}</Badge>{/if}
+									</div>
+									<div class="text-xs text-text-tertiary">{m.user.email}</div>
+								</Table.Cell>
+								<Table.Cell>
+									{#if canWrite && !self}
+										<NativeSelect
+											value={m.role}
+											options={roles}
+											aria-label={t('settings.members.role_of', { name: m.user.name })}
+											onchange={(e: Event & { currentTarget: HTMLSelectElement }) =>
+												handleRole(m, e)}
+										/>
+									{:else}
+										<span class="text-text-secondary">{t(`settings.role.${m.role}`)}</span>
+									{/if}
+								</Table.Cell>
+								<Table.Cell class="text-text-tertiary">
+									<TimeAgo ms={m.created} style="short" />
+								</Table.Cell>
+								{#if canWrite}
+									<Table.Cell class="text-right">
+										{#if !self}
+											<Button size="sm" variant="ghost" onclick={() => handleRemove(m)}>
+												{t('settings.members.remove')}
+											</Button>
+										{/if}
+									</Table.Cell>
 								{/if}
-							</Table.Cell>
-						{/if}
-					</Table.Row>
-				{/each}
-			</Table.Body>
-		</Table.Root>
+							</Table.Row>
+						{/each}
+					</Table.Body>
+				</Table.Root>
+			{/snippet}
+		</Pager>
 	</Card.Root>
 {/if}
 

@@ -14,6 +14,7 @@
 	<ul class="mt-3 list-disc space-y-0.5 pl-5 text-[13px] text-text-secondary">
 		{#each steps as s (s)}<li>{t(`backups.setup.step.${s}`)}</li>{/each}
 	</ul>
+	<p class="mt-3 text-[13px] text-text-secondary">{t('backups.setup.restic')}</p>
 	<p class="mt-3 text-[13px] text-text-tertiary">
 		{t('backups.setup.manual')}
 		<a class="text-link hover:underline" href={DOCS} target="_blank" rel="noopener noreferrer">

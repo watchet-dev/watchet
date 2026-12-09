@@ -17,7 +17,10 @@
 		{ key: '1h', ms: H },
 		{ key: '8h', ms: 8 * H },
 		{ key: '24h', ms: 24 * H },
-		{ key: '7d', ms: 7 * 24 * H }
+		{ key: '7d', ms: 7 * 24 * H },
+		// The hub accepts at most 365 days ahead (S2-VAL-6); an hour less leaves room for a client
+		// clock that runs ahead of the hub's.
+		{ key: '1y', ms: 365 * 24 * H - H }
 	];
 	const muted = $derived(mutedUntil != null && mutedUntil > Date.now());
 </script>

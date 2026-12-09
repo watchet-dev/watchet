@@ -355,8 +355,12 @@ func TestS5_SET_1_S5_SET_10_S5_SET_11_S5_SET_12_S5_SET_13_S5_SET_14_SetupWorkflo
 	var out bytes.Buffer
 	docker := &setupDocker{adminOK: true, version: "160004"}
 	var commandCalls []string
+	restic := filepath.Join(t.TempDir(), "restic")
+	if err := os.WriteFile(restic, nil, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	options := Options{
-		Options: backup.Options{Restic: "/fixture/restic", Etc: etc, Cache: t.TempDir(), Self: "/fixture/watchet-agent"},
+		Options: backup.Options{Restic: restic, Etc: etc, Cache: t.TempDir(), Self: "/fixture/watchet-agent"},
 		Etc:     etc, UID: 1000, TestMode: true, Out: &out, Docker: docker, Now: func() time.Time { return time.Unix(1234, 0) },
 		HTTPClient: func(string) (*http.Client, error) { return server.Client(), nil },
 		RunLocal: func(_ context.Context, command backup.LocalCommand) (int, error) {
@@ -497,5 +501,201 @@ func TestS5_SET_2_S5_SET_4_S5_SET_9_PostgresSocketPorts(t *testing.T) {
 	sources, err := backup.ParseSources(bytes.NewReader(yaml), secrets)
 	if err != nil || len(sources) != 1 || sources[0].Error != "" || sources[0].Port != 5544 {
 		t.Fatalf("generated YAML lost the socket port: %+v (%v)", sources, err)
+	}
+}
+
+func TestSetupStopsBeforeQuestionsWhenResticIsMissing(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		const id = "01J00000000000000000000000"
+		_, _ = fmt.Fprintf(w, `{"server_id":%q,"repo_url":%q}`, id, "https://"+r.Host+"/api/watchet/restic/"+id+"/")
+	}))
+	defer server.Close()
+	etc := t.TempDir()
+	config := "WATCHET_HUB_URL=" + server.URL + "\nWATCHET_AGENT_TOKEN=wta_" + strings.Repeat("x", 43) + "\n"
+	if err := os.WriteFile(filepath.Join(etc, "agent.env"), []byte(config), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	docker := &setupDocker{adminOK: true, version: "160004"}
+	var commands int
+	options := Options{
+		Options: backup.Options{Restic: filepath.Join(t.TempDir(), "restic"), Etc: etc, Cache: t.TempDir()},
+		Etc:     etc, UID: 1000, TestMode: true, Out: &out, Docker: docker, Now: func() time.Time { return time.Unix(1234, 0) },
+		HTTPClient: func(string) (*http.Client, error) { return server.Client(), nil },
+		RunLocal: func(context.Context, backup.LocalCommand) (int, error) {
+			commands++
+			return 127, nil
+		},
+	}
+	code := Run(t.Context(), []string{"setup", "--yes"}, strings.NewReader(""), options)
+	want := "curl -fsSL '" + server.URL + "/install-agent.sh' | sudo sh -s -- --backup"
+	if code != 1 || commands != 0 || len(docker.writes) != 0 || !strings.Contains(out.String(), want) {
+		t.Fatalf("exit %d, %d commands, %d SQL writes, output:\n%s", code, commands, len(docker.writes), out.String())
+	}
+}
+
+type versionDocker struct{ version string }
+
+func (d versionDocker) Exec(_ context.Context, _ string, _, _ []string, in io.Reader, out, _ io.Writer) (int, error) {
+	value, _ := io.ReadAll(in)
+	if strings.TrimSpace(string(value)) == "SELECT VERSION();" {
+		_, _ = io.WriteString(out, d.version)
+	}
+	return 0, nil
+}
+
+func (versionDocker) RunningContainers(context.Context) ([]docker.Container, error) { return nil, nil }
+
+func (versionDocker) InspectConfig(context.Context, string) (docker.ContainerConfig, error) {
+	return docker.ContainerConfig{}, nil
+}
+
+func TestS5_SET_4_MySQLGrantFollowsServerVersionNotEnv(t *testing.T) {
+	// A MySQL image may carry MARIADB_ROOT_PASSWORD too (shared compose files); the server's own
+	// VERSION() decides the privilege name, because MySQL rejects MariaDB's SHOW CREATE ROUTINE.
+	env := map[string]string{"MYSQL_ROOT_PASSWORD": "fixture", "MARIADB_ROOT_PASSWORD": "fixture"}
+	for _, tt := range []struct{ version, want string }{
+		{"8.4.3", "SHOW_ROUTINE"},
+		{"11.4.2-MariaDB-ubu2404", "SHOW CREATE ROUTINE"},
+	} {
+		etc := t.TempDir()
+		o := Options{Options: backup.Options{Etc: etc}, Etc: etc, TestMode: true, Docker: versionDocker{tt.version}}
+		plan := o.planMySQL(t.Context(), databaseServer{Kind: "mysql", Container: "db", Env: env}, false, flags{})
+		if plan.Manual || !strings.Contains(plan.SQL, tt.want) {
+			t.Errorf("version %s: manual=%v SQL:\n%s", tt.version, plan.Manual, plan.SQL)
+		}
+	}
+}
+
+func TestS5_SET_4_ManualPlanPrintsReadyCommandsAndKeepsPassword(t *testing.T) {
+	etc := t.TempDir()
+	var out bytes.Buffer
+	o := Options{Options: backup.Options{Etc: etc}, Etc: etc, TestMode: true, Out: &out}
+	server := databaseServer{Kind: "mysql", Container: "shop-db", Env: map[string]string{}}
+	plan := grantPlan{SQL: mysqlGrant(false, false, true, "<password>"), Issue: errAdmin.Error(), Password: "<password>", Manual: true}
+	var passwords []string
+	for range 2 {
+		out.Reset()
+		o.printManual(server, nil, plan, false)
+		pw, err := os.ReadFile(filepath.Join(etc, "secrets", "docker-shop-db.pw"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		passwords = append(passwords, strings.TrimSpace(string(pw)))
+	}
+	sql, err := os.ReadFile(filepath.Join(etc, "secrets", "docker-shop-db.sql"))
+	if err != nil || passwords[0] == "" || passwords[0] != passwords[1] || !strings.Contains(string(sql), "'"+passwords[0]+"'") {
+		t.Fatalf("password changed on rerun or missing from SQL: %v", err)
+	}
+	text := out.String()
+	for _, want := range []string{
+		"\n# 2. Copy the prepared SQL into the container\nsudo docker cp " + filepath.Join(etc, "secrets", "docker-shop-db.sql") + " shop-db:/tmp/watchet-grant.sql\n",
+		"\nsudo docker exec -it shop-db sh -c 'mysql -uroot -p < /tmp/watchet-grant.sql && rm /tmp/watchet-grant.sql'\n",
+		"\n# 4. Finish the setup\nsudo watchet-agent backup setup --existing-user watchet_backup --password-file " + filepath.Join(etc, "secrets", "docker-shop-db.pw") + "\n",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("output lacks %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, passwords[0]) || strings.Contains(text, "<password>") || strings.Contains(text, "<f>") {
+		t.Errorf("output prints the password or a placeholder:\n%s", text)
+	}
+}
+
+type deniedDocker struct{ versionDocker }
+
+func (deniedDocker) Exec(context.Context, string, []string, []string, io.Reader, io.Writer, io.Writer) (int, error) {
+	return 1, nil
+}
+
+func TestS5_SET_4_FinishingManualSetupRemovesGrantSQL(t *testing.T) {
+	etc := t.TempDir()
+	o := Options{Options: backup.Options{Etc: etc}, Etc: etc, TestMode: true, Out: io.Discard, Docker: deniedDocker{}}
+	server := databaseServer{Kind: "mysql", Container: "shop-db", Env: map[string]string{}}
+	sqlPath := filepath.Join(etc, "secrets", "docker-shop-db.sql")
+	o.printManual(server, nil, grantPlan{SQL: mysqlGrant(false, false, false, "<password>"), Password: "<password>", Manual: true}, false)
+	if _, err := os.Stat(sqlPath); err != nil {
+		t.Fatalf("manual plan did not save the grant SQL: %v", err)
+	}
+	opts := flags{existing: backupUser}
+	sources := []backup.Source{{Name: "shop", Database: "shop"}}
+	for range 2 {
+		done, code := o.configureDatabase(t.Context(), server, sources, opts, "fixture-password-value")
+		if code != 0 || len(done) != 1 || done[0].User != backupUser {
+			t.Fatalf("finish exit %d, sources %v", code, done)
+		}
+	}
+	if _, err := os.Stat(sqlPath); !os.IsNotExist(err) {
+		t.Fatalf("grant SQL with the password stayed on disk: %v", err)
+	}
+}
+
+type imageEnvDocker struct{ deniedDocker }
+
+func (imageEnvDocker) RunningContainers(context.Context) ([]docker.Container, error) {
+	return []docker.Container{{Name: "shop-db", Image: "mysql:8.4"}}, nil
+}
+
+func (imageEnvDocker) InspectConfig(context.Context, string) (docker.ContainerConfig, error) {
+	return docker.ContainerConfig{Env: []string{"MYSQL_RANDOM_ROOT_PASSWORD=yes", "MYSQL_DATABASE=shop"}}, nil
+}
+
+func TestS5_SET_4_NoAdminUsesImageDatabaseInReadyCommands(t *testing.T) {
+	etc := t.TempDir()
+	var out bytes.Buffer
+	o := Options{Options: backup.Options{Etc: etc}, Etc: etc, TestMode: true, Out: &out, Docker: imageEnvDocker{}}
+	found := o.discover(t.Context(), flags{}, nil)
+	if len(found) != 1 || found[0].source.Database != "shop" {
+		t.Fatalf("discovered %+v", found)
+	}
+	if _, code := o.configureDatabase(t.Context(), found[0].server, []backup.Source{found[0].source}, flags{}, ""); code != 3 {
+		t.Fatalf("exit %d:\n%s", code, out.String())
+	}
+	text := out.String()
+	finish := "sudo watchet-agent backup setup --existing-user watchet_backup --password-file " +
+		filepath.Join(etc, "secrets", "docker-shop-db.pw") + " --database shop\n"
+	if !strings.Contains(text, finish) || strings.Contains(text, "<database>") || strings.Contains(text, "DATABASE_NAME") {
+		t.Fatalf("output lacks the image database or holds a placeholder:\n%s", text)
+	}
+}
+
+// existingUserDocker is a MySQL 8.4 server reachable as admin where watchet_backup already exists.
+type existingUserDocker struct{ versionDocker }
+
+func (existingUserDocker) Exec(_ context.Context, _ string, _, _ []string, in io.Reader, out, _ io.Writer) (int, error) {
+	value, _ := io.ReadAll(in)
+	answer := "localhost"
+	if strings.TrimSpace(string(value)) == "SELECT VERSION();" {
+		answer = "8.4.3"
+	}
+	_, _ = io.WriteString(out, answer)
+	return 0, nil
+}
+
+func TestS5_SET_14_LostPasswordAsksForRotateWithoutWritingOne(t *testing.T) {
+	etc := t.TempDir()
+	var out bytes.Buffer
+	o := Options{Options: backup.Options{Etc: etc}, Etc: etc, TestMode: true, Out: &out, Docker: existingUserDocker{}}
+	server := databaseServer{Kind: "mysql", Container: "shared-db", Env: map[string]string{"MYSQL_ROOT_PASSWORD": "fixture"}}
+	sources := []backup.Source{{Name: "shop", Type: "mysql", Database: "shop", Docker: "shared-db"}}
+	for range 2 {
+		if _, code := o.configureDatabase(t.Context(), server, sources, flags{}, ""); code != 3 {
+			t.Fatalf("exit %d:\n%s", code, out.String())
+		}
+	}
+	if _, err := os.Stat(filepath.Join(etc, "secrets", "docker-shared-db.pw")); !os.IsNotExist(err) {
+		t.Fatalf("setup saved a password the existing user does not have: %v", err)
+	}
+	if !strings.Contains(out.String(), "\nsudo watchet-agent backup setup --rotate\n") {
+		t.Fatalf("output lacks the --rotate command:\n%s", out.String())
+	}
+}
+
+func TestS5_SET_4_ManualMySQLSQLSetsThePassword(t *testing.T) {
+	etc := t.TempDir()
+	o := Options{Options: backup.Options{Etc: etc}, Etc: etc, TestMode: true, Docker: deniedDocker{}}
+	plan := o.planMySQL(t.Context(), databaseServer{Kind: "mysql", Container: "db", Env: map[string]string{}}, false, flags{})
+	if !plan.Manual || !strings.Contains(plan.SQL, "ALTER USER 'watchet_backup'@'localhost' IDENTIFIED BY '<password>';") {
+		t.Fatalf("manual SQL leaves an existing user's password unchanged:\n%s", plan.SQL)
 	}
 }

@@ -21,6 +21,7 @@
 			: []),
 		{ id: 'disks' as const, n: latest?.disks.length ?? null },
 		{ id: 'incidents' as const, n: null },
+		{ id: 'commands' as const, n: null },
 		...(canWrite
 			? [
 					{ id: 'thresholds' as const, n: null },

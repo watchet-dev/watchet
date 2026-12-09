@@ -17,10 +17,11 @@
 	const tabs = ['channels', 'rules', 'history'] as const;
 	const slug = $derived(page.params.slug ?? '');
 	const canWrite = $derived(auth.role(slug) === 'developer');
-	const tab = $derived.by(() => {
-		const v = page.url.searchParams.get('tab');
-		return tabs.find((x) => x === v) ?? 'channels';
-	});
+	type Tab = (typeof tabs)[number];
+	const toTab = (v: string | null): Tab => tabs.find((x) => x === v) ?? 'channels';
+	// Local state, not page.url: Tabs mirrors the choice with a shallow navigation, which leaves
+	// page.url at the URL the page was opened with.
+	let tab = $state<Tab>(toTab(page.url.searchParams.get('tab')));
 
 	const channels = $derived.by(() => {
 		const s = slug;
@@ -48,7 +49,7 @@
 
 	<Tabs
 		tabs={tabs.map((x) => ({ id: x, label: t(`notifications.tab.${x}`) }))}
-		active={tab}
+		bind:active={() => tab, (v: string) => (tab = toTab(v))}
 		param="tab"
 		class="mb-6"
 	/>

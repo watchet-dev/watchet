@@ -24,8 +24,8 @@ export function useJobActions(
 		},
 		async run(job: Job) {
 			running = true;
-			key ||= requestId();
 			try {
+				key ||= requestId();
 				await runNow(slug(), job.id, key);
 				key = '';
 				onNotice(t('backups.run_started', { name: job.source.name }), true);

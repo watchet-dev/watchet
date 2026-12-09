@@ -182,7 +182,7 @@
 			<UptimeCard {slug} {id} />
 			<LatencyCard {slug} {id} current={site.last_latency_ms} />
 			<div class="grid grid-cols-[1fr_320px] items-start gap-5">
-				<IncidentsCard {slug} {id} />
+				<IncidentsCard {slug} {id} {canWrite} />
 				{#if site.ssl_target_id}<SslCard {slug} targetId={site.ssl_target_id} />{/if}
 			</div>
 			<ChecksCard {slug} {id} />

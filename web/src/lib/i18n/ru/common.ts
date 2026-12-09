@@ -1,6 +1,11 @@
 export default {
 	'common.save': 'Сохранить',
 	'common.cancel': 'Отмена',
+	'common.ack': 'Принять',
+	'common.pager.range': '{from}–{to} из {total}',
+	'common.pager.prev': 'Предыдущая страница',
+	'common.pager.next': 'Следующая страница',
+	'common.ack_failed': 'Не удалось принять инцидент',
 	'common.close': 'Закрыть',
 	'common.delete': 'Удалить',
 	'common.edit': 'Изменить',
@@ -38,6 +43,7 @@ export default {
 	'nav.servers': 'Серверы',
 	'nav.errors': 'Ошибки',
 	'nav.backups': 'Бэкапы',
+	'nav.incidents': 'Инциденты',
 	'nav.notifications': 'Уведомления',
 	'nav.settings': 'Настройки',
 	'nav.admin': 'Админка'

@@ -127,6 +127,20 @@ export default {
 	'servers.tab.disks': 'Disks',
 	'servers.tab.incidents': 'Incidents',
 	'servers.tab.thresholds': 'Thresholds',
+	'servers.tab.commands': 'Commands',
+	'servers.commands.run_info': 'Request agent info',
+	'servers.commands.run_info_help':
+		'Asks the agent for its version, modules and state. Waits up to 30 s.',
+	'servers.commands.none': 'No commands were sent to this agent yet.',
+	'servers.commands.state.pending': 'Pending',
+	'servers.commands.state.sent': 'Sent',
+	'servers.commands.state.acked': 'Received',
+	'servers.commands.state.done': 'Done',
+	'servers.commands.state.failed': 'Failed',
+	'servers.commands.state.outcome_unknown': 'Outcome unknown',
+	'servers.error.agent_offline': 'The agent is offline. Start it on the server and retry.',
+	'servers.error.agent_timeout':
+		'The agent did not answer within 30 s. The result will appear in the list if it arrives.',
 	'servers.tab.settings': 'Settings',
 	'servers.range.1h': '1h',
 	'servers.range.24h': '24h',
@@ -169,6 +183,7 @@ export default {
 	'servers.incidents.open': 'Open',
 	'servers.incidents.for': 'for {d}',
 	'servers.incidents.lasted': 'lasted {d}',
+	'servers.incidents.acked': 'Acknowledged',
 
 	'servers.kind.server_offline': 'Server offline',
 	'servers.kind.cpu': 'CPU',

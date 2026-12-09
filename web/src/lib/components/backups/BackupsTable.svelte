@@ -57,7 +57,7 @@
 					{#if g.live}
 						<Table.Row>
 							<Table.Cell></Table.Cell>
-							<Table.Cell colspan={8}>
+							<Table.Cell colspan={8} class="py-5">
 								<p class="mb-3 text-sm font-medium text-text-primary">
 									{t('backups.empty.server', { server: g.serverName })}
 								</p>

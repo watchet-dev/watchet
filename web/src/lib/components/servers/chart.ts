@@ -24,7 +24,6 @@ export type ChartOpts = {
 	fmt: (v: number) => string;
 	yMax?: number;
 	threshold?: { value: number; label: string };
-	syncKey: string;
 	onCursor: (u: uPlot) => void;
 };
 
@@ -87,7 +86,6 @@ export function chartOptions(o: ChartOpts): uPlot.Options {
 		legend: { show: false },
 		padding: [8, 8, 0, 0],
 		cursor: {
-			sync: { key: o.syncKey },
 			points: { size: 6, width: 2, stroke: '#080908' },
 			drag: { x: false, y: false }
 		},

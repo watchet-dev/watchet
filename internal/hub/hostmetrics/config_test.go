@@ -10,6 +10,7 @@ import (
 
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
+	"github.com/watchet-dev/watchet/internal/hub/servers"
 )
 
 func TestS3_CFG_1_MetricsFieldLimits(t *testing.T) {
@@ -107,5 +108,34 @@ func TestS3_CFG_2_AgentSection(t *testing.T) {
 	}; set.Name != "metrics" ||
 		!slices.Equal(want, set.Columns) || !slices.Equal(want[3:], set.Writable) {
 		t.Fatalf("metrics fields = %+v", set)
+	}
+}
+
+func TestS3_CFG_1_ServerViewFieldTypes(t *testing.T) {
+	d, s, _, c := fixtureIngest(t, false)
+	sv := servers.New(d, c, s.alerts, nil, func() string { return "" })
+	if err := sv.RegisterFields(metricsFieldSet()); err != nil {
+		t.Fatal(err)
+	}
+	item, err := sv.Get(t.Context(), d.Reader(), "one", "server")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(item)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var view struct {
+		Mounts  []string `json:"mounts_exclude"`
+		NICs    []string `json:"nic_exclude"`
+		Docker  *bool    `json:"docker_enabled"`
+		Removed *bool    `json:"docker_alert_removed"`
+	}
+	if err := json.Unmarshal(raw, &view); err != nil {
+		t.Fatalf("server view %s: %v", raw, err)
+	}
+	if !slices.Equal(view.Mounts, []string{"/boot", "/boot/*", "/snap/*"}) || !slices.Contains(view.NICs, "lo") ||
+		view.Docker == nil || *view.Docker || view.Removed == nil || *view.Removed {
+		t.Fatalf("pattern fields = %+v", view)
 	}
 }

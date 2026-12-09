@@ -5,6 +5,7 @@
 	import Copy from '@lucide/svelte/icons/copy';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import { copyText } from '#lib/utils/clipboard.js';
 
 	type Props = { text: string; label?: string; class?: string };
 	let { text, label, class: cls }: Props = $props();
@@ -15,7 +16,7 @@
 
 	async function handleCopy() {
 		try {
-			await navigator.clipboard.writeText(text);
+			await copyText(text);
 			done = true;
 			clearTimeout(timer);
 			timer = setTimeout(() => (done = false), 1500);
