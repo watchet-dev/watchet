@@ -170,6 +170,18 @@ export default {
 	'sites.uptime.partial': 'Неполные данные: проверена меньше половины дня',
 	'sites.uptime.days_ago': '{n} дн. назад',
 	'sites.uptime.today': 'Сегодня',
+	'sites.uptime.avg': 'в среднем {ms}',
+	'sites.uptime.no_checks': 'Проверок пока нет',
+	'sites.response.title': 'Время ответа',
+	'sites.response.period': 'Период',
+	'sites.response.avg': 'Среднее',
+	'sites.response.p50': 'Медиана',
+	'sites.response.h24': '24 часа',
+	'sites.response.d7': '7 дней',
+	'sites.response.d30': '30 дней',
+	'sites.response.d90': '90 дней',
+	'sites.response.partial_hint':
+		'Перцентили покрывают только часть периода: старые часы записаны до того, как их начали собирать.',
 
 	'sites.chart.title': 'Время ответа',
 	'sites.chart.response': 'Ответ',
@@ -203,6 +215,5 @@ export default {
 	'sites.trigger.check_now': 'Вручную',
 	'sites.trigger.not_counted': 'Не учтена',
 
-	'sites.ssl.title': 'SSL-сертификат',
-	'sites.ssl.all': 'Все сертификаты'
+	'sites.ssl.chip': 'SSL'
 };

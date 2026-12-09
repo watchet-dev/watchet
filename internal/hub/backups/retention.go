@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"time"
+	"unicode/utf8"
 
 	"github.com/watchet-dev/watchet/internal/hub/access"
 	"github.com/watchet-dev/watchet/internal/hub/alerting"
@@ -36,6 +37,8 @@ type JobPatch struct {
 	Schedule  *string
 	Retention *Retention
 	TimeoutS  *int
+	// Label is trimmed by the caller; an empty string clears it.
+	Label *string
 }
 
 type fieldChange[T any] struct {
@@ -49,6 +52,7 @@ type jobUpdateMeta struct {
 	Schedule  *fieldChange[string]    `json:"schedule,omitempty"`
 	Retention *fieldChange[Retention] `json:"retention,omitempty"`
 	TimeoutS  *fieldChange[int]       `json:"timeout_s,omitempty"`
+	Label     *fieldChange[*string]   `json:"label,omitempty"`
 }
 
 func (s *Service) UpdateJob(ctx context.Context, workspace, id, actor string, patch JobPatch) (Job, error) {
@@ -80,6 +84,9 @@ func (s *Service) UpdateJobTx(ctx context.Context, tx *db.Tx, workspace, id, act
 	if patch.Retention != nil && !patch.Retention.Valid() || patch.TimeoutS != nil && (*patch.TimeoutS < 60 || *patch.TimeoutS > 21600) {
 		return Job{}, ErrBadBackup
 	}
+	if patch.Label != nil && utf8.RuneCountInString(*patch.Label) > 80 {
+		return Job{}, ErrBadBackup
+	}
 	meta := jobUpdateMeta{}
 	if patch.Enabled != nil && *patch.Enabled != job.Enabled {
 		meta.Fields = append(meta.Fields, "enabled")
@@ -101,6 +108,17 @@ func (s *Service) UpdateJobTx(ctx context.Context, tx *db.Tx, workspace, id, act
 		meta.Fields = append(meta.Fields, "timeout_s")
 		meta.TimeoutS = &fieldChange[int]{From: job.TimeoutS, To: *patch.TimeoutS}
 		job.TimeoutS = *patch.TimeoutS
+	}
+	if patch.Label != nil {
+		var label *string
+		if *patch.Label != "" {
+			label = patch.Label
+		}
+		if !equalLabel(label, job.Label) {
+			meta.Fields = append(meta.Fields, "label")
+			meta.Label = &fieldChange[*string]{From: job.Label, To: label}
+			job.Label = label
+		}
 	}
 	if patch.Retention != nil {
 		changed, err := s.updateRetention(ctx, tx, identity, &job, *patch.Retention)
@@ -230,4 +248,8 @@ func applyRetention(ctx context.Context, tx *db.Tx, key scheduleJob) error {
 		Actor: "system", WorkspaceID: &key.workspace, TargetType: "backup_job", TargetID: key.job,
 		Action: "backup_job.retention_applied", Meta: change,
 	})
+}
+
+func equalLabel(a, b *string) bool {
+	return a == nil && b == nil || a != nil && b != nil && *a == *b
 }

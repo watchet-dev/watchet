@@ -6,7 +6,7 @@
 	import type { Job, Run } from '#lib/api/types/backups.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { useJobActions } from './jobActions.svelte.js';
-	import { duration, jobTone, scheduleText, when } from './format.js';
+	import { duration, jobName, jobTone, scheduleText, when } from './format.js';
 	import { formatBytes } from '#lib/utils/bytes.js';
 	import StatusDot from '#lib/components/common/StatusDot.svelte';
 	import RunStrip from './RunStrip.svelte';
@@ -43,9 +43,9 @@
 	</Table.Cell>
 	<Table.Cell>
 		<a href={ws(slug, `/backups/${job.id}`)} class="font-medium text-text-primary hover:underline">
-			{job.source.name}
+			{jobName(job)}
 		</a>
-		<SourceMeta source={job.source} />
+		<SourceMeta source={job.source} labelled={job.label != null} />
 	</Table.Cell>
 	<Table.Cell><RunStrip {runs} /></Table.Cell>
 	<Table.Cell class="whitespace-nowrap tabular-nums">

@@ -4,6 +4,7 @@
 	import type { SitesTile, SSLTile } from '#lib/api/types/overview.js';
 	import { t, tn } from '#lib/i18n/index.svelte.js';
 	import { formatUptime } from '#lib/utils/format.js';
+	import { latency } from '#lib/components/sites/format.js';
 	import ModuleCard from './ModuleCard.svelte';
 	import { sitesState } from './summary.js';
 	import TileRow from './TileRow.svelte';
@@ -46,7 +47,10 @@
 	{#each s.rows.slice(0, 5) as r (r.id)}
 		<TileRow tone={tones[r.status] ?? 'neutral'} name={r.name} href={ws(slug, `/sites/${r.id}`)}>
 			{#if r.status === 'up' && r.uptime_24h != null}
-				{formatUptime(r.uptime_24h / 100)}
+				<span title={t('overview.site.uptime_hint')}>
+					{formatUptime(r.uptime_24h)}{#if r.avg_ms_24h != null}
+						· {latency(r.avg_ms_24h)}{/if}
+				</span>
 			{:else}
 				<span class={toneCls[tones[r.status] ?? 'neutral'].text}>
 					{t(`overview.site.${r.status}`)}

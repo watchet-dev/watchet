@@ -50,6 +50,7 @@ export default {
 	'overview.sites.all': 'All {n} up',
 	'overview.sites.mixed': '{down} not up, {up} up',
 	'overview.site.up': 'up',
+	'overview.site.uptime_hint': 'Uptime and average response time, last 24 hours',
 	'overview.site.down': 'down',
 	'overview.site.degraded': 'degraded',
 	'overview.site.paused': 'paused',

@@ -48,12 +48,20 @@
 								</div>
 							{/if}
 						</div>
-						<div class="text-right font-mono text-xs leading-5 tabular-nums">
-							<div>{c.cpu == null ? '—' : `${num(c.cpu, 1)}%`}</div>
-							<div class="text-text-secondary">
-								{bytes(c.mem_used)}{#if !compact && c.mem_limit}<span class="text-text-tertiary">
-										/ {bytes(c.mem_limit)}
-									</span>{/if}
+						<div class="flex shrink-0 items-baseline gap-4 text-xs leading-5 whitespace-nowrap">
+							<div title={t('servers.containers.cpu_hint')}>
+								<span class="text-text-muted">{t('servers.containers.cpu')}</span>
+								<span class="inline-block min-w-11 text-right font-mono tabular-nums">
+									{c.cpu == null ? '—' : `${num(c.cpu, 1)}%`}
+								</span>
+							</div>
+							<div title={t('servers.containers.ram_hint')}>
+								<span class="text-text-muted">{t('servers.containers.ram')}</span>
+								<span class="inline-block min-w-16 text-right font-mono tabular-nums">
+									{bytes(c.mem_used)}{#if !compact && c.mem_limit}<span class="text-text-tertiary">
+											/ {bytes(c.mem_limit)}
+										</span>{/if}
+								</span>
 							</div>
 						</div>
 					</li>

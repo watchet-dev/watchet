@@ -141,3 +141,14 @@ func TestS5_BUD_3_CancelledPublicationAndDeletionLeaveFileGate(t *testing.T) {
 		})
 	}
 }
+
+func TestS5_VAL_3_AlertsNameJobByLabel(t *testing.T) {
+	job := scheduleJob{job: "job", slug: "w", source: "app", serverName: "web-1"}
+	if got := jobEvent(job, "backup_failed", "").SourceName; got != "app @ web-1" {
+		t.Fatalf("without a label = %q", got)
+	}
+	job.label = "Shop orders"
+	if got := jobEvent(job, "backup_failed", "").SourceName; got != "Shop orders @ web-1" {
+		t.Fatalf("with a label = %q", got)
+	}
+}

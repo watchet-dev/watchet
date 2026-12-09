@@ -1,5 +1,6 @@
 <script lang="ts">
-	// Uptime tiles (24 h, 7 d, 30 d, 90 d) and the 90-day bars (route 99), polled every 60 s.
+	// Uptime tiles (24 h, 7 d, 30 d, 90 d) with the mean latency, the response-time table and the 90-day bars
+	// (route 99). The hub caches the answer for 5 minutes, so polling more often shows nothing new.
 	import { api, ws } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { Uptime } from '#lib/api/types/sites.js';
@@ -8,14 +9,15 @@
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import ResponseTimes from './ResponseTimes.svelte';
 	import UptimeBars from './UptimeBars.svelte';
-	import { pct } from './format.js';
+	import { latency, pct } from './format.js';
 
 	type Props = { slug: string; id: string };
 	let { slug, id }: Props = $props();
 	const res = poll(
 		(signal) => api.get<Uptime>(ws(slug, `/sites/${id}/uptime`), { query: { days: 90 }, signal }),
-		60_000
+		300_000
 	);
 	$effect(() => res.start());
 	const KEYS = ['h24', 'd7', 'd30', 'd90'] as const;
@@ -36,9 +38,13 @@
 				label={t(`sites.uptime.${k}`)}
 				value={pct(u.uptime_pct[k])}
 				unit={u.uptime_pct[k] != null ? '%' : undefined}
+				note={u.latency[k]
+					? t('sites.uptime.avg', { ms: latency(u.latency[k].avg_ms) })
+					: t('sites.uptime.no_checks')}
 			/>
 		{/each}
 	</div>
+	<ResponseTimes windows={u.latency} />
 	<Card.Root>
 		<Card.Header>
 			<Card.Title>{t('sites.uptime.title', { n: u.days.length })}</Card.Title>

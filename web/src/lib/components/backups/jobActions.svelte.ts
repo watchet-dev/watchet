@@ -2,7 +2,7 @@
 import type { Job } from '#lib/api/types/backups.js';
 import { t } from '#lib/i18n/index.svelte.js';
 import { patchJob, runNow } from './data.js';
-import { requestId } from './format.js';
+import { jobName, requestId } from './format.js';
 import { errorMessage } from '#lib/utils/errors.js';
 
 export function useJobActions(
@@ -28,7 +28,7 @@ export function useJobActions(
 				key ||= requestId();
 				await runNow(slug(), job.id, key);
 				key = '';
-				onNotice(t('backups.run_started', { name: job.source.name }), true);
+				onNotice(t('backups.run_started', { name: jobName(job) }), true);
 				onChanged();
 			} catch (e) {
 				onNotice(errorMessage(e, 'backups'), false);

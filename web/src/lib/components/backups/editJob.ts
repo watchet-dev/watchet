@@ -1,4 +1,4 @@
-// The edit sheet's form rules (S5-VAL-1) and the PATCH body with only the changed fields.
+// The edit sheet's form rules (S5-VAL-1, S5-VAL-3) and the PATCH body with only the changed fields.
 import type { Job, JobPatch, Retention } from '#lib/api/types/backups.js';
 import { parseCron } from './cron.js';
 
@@ -11,19 +11,21 @@ export const PRESETS = [
 
 export const RETENTION_KEYS = ['last', 'daily', 'weekly', 'monthly'] as const;
 
-export type Form = { schedule: string; retention: Retention; timeoutMin: number };
+export type Form = { label: string; schedule: string; retention: Retention; timeoutMin: number };
 
 export const formOf = (j: Job): Form => ({
+	label: j.label ?? '',
 	schedule: j.schedule,
 	retention: { ...(j.retention_pending ?? j.retention) },
 	timeoutMin: Math.round(j.timeout_s / 60)
 });
 
-export type FormErrors = Partial<Record<'schedule' | 'retention' | 'timeout_s', string>>;
+export type FormErrors = Partial<Record<'label' | 'schedule' | 'retention' | 'timeout_s', string>>;
 
 /** Error keys (backups.edit.err.*) for what the hub would refuse; the hub stays the judge. */
 export function validate(f: Form): FormErrors {
 	const e: FormErrors = {};
+	if ([...f.label.trim()].length > 80) e.label = 'label';
 	const s = f.schedule.trim();
 	if (s.length < 9 || s.length > 100 || !parseCron(s)) e.schedule = 'schedule';
 	const vals = RETENTION_KEYS.map((k) => f.retention[k]);
@@ -42,6 +44,8 @@ export const lowers = (from: Retention, to: Retention) =>
 
 export function patchOf(j: Job, f: Form): JobPatch {
 	const p: JobPatch = {};
+	const label = f.label.trim();
+	if (label !== (j.label ?? '')) p.label = label;
 	const schedule = f.schedule.trim();
 	if (schedule !== j.schedule) p.schedule = schedule;
 	if (!sameRetention(f.retention, j.retention_pending ?? j.retention))

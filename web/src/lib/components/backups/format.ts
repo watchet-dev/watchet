@@ -62,6 +62,9 @@ export function scheduleText(expr: string): string {
 }
 
 /** The row's status: what a developer should look at first. */
+/** The owner's label of a job, else its source name (S5-VAL-3). */
+export const jobName = (j: Job): string => j.label ?? j.source.name;
+
 export function jobTone(j: Job): Tone {
 	if (j.source.error || (!j.source.present && j.enabled)) return 'danger';
 	if (!j.enabled) return 'neutral';

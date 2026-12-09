@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Job, Run, Storage } from '#lib/api/types/backups.js';
 	import { t, tn } from '#lib/i18n/index.svelte.js';
-	import { when } from './format.js';
+	import { jobName, when } from './format.js';
 	import { formatBytes } from '#lib/utils/bytes.js';
 	import StatCard from '#lib/components/common/StatCard.svelte';
 	import { summarize } from './summary.js';
@@ -14,7 +14,7 @@
 	const pct = $derived(
 		storage.limit_bytes > 0 ? Math.min(100, (storage.used_bytes / storage.limit_bytes) * 100) : 0
 	);
-	const at = (j: Job) => t('backups.on_server', { name: j.source.name, server: j.server_name });
+	const at = (j: Job) => t('backups.on_server', { name: jobName(j), server: j.server_name });
 </script>
 
 <div class="mb-6 grid grid-cols-4 gap-4">
@@ -29,8 +29,8 @@
 			{#if first}
 				<span class="text-danger">
 					{first.missed_since_ms != null
-						? t('backups.stat.missed', { name: first.source.name })
-						: t('backups.stat.failed', { name: first.source.name })}
+						? t('backups.stat.missed', { name: jobName(first) })
+						: t('backups.stat.failed', { name: jobName(first) })}
 					{#if s.problems.length > 1}{tn('backups.stat.more', s.problems.length - 1)}{/if}
 				</span>
 			{:else if s.recentTotal}

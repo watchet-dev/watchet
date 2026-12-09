@@ -12,6 +12,7 @@
 	import JobEditSheet from '#lib/components/backups/JobEditSheet.svelte';
 	import { useJobActions } from '#lib/components/backups/jobActions.svelte.js';
 	import JobSummary from '#lib/components/backups/JobSummary.svelte';
+	import { jobName } from '#lib/components/backups/format.js';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
 	import Tabs from '#lib/components/common/Tabs.svelte';
 	import { toast } from '#lib/components/common/toast.js';
@@ -72,11 +73,12 @@
 	<Skeleton rows={3} />
 {:else}
 	<PageHeader
-		title={job.source.name}
-		subtitle={t('backups.job.subtitle', {
-			server: job.server_name,
-			type: t(`backups.type.${job.source.type}`)
-		})}
+		title={jobName(job)}
+		subtitle={(job.label != null ? `${job.source.name} · ` : '') +
+			t('backups.job.subtitle', {
+				server: job.server_name,
+				type: t(`backups.type.${job.source.type}`)
+			})}
 		{back}
 	>
 		{#snippet actions()}

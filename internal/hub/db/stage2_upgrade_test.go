@@ -24,7 +24,7 @@ func TestS2_DB_1_BlockBUpgrade(t *testing.T) {
 		}
 	}
 	result, err := d.Migrate(ctx, dir, "stage2")
-	if err != nil || result.From != 6 || result.To != 10 || result.Snapshot == "" {
+	if err != nil || result.From != 6 || result.To != 11 || result.Snapshot == "" {
 		t.Fatalf("upgrade = %+v, %v", result, err)
 	}
 	for _, where := range []string{
@@ -74,7 +74,7 @@ INSERT INTO ssl_target_sites VALUES ('a','s');`)
 		{"duplicate origin", "UPDATE ssl_targets SET host='example.test' WHERE id='b'", "UNIQUE"},
 		{"multiple links", "INSERT INTO ssl_target_sites VALUES ('b','s')", "UNIQUE"},
 		{"muted auto target", "UPDATE ssl_targets SET muted_until_ms=1000 WHERE id='a'", "CHECK"},
-		{"overfull rollup", "INSERT INTO site_checks_1h VALUES ('s',0,0,0,0,0,0,3600,1,0)", "CHECK"},
+		{"overfull rollup", "INSERT INTO site_checks_1h VALUES ('s',0,0,0,0,0,0,3600,1,0,NULL)", "CHECK"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := d.Write(ctx, func(tx *Tx) error { return execSQL(ctx, tx, tc.stmt) })

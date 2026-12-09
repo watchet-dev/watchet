@@ -75,28 +75,28 @@ func (s *Service) ListSites(ctx context.Context, ws string, filter SiteFilter) (
 	}
 	items = items[:min(len(items), filter.Limit+1)]
 	visible := items[:min(len(items), filter.Limit)]
-	percentages, err := s.uptime24(ctx, s.db.Reader(), ws, visible)
+	totals, err := s.uptime24(ctx, s.db.Reader(), ws, visible)
 	if err != nil {
 		return nil, err
 	}
 	page := make([]SiteItem, 0, len(items))
 	for _, item := range items {
-		page = append(page, SiteItem{Site: item, Uptime24H: percentages[item.ID]})
+		page = append(page, SiteItem{Site: item, Uptime24H: totals[item.ID].pct()})
 	}
 	return page, nil
 }
 
-func (s *Service) uptime24(ctx context.Context, q db.Querier, ws string, items []Site) (map[string]*float64, error) {
+func (s *Service) uptime24(ctx context.Context, q db.Querier, ws string, items []Site) (map[string]uptimeTotals, error) {
 	now := s.clock.Now().UTC()
 	hours, err := hoursFor(ctx, q, ws, items, now.Truncate(time.Hour).Add(-23*time.Hour), now)
 	if err != nil {
 		return nil, err
 	}
-	percentages := make(map[string]*float64, len(hours))
+	totals := make(map[string]uptimeTotals, len(hours))
 	for id, values := range hours {
-		percentages[id] = hourWindow(values, now, 24*time.Hour)
+		totals[id] = hourWindow(values, now, 24*time.Hour)
 	}
-	return percentages, nil
+	return totals, nil
 }
 
 // GetSite returns the requested item and masked configuration.
@@ -109,7 +109,19 @@ func (s *Service) GetSite(ctx context.Context, ws, id string) (SiteView, error) 
 	return s.ViewSite(ctx, q, ws, site)
 }
 
-// SiteUptime returns hour-aligned windows and calendar day summaries.
+const uptimeTTL = 5 * time.Minute
+
+type uptimeKey struct {
+	ws, id string
+	days   int
+}
+
+type cachedUptime struct {
+	at    time.Time
+	value Uptime
+}
+
+// SiteUptime returns hour-aligned windows and calendar day summaries, cached per site for uptimeTTL (S2-UP-8).
 func (s *Service) SiteUptime(ctx context.Context, ws, id string, days int) (Uptime, error) {
 	q := s.db.Reader()
 	site, err := readSite(ctx, q, ws, id)
@@ -117,12 +129,31 @@ func (s *Service) SiteUptime(ctx context.Context, ws, id string, days int) (Upti
 		return Uptime{}, err
 	}
 	now := s.clock.Now().UTC()
+	key := uptimeKey{ws, id, days}
+	s.uptimeMu.Lock()
+	hit, ok := s.uptimeCache[key]
+	s.uptimeMu.Unlock()
+	if ok && now.Sub(hit.at) < uptimeTTL {
+		return hit.value, nil
+	}
 	start := now.Truncate(time.Hour).Add(-2159 * time.Hour)
 	hours, err := hoursFor(ctx, q, ws, []Site{site}, start, now)
 	if err != nil {
 		return Uptime{}, err
 	}
-	return summarizeUptime(hours[id], now, days), nil
+	out := summarizeUptime(hours[id], now, days)
+	s.uptimeMu.Lock()
+	defer s.uptimeMu.Unlock()
+	if s.uptimeCache == nil {
+		s.uptimeCache = make(map[uptimeKey]cachedUptime)
+	}
+	for k, v := range s.uptimeCache {
+		if now.Sub(v.at) >= uptimeTTL {
+			delete(s.uptimeCache, k)
+		}
+	}
+	s.uptimeCache[key] = cachedUptime{at: now, value: out}
+	return out, nil
 }
 
 // CheckResult is the public observation payload.

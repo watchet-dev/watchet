@@ -5,6 +5,7 @@
 	import type { Job } from '#lib/api/types/backups.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { nextRuns } from './cron.js';
+	import { jobName } from './format.js';
 	import { patchJob } from './data.js';
 	import {
 		PRESETS,
@@ -40,7 +41,7 @@
 	const errors = $derived(validate(form));
 	const preview = $derived(nextRuns(form.schedule, job.time_zone, Date.now()));
 	const lowered = $derived(!!patchOf(job, form).retention && lowers(job.retention, form.retention));
-	const fieldError = (k: 'schedule' | 'retention' | 'timeout_s') =>
+	const fieldError = (k: 'label' | 'schedule' | 'retention' | 'timeout_s') =>
 		serverErrors[k] ?? (touched && errors[k] ? t(`backups.edit.err.${errors[k]}`) : '');
 
 	async function handleSave(e: SubmitEvent) {
@@ -66,8 +67,22 @@
 	}
 </script>
 
-<Sheet bind:open title={t('backups.edit.title', { name: job.source.name })}>
+<Sheet bind:open title={t('backups.edit.title', { name: jobName(job) })}>
 	<form id="job-edit" class="space-y-6" onsubmit={handleSave} novalidate>
+		<Field
+			id="job-label"
+			label={t('backups.edit.label')}
+			error={fieldError('label')}
+			help={t('backups.edit.label_help', { name: job.source.name })}
+		>
+			<Input
+				id="job-label"
+				bind:value={form.label}
+				maxlength={80}
+				placeholder={job.source.name}
+				aria-invalid={!!fieldError('label')}
+			/>
+		</Field>
 		<Field
 			id="job-schedule"
 			label={t('backups.edit.schedule')}

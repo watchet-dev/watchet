@@ -41,6 +41,30 @@ func (s *Service) rollup(ctx context.Context, tx *db.Tx, start time.Time) error 
 			}
 		}
 	}
+	return s.backfill(ctx, tx, start)
+}
+
+// backfill fills histograms of hours rolled up before migration 0011 (S2-UP-7) until a run finds no more to do.
+func (s *Service) backfill(ctx context.Context, tx *db.Tx, start time.Time) error {
+	s.backfillMu.Lock()
+	defer s.backfillMu.Unlock()
+	if s.backfillDone {
+		return nil
+	}
+	cfg, err := settings.Get(ctx, tx)
+	if err != nil {
+		return err
+	}
+	next, n, err := backfillHists(ctx, tx, start.AddDate(0, 0, -cfg.RetentionChecksD).Unix(), s.backfillAt)
+	if err != nil {
+		return err
+	}
+	// The cursor moves only after the transaction commits; a rolled-back run repeats its batch.
+	tx.AfterCommit(func() {
+		s.backfillMu.Lock()
+		s.backfillAt, s.backfillDone = next, n < backfillBatch
+		s.backfillMu.Unlock()
+	})
 	return nil
 }
 

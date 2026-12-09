@@ -111,7 +111,8 @@ CREATE TABLE backup_jobs (
     missed_since_ms        INTEGER,
     missed_checked_ms      INTEGER NOT NULL DEFAULT 0,
     created                INTEGER NOT NULL,
-    updated                INTEGER NOT NULL,
+    updated                INTEGER NOT NULL, label TEXT
+    CHECK (label IS NULL OR (length(label) BETWEEN 1 AND 80 AND label = trim(label))),
     CHECK ((retention_pending IS NULL) = (retention_effective_ms IS NULL)),
     CHECK (enabled = 0 OR enabled_ms IS NOT NULL)
 ) STRICT;
@@ -620,7 +621,7 @@ CREATE TABLE site_checks_1h (
     max_ms    INTEGER NOT NULL CHECK (max_ms >= 0),
     down_s    INTEGER NOT NULL CHECK (down_s BETWEEN 0 AND 3600),
     paused_s  INTEGER NOT NULL CHECK (paused_s BETWEEN 0 AND 3600),
-    unknown_s INTEGER NOT NULL CHECK (unknown_s BETWEEN 0 AND 3600),
+    unknown_s INTEGER NOT NULL CHECK (unknown_s BETWEEN 0 AND 3600), hist BLOB,
     PRIMARY KEY (site_id, ts),
     CHECK (down_s + paused_s + unknown_s <= 3600)
 ) STRICT, WITHOUT ROWID;

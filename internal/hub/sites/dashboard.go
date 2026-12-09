@@ -12,6 +12,7 @@ type summaryRow struct {
 	Name      string   `json:"name"`
 	Status    string   `json:"status"`
 	Uptime24H *float64 `json:"uptime_24h"`
+	AvgMS24H  *int64   `json:"avg_ms_24h"`
 }
 
 type siteSummary struct {
@@ -37,7 +38,7 @@ func (s *Service) SiteSummary(ctx context.Context, ws string) (any, error) {
 	}
 	slices.SortFunc(items, func(a, b Site) int { return compareSite(a, b, true) })
 	visible := items[:min(len(items), 100)]
-	percentages, err := s.uptime24(ctx, q, ws, visible)
+	totals, err := s.uptime24(ctx, q, ws, visible)
 	if err != nil {
 		return nil, err
 	}
@@ -46,7 +47,10 @@ func (s *Service) SiteSummary(ctx context.Context, ws string) (any, error) {
 		Paused: counts[paused], Unknown: counts[unknown], Rows: make([]summaryRow, 0, len(visible)),
 	}
 	for _, item := range visible {
-		out.Rows = append(out.Rows, summaryRow{ID: item.ID, Name: item.Name, Status: item.Status, Uptime24H: percentages[item.ID]})
+		day := totals[item.ID]
+		out.Rows = append(out.Rows, summaryRow{
+			ID: item.ID, Name: item.Name, Status: item.Status, Uptime24H: day.pct(), AvgMS24H: day.avg(),
+		})
 	}
 	return out, nil
 }

@@ -36,7 +36,7 @@ type Source struct {
 type Job struct {
 	ID, SourceID, Schedule, Retention, LastStatus                                           string
 	Enabled                                                                                 bool
-	RetentionPending                                                                        *string
+	RetentionPending, Label                                                                 *string
 	EnabledMS, RetentionEffectiveMS, LastRunMS, LastSuccessMS, LastSizeBytes, MissedSinceMS *int64
 	ScheduleFromMS, MissedCheckedMS, Created, Updated                                       int64
 	TimeoutS                                                                                int
@@ -122,12 +122,12 @@ func ReadJob(ctx context.Context, q db.Querier, workspaceID, jobID string) (Job,
 	err := q.QueryRowContext(ctx, `
 SELECT j.id, j.source_id, j.schedule, j.retention, j.last_status, j.enabled, j.retention_pending,
        j.enabled_ms, j.retention_effective_ms, j.last_run_ms, j.last_success_ms, j.last_size_bytes, j.missed_since_ms,
-       j.schedule_from_ms, j.missed_checked_ms, j.created, j.updated, j.timeout_s
+       j.schedule_from_ms, j.missed_checked_ms, j.created, j.updated, j.timeout_s, j.label
 FROM backup_jobs j JOIN backup_sources s ON s.id = j.source_id JOIN servers v ON v.id = s.server_id
 WHERE v.workspace_id = ? AND j.id = ?`, workspaceID, jobID).Scan(
 		&j.ID, &j.SourceID, &j.Schedule, &j.Retention, &j.LastStatus, &j.Enabled, &j.RetentionPending,
 		&j.EnabledMS, &j.RetentionEffectiveMS, &j.LastRunMS, &j.LastSuccessMS, &j.LastSizeBytes, &j.MissedSinceMS,
-		&j.ScheduleFromMS, &j.MissedCheckedMS, &j.Created, &j.Updated, &j.TimeoutS)
+		&j.ScheduleFromMS, &j.MissedCheckedMS, &j.Created, &j.Updated, &j.TimeoutS, &j.Label)
 	return j, storeError(err)
 }
 

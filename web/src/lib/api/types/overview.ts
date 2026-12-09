@@ -29,7 +29,13 @@ export type SitesTile = {
 	unknown: number;
 	paused: number;
 	/** First 100 sites, worst status first. */
-	rows: { id: string; name: string; status: SiteStatus; uptime_24h: number | null }[];
+	rows: {
+		id: string;
+		name: string;
+		status: SiteStatus;
+		uptime_24h: number | null;
+		avg_ms_24h: number | null;
+	}[];
 };
 
 /** Counts of enabled certificate targets by state. */

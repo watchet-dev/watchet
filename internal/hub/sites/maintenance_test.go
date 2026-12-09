@@ -2,6 +2,7 @@ package sites
 
 import (
 	"context"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -39,7 +40,7 @@ func TestS2_MNT_1_RollupMatchesLiveAndReruns(t *testing.T) {
 			t.Fatal(err)
 		}
 		rows, err := readHours(ctx, d.Reader(), "one", "site", start.Unix(), start.Unix()+hourS)
-		if err != nil || len(rows) != 1 || rows[0] != want || want.Checks != 1 {
+		if err != nil || len(rows) != 1 || !reflect.DeepEqual(rows[0], want) || want.Checks != 1 {
 			t.Fatalf("rollup = %+v, want %+v, error %v", rows, want, err)
 		}
 	}
@@ -49,7 +50,7 @@ func TestS2_MNT_1_RollupMatchesLiveAndReruns(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows, err := readHours(ctx, d.Reader(), "one", "site", start.Unix(), start.Unix()+hourS)
-	if err != nil || len(rows) != 1 || rows[0] != want {
+	if err != nil || len(rows) != 1 || !reflect.DeepEqual(rows[0], want) {
 		t.Fatalf("late observation changed rollup: %+v, %v", rows, err)
 	}
 }

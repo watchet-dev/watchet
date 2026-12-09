@@ -33,6 +33,7 @@ type JobView struct {
 	ServerID             string        `json:"server_id"`
 	ServerName           string        `json:"server_name"`
 	TimeZone             string        `json:"time_zone"`
+	Label                *string       `json:"label"`
 	Source               SourceDetails `json:"source"`
 	Enabled              bool          `json:"enabled"`
 	Schedule             string        `json:"schedule"`
