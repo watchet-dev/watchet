@@ -92,6 +92,8 @@ func (o Options) configureDatabase(ctx context.Context, server databaseServer, s
 			return nil, 3
 		}
 		password, dbUser = existingPassword, opts.existing
+		// The grant SQL printManual left behind holds the password and is no longer needed.
+		_ = os.Remove(filepath.Join(o.secretDir(), server.key()+".sql"))
 	}
 	passwordPath := ""
 	if password != "" {

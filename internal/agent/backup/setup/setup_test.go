@@ -589,10 +589,9 @@ func TestS5_SET_4_ManualPlanPrintsReadyCommandsAndKeepsPassword(t *testing.T) {
 	}
 	text := out.String()
 	for _, want := range []string{
-		"1. Create the backup user",
-		"sudo docker exec -it shop-db sh -c 'mysql -uroot -p",
-		"2. Finish the setup",
-		"--password-file " + filepath.Join(etc, "secrets", "docker-shop-db.pw"),
+		"\n# 2. Copy the prepared SQL into the container\nsudo docker cp " + filepath.Join(etc, "secrets", "docker-shop-db.sql") + " shop-db:/tmp/watchet-grant.sql\n",
+		"\nsudo docker exec -it shop-db sh -c 'mysql -uroot -p < /tmp/watchet-grant.sql && rm /tmp/watchet-grant.sql'\n",
+		"\n# 4. Finish the setup\nsudo watchet-agent backup setup --existing-user watchet_backup --password-file " + filepath.Join(etc, "secrets", "docker-shop-db.pw") + "\n",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("output lacks %q:\n%s", want, text)
