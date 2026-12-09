@@ -97,6 +97,7 @@ type Hour struct {
 	Checks, Fails            int
 	AvgMS, P95MS, MaxMS      int64
 	DownS, PausedS, UnknownS int64
+	Hist                     []byte
 }
 
 func insertSite(ctx context.Context, tx *db.Tx, ws string, s Site) error {
@@ -193,9 +194,9 @@ func insertCheck(ctx context.Context, tx *db.Tx, ws, id string, row Check) error
 
 func putHour(ctx context.Context, tx *db.Tx, ws, id string, row Hour) error {
 	return affected(tx.ExecContext(ctx, `INSERT OR REPLACE INTO site_checks_1h
- (site_id,ts,checks,fails,avg_ms,p95_ms,max_ms,down_s,paused_s,unknown_s)
- SELECT id,?,?,?,?,?,?,?,?,? FROM sites WHERE workspace_id=? AND id=?`,
-		row.TS, row.Checks, row.Fails, row.AvgMS, row.P95MS, row.MaxMS, row.DownS, row.PausedS, row.UnknownS, ws, id))
+ (site_id,ts,checks,fails,avg_ms,p95_ms,max_ms,down_s,paused_s,unknown_s,hist)
+ SELECT id,?,?,?,?,?,?,?,?,?,? FROM sites WHERE workspace_id=? AND id=?`,
+		row.TS, row.Checks, row.Fails, row.AvgMS, row.P95MS, row.MaxMS, row.DownS, row.PausedS, row.UnknownS, row.Hist, ws, id))
 }
 
 const checkSelect = `SELECT c.ts_ms,c.trigger,c.interval_s,c.ok,c.status_code,c.latency_ms,c.error
@@ -221,11 +222,11 @@ func readStatuses(ctx context.Context, q db.Querier, ws, id string, from, to int
 }
 
 func readHours(ctx context.Context, q db.Querier, ws, id string, from, to int64) ([]Hour, error) {
-	return collect(ctx, q, `SELECT h.ts,h.checks,h.fails,h.avg_ms,h.p95_ms,h.max_ms,h.down_s,h.paused_s,h.unknown_s
+	return collect(ctx, q, `SELECT h.ts,h.checks,h.fails,h.avg_ms,h.p95_ms,h.max_ms,h.down_s,h.paused_s,h.unknown_s,h.hist
  FROM site_checks_1h h JOIN sites s ON s.id=h.site_id
  WHERE s.workspace_id=? AND h.site_id=? AND h.ts>=? AND h.ts<? ORDER BY h.ts`,
 		func(row scanner) (h Hour, err error) {
-			err = row.Scan(&h.TS, &h.Checks, &h.Fails, &h.AvgMS, &h.P95MS, &h.MaxMS, &h.DownS, &h.PausedS, &h.UnknownS)
+			err = row.Scan(&h.TS, &h.Checks, &h.Fails, &h.AvgMS, &h.P95MS, &h.MaxMS, &h.DownS, &h.PausedS, &h.UnknownS, &h.Hist)
 			return h, err
 		}, ws, id, from, to)
 }

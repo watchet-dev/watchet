@@ -78,8 +78,19 @@ export type UptimeDay = {
 	avg_ms: number | null;
 	partial: boolean;
 };
+/** Latency of one window's scheduled checks; percentiles null when no hour has a histogram yet. */
+export type WindowLatency = {
+	avg_ms: number;
+	p50_ms: number | null;
+	p95_ms: number | null;
+	p99_ms: number | null;
+	/** Share of the window's checks behind the percentiles, 0–1. */
+	coverage: number;
+};
+export type UptimeWindow = 'h24' | 'd7' | 'd30' | 'd90';
 export type Uptime = {
-	uptime_pct: { h24: number | null; d7: number | null; d30: number | null; d90: number | null };
+	uptime_pct: Record<UptimeWindow, number | null>;
+	latency: Record<UptimeWindow, WindowLatency | null>;
 	days: UptimeDay[];
 };
 

@@ -45,11 +45,11 @@ func storedHours(ctx context.Context, q db.Querier, ws string, ids []string, sta
 	if err != nil {
 		return nil, err
 	}
-	return collect(ctx, q, `SELECT h.site_id,h.ts,h.checks,h.fails,h.avg_ms,h.p95_ms,h.max_ms,h.down_s,h.paused_s,h.unknown_s
+	return collect(ctx, q, `SELECT h.site_id,h.ts,h.checks,h.fails,h.avg_ms,h.p95_ms,h.max_ms,h.down_s,h.paused_s,h.unknown_s,h.hist
  FROM site_checks_1h h JOIN sites s ON s.id=h.site_id
  WHERE s.workspace_id=? AND h.site_id IN (SELECT value FROM json_each(?))
  AND h.ts>=? AND h.ts<=? ORDER BY h.site_id,h.ts`, func(row scanner) (r storedHour, err error) {
-		err = row.Scan(&r.id, &r.TS, &r.Checks, &r.Fails, &r.AvgMS, &r.P95MS, &r.MaxMS, &r.DownS, &r.PausedS, &r.UnknownS)
+		err = row.Scan(&r.id, &r.TS, &r.Checks, &r.Fails, &r.AvgMS, &r.P95MS, &r.MaxMS, &r.DownS, &r.PausedS, &r.UnknownS, &r.Hist)
 		return r, err
 	}, ws, string(encoded), start.Unix(), now.Unix())
 }

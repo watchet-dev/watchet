@@ -62,6 +62,7 @@ export default {
 	'overview.sites.all': 'Все {n} доступны',
 	'overview.sites.mixed': 'С проблемами: {down}, доступны: {up}',
 	'overview.site.up': 'доступен',
+	'overview.site.uptime_hint': 'Доступность и среднее время ответа за 24 часа',
 	'overview.site.down': 'недоступен',
 	'overview.site.degraded': 'деградация',
 	'overview.site.paused': 'на паузе',

@@ -1,6 +1,7 @@
 package sites
 
 import (
+	"cmp"
 	"context"
 	"math"
 	"slices"
@@ -76,6 +77,7 @@ func summarizeHour(start, end time.Time, created int64, statuses []StatusRow, ch
 		h.AvgMS = totalMS / int64(h.Checks)
 		h.P95MS = latencies[(95*h.Checks+99)/100-1]
 		h.MaxMS = latencies[h.Checks-1]
+		h.Hist = histOf(latencies)
 	}
 	return h
 }
@@ -161,8 +163,18 @@ func minTime(a, b time.Time) time.Time {
 
 // Uptime contains the four fixed uptime windows and the requested UTC days.
 type Uptime struct {
-	Windows map[string]*float64 `json:"uptime_pct"`
-	Days    []UptimeDay         `json:"days"`
+	Windows map[string]*float64       `json:"uptime_pct"`
+	Latency map[string]*WindowLatency `json:"latency"`
+	Days    []UptimeDay               `json:"days"`
+}
+
+// WindowLatency summarizes the latency of one window's scheduled checks (S2-UP-6).
+type WindowLatency struct {
+	AvgMS    int64   `json:"avg_ms"`
+	P50MS    *int64  `json:"p50_ms"`
+	P95MS    *int64  `json:"p95_ms"`
+	P99MS    *int64  `json:"p99_ms"`
+	Coverage float64 `json:"coverage"`
 }
 
 // UptimeDay summarizes one UTC calendar day.
@@ -194,24 +206,61 @@ func (t uptimeTotals) pct() *float64 {
 	return &value
 }
 
-func hourWindow(hours []Hour, now time.Time, size time.Duration) *float64 {
+func (t uptimeTotals) avg() *int64 {
+	if t.checks == 0 {
+		return nil
+	}
+	avg := t.latency / t.checks
+	return &avg
+}
+
+func windowHours(hours []Hour, now time.Time, size time.Duration) []Hour {
 	from := now.Truncate(time.Hour).Add(time.Hour - size).Unix()
+	i, _ := slices.BinarySearchFunc(hours, from, func(h Hour, ts int64) int { return cmp.Compare(h.TS, ts) })
+	return hours[i:]
+}
+
+func hourWindow(hours []Hour, now time.Time, size time.Duration) uptimeTotals {
 	var total uptimeTotals
-	for _, h := range hours {
-		if h.TS >= from {
-			total.add(h, now)
+	for _, h := range windowHours(hours, now, size) {
+		total.add(h, now)
+	}
+	return total
+}
+
+func windowLatency(hours []Hour, now time.Time, size time.Duration) *WindowLatency {
+	var total uptimeTotals
+	var hist histogram
+	var covered int64
+	for _, h := range windowHours(hours, now, size) {
+		total.add(h, now)
+		if h.Hist != nil && hist.merge(h.Hist) == nil {
+			covered += int64(h.Checks)
 		}
 	}
-	return total.pct()
+	if total.checks == 0 {
+		return nil
+	}
+	return &WindowLatency{
+		AvgMS: *total.avg(), P50MS: hist.quantile(0.5), P95MS: hist.quantile(0.95), P99MS: hist.quantile(0.99),
+		Coverage: math.Round(float64(covered)/float64(total.checks)*100) / 100,
+	}
+}
+
+var uptimeWindows = map[string]time.Duration{
+	"h24": 24 * time.Hour, "d7": 7 * 24 * time.Hour, "d30": 30 * 24 * time.Hour, "d90": 90 * 24 * time.Hour,
 }
 
 func summarizeUptime(hours []Hour, now time.Time, count int) Uptime {
-	out := Uptime{Windows: map[string]*float64{
-		"h24": hourWindow(hours, now, 24*time.Hour),
-		"d7":  hourWindow(hours, now, 7*24*time.Hour),
-		"d30": hourWindow(hours, now, 30*24*time.Hour),
-		"d90": hourWindow(hours, now, 90*24*time.Hour),
-	}, Days: make([]UptimeDay, 0, count)}
+	out := Uptime{
+		Windows: make(map[string]*float64, len(uptimeWindows)),
+		Latency: make(map[string]*WindowLatency, len(uptimeWindows)),
+		Days:    make([]UptimeDay, 0, count),
+	}
+	for key, size := range uptimeWindows {
+		out.Windows[key] = hourWindow(hours, now, size).pct()
+		out.Latency[key] = windowLatency(hours, now, size)
+	}
 	byDay := make(map[int64]uptimeTotals, count)
 	for _, h := range hours {
 		day := time.Unix(h.TS, 0).UTC().Truncate(24 * time.Hour).Unix()
@@ -223,12 +272,10 @@ func summarizeUptime(hours []Hour, now time.Time, count int) Uptime {
 	for i := count - 1; i >= 0; i-- {
 		day := today.AddDate(0, 0, -i)
 		t := byDay[day.Unix()]
-		outDay := UptimeDay{Day: day.Format(time.DateOnly), Pct: t.pct(), Partial: t.paused != 86400 && t.known*2 < 86400-t.paused}
-		if t.checks > 0 {
-			avg := t.latency / t.checks
-			outDay.AvgMS = &avg
-		}
-		out.Days = append(out.Days, outDay)
+		out.Days = append(out.Days, UptimeDay{
+			Day: day.Format(time.DateOnly), Pct: t.pct(), AvgMS: t.avg(),
+			Partial: t.paused != 86400 && t.known*2 < 86400-t.paused,
+		})
 	}
 	return out
 }

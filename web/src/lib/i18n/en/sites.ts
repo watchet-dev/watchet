@@ -160,6 +160,18 @@ export default {
 	'sites.uptime.partial': 'Partial: less than half of the day was checked',
 	'sites.uptime.days_ago': '{n} days ago',
 	'sites.uptime.today': 'Today',
+	'sites.uptime.avg': 'avg {ms}',
+	'sites.uptime.no_checks': 'No checks yet',
+	'sites.response.title': 'Response time',
+	'sites.response.period': 'Period',
+	'sites.response.avg': 'Average',
+	'sites.response.p50': 'Median',
+	'sites.response.h24': '24 hours',
+	'sites.response.d7': '7 days',
+	'sites.response.d30': '30 days',
+	'sites.response.d90': '90 days',
+	'sites.response.partial_hint':
+		'Percentiles cover only part of the period: older hours were recorded before they were collected.',
 
 	'sites.chart.title': 'Response time',
 	'sites.chart.response': 'Response',

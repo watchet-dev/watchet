@@ -51,6 +51,11 @@ type Service struct {
 	confirm       confirmation
 	metrics       metrics
 	frozen        bool
+	backfillMu    sync.Mutex
+	backfillAt    histCursor
+	backfillDone  bool
+	uptimeMu      sync.Mutex
+	uptimeCache   map[uptimeKey]cachedUptime
 	scopesMu      sync.RWMutex
 	scopes        map[schedule.Key]checkScope
 	lastScheduled time.Time
