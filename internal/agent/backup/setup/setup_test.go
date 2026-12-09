@@ -601,3 +601,31 @@ func TestS5_SET_4_ManualPlanPrintsReadyCommandsAndKeepsPassword(t *testing.T) {
 		t.Errorf("output prints the password or a placeholder:\n%s", text)
 	}
 }
+
+type deniedDocker struct{ versionDocker }
+
+func (deniedDocker) Exec(context.Context, string, []string, []string, io.Reader, io.Writer, io.Writer) (int, error) {
+	return 1, nil
+}
+
+func TestS5_SET_4_FinishingManualSetupRemovesGrantSQL(t *testing.T) {
+	etc := t.TempDir()
+	o := Options{Options: backup.Options{Etc: etc}, Etc: etc, TestMode: true, Out: io.Discard, Docker: deniedDocker{}}
+	server := databaseServer{Kind: "mysql", Container: "shop-db", Env: map[string]string{}}
+	sqlPath := filepath.Join(etc, "secrets", "docker-shop-db.sql")
+	o.printManual(server, grantPlan{SQL: mysqlGrant(false, false, false, "<password>"), Password: "<password>", Manual: true}, false)
+	if _, err := os.Stat(sqlPath); err != nil {
+		t.Fatalf("manual plan did not save the grant SQL: %v", err)
+	}
+	opts := flags{existing: backupUser}
+	sources := []backup.Source{{Name: "shop", Database: "shop"}}
+	for range 2 {
+		done, code := o.configureDatabase(t.Context(), server, sources, opts, "fixture-password-value")
+		if code != 0 || len(done) != 1 || done[0].User != backupUser {
+			t.Fatalf("finish exit %d, sources %v", code, done)
+		}
+	}
+	if _, err := os.Stat(sqlPath); !os.IsNotExist(err) {
+		t.Fatalf("grant SQL with the password stayed on disk: %v", err)
+	}
+}
