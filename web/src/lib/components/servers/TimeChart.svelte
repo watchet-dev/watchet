@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { formatStamp } from '#lib/utils/time.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	// TimeChart: uPlot loaded on demand, shared cursor across the page's charts, tooltip and a
-	// toggling legend for 2+ series (docs/design/app.md "Charts (uPlot)").
+	// TimeChart: uPlot loaded on demand, a toggling legend for 2+ series (docs/design/app.md
+	// "Charts (uPlot)"). The values under the cursor show in the row below the plot, never over it.
 	import 'uplot/dist/uPlot.min.css';
 	import type uPlot from 'uplot';
 	import { t } from '#lib/i18n/index.svelte.js';
@@ -21,11 +21,7 @@
 
 	let host = $state<HTMLDivElement>();
 	let width = $state(0);
-	let tip = $state<{
-		x: number;
-		time: number;
-		rows: { label: string; color: string; v: string }[];
-	}>();
+	let tip = $state<{ time: number; values: string[] }>();
 	let hidden = $state<Record<number, boolean>>({});
 	let plot: uPlot | null = null;
 
@@ -41,18 +37,7 @@
 			tip = undefined;
 			return;
 		}
-		tip = {
-			x: u.cursor.left,
-			time: ts[i],
-			rows: series
-				.map((s, k) => ({ s, k }))
-				.filter(({ s, k }) => s.bandOf == null && !hidden[k])
-				.map(({ s }) => ({
-					label: s.label,
-					color: s.color,
-					v: fmtAt(s.values[i])
-				}))
-		};
+		tip = { time: ts[i], values: series.map((s) => fmtAt(s.values[i])) };
 	}
 
 	// (Re)build when the series set changes; plain data updates go through setData.
@@ -111,24 +96,9 @@
 		</div>
 	{:else}
 		<div bind:this={host} onmouseleave={() => (tip = undefined)} role="presentation"></div>
-		{#if tip}
-			<div
-				class="pointer-events-none absolute top-2 z-10 min-w-36 rounded-md border border-border-default bg-surface-raised px-3 py-2 text-xs shadow-lg"
-				style:left="{Math.min(tip.x + 64, width - 160)}px"
-			>
-				<div class="mb-1 text-text-tertiary">{formatStamp(tip.time)}</div>
-				{#each tip.rows as r (r.label)}
-					<div class="flex items-center gap-2">
-						<span class="size-2 rounded-[2px]" style:background={r.color}></span>
-						<span class="flex-1 text-text-secondary">{r.label}</span>
-						<span class="tabular-nums">{r.v}</span>
-					</div>
-				{/each}
-			</div>
-		{/if}
 	{/if}
-	{#if legend.length > 1}
-		<div class="mt-2 flex flex-wrap gap-4 text-xs">
+	<div class="mt-2 flex min-h-6 flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+		{#if legend.length > 1}
 			{#each series as s, k (s.label)}
 				{#if s.bandOf == null}
 					<Button
@@ -139,9 +109,21 @@
 						onclick={() => handleToggle(k)}
 					>
 						<span class="size-2 rounded-[2px]" style:background={s.color}></span>{s.label}
+						{#if tip && !hidden[k]}<span class="text-text-primary tabular-nums">
+								{tip.values[k]}
+							</span>{/if}
 					</Button>
 				{/if}
 			{/each}
-		</div>
-	{/if}
+		{:else if tip && legend.length === 1}
+			<span class="flex items-center gap-2 px-2">
+				<span class="size-2 rounded-[2px]" style:background={legend[0].color}></span>
+				<span class="text-text-secondary">{legend[0].label}</span>
+				<span class="text-text-primary tabular-nums">{tip.values[series.indexOf(legend[0])]}</span>
+			</span>
+		{/if}
+		{#if tip}<span class="ml-auto text-text-tertiary tabular-nums">
+				{formatStamp(tip.time)}
+			</span>{/if}
+	</div>
 </div>
