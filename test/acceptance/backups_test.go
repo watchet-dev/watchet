@@ -385,8 +385,6 @@ func TestS5_A6_S5_6_WorkspaceBudgetIsolation(t *testing.T) {
 	f := newBackupAcceptance(t)
 	other := createWorkspace(f.h, f.admin, "backup-isolation")
 	base := api + "/w/" + other.Slug
-	f.h.Do(f.admin, "POST", base+"/members/self", map[string]string{"role": "developer"},
-		"X-Watchet-Confirm", f.h.Confirm(f.admin, hubtest.Password, "member.self", other.ID)).Want(t, 200, "")
 	otherHub := f.alertHub
 	otherHub.base = base
 	peer := addBackupAgent(t, otherHub, false)

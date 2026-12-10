@@ -12,6 +12,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/alerting"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
+	"github.com/watchet-dev/watchet/internal/hub/workspaces"
 )
 
 const root = "/api/watchet"
@@ -24,12 +25,14 @@ type Routes struct {
 	Clock  clock.Clock
 }
 
+var alertsManage = access.Permitted(workspaces.PermAlertsManage)
+
 // Register adds the actions and mounts the routes.
 func (a *Routes) Register(r *httpx.Router) error {
 	for _, action := range []access.Action{
 		{Name: "rule.list", Policy: access.Member, Workspace: true},
 		{Name: "incident.list", Policy: access.Member, Workspace: true},
-		{Name: "rule.manage", Policy: access.Developer, Workspace: true, Write: true},
+		{Name: "rule.manage", Policy: alertsManage, Workspace: true, Write: true},
 		{Name: "incident.ack", Policy: access.Developer, Workspace: true, Write: true},
 		{Name: "hub_alerts.read", Policy: access.Admin},
 		{Name: "hub_alerts.manage", Policy: access.Admin, Write: true},
@@ -40,10 +43,10 @@ func (a *Routes) Register(r *httpx.Router) error {
 	}
 	ws := r.Workspace(root + "/w/{ws}")
 	ws.Handle("GET /alert-rules", access.Member, a.listRules)
-	ws.Handle("POST /alert-rules", access.Developer, a.createRule)
+	ws.Handle("POST /alert-rules", alertsManage, a.createRule)
 	ws.Handle("GET /alert-rules/{id}", access.Member, a.getRule)
-	ws.Handle("PATCH /alert-rules/{id}", access.Developer, a.patchRule)
-	ws.Handle("DELETE /alert-rules/{id}", access.Developer, a.deleteRule)
+	ws.Handle("PATCH /alert-rules/{id}", alertsManage, a.patchRule)
+	ws.Handle("DELETE /alert-rules/{id}", alertsManage, a.deleteRule)
 	ws.Handle("GET /incidents", access.Member, a.listIncidents)
 	ws.Handle("GET /incidents/{id}", access.Member, a.getIncident)
 	ws.Handle("POST /incidents/{id}/ack", access.Developer, a.ackIncident)

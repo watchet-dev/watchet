@@ -38,6 +38,7 @@ CREATE INDEX sessions_user_active ON sessions (user_id) WHERE revoked_ms IS NULL
 CREATE INDEX sites_workspace ON sites (workspace_id, name, id);
 CREATE UNIQUE INDEX ssl_target_sites_site ON ssl_target_sites (site_id);
 CREATE UNIQUE INDEX ssl_targets_key ON ssl_targets (workspace_id, host, port);
+CREATE UNIQUE INDEX workspace_members_one_owner ON workspace_members (workspace_id) WHERE role = 'owner';
 CREATE INDEX workspace_members_user ON workspace_members (user_id);
 CREATE TABLE agent_commands (
     id               TEXT PRIMARY KEY CHECK (length(id) = 26),
@@ -388,9 +389,11 @@ CREATE TABLE incidents (
 ) STRICT;
 CREATE TABLE invites (
     id           TEXT PRIMARY KEY,
+    kind         TEXT NOT NULL CHECK (kind IN ('workspace', 'new_workspace', 'ownership', 'hub_admin_legacy')),
     workspace_id TEXT REFERENCES workspaces (id),
     email        TEXT NOT NULL CHECK (email = lower(trim(email)) AND length(email) BETWEEN 3 AND 254),
-    role         TEXT NOT NULL CHECK (role IN ('admin', 'developer', 'observer')),
+    role         TEXT NOT NULL CHECK (role IN ('owner', 'developer', 'observer', 'admin')),
+    permissions  TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(permissions) AND json_type(permissions) = 'array'),
     token_hash   BLOB NOT NULL UNIQUE CHECK (length(token_hash) = 32),
     created_by   TEXT NOT NULL REFERENCES users (id),
     created_ms   INTEGER NOT NULL,
@@ -398,7 +401,12 @@ CREATE TABLE invites (
     accepted_ms  INTEGER,
     accepted_by  TEXT REFERENCES users (id),
     revoked_ms   INTEGER,
-    CHECK ((workspace_id IS NULL) = (role = 'admin')),
+    CHECK (CASE kind
+        WHEN 'workspace' THEN workspace_id IS NOT NULL AND role IN ('developer', 'observer')
+        WHEN 'new_workspace' THEN role = 'owner' AND (workspace_id IS NULL OR accepted_ms IS NOT NULL)
+        WHEN 'ownership' THEN workspace_id IS NOT NULL AND role = 'owner'
+        ELSE workspace_id IS NULL AND role = 'admin' AND (revoked_ms IS NOT NULL OR accepted_ms IS NOT NULL) END),
+    CHECK (role = 'developer' OR permissions = '[]'),
     CHECK ((accepted_ms IS NULL) = (accepted_by IS NULL)),
     CHECK (accepted_ms IS NULL OR revoked_ms IS NULL)
 ) STRICT;
@@ -723,10 +731,12 @@ CREATE TABLE users (
 CREATE TABLE workspace_members (
     workspace_id TEXT NOT NULL REFERENCES workspaces (id),
     user_id      TEXT NOT NULL REFERENCES users (id),
-    role         TEXT NOT NULL CHECK (role IN ('developer', 'observer')),
+    role         TEXT NOT NULL CHECK (role IN ('owner', 'developer', 'observer')),
+    permissions  TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(permissions) AND json_type(permissions) = 'array'),
     created      INTEGER NOT NULL,
     updated      INTEGER NOT NULL,
-    PRIMARY KEY (workspace_id, user_id)
+    PRIMARY KEY (workspace_id, user_id),
+    CHECK (role = 'developer' OR permissions = '[]')
 ) STRICT, WITHOUT ROWID;
 CREATE TABLE workspaces (
     id       TEXT PRIMARY KEY,

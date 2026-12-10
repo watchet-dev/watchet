@@ -246,6 +246,12 @@ func TestS0_A4_AdminBoundary(t *testing.T) {
 	stopWatching := watchSockets(t, h.PID())
 	w := createWorkspace(h, admin, "admin-boundary")
 	dev := inviteDeveloper(h, admin, w)
+	// The creating admin owns the workspace; hand it to the developer, who then removes the admin.
+	devID, adminID := userID(h, dev), userID(h, admin)
+	h.Do(admin, "POST", api+"/w/"+w.Slug+"/owner", map[string]string{"user_id": devID}, "X-Watchet-Confirm",
+		h.Confirm(admin, hubtest.Password, "owner.transfer", w.ID+":"+devID)).Want(t, 200, "")
+	h.Do(dev, "DELETE", api+"/w/"+w.Slug+"/members/"+adminID, nil, "X-Watchet-Confirm",
+		h.Confirm(dev, hubtest.Password, "member.remove", w.ID+":"+adminID)).Want(t, 204, "")
 	// Inject a future-stage audit action through the store to make filtering observable.
 	privateAudit(t, h, w, userID(h, dev))
 	path := api + "/w/" + w.Slug

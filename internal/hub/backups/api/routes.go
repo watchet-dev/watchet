@@ -14,6 +14,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/ratelimit"
+	"github.com/watchet-dev/watchet/internal/hub/workspaces"
 )
 
 const (
@@ -33,9 +34,9 @@ type Routes struct {
 func (a *Routes) Register(r *httpx.Router, c clock.Clock) error {
 	for _, rule := range []access.Action{
 		{Name: "backups.list", Policy: access.Member, Workspace: true},
-		{Name: manageAction, Policy: access.Developer, Workspace: true, Write: true},
-		{Name: cleanupAction, Policy: access.Developer, Workspace: true, Write: true, Confirm: true},
-		{Name: readAction, Policy: access.Developer, Workspace: true, Write: true, Confirm: true},
+		{Name: manageAction, Policy: access.Permitted(workspaces.PermBackupsManage), Workspace: true, Write: true},
+		{Name: cleanupAction, Policy: access.Permitted(workspaces.PermBackupsManage), Workspace: true, Write: true, Confirm: true},
+		{Name: readAction, Policy: access.Permitted(workspaces.PermBackupsRestore), Workspace: true, Write: true, Confirm: true},
 	} {
 		if err := a.Access.RegisterAction(rule); err != nil {
 			return err
@@ -51,15 +52,15 @@ func (a *Routes) Register(r *httpx.Router, c clock.Clock) error {
 	ws.Handle("GET /sources", access.Member, a.sources)
 	ws.Handle("GET /jobs", access.Member, a.jobs)
 	ws.Handle("GET /jobs/{id}", access.Member, a.job)
-	ws.Handle("PATCH /jobs/{id}", access.Developer, a.patchJob)
-	ws.Handle("POST /jobs/{id}/cancel-pending", access.Developer, a.cancelPending)
+	ws.Handle("PATCH /jobs/{id}", access.Permitted(workspaces.PermBackupsManage), a.patchJob)
+	ws.Handle("POST /jobs/{id}/cancel-pending", access.Permitted(workspaces.PermBackupsManage), a.cancelPending)
 	ws.Handle("GET /jobs/{id}/runs", access.Member, a.runs)
 	ws.Handle("GET /jobs/{id}/snapshots", access.Member, a.jobSnapshots)
-	ws.Handle("POST /jobs/{id}/run", access.Developer, a.run)
+	ws.Handle("POST /jobs/{id}/run", access.Permitted(workspaces.PermBackupsManage), a.run)
 	ws.Handle("GET /repos", access.Member, a.repos)
-	ws.Handle("POST /repos/{id}/maintain", access.Developer, a.maintain)
-	ws.Handle("POST /repos/{id}/allow-large-cleanup", access.Developer, a.cleanup, httpx.Confirm(cleanupAction))
-	ws.Handle("POST /repos/{id}/read-token", access.Developer, a.readToken, httpx.Confirm(readAction))
+	ws.Handle("POST /repos/{id}/maintain", access.Permitted(workspaces.PermBackupsManage), a.maintain)
+	ws.Handle("POST /repos/{id}/allow-large-cleanup", access.Permitted(workspaces.PermBackupsManage), a.cleanup, httpx.Confirm(cleanupAction))
+	ws.Handle("POST /repos/{id}/read-token", access.Permitted(workspaces.PermBackupsRestore), a.readToken, httpx.Confirm(readAction))
 	ws.Handle("GET /repos/{id}/snapshots", access.Member, a.repoSnapshots)
 	ws.Handle("GET /storage", access.Member, a.workspaceStorage)
 	r.Handle("GET /api/watchet/hub/backups/storage", access.Admin, a.hubStorage)

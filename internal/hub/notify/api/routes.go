@@ -13,6 +13,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/notify"
 	"github.com/watchet-dev/watchet/internal/hub/quota"
 	"github.com/watchet-dev/watchet/internal/hub/secrets"
+	"github.com/watchet-dev/watchet/internal/hub/workspaces"
 )
 
 const (
@@ -33,13 +34,15 @@ type Routes struct {
 	Clock  clock.Clock
 }
 
+var alertsManage = access.Permitted(workspaces.PermAlertsManage)
+
 // Register adds the actions and mounts the routes.
 func (a *Routes) Register(r *httpx.Router) error {
 	for _, action := range []access.Action{
 		{Name: "channel.list", Policy: access.Member, Workspace: true},
 		{Name: "notification.list", Policy: access.Member, Workspace: true},
-		{Name: "channel.manage", Policy: access.Developer, Workspace: true, Write: true},
-		{Name: "channel.test", Policy: access.Developer, Workspace: true, Write: true},
+		{Name: "channel.manage", Policy: alertsManage, Workspace: true, Write: true},
+		{Name: "channel.test", Policy: alertsManage, Workspace: true, Write: true},
 	} {
 		if err := a.Access.RegisterAction(action); err != nil {
 			return err
@@ -47,11 +50,11 @@ func (a *Routes) Register(r *httpx.Router) error {
 	}
 	ws := r.Workspace(root + "/w/{ws}")
 	ws.Handle("GET /channels", access.Member, a.listChannels)
-	ws.Handle("POST /channels", access.Developer, a.createChannel)
+	ws.Handle("POST /channels", alertsManage, a.createChannel)
 	ws.Handle("GET /channels/{id}", access.Member, a.getChannel)
-	ws.Handle("PATCH /channels/{id}", access.Developer, a.patchChannel)
-	ws.Handle("DELETE /channels/{id}", access.Developer, a.deleteChannel)
-	ws.Handle("POST /channels/{id}/test", access.Developer, a.testChannel)
+	ws.Handle("PATCH /channels/{id}", alertsManage, a.patchChannel)
+	ws.Handle("DELETE /channels/{id}", alertsManage, a.deleteChannel)
+	ws.Handle("POST /channels/{id}/test", alertsManage, a.testChannel)
 	ws.Handle("GET /notifications", access.Member, a.listDeliveries)
 	hub := root + "/hub"
 	r.Handle("GET "+hub+"/channels", access.Admin, a.listChannels)

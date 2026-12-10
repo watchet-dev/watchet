@@ -112,8 +112,6 @@ func startAgentHub(t *testing.T, binary string) agentHub {
 	h.Do(admin, http.MethodPost, hubtest.API+"/workspaces", map[string]string{"name": "Agents", "slug": "agents"}).
 		Want(t, 201, "").Decode(t, &w)
 	base := hubtest.API + "/w/" + w.Slug
-	confirm := h.Confirm(admin, hubtest.Password, "member.self", w.ID)
-	h.Do(admin, http.MethodPost, base+"/members/self", map[string]string{"role": "developer"}, "X-Watchet-Confirm", confirm).Want(t, 200, "")
 	return agentHub{t, h, admin, base}
 }
 

@@ -4,22 +4,50 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 
 	"github.com/watchet-dev/watchet/internal/hub/access"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
+	"github.com/watchet-dev/watchet/internal/hub/users"
 	"github.com/watchet-dev/watchet/internal/hub/workspaces"
 )
 
 type roleBody struct {
 	Role string `json:"role"`
+	// Permissions are the developer's keys; nil keeps the current grants, or gives the defaults to a new developer.
+	Permissions *[]string `json:"permissions"`
 }
 
 func (b roleBody) Validate() httpx.FieldErrors {
-	if b.Role == "developer" || b.Role == "observer" {
-		return nil
+	f := make(httpx.FieldErrors)
+	if b.Role != workspaces.RoleDeveloper && b.Role != workspaces.RoleObserver {
+		f["role"] = httpx.FieldError{Code: "invalid", Message: "expected developer or observer"}
 	}
-	return httpx.FieldErrors{"role": {Code: "invalid", Message: "expected developer or observer"}}
+	if b.Permissions != nil {
+		if _, ok := workspaces.NormalizePermissions(*b.Permissions); !ok {
+			f["permissions"] = httpx.FieldError{Code: "invalid", Message: "unknown permission"}
+		}
+	}
+	return f
+}
+
+func ownerProtected() error {
+	return fault(403, "owner_protected", "the workspace owner cannot be changed or removed")
+}
+
+func escalation() error {
+	return fault(403, "permission_escalation", "you can only grant permissions you hold")
+}
+
+// grantable checks the no-escalation rule (S6-PERM-4): every key the actor lacks keeps its current state.
+func grantable(actor, current, next []string) bool {
+	for _, key := range workspaces.AllPermissions {
+		if !slices.Contains(actor, key) && slices.Contains(current, key) != slices.Contains(next, key) {
+			return false
+		}
+	}
+	return true
 }
 
 func (a *Routes) listMembers(w http.ResponseWriter, r *http.Request) error {
@@ -75,7 +103,7 @@ func (a *Routes) changeMember(action string) httpx.Handler {
 			if action != "member.self" && id == user.ID {
 				return fault(403, "self_action", "cannot change your own membership")
 			}
-			ev, err := applyMemberChange(ctx, tx, action, ws.ID, id, user.ID, body.Role, user.IsAdmin)
+			ev, err := applyMemberChange(ctx, tx, action, ws.ID, id, user, body)
 			if err != nil {
 				return err
 			}
@@ -104,26 +132,34 @@ func (a *Routes) changeMember(action string) httpx.Handler {
 	}
 }
 
-func applyMemberChange(ctx context.Context, tx *db.Tx, action, ws, id, actor, role string, admin bool) (workspaces.MemberEvent, error) {
+func applyMemberChange(ctx context.Context, tx *db.Tx, action, ws, id string, user users.User, b roleBody) (workspaces.MemberEvent, error) {
+	actorID, admin := user.ID, user.IsAdmin
 	previous, err := workspaces.MemberByID(ctx, tx, ws, id)
-	ev := workspaces.MemberEvent{WorkspaceID: ws, UserID: id, ActorID: actor, Role: role, PreviousRole: previous.Role}
+	ev := workspaces.MemberEvent{WorkspaceID: ws, UserID: id, ActorID: actorID, Role: b.Role, PreviousRole: previous.Role}
 	if action == "member.self" {
+		// A hub admin who joins acts with this membership only; the mandatory notice tells the members (S6-ADM-2).
 		ev.Kind = "self_add"
 		if errors.Is(err, db.ErrNotFound) {
-			return ev, workspaces.AddMember(ctx, tx, ws, id, role)
+			return ev, workspaces.AddMember(ctx, tx, ws, id, b.Role)
 		}
 		if err != nil {
 			return ev, err
 		}
-		if previous.Role == role {
+		if previous.Role == workspaces.RoleOwner {
+			return ev, ownerProtected()
+		}
+		if previous.Role == b.Role {
 			return workspaces.MemberEvent{}, nil
 		}
-		return ev, workspaces.SetMemberRole(ctx, tx, ws, id, role)
+		return ev, workspaces.SetMemberRole(ctx, tx, ws, id, b.Role)
 	}
 	if err != nil {
 		return ev, err
 	}
-	if !admin && previous.Role == "developer" && role != "developer" {
+	if previous.Role == workspaces.RoleOwner {
+		return ev, ownerProtected()
+	}
+	if !admin && previous.Role == workspaces.RoleDeveloper && b.Role != workspaces.RoleDeveloper {
 		n, err := workspaces.CountDevelopers(ctx, tx, ws)
 		if err != nil {
 			return ev, err
@@ -136,8 +172,31 @@ func applyMemberChange(ctx context.Context, tx *db.Tx, action, ws, id, actor, ro
 		ev.Kind = "remove"
 		return ev, workspaces.RemoveMember(ctx, tx, ws, id)
 	}
+	self, err := workspaces.MemberByID(ctx, tx, ws, actorID)
+	if err != nil {
+		return ev, err
+	}
+	current := previous.Effective()
+	next := []string{}
+	if b.Role == workspaces.RoleDeveloper {
+		switch {
+		case b.Permissions != nil:
+			next, _ = workspaces.NormalizePermissions(*b.Permissions)
+		case previous.Role == workspaces.RoleDeveloper:
+			next = current
+		default:
+			next = workspaces.DefaultInvitePermissions(self.Effective())
+		}
+	}
+	if b.Role == workspaces.RoleDeveloper && !grantable(self.Effective(), current, next) {
+		return ev, escalation()
+	}
+	if previous.Role == b.Role && slices.Equal(current, next) {
+		return workspaces.MemberEvent{}, nil
+	}
 	ev.Kind = "role_change"
-	return ev, workspaces.SetMemberRole(ctx, tx, ws, id, role)
+	ev.Permissions, ev.PreviousPermissions = next, current
+	return ev, workspaces.SetMemberAccess(ctx, tx, ws, id, b.Role, next)
 }
 
 func memberMeta(ev workspaces.MemberEvent) any {
@@ -152,6 +211,11 @@ func memberMeta(ev workspaces.MemberEvent) any {
 			Role string `json:"role"`
 		}{ev.PreviousRole}
 	default:
-		return changeMeta{ev.PreviousRole, ev.Role}
+		return struct {
+			From            string   `json:"from"`
+			To              string   `json:"to"`
+			FromPermissions []string `json:"from_permissions"`
+			ToPermissions   []string `json:"to_permissions"`
+		}{ev.PreviousRole, ev.Role, ev.PreviousPermissions, ev.Permissions}
 	}
 }

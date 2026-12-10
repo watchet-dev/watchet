@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/watchet-dev/watchet/internal/hub/auth"
@@ -32,10 +33,12 @@ func notFound() *Fault {
 // Identity is the caller state needed for policy evaluation.
 type Identity struct{ SignedIn, Admin bool }
 
-// WorkspaceAccess is the caller's access to the requested workspace.
+// WorkspaceAccess is the caller's access to the requested workspace. Developer is true for the owner too;
+// Permissions holds the caller's effective keys.
 type WorkspaceAccess struct {
-	Found, Member, Developer bool
-	Status                   string
+	Found, Member, Developer, Owner bool
+	Status                          string
+	Permissions                     []string
 }
 
 // Evaluate applies the same browser policy at dispatch and in a transaction.
@@ -47,22 +50,19 @@ func Evaluate(policy Policy, identity Identity, ws WorkspaceAccess, scoped, writ
 		return notFound()
 	}
 	var allowed bool
-	switch policy {
-	case Public, Session:
-		allowed = true
-	case Admin:
-		allowed = identity.Admin
-	case MemberOrAdmin:
-		allowed = ws.Member || identity.Admin
-	case DeveloperOrAdmin:
-		allowed = ws.Developer || identity.Admin
-	case Member, Developer:
+	switch {
+	case policy.permission != "":
 		if !ws.Member {
 			return &Fault{Status: 403, Code: "not_member", Message: "workspace membership required"}
 		}
-		allowed = policy == Member || ws.Developer
+		allowed = slices.Contains(ws.Permissions, policy.permission)
+	default:
+		allowed = allowedByRole(policy, identity, ws)
 	}
 	if !allowed {
+		if !ws.Member && (policy == Member || policy == Developer || policy == Owner) {
+			return &Fault{Status: 403, Code: "not_member", Message: "workspace membership required"}
+		}
 		return &Fault{Status: 403, Code: "forbidden", Message: "access denied"}
 	}
 	if scoped && write {
@@ -74,6 +74,26 @@ func Evaluate(policy Policy, identity Identity, ws WorkspaceAccess, scoped, writ
 		}
 	}
 	return nil
+}
+
+func allowedByRole(policy Policy, identity Identity, ws WorkspaceAccess) bool {
+	switch policy {
+	case Public, Session:
+		return true
+	case Admin:
+		return identity.Admin
+	case MemberOrAdmin:
+		return ws.Member || identity.Admin
+	case DeveloperOrAdmin:
+		return ws.Developer || identity.Admin
+	case Member:
+		return ws.Member
+	case Developer:
+		return ws.Developer
+	case Owner:
+		return ws.Owner
+	}
+	return false
 }
 
 // Service owns the hub's authorization rules and registered authenticators.
@@ -196,7 +216,10 @@ func checkMembership(ctx context.Context, q db.Querier, w workspaces.Workspace, 
 	if errors.Is(err, db.ErrNotFound) {
 		return ws, "", nil
 	}
-	ws.Member, ws.Developer = err == nil, member.Role == "developer"
+	ws.Member = err == nil
+	ws.Owner = ws.Member && member.Role == workspaces.RoleOwner
+	ws.Developer = ws.Owner || ws.Member && member.Role == workspaces.RoleDeveloper
+	ws.Permissions = member.Effective()
 	return ws, member.Role, err
 }
 

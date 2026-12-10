@@ -96,6 +96,7 @@ func TestS0_WS_7_S0_WS_8_hooks(t *testing.T) {
 	}
 	next("first:Hook workspace")
 	next("second:Hook workspace")
+	next("create")
 	workspace := root + "/workspaces/" + ws.ID
 	suspend := func() *apptest.Response {
 		return a.Do("POST", workspace+"/suspend", nil, apptest.Confirm("workspace.suspend", ws.ID))
@@ -111,6 +112,9 @@ func TestS0_WS_7_S0_WS_8_hooks(t *testing.T) {
 		t.Fatal("failed transition audited")
 	}
 	members := root + "/w/" + ws.Slug + "/members/self"
-	want(t, a.Do("POST", members, map[string]string{"role": "developer"}, apptest.Confirm("member.self", ws.ID)), 200, "")
-	next("self_add")
+	// The creating admin owns the workspace, so a self-add is refused and raises no member event.
+	want(t, a.Do("POST", members, map[string]string{"role": "developer"}, apptest.Confirm("member.self", ws.ID)), 403, "owner_protected")
+	if len(fixture.events) != 0 {
+		t.Fatal("refused self-add raised an event")
+	}
 }

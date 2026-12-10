@@ -23,7 +23,7 @@ func TestS1_DB_1_Stage0Upgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	result, err := d.Migrate(ctx, dir, "stage1")
-	if err != nil || result.From != 4 || result.To != 11 || result.Snapshot == "" {
+	if err != nil || result.From != 4 || result.To != 12 || result.Snapshot == "" {
 		t.Fatalf("upgrade = %+v, %v", result, err)
 	}
 	for _, query := range []string{

@@ -95,8 +95,8 @@ func TestS0_MEM_1_S0_MEM_2_S0_MEM_3_S0_MEM_5(t *testing.T) {
 	dev := h.Read(t, "SELECT id FROM users WHERE email = ?", "dev@test.local")[0]["id"].(string)
 	obs := h.Read(t, "SELECT id FROM users WHERE email = ?", "obs@test.local")[0]["id"].(string)
 	want(t, s.Dev.Do("DELETE", path+"/"+dev, nil, apptest.Confirm("member.remove", s.W.ID+":"+dev)), 403, "self_action")
-	want(t, s.Adm.Do("POST", path+"/self", map[string]string{"role": "observer"}, apptest.Confirm("member.self", s.W.ID)), 200, "")
-	want(t, s.Adm.Do("POST", path+"/self", map[string]string{"role": "observer"}, apptest.Confirm("member.self", s.W.ID)), 200, "")
+	want(t, s.Adm.Do("POST", path+"/self", map[string]string{"role": "developer"}, apptest.Confirm("member.self", s.W.ID)), 200, "")
+	want(t, s.Adm.Do("POST", path+"/self", map[string]string{"role": "developer"}, apptest.Confirm("member.self", s.W.ID)), 200, "")
 	if rows := h.Read(t, "SELECT id FROM audit_log WHERE action = 'member.self_add'"); len(rows) != 1 {
 		t.Fatalf("self-add audits = %d", len(rows))
 	}
@@ -184,12 +184,12 @@ func TestS0_AUTH_14_joinLimits(t *testing.T) {
 func TestS0_INV_7_concurrent(t *testing.T) {
 	h := apptest.New(t, apptest.WithAdmin())
 	s := h.Seed()
-	r := s.Adm.Do("POST", root+"/invites", map[string]string{"email": "second@test.local"}, apptest.Confirm("hub_invite.create", "hub"))
+	r := s.Adm.Do("POST", root+"/workspace-invites", map[string]string{"email": "second@test.local"}, apptest.Confirm("workspace_invite.create", "hub"))
 	want(t, r, 201, "")
 	var response struct{ Link string }
 	r.Decode(&response)
 	_, token, _ := strings.Cut(response.Link, "#")
-	body := map[string]string{"token": token, "name": "Second admin", "password": apptest.Password}
+	body := map[string]string{"token": token, "name": "Second owner", "password": apptest.Password, "workspace_name": "Second"}
 	results := make(chan int, 2)
 	start := make(chan struct{})
 	for range 2 {
@@ -201,8 +201,11 @@ func TestS0_INV_7_concurrent(t *testing.T) {
 	if min(a, b) != 201 || max(a, b) != 410 {
 		t.Fatalf("concurrent accepts returned %d and %d", a, b)
 	}
-	if rows := h.Read(t, "SELECT id FROM users WHERE email='second@test.local' AND is_admin=1"); len(rows) != 1 {
-		t.Fatal("new administrator missing")
+	if rows := h.Read(t, "SELECT id FROM users WHERE email='second@test.local' AND is_admin=0"); len(rows) != 1 {
+		t.Fatal("new owner account missing")
+	}
+	if rows := h.Read(t, "SELECT id FROM workspaces WHERE name='Second'"); len(rows) != 1 {
+		t.Fatalf("workspaces created = %d, want 1", len(rows))
 	}
 }
 

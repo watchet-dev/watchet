@@ -261,8 +261,6 @@ func TestS4_A5_AbuseIsolatedByProject(t *testing.T) {
 	p, bad := errorProject(t, a, a.base, "Load", map[string]any{"max_issues": 10})
 	w := createWorkspace(a.h, a.admin, "healthy-errors")
 	base := api + "/w/" + w.Slug
-	a.h.Do(a.admin, "POST", base+"/members/self", map[string]string{"role": "developer"},
-		"X-Watchet-Confirm", a.h.Confirm(a.admin, hubtest.Password, "member.self", w.ID)).Want(t, 200, "")
 	other, good := errorProject(t, a, base, "Healthy", nil)
 	large := errtracktest.Event{Message: strings.Repeat("x", (1<<20)-256)}.Envelope()
 	// A stored gzip member makes the wire load close to 1 MiB. A second,
@@ -411,8 +409,6 @@ func TestS4_A6_ProjectAndWorkspaceLifecycle(t *testing.T) {
 	a := alertingHub(t)
 	w := createWorkspace(a.h, a.admin, "error-lifecycle")
 	base := api + "/w/" + w.Slug
-	a.h.Do(a.admin, "POST", base+"/members/self", map[string]string{"role": "developer"},
-		"X-Watchet-Confirm", a.h.Confirm(a.admin, hubtest.Password, "member.self", w.ID)).Want(t, 200, "")
 	confirm := func(action, id string) string {
 		return a.h.Confirm(a.admin, hubtest.Password, action, id)
 	}

@@ -42,6 +42,10 @@ type storageFixture struct {
 	client              *http.Client
 }
 
+// allPermissions grants the fixture admin every workspace permission key.
+const allPermissions = `["members.remove","members.manage","invites.manage","servers.manage","servers.commands",` +
+	`"sites.manage","errors.projects","errors.triage","alerts.manage","backups.manage","backups.restore"]`
+
 func newStorageFixture(t *testing.T) storageFixture {
 	t.Helper()
 	dir := t.TempDir()
@@ -54,8 +58,8 @@ func enrollStorageFixture(t *testing.T, h *apptest.Hub, dir string) storageFixtu
 	t.Helper()
 	actors := h.Seed()
 	for _, ws := range []string{actors.W.ID, actors.W2.ID} {
-		h.Exec(t, `INSERT INTO workspace_members(workspace_id,user_id,role,created,updated)
-SELECT ?,id,'developer',1,1 FROM users WHERE email=?`, ws, apptest.AdminEmail)
+		h.Exec(t, `INSERT INTO workspace_members(workspace_id,user_id,role,permissions,created,updated)
+SELECT ?,id,'developer',?,1,1 FROM users WHERE email=?`, ws, allPermissions, apptest.AdminEmail)
 	}
 	server, token := h.Enroll(t, "matrix-w")
 	transport := http.DefaultTransport.(*http.Transport).Clone()

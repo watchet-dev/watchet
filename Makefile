@@ -78,6 +78,7 @@ IMPLEMENTED := $(IMPLEMENTED),S5-INS-1,S5-INS-2,S5-INS-3,S5-INS-4
 IMPLEMENTED := $(IMPLEMENTED),S5-A1,S5-A2,S5-A4,S5-A6,S5-PWD-5,S5-3,S5-5,S5-6
 IMPLEMENTED := $(IMPLEMENTED),S5-CLI-1,S5-CLI-4
 IMPLEMENTED := $(IMPLEMENTED),S5-CONF-2,S5-SET-2,S5-AGT-6,S5-A5,S5-4,S5-POL-1
+IMPLEMENTED := $(IMPLEMENTED),S6-
 PREFIX ?=
 VERIFYING ?= 0
 TAGGED_RESULTS = $(sort $(wildcard dist/test-*.json))
@@ -87,7 +88,7 @@ empty :=
 space := $(empty) $(empty)
 TRACE_FLAGS = $(if $(filter 1,$(RELEASE)),-release) $(if $(PREFIX),-prefix '$(PREFIX)',$(if $(filter-out 1,$(VERIFYING)),-required '$(IMPLEMENTED)',-required '$(VERIFY_REQUIRED)'))
 # Stages whose every untagged ID `make verify` enforces; a stage under construction is enforced through IMPLEMENTED.
-VERIFY_REQUIRED := S0-,S1-,S2-,S3-,S4-,$(IMPLEMENTED)
+VERIFY_REQUIRED := S0-,S1-,S2-,S3-,S4-,S6-,$(IMPLEMENTED)
 
 .PHONY: build agents build-all test lint itest proxytest memtest fuzz trace size web run verify build-agent-hub build-alerttest-hub build-failmigration test-agents
 

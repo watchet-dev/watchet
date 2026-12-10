@@ -16,6 +16,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/ratelimit"
 	"github.com/watchet-dev/watchet/internal/hub/servers"
+	"github.com/watchet-dev/watchet/internal/hub/workspaces"
 )
 
 const (
@@ -40,10 +41,10 @@ type Routes struct {
 func (a *Routes) Register(r *httpx.Router) error {
 	for _, action := range []access.Action{
 		{Name: "server.list", Policy: access.Member, Workspace: true},
-		{Name: manage, Policy: access.Developer, Workspace: true, Write: true},
-		{Name: rotate, Policy: access.Developer, Workspace: true, Write: true, Confirm: true},
-		{Name: remove, Policy: access.Developer, Workspace: true, Write: true, Confirm: true},
-		{Name: command, Policy: access.Developer, Workspace: true, Write: true},
+		{Name: manage, Policy: access.Permitted(workspaces.PermServersManage), Workspace: true, Write: true},
+		{Name: rotate, Policy: access.Permitted(workspaces.PermServersManage), Workspace: true, Write: true, Confirm: true},
+		{Name: remove, Policy: access.Permitted(workspaces.PermServersManage), Workspace: true, Write: true, Confirm: true},
+		{Name: command, Policy: access.Permitted(workspaces.PermServersCommands), Workspace: true, Write: true},
 	} {
 		if err := a.Access.RegisterAction(action); err != nil {
 			return err
@@ -53,13 +54,13 @@ func (a *Routes) Register(r *httpx.Router) error {
 	a.commandLimit = ratelimit.New(a.Clock, ratelimit.Rule{Name: "servers.command", Events: 10, Per: time.Minute}, 4096)
 	ws := r.Workspace("/api/watchet/w/{ws}")
 	ws.Handle("GET /servers", access.Member, a.list)
-	ws.Handle("POST /servers", access.Developer, a.create)
+	ws.Handle("POST /servers", access.Permitted(workspaces.PermServersManage), a.create)
 	ws.Handle("GET /servers/{id}", access.Member, a.get)
-	ws.Handle("PATCH /servers/{id}", access.Developer, a.patch)
-	ws.Handle("POST /servers/{id}/rotate-token", access.Developer, a.rotate, httpx.Confirm(rotate))
-	ws.Handle("DELETE /servers/{id}", access.Developer, a.delete, httpx.Confirm(remove))
+	ws.Handle("PATCH /servers/{id}", access.Permitted(workspaces.PermServersManage), a.patch)
+	ws.Handle("POST /servers/{id}/rotate-token", access.Permitted(workspaces.PermServersManage), a.rotate, httpx.Confirm(rotate))
+	ws.Handle("DELETE /servers/{id}", access.Permitted(workspaces.PermServersManage), a.delete, httpx.Confirm(remove))
 	ws.Handle("GET /servers/{id}/commands", access.Member, a.listCommands)
-	ws.Handle("POST /servers/{id}/commands", access.Developer, a.runCommand, httpx.Deadline(30*time.Second))
+	ws.Handle("POST /servers/{id}/commands", access.Permitted(workspaces.PermServersCommands), a.runCommand, httpx.Deadline(30*time.Second))
 	r.Handle("POST /api/watchet/agent/enroll", access.Public, a.enroll, httpx.Hosts(httpx.MachineHost), httpx.BodyLimit(4<<10), httpx.PreBody(a.checkEnroll))
 	return nil
 }

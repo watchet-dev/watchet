@@ -74,14 +74,14 @@ func (a Routes) patchIssue(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	return a.write(w, r, manage, 200, func(ctx context.Context, tx *db.Tx, ws string) (any, error) {
+	return a.write(w, r, triage, 200, func(ctx context.Context, tx *db.Tx, ws string) (any, error) {
 		i, _, err := a.Errors.ChangeIssue(ctx, tx, ws, r.PathValue("id"), b.changes())
 		return i, err
 	})
 }
 
 func (a Routes) deleteIssue(w http.ResponseWriter, r *http.Request) error {
-	return a.write(w, r, manage, 204, func(ctx context.Context, tx *db.Tx, ws string) (any, error) {
+	return a.write(w, r, triage, 204, func(ctx context.Context, tx *db.Tx, ws string) (any, error) {
 		return nil, a.Errors.RemoveIssue(ctx, tx, ws, r.PathValue("id"))
 	})
 }
@@ -91,7 +91,7 @@ func (a Routes) bulk(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	return a.write(w, r, manage, 200, func(ctx context.Context, tx *db.Tx, ws string) (any, error) {
+	return a.write(w, r, triage, 200, func(ctx context.Context, tx *db.Tx, ws string) (any, error) {
 		updated := 0
 		for _, id := range b.IDs {
 			_, changed, err := a.Errors.ChangeIssue(ctx, tx, ws, id, errtrack.IssueChanges{Status: bulkActions[b.Action]})

@@ -19,10 +19,17 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/quota"
 	"github.com/watchet-dev/watchet/internal/hub/ratelimit"
+	"github.com/watchet-dev/watchet/internal/hub/workspaces"
+)
+
+var (
+	projects     = access.Permitted(workspaces.PermErrorsProjects)
+	triageIssues = access.Permitted(workspaces.PermErrorsTriage)
 )
 
 const (
 	manage = "errors.manage"
+	triage = "errors.triage"
 	rotate = "errors.rotate_key"
 	remove = "errors.delete"
 )
@@ -41,9 +48,10 @@ type Routes struct {
 func (a *Routes) Register(r *httpx.Router, c clock.Clock) error {
 	for _, action := range []access.Action{
 		{Name: "errors.list", Policy: access.Member, Workspace: true},
-		{Name: manage, Policy: access.Developer, Workspace: true, Write: true},
-		{Name: rotate, Policy: access.Developer, Workspace: true, Write: true, Confirm: true},
-		{Name: remove, Policy: access.Developer, Workspace: true, Write: true, Confirm: true},
+		{Name: manage, Policy: access.Permitted(workspaces.PermErrorsProjects), Workspace: true, Write: true},
+		{Name: triage, Policy: access.Permitted(workspaces.PermErrorsTriage), Workspace: true, Write: true},
+		{Name: rotate, Policy: access.Permitted(workspaces.PermErrorsProjects), Workspace: true, Write: true, Confirm: true},
+		{Name: remove, Policy: access.Permitted(workspaces.PermErrorsProjects), Workspace: true, Write: true, Confirm: true},
 	} {
 		if err := a.Access.RegisterAction(action); err != nil {
 			return err
@@ -52,17 +60,17 @@ func (a *Routes) Register(r *httpx.Router, c clock.Clock) error {
 	a.testLimit = ratelimit.New(c, ratelimit.Rule{Name: "errors.test_event", Events: 10, Burst: 10, Per: time.Minute}, 4096)
 	ws := r.Workspace("/api/watchet/w/{ws}/errors")
 	ws.Handle("GET /projects", access.Member, a.listProjects)
-	ws.Handle("POST /projects", access.Developer, a.createProject)
+	ws.Handle("POST /projects", projects, a.createProject)
 	ws.Handle("GET /projects/{id}", access.Member, a.getProject)
-	ws.Handle("PATCH /projects/{id}", access.Developer, a.patchProject)
-	ws.Handle("DELETE /projects/{id}", access.Developer, a.deleteProject, httpx.Confirm(remove))
-	ws.Handle("POST /projects/{id}/rotate-key", access.Developer, a.rotateKey, httpx.Confirm(rotate))
-	ws.Handle("POST /projects/{id}/test-event", access.Developer, a.testEvent)
+	ws.Handle("PATCH /projects/{id}", projects, a.patchProject)
+	ws.Handle("DELETE /projects/{id}", projects, a.deleteProject, httpx.Confirm(remove))
+	ws.Handle("POST /projects/{id}/rotate-key", projects, a.rotateKey, httpx.Confirm(rotate))
+	ws.Handle("POST /projects/{id}/test-event", projects, a.testEvent)
 	ws.Handle("GET /issues", access.Member, a.listIssues, httpx.Deadline(5*time.Second))
 	ws.Handle("GET /issues/{id}", access.Member, a.getIssue)
-	ws.Handle("PATCH /issues/{id}", access.Developer, a.patchIssue)
-	ws.Handle("DELETE /issues/{id}", access.Developer, a.deleteIssue)
-	ws.Handle("POST /issues/bulk", access.Developer, a.bulk)
+	ws.Handle("PATCH /issues/{id}", triageIssues, a.patchIssue)
+	ws.Handle("DELETE /issues/{id}", triageIssues, a.deleteIssue)
+	ws.Handle("POST /issues/bulk", triageIssues, a.bulk)
 	ws.Handle("GET /issues/{id}/events", access.Member, a.listEvents)
 	ws.Handle("GET /issues/{id}/events/{eventId}", access.Member, a.getEvent)
 	ws.Handle("GET /issues/{id}/histogram", access.Member, a.histogram)

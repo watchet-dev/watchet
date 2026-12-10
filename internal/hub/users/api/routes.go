@@ -11,13 +11,15 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/users"
+	"github.com/watchet-dev/watchet/internal/hub/workspaces"
 )
 
 // Routes serves the user administration API.
 type Routes struct {
-	DB     *db.DB
-	Access *access.Service
-	Auth   *auth.Service
+	DB         *db.DB
+	Access     *access.Service
+	Auth       *auth.Service
+	Workspaces *workspaces.Service
 }
 
 // Register mounts the user administration endpoints.
@@ -126,6 +128,19 @@ func (a Routes) change(ctx context.Context, tx *db.Tx, id string, b patchBody) (
 		return entry, nil
 	}
 	entry.Action = "user.disable"
+	// Disabling an owner raises the mandatory notice in each workspace they own (D-10).
+	owned, err := workspaces.OwnedWorkspaces(ctx, tx, id)
+	if err != nil {
+		return entry, err
+	}
+	admin, _ := access.UserFrom(ctx)
+	for _, ws := range owned {
+		if err := a.Workspaces.RunMemberChange(ctx, tx, workspaces.MemberEvent{
+			Kind: "owner_disabled", WorkspaceID: ws, UserID: id, ActorID: admin.ID, Role: workspaces.RoleOwner,
+		}); err != nil {
+			return entry, err
+		}
+	}
 	n, err := a.Auth.RevokeAll(ctx, tx, id, "")
 	entry.Meta = struct {
 		SessionsRevoked int64 `json:"sessions_revoked"`

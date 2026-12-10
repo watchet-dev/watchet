@@ -38,11 +38,11 @@ func (a *Routes) Register(r *httpx.Router, c clock.Clock) error {
 	ws.Handle("GET /sites/{id}/uptime", access.Member, a.uptime)
 	ws.Handle("GET /sites/{id}/latency", access.Member, a.latency)
 	ws.Handle("GET /sites/sparklines", access.Member, a.sparklines)
-	ws.Handle("POST /sites/{id}/check-now", access.Developer, a.checkNow, httpx.Deadline(70*time.Second), httpx.LongWrite(75*time.Second))
-	ws.Handle("POST /sites/test", access.Developer, a.testDraft, httpx.Deadline(70*time.Second), httpx.LongWrite(75*time.Second), httpx.BodyLimit(160<<10))
+	ws.Handle("POST /sites/{id}/check-now", sitesManage, a.checkNow, httpx.Deadline(70*time.Second), httpx.LongWrite(75*time.Second))
+	ws.Handle("POST /sites/test", sitesManage, a.testDraft, httpx.Deadline(70*time.Second), httpx.LongWrite(75*time.Second), httpx.BodyLimit(160<<10))
 	ws.Handle("GET /ssl", access.Member, a.listTargets)
 	ws.Handle("GET /ssl/{id}", access.Member, a.getTarget)
-	ws.Handle("POST /ssl/{id}/check-now", access.Developer, a.checkTarget, httpx.Deadline(20*time.Second))
+	ws.Handle("POST /ssl/{id}/check-now", sitesManage, a.checkTarget, httpx.Deadline(20*time.Second))
 	return nil
 }
 

@@ -3,6 +3,7 @@ package access
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/watchet-dev/watchet/internal/hub/auth"
 	"github.com/watchet-dev/watchet/internal/hub/db"
@@ -24,14 +25,18 @@ func stageActions() map[string]Action {
 			actions[name] = Action{Name: name, Policy: policy, Workspace: workspace, Write: write, Confirm: confirm}
 		}
 	}
-	add(Admin, false, false, false, "settings.read", "hub_invite.list", "audit.hub", "users.list", "selfbackup.list", "system.read")
-	add(Admin, false, true, false, "settings.update", "workspace.create", "workspace.rename", "hub_invite.revoke", "selfbackup.create")
-	add(Admin, false, true, true, "settings.urls", "workspace.suspend", "workspace.resume", "workspace.delete", "workspace.restore", "hub_invite.create", "user.status", "user.admin")
+	add(Admin, false, false, false, "settings.read", "workspace_invite.list", "audit.hub", "users.list", "selfbackup.list", "system.read")
+	add(Admin, false, true, false, "settings.update", "workspace.create", "workspace.rename", "workspace_invite.revoke", "selfbackup.create")
+	add(Admin, false, true, true, "settings.urls", "workspace.suspend", "workspace.resume", "workspace.delete", "workspace.restore",
+		"workspace_invite.create", "ownership_invite.create", "workspace.owner", "user.status", "user.admin")
 	add(Session, false, false, false, "workspace.list")
 	add(MemberOrAdmin, true, false, false, "member.list", "audit.workspace")
-	add(DeveloperOrAdmin, true, false, false, "invite.list")
-	add(DeveloperOrAdmin, true, true, false, "invite.revoke")
-	add(DeveloperOrAdmin, true, true, true, "member.update", "member.remove", "invite.create")
+	add(Permitted(workspaces.PermInvitesManage), true, false, false, "invite.list")
+	add(Permitted(workspaces.PermInvitesManage), true, true, false, "invite.revoke")
+	add(Permitted(workspaces.PermInvitesManage), true, true, true, "invite.create")
+	add(Permitted(workspaces.PermMembersManage), true, true, true, "member.update")
+	add(Permitted(workspaces.PermMembersRemove), true, true, true, "member.remove")
+	add(Owner, true, true, true, "owner.transfer")
 	add(Admin, true, true, true, "member.self")
 	return actions
 }
@@ -41,12 +46,16 @@ func (s *Service) RegisterAction(a Action) error {
 	if s.frozen || a.Name == "" || s.actions[a.Name].Name != "" {
 		return errors.New("invalid action registration")
 	}
-	switch a.Policy {
-	case Member, Developer, MemberOrAdmin, DeveloperOrAdmin:
+	switch {
+	case a.Policy.permission != "":
+		if !a.Workspace || !slices.Contains(workspaces.AllPermissions, a.Policy.permission) {
+			return errors.New("permission policy requires workspace scope and a known key")
+		}
+	case a.Policy == Member, a.Policy == Developer, a.Policy == Owner, a.Policy == MemberOrAdmin, a.Policy == DeveloperOrAdmin:
 		if !a.Workspace {
 			return errors.New("workspace role requires workspace scope")
 		}
-	case Admin, Session:
+	case a.Policy == Admin, a.Policy == Session:
 		if a.Workspace {
 			return errors.New("workspace action requires a workspace role")
 		}

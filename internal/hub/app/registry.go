@@ -119,6 +119,9 @@ func (m *platformModule) Register(a *App, _ *httpx.Router) error {
 	if err := a.Workspaces.OnMemberChange(a.Alerting.AdminJoined); err != nil {
 		return err
 	}
+	if err := a.Workspaces.OnMemberChange(a.Alerting.OwnerChanged); err != nil {
+		return err
+	}
 	if err := a.Alerting.RegisterJobs(a.Jobs, a.Health.Snapshot); err != nil {
 		return err
 	}
@@ -246,7 +249,7 @@ func (workspaceModule) Register(a *App, r *httpx.Router) error {
 	routes := workspacesapi.Routes{DB: a.DB, Access: a.Access, Auth: a.Auth, Workspaces: a.Workspaces, Clock: a.Clock, Origins: a.origins}
 	routes.Register(r)
 	a.reportInviteLimits = routes.ReportLimits
-	usersapi.Routes{DB: a.DB, Access: a.Access, Auth: a.Auth}.Register(r)
+	usersapi.Routes{DB: a.DB, Access: a.Access, Auth: a.Auth, Workspaces: a.Workspaces}.Register(r)
 	return nil
 }
 

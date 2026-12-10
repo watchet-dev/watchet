@@ -48,6 +48,7 @@ func New(d *db.DB, c clock.Clock, log *slog.Logger, publicURL func() string) *En
 	}
 	e.addKind(KindSpec{Name: "hub_health", SourceType: "hub", Severity: Critical, DefaultOn: true, HubLevel: true})
 	e.addKind(KindSpec{Name: "workspace_admin_joined", SourceType: "workspace", Severity: Info, Point: true, DefaultOn: true, Mandatory: true})
+	e.addKind(KindSpec{Name: "workspace_owner_changed", SourceType: "workspace", Severity: Info, Point: true, DefaultOn: true, Mandatory: true})
 	return e
 }
 

@@ -33,3 +33,50 @@ func (e *Engine) AdminJoined(ctx context.Context, tx *db.Tx, ev workspaces.Membe
 		URL: "/w/" + ws.Slug + "/members", At: tx.Now(),
 	})
 }
+
+// OwnerChanged is a workspaces.OnMemberChange hook: a hub admin's action on a workspace's ownership raises the
+// mandatory point alert workspace_owner_changed in the same transaction (S6-ADM-5).
+func (e *Engine) OwnerChanged(ctx context.Context, tx *db.Tx, ev workspaces.MemberEvent) error {
+	name := func(id string) (string, error) {
+		u, err := users.ByID(ctx, tx, id)
+		return u.Name, err
+	}
+	actor, err := name(ev.ActorID)
+	if err != nil {
+		return err
+	}
+	var reason string
+	switch ev.Kind {
+	case "admin_owner_transfer":
+		target, err := name(ev.UserID)
+		if err != nil {
+			return err
+		}
+		reason = fmt.Sprintf("Hub admin %s made %s the owner", actor, target)
+	case "ownership_invite":
+		reason = fmt.Sprintf("Hub admin %s invited %s to become the owner", actor, ev.Email)
+	case "ownership_accept":
+		target, err := name(ev.UserID)
+		if err != nil {
+			return err
+		}
+		reason = fmt.Sprintf("%s accepted the ownership invitation from hub admin %s and is now the owner", target, actor)
+	case "owner_disabled":
+		target, err := name(ev.UserID)
+		if err != nil {
+			return err
+		}
+		reason = fmt.Sprintf("Hub admin %s disabled the account of the owner %s", actor, target)
+	default:
+		return nil
+	}
+	ws, err := workspaces.ByID(ctx, tx, ev.WorkspaceID)
+	if err != nil {
+		return err
+	}
+	return e.Notify(ctx, tx, Event{
+		WorkspaceID: ws.ID, SourceType: "workspace", SourceID: ws.ID, SourceName: ws.Name,
+		Kind: "workspace_owner_changed", Severity: Info, Reason: reason,
+		URL: "/w/" + ws.Slug + "/settings", At: tx.Now(),
+	})
+}
