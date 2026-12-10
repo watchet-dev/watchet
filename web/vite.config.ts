@@ -33,6 +33,11 @@ export default defineConfig({
 			adapter: adapter({ pages: 'build', assets: 'build', fallback: 'index.html', strict: true })
 		})
 	],
+	build: {
+		// Vite inlines small font subsets as data: URIs, and the hub's CSP (font-src falls back to
+		// default-src 'self') blocks them. Fonts always ship as files instead.
+		assetsInlineLimit: (file) => (/\.(woff2?|ttf|otf)$/.test(file) ? false : undefined)
+	},
 	server: {
 		host: true,
 		// The dev hub's host name; IPs and localhost pass Vite's host check by themselves.
