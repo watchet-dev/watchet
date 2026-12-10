@@ -188,7 +188,8 @@ func applyMemberChange(ctx context.Context, tx *db.Tx, action, ws, id string, us
 			next = workspaces.DefaultInvitePermissions(self.Effective())
 		}
 	}
-	if b.Role == workspaces.RoleDeveloper && !grantable(self.Effective(), current, next) {
+	// Demoting to observer drops every key, so it is checked like any other change of keys (S6-PERM-4).
+	if !grantable(self.Effective(), current, next) {
 		return ev, escalation()
 	}
 	if previous.Role == b.Role && slices.Equal(current, next) {

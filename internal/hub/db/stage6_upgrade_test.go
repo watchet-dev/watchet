@@ -23,10 +23,11 @@ INSERT INTO users (id, email, password_hash, name, created, updated) VALUES
  ('second', 'second@example.test', '$argon2id$fixture', 'Second', 1, 1),
  ('watcher', 'watcher@example.test', '$argon2id$fixture', 'Watcher', 1, 1);
 INSERT INTO workspaces (id, name, slug, created, updated) VALUES
- ('team', 'Team', 'team', 1, 1), ('quiet', 'Quiet', 'quiet', 1, 1);
+ ('team', 'Team', 'team', 1, 1), ('quiet', 'Quiet', 'quiet', 1, 1), ('tie', 'Tie', 'tie', 1, 1);
 INSERT INTO workspace_members VALUES
  ('team', 'second', 'developer', 5, 5), ('team', 'first', 'developer', 3, 3), ('team', 'watcher', 'observer', 1, 1),
- ('quiet', 'watcher', 'observer', 1, 1);
+ ('quiet', 'watcher', 'observer', 1, 1),
+ ('tie', 'second', 'developer', 4, 4), ('tie', 'first', 'developer', 4, 4);
 INSERT INTO invites (id, workspace_id, email, role, token_hash, created_by, created_ms, expires_ms, accepted_ms, accepted_by) VALUES
  ('open-dev', 'team', 'dev@example.test', 'developer', randomblob(32), 'first', 1, 9999999999999, NULL, NULL),
  ('open-admin', NULL, 'admin@example.test', 'admin', randomblob(32), 'first', 1, 9999999999999, NULL, NULL),
@@ -38,16 +39,19 @@ INSERT INTO invites (id, workspace_id, email, role, token_hash, created_by, crea
 	if err != nil || result.From != 11 || result.To != 12 {
 		t.Fatalf("upgrade = %+v, %v", result, err)
 	}
+	inviteKeys := `["members.remove","members.manage","invites.manage","servers.manage","servers.commands","sites.manage","errors.projects","errors.triage","alerts.manage","backups.manage"]`
 	all := `["members.remove","members.manage","invites.manage","servers.manage","servers.commands","sites.manage","errors.projects","errors.triage","alerts.manage","backups.manage","backups.restore"]`
 	for _, where := range []string{
 		"workspace_members WHERE workspace_id='team' AND user_id='first' AND role='owner' AND permissions='[]'",
 		"workspace_members WHERE workspace_id='team' AND user_id='second' AND role='developer' AND permissions='" + all + "'",
 		"workspace_members WHERE workspace_id='team' AND user_id='watcher' AND role='observer' AND permissions='[]'",
 		"workspace_members WHERE workspace_id='quiet' AND role='observer'",
-		"invites WHERE id='open-dev' AND kind='workspace' AND revoked_ms IS NULL AND json_array_length(permissions)=10",
+		"workspace_members WHERE workspace_id='tie' AND user_id='first' AND role='owner'",
+		"workspace_members WHERE workspace_id='tie' AND user_id='second' AND role='developer'",
+		"invites WHERE id='open-dev' AND kind='workspace' AND revoked_ms IS NULL AND permissions='" + inviteKeys + "'",
 		"invites WHERE id='open-admin' AND kind='hub_admin_legacy' AND revoked_ms IS NOT NULL",
 		"invites WHERE id='used-admin' AND kind='hub_admin_legacy' AND accepted_ms=2 AND revoked_ms IS NULL",
-		"audit_log WHERE action='invite.revoke' AND actor='system' AND target_id='open-admin'",
+		"audit_log WHERE action='invite.revoke' AND actor='system' AND target_id='open-admin' AND json_extract(meta, '$.reason')='hub_admin_invite_removed'",
 	} {
 		var n int
 		if err := d.Reader().QueryRowContext(ctx, "SELECT count(*) FROM "+where).Scan(&n); err != nil || n != 1 {

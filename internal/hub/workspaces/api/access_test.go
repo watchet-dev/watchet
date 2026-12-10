@@ -107,18 +107,22 @@ func TestS6_PERM_2_KeysGateTheirRoutes(t *testing.T) {
 		key, method, path string
 		body              any
 		confirm           [2]string
+		// The holder's answer: the route's own result, or not_found from the handler for a missing record, which
+		// only a request that passed the permission gate can reach.
+		status int
+		code   string
 	}{
-		{workspaces.PermMembersManage, "PATCH", "/members/" + obs, map[string]string{"role": "observer"}, [2]string{"member.update", tm.s.W.ID + ":" + obs}},
-		{workspaces.PermInvitesManage, "GET", "/invites", nil, [2]string{}},
-		{workspaces.PermServersManage, "PATCH", "/servers/missing", map[string]string{"name": "x"}, [2]string{}},
-		{workspaces.PermServersCommands, "POST", "/servers/missing/commands", map[string]any{"name": "agent.info", "args": map[string]any{}}, [2]string{}},
-		{workspaces.PermSitesManage, "DELETE", "/sites/missing", nil, [2]string{}},
-		{workspaces.PermErrorsProjects, "PATCH", "/errors/projects/missing", map[string]string{"name": "x"}, [2]string{}},
-		{workspaces.PermErrorsTriage, "PATCH", "/errors/issues/missing", map[string]string{"status": "resolved"}, [2]string{}},
-		{workspaces.PermAlertsManage, "DELETE", "/channels/missing", nil, [2]string{}},
-		{workspaces.PermBackupsManage, "POST", "/backups/jobs/missing/run", nil, [2]string{}},
-		{workspaces.PermBackupsRestore, "POST", "/backups/repos/missing/read-token", nil, [2]string{}},
-		{workspaces.PermMembersRemove, "DELETE", "/members/" + obs, nil, [2]string{"member.remove", tm.s.W.ID + ":" + obs}},
+		{workspaces.PermMembersManage, "PATCH", "/members/" + obs, map[string]string{"role": "observer"}, [2]string{"member.update", tm.s.W.ID + ":" + obs}, 200, ""},
+		{workspaces.PermInvitesManage, "GET", "/invites", nil, [2]string{}, 200, ""},
+		{workspaces.PermServersManage, "PATCH", "/servers/missing", map[string]string{"name": "x"}, [2]string{}, 404, "not_found"},
+		{workspaces.PermServersCommands, "POST", "/servers/missing/commands", map[string]any{"name": "agent.info", "args": map[string]any{}}, [2]string{}, 404, "not_found"},
+		{workspaces.PermSitesManage, "DELETE", "/sites/missing", nil, [2]string{}, 404, "not_found"},
+		{workspaces.PermErrorsProjects, "PATCH", "/errors/projects/missing", map[string]string{"name": "x"}, [2]string{}, 404, "not_found"},
+		{workspaces.PermErrorsTriage, "PATCH", "/errors/issues/missing", map[string]string{"status": "resolved"}, [2]string{}, 404, "not_found"},
+		{workspaces.PermAlertsManage, "DELETE", "/channels/missing", nil, [2]string{}, 404, "not_found"},
+		{workspaces.PermBackupsManage, "POST", "/backups/jobs/missing/run", nil, [2]string{}, 404, "not_found"},
+		{workspaces.PermBackupsRestore, "POST", "/backups/repos/missing/read-token", nil, [2]string{"backup.read_access", "missing"}, 404, "not_found"},
+		{workspaces.PermMembersRemove, "DELETE", "/members/" + obs, nil, [2]string{"member.remove", tm.s.W.ID + ":" + obs}, 204, ""},
 	}
 	for _, p := range probes {
 		call := func(c *apptest.Client) *apptest.Response {
@@ -132,15 +136,15 @@ func TestS6_PERM_2_KeysGateTheirRoutes(t *testing.T) {
 		want(t, tm.grant(id, "developer", without(p.key)), 200, "")
 		want(t, call(lim), 403, "forbidden")
 		want(t, tm.grant(id, "developer", []string{p.key}), 200, "")
-		if r := call(lim); r.Code() == "forbidden" || r.Code() == "not_member" {
-			t.Fatalf("%s: holder refused with %d %s", p.key, r.Status(), r.Code())
+		if r := call(lim); r.Status() != p.status || r.Code() != p.code {
+			t.Fatalf("%s: holder got %d %s, want %d %s", p.key, r.Status(), r.Code(), p.status, p.code)
 		}
 	}
 }
 
 func TestS6_PERM_3_EffectiveKeys(t *testing.T) {
 	tm := newTeam(t)
-	_, id := tm.join("lim@test.local", []string{"sites.manage"})
+	lim, id := tm.join("lim@test.local", []string{"sites.manage"})
 	me := func(c *apptest.Client) (string, []string) {
 		var v struct {
 			Memberships []struct {
@@ -163,8 +167,8 @@ func TestS6_PERM_3_EffectiveKeys(t *testing.T) {
 	if role, keys := me(tm.s.Obs); role != "observer" || len(keys) != 0 || keys == nil {
 		t.Fatalf("observer /me = %s %v", role, keys)
 	}
-	if role, keys := tm.member(id); role != "developer" || !slices.Equal(keys, []string{"sites.manage"}) {
-		t.Fatalf("member list = %s %v", role, keys)
+	if role, keys := me(lim); role != "developer" || !slices.Equal(keys, []string{"sites.manage"}) {
+		t.Fatalf("developer /me = %s %v", role, keys)
 	}
 	// An observer's stored grants are cleared, whatever the request carries.
 	want(t, tm.grant(id, "observer", []string{"sites.manage"}), 200, "")
@@ -187,6 +191,10 @@ func TestS6_PERM_4_NoEscalation(t *testing.T) {
 	want(t, tm.grant(obs, "developer", []string{"members.manage", "servers.manage"}), 200, "")
 	want(t, patch(obs, map[string]any{"role": "developer", "permissions": []string{"servers.manage"}}), 200, "")
 	want(t, patch(obs, map[string]any{"role": "developer", "permissions": []string{}}), 403, "permission_escalation")
+	want(t, patch(obs, map[string]any{"role": "observer"}), 403, "permission_escalation")
+	if role, keys := tm.member(obs); role != "developer" || !slices.Equal(keys, []string{"servers.manage"}) {
+		t.Fatalf("refused demotion changed the member: %s %v", role, keys)
+	}
 	want(t, patch(id, map[string]any{"role": "developer", "permissions": []string{"members.manage"}}), 403, "self_action")
 	want(t, patch(owner, map[string]any{"role": "observer"}), 403, "owner_protected")
 }
@@ -277,11 +285,26 @@ func TestS6_INV_1_HubAdminInviteIsGone(t *testing.T) {
 
 func TestS6_INV_2_InviterMustKeepTheKey(t *testing.T) {
 	tm := newTeam(t)
-	lim, id := tm.join("lim@test.local", []string{workspaces.PermInvitesManage})
-	token := link(t, lim.Do("POST", tm.base+"/invites", map[string]string{"email": "x@test.local", "role": "observer"}, apptest.Confirm("invite.create", tm.s.W.ID)))
-	want(t, tm.h.Anon().Do("POST", root+"/join/view", map[string]string{"token": token}), 200, "")
+	lim, id := tm.join("lim@test.local", []string{workspaces.PermInvitesManage, workspaces.PermSitesManage})
+	invite := func(email, role string, keys []string) string {
+		return link(t, lim.Do("POST", tm.base+"/invites", map[string]any{"email": email, "role": role, "permissions": keys}, apptest.Confirm("invite.create", tm.s.W.ID)))
+	}
+	accept := func(token, name string) *apptest.Response {
+		return tm.h.Anon().Do("POST", root+"/join/accept", map[string]string{"token": token, "name": name, "password": apptest.Password})
+	}
+	keyed := invite("keyed@test.local", "developer", []string{workspaces.PermSitesManage})
+	plain := invite("plain@test.local", "observer", []string{})
+	// The inviter loses a key the invite grants: that invite dies, the others stay.
+	want(t, tm.grant(id, "developer", []string{workspaces.PermInvitesManage}), 200, "")
+	want(t, accept(keyed, "Keyed"), 410, "invite_invalid")
+	want(t, tm.h.Anon().Do("POST", root+"/join/view", map[string]string{"token": plain}), 200, "")
+	// The inviter loses invites.manage: every invite they issued dies.
 	want(t, tm.grant(id, "developer", []string{}), 200, "")
-	want(t, tm.h.Anon().Do("POST", root+"/join/view", map[string]string{"token": token}), 410, "invite_invalid")
+	want(t, tm.h.Anon().Do("POST", root+"/join/view", map[string]string{"token": plain}), 410, "invite_invalid")
+	want(t, accept(plain, "Plain"), 410, "invite_invalid")
+	if n := len(tm.h.Read(t, "SELECT id FROM users WHERE email IN ('keyed@test.local', 'plain@test.local')")); n != 0 {
+		t.Fatalf("refused accepts created %d accounts", n)
+	}
 }
 
 func newWorkspaceInvite(t *testing.T, s apptest.Seed, email string) string {
@@ -382,6 +405,23 @@ func TestS6_INV_6_NoInviteGrantsHubAdmin(t *testing.T) {
 	if rows := tm.h.Read(t, "SELECT email FROM users WHERE is_admin = 1"); len(rows) != 1 || rows[0]["email"] != apptest.AdminEmail {
 		t.Fatalf("admins = %v", rows)
 	}
+	// An admin-issued invite dies with its issuer's admin role.
+	other := tm.user("other@test.local")
+	setAdmin := func(on bool) {
+		want(t, tm.s.Adm.Do("PATCH", root+"/users/"+other, map[string]bool{"is_admin": on}, apptest.Confirm("user.admin", other)), 200, "")
+	}
+	setAdmin(true)
+	r = tm.s.Other.Do("POST", root+"/workspaces", map[string]string{"name": "Orphan", "slug": "orphan"})
+	want(t, r, 201, "")
+	r.Decode(&ws)
+	founder := newWorkspaceInvite(t, apptest.Seed{Adm: tm.s.Other}, "late-founder@test.local")
+	heir := link(t, tm.s.Other.Do("POST", root+"/workspaces/"+ws.ID+"/ownership-invite", map[string]string{"email": "late-heir@test.local"},
+		apptest.Confirm("ownership_invite.create", ws.ID)))
+	setAdmin(false)
+	want(t, tm.h.Anon().Do("POST", root+"/join/accept", map[string]string{
+		"token": founder, "name": "Late", "password": apptest.Password, "workspace_name": "Too late",
+	}), 410, "invite_invalid")
+	want(t, tm.h.Anon().Do("POST", root+"/join/accept", map[string]string{"token": heir, "name": "Heir", "password": apptest.Password}), 410, "invite_invalid")
 }
 
 func TestS6_ADM_1_NonMemberAdminCannotManageMembers(t *testing.T) {
@@ -426,6 +466,12 @@ func TestS6_ADM_3_AdminTransfersOwnership(t *testing.T) {
 	want(t, transfer(tm.user("obs@test.local")), 200, "")
 	if n := tm.notices("workspace_owner_changed", tm.s.W.ID); n != 2 {
 		t.Fatalf("owner changed notices = %d", n)
+	}
+	// Suspending keeps the notice mandatory.
+	want(t, tm.s.Adm.Do("POST", root+"/workspaces/"+tm.s.W.ID+"/suspend", nil, apptest.Confirm("workspace.suspend", tm.s.W.ID)), 200, "")
+	want(t, transfer(tm.user("dev@test.local")), 200, "")
+	if n := tm.notices("workspace_owner_changed", tm.s.W.ID); n != 3 {
+		t.Fatalf("owner changed notices in a suspended workspace = %d", n)
 	}
 }
 

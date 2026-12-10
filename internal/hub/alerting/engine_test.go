@@ -129,9 +129,15 @@ func TestS1_ENG_3_S1_ENG_4_S1_ENG_5_S1_ENG_6_S1_ENG_7_S1_ENG_8_S1_ENG_9_S1_ENG_1
 		}
 		return e.Notify(ctx, tx, point)
 	})
+	// A mandatory notice still reaches a suspended workspace (S6-ADM-3, S6-ADM-5); a deleted one records nothing.
 	write(func(tx *db.Tx) error { return workspaces.SetStatus(ctx, tx, "workspace", workspaces.Suspended) })
 	write(func(tx *db.Tx) error { return e.Notify(ctx, tx, point) })
-	if n := count("point = 1 AND state = 'resolved'"); n != 2 {
-		t.Fatalf("point incident count = %d", n)
+	if n := count("point = 1 AND state = 'resolved'"); n != 3 {
+		t.Fatalf("point incident count in a suspended workspace = %d", n)
+	}
+	write(func(tx *db.Tx) error { return workspaces.SetStatus(ctx, tx, "workspace", workspaces.Deleted) })
+	write(func(tx *db.Tx) error { return e.Notify(ctx, tx, point) })
+	if n := count("point = 1 AND state = 'resolved'"); n != 3 {
+		t.Fatalf("point incident count in a deleted workspace = %d", n)
 	}
 }

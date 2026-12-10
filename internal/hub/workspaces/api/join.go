@@ -135,9 +135,9 @@ func (a *Routes) resolveInvite(ctx context.Context, q db.Querier, hash [32]byte,
 			return i, joinView{}, invalidInvite()
 		}
 	} else {
-		// The inviter must still be a member who may invite (S6-INV-2).
+		// The inviter must still be a member who may invite and still hold every key the invite grants (S6-INV-2).
 		m, err := workspaces.MemberByID(ctx, q, ws.ID, inviter.ID)
-		if errors.Is(err, db.ErrNotFound) || err == nil && !m.Can(workspaces.PermInvitesManage) {
+		if errors.Is(err, db.ErrNotFound) || err == nil && (!m.Can(workspaces.PermInvitesManage) || !grantable(m.Effective(), nil, i.Permissions)) {
 			return i, joinView{}, invalidInvite()
 		}
 		if err != nil {
