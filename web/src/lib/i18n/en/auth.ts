@@ -10,7 +10,14 @@ export default {
 	// Accepting an invite (/invite#<token>).
 	'auth.invite.title': 'Accept the invite',
 	'auth.invite.to_workspace': '{inviter} invites you to {name} as {role}.',
-	'auth.invite.to_admin': '{inviter} invites you to run this hub as an admin.',
+	'auth.invite.to_new':
+		'{inviter} invites you to create your own workspace on this hub. You will be its owner.',
+	'auth.invite.to_owner':
+		'Hub admin {inviter} invites you to become the owner of {name}. The current owner, if any, stays as a developer.',
+	'auth.invite.ws_name': 'Workspace name',
+	'auth.invite.ws_slug': 'Address',
+	'auth.invite.ws_slug_help':
+		'Part of the workspace URL: a-z, 0-9 and dashes. It cannot be changed later.',
 	'auth.invite.for': 'For {email}. Valid until {date}.',
 	'auth.invite.invalid':
 		'This invite link is invalid or has expired. Ask the person who sent it for a new one.',
@@ -25,5 +32,6 @@ export default {
 	'auth.invite.mismatch': 'This invite is for {email}, and you are signed in as {me}.',
 	'auth.invite.sign_out': 'Sign out',
 	'auth.invite.join': 'Join',
-	'auth.error.invite_email_mismatch': 'This invite is for another email.'
+	'auth.error.invite_email_mismatch': 'This invite is for another email.',
+	'auth.field.taken': 'This address is taken. Choose another one.'
 };

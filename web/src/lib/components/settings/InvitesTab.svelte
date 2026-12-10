@@ -6,6 +6,7 @@
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { Invite } from '#lib/api/types/settings.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import { auth } from '#lib/stores/auth.svelte.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import ConfirmDialog from '#lib/components/common/ConfirmDialog.svelte';
@@ -65,7 +66,7 @@
 {#if wsId}
 	<InviteDialog
 		bind:open={createOpen}
-		workspace={{ slug, id: wsId }}
+		mode={{ kind: 'workspace', slug, id: wsId, mine: auth.permissions(slug) }}
 		oncreated={() => void invites.refresh()}
 	/>
 {/if}

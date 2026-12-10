@@ -16,7 +16,7 @@
 
 	const tabs = ['channels', 'rules', 'history'] as const;
 	const slug = $derived(page.params.slug ?? '');
-	const canWrite = $derived(auth.role(slug) === 'developer');
+	const canWrite = $derived(auth.can(slug, 'alerts.manage'));
 	type Tab = (typeof tabs)[number];
 	const toTab = (v: string | null): Tab => tabs.find((x) => x === v) ?? 'channels';
 	// Local state, not page.url: Tabs mirrors the choice with a shallow navigation, which leaves

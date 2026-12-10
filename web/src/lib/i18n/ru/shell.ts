@@ -13,6 +13,7 @@ export default {
 	'shell.conn.retrying': 'Переподключение к хабу…',
 	'shell.conn.offline': 'Хаб недоступен',
 	'shell.role.developer': 'Разработчик',
+	'shell.role.owner': 'Владелец',
 	'shell.role.observer': 'Наблюдатель',
 
 	'shell.ws.title': 'Пространства',

@@ -19,7 +19,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 
 	const slug = $derived(page.params.slug ?? '');
-	const canWrite = $derived(auth.role(slug) === 'developer');
+	const canWrite = $derived(auth.can(slug, 'backups.manage'));
 
 	const res = poll((signal) => loadOverview(slug, signal), 30_000);
 	$effect(() => res.start());

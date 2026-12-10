@@ -11,7 +11,14 @@ export default {
 	// Accepting an invite (/invite#<token>).
 	'auth.invite.title': 'Приглашение',
 	'auth.invite.to_workspace': '{inviter} приглашает вас в {name}, роль: {role}.',
-	'auth.invite.to_admin': '{inviter} приглашает вас администрировать этот хаб.',
+	'auth.invite.to_new':
+		'{inviter} приглашает вас создать своё пространство на этом хабе. Вы станете его владельцем.',
+	'auth.invite.to_owner':
+		'Администратор хаба {inviter} приглашает вас стать владельцем пространства {name}. Текущий владелец, если он есть, останется разработчиком.',
+	'auth.invite.ws_name': 'Название пространства',
+	'auth.invite.ws_slug': 'Адрес',
+	'auth.invite.ws_slug_help':
+		'Часть адреса пространства: a-z, 0-9 и дефисы. Изменить потом нельзя.',
 	'auth.invite.for': 'Для {email}. Действует до {date}.',
 	'auth.invite.invalid':
 		'Ссылка-приглашение недействительна или истекла. Попросите отправителя прислать новую.',
@@ -26,5 +33,6 @@ export default {
 	'auth.invite.mismatch': 'Приглашение для {email}, а вы вошли как {me}.',
 	'auth.invite.sign_out': 'Выйти',
 	'auth.invite.join': 'Присоединиться',
-	'auth.error.invite_email_mismatch': 'Приглашение выписано на другую почту.'
+	'auth.error.invite_email_mismatch': 'Приглашение выписано на другую почту.',
+	'auth.field.taken': 'Этот адрес занят. Выберите другой.'
 };

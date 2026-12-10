@@ -5,6 +5,7 @@ import { t } from '#lib/i18n/index.svelte.js';
 const known = new Set([
 	'hub_health',
 	'workspace_admin_joined',
+	'workspace_owner_changed',
 	'site_down',
 	'site_degraded',
 	'ssl_expiry',

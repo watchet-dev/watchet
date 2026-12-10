@@ -1,7 +1,8 @@
 <script lang="ts">
-	// Accept an invite (stage-0 spec, `/invite#<token>` row; S0-INV-4…6). Shows what the link
-	// grants; signed out → create the account with the invited email; signed in with that email
-	// → Join; signed in as someone else → sign out first. Success → the workspace (or `/`).
+	// Accept an invite (stage-0 spec, `/invite#<token>` row; S0-INV-4…6, S6-INV-3). Shows what the
+	// link grants; signed out → create the account with the invited email; signed in with that email
+	// → Join; signed in as someone else → sign out first. A new-workspace invite also asks for the
+	// workspace name and slug. Success → the workspace (or `/`).
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -17,6 +18,7 @@
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
 	import Skeleton from '#lib/components/common/Skeleton.svelte';
 	import SignupForm from './SignupForm.svelte';
+	import WorkspaceFields from './WorkspaceFields.svelte';
 	import { forgetToken, readToken } from './token.js';
 
 	const token = readToken(location.hash);
@@ -28,13 +30,23 @@
 	let busy = $state(false);
 	let error = $state('');
 	let exists = $state(false);
+	let wsName = $state('');
+	let wsSlug = $state('');
+	let wsErrors = $state<Record<string, string>>({});
 
 	const mismatch = $derived(
 		!!view && !!auth.me && auth.me.user.email.toLowerCase() !== view.email.toLowerCase()
 	);
-	const role = $derived(
-		view?.kind === 'admin' ? t('settings.role.admin') : t(`shell.role.${view?.role}`)
-	);
+	const role = $derived(t(`shell.role.${view?.role}`));
+	const isNew = $derived(view?.kind === 'new_workspace');
+	const intro = $derived.by(() => {
+		if (!view) return '';
+		const inviter = view.inviter.name;
+		if (view.kind === 'new_workspace') return t('auth.invite.to_new', { inviter });
+		const name = view.workspace?.name ?? '';
+		if (view.kind === 'ownership') return t('auth.invite.to_owner', { inviter, name });
+		return t('auth.invite.to_workspace', { inviter, name, role });
+	});
 
 	async function load() {
 		loadError = null;
@@ -64,7 +76,7 @@
 
 	async function done() {
 		forgetToken();
-		const slug = view?.workspace?.slug;
+		const slug = isNew ? wsSlug.trim() : view?.workspace?.slug;
 		await goto(slug ? `/w/${encodeURIComponent(slug)}` : '/', { replace: true });
 	}
 
@@ -73,8 +85,15 @@
 		busy = true;
 		error = '';
 		exists = false;
+		wsErrors = {};
+		const workspace = isNew
+			? {
+					workspace_name: wsName.trim(),
+					...(wsSlug.trim() ? { workspace_slug: wsSlug.trim() } : {})
+				}
+			: {};
 		try {
-			await auth.join({ token, ...extra });
+			await auth.join({ token, ...workspace, ...extra });
 			await done();
 			return {};
 		} catch (e) {
@@ -84,7 +103,12 @@
 			else if (code === 'account_exists') exists = true;
 			else {
 				const fields = fieldErrors(e, 'auth');
-				if (Object.keys(fields).length) return fields;
+				const rest: Record<string, string> = {};
+				for (const [k, v] of Object.entries(fields)) {
+					if (k.startsWith('workspace_')) wsErrors[k] = v;
+					else rest[k] = v;
+				}
+				if (Object.keys(fields).length) return rest;
 				error = errorMessage(e, 'auth');
 			}
 			return {};
@@ -124,15 +148,7 @@
 			{:else if !view || !auth.ready}
 				<Skeleton rows={3} />
 			{:else}
-				<p class="text-sm text-text-secondary">
-					{view.workspace
-						? t('auth.invite.to_workspace', {
-								inviter: view.inviter.name,
-								name: view.workspace.name,
-								role
-							})
-						: t('auth.invite.to_admin', { inviter: view.inviter.name })}
-				</p>
+				<p class="text-sm text-text-secondary">{intro}</p>
 				<p class="text-xs text-text-tertiary">
 					{t('auth.invite.for', { email: view.email, date: formatDateTime(view.expires_ms) })}
 				</p>
@@ -146,6 +162,10 @@
 					</Callout>
 				{:else if error}
 					<Callout tone="danger">{error}</Callout>
+				{/if}
+
+				{#if isNew && !mismatch}
+					<WorkspaceFields bind:name={wsName} bind:slug={wsSlug} errors={wsErrors} />
 				{/if}
 
 				{#if !auth.me}

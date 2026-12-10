@@ -1,12 +1,18 @@
 <script lang="ts">
-	// Admin → Workspaces (stage-0 spec, UI): list, create, rename, suspend/resume, delete/restore.
+	// Admin → Workspaces (stage-0 spec, UI; S6): list, create, rename, suspend/resume, delete/restore,
+	// new-workspace invites, ownership transfer and the emergency ownership invite.
 	import Building from '@lucide/svelte/icons/building-2';
 	import Plus from '@lucide/svelte/icons/plus';
+	import Send from '@lucide/svelte/icons/send';
 	import { all, api } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { Workspace, WorkspaceLimits } from '#lib/api/types/admin.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import OwnerDialog from '#lib/components/admin/OwnerDialog.svelte';
 	import WorkspaceDialog from '#lib/components/admin/WorkspaceDialog.svelte';
+	import WorkspaceInvites from '#lib/components/admin/WorkspaceInvites.svelte';
+	import InviteDialog from '#lib/components/settings/InviteDialog.svelte';
+	import type { InviteMode } from '#lib/api/types/settings.js';
 	import WorkspacesTable from '#lib/components/admin/WorkspacesTable.svelte';
 	import type { Transition } from '#lib/components/admin/status.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -34,6 +40,11 @@
 	]);
 
 	let formOpen = $state(false);
+	let inviteMode = $state<InviteMode>({ kind: 'new_workspace' });
+	let inviteOpen = $state(false);
+	let invitesReload = $state(0);
+	let owning = $state<Workspace | null>(null);
+	let ownerOpen = $state(false);
 	let editing = $state<Workspace | null>(null);
 	let pending = $state<{ w: Workspace; tr: Transition } | null>(null);
 	let confirmOpen = $state(false);
@@ -45,6 +56,14 @@
 	function handleCreate() {
 		editing = null;
 		formOpen = true;
+	}
+	function handleInvite(mode: InviteMode) {
+		inviteMode = mode;
+		inviteOpen = true;
+	}
+	function handleOwner(w: Workspace) {
+		owning = w;
+		ownerOpen = true;
 	}
 	function handleRename(w: Workspace) {
 		editing = w;
@@ -93,6 +112,9 @@
 <div class="max-w-[1440px]">
 	<PageHeader title={t('admin.ws.title')} subtitle={t('admin.ws.subtitle')}>
 		{#snippet actions()}
+			<Button variant="outline" onclick={() => handleInvite({ kind: 'new_workspace' })}>
+				<Send />{t('admin.ws.invite_new')}
+			</Button>
 			<Button onclick={handleCreate}>
 				<Plus />{t('admin.ws.create')}
 			</Button>
@@ -121,10 +143,26 @@
 				onrename={handleRename}
 				onprivate={handlePrivate}
 				ontransition={handleTransition}
+				onowner={handleOwner}
+				onownership={(w: Workspace) => handleInvite({ kind: 'ownership', id: w.id, name: w.name })}
 			/>
 		{/if}
 	{/if}
+
+	<WorkspaceInvites reload={invitesReload} />
 </div>
+
+<InviteDialog
+	bind:open={inviteOpen}
+	mode={inviteMode}
+	oncreated={() => {
+		invitesReload++;
+		void list.refresh();
+	}}
+/>
+{#if owning}
+	<OwnerDialog bind:open={ownerOpen} workspace={owning} onsaved={() => void list.refresh()} />
+{/if}
 
 <WorkspaceDialog bind:open={formOpen} workspace={editing} onsaved={() => void list.refresh()} />
 {#if pending}

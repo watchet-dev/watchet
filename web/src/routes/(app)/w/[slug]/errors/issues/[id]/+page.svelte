@@ -23,7 +23,7 @@
 
 	let { params }: PageProps = $props();
 	const slug = $derived(params.slug);
-	const canWrite = $derived(auth.role(slug) === 'developer');
+	const canWrite = $derived(auth.can(slug, 'errors.triage'));
 	const view = $derived(new IssueView(ws(slug, '/errors'), params.id));
 	const issue = $derived(view.issue.data);
 

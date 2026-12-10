@@ -67,7 +67,7 @@
 						summary={s}
 						hasChannel={channelNames.size > 0}
 						{slug}
-						canWrite={auth.role(slug) === 'developer'}
+						canWrite={auth.isDeveloper(slug)}
 					/>
 				{/if}
 				<StatusHero summary={s} {now} />

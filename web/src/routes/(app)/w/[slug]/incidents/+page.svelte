@@ -29,7 +29,7 @@
 	];
 
 	const slug = $derived(page.params.slug ?? '');
-	const canWrite = $derived(auth.role(slug) === 'developer');
+	const canWrite = $derived(auth.isDeveloper(slug));
 	let stateFilter = $state('open');
 	let source = $state('');
 

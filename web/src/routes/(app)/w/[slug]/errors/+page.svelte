@@ -25,7 +25,8 @@
 
 	let { params }: PageProps = $props();
 	const slug = $derived(params.slug);
-	const canWrite = $derived(auth.role(slug) === 'developer');
+	const canWrite = $derived(auth.can(slug, 'errors.projects'));
+	const canTriage = $derived(auth.can(slug, 'errors.triage'));
 
 	const projects = $derived(
 		poll(async () => {
@@ -116,7 +117,7 @@
 			{/each}
 		</section>
 
-		<IssueTable {slug} projects={projects.data} {canWrite} />
+		<IssueTable {slug} projects={projects.data} canWrite={canTriage} />
 	{/if}
 </div>
 

@@ -54,7 +54,7 @@
 	let q = $state('');
 	let onlyAttention = $state(false);
 	let adding = $state(false);
-	const canWrite = $derived(auth.role(slug) === 'developer');
+	const canWrite = $derived(auth.can(slug, 'servers.manage'));
 	const liveMap = $derived(live.data?.servers ?? {});
 	const effOf = (id: string) => (rules.data ? effectiveRules(rules.data, id) : null);
 	const attention = (s: Server) => needsAttention(liveMap[s.id], effOf(s.id));

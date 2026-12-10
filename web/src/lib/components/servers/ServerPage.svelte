@@ -50,7 +50,9 @@
 	let tab = $state<Tab>('overview');
 	let range = $state<Range>('24h');
 	let action = $state<'rotate' | 'delete' | null>(null);
-	const canWrite = $derived(auth.role(slug) === 'developer');
+	const canWrite = $derived(auth.can(slug, 'servers.manage'));
+	const canCommand = $derived(auth.can(slug, 'servers.commands'));
+	const canAck = $derived(auth.isDeveloper(slug));
 	const eff = $derived(rules.data ? effectiveRules(rules.data, id) : null);
 	const cores = $derived(server.data?.host_info?.cores ?? null);
 	const reasons = $derived(
@@ -146,9 +148,9 @@
 				</Card.Content>
 			</Card.Root>
 		{:else if tab === 'incidents'}
-			<IncidentList {slug} {id} {canWrite} />
+			<IncidentList {slug} {id} canWrite={canAck} />
 		{:else if tab === 'commands'}
-			<CommandsPanel {slug} {id} {canWrite} />
+			<CommandsPanel {slug} {id} canWrite={canCommand} />
 		{:else if tab === 'thresholds'}
 			{#if rules.error && !rules.data}
 				<ErrorState error={rules.error} onretry={rules.refresh} />

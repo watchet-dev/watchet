@@ -13,6 +13,7 @@ export default {
 	'shell.conn.retrying': 'Reconnecting to the hub…',
 	'shell.conn.offline': 'Hub unreachable',
 	'shell.role.developer': 'Developer',
+	'shell.role.owner': 'Owner',
 	'shell.role.observer': 'Observer',
 
 	'shell.ws.title': 'Workspaces',

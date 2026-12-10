@@ -3,18 +3,37 @@ export default {
 	'settings.title': 'Настройки пространства',
 	'settings.subtitle': 'Участники, приглашения и журнал аудита пространства {name}',
 	'settings.suspended':
-		'Пространство приостановлено: проверки и оповещения остановлены. Менять участников и приглашения может только администратор хаба.',
+		'Пространство приостановлено: проверки и оповещения остановлены, менять ничего нельзя, пока администратор хаба его не возобновит.',
 	'settings.read_only': 'Вы наблюдатель: участники и журнал аудита видны, но изменить их нельзя.',
 	'settings.tab.members': 'Участники',
 	'settings.tab.invites': 'Приглашения',
 	'settings.tab.audit': 'Журнал аудита',
 	'settings.actions': 'Действия',
 	'settings.you': 'Вы',
+	'settings.role.owner': 'Владелец',
 
 	'settings.role.developer': 'Разработчик',
 	'settings.role.observer': 'Наблюдатель',
-	'settings.role.admin': 'Администратор хаба',
-	'settings.role.help': 'Разработчик меняет всё в пространстве, наблюдатель только смотрит.',
+	'settings.role.help':
+		'Разработчик действует в рамках прав ниже, наблюдатель только смотрит. Владелец может всё.',
+	'settings.perm.title': 'Права',
+	'settings.perm.group.members': 'Участники',
+	'settings.perm.group.servers': 'Серверы',
+	'settings.perm.group.sites': 'Сайты',
+	'settings.perm.group.errors': 'Ошибки',
+	'settings.perm.group.alerts': 'Оповещения',
+	'settings.perm.group.backups': 'Бэкапы',
+	'settings.perm.members.remove': 'Удалять участников',
+	'settings.perm.members.manage': 'Менять роли и права',
+	'settings.perm.invites.manage': 'Создавать и отзывать приглашения',
+	'settings.perm.servers.manage': 'Добавлять, менять и удалять серверы',
+	'settings.perm.servers.commands': 'Запускать команды на серверах',
+	'settings.perm.sites.manage': 'Управлять сайтами и проверками SSL',
+	'settings.perm.errors.projects': 'Управлять проектами ошибок',
+	'settings.perm.errors.triage': 'Закрывать, игнорировать и удалять ошибки',
+	'settings.perm.alerts.manage': 'Управлять каналами и правилами оповещений',
+	'settings.perm.backups.manage': 'Управлять заданиями и хранилищами бэкапов',
+	'settings.perm.backups.restore': 'Восстанавливать из бэкапов',
 
 	'settings.members.col_member': 'Участник',
 	'settings.members.col_role': 'Роль',
@@ -30,13 +49,30 @@ export default {
 	'settings.members.remove_text':
 		'Доступ пропадёт сразу. Чтобы вернуть участника, отправьте новое приглашение.',
 	'settings.members.removed': '{name}: удалён из пространства',
+	'settings.members.access_title': 'Доступ: {name}',
+	'settings.members.save': 'Сохранить',
+	'settings.members.edit': 'Изменить доступ',
+	'settings.members.make_owner': 'Сделать владельцем',
+	'settings.members.owner_title': 'Сделать {name} владельцем?',
+	'settings.members.owner_text':
+		'Новый владелец получит все права, и удалить его никто не сможет. Вы останетесь разработчиком со всеми правами.',
+	'settings.members.owner_done': '{name} теперь владелец',
+	'settings.members.keys': 'Прав: {n} из {total}',
 
 	'settings.invites.intro':
 		'Приглашение — одноразовая ссылка для одного адреса почты, действует 7 дней.',
 	'settings.invites.create': 'Создать приглашение',
-	'settings.invites.create_title': 'Приглашение в пространство',
-	'settings.invites.create_text':
+	'settings.invites.title.workspace': 'Приглашение в пространство',
+	'settings.invites.title.new_workspace': 'Приглашение в новое пространство',
+	'settings.invites.title.ownership': 'Приглашение владельца в {name}',
+	'settings.invites.text.workspace':
 		'Вы получите ссылку и передадите её сами. Кто откроет ссылку, сможет создать аккаунт с этим адресом.',
+	'settings.invites.text.new_workspace':
+		'Приглашённый сам назовёт пространство на этом хабе и станет его владельцем. Ссылку вы передадите сами.',
+	'settings.invites.text.ownership':
+		'Для случая, когда владелец потерял доступ. Приглашённый станет владельцем, участники получат уведомление.',
+	'settings.invites.col_workspace': 'Пространство',
+	'settings.invites.kind_new': 'Новое пространство',
 	'settings.invites.email': 'Почта',
 	'settings.invites.role': 'Роль',
 	'settings.invites.col_by': 'Пригласил',
@@ -78,6 +114,15 @@ export default {
 	'settings.error.already_member': 'Этот человек уже участник.',
 	'settings.error.last_admin': 'На хабе должен остаться хотя бы один активный администратор.',
 	'settings.error.last_developer': 'В пространстве должен остаться хотя бы один разработчик.',
+	'settings.error.owner_protected':
+		'Владельца пространства нельзя изменить или удалить. Передать пространство может только сам владелец.',
+	'settings.error.permission_escalation':
+		'Выдать или забрать можно только те права, которые есть у вас.',
+	'settings.error.target_admin':
+		'Администратор хаба не может владеть пространством. Выберите участника, который не администратор.',
+	'settings.error.already_owner': 'Этот человек уже владелец пространства.',
+	'settings.error.workspace_has_members':
+		'В пространстве есть участники кроме владельца. Передайте владение одному из них.',
 	'settings.error.workspace_suspended':
 		'Пространство приостановлено. Попросите администратора хаба возобновить его.',
 	'settings.error.workspace_deleted': 'Пространство удалено. Сначала восстановите его.',

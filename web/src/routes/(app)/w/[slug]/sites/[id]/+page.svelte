@@ -41,7 +41,7 @@
 
 	const slug = $derived(page.params.slug ?? '');
 	const id = $derived(page.params.id ?? '');
-	const canWrite = $derived(auth.role(slug) === 'developer');
+	const canWrite = $derived(auth.can(slug, 'sites.manage'));
 	const act = $derived(siteActions(slug));
 
 	const res = poll((signal) => api.get<Site>(ws(slug, `/sites/${id}`), { signal }), 5_000);
@@ -182,7 +182,7 @@
 		{#key id}
 			<UptimeCard {slug} {id} />
 			<LatencyCard {slug} {id} current={site.last_latency_ms} />
-			<IncidentsCard {slug} {id} {canWrite} />
+			<IncidentsCard {slug} {id} canWrite={auth.isDeveloper(slug)} />
 			<ChecksCard {slug} {id} />
 		{/key}
 	</div>

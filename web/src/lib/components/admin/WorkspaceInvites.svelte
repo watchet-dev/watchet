@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Open admin invites (routes 29-31): listed under the users, revocable.
+	// Invites a hub admin issued (S6-INV-3, S6-ADM-4): new-workspace and ownership links, revocable.
 	import { all, api } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { Invite } from '#lib/api/types/settings.js';
@@ -13,7 +13,7 @@
 	type Props = { reload: number };
 	let { reload }: Props = $props();
 
-	const invites = poll(() => all<Invite>('/invites'), 30_000);
+	const invites = poll(() => all<Invite>('/workspace-invites'), 30_000);
 	$effect(() => invites.start());
 	$effect(() => {
 		if (reload) void invites.refresh();
@@ -24,7 +24,7 @@
 
 	async function handleConfirm() {
 		if (!revoking) return;
-		await api.del(`/invites/${encodeURIComponent(revoking.id)}`);
+		await api.del(`/workspace-invites/${encodeURIComponent(revoking.id)}`);
 		toast.success(t('settings.invites.revoked', { email: revoking.email }));
 		void invites.refresh();
 	}
@@ -36,9 +36,11 @@
 	<ErrorState error={invites.error} scope="settings" onretry={invites.refresh} />
 {:else if invites.data && invites.data.length > 0}
 	<section class="mt-8">
-		<h2 class="mb-3 text-base font-semibold tracking-[-0.01em]">{t('admin.users.pending')}</h2>
+		<h2 class="mb-3 text-base font-semibold tracking-[-0.01em]">{t('admin.ws.invites_pending')}</h2>
 		<InviteTable
 			invites={invites.data}
+			showRole
+			showWorkspace
 			onrevoke={(inv: Invite) => {
 				revoking = inv;
 				open = true;
