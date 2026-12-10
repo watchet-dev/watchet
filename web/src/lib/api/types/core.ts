@@ -51,7 +51,8 @@ export type Member = {
 export type Invite = {
 	id: string;
 	email: string;
-	role: Role | 'admin';
+	/** The workspace role; read `kind` for an admin invite. */
+	role: string;
 	created_ms: number;
 	expires_ms: number;
 	created_by: { id: string; name: string };
@@ -115,4 +116,24 @@ export type Settings = {
 	domain_warn_d: number;
 	domain_crit_d: number;
 	updated: number;
+};
+
+/** POST /join/view (S0-INV-4): what an invite link grants. */
+export type JoinView = {
+	kind: 'workspace' | 'admin';
+	workspace: { name: string; slug: string } | null;
+	/** The workspace role; read `kind` for an admin invite. */
+	role: string;
+	email: string;
+	inviter: { name: string };
+	expires_ms: number;
+};
+
+/** POST /join/accept (S0-INV-5, S0-INV-6); name and password only when signed out. */
+export type JoinAccept = {
+	token: string;
+	name?: string;
+	password?: string;
+	lang?: Lang;
+	tz?: string;
 };

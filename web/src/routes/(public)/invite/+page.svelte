@@ -1,0 +1,159 @@
+<script lang="ts">
+	// Accept an invite (stage-0 spec, `/invite#<token>` row; S0-INV-4…6). Shows what the link
+	// grants; signed out → create the account with the invited email; signed in with that email
+	// → Join; signed in as someone else → sign out first. Success → the workspace (or `/`).
+	import { goto } from '$app/navigation';
+	import { ApiError, api } from '#lib/api/http.js';
+	import type { JoinAccept, JoinView } from '#lib/api/types/core.js';
+	import { i18n, t } from '#lib/i18n/index.svelte.js';
+	import { auth } from '#lib/stores/auth.svelte.js';
+	import { errorMessage, fieldErrors } from '#lib/utils/errors.js';
+	import { formatDateTime } from '#lib/utils/time.js';
+	import { card } from '#lib/components/common/styles.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import Callout from '#lib/components/common/Callout.svelte';
+	import ErrorState from '#lib/components/common/ErrorState.svelte';
+	import Skeleton from '#lib/components/common/Skeleton.svelte';
+	import SignupForm from './SignupForm.svelte';
+	import { forgetToken, readToken } from './token.js';
+
+	const token = readToken(location.hash);
+	const signIn = '/login?next=%2Finvite';
+
+	let view = $state<JoinView | null>(null);
+	let invalid = $state(!token);
+	let loadError = $state<unknown>(null);
+	let busy = $state(false);
+	let error = $state('');
+	let exists = $state(false);
+
+	const mismatch = $derived(
+		!!view && !!auth.me && auth.me.user.email.toLowerCase() !== view.email.toLowerCase()
+	);
+	const role = $derived(
+		view?.kind === 'admin' ? t('settings.role.admin') : t(`shell.role.${view?.role}`)
+	);
+
+	async function load() {
+		loadError = null;
+		try {
+			view = await api.post<JoinView>('/join/view', { token });
+		} catch (e) {
+			if (e instanceof ApiError && (e.status === 404 || e.status === 410)) {
+				invalid = true;
+				forgetToken();
+			} else loadError = e;
+		}
+	}
+
+	$effect(() => {
+		if (!auth.ready) void auth.load();
+	});
+	if (token) void load();
+
+	async function done() {
+		forgetToken();
+		const slug = view?.workspace?.slug;
+		await goto(slug ? `/w/${encodeURIComponent(slug)}` : '/', { replaceState: true });
+	}
+
+	/** Accepts; answers with field errors for the signup form, everything else lands in `error`. */
+	async function accept(extra: Partial<JoinAccept> = {}): Promise<Record<string, string>> {
+		busy = true;
+		error = '';
+		exists = false;
+		try {
+			await auth.join({ token, ...extra });
+			await done();
+			return {};
+		} catch (e) {
+			const code = e instanceof ApiError ? e.code : '';
+			if (code === 'already_member') await done();
+			else if (code === 'invite_invalid') invalid = true;
+			else if (code === 'account_exists') exists = true;
+			else {
+				const fields = fieldErrors(e, 'auth');
+				if (Object.keys(fields).length) return fields;
+				error = errorMessage(e, 'auth');
+			}
+			return {};
+		} finally {
+			busy = false;
+		}
+	}
+
+	const signup = (name: string, password: string) =>
+		accept({
+			name,
+			password,
+			lang: i18n.lang,
+			tz: Intl.DateTimeFormat().resolvedOptions().timeZone
+		});
+</script>
+
+<svelte:head><title>{t('auth.invite.title')} · watchet</title></svelte:head>
+
+<main class="grid min-h-screen place-items-center px-4 py-8">
+	<div class="w-full max-w-[420px]">
+		<div
+			class="mb-6 flex items-center justify-center gap-[9px] text-[19px] font-bold tracking-[-0.02em]"
+		>
+			<i class="size-2.5 rounded-full bg-brand-green" aria-hidden="true"></i>watchet
+		</div>
+		<div class="{card} grid gap-4 p-6">
+			<h1 class="text-lg font-semibold">{t('auth.invite.title')}</h1>
+
+			{#if invalid}
+				<p class="text-sm text-text-secondary">{t('auth.invite.invalid')}</p>
+				<Button href="/" variant="outline">{t('auth.invite.home')}</Button>
+			{:else if loadError}
+				<ErrorState error={loadError} onretry={load} />
+			{:else if !view || !auth.ready}
+				<Skeleton rows={3} />
+			{:else}
+				<p class="text-sm text-text-secondary">
+					{view.workspace
+						? t('auth.invite.to_workspace', {
+								inviter: view.inviter.name,
+								name: view.workspace.name,
+								role
+							})
+						: t('auth.invite.to_admin', { inviter: view.inviter.name })}
+				</p>
+				<p class="text-xs text-text-tertiary">
+					{t('auth.invite.for', { email: view.email, date: formatDateTime(view.expires_ms) })}
+				</p>
+
+				{#if exists}
+					<Callout tone="warning">
+						{t('auth.invite.exists')}
+						{#snippet action()}
+							<Button href={signIn} variant="outline" size="sm">{t('auth.login.submit')}</Button>
+						{/snippet}
+					</Callout>
+				{:else if error}
+					<Callout tone="danger">{error}</Callout>
+				{/if}
+
+				{#if !auth.me}
+					<SignupForm email={view.email} {busy} onsubmit={signup} />
+					<p class="text-center text-xs text-text-muted">
+						{t('auth.invite.have_account')}
+						<a class="underline" href={signIn}>{t('auth.login.submit')}</a>
+					</p>
+				{:else if mismatch}
+					<Callout tone="warning">
+						{t('auth.invite.mismatch', { email: view.email, me: auth.me.user.email })}
+					</Callout>
+					<Button variant="outline" onclick={() => auth.logout('/invite')}>
+						{t('auth.invite.sign_out')}
+					</Button>
+				{:else}
+					<Button size="lg" loading={busy} onclick={() => accept()}>
+						{t('auth.invite.join')}
+					</Button>
+				{/if}
+			{/if}
+		</div>
+	</div>
+</main>

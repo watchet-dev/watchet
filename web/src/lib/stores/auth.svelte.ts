@@ -1,7 +1,7 @@
 import { goto } from '$app/navigation';
 import { api, setUnauthenticatedHandler } from '#lib/api/http.js';
 import type { AccountPatch } from '#lib/api/types/account.js';
-import type { Lang, Me, Role, SelfUser } from '#lib/api/types/core.js';
+import type { JoinAccept, Lang, Me, Role, SelfUser } from '#lib/api/types/core.js';
 import { i18n } from '#lib/i18n/index.svelte.js';
 
 class Auth {
@@ -25,10 +25,16 @@ class Auth {
 		i18n.set(this.me.user.lang);
 	}
 
-	async logout() {
+	/** Accepts an invite (S0-INV-5, S0-INV-6); signed out, it also creates the account and signs in. */
+	async join(body: JoinAccept) {
+		this.me = await api.post<Me>('/join/accept', body);
+		i18n.set(this.me.user.lang);
+	}
+
+	async logout(to = '/login') {
 		await api.post('/auth/logout').catch(() => {});
 		this.me = null;
-		await goto('/login');
+		await goto(to);
 	}
 
 	/** PATCH /account; keeps `me.user` in step and applies a new language at once. */
@@ -69,5 +75,7 @@ export const auth = new Auth();
 setUnauthenticatedHandler(() => {
 	auth.me = null;
 	const here = location.pathname + location.search;
-	if (!location.pathname.startsWith('/login')) void goto(`/login?next=${encodeURIComponent(here)}`);
+	// Public pages answer 401 themselves: /login, and /invite for a signed-out visitor.
+	const isPublic = ['/login', '/invite'].some((p) => location.pathname.startsWith(p));
+	if (!isPublic) void goto(`/login?next=${encodeURIComponent(here)}`);
 });
