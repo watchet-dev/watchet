@@ -2,7 +2,9 @@
 	// Accept an invite (stage-0 spec, `/invite#<token>` row; S0-INV-4…6). Shows what the link
 	// grants; signed out → create the account with the invited email; signed in with that email
 	// → Join; signed in as someone else → sign out first. Success → the workspace (or `/`).
+	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import { ApiError, api } from '#lib/api/http.js';
 	import type { JoinAccept, JoinView } from '#lib/api/types/core.js';
 	import { i18n, t } from '#lib/i18n/index.svelte.js';
@@ -50,11 +52,20 @@
 		if (!auth.ready) void auth.load();
 	});
 	if (token) void load();
+	// The token is kept for this tab (token.ts); drop it from the address bar and history.
+	onMount(() => {
+		if (location.hash)
+			void goto(location.pathname + location.search, {
+				state: page.state,
+				shallow: true,
+				replace: true
+			});
+	});
 
 	async function done() {
 		forgetToken();
 		const slug = view?.workspace?.slug;
-		await goto(slug ? `/w/${encodeURIComponent(slug)}` : '/', { replaceState: true });
+		await goto(slug ? `/w/${encodeURIComponent(slug)}` : '/', { replace: true });
 	}
 
 	/** Accepts; answers with field errors for the signup form, everything else lands in `error`. */
@@ -104,7 +115,9 @@
 			<h1 class="text-lg font-semibold">{t('auth.invite.title')}</h1>
 
 			{#if invalid}
-				<p class="text-sm text-text-secondary">{t('auth.invite.invalid')}</p>
+				<p class="text-sm text-text-secondary">
+					{t(token ? 'auth.invite.invalid' : 'auth.invite.missing')}
+				</p>
 				<Button href="/" variant="outline">{t('auth.invite.home')}</Button>
 			{:else if loadError}
 				<ErrorState error={loadError} onretry={load} />
