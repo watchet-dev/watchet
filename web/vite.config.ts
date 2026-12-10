@@ -1,7 +1,8 @@
 import tailwindcss from '@tailwindcss/vite';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
-import { defineConfig, type ProxyOptions } from 'vite';
+import type { ProxyOptions } from 'vite';
+import { defineConfig } from 'vitest/config';
 
 // The dev server proxies the API to a running hub. The hub answers 421 to a Host it does not
 // know (S0-HTTP-11), so the proxy sends the hub's public host. Over plain http on a LAN or Tailscale
@@ -40,5 +41,7 @@ export default defineConfig({
 			'/api': toHub,
 			'/dl': toHub
 		}
-	}
+	},
+	// Unit tests for pure logic only (AGENTS.md "Tests"); components are covered by svelte-check.
+	test: { include: ['src/**/*.test.ts'], environment: 'node' }
 });

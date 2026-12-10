@@ -90,7 +90,7 @@ TRACE_FLAGS = $(if $(filter 1,$(RELEASE)),-release) $(if $(PREFIX),-prefix '$(PR
 # Stages whose every untagged ID `make verify` enforces; a stage under construction is enforced through IMPLEMENTED.
 VERIFY_REQUIRED := S0-,S1-,S2-,S3-,S4-,S6-,$(IMPLEMENTED)
 
-.PHONY: build agents build-all test lint itest proxytest memtest fuzz trace size web run verify build-agent-hub build-alerttest-hub build-failmigration test-agents
+.PHONY: build agents build-all test lint itest proxytest memtest fuzz trace size web webcheck run verify build-agent-hub build-alerttest-hub build-failmigration test-agents
 
 build:
 	mkdir -p dist
@@ -116,13 +116,17 @@ trace:
 	@if [ ! -f dist/test.json ]; then $(MAKE) test; fi
 	$(GO) run ./tools/trace -results "$(subst $(space),,$(TRACE_RESULTS))" $(TRACE_FLAGS)
 
+# SPA type check, lint and unit tests (vitest).
+webcheck:
+	cd web && pnpm run check && pnpm run lint && pnpm test
+
 web:
 	@if [ -f web/package.json ]; then cd web && pnpm build; else echo 'web/package.json absent, skipping web build'; fi
 
 run:
 	$(GO) run ./cmd/hub serve --dev --dir ./wt_data
 
-verify: lint test
+verify: lint test webcheck
 	$(MAKE) test-storage test-hostproc acceptance-stage3 acceptance-stage4 VERIFYING=1
 	$(MAKE) acceptance-stage5 itest-backup VERIFYING=1
 	$(MAKE) itest VERIFYING=1
