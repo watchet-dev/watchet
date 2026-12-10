@@ -3,7 +3,7 @@ import { ws } from '#lib/api/http.js';
 import type { Role } from '#lib/api/types/core.js';
 import type { NavItem } from '#lib/nav.js';
 
-const rank: Record<Role, number> = { observer: 0, developer: 1 };
+const rank: Record<Role, number> = { observer: 0, developer: 1, owner: 2 };
 
 export type ShownItem = NavItem & { to: string; exact: boolean; alsoTo: string[] };
 

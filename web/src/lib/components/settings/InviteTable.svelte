@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Open invites table, shared by the workspace Invites tab and the admin Users page.
+	// Open invites table, shared by the workspace Invites tab and the admin Workspaces page.
 	import Pager from '#lib/components/common/Pager.svelte';
 	import type { Invite } from '#lib/api/types/settings.js';
 	import { t } from '#lib/i18n/index.svelte.js';
@@ -9,8 +9,13 @@
 	import TimeAgo from '#lib/components/common/TimeAgo.svelte';
 	import { formatDateTime } from '#lib/utils/time.js';
 
-	type Props = { invites: Invite[]; showRole?: boolean; onrevoke: (inv: Invite) => void };
-	let { invites, showRole = false, onrevoke }: Props = $props();
+	type Props = {
+		invites: Invite[];
+		showRole?: boolean;
+		showWorkspace?: boolean;
+		onrevoke: (inv: Invite) => void;
+	};
+	let { invites, showRole = false, showWorkspace = false, onrevoke }: Props = $props();
 </script>
 
 <Card.Root>
@@ -21,6 +26,7 @@
 					<Table.Row>
 						<Table.Head>{t('settings.invites.email')}</Table.Head>
 						{#if showRole}<Table.Head>{t('settings.invites.role')}</Table.Head>{/if}
+						{#if showWorkspace}<Table.Head>{t('settings.invites.col_workspace')}</Table.Head>{/if}
 						<Table.Head>{t('settings.invites.col_by')}</Table.Head>
 						<Table.Head>{t('settings.invites.col_created')}</Table.Head>
 						<Table.Head>{t('settings.invites.col_expires')}</Table.Head>
@@ -35,8 +41,15 @@
 							<Table.Cell class="font-medium">{inv.email}</Table.Cell>
 							{#if showRole}
 								<Table.Cell class="text-text-secondary">
-									{t(`settings.role.${inv.role}`)}
+									{t(
+										inv.kind === 'new_workspace'
+											? 'settings.invites.kind_new'
+											: `settings.role.${inv.role}`
+									)}
 								</Table.Cell>
+							{/if}
+							{#if showWorkspace}
+								<Table.Cell class="text-text-secondary">{inv.workspace?.name ?? '—'}</Table.Cell>
 							{/if}
 							<Table.Cell class="text-text-secondary">{inv.created_by.name}</Table.Cell>
 							<Table.Cell class="text-text-tertiary">

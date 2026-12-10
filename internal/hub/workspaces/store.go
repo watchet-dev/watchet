@@ -107,16 +107,21 @@ func List(ctx context.Context, q db.Querier, userID string, admin bool, status S
 	return items, rows.Err()
 }
 
+// CountMembers counts every membership of one workspace, the owner included.
+func CountMembers(ctx context.Context, q db.Querier, id string) (int64, error) {
+	return countMembers(ctx, q, id)
+}
+
 func countMembers(ctx context.Context, q db.Querier, id string) (int64, error) {
 	var n int64
 	err := q.QueryRowContext(ctx, "SELECT count(*) FROM workspace_members WHERE workspace_id = ?", id).Scan(&n)
 	return n, err
 }
 
-// CountDevelopers counts developers in one workspace.
+// CountDevelopers counts developers in one workspace; the owner counts as one.
 func CountDevelopers(ctx context.Context, q db.Querier, id string) (int64, error) {
 	var n int64
-	err := q.QueryRowContext(ctx, "SELECT count(*) FROM workspace_members WHERE workspace_id = ? AND role = 'developer'", id).Scan(&n)
+	err := q.QueryRowContext(ctx, "SELECT count(*) FROM workspace_members WHERE workspace_id = ? AND role IN ('owner', 'developer')", id).Scan(&n)
 	return n, err
 }
 

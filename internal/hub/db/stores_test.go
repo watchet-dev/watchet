@@ -68,7 +68,7 @@ func TestS0_STORE_2_StoreTimestamps(t *testing.T) {
 				return auth.CreateSession(ctx, tx, auth.NewSession{ID: sessionID, UserID: userID, TokenHash: hash})
 			},
 			func() error {
-				return workspaces.CreateInvite(ctx, tx, workspaces.NewInvite{ID: inviteID, WorkspaceID: &wsID, CreatedBy: userID, Email: "invitee@test.local", Role: "observer", TokenHash: inviteHash})
+				return workspaces.CreateInvite(ctx, tx, workspaces.NewInvite{ID: inviteID, Kind: workspaces.InviteWorkspace, WorkspaceID: &wsID, CreatedBy: userID, Email: "invitee@test.local", Role: "observer", TokenHash: inviteHash})
 			},
 			func() error { return settings.Save(ctx, tx, value) },
 		} {
@@ -131,7 +131,7 @@ func TestS0_STORE_3_WorkspaceIsolation(t *testing.T) {
 		if err := workspaces.AddMember(ctx, tx, wsA, userID, "developer"); err != nil {
 			return err
 		}
-		if err := workspaces.CreateInvite(ctx, tx, workspaces.NewInvite{ID: invID, WorkspaceID: &wsA, Email: "reader@test.local", Role: "observer", TokenHash: hash, CreatedBy: userID}); err != nil {
+		if err := workspaces.CreateInvite(ctx, tx, workspaces.NewInvite{ID: invID, Kind: workspaces.InviteWorkspace, WorkspaceID: &wsA, Email: "reader@test.local", Role: "observer", TokenHash: hash, CreatedBy: userID}); err != nil {
 			return err
 		}
 		var err error
@@ -156,10 +156,10 @@ func TestS0_STORE_3_WorkspaceIsolation(t *testing.T) {
 			return d.Write(ctx, func(tx *db.Tx) error { return workspaces.RemoveMember(ctx, tx, wsB, userID) })
 		},
 		"invite accept": func() error {
-			return d.Write(ctx, func(tx *db.Tx) error { return workspaces.AcceptInvite(ctx, tx, wsB, invID, userID) })
+			return d.Write(ctx, func(tx *db.Tx) error { return workspaces.AcceptInvite(ctx, tx, &wsB, invID, userID, nil) })
 		},
 		"invite revoke": func() error {
-			return d.Write(ctx, func(tx *db.Tx) error { return workspaces.RevokeInvite(ctx, tx, wsB, invID) })
+			return d.Write(ctx, func(tx *db.Tx) error { return workspaces.RevokeInvite(ctx, tx, &wsB, invID) })
 		},
 	} {
 		if err := lookup(); !errors.Is(err, db.ErrNotFound) {
@@ -174,7 +174,7 @@ func TestS0_STORE_3_WorkspaceIsolation(t *testing.T) {
 		if err != nil || len(members) != ws.want {
 			t.Errorf("members of %s = %d, %v; want %d", ws.id, len(members), err, ws.want)
 		}
-		invites, err := workspaces.ListInvites(ctx, d.Reader(), &ws.id, f.Now().UnixMilli(), math.MaxInt64, "~", 10)
+		invites, err := workspaces.ListInvites(ctx, d.Reader(), ws.id, f.Now().UnixMilli(), math.MaxInt64, "~", 10)
 		if err != nil || len(invites) != ws.want {
 			t.Errorf("invites of %s = %d, %v; want %d", ws.id, len(invites), err, ws.want)
 		}
@@ -183,11 +183,11 @@ func TestS0_STORE_3_WorkspaceIsolation(t *testing.T) {
 			t.Errorf("developers of %s = %d, %v; want %d", ws.id, developers, err, ws.want)
 		}
 	}
-	gotID, gotWorkspace, err := workspaces.InviteScopeByHash(ctx, d.Reader(), hash)
-	if err != nil || gotWorkspace == nil || *gotWorkspace != wsA || gotID != invID {
-		t.Fatalf("invite scope lookup: %v", err)
+	got, err := workspaces.InviteByHash(ctx, d.Reader(), hash)
+	if err != nil || got.WorkspaceID == nil || *got.WorkspaceID != wsA || got.ID != invID {
+		t.Fatalf("invite hash lookup: %v", err)
 	}
-	if _, _, err := workspaces.InviteScopeByHash(ctx, d.Reader(), [32]byte{8}); !errors.Is(err, db.ErrNotFound) {
+	if _, err := workspaces.InviteByHash(ctx, d.Reader(), [32]byte{8}); !errors.Is(err, db.ErrNotFound) {
 		t.Fatalf("unknown hash: %v", err)
 	}
 	member, err := workspaces.MemberByID(ctx, d.Reader(), wsA, userID)
@@ -266,9 +266,9 @@ func TestS0_STORE_2_UpdatesUseTransactionTime(t *testing.T) {
 			return err
 		}
 		for _, invite := range []workspaces.NewInvite{
-			{ID: workspaceInvite, WorkspaceID: &wsID, Email: "fixture@test.local", Role: "developer", CreatedBy: userID, TokenHash: [32]byte{9}},
-			{ID: hubInvite, Email: "fixture@test.local", Role: "admin", CreatedBy: userID, TokenHash: [32]byte{10}},
-			{ID: revokeInvite, Email: "reader@test.local", Role: "admin", CreatedBy: userID, TokenHash: [32]byte{11}},
+			{ID: workspaceInvite, Kind: workspaces.InviteWorkspace, WorkspaceID: &wsID, Email: "fixture@test.local", Role: "developer", CreatedBy: userID, TokenHash: [32]byte{9}},
+			{ID: hubInvite, Kind: workspaces.InviteNewWorkspace, Email: "fixture@test.local", Role: "owner", CreatedBy: userID, TokenHash: [32]byte{10}},
+			{ID: revokeInvite, Kind: workspaces.InviteNewWorkspace, Email: "reader@test.local", Role: "owner", CreatedBy: userID, TokenHash: [32]byte{11}},
 		} {
 			if err := workspaces.CreateInvite(ctx, tx, invite); err != nil {
 				return err
@@ -292,9 +292,9 @@ func TestS0_STORE_2_UpdatesUseTransactionTime(t *testing.T) {
 			func() error { return settings.SetKeyCheck(ctx, tx, "fixture-envelope") },
 			func() error { return auth.TouchSession(ctx, tx, userID, sessionID) },
 			func() error { return auth.RevokeSession(ctx, tx, userID, sessionID) },
-			func() error { return workspaces.AcceptInvite(ctx, tx, wsID, workspaceInvite, userID) },
-			func() error { return workspaces.AcceptHubInvite(ctx, tx, hubInvite, userID) },
-			func() error { return workspaces.RevokeHubInvite(ctx, tx, revokeInvite) },
+			func() error { return workspaces.AcceptInvite(ctx, tx, &wsID, workspaceInvite, userID, nil) },
+			func() error { return workspaces.AcceptInvite(ctx, tx, nil, hubInvite, userID, &wsID) },
+			func() error { return workspaces.RevokeInvite(ctx, tx, nil, revokeInvite) },
 		} {
 			if err := write(); err != nil {
 				return err
@@ -324,7 +324,7 @@ func TestS0_STORE_2_UpdatesUseTransactionTime(t *testing.T) {
 		t.Fatal("workspace invite was not marked accepted at transaction time")
 	}
 	i, err = workspaces.HubInviteByID(ctx, q, hubInvite)
-	if err != nil || i.AcceptedMS == nil || *i.AcceptedMS != now || i.WorkspaceID != nil {
+	if err != nil || i.AcceptedMS == nil || *i.AcceptedMS != now || i.WorkspaceID == nil || *i.WorkspaceID != wsID {
 		t.Fatal("hub invite was not marked accepted at transaction time")
 	}
 	i, err = workspaces.HubInviteByID(ctx, q, revokeInvite)

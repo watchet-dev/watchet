@@ -12,6 +12,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/quota"
 	"github.com/watchet-dev/watchet/internal/hub/ratelimit"
 	"github.com/watchet-dev/watchet/internal/hub/sites"
+	"github.com/watchet-dev/watchet/internal/hub/workspaces"
 )
 
 const (
@@ -28,29 +29,31 @@ type Routes struct {
 	limits map[string]*ratelimit.Limiter
 }
 
+var sitesManage = access.Permitted(workspaces.PermSitesManage)
+
 // registerWrites declares the workspace actions and mutation routes.
 func (a Routes) registerWrites(r *httpx.Router) error {
 	for _, action := range []access.Action{
 		{Name: "site.list", Policy: access.Member, Workspace: true},
 		{Name: "ssl.list", Policy: access.Member, Workspace: true},
-		{Name: manageSite, Policy: access.Developer, Workspace: true, Write: true},
-		{Name: "site.check", Policy: access.Developer, Workspace: true, Write: true},
-		{Name: manageSSL, Policy: access.Developer, Workspace: true, Write: true},
-		{Name: "ssl.check", Policy: access.Developer, Workspace: true, Write: true},
+		{Name: manageSite, Policy: access.Permitted(workspaces.PermSitesManage), Workspace: true, Write: true},
+		{Name: "site.check", Policy: access.Permitted(workspaces.PermSitesManage), Workspace: true, Write: true},
+		{Name: manageSSL, Policy: access.Permitted(workspaces.PermSitesManage), Workspace: true, Write: true},
+		{Name: "ssl.check", Policy: access.Permitted(workspaces.PermSitesManage), Workspace: true, Write: true},
 	} {
 		if err := a.Access.RegisterAction(action); err != nil {
 			return err
 		}
 	}
 	ws := r.Workspace("/api/watchet/w/{ws}")
-	ws.Handle("POST /sites", access.Developer, a.createSite, httpx.BodyLimit(160<<10))
-	ws.Handle("PATCH /sites/{id}", access.Developer, a.patchSite, httpx.BodyLimit(160<<10))
-	ws.Handle("DELETE /sites/{id}", access.Developer, a.deleteSite)
-	ws.Handle("POST /sites/{id}/pause", access.Developer, a.pauseSite)
-	ws.Handle("POST /sites/{id}/resume", access.Developer, a.resumeSite)
-	ws.Handle("POST /ssl", access.Developer, a.createTarget)
-	ws.Handle("PATCH /ssl/{id}", access.Developer, a.patchTarget)
-	ws.Handle("DELETE /ssl/{id}", access.Developer, a.deleteTarget)
+	ws.Handle("POST /sites", sitesManage, a.createSite, httpx.BodyLimit(160<<10))
+	ws.Handle("PATCH /sites/{id}", sitesManage, a.patchSite, httpx.BodyLimit(160<<10))
+	ws.Handle("DELETE /sites/{id}", sitesManage, a.deleteSite)
+	ws.Handle("POST /sites/{id}/pause", sitesManage, a.pauseSite)
+	ws.Handle("POST /sites/{id}/resume", sitesManage, a.resumeSite)
+	ws.Handle("POST /ssl", sitesManage, a.createTarget)
+	ws.Handle("PATCH /ssl/{id}", sitesManage, a.patchTarget)
+	ws.Handle("DELETE /ssl/{id}", sitesManage, a.deleteTarget)
 	return nil
 }
 

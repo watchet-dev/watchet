@@ -43,7 +43,7 @@
 	import { needsAttention } from '#lib/components/ssl/state.js';
 
 	const slug = $derived(page.params.slug ?? '');
-	const canWrite = $derived(auth.role(slug) === 'developer');
+	const canWrite = $derived(auth.can(slug, 'sites.manage'));
 	const act = $derived(siteActions(slug));
 
 	let sort = $state<'name' | 'status'>('status');

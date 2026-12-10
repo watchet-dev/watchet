@@ -3,7 +3,7 @@ export default {
 	'settings.title': 'Workspace settings',
 	'settings.subtitle': 'Members, invites and the audit log of {name}',
 	'settings.suspended':
-		'This workspace is suspended: checks and alerts are stopped. Only a hub admin can change members or invites.',
+		'This workspace is suspended: checks and alerts are stopped, and nothing can be changed until a hub admin resumes it.',
 	'settings.read_only':
 		'You are an observer here: you can see the members and the audit log, but not change them.',
 	'settings.tab.members': 'Members',
@@ -11,11 +11,30 @@ export default {
 	'settings.tab.audit': 'Audit log',
 	'settings.actions': 'Actions',
 	'settings.you': 'You',
+	'settings.role.owner': 'Owner',
 
 	'settings.role.developer': 'Developer',
 	'settings.role.observer': 'Observer',
-	'settings.role.admin': 'Hub admin',
-	'settings.role.help': 'Developers change everything in the workspace; observers only look.',
+	'settings.role.help':
+		'Developers act within the permissions below; observers only look. The owner can do everything.',
+	'settings.perm.title': 'Permissions',
+	'settings.perm.group.members': 'Members',
+	'settings.perm.group.servers': 'Servers',
+	'settings.perm.group.sites': 'Sites',
+	'settings.perm.group.errors': 'Errors',
+	'settings.perm.group.alerts': 'Alerts',
+	'settings.perm.group.backups': 'Backups',
+	'settings.perm.members.remove': 'Remove members',
+	'settings.perm.members.manage': 'Change roles and permissions',
+	'settings.perm.invites.manage': 'Create and revoke invites',
+	'settings.perm.servers.manage': 'Add, edit and delete servers',
+	'settings.perm.servers.commands': 'Run commands on servers',
+	'settings.perm.sites.manage': 'Manage sites and SSL checks',
+	'settings.perm.errors.projects': 'Manage error projects',
+	'settings.perm.errors.triage': 'Resolve, ignore and delete issues',
+	'settings.perm.alerts.manage': 'Manage channels and alert rules',
+	'settings.perm.backups.manage': 'Manage backup jobs and repositories',
+	'settings.perm.backups.restore': 'Restore from backups',
 
 	'settings.members.col_member': 'Member',
 	'settings.members.col_role': 'Role',
@@ -31,12 +50,29 @@ export default {
 	'settings.members.remove_text':
 		'They lose access at once. To bring them back, send a new invite.',
 	'settings.members.removed': '{name} removed',
+	'settings.members.access_title': 'Access of {name}',
+	'settings.members.save': 'Save',
+	'settings.members.edit': 'Edit access',
+	'settings.members.make_owner': 'Make owner',
+	'settings.members.owner_title': 'Make {name} the owner?',
+	'settings.members.owner_text':
+		'They get every permission, and nobody can remove them. You stay as a developer with every permission.',
+	'settings.members.owner_done': '{name} is now the owner',
+	'settings.members.keys': '{n} of {total} permissions',
 
 	'settings.invites.intro': 'An invite is a one-time link for one email address, valid for 7 days.',
 	'settings.invites.create': 'Create invite',
-	'settings.invites.create_title': 'Invite to the workspace',
-	'settings.invites.create_text':
+	'settings.invites.title.workspace': 'Invite to the workspace',
+	'settings.invites.title.new_workspace': 'Invite to a new workspace',
+	'settings.invites.title.ownership': 'Ownership invite for {name}',
+	'settings.invites.text.workspace':
 		'You get a link to pass on yourself. Whoever opens it can create the account for this email.',
+	'settings.invites.text.new_workspace':
+		'The invitee names a workspace on this hub and becomes its owner. You get a link to pass on yourself.',
+	'settings.invites.text.ownership':
+		'Use it when the owner lost access. The invitee becomes the owner; the members get a notice.',
+	'settings.invites.col_workspace': 'Workspace',
+	'settings.invites.kind_new': 'New workspace',
 	'settings.invites.email': 'Email',
 	'settings.invites.role': 'Role',
 	'settings.invites.col_by': 'Invited by',
@@ -77,6 +113,15 @@ export default {
 	'settings.error.already_member': 'This person is already a member.',
 	'settings.error.last_admin': 'The hub must keep at least one enabled admin.',
 	'settings.error.last_developer': 'The workspace must keep at least one developer.',
+	'settings.error.owner_protected':
+		'The workspace owner cannot be changed or removed. Only the owner can hand the workspace over.',
+	'settings.error.permission_escalation':
+		'You can only grant or take away the permissions you hold yourself.',
+	'settings.error.target_admin':
+		'A hub admin cannot own a workspace. Choose a member who is not a hub admin.',
+	'settings.error.already_owner': 'This person already owns the workspace.',
+	'settings.error.workspace_has_members':
+		'The workspace has members besides its owner. Transfer ownership to one of them instead.',
 	'settings.error.workspace_suspended':
 		'The workspace is suspended. Ask a hub admin to resume it first.',
 	'settings.error.workspace_deleted': 'The workspace is deleted. Restore it first.',

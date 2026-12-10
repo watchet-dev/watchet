@@ -1,8 +1,10 @@
 <script lang="ts">
-	// Creates an invite and shows its one-time link (S0-INV-1). Workspace invites take a role;
-	// hub invites (admin) do not. Both need a confirm token, so the password is asked here.
+	// Creates an invite and shows its one-time link (S0-INV-1, S6-INV-1). A workspace invite takes a
+	// role and permission keys; a hub admin's new-workspace and ownership invites take an email only.
+	// Every kind needs a confirm token, so the password is asked here.
 	import { api, ws } from '#lib/api/http.js';
-	import type { InviteCreated } from '#lib/api/types/settings.js';
+	import type { Permission } from '#lib/api/types/core.js';
+	import type { InviteCreated, InviteMode } from '#lib/api/types/settings.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -14,17 +16,15 @@
 	import PasswordField from '#lib/components/common/PasswordField.svelte';
 	import { withConfirm } from '#lib/components/common/confirm.js';
 	import { formatDateTime } from '#lib/utils/time.js';
+	import PermissionPicker from './PermissionPicker.svelte';
+	import { inviteDefaults } from './permissions.js';
 
-	type Props = {
-		open: boolean;
-		/** Workspace slug and id; omitted for a hub (admin) invite. */
-		workspace?: { slug: string; id: string };
-		oncreated: () => void;
-	};
-	let { open = $bindable(), workspace, oncreated }: Props = $props();
+	type Props = { open: boolean; mode: InviteMode; oncreated: () => void };
+	let { open = $bindable(), mode, oncreated }: Props = $props();
 
 	let email = $state('');
 	let role = $state('developer');
+	let keys = $state<Permission[]>([]);
 	let password = $state('');
 	let errors = $state<Record<string, string>>({});
 	let message = $state<string>();
@@ -35,6 +35,7 @@
 		if (open) {
 			email = password = '';
 			role = 'developer';
+			keys = mode.kind === 'workspace' ? inviteDefaults(mode.mine) : [];
 			errors = {};
 			message = undefined;
 			created = null;
@@ -46,24 +47,49 @@
 		{ value: 'observer', label: t('settings.role.observer') }
 	]);
 
+	const request = $derived.by(() => {
+		switch (mode.kind) {
+			case 'workspace':
+				return {
+					action: 'invite.create',
+					target: mode.id,
+					path: ws(mode.slug, '/invites'),
+					body: role === 'developer' ? { role, permissions: keys } : { role }
+				};
+			case 'new_workspace':
+				return {
+					action: 'workspace_invite.create',
+					target: 'hub',
+					path: '/workspace-invites',
+					body: {}
+				};
+			default:
+				return {
+					action: 'ownership_invite.create',
+					target: mode.id,
+					path: `/workspaces/${encodeURIComponent(mode.id)}/ownership-invite`,
+					body: {}
+				};
+		}
+	});
+
 	async function handleSubmit(e: SubmitEvent) {
 		e.preventDefault();
 		if (busy) return;
 		busy = true;
 		errors = {};
 		message = undefined;
+		const { action, target, path, body } = request;
 		const r = await withConfirm(
 			password,
-			workspace ? 'invite.create' : 'hub_invite.create',
-			workspace ? workspace.id : 'hub',
+			action,
+			target,
 			async (token) => {
-				created = workspace
-					? await api.post<InviteCreated>(
-							ws(workspace.slug, '/invites'),
-							{ email: email.trim(), role },
-							{ confirm: token }
-						)
-					: await api.post<InviteCreated>('/invites', { email: email.trim() }, { confirm: token });
+				created = await api.post<InviteCreated>(
+					path,
+					{ email: email.trim(), ...body },
+					{ confirm: token }
+				);
 			},
 			'settings'
 		);
@@ -78,12 +104,10 @@
 
 <Modal
 	bind:open
-	title={workspace ? t('settings.invites.create_title') : t('admin.users.invite_title')}
-	description={created
-		? undefined
-		: workspace
-			? t('settings.invites.create_text')
-			: t('admin.users.invite_text')}
+	title={t(`settings.invites.title.${mode.kind}`, {
+		name: mode.kind === 'ownership' ? mode.name : ''
+	})}
+	description={created ? undefined : t(`settings.invites.text.${mode.kind}`)}
 	{busy}
 >
 	{#if created}
@@ -109,7 +133,7 @@
 					aria-describedby={errors.email ? 'invite-email-error' : undefined}
 				/>
 			</Field>
-			{#if workspace}
+			{#if mode.kind === 'workspace'}
 				<Field
 					id="invite-role"
 					label={t('settings.invites.role')}
@@ -118,6 +142,9 @@
 				>
 					<NativeSelect id="invite-role" bind:value={role} options={roles} />
 				</Field>
+				{#if role === 'developer'}
+					<PermissionPicker bind:value={keys} allowed={mode.mine} />
+				{/if}
 			{/if}
 			<PasswordField bind:value={password} error={errors.password} />
 			{#if message}<Callout tone="danger">{message}</Callout>{/if}

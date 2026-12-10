@@ -114,8 +114,6 @@ func alertingHub(t *testing.T, extraEnv ...string) alertHub {
 	h.CreateAdmin(admin)
 	h.Do(admin, "PATCH", api+"/settings", map[string]string{"netcheck_targets": ""}).Want(t, 200, "")
 	w := createWorkspace(h, admin, "alerts")
-	h.Do(admin, "POST", api+"/w/"+w.Slug+"/members/self", map[string]string{"role": "developer"},
-		"X-Watchet-Confirm", h.Confirm(admin, hubtest.Password, "member.self", w.ID)).Want(t, 200, "")
 	a := alertHub{h: h, admin: admin, bot: bot, base: api + "/w/" + w.Slug}
 	var ch struct {
 		ID     string

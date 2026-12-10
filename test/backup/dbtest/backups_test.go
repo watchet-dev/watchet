@@ -109,8 +109,6 @@ func setupHub(t *testing.T, bridge ...string) (*hubtest.Hub, *http.Client, strin
 	var w struct{ ID string }
 	h.Do(admin, "POST", hubtest.API+"/workspaces", map[string]string{"name": "Backup", "slug": "backups"}).Want(t, 201, "").Decode(t, &w)
 	base := hubtest.API + "/w/backups"
-	h.Do(admin, "POST", base+"/members/self", map[string]string{"role": "developer"}, "X-Watchet-Confirm",
-		h.Confirm(admin, hubtest.Password, "member.self", w.ID)).Want(t, 200, "")
 	h.Do(admin, "POST", base+"/channels", map[string]any{"name": "Fixture", "type": "telegram", "config": map[string]any{
 		"bot_token": "123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZacceptance", "chat_id": -1001,
 	}}).Want(t, 201, "")

@@ -253,8 +253,6 @@ func siteAcceptance(t *testing.T, private bool) sitesAcceptance {
 	h.CreateAdmin(admin)
 	h.Do(admin, "PATCH", api+"/settings", map[string]string{"netcheck_targets": strings.TrimPrefix(netTarget.URL, "http://")}).Want(t, 200, "")
 	ws := createWorkspace(h, admin, "sites")
-	h.Do(admin, "POST", api+"/w/"+ws.Slug+"/members/self", map[string]string{"role": "developer"},
-		"X-Watchet-Confirm", h.Confirm(admin, hubtest.Password, "member.self", ws.ID)).Want(t, 200, "")
 	a := sitesAcceptance{alertHub: alertHub{h: h, admin: admin, bot: bot, base: api + "/w/" + ws.Slug}, workspace: ws.ID}
 	h.Do(admin, "POST", a.base+"/channels", map[string]any{"name": "Ops", "type": "telegram", "config": map[string]any{
 		"bot_token": "123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZacceptance", "chat_id": -1001,

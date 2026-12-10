@@ -123,6 +123,7 @@ export default {
 
 	'alerts.kind.hub_health': 'Состояние хаба',
 	'alerts.kind.workspace_admin_joined': 'Вошёл администратор хаба',
+	'alerts.kind.workspace_owner_changed': 'Сменился владелец пространства',
 	'alerts.kind.site_down': 'Сайт недоступен',
 	'alerts.kind.site_degraded': 'Сайт работает с перебоями',
 	'alerts.kind.ssl_expiry': 'Сертификат истекает',

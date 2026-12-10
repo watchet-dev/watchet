@@ -1,16 +1,13 @@
 <script lang="ts">
-	// Admin → Users (stage-0 spec, UI): list, invite admin, disable/enable, grant/revoke admin.
-	import UserPlus from '@lucide/svelte/icons/user-plus';
+	// Admin → Users (stage-0 spec, UI): list, disable/enable, grant/revoke admin. Hub admins are never
+	// invited (D-13).
 	import { all, api } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { AdminUser } from '#lib/api/types/admin.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
-	import HubInvites from '#lib/components/admin/HubInvites.svelte';
 	import UsersTable from '#lib/components/admin/UsersTable.svelte';
 	import type { UserChange } from '#lib/components/admin/status.js';
-	import InviteDialog from '#lib/components/settings/InviteDialog.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
 	import ConfirmDialog from '#lib/components/common/ConfirmDialog.svelte';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
 	import PageHeader from '#lib/components/common/PageHeader.svelte';
@@ -20,8 +17,6 @@
 	const users = poll(() => all<AdminUser>('/users'), 30_000);
 	$effect(() => users.start());
 
-	let inviteOpen = $state(false);
-	let invitesReload = $state(0);
 	let pending = $state<{ u: AdminUser; change: UserChange } | null>(null);
 	let confirmOpen = $state(false);
 
@@ -49,13 +44,7 @@
 </script>
 
 <div class="max-w-[1440px]">
-	<PageHeader title={t('admin.users.title')} subtitle={t('admin.users.subtitle')}>
-		{#snippet actions()}
-			<Button onclick={() => (inviteOpen = true)}>
-				<UserPlus />{t('admin.users.invite')}
-			</Button>
-		{/snippet}
-	</PageHeader>
+	<PageHeader title={t('admin.users.title')} subtitle={t('admin.users.subtitle')} />
 
 	{#if users.loading && !users.data}
 		<Skeleton rows={4} height={44} />
@@ -64,11 +53,8 @@
 	{:else if users.data}
 		<UsersTable items={users.data} selfId={auth.me?.user.id ?? ''} onchange={handleChange} />
 	{/if}
-
-	<HubInvites reload={invitesReload} />
 </div>
 
-<InviteDialog bind:open={inviteOpen} oncreated={() => invitesReload++} />
 {#if pending}
 	<ConfirmDialog
 		bind:open={confirmOpen}

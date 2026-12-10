@@ -5,6 +5,7 @@ export default {
 	'shell.nav': 'Main',
 	'shell.collapse': 'Collapse sidebar',
 	'shell.expand': 'Expand sidebar',
+	'shell.menu': 'Open menu',
 	'shell.language': 'Language',
 	'shell.user_menu': 'Account menu',
 	'shell.account': 'Account',
@@ -13,6 +14,7 @@ export default {
 	'shell.conn.retrying': 'Reconnecting to the hub…',
 	'shell.conn.offline': 'Hub unreachable',
 	'shell.role.developer': 'Developer',
+	'shell.role.owner': 'Owner',
 	'shell.role.observer': 'Observer',
 
 	'shell.ws.title': 'Workspaces',

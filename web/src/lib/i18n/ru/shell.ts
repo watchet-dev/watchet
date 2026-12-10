@@ -5,6 +5,7 @@ export default {
 	'shell.nav': 'Основное меню',
 	'shell.collapse': 'Свернуть панель',
 	'shell.expand': 'Развернуть панель',
+	'shell.menu': 'Открыть меню',
 	'shell.language': 'Язык',
 	'shell.user_menu': 'Меню аккаунта',
 	'shell.account': 'Аккаунт',
@@ -13,6 +14,7 @@ export default {
 	'shell.conn.retrying': 'Переподключение к хабу…',
 	'shell.conn.offline': 'Хаб недоступен',
 	'shell.role.developer': 'Разработчик',
+	'shell.role.owner': 'Владелец',
 	'shell.role.observer': 'Наблюдатель',
 
 	'shell.ws.title': 'Пространства',

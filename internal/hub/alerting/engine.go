@@ -48,6 +48,7 @@ func New(d *db.DB, c clock.Clock, log *slog.Logger, publicURL func() string) *En
 	}
 	e.addKind(KindSpec{Name: "hub_health", SourceType: "hub", Severity: Critical, DefaultOn: true, HubLevel: true})
 	e.addKind(KindSpec{Name: "workspace_admin_joined", SourceType: "workspace", Severity: Info, Point: true, DefaultOn: true, Mandatory: true})
+	e.addKind(KindSpec{Name: "workspace_owner_changed", SourceType: "workspace", Severity: Info, Point: true, DefaultOn: true, Mandatory: true})
 	return e
 }
 
@@ -164,7 +165,8 @@ func (e *Engine) validate(ctx context.Context, q db.Querier, event *Event, point
 		if err != nil {
 			return k, false, err
 		}
-		prefix, active = "/w/"+w.Slug+"/", w.Status == workspaces.Active
+		// A mandatory notice still reaches a suspended workspace: an admin can change its owner (S6-ADM-3, S6-ADM-5).
+		prefix, active = "/w/"+w.Slug+"/", w.Status == workspaces.Active || k.Mandatory && w.Status == workspaces.Suspended
 	}
 	u, err := url.Parse(event.URL)
 	if err != nil || !strings.HasPrefix(event.URL, prefix) || !strings.HasPrefix(path.Clean(u.Path)+"/", prefix) ||

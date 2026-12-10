@@ -25,7 +25,7 @@ func TestS3_DB_0_S3_DB_1_Stage2Upgrade(t *testing.T) {
 		}
 	}
 	result, err := d.Migrate(ctx, dir, "stage3")
-	if err != nil || result.From != 7 || result.To != 11 || result.Snapshot == "" {
+	if err != nil || result.From != 7 || result.To != 12 || result.Snapshot == "" {
 		t.Fatalf("upgrade = %+v, %v", result, err)
 	}
 	for _, where := range []string{

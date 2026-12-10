@@ -14,9 +14,12 @@ type (
 	counter    = func(context.Context, db.Querier, string) (int64, error)
 )
 
-// MemberEvent identifies a transactional membership change.
+// MemberEvent identifies a transactional membership or ownership change. Kinds: self_add, remove, role_change,
+// invite_accept, create, owner_transfer, admin_owner_transfer, ownership_invite, ownership_accept, owner_disabled.
+// Email names the invitee of an ownership invite.
 type MemberEvent struct {
-	Kind, WorkspaceID, UserID, ActorID, Role, PreviousRole string
+	Kind, WorkspaceID, UserID, ActorID, Role, PreviousRole, Email string
+	Permissions, PreviousPermissions                              []string
 }
 
 // Service owns the workspace extension points for one hub.

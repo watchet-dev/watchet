@@ -1,7 +1,8 @@
 import tailwindcss from '@tailwindcss/vite';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
-import { defineConfig, type ProxyOptions } from 'vite';
+import type { ProxyOptions } from 'vite';
+import { defineConfig } from 'vitest/config';
 
 // The dev server proxies the API to a running hub. The hub answers 421 to a Host it does not
 // know (S0-HTTP-11), so the proxy sends the hub's public host. Over plain http on a LAN or Tailscale
@@ -32,6 +33,11 @@ export default defineConfig({
 			adapter: adapter({ pages: 'build', assets: 'build', fallback: 'index.html', strict: true })
 		})
 	],
+	build: {
+		// Vite inlines small font subsets as data: URIs, and the hub's CSP (font-src falls back to
+		// default-src 'self') blocks them. Fonts always ship as files instead.
+		assetsInlineLimit: (file) => (/\.(woff2?|ttf|otf)$/.test(file) ? false : undefined)
+	},
 	server: {
 		host: true,
 		// The dev hub's host name; IPs and localhost pass Vite's host check by themselves.
@@ -40,5 +46,7 @@ export default defineConfig({
 			'/api': toHub,
 			'/dl': toHub
 		}
-	}
+	},
+	// Unit tests for pure logic only (AGENTS.md "Tests"); components are covered by svelte-check.
+	test: { include: ['src/**/*.test.ts'], environment: 'node' }
 });

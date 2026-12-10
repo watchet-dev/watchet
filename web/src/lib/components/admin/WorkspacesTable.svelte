@@ -17,8 +17,14 @@
 		onrename: (w: Workspace) => void;
 		onprivate: (w: Workspace) => void;
 		ontransition: (w: Workspace, tr: Transition) => void;
+		onowner: (w: Workspace) => void;
+		onownership: (w: Workspace) => void;
 	};
-	let { items, onrename, onprivate, ontransition }: Props = $props();
+	let { items, onrename, onprivate, ontransition, onowner, onownership }: Props = $props();
+
+	/** The emergency ownership invite exists only while the owner, if any, is the only member (D-12). */
+	const ownerAlone = (w: Workspace) =>
+		w.status === 'active' && (w.counts?.members ?? 0) <= (w.owner ? 1 : 0);
 
 	const SHOWN = new Set(['members', 'invites_open']);
 	const extra = (w: Workspace) =>
@@ -36,6 +42,7 @@
 					<Table.Row>
 						<Table.Head>{t('admin.ws.col_workspace')}</Table.Head>
 						<Table.Head>{t('admin.ws.col_status')}</Table.Head>
+						<Table.Head>{t('admin.ws.col_owner')}</Table.Head>
 						<Table.Head>{t('admin.ws.col_role')}</Table.Head>
 						<Table.Head class="text-right">{t('admin.ws.col_members')}</Table.Head>
 						<Table.Head class="text-right">{t('admin.ws.col_invites')}</Table.Head>
@@ -73,6 +80,12 @@
 								</div>
 							</Table.Cell>
 							<Table.Cell class="text-text-secondary">
+								{#if w.owner}
+									<div>{w.owner.name}</div>
+									<div class="text-xs text-text-tertiary">{w.owner.email}</div>
+								{:else}—{/if}
+							</Table.Cell>
+							<Table.Cell class="text-text-secondary">
 								{w.role ? t(`settings.role.${w.role}`) : '—'}
 							</Table.Cell>
 							<Table.Cell class="text-right">{w.counts?.members ?? '—'}</Table.Cell>
@@ -90,6 +103,14 @@
 										<Button size="sm" variant="ghost" onclick={() => onprivate(w)}>
 											{t('admin.ws.private')}
 										</Button>
+										<Button size="sm" variant="ghost" onclick={() => onowner(w)}>
+											{t('admin.ws.owner')}
+										</Button>
+										{#if ownerAlone(w)}
+											<Button size="sm" variant="ghost" onclick={() => onownership(w)}>
+												{t('admin.ws.ownership_invite')}
+											</Button>
+										{/if}
 									{/if}
 									{#each transitions(w.status) as tr (tr)}
 										<Button

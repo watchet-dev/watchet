@@ -15,7 +15,9 @@ SELECT t.id,t.token_hash,t.expires_ms,t.as_of_ms,t.last_used_ms,
        r.initialized_ms,r.archived_ms IS NOT NULL,
        t.user_id IS NULL OR (w.status='active' AND r.workspace_purged_ms IS NULL AND EXISTS(
            SELECT 1 FROM users u JOIN workspace_members m ON m.user_id=u.id
-           WHERE u.id=t.user_id AND u.disabled=0 AND m.workspace_id=r.workspace_id AND m.role='developer'
+           WHERE u.id=t.user_id AND u.disabled=0 AND m.workspace_id=r.workspace_id
+             AND (m.role='owner' OR m.role='developer' AND EXISTS(
+                 SELECT 1 FROM json_each(m.permissions) WHERE value='backups.restore'))
        ))
 FROM backup_read_tokens t JOIN backup_repos r ON r.id=t.repo_id JOIN workspaces w ON w.id=r.workspace_id
 WHERE t.id=?`, id).Scan(&grant.id, &grant.hash, &grant.expiresMS, &grant.asOfMS, &grant.lastUsedMS,

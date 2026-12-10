@@ -27,7 +27,8 @@
 
 	const slug = $derived(page.params.slug ?? '');
 	const id = $derived(page.params.jobId ?? '');
-	const canWrite = $derived(auth.role(slug) === 'developer');
+	const canWrite = $derived(auth.can(slug, 'backups.manage'));
+	const canRestore = $derived(auth.can(slug, 'backups.restore'));
 
 	const res = poll((signal) => getJob(slug, id, signal), 15_000);
 	$effect(() => res.start());
@@ -121,7 +122,7 @@
 		{#if tab === 'runs'}
 			<RunTable list={runs} />
 		{:else}
-			<SnapshotList {slug} path={jobSnapshotsPath(slug, id)} canRestore={canWrite} />
+			<SnapshotList {slug} path={jobSnapshotsPath(slug, id)} {canRestore} />
 		{/if}
 	</div>
 {/if}

@@ -46,15 +46,18 @@ func (a *Routes) Register(r *httpx.Router) {
 	ws.Handle("GET /members", access.MemberOrAdmin, a.listMembers)
 	ws.Handle("GET /audit", access.MemberOrAdmin, a.listAudit)
 	r.Handle("GET "+root+"/audit", access.Admin, a.listAudit)
-	ws.Handle("PATCH /members/{userId}", access.DeveloperOrAdmin, a.changeMember("member.update"))
-	ws.Handle("DELETE /members/{userId}", access.DeveloperOrAdmin, a.changeMember("member.remove"))
+	ws.Handle("PATCH /members/{userId}", access.Permitted(workspaces.PermMembersManage), a.changeMember("member.update"))
+	ws.Handle("DELETE /members/{userId}", access.Permitted(workspaces.PermMembersRemove), a.changeMember("member.remove"))
 	ws.Handle("POST /members/self", access.Admin, a.changeMember("member.self"))
-	ws.Handle("GET /invites", access.DeveloperOrAdmin, a.listInvites)
-	ws.Handle("POST /invites", access.DeveloperOrAdmin, a.createInvite)
-	ws.Handle("DELETE /invites/{id}", access.DeveloperOrAdmin, a.revokeInvite)
-	r.Handle("GET "+root+"/invites", access.Admin, a.listInvites)
-	r.Handle("POST "+root+"/invites", access.Admin, a.createHubInvite)
-	r.Handle("DELETE "+root+"/invites/{id}", access.Admin, a.revokeInvite)
+	ws.Handle("POST /owner", access.Owner, a.transferOwner)
+	ws.Handle("GET /invites", access.Permitted(workspaces.PermInvitesManage), a.listInvites)
+	ws.Handle("POST /invites", access.Permitted(workspaces.PermInvitesManage), a.createInvite)
+	ws.Handle("DELETE /invites/{id}", access.Permitted(workspaces.PermInvitesManage), a.revokeInvite)
+	r.Handle("POST "+root+"/workspaces/{id}/owner", access.Admin, a.adminTransferOwner)
+	r.Handle("POST "+root+"/workspaces/{id}/ownership-invite", access.Admin, a.createOwnershipInvite)
+	r.Handle("GET "+root+"/workspace-invites", access.Admin, a.listInvites)
+	r.Handle("POST "+root+"/workspace-invites", access.Admin, a.createWorkspaceInvite)
+	r.Handle("DELETE "+root+"/workspace-invites/{id}", access.Admin, a.revokeInvite)
 	r.Handle("POST "+root+"/join/view", access.Public, a.joinView)
 	r.Handle("POST "+root+"/join/accept", access.Public, a.joinAccept)
 }
@@ -78,7 +81,9 @@ type workspaceView struct {
 	PurgeAt *int64            `json:"purge_at"`
 	Created int64             `json:"created"`
 	Role    *string           `json:"role"`
-	Counts  map[string]int64  `json:"counts,omitempty"`
+	// Owner is shown to hub admins only.
+	Owner  *workspaces.MemberDetails `json:"owner,omitempty"`
+	Counts map[string]int64          `json:"counts,omitempty"`
 }
 
 func (a *Routes) view(ctx context.Context, q db.Querier, w workspaces.ListedWorkspace, admin bool) (workspaceView, error) {
@@ -87,7 +92,19 @@ func (a *Routes) view(ctx context.Context, q db.Querier, w workspaces.ListedWork
 		return view, nil
 	}
 	counts, err := a.Workspaces.Counts(ctx, q, w.ID)
+	if err != nil {
+		return view, err
+	}
 	view.Counts = counts
+	owner, err := workspaces.OwnerOf(ctx, q, w.ID)
+	if errors.Is(err, db.ErrNotFound) {
+		return view, nil
+	}
+	if err != nil {
+		return view, err
+	}
+	details, err := workspaces.ReadMember(ctx, q, w.ID, owner)
+	view.Owner = &details.User
 	return view, err
 }
 
@@ -225,23 +242,44 @@ func (a *Routes) create(w http.ResponseWriter, r *http.Request) error {
 	}
 	id := db.NewID(a.Clock)
 	return a.writeWorkspace(w, r, "workspace.create", id, 201, func(ctx context.Context, tx *db.Tx) (any, error) {
-		slug, err := chooseSlug(ctx, tx, b)
-		if err != nil {
-			return nil, err
-		}
-		name := strings.TrimSpace(b.Name)
-		if err := workspaces.Create(ctx, tx, id, name, slug); err != nil {
-			return nil, err
-		}
-		ws, err := workspaces.ByID(ctx, tx, id)
-		if err != nil {
-			return nil, err
-		}
-		return struct {
-			Name string `json:"name"`
-			Slug string `json:"slug"`
-		}{name, slug}, a.Workspaces.RunCreate(ctx, tx, ws)
+		admin, _ := access.UserFrom(ctx)
+		return a.createWorkspace(ctx, tx, id, b, admin.ID)
 	})
+}
+
+type createMeta struct {
+	Name string `json:"name"`
+	Slug string `json:"slug"`
+}
+
+// createWorkspace is the one create path: the admin's direct create (D-8) and the new-workspace invite (S6-INV-3).
+// The creator becomes the owner; no notice is raised.
+func (a *Routes) createWorkspace(ctx context.Context, tx *db.Tx, id string, b createBody, ownerID string) (createMeta, error) {
+	slug, err := chooseSlug(ctx, tx, b)
+	if err != nil {
+		return createMeta{}, err
+	}
+	name := strings.TrimSpace(b.Name)
+	if err := workspaces.Create(ctx, tx, id, name, slug); err != nil {
+		return createMeta{}, err
+	}
+	ws, err := workspaces.ByID(ctx, tx, id)
+	if err != nil {
+		return createMeta{}, err
+	}
+	if err := a.Workspaces.RunCreate(ctx, tx, ws); err != nil {
+		return createMeta{}, err
+	}
+	if err := workspaces.AddMemberWith(ctx, tx, id, ownerID, workspaces.RoleOwner, nil); err != nil {
+		return createMeta{}, err
+	}
+	meta := createMeta{name, slug}
+	if err := a.Workspaces.RunMemberChange(ctx, tx, workspaces.MemberEvent{
+		Kind: "create", WorkspaceID: id, UserID: ownerID, ActorID: ownerID, Role: workspaces.RoleOwner,
+	}); err != nil {
+		return meta, err
+	}
+	return meta, nil
 }
 
 type changeMeta struct {

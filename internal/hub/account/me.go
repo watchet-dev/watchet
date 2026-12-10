@@ -36,6 +36,8 @@ type workspaceRef struct {
 type memberView struct {
 	Workspace workspaceRef `json:"workspace"`
 	Role      string       `json:"role"`
+	// Permissions are the effective keys, so the SPA hides what the user cannot do (S6-PERM-3).
+	Permissions []string `json:"permissions"`
 }
 
 type sessionRef struct {
@@ -79,7 +81,7 @@ func ReadMe(ctx context.Context, q db.Querier, user users.User, session auth.Ses
 	}
 	for _, m := range memberships {
 		out.Memberships = append(out.Memberships, memberView{
-			Workspace: workspaceRef{ID: m.ID, Slug: m.Slug, Name: m.Name, Status: m.Status}, Role: m.Role,
+			Workspace: workspaceRef{ID: m.ID, Slug: m.Slug, Name: m.Name, Status: m.Status}, Role: m.Role, Permissions: m.Permissions,
 		})
 	}
 	return out, nil

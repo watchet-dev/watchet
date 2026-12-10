@@ -122,6 +122,7 @@ export default {
 
 	'alerts.kind.hub_health': 'Hub health',
 	'alerts.kind.workspace_admin_joined': 'Hub admin joined',
+	'alerts.kind.workspace_owner_changed': 'Workspace owner changed',
 	'alerts.kind.site_down': 'Site down',
 	'alerts.kind.site_degraded': 'Site degraded',
 	'alerts.kind.ssl_expiry': 'Certificate expires',

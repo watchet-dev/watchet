@@ -87,11 +87,10 @@ type matrixRow struct {
 }
 
 var (
-	publicRow    = [6]int{200, 200, 200, 200, 200, 200}
-	sessionRow   = [6]int{401, 200, 200, 200, 200, 401}
-	adminRow     = [6]int{401, 403, 403, 403, 200, 401}
-	memberRow    = [6]int{401, 404, 200, 200, 200, 401}
-	developerRow = [6]int{401, 404, 403, 200, 200, 401}
+	publicRow  = [6]int{200, 200, 200, 200, 200, 200}
+	sessionRow = [6]int{401, 200, 200, 200, 200, 401}
+	adminRow   = [6]int{401, 403, 403, 403, 200, 401}
+	memberRow  = [6]int{401, 404, 200, 200, 200, 401}
 	// Stage 1 workspace alerting routes use the Member and Developer policies: a hub admin who is not a member
 	// gets 403.
 	wsReadRow    = [6]int{401, 404, 200, 200, 403, 401}
@@ -124,15 +123,19 @@ var matrix = []matrixRow{
 	{"POST /api/watchet/workspaces/{id}/delete", adminRow, "workspace.delete"},
 	{"POST /api/watchet/workspaces/{id}/restore", adminRow, "workspace.restore"},
 	{"GET /api/watchet/w/{ws}/members", memberRow, ""},
-	{"PATCH /api/watchet/w/{ws}/members/{userId}", developerRow, "member.update"},
-	{"DELETE /api/watchet/w/{ws}/members/{userId}", [6]int{401, 404, 403, 204, 204, 401}, "member.remove"},
+	// Stage 6: member and invite routes need a permission key; a hub admin who is not a member gets 403 (D-5).
+	{"PATCH /api/watchet/w/{ws}/members/{userId}", wsWriteRow(200), "member.update"},
+	{"DELETE /api/watchet/w/{ws}/members/{userId}", wsWriteRow(204), "member.remove"},
 	{"POST /api/watchet/w/{ws}/members/self", [6]int{401, 404, 403, 403, 200, 401}, "member.self"},
-	{"GET /api/watchet/w/{ws}/invites", developerRow, ""},
-	{"POST /api/watchet/w/{ws}/invites", [6]int{401, 404, 403, 201, 201, 401}, "invite.create"},
-	{"DELETE /api/watchet/w/{ws}/invites/{id}", [6]int{401, 404, 403, 204, 204, 401}, ""},
-	{"GET /api/watchet/invites", adminRow, ""},
-	{"POST /api/watchet/invites", [6]int{401, 403, 403, 403, 201, 401}, "hub_invite.create"},
-	{"DELETE /api/watchet/invites/{id}", [6]int{401, 403, 403, 403, 204, 401}, ""},
+	{"POST /api/watchet/w/{ws}/owner", [6]int{401, 404, 403, 403, 403, 401}, ""},
+	{"GET /api/watchet/w/{ws}/invites", wsWriteRow(200), ""},
+	{"POST /api/watchet/w/{ws}/invites", wsWriteRow(201), "invite.create"},
+	{"DELETE /api/watchet/w/{ws}/invites/{id}", wsWriteRow(204), ""},
+	{"GET /api/watchet/workspace-invites", adminRow, ""},
+	{"POST /api/watchet/workspace-invites", hubRow(201), "workspace_invite.create"},
+	{"DELETE /api/watchet/workspace-invites/{id}", hubRow(204), ""},
+	{"POST /api/watchet/workspaces/{id}/owner", hubRow(200), "workspace.owner"},
+	{"POST /api/watchet/workspaces/{id}/ownership-invite", hubRow(201), "ownership_invite.create"},
 	{"POST /api/watchet/join/view", [6]int{200, 0, 0, 0, 0, 200}, ""},
 	{"POST /api/watchet/join/accept", [6]int{201, 0, 0, 0, 0, 201}, ""},
 	{"GET /api/watchet/w/{ws}/audit", memberRow, ""},
@@ -419,12 +422,12 @@ func (f matrixFixture) user(email string) string {
 func (f matrixFixture) invite(scope string, actor int) (id, token string) {
 	f.t.Helper()
 	body := map[string]string{"email": fmt.Sprintf("invited%d@test.local", actor)}
-	action, target := "hub_invite.create", "hub"
+	client, path, action, target := f.seed.Adm, "/workspace-invites", "workspace_invite.create", "hub"
 	if scope != "" {
 		body["role"] = "observer"
-		action, target = "invite.create", f.seed.W.ID
+		client, path, action, target = f.seed.Dev, scope+"/invites", "invite.create", f.seed.W.ID
 	}
-	r := f.seed.Adm.Do("POST", matrixAPI+scope+"/invites", body, apptest.Confirm(action, target))
+	r := client.Do("POST", matrixAPI+path, body, apptest.Confirm(action, target))
 	f.want(r, 201, "")
 	var invite struct {
 		Invite struct{ ID string }
@@ -573,11 +576,25 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 		body = map[string]string{"role": "developer"}
 	case "POST /api/watchet/w/{ws}/invites":
 		body = map[string]string{"role": "observer", "email": email}
-	case "POST /api/watchet/invites":
+	case "POST /api/watchet/workspace-invites":
 		body, target = map[string]string{"email": email}, "hub"
+	case "POST /api/watchet/workspaces/{id}/owner":
+		body = map[string]string{"user_id": userID}
+	case "POST /api/watchet/w/{ws}/owner":
+		body = map[string]string{"user_id": userID}
+	case "POST /api/watchet/workspaces/{id}/ownership-invite":
+		// A fresh workspace whose only member is its owner, the admin who created it.
+		body = map[string]string{"email": email}
+		if actor == 4 {
+			var created struct{ ID string }
+			r := f.seed.Adm.Do("POST", matrixAPI+"/workspaces", map[string]string{"name": "Owned", "slug": "owned-" + strconv.Itoa(f.owned())})
+			f.want(r, 201, "")
+			r.Decode(&created)
+			id, target = created.ID, created.ID
+		}
 	case "DELETE /api/watchet/w/{ws}/invites/{id}":
 		id, _ = f.invite(scope, actor)
-	case "DELETE /api/watchet/invites/{id}":
+	case "DELETE /api/watchet/workspace-invites/{id}":
 		id, _ = f.invite("", actor)
 	case "POST /api/watchet/join/view":
 		_, token := f.invite(scope, actor)
@@ -719,7 +736,7 @@ func (f matrixFixture) workspaceInviteMatrix(row matrixRow, action, state string
 		if state == "deleted" && (actor == 2 || actor == 3) {
 			want, code = 404, "not_found"
 		}
-		if state == "deleted" && actor == 4 || state == "suspended" && actor == 3 {
+		if state == "deleted" && actor == 4 && want < 300 || state == "suspended" && actor == 3 {
 			want, code = 409, "workspace_"+state
 		}
 		f.want(client.Do("DELETE", path+ids[actor], nil), want, code)
@@ -739,6 +756,9 @@ func TestS0_MAT_4_LossOfAccess(t *testing.T) {
 				f.want(f.seed.Dev.Do("GET", path, nil), 401, "unauthenticated")
 				return
 			}
+			// A hub admin acts in a workspace only through their own membership (D-5).
+			f.want(f.seed.Adm.Do("DELETE", path+"/"+id, nil, apptest.Confirm("member.remove", w.ID+":"+id)), 403, "not_member")
+			f.want(f.seed.Adm.Do("POST", path+"/self", map[string]string{"role": "developer"}, apptest.Confirm("member.self", w.ID)), 200, "")
 			f.want(f.seed.Adm.Do("DELETE", path+"/"+id, nil, apptest.Confirm("member.remove", w.ID+":"+id)), 204, "")
 			f.want(f.seed.Dev.Do("GET", path, nil), 404, "not_found")
 		})
@@ -755,18 +775,19 @@ func TestS0_MAT_5_ConfirmationMatrix(t *testing.T) {
 		t.Run(row.action, func(t *testing.T) {
 			f := newMatrixFixture(t, row.pattern)
 			f.seedServer(row)
-			client := f.seed.Adm
-			expected := row.expect[4]
-			if strings.HasPrefix(row.action, "server.") || strings.HasPrefix(row.action, "errors.") || strings.HasPrefix(row.action, "backup.") {
-				client, expected = f.seed.Dev, row.expect[3]
+			client, actor := f.seed.Adm, 4
+			if strings.HasPrefix(row.action, "server.") || strings.HasPrefix(row.action, "errors.") || strings.HasPrefix(row.action, "backup.") ||
+				strings.HasPrefix(row.action, "invite.") || row.action == "member.update" || row.action == "member.remove" {
+				client, actor = f.seed.Dev, 3
 			}
+			expected := row.expect[actor]
 			switch row.action {
 			case "workspace.resume":
 				f.transition("suspend")
 			case "workspace.restore":
 				f.transition("delete")
 			}
-			req := f.request(row, 4)
+			req := f.request(row, actor)
 			send := func(token string) *apptest.Response {
 				return client.Do(req.method, req.path, req.body, apptest.Header("X-Watchet-Confirm", token))
 			}
@@ -843,4 +864,9 @@ func TestS1_MAT_1_AlertingRowsFollowTheSpec(t *testing.T) {
 	if seen != 34 {
 		t.Errorf("Stage 1 routes in the matrix = %d, want 34 (routes 44–77)", seen)
 	}
+}
+
+// owned returns a number unused by any workspace slug yet.
+func (f matrixFixture) owned() int {
+	return int(f.h.Read(f.t, "SELECT count(*) AS n FROM workspaces")[0]["n"].(int64))
 }

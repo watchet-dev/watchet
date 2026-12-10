@@ -22,7 +22,8 @@
 
 	let { params }: PageProps = $props();
 	const slug = $derived(params.slug);
-	const canWrite = $derived(auth.role(slug) === 'developer');
+	const canWrite = $derived(auth.can(slug, 'errors.projects'));
+	const canTriage = $derived(auth.can(slug, 'errors.triage'));
 	const tab = $derived(page.url.searchParams.get('tab') === 'settings' ? 'settings' : 'issues');
 
 	const res = $derived(
@@ -73,7 +74,7 @@
 		/>
 
 		{#if tab === 'issues'}
-			<IssueTable {slug} projectId={project.id} projects={[project]} {canWrite} />
+			<IssueTable {slug} projectId={project.id} projects={[project]} canWrite={canTriage} />
 		{:else}
 			<div class="grid grid-cols-3 items-start gap-6">
 				<div class="col-span-2 space-y-6">

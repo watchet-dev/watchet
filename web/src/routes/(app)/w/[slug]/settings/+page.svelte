@@ -14,7 +14,7 @@
 
 	const slug = $derived(page.params.slug ?? '');
 	const role = $derived(auth.role(slug));
-	const canWrite = $derived(role === 'developer' || auth.isAdmin);
+	const canInvite = $derived(auth.can(slug, 'invites.manage'));
 
 	let workspace = $state<WorkspaceRef | null>(null);
 	$effect(() => {
@@ -29,7 +29,7 @@
 
 	const tabs = $derived([
 		{ id: 'members', label: t('settings.tab.members') },
-		...(canWrite ? [{ id: 'invites', label: t('settings.tab.invites') }] : []),
+		...(canInvite ? [{ id: 'invites', label: t('settings.tab.invites') }] : []),
 		{ id: 'audit', label: t('settings.tab.audit') }
 	]);
 	let active = $state(page.url.searchParams.get('tab') ?? 'members');
@@ -44,13 +44,13 @@
 	{#if workspace?.status === 'suspended'}
 		<div class="mb-5"><Callout tone="warning">{t('settings.suspended')}</Callout></div>
 	{/if}
-	{#if !canWrite}
+	{#if role === 'observer'}
 		<div class="mb-5"><Callout>{t('settings.read_only')}</Callout></div>
 	{/if}
 	<Tabs class="mb-5" {tabs} bind:active param="tab" />
 	{#key slug}
 		{#if current === 'members'}
-			<MembersTab {slug} wsId={workspace?.id ?? null} {canWrite} selfId={auth.me?.user.id ?? ''} />
+			<MembersTab {slug} wsId={workspace?.id ?? null} selfId={auth.me?.user.id ?? ''} />
 		{:else if current === 'invites'}
 			<InvitesTab {slug} wsId={workspace?.id ?? null} />
 		{:else}

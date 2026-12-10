@@ -119,8 +119,6 @@ func TestS1_A15_InstallUpgradeRotateAndUninstall(t *testing.T) {
 	h.Do(admin, http.MethodPost, hubtest.API+"/workspaces", map[string]string{"name": "Installer", "slug": "installer"}).
 		Want(t, 201, "").Decode(t, &workspace)
 	workspacePath := hubtest.API + "/w/installer"
-	h.Do(admin, http.MethodPost, workspacePath+"/members/self", map[string]string{"role": "developer"},
-		"X-Watchet-Confirm", h.Confirm(admin, hubtest.Password, "member.self", workspace.ID)).Want(t, 200, "")
 	route := workspacePath + "/servers"
 	var issue struct {
 		Code   string `json:"enroll_code"`

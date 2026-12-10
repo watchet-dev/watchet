@@ -26,7 +26,7 @@
 	import { needsAttention, type SslAction } from '#lib/components/ssl/state.js';
 
 	const slug = $derived(page.params.slug ?? '');
-	const canWrite = $derived(auth.role(slug) === 'developer');
+	const canWrite = $derived(auth.can(slug, 'sites.manage'));
 
 	const res = poll((signal) => listSsl(slug, signal), 15_000);
 	$effect(() => res.start());
