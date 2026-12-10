@@ -17,10 +17,11 @@
 	import UserMenu from './UserMenu.svelte';
 	import WorkspaceSwitcher from './WorkspaceSwitcher.svelte';
 
-	type Props = { slug: string | null };
-	let { slug }: Props = $props();
+	// `drawer`: rendered inside the mobile drawer, always expanded and without the collapse button.
+	type Props = { slug: string | null; drawer?: boolean };
+	let { slug, drawer = false }: Props = $props();
 
-	const collapsed = $derived(prefs.sidebarCollapsed);
+	const collapsed = $derived(!drawer && prefs.sidebarCollapsed);
 	let langError = $state('');
 	$effect(() => {
 		if (!langError) return;
@@ -43,8 +44,9 @@
 
 <aside
 	class={[
-		'sticky top-0 flex h-screen flex-col gap-0.5 overflow-y-auto border-r border-line bg-canvas py-[18px]',
-		collapsed ? 'w-16 px-3' : 'w-60 px-3'
+		'flex flex-col gap-0.5 overflow-y-auto bg-canvas px-3 py-[18px]',
+		drawer ? 'h-full w-full' : 'sticky top-0 h-screen border-r border-line',
+		!drawer && (collapsed ? 'w-16' : 'w-60')
 	]}
 	aria-label={t('shell.sidebar')}
 >
@@ -53,17 +55,17 @@
 			<i class="size-2.5 rounded-full bg-brand-green" aria-hidden="true"></i>
 			{#if !collapsed}watchet{:else}<span class="sr-only">watchet</span>{/if}
 		</a>
-		<Button
-			variant="ghost"
-			size={collapsed ? 'icon' : 'icon-sm'}
-			class={collapsed ? undefined : 'ml-auto'}
-			aria-label={collapsed ? t('shell.expand') : t('shell.collapse')}
-			title={collapsed ? t('shell.expand') : t('shell.collapse')}
-			aria-expanded={!collapsed}
-			onclick={() => prefs.toggleSidebar()}
-		>
-			{#if collapsed}<PanelLeftOpen size={16} />{:else}<PanelLeftClose size={16} />{/if}
-		</Button>
+		{#if !drawer}<Button
+				variant="ghost"
+				size={collapsed ? 'icon' : 'icon-sm'}
+				class={collapsed ? undefined : 'ml-auto'}
+				aria-label={collapsed ? t('shell.expand') : t('shell.collapse')}
+				title={collapsed ? t('shell.expand') : t('shell.collapse')}
+				aria-expanded={!collapsed}
+				onclick={() => prefs.toggleSidebar()}
+			>
+				{#if collapsed}<PanelLeftOpen size={16} />{:else}<PanelLeftClose size={16} />{/if}
+			</Button>{/if}
 	</div>
 
 	<WorkspaceSwitcher {slug} {collapsed} />

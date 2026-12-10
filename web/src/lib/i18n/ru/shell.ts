@@ -5,6 +5,7 @@ export default {
 	'shell.nav': 'Основное меню',
 	'shell.collapse': 'Свернуть панель',
 	'shell.expand': 'Развернуть панель',
+	'shell.menu': 'Открыть меню',
 	'shell.language': 'Язык',
 	'shell.user_menu': 'Меню аккаунта',
 	'shell.account': 'Аккаунт',

@@ -10,11 +10,13 @@
 	<title>{title} · watchet</title>
 </svelte:head>
 
-<div class="mb-6 flex items-end gap-4">
+<div class="mb-6 flex flex-wrap items-end gap-4">
 	<div class="min-w-0">
 		{#if back}<div class="mb-2">{@render back()}</div>{/if}
 		<h1 class="text-2xl leading-8 font-semibold tracking-[-0.02em]">{title}</h1>
 		{#if subtitle}<p class="mt-0.5 text-[13px] text-text-muted">{subtitle}</p>{/if}
 	</div>
-	{#if actions}<div class="ml-auto flex items-center gap-2">{@render actions()}</div>{/if}
+	{#if actions}<div class="ml-auto flex flex-wrap items-center justify-end gap-2">
+			{@render actions()}
+		</div>{/if}
 </div>

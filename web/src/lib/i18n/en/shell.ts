@@ -5,6 +5,7 @@ export default {
 	'shell.nav': 'Main',
 	'shell.collapse': 'Collapse sidebar',
 	'shell.expand': 'Expand sidebar',
+	'shell.menu': 'Open menu',
 	'shell.language': 'Language',
 	'shell.user_menu': 'Account menu',
 	'shell.account': 'Account',
