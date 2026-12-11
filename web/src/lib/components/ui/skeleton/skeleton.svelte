@@ -21,10 +21,6 @@
 	bind:this={ref}
 	data-slot="skeleton"
 	aria-hidden="true"
-	class={cn(
-		'rounded-sm bg-fill-hover',
-		shown ? 'animate-pulse motion-reduce:animate-none' : 'invisible',
-		className
-	)}
+	class={cn('rounded-sm bg-fill-hover', shown ? 'animate-pulse' : 'invisible', className)}
 	{...restProps}
 ></div>
