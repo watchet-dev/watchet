@@ -135,19 +135,22 @@
 	--color-backdrop: #000000a6;
 }
 
-html {
-	color-scheme: dark;
-	background: #080908;
-}
-body {
-	font: 400 14px/22px var(--font-sans);
-	color: #f4f5f4;
-	-webkit-font-smoothing: antialiased;
-}
-::selection {
-	background: #29ea9e40;
-}
-:focus-visible {
-	outline: 2px solid #0091ff;
-	outline-offset: 2px;
+/* In the base layer, so a control's own focus utilities (outline-none, an error outline) win. */
+@layer base {
+	html {
+		color-scheme: dark;
+		background: #080908;
+	}
+	body {
+		font: 400 14px/22px var(--font-sans);
+		color: #f4f5f4;
+		-webkit-font-smoothing: antialiased;
+	}
+	::selection {
+		background: #29ea9e40;
+	}
+	:focus-visible {
+		outline: 2px solid #0091ff;
+		outline-offset: 2px;
+	}
 }
