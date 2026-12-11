@@ -13,6 +13,7 @@
 	import { errorMessage, fieldErrors } from '#lib/utils/errors.js';
 	import { formatDateTime } from '#lib/utils/time.js';
 	import { card } from '#lib/components/common/styles.js';
+	import Wordmark from '#lib/components/layout/Wordmark.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import Callout from '#lib/components/common/Callout.svelte';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
@@ -126,15 +127,11 @@
 		});
 </script>
 
-<svelte:head><title>{t('auth.invite.title')} · watchet</title></svelte:head>
+<svelte:head><title>{t('auth.invite.title')} · Watchet</title></svelte:head>
 
 <main class="grid min-h-screen place-items-center px-4 py-8">
 	<div class="w-full max-w-[420px]">
-		<div
-			class="mb-6 flex items-center justify-center gap-[9px] text-[19px] font-bold tracking-[-0.02em]"
-		>
-			<i class="size-2.5 rounded-full bg-brand-green" aria-hidden="true"></i>watchet
-		</div>
+		<div class="mb-6 flex justify-center"><Wordmark class="text-[19px]" /></div>
 		<div class="{card} grid gap-4 p-6">
 			<h1 class="text-lg font-semibold">{t('auth.invite.title')}</h1>
 

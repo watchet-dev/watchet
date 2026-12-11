@@ -14,7 +14,7 @@ import (
 	"unicode"
 )
 
-const passwordWarning = "This password is the only key to your backups. watchet does not have it and cannot recover it. Store it in your password manager now."
+const passwordWarning = "This password is the only key to your backups. Watchet does not have it and cannot recover it. Store it in your password manager now."
 
 var errWrongRepoPassword = errors.New("the repository on the hub was created with another password; run setup with --repo-password-file <the old password>")
 

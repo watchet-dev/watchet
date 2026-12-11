@@ -23,7 +23,7 @@ export default {
 		'This invite link is invalid or has expired. Ask the person who sent it for a new one.',
 	'auth.invite.missing':
 		'No invite in this tab. Open the link from your invite again; it works until it expires.',
-	'auth.invite.home': 'Go to watchet',
+	'auth.invite.home': 'Go to Watchet',
 	'auth.invite.name': 'Your name',
 	'auth.invite.repeat': 'Repeat password',
 	'auth.invite.create': 'Create account and join',

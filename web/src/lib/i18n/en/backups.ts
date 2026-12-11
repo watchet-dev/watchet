@@ -95,7 +95,7 @@ export default {
 		'Creates a read-only user watchet_backup that works only from the server itself.',
 	'backups.setup.step.secrets': 'Saves its password on the server, never on the hub.',
 	'backups.setup.step.password':
-		'Creates the repository password on the first run. Keep a copy: watchet never has it.',
+		'Creates the repository password on the first run. Keep a copy: Watchet never has it.',
 	'backups.setup.step.test':
 		'Makes a test dump of each database, then reloads the agent. The sources show up here within seconds.',
 	'backups.setup.restic':
@@ -202,7 +202,7 @@ export default {
 	'backups.restore.step_mysql': '2. Restore into an empty database:',
 	'backups.restore.step_sqlite': '2. Stop the app, then put the file in place:',
 	'backups.restore.no_password':
-		'watchet does not have your repository password; if it is lost, these backups cannot be read.',
+		'Watchet does not have your repository password; if it is lost, these backups cannot be read.',
 
 	'backups.error.backup_running':
 		'A backup or maintenance is already running. Wait for it to finish.',
