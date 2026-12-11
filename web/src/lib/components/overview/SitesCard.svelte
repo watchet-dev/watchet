@@ -47,9 +47,13 @@
 	{#each s.rows.slice(0, 5) as r (r.id)}
 		<TileRow tone={tones[r.status] ?? 'neutral'} name={r.name} href={ws(slug, `/sites/${r.id}`)}>
 			{#if r.status === 'up' && r.uptime_24h != null}
-				<span title={t('overview.site.uptime_hint')}>
-					{formatUptime(r.uptime_24h)}{#if r.avg_ms_24h != null}
-						· {latency(r.avg_ms_24h)}{/if}
+				<!-- Fixed-width columns keep the uptimes aligned whatever the latency's length. -->
+				<span class="inline-flex gap-1.5" title={t('overview.site.uptime_hint')}>
+					<span class="min-w-[8ch] text-right">{formatUptime(r.uptime_24h)}</span>
+					{#if r.avg_ms_24h != null}
+						<span aria-hidden="true">·</span>
+						<span class="min-w-[9ch] text-right">{latency(r.avg_ms_24h)}</span>
+					{/if}
 				</span>
 			{:else}
 				<span class={toneCls[tones[r.status] ?? 'neutral'].text}>

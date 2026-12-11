@@ -4,7 +4,9 @@
 	import { ws } from '#lib/api/http.js';
 	import type { Workspace } from '#lib/api/types/admin.js';
 	import { t, tn } from '#lib/i18n/index.svelte.js';
-	import { Button } from '#lib/components/ui/button/index.js';
+	import Ellipsis from '@lucide/svelte/icons/ellipsis';
+	import { buttonVariants } from '#lib/components/ui/button/index.js';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import StatusBadge from '#lib/components/common/StatusBadge.svelte';
@@ -95,34 +97,42 @@
 								<TimeAgo ms={w.created} style="short" />
 							</Table.Cell>
 							<Table.Cell class="text-right">
-								<div class="flex justify-end gap-1">
-									{#if w.status !== 'deleted'}
-										<Button size="sm" variant="ghost" onclick={() => onrename(w)}>
-											{t('admin.ws.rename')}
-										</Button>
-										<Button size="sm" variant="ghost" onclick={() => onprivate(w)}>
-											{t('admin.ws.private')}
-										</Button>
-										<Button size="sm" variant="ghost" onclick={() => onowner(w)}>
-											{t('admin.ws.owner')}
-										</Button>
-										{#if ownerAlone(w)}
-											<Button size="sm" variant="ghost" onclick={() => onownership(w)}>
-												{t('admin.ws.ownership_invite')}
-											</Button>
+								<DropdownMenu.Root>
+									<DropdownMenu.Trigger
+										class={buttonVariants({ variant: 'ghost', size: 'icon-sm' })}
+										aria-label={t('settings.actions')}
+									>
+										<Ellipsis class="size-4" />
+									</DropdownMenu.Trigger>
+									<DropdownMenu.Content align="end" sideOffset={4}>
+										{#if w.status !== 'deleted'}
+											<DropdownMenu.Item onSelect={() => onrename(w)}>
+												{t('admin.ws.rename')}
+											</DropdownMenu.Item>
+											<DropdownMenu.Item onSelect={() => onprivate(w)}>
+												{t('admin.ws.private')}
+											</DropdownMenu.Item>
+											<DropdownMenu.Item onSelect={() => onowner(w)}>
+												{t('admin.ws.owner')}
+											</DropdownMenu.Item>
+											{#if ownerAlone(w)}
+												<DropdownMenu.Item onSelect={() => onownership(w)}>
+													{t('admin.ws.ownership_invite')}
+												</DropdownMenu.Item>
+											{/if}
+											<DropdownMenu.Separator />
 										{/if}
-									{/if}
-									{#each transitions(w.status) as tr (tr)}
-										<Button
-											size="sm"
-											variant={tr === 'delete' ? 'destructive' : 'ghost'}
-											disabled={tr === 'restore' && !canRestore(w)}
-											onclick={() => ontransition(w, tr)}
-										>
-											{t(`admin.ws.${tr}`)}
-										</Button>
-									{/each}
-								</div>
+										{#each transitions(w.status) as tr (tr)}
+											<DropdownMenu.Item
+												variant={tr === 'delete' ? 'destructive' : 'default'}
+												disabled={tr === 'restore' && !canRestore(w)}
+												onSelect={() => ontransition(w, tr)}
+											>
+												{t(`admin.ws.${tr}`)}
+											</DropdownMenu.Item>
+										{/each}
+									</DropdownMenu.Content>
+								</DropdownMenu.Root>
 							</Table.Cell>
 						</Table.Row>
 					{/each}
