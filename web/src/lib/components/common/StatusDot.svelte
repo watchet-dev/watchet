@@ -36,9 +36,4 @@
 			box-shadow: 0 0 0 6px transparent;
 		}
 	}
-	@media (prefers-reduced-motion: reduce) {
-		.pulse {
-			animation: none;
-		}
-	}
 </style>

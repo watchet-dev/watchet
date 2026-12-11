@@ -42,7 +42,7 @@
 			<CircleCheck class="size-4 text-success" />
 			<span class="text-success">{t('servers.install.connected')}</span>
 		{:else}
-			<LoaderCircle class="size-4 animate-spin text-text-tertiary motion-reduce:animate-none" />
+			<LoaderCircle class="size-4 animate-spin text-text-tertiary" />
 			<span class="text-text-secondary">{t('servers.install.waiting')}</span>
 		{/if}
 	</div>
