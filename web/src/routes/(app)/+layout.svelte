@@ -9,6 +9,7 @@
 	import { auth } from '#lib/stores/auth.svelte.js';
 	import { prefs } from '#lib/stores/prefs.svelte.js';
 	import Sidebar from '#lib/components/layout/Sidebar.svelte';
+	import Wordmark from '#lib/components/layout/Wordmark.svelte';
 	import NoAccess from '#lib/components/layout/NoAccess.svelte';
 	import { Toaster } from '#lib/components/ui/sonner/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -69,9 +70,7 @@
 			>
 				<Menu size={18} />
 			</Button>
-			<a href="/" class="flex items-center gap-[9px] text-[17px] font-bold tracking-[-0.02em]">
-				<i class="size-2.5 rounded-full bg-brand-green" aria-hidden="true"></i>watchet
-			</a>
+			<a href="/" class="flex items-center"><Wordmark class="text-[17px]" /></a>
 		</header>
 		<Sheet.Root bind:open={menuOpen}>
 			<Sheet.Content side="left" class="data-[side=left]:w-72" showCloseButton={false}>

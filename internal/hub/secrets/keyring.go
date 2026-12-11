@@ -234,7 +234,7 @@ func generateFile(dir, path string) (bool, error) {
 		_ = file.Close()
 		return false, err
 	}
-	_, err = fmt.Fprintf(file, "# watchet keyring v1 — keep a copy outside this server\nactive %x\n", raw)
+	_, err = fmt.Fprintf(file, "# Watchet keyring v1 — keep a copy outside this server\nactive %x\n", raw)
 	if err == nil {
 		err = file.Sync()
 	}

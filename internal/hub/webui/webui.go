@@ -20,7 +20,7 @@ import (
 
 const (
 	index       = "index.html"
-	placeholder = "<!doctype html><html lang=\"en\"><title>watchet</title><p>The UI is not built. Run <code>make web</code> and rebuild the hub.</p></html>"
+	placeholder = "<!doctype html><html lang=\"en\"><title>Watchet</title><p>The UI is not built. Run <code>make web</code> and rebuild the hub.</p></html>"
 )
 
 type asset struct {

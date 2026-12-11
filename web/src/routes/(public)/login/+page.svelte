@@ -9,6 +9,7 @@
 	import { auth } from '#lib/stores/auth.svelte.js';
 	import { errorMessage } from '#lib/utils/errors.js';
 	import { card } from '#lib/components/common/styles.js';
+	import Wordmark from '#lib/components/layout/Wordmark.svelte';
 	import { safeNext } from './next.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import Field from '#lib/components/common/Field.svelte';
@@ -65,15 +66,11 @@
 	}
 </script>
 
-<svelte:head><title>{t('auth.login.title')} · watchet</title></svelte:head>
+<svelte:head><title>{t('auth.login.title')} · Watchet</title></svelte:head>
 
 <main class="grid min-h-screen place-items-center px-4">
 	<div class="w-full max-w-[380px]">
-		<div
-			class="mb-6 flex items-center justify-center gap-[9px] text-[19px] font-bold tracking-[-0.02em]"
-		>
-			<i class="size-2.5 rounded-full bg-brand-green" aria-hidden="true"></i>watchet
-		</div>
+		<div class="mb-6 flex justify-center"><Wordmark class="text-[19px]" /></div>
 		<form class="{card} grid gap-4 p-6" onsubmit={submit}>
 			<h1 class="text-lg font-semibold">{t('auth.login.title')}</h1>
 			<Field id="email" label={t('auth.login.email')}>

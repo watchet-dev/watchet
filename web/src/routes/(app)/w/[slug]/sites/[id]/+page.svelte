@@ -83,7 +83,7 @@
 </script>
 
 <svelte:head>
-	{#if site}<title>{site.name} · watchet</title>{/if}
+	{#if site}<title>{site.name} · Watchet</title>{/if}
 </svelte:head>
 
 <a

@@ -16,6 +16,7 @@
 	import LangSwitch from './LangSwitch.svelte';
 	import UserMenu from './UserMenu.svelte';
 	import WorkspaceSwitcher from './WorkspaceSwitcher.svelte';
+	import Wordmark from './Wordmark.svelte';
 
 	// `drawer`: rendered inside the mobile drawer, always expanded and without the collapse button.
 	type Props = { slug: string | null; drawer?: boolean };
@@ -51,10 +52,7 @@
 	aria-label={t('shell.sidebar')}
 >
 	<div class={['flex items-center pb-[18px]', collapsed ? 'flex-col gap-3' : 'gap-2 pr-0 pl-2.5']}>
-		<a href="/" class="flex items-center gap-[9px] text-[17px] font-bold tracking-[-0.02em]">
-			<i class="size-2.5 rounded-full bg-brand-green" aria-hidden="true"></i>
-			{#if !collapsed}watchet{:else}<span class="sr-only">watchet</span>{/if}
-		</a>
+		<a href="/" class="flex items-center"><Wordmark class="text-[17px]" compact={collapsed} /></a>
 		{#if !drawer}<Button
 				variant="ghost"
 				size={collapsed ? 'icon' : 'icon-sm'}

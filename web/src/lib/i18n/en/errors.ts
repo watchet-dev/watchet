@@ -85,7 +85,7 @@ export default {
 	'errors.snippet.python': 'Python',
 	'errors.snippet.go': 'Go',
 	'errors.snippet.untested':
-		'Not tested with watchet yet. It should work, as it uses the same protocol.',
+		'Not tested with Watchet yet. It should work, as it uses the same protocol.',
 	'errors.test.send': 'Send test event',
 	'errors.test.waiting': 'Waiting for the event…',
 	'errors.test.ok': 'Test event received',

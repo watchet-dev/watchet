@@ -7,7 +7,7 @@
 </script>
 
 <svelte:head>
-	<title>{title} · watchet</title>
+	<title>{title} · Watchet</title>
 </svelte:head>
 
 <div class="mb-6 flex flex-wrap items-end gap-4">

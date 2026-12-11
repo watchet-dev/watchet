@@ -167,7 +167,7 @@ func TestS0_A7_BackupRestore(t *testing.T) {
 	cli(t, h, "", 0, "watchet-", "backup", "create", "--out", out)
 	cli(t, h, "", 0, created.Name, "backup", "list")
 	cli(t, h, "", 0, created.Name, "backup", "download", created.Name, "--out", download)
-	cli(t, h, "", 1, "another watchet", "backup", "restore", out)
+	cli(t, h, "", 1, "another Watchet", "backup", "restore", out)
 
 	keys := mustRead(t, filepath.Join(h.Dir, "encryption.key"))
 	known := keyCanaries(t, keys)
@@ -379,7 +379,7 @@ func TestS0_A11_S0_KEY_12_KeyRotation(t *testing.T) {
 	h, _ := running(t)
 	lockProbe := hubtest.New(t, "watchet")
 	lockProbe.Dir = h.Dir
-	wantStartupFailure(t, lockProbe, mustRead(t, filepath.Join(h.Dir, "watchet.db")), "another watchet")
+	wantStartupFailure(t, lockProbe, mustRead(t, filepath.Join(h.Dir, "watchet.db")), "another Watchet")
 	h.Stop()
 	path := filepath.Join(h.Dir, "encryption.key")
 	key := mustRead(t, path)
@@ -423,7 +423,7 @@ func TestS0_A11_S0_KEY_12_KeyRotation(t *testing.T) {
 	h.Login(c, hubtest.Email, hubtest.Password).Want(t, 200, "")
 	system := h.Do(c, "GET", api+"/system", nil).Want(t, 200, "")
 	refuseCanaries(t, "system", system.Body, []byte(old), []byte(fresh))
-	cli(t, h, "", 1, "another watchet", "key", "reencrypt")
+	cli(t, h, "", 1, "another Watchet", "key", "reencrypt")
 	h.Stop()
 	cli(t, h, "", 0, "", "key", "reencrypt")
 	status = cli(t, h, "", 0, "settings.key_check "+keys.ActiveID(), "key", "status")

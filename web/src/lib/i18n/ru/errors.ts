@@ -91,7 +91,7 @@ export default {
 	'errors.snippet.node': 'Node.js',
 	'errors.snippet.python': 'Python',
 	'errors.snippet.go': 'Go',
-	'errors.snippet.untested': 'С watchet ещё не проверено. Должно работать: протокол тот же.',
+	'errors.snippet.untested': 'С Watchet ещё не проверено. Должно работать: протокол тот же.',
 	'errors.test.send': 'Отправить тестовое событие',
 	'errors.test.waiting': 'Ждём событие…',
 	'errors.test.ok': 'Тестовое событие получено',

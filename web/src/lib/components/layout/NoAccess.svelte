@@ -47,7 +47,7 @@
 	}
 </script>
 
-<svelte:head><title>{t('shell.noaccess.title')} · watchet</title></svelte:head>
+<svelte:head><title>{t('shell.noaccess.title')} · Watchet</title></svelte:head>
 
 <div class="mx-auto mt-16 max-w-[480px] {card} p-6">
 	<div

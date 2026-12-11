@@ -26,7 +26,7 @@ func LockDataDir(dir string) (*os.File, error) {
 	if err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		_ = lock.Close()
 		if errors.Is(err, syscall.EWOULDBLOCK) {
-			return nil, errors.New("another watchet process uses this data dir")
+			return nil, errors.New("another Watchet process uses this data dir")
 		}
 		return nil, err
 	}
@@ -46,7 +46,7 @@ func LockMaintenance(dir string, exclusive bool) (*os.File, error) {
 	if err := syscall.Flock(int(lock.Fd()), mode|syscall.LOCK_NB); err != nil {
 		_ = lock.Close()
 		if errors.Is(err, syscall.EWOULDBLOCK) {
-			return nil, errors.New("another watchet maintenance operation uses this data dir")
+			return nil, errors.New("another Watchet maintenance operation uses this data dir")
 		}
 		return nil, err
 	}
