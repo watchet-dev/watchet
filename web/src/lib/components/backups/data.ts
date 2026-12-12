@@ -1,5 +1,6 @@
-// Requests and grouping of the backups screens (docs/spec/impl/stage-5/03-api.md, routes 131–144).
-import { all, api, confirm, ws, type Page } from '#lib/api/http.js';
+// Requests and grouping of the backups screens (docs/spec/impl/stage-5/03-api.md, routes 131–144 and 155).
+import { byIds } from '#lib/api/batch.js';
+import { all, api, confirm, ws } from '#lib/api/http.js';
 import type {
 	BackupServerRef,
 	Job,
@@ -33,16 +34,14 @@ export async function loadOverview(slug: string, signal: AbortSignal): Promise<O
 		all<Repo>(path(slug, '/repos')),
 		api.get<Storage>(path(slug, '/storage'), { signal })
 	]);
-	const pages = await Promise.all(
-		jobs.map((j) =>
-			api.get<Page<Run>>(path(slug, `/jobs/${enc(j.id)}/runs`), {
-				query: { limit: STRIP },
+	const runs = await byIds(
+		jobs.map((j) => j.id),
+		(part) =>
+			api.get<Record<string, Run[]>>(path(slug, '/runs'), {
+				query: { job_ids: part.join(','), limit: STRIP },
 				signal
 			})
-		)
 	);
-	const runs: Record<string, Run[]> = {};
-	jobs.forEach((j, i) => (runs[j.id] = pages[i].items));
 	return { servers, jobs, repos, storage, runs };
 }
 

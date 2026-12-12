@@ -55,6 +55,7 @@ func (a *Routes) Register(r *httpx.Router, c clock.Clock) error {
 	ws.Handle("PATCH /jobs/{id}", access.Permitted(workspaces.PermBackupsManage), a.patchJob)
 	ws.Handle("POST /jobs/{id}/cancel-pending", access.Permitted(workspaces.PermBackupsManage), a.cancelPending)
 	ws.Handle("GET /jobs/{id}/runs", access.Member, a.runs)
+	ws.Handle("GET /runs", access.Member, a.recentRuns)
 	ws.Handle("GET /jobs/{id}/snapshots", access.Member, a.jobSnapshots)
 	ws.Handle("POST /jobs/{id}/run", access.Permitted(workspaces.PermBackupsManage), a.run)
 	ws.Handle("GET /repos", access.Member, a.repos)

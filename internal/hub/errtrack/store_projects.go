@@ -7,23 +7,39 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/db"
 )
 
-func listProjects(ctx context.Context, q db.Querier, workspace, afterName, afterID string, limit int) ([]Project, error) {
-	rows, err := q.QueryContext(ctx, `SELECT `+projectColumns+` FROM error_projects p
+// listProjects reads one page with each project's usage, counted as projectUsage does.
+func listProjects(ctx context.Context, q db.Querier, workspace, afterName, afterID string, limit int) ([]ProjectDetail, error) {
+	rows, err := q.QueryContext(ctx, `SELECT `+projectColumns+`,
+		(SELECT count(*) FROM error_events e WHERE e.project_id=p.id),
+		(SELECT count(*) FROM error_issues i WHERE i.project_id=p.id),
+		(SELECT count(*) FROM error_issues i WHERE i.project_id=p.id AND i.status='unresolved')
+		FROM error_projects p
 		WHERE p.workspace_id=? AND p.deleted_ms IS NULL AND (p.name,p.id)>(?,?)
 		ORDER BY p.name,p.id LIMIT ?`, workspace, afterName, afterID, limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []Project{}
+	items := []ProjectDetail{}
 	for rows.Next() {
-		p, err := scanProject(rows)
+		var u ProjectUsage
+		p, err := scanProject(usageScanner{rows, &u})
 		if err != nil {
 			return nil, err
 		}
-		items = append(items, p.view())
+		items = append(items, ProjectDetail{Project: p.view(), Usage: u})
 	}
 	return items, rows.Err()
+}
+
+// usageScanner appends the three usage counts to the project columns of a row.
+type usageScanner struct {
+	row   scanner
+	usage *ProjectUsage
+}
+
+func (s usageScanner) Scan(dest ...any) error {
+	return s.row.Scan(append(dest, &s.usage.Events, &s.usage.Issues, &s.usage.Unresolved)...)
 }
 
 func countProjects(ctx context.Context, q db.Querier, workspace string) (int64, error) {

@@ -1,4 +1,4 @@
-// App shell: sidebar, workspace picker, "No access", confirm-password dialog.
+// App shell: sidebar, workspace picker, "No access", "Page not found", confirm-password dialog.
 export default {
 	'shell.skip': 'Skip to content',
 	'shell.sidebar': 'Sidebar',
@@ -49,6 +49,10 @@ export default {
 	'shell.noaccess.confirm':
 		'Enter your password to join {name}. The members will see it in the audit log.',
 	'shell.noaccess.back': 'All workspaces',
+	'shell.notfound.title': 'Page not found',
+	'shell.notfound.text':
+		'This address does not lead anywhere. The link may be outdated or mistyped.',
+	'shell.notfound.home': 'Go to overview',
 
 	'shell.confirm.text': 'Enter your password to confirm this action.',
 	'shell.confirm.password': 'Password'

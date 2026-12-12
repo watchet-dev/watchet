@@ -84,8 +84,8 @@ func (p projectRow) view() Project {
 	}
 }
 
-// ListProjects returns one page of live workspace projects in name and ID order.
-func (s *Service) ListProjects(ctx context.Context, workspace, afterName, afterID string, limit int) ([]Project, error) {
+// ListProjects returns one page of live workspace projects with their usage, in name and ID order (S4-API-14).
+func (s *Service) ListProjects(ctx context.Context, workspace, afterName, afterID string, limit int) ([]ProjectDetail, error) {
 	return listProjects(ctx, s.db.Reader(), workspace, afterName, afterID, limit)
 }
 

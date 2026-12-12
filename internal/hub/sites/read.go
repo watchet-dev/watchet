@@ -295,9 +295,7 @@ func latencySeries(ctx context.Context, q db.Querier, ws string, site Site, star
 	return points, err
 }
 
-// Sparklines returns hourly latency for the requested sites.
-func (s *Service) Sparklines(ctx context.Context, ws string, ids []string, count int) (map[string]Series, error) {
-	q := s.db.Reader()
+func readSites(ctx context.Context, q db.Querier, ws string, ids []string) ([]Site, error) {
 	items := make([]Site, 0, len(ids))
 	for _, id := range ids {
 		item, err := readSite(ctx, q, ws, id)
@@ -305,6 +303,36 @@ func (s *Service) Sparklines(ctx context.Context, ws string, ids []string, count
 			return nil, err
 		}
 		items = append(items, item)
+	}
+	return items, nil
+}
+
+// UptimeDays returns the daily summaries of route 99 for the requested sites (S2-API-19).
+func (s *Service) UptimeDays(ctx context.Context, ws string, ids []string, days int) (map[string][]UptimeDay, error) {
+	q := s.db.Reader()
+	items, err := readSites(ctx, q, ws, ids)
+	if err != nil {
+		return nil, err
+	}
+	now := s.clock.Now().UTC()
+	start := now.Truncate(24*time.Hour).AddDate(0, 0, 1-days)
+	hours, err := hoursFor(ctx, q, ws, items, start, now)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string][]UptimeDay, len(items))
+	for _, item := range items {
+		out[item.ID] = uptimeDays(hours[item.ID], now, days)
+	}
+	return out, nil
+}
+
+// Sparklines returns hourly latency for the requested sites.
+func (s *Service) Sparklines(ctx context.Context, ws string, ids []string, count int) (map[string]Series, error) {
+	q := s.db.Reader()
+	items, err := readSites(ctx, q, ws, ids)
+	if err != nil {
+		return nil, err
 	}
 	now := s.clock.Now().UTC()
 	start := now.Truncate(time.Hour).Add(time.Duration(1-count) * time.Hour)
