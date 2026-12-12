@@ -18,7 +18,7 @@
 	} from './rule.js';
 	import RuleFields from './RuleFields.svelte';
 	import { canTarget, type Targets } from './targets.svelte.js';
-	import NativeSelect from '#lib/components/common/NativeSelect.svelte';
+	import SelectInput from '#lib/components/common/SelectInput.svelte';
 
 	type Props = {
 		open: boolean;
@@ -118,7 +118,7 @@
 		{#if !rule}
 			<div class="grid grid-cols-2 gap-4">
 				<Field id="r-kind" label={t('notifications.field.kind')}>
-					<NativeSelect
+					<SelectInput
 						id="r-kind"
 						bind:value={() => baseId, (v: string) => handleBase(v)}
 						options={bases.map((g) => ({
@@ -128,7 +128,7 @@
 					/>
 				</Field>
 				<Field id="r-target" label={t('notifications.field.target')} error={errors.target_id}>
-					<NativeSelect
+					<SelectInput
 						id="r-target"
 						bind:value={targetId}
 						required

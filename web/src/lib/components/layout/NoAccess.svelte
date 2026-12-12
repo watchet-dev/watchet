@@ -1,5 +1,5 @@
 <script lang="ts">
-	import NativeSelect from '#lib/components/common/NativeSelect.svelte';
+	import SelectInput from '#lib/components/common/SelectInput.svelte';
 	import Field from '#lib/components/common/Field.svelte';
 	// "No access" card for /w/<slug> without a membership (stage-0 spec, Overview row). The hub
 	// answers 404 for both an unknown slug and a workspace the caller may not see, so the text does not
@@ -70,7 +70,7 @@
 				</p>
 				<Field id="self-role" label={t('shell.noaccess.role')} class="mt-4">
 					<div class="flex gap-2">
-						<NativeSelect
+						<SelectInput
 							id="self-role"
 							class="w-44"
 							bind:value={

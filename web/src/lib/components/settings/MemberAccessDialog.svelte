@@ -8,7 +8,7 @@
 	import Callout from '#lib/components/common/Callout.svelte';
 	import Field from '#lib/components/common/Field.svelte';
 	import Modal from '#lib/components/common/Modal.svelte';
-	import NativeSelect from '#lib/components/common/NativeSelect.svelte';
+	import SelectInput from '#lib/components/common/SelectInput.svelte';
 	import PasswordField from '#lib/components/common/PasswordField.svelte';
 	import { withConfirm } from '#lib/components/common/confirm.js';
 	import { toast } from '#lib/components/common/toast.js';
@@ -85,7 +85,7 @@
 			help={t('settings.role.help')}
 			error={errors.role}
 		>
-			<NativeSelect
+			<SelectInput
 				id="access-role"
 				bind:value={() => role, (v: string) => (role = v === 'observer' ? 'observer' : 'developer')}
 				options={roles}

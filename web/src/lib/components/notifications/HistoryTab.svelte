@@ -11,7 +11,7 @@
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import DeliveryRow from './DeliveryRow.svelte';
 	import * as Table from '#lib/components/ui/table/index.js';
-	import NativeSelect from '#lib/components/common/NativeSelect.svelte';
+	import SelectInput from '#lib/components/common/SelectInput.svelte';
 
 	type Props = { slug: string; channels: Resource<Channel[]> };
 	let { slug, channels }: Props = $props();
@@ -51,7 +51,7 @@
 </script>
 
 <div class="mb-4 flex items-center gap-3">
-	<NativeSelect
+	<SelectInput
 		class="w-48"
 		bind:value={channel}
 		onchange={resetPages}
@@ -61,7 +61,7 @@
 			...(channels.data ?? []).map((c) => ({ value: c.id, label: c.name }))
 		]}
 	/>
-	<NativeSelect
+	<SelectInput
 		class="w-44"
 		bind:value={event}
 		onchange={resetPages}
@@ -71,7 +71,7 @@
 			...events.map((e) => ({ value: e, label: t(`notifications.event.${e}`) }))
 		]}
 	/>
-	<NativeSelect
+	<SelectInput
 		class="w-40"
 		bind:value={ok}
 		onchange={resetPages}

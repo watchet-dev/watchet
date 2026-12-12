@@ -9,7 +9,7 @@
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
-	import NativeSelect from '#lib/components/common/NativeSelect.svelte';
+	import SelectInput from '#lib/components/common/SelectInput.svelte';
 
 	type Props = {
 		draft: RuleDraft;
@@ -63,7 +63,7 @@
 			/>
 		</Field>
 		<Field id="r-repeat" label={t('notifications.field.repeat')} error={errors.repeat_s}>
-			<NativeSelect
+			<SelectInput
 				id="r-repeat"
 				bind:value={() => String(draft.repeat_s), (v: string) => (draft.repeat_s = Number(v))}
 				options={repeatOptions.map((s) => ({
