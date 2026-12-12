@@ -5,6 +5,7 @@
 	import type { Incident } from '#lib/api/types/notifications.js';
 	import AckButton from '#lib/components/common/AckButton.svelte';
 	import StatusBadge from '#lib/components/common/StatusBadge.svelte';
+	import IssueTip from './IssueTip.svelte';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { formatDurationShort } from '#lib/utils/format.js';
@@ -50,9 +51,22 @@
 			{kindLabel(x.kind)}{#if x.detail_id}<span class="font-mono"> · {x.detail_id}</span>{/if}
 		</div>
 	</Table.Cell>
-	<Table.Cell class="max-w-0 truncate text-text-secondary" title={x.last_reason || x.cause}>
-		{x.last_reason || x.cause || '—'}
-	</Table.Cell>
+	{#if x.source_type === 'error_project' && x.detail_id}
+		<Table.Cell class="max-w-0 text-text-secondary">
+			<IssueTip
+				{slug}
+				issueId={x.detail_id}
+				reason={x.last_reason || x.cause}
+				class="block truncate"
+			>
+				{x.last_reason || x.cause || '—'}
+			</IssueTip>
+		</Table.Cell>
+	{:else}
+		<Table.Cell class="max-w-0 truncate text-text-secondary" title={x.last_reason || x.cause}>
+			{x.last_reason || x.cause || '—'}
+		</Table.Cell>
+	{/if}
 	<Table.Cell class="text-text-tertiary tabular-nums" title={formatStamp(x.started_ms)}>
 		{formatStamp(x.started_ms)}
 	</Table.Cell>

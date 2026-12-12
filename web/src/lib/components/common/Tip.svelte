@@ -11,13 +11,15 @@
 		side?: 'top' | 'right' | 'bottom' | 'left';
 		class?: string;
 		contentClass?: string;
+		/** Called each time the tip opens, e.g. to load what it shows. */
+		onopen?: () => void;
 		children: Snippet;
 	};
-	let { content, side = 'top', class: cls, contentClass, children }: Props = $props();
+	let { content, side = 'top', class: cls, contentClass, onopen, children }: Props = $props();
 </script>
 
 <Tooltip.Provider delayDuration={400}>
-	<Tooltip.Root>
+	<Tooltip.Root onOpenChange={(o) => o && onopen?.()}>
 		<Tooltip.Trigger>
 			{#snippet child({ props })}
 				<span {...props} tabindex="0" class={cn('outline-offset-2', cls)}>{@render children()}</span>
