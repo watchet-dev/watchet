@@ -114,7 +114,7 @@
 		<div class="flex flex-col gap-4">
 			<Callout tone="warning">{t('settings.invites.link_once')}</Callout>
 			<CodeBlock code={created.link} />
-			<p class="text-[13px] text-text-secondary">
+			<p class="text-[0.8125rem] text-text-secondary">
 				{t('settings.invites.link_for', {
 					email: created.invite.email,
 					date: formatDateTime(created.expires_ms)

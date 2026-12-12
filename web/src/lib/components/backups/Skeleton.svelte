@@ -9,7 +9,7 @@
 
 {#if stats}
 	<div class="mb-6 grid grid-cols-4 gap-4">
-		{#each { length: 4 }, i (i)}<Skeleton class="h-[110px] rounded-xl" />{/each}
+		{#each { length: 4 }, i (i)}<Skeleton class="h-[6.875rem] rounded-xl" />{/each}
 	</div>
 {/if}
 <CommonSkeleton {rows} height={52} />

@@ -47,7 +47,7 @@
 					</Table.Cell>
 					<Table.Cell class="font-mono text-xs text-text-tertiary">{e.ip || '—'}</Table.Cell>
 					<Table.Cell
-						class="max-w-[360px] truncate font-mono text-xs text-text-tertiary"
+						class="max-w-[22.5rem] truncate font-mono text-xs text-text-tertiary"
 						title={metaLine(e.meta)}
 					>
 						{metaLine(e.meta) || '—'}

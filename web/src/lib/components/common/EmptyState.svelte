@@ -14,7 +14,9 @@
 			<Icon class="size-5" aria-hidden="true" />
 		</div>
 	{/if}
-	<p class="text-[15px] leading-6 font-semibold tracking-[-0.01em]">{title}</p>
-	{#if text}<p class="mt-1 max-w-[400px] text-[13px] leading-5 text-text-secondary">{text}</p>{/if}
+	<p class="text-[0.9375rem] leading-6 font-semibold tracking-[-0.01em]">{title}</p>
+	{#if text}<p class="mt-1 max-w-[25rem] text-[0.8125rem] leading-5 text-text-secondary">
+			{text}
+		</p>{/if}
 	{#if actions}<div class="mt-4 flex gap-2">{@render actions()}</div>{/if}
 </div>

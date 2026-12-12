@@ -6,6 +6,7 @@
 	import type { Latency } from '#lib/api/types/sites.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { latency } from './format.js';
+	import { chartFont, uiScale } from '#lib/components/servers/chart.js';
 
 	type Props = { data: Latency; height?: number };
 	let { data, height = 240 }: Props = $props();
@@ -17,7 +18,6 @@
 	const BLUE = '#0091ff';
 	const MUTED = '#858785';
 	const GRID = '#ffffff0f';
-	const AXIS_FONT = '11px "JetBrains Mono", monospace';
 
 	function opts(d: Latency, w: number): uPlot.Options {
 		return {
@@ -27,13 +27,13 @@
 			cursor: { y: false, points: { size: 6, stroke: '#080908', width: 2 } },
 			scales: { x: { time: true }, y: { range: (_u, _min, max) => [0, Math.max(10, max * 1.1)] } },
 			axes: [
-				{ stroke: MUTED, font: AXIS_FONT, grid: { show: false }, ticks: { show: false } },
+				{ stroke: MUTED, font: chartFont(), grid: { show: false }, ticks: { show: false } },
 				{
 					stroke: MUTED,
-					font: AXIS_FONT,
+					font: chartFont(),
 					grid: { stroke: GRID, width: 1 },
 					ticks: { show: false },
-					size: 56,
+					size: 56 * uiScale(),
 					values: (_u, vals) => vals.map((v) => latency(v))
 				}
 			],

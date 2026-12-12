@@ -110,7 +110,7 @@
 	{/if}
 
 	<div class="flex flex-col gap-1.5">
-		<p class="text-[13px] font-medium text-text-secondary">{t('admin.backup.download')}</p>
+		<p class="text-[0.8125rem] font-medium text-text-secondary">{t('admin.backup.download')}</p>
 		<CodeBlock code={command} />
 		<p class="text-xs text-text-tertiary">{t('admin.backup.download_help')}</p>
 	</div>

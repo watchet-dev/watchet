@@ -33,7 +33,7 @@
 
 <li class="flex items-start gap-4 border-t border-border-subtle px-6 py-3">
 	<time
-		class="mt-0.5 w-16 shrink-0 font-mono text-[13px] whitespace-nowrap text-text-tertiary"
+		class="mt-0.5 w-16 shrink-0 font-mono text-[0.8125rem] whitespace-nowrap text-text-tertiary"
 		title={formatStamp(d.created)}
 	>
 		{formatTime(d.created)}
@@ -45,7 +45,7 @@
 		<p class="truncate text-sm leading-5 font-medium">{d.title}</p>
 		<p
 			class={cn(
-				'text-[13px] leading-5',
+				'text-[0.8125rem] leading-5',
 				d.state === 'failed' ? 'text-danger' : 'text-text-tertiary'
 			)}
 		>

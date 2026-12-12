@@ -37,5 +37,5 @@
 	confirmAction={{ action, target }}
 	onconfirm={(token: string | undefined) => onconfirm(token ?? '')}
 >
-	{#if children}<p class="text-[13px] text-text-secondary">{@render children()}</p>{/if}
+	{#if children}<p class="text-[0.8125rem] text-text-secondary">{@render children()}</p>{/if}
 </ConfirmDialog>

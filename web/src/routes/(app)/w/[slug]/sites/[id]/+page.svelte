@@ -88,7 +88,7 @@
 
 <a
 	href={ws(slug, '/sites')}
-	class="mb-3 inline-flex items-center gap-1.5 text-[13px] text-text-tertiary hover:text-text-primary"
+	class="mb-3 inline-flex items-center gap-1.5 text-[0.8125rem] text-text-tertiary hover:text-text-primary"
 >
 	<ArrowLeft class="size-3.5" />{t('sites.title')}
 </a>
@@ -98,7 +98,7 @@
 {:else if !site}
 	<Skeleton class="mb-6 h-14 w-1/2" />
 	<div class="grid grid-cols-4 gap-4">
-		{#each [0, 1, 2, 3] as i (i)}<Skeleton class="h-[90px] rounded-xl" />{/each}
+		{#each [0, 1, 2, 3] as i (i)}<Skeleton class="h-[5.625rem] rounded-xl" />{/each}
 	</div>
 {:else}
 	<!-- Page header with a status badge and a meta line, which common/PageHeader does not take. -->

@@ -14,7 +14,7 @@
 	bind:this={ref}
 	data-slot="alert-description"
 	class={cn(
-		'text-[13px] leading-5 text-text-primary [&_a]:text-link [&_a]:hover:underline',
+		'text-[0.8125rem] leading-5 text-text-primary [&_a]:text-link [&_a]:hover:underline',
 		className
 	)}
 	{...restProps}

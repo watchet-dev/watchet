@@ -17,13 +17,14 @@
 	const list = $derived(auth.me?.memberships ?? []);
 	const current = $derived(list.find((m) => m.workspace.slug === slug)?.workspace ?? null);
 	const label = $derived(current?.name ?? slug ?? t('shell.ws.choose'));
-	const box =
-		'mb-4 flex h-10 w-full min-w-0 items-center gap-2.5 rounded-[9px] border border-border-default bg-surface px-2.5 text-left font-semibold';
+	const box = $derived(
+		`mb-4 flex h-10 w-full min-w-0 items-center gap-2.5 rounded-[0.5625rem] border border-border-default bg-surface text-left font-semibold ${collapsed ? 'justify-center px-0' : 'px-2.5'}`
+	);
 </script>
 
 {#snippet face()}
 	<span
-		class="grid size-[22px] shrink-0 place-items-center rounded-md bg-brand-blue/20 text-[10px] font-bold text-info"
+		class="grid size-[1.375rem] shrink-0 place-items-center rounded-md bg-brand-blue/20 text-[0.625rem] font-bold text-info"
 		aria-hidden="true"
 	>
 		{initials(label, label)}
@@ -39,12 +40,12 @@
 			title={collapsed ? label : undefined}
 		>
 			{@render face()}
-			{#if !collapsed}<ChevronsUpDown size={14} class="ml-auto shrink-0 text-text-muted" />{/if}
+			{#if !collapsed}<ChevronsUpDown class="ml-auto size-3.5 shrink-0 text-text-muted" />{/if}
 		</DropdownMenu.Trigger>
 		<DropdownMenu.Content align="start" sideOffset={4}>
 			<DropdownMenu.Group>
 				<DropdownMenu.GroupHeading
-					class="px-2 pt-1 pb-1.5 text-[11px] font-semibold tracking-wider text-text-muted uppercase"
+					class="px-2 pt-1 pb-1.5 text-[0.6875rem] font-semibold tracking-wider text-text-muted uppercase"
 				>
 					{t('shell.ws.title')}
 				</DropdownMenu.GroupHeading>
@@ -55,14 +56,14 @@
 							<span class="text-xs text-warning">{t('shell.ws.suspended')}</span>
 						{/if}
 						{#if m.workspace.slug === slug}
-							<Check size={16} class="ml-auto text-brand-blue" aria-hidden="true" />
+							<Check class="ml-auto size-4 text-brand-blue" aria-hidden="true" />
 						{/if}
 					</DropdownMenu.Item>
 				{/each}
 			</DropdownMenu.Group>
 			<DropdownMenu.Separator />
 			<DropdownMenu.Item onSelect={() => goto('/?pick')}>
-				<LayoutGrid size={16} aria-hidden="true" />{t('shell.ws.all')}
+				<LayoutGrid class="size-4" aria-hidden="true" />{t('shell.ws.all')}
 			</DropdownMenu.Item>
 		</DropdownMenu.Content>
 	</DropdownMenu.Root>

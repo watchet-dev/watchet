@@ -7,7 +7,16 @@ export const CHART = ['#0091ff', '#29ea9e', '#9e77dc', '#d1649c', '#9d9f9d'];
 const MUTED = '#858785';
 const GRID = '#ffffff0f';
 const WARNING = '#d47027';
-const FONT = '11px "JetBrains Mono", ui-monospace, monospace';
+
+/** The root font size over 16: 1.25 on wide screens (app.css scales the UI there), else 1. */
+export function uiScale(): number {
+	return parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1;
+}
+
+/** The axis font at the current UI scale, times `ratio` for a raw canvas context. */
+export function chartFont(ratio = 1): string {
+	return `${11 * uiScale() * ratio}px "JetBrains Mono", ui-monospace, monospace`;
+}
 
 export type ChartSeries = {
 	label: string;
@@ -51,7 +60,7 @@ function drawThreshold(th: { value: number; label: string }) {
 		ctx.stroke();
 		ctx.setLineDash([]);
 		ctx.fillStyle = WARNING;
-		ctx.font = FONT.replace('11px', `${11 * devicePixelRatio}px`);
+		ctx.font = chartFont(devicePixelRatio);
 		ctx.textAlign = 'right';
 		ctx.fillText(th.label, u.bbox.left + u.bbox.width, y - 4 * devicePixelRatio);
 		ctx.restore();
@@ -80,7 +89,12 @@ export function chartOptions(o: ChartOpts): uPlot.Options {
 			spanGaps: false
 		});
 	});
-	const axis = { stroke: MUTED, font: FONT, ticks: { show: false }, border: { show: false } };
+	const axis = {
+		stroke: MUTED,
+		font: chartFont(),
+		ticks: { show: false },
+		border: { show: false }
+	};
 	return {
 		width: o.width,
 		height: o.height,
@@ -101,7 +115,7 @@ export function chartOptions(o: ChartOpts): uPlot.Options {
 			{ ...axis, grid: { show: false } },
 			{
 				...axis,
-				size: 56,
+				size: 56 * uiScale(),
 				grid: { stroke: GRID, width: 1 },
 				values: (_u, splits) => splits.map((v) => o.fmt(v)),
 				splits: (_u, _ax, min, max) => [0, 1, 2, 3, 4].map((i) => min + ((max - min) * i) / 4)

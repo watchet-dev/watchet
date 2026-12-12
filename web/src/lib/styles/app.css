@@ -141,8 +141,15 @@
 		color-scheme: dark;
 		background: #080908;
 	}
+	/* Wide screens (27" QHD and up) get the whole UI at 125 %: sizes are in rem, so the root font
+	   size scales them. Charts read it through uiScale() (servers/chart.ts). */
+	@media (min-width: 2200px) {
+		html {
+			font-size: 125%;
+		}
+	}
 	body {
-		font: 400 14px/22px var(--font-sans);
+		font: 400 0.875rem/1.375rem var(--font-sans);
 		color: #f4f5f4;
 		-webkit-font-smoothing: antialiased;
 	}

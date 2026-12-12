@@ -38,17 +38,20 @@
 	}
 </script>
 
-<div class="max-w-[1200px]">
+<div class="max-w-[75rem]">
 	<PageHeader title={t('admin.set.title')} subtitle={t('admin.set.subtitle')} />
 
 	{#if settings.loading && !settings.data}
-		<div class="max-w-[640px]"><Skeleton rows={6} height={56} /></div>
+		<div class="max-w-[40rem]"><Skeleton rows={6} height={56} /></div>
 	{:else if settings.error && !settings.data}
 		<ErrorState error={settings.error} scope="settings" onretry={settings.refresh} />
 	{:else if settings.data}
 		{@const data = settings.data}
 		<div class="flex gap-10">
-			<nav class="sticky top-6 w-[200px] shrink-0 self-start" aria-label={t('admin.set.sections')}>
+			<nav
+				class="sticky top-6 w-[12.5rem] shrink-0 self-start"
+				aria-label={t('admin.set.sections')}
+			>
 				<ul class="flex flex-col gap-0.5">
 					{#each visible as s (s.id)}
 						<li>
@@ -62,7 +65,7 @@
 					{/each}
 				</ul>
 			</nav>
-			<div class="flex max-w-[640px] min-w-0 flex-1 flex-col">
+			<div class="flex max-w-[40rem] min-w-0 flex-1 flex-col">
 				{#each visible as s, i (s.id)}
 					<section
 						id={s.id}
@@ -72,7 +75,9 @@
 						<h2 id="{s.id}-title" class="text-base font-semibold tracking-[-0.01em]">
 							{t(`admin.set.s.${s.id}`)}
 						</h2>
-						<p class="mt-1 mb-5 text-[13px] text-text-secondary">{t(`admin.set.s.${s.id}_text`)}</p>
+						<p class="mt-1 mb-5 text-[0.8125rem] text-text-secondary">
+							{t(`admin.set.s.${s.id}_text`)}
+						</p>
 						<SettingsSection
 							settings={data}
 							defs={s.defs}

@@ -28,7 +28,7 @@
 </script>
 
 <div class="space-y-4">
-	<p class="text-[13px] text-text-secondary">{t('servers.install.run')}</p>
+	<p class="text-[0.8125rem] text-text-secondary">{t('servers.install.run')}</p>
 	<CodeBlock code={cmd} />
 	<Alert.Root>
 		<TriangleAlert />
@@ -37,7 +37,7 @@
 		</Alert.Title>
 		{#if docker}<Alert.Description>{t('servers.docker.warning')}</Alert.Description>{/if}
 	</Alert.Root>
-	<div class="flex items-center gap-2 text-[13px]">
+	<div class="flex items-center gap-2 text-[0.8125rem]">
 		{#if connected}
 			<CircleCheck class="size-4 text-success" />
 			<span class="text-success">{t('servers.install.connected')}</span>

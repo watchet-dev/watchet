@@ -16,12 +16,12 @@
 {#if user}
 	<DropdownMenu.Root>
 		<DropdownMenu.Trigger
-			class="flex w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-lg p-1 text-left text-[13px] text-text-secondary hover:bg-fill-hover"
+			class="flex w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-lg p-1 text-left text-[0.8125rem] text-text-secondary hover:bg-fill-hover"
 			aria-label={t('shell.user_menu')}
 			title={collapsed ? user.name : undefined}
 		>
 			<span
-				class="grid size-7 shrink-0 place-items-center rounded-full border border-border-default bg-surface-raised text-[10px] font-semibold"
+				class="grid size-7 shrink-0 place-items-center rounded-full border border-border-default bg-surface-raised text-[0.625rem] font-semibold"
 				aria-hidden="true"
 			>
 				{initials(user.name, user.email)}
@@ -30,15 +30,15 @@
 		</DropdownMenu.Trigger>
 		<DropdownMenu.Content side="top" align="start" sideOffset={6}>
 			<div class="px-2 py-1.5">
-				<div class="truncate text-[13px] font-semibold">{user.name}</div>
+				<div class="truncate text-[0.8125rem] font-semibold">{user.name}</div>
 				<div class="truncate text-xs text-text-muted">{user.email}</div>
 			</div>
 			<DropdownMenu.Separator />
 			<DropdownMenu.Item onSelect={() => goto('/account')}>
-				<UserRound size={16} aria-hidden="true" />{t('shell.account')}
+				<UserRound class="size-4" aria-hidden="true" />{t('shell.account')}
 			</DropdownMenu.Item>
 			<DropdownMenu.Item onSelect={() => auth.logout()}>
-				<LogOut size={16} aria-hidden="true" />{t('shell.sign_out')}
+				<LogOut class="size-4" aria-hidden="true" />{t('shell.sign_out')}
 			</DropdownMenu.Item>
 		</DropdownMenu.Content>
 	</DropdownMenu.Root>

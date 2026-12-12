@@ -82,7 +82,7 @@
 			<Button variant="outline" type="submit" disabled={busy || !current || !next || !repeat}>
 				{t('account.password.submit')}
 			</Button>
-			{#if done}<span role="status" class="text-[13px] text-success">
+			{#if done}<span role="status" class="text-[0.8125rem] text-success">
 					{t('account.password.done')}
 				</span>{/if}
 		</div>

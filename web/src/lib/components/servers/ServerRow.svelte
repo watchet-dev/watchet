@@ -1,7 +1,7 @@
 <script lang="ts" module>
 	/** Columns of the server list: dot, server, CPU, memory, disk, load, CPU 1 h, up, agent. */
 	export const rowGrid =
-		'grid-cols-[8px_minmax(0,1fr)_112px_112px_112px_44px_120px_44px_96px] gap-x-6';
+		'grid-cols-[0.5rem_minmax(0,1fr)_7rem_7rem_7rem_2.75rem_7.5rem_2.75rem_6rem] gap-x-6';
 </script>
 
 <script lang="ts">
@@ -60,7 +60,7 @@
 
 <a
 	href={ws(slug, `/servers/${server.id}`)}
-	class="grid {rowGrid} min-h-[68px] items-center border-t border-l-2 border-t-border-subtle px-4 py-2.5 hover:bg-fill-hover {edge}"
+	class="grid {rowGrid} min-h-[4.25rem] items-center border-t border-l-2 border-t-border-subtle px-4 py-2.5 hover:bg-fill-hover {edge}"
 >
 	<StatusDot {tone} pulse={tone === 'danger'} />
 	<div class="min-w-0">
@@ -89,7 +89,7 @@
 			{duration(live.uptime_s, 1)}
 		</span>
 	{:else}
-		<span class="col-span-6 text-[13px] text-text-tertiary">
+		<span class="col-span-6 text-[0.8125rem] text-text-tertiary">
 			{#if status === 'offline'}
 				{since ? t('servers.offline_since', { time: ago(since) }) : t('servers.status.offline')}
 			{:else if status === 'online'}

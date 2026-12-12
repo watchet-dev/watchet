@@ -10,7 +10,7 @@
 </script>
 
 <div
-	class="flex flex-col gap-1 rounded-lg border border-border-subtle bg-canvas px-3 py-2.5 text-[13px]"
+	class="flex flex-col gap-1 rounded-lg border border-border-subtle bg-canvas px-3 py-2.5 text-[0.8125rem]"
 	role="status"
 >
 	<div class="flex items-center gap-3">

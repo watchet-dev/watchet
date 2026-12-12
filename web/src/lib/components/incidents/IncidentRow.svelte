@@ -1,6 +1,7 @@
 <script lang="ts">
 	// One workspace incident: source and kind, last reason, when it started and how long it lasted,
 	// and its ack state. The source links to its page when the hub gave a same-origin SPA path.
+	import { goto } from '$app/navigation';
 	import type { Incident } from '#lib/api/types/notifications.js';
 	import AckButton from '#lib/components/common/AckButton.svelte';
 	import StatusBadge from '#lib/components/common/StatusBadge.svelte';
@@ -26,9 +27,15 @@
 	const sevTone = $derived(
 		x.severity === 'critical' ? 'danger' : x.severity === 'warning' ? 'warning' : 'info'
 	);
+	// The whole row opens the source; the source name stays the link for keyboard and middle click,
+	// and clicks on the link or the ack button keep their own action.
+	function handleRowClick(e: MouseEvent) {
+		if (!href || (e.target instanceof Element && e.target.closest('a, button'))) return;
+		void goto(href);
+	}
 </script>
 
-<Table.Row>
+<Table.Row class={href ? 'cursor-pointer' : undefined} onclick={handleRowClick}>
 	<Table.Cell>
 		{#if open}<StatusBadge tone={sevTone}>{t('incidents.state.open')}</StatusBadge>
 		{:else}<StatusBadge tone="ok">{t('incidents.state.resolved')}</StatusBadge>{/if}

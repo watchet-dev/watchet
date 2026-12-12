@@ -36,7 +36,7 @@
 	const current = $derived(tabs.some((x) => x.id === active) ? active : 'members');
 </script>
 
-<div class="max-w-[1200px]">
+<div class="max-w-[75rem]">
 	<PageHeader
 		title={t('settings.title')}
 		subtitle={workspace ? t('settings.subtitle', { name: workspace.name }) : undefined}

@@ -72,7 +72,7 @@
 			<Button type="submit" disabled={busy || !dirty || !name.trim()}>
 				{t('common.save')}
 			</Button>
-			{#if saved && !dirty}<span role="status" class="text-[13px] text-success">
+			{#if saved && !dirty}<span role="status" class="text-[0.8125rem] text-success">
 					{t('account.saved')}
 				</span>{/if}
 		</div>

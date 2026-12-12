@@ -14,7 +14,7 @@
 	<table
 		bind:this={ref}
 		data-slot="table"
-		class={cn('w-full caption-bottom text-[13px] leading-5', className)}
+		class={cn('w-full caption-bottom text-[0.8125rem] leading-5', className)}
 		{...restProps}
 	>
 		{@render children?.()}

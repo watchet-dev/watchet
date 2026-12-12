@@ -21,7 +21,7 @@
 	data-slot="switch"
 	data-size={size}
 	class={cn(
-		'group/switch peer inline-flex shrink-0 cursor-pointer items-center rounded-full bg-track p-0.5 transition-colors duration-150 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-40 data-[size=default]:h-[18px] data-[size=default]:w-8 data-[size=sm]:h-3.5 data-[size=sm]:w-6 data-[state=checked]:bg-brand-blue',
+		'group/switch peer inline-flex shrink-0 cursor-pointer items-center rounded-full bg-track p-0.5 transition-colors duration-150 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-40 data-[size=default]:h-[1.125rem] data-[size=default]:w-8 data-[size=sm]:h-3.5 data-[size=sm]:w-6 data-[state=checked]:bg-brand-blue',
 		className
 	)}
 	{...restProps}

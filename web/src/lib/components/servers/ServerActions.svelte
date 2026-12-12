@@ -65,7 +65,7 @@
 	{t('servers.delete.text')}
 </ConfirmPassword>
 <Dialog.Root bind:open={showCmd}>
-	<Dialog.Content class="sm:max-w-[640px]">
+	<Dialog.Content class="sm:max-w-[40rem]">
 		<Dialog.Header><Dialog.Title>{t('servers.rotate.done')}</Dialog.Title></Dialog.Header>
 		{#if enrollment}
 			<InstallCommand {enrollment} docker={server.docker_enabled} {slug} serverId={server.id} />

@@ -42,10 +42,12 @@
 	{@render fact(t('backups.repo.restic'), repo.restic_version || '—')}
 </dl>
 {#if repo.unknown_snapshots > 0}
-	<p class="mt-3 text-[13px] text-warning">{tn('backups.repo.unknown', repo.unknown_snapshots)}</p>
+	<p class="mt-3 text-[0.8125rem] text-warning">
+		{tn('backups.repo.unknown', repo.unknown_snapshots)}
+	</p>
 {/if}
 {#if repo.archived_ms != null}
-	<p class="mt-3 text-[13px] text-text-secondary">
+	<p class="mt-3 text-[0.8125rem] text-text-secondary">
 		{t('backups.repo.archived_at', { time: formatDateTime(repo.archived_ms) })}
 		{#if repo.archived_reason}({repo.archived_reason}){/if}
 	</p>

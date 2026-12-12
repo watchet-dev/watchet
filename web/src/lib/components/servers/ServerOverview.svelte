@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Latest, Server, ServerAlertKind } from '#lib/api/types/servers.js';
+	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import ChartPanel from './ChartPanel.svelte';
@@ -51,9 +52,11 @@
 			>
 				<ContainersTable docker={latest?.docker ?? null} containers={preview} compact />
 				{#if containers.length > PREVIEW}
-					<Button variant="ghost" size="sm" class="mt-2 w-full" onclick={onallcontainers}>
-						{t('servers.containers.show_all', { n: containers.length })}
-					</Button>
+					<div class="mt-2 flex justify-end">
+						<Button variant="ghost" class="-mr-2 text-text-secondary" onclick={onallcontainers}>
+							{t('servers.containers.show_all', { n: containers.length })}<ArrowRight />
+						</Button>
+					</div>
 				{/if}
 			</ChartPanel>
 		{/if}

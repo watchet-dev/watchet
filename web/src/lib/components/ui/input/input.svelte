@@ -28,8 +28,8 @@
 	const cls = $derived(
 		cn(
 			inputClass,
-			'tabular-nums file:mr-2 file:border-0 file:bg-transparent file:text-[13px] file:font-semibold file:text-text-primary',
-			mono && 'font-mono text-[13px]',
+			'tabular-nums file:mr-2 file:border-0 file:bg-transparent file:text-[0.8125rem] file:font-semibold file:text-text-primary',
+			mono && 'font-mono text-[0.8125rem]',
 			className
 		)
 	);

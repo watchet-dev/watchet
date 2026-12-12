@@ -69,8 +69,8 @@
 <svelte:head><title>{t('auth.login.title')} · Watchet</title></svelte:head>
 
 <main class="grid min-h-screen place-items-center px-4">
-	<div class="w-full max-w-[380px]">
-		<div class="mb-6 flex justify-center"><Wordmark class="text-[19px]" /></div>
+	<div class="w-full max-w-[23.75rem]">
+		<div class="mb-6 flex justify-center"><Wordmark class="text-[1.1875rem]" /></div>
 		<form class="{card} grid gap-4 p-6" onsubmit={submit}>
 			<h1 class="text-lg font-semibold">{t('auth.login.title')}</h1>
 			<Field id="email" label={t('auth.login.email')}>

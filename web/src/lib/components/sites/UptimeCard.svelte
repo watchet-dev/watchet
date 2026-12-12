@@ -27,7 +27,7 @@
 	<ErrorState error={res.error} onretry={res.refresh} />
 {:else if !res.data}
 	<div class="grid grid-cols-4 gap-4">
-		{#each KEYS as k (k)}<Skeleton class="h-[90px] rounded-xl" />{/each}
+		{#each KEYS as k (k)}<Skeleton class="h-[5.625rem] rounded-xl" />{/each}
 	</div>
 	<Skeleton class="h-24 rounded-xl" />
 {:else}

@@ -109,7 +109,7 @@
 	}
 </script>
 
-<div class="max-w-[1440px]">
+<div class="max-w-[90rem]">
 	<PageHeader title={t('admin.ws.title')} subtitle={t('admin.ws.subtitle')}>
 		{#snippet actions()}
 			<Button variant="outline" onclick={() => handleInvite({ kind: 'new_workspace' })}>

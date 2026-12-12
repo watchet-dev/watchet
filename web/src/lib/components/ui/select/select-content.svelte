@@ -29,7 +29,7 @@
 		{preventScroll}
 		data-slot="select-content"
 		class={cn(
-			'relative z-50 max-h-[min(280px,var(--bits-select-content-available-height))] min-w-(--bits-select-anchor-width) origin-(--bits-select-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-lg border border-border-default bg-surface-raised p-1 text-text-primary shadow-[0_8px_24px_-8px_#000000b3,inset_0_1px_0_#ffffff0a] duration-200 data-[side=bottom]:slide-in-from-top-1 data-[side=top]:slide-in-from-bottom-1 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0',
+			'relative z-50 max-h-[min(17.5rem,var(--bits-select-content-available-height))] min-w-(--bits-select-anchor-width) origin-(--bits-select-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-lg border border-border-default bg-surface-raised p-1 text-text-primary shadow-[0_0.5rem_1.5rem_-8px_#000000b3,inset_0_1px_0_#ffffff0a] duration-200 data-[side=bottom]:slide-in-from-top-1 data-[side=top]:slide-in-from-bottom-1 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0',
 			className
 		)}
 		{...restProps}

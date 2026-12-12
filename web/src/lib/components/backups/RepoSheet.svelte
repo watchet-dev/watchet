@@ -76,7 +76,7 @@
 				</Button>
 				{#if notice}
 					<span
-						class="text-[13px] {notice.ok ? 'text-text-secondary' : 'text-danger'}"
+						class="text-[0.8125rem] {notice.ok ? 'text-text-secondary' : 'text-danger'}"
 						role="status"
 					>
 						{notice.text}

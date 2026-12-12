@@ -46,9 +46,9 @@
 	});
 </script>
 
-<div class="mx-auto max-w-[1440px]">
+<div class="mx-auto max-w-[90rem]">
 	<header class="mb-6">
-		<h1 class="text-[28px] leading-9 font-semibold tracking-[-0.02em]">
+		<h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.02em]">
 			{t(`overview.greeting.${greetingKey(new Date(now).getHours())}`)}
 		</h1>
 		<p class="mt-1 text-sm text-text-tertiary">{formatLongDay(now)} · {workspace}</p>
@@ -59,7 +59,7 @@
 		{#if summary.error}
 			<ErrorState error={summary.error} onretry={summary.refresh} class="mb-6" />
 		{/if}
-		<div class="grid grid-cols-[minmax(0,1fr)_340px] items-start gap-6">
+		<div class="grid grid-cols-[minmax(0,1fr)_21.25rem] items-start gap-6">
 			<div class="space-y-6">
 				{#if s.notices.length}<Notices notices={s.notices} {slug} />{/if}
 				{#if isEmptyWorkspace(s)}

@@ -50,7 +50,7 @@
 		</span>
 	</a>
 	<span class="text-right">
-		<span class="block font-mono text-[13px] font-medium tabular-nums">
+		<span class="block font-mono text-[0.8125rem] font-medium tabular-nums">
 			{formatNumber(project.usage.events)}
 		</span>
 		<span class="block text-xs text-text-muted">{formatBytes(project.stored_bytes)}</span>

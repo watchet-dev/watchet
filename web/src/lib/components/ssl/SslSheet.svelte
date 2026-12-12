@@ -71,7 +71,7 @@
 </script>
 
 <Sheet.Root bind:open>
-	<Sheet.Content class="w-[480px] gap-0 sm:max-w-[480px]">
+	<Sheet.Content class="w-[30rem] gap-0 sm:max-w-[30rem]">
 		<Sheet.Header class="border-b border-line px-6 py-4">
 			<Sheet.Title>
 				{target ? t('ssl.form.edit_title', { host: target.host }) : t('ssl.form.add_title')}
@@ -85,7 +85,7 @@
 						<Alert.Description>{errorMessage(alert, 'sites')}</Alert.Description>
 					</Alert.Root>
 				{/if}
-				<div class="grid grid-cols-[1fr_96px] gap-3">
+				<div class="grid grid-cols-[1fr_6rem] gap-3">
 					<Field
 						label={t('ssl.form.host')}
 						id="ssl-host"

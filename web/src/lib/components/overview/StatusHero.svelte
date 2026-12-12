@@ -41,7 +41,7 @@
 				<h2 class="text-xl leading-7 font-semibold tracking-[-0.015em]">
 					{tn('overview.problems.title', problems.length)}
 				</h2>
-				<p class="text-[13px] leading-5 text-text-secondary">
+				<p class="text-[0.8125rem] leading-5 text-text-secondary">
 					{critical
 						? tn('overview.problems.critical', critical)
 						: t('overview.problems.none_critical')}
@@ -61,7 +61,7 @@
 					{t('overview.calm.title')}
 				</h2>
 				{#if calm}
-					<p class="text-[13px] leading-5 text-text-secondary">{calm}.</p>
+					<p class="text-[0.8125rem] leading-5 text-text-secondary">{calm}.</p>
 				{/if}
 			</div>
 		{/if}

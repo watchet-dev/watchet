@@ -17,7 +17,7 @@
 	{closeOnSelect}
 	data-slot="dropdown-menu-radio-item"
 	class={cn(
-		"relative flex h-8 cursor-pointer items-center gap-2 rounded-md pr-8 pl-2 text-[13px] text-text-secondary outline-none select-none data-disabled:pointer-events-none data-disabled:text-text-disabled data-highlighted:bg-fill-hover data-highlighted:text-text-primary data-inset:pl-8 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+		"relative flex h-8 cursor-pointer items-center gap-2 rounded-md pr-8 pl-2 text-[0.8125rem] text-text-secondary outline-none select-none data-disabled:pointer-events-none data-disabled:text-text-disabled data-highlighted:bg-fill-hover data-highlighted:text-text-primary data-inset:pl-8 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
 		className
 	)}
 	{...restProps}

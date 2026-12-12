@@ -45,12 +45,14 @@
 			{#if f === 'all' || counts[f] > 0 || status === f}
 				<ToggleGroup.Item value={f}>
 					{t(`sites.filter.${f}`)}
-					<i class="font-mono text-[11px] font-medium text-text-muted not-italic">{counts[f]}</i>
+					<i class="font-mono text-[0.6875rem] font-medium text-text-muted not-italic">
+						{counts[f]}
+					</i>
 				</ToggleGroup.Item>
 			{/if}
 		{/each}
 	</ToggleGroup.Root>
-	<div class="ml-auto flex items-center gap-2 text-[13px] text-text-tertiary">
+	<div class="ml-auto flex items-center gap-2 text-[0.8125rem] text-text-tertiary">
 		<span id="sites-sort">{t('sites.sort.label')}</span>
 		<Select.Root
 			type="single"

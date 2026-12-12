@@ -110,7 +110,7 @@
 			/>
 			{#if preview.length}
 				<p class="text-xs text-text-secondary">{t('backups.edit.next_runs')}</p>
-				<ul class="space-y-0.5 text-[13px] text-text-primary tabular-nums">
+				<ul class="space-y-0.5 text-[0.8125rem] text-text-primary tabular-nums">
 					{#each preview as ms (ms)}<li>{formatDateTime(ms)}</li>{/each}
 				</ul>
 			{/if}
@@ -143,7 +143,7 @@
 			id="job-timeout"
 			label={t('backups.edit.timeout')}
 			error={fieldError('timeout_s')}
-			class="max-w-[200px]"
+			class="max-w-[12.5rem]"
 		>
 			<Input
 				id="job-timeout"

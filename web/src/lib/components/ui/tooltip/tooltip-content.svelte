@@ -29,7 +29,7 @@
 		{sideOffset}
 		{side}
 		class={cn(
-			'z-50 w-fit max-w-[280px] origin-(--bits-tooltip-content-transform-origin) rounded-md border border-border-strong bg-surface-raised px-2 py-1 text-xs text-text-primary duration-200 data-[side=bottom]:slide-in-from-top-1 data-[side=left]:slide-in-from-right-1 data-[side=right]:slide-in-from-left-1 data-[side=top]:slide-in-from-bottom-1 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0 data-[state=instant-open]:animate-in data-[state=instant-open]:fade-in-0',
+			'z-50 w-fit max-w-[17.5rem] origin-(--bits-tooltip-content-transform-origin) rounded-md border border-border-strong bg-surface-raised px-2 py-1 text-xs text-text-primary duration-200 data-[side=bottom]:slide-in-from-top-1 data-[side=left]:slide-in-from-right-1 data-[side=right]:slide-in-from-left-1 data-[side=top]:slide-in-from-bottom-1 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0 data-[state=instant-open]:animate-in data-[state=instant-open]:fade-in-0',
 			className
 		)}
 		{...restProps}

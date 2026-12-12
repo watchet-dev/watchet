@@ -51,7 +51,7 @@
 	}
 </script>
 
-{#if toggleError}<p role="alert" class="mb-3 text-[13px] text-danger">{toggleError}</p>{/if}
+{#if toggleError}<p role="alert" class="mb-3 text-[0.8125rem] text-danger">{toggleError}</p>{/if}
 
 {#if channels.error && !channels.data}
 	<ErrorState error={channels.error} onretry={channels.refresh} />

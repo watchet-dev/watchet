@@ -103,7 +103,7 @@
 </Field>
 
 {#if form.method !== 'HEAD'}
-	<div class="grid grid-cols-[1fr_160px] gap-3">
+	<div class="grid grid-cols-[1fr_10rem] gap-3">
 		<Field label={t('sites.form.keyword')} id="site-keyword" optional error={errors.keyword}>
 			<Input
 				id="site-keyword"

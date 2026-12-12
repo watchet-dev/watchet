@@ -61,7 +61,7 @@
 {#snippet back()}
 	<a
 		href={ws(slug, '/backups')}
-		class="inline-flex items-center gap-1 text-[13px] text-text-tertiary hover:text-text-primary"
+		class="inline-flex items-center gap-1 text-[0.8125rem] text-text-tertiary hover:text-text-primary"
 	>
 		<ArrowLeft class="size-3.5" />{t('nav.backups')}
 	</a>
@@ -90,7 +90,7 @@
 					aria-label={job.enabled ? t('backups.disable') : t('backups.enable')}
 					onCheckedChange={(v: boolean) => jobActions.setEnabled(job, v)}
 				/>
-				<span class="mr-2 text-[13px] text-text-secondary">
+				<span class="mr-2 text-[0.8125rem] text-text-secondary">
 					{job.enabled ? t('backups.enabled') : t('backups.disabled')}
 				</span>
 				<Button variant="outline" onclick={() => (editing = $state.snapshot(job))}>

@@ -17,7 +17,7 @@
 		unit={t('servers.tile.of', { n: s.total })}
 		tone={s.offline ? 'danger' : healthy === s.total && s.total > 0 ? 'ok' : undefined}
 	>
-		<div class="truncate text-xs text-text-muted">
+		<div class="mt-1.5 truncate text-xs leading-5.5 text-text-muted">
 			{#if s.offline || s.pending}
 				<span class={s.offline ? 'text-danger' : ''}>
 					{[
@@ -46,7 +46,7 @@
 		note={s.fullest?.name ?? '—'}
 	/>
 	<StatCard label={t('servers.tile.agents')} value={s.current} unit={t('servers.tile.current')}>
-		<div class="truncate text-xs text-text-muted">
+		<div class="mt-1.5 truncate text-xs leading-5.5 text-text-muted">
 			{#if s.outdated}
 				<span class="text-info">{t('servers.tile.n_outdated', { n: s.outdated })}</span>
 			{:else}

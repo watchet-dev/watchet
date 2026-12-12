@@ -66,10 +66,12 @@
 	const handleReset = () => run(() => api.del(ws(slug, `/alert-rules/${eff.rule?.id ?? ''}`)));
 </script>
 
-<div class="grid grid-cols-[minmax(0,1fr)_auto_120px_120px_168px] items-center gap-4 px-5 py-3.5">
+<div
+	class="grid grid-cols-[minmax(0,1fr)_auto_7.5rem_7.5rem_10.5rem] items-center gap-4 px-5 py-3.5"
+>
 	<div class="min-w-0">
 		<div class="flex items-center gap-2">
-			<span class="text-[13px] font-semibold">{t(`servers.kind.${kind}`)}</span>
+			<span class="text-[0.8125rem] font-semibold">{t(`servers.kind.${kind}`)}</span>
 			{#if eff.override}<StatusBadge tone="info" dot={false}>
 					{t('servers.thr.custom')}
 				</StatusBadge>{/if}

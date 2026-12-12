@@ -17,7 +17,9 @@
 		aria-describedby={hint ? `${id}-hint` : undefined}
 	/>
 	<span class="flex flex-col gap-1">
-		<Label for={id}>{label}</Label>
+		<Label for={id} class={disabled ? 'cursor-not-allowed text-text-disabled' : undefined}>
+			{label}
+		</Label>
 		{#if hint}<span id="{id}-hint" class="text-xs text-text-tertiary">{hint}</span>{/if}
 	</span>
 </div>

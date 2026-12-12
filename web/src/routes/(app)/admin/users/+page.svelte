@@ -43,7 +43,7 @@
 	}
 </script>
 
-<div class="max-w-[1440px]">
+<div class="max-w-[90rem]">
 	<PageHeader title={t('admin.users.title')} subtitle={t('admin.users.subtitle')} />
 
 	{#if users.loading && !users.data}

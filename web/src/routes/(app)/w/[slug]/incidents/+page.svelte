@@ -65,7 +65,7 @@
 	]);
 </script>
 
-<div class="mx-auto max-w-[1440px]">
+<div class="mx-auto max-w-[90rem]">
 	<PageHeader title={t('nav.incidents')} subtitle={t('incidents.intro')} />
 
 	<div class="mb-4 flex flex-wrap items-center gap-3">

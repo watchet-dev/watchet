@@ -72,7 +72,7 @@
 	<ErrorState error={metrics.error} onretry={metrics.refresh} />
 {:else if !metrics.data}
 	<div class="grid grid-cols-2 gap-4">
-		{#each [1, 2, 3, 4] as i (i)}<Skeleton class="h-[280px] rounded-xl" />{/each}
+		{#each [1, 2, 3, 4] as i (i)}<Skeleton class="h-[17.5rem] rounded-xl" />{/each}
 	</div>
 {:else}
 	<div class="grid grid-cols-2 gap-4">

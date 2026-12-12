@@ -13,7 +13,7 @@
 	bind:ref
 	data-slot="label"
 	class={cn(
-		'flex items-center gap-1.5 text-[13px] leading-[18px] font-medium text-text-secondary select-none peer-disabled:cursor-not-allowed peer-disabled:opacity-40',
+		'flex items-center gap-1.5 text-[0.8125rem] leading-[1.125rem] font-medium text-text-secondary select-none peer-disabled:cursor-not-allowed peer-disabled:text-text-disabled',
 		className
 	)}
 	{...restProps}

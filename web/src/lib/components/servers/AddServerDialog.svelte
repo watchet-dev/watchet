@@ -62,7 +62,7 @@
 </script>
 
 <Dialog.Root bind:open>
-	<Dialog.Content class="max-h-[90vh] overflow-y-auto sm:max-w-[640px]">
+	<Dialog.Content class="max-h-[90vh] overflow-y-auto sm:max-w-[40rem]">
 		<Dialog.Header>
 			<Dialog.Title>{t('servers.add.title')}</Dialog.Title>
 			<Dialog.Description>{t('servers.add.text')}</Dialog.Description>

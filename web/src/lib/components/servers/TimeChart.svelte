@@ -99,7 +99,7 @@
 <div class="relative" bind:clientWidth={width}>
 	{#if empty}
 		<div
-			class="flex items-center justify-center text-[13px] text-text-tertiary"
+			class="flex items-center justify-center text-[0.8125rem] text-text-tertiary"
 			style:height="{height}px"
 		>
 			{t('servers.chart.no_data')}

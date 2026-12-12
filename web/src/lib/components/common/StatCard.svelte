@@ -18,7 +18,7 @@
 
 <div class="rounded-xl border border-border-subtle bg-surface px-5 py-4">
 	<div class="flex items-center gap-1.5 text-xs leading-5.5 text-text-muted">
-		{#if Icon}<Icon size={14} aria-hidden="true" />{/if}{label}
+		{#if Icon}<Icon class="size-3.5" aria-hidden="true" />{/if}{label}
 	</div>
 	<div
 		class={cn(

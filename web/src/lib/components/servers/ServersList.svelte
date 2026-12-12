@@ -76,7 +76,7 @@
 	);
 </script>
 
-<div class="mx-auto max-w-[1440px] space-y-6">
+<div class="mx-auto max-w-[90rem] space-y-6">
 	<PageHeader
 		title={t('servers.title')}
 		subtitle={servers.data ? tn('servers.subtitle', list.length) : undefined}
@@ -92,7 +92,7 @@
 		<ErrorState error={servers.error} onretry={servers.refresh} />
 	{:else if servers.loading && !servers.data}
 		<div class="grid grid-cols-4 gap-4">
-			{#each [1, 2, 3, 4] as i (i)}<Skeleton class="h-[102px] rounded-xl" />{/each}
+			{#each [1, 2, 3, 4] as i (i)}<Skeleton class="h-[6.375rem] rounded-xl" />{/each}
 		</div>
 		<Skeleton class="h-64 rounded-xl" />
 	{:else if list.length === 0}
@@ -140,11 +140,11 @@
 					</span>
 				</ToggleGroup.Item>
 			</ToggleGroup.Root>
-			<span class="ml-auto text-[13px] text-text-tertiary">{t('servers.sorted')}</span>
+			<span class="ml-auto text-[0.8125rem] text-text-tertiary">{t('servers.sorted')}</span>
 		</div>
 		<Card.Root class="gap-0 py-0">
 			<div
-				class="grid {rowGrid} border-l-2 border-l-transparent px-4 py-2.5 text-[13px] text-text-tertiary"
+				class="grid {rowGrid} border-l-2 border-l-transparent px-4 py-2.5 text-[0.8125rem] text-text-tertiary"
 			>
 				<span></span><span>{t('servers.col.server')}</span><span>{t('servers.col.cpu')}</span>
 				<span>{t('servers.col.memory')}</span><span>{t('servers.col.disk')}</span>
@@ -167,7 +167,7 @@
 						/>
 					{:else}
 						<div
-							class="border-t border-border-subtle px-4 py-10 text-center text-[13px] text-text-tertiary"
+							class="border-t border-border-subtle px-4 py-10 text-center text-[0.8125rem] text-text-tertiary"
 						>
 							{t('servers.no_match')}
 						</div>

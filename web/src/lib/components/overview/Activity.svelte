@@ -54,7 +54,12 @@
 		{#each cells as c, i (c.label)}
 			<div class={cn('px-6 py-4', i > 0 && 'border-l border-border-subtle')}>
 				<p class="text-xl leading-6 font-semibold tabular-nums">{c.value}</p>
-				<p class={cn('mt-1 text-[13px] leading-5', c.bad ? 'text-danger' : 'text-text-tertiary')}>
+				<p
+					class={cn(
+						'mt-1 text-[0.8125rem] leading-5',
+						c.bad ? 'text-danger' : 'text-text-tertiary'
+					)}
+				>
 					{c.label}
 				</p>
 			</div>
@@ -67,12 +72,12 @@
 			{/each}
 		</ul>
 	{:else}
-		<p class="border-t border-border-subtle px-6 py-6 text-[13px] text-text-tertiary">
+		<p class="border-t border-border-subtle px-6 py-6 text-[0.8125rem] text-text-tertiary">
 			{t('overview.day.quiet')}
 		</p>
 	{/if}
 	<footer
-		class="flex items-center justify-between border-t border-border-subtle px-6 py-3 text-[13px] text-text-tertiary"
+		class="flex items-center justify-between border-t border-border-subtle px-6 py-3 text-[0.8125rem] text-text-tertiary"
 	>
 		<span>{day.earlier ? tn('overview.day.earlier', day.earlier) : ''}</span>
 		<a

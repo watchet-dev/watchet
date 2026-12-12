@@ -44,11 +44,11 @@
 					{#each pageItems as i (i.id)}
 						{@const open = i.state === 'open'}
 						{@const tone = open ? (i.severity === 'critical' ? 'danger' : 'warning') : 'ok'}
-						<li class="flex items-start gap-3 px-5 py-3">
-							<span class="mt-2"><StatusDot {tone} pulse={open} /></span>
+						<li class="flex items-center gap-4 px-5 py-3.5">
+							<StatusDot {tone} pulse={open} />
 							<div class="min-w-0 flex-1">
 								<div class="flex items-center gap-2">
-									<span class="text-[13px] font-semibold">{kindLabel(i.kind)}</span>
+									<span class="text-[0.8125rem] font-semibold">{kindLabel(i.kind)}</span>
 									{#if i.detail_id}<span class="font-mono text-xs text-text-tertiary">
 											{i.detail_id}
 										</span>{/if}
@@ -56,11 +56,14 @@
 											{t('servers.incidents.open')}
 										</StatusBadge>{/if}
 								</div>
-								{#if i.last_reason}<div class="text-[13px] text-text-secondary">
+								{#if i.last_reason}<div
+										class="mt-0.5 truncate text-[0.8125rem] text-text-tertiary"
+										title={i.last_reason}
+									>
 										{i.last_reason}
 									</div>{/if}
 							</div>
-							<div class="text-right text-xs text-text-tertiary tabular-nums">
+							<div class="shrink-0 text-right text-xs leading-5 text-text-tertiary tabular-nums">
 								<div title={formatStamp(i.started_ms)}>{ago(i.started_ms)}</div>
 								<div>
 									{open
@@ -71,10 +74,12 @@
 												d: duration(((i.resolved_ms ?? i.started_ms) - i.started_ms) / 1000)
 											})}
 								</div>
-								{#if i.acked}<div>{t('servers.incidents.acked')}</div>
-								{:else if canWrite}<div class="mt-1">
-										<AckButton {slug} id={i.id} onacked={res.refresh} />
-									</div>{/if}
+							</div>
+							<div class="flex w-28 shrink-0 justify-end">
+								{#if i.acked}<span class="text-xs text-text-tertiary">
+										{t('servers.incidents.acked')}
+									</span>
+								{:else if canWrite}<AckButton {slug} id={i.id} onacked={res.refresh} />{/if}
 							</div>
 						</li>
 					{/each}

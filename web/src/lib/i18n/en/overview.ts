@@ -78,7 +78,7 @@ export default {
 	'overview.errors.unresolved.other': '{n} unresolved',
 
 	'overview.backups.none': 'No backup jobs yet',
-	'overview.backups.all': 'All {n} on schedule',
+	'overview.backups.all': 'All ({n}) on schedule',
 	'overview.backups.failed.one': '{n} failed',
 	'overview.backups.failed.other': '{n} failed',
 	'overview.backups.missed.one': '{n} missed its schedule',

@@ -64,9 +64,8 @@
 		server.data != null && !server.data.connected_ms && !server.data.last_seen_ms
 	);
 
-	function handleAction(a: 'thresholds' | 'rotate' | 'delete') {
-		if (a === 'thresholds') tab = 'thresholds';
-		else action = a;
+	function handleAction(a: 'rotate' | 'delete') {
+		action = a;
 	}
 	function handleSaved(s: Server) {
 		server.data = s;
@@ -77,7 +76,7 @@
 	}
 </script>
 
-<div class="mx-auto max-w-[1440px] space-y-6">
+<div class="mx-auto max-w-[90rem] space-y-6">
 	{#if !server.data}
 		{#if notFound}
 			<Card.Root><EmptyState title={t('servers.not_found')} /></Card.Root>
@@ -85,7 +84,7 @@
 			<ErrorState error={server.error} onretry={server.refresh} />
 		{:else}
 			<Skeleton class="h-16 w-96" />
-			<Skeleton class="h-[102px] rounded-xl" />
+			<Skeleton class="h-[6.375rem] rounded-xl" />
 		{/if}
 	{:else}
 		{@const srv = server.data}
@@ -142,8 +141,8 @@
 				</Card.Content>
 			</Card.Root>
 		{:else if tab === 'disks'}
-			<Card.Root class="max-w-[720px]">
-				<Card.Content>
+			<Card.Root class="max-w-[45rem]">
+				<Card.Content class="pt-5">
 					<DiskList {slug} {id} disks={latest.data?.disks ?? []} limit={limit(eff, 'disk')} />
 				</Card.Content>
 			</Card.Root>

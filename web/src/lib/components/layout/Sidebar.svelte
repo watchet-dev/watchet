@@ -45,14 +45,18 @@
 
 <aside
 	class={[
-		'flex flex-col gap-0.5 overflow-y-auto bg-canvas px-3 py-[18px]',
+		'flex flex-col gap-0.5 overflow-y-auto bg-canvas px-3 py-[1.125rem]',
 		drawer ? 'h-full w-full' : 'sticky top-0 h-screen border-r border-line',
 		!drawer && (collapsed ? 'w-16' : 'w-60')
 	]}
 	aria-label={t('shell.sidebar')}
 >
-	<div class={['flex items-center pb-[18px]', collapsed ? 'flex-col gap-3' : 'gap-2 pr-0 pl-2.5']}>
-		<a href="/" class="flex items-center"><Wordmark class="text-[17px]" compact={collapsed} /></a>
+	<div
+		class={['flex items-center pb-[1.125rem]', collapsed ? 'flex-col gap-3' : 'gap-2 pr-0 pl-2.5']}
+	>
+		<a href="/" class="flex items-center">
+			<Wordmark class="text-[1.0625rem]" compact={collapsed} />
+		</a>
 		{#if !drawer}<Button
 				variant="ghost"
 				size={collapsed ? 'icon' : 'icon-sm'}
@@ -62,7 +66,7 @@
 				aria-expanded={!collapsed}
 				onclick={() => prefs.toggleSidebar()}
 			>
-				{#if collapsed}<PanelLeftOpen size={16} />{:else}<PanelLeftClose size={16} />{/if}
+				{#if collapsed}<PanelLeftOpen class="size-4" />{:else}<PanelLeftClose class="size-4" />{/if}
 			</Button>{/if}
 	</div>
 
@@ -79,14 +83,14 @@
 				aria-current={on ? 'page' : undefined}
 				title={collapsed ? t(it.labelKey) : undefined}
 				class={[
-					'group flex h-[38px] items-center gap-[11px] rounded-lg px-2.5 font-medium transition-colors',
+					'group flex h-[2.375rem] items-center gap-[0.6875rem] rounded-lg px-2.5 font-medium transition-colors',
 					collapsed && 'justify-center px-0',
 					on
 						? 'bg-surface-selected text-text-primary'
 						: 'text-text-tertiary hover:bg-fill-hover hover:text-text-primary'
 				]}
 			>
-				<it.icon size={17} class={on ? 'text-brand-blue' : ''} aria-hidden="true" />
+				<it.icon class={['size-4.25', on && 'text-brand-blue']} aria-hidden="true" />
 				{#if !collapsed}{t(it.labelKey)}{:else}<span class="sr-only">{t(it.labelKey)}</span>{/if}
 			</a>
 		{/each}

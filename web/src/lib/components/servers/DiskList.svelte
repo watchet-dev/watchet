@@ -32,7 +32,7 @@
 </script>
 
 {#if disks.length === 0}
-	<p class="py-6 text-center text-[13px] text-text-tertiary">{t('servers.disks.none')}</p>
+	<p class="py-6 text-center text-[0.8125rem] text-text-tertiary">{t('servers.disks.none')}</p>
 {:else}
 	<Pager items={rows}>
 		{#snippet children(pageItems: typeof rows)}
@@ -40,7 +40,7 @@
 				{#each pageItems as { d, perDay, full, spark } (d.mount)}
 					{@const warn = over(d.pct, limit)}
 					<li>
-						<div class="flex items-baseline gap-2 text-[13px]">
+						<div class="flex items-baseline gap-2 text-[0.8125rem]">
 							<span class="truncate font-mono font-medium" title={d.mount}>{d.mount}</span>
 							<span class="text-text-tertiary tabular-nums">
 								{bytes(d.used)} / {bytes(d.total)}

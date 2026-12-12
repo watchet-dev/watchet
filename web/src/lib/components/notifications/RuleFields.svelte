@@ -74,13 +74,13 @@
 		</Field>
 	</div>
 	<fieldset>
-		<legend class="mb-1.5 text-[13px] leading-[18px] font-medium text-text-secondary">
+		<legend class="mb-1.5 text-[0.8125rem] leading-[1.125rem] font-medium text-text-secondary">
 			{t('notifications.field.channels')}
 		</legend>
 		{#if channels.length}
 			<div class="flex flex-wrap gap-x-5 gap-y-2">
 				{#each channels as c (c.id)}
-					<label class="flex items-center gap-2 text-[13px]">
+					<label class="flex items-center gap-2 text-[0.8125rem]">
 						<Checkbox
 							checked={draft.channel_ids.includes(c.id)}
 							onCheckedChange={(v: boolean) => toggleChannel(c.id, v)}
@@ -94,7 +94,7 @@
 			{errors.channel_ids ?? t('notifications.field.channels_help')}
 		</p>
 	</fieldset>
-	<label class="flex items-center gap-2.5 text-[13px]">
+	<label class="flex items-center gap-2.5 text-[0.8125rem]">
 		<Switch
 			bind:checked={draft.enabled}
 			aria-label={t('notifications.field.enabled')}

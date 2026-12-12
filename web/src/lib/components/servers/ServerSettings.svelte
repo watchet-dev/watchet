@@ -68,8 +68,8 @@
 	}
 </script>
 
-<Card.Root class="max-w-[640px]">
-	<Card.Content>
+<Card.Root class="max-w-[40rem]">
+	<Card.Content class="pt-5">
 		<form class="space-y-4" onsubmit={handleSubmit}>
 			<Field label={t('servers.field.name')} error={fe.name?.message}>
 				{#snippet children(id)}<Input {id} bind:value={f.name} required maxlength={80} />{/snippet}
@@ -140,7 +140,7 @@
 			/>
 			{#if error && Object.keys(fe).length === 0}<ErrorState {error} />{/if}
 			<div class="flex items-center justify-end gap-3 pt-2">
-				{#if saved}<span class="text-[13px] text-success">{t('servers.saved')}</span>{/if}
+				{#if saved}<span class="text-[0.8125rem] text-success">{t('servers.saved')}</span>{/if}
 				<Button type="submit" disabled={busy || Object.keys(patch).length === 0}>
 					{t('common.save')}
 				</Button>

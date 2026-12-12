@@ -30,7 +30,7 @@
 
 <section class="rounded-xl border border-border-subtle bg-surface p-6">
 	<h2 class="text-base leading-6 font-semibold tracking-[-0.01em]">{t('overview.start.title')}</h2>
-	<p class="mt-1 text-[13px] leading-5 text-text-secondary">
+	<p class="mt-1 text-[0.8125rem] leading-5 text-text-secondary">
 		{canWrite ? t('overview.start.text') : t('overview.start.observer')}
 	</p>
 	<ul class="mt-4 space-y-1">
