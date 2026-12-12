@@ -54,7 +54,9 @@ func startTestAgent(t *testing.T, dir string, env ...string) agentProcess {
 	}
 	p := agentProcess{logFile: log.Name(), dataDir: dir, done: make(chan struct{})}
 	cmd := exec.CommandContext(t.Context(), agentBinary(t), "run")
-	cmd.Env = append(processEnv(), env...)
+	// The default cache, /var/cache/watchet-agent, belongs to an installed agent where one runs on the test host.
+	cmd.Env = append(processEnv(), "WATCHET_AGENT_CACHE="+filepath.Join(t.TempDir(), "cache"))
+	cmd.Env = append(cmd.Env, env...)
 	cmd.Env = append(cmd.Env, "WATCHET_AGENT_DATA_DIR="+dir)
 	cmd.Stdout, cmd.Stderr = log, log
 	p.started = time.Now()
