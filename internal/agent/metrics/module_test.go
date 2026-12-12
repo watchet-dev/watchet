@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"strings"
 	"sync/atomic"
@@ -77,6 +78,9 @@ func (c *samplerClock) reply(t *testing.T, call requestCall, err error) {
 type senderFake struct {
 	seq   atomic.Uint64
 	calls chan requestCall
+	// hold, when set, keeps a timed-out request from returning until the test receives from it, so the test can
+	// wait for the sampler to handle the timeout before it moves the clock again.
+	hold chan struct{}
 }
 
 func (*senderFake) Live(string, any) error    { panic("metrics should use Request") }
@@ -103,6 +107,9 @@ func (f *senderFake) Request(ctx context.Context, typ string, data any) error {
 	case err := <-call.answer:
 		return err
 	case <-ctx.Done():
+		if f.hold != nil && errors.Is(context.Cause(ctx), context.DeadlineExceeded) {
+			f.hold <- struct{}{}
+		}
 		return ctx.Err()
 	}
 }
@@ -296,6 +303,7 @@ func TestS3_AGM_4_S3_AGM_5_S3_AGM_6_ReconnectAndConcurrentReplay(t *testing.T) {
 
 func TestS3_AGM_5_LiveRetryRules(t *testing.T) {
 	_, c, f, ticks := startAgentModule(t, 1, cfgJSON)
+	f.hold = make(chan struct{})
 	tick(t, c, ticks, 122, true)
 	start := receive(t, f.calls)
 	c.reply(t, start, &module.HubError{Code: proto.CodeBusy})
@@ -320,6 +328,9 @@ func TestS3_AGM_5_LiveRetryRules(t *testing.T) {
 	tick(t, c, ticks, 155, false)
 	tick(t, c, ticks, 160, true)
 	receive(t, internal.done)
+	before = c.rearms.Load()
+	receive(t, f.hold)
+	until(t, func() bool { return c.rearms.Load() > before })
 	tick(t, c, ticks, 165, false)
 	tick(t, c, ticks, 170, true)
 	timeout := receive(t, f.calls)
