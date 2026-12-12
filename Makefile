@@ -126,16 +126,9 @@ web:
 run:
 	$(GO) run ./cmd/hub serve --dev --dir ./wt_data
 
-verify: lint test webcheck
-	$(MAKE) test-storage test-hostproc acceptance-stage3 acceptance-stage4 VERIFYING=1
-	$(MAKE) acceptance-stage5 itest-backup VERIFYING=1
-	$(MAKE) itest VERIFYING=1
-	$(MAKE) memtest VERIFYING=1
-	$(MAKE) fuzz FUZZTIME=5s VERIFYING=1
-	$(MAKE) size test-agents VERIFYING=1
-	$(MAKE) proxytest VERIFYING=1
-	$(MAKE) installtest VERIFYING=1
-	$(MAKE) trace PREFIX= VERIFYING=1 RELEASE=$(RELEASE)
+# Every step runs even after a failure; logs and the summary of failures go to dist/verify/ (tools/verify.sh).
+verify:
+	@MAKE='$(MAKE)' RELEASE='$(RELEASE)' sh tools/verify.sh
 
 agents:
 	@sh tools/agents.sh "$(GO)" "$(LDFLAGS)"

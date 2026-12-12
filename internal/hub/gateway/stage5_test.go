@@ -150,17 +150,19 @@ func TestS5_GW_3_HubFinalResults(t *testing.T) {
 
 func TestS5_GW_4_SentHookAndRedelivery(t *testing.T) {
 	var reject atomic.Bool
-	var calls atomic.Int32
+	// accepted counts deliveries the hook let through. Rejected ones are not counted: the session's startup
+	// redelivery may race the test's Send and retry the pending command once more while the hook still rejects.
+	var accepted atomic.Int32
 	h, f, token := hub(t, func(g *gateway.Gateway) error {
 		return g.OnSent("test.sent", func(ctx context.Context, tx *db.Tx, p gateway.Peer, id string) error {
 			row, err := g.GetCommand(ctx, tx, p.WorkspaceID, p.ServerID, id)
 			if err != nil || row.State != "sent" || row.SentMS == nil || *row.SentMS != tx.Now().UnixMilli() {
 				return errors.New("hook did not see sent state")
 			}
-			calls.Add(1)
 			if reject.Load() {
 				return errors.New("fixture sent hook failed")
 			}
+			accepted.Add(1)
 			return nil
 		})
 	})
@@ -181,8 +183,8 @@ func TestS5_GW_4_SentHookAndRedelivery(t *testing.T) {
 	eventually(t, func() bool { return !f.a.Gateway.Connected(token.ServerID) })
 	h.Clock().Advance(time.Second)
 	a = live(t, h, token.Token)
-	if frame := checkedCommand(t, a, "test.sent"); frame.ID != id || calls.Load() != 3 {
-		t.Fatalf("redelivery = %s, hooks=%d", frame.ID, calls.Load())
+	if frame := checkedCommand(t, a, "test.sent"); frame.ID != id || accepted.Load() != 2 {
+		t.Fatalf("redelivery = %s, accepted hooks=%d", frame.ID, accepted.Load())
 	}
 }
 

@@ -24,12 +24,15 @@ import (
 	"github.com/watchet-dev/watchet/test/hubtest"
 )
 
-func agentWorkspace(t *testing.T, h *hubtest.Hub, c *http.Client, slug, id string) string {
+// serversRoute is the servers API of a workspace the admin created through the API, which made them its owner.
+func serversRoute(slug string) string { return hubtest.API + "/w/" + slug + "/servers" }
+
+// joinWorkspace makes the admin a developer of a workspace seeded in the database, then returns its servers API.
+func joinWorkspace(t *testing.T, h *hubtest.Hub, c *http.Client, slug, id string) string {
 	t.Helper()
-	base := hubtest.API + "/w/" + slug
 	confirm := h.Confirm(c, hubtest.Password, "member.self", id)
-	h.Do(c, http.MethodPost, base+"/members/self", map[string]string{"role": "developer"}, "X-Watchet-Confirm", confirm).Want(t, 200, "")
-	return base + "/servers"
+	h.Do(c, http.MethodPost, hubtest.API+"/w/"+slug+"/members/self", map[string]string{"role": "developer"}, "X-Watchet-Confirm", confirm).Want(t, 200, "")
+	return serversRoute(slug)
 }
 
 func provision(t *testing.T, h *hubtest.Hub, c *http.Client, route, name string) servers.Enrolled {
@@ -67,7 +70,7 @@ func TestS1_3_AgentsProfile(t *testing.T) {
 	h.StartReady(3 * time.Second)
 	c := h.Client()
 	h.Login(c, hubtest.Email, hubtest.Password).Want(t, 200, "")
-	route := agentWorkspace(t, h, c, "perf-one", "perf-w1")
+	route := joinWorkspace(t, h, c, "perf-one", "perf-w1")
 	ctx, cancel := context.WithCancel(t.Context())
 	var lifetimes []<-chan error
 	t.Cleanup(func() {
@@ -144,9 +147,8 @@ func TestS1_4_AgentProfile(t *testing.T) {
 	h.StartReady(3 * time.Second)
 	c := h.Client()
 	h.CreateAdmin(c)
-	var w struct{ ID string }
-	h.Do(c, http.MethodPost, hubtest.API+"/workspaces", map[string]string{"name": "Agent", "slug": "bench-agent"}).Want(t, 201, "").Decode(t, &w)
-	route := agentWorkspace(t, h, c, "bench-agent", w.ID)
+	h.Do(c, http.MethodPost, hubtest.API+"/workspaces", map[string]string{"name": "Agent", "slug": "bench-agent"}).Want(t, 201, "")
+	route := serversRoute("bench-agent")
 	agent := provision(t, h, c, route, "bench-agent")
 	cmd := exec.CommandContext(t.Context(), releaseAgent(t), "run")
 	env := slices.DeleteFunc(os.Environ(), func(s string) bool {

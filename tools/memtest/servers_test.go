@@ -72,10 +72,9 @@ func profileHub(t *testing.T) (*hubtest.Hub, *http.Client, string) {
 	h.StartReady(5 * time.Second)
 	admin := h.Client()
 	h.CreateAdmin(admin)
-	var w struct{ ID string }
 	h.Do(admin, http.MethodPost, hubtest.API+"/workspaces", map[string]string{"name": "Stage 3", "slug": "stage3"}).
-		Want(t, 201, "").Decode(t, &w)
-	return h, admin, agentWorkspace(t, h, admin, "stage3", w.ID)
+		Want(t, 201, "")
+	return h, admin, serversRoute("stage3")
 }
 
 func agentProfileFiles(t *testing.T, docker *hostmetricstest.Docker, count int) string {

@@ -426,13 +426,23 @@ func loggingAllowed(file string) bool {
 
 var (
 	pinnedAction = regexp.MustCompile(`^[^@\s]+@[0-9a-fA-F]{40}$`)
-	writePerm    = regexp.MustCompile(`(?:^|[{, ])([a-z-]+):\s*write(?:$|[}, ])`)
+	// Reusable workflows that deploy.yml may reference by tag.
+	ownWorkflow = regexp.MustCompile(`^watchet-dev/[^@\s]+@[\w.-]+$`)
+	writePerm   = regexp.MustCompile(`(?:^|[{, ])([a-z-]+):\s*write(?:$|[}, ])`)
 )
 
-func inspectWorkflow(body string) []string {
+// inspectWorkflow reports S0-CI-2 problems. deploy relaxes the rule for deploy.yml (owner, 2026-12-12): it may
+// only be started by hand, may reference reusable workflows by tag and may grant packages: write.
+func inspectWorkflow(body string, deploy bool) []string {
 	var problems []string
 	defaultRead := false
 	permissionIndent := -1
+	inOn := false
+	manualOnly := func(n int, ok bool) {
+		if deploy && !ok {
+			problems = append(problems, fmt.Sprintf("%d: deploy.yml may only be started by hand (workflow_dispatch)", n))
+		}
+	}
 	for i, raw := range strings.Split(body, "\n") {
 		line := strings.TrimSpace(strings.SplitN(raw, "#", 2)[0])
 		if line == "" {
@@ -443,9 +453,20 @@ func inspectWorkflow(body string) []string {
 			line = strings.TrimSpace(strings.TrimPrefix(line, "- "))
 			indent += 2
 		}
+		if indent == 0 {
+			inOn = false
+			if trigger, isOn := strings.CutPrefix(line, "on:"); isOn {
+				trigger = strings.TrimSpace(trigger)
+				inOn = trigger == ""
+				manualOnly(i+1, inOn || trigger == "workflow_dispatch" || trigger == "[workflow_dispatch]")
+			}
+		} else if inOn && indent == 2 {
+			manualOnly(i+1, strings.TrimSuffix(line, ":") == "workflow_dispatch")
+		}
 		if strings.HasPrefix(line, "uses:") {
 			action := strings.Trim(strings.TrimSpace(strings.TrimPrefix(line, "uses:")), "'\"")
-			if !strings.HasPrefix(action, "./") && !pinnedAction.MatchString(action) {
+			own := deploy && ownWorkflow.MatchString(action)
+			if !strings.HasPrefix(action, "./") && !own && !pinnedAction.MatchString(action) {
 				problems = append(problems, fmt.Sprintf("%d: action must be pinned: %s", i+1, action))
 			}
 		}
@@ -465,6 +486,9 @@ func inspectWorkflow(body string) []string {
 			problems = append(problems, fmt.Sprintf("%d: write-all token permissions", i+1))
 		}
 		for _, match := range writePerm.FindAllStringSubmatch(line, -1) {
+			if deploy && match[1] == "packages" {
+				continue
+			}
 			problems = append(problems, fmt.Sprintf("%d: unexpected %s write permission", i+1, match[1]))
 		}
 	}

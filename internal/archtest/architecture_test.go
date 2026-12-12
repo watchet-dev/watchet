@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -45,15 +46,20 @@ func TestS0_ARCH_10_AgentDependencies(t *testing.T) {
 func TestS0_CI_2_Workflows(t *testing.T) {
 	t.Parallel()
 	files, err := filepath.Glob(root + "/.github/workflows/*.y*ml")
-	if err != nil || len(files) != 1 || filepath.Base(files[0]) != "ci.yml" {
-		t.Fatalf("workflow files = %v, error = %v; ci.yml must be the only workflow", files, err)
+	if err != nil || !slices.Contains(files, root+"/.github/workflows/ci.yml") {
+		t.Fatalf("workflow files = %v, error = %v; ci.yml is missing", files, err)
 	}
 	for _, file := range files {
+		name := filepath.Base(file)
+		if name != "ci.yml" && name != "deploy.yml" {
+			t.Errorf("%s: only ci.yml and deploy.yml are allowed", file)
+			continue
+		}
 		data, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, problem := range inspectWorkflow(string(data)) {
+		for _, problem := range inspectWorkflow(string(data), name == "deploy.yml") {
 			t.Errorf("%s:%s", file, problem)
 		}
 	}

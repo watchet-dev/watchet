@@ -36,9 +36,6 @@ func Permitted(key string) Policy {
 	return Policy{name: "Permitted(" + key + ")", permission: key}
 }
 
-// Permission returns the key a Permitted policy requires, or an empty string.
-func (p Policy) Permission() string { return p.permission }
-
 // Name returns the registered policy name.
 func (p Policy) Name() string { return p.name }
 

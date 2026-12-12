@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/url"
 	"os"
@@ -40,7 +42,9 @@ type Engine struct {
 	configOnce, utilityOnce sync.Once
 	repoMu                  sync.RWMutex
 	repoURL, server         string
-	version, versionError   string
+	version                 string
+	// blocked is why backups cannot run on this host (an unusable cache, an old restic); "" when they can.
+	blocked string
 }
 
 func New(options Options) *Engine {
@@ -56,7 +60,7 @@ func New(options Options) *Engine {
 	e.local = LocalSources{
 		Path: file, Secrets: secrets, Confirmation: filepath.Join(secrets, "restic.confirmed"),
 		ToolVersion: ToolProbe(options.Docker, options.Search), RepositoryStatus: e.repositoryStatus,
-		CheckError: func() string { return e.versionError },
+		CheckError: func() string { return e.blocked },
 	}
 	return e
 }
@@ -126,11 +130,11 @@ func originPort(origin *url.URL, scheme string) string {
 }
 
 func (e *Engine) start(ctx context.Context, sender module.Sender) error {
-	if err := os.MkdirAll(e.tempDir(), 0o700); err != nil {
-		return err
-	}
-	if err := CleanTemp(e.tempDir()); err != nil {
-		return err
+	// An unusable cache stops only backups: the rest of the agent keeps running, and the reason reaches the hub
+	// in the source status and in every refused run.
+	if err := e.prepareCache(); err != nil {
+		e.blocked = err.Error()
+		slog.WarnContext(ctx, "backups disabled", "error", err)
 	}
 	go func() {
 		select {
@@ -143,8 +147,8 @@ func (e *Engine) start(ctx context.Context, sender module.Sender) error {
 		var output firstLine
 		code, err := runProcess(check, []string{e.options.Restic, "version"}, e.options.Search, e.baseEnvironment(), &output, io.Discard, true)
 		e.version = output.String()
-		if err != nil || code != 0 || !supportedRestic(e.version) {
-			e.versionError = oldRestic
+		if e.blocked == "" && (err != nil || code != 0 || !supportedRestic(e.version)) {
+			e.blocked = oldRestic
 		}
 		if err := e.local.start(ctx, sender); err != nil {
 			slog.WarnContext(ctx, "cannot send backup source status", "error", err)
@@ -166,14 +170,14 @@ func (e *Engine) reload(ctx context.Context) error {
 func (e *Engine) waitReady(ctx context.Context) string {
 	select {
 	case <-e.ready:
-		return e.versionError
+		return e.blocked
 	default:
 	}
 	timer := e.options.Clock.NewTimer(time.Minute)
 	defer timer.Stop()
 	select {
 	case <-e.ready:
-		return e.versionError
+		return e.blocked
 	case <-timer.C():
 		return "backup module not ready"
 	case <-ctx.Done():
@@ -182,7 +186,7 @@ func (e *Engine) waitReady(ctx context.Context) string {
 }
 
 func (e *Engine) repositoryStatus(ctx context.Context) (string, bool) {
-	if e.versionError != "" {
+	if e.blocked != "" {
 		return e.version, false
 	}
 	if _, err := e.repositoryPassword(); err != nil {
@@ -208,6 +212,22 @@ func supportedRestic(version string) bool {
 	minor, _ := strconv.Atoi(parts[2])
 	patch, _ := strconv.Atoi(parts[3])
 	return major > 0 || minor > 17 || minor == 17 && patch >= 1
+}
+
+func (e *Engine) prepareCache() error {
+	err := os.MkdirAll(e.tempDir(), 0o700)
+	if err == nil {
+		err = CleanTemp(e.tempDir())
+	}
+	if err == nil {
+		return nil
+	}
+	var path *fs.PathError
+	if errors.As(err, &path) {
+		err = path.Err
+	}
+	return fmt.Errorf("cannot use %s: %w; run the install command again or sudo chown watchet-agent: %s",
+		e.options.Cache, err, e.options.Cache)
 }
 
 func (e *Engine) tempDir() string { return filepath.Join(e.options.Cache, "tmp") }

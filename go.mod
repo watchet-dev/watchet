@@ -2,7 +2,7 @@ module github.com/watchet-dev/watchet
 
 go 1.25.0
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 tool (
 	golang.org/x/tools/cmd/deadcode
