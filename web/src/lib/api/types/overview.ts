@@ -70,12 +70,13 @@ export type ServersTile = {
 export type ErrorsTile = {
 	unresolved: number;
 	new_24h: number;
-	top: {
+	/** At most 5 unresolved issues, most recently seen first. */
+	latest: {
 		issue_id: string;
 		project_id: string;
 		project: string;
 		title: string;
-		events_24h: number;
+		last_seen_ms: number;
 	}[];
 };
 

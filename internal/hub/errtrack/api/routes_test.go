@@ -234,8 +234,26 @@ func TestS4_API_8_S4_API_9_S4_API_10_S4_API_11_S4_API_12_S4_TST_1_S4_DSH_1_Issue
 		t.Fatal("bulk failed to roll back")
 	}
 	dashboard := expect(t, s.Obs.Do("GET", "/api/watchet/w/"+s.W.Slug+"/dashboard/summary", nil), 200, "")
-	if !dashboard.Contains(`"errors":{"unresolved":3,"new_24h":3,"top":[{"issue_id":"`+first.IssueID+`"`) || !dashboard.Contains(`"events_24h":2`) {
+	var summary struct {
+		Errors struct {
+			Unresolved int `json:"unresolved"`
+			New        int `json:"new_24h"`
+			Latest     []struct {
+				IssueID  string `json:"issue_id"`
+				Project  string `json:"project"`
+				LastSeen int64  `json:"last_seen_ms"`
+			} `json:"latest"`
+		} `json:"errors"`
+	}
+	dashboard.Decode(&summary)
+	latest := summary.Errors.Latest
+	if summary.Errors.Unresolved != 3 || summary.Errors.New != 3 || len(latest) != 3 || latest[0].LastSeen == 0 {
 		t.Fatalf("dashboard %s", dashboard.Body())
+	}
+	for i := 1; i < len(latest); i++ {
+		if latest[i].LastSeen > latest[i-1].LastSeen || latest[i].IssueID == "" || latest[i].Project == "" {
+			t.Fatalf("dashboard latest order %s", dashboard.Body())
+		}
 	}
 	expect(t, s.Dev.Do("PATCH", projectPath, map[string]bool{"paused": true}), 200, "")
 	expect(t, s.Dev.Do("POST", projectPath+"/test-event", nil), 409, "invalid_state")
