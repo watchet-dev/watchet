@@ -1,6 +1,7 @@
 // Workspace dashboard summary: docs/spec/impl/stage-1/03-api.md (`Summary`) plus the keys stages 2–5
 // register (`sites`, `ssl`, `servers`, `errors`, `backups`). A key is null when its module failed or was
 // slow, and absent when the module is not built in; the page hides its card in both cases.
+import type { RunStatus } from './backups.js';
 import type { Delivery, Severity } from './notifications.js';
 
 export type Problem = {
@@ -86,6 +87,15 @@ export type BackupsTile = {
 	failed: number;
 	missed: number;
 	running: number;
+	/** At most 5 runs, newest first; `at_ms` is the finish, else start, else queue time. */
+	latest: {
+		run_id: string;
+		job_id: string;
+		name: string;
+		server: string;
+		status: RunStatus;
+		at_ms: number;
+	}[];
 };
 
 export type Summary = {

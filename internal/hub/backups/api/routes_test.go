@@ -268,12 +268,31 @@ func TestS5_API_7_S5_API_8_S5_DSH_1_S5_OBS_1_S5_WIRE_1_ProductionWiring(t *testi
 	if state.Used != 13 {
 		t.Fatalf("hub storage: %+v", state)
 	}
-	var dashboard struct{ Backups map[string]int }
-	assertStatus(t, f.seed.Obs.Do("GET", strings.TrimSuffix(f.base, "/backups")+"/dashboard/summary", nil), 200, "").Decode(&dashboard)
-	for k, v := range map[string]int{"jobs": 1, "ok": 1, "failed": 0, "missed": 1, "running": 1} {
-		if got, has := dashboard.Backups[k]; !has || got != v {
-			t.Fatalf("dashboard: %+v", dashboard)
+	f.h.Exec(t, `INSERT INTO backup_runs(id,job_id,trigger,command_id,status,created_ms,started_ms,finished_ms,error)
+VALUES ('older','job','manual','older-command','failed',0,0,5,'boom')`)
+	var dashboard struct {
+		Backups struct {
+			Jobs, OK, Failed, Missed, Running int
+			Latest                            []struct {
+				RunID  string `json:"run_id"`
+				JobID  string `json:"job_id"`
+				Name   string `json:"name"`
+				Server string `json:"server"`
+				Status string `json:"status"`
+				At     int64  `json:"at_ms"`
+			}
 		}
+	}
+	assertStatus(t, f.seed.Obs.Do("GET", strings.TrimSuffix(f.base, "/backups")+"/dashboard/summary", nil), 200, "").Decode(&dashboard)
+	b := dashboard.Backups
+	if b.Jobs != 1 || b.OK != 1 || b.Failed != 0 || b.Missed != 1 || b.Running != 1 || len(b.Latest) != 2 {
+		t.Fatalf("dashboard: %+v", dashboard)
+	}
+	if r := b.Latest[0]; r.RunID != "run" || r.JobID != "job" || r.Status != "queued" || r.At != 1 || r.Name == "" || r.Server == "" {
+		t.Fatalf("dashboard latest: %+v", b.Latest)
+	}
+	if r := b.Latest[1]; r.RunID != "older" || r.Status != "failed" || r.At != 5 {
+		t.Fatalf("dashboard latest: %+v", b.Latest)
 	}
 	metrics := assertStatus(t, f.seed.Mach.Do("GET", "/api/watchet/self/metrics", nil), 200, "")
 	for _, sample := range []string{`watchet_backup_requests_total{op="create",result="ok"} 2`, `watchet_backup_requests_total{op="read",result="ok"} 1`, `watchet_backup_requests_total{op="list",result="ok"} 1`, `watchet_backup_requests_total{op="delete",result="refused"} 1`, `watchet_backup_storage_bytes{kind="used"} 13`, `watchet_backup_storage_bytes{kind="trash"} 0`, `watchet_backup_uploads_in_flight 0`} {

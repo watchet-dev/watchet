@@ -14,6 +14,18 @@ type BackupSummary struct {
 	Failed  int64 `json:"failed"`
 	Missed  int64 `json:"missed"`
 	Running int64 `json:"running"`
+	// Latest holds at most 5 runs of the counted jobs, newest first.
+	Latest []LatestRun `json:"latest"`
+}
+
+// LatestRun is a run on the dashboard; At is when it finished, else started, else was queued.
+type LatestRun struct {
+	RunID  string `json:"run_id"`
+	JobID  string `json:"job_id"`
+	Name   string `json:"name"`
+	Server string `json:"server"`
+	Status string `json:"status"`
+	At     int64  `json:"at_ms"`
 }
 
 func (s *Service) Dashboard(ctx context.Context, workspace string) (any, error) {
