@@ -1,5 +1,6 @@
 <script lang="ts">
 	// Advanced fields of the add/edit site sheet: headers, TLS, alerting thresholds, tags, mute.
+	import NumberInput from '#lib/components/common/NumberInput.svelte';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import Field from '#lib/components/common/Field.svelte';
@@ -37,10 +38,9 @@
 		help={t('sites.form.fail_threshold_hint')}
 		error={errors.fail_threshold}
 	>
-		<Input
+		<NumberInput
 			id="site-fails"
 			aria-invalid={!!errors.fail_threshold}
-			type="number"
 			min="1"
 			max="10"
 			bind:value={form.fail_threshold}
@@ -52,10 +52,9 @@
 		help={t('sites.form.latency_threshold_hint')}
 		error={errors.latency_threshold_ms}
 	>
-		<Input
+		<NumberInput
 			id="site-slow"
 			aria-invalid={!!errors.latency_threshold_ms}
-			type="number"
 			min="0"
 			max="60000"
 			step="100"

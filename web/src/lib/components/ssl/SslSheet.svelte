@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Add a standalone host (host, port, enabled, mute) or edit a target (enabled; mute only for a
 	// standalone one, S2-API-13). Domain expiry is "(later)" and has no field yet.
+	import NumberInput from '#lib/components/common/NumberInput.svelte';
 	import CircleAlert from '@lucide/svelte/icons/circle-alert';
 	import { api, ApiError, ws } from '#lib/api/http.js';
 	import type { SSLTarget } from '#lib/api/types/ssl.js';
@@ -102,10 +103,9 @@
 						/>
 					</Field>
 					<Field label={t('ssl.form.port')} id="ssl-port" error={errors.port}>
-						<Input
+						<NumberInput
 							id="ssl-port"
 							aria-invalid={!!errors.port}
-							type="number"
 							min="1"
 							max="65535"
 							disabled={!!target}

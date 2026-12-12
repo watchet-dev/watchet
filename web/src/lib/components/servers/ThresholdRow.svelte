@@ -5,11 +5,11 @@
 	import type { AlertRule, ServerAlertKind } from '#lib/api/types/servers.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import InfoTip from '#lib/components/common/InfoTip.svelte';
+	import NumberInput from '#lib/components/common/NumberInput.svelte';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
 	import StatusBadge from '#lib/components/common/StatusBadge.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { KIND_DEFAULTS, type Effective } from './metrics.js';
 
@@ -85,34 +85,22 @@
 		<Label for="{uid}-on" class="font-normal text-text-secondary">{t('servers.thr.on')}</Label>
 	</div>
 	{#if hasValue}
-		<div class="relative">
-			<Input
-				type="number"
-				class="pr-14 tabular-nums"
-				min="0"
-				step="any"
-				bind:value={threshold}
-				aria-label={t('servers.thr.threshold')}
-			/>
-			<span class="absolute top-1.5 right-2.5 text-xs text-text-tertiary">
-				{kind === 'load' ? t('servers.thr.per_core') : '%'}
-			</span>
-		</div>
+		<NumberInput
+			min="0"
+			step="any"
+			unit={kind === 'load' ? t('servers.thr.per_core') : '%'}
+			bind:value={threshold}
+			aria-label={t('servers.thr.threshold')}
+		/>
 	{:else}<span></span>{/if}
 	{#if hasDuration}
-		<div class="relative">
-			<Input
-				type="number"
-				class="pr-8 tabular-nums"
-				min="0"
-				step="1"
-				bind:value={durationS}
-				aria-label={t('servers.thr.duration')}
-			/>
-			<span class="absolute top-1.5 right-2.5 text-xs text-text-tertiary">
-				{t('servers.unit.s', { n: '' })}
-			</span>
-		</div>
+		<NumberInput
+			min="0"
+			step="1"
+			unit={t('servers.unit.s', { n: '' }).trim()}
+			bind:value={durationS}
+			aria-label={t('servers.thr.duration')}
+		/>
 	{:else}<span></span>{/if}
 	<div class="flex justify-end gap-2">
 		{#if eff.override}

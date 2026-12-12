@@ -1,5 +1,6 @@
 <script lang="ts">
 	// Server and agent config (PATCH servers/:id, R-11, S3-CFG-1); a change is pushed to the agent.
+	import NumberInput from '#lib/components/common/NumberInput.svelte';
 	import { untrack } from 'svelte';
 	import { api, ApiError, ws } from '#lib/api/http.js';
 	import type { Server, ServerPatch } from '#lib/api/types/servers.js';
@@ -84,7 +85,7 @@
 					error={fe.sample_interval_s?.message}
 				>
 					{#snippet children(id)}
-						<Input {id} type="number" min="5" max="60" bind:value={f.sample_interval_s} />
+						<NumberInput {id} min="5" max="60" bind:value={f.sample_interval_s} />
 					{/snippet}
 				</Field>
 				<Field
@@ -93,7 +94,7 @@
 					error={fe.send_interval_s?.message}
 				>
 					{#snippet children(id)}
-						<Input {id} type="number" min="10" max="300" bind:value={f.send_interval_s} />
+						<NumberInput {id} min="10" max="300" bind:value={f.send_interval_s} />
 					{/snippet}
 				</Field>
 				<Field
@@ -102,7 +103,7 @@
 					error={fe.disk_interval_s?.message}
 				>
 					{#snippet children(id)}
-						<Input {id} type="number" min="10" max="3600" bind:value={f.disk_interval_s} />
+						<NumberInput {id} min="10" max="3600" bind:value={f.disk_interval_s} />
 					{/snippet}
 				</Field>
 			</div>

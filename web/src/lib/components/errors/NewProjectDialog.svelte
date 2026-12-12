@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Add project (spec 4.11): name, platform, allowed origins, rate limit. After save the same dialog
 	// shows the DSN, the SDK snippets and "Send test event".
+	import NumberInput from '#lib/components/common/NumberInput.svelte';
 	import { goto } from '$app/navigation';
 	import { api, ws } from '#lib/api/http.js';
 	import type { Platform, ProjectDetail } from '#lib/api/types/errors.js';
@@ -95,7 +96,7 @@
 			</div>
 			<div>
 				<label class={label} for="ep-rate">{t('errors.field.rate')}</label>
-				<Input id="ep-rate" type="number" min="1" max="600" class="w-32" bind:value={rate} />
+				<NumberInput id="ep-rate" min="1" max="600" class="w-32" bind:value={rate} />
 				<p class="mt-1.5 text-xs text-text-tertiary">{t('errors.field.rate.help')}</p>
 			</div>
 			{#if err}<p class="text-sm text-danger">{errorMessage(err, 'errors')}</p>{/if}

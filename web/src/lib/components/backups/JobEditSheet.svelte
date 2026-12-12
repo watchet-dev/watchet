@@ -1,4 +1,5 @@
 <script lang="ts">
+	import NumberInput from '#lib/components/common/NumberInput.svelte';
 	import Callout from '#lib/components/common/Callout.svelte';
 	import { untrack } from 'svelte';
 	import { ApiError } from '#lib/api/http.js';
@@ -124,9 +125,8 @@
 			<div class="grid grid-cols-4 gap-3">
 				{#each RETENTION_KEYS as k (k)}
 					<Field id="job-keep-{k}" label={t(`backups.keep.${k}`)}>
-						<Input
+						<NumberInput
 							id="job-keep-{k}"
-							type="number"
 							min="0"
 							max="1000"
 							class="tabular-nums"
@@ -145,9 +145,8 @@
 			error={fieldError('timeout_s')}
 			class="max-w-[12.5rem]"
 		>
-			<Input
+			<NumberInput
 				id="job-timeout"
-				type="number"
 				min="1"
 				max="360"
 				class="tabular-nums"

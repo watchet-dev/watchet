@@ -8,6 +8,8 @@ export default {
 	'common.ack_failed': 'Не удалось принять инцидент',
 	'common.close': 'Закрыть',
 	'common.info': 'Подробнее',
+	'common.increase': 'Больше',
+	'common.decrease': 'Меньше',
 	'common.delete': 'Удалить',
 	'common.edit': 'Изменить',
 	'common.retry': 'Повторить',

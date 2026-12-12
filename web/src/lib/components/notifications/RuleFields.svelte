@@ -1,5 +1,6 @@
 <script lang="ts">
 	// Shared fields of a rule: name, threshold, duration, repeat, channels, enabled.
+	import NumberInput from '#lib/components/common/NumberInput.svelte';
 	import type { Channel } from '#lib/api/types/notifications.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { formatDurationShort } from '#lib/utils/format.js';
@@ -37,9 +38,8 @@
 				label={t('notifications.field.threshold', { unit: thresholdUnit(kind) })}
 				error={errors.threshold}
 			>
-				<Input
+				<NumberInput
 					id="r-threshold"
-					type="number"
 					step="any"
 					bind:value={draft.threshold}
 					aria-invalid={!!errors.threshold}
@@ -52,9 +52,8 @@
 			help={t('notifications.field.duration_help')}
 			error={errors.duration_s}
 		>
-			<Input
+			<NumberInput
 				id="r-duration"
-				type="number"
 				min="0"
 				max="1440"
 				step="any"

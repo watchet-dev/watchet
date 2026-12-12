@@ -9,6 +9,8 @@ export default {
 	'common.ack_failed': 'Could not acknowledge the incident',
 	'common.close': 'Close',
 	'common.info': 'More info',
+	'common.increase': 'Increase',
+	'common.decrease': 'Decrease',
 	'common.delete': 'Delete',
 	'common.edit': 'Edit',
 	'common.retry': 'Retry',

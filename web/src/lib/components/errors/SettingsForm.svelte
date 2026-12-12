@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Project settings form: sends only the changed fields (PATCH, S4-API-6). The parent re-creates it
 	// (keyed by `updated`) when the project changes, so the draft starts from the saved values.
+	import NumberInput from '#lib/components/common/NumberInput.svelte';
 	import { untrack } from 'svelte';
 	import { api, ws } from '#lib/api/http.js';
 	import { LEVELS, type ProjectDetail } from '#lib/api/types/errors.js';
@@ -99,9 +100,8 @@
 		{#each LIMITS as f (f.key)}
 			<div>
 				{@render field(`ps-${f.key}`, t(f.label), t(`${f.label}.help`), f.key)}
-				<Input
+				<NumberInput
 					id="ps-{f.key}"
-					type="number"
 					min={f.min}
 					max={f.max}
 					class="w-32"
