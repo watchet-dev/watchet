@@ -117,6 +117,26 @@ func (s *Service) ListRuns(ctx context.Context, workspace, job string, f ListFil
 	return listRuns(ctx, q, workspace, job, f)
 }
 
+// RecentRuns returns the newest limit runs of each job, in the order of ListRuns (S5-API-11).
+func (s *Service) RecentRuns(ctx context.Context, workspace string, jobs []string, limit int) (map[string][]Run, error) {
+	q := s.db.Reader()
+	out := make(map[string][]Run, len(jobs))
+	for _, job := range jobs {
+		if _, err := ReadJob(ctx, q, workspace, job); err != nil {
+			return nil, err
+		}
+		runs, err := listRuns(ctx, q, workspace, job, ListFilter{Limit: limit})
+		if err != nil {
+			return nil, err
+		}
+		if runs == nil {
+			runs = []Run{}
+		}
+		out[job] = runs
+	}
+	return out, nil
+}
+
 func (s *Service) ListSnapshots(ctx context.Context, workspace, job, repo string, f ListFilter) ([]Snapshot, error) {
 	q := s.db.Reader()
 	if job != "" {

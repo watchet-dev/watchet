@@ -38,6 +38,7 @@ func (a *Routes) Register(r *httpx.Router, c clock.Clock) error {
 	ws.Handle("GET /sites/{id}/uptime", access.Member, a.uptime)
 	ws.Handle("GET /sites/{id}/latency", access.Member, a.latency)
 	ws.Handle("GET /sites/sparklines", access.Member, a.sparklines)
+	ws.Handle("GET /sites/uptime", access.Member, a.uptimeDays)
 	ws.Handle("POST /sites/{id}/check-now", sitesManage, a.checkNow, httpx.Deadline(70*time.Second), httpx.LongWrite(75*time.Second))
 	ws.Handle("POST /sites/test", sitesManage, a.testDraft, httpx.Deadline(70*time.Second), httpx.LongWrite(75*time.Second), httpx.BodyLimit(160<<10))
 	ws.Handle("GET /ssl", access.Member, a.listTargets)
@@ -158,6 +159,27 @@ func (a Routes) latency(w http.ResponseWriter, r *http.Request) error {
 		return found(err)
 	}
 	return httpx.JSON(w, 200, item)
+}
+
+// maxBatchIDs caps the ids of one batch read (owner, 2026-12-12).
+const maxBatchIDs = 50
+
+func (a Routes) uptimeDays(w http.ResponseWriter, r *http.Request) error {
+	ids := strings.Split(r.URL.Query().Get("ids"), ",")
+	if len(ids) > maxBatchIDs || slices.Contains(ids, "") {
+		return badQuery()
+	}
+	days, err := bounded(r, "days", 90, 90)
+	if err != nil {
+		return err
+	}
+	ctx := r.Context()
+	ws, _, _ := access.WorkspaceFrom(ctx)
+	items, err := a.Sites.UptimeDays(ctx, ws.ID, ids, days)
+	if err != nil {
+		return found(err)
+	}
+	return httpx.JSON(w, 200, items)
 }
 
 func (a Routes) sparklines(w http.ResponseWriter, r *http.Request) error {

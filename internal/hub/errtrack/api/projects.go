@@ -26,9 +26,9 @@ func (a Routes) listProjects(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	for i := range projects {
-		a.dsn(&projects[i])
+		a.dsn(&projects[i].Project)
 	}
-	return httpx.WritePage(w, page, projects, func(p errtrack.Project) []any { return []any{p.Name, p.ID} })
+	return httpx.WritePage(w, page, projects, func(p errtrack.ProjectDetail) []any { return []any{p.Name, p.ID} })
 }
 
 func (a Routes) projectDetail(ctx context.Context, q db.Querier, ws, id string) (errtrack.ProjectDetail, error) {

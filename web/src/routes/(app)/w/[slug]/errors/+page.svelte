@@ -7,7 +7,7 @@
 	import type { PageProps } from './$types';
 	import { all, api, ws } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
-	import type { Project, ProjectDetail } from '#lib/api/types/errors.js';
+	import type { ProjectDetail } from '#lib/api/types/errors.js';
 	import type { Summary } from '#lib/api/types/overview.js';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
 	import PageHeader from '#lib/components/common/PageHeader.svelte';
@@ -29,12 +29,8 @@
 	const canTriage = $derived(auth.can(slug, 'errors.triage'));
 
 	const projects = $derived(
-		poll(async () => {
-			const list = await all<Project>(ws(slug, '/errors/projects'));
-			return Promise.all(
-				list.map((p) => api.get<ProjectDetail>(ws(slug, `/errors/projects/${p.id}`)))
-			);
-		}, 30_000)
+		// List items carry their usage (S4-API-14), so one request serves the tiles and rows.
+		poll(() => all<ProjectDetail>(ws(slug, '/errors/projects')), 30_000)
 	);
 	$effect(() => projects.start());
 	// "New in 24 h" comes from the dashboard's errors tile, which counts every project at once.

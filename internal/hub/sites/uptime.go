@@ -255,12 +255,17 @@ func summarizeUptime(hours []Hour, now time.Time, count int) Uptime {
 	out := Uptime{
 		Windows: make(map[string]*float64, len(uptimeWindows)),
 		Latency: make(map[string]*WindowLatency, len(uptimeWindows)),
-		Days:    make([]UptimeDay, 0, count),
 	}
 	for key, size := range uptimeWindows {
 		out.Windows[key] = hourWindow(hours, now, size).pct()
 		out.Latency[key] = windowLatency(hours, now, size)
 	}
+	out.Days = uptimeDays(hours, now, count)
+	return out
+}
+
+// uptimeDays summarizes the last count UTC days, today last.
+func uptimeDays(hours []Hour, now time.Time, count int) []UptimeDay {
 	byDay := make(map[int64]uptimeTotals, count)
 	for _, h := range hours {
 		day := time.Unix(h.TS, 0).UTC().Truncate(24 * time.Hour).Unix()
@@ -268,14 +273,15 @@ func summarizeUptime(hours []Hour, now time.Time, count int) Uptime {
 		total.add(h, now)
 		byDay[day] = total
 	}
+	days := make([]UptimeDay, 0, count)
 	today := now.UTC().Truncate(24 * time.Hour)
 	for i := count - 1; i >= 0; i-- {
 		day := today.AddDate(0, 0, -i)
 		t := byDay[day.Unix()]
-		out.Days = append(out.Days, UptimeDay{
+		days = append(days, UptimeDay{
 			Day: day.Format(time.DateOnly), Pct: t.pct(), AvgMS: t.avg(),
 			Partial: t.paused != 86400 && t.known*2 < 86400-t.paused,
 		})
 	}
-	return out
+	return days
 }

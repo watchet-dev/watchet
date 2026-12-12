@@ -203,6 +203,7 @@ var matrix = []matrixRow{
 	{"POST /api/watchet/w/{ws}/sites/test", wsWriteRow(200), ""},
 	{"GET /api/watchet/w/{ws}/sites/{id}/checks", wsReadRow, ""},
 	{"GET /api/watchet/w/{ws}/sites/{id}/uptime", wsReadRow, ""},
+	{"GET /api/watchet/w/{ws}/sites/uptime", wsReadRow, ""},
 	{"GET /api/watchet/w/{ws}/sites/{id}/latency", wsReadRow, ""},
 	{"GET /api/watchet/w/{ws}/sites/sparklines", wsReadRow, ""},
 	{"GET /api/watchet/w/{ws}/ssl", wsReadRow, ""},
@@ -238,6 +239,7 @@ var matrix = []matrixRow{
 	{"PATCH /api/watchet/w/{ws}/backups/jobs/{id}", wsWriteRow(200), ""},
 	{"POST /api/watchet/w/{ws}/backups/jobs/{id}/cancel-pending", wsWriteRow(200), ""},
 	{"GET /api/watchet/w/{ws}/backups/jobs/{id}/runs", wsReadRow, ""},
+	{"GET /api/watchet/w/{ws}/backups/runs", wsReadRow, ""},
 	{"GET /api/watchet/w/{ws}/backups/jobs/{id}/snapshots", wsReadRow, ""},
 	{"POST /api/watchet/w/{ws}/backups/jobs/{id}/run", wsWriteRow(202), ""},
 	{"GET /api/watchet/w/{ws}/backups/repos", wsReadRow, ""},
@@ -492,8 +494,11 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 	if strings.Contains(row.pattern, "/ssl") {
 		id = f.sslID
 	}
-	if strings.HasSuffix(path, "/sparklines") {
+	if strings.HasSuffix(path, "/sparklines") || strings.HasSuffix(path, "/sites/uptime") {
 		path += "?ids=" + id
+	}
+	if strings.HasSuffix(path, "/backups/runs") {
+		path += "?job_ids=mx-job"
 	}
 	if strings.HasSuffix(path, "/latency") {
 		path += "?range=1h"

@@ -1,8 +1,11 @@
 package api
 
 import (
+	"cmp"
 	"net/http"
 	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/watchet-dev/watchet/internal/hub/backups"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
@@ -54,6 +57,26 @@ func writePage[T any](w http.ResponseWriter, page httpx.Page, rows []T, err erro
 		return respond(w, http.StatusOK, nil, err)
 	}
 	return httpx.WritePage(w, page, rows, key)
+}
+
+// maxBatchIDs caps the ids of one batch read (owner, 2026-12-12).
+const maxBatchIDs = 50
+
+func (a *Routes) recentRuns(w http.ResponseWriter, r *http.Request) error {
+	params := r.URL.Query()
+	ids := strings.Split(params.Get("job_ids"), ",")
+	limit, err := strconv.Atoi(cmp.Or(params.Get("limit"), "14"))
+	if err != nil || limit < 1 || limit > 50 || len(ids) > maxBatchIDs || slices.Contains(ids, "") {
+		return badRequest()
+	}
+	for key, values := range params {
+		if key != "job_ids" && key != "limit" || len(values) != 1 {
+			return badRequest()
+		}
+	}
+	ctx := r.Context()
+	runs, err := a.Backups.RecentRuns(ctx, workspace(ctx), ids, limit)
+	return respond(w, http.StatusOK, runs, err)
 }
 
 func (a *Routes) sources(w http.ResponseWriter, r *http.Request) error {
