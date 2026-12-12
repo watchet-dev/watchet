@@ -7,6 +7,7 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -26,7 +27,7 @@ type FieldSet struct {
 var (
 	fieldName      = regexp.MustCompile(`^[a-z][a-z0-9_]{1,62}$`)
 	tagName        = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{0,31}$`)
-	reservedFields = strings.Fields("id workspace_id name tags muted_until_ms token_hash token_prefix token_gen enroll_code_hash enroll_expires_ms enrolled_ms connected session_id connected_ms last_seen_ms agent_version host_info capabilities created updated outdated enrolled enroll_pending")
+	reservedFields = strings.Fields("id workspace_id name tags update_available update_cmd muted_until_ms token_hash token_prefix token_gen enroll_code_hash enroll_expires_ms enrolled_ms connected session_id connected_ms last_seen_ms agent_version host_info capabilities created updated outdated enrolled enroll_pending")
 )
 
 func (s *Service) RegisterFields(f FieldSet) error {
@@ -196,6 +197,31 @@ func (s Server) MarshalJSON() ([]byte, error) {
 }
 
 var numericVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
+
+// describeVersion is a release as the build stamps it from `git describe`: the tag's MAJOR.MINOR.PATCH, then
+// "-N-g<hash>" for N commits after it.
+var describeVersion = regexp.MustCompile(`^([0-9]{1,9})\.([0-9]{1,9})\.([0-9]{1,9})(?:-([0-9]{1,9})-g[0-9a-f]+)?$`)
+
+// updateAvailable reports whether an agent runs an older build than the hub (S1-SRV-12). A hub without a release
+// version offers no update; an agent version that does not parse (dev, main) predates releases, so it is older.
+func updateAvailable(agent, hub string) bool {
+	h := describeVersion.FindStringSubmatch(hub)
+	if h == nil || agent == "" {
+		return false
+	}
+	a := describeVersion.FindStringSubmatch(agent)
+	if a == nil {
+		return true
+	}
+	for i := 1; i < len(a); i++ {
+		x, _ := strconv.Atoi(a[i])
+		y, _ := strconv.Atoi(h[i])
+		if x != y {
+			return x < y
+		}
+	}
+	return false
+}
 
 func outdated(version, minimum string) bool {
 	core, _, _ := strings.Cut(version, "+")

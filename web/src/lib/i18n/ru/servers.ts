@@ -41,6 +41,11 @@ export default {
 	'servers.status.offline': 'Не в сети',
 	'servers.status.pending': 'Ждёт агента',
 	'servers.outdated': 'Устарел',
+	'servers.update.badge': 'Есть обновление',
+	'servers.update.button': 'Обновить агент',
+	'servers.update.title': 'Обновление агента на {name}',
+	'servers.update.text':
+		'У агента версия {agent}, у хаба новее. Выполните эту команду от root на сервере: она поставит новый агент и перезапустит его, регистрация и настройки Docker и бэкапов сохранятся.',
 	'servers.waiting_agent': 'Ждём подключения агента',
 	'servers.waiting_sample': 'Ждём первых данных',
 	'servers.offline_since': 'Не в сети, последние данные {time}',

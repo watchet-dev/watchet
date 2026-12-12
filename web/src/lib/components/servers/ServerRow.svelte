@@ -104,6 +104,10 @@
 			<span title={server.agent_version}>
 				<StatusBadge tone="info" dot={false}>{t('servers.outdated')}</StatusBadge>
 			</span>
+		{:else if server.update_available}
+			<span title={server.agent_version}>
+				<StatusBadge tone="info" dot={false}>{t('servers.update.badge')}</StatusBadge>
+			</span>
 		{:else}
 			{server.agent_version || '—'}
 		{/if}

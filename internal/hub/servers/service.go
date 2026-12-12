@@ -21,6 +21,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/quota"
 	"github.com/watchet-dev/watchet/internal/hub/settings"
 	"github.com/watchet-dev/watchet/internal/redact"
+	"github.com/watchet-dev/watchet/internal/version"
 )
 
 const enrollmentTTL = 30 * time.Minute
@@ -112,9 +113,23 @@ func (s *Service) issue(now time.Time) (Enrollment, [32]byte, error) {
 	code, hash := auth.NewToken("wte_")
 	return Enrollment{
 		Code:       code,
-		InstallCmd: "curl -fsSL '" + origin + "/install-agent.sh' | sudo sh -s -- --enroll " + code,
+		InstallCmd: installCmd(origin) + " -s -- --enroll " + code,
 		ExpiresMS:  now.Add(enrollmentTTL).UnixMilli(),
 	}, hash, nil
+}
+
+func installCmd(origin string) string {
+	return "curl -fsSL '" + origin + "/install-agent.sh' | sudo sh"
+}
+
+// updateCmd reinstalls the hub's agent build over the current one; the installer keeps the enrollment and the
+// earlier --docker and --backup setup (S1-SRV-12).
+func (s *Service) updateCmd() string {
+	origin := s.machineURL()
+	if !agentdist.ValidInstallOrigin(origin) {
+		return ""
+	}
+	return installCmd(origin)
 }
 
 // Create stores a server and its one-time enrollment code in the caller's transaction.
@@ -316,7 +331,7 @@ func (s *Service) Get(ctx context.Context, q db.Querier, ws, id string) (Server,
 	if err != nil {
 		return Server{}, err
 	}
-	setServerStatus(&item, cfg.AgentMinVersion, s.clock.Now().UnixMilli())
+	setServerStatus(&item, cfg.AgentMinVersion, version.Version, s.updateCmd(), s.clock.Now().UnixMilli())
 	s.applyDerived(&item)
 	return item, nil
 }
@@ -332,16 +347,20 @@ func (s *Service) List(ctx context.Context, ws, search, name, id string, limit i
 	if err != nil {
 		return nil, err
 	}
-	now := s.clock.Now().UnixMilli()
+	now, cmd := s.clock.Now().UnixMilli(), s.updateCmd()
 	for i := range items {
-		setServerStatus(&items[i], cfg.AgentMinVersion, now)
+		setServerStatus(&items[i], cfg.AgentMinVersion, version.Version, cmd, now)
 		s.applyDerived(&items[i])
 	}
 	return items, nil
 }
 
-func setServerStatus(item *Server, minimum string, now int64) {
+func setServerStatus(item *Server, minimum, hubVersion, updateCmd string, now int64) {
 	item.Outdated = outdated(item.AgentVersion, minimum)
+	item.UpdateAvailable = updateAvailable(item.AgentVersion, hubVersion)
+	if item.UpdateAvailable {
+		item.UpdateCmd = updateCmd
+	}
 	item.EnrollPending = item.EnrollExpiresMS != nil && *item.EnrollExpiresMS > now
 }
 
