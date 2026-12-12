@@ -294,3 +294,29 @@ func TestS5_AGT_7_S5_CONF_3_WaitsForReadinessAndRejectsOldVersion(t *testing.T) 
 		t.Fatalf("old-version result %+v", got)
 	}
 }
+
+func TestS5_AGT_7_UnusableCacheKeepsAgentRunning(t *testing.T) {
+	_, options := resticFixture(t, "0.17.1", "exit 1")
+	options.Cache = filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(options.Cache, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	engine := New(options)
+	registry := &module.Registry{}
+	if err := engine.Register(registry, &cmd.Registry{}); err != nil {
+		t.Fatal(err)
+	}
+	sender := &testSender{}
+	if err := registry.Start(t.Context(), sender); err != nil {
+		t.Fatalf("an unusable cache stopped the agent: %v", err)
+	}
+	applyRepository(registry, testRepository)
+	got := engine.run(t.Context(), json.RawMessage(runArgs), func(any) {})
+	want := "cannot use " + options.Cache
+	if got.OK || !strings.HasPrefix(got.Error, want) || !strings.Contains(got.Error, "run the install command again") {
+		t.Fatalf("run with an unusable cache %+v", got)
+	}
+	if len(sender.reports) != 1 || len(sender.reports[0].Sources) != 1 || !strings.HasPrefix(sender.reports[0].Sources[0].Error, want) {
+		t.Fatalf("source status %+v", sender.reports)
+	}
+}
