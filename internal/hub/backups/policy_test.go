@@ -355,7 +355,13 @@ func TestS5_POL_2_ResultClosesOnlyItsWindow(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		if frame, err := a.Receive(ctx); err != nil || frame.Type != "ack" {
+		// The session's startup redelivery may resend the maintenance command (Redeliver) after the test sent it;
+		// the agent drops such a repeat by its ID, so the test skips it too.
+		frame, err := a.Receive(ctx)
+		for err == nil && frame.Type == "command" && frame.ID == id {
+			frame, err = a.Receive(ctx)
+		}
+		if err != nil || frame.Type != "ack" {
 			t.Fatalf("result ack: %v %v", frame.Type, err)
 		}
 	}
