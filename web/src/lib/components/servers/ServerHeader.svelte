@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import BackLink from '#lib/components/common/BackLink.svelte';
 	import { formatStamp } from '#lib/utils/time.js';
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
@@ -46,6 +47,10 @@
 	);
 </script>
 
+<nav class="mb-2 flex items-center gap-1.5 text-[0.8125rem] text-text-tertiary">
+	<a href={ws(slug, '/servers')} class="hover:text-text-primary">{t('servers.title')}</a>
+	<ChevronRight class="size-3.5" /><span class="text-text-secondary">{server.name}</span>
+</nav>
 <header class="flex items-start justify-between gap-4">
 	<div class="min-w-0">
 		<div class="flex items-center gap-2">
