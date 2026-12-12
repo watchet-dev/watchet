@@ -1,7 +1,7 @@
 <script lang="ts" module>
 	/** Columns of the server list: dot, server, CPU, memory, disk, load, CPU 1 h, up, agent. */
 	export const rowGrid =
-		'grid-cols-[0.5rem_minmax(0,1fr)_7rem_7rem_7rem_2.75rem_7.5rem_2.75rem_6rem] gap-x-6';
+		'grid-cols-[0.5rem_minmax(0,1fr)_7rem_7rem_7rem_4.5rem_7.5rem_4.5rem_9rem] gap-x-6';
 </script>
 
 <script lang="ts">

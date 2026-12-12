@@ -18,7 +18,7 @@ export default {
 	'servers.col.server': 'Сервер',
 	'servers.col.cpu': 'CPU',
 	'servers.col.memory': 'Память',
-	'servers.col.disk': 'Самый полный диск',
+	'servers.col.disk': 'Диск',
 	'servers.col.load': 'Load',
 	'servers.col.cpu_1h': 'CPU, 1 ч',
 	'servers.col.up': 'Аптайм',
