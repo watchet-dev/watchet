@@ -23,3 +23,14 @@ export function stepValue(
 	if (max != null && next > max) next = max;
 	return next;
 }
+
+/** A number field bound to a string draft: '' is empty, anything else is its number. */
+export function numOfDraft(s: string): number | null {
+	const v = s.trim() === '' ? Number.NaN : Number(s);
+	return Number.isNaN(v) ? null : v;
+}
+
+/** The string draft of a number field's value: empty when the field is empty. */
+export function draftOfNum(v: number | null | undefined): string {
+	return v == null || Number.isNaN(v) ? '' : String(v);
+}

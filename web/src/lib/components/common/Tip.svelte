@@ -1,7 +1,7 @@
 <script lang="ts">
-	// A hover and focus tooltip over any inline content (DESIGN.md "Tooltip"), on ui/tooltip. The
-	// trigger is a focusable span, so it can wrap text inside rows and links without nesting
-	// buttons. `content` is plain text or a snippet for richer tips.
+	// A hover and focus tooltip over inline content (DESIGN.md "Tooltip"), on ui/tooltip. The
+	// trigger is a plain-looking button, so keyboard users reach it; inside a clickable row it keeps
+	// clicks to itself. `content` is plain text or a snippet for richer tips.
 	import type { Snippet } from 'svelte';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
 	import { cn } from '#lib/utils.js';
@@ -19,11 +19,13 @@
 </script>
 
 <Tooltip.Provider delayDuration={400}>
-	<Tooltip.Root onOpenChange={(o) => o && onopen?.()}>
-		<Tooltip.Trigger>
-			{#snippet child({ props })}
-				<span {...props} tabindex="0" class={cn('outline-offset-2', cls)}>{@render children()}</span>
-			{/snippet}
+	<Tooltip.Root
+		onOpenChange={(o: boolean) => {
+			if (o) onopen?.();
+		}}
+	>
+		<Tooltip.Trigger class={cn('max-w-full cursor-default text-left outline-offset-2', cls)}>
+			{@render children()}
 		</Tooltip.Trigger>
 		<Tooltip.Content {side} class={contentClass}>
 			{#if typeof content === 'string'}{content}{:else}{@render content()}{/if}

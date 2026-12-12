@@ -8,7 +8,10 @@
 	let { text }: Props = $props();
 </script>
 
-<Tip content={text} class="inline-flex cursor-help rounded-full text-text-muted hover:text-text-secondary">
+<Tip
+	content={text}
+	class="inline-flex cursor-help rounded-full text-text-muted hover:text-text-secondary"
+>
 	<Info class="size-3.5" aria-hidden="true" />
 	<span class="sr-only">{t('common.info')}</span>
 </Tip>

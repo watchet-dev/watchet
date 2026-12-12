@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { stepValue } from './stepper.js';
+import { draftOfNum, numOfDraft, stepValue } from './stepper.js';
 
 describe('stepValue', () => {
 	it.each([
@@ -16,5 +16,27 @@ describe('stepValue', () => {
 		{ v: Number.NaN, dir: 1, step: 1, min: undefined, max: undefined, want: 1 }
 	])('$v $dir×$step in [$min, $max] → $want', ({ v, dir, step, min, max, want }) => {
 		expect(stepValue(v, dir as 1 | -1, step, min, max)).toBe(want);
+	});
+});
+
+describe('numOfDraft and draftOfNum', () => {
+	it.each([
+		{ s: '', want: null },
+		{ s: '  ', want: null },
+		{ s: 'abc', want: null },
+		{ s: '1.5', want: 1.5 },
+		{ s: '0', want: 0 }
+	])('numOfDraft($s) → $want', ({ s, want }) => {
+		expect(numOfDraft(s)).toBe(want);
+	});
+
+	it.each([
+		{ v: null, want: '' },
+		{ v: undefined, want: '' },
+		{ v: Number.NaN, want: '' },
+		{ v: 0, want: '0' },
+		{ v: 2.25, want: '2.25' }
+	])('draftOfNum($v) → $want', ({ v, want }) => {
+		expect(draftOfNum(v)).toBe(want);
 	});
 });

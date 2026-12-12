@@ -1,5 +1,6 @@
 <script lang="ts">
 	// Shared fields of a rule: name, threshold, duration, repeat, channels, enabled.
+	import { draftOfNum, numOfDraft } from '#lib/utils/stepper.js';
 	import NumberInput from '#lib/components/common/NumberInput.svelte';
 	import type { Channel } from '#lib/api/types/notifications.js';
 	import { t } from '#lib/i18n/index.svelte.js';
@@ -41,7 +42,7 @@
 				<NumberInput
 					id="r-threshold"
 					step="any"
-					bind:value={draft.threshold}
+					bind:value={() => numOfDraft(draft.threshold), (v) => (draft.threshold = draftOfNum(v))}
 					aria-invalid={!!errors.threshold}
 				/>
 			</Field>
@@ -57,7 +58,9 @@
 				min="0"
 				max="1440"
 				step="any"
-				bind:value={draft.duration_min}
+				bind:value={
+					() => numOfDraft(draft.duration_min), (v) => (draft.duration_min = draftOfNum(v))
+				}
 				aria-invalid={!!errors.duration_s}
 			/>
 		</Field>

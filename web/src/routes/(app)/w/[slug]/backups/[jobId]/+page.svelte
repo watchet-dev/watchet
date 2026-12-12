@@ -57,7 +57,6 @@
 	);
 </script>
 
-
 {#if res.error && !job}
 	<PageHeader title={t('nav.backups')} backHref={ws(slug, '/backups')} />
 	<ErrorState scope="backups" error={res.error} onretry={res.refresh} />

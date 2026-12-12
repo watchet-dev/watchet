@@ -45,7 +45,6 @@
 </script>
 
 <div class="space-y-6">
-
 	{#if res.error && !project}
 		<ErrorState scope="errors" error={res.error} onretry={res.refresh} />
 	{:else if !project}

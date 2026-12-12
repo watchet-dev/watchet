@@ -51,17 +51,17 @@
 		<div class="flex items-center gap-2">
 			<BackLink href={ws(slug, '/servers')} />
 			<h1 class="flex min-w-0 items-center gap-3 text-2xl font-semibold">
-			<StatusDot {tone} pulse={tone === 'danger'} />
-			<span class="truncate">{server.name}</span>
-			{#if tone === 'warning'}
-				<StatusBadge tone="warning">{reasons.join(', ')}</StatusBadge>
-			{:else}
-				<StatusBadge {tone}>{t(`servers.status.${status}`)}</StatusBadge>
-			{/if}
-			{#if server.outdated}<StatusBadge tone="info" dot={false}>
-					{t('servers.outdated')}
-				</StatusBadge>{/if}
-		</h1>
+				<StatusDot {tone} pulse={tone === 'danger'} />
+				<span class="truncate">{server.name}</span>
+				{#if tone === 'warning'}
+					<StatusBadge tone="warning">{reasons.join(', ')}</StatusBadge>
+				{:else}
+					<StatusBadge {tone}>{t(`servers.status.${status}`)}</StatusBadge>
+				{/if}
+				{#if server.outdated}<StatusBadge tone="info" dot={false}>
+						{t('servers.outdated')}
+					</StatusBadge>{/if}
+			</h1>
 		</div>
 		<p class="mt-1 text-[0.8125rem] text-text-secondary">
 			{#if h?.hostname}<span class="font-mono">{h.hostname}</span> ·{/if}

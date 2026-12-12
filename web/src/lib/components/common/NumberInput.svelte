@@ -43,7 +43,7 @@
 
 <div
 	class={cn(
-		'group/num relative flex h-8 w-full min-w-0 items-stretch overflow-hidden rounded-sm border border-border-strong bg-canvas text-sm transition-colors duration-100 hover:border-border-hover focus-within:border-focus-ring focus-within:shadow-[0_0_0_3px_var(--color-focus-halo)] has-aria-invalid:border-danger has-aria-invalid:focus-within:shadow-[0_0_0_3px_var(--color-danger-halo)]',
+		'group/num relative flex h-8 w-full min-w-0 items-stretch overflow-hidden rounded-sm border border-border-strong bg-canvas text-sm transition-colors duration-100 focus-within:border-focus-ring focus-within:shadow-[0_0_0_3px_var(--color-focus-halo)] hover:border-border-hover has-aria-invalid:border-danger has-aria-invalid:focus-within:shadow-[0_0_0_3px_var(--color-danger-halo)]',
 		disabled && 'pointer-events-none opacity-40',
 		cls
 	)}
@@ -58,7 +58,9 @@
 		class="min-w-0 flex-1 [appearance:textfield] bg-transparent pl-2.5 text-text-primary tabular-nums outline-none placeholder:text-text-muted focus-visible:outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
 		{...rest}
 	/>
-	{#if unit}<span class="flex shrink-0 items-center pr-2 pl-1 text-xs text-text-tertiary select-none">
+	{#if unit}<span
+			class="flex shrink-0 items-center pr-2 pl-1 text-xs text-text-tertiary select-none"
+		>
 			{unit}
 		</span>{/if}
 	<div

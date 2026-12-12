@@ -107,7 +107,9 @@
 		<div class="min-w-0 flex-1">
 			<div class="flex items-center gap-3">
 				<BackLink href={ws(slug, '/sites')} />
-				<h1 class="-ml-1 truncate text-2xl leading-8 font-semibold tracking-[-0.02em]">{site.name}</h1>
+				<h1 class="-ml-1 truncate text-2xl leading-8 font-semibold tracking-[-0.02em]">
+					{site.name}
+				</h1>
 				<span title={formatStamp(site.status_since_ms)}>
 					<StatusBadge tone={siteTone[site.status]}>
 						{t(
