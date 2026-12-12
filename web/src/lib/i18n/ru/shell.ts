@@ -50,6 +50,10 @@ export default {
 	'shell.noaccess.confirm':
 		'Введите пароль, чтобы вступить в {name}. Участники увидят это в журнале аудита.',
 	'shell.noaccess.back': 'Все пространства',
+	'shell.notfound.title': 'Страница не найдена',
+	'shell.notfound.text':
+		'По этому адресу ничего нет. Возможно, ссылка устарела или в ней опечатка.',
+	'shell.notfound.home': 'На главную',
 
 	'shell.confirm.text': 'Введите пароль, чтобы подтвердить действие.',
 	'shell.confirm.password': 'Пароль'
