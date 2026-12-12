@@ -57,7 +57,7 @@
 			? t('notifications.rule.every', { d: formatDurationShort(r.repeat_s * 1000) })
 			: '—'}
 	</Table.Cell>
-	<Table.Cell class="max-w-[200px] truncate text-text-secondary" title={routed}>
+	<Table.Cell class="max-w-[12.5rem] truncate text-text-secondary" title={routed}>
 		{routed}
 	</Table.Cell>
 	<Table.Cell>

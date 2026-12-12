@@ -32,18 +32,18 @@
 	)}
 >
 	<div class={cn('flex size-10 shrink-0 items-center justify-center rounded-lg', toneTile(tone))}>
-		<Icon class="size-[18px]" />
+		<Icon class="size-[1.125rem]" />
 	</div>
 	<div class="min-w-0 flex-1">
-		<p class="truncate text-[15px] leading-6 font-medium">
+		<p class="truncate text-[0.9375rem] leading-6 font-medium">
 			{p.name}<span class="font-normal text-text-tertiary"> · {kindLabel(p.kind)}</span>
 		</p>
 		{#if p.reason}
-			<p class="text-[13px] leading-5 text-text-secondary">{p.reason}</p>
+			<p class="text-[0.8125rem] leading-5 text-text-secondary">{p.reason}</p>
 		{/if}
 	</div>
 	<span
-		class="mt-1.5 font-mono text-[13px] whitespace-nowrap text-text-secondary tabular-nums"
+		class="mt-1.5 font-mono text-[0.8125rem] whitespace-nowrap text-text-secondary tabular-nums"
 		title={t('overview.problem.since', { d: formatDurationShort(now - p.started_ms) })}
 	>
 		{formatDurationShort(now - p.started_ms)}

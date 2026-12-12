@@ -8,14 +8,14 @@
 	const steps = ['discover', 'user', 'secrets', 'password', 'test'];
 </script>
 
-<div class="max-w-[640px]">
+<div class="max-w-[40rem]">
 	<p class="mb-2 text-sm text-text-secondary">{t('backups.setup.run')}</p>
 	<CodeBlock code="sudo watchet-agent backup setup" />
-	<ul class="mt-3 list-disc space-y-0.5 pl-5 text-[13px] text-text-secondary">
+	<ul class="mt-3 list-disc space-y-0.5 pl-5 text-[0.8125rem] text-text-secondary">
 		{#each steps as s (s)}<li>{t(`backups.setup.step.${s}`)}</li>{/each}
 	</ul>
-	<p class="mt-3 text-[13px] text-text-secondary">{t('backups.setup.restic')}</p>
-	<p class="mt-3 text-[13px] text-text-tertiary">
+	<p class="mt-3 text-[0.8125rem] text-text-secondary">{t('backups.setup.restic')}</p>
+	<p class="mt-3 text-[0.8125rem] text-text-tertiary">
 		{t('backups.setup.manual')}
 		<a class="text-link hover:underline" href={DOCS} target="_blank" rel="noopener noreferrer">
 			{t('backups.setup.manual_link')}

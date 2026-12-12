@@ -1,5 +1,7 @@
 <script lang="ts">
 	// Shared fields of a rule: name, threshold, duration, repeat, channels, enabled.
+	import { draftOfNum, numOfDraft } from '#lib/utils/stepper.js';
+	import NumberInput from '#lib/components/common/NumberInput.svelte';
 	import type { Channel } from '#lib/api/types/notifications.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { formatDurationShort } from '#lib/utils/format.js';
@@ -9,7 +11,7 @@
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
-	import NativeSelect from '#lib/components/common/NativeSelect.svelte';
+	import SelectInput from '#lib/components/common/SelectInput.svelte';
 
 	type Props = {
 		draft: RuleDraft;
@@ -37,11 +39,10 @@
 				label={t('notifications.field.threshold', { unit: thresholdUnit(kind) })}
 				error={errors.threshold}
 			>
-				<Input
+				<NumberInput
 					id="r-threshold"
-					type="number"
 					step="any"
-					bind:value={draft.threshold}
+					bind:value={() => numOfDraft(draft.threshold), (v) => (draft.threshold = draftOfNum(v))}
 					aria-invalid={!!errors.threshold}
 				/>
 			</Field>
@@ -52,18 +53,19 @@
 			help={t('notifications.field.duration_help')}
 			error={errors.duration_s}
 		>
-			<Input
+			<NumberInput
 				id="r-duration"
-				type="number"
 				min="0"
 				max="1440"
 				step="any"
-				bind:value={draft.duration_min}
+				bind:value={
+					() => numOfDraft(draft.duration_min), (v) => (draft.duration_min = draftOfNum(v))
+				}
 				aria-invalid={!!errors.duration_s}
 			/>
 		</Field>
 		<Field id="r-repeat" label={t('notifications.field.repeat')} error={errors.repeat_s}>
-			<NativeSelect
+			<SelectInput
 				id="r-repeat"
 				bind:value={() => String(draft.repeat_s), (v: string) => (draft.repeat_s = Number(v))}
 				options={repeatOptions.map((s) => ({
@@ -74,13 +76,13 @@
 		</Field>
 	</div>
 	<fieldset>
-		<legend class="mb-1.5 text-[13px] leading-[18px] font-medium text-text-secondary">
+		<legend class="mb-1.5 text-[0.8125rem] leading-[1.125rem] font-medium text-text-secondary">
 			{t('notifications.field.channels')}
 		</legend>
 		{#if channels.length}
 			<div class="flex flex-wrap gap-x-5 gap-y-2">
 				{#each channels as c (c.id)}
-					<label class="flex items-center gap-2 text-[13px]">
+					<label class="flex items-center gap-2 text-[0.8125rem]">
 						<Checkbox
 							checked={draft.channel_ids.includes(c.id)}
 							onCheckedChange={(v: boolean) => toggleChannel(c.id, v)}
@@ -94,7 +96,7 @@
 			{errors.channel_ids ?? t('notifications.field.channels_help')}
 		</p>
 	</fieldset>
-	<label class="flex items-center gap-2.5 text-[13px]">
+	<label class="flex items-center gap-2.5 text-[0.8125rem]">
 		<Switch
 			bind:checked={draft.enabled}
 			aria-label={t('notifications.field.enabled')}

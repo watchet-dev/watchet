@@ -44,7 +44,7 @@
 				{/if}
 			{/snippet}
 		</PageHeader>
-		<ul class="grid max-w-[720px] gap-2">
+		<ul class="grid max-w-[45rem] gap-2">
 			{#each list as m (m.workspace.id)}
 				<li>
 					<a
@@ -60,7 +60,7 @@
 								<StatusBadge tone="warning">{t('shell.ws.suspended')}</StatusBadge>
 							{/if}
 							<StatusBadge tone="neutral" dot={false}>{t(`shell.role.${m.role}`)}</StatusBadge>
-							<ChevronRight size={16} class="text-text-muted" aria-hidden="true" />
+							<ChevronRight class="size-4 text-text-muted" aria-hidden="true" />
 						</span>
 					</a>
 				</li>

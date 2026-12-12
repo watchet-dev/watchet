@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Issue header: breadcrumb, level and status, title, culprit, tag chips of the event on screen,
 	// actions, and the facts strip (events, users, first/last seen, releases).
+	import BackLink from '#lib/components/common/BackLink.svelte';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import { ws } from '#lib/api/http.js';
 	import type { EventDetail, Issue, IssuePatch } from '#lib/api/types/errors.js';
@@ -73,7 +74,10 @@
 					</Badge>
 				{/if}
 			</div>
-			<h1 class="text-2xl font-semibold wrap-anywhere">{issue.title}</h1>
+			<div class="flex items-start gap-2">
+				<BackLink href={ws(slug, `/errors/${issue.project_id}`)} />
+				<h1 class="min-w-0 text-2xl font-semibold wrap-anywhere">{issue.title}</h1>
+			</div>
 			{#if value && value !== issue.title}<p class="wrap-anywhere text-text-secondary">
 					{value}
 				</p>{/if}

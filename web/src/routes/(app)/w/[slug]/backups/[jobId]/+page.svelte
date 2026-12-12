@@ -1,5 +1,4 @@
 <script lang="ts">
-	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import Play from '@lucide/svelte/icons/play';
 	import { page } from '$app/state';
@@ -58,17 +57,8 @@
 	);
 </script>
 
-{#snippet back()}
-	<a
-		href={ws(slug, '/backups')}
-		class="inline-flex items-center gap-1 text-[13px] text-text-tertiary hover:text-text-primary"
-	>
-		<ArrowLeft class="size-3.5" />{t('nav.backups')}
-	</a>
-{/snippet}
-
 {#if res.error && !job}
-	<PageHeader title={t('nav.backups')} {back} />
+	<PageHeader title={t('nav.backups')} backHref={ws(slug, '/backups')} />
 	<ErrorState scope="backups" error={res.error} onretry={res.refresh} />
 {:else if !job}
 	<Skeleton rows={3} />
@@ -80,7 +70,7 @@
 				server: job.server_name,
 				type: t(`backups.type.${job.source.type}`)
 			})}
-		{back}
+		backHref={ws(slug, '/backups')}
 	>
 		{#snippet actions()}
 			{#if canWrite}
@@ -90,7 +80,7 @@
 					aria-label={job.enabled ? t('backups.disable') : t('backups.enable')}
 					onCheckedChange={(v: boolean) => jobActions.setEnabled(job, v)}
 				/>
-				<span class="mr-2 text-[13px] text-text-secondary">
+				<span class="mr-2 text-[0.8125rem] text-text-secondary">
 					{job.enabled ? t('backups.enabled') : t('backups.disabled')}
 				</span>
 				<Button variant="outline" onclick={() => (editing = $state.snapshot(job))}>

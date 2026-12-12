@@ -1,4 +1,5 @@
 <script lang="ts">
+	import NumberInput from '#lib/components/common/NumberInput.svelte';
 	import Callout from '#lib/components/common/Callout.svelte';
 	import { untrack } from 'svelte';
 	import { ApiError } from '#lib/api/http.js';
@@ -110,7 +111,7 @@
 			/>
 			{#if preview.length}
 				<p class="text-xs text-text-secondary">{t('backups.edit.next_runs')}</p>
-				<ul class="space-y-0.5 text-[13px] text-text-primary tabular-nums">
+				<ul class="space-y-0.5 text-[0.8125rem] text-text-primary tabular-nums">
 					{#each preview as ms (ms)}<li>{formatDateTime(ms)}</li>{/each}
 				</ul>
 			{/if}
@@ -124,9 +125,8 @@
 			<div class="grid grid-cols-4 gap-3">
 				{#each RETENTION_KEYS as k (k)}
 					<Field id="job-keep-{k}" label={t(`backups.keep.${k}`)}>
-						<Input
+						<NumberInput
 							id="job-keep-{k}"
-							type="number"
 							min="0"
 							max="1000"
 							class="tabular-nums"
@@ -143,11 +143,10 @@
 			id="job-timeout"
 			label={t('backups.edit.timeout')}
 			error={fieldError('timeout_s')}
-			class="max-w-[200px]"
+			class="max-w-[12.5rem]"
 		>
-			<Input
+			<NumberInput
 				id="job-timeout"
-				type="number"
 				min="1"
 				max="360"
 				class="tabular-nums"

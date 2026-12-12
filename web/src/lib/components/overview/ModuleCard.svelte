@@ -20,7 +20,7 @@
 <section class="rounded-xl border border-border-subtle bg-surface p-5">
 	<header class="flex items-center gap-2.5">
 		<Icon class="size-4 text-text-tertiary" />
-		<a {href} class="text-[15px] leading-6 font-semibold hover:underline">{title}</a>
+		<a {href} class="text-[0.9375rem] leading-6 font-semibold hover:underline">{title}</a>
 		{#if state}
 			<Badge dot={false} tone={stateTone[state]} class="ml-auto">
 				{t(`overview.state.${state}`)}
@@ -28,6 +28,6 @@
 		{/if}
 	</header>
 	<p class="mt-3 text-xl leading-7 font-semibold tracking-[-0.015em]">{headline}</p>
-	{#if sub}<p class="mt-0.5 text-[13px] leading-5 text-text-tertiary">{sub}</p>{/if}
+	{#if sub}<p class="mt-0.5 text-[0.8125rem] leading-5 text-text-tertiary">{sub}</p>{/if}
 	{#if children}<ul class="mt-4 space-y-2.5">{@render children()}</ul>{/if}
 </section>

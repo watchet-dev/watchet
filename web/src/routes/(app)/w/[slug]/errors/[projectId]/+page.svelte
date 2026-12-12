@@ -2,7 +2,7 @@
 	import Tabs from '#lib/components/common/Tabs.svelte';
 	// One error project: tabs Issues | Settings (spec 4.11, "/errors/[projectId]"); `?tab=settings`.
 	// Observers get the Settings tab with the DSN and snippets only.
-	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+	import BackLink from '#lib/components/common/BackLink.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { PageProps } from './$types';
@@ -45,20 +45,14 @@
 </script>
 
 <div class="space-y-6">
-	<a
-		href={ws(slug, '/errors')}
-		class="inline-flex items-center gap-1.5 text-sm text-text-tertiary hover:text-text-primary"
-	>
-		<ArrowLeft class="size-4" />{t('errors.title')}
-	</a>
-
 	{#if res.error && !project}
 		<ErrorState scope="errors" error={res.error} onretry={res.refresh} />
 	{:else if !project}
 		<div class="h-16 w-80 animate-pulse rounded-lg bg-track" aria-busy="true"></div>
 	{:else}
 		<header class="flex items-center gap-3">
-			<h1 class="truncate text-2xl font-semibold">{project.name}</h1>
+			<BackLink href={ws(slug, '/errors')} />
+			<h1 class="-ml-1 truncate text-2xl font-semibold">{project.name}</h1>
 			<span class="text-sm text-text-tertiary">{t(`errors.platform.${project.platform}`)}</span>
 			{#if project.paused}<Badge dot={false} tone="neutral">
 					{t('errors.project.paused')}

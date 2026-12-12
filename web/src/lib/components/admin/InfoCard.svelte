@@ -19,9 +19,9 @@
 	<dl class="px-5 pb-3">
 		{#each rows as r (r.label)}
 			<div class="flex items-baseline gap-4 border-b border-border-subtle py-2 last:border-b-0">
-				<dt class="w-36 shrink-0 text-[13px] text-text-tertiary">{r.label}</dt>
+				<dt class="w-36 shrink-0 text-[0.8125rem] text-text-tertiary">{r.label}</dt>
 				<dd
-					class="min-w-0 flex-1 truncate text-[13px] tabular-nums {r.mono
+					class="min-w-0 flex-1 truncate text-[0.8125rem] tabular-nums {r.mono
 						? 'font-mono text-xs'
 						: ''}"
 					title={r.value}

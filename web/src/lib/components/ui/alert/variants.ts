@@ -7,7 +7,7 @@ const neutral = 'border-neutral-edge bg-neutral-tint [&>svg]:text-text-tertiary'
 const danger = 'border-danger-edge bg-danger-tint [&>svg]:text-danger';
 
 export const alertVariants = tv({
-	base: 'flex w-full items-start gap-3 rounded-lg border px-4 py-3 text-left text-[13px] leading-5 text-text-primary [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0',
+	base: 'flex w-full items-start gap-3 rounded-lg border px-4 py-3 text-left text-[0.8125rem] leading-5 text-text-primary [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0',
 	variants: {
 		variant: {
 			info: 'border-info-edge bg-info-tint [&>svg]:text-info',

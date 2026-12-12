@@ -102,7 +102,7 @@ export default {
 	'overview.errors.unresolved.other': '{n} нерешённой',
 
 	'overview.backups.none': 'Заданий бэкапа пока нет',
-	'overview.backups.all': 'Все {n} по расписанию',
+	'overview.backups.all': 'Все ({n}) по расписанию',
 	'overview.backups.failed.one': '{n} завершилось с ошибкой',
 	'overview.backups.failed.few': '{n} завершились с ошибкой',
 	'overview.backups.failed.many': '{n} завершились с ошибкой',

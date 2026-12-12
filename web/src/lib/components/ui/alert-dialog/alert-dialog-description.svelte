@@ -12,6 +12,6 @@
 <AlertDialogPrimitive.Description
 	bind:ref
 	data-slot="alert-dialog-description"
-	class={cn('text-[13px] leading-5 text-text-secondary', className)}
+	class={cn('text-[0.8125rem] leading-5 text-text-secondary', className)}
 	{...restProps}
 />

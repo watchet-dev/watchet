@@ -70,12 +70,14 @@
 				{t('backups.restore.install')}
 			</Button>
 		</div>
-		<p class="mb-2 text-[13px] text-text-secondary">{t('backups.restore.step_fetch')}</p>
+		<p class="mb-2 text-[0.8125rem] text-text-secondary">{t('backups.restore.step_fetch')}</p>
 		<CodeBlock code={fetchCommands(shell, token, snapshot)} />
 		{#if kind}
-			<p class="mt-4 mb-2 text-[13px] text-text-secondary">{t(`backups.restore.step_${kind}`)}</p>
+			<p class="mt-4 mb-2 text-[0.8125rem] text-text-secondary">
+				{t(`backups.restore.step_${kind}`)}
+			</p>
 			<CodeBlock code={dbCommand(shell, kind, snapshot.file_name)} />
 		{/if}
-		<p class="mt-4 text-[13px] text-text-tertiary">{t('backups.restore.no_password')}</p>
+		<p class="mt-4 text-[0.8125rem] text-text-tertiary">{t('backups.restore.no_password')}</p>
 	{/if}
 </Modal>

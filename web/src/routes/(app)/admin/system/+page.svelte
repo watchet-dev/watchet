@@ -26,7 +26,7 @@
 	const num = (n: number) => formatNumber(n);
 </script>
 
-<div class="max-w-[1200px]">
+<div class="max-w-[75rem]">
 	<PageHeader title={t('admin.sys.title')} subtitle={t('admin.sys.subtitle')} />
 
 	{#if sys.loading && !sys.data}
@@ -126,7 +126,7 @@
 							{#each pageItems as c (c.key)}
 								<Table.Row>
 									<Table.Cell class="font-mono text-xs">{c.key}</Table.Cell>
-									<Table.Cell class="max-w-[480px] truncate font-mono text-xs" title={c.value}>
+									<Table.Cell class="max-w-[30rem] truncate font-mono text-xs" title={c.value}>
 										{c.value || '—'}
 									</Table.Cell>
 									<Table.Cell class="text-text-tertiary">{c.source}</Table.Cell>

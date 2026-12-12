@@ -1,5 +1,6 @@
 <script lang="ts">
 	// Main fields of the add/edit site sheet: what to check and how often.
+	import NumberInput from '#lib/components/common/NumberInput.svelte';
 	import type { KeywordMode, SiteMethod } from '#lib/api/types/sites.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as Select from '#lib/components/ui/select/index.js';
@@ -76,10 +77,9 @@
 		</Select.Root>
 	</Field>
 	<Field label={t('sites.form.timeout')} id="site-timeout" error={errors.timeout_ms}>
-		<Input
+		<NumberInput
 			id="site-timeout"
 			aria-invalid={!!errors.timeout_ms}
-			type="number"
 			min="1"
 			max="60"
 			step="1"
@@ -103,7 +103,7 @@
 </Field>
 
 {#if form.method !== 'HEAD'}
-	<div class="grid grid-cols-[1fr_160px] gap-3">
+	<div class="grid grid-cols-[1fr_10rem] gap-3">
 		<Field label={t('sites.form.keyword')} id="site-keyword" optional error={errors.keyword}>
 			<Input
 				id="site-keyword"

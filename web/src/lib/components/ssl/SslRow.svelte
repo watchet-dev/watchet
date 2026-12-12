@@ -24,7 +24,7 @@
 	let { slug, x, canWrite, busy, onaction }: Props = $props();
 </script>
 
-<Table.Row class={['group h-[54px] tabular-nums', !x.enabled && 'opacity-60']}>
+<Table.Row class={['group h-[3.375rem] tabular-nums', !x.enabled && 'opacity-60']}>
 	<Table.Cell class="w-7">
 		<StatusDot
 			tone={x.enabled ? stateTone[x.state] : 'neutral'}
@@ -33,10 +33,10 @@
 		/>
 	</Table.Cell>
 	<Table.Cell class="max-w-0">
-		<div class="truncate font-mono text-[13px] leading-5">
+		<div class="truncate font-mono text-[0.8125rem] leading-5">
 			{x.host}{x.port === 443 ? '' : `:${x.port}`}
 		</div>
-		<div class="truncate text-[11px] leading-4 text-text-muted">
+		<div class="truncate text-[0.6875rem] leading-4 text-text-muted">
 			{#if !x.enabled}{t('ssl.disabled')}{:else if x.sites.length === 0}{t('ssl.standalone')}{/if}
 			{#each x.sites as s, i (s.id)}{i ? ', ' : ''}<a
 					href={ws(slug, `/sites/${s.id}`)}
@@ -70,7 +70,7 @@
 	</Table.Cell>
 	<Table.Cell class="text-right text-text-tertiary" title={formatStamp(x.last_checked_ms)}>
 		{ago(x.last_checked_ms)}
-		{#if x.stale}<div class="text-[11px] text-warning">
+		{#if x.stale}<div class="text-[0.6875rem] text-warning">
 				{t('ssl.stale', { ago: ago(x.last_ok_ms) })}
 			</div>{/if}
 	</Table.Cell>

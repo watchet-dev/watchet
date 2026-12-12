@@ -41,7 +41,7 @@
 </script>
 
 <div class="mb-4 flex items-center">
-	<p class="text-[13px] text-text-secondary">{t('settings.invites.intro')}</p>
+	<p class="text-[0.8125rem] text-text-secondary">{t('settings.invites.intro')}</p>
 	<Button class="ml-auto" disabled={!wsId} onclick={() => (createOpen = true)}>
 		<Plus />{t('settings.invites.create')}
 	</Button>

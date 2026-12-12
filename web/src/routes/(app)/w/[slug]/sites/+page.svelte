@@ -149,7 +149,7 @@
 	<ErrorState error={sites.error} onretry={sites.refresh} />
 {:else if !sites.data}
 	<div class="grid grid-cols-4 gap-4">
-		{#each [0, 1, 2, 3] as i (i)}<Skeleton class="h-[106px] rounded-xl" />{/each}
+		{#each [0, 1, 2, 3] as i (i)}<Skeleton class="h-[6.625rem] rounded-xl" />{/each}
 	</div>
 	<div class="mt-5 flex flex-col gap-2">
 		{#each [0, 1, 2, 3, 4] as i (i)}<Skeleton class="h-12" />{/each}

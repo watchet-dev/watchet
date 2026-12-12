@@ -3,7 +3,7 @@
 import { type VariantProps, tv } from 'tailwind-variants';
 
 export const toggleVariants = tv({
-	base: "inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-sm text-[13px] font-medium whitespace-nowrap text-text-tertiary transition-colors duration-100 outline-none hover:text-text-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring disabled:pointer-events-none disabled:opacity-40 aria-pressed:bg-surface-selected aria-pressed:text-text-primary data-[state=on]:bg-surface-selected data-[state=on]:text-text-primary [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
+	base: "inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-sm text-[0.8125rem] font-medium whitespace-nowrap text-text-tertiary transition-colors duration-100 outline-none hover:text-text-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring disabled:pointer-events-none disabled:opacity-40 aria-pressed:bg-surface-selected aria-pressed:text-text-primary data-[state=on]:bg-surface-selected data-[state=on]:text-text-primary [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
 	variants: {
 		variant: {
 			default: '',

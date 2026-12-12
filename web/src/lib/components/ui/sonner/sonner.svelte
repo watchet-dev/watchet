@@ -23,9 +23,9 @@
 	toastOptions={{
 		classes: {
 			toast:
-				'!items-start !gap-3 !px-4 !py-3 !font-sans !shadow-[0_8px_24px_-8px_#000000b3,inset_0_1px_0_#ffffff0a]',
-			title: '!text-[13px] !leading-[18px] !font-semibold',
-			description: '!mt-0.5 !text-[13px] !leading-5 !text-text-secondary',
+				'!items-start !gap-3 !px-4 !py-3 !font-sans !shadow-[0_0.5rem_1.5rem_-8px_#000000b3,inset_0_1px_0_#ffffff0a]',
+			title: '!text-[0.8125rem] !leading-[1.125rem] !font-semibold',
+			description: '!mt-0.5 !text-[0.8125rem] !leading-5 !text-text-secondary',
 			icon: '!mt-px',
 			closeButton:
 				'!border-border-default !bg-surface-raised !text-text-tertiary hover:!text-text-primary'

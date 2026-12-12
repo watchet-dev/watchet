@@ -130,8 +130,8 @@
 <svelte:head><title>{t('auth.invite.title')} · Watchet</title></svelte:head>
 
 <main class="grid min-h-screen place-items-center px-4 py-8">
-	<div class="w-full max-w-[420px]">
-		<div class="mb-6 flex justify-center"><Wordmark class="text-[19px]" /></div>
+	<div class="w-full max-w-[26.25rem]">
+		<div class="mb-6 flex justify-center"><Wordmark class="text-[1.1875rem]" /></div>
 		<div class="{card} grid gap-4 p-6">
 			<h1 class="text-lg font-semibold">{t('auth.invite.title')}</h1>
 

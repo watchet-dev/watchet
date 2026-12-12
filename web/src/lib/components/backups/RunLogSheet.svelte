@@ -49,7 +49,7 @@
 			{run.error}
 		</Callout>
 	{/if}
-	<h3 class="mb-2 text-[13px] text-text-secondary">{t('backups.log.tail')}</h3>
+	<h3 class="mb-2 text-[0.8125rem] text-text-secondary">{t('backups.log.tail')}</h3>
 	{#if run.log_tail}
 		<pre
 			class="max-h-[60vh] overflow-auto rounded-lg border border-border-subtle bg-canvas p-3 font-mono text-xs leading-5 text-text-secondary">{run.log_tail}</pre>

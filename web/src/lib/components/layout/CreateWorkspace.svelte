@@ -38,7 +38,7 @@
 	}
 </script>
 
-<form class="{card} grid max-w-[480px] gap-4 p-5" onsubmit={submit} novalidate>
+<form class="{card} grid max-w-[30rem] gap-4 p-5" onsubmit={submit} novalidate>
 	<Field id="ws-name" label={t('shell.create.name')} error={fields.name}>
 		<Input
 			id="ws-name"

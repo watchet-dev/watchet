@@ -36,7 +36,7 @@
 	}
 </script>
 
-<div class="mx-auto max-w-[1440px]">
+<div class="mx-auto max-w-[90rem]">
 	<PageHeader title={t('nav.notifications')} subtitle={t('notifications.intro')}>
 		{#snippet actions()}
 			{#if tab === 'channels' && canWrite && channels.data?.length}

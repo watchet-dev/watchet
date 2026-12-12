@@ -3,7 +3,7 @@
 	import { ws } from '#lib/api/http.js';
 	import type { ErrorsTile } from '#lib/api/types/overview.js';
 	import { t, tn } from '#lib/i18n/index.svelte.js';
-	import { formatNumber } from '#lib/utils/format.js';
+	import { recentTime } from '#lib/utils/time.js';
 	import ModuleCard from './ModuleCard.svelte';
 	import { errorsState } from './summary.js';
 	import TileRow from './TileRow.svelte';
@@ -20,9 +20,9 @@
 	headline={e.new_24h ? tn('overview.errors.new', e.new_24h) : t('overview.errors.quiet')}
 	sub={tn('overview.errors.unresolved', e.unresolved)}
 >
-	{#each e.top.slice(0, 5) as i (i.issue_id)}
+	{#each e.latest as i (i.issue_id)}
 		<TileRow tone={null} name={i.title} href={ws(slug, `/errors/issues/${i.issue_id}`)}>
-			{formatNumber(i.events_24h)}
+			{recentTime(i.last_seen_ms)}
 		</TileRow>
 	{/each}
 </ModuleCard>

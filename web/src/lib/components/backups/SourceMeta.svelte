@@ -19,7 +19,7 @@
 	{/if}
 </div>
 {#if source.error}
-	<div class="mt-1 max-w-[360px] truncate text-xs text-danger" title={source.error}>
+	<div class="mt-1 max-w-[22.5rem] truncate text-xs text-danger" title={source.error}>
 		{source.error}
 	</div>
 {/if}

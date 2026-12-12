@@ -1,4 +1,5 @@
 <script lang="ts">
+	import BackLink from '#lib/components/common/BackLink.svelte';
 	import { formatStamp } from '#lib/utils/time.js';
 	// /w/[slug]/sites/[id] (docs/spec/stage-2-sites.md, UI "/sites/[id]"). The site and its last
 	// checks poll every 5 s; uptime, latency and incidents poll in their own cards.
@@ -88,7 +89,7 @@
 
 <a
 	href={ws(slug, '/sites')}
-	class="mb-3 inline-flex items-center gap-1.5 text-[13px] text-text-tertiary hover:text-text-primary"
+	class="mb-3 inline-flex items-center gap-1.5 text-[0.8125rem] text-text-tertiary hover:text-text-primary"
 >
 	<ArrowLeft class="size-3.5" />{t('sites.title')}
 </a>
@@ -98,14 +99,17 @@
 {:else if !site}
 	<Skeleton class="mb-6 h-14 w-1/2" />
 	<div class="grid grid-cols-4 gap-4">
-		{#each [0, 1, 2, 3] as i (i)}<Skeleton class="h-[90px] rounded-xl" />{/each}
+		{#each [0, 1, 2, 3] as i (i)}<Skeleton class="h-[5.625rem] rounded-xl" />{/each}
 	</div>
 {:else}
 	<!-- Page header with a status badge and a meta line, which common/PageHeader does not take. -->
 	<header class="mb-6 flex items-start gap-4">
 		<div class="min-w-0 flex-1">
 			<div class="flex items-center gap-3">
-				<h1 class="truncate text-2xl leading-8 font-semibold tracking-[-0.02em]">{site.name}</h1>
+				<BackLink href={ws(slug, '/sites')} />
+				<h1 class="-ml-1 truncate text-2xl leading-8 font-semibold tracking-[-0.02em]">
+					{site.name}
+				</h1>
 				<span title={formatStamp(site.status_since_ms)}>
 					<StatusBadge tone={siteTone[site.status]}>
 						{t(

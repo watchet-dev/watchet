@@ -98,7 +98,7 @@
 </script>
 
 <Sheet.Root bind:open>
-	<Sheet.Content class="w-[560px] gap-0 sm:max-w-[560px]">
+	<Sheet.Content class="w-[35rem] gap-0 sm:max-w-[35rem]">
 		<Sheet.Header class="border-b border-line px-6 py-4">
 			<Sheet.Title>{siteId ? t('sites.form.edit_title') : t('sites.form.add_title')}</Sheet.Title>
 		</Sheet.Header>

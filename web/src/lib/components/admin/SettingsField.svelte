@@ -52,7 +52,7 @@
 			class={def.kind === 'number' ? 'w-28' : ''}
 		/>
 		{#if def.unit}
-			<span class="text-[13px] text-text-tertiary">{t(`admin.set.unit.${def.unit}`)}</span>
+			<span class="text-[0.8125rem] text-text-tertiary">{t(`admin.set.unit.${def.unit}`)}</span>
 		{/if}
 	</div>
 </Field>

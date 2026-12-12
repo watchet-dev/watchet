@@ -1,5 +1,4 @@
 <script lang="ts">
-	import Pager from '#lib/components/common/Pager.svelte';
 	import { formatStamp } from '#lib/utils/time.js';
 	// The last 50 checks of a site (route 98), polled every 5 s.
 	import { api, ws, type Page } from '#lib/api/http.js';
@@ -34,44 +33,40 @@
 	{:else if items.length === 0}
 		<Card.Content class="pb-5 text-sm text-text-tertiary">{t('sites.checks.empty')}</Card.Content>
 	{:else}
-		<Pager {items}>
-			{#snippet children(pageItems: typeof items)}
-				<div class="max-h-[480px] overflow-y-auto border-t border-border-subtle">
-					<Table.Root class="tabular-nums">
-						<Table.Header class="sticky top-0 bg-surface">
-							<Table.Row>
-								<Table.Head class="w-12">
-									<span class="sr-only">{t('sites.col.status')}</span>
-								</Table.Head>
-								<Table.Head>{t('sites.checks.time')}</Table.Head>
-								<Table.Head>{t('sites.checks.trigger')}</Table.Head>
-								<Table.Head class="text-right">{t('sites.checks.code')}</Table.Head>
-								<Table.Head class="text-right">{t('sites.col.response')}</Table.Head>
-								<Table.Head>{t('sites.checks.error')}</Table.Head>
-							</Table.Row>
-						</Table.Header>
-						<Table.Body>
-							{#each pageItems as c (c.ts_ms)}
-								<Table.Row>
-									<Table.Cell><StatusDot tone={c.ok ? 'ok' : 'danger'} /></Table.Cell>
-									<Table.Cell title={formatStamp(c.ts_ms)}>{ago(c.ts_ms)}</Table.Cell>
-									<Table.Cell class="text-text-tertiary">
-										{t(`sites.trigger.${c.trigger}`)}
-									</Table.Cell>
-									<Table.Cell class="text-right font-mono">{c.status_code ?? '—'}</Table.Cell>
-									<Table.Cell class="text-right">{latency(c.latency_ms)}</Table.Cell>
-									<Table.Cell
-										class="max-w-0 truncate font-mono text-xs text-danger"
-										title={c.error ?? ''}
-									>
-										{c.error ?? ''}
-									</Table.Cell>
-								</Table.Row>
-							{/each}
-						</Table.Body>
-					</Table.Root>
-				</div>
-			{/snippet}
-		</Pager>
+		<div class="max-h-[30rem] overflow-y-auto border-t border-border-subtle">
+			<Table.Root class="tabular-nums">
+				<Table.Header class="sticky top-0 bg-surface">
+					<Table.Row>
+						<Table.Head class="w-12">
+							<span class="sr-only">{t('sites.col.status')}</span>
+						</Table.Head>
+						<Table.Head>{t('sites.checks.time')}</Table.Head>
+						<Table.Head>{t('sites.checks.trigger')}</Table.Head>
+						<Table.Head class="text-right">{t('sites.checks.code')}</Table.Head>
+						<Table.Head class="text-right">{t('sites.col.response')}</Table.Head>
+						<Table.Head>{t('sites.checks.error')}</Table.Head>
+					</Table.Row>
+				</Table.Header>
+				<Table.Body>
+					{#each items as c (c.ts_ms)}
+						<Table.Row>
+							<Table.Cell><StatusDot tone={c.ok ? 'ok' : 'danger'} /></Table.Cell>
+							<Table.Cell title={formatStamp(c.ts_ms)}>{ago(c.ts_ms)}</Table.Cell>
+							<Table.Cell class="text-text-tertiary">
+								{t(`sites.trigger.${c.trigger}`)}
+							</Table.Cell>
+							<Table.Cell class="text-right font-mono">{c.status_code ?? '—'}</Table.Cell>
+							<Table.Cell class="text-right">{latency(c.latency_ms)}</Table.Cell>
+							<Table.Cell
+								class="max-w-0 truncate font-mono text-xs text-danger"
+								title={c.error ?? ''}
+							>
+								{c.error ?? ''}
+							</Table.Cell>
+						</Table.Row>
+					{/each}
+				</Table.Body>
+			</Table.Root>
+		</div>
 	{/if}
 </Card.Root>

@@ -60,11 +60,11 @@
 		/>
 	</Field>
 	<div class="flex items-center gap-8 pt-1">
-		<label class="flex items-center gap-2.5 text-[13px]">
+		<label class="flex items-center gap-2.5 text-[0.8125rem]">
 			<Switch bind:checked={draft.enabled} aria-label={t('notifications.field.enabled')} />
 			{t('notifications.field.enabled')}
 		</label>
-		<label class="flex items-center gap-2.5 text-[13px]">
+		<label class="flex items-center gap-2.5 text-[0.8125rem]">
 			<Switch bind:checked={draft.is_default} aria-label={t('notifications.field.default')} />
 			{t('notifications.field.default')}
 		</label>

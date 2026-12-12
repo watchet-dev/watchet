@@ -2,7 +2,7 @@
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 </script>
 
-<div class="grid grid-cols-[minmax(0,1fr)_340px] gap-6">
+<div class="grid grid-cols-[minmax(0,1fr)_21.25rem] gap-6">
 	<div class="space-y-6">
 		<Skeleton class="h-24 rounded-xl" />
 		<Skeleton class="h-80 rounded-xl" />

@@ -22,7 +22,7 @@
 </script>
 
 <div class={cn('flex min-w-0 flex-col gap-1.5', cls)}>
-	<label for={fid} class="text-[13px] leading-[18px] font-medium text-text-secondary">
+	<label for={fid} class="text-[0.8125rem] leading-[1.125rem] font-medium text-text-secondary">
 		{label}{#if optional}<span class="font-normal text-text-tertiary">
 				{typeof optional === 'string' ? optional : t('common.optional')}
 			</span>{/if}

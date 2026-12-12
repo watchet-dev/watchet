@@ -48,7 +48,7 @@
 	let creating = $state(false);
 </script>
 
-<div class="mx-auto max-w-[1440px]">
+<div class="mx-auto max-w-[90rem]">
 	<PageHeader title={t('errors.title')} subtitle={t('errors.subtitle')}>
 		{#snippet actions()}
 			{#if canWrite && projects.data?.length}
@@ -109,7 +109,7 @@
 
 		<section class="{card} mb-5 overflow-hidden">
 			<header class="flex items-center gap-2.5 px-5 py-4">
-				<h2 class="text-[15px] leading-5.5 font-semibold">{t('errors.by_project')}</h2>
+				<h2 class="text-[0.9375rem] leading-5.5 font-semibold">{t('errors.by_project')}</h2>
 				<span class="ml-auto text-xs text-text-muted">{t('errors.by_project_note')}</span>
 			</header>
 			{#each projects.data as p (p.id)}

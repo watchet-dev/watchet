@@ -26,7 +26,12 @@ export default defineConfig(
 			// see: https://typescript-eslint.io/troubleshooting/faqs/eslint/#i-get-errors-from-the-no-undef-rule-about-global-variables-not-being-defined-even-though-there-are-no-typescript-errors
 			'no-undef': 'off',
 			// Paths are built from workspace slugs and query strings; resolve() adds nothing here.
-			'svelte/no-navigation-without-resolve': 'off'
+			'svelte/no-navigation-without-resolve': 'off',
+			// The native <select> looks out of place in the design (DESIGN.md "Select").
+			'svelte/no-restricted-html-elements': [
+				'error',
+				{ elements: ['select'], message: 'Use common/SelectInput.svelte, not a native <select>.' }
+			]
 		}
 	},
 	{

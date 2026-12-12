@@ -14,7 +14,7 @@
 	bind:this={ref}
 	data-slot="select-label"
 	class={cn(
-		'px-2 pt-2 pb-1 text-[11px] font-semibold tracking-[0.08em] text-text-muted uppercase data-inset:pl-8',
+		'px-2 pt-2 pb-1 text-[0.6875rem] font-semibold tracking-[0.08em] text-text-muted uppercase data-inset:pl-8',
 		className
 	)}
 	{...restProps}

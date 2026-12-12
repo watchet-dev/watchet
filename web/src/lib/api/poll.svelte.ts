@@ -1,7 +1,9 @@
 // Live data is polled (no SSE in v0.1, O-15). A resource loads once, then reloads every `every` ms
-// while the tab is visible, and reports the last poll result to the connection store.
+// while the tab is visible, and reports the last poll result to the connection store. A reload merges
+// into the previous data (reconcile.ts), so only the values that changed update on the page.
 import { connection } from '#lib/stores/connection.svelte.js';
 import { ApiError } from './http.js';
+import { reconcile } from './reconcile.js';
 
 export class Resource<T> {
 	data = $state<T | undefined>(undefined);
@@ -38,7 +40,8 @@ export class Resource<T> {
 		this.#ctrl?.abort();
 		const ctrl = (this.#ctrl = new AbortController());
 		try {
-			this.data = await this.load(ctrl.signal);
+			const fresh = await this.load(ctrl.signal);
+			this.data = reconcile(this.data, fresh);
 			this.error = null;
 			connection.ok();
 		} catch (e) {

@@ -7,7 +7,7 @@
 	import { Paged } from '#lib/components/backups/paged.svelte.js';
 	import EmptyState from '#lib/components/common/EmptyState.svelte';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
-	import NativeSelect from '#lib/components/common/NativeSelect.svelte';
+	import SelectInput from '#lib/components/common/SelectInput.svelte';
 	import PageHeader from '#lib/components/common/PageHeader.svelte';
 	import Segmented from '#lib/components/common/Segmented.svelte';
 	import IncidentRow from '#lib/components/incidents/IncidentRow.svelte';
@@ -65,12 +65,12 @@
 	]);
 </script>
 
-<div class="mx-auto max-w-[1440px]">
+<div class="mx-auto max-w-[90rem]">
 	<PageHeader title={t('nav.incidents')} subtitle={t('incidents.intro')} />
 
 	<div class="mb-4 flex flex-wrap items-center gap-3">
 		<Segmented items={states} bind:value={stateFilter} label={t('incidents.filter.state')} />
-		<NativeSelect
+		<SelectInput
 			class="w-52"
 			options={sources}
 			bind:value={source}

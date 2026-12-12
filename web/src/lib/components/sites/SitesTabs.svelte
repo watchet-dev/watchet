@@ -30,7 +30,9 @@
 		aria-current={active === 'sites' ? 'page' : undefined}
 	>
 		{t('sites.tab.uptime')}
-		{#if sites != null}<i class="font-mono text-[11px] text-text-muted not-italic">{sites}</i>{/if}
+		{#if sites != null}<i class="font-mono text-[0.6875rem] text-text-muted not-italic">
+				{sites}
+			</i>{/if}
 	</a>
 	<a
 		href={ws(slug, '/ssl')}
@@ -38,7 +40,9 @@
 		aria-current={active === 'ssl' ? 'page' : undefined}
 	>
 		{t('sites.tab.ssl')}
-		{#if certs != null}<i class="font-mono text-[11px] text-text-muted not-italic">{certs}</i>{/if}
+		{#if certs != null}<i class="font-mono text-[0.6875rem] text-text-muted not-italic">
+				{certs}
+			</i>{/if}
 		{#if warn}<StatusDot tone="warning" label={t('sites.tab.ssl_warn')} class="size-1.5" />{/if}
 	</a>
 </nav>

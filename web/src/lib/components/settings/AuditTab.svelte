@@ -8,7 +8,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import EmptyState from '#lib/components/common/EmptyState.svelte';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
-	import NativeSelect from '#lib/components/common/NativeSelect.svelte';
+	import SelectInput from '#lib/components/common/SelectInput.svelte';
 	import Skeleton from '#lib/components/common/Skeleton.svelte';
 	import AuditTable from './AuditTable.svelte';
 	import { ACTION_PREFIXES } from './audit.js';
@@ -52,7 +52,7 @@
 </script>
 
 <div class="mb-4 flex items-center gap-3">
-	<NativeSelect
+	<SelectInput
 		class="w-56"
 		bind:value={action}
 		options={filters}

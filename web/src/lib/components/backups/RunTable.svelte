@@ -51,12 +51,12 @@
 					<Table.Cell class="text-right tabular-nums">{duration(r.duration_ms)}</Table.Cell>
 					<Table.Cell class="text-right tabular-nums">{formatBytes(r.dump_bytes)}</Table.Cell>
 					<Table.Cell>
-						<div class="flex max-w-[420px] items-center gap-3">
+						<div class="flex max-w-[26.25rem] items-center gap-3">
 							<span class="truncate text-danger" title={r.error}>{r.error}</span>
 							<Button
 								variant="link"
 								onclick={() => (open = r)}
-								class="ml-auto shrink-0 text-[13px]"
+								class="ml-auto shrink-0 text-[0.8125rem]"
 							>
 								{t('backups.log.open')}
 							</Button>

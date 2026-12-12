@@ -1,5 +1,5 @@
 <script lang="ts">
-	import NativeSelect from '#lib/components/common/NativeSelect.svelte';
+	import SelectInput from '#lib/components/common/SelectInput.svelte';
 	import Field from '#lib/components/common/Field.svelte';
 	// "No access" card for /w/<slug> without a membership (stage-0 spec, Overview row). The hub
 	// answers 404 for both an unknown slug and a workspace the caller may not see, so the text does not
@@ -49,14 +49,14 @@
 
 <svelte:head><title>{t('shell.noaccess.title')} · Watchet</title></svelte:head>
 
-<div class="mx-auto mt-16 max-w-[480px] {card} p-6">
+<div class="mx-auto mt-16 max-w-[30rem] {card} p-6">
 	<div
 		class="mb-4 grid size-10 place-items-center rounded-lg border border-border-subtle bg-surface-raised text-text-tertiary"
 	>
-		<Lock size={18} aria-hidden="true" />
+		<Lock class="size-4.5" aria-hidden="true" />
 	</div>
 	<h1 class="text-lg font-semibold">{t('shell.noaccess.title')}</h1>
-	<p class="mt-1 text-[13px] text-text-secondary">{t('shell.noaccess.text')}</p>
+	<p class="mt-1 text-[0.8125rem] text-text-secondary">{t('shell.noaccess.text')}</p>
 
 	{#if auth.isAdmin}
 		<div class="mt-5">
@@ -65,12 +65,12 @@
 			{:else if error}
 				<ErrorState {error} onretry={find} compact />
 			{:else if target && target.status !== 'deleted'}
-				<p class="text-[13px] text-text-secondary">
+				<p class="text-[0.8125rem] text-text-secondary">
 					{t('shell.noaccess.admin', { name: target.name })}
 				</p>
 				<Field id="self-role" label={t('shell.noaccess.role')} class="mt-4">
 					<div class="flex gap-2">
-						<NativeSelect
+						<SelectInput
 							id="self-role"
 							class="w-44"
 							bind:value={

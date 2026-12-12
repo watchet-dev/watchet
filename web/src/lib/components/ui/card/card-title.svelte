@@ -13,7 +13,7 @@
 <div
 	bind:this={ref}
 	data-slot="card-title"
-	class={cn('text-[15px] leading-6 font-semibold tracking-[-0.01em]', className)}
+	class={cn('text-[0.9375rem] leading-6 font-semibold tracking-[-0.01em]', className)}
 	{...restProps}
 >
 	{@render children?.()}

@@ -77,28 +77,25 @@ func fillHistogram(ctx context.Context, q db.Querier, scope projectScope, id str
 }
 
 func dashboard(ctx context.Context, q db.Querier, workspace string, now time.Time) (dashboardSummary, error) {
-	out := dashboardSummary{Top: []dashboardTop{}}
+	out := dashboardSummary{Latest: []dashboardIssue{}}
 	err := q.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE i.status='unresolved'),
 		count(*) FILTER (WHERE i.first_seen_ms BETWEEN ? AND ?)`+workspaceIssues,
 		now.Add(-24*time.Hour).UnixMilli(), now.UnixMilli(), workspace).Scan(&out.Unresolved, &out.New)
 	if err != nil {
 		return out, err
 	}
-	hour := now.Truncate(time.Hour).Unix()
-	rows, err := q.QueryContext(ctx, `SELECT i.id,p.id,p.name,i.title,
-		COALESCE((SELECT sum(c.n) FROM error_counts_1h c WHERE c.issue_id=i.id AND c.ts BETWEEN ? AND ?),0) AS events`+
-		workspaceIssues+` AND i.status='unresolved' ORDER BY events DESC,i.last_seen_ms DESC,i.id DESC LIMIT 5`,
-		hour-23*3600, hour, workspace)
+	rows, err := q.QueryContext(ctx, `SELECT i.id,p.id,p.name,i.title,i.last_seen_ms`+
+		workspaceIssues+` AND i.status='unresolved' ORDER BY i.last_seen_ms DESC,i.id DESC LIMIT 5`, workspace)
 	if err != nil {
 		return out, err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var top dashboardTop
-		if err := rows.Scan(&top.IssueID, &top.ProjectID, &top.Project, &top.Title, &top.Events); err != nil {
+		var v dashboardIssue
+		if err := rows.Scan(&v.IssueID, &v.ProjectID, &v.Project, &v.Title, &v.LastSeen); err != nil {
 			return out, err
 		}
-		out.Top = append(out.Top, top)
+		out.Latest = append(out.Latest, v)
 	}
 	return out, rows.Err()
 }

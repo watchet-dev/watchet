@@ -258,17 +258,17 @@ func pausedState() error {
 }
 
 type dashboardSummary struct {
-	Unresolved int64          `json:"unresolved"`
-	New        int64          `json:"new_24h"`
-	Top        []dashboardTop `json:"top"`
+	Unresolved int64            `json:"unresolved"`
+	New        int64            `json:"new_24h"`
+	Latest     []dashboardIssue `json:"latest"`
 }
 
-type dashboardTop struct {
+type dashboardIssue struct {
 	IssueID   string `json:"issue_id"`
 	ProjectID string `json:"project_id"`
 	Project   string `json:"project"`
 	Title     string `json:"title"`
-	Events    int64  `json:"events_24h"`
+	LastSeen  int64  `json:"last_seen_ms"`
 }
 
 // Dashboard reports unresolved and newly observed errors in a workspace.

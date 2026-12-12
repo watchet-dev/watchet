@@ -25,7 +25,7 @@
 	<p class="mb-3 text-xs text-text-tertiary">{t('servers.docker.truncated')}</p>
 {/if}
 {#if containers.length === 0}
-	<p class="py-6 text-center text-[13px] text-text-tertiary">{t('servers.containers.none')}</p>
+	<p class="py-6 text-center text-[0.8125rem] text-text-tertiary">{t('servers.containers.none')}</p>
 {:else}
 	<Pager items={containers}>
 		{#snippet children(pageItems: typeof containers)}
@@ -36,8 +36,10 @@
 						<StatusDot tone={running ? 'ok' : c.down_since_ms ? 'warning' : 'neutral'} />
 						<div class="min-w-0 flex-1">
 							<div class="flex items-baseline gap-2">
-								<span class="truncate text-[13px] font-semibold">{c.name}</span>
-								<span class="truncate font-mono text-xs text-text-tertiary">{c.image}</span>
+								<span class="truncate text-[0.8125rem] font-semibold" title={c.name}>{c.name}</span>
+								<span class="truncate font-mono text-xs text-text-tertiary" title={c.image}>
+									{c.image}
+								</span>
 							</div>
 							{#if !running}
 								<div class="text-xs {c.down_since_ms ? 'text-warning' : 'text-text-tertiary'}">

@@ -23,7 +23,7 @@ export const buttonVariants = tv({
 		size: {
 			xs: "h-6 px-2 text-xs [&_svg:not([class*='size-'])]:size-3",
 			sm: "h-7 px-2.5 text-xs [&_svg:not([class*='size-'])]:size-3.5",
-			default: 'h-8 px-3 text-[13px]',
+			default: 'h-8 px-3 text-[0.8125rem]',
 			lg: 'h-9 px-3.5 text-sm',
 			icon: 'size-8',
 			'icon-xs': "size-6 [&_svg:not([class*='size-'])]:size-3",

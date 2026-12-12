@@ -21,7 +21,7 @@
 	class={cn(
 		inputBase,
 		'block max-h-80 min-h-20 resize-y px-2.5 py-2 leading-5',
-		mono && 'font-mono text-[13px]',
+		mono && 'font-mono text-[0.8125rem]',
 		className
 	)}
 	bind:value

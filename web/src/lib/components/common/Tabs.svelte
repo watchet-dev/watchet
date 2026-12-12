@@ -33,7 +33,7 @@
 		>
 			{tab.label}
 			{#if tab.count != null}
-				<span class="font-mono text-[11px] font-normal text-text-muted">{tab.count}</span>
+				<span class="font-mono text-[0.6875rem] font-normal text-text-muted">{tab.count}</span>
 			{/if}
 		</button>
 	{/each}

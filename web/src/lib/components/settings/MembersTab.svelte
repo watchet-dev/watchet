@@ -2,7 +2,6 @@
 	// Members of a workspace (routes 22-24, S6): access changes need members.manage, removal
 	// members.remove; the owner hands the workspace over. Nobody changes their own membership or
 	// the owner's (S0-MEM-1, S6-OWN-2).
-	import Pager from '#lib/components/common/Pager.svelte';
 	import Users from '@lucide/svelte/icons/users';
 	import { all, api, ws } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
@@ -76,69 +75,65 @@
 	<Card.Root><EmptyState icon={Users} title={t('settings.members.empty')} /></Card.Root>
 {:else if members.data}
 	<Card.Root>
-		<Pager items={members.data}>
-			{#snippet children(pageItems: NonNullable<typeof members.data>)}
-				<Table.Root>
-					<Table.Header>
-						<Table.Row>
-							<Table.Head>{t('settings.members.col_member')}</Table.Head>
-							<Table.Head class="w-56">{t('settings.members.col_role')}</Table.Head>
-							<Table.Head class="w-40">{t('settings.members.col_since')}</Table.Head>
-							{#if hasActions}
-								<Table.Head class="w-72">
-									<span class="sr-only">{t('settings.actions')}</span>
-								</Table.Head>
-							{/if}
-						</Table.Row>
-					</Table.Header>
-					<Table.Body>
-						{#each pageItems as m (m.user.id)}
-							{@const self = m.user.id === selfId}
-							{@const owner = m.role === 'owner'}
-							<Table.Row>
-								<Table.Cell>
-									<div class="flex items-center gap-2">
-										<span class="font-medium text-text-primary">{m.user.name}</span>
-										{#if self}<Badge>{t('settings.you')}</Badge>{/if}
-									</div>
-									<div class="text-xs text-text-tertiary">{m.user.email}</div>
-								</Table.Cell>
-								<Table.Cell>
-									<div class="text-text-secondary">{t(`settings.role.${m.role}`)}</div>
-									{#if summary(m)}<div class="text-xs text-text-tertiary">{summary(m)}</div>{/if}
-								</Table.Cell>
-								<Table.Cell class="text-text-tertiary">
-									<TimeAgo ms={m.created} style="short" />
-								</Table.Cell>
-								{#if hasActions}
-									<Table.Cell class="text-right">
-										{#if !self && !owner}
-											<div class="flex justify-end gap-1">
-												{#if canManage}
-													<Button size="sm" variant="ghost" onclick={() => handleEdit(m)}>
-														{t('settings.members.edit')}
-													</Button>
-												{/if}
-												{#if isOwner}
-													<Button size="sm" variant="ghost" onclick={() => handleAsk(m, 'owner')}>
-														{t('settings.members.make_owner')}
-													</Button>
-												{/if}
-												{#if canRemove}
-													<Button size="sm" variant="ghost" onclick={() => handleAsk(m, 'remove')}>
-														{t('settings.members.remove')}
-													</Button>
-												{/if}
-											</div>
+		<Table.Root>
+			<Table.Header>
+				<Table.Row>
+					<Table.Head>{t('settings.members.col_member')}</Table.Head>
+					<Table.Head class="w-56">{t('settings.members.col_role')}</Table.Head>
+					<Table.Head class="w-40">{t('settings.members.col_since')}</Table.Head>
+					{#if hasActions}
+						<Table.Head class="w-72">
+							<span class="sr-only">{t('settings.actions')}</span>
+						</Table.Head>
+					{/if}
+				</Table.Row>
+			</Table.Header>
+			<Table.Body>
+				{#each members.data as m (m.user.id)}
+					{@const self = m.user.id === selfId}
+					{@const owner = m.role === 'owner'}
+					<Table.Row>
+						<Table.Cell>
+							<div class="flex items-center gap-2">
+								<span class="font-medium text-text-primary">{m.user.name}</span>
+								{#if self}<Badge>{t('settings.you')}</Badge>{/if}
+							</div>
+							<div class="text-xs text-text-tertiary">{m.user.email}</div>
+						</Table.Cell>
+						<Table.Cell>
+							<div class="text-text-secondary">{t(`settings.role.${m.role}`)}</div>
+							{#if summary(m)}<div class="text-xs text-text-tertiary">{summary(m)}</div>{/if}
+						</Table.Cell>
+						<Table.Cell class="text-text-tertiary">
+							<TimeAgo ms={m.created} style="short" />
+						</Table.Cell>
+						{#if hasActions}
+							<Table.Cell class="text-right">
+								{#if !self && !owner}
+									<div class="flex justify-end gap-1">
+										{#if canManage}
+											<Button size="sm" variant="ghost" onclick={() => handleEdit(m)}>
+												{t('settings.members.edit')}
+											</Button>
 										{/if}
-									</Table.Cell>
+										{#if isOwner}
+											<Button size="sm" variant="ghost" onclick={() => handleAsk(m, 'owner')}>
+												{t('settings.members.make_owner')}
+											</Button>
+										{/if}
+										{#if canRemove}
+											<Button size="sm" variant="ghost" onclick={() => handleAsk(m, 'remove')}>
+												{t('settings.members.remove')}
+											</Button>
+										{/if}
+									</div>
 								{/if}
-							</Table.Row>
-						{/each}
-					</Table.Body>
-				</Table.Root>
-			{/snippet}
-		</Pager>
+							</Table.Cell>
+						{/if}
+					</Table.Row>
+				{/each}
+			</Table.Body>
+		</Table.Root>
 	</Card.Root>
 {/if}
 

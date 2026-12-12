@@ -86,7 +86,7 @@
 			</span>
 			<span>
 				<span class="block text-sm font-medium">{t('notifications.type.telegram')}</span>
-				<span class="block text-[13px] text-text-secondary">
+				<span class="block text-[0.8125rem] text-text-secondary">
 					{t('notifications.type.telegram_text')}
 				</span>
 			</span>
@@ -96,7 +96,7 @@
 			<ChannelFields bind:draft {errors} editing={!!current} masked={current?.config.bot_token} />
 		</form>
 		{#if saved}
-			<p class="mt-4 flex items-center gap-1.5 text-[13px] text-success" role="status">
+			<p class="mt-4 flex items-center gap-1.5 text-[0.8125rem] text-success" role="status">
 				<CircleCheck class="size-4" />{t('notifications.channel.saved')}
 			</p>
 		{/if}

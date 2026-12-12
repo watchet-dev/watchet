@@ -22,6 +22,7 @@
 
 <div class="divide-y divide-border-subtle">
 	<SwitchField
+		class="py-3"
 		bind:checked={value.scrub_enabled}
 		label={t('errors.privacy.scrub')}
 		hint={t('errors.privacy.scrub.help')}
@@ -38,16 +39,19 @@
 		/>
 	</div>
 	<SwitchField
+		class="py-3"
 		bind:checked={value.keep_email}
 		label={t('errors.privacy.email')}
 		hint={t('errors.privacy.email.help')}
 	/>
 	<SwitchField
+		class="py-3"
 		bind:checked={value.keep_extra}
 		label={t('errors.privacy.extra')}
 		hint={t('errors.privacy.extra.help')}
 	/>
 	<SwitchField
+		class="py-3"
 		bind:checked={value.alert_include_message}
 		label={t('errors.privacy.alert_message')}
 		hint={t('errors.privacy.alert_message.help')}

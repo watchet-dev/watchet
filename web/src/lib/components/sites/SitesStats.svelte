@@ -17,7 +17,7 @@
 		unit={t('sites.stat.of', { n: sum.active })}
 		tone={sum.down === 0 && sum.up > 0 ? 'ok' : undefined}
 	>
-		<div class="text-xs text-text-muted">
+		<div class="mt-1.5 text-xs leading-5.5 text-text-muted">
 			{#if sum.down}<span class="text-danger">{tn('sites.stat.down', sum.down)}</span>
 			{:else if sum.degraded}<span class="text-warning">
 					{tn('sites.stat.degraded', sum.degraded)}

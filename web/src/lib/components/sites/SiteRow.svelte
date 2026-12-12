@@ -54,7 +54,7 @@
 					aria-label={t('sites.muted')}
 				/>{/if}
 		</a>
-		<span class="block truncate font-mono text-[11px] leading-4 text-text-muted">
+		<span class="block truncate font-mono text-[0.6875rem] leading-4 text-text-muted">
 			{bareUrl(site.url)}
 		</span>
 	</Table.Cell>

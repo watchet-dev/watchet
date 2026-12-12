@@ -35,7 +35,7 @@
 		</div>
 	{/if}
 	<div
-		class="h-[5px] overflow-hidden rounded bg-track"
+		class="h-[0.3125rem] overflow-hidden rounded bg-track"
 		role="meter"
 		aria-label={label}
 		aria-valuemin={0}

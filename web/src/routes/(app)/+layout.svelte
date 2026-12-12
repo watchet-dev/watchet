@@ -68,12 +68,12 @@
 				aria-expanded={menuOpen}
 				onclick={() => (menuOpen = true)}
 			>
-				<Menu size={18} />
+				<Menu class="size-4.5" />
 			</Button>
-			<a href="/" class="flex items-center"><Wordmark class="text-[17px]" /></a>
+			<a href="/" class="flex items-center"><Wordmark class="text-[1.0625rem]" /></a>
 		</header>
 		<Sheet.Root bind:open={menuOpen}>
-			<Sheet.Content side="left" class="data-[side=left]:w-72" showCloseButton={false}>
+			<Sheet.Content side="left" class="data-[side=left]:w-72">
 				<Sheet.Title class="sr-only">{t('shell.nav')}</Sheet.Title>
 				<Sidebar slug={navSlug} drawer />
 			</Sheet.Content>
@@ -81,7 +81,7 @@
 		<main
 			id="main"
 			tabindex="-1"
-			class="mx-auto w-full max-w-[1240px] px-4 pt-5 pb-28 outline-none md:px-10 md:pt-8"
+			class="mx-auto w-full max-w-[77.5rem] px-4 pt-5 pb-28 outline-none md:px-10 md:pt-8"
 		>
 			{#if slug && !membership}
 				{#key slug}<NoAccess {slug} />{/key}

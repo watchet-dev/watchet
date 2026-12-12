@@ -10,7 +10,7 @@
 
 <PageHeader title={t('account.title')} subtitle={t('account.subtitle')} />
 
-<div class="grid max-w-[760px] gap-5">
+<div class="grid max-w-[47.5rem] gap-5">
 	<Profile />
 	<Password />
 	<Sessions />

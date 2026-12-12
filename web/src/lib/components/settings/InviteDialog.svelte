@@ -12,7 +12,7 @@
 	import CodeBlock from '#lib/components/common/CodeBlock.svelte';
 	import Field from '#lib/components/common/Field.svelte';
 	import Modal from '#lib/components/common/Modal.svelte';
-	import NativeSelect from '#lib/components/common/NativeSelect.svelte';
+	import SelectInput from '#lib/components/common/SelectInput.svelte';
 	import PasswordField from '#lib/components/common/PasswordField.svelte';
 	import { withConfirm } from '#lib/components/common/confirm.js';
 	import { formatDateTime } from '#lib/utils/time.js';
@@ -114,7 +114,7 @@
 		<div class="flex flex-col gap-4">
 			<Callout tone="warning">{t('settings.invites.link_once')}</Callout>
 			<CodeBlock code={created.link} />
-			<p class="text-[13px] text-text-secondary">
+			<p class="text-[0.8125rem] text-text-secondary">
 				{t('settings.invites.link_for', {
 					email: created.invite.email,
 					date: formatDateTime(created.expires_ms)
@@ -140,7 +140,7 @@
 					help={t('settings.role.help')}
 					error={errors.role}
 				>
-					<NativeSelect id="invite-role" bind:value={role} options={roles} />
+					<SelectInput id="invite-role" bind:value={role} options={roles} />
 				</Field>
 				{#if role === 'developer'}
 					<PermissionPicker bind:value={keys} allowed={mode.mine} />

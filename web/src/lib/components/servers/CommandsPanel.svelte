@@ -54,7 +54,7 @@
 	{#if canWrite}
 		<div class="flex items-center gap-3">
 			<Button loading={busy} onclick={handleRun}>{t('servers.commands.run_info')}</Button>
-			<span class="text-[13px] text-text-tertiary">{t('servers.commands.run_info_help')}</span>
+			<span class="text-[0.8125rem] text-text-tertiary">{t('servers.commands.run_info_help')}</span>
 		</div>
 	{/if}
 	{#if failure}<Callout tone="danger">{failure}</Callout>{/if}
@@ -74,7 +74,7 @@
 							<li class="px-5 py-3">
 								<details>
 									<summary class="flex cursor-pointer items-center gap-3">
-										<span class="font-mono text-[13px]">{c.name}</span>
+										<span class="font-mono text-[0.8125rem]">{c.name}</span>
 										<StatusBadge tone={tone(c.state)}>
 											{t(`servers.commands.state.${c.state}`)}
 										</StatusBadge>
@@ -82,7 +82,7 @@
 											{ago(c.created)}
 										</span>
 									</summary>
-									{#if c.error}<p class="mt-2 text-[13px] text-danger">{c.error}</p>{/if}
+									{#if c.error}<p class="mt-2 text-[0.8125rem] text-danger">{c.error}</p>{/if}
 									{#if c.result != null}
 										<pre
 											class="mt-2 max-h-96 overflow-auto rounded-md bg-surface-raised p-3 font-mono text-xs">{pretty(

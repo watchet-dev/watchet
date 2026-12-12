@@ -1,5 +1,6 @@
 <script lang="ts">
 	// Server and agent config (PATCH servers/:id, R-11, S3-CFG-1); a change is pushed to the agent.
+	import NumberInput from '#lib/components/common/NumberInput.svelte';
 	import { untrack } from 'svelte';
 	import { api, ApiError, ws } from '#lib/api/http.js';
 	import type { Server, ServerPatch } from '#lib/api/types/servers.js';
@@ -68,8 +69,8 @@
 	}
 </script>
 
-<Card.Root class="max-w-[640px]">
-	<Card.Content>
+<Card.Root class="max-w-[40rem]">
+	<Card.Content class="pt-5">
 		<form class="space-y-4" onsubmit={handleSubmit}>
 			<Field label={t('servers.field.name')} error={fe.name?.message}>
 				{#snippet children(id)}<Input {id} bind:value={f.name} required maxlength={80} />{/snippet}
@@ -84,7 +85,7 @@
 					error={fe.sample_interval_s?.message}
 				>
 					{#snippet children(id)}
-						<Input {id} type="number" min="5" max="60" bind:value={f.sample_interval_s} />
+						<NumberInput {id} min="5" max="60" bind:value={f.sample_interval_s} />
 					{/snippet}
 				</Field>
 				<Field
@@ -93,7 +94,7 @@
 					error={fe.send_interval_s?.message}
 				>
 					{#snippet children(id)}
-						<Input {id} type="number" min="10" max="300" bind:value={f.send_interval_s} />
+						<NumberInput {id} min="10" max="300" bind:value={f.send_interval_s} />
 					{/snippet}
 				</Field>
 				<Field
@@ -102,7 +103,7 @@
 					error={fe.disk_interval_s?.message}
 				>
 					{#snippet children(id)}
-						<Input {id} type="number" min="10" max="3600" bind:value={f.disk_interval_s} />
+						<NumberInput {id} min="10" max="3600" bind:value={f.disk_interval_s} />
 					{/snippet}
 				</Field>
 			</div>
@@ -140,7 +141,7 @@
 			/>
 			{#if error && Object.keys(fe).length === 0}<ErrorState {error} />{/if}
 			<div class="flex items-center justify-end gap-3 pt-2">
-				{#if saved}<span class="text-[13px] text-success">{t('servers.saved')}</span>{/if}
+				{#if saved}<span class="text-[0.8125rem] text-success">{t('servers.saved')}</span>{/if}
 				<Button type="submit" disabled={busy || Object.keys(patch).length === 0}>
 					{t('common.save')}
 				</Button>

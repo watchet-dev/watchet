@@ -186,5 +186,18 @@ count(*) FILTER (WHERE j.last_status IN ('failed','outcome_unknown')),
 count(*) FILTER (WHERE j.missed_since_ms IS NOT NULL),
 count(*) FILTER (WHERE (`+activeRunSQL+`) IS NOT NULL)`+scheduleJobsJoin+`
 WHERE w.id=? AND j.enabled=1`, workspace).Scan(&v.Jobs, &v.OK, &v.Failed, &v.Missed, &v.Running)
+	if err != nil {
+		return v, err
+	}
+	rows, err := q.QueryContext(ctx, `SELECT r.id,j.id,coalesce(j.label,s.name),v.name,r.status,
+coalesce(r.finished_ms,r.started_ms,r.created_ms) FROM backup_runs r JOIN backup_jobs j ON j.id=r.job_id
+JOIN backup_sources s ON s.id=j.source_id JOIN servers v ON v.id=s.server_id
+WHERE v.workspace_id=? AND j.enabled=1 ORDER BY r.created_ms DESC,r.id DESC LIMIT 5`, workspace)
+	latest, err := backupRows(rows, err, func(row backupRow) (LatestRun, error) {
+		var r LatestRun
+		err := row.Scan(&r.RunID, &r.JobID, &r.Name, &r.Server, &r.Status, &r.At)
+		return r, err
+	})
+	v.Latest = append([]LatestRun{}, latest...)
 	return v, err
 }

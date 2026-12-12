@@ -8,7 +8,7 @@
 	import Callout from '#lib/components/common/Callout.svelte';
 	import Field from '#lib/components/common/Field.svelte';
 	import Modal from '#lib/components/common/Modal.svelte';
-	import NativeSelect from '#lib/components/common/NativeSelect.svelte';
+	import SelectInput from '#lib/components/common/SelectInput.svelte';
 	import PasswordField from '#lib/components/common/PasswordField.svelte';
 	import { withConfirm } from '#lib/components/common/confirm.js';
 	import { toast } from '#lib/components/common/toast.js';
@@ -82,7 +82,7 @@
 	<form id="owner-form" class="flex flex-col gap-4" onsubmit={handleSubmit}>
 		{#if options.length}
 			<Field id="owner-target" label={t('admin.ws.owner_member')} error={errors.user_id}>
-				<NativeSelect id="owner-target" bind:value={target} {options} />
+				<SelectInput id="owner-target" bind:value={target} {options} />
 			</Field>
 		{:else}
 			<Callout>{t('admin.ws.owner_none')}</Callout>
