@@ -1,6 +1,7 @@
 <script lang="ts">
 	// docs/design/app.md "Charts (uPlot)": response time, one series with an area fill, horizontal
 	// grid only, down periods as danger bands at 8 %, gaps break the line.
+	import { untrack } from 'svelte';
 	import uPlot from 'uplot';
 	import 'uplot/dist/uPlot.min.css';
 	import type { Latency } from '#lib/api/types/sites.js';
@@ -19,7 +20,7 @@
 	const MUTED = '#858785';
 	const GRID = '#ffffff0f';
 
-	function opts(d: Latency, w: number): uPlot.Options {
+	function opts(w: number): uPlot.Options {
 		return {
 			width: w,
 			height,
@@ -59,7 +60,7 @@
 						const ctx = u.ctx;
 						ctx.save();
 						ctx.fillStyle = '#dc655f14';
-						for (const b of d.down) {
+						for (const b of data.down) {
 							const x0 = u.valToPos(b.from_ms / 1000, 'x', true);
 							const x1 = u.valToPos(b.to_ms / 1000, 'x', true);
 							ctx.fillRect(x0, u.bbox.top, Math.max(1, x1 - x0), u.bbox.height);
@@ -71,11 +72,25 @@
 		};
 	}
 
+	const aligned = (): uPlot.AlignedData => [data.ts_ms.map((ms) => ms / 1000), data.ms];
+
+	// Built once per size; a poll only feeds new points through setData, so the chart does not blink.
+	let plot: uPlot | null = null;
 	$effect(() => {
 		if (!el || width <= 0 || empty) return;
-		const aligned: uPlot.AlignedData = [data.ts_ms.map((ms) => ms / 1000), data.ms];
-		const plot = new uPlot(opts(data, width), aligned, el);
-		return () => plot.destroy();
+		void height;
+		const host = el;
+		const p = untrack(() => new uPlot(opts(width), aligned(), host));
+		plot = p;
+		return () => {
+			p.destroy();
+			plot = null;
+		};
+	});
+	$effect(() => {
+		const d = aligned();
+		for (const b of data.down) void (b.from_ms + b.to_ms);
+		plot?.setData(d);
 	});
 </script>
 
