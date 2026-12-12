@@ -205,6 +205,24 @@ func TestS0_ACC_2_ActionRegistration(t *testing.T) {
 	}
 }
 
+func TestS0_ACC_2_PolicyWithoutArgumentPanics(t *testing.T) {
+	t.Parallel()
+	for name, build := range map[string]func(){
+		"machine without kind":  func() { access.Machine("") },
+		"permitted without key": func() { access.Permitted("") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			defer func() {
+				if recover() == nil {
+					t.Fatal("built a policy without its argument")
+				}
+			}()
+			build()
+		})
+	}
+}
+
 func TestMetricsAuthenticator(t *testing.T) {
 	t.Parallel()
 	s := access.New(nil, nil)
