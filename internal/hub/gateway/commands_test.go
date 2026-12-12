@@ -354,7 +354,15 @@ func TestS7_API_2_UpdateProgress(t *testing.T) {
 		}
 	}
 	reply := send(t, a, h, "command_result", &id, `{"name":"agent.update","ok":true,"started_at":1,"finished_at":2,"result":{"version":"2.0.0"},"error":null}`)
-	expectAck(t, a, reply)
+	// The session-start redelivery may race the live send and deliver the command once more; delivery is at
+	// least once and the agent deduplicates by ID.
+	e := read(t, a)
+	for e.Type == "command" && e.ID == id {
+		e = read(t, a)
+	}
+	if e.Type != "ack" || e.Re == nil || *e.Re != reply {
+		t.Fatalf("expected ack for %s, got %+v", reply, e)
+	}
 	if row := command(t, h, id); row["state"] != "done" {
 		t.Fatal(row)
 	}

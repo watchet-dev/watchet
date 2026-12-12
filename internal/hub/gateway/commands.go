@@ -329,8 +329,7 @@ func (s *session) commandProgress(ctx context.Context, m proto.Envelope) error {
 				Phase string `json:"phase"`
 			}
 			if json.Unmarshal(m.Data, &phase) == nil && (phase.Phase == "downloading" || phase.Phase == "verifying" || phase.Phase == "restarting") {
-				_, err = tx.ExecContext(ctx, "UPDATE agent_commands SET result=?,last_progress_ms=? WHERE id=?", `{"phase":"`+phase.Phase+`"}`, event.At.UnixMilli(), c.ID)
-				return err
+				return recordUpdatePhase(ctx, tx, c.ID, phase.Phase, event.At.UnixMilli())
 			}
 		}
 		return recordProgress(ctx, tx, s.peer, c.ID, event.At.UnixMilli())

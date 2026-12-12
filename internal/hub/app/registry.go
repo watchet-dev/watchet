@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"io"
 	"math"
@@ -71,9 +70,8 @@ func (m *serversModule) Register(a *App, r *httpx.Router) error {
 	routes := serversapi.Routes{
 		DB: a.DB, Access: a.Access, Servers: m.service, Clock: a.Clock, Origins: a.origins, Commands: a.Gateway, ReleaseVersion: target,
 		Update: func(ctx context.Context, tx *db.Tx, id string) (string, error) {
-			var existing string
-			err := tx.QueryRowContext(ctx, `SELECT id FROM agent_commands WHERE server_id=? AND name='agent.update' AND json_extract(args,'$.version')=? AND state IN ('pending','sent','acked','done') ORDER BY created DESC LIMIT 1`, id, target).Scan(&existing)
-			if !errors.Is(err, sql.ErrNoRows) {
+			existing, err := gateway.UpdateFor(ctx, tx, id, target)
+			if existing != "" || err != nil {
 				return existing, err
 			}
 			return a.Gateway.SendTx(ctx, tx, id, "agent.update", map[string]string{"version": target}, gateway.SendOpts{Redeliver: true, TimeoutS: 300, Until: tx.Now().Add(15 * time.Minute)})
