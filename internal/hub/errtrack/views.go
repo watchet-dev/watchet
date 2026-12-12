@@ -258,8 +258,8 @@ func pausedState() error {
 }
 
 type dashboardSummary struct {
-	Unresolved int64          `json:"unresolved"`
-	New        int64          `json:"new_24h"`
+	Unresolved int64            `json:"unresolved"`
+	New        int64            `json:"new_24h"`
 	Latest     []dashboardIssue `json:"latest"`
 }
 
