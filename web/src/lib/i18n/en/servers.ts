@@ -39,6 +39,11 @@ export default {
 	'servers.status.offline': 'Offline',
 	'servers.status.pending': 'Waiting for the agent',
 	'servers.outdated': 'Outdated',
+	'servers.update.badge': 'Update available',
+	'servers.update.button': 'Update agent',
+	'servers.update.title': 'Update the agent on {name}',
+	'servers.update.text':
+		'The agent runs {agent}, the hub has a newer build. Run this command as root on the server: it installs the new agent and restarts it, the enrollment and the Docker and backup setup stay.',
 	'servers.waiting_agent': 'Waiting for the agent to connect',
 	'servers.waiting_sample': 'Waiting for the first sample',
 	'servers.offline_since': 'Offline, last data {time}',

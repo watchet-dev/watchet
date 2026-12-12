@@ -23,6 +23,8 @@ type Server struct {
 	LastSeenMS      *int64          `json:"last_seen_ms"`
 	AgentVersion    string          `json:"agent_version"`
 	Outdated        bool            `json:"outdated"`
+	UpdateAvailable bool            `json:"update_available"`
+	UpdateCmd       string          `json:"update_cmd"`
 	HostInfo        json.RawMessage `json:"host_info"`
 	Capabilities    []string        `json:"capabilities"`
 	TokenPrefix     string          `json:"token_prefix"`

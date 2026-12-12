@@ -13,6 +13,7 @@
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { ago, bytes, duration } from './format.js';
+	import UpdateAgent from './UpdateAgent.svelte';
 
 	type Props = {
 		slug: string;
@@ -65,6 +66,8 @@
 				{/if}
 				{#if server.outdated}<StatusBadge tone="info" dot={false}>
 						{t('servers.outdated')}
+					</StatusBadge>{:else if server.update_available}<StatusBadge tone="info" dot={false}>
+						{t('servers.update.badge')}
 					</StatusBadge>{/if}
 			</h1>
 		</div>
@@ -80,6 +83,7 @@
 	</div>
 	{#if canWrite}
 		<div class="flex shrink-0 items-center gap-2">
+			{#if server.update_cmd}<UpdateAgent {server} />{/if}
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger>
 					{#snippet child({ props })}

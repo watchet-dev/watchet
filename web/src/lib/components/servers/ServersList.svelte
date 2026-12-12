@@ -144,7 +144,7 @@
 		</div>
 		<Card.Root class="gap-0 py-0">
 			<div
-				class="grid {rowGrid} border-l-2 border-l-transparent px-4 py-2.5 text-[0.8125rem] text-text-tertiary"
+				class="grid {rowGrid} border-l-2 border-l-transparent px-4 py-2.5 text-[0.8125rem] whitespace-nowrap text-text-tertiary"
 			>
 				<span></span><span>{t('servers.col.server')}</span><span>{t('servers.col.cpu')}</span>
 				<span>{t('servers.col.memory')}</span><span>{t('servers.col.disk')}</span>

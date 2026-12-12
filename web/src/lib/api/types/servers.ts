@@ -27,6 +27,8 @@ export type Server = {
 	last_seen_ms: number | null;
 	agent_version: string;
 	outdated: boolean;
+	update_available: boolean;
+	update_cmd: string;
 	host_info: HostInfo | null;
 	capabilities: string[];
 	token_prefix: string;
