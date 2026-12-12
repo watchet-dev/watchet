@@ -74,8 +74,10 @@ func removeAgent(root string, run func(...string) error, lookupUser func(string)
 	} else if !errors.As(err, new(user.UnknownGroupError)) {
 		return err
 	}
-	if err := os.Remove(filepath.Join(root, "usr/local/bin", name)); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+	for _, suffix := range []string{".previous", ".next", ""} {
+		if err := os.Remove(filepath.Join(root, "usr/local/bin", name+suffix)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
 	}
 	return nil
 }

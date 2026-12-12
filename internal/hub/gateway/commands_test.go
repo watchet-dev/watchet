@@ -326,3 +326,36 @@ func TestS1_CMD_9_MaintenancePrune(t *testing.T) {
 		t.Fatalf("prune: %v", got)
 	}
 }
+
+func TestS7_API_2_UpdateProgress(t *testing.T) {
+	events := make(chan gateway.ProgressEvent, 3)
+	h, f, token := hub(t, func(g *gateway.Gateway) error {
+		return g.OnProgress("agent.update", func(e gateway.ProgressEvent) { events <- e })
+	})
+	a := live(t, h, token.Token)
+	id, err := f.a.Gateway.Send(t.Context(), token.ServerID, "agent.update", map[string]string{"version": "2.0.0"}, gateway.SendOpts{Redeliver: true, Until: h.Clock().Now().Add(time.Hour)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if checkedCommand(t, a, "agent.update").ID != id {
+		t.Fatal("command ID changed")
+	}
+	send(t, a, h, "command_ack", &id, "{}")
+	for _, phase := range []string{"downloading", "verifying", "restarting"} {
+		data := `{"phase":"` + phase + `"}`
+		send(t, a, h, "command_progress", &id, data)
+		select {
+		case <-events:
+		case <-time.After(time.Second):
+			t.Fatal("missing progress")
+		}
+		if row := command(t, h, id); row["state"] != "acked" || row["result"] != data {
+			t.Fatal(row)
+		}
+	}
+	reply := send(t, a, h, "command_result", &id, `{"name":"agent.update","ok":true,"started_at":1,"finished_at":2,"result":{"version":"2.0.0"},"error":null}`)
+	expectAck(t, a, reply)
+	if row := command(t, h, id); row["state"] != "done" {
+		t.Fatal(row)
+	}
+}

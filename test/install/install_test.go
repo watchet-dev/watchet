@@ -162,6 +162,25 @@ trap 'rm -rf "$dir"' EXIT
 	connected()
 	c.sh("test ! -e /usr/local/lib/watchet-agent/restic; test ! -e /etc/systemd/system/watchet-agent.service.d/backup.conf")
 	c.sh("systemctl is-active --quiet watchet-agent; [ \"$(systemctl show --value -p User watchet-agent)\" = watchet-agent ]; ! runuser -u watchet-agent -- test -w /etc/watchet-agent")
+	t.Run("S7_A1_RollbackAfterTimeout", func(t *testing.T) {
+		// Simulate the state immediately after a swap, without publishing a release.
+		c.sh(`systemctl stop watchet-agent
+mkdir -p /run/systemd/system/watchet-agent.service.d
+cat >/run/systemd/system/watchet-agent.service.d/test.conf <<'EOF'
+[Service]
+TimeoutStartSec=5
+ExecStartPre=+/bin/sh -ec 'if test -f /run/simulate-update; then rm /run/simulate-update; cp /usr/local/bin/watchet-agent /usr/local/bin/watchet-agent.previous; fi'
+EOF
+touch /run/simulate-update
+systemctl daemon-reload
+if systemctl start watchet-agent; then exit 1; fi
+test -e /usr/local/bin/watchet-agent.previous
+rm /run/systemd/system/watchet-agent.service.d/test.conf
+systemctl daemon-reload
+systemctl restart watchet-agent
+test ! -e /usr/local/bin/watchet-agent.previous`)
+		connected()
+	})
 	before := c.sh("systemctl show --value -p InvocationID watchet-agent")
 	generation := tokenGeneration(t, h.Dir, issue.Server.ID)
 	t.Log("upgrading without changing the token")

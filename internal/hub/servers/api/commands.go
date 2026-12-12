@@ -61,11 +61,11 @@ type commandBody struct {
 }
 
 func (b commandBody) Validate() httpx.FieldErrors {
-	if b.Name != agentInfo {
-		return httpx.FieldErrors{"name": {Code: "not_allowed", Message: "only agent.info is allowed"}}
+	if b.Name != agentInfo && b.Name != "agent.update" {
+		return httpx.FieldErrors{"name": {Code: "not_allowed", Message: "only agent.info and agent.update are allowed"}}
 	}
 	if len(b.Args) != 0 {
-		return httpx.FieldErrors{"args": {Code: "not_allowed", Message: "agent.info takes no arguments"}}
+		return httpx.FieldErrors{"args": {Code: "not_allowed", Message: "command takes no arguments"}}
 	}
 	return nil
 }
@@ -81,16 +81,21 @@ func (a *Routes) runCommand(w http.ResponseWriter, r *http.Request) error {
 	if ok, wait := a.commandLimit.Allow(user.ID); !ok {
 		return auth.RateLimited{RetryAfter: wait}
 	}
-	if _, err := httpx.Decode[commandBody](r); err != nil {
+	body, err := httpx.Decode[commandBody](r)
+	if err != nil {
 		return err
 	}
 
-	commandID, err := a.CallInfo(ctx, id, func(ctx context.Context, tx *db.Tx) error {
+	check := func(ctx context.Context, tx *db.Tx) error {
 		if err := a.Access.Require(ctx, tx, command, ws.ID); err != nil {
 			return err
 		}
 		return a.requireServer(ctx, tx, ws.ID, id)
-	})
+	}
+	var commandID string
+	if body.Name == agentInfo {
+		commandID, err = a.CallInfo(ctx, id, check)
+	}
 	if err != nil {
 		if commandID != "" && errors.Is(err, context.DeadlineExceeded) {
 			return &httpx.Error{
@@ -103,7 +108,18 @@ func (a *Routes) runCommand(w http.ResponseWriter, r *http.Request) error {
 
 	var item servers.Command
 	if err := a.DB.Write(ctx, func(tx *db.Tx) error {
-		var err error
+		if body.Name == "agent.update" {
+			if err := check(ctx, tx); err != nil {
+				return err
+			}
+			if a.ReleaseVersion == "" {
+				return &httpx.Error{Status: http.StatusConflict, Code: "update_disabled", Message: "remote agent updates are disabled"}
+			}
+			commandID, err = a.Update(ctx, tx, id)
+			if err != nil {
+				return err
+			}
+		}
 		item, err = a.Commands.GetCommand(ctx, tx, ws.ID, id, commandID)
 		if err != nil {
 			return err

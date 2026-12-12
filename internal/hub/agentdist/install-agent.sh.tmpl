@@ -124,6 +124,11 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
+Environment=WATCHET_SYSTEMD_UPDATE=1
+ExecStartPre=+/bin/sh -ec 'if test -f /usr/local/bin/watchet-agent.previous; then mv -f /usr/local/bin/watchet-agent.previous /usr/local/bin/watchet-agent; fi; rm -f /var/lib/watchet-agent/update-ready'
+ExecStartPre=-+/usr/local/bin/watchet-agent apply-update
+ExecStartPost=+/bin/sh -ec 'if test -f /usr/local/bin/watchet-agent.previous; then until test -f /var/lib/watchet-agent/update-ready; do sleep 1; done; rm /usr/local/bin/watchet-agent.previous; fi'
+TimeoutStartSec=60
 ExecStart=/usr/local/bin/watchet-agent run
 EnvironmentFile=/etc/watchet-agent/agent.env
 User=watchet-agent

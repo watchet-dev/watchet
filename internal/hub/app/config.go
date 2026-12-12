@@ -40,6 +40,8 @@ type Config struct {
 	ChecksConcurrency                    int
 	GOMEMLIMIT, GOGC                     string
 	Source                               map[string]string
+	// TestAgentRelease is supplied by in-process tests only. LoadConfig never sets it.
+	TestAgentRelease string
 	// NetDial replaces the netcheck dialer; tests set it, LoadConfig never does.
 	NetDial func(ctx context.Context, network, address string) (net.Conn, error)
 }

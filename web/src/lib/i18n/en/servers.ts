@@ -132,6 +132,12 @@ export default {
 	'servers.tab.disks': 'Disks',
 	'servers.tab.incidents': 'Incidents',
 	'servers.tab.thresholds': 'Thresholds',
+	'servers.commands.update': 'Update agent',
+	'servers.commands.confirm_update': 'Update to {v}? The agent will restart.',
+	'servers.commands.available': 'Update available to {v}',
+	'servers.commands.state.downloading': 'Downloading',
+	'servers.commands.state.verifying': 'Verifying checksum',
+	'servers.commands.state.restarting': 'Restarting',
 	'servers.tab.commands': 'Commands',
 	'servers.commands.run_info': 'Request agent info',
 	'servers.commands.run_info_help':

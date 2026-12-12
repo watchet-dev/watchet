@@ -1,7 +1,5 @@
 <script lang="ts">
-	// Commands sent to this server's agent (docs/agent.md): newest-first history with each result,
-	// and for a developer the one allowed command, `agent.info`. The run waits up to 30 s for the
-	// agent; 503 means the agent is offline, 504 that the result did not arrive in time.
+	import { updateState } from './update.js';
 	import Pager from '#lib/components/common/Pager.svelte';
 	import { api, ws, type Page } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
@@ -18,25 +16,32 @@
 	import { formatStamp } from '#lib/utils/time.js';
 	import { ago } from './format.js';
 
-	type Props = { slug: string; id: string; canWrite: boolean };
-	let { slug, id, canWrite }: Props = $props();
+	type Props = { current: string; release: string; slug: string; id: string; canWrite: boolean };
+	let { current, release, slug, id, canWrite }: Props = $props();
 
 	const path = $derived(ws(slug, `/servers/${encodeURIComponent(id)}/commands`));
 	const res = poll(
 		(signal) => api.get<Page<Command>>(path, { query: { limit: 200 }, signal }),
-		30_000
+		3_000
 	);
 	$effect(() => res.start());
 
 	let busy = $state(false);
 	let failure = $state<string | null>(null);
 
-	async function handleRun() {
+	const latest = $derived(res.data?.items.find((c) => c.name === 'agent.update'));
+	const update = $derived(updateState(current, release, canWrite, latest?.state, latest?.result));
+	async function handleRun(name: string) {
+		if (
+			name === 'agent.update' &&
+			!window.confirm(t('servers.commands.confirm_update', { v: release }))
+		)
+			return;
 		if (busy) return;
 		busy = true;
 		failure = null;
 		try {
-			await api.post<Command>(path, { name: 'agent.info', args: {} });
+			await api.post<Command>(path, { name, args: {} });
 		} catch (err) {
 			failure = errorMessage(err, 'servers');
 		} finally {
@@ -51,9 +56,24 @@
 </script>
 
 <div class="flex flex-col gap-4">
+	{#if update.available || latest}
+		<div class="flex flex-wrap items-center gap-3">
+			{#if current}<span>{t('servers.meta.agent', { v: current })}</span>{/if}
+			{#if update.available}<span>{t('servers.commands.available', { v: release })}</span>{/if}
+			{#if update.action}<Button loading={busy} onclick={() => handleRun('agent.update')}>
+					{t('servers.commands.update')}
+				</Button>{/if}
+			{#if update.phase && latest}<StatusBadge tone={tone(latest.state)}>
+					{t(`servers.commands.state.${update.phase}`)}
+				</StatusBadge>{/if}
+			{#if latest?.error}<Callout tone="danger">{latest.error}</Callout>{/if}
+		</div>
+	{/if}
 	{#if canWrite}
 		<div class="flex items-center gap-3">
-			<Button loading={busy} onclick={handleRun}>{t('servers.commands.run_info')}</Button>
+			<Button loading={busy} onclick={() => handleRun('agent.info')}>
+				{t('servers.commands.run_info')}
+			</Button>
 			<span class="text-[0.8125rem] text-text-tertiary">{t('servers.commands.run_info_help')}</span>
 		</div>
 	{/if}

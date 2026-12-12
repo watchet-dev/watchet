@@ -2,12 +2,16 @@ package app
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"io"
 	"math"
 	"net/http"
 	"sync"
 	"time"
+
+	"github.com/watchet-dev/watchet/internal/agent/release"
+	"github.com/watchet-dev/watchet/internal/version"
 
 	"github.com/watchet-dev/watchet/internal/hub/access"
 	"github.com/watchet-dev/watchet/internal/hub/account"
@@ -49,13 +53,31 @@ type serversModule struct{ service *servers.Service }
 
 func (*serversModule) Name() string { return "servers" }
 
+// Enable only after the public repository publishes agents before each tagged hub deploy.
+const remoteUpdates = false
+
 func (m *serversModule) Register(a *App, r *httpx.Router) error {
+	target := a.Config.TestAgentRelease
+	if remoteUpdates {
+		target = version.Version
+	}
+	if !release.Stable(target) {
+		target = ""
+	}
 	m.service = a.Servers
 	if err := m.service.Register(a.Maintenance); err != nil {
 		return err
 	}
 	routes := serversapi.Routes{
-		DB: a.DB, Access: a.Access, Servers: m.service, Clock: a.Clock, Origins: a.origins, Commands: a.Gateway,
+		DB: a.DB, Access: a.Access, Servers: m.service, Clock: a.Clock, Origins: a.origins, Commands: a.Gateway, ReleaseVersion: target,
+		Update: func(ctx context.Context, tx *db.Tx, id string) (string, error) {
+			var existing string
+			err := tx.QueryRowContext(ctx, `SELECT id FROM agent_commands WHERE server_id=? AND name='agent.update' AND json_extract(args,'$.version')=? AND state IN ('pending','sent','acked','done') ORDER BY created DESC LIMIT 1`, id, target).Scan(&existing)
+			if !errors.Is(err, sql.ErrNoRows) {
+				return existing, err
+			}
+			return a.Gateway.SendTx(ctx, tx, id, "agent.update", map[string]string{"version": target}, gateway.SendOpts{Redeliver: true, TimeoutS: 300, Until: tx.Now().Add(15 * time.Minute)})
+		},
 		CallInfo: func(ctx context.Context, id string, check func(context.Context, *db.Tx) error) (string, error) {
 			result, err := a.Gateway.Call(ctx, id, gateway.AgentInfo, struct{}{}, gateway.SendOpts{TimeoutS: 30, Check: check})
 			if errors.Is(err, gateway.ErrAgentOffline) {

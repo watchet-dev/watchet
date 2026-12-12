@@ -3,6 +3,8 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -13,6 +15,8 @@ import (
 	"runtime/debug"
 	"syscall"
 	"time"
+
+	"github.com/watchet-dev/watchet/internal/agent/update"
 
 	"github.com/watchet-dev/watchet/internal/agent/backup"
 	agentcmd "github.com/watchet-dev/watchet/internal/agent/cmd"
@@ -50,6 +54,13 @@ func tune(setLimit func(int64), setGC func(int)) {
 func execute(ctx context.Context, args []string, out, errOut io.Writer) int {
 	if len(args) > 0 {
 		switch args[0] {
+		case "apply-update":
+			u := update.New(config.DefaultDataDir, version.Version)
+			if err := u.Apply(ctx); err != nil {
+				fmt.Fprintln(errOut, err)
+				return 1
+			}
+			return 0
 		case "version":
 			if len(args) == 1 {
 				fmt.Fprintln(out, "watchet-agent "+version.String())
@@ -78,6 +89,33 @@ func execute(ctx context.Context, args []string, out, errOut io.Writer) int {
 				return 1
 			}
 			registry := &agentcmd.Registry{}
+			u := update.New(cfg.DataDir, version.Version)
+			if err := registry.Register("agent.update", agentcmd.Spec{Recovery: agentcmd.Rerun, Queue: "update", Run: func(ctx context.Context, args json.RawMessage, progress func(any)) (any, error) {
+				target := update.Target(args)
+				if agentcmd.Recovered(ctx) {
+					if err := u.Confirm(ctx, target, client.WaitOnline); err != nil {
+						return nil, err
+					}
+					return map[string]string{"version": target}, nil
+				}
+				if u.Origin == "" {
+					return nil, errors.New("agent release repository is not configured")
+				}
+				if os.Getenv("WATCHET_SYSTEMD_UPDATE") != "1" || cfg.DataDir != config.DefaultDataDir {
+					return nil, errors.New("reinstall the systemd agent to enable updates")
+				}
+				if err := u.Stage(ctx, args, progress); err != nil {
+					return nil, err
+				}
+				progress(map[string]string{"phase": "restarting"})
+				// Leave the journal entry unfinished for recovery after Restart=always.
+				_ = client.Clock.Sleep(ctx, 250*time.Millisecond)
+				os.Exit(0)
+				return nil, nil
+			}}); err != nil {
+				fmt.Fprintln(errOut, err)
+				return 1
+			}
 			if err := registerBackup(client, registry); err != nil {
 				fmt.Fprintln(errOut, redact.String(err.Error()))
 				return 1

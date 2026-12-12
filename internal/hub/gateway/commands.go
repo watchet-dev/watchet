@@ -93,7 +93,7 @@ func (g *Gateway) OnProgress(name string, h func(ProgressEvent)) error {
 	return nil
 }
 
-func validCommand(name string) bool { return commandName.MatchString(name) && name != "agent.update" }
+func validCommand(name string) bool { return commandName.MatchString(name) }
 
 func (g *Gateway) Send(ctx context.Context, serverID, name string, args any, opt SendOpts) (string, error) {
 	c, err := g.newCommand(name, args, opt)
@@ -171,6 +171,9 @@ func (g *Gateway) newCommand(name string, args any, opt SendOpts) (commandRow, e
 		until = &stamp
 	}
 	raw, err := json.Marshal(args)
+	if name == "agent.update" && (!opt.Redeliver || opt.Until.IsZero()) {
+		return commandRow{}, ErrInvalidCommand
+	}
 	if err != nil || len(raw) > maxCommandData || !proto.IsObject(raw) {
 		return commandRow{}, fmt.Errorf("%w: arguments", ErrInvalidCommand)
 	}
@@ -321,6 +324,15 @@ func (s *session) commandProgress(ctx context.Context, m proto.Envelope) error {
 			return err
 		}
 		event = ProgressEvent{ID: c.ID, ServerID: s.peer.ServerID, Name: c.Name, Data: m.Data, At: tx.Now()}
+		if c.Name == "agent.update" && (c.State == "sent" || c.State == "acked") {
+			var phase struct {
+				Phase string `json:"phase"`
+			}
+			if json.Unmarshal(m.Data, &phase) == nil && (phase.Phase == "downloading" || phase.Phase == "verifying" || phase.Phase == "restarting") {
+				_, err = tx.ExecContext(ctx, "UPDATE agent_commands SET result=?,last_progress_ms=? WHERE id=?", `{"phase":"`+phase.Phase+`"}`, event.At.UnixMilli(), c.ID)
+				return err
+			}
+		}
 		return recordProgress(ctx, tx, s.peer, c.ID, event.At.UnixMilli())
 	})
 	if err != nil {

@@ -17,3 +17,7 @@ func (h *Hub) WireAgent(t *testing.T, token string, opts ...gatewaytest.Option) 
 	}
 	return gatewaytest.New(t, h.server.Client(), h.URL(), token, opts...)
 }
+
+func WithAgentRelease(version string) Option {
+	return func(h *Hub) { h.agentRelease = version }
+}

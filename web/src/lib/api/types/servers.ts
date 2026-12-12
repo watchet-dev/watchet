@@ -26,6 +26,7 @@ export type Server = {
 	connected_ms: number | null;
 	last_seen_ms: number | null;
 	agent_version: string;
+	release_version?: string;
 	outdated: boolean;
 	update_available: boolean;
 	update_cmd: string;
