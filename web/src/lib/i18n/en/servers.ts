@@ -152,6 +152,8 @@ export default {
 	'servers.metric.memory': 'Memory',
 	'servers.metric.disk': 'Disk',
 	'servers.metric.load': 'Load',
+	'servers.metric.load_info':
+		'Load average: how many processes are running or waiting for the CPU or the disk, averaged over 1, 5 and 15 minutes. CPU shows how busy the cores are; load also counts the work waiting in line. Load above the number of cores means work is queuing.',
 	'servers.metric.network': 'Network',
 	'servers.metric.diskio': 'Disk I/O',
 	'servers.chart.no_data': 'No data for this period',

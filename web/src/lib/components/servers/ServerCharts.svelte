@@ -104,7 +104,11 @@
 				]}
 			/>
 		</ChartPanel>
-		<ChartPanel title={t('servers.metric.load')} value={num(sample?.load[0], 2)}>
+		<ChartPanel
+			title={t('servers.metric.load')}
+			info={t('servers.metric.load_info')}
+			value={num(sample?.load[0], 2)}
+		>
 			<TimeChart
 				{ts}
 				fmt={load}

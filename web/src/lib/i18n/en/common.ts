@@ -8,6 +8,7 @@ export default {
 	'common.pager.next': 'Next page',
 	'common.ack_failed': 'Could not acknowledge the incident',
 	'common.close': 'Close',
+	'common.info': 'More info',
 	'common.delete': 'Delete',
 	'common.edit': 'Edit',
 	'common.retry': 'Retry',

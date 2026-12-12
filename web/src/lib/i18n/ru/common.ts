@@ -7,6 +7,7 @@ export default {
 	'common.pager.next': 'Следующая страница',
 	'common.ack_failed': 'Не удалось принять инцидент',
 	'common.close': 'Закрыть',
+	'common.info': 'Подробнее',
 	'common.delete': 'Удалить',
 	'common.edit': 'Изменить',
 	'common.retry': 'Повторить',

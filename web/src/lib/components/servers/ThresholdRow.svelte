@@ -4,6 +4,7 @@
 	import { api, ws } from '#lib/api/http.js';
 	import type { AlertRule, ServerAlertKind } from '#lib/api/types/servers.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import InfoTip from '#lib/components/common/InfoTip.svelte';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
 	import StatusBadge from '#lib/components/common/StatusBadge.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -72,6 +73,7 @@
 	<div class="min-w-0">
 		<div class="flex items-center gap-2">
 			<span class="text-[0.8125rem] font-semibold">{t(`servers.kind.${kind}`)}</span>
+			{#if kind === 'load'}<InfoTip text={t('servers.metric.load_info')} />{/if}
 			{#if eff.override}<StatusBadge tone="info" dot={false}>
 					{t('servers.thr.custom')}
 				</StatusBadge>{/if}

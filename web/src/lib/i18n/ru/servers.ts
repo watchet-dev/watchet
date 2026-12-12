@@ -157,6 +157,8 @@ export default {
 	'servers.metric.memory': 'Память',
 	'servers.metric.disk': 'Диск',
 	'servers.metric.load': 'Load',
+	'servers.metric.load_info':
+		'Load average: сколько процессов выполняется или ждёт процессора или диска, в среднем за 1, 5 и 15 минут. CPU показывает, насколько заняты ядра, а load учитывает и работу, которая ждёт в очереди. Load выше числа ядер значит, что работа копится.',
 	'servers.metric.network': 'Сеть',
 	'servers.metric.diskio': 'Диск, ввод-вывод',
 	'servers.chart.no_data': 'Нет данных за этот период',
