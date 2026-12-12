@@ -214,7 +214,7 @@ export default {
 	'servers.thr.title': 'Пороги',
 	'servers.thr.text':
 		'Изменения касаются только этого сервера, остальные следуют правилам пространства. Не в сети после {s} с без данных.',
-	'servers.thr.custom': 'Свой',
+	'servers.thr.custom': 'Своё',
 	'servers.thr.on': 'Вкл.',
 	'servers.thr.threshold': 'Порог',
 	'servers.thr.duration': 'Длительность, секунды',
