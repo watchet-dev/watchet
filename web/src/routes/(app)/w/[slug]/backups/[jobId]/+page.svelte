@@ -1,5 +1,4 @@
 <script lang="ts">
-	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import Play from '@lucide/svelte/icons/play';
 	import { page } from '$app/state';
@@ -58,17 +57,9 @@
 	);
 </script>
 
-{#snippet back()}
-	<a
-		href={ws(slug, '/backups')}
-		class="inline-flex items-center gap-1 text-[0.8125rem] text-text-tertiary hover:text-text-primary"
-	>
-		<ArrowLeft class="size-3.5" />{t('nav.backups')}
-	</a>
-{/snippet}
 
 {#if res.error && !job}
-	<PageHeader title={t('nav.backups')} {back} />
+	<PageHeader title={t('nav.backups')} backHref={ws(slug, '/backups')} />
 	<ErrorState scope="backups" error={res.error} onretry={res.refresh} />
 {:else if !job}
 	<Skeleton rows={3} />
@@ -80,7 +71,7 @@
 				server: job.server_name,
 				type: t(`backups.type.${job.source.type}`)
 			})}
-		{back}
+		backHref={ws(slug, '/backups')}
 	>
 		{#snippet actions()}
 			{#if canWrite}

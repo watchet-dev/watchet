@@ -1,4 +1,5 @@
 <script lang="ts">
+	import BackLink from '#lib/components/common/BackLink.svelte';
 	import { formatStamp } from '#lib/utils/time.js';
 	// /w/[slug]/sites/[id] (docs/spec/stage-2-sites.md, UI "/sites/[id]"). The site and its last
 	// checks poll every 5 s; uptime, latency and incidents poll in their own cards.
@@ -105,7 +106,8 @@
 	<header class="mb-6 flex items-start gap-4">
 		<div class="min-w-0 flex-1">
 			<div class="flex items-center gap-3">
-				<h1 class="truncate text-2xl leading-8 font-semibold tracking-[-0.02em]">{site.name}</h1>
+				<BackLink href={ws(slug, '/sites')} />
+				<h1 class="-ml-1 truncate text-2xl leading-8 font-semibold tracking-[-0.02em]">{site.name}</h1>
 				<span title={formatStamp(site.status_since_ms)}>
 					<StatusBadge tone={siteTone[site.status]}>
 						{t(

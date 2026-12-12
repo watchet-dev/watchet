@@ -1,6 +1,6 @@
 <script lang="ts">
+	import BackLink from '#lib/components/common/BackLink.svelte';
 	import { formatStamp } from '#lib/utils/time.js';
-	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import KeyRound from '@lucide/svelte/icons/key-round';
 	import Trash from '@lucide/svelte/icons/trash-2';
@@ -46,13 +46,11 @@
 	);
 </script>
 
-<nav class="mb-2 flex items-center gap-1.5 text-[0.8125rem] text-text-tertiary">
-	<a href={ws(slug, '/servers')} class="hover:text-text-primary">{t('servers.title')}</a>
-	<ChevronRight class="size-3.5" /><span class="text-text-secondary">{server.name}</span>
-</nav>
 <header class="flex items-start justify-between gap-4">
 	<div class="min-w-0">
-		<h1 class="flex items-center gap-3 text-2xl font-semibold">
+		<div class="flex items-center gap-2">
+			<BackLink href={ws(slug, '/servers')} />
+			<h1 class="flex min-w-0 items-center gap-3 text-2xl font-semibold">
 			<StatusDot {tone} pulse={tone === 'danger'} />
 			<span class="truncate">{server.name}</span>
 			{#if tone === 'warning'}
@@ -64,6 +62,7 @@
 					{t('servers.outdated')}
 				</StatusBadge>{/if}
 		</h1>
+		</div>
 		<p class="mt-1 text-[0.8125rem] text-text-secondary">
 			{#if h?.hostname}<span class="font-mono">{h.hostname}</span> ·{/if}
 			{meta.join(' · ')}
