@@ -1,7 +1,11 @@
 GO ?= go
 GOLANGCI_LINT ?= golangci-lint
 SHELLCHECK ?= shellcheck
-VERSION ?= dev
+# The release version: the nearest v* tag without the "v", plus "-N-g<hash>" for commits after it; "dev"
+# without a tag. Releasing is `git tag vX.Y.Z && git push --tags`.
+ifndef VERSION
+VERSION := $(or $(shell git describe --tags --match 'v[0-9]*' 2>/dev/null | sed 's/^v//'),dev)
+endif
 COMMIT ?= $(shell git rev-parse --short HEAD)
 DATE ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 FUZZTIME ?= 30s
@@ -283,7 +287,7 @@ HUB_INSTANCE ?= prod
 ifeq ($(HUB_INSTANCE),dev)
 HUB_DATA = $(or $(WATCHET_DEV_DATA),./data-dev)
 HUB_ENV = WATCHET_IMAGE=watchet:dev WATCHET_PORT=$(DEV_PORT) WATCHET_DATA='$(HUB_DATA)' \
-	WATCHET_PUBLIC_URL='$(DEV_URL)' WATCHET_HEARTBEAT_URL= WATCHET_VERSION=dev WATCHET_COMMIT='$(COMMIT)' \
+	WATCHET_PUBLIC_URL='$(DEV_URL)' WATCHET_HEARTBEAT_URL= WATCHET_VERSION='$(VERSION)' WATCHET_COMMIT='$(COMMIT)' \
 	WATCHET_DATE="$$(git log -1 --format=%cI)"
 HUB_PROJECT = watchet-dev
 else
@@ -368,10 +372,10 @@ dev-cli-offline:
 # The image is built from `git archive` of origin/main, so the folder's branch and uncommitted changes never
 # reach prod.
 hub-prod-up:
-	git fetch origin main
+	git fetch --tags origin main
 	mkdir -p -m 0700 '$(HUB_DATA)'
 	git archive origin/main | docker build -t watchet:prod -f deploy/Dockerfile \
-		--build-arg VERSION=main --build-arg COMMIT="$$(git rev-parse --short origin/main)" \
+		--build-arg VERSION="$$(git describe --tags --match 'v[0-9]*' origin/main 2>/dev/null | sed 's/^v//' | grep . || echo main)" --build-arg COMMIT="$$(git rev-parse --short origin/main)" \
 		--build-arg DATE="$$(git log -1 --format=%cI origin/main)" -
 	$(COMPOSE) up -d --no-build --wait
 	@echo "prod hub (main at $$(git rev-parse --short origin/main)) is up: $(HUB_URL)"
