@@ -129,9 +129,7 @@ func TestS5_1_S5_9_BackupsProfile(t *testing.T) {
 	t.Cleanup(h.Stop)
 	admin := h.Client()
 	h.CreateAdmin(admin)
-	var w struct{ ID string }
-	h.Do(admin, "POST", hubtest.API+"/workspaces", map[string]string{"name": "Backup profile", "slug": "backup-profile"}).Want(t, 201, "").Decode(t, &w)
-	agentWorkspace(t, h, admin, "backup-profile", w.ID)
+	h.Do(admin, "POST", hubtest.API+"/workspaces", map[string]string{"name": "Backup profile", "slug": "backup-profile"}).Want(t, 201, "")
 	base := hubtest.API + "/w/backup-profile"
 	jobs, pid := prepareBackupProfile(t, h, admin, base, 4, 1024)
 	idleDeadline := time.Now().Add(10 * time.Minute)

@@ -217,7 +217,6 @@ func setupCombinedWorkspace(t *testing.T, h *hubtest.Hub, admin *http.Client, in
 	slug := "combined-" + strconv.Itoa(index)
 	var w struct{ ID string }
 	h.Do(admin, http.MethodPost, hubtest.API+"/workspaces", map[string]string{"name": slug, "slug": slug}).Want(t, 201, "").Decode(t, &w)
-	agentWorkspace(t, h, admin, slug, w.ID)
 	h.Do(admin, http.MethodPatch, hubtest.API+"/workspaces/"+w.ID+"/limits", map[string]bool{"allow_private_targets": true},
 		"X-Watchet-Confirm", h.Confirm(admin, hubtest.Password, "workspace.limits", w.ID)).Want(t, 200, "")
 	base := hubtest.API + "/w/" + slug

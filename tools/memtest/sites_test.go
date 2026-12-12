@@ -42,8 +42,6 @@ func TestS2_1_S2_2_SitesProfile(t *testing.T) {
 	h.Do(admin, "POST", hubtest.API+"/workspaces", map[string]string{"name": "Sites profile", "slug": "sites"}).
 		Want(t, 201, "").Decode(t, &ws)
 	base := hubtest.API + "/w/" + ws.Slug
-	h.Do(admin, "POST", base+"/members/self", map[string]string{"role": "developer"},
-		"X-Watchet-Confirm", h.Confirm(admin, hubtest.Password, "member.self", ws.ID)).Want(t, 200, "")
 	h.Do(admin, "PATCH", hubtest.API+"/workspaces/"+ws.ID+"/limits", map[string]bool{"allow_private_targets": true},
 		"X-Watchet-Confirm", h.Confirm(admin, hubtest.Password, "workspace.limits", ws.ID)).Want(t, 200, "")
 
