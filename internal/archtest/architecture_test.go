@@ -43,6 +43,26 @@ func TestS0_ARCH_10_AgentDependencies(t *testing.T) {
 	}
 }
 
+// mitFolders are the folders licensed under MIT; everything else in the module is AGPL-3.0.
+var mitFolders = []string{"cmd/agent", "internal/agent", "internal/proto", "internal/clock", "internal/redact", "internal/version"}
+
+func TestS0_ARCH_12_AgentStaysMIT(t *testing.T) {
+	t.Parallel()
+	cmd := exec.CommandContext(t.Context(), "go", "list", "-deps", "-f", "{{if .Module}}{{if .Module.Main}}{{.ImportPath}} {{.Module.Path}}{{end}}{{end}}", "./cmd/agent")
+	cmd.Dir = root
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("go list: %v\n%s", err, out)
+	}
+	for line := range strings.Lines(string(out)) {
+		pkg, module, _ := strings.Cut(strings.TrimSpace(line), " ")
+		rel := strings.TrimPrefix(strings.TrimPrefix(pkg, module), "/")
+		if !slices.ContainsFunc(mitFolders, func(dir string) bool { return rel == dir || strings.HasPrefix(rel, dir+"/") }) {
+			t.Errorf("cmd/agent links %s, which is outside the MIT folders", rel)
+		}
+	}
+}
+
 func TestS0_CI_2_Workflows(t *testing.T) {
 	t.Parallel()
 	files, err := filepath.Glob(root + "/.github/workflows/*.y*ml")
