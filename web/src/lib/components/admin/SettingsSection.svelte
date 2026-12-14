@@ -11,17 +11,27 @@
 	import { toast } from '#lib/components/common/toast.js';
 	import { errorMessage, fieldErrors, fieldMessage } from '#lib/utils/errors.js';
 	import SettingsField from './SettingsField.svelte';
-	import { diff, toDraft, type Draft, type FieldDef } from './settingsFields.js';
+	import { card } from '#lib/components/common/styles.js';
+	import { diff, groupFields, toDraft, type Draft, type FieldDef } from './settingsFields.js';
 
 	type Props = {
 		settings: HubSettings;
 		defs: FieldDef[];
 		/** Ask for the password before saving (URL fields). */
 		needsConfirm?: boolean;
+		/** `rows`: compact rows in cards, one card per field group; `stack`: full-width fields. */
+		layout?: 'stack' | 'rows';
 		onsaved: (s: HubSettings) => void;
 		children?: Snippet;
 	};
-	let { settings, defs, needsConfirm = false, onsaved, children }: Props = $props();
+	let {
+		settings,
+		defs,
+		needsConfirm = false,
+		layout = 'stack',
+		onsaved,
+		children
+	}: Props = $props();
 
 	const shown = $derived(defs.filter((f) => settings[f.key] !== undefined));
 	// The draft starts from the loaded row and is replaced by every row this section saves; a save
@@ -67,21 +77,37 @@
 </script>
 
 <form class="flex flex-col gap-4" onsubmit={handleSubmit} novalidate>
-	{#each shown as f (f.key)}
-		<SettingsField def={f} bind:value={draft[f.key]} error={errors[f.key]} {settings} />
-	{/each}
+	{#if layout === 'rows'}
+		{#each groupFields(shown) as g (g.defs[0].key)}
+			<div>
+				{#if g.group}
+					<h3 class="mb-2 text-[0.8125rem] font-medium text-text-secondary">
+						{t(`admin.set.g.${g.group}`)}
+					</h3>
+				{/if}
+				<div class="{card} divide-y divide-border-subtle">
+					{#each g.defs as f (f.key)}
+						<SettingsField row def={f} bind:value={draft[f.key]} error={errors[f.key]} {settings} />
+					{/each}
+				</div>
+			</div>
+		{/each}
+	{:else}
+		{#each shown as f (f.key)}
+			<SettingsField def={f} bind:value={draft[f.key]} error={errors[f.key]} {settings} />
+		{/each}
+	{/if}
 	{@render children?.()}
 	{#if message}<Callout tone="danger">{message}</Callout>{/if}
-	<div class="flex justify-end gap-2">
-		{#if changed}
+	<!-- The actions appear once something changed, so untouched sections stay quiet. -->
+	{#if changed || busy}
+		<div class="flex justify-end gap-2">
 			<Button variant="ghost" disabled={busy} onclick={() => (draft = toDraft(settings, defs))}>
 				{t('common.cancel')}
 			</Button>
-		{/if}
-		<Button type="submit" loading={busy} disabled={!changed}>
-			{t('common.save')}
-		</Button>
-	</div>
+			<Button type="submit" loading={busy}>{t('common.save')}</Button>
+		</div>
+	{/if}
 </form>
 
 {#if needsConfirm}

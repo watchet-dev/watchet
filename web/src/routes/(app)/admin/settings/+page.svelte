@@ -22,12 +22,18 @@
 	const settings = poll((signal) => api.get<HubSettings>('/settings', { signal }));
 	$effect(() => settings.start());
 
-	const sections: { id: string; defs: FieldDef[]; confirm?: boolean }[] = [
-		{ id: 'urls', defs: URL_FIELDS, confirm: true },
-		{ id: 'retention', defs: RETENTION_FIELDS },
-		{ id: 'thresholds', defs: THRESHOLD_FIELDS },
-		{ id: 'agents', defs: AGENT_FIELDS },
-		{ id: 'backup', defs: BACKUP_FIELDS }
+	// URLs are long and read as a form; the other sections are short values, shown as rows.
+	const sections: {
+		id: string;
+		defs: FieldDef[];
+		confirm?: boolean;
+		layout: 'stack' | 'rows';
+	}[] = [
+		{ id: 'urls', defs: URL_FIELDS, confirm: true, layout: 'stack' },
+		{ id: 'retention', defs: RETENTION_FIELDS, layout: 'rows' },
+		{ id: 'thresholds', defs: THRESHOLD_FIELDS, layout: 'rows' },
+		{ id: 'agents', defs: AGENT_FIELDS, layout: 'rows' },
+		{ id: 'backup', defs: BACKUP_FIELDS, layout: 'rows' }
 	];
 	const visible = $derived(
 		sections.filter((s) => s.defs.some((f) => settings.data?.[f.key] !== undefined))
@@ -65,7 +71,7 @@
 					{/each}
 				</ul>
 			</nav>
-			<div class="flex max-w-[40rem] min-w-0 flex-1 flex-col">
+			<div class="flex max-w-[44rem] min-w-0 flex-1 flex-col">
 				{#each visible as s, i (s.id)}
 					<section
 						id={s.id}
@@ -82,6 +88,7 @@
 							settings={data}
 							defs={s.defs}
 							needsConfirm={s.confirm}
+							layout={s.layout}
 							onsaved={handleSaved}
 						/>
 						{#if s.id === 'backup'}<BackupList />{/if}
