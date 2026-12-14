@@ -10,6 +10,14 @@ export default {
 	'shell.user_menu': 'Account menu',
 	'shell.account': 'Account',
 	'shell.sign_out': 'Sign out',
+	'shell.about': 'About Watchet',
+	'shell.about.copyright': '© 2026 The Watchet authors',
+	'shell.about.license':
+		'Watchet is free software: you may redistribute and modify it under the GNU Affero General Public License, version 3. The agent is licensed under the MIT license.',
+	'shell.about.warranty':
+		'It comes with absolutely no warranty, to the extent permitted by applicable law.',
+	'shell.about.license_link': 'License text',
+	'shell.about.source_link': 'Source code',
 	'shell.conn.ok': 'Hub online',
 	'shell.conn.retrying': 'Reconnecting to the hub…',
 	'shell.conn.offline': 'Hub unreachable',

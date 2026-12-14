@@ -16,6 +16,7 @@
 	import LangSwitch from './LangSwitch.svelte';
 	import UserMenu from './UserMenu.svelte';
 	import WorkspaceSwitcher from './WorkspaceSwitcher.svelte';
+	import { LICENSE_URL, SOURCE_URL } from './source.js';
 	import Wordmark from './Wordmark.svelte';
 
 	// `drawer`: rendered inside the mobile drawer, always expanded and without the collapse button.
@@ -34,10 +35,6 @@
 	);
 	// The secondary items (notifications, settings, admin) stand apart with a gap.
 	const SECONDARY = 80;
-	// AGPL-3.0 section 13: the hub offers its source to every user.
-	// A modified hub points these to its own source.
-	const SOURCE_URL = 'https://github.com/watchet-dev/watchet';
-	const LICENSE_URL = `${SOURCE_URL}/blob/main/LICENSE`;
 	const conn = $derived(
 		{
 			ok: { tone: 'ok', key: 'shell.conn.ok' },
