@@ -3,7 +3,6 @@
 	// polled every 30 s, live values every 15 s, CPU sparklines every 60 s (minute averages).
 	import Pager from '#lib/components/common/Pager.svelte';
 	import Plus from '@lucide/svelte/icons/plus';
-	import Search from '@lucide/svelte/icons/search';
 	import ServerIcon from '@lucide/svelte/icons/server';
 	import { all, api, ws } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
@@ -15,13 +14,21 @@
 	import PageHeader from '#lib/components/common/PageHeader.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
-	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
 	import AddServerDialog from './AddServerDialog.svelte';
-	import ServerRow, { rowGrid } from './ServerRow.svelte';
+	import ServerListHead from './ServerListHead.svelte';
+	import ServerRow from './ServerRow.svelte';
+	import ServersFilters from './ServersFilters.svelte';
 	import ServersSummary from './ServersSummary.svelte';
-	import { effectiveRules, limit, needsAttention, sortServers, summarize } from './metrics.js';
+	import {
+		effectiveRules,
+		limit,
+		matchServer,
+		needsAttention,
+		sortServers,
+		summarize,
+		type SparkWindow
+	} from './metrics.js';
 
 	type Props = { slug: string };
 	let { slug }: Props = $props();
@@ -34,10 +41,10 @@
 		const list = ids ? ids.split(',') : [];
 		const out: Sparklines = {};
 		for (let i = 0; i < list.length; i += 100) {
-			const ids = list.slice(i, i + 100).join(',');
+			const query = { ids: list.slice(i, i + 100).join(','), minutes };
 			Object.assign(
 				out,
-				await api.get<Sparklines>(ws(slug, '/servers/sparklines'), { query: { ids }, signal })
+				await api.get<Sparklines>(ws(slug, '/servers/sparklines'), { query, signal })
 			);
 		}
 		return out;
@@ -48,11 +55,13 @@
 	$effect(() => rules.start());
 	$effect(() => {
 		void ids;
+		void minutes;
 		return sparks.start();
 	});
 
 	let q = $state('');
 	let onlyAttention = $state(false);
+	let minutes = $state<SparkWindow>(60);
 	let adding = $state(false);
 	const canWrite = $derived(auth.can(slug, 'servers.manage'));
 	const liveMap = $derived(live.data?.servers ?? {});
@@ -62,14 +71,7 @@
 	const flagged = $derived(list.filter(attention).length);
 	const shown = $derived(
 		sortServers(
-			list.filter((s) => {
-				const needle = q.trim().toLowerCase();
-				const hit =
-					!needle ||
-					s.name.toLowerCase().includes(needle) ||
-					(s.host_info?.hostname ?? '').toLowerCase().includes(needle);
-				return hit && (!onlyAttention || attention(s));
-			}),
+			list.filter((s) => matchServer(s, q) && (!onlyAttention || attention(s))),
 			liveMap,
 			attention
 		)
@@ -108,53 +110,9 @@
 	{:else}
 		<ServersSummary s={summarize(list, liveMap)} diskLimit={limit(effOf(''), 'disk')} />
 		{#if live.error}<ErrorState error={live.error} onretry={live.refresh} />{/if}
-		<div class="flex items-center gap-3">
-			<div class="relative w-60">
-				<Search class="absolute top-2 left-2.5 size-4 text-text-muted" />
-				<Input
-					class="pl-8"
-					bind:value={q}
-					placeholder={t('servers.filter')}
-					aria-label={t('servers.filter')}
-				/>
-			</div>
-			<ToggleGroup.Root
-				type="single"
-				variant="outline"
-				size="sm"
-				bind:value={
-					() => (onlyAttention ? 'attention' : 'all'),
-					(v) => {
-						if (v) onlyAttention = v === 'attention';
-					}
-				}
-			>
-				<ToggleGroup.Item value="all">
-					{t('servers.seg.all')}<span class="text-text-tertiary tabular-nums">{list.length}</span>
-				</ToggleGroup.Item>
-				<ToggleGroup.Item value="attention">
-					{t('servers.seg.attention')}<span
-						class="tabular-nums {flagged ? 'text-warning' : 'text-text-tertiary'}"
-					>
-						{flagged}
-					</span>
-				</ToggleGroup.Item>
-			</ToggleGroup.Root>
-			<span class="ml-auto text-[0.8125rem] text-text-tertiary">{t('servers.sorted')}</span>
-		</div>
+		<ServersFilters bind:q bind:onlyAttention bind:minutes total={list.length} {flagged} />
 		<Card.Root class="gap-0 py-0">
-			<div
-				class="grid {rowGrid} border-l-2 border-l-transparent px-4 py-2.5 text-[0.8125rem] whitespace-nowrap text-text-tertiary"
-			>
-				<span></span><span>{t('servers.col.server')}</span><span>{t('servers.col.cpu')}</span>
-				<span>{t('servers.col.memory')}</span><span>{t('servers.col.disk')}</span>
-				<span class="text-right">{t('servers.col.load')}</span><span>
-					{t('servers.col.cpu_1h')}
-				</span>
-				<span class="text-right">{t('servers.col.up')}</span><span class="text-right">
-					{t('servers.col.agent')}
-				</span>
-			</div>
+			<ServerListHead {minutes} />
 			<Pager items={shown}>
 				{#snippet children(pageItems: typeof shown)}
 					{#each pageItems as s (s.id)}

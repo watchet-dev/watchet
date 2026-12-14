@@ -1,6 +1,8 @@
 <script lang="ts">
-	// Storage use against the budget, stored counts and events the hub dropped (by reason).
+	// Storage use against the budget, issues against the cap, stored counts and events the hub
+	// dropped (by reason).
 	import type { ProjectDetail } from '#lib/api/types/errors.js';
+	import Meter from '#lib/components/common/Meter.svelte';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { formatBytes } from '#lib/utils/bytes.js';
 	import { formatNumber } from '#lib/utils/format.js';
@@ -11,6 +13,8 @@
 
 	const budget = $derived(project.storage_budget_mb * 1024 * 1024);
 	const pct = $derived(Math.min(100, Math.round((project.stored_bytes / budget) * 100)));
+	// Past the cap new kinds of error go to the project's fallback issue (S4-ISS-3).
+	const issuePct = $derived(Math.round((project.usage.issues / project.max_issues) * 100));
 	const drops = $derived(
 		(['rate', 'size', 'invalid', 'flood', 'budget'] as const).map((k) => ({
 			k,
@@ -39,6 +43,14 @@
 			></div>
 		</div>
 	</div>
+	<Meter
+		label={t('errors.usage.issue_cap')}
+		value={issuePct}
+		detail={t('errors.usage.issue_cap_of', {
+			n: formatNumber(project.usage.issues),
+			max: formatNumber(project.max_issues)
+		})}
+	/>
 	<dl class="grid grid-cols-3 gap-3 text-sm">
 		{#each [['events', project.usage.events], ['issues', project.usage.issues], ['unresolved', project.usage.unresolved]] as const as [k, n] (k)}
 			<div>

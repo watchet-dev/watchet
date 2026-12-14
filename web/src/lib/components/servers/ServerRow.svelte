@@ -10,7 +10,8 @@
 	import type { LiveItem, Server, ServerAlertKind } from '#lib/api/types/servers.js';
 	import { isMuted } from '#lib/components/common/mute.js';
 	import { ws } from '#lib/api/http.js';
-	import { t } from '#lib/i18n/index.svelte.js';
+	import { t, tn } from '#lib/i18n/index.svelte.js';
+	import { Badge } from '#lib/components/ui/badge/index.js';
 	import Meter from '#lib/components/common/Meter.svelte';
 	import StatusBadge from '#lib/components/common/StatusBadge.svelte';
 	import StatusDot from '#lib/components/common/StatusDot.svelte';
@@ -58,6 +59,10 @@
 	const meta = $derived(
 		[server.host_info?.hostname, server.host_info?.os].filter(Boolean).join(' · ')
 	);
+	const offlineSince = $derived(live?.status_since_ms ?? server.status_since_ms);
+	const containers = $derived(
+		live?.containers ? tn('servers.row.containers', live.containers.running) : ''
+	);
 </script>
 
 <a
@@ -72,8 +77,17 @@
 					class="ml-1 inline size-3.5 text-text-muted"
 					aria-label={t('common.mute.muted')}
 				/>{/if}
+			{#each server.tags as tag (tag)}<Badge variant="outline" class="ml-1.5 align-text-bottom">
+					{tag}
+				</Badge>{/each}
 		</div>
-		{#if meta}<div class="truncate font-mono text-xs text-text-tertiary">{meta}</div>{/if}
+		{#if meta || containers}
+			<div class="truncate text-xs text-text-tertiary">
+				<span class="font-mono">{meta}</span>{#if meta && containers}
+					·
+				{/if}{containers}
+			</div>
+		{/if}
 		{#if status === 'offline' && since}
 			<div class="text-xs text-danger" title={formatStamp(since)}>
 				{t('servers.no_data_since', { time: clock(since) })}
@@ -98,7 +112,11 @@
 		</span>
 	{:else}
 		<span class="col-span-6 text-[0.8125rem] text-text-tertiary">
-			{#if status === 'offline'}
+			{#if status === 'offline' && offlineSince}
+				<span title={formatStamp(offlineSince)}>
+					{t('servers.offline_for', { d: duration((Date.now() - offlineSince) / 1000) })}
+				</span>
+			{:else if status === 'offline'}
 				{since ? t('servers.offline_since', { time: ago(since) }) : t('servers.status.offline')}
 			{:else if status === 'online'}
 				{t('servers.waiting_sample')}

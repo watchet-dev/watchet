@@ -15,8 +15,12 @@
 	import LimitsFields from './LimitsFields.svelte';
 	import { draftOfLimits, invalidLimits, limitsPatch, type LimitsDraft } from './limits.js';
 
-	type Props = { open: boolean; workspace: Workspace };
-	let { open = $bindable(), workspace }: Props = $props();
+	type Props = {
+		open: boolean;
+		workspace: Workspace;
+		onsaved?: (limits: WorkspaceLimits) => void;
+	};
+	let { open = $bindable(), workspace, onsaved }: Props = $props();
 
 	let current = $state<WorkspaceLimits | null>(null);
 	let draft = $state<LimitsDraft>({ limits: {}, allow_private_targets: false });
@@ -63,7 +67,7 @@
 			'workspace.limits',
 			workspace.id,
 			async (token) => {
-				await api.patch<WorkspaceLimits>(path, patch, { confirm: token });
+				onsaved?.(await api.patch<WorkspaceLimits>(path, patch, { confirm: token }));
 			},
 			'settings'
 		);

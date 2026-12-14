@@ -27,6 +27,7 @@
 	import SiteActions from '#lib/components/sites/SiteActions.svelte';
 	import SiteConfigCard from '#lib/components/sites/SiteConfigCard.svelte';
 	import SiteSheet from '#lib/components/sites/SiteSheet.svelte';
+	import SiteTags from '#lib/components/sites/SiteTags.svelte';
 	import SslChip from '#lib/components/sites/SslChip.svelte';
 	import TestResult from '#lib/components/sites/TestResult.svelte';
 	import UptimeCard from '#lib/components/sites/UptimeCard.svelte';
@@ -140,6 +141,7 @@
 				{#if isMuted(site.muted_until_ms)}
 					<span title={formatStamp(site.muted_until_ms)}>{t('common.mute.muted')}</span>
 				{/if}
+				<SiteTags tags={site.tags} />
 			</div>
 		</div>
 		{#if canWrite}

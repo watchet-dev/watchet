@@ -1,8 +1,25 @@
 // Audit log helpers (S0-AUD-1): action filter values, the request of a page, and a one-line view of `meta`.
 import { ws } from '#lib/api/http.js';
 
-/** Prefixes offered in the filter; the hub also accepts any exact action name. */
-export const ACTION_PREFIXES = ['member.', 'invite.', 'workspace.'];
+/**
+ * Prefixes of every action the hub writes to a workspace's log, offered in the filter; the hub also
+ * accepts any exact action name.
+ */
+export const ACTION_PREFIXES = [
+	'member.',
+	'invite.',
+	'workspace.',
+	'site.',
+	'ssl.',
+	'server.',
+	'error_project.',
+	'error_issue.',
+	'channel.',
+	'rule.',
+	'incident.',
+	'backup_job.',
+	'backup_repo.'
+];
 
 /** Prefixes of the hub-wide log: hub-level actions, and the workspace metadata it shows. */
 export const HUB_ACTION_PREFIXES = [

@@ -12,10 +12,10 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
+	import SelectInput from '#lib/components/common/SelectInput.svelte';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { errorMessage } from '#lib/utils/errors.js';
-	import { formatStamp } from '#lib/utils/time.js';
-	import { ago } from './format.js';
+	import CommandItem from './CommandItem.svelte';
 
 	type Props = { current: string; release: string; slug: string; id: string; canWrite: boolean };
 	let { current, release, slug, id, canWrite }: Props = $props();
@@ -26,6 +26,19 @@
 		(): number => pollEvery(latest?.state)
 	);
 	$effect(() => res.start());
+
+	const STATES = ['pending', 'sent', 'acked', 'done', 'failed', 'outcome_unknown'] as const;
+	let stateFilter = $state('');
+	// The update status above reads the unfiltered list; a state filter reads its own page.
+	const filtered = $derived.by(() => {
+		const s = stateFilter;
+		const p = path;
+		if (!s) return null;
+		const query = { limit: 200, state: s };
+		return poll((signal) => api.get<Page<Command>>(p, { query, signal }), 15_000);
+	});
+	$effect(() => filtered?.start());
+	const list = $derived(filtered ?? res);
 
 	let busy = $state(false);
 	let failure = $state<string | null>(null);
@@ -40,6 +53,7 @@
 			await api.post<Command>(path, { name: 'agent.update', args: {} });
 		} finally {
 			void res.refresh();
+			void filtered?.refresh();
 		}
 	}
 	async function handleRun(name: string) {
@@ -53,12 +67,12 @@
 		} finally {
 			busy = false;
 			void res.refresh();
+			void filtered?.refresh();
 		}
 	}
 
 	const tone = (s: Command['state']) =>
 		s === 'done' ? 'ok' : s === 'failed' || s === 'outcome_unknown' ? 'danger' : 'neutral';
-	const pretty = (v: unknown) => JSON.stringify(v, null, 2);
 </script>
 
 <div class="flex flex-col gap-4">
@@ -94,39 +108,33 @@
 		onconfirm={handleUpdate}
 	/>
 
-	{#if res.error && !res.data}
-		<ErrorState error={res.error} onretry={res.refresh} />
-	{:else if !res.data}
+	<SelectInput
+		class="w-48"
+		aria-label={t('servers.commands.filter')}
+		bind:value={stateFilter}
+		options={[
+			{ value: '', label: t('servers.commands.all_states') },
+			...STATES.map((s) => ({ value: s, label: t(`servers.commands.state.${s}`) }))
+		]}
+	/>
+	{#if list.error && !list.data}
+		<ErrorState error={list.error} onretry={list.refresh} />
+	{:else if !list.data}
 		<Skeleton class="h-40 rounded-xl" />
-	{:else if res.data.items.length === 0}
-		<Card.Root><EmptyState title={t('servers.commands.none')} /></Card.Root>
+	{:else if list.data.items.length === 0}
+		<Card.Root>
+			<EmptyState
+				title={t(stateFilter ? 'servers.commands.none_state' : 'servers.commands.none')}
+			/>
+		</Card.Root>
 	{:else}
 		<Card.Root class="gap-0 py-0">
-			<Pager items={res.data.items}>
-				{#snippet children(pageItems: NonNullable<typeof res.data>['items'])}
+			<Pager items={list.data.items}>
+				{#snippet children(pageItems: Command[])}
 					<ul class="divide-y divide-border-subtle">
-						{#each pageItems as c (c.id)}
-							<li class="px-5 py-3">
-								<details>
-									<summary class="flex cursor-pointer items-center gap-3">
-										<span class="font-mono text-[0.8125rem]">{c.name}</span>
-										<StatusBadge tone={tone(c.state)}>
-											{t(`servers.commands.state.${c.state}`)}
-										</StatusBadge>
-										<span class="ml-auto text-xs text-text-tertiary" title={formatStamp(c.created)}>
-											{ago(c.created)}
-										</span>
-									</summary>
-									{#if c.error}<p class="mt-2 text-[0.8125rem] text-danger">{c.error}</p>{/if}
-									{#if c.result != null}
-										<pre
-											class="mt-2 max-h-96 overflow-auto rounded-md bg-surface-raised p-3 font-mono text-xs">{pretty(
-												c.result
-											)}</pre>
-									{/if}
-								</details>
-							</li>
-						{/each}
+						{#each pageItems as c (c.id)}<li class="px-5 py-3">
+								<CommandItem command={c} />
+							</li>{/each}
 					</ul>
 				{/snippet}
 			</Pager>

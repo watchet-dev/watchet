@@ -1,6 +1,7 @@
 <script lang="ts">
 	// One incident of a workspace, or of the hub with `slug` null: source and kind, last reason, when
-	// it started and how long it lasted, and its ack state. A workspace row opens the incident's page
+	// it started (with its event count and last event when it repeated), how long it lasted, and its
+	// ack state. A workspace row opens the incident's page
 	// (the hub has none); the source links to its own page when the hub gave a same-origin SPA path.
 	import { goto } from '$app/navigation';
 	import { ws } from '#lib/api/http.js';
@@ -9,9 +10,9 @@
 	import StatusBadge from '#lib/components/common/StatusBadge.svelte';
 	import IssueTip from './IssueTip.svelte';
 	import * as Table from '#lib/components/ui/table/index.js';
-	import { t } from '#lib/i18n/index.svelte.js';
+	import { t, tn } from '#lib/i18n/index.svelte.js';
 	import { formatDurationShort } from '#lib/utils/format.js';
-	import { formatStamp } from '#lib/utils/time.js';
+	import { formatStamp, recentTime } from '#lib/utils/time.js';
 	import { kindLabel } from '../notifications/kinds.js';
 	import { sourceIcon } from '../overview/source.js';
 	import { severityTone } from '../overview/summary.js';
@@ -77,6 +78,11 @@
 	{/if}
 	<Table.Cell class="text-text-tertiary tabular-nums" title={formatStamp(x.started_ms)}>
 		{formatStamp(x.started_ms)}
+		{#if x.event_count > 1}
+			<div class="text-xs" title={formatStamp(x.last_seen_ms)}>
+				{tn('incidents.events_seen', x.event_count, { time: recentTime(x.last_seen_ms, now) })}
+			</div>
+		{/if}
 	</Table.Cell>
 	<Table.Cell class="text-right tabular-nums">
 		{x.point ? '—' : formatDurationShort((x.resolved_ms ?? now) - x.started_ms)}

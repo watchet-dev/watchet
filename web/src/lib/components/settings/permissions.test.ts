@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PERMISSIONS } from '#lib/api/types/core.js';
-import { PERMISSION_GROUPS, inviteDefaults, toggle } from './permissions.js';
+import { PERMISSION_GROUPS, grantedKeys, inviteDefaults, toggle } from './permissions.js';
 
 describe('permissions', () => {
 	it('S6-PERM-1 groups cover every key exactly once', () => {
@@ -35,5 +35,14 @@ describe('permissions', () => {
 			PERMISSIONS.filter((k) => k !== 'backups.restore')
 		);
 		expect(inviteDefaults(['backups.restore'])).toEqual([]);
+	});
+
+	it.each([
+		{ role: 'developer', keys: ['sites.manage', 'servers.manage'], want: 2 },
+		{ role: 'developer', keys: [], want: 0 },
+		{ role: 'owner', keys: ['sites.manage'], want: null },
+		{ role: 'observer', keys: [], want: null }
+	] as const)('counts the keys a $role holds only for a developer', ({ role, keys, want }) => {
+		expect(grantedKeys(role, [...keys])).toBe(want);
 	});
 });

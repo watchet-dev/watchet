@@ -1,5 +1,6 @@
 <script lang="ts">
-	// Disks: bar, used/total, growth per day from the 7-day slope, a 7-day sparkline (stage-3 §7).
+	// Disks: bar, used/total, growth per day from the 7-day slope (stage-3 §7), a sparkline of the
+	// selected window.
 	import Pager from '#lib/components/common/Pager.svelte';
 	import { api, ws } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
@@ -9,24 +10,36 @@
 	import Sparkline from '#lib/components/common/Sparkline.svelte';
 	import { bytes, pct } from './format.js';
 	import { daysToFull, growthPerDay, over, RANGE_MS } from './metrics.js';
+	import { bounds, diskRes, type View } from './range.js';
 
-	type Props = { slug: string; id: string; disks: LatestDisk[]; limit: number | null };
-	let { slug, id, disks, limit }: Props = $props();
+	type Props = { slug: string; id: string; disks: LatestDisk[]; limit: number | null; view: View };
+	let { slug, id, disks, limit, view }: Props = $props();
 
+	const path = $derived(ws(slug, `/servers/${id}/metrics/disks`));
 	const hist = poll((signal) => {
 		const to = Date.now();
-		return api.get<DiskSeries>(ws(slug, `/servers/${id}/metrics/disks`), {
+		return api.get<DiskSeries>(path, {
 			query: { from: to - RANGE_MS['7d'], to, res: '1h' },
 			signal
 		});
 	}, 300_000);
 	$effect(() => hist.start());
+	const spark = $derived.by(() => {
+		const v = view;
+		const p = path;
+		return poll((signal) => {
+			const query = { ...bounds(v, Date.now()), res: diskRes(v.res) };
+			return api.get<DiskSeries>(p, { query, signal });
+		}, 60_000);
+	});
+	$effect(() => spark.start());
 
 	const rows = $derived(
 		disks.map((d) => {
 			const h = hist.data?.mounts[d.mount];
 			const perDay = h && hist.data ? growthPerDay(hist.data.ts_ms, h.used) : null;
-			return { d, perDay, full: daysToFull(d.avail, perDay), spark: h?.pct ?? [] };
+			const pcts = spark.data?.mounts[d.mount]?.pct ?? [];
+			return { d, perDay, full: daysToFull(d.avail, perDay), spark: pcts };
 		})
 	);
 </script>

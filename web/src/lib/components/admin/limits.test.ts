@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { WorkspaceLimits } from '#lib/api/types/admin.js';
-import { draftOfLimits, invalidLimits, limitNames, limitsPatch } from './limits.js';
+import type { Workspace, WorkspaceLimits } from '#lib/api/types/admin.js';
+import { draftOfLimits, invalidLimits, limitNames, limitsPatch, unknownPrivate } from './limits.js';
 
 const current: WorkspaceLimits = {
 	workspace_id: 'w1',
@@ -42,5 +42,16 @@ describe('workspace limits form', () => {
 		d.limits.backup_gb = '-1';
 		d.limits.future_thing = '1000';
 		expect(invalidLimits(d)).toEqual(['backup_gb', 'channels', 'servers', 'sites']);
+	});
+
+	it('asks for the private-targets flag of live workspaces it does not know yet', () => {
+		const ws = (id: string, status: Workspace['status']) => ({ id, status });
+		expect(
+			unknownPrivate(
+				[ws('a', 'active'), ws('b', 'suspended'), ws('c', 'deleted'), ws('d', 'active')],
+				{ a: true }
+			)
+		).toEqual(['b', 'd']);
+		expect(unknownPrivate([], {})).toEqual([]);
 	});
 });

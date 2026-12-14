@@ -20,6 +20,10 @@ const isProblem = (j: Job) =>
 		!j.source.present ||
 		j.source.error !== '');
 
+/** Share of the workspace limit in use; the quota counts the trash too (S5-BUD-1), capped at 100. */
+export const budgetPct = (used: number, trash: number, limit: number): number =>
+	limit > 0 ? Math.min(100, ((used + trash) / limit) * 100) : 0;
+
 export function summarize(jobs: Job[], runs: Record<string, Run[]>): Summary {
 	const enabled = jobs.filter((j) => j.enabled);
 	const problems = enabled.filter(isProblem);

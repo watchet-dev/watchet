@@ -20,6 +20,7 @@
 	import TimeAgo from '#lib/components/common/TimeAgo.svelte';
 	import { toast } from '#lib/components/common/toast.js';
 	import MemberAccessDialog from './MemberAccessDialog.svelte';
+	import { grantedKeys } from './permissions.js';
 
 	type Props = { slug: string; wsId: string | null; selfId: string };
 	let { slug, wsId, selfId }: Props = $props();
@@ -62,8 +63,8 @@
 	}
 
 	function summary(m: Member) {
-		if (m.role !== 'developer') return '';
-		return t('settings.members.keys', { n: m.permissions.length, total: PERMISSIONS.length });
+		const n = grantedKeys(m.role, m.permissions);
+		return n === null ? '' : t('settings.members.keys', { n, total: PERMISSIONS.length });
 	}
 </script>
 

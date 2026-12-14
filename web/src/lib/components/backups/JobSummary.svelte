@@ -9,6 +9,7 @@
 	import { formatBytes } from '#lib/utils/bytes.js';
 	import { formatDateTime } from '#lib/utils/time.js';
 	import RetentionPending from './RetentionPending.svelte';
+	import Callout from '#lib/components/common/Callout.svelte';
 	import { card } from '#lib/components/common/styles.js';
 
 	type Props = { slug: string; job: Job; canWrite: boolean; onChanged: () => void };
@@ -43,6 +44,9 @@
 {/snippet}
 
 <div class="{card} mb-6 p-5">
+	{#if !job.source.present}
+		<Callout tone="warning" class="mb-4">{t('backups.source.removed_text')}</Callout>
+	{/if}
 	{#if job.source.error}
 		<p class="mb-4 text-sm text-danger">{job.source.error}</p>
 	{/if}
@@ -80,7 +84,12 @@
 		{@render fact(
 			t('backups.database'),
 			job.source.database || '—',
-			t(`backups.type.${job.source.type}`)
+			job.source.docker
+				? t('backups.source.in_container', {
+						type: t(`backups.type.${job.source.type}`),
+						container: job.source.docker
+					})
+				: t(`backups.type.${job.source.type}`)
 		)}
 		{@render fact(
 			t('backups.source.tool'),

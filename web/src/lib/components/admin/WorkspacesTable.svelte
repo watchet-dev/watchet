@@ -1,32 +1,29 @@
 <script lang="ts">
-	// Admin workspace list: status, counts, role, and the row actions for each status.
+	// Admin workspace list: status, counts, role, whether checks may reach private targets, and the
+	// row actions for each status.
 	import Pager from '#lib/components/common/Pager.svelte';
 	import { ws } from '#lib/api/http.js';
 	import type { Workspace } from '#lib/api/types/admin.js';
 	import { t, tn } from '#lib/i18n/index.svelte.js';
-	import Ellipsis from '@lucide/svelte/icons/ellipsis';
-	import { buttonVariants } from '#lib/components/ui/button/index.js';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import StatusBadge from '#lib/components/common/StatusBadge.svelte';
 	import TimeAgo from '#lib/components/common/TimeAgo.svelte';
 	import { daysLeft, formatDateTime } from '#lib/utils/time.js';
-	import { canRestore, statusTone, transitions, type Transition } from './status.js';
+	import { canRestore, statusTone, type Transition } from './status.js';
+	import WorkspaceActions from './WorkspaceActions.svelte';
 
 	type Props = {
 		items: Workspace[];
+		/** allow_private_targets by workspace id; a missing id is not read yet. */
+		privateTargets: Record<string, boolean>;
 		onrename: (w: Workspace) => void;
 		onlimits: (w: Workspace) => void;
 		ontransition: (w: Workspace, tr: Transition) => void;
 		onowner: (w: Workspace) => void;
 		onownership: (w: Workspace) => void;
 	};
-	let { items, onrename, onlimits, ontransition, onowner, onownership }: Props = $props();
-
-	/** The emergency ownership invite exists only while the owner, if any, is the only member (D-12). */
-	const ownerAlone = (w: Workspace) =>
-		w.status === 'active' && (w.counts?.members ?? 0) <= (w.owner ? 1 : 0);
+	let { items, privateTargets, ...actions }: Props = $props();
 
 	const SHOWN = new Set(['members', 'invites_open']);
 	const extra = (w: Workspace) =>
@@ -49,12 +46,14 @@
 						<Table.Head class="text-right">{t('admin.ws.col_members')}</Table.Head>
 						<Table.Head class="text-right">{t('admin.ws.col_invites')}</Table.Head>
 						<Table.Head>{t('admin.ws.col_objects')}</Table.Head>
+						<Table.Head>{t('admin.ws.col_private')}</Table.Head>
 						<Table.Head>{t('admin.ws.col_created')}</Table.Head>
 						<Table.Head><span class="sr-only">{t('settings.actions')}</span></Table.Head>
 					</Table.Row>
 				</Table.Header>
 				<Table.Body>
 					{#each pageItems as w (w.id)}
+						{@const allowed = w.status === 'deleted' ? undefined : privateTargets[w.id]}
 						<Table.Row>
 							<Table.Cell>
 								{#if w.status === 'deleted'}
@@ -94,45 +93,15 @@
 							<Table.Cell class="text-right">{w.counts?.invites_open ?? '—'}</Table.Cell>
 							<Table.Cell class="text-xs text-text-tertiary">{extra(w) || '—'}</Table.Cell>
 							<Table.Cell class="text-text-tertiary">
+								{#if allowed}
+									<StatusBadge tone="warning">{t('admin.ws.private_on')}</StatusBadge>
+								{:else if allowed === false}{t('admin.ws.private_off')}{:else}—{/if}
+							</Table.Cell>
+							<Table.Cell class="text-text-tertiary">
 								<TimeAgo ms={w.created} style="short" />
 							</Table.Cell>
 							<Table.Cell class="text-right">
-								<DropdownMenu.Root>
-									<DropdownMenu.Trigger
-										class={buttonVariants({ variant: 'ghost', size: 'icon-sm' })}
-										aria-label={t('settings.actions')}
-									>
-										<Ellipsis class="size-4" />
-									</DropdownMenu.Trigger>
-									<DropdownMenu.Content align="end" sideOffset={4}>
-										{#if w.status !== 'deleted'}
-											<DropdownMenu.Item onSelect={() => onrename(w)}>
-												{t('admin.ws.rename')}
-											</DropdownMenu.Item>
-											<DropdownMenu.Item onSelect={() => onlimits(w)}>
-												{t('admin.ws.limits')}
-											</DropdownMenu.Item>
-											<DropdownMenu.Item onSelect={() => onowner(w)}>
-												{t('admin.ws.owner')}
-											</DropdownMenu.Item>
-											{#if ownerAlone(w)}
-												<DropdownMenu.Item onSelect={() => onownership(w)}>
-													{t('admin.ws.ownership_invite')}
-												</DropdownMenu.Item>
-											{/if}
-											<DropdownMenu.Separator />
-										{/if}
-										{#each transitions(w.status) as tr (tr)}
-											<DropdownMenu.Item
-												variant={tr === 'delete' ? 'destructive' : 'default'}
-												disabled={tr === 'restore' && !canRestore(w)}
-												onSelect={() => ontransition(w, tr)}
-											>
-												{t(`admin.ws.${tr}`)}
-											</DropdownMenu.Item>
-										{/each}
-									</DropdownMenu.Content>
-								</DropdownMenu.Root>
+								<WorkspaceActions {w} {...actions} />
 							</Table.Cell>
 						</Table.Row>
 					{/each}

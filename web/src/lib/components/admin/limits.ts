@@ -1,6 +1,6 @@
 // Workspace limits form (stage-1 03-api.md, S1-API-8): the registered quotas as string drafts, the
 // values the hub accepts (whole numbers 0–1000), and a PATCH body with only what changed.
-import type { WorkspaceLimits } from '#lib/api/types/admin.js';
+import type { Workspace, WorkspaceLimits } from '#lib/api/types/admin.js';
 import { QUOTAS, isQuota } from '#lib/components/common/quotas.js';
 
 export const LIMIT_MAX = 1000;
@@ -31,6 +31,15 @@ export function invalidLimits(d: LimitsDraft): string[] {
 		.filter((k) => valueOf(d.limits[k]) === null)
 		.sort();
 }
+
+/**
+ * Workspaces whose private-targets flag the admin list still has to read: the list route does not
+ * carry it, so each live workspace's limits are read once. Deleted ones show none.
+ */
+export const unknownPrivate = (
+	items: Pick<Workspace, 'id' | 'status'>[],
+	known: Record<string, boolean>
+) => items.filter((w) => w.status !== 'deleted' && !(w.id in known)).map((w) => w.id);
 
 export function limitsPatch(l: WorkspaceLimits, d: LimitsDraft): LimitsPatch {
 	const body: LimitsPatch = {};

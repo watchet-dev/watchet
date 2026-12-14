@@ -18,13 +18,13 @@ export const stateTone: Record<CardState, Tone> = {
 	problem: 'danger'
 };
 
-const sslBad = (ssl: SSLTile | null | undefined) =>
-	ssl ? ssl.expired + ssl.invalid + ssl.error : 0;
+const sslBad = (ssl: SSLTile | null | undefined) => (ssl ? ssl.expired + ssl.invalid : 0);
 
+/** An unreachable certificate is a warning (`ssl_unreachable`), not a problem like an invalid one. */
 export function sitesState(s: SitesTile, ssl?: SSLTile | null): CardState | null {
 	if (s.total === 0 && !ssl?.total) return null;
 	if (s.down > 0 || sslBad(ssl) > 0) return 'problem';
-	if (s.degraded > 0 || (ssl?.expiring ?? 0) > 0) return 'attention';
+	if (s.degraded > 0 || (ssl?.expiring ?? 0) > 0 || (ssl?.error ?? 0) > 0) return 'attention';
 	return 'ok';
 }
 

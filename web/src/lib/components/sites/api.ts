@@ -19,12 +19,12 @@ export async function listSites(slug: string, sort: 'name' | 'status', signal?: 
 	return out;
 }
 
-/** Hourly latency of the last 24 h for the given sites, at most 100 ids per request (S2-API-10). */
-export async function sparklines(slug: string, ids: string[], signal?: AbortSignal) {
+/** Hourly latency of the last `hours` (1–168) for the given sites, at most 100 ids per request (S2-API-10). */
+export async function sparklines(slug: string, ids: string[], hours: number, signal?: AbortSignal) {
 	const out: Sparklines = {};
 	for (let i = 0; i < ids.length; i += 100) {
 		const part = await api.get<Sparklines>(ws(slug, '/sites/sparklines'), {
-			query: { ids: ids.slice(i, i + 100).join(','), hours: 24 },
+			query: { ids: ids.slice(i, i + 100).join(','), hours },
 			signal
 		});
 		Object.assign(out, part);
@@ -56,11 +56,11 @@ export const siteActions = (slug: string) => ({
 	remove: (id: string) => api.del(ws(slug, `/sites/${id}`))
 });
 
-/** Daily uptime of the last 30 days per site for the list's bars, 50 sites per request (S2-API-19). */
-export const uptimeDays = (slug: string, ids: string[], signal?: AbortSignal) =>
+/** Daily uptime of the last `days` (1–90) per site for the list's bars, 50 sites per request (S2-API-19). */
+export const uptimeDays = (slug: string, ids: string[], days: number, signal?: AbortSignal) =>
 	byIds(ids, (part) =>
 		api.get<Record<string, UptimeDay[]>>(ws(slug, '/sites/uptime'), {
-			query: { ids: part.join(','), days: 30 },
+			query: { ids: part.join(','), days },
 			signal
 		})
 	);

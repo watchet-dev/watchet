@@ -13,6 +13,7 @@
 	import DangerZone from '#lib/components/errors/DangerZone.svelte';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
 	import IssueTable from '#lib/components/errors/IssueTable.svelte';
+	import PrivacyHistory from '#lib/components/errors/PrivacyHistory.svelte';
 	import SettingsForm from '#lib/components/errors/SettingsForm.svelte';
 	import SetupGuide from '#lib/components/errors/SetupGuide.svelte';
 	import UsageCard from '#lib/components/errors/UsageCard.svelte';
@@ -55,11 +56,13 @@
 			muting = false;
 		}
 	}
-	const setTab = (k: string) =>
-		goto(page.url.pathname + (k === 'settings' ? '?tab=settings' : ''), {
-			replace: true,
-			reset: false
-		});
+	// The issue filters stay in the URL while the Settings tab is open.
+	function setTab(k: string) {
+		const u = new URL(page.url.href);
+		if (k === 'settings') u.searchParams.set('tab', 'settings');
+		else u.searchParams.delete('tab');
+		return goto(u, { replace: true, reset: false });
+	}
 </script>
 
 <div class="space-y-6">
@@ -110,6 +113,7 @@
 						{/key}
 						<DangerZone {slug} {project} onrotated={handleSaved} />
 					{/if}
+					<PrivacyHistory {slug} projectId={project.id} updated={project.updated} />
 				</div>
 				<UsageCard {project} />
 			</div>

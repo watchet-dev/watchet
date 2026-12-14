@@ -1,6 +1,7 @@
 <script lang="ts">
 	// One incident (stage-1 `GET /incidents/{id}`), polled every 15 s: state and severity, the reason,
-	// its facts and the rule that opened it; a developer acknowledges it while it is open.
+	// its facts and the rule that opened it, a link to its notification history; a developer
+	// acknowledges it while it is open.
 	import { page } from '$app/state';
 	import { api, ApiError, ws } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
@@ -14,6 +15,7 @@
 	import IncidentFacts from '#lib/components/incidents/IncidentFacts.svelte';
 	import { kindLabel } from '#lib/components/notifications/kinds.js';
 	import { severityTone } from '#lib/components/overview/summary.js';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
@@ -79,9 +81,17 @@
 				</div>
 				<p class="mt-1 text-xs text-text-tertiary">{x.source_name}</p>
 			</div>
-			{#if canAck && x.state === 'open' && !x.acked && !x.point}
-				<AckButton {slug} id={x.id} onacked={res.refresh} />
-			{/if}
+			<div class="flex shrink-0 items-center gap-2">
+				<Button
+					variant="outline"
+					href={ws(slug, `/notifications?tab=history&incident=${encodeURIComponent(x.id)}`)}
+				>
+					{t('incidents.detail.deliveries')}
+				</Button>
+				{#if canAck && x.state === 'open' && !x.acked && !x.point}
+					<AckButton {slug} id={x.id} onacked={res.refresh} />
+				{/if}
+			</div>
 		</header>
 
 		{#if res.error}<ErrorState error={res.error} onretry={res.refresh} class="mb-5" />{/if}

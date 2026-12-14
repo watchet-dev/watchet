@@ -1,12 +1,14 @@
 <script lang="ts">
 	// One certificate row: state, host and sites, issuer, valid to, days left, chain and hostname,
 	// last checked, error, actions.
+	import BellOff from '@lucide/svelte/icons/bell-off';
 	import Check from '@lucide/svelte/icons/check';
 	import X from '@lucide/svelte/icons/x';
 	import { ws } from '#lib/api/http.js';
 	import type { SSLTarget } from '#lib/api/types/ssl.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import StatusDot from '#lib/components/common/StatusDot.svelte';
+	import { isMuted } from '#lib/components/common/mute.js';
 	import { ago } from '#lib/components/sites/format.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { formatDate, formatStamp } from '#lib/utils/time.js';
@@ -48,6 +50,10 @@
 			onclick={() => onaction('details')}
 		>
 			{x.host}{x.port === 443 ? '' : `:${x.port}`}
+			{#if isMuted(x.muted_until_ms)}<BellOff
+					class="ml-1 inline size-3.5 text-text-muted"
+					aria-label={t('common.mute.muted')}
+				/>{/if}
 		</button>
 		<div class="truncate text-[0.6875rem] leading-4 text-text-muted">
 			{#if !x.enabled}{t('ssl.disabled')}{:else if x.sites.length === 0}{t('ssl.standalone')}{/if}

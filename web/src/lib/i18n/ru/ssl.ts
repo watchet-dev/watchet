@@ -40,6 +40,11 @@ export default {
 
 	'ssl.action.recheck': 'Перепроверить',
 
+	'ssl.filter.search': 'Поиск по хосту или сайту',
+	'ssl.filter.state': 'Состояние',
+	'ssl.filter.all': 'Все',
+	'ssl.filter.none': 'Под фильтр не подходит ни один сертификат.',
+
 	'ssl.empty.title': 'Сертификатов пока нет',
 	'ssl.empty.text':
 		'Здесь появятся сертификаты https-сайтов. Добавьте хост, чтобы следить за ним без сайта.',

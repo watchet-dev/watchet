@@ -5,9 +5,11 @@
 	import { formatNumber } from '#lib/utils/format.js';
 	import type { SitesSummary } from './chart.js';
 	import { pct } from './format.js';
+	import type { TrendRange } from './periods.js';
 
-	type Props = { sum: SitesSummary; certs: number | null; warnDays: number };
-	let { sum, certs, warnDays }: Props = $props();
+	/** `trend`: the sparklines' period, which the average response covers. */
+	type Props = { sum: SitesSummary; certs: number | null; warnDays: number; trend: TrendRange };
+	let { sum, certs, warnDays, trend }: Props = $props();
 </script>
 
 <div class="grid grid-cols-4 gap-4">
@@ -36,7 +38,7 @@
 		label={t('sites.stat.avg_response')}
 		value={sum.avgMs == null ? '—' : formatNumber(sum.avgMs)}
 		unit={sum.avgMs != null ? 'ms' : undefined}
-		note={t('sites.stat.last_24h')}
+		note={t(trend === '24h' ? 'sites.stat.last_24h' : 'sites.stat.last_7d')}
 	/>
 	<StatCard
 		label={t('sites.stat.certificates')}

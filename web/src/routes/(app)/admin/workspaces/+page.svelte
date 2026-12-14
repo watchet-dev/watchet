@@ -7,10 +7,11 @@
 	import Send from '@lucide/svelte/icons/send';
 	import { all, api } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
-	import type { Workspace } from '#lib/api/types/admin.js';
+	import type { Workspace, WorkspaceLimits } from '#lib/api/types/admin.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import LimitsDialog from '#lib/components/admin/LimitsDialog.svelte';
 	import OwnerDialog from '#lib/components/admin/OwnerDialog.svelte';
+	import { PrivateTargets } from '#lib/components/admin/privateTargets.svelte.js';
 	import WorkspaceDialog from '#lib/components/admin/WorkspaceDialog.svelte';
 	import WorkspaceInvites from '#lib/components/admin/WorkspaceInvites.svelte';
 	import InviteDialog from '#lib/components/settings/InviteDialog.svelte';
@@ -29,6 +30,10 @@
 
 	const list = poll(() => all<Workspace>('/workspaces'), 30_000);
 	$effect(() => list.start());
+	const privateTargets = new PrivateTargets();
+	$effect(() => {
+		if (list.data) privateTargets.sync(list.data);
+	});
 
 	let filter = $state('all');
 	const items = $derived((list.data ?? []).filter((w) => filter === 'all' || w.status === filter));
@@ -118,6 +123,7 @@
 		{:else}
 			<WorkspacesTable
 				{items}
+				privateTargets={privateTargets.flags}
 				onrename={handleRename}
 				onlimits={handleLimits}
 				ontransition={handleTransition}
@@ -156,5 +162,9 @@
 	/>
 {/if}
 {#if limiting}
-	<LimitsDialog bind:open={limitsOpen} workspace={limiting} />
+	<LimitsDialog
+		bind:open={limitsOpen}
+		workspace={limiting}
+		onsaved={(l: WorkspaceLimits) => privateTargets.set(l)}
+	/>
 {/if}

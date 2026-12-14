@@ -29,6 +29,9 @@
 	);
 	const tipX = $derived(rect ? rect.left + (rect.width * tipLeft) / 100 : 0);
 	const mid = $derived(hist.ts_ms[Math.floor(hist.ts_ms.length / 2)]);
+	// Bars wider than an hour (7 and 30 day charts) cover a span: the tip names its end too.
+	const wide = $derived(hist.step_s > 3600);
+	const stamp = (ms: number) => `${formatDay(ms)} ${clock(ms)}`;
 </script>
 
 <svelte:window onscrollcapture={() => (hover = null)} />
@@ -58,8 +61,8 @@
 	</div>
 	{#if !compact && hist.ts_ms.length}
 		<div class="mt-1 flex justify-between font-mono text-xs text-text-muted">
-			<span>{formatDay(hist.ts_ms[0])} {clock(hist.ts_ms[0])}</span>
-			<span>{clock(mid)}</span>
+			<span>{stamp(hist.ts_ms[0])}</span>
+			<span>{wide ? formatDay(mid) : clock(mid)}</span>
 			<span>{t('errors.time.now')}</span>
 		</div>
 	{/if}
@@ -73,8 +76,8 @@
 		>
 			<span class="font-medium tabular-nums">{formatNumber(hist.n[hover])}</span>
 			<span class="text-text-tertiary">
-				· {formatDay(hist.ts_ms[hover])}
-				{clock(hist.ts_ms[hover])}
+				· {stamp(hist.ts_ms[hover])}{#if wide}
+					– {stamp(hist.ts_ms[hover] + hist.step_s * 1000)}{/if}
 			</span>
 		</div>
 	{/if}

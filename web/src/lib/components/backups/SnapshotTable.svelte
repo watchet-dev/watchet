@@ -3,17 +3,27 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { formatBytes } from '#lib/utils/bytes.js';
 	import { formatDateTime } from '#lib/utils/time.js';
+	import { jobHref } from './links.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 
 	type Props = {
+		slug: string;
 		snapshots: Snapshot[];
 		canRestore: boolean;
 		showSource?: boolean;
+		marked?: string | null;
 		onRestore: (s: Snapshot) => void;
 	};
-	let { snapshots, canRestore, showSource = false, onRestore }: Props = $props();
+	let {
+		slug,
+		snapshots,
+		canRestore,
+		showSource = false,
+		marked = null,
+		onRestore
+	}: Props = $props();
 </script>
 
 {#if !snapshots.length}
@@ -31,9 +41,20 @@
 		</Table.Header>
 		<Table.Body>
 			{#each snapshots as s (s.snapshot_id)}
-				<Table.Row>
-					<Table.Cell class="tabular-nums">{formatDateTime(s.time_ms)}</Table.Cell>
-					{#if showSource}<Table.Cell>{s.source_name}</Table.Cell>{/if}
+				<Table.Row data-state={marked === s.snapshot_id ? 'selected' : undefined}>
+					<Table.Cell class="tabular-nums">
+						{formatDateTime(s.time_ms)}
+						<div class="text-xs text-text-tertiary">
+							{t('backups.snap.received', { time: formatDateTime(s.received_ms) })}
+						</div>
+					</Table.Cell>
+					{#if showSource}<Table.Cell>
+							{#if s.job_id}
+								<a href={jobHref(slug, s.job_id)} class="text-text-primary hover:underline">
+									{s.source_name}
+								</a>
+							{:else}{s.source_name}{/if}
+						</Table.Cell>{/if}
 					<Table.Cell class="text-right tabular-nums">{formatBytes(s.size_bytes)}</Table.Cell>
 					<Table.Cell class="font-mono text-text-secondary">
 						{s.short_id}

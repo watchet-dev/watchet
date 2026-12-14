@@ -10,6 +10,7 @@ const known = new Set([
 	'site_degraded',
 	'ssl_expiry',
 	'ssl_invalid',
+	'ssl_unreachable',
 	'server_offline',
 	'cpu',
 	'mem',

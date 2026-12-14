@@ -34,6 +34,11 @@ export default {
 
 	'ssl.action.recheck': 'Recheck',
 
+	'ssl.filter.search': 'Filter by host or site',
+	'ssl.filter.state': 'State',
+	'ssl.filter.all': 'All',
+	'ssl.filter.none': 'No certificates match the filter.',
+
 	'ssl.empty.title': 'No certificates yet',
 	'ssl.empty.text':
 		'Certificates of https sites appear here. Add a host to watch one without a site.',

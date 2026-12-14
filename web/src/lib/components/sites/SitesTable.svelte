@@ -21,6 +21,8 @@
 	};
 	let { sites, spark, days, ssl, canWrite, busy, onaction }: Props = $props();
 	const max = $derived(sharedMax(spark));
+	// The bars' period as loaded: every site's series has the same length.
+	const nDays = $derived(Object.values(days ?? {})[0]?.length);
 </script>
 
 <Card.Root class="gap-0 py-0">
@@ -33,10 +35,13 @@
 							<span class="sr-only">{t('sites.col.status')}</span>
 						</Table.Head>
 						<Table.Head>{t('sites.col.site')}</Table.Head>
-						<Table.Head class="w-56">{t('sites.col.days')}</Table.Head>
+						<Table.Head class="w-56">
+							{nDays ? t('sites.col.days', { n: nDays }) : t('sites.period.bars')}
+						</Table.Head>
 						<Table.Head class="w-28 text-right">{t('sites.col.uptime')}</Table.Head>
 						<Table.Head class="w-48 text-right">{t('sites.col.response')}</Table.Head>
 						<Table.Head class="w-28 text-right">{t('sites.col.ssl')}</Table.Head>
+						<Table.Head class="w-24 text-right">{t('sites.col.interval')}</Table.Head>
 						<Table.Head class="w-28 text-right">{t('sites.col.checked')}</Table.Head>
 						{#if canWrite}<Table.Head class="w-24">
 								<span class="sr-only">{t('sites.col.actions')}</span>

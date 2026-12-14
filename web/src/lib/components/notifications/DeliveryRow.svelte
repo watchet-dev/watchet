@@ -1,4 +1,6 @@
 <script lang="ts">
+	// One delivery: when it was queued, its event, title (linked to its incident), channel, state
+	// with the delivery time or the next retry, and attempts.
 	import { ws } from '#lib/api/http.js';
 	import type { Delivery, DeliveryState } from '#lib/api/types/notifications.js';
 	import { t } from '#lib/i18n/index.svelte.js';
@@ -46,7 +48,11 @@
 	<Table.Cell class="text-text-secondary">{channel ?? '—'}</Table.Cell>
 	<Table.Cell>
 		<Badge tone={tones[d.state] ?? 'neutral'}>{t(`notifications.state.${d.state}`)}</Badge>
-		{#if d.state === 'pending' && d.next_attempt_ms}
+		{#if d.sent_ms}
+			<p class="mt-0.5 text-xs text-text-tertiary" title={formatStamp(d.sent_ms)}>
+				{t('notifications.state.sent_at', { time: recentTime(d.sent_ms, now) })}
+			</p>
+		{:else if d.state === 'pending' && d.next_attempt_ms}
 			<p class="mt-0.5 text-xs text-text-tertiary" title={formatStamp(d.next_attempt_ms)}>
 				{t('notifications.state.retry', { n: d.attempts })}
 			</p>

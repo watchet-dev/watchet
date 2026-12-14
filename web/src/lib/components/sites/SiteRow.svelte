@@ -16,7 +16,8 @@
 	import SiteRowMenu from './SiteRowMenu.svelte';
 	import type { SiteAction } from './list.js';
 	import { toneColor } from './chart.js';
-	import { ago, bareUrl, latency, pct, siteTone } from './format.js';
+	import { ago, bareUrl, interval, latency, pct, siteTone } from './format.js';
+	import SiteTags from './SiteTags.svelte';
 	import UptimeBars from './UptimeBars.svelte';
 
 	type Props = {
@@ -55,8 +56,11 @@
 					aria-label={t('common.mute.muted')}
 				/>{/if}
 		</a>
-		<span class="block truncate font-mono text-[0.6875rem] leading-4 text-text-muted">
-			{bareUrl(site.url)}
+		<span class="flex items-center gap-2 overflow-hidden">
+			<span class="truncate font-mono text-[0.6875rem] leading-4 text-text-muted">
+				{bareUrl(site.url)}
+			</span>
+			<SiteTags tags={site.tags} class="shrink-0 flex-nowrap" />
 		</span>
 	</Table.Cell>
 	<Table.Cell>
@@ -95,6 +99,7 @@
 	<Table.Cell class="text-right">
 		{#if ssl}<DaysLeft target={ssl} />{:else}<span class="text-text-muted">—</span>{/if}
 	</Table.Cell>
+	<Table.Cell class="text-right text-text-tertiary">{interval(site.interval_s)}</Table.Cell>
 	<Table.Cell class="text-right text-text-tertiary" title={formatStamp(site.last_check_ms)}>
 		{ago(site.last_check_ms)}
 	</Table.Cell>

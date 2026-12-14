@@ -1,11 +1,13 @@
 <script lang="ts">
-	// Admin → System (GET /system, S0-OBS-3) with About (version, commit), and the hub's own incidents.
+	// Admin → System (GET /system, S0-OBS-3) with About (version, commit), the health breakdown
+	// (GET /health), and the hub's own incidents.
 	import Pager from '#lib/components/common/Pager.svelte';
 	import { api } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { SystemInfo } from '#lib/api/types/admin.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import BackupStorageCard from '#lib/components/admin/BackupStorageCard.svelte';
+	import HealthCard from '#lib/components/admin/HealthCard.svelte';
 	import HubIncidents from '#lib/components/admin/HubIncidents.svelte';
 	import InfoCard from '#lib/components/admin/InfoCard.svelte';
 	import JobsTable from '#lib/components/admin/JobsTable.svelte';
@@ -42,6 +44,7 @@
 			<div class="mb-5"><Callout tone="warning">{t('admin.sys.disk_low')}</Callout></div>
 		{/if}
 		<div class="grid grid-cols-2 gap-4">
+			<HealthCard />
 			<InfoCard
 				title={t('admin.sys.about')}
 				rows={[

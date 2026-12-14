@@ -12,6 +12,7 @@
 	import MuteMenu from '#lib/components/common/MuteMenu.svelte';
 	import { isMuted } from '#lib/components/common/mute.js';
 	import { toast } from '#lib/components/common/toast.js';
+	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
@@ -101,6 +102,11 @@
 				· <span title={formatStamp(server.muted_until_ms)}>{t('common.mute.muted')}</span>
 			{/if}
 		</p>
+		{#if server.tags.length}
+			<ul class="mt-2 flex flex-wrap gap-1.5" aria-label={t('servers.field.tags')}>
+				{#each server.tags as tag (tag)}<li><Badge variant="outline">{tag}</Badge></li>{/each}
+			</ul>
+		{/if}
 	</div>
 	{#if canWrite}
 		<div class="flex shrink-0 items-center gap-2">

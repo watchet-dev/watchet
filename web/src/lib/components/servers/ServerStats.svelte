@@ -13,9 +13,10 @@
 	const loadLim = $derived(limit(eff, 'load'));
 	const tone = (bad: boolean) => (bad ? ('warning' as const) : undefined);
 	const [gib, unit] = $derived(s ? bytes(s.mem.used).split(' ') : ['—', '']);
+	const swap = $derived(s && s.swap.total > 0 ? s.swap : null);
 </script>
 
-<div class="grid grid-cols-4 gap-4">
+<div class="grid grid-cols-5 gap-4">
 	<StatCard
 		label={t('servers.metric.cpu')}
 		value={num(s?.cpu)}
@@ -29,6 +30,17 @@
 		unit={s ? `${unit} ${t('servers.stat.of', { v: bytes(s.mem.total) })}` : undefined}
 		tone={tone(over(s?.mem.pct, limit(eff, 'mem')))}
 		note={s ? t('servers.stat.used_pct', { v: num(s.mem.pct) }) : '—'}
+	/>
+	<StatCard
+		label={t('servers.metric.swap')}
+		value={num(swap?.pct)}
+		unit={swap ? '%' : undefined}
+		tone={tone(over(swap?.pct, limit(eff, 'swap')))}
+		note={swap
+			? `${bytes(swap.used)} ${t('servers.stat.of', { v: bytes(swap.total) })}`
+			: s
+				? t('servers.stat.no_swap')
+				: '—'}
 	/>
 	<StatCard
 		label={disk ? t('servers.stat.disk_mount', { m: disk.mount }) : t('servers.metric.disk')}

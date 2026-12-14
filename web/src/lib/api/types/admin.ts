@@ -32,6 +32,14 @@ export type WorkspaceLimits = {
 	limits: Record<string, number>;
 };
 
+/** GET /health (health.Snapshot): 200 while everything is OK, 503 with the same body otherwise. */
+export type HubHealth = {
+	ok: boolean;
+	version: string;
+	db_ok: boolean;
+	components: Record<string, { ok: boolean; detail: string }>;
+};
+
 /** GET /hub/netcheck (netcheck.Status): the last probe of the hub's connectivity targets. */
 export type NetcheckStatus = {
 	online: boolean;
