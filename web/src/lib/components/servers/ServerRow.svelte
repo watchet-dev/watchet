@@ -1,7 +1,10 @@
 <script lang="ts" module>
-	/** Columns of the server list: dot, server, CPU, memory, disk, load, CPU 1 h, up, agent. */
+	/**
+	 * Columns of the server list: dot, server, CPU, memory, disk, load, CPU sparkline, up, agent. A narrow page
+	 * scrolls the list inside its card rather than squeezing the server column.
+	 */
 	export const rowGrid =
-		'grid-cols-[0.5rem_minmax(0,1fr)_7rem_7rem_7rem_4.5rem_7.5rem_4.5rem_9rem] gap-x-4';
+		'min-w-[68rem] grid-cols-[0.5rem_minmax(11rem,1fr)_7rem_7rem_7rem_4.5rem_7.5rem_4.5rem_9rem] gap-x-4';
 </script>
 
 <script lang="ts">

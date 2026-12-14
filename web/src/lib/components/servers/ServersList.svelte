@@ -111,7 +111,7 @@
 		<ServersSummary s={summarize(list, liveMap)} diskLimit={limit(effOf(''), 'disk')} />
 		{#if live.error}<ErrorState error={live.error} onretry={live.refresh} />{/if}
 		<ServersFilters bind:q bind:onlyAttention bind:minutes total={list.length} {flagged} />
-		<Card.Root class="gap-0 py-0">
+		<Card.Root class="gap-0 overflow-x-auto py-0">
 			<ServerListHead {minutes} />
 			<Pager items={shown}>
 				{#snippet children(pageItems: typeof shown)}
