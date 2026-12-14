@@ -23,9 +23,16 @@ export function updateState(
 ) {
 	const from = parts(current, AFTER_TAG),
 		to = parts(release, STABLE);
-	const available = Boolean(
-		from && to && (to.map((n, i) => n - from[i]).find((n) => n !== 0) ?? 0) > 0
-	);
+	// The server's version refreshes later than the command list; a done update to this release counts.
+	const reached =
+		state === 'done' &&
+		typeof result === 'object' &&
+		result !== null &&
+		'version' in result &&
+		result.version === release;
+	const available =
+		!reached &&
+		Boolean(from && to && (to.map((n, i) => n - from[i]).find((n) => n !== 0) ?? 0) > 0);
 	const active = isActive(state);
 	const step = result && typeof result === 'object' && 'phase' in result ? result.phase : null;
 	const phase = active

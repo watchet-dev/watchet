@@ -72,7 +72,7 @@
 			{#if update.phase && latest}<StatusBadge tone={tone(latest.state)}>
 					{t(`servers.commands.state.${update.phase}`)}
 				</StatusBadge>{/if}
-			{#if latest?.error}<Callout tone="danger">{latest.error}</Callout>{/if}
+			{#if latest?.error && update.available}<Callout tone="danger">{latest.error}</Callout>{/if}
 		</div>
 	{/if}
 	{#if canWrite}

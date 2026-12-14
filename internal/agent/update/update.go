@@ -85,7 +85,8 @@ func Target(args []byte) string {
 		return ""
 	}
 	canonical, _ := json.Marshal(a)
-	if !bytes.Equal(canonical, args) {
+	// The hub sends the bare version; the "v" belongs only to the release tag in the download path.
+	if !bytes.Equal(canonical, args) || strings.HasPrefix(a.Version, "v") {
 		return ""
 	}
 	return a.Version
@@ -123,7 +124,8 @@ func (u Updater) verify(ctx context.Context, target string, data []byte) error {
 }
 
 func atomicWrite(path string, parts ...[]byte) error {
-	f, err := os.CreateTemp(filepath.Dir(path), ".update-*")
+	// Named after the target so the start hook, installer and uninstall can find an interrupted write.
+	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-*")
 	if err != nil {
 		return err
 	}
@@ -196,7 +198,17 @@ func (u Updater) Apply(ctx context.Context) error {
 		_ = os.Remove(old)
 		return err
 	}
-	return nil
+	// Make the backup link and the swap durable before the new binary starts and reports success.
+	return syncDir(filepath.Dir(u.Bin))
+}
+
+func syncDir(path string) error {
+	d, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	return d.Sync()
 }
 
 // Confirm waits for a successful hub handshake before allowing systemd to commit.

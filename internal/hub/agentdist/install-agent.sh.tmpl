@@ -51,7 +51,7 @@ if [ "$uninstall" -eq 1 ]; then
     rm -rf -- /etc/watchet-agent /var/lib/watchet-agent /var/cache/watchet-agent
     if getent passwd watchet-agent >/dev/null; then userdel watchet-agent; fi
     if getent group watchet-agent >/dev/null; then groupdel watchet-agent; fi
-    rm -f -- /usr/local/bin/watchet-agent /usr/local/bin/watchet-agent.previous /usr/local/bin/watchet-agent.next
+    rm -f -- /usr/local/bin/watchet-agent /usr/local/bin/watchet-agent.previous /usr/local/bin/watchet-agent.next /usr/local/bin/.watchet-agent.next.tmp-*
     exit 0
 fi
 
@@ -113,7 +113,7 @@ install -d -m 0700 -o watchet-agent -g watchet-agent /var/lib/watchet-agent
 install -d -m 0750 -o root -g watchet-agent /etc/watchet-agent
 install -m 0755 -o root -g root "$tmp/watchet-agent" /usr/local/bin/watchet-agent.new
 # A manual install supersedes a remote update in progress: its rollback copy must not replace this binary.
-rm -f -- /usr/local/bin/watchet-agent.previous /usr/local/bin/watchet-agent.next /var/lib/watchet-agent/candidate
+rm -f -- /usr/local/bin/watchet-agent.previous /usr/local/bin/watchet-agent.next /usr/local/bin/.watchet-agent.next.tmp-* /var/lib/watchet-agent/candidate
 mv -f -- /usr/local/bin/watchet-agent.new /usr/local/bin/watchet-agent
 if [ -n "$code" ]; then
     /usr/local/bin/watchet-agent enroll --hub-url "$hub" --code "$code"
@@ -127,9 +127,9 @@ Wants=network-online.target
 
 [Service]
 Environment=WATCHET_SYSTEMD_UPDATE=1
-ExecStartPre=+/bin/sh -ec 'cd /usr/local/bin; if test -f watchet-agent.previous; then if test watchet-agent.previous -ef watchet-agent; then rm -f watchet-agent.previous; else mv -f watchet-agent.previous watchet-agent; fi; fi; rm -f /var/lib/watchet-agent/update-ready'
+ExecStartPre=+/bin/sh -ec 'cd /usr/local/bin; rm -f .watchet-agent.next.tmp-*; if test -f watchet-agent.previous; then if test watchet-agent.previous -ef watchet-agent; then rm -f watchet-agent.previous; else mv -f watchet-agent.previous watchet-agent; fi; sync; fi; rm -f /var/lib/watchet-agent/update-ready'
 ExecStartPre=-+/usr/local/bin/watchet-agent apply-update
-ExecStartPost=+/bin/sh -ec 'if test -f /usr/local/bin/watchet-agent.previous; then until test -f /var/lib/watchet-agent/update-ready; do sleep 1; done; rm /usr/local/bin/watchet-agent.previous; fi'
+ExecStartPost=+/bin/sh -ec 'if test -f /usr/local/bin/watchet-agent.previous; then until test -f /var/lib/watchet-agent/update-ready; do sleep 1; done; rm /usr/local/bin/watchet-agent.previous; sync; fi'
 TimeoutStartSec=60
 ExecStart=/usr/local/bin/watchet-agent run
 EnvironmentFile=/etc/watchet-agent/agent.env

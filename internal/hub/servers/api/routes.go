@@ -141,7 +141,9 @@ func (a *Routes) patch(w http.ResponseWriter, r *http.Request) error {
 	}
 	ctx := r.Context()
 	return write(a, w, r, manage, http.StatusOK, func(tx *db.Tx, ws, actor string) (servers.Server, error) {
-		return a.Servers.Patch(ctx, tx, ws, r.PathValue("id"), actor, body)
+		item, err := a.Servers.Patch(ctx, tx, ws, r.PathValue("id"), actor, body)
+		item.ReleaseVersion = a.ReleaseVersion
+		return item, err
 	})
 }
 

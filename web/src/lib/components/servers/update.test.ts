@@ -27,6 +27,14 @@ it.each([
 ] as const)('S7-UI-1 polls commands while an update is %s every %i ms', (state, want) => {
 	expect(pollEvery(state)).toBe(want);
 });
+it('S7-UI-1 stops offering a release the agent just updated to', () => {
+	// The server's own version refreshes later than the command list.
+	expect(updateState('1.0.0', '2.0.0', true, 'done', { version: '2.0.0' })).toMatchObject({
+		available: false,
+		action: false
+	});
+	expect(updateState('1.0.0', '3.0.0', true, 'done', { version: '2.0.0' }).action).toBe(true);
+});
 // Disabled hubs advertise no release.
 it('S7-UI-1 hides disabled updates and maps terminal results', () => {
 	expect(updateState('1.0.0', '', true)).toMatchObject({ action: false, available: false });

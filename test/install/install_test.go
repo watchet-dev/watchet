@@ -164,12 +164,15 @@ trap 'rm -rf "$dir"' EXIT
 	c.sh("systemctl is-active --quiet watchet-agent; [ \"$(systemctl show --value -p User watchet-agent)\" = watchet-agent ]; ! runuser -u watchet-agent -- test -w /etc/watchet-agent")
 	t.Run("S7_A1_RollbackAfterTimeout", func(*testing.T) {
 		// Simulate the state immediately after a swap, without publishing a release.
+		// The previous binary gets trailing bytes (still runnable) so the test can tell it apart.
 		c.sh(`systemctl stop watchet-agent
+cp /usr/local/bin/watchet-agent /run/previous-agent
+printf rollback-marker >>/run/previous-agent
 mkdir -p /run/systemd/system/watchet-agent.service.d
 cat >/run/systemd/system/watchet-agent.service.d/test.conf <<'EOF'
 [Service]
 TimeoutStartSec=5
-ExecStartPre=+/bin/sh -ec 'if test -f /run/simulate-update; then rm /run/simulate-update; cp /usr/local/bin/watchet-agent /usr/local/bin/watchet-agent.previous; fi'
+ExecStartPre=+/bin/sh -ec 'if test -f /run/simulate-update; then rm /run/simulate-update; cp /run/previous-agent /usr/local/bin/watchet-agent.previous; fi'
 EOF
 touch /run/simulate-update
 systemctl daemon-reload
@@ -178,7 +181,8 @@ test -e /usr/local/bin/watchet-agent.previous
 rm /run/systemd/system/watchet-agent.service.d/test.conf
 systemctl daemon-reload
 systemctl restart watchet-agent
-test ! -e /usr/local/bin/watchet-agent.previous`)
+test ! -e /usr/local/bin/watchet-agent.previous
+[ "$(sha256sum </usr/local/bin/watchet-agent)" = "$(sha256sum </run/previous-agent)" ]`)
 		connected()
 	})
 	t.Run("S7_UPD_3_CrashBetweenBackupAndSwap", func(*testing.T) {

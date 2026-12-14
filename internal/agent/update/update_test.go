@@ -35,7 +35,7 @@ func TestS7_UPD_2_S7_UPD_3_S7_SRC_1_StageAndApply(t *testing.T) {
 	if err := os.WriteFile(u.Bin, []byte("old"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range []string{`{"version":"2.0.0","url":"evil"}`, `{"version":"2.0.0","payload":"sh"}`, `{"version":"0.1.0"}`, `{"version":"2.0.0","extra":1}`, `{"version":"2.0.0","version":"2.0.0"}`, `{"version":"../../evil"}`, `{ "version":"2.0.0"}`} {
+	for _, args := range []string{`{"version":"2.0.0","url":"evil"}`, `{"version":"2.0.0","payload":"sh"}`, `{"version":"0.1.0"}`, `{"version":"2.0.0","extra":1}`, `{"version":"2.0.0","version":"2.0.0"}`, `{"version":"../../evil"}`, `{ "version":"2.0.0"}`, `{"version":"v2.0.0"}`} {
 		if u.Stage(t.Context(), []byte(args), func(any) {}) == nil {
 			t.Fatal(args)
 		}

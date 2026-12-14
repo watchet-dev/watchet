@@ -178,11 +178,13 @@ func resetSessions(ctx context.Context, tx *db.Tx) error {
 	return err
 }
 
-// UpdateFor returns the active or completed agent.update command for version on the server, or "" when none.
+// UpdateFor returns the server's active agent.update command, whatever its version, or its completed one for
+// version; "" when there is neither. One update at a time keeps the agent from restarting twice in a row.
 func UpdateFor(ctx context.Context, tx *db.Tx, serverID, version string) (string, error) {
 	var id string
 	err := tx.QueryRowContext(ctx, `SELECT id FROM agent_commands WHERE server_id=? AND name='agent.update'
- AND json_extract(args,'$.version')=? AND state IN ('pending','sent','acked','done') ORDER BY created DESC LIMIT 1`,
+ AND (state IN ('pending','sent','acked') OR state='done' AND json_extract(args,'$.version')=?)
+ ORDER BY created DESC LIMIT 1`,
 		serverID, version).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil

@@ -476,6 +476,30 @@ func TestS7_API_1_Trigger(t *testing.T) {
 	if first.ID == "" || first.ID != second.ID || first.State != "pending" {
 		t.Fatal(first, second)
 	}
+	repeat := func() string {
+		t.Helper()
+		var c servers.Command
+		r := s.Dev.Do("POST", path, body)
+		want(t, r, 200, "")
+		r.Decode(&c)
+		return c.ID
+	}
+	// An update queued by an older hub is still the one in progress.
+	h.Exec(t, `UPDATE agent_commands SET args='{"version":"1.5.0"}' WHERE id=?`, first.ID)
+	if got := repeat(); got != first.ID {
+		t.Fatal("a second update was queued while one is active")
+	}
+	h.Exec(t, `UPDATE agent_commands SET args='{"version":"2.0.0"}',state='done',finished_ms=1 WHERE id=?`, first.ID)
+	if got := repeat(); got != first.ID {
+		t.Fatal("a completed update to the same release was queued again")
+	}
+	var patched servers.Server
+	r := s.Dev.Do("PATCH", f.path+"/"+id, map[string]any{"name": "pi-renamed"})
+	want(t, r, 200, "")
+	r.Decode(&patched)
+	if patched.ReleaseVersion != "2.0.0" {
+		t.Fatal("a settings save dropped the advertised release")
+	}
 }
 
 func TestS7_API_3_Disabled(t *testing.T) {
