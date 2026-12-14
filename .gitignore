@@ -1,6 +1,5 @@
 /wt_data/
-/data/
-/data-dev/
+/data*/
 /dist/
 /.cache/restic/
 web/build/*
