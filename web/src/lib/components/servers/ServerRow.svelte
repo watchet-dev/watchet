@@ -6,7 +6,9 @@
 
 <script lang="ts">
 	import { formatStamp } from '#lib/utils/time.js';
+	import BellOff from '@lucide/svelte/icons/bell-off';
 	import type { LiveItem, Server, ServerAlertKind } from '#lib/api/types/servers.js';
+	import { isMuted } from '#lib/components/common/mute.js';
 	import { ws } from '#lib/api/http.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import Meter from '#lib/components/common/Meter.svelte';
@@ -64,7 +66,13 @@
 >
 	<StatusDot {tone} pulse={tone === 'danger'} />
 	<div class="min-w-0">
-		<div class="truncate text-sm font-semibold">{server.name}</div>
+		<div class="truncate text-sm font-semibold">
+			{server.name}
+			{#if isMuted(server.muted_until_ms)}<BellOff
+					class="ml-1 inline size-3.5 text-text-muted"
+					aria-label={t('common.mute.muted')}
+				/>{/if}
+		</div>
 		{#if meta}<div class="truncate font-mono text-xs text-text-tertiary">{meta}</div>{/if}
 		{#if status === 'offline' && since}
 			<div class="text-xs text-danger" title={formatStamp(since)}>

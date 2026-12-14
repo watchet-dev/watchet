@@ -225,5 +225,13 @@ export default {
 	'servers.thr.threshold': 'Threshold',
 	'servers.thr.duration': 'Duration, seconds',
 	'servers.thr.per_core': '× cores',
-	'servers.thr.reset': 'Reset'
+	'servers.thr.reset': 'Reset',
+
+	'servers.backups.none': 'Backups are not set up on this server.',
+	'servers.backups.sources': 'Databases',
+	'servers.backups.count.one': '{n} backed up',
+	'servers.backups.count.other': '{n} backed up',
+	'servers.backups.password': 'Repository password',
+	'servers.backups.confirmed': 'Saved, confirmed {date}',
+	'servers.backups.open': 'Open backups'
 };

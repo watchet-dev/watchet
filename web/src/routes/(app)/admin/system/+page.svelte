@@ -1,11 +1,12 @@
 <script lang="ts">
-	// Admin → System (GET /system, S0-OBS-3) with About (version, commit).
+	// Admin → System (GET /system, S0-OBS-3) with About (version, commit), and the hub's own incidents.
 	import Pager from '#lib/components/common/Pager.svelte';
 	import { api } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { SystemInfo } from '#lib/api/types/admin.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import BackupStorageCard from '#lib/components/admin/BackupStorageCard.svelte';
+	import HubIncidents from '#lib/components/admin/HubIncidents.svelte';
 	import InfoCard from '#lib/components/admin/InfoCard.svelte';
 	import JobsTable from '#lib/components/admin/JobsTable.svelte';
 	import NetcheckCard from '#lib/components/admin/NetcheckCard.svelte';
@@ -28,6 +29,8 @@
 
 <div class="max-w-[75rem]">
 	<PageHeader title={t('admin.sys.title')} subtitle={t('admin.sys.subtitle')} />
+
+	<section class="mb-8"><HubIncidents /></section>
 
 	{#if sys.loading && !sys.data}
 		<Skeleton rows={6} height={64} />

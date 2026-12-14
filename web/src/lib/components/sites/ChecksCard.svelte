@@ -1,11 +1,14 @@
 <script lang="ts">
 	import { formatStamp } from '#lib/utils/time.js';
-	// The last 50 checks of a site (route 98), polled every 5 s.
-	import { api, ws, type Page } from '#lib/api/http.js';
+	// Checks of a site (route 98), newest first: the first 50 are read again every 5 s, "Show more"
+	// adds older pages below them.
+	import { ws } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { Check } from '#lib/api/types/sites.js';
+	import { Paged } from '#lib/components/backups/paged.svelte.js';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
 	import StatusDot from '#lib/components/common/StatusDot.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
@@ -15,20 +18,26 @@
 	type Props = { slug: string; id: string };
 	let { slug, id }: Props = $props();
 
-	const res = poll(
-		(signal) =>
-			api.get<Page<Check>>(ws(slug, `/sites/${id}/checks`), { query: { limit: 50 }, signal }),
-		5_000
-	);
-	$effect(() => res.start());
-	const items = $derived(res.data?.items ?? []);
+	const list = new Paged<Check>(() => ws(slug, `/sites/${id}/checks`), 50);
+	// The poll only times the refresh (every 5 s while the tab is visible); the list holds the data.
+	const ticker = poll(() => list.refresh((c) => c.ts_ms), 5_000);
+	$effect(() => {
+		const stop = ticker.start();
+		return () => {
+			stop();
+			list.stop();
+		};
+	});
+	const items = $derived(list.items);
 </script>
 
 <Card.Root class="pb-0">
 	<Card.Header><Card.Title>{t('sites.checks.title')}</Card.Title></Card.Header>
-	{#if res.error && !res.data}
-		<Card.Content class="pb-5"><ErrorState error={res.error} onretry={res.refresh} /></Card.Content>
-	{:else if !res.data}
+	{#if list.error && items.length === 0}
+		<Card.Content class="pb-5">
+			<ErrorState error={list.error} onretry={() => list.refresh((c) => c.ts_ms)} />
+		</Card.Content>
+	{:else if list.loading && items.length === 0}
 		<Card.Content class="pb-5"><Skeleton class="h-40" /></Card.Content>
 	{:else if items.length === 0}
 		<Card.Content class="pb-5 text-sm text-text-tertiary">{t('sites.checks.empty')}</Card.Content>
@@ -67,6 +76,13 @@
 					{/each}
 				</Table.Body>
 			</Table.Root>
+			{#if list.more}
+				<div class="border-t border-border-subtle px-5 py-2.5">
+					<Button variant="ghost" size="sm" disabled={list.loading} onclick={list.loadMore}>
+						{t('sites.checks.more')}
+					</Button>
+				</div>
+			{/if}
 		</div>
 	{/if}
 </Card.Root>

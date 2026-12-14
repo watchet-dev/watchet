@@ -1,13 +1,15 @@
 <script lang="ts">
 	// Admin → Workspaces (stage-0 spec, UI; S6): list, create, rename, suspend/resume, delete/restore,
-	// new-workspace invites, ownership transfer and the emergency ownership invite.
+	// new-workspace invites, ownership transfer, the emergency ownership invite, and the limits and
+	// private-targets switch (stage-1 A.11).
 	import Building from '@lucide/svelte/icons/building-2';
 	import Plus from '@lucide/svelte/icons/plus';
 	import Send from '@lucide/svelte/icons/send';
 	import { all, api } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
-	import type { Workspace, WorkspaceLimits } from '#lib/api/types/admin.js';
+	import type { Workspace } from '#lib/api/types/admin.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import LimitsDialog from '#lib/components/admin/LimitsDialog.svelte';
 	import OwnerDialog from '#lib/components/admin/OwnerDialog.svelte';
 	import WorkspaceDialog from '#lib/components/admin/WorkspaceDialog.svelte';
 	import WorkspaceInvites from '#lib/components/admin/WorkspaceInvites.svelte';
@@ -24,7 +26,6 @@
 	import Segmented from '#lib/components/common/Segmented.svelte';
 	import Skeleton from '#lib/components/common/Skeleton.svelte';
 	import { toast } from '#lib/components/common/toast.js';
-	import { errorMessage } from '#lib/utils/errors.js';
 
 	const list = poll(() => all<Workspace>('/workspaces'), 30_000);
 	$effect(() => list.start());
@@ -48,10 +49,8 @@
 	let editing = $state<Workspace | null>(null);
 	let pending = $state<{ w: Workspace; tr: Transition } | null>(null);
 	let confirmOpen = $state(false);
-	// The private-targets switch: the state to set, read from the limits route when asked.
-	let privatePending = $state<{ w: Workspace; allow: boolean } | null>(null);
-	let privateOpen = $state(false);
-	let privateLoading = $state<string | null>(null);
+	let limiting = $state<Workspace | null>(null);
+	let limitsOpen = $state(false);
 
 	function handleCreate() {
 		editing = null;
@@ -73,30 +72,9 @@
 		pending = { w, tr };
 		confirmOpen = true;
 	}
-	async function handlePrivate(w: Workspace) {
-		if (privateLoading) return;
-		privateLoading = w.id;
-		try {
-			const limits = await api.get<WorkspaceLimits>(
-				`/workspaces/${encodeURIComponent(w.id)}/limits`
-			);
-			privatePending = { w, allow: !limits.allow_private_targets };
-			privateOpen = true;
-		} catch (err) {
-			toast.error(errorMessage(err, 'settings'));
-		} finally {
-			privateLoading = null;
-		}
-	}
-	async function handlePrivateConfirm(token: string | undefined) {
-		if (!privatePending) return;
-		const { w, allow } = privatePending;
-		await api.patch<WorkspaceLimits>(
-			`/workspaces/${encodeURIComponent(w.id)}/limits`,
-			{ allow_private_targets: allow },
-			{ confirm: token }
-		);
-		toast.success(t(`admin.ws.done.private_${allow ? 'on' : 'off'}`, { name: w.name }));
+	function handleLimits(w: Workspace) {
+		limiting = w;
+		limitsOpen = true;
 	}
 	async function handleConfirm(token: string | undefined) {
 		if (!pending) return;
@@ -141,7 +119,7 @@
 			<WorkspacesTable
 				{items}
 				onrename={handleRename}
-				onprivate={handlePrivate}
+				onlimits={handleLimits}
 				ontransition={handleTransition}
 				onowner={handleOwner}
 				onownership={(w: Workspace) => handleInvite({ kind: 'ownership', id: w.id, name: w.name })}
@@ -177,16 +155,6 @@
 		onconfirm={handleConfirm}
 	/>
 {/if}
-{#if privatePending}
-	{@const key = privatePending.allow ? 'private_on' : 'private_off'}
-	<ConfirmDialog
-		bind:open={privateOpen}
-		title={t(`admin.ws.confirm.${key}_title`, { name: privatePending.w.name })}
-		description={t(`admin.ws.confirm.${key}_text`)}
-		confirmLabel={t(privatePending.allow ? 'admin.ws.private_allow' : 'admin.ws.private_block')}
-		tone={privatePending.allow ? 'danger' : 'primary'}
-		confirmAction={{ action: 'workspace.limits', target: privatePending.w.id }}
-		scope="settings"
-		onconfirm={handlePrivateConfirm}
-	/>
+{#if limiting}
+	<LimitsDialog bind:open={limitsOpen} workspace={limiting} />
 {/if}

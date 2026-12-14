@@ -232,5 +232,15 @@ export default {
 	'servers.thr.threshold': 'Порог',
 	'servers.thr.duration': 'Длительность, секунды',
 	'servers.thr.per_core': '× ядра',
-	'servers.thr.reset': 'Сбросить'
+	'servers.thr.reset': 'Сбросить',
+
+	'servers.backups.none': 'Бэкапы на этом сервере не настроены.',
+	'servers.backups.sources': 'Базы данных',
+	'servers.backups.count.one': '{n} с бэкапом',
+	'servers.backups.count.few': '{n} с бэкапом',
+	'servers.backups.count.many': '{n} с бэкапом',
+	'servers.backups.count.other': '{n} с бэкапом',
+	'servers.backups.password': 'Пароль репозитория',
+	'servers.backups.confirmed': 'Сохранён, подтверждено {date}',
+	'servers.backups.open': 'Открыть бэкапы'
 };

@@ -50,5 +50,12 @@ export default {
 
 	'ssl.delete.title': 'Delete {host}?',
 	'ssl.delete.text': 'The host is no longer checked. Open incidents are resolved.',
-	'ssl.delete.confirm': 'Delete host'
+	'ssl.delete.confirm': 'Delete host',
+
+	'ssl.detail.subject': 'Subject',
+	'ssl.detail.valid_from': 'Valid from',
+	'ssl.detail.last_ok': 'Last good check',
+	'ssl.detail.serial': 'Serial number',
+	'ssl.detail.sans': 'Names in the certificate ({n})',
+	'ssl.detail.sites': 'Sites'
 };

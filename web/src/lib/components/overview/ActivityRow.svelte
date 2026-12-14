@@ -21,6 +21,7 @@
 		reminder: [Bell, 'warning'],
 		resolved: [Check, 'success'],
 		point: [Info, 'info'],
+		summary: [Info, 'neutral'],
 		test: [Send, 'neutral']
 	};
 	const [Icon, tone] = $derived(look[d.event] ?? [Info, 'neutral']);

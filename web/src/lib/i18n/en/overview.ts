@@ -100,5 +100,9 @@ export default {
 	'overview.notice.collapse': 'Collapse',
 	'overview.notice.expand': 'Show',
 	'overview.notice.summary.one': '{n} security notice reached nobody',
-	'overview.notice.summary.other': '{n} security notices reached nobody'
+	'overview.notice.summary.other': '{n} security notices reached nobody',
+
+	'overview.limits.title': 'Workspace limits',
+	'overview.limits.text': 'Set by the hub admin.',
+	'overview.limits.of': '{used} of {limit}'
 };

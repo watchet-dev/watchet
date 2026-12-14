@@ -73,6 +73,8 @@ export default {
 
 	'notifications.rule.intro':
 		'Each alert has a workspace rule. Add an override to change it for one site, server or job.',
+	'notifications.rule.intro_hub':
+		'Alerts about the hub itself, one rule each. They go to hub channels only.',
 	'notifications.rule.add': 'Add override',
 	'notifications.rule.add_text': 'An override replaces the workspace rule for one object.',
 	'notifications.rule.edit': 'Edit rule: {kind}',
@@ -104,6 +106,7 @@ export default {
 	'notifications.event.reminder': 'Reminder',
 	'notifications.event.resolved': 'Resolved',
 	'notifications.event.point': 'Notice',
+	'notifications.event.summary': 'More alerts',
 	'notifications.event.test': 'Test',
 	'notifications.state.sent': 'Delivered',
 	'notifications.state.failed': 'Failed',
@@ -168,5 +171,22 @@ export default {
 	'incidents.col.reason': 'Reason',
 	'incidents.col.started': 'Started',
 	'incidents.col.duration': 'Duration',
-	'incidents.col.ack': 'Ack'
+	'incidents.col.ack': 'Ack',
+	'incidents.severity.critical': 'Critical',
+	'incidents.severity.warning': 'Warning',
+	'incidents.severity.info': 'Info',
+	'incidents.detail.not_found': 'Incident not found.',
+	'incidents.detail.cause': 'First reason',
+	'incidents.detail.source_type': 'Source type',
+	'incidents.detail.kind': 'Kind',
+	'incidents.detail.severity': 'Severity',
+	'incidents.detail.last_seen': 'Last seen',
+	'incidents.detail.ongoing': 'Ongoing',
+	'incidents.detail.events': 'Events',
+	'incidents.detail.value': 'Value',
+	'incidents.detail.rule': 'Rule',
+	'incidents.detail.no_rule': 'Built-in',
+	'incidents.detail.not_acked': 'Not yet',
+	'incidents.detail.issue': 'Issue',
+	'incidents.detail.detail': 'Detail'
 };

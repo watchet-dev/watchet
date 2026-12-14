@@ -1,7 +1,7 @@
 <script lang="ts">
 	// History tab: notifications_log with filters channel / ok / event, 50 per page (Stage 1 A.11).
 	import History from '@lucide/svelte/icons/history';
-	import { api, ws, type Page } from '#lib/api/http.js';
+	import { api, type Page } from '#lib/api/http.js';
 	import { poll, type Resource } from '#lib/api/poll.svelte.js';
 	import type { Channel, Delivery } from '#lib/api/types/notifications.js';
 	import { t } from '#lib/i18n/index.svelte.js';
@@ -12,11 +12,13 @@
 	import DeliveryRow from './DeliveryRow.svelte';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import SelectInput from '#lib/components/common/SelectInput.svelte';
+	import { alertsPath } from './scope.js';
 
-	type Props = { slug: string; channels: Resource<Channel[]> };
+	/** `slug` null: the hub's own delivery log. */
+	type Props = { slug: string | null; channels: Resource<Channel[]> };
 	let { slug, channels }: Props = $props();
 
-	const events = ['opened', 'escalated', 'reminder', 'resolved', 'point', 'test'];
+	const events = ['opened', 'escalated', 'reminder', 'resolved', 'point', 'summary', 'test'];
 	let channel = $state('');
 	let event = $state('');
 	let ok = $state('');
@@ -33,7 +35,7 @@
 		};
 		const s = slug;
 		return poll(
-			(signal) => api.get<Page<Delivery>>(ws(s, '/notifications'), { query, signal }),
+			(signal) => api.get<Page<Delivery>>(alertsPath(s, '/notifications'), { query, signal }),
 			30_000
 		);
 	});
@@ -112,6 +114,7 @@
 			<Table.Body>
 				{#each log.data.items as d (d.id)}
 					<DeliveryRow
+						{slug}
 						delivery={d}
 						channel={d.channel_id ? names.get(d.channel_id) : undefined}
 						{now}

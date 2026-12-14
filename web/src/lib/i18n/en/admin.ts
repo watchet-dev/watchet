@@ -2,6 +2,21 @@
 export default {
 	'admin.only_title': 'Hub admins only',
 	'admin.only_text': 'This page is for hub admins. Ask one if you need a change here.',
+	'admin.nav.label': 'Admin sections',
+	'admin.nav.workspaces': 'Workspaces',
+	'admin.nav.users': 'Users',
+	'admin.nav.alerts': 'Hub alerts',
+	'admin.nav.audit': 'Audit log',
+	'admin.nav.settings': 'Settings',
+	'admin.nav.system': 'System',
+
+	'admin.alerts.title': 'Hub alerts',
+	'admin.alerts.subtitle':
+		'Where alerts about the hub itself go: its health and the backup storage. Workspace channels never get them.',
+
+	'admin.audit.title': 'Audit log',
+	'admin.audit.subtitle':
+		'Actions on the hub, and changes to workspaces, their members and invites. Workspace content is not shown here.',
 
 	'admin.ws.title': 'Workspaces',
 	'admin.ws.subtitle':
@@ -64,17 +79,20 @@ export default {
 	'admin.ws.done.resume': '{name} resumed',
 	'admin.ws.done.delete': '{name} deleted, restorable for 7 days',
 	'admin.ws.done.restore': '{name} restored',
-	'admin.ws.private': 'Private targets',
-	'admin.ws.private_allow': 'Allow',
-	'admin.ws.private_block': 'Block',
-	'admin.ws.confirm.private_on_title': 'Allow private targets for {name}?',
+	'admin.ws.limits': 'Limits and access',
+	'admin.ws.limits_title': 'Limits of {name}',
+	'admin.ws.limits_text':
+		'How many objects the workspace may create, and whether its checks may reach private networks.',
+	'admin.ws.limits_help':
+		'A lower limit deletes nothing: the workspace only cannot add more. 0 allows none.',
+	'admin.ws.limits_saved': 'Limits of {name} saved',
+	'admin.ws.limit_invalid': 'A whole number from 0 to 1000',
+	'admin.ws.private_label': 'Allow private targets',
+	'admin.ws.private_hint': 'Site checks may reach LAN, Tailscale and this hub’s own addresses.',
 	'admin.ws.confirm.private_on_text':
 		"Site checks of this workspace may reach private networks (LAN, Tailscale) and this hub's own addresses, for example a site on the same server. Loopback and cloud metadata stay blocked. Allow it only for a workspace you trust.",
-	'admin.ws.confirm.private_off_title': 'Block private targets for {name}?',
 	'admin.ws.confirm.private_off_text':
 		"Checks of private networks and of this hub's own addresses will fail with “address not allowed”.",
-	'admin.ws.done.private_on': 'Private targets allowed for {name}',
-	'admin.ws.done.private_off': 'Private targets blocked for {name}',
 
 	'admin.users.title': 'Users',
 	'admin.users.subtitle': 'Everyone with an account on this hub.',
@@ -230,6 +248,8 @@ export default {
 	'admin.sys.netcheck_online_for': 'Online for',
 	'admin.sys.netcheck_failed': 'Unreachable',
 	'admin.sys.jobs': 'Scheduled jobs',
+	'admin.sys.incidents': 'Hub incidents',
+	'admin.sys.incidents_none': 'No open hub incidents',
 	'admin.sys.job': 'Job',
 	'admin.sys.schedule': 'Schedule',
 	'admin.sys.state': 'State',

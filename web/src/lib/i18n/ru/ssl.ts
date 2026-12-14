@@ -56,5 +56,12 @@ export default {
 
 	'ssl.delete.title': 'Удалить {host}?',
 	'ssl.delete.text': 'Хост больше не проверяется. Открытые инциденты закрываются.',
-	'ssl.delete.confirm': 'Удалить хост'
+	'ssl.delete.confirm': 'Удалить хост',
+
+	'ssl.detail.subject': 'Субъект',
+	'ssl.detail.valid_from': 'Действует с',
+	'ssl.detail.last_ok': 'Последняя успешная проверка',
+	'ssl.detail.serial': 'Серийный номер',
+	'ssl.detail.sans': 'Имена в сертификате ({n})',
+	'ssl.detail.sites': 'Сайты'
 };

@@ -55,5 +55,8 @@ export default {
 	'shell.notfound.home': 'Go to overview',
 
 	'shell.confirm.text': 'Enter your password to confirm this action.',
-	'shell.confirm.password': 'Password'
+	'shell.confirm.password': 'Password',
+
+	'shell.badge.one': '{n} problem',
+	'shell.badge.other': '{n} problems'
 };

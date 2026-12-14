@@ -5,13 +5,17 @@
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import KeyRound from '@lucide/svelte/icons/key-round';
 	import Trash from '@lucide/svelte/icons/trash-2';
-	import { ws } from '#lib/api/http.js';
+	import { api, ws } from '#lib/api/http.js';
 	import type { Latest, Server } from '#lib/api/types/servers.js';
 	import StatusBadge from '#lib/components/common/StatusBadge.svelte';
 	import StatusDot from '#lib/components/common/StatusDot.svelte';
+	import MuteMenu from '#lib/components/common/MuteMenu.svelte';
+	import { isMuted } from '#lib/components/common/mute.js';
+	import { toast } from '#lib/components/common/toast.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import { errorMessage } from '#lib/utils/errors.js';
 	import { ago, bytes, duration } from './format.js';
 	import UpdateAgent from './UpdateAgent.svelte';
 
@@ -22,8 +26,22 @@
 		reasons: string[];
 		canWrite: boolean;
 		onaction: (a: 'rotate' | 'delete') => void;
+		onsaved: (s: Server) => void;
 	};
-	let { slug, server, latest, reasons, canWrite, onaction }: Props = $props();
+	let { slug, server, latest, reasons, canWrite, onaction, onsaved }: Props = $props();
+
+	let muting = $state(false);
+	async function handleMute(until: number | null) {
+		muting = true;
+		try {
+			const body = { muted_until_ms: until };
+			onsaved(await api.patch<Server>(ws(slug, `/servers/${server.id}`), body));
+		} catch (e) {
+			toast.error(t('common.mute.failed'), errorMessage(e, 'servers'));
+		} finally {
+			muting = false;
+		}
+	}
 
 	const status = $derived(latest?.status ?? server.status);
 	const tone = $derived(
@@ -79,11 +97,15 @@
 					{t('servers.meta.last_sample', { t: ago(lastSample) })}
 				</span>
 			{/if}
+			{#if isMuted(server.muted_until_ms)}
+				· <span title={formatStamp(server.muted_until_ms)}>{t('common.mute.muted')}</span>
+			{/if}
 		</p>
 	</div>
 	{#if canWrite}
 		<div class="flex shrink-0 items-center gap-2">
 			{#if server.update_cmd}<UpdateAgent {server} />{/if}
+			<MuteMenu mutedUntil={server.muted_until_ms} disabled={muting} onmute={handleMute} />
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger>
 					{#snippet child({ props })}

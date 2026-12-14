@@ -64,7 +64,8 @@ export type Incident = {
 	acked: boolean;
 };
 
-export type DeliveryEvent = 'opened' | 'escalated' | 'reminder' | 'resolved' | 'point' | 'test';
+export type DeliveryEvent =
+	'opened' | 'escalated' | 'reminder' | 'resolved' | 'point' | 'summary' | 'test';
 export type DeliveryState = 'pending' | 'sent' | 'failed' | 'skipped';
 
 export type Delivery = {

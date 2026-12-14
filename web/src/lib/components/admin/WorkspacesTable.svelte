@@ -17,12 +17,12 @@
 	type Props = {
 		items: Workspace[];
 		onrename: (w: Workspace) => void;
-		onprivate: (w: Workspace) => void;
+		onlimits: (w: Workspace) => void;
 		ontransition: (w: Workspace, tr: Transition) => void;
 		onowner: (w: Workspace) => void;
 		onownership: (w: Workspace) => void;
 	};
-	let { items, onrename, onprivate, ontransition, onowner, onownership }: Props = $props();
+	let { items, onrename, onlimits, ontransition, onowner, onownership }: Props = $props();
 
 	/** The emergency ownership invite exists only while the owner, if any, is the only member (D-12). */
 	const ownerAlone = (w: Workspace) =>
@@ -109,8 +109,8 @@
 											<DropdownMenu.Item onSelect={() => onrename(w)}>
 												{t('admin.ws.rename')}
 											</DropdownMenu.Item>
-											<DropdownMenu.Item onSelect={() => onprivate(w)}>
-												{t('admin.ws.private')}
+											<DropdownMenu.Item onSelect={() => onlimits(w)}>
+												{t('admin.ws.limits')}
 											</DropdownMenu.Item>
 											<DropdownMenu.Item onSelect={() => onowner(w)}>
 												{t('admin.ws.owner')}

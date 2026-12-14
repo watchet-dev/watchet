@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Callout from '#lib/components/common/Callout.svelte';
-	// "Large cleanup held" after backup_mass_delete, with Allow behind the account password (§3, S5-API-5).
+	// "Large cleanup held" after backup_mass_delete, with Allow behind the account password (§3, S5-API-5);
+	// without a held window, the same allowance as a repository action for the next window.
 	import type { Repo } from '#lib/api/types/backups.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { allowLargeCleanup } from './data.js';
@@ -34,6 +35,14 @@
 			</Button>
 		{/if}
 	</Callout>
+{:else if canWrite && repo.archived_ms == null}
+	<!-- Ahead of a held window, e.g. before lowering retention on purpose (S5-API-5 works any time). -->
+	<div class="flex items-start gap-4">
+		<p class="flex-1 text-[0.8125rem] text-text-secondary">{t('backups.cleanup.ahead')}</p>
+		<Button variant="outline" size="sm" onclick={() => (asking = true)} class="shrink-0">
+			{t('backups.cleanup.allow')}
+		</Button>
+	</div>
 {/if}
 
 {#if asking}

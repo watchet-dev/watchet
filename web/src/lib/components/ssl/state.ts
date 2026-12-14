@@ -24,7 +24,7 @@ export const stateTone: Record<SSLState, Tone> = {
 export const needsAttention = (x: SSLTarget) =>
 	x.enabled && (x.state === 'expiring' || x.state === 'expired' || x.state === 'invalid');
 
-export type SslAction = 'check' | 'edit' | 'delete';
+export type SslAction = 'details' | 'check' | 'edit' | 'delete';
 
 /** Only a standalone target (not auto-created, no linked site) can be deleted (S2-API-14). */
 export const canDelete = (x: SSLTarget) => !x.auto_created && x.sites.length === 0;

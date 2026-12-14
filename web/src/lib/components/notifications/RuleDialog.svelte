@@ -2,7 +2,7 @@
 	import Callout from '#lib/components/common/Callout.svelte';
 	// Edit a rule, or add a per-target override of a global rule (S1-API-4/5).
 	import { untrack } from 'svelte';
-	import { api, ws } from '#lib/api/http.js';
+	import { api } from '#lib/api/http.js';
 	import type { Channel, Rule } from '#lib/api/types/notifications.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -17,12 +17,14 @@
 		type RuleErrors
 	} from './rule.js';
 	import RuleFields from './RuleFields.svelte';
+	import { alertsPath } from './scope.js';
 	import { canTarget, type Targets } from './targets.svelte.js';
 	import SelectInput from '#lib/components/common/SelectInput.svelte';
 
 	type Props = {
 		open: boolean;
-		slug: string;
+		/** null: the hub's own rules. */
+		slug: string | null;
 		rule: Rule | null;
 		globals: Rule[];
 		channels: Channel[];
@@ -86,12 +88,13 @@
 		pending = true;
 		errors = {};
 		try {
-			if (rule) await api.patch(ws(slug, `/alert-rules/${rule.id}`), patchRuleBody(rule, draft));
+			if (rule)
+				await api.patch(alertsPath(slug, `/alert-rules/${rule.id}`), patchRuleBody(rule, draft));
 			else {
 				const name = draft.name.trim() === base.name ? '' : draft.name.trim();
 				const label = targets.label(base.target_type, targetId) ?? targetId;
 				const d = { ...draft, name: name || `${kindLabel(base.kind)} · ${label}` };
-				await api.post(ws(slug, '/alert-rules'), createRuleBody(base, targetId, d));
+				await api.post(alertsPath(slug, '/alert-rules'), createRuleBody(base, targetId, d));
 			}
 			onsaved();
 			open = false;

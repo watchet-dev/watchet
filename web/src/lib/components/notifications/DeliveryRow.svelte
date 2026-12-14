@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ws } from '#lib/api/http.js';
 	import type { Delivery, DeliveryState } from '#lib/api/types/notifications.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import Badge from '#lib/components/common/StatusBadge.svelte';
@@ -6,8 +7,14 @@
 	import type { Tone } from '#lib/components/common/styles.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 
-	type Props = { delivery: Delivery; channel: string | undefined; now: number };
-	let { delivery: d, channel, now }: Props = $props();
+	/** `slug` null: a delivery of the hub's own alerts. */
+	type Props = {
+		slug: string | null;
+		delivery: Delivery;
+		channel: string | undefined;
+		now: number;
+	};
+	let { slug, delivery: d, channel, now }: Props = $props();
 
 	const tones: Record<DeliveryState, Tone> = {
 		sent: 'success',
@@ -15,6 +22,12 @@
 		pending: 'info',
 		skipped: 'neutral'
 	};
+	// A delivery of a workspace incident links to the incident's page; hub-level ones have none.
+	const incidentHref = $derived(
+		d.incident_id && slug !== null
+			? ws(slug, `/incidents/${encodeURIComponent(d.incident_id)}`)
+			: undefined
+	);
 </script>
 
 <Table.Row>
@@ -25,7 +38,9 @@
 		<Badge dot={false} tone="neutral">{t(`notifications.event.${d.event}`)}</Badge>
 	</Table.Cell>
 	<Table.Cell>
-		<p class="font-medium">{d.title}</p>
+		{#if incidentHref}
+			<a href={incidentHref} class="block font-medium hover:underline">{d.title}</a>
+		{:else}<p class="font-medium">{d.title}</p>{/if}
 		{#if d.error}<p class="text-xs text-text-tertiary">{d.error}</p>{/if}
 	</Table.Cell>
 	<Table.Cell class="text-text-secondary">{channel ?? '—'}</Table.Cell>

@@ -11,6 +11,7 @@
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
 	import ErrorsCard from '#lib/components/overview/ErrorsCard.svelte';
 	import { formatLongDay } from '#lib/utils/time.js';
+	import LimitsCard from '#lib/components/overview/LimitsCard.svelte';
 	import Notices from '#lib/components/overview/Notices.svelte';
 	import OverviewSkeleton from '#lib/components/overview/OverviewSkeleton.svelte';
 	import ServersCard from '#lib/components/overview/ServersCard.svelte';
@@ -78,6 +79,17 @@
 				{#if s.servers}<ServersCard servers={s.servers} {slug} />{/if}
 				{#if s.errors}<ErrorsCard errors={s.errors} {slug} />{/if}
 				{#if s.backups}<BackupsCard backups={s.backups} {slug} />{/if}
+				{#key slug}
+					<LimitsCard
+						{slug}
+						limits={s.workspace.limits}
+						known={{
+							sites: s.sites?.total,
+							servers: s.servers?.total,
+							channels: channels.data?.length
+						}}
+					/>
+				{/key}
 			</aside>
 		</div>
 	{:else if summary.error}

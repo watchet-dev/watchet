@@ -17,6 +17,8 @@ export default {
 	'backups.status': 'Status',
 	'backups.last_success': 'Last success',
 	'backups.database': 'Database',
+	'backups.source.tool': 'Dump tool',
+	'backups.source.reported': 'Reported {time}',
 	'backups.show_more': 'Show more',
 	'backups.retention_value': '{last} last, {daily} daily, {weekly} weekly, {monthly} monthly',
 	'backups.job.subtitle': '{type} on {server}',
@@ -136,6 +138,8 @@ export default {
 	'backups.cleanup.title': 'Allow a large cleanup on {server}',
 	'backups.cleanup.confirm':
 		'The next maintenance window may delete more than half of the backups. Deleted data stays in the hub trash, 30 days by default. Every member is notified.',
+	'backups.cleanup.ahead':
+		'The hub holds any cleanup that would remove more than half of this repository. Lowering retention on purpose? Allow one large cleanup for the next maintenance window.',
 
 	'backups.edit.title': 'Edit {name}',
 	'backups.edit.label': 'Name',
@@ -203,6 +207,16 @@ export default {
 	'backups.restore.step_sqlite': '2. Stop the app, then put the file in place:',
 	'backups.restore.no_password':
 		'Watchet does not have your repository password; if it is lost, these backups cannot be read.',
+	'backups.restore.as_of': 'Repository as of',
+	'backups.restore.as_of_help':
+		'Read the repository as it was at a past time, for example from before a server was compromised. Empty reads it as it is now.',
+	'backups.restore.as_of_missing':
+		'This snapshot is no longer in the repository. The hub can still read it from its trash as the repository was at a time the snapshot existed.',
+	'backups.restore.as_of_required': 'Choose a time when the snapshot still existed.',
+	'backups.restore.as_of_future': 'Choose a time in the past.',
+	'backups.restore.as_of_range':
+		'The hub keeps deleted files for a limited time, 30 days by default. Choose a later time.',
+	'backups.restore.as_of_issued': 'The token reads the repository as it was at {time}.',
 
 	'backups.error.backup_running':
 		'A backup or maintenance is already running. Wait for it to finish.',

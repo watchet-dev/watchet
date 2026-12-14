@@ -6,6 +6,7 @@
 	import ChartPanel from './ChartPanel.svelte';
 	import ContainersTable from './ContainersTable.svelte';
 	import DiskList from './DiskList.svelte';
+	import ServerBackups from './ServerBackups.svelte';
 	import ServerCharts from './ServerCharts.svelte';
 	import { limit, type Effective, type Range } from './metrics.js';
 
@@ -63,5 +64,6 @@
 		<ChartPanel title={t('servers.tab.disks')}>
 			<DiskList {slug} id={server.id} disks={latest?.disks ?? []} limit={limit(eff, 'disk')} />
 		</ChartPanel>
+		<ServerBackups {slug} id={server.id} />
 	</div>
 </div>

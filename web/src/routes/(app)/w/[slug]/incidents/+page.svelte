@@ -5,16 +5,10 @@
 	import { ws } from '#lib/api/http.js';
 	import type { Incident } from '#lib/api/types/notifications.js';
 	import { Paged } from '#lib/components/backups/paged.svelte.js';
-	import EmptyState from '#lib/components/common/EmptyState.svelte';
-	import ErrorState from '#lib/components/common/ErrorState.svelte';
 	import SelectInput from '#lib/components/common/SelectInput.svelte';
 	import PageHeader from '#lib/components/common/PageHeader.svelte';
 	import Segmented from '#lib/components/common/Segmented.svelte';
-	import IncidentRow from '#lib/components/incidents/IncidentRow.svelte';
-	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
-	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
-	import * as Table from '#lib/components/ui/table/index.js';
+	import IncidentTable from '#lib/components/incidents/IncidentTable.svelte';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
 
@@ -48,12 +42,6 @@
 		return list.stop;
 	});
 
-	let now = $state(Date.now());
-	$effect(() => {
-		const timer = setInterval(() => (now = Date.now()), 30_000);
-		return () => clearInterval(timer);
-	});
-
 	const states = $derived([
 		{ id: 'open', label: t('incidents.state.open') },
 		{ id: 'resolved', label: t('incidents.state.resolved') },
@@ -78,38 +66,5 @@
 		/>
 	</div>
 
-	{#if list.error && list.items.length === 0}
-		<ErrorState error={list.error} onretry={list.reload} />
-	{:else if list.loading && list.items.length === 0}
-		<Skeleton class="h-40 rounded-xl" />
-	{:else if list.items.length === 0}
-		<Card.Root><EmptyState title={t('incidents.empty')} /></Card.Root>
-	{:else}
-		<Card.Root class="py-0">
-			<Table.Root>
-				<Table.Header>
-					<Table.Row>
-						<Table.Head class="w-28">{t('incidents.col.state')}</Table.Head>
-						<Table.Head class="w-[30%]">{t('incidents.col.source')}</Table.Head>
-						<Table.Head>{t('incidents.col.reason')}</Table.Head>
-						<Table.Head class="w-44">{t('incidents.col.started')}</Table.Head>
-						<Table.Head class="w-28 text-right">{t('incidents.col.duration')}</Table.Head>
-						<Table.Head class="w-36 text-right">{t('incidents.col.ack')}</Table.Head>
-					</Table.Row>
-				</Table.Header>
-				<Table.Body>
-					{#each list.items as x (x.id)}
-						<IncidentRow {slug} incident={x} {canWrite} {now} onacked={list.reload} />
-					{/each}
-				</Table.Body>
-			</Table.Root>
-		</Card.Root>
-		{#if list.more}
-			<div class="mt-4 flex justify-center">
-				<Button variant="outline" loading={list.loading} onclick={list.loadMore}>
-					{t('incidents.more')}
-				</Button>
-			</div>
-		{/if}
-	{/if}
+	<IncidentTable {slug} {list} {canWrite} empty={t('incidents.empty')} />
 </div>

@@ -1,7 +1,42 @@
-// Audit log helpers (S0-AUD-1): action filter values and a one-line view of `meta`.
+// Audit log helpers (S0-AUD-1): action filter values, the request of a page, and a one-line view of `meta`.
+import { ws } from '#lib/api/http.js';
 
 /** Prefixes offered in the filter; the hub also accepts any exact action name. */
 export const ACTION_PREFIXES = ['member.', 'invite.', 'workspace.'];
+
+/** Prefixes of the hub-wide log: hub-level actions, and the workspace metadata it shows. */
+export const HUB_ACTION_PREFIXES = [
+	'workspace.',
+	'member.',
+	'invite.',
+	'user.',
+	'auth.',
+	'account.',
+	'session.',
+	'settings.',
+	'selfbackup.',
+	'key.',
+	'hub.',
+	'channel.',
+	'rule.',
+	'incident.',
+	'backup_repo.'
+];
+
+export type AuditFilters = { action: string; workspace: string };
+
+/** One page of a workspace's log (`slug`), or of the hub-wide log, which alone filters by workspace slug. */
+export function auditQuery(slug: string | undefined, f: AuditFilters, cursor: string | null) {
+	return {
+		path: slug ? ws(slug, '/audit') : '/audit',
+		query: {
+			action: f.action || undefined,
+			workspace: (!slug && f.workspace) || undefined,
+			cursor,
+			limit: 50
+		}
+	};
+}
 
 /** "from: developer · to: observer"; nested values as compact JSON. */
 export function metaLine(meta: Record<string, unknown>): string {

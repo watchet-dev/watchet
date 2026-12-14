@@ -21,6 +21,7 @@
 	import SitesTabs from '#lib/components/sites/SitesTabs.svelte';
 	import { listSsl } from '#lib/components/sites/api.js';
 	import { errorMessage } from '#lib/utils/errors.js';
+	import SslDetails from '#lib/components/ssl/SslDetails.svelte';
 	import SslSheet from '#lib/components/ssl/SslSheet.svelte';
 	import SslTable from '#lib/components/ssl/SslTable.svelte';
 	import { needsAttention, type SslAction } from '#lib/components/ssl/state.js';
@@ -39,6 +40,9 @@
 	let delOpen = $state(false);
 	let notice = $state<ApiError | null>(null);
 	const busy = new SvelteSet<string>();
+	// The details sheet follows the polled list, so it shows the latest check.
+	let detailId = $state<string | null>(null);
+	const detail = $derived(items.find((x) => x.id === detailId));
 
 	function openSheet(x: SSLTarget | null) {
 		editing = x;
@@ -46,6 +50,10 @@
 	}
 
 	async function handleAction(a: SslAction, x: SSLTarget) {
+		if (a === 'details') {
+			detailId = x.id;
+			return;
+		}
 		if (a === 'edit') return openSheet(x);
 		if (a === 'delete') {
 			delTarget = x;
@@ -119,6 +127,9 @@
 	</div>
 {/if}
 
+{#if detail}
+	<SslDetails {slug} x={detail} onClose={() => (detailId = null)} />
+{/if}
 {#if canWrite}
 	<SslSheet bind:open={sheetOpen} {slug} target={editing} onsaved={() => void res.refresh()} />
 	<ConfirmDialog

@@ -12,6 +12,7 @@
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import Sparkline from '#lib/components/common/Sparkline.svelte';
+	import { isMuted } from '#lib/components/common/mute.js';
 	import SiteRowMenu from './SiteRowMenu.svelte';
 	import type { SiteAction } from './list.js';
 	import { toneColor } from './chart.js';
@@ -30,7 +31,7 @@
 	};
 	let { site, spark, days, max, ssl, canWrite, busy, onaction }: Props = $props();
 	const tone = $derived(siteTone[site.status]);
-	const muted = $derived(site.muted_until_ms != null && site.muted_until_ms > Date.now());
+	const muted = $derived(isMuted(site.muted_until_ms));
 	const href = $derived(ws(page.params.slug ?? '', `/sites/${site.id}`));
 	const edge = $derived(
 		site.status === 'down'
@@ -51,7 +52,7 @@
 			{site.name}
 			{#if muted}<BellOff
 					class="ml-1 inline size-3.5 text-text-muted"
-					aria-label={t('sites.muted')}
+					aria-label={t('common.mute.muted')}
 				/>{/if}
 		</a>
 		<span class="block truncate font-mono text-[0.6875rem] leading-4 text-text-muted">

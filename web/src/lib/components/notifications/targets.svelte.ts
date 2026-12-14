@@ -46,14 +46,16 @@ export class Targets {
 	/** Types with a request in flight; not reactive, it only stops double requests. */
 	#loading: Record<string, boolean> = {};
 
-	constructor(private slug: string) {}
+	/** `slug` null: the hub scope, which has no objects to target. */
+	constructor(private slug: string | null) {}
 
 	/** Loads a type once; a failure leaves it unloaded so the next call retries. */
 	async load(type: string) {
-		if (!canTarget(type) || this.lists[type] || this.#loading[type]) return;
+		const slug = this.slug;
+		if (slug === null || !canTarget(type) || this.lists[type] || this.#loading[type]) return;
 		this.#loading[type] = true;
 		try {
-			this.lists[type] = await sources[type](this.slug);
+			this.lists[type] = await sources[type](slug);
 		} finally {
 			delete this.#loading[type];
 		}

@@ -45,12 +45,8 @@
 					</Table.Cell>
 					<Table.Cell class="text-right">
 						{#if canRestore}
-							<Button
-								variant="outline"
-								size="sm"
-								disabled={!s.present}
-								onclick={() => onRestore(s)}
-							>
+							<!-- A missing snapshot restores through a point-in-time token only (RestoreDialog). -->
+							<Button variant="outline" size="sm" onclick={() => onRestore(s)}>
 								{t('backups.restore.button')}
 							</Button>
 						{/if}

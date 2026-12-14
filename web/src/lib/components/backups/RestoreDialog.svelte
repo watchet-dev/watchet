@@ -1,6 +1,11 @@
 <script lang="ts">
-	// §8 Restore: password → a 1 h read token → commands for bash/zsh or PowerShell.
+	// §8 Restore: an optional "as of" time and the password → a 1 h read token → commands for
+	// bash/zsh or PowerShell.
+	import { untrack } from 'svelte';
+	import { ApiError } from '#lib/api/http.js';
 	import Callout from '#lib/components/common/Callout.svelte';
+	import { toLocalInput } from '#lib/components/sites/form.js';
+	import AsOfField from './AsOfField.svelte';
 	import Tabs from '#lib/components/common/Tabs.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { ReadToken, Snapshot } from '#lib/api/types/backups.js';
@@ -11,7 +16,14 @@
 	import { formatDateTime } from '#lib/utils/time.js';
 	import Modal from '#lib/components/common/Modal.svelte';
 	import PasswordForm from './PasswordForm.svelte';
-	import { RESTIC_INSTALL, dbCommand, dbKind, fetchCommands, type Shell } from './restore.js';
+	import {
+		RESTIC_INSTALL,
+		dbCommand,
+		dbKind,
+		defaultAsOf,
+		fetchCommands,
+		type Shell
+	} from './restore.js';
 
 	type Props = { slug: string; snapshot: Snapshot; onClose: () => void };
 	let { slug, snapshot, onClose }: Props = $props();
@@ -19,6 +31,9 @@
 	let open = $state(true);
 	let token = $state<ReadToken | null>(null);
 	let shell = $state<Shell>('bash');
+	const start = untrack(() => defaultAsOf(snapshot));
+	let asOf = $state(start == null ? '' : toLocalInput(start));
+	let asOfError = $state('');
 
 	$effect(() => {
 		if (!open) onClose();
@@ -30,7 +45,22 @@
 	);
 
 	async function handleToken(password: string) {
-		token = await issueReadToken(slug, snapshot.repo_id, password);
+		const at = asOf ? new Date(asOf).getTime() : null;
+		asOfError =
+			at == null && !snapshot.present
+				? t('backups.restore.as_of_required')
+				: at != null && at > Date.now()
+					? t('backups.restore.as_of_future')
+					: '';
+		if (asOfError) return;
+		try {
+			token = await issueReadToken(slug, snapshot.repo_id, password, at);
+		} catch (e) {
+			// The hub answers 400 for a time older than its trash keeps (S5-API-6) and does not say
+			// how long that is, so the text names the default.
+			if (!(at != null && e instanceof ApiError && e.code === 'bad_request')) throw e;
+			asOfError = t('backups.restore.as_of_range');
+		}
 	}
 	const SHELLS = ['bash', 'powershell'] as const;
 </script>
@@ -42,6 +72,7 @@
 	description={token ? undefined : t('backups.restore.intro')}
 >
 	{#if !token}
+		<AsOfField bind:value={asOf} required={!snapshot.present} error={asOfError} />
 		<PasswordForm
 			submitLabel={t('backups.restore.get')}
 			onSubmit={handleToken}
@@ -52,6 +83,11 @@
 			{t('backups.restore.once')}
 			{t('backups.restore.expires', { time: formatDateTime(token.expires_ms) })}
 		</Callout>
+		{#if token.as_of_ms != null}
+			<Callout tone="info" class="mb-4">
+				{t('backups.restore.as_of_issued', { time: formatDateTime(token.as_of_ms) })}
+			</Callout>
+		{/if}
 		<div class="mb-3 flex items-end gap-4">
 			<Tabs
 				tabs={SHELLS.map((s) => ({ id: s, label: t(`backups.restore.shell.${s}`) }))}

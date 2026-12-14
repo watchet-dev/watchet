@@ -96,6 +96,7 @@
 				{reasons}
 				{canWrite}
 				onaction={handleAction}
+				onsaved={handleSaved}
 			/>
 		</div>
 		{#if latest.data?.status === 'offline'}

@@ -2,13 +2,14 @@
 	// "Send test" with the result inline (Stage 1 A.11); rate limited by the hub (10 per minute).
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
 	import CircleX from '@lucide/svelte/icons/circle-x';
-	import { api, ws } from '#lib/api/http.js';
+	import { api } from '#lib/api/http.js';
 	import type { ChannelTest } from '#lib/api/types/notifications.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { errorMessage } from '#lib/utils/errors.js';
+	import { alertsPath } from './scope.js';
 
-	type Props = { slug: string; channelId: string; size?: 'sm' | 'default' };
+	type Props = { slug: string | null; channelId: string; size?: 'sm' | 'default' };
 	let { slug, channelId, size = 'sm' }: Props = $props();
 
 	let pending = $state(false);
@@ -18,7 +19,7 @@
 		pending = true;
 		result = null;
 		try {
-			const r = await api.post<ChannelTest>(ws(slug, `/channels/${channelId}/test`));
+			const r = await api.post<ChannelTest>(alertsPath(slug, `/channels/${channelId}/test`));
 			result = { ok: r.ok, text: r.ok ? t('notifications.test.ok') : (r.error ?? '') };
 		} catch (e) {
 			result = { ok: false, text: errorMessage(e) };

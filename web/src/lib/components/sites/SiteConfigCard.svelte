@@ -1,0 +1,59 @@
+<script lang="ts">
+	// What and how a site is checked (route 92), read-only for every member; writers change it in
+	// the edit sheet. Header values never leave the hub, so only their names show.
+	import type { Site } from '#lib/api/types/sites.js';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import { t } from '#lib/i18n/index.svelte.js';
+	import { formatDateTime } from '#lib/utils/time.js';
+	import { interval, latency } from './format.js';
+
+	type Props = { site: Site };
+	let { site }: Props = $props();
+
+	const onOff = (v: boolean) => (v ? t('sites.config.on') : t('sites.config.off'));
+	const headers = $derived(Object.keys(site.headers));
+</script>
+
+{#snippet fact(name: string, value: string, mono = false)}
+	<div class="min-w-0">
+		<dt class="text-xs text-text-tertiary">{name}</dt>
+		<dd class={['mt-0.5 truncate text-sm tabular-nums', mono && 'font-mono']} title={value}>
+			{value}
+		</dd>
+	</div>
+{/snippet}
+
+<Card.Root>
+	<Card.Header><Card.Title>{t('sites.config.title')}</Card.Title></Card.Header>
+	<Card.Content>
+		<dl class="grid grid-cols-4 gap-x-6 gap-y-4">
+			{@render fact(t('sites.form.method'), site.method, true)}
+			{@render fact(t('sites.form.expected_status'), site.expected_status, true)}
+			{@render fact(
+				t('sites.form.keyword'),
+				site.keyword
+					? t(`sites.config.${site.keyword_mode}`, { k: site.keyword })
+					: t('sites.config.none')
+			)}
+			{@render fact(t('sites.config.timeout'), interval(site.timeout_ms / 1000))}
+			{@render fact(t('sites.form.fail_threshold'), String(site.fail_threshold))}
+			{@render fact(
+				t('sites.config.slow'),
+				site.latency_threshold_ms ? latency(site.latency_threshold_ms) : t('sites.config.off')
+			)}
+			{@render fact(t('sites.config.redirects'), onOff(site.follow_redirects))}
+			{@render fact(t('sites.config.tls'), onOff(!site.tls_skip_verify))}
+			{@render fact(t('sites.config.ssl'), onOff(site.check_ssl))}
+			{@render fact(t('sites.form.tags'), site.tags.join(', ') || t('sites.config.none'))}
+			{@render fact(
+				t('sites.form.headers'),
+				headers.join(', ') || t('sites.config.none'),
+				headers.length > 0
+			)}
+			{@render fact(t('sites.config.changed'), formatDateTime(site.updated))}
+		</dl>
+		<p class="mt-4 text-xs text-text-tertiary">
+			{t('sites.config.created', { time: formatDateTime(site.created) })}
+		</p>
+	</Card.Content>
+</Card.Root>

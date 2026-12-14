@@ -1,7 +1,9 @@
 <script lang="ts">
-	// Audit log of a workspace (route 34): newest first, 50 per page, filter by action or prefix.
+	// Audit log of a workspace (route 34), or the hub-wide log without `slug` (admins: hub actions and
+	// workspace metadata, filterable by workspace): newest first, 50 per page, filter by action prefix.
 	import ScrollText from '@lucide/svelte/icons/scroll-text';
-	import { api, ws, type Page } from '#lib/api/http.js';
+	import { all, api, type Page } from '#lib/api/http.js';
+	import type { Workspace } from '#lib/api/types/admin.js';
 	import type { AuditEntry } from '#lib/api/types/settings.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import * as Card from '#lib/components/ui/card/index.js';
@@ -10,13 +12,17 @@
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
 	import SelectInput from '#lib/components/common/SelectInput.svelte';
 	import Skeleton from '#lib/components/common/Skeleton.svelte';
+	import { toast } from '#lib/components/common/toast.js';
+	import { errorMessage } from '#lib/utils/errors.js';
 	import AuditTable from './AuditTable.svelte';
-	import { ACTION_PREFIXES } from './audit.js';
+	import { ACTION_PREFIXES, HUB_ACTION_PREFIXES, auditQuery } from './audit.js';
 
-	type Props = { slug: string };
+	type Props = { slug?: string };
 	let { slug }: Props = $props();
 
 	let action = $state('');
+	let workspace = $state('');
+	let workspaces = $state<Workspace[]>([]);
 	let items = $state<AuditEntry[]>([]);
 	let cursor = $state<string | null>(null);
 	let loading = $state(true);
@@ -25,7 +31,14 @@
 
 	const filters = $derived([
 		{ value: '', label: t('settings.audit.all') },
-		...ACTION_PREFIXES.map((p) => ({ value: p, label: t(`settings.audit.prefix.${p}`) }))
+		...(slug ? ACTION_PREFIXES : HUB_ACTION_PREFIXES).map((p) => ({
+			value: p,
+			label: t(`settings.audit.prefix.${p}`)
+		}))
+	]);
+	const workspaceFilters = $derived([
+		{ value: '', label: t('settings.audit.all_workspaces') },
+		...workspaces.map((w) => ({ value: w.slug, label: w.name }))
 	]);
 
 	async function load(next: string | null) {
@@ -33,9 +46,8 @@
 		else loading = true;
 		error = null;
 		try {
-			const p = await api.get<Page<AuditEntry>>(ws(slug, '/audit'), {
-				query: { action: action || undefined, cursor: next, limit: 50 }
-			});
+			const r = auditQuery(slug, { action, workspace }, next);
+			const p = await api.get<Page<AuditEntry>>(r.path, { query: r.query });
 			items = next ? [...items, ...p.items] : p.items;
 			cursor = p.next_cursor;
 		} catch (e) {
@@ -46,8 +58,16 @@
 	}
 
 	$effect(() => {
-		void action;
+		void [action, workspace];
 		void load(null);
+	});
+	$effect(() => {
+		// Without the list the workspace filter offers only "All workspaces"; the log still loads.
+		if (!slug)
+			all<Workspace>('/workspaces').then(
+				(w) => (workspaces = w),
+				(e: unknown) => toast.error(errorMessage(e, 'settings'))
+			);
 	});
 </script>
 
@@ -58,6 +78,14 @@
 		options={filters}
 		aria-label={t('settings.audit.filter')}
 	/>
+	{#if !slug}
+		<SelectInput
+			class="w-56"
+			bind:value={workspace}
+			options={workspaceFilters}
+			aria-label={t('settings.audit.workspace_filter')}
+		/>
+	{/if}
 	<Button class="ml-auto" variant="ghost" disabled={loading} onclick={() => void load(null)}>
 		{t('settings.audit.refresh')}
 	</Button>
@@ -70,7 +98,7 @@
 {:else if items.length === 0}
 	<Card.Root><EmptyState icon={ScrollText} title={t('settings.audit.empty')} /></Card.Root>
 {:else}
-	<AuditTable entries={items} />
+	<AuditTable entries={items} showWorkspace={!slug} />
 	{#if error}
 		<ErrorState class="mt-3" {error} scope="settings" onretry={() => void load(cursor)} />
 	{:else if cursor}

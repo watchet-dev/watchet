@@ -74,6 +74,8 @@ export default {
 
 	'notifications.rule.intro':
 		'У каждого оповещения есть правило пространства. Добавьте исключение, чтобы изменить его для одного сайта, сервера или задания.',
+	'notifications.rule.intro_hub':
+		'Оповещения о самом хабе, по одному правилу на каждое. Они приходят только в каналы хаба.',
 	'notifications.rule.add': 'Добавить исключение',
 	'notifications.rule.add_text': 'Исключение заменяет правило пространства для одного объекта.',
 	'notifications.rule.edit': 'Правило: {kind}',
@@ -105,6 +107,7 @@ export default {
 	'notifications.event.reminder': 'Напоминание',
 	'notifications.event.resolved': 'Решён',
 	'notifications.event.point': 'Уведомление',
+	'notifications.event.summary': 'Другие алерты',
 	'notifications.event.test': 'Тест',
 	'notifications.state.sent': 'Доставлено',
 	'notifications.state.failed': 'Ошибка',
@@ -169,5 +172,22 @@ export default {
 	'incidents.col.reason': 'Причина',
 	'incidents.col.started': 'Начало',
 	'incidents.col.duration': 'Длительность',
-	'incidents.col.ack': 'Принят'
+	'incidents.col.ack': 'Принят',
+	'incidents.severity.critical': 'Критичный',
+	'incidents.severity.warning': 'Предупреждение',
+	'incidents.severity.info': 'Информация',
+	'incidents.detail.not_found': 'Инцидент не найден.',
+	'incidents.detail.cause': 'Первая причина',
+	'incidents.detail.source_type': 'Тип источника',
+	'incidents.detail.kind': 'Тип',
+	'incidents.detail.severity': 'Важность',
+	'incidents.detail.last_seen': 'Последнее событие',
+	'incidents.detail.ongoing': 'Продолжается',
+	'incidents.detail.events': 'Событий',
+	'incidents.detail.value': 'Значение',
+	'incidents.detail.rule': 'Правило',
+	'incidents.detail.no_rule': 'Встроенное',
+	'incidents.detail.not_acked': 'Ещё нет',
+	'incidents.detail.issue': 'Ошибка',
+	'incidents.detail.detail': 'Подробность'
 };

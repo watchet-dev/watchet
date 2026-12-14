@@ -2,7 +2,7 @@
 	// Channels tab (Stage 1 A.11): list, add/edit dialog, test send, enable toggle, delete.
 	import Bell from '@lucide/svelte/icons/bell';
 	import Plus from '@lucide/svelte/icons/plus';
-	import { api, ws } from '#lib/api/http.js';
+	import { api } from '#lib/api/http.js';
 	import type { Resource } from '#lib/api/poll.svelte.js';
 	import type { Channel } from '#lib/api/types/notifications.js';
 	import { t } from '#lib/i18n/index.svelte.js';
@@ -15,10 +15,12 @@
 	import ChannelRow from './ChannelRow.svelte';
 	import ConfirmDialog from '#lib/components/common/ConfirmDialog.svelte';
 	import * as Table from '#lib/components/ui/table/index.js';
+	import { alertsPath } from './scope.js';
 
 	/** `editing` and `dialogOpen` are bindable: the page header's "Add channel" button opens the dialog. */
 	type Props = {
-		slug: string;
+		/** null: the hub's own channels. */
+		slug: string | null;
 		channels: Resource<Channel[]>;
 		canWrite: boolean;
 		editing?: Channel | null;
@@ -43,7 +45,7 @@
 	async function handleToggle(c: Channel, enabled: boolean) {
 		toggleError = null;
 		try {
-			await api.patch(ws(slug, `/channels/${c.id}`), { enabled });
+			await api.patch(alertsPath(slug, `/channels/${c.id}`), { enabled });
 		} catch (e) {
 			toggleError = errorMessage(e);
 		}
@@ -122,7 +124,7 @@
 		confirmLabel={t('common.delete')}
 		description={t('notifications.channel.delete_text')}
 		onconfirm={async () => {
-			await api.del(ws(slug, `/channels/${deleting?.id ?? ''}`));
+			await api.del(alertsPath(slug, `/channels/${deleting?.id ?? ''}`));
 			await channels.refresh();
 		}}
 	/>

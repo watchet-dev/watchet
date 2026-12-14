@@ -33,6 +33,8 @@ export default {
 	'common.error.confirm_required': 'Для этого действия нужен пароль. Попробуйте ещё раз.',
 	'common.error.busy': 'Хаб занят. Повторите через секунду.',
 	'common.error.validation': 'Проверьте отмеченные поля.',
+	'common.error.quota_exceeded':
+		'Достигнут лимит пространства. Попросите администратора хаба его поднять.',
 	'common.field.required': 'Обязательное поле',
 	'common.field.invalid': 'Неверное значение',
 	'common.field.too_short': 'Слишком коротко',
@@ -41,6 +43,24 @@ export default {
 	'common.field.mismatch': 'Не совпадает',
 	'common.field.taken': 'Уже занято',
 	'common.field.not_allowed': 'Не разрешено',
+
+	'common.mute.mute': 'Заглушить',
+	'common.mute.muted': 'Без уведомлений',
+	'common.mute.for_1h': 'На 1 час',
+	'common.mute.for_8h': 'На 8 часов',
+	'common.mute.for_24h': 'На 24 часа',
+	'common.mute.for_7d': 'На 7 дней',
+	'common.mute.for_1y': 'На год',
+	'common.mute.unmute': 'Включить уведомления',
+	'common.mute.failed': 'Не удалось изменить уведомления',
+
+	'common.quota.sites': 'Сайты',
+	'common.quota.ssl_targets': 'Отдельные SSL-хосты',
+	'common.quota.servers': 'Серверы',
+	'common.quota.error_projects': 'Проекты ошибок',
+	'common.quota.channels': 'Каналы уведомлений',
+	'common.quota.backup_gb': 'Хранилище бэкапов',
+	'common.quota.gib': 'ГиБ',
 
 	'nav.overview': 'Обзор',
 	'nav.sites': 'Сайты',
