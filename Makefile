@@ -276,8 +276,8 @@ fuzz:
 # Two hubs in Docker (compose.yaml; docs/install.md, "Everyday commands"):
 #   prod: the last commit of main on GitHub, whatever this folder holds; port 9090, data in data/;
 #   dev:  this folder as it is, uncommitted changes included; port 9091, data in data-dev/.
-# `-f` keeps a host's compose wrapper out of the way: the hub publishes its own port and checks Host and Origin
-# against its public URL.
+# `-f` keeps a host's `docker compose` wrapper that rewrites published ports out of the way: the hub publishes
+# its own port and checks Host and Origin against its public URL.
 -include .env
 PROD_PORT = $(or $(WATCHET_PORT),9090)
 DEV_PORT = $(or $(WATCHET_DEV_PORT),9091)
