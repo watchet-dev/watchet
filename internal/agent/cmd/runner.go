@@ -283,7 +283,7 @@ func (r *Runner) execute(ctx context.Context, e *entry, spec Spec, handlerFinish
 				continue
 			}
 			delay := 5*time.Second - r.clock.Now().Sub(last)
-			if last.IsZero() || delay <= 0 {
+			if e.Name == "agent.update" || last.IsZero() || delay <= 0 {
 				send(update)
 				continue
 			}

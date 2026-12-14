@@ -178,6 +178,26 @@ func resetSessions(ctx context.Context, tx *db.Tx) error {
 	return err
 }
 
+// UpdateFor returns the server's active agent.update command, whatever its version, or its completed one for
+// version; "" when there is neither. One update at a time keeps the agent from restarting twice in a row.
+func UpdateFor(ctx context.Context, tx *db.Tx, serverID, version string) (string, error) {
+	var id string
+	err := tx.QueryRowContext(ctx, `SELECT id FROM agent_commands WHERE server_id=? AND name='agent.update'
+ AND (state IN ('pending','sent','acked') OR state='done' AND json_extract(args,'$.version')=?)
+ ORDER BY created DESC LIMIT 1`,
+		serverID, version).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return id, err
+}
+
+func recordUpdatePhase(ctx context.Context, tx *db.Tx, id, phase string, atMS int64) error {
+	_, err := tx.ExecContext(ctx, "UPDATE agent_commands SET result=?,last_progress_ms=? WHERE id=?",
+		`{"phase":"`+phase+`"}`, atMS, id)
+	return err
+}
+
 func markSent(ctx context.Context, tx *db.Tx, p Peer, sessionID, id string, stamp int64, redelivery bool) (bool, error) {
 	result, err := tx.ExecContext(ctx, `UPDATE agent_commands SET state='sent',sent_ms=? WHERE id=?
  AND (state='pending' OR ? AND state='sent' AND redeliver=1) AND (until_ms IS NULL OR until_ms>?)

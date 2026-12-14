@@ -14,6 +14,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/watchet-dev/watchet/internal/agent/update"
+
 	"github.com/watchet-dev/watchet/internal/agent/backup"
 	agentcmd "github.com/watchet-dev/watchet/internal/agent/cmd"
 	"github.com/watchet-dev/watchet/internal/agent/config"
@@ -50,6 +52,13 @@ func tune(setLimit func(int64), setGC func(int)) {
 func execute(ctx context.Context, args []string, out, errOut io.Writer) int {
 	if len(args) > 0 {
 		switch args[0] {
+		case "apply-update":
+			u := update.New(config.DefaultDataDir, version.Version)
+			if err := u.Apply(ctx); err != nil {
+				fmt.Fprintln(errOut, err)
+				return 1
+			}
+			return 0
 		case "version":
 			if len(args) == 1 {
 				fmt.Fprintln(out, "watchet-agent "+version.String())
@@ -78,6 +87,15 @@ func execute(ctx context.Context, args []string, out, errOut io.Writer) int {
 				return 1
 			}
 			registry := &agentcmd.Registry{}
+			updates := update.Handler{
+				Updater: update.New(cfg.DataDir, version.Version), Recovered: agentcmd.Recovered, WaitOnline: client.WaitOnline,
+				Systemd: os.Getenv("WATCHET_SYSTEMD_UPDATE") == "1" && cfg.DataDir == config.DefaultDataDir,
+				Sleep:   client.Clock.Sleep, Exit: func() { os.Exit(0) },
+			}
+			if err := registry.Register("agent.update", agentcmd.Spec{Recovery: agentcmd.Rerun, Queue: "update", Run: updates.Run}); err != nil {
+				fmt.Fprintln(errOut, err)
+				return 1
+			}
 			if err := registerBackup(client, registry); err != nil {
 				fmt.Fprintln(errOut, redact.String(err.Error()))
 				return 1

@@ -21,6 +21,7 @@ type Server struct {
 	Connected       bool            `json:"connected"`
 	ConnectedMS     *int64          `json:"connected_ms"`
 	LastSeenMS      *int64          `json:"last_seen_ms"`
+	ReleaseVersion  string          `json:"release_version"`
 	AgentVersion    string          `json:"agent_version"`
 	Outdated        bool            `json:"outdated"`
 	UpdateAvailable bool            `json:"update_available"`

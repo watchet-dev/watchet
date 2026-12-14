@@ -129,11 +129,36 @@ func TestS5_CMD_2_QueueRecoveryFollowsJournalSequence(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Open(t.Context(), dir, c, registry, out); err != nil {
+	r, err := Open(t.Context(), dir, c, registry, out)
+	if err != nil {
 		t.Fatal(err)
 	}
 	for i := 1; i <= 3; i++ {
 		waitQueueStart(t, started, fmt.Sprintf(`{"n":%d}`, i))
+	}
+	// The journal is written after a command starts; the temp dir must outlive those writes.
+	waitJournalDone(t, r, 3)
+}
+
+func waitJournalDone(t *testing.T, r *Runner, want int) {
+	t.Helper()
+	for deadline := time.Now().Add(time.Second); ; {
+		r.mu.Lock()
+		done := 0
+		for _, e := range r.entries {
+			if e.State == "done" {
+				done++
+			}
+		}
+		idle := len(r.running) == 0
+		r.mu.Unlock()
+		if done == want && idle {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("journal has %d of %d commands done", done, want)
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }
 

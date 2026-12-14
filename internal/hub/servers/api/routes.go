@@ -27,15 +27,17 @@ const (
 )
 
 type Routes struct {
-	DB           *db.DB
-	Access       *access.Service
-	Servers      *servers.Service
-	Clock        clock.Clock
-	Origins      func() (public, machine string)
-	Commands     CommandStore
-	CallInfo     func(context.Context, string, func(context.Context, *db.Tx) error) (string, error)
-	enrollLimit  *ratelimit.Limiter
-	commandLimit *ratelimit.Limiter
+	DB             *db.DB
+	Access         *access.Service
+	Servers        *servers.Service
+	Clock          clock.Clock
+	Origins        func() (public, machine string)
+	Commands       CommandStore
+	ReleaseVersion string
+	Update         func(context.Context, *db.Tx, string) (string, error)
+	CallInfo       func(context.Context, string, func(context.Context, *db.Tx) error) (string, error)
+	enrollLimit    *ratelimit.Limiter
+	commandLimit   *ratelimit.Limiter
 }
 
 func (a *Routes) Register(r *httpx.Router) error {
@@ -86,6 +88,9 @@ func (a *Routes) list(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	for i := range items {
+		items[i].ReleaseVersion = a.ReleaseVersion
+	}
 	return httpx.WritePage(w, page, items, func(s servers.Server) []any { return []any{s.Name, s.ID} })
 }
 
@@ -96,6 +101,7 @@ func (a *Routes) get(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return found(err)
 	}
+	item.ReleaseVersion = a.ReleaseVersion
 	return httpx.JSON(w, http.StatusOK, item)
 }
 
@@ -135,7 +141,9 @@ func (a *Routes) patch(w http.ResponseWriter, r *http.Request) error {
 	}
 	ctx := r.Context()
 	return write(a, w, r, manage, http.StatusOK, func(tx *db.Tx, ws, actor string) (servers.Server, error) {
-		return a.Servers.Patch(ctx, tx, ws, r.PathValue("id"), actor, body)
+		item, err := a.Servers.Patch(ctx, tx, ws, r.PathValue("id"), actor, body)
+		item.ReleaseVersion = a.ReleaseVersion
+		return item, err
 	})
 }
 

@@ -149,7 +149,13 @@
 		{:else if tab === 'incidents'}
 			<IncidentList {slug} {id} canWrite={canAck} />
 		{:else if tab === 'commands'}
-			<CommandsPanel {slug} {id} canWrite={canCommand} />
+			<CommandsPanel
+				current={srv.agent_version}
+				release={srv.release_version ?? ''}
+				{slug}
+				{id}
+				canWrite={canCommand}
+			/>
 		{:else if tab === 'thresholds'}
 			{#if rules.error && !rules.data}
 				<ErrorState error={rules.error} onretry={rules.refresh} />

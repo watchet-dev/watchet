@@ -296,7 +296,8 @@ func muxReceiver(expr ast.Expr, isType func(ast.Expr) bool, names func(ast.Expr)
 
 func outboundAllowed(file string) bool {
 	return within(file, "internal/hub/heartbeat") || within(file, "internal/hub/cli") ||
-		within(file, "internal/hub/egress") || within(file, "internal/agent/conn") || within(file, "internal/agent/enroll")
+		within(file, "internal/hub/egress") || within(file, "internal/agent/conn") || within(file, "internal/agent/enroll") ||
+		within(file, "internal/agent/update")
 }
 
 var stage1Deps = map[string][]string{
