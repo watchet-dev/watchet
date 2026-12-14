@@ -32,8 +32,12 @@
 	const items = $derived(
 		shownNav(nav, { slug, role: slug ? auth.role(slug) : null, isAdmin: auth.isAdmin })
 	);
-	// Mockup L sets the secondary items (notifications, settings, admin) apart with a gap.
+	// The secondary items (notifications, settings, admin) stand apart with a gap.
 	const SECONDARY = 80;
+	// AGPL-3.0 section 13: the hub offers its source to every user.
+	// A modified hub points these to its own source.
+	const SOURCE_URL = 'https://github.com/watchet-dev/watchet';
+	const LICENSE_URL = `${SOURCE_URL}/blob/main/LICENSE`;
 	const conn = $derived(
 		{
 			ok: { tone: 'ok', key: 'shell.conn.ok' },
@@ -113,5 +117,28 @@
 		</div>
 		{#if !collapsed && langError}<p role="alert" class="px-2 text-danger">{langError}</p>{/if}
 		<UserMenu {collapsed} />
+		{#if !collapsed}
+			<p class="px-2">
+				Watchet ·
+				<a
+					href={LICENSE_URL}
+					target="_blank"
+					rel="noopener noreferrer"
+					title={t('shell.license')}
+					class="hover:text-text-primary"
+				>
+					AGPL-3.0
+				</a>
+				·
+				<a
+					href={SOURCE_URL}
+					target="_blank"
+					rel="noopener noreferrer"
+					class="hover:text-text-primary"
+				>
+					{t('shell.source')}
+				</a>
+			</p>
+		{/if}
 	</div>
 </aside>

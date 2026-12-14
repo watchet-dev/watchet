@@ -13,6 +13,8 @@ export default {
 	'shell.conn.ok': 'Хаб на связи',
 	'shell.conn.retrying': 'Переподключение к хабу…',
 	'shell.conn.offline': 'Хаб недоступен',
+	'shell.license': 'GNU Affero General Public License v3.0',
+	'shell.source': 'Исходный код',
 	'shell.role.developer': 'Разработчик',
 	'shell.role.owner': 'Владелец',
 	'shell.role.observer': 'Наблюдатель',

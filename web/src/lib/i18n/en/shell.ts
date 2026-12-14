@@ -13,6 +13,8 @@ export default {
 	'shell.conn.ok': 'Hub online',
 	'shell.conn.retrying': 'Reconnecting to the hub…',
 	'shell.conn.offline': 'Hub unreachable',
+	'shell.license': 'GNU Affero General Public License v3.0',
+	'shell.source': 'Source',
 	'shell.role.developer': 'Developer',
 	'shell.role.owner': 'Owner',
 	'shell.role.observer': 'Observer',
