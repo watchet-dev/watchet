@@ -31,8 +31,8 @@ type Updater struct {
 	Client                    *http.Client
 }
 
-// Set this to https://github.com/<owner>/<repo> when the public repository exists.
-const releaseBase = ""
+// releaseBase is compiled in so that a hub cannot redirect agent downloads.
+const releaseBase = "https://github.com/watchet-dev/watchet"
 
 func New(dir, current string) Updater {
 	return Updater{Dir: dir, Bin: Binary, Current: current, Origin: releaseBase, Client: &http.Client{
