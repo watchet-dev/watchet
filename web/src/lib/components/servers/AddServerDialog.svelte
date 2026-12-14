@@ -85,7 +85,7 @@
 						<Input {id} bind:value={name} required maxlength={80} aria-invalid={!!nameErr} />
 					{/snippet}
 				</Field>
-				<Field label={t('servers.field.tags')} optional={t('servers.optional')}>
+				<Field label={t('servers.field.tags')} optional>
 					{#snippet children(id)}
 						<Input {id} bind:value={tags} placeholder="prod, db" />
 					{/snippet}

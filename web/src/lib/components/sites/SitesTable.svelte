@@ -28,21 +28,21 @@
 <Card.Root class="gap-0 py-0">
 	<Pager items={sites}>
 		{#snippet children(pageItems: typeof sites)}
-			<Table.Root class="table-fixed">
+			<Table.Root class="min-w-[64rem] table-fixed">
 				<Table.Header>
 					<Table.Row>
 						<Table.Head class="w-12">
 							<span class="sr-only">{t('sites.col.status')}</span>
 						</Table.Head>
 						<Table.Head>{t('sites.col.site')}</Table.Head>
-						<Table.Head class="w-56">
+						<Table.Head class="w-52">
 							{nDays ? t('sites.col.days', { n: nDays }) : t('sites.period.bars')}
 						</Table.Head>
-						<Table.Head class="w-28 text-right">{t('sites.col.uptime')}</Table.Head>
-						<Table.Head class="w-48 text-right">{t('sites.col.response')}</Table.Head>
-						<Table.Head class="w-28 text-right">{t('sites.col.ssl')}</Table.Head>
-						<Table.Head class="w-24 text-right">{t('sites.col.interval')}</Table.Head>
-						<Table.Head class="w-28 text-right">{t('sites.col.checked')}</Table.Head>
+						<Table.Head class="w-24 text-right">{t('sites.col.uptime')}</Table.Head>
+						<Table.Head class="w-40 text-right">{t('sites.col.response')}</Table.Head>
+						<Table.Head class="w-24 text-right">{t('sites.col.ssl')}</Table.Head>
+						<Table.Head class="w-20 text-right">{t('sites.col.interval')}</Table.Head>
+						<Table.Head class="w-24 text-right">{t('sites.col.checked')}</Table.Head>
 						{#if canWrite}<Table.Head class="w-24">
 								<span class="sr-only">{t('sites.col.actions')}</span>
 							</Table.Head>{/if}

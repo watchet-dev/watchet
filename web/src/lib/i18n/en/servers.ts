@@ -74,7 +74,6 @@ export default {
 	'servers.add.text': 'The agent sends CPU, memory, disk and network every 30 s.',
 	'servers.add.submit': 'Create install command',
 	'servers.add.open': 'Open server',
-	'servers.optional': '(optional)',
 	'servers.field.name': 'Name',
 	'servers.field.tags': 'Tags, comma-separated',
 	'servers.field.docker': 'Monitor Docker containers',

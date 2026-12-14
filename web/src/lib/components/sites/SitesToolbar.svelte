@@ -35,7 +35,7 @@
 	items: readonly string[],
 	set: (v: string) => void
 )}
-	<span {id}>{text}</span>
+	<span {id} class="whitespace-nowrap">{text}</span>
 	<Select.Root type="single" bind:value={() => value, set}>
 		<Select.Trigger aria-labelledby={id}>{label(value)}</Select.Trigger>
 		<Select.Content>

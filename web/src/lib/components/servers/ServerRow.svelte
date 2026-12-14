@@ -1,7 +1,7 @@
 <script lang="ts" module>
 	/** Columns of the server list: dot, server, CPU, memory, disk, load, CPU 1 h, up, agent. */
 	export const rowGrid =
-		'grid-cols-[0.5rem_minmax(0,1fr)_7rem_7rem_7rem_4.5rem_7.5rem_4.5rem_9rem] gap-x-6';
+		'grid-cols-[0.5rem_minmax(0,1fr)_7rem_7rem_7rem_4.5rem_7.5rem_4.5rem_9rem] gap-x-4';
 </script>
 
 <script lang="ts">
@@ -77,13 +77,18 @@
 					class="ml-1 inline size-3.5 text-text-muted"
 					aria-label={t('common.mute.muted')}
 				/>{/if}
-			{#each server.tags as tag (tag)}<Badge variant="outline" class="ml-1.5 align-text-bottom">
-					{tag}
-				</Badge>{/each}
 		</div>
-		{#if meta || containers}
-			<div class="truncate text-xs text-text-tertiary">
-				<span class="font-mono">{meta}</span>{#if meta && containers}
+		{#if server.tags.length || meta || containers}
+			<div
+				class="truncate text-xs text-text-tertiary"
+				title={[meta, containers].filter(Boolean).join(' · ')}
+			>
+				{#each server.tags as tag (tag)}<Badge
+						variant="outline"
+						class="mr-1 px-1.5 py-0 text-[0.6875rem]"
+					>
+						{tag}
+					</Badge>{/each}<span class="font-mono">{meta}</span>{#if meta && containers}
 					·
 				{/if}{containers}
 			</div>
