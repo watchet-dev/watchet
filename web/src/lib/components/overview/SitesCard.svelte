@@ -15,6 +15,7 @@
 	import { sitesExtra, sitesHeadline, sslParts } from './sites.js';
 	import { sitesState } from './summary.js';
 	import TileRow from './TileRow.svelte';
+	import StatusDot from '#lib/components/common/StatusDot.svelte';
 	import { tones as toneCls, type Tone } from '#lib/components/common/styles.js';
 
 	type Props = { sites: SitesTile; ssl: SSLTile | null | undefined; slug: string };
@@ -92,12 +93,22 @@
 		</li>
 	{/if}
 	{#if certs.length}
-		<TileRow tone={certs[0].tone} name={t('overview.ssl.title')} href={ws(slug, '/ssl')}>
-			{#each certs as c, i (c.key)}{i ? ' · ' : ''}<span
-					class={c.tone === 'danger' || c.tone === 'warning' ? toneCls[c.tone].text : ''}
-				>
-					{t(`overview.ssl.${c.key}`, { n: c.n })}
-				</span>{/each}
-		</TileRow>
+		<!-- Own block under the sites: the counts wrap under the title instead of squeezing it. -->
+		<li
+			class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-0.5 border-t border-border-subtle pt-3 text-sm leading-5"
+		>
+			<StatusDot tone={certs[0].tone} />
+			<a href={ws(slug, '/ssl')} class="truncate hover:underline">{t('overview.ssl.title')}</a>
+			<span class="col-start-2 font-mono text-xs text-text-tertiary tabular-nums">
+				{#each certs as c, i (c.key)}{i ? ' · ' : ''}<span
+						class={[
+							'whitespace-nowrap',
+							(c.tone === 'danger' || c.tone === 'warning') && toneCls[c.tone].text
+						]}
+					>
+						{t(`overview.ssl.${c.key}`, { n: c.n })}
+					</span>{/each}
+			</span>
+		</li>
 	{/if}
 </ModuleCard>
