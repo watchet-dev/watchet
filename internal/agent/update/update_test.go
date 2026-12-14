@@ -7,13 +7,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"strings"
 	"sync/atomic"
 	"testing"
 )
 
-func TestS7_UPD_2_S7_UPD_3_S7_SRC_1_Rollback(t *testing.T) {
+func TestS7_UPD_2_S7_UPD_3_S7_SRC_1_StageAndApply(t *testing.T) {
 	data := []byte("candidate")
 	var requests atomic.Int32
 	hub := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -47,18 +46,15 @@ func TestS7_UPD_2_S7_UPD_3_S7_SRC_1_Rollback(t *testing.T) {
 	if err := u.Stage(t.Context(), []byte(`{"version":"2.0.0"}`), func(any) {}); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"candidate", "old", "old"} {
+	// The second start finds no candidate and changes nothing; restoring .previous is the shell hook's job.
+	for range 2 {
 		if err := u.Apply(t.Context()); err != nil {
 			t.Fatal(err)
 		}
 		got, _ := os.ReadFile(u.Bin)
-		if want == "candidate" {
-			if err := exec.CommandContext(t.Context(), u.Bin, "run").Run(); err == nil {
-				t.Fatal("invalid binary started")
-			}
-		}
-		if string(got) != want {
-			t.Fatal(string(got))
+		previous, _ := os.ReadFile(u.Bin + ".previous")
+		if string(got) != "candidate" || string(previous) != "old" {
+			t.Fatalf("bin=%q previous=%q", got, previous)
 		}
 	}
 }

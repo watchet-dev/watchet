@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { updateState } from './update.js';
+	import { pollEvery, updateState } from './update.js';
+	import ConfirmDialog from '#lib/components/common/ConfirmDialog.svelte';
 	import Pager from '#lib/components/common/Pager.svelte';
 	import { api, ws, type Page } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
@@ -22,21 +23,26 @@
 	const path = $derived(ws(slug, `/servers/${encodeURIComponent(id)}/commands`));
 	const res = poll(
 		(signal) => api.get<Page<Command>>(path, { query: { limit: 200 }, signal }),
-		3_000
+		(): number => pollEvery(latest?.state)
 	);
 	$effect(() => res.start());
 
 	let busy = $state(false);
 	let failure = $state<string | null>(null);
+	let confirmOpen = $state(false);
 
-	const latest = $derived(res.data?.items.find((c) => c.name === 'agent.update'));
+	const latest: Command | undefined = $derived(
+		res.data?.items.find((c) => c.name === 'agent.update')
+	);
 	const update = $derived(updateState(current, release, canWrite, latest?.state, latest?.result));
+	async function handleUpdate() {
+		try {
+			await api.post<Command>(path, { name: 'agent.update', args: {} });
+		} finally {
+			void res.refresh();
+		}
+	}
 	async function handleRun(name: string) {
-		if (
-			name === 'agent.update' &&
-			!window.confirm(t('servers.commands.confirm_update', { v: release }))
-		)
-			return;
 		if (busy) return;
 		busy = true;
 		failure = null;
@@ -60,7 +66,7 @@
 		<div class="flex flex-wrap items-center gap-3">
 			{#if current}<span>{t('servers.meta.agent', { v: current })}</span>{/if}
 			{#if update.available}<span>{t('servers.commands.available', { v: release })}</span>{/if}
-			{#if update.action}<Button loading={busy} onclick={() => handleRun('agent.update')}>
+			{#if update.action}<Button onclick={() => (confirmOpen = true)}>
 					{t('servers.commands.update')}
 				</Button>{/if}
 			{#if update.phase && latest}<StatusBadge tone={tone(latest.state)}>
@@ -78,6 +84,15 @@
 		</div>
 	{/if}
 	{#if failure}<Callout tone="danger">{failure}</Callout>{/if}
+	<ConfirmDialog
+		bind:open={confirmOpen}
+		title={t('servers.commands.update')}
+		description={t('servers.commands.confirm_update', { v: release })}
+		confirmLabel={t('servers.commands.update')}
+		tone="primary"
+		scope="servers"
+		onconfirm={handleUpdate}
+	/>
 
 	{#if res.error && !res.data}
 		<ErrorState error={res.error} onretry={res.refresh} />

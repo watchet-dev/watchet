@@ -16,7 +16,8 @@ export class Resource<T> {
 
 	constructor(
 		private load: (signal: AbortSignal) => Promise<T>,
-		private every = 0
+		/** Milliseconds between polls, or a function read before each schedule. */
+		private every: number | (() => number) = 0
 	) {}
 
 	/** Starts loading; returns the stop function, so `$effect(() => res.start())` cleans up itself. */
@@ -51,8 +52,9 @@ export class Resource<T> {
 		} finally {
 			if (!ctrl.signal.aborted) this.loading = false;
 		}
-		if (this.every > 0 && !this.#stopped && document.visibilityState === 'visible')
-			this.#timer = setTimeout(() => void this.refresh(), this.every);
+		const every = typeof this.every === 'function' ? this.every() : this.every;
+		if (every > 0 && !this.#stopped && document.visibilityState === 'visible')
+			this.#timer = setTimeout(() => void this.refresh(), every);
 	};
 }
 
@@ -61,5 +63,7 @@ export class Resource<T> {
  *   const sites = poll((signal) => api.get<Page<Site>>(ws(slug, '/sites'), { signal }), 15_000);
  *   $effect(() => sites.start());
  */
-export const poll = <T>(load: (signal: AbortSignal) => Promise<T>, every = 0) =>
-	new Resource(load, every);
+export const poll = <T>(
+	load: (signal: AbortSignal) => Promise<T>,
+	every: number | (() => number) = 0
+) => new Resource(load, every);

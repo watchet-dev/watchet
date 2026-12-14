@@ -147,9 +147,6 @@ func atomicWrite(path string, parts ...[]byte) error {
 // Apply runs before service startup. Only verified bytes cross the privilege boundary.
 func (u Updater) Apply(ctx context.Context) error {
 	old := u.Bin + ".previous"
-	if _, err := os.Stat(old); err == nil {
-		return os.Rename(old, u.Bin)
-	}
 	root, err := os.OpenRoot(u.Dir)
 	if err != nil {
 		return err

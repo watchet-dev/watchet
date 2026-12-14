@@ -162,7 +162,7 @@ trap 'rm -rf "$dir"' EXIT
 	connected()
 	c.sh("test ! -e /usr/local/lib/watchet-agent/restic; test ! -e /etc/systemd/system/watchet-agent.service.d/backup.conf")
 	c.sh("systemctl is-active --quiet watchet-agent; [ \"$(systemctl show --value -p User watchet-agent)\" = watchet-agent ]; ! runuser -u watchet-agent -- test -w /etc/watchet-agent")
-	t.Run("S7_A1_RollbackAfterTimeout", func(t *testing.T) {
+	t.Run("S7_A1_RollbackAfterTimeout", func(*testing.T) {
 		// Simulate the state immediately after a swap, without publishing a release.
 		c.sh(`systemctl stop watchet-agent
 mkdir -p /run/systemd/system/watchet-agent.service.d
@@ -181,10 +181,20 @@ systemctl restart watchet-agent
 test ! -e /usr/local/bin/watchet-agent.previous`)
 		connected()
 	})
+	t.Run("S7_UPD_3_CrashBetweenBackupAndSwap", func(*testing.T) {
+		// A crash after the backup link and before the swap leaves both names on one file.
+		c.sh(`systemctl stop watchet-agent
+ln /usr/local/bin/watchet-agent /usr/local/bin/watchet-agent.previous
+systemctl start watchet-agent
+test ! -e /usr/local/bin/watchet-agent.previous`)
+		connected()
+	})
 	before := c.sh("systemctl show --value -p InvocationID watchet-agent")
 	generation := tokenGeneration(t, h.Dir, issue.Server.ID)
-	t.Log("upgrading without changing the token")
+	t.Log("upgrading without changing the token, while a remote update waits for confirmation")
+	c.sh("printf stale >/usr/local/bin/watchet-agent.previous")
 	install("")
+	c.sh("test ! -e /usr/local/bin/watchet-agent.previous")
 	connected()
 	if tokenGeneration(t, h.Dir, issue.Server.ID) != generation || before == c.sh("systemctl show --value -p InvocationID watchet-agent") {
 		t.Fatal("upgrade did not preserve the token and restart the unit")
