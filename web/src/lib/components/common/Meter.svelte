@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Usage bar with thresholds (mockup L `.meter`): blue below `warn`, warning from `warn`, danger
+	// Usage bar with thresholds: blue below `warn`, warning from `warn`, danger
 	// from `crit`. Values are percentages 0–100.
 	import { cn } from '#lib/utils.js';
 	import { formatNumber } from '#lib/utils/format.js';

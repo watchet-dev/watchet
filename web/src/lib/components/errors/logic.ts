@@ -212,7 +212,7 @@ export function splitTitle(title: string): { type: string; message: string } {
 	return { type: short || head, message: title.slice(at + 2) };
 }
 
-/** The mockup's row tag: regressed wins over new; only unresolved issues carry one. */
+/** The row tag: regressed wins over new; only unresolved issues carry one. */
 export function issueTag(issue: Issue, now = Date.now()): 'regressed' | 'new' | null {
 	if (issue.status !== 'unresolved') return null;
 	if (issue.regressed_ms) return 'regressed';

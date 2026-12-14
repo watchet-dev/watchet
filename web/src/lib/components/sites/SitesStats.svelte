@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Four stat tiles above the sites table (mockup L "Sites").
+	// Four stat tiles above the sites table.
 	import StatCard from '#lib/components/common/StatCard.svelte';
 	import { t, tn } from '#lib/i18n/index.svelte.js';
 	import { formatNumber } from '#lib/utils/format.js';

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Button } from '#lib/components/ui/button/index.js';
-	// Left sidebar of mockup L (`side()`): wordmark, workspace block, nav, then hub status, language
+	// Left sidebar: wordmark, workspace block, nav, then hub status, language
 	// and the user menu at the bottom. Collapses to icons.
 	import { page } from '$app/state';
 	import PanelLeftClose from '@lucide/svelte/icons/panel-left-close';

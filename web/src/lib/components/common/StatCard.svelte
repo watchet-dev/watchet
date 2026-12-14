@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Stat tile (mockup L `stat()`): small label, big tabular value, optional note under it.
+	// Stat tile: small label, big tabular value, optional note under it.
 	import type { Component, Snippet } from 'svelte';
 	import { cn } from '#lib/utils.js';
 	import { tones, type Tone } from './styles.js';

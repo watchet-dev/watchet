@@ -1,5 +1,5 @@
 <script lang="ts">
-	// One row of the issue table (mockup L): level bar, exception type with a New/Regressed tag,
+	// One row of the issue table: level bar, exception type with a New/Regressed tag,
 	// "project · message" in mono, events, users, 24 h sparkline, last seen. Long text is cut, never
 	// widened: the table is fixed-width.
 	import type { Histogram, Issue } from '#lib/api/types/errors.js';

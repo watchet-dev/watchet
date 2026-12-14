@@ -1,4 +1,4 @@
-// Sizes in binary units, as the mockups show them ("640 MiB", "1.8 GiB").
+// Sizes in binary units ("640 MiB", "1.8 GiB").
 import { i18n } from '#lib/i18n/index.svelte.js';
 
 const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];

@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Tabs between the Sites list and SSL certificates (mockup L "Sites"). They are links between
+	// Tabs between the Sites list and SSL certificates. They are links between
 	// two routes, so they stay plain navigation rather than ui Tabs (which switch panels in place).
 	import { ws } from '#lib/api/http.js';
 	import StatusDot from '#lib/components/common/StatusDot.svelte';
