@@ -1,0 +1,39 @@
+# Checks
+
+All checks run on the host through the `Makefile`; there is no check image. On a Raspberry Pi pass `RACE=0`:
+the race detector cannot run there (39-bit address space). Race runs belong to amd64 CI, which runs on pull
+requests and pushes to `main`, only in `watchet-dev/watchet` (S0-CI-1).
+
+## End of a task
+
+The "full run" of the workflow means this, not `make verify`:
+
+- `golangci-lint fmt --diff` and `golangci-lint run ./<changed packages>/...`
+- `go test -count=1 -shuffle=on ./<changed packages>/...`
+- the tagged suite of any changed tagged code (the `Makefile` target that sets its build tag), narrowed with
+  `-run` where possible, e.g. `go test -tags itest ./test/acceptance -run <Name>` after
+  `make build-alerttest-hub build-agenttest-agent`
+- web changes: `make webcheck` (svelte-check, prettier and eslint, vitest unit tests)
+
+## Before merging into `main`
+
+`make verify RACE=0`, once: lint, all tests with coverage, every tagged suite, memtest, fuzz, size, proxy,
+installer and the trace of every stage's IDs (`VERIFY_REQUIRED`). It took about 22 minutes on a Raspberry Pi 5
+(measured 2026-12-06) and 41 minutes on 2026-12-15 in a fresh worktree, so never run it between edits or after
+each fix. `make test` runs two packages at a time (`TEST_P`, owner 2026-12-15): with Go's default of one per core
+a 3 s wait in `hostmetrics` timed out under the load; `access` alone takes about 10 minutes of the step. It runs every step even after a failure
+(owner, 2026-12-12: a rerun per failure cost 20+ minutes each): read `dist/verify/summary.txt` for the failed steps
+and their failing tests, `dist/verify/NN-<step>.log` for the full output; fix all of them, then rerun once.
+
+## Owner runs
+
+Pi measurements and `[manual]` checks are listed per stage in `docs/evidence/` (one file per stage); the owner runs them.
+
+## Local hubs
+
+- prod: `make prod` fetches `origin/main` and builds the image on this machine from `git archive origin/main` (no CI
+  build); port 9090, data in `data/`.
+- dev: `make dev` builds the folder as it is; port 9091, data in `data-dev/`.
+- The agent may run `make dev-ps`, `make dev-logs`, `make dev-restart`, and rebuild the dev hub with `make dev`
+  whenever a check needs the current code, without asking (owner, 2026-12-10). `make prod`, `*-down` and anything
+  on the prod hub only on the owner's word.

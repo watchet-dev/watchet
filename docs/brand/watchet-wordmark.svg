@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="8 -64 932 249" role="img" aria-label="Watchet">
+  <!-- The W of watchet-logo.svg with its right arm raised to a pulse line over "atchet" (Manrope 700, -0.02em).
+       193.06 units per em; letter positions measured in Manrope. The hub draws it in web/src/lib/components/layout/Wordmark.svelte. -->
+  <defs>
+    <linearGradient id="mark" x1="0" y1="0" x2="340" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0.0000" stop-color="#29ea9e"/>
+      <stop offset="0.1676" stop-color="#29ea9e"/>
+      <stop offset="0.3029" stop-color="#0091ff"/>
+      <stop offset="0.3471" stop-color="#0091ff"/>
+      <stop offset="0.4441" stop-color="#ff5a5f"/>
+      <stop offset="0.5324" stop-color="#ff5a5f"/>
+      <stop offset="0.6353" stop-color="#f08a3c"/>
+      <stop offset="0.6912" stop-color="#f08a3c"/>
+      <stop offset="0.8294" stop-color="#29ea9e"/>
+      <stop offset="1.0000" stop-color="#29ea9e"/>
+    </linearGradient>
+    <linearGradient id="pulse" x1="298" y1="0" x2="934.4" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#29ea9e"/>
+      <stop offset="0.6" stop-color="#29ea9e"/>
+      <stop offset="1" stop-color="#29ea9e" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#mark)"
+    d="M16 46 H34 C47 46 53 46 60 46 C70 46 75 54 79 65
+       C91 98 93 145 108 145 C120 145 134 54 148 -2
+       C153 -22 159 -31 168 -30 C179 -29 184 -10 188 10
+       C197 63 198 151 214 151 C230 151 246 100 258 40
+       C264 10 274 -10 296 -10 H302 V6 H298
+       C284 6 278 18 274 42 C262 110 244 185 213 185
+       C193 185 179 162 171 87 C167 50 165 19 160 29
+       C150 57 132 181 103 181 C74 181 67 106 50 76
+       C44 65 39 62 28 62 H16 A8 8 0 0 1 16 46 Z"/>
+  <path fill="none" stroke="url(#pulse)" stroke-width="16" stroke-linejoin="round"
+    d="M298 -2 H394.6 L416.6 -52 L438.6 24 L454.6 -2 H712.4 L734.4 -52 L756.4 24 L772.4 -2 H934.4"/>
+  <text x="284" y="185" font-family="Manrope, sans-serif" font-size="193.06" font-weight="700"
+    letter-spacing="-3.86" fill="#f4f5f4">atchet</text>
+</svg>

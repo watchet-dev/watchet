@@ -1,0 +1,77 @@
+# Backlog
+
+Work the existing features still need: bugs, gaps, tests, performance and cleanup. New features are in
+[roadmap.md](roadmap.md).
+
+## Bugs
+
+- [ ] **500 on an error project page** when the page request took very long; seen once, a reload worked. Find the
+      cause in the hub logs first (timeout, cancelled context, SQLite lock).
+- [ ] **Hub error texts are not translated**: Telegram errors from the hub ("telegram: invalid bot_token",
+      "telegram: 401 Unauthorized") show as is in the channel form and the delivery history, and the test
+      notification text "Test notification" stays English in Russian.
+- [ ] **Audit log shows raw codes**: the Action column shows `channel.create`, `workspace.limits`; Details shows
+      the raw field JSON (workspace and hub audit).
+- [ ] **`/admin` opens the 404 page**: only its subpages exist; redirect it to `/admin/workspaces`.
+- [ ] **"Change ignore" opens an empty form**: on an ignored issue the custom ignore dialog keeps the title
+      "Ignore issue" and does not show the current time or count.
+- [ ] **Custom range mixes time zones** on the server page: the inputs are in browser time, the label after
+      applying is in the account time zone, so the two differ for a user whose zones differ.
+- [ ] **A site check can start right after its workspace is suspended**: `internal/hub/sites/runs.go` can start a
+      scheduled probe in the sub-millisecond window between the suspend commit and the key removal; read the
+      workspace status in the pre-probe query.
+
+## Mobile layout
+
+- [ ] **Make the whole SPA work on a phone** (390 px wide and up): no page scrolls sideways, tables either fit
+      or scroll inside their own box, tab strips and pickers wrap or scroll. Known breaks:
+  - admin section tabs overflow every `/admin` page by about 260 px; the last tab is cut off;
+  - `/ssl`: the host column collapses to zero width;
+  - overview: the problems column collapses to zero width;
+  - site page: the incidents table overflows the page;
+  - servers list: the page is about 980 px wide, stat cards are cramped, table headers overlap;
+  - server page: the tab strip and the range picker do not wrap.
+
+## Gaps in existing features
+
+- [ ] **New backup repository after a password leak.** A key cannot be removed (the hub never deletes keys), so
+      retiring a leaked repository password means starting a new repository for the server and archiving the
+      old one; define the command, the UI and what happens to the retention of the old one.
+- [ ] **Per-workspace ingest budgets.** Error ingest is limited per project and hub-wide; one workspace with many
+      projects can still take a large share of the hub's ingest.
+- [ ] **Brotli in error ingest**: accept `Content-Encoding: br` once a supported SDK sends it. It needs a
+      dependency (`andybalholm/brotli`, pure Go); today `br` gets 415.
+
+## Tests
+
+- [ ] `internal/hub/sites/api/read_test.go`: the read-route test for `S2-API-7`…`11` checks only status 200; seed
+      distinct rows and assert values and order.
+
+## Performance
+
+Measure and discuss before optimizing.
+
+- [ ] `internal/hub/httpx/access.go` `authorize` authenticates on public SPA routes outside `/api/`: an
+      undeadlined session read and an idle-session extension per static asset. Skip `Authenticate` there, or
+      deadline every DB-reading route.
+- [ ] `internal/hub/sites/read.go` SSL list: filters by state in memory and reads linked sites per row; filter and
+      page in the store and read the page's links in one query.
+- [ ] `internal/hub/sites/runs.go`: a check holds its worker until the result batch flushes (up to 1 s), so 8
+      workers start about 8 checks a second. Creating many SSL targets at once queues their first checks for
+      seconds (60 targets: about 7 s on a Raspberry Pi). Release the worker once the result is queued; retries and
+      check-now still need the committed outcome.
+
+## Code cleanup
+
+None of it changes behavior.
+
+- [ ] **"Link inside the site" check exists three times**: one helper for the same rule.
+- [ ] **Incident types are declared more than once** (`api/types/servers.ts`, `sites.ts` and the incidents
+      types): one shared type.
+- [ ] **Components over 150 lines**: `/sites`, `/ssl` and `admin/workspaces` pages, sites/[id] page,
+      `MembersTab.svelte`, `JobEditSheet.svelte`; split them.
+- [ ] **The mute handler is written twice**: one shared handler.
+- [ ] **`Paged` lives in `components/backups/`** (`paged.svelte.ts`, with `mergeHead`) but now serves incidents,
+      commands and checks too: move it to a common place.
+- [ ] **Test fixtures still use the old `/w/<x>/members` path** in `delivery_test.go` and `engine_test.go`.
+- [ ] **`/dashboard/summary` is polled twice** (the status store and the overview page): one poll.

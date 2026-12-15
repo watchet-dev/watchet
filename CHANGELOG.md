@@ -1,0 +1,53 @@
+# Changelog
+
+## Unreleased
+- Publish releases from version tags: the agents, their install script and `SHA256SUMS` as a GitHub release, the
+  hub image as `ghcr.io/watchet-dev/watchet-hub`. The hub no longer embeds or serves agents: its install command
+  downloads the script of the hub's release from GitHub, and remote agent updates are on for hubs built from a tag.
+- Page long lists 15 items at a time (containers, disks, servers, sites, certificates, incidents, commands,
+  checks, rules, members, invites, sessions and the admin lists). Fix the server Settings tab crashing on open.
+  `backup setup` now stops early with the installer command when restic is missing, prints numbered
+  ready-to-paste commands with the container's database when it lacks database admin access, and no longer mistakes MySQL for MariaDB.
+- Add a workspace Incidents page with state and source filters. Acknowledge incidents there and on site and
+  server pages, see an agent's command history and request `agent.info`
+  from the server page, and see the hub's internet check and backup storage in Admin → System.
+- Add a **Private targets** switch to Admin → Workspaces, so an admin can let a workspace check LAN services
+  and sites on the hub's own server without calling the API.
+- Fix site checks timing out forever on a host whose HTTP/2 connection went silent: outbound clients now
+  ping idle HTTP/2 connections and drop the ones that do not answer.
+- Add agent-side encrypted database backups with restic, workspace schedules, retention, archive and
+  point-in-time read tokens. See the [database backup guide](docs/backups.md).
+- Receive Sentry-compatible Laravel and browser errors, group reports into workspace issues, and alert on new
+  issues and regressions. See [Connect a Sentry SDK](docs/errors.md).
+
+- Collect host and Docker metrics from Linux agents, serve live and historical workspace views, and alert on
+  offline servers, resource thresholds, and stopped containers. See the [server metrics guide](docs/servers.md).
+
+- Add workspace HTTP monitors with status and keyword checks, confirm retries, uptime and latency history,
+  Telegram incident delivery, and TLS certificate monitoring. See the [Sites guide](docs/sites.md).
+
+- Add workspace server identities, one-time agent enrollment, token rotation, and a WebSocket link with
+  durable command results. Add command history, the `agent.info` debug endpoint, a systemd installer and
+  the [agent guide](docs/agent.md).
+
+- Add alerting: incidents with dedupe, escalation and recovery, rules per kind and per target, Telegram
+  channels with an at-least-once outbox, notification history, hub health alerts and a workspace dashboard
+  summary. See [docs/alerting.md](docs/alerting.md).
+- Guard outbound requests from workspace features against private, metadata and hub addresses; add per-workspace
+  limits and `allow_private_targets`.
+- Check the hub's network connectivity and pause delivery while offline (`netcheck_targets`).
+- Prune old incidents, notifications and audit rows hourly, and purge deleted workspaces when their purge date
+  passes.
+
+- Replace first-run setup with `watchet user create-admin` (`make prod-admin`).
+- Run the hub with Docker Compose; drop the systemd unit and the Caddy deployment.
+- Run two hubs side by side: `make prod` from the last commit of `main`, `make dev` from the folder as it is.
+  The local hub without Docker is now `make run`.
+- Accept plain `http` origins on private and Tailscale addresses.
+
+## v0.1.0-alpha
+
+- Add the Stage 0 hub with SQLite storage, first-run setup, cookie sessions, workspaces and an audit log.
+- Add hub settings, health checks, scheduled self-backups and administration commands.
+- Package the hub for Linux amd64 and arm64 with embedded, version-matched Linux agents.
+- Add systemd and Compose with Caddy deployment examples.

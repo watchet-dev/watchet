@@ -1,0 +1,17 @@
+# Conventions
+
+- A test of a spec criterion carries its ID in the name, underscores for dashes: `TestS2_A7_S2_5_ResultsSurviveCrash`.
+  `tools/trace` matches tests to IDs; owner runs and manual checks are tagged in the spec.
+- Fake-clock scenario tests: advance the clock in small steps and leave real time between them. The gateway closes
+  a link whose pong misses a 10-second fake-clock timer, and a Stage 3 scenario failed under full-suite load when
+  its step helper gave 1 ms of real time per fake second (2026-12-06).
+- SPA: response types per area in `web/src/lib/api/types/<area>.ts`, typed exactly as that stage's `03-api.md`;
+  data the API does not provide is left out, never faked; observers see no write actions (`auth.role(slug)`); every
+  screen has loading, empty and error (with Retry) states.
+- The shadcn-svelte CLI can hang on its prompts; when it does, write the component by hand on bits-ui in
+  `web/src/lib/components/ui/<name>/` (2026-12, parallel SPA work).
+- Agent: build information (`internal/version`) is read only in `cmd/agent` and passed into packages as a value
+  (the hub still reads it in several packages); agent packages may import shared leaf contracts such as
+  `internal/agent/release`, each allowed explicitly in the architecture test.
+  A change to an architecture rule goes to the owner first (owner, 2026-12-15, after `backup/setup` read the
+  version itself and S5-WIRE-2 was widened without asking).
