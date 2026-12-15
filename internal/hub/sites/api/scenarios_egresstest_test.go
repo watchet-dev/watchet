@@ -37,8 +37,9 @@ func (f fixture) create(t *testing.T, url string) siteView {
 	return item
 }
 
-// advance moves the fake clock by up to steps seconds until ready holds. Work the clock started may still be
-// running after the last step (slow under -race on CI), so the last check waits in real time without moving it.
+// advance moves the fake clock by up to steps seconds until ready holds. A request may reach the hub only after
+// the last step (slow under -race on CI) and then wait for the clock, for example for the scheduler's start
+// spacing, so for up to 5 more seconds the fake clock keeps pace with the real one.
 func (f fixture) advance(t *testing.T, steps int, ready func() bool) {
 	t.Helper()
 	for range steps {
@@ -50,14 +51,17 @@ func (f fixture) advance(t *testing.T, steps int, ready func() bool) {
 			t.Fatal(err)
 		}
 	}
-	deadline := clock.Real().Now().Add(5 * time.Second)
-	for !ready() {
-		if clock.Real().Now().After(deadline) {
-			t.Fatal("fixture condition was not reached")
+	for range 500 {
+		if ready() {
+			return
 		}
+		f.h.Clock().Advance(10 * time.Millisecond)
 		if err := clock.Real().Sleep(t.Context(), 10*time.Millisecond); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if !ready() {
+		t.Fatal("fixture condition was not reached")
 	}
 }
 
