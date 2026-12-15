@@ -13,7 +13,22 @@ export type FieldDef = {
 	mono?: boolean;
 	/** Empty is a valid value with a meaning (machine URL = public URL). */
 	optional?: boolean;
+	/** Rows of one group sit in one card under the group's title (`admin.set.g.<group>`). */
+	group?: string;
+	/** A text input in a row: wide for lists, narrow for short values. */
+	wide?: boolean;
 };
+
+/** Consecutive fields of the same group, in order; fields without a group form their own runs. */
+export function groupFields(defs: FieldDef[]): { group: string | undefined; defs: FieldDef[] }[] {
+	const out: { group: string | undefined; defs: FieldDef[] }[] = [];
+	for (const d of defs) {
+		const last = out.at(-1);
+		if (last && last.group === d.group) last.defs.push(d);
+		else out.push({ group: d.group, defs: [d] });
+	}
+	return out;
+}
 
 export const URL_FIELDS: FieldDef[] = [
 	{ key: 'public_url', kind: 'text', mono: true },
@@ -21,27 +36,34 @@ export const URL_FIELDS: FieldDef[] = [
 ];
 
 export const RETENTION_FIELDS: FieldDef[] = [
-	{ key: 'retention_raw_h', kind: 'number', unit: 'h', min: 1, max: 720 },
-	{ key: 'retention_1m_d', kind: 'number', unit: 'd', min: 1, max: 90 },
-	{ key: 'retention_1h_d', kind: 'number', unit: 'd', min: 1, max: 3650 },
-	{ key: 'retention_checks_d', kind: 'number', unit: 'd', min: 1, max: 90 },
-	{ key: 'retention_checks_1h_d', kind: 'number', unit: 'd', min: 1, max: 3650 },
-	{ key: 'retention_incidents_d', kind: 'number', unit: 'd', min: 1, max: 3650 },
-	{ key: 'retention_notifications_d', kind: 'number', unit: 'd', min: 1, max: 3650 },
-	{ key: 'retention_commands_d', kind: 'number', unit: 'd', min: 1, max: 3650 },
-	{ key: 'retention_runs_d', kind: 'number', unit: 'd', min: 1, max: 3650 },
-	{ key: 'retention_audit_d', kind: 'number', unit: 'd', min: 365, max: 3650 }
+	{ key: 'retention_raw_h', kind: 'number', unit: 'h', min: 1, max: 720, group: 'metrics' },
+	{ key: 'retention_1m_d', kind: 'number', unit: 'd', min: 1, max: 90, group: 'metrics' },
+	{ key: 'retention_1h_d', kind: 'number', unit: 'd', min: 1, max: 3650, group: 'metrics' },
+	{ key: 'retention_checks_d', kind: 'number', unit: 'd', min: 1, max: 90, group: 'checks' },
+	{ key: 'retention_checks_1h_d', kind: 'number', unit: 'd', min: 1, max: 3650, group: 'checks' },
+	{ key: 'retention_incidents_d', kind: 'number', unit: 'd', min: 1, max: 3650, group: 'history' },
+	{
+		key: 'retention_notifications_d',
+		kind: 'number',
+		unit: 'd',
+		min: 1,
+		max: 3650,
+		group: 'history'
+	},
+	{ key: 'retention_commands_d', kind: 'number', unit: 'd', min: 1, max: 3650, group: 'history' },
+	{ key: 'retention_runs_d', kind: 'number', unit: 'd', min: 1, max: 3650, group: 'history' },
+	{ key: 'retention_audit_d', kind: 'number', unit: 'd', min: 365, max: 3650, group: 'history' }
 ];
 
 export const THRESHOLD_FIELDS: FieldDef[] = [
-	{ key: 'ssl_warn_d', kind: 'number', unit: 'd', min: 1, max: 365 },
-	{ key: 'ssl_crit_d', kind: 'number', unit: 'd', min: 1, max: 365 },
-	{ key: 'domain_warn_d', kind: 'number', unit: 'd', min: 1, max: 365 },
-	{ key: 'domain_crit_d', kind: 'number', unit: 'd', min: 1, max: 365 }
+	{ key: 'ssl_warn_d', kind: 'number', unit: 'd', min: 1, max: 365, group: 'ssl' },
+	{ key: 'ssl_crit_d', kind: 'number', unit: 'd', min: 1, max: 365, group: 'ssl' },
+	{ key: 'domain_warn_d', kind: 'number', unit: 'd', min: 1, max: 365, group: 'domain' },
+	{ key: 'domain_crit_d', kind: 'number', unit: 'd', min: 1, max: 365, group: 'domain' }
 ];
 
 export const AGENT_FIELDS: FieldDef[] = [
-	{ key: 'netcheck_targets', kind: 'text', mono: true },
+	{ key: 'netcheck_targets', kind: 'text', mono: true, wide: true },
 	{ key: 'agent_min_version', kind: 'text', mono: true, optional: true }
 ];
 

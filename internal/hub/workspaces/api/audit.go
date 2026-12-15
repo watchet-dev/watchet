@@ -12,7 +12,8 @@ func (a *Routes) listAudit(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	filter := access.AuditFilter{Limit: page.Limit + 1, Action: r.URL.Query().Get("action")}
+	query := r.URL.Query()
+	filter := access.AuditFilter{Limit: page.Limit + 1, Action: query.Get("action"), TargetID: query.Get("target")}
 	if page.HasCursor() {
 		var before int64
 		if err := page.DecodeCursor(&before); err != nil {
@@ -27,7 +28,7 @@ func (a *Routes) listAudit(w http.ResponseWriter, r *http.Request) error {
 		filter.MetadataOnly = role == ""
 		filter.HideIP = role == "observer"
 	} else {
-		filter.WorkspaceSlug = r.URL.Query().Get("workspace")
+		filter.WorkspaceSlug = query.Get("workspace")
 		filter.MetadataOnly = true
 	}
 	rows, err := access.ListAudit(ctx, a.DB.Reader(), filter)

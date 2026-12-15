@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -192,5 +193,34 @@ func TestS1_AGT_11_RetryFailedJournalWrite(t *testing.T) {
 	defer r.mu.Unlock()
 	if len(r.running) != 0 || len(r.slots) != 0 {
 		t.Fatalf("running %d, slots %d after the result was journaled", len(r.running), len(r.slots))
+	}
+}
+
+func TestS7_UPD_4_RedeliveredUpdate(t *testing.T) {
+	c := clock.NewFake(time.Unix(10, 0))
+	out := recorder{Client: &conn.Client{Clock: c}, events: make(chan proto.Envelope, 16)}
+	var calls atomic.Int32
+	var registry Registry
+	if err := registry.Register("agent.update", Spec{Queue: "update", Recovery: Rerun, Run: func(context.Context, json.RawMessage, func(any)) (any, error) {
+		calls.Add(1)
+		return map[string]string{"version": "2.0.0"}, nil
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	r, err := Open(t.Context(), t.TempDir(), c, &registry, out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	frame := message(1, "agent.update")
+	frame.Data = json.RawMessage(`{"name":"agent.update","args":{"version":"2.0.0"},"timeout_s":300}`)
+	r.Handle(frame)
+	if got := next(t, out); got.Type != "command_ack" {
+		t.Fatal(got.Type)
+	}
+	result := next(t, out)
+	r.Handle(frame)
+	replay := next(t, out)
+	if calls.Load() != 1 || result.Type != "command_result" || replay.ID != result.ID || replay.Re == nil || *replay.Re != frame.ID {
+		t.Fatal("redelivery repeated the operation or changed IDs")
 	}
 }

@@ -2,8 +2,10 @@
 // and the live-mode append of metric series.
 import type {
 	AlertRule,
+	HostInfo,
 	Latest,
 	LatestDisk,
+	LatestSample,
 	LiveItem,
 	MetricField,
 	Series,
@@ -161,6 +163,27 @@ export function attentionReasons(
 	return out;
 }
 
+/** Swap use over the `swap` threshold, for the server page (the list's live values carry no swap). */
+export function swapReason(
+	s: LatestSample | null,
+	eff: Record<ServerAlertKind, Effective> | null,
+	tr: (key: string, p?: Record<string, string | number>) => string
+): string[] {
+	if (!s || s.swap.total <= 0 || !over(s.swap.pct, limit(eff, 'swap'))) return [];
+	return [tr('servers.reason.swap', { v: Math.round(s.swap.pct) })];
+}
+
+/** The list filter: the text in the name, the hostname or a tag, case-insensitive. */
+export function matchServer(
+	s: Pick<Server, 'name' | 'tags'> & { host_info: Pick<HostInfo, 'hostname'> | null },
+	q: string
+): boolean {
+	const needle = q.trim().toLowerCase();
+	if (!needle) return true;
+	const hay = [s.name, s.host_info?.hostname ?? '', ...s.tags];
+	return hay.some((x) => x.toLowerCase().includes(needle));
+}
+
 export type Summary = {
 	total: number;
 	online: number;
@@ -224,6 +247,10 @@ export const RANGE_MS: Record<Range, number> = {
 	'30d': 30 * 86_400_000,
 	'1y': 365 * 86_400_000
 };
+
+/** Windows of the list's CPU sparkline in minutes (S3-API-2 takes 10–1440), with their range label. */
+export const SPARK_WINDOWS = { 60: '1h', 360: '6h', 1440: '24h' } as const;
+export type SparkWindow = keyof typeof SPARK_WINDOWS;
 
 /** The list's live shape built from `latest`, so the server page reuses the same attention rules. */
 export function liveFromLatest(l: Latest, cores: number | null): LiveItem {

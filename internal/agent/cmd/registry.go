@@ -51,7 +51,7 @@ func (r *Registry) Register(name string, spec Spec) error {
 	if r.frozen {
 		return errors.New("command registry frozen")
 	}
-	if !commandName.MatchString(name) || name == "agent.update" || spec.Run == nil || spec.Recovery != Rerun && spec.Recovery != Fail {
+	if !commandName.MatchString(name) || spec.Run == nil || spec.Recovery != Rerun && spec.Recovery != Fail {
 		return errors.New("invalid command registration")
 	}
 	if r.specs == nil {

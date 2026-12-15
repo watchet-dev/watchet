@@ -1,6 +1,7 @@
 <script lang="ts">
-	// Issue header: breadcrumb, level and status, title, culprit, tag chips of the event on screen,
-	// actions, and the facts strip (events, users, first/last seen, releases).
+	// Issue header: breadcrumb, level and status, title, culprit, status details and environments,
+	// tag chips of the event on screen, actions, and the facts strip (events, users, first/last
+	// seen, releases).
 	import BackLink from '#lib/components/common/BackLink.svelte';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import { ws } from '#lib/api/http.js';
@@ -11,6 +12,7 @@
 	import { formatNumber } from '#lib/utils/format.js';
 	import { formatDateTime, formatDay } from '#lib/utils/time.js';
 	import IssueActions from './IssueActions.svelte';
+	import IssueState from './IssueState.svelte';
 	import { card } from '#lib/components/common/styles.js';
 
 	type Props = {
@@ -84,6 +86,7 @@
 			{#if issue.culprit}<p class="font-mono text-sm wrap-anywhere text-text-tertiary">
 					{issue.culprit}
 				</p>{/if}
+			<IssueState {issue} />
 		</div>
 		<IssueActions {issue} {canWrite} {onpatch} {ondelete} />
 	</div>

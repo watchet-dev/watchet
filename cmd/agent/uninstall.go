@@ -74,8 +74,19 @@ func removeAgent(root string, run func(...string) error, lookupUser func(string)
 	} else if !errors.As(err, new(user.UnknownGroupError)) {
 		return err
 	}
-	if err := os.Remove(filepath.Join(root, "usr/local/bin", name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+	bin := filepath.Join(root, "usr/local/bin")
+	// Temp files a remote update left behind when it was interrupted mid-write.
+	leftovers, err := filepath.Glob(filepath.Join(bin, "."+name+".next.tmp-*"))
+	if err != nil {
 		return err
+	}
+	for _, suffix := range []string{".previous", ".next", ""} {
+		leftovers = append(leftovers, filepath.Join(bin, name+suffix))
+	}
+	for _, path := range leftovers {
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
 	}
 	return nil
 }

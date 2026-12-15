@@ -111,11 +111,17 @@ export async function allowLargeCleanup(slug: string, repoId: string, password: 
 	);
 }
 
-export async function issueReadToken(slug: string, repoId: string, password: string) {
+/** A 1 h read token; with `asOf` it sees the repository as it was then (S5-API-6, S5-TOK-5). */
+export async function issueReadToken(
+	slug: string,
+	repoId: string,
+	password: string,
+	asOf: number | null = null
+) {
 	const token = await confirm(password, 'backup.read_access', repoId);
 	return api.post<ReadToken>(
 		path(slug, `/repos/${enc(repoId)}/read-token`),
-		{},
+		asOf == null ? {} : { as_of_ms: asOf },
 		{ confirm: token }
 	);
 }

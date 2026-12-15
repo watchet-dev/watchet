@@ -67,7 +67,7 @@ func New(d *db.DB, c clock.Clock, alerts *alerting.Engine, q *quota.Service, mac
 }
 
 func (s *Service) Register(m *maintenance.Service) error {
-	if err := s.quota.Register("servers", 10); err != nil {
+	if err := errors.Join(s.quota.Register("servers", 10), s.quota.Count("servers", countServers)); err != nil {
 		return err
 	}
 	if err := s.alerts.RegisterSource("server", s); err != nil {

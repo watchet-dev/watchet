@@ -1,4 +1,4 @@
-// Package dashboard serves the workspace summary: open problems, recent deliveries, notices, limits, and the
+// Package dashboard serves the workspace summary: open problems, recent deliveries, notices, limits and usage, and the
 // values of keys that features register.
 package dashboard
 
@@ -29,7 +29,7 @@ const (
 
 var (
 	keyPattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
-	reserved   = []string{"problems", "recent", "notices", "workspace"}
+	reserved   = []string{"problems", "recent", "notices", "workspace", "usage"}
 )
 
 // Func returns one key's value for a workspace.
@@ -103,9 +103,14 @@ func (r *Registry) summary(w http.ResponseWriter, req *http.Request) error {
 	if err != nil {
 		return err
 	}
+	usage, err := r.quota.Usage(ctx, q, ws.ID)
+	if err != nil {
+		return err
+	}
 	out := map[string]any{
 		"problems": problems, "recent": recent, "notices": notices,
 		"workspace": workspaceView{AllowPrivateTargets: limits.AllowPrivateTargets, Limits: limits.Limits},
+		"usage":     usage,
 	}
 	for key, value := range r.values(ctx, ws.ID) {
 		out[key] = value

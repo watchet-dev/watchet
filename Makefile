@@ -82,7 +82,7 @@ IMPLEMENTED := $(IMPLEMENTED),S5-INS-1,S5-INS-2,S5-INS-3,S5-INS-4
 IMPLEMENTED := $(IMPLEMENTED),S5-A1,S5-A2,S5-A4,S5-A6,S5-PWD-5,S5-3,S5-5,S5-6
 IMPLEMENTED := $(IMPLEMENTED),S5-CLI-1,S5-CLI-4
 IMPLEMENTED := $(IMPLEMENTED),S5-CONF-2,S5-SET-2,S5-AGT-6,S5-A5,S5-4,S5-POL-1
-IMPLEMENTED := $(IMPLEMENTED),S6-
+IMPLEMENTED := $(IMPLEMENTED),S6-,S7-
 PREFIX ?=
 VERIFYING ?= 0
 TAGGED_RESULTS = $(sort $(wildcard dist/test-*.json))
@@ -100,9 +100,12 @@ build:
 	mkdir -p dist
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet ./cmd/hub
 
-test: test-sites restic-bin
+# agents: archtest lists the `agents` build, which embeds agentdist/bin/*.gz; a fresh checkout has none yet.
+# TEST_P: packages tested at once. Go's default (one per core) starves the timing-sensitive tests on the Pi.
+TEST_P ?= 2
+test: test-sites restic-bin agents
 	mkdir -p dist
-	@$(GO) test $(if $(filter-out 0,$(RACE)),-race) -shuffle=on -count=1 -coverpkg=./internal/... -coverprofile=dist/coverage.out -json ./... >dist/test.json || { cat dist/test.json; exit 1; }
+	@$(GO) test -p $(TEST_P) $(if $(filter-out 0,$(RACE)),-race) -shuffle=on -count=1 -coverpkg=./internal/... -coverprofile=dist/coverage.out -json ./... >dist/test.json || { cat dist/test.json; exit 1; }
 	@awk '/"Action":"(pass|fail)"/ && !/"Test":/ {print}' dist/test.json
 	@sh tools/coverage.sh dist/coverage.out
 

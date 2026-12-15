@@ -32,6 +32,14 @@
 		uptimeDays
 	} from '#lib/components/sites/api.js';
 	import { summarize } from '#lib/components/sites/chart.js';
+	import { checkDetail } from '#lib/components/sites/check.js';
+	import {
+		barDays,
+		trendHours,
+		type BarRange,
+		type TrendRange
+	} from '#lib/components/sites/periods.js';
+	import { toast } from '#lib/components/common/toast.js';
 	import { errorMessage } from '#lib/utils/errors.js';
 	import {
 		countByStatus,
@@ -61,15 +69,22 @@
 	const sites = poll((signal) => listSites(slug, sort, signal), 15_000);
 	$effect(() => sites.start());
 
+	// The polls read the picked periods synchronously, so a new pick restarts them.
+	let trend = $state<TrendRange>('24h');
+	let bars = $state<BarRange>('30d');
 	const idKey = $derived((sites.data ?? []).map((s) => s.id).join(','));
 	const spark = poll(
-		(signal) => (idKey ? sparklines(slug, idKey.split(','), signal) : Promise.resolve({})),
+		(signal) =>
+			idKey ? sparklines(slug, idKey.split(','), trendHours[trend], signal) : Promise.resolve({}),
 		60_000
 	);
 	$effect(() => spark.start());
 
 	// Daily bars change once a day; every 5 min is enough.
-	const days = poll((signal) => uptimeDays(slug, idKey ? idKey.split(',') : [], signal), 300_000);
+	const days = poll(
+		(signal) => uptimeDays(slug, idKey ? idKey.split(',') : [], barDays[bars], signal),
+		300_000
+	);
 	$effect(() => days.start());
 
 	const ssl = poll((signal) => listSsl(slug, signal), 60_000);
@@ -107,8 +122,11 @@
 		busy.add(s.id);
 		notice = null;
 		try {
-			if (a === 'check') await act.checkNow(s.id);
-			else if (a === 'pause') await act.pause(s.id);
+			if (a === 'check') {
+				const r = await act.checkNow(s.id);
+				if (r.ok) toast.success(t('sites.check.ok', { name: s.name }), checkDetail(r));
+				else toast.error(t('sites.check.failed', { name: s.name }), checkDetail(r));
+			} else if (a === 'pause') await act.pause(s.id);
 			else await act.resume(s.id);
 			await sites.refresh();
 		} catch (e) {
@@ -163,7 +181,7 @@
 		{/snippet}
 	</EmptyState>
 {:else}
-	<SitesStats {sum} {certs} {warnDays} />
+	<SitesStats {sum} {certs} {warnDays} {trend} />
 	<div class="mt-5 flex flex-col gap-4">
 		{#if sites.error}<ErrorState error={sites.error} onretry={sites.refresh} />{/if}
 		{#if notice}
@@ -177,7 +195,14 @@
 				</Alert.Action>
 			</Alert.Root>
 		{/if}
-		<SitesToolbar bind:q bind:status={() => status, setStatus} bind:sort {counts} />
+		<SitesToolbar
+			bind:q
+			bind:status={() => status, setStatus}
+			bind:sort
+			bind:bars
+			bind:trend
+			{counts}
+		/>
 		{#if shown.length}
 			<SitesTable
 				sites={shown}

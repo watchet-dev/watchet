@@ -99,6 +99,7 @@ func (s *Service) Register(quotas *quota.Service, health *health.Registry, addMe
 		return err
 	}
 	return errors.Join(registerKinds(s.engine), quotas.Register("sites", 20), quotas.Register("ssl_targets", 20),
+		quotas.Count("sites", countSites), quotas.Count("ssl_targets", countUserTargets),
 		health.Register("checks", s.checkHealth), addMetrics(s.writeMetrics))
 }
 

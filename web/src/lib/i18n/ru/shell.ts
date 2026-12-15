@@ -66,5 +66,10 @@ export default {
 	'shell.notfound.home': 'На главную',
 
 	'shell.confirm.text': 'Введите пароль, чтобы подтвердить действие.',
-	'shell.confirm.password': 'Пароль'
+	'shell.confirm.password': 'Пароль',
+
+	'shell.badge.one': '{n} проблема',
+	'shell.badge.few': '{n} проблемы',
+	'shell.badge.many': '{n} проблем',
+	'shell.badge.other': '{n} проблемы'
 };

@@ -80,13 +80,17 @@ WHERE s.workspace_id=? AND c.state IN ('pending','sent','acked') AND c.id IN (SE
 	return active, rows.Err()
 }
 
-// ListCommands reads the newest commands for a server, optionally filtered by state.
-func (g *Gateway) ListCommands(ctx context.Context, workspace, server, state string, before int64, beforeID string, limit int) ([]servers.Command, error) {
+// ListCommands reads the newest commands for a server, optionally filtered by state and name.
+func (g *Gateway) ListCommands(ctx context.Context, workspace, server string, filter servers.CommandFilter, before int64, beforeID string, limit int) ([]servers.Command, error) {
 	query := commandColumns
 	args := []any{workspace, server}
-	if state != "" {
+	if filter.State != "" {
 		query += " AND c.state=?"
-		args = append(args, state)
+		args = append(args, filter.State)
+	}
+	if filter.Name != "" {
+		query += " AND c.name=?"
+		args = append(args, filter.Name)
 	}
 	if beforeID != "" {
 		query += " AND (c.created,c.id)<(?,?)"
@@ -175,6 +179,26 @@ func touchSession(ctx context.Context, tx *db.Tx, p Peer, id string, stamp int64
 
 func resetSessions(ctx context.Context, tx *db.Tx) error {
 	_, err := tx.ExecContext(ctx, "UPDATE servers SET connected=0,session_id=NULL WHERE connected<>0 OR session_id IS NOT NULL")
+	return err
+}
+
+// UpdateFor returns the server's active agent.update command, whatever its version, or its completed one for
+// version; "" when there is neither. One update at a time keeps the agent from restarting twice in a row.
+func UpdateFor(ctx context.Context, tx *db.Tx, serverID, version string) (string, error) {
+	var id string
+	err := tx.QueryRowContext(ctx, `SELECT id FROM agent_commands WHERE server_id=? AND name='agent.update'
+ AND (state IN ('pending','sent','acked') OR state='done' AND json_extract(args,'$.version')=?)
+ ORDER BY created DESC LIMIT 1`,
+		serverID, version).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return id, err
+}
+
+func recordUpdatePhase(ctx context.Context, tx *db.Tx, id, phase string, atMS int64) error {
+	_, err := tx.ExecContext(ctx, "UPDATE agent_commands SET result=?,last_progress_ms=? WHERE id=?",
+		`{"phase":"`+phase+`"}`, atMS, id)
 	return err
 }
 

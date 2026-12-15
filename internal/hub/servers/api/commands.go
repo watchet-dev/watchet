@@ -13,11 +13,14 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/servers"
 )
 
-const agentInfo = "agent.info"
+const (
+	agentInfo      = "agent.info"
+	maxCommandName = 64
+)
 
 // CommandStore reads records owned by the command dispatcher.
 type CommandStore interface {
-	ListCommands(ctx context.Context, workspace, server, state string, before int64, beforeID string, limit int) ([]servers.Command, error)
+	ListCommands(ctx context.Context, workspace, server string, filter servers.CommandFilter, before int64, beforeID string, limit int) ([]servers.Command, error)
 	GetCommand(ctx context.Context, q db.Querier, workspace, server, id string) (servers.Command, error)
 }
 
@@ -38,6 +41,10 @@ func (a *Routes) listCommands(w http.ResponseWriter, r *http.Request) error {
 	default:
 		return &httpx.Error{Status: http.StatusBadRequest, Code: "bad_request", Message: "invalid command state"}
 	}
+	name := r.URL.Query().Get("name")
+	if len(name) > maxCommandName {
+		return &httpx.Error{Status: http.StatusBadRequest, Code: "bad_request", Message: "invalid command name"}
+	}
 	var created int64
 	var before string
 	if page.HasCursor() {
@@ -48,7 +55,7 @@ func (a *Routes) listCommands(w http.ResponseWriter, r *http.Request) error {
 			return &httpx.Error{Status: http.StatusBadRequest, Code: "bad_request", Message: "invalid command cursor"}
 		}
 	}
-	items, err := a.Commands.ListCommands(ctx, ws.ID, id, state, created, before, page.Limit+1)
+	items, err := a.Commands.ListCommands(ctx, ws.ID, id, servers.CommandFilter{State: state, Name: name}, created, before, page.Limit+1)
 	if err != nil {
 		return err
 	}
@@ -61,11 +68,11 @@ type commandBody struct {
 }
 
 func (b commandBody) Validate() httpx.FieldErrors {
-	if b.Name != agentInfo {
-		return httpx.FieldErrors{"name": {Code: "not_allowed", Message: "only agent.info is allowed"}}
+	if b.Name != agentInfo && b.Name != "agent.update" {
+		return httpx.FieldErrors{"name": {Code: "not_allowed", Message: "only agent.info and agent.update are allowed"}}
 	}
 	if len(b.Args) != 0 {
-		return httpx.FieldErrors{"args": {Code: "not_allowed", Message: "agent.info takes no arguments"}}
+		return httpx.FieldErrors{"args": {Code: "not_allowed", Message: "command takes no arguments"}}
 	}
 	return nil
 }
@@ -81,16 +88,21 @@ func (a *Routes) runCommand(w http.ResponseWriter, r *http.Request) error {
 	if ok, wait := a.commandLimit.Allow(user.ID); !ok {
 		return auth.RateLimited{RetryAfter: wait}
 	}
-	if _, err := httpx.Decode[commandBody](r); err != nil {
+	body, err := httpx.Decode[commandBody](r)
+	if err != nil {
 		return err
 	}
 
-	commandID, err := a.CallInfo(ctx, id, func(ctx context.Context, tx *db.Tx) error {
+	check := func(ctx context.Context, tx *db.Tx) error {
 		if err := a.Access.Require(ctx, tx, command, ws.ID); err != nil {
 			return err
 		}
 		return a.requireServer(ctx, tx, ws.ID, id)
-	})
+	}
+	var commandID string
+	if body.Name == agentInfo {
+		commandID, err = a.CallInfo(ctx, id, check)
+	}
 	if err != nil {
 		if commandID != "" && errors.Is(err, context.DeadlineExceeded) {
 			return &httpx.Error{
@@ -103,7 +115,18 @@ func (a *Routes) runCommand(w http.ResponseWriter, r *http.Request) error {
 
 	var item servers.Command
 	if err := a.DB.Write(ctx, func(tx *db.Tx) error {
-		var err error
+		if body.Name == "agent.update" {
+			if err := check(ctx, tx); err != nil {
+				return err
+			}
+			if a.ReleaseVersion == "" {
+				return &httpx.Error{Status: http.StatusConflict, Code: "update_disabled", Message: "remote agent updates are disabled"}
+			}
+			commandID, err = a.Update(ctx, tx, id)
+			if err != nil {
+				return err
+			}
+		}
 		item, err = a.Commands.GetCommand(ctx, tx, ws.ID, id, commandID)
 		if err != nil {
 			return err

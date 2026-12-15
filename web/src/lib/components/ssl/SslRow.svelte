@@ -1,12 +1,14 @@
 <script lang="ts">
 	// One certificate row: state, host and sites, issuer, valid to, days left, chain and hostname,
 	// last checked, error, actions.
+	import BellOff from '@lucide/svelte/icons/bell-off';
 	import Check from '@lucide/svelte/icons/check';
 	import X from '@lucide/svelte/icons/x';
 	import { ws } from '#lib/api/http.js';
 	import type { SSLTarget } from '#lib/api/types/ssl.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import StatusDot from '#lib/components/common/StatusDot.svelte';
+	import { isMuted } from '#lib/components/common/mute.js';
 	import { ago } from '#lib/components/sites/format.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { formatDate, formatStamp } from '#lib/utils/time.js';
@@ -22,9 +24,18 @@
 		onaction: (a: SslAction) => void;
 	};
 	let { slug, x, canWrite, busy, onaction }: Props = $props();
+
+	// The whole row opens the certificate's details; site links and row actions keep their own.
+	function handleRowClick(e: MouseEvent) {
+		if (e.target instanceof Element && e.target.closest('a, button')) return;
+		onaction('details');
+	}
 </script>
 
-<Table.Row class={['group h-[3.375rem] tabular-nums', !x.enabled && 'opacity-60']}>
+<Table.Row
+	class={['group h-[3.375rem] cursor-pointer tabular-nums', !x.enabled && 'opacity-60']}
+	onclick={handleRowClick}
+>
 	<Table.Cell class="w-7">
 		<StatusDot
 			tone={x.enabled ? stateTone[x.state] : 'neutral'}
@@ -33,9 +44,17 @@
 		/>
 	</Table.Cell>
 	<Table.Cell class="max-w-0">
-		<div class="truncate font-mono text-[0.8125rem] leading-5">
+		<button
+			type="button"
+			class="block max-w-full truncate text-left font-mono text-[0.8125rem] leading-5 hover:underline"
+			onclick={() => onaction('details')}
+		>
 			{x.host}{x.port === 443 ? '' : `:${x.port}`}
-		</div>
+			{#if isMuted(x.muted_until_ms)}<BellOff
+					class="ml-1 inline size-3.5 text-text-muted"
+					aria-label={t('common.mute.muted')}
+				/>{/if}
+		</button>
 		<div class="truncate text-[0.6875rem] leading-4 text-text-muted">
 			{#if !x.enabled}{t('ssl.disabled')}{:else if x.sites.length === 0}{t('ssl.standalone')}{/if}
 			{#each x.sites as s, i (s.id)}{i ? ', ' : ''}<a

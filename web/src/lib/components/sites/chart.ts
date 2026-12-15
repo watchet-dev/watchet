@@ -36,7 +36,7 @@ export type SitesSummary = {
 	paused: number;
 	/** Mean of the sites' 24 h uptime, null when none has data. */
 	uptime24: number | null;
-	/** Mean of every hourly sparkline value of the last 24 h. */
+	/** Mean of every hourly sparkline value of the picked period. */
 	avgMs: number | null;
 };
 

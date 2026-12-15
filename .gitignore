@@ -11,3 +11,4 @@ internal/hub/agentdist/checksums_gen.go
 *.db-shm
 encryption.key
 .env*
+.agents/screenshots/

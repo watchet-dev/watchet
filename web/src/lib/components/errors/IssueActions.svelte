@@ -1,20 +1,16 @@
 <script lang="ts">
-	// Issue actions (spec 4.11): Copy link, Ignore ▾ [forever / 1 h / 24 h / next 100 events],
-	// Resolve ▾ [in next release], Unresolve when not open, Delete.
-	import Check from '@lucide/svelte/icons/check';
-	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	// Issue actions (spec 4.11): Copy link, Unresolve when not open, Ignore ▾ (presets and custom),
+	// Resolve ▾ [in next release], Delete. Ignore and resolve conditions change in place.
 	import Trash2 from '@lucide/svelte/icons/trash-2';
-	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { page } from '$app/state';
 	import type { Issue, IssuePatch } from '#lib/api/types/errors.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import CopyButton from '#lib/components/common/CopyButton.svelte';
 	import { errorMessage } from '#lib/utils/errors.js';
-	import { IGNORE_OPTIONS } from './logic.js';
 	import Modal from '#lib/components/common/Modal.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { buttonVariants } from '#lib/components/ui/button/index.js';
-	import { cn } from '#lib/utils.js';
+	import IgnoreMenu from './IgnoreMenu.svelte';
+	import ResolveMenu from './ResolveMenu.svelte';
 
 	type Props = {
 		issue: Issue;
@@ -39,6 +35,7 @@
 			busy = false;
 		}
 	}
+	const handlePatch = (b: IssuePatch) => void run(() => onpatch(b));
 </script>
 
 <div class="flex flex-col items-end gap-1.5">
@@ -49,64 +46,13 @@
 				<Button
 					variant="outline"
 					disabled={busy}
-					onclick={() => run(() => onpatch({ status: 'unresolved' }))}
+					onclick={() => handlePatch({ status: 'unresolved' })}
 				>
 					{t('errors.action.unresolve')}
 				</Button>
 			{/if}
-			{#if issue.status !== 'ignored'}
-				<DropdownMenu.Root>
-					<DropdownMenu.Trigger
-						class={buttonVariants({ variant: 'outline', size: 'default' })}
-						disabled={busy}
-					>
-						{t('errors.action.ignore')}<ChevronDown class="size-3.5 text-text-tertiary" />
-					</DropdownMenu.Trigger>
-					<DropdownMenu.Content align="end" sideOffset={4}>
-						{#each IGNORE_OPTIONS as o (o.key)}
-							<DropdownMenu.Item
-								onSelect={() => run(() => onpatch({ status: 'ignored', ...o.body }))}
-							>
-								{t(`errors.ignore.${o.key}`)}
-							</DropdownMenu.Item>
-						{/each}
-					</DropdownMenu.Content>
-				</DropdownMenu.Root>
-			{/if}
-			{#if issue.status !== 'resolved'}
-				<div class="flex">
-					<Button
-						variant="success"
-						class="rounded-r-none"
-						disabled={busy}
-						onclick={() => run(() => onpatch({ status: 'resolved' }))}
-					>
-						<Check class="size-4" />{t('errors.action.resolve')}
-					</Button>
-					<DropdownMenu.Root>
-						<DropdownMenu.Trigger
-							class={cn(
-								buttonVariants({ variant: 'success', size: 'default' }),
-								'-ml-px w-8 rounded-l-none px-0'
-							)}
-							disabled={busy}
-							aria-label={t('errors.action.resolve_more')}
-						>
-							<ChevronDown class="size-3.5" />
-						</DropdownMenu.Trigger>
-						<DropdownMenu.Content align="end" sideOffset={4}>
-							<DropdownMenu.Item
-								disabled={!issue.last_release}
-								onSelect={() => run(() => onpatch({ status: 'resolved', in_next_release: true }))}
-							>
-								{issue.last_release
-									? t('errors.action.resolve_next', { release: issue.last_release })
-									: t('errors.action.resolve_next_none')}
-							</DropdownMenu.Item>
-						</DropdownMenu.Content>
-					</DropdownMenu.Root>
-				</div>
-			{/if}
+			<IgnoreMenu ignored={issue.status === 'ignored'} {busy} onignore={handlePatch} />
+			<ResolveMenu {issue} {busy} onresolve={handlePatch} />
 			<Button
 				variant="ghost"
 				size="icon"

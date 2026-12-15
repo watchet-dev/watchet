@@ -45,6 +45,18 @@
 						{#if ex.mechanism?.handled === false}
 							<span class="ml-2 text-xs text-danger">{t('errors.trace.unhandled')}</span>
 						{/if}
+						{#if ex.module || ex.mechanism?.type}
+							<div class="mt-0.5 flex flex-wrap gap-x-3 text-xs text-text-tertiary">
+								{#if ex.module}<span>
+										{t('errors.trace.module')}
+										<span class="font-mono wrap-anywhere">{ex.module}</span>
+									</span>{/if}
+								{#if ex.mechanism?.type}<span>
+										{t('errors.trace.mechanism')}
+										<span class="font-mono">{ex.mechanism.type}</span>
+									</span>{/if}
+							</div>
+						{/if}
 					</div>
 					{#if ex.frames?.length}
 						<div class="overflow-hidden rounded-lg border border-border-subtle bg-canvas">

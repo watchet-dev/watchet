@@ -1,7 +1,7 @@
 <script lang="ts">
 	// One row of the issue table: level bar, exception type with a New/Regressed tag,
-	// "project · message" in mono, events, users, 24 h sparkline, last seen. Long text is cut, never
-	// widened: the table is fixed-width.
+	// "project · message" in mono, events, users, 24 h sparkline, first and last seen. Long text is
+	// cut, never widened: the table is fixed-width.
 	import type { Histogram, Issue } from '#lib/api/types/errors.js';
 	import { ws } from '#lib/api/http.js';
 	import { t } from '#lib/i18n/index.svelte.js';
@@ -81,6 +81,14 @@
 		{:else}
 			<div class="h-7 w-32 animate-pulse rounded-xs bg-track"></div>
 		{/if}
+	</Table.Cell>
+	<Table.Cell class="text-right text-text-tertiary">
+		<time
+			datetime={new Date(issue.first_seen_ms).toISOString()}
+			title={formatStamp(issue.first_seen_ms)}
+		>
+			{ago(issue.first_seen_ms)}
+		</time>
 	</Table.Cell>
 	<Table.Cell class="text-right text-text-tertiary">
 		<time

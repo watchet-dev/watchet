@@ -6,7 +6,7 @@
 	import { untrack } from 'svelte';
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
 	import Send from '@lucide/svelte/icons/send';
-	import { api, ws } from '#lib/api/http.js';
+	import { api } from '#lib/api/http.js';
 	import type { Channel } from '#lib/api/types/notifications.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -20,11 +20,13 @@
 	} from './channel.js';
 	import ChannelFields from './ChannelFields.svelte';
 	import Modal from '#lib/components/common/Modal.svelte';
+	import { alertsPath } from './scope.js';
 	import TestSend from './TestSend.svelte';
 
 	type Props = {
 		open: boolean;
-		slug: string;
+		/** null: the hub's own channels. */
+		slug: string | null;
 		channel: Channel | null;
 		onsaved: (c: Channel) => void;
 	};
@@ -55,8 +57,11 @@
 		saved = false;
 		try {
 			const c = current
-				? await api.patch<Channel>(ws(slug, `/channels/${current.id}`), patchBody(current, draft))
-				: await api.post<Channel>(ws(slug, '/channels'), createBody(draft));
+				? await api.patch<Channel>(
+						alertsPath(slug, `/channels/${current.id}`),
+						patchBody(current, draft)
+					)
+				: await api.post<Channel>(alertsPath(slug, '/channels'), createBody(draft));
 			current = c;
 			draft = draftOf(c);
 			saved = true;

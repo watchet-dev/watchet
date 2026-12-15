@@ -27,7 +27,7 @@ type FieldSet struct {
 var (
 	fieldName      = regexp.MustCompile(`^[a-z][a-z0-9_]{1,62}$`)
 	tagName        = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{0,31}$`)
-	reservedFields = strings.Fields("id workspace_id name tags update_available update_cmd muted_until_ms token_hash token_prefix token_gen enroll_code_hash enroll_expires_ms enrolled_ms connected session_id connected_ms last_seen_ms agent_version host_info capabilities created updated outdated enrolled enroll_pending")
+	reservedFields = strings.Fields("id workspace_id name tags update_available update_cmd muted_until_ms token_hash token_prefix token_gen enroll_code_hash enroll_expires_ms enrolled_ms connected session_id connected_ms last_seen_ms agent_version release_version host_info capabilities created updated outdated enrolled enroll_pending")
 )
 
 func (s *Service) RegisterFields(f FieldSet) error {

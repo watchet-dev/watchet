@@ -81,6 +81,8 @@ func TestS0_AUD_1_S0_AUD_2_S0_AUD_3_AuditViews(t *testing.T) {
 	}
 	get(s.Dev, workspace+"?cursor="+first.Next, "member.remove", "member.add", "workspace.create")
 	get(s.Dev, workspace+"?action=member.add", "member.add")
+	get(s.Dev, workspace+"?action=member.add&target="+s.W.ID, "member.add")
+	get(s.Dev, workspace+"?target=other", []string{}...)
 	for _, row := range get(s.Obs, workspace+"?action=member.", "member.remove", "member.add").Items {
 		if row.IP != "" {
 			t.Fatal("observer received client IP")

@@ -43,4 +43,13 @@ export function dbCommand(shell: Shell, kind: DbKind, fileName: string): string 
 	return shell === 'bash' ? `cp ${fileName} <path>` : `Copy-Item ${fileName} <path>`;
 }
 
+/**
+ * The "as of" time a restore starts with (S5-TOK-5). A present snapshot reads the live repository.
+ * One whose file is gone is readable only through a point-in-time token: its files were all in
+ * place by the time the hub got the agent's report, so the default is the next whole minute (the
+ * date-time input has minutes only).
+ */
+export const defaultAsOf = (s: Snapshot): number | null =>
+	s.present ? null : Math.ceil(s.received_ms / 60_000) * 60_000;
+
 export const RESTIC_INSTALL = 'https://restic.readthedocs.io/en/stable/020_installation.html';

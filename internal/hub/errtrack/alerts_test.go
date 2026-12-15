@@ -46,7 +46,7 @@ func TestS4_ALR_1_S4_ALR_2_S4_ALR_3_S4_ALR_4_Digest(t *testing.T) {
 	}
 	if scalar(t, f, "SELECT count(*) FROM incidents WHERE severity='critical' AND kind='error_new_issue'") != 21 ||
 		scalar(t, f, "SELECT count(*) FROM notifications_log") != 21 ||
-		scalar(t, f, `SELECT count(*) FROM incidents WHERE detail_id='' AND url='/w/home/errors/projects/home' AND cause LIKE 'More than 20%'`) != 1 {
+		scalar(t, f, `SELECT count(*) FROM incidents WHERE detail_id='' AND url='/w/home/errors/home' AND cause LIKE 'More than 20%'`) != 1 {
 		t.Fatal("digest failed to send twenty point alerts and one summary")
 	}
 	f.clock.Advance(10 * time.Minute)

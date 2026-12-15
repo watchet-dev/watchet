@@ -1,5 +1,6 @@
 // Nav registry (stage-0 spec, "Shell"). Every item of every stage is registered here up front so
-// parallel work never edits this file; a page's badge comes from the status store later.
+// parallel work never edits this file; an item's badge comes from the status store
+// (stores/status.svelte.ts), keyed by the item's id.
 import type { Component } from 'svelte';
 import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
 import Globe from '@lucide/svelte/icons/globe';

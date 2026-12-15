@@ -1,20 +1,24 @@
 <script lang="ts">
-	// One workspace incident: source and kind, last reason, when it started and how long it lasted,
-	// and its ack state. The source links to its page when the hub gave a same-origin SPA path.
+	// One incident of a workspace, or of the hub with `slug` null: source and kind, last reason, when
+	// it started (with its event count and last event when it repeated), how long it lasted, and its
+	// ack state. A workspace row opens the incident's page
+	// (the hub has none); the source links to its own page when the hub gave a same-origin SPA path.
 	import { goto } from '$app/navigation';
+	import { ws } from '#lib/api/http.js';
 	import type { Incident } from '#lib/api/types/notifications.js';
 	import AckButton from '#lib/components/common/AckButton.svelte';
 	import StatusBadge from '#lib/components/common/StatusBadge.svelte';
 	import IssueTip from './IssueTip.svelte';
 	import * as Table from '#lib/components/ui/table/index.js';
-	import { t } from '#lib/i18n/index.svelte.js';
+	import { t, tn } from '#lib/i18n/index.svelte.js';
 	import { formatDurationShort } from '#lib/utils/format.js';
-	import { formatStamp } from '#lib/utils/time.js';
+	import { formatStamp, recentTime } from '#lib/utils/time.js';
 	import { kindLabel } from '../notifications/kinds.js';
 	import { sourceIcon } from '../overview/source.js';
+	import { severityTone } from '../overview/summary.js';
 
 	type Props = {
-		slug: string;
+		slug: string | null;
 		incident: Incident;
 		canWrite: boolean;
 		now: number;
@@ -25,18 +29,19 @@
 	const open = $derived(x.state === 'open');
 	const Icon = $derived(sourceIcon(x.source_type));
 	const href = $derived(x.url.startsWith('/') && !x.url.startsWith('//') ? x.url : undefined);
-	const sevTone = $derived(
-		x.severity === 'critical' ? 'danger' : x.severity === 'warning' ? 'warning' : 'info'
+	const sevTone = $derived(severityTone(x.severity));
+	const own = $derived(
+		slug === null ? undefined : ws(slug, `/incidents/${encodeURIComponent(x.id)}`)
 	);
-	// The whole row opens the source; the source name stays the link for keyboard and middle click,
-	// and clicks on the link or the ack button keep their own action.
+	// The whole row opens the incident; the kind line stays its link for keyboard and middle click,
+	// and clicks on a link or the ack button keep their own action.
 	function handleRowClick(e: MouseEvent) {
-		if (!href || (e.target instanceof Element && e.target.closest('a, button'))) return;
-		void goto(href);
+		if (!own || (e.target instanceof Element && e.target.closest('a, button'))) return;
+		void goto(own);
 	}
 </script>
 
-<Table.Row class={href ? 'cursor-pointer' : undefined} onclick={handleRowClick}>
+<Table.Row class={own ? 'cursor-pointer' : undefined} onclick={handleRowClick}>
 	<Table.Cell>
 		{#if open}<StatusBadge tone={sevTone}>{t('incidents.state.open')}</StatusBadge>
 		{:else}<StatusBadge tone="ok">{t('incidents.state.resolved')}</StatusBadge>{/if}
@@ -48,10 +53,14 @@
 			{:else}<span class="truncate font-medium">{x.source_name}</span>{/if}
 		</div>
 		<div class="truncate text-xs text-text-tertiary">
-			{kindLabel(x.kind)}{#if x.detail_id}<span class="font-mono"> · {x.detail_id}</span>{/if}
+			{#if own}<a href={own} class="hover:text-text-primary hover:underline">
+					{kindLabel(x.kind)}
+				</a>{:else}{kindLabel(x.kind)}{/if}{#if x.detail_id}<span class="font-mono">
+					· {x.detail_id}
+				</span>{/if}
 		</div>
 	</Table.Cell>
-	{#if x.source_type === 'error_project' && x.detail_id}
+	{#if slug !== null && x.source_type === 'error_project' && x.detail_id}
 		<Table.Cell class="max-w-0 text-text-secondary">
 			<IssueTip
 				{slug}
@@ -69,6 +78,11 @@
 	{/if}
 	<Table.Cell class="text-text-tertiary tabular-nums" title={formatStamp(x.started_ms)}>
 		{formatStamp(x.started_ms)}
+		{#if x.event_count > 1}
+			<div class="text-xs" title={formatStamp(x.last_seen_ms)}>
+				{tn('incidents.events_seen', x.event_count, { time: recentTime(x.last_seen_ms, now) })}
+			</div>
+		{/if}
 	</Table.Cell>
 	<Table.Cell class="text-right tabular-nums">
 		{x.point ? '—' : formatDurationShort((x.resolved_ms ?? now) - x.started_ms)}

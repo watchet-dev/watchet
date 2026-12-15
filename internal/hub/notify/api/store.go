@@ -34,6 +34,11 @@ func countChannels(ctx context.Context, q db.Querier, s scope) (int64, error) {
 	return n, err
 }
 
+// workspaceChannels is the channels quota usage of a workspace, counted as createChannel counts it.
+func workspaceChannels(ctx context.Context, q db.Querier, workspaceID string) (int64, error) {
+	return countChannels(ctx, q, scope{id: &workspaceID})
+}
+
 func insertChannel(ctx context.Context, tx *db.Tx, s scope, c channelRow) error {
 	now := tx.Now().UnixMilli()
 	_, err := tx.ExecContext(ctx, `INSERT INTO notification_channels

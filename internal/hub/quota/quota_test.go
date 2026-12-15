@@ -135,11 +135,24 @@ func TestS1_QTA_1_S1_QTA_2_RegistryAndHubLimit(t *testing.T) {
 	if err := s.Register("invalid, column", 20); err == nil {
 		t.Fatal("invalid column was registered")
 	}
+	three := func(context.Context, db.Querier, string) (int64, error) { return 3, nil }
+	if err := s.Count("sites", three); err != nil {
+		t.Fatalf("register counter: %v", err)
+	}
+	if s.Count("sites", three) == nil || s.Count("unknown", three) == nil || s.Count("channels", nil) == nil {
+		t.Fatal("a duplicate, unregistered or nil counter was accepted")
+	}
 	s.Freeze()
 	if err := s.Register("servers", 10); err == nil {
 		t.Fatal("quota registration succeeded after freeze")
 	}
+	if err := s.Count("channels", three); err == nil {
+		t.Fatal("counter registration succeeded after freeze")
+	}
 	ctx := t.Context()
+	if usage, err := s.Usage(ctx, nil, "w"); err != nil || len(usage) != 1 || usage["sites"] != 3 {
+		t.Fatalf("usage = %v, %v", usage, err)
+	}
 	if err := s.Check(ctx, nil, "", "channels", 49); err != nil {
 		t.Fatalf("49 hub channels should allow one more: %v", err)
 	}

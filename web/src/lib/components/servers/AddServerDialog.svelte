@@ -1,5 +1,6 @@
 <script lang="ts">
-	// Add server sheet (stage-1 B.8 + stage-3 §7): name, tags, Docker, mount filter → install command.
+	// Add server sheet (stage-1 B.8 + stage-3 §7): name, tags and the agent config → install command.
+	// The create route takes name and tags only; the config goes in a PATCH right after it.
 	import { goto } from '$app/navigation';
 	import { api, ApiError, ws } from '#lib/api/http.js';
 	import type { Enrollment, Server } from '#lib/api/types/servers.js';
@@ -8,18 +9,18 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import CheckboxField from '#lib/components/common/CheckboxField.svelte';
+	import AgentConfigFields from './AgentConfigFields.svelte';
 	import InstallCommand from './InstallCommand.svelte';
 	import Field from '#lib/components/common/Field.svelte';
-	import { DEFAULT_MOUNTS_EXCLUDE, listText, parseList } from './metrics.js';
+	import { configForm, configPatch, DEFAULT_CONFIG } from './config.js';
+	import { parseList } from './metrics.js';
 
 	type Props = { open: boolean; slug: string; oncreated: () => void };
 	let { open = $bindable(), slug, oncreated }: Props = $props();
 
 	let name = $state('');
 	let tags = $state('');
-	let docker = $state(false);
-	let mounts = $state(listText(DEFAULT_MOUNTS_EXCLUDE));
+	let cfg = $state({ ...DEFAULT_CONFIG });
 	let busy = $state(false);
 	let error = $state<unknown>(null);
 	let warn = $state<unknown>(null);
@@ -29,8 +30,7 @@
 	$effect(() => {
 		if (open) return;
 		name = tags = '';
-		docker = false;
-		mounts = listText(DEFAULT_MOUNTS_EXCLUDE);
+		cfg = { ...DEFAULT_CONFIG };
 		error = warn = done = null;
 	});
 
@@ -45,13 +45,10 @@
 			});
 			done = r;
 			oncreated();
-			const m = parseList(mounts);
-			if (r.server && (docker || listText(m) !== listText(DEFAULT_MOUNTS_EXCLUDE)))
+			const p = r.server ? configPatch(configForm(r.server), cfg) : {};
+			if (r.server && Object.keys(p).length)
 				await api
-					.patch<Server>(ws(slug, `/servers/${r.server.id}`), {
-						docker_enabled: docker,
-						mounts_exclude: m
-					})
+					.patch<Server>(ws(slug, `/servers/${r.server.id}`), p)
 					.catch((x: unknown) => (warn = x));
 		} catch (x) {
 			error = x;
@@ -69,7 +66,12 @@
 		</Dialog.Header>
 		{#if done?.server}
 			{#if warn}<ErrorState error={warn} />{/if}
-			<InstallCommand enrollment={done} {docker} {slug} serverId={done.server.id} />
+			<InstallCommand
+				enrollment={done}
+				docker={cfg.docker_enabled}
+				{slug}
+				serverId={done.server.id}
+			/>
 			<Dialog.Footer>
 				<Button variant="ghost" onclick={() => (open = false)}>{t('servers.close')}</Button>
 				<Button onclick={() => done?.server && goto(ws(slug, `/servers/${done.server.id}`))}>
@@ -83,21 +85,12 @@
 						<Input {id} bind:value={name} required maxlength={80} aria-invalid={!!nameErr} />
 					{/snippet}
 				</Field>
-				<Field label={t('servers.field.tags')} optional={t('servers.optional')}>
+				<Field label={t('servers.field.tags')} optional>
 					{#snippet children(id)}
 						<Input {id} bind:value={tags} placeholder="prod, db" />
 					{/snippet}
 				</Field>
-				<CheckboxField
-					bind:checked={docker}
-					label={t('servers.field.docker')}
-					hint={t('servers.docker.warning')}
-				/>
-				<Field label={t('servers.field.mounts_exclude')} help={t('servers.field.patterns_hint')}>
-					{#snippet children(id)}
-						<Input {id} class="font-mono" bind:value={mounts} />
-					{/snippet}
-				</Field>
+				<AgentConfigFields bind:form={cfg} errors={{}} dockerHint={t('servers.docker.warning')} />
 				{#if error && !nameErr}<ErrorState {error} />{/if}
 				<Dialog.Footer>
 					<Button variant="ghost" onclick={() => (open = false)}>{t('common.cancel')}</Button>

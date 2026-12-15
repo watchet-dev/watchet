@@ -22,19 +22,20 @@ import (
 
 // Hub owns the test's TLS listener, fake clock and temporary database.
 type Hub struct {
-	t        *testing.T
-	dir      string
-	clock    *clock.Fake
-	server   *httptest.Server
-	app      *app.App
-	appMu    sync.RWMutex
-	logs     logBuffer
-	env      map[string]string
-	modules  []app.Module
-	admin    bool
-	agents   bool
-	telegram *Telegram
-	net      *fakeNet
+	t            *testing.T
+	dir          string
+	clock        *clock.Fake
+	server       *httptest.Server
+	app          *app.App
+	appMu        sync.RWMutex
+	logs         logBuffer
+	env          map[string]string
+	modules      []app.Module
+	admin        bool
+	agents       bool
+	agentRelease string
+	telegram     *Telegram
+	net          *fakeNet
 }
 
 type logBuffer struct {
@@ -130,6 +131,7 @@ func (h *Hub) start() {
 	if err != nil {
 		h.t.Fatal(err)
 	}
+	config.TestAgentRelease = h.agentRelease
 	if h.net != nil {
 		config.NetDial = h.net.dial
 	}

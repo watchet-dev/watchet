@@ -7,6 +7,7 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { nextRuns } from './cron.js';
 	import { jobName } from './format.js';
+	import TimeoutField from './TimeoutField.svelte';
 	import { patchJob } from './data.js';
 	import {
 		PRESETS,
@@ -139,20 +140,7 @@
 			{#if lowered}<Callout tone="warning">{t('backups.edit.lowered')}</Callout>{/if}
 		</Field>
 
-		<Field
-			id="job-timeout"
-			label={t('backups.edit.timeout')}
-			error={fieldError('timeout_s')}
-			class="max-w-[12.5rem]"
-		>
-			<NumberInput
-				id="job-timeout"
-				min="1"
-				max="360"
-				class="tabular-nums"
-				bind:value={form.timeoutMin}
-			/>
-		</Field>
+		<TimeoutField bind:value={form.timeoutS} error={fieldError('timeout_s')} />
 
 		{#if error}<Callout tone="danger">{error}</Callout>{/if}
 	</form>

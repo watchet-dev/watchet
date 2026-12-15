@@ -11,23 +11,41 @@
 	import { toast } from '#lib/components/common/toast.js';
 	import { errorMessage, fieldErrors, fieldMessage } from '#lib/utils/errors.js';
 	import SettingsField from './SettingsField.svelte';
-	import { diff, toDraft, type Draft, type FieldDef } from './settingsFields.js';
+	import { card } from '#lib/components/common/styles.js';
+	import { diff, groupFields, toDraft, type Draft, type FieldDef } from './settingsFields.js';
 
 	type Props = {
 		settings: HubSettings;
 		defs: FieldDef[];
 		/** Ask for the password before saving (URL fields). */
 		needsConfirm?: boolean;
+		/** `rows`: compact rows in cards, one card per field group; `stack`: full-width fields. */
+		layout?: 'stack' | 'rows';
 		onsaved: (s: HubSettings) => void;
 		children?: Snippet;
 	};
-	let { settings, defs, needsConfirm = false, onsaved, children }: Props = $props();
+	let {
+		settings,
+		defs,
+		needsConfirm = false,
+		layout = 'stack',
+		onsaved,
+		children
+	}: Props = $props();
 
 	const shown = $derived(defs.filter((f) => settings[f.key] !== undefined));
 	// The draft starts from the loaded row and is replaced by every row this section saves; a save
 	// of another section changes only that section's fields, so this draft stays valid.
 	let draft = $state<Draft>(untrack(() => toDraft(settings, defs)));
-	let errors = $state<Record<string, string>>({});
+	// Client checks keep their codes, so the message follows a language switch; hub errors arrive as text.
+	let codes = $state<Record<string, string>>({});
+	let hubErrors = $state<Record<string, string>>({});
+	const errors = $derived({
+		...hubErrors,
+		...Object.fromEntries(
+			Object.entries(codes).map(([k, c]) => [k, fieldMessage(c, '', 'settings')])
+		)
+	});
 	let message = $state<string>();
 	let busy = $state(false);
 	let confirmOpen = $state(false);
@@ -36,20 +54,26 @@
 
 	async function send(body: Record<string, string | number>, token?: string) {
 		const s = await api.patch<HubSettings>('/settings', body, { confirm: token });
-		errors = {};
+		hubErrors = {};
 		draft = toDraft(s, defs);
 		onsaved(s);
 		toast.success(t('admin.set.saved'));
 	}
 
+	function handleCancel() {
+		draft = toDraft(settings, defs);
+		codes = {};
+		hubErrors = {};
+		message = undefined;
+	}
+
 	async function handleSubmit(e: SubmitEvent) {
 		e.preventDefault();
 		const r = diff(settings, defs, draft);
-		errors = Object.fromEntries(
-			Object.entries(r.errors).map(([k, c]) => [k, fieldMessage(c, '', 'settings')])
-		);
+		codes = r.errors;
+		hubErrors = {};
 		message = undefined;
-		if (Object.keys(errors).length || !Object.keys(r.body).length) return;
+		if (Object.keys(codes).length || !Object.keys(r.body).length) return;
 		if (needsConfirm) {
 			confirmOpen = true;
 			return;
@@ -58,8 +82,8 @@
 		try {
 			await send(r.body);
 		} catch (err) {
-			errors = fieldErrors(err, 'settings');
-			if (!Object.keys(errors).length) message = errorMessage(err, 'settings');
+			hubErrors = fieldErrors(err, 'settings');
+			if (!Object.keys(hubErrors).length) message = errorMessage(err, 'settings');
 		} finally {
 			busy = false;
 		}
@@ -67,21 +91,37 @@
 </script>
 
 <form class="flex flex-col gap-4" onsubmit={handleSubmit} novalidate>
-	{#each shown as f (f.key)}
-		<SettingsField def={f} bind:value={draft[f.key]} error={errors[f.key]} {settings} />
-	{/each}
+	{#if layout === 'rows'}
+		{#each groupFields(shown) as g (g.defs[0].key)}
+			<div>
+				{#if g.group}
+					<h3 class="mb-2 text-[0.8125rem] font-medium text-text-secondary">
+						{t(`admin.set.g.${g.group}`)}
+					</h3>
+				{/if}
+				<div class="{card} divide-y divide-border-subtle">
+					{#each g.defs as f (f.key)}
+						<SettingsField row def={f} bind:value={draft[f.key]} error={errors[f.key]} {settings} />
+					{/each}
+				</div>
+			</div>
+		{/each}
+	{:else}
+		{#each shown as f (f.key)}
+			<SettingsField def={f} bind:value={draft[f.key]} error={errors[f.key]} {settings} />
+		{/each}
+	{/if}
 	{@render children?.()}
 	{#if message}<Callout tone="danger">{message}</Callout>{/if}
-	<div class="flex justify-end gap-2">
-		{#if changed}
-			<Button variant="ghost" disabled={busy} onclick={() => (draft = toDraft(settings, defs))}>
+	<!-- The actions appear once something changed, so untouched sections stay quiet. -->
+	{#if changed || busy}
+		<div class="flex justify-end gap-2">
+			<Button variant="ghost" disabled={busy} onclick={handleCancel}>
 				{t('common.cancel')}
 			</Button>
-		{/if}
-		<Button type="submit" loading={busy} disabled={!changed}>
-			{t('common.save')}
-		</Button>
-	</div>
+			<Button type="submit" loading={busy}>{t('common.save')}</Button>
+		</div>
+	{/if}
 </form>
 
 {#if needsConfirm}

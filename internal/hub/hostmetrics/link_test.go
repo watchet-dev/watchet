@@ -26,7 +26,8 @@ func (s *readings) Read(_ context.Context, ts int64, _ bool, _ metrics.Filters) 
 
 func wait(t *testing.T, f func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(3 * time.Second)
+	// The cap only matters when the condition never comes; 3 s failed under a loaded Pi (verify, 2026-12-15).
+	deadline := time.Now().Add(10 * time.Second)
 	for !f() {
 		if time.Now().After(deadline) {
 			t.Fatal("condition did not arrive")

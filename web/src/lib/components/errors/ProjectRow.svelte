@@ -1,7 +1,9 @@
 <script lang="ts">
 	// One project in the Errors page's "By project" list: name, platform, open issues, stored events
 	// and size; menu with settings, DSN, rotate key and delete (the last two behind a password confirm).
+	import BellOff from '@lucide/svelte/icons/bell-off';
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
+	import { isMuted } from '#lib/components/common/mute.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { goto } from '$app/navigation';
 	import { api, ws } from '#lib/api/http.js';
@@ -41,6 +43,10 @@
 			{#if project.paused}<Badge dot={false} tone="neutral">
 					{t('errors.project.paused')}
 				</Badge>{/if}
+			{#if isMuted(project.muted_until_ms)}<BellOff
+					class="size-3.5 shrink-0 text-text-muted"
+					aria-label={t('common.mute.muted')}
+				/>{/if}
 		</span>
 		<span class="block truncate text-xs text-text-muted">
 			{t(`errors.platform.${project.platform}`)} ·

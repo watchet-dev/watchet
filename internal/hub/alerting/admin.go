@@ -30,7 +30,7 @@ func (e *Engine) AdminJoined(ctx context.Context, tx *db.Tx, ev workspaces.Membe
 	return e.Notify(ctx, tx, Event{
 		WorkspaceID: ws.ID, SourceType: "workspace", SourceID: ws.ID, SourceName: ws.Name,
 		Kind: "workspace_admin_joined", Severity: Info, Reason: reason,
-		URL: "/w/" + ws.Slug + "/members", At: tx.Now(),
+		URL: "/w/" + ws.Slug + "/settings?tab=members", At: tx.Now(),
 	})
 }
 

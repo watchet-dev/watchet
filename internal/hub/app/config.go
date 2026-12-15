@@ -40,34 +40,49 @@ type Config struct {
 	ChecksConcurrency                    int
 	GOMEMLIMIT, GOGC                     string
 	Source                               map[string]string
+	// TestAgentRelease is supplied by in-process tests only. LoadConfig never sets it.
+	TestAgentRelease string
 	// NetDial replaces the netcheck dialer; tests set it, LoadConfig never does.
 	NetDial func(ctx context.Context, network, address string) (net.Conn, error)
 }
 
-type configKey struct{ env, flag, value string }
+// display says how GET /system shows a config value (S0-OBS-3). Every key states one: configKey literals are
+// positional, so a new key cannot be added without choosing, and the zero value is shown as set/unset.
+type display int
+
+const (
+	showSet   display = iota // "set" or "unset"; also any key whose display was left at zero
+	showValue                // the value as is
+	showHost                 // the URL's host only
+)
+
+type configKey struct {
+	env, flag, value string
+	show             display
+}
 
 var configKeys = []configKey{
-	{"WATCHET_HTTP", "http", "127.0.0.1:8090"},
-	{"WATCHET_DATA_DIR", "dir", "./wt_data"},
-	{"WATCHET_PUBLIC_URL", "public-url", ""},
-	{"WATCHET_MACHINE_URL", "machine-url", ""},
-	{"WATCHET_ENCRYPTION_KEY", "", ""},
-	{"WATCHET_ENCRYPTION_KEYS_OLD", "", ""},
-	{"WATCHET_LOG_LEVEL", "log-level", "info"},
-	{"WATCHET_LOG_FORMAT", "log-format", "text"},
-	{"WATCHET_TRUSTED_PROXIES", "", "127.0.0.1/32,::1/128"},
-	{"WATCHET_DEV", "dev", "false"},
-	{"WATCHET_METRICS_TOKEN", "", ""},
-	{"WATCHET_HEARTBEAT_URL", "", ""},
-	{"WATCHET_MIN_FREE_MB", "", "512"},
-	{"WATCHET_BACKUP_MIN_KEEP_DAYS", "", "14"},
-	{"WATCHET_BACKUP_MIN_KEEP_LAST", "", "3"},
-	{"WATCHET_BACKUP_TRASH_DAYS", "", "30"},
-	{"WATCHET_BACKUP_MIN_FREE_GB", "", "5"},
-	{"WATCHET_TELEGRAM_API_URL", "", ""},
-	{"WATCHET_CHECKS_CONCURRENCY", "", "8"},
-	{"GOMEMLIMIT", "", "80MiB"},
-	{"GOGC", "", "50"},
+	{"WATCHET_HTTP", "http", "127.0.0.1:8090", showValue},
+	{"WATCHET_DATA_DIR", "dir", "./wt_data", showValue},
+	{"WATCHET_PUBLIC_URL", "public-url", "", showValue},
+	{"WATCHET_MACHINE_URL", "machine-url", "", showValue},
+	{"WATCHET_ENCRYPTION_KEY", "", "", showSet},
+	{"WATCHET_ENCRYPTION_KEYS_OLD", "", "", showSet},
+	{"WATCHET_LOG_LEVEL", "log-level", "info", showValue},
+	{"WATCHET_LOG_FORMAT", "log-format", "text", showValue},
+	{"WATCHET_TRUSTED_PROXIES", "", "127.0.0.1/32,::1/128", showValue},
+	{"WATCHET_DEV", "dev", "false", showValue},
+	{"WATCHET_METRICS_TOKEN", "", "", showSet},
+	{"WATCHET_HEARTBEAT_URL", "", "", showHost},
+	{"WATCHET_MIN_FREE_MB", "", "512", showValue},
+	{"WATCHET_BACKUP_MIN_KEEP_DAYS", "", "14", showValue},
+	{"WATCHET_BACKUP_MIN_KEEP_LAST", "", "3", showValue},
+	{"WATCHET_BACKUP_TRASH_DAYS", "", "30", showValue},
+	{"WATCHET_BACKUP_MIN_FREE_GB", "", "5", showValue},
+	{"WATCHET_TELEGRAM_API_URL", "", "", showValue},
+	{"WATCHET_CHECKS_CONCURRENCY", "", "8", showValue},
+	{"GOMEMLIMIT", "", "80MiB", showValue},
+	{"GOGC", "", "50", showValue},
 }
 
 // LoadConfig parses the environment supplied by the caller and the serve flags.
@@ -380,11 +395,6 @@ func setStatus(value string) string {
 func (a *App) systemConfig() []settingsapi.ConfigEntry {
 	c := a.Config
 	public, machine := a.origins()
-	heartbeatHost := ""
-	if c.HeartbeatURL != "" {
-		u, _ := url.Parse(c.HeartbeatURL)
-		heartbeatHost = u.Host
-	}
 	proxies := make([]string, 0, len(c.TrustedProxies))
 	for _, p := range c.TrustedProxies {
 		proxies = append(proxies, p.String())
@@ -392,13 +402,14 @@ func (a *App) systemConfig() []settingsapi.ConfigEntry {
 	if len(proxies) == 0 {
 		proxies = append(proxies, "none")
 	}
+	// Raw values; each key's display decides what leaves this function.
 	values := map[string]string{
 		"WATCHET_HTTP": c.HTTP, "WATCHET_DATA_DIR": c.DataDir,
 		"WATCHET_PUBLIC_URL": public, "WATCHET_MACHINE_URL": machine,
-		"WATCHET_ENCRYPTION_KEY": setStatus(c.EncryptionKey), "WATCHET_ENCRYPTION_KEYS_OLD": setStatus(c.EncryptionKeysOld),
+		"WATCHET_ENCRYPTION_KEY": c.EncryptionKey, "WATCHET_ENCRYPTION_KEYS_OLD": c.EncryptionKeysOld,
 		"WATCHET_LOG_LEVEL": c.LogLevel, "WATCHET_LOG_FORMAT": c.LogFormat,
 		"WATCHET_TRUSTED_PROXIES": strings.Join(proxies, ","), "WATCHET_DEV": strconv.FormatBool(c.Dev),
-		"WATCHET_METRICS_TOKEN": setStatus(c.MetricsToken), "WATCHET_HEARTBEAT_URL": heartbeatHost,
+		"WATCHET_METRICS_TOKEN": c.MetricsToken, "WATCHET_HEARTBEAT_URL": c.HeartbeatURL,
 		"WATCHET_MIN_FREE_MB": strconv.FormatUint(c.MinFreeMB, 10), "WATCHET_TELEGRAM_API_URL": c.TelegramAPIURL, "GOMEMLIMIT": c.GOMEMLIMIT, "GOGC": c.GOGC,
 		"WATCHET_CHECKS_CONCURRENCY":   strconv.Itoa(c.ChecksConcurrency),
 		"WATCHET_BACKUP_MIN_KEEP_DAYS": strconv.Itoa(c.BackupMinKeepDays),
@@ -412,7 +423,25 @@ func (a *App) systemConfig() []settingsapi.ConfigEntry {
 		if source == "default" && values[key.env] != "" && (key.env == "WATCHET_PUBLIC_URL" || key.env == "WATCHET_MACHINE_URL") {
 			source = "settings"
 		}
-		entries = append(entries, settingsapi.ConfigEntry{Key: key.env, Value: redact.String(values[key.env]), Source: source})
+		entries = append(entries, settingsapi.ConfigEntry{Key: key.env, Value: redact.String(shownValue(key.show, values[key.env])), Source: source})
 	}
 	return entries
+}
+
+// shownValue applies a key's display to its raw value.
+func shownValue(show display, raw string) string {
+	switch show {
+	case showValue:
+		return raw
+	case showHost:
+		if raw == "" {
+			return ""
+		}
+		if u, err := url.Parse(raw); err == nil {
+			return u.Host
+		}
+		return setStatus(raw)
+	default:
+		return setStatus(raw)
+	}
 }

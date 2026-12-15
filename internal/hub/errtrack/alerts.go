@@ -98,7 +98,7 @@ func (s *Service) emitAlert(ctx context.Context, tx *db.Tx, p *projectRow, issue
 	}
 	if p.digestCount == digestLimit+1 {
 		alert.DetailID = ""
-		alert.URL = "/w/" + w.Slug + "/errors/projects/" + p.id
+		alert.URL = "/w/" + w.Slug + "/errors/" + p.id
 		alert.Reason = "More than 20 new or regressed issues in 10 minutes; the rest are not notified until the window ends"
 	}
 	return s.alerts.Notify(ctx, tx, alert)

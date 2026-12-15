@@ -247,20 +247,28 @@ func infoRequest() map[string]any {
 func TestS1_API_13_CommandPages(t *testing.T) {
 	f := setup(t)
 	id := f.create(t, "pi").Server.ID
-	old, newest, failed := strings.Repeat("0", 26), strings.Repeat("1", 26), strings.Repeat("2", 26)
+	old, newest, failed, update := strings.Repeat("0", 26), strings.Repeat("1", 26), strings.Repeat("2", 26), strings.Repeat("3", 26)
 	f.h.Exec(t, `INSERT INTO agent_commands(id,server_id,name,args,state,timeout_s,created,finished_ms,result)
 		VALUES (?,?,'agent.info','{}','done',30,1,3,'{"value":"[redacted]"}'),
 		       (?,?,'agent.info','{}','done',30,1,3,'{}'),
-		       (?,?,'agent.info','{}','failed',30,2,3,NULL)`, old, id, newest, id, failed, id)
+		       (?,?,'agent.info','{}','failed',30,2,3,NULL),
+		       (?,?,'agent.update','{}','failed',30,0,3,NULL)`, old, id, newest, id, failed, id, update, id)
 	path := f.path + "/" + id + "/commands"
 	want(t, f.seed.Obs.Do("GET", path+"?state=bogus", nil), 400, "bad_request")
 	want(t, f.seed.Obs.Do("GET", path+"?cursor=bogus", nil), 400, "bad_request")
+	want(t, f.seed.Obs.Do("GET", path+"?name="+strings.Repeat("x", 65), nil), 400, "bad_request")
 	var page struct {
 		Items []struct{ ID string }
 		Next  *string `json:"next_cursor"`
 	}
+	r := f.seed.Obs.Do("GET", path+"?name=agent.update&state=failed&limit=1", nil)
+	want(t, r, 200, "")
+	r.Decode(&page)
+	if len(page.Items) != 1 || page.Items[0].ID != update || page.Next != nil {
+		t.Fatalf("name filter returned %+v", page.Items)
+	}
 	query := path + "?state=done&limit=1"
-	r := f.seed.Obs.Do("GET", query, nil)
+	r = f.seed.Obs.Do("GET", query, nil)
 	want(t, r, 200, "")
 	r.Decode(&page)
 	if len(page.Items) != 1 || page.Items[0].ID != newest || page.Next == nil {
@@ -447,4 +455,70 @@ func TestS1_API_14_SubmissionDeadline(t *testing.T) {
 	if rows := h.Read(t, "SELECT id FROM agent_commands WHERE server_id=?", id); len(rows) != 0 {
 		t.Fatal("expired submission created a command")
 	}
+}
+
+func TestS7_API_1_Trigger(t *testing.T) {
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithAgents(), apptest.WithAgentRelease("2.0.0"))
+	s := h.Seed()
+	f := fixture{h, s, "/api/watchet/w/" + s.W.Slug + "/servers"}
+	id := f.create(t, "pi").Server.ID
+	var item servers.Server
+	s.Dev.Do("GET", f.path+"/"+id, nil).Decode(&item)
+	if item.ReleaseVersion != "2.0.0" {
+		t.Fatal(item.ReleaseVersion)
+	}
+	path := f.path + "/" + id + "/commands"
+	body := map[string]any{"name": "agent.update", "args": map[string]string{}}
+	want(t, s.Obs.Do("POST", path, body), 403, "forbidden")
+	want(t, s.Other.Do("POST", path, body), 404, "not_found")
+	want(t, s.Other.Do("POST", "/api/watchet/w/"+s.W2.Slug+"/servers/"+id+"/commands", body), 404, "not_found")
+	for _, k := range []string{"version", "url", "payload"} {
+		want(t, s.Dev.Do("POST", path, map[string]any{"name": "agent.update", "args": map[string]string{k: "bad"}}), 400, "validation")
+	}
+	var first, second servers.Command
+	for _, dst := range []*servers.Command{&first, &second} {
+		r := s.Dev.Do("POST", path, body)
+		want(t, r, 200, "")
+		r.Decode(dst)
+	}
+	if first.ID == "" || first.ID != second.ID || first.State != "pending" {
+		t.Fatal(first, second)
+	}
+	repeat := func() string {
+		t.Helper()
+		var c servers.Command
+		r := s.Dev.Do("POST", path, body)
+		want(t, r, 200, "")
+		r.Decode(&c)
+		return c.ID
+	}
+	// An update queued by an older hub is still the one in progress.
+	h.Exec(t, `UPDATE agent_commands SET args='{"version":"1.5.0"}' WHERE id=?`, first.ID)
+	if got := repeat(); got != first.ID {
+		t.Fatal("a second update was queued while one is active")
+	}
+	h.Exec(t, `UPDATE agent_commands SET args='{"version":"2.0.0"}',state='done',finished_ms=1 WHERE id=?`, first.ID)
+	if got := repeat(); got != first.ID {
+		t.Fatal("a completed update to the same release was queued again")
+	}
+	var patched servers.Server
+	r := s.Dev.Do("PATCH", f.path+"/"+id, map[string]any{"name": "pi-renamed"})
+	want(t, r, 200, "")
+	r.Decode(&patched)
+	if patched.ReleaseVersion != "2.0.0" {
+		t.Fatal("a settings save dropped the advertised release")
+	}
+}
+
+func TestS7_API_3_Disabled(t *testing.T) {
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithAgents())
+	s := h.Seed()
+	f := fixture{h, s, "/api/watchet/w/" + s.W.Slug + "/servers"}
+	server := f.create(t, "pi").Server
+	var item servers.Server
+	s.Dev.Do("GET", f.path+"/"+server.ID, nil).Decode(&item)
+	if item.ReleaseVersion != "" {
+		t.Error("advertised disabled release")
+	}
+	want(t, s.Dev.Do("POST", f.path+"/"+server.ID+"/commands", map[string]any{"name": "agent.update"}), 409, "update_disabled")
 }

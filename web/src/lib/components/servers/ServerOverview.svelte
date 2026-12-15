@@ -6,18 +6,21 @@
 	import ChartPanel from './ChartPanel.svelte';
 	import ContainersTable from './ContainersTable.svelte';
 	import DiskList from './DiskList.svelte';
+	import ServerBackups from './ServerBackups.svelte';
 	import ServerCharts from './ServerCharts.svelte';
-	import { limit, type Effective, type Range } from './metrics.js';
+	import ServerInfo from './ServerInfo.svelte';
+	import { limit, type Effective } from './metrics.js';
+	import type { View } from './range.js';
 
 	type Props = {
 		slug: string;
 		server: Server;
 		latest: Latest | undefined;
-		range: Range;
+		view: View;
 		eff: Record<ServerAlertKind, Effective> | null;
 		onallcontainers: () => void;
 	};
-	let { slug, server, latest, range, eff, onallcontainers }: Props = $props();
+	let { slug, server, latest, view, eff, onallcontainers }: Props = $props();
 
 	// The card stays about as tall as a chart: a few containers, stopped ones first so a problem
 	// is never hidden; the full list is the Containers tab.
@@ -27,7 +30,8 @@
 	const loadLim = $derived(limit(eff, 'load'));
 	const limits = $derived({
 		cpu: limit(eff, 'cpu'),
-		load: loadLim != null && cores ? loadLim * cores : null
+		load: loadLim != null && cores ? loadLim * cores : null,
+		swap: limit(eff, 'swap')
 	});
 	const containers = $derived(latest?.containers ?? []);
 	const running = $derived(containers.filter((c) => c.state === 'running').length);
@@ -39,8 +43,8 @@
 </script>
 
 <div class="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] items-start gap-4">
-	{#key range}
-		<ServerCharts {slug} id={server.id} {range} sample={latest?.sample ?? null} {limits} />
+	{#key view}
+		<ServerCharts {slug} id={server.id} {view} sample={latest?.sample ?? null} {limits} />
 	{/key}
 	<div class="space-y-4">
 		{#if server.docker_enabled}
@@ -61,7 +65,15 @@
 			</ChartPanel>
 		{/if}
 		<ChartPanel title={t('servers.tab.disks')}>
-			<DiskList {slug} id={server.id} disks={latest?.disks ?? []} limit={limit(eff, 'disk')} />
+			<DiskList
+				{slug}
+				id={server.id}
+				disks={latest?.disks ?? []}
+				limit={limit(eff, 'disk')}
+				{view}
+			/>
 		</ChartPanel>
+		<ServerBackups {slug} id={server.id} />
+		<ServerInfo {server} />
 	</div>
 </div>

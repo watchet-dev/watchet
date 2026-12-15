@@ -8,7 +8,7 @@
 	import type { Site } from '#lib/api/types/sites.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import MuteMenu from './MuteMenu.svelte';
+	import MuteMenu from '#lib/components/common/MuteMenu.svelte';
 	import type { SiteAction } from './list.js';
 
 	type Props = {

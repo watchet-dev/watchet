@@ -13,7 +13,10 @@
 >
 	{#if labelled}<span class="text-text-secondary">{source.name}</span>{/if}
 	<span>{t(`backups.type.${source.type}`)}</span>
-	{#if source.docker}<Badge variant="neutral" class="font-sans">Docker</Badge>{/if}
+	{#if source.docker}
+		<Badge variant="neutral" class="font-sans">Docker</Badge>
+		<span title={t('backups.source.container')}>{source.docker}</span>
+	{/if}
 	{#if !source.present}
 		<Badge variant="warning" class="font-sans">{t('backups.removed')}</Badge>
 	{/if}

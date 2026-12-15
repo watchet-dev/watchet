@@ -34,6 +34,11 @@ export default {
 
 	'ssl.action.recheck': 'Recheck',
 
+	'ssl.filter.search': 'Filter by host or site',
+	'ssl.filter.state': 'State',
+	'ssl.filter.all': 'All',
+	'ssl.filter.none': 'No certificates match the filter.',
+
 	'ssl.empty.title': 'No certificates yet',
 	'ssl.empty.text':
 		'Certificates of https sites appear here. Add a host to watch one without a site.',
@@ -50,5 +55,12 @@ export default {
 
 	'ssl.delete.title': 'Delete {host}?',
 	'ssl.delete.text': 'The host is no longer checked. Open incidents are resolved.',
-	'ssl.delete.confirm': 'Delete host'
+	'ssl.delete.confirm': 'Delete host',
+
+	'ssl.detail.subject': 'Subject',
+	'ssl.detail.valid_from': 'Valid from',
+	'ssl.detail.last_ok': 'Last good check',
+	'ssl.detail.serial': 'Serial number',
+	'ssl.detail.sans': 'Names in the certificate ({n})',
+	'ssl.detail.sites': 'Sites'
 };
