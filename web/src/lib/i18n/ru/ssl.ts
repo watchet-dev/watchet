@@ -40,6 +40,11 @@ export default {
 
 	'ssl.action.recheck': 'Перепроверить',
 
+	'ssl.filter.search': 'Поиск по хосту или сайту',
+	'ssl.filter.state': 'Состояние',
+	'ssl.filter.all': 'Все',
+	'ssl.filter.none': 'Под фильтр не подходит ни один сертификат.',
+
 	'ssl.empty.title': 'Сертификатов пока нет',
 	'ssl.empty.text':
 		'Здесь появятся сертификаты https-сайтов. Добавьте хост, чтобы следить за ним без сайта.',
@@ -56,5 +61,12 @@ export default {
 
 	'ssl.delete.title': 'Удалить {host}?',
 	'ssl.delete.text': 'Хост больше не проверяется. Открытые инциденты закрываются.',
-	'ssl.delete.confirm': 'Удалить хост'
+	'ssl.delete.confirm': 'Удалить хост',
+
+	'ssl.detail.subject': 'Субъект',
+	'ssl.detail.valid_from': 'Действует с',
+	'ssl.detail.last_ok': 'Последняя успешная проверка',
+	'ssl.detail.serial': 'Серийный номер',
+	'ssl.detail.sans': 'Имена в сертификате ({n})',
+	'ssl.detail.sites': 'Сайты'
 };

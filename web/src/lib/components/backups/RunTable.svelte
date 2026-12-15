@@ -12,8 +12,8 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 
-	type Props = { list: Paged<Run> };
-	let { list }: Props = $props();
+	type Props = { slug: string; list: Paged<Run> };
+	let { slug, list }: Props = $props();
 
 	let open = $state<Run | null>(null);
 </script>
@@ -75,4 +75,4 @@
 	{/if}
 {/if}
 
-{#if open}<RunLogSheet run={open} onClose={() => (open = null)} />{/if}
+{#if open}<RunLogSheet {slug} run={open} onClose={() => (open = null)} />{/if}

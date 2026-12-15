@@ -7,8 +7,15 @@
 	import SnapshotTable from './SnapshotTable.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 
-	type Props = { slug: string; path: string; canRestore: boolean; showSource?: boolean };
-	let { slug, path, canRestore, showSource = false }: Props = $props();
+	type Props = {
+		slug: string;
+		path: string;
+		canRestore: boolean;
+		showSource?: boolean;
+		/** A snapshot id to mark, from a run's snapshot link. */
+		marked?: string | null;
+	};
+	let { slug, path, canRestore, showSource = false, marked = null }: Props = $props();
 
 	const list = new Paged<Snapshot>(() => path);
 	let restoring = $state<Snapshot | null>(null);
@@ -25,9 +32,11 @@
 	<p class="px-5 py-8 text-center text-sm text-text-tertiary">{t('common.loading')}</p>
 {:else}
 	<SnapshotTable
+		{slug}
 		snapshots={list.items}
 		{canRestore}
 		{showSource}
+		{marked}
 		onRestore={(s: Snapshot) => (restoring = s)}
 	/>
 	{#if list.more}

@@ -1,5 +1,5 @@
 // Formatting and small rules shared by the backups screens.
-import type { Job, JobStatus, Run, RunStatus } from '#lib/api/types/backups.js';
+import type { Job, JobStatus, MaintenanceWindow, Run, RunStatus } from '#lib/api/types/backups.js';
 import { i18n, t, tn } from '#lib/i18n/index.svelte.js';
 import type { Tone } from '#lib/components/common/styles.js';
 import { userTz } from '#lib/utils/time.js';
@@ -50,6 +50,16 @@ export function countdown(ms: number, now = Date.now()): string {
 	const d = Math.floor(min / 1440);
 	const h = Math.floor((min % 1440) / 60);
 	return d > 0 ? t('backups.in_dh', { d, h }) : t('backups.in_hm', { h, m: min % 60 });
+}
+
+/** The cleanup window (S5-POL-2): open since `open_ms`, or closing at a set `close_ms` still ahead. */
+export function windowPhase(
+	w: MaintenanceWindow | null,
+	now = Date.now()
+): { phase: 'none' | 'open' | 'closing'; at: number | null } {
+	if (!w) return { phase: 'none', at: null };
+	if (w.close_ms != null && w.close_ms > now) return { phase: 'closing', at: w.close_ms };
+	return { phase: 'open', at: w.open_ms };
 }
 
 export function scheduleText(expr: string): string {

@@ -1,7 +1,10 @@
 <script lang="ts">
-	// History tab: notifications_log with filters channel / ok / event, 50 per page (Stage 1 A.11).
+	// History tab: notifications_log with filters channel / ok / event, 50 per page (Stage 1 A.11), and
+	// the incident filter an incident page links with (`?incident=`).
 	import History from '@lucide/svelte/icons/history';
-	import { api, ws, type Page } from '#lib/api/http.js';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { api, type Page } from '#lib/api/http.js';
 	import { poll, type Resource } from '#lib/api/poll.svelte.js';
 	import type { Channel, Delivery } from '#lib/api/types/notifications.js';
 	import { t } from '#lib/i18n/index.svelte.js';
@@ -10,21 +13,24 @@
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import DeliveryRow from './DeliveryRow.svelte';
+	import HistoryFilters from './HistoryFilters.svelte';
 	import * as Table from '#lib/components/ui/table/index.js';
-	import SelectInput from '#lib/components/common/SelectInput.svelte';
+	import { alertsPath } from './scope.js';
 
-	type Props = { slug: string; channels: Resource<Channel[]> };
+	/** `slug` null: the hub's own delivery log. */
+	type Props = { slug: string | null; channels: Resource<Channel[]> };
 	let { slug, channels }: Props = $props();
 
-	const events = ['opened', 'escalated', 'reminder', 'resolved', 'point', 'test'];
 	let channel = $state('');
 	let event = $state('');
 	let ok = $state('');
+	let incident = $state(page.url.searchParams.get('incident') ?? '');
 	/** Cursors of the pages seen so far; the last one is the current page. */
 	let cursors = $state<(string | null)[]>([null]);
 
 	const log = $derived.by(() => {
 		const query = {
+			incident: incident || null,
 			channel: channel || null,
 			event: event || null,
 			ok: ok || null,
@@ -33,14 +39,14 @@
 		};
 		const s = slug;
 		return poll(
-			(signal) => api.get<Page<Delivery>>(ws(s, '/notifications'), { query, signal }),
+			(signal) => api.get<Page<Delivery>>(alertsPath(s, '/notifications'), { query, signal }),
 			30_000
 		);
 	});
 	$effect(() => log.start());
 
 	const names = $derived(new Map((channels.data ?? []).map((c) => [c.id, c.name])));
-	const filtered = $derived(!!(channel || event || ok));
+	const filtered = $derived(!!(channel || event || ok || incident));
 	let now = $state(Date.now());
 	$effect(() => {
 		void log.data;
@@ -48,41 +54,27 @@
 	});
 
 	const resetPages = () => (cursors = [null]);
+
+	function handleClearIncident() {
+		incident = '';
+		resetPages();
+		// A real navigation, not a shallow one, so page.url drops the incident too and a later
+		// return to this tab does not bring the filter back.
+		const url = new URL(page.url.href);
+		url.searchParams.delete('incident');
+		void goto(url.pathname + url.search, { replace: true });
+	}
 </script>
 
-<div class="mb-4 flex items-center gap-3">
-	<SelectInput
-		class="w-48"
-		bind:value={channel}
-		onchange={resetPages}
-		aria-label={t('notifications.col.channel')}
-		options={[
-			{ value: '', label: t('notifications.filter.all_channels') },
-			...(channels.data ?? []).map((c) => ({ value: c.id, label: c.name }))
-		]}
-	/>
-	<SelectInput
-		class="w-44"
-		bind:value={event}
-		onchange={resetPages}
-		aria-label={t('notifications.col.event')}
-		options={[
-			{ value: '', label: t('notifications.filter.all_events') },
-			...events.map((e) => ({ value: e, label: t(`notifications.event.${e}`) }))
-		]}
-	/>
-	<SelectInput
-		class="w-40"
-		bind:value={ok}
-		onchange={resetPages}
-		aria-label={t('notifications.col.state')}
-		options={[
-			{ value: '', label: t('notifications.filter.any_result') },
-			{ value: 'true', label: t('notifications.filter.ok') },
-			{ value: 'false', label: t('notifications.filter.not_ok') }
-		]}
-	/>
-</div>
+<HistoryFilters
+	channels={channels.data ?? []}
+	bind:channel
+	bind:event
+	bind:ok
+	{incident}
+	onchange={resetPages}
+	onclearincident={handleClearIncident}
+/>
 
 {#if log.error && !log.data}
 	<ErrorState error={log.error} onretry={log.refresh} />
@@ -112,6 +104,7 @@
 			<Table.Body>
 				{#each log.data.items as d (d.id)}
 					<DeliveryRow
+						{slug}
 						delivery={d}
 						channel={d.channel_id ? names.get(d.channel_id) : undefined}
 						{now}

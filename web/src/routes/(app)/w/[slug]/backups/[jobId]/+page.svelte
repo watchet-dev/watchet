@@ -11,6 +11,7 @@
 	import JobEditSheet from '#lib/components/backups/JobEditSheet.svelte';
 	import { useJobActions } from '#lib/components/backups/jobActions.svelte.js';
 	import JobSummary from '#lib/components/backups/JobSummary.svelte';
+	import { jobView, type JobTab } from '#lib/components/backups/links.js';
 	import { jobName } from '#lib/components/backups/format.js';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
 	import Tabs from '#lib/components/common/Tabs.svelte';
@@ -47,7 +48,9 @@
 		seen = mark;
 	});
 
-	let tab = $state<'runs' | 'snapshots'>('runs');
+	// `?tab=snapshots&snapshot=<id>` (a run's snapshot link) opens Snapshots and marks that snapshot.
+	const view = $derived(jobView(page.url.searchParams));
+	let tab = $derived<JobTab>(view.tab);
 	let editing = $state<Job | null>(null);
 	const refresh = () => void res.refresh();
 	const jobActions = useJobActions(
@@ -107,12 +110,13 @@
 				{ id: 'snapshots', label: t('backups.tab.snapshots') }
 			]}
 			bind:active={() => tab, (v: string) => (tab = v === 'snapshots' ? 'snapshots' : 'runs')}
+			param="tab"
 			class="px-5"
 		/>
 		{#if tab === 'runs'}
-			<RunTable list={runs} />
+			<RunTable {slug} list={runs} />
 		{:else}
-			<SnapshotList {slug} path={jobSnapshotsPath(slug, id)} {canRestore} />
+			<SnapshotList {slug} path={jobSnapshotsPath(slug, id)} {canRestore} marked={view.snapshot} />
 		{/if}
 	</div>
 {/if}

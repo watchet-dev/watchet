@@ -35,6 +35,7 @@ func (s *Service) Register(d Registration) error {
 		func() error { return s.Storage.Register(d.Router, d.Access) },
 		func() error { return s.RegisterPolicy(d.Policy, d.Alerting, d.Jobs, d.Restore, nil) },
 		func() error { return d.Quota.Register("backup_gb", 20) },
+		func() error { return d.Quota.Count("backup_gb", s.quotaBytes) },
 		func() error { return s.RegisterRepositoryLifecycle(d.Servers, d.Maintenance) },
 		func() error { return s.RegisterScheduling(d.Jobs) },
 		func() error { return s.RegisterHousekeeping(d.Maintenance, d.Jobs, d.TrashDays) },

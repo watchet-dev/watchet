@@ -6,12 +6,15 @@
 	import PanelLeftClose from '@lucide/svelte/icons/panel-left-close';
 	import PanelLeftOpen from '@lucide/svelte/icons/panel-left-open';
 	import { nav } from '#lib/nav.js';
-	import { t } from '#lib/i18n/index.svelte.js';
+	import { t, tn } from '#lib/i18n/index.svelte.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
 	import { connection } from '#lib/stores/connection.svelte.js';
 	import { prefs } from '#lib/stores/prefs.svelte.js';
+	import { status } from '#lib/stores/status.svelte.js';
 	import StatusDot from '#lib/components/common/StatusDot.svelte';
+	import { tones } from '#lib/components/common/styles.js';
 	import { errorMessage } from '#lib/utils/errors.js';
+	import { compactCount } from './badges.js';
 	import { isActive, shownNav } from './nav-items.js';
 	import LangSwitch from './LangSwitch.svelte';
 	import UserMenu from './UserMenu.svelte';
@@ -32,6 +35,9 @@
 	const items = $derived(
 		shownNav(nav, { slug, role: slug ? auth.role(slug) : null, isAdmin: auth.isAdmin })
 	);
+	$effect(() => {
+		if (slug) return status.watch(slug);
+	});
 	// Mockup L sets the secondary items (notifications, settings, admin) apart with a gap.
 	const SECONDARY = 80;
 	const conn = $derived(
@@ -78,12 +84,13 @@
 			{#if i > 0 && it.order >= SECONDARY && items[i - 1].order < SECONDARY}
 				<div class="h-4" aria-hidden="true"></div>
 			{/if}
+			{@const badge = status.badges[it.id]}
 			<a
 				href={it.to}
 				aria-current={on ? 'page' : undefined}
 				title={collapsed ? t(it.labelKey) : undefined}
 				class={[
-					'group flex h-[2.375rem] items-center gap-[0.6875rem] rounded-lg px-2.5 font-medium transition-colors',
+					'group relative flex h-[2.375rem] items-center gap-[0.6875rem] rounded-lg px-2.5 font-medium transition-colors',
 					collapsed && 'justify-center px-0',
 					on
 						? 'bg-surface-selected text-text-primary'
@@ -92,6 +99,24 @@
 			>
 				<it.icon class={['size-4.25', on && 'text-brand-blue']} aria-hidden="true" />
 				{#if !collapsed}{t(it.labelKey)}{:else}<span class="sr-only">{t(it.labelKey)}</span>{/if}
+				{#if badge}
+					<span class="sr-only">, {tn('shell.badge', badge.count)}</span>
+					{#if collapsed}
+						<span
+							class="absolute top-1.5 right-2 size-1.5 rounded-full {tones[badge.tone].fill}"
+							aria-hidden="true"
+						></span>
+					{:else}
+						<span
+							class="ml-auto rounded-full px-1.5 text-[0.6875rem] leading-[1.125rem] font-semibold tabular-nums {tones[
+								badge.tone
+							].tint} {tones[badge.tone].text}"
+							aria-hidden="true"
+						>
+							{compactCount(badge.count)}
+						</span>
+					{/if}
+				{/if}
 			</a>
 		{/each}
 	</nav>

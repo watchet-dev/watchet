@@ -34,18 +34,25 @@
 	/>
 	{#if projects}
 		<FilterMenu
-			bind:value={filters.project}
+			bind:value={
+				() => filters.project, (v: string | undefined) => (filters = { ...filters, project: v })
+			}
 			allLabel={t('errors.filter.all_projects')}
 			options={projects.map((p) => ({ value: p.id, label: p.name }))}
 		/>
 	{/if}
 	<FilterMenu
-		bind:value={filters.level}
+		bind:value={
+			() => filters.level, (v: string | undefined) => (filters = { ...filters, level: v })
+		}
 		allLabel={t('errors.filter.all_levels')}
 		options={LEVELS.map((l) => ({ value: l, label: t(`errors.level.${l}`) }))}
 	/>
 	<FilterMenu
-		bind:value={filters.environment}
+		bind:value={
+			() => filters.environment,
+			(v: string | undefined) => (filters = { ...filters, environment: v })
+		}
 		allLabel={t('errors.filter.all_envs')}
 		options={envs.map((e) => ({ value: e, label: e }))}
 	/>

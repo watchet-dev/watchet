@@ -1,22 +1,24 @@
 <script lang="ts">
-	// Issue page (spec 4.11, "/errors/issues/[id]"): header with actions, 24 h histogram, event pager
-	// with `?event=` in the URL, stack trace, breadcrumbs, context, tags and their distribution.
+	// Issue page (spec 4.11, "/errors/issues/[id]"): header with actions, histogram, event pager with
+	// `?event=` in the URL and the list of stored events, stack trace, breadcrumbs, context, tags and
+	// their distribution.
 	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { PageProps } from './$types';
 	import { ws } from '#lib/api/http.js';
 	import type { IssuePatch } from '#lib/api/types/errors.js';
-	import Bars from '#lib/components/errors/Bars.svelte';
 	import Breadcrumbs from '#lib/components/errors/Breadcrumbs.svelte';
 	import ContextPanel from '#lib/components/errors/ContextPanel.svelte';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
+	import EventList from '#lib/components/errors/EventList.svelte';
+	import HistCard from '#lib/components/errors/HistCard.svelte';
+	import type { HistPeriod } from '#lib/components/errors/hist.js';
 	import IssueHeader from '#lib/components/errors/IssueHeader.svelte';
 	import { IssueView } from '#lib/components/errors/issueView.svelte.js';
 	import Pager from '#lib/components/errors/Pager.svelte';
 	import StackTrace from '#lib/components/errors/StackTrace.svelte';
 	import TagDistribution from '#lib/components/errors/TagDistribution.svelte';
-	import { formatNumber } from '#lib/utils/format.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
 	import { card } from '#lib/components/common/styles.js';
@@ -58,7 +60,6 @@
 		await view.remove();
 		await goto(ws(slug, '/errors'));
 	}
-	const total24 = $derived(view.hist?.n.reduce((a, b) => a + b, 0) ?? 0);
 </script>
 
 <div class="space-y-6">
@@ -96,6 +97,7 @@
 							onpick={pick}
 							onshownew={handleShowNew}
 						/>
+						<EventList events={view.events} {current} onpick={pick} />
 					</div>
 				{/if}
 				{#if view.detailError}
@@ -114,17 +116,11 @@
 				{/if}
 			</div>
 			<div class="space-y-6">
-				<section class="{card} p-5">
-					<div class="mb-3 flex items-baseline justify-between">
-						<h2 class="font-semibold">{t('errors.hist.title')}</h2>
-						<span class="text-lg font-medium tabular-nums">{formatNumber(total24)}</span>
-					</div>
-					{#if view.hist}
-						<Bars hist={view.hist} label={t('errors.hist.title')} />
-					{:else}
-						<div class="h-40 animate-pulse rounded-md bg-track"></div>
-					{/if}
-				</section>
+				<HistCard
+					hist={view.hist}
+					period={view.period}
+					onperiod={(p: HistPeriod) => view.setPeriod(p)}
+				/>
 				{#if view.events?.length}<TagDistribution events={view.events} />{/if}
 				{#if view.detail}<Breadcrumbs items={view.detail.breadcrumbs ?? []} />{/if}
 			</div>

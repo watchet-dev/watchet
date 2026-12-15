@@ -6,6 +6,8 @@ import (
 	"io"
 	"net/http"
 	"sync/atomic"
+
+	"github.com/watchet-dev/watchet/internal/hub/db"
 )
 
 type BackupSummary struct {
@@ -72,6 +74,13 @@ func (s *Service) WorkspaceUsage(ctx context.Context, workspace string) (Workspa
 		}
 	}
 	return out, nil
+}
+
+// quotaBytes is the backup_gb quota usage of a workspace in bytes, counted as a reservation counts it.
+func (s *Service) quotaBytes(_ context.Context, _ db.Querier, workspace string) (int64, error) {
+	s.policy.mu.Lock()
+	defer s.policy.mu.Unlock()
+	return s.policy.workspaceBytes(workspace), nil
 }
 
 type HubUsage struct {

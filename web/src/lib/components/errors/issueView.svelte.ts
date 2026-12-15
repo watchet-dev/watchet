@@ -1,5 +1,5 @@
 // State of the issue page: the issue (polled), its stored events (at most 50, S4 "Rules"), the event
-// on screen (`?event=`, latest by default) and the 24 h histogram. When the polled event count grows
+// on screen (`?event=`, latest by default) and the histogram (24 h, 7 or 30 days). When the polled event count grows
 // past what the list was loaded with, `newEvents` drives the "new event" pill.
 import { all, api, ApiError } from '#lib/api/http.js';
 import { poll, type Resource } from '#lib/api/poll.svelte.js';
@@ -11,6 +11,7 @@ import type {
 	IssuePatch,
 	ProjectDetail
 } from '#lib/api/types/errors.js';
+import { HIST_PERIODS, bucketHist, type HistPeriod } from './hist.js';
 
 export class IssueView {
 	issue: Resource<Issue>;
@@ -19,6 +20,7 @@ export class IssueView {
 	detail = $state<EventDetail | null>(null);
 	detailError = $state<ApiError | null>(null);
 	hist = $state<Histogram | null>(null);
+	period = $state<HistPeriod>('24h');
 	project = $state<ProjectDetail | null>(null);
 	/** Event count the event list on screen matches; 0 until the first issue answer. */
 	#seen = $state(0);
@@ -65,10 +67,23 @@ export class IssueView {
 		}
 	}
 
+	/** Shows the histogram over another period; the old chart is dropped until the new one loads. */
+	setPeriod(p: HistPeriod) {
+		this.period = p;
+		this.hist = null;
+		void this.loadHist();
+	}
+
 	async loadHist() {
+		const period = HIST_PERIODS.find((p) => p.key === this.period) ?? HIST_PERIODS[0];
 		try {
 			const count = this.issue.data?.event_count ?? 0;
-			this.hist = await api.get<Histogram>(`${this.path}/histogram`, { query: { hours: 24 } });
+			const h = await api.get<Histogram>(`${this.path}/histogram`, {
+				query: { hours: period.hours }
+			});
+			// An answer for a period the user already left is dropped.
+			if (period.key !== this.period) return;
+			this.hist = bucketHist(h, period.perBar);
 			this.#histAt = Math.max(count, 1);
 		} catch {
 			// The chart is secondary: it stays as it was and the next poll tries again.

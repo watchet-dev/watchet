@@ -445,7 +445,8 @@ func (errorsModule) Register(a *App, r *httpx.Router) error {
 		service.ReportLimits(counts)
 		routes.ReportLimits(counts)
 	}
-	return errors.Join(a.Quota.Register(errtrack.QuotaColumn, 5), service.RegisterIngest(a.Access, a.Jobs, r),
+	return errors.Join(a.Quota.Register(errtrack.QuotaColumn, 5),
+		a.Quota.Count(errtrack.QuotaColumn, errtrack.CountProjects), service.RegisterIngest(a.Access, a.Jobs, r),
 		service.RegisterAlerts(a.Alerting), service.RegisterMaintenance(a.Maintenance), routes.Register(r, a.Clock),
 		a.Dashboard.Register("errors", service.Dashboard), a.RegisterMetrics(service.WriteMetrics))
 }

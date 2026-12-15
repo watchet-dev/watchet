@@ -309,13 +309,7 @@ func (p *storagePolicy) reserve(ctx context.Context, st *repositoryState, worksp
 	if err != nil {
 		return nil, err
 	}
-	usage := bytes
-	for _, repo := range p.repos {
-		if repo.repo.workspace == workspace && !repo.repo.purged {
-			usage += repo.used + repo.trash + repo.reserved
-		}
-	}
-	if usage > limit {
+	if bytes+p.workspaceBytes(workspace) > limit {
 		st.refusal = storageRefusal{at: p.storage.clock.Now().UnixMilli(), code: "storage_quota"}
 		return nil, &httpx.Error{Status: http.StatusInsufficientStorage, Code: "storage_quota", Message: "workspace backup storage limit reached"}
 	}
@@ -326,6 +320,17 @@ func (p *storagePolicy) reserve(ctx context.Context, st *repositoryState, worksp
 	st.reserved += bytes
 	p.reserved += bytes
 	return &reservation{policy: p, state: st, bytes: bytes}, nil
+}
+
+// workspaceBytes is what a workspace holds against its backup storage quota; the caller holds p.mu.
+func (p *storagePolicy) workspaceBytes(workspace string) int64 {
+	var usage int64
+	for _, repo := range p.repos {
+		if repo.repo.workspace == workspace && !repo.repo.purged {
+			usage += repo.used + repo.trash + repo.reserved
+		}
+	}
+	return usage
 }
 
 func (r *reservation) finish(landed bool) {

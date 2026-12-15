@@ -1,6 +1,8 @@
 <script lang="ts">
 	// /w/[slug]/ssl (docs/spec/stage-2-sites.md, UI "/ssl"): certificates of the sites and of
-	// standalone hosts, sorted by days left (the API's order). Polls every 15 s.
+	// standalone hosts, sorted by days left (the API's order). Polls every 15 s. `?state=` selects
+	// the state filter.
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { SvelteSet } from 'svelte/reactivity';
 	import CircleAlert from '@lucide/svelte/icons/circle-alert';
@@ -21,16 +23,37 @@
 	import SitesTabs from '#lib/components/sites/SitesTabs.svelte';
 	import { listSsl } from '#lib/components/sites/api.js';
 	import { errorMessage } from '#lib/utils/errors.js';
+	import SslDetails from '#lib/components/ssl/SslDetails.svelte';
 	import SslSheet from '#lib/components/ssl/SslSheet.svelte';
 	import SslTable from '#lib/components/ssl/SslTable.svelte';
+	import SslToolbar from '#lib/components/ssl/SslToolbar.svelte';
+	import {
+		countSslByState,
+		filterSsl,
+		isSslFilter,
+		type SslFilter
+	} from '#lib/components/ssl/list.js';
 	import { needsAttention, type SslAction } from '#lib/components/ssl/state.js';
 
 	const slug = $derived(page.params.slug ?? '');
 	const canWrite = $derived(auth.can(slug, 'sites.manage'));
 
+	let q = $state('');
+	const param = $derived(page.url.searchParams.get('state'));
+	const filter = $derived<SslFilter>(isSslFilter(param) ? param : 'all');
+
+	function setFilter(v: SslFilter) {
+		const u = new URL(page.url.href);
+		if (v === 'all') u.searchParams.delete('state');
+		else u.searchParams.set('state', v);
+		void goto(u, { replace: true, reset: false });
+	}
+
 	const res = poll((signal) => listSsl(slug, signal), 15_000);
 	$effect(() => res.start());
 	const items = $derived(res.data ?? []);
+	const shown = $derived(filterSsl(items, filter, q));
+	const counts = $derived(countSslByState(items));
 	const attention = $derived(items.filter(needsAttention).length);
 
 	let sheetOpen = $state(false);
@@ -39,6 +62,9 @@
 	let delOpen = $state(false);
 	let notice = $state<ApiError | null>(null);
 	const busy = new SvelteSet<string>();
+	// The details sheet follows the polled list, so it shows the latest check.
+	let detailId = $state<string | null>(null);
+	const detail = $derived(items.find((x) => x.id === detailId));
 
 	function openSheet(x: SSLTarget | null) {
 		editing = x;
@@ -46,6 +72,10 @@
 	}
 
 	async function handleAction(a: SslAction, x: SSLTarget) {
+		if (a === 'details') {
+			detailId = x.id;
+			return;
+		}
 		if (a === 'edit') return openSheet(x);
 		if (a === 'delete') {
 			delTarget = x;
@@ -115,10 +145,18 @@
 				</Alert.Action>
 			</Alert.Root>
 		{/if}
-		<SslTable {slug} {items} {canWrite} {busy} onaction={handleAction} />
+		<SslToolbar bind:q bind:filter={() => filter, setFilter} {counts} />
+		{#if shown.length}
+			<SslTable {slug} items={shown} {canWrite} {busy} onaction={handleAction} />
+		{:else}
+			<p class="py-10 text-center text-sm text-text-tertiary">{t('ssl.filter.none')}</p>
+		{/if}
 	</div>
 {/if}
 
+{#if detail}
+	<SslDetails {slug} x={detail} onClose={() => (detailId = null)} />
+{/if}
 {#if canWrite}
 	<SslSheet bind:open={sheetOpen} {slug} target={editing} onsaved={() => void res.refresh()} />
 	<ConfirmDialog

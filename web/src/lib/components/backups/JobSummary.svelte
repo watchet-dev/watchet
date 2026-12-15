@@ -1,15 +1,27 @@
 <script lang="ts">
-	import type { Job } from '#lib/api/types/backups.js';
+	import { untrack } from 'svelte';
+	import { all, ws } from '#lib/api/http.js';
+	import { poll } from '#lib/api/poll.svelte.js';
+	import type { Job, Source } from '#lib/api/types/backups.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { ago, duration, jobTone, scheduleText } from './format.js';
 	import { tones } from '#lib/components/common/styles.js';
 	import { formatBytes } from '#lib/utils/bytes.js';
 	import { formatDateTime } from '#lib/utils/time.js';
 	import RetentionPending from './RetentionPending.svelte';
+	import Callout from '#lib/components/common/Callout.svelte';
 	import { card } from '#lib/components/common/styles.js';
 
 	type Props = { slug: string; job: Job; canWrite: boolean; onChanged: () => void };
 	let { slug, job, canWrite, onChanged }: Props = $props();
+
+	// The dump tool version and the agent's last report come only with the source list, read once
+	// for the job's server.
+	const sources = poll(() =>
+		all<Source>(ws(slug, '/backups/sources'), { server: untrack(() => job.server_id) })
+	);
+	$effect(() => sources.start());
+	const source = $derived(sources.data?.find((s) => s.id === job.source.id));
 
 	const r = $derived(job.retention);
 	const status = $derived(
@@ -32,6 +44,9 @@
 {/snippet}
 
 <div class="{card} mb-6 p-5">
+	{#if !job.source.present}
+		<Callout tone="warning" class="mb-4">{t('backups.source.removed_text')}</Callout>
+	{/if}
 	{#if job.source.error}
 		<p class="mb-4 text-sm text-danger">{job.source.error}</p>
 	{/if}
@@ -69,7 +84,17 @@
 		{@render fact(
 			t('backups.database'),
 			job.source.database || '—',
-			t(`backups.type.${job.source.type}`)
+			job.source.docker
+				? t('backups.source.in_container', {
+						type: t(`backups.type.${job.source.type}`),
+						container: job.source.docker
+					})
+				: t(`backups.type.${job.source.type}`)
+		)}
+		{@render fact(
+			t('backups.source.tool'),
+			source?.tool_version || '—',
+			source ? t('backups.source.reported', { time: ago(source.updated) }) : ''
 		)}
 	</dl>
 	{#if job.retention_pending && job.retention_effective_ms != null}

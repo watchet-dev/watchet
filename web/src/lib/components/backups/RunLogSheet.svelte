@@ -3,35 +3,41 @@
 	import type { Run } from '#lib/api/types/backups.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { duration, statusTone } from './format.js';
+	import { snapshotHref } from './links.js';
 	import { tones } from '#lib/components/common/styles.js';
 	import { formatBytes } from '#lib/utils/bytes.js';
 	import { formatDateTime } from '#lib/utils/time.js';
 	import Sheet from '#lib/components/common/Sheet.svelte';
 
-	type Props = { run: Run; onClose: () => void };
-	let { run, onClose }: Props = $props();
+	type Props = { slug: string; run: Run; onClose: () => void };
+	let { slug, run, onClose }: Props = $props();
 
 	let open = $state(true);
 	$effect(() => {
 		if (!open) onClose();
 	});
 	const started = $derived(run.started_ms ?? run.created_ms);
+	const at = (ms: number | null) => (ms == null ? '—' : formatDateTime(ms));
 </script>
+
+{#snippet fact(name: string, value: string, tone = '')}
+	<div>
+		<dt class="text-xs text-text-tertiary">{name}</dt>
+		<dd class="tabular-nums {tone}">{value}</dd>
+	</div>
+{/snippet}
 
 <Sheet bind:open title={t('backups.log.title', { time: formatDateTime(started) })}>
 	<dl class="mb-4 grid grid-cols-2 gap-3 text-sm">
-		<div>
-			<dt class="text-xs text-text-tertiary">{t('backups.status')}</dt>
-			<dd class={tones[statusTone(run.status)].text}>{t(`backups.run.${run.status}`)}</dd>
-		</div>
-		<div>
-			<dt class="text-xs text-text-tertiary">{t('backups.runs.trigger')}</dt>
-			<dd>{t(`backups.trigger.${run.trigger}`)}</dd>
-		</div>
-		<div>
-			<dt class="text-xs text-text-tertiary">{t('backups.runs.duration')}</dt>
-			<dd class="tabular-nums">{duration(run.duration_ms)}</dd>
-		</div>
+		{@render fact(
+			t('backups.status'),
+			t(`backups.run.${run.status}`),
+			tones[statusTone(run.status)].text
+		)}
+		{@render fact(t('backups.runs.trigger'), t(`backups.trigger.${run.trigger}`))}
+		{#if run.slot_ms != null}{@render fact(t('backups.runs.slot'), at(run.slot_ms))}{/if}
+		{@render fact(t('backups.runs.finished'), at(run.finished_ms))}
+		{@render fact(t('backups.runs.duration'), duration(run.duration_ms))}
 		<div>
 			<dt class="text-xs text-text-tertiary">{t('backups.runs.size')}</dt>
 			<dd class="tabular-nums">
@@ -41,6 +47,17 @@
 						{t('backups.runs.added', { size: formatBytes(run.added_bytes) })}
 					</span>
 				{/if}
+			</dd>
+		</div>
+		<div>
+			<dt class="text-xs text-text-tertiary">{t('backups.runs.snapshot')}</dt>
+			<dd class="font-mono">
+				{#if run.snapshot_id}
+					<!-- restic's short id is the first 8 hex digits of the snapshot id. -->
+					<a href={snapshotHref(slug, run.job_id, run.snapshot_id)} class="hover:underline">
+						{run.snapshot_id.slice(0, 8)}
+					</a>
+				{:else}—{/if}
 			</dd>
 		</div>
 	</dl>

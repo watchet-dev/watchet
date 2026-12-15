@@ -1,22 +1,38 @@
 <script lang="ts">
 	import type { Repo } from '#lib/api/types/backups.js';
 	import { t, tn } from '#lib/i18n/index.svelte.js';
-	import { ago } from './format.js';
+	import { ago, windowPhase } from './format.js';
+	import { budgetPct } from './summary.js';
+	import CopyButton from '#lib/components/common/CopyButton.svelte';
 	import { formatBytes } from '#lib/utils/bytes.js';
 	import { formatDateTime } from '#lib/utils/time.js';
 
 	type Props = { repo: Repo; limitBytes: number };
 	let { repo, limitBytes }: Props = $props();
 
-	const pct = $derived(limitBytes > 0 ? Math.round((repo.used_bytes / limitBytes) * 100) : 0);
+	const pct = $derived(Math.round(budgetPct(repo.used_bytes, repo.trash_bytes, limitBytes)));
 	const result = (ok: boolean | null) =>
 		ok == null ? '' : ok ? t('backups.repo.ok') : t('backups.repo.failed');
+	const win = $derived(windowPhase(repo.window));
+	const winText = $derived(
+		win.at == null
+			? t('backups.repo.window_none')
+			: t(`backups.repo.window_${win.phase}`, { time: formatDateTime(win.at) })
+	);
+	const winNote = $derived(
+		repo.window?.allowed
+			? t('backups.repo.window_allowed')
+			: repo.window?.held
+				? t('backups.repo.held')
+				: ''
+	);
 </script>
 
-{#snippet fact(name: string, value: string, tone = '')}
+{#snippet fact(name: string, value: string, tone = '', sub = '')}
 	<div>
 		<dt class="text-xs text-text-tertiary">{name}</dt>
 		<dd class="mt-0.5 text-sm text-text-primary tabular-nums {tone}">{value}</dd>
+		{#if sub}<dd class="text-xs text-text-tertiary">{sub}</dd>{/if}
 	</div>
 {/snippet}
 
@@ -39,7 +55,35 @@
 		`${ago(repo.last_check_ms)} ${result(repo.last_check_ok)}`,
 		repo.last_check_ok === false ? 'text-danger' : ''
 	)}
+	{@render fact(
+		t('backups.repo.window'),
+		winText,
+		repo.window?.held ? 'text-warning' : '',
+		winNote
+	)}
+	{@render fact(
+		t('backups.repo.initialized'),
+		repo.initialized_ms != null ? formatDateTime(repo.initialized_ms) : '—'
+	)}
+	{@render fact(
+		t('backups.repo.password'),
+		repo.password_confirmed_ms != null
+			? formatDateTime(repo.password_confirmed_ms)
+			: t('backups.repo.password_short'),
+		repo.password_confirmed_ms == null ? 'text-warning' : ''
+	)}
 	{@render fact(t('backups.repo.restic'), repo.restic_version || '—')}
+	<div class="col-span-3">
+		<dt class="text-xs text-text-tertiary">{t('backups.repo.url')}</dt>
+		{#if repo.repo_url}
+			<dd class="mt-0.5 flex items-center gap-1 font-mono text-xs text-text-primary">
+				<span class="min-w-0 truncate" title={repo.repo_url}>{repo.repo_url}</span>
+				<CopyButton text={repo.repo_url} class="shrink-0" />
+			</dd>
+		{:else}
+			<dd class="mt-0.5 text-sm text-text-tertiary">{t('backups.repo.url_unset')}</dd>
+		{/if}
+	</div>
 </dl>
 {#if repo.unknown_snapshots > 0}
 	<p class="mt-3 text-[0.8125rem] text-warning">

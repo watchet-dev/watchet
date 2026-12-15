@@ -27,10 +27,14 @@ type Limits struct {
 	Limits              map[string]int `json:"limits"`
 }
 
+// Counter counts what a workspace holds of one quota: the number its create path passes to Check.
+type Counter func(ctx context.Context, q db.Querier, workspaceID string) (int64, error)
+
 // Service holds the startup quota registry and the shared action limiters.
 type Service struct {
 	defaults   map[string]int
 	columns    []string
+	counters   map[string]Counter
 	actions    map[string]*ratelimit.Limiter
 	invalidate func(string)
 	frozen     bool
@@ -40,7 +44,7 @@ type Service struct {
 func New(c clock.Clock, invalidate func(string)) *Service {
 	rule := ratelimit.Rule{Name: "channels.test", Events: 10, Per: time.Minute, Burst: 10}
 	return &Service{
-		defaults: map[string]int{"channels": 10}, columns: []string{"channels"},
+		defaults: map[string]int{"channels": 10}, columns: []string{"channels"}, counters: map[string]Counter{},
 		actions: map[string]*ratelimit.Limiter{rule.Name: ratelimit.New(c, rule, 4096)}, invalidate: invalidate,
 	}
 }
@@ -58,6 +62,30 @@ func (s *Service) Register(column string, def int) error {
 	s.columns = append(s.columns, column)
 	slices.Sort(s.columns)
 	return nil
+}
+
+// Count registers how a quota's usage is counted; the feature's create path passes the same count to Check.
+func (s *Service) Count(column string, count Counter) error {
+	_, registered := s.defaults[column]
+	_, counted := s.counters[column]
+	if s.frozen || !registered || counted || count == nil {
+		return errors.New("quota: invalid counter registration")
+	}
+	s.counters[column] = count
+	return nil
+}
+
+// Usage returns what a workspace holds of each counted quota.
+func (s *Service) Usage(ctx context.Context, q db.Querier, workspaceID string) (map[string]int64, error) {
+	out := make(map[string]int64, len(s.counters))
+	for column, count := range s.counters {
+		n, err := count(ctx, q, workspaceID)
+		if err != nil {
+			return nil, fmt.Errorf("quota: count %s: %w", column, err)
+		}
+		out[column] = n
+	}
+	return out, nil
 }
 
 // Freeze closes quota registration before the app starts.

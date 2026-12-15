@@ -171,7 +171,7 @@ func sameMute(before, after *int64) bool {
 
 // CreateProject applies quota, allocates the immutable SDK ID and stores its keys.
 func (s *Service) CreateProject(ctx context.Context, tx *db.Tx, q *quota.Service, workspace string, x ProjectChanges) (string, error) {
-	current, err := countProjects(ctx, tx, workspace)
+	current, err := CountProjects(ctx, tx, workspace)
 	if err != nil {
 		return "", err
 	}

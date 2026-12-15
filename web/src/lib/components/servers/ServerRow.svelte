@@ -1,14 +1,20 @@
 <script lang="ts" module>
-	/** Columns of the server list: dot, server, CPU, memory, disk, load, CPU 1 h, up, agent. */
+	/**
+	 * Columns of the server list: dot, server, CPU, memory, disk, load, CPU sparkline, up, agent. A narrow page
+	 * scrolls the list inside its card rather than squeezing the server column.
+	 */
 	export const rowGrid =
-		'grid-cols-[0.5rem_minmax(0,1fr)_7rem_7rem_7rem_4.5rem_7.5rem_4.5rem_9rem] gap-x-6';
+		'min-w-[68rem] grid-cols-[0.5rem_minmax(11rem,1fr)_7rem_7rem_7rem_4.5rem_7.5rem_4.5rem_9rem] gap-x-4';
 </script>
 
 <script lang="ts">
 	import { formatStamp } from '#lib/utils/time.js';
+	import BellOff from '@lucide/svelte/icons/bell-off';
 	import type { LiveItem, Server, ServerAlertKind } from '#lib/api/types/servers.js';
+	import { isMuted } from '#lib/components/common/mute.js';
 	import { ws } from '#lib/api/http.js';
-	import { t } from '#lib/i18n/index.svelte.js';
+	import { t, tn } from '#lib/i18n/index.svelte.js';
+	import { Badge } from '#lib/components/ui/badge/index.js';
 	import Meter from '#lib/components/common/Meter.svelte';
 	import StatusBadge from '#lib/components/common/StatusBadge.svelte';
 	import StatusDot from '#lib/components/common/StatusDot.svelte';
@@ -56,6 +62,10 @@
 	const meta = $derived(
 		[server.host_info?.hostname, server.host_info?.os].filter(Boolean).join(' · ')
 	);
+	const offlineSince = $derived(live?.status_since_ms ?? server.status_since_ms);
+	const containers = $derived(
+		live?.containers ? tn('servers.row.containers', live.containers.running) : ''
+	);
 </script>
 
 <a
@@ -64,8 +74,28 @@
 >
 	<StatusDot {tone} pulse={tone === 'danger'} />
 	<div class="min-w-0">
-		<div class="truncate text-sm font-semibold">{server.name}</div>
-		{#if meta}<div class="truncate font-mono text-xs text-text-tertiary">{meta}</div>{/if}
+		<div class="truncate text-sm font-semibold">
+			{server.name}
+			{#if isMuted(server.muted_until_ms)}<BellOff
+					class="ml-1 inline size-3.5 text-text-muted"
+					aria-label={t('common.mute.muted')}
+				/>{/if}
+		</div>
+		{#if server.tags.length || meta || containers}
+			<div
+				class="truncate text-xs text-text-tertiary"
+				title={[meta, containers].filter(Boolean).join(' · ')}
+			>
+				{#each server.tags as tag (tag)}<Badge
+						variant="outline"
+						class="mr-1 px-1.5 py-0 text-[0.6875rem]"
+					>
+						{tag}
+					</Badge>{/each}<span class="font-mono">{meta}</span>{#if meta && containers}
+					·
+				{/if}{containers}
+			</div>
+		{/if}
 		{#if status === 'offline' && since}
 			<div class="text-xs text-danger" title={formatStamp(since)}>
 				{t('servers.no_data_since', { time: clock(since) })}
@@ -90,7 +120,11 @@
 		</span>
 	{:else}
 		<span class="col-span-6 text-[0.8125rem] text-text-tertiary">
-			{#if status === 'offline'}
+			{#if status === 'offline' && offlineSince}
+				<span title={formatStamp(offlineSince)}>
+					{t('servers.offline_for', { d: duration((Date.now() - offlineSince) / 1000) })}
+				</span>
+			{:else if status === 'offline'}
 				{since ? t('servers.offline_since', { time: ago(since) }) : t('servers.status.offline')}
 			{:else if status === 'online'}
 				{t('servers.waiting_sample')}

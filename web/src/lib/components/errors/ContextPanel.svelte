@@ -1,8 +1,9 @@
 <script lang="ts">
 	import TagPair from '#lib/components/common/TagPair.svelte';
-	// Request, user, runtime contexts and tags of the event on screen. Values are already scrubbed by
-	// the hub (spec 4.5).
+	// Request, user, runtime contexts, logger, dist, fingerprint, extra data and tags of the event on
+	// screen. Values are already scrubbed by the hub (spec 4.5).
 	import type { EventDetail } from '#lib/api/types/errors.js';
+	import { extraRows } from './eventFields.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { card } from '#lib/components/common/styles.js';
 
@@ -33,11 +34,15 @@
 			['app', nv(detail.contexts?.app)],
 			['transaction', detail.transaction],
 			['trace', detail.contexts?.trace_id],
+			['logger', detail.logger],
+			['dist', detail.dist],
+			['fingerprint', detail.fingerprint?.join(' · ')],
 			['sdk', nv(detail.sdk)]
 		];
 		return all.filter((r): r is [string, string] => !!r[1]);
 	});
 	const headers = $derived(Object.entries(detail.request?.headers ?? {}));
+	const extra = $derived(extraRows(detail.extra));
 </script>
 
 <section class="{card} space-y-4 p-5">
@@ -63,6 +68,19 @@
 			</dl>
 		</details>
 	{/if}
+	{#if extra.length}
+		<details>
+			<summary class="cursor-pointer text-sm text-text-secondary hover:text-text-primary">
+				{t('errors.ctx.extra', { n: extra.length })}
+			</summary>
+			<dl class="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 font-mono text-xs">
+				{#each extra as [k, v] (k)}
+					<dt class="text-text-tertiary">{k}</dt>
+					<dd class="min-w-0 wrap-anywhere whitespace-pre-wrap">{v}</dd>
+				{/each}
+			</dl>
+		</details>
+	{/if}
 	{#if detail.tags?.length}
 		<div>
 			<h3 class="mb-2 text-xs font-medium text-text-secondary">{t('errors.ctx.tags')}</h3>
@@ -73,7 +91,7 @@
 			</ul>
 		</div>
 	{/if}
-	{#if !rows.length && !headers.length && !detail.tags?.length}
+	{#if !rows.length && !headers.length && !extra.length && !detail.tags?.length}
 		<p class="text-sm text-text-secondary">{t('errors.ctx.none')}</p>
 	{/if}
 </section>

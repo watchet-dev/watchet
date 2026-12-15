@@ -1,0 +1,22 @@
+import { describe, expect, it } from 'vitest';
+import { groupFields, type FieldDef } from './settingsFields.js';
+
+const f = (key: string, group?: string) => ({ key, kind: 'number', group }) as FieldDef;
+
+describe('groupFields', () => {
+	it.each([
+		{ name: 'empty', defs: [], want: [] },
+		{ name: 'no groups', defs: [f('a'), f('b')], want: [[undefined, ['a', 'b']]] },
+		{
+			name: 'runs of the same group',
+			defs: [f('a', 'x'), f('b', 'x'), f('c', 'y'), f('d')],
+			want: [
+				['x', ['a', 'b']],
+				['y', ['c']],
+				[undefined, ['d']]
+			]
+		}
+	])('$name', ({ defs, want }) => {
+		expect(groupFields(defs).map((g) => [g.group, g.defs.map((d) => d.key)])).toEqual(want);
+	});
+});

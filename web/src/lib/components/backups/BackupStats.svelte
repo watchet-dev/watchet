@@ -4,18 +4,32 @@
 	import { jobName, when } from './format.js';
 	import { formatBytes } from '#lib/utils/bytes.js';
 	import StatCard from '#lib/components/common/StatCard.svelte';
-	import { summarize } from './summary.js';
+	import Tip from '#lib/components/common/Tip.svelte';
+	import { budgetPct, summarize } from './summary.js';
 
 	type Props = { jobs: Job[]; runs: Record<string, Run[]>; storage: Storage };
 	let { jobs, runs, storage }: Props = $props();
 
 	const s = $derived(summarize(jobs, runs));
 	const first = $derived(s.problems[0]);
-	const pct = $derived(
-		storage.limit_bytes > 0 ? Math.min(100, (storage.used_bytes / storage.limit_bytes) * 100) : 0
-	);
+	const pct = $derived(budgetPct(storage.used_bytes, storage.trash_bytes, storage.limit_bytes));
 	const at = (j: Job) => t('backups.on_server', { name: jobName(j), server: j.server_name });
 </script>
+
+{#snippet perRepo()}
+	<ul class="space-y-0.5 tabular-nums">
+		{#each storage.repos as r (r.repo_id)}
+			<li>
+				{r.server_name}{#if r.archived}
+					({t('backups.repo.archived')}){/if}:
+				{t('backups.stat.repo_line', {
+					used: formatBytes(r.used_bytes),
+					trash: formatBytes(r.trash_bytes)
+				})}
+			</li>
+		{/each}
+	</ul>
+{/snippet}
 
 <div class="mb-6 grid grid-cols-4 gap-4">
 	<StatCard label={t('backups.stat.on_schedule')}>
@@ -49,10 +63,22 @@
 		{#snippet note()}{s.nextRun ? at(s.nextRun) : t('backups.stat.nothing_scheduled')}{/snippet}
 	</StatCard>
 	<StatCard label={t('backups.stat.stored')}>
-		{#snippet value()}{formatBytes(storage.used_bytes)}{/snippet}
+		{#snippet value()}
+			{#if storage.repos.length}
+				<Tip
+					content={perRepo}
+					class="cursor-help underline decoration-text-muted decoration-dotted underline-offset-4"
+				>
+					{formatBytes(storage.used_bytes)}
+				</Tip>
+			{:else}{formatBytes(storage.used_bytes)}{/if}
+		{/snippet}
 		{#snippet note()}
 			<div class="flex items-center justify-between gap-2">
-				<span>{t('backups.stat.of_limit', { limit: formatBytes(storage.limit_bytes) })}</span>
+				<span>
+					{t('backups.stat.trash', { trash: formatBytes(storage.trash_bytes) })} ·
+					{t('backups.stat.of_limit', { limit: formatBytes(storage.limit_bytes) })}
+				</span>
 				<span class="tabular-nums">{Math.round(pct)}%</span>
 			</div>
 			<div class="mt-1.5 h-1 rounded-full bg-track">

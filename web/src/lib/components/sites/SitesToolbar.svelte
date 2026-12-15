@@ -1,20 +1,48 @@
 <script lang="ts">
-	// Filter row: search, status segments with counts, sort (the API's two sorts).
+	// Filter row: search, status segments with counts, the periods of the uptime bars and the
+	// sparklines, sort (the API's two sorts).
 	import Search from '@lucide/svelte/icons/search';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as Select from '#lib/components/ui/select/index.js';
 	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { FILTERS, isFilter, type StatusFilter } from './list.js';
+	import { BAR_RANGES, TREND_RANGES, type BarRange, type TrendRange } from './periods.js';
 
 	type Props = {
 		q: string;
 		status: StatusFilter;
 		sort: 'name' | 'status';
+		bars: BarRange;
+		trend: TrendRange;
 		counts: Record<StatusFilter, number>;
 	};
-	let { q = $bindable(), status = $bindable(), sort = $bindable(), counts }: Props = $props();
+	let {
+		q = $bindable(),
+		status = $bindable(),
+		sort = $bindable(),
+		bars = $bindable(),
+		trend = $bindable(),
+		counts
+	}: Props = $props();
+	const label = (r: string) => t(`sites.period.${r}`);
 </script>
+
+{#snippet picker(
+	id: string,
+	text: string,
+	value: string,
+	items: readonly string[],
+	set: (v: string) => void
+)}
+	<span {id} class="whitespace-nowrap">{text}</span>
+	<Select.Root type="single" bind:value={() => value, set}>
+		<Select.Trigger aria-labelledby={id}>{label(value)}</Select.Trigger>
+		<Select.Content>
+			{#each items as r (r)}<Select.Item value={r} label={label(r)} />{/each}
+		</Select.Content>
+	</Select.Root>
+{/snippet}
 
 <div class="flex items-center gap-3">
 	<div class="relative w-60">
@@ -53,7 +81,15 @@
 		{/each}
 	</ToggleGroup.Root>
 	<div class="ml-auto flex items-center gap-2 text-[0.8125rem] text-text-tertiary">
-		<span id="sites-sort">{t('sites.sort.label')}</span>
+		{@render picker('sites-bars', t('sites.period.bars'), bars, BAR_RANGES, (v) => {
+			const r = BAR_RANGES.find((x) => x === v);
+			if (r) bars = r;
+		})}
+		{@render picker('sites-trend', t('sites.period.trend'), trend, TREND_RANGES, (v) => {
+			const r = TREND_RANGES.find((x) => x === v);
+			if (r) trend = r;
+		})}
+		<span id="sites-sort" class="ml-2">{t('sites.sort.label')}</span>
 		<Select.Root
 			type="single"
 			bind:value={

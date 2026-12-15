@@ -15,7 +15,7 @@
 
 	type Props = {
 		channel: Channel;
-		slug: string;
+		slug: string | null;
 		canWrite: boolean;
 		onedit: () => void;
 		ondelete: () => void;

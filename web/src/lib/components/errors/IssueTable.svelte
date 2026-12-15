@@ -1,11 +1,15 @@
 <script lang="ts">
-	// Issue table with filters, bulk resolve/ignore, polling and "N new issues — show" (spec 4.11).
+	// Issue table with filters (kept in the URL), bulk resolve/ignore, polling and "N new issues —
+	// show" (spec 4.11).
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import { ws } from '#lib/api/http.js';
 	import type { BulkAction, Project } from '#lib/api/types/errors.js';
 	import { t, tn } from '#lib/i18n/index.svelte.js';
 	import BulkBar from './BulkBar.svelte';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
 	import { errorMessage } from '#lib/utils/errors.js';
+	import { filtersFromQuery, filtersUrl } from './filters.js';
 	import IssueFilterBar from './IssueFilterBar.svelte';
 	import IssueRow from './IssueRow.svelte';
 	import { IssueList } from './issues.svelte.js';
@@ -20,7 +24,9 @@
 	let { slug, projectId, projects, canWrite }: Props = $props();
 
 	const base = $derived(ws(slug, '/errors'));
-	let filters = $state<IssueFilters>({ status: 'unresolved' });
+	const filters = $derived(filtersFromQuery(page.url.searchParams));
+	const setFilters = (f: IssueFilters) =>
+		goto(filtersUrl(page.url, f), { replace: true, reset: false });
 	const list = $derived(new IssueList(base, { ...filters, project: projectId ?? filters.project }));
 	const sparks = $derived(new Sparks(() => base));
 	let selected = $state<string[]>([]);
@@ -56,7 +62,11 @@
 </script>
 
 <section class="space-y-3">
-	<IssueFilterBar bind:filters projects={projectId ? undefined : projects} {envs} />
+	<IssueFilterBar
+		bind:filters={() => filters, setFilters}
+		projects={projectId ? undefined : projects}
+		{envs}
+	/>
 
 	{#if selected.length}
 		<BulkBar count={selected.length} busy={bulkBusy} error={bulkError} onaction={handleBulk} />
@@ -103,6 +113,7 @@
 						<Table.Head class="w-24 text-right">{t('errors.table.events')}</Table.Head>
 						<Table.Head class="w-20 text-right">{t('errors.table.users')}</Table.Head>
 						<Table.Head class="w-44">{t('errors.table.last24')}</Table.Head>
+						<Table.Head class="w-28 text-right">{t('errors.table.first_seen')}</Table.Head>
 						<Table.Head class="w-28 text-right">{t('errors.table.last_seen')}</Table.Head>
 					</Table.Row>
 				</Table.Header>

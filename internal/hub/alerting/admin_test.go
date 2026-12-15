@@ -34,8 +34,12 @@ func TestS1_ENG_2_AdminSelfJoinRaisesMandatoryAlert(t *testing.T) {
 	if n := count(); n != 2 {
 		t.Fatalf("unchanged role raised an alert: %d", n)
 	}
-	reasons := h.Read(t, `SELECT last_reason FROM incidents WHERE kind = 'workspace_admin_joined' ORDER BY created, id`)
+	reasons := h.Read(t, `SELECT last_reason, url FROM incidents WHERE kind = 'workspace_admin_joined' ORDER BY created, id`)
 	if len(reasons) != 2 || reasons[1]["last_reason"] == reasons[0]["last_reason"] {
 		t.Fatalf("reasons = %v", reasons)
+	}
+	// Members is a tab of the workspace settings page; the SPA has no /members route.
+	if want := "/w/" + s.W.Slug + "/settings?tab=members"; reasons[0]["url"] != want {
+		t.Fatalf("url = %v, want %s", reasons[0]["url"], want)
 	}
 }

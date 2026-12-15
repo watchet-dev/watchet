@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Rules tab (Stage 1 A.11): kind, scope, threshold/duration, repeat, channels, enabled toggle.
 	import Plus from '@lucide/svelte/icons/plus';
-	import { all, api, ws } from '#lib/api/http.js';
+	import { all, api } from '#lib/api/http.js';
 	import { poll, type Resource } from '#lib/api/poll.svelte.js';
 	import type { Channel, Rule } from '#lib/api/types/notifications.js';
 	import { t } from '#lib/i18n/index.svelte.js';
@@ -14,21 +14,24 @@
 	import { sortRules } from './rule.js';
 	import RuleDialog from './RuleDialog.svelte';
 	import RuleRow from './RuleRow.svelte';
-	import { Targets } from './targets.svelte.js';
+	import { alertsPath } from './scope.js';
+	import { canTarget, Targets } from './targets.svelte.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 
-	type Props = { slug: string; channels: Resource<Channel[]>; canWrite: boolean };
+	/** `slug` null: the hub's own rules, which have no per-object overrides. */
+	type Props = { slug: string | null; channels: Resource<Channel[]>; canWrite: boolean };
 	let { slug, channels, canWrite }: Props = $props();
 
 	const rules = $derived.by(() => {
 		const s = slug;
-		return poll(() => all<Rule>(ws(s, '/alert-rules')), 30_000);
+		return poll(() => all<Rule>(alertsPath(s, '/alert-rules')), 30_000);
 	});
 	$effect(() => rules.start());
 	const targets = $derived(new Targets(slug));
 
 	const sorted = $derived(sortRules(rules.data ?? []));
 	const globals = $derived(sorted.filter((r) => r.global));
+	const canOverride = $derived(globals.some((g) => canTarget(g.target_type)));
 	const names = $derived(new Map((channels.data ?? []).map((c) => [c.id, c.name])));
 
 	$effect(() => {
@@ -50,7 +53,7 @@
 	async function handleToggle(r: Rule, enabled: boolean) {
 		toggleError = null;
 		try {
-			await api.patch(ws(slug, `/alert-rules/${r.id}`), { enabled });
+			await api.patch(alertsPath(slug, `/alert-rules/${r.id}`), { enabled });
 		} catch (e) {
 			toggleError = errorMessage(e);
 		}
@@ -59,8 +62,10 @@
 </script>
 
 <div class="mb-4 flex items-center justify-between gap-4">
-	<p class="text-[0.8125rem] text-text-secondary">{t('notifications.rule.intro')}</p>
-	{#if canWrite && globals.length}
+	<p class="text-[0.8125rem] text-text-secondary">
+		{slug === null ? t('notifications.rule.intro_hub') : t('notifications.rule.intro')}
+	</p>
+	{#if canWrite && canOverride}
 		<Button variant="default" onclick={() => openDialog(null)}>
 			<Plus class="size-4" />{t('notifications.rule.add')}
 		</Button>
@@ -134,7 +139,7 @@
 		confirmLabel={t('common.delete')}
 		description={t('notifications.rule.delete_text')}
 		onconfirm={async () => {
-			await api.del(ws(slug, `/alert-rules/${deleting?.id ?? ''}`));
+			await api.del(alertsPath(slug, `/alert-rules/${deleting?.id ?? ''}`));
 			await rules.refresh();
 		}}
 	/>

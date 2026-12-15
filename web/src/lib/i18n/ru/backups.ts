@@ -18,6 +18,12 @@ export default {
 	'backups.status': 'Статус',
 	'backups.last_success': 'Последний успешный',
 	'backups.database': 'База данных',
+	'backups.source.tool': 'Инструмент дампа',
+	'backups.source.reported': 'Отчёт агента {time}',
+	'backups.source.container': 'Docker-контейнер',
+	'backups.source.in_container': '{type} в контейнере {container}',
+	'backups.source.removed_text':
+		'Эту базу убрали из источников бэкапа на сервере, поэтому бэкапы не запускаются. Снимки остаются и хранятся по правилам хранения. Чтобы возобновить бэкапы, верните базу на сервере.',
 	'backups.show_more': 'Показать ещё',
 	'backups.retention_value':
 		'последних {last}, дневных {daily}, недельных {weekly}, месячных {monthly}',
@@ -82,6 +88,19 @@ export default {
 	'backups.stat.nothing_scheduled': 'Ничего не запланировано',
 	'backups.stat.stored': 'Хранится, сжато',
 	'backups.stat.of_limit': 'из лимита {limit}',
+	'backups.stat.trash': '{trash} в корзине',
+	'backups.stat.repo_line': 'хранится {used}, в корзине {trash}',
+
+	'backups.filter.status': 'Статус',
+	'backups.filter.all': 'Все',
+	'backups.filter.enabled': 'Включены',
+	'backups.filter.disabled': 'Выключены',
+	'backups.filter.failed': 'С ошибкой',
+	'backups.filter.missed': 'Пропущены',
+	'backups.filter.server': 'Сервер',
+	'backups.filter.all_servers': 'Все серверы',
+	'backups.filter.empty': 'Под эти фильтры бэкапов нет',
+	'backups.filter.clear': 'Сбросить фильтры',
 
 	'backups.col.database': 'База данных',
 	'backups.col.runs': 'Последние {n} запусков',
@@ -135,6 +154,15 @@ export default {
 	'backups.repo.maintain': 'Запустить обслуживание',
 	'backups.repo.check': 'Последняя проверка',
 	'backups.repo.restic': 'Версия restic',
+	'backups.repo.window': 'Окно очистки',
+	'backups.repo.window_none': 'Не открыто',
+	'backups.repo.window_open': 'Открыто с {time}',
+	'backups.repo.window_closing': 'Закроется {time}',
+	'backups.repo.window_allowed': 'Большая очистка разрешена',
+	'backups.repo.initialized': 'Создан',
+	'backups.repo.password': 'Пароль подтверждён',
+	'backups.repo.url': 'Адрес репозитория',
+	'backups.repo.url_unset': 'Появится, когда будет задан адрес хаба',
 	'backups.repo.ok': '(успешно)',
 	'backups.repo.failed': '(ошибка)',
 	'backups.repo.unknown.one': '{n} файл снимка на хабе не известен агенту',
@@ -150,6 +178,8 @@ export default {
 	'backups.cleanup.title': 'Разрешить большую очистку на {server}',
 	'backups.cleanup.confirm':
 		'Следующее окно обслуживания может удалить больше половины бэкапов. Удалённое остаётся в корзине хаба, по умолчанию 30 дней. Все участники получат уведомление.',
+	'backups.cleanup.ahead':
+		'Хаб останавливает очистку, которая удалила бы больше половины репозитория. Уменьшаете хранение намеренно? Разрешите одну большую очистку в следующем окне обслуживания.',
 
 	'backups.edit.title': 'Изменить {name}',
 	'backups.edit.label': 'Название',
@@ -164,10 +194,11 @@ export default {
 		'Сколько снимков хранить. Уменьшение вступает в силу через 7 дней, его можно отменить.',
 	'backups.edit.lowered':
 		'Уменьшенное хранение вступит в силу через 7 дней. Все участники получат уведомление, любой разработчик может его отменить.',
-	'backups.edit.timeout': 'Тайм-аут, минут',
+	'backups.edit.timeout': 'Тайм-аут',
+	'backups.edit.timeout_unit': 'с',
 	'backups.edit.err.schedule': 'Введите пять полей cron, например 0 3 * * *',
 	'backups.edit.err.retention': 'Целые числа от 0 до 1000, хотя бы одно больше 0',
-	'backups.edit.err.timeout': 'От 1 до 360 минут',
+	'backups.edit.err.timeout': 'Целое число секунд от 60 до 21600 (от минуты до 6 часов)',
 	'backups.edit.err.label': 'Не больше 80 символов',
 	'backups.keep.last': 'Последних',
 	'backups.keep.daily': 'Дневных',
@@ -191,6 +222,9 @@ export default {
 	'backups.runs.size': 'Размер',
 	'backups.runs.added': '(новых {size})',
 	'backups.runs.error': 'Ошибка',
+	'backups.runs.slot': 'По расписанию на',
+	'backups.runs.finished': 'Завершён',
+	'backups.runs.snapshot': 'Снимок',
 	'backups.log.open': 'Лог',
 	'backups.log.title': 'Запуск {time}',
 	'backups.log.tail': 'Конец лога',
@@ -200,6 +234,7 @@ export default {
 	'backups.snap.time': 'Время',
 	'backups.snap.id': 'ID',
 	'backups.snap.missing': 'Файла нет',
+	'backups.snap.received': 'Получен {time}',
 
 	'backups.restore.button': 'Восстановить',
 	'backups.restore.title': 'Восстановить {name}, {time}',
@@ -217,6 +252,16 @@ export default {
 	'backups.restore.step_sqlite': '2. Остановите приложение и положите файл на место:',
 	'backups.restore.no_password':
 		'У Watchet нет пароля вашего репозитория; если он потерян, эти бэкапы прочитать нельзя.',
+	'backups.restore.as_of': 'Состояние репозитория на',
+	'backups.restore.as_of_help':
+		'Чтение репозитория в том виде, каким он был в прошлом, например до взлома сервера. Пустое поле: как сейчас.',
+	'backups.restore.as_of_missing':
+		'Этого снимка больше нет в репозитории. Хаб ещё может прочитать его из корзины: укажите время, когда снимок существовал.',
+	'backups.restore.as_of_required': 'Укажите время, когда снимок ещё существовал.',
+	'backups.restore.as_of_future': 'Укажите время в прошлом.',
+	'backups.restore.as_of_range':
+		'Хаб хранит удалённые файлы ограниченное время, по умолчанию 30 дней. Укажите более позднее время.',
+	'backups.restore.as_of_issued': 'Токен читает репозиторий в том виде, каким он был {time}.',
 
 	'backups.error.backup_running': 'Бэкап или обслуживание уже идёт. Дождитесь окончания.',
 	'backups.error.agent_offline': 'Агент не в сети. Запустите его на сервере и повторите.',

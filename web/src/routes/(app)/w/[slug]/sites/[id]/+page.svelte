@@ -15,6 +15,7 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
+	import { isMuted } from '#lib/components/common/mute.js';
 	import StatusBadge from '#lib/components/common/StatusBadge.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -24,7 +25,9 @@
 	import IncidentsCard from '#lib/components/sites/IncidentsCard.svelte';
 	import LatencyCard from '#lib/components/sites/LatencyCard.svelte';
 	import SiteActions from '#lib/components/sites/SiteActions.svelte';
+	import SiteConfigCard from '#lib/components/sites/SiteConfigCard.svelte';
 	import SiteSheet from '#lib/components/sites/SiteSheet.svelte';
+	import SiteTags from '#lib/components/sites/SiteTags.svelte';
 	import SslChip from '#lib/components/sites/SslChip.svelte';
 	import TestResult from '#lib/components/sites/TestResult.svelte';
 	import UptimeCard from '#lib/components/sites/UptimeCard.svelte';
@@ -135,9 +138,10 @@
 					{t('sites.meta.checked', { ago: ago(site.last_check_ms) })}
 				</span>
 				{#if site.ssl_target_id}<SslChip {slug} targetId={site.ssl_target_id} />{/if}
-				{#if site.muted_until_ms && site.muted_until_ms > Date.now()}
-					<span title={formatStamp(site.muted_until_ms)}>{t('sites.meta.muted')}</span>
+				{#if isMuted(site.muted_until_ms)}
+					<span title={formatStamp(site.muted_until_ms)}>{t('common.mute.muted')}</span>
 				{/if}
+				<SiteTags tags={site.tags} />
 			</div>
 		</div>
 		{#if canWrite}
@@ -189,6 +193,7 @@
 			<IncidentsCard {slug} {id} canWrite={auth.isDeveloper(slug)} />
 			<ChecksCard {slug} {id} />
 		{/key}
+		<SiteConfigCard {site} />
 	</div>
 
 	{#if canWrite}

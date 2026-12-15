@@ -1,5 +1,6 @@
 <script lang="ts">
-	// Audit entries: time, actor, action, target, IP (empty for observers), details.
+	// Audit entries: time, actor, action, the workspace (hub-wide log only), target, IP (empty for
+	// observers), details.
 	import type { AuditEntry } from '#lib/api/types/settings.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import * as Card from '#lib/components/ui/card/index.js';
@@ -7,8 +8,8 @@
 	import TimeAgo from '#lib/components/common/TimeAgo.svelte';
 	import { metaLine } from './audit.js';
 
-	type Props = { entries: AuditEntry[] };
-	let { entries }: Props = $props();
+	type Props = { entries: AuditEntry[]; showWorkspace?: boolean };
+	let { entries, showWorkspace = false }: Props = $props();
 
 	function actor(e: AuditEntry): string {
 		if (e.actor.kind === 'cli') return t('settings.audit.actor_cli');
@@ -24,6 +25,7 @@
 				<Table.Head class="w-32">{t('settings.audit.col_time')}</Table.Head>
 				<Table.Head>{t('settings.audit.col_actor')}</Table.Head>
 				<Table.Head>{t('settings.audit.col_action')}</Table.Head>
+				{#if showWorkspace}<Table.Head>{t('settings.audit.col_workspace')}</Table.Head>{/if}
 				<Table.Head>{t('settings.audit.col_target')}</Table.Head>
 				<Table.Head>{t('settings.audit.col_ip')}</Table.Head>
 				<Table.Head>{t('settings.audit.col_details')}</Table.Head>
@@ -42,6 +44,11 @@
 					<Table.Cell>
 						<code class="font-mono text-xs text-text-primary">{e.action}</code>
 					</Table.Cell>
+					{#if showWorkspace}
+						<Table.Cell class="font-mono text-xs text-text-secondary">
+							{e.workspace?.slug ?? '—'}
+						</Table.Cell>
+					{/if}
 					<Table.Cell class="font-mono text-xs text-text-tertiary">
 						{e.target.type}:{e.target.id}
 					</Table.Cell>

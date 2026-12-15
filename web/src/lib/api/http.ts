@@ -116,12 +116,22 @@ export async function confirm(password: string, action: string, target: string) 
 	return r.confirm_token;
 }
 
-/** Reads every page of a list route (S0-HTTP-16). Use only for short lists. */
-export async function all<T>(path: string, query: Options['query'] = {}): Promise<T[]> {
+/**
+ * Reads every page of a list route (S0-HTTP-16), 50 items a page. Use only for short lists that are
+ * searched or filtered in the browser. `query.limit` overrides the page size.
+ */
+export async function all<T>(
+	path: string,
+	query: Options['query'] = {},
+	signal?: AbortSignal
+): Promise<T[]> {
 	const out: T[] = [];
 	let cursor: string | null = null;
 	do {
-		const p: Page<T> = await api.get<Page<T>>(path, { query: { ...query, limit: 200, cursor } });
+		const p: Page<T> = await api.get<Page<T>>(path, {
+			query: { limit: 50, ...query, cursor },
+			signal
+		});
 		out.push(...p.items);
 		cursor = p.next_cursor;
 	} while (cursor);

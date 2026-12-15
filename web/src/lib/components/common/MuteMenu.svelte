@@ -1,10 +1,12 @@
 <script lang="ts">
-	// Mute a site for a while: incidents are recorded but not notified (muted_until_ms).
+	// Mute a monitored object for a while (a site, a server, an errors project): its incidents are
+	// recorded but not notified until `muted_until_ms`. The parent sends the PATCH.
 	import Bell from '@lucide/svelte/icons/bell';
 	import BellOff from '@lucide/svelte/icons/bell-off';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import { isMuted } from './mute.js';
 
 	type Props = {
 		mutedUntil: number | null;
@@ -22,26 +24,26 @@
 		// clock that runs ahead of the hub's.
 		{ key: '1y', ms: 365 * 24 * H - H }
 	];
-	const muted = $derived(mutedUntil != null && mutedUntil > Date.now());
+	const muted = $derived(isMuted(mutedUntil));
 </script>
 
 <DropdownMenu.Root>
 	<DropdownMenu.Trigger {disabled}>
 		{#snippet child({ props })}
 			<Button {...props} variant="outline">
-				{#if muted}<BellOff />{t('sites.mute.muted')}{:else}<Bell />{t('sites.mute.mute')}{/if}
+				{#if muted}<BellOff />{t('common.mute.muted')}{:else}<Bell />{t('common.mute.mute')}{/if}
 			</Button>
 		{/snippet}
 	</DropdownMenu.Trigger>
 	<DropdownMenu.Content align="end" class="min-w-44">
 		{#each OPTIONS as o (o.key)}
 			<DropdownMenu.Item onSelect={() => onmute(Date.now() + o.ms)}>
-				{t(`sites.mute.for_${o.key}`)}
+				{t(`common.mute.for_${o.key}`)}
 			</DropdownMenu.Item>
 		{/each}
 		{#if muted}
 			<DropdownMenu.Separator />
-			<DropdownMenu.Item onSelect={() => onmute(null)}>{t('sites.mute.unmute')}</DropdownMenu.Item>
+			<DropdownMenu.Item onSelect={() => onmute(null)}>{t('common.mute.unmute')}</DropdownMenu.Item>
 		{/if}
 	</DropdownMenu.Content>
 </DropdownMenu.Root>

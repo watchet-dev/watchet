@@ -11,13 +11,14 @@ export const PRESETS = [
 
 export const RETENTION_KEYS = ['last', 'daily', 'weekly', 'monthly'] as const;
 
-export type Form = { label: string; schedule: string; retention: Retention; timeoutMin: number };
+/** The timeout stays in seconds, as the API takes it, so a value of 90 s is not rounded. */
+export type Form = { label: string; schedule: string; retention: Retention; timeoutS: number };
 
 export const formOf = (j: Job): Form => ({
 	label: j.label ?? '',
 	schedule: j.schedule,
 	retention: { ...(j.retention_pending ?? j.retention) },
-	timeoutMin: Math.round(j.timeout_s / 60)
+	timeoutS: j.timeout_s
 });
 
 export type FormErrors = Partial<Record<'label' | 'schedule' | 'retention' | 'timeout_s', string>>;
@@ -31,7 +32,7 @@ export function validate(f: Form): FormErrors {
 	const vals = RETENTION_KEYS.map((k) => f.retention[k]);
 	if (vals.some((v) => !Number.isInteger(v) || v < 0 || v > 1000) || vals.every((v) => v === 0))
 		e.retention = 'retention';
-	if (!Number.isInteger(f.timeoutMin) || f.timeoutMin < 1 || f.timeoutMin > 360)
+	if (!Number.isInteger(f.timeoutS) || f.timeoutS < 60 || f.timeoutS > 21600)
 		e.timeout_s = 'timeout';
 	return e;
 }
@@ -50,6 +51,6 @@ export function patchOf(j: Job, f: Form): JobPatch {
 	if (schedule !== j.schedule) p.schedule = schedule;
 	if (!sameRetention(f.retention, j.retention_pending ?? j.retention))
 		p.retention = { ...f.retention };
-	if (f.timeoutMin * 60 !== j.timeout_s) p.timeout_s = f.timeoutMin * 60;
+	if (f.timeoutS !== j.timeout_s) p.timeout_s = f.timeoutS;
 	return p;
 }

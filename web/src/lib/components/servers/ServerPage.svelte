@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { formatStamp } from '#lib/utils/time.js';
 	// /w/[slug]/servers/[id] (stage-1 B.8 + stage-3 §7): header, stat tiles, tabs with charts,
 	// containers, disks, incidents, thresholds and settings.
 	import { all, api, ApiError, ws } from '#lib/api/http.js';
@@ -9,7 +8,6 @@
 	import { auth } from '#lib/stores/auth.svelte.js';
 	import EmptyState from '#lib/components/common/EmptyState.svelte';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
-	import * as Alert from '#lib/components/ui/alert/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import InstallCard from './InstallCard.svelte';
@@ -18,21 +16,18 @@
 	import ServerOverview from './ServerOverview.svelte';
 	import ServerStats from './ServerStats.svelte';
 	import ServerTabs from './ServerTabs.svelte';
-	import ContainersTable from './ContainersTable.svelte';
-	import DiskList from './DiskList.svelte';
-	import CommandsPanel from './CommandsPanel.svelte';
-	import IncidentList from './IncidentList.svelte';
+	import ServerPanel from './ServerPanel.svelte';
 	import ServerSettings from './ServerSettings.svelte';
 	import ThresholdsPanel from './ThresholdsPanel.svelte';
-	import { clock } from './format.js';
+	import OfflineBanner from './OfflineBanner.svelte';
 	import {
 		attentionReasons,
 		effectiveRules,
-		limit,
 		liveFromLatest,
-		type Range,
+		swapReason,
 		type Tab
 	} from './metrics.js';
+	import { DEFAULT_VIEW, type View } from './range.js';
 
 	type Props = { slug: string; id: string };
 	let { slug, id }: Props = $props();
@@ -48,15 +43,18 @@
 	$effect(() => rules.start());
 
 	let tab = $state<Tab>('overview');
-	let range = $state<Range>('24h');
+	let view = $state<View>(DEFAULT_VIEW);
 	let action = $state<'rotate' | 'delete' | null>(null);
 	const canWrite = $derived(auth.can(slug, 'servers.manage'));
-	const canCommand = $derived(auth.can(slug, 'servers.commands'));
-	const canAck = $derived(auth.isDeveloper(slug));
 	const eff = $derived(rules.data ? effectiveRules(rules.data, id) : null);
 	const cores = $derived(server.data?.host_info?.cores ?? null);
 	const reasons = $derived(
-		latest.data ? attentionReasons(liveFromLatest(latest.data, cores), eff, t) : []
+		latest.data
+			? [
+					...attentionReasons(liveFromLatest(latest.data, cores), eff, t),
+					...(latest.data.status === 'online' ? swapReason(latest.data.sample, eff, t) : [])
+				]
+			: []
 	);
 	const lastSample = $derived(latest.data?.last_sample_ms ?? server.data?.last_sample_ms);
 	const notFound = $derived(server.error instanceof ApiError && server.error.status === 404);
@@ -96,21 +94,15 @@
 				{reasons}
 				{canWrite}
 				onaction={handleAction}
+				onsaved={handleSaved}
 			/>
 		</div>
 		{#if latest.data?.status === 'offline'}
-			<Alert.Root variant="destructive" role="status">
-				<Alert.Title>
-					{#if lastSample}
-						<span title={formatStamp(lastSample)}>
-							{t('servers.no_data_since', { time: clock(lastSample) })}
-						</span>
-					{:else}{t('servers.status.offline')}{/if}
-				</Alert.Title>
-				<Alert.Description>
-					{t('servers.offline_hint', { s: srv.offline_after_s })}
-				</Alert.Description>
-			</Alert.Root>
+			<OfflineBanner
+				since={latest.data.status_since_ms}
+				lastSample={lastSample ?? null}
+				offlineAfter={srv.offline_after_s}
+			/>
 		{/if}
 		{#if neverConnected}
 			<InstallCard server={srv} {canWrite} onrotate={() => (action = 'rotate')} />
@@ -120,42 +112,19 @@
 		{/if}
 		{#if latest.data}<ServerStats latest={latest.data} server={srv} {eff} />{/if}
 
-		<ServerTabs bind:tab bind:range server={srv} latest={latest.data} {canWrite} />
+		<ServerTabs bind:tab bind:view server={srv} latest={latest.data} {canWrite} />
 
 		{#if tab === 'overview'}
 			<ServerOverview
 				{slug}
 				server={srv}
 				latest={latest.data}
-				{range}
+				{view}
 				{eff}
 				onallcontainers={() => (tab = 'containers')}
 			/>
-		{:else if tab === 'containers'}
-			<Card.Root class="py-2">
-				<Card.Content>
-					<ContainersTable
-						docker={latest.data?.docker ?? null}
-						containers={latest.data?.containers ?? []}
-					/>
-				</Card.Content>
-			</Card.Root>
-		{:else if tab === 'disks'}
-			<Card.Root class="max-w-[45rem]">
-				<Card.Content class="pt-5">
-					<DiskList {slug} {id} disks={latest.data?.disks ?? []} limit={limit(eff, 'disk')} />
-				</Card.Content>
-			</Card.Root>
-		{:else if tab === 'incidents'}
-			<IncidentList {slug} {id} canWrite={canAck} />
-		{:else if tab === 'commands'}
-			<CommandsPanel
-				current={srv.agent_version}
-				release={srv.release_version ?? ''}
-				{slug}
-				{id}
-				canWrite={canCommand}
-			/>
+		{:else if tab === 'containers' || tab === 'disks' || tab === 'incidents' || tab === 'commands'}
+			<ServerPanel {tab} {slug} server={srv} latest={latest.data} {view} {eff} />
 		{:else if tab === 'thresholds'}
 			{#if rules.error && !rules.data}
 				<ErrorState error={rules.error} onretry={rules.refresh} />

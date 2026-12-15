@@ -14,6 +14,7 @@
 	import SnapshotList from './SnapshotList.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { overline } from '#lib/components/common/styles.js';
+	import { auth } from '#lib/stores/auth.svelte.js';
 
 	type Props = {
 		slug: string;
@@ -24,6 +25,7 @@
 		onChanged: () => void;
 	};
 	let { slug, repo, limitBytes, canWrite, onClose, onChanged }: Props = $props();
+	const canRestore = $derived(auth.can(slug, 'backups.restore'));
 
 	let open = $state(true);
 	let busy = $state(false);
@@ -88,12 +90,7 @@
 		<section>
 			<h3 class="{overline} mb-2 text-text-tertiary">{t('backups.tab.snapshots')}</h3>
 			<div class="-mx-5 border-t border-border-subtle">
-				<SnapshotList
-					{slug}
-					path={repoSnapshotsPath(slug, repo.id)}
-					canRestore={canWrite}
-					showSource
-				/>
+				<SnapshotList {slug} path={repoSnapshotsPath(slug, repo.id)} {canRestore} showSource />
 			</div>
 		</section>
 	</div>

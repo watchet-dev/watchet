@@ -3,6 +3,8 @@ package dashboard_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"maps"
 	"net/http"
 	"testing"
 	"time"
@@ -35,7 +37,7 @@ func TestS1_DSH_1_KeyRegistration(t *testing.T) {
 	if err := r.Register("sites", ok); err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"", "Sites", "1x", "sites", "problems", "recent", "notices", "workspace", "a234567890123456789012345678901234"} {
+	for _, key := range []string{"", "Sites", "1x", "sites", "problems", "recent", "notices", "workspace", "usage", "a234567890123456789012345678901234"} {
 		if err := r.Register(key, ok); err == nil {
 			t.Errorf("key %q was accepted", key)
 		}
@@ -124,5 +126,49 @@ func TestS1_DSH_2_S1_DSH_3_S1_DSH_4_Summary(t *testing.T) {
 	}
 	if res := s.Adm.Do(http.MethodGet, base+"/dashboard/summary", nil); res.Status() != http.StatusForbidden {
 		t.Fatalf("non-member admin got %d", res.Status())
+	}
+}
+
+func TestS1_DSH_5_Usage(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t, apptest.WithAdmin())
+	s := h.Seed()
+	now := h.Clock().Now().UnixMilli()
+	for i, ws := range []any{s.W.ID, s.W.ID, nil} {
+		h.Exec(t, `INSERT INTO notification_channels (id, workspace_id, name, type, config, created, updated)
+			VALUES (?, ?, 'c', 'telegram', '{}', ?, ?)`, db.NewID(h.Clock()), ws, now+int64(i), now)
+	}
+	h.Exec(t, `INSERT INTO servers (id, workspace_id, name, created, updated) VALUES (?, ?, 's', ?, ?)`,
+		db.NewID(h.Clock()), s.W.ID, now, now)
+	h.Exec(t, `INSERT INTO sites (id, workspace_id, name, url, check_ssl, created, updated)
+		VALUES (?, ?, 'a', 'https://a.example', 1, ?, ?)`, db.NewID(h.Clock()), s.W.ID, now, now)
+	for i, auto := range []int{0, 1, 0} {
+		h.Exec(t, `INSERT INTO ssl_targets (id, workspace_id, host, port, auto_created, created, updated)
+			VALUES (?, ?, 'a.example', ?, ?, ?, ?)`, db.NewID(h.Clock()), s.W.ID, 443+i, auto, now, now)
+	}
+	for i, deleted := range []any{nil, now} {
+		h.Exec(t, `INSERT INTO error_projects (id, workspace_id, int_id, name, public_key, user_hash_key, deleted_ms, created, updated)
+			VALUES (?, ?, ?, 'p', ?, 'k', ?, ?, ?)`, db.NewID(h.Clock()), s.W.ID, 900+i, fmt.Sprintf("%032x", i), deleted, now, now)
+	}
+
+	res := s.Obs.Do(http.MethodGet, "/api/watchet/w/"+s.W.Slug+"/dashboard/summary", nil)
+	if res.Status() != http.StatusOK {
+		t.Fatalf("summary: %d %s", res.Status(), res.Body())
+	}
+	var got struct {
+		Workspace struct {
+			Limits map[string]int `json:"limits"`
+		} `json:"workspace"`
+		Usage map[string]int64 `json:"usage"`
+	}
+	res.Decode(&got)
+	want := map[string]int64{"channels": 2, "servers": 1, "sites": 1, "ssl_targets": 2, "error_projects": 1, "backup_gb": 0}
+	if !maps.Equal(got.Usage, want) {
+		t.Fatalf("usage = %v, want %v", got.Usage, want)
+	}
+	for key := range got.Workspace.Limits {
+		if _, ok := got.Usage[key]; !ok {
+			t.Errorf("limit %q has no usage", key)
+		}
 	}
 }
