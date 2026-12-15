@@ -75,7 +75,7 @@ func TestS0_DIST_5_AgentCommand(t *testing.T) {
 	cmd = exec.CommandContext(t.Context(), "go", "run", ".", "bad-command")
 	cmd.Dir = "../../cmd/agent"
 	out, err = cmd.CombinedOutput()
-	if err == nil || string(out) != "usage: watchet-agent run | enroll | uninstall | version | backup setup | backup password | dump-check | docker-exec\nexit status 2\n" {
+	if err == nil || string(out) != "usage: watchet-agent run | enroll | uninstall | version | licenses | backup setup | backup password | dump-check | docker-exec\nexit status 2\n" {
 		t.Fatalf("usage: %s (%v)", out, err)
 	}
 }

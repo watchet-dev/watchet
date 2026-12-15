@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"flag"
 	"fmt"
 	"io"
@@ -40,6 +41,11 @@ func entry() int {
 	return execute(ctx, os.Args[1:], os.Stdout, os.Stderr)
 }
 
+// licenses are the license notices of the agent and everything it is built with (S8-LIC-1), written by tools/notices.
+//
+//go:embed licenses.txt
+var licenses string
+
 func tune(setLimit func(int64), setGC func(int)) {
 	if os.Getenv("GOMEMLIMIT") == "" {
 		setLimit(18 << 20)
@@ -62,6 +68,11 @@ func execute(ctx context.Context, args []string, out, errOut io.Writer) int {
 		case "version":
 			if len(args) == 1 {
 				fmt.Fprintln(out, "watchet-agent "+version.String())
+				return 0
+			}
+		case "licenses":
+			if len(args) == 1 {
+				fmt.Fprint(out, licenses)
 				return 0
 			}
 		case "run":
@@ -148,7 +159,7 @@ func execute(ctx context.Context, args []string, out, errOut io.Writer) int {
 			return backupSetup(ctx, args[1:], out)
 		}
 	}
-	fmt.Fprintln(errOut, "usage: watchet-agent run | enroll | uninstall | version | backup setup | backup password | dump-check | docker-exec")
+	fmt.Fprintln(errOut, "usage: watchet-agent run | enroll | uninstall | version | licenses | backup setup | backup password | dump-check | docker-exec")
 	return 2
 }
 

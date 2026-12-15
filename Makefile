@@ -94,7 +94,7 @@ TRACE_FLAGS = $(if $(filter 1,$(RELEASE)),-release) $(if $(PREFIX),-prefix '$(PR
 # Stages whose every untagged ID `make verify` enforces; a stage under construction is enforced through IMPLEMENTED.
 VERIFY_REQUIRED := S0-,S1-,S2-,S3-,S4-,S6-,$(IMPLEMENTED)
 
-.PHONY: build agents build-all test lint itest proxytest memtest fuzz trace size web webcheck run verify build-alerttest-hub build-failmigration
+.PHONY: build agents build-all test lint itest proxytest memtest fuzz trace size notices web webcheck run verify build-alerttest-hub build-failmigration
 
 build:
 	mkdir -p dist
@@ -149,6 +149,11 @@ build-all:
 size: build-all agents
 	$(MAKE) build
 	$(call tagged_test,size,./tools/size)
+
+# The committed license notices match a regeneration (S8-LIC-4). Needs the SPA build: Vite writes the package
+# inventory there. To update them: make web && go run ./tools/notices
+notices:
+	$(GO) run ./tools/notices -check
 
 build-alerttest-hub:
 	mkdir -p dist
