@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+
+## v0.1.0
 - Publish releases from version tags: the agents, their install script and `SHA256SUMS` as a GitHub release, the
   hub image as `ghcr.io/watchet-dev/watchet-hub`. The hub no longer embeds or serves agents: its install command
   downloads the script of the hub's release from GitHub, and remote agent updates are on for hubs built from a tag.
