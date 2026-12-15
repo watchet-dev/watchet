@@ -133,6 +133,10 @@ func TestS1_A15_InstallUpgradeRotateAndUninstall(t *testing.T) {
 		if err != nil {
 			t.Fatalf("install failed: %v\n%s", err, out)
 		}
+		// S1-INS-6: one line on success, no systemctl status dump.
+		if !strings.Contains(out, " is running. The server shows up online in the hub once it connects.") || strings.Contains(out, "Loaded:") {
+			t.Fatalf("install output:\n%s", out)
+		}
 	}
 	install(issue.Code)
 	t.Run("S1_A9_EnrollCLI", func(t *testing.T) {
