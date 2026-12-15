@@ -51,10 +51,7 @@ func TestS1_AGT_10_S1_AGT_11_RecoverJournal(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	r, err := Open(t.Context(), dir, c, &registry, out)
-	if err != nil {
-		t.Fatal(err)
-	}
+	open(t, dir, c, &registry, out)
 	seen := make(map[string]proto.Envelope)
 	for range 4 {
 		e := next(t, out)
@@ -65,28 +62,6 @@ func TestS1_AGT_10_S1_AGT_11_RecoverJournal(t *testing.T) {
 	assertCode(t, seen[fmt.Sprintf("%026d", 1)], proto.CodeInternal)
 	if calls.Load() != 1 || seen[fmt.Sprintf("%026d", 2)].ID != journal.entries[fmt.Sprintf("%026d", 2)].Result.ID {
 		t.Fatal("finished command reran")
-	}
-	waitIdle(t, r)
-}
-
-// waitIdle waits until every launched command has released its slot. A command journals its "done" state after
-// publishing the result and frees the slot only then, so the test's temporary directory is not removed under that
-// write.
-func waitIdle(t *testing.T, r *Runner) {
-	t.Helper()
-	wall := clock.Real()
-	limit := wall.Now().Add(3 * time.Second)
-	for {
-		r.mu.Lock()
-		idle := len(r.slots) == 0
-		r.mu.Unlock()
-		if idle {
-			return
-		}
-		if !wall.Now().Before(limit) {
-			t.Fatal("commands still running")
-		}
-		_ = wall.Sleep(t.Context(), time.Millisecond)
 	}
 }
 
@@ -133,10 +108,7 @@ func TestS1_AGT_11_RecoverOverCapacityJournal(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	r, err := Open(t.Context(), dir, c, &registry, out)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := open(t, dir, c, &registry, out)
 	results := make(map[string]string)
 	for len(results) < 5 {
 		e := next(t, out)
@@ -190,10 +162,7 @@ func TestS1_AGT_9_S1_AGT_12_ProgressAndErrors(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	r, err := Open(t.Context(), t.TempDir(), c, &registry, out)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := open(t, t.TempDir(), c, &registry, out)
 	r.Handle(message(1, "test.progress"))
 	_ = next(t, out)
 	progress := <-progressFn

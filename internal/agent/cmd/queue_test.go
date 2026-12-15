@@ -36,10 +36,7 @@ func TestS5_CMD_1_QueueOrderCapacityAndDeadline(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	r, err := Open(t.Context(), t.TempDir(), c, registry, out)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := open(t, t.TempDir(), c, registry, out)
 	for i := range 12 {
 		frame := message(i, "test.serial")
 		frame.Data = json.RawMessage(fmt.Sprintf(`{"name":"test.serial","args":{"n":%d},"timeout_s":120}`, i))
@@ -129,10 +126,7 @@ func TestS5_CMD_2_QueueRecoveryFollowsJournalSequence(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	r, err := Open(t.Context(), dir, c, registry, out)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := open(t, dir, c, registry, out)
 	for i := 1; i <= 3; i++ {
 		waitQueueStart(t, started, fmt.Sprintf(`{"n":%d}`, i))
 	}
