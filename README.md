@@ -89,5 +89,6 @@ Copyright (c) 2026 The Watchet authors.
   `cmd/agent`, `internal/agent`, `internal/proto`, `internal/clock`, `internal/redact` and `internal/version`,
   each with its own `LICENSE` file.
 
-Fonts and icons keep their own licenses: [CREDITS.md](CREDITS.md). Under section 7(e) of the AGPL-3.0, the
-licenses grant no rights to the Watchet name, logo or wordmark.
+Fonts and icons keep their own licenses: [CREDITS.md](CREDITS.md). A hub serves the licenses of everything it
+contains at `/licenses.txt`; `watchet-agent licenses` prints those of the agent. Under section 7(e) of the
+AGPL-3.0, the licenses grant no rights to the Watchet name, logo or wordmark.

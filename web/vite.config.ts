@@ -39,7 +39,10 @@ export default defineConfig({
 	build: {
 		// Vite inlines small font subsets as data: URIs, and the hub's CSP (font-src falls back to
 		// default-src 'self') blocks them. Fonts always ship as files instead.
-		assetsInlineLimit: (file) => (/\.(woff2?|ttf|otf)$/.test(file) ? false : undefined)
+		assetsInlineLimit: (file) => (/\.(woff2?|ttf|otf)$/.test(file) ? false : undefined),
+		// The inventory of bundled npm packages for the license notices (tools/notices, S8-LIC-2). SvelteKit does not
+		// copy .vite into web/build, so the hub never serves it.
+		license: { fileName: '.vite/licenses.json' }
 	},
 	server: {
 		host: true,

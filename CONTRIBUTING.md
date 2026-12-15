@@ -34,6 +34,9 @@ modified version you distribute or run for others must not present itself as Wat
 - Go version: `go.mod`. The web UI uses pnpm (`web/package.json`).
 - `make help` lists the targets. Before a pull request run `make lint test`, and `make webcheck` when the change
   touches `web/`.
+- A change to the Go modules or to the web packages can change the license notices the release ships
+  (`cmd/agent/licenses.txt`, `web/static/licenses.txt`): regenerate them with `make web && go run ./tools/notices`
+  and commit the result. `make notices` checks them.
 - Requirements carry IDs such as `S3-ING-1` in [docs/spec/impl](docs/spec/impl/README.md). A test of a
   requirement names its ID: `TestS3_ING_1_...`.
 - Commit subjects follow [Conventional Commits](https://www.conventionalcommits.org/): `feat(sites): add a

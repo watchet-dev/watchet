@@ -66,3 +66,28 @@ release checklist.
 - **S8-BAK-1** `watchet-agent backup setup` without restic names the install command of the agent's own release
   with `--backup` (`curl -fsSL '<repository>/releases/download/v<version>/install-agent.sh' | sudo sh -s -- --backup`);
   an agent whose version is not a release only says to rerun the agent installer with `--backup`.
+
+## License notices (`tools/notices`)
+
+The agent binaries and the hub image carry the license texts of everything they contain. Both files are
+generated and committed, so a changed license shows up in review and the release builds stay as they are.
+
+- **S8-LIC-1** `watchet-agent licenses` prints `cmd/agent/licenses.txt`, embedded at build time: the Watchet MIT
+  license, then the license files of Go and of every module the agent links for linux `amd64`, `arm64` and
+  `armv7`; it exits 0.
+- **S8-LIC-2** `web/static/licenses.txt`, which the SPA build copies into `web/build` and the hub serves as
+  `/licenses.txt` (S0-WEB-2), holds the Watchet AGPL-3.0 and MIT licenses, the license files of Go and of every
+  module the hub links for linux `amd64` and `arm64`, and those of every npm package in the SPA bundle (Vite's
+  `build.license` inventory) plus the stylesheet and font packages that inventory does not list
+  (`tailwindcss`, `tw-animate-css`, `@fontsource/manrope`, `@fontsource/jetbrains-mono`). The UI does not
+  link to it.
+- **S8-LIC-3** `go run ./tools/notices`, after `make web`, writes both files. A license file is a file in the
+  module or package root whose name contains `licen` or starts with `copying`, `notice` or `patents` (any
+  case), code files excluded; a replaced module is read from its replacement. A module or package without one,
+  or a missing Vite inventory, fails the run with its name. Names carry no version, so a version bump changes
+  nothing unless a text changes; a text shared by several files appears once under all their names; the order
+  is fixed, so the same inputs give the same bytes.
+- **S8-LIC-4** `go run ./tools/notices -check` (a `make verify` step, after the web build) regenerates both
+  files and names each committed one, and `web/build/licenses.txt`, that differs from the regeneration.
+  The tests of S8-LIC-1 and S8-LIC-2 also compare the agent file and the Go part of the hub file on CI, which
+  builds no SPA.

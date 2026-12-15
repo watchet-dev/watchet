@@ -4,6 +4,8 @@
 - Publish releases from version tags: the agents, their install script and `SHA256SUMS` as a GitHub release, the
   hub image as `ghcr.io/watchet-dev/watchet-hub`. The hub no longer embeds or serves agents: its install command
   downloads the script of the hub's release from GitHub, and remote agent updates are on for hubs built from a tag.
+- Ship the license texts of everything the release contains: the hub serves them at `/licenses.txt`, and
+  `watchet-agent licenses` prints those of the agent.
 - Page long lists 15 items at a time (containers, disks, servers, sites, certificates, incidents, commands,
   checks, rules, members, invites, sessions and the admin lists). Fix the server Settings tab crashing on open.
   `backup setup` now stops early with the installer command when restic is missing, prints numbered
