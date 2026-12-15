@@ -68,7 +68,7 @@ func TestS3_1_S3_2_AgentMetricsProfile(t *testing.T) {
 
 func profileHub(t *testing.T) (*hubtest.Hub, *http.Client, string) {
 	t.Helper()
-	h := hubtest.New(t, "watchet-agents")
+	h := hubtest.New(t, "watchet")
 	h.StartReady(5 * time.Second)
 	admin := h.Client()
 	h.CreateAdmin(admin)

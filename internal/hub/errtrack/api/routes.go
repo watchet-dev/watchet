@@ -12,7 +12,6 @@ import (
 
 	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/access"
-	"github.com/watchet-dev/watchet/internal/hub/agentdist"
 	"github.com/watchet-dev/watchet/internal/hub/auth"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/errtrack"
@@ -20,6 +19,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/quota"
 	"github.com/watchet-dev/watchet/internal/hub/ratelimit"
 	"github.com/watchet-dev/watchet/internal/hub/workspaces"
+	"github.com/watchet-dev/watchet/internal/installer"
 )
 
 var (
@@ -84,7 +84,7 @@ func (a *Routes) ReportLimits(counts map[string]uint64) {
 
 func (a Routes) dsn(p *errtrack.Project) {
 	raw := a.MachineOrigin()
-	if !agentdist.ValidInstallOrigin(raw) {
+	if !installer.ValidOrigin(raw) {
 		return
 	}
 	origin, err := url.Parse(raw)

@@ -19,7 +19,7 @@ IMPLEMENTED := S0-ARCH-,S0-TRC-,S0-CI-2,S0-CI-3,S0-CLK-,S0-RL-,S0-RED-1,S0-RED-2
 IMPLEMENTED := $(strip $(IMPLEMENTED)),S0-WS-,S0-MEM-,S0-INV-,S0-USR-
 IMPLEMENTED := $(IMPLEMENTED),S0-SET-,S0-OBS-,S0-HB-1,S0-HB-2,S0-JOB-6,S0-ARCH-11
 IMPLEMENTED := $(IMPLEMENTED),S0-BAK-,S0-KEY-11,S0-HLT-4,S0-CLI-2,S0-CLI-3,S0-AUD-,S0-MAT-,S0-HTTP-2
-IMPLEMENTED := $(IMPLEMENTED),S0-WEB-,S0-DIST-3,S0-RUN-7
+IMPLEMENTED := $(IMPLEMENTED),S0-WEB-,S0-RUN-7
 # Stage 1 Block A by exact ID where Block B shares the prefix (S1-DB-, S1-API-, S1-MAT-, S1-WIRE-, S1-A).
 STAGE1_BLOCK_A := S1-MNT-,S1-ENG-,S1-QTA-,S1-OUT-,S1-TG-,S1-EGR-,S1-NET-,S1-DSH-,S1-DB-1,S1-DB-2,S1-DB-3,S1-DB-4,S1-DB-5,S1-DB-6,S1-API-1,S1-API-2,S1-API-3,S1-API-4,S1-API-5,S1-API-6,S1-API-7,S1-API-8,S1-API-9,S1-API-10,S1-MAT-1,S1-MAT-2,S1-WIRE-1,S1-WIRE-2,S1-A1,S1-A2,S1-A3,S1-A4,S1-A5,S1-A6,S1-A7,S1-A8,S1-1,S1-2,S1-7
 IMPLEMENTED := $(IMPLEMENTED),$(STAGE1_BLOCK_A)
@@ -82,7 +82,7 @@ IMPLEMENTED := $(IMPLEMENTED),S5-INS-1,S5-INS-2,S5-INS-3,S5-INS-4
 IMPLEMENTED := $(IMPLEMENTED),S5-A1,S5-A2,S5-A4,S5-A6,S5-PWD-5,S5-3,S5-5,S5-6
 IMPLEMENTED := $(IMPLEMENTED),S5-CLI-1,S5-CLI-4
 IMPLEMENTED := $(IMPLEMENTED),S5-CONF-2,S5-SET-2,S5-AGT-6,S5-A5,S5-4,S5-POL-1
-IMPLEMENTED := $(IMPLEMENTED),S6-,S7-
+IMPLEMENTED := $(IMPLEMENTED),S6-,S7-,S8-
 PREFIX ?=
 VERIFYING ?= 0
 TAGGED_RESULTS = $(sort $(wildcard dist/test-*.json))
@@ -94,16 +94,15 @@ TRACE_FLAGS = $(if $(filter 1,$(RELEASE)),-release) $(if $(PREFIX),-prefix '$(PR
 # Stages whose every untagged ID `make verify` enforces; a stage under construction is enforced through IMPLEMENTED.
 VERIFY_REQUIRED := S0-,S1-,S2-,S3-,S4-,S6-,$(IMPLEMENTED)
 
-.PHONY: build agents build-all test lint itest proxytest memtest fuzz trace size web webcheck run verify build-agent-hub build-alerttest-hub build-failmigration test-agents
+.PHONY: build agents build-all test lint itest proxytest memtest fuzz trace size web webcheck run verify build-alerttest-hub build-failmigration
 
 build:
 	mkdir -p dist
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet ./cmd/hub
 
-# agents: archtest lists the `agents` build, which embeds agentdist/bin/*.gz; a fresh checkout has none yet.
 # TEST_P: packages tested at once. Go's default (one per core) starves the timing-sensitive tests on the Pi.
 TEST_P ?= 2
-test: test-sites restic-bin agents
+test: test-sites restic-bin
 	mkdir -p dist
 	@$(GO) test -p $(TEST_P) $(if $(filter-out 0,$(RACE)),-race) -shuffle=on -count=1 -coverpkg=./internal/... -coverprofile=dist/coverage.out -json ./... >dist/test.json || { cat dist/test.json; exit 1; }
 	@awk '/"Action":"(pass|fail)"/ && !/"Test":/ {print}' dist/test.json
@@ -116,7 +115,7 @@ lint:
 	$(GO) mod verify
 	$(GO) tool govulncheck ./...
 	@output=$$($(GO) tool deadcode -tags alerttest -test ./...) && { if [ -n "$$output" ]; then echo "$$output"; exit 1; fi; }
-	WATCHET_RENDER_INSTALL="$(CURDIR)/dist/install-agent.sh" $(GO) test -count=1 -run '^TestS1_INS_1_RenderGolden$$' ./internal/hub/agentdist
+	WATCHET_RENDER_INSTALL="$(CURDIR)/dist/install-agent.sh" $(GO) test -count=1 -run '^TestS8_INS_1_RenderGolden$$' ./internal/installer
 	$(SHELLCHECK) -s sh dist/install-agent.sh
 
 trace:
@@ -138,22 +137,18 @@ verify:
 	@MAKE='$(MAKE)' RELEASE='$(RELEASE)' sh tools/verify.sh
 
 agents:
-	@sh tools/agents.sh "$(GO)" "$(LDFLAGS)"
+	@sh tools/agents.sh "$(GO)" "$(LDFLAGS)" "$(VERSION)"
 
-build-all: agents
+build-all:
 	$(MAKE) web
 	mkdir -p dist
-	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(GO) build -tags agents -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet-linux-amd64 ./cmd/hub
-	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 $(GO) build -tags agents -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet-linux-arm64 ./cmd/hub
-	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 $(GO) build -tags agents -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet-darwin-arm64 ./cmd/hub
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet-linux-amd64 ./cmd/hub
+	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet-linux-arm64 ./cmd/hub
+	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet-darwin-arm64 ./cmd/hub
 
-size: build-all
+size: build-all agents
 	$(MAKE) build
 	$(call tagged_test,size,./tools/size)
-
-build-agent-hub: agents
-	mkdir -p dist
-	CGO_ENABLED=0 $(GO) build -tags agents -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet-agents ./cmd/hub
 
 build-alerttest-hub:
 	mkdir -p dist
@@ -187,7 +182,7 @@ acceptance-stage4: build-alerttest-hub
 	$(call tagged_test,itest,./test/acceptance,-run "^TestS4_.*(A1|A2|A4|A5|A6|A7|5)(_|$$)",stage4-itest)
 
 .PHONY: acceptance-stage5 itest-backup itest-images restic-bin
-RESTIC_PIN := internal/hub/agentdist/restic.go
+RESTIC_PIN := internal/installer/restic.go
 RESTIC_VERSION := $(shell awk -F '"' '/^const ResticVersion = / {print $$2}' $(RESTIC_PIN))
 RESTIC_BIN := .cache/restic/$(RESTIC_VERSION)/restic
 
@@ -224,11 +219,8 @@ itest-backup: export WATCHET_TEST_RESTIC = $(abspath $(RESTIC_BIN))
 itest-backup: build-alerttest-hub build-agenttest-agent restic-bin
 	$(call tagged_test,dbtest,./test/backup/dbtest)
 
-test-agents: agents
-	$(call tagged_test,agents,./internal/hub/agentdist)
-
 .PHONY: installtest
-installtest: build-agent-hub
+installtest: build agents
 	@WATCHET_INSTALLTEST=1 bash -o pipefail -c '$(GO) test -json -count=1 $(if $(filter-out 0,$(RACE)),-race) -tags installtest,itest ./test/install | tee dist/test-installtest.json'
 
 .PHONY: build-agenttest-agent build-agenttest-hub
@@ -236,15 +228,15 @@ build-agenttest-agent:
 	mkdir -p dist
 	CGO_ENABLED=0 $(GO) build -tags agenttest -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet-agent-test ./cmd/agent
 
-build-agenttest-hub: agents
+build-agenttest-hub:
 	mkdir -p dist
-	CGO_ENABLED=0 $(GO) build -tags agents,agenttest -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet-agenttest ./cmd/hub
+	CGO_ENABLED=0 $(GO) build -tags agenttest -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet-agenttest ./cmd/hub
 
-itest: build build-agent-hub build-failmigration build-alerttest-hub build-agenttest-agent build-agenttest-hub build-sitestest-hub
+itest: build build-failmigration build-alerttest-hub build-agenttest-agent build-agenttest-hub build-sitestest-hub
 	$(call tagged_test,itest,./test/acceptance,$(ITEST_FLAGS))
 
 memtest: export WATCHET_TEST_RESTIC = $(abspath $(RESTIC_BIN))
-memtest: build build-agent-hub build-agenttest-agent build-sitestest-hub restic-bin
+memtest: build agents build-agenttest-agent build-sitestest-hub restic-bin
 	$(call tagged_test,memtest,./tools/memtest,$(MEMTEST_FLAGS))
 
 .PHONY: memtest-backups

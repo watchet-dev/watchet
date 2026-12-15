@@ -1,33 +1,25 @@
-package agentdist
+package installer
 
 import (
 	"bytes"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/watchet-dev/watchet/internal/hub/access"
-	"github.com/watchet-dev/watchet/internal/hub/httpx"
+	"github.com/watchet-dev/watchet/internal/agent/release"
 )
 
 func fixtureChecksums() Checksums {
 	return Checksums{AMD64: strings.Repeat("a", 64), ARM64: strings.Repeat("b", 64), ARMv7: strings.Repeat("c", 64)}
 }
 
-func TestS1_INS_1_RenderGolden(t *testing.T) {
-	rendered, err := RenderInstall("http://127.0.0.1:9000", "1.2.3+test", fixtureChecksums())
+// WATCHET_RENDER_INSTALL writes the rendered fixture to a path: make lint runs shellcheck on it, and pointing it
+// at testdata/install-agent.sh.golden refreshes the fixture after a template change.
+func TestS8_INS_1_RenderGolden(t *testing.T) {
+	rendered, err := Render("http://127.0.0.1:9000", "1.2.3+test", fixtureChecksums())
 	if err != nil {
 		t.Fatal(err)
-	}
-	want, err := os.ReadFile("testdata/install-agent.sh.golden")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(rendered, want) {
-		t.Fatal("rendered script differs from the fixture")
 	}
 	if path := os.Getenv("WATCHET_RENDER_INSTALL"); path != "" {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -37,39 +29,50 @@ func TestS1_INS_1_RenderGolden(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	want, err := os.ReadFile("testdata/install-agent.sh.golden")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(rendered, want) {
+		t.Fatal("rendered script differs from the fixture")
+	}
 }
 
-func TestS1_INS_1_InvalidRenderHasNoScript(t *testing.T) {
+func TestS8_INS_1_InvalidRenderHasNoScript(t *testing.T) {
 	for _, tc := range []struct {
-		origin, version string
-		sums            Checksums
+		base, version string
+		sums          Checksums
 	}{
 		{"https://example.test';echo", "dev", fixtureChecksums()},
+		{"https://example.test/a b", "dev", fixtureChecksums()},
+		{"https://example.test/repo/", "dev", fixtureChecksums()},
+		{"https://example.test/repo?x=1", "dev", fixtureChecksums()},
+		{"https://example.test/re%27po", "dev", fixtureChecksums()},
 		{"http://example.test", "dev", fixtureChecksums()},
 		{"HTTP://127.0.0.1:8080", "dev", fixtureChecksums()},
 		{"https://example.test", "dev;echo", fixtureChecksums()},
 		{"https://example.test", "dev", Checksums{}},
 	} {
-		r := httpx.NewRouter(httpx.RouterDeps{})
-		r.Handle("GET /install-agent.sh", access.Public, serveInstall(func() string { return tc.origin }, tc.version, tc.sums))
-		res := httptest.NewRecorder()
-		r.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/install-agent.sh", nil))
-		if res.Code != 500 || strings.Contains(res.Body.String(), "#!/bin/sh") {
-			t.Fatal(res.Code, res.Body.String())
+		if script, err := Render(tc.base, tc.version, tc.sums); err == nil || script != nil {
+			t.Errorf("Render(%q, %q) gave a script", tc.base, tc.version)
 		}
 	}
 }
 
-func TestS1_INS_2_S1_INS_3_S1_INS_4_S1_INS_5_S1_INS_6_S1_INS_7_InstallScriptContract(t *testing.T) {
-	script, err := RenderInstall("https://hub.test", "dev", fixtureChecksums())
+func TestS1_INS_2_S1_INS_4_S1_INS_5_S1_INS_6_S1_INS_7_S8_INS_1_S8_INS_2_InstallScriptContract(t *testing.T) {
+	script, err := Render(release.Repository, "1.2.3", fixtureChecksums())
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, text := range []string{
-		"#!/bin/sh\nset -eu", "--enroll", "--docker", "--backup", "--uninstall",
-		"systemd required", "sha256sum", "--max-redirs 0", "The checksum proves the download was not corrupted, not who built it.",
+		"#!/bin/sh\nset -eu", "--enroll", "--hub", "--docker", "--backup", "--uninstall",
+		"base='" + release.Repository + "'", "version='1.2.3'",
+		`"$base/releases/download/v$version/watchet-agent-$arch"`,
+		`--max-redirs 5 --proto "=$scheme" --proto-redir "=$scheme"`,
+		"systemd required", "sha256sum", "The checksum proves the download was not corrupted, not who built it.",
 		"curl -q ", `if [ "$scheme" = http ]; then set -- --noproxy '*'; fi`,
 		"members of the docker group are root-equivalent on this host", "first install needs --enroll",
+		"--enroll needs --hub", `enroll --hub-url "$hub" --code "$code"`,
 		"ProtectSystem=strict", "ProtectHome=read-only", "NoNewPrivileges=yes", "PrivateTmp=yes",
 		"ReadWritePaths=/var/lib/watchet-agent",
 		"systemctl restart watchet-agent", "/usr/local/bin/watchet-agent uninstall",
@@ -81,7 +84,7 @@ func TestS1_INS_2_S1_INS_3_S1_INS_4_S1_INS_5_S1_INS_6_S1_INS_7_InstallScriptCont
 }
 
 func TestS5_INS_1_S5_INS_2_S5_INS_3_S5_INS_4_RenderBackup(t *testing.T) {
-	script, err := RenderInstall("https://hub.test", "dev", fixtureChecksums())
+	script, err := Render(release.Repository, "1.2.3", fixtureChecksums())
 	if err != nil {
 		t.Fatal(err)
 	}

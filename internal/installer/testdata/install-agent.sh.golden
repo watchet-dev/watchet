@@ -1,10 +1,11 @@
 #!/bin/sh
 set -eu
 
-hub='{{.Origin}}'
-version='{{.Version}}'
-restic_version='{{.ResticVersion}}'
+base='http://127.0.0.1:9000'
+version='1.2.3+test'
+restic_version='0.20.0'
 restic_path=/usr/local/lib/watchet-agent/restic
+hub=
 code=
 docker=0
 backup=0
@@ -21,6 +22,12 @@ while [ "$#" -gt 0 ]; do
             [ "$#" -ge 2 ] || fail 'missing enrollment code'
             [ -n "$2" ] || fail 'missing enrollment code'
             code=$2
+            shift
+            ;;
+        --hub)
+            [ "$#" -ge 2 ] || fail 'missing hub URL'
+            [ -n "$2" ] || fail 'missing hub URL'
+            hub=$2
             shift
             ;;
         --docker) docker=1 ;;
@@ -57,17 +64,18 @@ fi
 
 case "$(uname -m)" in
     x86_64)
-        arch=amd64; expected='{{.Sums.AMD64}}'
-        restic_arch=amd64; restic_expected='{{.ResticSums.amd64}}' ;;
+        arch=amd64; expected='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+        restic_arch=amd64; restic_expected='0ccd9fa7885074a24603b051e01bf9bd8b5e45d6a1791e9d9887e9e9372107f7' ;;
     aarch64|arm64)
-        arch=arm64; expected='{{.Sums.ARM64}}'
-        restic_arch=arm64; restic_expected='{{.ResticSums.arm64}}' ;;
+        arch=arm64; expected='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
+        restic_arch=arm64; restic_expected='1188daded239bccb5952a01d2ad33e77a0d3dc34f9d9fc1e7fdda618d44938ef' ;;
     armv7l)
-        arch=armv7; expected='{{.Sums.ARMv7}}'
-        restic_arch=arm; restic_expected='{{.ResticSums.arm}}' ;;
+        arch=armv7; expected='cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc'
+        restic_arch=arm; restic_expected='34fcedbb2493ade701e166af0cef5ea3d3f5aad1b0c268c7105e1ec511b7d7e1' ;;
     *) fail 'unsupported architecture' ;;
 esac
 [ -n "$code" ] || [ -f /etc/watchet-agent/agent.env ] || fail 'first install needs --enroll'
+[ -z "$code" ] || [ -n "$hub" ] || fail '--enroll needs --hub'
 
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
@@ -88,11 +96,11 @@ download_restic() {
 
 if [ "$backup" -eq 1 ]; then download_restic; fi
 
-scheme=${hub%%:*}
+scheme=${base%%:*}
 set --
 if [ "$scheme" = http ]; then set -- --noproxy '*'; fi
-status=$(curl -q -fsS "$@" --globoff --proto "=$scheme" --max-redirs 0 \
-    --output "$tmp/watchet-agent" --write-out '%{http_code}' "$hub/dl/agent/$arch")
+status=$(curl -q -fsS -L "$@" --globoff --max-redirs 5 --proto "=$scheme" --proto-redir "=$scheme" \
+    --output "$tmp/watchet-agent" --write-out '%{http_code}' "$base/releases/download/v$version/watchet-agent-$arch")
 [ "$status" = 200 ] || fail 'download did not return HTTP 200'
 actual=$(sha256sum "$tmp/watchet-agent")
 [ "${actual%% *}" = "$expected" ] || fail 'agent checksum mismatch'

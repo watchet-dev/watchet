@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/watchet-dev/watchet/internal/agent/release"
 	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/access"
 	"github.com/watchet-dev/watchet/internal/hub/alerting"
@@ -356,7 +357,7 @@ func (a *App) initRegistries() {
 	a.Sites = sites.New(a.DB, a.Clock, a.Log, a.Keys, a.Egress, a.Alerting, a.Netcheck, a.Config.ChecksConcurrency)
 	a.HostMetrics = hostmetrics.New(a.DB, a.Clock, a.Alerting)
 	a.Errors = errtrack.New(a.DB, a.Clock, a.Keys)
-	a.Servers = servers.New(a.DB, a.Clock, a.Alerting, a.Quota, func() string { _, machine := a.origins(); return machine })
+	a.Servers = servers.New(a.DB, a.Clock, a.Alerting, a.Quota, func() string { _, machine := a.origins(); return machine }, a.agentRelease())
 	a.Gateway = gateway.New(a.DB, a.Clock, a.Log)
 	a.Servers.SetGateway(a.Gateway, a.Gateway.PushConfig)
 	a.Backups = backups.NewService(backups.NewStorage(a.Config.DataDir, a.DB, a.Clock, a.Gateway),
@@ -452,6 +453,15 @@ func (a *App) origins() (public, machine string) {
 }
 
 type origins struct{ public, machine string }
+
+// agentRelease is the release whose agents this hub installs and offers (S8-HUB-2): the nearest tag of its version, "" for
+// a build without one. In-process tests supply their own.
+func (a *App) agentRelease() string {
+	if a.Config.TestAgentRelease != "" {
+		return release.Base(a.Config.TestAgentRelease)
+	}
+	return release.Base(version.Version)
+}
 
 // RegisterMetrics appends a metric writer before module registration freezes.
 func (a *App) RegisterMetrics(write func(io.Writer)) error {

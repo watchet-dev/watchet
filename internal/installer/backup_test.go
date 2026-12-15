@@ -1,4 +1,4 @@
-package agentdist
+package installer
 
 import (
 	"crypto/sha256"
@@ -14,7 +14,8 @@ import (
 	"testing"
 )
 
-func TestS5_INS_1_S5_INS_4_ResticRedirectAndChecksum(t *testing.T) {
+// The fake server stands in for GitHub: the agent and restic both come through a redirect, as release assets do.
+func TestS5_INS_1_S5_INS_4_S8_INS_1_S8_INS_2_ReleaseDownloadsAndChecksums(t *testing.T) {
 	root := t.TempDir()
 	agent := "#!/bin/sh\nexit 0\n"
 	restic := "#!/bin/sh\nprintf '%s\\n' 'restic " + ResticVersion + " fixture'\n"
@@ -24,11 +25,14 @@ func TestS5_INS_1_S5_INS_4_ResticRedirectAndChecksum(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var redirects, archives atomic.Int64
+	var redirects, archives, agents atomic.Int64
 	var badArchive atomic.Bool
 	hub := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case r.URL.Path == "/dl/agent/amd64":
+		case r.URL.Path == "/releases/download/vtest/watchet-agent-amd64":
+			http.Redirect(w, r, "/download/agent", http.StatusFound)
+		case r.URL.Path == "/download/agent":
+			agents.Add(1)
 			_, _ = w.Write([]byte(agent))
 		case strings.HasPrefix(r.URL.Path, "/restic/restic/releases/"):
 			redirects.Add(1)
@@ -48,7 +52,7 @@ func TestS5_INS_1_S5_INS_4_ResticRedirectAndChecksum(t *testing.T) {
 	ca := filepath.Join(root, "ca.pem")
 	putInstallFixture(t, ca, string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: hub.Certificate().Raw})), 0o600)
 	hash := fmt.Sprintf("%x", sha256.Sum256([]byte(agent)))
-	script, err := RenderInstall(hub.URL, "test", Checksums{hash, hash, hash})
+	script, err := Render(hub.URL, "test", Checksums{hash, hash, hash})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,12 +87,16 @@ func TestS5_INS_1_S5_INS_4_ResticRedirectAndChecksum(t *testing.T) {
 	for tool, cmd := range map[string]string{"id": "echo 0", "uname": "echo x86_64", "getent": "exit 0", "systemctl": "exit 0"} {
 		putInstallFixture(t, filepath.Join(bin, tool), "#!/bin/sh\n"+cmd+"\n", 0o700)
 	}
-	run := func(option ...string) (string, error) {
+	runArgs := func(args ...string) (string, error) {
 		t.Helper()
-		cmd := exec.CommandContext(t.Context(), "/bin/sh", append([]string{scriptPath, "--enroll", "fixture"}, option...)...)
+		cmd := exec.CommandContext(t.Context(), "/bin/sh", append([]string{scriptPath}, args...)...)
 		cmd.Env = []string{"PATH=" + bin, "CURL_CA_BUNDLE=" + ca, "NO_PROXY=127.0.0.1", "TMPDIR=" + root}
 		out, err := cmd.CombinedOutput()
 		return string(out), err
+	}
+	run := func(option ...string) (string, error) {
+		t.Helper()
+		return runArgs(append([]string{"--enroll", "fixture", "--hub", "https://hub.test"}, option...)...)
 	}
 	dest := filepath.Join(root, "usr/local/lib/watchet-agent/restic")
 	assertMissing := func(path string) {
@@ -97,6 +105,10 @@ func TestS5_INS_1_S5_INS_4_ResticRedirectAndChecksum(t *testing.T) {
 			t.Fatalf("expected no file at %s", path)
 		}
 	}
+	if output, err := runArgs("--enroll", "fixture"); err == nil || !strings.Contains(output, "--enroll needs --hub") {
+		t.Fatalf("enroll without hub: %v %s", err, output)
+	}
+	assertMissing(filepath.Join(root, "usr/local/bin/watchet-agent"))
 	if output, err := run("--backup"); err == nil || !strings.Contains(output, "bzip2 is required for --backup") {
 		t.Fatalf("missing bzip2: %v %s", err, output)
 	}
@@ -123,6 +135,9 @@ func TestS5_INS_1_S5_INS_4_ResticRedirectAndChecksum(t *testing.T) {
 		if output, err := run("--backup"); err != nil || !strings.Contains(output, "Run watchet-agent backup setup") {
 			t.Fatalf("backup install: %v %s", err, output)
 		}
+	}
+	if agents.Load() != 3 {
+		t.Fatalf("agent downloads: %d", agents.Load())
 	}
 	if redirects.Load() != 2 || archives.Load() != 2 {
 		t.Fatalf("restic downloads: %d redirects and %d archives", redirects.Load(), archives.Load())

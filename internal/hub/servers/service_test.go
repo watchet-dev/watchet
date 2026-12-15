@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/watchet-dev/watchet/internal/agent/release"
 	"github.com/watchet-dev/watchet/internal/hub/alerting"
 	"github.com/watchet-dev/watchet/internal/hub/app"
 	"github.com/watchet-dev/watchet/internal/hub/apptest"
@@ -65,7 +66,8 @@ func (*fixture) Stop(context.Context) error  { return nil }
 func newFixture(t *testing.T, fields bool) (*apptest.Hub, *fixture) {
 	t.Helper()
 	f := &fixture{fields: fields}
-	h := apptest.New(t, apptest.WithModules(f), apptest.WithEnv(map[string]string{"WATCHET_MACHINE_URL": "https://machine.example"}))
+	h := apptest.New(t, apptest.WithModules(f), apptest.WithAgentRelease("1.2.3"),
+		apptest.WithEnv(map[string]string{"WATCHET_MACHINE_URL": "https://machine.example"}))
 	if err := f.a.DB.Write(t.Context(), func(tx *db.Tx) error {
 		if err := workspaces.Create(tx.Context(), tx, "one", "One", "one"); err != nil {
 			return err
@@ -90,11 +92,11 @@ func (f *fixture) create(t *testing.T, ws string) servers.Enrollment {
 	return result
 }
 
-func TestS1_SRV_1_S1_SRV_2_CreateAndQuota(t *testing.T) {
+func TestS1_SRV_1_S1_SRV_2_S8_HUB_3_CreateAndQuota(t *testing.T) {
 	h, f := newFixture(t, false)
 	item := f.create(t, "one")
 	if item.Server.Enrolled || !item.Server.EnrollPending || !strings.HasPrefix(item.Code, "wte_") ||
-		item.InstallCmd != "curl -fsSL 'https://machine.example/install-agent.sh' | sudo sh -s -- --enroll "+item.Code {
+		item.InstallCmd != "curl -fsSL '"+release.Repository+"/releases/download/v1.2.3/install-agent.sh' | sudo sh -s -- --hub 'https://machine.example' --enroll "+item.Code {
 		t.Fatal("invalid enrollment response")
 	}
 	rows := h.Read(t, "SELECT action,meta FROM audit_log WHERE action='server.create'")
@@ -119,11 +121,25 @@ func TestS1_SRV_1_S1_SRV_2_CreateAndQuota(t *testing.T) {
 	}
 }
 
+func TestS8_HUB_3_NoReleaseNoCommand(t *testing.T) {
+	_, f := newFixture(t, false)
+	svc := servers.New(f.a.DB, f.a.Clock, f.a.Alerting, f.a.Quota, func() string { return "https://machine.example" }, "")
+	if err := f.a.DB.Write(t.Context(), func(tx *db.Tx) error {
+		issue, err := svc.Create(tx.Context(), tx, "one", "tester", "Server", nil)
+		if issue.InstallCmd != "" || !strings.HasPrefix(issue.Code, "wte_") {
+			t.Errorf("a build without a release: command %q, code %q", issue.InstallCmd, issue.Code)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestS1_SRV_2_RejectUnsafeInstallerOrigin(t *testing.T) {
 	_, f := newFixture(t, false)
 	svc := servers.New(f.a.DB, f.a.Clock, f.a.Alerting, f.a.Quota, func() string {
 		return "https://machine.example;echo"
-	})
+	}, "1.2.3")
 	err := f.a.DB.Write(t.Context(), func(tx *db.Tx) error {
 		issue, err := svc.Create(tx.Context(), tx, "one", "tester", "Server", nil)
 		if issue.InstallCmd != "" {

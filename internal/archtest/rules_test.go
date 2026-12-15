@@ -430,8 +430,8 @@ var (
 	writePerm    = regexp.MustCompile(`(?:^|[{, ])([a-z-]+):\s*write(?:$|[}, ])`)
 )
 
-// inspectWorkflow reports S0-CI-2 problems.
-func inspectWorkflow(body string) []string {
+// inspectWorkflow reports S0-CI-2 problems. writes are the permissions a job (never the default) may set to write.
+func inspectWorkflow(body string, writes []string) []string {
 	var problems []string
 	defaultRead := false
 	permissionIndent := -1
@@ -467,6 +467,9 @@ func inspectWorkflow(body string) []string {
 			problems = append(problems, fmt.Sprintf("%d: write-all token permissions", i+1))
 		}
 		for _, match := range writePerm.FindAllStringSubmatch(line, -1) {
+			if permissionIndent > 0 && slices.Contains(writes, match[1]) {
+				continue
+			}
 			problems = append(problems, fmt.Sprintf("%d: unexpected %s write permission", i+1, match[1]))
 		}
 	}
@@ -557,7 +560,7 @@ func backupImportAllowed(file, imported string) bool {
 	pkg, ok := strings.CutPrefix(imported, prefix)
 	switch {
 	case within(file, "internal/agent/backup/setup"):
-		return ok && slices.Contains([]string{"agent/backup", "agent/config", "agent/docker"}, pkg)
+		return ok && slices.Contains([]string{"version", "agent/backup", "agent/config", "agent/docker", "agent/release"}, pkg)
 	case within(file, "internal/agent/backup"):
 		return ok && slices.Contains([]string{"clock", "proto", "redact", "version", "agent/cmd", "agent/module", "agent/docker"}, pkg)
 	case path.Dir(file) == "internal/hub/backups":
@@ -568,4 +571,24 @@ func backupImportAllowed(file, imported string) bool {
 		}
 	}
 	return true
+}
+
+// workflowTriggers returns the trimmed lines of a workflow's `on:` block, comments dropped.
+func workflowTriggers(body string) []string {
+	var lines []string
+	inOn := false
+	for raw := range strings.Lines(body) {
+		line := strings.TrimSpace(strings.SplitN(raw, "#", 2)[0])
+		if line == "" {
+			continue
+		}
+		if !strings.HasPrefix(raw, " ") {
+			inOn = line == "on:"
+			continue
+		}
+		if inOn {
+			lines = append(lines, line)
+		}
+	}
+	return lines
 }

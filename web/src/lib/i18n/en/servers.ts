@@ -100,6 +100,8 @@ export default {
 	'servers.install.once': 'Copy it now. It will not be shown again and works once, until {time}.',
 	'servers.install.waiting': 'Waiting for the agent…',
 	'servers.install.connected': 'Connected',
+	'servers.install.unavailable':
+		'This build of the hub has no release version, so it cannot install agents.',
 	'servers.install.pending':
 		'An install command was issued and works until {time}. Lost it? Make a new one.',
 	'servers.install.expired': 'The install command expired or was used. Make a new one.',

@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/watchet-dev/watchet/internal/agent/release"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/servers"
 	"github.com/watchet-dev/watchet/test/hubtest"
@@ -100,7 +101,7 @@ type agentHub struct {
 
 func newAgentHub(t *testing.T) agentHub {
 	t.Helper()
-	return startAgentHub(t, "watchet-agents")
+	return startAgentHub(t, "watchet")
 }
 
 func startAgentHub(t *testing.T, binary string) agentHub {
@@ -122,8 +123,10 @@ func (a agentHub) create() (servers.Enrollment, []byte) {
 	var issue servers.Enrollment
 	r := a.hub.Do(a.admin, http.MethodPost, a.base+"/servers", map[string]any{"name": "pi", "tags": []string{"edge"}}).Want(a.t, 201, "")
 	r.Decode(a.t, &issue)
-	if issue.Server == nil || !strings.HasPrefix(issue.Code, "wte_") ||
-		issue.InstallCmd != "curl -fsSL '"+a.hub.Origin+"/install-agent.sh' | sudo sh -s -- --enroll "+issue.Code {
+	// A build without a tag has no install command (S8-HUB-3); a tagged one names its release and this hub.
+	command := strings.HasPrefix(issue.InstallCmd, "curl -fsSL '"+release.Repository+"/releases/download/v") &&
+		strings.HasSuffix(issue.InstallCmd, "/install-agent.sh' | sudo sh -s -- --hub '"+a.hub.Origin+"' --enroll "+issue.Code)
+	if issue.Server == nil || !strings.HasPrefix(issue.Code, "wte_") || issue.InstallCmd != "" && !command {
 		a.t.Fatal("invalid server creation fields")
 	}
 	a.requireHash(issue.Server.ID, issue.Code, false)

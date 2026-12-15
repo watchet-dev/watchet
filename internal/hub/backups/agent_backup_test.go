@@ -24,7 +24,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/agent/docker"
 	"github.com/watchet-dev/watchet/internal/agent/module"
 	"github.com/watchet-dev/watchet/internal/clock"
-	"github.com/watchet-dev/watchet/internal/hub/agentdist"
+	"github.com/watchet-dev/watchet/internal/installer"
 	"github.com/watchet-dev/watchet/internal/proto"
 )
 
@@ -88,7 +88,7 @@ func TestS5_DMP_4_S5_DMP_6_RealResticBackupThroughHub(t *testing.T) {
 	}
 	binary := os.Getenv("WATCHET_TEST_RESTIC")
 	if binary == "" {
-		binary = filepath.Join("..", "..", "..", ".cache", "restic", agentdist.ResticVersion, "restic")
+		binary = filepath.Join("..", "..", "..", ".cache", "restic", installer.ResticVersion, "restic")
 	}
 	binary, err = filepath.Abs(binary)
 	if err != nil {

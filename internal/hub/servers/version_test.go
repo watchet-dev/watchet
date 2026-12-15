@@ -23,23 +23,23 @@ func TestS1_SRV_11_Outdated(t *testing.T) {
 
 func TestS1_SRV_12_UpdateAvailable(t *testing.T) {
 	for _, c := range []struct {
-		agent, hub string
-		want       bool
+		agent, release string
+		want           bool
 	}{
 		{"0.1.0", "0.2.0", true},
 		{"0.1.9", "0.1.10", true},
-		{"0.1.0", "0.1.0-3-gabc1234", true},
-		{"0.1.0-1-gdef5678", "0.1.0-3-gabc1234", true},
-		{"0.1.0-3-gabc1234", "0.1.0-3-gabc1234", false},
+		{"0.0.9-3-gabc1234", "0.1.0", true},
+		{"0.1.0", "0.1.0", false},
+		{"0.1.0-3-gabc1234", "0.1.0", false},
 		{"0.2.0", "0.1.0", false},
 		{"main", "0.1.0", true},
 		{"dev", "0.1.0", true},
 		{"", "0.1.0", false},
-		{"0.1.0", "dev", false},
-		{"main", "main", false},
+		{"0.1.0", "", false},
+		{"main", "", false},
 	} {
-		if got := updateAvailable(c.agent, c.hub); got != c.want {
-			t.Errorf("%q < %q: %v", c.agent, c.hub, got)
+		if got := updateAvailable(c.agent, c.release); got != c.want {
+			t.Errorf("%q < %q: %v", c.agent, c.release, got)
 		}
 	}
 	item := Server{AgentVersion: "main"}

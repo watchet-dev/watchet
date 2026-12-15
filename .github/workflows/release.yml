@@ -1,0 +1,90 @@
+# Publish a pushed version tag (docs/spec/impl/stage-8): the agents, their install script and SHA256SUMS as the
+# GitHub release, then the hub image. A rerun keeps everything already published (S8-REL-4). The release checklist
+# is in CONTRIBUTING.md.
+name: release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    if: github.repository == 'watchet-dev/watchet'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      date: ${{ steps.version.outputs.date }}
+      latest: ${{ steps.version.outputs.latest }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.5'
+      # The filter above also takes leading zeros; S8-REL-1 does not. The build date is the commit's, so a rerun
+      # builds the same bytes. :latest and the release's "Latest" mark go only to the highest version.
+      - id: version
+        run: |
+          stable='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+          printf '%s\n' "$GITHUB_REF_NAME" | grep -Eq "$stable" || { echo "not a release tag: $GITHUB_REF_NAME"; exit 1; }
+          highest=$(git tag --list 'v*' --sort=-v:refname | grep -E "$stable" | head -n 1)
+          {
+            echo "version=${GITHUB_REF_NAME#v}"
+            echo "date=$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y-%m-%dT%H:%M:%SZ)"
+            if [ "$highest" = "$GITHUB_REF_NAME" ]; then echo latest=true; else echo latest=false; fi
+          } >> "$GITHUB_OUTPUT"
+      - run: go run ./tools/release notes "${{ steps.version.outputs.version }}" > "$RUNNER_TEMP/notes.md"
+      - run: make agents VERSION="${{ steps.version.outputs.version }}" DATE="${{ steps.version.outputs.date }}"
+      # SHA256SUMS goes last, so it never names a file the release lacks.
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LATEST: ${{ steps.version.outputs.latest }}
+        run: |
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" \
+              --notes-file "$RUNNER_TEMP/notes.md" --latest="$LATEST"
+          fi
+          existing=$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name')
+          for name in install-agent.sh watchet-agent-amd64 watchet-agent-arm64 watchet-agent-armv7 SHA256SUMS; do
+            if printf '%s\n' "$existing" | grep -qx "$name"; then
+              echo "kept: $name"
+            else
+              gh release upload "$GITHUB_REF_NAME" "dist/release/$name"
+            fi
+          done
+
+  image:
+    needs: release
+    if: github.repository == 'watchet-dev/watchet'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - name: Build and push the hub image
+        env:
+          IMAGE: ghcr.io/watchet-dev/watchet-hub
+          VERSION: ${{ needs.release.outputs.version }}
+          DATE: ${{ needs.release.outputs.date }}
+          LATEST: ${{ needs.release.outputs.latest }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          printf '%s\n' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          if docker buildx imagetools inspect "$IMAGE:$VERSION" >/dev/null 2>&1; then
+            echo "kept: $IMAGE:$VERSION"
+            exit 0
+          fi
+          docker buildx create --use
+          set -- --tag "$IMAGE:$VERSION"
+          if [ "$LATEST" = true ]; then set -- "$@" --tag "$IMAGE:latest"; fi
+          docker buildx build --platform linux/amd64,linux/arm64 --file deploy/Dockerfile --push \
+            --build-arg VERSION="$VERSION" --build-arg COMMIT="$(git rev-parse --short HEAD)" --build-arg DATE="$DATE" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" "$@" .

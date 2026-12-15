@@ -260,9 +260,7 @@ var matrix = []matrixRow{
 	{"DELETE /api/watchet/restic/{server}/{type}/{name}", resticRow, ""},
 	{"POST /api/watchet/agent/enroll", [6]int{403, 403, 403, 403, 403, 403}, ""},
 	{"GET /api/watchet/agent/ws", [6]int{401, 401, 401, 401, 401, -1}, ""},
-	{"GET /install-agent.sh", [6]int{404, 404, 404, 404, 404, 404}, ""},
 	{"GET /api/watchet/self/metrics", [6]int{401, 401, 401, 401, 401, 200}, ""},
-	{"GET /dl/agent/{arch}", [6]int{404, 404, 404, 404, 404, 404}, ""},
 	{"GET /{path...}", publicRow, ""},
 	{"GET /api/watchet/w/{ws}/t-member", [6]int{401, 404, 200, 200, 403, 401}, ""},
 	{"POST /api/watchet/w/{ws}/t-dev", [6]int{401, 404, 403, 200, 403, 401}, ""},
@@ -358,7 +356,7 @@ func newMatrixFixture(t *testing.T, pattern string) matrixFixture {
 
 func serverMatrixRoute(pattern string) bool {
 	return strings.Contains(pattern, "/servers") || strings.Contains(pattern, "/api/watchet/agent/") ||
-		strings.Contains(pattern, "/api/{pid}/") || pattern == "GET /install-agent.sh" ||
+		strings.Contains(pattern, "/api/{pid}/") ||
 		strings.Contains(pattern, "/backups/") || strings.Contains(pattern, "/restic/")
 }
 

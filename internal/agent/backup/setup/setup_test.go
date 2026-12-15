@@ -19,6 +19,7 @@ import (
 
 	"github.com/watchet-dev/watchet/internal/agent/backup"
 	"github.com/watchet-dev/watchet/internal/agent/docker"
+	"github.com/watchet-dev/watchet/internal/agent/release"
 )
 
 func TestS5_SET_2_DiscoveryAndDotenv(t *testing.T) {
@@ -528,7 +529,7 @@ func TestSetupStopsBeforeQuestionsWhenResticIsMissing(t *testing.T) {
 		},
 	}
 	code := Run(t.Context(), []string{"setup", "--yes"}, strings.NewReader(""), options)
-	want := "curl -fsSL '" + server.URL + "/install-agent.sh' | sudo sh -s -- --backup"
+	want := "Rerun the agent installer with --backup."
 	if code != 1 || commands != 0 || len(docker.writes) != 0 || !strings.Contains(out.String(), want) {
 		t.Fatalf("exit %d, %d commands, %d SQL writes, output:\n%s", code, commands, len(docker.writes), out.String())
 	}
@@ -697,5 +698,20 @@ func TestS5_SET_4_ManualMySQLSQLSetsThePassword(t *testing.T) {
 	plan := o.planMySQL(t.Context(), databaseServer{Kind: "mysql", Container: "db", Env: map[string]string{}}, false, flags{})
 	if !plan.Manual || !strings.Contains(plan.SQL, "ALTER USER 'watchet_backup'@'localhost' IDENTIFIED BY '<password>';") {
 		t.Fatalf("manual SQL leaves an existing user's password unchanged:\n%s", plan.SQL)
+	}
+}
+
+func TestS8_BAK_1_ResticMissingNamesTheAgentRelease(t *testing.T) {
+	got := resticMissing("/usr/local/lib/watchet-agent/restic", "1.2.3")
+	want := "restic is not installed at /usr/local/lib/watchet-agent/restic. Rerun the agent installer with --backup:\n" +
+		"  curl -fsSL '" + release.Repository + "/releases/download/v1.2.3/install-agent.sh' | sudo sh -s -- --backup"
+	if got != want {
+		t.Errorf("release agent:\n%s\nwant\n%s", got, want)
+	}
+	for _, version := range []string{"dev", "1.2.3-4-gabc1234"} {
+		got := resticMissing("/r", version)
+		if got != "restic is not installed at /r. Rerun the agent installer with --backup." {
+			t.Errorf("agent %s: %q", version, got)
+		}
 	}
 }

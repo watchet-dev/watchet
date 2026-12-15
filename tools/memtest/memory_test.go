@@ -3,12 +3,8 @@
 package memtest
 
 import (
-	"context"
-	"crypto/sha256"
 	"errors"
 	"fmt"
-	"io"
-	"net"
 	"net/http"
 	"os"
 	"runtime"
@@ -141,57 +137,6 @@ func TestS0_1_Signin(t *testing.T) {
 	t.Logf("%s sign-in peak RSS %d bytes", runtime.GOARCH, peak)
 	if peak > 100*mb {
 		t.Fatalf("sign-in RSS %d exceeds %d", peak, 100*mb)
-	}
-	h.Stop()
-}
-
-func TestS0_2_Download(t *testing.T) {
-	t.Parallel()
-	h, idle := idleHub(t, "watchet-agents")
-	transport := &http.Transport{
-		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
-			d := &net.Dialer{}
-			conn, err := d.DialContext(ctx, network, address)
-			if err != nil {
-				return nil, err
-			}
-			// Keep socket backpressure without making the larger agent hit
-			// the request deadline on the Pi's loopback interface.
-			if err := conn.(*net.TCPConn).SetReadBuffer(64 << 10); err != nil {
-				_ = conn.Close()
-				return nil, err
-			}
-			return conn, nil
-		},
-	}
-	t.Cleanup(transport.CloseIdleConnections)
-	client := &http.Client{Transport: transport, Timeout: 30 * time.Second}
-	peak := peakDuring(t, h.PID(), func() error {
-		req, err := http.NewRequestWithContext(t.Context(), "GET", h.Origin+"/dl/agent/arm64", nil)
-		if err != nil {
-			return err
-		}
-		resp, err := client.Do(req)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = resp.Body.Close() }()
-		if resp.StatusCode != 200 {
-			return fmt.Errorf("download returned %d", resp.StatusCode)
-		}
-		hash := sha256.New()
-		n, err := io.Copy(hash, resp.Body)
-		if err != nil {
-			return err
-		}
-		if n != resp.ContentLength || fmt.Sprintf("%x", hash.Sum(nil)) != resp.Header.Get("X-Checksum-SHA256") {
-			return errors.New("download length or checksum mismatch")
-		}
-		return nil
-	})
-	t.Logf("%s download idle RSS %d bytes, peak RSS %d bytes", runtime.GOARCH, idle, peak)
-	if peak > idle+10*mb {
-		t.Fatalf("download RSS increase %d exceeds %d", peak-idle, 10*mb)
 	}
 	h.Stop()
 }
