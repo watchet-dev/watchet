@@ -68,7 +68,7 @@ func TestS3_MNT_2_PruneKeepsRecoverableMinutes(t *testing.T) {
 
 func TestS3_MNT_3_S3_MNT_4_ServerAndWorkspacePurge(t *testing.T) {
 	d, s, _, c := fixtureIngest(t, false)
-	sv := servers.New(d, c, s.alerts, nil, func() string { return "" })
+	sv := servers.New(d, c, s.alerts, nil, func() string { return "" }, "")
 	if err := sv.RegisterPurge("metrics", s.purgeServer); err != nil {
 		t.Fatal(err)
 	}

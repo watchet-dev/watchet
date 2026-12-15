@@ -1,4 +1,4 @@
-// Servers area (stage-1 B.8, stage-3 §7).
+// Servers area.
 export default {
 	'servers.title': 'Серверы',
 	'servers.subtitle.one': '{n} сервер с агентом',
@@ -106,6 +106,8 @@ export default {
 		'Скопируйте её сейчас. Больше она не появится и сработает один раз, до {time}.',
 	'servers.install.waiting': 'Ждём агента…',
 	'servers.install.connected': 'Подключён',
+	'servers.install.unavailable':
+		'У этой сборки хаба нет версии релиза, поэтому она не может устанавливать агентов.',
 	'servers.install.pending':
 		'Команда установки выдана и действует до {time}. Потеряли её? Создайте новую.',
 	'servers.install.expired': 'Команда установки истекла или уже использована. Создайте новую.',

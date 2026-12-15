@@ -1,7 +1,7 @@
 <script lang="ts">
-	// Admin → Workspaces (stage-0 spec, UI; S6): list, create, rename, suspend/resume, delete/restore,
+	// Admin → Workspaces: list, create, rename, suspend/resume, delete/restore,
 	// new-workspace invites, ownership transfer, the emergency ownership invite, and the limits and
-	// private-targets switch (stage-1 A.11).
+	// private-targets switch.
 	import Building from '@lucide/svelte/icons/building-2';
 	import Plus from '@lucide/svelte/icons/plus';
 	import Send from '@lucide/svelte/icons/send';

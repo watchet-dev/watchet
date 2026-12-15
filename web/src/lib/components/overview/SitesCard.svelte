@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Overview tile of Sites and SSL (docs/spec/stage-2-sites.md, UI "Dashboard tiles"): the worst
+	// Overview tile of Sites and SSL: the worst
 	// sites with their 24 h uptime and latency sparkline, "+N more", and one SSL line linking to /ssl.
 	import Globe from '@lucide/svelte/icons/globe';
 	import { ws } from '#lib/api/http.js';

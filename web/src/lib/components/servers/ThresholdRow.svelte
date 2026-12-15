@@ -1,6 +1,6 @@
 <script lang="ts">
 	// One alert kind for one server: saved as an `alert_rules` override (target_type server); Reset
-	// deletes the override so the workspace rule applies again (stage-3 §5, §7).
+	// deletes the override so the workspace rule applies again.
 	import { api, ws } from '#lib/api/http.js';
 	import type { AlertRule, ServerAlertKind } from '#lib/api/types/servers.js';
 	import { t } from '#lib/i18n/index.svelte.js';

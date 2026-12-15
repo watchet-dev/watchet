@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Never-connected server (stage-1 B.2 "Lost enroll response"): the code is shown only once, so
+	// Never-connected server: the code is shown only once, so
 	// the card offers "New install command", which is rotate-token.
 	import KeyRound from '@lucide/svelte/icons/key-round';
 	import type { Server } from '#lib/api/types/servers.js';

@@ -10,9 +10,9 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/watchet-dev/watchet/internal/agent/release"
 	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/access"
-	"github.com/watchet-dev/watchet/internal/hub/agentdist"
 	"github.com/watchet-dev/watchet/internal/hub/alerting"
 	"github.com/watchet-dev/watchet/internal/hub/auth"
 	"github.com/watchet-dev/watchet/internal/hub/db"
@@ -20,8 +20,8 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/maintenance"
 	"github.com/watchet-dev/watchet/internal/hub/quota"
 	"github.com/watchet-dev/watchet/internal/hub/settings"
+	"github.com/watchet-dev/watchet/internal/installer"
 	"github.com/watchet-dev/watchet/internal/redact"
-	"github.com/watchet-dev/watchet/internal/version"
 )
 
 const enrollmentTTL = 30 * time.Minute
@@ -44,6 +44,8 @@ type Service struct {
 	alerts     *alerting.Engine
 	quota      *quota.Service
 	machineURL func() string
+	// release is the agent release this hub installs and offers (S8-HUB-2), "" for a build without one.
+	release    string
 	revoker    Revoker
 	pushConfig func(context.Context, string) error
 	fields     []FieldSet
@@ -62,8 +64,8 @@ type purgeHook struct {
 //nolint:contextcheck // Tx.Context inherits the request and rejects nested writer calls from hooks.
 func transactionContext(_ context.Context, tx *db.Tx) context.Context { return tx.Context() }
 
-func New(d *db.DB, c clock.Clock, alerts *alerting.Engine, q *quota.Service, machineURL func() string) *Service {
-	return &Service{db: d, clock: c, alerts: alerts, quota: q, machineURL: machineURL, writable: make(map[string]func(string, json.RawMessage) (any, error))}
+func New(d *db.DB, c clock.Clock, alerts *alerting.Engine, q *quota.Service, machineURL func() string, agentRelease string) *Service {
+	return &Service{db: d, clock: c, alerts: alerts, quota: q, machineURL: machineURL, release: agentRelease, writable: make(map[string]func(string, json.RawMessage) (any, error))}
 }
 
 func (s *Service) Register(m *maintenance.Service) error {
@@ -107,29 +109,28 @@ var ErrEnrollInvalid = &httpx.Error{Status: http.StatusForbidden, Code: "enroll_
 
 func (s *Service) issue(now time.Time) (Enrollment, [32]byte, error) {
 	origin := s.machineURL()
-	if !agentdist.ValidInstallOrigin(origin) {
+	if !installer.ValidOrigin(origin) {
 		return Enrollment{}, [32]byte{}, errors.New("invalid machine URL for agent installer")
 	}
 	code, hash := auth.NewToken("wte_")
+	install := s.updateCmd()
+	if install != "" {
+		install += " -s -- --hub '" + origin + "' --enroll " + code
+	}
 	return Enrollment{
 		Code:       code,
-		InstallCmd: installCmd(origin) + " -s -- --enroll " + code,
+		InstallCmd: install,
 		ExpiresMS:  now.Add(enrollmentTTL).UnixMilli(),
 	}, hash, nil
 }
 
-func installCmd(origin string) string {
-	return "curl -fsSL '" + origin + "/install-agent.sh' | sudo sh"
-}
-
-// updateCmd reinstalls the hub's agent build over the current one; the installer keeps the enrollment and the
-// earlier --docker and --backup setup (S1-SRV-12).
+// updateCmd runs the install script of the hub's agent release (S8-HUB-3); over an installed agent it keeps the
+// enrollment and the earlier --docker and --backup setup (S1-SRV-12). A build without a release has none.
 func (s *Service) updateCmd() string {
-	origin := s.machineURL()
-	if !agentdist.ValidInstallOrigin(origin) {
+	if s.release == "" {
 		return ""
 	}
-	return installCmd(origin)
+	return "curl -fsSL '" + release.Repository + "/releases/download/v" + s.release + "/install-agent.sh' | sudo sh"
 }
 
 // Create stores a server and its one-time enrollment code in the caller's transaction.
@@ -331,7 +332,7 @@ func (s *Service) Get(ctx context.Context, q db.Querier, ws, id string) (Server,
 	if err != nil {
 		return Server{}, err
 	}
-	setServerStatus(&item, cfg.AgentMinVersion, version.Version, s.updateCmd(), s.clock.Now().UnixMilli())
+	setServerStatus(&item, cfg.AgentMinVersion, s.release, s.updateCmd(), s.clock.Now().UnixMilli())
 	s.applyDerived(&item)
 	return item, nil
 }
@@ -349,15 +350,15 @@ func (s *Service) List(ctx context.Context, ws, search, name, id string, limit i
 	}
 	now, cmd := s.clock.Now().UnixMilli(), s.updateCmd()
 	for i := range items {
-		setServerStatus(&items[i], cfg.AgentMinVersion, version.Version, cmd, now)
+		setServerStatus(&items[i], cfg.AgentMinVersion, s.release, cmd, now)
 		s.applyDerived(&items[i])
 	}
 	return items, nil
 }
 
-func setServerStatus(item *Server, minimum, hubVersion, updateCmd string, now int64) {
+func setServerStatus(item *Server, minimum, agentRelease, updateCmd string, now int64) {
 	item.Outdated = outdated(item.AgentVersion, minimum)
-	item.UpdateAvailable = updateAvailable(item.AgentVersion, hubVersion)
+	item.UpdateAvailable = updateAvailable(item.AgentVersion, agentRelease)
 	if item.UpdateAvailable {
 		item.UpdateCmd = updateCmd
 	}

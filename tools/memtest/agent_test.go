@@ -3,10 +3,8 @@
 package memtest
 
 import (
-	"compress/gzip"
 	"context"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"os/exec"
@@ -62,7 +60,7 @@ func connected(t *testing.T, h *hubtest.Hub, c *http.Client, route string, count
 
 func TestS1_3_AgentsProfile(t *testing.T) {
 	t.Parallel()
-	h := hubtest.New(t, "watchet-agents")
+	h := hubtest.New(t, "watchet")
 	h.StartReady(3 * time.Second)
 	h.CreateAdmin(h.Client())
 	h.Stop()
@@ -117,33 +115,24 @@ func releaseAgent(t *testing.T) string {
 	if arch == "arm" {
 		arch = "armv7"
 	}
-	file, err := os.Open(filepath.Join("../../internal/hub/agentdist/bin", arch+".gz"))
+	path, err := filepath.Abs(filepath.Join("../../dist/release", "watchet-agent-"+arch))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer file.Close()
-	reader, err := gzip.NewReader(file)
+	info, err := os.Stat(path)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("release agent (make agents): %v", err)
 	}
-	defer reader.Close()
-	path := filepath.Join(t.TempDir(), "watchet-agent")
-	binary, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o700)
-	if err != nil {
-		t.Fatal(err)
+	if info.Size() > 15*mb {
+		t.Fatalf("agent artifact size %d exceeds %d", info.Size(), 15*mb)
 	}
-	n, copyErr := io.Copy(binary, io.LimitReader(reader, 15*mb+1))
-	closeErr := binary.Close()
-	if copyErr != nil || closeErr != nil || n > 15*mb {
-		t.Fatalf("agent artifact size %d, copy: %v, close: %v", n, copyErr, closeErr)
-	}
-	t.Logf("%s stripped agent binary: %d bytes", arch, n)
+	t.Logf("%s stripped agent binary: %d bytes", arch, info.Size())
 	return path
 }
 
 func TestS1_4_AgentProfile(t *testing.T) {
 	t.Parallel()
-	h := hubtest.New(t, "watchet-agents")
+	h := hubtest.New(t, "watchet")
 	h.StartReady(3 * time.Second)
 	c := h.Client()
 	h.CreateAdmin(c)

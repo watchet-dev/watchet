@@ -43,23 +43,45 @@ func TestS0_ARCH_10_AgentDependencies(t *testing.T) {
 	}
 }
 
+// mitFolders are the folders licensed under MIT; everything else in the module is AGPL-3.0.
+var mitFolders = []string{"cmd/agent", "internal/agent", "internal/proto", "internal/clock", "internal/redact", "internal/version"}
+
+func TestS0_ARCH_12_AgentStaysMIT(t *testing.T) {
+	t.Parallel()
+	cmd := exec.CommandContext(t.Context(), "go", "list", "-deps", "-f", "{{if .Module}}{{if .Module.Main}}{{.ImportPath}} {{.Module.Path}}{{end}}{{end}}", "./cmd/agent")
+	cmd.Dir = root
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("go list: %v\n%s", err, out)
+	}
+	for line := range strings.Lines(string(out)) {
+		pkg, module, _ := strings.Cut(strings.TrimSpace(line), " ")
+		rel := strings.TrimPrefix(strings.TrimPrefix(pkg, module), "/")
+		if !slices.ContainsFunc(mitFolders, func(dir string) bool { return rel == dir || strings.HasPrefix(rel, dir+"/") }) {
+			t.Errorf("cmd/agent links %s, which is outside the MIT folders", rel)
+		}
+	}
+}
+
+// workflowWrites lists the workflows and the token permissions their jobs may hold (S0-CI-2).
+var workflowWrites = map[string][]string{"ci.yml": nil, "release.yml": {"contents", "packages"}}
+
 func TestS0_CI_2_Workflows(t *testing.T) {
 	t.Parallel()
 	files, err := filepath.Glob(root + "/.github/workflows/*.y*ml")
-	if err != nil || !slices.Contains(files, root+"/.github/workflows/ci.yml") {
-		t.Fatalf("workflow files = %v, error = %v; ci.yml is missing", files, err)
+	var names []string
+	for _, file := range files {
+		names = append(names, filepath.Base(file))
+	}
+	if err != nil || !slices.Equal(names, []string{"ci.yml", "release.yml"}) {
+		t.Fatalf("workflow files = %v, error = %v; want ci.yml and release.yml", names, err)
 	}
 	for _, file := range files {
-		name := filepath.Base(file)
-		if name != "ci.yml" && name != "deploy.yml" {
-			t.Errorf("%s: only ci.yml and deploy.yml are allowed", file)
-			continue
-		}
 		data, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, problem := range inspectWorkflow(string(data), name == "deploy.yml") {
+		for _, problem := range inspectWorkflow(string(data), workflowWrites[filepath.Base(file)]) {
 			t.Errorf("%s:%s", file, problem)
 		}
 	}
@@ -86,5 +108,40 @@ func TestS0_CI_3_CoverageGate(t *testing.T) {
 	cmd.Dir = root
 	if out, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(out), "80.00") {
 		t.Fatalf("coverage gate: %v\n%s", err, out)
+	}
+}
+
+func TestS0_CI_2_WorkflowRules(t *testing.T) {
+	t.Parallel()
+	const head = "on:\n  push:\n\npermissions:\n  contents: read\n\njobs:\n  release:\n"
+	for _, tc := range []struct {
+		name   string
+		body   string
+		writes []string
+		want   []string
+	}{
+		{"job writes it may hold", head + "    permissions:\n      contents: write\n      packages: write\n", []string{"contents", "packages"}, nil},
+		{"a write it may not hold", head + "    permissions:\n      packages: write\n", nil, []string{"10: unexpected packages write permission"}},
+		{"a default write", "on:\n  push:\n\npermissions:\n  contents: write\n", []string{"contents"}, []string{"5: unexpected contents write permission", "1: missing default contents: read permission"}},
+		{"an action by tag", head + "    steps:\n      - uses: actions/checkout@v4\n", nil, []string{"10: action must be pinned: actions/checkout@v4"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := inspectWorkflow(tc.body, tc.writes); !slices.Equal(got, tc.want) {
+				t.Fatalf("problems = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestS8_REL_1_ReleaseOnlyOnVersionTags(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile(root + "/.github/workflows/release.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"push:", "tags: ['v[0-9]+.[0-9]+.[0-9]+']"}
+	if got := workflowTriggers(string(data)); !slices.Equal(got, want) {
+		t.Fatalf("release.yml triggers = %q, want only %q", got, want)
 	}
 }

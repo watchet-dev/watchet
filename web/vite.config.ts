@@ -8,9 +8,12 @@ import { defineConfig } from 'vitest/config';
 // know (S0-HTTP-11), so the proxy sends the hub's public host. Over plain http on a LAN or Tailscale
 // address the browser sends no Sec-Fetch-Site, so the hub's cross-origin check compares Origin with
 // Host and answers 403; the proxy rewrites Origin to the hub's host as well. Defaults fit a dev hub
-// on this machine.
+// on this machine; set WATCHET_DEV_HUB_HOST to the hub's public host when it is reached by a name.
 const hub = process.env.WATCHET_DEV_HUB ?? 'http://127.0.0.1:9091';
 const hubHost = process.env.WATCHET_DEV_HUB_HOST ?? 'localhost:9091';
+// The dev server is opened by the same machine name as the hub; IPs and localhost pass Vite's host
+// check by themselves.
+const hubHostname = new URL(`http://${hubHost}`).hostname;
 const toHub: ProxyOptions = {
 	target: hub,
 	headers: { host: hubHost },
@@ -40,8 +43,7 @@ export default defineConfig({
 	},
 	server: {
 		host: true,
-		// The dev hub's host name; IPs and localhost pass Vite's host check by themselves.
-		allowedHosts: ['localhost'],
+		allowedHosts: [hubHostname],
 		proxy: {
 			'/api': toHub,
 			'/dl': toHub

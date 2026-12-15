@@ -202,10 +202,11 @@ var numericVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
 // "-N-g<hash>" for N commits after it.
 var describeVersion = regexp.MustCompile(`^([0-9]{1,9})\.([0-9]{1,9})\.([0-9]{1,9})(?:-([0-9]{1,9})-g[0-9a-f]+)?$`)
 
-// updateAvailable reports whether an agent runs an older build than the hub (S1-SRV-12). A hub without a release
-// version offers no update; an agent version that does not parse (dev, main) predates releases, so it is older.
-func updateAvailable(agent, hub string) bool {
-	h := describeVersion.FindStringSubmatch(hub)
+// updateAvailable reports whether an agent runs a build older than the hub's agent release (S1-SRV-12). A hub
+// without one offers no update; an agent version that does not parse (dev, main) predates releases, so it is older.
+// Commits after the release's tag do not make an agent older.
+func updateAvailable(agent, agentRelease string) bool {
+	h := describeVersion.FindStringSubmatch(agentRelease)
 	if h == nil || agent == "" {
 		return false
 	}
@@ -213,7 +214,7 @@ func updateAvailable(agent, hub string) bool {
 	if a == nil {
 		return true
 	}
-	for i := 1; i < len(a); i++ {
+	for i := 1; i <= 3; i++ {
 		x, _ := strconv.Atoi(a[i])
 		y, _ := strconv.Atoi(h[i])
 		if x != y {

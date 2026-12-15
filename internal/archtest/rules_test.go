@@ -427,23 +427,14 @@ func loggingAllowed(file string) bool {
 
 var (
 	pinnedAction = regexp.MustCompile(`^[^@\s]+@[0-9a-fA-F]{40}$`)
-	// Reusable workflows that deploy.yml may reference by tag.
-	ownWorkflow = regexp.MustCompile(`^watchet-dev/[^@\s]+@[\w.-]+$`)
-	writePerm   = regexp.MustCompile(`(?:^|[{, ])([a-z-]+):\s*write(?:$|[}, ])`)
+	writePerm    = regexp.MustCompile(`(?:^|[{, ])([a-z-]+):\s*write(?:$|[}, ])`)
 )
 
-// inspectWorkflow reports S0-CI-2 problems. deploy relaxes the rule for deploy.yml (owner, 2026-12-12): it may
-// only be started by hand, may reference reusable workflows by tag and may grant packages: write.
-func inspectWorkflow(body string, deploy bool) []string {
+// inspectWorkflow reports S0-CI-2 problems. writes are the permissions a job (never the default) may set to write.
+func inspectWorkflow(body string, writes []string) []string {
 	var problems []string
 	defaultRead := false
 	permissionIndent := -1
-	inOn := false
-	manualOnly := func(n int, ok bool) {
-		if deploy && !ok {
-			problems = append(problems, fmt.Sprintf("%d: deploy.yml may only be started by hand (workflow_dispatch)", n))
-		}
-	}
 	for i, raw := range strings.Split(body, "\n") {
 		line := strings.TrimSpace(strings.SplitN(raw, "#", 2)[0])
 		if line == "" {
@@ -454,20 +445,9 @@ func inspectWorkflow(body string, deploy bool) []string {
 			line = strings.TrimSpace(strings.TrimPrefix(line, "- "))
 			indent += 2
 		}
-		if indent == 0 {
-			inOn = false
-			if trigger, isOn := strings.CutPrefix(line, "on:"); isOn {
-				trigger = strings.TrimSpace(trigger)
-				inOn = trigger == ""
-				manualOnly(i+1, inOn || trigger == "workflow_dispatch" || trigger == "[workflow_dispatch]")
-			}
-		} else if inOn && indent == 2 {
-			manualOnly(i+1, strings.TrimSuffix(line, ":") == "workflow_dispatch")
-		}
 		if strings.HasPrefix(line, "uses:") {
 			action := strings.Trim(strings.TrimSpace(strings.TrimPrefix(line, "uses:")), "'\"")
-			own := deploy && ownWorkflow.MatchString(action)
-			if !strings.HasPrefix(action, "./") && !own && !pinnedAction.MatchString(action) {
+			if !strings.HasPrefix(action, "./") && !pinnedAction.MatchString(action) {
 				problems = append(problems, fmt.Sprintf("%d: action must be pinned: %s", i+1, action))
 			}
 		}
@@ -487,7 +467,7 @@ func inspectWorkflow(body string, deploy bool) []string {
 			problems = append(problems, fmt.Sprintf("%d: write-all token permissions", i+1))
 		}
 		for _, match := range writePerm.FindAllStringSubmatch(line, -1) {
-			if deploy && match[1] == "packages" {
+			if permissionIndent > 0 && slices.Contains(writes, match[1]) {
 				continue
 			}
 			problems = append(problems, fmt.Sprintf("%d: unexpected %s write permission", i+1, match[1]))
@@ -580,7 +560,7 @@ func backupImportAllowed(file, imported string) bool {
 	pkg, ok := strings.CutPrefix(imported, prefix)
 	switch {
 	case within(file, "internal/agent/backup/setup"):
-		return ok && slices.Contains([]string{"agent/backup", "agent/config", "agent/docker"}, pkg)
+		return ok && slices.Contains([]string{"agent/backup", "agent/config", "agent/docker", "agent/release"}, pkg)
 	case within(file, "internal/agent/backup"):
 		return ok && slices.Contains([]string{"clock", "proto", "redact", "version", "agent/cmd", "agent/module", "agent/docker"}, pkg)
 	case path.Dir(file) == "internal/hub/backups":
@@ -591,4 +571,24 @@ func backupImportAllowed(file, imported string) bool {
 		}
 	}
 	return true
+}
+
+// workflowTriggers returns the trimmed lines of a workflow's `on:` block, comments dropped.
+func workflowTriggers(body string) []string {
+	var lines []string
+	inOn := false
+	for raw := range strings.Lines(body) {
+		line := strings.TrimSpace(strings.SplitN(raw, "#", 2)[0])
+		if line == "" {
+			continue
+		}
+		if !strings.HasPrefix(raw, " ") {
+			inOn = line == "on:"
+			continue
+		}
+		if inOn {
+			lines = append(lines, line)
+		}
+	}
+	return lines
 }

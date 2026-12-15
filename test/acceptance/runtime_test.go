@@ -7,8 +7,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
-	"debug/elf"
 	"errors"
 	"fmt"
 	"io"
@@ -233,45 +231,6 @@ func TestS0_A13_HealthAndHeartbeat(t *testing.T) {
 	case <-hits:
 		t.Fatal("unhealthy hub sent heartbeat")
 	case <-timer.C:
-	}
-	h.Stop()
-}
-
-func TestS0_A17_AgentDownloads(t *testing.T) {
-	h := hubtest.New(t, "watchet-agents")
-	h.StartReady(3 * time.Second)
-	c := h.Client()
-	h.CreateAdmin(c)
-	for _, spec := range []struct {
-		arch    string
-		machine elf.Machine
-		class   elf.Class
-	}{{"arm64", elf.EM_AARCH64, elf.ELFCLASS64}, {"armv7", elf.EM_ARM, elf.ELFCLASS32}, {"amd64", elf.EM_X86_64, elf.ELFCLASS64}} {
-		t.Run(spec.arch, func(t *testing.T) {
-			path := "/dl/agent/" + spec.arch
-			r := h.Do(c, "GET", path, nil).Want(t, 200, "")
-			want := fmt.Sprintf("%x", sha256.Sum256(r.Body))
-			if r.Header.Get("X-Checksum-SHA256") != want {
-				t.Fatal("download checksum mismatch")
-			}
-			f, err := elf.NewFile(bytes.NewReader(r.Body))
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer func() { _ = f.Close() }()
-			if f.Machine != spec.machine || f.Class != spec.class {
-				t.Fatal("wrong executable architecture")
-			}
-			head := h.Do(c, "HEAD", path, nil).Want(t, 200, "")
-			if len(head.Body) != 0 {
-				t.Fatal("HEAD returned bytes")
-			}
-			for _, key := range []string{"X-Checksum-SHA256", "Content-Length", "Content-Disposition", "Content-Type"} {
-				if head.Header.Get(key) != r.Header.Get(key) {
-					t.Errorf("HEAD and GET differ on %s", key)
-				}
-			}
-		})
 	}
 	h.Stop()
 }

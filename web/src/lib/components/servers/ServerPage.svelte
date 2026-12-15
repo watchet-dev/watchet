@@ -1,5 +1,5 @@
 <script lang="ts">
-	// /w/[slug]/servers/[id] (stage-1 B.8 + stage-3 §7): header, stat tiles, tabs with charts,
+	// /w/[slug]/servers/[id]: header, stat tiles, tabs with charts,
 	// containers, disks, incidents, thresholds and settings.
 	import { all, api, ApiError, ws } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';

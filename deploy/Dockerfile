@@ -15,14 +15,11 @@ ARG DATE=unknown
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
-COPY Makefile ./
 COPY cmd/ ./cmd/
 COPY internal/ ./internal/
-COPY tools/agents.sh ./tools/
 COPY web/embed.go ./web/
 COPY --from=web /web/build/ ./web/build/
-RUN make agents VERSION="$VERSION" COMMIT="$COMMIT" DATE="$DATE" && \
-    CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" go build -tags agents -trimpath -buildvcs=false \
+RUN CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" go build -trimpath -buildvcs=false \
     -ldflags "-s -w -X github.com/watchet-dev/watchet/internal/version.Version=$VERSION -X github.com/watchet-dev/watchet/internal/version.Commit=$COMMIT -X github.com/watchet-dev/watchet/internal/version.Date=$DATE" \
     -o /out/watchet ./cmd/hub
 

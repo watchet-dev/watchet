@@ -1,5 +1,5 @@
 <script lang="ts">
-	// History tab: notifications_log with filters channel / ok / event, 50 per page (Stage 1 A.11), and
+	// History tab: notifications_log with filters channel / ok / event, 50 per page, and
 	// the incident filter an incident page links with (`?incident=`).
 	import History from '@lucide/svelte/icons/history';
 	import { goto } from '$app/navigation';

@@ -34,3 +34,22 @@ func TestS7_UPD_1_BuildAfterTag(t *testing.T) {
 		}
 	}
 }
+
+func TestS8_HUB_2_AgentReleaseOfABuild(t *testing.T) {
+	for version, want := range map[string]string{
+		"0.1.0":             "0.1.0",
+		"v0.1.0":            "0.1.0",
+		"0.1.0-3-gabc1234":  "0.1.0",
+		"v1.20.3-12-gabcde": "1.20.3",
+		"dev":               "",
+		"main":              "",
+		"":                  "",
+		"0.1.0-rc1":         "",
+		"0.1.0-3-gxyz":      "",
+		"01.0.0":            "",
+	} {
+		if got := Base(version); got != want {
+			t.Errorf("Base(%q) = %q, want %q", version, got, want)
+		}
+	}
+}

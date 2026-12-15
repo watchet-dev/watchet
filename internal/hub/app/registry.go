@@ -9,12 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/watchet-dev/watchet/internal/agent/release"
-	"github.com/watchet-dev/watchet/internal/version"
-
 	"github.com/watchet-dev/watchet/internal/hub/access"
 	"github.com/watchet-dev/watchet/internal/hub/account"
-	"github.com/watchet-dev/watchet/internal/hub/agentdist"
 	alertingapi "github.com/watchet-dev/watchet/internal/hub/alerting/api"
 	"github.com/watchet-dev/watchet/internal/hub/auth"
 	"github.com/watchet-dev/watchet/internal/hub/backups"
@@ -52,17 +48,8 @@ type serversModule struct{ service *servers.Service }
 
 func (*serversModule) Name() string { return "servers" }
 
-// Enable only after the public repository publishes agents before each tagged hub deploy.
-const remoteUpdates = false
-
 func (m *serversModule) Register(a *App, r *httpx.Router) error {
-	target := a.Config.TestAgentRelease
-	if remoteUpdates {
-		target = version.Version
-	}
-	if !release.Stable(target) {
-		target = ""
-	}
+	target := a.agentRelease()
 	m.service = a.Servers
 	if err := m.service.Register(a.Maintenance); err != nil {
 		return err
@@ -384,10 +371,6 @@ func (servingModule) Register(a *App, r *httpx.Router) error {
 	if err != nil {
 		return err
 	}
-	agentdist.Register(r, func() string {
-		_, machine := a.origins()
-		return machine
-	})
 	ui.Register(r, func() string {
 		public, _ := a.origins()
 		return public

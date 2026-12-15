@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Workspace overview (Stage 1 A.11 dashboard frame + the tiles stages 2–5 register). Polled every 15 s;
+	// Workspace overview (the dashboard frame and the tiles of each area). Polled every 15 s;
 	// the channel list is read only for the channel names of the activity feed.
 	import { page } from '$app/state';
 	import { all, api, ws } from '#lib/api/http.js';

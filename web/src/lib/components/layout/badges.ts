@@ -1,7 +1,7 @@
-// Nav badges from the dashboard summary (stage-0 "Nav registry", badge = {count, tone}): Sites count
-// down sites plus expired and invalid certificates, since /ssl is a tab of Sites (stage-2 UI
-// registries); Servers count offline servers (stage-3 §7); Backups count failed and missed jobs
-// (stage-5 §8). A module that is absent or failed in the summary gets no badge.
+// Nav badges from the dashboard summary (badge = {count, tone}): Sites count
+// down sites plus expired and invalid certificates, since /ssl is a tab of Sites;
+// Servers count offline servers; Backups count failed and missed jobs.
+// A module that is absent or failed in the summary gets no badge.
 import type { Summary } from '#lib/api/types/overview.js';
 import type { Tone } from '#lib/components/common/styles.js';
 

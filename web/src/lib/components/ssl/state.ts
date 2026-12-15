@@ -1,4 +1,4 @@
-// Status colors of an SSL target (docs/spec/stage-2-sites.md, UI "/ssl").
+// Status colors of an SSL target.
 import type { SSLState, SSLTarget } from '#lib/api/types/ssl.js';
 import type { Tone } from '#lib/components/common/styles.js';
 

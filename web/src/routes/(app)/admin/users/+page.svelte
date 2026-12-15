@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Admin → Users (stage-0 spec, UI): list, disable/enable, grant/revoke admin. Hub admins are never
+	// Admin → Users: list, disable/enable, grant/revoke admin. Hub admins are never
 	// invited (D-13).
 	import { all, api } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';

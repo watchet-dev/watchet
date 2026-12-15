@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Workspace settings (stage-0 spec, UI): Members, Invites, Audit log.
+	// Workspace settings: Members, Invites, Audit log.
 	import { page } from '$app/state';
 	import type { WorkspaceRef } from '#lib/api/types/core.js';
 	import { t } from '#lib/i18n/index.svelte.js';

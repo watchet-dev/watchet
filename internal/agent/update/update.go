@@ -31,11 +31,8 @@ type Updater struct {
 	Client                    *http.Client
 }
 
-// releaseBase is compiled in so that a hub cannot redirect agent downloads.
-const releaseBase = "https://github.com/watchet-dev/watchet"
-
 func New(dir, current string) Updater {
-	return Updater{Dir: dir, Bin: Binary, Current: current, Origin: releaseBase, Client: &http.Client{
+	return Updater{Dir: dir, Bin: Binary, Current: current, Origin: release.Repository, Client: &http.Client{
 		Timeout: 2 * time.Minute,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if req.URL.Scheme != "https" || len(via) >= 10 {

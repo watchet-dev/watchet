@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Notifications (Stage 1 A.11): Channels | Rules | History. Observers read only, targets masked by the hub.
+	// Notifications: Channels | Rules | History. Observers read only, targets masked by the hub.
 	import PageHeader from '#lib/components/common/PageHeader.svelte';
 	import Tabs from '#lib/components/common/Tabs.svelte';
 	import { page } from '$app/state';

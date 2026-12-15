@@ -1,6 +1,6 @@
 <script lang="ts">
-	// Workspace block at the top of the sidebar (mockup L `.ws`). A menu only with more than one
-	// workspace (stage-0 spec, "Shell"); switching keeps nothing of the old workspace.
+	// Workspace block at the top of the sidebar. A menu only with more than one
+	// workspace; switching keeps nothing of the old workspace.
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { goto } from '$app/navigation';
 	import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';

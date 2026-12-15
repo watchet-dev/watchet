@@ -113,7 +113,7 @@ func TestS3_CFG_2_AgentSection(t *testing.T) {
 
 func TestS3_CFG_1_ServerViewFieldTypes(t *testing.T) {
 	d, s, _, c := fixtureIngest(t, false)
-	sv := servers.New(d, c, s.alerts, nil, func() string { return "" })
+	sv := servers.New(d, c, s.alerts, nil, func() string { return "" }, "")
 	if err := sv.RegisterFields(metricsFieldSet()); err != nil {
 		t.Fatal(err)
 	}

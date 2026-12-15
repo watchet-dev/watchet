@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Admin → Settings (stage-0 spec, UI; later stages add rows): URLs, data retention, thresholds,
+	// Admin → Settings: URLs, data retention, thresholds,
 	// network check and agents, hub backup. Each section saves on its own.
 	import { api } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';

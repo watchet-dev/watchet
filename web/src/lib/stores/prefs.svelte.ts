@@ -1,4 +1,4 @@
-// Per-browser preferences (stage-0 spec, "Theme": localStorage with try/catch). Dark only, so no
+// Per-browser preferences (localStorage with try/catch). Dark only, so no
 // theme here. Density is exposed as `<html data-density>` for pages that tighten their rows.
 export type Density = 'comfortable' | 'compact';
 

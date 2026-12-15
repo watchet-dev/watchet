@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Pager from '#lib/components/common/Pager.svelte';
 	import { formatStamp } from '#lib/utils/time.js';
-	// Containers from the last sample and the stored list (stage-3 §7); history is (later).
+	// Containers from the last sample and the stored list; history is (later).
 	import type { Container, DockerState } from '#lib/api/types/servers.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import StatusDot from '#lib/components/common/StatusDot.svelte';

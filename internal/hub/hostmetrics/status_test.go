@@ -93,7 +93,7 @@ func TestS3_ST_4_S3_ING_6_RotationClearsState(t *testing.T) {
 	d, s, session, c := fixtureIngest(t, false)
 	ctx := t.Context()
 	scope := serverScope{"one", "server"}
-	sv := servers.New(d, c, s.alerts, nil, func() string { return "https://hub.example" })
+	sv := servers.New(d, c, s.alerts, nil, func() string { return "https://hub.example" }, "")
 	if err := sv.RegisterTokenHook(s.rotateToken); err != nil {
 		t.Fatal(err)
 	}

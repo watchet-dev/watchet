@@ -1,4 +1,4 @@
-package agentdist
+package installer
 
 // ResticVersion is the pinned release used by the installer and backup tests.
 const ResticVersion = "0.20.0"

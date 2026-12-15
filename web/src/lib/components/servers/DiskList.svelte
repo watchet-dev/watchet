@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Disks: bar, used/total, growth per day from the 7-day slope (stage-3 §7), a sparkline of the
+	// Disks: bar, used/total, growth per day from the 7-day slope, a sparkline of the
 	// selected window.
 	import Pager from '#lib/components/common/Pager.svelte';
 	import { api, ws } from '#lib/api/http.js';

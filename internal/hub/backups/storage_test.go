@@ -16,11 +16,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/watchet-dev/watchet/internal/hub/agentdist"
 	"github.com/watchet-dev/watchet/internal/hub/app"
 	"github.com/watchet-dev/watchet/internal/hub/apptest"
 	"github.com/watchet-dev/watchet/internal/hub/backups"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
+	"github.com/watchet-dev/watchet/internal/installer"
 )
 
 type storageModule struct {
@@ -430,7 +430,7 @@ func fixtureResticPaths(t *testing.T, f storageFixture) (binary, cert string) {
 	t.Helper()
 	binary = os.Getenv("WATCHET_TEST_RESTIC")
 	if binary == "" {
-		binary = filepath.Join("..", "..", "..", ".cache", "restic", agentdist.ResticVersion, "restic")
+		binary = filepath.Join("..", "..", "..", ".cache", "restic", installer.ResticVersion, "restic")
 	}
 	binary, err := filepath.Abs(binary)
 	if err != nil {

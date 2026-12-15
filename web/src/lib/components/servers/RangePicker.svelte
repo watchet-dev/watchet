@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Window of the server charts and disk history: presets that end now (stage-3 spec §7), a custom
+	// Window of the server charts and disk history: presets that end now, a custom
 	// span, and the tier to read (S3-API-4).
 	import SelectInput from '#lib/components/common/SelectInput.svelte';
 	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';

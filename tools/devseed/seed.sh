@@ -1,6 +1,6 @@
 #!/bin/sh
 # shellcheck disable=SC2016 # the single-quoted $ are jq variables, not shell ones
-# Fill the dev hub with demo data close to app mockup L (docs/design/app-mockup/shared.js).
+# Fill the dev hub with demo data.
 #
 # Usage: WATCHET_SEED_PASSWORD=... tools/devseed/seed.sh [stop-agent]
 #

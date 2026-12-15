@@ -182,7 +182,7 @@ export type DiskSeries = {
 	>;
 };
 
-/** Alert kinds registered for source type `server` (stage-3 spec §5). */
+/** Alert kinds registered for source type `server`. */
 export type ServerAlertKind =
 	'server_offline' | 'cpu' | 'mem' | 'swap' | 'disk' | 'load' | 'container_down';
 

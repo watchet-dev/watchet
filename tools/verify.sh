@@ -76,7 +76,6 @@ step itest itest VERIFYING=1
 step memtest memtest VERIFYING=1
 step fuzz fuzz FUZZTIME=5s VERIFYING=1
 step size size VERIFYING=1
-step test-agents test-agents VERIFYING=1
 step proxytest proxytest VERIFYING=1
 step installtest installtest VERIFYING=1
 step trace trace PREFIX= VERIFYING=1 "RELEASE=${RELEASE:-}"

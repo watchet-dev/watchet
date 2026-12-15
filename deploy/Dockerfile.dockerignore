@@ -11,6 +11,4 @@ wt_data
 **/*.db
 **/*.db-wal
 **/*.db-shm
-internal/hub/agentdist/bin
-internal/hub/agentdist/checksums_gen.go
 web/node_modules

@@ -6,7 +6,6 @@ import (
 	"archive/tar"
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
@@ -49,7 +48,7 @@ type reply struct {
 	body    []byte
 }
 
-func TestS0_DEP_1_ImageAndDownloads(t *testing.T) {
+func TestS0_DEP_1_ImageAndMachineRoutes(t *testing.T) {
 	s := startStack(t, true, fixtureDB(t))
 	var hub struct {
 		Config struct {
@@ -83,7 +82,7 @@ func TestS0_DEP_1_ImageAndDownloads(t *testing.T) {
 			t.Error("trusted proxies do not match Caddy's fixed address")
 		}
 	}
-	checkDownload(t, s.request("GET", machineOrigin+"/dl/agent/arm64", nil, "", ""), 200)
+	checkHubReached(t, s.request("GET", machineOrigin+"/api/watchet/agent/ws", nil, "", ""))
 	for _, endpoint := range []string{"/", api + "/me"} {
 		if got := s.request("GET", machineOrigin+endpoint, nil, "", ""); got.status != 404 || got.headers.Get("X-Request-Id") != "" {
 			t.Errorf("machine %s: expected Caddy to return 404, got HTTP %d with hub request ID %q",
@@ -175,11 +174,11 @@ func TestS0_A14_ProxyAuth(t *testing.T) {
 					}
 				}
 			}
-			downloadOrigin := uiOrigin
+			agentOrigin := uiOrigin
 			if mode.split {
-				downloadOrigin = machineOrigin
+				agentOrigin = machineOrigin
 			}
-			checkDownload(t, s.request("GET", downloadOrigin+"/dl/agent/arm64", nil, "", ""), 200)
+			checkHubReached(t, s.request("GET", agentOrigin+"/api/watchet/agent/ws", nil, "", ""))
 		})
 	}
 }
@@ -199,12 +198,11 @@ func assertSecureCookie(t *testing.T, response reply, status int) string {
 	return ""
 }
 
-func checkDownload(t *testing.T, response reply, status int) {
+// checkHubReached checks that Caddy passed the agent socket route to the hub, which refuses it without a token.
+func checkHubReached(t *testing.T, response reply) {
 	t.Helper()
-	sum := fmt.Sprintf("%x", sha256.Sum256(response.body))
-	if response.status != status || response.headers.Get("X-Checksum-SHA256") != sum ||
-		!bytes.HasPrefix(response.body, []byte("\x7fELF")) {
-		t.Errorf("agent via Caddy: status %d, %d bytes, checksum %q", response.status, len(response.body), response.headers.Get("X-Checksum-SHA256"))
+	if response.status != 401 || response.headers.Get("X-Request-Id") == "" {
+		t.Errorf("agent route via Caddy: status %d, hub request ID %q", response.status, response.headers.Get("X-Request-Id"))
 	}
 }
 

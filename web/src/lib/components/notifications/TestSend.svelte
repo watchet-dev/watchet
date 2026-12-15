@@ -1,5 +1,5 @@
 <script lang="ts">
-	// "Send test" with the result inline (Stage 1 A.11); rate limited by the hub (10 per minute).
+	// "Send test" with the result inline; rate limited by the hub (10 per minute).
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
 	import CircleX from '@lucide/svelte/icons/circle-x';
 	import { api } from '#lib/api/http.js';

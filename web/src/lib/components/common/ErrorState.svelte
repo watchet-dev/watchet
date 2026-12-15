@@ -1,5 +1,5 @@
 <script lang="ts">
-	// A failed load or action (stage-0 spec, "Common rules"): what happened, then Retry, and
+	// A failed load or action: what happened, then Retry, and
 	// Dismiss where the error can be put away. `scope` picks an area's own error texts.
 	import CircleAlert from '@lucide/svelte/icons/circle-alert';
 	import { Button } from '#lib/components/ui/button/index.js';

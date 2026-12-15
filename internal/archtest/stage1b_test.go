@@ -17,13 +17,9 @@ func TestAgentFixturesRequireBuildTags(t *testing.T) {
 		included  bool
 	}{
 		{"cmd/hub", "agenttest.go", nil, false},
-		{"cmd/hub", "agenttest.go", []string{"agents"}, false},
-		{"cmd/hub", "agenttest.go", []string{"agenttest"}, false},
-		{"cmd/hub", "agenttest.go", []string{"agents", "agenttest"}, true},
+		{"cmd/hub", "agenttest.go", []string{"agenttest"}, true},
 		{"internal/hub/gateway", "agenttest.go", nil, false},
-		{"internal/hub/gateway", "agenttest.go", []string{"agents"}, false},
-		{"internal/hub/gateway", "agenttest.go", []string{"agenttest"}, false},
-		{"internal/hub/gateway", "agenttest.go", []string{"agents", "agenttest"}, true},
+		{"internal/hub/gateway", "agenttest.go", []string{"agenttest"}, true},
 		{"cmd/agent", "features_agenttest.go", nil, false},
 		{"cmd/agent", "features_agenttest.go", []string{"agenttest"}, true},
 	} {
@@ -77,17 +73,15 @@ func TestS1_WIRE_3_WebsocketLayer(t *testing.T) {
 }
 
 func TestS1_WIRE_3_ReleaseBinariesExcludeGatewayTest(t *testing.T) {
-	for _, tags := range []string{"", "agents"} {
-		cmd := exec.CommandContext(t.Context(), "go", "list", "-deps", "-tags", tags, "./cmd/hub", "./cmd/agent")
-		cmd.Dir = root
-		out, err := cmd.CombinedOutput()
-		if err != nil {
-			t.Fatalf("go list (tags %q): %v\n%s", tags, err, out)
-		}
-		for line := range strings.Lines(string(out)) {
-			if strings.HasSuffix(strings.TrimSpace(line), "/internal/hub/gateway/gatewaytest") {
-				t.Errorf("release dependency with tags %q: %s", tags, line)
-			}
+	cmd := exec.CommandContext(t.Context(), "go", "list", "-deps", "./cmd/hub", "./cmd/agent")
+	cmd.Dir = root
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("go list: %v\n%s", err, out)
+	}
+	for line := range strings.Lines(string(out)) {
+		if strings.HasSuffix(strings.TrimSpace(line), "/internal/hub/gateway/gatewaytest") {
+			t.Errorf("release dependency: %s", line)
 		}
 	}
 }

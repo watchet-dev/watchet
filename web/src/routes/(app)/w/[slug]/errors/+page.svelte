@@ -1,6 +1,6 @@
 <script lang="ts">
-	// Errors (spec 4.11, "/errors"; mockup L): stat tiles, the projects list and the issues of every
-	// project. The mockup's events chart and "users affected, 24 h" need a time series the API does not
+	// Errors (spec 4.11, "/errors"): stat tiles, the projects list and the issues of every
+	// project. An events chart and "users affected, 24 h" need a time series the API does not
 	// have yet (route 130 is per issue), so they are left out.
 	import Bug from '@lucide/svelte/icons/bug';
 	import Plus from '@lucide/svelte/icons/plus';

@@ -1,4 +1,4 @@
-// Nav registry (stage-0 spec, "Shell"). Every item of every stage is registered here up front so
+// Nav registry. Every item of every stage is registered here up front so
 // parallel work never edits this file; an item's badge comes from the status store
 // (stores/status.svelte.ts), keyed by the item's id.
 import type { Component } from 'svelte';

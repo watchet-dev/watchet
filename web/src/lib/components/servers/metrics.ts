@@ -23,7 +23,7 @@ export const SERVER_KINDS: ServerAlertKind[] = [
 	'container_down'
 ];
 
-/** Kind spec defaults (stage-3 spec §5), used until the rules list has loaded. */
+/** Default threshold and duration of each alert kind, used until the rules list has loaded. */
 export const KIND_DEFAULTS: Record<ServerAlertKind, { threshold: number; duration_s: number }> = {
 	server_offline: { threshold: 0, duration_s: 0 },
 	cpu: { threshold: 90, duration_s: 300 },
@@ -223,7 +223,7 @@ export function summarize(list: Server[], live: Record<string, LiveItem>): Summa
 	return s;
 }
 
-/** Agent default for `mounts_exclude` (stage-3 spec §1). */
+/** Agent default for `mounts_exclude`. */
 export const DEFAULT_MOUNTS_EXCLUDE = ['/boot', '/boot/*', '/snap/*'];
 
 /** "a, b,,c " → ["a", "b", "c"], duplicates dropped. */

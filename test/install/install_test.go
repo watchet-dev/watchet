@@ -10,7 +10,6 @@ import (
 	"encoding/hex"
 	"encoding/pem"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -23,7 +22,7 @@ import (
 	_ "modernc.org/sqlite"
 
 	"github.com/watchet-dev/watchet/internal/clock"
-	"github.com/watchet-dev/watchet/internal/hub/agentdist"
+	"github.com/watchet-dev/watchet/internal/installer"
 	"github.com/watchet-dev/watchet/internal/proto"
 	"github.com/watchet-dev/watchet/internal/redact"
 	"github.com/watchet-dev/watchet/test/hubtest"
@@ -105,7 +104,7 @@ func TestS1_A15_InstallUpgradeRotateAndUninstall(t *testing.T) {
 			exit, err, state, dockerOK(t, "", "logs", name))
 	})
 
-	h := hubtest.New(t, "watchet-agents")
+	h := hubtest.New(t, "watchet")
 	_, port, err := net.SplitHostPort(h.Address)
 	if err != nil {
 		t.Fatal(err)
@@ -127,9 +126,10 @@ func TestS1_A15_InstallUpgradeRotateAndUninstall(t *testing.T) {
 	t.Log("enrolling and connecting the service")
 	h.Do(admin, http.MethodPost, route, map[string]string{"name": "Installer agent"}).Want(t, 201, "").Decode(t, &issue)
 	c.sh("mkdir -p /etc/watchet && useradd --system watchet")
+	release := releaseServer(t, gateway, nil)
 	install := func(code string) {
-		const script = "read -r code; curl -fsS \"$1/install-agent.sh\" -o /tmp/install.sh; if [ -n \"$code\" ]; then set -- --enroll \"$code\"; else set --; fi; sh /tmp/install.sh \"$@\""
-		out, err := c.exec(code+"\n", "sh", "-ec", script, "sh", machine)
+		const script = "read -r code; curl -fsS \"$1/releases/download/vtest/install-agent.sh\" -o /tmp/install.sh; if [ -n \"$code\" ]; then set -- --hub \"$2\" --enroll \"$code\"; else set --; fi; sh /tmp/install.sh \"$@\""
+		out, err := c.exec(code+"\n", "sh", "-ec", script, "sh", release, machine)
 		if err != nil {
 			t.Fatalf("install failed: %v\n%s", err, out)
 		}
@@ -213,22 +213,23 @@ test ! -e /usr/local/bin/watchet-agent.previous`)
 	if tokenGeneration(t, h.Dir, issue.Server.ID) != generation+2 {
 		t.Fatal("rotated token generation did not advance")
 	}
-	testBackupUpgrade(t, c, gateway, machine)
+	testBackupUpgrade(t, c, gateway, release)
 
 	t.Log("uninstalling the service and checking the checksum refusal")
 	c.sh("sh /tmp/install.sh --uninstall; sh /tmp/install.sh --uninstall; test -d /etc/watchet; getent passwd watchet >/dev/null; ! getent passwd watchet-agent; ! getent group watchet-agent; test ! -e /etc/systemd/system/watchet-agent.service; test ! -e /usr/local/bin/watchet-agent; test ! -e /etc/watchet-agent; test ! -e /var/lib/watchet-agent")
-	bad := badInstall(t, gateway)
-	output, err := c.exec("", "sh", "-ec", "curl -fsS \"$1/install-agent.sh\" -o /tmp/bad.sh && sh /tmp/bad.sh --enroll fixture", "sh", bad)
+	zero := strings.Repeat("0", 64)
+	bad := releaseServer(t, gateway, &installer.Checksums{AMD64: zero, ARM64: zero, ARMv7: zero})
+	output, err := c.exec("", "sh", "-ec", "curl -fsS \"$1/releases/download/vtest/install-agent.sh\" -o /tmp/bad.sh && sh /tmp/bad.sh --hub \"$2\" --enroll fixture", "sh", bad, machine)
 	if err == nil || !strings.Contains(output, "agent checksum mismatch") {
 		t.Fatalf("bad checksum was not refused: %v: %s", err, output)
 	}
 	c.sh("test ! -e /usr/local/bin/watchet-agent")
 }
 
-func testBackupUpgrade(t *testing.T, c container, gateway, machine string) {
+func testBackupUpgrade(t *testing.T, c container, gateway, releaseOrigin string) {
 	t.Helper()
 	compress := exec.CommandContext(t.Context(), "bzip2", "-c")
-	compress.Stdin = strings.NewReader("#!/bin/sh\necho 'restic " + agentdist.ResticVersion + " fixture'\n")
+	compress.Stdin = strings.NewReader("#!/bin/sh\necho 'restic " + installer.ResticVersion + " fixture'\n")
 	release, err := compress.Output()
 	if err != nil {
 		t.Fatal(err)
@@ -256,9 +257,9 @@ func testBackupUpgrade(t *testing.T, c container, gateway, machine string) {
 	}
 	c.sh("printf '%s example.com\n' \"$1\" >> /etc/hosts", addr)
 	requestURL := "https://example.com:" + port
-	script := c.sh("curl -fsS \"$1/install-agent.sh\"", machine)
+	script := c.sh("curl -fsS \"$1/releases/download/vtest/install-agent.sh\"", releaseOrigin)
 	script = strings.ReplaceAll(script, "https://github.com", requestURL)
-	for _, pin := range agentdist.ResticSHA256 {
+	for _, pin := range installer.ResticSHA256 {
 		script = strings.ReplaceAll(script, pin, fmt.Sprintf("%x", sha256.Sum256(release)))
 	}
 	if out, err := c.exec(string(cert), "sh", "-ec", "cat >/tmp/restic-ca.pem"); err != nil {
@@ -289,7 +290,9 @@ func poll(t *testing.T, budget time.Duration, check func() bool, diagnostic func
 	}
 }
 
-func badInstall(t *testing.T, host string) string {
+// releaseServer stands in for GitHub: as the release vtest, it serves the agents `make agents` left in
+// dist/release and an install script rendered for this server. sums overrides the agents' checksums in the script.
+func releaseServer(t *testing.T, host string, sums *installer.Checksums) string {
 	t.Helper()
 	listener, err := net.Listen("tcp4", net.JoinHostPort(host, "0"))
 	if err != nil {
@@ -297,19 +300,33 @@ func badInstall(t *testing.T, host string) string {
 	}
 	origin := "http://" + listener.Addr().String()
 	if u, err := http.NewRequest(http.MethodGet, origin, nil); err != nil || !proto.PlainAllowed(u.URL) {
-		t.Fatal("invalid checksum fixture origin")
+		t.Fatal("invalid release fixture origin")
 	}
-	sum := strings.Repeat("0", 64)
-	rendered, err := agentdist.RenderInstall(origin, "test", agentdist.Checksums{AMD64: sum, ARM64: sum, ARMv7: sum})
+	agents := map[string][]byte{}
+	for _, arch := range []string{"amd64", "arm64", "armv7"} {
+		data, err := os.ReadFile("../../dist/release/watchet-agent-" + arch)
+		if err != nil {
+			t.Fatalf("release agents (make agents): %v", err)
+		}
+		agents["watchet-agent-"+arch] = data
+	}
+	if sums == nil {
+		sum := func(arch string) string { return fmt.Sprintf("%x", sha256.Sum256(agents["watchet-agent-"+arch])) }
+		sums = &installer.Checksums{AMD64: sum("amd64"), ARM64: sum("arm64"), ARMv7: sum("armv7")}
+	}
+	script, err := installer.Render(origin, "test", *sums)
 	if err != nil {
 		t.Fatal(err)
 	}
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/install-agent.sh" {
-			_, _ = w.Write(rendered)
-			return
+		name, _ := strings.CutPrefix(r.URL.Path, "/releases/download/vtest/")
+		if name == "install-agent.sh" {
+			_, _ = w.Write(script)
+		} else if agent, ok := agents[name]; ok {
+			_, _ = w.Write(agent)
+		} else {
+			http.NotFound(w, r)
 		}
-		_, _ = io.WriteString(w, "wrong checksum fixture")
 	}))
 	if err := server.Listener.Close(); err != nil {
 		t.Fatal(err)

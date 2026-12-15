@@ -1,4 +1,4 @@
-//go:build agents && agenttest
+//go:build agenttest
 
 package gateway
 

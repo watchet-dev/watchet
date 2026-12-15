@@ -1,16 +1,19 @@
 <script lang="ts">
-	// Avatar + name at the bottom of the sidebar; opens Account and Sign out.
+	// Avatar + name at the bottom of the sidebar; opens Account, About and Sign out.
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { goto } from '$app/navigation';
 	import UserRound from '@lucide/svelte/icons/user-round';
+	import Info from '@lucide/svelte/icons/info';
 	import LogOut from '@lucide/svelte/icons/log-out';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
+	import AboutDialog from './AboutDialog.svelte';
 	import { initials } from './nav-items.js';
 
 	type Props = { collapsed: boolean };
 	let { collapsed }: Props = $props();
 	const user = $derived(auth.me?.user);
+	let aboutOpen = $state(false);
 </script>
 
 {#if user}
@@ -37,9 +40,13 @@
 			<DropdownMenu.Item onSelect={() => goto('/account')}>
 				<UserRound class="size-4" aria-hidden="true" />{t('shell.account')}
 			</DropdownMenu.Item>
+			<DropdownMenu.Item onSelect={() => (aboutOpen = true)}>
+				<Info class="size-4" aria-hidden="true" />{t('shell.about')}
+			</DropdownMenu.Item>
 			<DropdownMenu.Item onSelect={() => auth.logout()}>
 				<LogOut class="size-4" aria-hidden="true" />{t('shell.sign_out')}
 			</DropdownMenu.Item>
 		</DropdownMenu.Content>
 	</DropdownMenu.Root>
 {/if}
+<AboutDialog bind:open={aboutOpen} />

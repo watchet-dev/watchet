@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Confirm-password dialog for dangerous actions (stage-0 spec, "Common rules"; 04-security.md
+	// Confirm-password dialog for dangerous actions (impl/stage-0/04-security.md,
 	// "Confirm tokens"): exchanges the password for a token, then runs `onconfirm(token)`. A thin
 	// wrapper over ConfirmDialog, kept for its callers.
 	import type { Snippet } from 'svelte';

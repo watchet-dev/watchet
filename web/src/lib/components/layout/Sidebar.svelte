@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Button } from '#lib/components/ui/button/index.js';
-	// Left sidebar of mockup L (`side()`): wordmark, workspace block, nav, then hub status, language
+	// Left sidebar: wordmark, workspace block, nav, then hub status, language
 	// and the user menu at the bottom. Collapses to icons.
 	import { page } from '$app/state';
 	import PanelLeftClose from '@lucide/svelte/icons/panel-left-close';
@@ -19,6 +19,7 @@
 	import LangSwitch from './LangSwitch.svelte';
 	import UserMenu from './UserMenu.svelte';
 	import WorkspaceSwitcher from './WorkspaceSwitcher.svelte';
+	import { LICENSE_URL, SOURCE_URL } from './source.js';
 	import Wordmark from './Wordmark.svelte';
 
 	// `drawer`: rendered inside the mobile drawer, always expanded and without the collapse button.
@@ -38,7 +39,7 @@
 	$effect(() => {
 		if (slug) return status.watch(slug);
 	});
-	// Mockup L sets the secondary items (notifications, settings, admin) apart with a gap.
+	// The secondary items (notifications, settings, admin) stand apart with a gap.
 	const SECONDARY = 80;
 	const conn = $derived(
 		{
@@ -138,5 +139,28 @@
 		</div>
 		{#if !collapsed && langError}<p role="alert" class="px-2 text-danger">{langError}</p>{/if}
 		<UserMenu {collapsed} />
+		{#if !collapsed}
+			<p class="px-2">
+				Watchet ·
+				<a
+					href={LICENSE_URL}
+					target="_blank"
+					rel="noopener noreferrer"
+					title={t('shell.license')}
+					class="hover:text-text-primary"
+				>
+					AGPL-3.0
+				</a>
+				·
+				<a
+					href={SOURCE_URL}
+					target="_blank"
+					rel="noopener noreferrer"
+					class="hover:text-text-primary"
+				>
+					{t('shell.source')}
+				</a>
+			</p>
+		{/if}
 	</div>
 </aside>

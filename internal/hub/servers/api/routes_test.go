@@ -522,3 +522,23 @@ func TestS7_API_3_Disabled(t *testing.T) {
 	}
 	want(t, s.Dev.Do("POST", f.path+"/"+server.ID+"/commands", map[string]any{"name": "agent.update"}), 409, "update_disabled")
 }
+
+func TestS8_HUB_1_ServesNoAgents(t *testing.T) {
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithAgentRelease("1.2.3"))
+	for _, path := range []string{"/install-agent.sh", "/dl/agent/linux-amd64", "/dl/agent/linux-amd64.sha256"} {
+		if r := h.Anon().Do("GET", path, nil); r.Status() != http.StatusNotFound {
+			t.Errorf("GET %s = %d, want 404", path, r.Status())
+		}
+	}
+}
+
+func TestS7_API_3_S8_HUB_2_AdvertisesTheNearestTag(t *testing.T) {
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithAgents(), apptest.WithAgentRelease("2.0.0-3-gabc1234"))
+	s := h.Seed()
+	f := fixture{h, s, "/api/watchet/w/" + s.W.Slug + "/servers"}
+	var item servers.Server
+	s.Dev.Do("GET", f.path+"/"+f.create(t, "pi").Server.ID, nil).Decode(&item)
+	if item.ReleaseVersion != "2.0.0" {
+		t.Fatalf("advertised %q, want the tag 2.0.0", item.ReleaseVersion)
+	}
+}

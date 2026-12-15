@@ -1,4 +1,4 @@
-// Notifications screens (Stage 1 A.11 "notifications.*") and alert kind names shared with the overview.
+// Notifications screens and alert kind names shared with the overview.
 export default {
 	'notifications.intro': 'Куда уходят оповещения, когда они срабатывают и что было отправлено.',
 	'notifications.tab.channels': 'Каналы',

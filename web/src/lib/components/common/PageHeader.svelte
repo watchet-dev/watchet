@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Page title row (mockup L `ph()`): the page's only h1, an optional subtitle, actions on the right.
+	// Page title row: the page's only h1, an optional subtitle, actions on the right.
 	// A page under another one passes `backHref`: a back arrow before the title leads there.
 	import type { Snippet } from 'svelte';
 	import BackLink from './BackLink.svelte';

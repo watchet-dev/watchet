@@ -1,4 +1,4 @@
-// Connection dot in the top bar (stage-0 spec, "Shell"): ok green / retrying amber / offline grey.
+// Connection dot in the top bar: ok green / retrying amber / offline grey.
 class Connection {
 	state = $state<'ok' | 'retrying' | 'offline'>('ok');
 	#fails = 0;

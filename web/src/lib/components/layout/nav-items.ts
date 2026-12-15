@@ -1,4 +1,4 @@
-// Which nav items the sidebar shows and where they point (stage-0 spec, "Nav registry").
+// Which nav items the sidebar shows and where they point.
 import { ws } from '#lib/api/http.js';
 import type { Role } from '#lib/api/types/core.js';
 import type { NavItem } from '#lib/nav.js';
@@ -39,7 +39,7 @@ export function isActive(pathname: string, item: ShownItem): boolean {
 	return [base, ...item.alsoTo].some((b) => pathname === b || pathname.startsWith(b + '/'));
 }
 
-/** "Ada Lovelace" → "DB"; falls back to the e-mail's first letter. */
+/** "Ada Lovelace" → "AL"; falls back to the e-mail's first letter. */
 export function initials(name: string, email: string): string {
 	const parts = name.trim().split(/\s+/).filter(Boolean);
 	const s =

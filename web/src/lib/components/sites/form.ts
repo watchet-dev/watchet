@@ -1,4 +1,4 @@
-// The add/edit site form: its state, defaults (docs/spec/stage-2-sites.md §sites) and the
+// The add/edit site form: its state, defaults and the
 // conversion to the API draft (docs/spec/impl/stage-2/03-api.md, "Writable site fields").
 import type { KeywordMode, Site, SiteDraft, SiteMethod } from '#lib/api/types/sites.js';
 

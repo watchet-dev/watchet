@@ -4,9 +4,7 @@ package size
 
 import (
 	"bytes"
-	"compress/gzip"
 	"debug/elf"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,7 +19,7 @@ func TestS0_2_S0_CI_4_ArtifactSizes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("hub without agents: %d bytes", hub.Size())
+	t.Logf("hub: %d bytes", hub.Size())
 	if hub.Size() > 45_000_000 {
 		t.Errorf("hub exceeds 45 MB")
 	}
@@ -34,41 +32,21 @@ func TestS0_2_S0_CI_4_ArtifactSizes(t *testing.T) {
 			t.Errorf("%s includes the hub agent fixture", artifact)
 		}
 	}
-	var total int64
 	for _, arch := range []string{"amd64", "arm64", "armv7"} {
-		name := filepath.Join(root, "internal/hub/agentdist/bin", arch+".gz")
-		total += checkAgent(t, name)
-	}
-	t.Logf("compressed agents: %d bytes", total)
-	if total > 25_000_000 {
-		t.Errorf("embedded agents exceed 25 MB")
+		checkAgent(t, filepath.Join(root, "dist/release", "watchet-agent-"+arch))
 	}
 }
 
-func checkAgent(t *testing.T, name string) int64 {
+func checkAgent(t *testing.T, name string) {
 	t.Helper()
-	file, err := os.Open(name)
+	binary, err := os.ReadFile(name)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer file.Close()
-	info, err := file.Stat()
-	if err != nil {
-		t.Fatal(err)
-	}
-	reader, err := gzip.NewReader(file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer reader.Close()
-	binary, err := io.ReadAll(io.LimitReader(reader, 15_000_001))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Logf("%s: %d bytes uncompressed", filepath.Base(name), len(binary))
+	t.Logf("%s: %d bytes", filepath.Base(name), len(binary))
 	if len(binary) > 15_000_000 {
 		t.Errorf("%s exceeds 15 MB", name)
-		return info.Size()
+		return
 	}
 	if bytes.Contains(binary, []byte("test.once")) || bytes.Contains(binary, []byte("test.sleep")) {
 		t.Errorf("%s includes the agent fixture commands", name)
@@ -85,7 +63,6 @@ func checkAgent(t *testing.T, name string) int64 {
 			t.Errorf("%s requires dynamic linking", name)
 		}
 	}
-	return info.Size()
 }
 
 func TestS0_DIST_5_AgentCommand(t *testing.T) {

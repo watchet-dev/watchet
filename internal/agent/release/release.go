@@ -1,10 +1,14 @@
-// Package release compares stable Linux agent versions.
+// Package release compares stable Linux agent versions and names the repository that publishes them.
 package release
 
 import (
 	"regexp"
 	"strconv"
 )
+
+// Repository publishes the agent releases. It is compiled in, so a hub cannot redirect agent downloads or name
+// another install script.
+const Repository = "https://github.com/watchet-dev/watchet"
 
 var (
 	stable = regexp.MustCompile(`^v?(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$`)
@@ -13,6 +17,16 @@ var (
 )
 
 func Stable(v string) bool { return stable.MatchString(v) }
+
+// Base returns the release a build belongs to: the version of a release, the tag of a build after it (as git
+// describe names it), "" for a build without a tag (dev, main).
+func Base(v string) string {
+	m := afterTag.FindStringSubmatch(v)
+	if m == nil {
+		return ""
+	}
+	return m[1] + "." + m[2] + "." + m[3]
+}
 
 // Newer reports whether the stable target is a later release than current. A current build after a tag counts
 // as newer than that tag and older than the next one; builds without a tag (dev, main) are never updated.

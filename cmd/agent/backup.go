@@ -13,6 +13,7 @@ import (
 	agentcmd "github.com/watchet-dev/watchet/internal/agent/cmd"
 	"github.com/watchet-dev/watchet/internal/agent/conn"
 	"github.com/watchet-dev/watchet/internal/clock"
+	"github.com/watchet-dev/watchet/internal/version"
 )
 
 func backupSetup(ctx context.Context, args []string, out io.Writer) int {
@@ -26,7 +27,7 @@ func backupSetup(ctx context.Context, args []string, out io.Writer) int {
 	stdin, _ := os.Readlink("/proc/self/fd/0")
 	terminal := strings.HasPrefix(stdin, "/dev/tty") || strings.HasPrefix(stdin, "/dev/pts/") || stdin == "/dev/console"
 	return setup.Run(ctx, args, os.Stdin, setup.Options{
-		Options: options, UID: os.Geteuid(), TestMode: setupTestMode(), Terminal: terminal,
+		Options: options, AgentVersion: version.Version, UID: os.Geteuid(), TestMode: setupTestMode(), Terminal: terminal,
 		Out: out, Now: clock.Real().Now, HTTPClient: conn.HTTPClient, Docker: backupDocker(),
 	})
 }
