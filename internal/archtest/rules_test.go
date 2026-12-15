@@ -560,7 +560,7 @@ func backupImportAllowed(file, imported string) bool {
 	pkg, ok := strings.CutPrefix(imported, prefix)
 	switch {
 	case within(file, "internal/agent/backup/setup"):
-		return ok && slices.Contains([]string{"version", "agent/backup", "agent/config", "agent/docker", "agent/release"}, pkg)
+		return ok && slices.Contains([]string{"agent/backup", "agent/config", "agent/docker", "agent/release"}, pkg)
 	case within(file, "internal/agent/backup"):
 		return ok && slices.Contains([]string{"clock", "proto", "redact", "version", "agent/cmd", "agent/module", "agent/docker"}, pkg)
 	case path.Dir(file) == "internal/hub/backups":

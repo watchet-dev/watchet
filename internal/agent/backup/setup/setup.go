@@ -25,7 +25,6 @@ import (
 	"github.com/watchet-dev/watchet/internal/agent/config"
 	"github.com/watchet-dev/watchet/internal/agent/docker"
 	"github.com/watchet-dev/watchet/internal/agent/release"
-	"github.com/watchet-dev/watchet/internal/version"
 )
 
 type Docker interface {
@@ -36,15 +35,17 @@ type Docker interface {
 
 type Options struct {
 	backup.Options
-	Etc        string
-	UID, GID   int
-	TestMode   bool
-	Terminal   bool
-	Out        io.Writer
-	Now        func() time.Time
-	HTTPClient func(string) (*http.Client, error)
-	Docker     Docker
-	RunLocal   func(context.Context, backup.LocalCommand) (int, error)
+	// AgentVersion is the build's version, from cmd/agent: it names the release whose installer adds restic.
+	AgentVersion string
+	Etc          string
+	UID, GID     int
+	TestMode     bool
+	Terminal     bool
+	Out          io.Writer
+	Now          func() time.Time
+	HTTPClient   func(string) (*http.Client, error)
+	Docker       Docker
+	RunLocal     func(context.Context, backup.LocalCommand) (int, error)
 }
 
 type flags struct {
@@ -131,7 +132,7 @@ func (o Options) setup(ctx context.Context, args []string, in *bufio.Reader) int
 	// Without restic every repository command fails with exit 127 from its nice/ionice wrapper, and
 	// only after the questions and a new repository password; stop here with the way to install it.
 	if !opts.dryRun && !executable(o.Restic) {
-		return o.fail(resticMissing(o.Restic, version.Version))
+		return o.fail(resticMissing(o.Restic, o.AgentVersion))
 	}
 	path := filepath.Join(o.Etc, "databases.yaml")
 	original, err := readFile(path)
