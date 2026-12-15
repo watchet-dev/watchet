@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- The agent installer prints one line once the agent runs, instead of the systemd status; a service that does
+  not start shows the status and fails the install.
 
 ## v0.1.0
 - Publish releases from version tags: the agents, their install script and `SHA256SUMS` as a GitHub release, the

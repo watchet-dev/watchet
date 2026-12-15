@@ -76,6 +76,8 @@ func TestS1_INS_2_S1_INS_4_S1_INS_5_S1_INS_6_S1_INS_7_S8_INS_1_S8_INS_2_InstallS
 		"ProtectSystem=strict", "ProtectHome=read-only", "NoNewPrivileges=yes", "PrivateTmp=yes",
 		"ReadWritePaths=/var/lib/watchet-agent",
 		"systemctl restart watchet-agent", "/usr/local/bin/watchet-agent uninstall",
+		"systemctl is-active --quiet watchet-agent", "is running. The server shows up online in the hub once it connects.",
+		"watchet-agent did not start",
 	} {
 		if !bytes.Contains(script, []byte(text)) {
 			t.Errorf("script missing %q", text)

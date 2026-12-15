@@ -174,8 +174,12 @@ fi
 systemctl daemon-reload
 systemctl enable watchet-agent
 systemctl restart watchet-agent
-systemctl --no-pager status watchet-agent
-printf '%s\n' 'waiting for hub…'
+if systemctl is-active --quiet watchet-agent; then
+    printf 'watchet-agent %s is running. The server shows up online in the hub once it connects.\n' "$version"
+else
+    systemctl --no-pager status watchet-agent >&2 || true
+    fail 'watchet-agent did not start'
+fi
 if [ "$backup" -eq 1 ]; then
     if ! id -nG watchet-agent | tr ' ' '\n' | grep -qx docker; then
         printf '%s\n' 'Docker database sources need --docker.'

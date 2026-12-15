@@ -398,5 +398,7 @@ Each release carries the rendered script, and it downloads the agent from that r
   `EnvironmentFile=/etc/watchet-agent/agent.env`, `User=watchet-agent`, `Restart=always`, `RestartSec=5`,
   `ProtectSystem=strict`, `ProtectHome=read-only`, `NoNewPrivileges=yes`, `PrivateTmp=yes`,
   `ReadWritePaths=/var/lib/watchet-agent`; `daemon-reload`, `enable`, then `restart` (so a rerun runs the new
-  binary); prints `systemctl --no-pager status` and "waiting for hub…".
+  binary). An active service prints "watchet-agent <version> is running. The server shows up online in the hub once
+  it connects."; otherwise `systemctl --no-pager status` goes to stderr and the script exits 1 ("watchet-agent did not
+  start").
 - **S1-INS-7** `--uninstall` → `watchet-agent uninstall` when the binary exists, else the same removals in `sh`.
