@@ -57,9 +57,6 @@ release checklist.
   `curl -fsSL '<repository>/releases/download/v<release>/install-agent.sh' | sudo sh -s -- --hub '<machine_url>' --enroll <code>`
   and `update_cmd` (S1-SRV-12) is the same command up to `sudo sh`. Without one, both are `''`; the enrollment code
   is still issued and returned.
-- **S8-UI-1** An empty `install_cmd` shows "This build of the hub has no release version, so it cannot install
-  agents." (English and Russian) in place of the command in the add-server dialog. Without an agent release
-  `update_available` is false (S1-SRV-12), so no update dialog appears. `[manual]`
 
 ## Agent
 
