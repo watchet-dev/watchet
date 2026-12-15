@@ -13,11 +13,14 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/servers"
 )
 
-const agentInfo = "agent.info"
+const (
+	agentInfo      = "agent.info"
+	maxCommandName = 64
+)
 
 // CommandStore reads records owned by the command dispatcher.
 type CommandStore interface {
-	ListCommands(ctx context.Context, workspace, server, state string, before int64, beforeID string, limit int) ([]servers.Command, error)
+	ListCommands(ctx context.Context, workspace, server string, filter servers.CommandFilter, before int64, beforeID string, limit int) ([]servers.Command, error)
 	GetCommand(ctx context.Context, q db.Querier, workspace, server, id string) (servers.Command, error)
 }
 
@@ -38,6 +41,10 @@ func (a *Routes) listCommands(w http.ResponseWriter, r *http.Request) error {
 	default:
 		return &httpx.Error{Status: http.StatusBadRequest, Code: "bad_request", Message: "invalid command state"}
 	}
+	name := r.URL.Query().Get("name")
+	if len(name) > maxCommandName {
+		return &httpx.Error{Status: http.StatusBadRequest, Code: "bad_request", Message: "invalid command name"}
+	}
 	var created int64
 	var before string
 	if page.HasCursor() {
@@ -48,7 +55,7 @@ func (a *Routes) listCommands(w http.ResponseWriter, r *http.Request) error {
 			return &httpx.Error{Status: http.StatusBadRequest, Code: "bad_request", Message: "invalid command cursor"}
 		}
 	}
-	items, err := a.Commands.ListCommands(ctx, ws.ID, id, state, created, before, page.Limit+1)
+	items, err := a.Commands.ListCommands(ctx, ws.ID, id, servers.CommandFilter{State: state, Name: name}, created, before, page.Limit+1)
 	if err != nil {
 		return err
 	}

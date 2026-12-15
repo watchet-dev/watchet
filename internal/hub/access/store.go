@@ -89,6 +89,7 @@ type AuditFilter struct {
 	WorkspaceID   *string
 	WorkspaceSlug string
 	Action        string
+	TargetID      string
 	Before        *int64
 	Limit         int
 	MetadataOnly  bool
@@ -110,10 +111,11 @@ func ListAudit(ctx context.Context, q db.Querier, f AuditFilter) (items []AuditV
 		  AND (? = '' OR w.slug = ?)
 		  AND (? IS NULL OR a.id < ?)
 		  AND (? = '' OR a.action = ? OR (? AND substr(a.action, 1, length(?)) = ?))
+		  AND (? = '' OR a.target_id = ?)
 		  AND (NOT ? OR a.workspace_id IS NULL OR substr(a.action, 1, 7) IN ('member.', 'invite.')
 		       OR substr(a.action, 1, 10) = 'workspace.')
 		ORDER BY a.id DESC LIMIT ?`, f.HideIP, f.WorkspaceID, f.WorkspaceID, f.WorkspaceSlug, f.WorkspaceSlug,
-		f.Before, f.Before, f.Action, f.Action, strings.HasSuffix(f.Action, "."), f.Action, f.Action, f.MetadataOnly, f.Limit)
+		f.Before, f.Before, f.Action, f.Action, strings.HasSuffix(f.Action, "."), f.Action, f.Action, f.TargetID, f.TargetID, f.MetadataOnly, f.Limit)
 	if err != nil {
 		return nil, err
 	}

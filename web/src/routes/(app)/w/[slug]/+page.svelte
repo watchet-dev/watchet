@@ -1,5 +1,6 @@
 <script lang="ts">
-	// Workspace overview (Stage 1 A.11 dashboard frame + the tiles stages 2–5 register). Polled every 15 s.
+	// Workspace overview (Stage 1 A.11 dashboard frame + the tiles stages 2–5 register). Polled every 15 s;
+	// the channel list is read only for the channel names of the activity feed.
 	import { page } from '$app/state';
 	import { all, api, ws } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
@@ -79,17 +80,7 @@
 				{#if s.servers}<ServersCard servers={s.servers} {slug} />{/if}
 				{#if s.errors}<ErrorsCard errors={s.errors} {slug} />{/if}
 				{#if s.backups}<BackupsCard backups={s.backups} {slug} />{/if}
-				{#key slug}
-					<LimitsCard
-						{slug}
-						limits={s.workspace.limits}
-						known={{
-							sites: s.sites?.total,
-							servers: s.servers?.total,
-							channels: channels.data?.length
-						}}
-					/>
-				{/key}
+				<LimitsCard limits={s.workspace.limits} usage={s.usage} />
 			</aside>
 		</div>
 	{:else if summary.error}

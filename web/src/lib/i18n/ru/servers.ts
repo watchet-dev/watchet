@@ -180,6 +180,7 @@ export default {
 	'servers.commands.filter': 'Состояние',
 	'servers.commands.all_states': 'Все состояния',
 	'servers.commands.none_state': 'Команд в этом состоянии нет.',
+	'servers.commands.more': 'Показать ещё',
 	'servers.commands.time.created': 'Создана',
 	'servers.commands.time.sent': 'Отправлена',
 	'servers.commands.time.acked': 'Получена',

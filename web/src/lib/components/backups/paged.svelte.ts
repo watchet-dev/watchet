@@ -3,6 +3,9 @@
 import { ApiError, api, type Page } from '#lib/api/http.js';
 import { mergeHead } from './head.js';
 
+/** Page size of the short lists on a site or server page: incidents and commands. */
+export const DETAIL_PAGE = 20;
+
 export class Paged<T> {
 	items = $state<T[]>([]);
 	error = $state<ApiError | null>(null);
@@ -66,7 +69,11 @@ export class Paged<T> {
 		}
 	};
 
-	reload = () => this.#load(null);
+	reload = () => {
+		// A refresh still in flight read the list as it was before the reload.
+		this.#head?.abort();
+		return this.#load(null);
+	};
 	loadMore = () => this.#load(this.#cursor);
 	stop = () => {
 		this.#ctrl?.abort();

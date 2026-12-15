@@ -173,6 +173,7 @@ export default {
 	'servers.commands.filter': 'State',
 	'servers.commands.all_states': 'All states',
 	'servers.commands.none_state': 'No commands in this state.',
+	'servers.commands.more': 'Show more',
 	'servers.commands.time.created': 'Created',
 	'servers.commands.time.sent': 'Sent',
 	'servers.commands.time.acked': 'Received',

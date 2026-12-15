@@ -247,20 +247,28 @@ func infoRequest() map[string]any {
 func TestS1_API_13_CommandPages(t *testing.T) {
 	f := setup(t)
 	id := f.create(t, "pi").Server.ID
-	old, newest, failed := strings.Repeat("0", 26), strings.Repeat("1", 26), strings.Repeat("2", 26)
+	old, newest, failed, update := strings.Repeat("0", 26), strings.Repeat("1", 26), strings.Repeat("2", 26), strings.Repeat("3", 26)
 	f.h.Exec(t, `INSERT INTO agent_commands(id,server_id,name,args,state,timeout_s,created,finished_ms,result)
 		VALUES (?,?,'agent.info','{}','done',30,1,3,'{"value":"[redacted]"}'),
 		       (?,?,'agent.info','{}','done',30,1,3,'{}'),
-		       (?,?,'agent.info','{}','failed',30,2,3,NULL)`, old, id, newest, id, failed, id)
+		       (?,?,'agent.info','{}','failed',30,2,3,NULL),
+		       (?,?,'agent.update','{}','failed',30,0,3,NULL)`, old, id, newest, id, failed, id, update, id)
 	path := f.path + "/" + id + "/commands"
 	want(t, f.seed.Obs.Do("GET", path+"?state=bogus", nil), 400, "bad_request")
 	want(t, f.seed.Obs.Do("GET", path+"?cursor=bogus", nil), 400, "bad_request")
+	want(t, f.seed.Obs.Do("GET", path+"?name="+strings.Repeat("x", 65), nil), 400, "bad_request")
 	var page struct {
 		Items []struct{ ID string }
 		Next  *string `json:"next_cursor"`
 	}
+	r := f.seed.Obs.Do("GET", path+"?name=agent.update&state=failed&limit=1", nil)
+	want(t, r, 200, "")
+	r.Decode(&page)
+	if len(page.Items) != 1 || page.Items[0].ID != update || page.Next != nil {
+		t.Fatalf("name filter returned %+v", page.Items)
+	}
 	query := path + "?state=done&limit=1"
-	r := f.seed.Obs.Do("GET", query, nil)
+	r = f.seed.Obs.Do("GET", query, nil)
 	want(t, r, 200, "")
 	r.Decode(&page)
 	if len(page.Items) != 1 || page.Items[0].ID != newest || page.Next == nil {

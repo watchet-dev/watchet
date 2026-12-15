@@ -48,6 +48,9 @@ func (a *Routes) Register(r *httpx.Router) error {
 			return err
 		}
 	}
+	if err := a.Quota.Count("channels", workspaceChannels); err != nil {
+		return err
+	}
 	ws := r.Workspace(root + "/w/{ws}")
 	ws.Handle("GET /channels", access.Member, a.listChannels)
 	ws.Handle("POST /channels", alertsManage, a.createChannel)

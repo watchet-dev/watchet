@@ -14,7 +14,7 @@ export type Target = { id: string; label: string };
 
 const sources: Record<string, (slug: string) => Promise<Target[]>> = {
 	site: async (s) =>
-		(await all<SiteRef>(ws(s, '/sites'), { limit: 100 })).map((r) => ({ id: r.id, label: r.name })),
+		(await all<SiteRef>(ws(s, '/sites'))).map((r) => ({ id: r.id, label: r.name })),
 	ssl: async (s) =>
 		(await all<SSLTargetRef>(ws(s, '/ssl'))).map((r) => ({
 			id: r.id,

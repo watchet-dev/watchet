@@ -6,7 +6,8 @@ const base: Summary = {
 	problems: [],
 	recent: [],
 	notices: [],
-	workspace: { allow_private_targets: false, limits: {} }
+	workspace: { allow_private_targets: false, limits: {} },
+	usage: {}
 };
 const sites = (down: number) => ({
 	total: 10,

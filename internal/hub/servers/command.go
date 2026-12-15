@@ -2,6 +2,11 @@ package servers
 
 import "encoding/json"
 
+// CommandFilter narrows a command list; an empty field matches every command.
+type CommandFilter struct {
+	State, Name string
+}
+
 // Command is the stored record of a command for a server.
 type Command struct {
 	ID             string          `json:"id"`

@@ -80,13 +80,17 @@ WHERE s.workspace_id=? AND c.state IN ('pending','sent','acked') AND c.id IN (SE
 	return active, rows.Err()
 }
 
-// ListCommands reads the newest commands for a server, optionally filtered by state.
-func (g *Gateway) ListCommands(ctx context.Context, workspace, server, state string, before int64, beforeID string, limit int) ([]servers.Command, error) {
+// ListCommands reads the newest commands for a server, optionally filtered by state and name.
+func (g *Gateway) ListCommands(ctx context.Context, workspace, server string, filter servers.CommandFilter, before int64, beforeID string, limit int) ([]servers.Command, error) {
 	query := commandColumns
 	args := []any{workspace, server}
-	if state != "" {
+	if filter.State != "" {
 		query += " AND c.state=?"
-		args = append(args, state)
+		args = append(args, filter.State)
+	}
+	if filter.Name != "" {
+		query += " AND c.name=?"
+		args = append(args, filter.Name)
 	}
 	if beforeID != "" {
 		query += " AND (c.created,c.id)<(?,?)"

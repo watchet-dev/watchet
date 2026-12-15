@@ -42,7 +42,8 @@ func (s usageScanner) Scan(dest ...any) error {
 	return s.row.Scan(append(dest, &s.usage.Events, &s.usage.Issues, &s.usage.Unresolved)...)
 }
 
-func countProjects(ctx context.Context, q db.Querier, workspace string) (int64, error) {
+// CountProjects counts a workspace's live error projects: the usage of the error_projects quota.
+func CountProjects(ctx context.Context, q db.Querier, workspace string) (int64, error) {
 	var count int64
 	err := q.QueryRowContext(ctx, `SELECT count(*) FROM error_projects WHERE workspace_id=? AND deleted_ms IS NULL`, workspace).Scan(&count)
 	return count, err

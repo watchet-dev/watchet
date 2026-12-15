@@ -1,6 +1,6 @@
 // Privacy change history of an error project (spec 4.5): the hub audits every project PATCH as
-// `error_project.update` with the old and new value of each privacy setting. The workspace log has no
-// target filter, so the entries of other projects and non-privacy changes are dropped here.
+// `error_project.update` with the old and new value of each privacy setting. The log is read for this
+// project only (`target`, S0-AUD-1); updates that changed no privacy setting are dropped here.
 import type { Page } from '#lib/api/http.js';
 import type { AuditEntry } from '#lib/api/types/core.js';
 
@@ -42,6 +42,14 @@ export function privacyChanges(entries: AuditEntry[], projectId: string): Privac
 	}
 	return out;
 }
+
+/** The audit log query of one page of a project's updates. */
+export const privacyQuery = (projectId: string, cursor: string | null) => ({
+	action: 'error_project.update',
+	target: projectId,
+	limit: 50,
+	cursor
+});
 
 /** At most this many log pages per call, so a busy workspace log is never read whole at once. */
 const MAX_PAGES = 5;

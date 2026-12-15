@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AuditEntry } from '#lib/api/types/core.js';
-import { collectPrivacy, privacyChanges } from './privacy.js';
+import { collectPrivacy, privacyChanges, privacyQuery } from './privacy.js';
 
 const entry = (id: number, target: string, meta: Record<string, unknown>): AuditEntry => ({
 	id,
@@ -79,5 +79,17 @@ describe('collectPrivacy', () => {
 		const out = await collectPrivacy(() => Promise.resolve(page(1, null)), 'p1', null, 10);
 		expect(out.rows).toHaveLength(1);
 		expect(out.cursor).toBeNull();
+	});
+});
+
+describe('privacyQuery', () => {
+	it('S0-AUD-1 asks the log for project updates of this project only, 50 at a time', () => {
+		expect(privacyQuery('p1', null)).toEqual({
+			action: 'error_project.update',
+			target: 'p1',
+			limit: 50,
+			cursor: null
+		});
+		expect(privacyQuery('p1', 'c2').cursor).toBe('c2');
 	});
 });

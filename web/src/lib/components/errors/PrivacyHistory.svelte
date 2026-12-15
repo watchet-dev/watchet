@@ -10,7 +10,7 @@
 	import TimeAgo from '#lib/components/common/TimeAgo.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { card } from '#lib/components/common/styles.js';
-	import { PRIVACY_LABELS, collectPrivacy, type PrivacyRow } from './privacy.js';
+	import { PRIVACY_LABELS, collectPrivacy, privacyQuery, type PrivacyRow } from './privacy.js';
 
 	type Props = { slug: string; projectId: string; updated: number };
 	let { slug, projectId, updated }: Props = $props();
@@ -22,9 +22,7 @@
 	let error = $state<unknown>(null);
 
 	const fetchPage = (c: string | null) =>
-		api.get<Page<AuditEntry>>(ws(slug, '/audit'), {
-			query: { action: 'error_project.update', limit: 200, cursor: c }
-		});
+		api.get<Page<AuditEntry>>(ws(slug, '/audit'), { query: privacyQuery(projectId, c) });
 
 	async function load(from: string | null) {
 		if (from) more = true;

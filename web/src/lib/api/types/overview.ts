@@ -103,6 +103,8 @@ export type Summary = {
 	recent: Delivery[];
 	notices: Notice[];
 	workspace: { allow_private_targets: boolean; limits: Record<string, number> };
+	/** What the workspace holds of each quota, keyed like `workspace.limits`; `backup_gb` in bytes. */
+	usage: Record<string, number>;
 	sites?: SitesTile | null;
 	ssl?: SSLTile | null;
 	servers?: ServersTile | null;
