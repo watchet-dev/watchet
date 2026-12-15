@@ -319,7 +319,7 @@ func TestS5_2_StorageStreamingAllocation(t *testing.T) {
 		if r.Method == http.MethodGet {
 			want = size
 		}
-		if err != nil || n != want || res.StatusCode != 200 || after.TotalAlloc-before.TotalAlloc >= 2<<20 {
+		if err != nil || n != want || res.StatusCode != 200 || !raceEnabled && after.TotalAlloc-before.TotalAlloc >= 2<<20 {
 			t.Fatalf("%s 128 MiB: status %d, read %d, allocated %d bytes, %v", r.Method, res.StatusCode, n, after.TotalAlloc-before.TotalAlloc, err)
 		}
 	}
