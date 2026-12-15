@@ -21,6 +21,6 @@ Watchet has no stable release yet. Fixes go to `main` and the next release.
 
 ## Scope
 
-In scope: the code in this repository, the agent installer script the hub serves, and the release artifacts
-built from it. Out of scope: a hub run by someone else (report it to its operator) and vulnerabilities in
+In scope: the code in this repository and the release artifacts built from it: the agents, their install
+script and the hub image. Out of scope: a hub run by someone else (report it to its operator) and vulnerabilities in
 dependencies that Watchet does not expose (report them upstream).
