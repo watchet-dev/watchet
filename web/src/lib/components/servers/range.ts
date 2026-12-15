@@ -1,4 +1,4 @@
-// The chart window of the server page (stage-3 spec §7, S3-API-4): a preset that ends now or a fixed
+// The chart window of the server page (S3-API-4): a preset that ends now or a fixed
 // custom span, and the tier to read.
 import type { Resolution, Series } from '#lib/api/types/servers.js';
 import { RANGE_MS, type Range } from './metrics.js';

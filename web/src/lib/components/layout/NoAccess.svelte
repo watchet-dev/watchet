@@ -1,7 +1,7 @@
 <script lang="ts">
 	import SelectInput from '#lib/components/common/SelectInput.svelte';
 	import Field from '#lib/components/common/Field.svelte';
-	// "No access" card for /w/<slug> without a membership (stage-0 spec, Overview row). The hub
+	// "No access" card for /w/<slug> without a membership. The hub
 	// answers 404 for both an unknown slug and a workspace the caller may not see, so the text does not
 	// tell them apart. A hub admin may add themselves (route 25, confirm `member.self` [wsID]).
 	import Lock from '@lucide/svelte/icons/lock';

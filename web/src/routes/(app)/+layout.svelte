@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Callout from '#lib/components/common/Callout.svelte';
-	// Auth guard + AppShell (stage-0 spec, "UI"): loads /me, sends anonymous users to /login?next=,
+	// Auth guard + AppShell: loads /me, sends anonymous users to /login?next=,
 	// and shows the "No access" card instead of a workspace page the caller is not a member of.
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';

@@ -1,4 +1,4 @@
-// Servers area (stage-1 B.8, stage-3 §7).
+// Servers area.
 export default {
 	'servers.title': 'Серверы',
 	'servers.subtitle.one': '{n} сервер с агентом',

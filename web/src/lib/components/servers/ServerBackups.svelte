@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Backups card of the server page (stage-5-backups.md §8): restic version, databases backed up,
+	// Backups card of the server page: restic version, databases backed up,
 	// whether the repository password was confirmed as saved, and a link to the server's backups.
 	// Hidden when the hub has no backups module (404).
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';

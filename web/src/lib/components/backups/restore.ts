@@ -1,4 +1,4 @@
-// Restore commands of stage-5-backups.md §8 for a snapshot and a read token.
+// Restore commands for a snapshot and a read token (docs/backups.md, "Restore a dump").
 import type { ReadToken, Snapshot } from '#lib/api/types/backups.js';
 
 export type Shell = 'bash' | 'powershell';

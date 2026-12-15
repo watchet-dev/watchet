@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { cn } from '#lib/utils.js';
 	import { toneTile } from '#lib/components/common/styles.js';
-	// "Problems now" (Stage 1 A.11): open incidents, critical first, durations ticking; calm state otherwise.
+	// "Problems now": open incidents, critical first, durations ticking; calm state otherwise.
 	import Check from '@lucide/svelte/icons/check';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import type { Summary } from '#lib/api/types/overview.js';

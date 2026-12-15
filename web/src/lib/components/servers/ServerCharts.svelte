@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Metric charts of one server for a window (stage-3 spec §7). Auto-refresh every 30 s; the 1 h
+	// Metric charts of one server for a window. Auto-refresh every 30 s; the 1 h
 	// preset on raw samples is live: it appends raw samples polled every 5 s.
 	import { untrack } from 'svelte';
 	import { api, ws } from '#lib/api/http.js';

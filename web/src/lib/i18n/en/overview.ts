@@ -1,4 +1,4 @@
-// Overview dashboard (Stage 1 A.11 "dashboard.*" and the stage tiles).
+// Overview dashboard.
 export default {
 	'overview.greeting.morning': 'Good morning',
 	'overview.greeting.afternoon': 'Good afternoon',

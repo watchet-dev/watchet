@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Admin → Hub alerts (stage-1 A.11 "Hub alerts"): the hub's own channels, its rules (hub_health,
+	// Admin → Hub alerts: the hub's own channels, its rules (hub_health,
 	// backup storage) and their delivery history, on the workspace notification components with the
 	// hub scope. Hub incidents are listed on /admin/system, where hub_health links.
 	import Plus from '@lucide/svelte/icons/plus';

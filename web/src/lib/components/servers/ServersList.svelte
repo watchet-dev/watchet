@@ -1,5 +1,5 @@
 <script lang="ts">
-	// /w/[slug]/servers: stat tiles, filter row and the server list (stage-3 spec §7). The list is
+	// /w/[slug]/servers: stat tiles, filter row and the server list. The list is
 	// polled every 30 s, live values every 15 s, CPU sparklines every 60 s (minute averages).
 	import Pager from '#lib/components/common/Pager.svelte';
 	import Plus from '@lucide/svelte/icons/plus';

@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Channels tab (Stage 1 A.11): list, add/edit dialog, test send, enable toggle, delete.
+	// Channels tab: list, add/edit dialog, test send, enable toggle, delete.
 	import Bell from '@lucide/svelte/icons/bell';
 	import Plus from '@lucide/svelte/icons/plus';
 	import { api } from '#lib/api/http.js';

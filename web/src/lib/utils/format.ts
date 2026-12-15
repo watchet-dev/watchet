@@ -1,5 +1,4 @@
-// Number formatting through Intl in the current UI language; no formatting libraries (stage-0 spec,
-// "Bundle").
+// Number formatting through Intl in the current UI language; no formatting libraries.
 import { i18n } from '#lib/i18n/index.svelte.js';
 
 /** 12345.6 → "12,346" (en) / "12 346" (ru). */

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import BackLink from '#lib/components/common/BackLink.svelte';
 	import { formatStamp } from '#lib/utils/time.js';
-	// /w/[slug]/sites/[id] (docs/spec/stage-2-sites.md, UI "/sites/[id]"). The site and its last
+	// /w/[slug]/sites/[id]. The site and its last
 	// checks poll every 5 s; uptime, latency and incidents poll in their own cards.
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';

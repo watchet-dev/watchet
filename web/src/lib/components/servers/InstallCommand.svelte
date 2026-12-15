@@ -1,6 +1,6 @@
 <script lang="ts">
 	// Install command with Copy and the one-time warning, then "Waiting for agent…" that flips to
-	// "Connected" on the first accepted sample (stage-3 spec §7), polled every 3 s.
+	// "Connected" on the first accepted sample, polled every 3 s.
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';

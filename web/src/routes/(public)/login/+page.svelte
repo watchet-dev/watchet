@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Callout from '#lib/components/common/Callout.svelte';
-	// Sign in (stage-0 spec, `/login` row): errors inline, 429 countdown, network error + Retry,
+	// Sign in: errors inline, 429 countdown, network error + Retry,
 	// success → `?next=` (same-origin path only) or `/`. No sign-up.
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';

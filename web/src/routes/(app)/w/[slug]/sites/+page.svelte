@@ -1,5 +1,5 @@
 <script lang="ts">
-	// /w/[slug]/sites (docs/spec/stage-2-sites.md, UI "/sites"). The list polls every 15 s,
+	// /w/[slug]/sites. The list polls every 15 s,
 	// sparklines and SSL every 60 s. `?status=` selects the status filter.
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';

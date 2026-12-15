@@ -1,4 +1,4 @@
-// Backups area (stage-5-backups.md §8).
+// Backups area.
 export default {
 	'backups.subtitle':
 		'Дампы баз данных, которые делает агент; хранятся на хабе в зашифрованном виде',

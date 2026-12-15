@@ -1,6 +1,6 @@
 <script lang="ts">
 	// "/" → the last used workspace, the only one, or a picker; an admin with no workspace sees
-	// "Create workspace" (stage-0 spec, "UI"). `/?pick` always shows the picker.
+	// "Create workspace". `/?pick` always shows the picker.
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';

@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Account (stage-0 spec, `/account` row): Profile, Sessions, Appearance. Dark only, so no theme.
+	// Account: Profile, Sessions, Appearance. Dark only, so no theme.
 	import { t } from '#lib/i18n/index.svelte.js';
 	import PageHeader from '#lib/components/common/PageHeader.svelte';
 	import Profile from './Profile.svelte';

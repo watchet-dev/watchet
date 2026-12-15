@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Rules tab (Stage 1 A.11): kind, scope, threshold/duration, repeat, channels, enabled toggle.
+	// Rules tab: kind, scope, threshold/duration, repeat, channels, enabled toggle.
 	import Plus from '@lucide/svelte/icons/plus';
 	import { all, api } from '#lib/api/http.js';
 	import { poll, type Resource } from '#lib/api/poll.svelte.js';

@@ -1,5 +1,5 @@
 <script lang="ts">
-	// "Last 24 hours": counts and the recent notifications with delivery state (Stage 1 A.11).
+	// "Last 24 hours": counts and the recent notifications with delivery state.
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import Clock from '@lucide/svelte/icons/clock';
 	import { ws } from '#lib/api/http.js';

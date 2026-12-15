@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Add server sheet (stage-1 B.8 + stage-3 §7): name, tags and the agent config → install command.
+	// Add server sheet: name, tags and the agent config → install command.
 	// The create route takes name and tags only; the config goes in a PATCH right after it.
 	import { goto } from '$app/navigation';
 	import { api, ApiError, ws } from '#lib/api/http.js';

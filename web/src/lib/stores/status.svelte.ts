@@ -1,4 +1,4 @@
-// Status store (stage-0 spec, "Nav registry"): the nav badges of the open workspace, from the
+// Status store: the nav badges of the open workspace, from the
 // dashboard summary polled every 60 s. Every sidebar instance (desktop and the mobile drawer)
 // watches the same workspace, so they share one poll.
 import { untrack } from 'svelte';

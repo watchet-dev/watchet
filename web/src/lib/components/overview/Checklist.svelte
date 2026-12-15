@@ -1,5 +1,5 @@
 <script lang="ts">
-	// First-run checklist while the workspace watches nothing yet (Stage 1 A.9 registry, inlined for now).
+	// First-run checklist while the workspace watches nothing yet.
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
 	import Circle from '@lucide/svelte/icons/circle';
 	import { ws } from '#lib/api/http.js';

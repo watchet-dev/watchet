@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Accept an invite (stage-0 spec, `/invite#<token>` row; S0-INV-4…6, S6-INV-3). Shows what the
+	// Accept an invite (S0-INV-4…6, S6-INV-3). Shows what the
 	// link grants; signed out → create the account with the invited email; signed in with that email
 	// → Join; signed in as someone else → sign out first. A new-workspace invite also asks for the
 	// workspace name and slug. Success → the workspace (or `/`).

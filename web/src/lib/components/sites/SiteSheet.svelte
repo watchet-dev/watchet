@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Add/edit site sheet (docs/spec/stage-2-sites.md, UI "Add/edit site"). Editing loads the full
+	// Add/edit site sheet. Editing loads the full
 	// site (the list has no body and headers). Field errors come inline from a 400 `validation`;
 	// any other error (quota, rate limit) shows as an alert.
 	import CircleAlert from '@lucide/svelte/icons/circle-alert';

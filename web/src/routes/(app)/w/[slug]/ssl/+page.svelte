@@ -1,5 +1,5 @@
 <script lang="ts">
-	// /w/[slug]/ssl (docs/spec/stage-2-sites.md, UI "/ssl"): certificates of the sites and of
+	// /w/[slug]/ssl: certificates of the sites and of
 	// standalone hosts, sorted by days left (the API's order). Polls every 15 s. `?state=` selects
 	// the state filter.
 	import { goto } from '$app/navigation';

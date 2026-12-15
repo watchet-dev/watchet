@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Offline banner of the server page (stage-3 spec §7): how long the server is offline, since when
+	// Offline banner of the server page: how long the server is offline, since when
 	// there is no data; the history stays shown below.
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';

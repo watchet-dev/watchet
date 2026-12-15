@@ -1,4 +1,4 @@
-// Which nav items the sidebar shows and where they point (stage-0 spec, "Nav registry").
+// Which nav items the sidebar shows and where they point.
 import { ws } from '#lib/api/http.js';
 import type { Role } from '#lib/api/types/core.js';
 import type { NavItem } from '#lib/nav.js';
