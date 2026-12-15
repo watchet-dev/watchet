@@ -37,7 +37,15 @@
 	// The draft starts from the loaded row and is replaced by every row this section saves; a save
 	// of another section changes only that section's fields, so this draft stays valid.
 	let draft = $state<Draft>(untrack(() => toDraft(settings, defs)));
-	let errors = $state<Record<string, string>>({});
+	// Client checks keep their codes, so the message follows a language switch; hub errors arrive as text.
+	let codes = $state<Record<string, string>>({});
+	let hubErrors = $state<Record<string, string>>({});
+	const errors = $derived({
+		...hubErrors,
+		...Object.fromEntries(
+			Object.entries(codes).map(([k, c]) => [k, fieldMessage(c, '', 'settings')])
+		)
+	});
 	let message = $state<string>();
 	let busy = $state(false);
 	let confirmOpen = $state(false);
@@ -46,20 +54,26 @@
 
 	async function send(body: Record<string, string | number>, token?: string) {
 		const s = await api.patch<HubSettings>('/settings', body, { confirm: token });
-		errors = {};
+		hubErrors = {};
 		draft = toDraft(s, defs);
 		onsaved(s);
 		toast.success(t('admin.set.saved'));
 	}
 
+	function handleCancel() {
+		draft = toDraft(settings, defs);
+		codes = {};
+		hubErrors = {};
+		message = undefined;
+	}
+
 	async function handleSubmit(e: SubmitEvent) {
 		e.preventDefault();
 		const r = diff(settings, defs, draft);
-		errors = Object.fromEntries(
-			Object.entries(r.errors).map(([k, c]) => [k, fieldMessage(c, '', 'settings')])
-		);
+		codes = r.errors;
+		hubErrors = {};
 		message = undefined;
-		if (Object.keys(errors).length || !Object.keys(r.body).length) return;
+		if (Object.keys(codes).length || !Object.keys(r.body).length) return;
 		if (needsConfirm) {
 			confirmOpen = true;
 			return;
@@ -68,8 +82,8 @@
 		try {
 			await send(r.body);
 		} catch (err) {
-			errors = fieldErrors(err, 'settings');
-			if (!Object.keys(errors).length) message = errorMessage(err, 'settings');
+			hubErrors = fieldErrors(err, 'settings');
+			if (!Object.keys(hubErrors).length) message = errorMessage(err, 'settings');
 		} finally {
 			busy = false;
 		}
@@ -102,7 +116,7 @@
 	<!-- The actions appear once something changed, so untouched sections stay quiet. -->
 	{#if changed || busy}
 		<div class="flex justify-end gap-2">
-			<Button variant="ghost" disabled={busy} onclick={() => (draft = toDraft(settings, defs))}>
+			<Button variant="ghost" disabled={busy} onclick={handleCancel}>
 				{t('common.cancel')}
 			</Button>
 			<Button type="submit" loading={busy}>{t('common.save')}</Button>
