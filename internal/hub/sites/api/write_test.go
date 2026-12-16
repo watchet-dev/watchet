@@ -102,6 +102,33 @@ func TestS2_LNK_1_S2_LNK_2_S2_LNK_3_S2_API_12_S2_API_13_S2_API_14_S2_MNT_4_Targe
 	expect(t, client.Do("DELETE", path+"ssl/"+target.ID, nil), 204, "")
 }
 
+func TestS2_LNK_2_PathEditKeepsTarget(t *testing.T) {
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithFakeNet(true))
+	client := h.Login(apptest.AdminEmail, apptest.Password)
+	const path = "/api/watchet/w/ws/"
+	r := client.Do("POST", path+"sites", map[string]string{"url": "https://localhost/a"})
+	expect(t, r, 201, "")
+	var view siteView
+	r.Decode(&view)
+	if view.SSLTargetID == nil {
+		t.Fatal("site has no TLS target")
+	}
+	auto := *view.SSLTargetID
+	expect(t, client.Do("PATCH", path+"ssl/"+auto, map[string]bool{"enabled": false}), 200, "")
+	for _, next := range []string{"https://localhost/b?q=1", "https://LOCALHOST:443/c"} {
+		r = client.Do("PATCH", path+"sites/"+view.ID, map[string]string{"url": next})
+		expect(t, r, 200, "")
+		r.Decode(&view)
+		if view.SSLTargetID == nil || *view.SSLTargetID != auto {
+			t.Fatalf("edit to %s replaced the TLS target", next)
+		}
+	}
+	rows := h.Read(t, "SELECT enabled FROM ssl_targets WHERE id=?", auto)
+	if len(rows) != 1 || rows[0]["enabled"] != int64(0) {
+		t.Fatalf("target rows %v, want the disabled auto target kept", rows)
+	}
+}
+
 func TestS2_API_16_SiteWriteScope(t *testing.T) {
 	h := apptest.New(t, apptest.WithAdmin(), apptest.WithFakeNet(true))
 	seed := h.Seed()

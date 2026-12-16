@@ -100,7 +100,7 @@ func TestS3_ING_3_S3_MSG_4_QueueAnswers(t *testing.T) {
 	}
 }
 
-func TestS3_ING_3_S3_ING_4_S3_ING_7_S3_LAT_1_S3_LAT_2_IngestAndDedupe(t *testing.T) {
+func TestS3_ING_3_S3_ING_7_S3_LAT_1_S3_LAT_2_IngestAndDedupe(t *testing.T) {
 	for _, low := range []bool{false, true} {
 		d, s, session, c := fixtureIngest(t, low)
 		now := c.Now().Unix()
@@ -108,14 +108,14 @@ func TestS3_ING_3_S3_ING_4_S3_ING_7_S3_LAT_1_S3_LAT_2_IngestAndDedupe(t *testing
 		const diskSample = `[{"mount":"/","used":75,"avail":25,"total":120}]`
 		live := &ingestItem{session: session, peer: session.peer, receivedMS: c.Now().UnixMilli()}
 		for i := range int64(60) {
-			m := sampleJSON(fmt.Sprintf(`{"ts":%d,"cpu":1.5,"mem":{"used":2,"total":4,"cached":0},"disks":%s}`, now-59+i, diskSample))
+			m := sampleJSON(fmt.Sprintf(`{"ts":%d,"cpu":1.5,"mem":{"used":2,"total":4,"cached":0},"disks":%s}`, now-590+10*i, diskSample))
 			parsed, err := decodeMetrics(m)
 			if err != nil {
 				t.Fatal(err)
 			}
 			live.samples = append(live.samples, parsed.samples[0])
 		}
-		replay := &ingestItem{session: session, peer: session.peer, replay: true, samples: []sample{{metricRow: metricRow{ts: now + 1}}}}
+		replay := &ingestItem{session: session, peer: session.peer, replay: true, samples: []sample{{metricRow: metricRow{ts: now + 10}}}}
 		ctx := t.Context()
 		if err := d.Write(ctx, func(tx *db.Tx) error { return s.write(tx, []*ingestItem{live, live, live}) }); err != nil {
 			t.Fatal(err)
@@ -125,7 +125,7 @@ func TestS3_ING_3_S3_ING_4_S3_ING_7_S3_LAT_1_S3_LAT_2_IngestAndDedupe(t *testing
 				t.Fatal(err)
 			}
 		}
-		rows, err := readMetrics(ctx, d.Reader(), scope, raw, now-61, now+3)
+		rows, err := readMetrics(ctx, d.Reader(), scope, raw, now-600, now+11)
 		cfg, readErr := readServer(ctx, d.Reader(), scope)
 		if err != nil || readErr != nil || cfg.status != "online" || cfg.lastSampleMS == nil || *cfg.lastSampleMS != live.receivedMS {
 			t.Fatal(cfg, err, readErr)
@@ -145,7 +145,7 @@ func TestS3_ING_6_CommitPublishesWorkingCopy(t *testing.T) {
 	d, s, session, c := fixtureIngest(t, false)
 	ctx := t.Context()
 	a := &ingestItem{session: session, peer: session.peer, receivedMS: c.Now().UnixMilli(), samples: []sample{{metricRow: metricRow{ts: c.Now().Unix()}, disks: []observedDisk{{Mount: "/", Used: ptr(int64(0)), Avail: ptr(int64(0)), Total: ptr(int64(0))}}}}}
-	b := &ingestItem{session: session, peer: session.peer, receivedMS: a.receivedMS, samples: []sample{{metricRow: metricRow{ts: c.Now().Unix() + 1}}}}
+	b := &ingestItem{session: session, peer: session.peer, receivedMS: a.receivedMS, samples: []sample{{metricRow: metricRow{ts: c.Now().Unix() + 10}}}}
 	forced := errors.New("rollback")
 	if err := d.Write(ctx, func(tx *db.Tx) error {
 		if err := s.write(tx, []*ingestItem{a, b}); err != nil {
@@ -181,7 +181,7 @@ func TestS3_ING_6_BatchFallbackPublishesOnlyCommittedRows(t *testing.T) {
 		if i == 1 {
 			peer.verify = func(context.Context, *db.Tx) error { return errors.New("failed item") }
 		}
-		data := sampleJSON(fmt.Sprintf(`{"ts":%d}`, c.Now().Unix()+int64(i)))
+		data := sampleJSON(fmt.Sprintf(`{"ts":%d}`, c.Now().Unix()+10*int64(i)))
 		if err := s.handleMetrics(t.Context(), peer, proto.Envelope{Data: data}, func(err error) { done <- err }); err != nil {
 			t.Fatal(err)
 		}
@@ -194,7 +194,7 @@ func TestS3_ING_6_BatchFallbackPublishesOnlyCommittedRows(t *testing.T) {
 			t.Fatal(i, err)
 		}
 	}
-	if s.stored.Load() != 2 || s.latest[session.peer.ServerID].sample.ts != c.Now().Unix()+2 {
+	if s.stored.Load() != 2 || s.latest[session.peer.ServerID].sample.ts != c.Now().Unix()+20 {
 		t.Fatal(s.stored.Load(), s.latest)
 	}
 }

@@ -89,7 +89,11 @@ func (s *Service) PatchSite(ctx context.Context, tx *db.Tx, ws, actor, id string
 		}
 	}
 	urlChanged := site.URL != previous.URL
-	if urlChanged || site.CheckSSL != previous.CheckSSL {
+	relink, err := tlsAddressChanged(previous, site)
+	if err != nil {
+		return Site{}, err
+	}
+	if relink {
 		if err := s.detachSite(ctx, tx, ws, previous); err != nil {
 			return Site{}, err
 		}
@@ -262,25 +266,54 @@ func (s *Service) MaskedHeaders(site Site) (map[string]string, error) {
 	return headers, err
 }
 
-func (s *Service) linkSite(ctx context.Context, tx *db.Tx, ws string, site Site) error {
-	if !site.CheckSSL {
-		return nil
-	}
-	u, err := url.Parse(site.URL)
+// tlsAddress returns the certificate target address of a site URL: its host and the URL port or 443.
+func tlsAddress(raw string) (string, int, error) {
+	u, err := url.Parse(raw)
 	if err != nil {
-		return err
+		return "", 0, err
 	}
 	port := 443
 	if u.Port() != "" {
 		port, err = strconv.Atoi(u.Port())
 		if err != nil {
-			return err
+			return "", 0, err
 		}
 	}
-	target, err := targetByAddress(ctx, tx, ws, u.Hostname(), port)
+	return u.Hostname(), port, nil
+}
+
+// tlsAddressChanged reports whether an edit moves the site to another certificate target (S2-LNK-2):
+// check_ssl changed, or check_ssl is on and the URL's host or effective port changed.
+func tlsAddressChanged(previous, site Site) (bool, error) {
+	if site.CheckSSL != previous.CheckSSL {
+		return true, nil
+	}
+	if !site.CheckSSL || site.URL == previous.URL {
+		return false, nil
+	}
+	oldHost, oldPort, err := tlsAddress(previous.URL)
+	if err != nil {
+		return false, err
+	}
+	host, port, err := tlsAddress(site.URL)
+	if err != nil {
+		return false, err
+	}
+	return host != oldHost || port != oldPort, nil
+}
+
+func (s *Service) linkSite(ctx context.Context, tx *db.Tx, ws string, site Site) error {
+	if !site.CheckSSL {
+		return nil
+	}
+	host, port, err := tlsAddress(site.URL)
+	if err != nil {
+		return err
+	}
+	target, err := targetByAddress(ctx, tx, ws, host, port)
 	created := errors.Is(err, db.ErrNotFound)
 	if created {
-		target = SSLTarget{ID: db.NewID(s.clock), Host: u.Hostname(), Port: port, Enabled: true, AutoCreated: true}
+		target = SSLTarget{ID: db.NewID(s.clock), Host: host, Port: port, Enabled: true, AutoCreated: true}
 		err = insertTarget(ctx, tx, ws, target)
 	}
 	if err != nil {

@@ -109,8 +109,8 @@ without a certificate. `stale` = the target was checked and `last_ok_ms` is NULL
   effective port) changes, any kept stored value (`••••` or `headers` omitted with stored headers) → `validation`
   `invalid` on `headers`: the caller sends fresh values or an empty set (2026-12-04). A draft test with `site_id`
   follows the same rule against that site's URL. Every PATCH bumps `config_rev`, resets
-  `consecutive_fails` and `consecutive_slow` to 0 and keeps `status`. URL or `check_ssl` changes relink
-  (`S2-LNK-2`). After commit `Upsert` with the new interval.
+  `consecutive_fails` and `consecutive_slow` to 0 and keeps `status`. A change of `check_ssl` or of the URL's
+  host or effective port relinks (`S2-LNK-2`). After commit `Upsert` with the new interval.
 - **S2-API-4** Pause / resume: idempotent (a second call → 200, no audit row, no engine call); state per
   `S2-SM-2`, one status row, `config_rev` bumped (`S2-REV-1`); after commit `Remove` / `Upsert`.
 - **S2-API-5** Check-now: a paused site → 409 `site_paused`; otherwise `S2-RUN-5`; the result counts as a check-now

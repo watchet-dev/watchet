@@ -77,8 +77,8 @@ module (wiring tested in WP-10).
 S3-CFG-2, S3-VAL-1.
 **Tests first:** each validation rule → `bad_message` and nothing queued; out-of-order `ts`; the admission floor
 with `retention_raw_h` 2 and a resend after prune; a raised `retention_raw_h` after a prune keeps the floor at
-`raw_pruned_before`; busy on a full queue; disk guard low (status still updated); one sample per second
-stores one row per second; a rotated or suspended item
+`raw_pruned_before`; busy on a full queue; disk guard low (status still updated); the per-server limits of
+`S3-ING-8`…`10` (added after WP-06, owner 2026-12-16); a rotated or suspended item
 writes nothing and gets no answer; the same message three times (`S3-ING-7`), also with the disk guard low; the
 install cases of `S3-ING-6` (its ID is gated in WP-08, once the delete and rotation removals exist); replayed
 samples never reach the cache; disk merge order independence; config PATCH validation and push; the agent module

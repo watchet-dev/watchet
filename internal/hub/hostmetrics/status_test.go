@@ -116,7 +116,7 @@ func TestS3_ST_4_S3_ING_6_RotationClearsState(t *testing.T) {
 	if _, err := sv.Enroll(ctx, issue.Code, "new fixture"); err != nil {
 		t.Fatal(err)
 	}
-	c.Advance(time.Second)
+	c.Advance(10 * time.Second)
 	if err := d.Reader().QueryRowContext(ctx, `SELECT token_gen FROM servers WHERE id=?`, scope.id).Scan(&session.peer.TokenGen); err != nil {
 		t.Fatal(err)
 	}

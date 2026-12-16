@@ -392,9 +392,11 @@ read routes share it.
 - **S2-LNK-1** A site with `check_ssl` is linked to the target `(workspace, host, port)` of its URL (host
   canonicalized by `S2-VAL-1`, port from the URL or 443), created with `auto_created` 1 when missing. A site
   without `check_ssl` has no link.
-- **S2-LNK-2** A site edit that changes the URL or `check_ssl`, and a site delete, unlink the old target in the
-  same transaction; an `auto_created` target left with no site gets `ResolveAll("ssl", id, "deleted")` and is
-  then deleted; a target created by a user (`auto_created` 0) stays as a standalone target.
+- **S2-LNK-2** A site edit that changes `check_ssl` or the URL's TLS address (canonical host or effective port),
+  and a site delete, unlink the old target in the same transaction; an `auto_created` target left with no site
+  gets `ResolveAll("ssl", id, "deleted")` and is then deleted; a target created by a user (`auto_created` 0)
+  stays as a standalone target. An edit of only the path, query or an explicit default port keeps the link, the
+  target and its incidents, `enabled` flag and certificate history.
 - **S2-LNK-3** A user-created target whose host and port a site later uses is linked, not duplicated, and keeps
   `auto_created` 0.
 

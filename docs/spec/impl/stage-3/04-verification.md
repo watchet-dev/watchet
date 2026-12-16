@@ -39,6 +39,7 @@ to these IDs as follows; the reviewer checks the mapping (checklist item 3).
 | ring buffer overflow order, replay chunking | `S3-AGM-3`, `S3-AGM-4`, `S3-AGM-6`, `S3-AGM-7` |
 | Docker client against a fake unix-socket server | `S3-DOC-1`…`5` |
 | sample validation | `S3-ING-1`, `S3-ING-2`, `S3-ING-4` |
+| sample spacing, hub mount filter and mount cap | `S3-ING-8`, `S3-ING-9`, `S3-ING-10` |
 | 1-min flush and 1-h rollup on fixtures (avg/max, late and replayed samples through dirty minutes) | `S3-ROL-1`…`6` |
 | retention chunking | `S3-MNT-2`…`4` |
 | `res=auto` tier choice; gap nulls | `S3-API-4`…`7`, `S3-API-10` |

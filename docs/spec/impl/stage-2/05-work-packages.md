@@ -71,8 +71,9 @@ then cancels; runs: retry only after a counted scheduled failure that left the s
 SSL create, PATCH, delete; validation; header masking and merge; SSL linking; quotas; access actions; audit.
 **IDs:** S2-VAL-1…7, S2-API-0, S2-API-2…4, S2-API-12…14, S2-API-16…18, S2-LNK-1…3, S2-MNT-4.
 **Tests first:** each validation rule and its field error; quota at the limit; header PATCH with `••••`, a new
-value, a removed name, and `••••` for an unknown name; URL change relinks and removes the old auto target;
-cross-workspace ids → 404; audit rows on success only; canary header value; revisions bumped by PATCH, pause and resume.
+value, a removed name, and `••••` for an unknown name; a host or port change relinks and removes the old auto
+target, a path change keeps it; cross-workspace ids → 404; audit rows on success only; canary header value;
+revisions bumped by PATCH, pause and resume.
 **Check:** `go test -race ./internal/hub/...`, `make test-sites`, `make trace PREFIX=S2-VAL-,S2-LNK-` (the
 other IDs of this package join `IMPLEMENTED` one by one; `S2-API-` and `S2-MAT-` are complete after WP-08).
 

@@ -26,6 +26,11 @@ socket and reads container CPU and memory from cgroup v2.
 Filesystem usage matches the percentage reported by `df`, using used bytes divided by used plus available
 bytes. Filesystems are deduplicated by device. Exclusions apply before the collector reads usage.
 
+The hub enforces its own limits per server. It skips a sample that arrives less than `sample_interval_s` minus
+one second from another stored sample. It also drops mounts that match `mounts_exclude`. It keeps at most 64
+distinct mounts: further new mounts are skipped with a warning in the hub log. A mount frees its place once
+its per-minute history has been pruned.
+
 A new or rotated server is `pending`, and an accepted live message makes it `online`. The hub normally marks it
 `offline` after `offline_after_s`, the greater of 90 seconds and three send intervals. Startup and network
 recovery delay offline checks for 90 seconds and two minutes respectively. Resuming a workspace gives its

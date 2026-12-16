@@ -274,9 +274,10 @@ All readers take the `fs.FS` of `S3-ARCH-1`; tests run them on fixture trees cap
   disk guard reports low space (`S0-DB-18`), replayed items fail with `ErrDiskLow` → `busy`, and live items store
   no sample (counted as `skipped`) but still run `S3-ST-2`, so status stays correct while the hub protects its
   disk.
-- **S3-ING-4** No per-server caps beyond the per-message limits of `S3-ING-1` (owner, 2026-12-05): the
-  `(server_id, ts)` key with whole seconds bounds a server to 60 raw rows per minute, and the agents belong to the
-  owner. Test: an agent sending a sample every second stores one row per second and nothing more.
+- **S3-ING-4** Per-server limits on top of the per-message limits of `S3-ING-1`: sample spacing (`S3-ING-8`),
+  the hub's own mount filter (`S3-ING-9`) and the mount cap (`S3-ING-10`) (owner, 2026-12-16, replacing the
+  2026-12-05 decision of no per-server caps: one compromised server could backfill 24 h at one sample per second
+  with 64 new mounts each and grow the disk tables without bound).
 - **S3-ING-5** The write function applies items in queue order, each with an outcome slot: (1) `Verify`
   (`S3-GW-3`); a revoked item writes nothing and its outcome is `revoked`; (2) read the server row and
   `metrics_state` (`minute_done`, `raw_pruned_before`); (3) insert every admitted sample into `metrics_raw` with `ON CONFLICT DO NOTHING`,
@@ -300,6 +301,21 @@ All readers take the `fs.FS` of `S3-ARCH-1`; tests run them on fixture trees cap
   the same live message three times, the third after the server went offline in between → rows, `metrics_1m`,
   disk rows, threshold and container incidents unchanged after the first, and the server is `online` again; the
   same with the disk guard low; a message whose samples are all outside the window stores nothing.
+- **S3-ING-8** Sample spacing: an admitted sample is skipped (counted as `skipped`) when another stored sample of
+  the server has a different `ts` less than `sample_interval_s` − 1 s away, before or after it; the 1 s tolerance
+  covers the agent's first sample, taken 1 s after start and not on the interval grid (`S3-AGM-2`). The current
+  `sample_interval_s` applies, so after it is raised, samples the agent took at the old interval are thinned. A
+  sample with the same `ts` stays a duplicate (`S3-ING-7`). Test: a live message at one sample per second, its
+  resend, and replayed samples between and after the stored ones.
+- **S3-ING-9** The hub applies `mounts_exclude` with the agent's matching (`S3-COL-7`) to every inserted sample:
+  an excluded mount is not merged into `disk_metrics_1m`, not evaluated (`S3-THR-*`) and not in the latest cache.
+  Test: exact and `/*` patterns.
+- **S3-ING-10** Mount cap: a server has at most 64 tracked mounts, the distinct mounts of its `disk_metrics_1m`
+  rows. A mount of an inserted sample that is not tracked while 64 are is skipped like an excluded one, and a
+  `warn` log names the server at most once per hour. Tracked mounts are cached in memory per server and re-read
+  from the database when the cache is full and was last read at least 1 h ago, so a mount gone for longer than
+  `retention_1m_d` frees its place once prune removes its last minute row. Test: 64 mounts, a 65th skipped, then
+  accepted after one mount's minute rows are gone and an hour has passed.
 
 ## Tiers and rollups (`hostmetrics`)
 

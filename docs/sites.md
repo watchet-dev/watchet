@@ -63,8 +63,9 @@ rows count as unknown.
 
 A verified HTTPS monitor links to a target for its host and port by default. Several sites with the same
 workspace, host and port share the target. You can also configure a standalone target using the workspace SSL
-endpoint. An automatic target is removed when its last site unlinks. Standalone targets remain until a
-developer deletes them. Redirect destinations are not checked automatically: add them as standalone targets.
+endpoint. An automatic target is removed when its last site unlinks. Editing a site's path or query keeps its
+target, incidents, and history. Changing the host or port moves the site to another target. Standalone targets
+remain until a developer deletes them. Redirect destinations are not checked automatically: add them as standalone targets.
 
 Enabled certificate targets run every 12 hours. An automatic target runs while at least one linked site is
 active. The SSL check-now endpoint also works for an enabled target whose linked sites are paused. Certificate

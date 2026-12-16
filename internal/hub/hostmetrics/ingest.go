@@ -107,6 +107,14 @@ func (s *Service) writeItem(tx *db.Tx, item *ingestItem, working map[string]late
 			tally.skipped++
 			continue
 		}
+		crowded, err := sampleCrowded(ctx, tx, scope, obs.ts, cfg.sampleInterval)
+		if err != nil {
+			return err
+		}
+		if crowded {
+			tally.skipped++
+			continue
+		}
 		inserted, err := putMetric(ctx, tx, scope, raw, obs.metricRow)
 		if err != nil {
 			return err
@@ -116,6 +124,9 @@ func (s *Service) writeItem(tx *db.Tx, item *ingestItem, working map[string]late
 			continue
 		}
 		tally.stored++
+		if obs.disks, err = s.admitDisks(tx, scope, cfg, obs.disks); err != nil {
+			return err
+		}
 		if err := recordDiskAndDirty(tx, scope, state, obs); err != nil {
 			return err
 		}
