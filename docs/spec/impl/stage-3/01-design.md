@@ -216,8 +216,11 @@ All readers take the `fs.FS` of `S3-ARCH-1`; tests run them on fixture trees cap
   module uses that file, else the defaults, so sampling starts before the first `welcome`. A `send_interval_s`
   below `sample_interval_s`, or a `disk_interval_s` below it, is used as `sample_interval_s`.
 - **S3-AGM-2** Sampler: one priming reading at start, the first sample 1 s later, then one at each wall-clock
-  second divisible by `sample_interval_s`; `ts` is that second. A tick more than one interval late (suspend) is
-  skipped, never caught up. Disks are collected on the first sample and then on the first tick at or after each
+  second divisible by `sample_interval_s`; `ts` is that second. A tick more than one interval late (suspend, a
+  wall-clock step forward) is skipped, never caught up. When the wall clock steps back so that the next sample
+  or send tick is more than one interval ahead, both restart from the new clock: queued samples stamped at or
+  after the next tick are dropped (a message must stay in ascending `ts`), disks are collected again at that
+  tick, and one warning is logged. Disks are collected on the first sample and then on the first tick at or after each
   multiple of `disk_interval_s`; Docker on every tick when enabled, and its result is kept only with the newest
   sample (one observation in memory). A config change takes effect at the next tick.
 - **S3-AGM-3** Ring: every sample not yet acked, without `docker` and `containers`. Capacity = ⌈buffer ÷

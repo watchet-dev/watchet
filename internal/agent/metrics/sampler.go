@@ -88,6 +88,7 @@ func (s *sampler) nextWake() time.Time {
 
 func (s *sampler) onTimer(ctx context.Context, config func() Config) {
 	now := s.opts.Clock.Now()
+	s.followStepBack(now)
 	if !s.nextSample.After(now) {
 		ts := s.nextSample.Unix()
 		onTime := now.Sub(s.nextSample) <= time.Duration(s.cfg.SampleInterval)*time.Second
@@ -124,6 +125,31 @@ func (s *sampler) onTimer(ctx context.Context, config func() Config) {
 		}
 		s.sendWhenDue(ctx, s.replay, now, time.Time{})
 	}
+}
+
+// followStepBack restarts the schedule at the new clock when the wall clock stepped back (S3-AGM-2). A tick is
+// never more than one interval ahead otherwise; without this the timer sleeps until the clock catches up, and the
+// hub marks the server offline meanwhile.
+func (s *sampler) followStepBack(now time.Time) {
+	if s.nextSample.Sub(now) <= time.Duration(s.cfg.SampleInterval)*time.Second &&
+		s.nextSend.Sub(now) <= time.Duration(s.cfg.SendInterval)*time.Second {
+		return
+	}
+	scheduled := s.nextSample
+	s.nextSample = nextBoundary(now, s.cfg.SampleInterval)
+	s.nextSend = nextBoundary(now, s.cfg.SendInterval)
+	// Samples stamped before the step at or after the next tick would break the ascending order the hub requires
+	// in a message.
+	stale := make(map[int64]struct{})
+	for i := range s.ring.size {
+		if ts := s.ring.at(i).sample.TS; ts >= s.nextSample.Unix() {
+			stale[ts] = struct{}{}
+		}
+	}
+	s.ring.remove(stale)
+	s.lastSample, s.lastDisk = 0, 0
+	s.opts.Log.Warn("system clock stepped back, metrics schedule restarted",
+		"scheduled", scheduled, "now", now, "dropped", len(stale))
 }
 
 func (s *sampler) syncSession(ctx context.Context) {
