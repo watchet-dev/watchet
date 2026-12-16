@@ -274,13 +274,13 @@ linux/amd64, linux/arm64, darwin/arm64) · `test` (`go test -race -shuffle=on -c
 memtest ./tools/memtest`) · `fuzz` (every fuzz target for `FUZZTIME`, default 30 s) · `trace` · `size` (`go test
 -tags size ./tools/size` after `build-all`) · `web` (runs the frontend build when `web/package.json`
 exists, else prints that it is skipped) · `run` (`go run ./cmd/hub serve --dev --dir ./wt_data`) · `verify` (lint,
-test, coverage gates, trace, itest, fuzz with `FUZZTIME=5s`, size).
+test, coverage gates, trace, itest, size; no fuzz, owner 2026-12-16).
 
 ## CI (`.github/workflows/ci.yml`)
 
 - **S0-CI-1** `ci.yml` runs only what the reference Pi cannot (owner, 2026-11-25). On pull requests to `main` and
   pushes to `main`, and only in `watchet-dev/watchet` (owner, 2026-12-15), it runs `test` (`make test` with
-  `-race`, coverage gates, `make trace`); `fuzz` with 60 s per target runs only when started by hand. Everything
+  `-race`, coverage gates, `make trace`); `fuzz` with 60 s per target runs nightly and when started by hand (owner, 2026-12-16). Everything
   else (lint, `build-all`, `size`, itest, proxytest, memtest and the trace over all results) runs locally with `make verify RACE=0` before every push, and the push report names
   its result `[review]`.
 - **S0-CI-2** Every third-party action is pinned by commit SHA; the default token permission is `contents: read`;

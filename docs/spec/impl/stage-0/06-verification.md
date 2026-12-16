@@ -11,7 +11,7 @@ checklist and the stage Definition of Done.
 | L2 in-process API | `internal/hub/apptest` harness | `make test` | routes, access matrix, auth, throttling, expiry — the full app in-process on a temp dir with a fake clock |
 | L3 acceptance | `test/acceptance`, build tag `itest` | `make itest` (locally, in `make verify`) | the real binary: process lifecycle, logs, files, signals, CLI, crash safety |
 | L4 proxy | `test/proxy`, tag `proxytest`, Docker | `make proxytest` (locally, in `make verify`) | the root `compose.yaml` run, Caddy single and split origin, HTTPS cookies, forwarded headers |
-| L5 fuzz | `Fuzz*` in L1 packages | `make fuzz` (nightly 60 s per target; 5 s in `make verify`) | parsers never panic and keep their invariants |
+| L5 fuzz | `Fuzz*` in L1 packages | `make fuzz` (60 s per target, nightly in CI; not in `make verify`, owner 2026-12-16) | parsers never panic and keep their invariants |
 | L6 memory and size | `tools/memtest` (tag `memtest`), `tools/size` (tag `size`) — Go tests that start the built binary | `make memtest` and `make size` (locally, in `make verify`) | NFR S0-1, S0-2 |
 | Evidence | `docs/evidence/stage-0.md` | by hand | `[pi]`, `[manual]` items |
 

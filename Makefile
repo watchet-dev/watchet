@@ -100,8 +100,9 @@ build:
 	mkdir -p dist
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet ./cmd/hub
 
-# TEST_P: packages tested at once. Go's default (one per core) starves the timing-sensitive tests on the Pi.
-TEST_P ?= 2
+# TEST_P: packages tested at once. Go's default (one per core) starved the timing-sensitive tests on the Pi; 3 held
+# once fixtures stopped hashing at the production cost (owner, 2026-12-16).
+TEST_P ?= 3
 test: test-sites restic-bin
 	mkdir -p dist
 	@$(GO) test -p $(TEST_P) $(if $(filter-out 0,$(RACE)),-race) -shuffle=on -count=1 -coverpkg=./internal/... -coverprofile=dist/coverage.out -json ./... >dist/test.json || { cat dist/test.json; exit 1; }
@@ -119,7 +120,7 @@ lint:
 	$(SHELLCHECK) -s sh dist/install-agent.sh
 
 trace:
-	@if [ ! -f dist/test.json ]; then $(MAKE) test; fi
+	@if [ ! -f dist/test.json ] && [ "$(VERIFYING)" != 1 ]; then $(MAKE) test; fi
 	$(GO) run ./tools/trace -results "$(subst $(space),,$(TRACE_RESULTS))" $(TRACE_FLAGS)
 
 # SPA type check, lint and unit tests (vitest).
@@ -134,7 +135,7 @@ run:
 
 # Every step runs even after a failure; logs and the summary of failures go to dist/verify/ (tools/verify.sh).
 verify:
-	@MAKE='$(MAKE)' RELEASE='$(RELEASE)' sh tools/verify.sh
+	@MAKE='$(MAKE)' RELEASE='$(RELEASE)' WEBCHECK='$(WEBCHECK)' sh tools/verify.sh
 
 agents:
 	@sh tools/agents.sh "$(GO)" "$(LDFLAGS)" "$(VERSION)"
@@ -168,9 +169,11 @@ build-sitestest-hub:
 	mkdir -p dist
 	CGO_ENABLED=0 $(GO) build -tags egresstest,alerttest -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet-sitestest ./cmd/hub
 
+# Only the tests that exist under the tag: the untagged tests of these packages already run in `make test`.
+EGRESSTEST_TESTS := $(shell find internal -name '*_egresstest_test.go' -exec sed -n 's/^func \(Test[A-Za-z0-9_]*\).*/\1/p' {} + | paste -sd'|' -)
 test-sites:
 	mkdir -p dist
-	$(call tagged_test,egresstest,./internal/hub/egress/... ./internal/hub/sites/...)
+	$(call tagged_test,egresstest,./internal/hub/egress/... ./internal/hub/sites/...,-run "^($(EGRESSTEST_TESTS))$$")
 
 test-hostproc:
 	mkdir -p dist
