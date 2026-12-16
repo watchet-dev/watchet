@@ -1,24 +1,26 @@
 <script lang="ts">
-	import { cn } from '#lib/utils.js';
-	import { toneTile } from '#lib/components/common/styles.js';
-	// Add channel: type cards, then the type's fields. Edit: the same fields; the token is never shown.
-	// After a create the dialog stays open on the saved channel so a test can be sent (saving needs no test).
+	// Add channel: the type (S9-UI-1), then the hub bot's link form or the own bot's fields. Edit:
+	// the same fields; the token is never shown, a hub bot chat cannot be changed (S9-UI-2). After a
+	// create or a connected chat the dialog stays open on the channel so a test can be sent.
 	import { untrack } from 'svelte';
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
-	import Send from '@lucide/svelte/icons/send';
 	import { api } from '#lib/api/http.js';
-	import type { Channel } from '#lib/api/types/notifications.js';
+	import type { Channel, HubBotName } from '#lib/api/types/notifications.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import { auth } from '#lib/stores/auth.svelte.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import {
 		channelErrors,
 		createBody,
 		draftOf,
 		emptyDraft,
+		isHubBot,
 		patchBody,
 		type ChannelErrors
 	} from './channel.js';
 	import ChannelFields from './ChannelFields.svelte';
+	import ChannelTypes from './ChannelTypes.svelte';
+	import HubBotConnect from './HubBotConnect.svelte';
 	import Modal from '#lib/components/common/Modal.svelte';
 	import { alertsPath } from './scope.js';
 	import TestSend from './TestSend.svelte';
@@ -33,28 +35,47 @@
 	let { open = $bindable(), slug, channel, onsaved }: Props = $props();
 
 	let current = $state<Channel | null>(null);
-	let step = $state<'type' | 'form'>('type');
-	let draft = $state(emptyDraft());
+	let step = $state<'type' | 'link' | 'form'>('type');
+	let draft = $state(emptyDraft('en', 'UTC'));
 	let errors = $state<ChannelErrors>({});
 	let pending = $state(false);
-	let saved = $state(false);
+	let saved = $state<'' | 'saved' | 'connected'>('');
+	let bot = $state('');
 
 	$effect(() => {
 		if (!open) return;
 		untrack(() => {
+			const user = auth.me?.user;
 			current = channel;
 			step = channel ? 'form' : 'type';
-			draft = channel ? draftOf(channel) : emptyDraft();
+			draft = channel ? draftOf(channel) : emptyDraft(user?.lang ?? 'en', user?.tz ?? 'UTC');
 			errors = {};
-			saved = false;
+			saved = '';
+			if (!channel) void loadBot();
 		});
 	});
+
+	async function loadBot() {
+		try {
+			bot = (await api.get<HubBotName>('/telegram-bot')).username;
+		} catch {
+			bot = '';
+		}
+	}
+
+	function show(c: Channel, how: 'saved' | 'connected') {
+		current = c;
+		draft = draftOf(c);
+		step = 'form';
+		saved = how;
+		onsaved(c);
+	}
 
 	async function handleSave(e: SubmitEvent) {
 		e.preventDefault();
 		pending = true;
 		errors = {};
-		saved = false;
+		saved = '';
 		try {
 			const c = current
 				? await api.patch<Channel>(
@@ -62,10 +83,7 @@
 						patchBody(current, draft)
 					)
 				: await api.post<Channel>(alertsPath(slug, '/channels'), createBody(draft));
-			current = c;
-			draft = draftOf(c);
-			saved = true;
-			onsaved(c);
+			show(c, 'saved');
 		} catch (err) {
 			errors = channelErrors(err);
 		} finally {
@@ -81,28 +99,25 @@
 	description={step === 'type' ? t('notifications.channel.pick_type') : undefined}
 >
 	{#if step === 'type'}
-		<Button
-			variant="outline"
-			onclick={() => (step = 'form')}
-			class="h-auto w-full justify-start gap-4 p-4 text-left font-normal"
-		>
-			<span class={cn('flex size-10 items-center justify-center rounded-lg', toneTile('info'))}>
-				<Send class="size-5" />
-			</span>
-			<span>
-				<span class="block text-sm font-medium">{t('notifications.type.telegram')}</span>
-				<span class="block text-[0.8125rem] text-text-secondary">
-					{t('notifications.type.telegram_text')}
-				</span>
-			</span>
-		</Button>
+		<ChannelTypes {bot} onpick={(type) => (step = type === 'hub_bot' ? 'link' : 'form')} />
+	{:else if step === 'link'}
+		<HubBotConnect {slug} {bot} bind:draft onconnected={(c: Channel) => show(c, 'connected')} />
 	{:else}
 		<form id="channel-form" onsubmit={handleSave} novalidate>
-			<ChannelFields bind:draft {errors} editing={!!current} masked={current?.config.bot_token} />
+			<ChannelFields
+				bind:draft
+				{errors}
+				variant={isHubBot(current) ? 'hub_bot' : 'own'}
+				editing={!!current}
+				masked={current?.config.bot_token}
+				chatTitle={current?.config.chat_title}
+			/>
 		</form>
 		{#if saved}
 			<p class="mt-4 flex items-center gap-1.5 text-[0.8125rem] text-success" role="status">
-				<CircleCheck class="size-4" />{t('notifications.channel.saved')}
+				<CircleCheck class="size-4" />{saved === 'connected'
+					? t('notifications.link.connected')
+					: t('notifications.channel.saved')}
 			</p>
 		{/if}
 	{/if}
@@ -119,6 +134,8 @@
 			<Button variant="default" size="lg" type="submit" form="channel-form" loading={pending}>
 				{t('common.save')}
 			</Button>
+		{:else if step === 'link'}
+			<Button variant="ghost" onclick={() => (open = false)}>{t('common.cancel')}</Button>
 		{/if}
 	{/snippet}
 </Modal>

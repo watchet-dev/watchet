@@ -90,7 +90,7 @@ func TestS2_A1_S2_3_OutageAndRecovery(t *testing.T) {
 	if f.status(t, site.ID) != "up" || f.incidents(t, site.ID, "resolved") != 1 {
 		t.Fatal("recovery did not resolve the incident")
 	}
-	if texts := f.h.Telegram().Messages(); !strings.Contains(strings.ToLower(texts[1]), "duration") {
+	if texts := f.h.Telegram().Messages(); !strings.Contains(texts[1], "Was down") {
 		t.Fatalf("recovery message without the duration: %q", texts[1])
 	}
 }

@@ -271,7 +271,7 @@ func TestS1_A3_FailingChannelAndRestart(t *testing.T) {
 			delivered = append(delivered, text)
 		}
 	}
-	if len(delivered) != 1 || !strings.Contains(strings.ToLower(delivered[0]), "recovered") {
+	if len(delivered) != 1 || !strings.Contains(delivered[0], "resolved") {
 		t.Fatalf("delivered messages = %q", delivered)
 	}
 }

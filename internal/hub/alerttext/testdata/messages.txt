@@ -1,0 +1,134 @@
+== en site opened
+example.com is down
+Workspace: Client A
+Reason: HTTP 502
+Since 14:05
+Open in Watchet
+== en site reminder
+example.com is down
+Workspace: Client A
+Still open
+Reason: Timed out
+Since 14:05 (2 h 10 min)
+Open in Watchet
+== en site resolved
+example.com is up again
+Workspace: Client A
+Was down 14:05–14:12 (7 min)
+Open in Watchet
+== en site deleted
+example.com: alert closed
+Workspace: Client A
+Deleted
+Was open 14:05–14:12 (7 min)
+Open in Watchet
+== en ssl escalated
+Certificate of example.com:443 expires soon
+Workspace: Client A
+Severity raised to critical
+Reason: Expires in 3 days (19 Dec 2026)
+Since 15 Dec 12:05 (1 d 2 h)
+Open in Watchet
+== en cpu opened
+High CPU load on web-1
+Workspace: Client A
+Reason: CPU 95.5% for 5 min (limit 90%)
+Since 14:05
+Open in Watchet
+== en container resolved
+Container nginx on web-1 is running again
+Workspace: Client A
+Was down 14:05–14:12 (7 min)
+Open in Watchet
+== en error point
+New error in shop
+Workspace: Client A
+TypeError at app.js · production
+Open in Watchet
+== en hub opened
+The hub has a problem
+Reason: network: offline for 2 min
+Since 14:05
+Open in Watchet
+== en unknown kind
+fixture: resolved
+Workspace: W
+Lasted 16 Dec 14:05 – 17 Dec 14:12 (1 d)
+fixture
+Open in Watchet
+== en test
+Test notification
+Watchet can send alerts to this chat.
+Workspace: Client A
+Language: English
+Time zone: Europe/Moscow, now 14:05
+== en summary
+More alerts
+3 more alerts: a, b, c
+== ru site opened
+example.com не отвечает
+Пространство: Client A
+Причина: HTTP 502
+С 14:05
+Открыть в Watchet
+== ru site reminder
+example.com не отвечает
+Пространство: Client A
+Всё ещё не решено
+Причина: Превышено время ожидания
+С 14:05 (2 ч 10 мин)
+Открыть в Watchet
+== ru site resolved
+example.com снова работает
+Пространство: Client A
+Не работал 14:05–14:12 (7 мин)
+Открыть в Watchet
+== ru site deleted
+example.com: оповещение закрыто
+Пространство: Client A
+Удалено
+Было открыто 14:05–14:12 (7 мин)
+Открыть в Watchet
+== ru ssl escalated
+Сертификат example.com:443 скоро истекает
+Пространство: Client A
+Важность повышена: критично
+Причина: Истекает через 3 дня (19 дек 2026)
+С 15 дек 12:05 (1 д 2 ч)
+Открыть в Watchet
+== ru cpu opened
+Высокая загрузка CPU на web-1
+Пространство: Client A
+Причина: CPU 95,5% в течение 5 мин (порог 90%)
+С 14:05
+Открыть в Watchet
+== ru container resolved
+Контейнер nginx на web-1 снова работает
+Пространство: Client A
+Не работал 14:05–14:12 (7 мин)
+Открыть в Watchet
+== ru error point
+Новая ошибка в shop
+Пространство: Client A
+TypeError at app.js · production
+Открыть в Watchet
+== ru hub opened
+Проблема в работе хаба
+Причина: network: offline for 2 min
+С 14:05
+Открыть в Watchet
+== ru unknown kind
+fixture: решено
+Пространство: W
+Длилось 16 дек 14:05 – 17 дек 14:12 (1 д)
+fixture
+Открыть в Watchet
+== ru test
+Тестовое уведомление
+Watchet может присылать оповещения в этот чат.
+Пространство: Client A
+Язык: русский
+Часовой пояс: Europe/Moscow, сейчас 14:05
+== ru summary
+Другие оповещения
+Ещё 3 оповещения: a, b, c

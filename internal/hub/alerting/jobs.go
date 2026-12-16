@@ -104,13 +104,16 @@ func (e *Engine) sendHealthDirect(ctx context.Context, event Event) {
 		return
 	}
 	event.Reason = "Could not record hub health in the database. " + event.Reason
-	m := e.message(incident{Event: event, StartedMS: now.UnixMilli()}, "opened", now, false)
+	d, err := e.draft(ctx, e.db.Reader(), nil, incident{Event: event, StartedMS: now.UnixMilli()}, "opened", now)
+	if err != nil {
+		return
+	}
 	var attempts sync.WaitGroup
 	for _, c := range channels {
 		attempts.Go(func() {
 			sendCtx, cancel := clock.WithTimeout(ctx, e.clock, 15*time.Second)
 			defer cancel()
-			if err := e.direct(sendCtx, c.ID, m); err != nil {
+			if err := e.direct(sendCtx, c.ID, d.message(c)); err != nil {
 				e.log.WarnContext(ctx, "direct hub health delivery failed", "channel_id", c.ID)
 			}
 		})

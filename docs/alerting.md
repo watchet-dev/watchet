@@ -61,8 +61,8 @@ the incident. The sender:
 - pauses while the network check says the hub is offline, without counting attempts;
 - delivers **at least once**: a crash during a send repeats that message once after restart, with the same
   delivery id; nothing is lost;
-- when an incident resolves while its `opened` message is still pending, skips the stale rows and sends one
-  combined "was down 12:03–12:41, recovered" message instead.
+- when an incident resolves while its `opened` message is still pending, skips the stale rows and sends only the
+  recovery ("Was down 12:03–12:41 (38 min)").
 
 When the database itself fails, `hub_health` goes straight to the hub channels without a log row, at most once an
 hour. Restoring a self-backup marks pending rows `skipped`, so old alerts are not sent after a restore.
@@ -76,11 +76,44 @@ least 30 days, so the dashboard can show it as a notice.
 1. Implement `notify.Notifier`: `Kind()` returns the channel type, `Send(ctx, config, message)` delivers one
    message. Use the hub client from `egress.Hub()`, never `http.DefaultClient`.
 2. Never return an error that carries a secret; strip request URLs and tokens.
-3. Return an error with a `RetryAfter() time.Duration` method when the service asks you to slow down.
+3. Return an error with a `RetryAfter() time.Duration` method when the service asks you to slow down, and one
+   with `Permanent() bool` returning true when a retry cannot help (Telegram's 403: the bot was blocked).
 4. Register it on the sender before freeze, add the type to the channel type check and its config validation.
 
 Telegram is the only notifier today. Its API address comes from `WATCHET_TELEGRAM_API_URL` (default
 `https://api.telegram.org`).
+
+## Telegram channels
+
+A Telegram channel sends through one of two bots:
+
+- **The bot of this hub.** The hub admin sets its token in **Admin → Settings → Telegram bot**; the hub checks it
+  with `getMe`, stores it encrypted, and uses a new token without a restart. Whoever may manage channels then
+  picks "Telegram: bot of this hub", chooses a private chat or a group, and opens the `t.me` link the form shows.
+  Pressing Start sends the bot `/start <code>`; the hub creates the channel with that chat and the bot answers in
+  the chat. The code is single-use, valid for 15 minutes, and stored only as its hash. A repeated or redelivered
+  Start keeps the one channel. Admin → Hub alerts connects hub channels the same way.
+- **Your own bot.** A token from @BotFather and a chat ID, entered in the form, as before.
+
+The hub receives the bot's messages by long polling (`getUpdates`), so it needs no public URL. Telegram gives a
+bot's messages to one receiver only: **each hub needs a bot of its own.** A second hub, or a webhook, on the same
+token shows as a conflict in Admin → Settings and Admin → System. A hub bot channel uses the token stored at the
+time of each send; after the token is changed to another bot, its chats need to be connected again.
+
+Every channel has a language (English or Russian) and a time zone, by default those of the account that created
+or connected it. Alert messages, the test notification and the bot's replies use them. A message is short:
+
+```
+🔴 example.com is down
+Workspace: Client A
+Reason: HTTP 502
+Since 14:05 (5 min)
+Open in Watchet
+```
+
+When Telegram answers 403 (the bot was blocked or removed from the group), the delivery fails at once without
+retries and the channel shows as failed until it is reconnected; nothing is deleted. Messages queued before an
+upgrade keep their old text.
 
 ## Private targets
 

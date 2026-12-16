@@ -9,6 +9,8 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import Badge from '#lib/components/common/StatusBadge.svelte';
 	import { formatStamp, recentTime } from '#lib/utils/time.js';
+	import { isHubBot } from './channel.js';
+	import { deliveryError } from './deliveryErrors.js';
 	import TestSend from './TestSend.svelte';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
@@ -32,16 +34,25 @@
 			</span>
 			<div class="min-w-0">
 				<p class="truncate font-medium">{c.name}</p>
-				<p class="text-xs text-text-tertiary">{t(`notifications.type.${c.type}`)}</p>
+				<p class="text-xs text-text-tertiary">
+					{t(`notifications.type.${c.type}`)} · {t(`notifications.lang.${c.lang}`)} · {c.tz}
+				</p>
 			</div>
 		</div>
 	</Table.Cell>
-	<Table.Cell class="font-mono text-xs text-text-secondary">{c.config.chat_id}</Table.Cell>
+	{#if isHubBot(c)}
+		<Table.Cell class="text-text-secondary">
+			<p class="truncate">{c.config.chat_title || c.config.chat_id}</p>
+			<p class="text-xs text-text-tertiary">{t('notifications.type.hub_bot_short')}</p>
+		</Table.Cell>
+	{:else}
+		<Table.Cell class="font-mono text-xs text-text-secondary">{c.config.chat_id}</Table.Cell>
+	{/if}
 	<Table.Cell>
 		{#if c.last_status === 'ok'}
 			<Badge tone="success">{t('notifications.status.ok')}</Badge>
 		{:else if c.last_status === 'failed'}
-			<span title={c.last_error}>
+			<span title={deliveryError(c.last_error)}>
 				<Badge tone="danger">{t('notifications.status.failed')}</Badge>
 			</span>
 		{:else}

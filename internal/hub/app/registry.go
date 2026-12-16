@@ -26,6 +26,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
 	"github.com/watchet-dev/watchet/internal/hub/maintenance"
 	notifyapi "github.com/watchet-dev/watchet/internal/hub/notify/api"
+	"github.com/watchet-dev/watchet/internal/hub/notify/hubbot"
 	"github.com/watchet-dev/watchet/internal/hub/notify/telegram"
 	"github.com/watchet-dev/watchet/internal/hub/servers"
 	serversapi "github.com/watchet-dev/watchet/internal/hub/servers/api"
@@ -148,8 +149,11 @@ func (m *platformModule) Start(ctx context.Context) error {
 
 func (*platformModule) Stop(context.Context) error { return nil }
 
-// deliveryModule wires egress, netcheck, the notification sender and quotas.
-type deliveryModule struct{ a *App }
+// deliveryModule wires egress, netcheck, the notification sender, the hub's Telegram bot and quotas.
+type deliveryModule struct {
+	a   *App
+	bot *hubbot.Service
+}
 
 func (*deliveryModule) Name() string { return "delivery" }
 
@@ -162,6 +166,8 @@ func (m *deliveryModule) Register(a *App, r *httpx.Router) error {
 	if err := a.Notify.Register(tg); err != nil {
 		return err
 	}
+	m.bot = hubbot.New(a.DB, a.Keys, tg, a.Quota, a.Clock, a.Log)
+	tg.UseHubBot(m.bot.Token)
 	if err := a.Egress.RegisterJobs(a.Jobs); err != nil {
 		return err
 	}
@@ -179,6 +185,10 @@ func (m *deliveryModule) Register(a *App, r *httpx.Router) error {
 	if err := channels.Register(r); err != nil {
 		return err
 	}
+	bot := hubbot.Routes{Bot: m.bot, Access: a.Access}
+	if err := bot.Register(r); err != nil {
+		return err
+	}
 	return a.Dashboard.RegisterRoutes(r, a.Access)
 }
 
@@ -186,11 +196,14 @@ func (m *deliveryModule) Start(ctx context.Context) error {
 	if err := m.a.Egress.RefreshAddresses(ctx); err != nil {
 		m.a.Log.WarnContext(ctx, "could not resolve the hub's own addresses", "error", err)
 	}
-	return m.a.Notify.Start(ctx)
+	if err := m.a.Notify.Start(ctx); err != nil {
+		return err
+	}
+	return m.bot.Start(ctx)
 }
 
 func (m *deliveryModule) Stop(ctx context.Context) error {
-	err := m.a.Notify.Stop(ctx)
+	err := errors.Join(m.bot.Stop(ctx), m.a.Notify.Stop(ctx))
 	m.a.Egress.CloseIdleConnections()
 	return err
 }

@@ -104,10 +104,45 @@ func parseConfig(raw json.RawMessage) (config, error) {
 	return config{token: token, chat: id}, nil
 }
 
+// HubConfig is the stored config of a chat linked through the hub's own bot (S9-LNK-3). The hub writes it;
+// ValidateConfig refuses it, so a client can neither create nor edit one.
+type HubConfig struct {
+	HubBot    bool   `json:"hub_bot"`
+	BotID     int64  `json:"bot_id"`
+	ChatID    int64  `json:"chat_id"`
+	ChatTitle string `json:"chat_title"`
+}
+
+// ParseHubConfig decodes a hub bot config; ok is false for a channel with its own bot.
+func ParseHubConfig(raw json.RawMessage) (HubConfig, bool) {
+	var c HubConfig
+	if json.Unmarshal(raw, &c) != nil || !c.HubBot || c.ChatID == 0 {
+		return HubConfig{}, false
+	}
+	return c, true
+}
+
+// BotID is the bot's numeric id, the part of a token before the colon; 0 for a malformed token.
+func BotID(token string) int64 {
+	if !tokenPattern.MatchString(token) {
+		return 0
+	}
+	head, _, _ := strings.Cut(token, ":")
+	id, err := strconv.ParseInt(head, 10, 64)
+	if err != nil {
+		return 0
+	}
+	return id
+}
+
+// ValidToken reports whether a token has the Bot API format (S1-TG-1).
+func ValidToken(token string) bool { return tokenPattern.MatchString(token) }
+
 // Notifier is a Telegram Bot API client.
 type Notifier struct {
 	baseURL string
 	client  *http.Client
+	hubBot  func() string
 }
 
 // New constructs a Telegram notifier using the hub egress client.
@@ -129,22 +164,123 @@ func New(client *http.Client, baseURL string) (*Notifier, error) {
 // Kind identifies the Telegram channel type.
 func (*Notifier) Kind() string { return "telegram" }
 
+// UseHubBot supplies the token of the hub's own bot to the channels linked through it. Call it before the
+// first Send.
+func (n *Notifier) UseHubBot(token func() string) { n.hubBot = token }
+
 // Send posts one message to Telegram.
 func (n *Notifier) Send(ctx context.Context, raw json.RawMessage, m notify.Message) error {
-	cfg, err := parseConfig(raw)
+	cfg, err := n.resolve(raw)
 	if err != nil {
 		return err
 	}
-	payload, err := json.Marshal(struct {
+	return n.call(ctx, cfg, "sendMessage", struct {
 		ChatID                any    `json:"chat_id"`
 		Text                  string `json:"text"`
 		ParseMode             string `json:"parse_mode"`
 		DisableWebPagePreview bool   `json:"disable_web_page_preview"`
-	}{cfg.chat, Render(m), "MarkdownV2", true})
-	if err != nil {
-		return errors.New("telegram: could not encode message")
+	}{cfg.chat, Render(m), "MarkdownV2", true}, nil)
+}
+
+// resolve reads the token and chat of a channel; a hub bot channel takes the hub's current token (S9-CH-3).
+func (n *Notifier) resolve(raw json.RawMessage) (config, error) {
+	hub, ok := ParseHubConfig(raw)
+	if !ok {
+		return parseConfig(raw)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, n.baseURL+"/bot"+cfg.token+"/sendMessage", bytes.NewReader(payload))
+	token := ""
+	if n.hubBot != nil {
+		token = n.hubBot()
+	}
+	switch {
+	case token == "":
+		return config{}, errors.New("telegram: the hub bot is not set up")
+	case BotID(token) != hub.BotID:
+		return config{}, errors.New("telegram: the hub bot changed, reconnect this chat")
+	}
+	return config{token: token, chat: hub.ChatID}, nil
+}
+
+// Bot is the identity of a bot as getMe reports it.
+type Bot struct {
+	ID       int64  `json:"id"`
+	Username string `json:"username"`
+}
+
+// GetMe checks a token and returns its bot (S9-BOT-1).
+func (n *Notifier) GetMe(ctx context.Context, token string) (Bot, error) {
+	var bot Bot
+	err := n.call(ctx, config{token: token}, "getMe", struct{}{}, &bot)
+	return bot, err
+}
+
+// Update is the part of a Bot API update the hub bot reads.
+type Update struct {
+	ID      int64     `json:"update_id"`
+	Message *Incoming `json:"message"`
+}
+
+// Incoming is a message sent to the bot or to a group it is in.
+type Incoming struct {
+	Chat            Chat   `json:"chat"`
+	From            *User  `json:"from"`
+	Text            string `json:"text"`
+	MigrateToChatID int64  `json:"migrate_to_chat_id"`
+}
+
+// Chat is the chat a message came from.
+type Chat struct {
+	ID        int64  `json:"id"`
+	Type      string `json:"type"`
+	Title     string `json:"title"`
+	FirstName string `json:"first_name"`
+	LastName  string `json:"last_name"`
+}
+
+// User is the sender of a message.
+type User struct {
+	ID           int64  `json:"id"`
+	FirstName    string `json:"first_name"`
+	LastName     string `json:"last_name"`
+	LanguageCode string `json:"language_code"`
+}
+
+// GetUpdates long-polls for messages from offset on, waiting up to timeout (S9-BOT-3).
+func (n *Notifier) GetUpdates(ctx context.Context, token string, offset int64, timeout time.Duration) ([]Update, error) {
+	var updates []Update
+	err := n.call(ctx, config{token: token}, "getUpdates", struct {
+		Offset         int64    `json:"offset"`
+		Timeout        int64    `json:"timeout"`
+		Limit          int      `json:"limit"`
+		AllowedUpdates []string `json:"allowed_updates"`
+	}{offset, int64(timeout / time.Second), 20, []string{"message"}}, &updates)
+	return updates, err
+}
+
+// SendText sends a plain-text reply of the hub bot.
+func (n *Notifier) SendText(ctx context.Context, token string, chat int64, text string) error {
+	return n.call(ctx, config{token: token, chat: chat}, "sendMessage", struct {
+		ChatID int64  `json:"chat_id"`
+		Text   string `json:"text"`
+	}{chat, text}, nil)
+}
+
+// Status is the HTTP status of a Bot API error answer; 0 when the request got no answer.
+func Status(err error) int {
+	var answer *responseError
+	if errors.As(err, &answer) {
+		return answer.status
+	}
+	return 0
+}
+
+// call posts one Bot API request and decodes the result into out when out is not nil.
+func (n *Notifier) call(ctx context.Context, cfg config, method string, payload, out any) error {
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return errors.New("telegram: could not encode request")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, n.baseURL+"/bot"+cfg.token+"/"+method, bytes.NewReader(body))
 	if err != nil {
 		return errors.New("telegram: could not create request")
 	}
@@ -154,13 +290,18 @@ func (n *Notifier) Send(ctx context.Context, raw json.RawMessage, m notify.Messa
 		return cfg.transportError(err)
 	}
 	defer resp.Body.Close()
-	return cfg.readResponse(resp)
+	return cfg.readResponse(resp, out)
 }
 
 func (c config) clean(s string) string {
-	chat := fmt.Sprint(c.chat)
-	s = strings.NewReplacer(c.token, "***", url.QueryEscape(c.token), "***", chat, "***").Replace(s)
-	return redact.String(s)
+	pairs := []string{c.token, "***", url.QueryEscape(c.token), "***"}
+	if c.chat != nil {
+		pairs = append(pairs, fmt.Sprint(c.chat), "***")
+	}
+	if c.token == "" {
+		pairs = pairs[4:]
+	}
+	return redact.String(strings.NewReplacer(pairs...).Replace(s))
 }
 
 func (c config) transportError(err error) error {
@@ -206,20 +347,28 @@ func (e *responseError) Error() string {
 
 func (e *responseError) RetryAfter() time.Duration { return e.retryAfter }
 
-func (c config) readResponse(resp *http.Response) error {
+// Permanent marks an answer a retry cannot change: the chat blocked the bot or removed it (S9-CH-4).
+func (e *responseError) Permanent() bool { return e.status == http.StatusForbidden }
+
+func (c config) readResponse(resp *http.Response, out any) error {
 	var body struct {
-		OK          bool   `json:"ok"`
-		Description string `json:"description"`
+		OK          bool            `json:"ok"`
+		Description string          `json:"description"`
+		Result      json.RawMessage `json:"result"`
 		Parameters  struct {
 			RetryAfter int64 `json:"retry_after"`
 		} `json:"parameters"`
 	}
-	const maxResponse = 64 << 10
+	// getUpdates asks for at most 20 messages of at most 4096 characters each.
+	const maxResponse = 1 << 20
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse+1))
 	if err != nil || len(data) > maxResponse || json.Unmarshal(data, &body) != nil {
 		return &responseError{status: resp.StatusCode}
 	}
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 && body.OK {
+		if out != nil && json.Unmarshal(body.Result, out) != nil {
+			return &responseError{status: resp.StatusCode, description: "unexpected result"}
+		}
 		return nil
 	}
 	result := &responseError{status: resp.StatusCode, description: c.clean(body.Description)}

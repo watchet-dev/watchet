@@ -189,13 +189,15 @@ func ruleChannels(ctx context.Context, q db.Querier, scope *string, ruleID strin
 		WHERE r.workspace_id IS ? AND r.id = ? ORDER BY arc.channel_id`, scope, ruleID)
 }
 
+// channel is a routing target with the language and time zone its messages are written in.
 type channel struct {
-	ID      string
-	Default bool
+	ID       string
+	Default  bool
+	Lang, TZ string
 }
 
 func enabledChannels(ctx context.Context, q db.Querier, scope *string) ([]channel, error) {
-	rows, err := q.QueryContext(ctx, "SELECT id, is_default FROM notification_channels WHERE workspace_id IS ? AND enabled = 1 ORDER BY id", scope)
+	rows, err := q.QueryContext(ctx, "SELECT id, is_default, lang, tz FROM notification_channels WHERE workspace_id IS ? AND enabled = 1 ORDER BY id", scope)
 	if err != nil {
 		return nil, err
 	}
@@ -203,7 +205,7 @@ func enabledChannels(ctx context.Context, q db.Querier, scope *string) ([]channe
 	var channels []channel
 	for rows.Next() {
 		var c channel
-		if err := rows.Scan(&c.ID, &c.Default); err != nil {
+		if err := rows.Scan(&c.ID, &c.Default, &c.Lang, &c.TZ); err != nil {
 			return nil, err
 		}
 		channels = append(channels, c)
@@ -221,6 +223,7 @@ func insertDelivery(ctx context.Context, tx *db.Tx, scope *string, id, incidentI
 }
 
 type recovery struct {
+	channel
 	ChannelID string
 	State     string
 	Pending   bool
@@ -228,7 +231,7 @@ type recovery struct {
 
 func recoveryChannels(ctx context.Context, q db.Querier, scope *string, id string) ([]recovery, error) {
 	rows, err := q.QueryContext(ctx, `
-		SELECT opened.channel_id, opened.state, EXISTS (
+		SELECT opened.channel_id, c.lang, c.tz, opened.state, EXISTS (
 			SELECT 1 FROM notifications_log pending
 			WHERE pending.workspace_id IS ? AND pending.incident_id = opened.incident_id
 				AND pending.channel_id = opened.channel_id AND pending.state = 'pending'
@@ -245,7 +248,7 @@ func recoveryChannels(ctx context.Context, q db.Querier, scope *string, id strin
 	var channels []recovery
 	for rows.Next() {
 		var c recovery
-		if err := rows.Scan(&c.ChannelID, &c.State, &c.Pending); err != nil {
+		if err := rows.Scan(&c.ChannelID, &c.Lang, &c.TZ, &c.State, &c.Pending); err != nil {
 			return nil, err
 		}
 		channels = append(channels, c)

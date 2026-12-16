@@ -97,3 +97,18 @@ func SetKeyCheck(ctx context.Context, tx *db.Tx, envelope string) error {
 	_, err := tx.ExecContext(ctx, "UPDATE settings SET key_check = ?, updated = ? WHERE id = 'global'", envelope, tx.Now().UnixMilli())
 	return err
 }
+
+// TelegramBot returns the sealed token and the username of the hub's own bot; both are empty without one.
+func TelegramBot(ctx context.Context, q db.Querier) (token, username string, err error) {
+	err = q.QueryRowContext(ctx, `SELECT telegram_bot_token, telegram_bot_username FROM settings WHERE id = 'global'`).
+		Scan(&token, &username)
+	return token, username, err
+}
+
+// SetTelegramBot stores the hub's own bot; empty values remove it. It leaves updated alone, which guards the
+// settings form against concurrent edits.
+func SetTelegramBot(ctx context.Context, tx *db.Tx, token, username string) error {
+	_, err := tx.ExecContext(ctx, `UPDATE settings SET telegram_bot_token = ?, telegram_bot_username = ? WHERE id = 'global'`,
+		token, username)
+	return err
+}

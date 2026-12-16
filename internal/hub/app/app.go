@@ -317,6 +317,9 @@ func RegisterSecrets(keys *secrets.Keyring) error {
 	if err := notify.RegisterSecrets(keys); err != nil {
 		return err
 	}
+	if err := keys.RegisterField("settings", "telegram_bot_token"); err != nil {
+		return err
+	}
 	if err := keys.RegisterField("sites", "headers"); err != nil {
 		return err
 	}

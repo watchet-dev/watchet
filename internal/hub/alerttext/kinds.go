@@ -1,0 +1,115 @@
+package alerttext
+
+// phrases are the titles of one alert kind: {name} is the source, {detail} its sub-object.
+type phrases struct {
+	problem, recovery, notice text
+	down                      bool // a recovery reads "was down" rather than "lasted"
+}
+
+var fallback = phrases{
+	problem:  text{"{name}: {kind}", "{name}: {kind}"},
+	recovery: text{"{name}: resolved", "{name}: решено"},
+	notice:   text{"{name}: {kind}", "{name}: {kind}"},
+}
+
+func phrasesOf(kind string) phrases {
+	k, ok := kinds[kind]
+	if !ok {
+		return fallback
+	}
+	for _, p := range []struct{ value, or *text }{
+		{&k.problem, &fallback.problem}, {&k.recovery, &fallback.recovery}, {&k.notice, &k.problem},
+	} {
+		if *p.value == (text{}) {
+			*p.value = *p.or
+		}
+	}
+	return k
+}
+
+func notice(en, ru string) phrases { return phrases{notice: text{en, ru}} }
+
+var kinds = map[string]phrases{
+	"site_down": {
+		problem: text{"{name} is down", "{name} не отвечает"}, recovery: text{"{name} is up again", "{name} снова работает"},
+		down: true,
+	},
+	"site_degraded": {
+		problem:  text{"{name} is slow", "{name} отвечает медленно"},
+		recovery: text{"{name} is fast again", "{name} снова отвечает быстро"},
+	},
+	"ssl_expiry": {
+		problem:  text{"Certificate of {name} expires soon", "Сертификат {name} скоро истекает"},
+		recovery: text{"Certificate of {name} renewed", "Сертификат {name} обновлён"},
+	},
+	"ssl_invalid": {
+		problem:  text{"Certificate of {name} is invalid", "Сертификат {name} недействителен"},
+		recovery: text{"Certificate of {name} is valid again", "Сертификат {name} снова действителен"},
+	},
+	"ssl_unreachable": {
+		problem:  text{"Cannot reach {name} to check its certificate", "Не удаётся подключиться к {name} для проверки сертификата"},
+		recovery: text{"{name} is reachable again", "{name} снова доступен"},
+	},
+	"server_offline": {
+		problem: text{"{name} is offline", "{name} не на связи"}, recovery: text{"{name} is back online", "{name} снова на связи"},
+		down: true,
+	},
+	"cpu": {
+		problem:  text{"High CPU load on {name}", "Высокая загрузка CPU на {name}"},
+		recovery: text{"CPU load on {name} is normal again", "Загрузка CPU на {name} снова в норме"},
+	},
+	"mem": {
+		problem:  text{"Low memory on {name}", "Мало памяти на {name}"},
+		recovery: text{"Memory on {name} is normal again", "Память на {name} снова в норме"},
+	},
+	"swap": {
+		problem:  text{"High swap use on {name}", "Высокое использование swap на {name}"},
+		recovery: text{"Swap use on {name} is normal again", "Использование swap на {name} снова в норме"},
+	},
+	"disk": {
+		problem:  text{"Disk almost full on {name}", "Диск почти заполнен на {name}"},
+		recovery: text{"Disk space on {name} is normal again", "Место на дисках {name} снова в норме"},
+	},
+	"load": {
+		problem:  text{"High load on {name}", "Высокая нагрузка на {name}"},
+		recovery: text{"Load on {name} is normal again", "Нагрузка на {name} снова в норме"},
+	},
+	"container_down": {
+		problem:  text{"Container {detail} stopped on {name}", "Контейнер {detail} остановлен на {name}"},
+		recovery: text{"Container {detail} on {name} is running again", "Контейнер {detail} на {name} снова работает"},
+		down:     true,
+	},
+	"backup_failed": {
+		problem:  text{"Backup {name} failed", "Бэкап {name} не удался"},
+		recovery: text{"Backup {name} works again", "Бэкап {name} снова выполняется"},
+	},
+	"backup_missed": {
+		problem:  text{"Backup {name} missed its schedule", "Бэкап {name} пропустил расписание"},
+		recovery: text{"Backup {name} runs on schedule again", "Бэкап {name} снова идёт по расписанию"},
+	},
+	"backup_check_failed": {
+		problem:  text{"Backup check of {name} failed", "Проверка бэкапов {name} не прошла"},
+		recovery: text{"Backup check of {name} passes again", "Проверка бэкапов {name} снова проходит"},
+	},
+	"backup_maintenance_failed": {
+		problem:  text{"Backup maintenance of {name} failed", "Обслуживание бэкапов {name} не удалось"},
+		recovery: text{"Backup maintenance of {name} works again", "Обслуживание бэкапов {name} снова проходит"},
+	},
+	"backup_storage_low": {
+		problem:  text{"Backup storage is running low", "Заканчивается место для бэкапов"},
+		recovery: text{"Backup storage has room again", "Места для бэкапов снова достаточно"},
+	},
+	"hub_health": {
+		problem:  text{"The hub has a problem", "Проблема в работе хаба"},
+		recovery: text{"The hub works normally again", "Хаб снова работает нормально"},
+	},
+	"error_new_issue":              notice("New error in {name}", "Новая ошибка в {name}"),
+	"error_regression":             notice("Error came back in {name}", "Ошибка вернулась в {name}"),
+	"backup_unexpected_delete":     notice("Unexpected backup deletion in {name}", "Неожиданное удаление бэкапов в {name}"),
+	"backup_mass_delete":           notice("Mass backup deletion in {name}", "Массовое удаление бэкапов в {name}"),
+	"backup_large_cleanup_allowed": notice("Large cleanup of {name} allowed", "Разрешена большая очистка {name}"),
+	"backup_retention_lowered":     notice("Retention of {name} lowered", "Срок хранения {name} уменьшен"),
+	"backup_read_access":           notice("Read access to the backups of {name}", "Доступ на чтение бэкапов {name}"),
+	"workspace_admin_joined":       notice("Hub admin joined {name}", "Администратор хаба вошёл в {name}"),
+	"workspace_owner_changed":      notice("Owner change in {name}", "Смена владельца в {name}"),
+}

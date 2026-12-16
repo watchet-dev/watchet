@@ -3,13 +3,14 @@ package alerting
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"github.com/watchet-dev/watchet/internal/hub/alerttext"
 	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/workspaces"
 )
 
 // Message is the immutable payload stored when the engine queues a delivery.
@@ -21,6 +22,7 @@ type Message struct {
 	URL      string            `json:"url"`
 	Fields   map[string]string `json:"fields,omitempty"`
 	At       time.Time         `json:"at"`
+	Lang     string            `json:"lang,omitempty"` // the channel's language; "" in messages stored before Stage 9
 }
 
 func truncate(s string, limit int) string {
@@ -50,35 +52,39 @@ func renderMessage(m Message) (string, string, error) {
 	}
 }
 
-func (e *Engine) message(i incident, event string, now time.Time, combined bool) Message {
-	name := i.SourceName
-	if name == "" {
-		name = i.Kind
+// draft is what a message about i says before a channel's language and time zone (S9-MSG-1).
+type draft struct {
+	alert alerttext.Alert
+	url   string
+}
+
+func (e *Engine) draft(ctx context.Context, q db.Querier, scope *string, i incident, event string, now time.Time) (draft, error) {
+	a := alerttext.Alert{
+		Event: event, Kind: i.Kind, Name: i.SourceName, Detail: i.DetailID, Severity: string(i.Severity), Reason: i.Reason,
+		Started: time.UnixMilli(i.StartedMS), At: now,
 	}
-	title := name
-	body := i.Reason
-	switch event {
-	case "opened":
-		title += " opened"
-	case "escalated":
-		title += " escalated"
-	case "reminder":
-		title += " remains open"
-	case "resolved":
-		title += " recovered"
-		start := time.UnixMilli(i.StartedMS).UTC()
-		duration := now.Sub(start).Round(time.Second).String()
-		if combined {
-			body = fmt.Sprintf("Was down %s–%s (%s), recovered\n%s", start.Format("15:04"), now.UTC().Format("15:04"), duration, body)
-		} else {
-			body = fmt.Sprintf("Duration: %s\n%s", duration, body)
+	if scope != nil {
+		w, err := workspaces.ByID(ctx, q, *scope)
+		if err != nil {
+			return draft{}, err
 		}
+		a.Workspace = w.Name
 	}
 	base := ""
 	if e.publicURL != nil {
 		base = strings.TrimRight(e.publicURL(), "/")
 	}
-	return Message{Event: event, Severity: i.Severity, Title: truncate(title, 200), Body: body, URL: base + i.URL, At: now.UTC()}
+	return draft{alert: a, url: base + i.URL}, nil
+}
+
+// message renders a draft in the language and time zone of one channel.
+func (d draft) message(c channel) Message {
+	l := alerttext.New(c.Lang, c.TZ)
+	title, body := l.Message(d.alert)
+	return Message{
+		Event: d.alert.Event, Severity: Severity(d.alert.Severity), Title: truncate(title, 200), Body: body,
+		URL: d.url, At: d.alert.At.UTC(), Lang: l.Lang(),
+	}
 }
 
 func (e *Engine) queue(ctx context.Context, tx *db.Tx, scope *string, i incident, k KindSpec, event string) error {
@@ -93,20 +99,23 @@ func (e *Engine) queue(ctx context.Context, tx *db.Tx, scope *string, i incident
 			return err
 		}
 	}
-	ids, err := e.route(ctx, tx, scope, i, r, resolver, k.Mandatory)
-	if err != nil || len(ids) == 0 {
+	routed, err := e.route(ctx, tx, scope, i, r, resolver, k.Mandatory)
+	if err != nil || len(routed) == 0 {
 		return err
 	}
-	m := e.message(i, event, tx.Now(), false)
-	for _, id := range ids {
-		if err := e.enqueue(ctx, tx, scope, i.ID, id, m); err != nil {
+	d, err := e.draft(ctx, tx, scope, i, event, tx.Now())
+	if err != nil {
+		return err
+	}
+	for _, c := range routed {
+		if err := e.enqueue(ctx, tx, scope, i.ID, c.ID, d.message(c)); err != nil {
 			return err
 		}
 	}
 	return e.notified(ctx, tx, scope, i.ID)
 }
 
-func (e *Engine) route(ctx context.Context, q db.Querier, scope *string, i incident, r rule, resolver SourceResolver, mandatory bool) ([]string, error) {
+func (e *Engine) route(ctx context.Context, q db.Querier, scope *string, i incident, r rule, resolver SourceResolver, mandatory bool) ([]channel, error) {
 	var selected []string
 	if r.ID != "" {
 		ids, err := ruleChannels(ctx, q, scope, r.ID)
@@ -126,16 +135,14 @@ func (e *Engine) route(ctx context.Context, q db.Querier, scope *string, i incid
 	if err != nil {
 		return nil, err
 	}
-	var routed []string
+	var routed []channel
 	for _, c := range channels {
 		if len(selected) == 0 && c.Default || slices.Contains(selected, c.ID) {
-			routed = append(routed, c.ID)
+			routed = append(routed, c)
 		}
 	}
 	if len(routed) == 0 && mandatory {
-		for _, c := range channels {
-			routed = append(routed, c.ID)
-		}
+		routed = channels
 	}
 	return routed, nil
 }
@@ -152,6 +159,10 @@ func (e *Engine) resolve(ctx context.Context, tx *db.Tx, scope *string, i incide
 	if err != nil {
 		return err
 	}
+	d, err := e.draft(ctx, tx, scope, i, "resolved", tx.Now())
+	if err != nil {
+		return err
+	}
 	queued := false
 	for _, r := range routes {
 		if r.Pending {
@@ -162,7 +173,7 @@ func (e *Engine) resolve(ctx context.Context, tx *db.Tx, scope *string, i incide
 		if r.State != "sent" && r.State != "pending" {
 			continue
 		}
-		if err := e.enqueue(ctx, tx, scope, i.ID, r.ChannelID, e.message(i, "resolved", tx.Now(), r.Pending)); err != nil {
+		if err := e.enqueue(ctx, tx, scope, i.ID, r.ChannelID, d.message(r.channel)); err != nil {
 			return err
 		}
 		queued = true

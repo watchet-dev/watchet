@@ -53,3 +53,10 @@ project is worked on.
   Moved then: S2-A1/A2/A3/A6, S3-A3/A5 and the S0-A13 heartbeat; S2-A7, S4-A5 and S1-A12 wait less. S5-A6
   (a 1 GiB SQLite source over the quota, two restic runs, about 100 s) became an L2 test of the quota
   arithmetic: the 507 mapping in the agent and the failed run already had their own tests.
+- 2026-12-16 The hub's own Telegram bot (Stage 9, `docs/spec/impl/stage-9/00-telegram-bot.md`): one bot per hub,
+  its token in Admin → Settings (owner). A linked chat is an ordinary `telegram` channel told apart by its config
+  (`hub_bot`), because a new type would need a rebuild of `notification_channels`, whose `DROP` cascades into
+  `alert_rule_channels`. The bot's state is not a `/health` component: a conflict or a refused token would turn
+  the Docker healthcheck unhealthy for a problem the hub itself survives; it has its own API, Settings section and
+  System card. Delivery errors stay stable English strings in the database and the SPA translates the known ones,
+  so stored rows keep reading right after a language switch.

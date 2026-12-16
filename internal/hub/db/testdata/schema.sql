@@ -38,6 +38,7 @@ CREATE INDEX sessions_user_active ON sessions (user_id) WHERE revoked_ms IS NULL
 CREATE INDEX sites_workspace ON sites (workspace_id, name, id);
 CREATE UNIQUE INDEX ssl_target_sites_site ON ssl_target_sites (site_id);
 CREATE UNIQUE INDEX ssl_targets_key ON ssl_targets (workspace_id, host, port);
+CREATE INDEX telegram_links_expiry ON telegram_links (expires_ms);
 CREATE UNIQUE INDEX workspace_members_one_owner ON workspace_members (workspace_id) WHERE role = 'owner';
 CREATE INDEX workspace_members_user ON workspace_members (user_id);
 CREATE TABLE agent_commands (
@@ -495,7 +496,7 @@ CREATE TABLE notification_channels (
     last_sent_ms INTEGER,
     created      INTEGER NOT NULL,
     updated      INTEGER NOT NULL
-) STRICT;
+, lang TEXT NOT NULL DEFAULT 'en' CHECK (lang IN ('en', 'ru')), tz TEXT NOT NULL DEFAULT 'UTC' CHECK (length(tz) BETWEEN 1 AND 64)) STRICT;
 CREATE TABLE notifications_log (
     id              TEXT PRIMARY KEY,
     workspace_id    TEXT REFERENCES workspaces (id),
@@ -604,7 +605,8 @@ CREATE TABLE settings (
     CHECK (length(netcheck_targets) <= 600), retention_notifications_d INTEGER NOT NULL DEFAULT 90
     CHECK (retention_notifications_d BETWEEN 1 AND 3650), agent_min_version TEXT NOT NULL DEFAULT ''
     CHECK (length(agent_min_version) <= 32), retention_commands_d INTEGER NOT NULL DEFAULT 30
-    CHECK (retention_commands_d BETWEEN 1 AND 3650),
+    CHECK (retention_commands_d BETWEEN 1 AND 3650), telegram_bot_token TEXT NOT NULL DEFAULT '', telegram_bot_username TEXT NOT NULL DEFAULT ''
+    CHECK (length(telegram_bot_username) <= 64),
     CHECK (ssl_crit_d < ssl_warn_d),
     CHECK (domain_crit_d < domain_warn_d)
 ) STRICT;
@@ -714,6 +716,25 @@ CREATE TABLE ssl_targets (
     created                INTEGER NOT NULL,
     updated                INTEGER NOT NULL,
     CHECK (auto_created = 0 OR muted_until_ms IS NULL)
+) STRICT;
+CREATE TABLE telegram_links (
+    id           TEXT PRIMARY KEY,
+    code_hash    BLOB NOT NULL UNIQUE CHECK (length(code_hash) = 32),
+    workspace_id TEXT REFERENCES workspaces (id),
+    created_by   TEXT NOT NULL REFERENCES users (id),
+    name         TEXT NOT NULL DEFAULT '' CHECK (length(name) <= 80),
+    lang         TEXT NOT NULL CHECK (lang IN ('en', 'ru')),
+    tz           TEXT NOT NULL CHECK (length(tz) BETWEEN 1 AND 64),
+    enabled      INTEGER NOT NULL CHECK (enabled IN (0, 1)),
+    is_default   INTEGER NOT NULL CHECK (is_default IN (0, 1)),
+    for_group    INTEGER NOT NULL CHECK (for_group IN (0, 1)),
+    chat_id      INTEGER,
+    channel_id   TEXT,
+    error        TEXT NOT NULL DEFAULT '' CHECK (error IN ('', 'channel_limit', 'forbidden')),
+    expires_ms   INTEGER NOT NULL,
+    created      INTEGER NOT NULL,
+    updated      INTEGER NOT NULL,
+    CHECK (channel_id IS NULL OR chat_id IS NOT NULL)
 ) STRICT;
 CREATE TABLE users (
     id            TEXT PRIMARY KEY,

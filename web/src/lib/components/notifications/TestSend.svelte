@@ -7,6 +7,7 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { errorMessage } from '#lib/utils/errors.js';
+	import { deliveryError } from './deliveryErrors.js';
 	import { alertsPath } from './scope.js';
 
 	type Props = { slug: string | null; channelId: string; size?: 'sm' | 'default' };
@@ -20,7 +21,7 @@
 		result = null;
 		try {
 			const r = await api.post<ChannelTest>(alertsPath(slug, `/channels/${channelId}/test`));
-			result = { ok: r.ok, text: r.ok ? t('notifications.test.ok') : (r.error ?? '') };
+			result = { ok: r.ok, text: r.ok ? t('notifications.test.ok') : deliveryError(r.error ?? '') };
 		} catch (e) {
 			result = { ok: false, text: errorMessage(e) };
 		} finally {

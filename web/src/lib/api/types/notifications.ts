@@ -1,9 +1,19 @@
-// Stage 1 Block A notification types: docs/spec/impl/stage-1/03-api.md, "Types".
+// Stage 1 Block A notification types: docs/spec/impl/stage-1/03-api.md, "Types"; Stage 9
+// (docs/spec/impl/stage-9/00-telegram-bot.md) adds the hub's own bot and the channel's language.
+import type { Lang } from './core.js';
 
 export type ChannelType = 'telegram';
 
-/** Telegram config as the hub returns it: `bot_token` is masked, `chat_id` too for observers. */
-export type TelegramConfig = { bot_token: string; chat_id: string | number };
+/**
+ * Telegram config as the hub returns it. Own bot: `bot_token` masked. Hub bot (S9-CH-2): `hub_bot`
+ * and the chat's title, no token. `chat_id` is masked for observers.
+ */
+export type TelegramConfig = {
+	bot_token?: string;
+	chat_id: string | number;
+	hub_bot?: boolean;
+	chat_title?: string;
+};
 
 export type Channel = {
 	id: string;
@@ -11,6 +21,9 @@ export type Channel = {
 	type: ChannelType;
 	enabled: boolean;
 	is_default: boolean;
+	/** Language and time zone of the messages (S9-CH-1). */
+	lang: Lang;
+	tz: string;
 	config: TelegramConfig;
 	/** '' before the first send, then 'ok' or 'failed'. */
 	last_status: string;
@@ -21,6 +34,21 @@ export type Channel = {
 };
 
 export type ChannelTest = { ok: boolean; error?: string };
+
+/** GET /telegram-bot: the hub's own bot, '' without one (S9-BOT-2). */
+export type HubBotName = { username: string };
+
+/** POST and GET …/telegram-links (S9-LNK-1, S9-LNK-2); `url` only in the POST answer. */
+export type TelegramLink = {
+	id: string;
+	url?: string;
+	bot: string;
+	group: boolean;
+	expires_ms: number;
+	state: 'waiting' | 'connected' | 'failed' | 'expired';
+	error: '' | 'channel_limit' | 'forbidden';
+	channel_id: string | null;
+};
 
 export type Rule = {
 	id: string;

@@ -353,9 +353,10 @@ func (s *Sender) skip(ctx context.Context, d delivery, detail string) (TestResul
 }
 
 type attemptResult struct {
-	ok    bool
-	error string
-	delay time.Duration
+	ok        bool
+	permanent bool // a retry cannot succeed, such as a bot the chat has blocked (S9-CH-4)
+	error     string
+	delay     time.Duration
 }
 
 var (
@@ -395,17 +396,18 @@ func (s *Sender) send(ctx context.Context, state *channelState, m Message, resol
 	if errors.As(err, &retryAfter) {
 		delay = retryAfter.RetryAfter()
 	}
+	var permanent interface{ Permanent() bool }
 	detail := truncate(clean(err.Error()), 500)
 	if detail == "" {
 		detail = "delivery failed"
 	}
-	return attemptResult{error: detail, delay: delay}, nil
+	return attemptResult{error: detail, delay: delay, permanent: errors.As(err, &permanent) && permanent.Permanent()}, nil
 }
 
 var retryDelays = [...]time.Duration{10 * time.Second, time.Minute, 5 * time.Minute}
 
 func (s *Sender) finish(ctx context.Context, d delivery, attempt attemptResult, test bool) (TestResult, error) {
-	retry := !attempt.ok && !test && d.attempts < len(retryDelays)
+	retry := !attempt.ok && !attempt.permanent && !test && d.attempts < len(retryDelays)
 	delay := attempt.delay
 	if retry {
 		delay = max(delay, retryDelays[d.attempts])

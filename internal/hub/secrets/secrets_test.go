@@ -301,8 +301,11 @@ func TestS0_KEY_11_ReencryptIntegerIDs(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// A field whose table is absent, as in a backup from an older schema, is skipped.
+	// A field whose table or column is absent, as in a backup from an older schema, is skipped.
 	if err := rotated.RegisterField("absent", "secret"); err != nil {
+		t.Fatal(err)
+	}
+	if err := rotated.RegisterField("numbered", "later"); err != nil {
 		t.Fatal(err)
 	}
 	const n = 600 // more than one 500-row page

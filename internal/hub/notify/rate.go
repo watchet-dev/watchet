@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/watchet-dev/watchet/internal/hub/alerttext"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 )
 
@@ -37,8 +38,13 @@ func (s *Sender) collapse(ctx context.Context, d delivery, next time.Time) error
 			return err
 		}
 		if id == "" {
+			ch, err := readChannel(ctx, tx, d.workspaceID, *d.channelID)
+			if err != nil {
+				return err
+			}
+			l := alerttext.New(ch.lang, ch.tz)
 			m = Message{
-				Title: "More alerts", Event: "summary", At: tx.Now(),
+				Title: l.SummaryTitle(), Event: "summary", At: tx.Now(), Lang: l.Lang(),
 				Fields: make(map[string]string, 2),
 			}
 		}
@@ -63,6 +69,11 @@ func addSummaryTitle(m Message, title string) (string, error) {
 	)
 	if m.Fields == nil {
 		m.Fields = make(map[string]string, 2)
+	}
+	summaryPrefix := alerttext.New(m.Lang, "").SummaryPrefix
+	if m.Lang == "" {
+		// A summary queued before channels had a language keeps its wording.
+		summaryPrefix = func(count int) string { return fmt.Sprintf("%d more alerts: ", count) }
 	}
 	count, _ := strconv.Atoi(m.Fields[countKey])
 	listed, _ := strconv.Atoi(m.Fields[titleKey])
@@ -89,8 +100,6 @@ func addSummaryTitle(m Message, title string) (string, error) {
 	body, err := json.Marshal(m)
 	return string(body), err
 }
-
-func summaryPrefix(count int) string { return fmt.Sprintf("%d more alerts: ", count) }
 
 func summaryRemainder(count int) string {
 	if count <= 0 {
