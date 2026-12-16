@@ -92,10 +92,12 @@ Routes 113–115 (03-api.md) use policy `Machine("sentry")`, `Hosts(AnyHost)`, `
 - **S4-ING-4** Origin: when the request has an `Origin` header and the project's `allowed_origins` is non-empty,
   the origin (lower-cased, default port removed; `null` never matches) must equal one entry, else 403 `forbidden`.
   Requests without `Origin` (server SDKs) skip this check.
-- **S4-ING-5** Slots: the request then takes its project's slot (1) and only then a hub-wide slot (4), waiting at
-  most 2 s for each, so requests waiting on one project never hold hub-wide slots; a project that already has 16
-  waiting requests, or a wait that times out, → 429 `rate_limited` with `Retry-After: 5`. Slots are released by the authenticator's cleanup when the request ends, whatever the outcome.
-  The wait reads no body.
+- **S4-ING-5** Slots: the request then takes its project's slot (1), waiting at most 2 s; a project that already
+  has 16 waiting requests, or a wait that times out, → 429 `rate_limited` with `Retry-After: 5`. The wait reads no
+  body. A hub-wide slot (4) is taken only by the handler once the whole compressed body has arrived (`S4-ING-8`),
+  waiting at most 2 s, a timeout → the same 429; so requests waiting on one project, or sending their body slowly,
+  never hold hub-wide slots (test: four projects with stalled bodies, a fifth project still answers 200). Slots are
+  released by the authenticator's cleanup when the request ends, whatever the outcome.
 - **S4-ING-6** Rate: one token from the project's bucket (rule: `rate_limit_per_min` per minute, burst twice that)
   and one from the global bucket (`Allow`). Either empty → 429 `rate_limited` with `Retry-After` = that bucket's
   wait, rounded up to whole seconds. A project's bucket is rebuilt with a full allowance when its
@@ -107,12 +109,13 @@ Routes 113–115 (03-api.md) use policy `Machine("sentry")`, `Hosts(AnyHost)`, `
 
 ### Handler
 
-- **S4-ING-8** The handler sets the read deadline to now + 10 s, then wraps the body by `Content-Encoding`: absent
+- **S4-ING-8** The handler sets the read deadline to now + 10 s and picks the decoder by `Content-Encoding`: absent
   or `identity` → as is; `gzip` → `compress/gzip`; `deflate` → `compress/zlib`; anything else, including a list of
-  several encodings → 415 `unsupported_media_type`. The decoded stream is limited to 5 MiB. Reading past the decoded
-  limit, or past the route's 1 MiB compressed limit (the router's `http.MaxBytesError`, also for a chunked body
-  without `Content-Length`) → 413 `payload_too_large`. Another decoding error (a corrupt gzip stream, a bad
-  checksum) or read error → 400 `bad_request`. In every one of these cases nothing of the request is written, also
+  several encodings → 415 `unsupported_media_type`. It then reads the whole compressed body into memory, takes the
+  hub-wide slot (`S4-ING-5`) and decodes the buffered body. The decoded stream is limited to 5 MiB. Reading past
+  the decoded limit, or past the route's 1 MiB compressed limit (the router's `http.MaxBytesError`, also for a
+  chunked body without `Content-Length`) → 413 `payload_too_large`. Another decoding error (a corrupt gzip stream,
+  a bad checksum) or read error → 400 `bad_request`. In every one of these cases nothing of the request is written, also
   when items before the error were already parsed (`S4-ENV-7`).
 - **S4-ING-9** Each `event` item after the first takes one more token from the project and the global bucket (the
   first uses the token of `S4-ING-6`); an item without a token is dropped as `rate_limited`. The first event item
@@ -193,6 +196,8 @@ read as bytes.
   `filename`, `abs_path` 500; breadcrumb `data` values 500 each (and the whole `data` 1 KiB);
   every other string (exception `type` and `module`, `mechanism.type`, frame `module` and `function`, `user.*`,
   `request.method`, kept header values, breadcrumb `type`, `category`, `level`, `fingerprint` entries, `sdk.*`) 200.
+  A repeated key in `extra` or breadcrumb `data` replaces the earlier value and costs only its own entry, so the
+  work stays linear in the payload (test: 2000 repeats of one key in a nearly full `extra`).
 - **S4-NRM-2** Missing or wrongly typed fields are treated as absent; a normalization never fails an item except
   when the payload is not a JSON object (`S4-ENV-3`).
 - **S4-NRM-3** `event_id`: 32 hex characters, or a UUID with dashes, lower-cased to 32 hex. An event without a valid

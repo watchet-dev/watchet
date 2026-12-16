@@ -207,9 +207,11 @@ registers only Telegram.
 - **S1-OUT-8** Test send (`POST channels/{id}/test`): inserts a `test` row (no incident), sends synchronously in
   the request after the commit through the same `Notifier`, records the result like S1-OUT-3 but with no retry,
   and returns `{ok, error?}`. Rate limit S1-QTA-4 applies.
-- **S1-OUT-9** Errors stored or returned never contain a channel secret: the sender passes every decrypted secret
-  value to the Stage 0 redaction registry for that call, and the Telegram notifier never returns a `url.Error`
-  (whose text includes the request URL with the bot token) — it unwraps it to the operation and cause.
+- **S1-OUT-9** Errors stored or returned never contain a channel secret: the sender masks every decrypted config
+  value (and its URL-escaped forms) in that call's error text only, never in the hub-wide Stage 0 redaction
+  registry (a member chooses these values, and the registry masks every log, audit row and response), and the
+  Telegram notifier never returns a `url.Error` (whose text includes the request URL with the bot token) — it
+  unwraps it to the operation and cause.
 
 ### Telegram
 
