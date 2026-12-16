@@ -1,0 +1,19 @@
+Domain Name: example.io
+Registry Domain ID: REDACTED
+Registrar WHOIS Server: whois.registrar.example
+Updated Date: 2026-08-11T21:49:58Z
+Creation Date: 2003-09-15T11:13:53Z
+Registry Expiry Date: 2027-05-01T00:00:02Z
+Registrar: Example Registrar
+Domain Status: serverDeleteProhibited https://icann.org/epp#serverDeleteProhibited
+Registrant Name: REDACTED
+Registrant Organization: Example Organization
+Registrant Email: REDACTED
+Name Server: ns1.example.io
+Name Server: ns2.example.io
+DNSSEC: unsigned
+>>> Last update of WHOIS database: 2026-12-16T15:39:45Z <<<
+
+For more information on Whois status codes, please visit https://icann.org/epp
+
+Terms of Use: Queries to the Whois services are throttled. If too many queries are received from a single IP address within a specified time, the service will begin to reject further queries for a period of time.

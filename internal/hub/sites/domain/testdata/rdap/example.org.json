@@ -1,0 +1,41 @@
+{
+ "objectClassName": "domain",
+ "ldhName": "example.org",
+ "links": [
+  {
+   "value": "https://rdap.publicinterestregistry.org/rdap/domain/example.org",
+   "rel": "self",
+   "href": "https://rdap.publicinterestregistry.org/rdap/domain/example.org",
+   "type": "application/rdap+json"
+  }
+ ],
+ "status": [
+  "server delete prohibited",
+  "server transfer prohibited",
+  "server update prohibited"
+ ],
+ "events": [
+  {
+   "eventAction": "expiration",
+   "eventDate": "2027-08-30T04:00:00Z"
+  },
+  {
+   "eventAction": "registration",
+   "eventDate": "1995-08-31T04:00:00Z"
+  },
+  {
+   "eventAction": "last changed",
+   "eventDate": "2026-10-14T04:00:57.481Z"
+  },
+  {
+   "eventAction": "last update of RDAP database",
+   "eventDate": "2026-12-16T15:42:32.37Z"
+  }
+ ],
+ "rdapConformance": [
+  "rdap_level_0",
+  "icann_rdap_response_profile_1",
+  "icann_rdap_technical_implementation_guide_1",
+  "redacted"
+ ]
+}

@@ -24,6 +24,14 @@ const target = (host: string, state: SSLState, port = 443, sites: string[] = [])
 	last_ok_ms: null,
 	stale: false,
 	error: null,
+	check_domain: false,
+	domain_on: true,
+	domain: '',
+	domain_expires_ms: null,
+	domain_error: '',
+	domain_checked_ms: null,
+	domain_state: 'pending',
+	domain_days_left: null,
 	created: 0,
 	updated: 0
 });

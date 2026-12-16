@@ -1,0 +1,20 @@
+% IANA WHOIS server
+% for more information on IANA, visit http://www.iana.org
+% This query returned 1 object
+
+domain:       RU
+
+organisation: Example Registry Operator
+
+contact:      administrative
+name:         Example Administrative Group
+organisation: Example Registry Operator
+
+nserver:      A.NS.EXAMPLE 192.0.2.6
+
+whois:        whois.tcinet.ru
+
+status:       ACTIVE
+created:      1994-04-07
+source:       IANA
+

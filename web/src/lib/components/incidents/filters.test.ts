@@ -8,7 +8,12 @@ describe('incident filters', () => {
 		expect(all).toContain('backup_failed');
 		expect(all).not.toContain('hub_health');
 		expect(all).not.toContain('backup_storage_low');
-		expect(incidentKinds('ssl')).toEqual(['ssl_expiry', 'ssl_invalid', 'ssl_unreachable']);
+		expect(incidentKinds('ssl')).toEqual([
+			'ssl_expiry',
+			'ssl_invalid',
+			'ssl_unreachable',
+			'domain_expiry'
+		]);
 	});
 
 	it('drops a kind the new source cannot have', () => {

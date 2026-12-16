@@ -193,6 +193,7 @@ export default {
 	'alerts.kind.ssl_expiry': 'Сертификат истекает',
 	'alerts.kind.ssl_invalid': 'Сертификат недействителен',
 	'alerts.kind.ssl_unreachable': 'Хост сертификата недоступен',
+	'alerts.kind.domain_expiry': 'Домен истекает',
 	'alerts.kind.server_offline': 'Сервер не на связи',
 	'alerts.kind.cpu': 'Высокая загрузка CPU',
 	'alerts.kind.mem': 'Мало памяти',

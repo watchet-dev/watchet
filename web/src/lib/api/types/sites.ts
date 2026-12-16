@@ -21,6 +21,8 @@ export type SiteItem = {
 	fail_threshold: number;
 	latency_threshold_ms: number;
 	check_ssl: boolean;
+	/** Checked through the site's SSL target only (S12-CFG-1). */
+	check_domain: boolean;
 	paused: boolean;
 	muted_until_ms: number | null;
 	ssl_target_id: string | null;
@@ -58,6 +60,7 @@ export type SiteDraft = {
 	fail_threshold: number;
 	latency_threshold_ms: number;
 	check_ssl: boolean;
+	check_domain: boolean;
 	muted_until_ms: number | null;
 };
 

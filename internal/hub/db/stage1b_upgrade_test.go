@@ -24,7 +24,7 @@ func TestS1_DB_7_BlockAUpgrade(t *testing.T) {
 		}
 	}
 	result, err := d.Migrate(ctx, dir, "stage1b")
-	if err != nil || result.From != 5 || result.To != 13 || result.Snapshot == "" {
+	if err != nil || result.From != 5 || result.To != 14 || result.Snapshot == "" {
 		t.Fatalf("upgrade = %+v, %v", result, err)
 	}
 	for _, where := range []string{

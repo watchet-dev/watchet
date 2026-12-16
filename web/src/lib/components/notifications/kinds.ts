@@ -1,4 +1,4 @@
-// Alert kinds the hub registers (stages 1–5) and how the UI names them. An unknown kind (a module added
+// Alert kinds the hub registers (stages 1–5 and 12) and how the UI names them. An unknown kind (a module added
 // later) shows its raw name made readable, so a new kind never breaks a screen.
 import { t } from '#lib/i18n/index.svelte.js';
 
@@ -11,6 +11,7 @@ const known = new Set([
 	'ssl_expiry',
 	'ssl_invalid',
 	'ssl_unreachable',
+	'domain_expiry',
 	'server_offline',
 	'cpu',
 	'mem',

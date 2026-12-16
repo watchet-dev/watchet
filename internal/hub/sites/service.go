@@ -21,6 +21,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/netcheck"
 	"github.com/watchet-dev/watchet/internal/hub/quota"
 	"github.com/watchet-dev/watchet/internal/hub/secrets"
+	"github.com/watchet-dev/watchet/internal/hub/sites/domain"
 	"github.com/watchet-dev/watchet/internal/hub/sites/probe"
 	"github.com/watchet-dev/watchet/internal/hub/sites/schedule"
 )
@@ -45,6 +46,7 @@ type Service struct {
 	egress        *egress.Service
 	probe         *probe.HTTP
 	tls           *probe.TLS
+	domains       DomainLookup
 	engine        *alerting.Engine
 	writer        *resultWriter
 	scheduler     *schedule.Scheduler
@@ -70,7 +72,7 @@ func New(d *db.DB, c clock.Clock, log *slog.Logger, keys *secrets.Keyring,
 	}
 	s := &Service{
 		db: d, clock: c, log: log, keys: keys, egress: clients, engine: engine,
-		probe: probe.NewHTTP(c, clients), tls: probe.NewTLS(c, clients),
+		probe: probe.NewHTTP(c, clients), tls: probe.NewTLS(c, clients), domains: domain.NewClient(c, clients),
 		confirm: confirmation{clock: c, confirm: network.Confirm},
 		scopes:  make(map[schedule.Key]checkScope),
 	}

@@ -67,6 +67,14 @@ func (l Locale) role(name string) string {
 	return name
 }
 
+// isoDate shows a date the features write as YYYY-MM-DD; anything else stays as it came.
+func (l Locale) isoDate(s string) string {
+	if at, err := time.Parse(time.DateOnly, s); err == nil {
+		return l.date(at)
+	}
+	return s
+}
+
 // featureDuration reads a duration the features write as "N s" or "N min".
 func (l Locale) featureDuration(s string) string {
 	n, unit, _ := strings.Cut(s, " ")
@@ -112,12 +120,8 @@ var reasons = []reasonRule{
 	// Certificates (internal/hub/sites/ssl.go).
 	custom(`^expires in (-?\d+) days \((\d{4}-\d{2}-\d{2})\)$`, func(l Locale, m []string) string {
 		n, _ := strconv.Atoi(m[1])
-		date := m[2]
-		if at, err := time.Parse(time.DateOnly, date); err == nil {
-			date = l.date(at)
-		}
 		return l.t(text{"Expires in {n} {days} ({date})", "Истекает через {n} {days} ({date})"}, "n", m[1],
-			"days", l.plural(n, [2]string{"day", "days"}, [3]string{"день", "дня", "дней"}), "date", date)
+			"days", l.plural(n, [2]string{"day", "days"}, [3]string{"день", "дня", "дней"}), "date", l.isoDate(m[2]))
 	}),
 	exact("expired", shown, "Expired", "Истёк"),
 	exact("not yet valid", shown, "Not valid yet", "Ещё не действует"),
@@ -127,6 +131,18 @@ var reasons = []reasonRule{
 	exact("connected", quiet, "Connected", "Подключение есть"),
 	exact("certificate verified", quiet, "Certificate verified", "Сертификат проверен"),
 	exact("expiry threshold cleared", quiet, "Expiry is far enough", "До истечения достаточно времени"),
+
+	// Domains (internal/hub/sites/domains.go).
+	custom(`^(\S+) expires in (-?\d+) days \((\d{4}-\d{2}-\d{2})\)$`, func(l Locale, m []string) string {
+		n, _ := strconv.Atoi(m[2])
+		return l.t(text{"{domain} expires in {n} {days} ({date})", "{domain} истекает через {n} {days} ({date})"},
+			"domain", m[1], "n", m[2], "days", l.plural(n, [2]string{"day", "days"}, [3]string{"день", "дня", "дней"}),
+			"date", l.isoDate(m[3]))
+	}),
+	custom(`^(\S+) expired on (\d{4}-\d{2}-\d{2})$`, func(l Locale, m []string) string {
+		return l.t(text{"{domain} expired on {date}", "Регистрация {domain} истекла {date}"}, "domain", m[1], "date", l.isoDate(m[2]))
+	}),
+	exact("domain check off", closing, "Domain check turned off", "Проверка домена выключена"),
 
 	// Servers and containers (internal/hub/hostmetrics).
 	custom(`^no data for (\d+) s$`, func(l Locale, m []string) string {

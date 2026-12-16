@@ -1,0 +1,15 @@
+% Whois Server  v3.0.1
+% Last  update  2026-12-16T17:39:20+02:00
+
+Domain  name:   example.md
+Domain state:   OK
+Registrant:     Example Organization
+
+Registered on:  1998-09-05
+Expires on:     2030-09-05
+
+NameServer:     ns1.example.md
+NameServer:     ns2.example.md
+
+DNSSEC:         active
+

@@ -78,6 +78,9 @@ func (s *Service) prune(ctx context.Context, now, mark time.Time) error {
 	if err != nil {
 		return err
 	}
+	if err := s.pruneLookups(ctx, now); err != nil {
+		return err
+	}
 	raw := minTime(now.AddDate(0, 0, -cfg.RetentionChecksD), mark.Add(-historyLookback)).UnixMilli()
 	long := minTime(now.AddDate(0, 0, -cfg.RetentionChecks1hD), mark).UnixMilli()
 	for _, ws := range workspaces {

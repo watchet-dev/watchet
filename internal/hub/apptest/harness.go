@@ -36,6 +36,7 @@ type Hub struct {
 	agentRelease string
 	telegram     *Telegram
 	net          *fakeNet
+	registry     *Registry
 }
 
 type logBuffer struct {
@@ -97,7 +98,10 @@ func WithModules(m ...app.Module) Option {
 // New starts the production services behind a test-owned TLS server.
 func New(t *testing.T, opts ...Option) *Hub {
 	t.Helper()
-	h := &Hub{t: t, dir: t.TempDir(), clock: clock.NewFake(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)), env: map[string]string{}}
+	h := &Hub{
+		t: t, dir: t.TempDir(), clock: clock.NewFake(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)), env: map[string]string{},
+		registry: newRegistry(),
+	}
 	h.server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.appMu.RLock()
 		router := h.app.Router
@@ -136,6 +140,7 @@ func (h *Hub) start() {
 	}
 	config.TestAgentRelease = h.agentRelease
 	config.TestLightHashing = true
+	config.TestDomainLookup = h.registry
 	if h.net != nil {
 		config.NetDial = h.net.dial
 	}

@@ -31,6 +31,7 @@ export default {
 	'ssl.col.chain_host': 'Chain, host',
 	'ssl.col.checked': 'Checked',
 	'ssl.col.error': 'Error',
+	'ssl.col.domain': 'Domain',
 
 	'ssl.action.recheck': 'Recheck',
 
@@ -52,6 +53,9 @@ export default {
 	'ssl.form.enabled_hint': 'Checked every 12 hours.',
 	'ssl.form.mute_attached':
 		'This certificate belongs to a site: it is muted while all its sites are.',
+	'ssl.form.check_domain': 'Check domain expiry',
+	'ssl.form.check_domain_hint': 'Alerts before the domain registration lapses. Looked up daily.',
+	'ssl.form.check_domain_auto': 'Follows the sites of this certificate: set it in their settings.',
 
 	'ssl.delete.title': 'Delete {host}?',
 	'ssl.delete.text': 'The host is no longer checked. Open incidents are resolved.',
@@ -62,5 +66,30 @@ export default {
 	'ssl.detail.last_ok': 'Last good check',
 	'ssl.detail.serial': 'Serial number',
 	'ssl.detail.sans': 'Names in the certificate ({n})',
-	'ssl.detail.sites': 'Sites'
+	'ssl.detail.sites': 'Sites',
+
+	'ssl.domain.title': 'Domain registration',
+	'ssl.domain.name': 'Domain',
+	'ssl.domain.expires': 'Registered until',
+	'ssl.domain.checked': 'Looked up',
+	'ssl.domain.state.off': 'Off',
+	'ssl.domain.state.pending': 'Pending',
+	'ssl.domain.state.ok': 'Registered',
+	'ssl.domain.state.expiring': 'Expiring',
+	'ssl.domain.state.expired': 'Expired',
+	'ssl.domain.state.unknown': 'Unknown',
+	'ssl.domain.state.skipped': 'Skipped',
+	'ssl.domain.state.error': 'Lookup failed',
+	'ssl.domain.reason.off': 'The domain check is off.',
+	'ssl.domain.reason.pending': 'Not looked up yet.',
+	'ssl.domain.reason.no_date': 'The registry does not publish expiry dates.',
+	'ssl.domain.reason.no_service': 'This zone has no registry lookup service.',
+	'ssl.domain.reason.not_public': 'Not a public domain name: there is nothing to look up.',
+	'ssl.domain.reason.not_found': 'The registry does not know this domain.',
+	'ssl.domain.reason.unreachable': 'The registry did not answer. It is asked again later.',
+	'ssl.domain.reason.timeout': 'The registry did not answer in time. It is asked again later.',
+	'ssl.domain.reason.rate_limited': 'The registry limits requests. It is asked again later.',
+	'ssl.domain.reason.bad_response':
+		'The registry answer could not be read. It is asked again later.',
+	'ssl.domain.reason.failed': 'The lookup failed. It is retried later.'
 };

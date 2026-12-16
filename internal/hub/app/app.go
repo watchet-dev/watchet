@@ -362,6 +362,9 @@ func (a *App) initRegistries() {
 	a.Quota = quota.New(a.Clock, a.Egress.Invalidate)
 	a.Dashboard = dashboard.New(a.DB, a.Clock, a.Log, a.Alerting, a.Quota)
 	a.Sites = sites.New(a.DB, a.Clock, a.Log, a.Keys, a.Egress, a.Alerting, a.Netcheck, a.Config.ChecksConcurrency)
+	if a.Config.TestDomainLookup != nil {
+		a.Sites.UseDomainLookup(a.Config.TestDomainLookup)
+	}
 	a.HostMetrics = hostmetrics.New(a.DB, a.Clock, a.Alerting)
 	a.Errors = errtrack.New(a.DB, a.Clock, a.Keys)
 	a.Servers = servers.New(a.DB, a.Clock, a.Alerting, a.Quota, func() string { _, machine := a.origins(); return machine }, a.agentRelease())

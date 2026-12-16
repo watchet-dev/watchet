@@ -11,6 +11,12 @@
   first CI runs (2026-12-16).
 - Under a fast fake clock a notification send can hit its timeout and be retried: count deliveries
   (`apptest.Hub.Delivered`) or distinct texts (`Telegram.Messages`), never Bot API requests (2026-12-16).
+- A fake-clock deadline handed to code that also sets real-time timeouts (`context.WithTimeout` around a request)
+  needs a fake clock started at the real time: a fixed 2026 date made the request contexts expire at once in a
+  domain lookup test (2026-12-16).
+- Collect registry answers for fixtures once, not in loops: whois.tcinet.ru (.ru) answered empty after a few
+  queries in a row from the Pi and then refused it for hours (2026-12-16). Fixtures keep a registry's format with
+  reserved names, never its real answer (owner, 2026-12-16): `internal/hub/sites/domain/testdata/whois/`.
 - SPA: response types per area in `web/src/lib/api/types/<area>.ts`, typed exactly as that stage's `03-api.md`;
   data the API does not provide is left out, never faked; observers see no write actions (`auth.role(slug)`); every
   screen has loading, empty and error (with Retry) states.
@@ -21,3 +27,5 @@
   `internal/agent/release`, each allowed explicitly in the architecture test.
   A change to an architecture rule goes to the owner first (owner, 2026-12-15, after `backup/setup` read the
   version itself and S5-WIRE-2 was widened without asking).
+- A new or renumbered migration moves the pinned last version outside `internal/hub/db` too: `git grep -n
+  LastMigration -- '*_test.go'` (the self-backup manifest test missed the rename of 0013 to 0014, 2026-12-16).

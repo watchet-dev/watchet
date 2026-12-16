@@ -19,6 +19,7 @@ change to an area starts in its spec.
 | 7 Agent updates | [stage-7/00-updates.md](stage-7/00-updates.md) | backend and SPA |
 | 8 Releases | [stage-8/00-releases.md](stage-8/00-releases.md) | backend and SPA |
 | 9 Telegram hub bot | [stage-9/00-telegram-bot.md](stage-9/00-telegram-bot.md) | backend and SPA |
+| 12 Domain expiry | [stage-12/00-domain-expiry.md](stage-12/00-domain-expiry.md) | backend and SPA |
 
 **The SPA of Stages 0–5 is out of these specs.** It follows the screens in
 [docs/design/app.md](../../design/app.md#screens) without a spec of this depth. What the SPA relies on (API

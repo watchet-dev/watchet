@@ -3,7 +3,7 @@
 // registered workspace kinds (hub-level ones never reach a workspace).
 import { ws } from '#lib/api/http.js';
 
-/** Workspace alert kinds and their source type, as the hub registers them (stages 1–5). */
+/** Workspace alert kinds and their source type, as the hub registers them (stages 1–5 and 12). */
 const KIND_SOURCE: Record<string, string> = {
 	workspace_admin_joined: 'workspace',
 	workspace_owner_changed: 'workspace',
@@ -12,6 +12,7 @@ const KIND_SOURCE: Record<string, string> = {
 	ssl_expiry: 'ssl',
 	ssl_invalid: 'ssl',
 	ssl_unreachable: 'ssl',
+	domain_expiry: 'ssl',
 	server_offline: 'server',
 	cpu: 'server',
 	mem: 'server',

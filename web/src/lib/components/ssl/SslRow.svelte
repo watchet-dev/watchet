@@ -1,6 +1,6 @@
 <script lang="ts">
 	// One certificate row: state, host and sites, issuer, valid to, days left, chain and hostname,
-	// last checked, error, actions.
+	// domain expiry, last checked, error, actions.
 	import BellOff from '@lucide/svelte/icons/bell-off';
 	import Check from '@lucide/svelte/icons/check';
 	import X from '@lucide/svelte/icons/x';
@@ -13,6 +13,7 @@
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { formatDate, formatStamp } from '#lib/utils/time.js';
 	import DaysLeft from './DaysLeft.svelte';
+	import DomainLeft from './DomainLeft.svelte';
 	import SslRowMenu from './SslRowMenu.svelte';
 	import { stateTone, type SslAction } from './state.js';
 
@@ -86,6 +87,14 @@
 				{/each}
 			</span>
 		{/if}
+	</Table.Cell>
+	<Table.Cell class="max-w-0">
+		<div class="truncate"><DomainLeft target={x} /></div>
+		{#if x.domain && x.domain_state !== 'off'}<div
+				class="truncate font-mono text-[0.6875rem] leading-4 text-text-muted"
+			>
+				{x.domain}
+			</div>{/if}
 	</Table.Cell>
 	<Table.Cell class="text-right text-text-tertiary" title={formatStamp(x.last_checked_ms)}>
 		{ago(x.last_checked_ms)}

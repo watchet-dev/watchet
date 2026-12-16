@@ -37,6 +37,7 @@ export default {
 	'ssl.col.chain_host': 'Цепочка, хост',
 	'ssl.col.checked': 'Проверен',
 	'ssl.col.error': 'Ошибка',
+	'ssl.col.domain': 'Домен',
 
 	'ssl.action.recheck': 'Перепроверить',
 
@@ -58,6 +59,10 @@ export default {
 	'ssl.form.enabled_hint': 'Проверяется каждые 12 часов.',
 	'ssl.form.mute_attached':
 		'Сертификат принадлежит сайту: уведомления выключены, пока заглушены все его сайты.',
+	'ssl.form.check_domain': 'Следить за сроком регистрации домена',
+	'ssl.form.check_domain_hint':
+		'Уведомит до окончания регистрации домена. Проверяется раз в сутки.',
+	'ssl.form.check_domain_auto': 'Следует за сайтами этого сертификата: включается в их настройках.',
 
 	'ssl.delete.title': 'Удалить {host}?',
 	'ssl.delete.text': 'Хост больше не проверяется. Открытые инциденты закрываются.',
@@ -68,5 +73,29 @@ export default {
 	'ssl.detail.last_ok': 'Последняя успешная проверка',
 	'ssl.detail.serial': 'Серийный номер',
 	'ssl.detail.sans': 'Имена в сертификате ({n})',
-	'ssl.detail.sites': 'Сайты'
+	'ssl.detail.sites': 'Сайты',
+
+	'ssl.domain.title': 'Регистрация домена',
+	'ssl.domain.name': 'Домен',
+	'ssl.domain.expires': 'Зарегистрирован до',
+	'ssl.domain.checked': 'Проверен',
+	'ssl.domain.state.off': 'Выключено',
+	'ssl.domain.state.pending': 'Ожидание',
+	'ssl.domain.state.ok': 'Зарегистрирован',
+	'ssl.domain.state.expiring': 'Истекает',
+	'ssl.domain.state.expired': 'Истёк',
+	'ssl.domain.state.unknown': 'Неизвестно',
+	'ssl.domain.state.skipped': 'Пропущен',
+	'ssl.domain.state.error': 'Ошибка проверки',
+	'ssl.domain.reason.off': 'Проверка домена выключена.',
+	'ssl.domain.reason.pending': 'Ещё не проверялся.',
+	'ssl.domain.reason.no_date': 'Реестр не публикует дату окончания регистрации.',
+	'ssl.domain.reason.no_service': 'У этой зоны нет сервиса проверки регистрации.',
+	'ssl.domain.reason.not_public': 'Это не публичное доменное имя: проверять нечего.',
+	'ssl.domain.reason.not_found': 'Реестр не знает этот домен.',
+	'ssl.domain.reason.unreachable': 'Реестр не ответил. Запрос повторится позже.',
+	'ssl.domain.reason.timeout': 'Реестр не ответил вовремя. Запрос повторится позже.',
+	'ssl.domain.reason.rate_limited': 'Реестр ограничивает запросы. Запрос повторится позже.',
+	'ssl.domain.reason.bad_response': 'Не удалось разобрать ответ реестра. Запрос повторится позже.',
+	'ssl.domain.reason.failed': 'Проверка не удалась. Она повторится позже.'
 };

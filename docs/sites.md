@@ -23,6 +23,7 @@ Under the advanced options:
 - **Follow redirects (up to 5)**: on by default.
 - **Skip TLS verification**: accepts any certificate. The certificate check is then off.
 - **Check the SSL certificate**: on by default for HTTPS, see [Certificates](#certificates).
+- **Check domain expiry**: on by default; it needs the certificate check, see [Domain expiry](#domain-expiry).
 - **Failures before down**: 1–10, 2 by default.
 - **Slow above, ms**: a response time above which the site counts as degraded; 0 turns it off.
 - **Tags** and **Mute until**.
@@ -86,6 +87,31 @@ and the host name, and opens:
 
 A certificate entry of a site disappears with its last site. Changing a site's path keeps its certificate and
 history; changing its host or port moves it to another entry. Hosts added by hand stay until you delete them.
+
+## Domain expiry
+
+Besides the certificate, the hub watches the registration of the domain and warns before it lapses. **Check domain
+expiry** is on by default in the site form and in **Add host**. A site's domain is checked through its
+certificate entry, so the switch needs an `https://` URL with **Check the SSL certificate** on; an entry shared
+by several sites checks its domain while any of them has the switch on.
+
+The **Domain** column of **SSL certificates** and the **Domain** chip on the site's page show the days until the
+registration ends, or why there is no date:
+
+- **Unknown**: the registry publishes no expiry date (`.de` and `.eu` among them) or has no lookup service;
+- **Skipped**: not a public domain name, such as `localhost`, an IP address or a `.test` or `.internal` name;
+- **Lookup failed**: the registry did not answer or does not know the domain. The hub asks again later.
+
+Each domain is looked up once a day for the whole hub, over RDAP or, for zones without it (`.ru`, `.io`, `.md`
+and others), over WHOIS. The registered domain is found by asking for the host, then for the host without its
+first part, so `www.example.com` resolves to `example.com`. Lookups reach public addresses only, whatever the
+workspace allows, and need outbound access to `data.iana.org` and the registries' RDAP servers over HTTPS, and
+to `whois.iana.org` and the registries' WHOIS servers on TCP port 43. A registry that limits requests or stops
+answering is left alone for 15 minutes, then up to 6 hours.
+
+A "Domain expires" incident opens at 30 days left and turns critical at 7 days or once the date has passed; a hub
+admin sets both in **Admin → Settings → Expiry thresholds**. It resolves when the registration is renewed beyond
+the warning or when the check is turned off. A failed lookup changes nothing.
 
 ## Limits
 
