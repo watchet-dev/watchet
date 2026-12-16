@@ -43,13 +43,13 @@ The hub runs with `netcheck_targets` set to a local TCP listener the test contro
 Each scenario creates its workspace with `allow_private_targets` on (the loopback seam needs it) unless it says
 otherwise, a Telegram channel and sites with `interval_s` 30.
 
-- **S2-A1** Outage. A site with defaults returns 503 on two consecutive checks → status `down`, one `site_down`
+- **S2-A1** Outage (L2, fake clock, `WithSiteTargets`; owner 2026-12-16: nothing here needs the binary). A site with defaults returns 503 on two consecutive checks → status `down`, one `site_down`
   incident, one Telegram `opened` message within the `S2-3` bound measured from the moment the target switched to
   503; the target returns
   200 → the incident resolves and the fake API receives one `resolved` message with the duration.
-- **S2-A2** Blip. `fail_threshold` 2; one check hangs past the timeout and the confirm retry 5 s later gets 200 →
+- **S2-A2** Blip (L2, fake clock). `fail_threshold` 2; one check hangs past the timeout and the confirm retry 5 s later gets 200 →
   no incident, no message; route 98 shows the failed scheduled check and the retry.
-- **S2-A3** Keyword. Keyword `Welcome`, `contains`; the target answers 200 without it twice → `down` with reason
+- **S2-A3** Keyword (L2, fake clock). Keyword `Welcome`, `contains`; the target answers 200 without it twice → `down` with reason
   `keyword missing`.
 - **S2-A4** SSL (L2, fake clock, test CA). An https site whose certificate expires in 13 days → exactly one
   `ssl_expiry` warning message; the clock moves to 3 days before expiry and the target is rechecked → one
@@ -60,12 +60,12 @@ otherwise, a Telegram channel and sites with `interval_s` 30.
   stored as not counted, no site incident; `hub_health` opens through Stage 1; `SetOnline(true)` with targets
   healthy → sites stay `up`, and the hour's rollup counts as unknown the part of the offline span later than
   2 × interval after the last counted check.
-- **S2-A6** Private target. A workspace created with `allow_private_targets` off: `http://192.168.1.10/` → 400
+- **S2-A6** Private target (L2, fake clock). A workspace created with `allow_private_targets` off: `http://192.168.1.10/` → 400
   `not_allowed` on save; a name that `WATCHET_TEST_HOSTS` points to `127.0.0.1`, where a test target listens (the
   seam makes loopback private-class) → saved, checks fail with `egress: address not allowed` and the site goes
   `down`; the admin allows private targets (confirm) → the next check reaches the target and the site goes `up`.
 - **S2-A7** Crash. Five sites checking every 30 s, two of them failing; the hub logs every completed result (after the
-  connectivity confirm of `S2-RUN-3`, when it goes to the writer) at debug level as `check done` with the site id and `ts_ms` (no other field). After 3 minutes SIGKILL the hub and
+  connectivity confirm of `S2-RUN-3`, when it goes to the writer) at debug level as `check done` with the site id and `ts_ms` (no other field). Once every site has two completed checks, SIGKILL the hub and
   restart it on the same data dir → every completion logged at least 2 s before the kill has its `site_checks`
   row; every site's `site_state.status` equals the status its stored counted checks imply; an open `site_down`
   exists exactly for the `down` sites; checks continue within one interval.

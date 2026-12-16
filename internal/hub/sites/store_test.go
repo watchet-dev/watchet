@@ -101,11 +101,24 @@ func TestS2_DB_7_S2_4_StoragePages(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	d := testDB(t)
+	first := fmt.Sprintf("%026d", 0)
 	for n := range 20 {
 		id := fmt.Sprintf("%026d", n)
 		if err := d.Write(ctx, func(tx *db.Tx) error {
 			if err := insertSite(ctx, tx, "one", testSite(id)); err != nil {
 				return err
+			}
+			if id != first {
+				// The first site's rows over the columns the store writes: the same volume as writing them again.
+				for _, query := range []string{
+					"INSERT INTO site_checks (site_id," + checkColumns + ") SELECT ?," + checkColumns + " FROM site_checks WHERE site_id=?",
+					"INSERT INTO site_checks_1h (site_id," + hourColumns + ") SELECT ?," + hourColumns + " FROM site_checks_1h WHERE site_id=?",
+				} {
+					if _, err := tx.ExecContext(ctx, query, id, first); err != nil {
+						return err
+					}
+				}
+				return nil
 			}
 			for minute := range 7 * 24 * 60 {
 				failed := minute%50 == 0

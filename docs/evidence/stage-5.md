@@ -114,6 +114,9 @@ and compared their computed SHA-256 digests with the [published manifest](https:
   truncated-tool and corrupted-pack integration remain unverified. The existing focused setup, framing and alert
   tests cover parts of these paths. Proposal: finish the missing matrix and negative integration cases after
   running the host images.
+- CI trace inputs: S5-A1, S5-A2, S5-A4, S5-PWD-5, S5-3 and S5-5 are tested only by `acceptance-stage5` and
+  `itest-backup`, which the CI job does not run. Local trace and verify require them; CI passes `REQUIRE_BACKUP=0`,
+  as it passes `REQUIRE_STORAGE=0` for storage.
 - Accepted in review: S5-A6 checks the workspace quota reason and its notification. The result is
   `storage refused by hub: workspace storage limit reached`.
 - Accepted in review: the isolated backup profile samples host process RSS. The Pi measurements remain pending.

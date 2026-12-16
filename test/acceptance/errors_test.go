@@ -333,8 +333,10 @@ func TestS4_A5_AbuseIsolatedByProject(t *testing.T) {
 	}
 	defer func() { cancel(); wg.Wait() }()
 	start := time.Now()
+	// The default budget (60 a minute, burst 120) runs out within seconds, so 15 s reaches every outcome.
+	const window = 15
 	lastRate, flushes := int64(0), 0
-	for step := range 60 {
+	for step := range window {
 		if err := clock.Real().Sleep(t.Context(), time.Until(start.Add(time.Duration(step)*time.Second))); err != nil {
 			t.Fatal(err)
 		}
@@ -371,7 +373,7 @@ func TestS4_A5_AbuseIsolatedByProject(t *testing.T) {
 			lastRate = drops
 		}
 	}
-	if err := clock.Real().Sleep(t.Context(), time.Until(start.Add(time.Minute))); err != nil {
+	if err := clock.Real().Sleep(t.Context(), time.Until(start.Add(window*time.Second))); err != nil {
 		t.Fatal(err)
 	}
 	cancel()
@@ -400,7 +402,7 @@ func TestS4_A5_AbuseIsolatedByProject(t *testing.T) {
 			(SELECT sum(event_count) FROM error_issues WHERE project_id=?),
 			(SELECT count(*) FROM error_events WHERE project_id=?)`, other.ID, other.ID, other.ID).Scan(&ledger, &count, &stored)
 	})
-	if ledger != 60 || count != 60 || stored != 60 {
+	if ledger != window || count != window || stored != window {
 		t.Fatalf("healthy ledger=%d count=%d stored=%d", ledger, count, stored)
 	}
 }

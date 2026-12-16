@@ -24,7 +24,9 @@ func storeFixture(t *testing.T) (*db.DB, *clock.Fake, context.Context) {
 	t.Helper()
 	dir := t.TempDir()
 	f := clock.NewFake(time.Date(2026, 1, 1, 0, 0, 0, 123e6, time.UTC))
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	// A guard against hangs, not a speed limit: under -race on CI one SQLite write takes about 0.1 s, so 100 of
+	// them in TestS0_STORE_4_ConcurrentCounters outlast 5 s.
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	t.Cleanup(cancel)
 	d, err := db.Open(ctx, db.Options{Path: filepath.Join(dir, "watchet.db"), Clock: f})
 	if err != nil {

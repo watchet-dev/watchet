@@ -113,7 +113,9 @@ func newPolicyFixture(t *testing.T) (storageFixture, *policyModule) {
 
 func waitPolicy(t *testing.T, condition func() bool) {
 	t.Helper()
-	end := time.Now().Add(2 * time.Second)
+	// A guard against hangs, not a speed limit: under -race on CI a scheduled housekeeping run that holds the job
+	// outlasts 2 s.
+	end := time.Now().Add(30 * time.Second)
 	for !condition() {
 		if time.Now().After(end) {
 			t.Fatal("policy state did not change")
@@ -274,6 +276,64 @@ func TestS5_BUD_1_S5_BUD_2_S5_BUD_4_S5_BUD_5_StorageAdmission(t *testing.T) {
 	}
 }
 
+// TestS5_A6_S5_6_QuotaBoundaryAndIsolation stands in for a restic run over 1 GiB (owner 2026-12-16): the quota
+// counts what the workspace stores and has in flight, admits an upload that ends exactly at the limit and refuses
+// one byte more, and a slow upload of one workspace holds up no upload of another.
+func TestS5_A6_S5_6_QuotaBoundaryAndIsolation(t *testing.T) {
+	f, m := newPolicyFixture(t)
+	f.hub.Exec(t, "UPDATE workspaces SET limit_backup_gb=1 WHERE slug='matrix-w'")
+	repo := filepath.Join(f.root, "restic", f.server)
+	// A sparse file counts as 1 GiB - 64 stored bytes without writing them.
+	if err := os.WriteFile(filepath.Join(repo, "stored"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(filepath.Join(repo, "stored"), 1<<30-64); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.storage.RescanStorage(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	slowBody := strings.Repeat("s", 32)
+	body, writer := io.Pipe()
+	slow, err := f.request(t.Context(), "POST", "data/"+nameOf(slowBody), body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	slow.ContentLength = int64(len(slowBody))
+	status := make(chan int, 1)
+	go func() {
+		res, err := f.client.Do(slow)
+		if err != nil {
+			status <- 0
+			return
+		}
+		_ = res.Body.Close()
+		status <- res.StatusCode
+	}()
+	waitPolicy(t, func() bool {
+		entries, _ := os.ReadDir(filepath.Join(repo, ".tmp"))
+		return len(entries) == 1
+	})
+	g := f
+	g.server, g.token = f.hub.Enroll(t, "matrix-w2")
+	g.do(t, "POST", "?create=true", nil, 200)
+	g.do(t, "POST", "data/"+nameOf("other workspace"), strings.NewReader("other workspace"), 200)
+	over := strings.Repeat("o", 33)
+	if raw, _ := f.do(t, "POST", "data/"+nameOf(over), strings.NewReader(over), 507); !strings.Contains(string(raw), "storage_quota") {
+		t.Fatalf("quota response = %s", raw)
+	}
+	exact := strings.Repeat("e", 32)
+	f.do(t, "POST", "data/"+nameOf(exact), strings.NewReader(exact), 200)
+	if _, err := io.WriteString(writer, slowBody); err != nil {
+		t.Fatal(err)
+	}
+	_ = writer.Close()
+	if got := <-status; got != 200 {
+		t.Fatalf("slow upload status = %d", got)
+	}
+	f.do(t, "POST", "data/"+nameOf("x"), strings.NewReader("x"), 507)
+}
+
 func TestS5_ALR_1_S5_ALR_2_BackupAlertRegistration(t *testing.T) {
 	_, m := newPolicyFixture(t)
 	for _, name := range []string{"backup_job", "backup_repo"} {
@@ -319,7 +379,7 @@ func TestS5_2_StorageStreamingAllocation(t *testing.T) {
 		if r.Method == http.MethodGet {
 			want = size
 		}
-		if err != nil || n != want || res.StatusCode != 200 || after.TotalAlloc-before.TotalAlloc >= 2<<20 {
+		if err != nil || n != want || res.StatusCode != 200 || !raceEnabled && after.TotalAlloc-before.TotalAlloc >= 2<<20 {
 			t.Fatalf("%s 128 MiB: status %d, read %d, allocated %d bytes, %v", r.Method, res.StatusCode, n, after.TotalAlloc-before.TotalAlloc, err)
 		}
 	}

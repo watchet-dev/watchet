@@ -19,13 +19,25 @@ type fixture struct {
 	root string
 }
 
+// scenario is newScenario with private targets allowed: the loopback seam makes every test target private-class.
 func scenario(t *testing.T, extra ...apptest.Option) fixture {
+	t.Helper()
+	f := newScenario(t, extra...)
+	f.allowPrivate(t)
+	return f
+}
+
+func newScenario(t *testing.T, extra ...apptest.Option) fixture {
 	t.Helper()
 	h := apptest.New(t, append([]apptest.Option{apptest.WithAdmin(), apptest.WithFakeNet(true), apptest.WithSiteTargets()}, extra...)...)
 	seed := h.Seed()
-	expect(t, seed.Adm.Do("PATCH", "/api/watchet/workspaces/"+seed.W.ID+"/limits", map[string]bool{"allow_private_targets": true},
-		apptest.Confirm("workspace.limits", seed.W.ID)), 200, "")
 	return fixture{h: h, seed: seed, root: "/api/watchet/w/" + seed.W.Slug + "/sites"}
+}
+
+func (f fixture) allowPrivate(t *testing.T) {
+	t.Helper()
+	expect(t, f.seed.Adm.Do("PATCH", "/api/watchet/workspaces/"+f.seed.W.ID+"/limits", map[string]bool{"allow_private_targets": true},
+		apptest.Confirm("workspace.limits", f.seed.W.ID)), 200, "")
 }
 
 func (f fixture) create(t *testing.T, url string) siteView {
@@ -37,6 +49,9 @@ func (f fixture) create(t *testing.T, url string) siteView {
 	return item
 }
 
+// advance moves the fake clock by up to steps seconds until ready holds. A request may reach the hub only after
+// the last step (slow under -race on CI) and then wait for the clock, for example for the scheduler's start
+// spacing, so for up to 5 more seconds the fake clock keeps pace with the real one.
 func (f fixture) advance(t *testing.T, steps int, ready func() bool) {
 	t.Helper()
 	for range steps {
@@ -44,6 +59,15 @@ func (f fixture) advance(t *testing.T, steps int, ready func() bool) {
 			return
 		}
 		f.h.Clock().Advance(time.Second)
+		if err := clock.Real().Sleep(t.Context(), 10*time.Millisecond); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 500 {
+		if ready() {
+			return
+		}
+		f.h.Clock().Advance(10 * time.Millisecond)
 		if err := clock.Real().Sleep(t.Context(), 10*time.Millisecond); err != nil {
 			t.Fatal(err)
 		}

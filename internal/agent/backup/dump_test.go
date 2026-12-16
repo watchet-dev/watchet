@@ -89,7 +89,7 @@ func TestS5_DMP_2_S5_DMP_7_DumpCheckFramesAndExitCodes(t *testing.T) {
 	var stderr bytes.Buffer
 	code := DumpCheck(t.Context(), []string{"--type", "postgres", "--", "sh", "-c", "printf PGDMP; head -c 1073741819 /dev/zero"}, os.Getenv("PATH"), io.Discard, &stderr)
 	runtime.ReadMemStats(&after)
-	if code != 0 || after.TotalAlloc-before.TotalAlloc >= 2<<20 {
+	if code != 0 || !raceEnabled && after.TotalAlloc-before.TotalAlloc >= 2<<20 {
 		t.Fatalf("1 GiB stream: exit %d allocations %d stderr %s", code, after.TotalAlloc-before.TotalAlloc, stderr.String())
 	}
 }

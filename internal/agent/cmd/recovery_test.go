@@ -51,9 +51,7 @@ func TestS1_AGT_10_S1_AGT_11_RecoverJournal(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := Open(t.Context(), dir, c, &registry, out); err != nil {
-		t.Fatal(err)
-	}
+	open(t, dir, c, &registry, out)
 	seen := make(map[string]proto.Envelope)
 	for range 4 {
 		e := next(t, out)
@@ -110,10 +108,7 @@ func TestS1_AGT_11_RecoverOverCapacityJournal(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	r, err := Open(t.Context(), dir, c, &registry, out)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := open(t, dir, c, &registry, out)
 	results := make(map[string]string)
 	for len(results) < 5 {
 		e := next(t, out)
@@ -167,10 +162,7 @@ func TestS1_AGT_9_S1_AGT_12_ProgressAndErrors(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	r, err := Open(t.Context(), t.TempDir(), c, &registry, out)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := open(t, t.TempDir(), c, &registry, out)
 	r.Handle(message(1, "test.progress"))
 	_ = next(t, out)
 	progress := <-progressFn

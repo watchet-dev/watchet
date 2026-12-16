@@ -37,6 +37,36 @@ func next(t *testing.T, r recorder) proto.Envelope {
 	}
 }
 
+// open opens a runner and, when the test ends, waits until every launched command has released its slot. A
+// command journals its "done" state after publishing the result and frees the slot only then, so the cleanup that
+// removes the test's temporary directory (registered earlier, run later) never races that write.
+func open(t *testing.T, dir string, c clock.Clock, registry *Registry, out Output) *Runner {
+	t.Helper()
+	r, err := Open(t.Context(), dir, c, registry, out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		wall := clock.Real()
+		limit := wall.Now().Add(3 * time.Second)
+		for {
+			r.mu.Lock()
+			idle := len(r.slots) == 0
+			r.mu.Unlock()
+			if idle {
+				return
+			}
+			if !wall.Now().Before(limit) {
+				t.Error("commands still running after the test")
+				return
+			}
+			// t.Context() is already cancelled here.
+			_ = wall.Sleep(context.Background(), time.Millisecond)
+		}
+	})
+	return r
+}
+
 func message(i int, name string) proto.Envelope {
 	return proto.Envelope{V: 1, Type: "command", ID: fmt.Sprintf("%026d", i), Data: json.RawMessage(fmt.Sprintf("{\"name\":%q,\"args\":{},\"timeout_s\":10}", name))}
 }
@@ -51,10 +81,7 @@ func TestS1_AGT_9_DeduplicationAndBusy(t *testing.T) {
 	}, Recovery: Rerun}); err != nil {
 		t.Fatal(err)
 	}
-	r, err := Open(t.Context(), t.TempDir(), c, &registry, out)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := open(t, t.TempDir(), c, &registry, out)
 	for i := range 4 {
 		r.Handle(message(i, "test.wait"))
 		if got := next(t, out); got.Type != "command_ack" {
@@ -107,10 +134,7 @@ func TestS1_A16_JournalAndResultRedactEscapedCredential(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	r, err := Open(t.Context(), dir, c, &registry, out)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := open(t, dir, c, &registry, out)
 	canary := strings.Repeat("A", 43)
 	req := message(1, "test.redact")
 	req.Data = json.RawMessage(`{"name":"test.redact","timeout_s":10,"args":{"literal":"wta_` + canary + `","escaped":"w\u0074a_` + canary + `"}}`)
@@ -154,10 +178,7 @@ func TestS1_AGT_11_RetryFailedJournalWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	r, err := Open(t.Context(), dir, c, &registry, out)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := open(t, dir, c, &registry, out)
 	journal := filepath.Join(dir, "journal")
 	r.Handle(message(1, "test.once"))
 	if got := next(t, out); got.Type != "command_ack" {
@@ -207,10 +228,7 @@ func TestS7_UPD_4_RedeliveredUpdate(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	r, err := Open(t.Context(), t.TempDir(), c, &registry, out)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := open(t, t.TempDir(), c, &registry, out)
 	frame := message(1, "agent.update")
 	frame.Data = json.RawMessage(`{"name":"agent.update","args":{"version":"2.0.0"},"timeout_s":300}`)
 	r.Handle(frame)

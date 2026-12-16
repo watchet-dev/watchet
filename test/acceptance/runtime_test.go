@@ -13,7 +13,6 @@ import (
 	"math/big"
 	"net"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -173,44 +172,12 @@ func TestS0_A9_S0_RUN_5_S0_RUN_6_S0_5_Shutdown(t *testing.T) {
 	h.Stop()
 }
 
-func TestS0_A13_HealthAndHeartbeat(t *testing.T) {
+// TestS0_A13_DiskFailsHealthcheck covers the real process; the heartbeat cadence and its health gate are L2
+// (internal/hub/app/heartbeat_test.go).
+func TestS0_A13_DiskFailsHealthcheck(t *testing.T) {
 	t.Parallel()
-	hits := make(chan time.Time, 8)
-	sink := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !strings.HasPrefix(r.URL.Path, "/hb-canary-") {
-			t.Errorf("unexpected heartbeat request %s %s %q", r.Method, r.URL.Path, r.UserAgent())
-		}
-		hits <- time.Now()
-		w.WriteHeader(204)
-	}))
-	defer sink.Close()
 	h := hubtest.New(t, "watchet")
-	h.Env = []string{"WATCHET_DEV=true", "WATCHET_HEARTBEAT_URL=" + sink.URL + "/hb-canary-" + rand.Text()}
-	h.StartReady(3 * time.Second)
-	c := h.Client()
-	h.CreateAdmin(c)
-	waitHit := func(limit time.Duration) time.Time {
-		t.Helper()
-		t.Log("waiting for scheduled heartbeat")
-		timer := time.NewTimer(limit)
-		defer timer.Stop()
-		select {
-		case hit := <-hits:
-			return hit
-		case <-timer.C:
-			t.Fatal("heartbeat deadline exceeded")
-			return time.Time{}
-		}
-	}
-	first := waitHit(75 * time.Second)
-	second := waitHit(65 * time.Second)
-	if d := second.Sub(first); d < 59*time.Second || d > 61*time.Second {
-		t.Fatalf("heartbeat interval = %s", d)
-	}
-	h.Stop()
-
-	h.Env = append(h.Env, "WATCHET_MIN_FREE_MB=1048576", "WATCHET_BACKUP_MIN_FREE_GB=2048")
-	restarted := time.Now()
+	h.Env = []string{"WATCHET_MIN_FREE_MB=1048576", "WATCHET_BACKUP_MIN_FREE_GB=2048"}
 	h.Start()
 	h.PollHealth(40*time.Second, 503)
 	var health struct {
@@ -219,18 +186,10 @@ func TestS0_A13_HealthAndHeartbeat(t *testing.T) {
 			Detail string
 		}
 	}
-	h.Do(c, "GET", api+"/health", nil).Want(t, 503, "").Decode(t, &health)
+	h.Do(h.Client(), "GET", api+"/health", nil).Want(t, 503, "").Decode(t, &health)
 	if disk, found := health.Components["disk"]; !found || disk.OK || !strings.Contains(disk.Detail, "free") {
 		t.Fatal("health output omitted failed disk component")
 	}
 	cli(t, h, "", 1, "", "healthcheck")
-	t.Log("waiting through the first scheduled heartbeat while disk is unhealthy")
-	timer := time.NewTimer(time.Until(restarted.Add(65 * time.Second)))
-	defer timer.Stop()
-	select {
-	case <-hits:
-		t.Fatal("unhealthy hub sent heartbeat")
-	case <-timer.C:
-	}
 	h.Stop()
 }

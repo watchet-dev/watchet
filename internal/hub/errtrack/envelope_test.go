@@ -81,7 +81,7 @@ func TestS4_2_OversizeItemsStream(t *testing.T) {
 			return ""
 		})
 		runtime.ReadMemStats(&after)
-		if allocated := after.TotalAlloc - before.TotalAlloc; allocated >= 2<<20 || result.drops.size != 4 || err != nil {
+		if allocated := after.TotalAlloc - before.TotalAlloc; !raceEnabled && allocated >= 2<<20 || result.drops.size != 4 || err != nil {
 			t.Errorf("length=%t: allocated=%d, result=%+v, err=%v", sized, allocated, result, err)
 		}
 	}

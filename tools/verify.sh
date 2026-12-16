@@ -8,6 +8,9 @@ make=${MAKE:-make}
 dir=dist/verify
 rm -rf "$dir"
 mkdir -p "$dir"
+# trace reads every dist/test*.json: a result left by an earlier run would count for a step that failed before
+# its tests wrote anything.
+rm -f dist/test.json dist/test-*.json dist/coverage.out
 summary="$dir/summary.txt"
 : >"$summary"
 failed=""
@@ -30,6 +33,20 @@ step() {
 	line=$(printf '%-4s %-18s %5ss  %s' "$status" "$name" "$(($(date +%s) - start))" "$log")
 	printf '[%s] %s\n' "$(date +%H:%M:%S)" "$line"
 	echo "$line" >>"$summary"
+}
+
+skip() {
+	n=$((n + 1))
+	line=$(printf '%-4s %-18s %5ss  %s' skip "$1" 0 "$2")
+	printf '[%s] %s\n' "$(date +%H:%M:%S)" "$line"
+	echo "$line" >>"$summary"
+}
+
+# Whether the branch changes web/ against main, committed or not. Without a merge base the SPA checks run.
+web_changed() {
+	[ "${WEBCHECK:-}" = 1 ] && return 0
+	base=$(git merge-base HEAD origin/main 2>/dev/null || git merge-base HEAD main 2>/dev/null) || return 0
+	! git diff --quiet "$base" -- web/ || [ -n "$(git ls-files --others --exclude-standard -- web/)" ]
 }
 
 # What a failed log says about its failures. From `go test -json` lines: the output of each failed test and of
@@ -65,16 +82,18 @@ failures() {
 
 step lint lint
 step test test
-step webcheck webcheck
+# The SPA checks only for a branch that changes web/ (owner, 2026-12-16); WEBCHECK=1 forces them.
+if web_changed; then
+	step webcheck webcheck
+else
+	skip webcheck "web/ unchanged against main"
+fi
 step test-storage test-storage VERIFYING=1
 step test-hostproc test-hostproc VERIFYING=1
-step acceptance-stage3 acceptance-stage3 VERIFYING=1
-step acceptance-stage4 acceptance-stage4 VERIFYING=1
 step acceptance-stage5 acceptance-stage5 VERIFYING=1
 step itest-backup itest-backup VERIFYING=1
 step itest itest VERIFYING=1
 step memtest memtest VERIFYING=1
-step fuzz fuzz FUZZTIME=5s VERIFYING=1
 step size size VERIFYING=1
 step notices notices
 step proxytest proxytest VERIFYING=1

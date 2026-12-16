@@ -70,14 +70,15 @@ scenario uses a workspace with a Telegram channel; agents run with `sample_inter
   message; once the agent's backlog is empty, route 111 with `res=raw` over the cut span returns one point per
   sample tick, each once; after the clock passes the span's eligibility and the loop has drained its dirty rows,
   the `metrics_1m` rows of those minutes equal a recomputation from raw.
-- **S3-A3** Disk. Default rules; the statfs fake reports `/` at 91 % → one `disk` incident for `/` opens and
+- **S3-A3** Disk (L2, fake clock: the in-process agent runs the real metrics module on a scripted statfs; owner
+  2026-12-16). Default rules; the statfs fake reports `/` at 91 % → one `disk` incident for `/` opens and
   notifies within two disk ticks; at 87 % nothing changes (hysteresis); at 84 % for two disk samples it resolves.
 - **S3-A4** Hub restart and network loss (L2, fake clock, `WithFakeNet`). Ten fake agents are online. (a) The hub
   stops for 5 minutes and starts again; agents reconnect within 60 s → no `server_offline`, every server `online`.
   (b) `SetOnline(false)` for 5 minutes while agents keep sending through the in-process link but the test drops
   their frames → no `server_offline` while offline and for 2 minutes after `SetOnline(true)`; agents resume → no
   incident at all.
-- **S3-A5** Containers (fake Docker socket). `docker_enabled` on; the test sets the `container_down` rule's
+- **S3-A5** Containers (L2, fake clock, the in-process agent on the fake Docker socket; owner 2026-12-16). `docker_enabled` on; the test sets the `container_down` rule's
   `duration_s` to 10 through the Block A rule routes, so the scenario needs no 2-minute waits. Container `web`
   running, then `exited` → one `container_down` for `web` after 10 s with reason `exited`; running for two samples → resolved. Container
   `job` running, then removed with `docker_alert_removed` off → no incident and its row is gone; with it on → one
@@ -164,9 +165,9 @@ scenario uses a workspace with a Telegram channel; agents run with `sample_inter
 `docs/evidence/stage-3.md`, created in WP-01 with the Stage 2 template (Pi measurements, manual checks, questions
 and deviations).
 
-- **S3-REL-1** Release acceptance: `make acceptance-stage3` (the L3 scenarios `S3-A1`, `S3-A3`, `S3-A5` against
+- **S3-REL-1** Release acceptance: `make acceptance-stage3` (the L3 scenarios `S3-A1` and `S3-WIRE-1` against
   the arm64 builds) passes on the reference Pi 5; command, commit, duration and result in the
-  evidence file `[pi]`. CI runs the same target on amd64 for every change.
+  evidence file `[pi]`. CI runs the same tests in `itest` on amd64 for every change.
 - **S3-MAN-1** On the reference Pi, the upgraded agent (install command rerun with `--docker`, `docker_enabled` on
   through route 81): route 110 lists the same file systems as `df -x tmpfs -x devtmpfs -x overlay` minus
   `/boot/firmware`, the running containers of `docker ps`, and CPU, memory and load within 5 % of `top` taken at

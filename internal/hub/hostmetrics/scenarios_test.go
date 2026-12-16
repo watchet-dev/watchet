@@ -166,14 +166,15 @@ func TestS3_A2_S3_5_OfflineAndReplay(t *testing.T) {
 	from := s.h.Clock().Now().Add(10 * time.Second).Truncate(10 * time.Second)
 	s.step(100 * time.Second)
 	wait(t, func() bool { return s.status(id) == "offline" && s.incidents(id, "open") == 1 })
-	s.until(20*time.Second, func() bool { return len(s.h.Telegram().Requests()) == 1 })
+	// A minute leaves room for a send retried after its timeout (see apptest Delivered).
+	s.until(time.Minute, func() bool { return s.h.Delivered(t) == 1 })
 	to := from.Add(3 * time.Minute)
 	s.step(to.Sub(s.h.Clock().Now()))
 	if err := agent.Connect(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	s.until(60*time.Second, func() bool {
-		return s.status(id) == "online" && s.incidents(id, "resolved") == 1 && len(s.h.Telegram().Requests()) == 2 &&
+		return s.status(id) == "online" && s.incidents(id, "resolved") == 1 && s.h.Delivered(t) == 2 &&
 			len(s.h.Read(t, "SELECT ts FROM metrics_raw WHERE server_id=? AND ts>=? AND ts<?", id, from.Unix(), to.Unix())) == 18
 	})
 	path := fmt.Sprintf("%s/servers/%s/metrics?res=raw&fields=cpu&from=%d&to=%d", s.base, id, from.UnixMilli(), to.UnixMilli())
@@ -352,7 +353,9 @@ func TestS3_A7_S3_GW_3_WorkspaceAndServerLifecycle(t *testing.T) {
 	req := sendSamples(t, a, false, hostmetricstest.Generate(s.h.Clock().Now().Unix(), 2, 0))
 	s.awaitAck(a, req)
 	a.Cut()
-	s.until(105*time.Second, func() bool { return s.status(id) == "offline" && s.incidents(id, "open") == 1 })
+	// Offline comes about 95 s after the cut; under -race on CI the 10 s status check misses ticks, so the
+	// budget leaves room for that. The exact timing is not what this scenario checks.
+	s.until(3*time.Minute, func() bool { return s.status(id) == "offline" && s.incidents(id, "open") == 1 })
 	r := s.f.Dev.Do(http.MethodPost, path+"/rotate-token", nil, apptest.Confirm("server.rotate_token", id))
 	wantHTTP(t, r, 200)
 	var issue struct {

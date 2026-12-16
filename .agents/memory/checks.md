@@ -17,13 +17,17 @@ The "full run" of the workflow means this, not `make verify`:
 
 ## Before merging into `main`
 
-`make verify RACE=0`, once: lint, all tests with coverage, every tagged suite, memtest, fuzz, size, the license
-notices, proxy, installer and the trace of every stage's IDs (`VERIFY_REQUIRED`). It took about 22 minutes on a Raspberry Pi 5
-(measured 2026-12-06) and 41 minutes on 2026-12-15 in a fresh worktree, so never run it between edits or after
-each fix. `make test` runs two packages at a time (`TEST_P`, owner 2026-12-15): with Go's default of one per core
-a 3 s wait in `hostmetrics` timed out under the load; `access` alone takes about 10 minutes of the step. It runs every step even after a failure
-(owner, 2026-12-12: a rerun per failure cost 20+ minutes each): read `dist/verify/summary.txt` for the failed steps
-and their failing tests, `dist/verify/NN-<step>.log` for the full output; fix all of them, then rerun once.
+`make verify RACE=0`, once: lint, all tests with coverage, every tagged suite, memtest, size, the license notices,
+proxy, installer and the trace of every stage's IDs (`VERIFY_REQUIRED`). `webcheck` runs only when the branch
+changes `web/` against `main` (`WEBCHECK=1` forces it); fuzz runs nightly in CI instead (owner, 2026-12-16). It took
+12 minutes on a Pi 5 on 2026-12-16 (698 s, branch without web changes), so never run it between edits or after each
+fix. `make test` runs three packages at a time (`TEST_P`): with Go's default of one per core a 3 s wait in
+`hostmetrics` timed out under the load (2026-12-15). It runs every step even after a failure (owner, 2026-12-12: a rerun per failure cost 20+ minutes each): read
+`dist/verify/summary.txt` for the failed steps and their failing tests, `dist/verify/NN-<step>.log` for the full
+output; fix all of them, then rerun once.
+
+A verify stopped midway leaves `dist/go-build*` and `dist/Test*` directories (`acceptance-stage5` sets `TMPDIR` to
+`dist`); `go test ./...` then fails on them as packages. Remove them before the next run (2026-12-16).
 
 ## Owner runs
 

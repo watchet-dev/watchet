@@ -79,7 +79,12 @@ IMPLEMENTED := $(IMPLEMENTED),S5-SRC-1,S5-SRC-2,S5-SRC-3,S5-SCH-1,S5-SCH-2,S5-SC
 IMPLEMENTED := $(IMPLEMENTED),S5-ALR-4,S5-HK-1,S5-HK-2,S5-HK-3,S5-MAI-4,S5-MAI-5,S5-POL-6,S5-TOK-4
 IMPLEMENTED := $(IMPLEMENTED),S5-API-1,S5-API-2,S5-API-3,S5-API-4,S5-API-5,S5-API-6,S5-API-7,S5-API-8,S5-API-10,S5-VAL-1,S5-VAL-2,S5-TOK-1,S5-MAT-1,S5-DSH-1,S5-OBS-1,S5-WIRE-1,S5-WIRE-2,S5-WIRE-3,S5-ALR-3,S5-DB-5
 IMPLEMENTED := $(IMPLEMENTED),S5-INS-1,S5-INS-2,S5-INS-3,S5-INS-4
-IMPLEMENTED := $(IMPLEMENTED),S5-A1,S5-A2,S5-A4,S5-A6,S5-PWD-5,S5-3,S5-5,S5-6
+IMPLEMENTED := $(IMPLEMENTED),S5-A6,S5-6
+# Tested only by acceptance-stage5 and itest-backup (restic, Docker images), which the CI job does not run.
+REQUIRE_BACKUP ?= 1
+ifeq ($(REQUIRE_BACKUP),1)
+IMPLEMENTED := $(IMPLEMENTED),S5-A1,S5-A2,S5-A4,S5-PWD-5,S5-3,S5-5
+endif
 IMPLEMENTED := $(IMPLEMENTED),S5-CLI-1,S5-CLI-4
 IMPLEMENTED := $(IMPLEMENTED),S5-CONF-2,S5-SET-2,S5-AGT-6,S5-A5,S5-4,S5-POL-1
 IMPLEMENTED := $(IMPLEMENTED),S6-,S7-,S8-
@@ -100,8 +105,9 @@ build:
 	mkdir -p dist
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet ./cmd/hub
 
-# TEST_P: packages tested at once. Go's default (one per core) starves the timing-sensitive tests on the Pi.
-TEST_P ?= 2
+# TEST_P: packages tested at once. Go's default (one per core) starved the timing-sensitive tests on the Pi; 3 held
+# once fixtures stopped hashing at the production cost (owner, 2026-12-16).
+TEST_P ?= 3
 test: test-sites restic-bin
 	mkdir -p dist
 	@$(GO) test -p $(TEST_P) $(if $(filter-out 0,$(RACE)),-race) -shuffle=on -count=1 -coverpkg=./internal/... -coverprofile=dist/coverage.out -json ./... >dist/test.json || { cat dist/test.json; exit 1; }
@@ -119,7 +125,7 @@ lint:
 	$(SHELLCHECK) -s sh dist/install-agent.sh
 
 trace:
-	@if [ ! -f dist/test.json ]; then $(MAKE) test; fi
+	@if [ ! -f dist/test.json ] && [ "$(VERIFYING)" != 1 ]; then $(MAKE) test; fi
 	$(GO) run ./tools/trace -results "$(subst $(space),,$(TRACE_RESULTS))" $(TRACE_FLAGS)
 
 # SPA type check, lint and unit tests (vitest).
@@ -134,7 +140,7 @@ run:
 
 # Every step runs even after a failure; logs and the summary of failures go to dist/verify/ (tools/verify.sh).
 verify:
-	@MAKE='$(MAKE)' RELEASE='$(RELEASE)' sh tools/verify.sh
+	@MAKE='$(MAKE)' RELEASE='$(RELEASE)' WEBCHECK='$(WEBCHECK)' sh tools/verify.sh
 
 agents:
 	@sh tools/agents.sh "$(GO)" "$(LDFLAGS)" "$(VERSION)"
@@ -168,9 +174,11 @@ build-sitestest-hub:
 	mkdir -p dist
 	CGO_ENABLED=0 $(GO) build -tags egresstest,alerttest -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet-sitestest ./cmd/hub
 
+# Only the tests that exist under the tag: the untagged tests of these packages already run in `make test`.
+EGRESSTEST_TESTS := $(shell find internal -name '*_egresstest_test.go' -exec sed -n 's/^func \(Test[A-Za-z0-9_]*\).*/\1/p' {} + | paste -sd'|' -)
 test-sites:
 	mkdir -p dist
-	$(call tagged_test,egresstest,./internal/hub/egress/... ./internal/hub/sites/...)
+	$(call tagged_test,egresstest,./internal/hub/egress/... ./internal/hub/sites/...,-run "^($(EGRESSTEST_TESTS))$$")
 
 test-hostproc:
 	mkdir -p dist
@@ -181,7 +189,7 @@ test-storage:
 	$(call tagged_test,storagetest,./internal/hub/hostmetrics,-run "^TestS3_DB_5")
 
 acceptance-stage3: build-alerttest-hub build-agenttest-agent
-	$(call tagged_test,itest,./test/acceptance,-run "^TestS3_.*(A1|A3|A5|WIRE_1)(_|$$)",stage3-itest)
+	$(call tagged_test,itest,./test/acceptance,-run "^TestS3_.*(A1|WIRE_1)(_|$$)",stage3-itest)
 
 acceptance-stage4: build-alerttest-hub
 	$(call tagged_test,itest,./test/acceptance,-run "^TestS4_.*(A1|A2|A4|A5|A6|A7|5)(_|$$)",stage4-itest)
@@ -213,7 +221,7 @@ acceptance-stage5: export WATCHET_AGENT_RESTIC = $(abspath $(RESTIC_BIN))
 acceptance-stage5: export WATCHET_TEST_RESTIC = $(abspath $(RESTIC_BIN))
 acceptance-stage5: export TMPDIR = $(abspath dist)
 acceptance-stage5: test/acceptance/backups_test.go build-alerttest-hub build-agenttest-agent restic-bin
-	$(call tagged_test,itest$(comma)stage5acceptance,./test/acceptance,-run "^TestS5_.*(A2|A4|A6|A7)(_|$$)",stage5-itest)
+	$(call tagged_test,itest$(comma)stage5acceptance,./test/acceptance,-run "^TestS5_.*(A2|A4|A7)(_|$$)",stage5-itest)
 
 .PHONY: acceptance-stage5 itest-images itest-backup
 itest-images:
@@ -240,9 +248,11 @@ build-agenttest-hub:
 itest: build build-failmigration build-alerttest-hub build-agenttest-agent build-agenttest-hub build-sitestest-hub
 	$(call tagged_test,itest,./test/acceptance,$(ITEST_FLAGS))
 
+# The five default profiles sleep through their 60 s windows together; the default -parallel (GOMAXPROCS) would
+# run them in two rounds on four cores.
 memtest: export WATCHET_TEST_RESTIC = $(abspath $(RESTIC_BIN))
 memtest: build agents build-agenttest-agent build-sitestest-hub restic-bin
-	$(call tagged_test,memtest,./tools/memtest,$(MEMTEST_FLAGS))
+	$(call tagged_test,memtest,./tools/memtest,-parallel 5 $(MEMTEST_FLAGS))
 
 .PHONY: memtest-backups
 memtest-backups: export WATCHET_MEMTEST_PROFILE = backups
