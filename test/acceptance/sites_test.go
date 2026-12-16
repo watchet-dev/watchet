@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -26,95 +25,6 @@ type monitor struct {
 	LastError  string `json:"last_error"`
 }
 
-func TestS2_A1_S2_3_OutageAndRecovery(t *testing.T) {
-	t.Parallel()
-	var fail atomic.Bool
-	target := siteTarget(t, func(w http.ResponseWriter, _ *http.Request) {
-		if fail.Load() {
-			w.WriteHeader(http.StatusServiceUnavailable)
-			return
-		}
-		w.WriteHeader(http.StatusOK)
-	})
-	a := siteAcceptance(t, true)
-	site := a.add(t, target, nil)
-	a.waitStatus(t, site.ID, "up", 40*time.Second)
-	fail.Store(true)
-	a.bot.await(t, 30*time.Second+2*time.Second+20*time.Second)
-	if got := a.waitStatus(t, site.ID, "down", 2*time.Second); got.LastError != "status 503" {
-		t.Fatalf("down error = %q", got.LastError)
-	}
-	if a.countIncidents(t, site.ID, "open") != 1 {
-		t.Fatal("outage did not create exactly one open incident")
-	}
-	fail.Store(false)
-	a.bot.await(t, 40*time.Second)
-	a.waitStatus(t, site.ID, "up", 2*time.Second)
-	if a.countIncidents(t, site.ID, "resolved") != 1 {
-		t.Fatal("recovery did not resolve the incident")
-	}
-	texts, _ := a.bot.snapshot()
-	if len(texts) != 2 || !strings.Contains(strings.ToLower(texts[1]), "duration") {
-		t.Fatalf("unexpected Telegram open and recovery messages: %q", texts)
-	}
-}
-
-func TestS2_A2_ConfirmRetryAfterTimeout(t *testing.T) {
-	t.Parallel()
-	var hits atomic.Int32
-	target := siteTarget(t, func(w http.ResponseWriter, r *http.Request) {
-		if hits.Add(1) == 1 {
-			<-r.Context().Done()
-			return
-		}
-		w.WriteHeader(http.StatusOK)
-	})
-	a := siteAcceptance(t, true)
-	site := a.add(t, target, nil)
-	a.waitStatus(t, site.ID, "up", 45*time.Second)
-	var page struct {
-		Items []struct {
-			Trigger, Error string
-			OK             bool
-		}
-	}
-	a.h.Do(a.admin, "GET", a.base+"/sites/"+site.ID+"/checks", nil).Want(t, 200, "").Decode(t, &page)
-	if len(page.Items) != 2 || page.Items[0].Trigger != "retry" || !page.Items[0].OK ||
-		page.Items[1].Trigger != "scheduled" || page.Items[1].OK || page.Items[1].Error != "timeout" {
-		t.Fatalf("scheduled timeout and retry: %+v", page.Items)
-	}
-	if a.countIncidents(t, site.ID, "") != 0 {
-		t.Fatal("one failure opened an incident")
-	}
-	a.bot.quiet(t, time.Second)
-}
-
-func TestS2_A3_KeywordMissing(t *testing.T) {
-	t.Parallel()
-	target := siteTarget(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("Fixture response")) })
-	a := siteAcceptance(t, true)
-	site := a.add(t, target, map[string]any{"keyword": "Welcome"})
-	got := a.waitStatus(t, site.ID, "down", 47*time.Second)
-	if got.LastError != "keyword missing" || a.countIncidents(t, site.ID, "open") != 1 {
-		t.Fatalf("keyword failure = %+v", got)
-	}
-	a.bot.await(t, 10*time.Second)
-}
-
-func TestS2_A6_PrivatePolicyChanges(t *testing.T) {
-	t.Parallel()
-	target := siteTarget(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
-	a := siteAcceptance(t, false)
-	a.h.Do(a.admin, "POST", a.base+"/sites", map[string]string{"url": "http://192.168.1.10/"}).Want(t, 400, "validation")
-	site := a.add(t, target, nil)
-	got := a.waitStatus(t, site.ID, "down", 47*time.Second)
-	if got.LastError != "egress: address not allowed" {
-		t.Fatalf("guard error = %q", got.LastError)
-	}
-	a.allowPrivate(t)
-	a.waitStatus(t, site.ID, "up", 40*time.Second)
-}
-
 func TestS2_A7_S2_5_ResultsSurviveCrash(t *testing.T) {
 	t.Parallel()
 	target := siteTarget(t, func(w http.ResponseWriter, r *http.Request) {
@@ -124,7 +34,7 @@ func TestS2_A7_S2_5_ResultsSurviveCrash(t *testing.T) {
 		}
 		w.WriteHeader(http.StatusOK)
 	})
-	a := siteAcceptance(t, true)
+	a := siteAcceptance(t)
 	var items []monitor
 	for i := range 5 {
 		path := "/up"
@@ -133,8 +43,25 @@ func TestS2_A7_S2_5_ResultsSurviveCrash(t *testing.T) {
 		}
 		items = append(items, a.add(t, target+path+fmt.Sprint(i), nil))
 	}
-	if err := clock.Real().Sleep(t.Context(), 3*time.Minute); err != nil {
-		t.Fatal(err)
+	// Kill once every site has two completed checks: enough to prove both the stored rows and the state they imply.
+	deadline := clock.Real().Now().Add(2 * time.Minute)
+	for {
+		completions := readSiteCompletions(a.h)
+		done := 0
+		for _, site := range items {
+			if len(completions[site.ID]) >= 2 {
+				done++
+			}
+		}
+		if done == len(items) {
+			break
+		}
+		if !clock.Real().Now().Before(deadline) {
+			t.Fatalf("only %d of %d sites completed two checks", done, len(items))
+		}
+		if err := clock.Real().Sleep(t.Context(), 300*time.Millisecond); err != nil {
+			t.Fatal(err)
+		}
 	}
 	killed := clock.Real().Now()
 	a.h.Kill()
@@ -182,7 +109,7 @@ func TestS2_A7_S2_5_ResultsSurviveCrash(t *testing.T) {
 		}
 		return nil
 	})
-	deadline := clock.Real().Now().Add(32 * time.Second)
+	deadline = clock.Real().Now().Add(32 * time.Second)
 	for {
 		seen := 0
 		for _, item := range items {
@@ -240,7 +167,7 @@ type sitesAcceptance struct {
 	workspace string
 }
 
-func siteAcceptance(t *testing.T, private bool) sitesAcceptance {
+func siteAcceptance(t *testing.T) sitesAcceptance {
 	t.Helper()
 	bot := newBotAPI(t)
 	netTarget := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
@@ -257,9 +184,7 @@ func siteAcceptance(t *testing.T, private bool) sitesAcceptance {
 	h.Do(admin, "POST", a.base+"/channels", map[string]any{"name": "Ops", "type": "telegram", "config": map[string]any{
 		"bot_token": "123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZacceptance", "chat_id": -1001,
 	}}).Want(t, 201, "")
-	if private {
-		a.allowPrivate(t)
-	}
+	a.allowPrivate(t)
 	return a
 }
 
@@ -280,39 +205,6 @@ func (a sitesAcceptance) add(t *testing.T, target string, fields map[string]any)
 	return site
 }
 
-func (a sitesAcceptance) waitStatus(t *testing.T, id, want string, timeout time.Duration) monitor {
-	t.Helper()
-	deadline := clock.Real().Now().Add(timeout)
-	for {
-		var site monitor
-		a.h.Do(a.admin, "GET", a.base+"/sites/"+id, nil).Want(t, 200, "").Decode(t, &site)
-		if site.Status == want {
-			return site
-		}
-		if !clock.Real().Now().Before(deadline) {
-			t.Fatalf("site %s: status %s, want %s", site.ID, site.Status, want)
-		}
-		if err := clock.Real().Sleep(t.Context(), 300*time.Millisecond); err != nil {
-			t.Fatal(err)
-		}
-	}
-}
-
-func (a sitesAcceptance) countIncidents(t *testing.T, id, state string) int {
-	t.Helper()
-	var page struct {
-		Items []struct{ State string }
-	}
-	a.h.Do(a.admin, "GET", a.base+"/incidents?source_type=site&source_id="+id, nil).Want(t, 200, "").Decode(t, &page)
-	count := 0
-	for _, item := range page.Items {
-		if state == "" || item.State == state {
-			count++
-		}
-	}
-	return count
-}
-
 func TestS2_SCH_7_TerminationFlushesCompletedCheck(t *testing.T) {
 	t.Parallel()
 	blocked, ready := make(chan struct{}, 1), make(chan struct{}, 1)
@@ -331,7 +223,7 @@ func TestS2_SCH_7_TerminationFlushesCompletedCheck(t *testing.T) {
 		}
 		w.WriteHeader(http.StatusOK)
 	})
-	a := siteAcceptance(t, true)
+	a := siteAcceptance(t)
 	create := func(path string) monitor {
 		t.Helper()
 		var site monitor

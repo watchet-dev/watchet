@@ -19,13 +19,25 @@ type fixture struct {
 	root string
 }
 
+// scenario is newScenario with private targets allowed: the loopback seam makes every test target private-class.
 func scenario(t *testing.T, extra ...apptest.Option) fixture {
+	t.Helper()
+	f := newScenario(t, extra...)
+	f.allowPrivate(t)
+	return f
+}
+
+func newScenario(t *testing.T, extra ...apptest.Option) fixture {
 	t.Helper()
 	h := apptest.New(t, append([]apptest.Option{apptest.WithAdmin(), apptest.WithFakeNet(true), apptest.WithSiteTargets()}, extra...)...)
 	seed := h.Seed()
-	expect(t, seed.Adm.Do("PATCH", "/api/watchet/workspaces/"+seed.W.ID+"/limits", map[string]bool{"allow_private_targets": true},
-		apptest.Confirm("workspace.limits", seed.W.ID)), 200, "")
 	return fixture{h: h, seed: seed, root: "/api/watchet/w/" + seed.W.Slug + "/sites"}
+}
+
+func (f fixture) allowPrivate(t *testing.T) {
+	t.Helper()
+	expect(t, f.seed.Adm.Do("PATCH", "/api/watchet/workspaces/"+f.seed.W.ID+"/limits", map[string]bool{"allow_private_targets": true},
+		apptest.Confirm("workspace.limits", f.seed.W.ID)), 200, "")
 }
 
 func (f fixture) create(t *testing.T, url string) siteView {
