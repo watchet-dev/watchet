@@ -29,6 +29,18 @@ Severity raised to critical
 Reason: Expires in 3 days (19 Dec 2026)
 Since 15 Dec 12:05 (1 d 2 h)
 Open in Watchet
+== en domain opened
+Domain registration of www.example.com:443 expires soon
+Workspace: Client A
+Reason: example.com expires in 21 days (6 Jan 2027)
+Since 14:05
+Open in Watchet
+== en domain check off
+www.example.com:443: alert closed
+Workspace: Client A
+Domain check turned off
+Was open 14:05–14:12 (7 min)
+Open in Watchet
 == en cpu opened
 High CPU load on web-1
 Workspace: Client A
@@ -95,6 +107,18 @@ example.com: оповещение закрыто
 Важность повышена: критично
 Причина: Истекает через 3 дня (19 дек 2026)
 С 15 дек 12:05 (1 д 2 ч)
+Открыть в Watchet
+== ru domain opened
+Регистрация домена www.example.com:443 скоро истекает
+Пространство: Client A
+Причина: example.com истекает через 21 день (6 янв 2027)
+С 14:05
+Открыть в Watchet
+== ru domain check off
+www.example.com:443: оповещение закрыто
+Пространство: Client A
+Проверка домена выключена
+Было открыто 14:05–14:12 (7 мин)
 Открыть в Watchet
 == ru cpu opened
 Высокая загрузка CPU на web-1

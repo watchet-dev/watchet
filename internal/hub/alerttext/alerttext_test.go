@@ -27,6 +27,8 @@ var samples = []struct {
 	{"site resolved", alerttext.Alert{Event: "resolved", Kind: "site_down", Name: "example.com", Workspace: "Client A", Severity: "critical", Reason: "recovered", Started: opened, At: resolve}},
 	{"site deleted", alerttext.Alert{Event: "resolved", Kind: "site_down", Name: "example.com", Workspace: "Client A", Severity: "critical", Reason: "deleted", Started: opened, At: resolve}},
 	{"ssl escalated", alerttext.Alert{Event: "escalated", Kind: "ssl_expiry", Name: "example.com:443", Workspace: "Client A", Severity: "critical", Reason: "expires in 3 days (2026-12-19)", Started: opened.Add(-26 * time.Hour), At: opened}},
+	{"domain opened", alerttext.Alert{Event: "opened", Kind: "domain_expiry", Name: "www.example.com:443", Workspace: "Client A", Severity: "warning", Reason: "example.com expires in 21 days (2027-01-06)", Started: opened, At: opened}},
+	{"domain check off", alerttext.Alert{Event: "resolved", Kind: "domain_expiry", Name: "www.example.com:443", Workspace: "Client A", Severity: "warning", Reason: "domain check off", Started: opened, At: resolve}},
 	{"cpu opened", alerttext.Alert{Event: "opened", Kind: "cpu", Name: "web-1", Workspace: "Client A", Severity: "warning", Reason: "CPU 95.5% for 5 min (threshold 90%)", Started: opened, At: opened}},
 	{"container resolved", alerttext.Alert{Event: "resolved", Kind: "container_down", Name: "web-1", Detail: "nginx", Workspace: "Client A", Severity: "warning", Reason: "running", Started: opened, At: resolve}},
 	{"error point", alerttext.Alert{Event: "point", Kind: "error_new_issue", Name: "shop", Workspace: "Client A", Severity: "warning", Reason: "TypeError at app.js · production", Started: opened, At: opened}},
@@ -121,6 +123,25 @@ func TestS9_MSG_3_Reasons(t *testing.T) {
 	title, body := alerttext.New("ru", "UTC").Message(alerttext.Alert{Event: "resolved", Kind: "backup_check_failed", Name: "r", Reason: "Alert closed by hand by Ann", Started: opened, At: resolve})
 	if title != "r: оповещение закрыто" || !strings.HasPrefix(body, "Закрыто вручную (Ann)\n") {
 		t.Fatalf("a manual close: %q %q", title, body)
+	}
+}
+
+func TestS12_ALR_1_DomainTexts(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ lang, event, raw, title, body string }{
+		{"en", "opened", "example.com expires in 1 days (2027-01-06)", "Domain registration of www.example.com:443 expires soon", "example.com expires in 1 day (6 Jan 2027)"},
+		{"ru", "escalated", "example.com expires in 5 days (2027-01-06)", "Регистрация домена www.example.com:443 скоро истекает", "example.com истекает через 5 дней (6 янв 2027)"},
+		{"ru", "escalated", "example.com expired on 2026-12-01", "Регистрация домена www.example.com:443 скоро истекает", "Регистрация example.com истекла 1 дек 2026"},
+		{"en", "resolved", "example.com expires in 300 days (2027-10-12)", "Domain registration of www.example.com:443 renewed", "example.com expires in 300 days (12 Oct 2027)"},
+	} {
+		title, body := alerttext.New(tc.lang, "UTC").Message(alerttext.Alert{Event: tc.event, Kind: "domain_expiry", Name: "www.example.com:443", Reason: tc.raw, Started: opened, At: opened})
+		if title != tc.title || !strings.Contains(body, tc.body) {
+			t.Errorf("%s %s %q: %q %q, want %q and %q", tc.lang, tc.event, tc.raw, title, body, tc.title, tc.body)
+		}
+	}
+	title, _ := alerttext.New("ru", "UTC").Message(alerttext.Alert{Event: "resolved", Kind: "domain_expiry", Name: "n", Reason: "domain check off", Started: opened, At: resolve})
+	if title != "n: оповещение закрыто" {
+		t.Fatalf("a check switched off: %q", title)
 	}
 }
 

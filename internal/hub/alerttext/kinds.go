@@ -50,6 +50,10 @@ var kinds = map[string]phrases{
 		problem:  text{"Cannot reach {name} to check its certificate", "Не удаётся подключиться к {name} для проверки сертификата"},
 		recovery: text{"{name} is reachable again", "{name} снова доступен"},
 	},
+	"domain_expiry": {
+		problem:  text{"Domain registration of {name} expires soon", "Регистрация домена {name} скоро истекает"},
+		recovery: text{"Domain registration of {name} renewed", "Регистрация домена {name} продлена"},
+	},
 	"server_offline": {
 		problem: text{"{name} is offline", "{name} не на связи"}, recovery: text{"{name} is back online", "{name} снова на связи"},
 		down: true,
