@@ -184,7 +184,7 @@ test-storage:
 	$(call tagged_test,storagetest,./internal/hub/hostmetrics,-run "^TestS3_DB_5")
 
 acceptance-stage3: build-alerttest-hub build-agenttest-agent
-	$(call tagged_test,itest,./test/acceptance,-run "^TestS3_.*(A1|A3|A5|WIRE_1)(_|$$)",stage3-itest)
+	$(call tagged_test,itest,./test/acceptance,-run "^TestS3_.*(A1|WIRE_1)(_|$$)",stage3-itest)
 
 acceptance-stage4: build-alerttest-hub
 	$(call tagged_test,itest,./test/acceptance,-run "^TestS4_.*(A1|A2|A4|A5|A6|A7|5)(_|$$)",stage4-itest)

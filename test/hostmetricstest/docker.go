@@ -1,5 +1,3 @@
-//go:build itest || memtest
-
 package hostmetricstest
 
 import (
