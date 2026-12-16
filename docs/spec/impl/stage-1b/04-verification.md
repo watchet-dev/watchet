@@ -47,7 +47,7 @@ L3 unless marked; real hub binary, real agent binary, real clock, loopback.
   reconnects and delivers the spooled result: the row is `done` once, no second row, the agent's spool is empty
   after the ack.
 - **S1-A12** Hub restart resumes commands. With the agent stopped: a `Redeliver` command without `Until` and one
-  with `Until` = now + 5 s; restart the hub; wait 10 s; start the agent → the first is `done`, the second
+  with `Until` = now + 2 s; restart the hub; wait 3 s; start the agent → the first is `done`, the second
   `failed` with `agent offline`; a non-redeliver command sent while connected and still `pending` at a hub SIGKILL
   is `failed` with `hub restarted` after restart.
 - **S1-A13** Server delete (L2). A server with an open incident of a test kind on source `server`, a pending
