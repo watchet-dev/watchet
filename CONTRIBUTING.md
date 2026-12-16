@@ -80,6 +80,8 @@ the hub cannot install or update agents.
   [docs/deps.md](docs/deps.md).
 - Requirements carry IDs such as `S3-ING-1` in [docs/spec/impl](docs/spec/impl/README.md). A test of a
   requirement names its ID: `TestS3_ING_1_...`.
+- The ping tests need unprivileged ICMP sockets ([Ping on the hub](docs/sites.md#ping-on-the-hub)); on a machine
+  without them they skip, and `make trace` reports their IDs as skipped.
 - A user-visible change gets a line under `## Unreleased` in [CHANGELOG.md](CHANGELOG.md), and its guide in
   `docs/` is updated in the same pull request.
 - Commit subjects follow [Conventional Commits](https://www.conventionalcommits.org/): `feat(sites): add a
