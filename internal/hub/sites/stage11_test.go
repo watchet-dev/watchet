@@ -324,3 +324,21 @@ func TestS11_PNG_3_UnavailableIsUncounted(t *testing.T) {
 		t.Fatalf("stored checks: %+v, %v", checks, err)
 	}
 }
+
+func TestS11_VAL_3_EmptyNameWaitsForTarget(t *testing.T) {
+	t.Parallel()
+	// An empty name on create becomes the target, so a refused target is the only error to fix.
+	for _, text := range []string{
+		`{"type":"tcp","host":"127.0.0.1","port":443}`,
+		`{"type":"ping","host":"http://example.com/path"}`,
+		`{"url":"http://127.0.0.1/"}`,
+	} {
+		_, _, _, err := validateSite(testFields(t, text), Site{}, "", nil, true, rawRules(false))
+		if err == nil || fieldCode(err, "name") != "" {
+			t.Errorf("%s: %v", text, err)
+		}
+	}
+	if _, _, _, err := validateSite(testFields(t, `{"name":" "}`), storedTCP(), "", nil, false, rawRules(false)); fieldCode(err, "name") != "required" {
+		t.Fatalf("edit with an empty name: %v", err)
+	}
+}

@@ -92,9 +92,11 @@ func validateSite(input Fields, site Site, savedURL string, headers map[string]s
 	if site.Name == "" && create {
 		site.Name = target[:min(80, len(target))]
 	}
-	if len(site.Name) > 80 {
+	// An empty name on create is left only by a refused target, whose error comes first.
+	switch {
+	case len(site.Name) > 80:
 		addField(errors, "name", "too_long", "name exceeds 80 bytes")
-	} else {
+	case site.Name != "" || !create:
 		errors.Add("name", httpx.NameError(site.Name))
 	}
 	if _, present := input["check_ssl"]; create && !present {
