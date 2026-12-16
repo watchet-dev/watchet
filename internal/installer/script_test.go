@@ -127,13 +127,23 @@ func newFakeHub(t *testing.T, agent string) *fakeHub {
 			if r.Header.Get("Accept") != "text/plain" || r.Header.Get("Content-Type") != "application/json" || json.NewDecoder(r.Body).Decode(&body) != nil {
 				t.Error("unexpected enrollment request")
 			}
-			h.reply(w, body)
+			h.mu.Lock()
+			reply := h.reply
+			h.mu.Unlock()
+			reply(w, body)
 		default:
 			http.NotFound(w, r)
 		}
 	}))
 	t.Cleanup(h.Close)
 	return h
+}
+
+// setReply changes the enrollment answer; the server reads it on its own goroutine.
+func (h *fakeHub) setReply(reply func(w http.ResponseWriter, body enrollRequest)) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.reply = reply
 }
 
 func (h *fakeHub) seen() string {
@@ -150,12 +160,12 @@ const (
 func TestS1_INS_5_EnrollsBeforeDownloadWithoutCodeInArguments(t *testing.T) {
 	const agent = "#!/bin/sh\nexit 0\n"
 	hub := newFakeHub(t, agent)
-	hub.reply = func(w http.ResponseWriter, body enrollRequest) {
+	hub.setReply(func(w http.ResponseWriter, body enrollRequest) {
 		if body.Code != fixtureCode || body.HubURL != hub.URL || body.Hostname != "x86_64" {
 			t.Errorf("enrollment body: %+v", body)
 		}
 		fmt.Fprintf(w, "WATCHET_HUB_URL=%s\nWATCHET_AGENT_TOKEN=%s\n", hub.URL, fixtureToken)
-	}
+	})
 	f := newScriptFixture(t, hub.Server, agent)
 	if output, err := f.run("--hub", hub.URL+"/", "--enroll", fixtureCode); err != nil {
 		t.Fatalf("install: %v %s", err, output)
@@ -211,7 +221,7 @@ func TestS1_INS_5_RefusedEnrollmentStopsBeforeDownload(t *testing.T) {
 			hub.mu.Lock()
 			hub.requests = nil
 			hub.mu.Unlock()
-			hub.reply = tc.reply
+			hub.setReply(tc.reply)
 			output, err := f.run("--hub", tc.hub, "--enroll", fixtureCode)
 			if err == nil || !strings.Contains(output, tc.want) {
 				t.Fatalf("got %v %s", err, output)
@@ -292,13 +302,13 @@ func TestS1_INS_5_FailureAfterEnrollmentSaysRerunWithoutEnroll(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			hub := newFakeHub(t, "served agent")
-			hub.reply = enrollReply(hub)
+			hub.setReply(enrollReply(hub))
 			f := newScriptFixture(t, hub.Server, "expected agent", tc.replace...)
 			output, err := f.run("--hub", hub.URL, "--enroll", fixtureCode)
 			if err == nil || !strings.Contains(output, tc.want) || !strings.Contains(output, enrolledHint) {
 				t.Fatalf("got %v %s", err, output)
 			}
-			hub.reply = refuseUsedCode
+			hub.setReply(refuseUsedCode)
 			if err := os.Remove(filepath.Join(f.root, "etc/watchet-agent/agent.env")); err != nil {
 				t.Fatal(err)
 			}
@@ -311,7 +321,7 @@ func TestS1_INS_5_FailureAfterEnrollmentSaysRerunWithoutEnroll(t *testing.T) {
 
 func TestS1_INS_5_UsedCodeOnServerEnrolledAtThisHub(t *testing.T) {
 	hub := newFakeHub(t, "")
-	hub.reply = refuseUsedCode
+	hub.setReply(refuseUsedCode)
 	f := newScriptFixture(t, hub.Server, "")
 	if err := os.MkdirAll(filepath.Join(f.root, "etc/watchet-agent"), 0o700); err != nil {
 		t.Fatal(err)
@@ -383,10 +393,10 @@ func TestS8_INS_2_ScriptAcceptsEveryOriginTheHubIssues(t *testing.T) {
 		{"https://[1:2:3:4:5:6:7:8:9]", false, false},
 		{"https://HUB.example.com", false, true},
 	} {
-		hub.reply = func(w http.ResponseWriter, _ enrollRequest) {
+		hub.setReply(func(w http.ResponseWriter, _ enrollRequest) {
 			w.WriteHeader(http.StatusConflict)
 			fmt.Fprintf(w, "WATCHET_ERROR=hub_url_mismatch\nWATCHET_HUB_URL=%s\n", tc.origin)
-		}
+		})
 		output, err := f.run("--hub", hub.URL, "--enroll", fixtureCode)
 		script := strings.Contains(output, "This hub enrolls agents at "+tc.origin+". ")
 		if err == nil || script == strings.Contains(output, "HTTP 409 hub_url_mismatch") {
@@ -412,7 +422,7 @@ func TestS1_INS_2_S1_INS_5_CAFileTrustsTheHubAndStaysWithTheAgent(t *testing.T) 
 	}))
 	t.Cleanup(release.Close)
 	hub := newFakeHub(t, "")
-	hub.reply = enrollReply(hub)
+	hub.setReply(enrollReply(hub))
 	f := newScriptFixture(t, release, agent)
 	ca := filepath.Join(f.root, "hub-ca.pem")
 	putInstallFixture(t, ca, certificatePEM(hub.Server), 0o600)
