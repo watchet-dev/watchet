@@ -620,6 +620,7 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 func TestS0_MAT_1_S1_MAT_3_S2_MAT_1_S3_MAT_1_S4_MAT_1_S5_MAT_1_ActiveMatrix(t *testing.T) {
 	for _, row := range matrix {
 		t.Run(row.pattern, func(t *testing.T) {
+			t.Parallel()
 			f := newMatrixFixture(t, row.pattern)
 			f.seedServer(row)
 			switch row.action {
@@ -713,6 +714,7 @@ func workspaceStateMatrix(t *testing.T, action, state string) {
 			continue
 		}
 		t.Run(row.pattern, func(t *testing.T) {
+			t.Parallel()
 			f := newMatrixFixture(t, row.pattern)
 			// Supply open invite targets before the workspace changes state.
 			f.seedServer(row)
@@ -776,6 +778,7 @@ func TestS0_MAT_5_ConfirmationMatrix(t *testing.T) {
 			continue
 		}
 		t.Run(row.action, func(t *testing.T) {
+			t.Parallel()
 			f := newMatrixFixture(t, row.pattern)
 			f.seedServer(row)
 			client, actor := f.seed.Adm, 4

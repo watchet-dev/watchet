@@ -131,7 +131,11 @@ func (h *Hub) start() {
 	if err != nil {
 		h.t.Fatal(err)
 	}
+	if err := seedDatabase(config.DataDir); err != nil {
+		h.t.Fatal(err)
+	}
 	config.TestAgentRelease = h.agentRelease
+	config.TestLightHashing = true
 	if h.net != nil {
 		config.NetDial = h.net.dial
 	}
