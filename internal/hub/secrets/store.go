@@ -85,7 +85,7 @@ type Usage struct {
 func (k *Keyring) UsedKeys(ctx context.Context, q db.Querier) ([]Usage, error) {
 	var uses []Usage
 	for _, f := range k.fields {
-		exists, err := tableExists(ctx, q, f.table)
+		exists, err := fieldExists(ctx, q, f)
 		if err != nil {
 			return nil, err
 		}
@@ -106,11 +106,11 @@ func (k *Keyring) UsedKeys(ctx context.Context, q db.Querier) ([]Usage, error) {
 	return uses, nil
 }
 
-// tableExists lets the key inventory read databases from before a field's table existed, such as an older
-// backup being restored.
-func tableExists(ctx context.Context, q db.Querier, table string) (bool, error) {
+// fieldExists lets the key inventory read databases from before a field's table or column existed, such as an
+// older backup being restored.
+func fieldExists(ctx context.Context, q db.Querier, f field) (bool, error) {
 	var n int
-	err := q.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, table).Scan(&n)
+	err := q.QueryRowContext(ctx, `SELECT count(*) FROM pragma_table_info(?) WHERE name = ?`, f.table, f.column).Scan(&n)
 	return n > 0, err
 }
 
@@ -136,7 +136,7 @@ func keyCounts(ctx context.Context, q db.Querier, f field) (map[string]int, erro
 func (k *Keyring) Reencrypt(ctx context.Context, tx *db.Tx) (int64, error) {
 	var total int64
 	for _, f := range k.fields {
-		exists, err := tableExists(ctx, tx, f.table)
+		exists, err := fieldExists(ctx, tx, f)
 		if err != nil {
 			return 0, err
 		}

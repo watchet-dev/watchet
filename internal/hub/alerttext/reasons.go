@@ -1,0 +1,222 @@
+package alerttext
+
+import (
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// class says how a reason shows in a message.
+type class int
+
+const (
+	shown   class = iota // a line of the message
+	quiet                // a recovery reason that only repeats the title: left out
+	closing              // a resolve that is no recovery: the title says the alert closed
+)
+
+type reasonRule struct {
+	re     *regexp.Regexp
+	class  class
+	render func(l Locale, m []string) string
+}
+
+// reason translates a reason the features word in English (S9-MSG-3); unknown text stays as it came.
+func (l Locale) reason(raw string) (string, class) {
+	if raw == "" {
+		return "", quiet
+	}
+	for _, r := range reasons {
+		if m := r.re.FindStringSubmatch(raw); m != nil {
+			return r.render(l, m), r.class
+		}
+	}
+	return raw, shown
+}
+
+func exact(raw string, c class, en, ru string) reasonRule {
+	return reasonRule{regexp.MustCompile("^" + regexp.QuoteMeta(raw) + "$"), c, func(l Locale, _ []string) string {
+		return l.t(text{en, ru})
+	}}
+}
+
+// pattern fills {1}, {2}… with the groups of re.
+func pattern(re string, en, ru string) reasonRule {
+	return reasonRule{regexp.MustCompile(re), shown, func(l Locale, m []string) string {
+		pairs := make([]string, 0, 2*len(m))
+		for i, group := range m[1:] {
+			pairs = append(pairs, strconv.Itoa(i+1), group)
+		}
+		return l.t(text{en, ru}, pairs...)
+	}}
+}
+
+func custom(re string, render func(l Locale, m []string) string) reasonRule {
+	return reasonRule{regexp.MustCompile(re), shown, render}
+}
+
+var roles = map[string]text{
+	"owner": {"owner", "владелец"}, "developer": {"developer", "разработчик"}, "observer": {"observer", "наблюдатель"},
+}
+
+func (l Locale) role(name string) string {
+	if r, ok := roles[name]; ok {
+		return l.t(r)
+	}
+	return name
+}
+
+// featureDuration reads a duration the features write as "N s" or "N min".
+func (l Locale) featureDuration(s string) string {
+	n, unit, _ := strings.Cut(s, " ")
+	value, err := strconv.Atoi(n)
+	if err != nil {
+		return s
+	}
+	if unit == "min" {
+		return l.duration(time.Duration(value) * time.Minute)
+	}
+	return l.duration(time.Duration(value) * time.Second)
+}
+
+var reasons = []reasonRule{
+	// Sites: probe errors (internal/hub/sites/probe) and state changes.
+	exact("timeout", shown, "Timed out", "Превышено время ожидания"),
+	exact("dns: no such host", shown, "Domain not found", "Домен не найден"),
+	exact("dns: lookup failed", shown, "DNS lookup failed", "Ошибка DNS"),
+	exact("tls: unknown authority", shown, "Certificate from an unknown authority", "Сертификат неизвестного центра"),
+	exact("tls: certificate expired or not yet valid", shown, "Certificate expired or not yet valid", "Сертификат истёк или ещё не действует"),
+	exact("tls: hostname mismatch", shown, "Certificate does not match the host name", "Сертификат не соответствует имени хоста"),
+	exact("tls: handshake failed", shown, "TLS handshake failed", "Ошибка TLS-соединения"),
+	exact("tls: no peer certificate", shown, "The server sent no certificate", "Сервер не прислал сертификат"),
+	exact("connect: refused", shown, "Connection refused", "Соединение отклонено"),
+	exact("connect: reset", shown, "Connection reset", "Соединение сброшено"),
+	exact("connect: unreachable", shown, "Host unreachable", "Хост недоступен"),
+	exact("http: request failed", shown, "Request failed", "Запрос не удался"),
+	exact("http: body read failed", shown, "Could not read the response", "Не удалось прочитать ответ"),
+	exact("redirect: too many", shown, "Too many redirects", "Слишком много перенаправлений"),
+	exact("redirect: body not resent", shown, "A redirect needs the request body sent again", "Перенаправление требует снова отправить тело запроса"),
+	exact("egress: address not allowed", shown, "The address is not allowed for this workspace", "Адрес запрещён для этого пространства"),
+	exact("keyword missing", shown, "The expected text is missing from the page", "На странице нет ожидаемого текста"),
+	exact("keyword present", shown, "The page contains the unwanted text", "На странице есть нежелательный текст"),
+	exact("hub offline", shown, "The hub is offline", "Хаб без сети"),
+	pattern(`^status (\d{3})$`, "HTTP {1}", "HTTP {1}"),
+	pattern(`^latency (\d+) ms over (\d+) ms$`, "Response time {1} ms, limit {2} ms", "Время ответа {1} мс при пороге {2} мс"),
+	exact("recovered", quiet, "Recovered", "Восстановлено"),
+	exact("latency normal", quiet, "Response time normal", "Время ответа в норме"),
+	exact("deleted", closing, "Deleted", "Удалено"),
+	exact("paused", closing, "Checks paused", "Проверки приостановлены"),
+	exact("disabled", closing, "Checks turned off", "Проверки выключены"),
+
+	// Certificates (internal/hub/sites/ssl.go).
+	custom(`^expires in (-?\d+) days \((\d{4}-\d{2}-\d{2})\)$`, func(l Locale, m []string) string {
+		n, _ := strconv.Atoi(m[1])
+		date := m[2]
+		if at, err := time.Parse(time.DateOnly, date); err == nil {
+			date = l.date(at)
+		}
+		return l.t(text{"Expires in {n} {days} ({date})", "Истекает через {n} {days} ({date})"}, "n", m[1],
+			"days", l.plural(n, [2]string{"day", "days"}, [3]string{"день", "дня", "дней"}), "date", date)
+	}),
+	exact("expired", shown, "Expired", "Истёк"),
+	exact("not yet valid", shown, "Not valid yet", "Ещё не действует"),
+	exact("untrusted chain", shown, "Untrusted certificate chain", "Недоверенная цепочка сертификатов"),
+	exact("hostname mismatch", shown, "Does not match the host name", "Не соответствует имени хоста"),
+	exact("certificate replaced", shown, "Certificate replaced", "Сертификат заменён"),
+	exact("connected", quiet, "Connected", "Подключение есть"),
+	exact("certificate verified", quiet, "Certificate verified", "Сертификат проверен"),
+	exact("expiry threshold cleared", quiet, "Expiry is far enough", "До истечения достаточно времени"),
+
+	// Servers and containers (internal/hub/hostmetrics).
+	custom(`^no data for (\d+) s$`, func(l Locale, m []string) string {
+		return l.t(text{"No data for {d}", "Нет данных {d}"}, "d", l.featureDuration(m[1]+" s"))
+	}),
+	custom(`^(CPU|memory|swap) ([\d.]+)% for (\d+ (?:s|min)) \(threshold ([\d.]+)%\)$`, func(l Locale, m []string) string {
+		label := map[string]text{"CPU": {"CPU", "CPU"}, "memory": {"Memory", "Память"}, "swap": {"Swap", "Swap"}}[m[1]]
+		return l.t(text{"{label} {v}% for {d} (limit {t}%)", "{label} {v}% в течение {d} (порог {t}%)"},
+			"label", l.t(label), "v", l.number(m[2]), "d", l.featureDuration(m[3]), "t", l.number(m[4]))
+	}),
+	custom(`^load ([\d.]+) for (\d+ (?:s|min)) \(threshold ([\d.]+) = ([\d.]+) × (\d+) cores\)$`, func(l Locale, m []string) string {
+		n, _ := strconv.Atoi(m[5])
+		return l.t(text{"Load {v} for {d} (limit {t} = {r} × {n} {cores})", "Нагрузка {v} в течение {d} (порог {t} = {r} × {n} {cores})"},
+			"v", l.number(m[1]), "d", l.featureDuration(m[2]), "t", l.number(m[3]), "r", l.number(m[4]), "n", m[5],
+			"cores", l.plural(n, [2]string{"core", "cores"}, [3]string{"ядро", "ядра", "ядер"}))
+	}),
+	custom(`^(.+) at ([\d.]+)% \(threshold ([\d.]+)%\)$`, func(l Locale, m []string) string {
+		return l.t(text{"{mount} at {v}% (limit {t}%)", "{mount} заполнен на {v}% (порог {t}%)"},
+			"mount", m[1], "v", l.number(m[2]), "t", l.number(m[3]))
+	}),
+	exact("back online", quiet, "Back online", "Снова на связи"),
+	exact("back to normal", quiet, "Back to normal", "Снова в норме"),
+	exact("running", quiet, "Running", "Работает"),
+	exact("token rotated", closing, "Agent token replaced", "Токен агента заменён"),
+	exact("server deleted", closing, "Server deleted", "Сервер удалён"),
+	exact("docker monitoring off", closing, "Docker monitoring turned off", "Мониторинг Docker выключен"),
+	exact("rule disabled", closing, "Alert rule turned off", "Правило оповещения выключено"),
+	exact("docker unavailable", shown, "Docker is unavailable", "Docker недоступен"),
+	exact("removed", shown, "Container removed", "Контейнер удалён"),
+	exact("exited", shown, "Exited", "Завершён"),
+	exact("dead", shown, "Dead", "Не работает (dead)"),
+	exact("restarting", shown, "Keeps restarting", "Перезапускается"),
+	exact("created", shown, "Created, not started", "Создан, но не запущен"),
+	exact("removing", shown, "Being removed", "Удаляется"),
+
+	// Backups (internal/hub/backups).
+	pattern(`^backup due at (.+) did not complete$`, "The backup due at {1} did not complete", "Бэкап, запланированный на {1}, не выполнен"),
+	exact("storage refused by hub: hub disk space low", shown,
+		"The hub refused the storage: its disk is almost full", "Хаб отказал в хранилище: на его диске мало места"),
+	exact("storage refused by hub: workspace storage limit reached", shown,
+		"The hub refused the storage: the workspace storage limit is reached", "Хаб отказал в хранилище: достигнут лимит хранилища пространства"),
+	exact("source removed", closing, "Backup source removed", "Источник бэкапа удалён"),
+	exact("backup job disabled", closing, "Backup job turned off", "Задание бэкапа выключено"),
+	{regexp.MustCompile(`^Alert closed by hand by (.+)$`), closing, func(l Locale, m []string) string {
+		return l.t(text{"Closed by hand ({1})", "Закрыто вручную ({1})"}, "1", m[1])
+	}},
+	exact("Backup object deletion refused outside a maintenance window", shown,
+		"Backup object deletion refused outside a maintenance window", "Удаление объектов бэкапа вне окна обслуживания запрещено"),
+	exact("Backup snapshot deletion refused before the minimum retention age", shown,
+		"Backup snapshot deletion refused before the minimum retention age", "Удаление снимка раньше минимального срока хранения запрещено"),
+	pattern(`^Backup maintenance for (.+) reached the deletion limit$`,
+		"Backup maintenance for {1} reached the deletion limit", "Обслуживание бэкапов {1} достигло лимита удаления"),
+	pattern(`^(.+) can read the backups of (.+) until (.+)$`, "{1} can read the backups of {2} until {3}", "{1} может читать бэкапы {2} до {3}"),
+	pattern(`^(.+) allowed one cleanup of more than half of the backups of (.+)$`,
+		"{1} allowed one cleanup of more than half of the backups of {2}", "{1}: разрешена одна очистка более половины бэкапов {2}"),
+	pattern(`^retention will decrease on (.+)$`, "Retention will decrease on {1}", "Срок хранения уменьшится {1}"),
+	custom(`^Backup storage has (\d+) bytes free; reserve is (\d+) bytes$`, func(l Locale, m []string) string {
+		free, _ := strconv.ParseInt(m[1], 10, 64)
+		reserve, _ := strconv.ParseInt(m[2], 10, 64)
+		return l.t(text{"{free} free for backups, the reserve is {reserve}", "Свободно {free} для бэкапов, резерв {reserve}"},
+			"free", l.bytes(free), "reserve", l.bytes(reserve))
+	}),
+
+	// Errors (internal/hub/errtrack).
+	exact("More than 20 new or regressed issues in 10 minutes; the rest are not notified until the window ends", shown,
+		"More than 20 new or returning errors in 10 minutes; the rest are not sent until the window ends",
+		"Больше 20 новых или вернувшихся ошибок за 10 минут; остальные не присылаются до конца окна"),
+
+	// Workspace notices (internal/hub/alerting/admin.go).
+	custom(`^Hub admin (.+) joined as (\w+)$`, func(l Locale, m []string) string {
+		return l.t(text{"Hub admin {name} joined as {role}", "Администратор хаба {name} добавлен в пространство: {role}"},
+			"name", m[1], "role", l.role(m[2]))
+	}),
+	custom(`^Hub admin (.+) changed their role from (\w+) to (\w+)$`, func(l Locale, m []string) string {
+		return l.t(text{"Hub admin {name} changed their role from {from} to {to}", "Администратор хаба {name} сменил себе роль: {from} → {to}"},
+			"name", m[1], "from", l.role(m[2]), "to", l.role(m[3]))
+	}),
+	pattern(`^Hub admin (.+) made (.+) the owner$`, "Hub admin {1} made {2} the owner", "Администратор хаба {1}: новый владелец {2}"),
+	pattern(`^Hub admin (.+) invited (.+) to become the owner$`, "Hub admin {1} invited {2} to become the owner",
+		"Администратор хаба {1} пригласил стать владельцем: {2}"),
+	pattern(`^(.+) accepted the ownership invitation from hub admin (.+) and is now the owner$`,
+		"{1} accepted the ownership invitation from hub admin {2} and is now the owner",
+		"Новый владелец {1}: принято приглашение администратора хаба {2}"),
+	pattern(`^Hub admin (.+) disabled the account of the owner (.+)$`, "Hub admin {1} disabled the account of the owner {2}",
+		"Администратор хаба {1}: учётная запись владельца {2} отключена"),
+	pattern(`^The account of the owner (.+) was disabled from the command line$`,
+		"The account of the owner {1} was disabled from the command line", "Учётная запись владельца {1} отключена из командной строки"),
+
+	// Hub health (internal/hub/alerting/jobs.go).
+	exact("All components healthy", quiet, "All components healthy", "Все компоненты в порядке"),
+	pattern(`^Could not record hub health in the database\. (.*)$`, "Could not record hub health in the database. {1}",
+		"Не удалось записать состояние хаба в базу данных. {1}"),
+}

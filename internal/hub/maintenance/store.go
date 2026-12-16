@@ -78,6 +78,7 @@ var purgeTables = []struct{ table, id string }{
 	{"incidents", "id"},
 	{"alert_rules", "id"},
 	{"notification_channels", "id"},
+	{"telegram_links", "id"},
 	{"workspace_members", "user_id"},
 	{"invites", "id"},
 }

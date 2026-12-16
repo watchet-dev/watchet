@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/watchet-dev/watchet/internal/hub/alerting"
+	"github.com/watchet-dev/watchet/internal/hub/alerttext"
 	"github.com/watchet-dev/watchet/internal/hub/notify"
 )
 
@@ -20,9 +21,10 @@ func Render(m notify.Message) string {
 	heading := prefix + title + "*"
 	suffix := ""
 	if m.URL != "" {
+		label, _, _ := escape(alerttext.OpenLabel(m.Lang), markdownSpecial, limit)
 		link, _, cut := escape(m.URL, ")\\", limit)
 		if !cut {
-			suffix = "\n[Open](" + link + ")"
+			suffix = "\n[" + label + "](" + link + ")"
 		}
 	}
 	remaining := limit - units(prefix) - titleUnits - 1

@@ -1,12 +1,13 @@
 <script lang="ts">
 	// Admin → Settings: URLs, data retention, thresholds,
-	// network check and agents, hub backup. Each section saves on its own.
+	// network check and agents, hub backup, the hub's Telegram bot. Each section saves on its own.
 	import { api } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { HubSettings } from '#lib/api/types/admin.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import BackupList from '#lib/components/admin/BackupList.svelte';
 	import SettingsSection from '#lib/components/admin/SettingsSection.svelte';
+	import TelegramBotSettings from '#lib/components/admin/TelegramBotSettings.svelte';
 	import {
 		AGENT_FIELDS,
 		BACKUP_FIELDS,
@@ -69,6 +70,14 @@
 							</a>
 						</li>
 					{/each}
+					<li>
+						<a
+							href="#telegram"
+							class="flex h-8 items-center rounded-md px-2.5 text-sm text-text-tertiary hover:bg-fill-hover hover:text-text-primary"
+						>
+							{t('admin.set.s.telegram')}
+						</a>
+					</li>
 				</ul>
 			</nav>
 			<div class="flex max-w-[44rem] min-w-0 flex-1 flex-col">
@@ -94,6 +103,19 @@
 						{#if s.id === 'backup'}<BackupList />{/if}
 					</section>
 				{/each}
+				<section
+					id="telegram"
+					class="scroll-mt-6 border-t border-line py-8"
+					aria-labelledby="telegram-title"
+				>
+					<h2 id="telegram-title" class="text-base font-semibold tracking-[-0.01em]">
+						{t('admin.set.s.telegram')}
+					</h2>
+					<p class="mt-1 mb-5 text-[0.8125rem] text-text-secondary">
+						{t('admin.set.s.telegram_text')}
+					</p>
+					<TelegramBotSettings />
+				</section>
 			</div>
 		</div>
 	{/if}

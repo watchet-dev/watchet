@@ -9,7 +9,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/watchet-dev/watchet/internal/hub/alerttext"
 	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/workspaces"
 	"github.com/watchet-dev/watchet/internal/redact"
 )
 
@@ -27,21 +29,26 @@ func (s *Sender) TestSend(ctx context.Context, workspaceID *string, channelID st
 		return TestResult{}, err
 	}
 	defer release()
-	d := delivery{id: db.NewID(s.clock), workspaceID: workspaceID, channelID: &channelID, event: "test", title: "Test notification"}
+	d := delivery{id: db.NewID(s.clock), workspaceID: workspaceID, channelID: &channelID, event: "test"}
 	err = s.db.Write(ctx, func(tx *db.Tx) error {
 		if authorize != nil {
 			if err := authorize(tx); err != nil {
 				return err
 			}
 		}
-		if _, err := readChannel(ctx, tx, workspaceID, channelID); err != nil {
-			return err
-		}
-		body, err := json.Marshal(Message{Event: d.event, Title: d.title, Body: "This is a test notification from Watchet.", At: tx.Now()})
+		ch, err := readChannel(ctx, tx, workspaceID, channelID)
 		if err != nil {
 			return err
 		}
-		d.body = string(body)
+		m, err := testMessage(ctx, tx, workspaceID, ch)
+		if err != nil {
+			return err
+		}
+		body, err := json.Marshal(m)
+		if err != nil {
+			return err
+		}
+		d.title, d.body = m.Title, string(body)
 		return insertStandalone(ctx, tx, d, tx.Now())
 	})
 	if err != nil {
@@ -52,6 +59,21 @@ func (s *Sender) TestSend(ctx context.Context, workspaceID *string, channelID st
 		return s.skip(context.WithoutCancel(ctx), d, "test_interrupted")
 	}
 	return result, err
+}
+
+// testMessage is the channel's test notification in its language and time zone (S9-MSG-4).
+func testMessage(ctx context.Context, tx *db.Tx, workspaceID *string, ch channel) (Message, error) {
+	name := ""
+	if workspaceID != nil {
+		w, err := workspaces.ByID(ctx, tx, *workspaceID)
+		if err != nil {
+			return Message{}, err
+		}
+		name = w.Name
+	}
+	l := alerttext.New(ch.lang, ch.tz)
+	title, body := l.Test(name, tx.Now())
+	return Message{Event: "test", Title: title, Body: body, At: tx.Now(), Lang: l.Lang()}, nil
 }
 
 // SendDirect sends one hub-only message through the read pool without writing a log row.

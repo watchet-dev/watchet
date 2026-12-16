@@ -27,6 +27,64 @@ export default {
 
 	'notifications.type.telegram': 'Telegram',
 	'notifications.type.telegram_text': 'Бот пишет оповещения в чат, группу или канал.',
+	'notifications.type.hub_bot': 'Telegram: бот этого хаба ({bot})',
+	'notifications.type.hub_bot_none': 'Telegram: бот этого хаба',
+	'notifications.type.hub_bot_text':
+		'Откройте ссылку в Telegram и нажмите Start. Свой бот и ID чата не нужны.',
+	'notifications.type.hub_bot_off': 'У этого хаба пока нет бота Telegram.',
+	'notifications.type.hub_bot_setup': 'Подключите его в Админке → Настройки',
+	'notifications.type.own_bot': 'Telegram: свой бот (токен и ID чата)',
+	'notifications.type.hub_bot_short': 'бот этого хаба',
+	'notifications.error.telegram_bot_off':
+		'У хаба нет бота Telegram. Администратор подключает его в Админке → Настройки.',
+
+	'notifications.lang.en': 'English',
+	'notifications.lang.ru': 'Русский',
+	'notifications.field.lang': 'Язык',
+	'notifications.field.tz': 'Часовой пояс',
+	'notifications.field.locale_help':
+		'Сообщения в этот канал приходят на этом языке, время в них показано в этом поясе.',
+	'notifications.field.name_auto': 'Пусто: название чата или группы.',
+	'notifications.field.chat_kind': 'Куда слать оповещения',
+	'notifications.field.chat_private': 'Личный чат',
+	'notifications.field.chat_group': 'Группа',
+	'notifications.field.hub_chat': 'Чат',
+	'notifications.field.hub_chat_help':
+		'Подключён через бота этого хаба. Чтобы слать в другой чат, добавьте новый канал.',
+
+	'notifications.link.create': 'Создать ссылку',
+	'notifications.link.open': 'Открыть @{bot} в Telegram',
+	'notifications.link.copy': 'Скопировать ссылку',
+	'notifications.link.waiting_private':
+		'Откройте ссылку в Telegram и нажмите Start. Это окно обновится само.',
+	'notifications.link.waiting_group':
+		'Откройте ссылку, выберите группу и добавьте бота. Это окно обновится само.',
+	'notifications.link.expires': 'Ссылка действует до {time}.',
+	'notifications.link.expired': 'Срок ссылки истёк, чат не подключён.',
+	'notifications.link.failed_forbidden':
+		'Чат не подключён: вы больше не можете добавлять каналы здесь.',
+	'notifications.link.failed_channel_limit': 'Чат не подключён: достигнут лимит каналов.',
+	'notifications.link.again': 'Создать новую ссылку',
+	'notifications.link.connected': 'Чат подключён. Отправьте тест, чтобы проверить доставку.',
+
+	'notifications.err.blocked':
+		'Telegram отказал: бота заблокировали или удалили из чата. Подключите чат заново.',
+	'notifications.err.token': 'Telegram не принял токен бота.',
+	'notifications.err.chat_not_found':
+		'Telegram не находит чат. Проверьте ID чата и что бот добавлен в чат.',
+	'notifications.err.rate_limited': 'Telegram попросил писать реже. Хаб повторит позже.',
+	'notifications.err.unreachable': 'Не удалось связаться с Telegram.',
+	'notifications.err.hub_bot_off': 'У хаба сейчас нет бота Telegram.',
+	'notifications.err.hub_bot_changed': 'Бот Telegram хаба заменён. Подключите этот чат заново.',
+	'notifications.err.channel_unavailable': 'Пропущено: канал выключен или удалён.',
+	'notifications.err.offline': 'Пропущено: у хаба не было доступа в интернет.',
+	'notifications.err.skip_rate_limited':
+		'Пропущено: слишком много сообщений в этот канал за минуту.',
+	'notifications.err.collapsed': 'Отправлено в составе сводки.',
+	'notifications.err.channel_deleted': 'Пропущено: канал удалён.',
+	'notifications.err.test_interrupted': 'Тест прерван.',
+	'notifications.err.delivery_unavailable': 'Это сообщение уже обработано.',
+	'notifications.err.invalid_message': 'Пропущено: сохранённое сообщение не читается.',
 
 	'notifications.channel.add': 'Добавить канал',
 	'notifications.channel.edit': 'Изменить канал',

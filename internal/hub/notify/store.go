@@ -27,12 +27,13 @@ var ErrChannelNotFound = errors.New("notification channel not found")
 type channel struct {
 	kind, envelope string
 	enabled        bool
+	lang, tz       string
 }
 
 func readChannel(ctx context.Context, q db.Querier, workspaceID *string, id string) (channel, error) {
 	var ch channel
-	err := q.QueryRowContext(ctx, `SELECT type, config, enabled FROM notification_channels
-		WHERE workspace_id IS ? AND id = ?`, workspaceID, id).Scan(&ch.kind, &ch.envelope, &ch.enabled)
+	err := q.QueryRowContext(ctx, `SELECT type, config, enabled, lang, tz FROM notification_channels
+		WHERE workspace_id IS ? AND id = ?`, workspaceID, id).Scan(&ch.kind, &ch.envelope, &ch.enabled, &ch.lang, &ch.tz)
 	if errors.Is(err, sql.ErrNoRows) {
 		return channel{}, ErrChannelNotFound
 	}

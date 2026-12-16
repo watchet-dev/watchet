@@ -2,6 +2,7 @@ package alerting
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -124,7 +125,7 @@ func TestS1_DB_3_S1_ENG_10_S1_ENG_11_S1_ENG_12_S1_ENG_13_S1_ENG_14_S1_ENG_15_Del
 	sql("DELETE FROM alert_rule_channels WHERE rule_id = 'target'")
 	write(func(tx *db.Tx) error { return e.Resolve(ctx, tx, event) })
 	if count("SELECT count(*) FROM notifications_log WHERE state = 'skipped' AND error = 'superseded'") != 2 ||
-		count("SELECT count(*) FROM notifications_log WHERE event = 'resolved' AND channel_id = 'override' AND body LIKE '%Was down%'") != 1 {
+		count("SELECT count(*) FROM notifications_log WHERE event = 'resolved' AND channel_id = 'override' AND body LIKE '%Lasted%'") != 1 {
 		t.Fatal("pending opening and reminder were not combined into recovery on the original channel")
 	}
 	sql("UPDATE notification_channels SET enabled = 0 WHERE workspace_id = 'one'")
@@ -245,5 +246,72 @@ func TestS1_ENG_5_SuspendedResolveIsSilent(t *testing.T) {
 	if count("SELECT count(*) FROM notifications_log WHERE event = 'resolved'") != 0 ||
 		count("SELECT count(*) FROM notifications_log WHERE state = 'pending'") != 0 {
 		t.Fatal("suspended resolve queued or kept a delivery")
+	}
+}
+
+func TestS9_MSG_1_RenderedPerChannel(t *testing.T) {
+	t.Parallel()
+	e, d, c := fixture(t)
+	ctx := t.Context()
+	if err := e.RegisterSource("site", nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.RegisterKind(KindSpec{Name: "site_down", SourceType: "site", Severity: Critical, DefaultOn: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Write(ctx, func(tx *db.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO workspaces (id, name, slug, created, updated) VALUES ('one', 'Client A', 'one', 0, 0);
+			INSERT INTO notification_channels (id, workspace_id, name, type, config, lang, tz, created, updated) VALUES
+			('ru', 'one', 'Ru', 'telegram', 'fixture', 'ru', 'Europe/Moscow', 0, 0),
+			('en', 'one', 'En', 'telegram', 'fixture', 'en', 'UTC', 0, 0)`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Seed(ctx); err != nil {
+		t.Fatal(err)
+	}
+	c.Set(time.Date(2026, 12, 16, 11, 5, 0, 0, time.UTC))
+	event := Event{
+		WorkspaceID: "one", SourceType: "site", SourceID: "s1", SourceName: "example.com", Kind: "site_down",
+		Severity: Critical, Reason: "status 502", URL: "/w/one/sites/s1",
+	}
+	if err := d.Write(ctx, func(tx *db.Tx) error { return e.Open(ctx, tx, event) }); err != nil {
+		t.Fatal(err)
+	}
+	c.Advance(7 * time.Minute)
+	event.Reason = "recovered"
+	if err := d.Write(ctx, func(tx *db.Tx) error { return e.Resolve(ctx, tx, event) }); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]Message{
+		"ru opened":   {Title: "example.com не отвечает", Body: "Пространство: Client A\nПричина: HTTP 502\nС 14:05", Lang: "ru"},
+		"en opened":   {Title: "example.com is down", Body: "Workspace: Client A\nReason: HTTP 502\nSince 11:05", Lang: "en"},
+		"ru resolved": {Title: "example.com снова работает", Body: "Пространство: Client A\nНе работал 14:05–14:12 (7 мин)", Lang: "ru"},
+		"en resolved": {Title: "example.com is up again", Body: "Workspace: Client A\nWas down 11:05–11:12 (7 min)", Lang: "en"},
+	}
+	rows, err := d.Reader().QueryContext(ctx, "SELECT channel_id, event, title, body FROM notifications_log")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	seen := 0
+	for rows.Next() {
+		var channel, event, title, body string
+		if err := rows.Scan(&channel, &event, &title, &body); err != nil {
+			t.Fatal(err)
+		}
+		var m Message
+		if err := json.Unmarshal([]byte(body), &m); err != nil {
+			t.Fatal(err)
+		}
+		w := want[channel+" "+event]
+		if title != w.Title || m.Title != w.Title || m.Body != w.Body || m.Lang != w.Lang || m.URL != "https://hub.test/w/one/sites/s1" {
+			t.Errorf("%s %s: title %q, message %+v", channel, event, title, m)
+		}
+		seen++
+	}
+	if rows.Err() != nil || seen != len(want) {
+		t.Fatalf("rows = %d, %v", seen, rows.Err())
 	}
 }

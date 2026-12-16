@@ -17,6 +17,7 @@ model or a person) and accept the result by checks, not by trust.
 | 6 Workspace access | [stage-6/00-brief.md](stage-6/00-brief.md) | implemented (backend and SPA) |
 | 7 Agent updates | [stage-7/00-updates.md](stage-7/00-updates.md) | implemented (backend and SPA) |
 | 8 Releases | [stage-8/00-releases.md](stage-8/00-releases.md) | implemented (backend and SPA) |
+| 9 Telegram hub bot | [stage-9/00-telegram-bot.md](stage-9/00-telegram-bot.md) | implemented (backend and SPA) |
 
 **Frontend is out of these specs.** The SvelteKit SPA follows the screens in
 [docs/design/app.md](../../design/app.md#screens) without a spec of this depth. What the SPA relies on — API contracts,

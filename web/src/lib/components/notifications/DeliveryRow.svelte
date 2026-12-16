@@ -8,6 +8,7 @@
 	import { formatStamp, recentTime } from '#lib/utils/time.js';
 	import type { Tone } from '#lib/components/common/styles.js';
 	import * as Table from '#lib/components/ui/table/index.js';
+	import { deliveryError } from './deliveryErrors.js';
 
 	/** `slug` null: a delivery of the hub's own alerts. */
 	type Props = {
@@ -43,7 +44,7 @@
 		{#if incidentHref}
 			<a href={incidentHref} class="block font-medium hover:underline">{d.title}</a>
 		{:else}<p class="font-medium">{d.title}</p>{/if}
-		{#if d.error}<p class="text-xs text-text-tertiary">{d.error}</p>{/if}
+		{#if d.error}<p class="text-xs text-text-tertiary">{deliveryError(d.error)}</p>{/if}
 	</Table.Cell>
 	<Table.Cell class="text-text-secondary">{channel ?? '—'}</Table.Cell>
 	<Table.Cell>

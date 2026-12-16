@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"encoding/json"
 	"math"
 	"net/http"
@@ -28,6 +29,8 @@ type Channel struct {
 	Type       string         `json:"type"`
 	Enabled    bool           `json:"enabled"`
 	IsDefault  bool           `json:"is_default"`
+	Lang       string         `json:"lang"`
+	TZ         string         `json:"tz"`
 	Config     map[string]any `json:"config"`
 	LastStatus string         `json:"last_status"`
 	LastError  string         `json:"last_error"`
@@ -41,12 +44,13 @@ type channelRow struct {
 	envelope string
 }
 
-const channelColumns = `id, name, type, enabled, is_default, config, last_status, last_error, last_sent_ms, created, updated`
+const channelColumns = `id, name, type, enabled, is_default, lang, tz, config, last_status, last_error, last_sent_ms,
+	created, updated`
 
 func scanChannel(row interface{ Scan(...any) error }) (channelRow, error) {
 	var c channelRow
-	err := row.Scan(&c.ID, &c.Name, &c.Type, &c.Enabled, &c.IsDefault, &c.envelope, &c.LastStatus, &c.LastError,
-		&c.LastSentMS, &c.Created, &c.Updated)
+	err := row.Scan(&c.ID, &c.Name, &c.Type, &c.Enabled, &c.IsDefault, &c.Lang, &c.TZ, &c.envelope, &c.LastStatus,
+		&c.LastError, &c.LastSentMS, &c.Created, &c.Updated)
 	return c, err
 }
 
@@ -63,13 +67,19 @@ func (a *Routes) openConfig(c channelRow) (map[string]json.RawMessage, error) {
 	return fields, nil
 }
 
-// view masks the config for the caller: bot_token always, chat_id for an observer.
+// view masks the config for the caller: bot_token always, chat_id for an observer. A hub bot channel shows its
+// chat instead of a token (S9-CH-2).
 func (a *Routes) view(c channelRow, s scope) Channel {
 	out := c.Channel
 	out.Config = map[string]any{}
 	fields, err := a.openConfig(c)
 	if err != nil {
 		return out
+	}
+	if string(fields["hub_bot"]) == "true" {
+		var title string
+		_ = json.Unmarshal(fields["chat_title"], &title)
+		out.Config["hub_bot"], out.Config["chat_title"] = true, title
 	}
 	var token string
 	if json.Unmarshal(fields["bot_token"], &token) == nil {
@@ -124,12 +134,20 @@ type createBody struct {
 	Type      string          `json:"type"`
 	Enabled   *bool           `json:"enabled"`
 	IsDefault *bool           `json:"is_default"`
+	Lang      string          `json:"lang"`
+	TZ        string          `json:"tz"`
 	Config    json.RawMessage `json:"config"`
 }
 
 func (b createBody) Validate() httpx.FieldErrors {
 	f := make(httpx.FieldErrors)
 	f.Add("name", httpx.NameError(b.Name))
+	if b.Lang != "" {
+		f.Add("lang", httpx.LanguageError(b.Lang))
+	}
+	if b.TZ != "" {
+		f.Add("tz", httpx.TimeZoneError(b.TZ))
+	}
 	if b.Type != "telegram" {
 		f.Add("type", &httpx.FieldError{Code: "not_allowed", Message: "supported types: telegram"})
 	} else if err := telegram.ValidateConfig(b.Config); err != nil {
@@ -158,6 +176,9 @@ func (a *Routes) createChannel(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	name := strings.TrimSpace(b.Name)
+	// A channel speaks the language of whoever adds it unless the form says otherwise (S9-CH-1).
+	user, _ := access.UserFrom(ctx)
+	lang, tz := cmp.Or(b.Lang, user.Lang, "en"), cmp.Or(b.TZ, user.TZ, "UTC")
 	var c channelRow
 	err = a.DB.Write(ctx, func(tx *db.Tx) error {
 		if err := a.Access.Require(ctx, tx, s.manage, s.target); err != nil {
@@ -172,6 +193,7 @@ func (a *Routes) createChannel(w http.ResponseWriter, r *http.Request) error {
 		}
 		if err := insertChannel(ctx, tx, s, channelRow{Channel: Channel{
 			ID: id, Name: name, Type: b.Type, Enabled: orDefault(b.Enabled), IsDefault: orDefault(b.IsDefault),
+			Lang: lang, TZ: tz,
 		}, envelope: envelope}); err != nil {
 			return err
 		}
@@ -193,6 +215,8 @@ type patchBody struct {
 	Name      *string                    `json:"name"`
 	Enabled   *bool                      `json:"enabled"`
 	IsDefault *bool                      `json:"is_default"`
+	Lang      *string                    `json:"lang"`
+	TZ        *string                    `json:"tz"`
 	Config    map[string]json.RawMessage `json:"config"`
 }
 
@@ -200,6 +224,12 @@ func (b patchBody) Validate() httpx.FieldErrors {
 	f := make(httpx.FieldErrors)
 	if b.Name != nil {
 		f.Add("name", httpx.NameError(*b.Name))
+	}
+	if b.Lang != nil {
+		f.Add("lang", httpx.LanguageError(*b.Lang))
+	}
+	if b.TZ != nil {
+		f.Add("tz", httpx.TimeZoneError(*b.TZ))
 	}
 	for key, value := range b.Config {
 		var text string
@@ -251,6 +281,16 @@ func (a *Routes) patchChannel(w http.ResponseWriter, r *http.Request) error {
 				return err
 			}
 		}
+		if b.Lang != nil && *b.Lang != current.Lang {
+			if err := set("lang", *b.Lang); err != nil {
+				return err
+			}
+		}
+		if b.TZ != nil && *b.TZ != current.TZ {
+			if err := set("tz", *b.TZ); err != nil {
+				return err
+			}
+		}
 		if len(b.Config) > 0 {
 			envelope, err := a.mergeConfig(current, b.Config)
 			if err != nil {
@@ -288,6 +328,10 @@ func (a *Routes) mergeConfig(current channelRow, changes map[string]json.RawMess
 	stored, err := a.openConfig(current)
 	if err != nil {
 		return "", err
+	}
+	if string(stored["hub_bot"]) == "true" {
+		// The hub wrote this config when the chat was connected; a client cannot point it elsewhere (S9-CH-2).
+		return "", invalid("config", "not_allowed", "the config of a hub bot channel cannot be changed")
 	}
 	for key, value := range changes {
 		stored[key] = value

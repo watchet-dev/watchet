@@ -40,12 +40,16 @@ type Service struct {
 	frozen     bool
 }
 
-// New registers the built-in channels quota and test-send action.
+// New registers the built-in channels quota and the test-send and Telegram link actions.
 func New(c clock.Clock, invalidate func(string)) *Service {
-	rule := ratelimit.Rule{Name: "channels.test", Events: 10, Per: time.Minute, Burst: 10}
+	actions := make(map[string]*ratelimit.Limiter, 2)
+	// channels.link limits the Telegram links a user creates (S9-LNK-1).
+	for _, name := range []string{"channels.test", "channels.link"} {
+		actions[name] = ratelimit.New(c, ratelimit.Rule{Name: name, Events: 10, Per: time.Minute, Burst: 10}, 4096)
+	}
 	return &Service{
 		defaults: map[string]int{"channels": 10}, columns: []string{"channels"}, counters: map[string]Counter{},
-		actions: map[string]*ratelimit.Limiter{rule.Name: ratelimit.New(c, rule, 4096)}, invalidate: invalidate,
+		actions: actions, invalidate: invalidate,
 	}
 }
 

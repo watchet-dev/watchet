@@ -40,6 +40,15 @@ export type HubHealth = {
 	components: Record<string, { ok: boolean; detail: string }>;
 };
 
+/** GET/PUT /hub/telegram-bot (S9-BOT-1, S9-BOT-3): the hub's own bot; `token` is masked. */
+export type HubBot = {
+	username: string;
+	token: string;
+	state: 'off' | 'starting' | 'ok' | 'conflict' | 'unauthorized' | 'unreachable';
+	error: string;
+	checked_ms: number | null;
+};
+
 /** GET /hub/netcheck (netcheck.Status): the last probe of the hub's connectivity targets. */
 export type NetcheckStatus = {
 	online: boolean;

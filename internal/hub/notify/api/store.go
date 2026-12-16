@@ -42,13 +42,16 @@ func workspaceChannels(ctx context.Context, q db.Querier, workspaceID string) (i
 func insertChannel(ctx context.Context, tx *db.Tx, s scope, c channelRow) error {
 	now := tx.Now().UnixMilli()
 	_, err := tx.ExecContext(ctx, `INSERT INTO notification_channels
-		(id, workspace_id, name, type, enabled, is_default, config, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		c.ID, s.id, c.Name, c.Type, c.Enabled, c.IsDefault, c.envelope, now, now)
+		(id, workspace_id, name, type, enabled, is_default, lang, tz, config, created, updated)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		c.ID, s.id, c.Name, c.Type, c.Enabled, c.IsDefault, c.Lang, c.TZ, c.envelope, now, now)
 	return err
 }
 
 // channelColumnsWritable are the only columns updateChannel writes.
-var channelColumnsWritable = map[string]bool{"name": true, "enabled": true, "is_default": true, "config": true, "updated": true}
+var channelColumnsWritable = map[string]bool{
+	"name": true, "enabled": true, "is_default": true, "lang": true, "tz": true, "config": true, "updated": true,
+}
 
 func updateChannel(ctx context.Context, tx *db.Tx, id, column string, value any) error {
 	if !channelColumnsWritable[column] {

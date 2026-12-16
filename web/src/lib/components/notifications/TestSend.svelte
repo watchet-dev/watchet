@@ -7,22 +7,33 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { errorMessage } from '#lib/utils/errors.js';
+	import { deliveryError } from './deliveryErrors.js';
 	import { alertsPath } from './scope.js';
 
 	type Props = { slug: string | null; channelId: string; size?: 'sm' | 'default' };
 	let { slug, channelId, size = 'sm' }: Props = $props();
 
 	let pending = $state(false);
-	let result = $state<{ ok: boolean; text: string } | null>(null);
+	// The raw outcome; its text is chosen at render, so it follows a language switch.
+	let result = $state<{ ok: boolean; error: string; failure?: unknown } | null>(null);
+	const text = $derived(
+		!result
+			? ''
+			: result.ok
+				? t('notifications.test.ok')
+				: result.failure
+					? errorMessage(result.failure)
+					: deliveryError(result.error)
+	);
 
 	async function handleTest() {
 		pending = true;
 		result = null;
 		try {
 			const r = await api.post<ChannelTest>(alertsPath(slug, `/channels/${channelId}/test`));
-			result = { ok: r.ok, text: r.ok ? t('notifications.test.ok') : (r.error ?? '') };
+			result = { ok: r.ok, error: r.error ?? '' };
 		} catch (e) {
-			result = { ok: false, text: errorMessage(e) };
+			result = { ok: false, error: '', failure: e };
 		} finally {
 			pending = false;
 		}
@@ -39,12 +50,12 @@
 			class="inline-flex min-w-0 items-center gap-1 text-xs {result.ok
 				? 'text-success'
 				: 'text-danger'}"
-			title={result.text}
+			title={text}
 		>
 			{#if result.ok}<CircleCheck class="size-3.5 shrink-0" />{:else}<CircleX
 					class="size-3.5 shrink-0"
 				/>{/if}
-			<span class="truncate">{result.text}</span>
+			<span class="truncate">{text}</span>
 		</span>
 	{/if}
 </span>

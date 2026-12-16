@@ -27,6 +27,66 @@ export default {
 
 	'notifications.type.telegram': 'Telegram',
 	'notifications.type.telegram_text': 'A bot posts alerts to a chat, group or channel.',
+	'notifications.type.hub_bot': 'Telegram: bot of this hub ({bot})',
+	'notifications.type.hub_bot_none': 'Telegram: bot of this hub',
+	'notifications.type.hub_bot_text':
+		'Open a link in Telegram and press Start. No bot or chat ID of your own needed.',
+	'notifications.type.hub_bot_off': 'This hub has no Telegram bot yet.',
+	'notifications.type.hub_bot_setup': 'Set one up in Admin → Settings',
+	'notifications.type.own_bot': 'Telegram: your own bot (token and chat ID)',
+	'notifications.type.hub_bot_short': 'bot of this hub',
+	'notifications.error.telegram_bot_off':
+		'This hub has no Telegram bot. An administrator adds one in Admin → Settings.',
+
+	'notifications.lang.en': 'English',
+	'notifications.lang.ru': 'Русский',
+	'notifications.field.lang': 'Language',
+	'notifications.field.tz': 'Time zone',
+	'notifications.field.locale_help':
+		'Messages to this channel use this language and show times in this zone.',
+	'notifications.field.name_auto': 'Empty: the name of the chat or group.',
+	'notifications.field.chat_kind': 'Where alerts go',
+	'notifications.field.chat_private': 'Private chat',
+	'notifications.field.chat_group': 'Group',
+	'notifications.field.hub_chat': 'Chat',
+	'notifications.field.hub_chat_help':
+		'Connected through the bot of this hub. To use another chat, add a new channel.',
+
+	'notifications.link.create': 'Create link',
+	'notifications.link.open': 'Open @{bot} in Telegram',
+	'notifications.link.copy': 'Copy link',
+	'notifications.link.waiting_private':
+		'Open the link in Telegram and press Start. This window updates by itself.',
+	'notifications.link.waiting_group':
+		'Open the link, choose the group and add the bot. This window updates by itself.',
+	'notifications.link.expires': 'The link works until {time}.',
+	'notifications.link.expired': 'The link expired before a chat was connected.',
+	'notifications.link.failed_forbidden':
+		'The chat was not connected: you can no longer add channels here.',
+	'notifications.link.failed_channel_limit':
+		'The chat was not connected: the channel limit is reached.',
+	'notifications.link.again': 'Create a new link',
+	'notifications.link.connected': 'Chat connected. Send a test to check that it arrives.',
+
+	'notifications.err.blocked':
+		'Telegram refused: the bot was blocked or removed from the chat. Connect the chat again.',
+	'notifications.err.token': 'Telegram refused the bot token.',
+	'notifications.err.chat_not_found':
+		'Telegram cannot find the chat. Check the chat ID and that the bot is in the chat.',
+	'notifications.err.rate_limited': 'Telegram asked to slow down. The hub tries again later.',
+	'notifications.err.unreachable': 'Could not reach Telegram.',
+	'notifications.err.hub_bot_off': 'The hub has no Telegram bot now.',
+	'notifications.err.hub_bot_changed':
+		'The Telegram bot of the hub was replaced. Connect this chat again.',
+	'notifications.err.channel_unavailable': 'Skipped: the channel is turned off or gone.',
+	'notifications.err.offline': 'Skipped: the hub had no internet access.',
+	'notifications.err.skip_rate_limited':
+		'Skipped: too many messages to this channel within a minute.',
+	'notifications.err.collapsed': 'Sent as part of a summary.',
+	'notifications.err.channel_deleted': 'Skipped: the channel was deleted.',
+	'notifications.err.test_interrupted': 'The test was interrupted.',
+	'notifications.err.delivery_unavailable': 'This message was already handled.',
+	'notifications.err.invalid_message': 'Skipped: the stored message could not be read.',
 
 	'notifications.channel.add': 'Add channel',
 	'notifications.channel.edit': 'Edit channel',

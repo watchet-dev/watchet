@@ -1,0 +1,145 @@
+package alerttext_test
+
+import (
+	"flag"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/watchet-dev/watchet/internal/hub/alerttext"
+)
+
+var update = flag.Bool("update", false, "rewrite testdata/messages.txt")
+
+var (
+	opened  = time.Date(2026, 12, 16, 11, 5, 0, 0, time.UTC)
+	resolve = opened.Add(7 * time.Minute)
+)
+
+// samples cover every event type; the golden file doubles as the examples of the pull request.
+var samples = []struct {
+	name  string
+	alert alerttext.Alert
+}{
+	{"site opened", alerttext.Alert{Event: "opened", Kind: "site_down", Name: "example.com", Workspace: "Client A", Severity: "critical", Reason: "status 502", Started: opened, At: opened}},
+	{"site reminder", alerttext.Alert{Event: "reminder", Kind: "site_down", Name: "example.com", Workspace: "Client A", Severity: "critical", Reason: "timeout", Started: opened, At: opened.Add(2*time.Hour + 10*time.Minute)}},
+	{"site resolved", alerttext.Alert{Event: "resolved", Kind: "site_down", Name: "example.com", Workspace: "Client A", Severity: "critical", Reason: "recovered", Started: opened, At: resolve}},
+	{"site deleted", alerttext.Alert{Event: "resolved", Kind: "site_down", Name: "example.com", Workspace: "Client A", Severity: "critical", Reason: "deleted", Started: opened, At: resolve}},
+	{"ssl escalated", alerttext.Alert{Event: "escalated", Kind: "ssl_expiry", Name: "example.com:443", Workspace: "Client A", Severity: "critical", Reason: "expires in 3 days (2026-12-19)", Started: opened.Add(-26 * time.Hour), At: opened}},
+	{"cpu opened", alerttext.Alert{Event: "opened", Kind: "cpu", Name: "web-1", Workspace: "Client A", Severity: "warning", Reason: "CPU 95.5% for 5 min (threshold 90%)", Started: opened, At: opened}},
+	{"container resolved", alerttext.Alert{Event: "resolved", Kind: "container_down", Name: "web-1", Detail: "nginx", Workspace: "Client A", Severity: "warning", Reason: "running", Started: opened, At: resolve}},
+	{"error point", alerttext.Alert{Event: "point", Kind: "error_new_issue", Name: "shop", Workspace: "Client A", Severity: "warning", Reason: "TypeError at app.js · production", Started: opened, At: opened}},
+	{"hub opened", alerttext.Alert{Event: "opened", Kind: "hub_health", Name: "Hub health", Severity: "critical", Reason: "network: offline for 2 min", Started: opened, At: opened}},
+	{"unknown kind", alerttext.Alert{Event: "resolved", Kind: "test_down", Name: "fixture", Workspace: "W", Severity: "info", Reason: "fixture", Started: opened, At: resolve.Add(24 * time.Hour)}},
+}
+
+func render() string {
+	var out strings.Builder
+	for _, lang := range []string{"en", "ru"} {
+		l := alerttext.New(lang, "Europe/Moscow")
+		for _, s := range samples {
+			title, body := l.Message(s.alert)
+			out.WriteString("== " + lang + " " + s.name + "\n" + title + "\n" + body + "\n" + l.OpenLabel() + "\n")
+		}
+		title, body := l.Test("Client A", opened)
+		out.WriteString("== " + lang + " test\n" + title + "\n" + body + "\n")
+		out.WriteString("== " + lang + " summary\n" + l.SummaryTitle() + "\n" + l.SummaryPrefix(3) + "a, b, c\n")
+	}
+	return out.String()
+}
+
+func TestS9_MSG_2_S9_MSG_4_S9_MSG_5_Golden(t *testing.T) {
+	t.Parallel()
+	got := render()
+	if *update {
+		if err := os.WriteFile("testdata/messages.txt", []byte(got), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile("testdata/messages.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != string(want) {
+		t.Fatalf("messages differ from testdata/messages.txt (go test -run Golden -update):\n%s", got)
+	}
+	for _, line := range []string{
+		"example.com не отвечает\nПространство: Client A\nПричина: HTTP 502\nС 14:05\n",
+		"example.com снова работает\nПространство: Client A\nНе работал 14:05–14:12 (7 мин)\nОткрыть в Watchet",
+		"example.com is down\nWorkspace: Client A\nReason: HTTP 502\nSince 14:05\nOpen in Watchet",
+		"Still open\nReason: Timed out\nSince 14:05 (2 h 10 min)",
+	} {
+		if !strings.Contains(got, line) {
+			t.Errorf("missing %q", line)
+		}
+	}
+}
+
+func TestS9_MSG_2_Spans(t *testing.T) {
+	t.Parallel()
+	l := alerttext.New("en", "UTC")
+	start := time.Date(2026, 12, 15, 23, 50, 0, 0, time.UTC)
+	_, body := l.Message(alerttext.Alert{Event: "resolved", Kind: "site_down", Name: "a", Started: start, At: start.Add(20 * time.Minute)})
+	if body != "Was down 15 Dec 23:50 – 16 Dec 00:10 (20 min)" {
+		t.Fatalf("cross-day span = %q", body)
+	}
+	_, body = l.Message(alerttext.Alert{Event: "reminder", Kind: "site_down", Name: "a", Started: start, At: start.Add(3*24*time.Hour + 4*time.Hour)})
+	if !strings.HasSuffix(body, "Since 15 Dec 23:50 (3 d 4 h)") {
+		t.Fatalf("since = %q", body)
+	}
+	if got := alerttext.New("xx", "Mars/Base").Lang(); got != "en" {
+		t.Fatalf("fallback language = %q", got)
+	}
+}
+
+func TestS9_MSG_3_Reasons(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ lang, raw, want string }{
+		{"en", "status 404", "HTTP 404"},
+		{"ru", "latency 1200 ms over 1000 ms", "Время ответа 1200 мс при пороге 1000 мс"},
+		{"ru", "expires in 1 days (2026-12-19)", "Истекает через 1 день (19 дек 2026)"},
+		{"ru", "expires in 5 days (2026-12-19)", "Истекает через 5 дней (19 дек 2026)"},
+		{"en", "expires in 1 days (2026-12-19)", "Expires in 1 day (19 Dec 2026)"},
+		{"ru", "memory 91.5% for 30 s (threshold 90%)", "Память 91,5% в течение 30 с (порог 90%)"},
+		{"ru", "load 3.2 for 5 min (threshold 2.0 = 2.0 × 1 cores)", "Нагрузка 3,2 в течение 5 мин (порог 2,0 = 2,0 × 1 ядро)"},
+		{"en", "/var at 93.0% (threshold 90%)", "/var at 93.0% (limit 90%)"},
+		{"ru", "no data for 180 s", "Нет данных 3 мин"},
+		{"ru", "Hub admin Ann joined as developer", "Администратор хаба Ann добавлен в пространство: разработчик"},
+		{"ru", "Backup storage has 1610612736 bytes free; reserve is 1073741824 bytes", "Свободно 1,5 ГБ для бэкапов, резерв 1,0 ГБ"},
+		{"en", "restic: repository is locked", "restic: repository is locked"},
+	} {
+		title, body := alerttext.New(tc.lang, "UTC").Message(alerttext.Alert{Event: "point", Kind: "test", Name: "n", Reason: tc.raw, Started: opened, At: opened})
+		if title != "n: test" || body != tc.want {
+			t.Errorf("%s %q: %q %q, want %q", tc.lang, tc.raw, title, body, tc.want)
+		}
+	}
+	_, body := alerttext.New("en", "UTC").Message(alerttext.Alert{Event: "resolved", Kind: "server_offline", Name: "s", Reason: "back online", Started: opened, At: resolve})
+	if body != "Was down 11:05–11:12 (7 min)" {
+		t.Fatalf("a recovery reason that repeats the title stays: %q", body)
+	}
+	title, body := alerttext.New("ru", "UTC").Message(alerttext.Alert{Event: "resolved", Kind: "backup_check_failed", Name: "r", Reason: "Alert closed by hand by Ann", Started: opened, At: resolve})
+	if title != "r: оповещение закрыто" || !strings.HasPrefix(body, "Закрыто вручную (Ann)\n") {
+		t.Fatalf("a manual close: %q %q", title, body)
+	}
+}
+
+func TestS9_LNK_3_S9_LNK_4_BotReplies(t *testing.T) {
+	t.Parallel()
+	ru := alerttext.New("ru", "UTC")
+	if got := ru.Linked("Клиент А"); got != "Готово. Watchet будет присылать в этот чат оповещения пространства «Клиент А»." {
+		t.Fatalf("linked = %q", got)
+	}
+	en := alerttext.New(alerttext.TelegramLang("en-GB"), "UTC")
+	for _, reply := range []string{en.Linked(""), en.LinkUsed(), en.LinkExpired(), en.LinkInvalid(), en.LinkLimit(), en.LinkForbidden(), en.BotHelp()} {
+		if reply == "" || strings.ContainsAny(reply, "{}") {
+			t.Fatalf("reply %q", reply)
+		}
+	}
+	if alerttext.TelegramLang("ru-RU") != "ru" || alerttext.TelegramLang("") != "en" {
+		t.Fatal("Telegram language mapping")
+	}
+	if alerttext.OpenLabel("") != "Open" || alerttext.OpenLabel("ru") != "Открыть в Watchet" {
+		t.Fatal("open label")
+	}
+}

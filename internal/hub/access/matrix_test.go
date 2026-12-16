@@ -179,6 +179,15 @@ var matrix = []matrixRow{
 	{"GET /api/watchet/hub/incidents/{id}", adminRow, ""},
 	{"POST /api/watchet/hub/incidents/{id}/ack", adminRow, ""},
 	{"GET /api/watchet/hub/notifications", adminRow, ""},
+	// Stage 9: the hub's Telegram bot. Without a bot a link cannot be created (409); PUT without a token is 400.
+	{"GET /api/watchet/hub/telegram-bot", adminRow, ""},
+	{"PUT /api/watchet/hub/telegram-bot", hubRow(400), ""},
+	{"DELETE /api/watchet/hub/telegram-bot", hubRow(204), ""},
+	{"GET /api/watchet/telegram-bot", sessionRow, ""},
+	{"POST /api/watchet/w/{ws}/telegram-links", wsWriteRow(409), ""},
+	{"GET /api/watchet/w/{ws}/telegram-links/{id}", wsWriteRow(200), ""},
+	{"POST /api/watchet/hub/telegram-links", hubRow(409), ""},
+	{"GET /api/watchet/hub/telegram-links/{id}", adminRow, ""},
 	{"GET /api/watchet/w/{ws}/servers", wsReadRow, ""},
 	{"GET /api/watchet/w/{ws}/servers/live", wsReadRow, ""},
 	{"GET /api/watchet/w/{ws}/servers/sparklines", wsReadRow, ""},
@@ -315,6 +324,10 @@ func newMatrixFixture(t *testing.T, pattern string) matrixFixture {
 	s := h.Seed()
 	h.Exec(t, `INSERT INTO notification_channels (id, workspace_id, name, type, config, created, updated) VALUES
 		('mx-ch-w', ?, 'Channel', 'telegram', 'sealed', 0, 0), ('mx-ch-h', NULL, 'Channel', 'telegram', 'sealed', 0, 0)`, s.W.ID)
+	h.Exec(t, `INSERT INTO telegram_links (id, code_hash, workspace_id, created_by, lang, tz, enabled, is_default, for_group,
+		expires_ms, created, updated) SELECT 'mx-link-w', randomblob(32), ?, id, 'en', 'UTC', 1, 1, 0, 0, 0, 0 FROM users
+		WHERE email = 'dev@test.local' UNION ALL SELECT 'mx-link-h', randomblob(32), NULL, id, 'en', 'UTC', 1, 1, 0, 0, 0, 0
+		FROM users WHERE email = 'dev@test.local'`, s.W.ID)
 	h.Exec(t, `INSERT INTO alert_rules (id, workspace_id, name, kind, target_type, target_id, created, updated) VALUES
 		('mx-rule-w', ?, 'Rule', 'matrix_down', 'matrix', 'fixture', 0, 0), ('mx-rule-h', NULL, 'Rule', 'hub_health', 'hub', 'hub', 0, 0)`, s.W.ID)
 	h.Exec(t, `INSERT INTO incidents (id, workspace_id, source_type, source_id, kind, severity, state, dedupe_key, url,
@@ -550,6 +563,12 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 		id = "mx-ch-h"
 	case "PATCH /api/watchet/hub/channels/{id}":
 		id, body = "mx-ch-h", map[string]string{"name": "Renamed"}
+	case "GET /api/watchet/w/{ws}/telegram-links/{id}":
+		id = "mx-link-w"
+	case "GET /api/watchet/hub/telegram-links/{id}":
+		id = "mx-link-h"
+	case "PUT /api/watchet/hub/telegram-bot", "POST /api/watchet/w/{ws}/telegram-links", "POST /api/watchet/hub/telegram-links":
+		body = map[string]string{}
 	case "POST /api/watchet/w/{ws}/alert-rules":
 		body = map[string]string{"name": "Override", "kind": "matrix_down", "target_type": "matrix", "target_id": "new"}
 	case "POST /api/watchet/hub/alert-rules":
