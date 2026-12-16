@@ -28,6 +28,16 @@ func TestS5_WIRE_3_BackupNeedsResticAndItsInstall(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(true)
+	if os.Geteuid() != 0 {
+		if err := os.Chmod(options.Etc, 0o000); err != nil {
+			t.Fatal(err)
+		}
+		// An unreachable folder belongs to another install: no backups, and no error that stops the agent.
+		check(false)
+		if err := os.Chmod(options.Etc, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := os.Chmod(options.Restic, 0o644); err != nil {
 		t.Fatal(err)
 	}

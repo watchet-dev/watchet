@@ -61,8 +61,9 @@ func backupInstalled(options backup.Options) (bool, error) {
 	if !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
 		return false, nil
 	}
+	// A folder this process cannot reach is another agent's install, not this one's.
 	info, err = os.Stat(filepath.Join(options.Etc, "secrets"))
-	if errors.Is(err, os.ErrNotExist) {
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, os.ErrPermission) {
 		return false, nil
 	}
 	return err == nil && info.IsDir(), err
