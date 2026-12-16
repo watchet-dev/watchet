@@ -64,6 +64,9 @@ brief. Work the existing features still need is in [todo.md](todo.md).
   Needs HTTPS on the hub and a service worker.
 - **MCP server.** Lets AI assistants query watchet and act on it: "which sites were down this week", "mute
   server X for an hour". Needs the public API.
+- **SQLite backups for release-based deploys.** Deployer, Capistrano and Envoyer keep the SQLite database in
+  `shared/` next to the `current` symlink, outside the project that backup setup now requires it to be in, so
+  setup skips it. Supporting it means widening that check safely; not a priority, it adds complexity and risk.
 
 ## Not planned
 
