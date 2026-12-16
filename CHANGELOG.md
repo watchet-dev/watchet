@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Rewrite the guides around the UI, with a [configuration reference](docs/configuration.md) of every hub and agent
+  setting, Telegram setup, first steps and troubleshooting after the install. Building from a checkout moves to
+  CONTRIBUTING.md and the hub's internals to [docs/dev](docs/dev/README.md).
 - Connect a Telegram chat or group to alerts without a bot of your own: the hub admin sets the hub's bot token in
   Admin → Settings, and anyone who manages channels opens a link to the bot and presses Start. Each hub needs a
   bot of its own; a conflict shows in Admin → Settings and System. See [Telegram channels](docs/alerting.md).
