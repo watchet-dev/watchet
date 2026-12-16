@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.2.0
+
 - Rewrite the guides around the UI, with a [configuration reference](docs/configuration.md) of every hub and agent
   setting, Telegram setup, first steps and troubleshooting after the install. Building from a checkout moves to
   CONTRIBUTING.md and the hub's internals to [docs/dev](docs/dev/README.md).
