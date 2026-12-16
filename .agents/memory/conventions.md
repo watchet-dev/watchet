@@ -38,7 +38,9 @@
 - A new migration also changes `internal/hub/db/testdata/schema.sql` (the golden schema; no flag regenerates it,
   dump `sqlite_master` from a migrated test database). Tests read the last version instead of pinning it:
   `latestMigration(t)` in `internal/hub/db` and `test/acceptance`, the database's own version in the self-backup
-  manifest test. Pinned numbers broke twice on 2026-12-16, when parallel branches added 0013, 0014 and 0015.
+  manifest test; fixture migrations take the numbers after the last released one (`failingSource`). Pinned numbers
+  broke twice on 2026-12-16, when parallel branches added 0013, 0014 and 0015, and again at the v0.2.0 release,
+  when `released.sha256` took 0014 and 0015 from the fixture (2026-12-17).
 - A migration that rebuilds a table with `ON DELETE CASCADE` children runs `-- +goose NO TRANSACTION` and sets
   `PRAGMA foreign_keys = OFF` before its own `BEGIN IMMEDIATE … COMMIT` (`0016_site_types.sql`): inside goose's
   transaction the pragma is ignored and `DROP TABLE` deletes every child row, and `legacy_alter_table` does not
