@@ -10,7 +10,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -126,31 +125,4 @@ func (a alertHub) latest(t *testing.T, path string) metricsLatest {
 	var item metricsLatest
 	a.h.Do(a.admin, http.MethodGet, path+"/latest", nil).Want(t, 200, "").Decode(t, &item)
 	return item
-}
-
-func (a alertHub) awaitIncident(t *testing.T, path string, agent agentProcess, kind, detail, state, reason string, limit time.Duration) {
-	t.Helper()
-	awaitAgentCondition(t, limit, agent, kind+" "+detail+" "+state, func() bool {
-		items := a.findIncidents(t, path, kind, detail, state)
-		return len(items) == 1 && (reason == "" || items[0].Cause == reason)
-	})
-}
-
-func (a alertHub) awaitDisk(t *testing.T, path string, agent agentProcess, percent float64) {
-	t.Helper()
-	awaitAgentCondition(t, 22*time.Second, agent, "disk observation", func() bool {
-		latest := a.latest(t, path)
-		return len(latest.Disks) == 1 && latest.Disks[0].Pct == percent
-	})
-}
-
-func (a alertHub) awaitContainers(t *testing.T, path string, agent agentProcess, want map[string]string) {
-	t.Helper()
-	awaitAgentCondition(t, 25*time.Second, agent, "container observation", func() bool {
-		got := make(map[string]string)
-		for _, item := range a.latest(t, path).Containers {
-			got[item.Name] = item.State
-		}
-		return reflect.DeepEqual(got, want)
-	})
 }

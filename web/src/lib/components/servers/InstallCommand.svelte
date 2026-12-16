@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Install command with Copy and the one-time warning, then "Waiting for agent…" that flips to
 	// "Connected" on the first accepted sample, polled every 3 s. A hub build without a release has no
-	// command (S8-UI-1): only the reason is shown.
+	// command (S8-HUB-3): only the reason is shown.
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';

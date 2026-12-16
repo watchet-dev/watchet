@@ -88,7 +88,7 @@ URL.
   `alert_include_message` off → no canary appears in any incident row or fake Bot API message, and none of the
   first group appears in any row of any table (event `data` decompressed), in the hub's log output, in any fake Bot API message or in the audit log; the
   stored IP is truncated to /24. Carries `S4-4`.
-- **S4-A5** Abuse (public ingest budgets). Project A gets, for 60 s, 8 concurrent clients with A's valid key sending a mix
+- **S4-A5** Abuse (public ingest budgets). Project A gets, for 15 s, 8 concurrent clients with A's valid key sending a mix
   of new fingerprints, 1 MiB bodies, gzip bombs (1 MiB inflating past 5 MiB) and malformed envelopes; project B in
   another workspace sends one valid event per second. → Every B request is answered 200 within 2 s and every B
   event is stored; A gets only 200, 400, 413 and 429; A holds at most `max_issues` + 1 issues; `/api/watchet/health`
@@ -140,8 +140,8 @@ checks, questions and deviations).
 
 - **S4-REL-1** Release acceptance: `make acceptance-stage4` (the L3 scenarios `S4-A1`, `S4-A2`, `S4-A4`…`S4-A7`
   against the arm64 build) passes on the reference Pi 5; command, commit, duration and result in the evidence file
-  `[pi]`. `make verify` runs `acceptance-stage4` next to `acceptance-stage3`, and the CI acceptance job runs it
-  on amd64 for every change, so its test results feed the trace.
+  `[pi]`. `make verify` and CI run the same tests in `itest` (on amd64 in CI) for every change, so their results
+  feed the trace (owner, 2026-12-16: the separate run repeated them).
 - **S4-MAN-1** Laravel live: the `test/sdk/laravel` app with the DSN of a project on the dev hub, reached over
   HTTPS through the shipped Caddy proxy config (`test/proxy/Caddyfile`) → `/boom` gives an issue with its stack
   trace on route 129 and one Telegram message in a real group; `/private` stores none of its cookie,

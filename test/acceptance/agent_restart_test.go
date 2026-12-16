@@ -132,7 +132,7 @@ func TestS1_A12_HubRestartResumesCommands(t *testing.T) {
 	path := a.base + "/servers/" + agent.ServerID
 	request := fixtureCommand{Name: "test.sleep", Args: map[string]int{"s": 1}, Redeliver: true}
 	resume := a.dispatch(path, request)
-	request.UntilMS = time.Now().Add(5 * time.Second).UnixMilli()
+	request.UntilMS = time.Now().Add(2 * time.Second).UnixMilli()
 	expired := a.dispatch(path, request)
 	if items := a.commands(path); items[resume].State != "pending" || items[expired].State != "pending" {
 		t.Fatal("offline redeliver commands were not queued")
@@ -140,7 +140,7 @@ func TestS1_A12_HubRestartResumesCommands(t *testing.T) {
 	a.hub.Kill()
 	a.hub.StartReady(3 * time.Second)
 	select {
-	case <-time.After(10 * time.Second):
+	case <-time.After(3 * time.Second):
 	case <-t.Context().Done():
 		t.Fatal(t.Context().Err())
 	}

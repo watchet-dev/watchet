@@ -268,7 +268,11 @@ func (a *App) start(ctx, background context.Context, environ []string, modules [
 		return err
 	}
 	a.Config.logEffective(a.Log, environ)
-	a.Auth, err = auth.New(bootCtx, a.DB, a.Clock, a.Log)
+	newAuth := auth.New
+	if a.Config.TestLightHashing {
+		newAuth = auth.NewLightHashing
+	}
+	a.Auth, err = newAuth(bootCtx, a.DB, a.Clock, a.Log)
 	if err != nil {
 		return err
 	}

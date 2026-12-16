@@ -135,7 +135,7 @@ func authFixture(t *testing.T, engine hashEngine) (*Service, *db.DB, *clock.Fake
 	factory := New
 	if engine != nil {
 		factory = func(ctx context.Context, d *db.DB, c clock.Clock, logger *slog.Logger) (*Service, error) {
-			return newService(ctx, d, c, logger, engine)
+			return newService(ctx, d, c, logger, newPasswords(c, engine))
 		}
 	}
 	s, err := factory(t.Context(), d, f, nil)

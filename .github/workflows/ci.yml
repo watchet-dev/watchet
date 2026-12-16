@@ -1,12 +1,15 @@
 name: CI
 # Run with -race because the reference Pi has a 39-bit address space. Include the tagged results needed by trace.
 # The full verification suite runs locally with `make verify RACE=0` before a push (S0-CI-1).
-# Only the public repository runs the jobs (owner, 2026-12-15); fuzz runs when started by hand.
+# Only the public repository runs the jobs (owner, 2026-12-15); fuzz runs nightly and when started by hand
+# (owner, 2026-12-16). A crasher fails the job, and its input is printed in the log for testdata/fuzz.
 on:
   pull_request:
     branches: [main]
   push:
     branches: [main]
+  schedule:
+    - cron: '17 1 * * *'
   workflow_dispatch:
 
 permissions:
@@ -14,16 +17,16 @@ permissions:
 
 jobs:
   test:
-    if: github.repository == 'watchet-dev/watchet'
+    if: github.repository == 'watchet-dev/watchet' && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
         with:
           go-version: '1.27.5'
-      - run: make test test-hostproc itest memtest acceptance-stage3 acceptance-stage4 trace REQUIRE_STORAGE=0
+      - run: make test test-hostproc itest memtest trace REQUIRE_STORAGE=0
   fuzz:
-    if: github.repository == 'watchet-dev/watchet' && github.event_name == 'workflow_dispatch'
+    if: github.repository == 'watchet-dev/watchet' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -31,3 +34,9 @@ jobs:
         with:
           go-version: '1.27.5'
       - run: make fuzz FUZZTIME=60s
+      - if: failure()
+        run: |
+          for file in $(git ls-files --others --exclude-standard -- '*testdata/fuzz/*'); do
+            echo "=== $file"
+            cat "$file"
+          done

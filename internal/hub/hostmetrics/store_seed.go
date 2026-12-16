@@ -18,6 +18,7 @@ func SeedRetention(ctx context.Context, d *db.DB, workspace string, now time.Tim
 	minuteEnd := now.UTC().Add(-2 * time.Minute).Truncate(time.Minute).Unix()
 	hourEnd := now.UTC().Truncate(time.Hour).Add(-time.Hour)
 	return d.WriteLow(ctx, func(tx *db.Tx) error {
+		first := ""
 		for server := range SeedServerCount {
 			scope := serverScope{workspace: workspace, id: fmt.Sprintf("seedmetrics%015d", server)}
 			progress(scope.id)
@@ -25,6 +26,13 @@ func SeedRetention(ctx context.Context, d *db.DB, workspace string, now time.Tim
 				scope.id, workspace, fmt.Sprintf("Metrics fixture %02d", server+1), now.UnixMilli(), now.UnixMilli()); err != nil {
 				return err
 			}
+			if first != "" {
+				if err := copySeedMetrics(ctx, tx, first, scope.id); err != nil {
+					return err
+				}
+				continue
+			}
+			first = scope.id
 			if err := seedServerMetrics(ctx, tx, scope, now.Unix(), minuteEnd+60, hourEnd.Unix()+3600); err != nil {
 				return err
 			}
@@ -74,6 +82,25 @@ func seedServerMetrics(ctx context.Context, tx *db.Tx, scope serverScope, rawEnd
 					return err
 				}
 			}
+		}
+	}
+	return nil
+}
+
+// seedCopies give a server the first server's rows over the columns the store writes: the same volume as writing
+// each server through putMetric and putDisk, at a fraction of the time.
+var seedCopies = [...]string{
+	"INSERT INTO metrics_raw (server_id," + metricFields + ") SELECT ?," + metricFields + " FROM metrics_raw WHERE server_id=?",
+	"INSERT INTO metrics_1m (server_id," + rollupFields + ") SELECT ?," + rollupFields + " FROM metrics_1m WHERE server_id=?",
+	"INSERT INTO metrics_1h (server_id," + rollupFields + ") SELECT ?," + rollupFields + " FROM metrics_1h WHERE server_id=?",
+	"INSERT INTO disk_metrics_1m (server_id," + diskFields + ") SELECT ?," + diskFields + " FROM disk_metrics_1m WHERE server_id=?",
+	"INSERT INTO disk_metrics_1h (server_id," + diskFields + ") SELECT ?," + diskFields + " FROM disk_metrics_1h WHERE server_id=?",
+}
+
+func copySeedMetrics(ctx context.Context, tx *db.Tx, from, to string) error {
+	for _, query := range seedCopies {
+		if _, err := tx.ExecContext(ctx, query, to, from); err != nil {
+			return err
 		}
 	}
 	return nil

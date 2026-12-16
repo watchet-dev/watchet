@@ -33,7 +33,7 @@ adds.
   controlled by the test).
 - **L3 hub.** The `alerttest` build of Stage 1 with its fake Bot API; Stage 5 adds no hub build tag.
 - Makefile targets: `itest-backup` (build tag `dbtest`: the DB container suites, `S5-A1`, `S5-A8`, `S5-A9`),
-  `acceptance-stage5` (L3: `S5-A2`, `S5-A4`, `S5-A6`, `S5-A7`), `itest-images` (prints and runs the two image
+  `acceptance-stage5` (L3: `S5-A2`, `S5-A4`, `S5-A7`), `itest-images` (prints and runs the two image
   builds; owner). `make verify` runs `itest-backup` and `acceptance-stage5`.
 - `tools/memtest` profile `backups` (`S5-1`, `S5-9`) and the backup load of the `combined` profile (`S5-8`).
 
@@ -106,9 +106,12 @@ the Stage 1 routes; the machine URL is the hub's loopback URL.
      `backup_mass_delete` and opens `backup_maintenance_failed`. The result has `ok` false and "deletes refused by
      hub". Allow (route 141) → the next maintenance completes and the incident resolves.
   8. Deleting the server archives the repository: files, snapshot rows and read tokens for developers remain.
-- **S5-A6** Budget. Workspace W1 with `limit_backup_gb` 1 backs up a SQLite source holding more than 1 GiB of
-  incompressible data → the run fails with `storage quota exceeded` and one `backup_failed` message; a backup of
-  workspace W2 started at the same time succeeds; `/api/watchet/health` answers 200 throughout.
+- **S5-A6** Budget (L2; owner 2026-12-16: the arithmetic needs no restic run over 1 GiB). Workspace W1 with
+  `limit_backup_gb` 1 holds 1 GiB − 64 bytes (a sparse file) and has a 32-byte upload in flight → an upload of 33
+  bytes gets 507 `storage_quota`, one of 32 bytes (ending exactly at the limit) lands, and after the slow upload
+  lands one more byte gets 507; an upload of workspace W2 lands while W1's upload is in flight. The agent's
+  mapping of a 507 (`S5-AGT-5`) and the failed run with "workspace storage limit reached" and its one
+  `backup_failed` (`S5-RES-2`) have their own tests.
 - **S5-A7** Compromised server. Time `T` is taken after the last good backup. With the agent token and the
   repository password, a script using restic and the raw client deletes every file of every type, overwrites
   `config`, a key and a pack, and uploads its own key, an index file with garbage content (its name the SHA-256 of

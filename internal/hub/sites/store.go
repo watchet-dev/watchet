@@ -186,15 +186,20 @@ func insertLink(ctx context.Context, tx *db.Tx, ws, targetID, siteID string) err
  WHERE t.workspace_id=? AND t.id=? AND s.id=?`, ws, targetID, siteID))
 }
 
+// checkColumns and hourColumns are what insertCheck and putHour write besides site_id.
+const (
+	checkColumns = "ts_ms,trigger,interval_s,ok,status_code,latency_ms,error"
+	hourColumns  = "ts,checks,fails,avg_ms,p95_ms,max_ms,down_s,paused_s,unknown_s,hist"
+)
+
 func insertCheck(ctx context.Context, tx *db.Tx, ws, id string, row Check) error {
-	return affected(tx.ExecContext(ctx, `INSERT INTO site_checks (site_id,ts_ms,trigger,interval_s,ok,status_code,latency_ms,error)
+	return affected(tx.ExecContext(ctx, `INSERT INTO site_checks (site_id,`+checkColumns+`)
  SELECT id,?,?,?,?,?,?,? FROM sites WHERE workspace_id=? AND id=?`,
 		row.TSMS, row.Trigger, row.IntervalS, row.OK, row.StatusCode, row.LatencyMS, row.Error, ws, id))
 }
 
 func putHour(ctx context.Context, tx *db.Tx, ws, id string, row Hour) error {
-	return affected(tx.ExecContext(ctx, `INSERT OR REPLACE INTO site_checks_1h
- (site_id,ts,checks,fails,avg_ms,p95_ms,max_ms,down_s,paused_s,unknown_s,hist)
+	return affected(tx.ExecContext(ctx, `INSERT OR REPLACE INTO site_checks_1h (site_id,`+hourColumns+`)
  SELECT id,?,?,?,?,?,?,?,?,?,? FROM sites WHERE workspace_id=? AND id=?`,
 		row.TS, row.Checks, row.Fails, row.AvgMS, row.P95MS, row.MaxMS, row.DownS, row.PausedS, row.UnknownS, row.Hist, ws, id))
 }

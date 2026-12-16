@@ -37,15 +37,21 @@ type Service struct {
 
 // New constructs an auth service and prepares the dummy password hash.
 func New(ctx context.Context, d *db.DB, c clock.Clock, log *slog.Logger) (*Service, error) {
-	return newService(ctx, d, c, log, nil)
+	return newService(ctx, d, c, log, newPasswords(c, nil))
 }
 
-func newService(ctx context.Context, d *db.DB, c clock.Clock, log *slog.Logger, engine hashEngine) (*Service, error) {
+// NewLightHashing is New with new passwords hashed at the smallest Argon2id cost, for in-process tests that sign
+// in many times. LoadConfig never selects it (app.Config.TestLightHashing).
+func NewLightHashing(ctx context.Context, d *db.DB, c clock.Clock, log *slog.Logger) (*Service, error) {
+	return newService(ctx, d, c, log, newLightPasswords(c))
+}
+
+func newService(ctx context.Context, d *db.DB, c clock.Clock, log *slog.Logger, p *passwords) (*Service, error) {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
 	s := &Service{
-		db: d, clock: c, log: log, passwords: newPasswords(c, engine), limits: newLimits(c),
+		db: d, clock: c, log: log, passwords: p, limits: newLimits(c),
 		confirms: confirmations{byHash: make(map[[32]byte]*list.Element)},
 	}
 	dummy, _ := NewToken("wts_")

@@ -11,7 +11,7 @@ checklist and the stage Definition of Done.
 | L2 in-process API | `internal/hub/apptest` harness | `make test` | routes, access matrix, auth, throttling, expiry — the full app in-process on a temp dir with a fake clock |
 | L3 acceptance | `test/acceptance`, build tag `itest` | `make itest` (locally, in `make verify`) | the real binary: process lifecycle, logs, files, signals, CLI, crash safety |
 | L4 proxy | `test/proxy`, tag `proxytest`, Docker | `make proxytest` (locally, in `make verify`) | the root `compose.yaml` run, Caddy single and split origin, HTTPS cookies, forwarded headers |
-| L5 fuzz | `Fuzz*` in L1 packages | `make fuzz` (nightly 60 s per target; 5 s in `make verify`) | parsers never panic and keep their invariants |
+| L5 fuzz | `Fuzz*` in L1 packages | `make fuzz` (60 s per target, nightly in CI; not in `make verify`, owner 2026-12-16) | parsers never panic and keep their invariants |
 | L6 memory and size | `tools/memtest` (tag `memtest`), `tools/size` (tag `size`) — Go tests that start the built binary | `make memtest` and `make size` (locally, in `make verify`) | NFR S0-1, S0-2 |
 | Evidence | `docs/evidence/stage-0.md` | by hand | `[pi]`, `[manual]` items |
 
@@ -106,9 +106,11 @@ below is one test (subtests per numbered step allowed); IDs go in the test names
   and `user disable` while the hub runs → the user's session 401 on its next request; `--password-stdin`; `user
   disable` of the last admin refused; `healthcheck` 0 while running, 1 when stopped; a CLI write while a client
   keeps the hub's writer busy succeeds (`S0-DB-13`).
-- **S0-A13** Health and heartbeat. With a local HTTP server as `WATCHET_HEARTBEAT_URL` (`--dev`, path
-  `/hb-canary-<random>`): hits arrive every 60 s (first within 75 s). With `WATCHET_MIN_FREE_MB=1048576`: health
-  → 503 with component `disk` within 40 s, `healthcheck` exits 1, heartbeats stop.
+- **S0-A13** Health and heartbeat. The heartbeat is L2, fake clock (owner 2026-12-16: nothing there needs the
+  binary): with a local HTTP server as `WATCHET_HEARTBEAT_URL` (`--dev`), hits arrive at 60 s and 120 s after start
+  and none a second earlier; with `WATCHET_MIN_FREE_MB=1048576`, after three probes health → 503 with component
+  `disk` and a heartbeat run sends nothing. The binary with the same setting: health → 503 with component `disk`
+  within 40 s, `healthcheck` exits 1.
 - **S0-A14** Proxy-backed auth (L4). Compose with Caddy (`tls internal`)
   in front: sign-in over HTTPS (admin from `create-admin`) sets `__Host-wt_session` with `Secure`; a POST with `Origin:
   https://evil.example` → 403 `cross_origin`; a client-sent `X-Forwarded-For: 9.9.9.9` does not become the

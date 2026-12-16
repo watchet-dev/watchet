@@ -206,3 +206,5 @@ Other people or agents may be working in this checkout at the same time.
 - Acceptance criteria and plans: the stage specs in `docs/spec/impl/stage-N/` with IDs such as `S3-ING-1`, checked
   by `tools/trace`; owner runs and decisions in `docs/evidence/` (one file per stage). `<memory>/features/` is not used.
 - Backlog: `docs/todo.md`; planned features: `docs/roadmap.md`.
+- Commits: every commit is signed off (`git commit -s`, DCO, see `CONTRIBUTING.md`), the owner's and agents' included;
+  the DCO app checks each pull request (owner, 2026-12-16).
