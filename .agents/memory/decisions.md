@@ -34,7 +34,9 @@ project is worked on.
   neither and shows a command that names the release URL. Why: a compromised hub could otherwise hand servers
   its own agent or script, and the script runs as root (owner). A hub installs the agent of its nearest tag, so
   a build with commits on top of a tag still installs; a build without a tag shows no command. Rejected: the hub
-  serving agents of its own version (O-2 before), which also cost about 10 MB of image.
+  serving agents of its own version (O-2 before), which also cost about 10 MB of image. restic likewise comes only
+  from restic's own GitHub release (S5-INS-1); serving it from the hub was dropped from Stage 5 "Later" (owner,
+  2026-12-16).
 - 2026-12-15 Licenses are declared by path: the root `LICENSE` (AGPL-3.0-only) and a `LICENSE` in each of the six
   MIT folders; source files carry no SPDX or copyright headers (owner). Why: pkg.go.dev, go-licenses and GitHub
   read `LICENSE` files, not headers, and comparable mixed-license projects such as Grafana work the same way;

@@ -194,7 +194,6 @@ At the end of the stage: the output of `make verify`, the `[pi]` and `[manual]` 
 
 ## Later
 
-- Serving restic from the hub at install; today the installer downloads the pinned release from GitHub.
 - External storage targets (O-13, O-14, O-16). Dumps are expected to live in S3-compatible storage, with the hub
   disk as the first target; everything in this spec applies to both.
   - `hub`: a hub S3 bucket with versioning, where a delete leaves a non-current version (the S3 form of the
