@@ -77,7 +77,7 @@ func New(d *db.DB, c clock.Clock, log *slog.Logger, keys *secrets.Keyring,
 		db: d, clock: c, log: log, keys: keys, egress: clients, engine: engine,
 		probe: probe.NewHTTP(c, clients), tcp: probe.NewTCP(c, clients), ping: probe.NewPing(c, clients),
 		tls: probe.NewTLS(c, clients), domains: domain.NewClient(c, clients), pingAvailable: egress.PingAvailable,
-		confirm: confirmation{clock: c, confirm: network.Confirm},
+		confirm: confirmation{confirm: network.Confirm},
 		scopes:  make(map[schedule.Key]checkScope),
 	}
 	s.writer = newResultWriter(d, c, log, engine)

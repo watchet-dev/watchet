@@ -5,6 +5,17 @@
 - Fake-clock scenario tests: advance the clock in small steps and leave real time between them. The gateway closes
   a link whose pong misses a 10-second fake-clock timer, and a Stage 3 scenario failed under full-suite load when
   its step helper gave 1 ms of real time per fake second (2026-12-06).
+- Under -race a request can reach the hub after the last fake-clock step and then wait on a fake-clock timer, such
+  as the DB batcher's 5 s flush. A wait for its result first waits on the stopped clock, then moves it at real-time
+  pace (`settle` in `internal/hub/hostmetrics`): a clock run ten times faster fired the hub's jobs and deadlines
+  faster than the writes kept up, and the replay scenario never caught up on CI (2026-12-17). A network wait in hub
+  code is bounded in real time (the sites `confirmation`, socket deadlines): its 4 s budget on a fast fake clock ran
+  out before the netcheck answered and stored failed checks as `hub offline` (2026-12-17).
+- The hourly maintenance job fails with pending metric minutes in the first minute and a half of each hour. The
+  acceptance hub runs on the real clock, so a test that runs the job first waits for `metrics_state.minute_done`
+  (`awaitHourlyMetrics` in `test/acceptance`); a run at 15:00:45 got HTTP 500 on CI (2026-12-17). In `apptest` the
+  fake clock starts at 2026-01-01 00:00 UTC and `AwaitHourlyMetrics` moves it to 00:02: anything due within two
+  minutes expires on the way, which S10-RET-1 counted only when the deadline job won the race (2026-12-17).
 - Real-time waits in tests (context deadlines, polling loops) are hang guards, not speed limits: size them for
   -race on CI, where one SQLite write takes about 0.1 s (30 to 60 s). Fake-clock wait budgets also leave room for
   periodic checks that miss ticks under -race. Three 2 to 5 s guards and the S3-A7 fake-clock budget failed the
@@ -30,7 +41,9 @@
 - A new migration also changes `internal/hub/db/testdata/schema.sql` (the golden schema; no flag regenerates it,
   dump `sqlite_master` from a migrated test database). Tests read the last version instead of pinning it:
   `latestMigration(t)` in `internal/hub/db` and `test/acceptance`, the database's own version in the self-backup
-  manifest test. Pinned numbers broke twice on 2026-12-16, when parallel branches added 0013, 0014 and 0015.
+  manifest test; fixture migrations take the numbers after the last released one (`failingSource`). Pinned numbers
+  broke twice on 2026-12-16, when parallel branches added 0013, 0014 and 0015, and again at the v0.2.0 release,
+  when `released.sha256` took 0014 and 0015 from the fixture (2026-12-17).
 - A migration that rebuilds a table with `ON DELETE CASCADE` children runs `-- +goose NO TRANSACTION` and sets
   `PRAGMA foreign_keys = OFF` before its own `BEGIN IMMEDIATE … COMMIT` (`0016_site_types.sql`): inside goose's
   transaction the pragma is ignored and `DROP TABLE` deletes every child row, and `legacy_alter_table` does not

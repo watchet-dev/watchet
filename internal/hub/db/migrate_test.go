@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -172,16 +173,17 @@ func TestS0_MIG_3_FailureLeavesVersionAndSnapshot(t *testing.T) {
 	if err := d.migrateTo(ctx, 4); err != nil {
 		t.Fatal(err)
 	}
-	result, err := d.migrate(ctx, dir, "failtest", failingSource(t))
+	source, succeeded, failing := failingSource(t)
+	result, err := d.migrate(ctx, dir, "failtest", source)
 	snapshot := filepath.Join(dir, "pre-failtest-from-v4.db")
-	if err == nil || result.Snapshot != snapshot || !strings.Contains(log.String(), "0015_fail.sql") || !strings.Contains(log.String(), snapshot) {
+	if err == nil || result.Snapshot != snapshot || !strings.Contains(log.String(), failing) || !strings.Contains(log.String(), snapshot) {
 		t.Fatalf("failed upgrade = %+v, %v, log: %s", result, err, log.String())
 	}
 	if info, err := os.Stat(snapshot); err != nil || info.Size() == 0 {
 		t.Fatalf("missing pre-migration image: %v", err)
 	}
 	var version, tables int
-	if err := d.Reader().QueryRowContext(ctx, "SELECT max(version_id) FROM goose_db_version").Scan(&version); err != nil || version != 14 {
+	if err := d.Reader().QueryRowContext(ctx, "SELECT max(version_id) FROM goose_db_version").Scan(&version); err != nil || version != succeeded {
 		t.Fatalf("migration version after failure = %d, %v", version, err)
 	}
 	if err := d.Reader().QueryRowContext(ctx, "SELECT count(*) FROM sqlite_schema WHERE name = 'rolled_back'").Scan(&tables); err != nil || tables != 0 {
@@ -189,14 +191,17 @@ func TestS0_MIG_3_FailureLeavesVersionAndSnapshot(t *testing.T) {
 	}
 }
 
-// failingSource holds the released migrations, then 0014 that succeeds and 0015 that fails.
-func failingSource(t *testing.T) fs.FS {
+// failingSource holds the released migrations, then one that succeeds and one that fails. It returns the version of
+// the one that succeeds and the name of the one that fails: numbers follow the last released migration, since pinned
+// ones collided with the migrations a release recorded.
+func failingSource(t *testing.T) (fs.FS, int, string) {
 	t.Helper()
 	source := fstest.MapFS{}
 	manifest, err := fs.ReadFile(migrationSources(), "released.sha256")
 	if err != nil {
 		t.Fatal(err)
 	}
+	last := 0
 	for line := range strings.Lines(string(manifest)) {
 		fields := strings.Fields(line)
 		if len(fields) != 2 {
@@ -208,10 +213,16 @@ func failingSource(t *testing.T) fs.FS {
 			t.Fatal(err)
 		}
 		source[name] = &fstest.MapFile{Data: data}
+		version, err := strconv.Atoi(strings.SplitN(name, "_", 2)[0])
+		if err != nil {
+			t.Fatalf("invalid migration name %q", name)
+		}
+		last = max(last, version)
 	}
-	source["0014_success.sql"] = &fstest.MapFile{Data: []byte("-- +goose Up\nCREATE TABLE kept (id INTEGER);\n")}
-	source["0015_fail.sql"] = &fstest.MapFile{Data: []byte("-- +goose Up\nCREATE TABLE rolled_back (id INTEGER);\nINSERT INTO missing_table VALUES (1);\n")}
-	return source
+	failing := fmt.Sprintf("%04d_fail.sql", last+2)
+	source[fmt.Sprintf("%04d_success.sql", last+1)] = &fstest.MapFile{Data: []byte("-- +goose Up\nCREATE TABLE kept (id INTEGER);\n")}
+	source[failing] = &fstest.MapFile{Data: []byte("-- +goose Up\nCREATE TABLE rolled_back (id INTEGER);\nINSERT INTO missing_table VALUES (1);\n")}
+	return source, last + 1, failing
 }
 
 func TestS0_MIG_2_SnapshotCutByCrashIsRetaken(t *testing.T) {
@@ -264,7 +275,8 @@ func TestS0_MIG_2_SnapshotCutByCrashIsRetaken(t *testing.T) {
 	}
 	_ = cmd.Wait()
 
-	result, err := d.migrate(ctx, dir, "crash", failingSource(t))
+	source, _, _ := failingSource(t)
+	result, err := d.migrate(ctx, dir, "crash", source)
 	snapshot := filepath.Join(dir, "pre-crash-from-v3.db")
 	if !errors.Is(err, ErrMigrationFailed) || result.Snapshot != snapshot {
 		t.Fatalf("failed upgrade = %+v, %v", result, err)
