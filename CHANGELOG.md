@@ -1,6 +1,13 @@
 # Changelog
 
 ## Unreleased
+- Connect a Telegram chat or group to alerts without a bot of your own: the hub admin sets the hub's bot token in
+  Admin → Settings, and anyone who manages channels opens a link to the bot and presses Start. Each hub needs a
+  bot of its own; a conflict shows in Admin → Settings and System. See [Telegram channels](docs/alerting.md).
+- Every notification channel has a language (English or Russian) and a time zone, by default those of the person
+  who adds it. Alert messages are shorter, say what happened, why and since when in that language and zone, and
+  the test notification, the summary of collapsed alerts and known delivery errors are translated too.
+- A chat that blocked the bot or removed it from the group fails the delivery at once instead of retrying.
 - A short Docker hiccup no longer shows every container of a server as down: the agent waits 4 s for the container
   list instead of 2 s, and the hub counts running containers as down only once Docker has been unavailable for the
   `container_down` delay.
