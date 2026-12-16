@@ -55,7 +55,8 @@ func enroll(ctx context.Context, raw, code, dir string, uid, gid int) error {
 		return errors.New("invalid enrollment code")
 	}
 	hostname, _ := os.Hostname()
-	body, err := json.Marshal(map[string]string{"code": code, "hostname": hostname})
+	// hub_url lets the hub refuse another origin before it spends the code (S1-SRV-3).
+	body, err := json.Marshal(map[string]string{"code": code, "hostname": hostname, "hub_url": origin.String()})
 	if err != nil {
 		return errors.New("cannot encode enrollment request")
 	}
@@ -83,10 +84,18 @@ func enroll(ctx context.Context, raw, code, dir string, uid, gid int) error {
 	rawBody, err := io.ReadAll(io.LimitReader(resp.Body, 8193))
 	valid := err == nil && len(rawBody) <= 8192 && json.Unmarshal(rawBody, &data) == nil
 	if resp.StatusCode != http.StatusOK {
-		if valid && errorCode.MatchString(data.Code) && redact.String(data.Code) == data.Code {
-			return fmt.Errorf("enroll: HTTP %d %s", resp.StatusCode, data.Code)
+		if !valid || !errorCode.MatchString(data.Code) || redact.String(data.Code) != data.Code {
+			return fmt.Errorf("enroll: HTTP %d", resp.StatusCode)
 		}
-		return fmt.Errorf("enroll: HTTP %d", resp.StatusCode)
+		switch hub, err := config.Origin(data.HubURL); {
+		case data.Code == "enroll_invalid":
+			return fmt.Errorf("enroll: HTTP %d %s: the enrollment code was already used or has expired; "+
+				"if you did not use it, rotate the server's token in the hub", resp.StatusCode, data.Code)
+		case data.Code == "hub_url_mismatch" && err == nil:
+			return fmt.Errorf("enroll: HTTP %d %s: this hub enrolls agents at %s; run again with --hub-url %s",
+				resp.StatusCode, data.Code, hub, hub)
+		}
+		return fmt.Errorf("enroll: HTTP %d %s", resp.StatusCode, data.Code)
 	}
 	hub, err := config.Origin(data.HubURL)
 	if !valid || err != nil || !sameOrigin(origin, hub) || !config.ValidToken(data.Token) {

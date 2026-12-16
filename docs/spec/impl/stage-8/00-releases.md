@@ -39,11 +39,14 @@ release checklist.
   the arch from `uname -m` (`x86_64` amd64, `aarch64`/`arm64` arm64, `armv7l` armv7; else exit 1) and downloads
   `watchet-agent-<arch>` from `<repository>/releases/download/v<version>/`, where `<repository>` is the constant
   the agent's updater compiles in (S7-SRC-1), over HTTPS only with at most 5 redirects, each HTTPS. The SHA-256
-  is compared with the rendered one; a mismatch exits 1 with nothing installed. The script prints once: "The
+  is compared with the rendered one; a mismatch exits 1 with no binary installed (an enrollment done before the
+  download, S1-INS-5, stays, so a rerun without `--enroll` finishes the install). The script prints once: "The
   checksum proves the download was not corrupted, not who built it." Tests render it with a local `http` base,
   which switches curl to `http`.
 - **S8-INS-2** `--hub <origin>` names the hub and is required with `--enroll` (exit 1, "--enroll needs --hub");
-  the script passes it to `watchet-agent enroll --hub-url`. Without `--enroll` the existing
+  the script spends the code at that hub itself, as its first network request and before it downloads the agent or
+  restic (S1-INS-5), and sends it as `hub_url` so a hub with another machine URL refuses before the code is spent
+  (S1-SRV-3). Without `--enroll` the existing
   `/etc/watchet-agent/agent.env`, and the hub in it, is kept. The other flags and steps are those of S1-INS-2 and
   S1-INS-4 to S1-INS-7.
 

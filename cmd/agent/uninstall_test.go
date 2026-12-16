@@ -10,12 +10,12 @@ import (
 
 func TestS1_AGT_15_UninstallIsScopedAndRepeatable(t *testing.T) {
 	root := t.TempDir()
-	for _, path := range []string{"etc/watchet", "etc/watchet-agent", "var/lib/watchet-agent", "var/cache/watchet-agent", "etc/systemd/system/watchet-agent.service.d", "usr/local/bin"} {
+	for _, path := range []string{"etc/watchet", "etc/watchet-agent", "var/lib/watchet-agent", "var/cache/watchet-agent", "etc/systemd/system/watchet-agent.service.d", "usr/local/bin", "usr/local/lib/watchet-agent"} {
 		if err := os.MkdirAll(filepath.Join(root, path), 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, path := range []string{"usr/local/bin/watchet-agent", "usr/local/bin/watchet-agent.previous", "usr/local/bin/.watchet-agent.next.tmp-123", "etc/systemd/system/watchet-agent.service", "etc/watchet/canary"} {
+	for _, path := range []string{"usr/local/bin/watchet-agent", "usr/local/bin/watchet-agent.previous", "usr/local/bin/.watchet-agent.next.tmp-123", "etc/systemd/system/watchet-agent.service", "etc/watchet/canary", "usr/local/lib/watchet-agent/restic"} {
 		if err := os.WriteFile(filepath.Join(root, path), nil, 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -61,7 +61,7 @@ func TestS1_AGT_15_UninstallIsScopedAndRepeatable(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(root, "etc/watchet/canary")); err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{"usr/local/bin/watchet-agent", "usr/local/bin/watchet-agent.previous", "usr/local/bin/.watchet-agent.next.tmp-123", "etc/systemd/system/watchet-agent.service", "etc/systemd/system/watchet-agent.service.d", "etc/watchet-agent", "var/lib/watchet-agent", "var/cache/watchet-agent"} {
+	for _, path := range []string{"usr/local/bin/watchet-agent", "usr/local/bin/watchet-agent.previous", "usr/local/bin/.watchet-agent.next.tmp-123", "etc/systemd/system/watchet-agent.service", "etc/systemd/system/watchet-agent.service.d", "etc/watchet-agent", "var/lib/watchet-agent", "var/cache/watchet-agent", "usr/local/lib/watchet-agent"} {
 		if _, err := os.Stat(filepath.Join(root, path)); !os.IsNotExist(err) {
 			t.Fatal(path, err)
 		}

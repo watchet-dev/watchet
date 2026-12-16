@@ -16,12 +16,16 @@ release version (a checkout with no tags) still issues the enrollment code but s
 ## Install and operate
 
 The enrollment code in `install_cmd` is visible in the target machine's shell history, process list and
-sudo log. The code is single-use and expires in 30 minutes. If a code leaks, use `rotate-token` to issue a
-new one.
+sudo log. The code is single-use and expires in 30 minutes. The installer spends it first, before it downloads
+anything, so another local user has only a moment to read it from the process list. If the installer says
+the code was already used and you did not use it, use `rotate-token` to issue a new one: rotation revokes any
+token issued from the old code. Do the same if a code leaks.
 
 - `--enroll CODE` exchanges the code for a server token and writes `/etc/watchet-agent/agent.env` with mode
-  `0640`. It needs `--hub URL`, the hub's machine origin, which the command already carries. The installer
-  creates the service account and starts the service as `watchet-agent`.
+  `0640`, then downloads and installs the agent. It needs `--hub URL`, the hub's machine origin, which the
+  command already carries. If you pass another URL for the same hub, the hub refuses before it spends the code
+  and the installer prints the URL to use. The installer creates the service account and starts the service as
+  `watchet-agent`. If the download fails after enrollment, rerun the installer without `--enroll`.
 - Rerun the installer without `--enroll` to upgrade with the existing token. To replace a token, rotate it on
   the hub and rerun with the new code. Rotation immediately revokes the previous credential.
 - `--docker` adds the account to the Docker group, whose members have root-equivalent access.
@@ -29,7 +33,8 @@ new one.
   metrics history, and alerts, see the [server metrics guide](servers.md).
 - `--backup` installs pinned restic and prepares the agent to run encrypted database backups. See the
   [backup guide](backups.md) for setup, retention, and restore.
-- `--uninstall` removes the agent service, binary, agent-only user and group, configuration, state and cache.
+- `--uninstall` removes the agent service, binary, the restic installed by `--backup`, agent-only user and
+  group, configuration, state and cache.
   It can be run repeatedly. An existing binary also supports `watchet-agent uninstall` as root.
 
 The script checks the agent against the SHA-256 it carries, which comes from the release's `SHA256SUMS`. The

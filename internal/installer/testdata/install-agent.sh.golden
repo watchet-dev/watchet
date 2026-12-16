@@ -16,76 +16,88 @@ fail() {
     exit 1
 }
 
-while [ "$#" -gt 0 ]; do
+# valid_origin accepts what the agent accepts as a hub: https, or plain http only to localhost, a loopback,
+# private or Tailscale address, or a name under .ts.net; the characters allowed need no quoting in JSON.
+valid_origin() {
     case "$1" in
-        --enroll)
-            [ "$#" -ge 2 ] || fail 'missing enrollment code'
-            [ -n "$2" ] || fail 'missing enrollment code'
-            code=$2
-            shift
-            ;;
-        --hub)
-            [ "$#" -ge 2 ] || fail 'missing hub URL'
-            [ -n "$2" ] || fail 'missing hub URL'
-            hub=$2
-            shift
-            ;;
-        --docker) docker=1 ;;
-        --backup) backup=1 ;;
-        --uninstall) uninstall=1 ;;
-        *) printf '%s\n' 'warning: unknown flag ignored' >&2 ;;
+        https://*) authority=${1#https://} ;;
+        http://*) authority=${1#http://} ;;
+        *) return 1 ;;
     esac
-    shift
-done
+    case "$authority" in
+        ''|*[!]0-9A-Za-z.:[-]*) return 1 ;;
+    esac
+    case "$1" in https://*) return 0 ;; esac
+    case "$authority" in
+        \[*\]:*) authority=${authority%:*} ;;
+        \[*\]) ;;
+        *:*) authority=${authority%:*} ;;
+    esac
+    case "$authority" in
+        localhost|?*.ts.net|'[::1]'|\[[fF][cCdD]*\]) return 0 ;;
+        *[!0-9.]*) return 1 ;;
+        127.*|10.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*) return 0 ;;
+        100.6[4-9].*|100.[7-9][0-9].*|100.1[01][0-9].*|100.12[0-7].*) return 0 ;;
+    esac
+    return 1
+}
 
-[ "$(id -u)" -eq 0 ] || fail 'root required'
-command -v systemctl >/dev/null 2>&1 || fail 'systemd required'
+# valid_secret checks a code or token: the prefix in $1, then 43 URL-safe base64 characters.
+valid_secret() {
+    case "$2" in
+        "$1"*) ;;
+        *) return 1 ;;
+    esac
+    case "${2#"$1"}" in
+        *[!0-9A-Za-z_-]*) return 1 ;;
+    esac
+    [ "${#2}" -eq 47 ]
+}
 
-if [ "$uninstall" -eq 1 ]; then
-    if [ -x /usr/local/bin/watchet-agent ]; then
-        exec /usr/local/bin/watchet-agent uninstall
+# enroll_agent spends the code before anything is downloaded, so a local user who reads it from the process
+# list has the shortest window. The code goes to curl on stdin, never in an argument.
+enroll_agent() {
+    node=$(uname -n)
+    case "$node" in
+        ''|*[!0-9A-Za-z._-]*) node=unknown ;;
+    esac
+    hub_scheme=${hub%%:*}
+    set --
+    if [ "$hub_scheme" = http ]; then set -- --noproxy '*'; fi
+    : >"$tmp/enroll"
+    status=$(printf '{"code":"%s","hostname":"%s","hub_url":"%s"}' "$code" "$node" "$hub" |
+        curl -q -sS "$@" --globoff --proto "=$hub_scheme" --max-time 30 --max-filesize 8192 \
+            --header 'Content-Type: application/json' --header 'Accept: text/plain' --data-binary @- \
+            --output "$tmp/enroll" --write-out '%{http_code}' "$hub/api/watchet/agent/enroll") ||
+        fail "cannot reach the hub at $hub"
+    reply_hub=
+    reply_token=
+    reply_error=
+    while IFS= read -r line; do
+        case "$line" in
+            WATCHET_HUB_URL=*) reply_hub=${line#*=} ;;
+            WATCHET_AGENT_TOKEN=*) reply_token=${line#*=} ;;
+            WATCHET_ERROR=*) reply_error=${line#*=} ;;
+        esac
+    done <"$tmp/enroll"
+    case "$status:$reply_error" in
+        200:) ;;
+        403:enroll_invalid)
+            fail "The enrollment code was already used or has expired. If you did not use it, rotate the server's token in the hub." ;;
+        409:hub_url_mismatch)
+            valid_origin "$reply_hub" || fail 'enrollment failed: HTTP 409 hub_url_mismatch'
+            fail "This hub enrolls agents at $reply_hub. The code is still valid: run the command again with --hub '$reply_hub'" ;;
+        *) fail "enrollment failed: HTTP $status" ;;
+    esac
+    if ! valid_origin "$reply_hub" || ! valid_secret wta_ "$reply_token"; then
+        fail 'enrollment failed: invalid hub response'
     fi
-    unit=/etc/systemd/system/watchet-agent.service
-    if [ -e "$unit" ] || [ -L "$unit" ]; then
-        systemctl disable --now watchet-agent
-        rm -f -- "$unit"
-        rm -rf -- "$unit.d"
-        systemctl daemon-reload
-    elif [ -e "$unit.d" ] || [ -L "$unit.d" ]; then
-        rm -rf -- "$unit.d"
-        systemctl daemon-reload
-    fi
-    rm -rf -- /etc/watchet-agent /var/lib/watchet-agent /var/cache/watchet-agent
-    if getent passwd watchet-agent >/dev/null; then userdel watchet-agent; fi
-    if getent group watchet-agent >/dev/null; then groupdel watchet-agent; fi
-    rm -f -- /usr/local/bin/watchet-agent /usr/local/bin/watchet-agent.previous /usr/local/bin/watchet-agent.next /usr/local/bin/.watchet-agent.next.tmp-*
-    exit 0
-fi
-
-case "$(uname -m)" in
-    x86_64)
-        arch=amd64; expected='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
-        restic_arch=amd64; restic_expected='0ccd9fa7885074a24603b051e01bf9bd8b5e45d6a1791e9d9887e9e9372107f7' ;;
-    aarch64|arm64)
-        arch=arm64; expected='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
-        restic_arch=arm64; restic_expected='1188daded239bccb5952a01d2ad33e77a0d3dc34f9d9fc1e7fdda618d44938ef' ;;
-    armv7l)
-        arch=armv7; expected='cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc'
-        restic_arch=arm; restic_expected='34fcedbb2493ade701e166af0cef5ea3d3f5aad1b0c268c7105e1ec511b7d7e1' ;;
-    *) fail 'unsupported architecture' ;;
-esac
-[ -n "$code" ] || [ -f /etc/watchet-agent/agent.env ] || fail 'first install needs --enroll'
-[ -z "$code" ] || [ -n "$hub" ] || fail '--enroll needs --hub'
-
-tmp=$(mktemp -d)
-trap 'rm -rf -- "$tmp"' EXIT
-trap 'exit 1' HUP INT TERM
+    printf 'WATCHET_HUB_URL=%s\nWATCHET_AGENT_TOKEN=%s\n' "$reply_hub" "$reply_token" >"$tmp/agent.env"
+    install -m 0640 -o root -g watchet-agent "$tmp/agent.env" /etc/watchet-agent/.agent.env.new
+    mv -f -- /etc/watchet-agent/.agent.env.new /etc/watchet-agent/agent.env
+}
 
 download_restic() {
-    case "$("$restic_path" version 2>/dev/null || :)" in
-        "restic $restic_version"|"restic $restic_version "*) return ;;
-    esac
-    command -v bzip2 >/dev/null 2>&1 || fail 'bzip2 is required for --backup'
     restic_file="restic_${restic_version}_linux_${restic_arch}.bz2"
     curl -q -fsS -L --max-redirs 5 --proto '=https' --proto-redir '=https' \
         --output "$tmp/restic.bz2" "https://github.com/restic/restic/releases/download/v$restic_version/$restic_file"
@@ -94,40 +106,120 @@ download_restic() {
     bzip2 -d "$tmp/restic.bz2"
 }
 
-if [ "$backup" -eq 1 ]; then download_restic; fi
+# Everything runs from main, called on the last line: a download cut short defines no main and runs nothing.
+main() {
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            --enroll)
+                [ "$#" -ge 2 ] || fail 'missing enrollment code'
+                [ -n "$2" ] || fail 'missing enrollment code'
+                code=$2
+                shift
+                ;;
+            --hub)
+                [ "$#" -ge 2 ] || fail 'missing hub URL'
+                [ -n "$2" ] || fail 'missing hub URL'
+                hub=$2
+                shift
+                ;;
+            --docker) docker=1 ;;
+            --backup) backup=1 ;;
+            --uninstall) uninstall=1 ;;
+            *) printf '%s\n' 'warning: unknown flag ignored' >&2 ;;
+        esac
+        shift
+    done
 
-scheme=${base%%:*}
-set --
-if [ "$scheme" = http ]; then set -- --noproxy '*'; fi
-status=$(curl -q -fsS -L "$@" --globoff --max-redirs 5 --proto "=$scheme" --proto-redir "=$scheme" \
-    --output "$tmp/watchet-agent" --write-out '%{http_code}' "$base/releases/download/v$version/watchet-agent-$arch")
-[ "$status" = 200 ] || fail 'download did not return HTTP 200'
-actual=$(sha256sum "$tmp/watchet-agent")
-[ "${actual%% *}" = "$expected" ] || fail 'agent checksum mismatch'
-printf '%s\n' 'The checksum proves the download was not corrupted, not who built it.'
-printf 'Installing watchet-agent %s\n' "$version"
+    [ "$(id -u)" -eq 0 ] || fail 'root required'
+    command -v systemctl >/dev/null 2>&1 || fail 'systemd required'
 
-if ! getent group watchet-agent >/dev/null; then groupadd --system watchet-agent; fi
-if ! getent passwd watchet-agent >/dev/null; then
-    useradd --system --gid watchet-agent --no-create-home --home-dir /nonexistent \
-        --shell /usr/sbin/nologin watchet-agent
-fi
-if [ "$docker" -eq 1 ]; then
-    printf '%s\n' 'warning: members of the docker group are root-equivalent on this host' >&2
-    usermod -aG docker watchet-agent
-fi
+    if [ "$uninstall" -eq 1 ]; then
+        if [ -x /usr/local/bin/watchet-agent ]; then
+            exec /usr/local/bin/watchet-agent uninstall
+        fi
+        unit=/etc/systemd/system/watchet-agent.service
+        if [ -e "$unit" ] || [ -L "$unit" ]; then
+            systemctl disable --now watchet-agent
+            rm -f -- "$unit"
+            rm -rf -- "$unit.d"
+            systemctl daemon-reload
+        elif [ -e "$unit.d" ] || [ -L "$unit.d" ]; then
+            rm -rf -- "$unit.d"
+            systemctl daemon-reload
+        fi
+        rm -rf -- /etc/watchet-agent /var/lib/watchet-agent /var/cache/watchet-agent /usr/local/lib/watchet-agent
+        if getent passwd watchet-agent >/dev/null; then userdel watchet-agent; fi
+        if getent group watchet-agent >/dev/null; then groupdel watchet-agent; fi
+        rm -f -- /usr/local/bin/watchet-agent /usr/local/bin/watchet-agent.previous /usr/local/bin/watchet-agent.next /usr/local/bin/.watchet-agent.next.tmp-*
+        exit 0
+    fi
 
-install -d -m 0700 -o watchet-agent -g watchet-agent /var/lib/watchet-agent
-install -d -m 0750 -o root -g watchet-agent /etc/watchet-agent
-install -m 0755 -o root -g root "$tmp/watchet-agent" /usr/local/bin/watchet-agent.new
-# A manual install supersedes a remote update in progress: its rollback copy must not replace this binary.
-rm -f -- /usr/local/bin/watchet-agent.previous /usr/local/bin/watchet-agent.next /usr/local/bin/.watchet-agent.next.tmp-* /var/lib/watchet-agent/candidate
-mv -f -- /usr/local/bin/watchet-agent.new /usr/local/bin/watchet-agent
-if [ -n "$code" ]; then
-    /usr/local/bin/watchet-agent enroll --hub-url "$hub" --code "$code"
-fi
+    case "$(uname -m)" in
+        x86_64)
+            arch=amd64; expected='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+            restic_arch=amd64; restic_expected='0ccd9fa7885074a24603b051e01bf9bd8b5e45d6a1791e9d9887e9e9372107f7' ;;
+        aarch64|arm64)
+            arch=arm64; expected='bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
+            restic_arch=arm64; restic_expected='1188daded239bccb5952a01d2ad33e77a0d3dc34f9d9fc1e7fdda618d44938ef' ;;
+        armv7l)
+            arch=armv7; expected='cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc'
+            restic_arch=arm; restic_expected='34fcedbb2493ade701e166af0cef5ea3d3f5aad1b0c268c7105e1ec511b7d7e1' ;;
+        *) fail 'unsupported architecture' ;;
+    esac
+    [ -n "$code" ] || [ -f /etc/watchet-agent/agent.env ] || fail 'first install needs --enroll'
+    [ -z "$code" ] || [ -n "$hub" ] || fail '--enroll needs --hub'
+    if [ -n "$code" ]; then
+        valid_secret wte_ "$code" || fail 'invalid enrollment code'
+        hub=${hub%/}
+        valid_origin "$hub" || fail 'invalid hub URL: use https, or http only for a local, private or Tailscale address'
+    fi
+    need_restic=0
+    if [ "$backup" -eq 1 ]; then
+        case "$("$restic_path" version 2>/dev/null || :)" in
+            "restic $restic_version"|"restic $restic_version "*) ;;
+            *) need_restic=1 ;;
+        esac
+    fi
+    if [ "$need_restic" -eq 1 ]; then
+        command -v bzip2 >/dev/null 2>&1 || fail 'bzip2 is required for --backup'
+    fi
 
-cat >"$tmp/watchet-agent.service" <<'UNIT'
+    tmp=$(mktemp -d)
+    trap 'rm -rf -- "$tmp"' EXIT
+    trap 'exit 1' HUP INT TERM
+
+    if ! getent group watchet-agent >/dev/null; then groupadd --system watchet-agent; fi
+    if ! getent passwd watchet-agent >/dev/null; then
+        useradd --system --gid watchet-agent --no-create-home --home-dir /nonexistent \
+            --shell /usr/sbin/nologin watchet-agent
+    fi
+    if [ "$docker" -eq 1 ]; then
+        printf '%s\n' 'warning: members of the docker group are root-equivalent on this host' >&2
+        usermod -aG docker watchet-agent
+    fi
+    install -d -m 0700 -o watchet-agent -g watchet-agent /var/lib/watchet-agent
+    install -d -m 0750 -o root -g watchet-agent /etc/watchet-agent
+    if [ -n "$code" ]; then enroll_agent; fi
+
+    if [ "$need_restic" -eq 1 ]; then download_restic; fi
+
+    scheme=${base%%:*}
+    set --
+    if [ "$scheme" = http ]; then set -- --noproxy '*'; fi
+    status=$(curl -q -fsS -L "$@" --globoff --max-redirs 5 --proto "=$scheme" --proto-redir "=$scheme" \
+        --output "$tmp/watchet-agent" --write-out '%{http_code}' "$base/releases/download/v$version/watchet-agent-$arch")
+    [ "$status" = 200 ] || fail 'download did not return HTTP 200'
+    actual=$(sha256sum "$tmp/watchet-agent")
+    [ "${actual%% *}" = "$expected" ] || fail 'agent checksum mismatch'
+    printf '%s\n' 'The checksum proves the download was not corrupted, not who built it.'
+    printf 'Installing watchet-agent %s\n' "$version"
+
+    install -m 0755 -o root -g root "$tmp/watchet-agent" /usr/local/bin/watchet-agent.new
+    # A manual install supersedes a remote update in progress: its rollback copy must not replace this binary.
+    rm -f -- /usr/local/bin/watchet-agent.previous /usr/local/bin/watchet-agent.next /usr/local/bin/.watchet-agent.next.tmp-* /var/lib/watchet-agent/candidate
+    mv -f -- /usr/local/bin/watchet-agent.new /usr/local/bin/watchet-agent
+
+    cat >"$tmp/watchet-agent.service" <<'UNIT'
 [Unit]
 Description=Watchet agent
 After=network-online.target
@@ -153,45 +245,48 @@ ReadWritePaths=/var/lib/watchet-agent
 [Install]
 WantedBy=multi-user.target
 UNIT
-install -m 0644 -o root -g root "$tmp/watchet-agent.service" /etc/systemd/system/watchet-agent.service
-if [ "$backup" -eq 1 ]; then
-    if [ -f "$tmp/restic" ]; then
-        install -d -m 0755 -o root -g root /usr/local/lib/watchet-agent
-        install -m 0755 -o root -g root "$tmp/restic" "$restic_path.new"
-        mv -f -- "$restic_path.new" "$restic_path"
-    fi
-    install -d -m 0750 -o root -g watchet-agent /etc/watchet-agent/secrets
-    install -d -m 0700 -o watchet-agent -g watchet-agent /var/cache/watchet-agent
-    dropin=/etc/systemd/system/watchet-agent.service.d
-    install -d -m 0755 -o root -g root "$dropin"
-    cat >"$tmp/backup.conf" <<'UNIT'
+    install -m 0644 -o root -g root "$tmp/watchet-agent.service" /etc/systemd/system/watchet-agent.service
+    if [ "$backup" -eq 1 ]; then
+        if [ -f "$tmp/restic" ]; then
+            install -d -m 0755 -o root -g root /usr/local/lib/watchet-agent
+            install -m 0755 -o root -g root "$tmp/restic" "$restic_path.new"
+            mv -f -- "$restic_path.new" "$restic_path"
+        fi
+        install -d -m 0750 -o root -g watchet-agent /etc/watchet-agent/secrets
+        install -d -m 0700 -o watchet-agent -g watchet-agent /var/cache/watchet-agent
+        dropin=/etc/systemd/system/watchet-agent.service.d
+        install -d -m 0755 -o root -g root "$dropin"
+        cat >"$tmp/backup.conf" <<'UNIT'
 [Service]
 ReadWritePaths=/var/cache/watchet-agent
 ExecReload=/bin/kill -HUP $MAINPID
 UNIT
-    install -m 0644 -o root -g root "$tmp/backup.conf" "$dropin/backup.conf"
-fi
-systemctl daemon-reload
-systemctl enable watchet-agent
-systemctl restart watchet-agent
-if systemctl is-active --quiet watchet-agent; then
-    printf 'watchet-agent %s is running. The server shows up online in the hub once it connects.\n' "$version"
-else
-    systemctl --no-pager status watchet-agent >&2 || true
-    fail 'watchet-agent did not start'
-fi
-if [ "$backup" -eq 1 ]; then
-    if ! id -nG watchet-agent | tr ' ' '\n' | grep -qx docker; then
-        printf '%s\n' 'Docker database sources need --docker.'
+        install -m 0644 -o root -g root "$tmp/backup.conf" "$dropin/backup.conf"
     fi
-    if (exec 3</dev/tty) 2>/dev/null; then
-        printf '%s ' 'Run watchet-agent backup setup now? [y/N]'
-        if IFS= read -r answer </dev/tty; then
-            case "$answer" in
-                y|Y) /usr/local/bin/watchet-agent backup setup </dev/tty ;;
-            esac
-        fi
+    systemctl daemon-reload
+    systemctl enable watchet-agent
+    systemctl restart watchet-agent
+    if systemctl is-active --quiet watchet-agent; then
+        printf 'watchet-agent %s is running. The server shows up online in the hub once it connects.\n' "$version"
     else
-        printf '%s\n' 'Run watchet-agent backup setup'
+        systemctl --no-pager status watchet-agent >&2 || true
+        fail 'watchet-agent did not start'
     fi
-fi
+    if [ "$backup" -eq 1 ]; then
+        if ! id -nG watchet-agent | tr ' ' '\n' | grep -qx docker; then
+            printf '%s\n' 'Docker database sources need --docker.'
+        fi
+        if (exec 3</dev/tty) 2>/dev/null; then
+            printf '%s ' 'Run watchet-agent backup setup now? [y/N]'
+            if IFS= read -r answer </dev/tty; then
+                case "$answer" in
+                    y|Y) /usr/local/bin/watchet-agent backup setup </dev/tty ;;
+                esac
+            fi
+        else
+            printf '%s\n' 'Run watchet-agent backup setup'
+        fi
+    fi
+}
+
+main "$@"

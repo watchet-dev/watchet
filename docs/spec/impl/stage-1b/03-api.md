@@ -19,7 +19,7 @@ Numbering continues Block A. `{ws}` = workspace slug.
 | 83 | `DELETE /api/watchet/w/{ws}/servers/{id}` | Developer | `server.delete` [id] | — | `server.delete` | 204 |
 | 84 | `GET /api/watchet/w/{ws}/servers/{id}/commands` | Member | — | — | — | 200 page of `Command` |
 | 85 | `POST /api/watchet/w/{ws}/servers/{id}/commands` | Developer | — | `servers.command` | `server.command` | 200 `Command` |
-| 86 | `POST /api/watchet/agent/enroll` | Public, machine host | — | `agent_enroll` | `server.enroll` | 200 `{server_id, token, hub_url}` |
+| 86 | `POST /api/watchet/agent/enroll` | Public, machine host | — | `agent_enroll` | `server.enroll` | 200 `{server_id, token, hub_url}` (`agent.env` lines with `Accept: text/plain`) |
 | 87 | `GET /api/watchet/agent/ws` | `Machine("agent")`, machine host, `Upgrade()` | — | — | — | 101 |
 
 Settings route 14 gains the writable fields `agent_min_version` (S1-SRV-11) and `retention_commands_d` (1–3650);
@@ -57,7 +57,8 @@ Command    {id, name, args, state, timeout_s, redeliver, until_ms, result, error
   429 with `Retry-After`.
 - **S1-API-15** Enroll: body over 4 KiB → 413; unknown fields → 400 `bad_request`; behaviour S1-SRV-3. The
   response carries `Cache-Control: no-store`. A request on the UI host when the machine host differs → 421 (Stage
-  0 host rules).
+  0 host rules). An optional `hub_url` of another origin → 409 `{code: "hub_url_mismatch", message, hub_url,
+  request_id}` with the machine URL, the code unspent; `Accept: text/plain` → `agent.env` lines (S1-SRV-3).
 - **S1-API-16** Every id in a path that belongs to another workspace → 404 `not_found`, identical to an unknown
   id; the command run and commands list check the server's workspace before any agent I/O.
 - **S1-API-17** Rotate and create responses carry `Cache-Control: no-store`; the code appears in no other

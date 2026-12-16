@@ -750,7 +750,8 @@ sudo watchet-agent backup password [--confirm]
   `https://github.com/restic/restic/releases/download/v<v>/` with `curl -fsS -L --max-redirs 5 --proto '=https'
   --proto-redir '=https'` (GitHub answers with a redirect to its download host); its SHA-256
   compared with the value rendered from `installer.ResticSHA256` (one per arch, compiled into the script); mismatch →
-  exit 1, nothing installed; `bzip2 -d`; installed 0755 root as `/usr/local/lib/watchet-agent/restic` (`.new` then
+  exit 1, neither restic nor the agent installed; `bzip2 -d`; installed 0755 root as
+  `/usr/local/lib/watchet-agent/restic` (`.new` then
   `mv`); skipped when that file already reports the pinned version. `bzip2` missing → exit 1 "bzip2 is required for
   --backup".
 - **S5-INS-2** Creates `/etc/watchet-agent/secrets/` (0750 root:watchet-agent) and `/var/cache/watchet-agent/`
