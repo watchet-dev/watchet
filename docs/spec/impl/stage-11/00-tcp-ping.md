@@ -35,7 +35,8 @@ create, PATCH and the draft test add `type`, `host` and `port`.
 - **S11-VAL-2** `port` is required for `tcp`, 1–65535 (`out_of_range`); `ping` and `http` refuse `port`, and `http`
   refuses `host` (`not_allowed`).
 - **S11-VAL-3** `tcp` and `ping` refuse `url`, `method`, `body`, `headers`, `expected_status`, `keyword`,
-  `keyword_mode`, `follow_redirects`, `tls_skip_verify` and `check_ssl` (`not_allowed`). `name`, `interval_s`,
+  `keyword_mode`, `follow_redirects`, `tls_skip_verify`, `check_ssl` and `check_domain` (`not_allowed`) and store
+  `check_domain` off. `name`, `interval_s`,
   `timeout_ms`, `fail_threshold`, `latency_threshold_ms`, `tags` and `muted_until_ms` follow S2-VAL-2, S2-VAL-3
   and S2-VAL-6; an empty name becomes the host.
 - **S11-VAL-4** Save-time guard, for create, PATCH and the draft test: an IP literal is checked with

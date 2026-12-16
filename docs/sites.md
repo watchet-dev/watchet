@@ -40,8 +40,9 @@ not allowed" under the URL or host.
 ## TCP and ping checks
 
 TCP and ping checks share everything else with HTTP checks: the interval and timeout, **Failures before down**,
-**Slow above**, tags, mute, pause, incidents, uptime, history and the site limit. The list shows a **TCP** or
-**Ping** badge and the target as `host:port` or `host`.
+**Slow above**, tags, mute, pause, incidents, uptime, history and the site limit. They have no certificate or
+domain expiry check; add a host under **SSL certificates** for those. The list shows a **TCP** or **Ping** badge
+and the target as `host:port` or `host`.
 
 - **Host**: a DNS name or an IP address, without a scheme, path, user or port. A name with non-ASCII letters is
   stored in its punycode form (`bücher.example` becomes `xn--bcher-kva.example`); an IPv6 address may come with

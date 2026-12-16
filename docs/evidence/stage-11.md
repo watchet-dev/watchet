@@ -18,6 +18,7 @@
 | S11-EGR-1, S11-EGR-2 | The reserved and documentation ranges are refused for every workspace check without the private targets setting, HTTP and certificate targets included, and the hub's subnet broadcasts always; egress tests that need a public address use well-known public resolver addresses instead of documentation ones. |
 | S11-PNG-3 | A ping to an IPv6 address on a hub without IPv6 ping sockets says so in its own error, `ping: IPv6 not available on this hub`, and does not fall back to an IPv4 address of the host (owner, 2026-12-16). |
 | S11-EGR-1, S11-LIM-1, S11-PNG-3, S11-VAL-5 | Confirmed at the end of the task: the reserved and documentation ranges are refused for all check types, certificate hosts keep their own write limit, and a hub without ping sockets keeps ping results uncounted and refuses new ping checks (owner, 2026-12-16). |
+| S11-VAL-3, S11-MIG-2 | The domain expiry check of Stage 12 is HTTP-only, like `check_ssl`: it runs through the certificate target of an HTTPS site, which TCP and ping checks never have. |
 | S11-API-1 | A check keeps its type: a type change would leave a different monitor under the same history and incidents. |
 | S11-VAL-4 | A host name is resolved before the write transaction, so a slow resolver never holds the single SQLite writer; a name that does not resolve is saved and its checks report the DNS error. |
 | S11-PNG-3, S11-VAL-5 | A hub without ping sockets stores ping results uncounted, as during a hub outage, so a hub setting never opens incidents; creating a ping check there is refused. |
