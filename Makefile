@@ -243,9 +243,11 @@ build-agenttest-hub:
 itest: build build-failmigration build-alerttest-hub build-agenttest-agent build-agenttest-hub build-sitestest-hub
 	$(call tagged_test,itest,./test/acceptance,$(ITEST_FLAGS))
 
+# The five default profiles sleep through their 60 s windows together; the default -parallel (GOMAXPROCS) would
+# run them in two rounds on four cores.
 memtest: export WATCHET_TEST_RESTIC = $(abspath $(RESTIC_BIN))
 memtest: build agents build-agenttest-agent build-sitestest-hub restic-bin
-	$(call tagged_test,memtest,./tools/memtest,$(MEMTEST_FLAGS))
+	$(call tagged_test,memtest,./tools/memtest,-parallel 5 $(MEMTEST_FLAGS))
 
 .PHONY: memtest-backups
 memtest-backups: export WATCHET_MEMTEST_PROFILE = backups
