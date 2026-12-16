@@ -55,8 +55,12 @@ func deleteContainers(ctx context.Context, tx *db.Tx, scope serverScope) error {
 }
 
 // sampleCrowded reports whether another stored sample of the server is less than interval − 1 s away from ts
-// (S3-ING-8); a sample with the same ts is left to the duplicate check.
+// (S3-ING-8); a sample with the same ts is left to the duplicate check. A sample on the interval grid is never
+// crowded: grid samples are a whole interval apart, and the agent's first sample after a start is off the grid.
 func sampleCrowded(ctx context.Context, q db.Querier, scope serverScope, ts int64, interval int) (bool, error) {
+	if interval > 0 && ts%int64(interval) == 0 {
+		return false, nil
+	}
 	gap := int64(interval - 1)
 	var crowded bool
 	err := q.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM metrics_raw WHERE server_id=? AND ts>? AND ts<? AND ts<>?)",

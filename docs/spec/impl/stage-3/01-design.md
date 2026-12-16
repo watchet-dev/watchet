@@ -305,8 +305,9 @@ All readers take the `fs.FS` of `S3-ARCH-1`; tests run them on fixture trees cap
   disk rows, threshold and container incidents unchanged after the first, and the server is `online` again; the
   same with the disk guard low; a message whose samples are all outside the window stores nothing.
 - **S3-ING-8** Sample spacing: an admitted sample is skipped (counted as `skipped`) when another stored sample of
-  the server has a different `ts` less than `sample_interval_s` − 1 s away, before or after it; the 1 s tolerance
-  covers the agent's first sample, taken 1 s after start and not on the interval grid (`S3-AGM-2`). The current
+  the server has a different `ts` less than `sample_interval_s` − 1 s away, before or after it. A sample on the
+  interval grid (`ts` a multiple of `sample_interval_s`) is never skipped this way: the agent samples on the grid,
+  and only its first sample after a start is off it (`S3-AGM-2`), so at most two samples land in one interval. The current
   `sample_interval_s` applies, so after it is raised, samples the agent took at the old interval are thinned. A
   sample with the same `ts` stays a duplicate (`S3-ING-7`). Test: a live message at one sample per second, its
   resend, and replayed samples between and after the stored ones.

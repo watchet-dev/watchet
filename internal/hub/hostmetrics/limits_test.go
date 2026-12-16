@@ -64,7 +64,8 @@ func storedMounts(t *testing.T, d *db.DB) []string {
 func TestS3_ING_4_S3_ING_8_SampleSpacing(t *testing.T) {
 	d, s, session, c := fixtureIngest(t, false)
 	ctx := t.Context()
-	base := c.Now().Unix() - 100
+	// base is one second after a grid second of the 10 s interval, like an agent's first sample.
+	base := (c.Now().Unix()-100)/10*10 + 1
 	live := &ingestItem{session: session, peer: session.peer, receivedMS: c.Now().UnixMilli()}
 	for ts := base; ts <= base+20; ts++ {
 		live.samples = append(live.samples, limitSample(t, ts))
@@ -84,12 +85,32 @@ func TestS3_ING_4_S3_ING_8_SampleSpacing(t *testing.T) {
 	if err := d.WriteLow(ctx, func(tx *db.Tx) error { return s.write(tx, []*ingestItem{replay}) }); err != nil {
 		t.Fatal(err)
 	}
-	want := []int64{base - 9, base, base + 9, base + 18}
+	// base+18 is off the grid and 9 s after base+9; base+19 is on the grid: at most two samples in one interval.
+	// On the resend base+18 counts as skipped, since base+19 is now stored next to it.
+	want := []int64{base - 9, base, base + 9, base + 18, base + 19}
 	if got := storedTimes(t, d, base-60, base+60); !slices.Equal(got, want) {
 		t.Fatalf("stored %v, want %v", got, want)
 	}
-	if s.stored.Load() != 4 || s.duplicate.Load() != 3 || s.skipped.Load() != 2*18+2 {
+	if s.stored.Load() != 5 || s.duplicate.Load() != 3 || s.skipped.Load() != 17+18+2 {
 		t.Fatal(s.stored.Load(), s.duplicate.Load(), s.skipped.Load())
+	}
+}
+
+func TestS3_ING_8_GridSampleAfterAgentStart(t *testing.T) {
+	d, s, session, c := fixtureIngest(t, false)
+	ctx := t.Context()
+	grid := (c.Now().Unix() - 100) / 10 * 10
+	// The agent started at grid+3.5: its first sample is off the grid, then it samples on the grid.
+	live := &ingestItem{
+		session: session, peer: session.peer, receivedMS: c.Now().UnixMilli(),
+		samples: []sample{limitSample(t, grid+4), limitSample(t, grid+10), limitSample(t, grid+20)},
+	}
+	if err := d.Write(ctx, func(tx *db.Tx) error { return s.write(tx, []*ingestItem{live}) }); err != nil {
+		t.Fatal(err)
+	}
+	want := []int64{grid + 4, grid + 10, grid + 20}
+	if got := storedTimes(t, d, grid-60, grid+60); !slices.Equal(got, want) {
+		t.Fatalf("stored %v, want %v", got, want)
 	}
 }
 
