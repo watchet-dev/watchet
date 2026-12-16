@@ -39,7 +39,8 @@ func TestS0_MIG_1_S4_DB_0_S5_DB_0_FreshSchema(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	// A guard against hangs, not a speed limit: under -race on CI the twelve migrations outlast 5 s.
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
 	result, err := d.Migrate(ctx, dir, "test")
 	if err != nil || result.From != 0 || result.To != 12 || result.Snapshot != "" {

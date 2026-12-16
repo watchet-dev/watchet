@@ -353,7 +353,9 @@ func TestS3_A7_S3_GW_3_WorkspaceAndServerLifecycle(t *testing.T) {
 	req := sendSamples(t, a, false, hostmetricstest.Generate(s.h.Clock().Now().Unix(), 2, 0))
 	s.awaitAck(a, req)
 	a.Cut()
-	s.until(105*time.Second, func() bool { return s.status(id) == "offline" && s.incidents(id, "open") == 1 })
+	// Offline comes about 95 s after the cut; under -race on CI the 10 s status check misses ticks, so the
+	// budget leaves room for that. The exact timing is not what this scenario checks.
+	s.until(3*time.Minute, func() bool { return s.status(id) == "offline" && s.incidents(id, "open") == 1 })
 	r := s.f.Dev.Do(http.MethodPost, path+"/rotate-token", nil, apptest.Confirm("server.rotate_token", id))
 	wantHTTP(t, r, 200)
 	var issue struct {
