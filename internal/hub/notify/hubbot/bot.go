@@ -21,7 +21,7 @@ import (
 // Client is the part of the Bot API the hub bot uses.
 type Client interface {
 	GetMe(ctx context.Context, token string) (telegram.Bot, error)
-	GetUpdates(ctx context.Context, token string, offset int64, timeout time.Duration) ([]telegram.Update, error)
+	GetUpdates(ctx context.Context, token string, offset int64, limit int, timeout time.Duration) ([]telegram.Update, error)
 	SendText(ctx context.Context, token string, chat int64, text string) error
 }
 
@@ -42,10 +42,15 @@ const (
 	refusedWait   = 5 * time.Minute
 	firstBackoff  = time.Second
 	maxBackoff    = time.Minute
+	batchLimit    = 20
 	sealedTable   = "settings"
 	sealedColumn  = "telegram_bot_token"
 	settingsRowID = "global"
 )
+
+// maxHandleFailures is how many times in a row an update may fail before it is skipped, so it cannot hold back
+// the ones after it.
+const maxHandleFailures = 5
 
 // Status is what the hub knows about its bot.
 type Status struct {
@@ -175,7 +180,7 @@ func (s *Service) run(ctx context.Context) {
 	if token != "" {
 		s.refreshUsername(ctx, token)
 	}
-	backoff := firstBackoff
+	p := poller{limit: batchLimit, backoff: firstBackoff}
 	for ctx.Err() == nil {
 		token, session := s.current(ctx)
 		if token == "" {
@@ -185,25 +190,63 @@ func (s *Service) run(ctx context.Context) {
 		if s.offsetForBot != token {
 			s.offset, s.offsetForBot = 0, token
 		}
-		updates, err := s.client.GetUpdates(session, token, s.offset, pollTimeout)
-		if session.Err() != nil {
-			continue
-		}
-		if err != nil {
-			s.wait(session, s.failed(ctx, token, err, &backoff))
-			continue
-		}
-		backoff = firstBackoff
-		s.answered(token, StateOK, "")
-		for _, u := range updates {
-			if err := s.handle(ctx, token, u); err != nil {
-				s.log.ErrorContext(ctx, "could not handle a Telegram update", "error", err)
-				s.wait(session, firstBackoff)
-				break
-			}
-			s.offset = u.ID + 1
-		}
+		s.poll(ctx, session, token, &p)
 	}
+}
+
+// poller is the state the poll loop keeps between polls.
+type poller struct {
+	limit    int           // updates asked for; 1 after a batch the client could not read
+	backoff  time.Duration // the wait after the next unreachable poll
+	failedID int64         // the update handle failed on last
+	failures int           // how many times in a row it failed
+}
+
+// poll asks Telegram for one batch and handles it (S9-BOT-3).
+func (s *Service) poll(ctx, session context.Context, token string, p *poller) {
+	// A network deadline in real time, so a fake clock in tests never cuts a poll short.
+	call, cancel := context.WithTimeout(session, pollTimeout+callTimeout)
+	updates, err := s.client.GetUpdates(call, token, s.offset, p.limit, pollTimeout)
+	cancel()
+	switch {
+	case session.Err() != nil:
+		return
+	case err != nil && telegram.Status(err) == http.StatusOK && p.limit > 1:
+		// A batch too large to read: take the updates one at a time until the queue is empty.
+		p.limit = 1
+		return
+	case err != nil:
+		s.wait(session, s.failed(ctx, token, err, &p.backoff))
+		return
+	}
+	p.backoff = firstBackoff
+	if len(updates) == 0 {
+		p.limit = batchLimit
+	}
+	s.answered(token, StateOK, "")
+	for _, u := range updates {
+		if err := s.handle(ctx, token, u); err != nil {
+			s.handleFailed(ctx, session, u, err, p)
+			return
+		}
+		p.failures = 0
+		s.offset = u.ID + 1
+	}
+}
+
+// handleFailed waits before an update that could not be handled is tried again, and skips one that keeps failing.
+func (s *Service) handleFailed(ctx, session context.Context, u telegram.Update, err error, p *poller) {
+	if p.failedID != u.ID {
+		p.failedID, p.failures = u.ID, 0
+	}
+	p.failures++
+	if p.failures >= maxHandleFailures {
+		s.log.WarnContext(ctx, "skipped a Telegram update the hub could not handle", "error", err)
+		s.offset, p.failures = u.ID+1, 0
+		return
+	}
+	s.log.ErrorContext(ctx, "could not handle a Telegram update", "error", err)
+	s.wait(session, min(firstBackoff<<(p.failures-1), maxBackoff))
 }
 
 // failed records a failed poll and returns how long to wait before the next one (S9-BOT-3).
@@ -259,6 +302,9 @@ func (s *Service) refreshUsername(ctx context.Context, token string) {
 	}
 	s.save.Lock()
 	defer s.save.Unlock()
+	if s.Token() != token {
+		return
+	}
 	err = s.db.Write(ctx, func(tx *db.Tx) error {
 		sealed, _, err := settings.TelegramBot(ctx, tx)
 		if err != nil || sealed == "" {

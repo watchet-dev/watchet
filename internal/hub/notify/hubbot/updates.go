@@ -44,7 +44,7 @@ func (s *Service) handle(ctx context.Context, token string, u telegram.Update) e
 		reply = senderLocale(m).BotHelp()
 	} else {
 		var err error
-		if reply, err = s.link(ctx, code, m); err != nil {
+		if reply, err = s.link(ctx, token, code, m); err != nil {
 			return err
 		}
 	}
@@ -75,8 +75,9 @@ func senderLocale(m *telegram.Incoming) alerttext.Locale {
 	return alerttext.New(alerttext.TelegramLang(lang), "")
 }
 
-// link connects the chat of m with the link of code and returns the reply (S9-LNK-3, S9-LNK-4, S9-LNK-5).
-func (s *Service) link(ctx context.Context, code string, m *telegram.Incoming) (string, error) {
+// link connects the chat of m, written to the bot of token, with the link of code and returns the reply
+// (S9-LNK-3, S9-LNK-4, S9-LNK-5).
+func (s *Service) link(ctx context.Context, token, code string, m *telegram.Incoming) (string, error) {
 	if !codePattern.MatchString(code) {
 		return senderLocale(m).LinkInvalid(), nil
 	}
@@ -120,7 +121,7 @@ func (s *Service) link(ctx context.Context, code string, m *telegram.Incoming) (
 			reply = locale.LinkLimit()
 			return failLink(ctx, tx, l.ID, failure)
 		}
-		if err := s.connect(ctx, tx, l, m); err != nil {
+		if err := s.connect(ctx, tx, token, l, m); err != nil {
 			return err
 		}
 		name, err := scopeName(ctx, tx, l.WorkspaceID)
@@ -190,11 +191,11 @@ type channelMeta struct {
 	Type string `json:"type"`
 }
 
-// connect creates the channel of a link for the chat of m.
-func (s *Service) connect(ctx context.Context, tx *db.Tx, l link, m *telegram.Incoming) error {
+// connect creates the channel of a link for the chat of m, bound to the bot that received the message.
+func (s *Service) connect(ctx context.Context, tx *db.Tx, token string, l link, m *telegram.Incoming) error {
 	title := chatTitle(m.Chat)
 	cfg, err := json.Marshal(telegram.HubConfig{
-		HubBot: true, BotID: telegram.BotID(s.Token()), ChatID: m.Chat.ID, ChatTitle: title,
+		HubBot: true, BotID: telegram.BotID(token), ChatID: m.Chat.ID, ChatTitle: title,
 	})
 	if err != nil {
 		return err
@@ -258,9 +259,12 @@ func scopeName(ctx context.Context, q db.Querier, workspaceID *string) (string, 
 	return w.Name, err
 }
 
-// migrate moves the hub bot channels of a group to the supergroup it became (S9-LNK-6).
+// migrate moves the hub bot channels and links of a group to the supergroup it became (S9-LNK-6).
 func (s *Service) migrate(ctx context.Context, from, to int64) error {
 	return s.db.Write(ctx, func(tx *db.Tx) error {
+		if err := moveLinks(ctx, tx, from, to); err != nil {
+			return err
+		}
 		channels, err := telegramChannels(ctx, tx)
 		if err != nil {
 			return err

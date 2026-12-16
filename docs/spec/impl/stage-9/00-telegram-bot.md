@@ -37,7 +37,10 @@ need a rebuild of `notification_channels`, whose `DROP` cascades into `alert_rul
   `ok` after a successful poll, `conflict` on a 409 (another hub or a webhook takes the updates), `unauthorized`
   on a 401 or 404 and `unreachable` on any other failure, with `error` holding Telegram's description. It waits
   30 s after a conflict, 5 min after `unauthorized` and 1 s doubling up to 60 s otherwise, and logs one warning
-  when the state turns to a failing one. Without a token the state is `off` and nothing is requested.
+  when the state turns to a failing one. Without a token the state is `off` and nothing is requested. A batch
+  too large to read is fetched again one update at a time; an update that cannot be decoded is confirmed and
+  ignored; an update the hub fails to handle five times in a row (waiting 1 s doubling between tries) is skipped
+  with a warning, so it cannot hold back the ones after it. Each poll has a deadline of 65 s.
 - **S9-BOT-4** On start the hub reads the stored token, refreshes the username with `getMe` (an unreachable
   Telegram keeps the stored one) and starts polling.
 
@@ -68,8 +71,8 @@ need a rebuild of `notification_channels`, whose `DROP` cascades into `alert_rul
   for a hub link; a member with alerts.manage of an active workspace) and the workspace under its channel quota.
   Otherwise no channel is created, the link fails with `forbidden` or `channel_limit`, and the bot replies with
   the reason.
-- **S9-LNK-6** A group upgraded to a supergroup (`migrate_to_chat_id`) moves every hub bot channel of the old chat
-  to the new chat ID.
+- **S9-LNK-6** A group upgraded to a supergroup (`migrate_to_chat_id`) moves every hub bot channel and every used
+  link of the old chat to the new chat ID, so Start pressed again in the supergroup repeats the reply.
 
 ## Channels
 

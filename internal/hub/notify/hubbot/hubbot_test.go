@@ -236,6 +236,41 @@ func TestS9_BOT_3_PollStates(t *testing.T) {
 	}
 }
 
+func TestS9_BOT_3_UnreadableUpdatesAreSkipped(t *testing.T) {
+	t.Parallel()
+	h, s := setup(t)
+	tg := h.Telegram()
+	setBot(t, s, botToken)
+	awaitState(t, h, s, "ok", 0)
+	// Twenty long group messages make one batch larger than the client reads; one more update cannot be decoded.
+	long := strings.Repeat("x", 60_000)
+	for range 20 {
+		tg.Push(apptest.TelegramMessage{Chat: -7, Group: "Chatty", Text: long})
+	}
+	tg.PushRaw(`"not a message"`)
+	tg.Push(apptest.TelegramMessage{Chat: 51, From: "Ann", Text: "/start"})
+	reply(t, h, 51, 1)
+	eventually(t, "every update confirmed", func() bool { return tg.Pending() == 0 })
+}
+
+func TestS9_BOT_3_AnUpdateThatKeepsFailingIsSkipped(t *testing.T) {
+	t.Parallel()
+	h, s := setup(t)
+	tg := h.Telegram()
+	setBot(t, s, botToken)
+	awaitState(t, h, s, "ok", 0)
+	h.Exec(t, `DROP TABLE telegram_links`)
+	tg.Push(apptest.TelegramMessage{Chat: 52, From: "Ann", Text: "/start " + strings.Repeat("a", 32)})
+	tg.Push(apptest.TelegramMessage{Chat: 53, From: "Bob", Text: "/start"})
+	eventually(t, "the update after the failing one", func() bool {
+		h.Clock().Advance(time.Minute)
+		return len(tg.Replies(53)) == 1
+	})
+	if !strings.Contains(h.Logs(), "skipped a Telegram update") || len(tg.Replies(52)) != 0 {
+		t.Fatalf("replies to the failing chat %q, logs:\n%s", tg.Replies(52), h.Logs())
+	}
+}
+
 func TestS9_BOT_4_StartReadsTheStoredToken(t *testing.T) {
 	t.Parallel()
 	h, s := setup(t)
@@ -458,6 +493,10 @@ func TestS9_LNK_6_SupergroupMigration(t *testing.T) {
 	requests := tg.Requests()
 	if last := requests[len(requests)-1]; !strings.Contains(string(last.Body), `"chat_id":-1005`) {
 		t.Fatalf("test message went to %s", last.Body)
+	}
+	tg.Push(apptest.TelegramMessage{Chat: -1005, Group: "Ops", Text: "/start " + code(t, l)})
+	if r := reply(t, h, -1005, 1); !strings.HasPrefix(r, "Done.") {
+		t.Fatalf("Start again from the supergroup: %q", r)
 	}
 }
 

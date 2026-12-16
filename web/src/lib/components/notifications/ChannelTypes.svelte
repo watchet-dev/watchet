@@ -16,7 +16,9 @@
 		{
 			type: 'hub_bot' as const,
 			icon: Bot,
-			title: t('notifications.type.hub_bot', { bot: bot ? `@${bot}` : '' }),
+			title: bot
+				? t('notifications.type.hub_bot', { bot: `@${bot}` })
+				: t('notifications.type.hub_bot_none'),
 			text: bot ? t('notifications.type.hub_bot_text') : t('notifications.type.hub_bot_off'),
 			disabled: !bot
 		},

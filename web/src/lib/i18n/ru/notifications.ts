@@ -28,6 +28,7 @@ export default {
 	'notifications.type.telegram': 'Telegram',
 	'notifications.type.telegram_text': 'Бот пишет оповещения в чат, группу или канал.',
 	'notifications.type.hub_bot': 'Telegram: бот этого хаба ({bot})',
+	'notifications.type.hub_bot_none': 'Telegram: бот этого хаба',
 	'notifications.type.hub_bot_text':
 		'Откройте ссылку в Telegram и нажмите Start. Свой бот и ID чата не нужны.',
 	'notifications.type.hub_bot_off': 'У этого хаба пока нет бота Telegram.',

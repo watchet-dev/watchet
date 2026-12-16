@@ -54,11 +54,11 @@ func (l Locale) Linked(workspace string) string {
 	}, "name", workspace)
 }
 
-// LinkUsed answers a link that already connected another chat.
+// LinkUsed answers a link that already connected another chat, or this chat before its channel was deleted.
 func (l Locale) LinkUsed() string {
 	return l.t(text{
-		"This link was already used for another chat. Create a new one in Watchet.",
-		"Эта ссылка уже использована для другого чата. Создайте новую в Watchet.",
+		"This link was already used. Create a new one in Watchet.",
+		"Эта ссылка уже использована. Создайте новую в Watchet.",
 	})
 }
 

@@ -102,6 +102,7 @@ describe('hub bot links (S9-LNK-1, S9-LNK-2)', () => {
 		[link, 'notifications.link.waiting_private'],
 		[{ ...link, group: true }, 'notifications.link.waiting_group'],
 		[{ ...link, state: 'expired' as const }, 'notifications.link.expired'],
+		[{ ...link, state: 'connected' as const, channel_id: 'c9' }, 'notifications.link.connected'],
 		[
 			{ ...link, state: 'failed' as const, error: 'channel_limit' as const },
 			'notifications.link.failed_channel_limit'

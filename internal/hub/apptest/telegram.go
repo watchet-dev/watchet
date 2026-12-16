@@ -140,11 +140,17 @@ func (t *Telegram) Push(m TelegramMessage) int64 {
 	if m.MigrateTo != 0 {
 		message["migrate_to_chat_id"] = m.MigrateTo
 	}
+	raw, _ := json.Marshal(message)
+	return t.PushRaw(string(raw))
+}
+
+// PushRaw queues an update whose message is the given JSON value and returns its update ID.
+func (t *Telegram) PushRaw(message string) int64 {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	id := t.nextID
 	t.nextID++
-	raw, _ := json.Marshal(map[string]any{"update_id": id, "message": message})
+	raw, _ := json.Marshal(map[string]any{"update_id": id, "message": json.RawMessage(message)})
 	t.updates = append(t.updates, raw)
 	close(t.pushed)
 	t.pushed = make(chan struct{})
@@ -247,7 +253,7 @@ func (t *Telegram) getMe(w http.ResponseWriter, path string) {
 // getUpdates drops the updates the offset confirms and returns the rest, waiting briefly for one when there is
 // none, as a long poll does.
 func (t *Telegram) getUpdates(w http.ResponseWriter, r *http.Request, body []byte) {
-	var poll struct{ Offset int64 }
+	var poll struct{ Offset, Limit int64 }
 	_ = json.Unmarshal(body, &poll)
 	t.mu.Lock()
 	if len(t.polls) > 0 {
@@ -272,6 +278,9 @@ func (t *Telegram) getUpdates(w http.ResponseWriter, r *http.Request, body []byt
 	t.mu.Lock()
 	result := append([]json.RawMessage{}, t.updates...)
 	t.mu.Unlock()
+	if poll.Limit > 0 && int64(len(result)) > poll.Limit {
+		result = result[:poll.Limit]
+	}
 	raw, _ := json.Marshal(map[string]any{"ok": true, "result": result})
 	writeReply(w, TelegramReply{Body: string(raw)})
 }

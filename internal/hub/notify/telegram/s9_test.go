@@ -143,7 +143,7 @@ func TestS9_BOT_3_GetUpdatesAndReply(t *testing.T) {
 	api, n := newBotAPI(t)
 	api.reply("getUpdates", 200, `{"ok":true,"result":[{"update_id":7,"message":{"text":"/start abc","chat":{"id":42,"type":"private","first_name":"Ann"},
 		"from":{"id":42,"first_name":"Ann","language_code":"ru"}}},{"update_id":8,"message":{"chat":{"id":-5,"type":"group","title":"Ops"},"migrate_to_chat_id":-1005}}]}`)
-	updates, err := n.GetUpdates(t.Context(), token, 7, 50*time.Second)
+	updates, err := n.GetUpdates(t.Context(), token, 7, 20, 50*time.Second)
 	if err != nil || len(updates) != 2 {
 		t.Fatalf("updates %+v, %v", updates, err)
 	}
@@ -166,7 +166,22 @@ func TestS9_BOT_3_GetUpdatesAndReply(t *testing.T) {
 		t.Fatalf("reply %v", reply)
 	}
 	api.reply("getUpdates", 409, `{"ok":false,"description":"Conflict: terminated by other getUpdates request"}`)
-	if _, err := n.GetUpdates(t.Context(), token, 9, time.Second); telegram.Status(err) != 409 {
+	if _, err := n.GetUpdates(t.Context(), token, 9, 20, time.Second); telegram.Status(err) != 409 {
 		t.Fatalf("conflict: %v", err)
+	}
+}
+
+func TestS9_BOT_3_UnreadableUpdateKeepsItsID(t *testing.T) {
+	t.Parallel()
+	api, n := newBotAPI(t)
+	api.reply("getUpdates", 200, `{"ok":true,"result":[{"update_id":7,"message":"garbage"},
+		{"update_id":8,"message":{"text":"hi","chat":{"id":1,"type":"private"}}}]}`)
+	updates, err := n.GetUpdates(t.Context(), token, 7, 1, time.Second)
+	if err != nil || len(updates) != 2 || updates[0].ID != 7 || updates[0].Message != nil || updates[1].Message.Text != "hi" {
+		t.Fatalf("updates %+v, %v", updates, err)
+	}
+	var poll map[string]any
+	if sent := api.sent("/bot" + token + "/getUpdates"); json.Unmarshal([]byte(sent[0]), &poll) != nil || poll["limit"] != float64(1) {
+		t.Fatalf("getUpdates request %v", sent)
 	}
 }

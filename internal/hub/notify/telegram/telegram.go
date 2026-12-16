@@ -245,16 +245,34 @@ type User struct {
 	LanguageCode string `json:"language_code"`
 }
 
-// GetUpdates long-polls for messages from offset on, waiting up to timeout (S9-BOT-3).
-func (n *Notifier) GetUpdates(ctx context.Context, token string, offset int64, timeout time.Duration) ([]Update, error) {
-	var updates []Update
+// GetUpdates long-polls for at most limit messages from offset on, waiting up to timeout (S9-BOT-3). An update
+// whose message cannot be decoded comes back with its ID and no message, so it can still be confirmed.
+func (n *Notifier) GetUpdates(ctx context.Context, token string, offset int64, limit int, timeout time.Duration) ([]Update, error) {
+	var raw []json.RawMessage
 	err := n.call(ctx, config{token: token}, "getUpdates", struct {
 		Offset         int64    `json:"offset"`
 		Timeout        int64    `json:"timeout"`
 		Limit          int      `json:"limit"`
 		AllowedUpdates []string `json:"allowed_updates"`
-	}{offset, int64(timeout / time.Second), 20, []string{"message"}}, &updates)
-	return updates, err
+	}{offset, int64(timeout / time.Second), limit, []string{"message"}}, &raw)
+	if err != nil {
+		return nil, err
+	}
+	updates := make([]Update, 0, len(raw))
+	for _, r := range raw {
+		var u Update
+		if json.Unmarshal(r, &u) != nil {
+			var id struct {
+				ID int64 `json:"update_id"`
+			}
+			if json.Unmarshal(r, &id) != nil {
+				return nil, &responseError{status: http.StatusOK, description: "unexpected result"}
+			}
+			u = Update{ID: id.ID}
+		}
+		updates = append(updates, u)
+	}
+	return updates, nil
 }
 
 // SendText sends a plain-text reply of the hub bot.

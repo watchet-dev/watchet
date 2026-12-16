@@ -9,8 +9,8 @@ describe('deliveryErrorKey (S9-UI-4)', () => {
 		['telegram: 404 Not Found', 'token'],
 		['telegram: 400 Bad Request: chat not found', 'chat_not_found'],
 		['telegram: 429 Too Many Requests: retry after 5', 'rate_limited'],
-		['telegram: Post dial: connection refused', 'unreachable'],
-		['telegram: context deadline exceeded', 'unreachable'],
+		['telegram: Post: dial tcp 192.0.2.1:443: connect: connection refused', 'unreachable'],
+		['telegram: Post: context deadline exceeded', 'unreachable'],
 		['telegram: 502', 'unreachable'],
 		['telegram: the hub bot is not set up', 'hub_bot_off'],
 		['telegram: the hub bot changed, reconnect this chat', 'hub_bot_changed'],
@@ -28,6 +28,10 @@ describe('deliveryErrorKey (S9-UI-4)', () => {
 
 	it('leaves other texts as they came', () => {
 		expect(deliveryErrorKey('telegram: 400 Bad Request: message is too long')).toBeNull();
+		expect(deliveryErrorKey('telegram: invalid chat_id')).toBeNull();
+		expect(deliveryErrorKey('telegram: unknown config field')).toBeNull();
+		expect(deliveryErrorKey('telegram: could not encode request')).toBeNull();
+		expect(deliveryErrorKey('telegram: 200 unexpected result')).toBeNull();
 		expect(deliveryErrorKey('')).toBeNull();
 	});
 });

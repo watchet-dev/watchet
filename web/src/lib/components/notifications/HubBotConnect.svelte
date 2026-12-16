@@ -8,6 +8,7 @@
 	import Callout from '#lib/components/common/Callout.svelte';
 	import CopyButton from '#lib/components/common/CopyButton.svelte';
 	import Segmented from '#lib/components/common/Segmented.svelte';
+	import type { Tone } from '#lib/components/common/styles.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { errorMessage } from '#lib/utils/errors.js';
 	import { formatTime } from '#lib/utils/time.js';
@@ -33,13 +34,26 @@
 	let kind = $state<'private' | 'group'>('private');
 	let link = $state<TelegramLink | null>(null);
 	let url = $state<string | undefined>();
-	let errors = $state<ChannelErrors>({});
+	let fieldErrors = $state<ChannelErrors>({});
+	// The failed request itself, so its message follows a language switch.
+	let failure = $state<unknown>(null);
+	const errors = $derived<ChannelErrors>(
+		failure ? { ...fieldErrors, form: errorMessage(failure, 'notifications') } : fieldErrors
+	);
 	let pending = $state(false);
+	let refreshing = false;
+	const linkTone: Record<TelegramLink['state'], Tone> = {
+		waiting: 'info',
+		connected: 'success',
+		expired: 'warning',
+		failed: 'warning'
+	};
 
 	async function handleCreate(e: SubmitEvent) {
 		e.preventDefault();
 		pending = true;
-		errors = {};
+		fieldErrors = {};
+		failure = null;
 		try {
 			const l = await api.post<TelegramLink>(
 				alertsPath(slug, '/telegram-links'),
@@ -48,22 +62,28 @@
 			link = l;
 			url = telegramURL(l.url);
 		} catch (err) {
-			errors = channelErrors(err);
-			if (errors.form) errors.form = errorMessage(err, 'notifications');
+			const { form, ...fields } = channelErrors(err);
+			fieldErrors = fields;
+			if (form) failure = err;
 		} finally {
 			pending = false;
 		}
 	}
 
+	// One request at a time; a connected link stops the polling before the channel is fetched once.
 	async function refresh(id: string) {
+		if (refreshing) return;
+		refreshing = true;
 		try {
 			const l = await api.get<TelegramLink>(alertsPath(slug, `/telegram-links/${id}`));
+			link = l;
 			if (l.state === 'connected' && l.channel_id) {
 				onconnected(await api.get<Channel>(alertsPath(slug, `/channels/${l.channel_id}`)));
 			}
-			link = l;
 		} catch (err) {
-			errors = { form: errorMessage(err, 'notifications') };
+			failure = err;
+		} finally {
+			refreshing = false;
 		}
 	}
 
@@ -93,7 +113,7 @@
 	</form>
 {:else}
 	<div class="space-y-4" role="status">
-		<Callout tone={link.state === 'waiting' ? 'info' : 'warning'}>{t(linkNotice(link))}</Callout>
+		<Callout tone={linkTone[link.state]}>{t(linkNotice(link))}</Callout>
 		{#if link.state === 'waiting' && url}
 			<div class="flex flex-wrap items-center gap-2">
 				<Button href={url} target="_blank" rel="noopener noreferrer">
@@ -105,7 +125,13 @@
 				{t('notifications.link.expires', { time: formatTime(link.expires_ms) })}
 			</p>
 		{:else}
-			<Button variant="outline" onclick={() => (link = null)}>
+			<Button
+				variant="outline"
+				onclick={() => {
+					link = null;
+					failure = null;
+				}}
+			>
 				{t('notifications.link.again')}
 			</Button>
 		{/if}

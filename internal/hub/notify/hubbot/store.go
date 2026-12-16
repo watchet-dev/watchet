@@ -69,6 +69,13 @@ func failLink(ctx context.Context, tx *db.Tx, id, code string) error {
 	return err
 }
 
+// moveLinks points the links used from a group at the supergroup it became, so Start there repeats the reply.
+func moveLinks(ctx context.Context, tx *db.Tx, from, to int64) error {
+	_, err := tx.ExecContext(ctx, `UPDATE telegram_links SET chat_id = ?, updated = ? WHERE chat_id = ?`,
+		to, tx.Now().UnixMilli(), from)
+	return err
+}
+
 // pruneLinks deletes links that expired more than a day ago; a link is only needed while it can be used or
 // its form is still open.
 func pruneLinks(ctx context.Context, tx *db.Tx) error {

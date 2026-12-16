@@ -112,8 +112,9 @@ Open in Watchet
 ```
 
 When Telegram answers 403 (the bot was blocked or removed from the group), the delivery fails at once without
-retries and the channel shows as failed until it is reconnected; nothing is deleted. Messages queued before an
-upgrade keep their old text.
+retries and the channel shows as failed until a delivery succeeds again, for example after the bot is unblocked or
+added back; nothing is deleted. Connecting the chat again through a new link makes a new channel. Messages queued
+before an upgrade keep their old text.
 
 ## Private targets
 

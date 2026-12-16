@@ -71,6 +71,7 @@ export const telegramURL = (url: string | undefined): string | undefined =>
 
 /** What the form says about a link that is not connected yet (S9-LNK-2). */
 export function linkNotice(l: TelegramLink): string {
+	if (l.state === 'connected') return 'notifications.link.connected';
 	if (l.state === 'expired') return 'notifications.link.expired';
 	if (l.state === 'failed') return `notifications.link.failed_${l.error || 'forbidden'}`;
 	return l.group ? 'notifications.link.waiting_group' : 'notifications.link.waiting_private';

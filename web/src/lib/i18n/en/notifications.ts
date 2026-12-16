@@ -28,6 +28,7 @@ export default {
 	'notifications.type.telegram': 'Telegram',
 	'notifications.type.telegram_text': 'A bot posts alerts to a chat, group or channel.',
 	'notifications.type.hub_bot': 'Telegram: bot of this hub ({bot})',
+	'notifications.type.hub_bot_none': 'Telegram: bot of this hub',
 	'notifications.type.hub_bot_text':
 		'Open a link in Telegram and press Start. No bot or chat ID of your own needed.',
 	'notifications.type.hub_bot_off': 'This hub has no Telegram bot yet.',
