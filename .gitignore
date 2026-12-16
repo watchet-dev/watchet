@@ -10,3 +10,4 @@ web/build/*
 encryption.key
 .env*
 .agents/screenshots/
+/.claude/worktrees/
