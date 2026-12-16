@@ -46,3 +46,10 @@ project is worked on.
   cost: CI builds no SPA, so only `make verify` (step `notices`) catches stale npm notices. The agent embeds its
   file because servers get it from the installer and the self-update, never from the release page. The npm list
   is Vite's own `build.license` inventory (no plugin), plus CSS and font packages it cannot see (`webExtras`).
+- 2026-12-16 An acceptance test (L3, `itest`: the real binary on the real clock) checks only what an in-process
+  test cannot: the assembled binary, `kill -9`, SIGTERM, restart, the agent binary, real sockets, Docker,
+  restic. Behaviour that only waits for product intervals is L2 (`apptest`, fake clock) under the same spec ID
+  (owner). Why: `itest` took 445 s, most of it parallel tests sleeping through check intervals and cadences.
+  Moved then: S2-A1/A2/A3/A6, S3-A3/A5 and the S0-A13 heartbeat; S2-A7, S4-A5 and S1-A12 wait less. S5-A6
+  (a 1 GiB SQLite source over the quota, two restic runs, about 100 s) became an L2 test of the quota
+  arithmetic: the 507 mapping in the agent and the failed run already had their own tests.

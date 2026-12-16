@@ -20,9 +20,9 @@ The "full run" of the workflow means this, not `make verify`:
 `make verify RACE=0`, once: lint, all tests with coverage, every tagged suite, memtest, size, the license notices,
 proxy, installer and the trace of every stage's IDs (`VERIFY_REQUIRED`). `webcheck` runs only when the branch
 changes `web/` against `main` (`WEBCHECK=1` forces it); fuzz runs nightly in CI instead (owner, 2026-12-16). It took
-19 minutes on a Pi 5 on 2026-12-16 (branch without web changes), so never run it between edits or after each fix. `make test` runs three packages at a time
-(`TEST_P`): with Go's default of one per core a 3 s wait in `hostmetrics` timed out under the load (2026-12-15). It
-runs every step even after a failure (owner, 2026-12-12: a rerun per failure cost 20+ minutes each): read
+12 minutes on a Pi 5 on 2026-12-16 (698 s, branch without web changes), so never run it between edits or after each
+fix. `make test` runs three packages at a time (`TEST_P`): with Go's default of one per core a 3 s wait in
+`hostmetrics` timed out under the load (2026-12-15). It runs every step even after a failure (owner, 2026-12-12: a rerun per failure cost 20+ minutes each): read
 `dist/verify/summary.txt` for the failed steps and their failing tests, `dist/verify/NN-<step>.log` for the full
 output; fix all of them, then rerun once.
 
