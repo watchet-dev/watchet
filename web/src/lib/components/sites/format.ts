@@ -2,7 +2,7 @@
 import { i18n, t } from '#lib/i18n/index.svelte.js';
 import type { SiteStatus } from '#lib/api/types/sites.js';
 import type { Tone } from '#lib/components/common/styles.js';
-import { formatDate } from '#lib/utils/time.js';
+import { formatDate, userTz } from '#lib/utils/time.js';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -18,13 +18,14 @@ export function ago(ms: number | null | undefined, now = Date.now()): string {
 	return formatDate(ms);
 }
 
-/** Short local date and time without seconds: "Dec 7, 14:05". */
-export function shortTime(ms: number): string {
+/** Short date and time without seconds in the user's zone, like the tooltips: "Dec 7, 14:05". */
+export function shortTime(ms: number, tz = userTz()): string {
 	return new Intl.DateTimeFormat(i18n.lang, {
 		day: 'numeric',
 		month: 'short',
 		hour: '2-digit',
-		minute: '2-digit'
+		minute: '2-digit',
+		timeZone: tz || undefined
 	}).format(ms);
 }
 

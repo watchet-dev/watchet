@@ -103,7 +103,7 @@ fi
 
 | Reason in the incident | Cause |
 |---|---|
-| `missed: no ping by HH:MM UTC` | no success by the due time plus the grace |
+| `missed: no ping by YYYY-MM-DD HH:MM UTC` | no success by that due time plus the grace |
 | `run did not finish` | a run sent `/start` and no success or failure came within the grace |
 | `failure reported` | the job called `/fail`, followed by the body excerpt when it sent one |
 

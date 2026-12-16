@@ -236,7 +236,7 @@ func (s *Service) prune(ctx context.Context, now, _ time.Time) error {
 		if err := s.deleteChunks(ctx, prunePings, id, pings); err != nil {
 			return err
 		}
-		if err := s.deleteChunks(ctx, pruneLog, id, id, statuses); err != nil {
+		if err := s.deleteChunks(ctx, pruneLog, id, statuses); err != nil {
 			return err
 		}
 	}

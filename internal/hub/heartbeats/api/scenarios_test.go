@@ -140,6 +140,8 @@ func TestS10_HB_1_S10_API_2_Configuration(t *testing.T) {
 		t.Fatalf("defaults: %+v", v)
 	}
 	cron := s.create(map[string]any{"name": "Cron", "schedule_kind": "cron", "cron": "30  3 * * *", "time_zone": "Europe/Berlin", "grace_s": 600})
+	// The name limit counts characters, as the form and the database do.
+	s.create(map[string]any{"name": strings.Repeat("я", 80)})
 	if cron.Cron != "30 3 * * *" || cron.PeriodS != 0 || cron.TimeZone != "Europe/Berlin" {
 		t.Fatalf("cron: %+v", cron)
 	}
@@ -148,6 +150,7 @@ func TestS10_HB_1_S10_API_2_Configuration(t *testing.T) {
 		field string
 	}{
 		{map[string]any{"name": ""}, "name"},
+		{map[string]any{"name": strings.Repeat("я", 81)}, "name"},
 		{map[string]any{"name": "x", "period_s": 59}, "period_s"},
 		{map[string]any{"name": "x", "grace_s": 2678401}, "grace_s"},
 		{map[string]any{"name": "x", "cron": "* * * * *"}, "cron"},
@@ -223,6 +226,46 @@ func TestS10_HB_2_S10_HB_3_S10_HB_4_TokenAndURL(t *testing.T) {
 	}
 }
 
+func TestS10_HB_3_PingInFlightDuringRegenerate(t *testing.T) {
+	s := newScenario(t)
+	v := s.create(minute)
+	body, send := io.Pipe()
+	answer := make(chan int, 1)
+	go func() {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, s.h.URL()+path(v), body)
+		if err != nil {
+			answer <- 0
+			return
+		}
+		res, err := s.h.HTTPClient().Do(req)
+		if err != nil {
+			answer <- 0
+			return
+		}
+		_ = res.Body.Close()
+		answer <- res.StatusCode
+	}()
+	// The ping's token is checked when its headers arrive; its body arrives after the regenerate commits.
+	if _, err := send.Write([]byte("partial ")); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(200 * time.Millisecond)
+	want(t, s.f.Dev.Do(http.MethodPost, s.base+"/heartbeats/"+v.ID+"/regenerate", nil,
+		apptest.Confirm("heartbeat.regenerate", v.ID)), 200, "")
+	_ = send.Close()
+	select {
+	case status := <-answer:
+		if status != 404 {
+			t.Fatalf("a ping with the old token answered %d after the regenerate", status)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("the ping did not answer")
+	}
+	if s.count(`SELECT 1 FROM heartbeat_pings`) != 0 {
+		t.Fatal("a ping with the old token was recorded")
+	}
+}
+
 func TestS10_PING_1_S10_PING_4_S10_PING_6_Pings(t *testing.T) {
 	s := newScenario(t)
 	v := s.create(map[string]any{"name": "Job", "period_s": 3600, "grace_s": 600})
@@ -274,6 +317,11 @@ func TestS10_PING_1_S10_PING_4_S10_PING_6_Pings(t *testing.T) {
 func TestS10_PING_2_RefusalsLookAlike(t *testing.T) {
 	s := newScenario(t)
 	kept, gone := s.create(minute), s.create(minute)
+	for _, target := range []string{path(kept) + "/nope", path(kept) + "/fail/extra"} {
+		if status, body := s.ping(http.MethodGet, target, ""); status != 404 || !strings.Contains(body, `"not_found"`) {
+			t.Fatalf("%s answered %d %s", target, status, body)
+		}
+	}
 	want(t, s.f.Dev.Do(http.MethodDelete, s.base+"/heartbeats/"+gone.ID, nil), 204, "")
 	want(t, s.f.Adm.Do(http.MethodPost, "/api/watchet/workspaces/"+s.f.W.ID+"/suspend", nil, apptest.Confirm("workspace.suspend", s.f.W.ID)), 200, "")
 	var bodies []string
@@ -525,17 +573,31 @@ func TestS10_RET_1_Retention(t *testing.T) {
 	s := newScenario(t)
 	v := s.create(minute)
 	s.okPing(http.MethodGet, path(v), "")
-	old := s.h.Clock().Now().AddDate(0, 0, -8).UnixMilli()
+	steady := s.create(map[string]any{"name": "steady", "period_s": 7 * 86400, "grace_s": 3600})
+	s.okPing(http.MethodGet, path(steady), "")
+	now := s.h.Clock().Now()
+	old := now.AddDate(0, 0, -8).UnixMilli()
 	s.h.Exec(t, `INSERT INTO heartbeat_pings (heartbeat_id,ts_ms,kind) VALUES (?,?,'success')`, v.ID, old)
-	s.h.Exec(t, `INSERT INTO heartbeat_status_log (heartbeat_id,ts_ms,status) VALUES (?,?,'up')`, v.ID, s.h.Clock().Now().AddDate(-2, 0, 0).UnixMilli())
+	s.h.Exec(t, `INSERT INTO heartbeat_status_log (heartbeat_id,ts_ms,status) VALUES (?,?,'up'),(?,?,'down')`,
+		v.ID, now.AddDate(-2, 0, 0).UnixMilli(), v.ID, now.AddDate(-2, 0, 0).Add(time.Hour).UnixMilli())
+	// A heartbeat whose status has not changed for longer than the retention keeps its current entry.
+	s.h.Exec(t, `UPDATE heartbeat_status_log SET ts_ms=ts_ms-? WHERE heartbeat_id=?`,
+		now.Sub(now.AddDate(-2, 0, 0)).Milliseconds(), steady.ID)
 	s.h.AwaitHourlyMetrics(t)
 	if err := s.h.RunJob("maintenance_hourly"); err != nil {
 		t.Fatal(err)
 	}
-	if s.count(`SELECT 1 FROM heartbeat_pings WHERE ts_ms=?`, old) != 0 || s.count(`SELECT 1 FROM heartbeat_pings`) != 1 {
+	if s.count(`SELECT 1 FROM heartbeat_pings WHERE ts_ms=?`, old) != 0 ||
+		s.count(`SELECT 1 FROM heartbeat_pings WHERE heartbeat_id=?`, v.ID) != 1 {
 		t.Fatal("old pings were kept or new ones pruned")
 	}
-	if s.count(`SELECT 1 FROM heartbeat_status_log`) != 2 {
-		t.Fatal("old status entries were kept or new ones pruned")
+	if s.count(`SELECT 1 FROM heartbeat_status_log WHERE heartbeat_id=?`, v.ID) != 3 {
+		t.Fatal("old status entries were kept or the ones in use pruned")
+	}
+	if s.count(`SELECT 1 FROM heartbeat_status_log WHERE heartbeat_id=?`, steady.ID) != 1 {
+		t.Fatal("the current status entry of a steady heartbeat was pruned or an older one kept")
+	}
+	if got := s.get(steady.ID).Uptime["24h"]; got == nil || *got != 100 {
+		t.Fatalf("steady uptime = %v, want 100", got)
 	}
 }

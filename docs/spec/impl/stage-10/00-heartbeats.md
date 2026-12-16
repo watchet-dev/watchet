@@ -7,7 +7,7 @@ other monitored objects. The user guide is [heartbeats.md](../../../heartbeats.m
 
 ## Monitor
 
-- **S10-HB-1** A heartbeat has a name (1–80 bytes, `httpx.NameError`), a schedule and a grace (`grace_s`, 60 to
+- **S10-HB-1** A heartbeat has a name (1–80 characters, `httpx.NameError`), a schedule and a grace (`grace_s`, 60 to
   2 678 400 seconds). The schedule is either a period (`schedule_kind` `period`, `period_s` 60 to 2 678 400) or a
   five-field cron expression (`schedule_kind` `cron`, parsed by `jobs.Cron`) with an IANA time zone
   (`httpx.TimeZoneError`) that has an occurrence within the next 366 days. A create without them gets a period of
@@ -64,7 +64,7 @@ other monitored objects. The user guide is [heartbeats.md](../../../heartbeats.m
 ## Alerts
 
 - **S10-AL-1** The hub registers the source type `heartbeat` and the kind `heartbeat_down` (critical, on by
-  default). Going `down` opens it with the reason "missed: no ping by HH:MM UTC", "run did not finish" or
+  default). Going `down` opens it with the reason "missed: no ping by YYYY-MM-DD HH:MM UTC" (the due time), "run did not finish" or
   "failure reported" (plus `: ` and the body excerpt when there is one); the next success resolves it. A
   failure while already `down` updates the open incident and never opens a second one.
 - **S10-AL-2** Mute is `muted_until_ms` on the heartbeat (at most 365 days ahead): its incidents are recorded

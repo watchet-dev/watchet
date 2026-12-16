@@ -83,6 +83,7 @@ func appendStatus(ctx context.Context, tx *db.Tx, id, status string, now int64) 
 // pingTarget is what the ping lookup learns from a token hash.
 type pingTarget struct {
 	id, workspace string
+	hash          []byte
 	active        bool
 }
 
@@ -94,7 +95,7 @@ func lookupToken(ctx context.Context, q db.Querier, hash []byte) (pingTarget, er
 	if errors.Is(err, sql.ErrNoRows) {
 		return pingTarget{}, db.ErrNotFound
 	}
-	t.active = status == "active"
+	t.active, t.hash = status == "active", hash
 	return t, err
 }
 
@@ -273,8 +274,11 @@ func workspaceHeartbeats(ctx context.Context, q db.Querier, ws string) ([]Heartb
 const (
 	prunePings = `DELETE FROM heartbeat_pings WHERE id IN (
  SELECT id FROM heartbeat_pings WHERE heartbeat_id=? AND ts_ms<? ORDER BY ts_ms LIMIT ?)`
-	pruneLog = `DELETE FROM heartbeat_status_log WHERE heartbeat_id=? AND ts_ms IN (
- SELECT ts_ms FROM heartbeat_status_log WHERE heartbeat_id=? AND ts_ms<? ORDER BY ts_ms LIMIT ?)`
+	// The last entry before the cutoff holds the status in force at the cutoff, so it stays.
+	pruneLog = `DELETE FROM heartbeat_status_log WHERE heartbeat_id=?1 AND ts_ms IN (
+ SELECT ts_ms FROM heartbeat_status_log WHERE heartbeat_id=?1 AND ts_ms<(
+  SELECT MAX(ts_ms) FROM heartbeat_status_log WHERE heartbeat_id=?1 AND ts_ms<?2
+ ) ORDER BY ts_ms LIMIT ?3)`
 	purgePings = `DELETE FROM heartbeat_pings WHERE id IN (SELECT id FROM heartbeat_pings WHERE heartbeat_id=? LIMIT ?)`
 )
 

@@ -236,6 +236,8 @@ var matrix = []matrixRow{
 	{"POST /ping/{token}/start", publicRow, ""},
 	{"GET /ping/{token}/fail", publicRow, ""},
 	{"POST /ping/{token}/fail", publicRow, ""},
+	{"GET /ping/{token}/{rest...}", [6]int{404, 404, 404, 404, 404, 404}, ""},
+	{"POST /ping/{token}/{rest...}", [6]int{404, 404, 404, 404, 404, 404}, ""},
 	{"POST /api/{pid}/envelope", sentryRow, ""},
 	{"POST /api/{pid}/envelope/{$}", sentryRow, ""},
 	{"POST /api/{pid}/store", sentryRow, ""},
@@ -669,7 +671,7 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 	}
 	path = strings.NewReplacer("{id}", id, "{ws}", w.Slug, "{userId}", userID, "{arch}", "arm64",
 		"{path...}", "", "{pid}", "1", "{$}", "", "{eventId}", f.eventID,
-		"{server}", f.resticServerID, "{token}", f.pingToken, "{type}", "snapshots", "{name}", strings.Repeat("a", 64)).Replace(path)
+		"{server}", f.resticServerID, "{token}", f.pingToken, "{rest...}", "nope", "{type}", "snapshots", "{name}", strings.Repeat("a", 64)).Replace(path)
 	return matrixRequest{method, path, target, body}
 }
 

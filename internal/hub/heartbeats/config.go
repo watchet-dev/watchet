@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
@@ -81,8 +82,8 @@ func validate(input Fields, h Heartbeat, create bool, now time.Time) (Heartbeat,
 		}
 	}
 	h.Name = strings.TrimSpace(h.Name)
-	if len(h.Name) > 80 {
-		invalid(fields, "name", "too_long", "name exceeds 80 bytes")
+	if utf8.RuneCountInString(h.Name) > 80 {
+		invalid(fields, "name", "too_long", "name exceeds 80 characters")
 	} else if err := httpx.NameError(h.Name); err != nil {
 		invalid(fields, "name", err.Code, err.Message)
 	}

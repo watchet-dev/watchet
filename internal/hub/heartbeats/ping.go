@@ -16,7 +16,6 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/ratelimit"
-	"github.com/watchet-dev/watchet/internal/hub/workspaces"
 )
 
 const (
@@ -42,10 +41,15 @@ func (s *Service) registerPing(a *access.Service, r *httpx.Router) error {
 	}
 	policy := access.Machine(machineKind)
 	opts := []httpx.RouteOption{httpx.Hosts(httpx.AnyHost), httpx.RawBody(), httpx.BodyLimit(pingBodyLimit)}
-	for suffix, kind := range map[string]string{"": kindSuccess, "/start": kindStart, "/fail": kindFail} {
-		for _, method := range []string{http.MethodGet, http.MethodPost} {
+	for _, method := range []string{http.MethodGet, http.MethodPost} {
+		for suffix, kind := range map[string]string{"": kindSuccess, "/start": kindStart, "/fail": kindFail} {
 			r.Handle(method+" /ping/{token}"+suffix, policy, s.pingHandler(kind), opts...)
 		}
+		// Any other path under a ping URL (a typo such as /fial) is refused like an unknown token, so the job's
+		// curl -f fails instead of getting the SPA page.
+		r.Handle(method+" /ping/{token}/{rest...}", policy, func(http.ResponseWriter, *http.Request) error {
+			return refused()
+		}, opts...)
 	}
 	return nil
 }
@@ -149,21 +153,20 @@ func (s *Service) pingHandler(kind string) httpx.Handler {
 	}
 }
 
-// record applies an accepted ping once; a redelivery changes nothing (S10-PING-5, S10-PING-6).
+// record applies an accepted ping once; a redelivery changes nothing (S10-PING-5, S10-PING-6). The token is
+// looked up again in the transaction, so a ping read before a regenerate or a suspension commits is refused after
+// it (S10-HB-3).
 func (s *Service) record(ctx context.Context, tx *db.Tx, target pingTarget, p Ping) error {
+	current, err := lookupToken(ctx, tx, target.hash)
+	if errors.Is(err, db.ErrNotFound) || err == nil && (current.id != target.id || !current.active) {
+		return errRefused
+	}
+	if err != nil {
+		return err
+	}
 	h, err := readHeartbeat(ctx, tx, target.workspace, target.id)
-	if errors.Is(err, db.ErrNotFound) {
-		return errRefused
-	}
 	if err != nil {
 		return err
-	}
-	w, err := workspaces.ByID(ctx, tx, h.WorkspaceID)
-	if err != nil {
-		return err
-	}
-	if w.Status != workspaces.Active {
-		return errRefused
 	}
 	now := tx.Now().UnixMilli()
 	if again, err := redelivered(ctx, tx, h.ID, p.Kind, p.RID, now); err != nil || again {
