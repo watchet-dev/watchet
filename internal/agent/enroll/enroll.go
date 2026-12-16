@@ -28,10 +28,14 @@ const DefaultDir = "/etc/watchet-agent"
 
 var (
 	codePattern = regexp.MustCompile("^wte_[A-Za-z0-9_-]{43}$")
-	errorCode   = regexp.MustCompile("^[a-z][a-z0-9_]{0,63}$")
+	// caPath keeps the CA file path one plain agent.env value that systemd and backup setup read alike.
+	caPath    = regexp.MustCompile("^/[0-9A-Za-z._/@+,-]+$")
+	errorCode = regexp.MustCompile("^[a-z][a-z0-9_]{0,63}$")
 )
 
-func Run(ctx context.Context, origin, code, dir string) error {
+// Run enrolls through origin with code and writes dir/agent.env. caFile, when set, is trusted in addition to the
+// system roots, as by run, and kept in agent.env.
+func Run(ctx context.Context, origin, code, caFile, dir string) error {
 	if os.Geteuid() != 0 {
 		return errors.New("enroll requires root")
 	}
@@ -43,16 +47,21 @@ func Run(ctx context.Context, origin, code, dir string) error {
 	if err != nil {
 		return errors.New("invalid watchet-agent group")
 	}
-	return enroll(ctx, origin, code, dir, 0, gid)
+	return enroll(ctx, origin, code, caFile, dir, 0, gid)
 }
 
-func enroll(ctx context.Context, raw, code, dir string, uid, gid int) error {
+func enroll(ctx context.Context, raw, code, caFile, dir string, uid, gid int) error {
 	origin, err := config.Origin(raw)
 	if err != nil {
 		return err
 	}
 	if !codePattern.MatchString(code) {
 		return errors.New("invalid enrollment code")
+	}
+	if caFile != "" {
+		if caFile, err = filepath.Abs(caFile); err != nil || !caPath.MatchString(caFile) {
+			return errors.New("invalid WATCHET_AGENT_CA_FILE path")
+		}
 	}
 	hostname, _ := os.Hostname()
 	// hub_url lets the hub refuse another origin before it spends the code (S1-SRV-3).
@@ -67,7 +76,7 @@ func enroll(ctx context.Context, raw, code, dir string, uid, gid int) error {
 		return errors.New("cannot create enrollment request")
 	}
 	req.Header.Set("Content-Type", "application/json")
-	client, err := conn.HTTPClient("")
+	client, err := conn.HTTPClient(caFile)
 	if err != nil {
 		return err
 	}
@@ -101,7 +110,7 @@ func enroll(ctx context.Context, raw, code, dir string, uid, gid int) error {
 	if !valid || err != nil || !sameOrigin(origin, hub) || !config.ValidToken(data.Token) {
 		return errors.New("enroll: HTTP 200 invalid hub response")
 	}
-	if err := writeEnv(dir, hub.String(), data.Token, uid, gid); err != nil {
+	if err := writeEnv(dir, hub.String(), data.Token, caFile, uid, gid); err != nil {
 		return fmt.Errorf("write agent.env: %w", err)
 	}
 	return nil
@@ -120,7 +129,7 @@ func sameOrigin(a, b *url.URL) bool {
 	return a.Scheme == b.Scheme && strings.EqualFold(a.Hostname(), b.Hostname()) && port(a) == port(b)
 }
 
-func writeEnv(dir, origin, token string, uid, gid int) error {
+func writeEnv(dir, origin, token, caFile string, uid, gid int) error {
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return err
 	}
@@ -130,7 +139,11 @@ func writeEnv(dir, origin, token string, uid, gid int) error {
 	}
 	defer os.Remove(f.Name())
 	defer f.Close()
-	if _, err := fmt.Fprintf(f, "WATCHET_HUB_URL=%s\nWATCHET_AGENT_TOKEN=%s\n", origin, token); err != nil {
+	content := fmt.Sprintf("WATCHET_HUB_URL=%s\nWATCHET_AGENT_TOKEN=%s\n", origin, token)
+	if caFile != "" {
+		content += "WATCHET_AGENT_CA_FILE=" + caFile + "\n"
+	}
+	if _, err := io.WriteString(f, content); err != nil {
 		return err
 	}
 	if err := f.Chown(uid, gid); err != nil {

@@ -19,13 +19,20 @@ The enrollment code in `install_cmd` is visible in the target machine's shell hi
 sudo log. The code is single-use and expires in 30 minutes. The installer spends it first, before it downloads
 anything, so another local user has only a moment to read it from the process list. If the installer says
 the code was already used and you did not use it, use `rotate-token` to issue a new one: rotation revokes any
-token issued from the old code. Do the same if a code leaks.
+token issued from the old code. Do the same if a code leaks. When the server already holds an enrollment for the
+same hub, the installer says so instead: an earlier run most likely spent the code, and a rerun without `--enroll`
+finishes the install.
 
 - `--enroll CODE` exchanges the code for a server token and writes `/etc/watchet-agent/agent.env` with mode
   `0640`, then downloads and installs the agent. It needs `--hub URL`, the hub's machine origin, which the
   command already carries. If you pass another URL for the same hub, the hub refuses before it spends the code
   and the installer prints the URL to use. The installer creates the service account and starts the service as
-  `watchet-agent`. If the download fails after enrollment, rerun the installer without `--enroll`.
+  `watchet-agent`. If a later step fails, such as a download, the installer says the server is enrolled: rerun
+  it without `--enroll`.
+- `--ca-file FILE`, with `--enroll`, trusts the CA certificates in `FILE` (PEM) for a hub whose certificate does
+  not chain to a public CA. The installer sends the enrollment request with it, copies it to
+  `/etc/watchet-agent/ca.pem` and sets `WATCHET_AGENT_CA_FILE` in `agent.env`, so the agent and its backups use
+  it too. A rerun without `--enroll` keeps it.
 - Rerun the installer without `--enroll` to upgrade with the existing token. To replace a token, rotate it on
   the hub and rerun with the new code. Rotation immediately revokes the previous credential.
 - `--docker` adds the account to the Docker group, whose members have root-equivalent access.
@@ -56,7 +63,15 @@ restores the previous executable. Check `journalctl -u watchet-agent` if the hos
 
 The agent uses `wss://` for an HTTPS hub and verifies certificates. It accepts `http://` and `ws://` for
 localhost, loopback or private IPs, Tailscale addresses in `100.64.0.0/10`, and names with a label before
-`.ts.net`. For an additional CA, pass `--ca-file` to `watchet-agent run` or set `WATCHET_AGENT_CA_FILE`.
+`.ts.net`. For an additional CA, pass `--ca-file` to `watchet-agent run` or `watchet-agent enroll`, or set
+`WATCHET_AGENT_CA_FILE`; `enroll` writes the file's absolute path into `agent.env`. restic receives it as
+`RESTIC_CACERT` for the backup repository on the hub, so use a file that the hub's certificate chains to.
+
+The `--hub` of the installer is an origin: `https://` or `http://`, a host name of letters, digits, `.`, `_` and
+`-` or a bracketed IPv6 address, and an optional port. Plain `http://` works only for the hosts above: localhost,
+a loopback, private or Tailscale IPv4 address, `::1` or an IPv6 address in `fc00::/7`, or a `.ts.net` name. The
+hub issues no enrollment code for a machine URL with an IPv4-mapped IPv6 address such as `[::ffff:10.0.0.1]`:
+set the IPv4 address as the machine URL instead.
 
 Workspace members can read command history at `GET /api/watchet/w/{ws}/servers/{id}/commands`.
 Use `state` to filter and `cursor` to continue through the newest-first results. A developer can POST

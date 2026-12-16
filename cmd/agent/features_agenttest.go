@@ -132,9 +132,9 @@ func (s *testMetricsSource) StatFS(mount string) (metrics.DiskStats, error) {
 	return metrics.DiskStats{}, fs.ErrNotExist
 }
 
-func runEnrollment(ctx context.Context, hub, code, dir string) error {
+func runEnrollment(ctx context.Context, hub, code, caFile, dir string) error {
 	if dir != enroll.DefaultDir && os.Getenv("WATCHET_TEST_ENROLL") == "1" {
-		return enroll.RunFixture(ctx, hub, code, dir)
+		return enroll.RunFixture(ctx, hub, code, caFile, dir)
 	}
-	return enroll.Run(ctx, hub, code, dir)
+	return enroll.Run(ctx, hub, code, caFile, dir)
 }

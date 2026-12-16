@@ -550,7 +550,8 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
 - **S5-AGT-2** restic runs with an environment built from nothing but: `PATH`, `HOME=/var/cache/watchet-agent`,
   `TMPDIR=/var/cache/watchet-agent/tmp`, `RESTIC_REPOSITORY=rest:<repo_url>`, `RESTIC_REST_USERNAME=<server id>`,
   `RESTIC_REST_PASSWORD=<agent token>`, `RESTIC_PASSWORD_FILE=/etc/watchet-agent/secrets/restic.pw`,
-  `RESTIC_CACHE_DIR=/var/cache/watchet-agent/restic`, `GOGC=50`, plus the dump variables of `S5-DMP-*`; argv
+  `RESTIC_CACHE_DIR=/var/cache/watchet-agent/restic`, `GOGC=50`, `RESTIC_CACERT=<file>` when the agent has a CA
+  file (`S1-AGT-2`; `backup setup` takes it from agent.env), plus the dump variables of `S5-DMP-*`; argv
   starts `nice -n 10 ionice -c3 <restic> -o rest.connections=2 --json` (`nice`/`ionice` left out when missing,
   logged once). A missing or unreadable `restic.pw` → result `failed`, error `repository password file missing`.
 - **S5-AGT-3** `backup.run {run_id, job_id, source, slot_ms}`: a source not in the file or with an `error` →

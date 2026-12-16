@@ -7,17 +7,85 @@ restic_version='{{.ResticVersion}}'
 restic_path=/usr/local/lib/watchet-agent/restic
 hub=
 code=
+ca_file=
 docker=0
 backup=0
 uninstall=0
+enrolled=0
 
 fail() {
     printf '%s\n' "$1" >&2
     exit 1
 }
 
-# valid_origin accepts what the agent accepts as a hub: https, or plain http only to localhost, a loopback,
-# private or Tailscale address, or a name under .ts.net; the characters allowed need no quoting in JSON.
+# on_exit removes the temporary files. A failure after the code was spent says how to finish: the code would
+# only be refused again.
+on_exit() {
+    exit_status=$?
+    rm -rf -- "$tmp"
+    if [ "$exit_status" -ne 0 ] && [ "$enrolled" -eq 1 ]; then
+        printf '%s\n' 'The server is enrolled: run the install command again without --enroll to finish.' >&2
+    fi
+}
+
+# valid_ipv4 accepts a dotted quad of decimal numbers 0-255 without leading zeros.
+valid_ipv4() {
+    rest=$1.
+    octets=0
+    while [ -n "$rest" ]; do
+        octet=${rest%%.*}
+        rest=${rest#*.}
+        case "$octet" in
+            [0-9]|[1-9][0-9]|1[0-9][0-9]|2[0-4][0-9]|25[0-5]) octets=$((octets + 1)) ;;
+            *) return 1 ;;
+        esac
+    done
+    [ "$octets" -eq 4 ]
+}
+
+# valid_ipv6 accepts an IPv6 address in hex groups, without a zone or an embedded IPv4 address: eight groups of
+# 1 to 4 digits, or fewer around one '::'.
+valid_ipv6() {
+    case "$1" in
+        ''|*[!0-9A-Fa-f:]*|*:::*|*::*::*|:[!:]*|*[!:]:) return 1 ;;
+    esac
+    groups=0
+    rest=$1:
+    while [ -n "$rest" ]; do
+        group=${rest%%:*}
+        rest=${rest#*:}
+        case "$group" in
+            '') ;;
+            ?|??|???|????) groups=$((groups + 1)) ;;
+            *) return 1 ;;
+        esac
+    done
+    case "$1" in
+        *::*) [ "$groups" -le 7 ] ;;
+        *) [ "$groups" -eq 8 ] ;;
+    esac
+}
+
+# plain_ipv6 holds for a valid IPv6 address that is ::1 or in fc00::/7, however it is written.
+plain_ipv6() {
+    case "$1" in
+        :*) ;;
+        *) [ "$((0x${1%%:*} & 0xfe00))" -eq "$((0xfc00))" ] && return 0 ;;
+    esac
+    case "$1" in *:) return 1 ;; esac
+    [ "$((0x${1##*:}))" -eq 1 ] || return 1
+    rest=${1%:*}:
+    while [ -n "$rest" ]; do
+        group=${rest%%:*}
+        rest=${rest#*:}
+        [ -z "$group" ] || [ "$((0x$group))" -eq 0 ] || return 1
+    done
+}
+
+# valid_origin accepts the hub origins of S8-INS-2, a superset of those the hub issues and a subset of those the
+# agent accepts: https or http; a host name of letters, digits, '.', '_' and '-', or a bracketed IPv6 address;
+# an optional port 1-65535 without leading zeros. Plain http only to localhost, a name under .ts.net, a loopback,
+# private or Tailscale IPv4 address, ::1 or fc00::/7. The characters allowed need no quoting in JSON.
 valid_origin() {
     case "$1" in
         https://*) authority=${1#https://} ;;
@@ -25,21 +93,54 @@ valid_origin() {
         *) return 1 ;;
     esac
     case "$authority" in
-        ''|*[!]0-9A-Za-z.:[-]*) return 1 ;;
+        \[*)
+            host=${authority%%]*}
+            port=${authority#"$host"}
+            host=${host#?}
+            case "$port" in
+                \]*) port=${port#?} ;;
+                *) return 1 ;;
+            esac
+            valid_ipv6 "$host" || return 1
+            ;;
+        *)
+            host=${authority%%:*}
+            port=${authority#"$host"}
+            case "$host" in
+                ''|*[!0-9A-Za-z._-]*) return 1 ;;
+            esac
+            ;;
+    esac
+    case "$port" in
+        ''|:[1-9]|:[1-9][0-9]|:[1-9][0-9][0-9]|:[1-9][0-9][0-9][0-9]) ;;
+        :[1-6][0-9][0-9][0-9][0-9]) [ "${port#:}" -le 65535 ] || return 1 ;;
+        *) return 1 ;;
     esac
     case "$1" in https://*) return 0 ;; esac
     case "$authority" in
-        \[*\]:*) authority=${authority%:*} ;;
-        \[*\]) ;;
-        *:*) authority=${authority%:*} ;;
+        \[*) plain_ipv6 "$host"; return ;;
     esac
-    case "$authority" in
-        localhost|?*.ts.net|'[::1]'|\[[fF][cCdD]*\]) return 0 ;;
-        *[!0-9.]*) return 1 ;;
+    case "$host" in
+        *..ts.net) return 1 ;;
+        localhost|?*.ts.net) return 0 ;;
+    esac
+    valid_ipv4 "$host" || return 1
+    case "$host" in
         127.*|10.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*) return 0 ;;
         100.6[4-9].*|100.[7-9][0-9].*|100.1[01][0-9].*|100.12[0-7].*) return 0 ;;
     esac
     return 1
+}
+
+# enrolled_hub prints the hub of an existing agent.env, or nothing.
+enrolled_hub() {
+    if [ -f /etc/watchet-agent/agent.env ]; then
+        while IFS= read -r line; do
+            case "$line" in
+                WATCHET_HUB_URL=*) printf '%s\n' "${line#*=}" ;;
+            esac
+        done </etc/watchet-agent/agent.env
+    fi
 }
 
 # valid_secret checks a code or token: the prefix in $1, then 43 URL-safe base64 characters.
@@ -64,6 +165,7 @@ enroll_agent() {
     hub_scheme=${hub%%:*}
     set --
     if [ "$hub_scheme" = http ]; then set -- --noproxy '*'; fi
+    if [ -n "$ca_file" ]; then set -- "$@" --cacert "$ca_file"; fi
     : >"$tmp/enroll"
     status=$(printf '{"code":"%s","hostname":"%s","hub_url":"%s"}' "$code" "$node" "$hub" |
         curl -q -sS "$@" --globoff --proto "=$hub_scheme" --max-time 30 --max-filesize 8192 \
@@ -83,6 +185,9 @@ enroll_agent() {
     case "$status:$reply_error" in
         200:) ;;
         403:enroll_invalid)
+            if [ "$(enrolled_hub)" = "$hub" ]; then
+                fail "This server is already enrolled at this hub, so an earlier run probably used this code: run the install command again without --enroll. If no earlier run used it, rotate the server's token in the hub."
+            fi
             fail "The enrollment code was already used or has expired. If you did not use it, rotate the server's token in the hub." ;;
         409:hub_url_mismatch)
             valid_origin "$reply_hub" || fail 'enrollment failed: HTTP 409 hub_url_mismatch'
@@ -93,8 +198,15 @@ enroll_agent() {
         fail 'enrollment failed: invalid hub response'
     fi
     printf 'WATCHET_HUB_URL=%s\nWATCHET_AGENT_TOKEN=%s\n' "$reply_hub" "$reply_token" >"$tmp/agent.env"
+    # The agent runs as watchet-agent, which may not read the given path: it gets a copy.
+    if [ -n "$ca_file" ]; then
+        install -m 0644 -o root -g root "$ca_file" /etc/watchet-agent/.ca.pem.new
+        mv -f -- /etc/watchet-agent/.ca.pem.new /etc/watchet-agent/ca.pem
+        printf '%s\n' 'WATCHET_AGENT_CA_FILE=/etc/watchet-agent/ca.pem' >>"$tmp/agent.env"
+    fi
     install -m 0640 -o root -g watchet-agent "$tmp/agent.env" /etc/watchet-agent/.agent.env.new
     mv -f -- /etc/watchet-agent/.agent.env.new /etc/watchet-agent/agent.env
+    enrolled=1
 }
 
 download_restic() {
@@ -120,6 +232,12 @@ main() {
                 [ "$#" -ge 2 ] || fail 'missing hub URL'
                 [ -n "$2" ] || fail 'missing hub URL'
                 hub=$2
+                shift
+                ;;
+            --ca-file)
+                [ "$#" -ge 2 ] || fail 'missing CA file'
+                [ -n "$2" ] || fail 'missing CA file'
+                ca_file=$2
                 shift
                 ;;
             --docker) docker=1 ;;
@@ -168,6 +286,14 @@ main() {
     esac
     [ -n "$code" ] || [ -f /etc/watchet-agent/agent.env ] || fail 'first install needs --enroll'
     [ -z "$code" ] || [ -n "$hub" ] || fail '--enroll needs --hub'
+    # A rerun without --enroll keeps agent.env, and the CA file in it, as they are.
+    if [ -n "$ca_file" ] && [ -z "$code" ]; then
+        printf '%s\n' 'warning: --ca-file applies only with --enroll; ignored' >&2
+        ca_file=
+    fi
+    if [ -n "$ca_file" ] && { [ ! -f "$ca_file" ] || [ ! -r "$ca_file" ]; }; then
+        fail "cannot read the CA file $ca_file"
+    fi
     if [ -n "$code" ]; then
         valid_secret wte_ "$code" || fail 'invalid enrollment code'
         hub=${hub%/}
@@ -185,7 +311,7 @@ main() {
     fi
 
     tmp=$(mktemp -d)
-    trap 'rm -rf -- "$tmp"' EXIT
+    trap on_exit EXIT
     trap 'exit 1' HUP INT TERM
 
     if ! getent group watchet-agent >/dev/null; then groupadd --system watchet-agent; fi
@@ -268,6 +394,7 @@ UNIT
     systemctl restart watchet-agent
     if systemctl is-active --quiet watchet-agent; then
         printf 'watchet-agent %s is running. The server shows up online in the hub once it connects.\n' "$version"
+        enrolled=0
     else
         systemctl --no-pager status watchet-agent >&2 || true
         fail 'watchet-agent did not start'

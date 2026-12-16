@@ -31,6 +31,6 @@ func metricsSources(c clock.Clock) (metrics.Source, metrics.DockerSource) {
 	return metrics.NewCollector(root, c, nil, nil), docker.New(root, "", c, nil)
 }
 
-func runEnrollment(ctx context.Context, hub, code, dir string) error {
-	return enroll.Run(ctx, hub, code, dir)
+func runEnrollment(ctx context.Context, hub, code, caFile, dir string) error {
+	return enroll.Run(ctx, hub, code, caFile, dir)
 }

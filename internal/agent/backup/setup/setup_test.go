@@ -250,6 +250,46 @@ func TestS5_PWD_3_S5_PWD_4_SuppliedPasswordCorrectsLocalMismatch(t *testing.T) {
 	}
 }
 
+// The CA file of agent.env reaches the hub for the identity and restic for the repository.
+func TestS5_SET_1_S5_PWD_3_SetupUsesTheAgentCAFile(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		const id = "01J00000000000000000000000"
+		_, _ = fmt.Fprintf(w, `{"server_id":%q,"repo_url":%q}`, id, "https://"+r.Host+"/api/watchet/restic/"+id+"/")
+	}))
+	defer server.Close()
+	etc := t.TempDir()
+	const ca = "/etc/watchet-agent/ca.pem"
+	config := "WATCHET_HUB_URL=" + server.URL + "\nWATCHET_AGENT_TOKEN=wta_" + strings.Repeat("x", 43) + "\nWATCHET_AGENT_CA_FILE=" + ca + "\n"
+	if err := os.WriteFile(filepath.Join(etc, "agent.env"), []byte(config), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var clientCA string
+	var commands [][]string
+	o := Options{
+		Options: backup.Options{Restic: "/fixture/restic", Etc: etc}, Etc: etc, TestMode: true,
+		HTTPClient: func(caFile string) (*http.Client, error) {
+			clientCA = caFile
+			return server.Client(), nil
+		},
+		RunLocal: func(_ context.Context, command backup.LocalCommand) (int, error) {
+			commands = append(commands, command.Env)
+			return 0, nil
+		},
+	}
+	id, err := o.hubIdentity(t.Context())
+	if err != nil || clientCA != ca {
+		t.Fatalf("identity: %v, CA %q", err, clientCA)
+	}
+	if err := o.initRepository(t.Context(), id, ""); err != nil || len(commands) == 0 {
+		t.Fatalf("init: %v, %d commands", err, len(commands))
+	}
+	for _, variables := range commands {
+		if !slices.Contains(variables, "RESTIC_CACERT="+ca) {
+			t.Fatal("restic does not trust the agent's CA file")
+		}
+	}
+}
+
 func TestS5_SET_8_SQLiteGroupPermissions(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.Chmod(dir, 0o700); err != nil {

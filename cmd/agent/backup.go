@@ -32,7 +32,7 @@ func backupSetup(ctx context.Context, args []string, out io.Writer) int {
 	})
 }
 
-func registerBackup(client *conn.Client, registry *agentcmd.Registry) error {
+func registerBackup(client *conn.Client, registry *agentcmd.Registry, caFile string) error {
 	options := backupOptions()
 	info, err := os.Stat(options.Restic)
 	if errors.Is(err, os.ErrNotExist) {
@@ -50,5 +50,6 @@ func registerBackup(client *conn.Client, registry *agentcmd.Registry) error {
 	}
 	options.Self, options.Search, options.Docker = self, os.Getenv("PATH"), backupDocker()
 	options.HubSocket, options.AgentToken, options.ServerID, options.Clock = client.Socket, client.Token, client.ServerID, client.Clock
+	options.CAFile = caFile
 	return backup.New(options).Register(client.Modules, registry)
 }
