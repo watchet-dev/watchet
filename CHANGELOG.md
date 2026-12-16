@@ -18,6 +18,13 @@
 - A failed backup maintenance or check alert now says why, and the repository card shows the agent's error and the
   end of the restic log. A developer can resolve these alerts by hand, after entering their password, when the
   server will not run maintenance again.
+- Get an alert before a domain's registration lapses. Certificate targets look up their registered domain once a
+  day, over RDAP or, for zones without it, WHOIS; `domain_expiry` warns 30 days ahead and turns critical 7 days
+  ahead (the `domain_warn_d` and `domain_crit_d` settings). It is on for sites with a certificate check and for
+  standalone hosts, existing ones included; the SSL list and the site page show the date or why there is none
+  (.de and .eu registries publish no date). See [Domain expiry](docs/sites.md#domain-expiry).
+- The hub now connects out to `data.iana.org` and registry RDAP servers over HTTPS, and to `whois.iana.org` and
+  registry WHOIS servers on TCP port 43, for the domain expiry lookups.
 
 ## v0.1.1
 
