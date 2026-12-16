@@ -5,6 +5,7 @@ import type {
 	BackupJobRef,
 	BackupRepoRef,
 	ErrorProjectRef,
+	HeartbeatRef,
 	ServerRef,
 	SiteRef,
 	SSLTargetRef
@@ -15,6 +16,8 @@ export type Target = { id: string; label: string };
 const sources: Record<string, (slug: string) => Promise<Target[]>> = {
 	site: async (s) =>
 		(await all<SiteRef>(ws(s, '/sites'))).map((r) => ({ id: r.id, label: r.name })),
+	heartbeat: async (s) =>
+		(await all<HeartbeatRef>(ws(s, '/heartbeats'))).map((r) => ({ id: r.id, label: r.name })),
 	ssl: async (s) =>
 		(await all<SSLTargetRef>(ws(s, '/ssl'))).map((r) => ({
 			id: r.id,

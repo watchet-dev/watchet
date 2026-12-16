@@ -35,9 +35,9 @@ INSERT INTO invites (id, workspace_id, email, role, token_hash, created_by, crea
 	}); err != nil {
 		t.Fatal(err)
 	}
-	result, err := d.Migrate(ctx, dir, "stage6")
-	if err != nil || result.From != 11 || result.To != 14 {
-		t.Fatalf("upgrade = %+v, %v", result, err)
+	// Stop at Stage 6: later migrations grant later permission keys (S10-PERM-1).
+	if err := d.migrateTo(ctx, 12); err != nil {
+		t.Fatal(err)
 	}
 	inviteKeys := `["members.remove","members.manage","invites.manage","servers.manage","servers.commands","sites.manage","errors.projects","errors.triage","alerts.manage","backups.manage"]`
 	all := `["members.remove","members.manage","invites.manage","servers.manage","servers.commands","sites.manage","errors.projects","errors.triage","alerts.manage","backups.manage","backups.restore"]`
@@ -72,6 +72,9 @@ INSERT INTO invites (id, workspace_id, email, role, token_hash, created_by, crea
 		return execSQL(ctx, tx, "INSERT INTO invites (id, kind, workspace_id, email, role, token_hash, created_by, created_ms, expires_ms) VALUES ('x', 'workspace', NULL, 'x@example.test', 'admin', randomblob(32), 'first', 1, 2)")
 	}); err == nil {
 		t.Fatal("an admin invite was stored")
+	}
+	if _, err := d.Migrate(ctx, dir, "stage6"); err != nil {
+		t.Fatal(err)
 	}
 	assertGoldenSchema(ctx, t, d.Reader())
 }

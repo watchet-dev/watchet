@@ -21,6 +21,10 @@ CREATE UNIQUE INDEX error_issues_fingerprint ON error_issues (project_id, finger
 CREATE INDEX error_issues_list ON error_issues (project_id, status, last_seen_ms DESC, id);
 CREATE INDEX error_issues_received ON error_issues (project_id, last_received_ms);
 CREATE INDEX error_projects_workspace ON error_projects (workspace_id, name, id);
+CREATE INDEX heartbeat_pings_rid ON heartbeat_pings (heartbeat_id, rid, kind) WHERE rid <> '';
+CREATE INDEX heartbeat_pings_time ON heartbeat_pings (heartbeat_id, ts_ms, id);
+CREATE INDEX heartbeats_deadline ON heartbeats (deadline_ms) WHERE deadline_ms IS NOT NULL;
+CREATE INDEX heartbeats_workspace ON heartbeats (workspace_id, name, id);
 CREATE UNIQUE INDEX incidents_open ON incidents (dedupe_key) WHERE state = 'open';
 CREATE INDEX incidents_resolved ON incidents (resolved_ms) WHERE state = 'resolved';
 CREATE INDEX incidents_source ON incidents (source_type, source_id, started_ms DESC);
@@ -372,6 +376,51 @@ CREATE TABLE goose_db_version (
 		is_applied INTEGER NOT NULL,
 		tstamp TIMESTAMP DEFAULT (datetime('now'))
 	);
+CREATE TABLE heartbeat_pings (
+    id           INTEGER PRIMARY KEY,
+    heartbeat_id TEXT NOT NULL REFERENCES heartbeats (id) ON DELETE CASCADE,
+    ts_ms        INTEGER NOT NULL,
+    kind         TEXT NOT NULL CHECK (kind IN ('start', 'success', 'fail')),
+    rid          TEXT NOT NULL DEFAULT '' CHECK (length(rid) <= 64),
+    ip           TEXT NOT NULL DEFAULT '' CHECK (length(ip) <= 64),
+    duration_ms  INTEGER CHECK (duration_ms >= 0),
+    body         TEXT NOT NULL DEFAULT '' CHECK (length(CAST(body AS BLOB)) <= 500)
+) STRICT;
+CREATE TABLE heartbeat_status_log (
+    heartbeat_id TEXT NOT NULL REFERENCES heartbeats (id) ON DELETE CASCADE,
+    ts_ms        INTEGER NOT NULL,
+    status       TEXT NOT NULL CHECK (status IN ('new', 'up', 'down', 'paused')),
+    PRIMARY KEY (heartbeat_id, ts_ms)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE heartbeats (
+    id               TEXT PRIMARY KEY,
+    workspace_id     TEXT NOT NULL REFERENCES workspaces (id),
+    name             TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 80),
+    schedule_kind    TEXT NOT NULL CHECK (schedule_kind IN ('period', 'cron')),
+    period_s         INTEGER NOT NULL DEFAULT 0,
+    cron             TEXT NOT NULL DEFAULT '' CHECK (length(cron) <= 100),
+    time_zone        TEXT NOT NULL DEFAULT '' CHECK (length(time_zone) <= 64),
+    grace_s          INTEGER NOT NULL CHECK (grace_s BETWEEN 60 AND 2678400),
+    token_hash       BLOB NOT NULL UNIQUE CHECK (length(token_hash) = 32),
+    token            TEXT NOT NULL,
+    muted_until_ms   INTEGER,
+    status           TEXT NOT NULL CHECK (status IN ('new', 'up', 'down', 'paused')),
+    status_since_ms  INTEGER NOT NULL,
+    anchor_ms        INTEGER NOT NULL,
+    run_started_ms   INTEGER,
+    deadline_ms      INTEGER,
+    last_ping_ms     INTEGER,
+    last_ping_kind   TEXT CHECK (last_ping_kind IN ('start', 'success', 'fail')),
+    last_duration_ms INTEGER CHECK (last_duration_ms >= 0),
+    created          INTEGER NOT NULL,
+    updated          INTEGER NOT NULL,
+    CHECK (CASE schedule_kind
+        WHEN 'period' THEN period_s BETWEEN 60 AND 2678400 AND cron = '' AND time_zone = ''
+        ELSE period_s = 0 AND cron <> '' AND time_zone <> '' END),
+    CHECK ((last_ping_ms IS NULL) = (last_ping_kind IS NULL)),
+    CHECK (status IN ('new', 'up') OR deadline_ms IS NULL),
+    CHECK (status <> 'paused' OR run_started_ms IS NULL)
+) STRICT;
 CREATE TABLE incidents (
     id               TEXT PRIMARY KEY,
     workspace_id     TEXT REFERENCES workspaces (id),
@@ -789,7 +838,8 @@ CREATE TABLE workspaces (
     CHECK (limit_sites BETWEEN 0 AND 1000), limit_ssl_targets INTEGER NOT NULL DEFAULT 20
     CHECK (limit_ssl_targets BETWEEN 0 AND 1000), limit_error_projects INTEGER NOT NULL DEFAULT 5
     CHECK (limit_error_projects BETWEEN 0 AND 1000), limit_backup_gb INTEGER NOT NULL DEFAULT 20
-    CHECK (limit_backup_gb BETWEEN 0 AND 1000),
+    CHECK (limit_backup_gb BETWEEN 0 AND 1000), limit_heartbeats INTEGER NOT NULL DEFAULT 20
+    CHECK (limit_heartbeats BETWEEN 0 AND 1000),
     CHECK ((status = 'deleted') = (purge_at IS NOT NULL))
 ) STRICT;
 CREATE TRIGGER audit_log_keep_365d BEFORE DELETE ON audit_log

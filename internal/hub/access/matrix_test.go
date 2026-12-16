@@ -221,6 +221,21 @@ var matrix = []matrixRow{
 	{"PATCH /api/watchet/w/{ws}/ssl/{id}", wsWriteRow(200), ""},
 	{"DELETE /api/watchet/w/{ws}/ssl/{id}", wsWriteRow(204), ""},
 	{"POST /api/watchet/w/{ws}/ssl/{id}/check-now", wsWriteRow(200), ""},
+	{"GET /api/watchet/w/{ws}/heartbeats", wsReadRow, ""},
+	{"POST /api/watchet/w/{ws}/heartbeats", wsWriteRow(201), ""},
+	{"GET /api/watchet/w/{ws}/heartbeats/{id}", wsReadRow, ""},
+	{"PATCH /api/watchet/w/{ws}/heartbeats/{id}", wsWriteRow(200), ""},
+	{"DELETE /api/watchet/w/{ws}/heartbeats/{id}", wsWriteRow(204), ""},
+	{"POST /api/watchet/w/{ws}/heartbeats/{id}/pause", wsWriteRow(200), ""},
+	{"POST /api/watchet/w/{ws}/heartbeats/{id}/resume", wsWriteRow(200), ""},
+	{"POST /api/watchet/w/{ws}/heartbeats/{id}/regenerate", wsWriteRow(200), "heartbeat.regenerate"},
+	{"GET /api/watchet/w/{ws}/heartbeats/{id}/pings", wsReadRow, ""},
+	{"GET /ping/{token}", publicRow, ""},
+	{"POST /ping/{token}", publicRow, ""},
+	{"GET /ping/{token}/start", publicRow, ""},
+	{"POST /ping/{token}/start", publicRow, ""},
+	{"GET /ping/{token}/fail", publicRow, ""},
+	{"POST /ping/{token}/fail", publicRow, ""},
 	{"POST /api/{pid}/envelope", sentryRow, ""},
 	{"POST /api/{pid}/envelope/{$}", sentryRow, ""},
 	{"POST /api/{pid}/store", sentryRow, ""},
@@ -305,6 +320,7 @@ type matrixFixture struct {
 	serverID, agentToken        string
 	resticServerID              string
 	siteID, sslID               string
+	heartbeatID, pingToken      string
 	projectID, issueID, eventID string
 }
 
@@ -348,6 +364,17 @@ func newMatrixFixture(t *testing.T, pattern string) matrixFixture {
 		var item struct{ ID string }
 		r.Decode(&item)
 		f.sslID = item.ID
+	}
+	if strings.Contains(pattern, "/heartbeats") || strings.Contains(pattern, "/ping/") {
+		r := s.Dev.Do("POST", matrixAPI+"/w/"+s.W.Slug+"/heartbeats", map[string]string{"name": "Matrix heartbeat"})
+		f.want(r, 201, "")
+		var item struct {
+			ID      string
+			PingURL string `json:"ping_url"`
+		}
+		r.Decode(&item)
+		_, f.pingToken, _ = strings.Cut(item.PingURL, "/ping/")
+		f.heartbeatID = item.ID
 	}
 	if strings.Contains(pattern, "/errors/") {
 		base := matrixAPI + "/w/" + s.W.Slug + "/errors/projects"
@@ -506,6 +533,15 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 	if strings.Contains(row.pattern, "/ssl") {
 		id = f.sslID
 	}
+	if strings.Contains(row.pattern, "/heartbeats") {
+		id, target = f.heartbeatID, f.heartbeatID
+		if method != http.MethodGet && method != http.MethodDelete {
+			body = map[string]string{"name": "Matrix heartbeat"}
+		}
+		if strings.HasSuffix(path, "/pause") || strings.HasSuffix(path, "/resume") || strings.HasSuffix(path, "/regenerate") {
+			body = nil
+		}
+	}
 	if strings.HasSuffix(path, "/sparklines") || strings.HasSuffix(path, "/sites/uptime") {
 		path += "?ids=" + id
 	}
@@ -633,7 +669,7 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 	}
 	path = strings.NewReplacer("{id}", id, "{ws}", w.Slug, "{userId}", userID, "{arch}", "arm64",
 		"{path...}", "", "{pid}", "1", "{$}", "", "{eventId}", f.eventID,
-		"{server}", f.resticServerID, "{type}", "snapshots", "{name}", strings.Repeat("a", 64)).Replace(path)
+		"{server}", f.resticServerID, "{token}", f.pingToken, "{type}", "snapshots", "{name}", strings.Repeat("a", 64)).Replace(path)
 	return matrixRequest{method, path, target, body}
 }
 
@@ -803,7 +839,7 @@ func TestS0_MAT_5_ConfirmationMatrix(t *testing.T) {
 			f.seedServer(row)
 			client, actor := f.seed.Adm, 4
 			if strings.HasPrefix(row.action, "server.") || strings.HasPrefix(row.action, "errors.") || strings.HasPrefix(row.action, "backup.") ||
-				strings.HasPrefix(row.action, "invite.") || row.action == "member.update" || row.action == "member.remove" {
+				strings.HasPrefix(row.action, "heartbeat.") || strings.HasPrefix(row.action, "invite.") || row.action == "member.update" || row.action == "member.remove" {
 				client, actor = f.seed.Dev, 3
 			}
 			expected := row.expect[actor]

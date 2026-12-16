@@ -20,6 +20,8 @@ import (
 	errorsapi "github.com/watchet-dev/watchet/internal/hub/errtrack/api"
 	"github.com/watchet-dev/watchet/internal/hub/gateway"
 	"github.com/watchet-dev/watchet/internal/hub/heartbeat"
+	"github.com/watchet-dev/watchet/internal/hub/heartbeats"
+	heartbeatsapi "github.com/watchet-dev/watchet/internal/hub/heartbeats/api"
 	"github.com/watchet-dev/watchet/internal/hub/hostmetrics"
 	metricsapi "github.com/watchet-dev/watchet/internal/hub/hostmetrics/api"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
@@ -42,7 +44,7 @@ import (
 
 // Modules returns Stage 0 modules in registration order.
 func Modules() []Module {
-	return append([]Module{&healthModule{}, identityModule{}, workspaceModule{}, &platformModule{}, &deliveryModule{}, &serversModule{}, &gatewayModule{}, &sitesModule{}, &hostMetricsModule{}, errorsModule{}, &backupsModule{}, operationsModule{}, &backupModule{}, servingModule{}}, extraModules...)
+	return append([]Module{&healthModule{}, identityModule{}, workspaceModule{}, &platformModule{}, &deliveryModule{}, &serversModule{}, &gatewayModule{}, &sitesModule{}, &heartbeatsModule{}, &hostMetricsModule{}, errorsModule{}, &backupsModule{}, operationsModule{}, &backupModule{}, servingModule{}}, extraModules...)
 }
 
 type serversModule struct{ service *servers.Service }
@@ -323,6 +325,7 @@ func (operationsModule) Register(a *App, r *httpx.Router) error {
 				if a.reportBackupLimits != nil {
 					a.reportBackupLimits(counts)
 				}
+				a.Heartbeats.ReportLimits(counts)
 				return counts
 			},
 			Logins: a.Auth.LoginCounts,
@@ -409,6 +412,26 @@ func (m *sitesModule) Register(a *App, r *httpx.Router) error {
 
 func (m *sitesModule) Start(ctx context.Context) error { return m.service.Start(ctx) }
 func (m *sitesModule) Stop(ctx context.Context) error  { return m.service.Stop(ctx) }
+
+type heartbeatsModule struct{ service *heartbeats.Service }
+
+func (*heartbeatsModule) Name() string { return "heartbeats" }
+
+func (m *heartbeatsModule) Register(a *App, r *httpx.Router) error {
+	m.service = a.Heartbeats
+	routes := heartbeatsapi.Routes{DB: a.DB, Access: a.Access, Heartbeats: a.Heartbeats, Quota: a.Quota}
+	return errors.Join(routes.Register(r), a.Heartbeats.Register(heartbeats.Registration{
+		Router: r, Access: a.Access, Quota: a.Quota, Jobs: a.Jobs, Maintenance: a.Maintenance,
+		Workspaces: a.Workspaces, Dashboard: a.Dashboard,
+	}))
+}
+
+func (m *heartbeatsModule) Start(context.Context) error {
+	m.service.Start()
+	return nil
+}
+
+func (*heartbeatsModule) Stop(context.Context) error { return nil }
 
 type hostMetricsModule struct{ service *hostmetrics.Service }
 

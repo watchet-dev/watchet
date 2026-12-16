@@ -55,6 +55,7 @@ export default {
 	'common.mute.failed': 'Could not change notifications',
 
 	'common.quota.sites': 'Sites',
+	'common.quota.heartbeats': 'Heartbeats',
 	'common.quota.ssl_targets': 'Standalone SSL hosts',
 	'common.quota.servers': 'Servers',
 	'common.quota.error_projects': 'Error projects',
@@ -64,6 +65,7 @@ export default {
 
 	'nav.overview': 'Overview',
 	'nav.sites': 'Sites',
+	'nav.heartbeats': 'Heartbeats',
 	'nav.servers': 'Servers',
 	'nav.errors': 'Errors',
 	'nav.backups': 'Backups',

@@ -27,5 +27,7 @@
   `internal/agent/release`, each allowed explicitly in the architecture test.
   A change to an architecture rule goes to the owner first (owner, 2026-12-15, after `backup/setup` read the
   version itself and S5-WIRE-2 was widened without asking).
-- A new or renumbered migration moves the pinned last version outside `internal/hub/db` too: `git grep -n
-  LastMigration -- '*_test.go'` (the self-backup manifest test missed the rename of 0013 to 0014, 2026-12-16).
+- A new migration also changes `internal/hub/db/testdata/schema.sql` (the golden schema; no flag regenerates it,
+  dump `sqlite_master` from a migrated test database). Tests read the last version instead of pinning it:
+  `latestMigration(t)` in `internal/hub/db` and `test/acceptance`, the database's own version in the self-backup
+  manifest test. Pinned numbers broke twice on 2026-12-16, when parallel branches added 0013, 0014 and 0015.

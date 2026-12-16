@@ -117,6 +117,7 @@ func TestS6_PERM_2_KeysGateTheirRoutes(t *testing.T) {
 		{workspaces.PermServersManage, "PATCH", "/servers/missing", map[string]string{"name": "x"}, [2]string{}, 404, "not_found"},
 		{workspaces.PermServersCommands, "POST", "/servers/missing/commands", map[string]any{"name": "agent.info", "args": map[string]any{}}, [2]string{}, 404, "not_found"},
 		{workspaces.PermSitesManage, "DELETE", "/sites/missing", nil, [2]string{}, 404, "not_found"},
+		{workspaces.PermHeartbeatsManage, "DELETE", "/heartbeats/missing", nil, [2]string{}, 404, "not_found"},
 		{workspaces.PermErrorsProjects, "PATCH", "/errors/projects/missing", map[string]string{"name": "x"}, [2]string{}, 404, "not_found"},
 		{workspaces.PermErrorsTriage, "PATCH", "/errors/issues/missing", map[string]string{"status": "resolved"}, [2]string{}, 404, "not_found"},
 		{workspaces.PermAlertsManage, "DELETE", "/channels/missing", nil, [2]string{}, 404, "not_found"},

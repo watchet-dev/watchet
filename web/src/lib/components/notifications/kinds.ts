@@ -8,6 +8,7 @@ const known = new Set([
 	'workspace_owner_changed',
 	'site_down',
 	'site_degraded',
+	'heartbeat_down',
 	'ssl_expiry',
 	'ssl_invalid',
 	'ssl_unreachable',
@@ -47,6 +48,7 @@ export const thresholdUnit = (kind: string) => (percent.has(kind) ? '%' : '');
 
 const sources = new Set([
 	'site',
+	'heartbeat',
 	'ssl',
 	'server',
 	'error_project',

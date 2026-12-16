@@ -6,57 +6,55 @@ brief. Work the existing features still need is in [todo.md](todo.md).
 
 ## Next
 
-1. **Heartbeat and cron monitors.** A job calls a Watchet URL on each run; a missed call opens an incident. Reuses
-   the site state machine. Covers cron jobs, queues and external backup scripts.
-2. **Webhook, ntfy and email channels.** The `Notifier` interface already accepts them
+1. **Webhook, ntfy and email channels.** The `Notifier` interface already accepts them
    ([design](spec/impl/stage-1/00-brief.md#later)).
-3. **TCP port check.** Connect to `host:port`, for databases, SMTP, SSH.
-4. **Chat and push channels.** Discord, Slack, Teams, Pushover, Gotify, Matrix, ideally through one shared library.
-5. **TOTP two-factor sign-in.** Mandatory for hub admins once built.
-6. **Issue filter by release.** `GET /issues` takes project, status, level, environment and a search; add the
+2. **TCP port check.** Connect to `host:port`, for databases, SMTP, SSH.
+3. **Chat and push channels.** Discord, Slack, Teams, Pushover, Gotify, Matrix, ideally through one shared library.
+4. **TOTP two-factor sign-in.** Mandatory for hub admins once built.
+5. **Issue filter by release.** `GET /issues` takes project, status, level, environment and a search; add the
    release.
-7. **Second-opinion confirmation.** Before a site goes down, recheck it from one of the agents, so a network blip
+6. **Second-opinion confirmation.** Before a site goes down, recheck it from one of the agents, so a network blip
    at the hub does not page anyone.
-8. **Public status pages.** A page per workspace with site status, uptime history and incidents.
-9. **Per-container history.** CPU, memory and network history per Docker container
+7. **Public status pages.** A page per workspace with site status, uptime history and incidents.
+8. **Per-container history.** CPU, memory and network history per Docker container
    ([design](spec/impl/stage-3/00-brief.md#later)).
-10. **Dumps in S3-compatible storage.** A hub bucket, or the client's own bucket as an off-site copy
-    ([design](spec/impl/stage-5/00-brief.md#later)).
-11. **Scheduled maintenance windows.** A planned, optionally repeating window when checks run but no alerts fire
+9. **Dumps in S3-compatible storage.** A hub bucket, or the client's own bucket as an off-site copy
+   ([design](spec/impl/stage-5/00-brief.md#later)).
+10. **Scheduled maintenance windows.** A planned, optionally repeating window when checks run but no alerts fire
     and uptime does not count downtime. Today there is only a manual mute per object.
-12. **Monthly SLA and uptime reports.** Uptime percentage per site over a period, CSV export, something to hand a
+11. **Monthly SLA and uptime reports.** Uptime percentage per site over a period, CSV export, something to hand a
     client.
-13. **Ping (ICMP).** Reachability of devices without a web server (router, NAS, VPN gateway); tells a dead app
+12. **Ping (ICMP).** Reachability of devices without a web server (router, NAS, VPN gateway); tells a dead app
     from a dead host. Needs `CAP_NET_RAW`.
-14. **DNS record check.** Resolve a name and compare the answer with the expected records.
-15. **JSON and API assertions.** The HTTP check extended with JSONPath, header and body conditions.
-16. **Public API with tokens.** The UI API opened to scripts, with per-user tokens and documentation.
-17. **Temperatures.** The agent reads `/sys/class/hwmon` (CPU, disks, fans); a chart and a threshold alert. Useful
+13. **DNS record check.** Resolve a name and compare the answer with the expected records.
+14. **JSON and API assertions.** The HTTP check extended with JSONPath, header and body conditions.
+15. **Public API with tokens.** The UI API opened to scripts, with per-user tokens and documentation.
+16. **Temperatures.** The agent reads `/sys/class/hwmon` (CPU, disks, fans); a chart and a threshold alert. Useful
     on a Raspberry Pi, which throttles when hot.
-18. **Setup wizard.** First-run steps "Notification channel" and "First site" after the first admin signs in;
+17. **Setup wizard.** First-run steps "Notification channel" and "First site" after the first admin signs in;
     today the overview checklist stands in.
-19. **`error_spike` alert.** An alert when an issue's hourly count jumps
+18. **`error_spike` alert.** An alert when an issue's hourly count jumps
     ([design](spec/impl/stage-4/00-brief.md#later)).
-20. **Error project cards: 24 h sparkline and last event.** Needs a per-project histogram route and a last-event
+19. **Error project cards: 24 h sparkline and last event.** Needs a per-project histogram route and a last-event
     field.
-21. **Docker install of the agent.** `docker run` with `/proc` and `/sys` read-only and `--pid=host`, as the
+20. **Docker install of the agent.** `docker run` with `/proc` and `/sys` read-only and `--pid=host`, as the
     secondary way ([design](spec/impl/stage-3/00-brief.md#later)).
-22. **Bulk actions on the sites list.**
-23. **More tested SDKs.** The DSN dialog has Node.js, Python and Go snippets; fixtures and live checks exist only
+21. **Bulk actions on the sites list.**
+22. **More tested SDKs.** The DSN dialog has Node.js, Python and Go snippets; fixtures and live checks exist only
     for Laravel and the browser.
-24. **Hub-wide ingest counters in the UI.** Accepted, dropped, rate-limited and rejected events; today only on the
+23. **Hub-wide ingest counters in the UI.** Accepted, dropped, rate-limited and rejected events; today only on the
     Prometheus endpoint.
-25. **Per-target SSL threshold.** Warning days set per certificate instead of per workspace.
-26. **Checks from inside a private network.** The agent runs HTTP or TCP checks against services the hub cannot
+24. **Per-target SSL threshold.** Warning days set per certificate instead of per workspace.
+25. **Checks from inside a private network.** The agent runs HTTP or TCP checks against services the hub cannot
     reach (internal admin panels, VPN-only or Docker-network services) and reports the result.
-27. **Session crash counts** per project and release ([design](spec/impl/stage-4/00-brief.md#later)).
-28. **"browser" in the issue tag distribution.** Events store the browser context, but the tag distribution does
+26. **Session crash counts** per project and release ([design](spec/impl/stage-4/00-brief.md#later)).
+27. **"browser" in the issue tag distribution.** Events store the browser context, but the tag distribution does
     not show it.
-29. **Backup maintenance settings in the UI.** The maintenance schedule (Sundays at 04:00) and the share of a
+28. **Backup maintenance settings in the UI.** The maintenance schedule (Sundays at 04:00) and the share of a
     repository each check reads (5%) are fixed in the hub; the storage reserve is `WATCHET_BACKUP_MIN_FREE_GB`.
-30. **DSN in the envelope header** for SDK tunnels ([design](spec/impl/stage-4/00-brief.md#later)).
-31. **zstd for stored events.**
-32. **Live updates over SSE** instead of polling.
+29. **DSN in the envelope header** for SDK tunnels ([design](spec/impl/stage-4/00-brief.md#later)).
+30. **zstd for stored events.**
+31. **Live updates over SSE** instead of polling.
 
 ## Much later
 

@@ -177,6 +177,7 @@ export default {
 	'notifications.state.sent_at': 'Отправлено {time}',
 
 	'alerts.source.site': 'Сайты',
+	'alerts.source.heartbeat': 'Cron-мониторы',
 	'alerts.source.ssl': 'SSL',
 	'alerts.source.server': 'Серверы',
 	'alerts.source.error_project': 'Ошибки',
@@ -190,6 +191,7 @@ export default {
 	'alerts.kind.workspace_owner_changed': 'Сменился владелец пространства',
 	'alerts.kind.site_down': 'Сайт недоступен',
 	'alerts.kind.site_degraded': 'Сайт работает с перебоями',
+	'alerts.kind.heartbeat_down': 'Задача не отработала',
 	'alerts.kind.ssl_expiry': 'Сертификат истекает',
 	'alerts.kind.ssl_invalid': 'Сертификат недействителен',
 	'alerts.kind.ssl_unreachable': 'Хост сертификата недоступен',
@@ -232,6 +234,7 @@ export default {
 	'incidents.state.all': 'Все',
 	'incidents.source.all': 'Все источники',
 	'incidents.source.site': 'Сайты',
+	'incidents.source.heartbeat': 'Cron-мониторы',
 	'incidents.source.ssl': 'Сертификаты',
 	'incidents.source.server': 'Серверы',
 	'incidents.source.error_project': 'Проекты ошибок',

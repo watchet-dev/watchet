@@ -44,7 +44,7 @@ type storageFixture struct {
 
 // allPermissions grants the fixture admin every workspace permission key.
 const allPermissions = `["members.remove","members.manage","invites.manage","servers.manage","servers.commands",` +
-	`"sites.manage","errors.projects","errors.triage","alerts.manage","backups.manage","backups.restore"]`
+	`"sites.manage","heartbeats.manage","errors.projects","errors.triage","alerts.manage","backups.manage","backups.restore"]`
 
 func newStorageFixture(t *testing.T) storageFixture {
 	t.Helper()

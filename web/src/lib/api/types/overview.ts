@@ -1,7 +1,8 @@
-// Workspace dashboard summary: docs/spec/impl/stage-1/03-api.md (`Summary`) plus the keys stages 2–5
-// register (`sites`, `ssl`, `servers`, `errors`, `backups`). A key is null when its module failed or was
+// Workspace dashboard summary: docs/spec/impl/stage-1/03-api.md (`Summary`) plus the keys stages 2–10
+// register (`sites`, `heartbeats`, `ssl`, `servers`, `errors`, `backups`). A key is null when its module failed or was
 // slow, and absent when the module is not built in; the page hides its card in both cases.
 import type { RunStatus } from './backups.js';
+import type { HeartbeatsTile } from './heartbeats.js';
 import type { Delivery, Severity } from './notifications.js';
 
 export type Problem = {
@@ -106,6 +107,7 @@ export type Summary = {
 	/** What the workspace holds of each quota, keyed like `workspace.limits`; `backup_gb` in bytes. */
 	usage: Record<string, number>;
 	sites?: SitesTile | null;
+	heartbeats?: HeartbeatsTile | null;
 	ssl?: SSLTile | null;
 	servers?: ServersTile | null;
 	errors?: ErrorsTile | null;

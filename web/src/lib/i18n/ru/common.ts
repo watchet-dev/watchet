@@ -55,6 +55,7 @@ export default {
 	'common.mute.failed': 'Не удалось изменить уведомления',
 
 	'common.quota.sites': 'Сайты',
+	'common.quota.heartbeats': 'Cron-мониторы',
 	'common.quota.ssl_targets': 'Отдельные SSL-хосты',
 	'common.quota.servers': 'Серверы',
 	'common.quota.error_projects': 'Проекты ошибок',
@@ -64,6 +65,7 @@ export default {
 
 	'nav.overview': 'Обзор',
 	'nav.sites': 'Сайты',
+	'nav.heartbeats': 'Cron-мониторы',
 	'nav.servers': 'Серверы',
 	'nav.errors': 'Ошибки',
 	'nav.backups': 'Бэкапы',
