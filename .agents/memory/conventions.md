@@ -27,3 +27,5 @@
   `internal/agent/release`, each allowed explicitly in the architecture test.
   A change to an architecture rule goes to the owner first (owner, 2026-12-15, after `backup/setup` read the
   version itself and S5-WIRE-2 was widened without asking).
+- A new or renumbered migration moves the pinned last version outside `internal/hub/db` too: `git grep -n
+  LastMigration -- '*_test.go'` (the self-backup manifest test missed the rename of 0013 to 0014, 2026-12-16).
