@@ -16,9 +16,14 @@ The "full run" of the workflow means this, not `make verify`:
   `make build-alerttest-hub build-agenttest-agent`
 - web changes: `make webcheck` (svelte-check, prettier and eslint, vitest unit tests)
 
-## Before merging into `main`
+## Before a pull request or a merge
 
-`make verify RACE=0`, once: lint, all tests with coverage, every tagged suite, memtest, size, the license notices,
+Only the end-of-task checks above, for what the task changed; no `make verify`. CI checks every pull request, and
+the merge waits for it to pass (owner, 2026-12-16: a 12-minute verify before each PR repeated what CI runs).
+
+## `make verify` (only when the owner asks)
+
+`make verify RACE=0`: lint, all tests with coverage, every tagged suite, memtest, size, the license notices,
 proxy, installer and the trace of every stage's IDs (`VERIFY_REQUIRED`). `webcheck` runs only when the branch
 changes `web/` against `main` (`WEBCHECK=1` forces it); fuzz runs nightly in CI instead (owner, 2026-12-16). It took
 12 minutes on a Pi 5 on 2026-12-16 (698 s, branch without web changes), so never run it between edits or after each
