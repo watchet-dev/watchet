@@ -66,7 +66,8 @@ other monitored objects. The user guide is [heartbeats.md](../../../heartbeats.m
 - **S10-AL-1** The hub registers the source type `heartbeat` and the kind `heartbeat_down` (critical, on by
   default). Going `down` opens it with the reason "missed: no ping by YYYY-MM-DD HH:MM UTC" (the due time), "run did not finish" or
   "failure reported" (plus `: ` and the body excerpt when there is one); the next success resolves it. A
-  failure while already `down` updates the open incident and never opens a second one.
+  failure while already `down` updates the open incident and never opens a second one. Notifications word the
+  title and these reasons in the recipient's language (English or Russian), with the due time in their time zone.
 - **S10-AL-2** Mute is `muted_until_ms` on the heartbeat (at most 365 days ahead): its incidents are recorded
   but not sent, as for sites. Deleting a heartbeat resolves its incidents.
 

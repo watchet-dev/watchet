@@ -206,6 +206,19 @@ var reasons = []reasonRule{
 			"free", l.bytes(free), "reserve", l.bytes(reserve))
 	}),
 
+	// Heartbeats (internal/hub/heartbeats).
+	custom(`^missed: no ping by (\d{4}-\d{2}-\d{2} \d{2}:\d{2}) UTC$`, func(l Locale, m []string) string {
+		by := m[1]
+		if at, err := time.Parse("2006-01-02 15:04", m[1]); err == nil {
+			by = l.day(at) + " " + l.clock(at)
+		}
+		return l.t(text{"No ping by {by}", "Нет пинга к {by}"}, "by", by)
+	}),
+	exact("run did not finish", shown, "A run started and did not finish within the grace", "Запуск не завершился за запас времени"),
+	exact("failure reported", shown, "The job reported a failure", "Задача сообщила об ошибке"),
+	pattern(`(?s)^failure reported: (.+)$`, "The job reported a failure: {1}", "Задача сообщила об ошибке: {1}"),
+	exact("ping received", quiet, "Ping received", "Пинг получен"),
+
 	// Errors (internal/hub/errtrack).
 	exact("More than 20 new or regressed issues in 10 minutes; the rest are not notified until the window ends", shown,
 		"More than 20 new or returning errors in 10 minutes; the rest are not sent until the window ends",

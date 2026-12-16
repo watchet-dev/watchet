@@ -109,7 +109,8 @@ fi
 
 The incident's alert kind is `heartbeat_down` (critical, on by default) and follows the workspace's alert rules
 like a site's ([alerting guide](alerting.md)). A failure while the heartbeat is already down updates the open
-incident instead of opening a second one.
+incident instead of opening a second one. Notifications word these reasons in the recipient's language
+(English or Russian) and show the due time in their time zone.
 
 When the hub restarts, every heartbeat gets one full grace from the start before a missed deadline counts, so a
 job that pinged while the hub was down is not reported.

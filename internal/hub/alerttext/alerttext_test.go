@@ -164,3 +164,32 @@ func TestS9_LNK_3_S9_LNK_4_BotReplies(t *testing.T) {
 		t.Fatal("open label")
 	}
 }
+
+func TestS10_AL_1_HeartbeatTexts(t *testing.T) {
+	t.Parallel()
+	ru, en := alerttext.New("ru", "Europe/Moscow"), alerttext.New("en", "Europe/Moscow")
+	beat := func(event, reason string) alerttext.Alert {
+		return alerttext.Alert{
+			Event: event, Kind: "heartbeat_down", Name: "Nightly", Workspace: "Client A", Severity: "critical",
+			Reason: reason, Started: opened, At: resolve,
+		}
+	}
+	for _, tc := range []struct {
+		l           alerttext.Locale
+		alert       alerttext.Alert
+		title, body string
+	}{
+		{ru, beat("opened", "missed: no ping by 2026-12-16 11:00 UTC"), "Nightly: задача не отработала", "Причина: Нет пинга к 16 дек 14:00\n"},
+		{en, beat("opened", "missed: no ping by 2026-12-16 11:00 UTC"), "Nightly is down", "Reason: No ping by 16 Dec 14:00\n"},
+		{ru, beat("opened", "run did not finish"), "Nightly: задача не отработала", "Причина: Запуск не завершился за запас времени\n"},
+		{en, beat("opened", "failure reported"), "Nightly is down", "Reason: The job reported a failure\n"},
+		{ru, beat("opened", "failure reported: disk full\nexit 1"), "Nightly: задача не отработала", "Причина: Задача сообщила об ошибке: disk full\nexit 1\n"},
+		{en, beat("resolved", "ping received"), "Nightly is up again", "Was down 14:05–14:12 (7 min)"},
+		{ru, beat("resolved", "ping received"), "Nightly: задача снова работает", "Не работал 14:05–14:12 (7 мин)"},
+	} {
+		title, body := tc.l.Message(tc.alert)
+		if title != tc.title || !strings.Contains(body, tc.body) {
+			t.Errorf("%s %q: %q\n%s\nwant %q containing %q", tc.l.Lang(), tc.alert.Reason, title, body, tc.title, tc.body)
+		}
+	}
+}
