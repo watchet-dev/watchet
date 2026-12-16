@@ -15,6 +15,9 @@ The "full run" of the workflow means this, not `make verify`:
   `-run` where possible, e.g. `go test -tags itest ./test/acceptance -run <Name>` after
   `make build-alerttest-hub build-agenttest-agent`
 - web changes: `make webcheck` (svelte-check, prettier and eslint, vitest unit tests)
+- a new hub package, quota or migration: also `./internal/archtest` (SQL only in `store.go`/`store_*` files),
+  `./internal/hub/dashboard` (the usage map lists every quota) and `./internal/hub/selfbackup`; Stage 10 left
+  them out and failed CI on all three
 
 ## Before a pull request or a merge
 

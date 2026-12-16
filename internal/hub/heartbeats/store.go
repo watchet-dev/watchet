@@ -309,3 +309,21 @@ func purgeDue(ctx context.Context, q db.Querier, ws string, now int64) (bool, er
  WHERE id=? AND status='deleted' AND purged_ms IS NULL AND purge_at<=?)`, ws, now).Scan(&due)
 	return due, err
 }
+
+func (s *Service) deleteChunks(ctx context.Context, query string, args ...any) error {
+	args = append(args, chunk)
+	for {
+		var deleted int64
+		err := s.db.WriteLow(ctx, func(tx *db.Tx) error {
+			result, err := tx.ExecContext(ctx, query, args...)
+			if err != nil {
+				return err
+			}
+			deleted, err = result.RowsAffected()
+			return err
+		})
+		if err != nil || deleted < chunk {
+			return err
+		}
+	}
+}

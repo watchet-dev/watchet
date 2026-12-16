@@ -263,21 +263,3 @@ func (s *Service) purge(ctx context.Context, ws string) error {
 	}
 	return nil
 }
-
-func (s *Service) deleteChunks(ctx context.Context, query string, args ...any) error {
-	args = append(args, chunk)
-	for {
-		var deleted int64
-		err := s.db.WriteLow(ctx, func(tx *db.Tx) error {
-			result, err := tx.ExecContext(ctx, query, args...)
-			if err != nil {
-				return err
-			}
-			deleted, err = result.RowsAffected()
-			return err
-		})
-		if err != nil || deleted < chunk {
-			return err
-		}
-	}
-}
