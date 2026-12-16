@@ -7,8 +7,8 @@
   its step helper gave 1 ms of real time per fake second (2026-12-06).
 - Real-time waits in tests (context deadlines, polling loops) are hang guards, not speed limits: size them for
   -race on CI, where one SQLite write takes about 0.1 s (30 to 60 s). Fake-clock wait budgets also leave room for
-  periodic checks that miss ticks under -race. Six 2 to 5 s guards and one tight fake-clock budget failed the first
-  CI runs (2026-12-16).
+  periodic checks that miss ticks under -race. Three 2 to 5 s guards and the S3-A7 fake-clock budget failed the
+  first CI runs (2026-12-16).
 - Under a fast fake clock a notification send can hit its timeout and be retried: count deliveries
   (`apptest.Hub.Delivered`) or distinct texts (`Telegram.Messages`), never Bot API requests (2026-12-16).
 - SPA: response types per area in `web/src/lib/api/types/<area>.ts`, typed exactly as that stage's `03-api.md`;
