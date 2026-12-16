@@ -3,11 +3,25 @@ name: CI
 # The full verification suite runs locally with `make verify RACE=0` before a push (S0-CI-1).
 # Only the public repository runs the jobs (owner, 2026-12-15); fuzz runs nightly and when started by hand
 # (owner, 2026-12-16). A crasher fails the job, and its input is printed in the log for testdata/fuzz.
+# A change only to project memory or to these notes starts no run (owner, 2026-12-16). Specs and evidence still
+# run; links in README.md and docs/ are then checked only by the local `make verify`.
 on:
   pull_request:
     branches: [main]
+    paths-ignore:
+      - '.agents/**'
+      - 'README.md'
+      - 'CONTRIBUTING.md'
+      - 'docs/todo.md'
+      - 'docs/roadmap.md'
   push:
     branches: [main]
+    paths-ignore:
+      - '.agents/**'
+      - 'README.md'
+      - 'CONTRIBUTING.md'
+      - 'docs/todo.md'
+      - 'docs/roadmap.md'
   schedule:
     - cron: '17 1 * * *'
   workflow_dispatch:
