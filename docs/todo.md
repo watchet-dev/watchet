@@ -49,6 +49,9 @@ Work the existing features still need: bugs, gaps, tests, performance and cleanu
       projects can still take a large share of the hub's ingest.
 - [ ] **Brotli in error ingest**: accept `Content-Encoding: br` once a supported SDK sends it. It needs a
       dependency (`andybalholm/brotli`, pure Go); today `br` gets 415.
+- [ ] **Incident reasons are in English in the SPA**: notifications word them per recipient
+      (`internal/hub/alerttext`), but the incident lists of sites and heartbeats show the raw hub text, such as
+      "missed: no ping by 2026-12-16 11:00 UTC", with the time in UTC.
 
 ## Tests
 
