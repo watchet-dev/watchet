@@ -106,9 +106,11 @@ below is one test (subtests per numbered step allowed); IDs go in the test names
   and `user disable` while the hub runs → the user's session 401 on its next request; `--password-stdin`; `user
   disable` of the last admin refused; `healthcheck` 0 while running, 1 when stopped; a CLI write while a client
   keeps the hub's writer busy succeeds (`S0-DB-13`).
-- **S0-A13** Health and heartbeat. With a local HTTP server as `WATCHET_HEARTBEAT_URL` (`--dev`, path
-  `/hb-canary-<random>`): hits arrive every 60 s (first within 75 s). With `WATCHET_MIN_FREE_MB=1048576`: health
-  → 503 with component `disk` within 40 s, `healthcheck` exits 1, heartbeats stop.
+- **S0-A13** Health and heartbeat. The heartbeat is L2, fake clock (owner 2026-12-16: nothing there needs the
+  binary): with a local HTTP server as `WATCHET_HEARTBEAT_URL` (`--dev`), hits arrive at 60 s and 120 s after start
+  and none a second earlier; with `WATCHET_MIN_FREE_MB=1048576`, after three probes health → 503 with component
+  `disk` and a heartbeat run sends nothing. The binary with the same setting: health → 503 with component `disk`
+  within 40 s, `healthcheck` exits 1.
 - **S0-A14** Proxy-backed auth (L4). Compose with Caddy (`tls internal`)
   in front: sign-in over HTTPS (admin from `create-admin`) sets `__Host-wt_session` with `Secure`; a POST with `Origin:
   https://evil.example` → 403 `cross_origin`; a client-sent `X-Forwarded-For: 9.9.9.9` does not become the
