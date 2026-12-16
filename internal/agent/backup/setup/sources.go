@@ -20,6 +20,9 @@ import (
 type candidate struct {
 	source backup.Source
 	server databaseServer
+	// project and relative hold, for a SQLite candidate, the project directory and the database path inside it
+	// as discovery resolved them; setup checks them again before it changes any permission.
+	project, relative string
 }
 
 var allowedContainer = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
@@ -53,7 +56,7 @@ func (o Options) discover(ctx context.Context, opts flags, existing []backup.Sou
 				continue
 			}
 			source := backup.Source{Type: server.Kind, Database: name, Docker: server.Container, Socket: server.Socket, Port: server.port(), User: backupUser}
-			candidates = append(candidates, candidate{source, server})
+			candidates = append(candidates, candidate{source: source, server: server})
 		}
 	}
 	for _, project := range laravelPaths(opts.laravel, !o.TestMode) {
@@ -62,10 +65,11 @@ func (o Options) discover(ctx context.Context, opts flags, existing []backup.Sou
 			continue
 		}
 		source, issue := applicationSource(parseEnv(bytes.NewReader(value)), project, aliases)
+		var root, relative string
 		if issue == "" && (!printable(project) || !printable(source.Database) || !printable(source.Path)) {
 			issue = "skipped, the database name or path has non-printable characters"
 		} else if issue == "" && source.Type == "sqlite" {
-			issue = sqliteInside(project, source.Path)
+			root, relative, issue = resolveSQLite(project, source.Path)
 		}
 		if issue != "" {
 			fmt.Fprintf(o.Out, "%s: %s\n", shown(project), issue)
@@ -81,7 +85,7 @@ func (o Options) discover(ctx context.Context, opts flags, existing []backup.Sou
 		} else if source.Docker == "" && source.Type != "sqlite" {
 			server.Manual = true
 		}
-		candidates = append(candidates, candidate{source, server})
+		candidates = append(candidates, candidate{source: source, server: server, project: root, relative: relative})
 	}
 	known := make(map[string]bool)
 	for _, item := range candidates {
@@ -212,21 +216,23 @@ func shown(text string) string {
 	return strconv.QuoteToASCII(text)
 }
 
-// sqliteInside keeps a SQLite file named by a project's dotenv inside that project, symlinks resolved, so the
-// file cannot point setup's group and permission changes at a file elsewhere on the host.
-func sqliteInside(project, path string) string {
+// resolveSQLite keeps a SQLite file named by a project's dotenv inside that project, symlinks resolved, so the
+// file cannot point setup's group and permission changes at a file elsewhere on the host. It returns the resolved
+// project directory and the file's path inside it, or an issue for the operator.
+func resolveSQLite(project, path string) (string, string, string) {
 	root, err := filepath.EvalSymlinks(project)
 	if err != nil {
-		return "SQLite database file is unavailable"
+		return "", "", "SQLite database file is unavailable"
 	}
 	target, err := filepath.EvalSymlinks(path)
 	if err != nil {
-		return "SQLite database file is unavailable"
+		return "", "", "SQLite database file is unavailable"
 	}
-	if relative, err := filepath.Rel(root, target); err != nil || !filepath.IsLocal(relative) {
-		return "skipped, the SQLite database is outside the project"
+	relative, err := filepath.Rel(root, target)
+	if err != nil || !filepath.IsLocal(relative) {
+		return "", "", "skipped, the SQLite database is outside the project"
 	}
-	return ""
+	return root, relative, ""
 }
 
 func defaultPort(kind string) int {

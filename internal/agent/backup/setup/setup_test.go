@@ -11,10 +11,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
-	"os/user"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -269,7 +267,7 @@ func TestS5_SET_8_SQLiteGroupPermissions(t *testing.T) {
 	}
 	var out bytes.Buffer
 	options := Options{TestMode: true, Out: &out}
-	_, err = options.sqliteAccess(t.Context(), db, bufio.NewReader(strings.NewReader("")), flags{yes: true})
+	_, err = options.sqliteAccess(t.Context(), sqliteItem(t, db), bufio.NewReader(strings.NewReader("")), flags{yes: true})
 	if gid := info.Sys().(*syscall.Stat_t).Gid; gid == 0 {
 		if err == nil || !strings.Contains(err.Error(), "group root") {
 			t.Fatalf("root group was accepted: %v", err)
@@ -872,24 +870,7 @@ func TestS5_SET_8_SQLiteFromEnvStaysInsideItsProject(t *testing.T) {
 	}
 }
 
-func TestS5_SET_8_SQLiteGroupJoinsLastAndNeverAPrivilegedGroup(t *testing.T) {
-	for _, path := range []string{"/etc/shadow", "/etc/gshadow", "/var/log/wtmp", "/var/log/btmp"} {
-		info, err := os.Stat(path)
-		if err != nil || !info.Mode().IsRegular() {
-			continue
-		}
-		group, err := user.LookupGroupId(strconv.FormatUint(uint64(info.Sys().(*syscall.Stat_t).Gid), 10))
-		if err != nil || group.Gid == "0" || !privilegedGroup(group.Name) {
-			continue
-		}
-		var out bytes.Buffer
-		// A dry run stops before any change, so the system file stays untouched even if it were accepted.
-		_, err = Options{TestMode: true, Out: &out}.sqliteAccess(t.Context(), path, bufio.NewReader(strings.NewReader("")), flags{yes: true, dryRun: true})
-		if err == nil || !strings.Contains(err.Error(), "privileged group") {
-			t.Fatalf("%s in a privileged group was accepted: %v\n%s", path, err, out.String())
-		}
-		break
-	}
+func TestS5_SET_8_SQLiteGroupJoinsLast(t *testing.T) {
 	dir := t.TempDir()
 	db := filepath.Join(dir, "app.sqlite")
 	if err := os.WriteFile(db, []byte("fixture"), 0o600); err != nil {
@@ -906,23 +887,156 @@ func TestS5_SET_8_SQLiteGroupJoinsLastAndNeverAPrivilegedGroup(t *testing.T) {
 		t.Skip("temporary files belong to group root")
 	}
 	var out bytes.Buffer
-	if _, err := (Options{TestMode: true, Out: &out}).sqliteAccess(t.Context(), db, bufio.NewReader(strings.NewReader("")), flags{yes: true}); err == nil {
+	if _, err := (Options{TestMode: true, Out: &out}).sqliteAccess(t.Context(), sqliteItem(t, db), bufio.NewReader(strings.NewReader("")), flags{yes: true}); err == nil {
 		t.Fatal("a failed grant was accepted")
 	}
 	if strings.Contains(out.String(), "usermod") {
 		t.Fatalf("group membership added before the grants succeeded:\n%s", out.String())
 	}
+	assertMode(t, db, 0o600)
 }
 
-func TestS5_SET_8_WebServerGroupIsAllowed(t *testing.T) {
-	for _, name := range []string{"www-data", "nginx", "apache", "http", "deploy"} {
-		if privilegedGroup(name) {
-			t.Fatalf("%s is refused", name)
+func TestS5_SET_8_GroupAllowlist(t *testing.T) {
+	for _, tt := range []struct {
+		name         string
+		gid          uint32
+		ownerPrimary bool
+		confirm      bool
+		refused      string
+	}{
+		{"root", 0, true, false, "group root"},
+		{"shadow", 42, true, false, "privileged group"},
+		{"docker", 985, false, false, "privileged group"},
+		{"deploy", 1001, true, false, ""},
+		{"www-data", 33, false, false, ""},
+		{"nginx", 101, false, false, ""},
+		{"apache", 48, false, false, ""},
+		{"http", 33, false, false, ""},
+		{"ssl-cert", 110, false, true, ""},
+		{"deploy", 1001, false, true, ""},
+	} {
+		confirm, err := sqliteGroupCheck(tt.gid, tt.name, tt.ownerPrimary)
+		if tt.refused != "" && (err == nil || !strings.Contains(err.Error(), tt.refused)) || tt.refused == "" && (err != nil || confirm != tt.confirm) {
+			t.Errorf("%s (owner's primary %v): confirm %v, %v", tt.name, tt.ownerPrimary, confirm, err)
 		}
 	}
-	for _, name := range []string{"shadow", "disk", "adm", "sudo", "wheel", "docker", "systemd-journal"} {
-		if !privilegedGroup(name) {
-			t.Fatalf("%s is accepted", name)
+}
+
+func TestS5_SET_8_OtherGroupNeedsTypedName(t *testing.T) {
+	for _, tt := range []struct {
+		answer   string
+		confirm  bool
+		yes      bool
+		accepted bool
+		note     string
+	}{
+		{"ssl-cert\n", true, false, true, "Type the group name ssl-cert"},
+		{"y\n", true, false, false, "Type the group name ssl-cert"},
+		{"SSL-CERT\n", true, false, false, "Type the group name ssl-cert"},
+		{"", true, true, false, ""},
+		{"y\n", false, false, true, "[y/N]"},
+		{"", false, true, true, ""},
+	} {
+		var out bytes.Buffer
+		err := Options{Out: &out}.confirmSQLite(bufio.NewReader(strings.NewReader(tt.answer)), "ssl-cert", tt.confirm, tt.yes)
+		if (err == nil) != tt.accepted || !strings.Contains(out.String(), tt.note) {
+			t.Errorf("answer %q confirm %v yes %v: %v\n%s", tt.answer, tt.confirm, tt.yes, err, out.String())
 		}
+		if tt.confirm && tt.yes && (err == nil || !strings.Contains(err.Error(), "without --yes")) {
+			t.Errorf("--yes refusal does not say to rerun without it: %v", err)
+		}
+	}
+}
+
+// sqliteItem is a SQLite candidate for a database file, its directory taken as the project.
+func sqliteItem(t *testing.T, path string) candidate {
+	t.Helper()
+	project, relative, issue := resolveSQLite(filepath.Dir(path), path)
+	if issue != "" {
+		t.Fatal(issue)
+	}
+	return candidate{source: backup.Source{Type: "sqlite", Path: path}, project: project, relative: relative}
+}
+
+// sqliteCandidates discovers the SQLite candidates of the given projects with their indices.
+func sqliteCandidates(t *testing.T, o Options, projects ...string) ([]candidate, []int) {
+	t.Helper()
+	candidates := o.discover(t.Context(), flags{laravel: directories(projects)}, nil)
+	var indices []int
+	for i, item := range candidates {
+		if item.source.Type == "sqlite" {
+			indices = append(indices, i)
+		}
+	}
+	if len(indices) != len(projects) {
+		t.Fatalf("SQLite candidates %d of %d", len(indices), len(projects))
+	}
+	return candidates, indices
+}
+
+func secretFile(t *testing.T, path string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func assertMode(t *testing.T, path string, mode os.FileMode) {
+	t.Helper()
+	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != mode {
+		t.Errorf("mode of %s: %v %v, want %v", path, info, err, mode)
+	}
+}
+
+func TestS5_SET_8_SQLiteSwappedForASymlinkAfterDiscoveryIsRefused(t *testing.T) {
+	outside := t.TempDir()
+	secret := filepath.Join(outside, "private", "key")
+	secretFile(t, secret)
+	project := laravelProject(t, "swap", "DB_CONNECTION=sqlite\nDB_DATABASE=x/private/key\n")
+	secretFile(t, filepath.Join(project, "x", "private", "key"))
+	var out bytes.Buffer
+	o := Options{TestMode: true, Out: &out}
+	candidates, indices := sqliteCandidates(t, o, project)
+	// The project owner replaces a directory below the project while setup waits at its prompts.
+	if err := os.RemoveAll(filepath.Join(project, "x")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(project, "x")); err != nil {
+		t.Fatal(err)
+	}
+	completed, _, status := o.configure(t.Context(), bufio.NewReader(strings.NewReader("")), candidates, indices, flags{yes: true}, "")
+	if len(completed) != 0 || status == 0 || strings.Contains(out.String(), "usermod") {
+		t.Fatalf("swapped SQLite path accepted: %+v status %d\n%s", completed, status, out.String())
+	}
+	assertMode(t, secret, 0o600)
+	assertMode(t, filepath.Dir(secret), 0o700)
+}
+
+func TestS5_SET_8_SQLiteHardLinkIsRefused(t *testing.T) {
+	outside := t.TempDir()
+	database := laravelProject(t, "database", "DB_CONNECTION=sqlite\n")
+	wal := laravelProject(t, "wal", "DB_CONNECTION=sqlite\n", "database.sqlite")
+	links := map[string]string{
+		filepath.Join(outside, "db"):  filepath.Join(database, "database", "database.sqlite"),
+		filepath.Join(outside, "wal"): filepath.Join(wal, "database", "database.sqlite-wal"),
+	}
+	for secret, link := range links {
+		secretFile(t, secret)
+		if err := os.Link(secret, link); err != nil {
+			t.Skip("hard links are unavailable:", err)
+		}
+	}
+	var out bytes.Buffer
+	o := Options{TestMode: true, Out: &out}
+	candidates, indices := sqliteCandidates(t, o, database, wal)
+	completed, _, status := o.configure(t.Context(), bufio.NewReader(strings.NewReader("")), candidates, indices, flags{yes: true}, "")
+	if len(completed) != 0 || status == 0 || strings.Contains(out.String(), "usermod") {
+		t.Fatalf("hard-linked SQLite files accepted: %+v status %d\n%s", completed, status, out.String())
+	}
+	for secret := range links {
+		assertMode(t, secret, 0o600)
 	}
 }

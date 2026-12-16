@@ -695,12 +695,18 @@ sudo watchet-agent backup password [--confirm]
   it. The user can write no data and change no table (`S5-A9` checks `INSERT`, `UPDATE`, `DELETE`, `CREATE TABLE`
   and `DROP TABLE` fail).
 - **S5-SET-8** SQLite: the agent user is added to the database file's group (`usermod -a -G`), the file (and
-  `-wal` when present) gets `g+r`, `-shm` `g+rw`, the directory `g+rx`; a group `root` or a privileged group
-  (`shadow`, `disk`, `adm`, `sudo`, `wheel`, `docker` and the others in `privilegedGroups`) → refused, a web
-  server group such as `www-data` is accepted. The group membership is added last, only after every permission change
-  succeeded. A SQLite path from a project's `.env` must resolve, symlinks followed, to a file inside that project;
-  otherwise the candidate is skipped with a note. The changes are printed and asked (y/N) unless `--yes`. A changed group membership makes setup restart the agent instead of
-  reloading it.
+  `-wal` when present) gets `g+r`, `-shm` `g+rw`, the directory `g+rx`. The group is checked against an allowlist
+  (owner, 2026-12-16): the primary group of the file's owner and a web server group (`www-data`, `nginx`, `apache`,
+  `http`) are accepted; group `root` and a privileged group (`shadow`, `disk`, `adm`, `sudo`, `wheel`, `docker` and
+  the others in `privilegedGroups`) are always refused; any other group is accepted only when the operator types its
+  name (a y/N answer is not enough), and with `--yes` it is refused with a note to rerun setup without `--yes`. The
+  group membership is added last, only after every permission change succeeded. A SQLite path from a project's
+  `.env` must resolve, symlinks followed, to a file inside that project; otherwise the candidate is skipped with a
+  note. Before the changes setup resolves the path again and refuses it unless it is still the file discovery
+  checked; it opens the file, `-wal`, `-shm` and the directory inside the project (`os.Root`) and changes the modes
+  through those descriptors, so a directory swapped for a symlink cannot redirect them; a file with another hard
+  link is refused. The changes are printed and asked (y/N, or the typed group name) unless `--yes`. A changed group
+  membership makes setup restart the agent instead of reloading it.
 - **S5-SET-9** Writes, atomic (temp, fsync, rename): DB passwords to `/etc/watchet-agent/secrets/<key>.pw` (`key` =
   `host-postgres` for port 5432, `host-postgres-<port>` for other ports, `host-mysql` or `docker-<container>`),
   0640 root:watchet-agent; new sources appended to

@@ -28,7 +28,7 @@ func (o Options) configure(ctx context.Context, in *bufio.Reader, candidates []c
 	for _, index := range indices {
 		item := candidates[index]
 		if item.source.Type == "sqlite" {
-			changed, err := o.sqliteAccess(ctx, item.source.Path, in, opts)
+			changed, err := o.sqliteAccess(ctx, item, in, opts)
 			if err != nil {
 				fmt.Fprintf(o.Out, "%s: %s\n", item.source.Name, err)
 				status = max(status, 1)
@@ -166,40 +166,39 @@ func (o Options) printPlan(server databaseServer, plan grantPlan) {
 	}
 }
 
-func (o Options) sqliteAccess(ctx context.Context, path string, in *bufio.Reader, opts flags) (bool, error) {
-	info, err := os.Stat(path)
-	if err != nil || !info.Mode().IsRegular() {
-		return false, errors.New("SQLite database file is unavailable")
+func (o Options) sqliteAccess(ctx context.Context, item candidate, in *bufio.Reader, opts flags) (bool, error) {
+	files, err := openSQLite(item.project, item.relative, item.source.Path)
+	if err != nil {
+		return false, err
 	}
-	stat, ok := info.Sys().(*syscall.Stat_t)
-	if !ok || stat.Gid == 0 {
-		return false, errors.New("SQLite database belongs to group root")
-	}
-	groupID := strconv.FormatUint(uint64(stat.Gid), 10)
-	group, err := user.LookupGroupId(groupID)
+	defer func() {
+		for _, file := range files {
+			_ = file.Close()
+		}
+	}()
+	stat := files[0].stat
+	group, err := user.LookupGroupId(strconv.FormatUint(uint64(stat.Gid), 10))
 	if err != nil {
 		return false, errors.New("SQLite database group is unavailable")
 	}
-	if privilegedGroup(group.Name) {
-		// Joining a group such as shadow would give the agent far more than this database.
-		return false, errors.New("SQLite database belongs to a privileged group")
+	owner, err := user.LookupId(strconv.FormatUint(uint64(stat.Uid), 10))
+	ownerPrimary := err == nil && owner.Gid == group.Gid
+	confirm, err := sqliteGroupCheck(stat.Gid, group.Name, ownerPrimary)
+	if err != nil {
+		return false, err
 	}
-	fmt.Fprintf(o.Out, "Add watchet-agent to %s and grant group access to %s and its SQLite files\n", group.Name, path)
+	fmt.Fprintf(o.Out, "Add watchet-agent to %s and grant group access to %s and its SQLite files\n", shown(group.Name), item.source.Path)
+	if confirm {
+		fmt.Fprintf(o.Out, "%s is neither the primary group of the file's owner nor a web server group\n", shown(group.Name))
+	}
 	if opts.dryRun {
 		return false, nil
 	}
-	if !opts.yes {
-		fmt.Fprintln(o.Out, "Apply these permissions? [y/N]")
-		answer, err := scanAnswer(in)
-		if err != nil || !strings.EqualFold(answer, "y") {
-			return false, errors.New("SQLite permission changes declined")
-		}
+	if err := o.confirmSQLite(in, group.Name, confirm, opts.yes); err != nil {
+		return false, err
 	}
-	for _, file := range []struct {
-		path string
-		mode os.FileMode
-	}{{path, 0o040}, {path + "-wal", 0o040}, {path + "-shm", 0o060}, {filepath.Dir(path), 0o050}} {
-		if err := grantMode(file.path, file.mode); err != nil && !errors.Is(err, os.ErrNotExist) {
+	for _, file := range files {
+		if err := file.Chmod(file.info.Mode() | file.mode); err != nil {
 			return false, errors.New("cannot grant SQLite group permissions")
 		}
 	}
@@ -207,14 +206,131 @@ func (o Options) sqliteAccess(ctx context.Context, path string, in *bufio.Reader
 	return o.sqliteGroup(ctx, group.Name, stat.Gid)
 }
 
+// sqliteFile is an open SQLite file or its directory and the group mode it receives. The changes go through the
+// descriptor, so they reach exactly the file that was checked.
+type sqliteFile struct {
+	*os.File
+	info os.FileInfo
+	stat *syscall.Stat_t
+	mode os.FileMode
+}
+
+// openSQLite opens the database, its -wal and -shm files and its directory. The path must still resolve to what
+// discovery checked, and every open stays inside the project (os.Root), so a directory below the project swapped
+// for a symlink in the meantime cannot redirect the changes. A file with another hard link is refused: the link
+// may lead to a file outside the project.
+func openSQLite(project, relative, path string) (files []sqliteFile, err error) {
+	root, current, issue := resolveSQLite(project, path)
+	if issue != "" || root != project || current != relative {
+		return nil, errors.New("SQLite database file changed since discovery")
+	}
+	projectRoot, err := os.OpenRoot(project)
+	if err != nil {
+		return nil, errors.New("SQLite database file is unavailable")
+	}
+	defer projectRoot.Close()
+	dir, err := projectRoot.OpenRoot(filepath.Dir(relative))
+	if err != nil {
+		return nil, errors.New("SQLite database file is unavailable")
+	}
+	defer dir.Close()
+	defer func() {
+		if err != nil {
+			for _, file := range files {
+				_ = file.Close()
+			}
+		}
+	}()
+	name := filepath.Base(relative)
+	for _, entry := range []struct {
+		name string
+		mode os.FileMode
+	}{{name, 0o040}, {name + "-wal", 0o040}, {name + "-shm", 0o060}, {".", 0o050}} {
+		file, err := openSQLiteFile(dir, entry.name, entry.mode)
+		if errors.Is(err, os.ErrNotExist) && entry.name != name && entry.name != "." {
+			continue
+		}
+		switch {
+		case errors.Is(err, errHardLink):
+			return files, fmt.Errorf("refused, %s has another hard link", entry.name)
+		case err != nil && len(files) == 0:
+			return files, fmt.Errorf("SQLite database file is unavailable: %w", err)
+		case err != nil:
+			return files, fmt.Errorf("cannot grant SQLite group permissions: %w", err)
+		}
+		files = append(files, file)
+	}
+	return files, nil
+}
+
+var errHardLink = errors.New("the file has another hard link")
+
+func openSQLiteFile(dir *os.Root, name string, mode os.FileMode) (sqliteFile, error) {
+	// O_NONBLOCK keeps a FIFO named like the database from blocking setup.
+	file, err := dir.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return sqliteFile{}, err
+	}
+	info, err := file.Stat()
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	switch {
+	case err != nil || !ok:
+		err = errors.New("cannot read the file status")
+	case name == "." && !info.IsDir(), name != "." && !info.Mode().IsRegular():
+		err = errors.New("not a regular file")
+	case name != "." && stat.Nlink > 1:
+		err = errHardLink
+	}
+	if err != nil {
+		_ = file.Close()
+		return sqliteFile{}, err
+	}
+	return sqliteFile{file, info, stat, mode}, nil
+}
+
+// confirmSQLite asks before the permission changes. A group that needs confirmation is accepted only when the
+// operator types its name; --yes cannot confirm it.
+func (o Options) confirmSQLite(in *bufio.Reader, group string, confirm, yes bool) error {
+	switch {
+	case confirm && yes:
+		return fmt.Errorf("SQLite database group %s needs confirmation; rerun setup without --yes and type the group name", shown(group))
+	case confirm:
+		fmt.Fprintf(o.Out, "Type the group name %s to apply these permissions:\n", shown(group))
+	case yes:
+		return nil
+	default:
+		fmt.Fprintln(o.Out, "Apply these permissions? [y/N]")
+	}
+	answer, err := scanAnswer(in)
+	if err != nil || confirm && answer != group || !confirm && !strings.EqualFold(answer, "y") {
+		return errors.New("SQLite permission changes declined")
+	}
+	return nil
+}
+
 // privilegedGroups grant access beyond one application's files: secrets, raw disks, logs, root-equivalent
-// tools. A web server group such as www-data is not among them.
+// tools. They are refused even when the operator confirms them.
 var privilegedGroups = []string{
 	"adm", "admin", "disk", "docker", "gshadow", "incus-admin", "kmem", "libvirt", "lxd", "mem", "shadow",
 	"staff", "sudo", "sys", "systemd-journal", "tty", "utmp", "wheel",
 }
 
-func privilegedGroup(name string) bool { return slices.Contains(privilegedGroups, name) }
+// webServerGroups hold the application files of a typical web host.
+var webServerGroups = []string{"www-data", "nginx", "apache", "http"}
+
+// sqliteGroupCheck decides whether the agent may join a SQLite database's group (owner, 2026-12-16): root and the
+// privileged groups never; the primary group of the file's owner and a web server group as they are; any other group
+// only after the operator confirms it by typing its name.
+func sqliteGroupCheck(gid uint32, name string, ownerPrimary bool) (confirm bool, err error) {
+	switch {
+	case gid == 0 || name == "root":
+		return false, errors.New("SQLite database belongs to group root")
+	case slices.Contains(privilegedGroups, name):
+		// Joining a group such as shadow would give the agent far more than this database.
+		return false, errors.New("SQLite database belongs to a privileged group")
+	}
+	return !ownerPrimary && !slices.Contains(webServerGroups, name), nil
+}
 
 func (o Options) sqliteGroup(ctx context.Context, group string, gid uint32) (bool, error) {
 	if o.TestMode {
@@ -233,20 +349,6 @@ func (o Options) sqliteGroup(ctx context.Context, group string, gid uint32) (boo
 		return false, errors.New("cannot add watchet-agent to database group")
 	}
 	return true, nil
-}
-
-func grantMode(path string, mode os.FileMode) error {
-	root, err := os.OpenRoot(filepath.Dir(path))
-	if err != nil {
-		return err
-	}
-	defer root.Close()
-	name := filepath.Base(path)
-	info, err := root.Stat(name)
-	if err != nil {
-		return err
-	}
-	return root.Chmod(name, info.Mode()|mode)
 }
 
 func (o Options) reload(ctx context.Context, restart bool) error {
