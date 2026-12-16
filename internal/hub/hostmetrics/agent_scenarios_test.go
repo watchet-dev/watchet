@@ -104,22 +104,11 @@ func (m metricsServer) awaitContainers(want map[string]string) {
 	})
 }
 
-func (s scenario) messages() int {
-	s.t.Helper()
-	n := 0
-	for _, request := range s.h.Telegram().Requests() {
-		if strings.HasSuffix(request.Path, "/sendMessage") {
-			n++
-		}
-	}
-	return n
-}
-
 func (s scenario) awaitMessages(n int) {
 	s.t.Helper()
-	s.until(time.Minute, func() bool { return s.messages() >= n })
-	if got := s.messages(); got != n {
-		s.t.Fatalf("Telegram messages = %d, want %d", got, n)
+	s.until(time.Minute, func() bool { return s.h.Delivered(s.t) >= n })
+	if got := s.h.Delivered(s.t); got != n {
+		s.t.Fatalf("delivered notifications = %d, want %d", got, n)
 	}
 }
 

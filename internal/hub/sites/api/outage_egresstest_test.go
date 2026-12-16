@@ -3,7 +3,6 @@
 package api_test
 
 import (
-	"encoding/json"
 	"net/http"
 	"strings"
 	"sync/atomic"
@@ -39,18 +38,6 @@ func (f fixture) addSite(t *testing.T, url string, fields map[string]any) siteVi
 	return site
 }
 
-func (f fixture) messages(t *testing.T) []string {
-	t.Helper()
-	var texts []string
-	for _, request := range f.h.Telegram().Requests() {
-		var body struct{ Text string }
-		if strings.HasSuffix(request.Path, "/sendMessage") && json.Unmarshal(request.Body, &body) == nil {
-			texts = append(texts, body.Text)
-		}
-	}
-	return texts
-}
-
 func (f fixture) incidents(t *testing.T, id, state string) int {
 	t.Helper()
 	return len(f.h.Read(t, "SELECT 1 FROM incidents WHERE source_type='site' AND source_id=? AND state=?", id, state))
@@ -80,7 +67,7 @@ func TestS2_A1_S2_3_OutageAndRecovery(t *testing.T) {
 	f.advance(t, 40, func() bool { return f.status(t, site.ID) == "up" })
 	fail.Store(true)
 	stopped := f.h.Clock().Now()
-	f.advance(t, 60, func() bool { return len(f.messages(t)) == 1 })
+	f.advance(t, 60, func() bool { return len(f.h.Telegram().Messages()) == 1 })
 	// S2-3: interval + 2 × timeout + 20 s from the moment the target stopped answering.
 	if took := f.h.Clock().Now().Sub(stopped); took > 30*time.Second+2*time.Second+20*time.Second {
 		t.Fatalf("opened message after %s", took)
@@ -88,12 +75,14 @@ func TestS2_A1_S2_3_OutageAndRecovery(t *testing.T) {
 	if f.status(t, site.ID) != "down" || f.lastError(t, site.ID) != "status 503" || f.incidents(t, site.ID, "open") != 1 {
 		t.Fatalf("outage: status %s, error %q", f.status(t, site.ID), f.lastError(t, site.ID))
 	}
+	// The hub may still retry a send the Bot API has already seen (see apptest Delivered).
+	f.advance(t, 120, func() bool { return f.h.Delivered(t) == 1 })
 	fail.Store(false)
-	f.advance(t, 40, func() bool { return len(f.messages(t)) == 2 })
+	f.advance(t, 40, func() bool { return f.h.Delivered(t) == 2 })
 	if f.status(t, site.ID) != "up" || f.incidents(t, site.ID, "resolved") != 1 {
 		t.Fatal("recovery did not resolve the incident")
 	}
-	if texts := f.messages(t); !strings.Contains(strings.ToLower(texts[1]), "duration") {
+	if texts := f.h.Telegram().Messages(); !strings.Contains(strings.ToLower(texts[1]), "duration") {
 		t.Fatalf("recovery message without the duration: %q", texts[1])
 	}
 }
@@ -127,7 +116,7 @@ func TestS2_A2_ConfirmRetryAfterTimeout(t *testing.T) {
 		page.Items[1].Trigger != "scheduled" || page.Items[1].OK || page.Items[1].Error != "timeout" {
 		t.Fatalf("scheduled timeout and retry: %+v", page.Items)
 	}
-	if len(f.h.Read(t, "SELECT 1 FROM incidents WHERE source_id=?", site.ID)) != 0 || len(f.messages(t)) != 0 {
+	if len(f.h.Read(t, "SELECT 1 FROM incidents WHERE source_id=?", site.ID)) != 0 || len(f.h.Telegram().Messages()) != 0 {
 		t.Fatal("one failure opened an incident or sent a message")
 	}
 }
@@ -139,7 +128,7 @@ func TestS2_A3_KeywordMissing(t *testing.T) {
 		_, _ = w.Write([]byte("Fixture response"))
 	}))
 	site := f.addSite(t, target, map[string]any{"keyword": "Welcome"})
-	f.advance(t, 60, func() bool { return f.status(t, site.ID) == "down" && len(f.messages(t)) == 1 })
+	f.advance(t, 60, func() bool { return f.status(t, site.ID) == "down" && len(f.h.Telegram().Messages()) == 1 })
 	if f.lastError(t, site.ID) != "keyword missing" || f.incidents(t, site.ID, "open") != 1 {
 		t.Fatalf("keyword failure: %q", f.lastError(t, site.ID))
 	}

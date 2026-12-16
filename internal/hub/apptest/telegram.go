@@ -8,8 +8,10 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"sync/atomic"
+	"testing"
 )
 
 // TelegramRequest is one request received by the fake Bot API.
@@ -50,6 +52,14 @@ func WithTelegram() Option {
 // Telegram returns the fake Bot API installed by WithTelegram.
 func (h *Hub) Telegram() *Telegram { return h.telegram }
 
+// Delivered counts the notifications the hub has recorded as sent. A scenario waits for it before its next step:
+// a request the Bot API has already seen may still be retried (see Messages), and an undelivered opening message
+// changes how the hub words the recovery.
+func (h *Hub) Delivered(t *testing.T) int {
+	t.Helper()
+	return len(h.Read(t, `SELECT 1 FROM notifications_log WHERE state='sent'`))
+}
+
 // URL is the fake API base URL.
 func (t *Telegram) URL() string { return t.server.URL }
 
@@ -65,6 +75,22 @@ func (t *Telegram) Requests() []TelegramRequest {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return append([]TelegramRequest(nil), t.reqs...)
+}
+
+// Messages returns the distinct texts of the sendMessage requests, oldest first. A test that moves the fake clock
+// fast can outrun a send's 15 s timeout (slow under -race); the hub then retries it with the same text, which is
+// one message, not two.
+func (t *Telegram) Messages() []string {
+	var texts []string
+	seen := map[string]bool{}
+	for _, request := range t.Requests() {
+		var body struct{ Text string }
+		if strings.HasSuffix(request.Path, "/sendMessage") && json.Unmarshal(request.Body, &body) == nil && !seen[body.Text] {
+			seen[body.Text] = true
+			texts = append(texts, body.Text)
+		}
+	}
+	return texts
 }
 
 // Release unblocks every hanging reply.

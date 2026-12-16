@@ -94,7 +94,7 @@ func TestS2_A4_S2_RUN_4_S2_API_15_CertificateAlerts(t *testing.T) {
 		t.Fatalf("renewed target state = %s", state)
 	}
 	expectEvent(target, "ssl_expiry", "resolved")
-	if got := len(f.h.Telegram().Requests()); got != 3 {
+	if got := len(f.h.Telegram().Messages()); got != 3 {
 		t.Fatalf("expiry sent %d messages, want 3", got)
 	}
 	wrong := f.h.SiteTLS(ok, now.Add(-time.Hour), now.Add(90*24*time.Hour), "wrong.test")
