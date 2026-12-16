@@ -34,11 +34,10 @@ func TestS2_RUN_2_ConfirmRetryEligibility(t *testing.T) {
 
 func TestS2_RUN_3_ConfirmShareAndCancellation(t *testing.T) {
 	t.Parallel()
-	c := clock.NewFake(time.Unix(3600, 0))
 	var callCount atomic.Int64
 	entered := make(chan struct{}, 2)
 	allow := make(chan struct{})
-	group := confirmation{clock: c, confirm: func(ctx context.Context) bool {
+	group := confirmation{confirm: func(ctx context.Context) bool {
 		callCount.Add(1)
 		entered <- struct{}{}
 		select {

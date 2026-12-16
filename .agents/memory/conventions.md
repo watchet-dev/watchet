@@ -5,6 +5,14 @@
 - Fake-clock scenario tests: advance the clock in small steps and leave real time between them. The gateway closes
   a link whose pong misses a 10-second fake-clock timer, and a Stage 3 scenario failed under full-suite load when
   its step helper gave 1 ms of real time per fake second (2026-12-06).
+- A wait after the last fake-clock step keeps the clock moving until its condition holds (`settle` in
+  `internal/hub/hostmetrics`, `advance` in `internal/hub/sites/api`): under -race a request reaches the hub after the
+  last step and then waits on a fake-clock timer, such as the DB batcher's 5 s flush. A network wait in hub code is
+  bounded in real time (the sites `confirmation`, socket deadlines): its 4 s budget on a fast fake clock ran out
+  before the netcheck answered and stored failed checks as `hub offline` (2026-12-17).
+- The hourly maintenance job fails with pending metric minutes in the first minute and a half of each hour. The
+  acceptance hub runs on the real clock, so a test that runs the job first waits for `metrics_state.minute_done`
+  (`awaitHourlyMetrics` in `test/acceptance`); a run at 15:00:45 got HTTP 500 on CI (2026-12-17).
 - Real-time waits in tests (context deadlines, polling loops) are hang guards, not speed limits: size them for
   -race on CI, where one SQLite write takes about 0.1 s (30 to 60 s). Fake-clock wait budgets also leave room for
   periodic checks that miss ticks under -race. Three 2 to 5 s guards and the S3-A7 fake-clock budget failed the

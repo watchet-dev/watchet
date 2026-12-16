@@ -483,7 +483,33 @@ func TestS4_A6_ProjectAndWorkspaceLifecycle(t *testing.T) {
 
 func runErrorsMaintenance(t *testing.T, a alertHub) {
 	t.Helper()
+	awaitHourlyMetrics(t, a)
 	a.h.Do(a.admin, "POST", api+"/t-alert/maintenance", nil).Want(t, 204, "")
+}
+
+// awaitHourlyMetrics waits until the hub has rolled up every metric minute of the previous hour. Until then, in the
+// first minute and a half of each hour, the hourly job fails with pending minutes and the test endpoint answers 500;
+// the hub's own run at :05 never meets them.
+func awaitHourlyMetrics(t *testing.T, a alertHub) {
+	t.Helper()
+	if left := time.Until(time.Now().Truncate(time.Hour).Add(time.Hour)); left < 10*time.Second {
+		time.Sleep(left) // the hour must not turn between this check and the run
+	}
+	want := time.Now().Truncate(time.Hour).Add(-time.Minute).Unix()
+	deadline := time.Now().Add(3 * time.Minute)
+	for {
+		var done int64
+		dbQuery(t, a.h.Dir, func(ctx context.Context, q db.Querier) error {
+			return q.QueryRowContext(ctx, "SELECT minute_done FROM metrics_state WHERE id=1").Scan(&done)
+		})
+		if done >= want {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("metric minutes done up to %d, want %d", done, want)
+		}
+		time.Sleep(time.Second)
+	}
 }
 
 func assertErrorsPurged(t *testing.T, a alertHub, project, issue string) {

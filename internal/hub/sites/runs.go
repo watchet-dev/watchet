@@ -14,9 +14,10 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/sites/schedule"
 )
 
+// confirmation shares one netcheck probe between failed runs. Its 4 s budget is real time, like a socket deadline:
+// a fake clock in scenario tests outran the probe under -race and stored failures as `hub offline`.
 type confirmation struct {
 	mu      sync.Mutex
-	clock   clock.Clock
 	confirm func(context.Context) bool
 	current *confirmCall
 }
@@ -30,14 +31,14 @@ func (g *confirmation) online(ctx context.Context) bool {
 	if ctx.Err() != nil {
 		return false
 	}
-	ctx, cancel := clock.WithTimeout(ctx, g.clock, 4*time.Second)
+	ctx, cancel := clock.WithTimeout(ctx, clock.Real(), 4*time.Second)
 	defer cancel()
 	g.mu.Lock()
 	call := g.current
 	if call == nil {
 		call = &confirmCall{done: make(chan struct{})}
 		g.current = call
-		probeCtx, done := clock.WithTimeout(context.WithoutCancel(ctx), g.clock, 4*time.Second)
+		probeCtx, done := clock.WithTimeout(context.WithoutCancel(ctx), clock.Real(), 4*time.Second)
 		go g.run(probeCtx, done, call)
 	}
 	g.mu.Unlock()

@@ -149,8 +149,22 @@ func hasAck(a *hostmetricstest.FakeAgent, id string) bool {
 
 func (s scenario) awaitAck(a *hostmetricstest.FakeAgent, id string) {
 	s.t.Helper()
+	s.settle(func() bool { return hasAck(a, id) })
+}
+
+// settle steps the batchers' 5 s flush interval and then keeps the fake clock moving until ready holds: under load a
+// batch reaches the hub after the last step, and its flush timer never fired on a stopped clock.
+func (s scenario) settle(ready func() bool) {
+	s.t.Helper()
 	s.step(5 * time.Second)
-	wait(s.t, func() bool { return hasAck(a, id) })
+	deadline := time.Now().Add(30 * time.Second)
+	for !ready() {
+		if time.Now().After(deadline) {
+			s.t.Fatal("condition did not arrive")
+		}
+		s.h.Clock().Advance(100 * time.Millisecond)
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 func TestS3_A2_S3_5_OfflineAndReplay(t *testing.T) {
@@ -236,8 +250,7 @@ func TestS3_A4_HubRestartAndNetworkLoss(t *testing.T) {
 		for i, a := range agents {
 			ids[i] = sendSamples(t, a, false, hostmetricstest.Generate(s.h.Clock().Now().Unix(), 0, 0))
 		}
-		s.step(5 * time.Second)
-		wait(t, func() bool {
+		s.settle(func() bool {
 			for i, a := range agents {
 				if !hasAck(a, ids[i]) || s.status(a.ServerID) != "online" {
 					return false
@@ -472,8 +485,7 @@ func TestS3_A8_ReplayDoesNotDelayLive(t *testing.T) {
 				ids[i] = sendSamples(t, a, false, hostmetricstest.Generate(s.h.Clock().Now().Unix(), 2, 0))
 			}
 		}
-		s.step(5 * time.Second)
-		wait(t, func() bool {
+		s.settle(func() bool {
 			for i, id := range ids {
 				if id != "" && !hasAck(agents[i], id) {
 					return false
