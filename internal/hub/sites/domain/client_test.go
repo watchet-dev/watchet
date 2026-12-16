@@ -231,15 +231,15 @@ func TestS12_LKP_3_WHOISLookupThroughIANA(t *testing.T) {
 		}
 		return fixture(t, "iana/lan.txt")
 	}
-	network.whois["whois.nic.md"] = func(string) []byte { return fixture(t, "whois/nic.md.txt") }
+	network.whois["whois.nic.md"] = func(string) []byte { return fixture(t, "whois/example.md.txt") }
 	network.whois["whois.tcinet.ru"] = func(q string) []byte {
-		if q == "tcinet.ru" {
-			return fixture(t, "whois/tcinet.ru.txt")
+		if q == "example.ru" {
+			return fixture(t, "whois/example.ru.txt")
 		}
 		return []byte("No entries found for the selected source(s).\n")
 	}
-	if r := lookup(t, c, fake, "tcinet.ru"); r.State != Registered || r.Source != "whois" || formatDate(r.Expires) != "2027-07-06T21:00:00Z" {
-		t.Fatalf("tcinet.ru = %+v", r)
+	if r := lookup(t, c, fake, "example.ru"); r.State != Registered || r.Source != "whois" || formatDate(r.Expires) != "2027-07-06T21:00:00Z" {
+		t.Fatalf("example.ru = %+v", r)
 	}
 	if r := lookup(t, c, fake, "other.ru"); r.State != Absent {
 		t.Fatalf("other.ru = %+v", r)
@@ -254,11 +254,11 @@ func TestS12_LKP_3_WHOISLookupThroughIANA(t *testing.T) {
 		t.Fatalf("example.zz = %+v", r)
 	}
 	// An unreadable IANA answer is a failure, not a TLD IANA does not list, and is not cached (S12-LKP-6).
-	if r := lookup(t, c, fake, "nic.md"); r.State != Failed || r.Error != ErrBadResponse {
-		t.Fatalf("nic.md with a broken IANA answer = %+v", r)
+	if r := lookup(t, c, fake, "example.md"); r.State != Failed || r.Error != ErrBadResponse {
+		t.Fatalf("example.md with a broken IANA answer = %+v", r)
 	}
-	if r := lookup(t, c, fake, "nic.md"); r.State != Registered || r.Source != "whois" {
-		t.Fatalf("nic.md asked again = %+v", r)
+	if r := lookup(t, c, fake, "example.md"); r.State != Registered || r.Source != "whois" {
+		t.Fatalf("example.md asked again = %+v", r)
 	}
 }
 
@@ -288,11 +288,11 @@ func TestS12_LKP_5_RateLimitBacksOff(t *testing.T) {
 	network.whois["whois.iana.org"] = func(string) []byte { return fixture(t, "iana/ru.txt") }
 	network.whois["whois.tcinet.ru"] = func(string) []byte { return nil }
 	for _, wait := range []time.Duration{15 * time.Minute, 30 * time.Minute} {
-		if r := lookup(t, c, fake, "tcinet.ru"); r.State != Failed || r.Error != ErrRateLimited {
+		if r := lookup(t, c, fake, "example.ru"); r.State != Failed || r.Error != ErrRateLimited {
 			t.Fatalf("empty WHOIS answer = %+v", r)
 		}
 		fake.Advance(wait - time.Minute)
-		if r := lookup(t, c, fake, "tcinet.ru"); r.State != Deferred {
+		if r := lookup(t, c, fake, "example.ru"); r.State != Deferred {
 			t.Fatalf("server asked %v into a %v back-off: %+v", wait-time.Minute, wait, r)
 		}
 		fake.Advance(time.Minute)
@@ -308,10 +308,10 @@ func TestS12_LKP_5_SilentServerBacksOff(t *testing.T) {
 		time.Sleep(time.Second)
 		return nil
 	}
-	if r := lookup(t, c, fake, "tcinet.ru"); r.State != Failed || r.Error != ErrTimeout {
+	if r := lookup(t, c, fake, "example.ru"); r.State != Failed || r.Error != ErrTimeout {
 		t.Fatalf("silent server = %+v", r)
 	}
-	if r := lookup(t, c, fake, "tcinet.ru"); r.State != Deferred {
+	if r := lookup(t, c, fake, "example.ru"); r.State != Deferred {
 		t.Fatalf("a silent server was asked again at once: %+v", r)
 	}
 }
@@ -332,22 +332,22 @@ func TestS12_LKP_5_RequestsEndBeforeTheJobDeadline(t *testing.T) {
 	network := newFakeNet(t)
 	c := NewClient(fake, network)
 	network.whois["whois.iana.org"] = func(string) []byte { return fixture(t, "iana/ru.txt") }
-	network.whois["whois.tcinet.ru"] = func(string) []byte { return fixture(t, "whois/tcinet.ru.txt") }
+	network.whois["whois.tcinet.ru"] = func(string) []byte { return fixture(t, "whois/example.ru.txt") }
 	ctx := deadlineCtx{t.Context(), fake.Now().Add(20 * time.Second)}
-	if r := c.Lookup(ctx, "tcinet.ru"); r.State != Registered {
+	if r := c.Lookup(ctx, "example.ru"); r.State != Registered {
 		t.Fatalf("first lookup = %+v", r)
 	}
 	// The next request to the server waits 14 s and may take 15 s more: past the deadline, so it is deferred
 	// without waiting and without taking the server's slot.
 	fake.Advance(time.Second)
-	if r := c.Lookup(ctx, "tcinet.ru"); r.State != Deferred || fake.Waiters() != 0 {
+	if r := c.Lookup(ctx, "example.ru"); r.State != Deferred || fake.Waiters() != 0 {
 		t.Fatalf("a request past the deadline = %+v, %d waiters", r, fake.Waiters())
 	}
 	fake.Advance(14 * time.Second)
-	if r := lookup(t, c, fake, "tcinet.ru"); r.State != Registered {
+	if r := lookup(t, c, fake, "example.ru"); r.State != Registered {
 		t.Fatalf("a deferred name asked in the next run = %+v", r)
 	}
-	if n := network.count("whois.tcinet.ru tcinet.ru"); n != 2 {
+	if n := network.count("whois.tcinet.ru example.ru"); n != 2 {
 		t.Fatalf("the registry was asked %d times", n)
 	}
 	// Without time for the bootstrap, a lookup that needs it is deferred too.
@@ -362,12 +362,12 @@ func TestS12_LKP_5_OneRequestPerServerGap(t *testing.T) {
 	fake := clock.NewFake(time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC))
 	network := newFakeNet(t)
 	network.whois["whois.iana.org"] = func(string) []byte { return fixture(t, "iana/ru.txt") }
-	network.whois["whois.tcinet.ru"] = func(string) []byte { return fixture(t, "whois/tcinet.ru.txt") }
+	network.whois["whois.tcinet.ru"] = func(string) []byte { return fixture(t, "whois/example.ru.txt") }
 	c := NewClient(fake, network)
-	lookup(t, c, fake, "tcinet.ru")
+	lookup(t, c, fake, "example.ru")
 	started := fake.Now()
 	done := make(chan Result, 1)
-	go func() { done <- c.Lookup(t.Context(), "tcinet.ru") }()
+	go func() { done <- c.Lookup(t.Context(), "example.ru") }()
 	deadline := time.Now().Add(30 * time.Second)
 	for fake.WaitersIn(whoisGap) == 0 {
 		if time.Now().After(deadline) {

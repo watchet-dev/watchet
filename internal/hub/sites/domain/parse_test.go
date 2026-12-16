@@ -98,12 +98,12 @@ func TestS12_LKP_3_ParseWHOIS(t *testing.T) {
 		expires    string
 		err        string
 	}{
-		{file: "whois/tcinet.ru.txt", name: "tcinet.ru", state: Registered, expires: "2027-07-06T21:00:00Z"},
-		{file: "whois/nic.md.txt", name: "nic.md", state: Registered, expires: "2030-09-05T00:00:00Z"},
-		{file: "whois/nic.io.txt", name: "nic.io", state: Registered, expires: "2027-05-01T00:00:02Z"},
-		{file: "whois/eurid.eu.txt", name: "eurid.eu", state: Registered},
-		{file: "whois/denic.de.txt", name: "denic.de", state: Registered},
-		{file: "whois/www.denic.de.txt", name: "www.denic.de", state: Absent},
+		{file: "whois/example.ru.txt", name: "example.ru", state: Registered, expires: "2027-07-06T21:00:00Z"},
+		{file: "whois/example.md.txt", name: "example.md", state: Registered, expires: "2030-09-05T00:00:00Z"},
+		{file: "whois/example.io.txt", name: "example.io", state: Registered, expires: "2027-05-01T00:00:02Z"},
+		{file: "whois/example.eu.txt", name: "example.eu", state: Registered},
+		{file: "whois/example.de.txt", name: "example.de", state: Registered},
+		{file: "whois/www.example.de.txt", name: "www.example.de", state: Absent},
 		{file: "whois/absent.md.txt", name: "no-such-domain-watchet-test.md", state: Absent},
 		{file: "whois/absent.io.txt", name: "no-such-domain-watchet-test.io", state: Absent},
 		{file: "whois/absent.eu.txt", name: "no-such-domain-watchet-test.eu", state: Absent},

@@ -1,2 +1,0 @@
-Domain: denic.de
-Status: connect

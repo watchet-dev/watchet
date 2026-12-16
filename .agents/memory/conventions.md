@@ -15,8 +15,8 @@
   needs a fake clock started at the real time: a fixed 2026 date made the request contexts expire at once in a
   domain lookup test (2026-12-16).
 - Collect registry answers for fixtures once, not in loops: whois.tcinet.ru (.ru) answered empty after a few
-  queries in a row from the Pi and then refused it for hours (2026-12-16). Its real answer is in
-  `internal/hub/sites/domain/testdata/whois/`.
+  queries in a row from the Pi and then refused it for hours (2026-12-16). Fixtures keep a registry's format with
+  reserved names, never its real answer (owner, 2026-12-16): `internal/hub/sites/domain/testdata/whois/`.
 - SPA: response types per area in `web/src/lib/api/types/<area>.ts`, typed exactly as that stage's `03-api.md`;
   data the API does not provide is left out, never faked; observers see no write actions (`auth.role(slug)`); every
   screen has loading, empty and error (with Retry) states.
