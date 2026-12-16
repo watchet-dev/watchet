@@ -10,7 +10,9 @@ import (
 	"io/fs"
 	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -152,6 +154,26 @@ func TestS0_MIG_3_FailureLeavesVersionAndSnapshot(t *testing.T) {
 	if err := d.migrateTo(ctx, 4); err != nil {
 		t.Fatal(err)
 	}
+	result, err := d.migrate(ctx, dir, "failtest", failingSource(t))
+	snapshot := filepath.Join(dir, "pre-failtest-from-v4.db")
+	if err == nil || result.Snapshot != snapshot || !strings.Contains(log.String(), "0014_fail.sql") || !strings.Contains(log.String(), snapshot) {
+		t.Fatalf("failed upgrade = %+v, %v, log: %s", result, err, log.String())
+	}
+	if info, err := os.Stat(snapshot); err != nil || info.Size() == 0 {
+		t.Fatalf("missing pre-migration image: %v", err)
+	}
+	var version, tables int
+	if err := d.Reader().QueryRowContext(ctx, "SELECT max(version_id) FROM goose_db_version").Scan(&version); err != nil || version != 13 {
+		t.Fatalf("migration version after failure = %d, %v", version, err)
+	}
+	if err := d.Reader().QueryRowContext(ctx, "SELECT count(*) FROM sqlite_schema WHERE name = 'rolled_back'").Scan(&tables); err != nil || tables != 0 {
+		t.Fatalf("partially migrated table = %d, %v", tables, err)
+	}
+}
+
+// failingSource holds the released migrations, then 0013 that succeeds and 0014 that fails.
+func failingSource(t *testing.T) fs.FS {
+	t.Helper()
 	source := fstest.MapFS{}
 	names, err := fs.Glob(migrationSources(), "*.sql")
 	if err != nil {
@@ -166,20 +188,85 @@ func TestS0_MIG_3_FailureLeavesVersionAndSnapshot(t *testing.T) {
 	}
 	source["0013_success.sql"] = &fstest.MapFile{Data: []byte("-- +goose Up\nCREATE TABLE kept (id INTEGER);\n")}
 	source["0014_fail.sql"] = &fstest.MapFile{Data: []byte("-- +goose Up\nCREATE TABLE rolled_back (id INTEGER);\nINSERT INTO missing_table VALUES (1);\n")}
-	result, err := d.migrate(ctx, dir, "failtest", source)
-	snapshot := filepath.Join(dir, "pre-failtest-from-v4.db")
-	if err == nil || result.Snapshot != snapshot || !strings.Contains(log.String(), "0014_fail.sql") || !strings.Contains(log.String(), snapshot) {
-		t.Fatalf("failed upgrade = %+v, %v, log: %s", result, err, log.String())
+	return source
+}
+
+func TestS0_MIG_2_SnapshotCutByCrashIsRetaken(t *testing.T) {
+	const child = "WATCHET_TEST_SNAPSHOT_CRASH"
+	if os.Getenv(child) != "" {
+		// The child runs in the parent's directory and copies the database until the parent kills it.
+		d := migrationDB(t, "watchet.db", nil)
+		if err := d.Snapshot(t.Context(), "pre-crash-from-v3.db"); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Hour)
+		return
 	}
-	if info, err := os.Stat(snapshot); err != nil || info.Size() == 0 {
-		t.Fatalf("missing pre-migration image: %v", err)
+	t.Parallel()
+	dir := t.TempDir()
+	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
+	ctx := t.Context()
+	if err := d.migrateTo(ctx, 3); err != nil {
+		t.Fatal(err)
 	}
-	var version, tables int
-	if err := d.Reader().QueryRowContext(ctx, "SELECT max(version_id) FROM goose_db_version").Scan(&version); err != nil || version != 13 {
-		t.Fatalf("migration version after failure = %d, %v", version, err)
+	if err := d.Write(ctx, func(tx *Tx) error {
+		return errors.Join(
+			execSQL(ctx, tx, "INSERT INTO workspaces (id, name, slug, created, updated) VALUES ('preserved', 'Old', 'old', 1, 1)"),
+			execSQL(ctx, tx, "CREATE TABLE ballast (data BLOB)"),
+			execSQL(ctx, tx, "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 4096) INSERT INTO ballast SELECT randomblob(4096) FROM n"),
+		)
+	}); err != nil {
+		t.Fatal(err)
 	}
-	if err := d.Reader().QueryRowContext(ctx, "SELECT count(*) FROM sqlite_schema WHERE name = 'rolled_back'").Scan(&tables); err != nil || tables != 0 {
-		t.Fatalf("partially migrated table = %d, %v", tables, err)
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestS0_MIG_2_SnapshotCutByCrashIsRetaken$")
+	cmd.Dir, cmd.Env = dir, append(os.Environ(), child+"=1")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	// Kill the child as soon as its snapshot write shows up in the directory.
+	for deadline := time.Now().Add(60 * time.Second); ; time.Sleep(100 * time.Microsecond) {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if slices.ContainsFunc(entries, func(e os.DirEntry) bool { return !strings.HasPrefix(e.Name(), "watchet.db") }) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("child wrote no snapshot")
+		}
+	}
+	if err := cmd.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	_ = cmd.Wait()
+
+	result, err := d.migrate(ctx, dir, "crash", failingSource(t))
+	snapshot := filepath.Join(dir, "pre-crash-from-v3.db")
+	if !errors.Is(err, ErrMigrationFailed) || result.Snapshot != snapshot {
+		t.Fatalf("failed upgrade = %+v, %v", result, err)
+	}
+	image, err := sql.Open("sqlite", "file:"+snapshot+"?mode=ro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := image.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	var name string
+	if err := image.QueryRowContext(ctx, "SELECT name FROM workspaces WHERE id = 'preserved'").Scan(&name); err != nil || name != "Old" {
+		t.Fatalf("snapshot row = %q, %v", name, err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if strings.HasSuffix(entry.Name(), ".tmp") {
+			t.Errorf("leftover temporary file %s", entry.Name())
+		}
 	}
 }
 

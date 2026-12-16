@@ -5,7 +5,7 @@ import (
 	"bytes"
 	_ "embed"
 	"errors"
-	"net"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -67,8 +67,10 @@ func validBase(raw string) bool {
 	return ValidOrigin(strings.TrimSuffix(raw, parsed.Path))
 }
 
-// ValidOrigin reports whether raw is safe to use in the install script and command, single-quoted and unescaped.
-// The scheme must be lowercase: the script compares it literally to pick its curl protocols.
+// ValidOrigin reports whether raw is safe to use in the install script and command, single-quoted and unescaped,
+// and accepted by the script (S8-INS-2). The scheme must be lowercase: the script compares it literally to pick
+// its curl protocols. Forms a normalized machine URL never has are refused, so the script need not know them: an
+// uppercase host, an IPv6 address with an embedded or mapped IPv4 address, a port with a leading zero.
 func ValidOrigin(raw string) bool {
 	origin, err := url.Parse(raw)
 	if err != nil || origin.User != nil || origin.Path != "" || origin.RawQuery != "" || origin.ForceQuery ||
@@ -76,8 +78,11 @@ func ValidOrigin(raw string) bool {
 		return false
 	}
 	host, port := origin.Hostname(), origin.Port()
+	if host != strings.ToLower(host) {
+		return false
+	}
 	if strings.HasPrefix(origin.Host, "[") {
-		if ip := net.ParseIP(host); ip == nil || !strings.Contains(host, ":") {
+		if ip, err := netip.ParseAddr(host); err != nil || !ip.Is6() || ip.Is4In6() || strings.Contains(host, ".") {
 			return false
 		}
 	} else if !installHost.MatchString(host) {
@@ -87,5 +92,5 @@ func ValidOrigin(raw string) bool {
 		return !strings.HasSuffix(origin.Host, ":")
 	}
 	n, err := strconv.Atoi(port)
-	return err == nil && n > 0 && n <= 65535
+	return err == nil && n > 0 && n <= 65535 && port[0] != '0'
 }

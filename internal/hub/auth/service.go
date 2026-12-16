@@ -71,13 +71,17 @@ func (s *Service) HashPassword(ctx context.Context, password string) (string, er
 
 // VerifyCurrent checks the password using the shared confirmation failure limits.
 func (s *Service) VerifyCurrent(ctx context.Context, session Session, password, hash string) (bool, error) {
-	if err := s.limits.checkConfirm(session); err != nil {
+	settle, err := s.limits.confirm(session)
+	if err != nil {
 		return false, err
 	}
 	valid, _, err := s.passwords.Verify(ctx, password, hash)
-	if err == nil && !valid {
-		s.limits.confirmFailure(session)
+	hashed := err == nil
+	if hashed && ctx.Err() != nil {
+		// The hash ran but the request ended: it costs an attempt, so a dropped request cannot hold a slot for free.
+		valid, err = false, ctx.Err()
 	}
+	settle(hashed && !valid)
 	return valid, err
 }
 
@@ -95,7 +99,7 @@ func NormalizeEmail(email string) (string, bool) {
 // The optional audit function participates in the same transaction.
 func (s *Service) SignIn(ctx context.Context, email, password string, ip netip.Addr, agent string, audit func(context.Context, *db.Tx, Session) error) (users.User, Session, string, error) {
 	email, wellFormed := NormalizeEmail(email)
-	release, err := s.limits.login(ctx, email, ip)
+	settle, err := s.limits.login(ctx, email, ip)
 	if err != nil {
 		var limited RateLimited
 		if errors.As(err, &limited) {
@@ -103,7 +107,8 @@ func (s *Service) SignIn(ctx context.Context, email, password string, ip netip.A
 		}
 		return users.User{}, Session{}, "", err
 	}
-	defer release()
+	result := aborted
+	defer func() { settle(result) }()
 	user, err := users.ByEmail(ctx, s.db.Reader(), email)
 	if err != nil && !errors.Is(err, db.ErrNotFound) {
 		return users.User{}, Session{}, "", err
@@ -117,8 +122,9 @@ func (s *Service) SignIn(ctx context.Context, email, password string, ip netip.A
 	if err != nil {
 		return users.User{}, Session{}, "", err
 	}
+	// From here the hash has run: only a completed sign-in returns the reserved failure.
+	result = failed
 	if !eligible || !valid {
-		s.limits.loginFailure(email, ip)
 		s.logins[1].Add(1)
 		return users.User{}, Session{}, "", ErrInvalidCredentials
 	}
@@ -154,12 +160,11 @@ func (s *Service) SignIn(ctx context.Context, email, password string, ip netip.A
 	})
 	if err != nil {
 		if errors.Is(err, ErrInvalidCredentials) {
-			s.limits.loginFailure(email, ip)
 			s.logins[1].Add(1)
 		}
 		return users.User{}, Session{}, "", err
 	}
-	s.limits.loginSuccess(email, ip)
+	result = succeeded
 	s.logins[0].Add(1)
 	return user, session, token, nil
 }

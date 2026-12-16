@@ -37,7 +37,11 @@ func (s *Service) RootCAs() *x509.CertPool // nil = system roots
 ```
 
 - **S2-EGR-1** `Allows` applies exactly the address rules of `S1-EGR-2` and `S1-EGR-3` to one address (IPv4-mapped
-  IPv6 unmapped first) and is what the dialer's `Control` hook calls.
+  IPv6 unmapped first) and is what the dialer's `Control` hook calls. An IPv6 address that carries IPv4 is allowed
+  only if the carried IPv4 is allowed by the same rules too: NAT64 `64:ff9b::/96` and the local-use `64:ff9b:1::/48`
+  (IPv4 in the last 32 bits, the `/96` layout), 6to4 `2002::/16` (bits 16 to 47), IPv4-compatible `::/96` (except
+  `::` and `::1`), and Teredo `2001::/32`, where both the server (bits 32 to 63) and the client (last 32 bits,
+  inverted) must be allowed.
 - **S2-EGR-2** `Probe` returns a client cached per `(workspace, InsecureTLS)` whose `CheckRedirect` returns
   `http.ErrUseLastResponse` (the caller follows redirects), with the workspace dialer, `Proxy: nil`, dial and TLS
   handshake timeouts 5 s, `MaxIdleConnsPerHost` 1, `IdleConnTimeout` 30 s, `RootCAs()` as roots, and
@@ -392,9 +396,11 @@ read routes share it.
 - **S2-LNK-1** A site with `check_ssl` is linked to the target `(workspace, host, port)` of its URL (host
   canonicalized by `S2-VAL-1`, port from the URL or 443), created with `auto_created` 1 when missing. A site
   without `check_ssl` has no link.
-- **S2-LNK-2** A site edit that changes the URL or `check_ssl`, and a site delete, unlink the old target in the
-  same transaction; an `auto_created` target left with no site gets `ResolveAll("ssl", id, "deleted")` and is
-  then deleted; a target created by a user (`auto_created` 0) stays as a standalone target.
+- **S2-LNK-2** A site edit that changes `check_ssl` or the URL's TLS address (canonical host or effective port),
+  and a site delete, unlink the old target in the same transaction; an `auto_created` target left with no site
+  gets `ResolveAll("ssl", id, "deleted")` and is then deleted; a target created by a user (`auto_created` 0)
+  stays as a standalone target. An edit of only the path, query or an explicit default port keeps the link, the
+  target and its incidents, `enabled` flag and certificate history.
 - **S2-LNK-3** A user-created target whose host and port a site later uses is linked, not duplicated, and keeps
   `auto_created` 0.
 

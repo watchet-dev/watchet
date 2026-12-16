@@ -26,7 +26,8 @@ contracts are in [03-api.md](03-api.md). The brief says what and why; this file 
   `backups/api`, `sites`, `hostmetrics` or `errtrack`; `internal/agent/backup` imports only the packages listed
   above; nothing outside `backups` writes its tables (`S5-DB-4`).
 - **S5-WIRE-3** Agent: the release agent registers module `backup` and its two commands only when the restic
-  binary exists at `/usr/local/lib/watchet-agent/restic` (the test build reads `WATCHET_AGENT_RESTIC` instead);
+  binary exists at `/usr/local/lib/watchet-agent/restic` (the test build reads `WATCHET_AGENT_RESTIC` instead)
+  and `/etc/watchet-agent/secrets`, which `--backup` creates and uninstall removes, exists;
   then `hello.capabilities` holds `backup`. `cmd/agent` dispatches `backup setup`, `backup password`, `dump-check`
   and `docker-exec` (`S1-AGT-1`'s usage line gains them).
 
@@ -475,7 +476,9 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
 ## Housekeeping (`backups`)
 
 - **S5-HK-1** `maintenance.Register(Task{Name: "backups", Prune})`, chunks of at most 5000 rows, each its own
-  `db.WriteLow`: `backup_runs` with `created_ms` older than `settings.retention_runs_d`; read tokens expired more
+  `db.WriteLow`: `backup_runs` with `created_ms` older than `settings.retention_runs_d`, except the runs an enabled
+  job still reads (the run of its latest slot until that slot's grace ends, `S5-SCH-2`, and a success finished at or
+  after the first slot the missed detector has yet to check, `S5-SCH-5`); read tokens expired more
   than 30 d ago; snapshot rows with `present` 0 and `absent_ms` older than `WATCHET_BACKUP_TRASH_DAYS`; trash day
   day directories whose day has ended at least `WATCHET_BACKUP_TRASH_DAYS` days ago (the end of UTC day `D` +
   `TRASH_DAYS` days ≤ now; files removed under the repository's policy mutex, trash counters lowered, the count
@@ -548,7 +551,8 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
 - **S5-AGT-2** restic runs with an environment built from nothing but: `PATH`, `HOME=/var/cache/watchet-agent`,
   `TMPDIR=/var/cache/watchet-agent/tmp`, `RESTIC_REPOSITORY=rest:<repo_url>`, `RESTIC_REST_USERNAME=<server id>`,
   `RESTIC_REST_PASSWORD=<agent token>`, `RESTIC_PASSWORD_FILE=/etc/watchet-agent/secrets/restic.pw`,
-  `RESTIC_CACHE_DIR=/var/cache/watchet-agent/restic`, `GOGC=50`, plus the dump variables of `S5-DMP-*`; argv
+  `RESTIC_CACHE_DIR=/var/cache/watchet-agent/restic`, `GOGC=50`, `RESTIC_CACERT=<file>` when the agent has a CA
+  file (`S1-AGT-2`; `backup setup` takes it from agent.env), plus the dump variables of `S5-DMP-*`; argv
   starts `nice -n 10 ionice -c3 <restic> -o rest.connections=2 --json` (`nice`/`ionice` left out when missing,
   logged once). A missing or unreadable `restic.pw` → result `failed`, error `repository password file missing`.
 - **S5-AGT-3** `backup.run {run_id, job_id, source, slot_ms}`: a source not in the file or with an `error` →
@@ -652,7 +656,9 @@ sudo watchet-agent backup password [--confirm]
   `database/database.sqlite` under the project). `DB_HOST` `127.0.0.1`, `localhost` or `::1` → the host server;
   equal to a discovered container's name or its `com.docker.compose.service` label → that container; anything
   else → listed as skipped, "remote database hosts are not supported". System databases (`postgres`, `template*`,
-  `mysql`, `sys`, `information_schema`, `performance_schema`) are skipped.
+  `mysql`, `sys`, `information_schema`, `performance_schema`) are skipped. A database name, project path or SQLite
+  path that is not valid UTF-8 or holds a control character (ESC included), and a container whose `POSTGRES_USER`
+  does, are skipped with a note, so nothing discovered can drive the operator's terminal.
 - **S5-SET-3** Confirmation: the list is printed numbered (server, database, planned source name); the answer is
   `all`, `none` or a comma list of numbers; `--yes` takes all; no terminal and no `--yes` → exit 1 "use --yes".
   Source names: the database name lower-cased, other characters → `-`, cut to 40, `-2`, `-3`… on collision with
@@ -691,9 +697,18 @@ sudo watchet-agent backup password [--confirm]
   it. The user can write no data and change no table (`S5-A9` checks `INSERT`, `UPDATE`, `DELETE`, `CREATE TABLE`
   and `DROP TABLE` fail).
 - **S5-SET-8** SQLite: the agent user is added to the database file's group (`usermod -a -G`), the file (and
-  `-wal` when present) gets `g+r`, `-shm` `g+rw`, the directory `g+rx`; a group `root` → refused. The changes are
-  printed and asked (y/N) unless `--yes`. A changed group membership makes setup restart the agent instead of
-  reloading it.
+  `-wal` when present) gets `g+r`, `-shm` `g+rw`, the directory `g+rx`. The group is checked against an allowlist
+  (owner, 2026-12-16): the primary group of the file's owner and a web server group (`www-data`, `nginx`, `apache`,
+  `http`) are accepted; group `root` and a privileged group (`shadow`, `disk`, `adm`, `sudo`, `wheel`, `docker` and
+  the others in `privilegedGroups`) are always refused; any other group is accepted only when the operator types its
+  name (a y/N answer is not enough), and with `--yes` it is refused with a note to rerun setup without `--yes`. The
+  group membership is added last, only after every permission change succeeded. A SQLite path from a project's
+  `.env` must resolve, symlinks followed, to a file inside that project; otherwise the candidate is skipped with a
+  note. Before the changes setup resolves the path again and refuses it unless it is still the file discovery
+  checked; it opens the file, `-wal`, `-shm` and the directory inside the project (`os.Root`) and changes the modes
+  through those descriptors, so a directory swapped for a symlink cannot redirect them; a file with another hard
+  link is refused. The changes are printed and asked (y/N, or the typed group name) unless `--yes`. A changed group
+  membership makes setup restart the agent instead of reloading it.
 - **S5-SET-9** Writes, atomic (temp, fsync, rename): DB passwords to `/etc/watchet-agent/secrets/<key>.pw` (`key` =
   `host-postgres` for port 5432, `host-postgres-<port>` for other ports, `host-mysql` or `docker-<container>`),
   0640 root:watchet-agent; new sources appended to
@@ -703,8 +718,10 @@ sudo watchet-agent backup password [--confirm]
   `S5-SET-7` with `<password>` in place of the password, the `pg_hba` lines where they apply, and the command
   `sudo watchet-agent backup setup --existing-user watchet_backup --password-file <f>`. A discovered server
   whose databases cannot be listed remains selectable. Its printed plan uses `<database>` and includes
-  `--database <database>` in the follow-up command when the name is unknown. Setup exits 3 when any selected
-  server needs such manual steps, 0 otherwise.
+  `--database <database>` in the follow-up command when the name is unknown. Every discovered value in a printed
+  command (database names, users, hosts, paths) is one shell word, in single quotes when it holds anything beyond
+  letters, digits and `@%+=:,./_-`; a server found only through a Laravel project gets its `DB_HOST` as `psql -h`.
+  Setup exits 3 when any selected server needs such manual steps, 0 otherwise.
 - **S5-SET-11** `--existing-user <name> --password-file <f>`: for the servers without admin access, the sources
   use that user and a copy of that password (one trailing newline removed; at least 8 bytes, else exit 1, so the
   masker of `S5-AGT-5` always applies). Repeat `--database <name>` to name each database on a selected server
@@ -750,7 +767,8 @@ sudo watchet-agent backup password [--confirm]
   `https://github.com/restic/restic/releases/download/v<v>/` with `curl -fsS -L --max-redirs 5 --proto '=https'
   --proto-redir '=https'` (GitHub answers with a redirect to its download host); its SHA-256
   compared with the value rendered from `installer.ResticSHA256` (one per arch, compiled into the script); mismatch →
-  exit 1, nothing installed; `bzip2 -d`; installed 0755 root as `/usr/local/lib/watchet-agent/restic` (`.new` then
+  exit 1, neither restic nor the agent installed; `bzip2 -d`; installed 0755 root as
+  `/usr/local/lib/watchet-agent/restic` (`.new` then
   `mv`); skipped when that file already reports the pinned version. `bzip2` missing → exit 1 "bzip2 is required for
   --backup".
 - **S5-INS-2** Creates `/etc/watchet-agent/secrets/` (0750 root:watchet-agent) and `/var/cache/watchet-agent/`

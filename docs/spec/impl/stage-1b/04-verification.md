@@ -61,8 +61,9 @@ L3 unless marked; real hub binary, real agent binary, real clock, loopback.
   (2) Rerun without `--enroll` → `token_gen` unchanged, the service restarted, still connected. (3) Rerun with a
   new code from rotate → connected with the new token. (4) A script rendered with a wrong checksum (served by the
   test's own `httptest` through the renderer) → exit 1 and no binary installed. (5) `--uninstall` → the unit,
-  binary, `/etc/watchet-agent`, `/var/lib/watchet-agent` and user are gone, a pre-created `/etc/watchet` and user
-  `watchet` are untouched; a second `--uninstall` exits 0. `shellcheck -s sh` passes on the rendered script.
+  binary, `/etc/watchet-agent`, `/var/lib/watchet-agent` and user are gone,
+  a pre-created `/etc/watchet` and user `watchet` are untouched; a second `--uninstall` exits 0.
+  `shellcheck -s sh` passes on the rendered script.
 - **S1-A16** Canary. Through S1-A9 and S1-A10 with a hub `debug` log level: the `wte_` codes and `wta_` tokens appear
   in no hub or agent log line, no audit row, no API response other than create/rotate (code) and enroll (token),
   no spool or journal file, and the DB holds only their 32-byte hashes (scan of DB, WAL and a self-backup

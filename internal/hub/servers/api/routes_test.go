@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -138,6 +139,49 @@ func TestS1_API_15_EquivalentEnrollmentAuthorityPorts(t *testing.T) {
 			req.Header.Del("Origin")
 		})
 		want(t, r, tc.status, tc.code)
+	}
+}
+
+func TestS1_SRV_3_OtherHubURLKeepsTheCode(t *testing.T) {
+	f := setup(t)
+	anon := f.h.Anon()
+	issue := f.create(t, "pi")
+	enroll := func(hub string, opts ...apptest.ReqOption) *apptest.Response {
+		return anon.Do("POST", enrollPath, map[string]string{"code": issue.Code, "hostname": "pi", "hub_url": hub}, opts...)
+	}
+	want(t, enroll("ftp://elsewhere.test"), 400, "validation")
+	r := enroll("https://elsewhere.test")
+	want(t, r, 409, "hub_url_mismatch")
+	var refused struct {
+		HubURL string `json:"hub_url"`
+	}
+	r.Decode(&refused)
+	if refused.HubURL != f.h.URL() || r.Contains(issue.Code) {
+		t.Fatalf("mismatch answer: %s", r.Body())
+	}
+	r = enroll("https://elsewhere.test", apptest.Header("Accept", "text/plain"))
+	want(t, r, 409, "")
+	if string(r.Body()) != "WATCHET_ERROR=hub_url_mismatch\nWATCHET_HUB_URL="+f.h.URL()+"\n" {
+		t.Fatalf("env mismatch answer: %q", r.Body())
+	}
+	want(t, enroll(strings.ToUpper(f.h.URL())+"/"), 200, "")
+}
+
+func TestS1_SRV_3_EnvFileAnswer(t *testing.T) {
+	f := setup(t)
+	anon := f.h.Anon()
+	issue := f.create(t, "pi")
+	body := map[string]string{"code": issue.Code, "hostname": "pi", "hub_url": f.h.URL()}
+	r := anon.Do("POST", enrollPath, body, apptest.Header("Accept", "text/plain"))
+	want(t, r, 200, "")
+	pattern := regexp.MustCompile(`^WATCHET_HUB_URL=` + regexp.QuoteMeta(f.h.URL()) + `\nWATCHET_AGENT_TOKEN=wta_[A-Za-z0-9_-]{43}\n$`)
+	if !pattern.Match(r.Body()) || !strings.HasPrefix(r.Header("Content-Type"), "text/plain") || r.Header("Cache-Control") != "no-store" {
+		t.Fatalf("env answer: %q %s", r.Body(), r.Header("Content-Type"))
+	}
+	r = anon.Do("POST", enrollPath, body, apptest.Header("Accept", "text/plain"))
+	want(t, r, 403, "")
+	if string(r.Body()) != "WATCHET_ERROR=enroll_invalid\n" {
+		t.Fatalf("env refusal: %q", r.Body())
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -137,6 +138,32 @@ printf '{"message_type":"summary","snapshot_id":"`+testSnapshot+`","total_bytes_
 	}
 	if _, err := os.Stat(environment[7]); !os.IsNotExist(err) {
 		t.Fatalf("temporary credentials remain: %v", err)
+	}
+}
+
+// A hub whose certificate chains only to the agent's CA file must be reachable by restic too.
+func TestS5_AGT_2_ResticTrustsTheAgentCAFile(t *testing.T) {
+	_, options := resticFixture(t, "0.20.0", `
+printf '%s\n' "${RESTIC_CACERT-unset}" > "$HOME/cacert"
+printf '{"message_type":"summary","snapshot_id":"`+testSnapshot+`","total_bytes_processed":1,"data_added":1}\n'
+`)
+	options.CAFile = "/etc/watchet-agent/ca.pem"
+	engine := New(options)
+	configureEngine(t, engine)
+	if result := engine.run(t.Context(), json.RawMessage(runArgs), func(any) {}); !result.OK {
+		t.Fatalf("result: %+v", result)
+	}
+	if got := strings.TrimSpace(waitFixture(t, filepath.Join(options.Cache, "cacert"))); got != options.CAFile {
+		t.Fatalf("backup RESTIC_CACERT: %q", got)
+	}
+	setup := SetupRepositoryCommand(options, testServer, testRepository, "cat", "config")
+	if !slices.Contains(setup.Env, "RESTIC_CACERT="+options.CAFile) {
+		t.Fatal("setup restic command does not trust the CA file")
+	}
+	options.CAFile = ""
+	setup = SetupRepositoryCommand(options, testServer, testRepository, "cat", "config")
+	if slices.ContainsFunc(setup.Env, func(s string) bool { return strings.HasPrefix(s, "RESTIC_CACERT=") }) {
+		t.Fatal("RESTIC_CACERT set without a CA file")
 	}
 }
 

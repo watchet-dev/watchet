@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"os"
 	"path/filepath"
 	"time"
@@ -37,11 +38,11 @@ func (s *Service) prune(ctx context.Context, now time.Time, trashDays int) error
 	if err != nil {
 		return err
 	}
-	var result error
+	result := s.pruneRuns(ctx, now, now.AddDate(0, 0, -cfg.RetentionRunsD).UnixMilli())
 	for _, task := range []struct {
 		query string
 		days  int
-	}{{pruneBackupRuns, cfg.RetentionRunsD}, {pruneReadTokens, 30}, {pruneAbsentSnapshots, trashDays}} {
+	}{{pruneReadTokens, 30}, {pruneAbsentSnapshots, trashDays}} {
 		cutoff := now.AddDate(0, 0, -task.days).UnixMilli()
 		result = errors.Join(result, s.pruneChunks(ctx, task.query, cutoff))
 	}
@@ -54,6 +55,35 @@ func (s *Service) prune(ctx context.Context, now time.Time, trashDays int) error
 		result = errors.Join(result, err)
 	}
 	return errors.Join(result, s.policy.flush(ctx))
+}
+
+// pruneRuns deletes runs older than cutoff, except those the scheduler and the missed detector still read.
+func (s *Service) pruneRuns(ctx context.Context, now time.Time, cutoff int64) error {
+	keep, err := runsInUseAt(ctx, s.db.Reader(), now)
+	if err != nil {
+		return err
+	}
+	after := expiredRun{created: math.MinInt64}
+	for {
+		var runs []expiredRun
+		err := s.db.WriteLow(ctx, func(tx *db.Tx) error {
+			var err error
+			if runs, err = expiredRuns(ctx, tx, cutoff, after); err != nil {
+				return err
+			}
+			var ids []string
+			for _, run := range runs {
+				if k, ok := keep[run.job]; !ok || !k.holds(run) {
+					ids = append(ids, run.id)
+				}
+			}
+			return deleteRuns(ctx, tx, ids)
+		})
+		if err != nil || len(runs) < housekeepingChunk {
+			return err
+		}
+		after = runs[len(runs)-1]
+	}
 }
 
 func (s *Storage) pruneChunks(ctx context.Context, query string, cutoff int64) error {

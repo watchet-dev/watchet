@@ -6,6 +6,7 @@ import (
 	"compress/zlib"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http/httptest"
@@ -277,6 +278,74 @@ func TestS4_ING_5_ProjectAdmission(t *testing.T) {
 	}
 	_ = holder.Close()
 	<-first
+}
+
+func TestS4_ING_5_SlowBodiesHoldNoHubWideSlot(t *testing.T) {
+	t.Parallel()
+	f := ingestFixture(t)
+	paths := []string{validPath}
+	if err := f.db.Write(t.Context(), func(tx *db.Tx) error {
+		for i := int64(3); i <= 6; i++ {
+			id := fmt.Sprintf("p%d", i)
+			sealed, err := f.service.keys.Seal(projectTable, hashKeyColumn, id, bytes.Repeat([]byte{byte(i)}, 32))
+			if err != nil {
+				return err
+			}
+			key := fmt.Sprintf("%032x", i)
+			if err := insertProject(t.Context(), tx, projectScope{workspace: "home", project: id}, i, id, "php", key, sealed); err != nil {
+				return err
+			}
+			paths = append(paths, fmt.Sprintf("/api/%d/envelope/?sentry_key=%s", i, key))
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var holders []*holdBody
+	var held []<-chan *httptest.ResponseRecorder
+	t.Cleanup(func() {
+		for _, holder := range holders {
+			_ = holder.Close()
+		}
+	})
+	run := func(path string, body io.Reader) <-chan *httptest.ResponseRecorder {
+		result := make(chan *httptest.ResponseRecorder, 1)
+		go func() { result <- f.req("POST", path, body, nil) }()
+		return result
+	}
+	for _, path := range paths[:4] {
+		holder := &holdBody{started: make(chan struct{}), released: make(chan struct{})}
+		holders = append(holders, holder)
+		held = append(held, run(path, holder))
+		<-holder.started
+	}
+	last := run(paths[4], strings.NewReader("{}"))
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	var out *httptest.ResponseRecorder
+	for out == nil {
+		select {
+		case out = <-last:
+		default:
+			if f.clock.WaitersIn(slotWait) > 0 {
+				f.clock.Advance(slotWait)
+				t.Fatalf("fifth project waited for a hub-wide slot held by slow bodies: %d", (<-last).Code)
+			}
+			if ctx.Err() != nil {
+				t.Fatal("fifth request did not finish")
+			}
+			runtime.Gosched()
+		}
+	}
+	if out.Code != 200 {
+		t.Fatalf("fifth project with four slow bodies in flight = %d", out.Code)
+	}
+	for i, holder := range holders {
+		_ = holder.Close()
+		if out := <-held[i]; out.Code != 200 {
+			t.Fatalf("slow body %d = %d", i, out.Code)
+		}
+	}
 }
 
 func TestS4_ING_6_S4_STO_6_RateAndDropFlush(t *testing.T) {

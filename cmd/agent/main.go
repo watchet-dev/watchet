@@ -107,7 +107,7 @@ func execute(ctx context.Context, args []string, out, errOut io.Writer) int {
 				fmt.Fprintln(errOut, err)
 				return 1
 			}
-			if err := registerBackup(client, registry); err != nil {
+			if err := registerBackup(client, registry, cfg.CAFile); err != nil {
 				fmt.Fprintln(errOut, redact.String(err.Error()))
 				return 1
 			}
@@ -133,12 +133,13 @@ func execute(ctx context.Context, args []string, out, errOut io.Writer) int {
 			hub := flags.String("hub-url", "", "")
 			code := flags.String("code", "", "")
 			dir := flags.String("config-dir", enroll.DefaultDir, "")
+			caFile := flags.String("ca-file", os.Getenv("WATCHET_AGENT_CA_FILE"), "")
 			if flags.Parse(args[1:]) != nil || flags.NArg() != 0 || *hub == "" || *code == "" || *dir == "" {
-				fmt.Fprintln(errOut, "usage: watchet-agent enroll --hub-url URL --code CODE [--config-dir DIR]")
+				fmt.Fprintln(errOut, "usage: watchet-agent enroll --hub-url URL --code CODE [--config-dir DIR] [--ca-file FILE]")
 				return 2
 			}
 			redact.Secret(*code)
-			if err := runEnrollment(ctx, *hub, *code, *dir); err != nil {
+			if err := runEnrollment(ctx, *hub, *code, *caFile, *dir); err != nil {
 				fmt.Fprintln(errOut, redact.String(err.Error()))
 				return 1
 			}

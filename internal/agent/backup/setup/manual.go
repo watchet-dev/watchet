@@ -24,24 +24,33 @@ func manualSteps(server databaseServer, sources []backup.Source, sqlPath, passwo
 		if server.Maria {
 			client = "mariadb"
 		}
+		container := shellQuote(server.Container)
 		steps = append(steps,
-			step{"Only if you do not know the root password: a random one is in the container log", "sudo docker logs " + server.Container + " 2>&1 | grep 'GENERATED ROOT PASSWORD'"},
-			step{"Copy the prepared SQL into the container", "sudo docker cp " + sqlPath + " " + server.Container + ":" + grantInside},
-			step{"Create the backup user, entering the root password when asked", "sudo docker exec -it " + server.Container + " sh -c '" + client + " -uroot -p < " + grantInside + " && rm " + grantInside + "'"},
+			step{"Only if you do not know the root password: a random one is in the container log", "sudo docker logs " + container + " 2>&1 | grep 'GENERATED ROOT PASSWORD'"},
+			step{"Copy the prepared SQL into the container", "sudo docker cp " + shellQuote(sqlPath) + " " + shellQuote(server.Container+":"+grantInside)},
+			step{"Create the backup user, entering the root password when asked", "sudo docker exec -it " + container + " sh -c " + shellQuote(client+" -uroot -p < "+grantInside+" && rm "+grantInside)},
 		)
 	case server.Kind == "mysql":
-		steps = append(steps, step{"Create the backup user", "sudo sh -c 'mysql --socket=" + server.Socket + " < " + sqlPath + "'"})
+		steps = append(steps, step{"Create the backup user", "sudo sh -c " + shellQuote("mysql --socket="+shellQuote(server.Socket)+" < "+shellQuote(sqlPath))})
 	default:
 		note := "Put these lines first in pg_hba.conf, then reload PostgreSQL:\n#   " + strings.ReplaceAll(rejectRules, "\n", "\n#   ")
 		steps = append(steps, step{note, ""})
-		command := "sudo sh -c 'sudo -u postgres psql -X -v ON_ERROR_STOP=1 -h " + server.Socket + " -p " + strconv.Itoa(server.port()) + " -d postgres < " + sqlPath + "'"
+		// A server found only through a Laravel project has no socket; its host from the project is used then.
+		host := server.Socket
+		for _, source := range sources {
+			host = firstNonEmpty(host, source.Host)
+		}
+		if host != "" {
+			host = " -h " + shellQuote(host)
+		}
+		command := "sudo -u postgres psql -X -v ON_ERROR_STOP=1" + host + " -p " + strconv.Itoa(server.port()) + " -d postgres < " + shellQuote(sqlPath)
 		if server.Container != "" {
 			user := firstNonEmpty(server.Env["POSTGRES_USER"], "postgres")
-			command = "sudo sh -c 'docker exec -i " + server.Container + " psql -X -v ON_ERROR_STOP=1 -U " + user + " -d postgres < " + sqlPath + "'"
+			command = "docker exec -i " + shellQuote(server.Container) + " psql -X -v ON_ERROR_STOP=1 -U " + shellQuote(user) + " -d postgres < " + shellQuote(sqlPath)
 		}
-		steps = append(steps, step{"Create the backup user", command})
+		steps = append(steps, step{"Create the backup user", "sudo sh -c " + shellQuote(command)})
 	}
-	finish := step{"Finish the setup", "sudo watchet-agent backup setup --existing-user " + backupUser + " --password-file " + passwordPath}
+	finish := step{"Finish the setup", "sudo watchet-agent backup setup --existing-user " + backupUser + " --password-file " + shellQuote(passwordPath)}
 	if server.Manual {
 		// The agent could not list this server's databases, so the rerun names them.
 		for _, source := range sources {
@@ -50,7 +59,7 @@ func manualSteps(server databaseServer, sources []backup.Source, sqlPath, passwo
 				name = "DATABASE_NAME"
 				finish.note = "Finish the setup, with the database name in place of DATABASE_NAME"
 			}
-			finish.command += " --database " + name
+			finish.command += " --database " + shellQuote(name)
 		}
 	}
 	steps = append(steps, finish)
@@ -64,4 +73,16 @@ func manualSteps(server databaseServer, sources []backup.Source, sqlPath, passwo
 		}
 	}
 	return out.String()
+}
+
+// shellQuote returns value as one shell word: as it is when it holds only characters the shell leaves alone,
+// otherwise in single quotes, with each single quote inside closed, escaped and reopened.
+func shellQuote(value string) string {
+	plain := func(r rune) bool {
+		return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("@%+=:,./_-", r)
+	}
+	if value != "" && !strings.ContainsFunc(value, func(r rune) bool { return !plain(r) }) {
+		return value
+	}
+	return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
 }

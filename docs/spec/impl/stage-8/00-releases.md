@@ -39,13 +39,22 @@ release checklist.
   the arch from `uname -m` (`x86_64` amd64, `aarch64`/`arm64` arm64, `armv7l` armv7; else exit 1) and downloads
   `watchet-agent-<arch>` from `<repository>/releases/download/v<version>/`, where `<repository>` is the constant
   the agent's updater compiles in (S7-SRC-1), over HTTPS only with at most 5 redirects, each HTTPS. The SHA-256
-  is compared with the rendered one; a mismatch exits 1 with nothing installed. The script prints once: "The
+  is compared with the rendered one; a mismatch exits 1 with no binary installed (an enrollment done before the
+  download, S1-INS-5, stays, so a rerun without `--enroll` finishes the install). The script prints once: "The
   checksum proves the download was not corrupted, not who built it." Tests render it with a local `http` base,
   which switches curl to `http`.
 - **S8-INS-2** `--hub <origin>` names the hub and is required with `--enroll` (exit 1, "--enroll needs --hub");
-  the script passes it to `watchet-agent enroll --hub-url`. Without `--enroll` the existing
-  `/etc/watchet-agent/agent.env`, and the hub in it, is kept. The other flags and steps are those of S1-INS-2 and
-  S1-INS-4 to S1-INS-7.
+  the script spends the code at that hub itself, as its first network request and before it downloads the agent or
+  restic (S1-INS-5), and sends it as `hub_url` so a hub with another machine URL refuses before the code is spent
+  (S1-SRV-3). Without `--enroll` the existing
+  `/etc/watchet-agent/agent.env`, and the hub in it, is kept. The other flags (`--ca-file` among them) and steps are
+  those of S1-INS-2 and S1-INS-4 to S1-INS-7. One origin rule holds for the hub's `installer.ValidOrigin` (the
+  machine URL of an install command, S1-SRV-2), the script's `--hub` and the hub URL it accepts back, and is
+  accepted by the agent (`config.Origin`, S1-PRO-1): `https://` or `http://`; a host name of `[0-9A-Za-z._-]` or a
+  bracketed IPv6 address of hex groups; an optional port 1–65535 without a leading zero; `http` only to `localhost`,
+  a name ending in `.ts.net` with a label before it, a loopback, private or `100.64.0.0/10` IPv4 dotted quad,
+  `::1` or `fc00::/7` (any spelling). The hub further refuses forms a normalized machine URL never has: an
+  uppercase host and an IPv6 address with an embedded or mapped IPv4 address (`::ffff:10.0.0.1`).
 
 ## Hub
 

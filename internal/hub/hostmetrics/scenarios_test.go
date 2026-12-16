@@ -88,6 +88,8 @@ func (s scenario) enroll(code, name string) (id, token string) {
 func (s scenario) fake(name string) *hostmetricstest.FakeAgent {
 	s.t.Helper()
 	id, token := s.provision(name)
+	// The fake agents send 5-second samples; the hub drops closer ones by the server's interval (S3-ING-8).
+	wantHTTP(s.t, s.f.Dev.Do(http.MethodPatch, s.base+"/servers/"+id, map[string]int{"sample_interval_s": 5}), 200)
 	a := hostmetricstest.Wrap(s.t, s.h.WireAgent(s.t, token), s.h.Clock(), name, id)
 	if err := a.Connect(s.t.Context()); err != nil {
 		s.t.Fatal(err)

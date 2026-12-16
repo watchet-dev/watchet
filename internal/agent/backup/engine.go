@@ -33,6 +33,8 @@ type Options struct {
 	ServerID                                                           func() string
 	Clock                                                              clock.Clock
 	Docker                                                             Execer
+	// CAFile is the agent's additional trust root (WATCHET_AGENT_CA_FILE), given to restic as RESTIC_CACERT.
+	CAFile string
 }
 
 type Engine struct {
@@ -248,9 +250,13 @@ func (e *Engine) baseEnvironment() []string {
 func (e *Engine) environment() []string {
 	e.repoMu.RLock()
 	defer e.repoMu.RUnlock()
-	return append(e.baseEnvironment(), "RESTIC_REPOSITORY=rest:"+e.repoURL, "RESTIC_REST_USERNAME="+e.server,
+	variables := append(e.baseEnvironment(), "RESTIC_REPOSITORY=rest:"+e.repoURL, "RESTIC_REST_USERNAME="+e.server,
 		"RESTIC_REST_PASSWORD="+e.options.AgentToken, "RESTIC_PASSWORD_FILE="+e.repositoryPasswordFile(),
 		"RESTIC_CACHE_DIR="+filepath.Join(e.options.Cache, "restic"))
+	if e.options.CAFile != "" {
+		variables = append(variables, "RESTIC_CACERT="+e.options.CAFile)
+	}
+	return variables
 }
 
 // SetupRepositoryCommand prepares the same isolated restic invocation used by the module.

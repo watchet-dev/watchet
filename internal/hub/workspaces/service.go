@@ -16,7 +16,7 @@ type (
 
 // MemberEvent identifies a transactional membership or ownership change. Kinds: self_add, remove, role_change,
 // invite_accept, create, owner_transfer, admin_owner_transfer, ownership_invite, ownership_accept, owner_disabled.
-// Email names the invitee of an ownership invite.
+// Email names the invitee of an ownership invite. ActorID is a user ID or ActorCLI.
 type MemberEvent struct {
 	Kind, WorkspaceID, UserID, ActorID, Role, PreviousRole, Email string
 	Permissions, PreviousPermissions                              []string
@@ -101,6 +101,26 @@ func (s *Service) RunStatusChange(ctx context.Context, tx *db.Tx, w Workspace, f
 func (s *Service) RunMemberChange(ctx context.Context, tx *db.Tx, event MemberEvent) error {
 	for _, fn := range s.members {
 		if err := fn(hookContext(ctx, tx), tx, event); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ActorCLI is the ActorID of a change made with the watchet command line.
+const ActorCLI = "cli"
+
+// RunOwnerDisabled raises owner_disabled in each workspace the user owns: disabling an owner is a mandatory notice
+// there (S6-ADM-5, D-10).
+func (s *Service) RunOwnerDisabled(ctx context.Context, tx *db.Tx, userID, actorID string) error {
+	owned, err := OwnedWorkspaces(ctx, tx, userID)
+	if err != nil {
+		return err
+	}
+	for _, ws := range owned {
+		if err := s.RunMemberChange(ctx, tx, MemberEvent{
+			Kind: "owner_disabled", WorkspaceID: ws, UserID: userID, ActorID: actorID, Role: RoleOwner,
+		}); err != nil {
 			return err
 		}
 	}

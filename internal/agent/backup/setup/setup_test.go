@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -249,6 +250,46 @@ func TestS5_PWD_3_S5_PWD_4_SuppliedPasswordCorrectsLocalMismatch(t *testing.T) {
 	}
 }
 
+// The CA file of agent.env reaches the hub for the identity and restic for the repository.
+func TestS5_SET_1_S5_PWD_3_SetupUsesTheAgentCAFile(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		const id = "01J00000000000000000000000"
+		_, _ = fmt.Fprintf(w, `{"server_id":%q,"repo_url":%q}`, id, "https://"+r.Host+"/api/watchet/restic/"+id+"/")
+	}))
+	defer server.Close()
+	etc := t.TempDir()
+	const ca = "/etc/watchet-agent/ca.pem"
+	config := "WATCHET_HUB_URL=" + server.URL + "\nWATCHET_AGENT_TOKEN=wta_" + strings.Repeat("x", 43) + "\nWATCHET_AGENT_CA_FILE=" + ca + "\n"
+	if err := os.WriteFile(filepath.Join(etc, "agent.env"), []byte(config), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var clientCA string
+	var commands [][]string
+	o := Options{
+		Options: backup.Options{Restic: "/fixture/restic", Etc: etc}, Etc: etc, TestMode: true,
+		HTTPClient: func(caFile string) (*http.Client, error) {
+			clientCA = caFile
+			return server.Client(), nil
+		},
+		RunLocal: func(_ context.Context, command backup.LocalCommand) (int, error) {
+			commands = append(commands, command.Env)
+			return 0, nil
+		},
+	}
+	id, err := o.hubIdentity(t.Context())
+	if err != nil || clientCA != ca {
+		t.Fatalf("identity: %v, CA %q", err, clientCA)
+	}
+	if err := o.initRepository(t.Context(), id, ""); err != nil || len(commands) == 0 {
+		t.Fatalf("init: %v, %d commands", err, len(commands))
+	}
+	for _, variables := range commands {
+		if !slices.Contains(variables, "RESTIC_CACERT="+ca) {
+			t.Fatal("restic does not trust the agent's CA file")
+		}
+	}
+}
+
 func TestS5_SET_8_SQLiteGroupPermissions(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.Chmod(dir, 0o700); err != nil {
@@ -266,8 +307,8 @@ func TestS5_SET_8_SQLiteGroupPermissions(t *testing.T) {
 	}
 	var out bytes.Buffer
 	options := Options{TestMode: true, Out: &out}
-	_, err = options.sqliteAccess(t.Context(), db, bufio.NewReader(strings.NewReader("")), flags{yes: true})
-	if info.Sys().(*syscall.Stat_t).Gid == 0 {
+	_, err = options.sqliteAccess(t.Context(), sqliteItem(t, db), bufio.NewReader(strings.NewReader("")), flags{yes: true})
+	if gid := info.Sys().(*syscall.Stat_t).Gid; gid == 0 {
 		if err == nil || !strings.Contains(err.Error(), "group root") {
 			t.Fatalf("root group was accepted: %v", err)
 		}
@@ -708,5 +749,334 @@ func TestS8_BAK_1_NonReleaseAgentOnlyAdvises(t *testing.T) {
 		if got != "restic is not installed at /r. Rerun the agent installer with --backup." {
 			t.Errorf("agent %s: %q", version, got)
 		}
+	}
+}
+
+// runPrinted runs every printed command line with fake sudo, psql, docker and watchet-agent, which record their
+// arguments one per line, and returns that record. Command substitution would create the file "injected".
+func runPrinted(t *testing.T, text string) []string {
+	t.Helper()
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "bin")
+	record := filepath.Join(dir, "args")
+	scripts := map[string]string{"sudo": "#!/bin/sh\nif [ \"$1\" = -u ]; then shift 2; fi\nexec \"$@\"\n"}
+	for _, name := range []string{"psql", "docker", "mysql", "watchet-agent"} {
+		scripts[name] = "#!/bin/sh\nprintf '%s\\n' \"$(basename \"$0\")\" \"$@\" >> \"$ARGS\"\n"
+	}
+	if err := os.Mkdir(bin, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, script := range scripts {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for line := range strings.Lines(text) {
+		if !strings.HasPrefix(line, "sudo ") {
+			continue
+		}
+		command := exec.Command("sh", "-c", line)
+		command.Dir = dir
+		command.Env = []string{"PATH=" + bin + ":" + os.Getenv("PATH"), "ARGS=" + record}
+		if output, err := command.CombinedOutput(); err != nil {
+			t.Fatalf("printed command %q failed: %v %s", line, err, output)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "injected")); !os.IsNotExist(err) {
+		t.Fatalf("a printed command ran a substitution from a discovered value:\n%s", text)
+	}
+	value, err := os.ReadFile(record)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Split(strings.TrimSuffix(string(value), "\n"), "\n")
+}
+
+func argAfter(args []string, flag string) string {
+	if i := slices.Index(args, flag); i >= 0 && i+1 < len(args) {
+		return args[i+1]
+	}
+	return ""
+}
+
+// laravelProject writes a Laravel project with the given dotenv text and a database directory holding files.
+func laravelProject(t *testing.T, name, env string, files ...string) string {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), name)
+	if err := os.MkdirAll(filepath.Join(dir, "database"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte(env), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range files {
+		if err := os.WriteFile(filepath.Join(dir, "database", file), []byte("fixture"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+func TestS5_SET_4_S5_SET_10_ManualCommandsQuoteDiscoveredValues(t *testing.T) {
+	plan := grantPlan{SQL: postgresGrant([]string{"app"}, false, false, false, "<password>"), Password: "<password>", Manual: true, Issue: errAdmin.Error()}
+	t.Run("laravel", func(t *testing.T) {
+		etc := t.TempDir()
+		database := `shop$(touch injected)'x`
+		project := laravelProject(t, "app", "DB_CONNECTION=pgsql\nDB_HOST=127.0.0.1\nDB_PORT=5433\nDB_DATABASE=\""+database+"\"\n")
+		var out bytes.Buffer
+		o := Options{Options: backup.Options{Etc: etc}, Etc: etc, TestMode: true, Out: &out}
+		found := slices.DeleteFunc(o.discover(t.Context(), flags{laravel: directories{project}}, nil), func(item candidate) bool { return item.source.Port != 5433 })
+		if len(found) != 1 || found[0].source.Database != database || !found[0].server.Manual {
+			t.Fatalf("discovered %+v", found)
+		}
+		o.printManual(found[0].server, []backup.Source{found[0].source}, plan, false)
+		args := runPrinted(t, out.String())
+		if argAfter(args, "-h") != "127.0.0.1" || argAfter(args, "-p") != "5433" || argAfter(args, "--database") != database {
+			t.Fatalf("printed commands passed %q:\n%s", args, out.String())
+		}
+	})
+	t.Run("container", func(t *testing.T) {
+		etc := t.TempDir()
+		user, database := `post'gres $(touch injected)`, `it's`
+		var out bytes.Buffer
+		o := Options{Options: backup.Options{Etc: etc}, Etc: etc, TestMode: true, Out: &out}
+		server := databaseServer{Kind: "postgres", Container: "db", Env: map[string]string{"POSTGRES_USER": user}, Manual: true}
+		o.printManual(server, []backup.Source{{Type: "postgres", Database: database, Docker: "db"}}, plan, false)
+		args := runPrinted(t, out.String())
+		if argAfter(args, "-U") != user || argAfter(args, "--database") != database {
+			t.Fatalf("printed commands passed %q:\n%s", args, out.String())
+		}
+	})
+}
+
+type controlDocker struct{ deniedDocker }
+
+func (controlDocker) RunningContainers(context.Context) ([]docker.Container, error) {
+	return []docker.Container{{Name: "pg", Image: "postgres:16"}, {Name: "shop-db", Image: "mysql:8.4"}}, nil
+}
+
+func (controlDocker) InspectConfig(_ context.Context, name string) (docker.ContainerConfig, error) {
+	if name == "pg" {
+		return docker.ContainerConfig{Env: []string{"POSTGRES_USER=post\x1b]0;x\x07gres"}}, nil
+	}
+	return docker.ContainerConfig{Env: []string{"MYSQL_DATABASE=sh\x1b[2Jop"}}, nil
+}
+
+func TestS5_SET_2_SkipsNamesWithControlCharacters(t *testing.T) {
+	etc := t.TempDir()
+	dirs := directories{
+		laravelProject(t, "mysql", "DB_CONNECTION=mysql\nDB_HOST=127.0.0.1\nDB_DATABASE=\"app\x1b[2J\"\n"),
+		laravelProject(t, "sqlite", "DB_CONNECTION=sqlite\nDB_DATABASE=\"database/a\x1b[2J.sqlite\"\n", "a\x1b[2J.sqlite"),
+	}
+	var out bytes.Buffer
+	o := Options{Options: backup.Options{Etc: etc}, Etc: etc, TestMode: true, Out: &out, Docker: controlDocker{}}
+	for _, item := range o.discover(t.Context(), flags{laravel: dirs}, nil) {
+		if item.server.Container != "" || strings.ContainsRune(item.source.Database+item.source.Path, '\x1b') {
+			t.Errorf("candidate kept: %+v", item.source)
+		}
+	}
+	text := out.String()
+	if strings.ContainsRune(text, '\x1b') || strings.Count(text, "non-printable characters") != 4 {
+		t.Fatalf("notes for the skipped candidates:\n%q", text)
+	}
+}
+
+func TestS5_SET_8_SQLiteFromEnvStaysInsideItsProject(t *testing.T) {
+	outside := filepath.Join(t.TempDir(), "secret.sqlite")
+	if err := os.WriteFile(outside, []byte("fixture"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := laravelProject(t, "link", "DB_CONNECTION=sqlite\nDB_DATABASE=database/link.sqlite\n")
+	if err := os.Symlink(outside, filepath.Join(link, "database", "link.sqlite")); err != nil {
+		t.Fatal(err)
+	}
+	dirs := directories{
+		laravelProject(t, "absolute", "DB_CONNECTION=sqlite\nDB_DATABASE="+outside+"\n"),
+		link,
+		laravelProject(t, "inside", "DB_CONNECTION=sqlite\n", "database.sqlite"),
+	}
+	var out bytes.Buffer
+	var paths []string
+	for _, item := range (Options{TestMode: true, Out: &out}).discover(t.Context(), flags{laravel: dirs}, nil) {
+		if item.source.Type == "sqlite" {
+			paths = append(paths, item.source.Path)
+		}
+	}
+	if len(paths) != 1 || paths[0] != filepath.Join(dirs[2], "database", "database.sqlite") {
+		t.Fatalf("SQLite candidates %q, notes:\n%s", paths, out.String())
+	}
+	if strings.Count(out.String(), "outside the project") != 2 {
+		t.Fatalf("notes for the skipped SQLite files:\n%s", out.String())
+	}
+}
+
+func TestS5_SET_8_SQLiteGroupJoinsLast(t *testing.T) {
+	dir := t.TempDir()
+	db := filepath.Join(dir, "app.sqlite")
+	if err := os.WriteFile(db, []byte("fixture"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(t.TempDir(), "elsewhere"), db+"-wal"); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Sys().(*syscall.Stat_t).Gid == 0 {
+		t.Skip("temporary files belong to group root")
+	}
+	var out bytes.Buffer
+	if _, err := (Options{TestMode: true, Out: &out}).sqliteAccess(t.Context(), sqliteItem(t, db), bufio.NewReader(strings.NewReader("")), flags{yes: true}); err == nil {
+		t.Fatal("a failed grant was accepted")
+	}
+	if strings.Contains(out.String(), "usermod") {
+		t.Fatalf("group membership added before the grants succeeded:\n%s", out.String())
+	}
+	assertMode(t, db, 0o600)
+}
+
+func TestS5_SET_8_GroupAllowlist(t *testing.T) {
+	for _, tt := range []struct {
+		name         string
+		gid          uint32
+		ownerPrimary bool
+		confirm      bool
+		refused      string
+	}{
+		{"root", 0, true, false, "group root"},
+		{"shadow", 42, true, false, "privileged group"},
+		{"docker", 985, false, false, "privileged group"},
+		{"deploy", 1001, true, false, ""},
+		{"www-data", 33, false, false, ""},
+		{"nginx", 101, false, false, ""},
+		{"apache", 48, false, false, ""},
+		{"http", 33, false, false, ""},
+		{"ssl-cert", 110, false, true, ""},
+		{"deploy", 1001, false, true, ""},
+	} {
+		confirm, err := sqliteGroupCheck(tt.gid, tt.name, tt.ownerPrimary)
+		if tt.refused != "" && (err == nil || !strings.Contains(err.Error(), tt.refused)) || tt.refused == "" && (err != nil || confirm != tt.confirm) {
+			t.Errorf("%s (owner's primary %v): confirm %v, %v", tt.name, tt.ownerPrimary, confirm, err)
+		}
+	}
+}
+
+func TestS5_SET_8_OtherGroupNeedsTypedName(t *testing.T) {
+	for _, tt := range []struct {
+		answer   string
+		confirm  bool
+		yes      bool
+		accepted bool
+		note     string
+	}{
+		{"ssl-cert\n", true, false, true, "Type the group name ssl-cert"},
+		{"y\n", true, false, false, "Type the group name ssl-cert"},
+		{"SSL-CERT\n", true, false, false, "Type the group name ssl-cert"},
+		{"", true, true, false, ""},
+		{"y\n", false, false, true, "[y/N]"},
+		{"", false, true, true, ""},
+	} {
+		var out bytes.Buffer
+		err := Options{Out: &out}.confirmSQLite(bufio.NewReader(strings.NewReader(tt.answer)), "ssl-cert", tt.confirm, tt.yes)
+		if (err == nil) != tt.accepted || !strings.Contains(out.String(), tt.note) {
+			t.Errorf("answer %q confirm %v yes %v: %v\n%s", tt.answer, tt.confirm, tt.yes, err, out.String())
+		}
+		if tt.confirm && tt.yes && (err == nil || !strings.Contains(err.Error(), "without --yes")) {
+			t.Errorf("--yes refusal does not say to rerun without it: %v", err)
+		}
+	}
+}
+
+// sqliteItem is a SQLite candidate for a database file, its directory taken as the project.
+func sqliteItem(t *testing.T, path string) candidate {
+	t.Helper()
+	project, relative, issue := resolveSQLite(filepath.Dir(path), path)
+	if issue != "" {
+		t.Fatal(issue)
+	}
+	return candidate{source: backup.Source{Type: "sqlite", Path: path}, project: project, relative: relative}
+}
+
+// sqliteCandidates discovers the SQLite candidates of the given projects with their indices.
+func sqliteCandidates(t *testing.T, o Options, projects ...string) ([]candidate, []int) {
+	t.Helper()
+	candidates := o.discover(t.Context(), flags{laravel: directories(projects)}, nil)
+	var indices []int
+	for i, item := range candidates {
+		if item.source.Type == "sqlite" {
+			indices = append(indices, i)
+		}
+	}
+	if len(indices) != len(projects) {
+		t.Fatalf("SQLite candidates %d of %d", len(indices), len(projects))
+	}
+	return candidates, indices
+}
+
+func secretFile(t *testing.T, path string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func assertMode(t *testing.T, path string, mode os.FileMode) {
+	t.Helper()
+	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != mode {
+		t.Errorf("mode of %s: %v %v, want %v", path, info, err, mode)
+	}
+}
+
+func TestS5_SET_8_SQLiteSwappedForASymlinkAfterDiscoveryIsRefused(t *testing.T) {
+	outside := t.TempDir()
+	secret := filepath.Join(outside, "private", "key")
+	secretFile(t, secret)
+	project := laravelProject(t, "swap", "DB_CONNECTION=sqlite\nDB_DATABASE=x/private/key\n")
+	secretFile(t, filepath.Join(project, "x", "private", "key"))
+	var out bytes.Buffer
+	o := Options{TestMode: true, Out: &out}
+	candidates, indices := sqliteCandidates(t, o, project)
+	// The project owner replaces a directory below the project while setup waits at its prompts.
+	if err := os.RemoveAll(filepath.Join(project, "x")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(project, "x")); err != nil {
+		t.Fatal(err)
+	}
+	completed, _, status := o.configure(t.Context(), bufio.NewReader(strings.NewReader("")), candidates, indices, flags{yes: true}, "")
+	if len(completed) != 0 || status == 0 || strings.Contains(out.String(), "usermod") {
+		t.Fatalf("swapped SQLite path accepted: %+v status %d\n%s", completed, status, out.String())
+	}
+	assertMode(t, secret, 0o600)
+	assertMode(t, filepath.Dir(secret), 0o700)
+}
+
+func TestS5_SET_8_SQLiteHardLinkIsRefused(t *testing.T) {
+	outside := t.TempDir()
+	database := laravelProject(t, "database", "DB_CONNECTION=sqlite\n")
+	wal := laravelProject(t, "wal", "DB_CONNECTION=sqlite\n", "database.sqlite")
+	links := map[string]string{
+		filepath.Join(outside, "db"):  filepath.Join(database, "database", "database.sqlite"),
+		filepath.Join(outside, "wal"): filepath.Join(wal, "database", "database.sqlite-wal"),
+	}
+	for secret, link := range links {
+		secretFile(t, secret)
+		if err := os.Link(secret, link); err != nil {
+			t.Skip("hard links are unavailable:", err)
+		}
+	}
+	var out bytes.Buffer
+	o := Options{TestMode: true, Out: &out}
+	candidates, indices := sqliteCandidates(t, o, database, wal)
+	completed, _, status := o.configure(t.Context(), bufio.NewReader(strings.NewReader("")), candidates, indices, flags{yes: true}, "")
+	if len(completed) != 0 || status == 0 || strings.Contains(out.String(), "usermod") {
+		t.Fatalf("hard-linked SQLite files accepted: %+v status %d\n%s", completed, status, out.String())
+	}
+	for secret := range links {
+		assertMode(t, secret, 0o600)
 	}
 }

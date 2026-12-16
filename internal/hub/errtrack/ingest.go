@@ -1,6 +1,7 @@
 package errtrack
 
 import (
+	"bytes"
 	"compress/gzip"
 	"compress/zlib"
 	"context"
@@ -87,6 +88,12 @@ type authenticatedProject struct {
 
 type ingestContextKey struct{}
 
+// ingestRequest is what the authenticator hands to the handler: the project and its held admission.
+type ingestRequest struct {
+	authenticatedProject
+	admission *admission
+}
+
 // New creates an error-tracking service with independent rate limits for each project.
 func New(d *db.DB, c clock.Clock, keys *secrets.Keyring) *Service {
 	rule := ratelimit.Rule{Name: "errors_global", Events: 600, Burst: 600, Per: time.Minute}
@@ -158,17 +165,17 @@ func (s *Service) authenticate(r *http.Request) (access.Principal, func(), error
 			return s.deny(scope, &httpx.Error{Status: 403, Code: "forbidden", Message: "origin denied"})
 		}
 	}
-	release, ok := s.acquire(r.Context(), scope)
+	admitted, ok := s.acquire(r.Context(), scope)
 	if !ok {
 		return s.deny(scope, limitedIngest(slotRetry))
 	}
 	if ok, retry := s.takeToken(p); !ok {
-		release()
+		admitted.release()
 		return s.deny(scope, limitedIngest(retry))
 	}
 	// The router's auth callback runs synchronously and carries this context into the handler.
-	*r = *r.WithContext(context.WithValue(r.Context(), ingestContextKey{}, authenticatedProject{p, received}))
-	return access.Principal{Machine: "sentry"}, release, nil
+	*r = *r.WithContext(context.WithValue(r.Context(), ingestContextKey{}, ingestRequest{authenticatedProject{p, received}, admitted}))
+	return access.Principal{Machine: "sentry"}, admitted.release, nil
 }
 
 func (s *Service) deny(scope projectScope, response *httpx.Error) (access.Principal, func(), error) {
@@ -234,7 +241,17 @@ func CanonicalOrigin(origin string) string {
 	return scheme + "://" + host
 }
 
-func (s *Service) acquire(ctx context.Context, scope projectScope) (func(), bool) {
+// admission is one ingest request's hold on its project's slot and, once its body is read, a hub-wide slot.
+// The authenticator and then the handler use it on the request's goroutine, one after the other.
+type admission struct {
+	s      *Service
+	scope  projectScope
+	slot   *projectSlot
+	global bool
+}
+
+// acquire takes the project's slot. The hub-wide slot is taken by admit after the body has arrived.
+func (s *Service) acquire(ctx context.Context, scope projectScope) (*admission, bool) {
 	s.mu.Lock()
 	slot := s.slots[scope]
 	if slot == nil {
@@ -251,20 +268,25 @@ func (s *Service) acquire(ctx context.Context, scope projectScope) (func(), bool
 		s.freeSlotRef(scope, slot)
 		return nil, false
 	}
-	releaseProject := func() {
-		<-slot.busy
-		s.freeSlotRef(scope, slot)
+	return &admission{s: s, scope: scope, slot: slot}, true
+}
+
+func (a *admission) admit(ctx context.Context) bool {
+	if !a.s.waitSlot(ctx, a.s.globalSlots) {
+		return false
 	}
-	if !s.waitSlot(ctx, s.globalSlots) {
-		releaseProject()
-		return nil, false
+	a.global = true
+	a.s.inFlight.Add(1)
+	return true
+}
+
+func (a *admission) release() {
+	if a.global {
+		a.s.inFlight.Add(-1)
+		<-a.s.globalSlots
 	}
-	s.inFlight.Add(1)
-	return func() {
-		s.inFlight.Add(-1)
-		<-s.globalSlots
-		releaseProject()
-	}, true
+	<-a.slot.busy
+	a.s.freeSlotRef(a.scope, a.slot)
 }
 
 func (s *Service) freeSlotRef(scope projectScope, slot *projectSlot) {
@@ -329,10 +351,11 @@ func (s *Service) takeToken(p projectRow) (bool, time.Duration) {
 }
 
 func (s *Service) ingest(w http.ResponseWriter, r *http.Request, endpoint string) error {
-	auth, ok := r.Context().Value(ingestContextKey{}).(authenticatedProject)
+	req, ok := r.Context().Value(ingestContextKey{}).(ingestRequest)
 	if !ok {
 		return ingestInternal()
 	}
+	auth := req.authenticatedProject
 	if endpoint == "security" {
 		return writeIngestID(w, newEventID())
 	}
@@ -340,13 +363,24 @@ func (s *Service) ingest(w http.ResponseWriter, r *http.Request, endpoint string
 	if err != nil && !errors.Is(err, http.ErrNotSupported) {
 		return ingestInternal()
 	}
-	decoded, err := decoder(r)
+	decode, err := decoder(r.Header)
 	if err != nil {
 		return s.transportError(auth.project.scope(), err)
 	}
-	if decoded != r.Body {
-		defer decoded.Close()
+	// The whole compressed body arrives under the project's slot alone, so a slow sender holds no hub-wide slot.
+	compressed, err := io.ReadAll(r.Body)
+	if err != nil {
+		return s.transportError(auth.project.scope(), err)
 	}
+	if !req.admission.admit(r.Context()) {
+		_, _, err := s.deny(auth.project.scope(), limitedIngest(slotRetry))
+		return err
+	}
+	decoded, err := decode(bytes.NewReader(compressed))
+	if err != nil {
+		return s.transportError(auth.project.scope(), err)
+	}
+	defer decoded.Close()
 	bounded := http.MaxBytesReader(w, decoded, decodedLimit)
 	clientIP := httpx.ClientIP(r.Context())
 	var events []preparedEvent
@@ -380,10 +414,6 @@ func (s *Service) ingest(w http.ResponseWriter, r *http.Request, endpoint string
 	if err != nil {
 		return s.transportError(auth.project.scope(), err)
 	}
-	// The compressed body cap covers any bytes left after a decoder's end marker.
-	if _, err := io.Copy(io.Discard, r.Body); err != nil {
-		return s.transportError(auth.project.scope(), err)
-	}
 	if prepareErr != nil {
 		return ingestInternal()
 	}
@@ -399,14 +429,14 @@ func (s *Service) ingest(w http.ResponseWriter, r *http.Request, endpoint string
 	return writeIngestID(w, result.id)
 }
 
-func decoder(r *http.Request) (io.ReadCloser, error) {
-	switch strings.ToLower(strings.Join(r.Header.Values("Content-Encoding"), ",")) {
+func decoder(header http.Header) (func(io.Reader) (io.ReadCloser, error), error) {
+	switch strings.ToLower(strings.Join(header.Values("Content-Encoding"), ",")) {
 	case "", "identity":
-		return r.Body, nil
+		return func(body io.Reader) (io.ReadCloser, error) { return io.NopCloser(body), nil }, nil
 	case "gzip":
-		return gzip.NewReader(r.Body)
+		return func(body io.Reader) (io.ReadCloser, error) { return gzip.NewReader(body) }, nil
 	case "deflate":
-		return zlib.NewReader(r.Body)
+		return func(body io.Reader) (io.ReadCloser, error) { return zlib.NewReader(body) }, nil
 	default:
 		return nil, errEncoding
 	}

@@ -33,6 +33,7 @@ func TestS2_VAL_1_S2_VAL_2_S2_VAL_5_SiteDefaults(t *testing.T) {
 		{`{"url":"https://example.test","tls_skip_verify":true}`, "https://example.test", "example.test", "", false, false},
 		{`{"url":"http://192.168.1.10/"}`, "", "", "not_allowed", false, false},
 		{`{"url":"http://192.168.1.10/"}`, "http://192.168.1.10/", "192.168.1.10", "", false, true},
+		{`{"url":"http://[64:ff9b::a00:5]/"}`, "", "", "not_allowed", false, false},
 		{`{"url":"https://user:fixture@example.test"}`, "", "", "invalid", false, false},
 		{`{"url":"http://example.test:65536"}`, "", "", "invalid", false, false},
 		{`{"url":"http://á.example.test"}`, "", "", "invalid", false, false},

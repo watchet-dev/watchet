@@ -47,7 +47,11 @@ type samplerClock struct {
 	*clock.Fake
 	first  atomic.Bool
 	rearms atomic.Uint64
+	// step shifts the wall clock the sampler reads without moving its timers, like an NTP step.
+	step atomic.Int64
 }
+
+func (c *samplerClock) Now() time.Time { return c.Fake.Now().Add(time.Duration(c.step.Load())) }
 
 type watchedTimer struct {
 	clock.Timer
@@ -141,12 +145,17 @@ const cfgJSON = `{"sample_interval_s":5,"send_interval_s":10,"disk_interval_s":1
 
 func startAgentModule(t *testing.T, seq uint64, raw string) (module.Module, *samplerClock, *senderFake, chan reading) {
 	t.Helper()
+	return startAgentModuleLog(t, seq, raw, slog.Default())
+}
+
+func startAgentModuleLog(t *testing.T, seq uint64, raw string, log *slog.Logger) (module.Module, *samplerClock, *senderFake, chan reading) {
+	t.Helper()
 	c := &samplerClock{Fake: clock.NewFake(time.Unix(121, 0))}
 	ticks := make(chan reading, 10)
 	f := &senderFake{calls: make(chan requestCall, 10)}
 	f.seq.Store(seq)
 	m := NewModule(Options{
-		Clock: c, Buffer: time.Hour, Cores: 8, Source: agentSource{ticks}, Docker: &dockerSource{},
+		Clock: c, Log: log, Buffer: time.Hour, Cores: 8, Source: agentSource{ticks}, Docker: &dockerSource{},
 		Load: func() ([]byte, error) { return []byte(raw), nil },
 	})
 	ctx, cancel := context.WithCancel(t.Context())
@@ -164,10 +173,11 @@ func startAgentModule(t *testing.T, seq uint64, raw string) (module.Module, *sam
 	return m, c, f, ticks
 }
 
+// tick moves the clock to the wall-clock second ts and expects the sample of that second.
 func tick(t *testing.T, c *samplerClock, ticks <-chan reading, ts int64, disk bool) reading {
 	t.Helper()
 	before := c.rearms.Load()
-	c.Set(time.Unix(ts, 0))
+	c.Set(time.Unix(ts, 0).Add(-time.Duration(c.step.Load())))
 	got := receive(t, ticks)
 	if got.ts != ts || got.disk != disk {
 		t.Fatalf("tick %d disk %t: %+v", ts, disk, got)

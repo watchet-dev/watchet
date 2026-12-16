@@ -211,6 +211,7 @@ type identity struct {
 	RepoURL  string `json:"repo_url"`
 	token    string
 	origin   string
+	caFile   string
 }
 
 func executable(path string) bool {
@@ -254,13 +255,13 @@ func (o Options) hubIdentity(ctx context.Context) (identity, error) {
 		!backup.ValidRepositoryURL(origin.String(), result.ServerID, result.RepoURL) {
 		return identity{}, errors.New("hub did not return this agent's backup repository")
 	}
-	result.token, result.origin = token, origin.String()
+	result.token, result.origin, result.caFile = token, origin.String(), env["WATCHET_AGENT_CA_FILE"]
 	return result, nil
 }
 
 func (o Options) initRepository(ctx context.Context, id identity, supplied string) error {
 	options := o.Options
-	options.Etc, options.AgentToken = o.Etc, id.token
+	options.Etc, options.AgentToken, options.CAFile = o.Etc, id.token, id.caFile
 	err := initializeRepository(ctx, func(ctx context.Context, args ...string) (int, error) {
 		command := backup.SetupRepositoryCommand(options, id.ServerID, id.RepoURL, args...)
 		return o.run(ctx, command)

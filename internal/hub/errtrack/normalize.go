@@ -466,8 +466,12 @@ func eachObjectEntry(raw json.RawMessage, visit func(string, json.RawMessage) bo
 	}
 }
 
+// boundedObject keeps the entries of a JSON object while its encoding fits maxSize. The encoded size is
+// tracked per entry, so a payload of many repeated keys costs work linear in its length.
 func boundedObject(raw json.RawMessage, maxSize, stringSize int) (map[string]any, map[string]bool) {
 	values := make(map[string]any)
+	entrySizes := make(map[string]int)
+	size := len("{}")
 	var sensitiveKeys map[string]bool
 	eachObjectEntry(raw, func(k string, raw json.RawMessage) bool {
 		dec := json.NewDecoder(bytes.NewReader(raw))
@@ -478,17 +482,22 @@ func boundedObject(raw json.RawMessage, maxSize, stringSize int) (map[string]any
 		}
 		sensitive := len(k) > shortString && sensitiveKey.MatchString(k)
 		key := cutBytes(k, shortString)
-		old, exists := values[key]
-		values[key] = mapStrings(value, func(s string) string { return cutBytes(s, stringSize) }, false)
-		data, err := json.Marshal(values)
-		if err != nil || len(data) > maxSize {
-			if exists {
-				values[key] = old
-			} else {
-				delete(values, key)
-			}
+		value = mapStrings(value, func(s string) string { return cutBytes(s, stringSize) }, false)
+		entry, err := json.Marshal(map[string]any{key: value})
+		if err != nil {
 			return false
 		}
+		entrySize := len(entry) - len("{}")
+		next := size + entrySize
+		if old, exists := entrySizes[key]; exists {
+			next -= old
+		} else if len(values) > 0 {
+			next += len(",")
+		}
+		if next > maxSize {
+			return false
+		}
+		size, values[key], entrySizes[key] = next, value, entrySize
 		if sensitive {
 			if sensitiveKeys == nil {
 				sensitiveKeys = make(map[string]bool)

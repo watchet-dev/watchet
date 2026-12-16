@@ -41,9 +41,12 @@ func (e *Engine) OwnerChanged(ctx context.Context, tx *db.Tx, ev workspaces.Memb
 		u, err := users.ByID(ctx, tx, id)
 		return u.Name, err
 	}
-	actor, err := name(ev.ActorID)
-	if err != nil {
-		return err
+	actor := ""
+	if ev.ActorID != workspaces.ActorCLI {
+		var err error
+		if actor, err = name(ev.ActorID); err != nil {
+			return err
+		}
 	}
 	var reason string
 	switch ev.Kind {
@@ -67,6 +70,9 @@ func (e *Engine) OwnerChanged(ctx context.Context, tx *db.Tx, ev workspaces.Memb
 			return err
 		}
 		reason = fmt.Sprintf("Hub admin %s disabled the account of the owner %s", actor, target)
+		if ev.ActorID == workspaces.ActorCLI {
+			reason = fmt.Sprintf("The account of the owner %s was disabled from the command line", target)
+		}
 	default:
 		return nil
 	}

@@ -71,21 +71,21 @@ func TestS3_THR_1_S3_THR_3_S3_THR_5_S3_THR_6_S3_THR_7_S3_ING_5_ThresholdIntegrat
 	if got := reason("disk"); got != "/ at 92.0% (threshold 90%)" {
 		t.Fatal(got)
 	}
-	observe(now+1, sample{disks: []observedDisk{}, partial: true})
+	observe(now+10, sample{disks: []observedDisk{}, partial: true})
 	if got := reason("disk"); got != "/ at 92.0% (threshold 90%)" {
 		t.Fatal(got)
 	}
-	observe(now-1, sample{disks: []observedDisk{}})
+	observe(now-10, sample{disks: []observedDisk{}})
 	if got := reason("disk"); got != "/ at 92.0% (threshold 90%)" {
 		t.Fatal(got)
 	}
-	observe(now+2, sample{disks: []observedDisk{}})
+	observe(now+20, sample{disks: []observedDisk{}})
 	if got := reason("disk"); got != "mount gone" {
 		t.Fatal(got)
 	}
 	for i := range int64(31) {
 		c.Advance(10 * time.Second)
-		observe(now+10+i*10, sample{metricRow: metricRow{cpu: ptr(93.1), load1: ptr(8.2)}})
+		observe(now+30+i*10, sample{metricRow: metricRow{cpu: ptr(93.1), load1: ptr(8.2)}})
 	}
 	if got := reason("cpu"); got != "CPU 93.1% for 5 min (threshold 90%)" {
 		t.Fatal(got)
@@ -94,8 +94,8 @@ func TestS3_THR_1_S3_THR_3_S3_THR_5_S3_THR_6_S3_THR_7_S3_ING_5_ThresholdIntegrat
 		t.Fatal(got)
 	}
 	s.latest = map[string]latestObservation{}
-	observe(now+312, sample{metricRow: metricRow{cpu: ptr(10.0)}})
-	observe(now+313, sample{metricRow: metricRow{cpu: ptr(10.0)}})
+	observe(now+340, sample{metricRow: metricRow{cpu: ptr(10.0)}})
+	observe(now+350, sample{metricRow: metricRow{cpu: ptr(10.0)}})
 	if got := reason("cpu"); got != "back to normal" {
 		t.Fatal(got)
 	}
@@ -123,12 +123,12 @@ func TestS3_CTR_1_S3_CTR_2_S3_CTR_3_S3_CTR_4_S3_CTR_5_S3_CTR_6_S3_ALR_1_Containe
 		now := c.Now().Unix()
 		in := &ingestItem{session: session, peer: session.peer, receivedMS: c.Now().UnixMilli()}
 		for i := range count {
-			in.samples = append(in.samples, sample{metricRow: metricRow{ts: now - int64(count-i-1)}})
+			in.samples = append(in.samples, sample{metricRow: metricRow{ts: now - 10*int64(count-i-1)}})
 		}
 		last := &in.samples[len(in.samples)-1]
 		last.docker, last.containers = info, names
 		writeEvaluationFixture(t, d, s, in)
-		c.Advance(time.Second)
+		c.Advance(10 * time.Second)
 	}
 	status := func(want int, state, reason string) {
 		t.Helper()
@@ -188,7 +188,7 @@ func TestS3_THR_3_S3_THR_4_OverrideAndRotation(t *testing.T) {
 	}
 	observe := func(value float64) {
 		t.Helper()
-		c.Advance(time.Second)
+		c.Advance(10 * time.Second)
 		in := &ingestItem{
 			session: session, peer: session.peer, receivedMS: c.Now().UnixMilli(),
 			samples: []sample{{metricRow: metricRow{ts: c.Now().Unix(), cpu: &value}}},

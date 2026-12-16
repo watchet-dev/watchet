@@ -253,8 +253,13 @@ func TestS5_A3_AgentDisconnectsAtTwoDailySlots(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitPolicy(t, func() bool { return m.spy.count("backup_missed") > 0 && m.spy.count("backup_failed") > 0 })
-	rows := f.hub.Read(t, `SELECT status,error FROM backup_runs WHERE job_id=? AND slot_ms=?`, job, next.UnixMilli())
-	if len(rows) != 1 || rows[0]["status"] != "failed" || rows[0]["error"] != "agent offline" {
+	// The spy can see the incident before its transaction commits, so the run row is awaited too.
+	var rows []map[string]any
+	waitPolicy(t, func() bool {
+		rows = f.hub.Read(t, `SELECT status,error FROM backup_runs WHERE job_id=? AND slot_ms=?`, job, next.UnixMilli())
+		return len(rows) == 1 && rows[0]["status"] != "queued"
+	})
+	if rows[0]["status"] != "failed" || rows[0]["error"] != "agent offline" {
 		t.Fatalf("expired offline slot: %v", rows)
 	}
 }

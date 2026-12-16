@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/watchet-dev/watchet/internal/agent/backup"
 )
@@ -18,6 +20,9 @@ import (
 type candidate struct {
 	source backup.Source
 	server databaseServer
+	// project and relative hold, for a SQLite candidate, the project directory and the database path inside it
+	// as discovery resolved them; setup checks them again before it changes any permission.
+	project, relative string
 }
 
 var allowedContainer = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
@@ -43,11 +48,15 @@ func (o Options) discover(ctx context.Context, opts flags, existing []backup.Sou
 			}
 		}
 		for _, name := range names {
+			if !printable(name) {
+				fmt.Fprintf(o.Out, "%s: skipped a database whose name has non-printable characters\n", server.label())
+				continue
+			}
 			if (name != "" || !server.Manual) && (!validDatabaseName(name) || systemDatabase(name)) {
 				continue
 			}
 			source := backup.Source{Type: server.Kind, Database: name, Docker: server.Container, Socket: server.Socket, Port: server.port(), User: backupUser}
-			candidates = append(candidates, candidate{source, server})
+			candidates = append(candidates, candidate{source: source, server: server})
 		}
 	}
 	for _, project := range laravelPaths(opts.laravel, !o.TestMode) {
@@ -56,8 +65,14 @@ func (o Options) discover(ctx context.Context, opts flags, existing []backup.Sou
 			continue
 		}
 		source, issue := applicationSource(parseEnv(bytes.NewReader(value)), project, aliases)
+		var root, relative string
+		if issue == "" && (!printable(project) || !printable(source.Database) || !printable(source.Path)) {
+			issue = "skipped, the database name or path has non-printable characters"
+		} else if issue == "" && source.Type == "sqlite" {
+			root, relative, issue = resolveSQLite(project, source.Path)
+		}
 		if issue != "" {
-			fmt.Fprintf(o.Out, "%s: %s\n", project, issue)
+			fmt.Fprintf(o.Out, "%s: %s\n", shown(project), issue)
 			continue
 		}
 		if source.Type == "" || source.Type != "sqlite" && !validDatabaseName(source.Database) {
@@ -70,7 +85,7 @@ func (o Options) discover(ctx context.Context, opts flags, existing []backup.Sou
 		} else if source.Docker == "" && source.Type != "sqlite" {
 			server.Manual = true
 		}
-		candidates = append(candidates, candidate{source, server})
+		candidates = append(candidates, candidate{source: source, server: server, project: root, relative: relative})
 	}
 	known := make(map[string]bool)
 	for _, item := range candidates {
@@ -108,6 +123,10 @@ func (o Options) discoverServers(ctx context.Context) ([]databaseServer, map[str
 				if ok && slices.Contains([]string{"POSTGRES_USER", "POSTGRES_DB", "MYSQL_ROOT_PASSWORD", "MARIADB_ROOT_PASSWORD", "MYSQL_DATABASE", "MARIADB_DATABASE"}, key) {
 					server.Env[key] = value
 				}
+			}
+			if !printable(server.Env["POSTGRES_USER"]) {
+				fmt.Fprintf(o.Out, "%s: skipped, POSTGRES_USER has non-printable characters\n", container.Name)
+				continue
 			}
 			result = append(result, server)
 			aliases[container.Name] = server
@@ -180,7 +199,40 @@ func laravelPaths(explicit []string, includeSystem bool) []string {
 }
 
 func validDatabaseName(name string) bool {
-	return name != "" && len(name) <= 255 && !strings.HasPrefix(name, "-") && !strings.ContainsAny(name, "\x00\r\n\t")
+	return name != "" && len(name) <= 255 && !strings.HasPrefix(name, "-") && printable(name)
+}
+
+// printable reports whether text can reach the operator's terminal and a printed command as it is:
+// valid UTF-8 without control characters such as ESC, which would drive the terminal.
+func printable(text string) bool {
+	return utf8.ValidString(text) && !strings.ContainsFunc(text, func(r rune) bool { return !unicode.IsPrint(r) })
+}
+
+// shown quotes text for a note when it is not printable as it is.
+func shown(text string) string {
+	if printable(text) {
+		return text
+	}
+	return strconv.QuoteToASCII(text)
+}
+
+// resolveSQLite keeps a SQLite file named by a project's dotenv inside that project, symlinks resolved, so the
+// file cannot point setup's group and permission changes at a file elsewhere on the host. It returns the resolved
+// project directory and the file's path inside it, or an issue for the operator.
+func resolveSQLite(project, path string) (string, string, string) {
+	root, err := filepath.EvalSymlinks(project)
+	if err != nil {
+		return "", "", "SQLite database file is unavailable"
+	}
+	target, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", "", "SQLite database file is unavailable"
+	}
+	relative, err := filepath.Rel(root, target)
+	if err != nil || !filepath.IsLocal(relative) {
+		return "", "", "skipped, the SQLite database is outside the project"
+	}
+	return root, relative, ""
 }
 
 func defaultPort(kind string) int {

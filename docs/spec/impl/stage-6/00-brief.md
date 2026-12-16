@@ -88,7 +88,7 @@ All kinds are email-bound, single-use, valid 7 days and rate-limited as in Stage
 ## Notifications
 
 Mandatory point kind `workspace_owner_changed` (cannot be disabled or muted): admin transfer, ownership invite
-created, ownership invite accepted, the owner's account disabled by an admin. Mandatory notices are recorded in a
+created, ownership invite accepted, the owner's account disabled by an admin or with the CLI. Mandatory notices are recorded in a
 suspended workspace too, since an admin can change its owner there; a deleted workspace records nothing.
 
 ## Out of scope
@@ -154,7 +154,9 @@ limits in the new-workspace invite.
 - **S6-ADM-4** `POST /workspaces/{id}/ownership-invite {email}` (hub admin, confirm) is 409
   `workspace_has_members` when anyone besides the owner is a member, 403 `target_admin` for a hub admin's email,
   409 `already_owner` for the owner's email; creating and accepting it each raise `workspace_owner_changed`.
-- **S6-ADM-5** Disabling a user raises `workspace_owner_changed` in every workspace they own.
+- **S6-ADM-5** Disabling a user, through the API or with CLI `user disable`, raises `workspace_owner_changed` in
+  every workspace they own, in the same transaction; the CLI's notice is queued like the API's and sent by the
+  hub's sender on its next poll (on start when the hub is stopped).
 
 ## Frontend
 

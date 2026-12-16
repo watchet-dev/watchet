@@ -95,5 +95,6 @@ func (s *Service) purgeServer(ctx context.Context, tx *db.Tx, id string) error {
 		return err
 	}
 	s.removeStateAfterCommit(tx, id)
+	s.forgetMountsAfterCommit(tx, id)
 	return nil
 }

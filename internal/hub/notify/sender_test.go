@@ -16,6 +16,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/secrets"
+	"github.com/watchet-dev/watchet/internal/redact"
 )
 
 type fakeNotifier func(context.Context, json.RawMessage, Message) error
@@ -461,6 +462,23 @@ func TestS1_OUT_9_SecretsAreRedactedBeforeStorage(t *testing.T) {
 	var detail string
 	if err := f.db.Reader().QueryRowContext(t.Context(), "SELECT error FROM notifications_log WHERE event = 'test'").Scan(&detail); err != nil || detail != result.Error {
 		t.Fatal("stored error must match the returned redacted error")
+	}
+}
+
+func TestS1_OUT_9_ChannelValuesStayOutOfHubRedaction(t *testing.T) {
+	t.Parallel()
+	const token, chat = "sample-token-kept-local", "@sample_handle_local"
+	f := setup(t)
+	f.channel("a", true, `{"bot_token":"`+token+`","chat_id":"`+chat+`"}`)
+	s := f.sender(func(context.Context, json.RawMessage, Message) error {
+		return errors.New(token + " " + chat)
+	}, Network{})
+	result, err := s.TestSend(t.Context(), nil, "a", nil)
+	if err != nil || strings.Contains(result.Error, token) || strings.Contains(result.Error, chat) {
+		t.Fatalf("test send did not mask the channel values: %+v %v", result, err)
+	}
+	if got := redact.String(token + " " + chat); got != token+" "+chat {
+		t.Fatalf("channel values reached the hub-wide redaction list: %q", got)
 	}
 }
 

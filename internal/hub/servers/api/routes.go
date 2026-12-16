@@ -5,8 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/clock"
@@ -119,9 +121,23 @@ func (patchBody) Validate() httpx.FieldErrors { return nil }
 type enrollBody struct {
 	Code     string `json:"code"`
 	Hostname string `json:"hostname"`
+	HubURL   string `json:"hub_url"`
 }
 
-func (enrollBody) Validate() httpx.FieldErrors { return nil }
+func (b enrollBody) Validate() httpx.FieldErrors {
+	if _, ok := parseOrigin(b.HubURL); b.HubURL != "" && !ok {
+		return httpx.FieldErrors{"hub_url": {Code: "invalid", Message: "must be an http or https origin"}}
+	}
+	return nil
+}
+
+// hubMismatch names the machine URL to an agent that enrolls through another origin (S1-SRV-3).
+type hubMismatch struct {
+	Code      string `json:"code"`
+	Message   string `json:"message"`
+	HubURL    string `json:"hub_url"`
+	RequestID string `json:"request_id"`
+}
 
 func (a *Routes) create(w http.ResponseWriter, r *http.Request) error {
 	body, err := httpx.Decode[createBody](r)
@@ -225,11 +241,55 @@ func (a *Routes) enroll(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	// Accept: text/plain asks for agent.env lines, which the install script reads without a JSON parser.
+	lines := r.Header.Get("Accept") == "text/plain"
+	// The origin is checked before the code is spent: the agent refuses a token issued for another origin.
+	if _, machine := a.Origins(); body.HubURL != "" && !sameOrigin(body.HubURL, machine) {
+		if lines {
+			return writeLines(w, http.StatusConflict, "WATCHET_ERROR", "hub_url_mismatch", "WATCHET_HUB_URL", machine)
+		}
+		return httpx.JSON(w, http.StatusConflict, hubMismatch{
+			Code: "hub_url_mismatch", Message: "enroll through the hub's machine URL", HubURL: machine, RequestID: httpx.RequestID(ctx),
+		})
+	}
 	result, err := a.Servers.Enroll(ctx, body.Code, body.Hostname)
+	if lines && errors.Is(err, servers.ErrEnrollInvalid) {
+		return writeLines(w, http.StatusForbidden, "WATCHET_ERROR", "enroll_invalid")
+	}
 	if err != nil {
 		return err
 	}
+	if lines {
+		return writeLines(w, http.StatusOK, "WATCHET_HUB_URL", result.HubURL, "WATCHET_AGENT_TOKEN", result.Token)
+	}
 	return httpx.JSON(w, http.StatusOK, result)
+}
+
+// writeLines answers with KEY=value lines; each value is a fixed code, the machine URL or a token.
+func writeLines(w http.ResponseWriter, status int, pairs ...string) error {
+	var body strings.Builder
+	for i := 0; i+1 < len(pairs); i += 2 {
+		body.WriteString(pairs[i] + "=" + pairs[i+1] + "\n")
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.WriteHeader(status)
+	_, err := io.WriteString(w, body.String())
+	return err
+}
+
+func parseOrigin(raw string) (*url.URL, bool) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Host == "" || u.User != nil ||
+		u.Path != "" && u.Path != "/" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+		return nil, false
+	}
+	return u, true
+}
+
+func sameOrigin(raw, machine string) bool {
+	agent, ok := parseOrigin(raw)
+	hub, hubOK := parseOrigin(machine)
+	return ok && hubOK && agent.Scheme == hub.Scheme && sameAuthority(agent.Host, hub)
 }
 
 func sameAuthority(host string, origin *url.URL) bool {

@@ -268,7 +268,13 @@ func (s *Service) RegisterPurge(name string, f func(ctx context.Context, tx *db.
   the request).
 - **S1-SRV-3** Enroll (route 86, `POST /api/watchet/agent/enroll`, public, machine host): rate limiter
   `agent_enroll`, `IPKey`, 10 requests / 15 min, charged on every request → 429 with `Retry-After`. Body `{code,
-  hostname}` (`hostname` 1–128 bytes). One `db.Write` with a conditional update: `enroll_code_hash = H(code) AND
+  hostname, hub_url?}` (`hostname` 1–128 bytes; `hub_url`, the origin the agent enrolls through, an `http(s)` origin
+  or 400 `validation`). A `hub_url` of another origin than the machine URL (scheme, case-insensitive host, port with
+  defaults) → 409 `hub_url_mismatch` with `hub_url` = machine URL, before the code is looked up, so the code stays
+  valid. `Accept: text/plain` asks for `agent.env` lines instead of JSON, for the install script: 200
+  `WATCHET_HUB_URL=<machine URL>` and `WATCHET_AGENT_TOKEN=<token>`, 403 `WATCHET_ERROR=enroll_invalid`, 409
+  `WATCHET_ERROR=hub_url_mismatch` and `WATCHET_HUB_URL=<machine URL>`, one per line; other errors stay JSON.
+  One `db.Write` with a conditional update: `enroll_code_hash = H(code) AND
   enroll_expires_ms > now AND workspace active` → `token_hash` = H(new `wta_` token), `token_prefix` = its first
   12 chars, `token_gen + 1`, `enroll_code_hash` and `enroll_expires_ms` NULL, `enrolled_ms` = now; audit
   `server.enroll` (actor `agent:<server_id>`, meta `hostname`). No row updated → 403 `enroll_invalid` (same body
@@ -316,16 +322,22 @@ func (s *Service) RegisterPurge(name string, f func(ctx context.Context, tx *db.
   variable (never its value), exit 2.
 - **S1-AGT-2** Hub URL: `https://…` → `wss://<host>/api/watchet/agent/ws`; `http://…` only when
   `proto.PlainAllowed` → `ws://…`; any other scheme, a path other than `/` or empty, userinfo, query or fragment →
-  config error. TLS uses the system roots plus `--ca-file` when given; certificates are always verified.
+  config error. TLS uses the system roots plus `--ca-file` when given; certificates are always verified. The same
+  file is trusted by `enroll` (S1-AGT-4) and passed to restic (S5-AGT-2).
 - **S1-AGT-3** Runtime: `time.Local = time.UTC`; when `GOMEMLIMIT` / `GOGC` are unset the agent sets 18 MiB and 50.
   Logs: `log/slog` text to stderr (journald), every value through `internal/redact` (the token is registered
   with `redact.Secret` at start).
-- **S1-AGT-4** `enroll --hub-url <url> --code <code> [--config-dir /etc/watchet-agent]` (root): `POST
-  <hub>/api/watchet/agent/enroll` with `{code, hostname}`, 30 s timeout, no redirects; refuses a response whose
+- **S1-AGT-4** `enroll --hub-url <url> --code <code> [--config-dir /etc/watchet-agent] [--ca-file <file>]` (root):
+  `POST <hub>/api/watchet/agent/enroll` with `{code, hostname, hub_url}` (`hub_url` = `<url>`'s origin, so the hub
+  refuses another origin before it spends the code, S1-SRV-3), 30 s timeout, no redirects; refuses a response whose
   `hub_url` origin differs from `<url>`'s origin or whose token is not `wta_<43>`; writes
-  `<config-dir>/agent.env` (`WATCHET_HUB_URL=…`, `WATCHET_AGENT_TOKEN=…`) atomically (temp file, fsync, rename)
+  `<config-dir>/agent.env` (`WATCHET_HUB_URL=…`, `WATCHET_AGENT_TOKEN=…`, and `WATCHET_AGENT_CA_FILE=<absolute
+  path>` when `--ca-file`, default `WATCHET_AGENT_CA_FILE`, is set: trusted as by `run` and kept for it; a path
+  outside `[0-9A-Za-z._/@+,-]` → error before the request) atomically (temp file, fsync, rename)
   with mode 0640, owner root, group `watchet-agent` (group missing → error before the request). Errors print the
-  HTTP status and the hub's `code`, never the code or token.
+  HTTP status and the hub's `code`, never the code or token; `enroll_invalid` adds "the enrollment code was already
+  used or has expired; if you did not use it, rotate the server's token in the hub", `hub_url_mismatch` names the
+  hub's URL and says to run again with `--hub-url <it>`.
 
 ### Connection (`internal/agent/conn`)
 
@@ -376,8 +388,10 @@ func (s *Service) RegisterPurge(name string, f func(ctx context.Context, tx *db.
 
 - **S1-AGT-15** `watchet-agent uninstall` (root): `systemctl disable --now watchet-agent`, then removes
   `/etc/systemd/system/watchet-agent.service` and `watchet-agent.service.d/`, `daemon-reload`,
-  `/etc/watchet-agent`, `/var/lib/watchet-agent`, `/var/cache/watchet-agent`, user and group `watchet-agent`,
-  and last its own binary `/usr/local/bin/watchet-agent`. It never touches `/etc/watchet` or user `watchet`.
+  `/etc/watchet-agent`, `/var/lib/watchet-agent`, `/var/cache/watchet-agent`, user and group
+  `watchet-agent`, and last its own binary `/usr/local/bin/watchet-agent`. It never touches `/etc/watchet` or user `watchet`, and keeps
+  the restic of S5-INS-1 in `/usr/local/lib/watchet-agent` (owner, 2026-12-16; S5-WIRE-3 needs the removed secrets
+  folder too, so a plain reinstall does not turn backups on).
   Each missing item is skipped, so a second run succeeds.
 
 ## Install script (`internal/installer`)
@@ -385,15 +399,36 @@ func (s *Service) RegisterPurge(name string, f func(ctx context.Context, tx *db.
 Each release carries the rendered script, and it downloads the agent from that release (S8-INS-1, S8-INS-2).
 
 - **S1-INS-2** POSIX `sh`, `set -eu`, passes `shellcheck -s sh` with no disabled checks. Flags `--enroll <code>`,
-  `--docker`, `--backup`, `--uninstall`; an unknown flag → warning, ignored; `--backup` → warning "not supported
-  by this hub yet", ignored (Stage 5 adds it). Not root → exit 1. No `systemctl` → exit 1 "systemd required".
+  `--ca-file <file>` (S1-INS-5), `--docker`, `--backup`, `--uninstall`; an unknown flag → warning, ignored;
+  `--backup` → warning "not supported by this hub yet", ignored (Stage 5 adds it). Not root → exit 1. No
+  `systemctl` → exit 1 "systemd required". Everything but variables and function definitions runs inside `main`,
+  called on the last line, so a script cut short in a `curl … | sudo sh` pipe runs nothing.
 - **S1-INS-4** Install: group and system user `watchet-agent` (no home, shell `/usr/sbin/nologin`), `--docker`
   adds it to group `docker` with the warning "members of the docker group are root-equivalent on this host";
   binary to `/usr/local/bin/watchet-agent` (0755 root, written as `.new` then `mv`); `/var/lib/watchet-agent`
   0700 owned by the user; `/etc/watchet-agent` 0750 root:watchet-agent.
-- **S1-INS-5** Enrollment: `--enroll` → `watchet-agent enroll --hub-url <hub> --code <code>` with the `--hub` value
-  (S8-INS-2); without `--enroll` and without an existing `/etc/watchet-agent/agent.env` → exit 1 "first install needs --enroll"; with
-  an existing file and no `--enroll` the token is kept (upgrade).
+- **S1-INS-5** Enrollment: the code stays in the `sh` arguments (the install command is unchanged), so a local user
+  can read it from the process list until it is spent; the script spends it as its first network request, before
+  any download, and it never appears in another process's arguments. Order: flags, root and systemd checks, the
+  code (`wte_<43>`) and `--hub` (an origin the agent accepts: `https`, or `http` only to localhost, a loopback,
+  private or Tailscale address, or a `.ts.net` name; one trailing `/` dropped) checked, `bzip2` checked when
+  restic is needed, account and directories (S1-INS-4), then `POST <hub>/api/watchet/agent/enroll` with
+  `Accept: text/plain` and `{code, hostname, hub_url}` sent to `curl` on stdin by the `printf` builtin, no
+  redirects, 30 s, at most 8 KiB back (S1-SRV-3). `--ca-file <file>` with `--enroll`: an unreadable file → exit 1
+  before any request; the request trusts it (`curl --cacert`), and after a 200 it is copied to
+  `/etc/watchet-agent/ca.pem` (0644 root, `.new` then `mv`) and named in agent.env as
+  `WATCHET_AGENT_CA_FILE=/etc/watchet-agent/ca.pem` (S1-AGT-2); without `--enroll` → warning, ignored. A 200 with
+  a valid hub URL and `wta_<43>` token → written as `/etc/watchet-agent/agent.env` (0640 root:watchet-agent,
+  `.new` then `mv`, as S1-AGT-4), then the downloads and the install continue; any failure after that, until the
+  service runs, adds "The server is enrolled: run the install command again without --enroll to finish.". 403
+  `enroll_invalid` → exit 1 "The enrollment code was already used or has expired. If you did not use it, rotate
+  the server's token in the hub."; when the existing agent.env already names this `--hub`, instead "This server is
+  already enrolled at this hub, so an earlier run probably used this code: run the install command again without
+  --enroll. If no earlier run used it, rotate the server's token in the hub."; 409 `hub_url_mismatch` → exit 1
+  naming the hub's URL and the `--hub` to run again with (the code is still valid); anything else → exit 1 with
+  the HTTP status. Without `--enroll` and without an existing `/etc/watchet-agent/agent.env` → exit 1 "first
+  install needs --enroll"; with an existing file and no `--enroll` the token is kept (upgrade), also after a run
+  that enrolled and then failed.
 - **S1-INS-6** Unit `watchet-agent.service`: `ExecStart=/usr/local/bin/watchet-agent run`,
   `EnvironmentFile=/etc/watchet-agent/agent.env`, `User=watchet-agent`, `Restart=always`, `RestartSec=5`,
   `ProtectSystem=strict`, `ProtectHome=read-only`, `NoNewPrivileges=yes`, `PrivateTmp=yes`,

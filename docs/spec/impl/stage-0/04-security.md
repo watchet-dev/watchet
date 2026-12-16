@@ -12,7 +12,7 @@ trail; the hub's availability.
 
 | Attacker | Can | Must not be able to | Covered by |
 |---|---|---|---|
-| Internet, no account | reach the public UI and machine URLs | create the first admin, guess passwords at speed, lock the owner out, learn which emails have accounts, exhaust memory | `S0-SETUP-*`, `S0-AUTH-1…5`, `S0-AUTH-14…16`, `S0-HTTP-5/14`, `S0-RL-2` |
+| Internet, no account | reach the public UI and machine URLs | create the first admin, guess passwords at speed, lock the owner out, learn which emails have accounts, exhaust memory | `S0-SETUP-*`, `S0-AUTH-1…5`, `S0-AUTH-14…16`, `S0-AUTH-23`, `S0-HTTP-5/14`, `S0-RL-2` |
 | Malicious site in the victim's browser | make the browser send requests with cookies | perform any unsafe action, read responses | `S0-HTTP-3/4/9`, `S0-AUTH-9` (SameSite, `__Host-`) |
 | DNS rebinding / foreign Host | send requests with an attacker-chosen `Host` | be served, or poison links | `S0-HTTP-11`, links only from the public URL (`S0-INV-1`) |
 | Spoofed proxy headers | send `X-Forwarded-For` | change its throttling key or audited IP | `S0-HTTP-13` |
@@ -98,8 +98,10 @@ whoever can run it already holds the data dir and the key.
 
 ## Throttling
 
-Limiters from `internal/hub/ratelimit`. "Failures" are charged only after an attempt fails and checked before
-the next attempt, so a throttled request does no password hashing.
+Limiters from `internal/hub/ratelimit`. Before hashing, an attempt reserves one failure in `login_email_ip` and
+`login_ip` (a confirmation in `confirm_session` and `confirm_user`); a failure keeps it, a success or an error
+before the hash ran returns it (`S0-AUTH-23`). Concurrent attempts therefore cannot pass a limit together, and a throttled request does no password
+hashing. `login_email` is charged after an attempt fails and checked before the next one.
 
 | Limiter | Key | Rule | Exceeded |
 |---|---|---|---|
@@ -118,8 +120,12 @@ the next attempt, so a throttled request does no password hashing.
   wait, rounded up to whole seconds (fake clock; one test per row).
 - **S0-AUTH-15** 10 failures for one email from 10 different IPs make further attempts slow (2 s on the fake clock)
   but never refused, and the right password still signs in — the account cannot be locked (O-18).
-- **S0-AUTH-16** A request refused by `login_email_ip` or `login_ip` does not call the hasher; a successful
-  sign-in resets `login_email_ip` for that pair only.
+- **S0-AUTH-16** A request refused by `login_email_ip`, `login_ip`, `confirm_session` or `confirm_user` does not
+  call the hasher, also while earlier attempts are still hashing (after 3 failures and with 2 attempts in the
+  hasher, the next attempt is refused); a successful sign-in resets `login_email_ip` for that pair only.
+- **S0-AUTH-23** Once the hash has run, an attempt that does not complete (the client disconnects, the write
+  fails) keeps its reserved failure, right password or wrong: five sign-ins or confirmations abandoned during the
+  hash make the next one refused, so a client that drops its requests cannot hold the hash slots for free.
 
 ## Confirm tokens
 

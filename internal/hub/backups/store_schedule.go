@@ -44,6 +44,24 @@ func schedulableJobs(ctx context.Context, q db.Querier) ([]scheduleJob, error) {
 	return jobs, rows.Err()
 }
 
+func enabledScheduleJobs(ctx context.Context, q db.Querier) ([]scheduleJob, error) {
+	rows, err := q.QueryContext(ctx, `SELECT j.id,j.schedule,coalesce(json_extract(v.host_info,'$.tz'),''),j.schedule_from_ms,j.missed_checked_ms`+
+		scheduleJobsJoin+` WHERE j.enabled=1 ORDER BY j.id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var jobs []scheduleJob
+	for rows.Next() {
+		var job scheduleJob
+		if err := rows.Scan(&job.job, &job.expression, &job.zone, &job.from, &job.checked); err != nil {
+			return nil, err
+		}
+		jobs = append(jobs, job)
+	}
+	return jobs, rows.Err()
+}
+
 func scheduleJobByID(ctx context.Context, q db.Querier, workspace, id string) (scheduleJob, error) {
 	var job scheduleJob
 	err := q.QueryRowContext(ctx, `SELECT j.id,w.id,w.slug,v.id,v.name,s.name,coalesce(j.label,''),j.schedule,coalesce(json_extract(v.host_info,'$.tz'),''),

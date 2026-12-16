@@ -72,7 +72,7 @@ func TestS1_INS_2_S1_INS_4_S1_INS_5_S1_INS_6_S1_INS_7_S8_INS_1_S8_INS_2_InstallS
 		"systemd required", "sha256sum", "The checksum proves the download was not corrupted, not who built it.",
 		"curl -q ", `if [ "$scheme" = http ]; then set -- --noproxy '*'; fi`,
 		"members of the docker group are root-equivalent on this host", "first install needs --enroll",
-		"--enroll needs --hub", `enroll --hub-url "$hub" --code "$code"`,
+		"--enroll needs --hub", "--data-binary @-", `"$hub/api/watchet/agent/enroll"`, "\nmain \"$@\"\n",
 		"ProtectSystem=strict", "ProtectHome=read-only", "NoNewPrivileges=yes", "PrivateTmp=yes",
 		"ReadWritePaths=/var/lib/watchet-agent",
 		"systemctl restart watchet-agent", "/usr/local/bin/watchet-agent uninstall",

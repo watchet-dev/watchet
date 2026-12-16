@@ -240,6 +240,28 @@ func TestS4_SCR_1_SensitiveKeysBeforeTruncation(t *testing.T) {
 	}
 }
 
+// Not parallel: testing.AllocsPerRun counts the allocations of the whole process.
+func TestS4_NRM_1_RepeatedKeysBoundedWork(t *testing.T) {
+	const keys, repeats = 400, 2000
+	var payload strings.Builder
+	payload.WriteString(`{"extra":{`)
+	for i := range keys {
+		fmt.Fprintf(&payload, `"k%03d":1,`, i)
+	}
+	payload.WriteString(strings.Repeat(`"k000":2,`, repeats))
+	payload.WriteString(`"last":3}}`)
+	var e Event
+	allocs := testing.AllocsPerRun(1, func() { e = normalize([]byte(payload.String()), "", fixtureReceived, true) })
+	if len(e.Extra) != keys+1 || e.Extra["k000"] != json.Number("2") || e.Extra["last"] != json.Number("3") ||
+		objectSize(e.Extra) > 4<<10 {
+		t.Fatalf("extra with repeated keys: %d keys, k000=%v, last=%v", len(e.Extra), e.Extra["k000"], e.Extra["last"])
+	}
+	// Re-encoding the whole object for every entry takes hundreds of allocations per repeated key.
+	if allocs > 100*repeats {
+		t.Fatalf("normalizing %d repeated keys took %.0f allocations", repeats, allocs)
+	}
+}
+
 func fixtureEvent(t *testing.T, dir string) Event {
 	t.Helper()
 	wire, err := os.ReadFile(filepath.Join(dir, "body.bin"))

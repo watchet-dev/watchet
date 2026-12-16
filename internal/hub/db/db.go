@@ -212,31 +212,60 @@ func sqliteDSN(path, txLock string, pragmas ...string) string {
 // Reader returns a pool configured to reject writes.
 func (d *DB) Reader() Querier { return d.reader }
 
-// Snapshot copies a consistent database image to a new file.
+// Snapshot copies a consistent database image to a new file. The image is
+// written under a temporary name and renamed when complete, so dstPath never
+// holds a partial copy; a temporary file left by a crash is replaced.
 func (d *DB) Snapshot(ctx context.Context, dstPath string) (err error) {
 	if d.isClosing() {
 		return ErrClosed
 	}
-	created, err := createDBFile(dstPath)
+	if _, err := os.Lstat(dstPath); err == nil {
+		return &os.PathError{Op: "snapshot", Path: dstPath, Err: os.ErrExist}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	dir, name := filepath.Split(dstPath)
+	temp := filepath.Join(dir, "."+name+".tmp")
+	if err := os.Remove(temp); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	created, err := createDBFile(temp)
 	if err != nil {
 		return err
 	}
 	if !created {
-		return &os.PathError{Op: "snapshot", Path: dstPath, Err: os.ErrExist}
+		return &os.PathError{Op: "snapshot", Path: temp, Err: os.ErrExist}
 	}
-	defer func() {
-		if err != nil {
-			err = errors.Join(err, os.Remove(dstPath))
-		}
-	}()
+	err = d.vacuumInto(ctx, temp)
+	if err == nil {
+		err = syncPath(temp)
+	}
+	if err == nil {
+		err = os.Rename(temp, dstPath)
+	}
+	if err != nil {
+		return errors.Join(err, os.Remove(temp))
+	}
+	return syncPath(filepath.Dir(dstPath))
+}
+
+func (d *DB) vacuumInto(ctx context.Context, path string) (err error) {
 	conn, err := sql.Open("sqlite", sqliteDSN(d.path, ""))
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, conn.Close()) }()
 	conn.SetMaxOpenConns(1)
-	_, err = conn.ExecContext(ctx, "VACUUM INTO ?", dstPath)
+	_, err = conn.ExecContext(ctx, "VACUUM INTO ?", path)
 	return err
+}
+
+func syncPath(path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	return errors.Join(f.Sync(), f.Close())
 }
 
 // Close drains pending work, checkpoints the WAL and closes both pools.

@@ -40,6 +40,29 @@ func TestS0_RL_1_TokensAndRetry(t *testing.T) {
 	}
 }
 
+func TestS0_RL_1_RefundReturnsReservedToken(t *testing.T) {
+	t.Parallel()
+	c := clock.NewFake(time.Unix(0, 0))
+	l := New(c, Rule{Name: "test", Events: 2, Per: time.Second}, 10)
+	l.Allow("a")
+	l.Allow("a")
+	c.Advance(250 * time.Millisecond)
+	l.Refund("a")
+	if ok, _ := l.Allow("a"); !ok {
+		t.Fatal("refund did not return the token")
+	}
+	if ok, retry := l.Check("a"); ok || retry != 250*time.Millisecond {
+		t.Fatalf("refund lost refill progress: %t, %v", ok, retry)
+	}
+	l.Reset("a")
+	l.Refund("a")
+	l.Allow("a")
+	l.Allow("a")
+	if ok, _ := l.Check("a"); ok {
+		t.Fatal("refund raised a bucket above its burst")
+	}
+}
+
 func TestS0_RL_2_BoundAndLRU(t *testing.T) {
 	t.Parallel()
 	c := clock.NewFake(time.Unix(0, 0))

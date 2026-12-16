@@ -20,6 +20,9 @@ Work the existing features still need: bugs, gaps, tests, performance and cleanu
 - [ ] **A site check can start right after its workspace is suspended**: `internal/hub/sites/runs.go` can start a
       scheduled probe in the sub-millisecond window between the suspend commit and the key removal; read the
       workspace status in the pre-probe query.
+- [ ] **`backup_missed` never fires for long schedules**: `checkJobMissed` (`internal/hub/backups/schedule.go`)
+      starts after `now - missedPeriod` (7 days), which is already past a slot whose grace ends later than that, so a
+      schedule with gaps over about 14 days (monthly, quarterly) is never checked.
 
 ## Mobile layout
 

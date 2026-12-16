@@ -128,18 +128,9 @@ func (a Routes) change(ctx context.Context, tx *db.Tx, id string, b patchBody) (
 		return entry, nil
 	}
 	entry.Action = "user.disable"
-	// Disabling an owner raises the mandatory notice in each workspace they own (D-10).
-	owned, err := workspaces.OwnedWorkspaces(ctx, tx, id)
-	if err != nil {
-		return entry, err
-	}
 	admin, _ := access.UserFrom(ctx)
-	for _, ws := range owned {
-		if err := a.Workspaces.RunMemberChange(ctx, tx, workspaces.MemberEvent{
-			Kind: "owner_disabled", WorkspaceID: ws, UserID: id, ActorID: admin.ID, Role: workspaces.RoleOwner,
-		}); err != nil {
-			return entry, err
-		}
+	if err := a.Workspaces.RunOwnerDisabled(ctx, tx, id, admin.ID); err != nil {
+		return entry, err
 	}
 	n, err := a.Auth.RevokeAll(ctx, tx, id, "")
 	entry.Meta = struct {

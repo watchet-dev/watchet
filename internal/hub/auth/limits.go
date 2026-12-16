@@ -14,6 +14,15 @@ type RateLimited struct{ RetryAfter time.Duration }
 
 func (RateLimited) Error() string { return "rate limited" }
 
+// outcome settles an attempt whose failure was reserved before hashing.
+type outcome int
+
+const (
+	aborted outcome = iota
+	failed
+	succeeded
+)
+
 type limits struct {
 	clock                                        clock.Clock
 	pair, ip, email, confirmSession, confirmUser *ratelimit.Limiter
@@ -38,46 +47,65 @@ func emailKey(email string) string {
 
 func pairKey(email string, ip netip.Addr) string { return emailKey(email) + ratelimit.IPKey(ip) }
 
-func (l *limits) login(ctx context.Context, email string, ip netip.Addr) (func(), error) {
-	pairOK, pairWait := l.pair.Check(pairKey(email, ip))
-	ipOK, ipWait := l.ip.Check(ratelimit.IPKey(ip))
-	if !pairOK || !ipOK {
-		return nil, RateLimited{max(pairWait, ipWait)}
+// reserve takes one failure from both limiters before hashing, so concurrent attempts cannot pass
+// a limit together; it takes none when either refuses.
+func reserve(first *ratelimit.Limiter, firstKey string, second *ratelimit.Limiter, secondKey string) error {
+	ok, wait := first.Allow(firstKey)
+	if !ok {
+		_, secondWait := second.Check(secondKey)
+		return RateLimited{max(wait, secondWait)}
 	}
-	if ok, _ := l.email.Check(emailKey(email)); ok {
-		return func() {}, nil
-	}
-	select {
-	case l.delayed <- struct{}{}:
-		release := func() { <-l.delayed }
-		if err := l.clock.Sleep(ctx, 2*time.Second); err != nil {
-			release()
-			return nil, err
-		}
-		return release, nil
-	default:
-		return nil, RateLimited{2 * time.Second}
-	}
-}
-
-func (l *limits) loginFailure(email string, ip netip.Addr) {
-	l.pair.Charge(pairKey(email, ip))
-	l.ip.Charge(ratelimit.IPKey(ip))
-	l.email.Charge(emailKey(email))
-}
-
-func (l *limits) loginSuccess(email string, ip netip.Addr) { l.pair.Reset(pairKey(email, ip)) }
-
-func (l *limits) checkConfirm(s Session) error {
-	sessionOK, sessionWait := l.confirmSession.Check(s.ID)
-	userOK, userWait := l.confirmUser.Check(s.UserID)
-	if !sessionOK || !userOK {
-		return RateLimited{max(sessionWait, userWait)}
+	if ok, wait := second.Allow(secondKey); !ok {
+		first.Refund(firstKey)
+		return RateLimited{wait}
 	}
 	return nil
 }
 
-func (l *limits) confirmFailure(s Session) {
-	l.confirmSession.Charge(s.ID)
-	l.confirmUser.Charge(s.UserID)
+// login reserves a failed attempt; the returned function settles it and must be called once.
+func (l *limits) login(ctx context.Context, email string, ip netip.Addr) (func(outcome), error) {
+	pair, addr := pairKey(email, ip), ratelimit.IPKey(ip)
+	if err := reserve(l.pair, pair, l.ip, addr); err != nil {
+		return nil, err
+	}
+	settle := func(o outcome) {
+		switch o {
+		case failed:
+			l.email.Charge(emailKey(email))
+		case succeeded:
+			l.pair.Reset(pair)
+			l.ip.Refund(addr)
+		default:
+			l.pair.Refund(pair)
+			l.ip.Refund(addr)
+		}
+	}
+	if ok, _ := l.email.Check(emailKey(email)); ok {
+		return settle, nil
+	}
+	select {
+	case l.delayed <- struct{}{}:
+		if err := l.clock.Sleep(ctx, 2*time.Second); err != nil {
+			<-l.delayed
+			settle(aborted)
+			return nil, err
+		}
+		return func(o outcome) { <-l.delayed; settle(o) }, nil
+	default:
+		settle(aborted)
+		return nil, RateLimited{2 * time.Second}
+	}
+}
+
+// confirm reserves a failed confirmation; the returned function settles it and must be called once.
+func (l *limits) confirm(s Session) (func(failure bool), error) {
+	if err := reserve(l.confirmSession, s.ID, l.confirmUser, s.UserID); err != nil {
+		return nil, err
+	}
+	return func(failure bool) {
+		if !failure {
+			l.confirmSession.Refund(s.ID)
+			l.confirmUser.Refund(s.UserID)
+		}
+	}, nil
 }

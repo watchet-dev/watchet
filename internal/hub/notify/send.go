@@ -97,9 +97,9 @@ func configRedactor(cfg json.RawMessage) func(string) string {
 		}
 	}
 	slices.SortFunc(masks, func(a, b string) int { return len(b) - len(a) })
-	redact.Secret(masks...)
 
-	// The global registry ignores short values. Mask all values for this call.
+	// Config values are chosen by workspace members, so they stay out of the hub-wide registry:
+	// each one is masked only in this call's error text.
 	replacements := make([]string, 0, len(masks)*2)
 	for _, mask := range masks {
 		replacements = append(replacements, mask, "***")

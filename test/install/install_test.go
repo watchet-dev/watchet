@@ -223,7 +223,13 @@ test ! -e /usr/local/bin/watchet-agent.previous`)
 	c.sh("sh /tmp/install.sh --uninstall; sh /tmp/install.sh --uninstall; test -d /etc/watchet; getent passwd watchet >/dev/null; ! getent passwd watchet-agent; ! getent group watchet-agent; test ! -e /etc/systemd/system/watchet-agent.service; test ! -e /usr/local/bin/watchet-agent; test ! -e /etc/watchet-agent; test ! -e /var/lib/watchet-agent")
 	zero := strings.Repeat("0", 64)
 	bad := releaseServer(t, gateway, &installer.Checksums{AMD64: zero, ARM64: zero, ARMv7: zero})
-	output, err := c.exec("", "sh", "-ec", "curl -fsS \"$1/releases/download/vtest/install-agent.sh\" -o /tmp/bad.sh && sh /tmp/bad.sh --hub \"$2\" --enroll fixture", "sh", bad, machine)
+	// The script spends the code before the download (S1-INS-5), so the refusal needs a code the hub accepts.
+	var badIssue struct {
+		Code string `json:"enroll_code"`
+	}
+	h.Do(admin, http.MethodPost, route, map[string]string{"name": "Bad checksum"}).Want(t, 201, "").Decode(t, &badIssue)
+	const badScript = "read -r code; curl -fsS \"$1/releases/download/vtest/install-agent.sh\" -o /tmp/bad.sh && sh /tmp/bad.sh --hub \"$2\" --enroll \"$code\""
+	output, err := c.exec(badIssue.Code+"\n", "sh", "-ec", badScript, "sh", bad, machine)
 	if err == nil || !strings.Contains(output, "agent checksum mismatch") {
 		t.Fatalf("bad checksum was not refused: %v: %s", err, output)
 	}

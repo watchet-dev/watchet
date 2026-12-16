@@ -120,6 +120,61 @@ VALUES (?,?,?,'db','db.sqlite',1,1,1,0,?)`, repo, name, name[:8], stamp)
 	}
 }
 
+func TestS5_HK_1_S5_SCH_2_S5_SCH_5_PruneKeepsRunsOfOpenSlots(t *testing.T) {
+	f, m, _ := housekeepingFixture(t, true)
+	h := f.hub
+	agent := connectPolicyAgent(t, f, &m.policyModule)
+	reportSources(t, f, agent, "weekly")
+	agent.Disconnect()
+	waitPolicy(t, func() bool { return !m.app.Gateway.Connected(f.server) })
+	job := h.Read(t, `SELECT id FROM backup_jobs`)[0]["id"].(string)
+	now := h.Clock().Now().UTC()
+	slot := time.Date(now.Year(), now.Month(), now.Day(), 3, 0, 0, 0, time.UTC)
+	for !slot.After(now) || slot.Weekday() != time.Monday {
+		slot = slot.AddDate(0, 0, 1)
+	}
+	h.Exec(t, "UPDATE settings SET retention_runs_d=1")
+	h.Exec(t, `UPDATE backup_jobs SET enabled=1,enabled_ms=?,schedule='0 3 * * 1',schedule_from_ms=?,missed_checked_ms=? WHERE id=?`,
+		now.UnixMilli(), slot.UnixMilli(), slot.UnixMilli()-1, job)
+	schedule := func() {
+		t.Helper()
+		if err := m.service.Schedule(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	prune := func(at time.Time) {
+		t.Helper()
+		h.Clock().Set(at)
+		h.AwaitHourlyMetrics(t)
+		runHousekeeping(t, h, "maintenance_hourly")
+	}
+	runs := func() []map[string]any {
+		t.Helper()
+		return h.Read(t, `SELECT id FROM backup_runs WHERE job_id=?`, job)
+	}
+	h.Clock().Set(slot.Add(5 * time.Minute))
+	schedule()
+	claimed := runs()
+	h.Exec(t, `UPDATE backup_runs SET status='success',finished_ms=?,snapshot_id=? WHERE job_id=?`,
+		slot.Add(10*time.Minute).UnixMilli(), nameOf("weekly"), job)
+	prune(slot.Add(26 * time.Hour))
+	schedule()
+	if got := runs(); len(claimed) != 1 || len(got) != 1 || got[0]["id"] != claimed[0]["id"] {
+		t.Fatalf("a slot within its grace was claimed again after the prune: %v, then %v", claimed, got)
+	}
+	h.Clock().Set(slot.Add(84*time.Hour + 5*time.Minute))
+	if err := m.service.CheckMissed(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if m.spy.count("backup_missed") != 0 {
+		t.Fatal("a slot satisfied by a pruned run opened backup_missed")
+	}
+	prune(slot.Add(85 * time.Hour))
+	if got := runs(); len(got) != 0 {
+		t.Fatalf("a checked slot past its grace kept runs beyond retention: %v", got)
+	}
+}
+
 func runHousekeeping(t *testing.T, h *apptest.Hub, name string) {
 	t.Helper()
 	waitPolicy(t, func() bool {

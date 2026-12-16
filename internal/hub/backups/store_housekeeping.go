@@ -2,14 +2,13 @@ package backups
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 
 	"github.com/watchet-dev/watchet/internal/hub/db"
 )
 
 const (
-	pruneBackupRuns = `DELETE FROM backup_runs WHERE id IN (
-SELECT id FROM backup_runs WHERE created_ms<? ORDER BY created_ms LIMIT ?)`
 	pruneReadTokens = `DELETE FROM backup_read_tokens WHERE id IN (
 SELECT id FROM backup_read_tokens WHERE expires_ms<? ORDER BY expires_ms LIMIT ?)`
 	pruneAbsentSnapshots = `DELETE FROM backup_snapshots WHERE (repo_id,snapshot_id) IN (
@@ -22,6 +21,46 @@ func pruneBackupChunk(ctx context.Context, tx *db.Tx, query string, cutoff int64
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+type expiredRun struct {
+	id             string
+	created        int64
+	job            string
+	slot, finished sql.NullInt64
+	success        bool
+}
+
+// expiredRuns pages through runs created before cutoff in (created_ms, id) order after the given run.
+func expiredRuns(ctx context.Context, q db.Querier, cutoff int64, after expiredRun) ([]expiredRun, error) {
+	rows, err := q.QueryContext(ctx, `SELECT id,created_ms,job_id,slot_ms,finished_ms,status='success' FROM backup_runs
+WHERE created_ms<? AND (created_ms>? OR (created_ms=? AND id>?)) ORDER BY created_ms,id LIMIT ?`,
+		cutoff, after.created, after.created, after.id, housekeepingChunk)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var runs []expiredRun
+	for rows.Next() {
+		var run expiredRun
+		if err := rows.Scan(&run.id, &run.created, &run.job, &run.slot, &run.finished, &run.success); err != nil {
+			return nil, err
+		}
+		runs = append(runs, run)
+	}
+	return runs, rows.Err()
+}
+
+func deleteRuns(ctx context.Context, tx *db.Tx, ids []string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	data, err := json.Marshal(ids)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `DELETE FROM backup_runs WHERE id IN (SELECT value FROM json_each(?))`, string(data))
+	return err
 }
 
 type snapshotPresence struct {
