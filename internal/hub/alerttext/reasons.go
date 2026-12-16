@@ -170,6 +170,9 @@ var reasons = []reasonRule{
 		"The hub refused the storage: the workspace storage limit is reached", "Хаб отказал в хранилище: достигнут лимит хранилища пространства"),
 	exact("source removed", closing, "Backup source removed", "Источник бэкапа удалён"),
 	exact("backup job disabled", closing, "Backup job turned off", "Задание бэкапа выключено"),
+	{regexp.MustCompile(`^Alert closed by hand by (.+)$`), closing, func(l Locale, m []string) string {
+		return l.t(text{"Closed by hand ({1})", "Закрыто вручную ({1})"}, "1", m[1])
+	}},
 	exact("Backup object deletion refused outside a maintenance window", shown,
 		"Backup object deletion refused outside a maintenance window", "Удаление объектов бэкапа вне окна обслуживания запрещено"),
 	exact("Backup snapshot deletion refused before the minimum retention age", shown,

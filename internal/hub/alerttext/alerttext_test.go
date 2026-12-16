@@ -118,6 +118,10 @@ func TestS9_MSG_3_Reasons(t *testing.T) {
 	if body != "Was down 11:05–11:12 (7 min)" {
 		t.Fatalf("a recovery reason that repeats the title stays: %q", body)
 	}
+	title, body := alerttext.New("ru", "UTC").Message(alerttext.Alert{Event: "resolved", Kind: "backup_check_failed", Name: "r", Reason: "Alert closed by hand by Ann", Started: opened, At: resolve})
+	if title != "r: оповещение закрыто" || !strings.HasPrefix(body, "Закрыто вручную (Ann)\n") {
+		t.Fatalf("a manual close: %q %q", title, body)
+	}
 }
 
 func TestS9_LNK_3_S9_LNK_4_BotReplies(t *testing.T) {
