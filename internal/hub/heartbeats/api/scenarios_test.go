@@ -571,7 +571,9 @@ func TestS10_API_1_S10_API_3_S10_API_4_ListQuotaSummary(t *testing.T) {
 
 func TestS10_RET_1_Retention(t *testing.T) {
 	s := newScenario(t)
-	v := s.create(minute)
+	// AwaitHourlyMetrics moves the clock two minutes: a one-minute heartbeat expired on the way, and its `down`
+	// entry was counted only when the deadline job beat the count.
+	v := s.create(map[string]any{"name": "Nightly", "period_s": 86400, "grace_s": 3600})
 	s.okPing(http.MethodGet, path(v), "")
 	steady := s.create(map[string]any{"name": "steady", "period_s": 7 * 86400, "grace_s": 3600})
 	s.okPing(http.MethodGet, path(steady), "")
@@ -591,7 +593,8 @@ func TestS10_RET_1_Retention(t *testing.T) {
 		s.count(`SELECT 1 FROM heartbeat_pings WHERE heartbeat_id=?`, v.ID) != 1 {
 		t.Fatal("old pings were kept or new ones pruned")
 	}
-	if s.count(`SELECT 1 FROM heartbeat_status_log WHERE heartbeat_id=?`, v.ID) != 3 {
+	// The older of the two old entries goes; the newer one stays as the status the retention window starts with.
+	if s.count(`SELECT 1 FROM heartbeat_status_log WHERE heartbeat_id=?`, v.ID) != 2 {
 		t.Fatal("old status entries were kept or the ones in use pruned")
 	}
 	if s.count(`SELECT 1 FROM heartbeat_status_log WHERE heartbeat_id=?`, steady.ID) != 1 {

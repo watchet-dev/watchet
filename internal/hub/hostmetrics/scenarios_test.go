@@ -152,17 +152,22 @@ func (s scenario) awaitAck(a *hostmetricstest.FakeAgent, id string) {
 	s.settle(func() bool { return hasAck(a, id) })
 }
 
-// settle steps the batchers' 5 s flush interval and then keeps the fake clock moving until ready holds: under load a
-// batch reaches the hub after the last step, and its flush timer never fired on a stopped clock.
+// settle steps the batchers' 5 s flush interval and waits for ready on a stopped clock. A batch that reached the hub
+// after the last step waits for a flush timer the stopped clock never fires, so after 10 s the clock follows real
+// time. Not sooner and not faster: a clock running ahead under -race fired the hub's jobs and deadlines faster than
+// the writes kept up, and the replay scenario never caught up (2026-12-17).
 func (s scenario) settle(ready func() bool) {
 	s.t.Helper()
 	s.step(5 * time.Second)
-	deadline := time.Now().Add(30 * time.Second)
+	start := time.Now()
 	for !ready() {
-		if time.Now().After(deadline) {
+		waited := time.Since(start)
+		if waited > 40*time.Second {
 			s.t.Fatal("condition did not arrive")
 		}
-		s.h.Clock().Advance(100 * time.Millisecond)
+		if waited > 10*time.Second {
+			s.h.Clock().Advance(10 * time.Millisecond)
+		}
 		time.Sleep(10 * time.Millisecond)
 	}
 }
