@@ -342,3 +342,27 @@ func TestS0_SETUP_2_S0_SETUP_3_CreateAdmin(t *testing.T) {
 		t.Fatalf("audit rows = %v", rows)
 	}
 }
+
+func TestS6_ADM_5_CLIDisableNotifiesOwnedWorkspaces(t *testing.T) {
+	fixture := new(capture)
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithModules(fixture))
+	s := h.Seed()
+	h.Exec(t, "UPDATE workspace_members SET role = 'owner', permissions = '[]' WHERE user_id = (SELECT id FROM users WHERE email = 'dev@test.local')")
+	h.Exec(t, "INSERT INTO workspace_members (workspace_id, user_id, role, created, updated) SELECT ?, id, 'owner', created, created FROM users WHERE email = 'dev@test.local'", s.W2.ID)
+	h.Exec(t, "INSERT INTO notification_channels (id, workspace_id, name, type, config, created, updated) VALUES ('channel', ?, 'Ops', 'webhook', '{}', 1, 1)", s.W.ID)
+	var errOut bytes.Buffer
+	args := []string{"user", "disable", "dev@test.local", "--dir", fixture.a.Config.DataDir}
+	if got := cli.Run(t.Context(), args, func(string) (string, bool) { return "", false }, strings.NewReader(""), new(bytes.Buffer), &errOut); got != 0 {
+		t.Fatalf("exit %d: %s", got, errOut.String())
+	}
+	for _, ws := range []string{s.W.ID, s.W2.ID} {
+		rows := h.Read(t, "SELECT last_reason AS reason FROM incidents WHERE kind = 'workspace_owner_changed' AND point = 1 AND workspace_id = ?", ws)
+		if len(rows) != 1 || !strings.Contains(rows[0]["reason"].(string), "command line") {
+			t.Fatalf("owner changed notices in %s = %v", ws, rows)
+		}
+	}
+	// The notice is queued in the outbox like the API's; the hub's sender delivers it on its next poll.
+	if rows := h.Read(t, "SELECT id FROM notifications_log WHERE channel_id = 'channel' AND event = 'point'"); len(rows) != 1 {
+		t.Fatalf("queued deliveries = %v", rows)
+	}
+}

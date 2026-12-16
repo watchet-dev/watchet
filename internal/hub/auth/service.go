@@ -70,7 +70,12 @@ func (s *Service) VerifyCurrent(ctx context.Context, session Session, password, 
 		return false, err
 	}
 	valid, _, err := s.passwords.Verify(ctx, password, hash)
-	settle(err == nil && !valid)
+	hashed := err == nil
+	if hashed && ctx.Err() != nil {
+		// The hash ran but the request ended: it costs an attempt, so a dropped request cannot hold a slot for free.
+		valid, err = false, ctx.Err()
+	}
+	settle(hashed && !valid)
 	return valid, err
 }
 
@@ -111,8 +116,9 @@ func (s *Service) SignIn(ctx context.Context, email, password string, ip netip.A
 	if err != nil {
 		return users.User{}, Session{}, "", err
 	}
+	// From here the hash has run: only a completed sign-in returns the reserved failure.
+	result = failed
 	if !eligible || !valid {
-		result = failed
 		s.logins[1].Add(1)
 		return users.User{}, Session{}, "", ErrInvalidCredentials
 	}
@@ -148,7 +154,6 @@ func (s *Service) SignIn(ctx context.Context, email, password string, ip netip.A
 	})
 	if err != nil {
 		if errors.Is(err, ErrInvalidCredentials) {
-			result = failed
 			s.logins[1].Add(1)
 		}
 		return users.User{}, Session{}, "", err

@@ -63,11 +63,8 @@ func (p *passwords) derive(ctx context.Context, password string, salt []byte, pa
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	key, err := p.engine(ctx, password, salt, params)
-	if err == nil {
-		err = ctx.Err()
-	}
-	return key, err
+	// A completed hash is returned even if ctx ended meanwhile: the caller charges an attempt whose work was done.
+	return p.engine(ctx, password, salt, params)
 }
 
 func (p *passwords) Hash(ctx context.Context, password string) (string, error) {

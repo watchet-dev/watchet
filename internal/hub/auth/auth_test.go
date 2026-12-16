@@ -565,3 +565,54 @@ func TestS0_AUTH_14_EmailDelayCapacity(t *testing.T) {
 		}
 	}
 }
+
+func TestS0_AUTH_23_DisconnectAfterHashKeepsFailure(t *testing.T) {
+	t.Parallel()
+	addr := netip.MustParseAddr("192.0.2.9")
+	session := Session{ID: "session", UserID: "user"}
+	for name, attempt := range map[string]func(context.Context, *Service, string, string) error{
+		"sign-in": func(ctx context.Context, s *Service, password, _ string) error {
+			_, _, _, err := s.SignIn(ctx, "user@test.local", password, addr, "", nil)
+			return err
+		},
+		"confirm": func(ctx context.Context, s *Service, password, hash string) error {
+			_, err := s.VerifyCurrent(ctx, session, password, hash)
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var disconnect atomic.Pointer[context.CancelFunc]
+			s, d, _ := authFixture(t, func(_ context.Context, password string, _ []byte, _ parameters) ([]byte, error) {
+				// The client goes away while the hash runs; the hash still completes.
+				if cancel := disconnect.Load(); cancel != nil {
+					(*cancel)()
+				}
+				hash := TokenHash(password)
+				return hash[:], nil
+			})
+			hash, err := s.HashPassword(t.Context(), fixturePassword)
+			if err != nil {
+				t.Fatal(err)
+			}
+			addUser(t, d, hash)
+			for i := range 5 {
+				ctx, cancel := context.WithCancel(t.Context())
+				disconnect.Store(&cancel)
+				password := "wrong"
+				if i%2 == 1 {
+					password = fixturePassword
+				}
+				if err := attempt(ctx, s, password, hash); err == nil {
+					t.Fatalf("attempt %d succeeded after the client left", i)
+				}
+				cancel()
+			}
+			disconnect.Store(nil)
+			var limited RateLimited
+			if err := attempt(t.Context(), s, fixturePassword, hash); !errors.As(err, &limited) {
+				t.Fatalf("five abandoned attempts were not counted: %v", err)
+			}
+		})
+	}
+}

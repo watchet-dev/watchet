@@ -9,10 +9,13 @@ import (
 	"strings"
 
 	"github.com/watchet-dev/watchet/internal/hub/access"
+	"github.com/watchet-dev/watchet/internal/hub/alerting"
 	"github.com/watchet-dev/watchet/internal/hub/auth"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
+	"github.com/watchet-dev/watchet/internal/hub/settings"
 	"github.com/watchet-dev/watchet/internal/hub/users"
+	"github.com/watchet-dev/watchet/internal/hub/workspaces"
 )
 
 func (c command) user(ctx context.Context, args []string) error {
@@ -92,7 +95,13 @@ func (c command) updateUser(ctx context.Context, d *db.DB, verb, email string, s
 		if err != nil {
 			return err
 		}
-		entry, err := changeUser(ctx, tx, u, verb, hash)
+		var members *workspaces.Service
+		if verb == "disable" {
+			if members, err = c.ownerNotices(ctx, d, tx); err != nil {
+				return err
+			}
+		}
+		entry, err := changeUser(ctx, tx, u, verb, hash, members)
 		if err != nil {
 			return err
 		}
@@ -109,11 +118,28 @@ func (c command) updateUser(ctx context.Context, d *db.DB, verb, email string, s
 	return err
 }
 
+// ownerNotices registers the hook the hub registers for ownership changes, so a disable from the CLI raises the
+// same workspace_owner_changed incident and outbox rows as the API (S6-ADM-5). A running hub's sender picks them
+// up on its next poll, a stopped one when it starts.
+func (c command) ownerNotices(ctx context.Context, d *db.DB, tx *db.Tx) (*workspaces.Service, error) {
+	stored, err := settings.Get(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	cfg := c.cfg
+	if err := cfg.ApplySettings(stored.PublicURL, stored.MachineURL); err != nil {
+		return nil, err
+	}
+	members := workspaces.NewService()
+	engine := alerting.New(d, c.clock, c.log, func() string { return cfg.PublicURL })
+	return members, members.OnMemberChange(engine.OwnerChanged)
+}
+
 type sessionsRevoked struct {
 	Count int64 `json:"sessions_revoked"`
 }
 
-func changeUser(ctx context.Context, tx *db.Tx, u users.User, verb, hash string) (access.Entry, error) {
+func changeUser(ctx context.Context, tx *db.Tx, u users.User, verb, hash string, members *workspaces.Service) (access.Entry, error) {
 	entry := access.Entry{Actor: "cli", TargetType: "user", TargetID: u.ID}
 	switch verb {
 	case "make-admin":
@@ -137,6 +163,9 @@ func changeUser(ctx context.Context, tx *db.Tx, u users.User, verb, hash string)
 			}
 		}
 		if err := users.SetDisabled(ctx, tx, u.ID, true); err != nil {
+			return entry, err
+		}
+		if err := members.RunOwnerDisabled(ctx, tx, u.ID, workspaces.ActorCLI); err != nil {
 			return entry, err
 		}
 	}
