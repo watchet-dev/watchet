@@ -5,6 +5,7 @@
 	import type { Repo } from '#lib/api/types/backups.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import CleanupHeld from './CleanupHeld.svelte';
+	import MaintenanceFailure from './MaintenanceFailure.svelte';
 	import CodeBlock from '#lib/components/common/CodeBlock.svelte';
 	import { maintain, repoSnapshotsPath } from './data.js';
 	import { requestId } from './format.js';
@@ -62,6 +63,8 @@
 				<CodeBlock code="sudo watchet-agent backup password --confirm" />
 			</Callout>
 		{/if}
+
+		<MaintenanceFailure {slug} {repo} {canWrite} {onChanged} />
 
 		<CleanupHeld {slug} {repo} {canWrite} {onChanged} />
 

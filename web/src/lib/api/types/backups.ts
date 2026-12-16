@@ -108,9 +108,14 @@ export type Repo = {
 	unknown_snapshots: number;
 	last_maintenance_ms: number | null;
 	last_maintenance_ok: boolean | null;
+	/** The failed last maintenance's error and log tail, empty otherwise (S5-MAI-6). */
+	last_maintenance_error: string;
+	last_maintenance_log: string;
 	last_check_ms: number | null;
 	last_check_ok: boolean | null;
 	maintenance_active: boolean;
+	/** A maintenance or check alert of the repository is open (S5-MAI-6). */
+	maintenance_alerts_open: boolean;
 	window: MaintenanceWindow | null;
 	large_cleanup_allowed: boolean;
 	archived_ms: number | null;

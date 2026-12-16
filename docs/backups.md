@@ -92,6 +92,11 @@ The hub opens a deletion window when the maintenance command is delivered. It cl
 the result and lasts at most six hours. A large deletion can require an explicitly confirmed one-time
 allowance. Accepted deletions move objects to trash for at least seven full UTC days by default.
 
+A failed maintenance or integrity check opens an incident that the next successful maintenance resolves. The
+repository card shows the agent's error and the end of the restic log. When that server will not run
+maintenance again soon (it is offline or retired), a developer can resolve both incidents by hand from the card
+after entering their password; the next failed maintenance opens them again.
+
 The workspace storage budget includes live and archived repositories, trash and pending uploads.
 The hub also stops accepting uploads that would reduce free space below the larger of 10% of the data
 filesystem or its configured reserve. The default workspace budget is 20 GiB and the default configured

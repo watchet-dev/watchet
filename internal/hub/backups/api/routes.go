@@ -20,6 +20,7 @@ import (
 const (
 	manageAction  = "backups.manage"
 	cleanupAction = "backup.allow_large_cleanup"
+	resolveAction = "backup.resolve_alerts"
 	readAction    = "backup.read_access"
 )
 
@@ -36,6 +37,7 @@ func (a *Routes) Register(r *httpx.Router, c clock.Clock) error {
 		{Name: "backups.list", Policy: access.Member, Workspace: true},
 		{Name: manageAction, Policy: access.Permitted(workspaces.PermBackupsManage), Workspace: true, Write: true},
 		{Name: cleanupAction, Policy: access.Permitted(workspaces.PermBackupsManage), Workspace: true, Write: true, Confirm: true},
+		{Name: resolveAction, Policy: access.Permitted(workspaces.PermBackupsManage), Workspace: true, Write: true, Confirm: true},
 		{Name: readAction, Policy: access.Permitted(workspaces.PermBackupsRestore), Workspace: true, Write: true, Confirm: true},
 	} {
 		if err := a.Access.RegisterAction(rule); err != nil {
@@ -61,6 +63,7 @@ func (a *Routes) Register(r *httpx.Router, c clock.Clock) error {
 	ws.Handle("GET /repos", access.Member, a.repos)
 	ws.Handle("POST /repos/{id}/maintain", access.Permitted(workspaces.PermBackupsManage), a.maintain)
 	ws.Handle("POST /repos/{id}/allow-large-cleanup", access.Permitted(workspaces.PermBackupsManage), a.cleanup, httpx.Confirm(cleanupAction))
+	ws.Handle("POST /repos/{id}/resolve-alerts", access.Permitted(workspaces.PermBackupsManage), a.resolveAlerts, httpx.Confirm(resolveAction))
 	ws.Handle("POST /repos/{id}/read-token", access.Permitted(workspaces.PermBackupsRestore), a.readToken, httpx.Confirm(readAction))
 	ws.Handle("GET /repos/{id}/snapshots", access.Member, a.repoSnapshots)
 	ws.Handle("GET /storage", access.Member, a.workspaceStorage)
@@ -180,6 +183,12 @@ func (a *Routes) maintain(w http.ResponseWriter, r *http.Request) error {
 func (a *Routes) cleanup(w http.ResponseWriter, r *http.Request) error {
 	return a.write(w, r, cleanupAction, http.StatusOK, nil, func(ctx context.Context, tx *db.Tx, ws, id string) (any, error) {
 		return a.Backups.AllowLargeCleanup(ctx, tx, ws, id)
+	})
+}
+
+func (a *Routes) resolveAlerts(w http.ResponseWriter, r *http.Request) error {
+	return a.write(w, r, resolveAction, http.StatusOK, nil, func(ctx context.Context, tx *db.Tx, ws, id string) (any, error) {
+		return a.Backups.ResolveMaintenanceAlerts(ctx, tx, ws, id)
 	})
 }
 

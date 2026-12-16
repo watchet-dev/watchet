@@ -52,27 +52,30 @@ type JobView struct {
 }
 
 type RepoView struct {
-	maintenanceID       *string
-	ID                  string      `json:"id"`
-	ServerID            string      `json:"server_id"`
-	ServerName          string      `json:"server_name"`
-	ServerLive          bool        `json:"server_live"`
-	ResticVersion       string      `json:"restic_version"`
-	InitializedMS       *int64      `json:"initialized_ms"`
-	PasswordConfirmedMS *int64      `json:"password_confirmed_ms"`
-	UsedBytes           int64       `json:"used_bytes"`
-	TrashBytes          int64       `json:"trash_bytes"`
-	UnknownSnapshots    int64       `json:"unknown_snapshots"`
-	LastMaintenanceMS   *int64      `json:"last_maintenance_ms"`
-	LastMaintenanceOK   *bool       `json:"last_maintenance_ok"`
-	LastCheckMS         *int64      `json:"last_check_ms"`
-	LastCheckOK         *bool       `json:"last_check_ok"`
-	MaintenanceActive   bool        `json:"maintenance_active"`
-	Window              *WindowView `json:"window"`
-	LargeCleanupAllowed bool        `json:"large_cleanup_allowed"`
-	ArchivedMS          *int64      `json:"archived_ms"`
-	ArchivedReason      *string     `json:"archived_reason"`
-	RepoURL             *string     `json:"repo_url"`
+	maintenanceID         *string
+	ID                    string      `json:"id"`
+	ServerID              string      `json:"server_id"`
+	ServerName            string      `json:"server_name"`
+	ServerLive            bool        `json:"server_live"`
+	ResticVersion         string      `json:"restic_version"`
+	InitializedMS         *int64      `json:"initialized_ms"`
+	PasswordConfirmedMS   *int64      `json:"password_confirmed_ms"`
+	UsedBytes             int64       `json:"used_bytes"`
+	TrashBytes            int64       `json:"trash_bytes"`
+	UnknownSnapshots      int64       `json:"unknown_snapshots"`
+	LastMaintenanceMS     *int64      `json:"last_maintenance_ms"`
+	LastMaintenanceOK     *bool       `json:"last_maintenance_ok"`
+	LastMaintenanceError  string      `json:"last_maintenance_error"`
+	LastMaintenanceLog    string      `json:"last_maintenance_log"`
+	LastCheckMS           *int64      `json:"last_check_ms"`
+	LastCheckOK           *bool       `json:"last_check_ok"`
+	MaintenanceActive     bool        `json:"maintenance_active"`
+	MaintenanceAlertsOpen bool        `json:"maintenance_alerts_open"`
+	Window                *WindowView `json:"window"`
+	LargeCleanupAllowed   bool        `json:"large_cleanup_allowed"`
+	ArchivedMS            *int64      `json:"archived_ms"`
+	ArchivedReason        *string     `json:"archived_reason"`
+	RepoURL               *string     `json:"repo_url"`
 }
 
 type WindowView struct {
@@ -158,7 +161,7 @@ func (s *Service) ListRepos(ctx context.Context, workspace string, f ListFilter)
 	if err != nil {
 		return nil, err
 	}
-	return views, s.setActiveMaintenance(ctx, q, workspace, views)
+	return views, s.completeRepoViews(ctx, q, workspace, views)
 }
 
 func (s *Service) repoURL(server string) *string {
@@ -174,7 +177,7 @@ func (s *Service) repoView(ctx context.Context, q db.Querier, workspace, id stri
 		return RepoView{}, err
 	}
 	views := []RepoView{view}
-	err = s.setActiveMaintenance(ctx, q, workspace, views)
+	err = s.completeRepoViews(ctx, q, workspace, views)
 	return views[0], err
 }
 

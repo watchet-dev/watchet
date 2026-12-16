@@ -140,6 +140,13 @@ export default {
 	'backups.repo.maintenance_running': 'Maintenance running',
 	'backups.repo.maintenance_started': 'Maintenance sent to the agent',
 	'backups.repo.maintain': 'Run maintenance now',
+	'backups.repo.maintenance_failed': 'Last maintenance failed',
+	'backups.repo.resolve': 'Resolve by hand',
+	'backups.repo.resolve_why':
+		'Its incidents resolve after the next successful maintenance. Resolve them by hand if this server no longer runs maintenance.',
+	'backups.repo.resolve_title': 'Resolve the maintenance incidents of {server}',
+	'backups.repo.resolve_confirm':
+		'The open maintenance and check incidents of this repository resolve now. A later failed maintenance opens them again.',
 	'backups.repo.check': 'Last check',
 	'backups.repo.restic': 'restic version',
 	'backups.repo.window': 'Cleanup window',
