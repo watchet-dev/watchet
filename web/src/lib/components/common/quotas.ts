@@ -4,6 +4,7 @@
 /** The quotas the UI can name, in display order. */
 export const QUOTAS = [
 	'sites',
+	'heartbeats',
 	'ssl_targets',
 	'servers',
 	'error_projects',

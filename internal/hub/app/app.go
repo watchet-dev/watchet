@@ -28,6 +28,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/errtrack"
 	"github.com/watchet-dev/watchet/internal/hub/gateway"
 	"github.com/watchet-dev/watchet/internal/hub/health"
+	"github.com/watchet-dev/watchet/internal/hub/heartbeats"
 	"github.com/watchet-dev/watchet/internal/hub/hostmetrics"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
@@ -71,6 +72,7 @@ type App struct {
 	HostMetrics *hostmetrics.Service
 	Errors      *errtrack.Service
 	Backups     *backups.Service
+	Heartbeats  *heartbeats.Service
 	Gateway     *gateway.Gateway
 	Router      *httpx.Router
 	Started     time.Time
@@ -323,6 +325,9 @@ func RegisterSecrets(keys *secrets.Keyring) error {
 	if err := keys.RegisterField("sites", "headers"); err != nil {
 		return err
 	}
+	if err := heartbeats.RegisterSecrets(keys); err != nil {
+		return err
+	}
 	return errtrack.RegisterSecrets(keys)
 }
 
@@ -370,6 +375,7 @@ func (a *App) initRegistries() {
 	a.Servers = servers.New(a.DB, a.Clock, a.Alerting, a.Quota, func() string { _, machine := a.origins(); return machine }, a.agentRelease())
 	a.Gateway = gateway.New(a.DB, a.Clock, a.Log)
 	a.Servers.SetGateway(a.Gateway, a.Gateway.PushConfig)
+	a.Heartbeats = heartbeats.New(a.DB, a.Clock, a.Log, a.Keys, a.Alerting, func() string { _, machine := a.origins(); return machine })
 	a.Backups = backups.NewService(backups.NewStorage(a.Config.DataDir, a.DB, a.Clock, a.Gateway),
 		a.Config.BackupMinKeepLast, func() string { _, machine := a.origins(); return machine })
 }

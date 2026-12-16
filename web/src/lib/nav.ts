@@ -4,6 +4,7 @@
 import type { Component } from 'svelte';
 import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
 import Globe from '@lucide/svelte/icons/globe';
+import HeartPulse from '@lucide/svelte/icons/heart-pulse';
 import Server from '@lucide/svelte/icons/server';
 import Bug from '@lucide/svelte/icons/bug';
 import Database from '@lucide/svelte/icons/database';
@@ -43,6 +44,14 @@ export const nav: NavItem[] = [
 		order: 10,
 		scope: 'workspace',
 		also: ['/ssl']
+	},
+	{
+		id: 'heartbeats',
+		href: '/heartbeats',
+		icon: HeartPulse,
+		labelKey: 'nav.heartbeats',
+		order: 20,
+		scope: 'workspace'
 	},
 	{
 		id: 'servers',

@@ -9,6 +9,7 @@ const KIND_SOURCE: Record<string, string> = {
 	workspace_owner_changed: 'workspace',
 	site_down: 'site',
 	site_degraded: 'site',
+	heartbeat_down: 'heartbeat',
 	ssl_expiry: 'ssl',
 	ssl_invalid: 'ssl',
 	ssl_unreachable: 'ssl',
@@ -35,6 +36,7 @@ const KIND_SOURCE: Record<string, string> = {
 
 export const INCIDENT_SOURCES = [
 	'site',
+	'heartbeat',
 	'ssl',
 	'server',
 	'error_project',

@@ -22,7 +22,7 @@ func TestS9_CH_1_ExistingChannelsReadEnglishUTC(t *testing.T) {
 		t.Fatal(err)
 	}
 	result, err := d.Migrate(ctx, dir, "stage9")
-	if err != nil || result.From != 12 || result.To != 14 {
+	if err != nil || result.From != 12 || result.To != latestMigration(t) {
 		t.Fatalf("upgrade = %+v, %v", result, err)
 	}
 	for _, where := range []string{

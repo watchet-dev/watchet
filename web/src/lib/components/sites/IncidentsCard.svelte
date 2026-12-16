@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { formatStamp } from '#lib/utils/time.js';
-	// Incidents of one site (Stage 1 route 55 with source_type=site), newest first: the first 20 are
+	// Incidents of one site or heartbeat (Stage 1 route 55 with source_type), newest first: the first 20 are
 	// read again every 15 s, "Show more" adds older pages below them. Start, end, duration, reason, ack.
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { Incident } from '#lib/api/types/sites.js';
@@ -9,6 +9,7 @@
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
 	import StatusBadge from '#lib/components/common/StatusBadge.svelte';
 	import { incidentsPath } from '#lib/components/incidents/filters.js';
+	import { kindLabel } from '#lib/components/notifications/kinds.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
@@ -16,14 +17,14 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { duration, shortTime } from './format.js';
 
-	type Props = { slug: string; id: string; canWrite: boolean };
-	let { slug, id, canWrite }: Props = $props();
+	type Props = { slug: string; id: string; canWrite: boolean; source?: 'site' | 'heartbeat' };
+	let { slug, id, canWrite, source = 'site' }: Props = $props();
 
-	const filters = { state: 'all', source: 'site', kind: '' };
 	const list = new Paged<Incident>(
-		() => incidentsPath(slug, { ...filters, sourceId: id }),
+		() => incidentsPath(slug, { state: 'all', source, kind: '', sourceId: id }),
 		DETAIL_PAGE
 	);
+	const label = (kind: string) => (source === 'site' ? t(`sites.kind.${kind}`) : kindLabel(kind));
 	const refresh = () => list.refresh((x) => x.id);
 	// The poll only times the refresh of page one; the list holds the data.
 	const ticker = poll(refresh, 15_000);
@@ -75,7 +76,7 @@
 							class="max-w-0 truncate text-text-secondary"
 							title={x.last_reason || x.cause}
 						>
-							{x.last_reason || x.cause || t(`sites.kind.${x.kind}`)}
+							{x.last_reason || x.cause || label(x.kind)}
 						</Table.Cell>
 						<Table.Cell class="text-right text-text-tertiary">
 							{#if x.acked}{t('sites.incidents.acked')}

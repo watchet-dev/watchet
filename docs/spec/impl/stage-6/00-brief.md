@@ -57,6 +57,7 @@ invites and admin membership powers, and nothing else. The screens are in
 | `servers.manage` | creating, editing and deleting servers, rotating agent tokens |
 | `servers.commands` | sending commands to agents |
 | `sites.manage` | sites and SSL targets: create, edit, delete, pause, resume, check now, test |
+| `heartbeats.manage` | heartbeat monitors: create, edit, delete, pause, resume, mute, see and regenerate the ping URL |
 | `errors.projects` | error projects: create, edit, delete, rotate key, test event |
 | `errors.triage` | issue status changes, bulk actions, delete |
 | `alerts.manage` | channels and alert rules, server thresholds |

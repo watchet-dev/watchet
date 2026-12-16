@@ -54,6 +54,11 @@ var kinds = map[string]phrases{
 		problem:  text{"Domain registration of {name} expires soon", "Регистрация домена {name} скоро истекает"},
 		recovery: text{"Domain registration of {name} renewed", "Регистрация домена {name} продлена"},
 	},
+	"heartbeat_down": {
+		problem:  text{"{name} is down", "{name}: задача не отработала"},
+		recovery: text{"{name} is up again", "{name}: задача снова работает"},
+		down:     true,
+	},
 	"server_offline": {
 		problem: text{"{name} is offline", "{name} не на связи"}, recovery: text{"{name} is back online", "{name} снова на связи"},
 		down: true,

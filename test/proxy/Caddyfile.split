@@ -6,7 +6,7 @@
 {$WATCHET_MACHINE_URL} {
 	encode zstd gzip
 
-	@machine path /api/watchet/agent/ws /api/watchet/agent/enroll /api/watchet/agent/self /api/watchet/restic/*
+	@machine path /api/watchet/agent/ws /api/watchet/agent/enroll /api/watchet/agent/self /api/watchet/restic/* /ping/*
 	handle @machine {
 		reverse_proxy watchet:8090
 	}

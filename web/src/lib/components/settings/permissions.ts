@@ -5,6 +5,7 @@ export const PERMISSION_GROUPS: { id: string; keys: Permission[] }[] = [
 	{ id: 'members', keys: ['members.remove', 'members.manage', 'invites.manage'] },
 	{ id: 'servers', keys: ['servers.manage', 'servers.commands'] },
 	{ id: 'sites', keys: ['sites.manage'] },
+	{ id: 'heartbeats', keys: ['heartbeats.manage'] },
 	{ id: 'errors', keys: ['errors.projects', 'errors.triage'] },
 	{ id: 'alerts', keys: ['alerts.manage'] },
 	{ id: 'backups', keys: ['backups.manage', 'backups.restore'] }

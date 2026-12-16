@@ -4,6 +4,8 @@ Self-hosted monitoring with a small memory footprint, for a developer's own site
 clients. Website: [watchet.dev](https://watchet.dev/).
 
 - **Sites**: uptime, status and keyword checks, response time and TLS certificate expiry.
+- **Heartbeats**: cron jobs, queue workers and backup scripts ping a URL on every run; a missed or failed run
+  alerts.
 - **Servers**: CPU, memory, disks, network and Docker containers, from a small agent on each Linux server.
 - **Errors**: Sentry-compatible error tracking; the official Sentry SDKs send to it unchanged.
 - **Database backups**: PostgreSQL, MySQL, MariaDB and SQLite dumps, encrypted with a password only you hold.
@@ -26,6 +28,7 @@ upgrades, backups and moving the hub.
 - [Configuration](docs/configuration.md): every setting of the hub and the agent
 - [Alerting](docs/alerting.md): Telegram, incidents, rules, muting
 - [Sites](docs/sites.md): uptime and certificate checks
+- [Heartbeats](docs/heartbeats.md): cron jobs, queues and backup scripts that ping on every run
 - [Servers](docs/servers.md) and the [agent](docs/agent.md)
 - [Error tracking](docs/errors.md): connect a Sentry SDK
 - [Database backups](docs/backups.md): setup, retention and restore

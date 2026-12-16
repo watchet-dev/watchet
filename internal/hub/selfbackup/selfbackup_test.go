@@ -102,9 +102,13 @@ func TestS0_BAK_1_S0_BAK_2_S0_BAK_4_S0_BAK_5_S0_BAK_6_archive(t *testing.T) {
 	original := info
 	path := filepath.Join(a.Config.DataDir, "backups", info.Name)
 	manifest, sqlite := unpack(t, path)
+	current, err := db.MigrationVersion(t.Context(), a.DB.Reader())
+	if err != nil {
+		t.Fatal(err)
+	}
 	sum := sha256.Sum256(sqlite)
 	if manifest.Format != 1 || manifest.DBSHA256 != hex.EncodeToString(sum[:]) || manifest.DBSize != int64(len(sqlite)) ||
-		manifest.LastMigration != 14 || manifest.KeyID != a.Keys.ActiveID() || !slices.Contains(manifest.KeyIDs, a.Keys.ActiveID()) {
+		manifest.LastMigration != current || manifest.KeyID != a.Keys.ActiveID() || !slices.Contains(manifest.KeyIDs, a.Keys.ActiveID()) {
 		t.Fatalf("unexpected manifest %+v", manifest)
 	}
 	keys, err := os.ReadFile(filepath.Join(a.Config.DataDir, "encryption.key"))

@@ -28,7 +28,7 @@ INSERT INTO ssl_target_sites (ssl_target_id, site_id) VALUES ('auto', 'secure');
 		t.Fatal(err)
 	}
 	result, err := d.Migrate(ctx, dir, "stage12")
-	if err != nil || result.From != 13 || result.To != 14 {
+	if err != nil || result.From != 13 || result.To != latestMigration(t) {
 		t.Fatalf("upgrade = %+v, %v", result, err)
 	}
 	for _, where := range []string{

@@ -12,6 +12,14 @@
   who adds it. Alert messages are shorter, say what happened, why and since when in that language and zone, and
   the test notification, the summary of collapsed alerts and known delivery errors are translated too.
 - A chat that blocked the bot or removed it from the group fails the delivery at once instead of retrying.
+- Heartbeat monitors for cron jobs, queue workers and backup scripts: a job calls its heartbeat's URL on every
+  run (`/ping/<token>`, plus `/start` and `/fail`), and a missed, unfinished or failed run opens a `heartbeat_down`
+  incident that the next success resolves. Each heartbeat has a period or a cron schedule with a time zone, a
+  grace, uptime, a ping log, pause and mute. A new `heartbeats.manage` permission, granted to everyone who manages
+  sites, controls them; the workspace quota `heartbeats` defaults to 20. See the
+  [heartbeats guide](docs/heartbeats.md).
+- Show the times in a site's incident table in the account's time zone, as their tooltips do, instead of the
+  browser's.
 - A short Docker hiccup no longer shows every container of a server as down: the agent waits 4 s for the container
   list instead of 2 s, and the hub counts running containers as down only once Docker has been unavailable for the
   `container_down` delay.

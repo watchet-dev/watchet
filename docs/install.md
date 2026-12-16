@@ -85,7 +85,7 @@ The hub serves plain HTTP; Caddy in front of it gets the TLS certificate and pas
 `WATCHET_PUBLIC_URL` is the exact origin your browser uses: scheme, host and port. Agents and error SDKs use the
 same address unless you set a separate machine URL. Every setting is in [Configuration](configuration.md). To
 give agent traffic a host of its own, [`test/proxy/Caddyfile.split`](../test/proxy/Caddyfile.split) shows a
-Caddyfile that passes only the agent, backup and error-ingest routes there.
+Caddyfile that passes only the agent, backup, error-ingest and [heartbeat ping](heartbeats.md) routes there.
 
 ### Inside a private network
 

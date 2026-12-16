@@ -21,6 +21,24 @@ import (
 	"github.com/watchet-dev/watchet/internal/clock"
 )
 
+// latestMigration is the newest embedded migration version, so an upgrade test does not change with each new one.
+func latestMigration(t *testing.T) int64 {
+	t.Helper()
+	names, err := fs.Glob(migrationSources(), "*.sql")
+	if err != nil || len(names) == 0 {
+		t.Fatal("no migrations", err)
+	}
+	var latest int64
+	for _, name := range names {
+		var version int64
+		if _, err := fmt.Sscanf(name, "%d_", &version); err != nil {
+			t.Fatal(name, err)
+		}
+		latest = max(latest, version)
+	}
+	return latest
+}
+
 func migrationDB(t *testing.T, path string, logger *slog.Logger) *DB {
 	t.Helper()
 	d, err := Open(t.Context(), Options{Path: path, Clock: clock.NewFake(time.Unix(10, 0)), Log: logger})
@@ -41,11 +59,11 @@ func TestS0_MIG_1_S4_DB_0_S5_DB_0_FreshSchema(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
-	// A guard against hangs, not a speed limit: under -race on CI the fourteen migrations outlast 5 s.
+	// A guard against hangs, not a speed limit: under -race on CI the thirteen migrations outlast 5 s.
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
 	result, err := d.Migrate(ctx, dir, "test")
-	if err != nil || result.From != 0 || result.To != 14 || result.Snapshot != "" {
+	if err != nil || result.From != 0 || result.To != latestMigration(t) || result.Snapshot != "" {
 		t.Fatalf("migrate = %+v, %v", result, err)
 	}
 	rows, err := d.Reader().QueryContext(ctx, "PRAGMA foreign_key_check")
@@ -124,7 +142,7 @@ func TestS0_MIG_2_SnapshotAndUpgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	result, err := d.Migrate(ctx, dir, "test")
-	if err != nil || result.From != 3 || result.To != 14 || result.Snapshot != snapshot {
+	if err != nil || result.From != 3 || result.To != latestMigration(t) || result.Snapshot != snapshot {
 		t.Fatalf("upgrade = %+v, %v", result, err)
 	}
 	after, err := os.ReadFile(snapshot)
@@ -156,14 +174,14 @@ func TestS0_MIG_3_FailureLeavesVersionAndSnapshot(t *testing.T) {
 	}
 	result, err := d.migrate(ctx, dir, "failtest", failingSource(t))
 	snapshot := filepath.Join(dir, "pre-failtest-from-v4.db")
-	if err == nil || result.Snapshot != snapshot || !strings.Contains(log.String(), "0901_fail.sql") || !strings.Contains(log.String(), snapshot) {
+	if err == nil || result.Snapshot != snapshot || !strings.Contains(log.String(), "0015_fail.sql") || !strings.Contains(log.String(), snapshot) {
 		t.Fatalf("failed upgrade = %+v, %v, log: %s", result, err, log.String())
 	}
 	if info, err := os.Stat(snapshot); err != nil || info.Size() == 0 {
 		t.Fatalf("missing pre-migration image: %v", err)
 	}
 	var version, tables int
-	if err := d.Reader().QueryRowContext(ctx, "SELECT max(version_id) FROM goose_db_version").Scan(&version); err != nil || version != 900 {
+	if err := d.Reader().QueryRowContext(ctx, "SELECT max(version_id) FROM goose_db_version").Scan(&version); err != nil || version != 14 {
 		t.Fatalf("migration version after failure = %d, %v", version, err)
 	}
 	if err := d.Reader().QueryRowContext(ctx, "SELECT count(*) FROM sqlite_schema WHERE name = 'rolled_back'").Scan(&tables); err != nil || tables != 0 {
@@ -171,24 +189,28 @@ func TestS0_MIG_3_FailureLeavesVersionAndSnapshot(t *testing.T) {
 	}
 }
 
-// failingSource holds the real migrations, then 0900 that succeeds and 0901 that fails; the high numbers stay
-// clear of the migrations still to come.
+// failingSource holds the released migrations, then 0014 that succeeds and 0015 that fails.
 func failingSource(t *testing.T) fs.FS {
 	t.Helper()
 	source := fstest.MapFS{}
-	names, err := fs.Glob(migrationSources(), "*.sql")
+	manifest, err := fs.ReadFile(migrationSources(), "released.sha256")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range names {
+	for line := range strings.Lines(string(manifest)) {
+		fields := strings.Fields(line)
+		if len(fields) != 2 {
+			t.Fatalf("invalid manifest line %q", line)
+		}
+		name := fields[1]
 		data, err := fs.ReadFile(migrationSources(), name)
 		if err != nil {
 			t.Fatal(err)
 		}
 		source[name] = &fstest.MapFile{Data: data}
 	}
-	source["0900_success.sql"] = &fstest.MapFile{Data: []byte("-- +goose Up\nCREATE TABLE kept (id INTEGER);\n")}
-	source["0901_fail.sql"] = &fstest.MapFile{Data: []byte("-- +goose Up\nCREATE TABLE rolled_back (id INTEGER);\nINSERT INTO missing_table VALUES (1);\n")}
+	source["0014_success.sql"] = &fstest.MapFile{Data: []byte("-- +goose Up\nCREATE TABLE kept (id INTEGER);\n")}
+	source["0015_fail.sql"] = &fstest.MapFile{Data: []byte("-- +goose Up\nCREATE TABLE rolled_back (id INTEGER);\nINSERT INTO missing_table VALUES (1);\n")}
 	return source
 }
 
@@ -326,7 +348,7 @@ func TestS0_MIG_4_RejectNewerWithoutWriting(t *testing.T) {
 			t.Error(closeErr)
 		}
 	}
-	if err == nil || !strings.Contains(err.Error(), "9999") || !strings.Contains(err.Error(), "binary version 14") {
+	if err == nil || !strings.Contains(err.Error(), "9999") || !strings.Contains(err.Error(), fmt.Sprintf("binary version %d", latestMigration(t))) {
 		t.Fatalf("newer database result = %v", err)
 	}
 	after, err := os.ReadFile(path)

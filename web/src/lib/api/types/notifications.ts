@@ -113,6 +113,7 @@ export type Delivery = {
 
 // Minimal shapes of other areas' list rows, used to name and pick the target of a per-target rule.
 export type SiteRef = { id: string; name: string };
+export type HeartbeatRef = { id: string; name: string };
 export type SSLTargetRef = { id: string; host: string; port: number };
 export type ServerRef = { id: string; name: string };
 export type ErrorProjectRef = { id: string; name: string };

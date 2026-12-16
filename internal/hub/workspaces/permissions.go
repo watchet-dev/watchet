@@ -14,24 +14,25 @@ const (
 
 // Permission keys a developer's membership can hold (S6-PERM-1). The owner holds every key; an observer none.
 const (
-	PermMembersRemove   = "members.remove"
-	PermMembersManage   = "members.manage"
-	PermInvitesManage   = "invites.manage"
-	PermServersManage   = "servers.manage"
-	PermServersCommands = "servers.commands"
-	PermSitesManage     = "sites.manage"
-	PermErrorsProjects  = "errors.projects"
-	PermErrorsTriage    = "errors.triage"
-	PermAlertsManage    = "alerts.manage"
-	PermBackupsManage   = "backups.manage"
-	PermBackupsRestore  = "backups.restore"
+	PermMembersRemove    = "members.remove"
+	PermMembersManage    = "members.manage"
+	PermInvitesManage    = "invites.manage"
+	PermServersManage    = "servers.manage"
+	PermServersCommands  = "servers.commands"
+	PermSitesManage      = "sites.manage"
+	PermHeartbeatsManage = "heartbeats.manage"
+	PermErrorsProjects   = "errors.projects"
+	PermErrorsTriage     = "errors.triage"
+	PermAlertsManage     = "alerts.manage"
+	PermBackupsManage    = "backups.manage"
+	PermBackupsRestore   = "backups.restore"
 )
 
 // AllPermissions lists every key in display order. A later feature that adds a key grants it to existing
 // members only through its own migration.
 var AllPermissions = []string{
 	PermMembersRemove, PermMembersManage, PermInvitesManage, PermServersManage, PermServersCommands,
-	PermSitesManage, PermErrorsProjects, PermErrorsTriage, PermAlertsManage, PermBackupsManage, PermBackupsRestore,
+	PermSitesManage, PermHeartbeatsManage, PermErrorsProjects, PermErrorsTriage, PermAlertsManage, PermBackupsManage, PermBackupsRestore,
 }
 
 // NormalizePermissions validates keys and returns them deduplicated in registry order.

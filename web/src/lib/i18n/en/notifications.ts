@@ -178,6 +178,7 @@ export default {
 	'notifications.state.sent_at': 'Sent {time}',
 
 	'alerts.source.site': 'Sites',
+	'alerts.source.heartbeat': 'Heartbeats',
 	'alerts.source.ssl': 'SSL',
 	'alerts.source.server': 'Servers',
 	'alerts.source.error_project': 'Errors',
@@ -191,6 +192,7 @@ export default {
 	'alerts.kind.workspace_owner_changed': 'Workspace owner changed',
 	'alerts.kind.site_down': 'Site down',
 	'alerts.kind.site_degraded': 'Site degraded',
+	'alerts.kind.heartbeat_down': 'Heartbeat down',
 	'alerts.kind.ssl_expiry': 'Certificate expires',
 	'alerts.kind.ssl_invalid': 'Certificate invalid',
 	'alerts.kind.ssl_unreachable': 'Certificate host unreachable',
@@ -231,6 +233,7 @@ export default {
 	'incidents.state.all': 'All',
 	'incidents.source.all': 'All sources',
 	'incidents.source.site': 'Sites',
+	'incidents.source.heartbeat': 'Heartbeats',
 	'incidents.source.ssl': 'Certificates',
 	'incidents.source.server': 'Servers',
 	'incidents.source.error_project': 'Error projects',
