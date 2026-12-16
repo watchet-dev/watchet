@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -102,7 +103,7 @@ func (c *Client) rdap(ctx context.Context, base, name string) (Result, time.Dura
 		if errors.Is(err, errRedirect) {
 			return failed("rdap", ErrBadResponse), 0
 		}
-		return failed("rdap", networkError(ctx)), 0
+		return failed("rdap", networkError(ctx, err)), 0
 	}
 	defer resp.Body.Close()
 	switch {
@@ -164,11 +165,13 @@ func readError(ctx context.Context, err error) string {
 	if errors.Is(err, errTooLarge) {
 		return ErrBadResponse
 	}
-	return networkError(ctx)
+	return networkError(ctx, err)
 }
 
-func networkError(ctx context.Context) string {
-	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+// networkError codes a failed request: a timeout when the request's deadline passed, whether the context or the
+// connection's own deadline noticed it first.
+func networkError(ctx context.Context, err error) string {
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.Is(err, os.ErrDeadlineExceeded) {
 		return ErrTimeout
 	}
 	return ErrUnreachable

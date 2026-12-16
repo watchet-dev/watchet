@@ -148,7 +148,7 @@ func (c *Client) whois(ctx context.Context, host, query string) ([]byte, string)
 	defer cancel()
 	conn, err := c.net.DialPublic(ctx, "tcp", net.JoinHostPort(host, "43"))
 	if err != nil {
-		return nil, networkError(ctx)
+		return nil, networkError(ctx, err)
 	}
 	defer conn.Close()
 	deadline, _ := ctx.Deadline()
@@ -158,7 +158,7 @@ func (c *Client) whois(ctx context.Context, host, query string) ([]byte, string)
 		return nil, ErrUnreachable
 	}
 	if _, err := conn.Write([]byte(query + "\r\n")); err != nil {
-		return nil, networkError(ctx)
+		return nil, networkError(ctx, err)
 	}
 	body, err := readLimited(conn, whoisLimit)
 	if err != nil {
