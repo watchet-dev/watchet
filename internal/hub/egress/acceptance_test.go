@@ -31,7 +31,7 @@ func TestS1_A8_S1_7_WorkspaceEgress(t *testing.T) {
 	s := newService(func(context.Context, string) (bool, error) { return allow.Load(), nil }, nil, withNetwork(
 		dnsResolver(func() [4]byte { return answer.Load().([4]byte) }),
 		func() ([]net.Addr, error) {
-			return []net.Addr{&net.IPNet{IP: net.ParseIP("203.0.113.42"), Mask: net.CIDRMask(24, 32)}}, nil
+			return []net.Addr{&net.IPNet{IP: net.ParseIP("9.9.9.9"), Mask: net.CIDRMask(24, 32)}}, nil
 		},
 	))
 	if err := s.RefreshAddresses(context.Background()); err != nil {
@@ -56,7 +56,7 @@ func TestS1_A8_S1_7_WorkspaceEgress(t *testing.T) {
 		}
 		return err
 	}
-	private := map[string][4]byte{"10.0.0.5": {10, 0, 0, 5}, "100.100.1.1": {100, 100, 1, 1}, "hub": {203, 0, 113, 42}}
+	private := map[string][4]byte{"10.0.0.5": {10, 0, 0, 5}, "100.100.1.1": {100, 100, 1, 1}, "hub": {9, 9, 9, 9}}
 	never := map[string][4]byte{"169.254.169.254": {169, 254, 169, 254}, "127.0.0.1": {127, 0, 0, 1}}
 	for name, ip := range private {
 		if err := get(ip); !errors.Is(err, ErrNotAllowed) {

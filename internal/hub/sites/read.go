@@ -51,7 +51,8 @@ func (f SiteFilter) accepts(site Site) bool {
 	if f.Status != "" && site.Status != f.Status {
 		return false
 	}
-	if f.Query != "" && !strings.Contains(strings.ToLower(site.Name), f.Query) && !strings.Contains(strings.ToLower(site.URL), f.Query) {
+	if f.Query != "" && !strings.Contains(strings.ToLower(site.Name), f.Query) && !strings.Contains(strings.ToLower(site.URL), f.Query) &&
+		!strings.Contains(site.Host, f.Query) {
 		return false
 	}
 	if f.AfterID == "" {

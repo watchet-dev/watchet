@@ -23,7 +23,7 @@ func TestS1_EGR_2_S1_EGR_3_S1_EGR_4_S1_EGR_7_AddressPolicy(t *testing.T) {
 	s := newService(nil, func() (string, string) { return "", "" }, withNetwork(
 		net.DefaultResolver,
 		func() ([]net.Addr, error) {
-			return []net.Addr{&net.IPNet{IP: net.ParseIP("203.0.113.42"), Mask: net.CIDRMask(24, 32)}}, nil
+			return []net.Addr{&net.IPNet{IP: net.ParseIP("9.9.9.9"), Mask: net.CIDRMask(24, 32)}}, nil
 		},
 	))
 	ctx := context.Background()
@@ -41,9 +41,9 @@ func TestS1_EGR_2_S1_EGR_3_S1_EGR_4_S1_EGR_7_AddressPolicy(t *testing.T) {
 		}},
 		{addresses: []string{
 			"10.1.1.1", "172.31.0.1", "192.168.1.1", "fc00::1", "fd12::1", "100.100.1.1",
-			"::ffff:10.1.1.1", "203.0.113.42",
+			"::ffff:10.1.1.1", "9.9.9.9",
 		}, private: true},
-		{addresses: []string{"203.0.113.43", "2001:db8::1", "172.32.0.1", "100.128.0.1"}, public: true, private: true},
+		{addresses: []string{"1.1.1.1", "2606:4700:4700::1111", "172.32.0.1", "100.128.0.1"}, public: true, private: true},
 	}
 	for _, tc := range cases {
 		for _, addr := range tc.addresses {
@@ -65,9 +65,9 @@ func TestS1_EGR_2_S1_EGR_3_S1_EGR_4_S1_EGR_7_AddressPolicy(t *testing.T) {
 
 func TestS1_EGR_3_RefreshOrigins(t *testing.T) {
 	t.Parallel()
-	public := "https://[2001:db8::1]"
+	public := "https://[2606:4700:4700::1111]"
 	s := newService(nil, func() (string, string) { return public, "https://machine.test" }, withNetwork(
-		dnsResolver(func() [4]byte { return [4]byte{203, 0, 113, 42} }),
+		dnsResolver(func() [4]byte { return [4]byte{9, 9, 9, 9} }),
 		func() ([]net.Addr, error) { return nil, nil },
 	))
 	ctx := context.Background()
@@ -81,12 +81,12 @@ func TestS1_EGR_3_RefreshOrigins(t *testing.T) {
 		return errors.Is(s.Dialer(Policy{}).Control("tcp", net.JoinHostPort(addr, "80"), nil), ErrNotAllowed)
 	}
 	refresh()
-	if !blocked("2001:db8::1") || !blocked("203.0.113.42") || blocked("2001:db8::2") {
+	if !blocked("2606:4700:4700::1111") || !blocked("9.9.9.9") || blocked("2606:4700:4700::1001") {
 		t.Fatal("initial origins were not reflected in address policy")
 	}
-	public = "https://[2001:db8::2]"
+	public = "https://[2606:4700:4700::1001]"
 	refresh()
-	if blocked("2001:db8::1") || !blocked("2001:db8::2") {
+	if blocked("2606:4700:4700::1111") || !blocked("2606:4700:4700::1001") {
 		t.Fatal("updated origins were not reflected in address policy")
 	}
 }
@@ -96,7 +96,7 @@ func TestS1_EGR_3_RefreshOrigins(t *testing.T) {
 func TestS1_EGR_3_OriginsChangedRetiresAtOnce(t *testing.T) {
 	t.Parallel()
 	var public atomic.Value
-	public.Store("https://[2001:db8::1]")
+	public.Store("https://[2606:4700:4700::1111]")
 	gate := make(chan struct{})
 	var paused atomic.Bool
 	s := newService(func(context.Context, string) (bool, error) { return false, nil },
@@ -105,7 +105,7 @@ func TestS1_EGR_3_OriginsChangedRetiresAtOnce(t *testing.T) {
 				if paused.Load() {
 					<-gate
 				}
-				return [4]byte{203, 0, 113, 42}
+				return [4]byte{9, 9, 9, 9}
 			}),
 			func() ([]net.Addr, error) { return nil, nil },
 		))
@@ -121,7 +121,7 @@ func TestS1_EGR_3_OriginsChangedRetiresAtOnce(t *testing.T) {
 		return errors.Is(s.Dialer(Policy{}).Control("tcp", net.JoinHostPort(addr, "80"), nil), ErrNotAllowed)
 	}
 	paused.Store(true)
-	public.Store("https://[2001:db8::2]")
+	public.Store("https://[2606:4700:4700::1001]")
 	done := make(chan error, 1)
 	s.OriginsChanged(func(err error) { done <- err })
 	if _, err := before.Get("http://example.test/"); !errors.Is(err, ErrNotAllowed) {
@@ -130,19 +130,19 @@ func TestS1_EGR_3_OriginsChangedRetiresAtOnce(t *testing.T) {
 	if after, err := s.Workspace(ctx, "w"); err != nil || after == before {
 		t.Fatalf("restricted client not replaced: %v", err)
 	}
-	if !blocked("2001:db8::2") {
+	if !blocked("2606:4700:4700::1001") {
 		t.Fatal("the new hub address was dialable while the refresh ran")
 	}
 	paused.Store(false)
 	close(gate)
 	deadline := time.Now().Add(5 * time.Second)
-	for blocked("2001:db8::1") {
+	for blocked("2606:4700:4700::1111") {
 		if time.Now().After(deadline) {
 			t.Fatal("refresh did not finish")
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if !blocked("2001:db8::2") {
+	if !blocked("2606:4700:4700::1001") {
 		t.Fatal("the new hub address is dialable after the refresh")
 	}
 	select {
@@ -216,7 +216,7 @@ func TestS1_EGR_1_S1_EGR_7_RebindingChecksEachResolvedAddress(t *testing.T) {
 		if rebound.Load() {
 			return [4]byte{10, 0, 0, 5}
 		}
-		return [4]byte{203, 0, 113, 5}
+		return [4]byte{1, 1, 1, 1}
 	})
 	s := newService(nil, nil, withNetwork(resolver, func() ([]net.Addr, error) { return nil, nil }))
 	ctx := context.Background()
@@ -230,7 +230,7 @@ func TestS1_EGR_1_S1_EGR_7_RebindingChecksEachResolvedAddress(t *testing.T) {
 		if err := control(network, address, conn); err != nil {
 			return err
 		}
-		if address != "203.0.113.5:443" {
+		if address != "1.1.1.1:443" {
 			t.Errorf("unexpected allowed address %s", address)
 		}
 		return allowed

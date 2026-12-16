@@ -45,8 +45,11 @@ type Service struct {
 	keys          *secrets.Keyring
 	egress        *egress.Service
 	probe         *probe.HTTP
+	tcp           *probe.TCP
+	ping          *probe.Ping
 	tls           *probe.TLS
 	domains       DomainLookup
+	pingAvailable func() bool
 	engine        *alerting.Engine
 	writer        *resultWriter
 	scheduler     *schedule.Scheduler
@@ -72,7 +75,8 @@ func New(d *db.DB, c clock.Clock, log *slog.Logger, keys *secrets.Keyring,
 	}
 	s := &Service{
 		db: d, clock: c, log: log, keys: keys, egress: clients, engine: engine,
-		probe: probe.NewHTTP(c, clients), tls: probe.NewTLS(c, clients), domains: domain.NewClient(c, clients),
+		probe: probe.NewHTTP(c, clients), tcp: probe.NewTCP(c, clients), ping: probe.NewPing(c, clients),
+		tls: probe.NewTLS(c, clients), domains: domain.NewClient(c, clients), pingAvailable: egress.PingAvailable,
 		confirm: confirmation{clock: c, confirm: network.Confirm},
 		scopes:  make(map[schedule.Key]checkScope),
 	}

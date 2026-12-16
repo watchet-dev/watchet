@@ -1,6 +1,7 @@
 <script lang="ts">
 	// What and how a site is checked (route 92), read-only for every member; writers change it in
-	// the edit sheet. Header values never leave the hub, so only their names show.
+	// the edit sheet. Header values never leave the hub, so only their names show. TCP and ping
+	// checks show their target instead of the HTTP settings.
 	import type { Site } from '#lib/api/types/sites.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
@@ -27,30 +28,40 @@
 	<Card.Header><Card.Title>{t('sites.config.title')}</Card.Title></Card.Header>
 	<Card.Content>
 		<dl class="grid grid-cols-4 gap-x-6 gap-y-4">
-			{@render fact(t('sites.form.method'), site.method, true)}
-			{@render fact(t('sites.form.expected_status'), site.expected_status, true)}
-			{@render fact(
-				t('sites.form.keyword'),
-				site.keyword
-					? t(`sites.config.${site.keyword_mode}`, { k: site.keyword })
-					: t('sites.config.none')
-			)}
+			{@render fact(t('sites.form.type'), t(`sites.type.${site.type}`))}
+			{#if site.type === 'http'}
+				{@render fact(t('sites.form.method'), site.method, true)}
+				{@render fact(t('sites.form.expected_status'), site.expected_status, true)}
+				{@render fact(
+					t('sites.form.keyword'),
+					site.keyword
+						? t(`sites.config.${site.keyword_mode}`, { k: site.keyword })
+						: t('sites.config.none')
+				)}
+			{:else}
+				{@render fact(t('sites.form.host'), site.host, true)}
+				{#if site.port != null}{@render fact(t('sites.form.port'), String(site.port), true)}{/if}
+			{/if}
 			{@render fact(t('sites.config.timeout'), interval(site.timeout_ms / 1000))}
 			{@render fact(t('sites.form.fail_threshold'), String(site.fail_threshold))}
 			{@render fact(
 				t('sites.config.slow'),
 				site.latency_threshold_ms ? latency(site.latency_threshold_ms) : t('sites.config.off')
 			)}
-			{@render fact(t('sites.config.redirects'), onOff(site.follow_redirects))}
-			{@render fact(t('sites.config.tls'), onOff(!site.tls_skip_verify))}
-			{@render fact(t('sites.config.ssl'), onOff(site.check_ssl))}
-			{@render fact(t('sites.config.domain'), onOff(site.check_ssl && site.check_domain))}
+			{#if site.type === 'http'}
+				{@render fact(t('sites.config.redirects'), onOff(site.follow_redirects))}
+				{@render fact(t('sites.config.tls'), onOff(!site.tls_skip_verify))}
+				{@render fact(t('sites.config.ssl'), onOff(site.check_ssl))}
+				{@render fact(t('sites.config.domain'), onOff(site.check_ssl && site.check_domain))}
+			{/if}
 			{@render fact(t('sites.form.tags'), site.tags.join(', ') || t('sites.config.none'))}
-			{@render fact(
-				t('sites.form.headers'),
-				headers.join(', ') || t('sites.config.none'),
-				headers.length > 0
-			)}
+			{#if site.type === 'http'}
+				{@render fact(
+					t('sites.form.headers'),
+					headers.join(', ') || t('sites.config.none'),
+					headers.length > 0
+				)}
+			{/if}
 			{@render fact(t('sites.config.changed'), formatDateTime(site.updated))}
 		</dl>
 		<p class="mt-4 text-xs text-text-tertiary">

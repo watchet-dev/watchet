@@ -38,7 +38,7 @@ func testDB(t testing.TB) *db.DB {
 
 func testSite(id string) Site {
 	return Site{
-		ID: id, Name: "Example", URL: "https://example.test", Method: "GET",
+		ID: id, Name: "Example", Type: typeHTTP, URL: "https://example.test", Method: "GET",
 		IntervalS: 60, TimeoutMS: 10000, ExpectedStatus: "200-399", KeywordMode: "contains",
 		FollowRedirects: true, FailThreshold: 2, CheckSSL: true, CheckDomain: true,
 	}

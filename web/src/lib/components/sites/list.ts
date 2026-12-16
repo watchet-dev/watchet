@@ -10,8 +10,8 @@ export const isFilter = (v: string | null): v is StatusFilter =>
 	v != null && (FILTERS as string[]).includes(v);
 
 /**
- * S2-API-1 semantics: status equals, `q` a case-insensitive substring of name or URL; the list
- * also matches tags, which the API's `q` does not search.
+ * S2-API-1 semantics: status equals, `q` a case-insensitive substring of name, URL or host
+ * (S11-API-2); the list also matches tags, which the API's `q` does not search.
  */
 export function filterSites(items: SiteItem[], status: StatusFilter, q: string): SiteItem[] {
 	const needle = q.trim().toLowerCase();
@@ -19,7 +19,7 @@ export function filterSites(items: SiteItem[], status: StatusFilter, q: string):
 	return items.filter(
 		(s) =>
 			(status === 'all' || s.status === status) &&
-			(!needle || hit(s.name) || hit(s.url) || s.tags.some(hit))
+			(!needle || hit(s.name) || hit(s.url) || hit(s.host) || s.tags.some(hit))
 	);
 }
 

@@ -20,6 +20,16 @@
   [heartbeats guide](docs/heartbeats.md).
 - Show the times in a site's incident table in the account's time zone, as their tooltips do, instead of the
   browser's.
+- Add TCP port and ping checks to Sites: a TCP check connects to `host:port` and closes the connection at once
+  (databases, mail, SSH), a ping check sends three ICMP echo requests (routers, NAS, VPN gateways). They share the
+  list, history, incidents, thresholds and the site limit with HTTP checks, and ping needs neither root nor
+  `CAP_NET_RAW`. See [TCP and ping checks](docs/sites.md#tcp-and-ping-checks).
+- Security fixes:
+  - Without the workspace's private targets setting, checks of every type and certificate hosts also refuse the
+    reserved and documentation ranges and IPv4-translated IPv6 addresses; the broadcast address of each of the
+    hub's subnets is refused always.
+  - Adding and editing sites and certificate hosts is limited to 10 a minute per person and workspace, with a
+    burst of 20.
 - A short Docker hiccup no longer shows every container of a server as down: the agent waits 4 s for the container
   list instead of 2 s, and the hub counts running containers as down only once Docker has been unavailable for the
   `container_down` delay.

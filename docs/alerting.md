@@ -120,5 +120,5 @@ health incident. **Admin → System** shows the current state.
 Site checks and channel sends cannot reach private networks: loopback, LAN, Tailscale, cloud metadata and the
 hub's own addresses are refused, also through DNS tricks and redirects. To monitor a LAN service or a site on the
 hub's own server, a hub admin turns on **Allow private targets** for that workspace in
-**Admin → Workspaces → Limits and access** and confirms with a password. Loopback and cloud metadata addresses
-stay blocked even then.
+**Admin → Workspaces → Limits and access** and confirms with a password. Loopback, cloud metadata and broadcast
+addresses stay blocked even then.

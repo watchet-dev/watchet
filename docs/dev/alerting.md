@@ -96,8 +96,13 @@ time zone; rows queued before an upgrade keep their old text.
 ## Egress guard
 
 Workspace code reaches the network only through `egress.Workspace`. That client refuses loopback, link-local
-(including cloud metadata), private, CGNAT (Tailscale) and the hub's own addresses, checks every resolved address
-at connect time (so DNS rebinding and redirects cannot get around it), and ignores proxy variables. An IPv6 address
-that carries an IPv4 address (NAT64 `64:ff9b::/96` and `64:ff9b:1::/48`, 6to4, Teredo, IPv4-compatible) is judged
-by that IPv4 address too. A workspace with `allow_private_targets` may reach private and hub addresses, never
-loopback or metadata.
+(including cloud metadata), private, CGNAT (Tailscale), reserved and documentation ranges and the hub's own
+addresses, checks every resolved address at connect time (so DNS rebinding and redirects cannot get around it),
+and ignores proxy variables. An IPv6 address that carries an IPv4 address (mapped, translated `::ffff:0:0:0/96`,
+NAT64 `64:ff9b::/96` and `64:ff9b:1::/48`, 6to4, Teredo, IPv4-compatible) is judged by that IPv4 address too. A
+workspace with `allow_private_targets` may reach private, reserved and hub addresses, never loopback, metadata,
+multicast or a broadcast address, including the broadcast address of each of the hub's subnets.
+
+TCP and ping checks resolve their host once with `egress.ResolveWorkspace`, which refuses the target when any
+address is refused, then connect or send only to those addresses: TCP through `egress.DialWorkspaceAddr`, ping
+through `egress.DialPing`, an unprivileged ICMP datagram socket that is checked again right before `connect`.

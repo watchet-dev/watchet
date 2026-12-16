@@ -119,17 +119,24 @@ func (s *Service) TestDraft(ctx context.Context, ws string, input Fields) (Check
 	if err != nil {
 		return CheckResult{}, err
 	}
-	site, merged, _, err := validateSite(input, Site{}, previous.URL, headers, true, s.clock.Now(), s.egress.Allows, egress.Policy{AllowPrivate: private})
+	site, merged, _, err := validateSite(input, Site{}, previous.URL, headers, true, siteRules{
+		now: s.clock.Now(), allow: s.egress.Allows, policy: egress.Policy{AllowPrivate: private},
+		lookup: s.LookupHost(ctx, input), ping: s.pingAvailable,
+	})
 	if err != nil {
 		return CheckResult{}, err
 	}
-	request, err := s.probeRequest(ws, site)
-	if err != nil {
-		return CheckResult{}, err
+	check := func(ctx context.Context) probe.Result { return s.rawCheck(ctx, ws, site) }
+	if site.Type == typeHTTP {
+		request, err := s.probeRequest(ws, site)
+		if err != nil {
+			return CheckResult{}, err
+		}
+		request.Headers = merged
+		check = func(ctx context.Context) probe.Result { return s.probe.Check(ctx, request) }
 	}
-	request.Headers = merged
 	var result probe.Result
-	if err := s.scheduler.Do(ctx, func(ctx context.Context) { result = s.probe.Check(ctx, request) }); err != nil {
+	if err := s.scheduler.Do(ctx, func(ctx context.Context) { result = check(ctx) }); err != nil {
 		if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
 			return CheckResult{}, db.ErrBusy
 		}

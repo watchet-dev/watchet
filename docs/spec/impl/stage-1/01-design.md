@@ -284,6 +284,7 @@ func (s *Service) Invalidate(workspaceID string)                        // after
 - **S1-EGR-3** Refused unless `AllowPrivate`: `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`,
   `100.64.0.0/10`, and the hub's own addresses: every local interface address and the resolved addresses of the
   public and machine URL hosts, refreshed every 5 min by job `egress_addresses` and on settings change.
+  Stage 11 adds the reserved and documentation ranges and the hub's subnet broadcasts (S11-EGR-1, S11-EGR-2).
 - **S1-EGR-4** A refused connection fails with the exported sentinel `egress.ErrNotAllowed`, text `egress: address
   not allowed`, reachable with `errors.Is` through the `*url.Error` that `net/http` wraps it in; the dialer's own
   error names no address or host, and callers that surface an error never pass the `*url.Error` text on.

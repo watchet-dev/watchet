@@ -3,6 +3,7 @@ package sites
 import (
 	"context"
 	"errors"
+	"math"
 	"strings"
 	"sync"
 	"time"
@@ -83,12 +84,12 @@ func (s *Service) run(ctx context.Context, key schedule.Key, trigger schedule.Tr
 	if trigger == schedule.Retry && (schedule.Token(ctx) != site.ConfigRev || site.ConsecutiveFails == 0) {
 		return resultOutcome{disposition: resultDropped}, nil
 	}
-	r, err := s.probeRequest(scope.workspace, site)
+	res, err := s.checkSite(ctx, scope.workspace, site)
 	if err != nil {
 		return nil, err
 	}
-	res := s.probe.Check(ctx, r)
-	offline := !res.OK && !s.confirm.online(ctx)
+	// A hub without ping sockets has nothing to confirm: its result is stored uncounted (S11-PNG-3).
+	offline := !res.OK && !probe.Unavailable(res.Error) && !s.confirm.online(ctx)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
@@ -155,6 +156,30 @@ func (s *Service) recordCompletion(trigger schedule.Trigger, out resultOutcome) 
 	s.metrics.mu.Lock()
 	s.metrics.checks[i]++
 	s.metrics.mu.Unlock()
+}
+
+// checkSite runs the probe of the site's type.
+func (s *Service) checkSite(ctx context.Context, workspace string, site Site) (probe.Result, error) {
+	if site.Type != typeHTTP {
+		return s.rawCheck(ctx, workspace, site), nil
+	}
+	r, err := s.probeRequest(workspace, site)
+	if err != nil {
+		return probe.Result{}, err
+	}
+	return s.probe.Check(ctx, r), nil
+}
+
+// rawCheck runs a TCP or ping check.
+func (s *Service) rawCheck(ctx context.Context, workspace string, site Site) probe.Result {
+	target := probe.Target{WorkspaceID: workspace, Host: site.Host, Timeout: time.Duration(site.TimeoutMS) * time.Millisecond}
+	if site.Type == typePing {
+		return s.ping.Check(ctx, target)
+	}
+	if site.Port != nil && *site.Port > 0 && *site.Port <= math.MaxUint16 {
+		target.Port = uint16(*site.Port)
+	}
+	return s.tcp.Check(ctx, target)
 }
 
 func (s *Service) probeRequest(workspace string, site Site) (probe.Request, error) {

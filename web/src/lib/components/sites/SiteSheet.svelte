@@ -59,8 +59,14 @@
 
 	function fail(e: unknown) {
 		if (!(e instanceof ApiError)) throw e;
-		if (e.code === 'validation') errors = fieldErrors(e, 'sites');
-		else alert = e;
+		if (e.code !== 'validation') {
+			alert = e;
+			return;
+		}
+		errors = fieldErrors(e, 'sites');
+		// A refused target says why, not only "not allowed" (S11-VAL-4).
+		for (const k of ['url', 'host'])
+			if (e.fields[k]?.code === 'not_allowed') errors[k] = t('sites.field.target_not_allowed');
 	}
 
 	async function handleTest() {
@@ -113,7 +119,7 @@
 				{#if loading}
 					<Skeleton rows={4} height={56} />
 				{:else}
-					<SiteFormMain bind:form {errors} />
+					<SiteFormMain bind:form {errors} editing={!!siteId} />
 					<Separator class="my-2" />
 					<SiteFormMore bind:form {errors} />
 				{/if}

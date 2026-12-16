@@ -717,11 +717,14 @@ CREATE TABLE site_status_log (
     status  TEXT NOT NULL CHECK (status IN ('unknown', 'up', 'down', 'degraded', 'paused')),
     PRIMARY KEY (site_id, ts_ms)
 ) STRICT, WITHOUT ROWID;
-CREATE TABLE sites (
+CREATE TABLE "sites" (
     id                   TEXT PRIMARY KEY,
     workspace_id         TEXT NOT NULL REFERENCES workspaces (id),
+    type                 TEXT NOT NULL DEFAULT 'http' CHECK (type IN ('http', 'tcp', 'ping')),
     name                 TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 80),
-    url                  TEXT NOT NULL CHECK (length(url) BETWEEN 8 AND 2048),
+    url                  TEXT NOT NULL DEFAULT '' CHECK (length(url) <= 2048),
+    host                 TEXT NOT NULL DEFAULT '' CHECK (length(host) <= 253 AND host = lower(host)),
+    port                 INTEGER CHECK (port BETWEEN 1 AND 65535),
     method               TEXT NOT NULL DEFAULT 'GET' CHECK (method IN ('GET', 'HEAD', 'POST')),
     body                 TEXT NOT NULL DEFAULT '' CHECK (length(CAST(body AS BLOB)) <= 65536),
     headers              TEXT NOT NULL DEFAULT '' CHECK (length(headers) <= 32768),
@@ -738,16 +741,24 @@ CREATE TABLE sites (
     latency_threshold_ms INTEGER NOT NULL DEFAULT 0
                              CHECK (latency_threshold_ms = 0 OR latency_threshold_ms BETWEEN 100 AND 60000),
     check_ssl            INTEGER NOT NULL CHECK (check_ssl IN (0, 1)),
+    check_domain         INTEGER NOT NULL DEFAULT 1 CHECK (check_domain IN (0, 1)),
     paused               INTEGER NOT NULL DEFAULT 0 CHECK (paused IN (0, 1)),
     muted_until_ms       INTEGER,
     config_rev           INTEGER NOT NULL DEFAULT 1 CHECK (config_rev >= 1),
     created              INTEGER NOT NULL,
-    updated              INTEGER NOT NULL, check_domain INTEGER NOT NULL DEFAULT 1 CHECK (check_domain IN (0, 1)),
+    updated              INTEGER NOT NULL,
     CHECK (timeout_ms < interval_s * 1000),
     CHECK (latency_threshold_ms <= timeout_ms),
     CHECK (method = 'POST' OR body = ''),
     CHECK (method <> 'HEAD' OR keyword = ''),
-    CHECK (check_ssl = 0 OR (substr(url, 1, 8) = 'https://' AND tls_skip_verify = 0))
+    CHECK (check_ssl = 0 OR (substr(url, 1, 8) = 'https://' AND tls_skip_verify = 0)),
+    -- S11-MIG-2: the target columns of each type.
+    CHECK (CASE type
+        WHEN 'http' THEN length(url) >= 8 AND host = '' AND port IS NULL
+        WHEN 'tcp' THEN url = '' AND host <> '' AND port IS NOT NULL
+        ELSE url = '' AND host <> '' AND port IS NULL END),
+    CHECK (type = 'http' OR (method = 'GET' AND body = '' AND headers = '' AND keyword = '' AND tls_skip_verify = 0
+        AND check_ssl = 0 AND check_domain = 0))
 ) STRICT;
 CREATE TABLE ssl_target_sites (
     ssl_target_id TEXT NOT NULL REFERENCES ssl_targets (id) ON DELETE CASCADE,

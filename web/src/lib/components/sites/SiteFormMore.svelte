@@ -1,5 +1,6 @@
 <script lang="ts">
-	// Advanced fields of the add/edit site sheet: headers, TLS, alerting thresholds, tags, mute.
+	// Advanced fields of the add/edit site sheet: headers and TLS (HTTP only), alerting thresholds,
+	// tags, mute.
 	import NumberInput from '#lib/components/common/NumberInput.svelte';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
@@ -15,30 +16,32 @@
 	const domainPossible = $derived(sslPossible && form.check_ssl);
 </script>
 
-<HeadersEditor bind:rows={form.headers} error={errors.headers} />
+{#if form.type === 'http'}
+	<HeadersEditor bind:rows={form.headers} error={errors.headers} />
 
-<div class="flex flex-col gap-3">
-	<SwitchField bind:checked={form.follow_redirects} label={t('sites.form.follow_redirects')} />
-	<SwitchField
-		bind:checked={form.tls_skip_verify}
-		label={t('sites.form.tls_skip_verify')}
-		hint={t('sites.form.tls_skip_verify_hint')}
-	/>
-	<SwitchField
-		bind:checked={form.check_ssl}
-		disabled={!sslPossible}
-		label={t('sites.form.check_ssl')}
-		hint={sslPossible ? t('sites.form.check_ssl_hint') : t('sites.form.check_ssl_off')}
-	/>
-	{#if errors.check_ssl}<span class="text-xs text-danger">{errors.check_ssl}</span>{/if}
-	<SwitchField
-		bind:checked={form.check_domain}
-		disabled={!domainPossible}
-		label={t('sites.form.check_domain')}
-		hint={domainPossible ? t('sites.form.check_domain_hint') : t('sites.form.check_domain_off')}
-	/>
-	{#if errors.check_domain}<span class="text-xs text-danger">{errors.check_domain}</span>{/if}
-</div>
+	<div class="flex flex-col gap-3">
+		<SwitchField bind:checked={form.follow_redirects} label={t('sites.form.follow_redirects')} />
+		<SwitchField
+			bind:checked={form.tls_skip_verify}
+			label={t('sites.form.tls_skip_verify')}
+			hint={t('sites.form.tls_skip_verify_hint')}
+		/>
+		<SwitchField
+			bind:checked={form.check_ssl}
+			disabled={!sslPossible}
+			label={t('sites.form.check_ssl')}
+			hint={sslPossible ? t('sites.form.check_ssl_hint') : t('sites.form.check_ssl_off')}
+		/>
+		{#if errors.check_ssl}<span class="text-xs text-danger">{errors.check_ssl}</span>{/if}
+		<SwitchField
+			bind:checked={form.check_domain}
+			disabled={!domainPossible}
+			label={t('sites.form.check_domain')}
+			hint={domainPossible ? t('sites.form.check_domain_hint') : t('sites.form.check_domain_off')}
+		/>
+		{#if errors.check_domain}<span class="text-xs text-danger">{errors.check_domain}</span>{/if}
+	</div>
+{/if}
 
 <div class="grid grid-cols-2 gap-3">
 	<Field

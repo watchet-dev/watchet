@@ -18,6 +18,7 @@
 	import { isMuted } from '#lib/components/common/mute.js';
 	import StatusBadge from '#lib/components/common/StatusBadge.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
+	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import ChecksCard from '#lib/components/sites/ChecksCard.svelte';
@@ -38,7 +39,9 @@
 		bareUrl,
 		duration,
 		interval,
+		PING_UNAVAILABLE,
 		safeHref,
+		siteTarget,
 		siteTone
 	} from '#lib/components/sites/format.js';
 	import type { SiteAction } from '#lib/components/sites/list.js';
@@ -123,7 +126,10 @@
 				</span>
 			</div>
 			<div class="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-text-tertiary">
-				{#if safeHref(site.url)}
+				{#if site.type !== 'http'}
+					<Badge variant="outline">{t(`sites.type.${site.type}`)}</Badge>
+					<span class="font-mono">{siteTarget(site)}</span>
+				{:else if safeHref(site.url)}
 					<a
 						href={safeHref(site.url)}
 						target="_blank"
@@ -184,7 +190,12 @@
 				<Alert.Description>{t('sites.banner.waiting')}</Alert.Description>
 			</Alert.Root>
 		{/if}
-		{#if site.last_ok === false && site.last_error}
+		{#if site.type === 'ping' && site.last_error === PING_UNAVAILABLE}
+			<Alert.Root>
+				<CircleAlert />
+				<Alert.Description>{t('sites.banner.ping_unavailable')}</Alert.Description>
+			</Alert.Root>
+		{:else if site.last_ok === false && site.last_error}
 			<Alert.Root variant="destructive">
 				<CircleAlert />
 				<Alert.Description>{site.last_error}</Alert.Description>
@@ -195,7 +206,7 @@
 			<UptimeCard {slug} {id} />
 			<LatencyCard {slug} {id} current={site.last_latency_ms} />
 			<IncidentsCard {slug} {id} canWrite={auth.isDeveloper(slug)} />
-			<ChecksCard {slug} {id} />
+			<ChecksCard {slug} {id} http={site.type === 'http'} />
 		{/key}
 		<SiteConfigCard {site} />
 	</div>

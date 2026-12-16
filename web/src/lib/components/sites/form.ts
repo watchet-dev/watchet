@@ -1,14 +1,21 @@
 // The add/edit site form: its state, defaults and the
-// conversion to the API draft (docs/spec/impl/stage-2/03-api.md, "Writable site fields").
-import type { KeywordMode, Site, SiteDraft, SiteMethod } from '#lib/api/types/sites.js';
+// conversion to the API draft (docs/spec/impl/stage-2/03-api.md, "Writable site fields"; the check
+// types of docs/spec/impl/stage-11/00-tcp-ping.md).
+import type { KeywordMode, Site, SiteDraft, SiteMethod, SiteType } from '#lib/api/types/sites.js';
 
+export const SITE_TYPES: SiteType[] = ['http', 'tcp', 'ping'];
 export const INTERVALS = [30, 60, 120, 300, 600, 1800, 3600];
 export const MASK = '••••';
 
 export type HeaderRow = { id: number; name: string; value: string };
 
 export type SiteForm = {
+	type: SiteType;
 	url: string;
+	/** Target of a TCP or ping check. */
+	host: string;
+	/** Port of a TCP check; null while the field is empty. */
+	port: number | null;
 	name: string;
 	method: SiteMethod;
 	body: string;
@@ -35,7 +42,10 @@ export const headerRow = (name = '', value = ''): HeaderRow => ({ id: ++rowId, n
 
 export function emptyForm(): SiteForm {
 	return {
+		type: 'http',
 		url: '',
+		host: '',
+		port: null,
 		name: '',
 		method: 'GET',
 		body: '',
@@ -58,7 +68,10 @@ export function emptyForm(): SiteForm {
 
 export function formFromSite(s: Site, now = Date.now()): SiteForm {
 	return {
+		type: s.type,
 		url: s.url,
+		host: s.host,
+		port: s.port,
 		name: s.name,
 		method: s.method,
 		body: s.body,
@@ -84,31 +97,38 @@ export const isHttps = (url: string) => HTTPS_URL.test(url.trim());
 /** check_ssl is possible only for an https URL without tls_skip_verify (S2-VAL-5). */
 export const canCheckSsl = (f: SiteForm) => isHttps(f.url) && !f.tls_skip_verify;
 
+/** The draft of the form's type: TCP and ping send no HTTP fields, ping no port (S11-VAL-2, S11-VAL-3). */
 export function toDraft(f: SiteForm): SiteDraft {
-	const headers: Record<string, string> = {};
-	for (const h of f.headers) if (h.name.trim()) headers[h.name.trim()] = h.value;
-	return {
+	const shared = {
 		name: f.name.trim(),
-		url: f.url.trim(),
-		method: f.method,
-		body: f.method === 'POST' ? f.body : '',
-		headers,
 		interval_s: f.interval_s,
 		timeout_ms: Math.round(f.timeout_s * 1000),
-		expected_status: f.expected_status.trim(),
-		keyword: f.method === 'HEAD' ? '' : f.keyword,
-		keyword_mode: f.keyword_mode,
-		follow_redirects: f.follow_redirects,
-		tls_skip_verify: f.tls_skip_verify,
 		tags: f.tags
 			.split(',')
 			.map((x) => x.trim())
 			.filter(Boolean),
 		fail_threshold: f.fail_threshold,
 		latency_threshold_ms: f.latency_threshold_ms,
-		check_ssl: f.check_ssl && canCheckSsl(f),
-		check_domain: f.check_domain,
 		muted_until_ms: f.muted_until ? new Date(f.muted_until).getTime() : null
+	};
+	if (f.type === 'tcp') return { ...shared, type: 'tcp', host: f.host.trim(), port: f.port ?? 0 };
+	if (f.type === 'ping') return { ...shared, type: 'ping', host: f.host.trim() };
+	const headers: Record<string, string> = {};
+	for (const h of f.headers) if (h.name.trim()) headers[h.name.trim()] = h.value;
+	return {
+		...shared,
+		type: 'http',
+		url: f.url.trim(),
+		method: f.method,
+		body: f.method === 'POST' ? f.body : '',
+		headers,
+		expected_status: f.expected_status.trim(),
+		keyword: f.method === 'HEAD' ? '' : f.keyword,
+		keyword_mode: f.keyword_mode,
+		follow_redirects: f.follow_redirects,
+		tls_skip_verify: f.tls_skip_verify,
+		check_ssl: f.check_ssl && canCheckSsl(f),
+		check_domain: f.check_domain
 	};
 }
 
@@ -128,9 +148,18 @@ export function validStatusSet(s: string): boolean {
 /** Client checks before sending; the hub validates everything again. Keys are API field names. */
 export function validate(f: SiteForm): Record<string, string> {
 	const e: Record<string, string> = {};
-	if (!f.url.trim()) e.url = 'required';
-	else if (!HTTP_URL.test(f.url.trim())) e.url = 'scheme';
-	if (!validStatusSet(f.expected_status)) e.expected_status = 'status_set';
+	if (f.type === 'http') {
+		if (!f.url.trim()) e.url = 'required';
+		else if (!HTTP_URL.test(f.url.trim())) e.url = 'scheme';
+		if (!validStatusSet(f.expected_status)) e.expected_status = 'status_set';
+	} else {
+		const host = f.host.trim();
+		if (!host) e.host = 'required';
+		else if (!HOST.test(host)) e.host = 'host';
+		const port = f.port ?? 0;
+		if (f.type === 'tcp' && !(Number.isInteger(port) && port >= 1 && port <= 65535))
+			e.port = 'port_range';
+	}
 	if (!(f.timeout_s >= 1 && f.timeout_s <= 60)) e.timeout_ms = 'timeout_range';
 	else if (f.timeout_s * 1000 >= f.interval_s * 1000) e.timeout_ms = 'timeout_interval';
 	return e;
@@ -144,6 +173,11 @@ export function toLocalInput(ms: number): string {
 
 /** An item of the expected-status grammar: `NNN` or `NNN-NNN`. */
 const STATUS_ITEM = /^(\d{3})(?:-(\d{3}))?$/;
+/**
+ * A host name or an IP address: no scheme, path, userinfo or port. A colon is allowed only in an
+ * IPv6 address, which has at least two, with or without brackets (S11-VAL-1).
+ */
+const HOST = /^(?:\[[0-9a-f:.]+\]|[0-9a-f.]*:[0-9a-f.]*:[0-9a-f:.]*|[^\s/@?#:[\]]+)$/i;
 /** An absolute http(s) URL. */
 const HTTP_URL = /^https?:\/\/\S+$/i;
 /** An https URL. */

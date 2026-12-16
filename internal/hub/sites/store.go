@@ -1,4 +1,4 @@
-// Package sites manages HTTP monitors and certificate targets.
+// Package sites manages HTTP, TCP and ping monitors and certificate targets.
 package sites
 
 import (
@@ -14,6 +14,9 @@ import (
 type Site struct {
 	ID                 string `json:"id"`
 	Name               string `json:"name"`
+	Type               string `json:"type"`
+	Host               string `json:"host"`
+	Port               *int   `json:"port"`
 	URL                string `json:"url"`
 	Method             string `json:"method"`
 	Body               string `json:"body"`
@@ -113,11 +116,12 @@ func insertSite(ctx context.Context, tx *db.Tx, ws string, s Site) error {
 		return err
 	}
 	now := tx.Now().UnixMilli()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO sites (id,workspace_id,name,url,method,body,headers,tags,interval_s,
- timeout_ms,expected_status,keyword,keyword_mode,follow_redirects,tls_skip_verify,fail_threshold,latency_threshold_ms,
- check_ssl,check_domain,muted_until_ms,created,updated) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		s.ID, ws, s.Name, s.URL, s.Method, s.Body, s.headerEnvelope, string(tags), s.IntervalS, s.TimeoutMS,
-		s.ExpectedStatus, s.Keyword, s.KeywordMode, s.FollowRedirects, s.InsecureTLS, s.FailThreshold,
+	if _, err := tx.ExecContext(ctx, `INSERT INTO sites (id,workspace_id,type,host,port,name,url,method,body,headers,tags,
+ interval_s,timeout_ms,expected_status,keyword,keyword_mode,follow_redirects,tls_skip_verify,fail_threshold,
+ latency_threshold_ms,check_ssl,check_domain,muted_until_ms,created,updated)
+ VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		s.ID, ws, s.Type, s.Host, s.Port, s.Name, s.URL, s.Method, s.Body, s.headerEnvelope, string(tags), s.IntervalS,
+		s.TimeoutMS, s.ExpectedStatus, s.Keyword, s.KeywordMode, s.FollowRedirects, s.InsecureTLS, s.FailThreshold,
 		s.LatencyThresholdMS, s.CheckSSL, s.CheckDomain, s.MutedUntilMS, now, now); err != nil {
 		return err
 	}
@@ -130,10 +134,10 @@ func insertSite(ctx context.Context, tx *db.Tx, ws string, s Site) error {
 	return err
 }
 
-const siteSelect = `SELECT s.id,s.name,s.url,s.method,s.body,s.headers,s.tags,s.interval_s,s.timeout_ms,
- s.expected_status,s.keyword,s.keyword_mode,s.follow_redirects,s.tls_skip_verify,s.fail_threshold,
- s.latency_threshold_ms,s.check_ssl,s.check_domain,s.paused,s.muted_until_ms,l.ssl_target_id,s.config_rev,s.created,s.updated,
- st.status,st.status_since_ms,st.consecutive_fails,st.consecutive_slow,st.last_check_ms,st.last_latency_ms,
+const siteSelect = `SELECT s.id,s.name,s.type,s.host,s.port,s.url,s.method,s.body,s.headers,s.tags,s.interval_s,
+ s.timeout_ms,s.expected_status,s.keyword,s.keyword_mode,s.follow_redirects,s.tls_skip_verify,s.fail_threshold,
+ s.latency_threshold_ms,s.check_ssl,s.check_domain,s.paused,s.muted_until_ms,l.ssl_target_id,s.config_rev,s.created,
+ s.updated, st.status,st.status_since_ms,st.consecutive_fails,st.consecutive_slow,st.last_check_ms,st.last_latency_ms,
  st.last_ok,st.last_status_code,st.last_error,st.last_counted_ms
  FROM sites s JOIN site_state st ON st.site_id=s.id
  LEFT JOIN ssl_target_sites l ON l.site_id=s.id
@@ -147,11 +151,11 @@ type scanner interface{ Scan(...any) error }
 
 func scanSite(row scanner) (s Site, err error) {
 	var tags string
-	err = row.Scan(&s.ID, &s.Name, &s.URL, &s.Method, &s.Body, &s.headerEnvelope, &tags, &s.IntervalS,
-		&s.TimeoutMS, &s.ExpectedStatus, &s.Keyword, &s.KeywordMode, &s.FollowRedirects, &s.InsecureTLS,
-		&s.FailThreshold, &s.LatencyThresholdMS, &s.CheckSSL, &s.CheckDomain, &s.Paused, &s.MutedUntilMS, &s.SSLTargetID,
-		&s.ConfigRev, &s.Created, &s.Updated, &s.Status, &s.StatusSinceMS, &s.ConsecutiveFails, &s.ConsecutiveSlow,
-		&s.LastCheckMS, &s.LastLatencyMS, &s.LastOK, &s.LastStatusCode, &s.LastError, &s.LastCountedMS)
+	err = row.Scan(&s.ID, &s.Name, &s.Type, &s.Host, &s.Port, &s.URL, &s.Method, &s.Body, &s.headerEnvelope, &tags,
+		&s.IntervalS, &s.TimeoutMS, &s.ExpectedStatus, &s.Keyword, &s.KeywordMode, &s.FollowRedirects, &s.InsecureTLS,
+		&s.FailThreshold, &s.LatencyThresholdMS, &s.CheckSSL, &s.CheckDomain, &s.Paused, &s.MutedUntilMS,
+		&s.SSLTargetID, &s.ConfigRev, &s.Created, &s.Updated, &s.Status, &s.StatusSinceMS, &s.ConsecutiveFails,
+		&s.ConsecutiveSlow, &s.LastCheckMS, &s.LastLatencyMS, &s.LastOK, &s.LastStatusCode, &s.LastError, &s.LastCountedMS)
 	if err != nil {
 		return Site{}, notFound(err)
 	}
