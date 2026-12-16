@@ -114,13 +114,15 @@ func New(c clock.Clock, r Rule, maxKeys int) *Limiter
 func (l *Limiter) Allow(key string) (ok bool, retryAfter time.Duration) // takes a token if available
 func (l *Limiter) Check(key string) (ok bool, retryAfter time.Duration) // would Allow succeed; takes nothing
 func (l *Limiter) Charge(key string)                                    // takes a token; floor 0
+func (l *Limiter) Refund(key string)                                    // returns a token taken by Allow; ceiling Burst
 func (l *Limiter) Reset(key string)
 func IPKey(ip netip.Addr) string // IPv4 as is; IPv6 as its /64 prefix; IPv4-mapped IPv6 as IPv4
 ```
 
 - **S0-RL-1** Buckets refill continuously at `Events/Per` up to `Burst`, using the injected clock (tests advance a
   fake clock; no real sleeping). `retryAfter` is the exact time until one token is available, rounded up to
-  whole seconds by the HTTP layer.
+  whole seconds by the HTTP layer. `Refund` returns one token without losing refill progress, never above
+  `Burst`.
 - **S0-RL-2** Memory is bounded: a key whose bucket is full is dropped by a sweep at most once per minute; when
   `maxKeys` is reached a new key first triggers that sweep, then evicts the least recently used key. A test adds
   `10 × maxKeys` distinct keys and checks the key count never exceeds `maxKeys`.

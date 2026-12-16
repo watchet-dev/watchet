@@ -98,8 +98,10 @@ whoever can run it already holds the data dir and the key.
 
 ## Throttling
 
-Limiters from `internal/hub/ratelimit`. "Failures" are charged only after an attempt fails and checked before
-the next attempt, so a throttled request does no password hashing.
+Limiters from `internal/hub/ratelimit`. Before hashing, an attempt reserves one failure in `login_email_ip` and
+`login_ip` (a confirmation in `confirm_session` and `confirm_user`); a failure keeps it, a success or an error
+returns it. Concurrent attempts therefore cannot pass a limit together, and a throttled request does no password
+hashing. `login_email` is charged after an attempt fails and checked before the next one.
 
 | Limiter | Key | Rule | Exceeded |
 |---|---|---|---|
@@ -118,8 +120,9 @@ the next attempt, so a throttled request does no password hashing.
   wait, rounded up to whole seconds (fake clock; one test per row).
 - **S0-AUTH-15** 10 failures for one email from 10 different IPs make further attempts slow (2 s on the fake clock)
   but never refused, and the right password still signs in — the account cannot be locked (O-18).
-- **S0-AUTH-16** A request refused by `login_email_ip` or `login_ip` does not call the hasher; a successful
-  sign-in resets `login_email_ip` for that pair only.
+- **S0-AUTH-16** A request refused by `login_email_ip`, `login_ip`, `confirm_session` or `confirm_user` does not
+  call the hasher, also while earlier attempts are still hashing (after 3 failures and with 2 attempts in the
+  hasher, the next attempt is refused); a successful sign-in resets `login_email_ip` for that pair only.
 
 ## Confirm tokens
 

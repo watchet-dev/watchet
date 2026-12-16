@@ -100,6 +100,24 @@ func (l *Limiter) Charge(key string) {
 	}
 }
 
+// Refund returns a token taken by Allow, never above the burst.
+func (l *Limiter) Refund(key string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	item := l.buckets[key]
+	if item == nil {
+		return
+	}
+	b := item.Value.(*bucket)
+	l.refill(b, l.clock.Now())
+	if b.tokens < l.burst {
+		b.tokens++
+	}
+	if b.tokens == l.burst {
+		b.credit = 0
+	}
+}
+
 // Reset restores a key's full allowance.
 func (l *Limiter) Reset(key string) {
 	l.mu.Lock()

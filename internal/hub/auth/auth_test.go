@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -353,23 +354,30 @@ func TestS0_AUTH_17_S0_AUTH_18_S0_AUTH_19_S0_AUTH_20_ConfirmStore(t *testing.T) 
 	}
 }
 
+func settleLogin(t *testing.T, l *limits, email string, ip netip.Addr, o outcome) {
+	t.Helper()
+	settle, err := l.login(t.Context(), email, ip)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settle(o)
+}
+
 func TestLoginLimiterPairReset(t *testing.T) {
 	t.Parallel()
 	f := clock.NewFake(time.Unix(0, 0))
 	l := newLimits(f)
 	ip := netip.MustParseAddr("192.0.2.9")
-	for i := range 5 {
-		l.loginFailure("user@test.local", ip)
-		l.loginFailure(fmt.Sprintf("other%d@test.local", i), ip)
+	for i := range 4 {
+		settleLogin(t, &l, "user@test.local", ip, failed)
+		settleLogin(t, &l, fmt.Sprintf("other%d@test.local", i), ip, failed)
+	}
+	settleLogin(t, &l, "user@test.local", ip, succeeded)
+	for range 5 {
+		settleLogin(t, &l, "user@test.local", ip, failed)
 	}
 	if _, err := l.login(t.Context(), "user@test.local", ip); err == nil {
 		t.Fatal("pair not throttled")
-	}
-	l.loginSuccess("user@test.local", ip)
-	if release, err := l.login(t.Context(), "user@test.local", ip); err != nil {
-		t.Fatal(err)
-	} else {
-		release()
 	}
 }
 
@@ -377,6 +385,13 @@ func TestVerifyCurrentThrottlesBySession(t *testing.T) {
 	t.Parallel()
 	s, _, _ := authFixture(t, nil)
 	session := Session{ID: "session", UserID: "user"}
+	hash, err := s.HashPassword(t.Context(), fixturePassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if valid, err := s.VerifyCurrent(t.Context(), session, fixturePassword, hash); !valid || err != nil {
+		t.Fatalf("verify right password: %t, %v", valid, err)
+	}
 	for range 5 {
 		if valid, err := s.VerifyCurrent(t.Context(), session, "wrong", s.dummy); valid || err != nil {
 			t.Fatalf("verify: %t, %v", valid, err)
@@ -435,23 +450,99 @@ func TestS0_AUTH_16_RefusedSignInDoesNotHash(t *testing.T) {
 	}
 }
 
+// gatedEngine hashes cheaply; while hold is set it parks each call until open is closed.
+type gatedEngine struct {
+	calls   atomic.Int32
+	hold    atomic.Bool
+	entered chan struct{}
+	open    chan struct{}
+}
+
+func (g *gatedEngine) hash(ctx context.Context, password string, _ []byte, _ parameters) ([]byte, error) {
+	g.calls.Add(1)
+	if g.hold.Load() {
+		g.entered <- struct{}{}
+		select {
+		case <-g.open:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	hash := TokenHash(password)
+	return hash[:], nil
+}
+
+func TestS0_AUTH_16_ConcurrentAttemptsReserveFailures(t *testing.T) {
+	t.Parallel()
+	addr := netip.MustParseAddr("192.0.2.9")
+	session := Session{ID: "session", UserID: "user"}
+	for name, attempt := range map[string]func(context.Context, *Service, string) error{
+		"sign-in": func(ctx context.Context, s *Service, _ string) error {
+			_, _, _, err := s.SignIn(ctx, "user@test.local", "wrong", addr, "", nil)
+			return err
+		},
+		"confirm": func(ctx context.Context, s *Service, hash string) error {
+			valid, err := s.VerifyCurrent(ctx, session, "wrong", hash)
+			if err == nil && !valid {
+				return ErrInvalidCredentials
+			}
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			g := &gatedEngine{entered: make(chan struct{}, 2), open: make(chan struct{})}
+			s, d, _ := authFixture(t, g.hash)
+			hash, err := s.HashPassword(t.Context(), fixturePassword)
+			if err != nil {
+				t.Fatal(err)
+			}
+			addUser(t, d, hash)
+			for range 3 {
+				if err := attempt(t.Context(), s, hash); !errors.Is(err, ErrInvalidCredentials) {
+					t.Fatal(err)
+				}
+			}
+			g.hold.Store(true)
+			results := make(chan error, 2)
+			for range cap(results) {
+				go func() { results <- attempt(t.Context(), s, hash) }()
+			}
+			<-g.entered
+			<-g.entered
+			calls := g.calls.Load()
+			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+			defer cancel()
+			var limited RateLimited
+			if err := attempt(ctx, s, hash); !errors.As(err, &limited) || g.calls.Load() != calls {
+				t.Fatalf("sixth attempt while two hash: %v", err)
+			}
+			close(g.open)
+			for range cap(results) {
+				if err := <-results; !errors.Is(err, ErrInvalidCredentials) {
+					t.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
 func TestS0_AUTH_14_EmailDelayCapacity(t *testing.T) {
 	t.Parallel()
 	f := clock.NewFake(time.Unix(0, 0))
 	l := newLimits(f)
 	email := "user@test.local"
 	for i := range 10 {
-		l.loginFailure(email, netip.AddrFrom4([4]byte{192, 0, 2, byte(i + 1)}))
+		settleLogin(t, &l, email, netip.AddrFrom4([4]byte{192, 0, 2, byte(i + 1)}), failed)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	ip := netip.MustParseAddr("192.0.2.200")
 	results := make(chan error, 32)
-	for range cap(results) {
+	for i := range cap(results) {
 		go func() {
-			release, err := l.login(ctx, email, ip)
+			settle, err := l.login(ctx, email, netip.AddrFrom4([4]byte{192, 0, 2, byte(100 + i)}))
 			if err == nil {
-				release()
+				settle(aborted)
 			}
 			results <- err
 		}()
@@ -464,7 +555,7 @@ func TestS0_AUTH_14_EmailDelayCapacity(t *testing.T) {
 		runtime.Gosched()
 	}
 	var limited RateLimited
-	if _, err := l.login(ctx, email, ip); !errors.As(err, &limited) || limited.RetryAfter != 2*time.Second {
+	if _, err := l.login(ctx, email, netip.MustParseAddr("192.0.2.200")); !errors.As(err, &limited) || limited.RetryAfter != 2*time.Second {
 		t.Fatal("overflow did not report rate limit")
 	}
 	f.Advance(2 * time.Second)
