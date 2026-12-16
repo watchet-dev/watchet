@@ -58,12 +58,16 @@ func (a Routes) registerWrites(r *httpx.Router) error {
 }
 
 func (a Routes) createSite(w http.ResponseWriter, r *http.Request) error {
+	if err := a.writeLimit(r, siteWrite); err != nil {
+		return err
+	}
 	input, err := httpx.Decode[sites.Fields](r)
 	if err != nil {
 		return err
 	}
+	lookup := a.Sites.LookupHost(r.Context(), input)
 	return a.write(w, r, manageSite, http.StatusCreated, func(ctx context.Context, tx *db.Tx, ws, actor string) (any, error) {
-		site, err := a.Sites.CreateSite(ctx, tx, a.Quota, ws, actor, input)
+		site, err := a.Sites.CreateSite(ctx, tx, a.Quota, ws, actor, input, lookup)
 		if err != nil {
 			return nil, err
 		}
@@ -72,12 +76,16 @@ func (a Routes) createSite(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (a Routes) patchSite(w http.ResponseWriter, r *http.Request) error {
+	if err := a.writeLimit(r, siteWrite); err != nil {
+		return err
+	}
 	input, err := httpx.Decode[sites.Fields](r)
 	if err != nil {
 		return err
 	}
+	lookup := a.Sites.LookupHost(r.Context(), input)
 	return a.write(w, r, manageSite, http.StatusOK, func(ctx context.Context, tx *db.Tx, ws, actor string) (any, error) {
-		site, err := a.Sites.PatchSite(ctx, tx, ws, actor, r.PathValue("id"), input)
+		site, err := a.Sites.PatchSite(ctx, tx, ws, actor, r.PathValue("id"), input, lookup)
 		if err != nil {
 			return nil, err
 		}
@@ -110,6 +118,9 @@ func (a Routes) setPaused(w http.ResponseWriter, r *http.Request, pause bool) er
 }
 
 func (a Routes) createTarget(w http.ResponseWriter, r *http.Request) error {
+	if err := a.writeLimit(r, sslWrite); err != nil {
+		return err
+	}
 	input, err := httpx.Decode[sites.Fields](r)
 	if err != nil {
 		return err
@@ -124,6 +135,9 @@ func (a Routes) createTarget(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (a Routes) patchTarget(w http.ResponseWriter, r *http.Request) error {
+	if err := a.writeLimit(r, sslWrite); err != nil {
+		return err
+	}
 	input, err := httpx.Decode[sites.Fields](r)
 	if err != nil {
 		return err

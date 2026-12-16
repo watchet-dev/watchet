@@ -1,5 +1,8 @@
-// Stage 2 site types: docs/spec/impl/stage-2/03-api.md, "Types". Times are unix ms.
+// Stage 2 site types: docs/spec/impl/stage-2/03-api.md, "Types", with the check types of
+// docs/spec/impl/stage-11/00-tcp-ping.md. Times are unix ms.
 
+/** An HTTP check, a TCP connect check or an ICMP echo check (S11-API-1). */
+export type SiteType = 'http' | 'tcp' | 'ping';
 export type SiteStatus = 'unknown' | 'up' | 'down' | 'degraded' | 'paused';
 export type SiteMethod = 'GET' | 'HEAD' | 'POST';
 export type KeywordMode = 'contains' | 'not_contains';
@@ -8,6 +11,12 @@ export type KeywordMode = 'contains' | 'not_contains';
 export type SiteItem = {
 	id: string;
 	name: string;
+	type: SiteType;
+	/** Target of a TCP or ping check, "" for HTTP. */
+	host: string;
+	/** Port of a TCP check, null for HTTP and ping. */
+	port: number | null;
+	/** "" for TCP and ping. */
 	url: string;
 	method: SiteMethod;
 	interval_s: number;
@@ -42,26 +51,36 @@ export type SiteItem = {
 /** Header values always come back as "••••" (S2-API-17). */
 export type Site = SiteItem & { body: string; headers: Record<string, string> };
 
-/** Writable fields of create, PATCH and the draft test (S2-API-6 adds `site_id`). */
-export type SiteDraft = {
+/** Writable fields every check type shares. */
+type SharedDraft = {
 	name: string;
+	interval_s: number;
+	timeout_ms: number;
+	tags: string[];
+	fail_threshold: number;
+	latency_threshold_ms: number;
+	muted_until_ms: number | null;
+};
+
+/** A TCP or ping check: no HTTP fields (S11-VAL-3), a port only for TCP (S11-VAL-2). */
+export type RawDraft = SharedDraft & { type: 'tcp' | 'ping'; host: string; port?: number };
+
+/** Writable fields of create, PATCH and the draft test (S2-API-6 adds `site_id`). */
+export type SiteDraft = HttpDraft | RawDraft;
+
+export type HttpDraft = SharedDraft & {
+	type: 'http';
 	url: string;
 	method: SiteMethod;
 	body: string;
 	headers: Record<string, string>;
-	interval_s: number;
-	timeout_ms: number;
 	expected_status: string;
 	keyword: string;
 	keyword_mode: KeywordMode;
 	follow_redirects: boolean;
 	tls_skip_verify: boolean;
-	tags: string[];
-	fail_threshold: number;
-	latency_threshold_ms: number;
 	check_ssl: boolean;
 	check_domain: boolean;
-	muted_until_ms: number | null;
 };
 
 export type CheckResult = {

@@ -103,12 +103,22 @@ export default {
 	'sites.field.required': 'Обязательное поле.',
 	'sites.field.invalid': 'Неверное значение.',
 	'sites.field.not_allowed': 'Здесь не разрешено.',
+	'sites.field.ping_unavailable': 'Ping недоступен на этом хабе.',
+	'sites.field.target_not_allowed':
+		'Этот адрес запрещён. Для частных сетей нужна настройка пространства «Разрешить приватные адреса»; loopback, метаданные облака и широковещательные адреса запрещены всегда.',
 
 	'sites.form.add_title': 'Добавить сайт',
 	'sites.form.edit_title': 'Изменить сайт',
+	'sites.form.type': 'Тип проверки',
+	'sites.form.type_fixed':
+		'Тип проверки изменить нельзя. Для другого типа добавьте новую проверку.',
+	'sites.form.host': 'Хост',
+	'sites.form.host_hint': 'Имя хоста или IP-адрес, без схемы и пути.',
+	'sites.form.port': 'Порт',
 	'sites.form.url': 'URL',
 	'sites.form.name': 'Название',
 	'sites.form.name_hint': 'Пусто: хост из URL.',
+	'sites.form.name_hint_host': 'Пусто: хост.',
 	'sites.form.method': 'Метод',
 	'sites.form.interval': 'Проверять каждые',
 	'sites.form.timeout': 'Таймаут, с',
@@ -151,6 +161,16 @@ export default {
 	'sites.form.err.status_set': 'Коды или диапазоны от 100 до 599: 200, 200-399',
 	'sites.form.err.timeout_range': 'От 1 до 60 секунд.',
 	'sites.form.err.timeout_interval': 'Должен быть меньше интервала.',
+	'sites.form.err.host': 'Укажите имя хоста или IP-адрес, без схемы, пути и порта.',
+	'sites.form.err.port_range': 'От 1 до 65535.',
+
+	'sites.type.http': 'HTTP',
+	'sites.type.tcp': 'TCP',
+	'sites.type.ping': 'Ping',
+	'sites.type.http_hint': 'Запрашивает URL и проверяет код ответа и, если задано, ключевое слово.',
+	'sites.type.tcp_hint':
+		'Открывает соединение с портом и сразу закрывает его: базы данных, почта, SSH.',
+	'sites.type.ping_hint': 'Отправляет ICMP echo-запросы: роутеры, NAS, VPN-шлюзы.',
 
 	'sites.test.now': 'Проверить сейчас',
 	'sites.test.running': 'Проверяем…',
@@ -161,6 +181,8 @@ export default {
 	'sites.meta.checked': 'Проверен {ago}',
 	'sites.banner.paused': 'Проверки на паузе. Инциденты не открываются, пока вы их не возобновите.',
 	'sites.banner.waiting': 'Ждём первую проверку.',
+	'sites.banner.ping_unavailable':
+		'Ping недоступен на этом хабе, поэтому эти проверки не учитываются. Администратор хаба может разрешить непривилегированные ping-сокеты (net.ipv4.ping_group_range), см. документацию по сайтам.',
 
 	'sites.config.title': 'Настройки проверки',
 	'sites.config.on': 'Вкл.',

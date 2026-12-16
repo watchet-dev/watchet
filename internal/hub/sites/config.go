@@ -26,21 +26,47 @@ func (Fields) Validate() httpx.FieldErrors { return nil }
 
 type allowAddress func(netip.Addr, egress.Policy) bool
 
+const (
+	typeHTTP = "http"
+	typeTCP  = "tcp"
+	typePing = "ping"
+)
+
+// httpOnly are the fields TCP and ping checks refuse (S11-VAL-3). The domain check rides on the certificate
+// target of an HTTPS site, so it is HTTP-only like check_ssl.
+var httpOnly = []string{
+	"url", "method", "body", "headers", "expected_status", "keyword", "keyword_mode", "follow_redirects",
+	"tls_skip_verify", "check_ssl", "check_domain",
+}
+
+// siteRules is what validateSite checks a write against besides the stored site.
+type siteRules struct {
+	now    time.Time
+	allow  allowAddress
+	policy egress.Policy
+	// lookup is the resolution of a TCP or ping host made before the transaction (S11-VAL-4).
+	lookup HostLookup
+	// ping reports whether the hub can open ping sockets (S11-VAL-5); nil means it cannot.
+	ping func() bool
+}
+
 func validSiteDefaults() Site {
 	return Site{
-		Method: "GET", FollowRedirects: true, IntervalS: 60, TimeoutMS: 10000,
+		Type: typeHTTP, Method: "GET", FollowRedirects: true, IntervalS: 60, TimeoutMS: 10000,
 		ExpectedStatus: "200-399", KeywordMode: "contains", FailThreshold: 2, Tags: []string{}, CheckDomain: true,
 	}
 }
 
 // validateSite rejects reused stored header values when the URL origin differs from savedURL.
-func validateSite(input Fields, site Site, savedURL string, headers map[string]string, create bool, now time.Time, allow allowAddress, policy egress.Policy) (Site, map[string]string, []string, error) {
+func validateSite(input Fields, site Site, savedURL string, headers map[string]string, create bool, rules siteRules) (Site, map[string]string, []string, error) {
 	if create {
 		site = validSiteDefaults()
 	}
+	stored := site.Type
 	var headerJSON json.RawMessage
 	errors := httpx.FieldErrors{}
 	fields, err := decodeFields(input, map[string]any{
+		"type": &site.Type, "host": &site.Host, "port": &site.Port,
 		"name": &site.Name, "url": &site.URL, "method": &site.Method, "body": &site.Body, "headers": &headerJSON,
 		"interval_s": &site.IntervalS, "timeout_ms": &site.TimeoutMS, "expected_status": &site.ExpectedStatus,
 		"keyword": &site.Keyword, "keyword_mode": &site.KeywordMode, "follow_redirects": &site.FollowRedirects,
@@ -51,17 +77,20 @@ func validateSite(input Fields, site Site, savedURL string, headers map[string]s
 	if err != nil {
 		return Site{}, nil, nil, err
 	}
-
-	u, code := canonicalURL(site.URL, allow, policy)
-	if code != "" {
-		addField(errors, "url", code, "expected a permitted HTTP or HTTPS URL")
-	} else {
-		site.URL = u.String()
+	validateType(site.Type, stored, create, rules.ping, errors)
+	var u *url.URL
+	target := ""
+	switch site.Type {
+	case typeHTTP:
+		if u = httpTarget(input, &site, rules, errors); u != nil {
+			target = u.Hostname()
+		}
+	case typeTCP, typePing:
+		target = rawTarget(input, &site, rules, errors)
 	}
 	site.Name = strings.TrimSpace(site.Name)
-	if site.Name == "" && create && u != nil {
-		host := u.Hostname()
-		site.Name = host[:min(80, len(host))]
+	if site.Name == "" && create {
+		site.Name = target[:min(80, len(target))]
 	}
 	if len(site.Name) > 80 {
 		addField(errors, "name", "too_long", "name exceeds 80 bytes")
@@ -75,9 +104,9 @@ func validateSite(input Fields, site Site, savedURL string, headers map[string]s
 		addField(errors, "check_ssl", "invalid", "certificate checking requires HTTPS with verification")
 	}
 	validateSiteSettings(&site, errors)
-	validateMute(errors, site.MutedUntilMS, now, create || input["muted_until_ms"] != nil)
+	validateMute(errors, site.MutedUntilMS, rules.now, create || input["muted_until_ms"] != nil)
 	reused := len(headers) > 0
-	if headerJSON != nil {
+	if headerJSON != nil && site.Type == typeHTTP {
 		headers, reused, err = parseHeaders(headerJSON, headers)
 		if err != nil {
 			addField(errors, "headers", "invalid", "invalid check headers")
@@ -92,6 +121,108 @@ func validateSite(input Fields, site Site, savedURL string, headers map[string]s
 		return Site{}, nil, nil, validationError(errors)
 	}
 	return site, headers, fields, nil
+}
+
+// validateType keeps a check's type (S11-API-1) and refuses new ping checks on a hub without ping (S11-VAL-5).
+func validateType(kind, stored string, create bool, ping func() bool, fields httpx.FieldErrors) {
+	switch {
+	case !create && kind != stored:
+		addField(fields, "type", "not_allowed", "a check keeps its type")
+	case kind != typeHTTP && kind != typeTCP && kind != typePing:
+		addField(fields, "type", "invalid", "expected http, tcp or ping")
+	case create && kind == typePing && (ping == nil || !ping()):
+		addField(fields, "type", "ping_unavailable", "ping is not available on this hub")
+	}
+}
+
+// httpTarget canonicalizes the URL of an HTTP check, which has no host or port of its own (S11-VAL-2).
+func httpTarget(input Fields, site *Site, rules siteRules, fields httpx.FieldErrors) *url.URL {
+	for _, name := range []string{"host", "port"} {
+		if input[name] != nil {
+			addField(fields, name, "not_allowed", "HTTP checks take their target from the URL")
+		}
+	}
+	u, code := canonicalURL(site.URL, rules.allow, rules.policy)
+	if code != "" {
+		addField(fields, "url", code, "expected a permitted HTTP or HTTPS URL")
+		return nil
+	}
+	site.URL = u.String()
+	return u
+}
+
+// rawTarget validates the host and port of a TCP or ping check and returns its canonical host
+// (S11-VAL-1 to S11-VAL-4).
+func rawTarget(input Fields, site *Site, rules siteRules, fields httpx.FieldErrors) string {
+	site.CheckDomain = false
+	for _, name := range httpOnly {
+		if input[name] != nil {
+			addField(fields, name, "not_allowed", "TCP and ping checks have no HTTP settings")
+		}
+	}
+	switch {
+	case site.Type == typePing && input["port"] != nil:
+		addField(fields, "port", "not_allowed", "ping checks have no port")
+	case site.Type == typeTCP && site.Port == nil:
+		addField(fields, "port", "required", "expected port 1 to 65535")
+	case site.Type == typeTCP && (*site.Port < 1 || *site.Port > 65535):
+		addField(fields, "port", "out_of_range", "expected port 1 to 65535")
+	}
+	host, code := rawHost(site.Host)
+	if code == "" {
+		code = guardHost(host, rules)
+	}
+	if code != "" {
+		addField(fields, "host", code, "expected a permitted DNS name or IP address")
+		return ""
+	}
+	site.Host = host
+	return host
+}
+
+// rawHost canonicalizes the host of a TCP or ping check (S11-VAL-1); the code is empty when it is valid.
+func rawHost(text string) (string, string) {
+	host := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(text)), ".")
+	switch {
+	case host == "":
+		return "", "required"
+	case len(host) > 1024:
+		return "", "invalid"
+	case strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]"):
+		ip, err := netip.ParseAddr(host[1 : len(host)-1])
+		if err != nil || !ip.Is6() || ip.Zone() != "" {
+			return "", "invalid"
+		}
+		return ip.Unmap().String(), ""
+	}
+	if ip, err := netip.ParseAddr(host); err == nil {
+		if ip.Zone() != "" {
+			return "", "invalid"
+		}
+		return ip.Unmap().String(), ""
+	}
+	ascii, ok := toASCII(host)
+	if !ok || !dnsName(ascii) {
+		return "", "invalid"
+	}
+	return ascii, ""
+}
+
+// guardHost checks a TCP or ping host before it is saved (S11-VAL-4): an IP literal itself, a name the
+// addresses it resolved to before the transaction. A name that did not resolve passes.
+func guardHost(host string, rules siteRules) string {
+	var addrs []netip.Addr
+	if ip, err := netip.ParseAddr(host); err == nil {
+		addrs = []netip.Addr{ip}
+	} else if rules.lookup.host == host {
+		addrs = rules.lookup.addrs
+	}
+	for _, ip := range addrs {
+		if !rules.allow(ip, rules.policy) {
+			return "not_allowed"
+		}
+	}
+	return ""
 }
 
 func validateSiteSettings(site *Site, fields httpx.FieldErrors) {
@@ -248,21 +379,30 @@ func canonicalHost(host string, allow allowAddress, policy egress.Policy) (strin
 		}
 		return ip.Unmap().String(), ""
 	}
-	if len(host) > 253 {
+	if !dnsName(host) {
 		return "", "invalid"
+	}
+	return host, ""
+}
+
+// dnsName reports whether host follows the DNS name rules of S2-VAL-1: at most 253 bytes of lower-case
+// letter-digit-hyphen labels of 1 to 63 bytes.
+func dnsName(host string) bool {
+	if len(host) > 253 {
+		return false
 	}
 	for label := range strings.SplitSeq(host, ".") {
 		if len(label) == 0 || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
-			return "", "invalid"
+			return false
 		}
 		for _, c := range label {
 			valid := c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-'
 			if !valid {
-				return "", "invalid"
+				return false
 			}
 		}
 	}
-	return host, ""
+	return true
 }
 
 func validateMute(fields httpx.FieldErrors, stamp *int64, now time.Time, changed bool) {

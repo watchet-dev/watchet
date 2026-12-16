@@ -193,3 +193,22 @@ func TestS10_AL_1_HeartbeatTexts(t *testing.T) {
 		}
 	}
 }
+
+func TestS11_ERR_1_RawCheckReasons(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ lang, raw, want string }{
+		{"en", "connect: failed", "Connection failed"},
+		{"ru", "connect: failed", "Не удалось подключиться"},
+		{"en", "ping: no reply", "No reply to ping"},
+		{"ru", "ping: no reply", "Нет ответа на ping"},
+		{"en", "ping: failed", "Ping failed"},
+		{"ru", "ping: failed", "Ошибка ping"},
+		{"en", "ping: not available on this hub", "Ping is not available on this hub"},
+		{"ru", "ping: not available on this hub", "Ping недоступен на этом хабе"},
+	} {
+		_, body := alerttext.New(tc.lang, "UTC").Message(alerttext.Alert{Event: "point", Kind: "test", Name: "n", Reason: tc.raw, Started: opened, At: opened})
+		if body != tc.want {
+			t.Errorf("%s %q: %q, want %q", tc.lang, tc.raw, body, tc.want)
+		}
+	}
+}

@@ -15,8 +15,9 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { ago, latency } from './format.js';
 
-	type Props = { slug: string; id: string };
-	let { slug, id }: Props = $props();
+	/** `http` shows the status code column, which TCP and ping checks do not have. */
+	type Props = { slug: string; id: string; http: boolean };
+	let { slug, id, http }: Props = $props();
 
 	const list = new Paged<Check>(() => ws(slug, `/sites/${id}/checks`), 50);
 	// The poll only times the refresh (every 5 s while the tab is visible); the list holds the data.
@@ -51,7 +52,7 @@
 						</Table.Head>
 						<Table.Head>{t('sites.checks.time')}</Table.Head>
 						<Table.Head>{t('sites.checks.trigger')}</Table.Head>
-						<Table.Head class="text-right">{t('sites.checks.code')}</Table.Head>
+						{#if http}<Table.Head class="text-right">{t('sites.checks.code')}</Table.Head>{/if}
 						<Table.Head class="text-right">{t('sites.col.response')}</Table.Head>
 						<Table.Head>{t('sites.checks.error')}</Table.Head>
 					</Table.Row>
@@ -64,7 +65,9 @@
 							<Table.Cell class="text-text-tertiary">
 								{t(`sites.trigger.${c.trigger}`)}
 							</Table.Cell>
-							<Table.Cell class="text-right font-mono">{c.status_code ?? '—'}</Table.Cell>
+							{#if http}
+								<Table.Cell class="text-right font-mono">{c.status_code ?? '—'}</Table.Cell>
+							{/if}
 							<Table.Cell class="text-right">{latency(c.latency_ms)}</Table.Cell>
 							<Table.Cell
 								class="max-w-0 truncate font-mono text-xs text-danger"

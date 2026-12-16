@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { formatStamp } from '#lib/utils/time.js';
-	// One monitor row (docs/design/app.md "Monitor row"): status, name and URL, 24 h uptime,
+	// One monitor row (docs/design/app.md "Monitor row"): status, name and target (a type badge for
+	// TCP and ping), 24 h uptime,
 	// latency with sparkline, SSL days, interval, last check, actions. Whole row opens the site.
 	import { page } from '$app/state';
 	import BellOff from '@lucide/svelte/icons/bell-off';
@@ -9,6 +10,7 @@
 	import type { SSLTarget } from '#lib/api/types/ssl.js';
 	import StatusDot from '#lib/components/common/StatusDot.svelte';
 	import DaysLeft from '#lib/components/ssl/DaysLeft.svelte';
+	import { Badge } from '#lib/components/ui/badge/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import Sparkline from '#lib/components/common/Sparkline.svelte';
@@ -16,7 +18,7 @@
 	import SiteRowMenu from './SiteRowMenu.svelte';
 	import type { SiteAction } from './list.js';
 	import { toneColor } from './chart.js';
-	import { ago, bareUrl, interval, latency, pct, siteTone } from './format.js';
+	import { ago, interval, latency, pct, siteTarget, siteTone } from './format.js';
 	import SiteTags from './SiteTags.svelte';
 	import UptimeBars from './UptimeBars.svelte';
 
@@ -57,8 +59,13 @@
 				/>{/if}
 		</a>
 		<span class="flex items-center gap-2 overflow-hidden">
+			{#if site.type !== 'http'}
+				<Badge variant="outline" class="h-4 px-1 text-[0.625rem] leading-3">
+					{t(`sites.type.${site.type}`)}
+				</Badge>
+			{/if}
 			<span class="truncate font-mono text-[0.6875rem] leading-4 text-text-muted">
-				{bareUrl(site.url)}
+				{siteTarget(site)}
 			</span>
 			<SiteTags tags={site.tags} class="shrink-0 flex-nowrap" />
 		</span>

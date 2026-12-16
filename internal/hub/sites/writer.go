@@ -142,7 +142,7 @@ func (w *resultWriter) applyHTTP(ctx context.Context, tx *db.Tx, ws workspaces.W
 	if row.offline && !res.OK {
 		check.Error = "hub offline"
 	}
-	if s.Paused || s.ConfigRev != row.rev || row.offline && !res.OK {
+	if s.Paused || s.ConfigRev != row.rev || row.offline && !res.OK || res.Error == probe.PingUnavailable {
 		check.Trigger, disposition = triggerUncounted, storedUncounted
 	} else {
 		next, actions = advanceState(s.State, s, res)

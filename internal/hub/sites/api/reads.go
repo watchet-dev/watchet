@@ -20,16 +20,23 @@ const (
 	checkNowLimit = "sites.check_now"
 	draftLimit    = "sites.test"
 	sslNowLimit   = "ssl.check_now"
+	siteWrite     = "sites.write"
+	sslWrite      = "ssl.write"
 )
 
 // Register installs the complete Sites route group.
 func (a *Routes) Register(r *httpx.Router, c clock.Clock) error {
-	if err := a.registerWrites(r); err != nil {
-		return err
-	}
-	a.limits = make(map[string]*ratelimit.Limiter, 3)
+	a.limits = make(map[string]*ratelimit.Limiter, 5)
 	for _, name := range []string{checkNowLimit, draftLimit, sslNowLimit} {
 		a.limits[name] = ratelimit.New(c, ratelimit.Rule{Name: name, Events: 10, Per: time.Minute}, 4096)
+	}
+	// Writes are limited per user and workspace, with a burst of one full default quota (S11-LIM-1).
+	for _, name := range []string{siteWrite, sslWrite} {
+		a.limits[name] = ratelimit.New(c, ratelimit.Rule{Name: name, Events: 10, Per: time.Minute, Burst: 20}, 4096)
+	}
+	// The write handlers copy the routes when they are registered, so the limiters exist before.
+	if err := a.registerWrites(r); err != nil {
+		return err
 	}
 	ws := r.Workspace("/api/watchet/w/{ws}")
 	ws.Handle("GET /sites", access.Member, a.listSites)
@@ -284,6 +291,16 @@ func (a Routes) checkTarget(w http.ResponseWriter, r *http.Request) error {
 func (a Routes) limit(r *http.Request, name string) error {
 	user, _ := access.UserFrom(r.Context())
 	if allowed, wait := a.limits[name].Allow(user.ID); !allowed {
+		return auth.RateLimited{RetryAfter: wait}
+	}
+	return nil
+}
+
+// writeLimit counts a create or edit against the user's limit in this workspace (S11-LIM-1).
+func (a Routes) writeLimit(r *http.Request, name string) error {
+	user, _ := access.UserFrom(r.Context())
+	ws, _, _ := access.WorkspaceFrom(r.Context())
+	if allowed, wait := a.limits[name].Allow(user.ID + ":" + ws.ID); !allowed {
 		return auth.RateLimited{RetryAfter: wait}
 	}
 	return nil

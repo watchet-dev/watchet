@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"time"
 
+	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/access"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/egress"
@@ -22,6 +24,47 @@ import (
 type siteMeta struct {
 	Name string `json:"name"`
 	URL  string `json:"url,omitempty"`
+	Host string `json:"host,omitempty"`
+	Port *int   `json:"port,omitempty"`
+}
+
+// HostLookup is the resolution of the TCP or ping host a write names, made before its transaction (S11-VAL-4).
+type HostLookup struct {
+	host  string
+	addrs []netip.Addr
+}
+
+// LookupHost resolves the host named in a write, at most 5 s, before the write transaction opens. A name that
+// does not resolve gives no addresses: it is saved, and its checks then fail with a DNS error.
+func (s *Service) LookupHost(ctx context.Context, input Fields) HostLookup {
+	var text string
+	if input["host"] == nil || json.Unmarshal(input["host"], &text) != nil {
+		return HostLookup{}
+	}
+	host, code := rawHost(text)
+	if _, err := netip.ParseAddr(host); code != "" || err == nil {
+		return HostLookup{}
+	}
+	ctx, cancel := clock.WithTimeout(ctx, s.clock, 5*time.Second)
+	defer cancel()
+	resolved, err := s.egress.LookupHost(ctx, host)
+	if err != nil {
+		return HostLookup{host: host}
+	}
+	lookup := HostLookup{host: host, addrs: make([]netip.Addr, 0, len(resolved))}
+	for _, ip := range resolved {
+		lookup.addrs = append(lookup.addrs, ip.Unmap().WithZone(""))
+	}
+	return lookup
+}
+
+// auditSite names a site in the audit log by its redacted URL or its host and port.
+func auditSite(site Site) siteMeta {
+	if site.Type != typeHTTP {
+		return siteMeta{Name: site.Name, Host: site.Host, Port: site.Port}
+	}
+	u, _ := url.Parse(site.URL)
+	return siteMeta{Name: site.Name, URL: redact.URL(u)}
 }
 
 type fieldsMeta struct {
@@ -44,8 +87,8 @@ type targetPatchMeta struct {
 }
 
 // CreateSite validates and stores a monitor, its initial state, SSL link and audit.
-func (s *Service) CreateSite(ctx context.Context, tx *db.Tx, limits *quota.Service, ws, actor string, input Fields) (Site, error) {
-	site, headers, _, err := s.checkSiteFields(ctx, tx, ws, input, Site{}, true)
+func (s *Service) CreateSite(ctx context.Context, tx *db.Tx, limits *quota.Service, ws, actor string, input Fields, lookup HostLookup) (Site, error) {
+	site, headers, _, err := s.checkSiteFields(ctx, tx, ws, input, lookup, Site{}, true)
 	if err != nil {
 		return Site{}, err
 	}
@@ -66,20 +109,20 @@ func (s *Service) CreateSite(ctx context.Context, tx *db.Tx, limits *quota.Servi
 	if err := s.linkSite(ctx, tx, ws, site); err != nil {
 		return Site{}, err
 	}
-	u, _ := url.Parse(site.URL)
-	if err := auditConfig(ctx, tx, ws, actor, "site.create", "site", site.ID, siteMeta{Name: site.Name, URL: redact.URL(u)}); err != nil {
+	if err := auditConfig(ctx, tx, ws, actor, "site.create", "site", site.ID, auditSite(site)); err != nil {
 		return Site{}, err
 	}
 	return s.configuredSite(ctx, tx, ws, site.ID, false)
 }
 
-// PatchSite applies a revision, updates SSL links and resets the consecutive counters.
-func (s *Service) PatchSite(ctx context.Context, tx *db.Tx, ws, actor, id string, input Fields) (Site, error) {
+// PatchSite applies a revision, updates SSL links and resets the consecutive counters. A new target runs a
+// check at once.
+func (s *Service) PatchSite(ctx context.Context, tx *db.Tx, ws, actor, id string, input Fields, lookup HostLookup) (Site, error) {
 	previous, err := readSite(ctx, tx, ws, id)
 	if err != nil {
 		return Site{}, err
 	}
-	site, headers, fields, err := s.checkSiteFields(ctx, tx, ws, input, previous, false)
+	site, headers, fields, err := s.checkSiteFields(ctx, tx, ws, input, lookup, previous, false)
 	if err != nil {
 		return Site{}, err
 	}
@@ -88,7 +131,7 @@ func (s *Service) PatchSite(ctx context.Context, tx *db.Tx, ws, actor, id string
 			return Site{}, err
 		}
 	}
-	urlChanged := site.URL != previous.URL
+	targetChanged := site.URL != previous.URL || site.Host != previous.Host || !samePort(site.Port, previous.Port)
 	relink, err := tlsAddressChanged(previous, site)
 	if err != nil {
 		return Site{}, err
@@ -116,7 +159,7 @@ func (s *Service) PatchSite(ctx context.Context, tx *db.Tx, ws, actor, id string
 	if err := auditConfig(ctx, tx, ws, actor, "site.update", "site", id, fieldsMeta{Fields: fields}); err != nil {
 		return Site{}, err
 	}
-	return s.configuredSite(ctx, tx, ws, id, urlChanged)
+	return s.configuredSite(ctx, tx, ws, id, targetChanged)
 }
 
 // PauseSite commits an idempotent pause or resume and its incident transition.
@@ -161,12 +204,15 @@ func (s *Service) DeleteSite(ctx context.Context, tx *db.Tx, ws, actor, id strin
 	if err := deleteSite(ctx, tx, ws, id); err != nil {
 		return err
 	}
-	u, _ := url.Parse(site.URL)
 	queueSitePlan(ctx, s, tx, site, checkScope{rev: site.ConfigRev + 1}, false)
-	return auditConfig(ctx, tx, ws, actor, "site.delete", "site", id, siteMeta{Name: site.Name, URL: redact.URL(u)})
+	return auditConfig(ctx, tx, ws, actor, "site.delete", "site", id, auditSite(site))
 }
 
-func (s *Service) checkSiteFields(ctx context.Context, q db.Querier, ws string, input Fields, site Site, create bool) (Site, map[string]string, []string, error) {
+func samePort(a, b *int) bool {
+	return a == nil && b == nil || a != nil && b != nil && *a == *b
+}
+
+func (s *Service) checkSiteFields(ctx context.Context, q db.Querier, ws string, input Fields, lookup HostLookup, site Site, create bool) (Site, map[string]string, []string, error) {
 	private, err := quota.AllowPrivateTargets(ctx, q, ws)
 	if err != nil {
 		return Site{}, nil, nil, err
@@ -179,7 +225,9 @@ func (s *Service) checkSiteFields(ctx context.Context, q db.Querier, ws string, 
 	if !create {
 		saved = site.URL
 	}
-	return validateSite(input, site, saved, headers, create, s.clock.Now(), s.egress.Allows, egress.Policy{AllowPrivate: private})
+	return validateSite(input, site, saved, headers, create, siteRules{
+		now: s.clock.Now(), allow: s.egress.Allows, policy: egress.Policy{AllowPrivate: private}, lookup: lookup, ping: s.pingAvailable,
+	})
 }
 
 func (s *Service) configuredSite(ctx context.Context, tx *db.Tx, ws, id string, immediate bool) (Site, error) {

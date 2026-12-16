@@ -152,7 +152,8 @@ without a certificate. `stale` = the target was checked and `last_ok_ms` is NULL
 
 Own `ratelimit.Limiter`s in `sites/api`, per user id, 10 per minute, burst 10, as Block B's `servers.command`:
 `sites.check_now`, `sites.test`, `ssl.check_now` → 429 `rate_limited` with `Retry-After`. Their names join the
-fixed limiter list of `watchet_ratelimit_rejected_total`.
+fixed limiter list of `watchet_ratelimit_rejected_total`. Stage 11 adds `sites.write` and `ssl.write`, per user
+and workspace, on create and PATCH (S11-LIM-1).
 
 ## Access actions
 

@@ -96,12 +96,21 @@ export default {
 	'sites.field.required': 'Required.',
 	'sites.field.invalid': 'Invalid value.',
 	'sites.field.not_allowed': 'Not allowed here.',
+	'sites.field.ping_unavailable': 'Ping is not available on this hub.',
+	'sites.field.target_not_allowed':
+		'This address is not allowed. Private networks need the workspace setting “Allow private targets”; loopback, cloud metadata and broadcast addresses are always blocked.',
 
 	'sites.form.add_title': 'Add site',
 	'sites.form.edit_title': 'Edit site',
+	'sites.form.type': 'Check type',
+	'sites.form.type_fixed': 'The type of a check cannot change. Add a new check for another type.',
+	'sites.form.host': 'Host',
+	'sites.form.host_hint': 'A host name or an IP address, without a scheme or path.',
+	'sites.form.port': 'Port',
 	'sites.form.url': 'URL',
 	'sites.form.name': 'Name',
 	'sites.form.name_hint': 'Empty: the host of the URL.',
+	'sites.form.name_hint_host': 'Empty: the host.',
 	'sites.form.method': 'Method',
 	'sites.form.interval': 'Check every',
 	'sites.form.timeout': 'Timeout, s',
@@ -142,6 +151,16 @@ export default {
 	'sites.form.err.status_set': 'Use codes or ranges from 100 to 599: 200, 200-399',
 	'sites.form.err.timeout_range': 'From 1 to 60 seconds.',
 	'sites.form.err.timeout_interval': 'Must be shorter than the interval.',
+	'sites.form.err.host': 'Enter a host name or an IP address, without a scheme, path or port.',
+	'sites.form.err.port_range': 'From 1 to 65535.',
+
+	'sites.type.http': 'HTTP',
+	'sites.type.tcp': 'TCP',
+	'sites.type.ping': 'Ping',
+	'sites.type.http_hint': 'Requests a URL and checks the status code and, optionally, a keyword.',
+	'sites.type.tcp_hint':
+		'Opens a connection to a port and closes it at once: databases, mail, SSH.',
+	'sites.type.ping_hint': 'Sends ICMP echo requests: routers, NAS, VPN gateways.',
 
 	'sites.test.now': 'Test now',
 	'sites.test.running': 'Testing…',
@@ -152,6 +171,8 @@ export default {
 	'sites.meta.checked': 'Checked {ago}',
 	'sites.banner.paused': 'Checks are paused. No incidents are opened until you resume them.',
 	'sites.banner.waiting': 'Waiting for the first check.',
+	'sites.banner.ping_unavailable':
+		'Ping is not available on this hub, so these checks are not counted. The hub operator can allow unprivileged ping sockets (net.ipv4.ping_group_range); see the Sites docs.',
 
 	'sites.config.title': 'Check settings',
 	'sites.config.on': 'On',

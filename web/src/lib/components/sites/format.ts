@@ -1,6 +1,6 @@
 // Formatting and small pure helpers of the Sites and SSL screens (docs/design/app.md, "Formatting").
 import { i18n, t } from '#lib/i18n/index.svelte.js';
-import type { SiteStatus } from '#lib/api/types/sites.js';
+import type { SiteItem, SiteStatus } from '#lib/api/types/sites.js';
 import type { Tone } from '#lib/components/common/styles.js';
 import { formatDate, userTz } from '#lib/utils/time.js';
 
@@ -93,6 +93,16 @@ export const siteTone: Record<SiteStatus, Tone> = {
 export function bareUrl(url: string): string {
 	return url.replace(HTTP_URL, '');
 }
+
+/** What a check reaches, for the mono line under a name: the bare URL, `host:port` or the host. */
+export function siteTarget(s: Pick<SiteItem, 'type' | 'url' | 'host' | 'port'>): string {
+	if (s.type === 'http') return bareUrl(s.url);
+	if (s.type === 'ping' || s.port == null) return s.host;
+	return s.host.includes(':') ? `[${s.host}]:${s.port}` : `${s.host}:${s.port}`;
+}
+
+/** The error of a ping check on a hub without unprivileged ping sockets (S11-PNG-3). */
+export const PING_UNAVAILABLE = 'ping: not available on this hub';
 
 /** Only http(s) URLs go into an href. */
 export function safeHref(url: string): string | undefined {

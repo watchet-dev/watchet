@@ -1,12 +1,14 @@
 # Sites
 
-The hub checks HTTP and HTTPS URLs on a schedule, records uptime and response time, and watches TLS
-certificates. Everyone in the workspace can see sites and their history; adding, editing, pausing and checking
-them needs the permission "Manage sites and SSL checks".
+The hub checks HTTP and HTTPS URLs, TCP ports and hosts that answer ping on a schedule, records uptime and
+response time, and watches TLS certificates. Everyone in the workspace can see sites and their history; adding,
+editing, pausing and checking them needs the permission "Manage sites and SSL checks".
 
 ## Add a site
 
-Open **Sites** and press **Add site**.
+Open **Sites** and press **Add site**, then choose the check type: **HTTP** (below), **TCP** or **Ping** (see
+[TCP and ping checks](#tcp-and-ping-checks)). A check keeps its type; to check the same host another way, add a
+second check.
 
 - **URL**: an `http://` or `https://` address the hub can reach. **Name** is optional; empty shows the host.
 - **Method**: GET (default), HEAD or POST. POST adds a **Request body**.
@@ -32,7 +34,44 @@ Under the advanced options:
 incidents, the workspace needs a notification channel: see [Alerting](alerting.md).
 
 A site on a LAN, a Tailscale address or the hub's own server is refused unless a hub admin allows private
-targets for the workspace ([Private targets](alerting.md#private-targets)).
+targets for the workspace ([Private targets](alerting.md#private-targets)). The form then says "This address is
+not allowed" under the URL or host.
+
+## TCP and ping checks
+
+TCP and ping checks share everything else with HTTP checks: the interval and timeout, **Failures before down**,
+**Slow above**, tags, mute, pause, incidents, uptime, history and the site limit. The list shows a **TCP** or
+**Ping** badge and the target as `host:port` or `host`.
+
+- **Host**: a DNS name or an IP address, without a scheme, path, user or port. A name with non-ASCII letters is
+  stored in its punycode form (`bücher.example` becomes `xn--bcher-kva.example`); an IPv6 address may come with
+  or without brackets. **Name** is optional; empty shows the host.
+- **TCP** also needs a **Port** from 1 to 65535. The check opens one connection, sends and reads nothing, and
+  closes it at once. It is up when the connection opens, and the response time is the time to connect. Use it for
+  databases, mail servers, SSH and other services without an HTTP endpoint.
+- **Ping** sends three ICMP echo requests with a fixed 16-byte payload, up to half a second apart. It is up when
+  at least one reply comes back, and the response time is the average round trip. Use it for routers, NAS boxes
+  and VPN gateways, or next to an HTTP check to tell a dead app from a dead host.
+
+A failed TCP or ping check shows only a short reason: `timeout`, `connect: refused`, `connect: reset`,
+`connect: unreachable`, `connect: failed`, `dns: no such host`, `dns: lookup failed`,
+`egress: address not allowed`, `ping: no reply` or `ping: failed`. Nothing the target sends, such as a server
+banner, reaches the hub's pages or alerts. A host name is resolved when the check is saved and again at every
+check, and every address it resolves to must be allowed; a name that does not resolve yet can still be saved.
+
+### Ping on the hub
+
+The hub pings through unprivileged ICMP sockets: it runs as a normal user and needs neither root nor
+`CAP_NET_RAW`. Linux allows these sockets for the groups in the `net.ipv4.ping_group_range` setting. Docker
+allows every group inside containers by default, so the published image needs no change; a hub installed
+directly on a host depends on the host, and systemd-based distributions usually allow every group.
+
+When the hub cannot open a ping socket, a ping check's page says "Ping is not available on this hub", its
+checks are recorded but change nothing, and new ping checks are refused. TCP and HTTP checks work as before. To
+turn ping on, the server's administrator allows the group the hub runs as, for example with
+`sysctl -w net.ipv4.ping_group_range="0 2147483647"` (kept across reboots in `/etc/sysctl.d/`), or, for a
+container runtime that does not set it, with `sysctls: net.ipv4.ping_group_range: "0 2147483647"` in the hub's
+compose service.
 
 ## How a check runs
 
@@ -53,6 +92,7 @@ successes in a row make the site **Degraded** and a "Site degraded" incident ope
 [Rules](alerting.md#rules)).
 
 While the hub itself has no internet access, failed checks are recorded as "hub offline" and change nothing.
+Ping checks on a hub without ping sockets are recorded the same way.
 
 On the sites list, **Check now** runs a check at once, and the **More actions** menu pauses, resumes, edits or
 deletes a site. A paused site is not checked and its open incidents resolve. Deleting a site deletes its checks
@@ -118,3 +158,6 @@ the warning or when the check is turned off. A failed lookup changes nothing.
 A workspace can have 20 sites and 20 hosts added with **Add host**; a hub admin changes both in
 **Admin → Workspaces → Limits and access**. The hub runs at most 8 checks at the same time
 (`WATCHET_CHECKS_CONCURRENCY`, see [Configuration](configuration.md)).
+
+Each person can add or edit 10 sites a minute in a workspace, with a burst of 20, and as many hosts added with
+**Add host**; past that the form says "Too many attempts" with the seconds to wait.

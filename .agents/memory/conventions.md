@@ -31,3 +31,10 @@
   dump `sqlite_master` from a migrated test database). Tests read the last version instead of pinning it:
   `latestMigration(t)` in `internal/hub/db` and `test/acceptance`, the database's own version in the self-backup
   manifest test. Pinned numbers broke twice on 2026-12-16, when parallel branches added 0013, 0014 and 0015.
+- A migration that rebuilds a table with `ON DELETE CASCADE` children runs `-- +goose NO TRANSACTION` and sets
+  `PRAGMA foreign_keys = OFF` before its own `BEGIN IMMEDIATE … COMMIT` (`0016_site_types.sql`): inside goose's
+  transaction the pragma is ignored and `DROP TABLE` deletes every child row, and `legacy_alter_table` does not
+  prevent it. An upgrade test with child rows caught the first attempt (2026-12-16).
+- Egress and probe tests that need a public address use well-known resolver addresses (`1.1.1.1`, `9.9.9.9`,
+  `2606:4700:4700::1111`): documentation ranges such as `192.0.2.0/24` and `2001:db8::/32` are refused without
+  private targets since S11-EGR-1, which broke the first egress test run (2026-12-16).
