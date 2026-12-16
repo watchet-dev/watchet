@@ -1,87 +1,94 @@
 # Sites
 
-Sites monitors HTTP and HTTPS URLs from the hub. Workspace members can read monitor status, check history and
-dashboard summaries. Workspace developers can create monitors, edit them, pause or resume them, and request a
-check. The backend exposes this functionality through the [Sites HTTP API](spec/impl/stage-2/03-api.md).
+The hub checks HTTP and HTTPS URLs on a schedule, records uptime and response time, and watches TLS
+certificates. Everyone in the workspace can see sites and their history; adding, editing, pausing and checking
+them needs the permission "Manage sites and SSL checks".
 
-## Create a monitor
+## Add a site
 
-1. Pick an HTTP or HTTPS URL the hub can reach. The default check sends GET every 60 seconds, waits up to
-   10 seconds and accepts HTTP status 200 through 399.
-2. Set the expected status codes if the endpoint has a specific health response. Use a single code, a range
-   such as `200-299`, or a comma-separated list such as `200,204,300-399`. Add a keyword for a case-sensitive
-   body check or choose the absence of that keyword as the success condition. HEAD checks have no body.
-3. Use the draft test to inspect one result before saving. Send POST to the workspace's `sites/test` endpoint
-   with the same configuration. Supplying an existing `site_id` lets a draft use saved values for masked headers.
-4. Configure a default Telegram channel in the workspace to receive incidents. See the
-   [alerting guide](alerting.md) for routing rules and delivery.
+Open **Sites** and press **Add site**.
 
-Use the workspace's **Allow private targets** setting for a LAN service or a site on the hub's own server. A
-hub administrator changes it under **Admin → Workspaces → Private targets** and confirms with a password (the
-workspace limits endpoint). Each connection and redirect still goes through
-the egress policy, including checks for hub and metadata addresses. Header values are encrypted in SQLite.
-The API displays each saved value as `••••`. In a PATCH request, include that same marker to retain the value
-for its header name. Supplying a headers object replaces the set of names.
+- **URL**: an `http://` or `https://` address the hub can reach. **Name** is optional; empty shows the host.
+- **Method**: GET (default), HEAD or POST. POST adds a **Request body**.
+- **Check every**: from 30 seconds to an hour, 60 seconds by default. **Timeout, s**: 1–60, 10 by default, and
+  shorter than the interval.
+- **Expected status**: codes or ranges, comma-separated, such as `200`, `200-299` or `200,204,300-399`.
+  The default is `200-399`.
+- **Keyword**: text the page must contain, or, with **Match: Does not contain**, must not contain. The match is
+  case-sensitive and reads the first 1 MiB of the response. Not available for HEAD.
 
-## How checks run
+Under the advanced options:
 
-With `follow_redirects` enabled, a check follows up to five redirects within the original timeout. A 303
-changes the method to GET. A 301 or 302 changes POST to GET. A 307 or 308 preserves the
-method and body for the same origin. The check refuses to resend a body to a different origin, drops custom
-headers after crossing origins, and rejects HTTPS-to-HTTP redirects. With redirects disabled, the 3xx status
-is evaluated as the final response.
+- **Headers**: up to 20 name and value pairs, sent with every check. Values are stored encrypted and shown masked.
+- **Follow redirects (up to 5)**: on by default.
+- **Skip TLS verification**: accepts any certificate. The certificate check is then off.
+- **Check the SSL certificate**: on by default for HTTPS, see [Certificates](#certificates).
+- **Failures before down**: 1–10, 2 by default.
+- **Slow above, ms**: a response time above which the site counts as degraded; 0 turns it off.
+- **Tags** and **Mute until**.
 
-The check evaluates transport errors first, then the expected status, then the keyword. Keyword matching
-reads only the first 1 MiB of decoded response data. Checks without a keyword close the body unread.
-Results expose normalized errors such as `timeout`, `status 503` or `keyword missing`.
+**Test now** runs one check with the form as it is and shows the result before you save. To be told about
+incidents, the workspace needs a notification channel: see [Alerting](alerting.md).
 
-## Status and history
+A site on a LAN, a Tailscale address or the hub's own server is refused unless a hub admin allows private
+targets for the workspace ([Private targets](alerting.md#private-targets)).
 
-New and resumed monitors begin at `unknown`. A successful check changes the status to `up`. A failed scheduled
-check below the failure threshold gets one confirm retry after five seconds. Two consecutive counted failures
-by default change the status to `down` and open a `site_down` incident. A successful check resolves it. If you
-set a latency threshold, three consecutive slow successes change the status to `degraded`. Delivery for
-`site_degraded` incidents is off by default. A success within the threshold returns the site to `up`.
+## How a check runs
 
-Failed probes during a hub connectivity outage appear as checks with trigger `not_counted` and error
-`hub offline`. They leave the monitor state and incidents unchanged. Pausing stops scheduled checks and
-resolves open site incidents. Deleting a site removes its check history and resolves its incidents.
+The check looks at the connection first, then the status code, then the keyword. A failure is shown with a short
+reason such as `timeout`, `status 503` or `keyword missing`.
 
-The uptime endpoints show fractions from 0 to 1 across hour-aligned windows, with daily bars in UTC. Known
-uptime comes from status history while a counted check still covers the time interval. Each counted check
-covers two times its recorded interval. Paused time and coverage gaps are excluded. A window with no known
-time has a null uptime value. A daily bar is partial when known coverage is below half of its unpaused time.
+With redirects on, a check follows up to five within the same timeout. A 303 turns the request into a GET, and so
+does a 301 or 302 after a POST; 307 and 308 keep the method and body. A redirect to another origin drops the
+custom headers and never resends a body, and a redirect from HTTPS to HTTP fails the check. With redirects off,
+the 3xx status itself is compared with the expected status.
 
-Raw checks are retained for seven days by default (`retention_checks_d`). Hourly summaries and status history
-default to 365 days (`retention_checks_1h_d`). The hourly job maintains rollups and retention. The 1-hour and
-24-hour latency routes use raw checks. The 7-day route uses 10-minute averages, and the 30-day and 90-day routes
-use hourly averages.
-Reads compute at most the current hour and the two newest closed hours live. Earlier hours without rollup
-rows count as unknown.
+## Status and incidents
 
-## Certificate targets
+A new or resumed site is **Pending** until its first check. A success makes it **Up**. A failed check is retried
+once after five seconds; after **Failures before down** failed checks in a row (2 by default) the site is
+**Down** and a "Site down" incident opens. The next success resolves it. With **Slow above** set, three slow
+successes in a row make the site **Degraded** and a "Site degraded" incident opens, which sends nothing by default (see
+[Rules](alerting.md#rules)).
 
-A verified HTTPS monitor links to a target for its host and port by default. Several sites with the same
-workspace, host and port share the target. You can also configure a standalone target using the workspace SSL
-endpoint. An automatic target is removed when its last site unlinks. Editing a site's path or query keeps its
-target, incidents, and history. Changing the host or port moves the site to another target. Standalone targets
-remain until a developer deletes them. Redirect destinations are not checked automatically: add them as standalone targets.
+While the hub itself has no internet access, failed checks are recorded as "hub offline" and change nothing.
 
-Enabled certificate targets run every 12 hours. An automatic target runs while at least one linked site is
-active. The SSL check-now endpoint also works for an enabled target whose linked sites are paused. Certificate
-checks verify the chain, validity dates, and hostname. They open `ssl_expiry` at the configured warning and
-critical thresholds (`ssl_warn_d` and `ssl_crit_d`, defaulting to 14 and 3 days), `ssl_invalid` on a verification
-failure, and `ssl_unreachable` after two consecutive connection failures for a standalone target.
+On the sites list, **Check now** runs a check at once, and the **More actions** menu pauses, resumes, edits or
+deletes a site. A paused site is not checked and its open incidents resolve. Deleting a site deletes its checks
+and history and resolves its incidents. The site's page adds the **Mute** menu.
 
-HTTPS uptime checks verify the server certificate and hostname by default. The per-site `tls_skip_verify`
-option permits an unverified HTTPS uptime check. It cannot be combined with certificate monitoring.
+## History
 
-## Operating the scheduler
+The site's page shows:
 
-`WATCHET_CHECKS_CONCURRENCY` controls the shared worker pool for scheduled checks, check-now and draft tests.
-The default is 8 and the valid range is 1–64. Site checks default to a quota of 20 per workspace, with a
-separate quota of 20 standalone certificate targets. The hub administrator can change both in workspace limits.
+- **Uptime**: daily bars over 7, 30 or 90 days. Paused time and time without checks do not count; a day
+  with too little data is shown as partial. Days are in UTC.
+- **Response time**: over 1 hour, 24 hours, 7, 30 or 90 days.
+- **Incidents** and **Recent checks**, and the site's **Check settings**.
 
-The `checks` health component tracks scheduled-site progress. The metrics endpoint reports check outcomes,
-dropped results, the number of in-flight checks and scheduler start drift. The owner can run the one-hour Pi
-profile and seeded rollup benchmark using the commands in the [Stage 2 evidence](evidence/stage-2.md).
+Single checks are kept for 7 days, hourly summaries and the status history for 365 days. A hub admin changes
+both in **Admin → Settings → Data retention**.
+
+## Certificates
+
+An HTTPS site with the certificate check on gets a certificate entry for its host and port; sites on the same
+host and port share one. The **SSL certificates** tab of **Sites** lists every certificate of the workspace, sorted by days left, with
+the issuer, expiry date and the last error. **Add host** adds a certificate to watch without a site, such as a
+mail server on port 993 or the target of a redirect, which is not checked automatically.
+
+Certificates are checked every 12 hours. **Recheck** runs a check at once. A check verifies the chain, the dates
+and the host name, and opens:
+
+- "Certificate expires" at 14 days left and again, as critical, at 3 days. A hub admin sets both in
+  **Admin → Settings → Expiry thresholds**;
+- "Certificate invalid" when verification fails;
+- "Certificate host unreachable" after two failed connections in a row, for hosts added with **Add host**.
+
+A certificate entry of a site disappears with its last site. Changing a site's path keeps its certificate and
+history; changing its host or port moves it to another entry. Hosts added by hand stay until you delete them.
+
+## Limits
+
+A workspace can have 20 sites and 20 hosts added with **Add host**; a hub admin changes both in
+**Admin → Workspaces → Limits and access**. The hub runs at most 8 checks at the same time
+(`WATCHET_CHECKS_CONCURRENCY`, see [Configuration](configuration.md)).

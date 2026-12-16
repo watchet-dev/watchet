@@ -1,0 +1,103 @@
+# Alerting engine
+
+How the hub records problems and delivers notifications, for code that raises alerts or adds a channel type.
+What users see and configure is in the [alerting guide](../alerting.md); the binding rules are in
+[the platform spec](../spec/impl/stage-1/01-design.md).
+
+## Sources, kinds, incidents
+
+A **source type** is a kind of object that can have problems: `site`, `server`, `job`, or the platform's own
+`hub` and `workspace`. A feature registers its source type once, with a `SourceResolver` that answers three
+questions about one object: which channels it routes to, until when it is muted, and whether it exists in a
+workspace.
+
+A **kind** is one problem a source can have, such as `site_down`. It has a default severity (`info`, `warning`,
+`critical`), may be a **point** (a single event with no recovery, like "admin joined"), may be on by default, and
+may be **mandatory** (it can never be disabled and is recorded even when nothing would receive it).
+
+An **incident** is one open problem: "site X is down". The hub keeps at most one open incident per
+`source_type:source_id:detail_id:kind`. Another report of the same problem bumps its count; a higher severity
+sends an `escalated` message; a resolve closes it and sends `resolved` with the duration.
+
+The platform registers `hub_health` (critical, about the hub itself, opened when a health component fails) and
+`workspace_admin_joined` (a mandatory point raised when a hub admin adds themselves to a workspace or changes
+their own role there).
+
+## Engine calls and the transaction rule
+
+Feature code calls the engine through `alerting.Opener`:
+
+| Call | Effect |
+|---|---|
+| `Open(ctx, tx, event)` | open or bump an incident, queue `opened` or `escalated` |
+| `Resolve(ctx, tx, event)` | close the incident, queue `resolved` |
+| `ResolveAll(ctx, tx, sourceType, sourceID, reason)` | close every open incident of a deleted object |
+| `Notify(ctx, tx, event)` | record a point incident and queue `point` |
+
+Every call runs inside the caller's write transaction, next to the row that caused it. The engine never starts a
+transaction and never touches the network. If the caller's transaction rolls back, the incident and its queued
+messages disappear with it. The sender is woken only after the commit.
+
+## Rules and routing
+
+Each workspace has one global rule per kind (seeded, enabled per the kind's default) and any number of
+per-target overrides for one object. The override wins over the global rule. A rule can carry its own channel
+list; otherwise the object's resolver channels are used, and then the workspace's default channels. A muted
+object queues nothing until the mute ends. A rule with `repeat_s` sends a `reminder` while the incident stays
+open. Hub routes (`/api/watchet/hub/...`) manage the hub's own channels, rules and incidents; the source `hub`
+has a single target, `hub`.
+
+## Delivery
+
+`notifications_log` is an outbox. Each queued message is one row per channel, written in the same transaction as
+the incident. The sender:
+
+- sends rows in order per incident and channel, up to four channels in parallel;
+- retries a failed attempt after 10 s, 60 s and 300 s, then marks it `failed` and the channel's last status;
+- keeps at most 20 sends per channel per minute and folds the rest into one `summary` message (the window is in
+  memory and starts empty after a restart);
+- pauses while the network check says the hub is offline, without counting attempts;
+- delivers at least once: a crash during a send repeats that message once after restart, with the same
+  delivery id;
+- when an incident resolves while its `opened` message is still pending, skips the stale rows and sends only the
+  recovery ("Was down 12:03–12:41 (38 min)").
+
+When the database itself fails, `hub_health` goes straight to the hub channels without a log row, at most once an
+hour. Restoring a self-backup marks pending rows `skipped`.
+
+Retention: resolved incidents and finished deliveries older than their retention settings are pruned hourly in
+chunks. Rows of an open incident are kept until it resolves. A point incident that notified nobody stays at
+least 30 days, so the dashboard can show it as a notice.
+
+## Adding a notifier
+
+1. Implement `notify.Notifier`: `Kind()` returns the channel type, `Send(ctx, config, message)` delivers one
+   message. Use the hub client from `egress.Hub()`, never `http.DefaultClient`.
+2. Never return an error that carries a secret; strip request URLs and tokens.
+3. Return an error with a `RetryAfter() time.Duration` method when the service asks you to slow down, and one
+   with `Permanent() bool` returning true when a retry cannot help (Telegram's 403: the bot was blocked).
+4. Register it on the sender before freeze, add the type to the channel type check and its config validation.
+
+Telegram is the only notifier today. Its API address comes from `WATCHET_TELEGRAM_API_URL`.
+
+## The hub's Telegram bot
+
+The binding rules are in [the Telegram bot spec](../spec/impl/stage-9/00-telegram-bot.md). A chat linked through
+the hub's bot is an ordinary `telegram` channel whose config marks it `hub_bot`; it sends with the token stored at
+the time of each send. The hub checks a new token with `getMe`, stores it encrypted and uses it without a restart.
+It receives the bot's messages by long polling (`getUpdates`), so a second receiver on the same token (another hub,
+a webhook) is a conflict, shown in Admin → Settings and System but not as a health component.
+
+The channel form shows a `t.me` link with a one-time code. Pressing Start sends `/start <code>`; the hub creates
+the channel with that chat and the bot answers there. The code is single-use, valid for 15 minutes and stored only
+as its hash; a repeated or redelivered Start keeps the one channel. Messages use the channel's language and
+time zone; rows queued before an upgrade keep their old text.
+
+## Egress guard
+
+Workspace code reaches the network only through `egress.Workspace`. That client refuses loopback, link-local
+(including cloud metadata), private, CGNAT (Tailscale) and the hub's own addresses, checks every resolved address
+at connect time (so DNS rebinding and redirects cannot get around it), and ignores proxy variables. An IPv6 address
+that carries an IPv4 address (NAT64 `64:ff9b::/96` and `64:ff9b:1::/48`, 6to4, Teredo, IPv4-compatible) is judged
+by that IPv4 address too. A workspace with `allow_private_targets` may reach private and hub addresses, never
+loopback or metadata.

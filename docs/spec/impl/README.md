@@ -1,39 +1,41 @@
 # Implementation specs
 
 [docs/architecture.md](../../architecture.md) holds what applies everywhere. Each stage's brief here says what the
-stage delivers and why; its other files say exactly how to build it,
-how it is verified and when it counts as done — precise enough to hand a stage to an implementing agent (another
-model or a person) and accept the result by checks, not by trust.
+stage delivers and why; its other files say exactly how it is built, how it is verified and when it counts as
+done, precise enough to hand a stage to an implementing agent (another model or a person) and accept the result
+by checks, not by trust. Every stage below is implemented; the specs stay the requirements the tests trace, and a
+change to an area starts in its spec.
 
-| Stage | Implementation spec | State |
+| Stage | Implementation spec | Covers |
 |---|---|---|
-| 0 Foundation | [stage-0/00-brief.md](stage-0/00-brief.md) | ready to implement (backend; the SPA is out) |
-| 1 Platform, Block A | [stage-1/00-brief.md](stage-1/00-brief.md) | ready to implement (backend; the SPA is out) |
-| 1 Platform, Block B | [stage-1b/00-brief.md](stage-1b/00-brief.md) | ready to implement (backend; the SPA is out) |
-| 2 Sites | [stage-2/00-brief.md](stage-2/00-brief.md) | implemented (backend; the SPA is out) |
-| 3 Servers | [stage-3/00-brief.md](stage-3/00-brief.md) | ready to implement (backend; the SPA is out) |
-| 4 Errors | [stage-4/00-brief.md](stage-4/00-brief.md) | ready to implement (backend; the SPA is out) |
-| 5 Backups | [stage-5/00-brief.md](stage-5/00-brief.md) | ready to implement (backend; the SPA is out) |
-| 6 Workspace access | [stage-6/00-brief.md](stage-6/00-brief.md) | implemented (backend and SPA) |
-| 7 Agent updates | [stage-7/00-updates.md](stage-7/00-updates.md) | implemented (backend and SPA) |
-| 8 Releases | [stage-8/00-releases.md](stage-8/00-releases.md) | implemented (backend and SPA) |
-| 9 Telegram hub bot | [stage-9/00-telegram-bot.md](stage-9/00-telegram-bot.md) | implemented (backend and SPA) |
+| 0 Foundation | [stage-0/00-brief.md](stage-0/00-brief.md) | backend |
+| 1 Platform, Block A | [stage-1/00-brief.md](stage-1/00-brief.md) | backend |
+| 1 Platform, Block B | [stage-1b/00-brief.md](stage-1b/00-brief.md) | backend |
+| 2 Sites | [stage-2/00-brief.md](stage-2/00-brief.md) | backend |
+| 3 Servers | [stage-3/00-brief.md](stage-3/00-brief.md) | backend |
+| 4 Errors | [stage-4/00-brief.md](stage-4/00-brief.md) | backend |
+| 5 Backups | [stage-5/00-brief.md](stage-5/00-brief.md) | backend |
+| 6 Workspace access | [stage-6/00-brief.md](stage-6/00-brief.md) | backend and SPA |
+| 7 Agent updates | [stage-7/00-updates.md](stage-7/00-updates.md) | backend and SPA |
+| 8 Releases | [stage-8/00-releases.md](stage-8/00-releases.md) | backend and SPA |
+| 9 Telegram hub bot | [stage-9/00-telegram-bot.md](stage-9/00-telegram-bot.md) | backend and SPA |
 
-**Frontend is out of these specs.** The SvelteKit SPA follows the screens in
-[docs/design/app.md](../../design/app.md#screens) without a spec of this depth. What the SPA relies on — API contracts,
-error format, cookies, headers, the embed contract — is specified here, so the backend is complete and testable without
-it.
+**The SPA of Stages 0–5 is out of these specs.** It follows the screens in
+[docs/design/app.md](../../design/app.md#screens) without a spec of this depth. What the SPA relies on (API
+contracts, error format, cookies, headers, the embed contract) is specified here, so the backend is complete and
+testable without it.
 
 ## How a stage is run
 
 1. **Hand-over.** The implementer gets `stage-N/00-brief.md`. It names the reading order, the rules, and the work
-   packages (WP) in `stage-N/07-work-packages.md`, done one at a time in order.
+   packages (WP), done one at a time in order: `07-work-packages.md` in Stage 0, `05-work-packages.md` in
+   Stages 1 to 5.
 2. **Per work package.** Tests first for the WP's requirement IDs, then code, then the WP's check command, then
    one commit. The WP report lists the IDs covered, the check output and anything not done.
 3. **Stage acceptance.** `make verify` green (lint, tests with `-race`, coverage gates, architecture tests,
    traceability, fuzz smoke, acceptance tests against the real binary), the evidence file filled for every
-   `[pi]` and `[manual]` item, and the reviewer checklist in `stage-N/06-verification.md` passed by someone other
-   than the implementer.
+   `[pi]` and `[manual]` item, and the reviewer checklist (`06-verification.md` in Stage 0, `04-verification.md` in
+   Stages 1 to 5) passed by someone other than the implementer.
 4. **Conflicts.** The implementer never changes a requirement to make it fit. A contradiction, a gap, or a
    requirement that cannot be tested as written stops that item: it goes to the "Questions" section of the
    evidence file with a proposal, and the owner decides. The spec is then fixed first, the code second.

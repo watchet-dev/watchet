@@ -207,7 +207,7 @@ Stage 0's checklist items 1, 2, 4, 5, 6, 7, 11 apply as written. In addition:
 2. `make verify` is green with trace enforcing every untagged `S5-` ID (`S5-` joins `VERIFY_REQUIRED`).
 3. Hand-over by the implementer: every `[pi]` and `[manual]` ID (`S5-1`, `S5-8`, `S5-9`,
    `S5-REL-1`, `S5-MAN-1`, `S5-MAN-2`) is evidenced or listed as a pending owner run in the final report. Release
-   acceptance (v0.4) needs all of them evidenced (`make verify RELEASE=1`).
+   acceptance needs all of them evidenced (`make verify RELEASE=1`).
 4. The reviewer checklist is "yes" or each "no" has an owner decision.
 5. `docs/backups.md` describes `--backup`, `backup setup` (what it changes, the printed SQL, `--existing-user`, the
    `pg_hba` lines, SQLite groups and WAL), `databases.yaml` and its YAML subset, the repository password and why

@@ -253,9 +253,9 @@ TLS and a reverse proxy are the operator's, with reference configs in `test/prox
   the first admin; the data dir on a local disk (SSD or VPS disk, not an SD card, not NFS/SMB) and why; backing up
   the key file separately; the everyday `docker compose` commands; upgrade (back up, change the tag, pull);
   restore; moving the hub (stop, copy the directory, start); key rotation (`S0-KEY-13`); the heartbeat
-  recommendation; and, for contributors, the two hubs of S0-DEP-8 (`make prod`, `make dev`, the `.env` keys
-  `WATCHET_PORT`, `WATCHET_PUBLIC_URL`, `WATCHET_DATA` and their `WATCHET_DEV_*` counterparts, the `prod-` and
-  `dev-` targets) `[review]`.
+  recommendation. `CONTRIBUTING.md` covers, for contributors, the two hubs of S0-DEP-8 (`make prod`, `make dev`,
+  the `.env` keys `WATCHET_PORT`, `WATCHET_PUBLIC_URL`, `WATCHET_DATA` and their `WATCHET_DEV_*` counterparts,
+  the `prod-` and `dev-` targets) `[review]`.
 - **S0-DEP-6** A fresh install by `docs/install.md` from a published release on a host with a domain: the
   compose file and `Caddyfile` as written, the first admin, sign-in from another machine, settings, a self-backup,
   `backup list` and `backup download` `[manual]`.

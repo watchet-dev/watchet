@@ -5,7 +5,7 @@ routes (envelope, store, security) with their key auth, admission, decompression
 envelope parser; normalization, PII scrubbing and grouping; the issue lifecycle with regressions, storage budgets,
 the flood guard and the trim to 50 events; the `error_new_issue` and `error_regression` alerts with the digest
 guard; retention, project delete and workspace purge; the session routes for projects, issues and events; the
-dashboard key and self metrics. Together with Stages 0–3 it is release v0.3. This brief is your entry point. Read
+dashboard key and self metrics. This brief is your entry point. Read
 it fully before writing anything.
 
 Stages 0, 1 (Blocks A and B), 2 and 3 are built and merged. This stage builds on them and changes none of their
@@ -59,7 +59,7 @@ Node, Python and Go SDK fixtures; per-workspace ingest budgets.
 
 | Date | Decision |
 |---|---|
-| 2026-11-23 | Thin slice (R-29): Laravel/PHP and browser JS are the supported SDKs of v0.3; others use the same protocol and are untested **(later)**. |
+| 2026-11-23 | Thin slice (R-29): Laravel/PHP and browser JS are the supported SDKs; others use the same protocol and are untested **(later)**. |
 | 2026-12-06 | Backend only, like Stages 0–3; the SPA is a separate track. |
 | 2026-12-06 | Public ingest budgets are settled with the limits the original stage spec already had (per-project rate, global rate, one request in flight per project, per-project and hub-wide storage, issue cap, fallback group) plus bounded side tables and one abuse test (`S4-A5`); per-workspace ingest budgets are not built. |
 | 2026-12-06 | No Brotli: `gzip`, `deflate` and identity only, `br` → 415. Brotli support is in the backlog (`docs/todo.md`). |
@@ -119,7 +119,7 @@ knows they are deliberate.
 | 1 | Backend only; §4.11 UI and the UI tasks wait for the SPA track | owner, 2026-12-06 |
 | 2 | No Brotli: `br` → 415 | owner, 2026-12-06; neither supported SDK sends it |
 | 3 | `error_spike`, its 5-minute job, `alert_spike`, `spike_threshold`, `spike_factor`, `last_spike_alert_at`, session crash counting and `crash_count` are **(later)**; `session` and `sessions` items are dropped like other unsupported types | owner, 2026-12-06 |
-| 4 | Auth by the envelope header `dsn` is **(later)**; auth is the `X-Sentry-Auth` / `Authorization: Sentry` header or `?sentry_key=` | it is used by SDK tunnels, which v0.3 does not support; it also forces reading the body before auth |
+| 4 | Auth by the envelope header `dsn` is **(later)**; auth is the `X-Sentry-Auth` / `Authorization: Sentry` header or `?sentry_key=` | it is used by SDK tunnels, which are not supported; it also forces reading the body before auth |
 | 5 | Error responses use the Stage 0 JSON error body, not `{"detail":…}`; no `X-Sentry-Rate-Limits` header | SDKs read only the status and `Retry-After`; a 429 with `Retry-After` pauses every category |
 | 6 | CORS: `Access-Control-Allow-Origin: *` on every ingest response; `allowed_origins` is checked by the auth step, and a request whose `Origin` is outside a non-empty list → 403 | ingest uses no cookies; one fixed header set keeps CORS in the router |
 | 7 | Hub-wide ingest limits are constants, not `errors_*` settings columns | fewer moving parts; they change with a release while they are provisional |

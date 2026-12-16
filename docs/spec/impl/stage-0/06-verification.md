@@ -218,8 +218,8 @@ Stage 0 (backend) is done when all of these hold:
 5. The Docker install from a published release worked (`S0-DEP-6`).
 6. The restore drill passed on a clean dir (`S0-A7`).
 7. The reviewer checklist is fully "yes" or each "no" has an owner decision.
-8. README documents the extension points (Module, `db.Write`/`WriteLow`, `Tx.AfterCommit`, batcher, clock, rate
+8. `docs/dev/README.md` documents the extension points (Module, `db.Write`/`WriteLow`, `Tx.AfterCommit`, batcher, clock, rate
    limiter, router with policies, `RegisterMachineAuth`, `RegisterAction`, jobs, health registry, workspace hooks
    `OnCreate`/`OnStatusChange`/`OnMemberChange`/`RegisterCounter`, `selfbackup.OnRestore`, `secrets.RegisterField`,
-   settings field namespaces, the env table, the audit writer); `docs/deps.md`, `docs/install.md` and a
-   `CHANGELOG.md` entry `v0.1.0-alpha` exist.
+   settings field namespaces, the audit writer), `docs/configuration.md` the env table;
+   `docs/deps.md`, `docs/install.md` and `CHANGELOG.md` exist.

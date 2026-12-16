@@ -1,0 +1,71 @@
+# Configuration
+
+The hub and the agent read their settings from environment variables. Most hub settings that change during
+operation (retention, expiry thresholds, network check targets, the hub's addresses) are in the UI under
+**Admin → Settings** instead; the variables below are the ones a running hub cannot change by itself.
+
+## Hub
+
+Set the variables in the `environment` section of `compose.yaml` ([install guide](install.md)). A flag, where
+there is one, overrides its variable.
+
+| Variable | Flag | Default | Meaning |
+| --- | --- | --- | --- |
+| `WATCHET_PUBLIC_URL` | `--public-url` | saved in Admin → Settings | The origin your browser uses, see [Addresses](#addresses) |
+| `WATCHET_MACHINE_URL` | `--machine-url` | saved in Admin → Settings, then the public URL | The origin agents, error SDKs and restic use |
+| `WATCHET_HTTP` | `--http` | `127.0.0.1:8090`, in Docker `0.0.0.0:8090` | Listen address |
+| `WATCHET_DATA_DIR` | `--dir` | `wt_data` in the working directory, in Docker `/data` | Data directory: database, self-backups, encryption key, backup repositories |
+| `WATCHET_TRUSTED_PROXIES` | | `127.0.0.1/32,::1/128` | Comma-separated IPs or CIDRs of reverse proxies whose forwarded client address the hub trusts, or `none` |
+| `WATCHET_ENCRYPTION_KEY` | | unset: the key file `encryption.key` in the data directory | 64 hex characters (32 bytes) that encrypt the hub's own secrets |
+| `WATCHET_ENCRYPTION_KEYS_OLD` | | empty | Comma-separated previous keys, kept for reading |
+| `WATCHET_LOG_LEVEL` | `--log-level` | `info` | `debug`, `info`, `warn` or `error` |
+| `WATCHET_LOG_FORMAT` | `--log-format` | `text` | `text` or `json` |
+| `WATCHET_METRICS_TOKEN` | | unset: no metrics endpoint | Bearer token of the Prometheus endpoint, at least 32 printable ASCII characters without spaces |
+| `WATCHET_HEARTBEAT_URL` | | unset: no pings | External dead-man's switch URL (HTTPS) the hub pings while it is healthy |
+| `WATCHET_TELEGRAM_API_URL` | | `https://api.telegram.org` | Telegram Bot API base URL; HTTPS, or HTTP on a loopback host |
+| `WATCHET_CHECKS_CONCURRENCY` | | `8` | Workers shared by site checks, 1–64 |
+| `WATCHET_MIN_FREE_MB` | | `512` | Free space the hub keeps on the data disk, in MiB. Below it the disk check fails, error ingest is refused and self-backups stop |
+| `WATCHET_BACKUP_MIN_FREE_GB` | | `5` | Free space, in GiB, below which the hub refuses database backup uploads (or 10% of the disk, whichever is larger); must be above `WATCHET_MIN_FREE_MB` |
+| `WATCHET_BACKUP_MIN_KEEP_DAYS` | | `14` | Snapshots younger than this many days, by the time the hub received them, cannot be deleted, 1–365 |
+| `WATCHET_BACKUP_MIN_KEEP_LAST` | | `3` | The newest snapshots of a backup that are never deleted, 1–100 |
+| `WATCHET_BACKUP_TRASH_DAYS` | | `30` | Days deleted backup data stays in the hub's trash before it is removed, 1–365 |
+| `WATCHET_DEV` | `--dev` | `false` | Development mode, for work on Watchet itself; among other things it accepts plain HTTP on any address |
+| `GOMEMLIMIT` | | `80MiB` | Go memory limit |
+| `GOGC` | | `50` | Go garbage collector target |
+
+The hub refuses to start with an invalid value and names the variable.
+
+### Addresses
+
+Both addresses are origins: `http(s)://host[:port]`, without a path. Use HTTPS for a public address. Plain HTTP
+is accepted for localhost, private and Tailscale addresses and `*.ts.net` names, or in development mode.
+
+- **Public URL** is the exact origin of the UI. The hub answers 421 to requests for any other host and refuses
+  sign-in from any other origin.
+- **Machine URL** is where agents connect, error SDKs send events and restic reaches backup repositories. It is
+  the public URL unless you set another one, for example to keep agent traffic on a host of its own.
+
+A variable or flag wins over the value saved in **Admin → Settings**.
+
+### Endpoints for monitoring the hub
+
+| Path | Access | Returns |
+| --- | --- | --- |
+| `/api/watchet/health` | public | Health of the hub's components |
+| `/api/watchet/self/metrics` | `Authorization: Bearer <WATCHET_METRICS_TOKEN>` | Prometheus metrics; 404 while the token is unset |
+| `/licenses.txt` | public | Licenses of everything the hub contains |
+
+## Agent
+
+The installer writes the agent's settings to `/etc/watchet-agent/agent.env`
+([agent guide](agent.md)). Edit the file and run `systemctl restart watchet-agent` to change them.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `WATCHET_HUB_URL` | set by the installer | The hub's machine URL |
+| `WATCHET_AGENT_TOKEN` | set by the installer | The server's token; rotate it in the UI to replace it |
+| `WATCHET_AGENT_CA_FILE` | unset | PEM file with extra CA certificates for a hub whose certificate does not chain to a public CA; set by the installer's `--ca-file` |
+| `WATCHET_AGENT_BUFFER` | `1h` | How long the agent keeps unsent metrics while the hub is unreachable, `10m`–`6h` |
+| `WATCHET_AGENT_DATA_DIR` | `/var/lib/watchet-agent` | State directory. Remote updates work only with the default |
+| `GOMEMLIMIT` | `18MiB` | Go memory limit |
+| `GOGC` | `50` | Go garbage collector target |

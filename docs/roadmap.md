@@ -1,12 +1,12 @@
 # Roadmap
 
-Features planned for watchet, the most useful for the least work first. Nothing here is scheduled, and each item
+Features planned for Watchet, the most useful for the least work first. Nothing here is scheduled, and each item
 is specified before it is built. Items that already have a design point to the "Later" section of their stage
 brief. Work the existing features still need is in [todo.md](todo.md).
 
 ## Next
 
-1. **Heartbeat and cron monitors.** A job calls a watchet URL on each run; a missed call opens an incident. Reuses
+1. **Heartbeat and cron monitors.** A job calls a Watchet URL on each run; a missed call opens an incident. Reuses
    the site state machine. Covers cron jobs, queues and external backup scripts.
 2. **Webhook, ntfy and email channels.** The `Notifier` interface already accepts them
    ([design](spec/impl/stage-1/00-brief.md#later)).
@@ -44,16 +44,18 @@ brief. Work the existing features still need is in [todo.md](todo.md).
 22. **Docker install of the agent.** `docker run` with `/proc` and `/sys` read-only and `--pid=host`, as the
     secondary way ([design](spec/impl/stage-3/00-brief.md#later)).
 23. **Bulk actions on the sites list.**
-24. **More SDK guides.** Python, Go and Node snippets and test fixtures for error tracking.
+24. **More tested SDKs.** The DSN dialog has Node.js, Python and Go snippets; fixtures and live checks exist only
+    for Laravel and the browser.
 25. **Hub-wide ingest counters in the UI.** Accepted, dropped, rate-limited and rejected events; today only on the
     Prometheus endpoint.
 26. **Per-target SSL threshold.** Warning days set per certificate instead of per workspace.
 27. **Checks from inside a private network.** The agent runs HTTP or TCP checks against services the hub cannot
     reach (internal admin panels, VPN-only or Docker-network services) and reports the result.
 28. **Session crash counts** per project and release ([design](spec/impl/stage-4/00-brief.md#later)).
-29. **"browser" in the issue tag distribution.** Events carry no browser field yet.
-30. **Backup maintenance settings in the UI.** `backup_maintenance_cron`, `backup_check_subset_pct` and
-    `backup_storage_min_free_gb` are fixed in the hub today.
+29. **"browser" in the issue tag distribution.** Events store the browser context, but the tag distribution does
+    not show it.
+30. **Backup maintenance settings in the UI.** The maintenance schedule (Sundays at 04:00) and the share of a
+    repository each check reads (5%) are fixed in the hub; the storage reserve is `WATCHET_BACKUP_MIN_FREE_GB`.
 31. **DSN in the envelope header** for SDK tunnels ([design](spec/impl/stage-4/00-brief.md#later)).
 32. **zstd for stored events.**
 33. **Live updates over SSE** instead of polling.
@@ -62,7 +64,7 @@ brief. Work the existing features still need is in [todo.md](todo.md).
 
 - **Push notifications through a PWA.** Web push to a phone from the installed web app, instead of a native app.
   Needs HTTPS on the hub and a service worker.
-- **MCP server.** Lets AI assistants query watchet and act on it: "which sites were down this week", "mute
+- **MCP server.** Lets AI assistants query Watchet and act on it: "which sites were down this week", "mute
   server X for an hour". Needs the public API.
 - **SQLite backups for release-based deploys.** Deployer, Capistrano and Envoyer keep the SQLite database in
   `shared/` next to the `current` symlink, outside the project that backup setup now requires it to be in, so

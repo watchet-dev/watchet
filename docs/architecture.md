@@ -27,21 +27,21 @@ Today they either have no monitoring and learn about outages from customers,
 or run 3–5 separate tools with separate UIs, alerting and upgrade burden.
 
 The operator may also monitor a few clients' projects on the same hub (O-11). Each client is a **workspace**; the
-client's people sign in as developers (full control of their workspace, dumps included) or observers (read-only).
+client's people sign in as its owner (everything), developers (what the owner's permissions allow, dumps
+included) or observers (read-only).
 The operator is the hub admin and does not see inside a client's workspace without joining it, which is logged.
 
 ## Non-goals
 
 - Log collection, search or shipping.
 - APM, distributed tracing, performance transactions, profiling, session replay.
-- SaaS features: self-signup, billing, plans, SSO; roles beyond hub admin / developer / observer.
+- SaaS features: self-signup, billing, plans, SSO; roles beyond hub admin / owner / developer / observer.
 - Protection against someone with root on the hub server (app roles protect against stolen accounts only).
 - Browser/synthetic (headless, multi-step) checks.
-- Public status pages until v0.4; planned after it (owner 2026-12-04).
 - A general-purpose metrics TSDB (no PromQL, no arbitrary custom metrics).
 - Agent-less server metrics (SNMP, SSH polling).
-- File/directory backups, remote backup repositories and restore-into-database from the UI (v0.4 stores client-encrypted
-  DB dumps on the hub and shows restore commands; off-site copy is later).
+- File/directory backups, remote backup repositories and restore-into-database from the UI (the hub stores client-encrypted
+  DB dumps and shows restore commands; an off-site copy is later).
 
 ## Glossary
 
@@ -50,7 +50,7 @@ The operator is the hub admin and does not see inside a client's workspace witho
 | **Hub** | The single Go binary `watchet` (own HTTP API on SQLite + embedded SPA) that stores data, runs checks, alerts and serves the UI. |
 | **Workspace** | One client's (or the operator's own) space (`workspaces`): every monitored object belongs to exactly one. Slug immutable. |
 | **Hub admin** | A user with `is_admin`: manages users, workspaces, hub settings; not a workspace member unless added (audited). |
-| **Developer / Observer** | Workspace roles (`workspace_members`): full control of the workspace incl. restore access to dumps / read-only. |
+| **Owner / Developer / Observer** | Workspace roles (`workspace_members`): the owner can do everything; a developer acts within the permission keys the owner grants (restore access to dumps included); an observer only reads. |
 | **Audit log** | Append-only record of who did what (`audit_log`), per workspace and hub level. |
 | **Machine URL** | Origin used by agents, Sentry SDKs, the installer and restic (`WATCHET_MACHINE_URL`, default = public URL). |
 | **Site** | A monitored HTTP(S) endpoint (URL) with its check settings. |
@@ -59,7 +59,7 @@ The operator is the hub admin and does not see inside a client's workspace witho
 | **Agent** | Small Go binary `watchet-agent` on a server; connects outbound to the hub over WebSocket with a per-agent token; reports metrics, dumps databases listed in its local `databases.yaml` into the hub's restic repository. |
 | **Incident** | A row in the generic `incidents` table (Stage 1) for a period during which a monitored object is failed (site down, SSL expiring, server offline, threshold breached, backup failed), or an already-resolved row for a point alert (new error issue, dump downloaded). Identified by `source_type` (`site`, `ssl` (also used for domain expiry), `hub`, `workspace`, `server`, `error_project`, `backup_job`) + `source_id` + `kind`; carries the `workspace` of its source (none for `hub`); opens with an alert, closes with a resolve. |
 | **Agent command** | A hub→agent request (`command` message, e.g. `agent.info`, `backup.run`) tracked in `agent_commands` until its `command_result`. |
-| **Notification channel** | A destination for alerts: Telegram (v0.1); ntfy, webhook, email **(later)**. |
+| **Notification channel** | A destination for alerts: Telegram, through the hub's own bot or the user's bot; ntfy, webhook, email **(later)**. |
 | **Platform** | Stage 1: everything features share: alert engine, delivery, maintenance, egress guard, network check, quotas, dashboard frame, agent link. Feature stages register with it and never change it. |
 | **Egress guard** | The dialer every workspace-initiated outbound connection goes through; refuses private and local addresses unless the workspace allows them. |
 | **Network check** | The hub's own internet probe; while it fails, site and server failures do not alert. |
@@ -77,26 +77,27 @@ The operator is the hub admin and does not see inside a client's workspace witho
 
 ```
                  Browser (SPA: Svelte 5, embedded in the hub)
-                         │  HTTPS: REST (cookie session), polling; SSE later
+                         │  HTTPS: REST (cookie session), polling
                          ▼
  ┌───────────────────────── hub (single Go binary) ─────────────────────────┐
  │ HTTP router (net/http ServeMux) + auth/sessions + access + audit         │
  │  ├─ /                         static SPA (go:embed)                      │
  │  ├─ /api/watchet/w/{ws}/...   workspace routes (policy per route)        │
- │  ├─ /api/watchet/...          account, admin, health              │
+ │  ├─ /api/watchet/...          account, admin, hub, health                │
  │  ├─ /api/{project}/envelope/  Sentry ingest ──► ingest pipeline          │
+ │  ├─ /api/watchet/restic/...   backup repositories (restic REST)          │
  │  └─ /api/watchet/agent/ws     agent gateway (WebSocket)                  │
  │                                                                          │
  │ scheduler ─► checker pool ─► state machine ─► alert engine ─► notifier   │
- │ agent gateway ─► metrics aggregator / backup results ─┘  (Telegram, ntfy,│
- │ ingest pipeline ── new issue / regression ────────────┘   webhook, email)│
+ │ agent gateway ─► metrics / backup results ──────────┘         (Telegram) │
+ │ ingest pipeline ── new issue / regression ──────────┘                    │
  │                                                                          │
- │ storage writer (batched) ─► SQLite (WAL) ◄─ hourly rollup / retention job      │
+ │ storage writer (batched) ─► SQLite (WAL) ◄─ hourly rollup / retention job│
  └──────────────────────────────────────────────────────────────────────────┘
                          ▲  outbound WSS, per-agent token
                          │
-      agent (Go, per server): collector (gopsutil, Docker optional),
-      ring buffer, DB dump runner (→ hub restic endpoint), command handler
+      agent (Go, per server): collector (/proc, /sys, Docker optional),
+      metrics buffer, DB dump runner (restic → hub), command handler
 ```
 
 Data-flow rule: producers (checker, gateway, ingest) emit events into
@@ -110,10 +111,10 @@ These win over any other file on conflict.
 
 | Item | Value |
 |---|---|
-| Stack | Hub: Go standard library HTTP + small libraries (no PocketBase, O-4), SQLite (WAL, `modernc.org/sqlite`), goose migrations, CGO-free single binary embedding the SPA. SPA: Svelte 5 + TS, SvelteKit adapter-static, shadcn-svelte, uPlot. Agent: Go + gopsutil + restic |
+| Stack | Hub: Go standard library HTTP + small libraries (no PocketBase, O-4), SQLite (WAL, `modernc.org/sqlite`), goose migrations, CGO-free single binary embedding the SPA. SPA: Svelte 5 + TS, SvelteKit adapter-static, shadcn-svelte, uPlot. Agent: Go (reads `/proc` and `/sys` itself) + restic |
 | Binaries | Hub `watchet`, agent `watchet-agent` (linux amd64/arm64/armv7), CGO-free; agents and their install script are published with each GitHub release, never served by the hub (O-2) |
 | Hosting | One host with the data dir on a local disk; public and machine URLs on a domain from the first install, so moving the hub changes only DNS (O-16) |
-| Access | Workspaces; hub admin / developer / observer; admin not implicitly a member, joins only through an audited, mandatory notice; invite-only accounts, invites bound to an email (bearer links, 7 d); password confirmation bound to action and target; audit log from v0.1; TOTP later, mandatory for hub admins (O-11, O-12, O-20) |
+| Access | Workspaces; hub admin / workspace owner / developer with permission keys / observer; admin not implicitly a member, joins only through an audited, mandatory notice; invite-only accounts, invites bound to an email (bearer links, 7 d); password confirmation bound to action and target; audit log; TOTP later, mandatory for hub admins (O-11, O-12, O-20) |
 | Network | UI public over HTTPS with sign-in; cookie sessions with CSRF protection; optional separate machine URL (O-9); sign-in throttling never locks an account (O-18) |
 | Outbound | Workspace-initiated connections (checks, channel sends) go through the egress guard, without proxies: loopback, link-local and metadata addresses always refused; private, CGNAT and the hub's own addresses refused unless an admin allows them for that workspace (O-18) |
 | Hub network | Network check every 30 s against 3 public targets; while the hub is offline, site and server failures do not alert and delivery pauses; `hub_health` after 2 min |
@@ -196,24 +197,26 @@ of the implementation specs.
 
 | Stage | Delivers | Spec |
 |---|---|---|
-| 0 Foundation | Repo, build, hub skeleton (HTTP API, SQLite writer with batcher, router with access policies, jobs, clock, rate limiter), auth and sessions, workspaces, roles, invites, audit log, settings, SPA shell, health, self-backup, embedded agent download | [stage-0](spec/impl/stage-0/00-brief.md) |
+| 0 Foundation | Repo, build, hub skeleton (HTTP API, SQLite writer with batcher, router with access policies, jobs, clock, rate limiter), auth and sessions, workspaces, roles, invites, audit log, settings, SPA shell, health, self-backup | [stage-0](spec/impl/stage-0/00-brief.md) |
 | 1 Platform, Block A | Alert engine, incidents, rules, channels, delivery outbox, Telegram, maintenance, egress guard, network check, quotas, dashboard frame | [stage-1](spec/impl/stage-1/00-brief.md) |
 | 1 Platform, Block B | Agent protocol, agent skeleton, enrollment, gateway, command framework, install script, server identity | [stage-1b](spec/impl/stage-1b/00-brief.md) |
-| 2 Sites (v0.1) | Uptime and SSL checks, state machine, scheduler, rollups | [stage-2](spec/impl/stage-2/00-brief.md) |
-| 3 Servers (v0.2) | Agent metrics module, ingest, rollups, offline and threshold alerts, Docker state | [stage-3](spec/impl/stage-3/00-brief.md) |
-| 4 Errors (v0.3) | Sentry-compatible ingest, normalization, scrubbing, grouping, issues, error alerts | [stage-4](spec/impl/stage-4/00-brief.md) |
-| 5 Backups (v0.4) | Database dumps (PostgreSQL, MySQL/MariaDB, SQLite; host or Docker) into a client-encrypted restic repository in hub storage, schedule, retention, trash, restore commands, failed and missed alerts | [stage-5](spec/impl/stage-5/00-brief.md) |
+| 2 Sites | Uptime and SSL checks, state machine, scheduler, rollups | [stage-2](spec/impl/stage-2/00-brief.md) |
+| 3 Servers | Agent metrics module, ingest, rollups, offline and threshold alerts, Docker state | [stage-3](spec/impl/stage-3/00-brief.md) |
+| 4 Errors | Sentry-compatible ingest, normalization, scrubbing, grouping, issues, error alerts | [stage-4](spec/impl/stage-4/00-brief.md) |
+| 5 Backups | Database dumps (PostgreSQL, MySQL/MariaDB, SQLite; host or Docker) into a client-encrypted restic repository in hub storage, schedule, retention, trash, restore commands, failed and missed alerts | [stage-5](spec/impl/stage-5/00-brief.md) |
 | 6 Workspace access | Workspace owner, per-member permission keys, invite kinds, ownership transfer, owner notices | [stage-6](spec/impl/stage-6/00-brief.md) |
 | 7 Agent updates | Remote Linux agent updates from published releases | [stage-7](spec/impl/stage-7/00-updates.md) |
 | 8 Releases | Tagged releases: agents and their install script as GitHub release assets, the hub image on ghcr; the hub no longer serves agents | [stage-8](spec/impl/stage-8/00-releases.md) |
+| 9 Telegram hub bot | One Telegram bot per hub: chats connect through a one-time link, per-channel language and time zone, shorter alert texts | [stage-9](spec/impl/stage-9/00-telegram-bot.md) |
 
-Each release was a thin end-to-end slice (owner, 2026-11-23): v0.1 Telegram only; v0.2 host metrics and live
-Docker state; v0.3 Laravel/PHP and browser JS SDKs; v0.4 client-encrypted database dumps with restore commands.
+Each area was built as a thin end-to-end slice (owner, 2026-11-23): Telegram only; host metrics and live Docker
+state; Laravel/PHP and browser JS SDKs; client-encrypted database dumps with restore commands.
 Items marked **(later)** are planned, not built.
 
 ## Extension points
 
-Every table, route, message type and screen is owned by exactly one area. Features extend the hub only through
+Every table, route, message type and screen is owned by exactly one area. How to use the registries:
+[docs/dev](dev/README.md). Features extend the hub only through
 these registries, never by quietly editing a platform package; a feature that needs a platform change gets it
 in the platform spec first, then in code.
 
@@ -263,8 +266,9 @@ the original stage specs; their record is in the git history.
   revocation; no admin dashboard; optional separate machine URL.
 - O-10 Hub self-backups (`VACUUM INTO` + manifest) stay on the hub disk for now; external storage comes
   later (O-16).
-- O-11 Workspaces; roles hub admin / developer / observer; admin not implicitly a member.
-- O-12 Audit log from v0.1; password confirmation for dangerous actions; soft delete 7 d; hub backups downloaded
+- O-11 Workspaces; roles hub admin / developer / observer, joined by a workspace owner and per-member permission
+  keys in Stage 6; admin not implicitly a member.
+- O-12 Audit log; password confirmation for dangerous actions; soft delete 7 d; hub backups downloaded
   only via CLI; TOTP **(later)**.
 - O-13 Dumps cannot be deleted through the hub: no delete route; deleted servers and workspaces
   archive their repositories; final removal only by CLI on the hub server; automatic retention never goes below
@@ -275,7 +279,7 @@ the original stage specs; their record is in the git history.
   cancellable; deleting the workspace only disconnects it, nothing in it is deleted. Only the hub holds storage
   credentials; agents never do. Design discussions treat external storage as the normal case and the local disk
   as temporary.
-- O-15 v0.1 UI refreshes by polling (15 s, visible tab only); SSE later, with authorization checks per event and
+- O-15 The UI refreshes by polling (15 s, visible tab only); SSE later, with authorization checks per event and
   stream closing on revocation.
 - O-16 Moving the hub: public and machine URLs use a domain from the first install, so moving the hub to another
   host changes only DNS. S3 storage for dumps (with Object Lock) and self-backups is **(later)**.

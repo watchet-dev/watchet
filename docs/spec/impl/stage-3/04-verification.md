@@ -205,9 +205,9 @@ Stage 0's checklist items 1, 2, 4, 5, 6, 7, 11 apply as written. In addition:
    `make test-hostproc` is part of CI.
 3. Hand-over by the implementer: every `[pi]` and `[manual]` ID (`S3-1`, `S3-2`, `S3-4`, `S3-7`, `S3-8`,
    `S3-MNT-6`, `S3-REL-1`, `S3-MAN-1`, `S3-MAN-2`) is evidenced or listed as a pending owner run in the final
-   report. Release acceptance (v0.2) needs all of them evidenced (`make verify RELEASE=1`).
+   report. Release acceptance needs all of them evidenced (`make verify RELEASE=1`).
 4. The reviewer checklist is "yes" or each "no" has an owner decision.
 5. `docs/servers.md` describes the agent's metrics and Docker module (what it reads, the `--docker` warning,
    `WATCHET_AGENT_BUFFER`), the config fields, status and offline rules, thresholds and their defaults, container
-   rules and `docker_alert_removed`, tiers, retention and the read routes; `docs/agent.md` links it; README links
+   rules and `docker_alert_removed`, tiers and retention; `docs/agent.md` links it; README links
    it; `CHANGELOG.md` has an Unreleased entry; the trace link check passes.

@@ -203,7 +203,7 @@ export type AlertRule = {
 	updated: number;
 };
 
-/** A command sent to an agent (servers.Command, docs/agent.md). `args` and `result` are the agent's JSON. */
+/** A command sent to an agent (servers.Command, docs/dev/agent-link.md). `args` and `result` are the agent's JSON. */
 export type Command = {
 	id: string;
 	name: string;

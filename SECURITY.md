@@ -17,7 +17,7 @@ with you on a fix and a disclosure date. The published advisory credits you unle
 
 ## Supported versions
 
-Watchet has no stable release yet. Fixes go to `main` and the next release.
+Only the latest release is supported. Fixes go to `main` and ship in the next release; upgrade to get them.
 
 ## Scope
 

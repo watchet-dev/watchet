@@ -116,7 +116,8 @@ Stage 0's checklist items 1, 2, 4, 5, 6, 7, 11 apply as written. In addition:
    again, as in WP-09).
 3. `S1-3`, `S1-4` and `S1-MAN-2` evidenced or listed as pending owner runs.
 4. The reviewer checklist is "yes" or each "no" has an owner decision.
-5. `docs/agent.md` describes the protocol (message table, close codes, version window, acks), how a feature adds a
-   message type, report, config section, command or server field, the install script and its flags, the plain
-   transport rule, uninstall, and that the checksum proves integrity, not origin; README links it;
+5. `docs/dev/agent-link.md` describes the protocol (message table, close codes, version window, acks) and how a
+   feature adds a message type, report, config section, command or server field; `docs/agent.md` the install
+   script and its flags, the plain transport rule, uninstall, and that the checksum proves integrity, not origin;
+   README links it;
    `CHANGELOG.md` has an Unreleased entry; the trace link check passes.

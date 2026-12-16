@@ -1,18 +1,22 @@
-# Install Watchet
+# Install and operate the hub
 
-Watchet is one container: the hub, its web UI and its SQLite database. Each release publishes the image
+The hub is one container: the server, its web UI and its SQLite database. Each release publishes the image
 `ghcr.io/watchet-dev/watchet-hub:<version>` for Linux amd64 and arm64; the versions and their notes are on the
-[releases page](https://github.com/watchet-dev/watchet/releases). Pin a version: the guide below upgrades by
-changing it on purpose.
+[releases page](https://github.com/watchet-dev/watchet/releases). Pin a version: you upgrade by changing it on
+purpose.
 
-Keep the data directory on a local SSD or VPS disk. SQLite uses file locks and a write-ahead log, so the disk
-must provide reliable locking and durable writes. An SD card wears under repeated writes, and NFS and SMB are
-unsuitable for SQLite WAL.
+## What you need
+
+- A Linux host, amd64 or arm64, with Docker and the Compose plugin. The compose file below caps the hub at 200 MB
+  of memory; a Raspberry Pi is enough.
+- A domain name that points to the host, for HTTPS. Inside a private network an IP address will do, see
+  [below](#inside-a-private-network).
+- The data directory on a local SSD or VPS disk. SQLite needs reliable file locks and durable writes: an SD card
+  wears out under constant writes, and NFS and SMB do not work with SQLite's write-ahead log.
 
 ## Start the hub
 
-You need a Linux host with Docker and the Compose plugin, and a domain name that points to the host. The hub
-serves plain HTTP; Caddy in front of it gets the TLS certificate and passes the client address on.
+The hub serves plain HTTP; Caddy in front of it gets the TLS certificate and passes the client address on.
 
 1. In an empty directory create `compose.yaml`. Replace `<version>`, the domain, and `1000:1000` with your user
    and group ids (`id -u`, `id -g`), so the files in `data/` belong to you:
@@ -75,35 +79,40 @@ serves plain HTTP; Caddy in front of it gets the TLS certificate and passes the 
    docker compose exec watchet /watchet user create-admin you@example.com --name 'Your Name'
    ```
 
-   The last command prints a generated password. Sign in with it at your address and change it under your
-   account. To choose the password yourself, add `--password-stdin` and pipe it in.
+   The last command prints a generated password. Sign in with it at your address and change it under
+   **Account**. To choose the password yourself, add `--password-stdin` and pipe it in.
 
-4. Create workspaces in the UI. To monitor servers, add one and run its install command on that server: see
-   the [agent guide](agent.md).
+`WATCHET_PUBLIC_URL` is the exact origin your browser uses: scheme, host and port. Agents and error SDKs use the
+same address unless you set a separate machine URL. Every setting is in [Configuration](configuration.md). To
+give agent traffic a host of its own, [`test/proxy/Caddyfile.split`](../test/proxy/Caddyfile.split) shows a
+Caddyfile that passes only the agent, backup and error-ingest routes there.
 
-`WATCHET_PUBLIC_URL` is the exact origin your browser uses: the scheme, host and port. The hub answers 421 for
-any other host and refuses sign-in from any other origin. Agents connect to the machine URL, which is the same
-origin unless you set another one in Admin → Settings or with `WATCHET_MACHINE_URL`. To keep agent traffic on a
-host of its own, see `test/proxy/Caddyfile.split`, which passes only the agent, backup and error-ingest routes
-there. The [README](../README.md#hub-configuration) lists every setting.
+### Inside a private network
 
-The proxy test (`make proxytest`) runs the same pair of containers, with `test/proxy/compose.yml` and
-`test/proxy/Caddyfile`.
+Without a domain, leave out the `caddy` service, its volumes and `WATCHET_TRUSTED_PROXIES`, publish the hub's
+port (`ports: ["8090:8090"]`) and set `WATCHET_PUBLIC_URL` to `http://<address>:8090`. Plain `http` is accepted
+for localhost, private and Tailscale addresses and `*.ts.net` names, never for a public address.
 
-**Inside a private network** without a domain, leave out the `caddy` service, its volumes and
-`WATCHET_TRUSTED_PROXIES`, publish the hub's port (`ports: ["8090:8090"]`) and set `WATCHET_PUBLIC_URL` to
-`http://<address>:8090`. Plain `http` is accepted for localhost, private and Tailscale addresses and `*.ts.net`
-names, never for a public address.
+## After the first sign-in
+
+1. **Admin → Workspaces**: create a workspace, for yourself or for each client, and invite its people.
+2. In the workspace, the overview lists the first steps:
+   - add a notification channel ([Alerting](alerting.md#connect-telegram));
+   - add a site ([Sites](sites.md));
+   - add a server and run its install command ([Servers](servers.md), [Agent](agent.md)).
+3. Set `WATCHET_HEARTBEAT_URL` to an external dead-man's switch, such as a heartbeat monitor of another
+   service. The hub pings it only while it is healthy, so you hear about it when the hub itself or its network is
+   down.
 
 ## Data and the encryption key
 
-`data/` holds the database `watchet.db`, self-backups in `backups/`, the encryption key `encryption.key`, and
-the backup repositories of agents in `restic/` and `restic-trash/` when used.
+`data/` holds the database `watchet.db`, self-backups in `backups/`, the encryption key `encryption.key`, and the
+database backup repositories of agents in `restic/` and `restic-trash/` when used.
 
-Keep an encrypted copy of `data/encryption.key` outside the host and separate from DB backups. Self-backup
-archives contain only the DB and manifest, never the key.
-
-For restic-backed databases on agent machines, see the [database backup guide](backups.md).
+The key encrypts the hub's own secrets, such as Telegram bot tokens and site headers. Keep an encrypted copy of
+`data/encryption.key` outside the host and apart from the backups: self-backups contain only the database, never
+the key. Database backups of your servers are encrypted with their own passwords, see
+[Database backups](backups.md).
 
 ## Everyday commands
 
@@ -116,78 +125,71 @@ Run these next to `compose.yaml`.
 | `docker compose restart watchet` | restart the hub |
 | `docker compose exec watchet /watchet backup create` | create a self-backup now |
 | `docker compose exec watchet /watchet backup list` | list self-backups |
-| `docker compose exec watchet /watchet <command>` | any other CLI command, for example `user list` |
+| `docker compose exec watchet /watchet user reset-password EMAIL` | print a new password for an account |
+| `docker compose exec watchet /watchet <command>` | any other command, for example `user list` |
 | `docker compose run --rm --no-deps watchet <command>` | a command that needs the hub stopped (`backup restore`, `key reencrypt`), after `docker compose stop watchet` |
 
-The containers restart with Docker after a reboot.
+The containers start again with Docker after a reboot. Self-backups also run on the schedule set in
+**Admin → Settings → Hub backup**.
 
 ## Upgrade
 
 1. Read the release notes of every version between yours and the new one.
 2. Create a self-backup and copy the archive from `data/backups/` to safe storage.
 3. Change the image tag in `compose.yaml`, then run `docker compose pull` and `docker compose up -d`. The hub
-   snapshots SQLite before pending migrations.
+   snapshots the database before it migrates it.
 
 An older hub refuses a database that a newer one has migrated. To go back, restore the backup from step 2.
 
-After the upgrade, servers whose agent is older than the hub's release show "Update available". Update them
-from the server page, as the [agent guide](agent.md#remote-updates) describes.
+After the upgrade, servers whose agent is older than the hub show "Update available"; update them from the
+server page ([Remote updates](agent.md#remote-updates)).
 
 ## Backup and restore
 
-- Export a scheduled archive with `docker compose exec watchet /watchet backup download NAME --out /data/NAME`;
-  the file appears in `data/`.
+- Copy a self-backup out with `docker compose exec watchet /watchet backup download NAME --out /data/NAME`; the
+  file appears in `data/`.
 - To restore, put the archive in `data/`, run `docker compose stop watchet`, then
-  `docker compose run --rm --no-deps watchet backup restore /data/FILE` and `docker compose up -d`. Restore
-  invalidates existing browser sessions and open invites. Agent tokens and DSN keys rotated after the backup are
-  valid again. A clean-directory restore advances each saved counter by 10,000, so identifiers issued after the
-  backup are not reused while fewer than 10,000 were issued per counter since that backup.
+  `docker compose run --rm --no-deps watchet backup restore /data/FILE` and `docker compose up -d`.
+
+A restore signs everyone out and cancels open invites. Agent tokens and DSN keys rotated after the backup work
+again, so rotate them once more if they leaked. Restoring into an empty directory moves every internal counter
+10,000 ahead, so identifiers issued after the backup are not reused.
 
 ## Move the hub
 
 1. Run `docker compose down` on the old host and keep the hub stopped while you copy the directory with
    `compose.yaml`, `Caddyfile` and `data/`.
-2. On the new host, point the domain at it, put the directory in place and run `docker compose up -d`. A new
-   domain also goes into `WATCHET_PUBLIC_URL` and the `Caddyfile`. Agents keep the address they enrolled with:
-   rotate each server's token and rerun its install command.
+2. On the new host, point the domain at it, put the directory in place and run `docker compose up -d`.
 3. Sign in at the address.
+
+Agents and error SDKs keep working when the domain stays the same. A new domain goes into `WATCHET_PUBLIC_URL`
+and the `Caddyfile`; then rotate each server's token and rerun its install command, and update the DSNs in your
+applications.
 
 ## Rotate the encryption key
 
-1. Create a self-backup and keep a copy of the original `data/encryption.key`. Generate the new key with
+1. Create a self-backup and keep a copy of the current `data/encryption.key`. Generate a new key with
    `docker compose exec watchet /watchet key generate` and keep the output private.
-2. In `data/encryption.key` add the new value as the only `active` entry and change the former active entry to
-   `old`. Retain any other old keys in use. Keep the file mode `0600`.
+2. In `data/encryption.key` add the new value as the only `active` entry and mark the previous active entry
+   `old`. Keep any other old keys still in use. Keep the file mode `0600`.
 3. Run `docker compose restart watchet` and check `docker compose exec watchet /watchet key status`. Then run
    `docker compose stop watchet` and `docker compose run --rm --no-deps watchet key reencrypt`.
-4. Run `docker compose up -d`. Confirm that `key status` reports only the active key in use. Remove the former
-   key from `data/encryption.key` and run `docker compose restart watchet`. Keep the original key for backups
-   that still need it.
+4. Run `docker compose up -d`. When `key status` reports only the active key in use, remove the previous key
+   from `data/encryption.key` and run `docker compose restart watchet`. Keep the original key for backups that
+   still need it.
 
-## Heartbeat
+## Troubleshooting
 
-Set `WATCHET_HEARTBEAT_URL` to an external dead-man's switch URL once the hub watches anything that matters. The
-hub only sends pings while it is healthy, so the external service can alert if the hub or its network goes down.
+- **The browser gets error 421**: the address in the browser is not `WATCHET_PUBLIC_URL`. The hub answers only
+  on its public and machine URLs; set the variable to the exact origin, port included.
+- **Sign-in fails from a working page**: the page was opened at another origin than `WATCHET_PUBLIC_URL`, for
+  example `http` instead of `https`, or another host name of the same server.
+- **The hub does not start**: `docker compose logs watchet` names the setting that is wrong. An unreadable or
+  wrong encryption key also stops the start, on purpose.
+- **The hub sees every visitor as Caddy's address**: `WATCHET_TRUSTED_PROXIES` must match the proxy's address.
+- **"Disk space is low"** under **Admin → System**: free space on the data disk. Below the
+  `WATCHET_MIN_FREE_MB` floor the hub refuses error events and self-backups.
+- **A server stays offline**: see [Agent](agent.md#when-the-server-stays-offline).
+- **Lost the admin password**: `docker compose exec watchet /watchet user reset-password EMAIL` prints a new one.
 
-## Build from the checkout
-
-For work on Watchet itself, the checkout runs two hubs side by side from `compose.yaml` in the repository,
-each with its own port and data:
-
-- **prod**: the last commit of `main` on GitHub, whatever branch or uncommitted changes the folder holds.
-  `make prod` fetches `main`, builds it and starts or updates the hub. Port 9090, data in the `data` folder.
-- **dev**: the folder as it is, uncommitted changes included. `make dev` rebuilds and restarts it. Port 9091,
-  data in the `data-dev` folder, its own admin.
-
-Set `WATCHET_PORT`, `WATCHET_PUBLIC_URL` and `WATCHET_DATA` in a `.env` file in the checkout (`WATCHET_DEV_PORT`,
-`WATCHET_DEV_PUBLIC_URL` and `WATCHET_DEV_DATA` for dev; the dev address defaults to the prod one with port
-9091). Without `.env` prod accepts only `http://localhost:9090`. Then run `make prod-admin` (or `make dev-admin`)
-for the first admin.
-
-Every command of the table above has a target for both hubs, with `prod-` or `dev-` in front: `down`,
-`restart`, `logs`, `ps`, `admin`, `backup`, `backups`, `cli ARGS='…'` and `cli-offline ARGS='…'`. `make help`
-lists them. `make run` starts a hub without Docker, with `--dev` and the `wt_data` folder, for quick checks.
-
-A hub built from the checkout reports the nearest `v*` tag, such as `0.2.0`, or `0.2.0-5-gabc1234` five commits
-after it, and installs the agent of that release. Without any tag the version is `dev` (`main` for prod), and
-the hub cannot install or update agents.
+Building and running the hub from a checkout of this repository is in [CONTRIBUTING.md](../CONTRIBUTING.md).

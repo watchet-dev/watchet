@@ -4,7 +4,7 @@ You are implementing the backend of Stage 3 of watchet: server metrics. That is 
 its collectors over `/proc` and `/sys`, the Docker client over the local socket, the sample ring and the batch
 sender; on the hub, the `metrics` message ingest, the raw / 1-minute / 1-hour tiers with rollups and retention, the
 latest-sample cache, the server status machine, the threshold evaluator, container tracking, the alert kinds, the
-read routes and the dashboard key. Together with Stages 0–2 it is release v0.2. This brief is your entry point.
+read routes and the dashboard key. This brief is your entry point.
 Read it fully before writing anything.
 
 Stages 0, 1 (Blocks A and B) and 2 are built and merged; this stage builds on them and changes none of their

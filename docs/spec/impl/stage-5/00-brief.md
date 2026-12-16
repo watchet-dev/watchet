@@ -6,7 +6,7 @@ dump helpers, the `backup` module that runs backups and maintenance through rest
 the hub side (the restic REST storage endpoint with its deletion policy, trash, budgets and read tokens; repository,
 source, job, run and snapshot records; the scheduler with slot claims, redelivery and the missed detector; weekly
 maintenance; pending retention; alerts; archive on delete and purge; the `watchet dumps` CLI; session routes,
-dashboard key and self metrics). Together with Stages 0–4 it is release v0.4. This brief is your entry point. Read it
+dashboard key and self metrics). This brief is your entry point. Read it
 fully before writing anything.
 
 Stages 0, 1 (Blocks A and B), 2, 3 and 4 are built and merged. This stage builds on them and changes none of their

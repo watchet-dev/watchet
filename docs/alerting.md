@@ -1,107 +1,56 @@
 # Alerting
 
-How the hub records problems and tells people about them. The binding rules are in
-[the Stage 1 implementation spec](spec/impl/stage-1/01-design.md); this page is the working summary.
+When something breaks (a site goes down, a certificate nears expiry, a server goes offline, a backup fails, a new
+error appears), the hub opens an **incident** and sends a notification. When the problem is gone it resolves the
+incident and sends a second message with how long it lasted. Telegram is the only channel type today.
 
-## Sources, kinds, incidents
+Channels and alert rules are managed on the workspace's **Notifications** page by members with the permission
+"Manage channels and alert rules". Everyone in the workspace can see incidents. How the engine works inside is
+in [docs/dev/alerting.md](dev/alerting.md).
 
-A **source type** is a kind of object that can have problems: `site`, `server`, `job`, or the platform's own
-`hub` and `workspace`. A feature registers its source type once, with a `SourceResolver` that answers three
-questions about one object: which channels it routes to, until when it is muted, and whether it exists in a
-workspace.
+## Connect Telegram
 
-A **kind** is one problem a source can have, such as `site_down`. It has a default severity (`info`, `warning`,
-`critical`), may be a **point** (a single event with no recovery, like "admin joined"), may be on by default, and
-may be **mandatory** (it can never be disabled and is recorded even when nothing would receive it).
+A Telegram channel sends through the hub's own bot or through a bot of yours. Until a workspace has a channel,
+incidents are recorded but sent nowhere.
 
-An **incident** is one open problem: "site X is down". The hub keeps at most one open incident per
-`source_type:source_id:detail_id:kind`. Another report of the same problem bumps its count; a higher severity
-sends an `escalated` message; a resolve closes it and sends `resolved` with the duration.
+### Through the bot of this hub
 
-The platform registers `hub_health` (critical, about the hub itself, opened when a health component fails) and
-`workspace_admin_joined` (a mandatory point raised when a hub admin adds themselves to a workspace or changes
-their own role there).
+Once a hub admin has set up the hub's bot (below), nobody needs a bot or a chat ID of their own:
 
-## Engine calls and the transaction rule
+1. Open **Notifications → Channels**, press **Add channel** and pick **Telegram: bot of this hub**.
+2. Choose **Private chat** or **Group**, the **Language** and **Time zone** of the messages, and press
+   **Create link**.
+3. Open the link in Telegram and press **Start**; for a group, choose the group and add the bot. The form updates
+   by itself once the chat is connected, and the bot answers in the chat. The link works once, for 15 minutes.
+4. Press **Send test**.
 
-Feature code calls the engine through `alerting.Opener`:
+**Setting up the hub's bot** (hub admins): in Telegram, open [@BotFather](https://t.me/BotFather), send `/newbot`
+and follow its questions. Paste the token it replies with into **Admin → Settings → Telegram bot**. The hub checks
+it, stores it encrypted and starts at once. The hub talks to Telegram by polling, so it needs no public address.
 
-| Call | Effect |
-|---|---|
-| `Open(ctx, tx, event)` | open or bump an incident, queue `opened` or `escalated` |
-| `Resolve(ctx, tx, event)` | close the incident, queue `resolved` |
-| `ResolveAll(ctx, tx, sourceType, sourceID, reason)` | close every open incident of a deleted object |
-| `Notify(ctx, tx, event)` | record a point incident and queue `point` |
+Telegram hands a bot's messages to one receiver only, so **each hub needs a bot of its own**. If another hub or a
+webhook uses the same token, Admin → Settings and Admin → System show "Conflict". After you replace the token with
+another bot, connect the chats again.
 
-Every call runs inside the caller's write transaction, next to the row that caused it. The engine never starts a
-transaction and never touches the network. If the caller's transaction rolls back, the incident and its queued
-messages disappear with it. The sender is woken only after the commit.
+### Through your own bot
 
-## Rules and routing
+1. Create a bot with [@BotFather](https://t.me/BotFather) as above. Do not reuse the token of a hub's bot.
+2. Find the chat ID of where alerts go:
+   - **a group**: add the bot to the group and send a message in it that mentions the bot. Open
+     `https://api.telegram.org/bot<token>/getUpdates` in a browser and take `chat.id` from the reply, a negative
+     number;
+   - **a channel**: add the bot as an administrator that can post. A public channel can be given as `@name`;
+   - **a private chat with you**: send `/start` to the bot, then read `chat.id` from `getUpdates` as above.
+3. Open **Notifications → Channels**, press **Add channel**, pick **Telegram: your own bot (token and chat ID)**
+   and fill in **Bot token**, **Chat ID**, **Language** and **Time zone**.
+4. Press **Send test**. "Test message sent" means the chat received it; otherwise you see why Telegram refused.
 
-Each workspace has one **global rule** per kind (seeded, enabled per the kind's default) and any number of
-**per-target overrides** for one object. The override wins over the global rule. A rule can carry its own
-channel list; otherwise the object's resolver channels are used, and then the workspace's default channels. A
-muted object queues nothing until the mute ends. A rule with `repeat_s` sends a `reminder` while the incident
-stays open.
+The token is stored encrypted and never shown again; to change it, enter a new one.
 
-Hub routes (`/api/watchet/hub/...`) manage the hub's own channels, rules and incidents; the source `hub` has a
-single target, `hub`.
+### Every channel
 
-## Delivery guarantees
-
-`notifications_log` is an outbox. Each queued message is one row per channel, written in the same transaction as
-the incident. The sender:
-
-- sends rows in order per incident and channel, up to four channels in parallel; a slow channel does not hold
-  back the others;
-- retries a failed attempt after 10 s, 60 s and 300 s, then marks it `failed` and the channel's last status;
-- keeps at most 20 sends per channel per minute and folds the rest into one `summary` message (the window is in
-  memory and starts empty after a restart);
-- pauses while the network check says the hub is offline, without counting attempts;
-- delivers **at least once**: a crash during a send repeats that message once after restart, with the same
-  delivery id; nothing is lost;
-- when an incident resolves while its `opened` message is still pending, skips the stale rows and sends only the
-  recovery ("Was down 12:03–12:41 (38 min)").
-
-When the database itself fails, `hub_health` goes straight to the hub channels without a log row, at most once an
-hour. Restoring a self-backup marks pending rows `skipped`, so old alerts are not sent after a restore.
-
-Retention: resolved incidents and finished deliveries older than their retention settings are pruned hourly in
-chunks. Rows of an open incident are kept until it resolves. A point incident that notified nobody stays at
-least 30 days, so the dashboard can show it as a notice.
-
-## Adding a notifier
-
-1. Implement `notify.Notifier`: `Kind()` returns the channel type, `Send(ctx, config, message)` delivers one
-   message. Use the hub client from `egress.Hub()`, never `http.DefaultClient`.
-2. Never return an error that carries a secret; strip request URLs and tokens.
-3. Return an error with a `RetryAfter() time.Duration` method when the service asks you to slow down, and one
-   with `Permanent() bool` returning true when a retry cannot help (Telegram's 403: the bot was blocked).
-4. Register it on the sender before freeze, add the type to the channel type check and its config validation.
-
-Telegram is the only notifier today. Its API address comes from `WATCHET_TELEGRAM_API_URL` (default
-`https://api.telegram.org`).
-
-## Telegram channels
-
-A Telegram channel sends through one of two bots:
-
-- **The bot of this hub.** The hub admin sets its token in **Admin → Settings → Telegram bot**; the hub checks it
-  with `getMe`, stores it encrypted, and uses a new token without a restart. Whoever may manage channels then
-  picks "Telegram: bot of this hub", chooses a private chat or a group, and opens the `t.me` link the form shows.
-  Pressing Start sends the bot `/start <code>`; the hub creates the channel with that chat and the bot answers in
-  the chat. The code is single-use, valid for 15 minutes, and stored only as its hash. A repeated or redelivered
-  Start keeps the one channel. Admin → Hub alerts connects hub channels the same way.
-- **Your own bot.** A token from @BotFather and a chat ID, entered in the form, as before.
-
-The hub receives the bot's messages by long polling (`getUpdates`), so it needs no public URL. Telegram gives a
-bot's messages to one receiver only: **each hub needs a bot of its own.** A second hub, or a webhook, on the same
-token shows as a conflict in Admin → Settings and Admin → System. A hub bot channel uses the token stored at the
-time of each send; after the token is changed to another bot, its chats need to be connected again.
-
-Every channel has a language (English or Russian) and a time zone, by default those of the account that created
-or connected it. Alert messages, the test notification and the bot's replies use them. A message is short:
+Turn on **Default channel** for the channels that should get every alert whose rule names no channels. A message
+is short and uses the channel's language and time zone, which default to those of the person who adds it:
 
 ```
 🔴 example.com is down
@@ -111,25 +60,65 @@ Since 14:05 (5 min)
 Open in Watchet
 ```
 
-When Telegram answers 403 (the bot was blocked or removed from the group), the delivery fails at once without
-retries and the channel shows as failed until a delivery succeeds again, for example after the bot is unblocked or
-added back; nothing is deleted. Connecting the chat again through a new link makes a new channel. Messages queued
-before an upgrade keep their old text.
+When the bot is blocked or removed from the chat, deliveries fail at once and the channel shows as failed until a
+delivery succeeds again, for example after the bot is unblocked or added back. Nothing is deleted.
+
+## Incidents
+
+The **Incidents** page lists open incidents by default; filter by state, source (sites, certificates, servers,
+error projects, backup jobs, backup storage, workspace), object and kind. An incident's page shows the reason,
+the facts the check recorded and the notifications sent for it. A developer can **acknowledge** an open incident
+so the team sees someone is on it; acknowledging does not stop reminders.
+
+The hub keeps one open incident per problem: a repeat of the same problem adds to its count, and a worse
+severity sends an "escalated" message. New error issues and a few events such as an admin joining the workspace
+are single notices with nothing to resolve.
+
+## Rules
+
+**Notifications → Rules** has one workspace rule per alert, such as "Site down" or "CPU high". A rule sets:
+
+- **Threshold** and **For, minutes**, for alerts that have them: CPU above 90% for 5 minutes, for example;
+- **Remind every**: repeat the message while the incident stays open, from 5 minutes to 7 days, or never;
+- **Channels**: where it goes; none selected means the default channels;
+- **Enabled**: rules marked "Required" cannot be turned off.
+
+**Add override** changes a rule for one site, server or backup job; the rest keep the workspace rule. Server
+thresholds can also be changed on the server's **Thresholds** tab. The defaults of each area are in its guide:
+[sites](sites.md), [servers](servers.md), [errors](errors.md), [backups](backups.md).
+
+## Mute
+
+The **Mute** menu on a site, server or error project silences it for 1 hour, 8 hours, 24 hours, 7 days or a year.
+Incidents are still recorded, but nothing is sent until the mute ends or you choose **Unmute**. A site and a
+standalone certificate host can also be muted until a set time from their edit form.
+
+## Delivery
+
+**Notifications → History** lists every message: when, to which channel, what for and whether it arrived.
+
+- A failed send is retried after 10 seconds, 1 minute and 5 minutes, then marked failed.
+- A channel gets at most 20 messages a minute; the rest are folded into one "More alerts" message.
+- While the hub itself has no internet access, sending pauses and resumes once it is back.
+- Nothing is lost: after a crash the hub resends what was in flight, so a message can arrive twice.
+- A problem that resolves before its first message went out sends only the recovery: "Was down 12:03–12:41
+  (38 min)".
+
+## Alerts about the hub
+
+**Admin → Hub alerts** has its own channels and rules for the hub's health and the backup storage; its
+channels connect the same two ways. Workspace channels never get these, and hub channels never get workspace
+alerts. Only hub admins see this page.
+
+The hub checks its own internet access every 30 seconds by connecting to the **Network check targets** in
+**Admin → Settings** (by default `1.1.1.1:443`, `8.8.8.8:443` and `9.9.9.9:443`). While none of them answers,
+failed site and server checks open no incidents and nothing is sent. After 2 minutes offline the hub opens a
+health incident. **Admin → System** shows the current state.
 
 ## Private targets
 
-Workspace code reaches the network only through `egress.Workspace`. That client refuses loopback, link-local
-(including cloud metadata), private, CGNAT (Tailscale) and the hub's own addresses, checks every resolved address
-at connect time (so DNS rebinding and redirects cannot get around it), and ignores proxy variables. An IPv6 address
-that carries an IPv4 address (NAT64 `64:ff9b::/96` and `64:ff9b:1::/48`, 6to4, Teredo, IPv4-compatible) is judged
-by that IPv4 address too, so a NAT64 gateway cannot be used to reach a private IPv4 network. An admin can
-set `allow_private_targets` for one workspace (**Admin → Workspaces → Private targets**, or
-`PATCH /api/watchet/workspaces/{id}/limits`, with confirmation);
-then private and hub addresses are allowed, loopback and metadata never.
-
-## Network check
-
-The hub probes `netcheck_targets` (settings, default `1.1.1.1:443,8.8.8.8:443,9.9.9.9:443`) every 30 s with a
-TCP connect. It is online while any target answers. An empty list means always online. After 2 minutes offline
-the `network` health component fails and `hub_health` opens; delivery resumes as soon as a probe succeeds.
-`GET /api/watchet/hub/netcheck` shows the last result.
+Site checks and channel sends cannot reach private networks: loopback, LAN, Tailscale, cloud metadata and the
+hub's own addresses are refused, also through DNS tricks and redirects. To monitor a LAN service or a site on the
+hub's own server, a hub admin turns on **Allow private targets** for that workspace in
+**Admin → Workspaces → Limits and access** and confirms with a password. Loopback and cloud metadata addresses
+stay blocked even then.

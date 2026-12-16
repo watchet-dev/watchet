@@ -374,7 +374,7 @@ callout or a dialog.
   in `kbd` at the right. Hover `fill-hover` and `text-primary`. Selected item
   shows a `brand-blue` check. Destructive items use `danger` text and sit
   last, after a separator.
-- Command palette (`⌘K`): 560px dialog at 20vh from the top, search input
+- Command palette (`⌘K`) **(later)**: 560px dialog at 20vh from the top, search input
   without a border, results grouped under `overline` labels, keyboard first.
 
 ### Banners
@@ -501,7 +501,7 @@ sparklines every 60 s. SSL is a tab of Sites, not its own nav item.
   snippets with the platform preselected, and "Send test event" confirmed by
   polling. Laravel: `composer require sentry/sentry-laravel` and
   `SENTRY_LARAVEL_DSN=<dsn>` in `.env`. JS: `npm i @sentry/browser` and
-  `Sentry.init({ dsn: "<dsn>" })`. Python, Go and Node snippets **(later)**.
+  `Sentry.init({ dsn: "<dsn>" })`. Node.js, Python and Go snippets.
 - **`/errors/[projectId]`**: tabs Issues and Settings. Issues: level badge,
   title, culprit, events, users, first and last seen, 24 h sparkline, status;
   filters for status (unresolved by default), level, environment, release and

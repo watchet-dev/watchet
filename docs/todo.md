@@ -15,13 +15,16 @@ Work the existing features still need: bugs, gaps, tests, performance and cleanu
 - [ ] **Audit log shows raw codes**: the Action column shows `channel.create`, `workspace.limits`; Details shows
       the raw field JSON (workspace and hub audit).
 - [ ] **`/admin` opens the 404 page**: only its subpages exist; redirect it to `/admin/workspaces`.
-- [ ] **"Change ignore" opens an empty form**: on an ignored issue the custom ignore dialog keeps the title
-      "Ignore issue" and does not show the current time or count.
+- [ ] **"Change ignore" opens an empty form**: on an ignored issue the custom dialog keeps the title "Ignore this
+      issue" and does not show the current time or count.
 - [ ] **Custom range mixes time zones** on the server page: the inputs are in browser time, the label after
       applying is in the account time zone, so the two differ for a user whose zones differ.
 - [ ] **A site check can start right after its workspace is suspended**: `internal/hub/sites/runs.go` can start a
       scheduled probe in the sub-millisecond window between the suspend commit and the key removal; read the
       workspace status in the pre-probe query.
+- [ ] **The Thresholds tab of a server fails to save without `alerts.manage`**: the tab shows for members with
+      `servers.manage` (`ServerPage.svelte`), but saving writes alert rules, which need `alerts.manage`. Gate the
+      tab on both, or let `servers.manage` write the server's own overrides.
 - [ ] **`backup_missed` never fires for long schedules**: `checkJobMissed` (`internal/hub/backups/schedule.go`)
       starts after `now - missedPeriod` (7 days), which is already past a slot whose grace ends later than that, so a
       schedule with gaps over about 14 days (monthly, quarterly) is never checked.
@@ -76,7 +79,8 @@ None of it changes behavior.
 - [ ] **Components over 150 lines**: `/sites`, `/ssl` and `admin/workspaces` pages, sites/[id] page,
       `MembersTab.svelte`, `JobEditSheet.svelte`; split them.
 - [ ] **The mute handler is written twice**: one shared handler.
-- [ ] **`Paged` lives in `components/backups/`** (`paged.svelte.ts`, with `mergeHead`) but now serves incidents,
-      commands and checks too: move it to a common place.
+- [ ] **`Paged` lives in `components/backups/`** (`paged.svelte.ts`, and `mergeHead` in `head.ts`) but now serves
+      incidents, commands and checks too: move them to a common place.
 - [ ] **Test fixtures still use the old `/w/<x>/members` path** in `delivery_test.go` and `engine_test.go`.
-- [ ] **`/dashboard/summary` is polled twice** (the status store and the overview page): one poll.
+- [ ] **`/dashboard/summary` is polled three times** (the status store, the overview page and the errors page): one
+      poll.

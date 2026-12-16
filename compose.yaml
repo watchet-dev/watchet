@@ -1,4 +1,4 @@
-# The hub, built from this checkout. `make prod` and `make dev` run it; docs/install.md lists the targets.
+# The hub, built from this checkout. `make prod` and `make dev` run it; CONTRIBUTING.md lists the targets.
 # Settings come from the environment or a .env file next to this one: WATCHET_PORT, WATCHET_PUBLIC_URL,
 # WATCHET_DATA, WATCHET_HEARTBEAT_URL, WATCHET_BACKUP_MIN_FREE_GB. The Makefile sets WATCHET_UID/WATCHET_GID
 # to the caller's ids, so the data dir belongs to them.

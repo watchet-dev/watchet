@@ -1,79 +1,102 @@
-# Connect a Sentry SDK
+# Error tracking
 
-Create an error project in the workspace and use its DSN from the project response. Workspace developers can
-create, change, pause and delete projects. Workspace members can read projects, issues, event details and
-histograms. The workspace API is documented in the [error tracking API catalog](spec/impl/stage-4/03-api.md).
+The hub receives errors from applications through the Sentry protocol, so the official Sentry SDKs send to it
+unchanged. It groups reports into issues, keeps recent events with their stack traces and alerts on new issues
+and regressions. Laravel and browser JavaScript are tested; the DSN dialog also has snippets for Node.js, Python
+and Go.
 
-A DSN has the form `https://PUBLIC_KEY@errors.example/PROJECT_NUMBER`. The effective machine URL supplies the
-scheme, host and optional port. Configure a hostname or an IPv4 address to use a Sentry SDK. The SDK DSN parsers
-reject IPv6 literals, so Watchet returns a null DSN for such a machine URL or if it has no valid origin. SDKs in
-an HTTPS page need an HTTPS hub. [Hub address settings](install.md)
+Everyone in the workspace can read issues and events. Creating and configuring projects needs the permission
+"Manage error projects"; resolving, ignoring and deleting issues needs "Resolve, ignore and delete issues".
 
-## Laravel and browser JavaScript
+## Connect an application
 
-- Install `sentry/sentry-laravel` 4.x and set `SENTRY_LARAVEL_DSN` to the project DSN in Laravel's environment.
-  With the Laravel integration configured, trigger an unhandled exception. Open the issue and its event detail
-  to see the normalized stack. [Laravel fixture and live-check steps](../test/sdk/README.md#laravel)
-- Initialize the browser SDK with `Sentry.init({ dsn: "https://PUBLIC_KEY@errors.example/PROJECT_NUMBER" })`.
-  Set the project's `allowed_origins` to the browser app origins that can post. An empty list allows any origin
-  and server SDKs generally omit the Origin header. Origins use HTTP(S), a host and optional port. Use at most
-  20 distinct origins, each up to 255 bytes. Watchet lowercases them and removes default ports.
-  [Browser fixture and live-check steps](../test/sdk/README.md#browser)
+1. On **Errors**, press **New project**, enter a name and pick the platform.
+2. Press **Show DSN** and copy the DSN with the snippet for your platform. A DSN looks like
+   `https://PUBLIC_KEY@watchet.example.com/PROJECT_NUMBER` and uses the hub's machine URL.
+3. Configure the SDK:
+   - **Laravel**: install `sentry/sentry-laravel` 4.x and set `SENTRY_LARAVEL_DSN` in the app's environment.
+   - **Browser JavaScript**: call `Sentry.init({ dsn: "…" })`, and list the app's origins in the project's
+     **Allowed origins**.
+4. Press **Send test event**, or trigger an unhandled exception in the app, and open the issue.
 
-The browser and Laravel SDKs post `event` envelope items. The legacy store endpoint accepts a single JSON event.
-The security endpoint acknowledges authenticated requests and discards report bodies. Session, transaction,
-span, profile, replay, attachment, feedback and other item types are skipped. Rotate the public key if a sender
-should lose access, then replace the DSN in the applications that should keep sending. Pausing a project refuses
-new ingest and keeps its history. Developers can send a synthetic error through the test-event route up to
-10 times per minute per user.
+The DSN dialog shows no DSN while the hub has no machine URL, or when the machine URL is an IPv6 address, which
+Sentry SDKs cannot parse: use a host name or an IPv4 address ([Configuration](configuration.md#addresses)).
+An app served over HTTPS needs a hub on HTTPS.
 
-## Ingest and storage limits
+**Allowed origins**, one per line, limits which web pages can send: up to 20 origins such as
+`https://app.example.com`. An empty list accepts any origin; server SDKs send no origin at all.
 
-| Limit | What happens at the limit |
-| --- | --- |
-| 1 MiB HTTP body, 5 MiB after decoding | The entire request receives HTTP 413. Supported encodings are identity, gzip and deflate. Other encodings receive HTTP 415. A broken stream receives HTTP 400. |
-| 64 KiB per header line, 1 MiB per item, 100 items and 10 events per envelope | An invalid envelope header receives HTTP 400. An invalid item header stops dispatch. Oversized or invalid event items and events after the tenth are dropped. Watchet verifies the entire transport before recording any accepted event. |
-| One active request and 16 waiters per project, four active requests hub-wide | Slots wait up to two seconds each. A full queue or expired wait receives HTTP 429 with `Retry-After: 5`. The body has a ten-second read window after admission. |
-| 60 events per minute per project by default, configurable from 1 to 600 | The burst is twice the configured rate. The hub shares 600 events per minute with a burst of 600. A request without a token receives HTTP 429 with `Retry-After`. An extra event without a token is dropped from its envelope. |
-| 64 KiB normalized JSON per stored event | Watchet trims context before compression and stores a minimal event when further trimming is necessary. [Field and trimming limits](spec/impl/stage-4/01-design.md#normalization-errtrack) |
-| 50 newest events per issue and 100 stored per issue per receipt hour | Later events in that hour still update issue counts and histograms. Storage resumes in the next hour. |
-| 1000 ordinary issues per project by default, configurable from 10 to 10,000 | New groups above the cap share a **Too many issues** issue. Existing groups continue to receive events. |
-| 200 MiB stored event data per project by default, configurable from 10 to 1024 MiB, and 1 GiB hub-wide | New events still update issue counts when they would exceed a budget. Lowering an issue or storage cap keeps existing records. Disk-low and writer-backlog refusals receive HTTP 429. |
-| Five live projects per workspace by default | A workspace at quota gets HTTP 409 when creating a project. Deleting a project frees its quota and immediately disables its DSN. |
+The project's **Settings** tab holds everything else: the **Paused** switch (the hub drops every event while it
+is on), intake and storage limits, privacy, alerts, and in the **Danger zone** **Rotate key** (the old DSN stops
+working at once) and **Delete project**.
 
-Valid events are deduplicated by the event ID within the project. The receipt ledger keeps IDs for 24 hours.
-Issue aggregates retain up to ten environments and 1000 distinct users. Issue and event lists use cursor paging
-with up to 200 items per page. An issue histogram has one-hour buckets and covers 1 to 720 hours.
+## Issues
 
-## Privacy, grouping and alerts
+An issue is one kind of error: reports are grouped by exception type and stack frames, or by the message when
+there is no exception. Deploy paths, bundle hashes and line numbers can change without creating a new issue. An
+SDK can set its own `fingerprint` to group differently.
 
-The default scrubber filters values under sensitive keys, Luhn-valid card numbers, bearer tokens and URL queries
-and fragments. Watchet drops cookies, HTTP bodies and most request headers on every project. It keeps only
-User-Agent, Referer and Content-Type. By default it removes user email, truncates user IP addresses to IPv4 /24
-or IPv6 /48, and omits `extra`. Project settings control whether to keep email or extra fields and whether to
-truncate, keep or drop IPs. User counts use hashes scoped to the project. The scrub toggle controls sensitive
-keys and strings. Request filtering and the email and IP settings still apply when scrubbing is off.
+The **Errors** page lists issues across projects; filter by status (Unresolved, Resolved, Ignored), project,
+level and environment, or search. An issue's page shows its events with the stack trace, request, user, browser,
+tags and breadcrumbs, the tag distribution and a chart of events over 24 hours, 7 or 30 days.
 
-Watchet groups reports by exception type and normalized frames, or by the message template when there is no
-exception. Deployment paths, bundle hashes and frame line numbers can vary without creating a new group. Send a
-`fingerprint` array of up to ten components to override grouping. A component of `{{ default }}` inserts the
-normal grouping components.
+- **Resolve now**: the next event reopens the issue as a regression.
+- **Resolve in next release**: the issue stays resolved for events from the same release or without a release,
+  and reopens on an event from a newer one.
+- **Ignore**: until you change it, for 1 or 24 hours, for the next 100 events, or a custom time or count.
+- **Delete issue**: deletes its events and counts; if the error happens again, it comes back as a new issue.
 
-New issues are unresolved. Resolving an issue lets the next current event reopen it as a regression. For
-**Resolve in next release**, the issue stays resolved for the same release or an event without a release. A late
-event from before resolution also leaves it resolved. Ignored issues can stay ignored indefinitely, or return
-to unresolved after an elapsed time or a count of new events.
+## Alerts
 
-New issues and regressions can send point alerts through the workspace channels. The default threshold is
-`error`. Configure a level, up to ten alert environments of 1–64 bytes, a mute time or an alert rule override
-for the project. Alerts omit message and exception values by default and mask sensitive contact values in the
-reason. A project can send 20 eligible alerts in a fixed ten-minute window, then one summary. More eligible
-alerts in that window send no additional messages. [Alert rules and Telegram delivery](alerting.md)
+A new issue and a regression each send a notice to the workspace channels ("New error" and "Error came back").
+In the project's **Alerts** settings choose the lowest level that alerts (`error` by default) and, optionally, the
+environments that alert. A project sends at most 20 alerts in ten minutes, then one summary and nothing more until
+the ten minutes are over. Alerts leave out the error text unless **Error text in alerts** is on. Mute a project
+from the **Mute** menu on its page; see [Alerting](alerting.md) for channels and rules.
 
-## Retention and deletion
+## Privacy
 
-Projects retain events for 30 days by default. Select 1 to 90 days. The hourly job uses hub receipt time and
-prunes expired events, old histogram buckets and issues past retention. Issues can keep their aggregate counts
-after original events expire. Deleting an issue also clears its stored events and counts. A later matching event
-can open a new issue. Deleting a project hides its issues and disables ingest immediately. The hourly job
-purges its stored rows in batches, and workspace purge removes its remaining projects.
+The hub drops cookies, request bodies and every request header except User-Agent, Referer and Content-Type.
+In the project's **Privacy** settings:
+
+- **Scrub sensitive data** (on by default) replaces values under sensitive keys, card numbers, bearer tokens and
+  URL query strings with `[Filtered]`;
+- **User IP address**: shorten (default: IPv4 to /24, IPv6 to /48), keep full or drop;
+- **Keep user email** and **Keep extra data**: off by default.
+
+User counts use hashes that are only valid inside the project. Each privacy change is listed under
+**Privacy changes**.
+
+## Limits
+
+| What | Default | Settable |
+| --- | --- | --- |
+| Events per minute per project | 60, bursts up to twice that | 1–600 |
+| Events per minute for the whole hub | 600 | no |
+| Keep events, days | 30 | 1–90 |
+| Storage budget per project | 200 MiB | 10–1024 MiB; 1 GiB for the whole hub |
+| Most open issues per project | 1000 | 10–10,000 |
+| Stored events per issue | the 50 newest, at most 100 an hour | no |
+| Error projects per workspace | 5 | by a hub admin |
+
+- Over the rate, the hub answers 429 with `Retry-After`, and SDKs slow down. Events over a storage budget or
+  over the per-issue hour still count in the issue but are not stored.
+- Over the issue limit, new kinds of errors go into one shared "Too many issues" issue.
+- A request may be up to 1 MiB, 5 MiB decompressed, with gzip or deflate; anything larger gets 413, another
+  encoding 415. An envelope holds at most 100 items and 10 events, 1 MiB each; the rest are dropped. A stored
+  event is trimmed to 64 KiB.
+- A project handles one request at a time with up to 16 waiting, the hub four at a time. A request that cannot
+  start within two seconds gets 429 with `Retry-After: 5`.
+- The same event ID is accepted once within 24 hours.
+- The **Storage** card of a project shows its events, issues and the events it dropped, by reason.
+
+Events older than the retention are deleted hourly; an issue keeps its counts after its events expire. Deleting a
+project stops intake at once and removes its data in the background.
+
+## Supported envelope items
+
+The hub stores `event` items from envelopes and single events sent to the legacy store endpoint. It accepts and
+discards security reports. Sessions, transactions, spans, profiles, replays, attachments and feedback are
+skipped: Watchet tracks errors, not performance.
+
+Fixtures and live-check steps for the tested SDKs: [test/sdk](../test/sdk/README.md).
