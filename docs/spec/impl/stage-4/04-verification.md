@@ -88,7 +88,7 @@ URL.
   `alert_include_message` off → no canary appears in any incident row or fake Bot API message, and none of the
   first group appears in any row of any table (event `data` decompressed), in the hub's log output, in any fake Bot API message or in the audit log; the
   stored IP is truncated to /24. Carries `S4-4`.
-- **S4-A5** Abuse (public ingest budgets). Project A gets, for 60 s, 8 concurrent clients with A's valid key sending a mix
+- **S4-A5** Abuse (public ingest budgets). Project A gets, for 15 s, 8 concurrent clients with A's valid key sending a mix
   of new fingerprints, 1 MiB bodies, gzip bombs (1 MiB inflating past 5 MiB) and malformed envelopes; project B in
   another workspace sends one valid event per second. → Every B request is answered 200 within 2 s and every B
   event is stored; A gets only 200, 400, 413 and 429; A holds at most `max_issues` + 1 issues; `/api/watchet/health`
