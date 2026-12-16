@@ -112,6 +112,12 @@ export async function allowLargeCleanup(slug: string, repoId: string, password: 
 }
 
 /** A 1 h read token; with `asOf` it sees the repository as it was then (S5-API-6, S5-TOK-5). */
+/** Closes the repository's open maintenance and check alerts by hand (S5-API-12). */
+export async function resolveMaintenanceAlerts(slug: string, repoId: string, password: string) {
+	const token = await confirm(password, 'backup.resolve_alerts', repoId);
+	return api.post<Repo>(path(slug, `/repos/${enc(repoId)}/resolve-alerts`), {}, { confirm: token });
+}
+
 export async function issueReadToken(
 	slug: string,
 	repoId: string,

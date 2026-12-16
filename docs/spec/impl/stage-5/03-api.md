@@ -31,6 +31,7 @@ Numbering continues Stage 4.
 | 143 | `GET backups/repos/{id}/snapshots` | Member | — | — | — | 200 page of `Snapshot` |
 | 144 | `GET backups/storage` | Member | — | — | — | 200 `Storage` |
 | 155 | `GET backups/runs` | Member | — | — | — | 200 `{job_id: Run[]}` |
+| 156 | `POST backups/repos/{id}/resolve-alerts` | Developer | `backup.resolve_alerts` [id] | — | `backup_repo.resolve_alerts` | 200 `Repo` |
 
 ### Hub and machine routes
 
@@ -62,8 +63,9 @@ Run        {id, job_id, trigger, slot_ms, status, created_ms, started_ms, finish
             dump_bytes, added_bytes, error, log_tail}
 Snapshot   {repo_id, snapshot_id, short_id, source_name, job_id, file_name, time_ms, received_ms, size_bytes, present}
 Repo       {id, server_id, server_name, server_live, restic_version, initialized_ms, password_confirmed_ms,
-            used_bytes, trash_bytes, unknown_snapshots, last_maintenance_ms, last_maintenance_ok, last_check_ms,
-            last_check_ok, maintenance_active, window:{open_ms, close_ms, held, allowed}|null,
+            used_bytes, trash_bytes, unknown_snapshots, last_maintenance_ms, last_maintenance_ok,
+            last_maintenance_error, last_maintenance_log, last_check_ms, last_check_ok, maintenance_active,
+            maintenance_alerts_open, window:{open_ms, close_ms, held, allowed}|null,
             large_cleanup_allowed, archived_ms, archived_reason, repo_url}
 Storage    {used_bytes, trash_bytes, limit_bytes, repos:[{repo_id, server_name, archived, used_bytes, trash_bytes}]}
 HubStorage {used_bytes, trash_bytes, free_bytes, total_bytes, reserve_bytes}
@@ -73,11 +75,11 @@ AgentSelf  {server_id, repo_url}
 
 Optional times are `null` when unset. `time_zone` is the server's zone used for its schedule (`UTC` when unknown).
 `next_run_ms` is the next slot after now of an enabled job, else `null`. `active_run_id` is the job's `queued` or
-`running` run, else `null`. `maintenance_active` is true while the repository's maintenance command is not final.
-`window` is `null` unless a window is open (`S5-POL-2`). `repo_url` is
-`<machine URL>/api/watchet/restic/<server id>/`, `null` while the machine URL is not set. `Repo` lists archived
-repositories of the workspace too (`server_live` false). No type carries a token hash, a password, a path on disk
-or a command's arguments.
+`running` run, else `null`. `maintenance_active` is true while the repository's maintenance command is not final;
+`last_maintenance_error`, `last_maintenance_log` and `maintenance_alerts_open` follow `S5-MAI-6`. `window` is
+`null` unless a window is open (`S5-POL-2`). `repo_url` is `<machine URL>/api/watchet/restic/<server id>/`, `null`
+while the machine URL is not set. `Repo` lists archived repositories of the workspace too (`server_live` false). No
+type carries a token hash, a password, a path on disk or a command's arguments.
 
 ## Validation
 
@@ -130,6 +132,11 @@ Job PATCH writable fields: `enabled`, `schedule`, `retention`, `timeout_s`, `lab
   instead of one per job): `job_ids` (comma-separated, 1–50 job ids of this workspace) and `limit` 1–50, default 14;
   each job maps to its newest `limit` runs in the order of route 136, `[]` for a job without runs. An empty id, more
   than 50 ids, another parameter or a repeated one → 400 `bad_request`; another workspace's or an unknown job → 404.
+- **S5-API-12** Resolve maintenance alerts (route 156, owner 2026-12-16: an offline or retired server never runs the
+  maintenance that would close them): in one transaction, each open `backup_maintenance_failed` and
+  `backup_check_failed` of the repository is resolved with reason "Alert closed by hand by <user>", and one audit row
+  names the resolved kinds; none open → 200, nothing written. Works for archived repositories of the live workspace;
+  another workspace's or an unknown repository → 404. The response is the `Repo`.
 
 ## Rate limits
 
@@ -144,7 +151,7 @@ Registered through `access.RegisterAction`.
 |---|---|---|---|
 | `backups.list` | workspace | member | — |
 | `backups.manage` | workspace | developer | — |
-| `backup.allow_large_cleanup`, `backup.read_access` | workspace | developer | yes |
+| `backup.allow_large_cleanup`, `backup.read_access`, `backup.resolve_alerts` | workspace | developer | yes |
 
 ## Audit catalog additions
 
@@ -156,6 +163,7 @@ Registered through `access.RegisterAction`.
 | `backup_job.retention_applied` | backup job | `{from, to}` (actor `system`) |
 | `backup_repo.maintain` | backup repository | `command_id` |
 | `backup_repo.allow_large_cleanup` | backup repository | `server_name` |
+| `backup_repo.resolve_alerts` | backup repository | `server_name`, `kinds` |
 | `backup_repo.read_token` | backup repository | `repo_id`, `server_name`, `expires_ms`, `as_of_ms` (actor the user, or `cli`) |
 | `backup_repo.list` | backup repositories | `count` (actor `cli`) |
 | `backup_repo.trash_list` | backup repository | `server_id`, `days` (actor `cli`) |

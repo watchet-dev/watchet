@@ -423,11 +423,18 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
 - **S5-MAI-4** `OnResult("backup.maintain")` (also for hub-set finals): `last_maintenance_ms` = now,
   `last_maintenance_ok` = a `done` result with `ok` true; when the result has `check_ok` true or false:
   `last_check_ms`, `last_check_ok`; the window closes (`S5-POL-2`); `Open`/`Resolve` `backup_maintenance_failed`
-  and, when the check ran, `backup_check_failed`. After commit the snapshot presence of that repository is
+  and, when the check ran, `backup_check_failed`. A failure's reason ends with ": <detail>": the agent's `error`
+  (`check_error` for the check), or the command's hub error when no result decodes (owner, 2026-12-16: a reason with
+  only the time gave nothing to act on). After commit the snapshot presence of that repository is
   reconciled (`S5-HK-2`).
 - **S5-MAI-5** A maintenance command can wait in the agent's queue behind a backup (`S5-CMD-1`) while its window
   runs; when the window ends before the deletes, they are refused and the maintenance fails with an alert; the next
   week's run repeats it.
+- **S5-MAI-6** (owner, 2026-12-16) `Repo` carries `maintenance_alerts_open` (an open `backup_maintenance_failed` or
+  `backup_check_failed` of the repository) and, while `last_maintenance_ok` is false and the maintenance command is
+  final, `last_maintenance_error` and `last_maintenance_log`: the `error` (as in `S5-MAI-4`) and `log_tail` of that
+  command's result, read from `agent_commands`; empty strings otherwise, also once the command row is pruned. Both
+  alerts are resolved by hand through route 156 (`S5-API-12`).
 
 ## Retention (`backups`)
 
@@ -457,8 +464,8 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
   |---|---|---|---|
   | `backup_failed` | `backup_job` | critical | state; open `S5-RES-2`, resolve `S5-RES-1` |
   | `backup_missed` | `backup_job` | critical | state; open `S5-SCH-5`, resolve `S5-RES-1` |
-  | `backup_check_failed` | `backup_repo` | critical | state; `S5-MAI-4` |
-  | `backup_maintenance_failed` | `backup_repo` | warning | state; `S5-MAI-4` |
+  | `backup_check_failed` | `backup_repo` | critical | state; `S5-MAI-4`, by hand `S5-API-12` |
+  | `backup_maintenance_failed` | `backup_repo` | warning | state; `S5-MAI-4`, by hand `S5-API-12` |
   | `backup_unexpected_delete` | `backup_repo` | critical | point, mandatory; `S5-POL-3`, `S5-POL-4` |
   | `backup_mass_delete` | `backup_repo` | critical | point, mandatory; `S5-POL-5` |
   | `backup_large_cleanup_allowed` | `backup_repo` | info | point, mandatory; route 141 |

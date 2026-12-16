@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+- A short Docker hiccup no longer shows every container of a server as down: the agent waits 4 s for the container
+  list instead of 2 s, and the hub counts running containers as down only once Docker has been unavailable for the
+  `container_down` delay.
+- A failed backup maintenance or check alert now says why, and the repository card shows the agent's error and the
+  end of the restic log. A developer can resolve these alerts by hand, after entering their password, when the
+  server will not run maintenance again.
 
 ## v0.1.1
 - Security fixes:

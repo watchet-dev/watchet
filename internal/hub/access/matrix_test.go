@@ -245,6 +245,7 @@ var matrix = []matrixRow{
 	{"GET /api/watchet/w/{ws}/backups/repos", wsReadRow, ""},
 	{"POST /api/watchet/w/{ws}/backups/repos/{id}/maintain", wsWriteRow(202), ""},
 	{"POST /api/watchet/w/{ws}/backups/repos/{id}/allow-large-cleanup", wsWriteRow(200), "backup.allow_large_cleanup"},
+	{"POST /api/watchet/w/{ws}/backups/repos/{id}/resolve-alerts", wsWriteRow(200), "backup.resolve_alerts"},
 	{"POST /api/watchet/w/{ws}/backups/repos/{id}/read-token", wsWriteRow(201), "backup.read_access"},
 	{"GET /api/watchet/w/{ws}/backups/repos/{id}/snapshots", wsReadRow, ""},
 	{"GET /api/watchet/w/{ws}/backups/storage", wsReadRow, ""},

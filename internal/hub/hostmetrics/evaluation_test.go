@@ -179,6 +179,56 @@ func TestS3_CTR_1_S3_CTR_2_S3_CTR_3_S3_CTR_4_S3_CTR_5_S3_CTR_6_S3_ALR_1_Containe
 	status(0, "", "")
 }
 
+func TestS3_CTR_3_DockerBlipKeepsContainersUp(t *testing.T) {
+	d, s, session, c := fixtureIngest(t, false)
+	ctx := t.Context()
+	scope := serverScope{"one", "server"}
+	if err := s.alerts.Seed(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Write(ctx, func(tx *db.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE servers SET docker_enabled=1 WHERE id=?`, scope.id)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	send := func(after time.Duration, info *dockerState, names ...observedContainer) {
+		t.Helper()
+		c.Advance(after)
+		writeEvaluationFixture(t, d, s, &ingestItem{
+			session: session, peer: session.peer, receivedMS: c.Now().UnixMilli(),
+			samples: []sample{{metricRow: metricRow{ts: c.Now().Unix()}, docker: info, containers: names}},
+		})
+	}
+	down := func(want int) {
+		t.Helper()
+		view, err := readServerView(ctx, d.Reader(), scope)
+		if err != nil || view.down != want {
+			t.Fatal(view.down, want, err)
+		}
+		var open int
+		if err := d.Reader().QueryRowContext(ctx, `SELECT count(*) FROM incidents WHERE source_id=? AND kind='container_down' AND state='open'`, scope.id).Scan(&open); err != nil || open != want {
+			t.Fatal(open, want, err)
+		}
+	}
+	ok, unavailable := &dockerState{State: "ok"}, &dockerState{State: "unavailable"}
+	web := observedContainer{Name: "web", State: "running"}
+	send(0, ok, web)
+	send(30*time.Second, unavailable)
+	down(0)
+	send(30*time.Second, ok, web)
+	send(30*time.Second, unavailable)
+	first := c.Now().UnixMilli()
+	send(90*time.Second, unavailable)
+	down(0)
+	send(30*time.Second, unavailable)
+	down(1)
+	rows, err := readContainers(ctx, d.Reader(), scope)
+	if err != nil || len(rows) != 1 || rows[0].downSinceMS == nil || *rows[0].downSinceMS != first {
+		t.Fatal(rows, err)
+	}
+}
+
 func TestS3_THR_3_S3_THR_4_OverrideAndRotation(t *testing.T) {
 	d, s, session, c := fixtureIngest(t, false)
 	ctx := t.Context()

@@ -143,7 +143,7 @@ const maxResponse = 4 << 20
 var errBadResponse = errors.New("invalid Docker list response")
 
 func (c *Client) list(ctx context.Context) ([]entry, error) {
-	bounded, cancel := clock.WithTimeout(ctx, c.clock, 2*time.Second)
+	bounded, cancel := clock.WithTimeout(ctx, c.clock, 4*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(bounded, http.MethodGet, "http://docker/containers/json?all=1", nil)
 	if err != nil {

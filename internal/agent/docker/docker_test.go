@@ -139,7 +139,7 @@ func TestS3_DOC_2_S3_DOC_5_DockerErrors(t *testing.T) {
 			}
 		})
 	}
-	t.Run("timeout", func(t *testing.T) {
+	t.Run("S3_DOC_1 timeout after 4 s", func(t *testing.T) {
 		gotRequest := make(chan struct{}, 1)
 		socket := socketServer(t, func(_ http.ResponseWriter, r *http.Request) {
 			gotRequest <- struct{}{}
@@ -157,7 +157,13 @@ func TestS3_DOC_2_S3_DOC_5_DockerErrors(t *testing.T) {
 		case <-time.After(time.Second):
 			t.Fatal("request did not reach the Docker socket")
 		}
-		c.Advance(2 * time.Second)
+		c.Advance(3 * time.Second)
+		select {
+		case obs := <-results:
+			t.Fatalf("Docker request ended before 4 s: %+v", obs)
+		case <-time.After(100 * time.Millisecond):
+		}
+		c.Advance(time.Second)
 		select {
 		case obs := <-results:
 			if obs.State != "unavailable" || obs.Error != "docker: timeout" {

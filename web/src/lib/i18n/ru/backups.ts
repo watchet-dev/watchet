@@ -152,6 +152,13 @@ export default {
 	'backups.repo.maintenance_running': 'Идёт обслуживание',
 	'backups.repo.maintenance_started': 'Обслуживание отправлено агенту',
 	'backups.repo.maintain': 'Запустить обслуживание',
+	'backups.repo.maintenance_failed': 'Последнее обслуживание не удалось',
+	'backups.repo.resolve': 'Закрыть вручную',
+	'backups.repo.resolve_why':
+		'Инциденты закроются сами после следующего успешного обслуживания. Закройте их вручную, если этот сервер больше не обслуживается.',
+	'backups.repo.resolve_title': 'Закрыть инциденты обслуживания {server}',
+	'backups.repo.resolve_confirm':
+		'Открытые инциденты обслуживания и проверки этого репозитория закроются сейчас. Следующее неудачное обслуживание откроет их снова.',
 	'backups.repo.check': 'Последняя проверка',
 	'backups.repo.restic': 'Версия restic',
 	'backups.repo.window': 'Окно очистки',

@@ -16,6 +16,7 @@ func (s *Service) evaluateContainers(ctx context.Context, tx *db.Tx, scope serve
 	e *evaluation, obs sample, receivedMS int64, rule alerting.RuleView,
 ) error {
 	if !cfg.dockerEnabled {
+		e.dockerLostMS = 0
 		if err := s.resolveContainers(ctx, tx, scope, e, "docker monitoring off"); err != nil {
 			return err
 		}
@@ -31,9 +32,19 @@ func (s *Service) evaluateContainers(ctx context.Context, tx *db.Tx, scope serve
 		return err
 	}
 	if obs.docker.State == "unavailable" {
+		// A slow Docker answer says nothing about the containers: running ones count as down only once Docker has
+		// been unavailable for the rule's delay, from its first unavailable observation (S3-CTR-3).
+		if e.dockerLostMS == 0 {
+			e.dockerLostMS = receivedMS
+		}
+		lost := receivedMS-e.dockerLostMS >= int64(rule.DurationS)*1000
 		for _, row := range rows {
-			if !row.seenRunning {
+			if !row.seenRunning || row.downSinceMS == nil && !lost {
 				continue
+			}
+			if row.downSinceMS == nil {
+				since := e.dockerLostMS
+				row.downSinceMS = &since
 			}
 			if err := s.containerDown(ctx, tx, scope, e, &row, "docker unavailable", receivedMS, rule); err != nil {
 				return err
@@ -44,6 +55,7 @@ func (s *Service) evaluateContainers(ctx context.Context, tx *db.Tx, scope serve
 		}
 		return nil
 	}
+	e.dockerLostMS = 0
 	present := make(map[string]observedContainer, len(obs.containers))
 	for _, obs := range obs.containers {
 		present[obs.Name] = obs

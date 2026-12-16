@@ -145,28 +145,20 @@ func (s *Service) onMaintenanceResult(ctx context.Context, tx *db.Tx, peer gatew
 	if err != nil {
 		return err
 	}
-	var body struct {
-		OK      bool  `json:"ok"`
-		CheckOK *bool `json:"check_ok"`
-	}
-	decoded := json.Unmarshal(result.Result, &body) == nil
-	ok := result.State == "done" && decoded && body.OK
-	if !decoded {
-		body.CheckOK = nil
-	}
+	body, ok := readMaintenance(result.State, result.Result, result.Error)
 	if err := setMaintenanceResult(ctx, tx, record.repo.id, ok, body.CheckOK); err != nil {
 		return err
 	}
 	now := tx.Now()
 	maintenance := repoAlert(record.repo, "backup_maintenance_failed",
-		repositoryOutcome(record.repo.name, "Backup maintenance", now, ok), now)
+		repositoryOutcome(record.repo.name, "Backup maintenance", now, ok, body.Error), now)
 	maintenance.Severity = alerting.Warning
 	if err := s.maintenanceAlert(ctx, tx, maintenance, ok); err != nil {
 		return err
 	}
 	if body.CheckOK != nil {
 		check := repoAlert(record.repo, "backup_check_failed",
-			repositoryOutcome(record.repo.name, "Backup check", now, *body.CheckOK), now)
+			repositoryOutcome(record.repo.name, "Backup check", now, *body.CheckOK, body.CheckError), now)
 		if err := s.maintenanceAlert(ctx, tx, check, *body.CheckOK); err != nil {
 			return err
 		}
@@ -179,12 +171,38 @@ func (s *Service) onMaintenanceResult(ctx context.Context, tx *db.Tx, peer gatew
 	return nil
 }
 
-func repositoryOutcome(name, operation string, at time.Time, ok bool) string {
-	outcome := "failed"
-	if ok {
-		outcome = "succeeded"
+// maintenanceOutcome is the agent's result of backup.maintain.
+type maintenanceOutcome struct {
+	OK         bool   `json:"ok"`
+	CheckOK    *bool  `json:"check_ok"`
+	Error      string `json:"error"`
+	CheckError string `json:"check_error"`
+	LogTail    string `json:"log_tail"`
+}
+
+// readMaintenance decodes a final backup.maintain command. A failure without the agent's error (a result that
+// never came or does not decode) carries the hub's error of the command instead (S5-MAI-4).
+func readMaintenance(state string, result json.RawMessage, hubError string) (maintenanceOutcome, bool) {
+	var body maintenanceOutcome
+	if json.Unmarshal(result, &body) != nil {
+		body = maintenanceOutcome{}
 	}
-	return fmt.Sprintf("%s for %s %s at %s", operation, name, outcome, at.UTC().Format(time.RFC3339))
+	ok := state == "done" && body.OK
+	if !ok && body.Error == "" {
+		body.Error = hubError
+	}
+	return body, ok
+}
+
+func repositoryOutcome(name, operation string, at time.Time, ok bool, detail string) string {
+	if ok {
+		return fmt.Sprintf("%s for %s succeeded at %s", operation, name, at.UTC().Format(time.RFC3339))
+	}
+	text := fmt.Sprintf("%s for %s failed at %s", operation, name, at.UTC().Format(time.RFC3339))
+	if detail != "" {
+		text += ": " + detail
+	}
+	return text
 }
 
 func (s *Service) maintenanceAlert(ctx context.Context, tx *db.Tx, event alerting.Event, ok bool) error {

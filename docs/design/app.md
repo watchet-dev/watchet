@@ -522,9 +522,11 @@ sparklines every 60 s. SSL is a tab of Sites, not its own nav item.
 The hub storage card is on `/admin/settings`.
 
 - **`/backups`**: grouped by server. Per server a repository card: size,
-  trash, budget used, last maintenance and check, Run maintenance now, "Large
-  cleanup held" with Allow (a dialog explains why it was held) after a mass
-  delete, and "Repository password not confirmed as saved" with
+  trash, budget used, last maintenance and check, Run maintenance now, the
+  failed last maintenance with its error, log tail and "Resolve by hand"
+  (password dialog) while its incidents are open, "Large cleanup held" with
+  Allow (a dialog explains why it was held) after a mass delete, and
+  "Repository password not confirmed as saved" with
   `sudo watchet-agent backup password --confirm` until the agent reports it.
   Per source: name, type icon, Docker badge, schedule in words, next run, last
   status and age, last dump size, snapshot count, enabled toggle; actions Run

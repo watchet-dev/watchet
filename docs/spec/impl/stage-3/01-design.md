@@ -193,8 +193,10 @@ All readers take the `fs.FS` of `S3-ARCH-1`; tests run them on fixture trees cap
 ## Docker (`internal/agent/docker`)
 
 - **S3-DOC-1** Client: HTTP over the unix socket `/var/run/docker.sock` (the path is a constructor argument for
-  tests), `GET /containers/json?all=1` without an API version prefix, `Host: docker`, 2 s timeout, response read
-  through a 4 MiB limit. From each entry: `Id`, `Names[0]` without its leading `/`, `Image`, `State`.
+  tests), `GET /containers/json?all=1` without an API version prefix, `Host: docker`, 4 s timeout, response read
+  through a 4 MiB limit. (Owner, 2026-12-16: 2 s timed out on a busy server; 4 s stays under the 5 s minimum sample
+  interval, so a hung Docker delays no sample.) From each entry: `Id`, `Names[0]` without its leading `/`, `Image`,
+  `State`.
 - **S3-DOC-2** Failures set `docker.state` `unavailable` with a fixed `error`: missing socket → `docker: socket not
   found`; permission denied → `docker: permission denied`; timeout → `docker: timeout`; non-200, oversized or
   invalid JSON → `docker: bad response`. Raw error text never leaves the agent.
@@ -455,8 +457,11 @@ Tracked in `server_containers`, once per live message whose newest sample was in
   incident resolves with reason `removed` and the row is deleted; with it on and `seen_running` 1, `state`
   `missing`, `down_since_ms` set when NULL, and after the delay `Open` with reason `removed`; with it on and
   `seen_running` 0, the row is deleted. A truncated list changes no missing row.
-- **S3-CTR-3** `docker.state` `unavailable`: every row with `seen_running` 1 gets `down_since_ms` when NULL and,
-  after the delay, `Open` with reason `docker unavailable`. No row is deleted.
+- **S3-CTR-3** `docker.state` `unavailable`: a row with `down_since_ms` set keeps counting toward its delay; a row
+  with `seen_running` 1 and no `down_since_ms` is left as it is until Docker has been unavailable for the delay,
+  timed in memory from the first unavailable observation of the run (an `ok` one ends the run; a hub restart starts
+  it again); then it gets `down_since_ms` = that first observation and `Open` with reason `docker unavailable`. No
+  row is deleted. (Owner, 2026-12-16: one slow Docker answer showed every container of a server as down.)
 - **S3-CTR-4** A live item of a server whose `docker_enabled` is 0 that still has rows (Docker was switched off):
   every open container incident resolves with reason `docker monitoring off` and the rows are deleted. A live
   message without `docker` from a server with `docker_enabled` 1 (the agent has not applied the config yet)

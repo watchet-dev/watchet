@@ -110,12 +110,21 @@ func TestS3_VAL_1_S3_CFG_2_S3_MSG_4_S3_MNT_5_AgentIngest(t *testing.T) {
 		}
 		return false
 	})
-	wait(t, func() bool { return h.Clock().WaitersIn(5*time.Second) > 0 })
-	h.Clock().Advance(5 * time.Second)
-	wait(t, func() bool {
+	sampled := h.Clock().Now().Unix()
+	// A DB write queued meanwhile also waits on a 5 s fake timer, so waiting for any
+	// 5 s timer could move the clock before the hub queues the row: step until the ack.
+	acked := func() bool {
 		return slices.ContainsFunc(a.Received(), func(e proto.Envelope) bool { return e.Type == "ack" && e.Re != nil && *e.Re == sent.ID })
-	})
-	if got := source.last.Load(); got < h.Clock().Now().Unix()-5 {
+	}
+	deadline := time.Now().Add(60 * time.Second)
+	for !acked() {
+		if time.Now().After(deadline) {
+			t.Fatal("no ack for the first metrics envelope")
+		}
+		h.Clock().Advance(time.Second)
+		time.Sleep(200 * time.Millisecond)
+	}
+	if got := source.last.Load(); got < sampled {
 		t.Fatalf("no sample after config change: %d", got)
 	}
 	err := sender.Request(ctx, "metrics", json.RawMessage(`{"replay":false,"samples":[{"ts":1,"uptime_s":1.5}]}`))
