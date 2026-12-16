@@ -381,7 +381,7 @@ func (s *Service) ListTargets(ctx context.Context, ws string, filter TargetFilte
 	now := s.clock.Now()
 	items := make([]TargetView, 0, min(filter.Limit, len(targets)))
 	for _, target := range targets {
-		view := certificateView(target, nil, now, cfg.SSLWarnD)
+		view := certificateView(target, nil, now, cfg.SSLWarnD, cfg.DomainWarnD)
 		if filter.State != "" && view.State != filter.State {
 			continue
 		}

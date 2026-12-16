@@ -17,6 +17,7 @@ func registerKinds(engine *alerting.Engine) error {
 		{Name: sslExpiry, SourceType: "ssl", Severity: alerting.Warning, DefaultOn: true},
 		{Name: sslInvalid, SourceType: "ssl", Severity: alerting.Critical, DefaultOn: true},
 		{Name: sslUnreachable, SourceType: "ssl", Severity: alerting.Warning, DefaultOn: true},
+		{Name: domainExpiry, SourceType: "ssl", Severity: alerting.Warning, DefaultOn: true},
 	} {
 		if err := engine.RegisterKind(kind); err != nil {
 			return err

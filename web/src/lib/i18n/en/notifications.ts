@@ -194,6 +194,7 @@ export default {
 	'alerts.kind.ssl_expiry': 'Certificate expires',
 	'alerts.kind.ssl_invalid': 'Certificate invalid',
 	'alerts.kind.ssl_unreachable': 'Certificate host unreachable',
+	'alerts.kind.domain_expiry': 'Domain expires',
 	'alerts.kind.server_offline': 'Server offline',
 	'alerts.kind.cpu': 'CPU high',
 	'alerts.kind.mem': 'Memory high',

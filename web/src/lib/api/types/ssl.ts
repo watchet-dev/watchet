@@ -2,6 +2,10 @@
 
 export type SSLState = 'pending' | 'error' | 'expired' | 'invalid' | 'expiring' | 'ok';
 
+/** Domain expiry of a target: docs/spec/impl/stage-12/00-domain-expiry.md, S12-API-1. */
+export type DomainState =
+	'off' | 'pending' | 'ok' | 'expiring' | 'expired' | 'unknown' | 'skipped' | 'error';
+
 export type SSLTarget = {
 	id: string;
 	host: string;
@@ -25,14 +29,30 @@ export type SSLTarget = {
 	last_ok_ms: number | null;
 	stale: boolean;
 	error: string | null;
+	/** The target's own switch; always false on an automatic target, which follows its sites. */
+	check_domain: boolean;
+	/** The domain check runs: its own switch or a linked site's (S12-CFG-1). */
+	domain_on: boolean;
+	/** The registered domain found, '' before the first answer. */
+	domain: string;
+	domain_expires_ms: number | null;
+	/** A code of S12-API-1, '' without one. */
+	domain_error: string;
+	domain_checked_ms: number | null;
+	domain_state: DomainState;
+	domain_days_left: number | null;
 	created: number;
 	updated: number;
 };
 
-/** Writable on create (S2-API-12); PATCH takes `enabled` and `muted_until_ms` only. */
+/**
+ * Writable on create (S2-API-12); PATCH takes `enabled`, `muted_until_ms` and `check_domain` only, an
+ * automatic target `enabled` only.
+ */
 export type SSLDraft = {
 	host: string;
 	port: number;
 	enabled: boolean;
 	muted_until_ms: number | null;
+	check_domain: boolean;
 };

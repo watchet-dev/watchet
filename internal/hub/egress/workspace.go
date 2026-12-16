@@ -210,6 +210,7 @@ func (s *Service) CloseIdleConnections() {
 	s.hub.CloseIdleConnections()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.retirePublicLocked()
 	for id := range s.workspaces {
 		s.retireWorkspaceLocked(id)
 	}

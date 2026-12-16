@@ -36,7 +36,7 @@ INSERT INTO invites (id, workspace_id, email, role, token_hash, created_by, crea
 		t.Fatal(err)
 	}
 	result, err := d.Migrate(ctx, dir, "stage6")
-	if err != nil || result.From != 11 || result.To != 13 {
+	if err != nil || result.From != 11 || result.To != 14 {
 		t.Fatalf("upgrade = %+v, %v", result, err)
 	}
 	inviteKeys := `["members.remove","members.manage","invites.manage","servers.manage","servers.commands","sites.manage","errors.projects","errors.triage","alerts.manage","backups.manage"]`

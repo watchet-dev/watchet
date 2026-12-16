@@ -21,6 +21,7 @@ export type SiteForm = {
 	follow_redirects: boolean;
 	tls_skip_verify: boolean;
 	check_ssl: boolean;
+	check_domain: boolean;
 	fail_threshold: number;
 	latency_threshold_ms: number;
 	/** Comma-separated. */
@@ -47,6 +48,7 @@ export function emptyForm(): SiteForm {
 		follow_redirects: true,
 		tls_skip_verify: false,
 		check_ssl: true,
+		check_domain: true,
 		fail_threshold: 2,
 		latency_threshold_ms: 0,
 		tags: '',
@@ -69,6 +71,7 @@ export function formFromSite(s: Site, now = Date.now()): SiteForm {
 		follow_redirects: s.follow_redirects,
 		tls_skip_verify: s.tls_skip_verify,
 		check_ssl: s.check_ssl,
+		check_domain: s.check_domain,
 		fail_threshold: s.fail_threshold,
 		latency_threshold_ms: s.latency_threshold_ms,
 		tags: s.tags.join(', '),
@@ -104,6 +107,7 @@ export function toDraft(f: SiteForm): SiteDraft {
 		fail_threshold: f.fail_threshold,
 		latency_threshold_ms: f.latency_threshold_ms,
 		check_ssl: f.check_ssl && canCheckSsl(f),
+		check_domain: f.check_domain,
 		muted_until_ms: f.muted_until ? new Date(f.muted_until).getTime() : null
 	};
 }

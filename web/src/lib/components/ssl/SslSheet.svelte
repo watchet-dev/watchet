@@ -1,6 +1,7 @@
 <script lang="ts">
-	// Add a standalone host (host, port, enabled, mute) or edit a target (enabled; mute only for a
-	// standalone one, S2-API-13). Domain expiry is "(later)" and has no field yet.
+	// Add a standalone host (host, port, enabled, domain check, mute) or edit a target (enabled; the
+	// domain check and mute only for a standalone one, S2-API-13 and S12-CFG-1: an automatic target
+	// follows its sites).
 	import NumberInput from '#lib/components/common/NumberInput.svelte';
 	import CircleAlert from '@lucide/svelte/icons/circle-alert';
 	import { api, ApiError, ws } from '#lib/api/http.js';
@@ -21,6 +22,7 @@
 	let host = $state('');
 	let port = $state(443);
 	let enabled = $state(true);
+	let checkDomain = $state(true);
 	let muted = $state('');
 	let errors = $state<Record<string, string>>({});
 	let alert = $state<ApiError | null>(null);
@@ -32,6 +34,7 @@
 		host = target?.host ?? '';
 		port = target?.port ?? 443;
 		enabled = target?.enabled ?? true;
+		checkDomain = target ? (target.auto_created ? target.domain_on : target.check_domain) : true;
 		const m = target?.muted_until_ms;
 		muted = m && m > Date.now() ? toLocalInput(m) : '';
 		errors = {};
@@ -49,14 +52,17 @@
 		const until = muted ? new Date(muted).getTime() : null;
 		try {
 			if (target) {
-				const body = canMute ? { enabled, muted_until_ms: until } : { enabled };
+				const body = canMute
+					? { enabled, muted_until_ms: until, check_domain: checkDomain }
+					: { enabled };
 				await api.patch(ws(slug, `/ssl/${target.id}`), body);
 			} else {
 				await api.post(ws(slug, '/ssl'), {
 					host: host.trim(),
 					port,
 					enabled,
-					muted_until_ms: until
+					muted_until_ms: until,
+					check_domain: checkDomain
 				});
 			}
 			open = false;
@@ -118,6 +124,13 @@
 					label={t('ssl.form.enabled')}
 					hint={t('ssl.form.enabled_hint')}
 				/>
+				<SwitchField
+					bind:checked={checkDomain}
+					disabled={!canMute}
+					label={t('ssl.form.check_domain')}
+					hint={canMute ? t('ssl.form.check_domain_hint') : t('ssl.form.check_domain_auto')}
+				/>
+				{#if errors.check_domain}<span class="text-xs text-danger">{errors.check_domain}</span>{/if}
 				{#if canMute}
 					<Field
 						label={t('sites.form.mute_until')}

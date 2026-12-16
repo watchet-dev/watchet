@@ -455,14 +455,16 @@ sparklines every 60 s. SSL is a tab of Sites, not its own nav item.
   or the egress error. Field errors from 400 inline, quota errors as an alert.
 - **`/sites/[id]`**: header with name, link, status badge, since, Check now,
   Pause, Edit, Delete and Mute, and an SSL chip in the meta line (days left,
-  colored by state, details in a tooltip) that links to `/ssl`; 90-day uptime
+  colored by state, details in a tooltip) followed by a domain chip (days
+  left of the registration or its state), both linking to `/ssl`; 90-day uptime
   bars with tooltips; a latency chart with ranges 1 h, 24 h, 7 d, 30 d and
   90 d and down periods as red bands; incidents (start, end, duration,
   reason, ack); the last 50 checks. States: loading skeleton, "waiting for
   first check", paused banner.
 - **`/ssl`**: host, site link, issuer, valid to, days left (red at the
   critical threshold, amber at the warning one), chain and hostname OK,
-  domain expiry **(later)**, last checked, error; sorted by days left.
+  domain expiry (days left, or unknown, skipped, error with the reason in a
+  tooltip), last checked, error; sorted by days left.
   Actions: Recheck, Add host (host:port, enabled, domain check, mute), edit,
   delete (standalone targets only).
 

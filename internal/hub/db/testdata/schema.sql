@@ -13,6 +13,7 @@ CREATE UNIQUE INDEX backup_runs_request ON backup_runs (job_id, request_id) WHER
 CREATE UNIQUE INDEX backup_runs_slot ON backup_runs (job_id, slot_ms) WHERE trigger = 'schedule';
 CREATE INDEX backup_snapshots_job ON backup_snapshots (job_id, time_ms DESC);
 CREATE INDEX backup_snapshots_time ON backup_snapshots (repo_id, time_ms DESC);
+CREATE INDEX domain_lookups_next ON domain_lookups (next_ms);
 CREATE INDEX error_event_ids_received ON error_event_ids (received_ms);
 CREATE INDEX error_events_issue ON error_events (issue_id, ts_ms DESC, id DESC);
 CREATE INDEX error_events_received ON error_events (project_id, received_ms);
@@ -247,6 +248,18 @@ CREATE TABLE disk_metrics_1m (
     inodes_pct_max REAL CHECK (inodes_pct_max BETWEEN 0 AND 100),
     n              INTEGER NOT NULL CHECK (n >= 1),
     PRIMARY KEY (server_id, ts, mount)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE domain_lookups (
+    name       TEXT PRIMARY KEY CHECK (length(name) BETWEEN 1 AND 253 AND name = lower(name)),
+    state      TEXT NOT NULL CHECK (state IN ('pending', 'registered', 'absent', 'no_service', 'not_public')),
+    expires_ms INTEGER,
+    error      TEXT NOT NULL DEFAULT '' CHECK (length(error) <= 40),
+    source     TEXT NOT NULL DEFAULT '' CHECK (source IN ('', 'rdap', 'whois')),
+    fails      INTEGER NOT NULL DEFAULT 0 CHECK (fails >= 0),
+    checked_ms INTEGER NOT NULL,
+    next_ms    INTEGER NOT NULL,
+    CHECK (state <> 'pending' OR error <> ''),
+    CHECK (state = 'registered' OR expires_ms IS NULL)
 ) STRICT, WITHOUT ROWID;
 CREATE TABLE error_counts_1h (
     issue_id TEXT NOT NULL REFERENCES error_issues (id) ON DELETE CASCADE,
@@ -680,7 +693,7 @@ CREATE TABLE sites (
     muted_until_ms       INTEGER,
     config_rev           INTEGER NOT NULL DEFAULT 1 CHECK (config_rev >= 1),
     created              INTEGER NOT NULL,
-    updated              INTEGER NOT NULL,
+    updated              INTEGER NOT NULL, check_domain INTEGER NOT NULL DEFAULT 1 CHECK (check_domain IN (0, 1)),
     CHECK (timeout_ms < interval_s * 1000),
     CHECK (latency_threshold_ms <= timeout_ms),
     CHECK (method = 'POST' OR body = ''),
@@ -714,7 +727,7 @@ CREATE TABLE ssl_targets (
     last_ok_ms             INTEGER,
     error                  TEXT NOT NULL DEFAULT '' CHECK (length(error) <= 500),
     created                INTEGER NOT NULL,
-    updated                INTEGER NOT NULL,
+    updated                INTEGER NOT NULL, check_domain INTEGER NOT NULL DEFAULT 1 CHECK (check_domain IN (0, 1)), domain TEXT NOT NULL DEFAULT '' CHECK (length(domain) <= 253), domain_expires_ms INTEGER, domain_error TEXT NOT NULL DEFAULT '' CHECK (length(domain_error) <= 40), domain_checked_ms INTEGER,
     CHECK (auto_created = 0 OR muted_until_ms IS NULL)
 ) STRICT;
 CREATE TABLE telegram_links (

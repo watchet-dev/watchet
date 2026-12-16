@@ -125,6 +125,10 @@ export default {
 	'sites.form.check_ssl': 'Check the SSL certificate',
 	'sites.form.check_ssl_hint': 'Alerts before it expires and when it is invalid.',
 	'sites.form.check_ssl_off': 'Needs an https URL with TLS verification on.',
+	'sites.form.check_domain': 'Check domain expiry',
+	'sites.form.check_domain_hint':
+		'Alerts before the domain registration lapses. Looked up daily through the certificate check.',
+	'sites.form.check_domain_off': 'Works through the certificate check: turn it on first.',
 	'sites.form.fail_threshold': 'Failures before down',
 	'sites.form.fail_threshold_hint': 'Consecutive failed checks, 1 to 10.',
 	'sites.form.latency_threshold': 'Slow above, ms',
@@ -160,6 +164,7 @@ export default {
 	'sites.config.redirects': 'Follow redirects',
 	'sites.config.tls': 'TLS verification',
 	'sites.config.ssl': 'SSL certificate check',
+	'sites.config.domain': 'Domain expiry check',
 	'sites.config.changed': 'Last changed',
 	'sites.config.created': 'Added {time}',
 
@@ -219,5 +224,6 @@ export default {
 	'sites.trigger.check_now': 'Check now',
 	'sites.trigger.not_counted': 'Not counted',
 
-	'sites.ssl.chip': 'SSL'
+	'sites.ssl.chip': 'SSL',
+	'sites.domain.chip': 'Domain'
 };

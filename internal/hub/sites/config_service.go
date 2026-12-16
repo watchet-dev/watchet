@@ -104,6 +104,11 @@ func (s *Service) PatchSite(ctx context.Context, tx *db.Tx, ws, actor, id string
 	if err := updateSite(ctx, tx, ws, site); err != nil {
 		return Site{}, err
 	}
+	if !relink && site.CheckDomain != previous.CheckDomain && previous.SSLTargetID != nil {
+		if err := s.syncDomainCheck(ctx, tx, ws, *previous.SSLTargetID); err != nil {
+			return Site{}, err
+		}
+	}
 	site.ConsecutiveFails, site.ConsecutiveSlow = 0, 0
 	if err := saveState(ctx, tx, ws, id, site.State); err != nil {
 		return Site{}, err
@@ -367,6 +372,9 @@ func (s *Service) detachSite(ctx context.Context, tx *db.Tx, ws string, site Sit
 	if _, err := bumpTarget(ctx, tx, ws, target.ID, false); err != nil {
 		return err
 	}
+	if err := s.syncDomainCheck(ctx, tx, ws, target.ID); err != nil {
+		return err
+	}
 	return s.queueTargetPlan(ctx, tx, ws, target.ID, false)
 }
 
@@ -426,6 +434,9 @@ func (s *Service) PatchTarget(ctx context.Context, tx *db.Tx, ws, actor, id stri
 		meta.Enabled = &enabledChange{From: previous.Enabled, To: target.Enabled}
 	}
 	if err := updateTarget(ctx, tx, ws, target); err != nil {
+		return SSLTarget{}, err
+	}
+	if err := s.syncDomainCheck(ctx, tx, ws, id); err != nil {
 		return SSLTarget{}, err
 	}
 	if err := auditConfig(ctx, tx, ws, actor, "ssl.update", "ssl", id, meta); err != nil {

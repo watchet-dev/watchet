@@ -1,6 +1,7 @@
 <script lang="ts">
 	// The site's certificate as a chip in the page header (owner, 2026-12-09): days left, colored by the
 	// certificate state and the days-left thresholds; details in a tooltip; links to /ssl. Polled every 60 s.
+	// The domain chip of the same target follows it (S12-UI-1).
 	import ShieldCheck from '@lucide/svelte/icons/shield-check';
 	import ShieldAlert from '@lucide/svelte/icons/shield-alert';
 	import { api, ws } from '#lib/api/http.js';
@@ -12,6 +13,7 @@
 	import { t, tn } from '#lib/i18n/index.svelte.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
 	import { formatDate } from '#lib/utils/time.js';
+	import DomainChip from './DomainChip.svelte';
 
 	type Props = { slug: string; targetId: string };
 	let { slug, targetId }: Props = $props();
@@ -71,4 +73,5 @@
 			</Tooltip.Content>
 		</Tooltip.Root>
 	</Tooltip.Provider>
+	<DomainChip {slug} {x} />
 {/if}

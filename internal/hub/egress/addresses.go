@@ -134,6 +134,7 @@ func (s *Service) OriginsChanged(warn func(error)) {
 }
 
 func (s *Service) retireRestrictedLocked() {
+	s.retirePublicLocked()
 	for id, clients := range s.workspaces {
 		if !clients.policy.AllowPrivate {
 			s.retireWorkspaceLocked(id)

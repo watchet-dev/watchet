@@ -28,6 +28,9 @@ type TargetView struct {
 	Stale    bool         `json:"stale"`
 	State    string       `json:"state"`
 	DaysLeft *int64       `json:"days_left"`
+	// DomainState and DomainDaysLeft describe the domain registration (S12-API-1).
+	DomainState    string `json:"domain_state"`
+	DomainDaysLeft *int64 `json:"domain_days_left"`
 }
 
 // ViewSite projects stored configuration into a masked API response.
@@ -50,10 +53,10 @@ func (s *Service) ViewTarget(ctx context.Context, q db.Querier, ws string, targe
 	if err != nil {
 		return TargetView{}, err
 	}
-	return certificateView(target, linked, s.clock.Now(), cfg.SSLWarnD), nil
+	return certificateView(target, linked, s.clock.Now(), cfg.SSLWarnD, cfg.DomainWarnD), nil
 }
 
-func certificateView(target SSLTarget, linked []LinkedSite, now time.Time, warn int) TargetView {
+func certificateView(target SSLTarget, linked []LinkedSite, now time.Time, warn, domainWarn int) TargetView {
 	stamp := now.UnixMilli()
 	view := TargetView{SSLTarget: target, Sites: linked}
 	view.Stale = target.LastCheckedMS != nil && (target.LastOKMS == nil || stamp-*target.LastOKMS > (24*time.Hour).Milliseconds())
@@ -76,5 +79,32 @@ func certificateView(target SSLTarget, linked []LinkedSite, now time.Time, warn 
 	default:
 		view.State = "ok"
 	}
+	view.DomainState, view.DomainDaysLeft = domainView(target, stamp, domainWarn)
 	return view
+}
+
+func domainView(target SSLTarget, now int64, warn int) (string, *int64) {
+	var days *int64
+	if target.DomainExpiresMS != nil {
+		left := certificateDaysLeft(*target.DomainExpiresMS, now)
+		days = &left
+	}
+	switch {
+	case !target.Enabled || !target.DomainOn:
+		return "off", days
+	case target.DomainCheckedMS == nil:
+		return "pending", days
+	case target.DomainError == domainNotPublic:
+		return "skipped", days
+	case target.DomainError == domainNoDate || target.DomainError == domainNoService:
+		return "unknown", days
+	case target.DomainError != "" || days == nil:
+		return "error", days
+	case *target.DomainExpiresMS <= now:
+		return "expired", days
+	case *days <= int64(warn):
+		return "expiring", days
+	default:
+		return "ok", days
+	}
 }

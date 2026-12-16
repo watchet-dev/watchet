@@ -42,7 +42,7 @@ probes), `internal/hub/sites/schedule` (scheduler), `internal/hub/sites/api` (ro
 `S2-EGR-*`; the self-metrics extension `S2-OBS-1`; migration 0007; acceptance tests, a memtest profile, docs.
 
 **Out:** the SPA (every "UI" section, Playwright e2e, setup wizard step, nav badges, dashboard checklist); domain
-expiry over RDAP and the `check_domain` / `domain_*` columns; per-target SSL threshold overrides; multi-location
+expiry and the `check_domain` / `domain_*` columns (built in [Stage 12](../stage-12/00-domain-expiry.md)); per-target SSL threshold overrides; multi-location
 checks; flapping detection; tag filtering; status pages; bulk actions.
 
 ## Owner decisions for this stage
@@ -89,7 +89,7 @@ knows they are deliberate.
 |---|---|---|
 | 1 | The hub-written display fields (`status`, `status_since`, `last_check_at`, `last_latency_ms`, `last_status_code`, `last_error`) live in `site_state`, written with every result; `sites` holds configuration only, and the API joins the two | one source of truth, no "every 10th check" copy that lags the list |
 | 2 | `config_rev` lives on `sites` (bumped by every PATCH) and each result carries the rev it ran with | the edit and the rev bump are one write |
-| 3 | `check_domain`, `domain_expires_at`, `domain_error` and the `domain_expiry` kind are not in migration 0007; RDAP adds them | thin slice: no column without a writer |
+| 3 | `check_domain`, `domain_expires_at`, `domain_error` and the `domain_expiry` kind are not in migration 0007; Stage 12 adds them | thin slice: no column without a writer |
 | 4 | Per-target SSL threshold overrides through `alert_rules.threshold` are **(later)**; thresholds are `settings.ssl_warn_d` / `ssl_crit_d` only | the engine has no rule-threshold read API, and one source of truth |
 | 5 | `notified_level` is not stored: one message per level comes from the engine's dedupe (`S1-ENG-6`, `S1-ENG-7`) | the engine already guarantees it |
 | 6 | Times are `*_ms` Unix milliseconds (`muted_until_ms`, `status_since_ms`, …); `site_checks_1h.ts` stays the hour start in Unix seconds | Stage 0 convention |
@@ -140,11 +140,5 @@ At the end of the stage: the output of `make verify`, the `[pi]` and `[manual]` 
 
 ## Later
 
-- RDAP domain expiry: `sites.check_domain` and `ssl_targets.check_domain` (bool), `domain_expires_at` and
-  `domain_error` on the target (not in the sites migration); kind `domain_expiry` (source `ssl`, warning that
-  escalates to critical, seeded off). Bootstrap from IANA (cached 7 d), the `expiration` event; warning at
-  `domain_warn_d` (30), critical at `domain_crit_d` (7); resolved when the expiry is beyond `domain_warn_d`; an
-  RDAP failure sets `domain_error` and raises no alert. Runs every 24 h, through egress with the workspace's
-  policy.
 - A per-target SSL threshold: an `alert_rules` row with `target_id` and `threshold` = warning days.
 - Bulk actions on the sites list.

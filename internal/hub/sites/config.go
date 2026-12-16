@@ -29,7 +29,7 @@ type allowAddress func(netip.Addr, egress.Policy) bool
 func validSiteDefaults() Site {
 	return Site{
 		Method: "GET", FollowRedirects: true, IntervalS: 60, TimeoutMS: 10000,
-		ExpectedStatus: "200-399", KeywordMode: "contains", FailThreshold: 2, Tags: []string{},
+		ExpectedStatus: "200-399", KeywordMode: "contains", FailThreshold: 2, Tags: []string{}, CheckDomain: true,
 	}
 }
 
@@ -45,7 +45,8 @@ func validateSite(input Fields, site Site, savedURL string, headers map[string]s
 		"interval_s": &site.IntervalS, "timeout_ms": &site.TimeoutMS, "expected_status": &site.ExpectedStatus,
 		"keyword": &site.Keyword, "keyword_mode": &site.KeywordMode, "follow_redirects": &site.FollowRedirects,
 		"tls_skip_verify": &site.InsecureTLS, "tags": &site.Tags, "fail_threshold": &site.FailThreshold,
-		"latency_threshold_ms": &site.LatencyThresholdMS, "check_ssl": &site.CheckSSL, "muted_until_ms": &site.MutedUntilMS,
+		"latency_threshold_ms": &site.LatencyThresholdMS, "check_ssl": &site.CheckSSL, "check_domain": &site.CheckDomain,
+		"muted_until_ms": &site.MutedUntilMS,
 	}, errors)
 	if err != nil {
 		return Site{}, nil, nil, err
@@ -163,9 +164,9 @@ func decodeFields(input Fields, known map[string]any, fields httpx.FieldErrors) 
 }
 
 func validateTarget(input Fields, target SSLTarget, create bool, now time.Time, allow allowAddress, policy egress.Policy) (SSLTarget, []string, error) {
-	known := map[string]any{"enabled": &target.Enabled, "muted_until_ms": &target.MutedUntilMS}
+	known := map[string]any{"enabled": &target.Enabled, "muted_until_ms": &target.MutedUntilMS, "check_domain": &target.CheckDomain}
 	if create {
-		target.Enabled, target.Port = true, 443
+		target.Enabled, target.Port, target.CheckDomain = true, 443, true
 		known["host"], known["port"] = &target.Host, &target.Port
 	}
 	fields := httpx.FieldErrors{}
@@ -186,6 +187,9 @@ func validateTarget(input Fields, target SSLTarget, create bool, now time.Time, 
 	}
 	if target.AutoCreated && input["muted_until_ms"] != nil {
 		addField(fields, "muted_until_ms", "not_allowed", "mute the linked sites")
+	}
+	if target.AutoCreated && input["check_domain"] != nil {
+		addField(fields, "check_domain", "not_allowed", "set the domain check on the linked sites")
 	}
 	validateMute(fields, target.MutedUntilMS, now, create || input["muted_until_ms"] != nil)
 	if len(fields) != 0 {

@@ -14,10 +14,11 @@ func updateSite(ctx context.Context, tx *db.Tx, ws string, s Site) error {
 	}
 	return affected(tx.ExecContext(ctx, `UPDATE sites SET name=?,url=?,method=?,body=?,headers=?,tags=?,interval_s=?,
  timeout_ms=?,expected_status=?,keyword=?,keyword_mode=?,follow_redirects=?,tls_skip_verify=?,fail_threshold=?,
- latency_threshold_ms=?,check_ssl=?,muted_until_ms=?,updated=?,config_rev=config_rev+1 WHERE workspace_id=? AND id=?`,
+ latency_threshold_ms=?,check_ssl=?,check_domain=?,muted_until_ms=?,updated=?,config_rev=config_rev+1
+ WHERE workspace_id=? AND id=?`,
 		s.Name, s.URL, s.Method, s.Body, s.headerEnvelope, string(tags), s.IntervalS, s.TimeoutMS, s.ExpectedStatus,
 		s.Keyword, s.KeywordMode, s.FollowRedirects, s.InsecureTLS, s.FailThreshold, s.LatencyThresholdMS, s.CheckSSL,
-		s.MutedUntilMS, tx.Now().UnixMilli(), ws, s.ID))
+		s.CheckDomain, s.MutedUntilMS, tx.Now().UnixMilli(), ws, s.ID))
 }
 
 func deleteSite(ctx context.Context, tx *db.Tx, ws, id string) error {
@@ -41,9 +42,9 @@ func targetByAddress(ctx context.Context, q db.Querier, ws, host string, port in
 }
 
 func updateTarget(ctx context.Context, tx *db.Tx, ws string, t SSLTarget) error {
-	return affected(tx.ExecContext(ctx, `UPDATE ssl_targets SET enabled=?,muted_until_ms=?,consecutive_conn_fails=?,
- updated=?,rev=rev+1 WHERE workspace_id=? AND id=?`,
-		t.Enabled, t.MutedUntilMS, t.ConsecutiveConnFails, tx.Now().UnixMilli(), ws, t.ID))
+	return affected(tx.ExecContext(ctx, `UPDATE ssl_targets SET enabled=?,check_domain=?,muted_until_ms=?,
+ consecutive_conn_fails=?,updated=?,rev=rev+1 WHERE workspace_id=? AND id=?`,
+		t.Enabled, t.CheckDomain && !t.AutoCreated, t.MutedUntilMS, t.ConsecutiveConnFails, tx.Now().UnixMilli(), ws, t.ID))
 }
 
 func deleteTarget(ctx context.Context, tx *db.Tx, ws, id string) error {

@@ -11,6 +11,8 @@
 	type Props = { form: SiteForm; errors: Record<string, string> };
 	let { form = $bindable(), errors }: Props = $props();
 	const sslPossible = $derived(canCheckSsl(form));
+	// The domain is checked through the certificate target (S12-CFG-1).
+	const domainPossible = $derived(sslPossible && form.check_ssl);
 </script>
 
 <HeadersEditor bind:rows={form.headers} error={errors.headers} />
@@ -29,6 +31,13 @@
 		hint={sslPossible ? t('sites.form.check_ssl_hint') : t('sites.form.check_ssl_off')}
 	/>
 	{#if errors.check_ssl}<span class="text-xs text-danger">{errors.check_ssl}</span>{/if}
+	<SwitchField
+		bind:checked={form.check_domain}
+		disabled={!domainPossible}
+		label={t('sites.form.check_domain')}
+		hint={domainPossible ? t('sites.form.check_domain_hint') : t('sites.form.check_domain_off')}
+	/>
+	{#if errors.check_domain}<span class="text-xs text-danger">{errors.check_domain}</span>{/if}
 </div>
 
 <div class="grid grid-cols-2 gap-3">

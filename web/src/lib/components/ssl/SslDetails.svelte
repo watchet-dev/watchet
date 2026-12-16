@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Everything the hub knows about one certificate (docs/spec/impl/stage-2/03-api.md, SSL target):
-	// state, subject and names, serial, validity, chain and hostname checks, its sites, the error.
+	// state, subject and names, serial, validity, chain and hostname checks, its sites, the error, and
+	// the registration of its domain (S12-UI-1).
 	import { ws } from '#lib/api/http.js';
 	import type { SSLTarget } from '#lib/api/types/ssl.js';
 	import Sheet from '#lib/components/common/Sheet.svelte';
@@ -10,6 +11,8 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { formatStamp } from '#lib/utils/time.js';
 	import DaysLeft from './DaysLeft.svelte';
+	import DomainLeft from './DomainLeft.svelte';
+	import { domainReasonKey } from './domain.js';
 	import { stateTone } from './state.js';
 
 	type Props = { slug: string; x: SSLTarget; onClose: () => void };
@@ -53,6 +56,22 @@
 			{@render fact(t('ssl.col.checked'), ago(x.last_checked_ms))}
 			{@render fact(t('ssl.detail.last_ok'), ago(x.last_ok_ms))}
 		</dl>
+		<section>
+			<h3 class="mb-1 flex items-center gap-2 text-xs text-text-tertiary">
+				{t('ssl.domain.title')}
+				<DomainLeft target={x} />
+			</h3>
+			<dl class="grid grid-cols-2 gap-x-4 gap-y-3">
+				{@render fact(t('ssl.domain.name'), x.domain || '—', true)}
+				{@render fact(
+					t('ssl.domain.expires'),
+					x.domain_expires_ms ? formatStamp(x.domain_expires_ms) : '—'
+				)}
+			</dl>
+			{#if domainReasonKey(x)}<p class="mt-2 text-xs text-text-secondary">
+					{t(domainReasonKey(x))}
+				</p>{/if}
+		</section>
 		<section>
 			<h3 class="mb-1 text-xs text-text-tertiary">{t('ssl.detail.serial')}</h3>
 			<p class="font-mono text-xs break-all text-text-secondary">{x.serial || '—'}</p>

@@ -133,6 +133,10 @@ export default {
 	'sites.form.check_ssl': 'Проверять SSL-сертификат',
 	'sites.form.check_ssl_hint': 'Уведомит до истечения и если он недействителен.',
 	'sites.form.check_ssl_off': 'Нужен https-адрес с включённой проверкой TLS.',
+	'sites.form.check_domain': 'Следить за сроком регистрации домена',
+	'sites.form.check_domain_hint':
+		'Уведомит до окончания регистрации домена. Проверяется раз в сутки вместе с сертификатом.',
+	'sites.form.check_domain_off': 'Работает через проверку сертификата: сначала включите её.',
 	'sites.form.fail_threshold': 'Ошибок до статуса «недоступен»',
 	'sites.form.fail_threshold_hint': 'Подряд неудачных проверок, от 1 до 10.',
 	'sites.form.latency_threshold': 'Медленно, если дольше, мс',
@@ -169,6 +173,7 @@ export default {
 	'sites.config.redirects': 'Следовать редиректам',
 	'sites.config.tls': 'Проверка TLS',
 	'sites.config.ssl': 'Проверка SSL-сертификата',
+	'sites.config.domain': 'Проверка срока домена',
 	'sites.config.changed': 'Изменён',
 	'sites.config.created': 'Добавлен {time}',
 
@@ -228,5 +233,6 @@ export default {
 	'sites.trigger.check_now': 'Вручную',
 	'sites.trigger.not_counted': 'Не учтена',
 
-	'sites.ssl.chip': 'SSL'
+	'sites.ssl.chip': 'SSL',
+	'sites.domain.chip': 'Домен'
 };

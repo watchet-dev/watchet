@@ -20,6 +20,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/notify/telegram"
 	settingsapi "github.com/watchet-dev/watchet/internal/hub/settings/api"
+	"github.com/watchet-dev/watchet/internal/hub/sites"
 	"github.com/watchet-dev/watchet/internal/proto"
 	"github.com/watchet-dev/watchet/internal/redact"
 )
@@ -47,6 +48,8 @@ type Config struct {
 	TestLightHashing bool
 	// NetDial replaces the netcheck dialer; tests set it, LoadConfig never does.
 	NetDial func(ctx context.Context, network, address string) (net.Conn, error)
+	// TestDomainLookup replaces the domain registries; in-process tests only, LoadConfig never sets it.
+	TestDomainLookup sites.DomainLookup
 }
 
 // display says how GET /system shows a config value (S0-OBS-3). Every key states one: configKey literals are

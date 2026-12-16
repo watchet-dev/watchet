@@ -131,6 +131,6 @@ At the end of Block A: the output of `make verify`, the `[pi]` and `[manual]` it
   schema is documented in `docs/` when built.
 - Email: `net/smtp` with hub SMTP settings, plain text and HTML.
 - SSE instead of polling (O-15).
-- RDAP lookups and a client-owned storage endpoint with its probe go through egress with the workspace's policy,
-  like every other workspace connection.
+- A client-owned storage endpoint with its probe goes through egress with the workspace's policy, like every
+  other workspace connection. Domain lookups (Stage 12) serve every workspace and use the restricted policy.
 - Not planned: quiet hours, digests, flapping detection.

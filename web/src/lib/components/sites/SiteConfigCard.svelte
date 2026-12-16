@@ -44,6 +44,7 @@
 			{@render fact(t('sites.config.redirects'), onOff(site.follow_redirects))}
 			{@render fact(t('sites.config.tls'), onOff(!site.tls_skip_verify))}
 			{@render fact(t('sites.config.ssl'), onOff(site.check_ssl))}
+			{@render fact(t('sites.config.domain'), onOff(site.check_ssl && site.check_domain))}
 			{@render fact(t('sites.form.tags'), site.tags.join(', ') || t('sites.config.none'))}
 			{@render fact(
 				t('sites.form.headers'),

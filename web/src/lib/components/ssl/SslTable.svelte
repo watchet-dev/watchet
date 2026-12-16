@@ -30,6 +30,7 @@
 						<Table.Head class="w-32 text-right">{t('ssl.col.valid_to')}</Table.Head>
 						<Table.Head class="w-28 text-right">{t('ssl.col.days_left')}</Table.Head>
 						<Table.Head class="w-28 text-center">{t('ssl.col.chain_host')}</Table.Head>
+						<Table.Head class="w-32">{t('ssl.col.domain')}</Table.Head>
 						<Table.Head class="w-32 text-right">{t('ssl.col.checked')}</Table.Head>
 						<Table.Head class="w-48">{t('ssl.col.error')}</Table.Head>
 						{#if canWrite}<Table.Head class="w-24">

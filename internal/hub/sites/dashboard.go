@@ -72,7 +72,7 @@ func (s *Service) SSLSummary(ctx context.Context, ws string) (any, error) {
 		out[state] = 0
 	}
 	for _, target := range targets {
-		out[certificateView(target, nil, now, cfg.SSLWarnD).State]++
+		out[certificateView(target, nil, now, cfg.SSLWarnD, cfg.DomainWarnD).State]++
 	}
 	return out, nil
 }
