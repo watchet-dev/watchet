@@ -18,6 +18,8 @@
   grace, uptime, a ping log, pause and mute. A new `heartbeats.manage` permission, granted to everyone who manages
   sites, controls them; the workspace quota `heartbeats` defaults to 20. See the
   [heartbeats guide](docs/heartbeats.md).
+- Show the times in a site's incident table in the account's time zone, as their tooltips do, instead of the
+  browser's.
 - A short Docker hiccup no longer shows every container of a server as down: the agent waits 4 s for the container
   list instead of 2 s, and the hub counts running containers as down only once Docker has been unavailable for the
   `container_down` delay.
