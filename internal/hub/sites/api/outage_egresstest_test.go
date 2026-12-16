@@ -67,10 +67,18 @@ func TestS2_A1_S2_3_OutageAndRecovery(t *testing.T) {
 	f.advance(t, 40, func() bool { return f.status(t, site.ID) == "up" })
 	fail.Store(true)
 	stopped := f.h.Clock().Now()
-	f.advance(t, 60, func() bool { return len(f.h.Telegram().Messages()) == 1 })
-	// S2-3: interval + 2 × timeout + 20 s from the moment the target stopped answering.
-	if took := f.h.Clock().Now().Sub(stopped); took > 30*time.Second+2*time.Second+20*time.Second {
-		t.Fatalf("opened message after %s", took)
+	// S2-3: interval + 2 × timeout + 20 s from the moment the target stopped answering. The bound is on fake
+	// time, so here a fake second takes 100 ms instead of advance's 10 ms: the probes, the incident and the
+	// send take real time (much more under -race), which a faster clock turns into fake seconds.
+	bound := 30*time.Second + 2*time.Second + 20*time.Second
+	for len(f.h.Telegram().Messages()) == 0 && f.h.Clock().Now().Sub(stopped) <= bound {
+		f.h.Clock().Advance(time.Second)
+		if err := clock.Real().Sleep(t.Context(), 100*time.Millisecond); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if took := f.h.Clock().Now().Sub(stopped); len(f.h.Telegram().Messages()) != 1 || took > bound {
+		t.Fatalf("%d opened messages %s after the target stopped answering", len(f.h.Telegram().Messages()), took)
 	}
 	if f.status(t, site.ID) != "down" || f.lastError(t, site.ID) != "status 503" || f.incidents(t, site.ID, "open") != 1 {
 		t.Fatalf("outage: status %s, error %q", f.status(t, site.ID), f.lastError(t, site.ID))
