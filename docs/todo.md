@@ -10,6 +10,8 @@ Work the existing features still need: bugs, gaps, tests, performance and cleanu
 - [ ] **Some hub error texts are not translated**: known Telegram and delivery errors are translated in the SPA
       (S9-UI-4), but a Telegram description the hub does not know (a 400 other than "chat not found") and the
       hub's validation messages without a catalog code still show in English.
+- [ ] **A channel row keeps its old status after Send test**: the list is not reloaded, so a failed test still
+      shows "Delivered" (or "Not used") until the page is reloaded; refresh the row after a test.
 - [ ] **Audit log shows raw codes**: the Action column shows `channel.create`, `workspace.limits`; Details shows
       the raw field JSON (workspace and hub audit).
 - [ ] **`/admin` opens the 404 page**: only its subpages exist; redirect it to `/admin/workspaces`.
