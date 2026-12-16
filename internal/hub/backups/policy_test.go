@@ -113,7 +113,9 @@ func newPolicyFixture(t *testing.T) (storageFixture, *policyModule) {
 
 func waitPolicy(t *testing.T, condition func() bool) {
 	t.Helper()
-	end := time.Now().Add(2 * time.Second)
+	// A guard against hangs, not a speed limit: under -race on CI a scheduled housekeeping run that holds the job
+	// outlasts 2 s.
+	end := time.Now().Add(30 * time.Second)
 	for !condition() {
 		if time.Now().After(end) {
 			t.Fatal("policy state did not change")
