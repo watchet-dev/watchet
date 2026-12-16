@@ -40,10 +40,15 @@ type evaluation struct {
 	lastTS     int64
 	thresholds map[thresholdKey]thresholdStreak
 	containers map[string]containerStreak
+	// dockerLostMS is the first of the current run of Docker-unavailable observations, 0 outside one.
+	dockerLostMS int64
 }
 
 func (e evaluation) clone() evaluation {
-	return evaluation{lastTS: e.lastTS, thresholds: maps.Clone(e.thresholds), containers: maps.Clone(e.containers)}
+	return evaluation{
+		lastTS: e.lastTS, thresholds: maps.Clone(e.thresholds), containers: maps.Clone(e.containers),
+		dockerLostMS: e.dockerLostMS,
+	}
 }
 
 func (s *Service) seedEvaluation(ctx context.Context, tx *db.Tx, scope serverScope) (evaluation, error) {

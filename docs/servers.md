@@ -83,8 +83,9 @@ Percentage rules recover after two observations at least five percentage points 
 Load recovers after two observations at or below its threshold.
 
 `container_down` tracks containers seen running. The default delay is two minutes. Removed containers are
-forgotten unless removal alerts are enabled. If Docker becomes unavailable, tracked containers are eligible for
-the same down timer. Two running observations resolve an open incident.
+forgotten unless removal alerts are enabled. If Docker stops answering (the agent waits 4 seconds for the
+container list), tracked containers keep their last state until Docker has been unavailable for the same delay;
+then they count as down from the first missed answer. Two running observations resolve an open incident.
 
 The hub's metrics endpoint reports stored, duplicate, and skipped samples, busy replies by queue, minute
 rollup lag, servers by status, and the hourly metrics task's last duration and result. The

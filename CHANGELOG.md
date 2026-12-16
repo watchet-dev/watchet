@@ -3,6 +3,9 @@
 ## Unreleased
 - The agent installer prints one line once the agent runs, instead of the systemd status; a service that does
   not start shows the status and fails the install.
+- A short Docker hiccup no longer shows every container of a server as down: the agent waits 4 s for the container
+  list instead of 2 s, and the hub counts running containers as down only once Docker has been unavailable for the
+  `container_down` delay.
 
 ## v0.1.0
 - Publish releases from version tags: the agents, their install script and `SHA256SUMS` as a GitHub release, the
