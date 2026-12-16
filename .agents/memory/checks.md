@@ -2,7 +2,8 @@
 
 All checks run on the host through the `Makefile`; there is no check image. On a Raspberry Pi pass `RACE=0`:
 the race detector cannot run there (39-bit address space). Race runs belong to amd64 CI, which runs on pull
-requests and pushes to `main`, only in `watchet-dev/watchet` (S0-CI-1).
+requests and pushes to `main`, only in `watchet-dev/watchet` (S0-CI-1). A change only to `.agents/`, `README.md`,
+`CONTRIBUTING.md`, `docs/todo.md` or `docs/roadmap.md` starts no CI run (owner, 2026-12-16).
 
 ## End of a task
 
