@@ -89,7 +89,7 @@
 		{/if}
 	</Table.Cell>
 	<Table.Cell class="max-w-0">
-		<DomainLeft target={x} />
+		<div class="truncate"><DomainLeft target={x} /></div>
 		{#if x.domain && x.domain_state !== 'off'}<div
 				class="truncate font-mono text-[0.6875rem] leading-4 text-text-muted"
 			>

@@ -101,19 +101,18 @@ func (c *Client) zone(ctx context.Context, tld string) (zone, Result) {
 	if base, found := bootstrap[tld]; found {
 		z = zone{rdap: base, public: true, at: now}
 	} else {
-		var body []byte
 		failure = c.ask(ctx, ianaWHOIS, ianaGap, func() (Result, time.Duration) {
-			var code string
-			body, code = c.whois(ctx, ianaWHOIS, tld)
+			body, code := c.whois(ctx, ianaWHOIS, tld)
 			if code != "" {
 				return failed("whois", code), 0
 			}
-			return Result{}, 0
+			var answer Result
+			z, answer = parseReferral(body)
+			return answer, 0
 		})
 		if failure.State != "" {
 			return zone{}, failure
 		}
-		z = parseReferral(body)
 		z.at = now
 	}
 	c.mu.Lock()
@@ -130,11 +129,15 @@ func (c *Client) loadBootstrap(ctx context.Context) (map[string]string, Result) 
 	if current != nil && now.Sub(at) < zoneTTL {
 		return current, Result{}
 	}
-	if now.Before(retry) {
-		if current != nil {
+	if now.Before(retry) || !c.fits(ctx, 0) {
+		switch {
+		case current != nil:
 			return current, Result{}
+		case now.Before(retry):
+			return nil, failed("rdap", ErrUnreachable)
+		default:
+			return nil, Result{State: Deferred}
 		}
-		return nil, failed("rdap", ErrUnreachable)
 	}
 	fresh, err := c.fetchBootstrap(ctx)
 	c.mu.Lock()
@@ -152,9 +155,16 @@ func (c *Client) loadBootstrap(ctx context.Context) (map[string]string, Result) 
 	return fresh, Result{}
 }
 
-// ask runs one request to a server: deferred while the server backs off, otherwise after its gap since the
-// previous request. A rate-limited answer or a timeout (a throttling WHOIS server may just stop answering) starts
-// or doubles the back-off; any other answer ends it (S12-LKP-5).
+// fits reports whether a request that starts after wait can end before ctx's deadline.
+func (c *Client) fits(ctx context.Context, wait time.Duration) bool {
+	deadline, ok := ctx.Deadline()
+	return !ok || !c.clock.Now().Add(wait+c.timeout).After(deadline)
+}
+
+// ask runs one request to a server: deferred while the server backs off or when the request could not end before
+// ctx's deadline, otherwise after its gap since the previous request. A rate-limited answer or a timeout (a
+// throttling WHOIS server may just stop answering) starts or doubles the back-off; any other answer ends it
+// (S12-LKP-5).
 func (c *Client) ask(ctx context.Context, key string, gap time.Duration, request func() (Result, time.Duration)) Result {
 	c.mu.Lock()
 	s := c.servers[key]
@@ -167,12 +177,16 @@ func (c *Client) ask(ctx context.Context, key string, gap time.Duration, request
 		c.mu.Unlock()
 		return Result{State: Deferred}
 	}
-	wait := s.last.Add(gap).Sub(now)
-	s.last = now.Add(max(wait, 0))
+	wait := max(s.last.Add(gap).Sub(now), 0)
+	if !c.fits(ctx, wait) {
+		c.mu.Unlock()
+		return Result{State: Deferred}
+	}
+	s.last = now.Add(wait)
 	c.mu.Unlock()
 	if wait > 0 {
 		if err := c.clock.Sleep(ctx, wait); err != nil {
-			return failed("", ErrTimeout)
+			return Result{State: Deferred}
 		}
 	}
 	result, after := request()

@@ -349,3 +349,28 @@ func TestS12_PRN_1_PruneUnusedLookups(t *testing.T) {
 		t.Fatalf("after pruning: %v, %v", names, err)
 	}
 }
+
+func TestS12_LKP_6_S12_API_1_FailedRefreshKeepsTheDate(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC).UnixMilli()
+	in10, in90, ago := now+10*24*time.Hour.Milliseconds(), now+90*24*time.Hour.Milliseconds(), now-24*time.Hour.Milliseconds()
+	for _, tc := range []struct {
+		err     string
+		expires *int64
+		want    string
+	}{
+		{"", &in90, "ok"},
+		{"unreachable", &in90, "ok"},
+		{"rate_limited", &in10, "expiring"},
+		{"timeout", &ago, "expired"},
+		{"rate_limited", nil, "error"},
+		{"not_found", nil, "error"},
+		{"no_date", nil, "unknown"},
+		{"not_public", nil, "skipped"},
+	} {
+		target := SSLTarget{Enabled: true, DomainOn: true, DomainError: tc.err, DomainExpiresMS: tc.expires, DomainCheckedMS: &now}
+		if got, _ := domainView(target, now, 30); got != tc.want {
+			t.Errorf("error %q, date %v: %s, want %s", tc.err, tc.expires != nil, got, tc.want)
+		}
+	}
+}

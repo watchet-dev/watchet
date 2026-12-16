@@ -35,8 +35,8 @@ const ERRORS = new Set([
 ]);
 
 /**
- * The i18n key of the sentence under a state without a date: the error code for unknown, skipped and
- * error, the state itself for off and pending; '' when the date says it all.
+ * The i18n key of the sentence that explains a state: the error code for unknown, skipped and error, the
+ * state itself for off and pending. A known date needs none, unless its last refresh failed (S12-LKP-6).
  */
 export function domainReasonKey(x: SSLTarget): string {
 	switch (x.domain_state) {
@@ -46,10 +46,11 @@ export function domainReasonKey(x: SSLTarget): string {
 		case 'unknown':
 		case 'skipped':
 		case 'error':
-			return ERRORS.has(x.domain_error)
-				? `ssl.domain.reason.${x.domain_error}`
-				: 'ssl.domain.reason.failed';
+			return errorKey(x.domain_error);
 		default:
-			return '';
+			return x.domain_error ? errorKey(x.domain_error) : '';
 	}
 }
+
+const errorKey = (code: string) =>
+	ERRORS.has(code) ? `ssl.domain.reason.${code}` : 'ssl.domain.reason.failed';

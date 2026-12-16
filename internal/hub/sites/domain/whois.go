@@ -117,17 +117,29 @@ func parseWHOIS(body []byte, name string) Result {
 	return failed("whois", ErrBadResponse)
 }
 
-// parseReferral reads the IANA answer for a TLD: whether IANA lists it and the WHOIS server it names.
-func parseReferral(body []byte) zone {
+// ianaNotListed is how whois.iana.org answers for a TLD it does not list.
+const ianaNotListed = "returned 0 objects"
+
+// parseReferral reads the IANA answer for a TLD: whether IANA lists it and the WHOIS server it names. Only
+// IANA's own "0 objects" answer means the TLD is not listed; an empty answer is a rate limit and anything else
+// unreadable, so a broken answer never marks a zone as not public (S12-LKP-6).
+func parseReferral(body []byte) (zone, Result) {
 	answer := readWHOIS(body)
-	if _, listed := answer.fields["domain"]; !listed {
-		return zone{}
+	if _, listed := answer.fields["domain"]; listed {
+		z := zone{public: true}
+		if host := strings.ToLower(strings.TrimSuffix(answer.fields["whois"], ".")); validHost(host) {
+			z.whois = host
+		}
+		return z, Result{}
 	}
-	z := zone{public: true}
-	if host := strings.ToLower(strings.TrimSuffix(answer.fields["whois"], ".")); validHost(host) {
-		z.whois = host
+	switch {
+	case strings.Contains(answer.all, ianaNotListed):
+		return zone{}, Result{}
+	case strings.TrimSpace(string(body)) == "":
+		return zone{}, failed("whois", ErrRateLimited)
+	default:
+		return zone{}, failed("whois", ErrBadResponse)
 	}
-	return z
 }
 
 // whois sends one query over port 43 through the public egress dialer and reads up to whoisLimit bytes.

@@ -57,6 +57,8 @@ describe('domain expiry', () => {
 		['ok', '', ''],
 		['expiring', '', ''],
 		['expired', '', ''],
+		['ok', 'rate_limited', 'ssl.domain.reason.rate_limited'],
+		['expiring', 'something_new', 'ssl.domain.reason.failed'],
 		['off', '', 'ssl.domain.reason.off'],
 		['pending', '', 'ssl.domain.reason.pending'],
 		['unknown', 'no_date', 'ssl.domain.reason.no_date'],

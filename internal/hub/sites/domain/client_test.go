@@ -216,15 +216,22 @@ func TestS12_SEC_2_AnswerLimits(t *testing.T) {
 func TestS12_LKP_3_WHOISLookupThroughIANA(t *testing.T) {
 	t.Parallel()
 	c, fake, network := testClient(t)
+	var mdAsked atomic.Int32
 	network.whois["whois.iana.org"] = func(q string) []byte {
 		switch q {
 		case "ru":
 			return fixture(t, "iana/ru.txt")
 		case "gr":
 			return fixture(t, "iana/gr.txt")
+		case "md":
+			if mdAsked.Add(1) == 1 {
+				return []byte("<html>busy</html>\n")
+			}
+			return []byte("domain: MD\nwhois: whois.nic.md\n")
 		}
 		return fixture(t, "iana/lan.txt")
 	}
+	network.whois["whois.nic.md"] = func(string) []byte { return fixture(t, "whois/nic.md.txt") }
 	network.whois["whois.tcinet.ru"] = func(q string) []byte {
 		if q == "tcinet.ru" {
 			return fixture(t, "whois/tcinet.ru.txt")
@@ -245,6 +252,13 @@ func TestS12_LKP_3_WHOISLookupThroughIANA(t *testing.T) {
 	}
 	if r := lookup(t, c, fake, "example.zz"); r.State != NotPublic {
 		t.Fatalf("example.zz = %+v", r)
+	}
+	// An unreadable IANA answer is a failure, not a TLD IANA does not list, and is not cached (S12-LKP-6).
+	if r := lookup(t, c, fake, "nic.md"); r.State != Failed || r.Error != ErrBadResponse {
+		t.Fatalf("nic.md with a broken IANA answer = %+v", r)
+	}
+	if r := lookup(t, c, fake, "nic.md"); r.State != Registered || r.Source != "whois" {
+		t.Fatalf("nic.md asked again = %+v", r)
 	}
 }
 
@@ -299,6 +313,47 @@ func TestS12_LKP_5_SilentServerBacksOff(t *testing.T) {
 	}
 	if r := lookup(t, c, fake, "tcinet.ru"); r.State != Deferred {
 		t.Fatalf("a silent server was asked again at once: %+v", r)
+	}
+}
+
+// deadlineCtx has a deadline on the fake clock without a timer, so lookup's clock steps do not cancel it.
+type deadlineCtx struct {
+	context.Context
+	at time.Time
+}
+
+func (d deadlineCtx) Deadline() (time.Time, bool) { return d.at, true }
+
+func TestS12_LKP_5_RequestsEndBeforeTheJobDeadline(t *testing.T) {
+	t.Parallel()
+	// The fake clock starts at the real time: a request's own timeout is measured in real time and stays within
+	// the deadline only when both clocks agree.
+	fake := clock.NewFake(time.Now())
+	network := newFakeNet(t)
+	c := NewClient(fake, network)
+	network.whois["whois.iana.org"] = func(string) []byte { return fixture(t, "iana/ru.txt") }
+	network.whois["whois.tcinet.ru"] = func(string) []byte { return fixture(t, "whois/tcinet.ru.txt") }
+	ctx := deadlineCtx{t.Context(), fake.Now().Add(20 * time.Second)}
+	if r := c.Lookup(ctx, "tcinet.ru"); r.State != Registered {
+		t.Fatalf("first lookup = %+v", r)
+	}
+	// The next request to the server waits 14 s and may take 15 s more: past the deadline, so it is deferred
+	// without waiting and without taking the server's slot.
+	fake.Advance(time.Second)
+	if r := c.Lookup(ctx, "tcinet.ru"); r.State != Deferred || fake.Waiters() != 0 {
+		t.Fatalf("a request past the deadline = %+v, %d waiters", r, fake.Waiters())
+	}
+	fake.Advance(14 * time.Second)
+	if r := lookup(t, c, fake, "tcinet.ru"); r.State != Registered {
+		t.Fatalf("a deferred name asked in the next run = %+v", r)
+	}
+	if n := network.count("whois.tcinet.ru tcinet.ru"); n != 2 {
+		t.Fatalf("the registry was asked %d times", n)
+	}
+	// Without time for the bootstrap, a lookup that needs it is deferred too.
+	fresh := NewClient(fake, network)
+	if r := fresh.Lookup(deadlineCtx{t.Context(), fake.Now().Add(10 * time.Second)}, "example.com"); r.State != Deferred {
+		t.Fatalf("a bootstrap past the deadline = %+v", r)
 	}
 }
 

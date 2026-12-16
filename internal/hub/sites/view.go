@@ -98,7 +98,8 @@ func domainView(target SSLTarget, now int64, warn int) (string, *int64) {
 		return "skipped", days
 	case target.DomainError == domainNoDate || target.DomainError == domainNoService:
 		return "unknown", days
-	case target.DomainError != "" || days == nil:
+	case days == nil:
+		// A failed refresh of a known date keeps the date's state; domain_error still names the failure (S12-LKP-6).
 		return "error", days
 	case *target.DomainExpiresMS <= now:
 		return "expired", days

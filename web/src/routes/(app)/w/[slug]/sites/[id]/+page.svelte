@@ -137,7 +137,11 @@
 				<span title={formatStamp(site.last_check_ms)}>
 					{t('sites.meta.checked', { ago: ago(site.last_check_ms) })}
 				</span>
-				{#if site.ssl_target_id}<SslChip {slug} targetId={site.ssl_target_id} />{/if}
+				{#if site.ssl_target_id}<SslChip
+						{slug}
+						targetId={site.ssl_target_id}
+						rev={site.updated}
+					/>{/if}
 				{#if isMuted(site.muted_until_ms)}
 					<span title={formatStamp(site.muted_until_ms)}>{t('common.mute.muted')}</span>
 				{/if}

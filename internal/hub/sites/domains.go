@@ -7,6 +7,7 @@ import (
 	"hash/fnv"
 	"time"
 
+	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/alerting"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
@@ -19,10 +20,10 @@ const (
 	domainExpiry     = "domain_expiry"
 	domainEvery      = time.Minute
 	domainJobTimeout = 55 * time.Second
-	// domainBudget leaves the job time to store its last answer before its timeout.
-	domainBudget  = 40 * time.Second
-	domainRecheck = 7 * 24 * time.Hour
-	lookupKeep    = 30 * 24 * time.Hour
+	// domainStoreTime is what the job keeps after its last lookup to store the answer before its timeout.
+	domainStoreTime = 5 * time.Second
+	domainRecheck   = 7 * 24 * time.Hour
+	lookupKeep      = 30 * 24 * time.Hour
 )
 
 // Error codes of a target's domain evaluation besides the lookup failures of package domain (S12-API-1).
@@ -78,9 +79,11 @@ type lookupRow struct {
 }
 
 // checkDomains evaluates the targets against the shared answers, then asks the registries for the names that are
-// due, one at a time, until nothing is due or the budget is spent.
+// due, one at a time, until nothing is due or the time is spent. A lookup gets a deadline that leaves time to store
+// its answer, and defers a request that could not end before it (S12-LKP-5).
 func (s *Service) checkDomains(ctx context.Context) error {
-	deadline := s.clock.Now().Add(domainBudget)
+	lookupCtx, cancel := clock.WithTimeout(ctx, s.clock, domainJobTimeout-domainStoreTime)
+	defer cancel()
 	deferred := make(map[string]bool)
 	for {
 		changes, due, err := s.planDomains(ctx, deferred)
@@ -92,11 +95,11 @@ func (s *Service) checkDomains(ctx context.Context) error {
 		}
 		asked := false
 		for _, name := range due {
-			if !s.clock.Now().Before(deadline) {
-				return nil
+			if lookupCtx.Err() != nil {
+				return ctx.Err()
 			}
-			result := s.domains.Lookup(ctx, name)
-			if ctx.Err() != nil {
+			result := s.domains.Lookup(lookupCtx, name)
+			if lookupCtx.Err() != nil {
 				return ctx.Err()
 			}
 			if result.State == domain.Deferred {

@@ -136,12 +136,17 @@ func TestS12_LKP_3_ParseReferral(t *testing.T) {
 		"iana/gr.txt":  {public: true},
 		"iana/lan.txt": {},
 	} {
-		if got := parseReferral(fixture(t, file)); got.whois != want.whois || got.public != want.public {
-			t.Errorf("%s: %+v, want %+v", file, got, want)
+		if got, failure := parseReferral(fixture(t, file)); got.whois != want.whois || got.public != want.public || failure.State != "" {
+			t.Errorf("%s: %+v %+v, want %+v", file, got, failure, want)
 		}
 	}
-	if got := parseReferral([]byte("domain: XX\nwhois: evil host; rm\n")); got.whois != "" || !got.public {
+	if got, _ := parseReferral([]byte("domain: XX\nwhois: evil host; rm\n")); got.whois != "" || !got.public {
 		t.Errorf("an invalid WHOIS host was accepted: %+v", got)
+	}
+	for body, code := range map[string]string{"": ErrRateLimited, " \r\n": ErrRateLimited, "% IANA WHOIS server\n<html>": ErrBadResponse} {
+		if got, failure := parseReferral([]byte(body)); got.public || failure.State != Failed || failure.Error != code {
+			t.Errorf("%q: %+v %+v, want a %s failure", body, got, failure, code)
+		}
 	}
 }
 

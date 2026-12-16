@@ -46,10 +46,13 @@ alert has source `ssl`, one incident per target (owner, 2026-12-16). A site with
   name's hash: the first slot at least 12 hours ahead, so every 24 hours once settled); a name that is not
   registered, has no service or is not public after 7 days; after a failure in 1, 2, 4 … hours, at most 24.
 - **S12-LKP-5** One request at a time for the whole hub, at least 1 second apart per RDAP server and 15 seconds
-  per WHOIS server. A 429 (with its `Retry-After`), a WHOIS rate-limit answer or an empty WHOIS answer backs that
-  server off for 15 minutes, doubling up to 6 hours, until it answers again.
+  per WHOIS server. A 429 (with its `Retry-After`), a WHOIS rate-limit answer, an empty WHOIS answer or a timeout
+  backs that server off for 15 minutes, doubling up to 6 hours, until it answers again. A request that could not
+  end within the job's time waits for its next run.
 - **S12-LKP-6** A failed lookup (unreachable, timed out, rate limited, an answer that cannot be read) keeps the
-  last known answer of the name and records the error; a name never answered leaves its targets in error.
+  last known answer of the name and records the error: a target with a known date keeps the state of that date, a
+  name never answered leaves its targets in error. An IANA answer that cannot be read is such a failure, never a
+  TLD that IANA does not list.
 
 ## Security
 

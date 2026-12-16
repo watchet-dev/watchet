@@ -12,12 +12,11 @@
 	let { target: x }: Props = $props();
 	const tone = $derived(domainTone(x, auth.me?.thresholds.domain_crit_d ?? 7));
 	const reason = $derived(domainReasonKey(x));
+	// The domain and its date, then the reason: a known date can carry a failed refresh.
 	const title = $derived(
-		reason
-			? t(reason)
-			: x.domain_expires_ms
-				? `${x.domain} · ${formatDate(x.domain_expires_ms)}`
-				: x.domain
+		[x.domain, x.domain_expires_ms && formatDate(x.domain_expires_ms), reason && t(reason)]
+			.filter(Boolean)
+			.join(' · ')
 	);
 </script>
 
