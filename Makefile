@@ -284,7 +284,7 @@ fuzz:
 	done
 
 # Two hubs in Docker (compose.yaml; CONTRIBUTING.md, "Two local hubs"):
-#   prod: the last commit of main on GitHub, whatever this folder holds; port 9090, data in data/;
+#   prod: the newest release image from ghcr.io, whatever this folder holds; port 9090, data in data/;
 #   dev:  this folder as it is, uncommitted changes included; port 9091, data in data-dev/.
 # `-f` keeps a host's `docker compose` wrapper that rewrites published ports out of the way: the hub publishes
 # its own port and checks Host and Origin against its public URL.
@@ -314,7 +314,7 @@ HUB_URL = $$($(COMPOSE) config | sed -n 's/^ *WATCHET_PUBLIC_URL: //p')
 
 help:
 	@printf '%s\n' \
-		'make prod        update the prod hub to the last commit of main on GitHub and start it' \
+		'make prod        update the prod hub to the newest release image and start it' \
 		'make dev         rebuild the dev hub from this folder as it is and start it' \
 		'' \
 		'Then, with prod- or dev- in front:' \
@@ -379,16 +379,19 @@ dev-cli:
 dev-cli-offline:
 	$(DEV_RUN)
 
-# The image is built from `git archive` of origin/main, so the folder's branch and uncommitted changes never
-# reach prod.
+# prod runs the release's hub image from ghcr.io, as installs do: the newest `v*` tag, or PROD_VERSION=x.y.z. It is
+# tagged watchet:prod, the image every prod-* target names, so the folder's branch and changes never reach prod.
+RELEASE_IMAGE = ghcr.io/watchet-dev/watchet-hub
+PROD_VERSION ?=
 hub-prod-up:
-	git fetch --tags origin main
+	git fetch --tags origin
 	mkdir -p -m 0700 '$(HUB_DATA)'
-	git archive origin/main | docker build -t watchet:prod -f deploy/Dockerfile \
-		--build-arg VERSION="$$(git describe --tags --match 'v[0-9]*' origin/main 2>/dev/null | sed 's/^v//' | grep . || echo main)" --build-arg COMMIT="$$(git rev-parse --short origin/main)" \
-		--build-arg DATE="$$(git log -1 --format=%cI origin/main)" -
-	$(COMPOSE) up -d --no-build --wait
-	@echo "prod hub (main at $$(git rev-parse --short origin/main)) is up: $(HUB_URL)"
+	@version='$(PROD_VERSION)'; \
+	[ -n "$$version" ] || version=$$(git tag --list 'v[0-9]*' --sort=-v:refname | head -1 | sed 's/^v//'); \
+	[ -n "$$version" ] || { echo 'no release tag'; exit 1; }; \
+	docker pull '$(RELEASE_IMAGE)':"$$version" && docker tag '$(RELEASE_IMAGE)':"$$version" watchet:prod && \
+	$(COMPOSE) up -d --no-build --wait && \
+	echo "prod hub ($$version, release image) is up: $(HUB_URL)"
 
 hub-dev-up:
 	mkdir -p -m 0700 '$(HUB_DATA)'

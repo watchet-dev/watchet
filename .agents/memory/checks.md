@@ -44,8 +44,8 @@ Pi measurements and `[manual]` checks are listed per stage in `docs/evidence/` (
 
 ## Local hubs
 
-- prod: `make prod` fetches `origin/main` and builds the image on this machine from `git archive origin/main` (no CI
-  build); port 9090, data in `data/`.
+- prod: `make prod` pulls the newest release's hub image from ghcr.io and tags it `watchet:prod` (owner, 2026-12-17:
+  prod runs releases, not unreleased `main`); port 9090, data in `data/`.
 - dev: `make dev` builds the folder as it is; port 9091, data in `data-dev/`.
 - The agent may run `make dev-ps`, `make dev-logs`, `make dev-restart`, and rebuild the dev hub with `make dev`
   whenever a check needs the current code, without asking (owner, 2026-12-10). `make prod`, `*-down` and anything

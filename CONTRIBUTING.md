@@ -54,8 +54,9 @@ their install script and `SHA256SUMS` in `dist/release/`.
 
 A checkout runs two hubs side by side from the repository's `compose.yaml`, each with its own port and data:
 
-- **prod**: the last commit of `main` on GitHub, whatever branch or uncommitted changes the folder holds.
-  `make prod` fetches `main`, builds it and starts or updates the hub. Port 9090, data in `data/`.
+- **prod**: the hub image of the newest release from `ghcr.io/watchet-dev/watchet-hub`, whatever branch or
+  uncommitted changes the folder holds. `make prod` pulls it and starts or updates the hub;
+  `make prod PROD_VERSION=0.2.0` picks another release. Port 9090, data in `data/`.
 - **dev**: the folder as it is, uncommitted changes included. `make dev` rebuilds and restarts it. Port 9091,
   data in `data-dev/`, its own admin.
 
@@ -65,9 +66,9 @@ prod one with port 9091). Without `.env` prod accepts only `http://localhost:909
 (or `make dev-admin`) for the first admin. `make help` lists the other targets of both hubs: logs, restart,
 backups and CLI commands.
 
-A hub built from the checkout reports the nearest `v*` tag, such as `0.2.0`, or `0.2.0-5-gabc1234` five commits
-after it, and installs the agent of that release. Without any tag the version is `dev` (`main` for prod), and
-the hub cannot install or update agents.
+The dev hub reports the nearest `v*` tag, such as `0.2.0`, or `0.2.0-5-gabc1234` five commits after it, and
+installs the agent of that release. Without any tag the version is `dev`, and the hub cannot install or update
+agents. The prod hub reports its release.
 
 ## Making a change
 
