@@ -11,6 +11,9 @@ import (
 // ErrPingUnavailable means the hub cannot open an unprivileged ICMP socket (S11-EGR-4).
 var ErrPingUnavailable = errors.New("egress: ping not available")
 
+// ErrPingIPv6Unavailable means the hub opens IPv4 ICMP sockets but not IPv6 ones, such as with IPv6 turned off.
+var ErrPingIPv6Unavailable = errors.New("egress: IPv6 ping not available")
+
 // LookupHost resolves a name once without a policy check, for the save-time check of S11-VAL-4. Test hosts of
 // S2-EGR-4 answer first. The caller checks every address with Allows.
 func (s *Service) LookupHost(ctx context.Context, host string) ([]netip.Addr, error) {

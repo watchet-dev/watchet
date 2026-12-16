@@ -43,6 +43,7 @@ func (f *fakeNet) DialPing(_ context.Context, _ string, addr netip.Addr) (*net.U
 var rawClasses = []string{
 	"timeout", "connect: refused", "connect: reset", "connect: unreachable", "connect: failed", "dns: no such host",
 	"dns: lookup failed", "egress: address not allowed", "ping: no reply", "ping: failed", PingUnavailable,
+	PingIPv6Unavailable,
 }
 
 func dialLoopback(ctx context.Context, addr netip.AddrPort) (net.Conn, error) {
@@ -332,5 +333,23 @@ func TestS11_PNG_1_NextAddressWhenUnreachable(t *testing.T) {
 	network.ping = func(netip.Addr) (*net.UDPConn, error) { return nil, egress.ErrPingUnavailable }
 	if res := NewPing(clock.Real(), network).Check(t.Context(), Target{Host: "router.example.test", Timeout: time.Second}); res.OK || res.Error != PingUnavailable {
 		t.Fatalf("without ping sockets = %+v", res)
+	}
+}
+
+func TestS11_PNG_3_IPv6UnavailableKeepsToIt(t *testing.T) {
+	t.Parallel()
+	v6 := netip.MustParseAddr("2606:4700::1111")
+	network := &fakeNet{addrs: []netip.Addr{v6, netip.MustParseAddr("1.1.1.1")}}
+	var tried []netip.Addr
+	network.ping = func(addr netip.Addr) (*net.UDPConn, error) {
+		tried = append(tried, addr)
+		return nil, egress.ErrPingIPv6Unavailable
+	}
+	res := NewPing(clock.Real(), network).Check(t.Context(), Target{Host: "router.example.test", Timeout: time.Second})
+	if res.OK || res.Error != PingIPv6Unavailable || len(tried) != 1 || tried[0] != v6 {
+		t.Fatalf("result %+v after %v", res, tried)
+	}
+	if !Unavailable(PingUnavailable) || !Unavailable(PingIPv6Unavailable) || Unavailable("ping: no reply") {
+		t.Fatal("Unavailable classes")
 	}
 }

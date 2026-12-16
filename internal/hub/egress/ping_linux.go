@@ -29,7 +29,7 @@ func (s *Service) DialPing(ctx context.Context, id string, addr netip.Addr) (*ne
 	}
 	fd, err := syscall.Socket(family, syscall.SOCK_DGRAM|syscall.SOCK_CLOEXEC, proto)
 	if err != nil {
-		return nil, pingSocketError(err)
+		return nil, pingSocketError(err, addr.Is6(), PingAvailable)
 	}
 	file := os.NewFile(uintptr(fd), "ping")
 	defer func() { _ = file.Close() }()
@@ -67,12 +67,16 @@ func PingAvailable() bool {
 
 // pingSocketError maps the errors of a socket the kernel does not let this process open to ErrPingUnavailable:
 // a group outside net.ipv4.ping_group_range (EACCES), a seccomp or LSM refusal (EPERM), or a kernel without
-// ping sockets or without the address family.
-func pingSocketError(err error) error {
+// ping sockets or without the address family. An IPv6 socket refused while an IPv4 one opens is
+// ErrPingIPv6Unavailable, and the check does not move to an IPv4 address (S11-PNG-3).
+func pingSocketError(err error, v6 bool, v4 func() bool) error {
 	for _, unavailable := range []syscall.Errno{
 		syscall.EACCES, syscall.EPERM, syscall.EPROTONOSUPPORT, syscall.EAFNOSUPPORT, syscall.ESOCKTNOSUPPORT,
 	} {
 		if errors.Is(err, unavailable) {
+			if v6 && v4() {
+				return ErrPingIPv6Unavailable
+			}
 			return ErrPingUnavailable
 		}
 	}

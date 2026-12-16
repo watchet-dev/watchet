@@ -13,8 +13,15 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/egress"
 )
 
-// PingUnavailable is the error of a ping check on a hub without unprivileged ICMP sockets (S11-PNG-3).
-const PingUnavailable = "ping: not available on this hub"
+// The errors of a ping check the hub cannot run (S11-PNG-3): no unprivileged ICMP sockets, or none for IPv6.
+const (
+	PingUnavailable     = "ping: not available on this hub"
+	PingIPv6Unavailable = "ping: IPv6 not available on this hub"
+)
+
+// Unavailable reports whether a result's error says the hub, not the target, could not be pinged; such a
+// result is stored uncounted.
+func Unavailable(text string) bool { return text == PingUnavailable || text == PingIPv6Unavailable }
 
 const (
 	connectFailed = "connect: failed"
@@ -115,6 +122,8 @@ func (p *Ping) Check(ctx context.Context, r Target) Result {
 	switch {
 	case errors.Is(err, egress.ErrPingUnavailable):
 		result.Error = PingUnavailable
+	case errors.Is(err, egress.ErrPingIPv6Unavailable):
+		result.Error = PingIPv6Unavailable
 	case err != nil:
 		result.Error = rawError(ctx, err, pingFailed)
 	case len(rtts) == 0:

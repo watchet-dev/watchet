@@ -88,12 +88,15 @@ create, PATCH and the draft test add `type`, `host` and `port`.
   64 datagrams, and malformed input never panics (fuzz target `FuzzParseEchoReply`).
 - **S11-PNG-3** A ping check on a hub without ping (`ErrPingUnavailable`) stores a `not_counted` check with the
   error `ping: not available on this hub` and leaves the status, counters and incidents unchanged, as a check
-  during a hub connectivity outage does.
+  during a hub connectivity outage does. An IPv6 address on a hub that opens IPv4 ping sockets but not IPv6 ones
+  (`ErrPingIPv6Unavailable`) is handled the same way with the error `ping: IPv6 not available on this hub`, and
+  the check does not move on to an IPv4 address of the host.
 - **S11-ERR-1** TCP and ping results carry only up or down, the latency and one error class: `timeout`,
   `connect: refused`, `connect: reset`, `connect: unreachable`, `connect: failed`, `dns: no such host`,
-  `dns: lookup failed`, `egress: address not allowed`, `ping: no reply`, `ping: failed` or
-  `ping: not available on this hub`. No byte from the target and no OS error text reaches the API or an alert.
-  Alerts show each class in the channel's language, as S9-MSG-3 does for HTTP errors.
+  `dns: lookup failed`, `egress: address not allowed`, `ping: no reply`, `ping: failed`,
+  `ping: not available on this hub` or `ping: IPv6 not available on this hub`. No byte from the target and no OS
+  error text reaches the API or an alert. Alerts show each class in the channel's language, as S9-MSG-3 does for
+  HTTP errors.
 - **S11-RUN-1** TCP and ping checks share with HTTP checks the scheduler and its worker pool, the interval and
   timeout limits, the confirm retry, the failure and latency thresholds, the status machine, the `site_down` and
   `site_degraded` incidents, mute, pause, uptime and history. A change of host or port runs a check at once, as a

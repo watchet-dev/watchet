@@ -105,6 +105,7 @@ var reasons = []reasonRule{
 	exact("ping: no reply", shown, "No reply to ping", "Нет ответа на ping"),
 	exact("ping: failed", shown, "Ping failed", "Ошибка ping"),
 	exact("ping: not available on this hub", shown, "Ping is not available on this hub", "Ping недоступен на этом хабе"),
+	exact("ping: IPv6 not available on this hub", shown, "Ping over IPv6 is not available on this hub", "Ping по IPv6 недоступен на этом хабе"),
 	exact("http: request failed", shown, "Request failed", "Запрос не удался"),
 	exact("http: body read failed", shown, "Could not read the response", "Не удалось прочитать ответ"),
 	exact("redirect: too many", shown, "Too many redirects", "Слишком много перенаправлений"),

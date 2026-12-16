@@ -205,6 +205,8 @@ func TestS11_ERR_1_RawCheckReasons(t *testing.T) {
 		{"ru", "ping: failed", "Ошибка ping"},
 		{"en", "ping: not available on this hub", "Ping is not available on this hub"},
 		{"ru", "ping: not available on this hub", "Ping недоступен на этом хабе"},
+		{"en", "ping: IPv6 not available on this hub", "Ping over IPv6 is not available on this hub"},
+		{"ru", "ping: IPv6 not available on this hub", "Ping по IPv6 недоступен на этом хабе"},
 	} {
 		_, body := alerttext.New(tc.lang, "UTC").Message(alerttext.Alert{Event: "point", Kind: "test", Name: "n", Reason: tc.raw, Started: opened, At: opened})
 		if body != tc.want {

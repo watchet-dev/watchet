@@ -58,3 +58,24 @@ func TestS11_EGR_4_DialPing(t *testing.T) {
 		_ = conn.Close()
 	}
 }
+
+// TestS11_PNG_3_PingSocketErrors tells a hub without ping sockets from one without IPv6 ping sockets.
+func TestS11_PNG_3_PingSocketErrors(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		err      error
+		v6, v4ok bool
+		want     error
+	}{
+		{syscall.EACCES, false, false, ErrPingUnavailable},
+		{syscall.EACCES, true, false, ErrPingUnavailable},
+		{syscall.EAFNOSUPPORT, true, true, ErrPingIPv6Unavailable},
+		{syscall.EPROTONOSUPPORT, true, true, ErrPingIPv6Unavailable},
+		{syscall.EAFNOSUPPORT, false, true, ErrPingUnavailable},
+		{syscall.EMFILE, true, true, syscall.EMFILE},
+	} {
+		if got := pingSocketError(tc.err, tc.v6, func() bool { return tc.v4ok }); !errors.Is(got, tc.want) {
+			t.Errorf("%v v6=%v v4=%v: %v, want %v", tc.err, tc.v6, tc.v4ok, got, tc.want)
+		}
+	}
+}

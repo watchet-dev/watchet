@@ -89,7 +89,7 @@ func (s *Service) run(ctx context.Context, key schedule.Key, trigger schedule.Tr
 		return nil, err
 	}
 	// A hub without ping sockets has nothing to confirm: its result is stored uncounted (S11-PNG-3).
-	offline := !res.OK && res.Error != probe.PingUnavailable && !s.confirm.online(ctx)
+	offline := !res.OK && !probe.Unavailable(res.Error) && !s.confirm.online(ctx)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}

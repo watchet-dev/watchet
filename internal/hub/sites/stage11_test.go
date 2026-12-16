@@ -299,6 +299,7 @@ func TestS11_PNG_3_UnavailableIsUncounted(t *testing.T) {
 	for _, res := range []probe.Result{
 		{StartMS: 3600000, OK: true, LatencyMS: 3},
 		{StartMS: 3601000, LatencyMS: 1, Error: probe.PingUnavailable},
+		{StartMS: 3602000, LatencyMS: 1, Error: probe.PingIPv6Unavailable},
 	} {
 		done, err := writer.add(ctx, resultInput{workspace: "one", id: "pinger", rev: 1, http: res})
 		if err != nil {
@@ -309,18 +310,19 @@ func TestS11_PNG_3_UnavailableIsUncounted(t *testing.T) {
 	if err := writer.batch.Stop(ctx); err != nil {
 		t.Fatal(err)
 	}
-	for i, want := range []string{applied, storedUncounted} {
+	for i, want := range []string{applied, storedUncounted, storedUncounted} {
 		if got := <-wait[i]; got.err != nil || got.outcome.disposition != want {
 			t.Fatalf("result %d: %+v", i, got)
 		}
 	}
 	site, err := readSite(ctx, d.Reader(), "one", "pinger")
-	if err != nil || site.Status != up || site.ConsecutiveFails != 0 || site.LastError != probe.PingUnavailable ||
+	if err != nil || site.Status != up || site.ConsecutiveFails != 0 || site.LastError != probe.PingIPv6Unavailable ||
 		site.LastCountedMS == nil || *site.LastCountedMS != 3600000 {
 		t.Fatalf("state after an unavailable ping: %+v, %v", site.State, err)
 	}
 	checks, err := readChecks(ctx, d.Reader(), "one", "pinger", 0, 3700000)
-	if err != nil || len(checks) != 2 || checks[1].Trigger != triggerUncounted || checks[1].Error != probe.PingUnavailable {
+	if err != nil || len(checks) != 3 || checks[1].Trigger != triggerUncounted || checks[1].Error != probe.PingUnavailable ||
+		checks[2].Trigger != triggerUncounted || checks[2].Error != probe.PingIPv6Unavailable {
 		t.Fatalf("stored checks: %+v, %v", checks, err)
 	}
 }

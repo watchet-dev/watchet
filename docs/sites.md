@@ -55,7 +55,8 @@ TCP and ping checks share everything else with HTTP checks: the interval and tim
 
 A failed TCP or ping check shows only a short reason: `timeout`, `connect: refused`, `connect: reset`,
 `connect: unreachable`, `connect: failed`, `dns: no such host`, `dns: lookup failed`,
-`egress: address not allowed`, `ping: no reply` or `ping: failed`. Nothing the target sends, such as a server
+`egress: address not allowed`, `ping: no reply`, `ping: failed` or one of the two reasons in
+[Ping on the hub](#ping-on-the-hub). Nothing the target sends, such as a server
 banner, reaches the hub's pages or alerts. A host name is resolved when the check is saved and again at every
 check, and every address it resolves to must be allowed; a name that does not resolve yet can still be saved.
 
@@ -67,7 +68,9 @@ allows every group inside containers by default, so the published image needs no
 directly on a host depends on the host, and systemd-based distributions usually allow every group.
 
 When the hub cannot open a ping socket, a ping check's page says "Ping is not available on this hub", its
-checks are recorded but change nothing, and new ping checks are refused. TCP and HTTP checks work as before. To
+checks are recorded but change nothing, and new ping checks are refused. TCP and HTTP checks work as before.
+A hub that pings over IPv4 but has IPv6 turned off records a ping to an IPv6 address the same way, with the reason
+`ping: IPv6 not available on this hub`, and does not fall back to the host's IPv4 address. To
 turn ping on, the server's administrator allows the group the hub runs as, for example with
 `sysctl -w net.ipv4.ping_group_range="0 2147483647"` (kept across reboots in `/etc/sysctl.d/`), or, for a
 container runtime that does not set it, with `sysctls: net.ipv4.ping_group_range: "0 2147483647"` in the hub's
