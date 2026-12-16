@@ -475,7 +475,9 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
 ## Housekeeping (`backups`)
 
 - **S5-HK-1** `maintenance.Register(Task{Name: "backups", Prune})`, chunks of at most 5000 rows, each its own
-  `db.WriteLow`: `backup_runs` with `created_ms` older than `settings.retention_runs_d`; read tokens expired more
+  `db.WriteLow`: `backup_runs` with `created_ms` older than `settings.retention_runs_d`, except the runs an enabled
+  job still reads (the run of its latest slot until that slot's grace ends, `S5-SCH-2`, and a success finished at or
+  after the first slot the missed detector has yet to check, `S5-SCH-5`); read tokens expired more
   than 30 d ago; snapshot rows with `present` 0 and `absent_ms` older than `WATCHET_BACKUP_TRASH_DAYS`; trash day
   day directories whose day has ended at least `WATCHET_BACKUP_TRASH_DAYS` days ago (the end of UTC day `D` +
   `TRASH_DAYS` days ≤ now; files removed under the repository's policy mutex, trash counters lowered, the count
@@ -652,7 +654,9 @@ sudo watchet-agent backup password [--confirm]
   `database/database.sqlite` under the project). `DB_HOST` `127.0.0.1`, `localhost` or `::1` → the host server;
   equal to a discovered container's name or its `com.docker.compose.service` label → that container; anything
   else → listed as skipped, "remote database hosts are not supported". System databases (`postgres`, `template*`,
-  `mysql`, `sys`, `information_schema`, `performance_schema`) are skipped.
+  `mysql`, `sys`, `information_schema`, `performance_schema`) are skipped. A database name, project path or SQLite
+  path that is not valid UTF-8 or holds a control character (ESC included), and a container whose `POSTGRES_USER`
+  does, are skipped with a note, so nothing discovered can drive the operator's terminal.
 - **S5-SET-3** Confirmation: the list is printed numbered (server, database, planned source name); the answer is
   `all`, `none` or a comma list of numbers; `--yes` takes all; no terminal and no `--yes` → exit 1 "use --yes".
   Source names: the database name lower-cased, other characters → `-`, cut to 40, `-2`, `-3`… on collision with
@@ -691,8 +695,10 @@ sudo watchet-agent backup password [--confirm]
   it. The user can write no data and change no table (`S5-A9` checks `INSERT`, `UPDATE`, `DELETE`, `CREATE TABLE`
   and `DROP TABLE` fail).
 - **S5-SET-8** SQLite: the agent user is added to the database file's group (`usermod -a -G`), the file (and
-  `-wal` when present) gets `g+r`, `-shm` `g+rw`, the directory `g+rx`; a group `root` → refused. The changes are
-  printed and asked (y/N) unless `--yes`. A changed group membership makes setup restart the agent instead of
+  `-wal` when present) gets `g+r`, `-shm` `g+rw`, the directory `g+rx`; a group `root` or any other group id below
+  1000 (system groups) → refused. The group membership is added last, only after every permission change
+  succeeded. A SQLite path from a project's `.env` must resolve, symlinks followed, to a file inside that project;
+  otherwise the candidate is skipped with a note. The changes are printed and asked (y/N) unless `--yes`. A changed group membership makes setup restart the agent instead of
   reloading it.
 - **S5-SET-9** Writes, atomic (temp, fsync, rename): DB passwords to `/etc/watchet-agent/secrets/<key>.pw` (`key` =
   `host-postgres` for port 5432, `host-postgres-<port>` for other ports, `host-mysql` or `docker-<container>`),
@@ -703,8 +709,10 @@ sudo watchet-agent backup password [--confirm]
   `S5-SET-7` with `<password>` in place of the password, the `pg_hba` lines where they apply, and the command
   `sudo watchet-agent backup setup --existing-user watchet_backup --password-file <f>`. A discovered server
   whose databases cannot be listed remains selectable. Its printed plan uses `<database>` and includes
-  `--database <database>` in the follow-up command when the name is unknown. Setup exits 3 when any selected
-  server needs such manual steps, 0 otherwise.
+  `--database <database>` in the follow-up command when the name is unknown. Every discovered value in a printed
+  command (database names, users, hosts, paths) is one shell word, in single quotes when it holds anything beyond
+  letters, digits and `@%+=:,./_-`; a server found only through a Laravel project gets its `DB_HOST` as `psql -h`.
+  Setup exits 3 when any selected server needs such manual steps, 0 otherwise.
 - **S5-SET-11** `--existing-user <name> --password-file <f>`: for the servers without admin access, the sources
   use that user and a copy of that password (one trailing newline removed; at least 8 bytes, else exit 1, so the
   masker of `S5-AGT-5` always applies). Repeat `--database <name>` to name each database on a selected server

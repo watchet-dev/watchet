@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"log/slog"
+	"math"
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/clock"
@@ -217,7 +218,7 @@ func (s *Service) checkJobMissed(ctx context.Context, tx *db.Tx, key scheduleJob
 		return nil
 	}
 	now := tx.Now()
-	after := max(job.checked, job.from-1, now.Add(-missedPeriod).UnixMilli()-1)
+	after := missedAfter(job, now)
 	for slot := schedule.Next(time.UnixMilli(after)); !slot.IsZero() && !slot.After(now); slot = schedule.Next(slot) {
 		deadline := slotDeadline(schedule, slot)
 		if deadline.After(now) {
@@ -238,4 +239,42 @@ func (s *Service) checkJobMissed(ctx context.Context, tx *db.Tx, key scheduleJob
 		}
 	}
 	return nil
+}
+
+// missedAfter is the instant after which the missed detector still checks slots of the job.
+func missedAfter(job scheduleJob, now time.Time) int64 {
+	return max(job.checked, job.from-1, now.Add(-missedPeriod).UnixMilli()-1)
+}
+
+// runsInUse says which runs of a job claimSlot and checkJobMissed may still read: the run of a slot at or
+// after slot, and a success finished at or after finished.
+type runsInUse struct{ slot, finished int64 }
+
+func (k runsInUse) holds(run expiredRun) bool {
+	return (run.slot.Valid && run.slot.Int64 >= k.slot) || (run.success && run.finished.Valid && run.finished.Int64 >= k.finished)
+}
+
+// runsInUseAt keeps the run of the latest slot until its grace ends, so a pruned row cannot let the slot be
+// claimed again, and the successes that can still satisfy a slot the missed detector has not checked yet.
+func runsInUseAt(ctx context.Context, q db.Querier, now time.Time) (map[string]runsInUse, error) {
+	list, err := enabledScheduleJobs(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	keep := make(map[string]runsInUse, len(list))
+	for _, job := range list {
+		schedule, err := jobs.Cron(job.expression, serverZone(job.zone))
+		if err != nil {
+			continue
+		}
+		k := runsInUse{slot: math.MaxInt64, finished: math.MaxInt64}
+		if slot := latestSlot(schedule, now); !slot.IsZero() && now.Before(slotDeadline(schedule, slot)) {
+			k.slot = slot.UnixMilli()
+		}
+		if next := schedule.Next(time.UnixMilli(missedAfter(job, now))); !next.IsZero() {
+			k.finished = next.UnixMilli()
+		}
+		keep[job.job] = k
+	}
+	return keep, nil
 }

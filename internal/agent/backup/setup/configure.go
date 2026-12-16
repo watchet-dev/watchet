@@ -175,6 +175,10 @@ func (o Options) sqliteAccess(ctx context.Context, path string, in *bufio.Reader
 	if !ok || stat.Gid == 0 {
 		return false, errors.New("SQLite database belongs to group root")
 	}
+	if stat.Gid < 1000 {
+		// Joining a system group such as shadow would give the agent far more than this database.
+		return false, errors.New("SQLite database belongs to a system group")
+	}
 	groupID := strconv.FormatUint(uint64(stat.Gid), 10)
 	group, err := user.LookupGroupId(groupID)
 	if err != nil {
@@ -191,19 +195,16 @@ func (o Options) sqliteAccess(ctx context.Context, path string, in *bufio.Reader
 			return false, errors.New("SQLite permission changes declined")
 		}
 	}
-	changed, err := o.sqliteGroup(ctx, group.Name, stat.Gid)
-	if err != nil {
-		return false, err
-	}
 	for _, file := range []struct {
 		path string
 		mode os.FileMode
 	}{{path, 0o040}, {path + "-wal", 0o040}, {path + "-shm", 0o060}, {filepath.Dir(path), 0o050}} {
 		if err := grantMode(file.path, file.mode); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return changed, errors.New("cannot grant SQLite group permissions")
+			return false, errors.New("cannot grant SQLite group permissions")
 		}
 	}
-	return changed, nil
+	// The membership comes last, so a refused grant never leaves the agent in the group.
+	return o.sqliteGroup(ctx, group.Name, stat.Gid)
 }
 
 func (o Options) sqliteGroup(ctx context.Context, group string, gid uint32) (bool, error) {
