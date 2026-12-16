@@ -2,7 +2,7 @@
 
 - Stacks: none (Go module; checks go through the project `Makefile`, see `checks.md`)
 - Base branch: main
-- Go 1.25 module, toolchain 1.27.5. Hub `watchet` (standard-library HTTP API, SQLite in WAL, a single writer) and
+- Go 1.26 module, toolchain 1.27.5. Hub `watchet` (standard-library HTTP API, SQLite in WAL, a single writer) and
   agent `watchet-agent` (Linux, connects to the hub over WebSocket). The Svelte 5 SPA in `web/` is embedded in the
   hub through `web/embed.go`.
 - UI language: English source strings with a Russian (`ru`) translation from the start, no text outside the i18n

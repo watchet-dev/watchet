@@ -4,6 +4,9 @@
 
 - `make prod` runs the hub image of the newest release from ghcr.io instead of building `main` on the machine;
   `PROD_VERSION` picks another release.
+- Update `golang.org/x/crypto` to v0.62.0 (and `golang.org/x/sys` to v0.51.0), which closes the advisories GitHub
+  reports against its `ssh` packages. watchet uses only `argon2` from it and was not affected; the module now
+  needs Go 1.26.
 
 ## v0.2.0
 
