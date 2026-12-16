@@ -1,0 +1,29 @@
+# Hub internals
+
+Pages for people who change Watchet itself. The user guides are listed in the
+[README](../../README.md#documentation); how to set up a checkout and send a change is in
+[CONTRIBUTING.md](../../CONTRIBUTING.md).
+
+- [Architecture](../architecture.md): goal, glossary, the shape of the hub, canonical values, conventions and
+  the owner's decisions.
+- [Implementation specs](../spec/impl/README.md): the requirements of every area, with the IDs tests carry.
+- [Agent link](agent-link.md): the WebSocket protocol between hub and agent and how to extend it.
+- [Alerting engine](alerting.md): incidents, the transaction rule, delivery and how to add a notifier.
+- [Dependencies](../deps.md): every third-party Go module and why it is there.
+- [Design system](../../DESIGN.md) and its [app layer](../design/app.md).
+
+## Backend extension points
+
+- Append an app module in [the registry](../../internal/hub/app/registry.go). Modules register routes, hooks,
+  health checks and jobs before start. Shutdown is in reverse registration order.
+- Keep SQL in stores. Use `db.Write` for normal writes and `db.WriteLow` for low-priority ingestion. Run
+  post-commit work through `Tx.AfterCommit`. Use the batcher for time-series writes.
+- Use the shared clock and rate limiter. Register scheduled work in the job runner and component checks in the
+  health registry.
+- Register every route with a policy. Use `RegisterMachineAuth` for a machine credential and `RegisterAction`
+  for access actions. Check access and call the audit writer in the same transaction as a user write.
+- Extend workspace lifecycle through `OnCreate`, `OnStatusChange`, `OnMemberChange` and `RegisterCounter`.
+  Register restore work with `selfbackup.OnRestore`.
+- Register encrypted fields with `secrets.RegisterField`. Add settings as typed, namespaced migration columns.
+
+The [foundation spec](../spec/impl/stage-0/00-brief.md) holds the binding interfaces and their checks.

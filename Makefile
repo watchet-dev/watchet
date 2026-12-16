@@ -283,7 +283,7 @@ fuzz:
 		done; \
 	done
 
-# Two hubs in Docker (compose.yaml; docs/install.md, "Everyday commands"):
+# Two hubs in Docker (compose.yaml; CONTRIBUTING.md, "Two local hubs"):
 #   prod: the last commit of main on GitHub, whatever this folder holds; port 9090, data in data/;
 #   dev:  this folder as it is, uncommitted changes included; port 9091, data in data-dev/.
 # `-f` keeps a host's `docker compose` wrapper that rewrites published ports out of the way: the hub publishes

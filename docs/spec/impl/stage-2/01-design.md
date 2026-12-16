@@ -286,7 +286,7 @@ func (s *Scheduler) Stop(ctx context.Context) error
 - **S2-SCH-1** One goroutine owns a min-heap of `{key, nextRun, interval}` and a control channel; `Upsert`,
   `Remove`, `After` and `RunNow` only send on it (no DB polling). Due items go to a pool of
   `WATCHET_CHECKS_CONCURRENCY` workers (a new `app.Config` entry: env only, no flag, default 8, integer 1–64,
-  else the hub refuses to start; listed in the README env table).
+  else the hub refuses to start; listed in `docs/configuration.md`).
 - **S2-SCH-2** First run: now when `Immediate`; `First` when after now; else now + `rnd(min(interval, 30 s))`.
   The sites service sets `First` from the stored cadence on start (`last_counted_ms + interval` for a site,
   `last_checked_ms + 12 h` for a target) and leaves it empty after resume. Next run after a run starts: previous

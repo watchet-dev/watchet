@@ -199,7 +199,7 @@ Other people or agents may be working in this checkout at the same time.
 ## This project
 
 - Memory (`<memory>`): `.agents/memory/`
-- Stack: Go hub and Linux agent, SQLite (WAL); embedded Svelte 5 SPA (planned)
+- Stack: Go hub and Linux agent, SQLite (WAL); embedded Svelte 5 SPA
 - UI language: English source strings with a Russian translation (i18n catalog)
 - Language overrides: none
 - Base branch: `main`

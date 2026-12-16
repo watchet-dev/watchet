@@ -175,7 +175,7 @@ Stage 0's checklist items 1, 2, 4, 5, 6, 7, 11 apply as written. In addition:
    file.
 2. `make verify` is green with trace enforcing every untagged `S4-` ID (`S4-` joins `VERIFY_REQUIRED`).
 3. Hand-over by the implementer: every `[pi]` and `[manual]` ID (`S4-1`, `S4-7`, `S4-REL-1`, `S4-MAN-1`,
-   `S4-MAN-2`) is evidenced or listed as a pending owner run in the final report. Release acceptance (v0.3) needs
+   `S4-MAN-2`) is evidenced or listed as a pending owner run in the final report. Release acceptance needs
    all of them evidenced (`make verify RELEASE=1`).
 4. The reviewer checklist is "yes" or each "no" has an owner decision.
 5. `docs/errors.md` ("Connect a Sentry SDK") describes the DSN, the Laravel and browser JS setup, the supported

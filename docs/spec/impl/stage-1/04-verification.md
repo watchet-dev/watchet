@@ -100,6 +100,7 @@ Stage 0's checklist items 1, 2, 4, 5, 6, 7, 11 apply as written. In addition:
 2. `make verify` is green with trace enforcing every untagged `S1-` ID of Block A.
 3. `S1-PERF-1` and `S1-MAN-1` evidenced.
 4. The reviewer checklist is "yes" or each "no" has an owner decision.
-5. `docs/alerting.md` describes kinds, sources, events, the engine calls and their transaction rule, delivery
-   guarantees, how to add a notifier, `allow_private_targets` and the netcheck targets; README links it;
+5. `docs/alerting.md` describes channels, rules, delivery guarantees, `allow_private_targets` and the netcheck
+   targets, and `docs/dev/alerting.md` kinds, sources, events, the engine calls and their transaction rule and how
+   to add a notifier; README links them;
    `CHANGELOG.md` has an Unreleased entry; the trace link check passes.

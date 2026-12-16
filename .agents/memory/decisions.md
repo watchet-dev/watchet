@@ -60,3 +60,8 @@ project is worked on.
   the Docker healthcheck unhealthy for a problem the hub itself survives; it has its own API, Settings section and
   System card. Delivery errors stay stable English strings in the database and the SPA translates the known ones,
   so stored rows keep reading right after a language switch.
+- 2026-12-16 User guides in `docs/*.md` describe the UI, never API routes: the routes serve the SPA and may
+  change until a public API with tokens ships (roadmap). Internals (agent protocol, alerting engine, extension
+  points, memtest) live in `docs/dev/`; every hub and agent variable in `docs/configuration.md`; building from a
+  checkout and the local hubs in `CONTRIBUTING.md` (owner). Release versions are the only versions the docs
+  name: the stage-to-version map (v0.1 to v0.4) predated the code and was dropped.

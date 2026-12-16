@@ -3,8 +3,8 @@
 You are implementing the backend of Stage 2 of watchet: site uptime checks and SSL certificate checks. That is
 the sites module with its store, HTTP and TLS probes, the per-site state machine, the scheduler, the batched result
 writer, hourly rollups and retention, the alert kinds and source resolvers for sites and SSL targets, the dashboard
-keys, the routes, and the small egress additions the probes need. Together with Stage 0 and Stage 1 Block A it is
-release v0.1. This brief is your entry point. Read it fully before writing anything.
+keys, the routes, and the small egress additions the probes need.
+This brief is your entry point. Read it fully before writing anything.
 
 Stage 0 and Stage 1 (Blocks A and B) are built and merged; this stage builds on them and changes none of their
 contracts except the additions listed under "Changes to earlier stages".
@@ -49,7 +49,7 @@ checks; flapping detection; tag filtering; status pages; bulk actions.
 
 | Date | Decision |
 |---|---|
-| 2026-11-23 | Thin slice (R-29): v0.1 ships Telegram only; RDAP domain expiry is **(later)**. |
+| 2026-11-23 | Thin slice (R-29): Telegram is the only channel; RDAP domain expiry is **(later)**. |
 | 2026-12-04 | The frontend is built after the design system is ready; Stage 2 is specified and built backend-only, like Stages 0 and 1. |
 
 ## Ground rules
@@ -90,7 +90,7 @@ knows they are deliberate.
 | 1 | The hub-written display fields (`status`, `status_since`, `last_check_at`, `last_latency_ms`, `last_status_code`, `last_error`) live in `site_state`, written with every result; `sites` holds configuration only, and the API joins the two | one source of truth, no "every 10th check" copy that lags the list |
 | 2 | `config_rev` lives on `sites` (bumped by every PATCH) and each result carries the rev it ran with | the edit and the rev bump are one write |
 | 3 | `check_domain`, `domain_expires_at`, `domain_error` and the `domain_expiry` kind are not in migration 0007; RDAP adds them | thin slice: no column without a writer |
-| 4 | Per-target SSL threshold overrides through `alert_rules.threshold` are **(later)**; v0.1 thresholds are `settings.ssl_warn_d` / `ssl_crit_d` only | the engine has no rule-threshold read API, and one source of truth for v0.1 |
+| 4 | Per-target SSL threshold overrides through `alert_rules.threshold` are **(later)**; thresholds are `settings.ssl_warn_d` / `ssl_crit_d` only | the engine has no rule-threshold read API, and one source of truth |
 | 5 | `notified_level` is not stored: one message per level comes from the engine's dedupe (`S1-ENG-6`, `S1-ENG-7`) | the engine already guarantees it |
 | 6 | Times are `*_ms` Unix milliseconds (`muted_until_ms`, `status_since_ms`, …); `site_checks_1h.ts` stays the hour start in Unix seconds | Stage 0 convention |
 | 7 | `paused` is changed only by the pause and resume routes, never by PATCH | pause has its own transition and engine call |
@@ -141,7 +141,7 @@ At the end of the stage: the output of `make verify`, the `[pi]` and `[manual]` 
 ## Later
 
 - RDAP domain expiry: `sites.check_domain` and `ssl_targets.check_domain` (bool), `domain_expires_at` and
-  `domain_error` on the target (not in the v0.1 migration); kind `domain_expiry` (source `ssl`, warning that
+  `domain_error` on the target (not in the sites migration); kind `domain_expiry` (source `ssl`, warning that
   escalates to critical, seeded off). Bootstrap from IANA (cached 7 d), the `expiration` event; warning at
   `domain_warn_d` (30), critical at `domain_crit_d` (7); resolved when the expiry is beyond `domain_warn_d`; an
   RDAP failure sets `domain_error` and raises no alert. Runs every 24 h, through egress with the workspace's

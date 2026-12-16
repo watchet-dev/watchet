@@ -29,26 +29,69 @@ states. Use a name and an email address you are willing to publish.
 Under section 7(e) of the AGPL-3.0, the licenses grant no rights to the Watchet name, logo or wordmark. A
 modified version you distribute or run for others must not present itself as Watchet.
 
+## Set up a checkout
+
+You need Go (the version in `go.mod`), pnpm (`packageManager` in `web/package.json`) for the web UI, and Docker
+with the Compose plugin for the local hubs and some tests.
+
+| Folder | Holds |
+| --- | --- |
+| `cmd/hub`, `internal/hub` | The hub: HTTP API, SQLite storage, checks, alerting, ingest, backups |
+| `cmd/agent`, `internal/agent` | The agent (MIT) |
+| `internal/proto` | The hub–agent protocol (MIT) |
+| `internal/installer` | The agent's install script |
+| `web` | The Svelte 5 SPA embedded in the hub |
+| `test` | Acceptance, proxy and SDK tests |
+| `tools` | Release notices, requirement tracing and other build tools |
+| `deploy` | The hub's Dockerfile |
+| `docs` | User guides; [docs/dev](docs/dev/README.md) for the hub's internals, [docs/spec/impl](docs/spec/impl/README.md) for the requirements |
+
+`make run` builds and starts a hub without Docker, in development mode with data in `wt_data/`, for quick checks.
+`make web` builds the SPA, `make build-all` the hub for Linux and macOS, `make agents` the release agents with
+their install script and `SHA256SUMS` in `dist/release/`.
+
+### Two local hubs
+
+A checkout runs two hubs side by side from the repository's `compose.yaml`, each with its own port and data:
+
+- **prod**: the last commit of `main` on GitHub, whatever branch or uncommitted changes the folder holds.
+  `make prod` fetches `main`, builds it and starts or updates the hub. Port 9090, data in `data/`.
+- **dev**: the folder as it is, uncommitted changes included. `make dev` rebuilds and restarts it. Port 9091,
+  data in `data-dev/`, its own admin.
+
+Set `WATCHET_PORT`, `WATCHET_PUBLIC_URL` and `WATCHET_DATA` in a `.env` file in the checkout
+(`WATCHET_DEV_PORT`, `WATCHET_DEV_PUBLIC_URL` and `WATCHET_DEV_DATA` for dev; the dev address defaults to the
+prod one with port 9091). Without `.env` prod accepts only `http://localhost:9090`. Then run `make prod-admin`
+(or `make dev-admin`) for the first admin. `make help` lists the other targets of both hubs: logs, restart,
+backups and CLI commands.
+
+A hub built from the checkout reports the nearest `v*` tag, such as `0.2.0`, or `0.2.0-5-gabc1234` five commits
+after it, and installs the agent of that release. Without any tag the version is `dev` (`main` for prod), and
+the hub cannot install or update agents.
+
 ## Making a change
 
-- Go version: `go.mod`. The web UI uses pnpm (`web/package.json`).
-- `make help` lists the targets. Before a pull request run `make lint test`, and `make webcheck` when the change
-  touches `web/`.
+- Before a pull request run `make lint test`, and `make webcheck` when the change touches `web/`.
+  `make proxytest` runs the hub behind Caddy with `test/proxy/compose.yml`; `make verify` runs every check,
+  including the slow suites.
 - A change to the Go modules or to the web packages can change the license notices the release ships
   (`cmd/agent/licenses.txt`, `web/static/licenses.txt`): regenerate them with `make web && go run ./tools/notices`
-  and commit the result. `make notices` checks them.
+  and commit the result. `make notices` checks them. A new Go module also gets a line in
+  [docs/deps.md](docs/deps.md).
 - Requirements carry IDs such as `S3-ING-1` in [docs/spec/impl](docs/spec/impl/README.md). A test of a
   requirement names its ID: `TestS3_ING_1_...`.
+- A user-visible change gets a line under `## Unreleased` in [CHANGELOG.md](CHANGELOG.md), and its guide in
+  `docs/` is updated in the same pull request.
 - Commit subjects follow [Conventional Commits](https://www.conventionalcommits.org/): `feat(sites): add a
   keyword check`, imperative and at most 72 characters.
 
 ## Releasing
 
-A pushed tag `v<MAJOR>.<MINOR>.<PATCH>` publishes the release ([Stage 8](docs/spec/impl/stage-8/00-releases.md)).
+A pushed tag `v<MAJOR>.<MINOR>.<PATCH>` publishes the release ([release spec](docs/spec/impl/stage-8/00-releases.md)).
 Maintainers only.
 
-1. In a pull request, rename `## Unreleased` in `CHANGELOG.md` to `## v<version>` and start a new empty
-   `## Unreleased` above it. The release notes are that section; a missing or empty one stops the release.
+1. In a pull request, rename `## Unreleased` in `CHANGELOG.md` to `## v<version>` (exactly that: the release
+   reads the heading) and start a new empty `## Unreleased` above it. The release notes are that section; a missing or empty one stops the release.
 2. In the same pull request, record the shipped migrations, which may never change after this
    (`S0-MIG-5`):
 
@@ -68,5 +111,3 @@ Maintainers only.
    `SHA256SUMS`), then the image `ghcr.io/watchet-dev/watchet-hub:<version>`. A job that failed for a reason
    outside the code (a permission, the network) can be rerun: a rerun uploads only what is missing. When the
    code is at fault, never move or reuse the tag: fix it and release the next patch version.
-5. After the first release, make the `watchet-hub` package public in the organization's package settings: a
-   first push to ghcr creates it private.
