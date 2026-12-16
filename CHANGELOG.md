@@ -1,8 +1,39 @@
 # Changelog
 
 ## Unreleased
-- The agent installer prints one line once the agent runs, instead of the systemd status; a service that does
-  not start shows the status and fails the install.
+
+## v0.1.1
+- Security fixes:
+  - Login and confirmation attempts are reserved before the password hash runs and charged once it has run, so
+    parallel wrong passwords, or a client that disconnects mid-hash, no longer get past the rate limit.
+  - A restricted workspace can no longer reach private IPv4 hosts through an IPv4 address embedded in IPv6
+    (NAT64, 6to4, Teredo, IPv4-compatible).
+  - The agent installer spends the enrollment code before it downloads anything, so another local user can no
+    longer read the code from the process list and enroll first. The hub refuses a code sent from another origin
+    before spending it, and the script runs only once it is fully downloaded.
+  - `backup setup` for SQLite pins its permission changes to the file it checked, so a symlink swapped in or a
+    hard link to an outside file is refused. It quotes values taken from dotenv files, joins the agent only to
+    allowed groups (others need their name typed), and refuses privileged groups instead of every system group,
+    so `www-data` works again.
+  - Error ingest bounds JSON normalization and how long a slow request may hold an ingest slot. Values of
+    notification channels are masked only in that channel's errors, no longer in every log, audit row and
+    response of the hub.
+  - One agent can no longer store samples more often than its interval or an unbounded number of mounts.
+- Fix a healthy server shown offline after its clock stepped back, and one metrics sample lost on most agent
+  restarts.
+- Write the pre-migration snapshot atomically: a crash while writing it no longer leaves a partial file that the
+  next start takes as the rollback point.
+- Keep backup runs of open slots when old runs are pruned, so a slot is not claimed twice and no false
+  missed-backup alert opens.
+- The agent installer accepts every machine URL the hub issues, tells you to rerun it without `--enroll` when a
+  step after enrollment fails, and uses `--ca-file` for enrollment and restic too, not only the WebSocket link.
+  It prints one line once the agent runs, instead of the systemd status; a service that does not start shows
+  the status and fails the install.
+- Uninstall keeps restic on the host and removes the backup secrets; backups are on only after `--backup`, so a
+  plain reinstall does not turn them back on. An agent that cannot read its secrets folder runs without backups
+  instead of exiting.
+- Disabling a workspace owner from the CLI now sends the owner-changed notice, and editing a site's path no
+  longer recreates its certificate check.
 
 ## v0.1.0
 - Publish releases from version tags: the agents, their install script and `SHA256SUMS` as a GitHub release, the
