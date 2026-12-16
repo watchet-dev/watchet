@@ -134,7 +134,9 @@ the pre-migration snapshot. Go migrations only when data must be transformed.
   equals the golden file `internal/hub/db/testdata/schema.sql` (every `sqlite_schema` row except internal ones,
   sorted by type and name). Adding a migration means updating the golden file in the same commit.
 - **S0-MIG-2** With pending migrations and a DB version > 0, the hub writes `<dir>/pre-<binVersion>-from-v<dbVersion>.db`
-  with `VACUUM INTO` before applying them. An existing file of that name is kept, not overwritten (a retried
+  with `VACUUM INTO` before applying them. The image is written to `.<name>.tmp` in the same directory, synced
+  and renamed into place, so the final name never holds a partial copy; a temporary file left by a crash is
+  removed and the snapshot retaken. An existing file of the final name is kept, not overwritten (a retried
   upgrade must not replace the original snapshot). After a successful migration only the 3 newest `pre-*.db`
   files are kept; a failure of this cleanup is logged at warn and retried on the next start, never a start
   failure (`pre-restore-*.db` files are never removed by it).
