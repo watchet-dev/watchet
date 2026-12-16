@@ -216,7 +216,7 @@ acceptance-stage5: export WATCHET_AGENT_RESTIC = $(abspath $(RESTIC_BIN))
 acceptance-stage5: export WATCHET_TEST_RESTIC = $(abspath $(RESTIC_BIN))
 acceptance-stage5: export TMPDIR = $(abspath dist)
 acceptance-stage5: test/acceptance/backups_test.go build-alerttest-hub build-agenttest-agent restic-bin
-	$(call tagged_test,itest$(comma)stage5acceptance,./test/acceptance,-run "^TestS5_.*(A2|A4|A6|A7)(_|$$)",stage5-itest)
+	$(call tagged_test,itest$(comma)stage5acceptance,./test/acceptance,-run "^TestS5_.*(A2|A4|A7)(_|$$)",stage5-itest)
 
 .PHONY: acceptance-stage5 itest-images itest-backup
 itest-images:

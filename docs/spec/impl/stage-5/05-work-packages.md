@@ -197,9 +197,10 @@ meanwhile.
 ## WP-13 Integration, acceptance, profiles, docs
 
 **Creates:** `test/backup/dbtest`, the host-style Dockerfiles, `make itest-images`, the `dbtest` suites (`S5-A1`,
-`S5-A8`, `S5-A9`), `test/acceptance/backups_test.go` (`S5-A2`, `S5-A4`, `S5-A6`, `S5-A7`) behind
-`make acceptance-stage5`, the L2 scenario `S5-A5`, the canary run of `S5-PWD-5`, `tools/memtest` profile `backups`
-and the backup load of `combined`, `docs/backups.md`, links from README, `docs/agent.md` and `docs/install.md`,
+`S5-A8`, `S5-A9`), `test/acceptance/backups_test.go` (`S5-A2`, `S5-A4`, `S5-A7`) behind
+`make acceptance-stage5`, the L2 scenarios `S5-A5` and `S5-A6`, the canary run of `S5-PWD-5`,
+`tools/memtest` profile `backups` and the backup load of `combined`, `docs/backups.md`, links from README,
+`docs/agent.md` and `docs/install.md`,
 the CHANGELOG entry, evidence rows.
 **IDs:** S5-A1…9, S5-PWD-5, S5-1…9, S5-REL-1 (`[pi]`, owner), S5-MAN-1, S5-MAN-2 (`[manual]`).
 **Check:** `make verify`; once every Stage 5 ID passes, add `S5-` to `VERIFY_REQUIRED` and run it again.
