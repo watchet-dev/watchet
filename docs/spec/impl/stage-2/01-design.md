@@ -37,7 +37,11 @@ func (s *Service) RootCAs() *x509.CertPool // nil = system roots
 ```
 
 - **S2-EGR-1** `Allows` applies exactly the address rules of `S1-EGR-2` and `S1-EGR-3` to one address (IPv4-mapped
-  IPv6 unmapped first) and is what the dialer's `Control` hook calls.
+  IPv6 unmapped first) and is what the dialer's `Control` hook calls. An IPv6 address that carries IPv4 is allowed
+  only if the carried IPv4 is allowed by the same rules too: NAT64 `64:ff9b::/96` and the local-use `64:ff9b:1::/48`
+  (IPv4 in the last 32 bits, the `/96` layout), 6to4 `2002::/16` (bits 16 to 47), IPv4-compatible `::/96` (except
+  `::` and `::1`), and Teredo `2001::/32`, where both the server (bits 32 to 63) and the client (last 32 bits,
+  inverted) must be allowed.
 - **S2-EGR-2** `Probe` returns a client cached per `(workspace, InsecureTLS)` whose `CheckRedirect` returns
   `http.ErrUseLastResponse` (the caller follows redirects), with the workspace dialer, `Proxy: nil`, dial and TLS
   handshake timeouts 5 s, `MaxIdleConnsPerHost` 1, `IdleConnTimeout` 30 s, `RootCAs()` as roots, and

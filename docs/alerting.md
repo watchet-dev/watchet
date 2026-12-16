@@ -86,7 +86,9 @@ Telegram is the only notifier today. Its API address comes from `WATCHET_TELEGRA
 
 Workspace code reaches the network only through `egress.Workspace`. That client refuses loopback, link-local
 (including cloud metadata), private, CGNAT (Tailscale) and the hub's own addresses, checks every resolved address
-at connect time (so DNS rebinding and redirects cannot get around it), and ignores proxy variables. An admin can
+at connect time (so DNS rebinding and redirects cannot get around it), and ignores proxy variables. An IPv6 address
+that carries an IPv4 address (NAT64 `64:ff9b::/96` and `64:ff9b:1::/48`, 6to4, Teredo, IPv4-compatible) is judged
+by that IPv4 address too, so a NAT64 gateway cannot be used to reach a private IPv4 network. An admin can
 set `allow_private_targets` for one workspace (**Admin → Workspaces → Private targets**, or
 `PATCH /api/watchet/workspaces/{id}/limits`, with confirmation);
 then private and hub addresses are allowed, loopback and metadata never.

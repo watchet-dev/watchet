@@ -16,6 +16,11 @@ var (
 	carrierNAT = netip.MustParsePrefix("100.64.0.0/10")
 	broadcast  = netip.MustParseAddr("255.255.255.255")
 	metadata   = netip.MustParseAddr("fd00:ec2::254")
+	nat64      = netip.MustParsePrefix("64:ff9b::/96")
+	nat64Local = netip.MustParsePrefix("64:ff9b:1::/48")
+	sixToFour  = netip.MustParsePrefix("2002::/16")
+	teredo     = netip.MustParsePrefix("2001::/32")
+	compatible = netip.MustParsePrefix("::/96")
 )
 
 type addressSnapshot struct {
@@ -36,9 +41,15 @@ func (s *Service) Dialer(policy Policy) *net.Dialer {
 	return dialer
 }
 
-// Allows checks a single address against the workspace dial policy.
+// Allows checks a single address against the workspace dial policy. An IPv6 address that carries an IPv4
+// address (NAT64, 6to4, Teredo, IPv4-compatible) is allowed only if each carried IPv4 address is allowed too.
 func (s *Service) Allows(ip netip.Addr, policy Policy) bool {
 	ip = ip.Unmap().WithZone("")
+	for _, embedded := range embeddedIPv4(ip) {
+		if !s.Allows(embedded, policy) {
+			return false
+		}
+	}
 	if ip.IsLoopback() {
 		hooks := s.testHooks.Load()
 		return hooks != nil && hooks.loopback && policy.AllowPrivate
@@ -60,6 +71,29 @@ func (s *Service) Allows(ip netip.Addr, policy Policy) bool {
 	}
 	_, own := snapshot.addrs[ip]
 	return !own
+}
+
+// embeddedIPv4 returns the IPv4 addresses a translator or tunnel would reach for ip. In the local-use NAT64
+// prefix the IPv4 address is assumed in the last 32 bits, as in the /96 layout of RFC 6052; a translator
+// configured with a shorter prefix places it elsewhere.
+func embeddedIPv4(ip netip.Addr) []netip.Addr {
+	if !ip.Is6() {
+		return nil
+	}
+	b := ip.As16()
+	last := netip.AddrFrom4([4]byte(b[12:16]))
+	switch {
+	case nat64.Contains(ip), nat64Local.Contains(ip):
+		return []netip.Addr{last}
+	case sixToFour.Contains(ip):
+		return []netip.Addr{netip.AddrFrom4([4]byte(b[2:6]))}
+	case teredo.Contains(ip):
+		client := [4]byte{^b[12], ^b[13], ^b[14], ^b[15]}
+		return []netip.Addr{netip.AddrFrom4([4]byte(b[4:8])), netip.AddrFrom4(client)}
+	case compatible.Contains(ip) && !ip.IsUnspecified() && !ip.IsLoopback():
+		return []netip.Addr{last}
+	}
+	return nil
 }
 
 // RefreshAddresses updates the hub address set at startup, on origin changes,

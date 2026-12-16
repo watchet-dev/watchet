@@ -40,6 +40,45 @@ func TestS2_EGR_1_Allows(t *testing.T) {
 	}
 }
 
+func TestS2_EGR_1_EmbeddedIPv4(t *testing.T) {
+	t.Parallel()
+	s := New(nil, nil)
+	if err := s.RefreshAddresses(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	// 10.0.0.5 = a00:5, 203.0.113.17 = cb00:7111, 169.254.169.254 = a9fe:a9fe, 127.0.0.1 = 7f00:1.
+	// Teredo stores the client inverted: ^10.0.0.5 = f5ff:fffa, ^198.51.100.9 = 39cc:9bf6.
+	for _, test := range []struct {
+		ip              string
+		public, private bool
+	}{
+		{"64:ff9b::a00:5", false, true},
+		{"64:ff9b::cb00:7111", true, true},
+		{"64:ff9b::a9fe:a9fe", false, false},
+		{"64:ff9b:1::a00:5", false, true},
+		{"64:ff9b:1:abcd::a00:5", false, true},
+		{"64:ff9b:1::cb00:7111", true, true},
+		{"2002:a00:5::1", false, true},
+		{"2002:cb00:7111::1", true, true},
+		{"2002:7f00:1::1", false, false},
+		{"::a00:5", false, true},
+		{"::cb00:7111", true, true},
+		{"::7f00:1", false, false},
+		{"2001:0:cb00:7111::f5ff:fffa", false, true},
+		{"2001:0:a00:5::39cc:9bf6", false, true},
+		{"2001:0:cb00:7111::39cc:9bf6", true, true},
+		{"2001:0:a9fe:a9fe::39cc:9bf6", false, false},
+		{"2001:db8::1", true, true},
+		{"2606:4700::1111", true, true},
+		{"203.0.113.17", true, true},
+	} {
+		ip := netip.MustParseAddr(test.ip)
+		if s.Allows(ip, Policy{}) != test.public || s.Allows(ip, Policy{AllowPrivate: true}) != test.private {
+			t.Errorf("incorrect policy for %s", ip)
+		}
+	}
+}
+
 func TestS2_EGR_2_ProbeTransportRetirement(t *testing.T) {
 	t.Parallel()
 	s := New(func(context.Context, string) (bool, error) { return false, nil }, nil)
