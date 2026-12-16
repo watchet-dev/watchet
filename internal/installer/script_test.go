@@ -253,7 +253,7 @@ func TestS1_INS_2_TruncatedScriptRunsNothing(t *testing.T) {
 	}
 }
 
-func TestS1_INS_7_UninstallRemovesRestic(t *testing.T) {
+func TestS1_INS_7_UninstallKeepsRestic(t *testing.T) {
 	hub := newFakeHub(t, "")
 	f := newScriptFixture(t, hub.Server, "")
 	if err := os.MkdirAll(filepath.Join(f.root, "usr/local/lib/watchet-agent"), 0o700); err != nil {
@@ -263,7 +263,9 @@ func TestS1_INS_7_UninstallRemovesRestic(t *testing.T) {
 	if output, err := f.run("--uninstall"); err != nil {
 		t.Fatalf("uninstall: %v %s", err, output)
 	}
-	f.missing("usr/local/lib/watchet-agent")
+	if _, err := os.Stat(filepath.Join(f.root, "usr/local/lib/watchet-agent/restic")); err != nil {
+		t.Fatalf("restic removed: %v", err)
+	}
 }
 
 const enrolledHint = "The server is enrolled: run the install command again without --enroll to finish."

@@ -220,7 +220,7 @@ test ! -e /usr/local/bin/watchet-agent.previous`)
 	testBackupUpgrade(t, c, gateway, release)
 
 	t.Log("uninstalling the service and checking the checksum refusal")
-	c.sh("sh /tmp/install.sh --uninstall; sh /tmp/install.sh --uninstall; test -d /etc/watchet; getent passwd watchet >/dev/null; ! getent passwd watchet-agent; ! getent group watchet-agent; test ! -e /etc/systemd/system/watchet-agent.service; test ! -e /usr/local/bin/watchet-agent; test ! -e /etc/watchet-agent; test ! -e /var/lib/watchet-agent; test ! -e /usr/local/lib/watchet-agent")
+	c.sh("sh /tmp/install.sh --uninstall; sh /tmp/install.sh --uninstall; test -d /etc/watchet; getent passwd watchet >/dev/null; ! getent passwd watchet-agent; ! getent group watchet-agent; test ! -e /etc/systemd/system/watchet-agent.service; test ! -e /usr/local/bin/watchet-agent; test ! -e /etc/watchet-agent; test ! -e /var/lib/watchet-agent")
 	zero := strings.Repeat("0", 64)
 	bad := releaseServer(t, gateway, &installer.Checksums{AMD64: zero, ARM64: zero, ARMv7: zero})
 	// The script spends the code before the download (S1-INS-5), so the refusal needs a code the hub accepts.

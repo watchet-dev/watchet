@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/watchet-dev/watchet/internal/agent/backup"
@@ -34,15 +35,8 @@ func backupSetup(ctx context.Context, args []string, out io.Writer) int {
 
 func registerBackup(client *conn.Client, registry *agentcmd.Registry, caFile string) error {
 	options := backupOptions()
-	info, err := os.Stat(options.Restic)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
+	if installed, err := backupInstalled(options); err != nil || !installed {
 		return err
-	}
-	if !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
-		return nil
 	}
 	self, err := os.Executable()
 	if err != nil {
@@ -52,4 +46,24 @@ func registerBackup(client *conn.Client, registry *agentcmd.Registry, caFile str
 	options.HubSocket, options.AgentToken, options.ServerID, options.Clock = client.Socket, client.Token, client.ServerID, client.Clock
 	options.CAFile = caFile
 	return backup.New(options).Register(client.Modules, registry)
+}
+
+// backupInstalled reports whether --backup set this agent up: an executable restic and the secrets folder. An
+// uninstall keeps restic but removes the folder, so a plain reinstall does not enable backups (S5-WIRE-3).
+func backupInstalled(options backup.Options) (bool, error) {
+	info, err := os.Stat(options.Restic)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
+		return false, nil
+	}
+	info, err = os.Stat(filepath.Join(options.Etc, "secrets"))
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	return err == nil && info.IsDir(), err
 }

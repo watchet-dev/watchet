@@ -388,9 +388,10 @@ func (s *Service) RegisterPurge(name string, f func(ctx context.Context, tx *db.
 
 - **S1-AGT-15** `watchet-agent uninstall` (root): `systemctl disable --now watchet-agent`, then removes
   `/etc/systemd/system/watchet-agent.service` and `watchet-agent.service.d/`, `daemon-reload`,
-  `/etc/watchet-agent`, `/var/lib/watchet-agent`, `/var/cache/watchet-agent`, `/usr/local/lib/watchet-agent`
-  (restic of S5-INS-1, which would otherwise turn backups on again after a plain reinstall), user and group
-  `watchet-agent`, and last its own binary `/usr/local/bin/watchet-agent`. It never touches `/etc/watchet` or user `watchet`.
+  `/etc/watchet-agent`, `/var/lib/watchet-agent`, `/var/cache/watchet-agent`, user and group
+  `watchet-agent`, and last its own binary `/usr/local/bin/watchet-agent`. It never touches `/etc/watchet` or user `watchet`, and keeps
+  the restic of S5-INS-1 in `/usr/local/lib/watchet-agent` (owner, 2026-12-16; S5-WIRE-3 needs the removed secrets
+  folder too, so a plain reinstall does not turn backups on).
   Each missing item is skipped, so a second run succeeds.
 
 ## Install script (`internal/installer`)

@@ -26,7 +26,8 @@ contracts are in [03-api.md](03-api.md). The brief says what and why; this file 
   `backups/api`, `sites`, `hostmetrics` or `errtrack`; `internal/agent/backup` imports only the packages listed
   above; nothing outside `backups` writes its tables (`S5-DB-4`).
 - **S5-WIRE-3** Agent: the release agent registers module `backup` and its two commands only when the restic
-  binary exists at `/usr/local/lib/watchet-agent/restic` (the test build reads `WATCHET_AGENT_RESTIC` instead);
+  binary exists at `/usr/local/lib/watchet-agent/restic` (the test build reads `WATCHET_AGENT_RESTIC` instead)
+  and `/etc/watchet-agent/secrets`, which `--backup` creates and uninstall removes, exists;
   then `hello.capabilities` holds `backup`. `cmd/agent` dispatches `backup setup`, `backup password`, `dump-check`
   and `docker-exec` (`S1-AGT-1`'s usage line gains them).
 

@@ -55,8 +55,8 @@ func removeAgent(root string, run func(...string) error, lookupUser func(string)
 			return err
 		}
 	}
-	// usr/local/lib/watchet-agent holds the restic of --backup: a plain reinstall would otherwise enable backups.
-	for _, dir := range []string{"etc/", "var/lib/", "var/cache/", "usr/local/lib/"} {
+	// usr/local/lib/watchet-agent (the restic of --backup) stays; backups also need the secrets folder under etc.
+	for _, dir := range []string{"etc/", "var/lib/", "var/cache/"} {
 		if err := os.RemoveAll(filepath.Join(root, dir, name)); err != nil {
 			return err
 		}

@@ -265,7 +265,7 @@ main() {
             rm -rf -- "$unit.d"
             systemctl daemon-reload
         fi
-        rm -rf -- /etc/watchet-agent /var/lib/watchet-agent /var/cache/watchet-agent /usr/local/lib/watchet-agent
+        rm -rf -- /etc/watchet-agent /var/lib/watchet-agent /var/cache/watchet-agent
         if getent passwd watchet-agent >/dev/null; then userdel watchet-agent; fi
         if getent group watchet-agent >/dev/null; then groupdel watchet-agent; fi
         rm -f -- /usr/local/bin/watchet-agent /usr/local/bin/watchet-agent.previous /usr/local/bin/watchet-agent.next /usr/local/bin/.watchet-agent.next.tmp-*

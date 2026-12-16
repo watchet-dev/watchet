@@ -40,8 +40,9 @@ finishes the install.
   metrics history, and alerts, see the [server metrics guide](servers.md).
 - `--backup` installs pinned restic and prepares the agent to run encrypted database backups. See the
   [backup guide](backups.md) for setup, retention, and restore.
-- `--uninstall` removes the agent service, binary, the restic installed by `--backup`, agent-only user and
-  group, configuration, state and cache.
+- `--uninstall` removes the agent service, binary, agent-only user and group, configuration, state and cache.
+  The restic installed by `--backup` stays in `/usr/local/lib/watchet-agent`; a later install without
+  `--backup` does not turn backups on.
   It can be run repeatedly. An existing binary also supports `watchet-agent uninstall` as root.
 
 The script checks the agent against the SHA-256 it carries, which comes from the release's `SHA256SUMS`. The
