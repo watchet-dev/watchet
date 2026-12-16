@@ -175,14 +175,14 @@ func (o Options) sqliteAccess(ctx context.Context, path string, in *bufio.Reader
 	if !ok || stat.Gid == 0 {
 		return false, errors.New("SQLite database belongs to group root")
 	}
-	if stat.Gid < 1000 {
-		// Joining a system group such as shadow would give the agent far more than this database.
-		return false, errors.New("SQLite database belongs to a system group")
-	}
 	groupID := strconv.FormatUint(uint64(stat.Gid), 10)
 	group, err := user.LookupGroupId(groupID)
 	if err != nil {
 		return false, errors.New("SQLite database group is unavailable")
+	}
+	if privilegedGroup(group.Name) {
+		// Joining a group such as shadow would give the agent far more than this database.
+		return false, errors.New("SQLite database belongs to a privileged group")
 	}
 	fmt.Fprintf(o.Out, "Add watchet-agent to %s and grant group access to %s and its SQLite files\n", group.Name, path)
 	if opts.dryRun {
@@ -206,6 +206,15 @@ func (o Options) sqliteAccess(ctx context.Context, path string, in *bufio.Reader
 	// The membership comes last, so a refused grant never leaves the agent in the group.
 	return o.sqliteGroup(ctx, group.Name, stat.Gid)
 }
+
+// privilegedGroups grant access beyond one application's files: secrets, raw disks, logs, root-equivalent
+// tools. A web server group such as www-data is not among them.
+var privilegedGroups = []string{
+	"adm", "admin", "disk", "docker", "gshadow", "incus-admin", "kmem", "libvirt", "lxd", "mem", "shadow",
+	"staff", "sudo", "sys", "systemd-journal", "tty", "utmp", "wheel",
+}
+
+func privilegedGroup(name string) bool { return slices.Contains(privilegedGroups, name) }
 
 func (o Options) sqliteGroup(ctx context.Context, group string, gid uint32) (bool, error) {
 	if o.TestMode {

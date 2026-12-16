@@ -11,8 +11,10 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -271,11 +273,6 @@ func TestS5_SET_8_SQLiteGroupPermissions(t *testing.T) {
 	if gid := info.Sys().(*syscall.Stat_t).Gid; gid == 0 {
 		if err == nil || !strings.Contains(err.Error(), "group root") {
 			t.Fatalf("root group was accepted: %v", err)
-		}
-		return
-	} else if gid < 1000 {
-		if err == nil || !strings.Contains(err.Error(), "system group") {
-			t.Fatalf("system group was accepted: %v", err)
 		}
 		return
 	}
@@ -875,20 +872,21 @@ func TestS5_SET_8_SQLiteFromEnvStaysInsideItsProject(t *testing.T) {
 	}
 }
 
-func TestS5_SET_8_SQLiteGroupJoinsLastAndNeverASystemGroup(t *testing.T) {
+func TestS5_SET_8_SQLiteGroupJoinsLastAndNeverAPrivilegedGroup(t *testing.T) {
 	for _, path := range []string{"/etc/shadow", "/etc/gshadow", "/var/log/wtmp", "/var/log/btmp"} {
 		info, err := os.Stat(path)
 		if err != nil || !info.Mode().IsRegular() {
 			continue
 		}
-		if gid := info.Sys().(*syscall.Stat_t).Gid; gid == 0 || gid >= 1000 {
+		group, err := user.LookupGroupId(strconv.FormatUint(uint64(info.Sys().(*syscall.Stat_t).Gid), 10))
+		if err != nil || group.Gid == "0" || !privilegedGroup(group.Name) {
 			continue
 		}
 		var out bytes.Buffer
 		// A dry run stops before any change, so the system file stays untouched even if it were accepted.
 		_, err = Options{TestMode: true, Out: &out}.sqliteAccess(t.Context(), path, bufio.NewReader(strings.NewReader("")), flags{yes: true, dryRun: true})
-		if err == nil || !strings.Contains(err.Error(), "system group") {
-			t.Fatalf("%s in a system group was accepted: %v\n%s", path, err, out.String())
+		if err == nil || !strings.Contains(err.Error(), "privileged group") {
+			t.Fatalf("%s in a privileged group was accepted: %v\n%s", path, err, out.String())
 		}
 		break
 	}
@@ -904,8 +902,8 @@ func TestS5_SET_8_SQLiteGroupJoinsLastAndNeverASystemGroup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Sys().(*syscall.Stat_t).Gid < 1000 {
-		t.Skip("temporary files belong to a system group")
+	if info.Sys().(*syscall.Stat_t).Gid == 0 {
+		t.Skip("temporary files belong to group root")
 	}
 	var out bytes.Buffer
 	if _, err := (Options{TestMode: true, Out: &out}).sqliteAccess(t.Context(), db, bufio.NewReader(strings.NewReader("")), flags{yes: true}); err == nil {
@@ -913,5 +911,18 @@ func TestS5_SET_8_SQLiteGroupJoinsLastAndNeverASystemGroup(t *testing.T) {
 	}
 	if strings.Contains(out.String(), "usermod") {
 		t.Fatalf("group membership added before the grants succeeded:\n%s", out.String())
+	}
+}
+
+func TestS5_SET_8_WebServerGroupIsAllowed(t *testing.T) {
+	for _, name := range []string{"www-data", "nginx", "apache", "http", "deploy"} {
+		if privilegedGroup(name) {
+			t.Fatalf("%s is refused", name)
+		}
+	}
+	for _, name := range []string{"shadow", "disk", "adm", "sudo", "wheel", "docker", "systemd-journal"} {
+		if !privilegedGroup(name) {
+			t.Fatalf("%s is accepted", name)
+		}
 	}
 }

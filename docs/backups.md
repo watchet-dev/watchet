@@ -35,9 +35,9 @@ host all watchet_backup ::/0 reject
 
 The backup role may receive `BYPASSRLS` for a selected database with row-level security so the dump includes
 all rows. For SQLite, the agent needs access through the database's group and read access to WAL and shared
-memory sidecars. Setup refuses a database whose group is a system group (id below 1000, `root` included), and a
-SQLite path from a Laravel `.env` must lead to a file inside that project. Parent directories must be traversable
-by the agent. The agent takes a consistent copy with
+memory sidecars. Setup refuses a database whose group is `root` or a privileged group (`shadow`, `disk`, `adm`,
+`sudo`, `docker` and similar; `www-data` is fine), and a SQLite path from a Laravel `.env` must lead to a file
+inside that project. Parent directories must be traversable by the agent. The agent takes a consistent copy with
 SQLite's backup command and runs an integrity check on the copy.
 
 The source file accepts the documented scalar subset of YAML. Use a `sources:` list of mappings, one source

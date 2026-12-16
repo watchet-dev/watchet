@@ -695,8 +695,9 @@ sudo watchet-agent backup password [--confirm]
   it. The user can write no data and change no table (`S5-A9` checks `INSERT`, `UPDATE`, `DELETE`, `CREATE TABLE`
   and `DROP TABLE` fail).
 - **S5-SET-8** SQLite: the agent user is added to the database file's group (`usermod -a -G`), the file (and
-  `-wal` when present) gets `g+r`, `-shm` `g+rw`, the directory `g+rx`; a group `root` or any other group id below
-  1000 (system groups) → refused. The group membership is added last, only after every permission change
+  `-wal` when present) gets `g+r`, `-shm` `g+rw`, the directory `g+rx`; a group `root` or a privileged group
+  (`shadow`, `disk`, `adm`, `sudo`, `wheel`, `docker` and the others in `privilegedGroups`) → refused, a web
+  server group such as `www-data` is accepted. The group membership is added last, only after every permission change
   succeeded. A SQLite path from a project's `.env` must resolve, symlinks followed, to a file inside that project;
   otherwise the candidate is skipped with a note. The changes are printed and asked (y/N) unless `--yes`. A changed group membership makes setup restart the agent instead of
   reloading it.
