@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `make prod` runs the hub image of the newest release from ghcr.io instead of building `main` on the machine;
+  `PROD_VERSION` picks another release.
+
 ## v0.2.0
 
 - Rewrite the guides around the UI, with a [configuration reference](docs/configuration.md) of every hub and agent
