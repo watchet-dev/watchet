@@ -9,9 +9,10 @@ import (
 	"testing"
 
 	"github.com/watchet-dev/watchet/internal/agent/release"
+	"github.com/watchet-dev/watchet/internal/installer"
 )
 
-func TestS8_BLD_1_Assets(t *testing.T) {
+func TestS8_BLD_1_S13_REL_1_Assets(t *testing.T) {
 	dir := t.TempDir()
 	sums := map[string]string{}
 	for _, arch := range []string{"amd64", "arm64", "armv7"} {
@@ -33,12 +34,19 @@ func TestS8_BLD_1_Assets(t *testing.T) {
 			t.Errorf("install-agent.sh lacks %q", text)
 		}
 	}
+	hub, err := os.ReadFile(filepath.Join(dir, "install-hub.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(hub), "image='"+installer.HubImage+"'\nversion='1.2.3'\n") {
+		t.Error("install-hub.sh does not install the release's image")
+	}
 	got, err := os.ReadFile(filepath.Join(dir, "SHA256SUMS"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := fmt.Sprintf("%x  install-agent.sh\n%s  watchet-agent-amd64\n%s  watchet-agent-arm64\n%s  watchet-agent-armv7\n",
-		sha256.Sum256(script), sums["watchet-agent-amd64"], sums["watchet-agent-arm64"], sums["watchet-agent-armv7"])
+	want := fmt.Sprintf("%x  install-agent.sh\n%x  install-hub.sh\n%s  watchet-agent-amd64\n%s  watchet-agent-arm64\n%s  watchet-agent-armv7\n",
+		sha256.Sum256(script), sha256.Sum256(hub), sums["watchet-agent-amd64"], sums["watchet-agent-arm64"], sums["watchet-agent-armv7"])
 	if string(got) != want {
 		t.Fatalf("SHA256SUMS =\n%s\nwant\n%s", got, want)
 	}

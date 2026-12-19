@@ -111,6 +111,6 @@ Maintainers only.
    ```
 
 4. Watch the Release workflow in Actions. It publishes the GitHub release (agents, `install-agent.sh`,
-   `SHA256SUMS`), then the image `ghcr.io/watchet-dev/watchet-hub:<version>`. A job that failed for a reason
+   `install-hub.sh`, `SHA256SUMS`), then the image `ghcr.io/watchet-dev/watchet-hub:<version>`. A job that failed for a reason
    outside the code (a permission, the network) can be rerun: a rerun uploads only what is missing. When the
    code is at fault, never move or reuse the tag: fix it and release the next patch version.

@@ -27,8 +27,8 @@ release checklist.
 
 - **S8-BLD-1** `make agents` builds `./cmd/agent` for linux `amd64`, `arm64` and `armv7` (`GOARM=7`) with the
   version ldflags into `dist/release/watchet-agent-<arch>`, then `go run ./tools/release assets <version>
-  dist/release` renders `dist/release/install-agent.sh` (S8-INS-1) and writes `dist/release/SHA256SUMS`: one
-  `<sha256>  <file>` line for each of those four files, sorted by name. The agent updater reads the same file (S7-SRC-2).
+  dist/release` renders `dist/release/install-agent.sh` (S8-INS-1) and `dist/release/install-hub.sh` (S13-REL-1) and
+  writes `dist/release/SHA256SUMS`: one `<sha256>  <file>` line for each of those five files, sorted by name. The agent updater reads the same file (S7-SRC-2).
 
 ## Install script (`internal/installer`)
 

@@ -52,7 +52,7 @@ jobs:
               --notes-file "$RUNNER_TEMP/notes.md" --latest="$LATEST"
           fi
           existing=$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name')
-          for name in install-agent.sh watchet-agent-amd64 watchet-agent-arm64 watchet-agent-armv7 SHA256SUMS; do
+          for name in install-agent.sh install-hub.sh watchet-agent-amd64 watchet-agent-arm64 watchet-agent-armv7 SHA256SUMS; do
             if printf '%s\n' "$existing" | grep -qx "$name"; then
               echo "kept: $name"
             else

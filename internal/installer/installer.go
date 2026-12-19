@@ -1,4 +1,5 @@
-// Package installer renders install-agent.sh, the script each release publishes next to its agents.
+// Package installer renders the install scripts each release publishes: install-agent.sh next to its agents and
+// install-hub.sh for the hub.
 package installer
 
 import (

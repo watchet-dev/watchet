@@ -65,3 +65,10 @@ project is worked on.
   points, memtest) live in `docs/dev/`; every hub and agent variable in `docs/configuration.md`; building from a
   checkout and the local hubs in `CONTRIBUTING.md` (owner). Release versions are the only versions the docs
   name: the stage-to-version map (v0.1 to v0.4) predated the code and was dropped.
+- 2026-12-20 The hub installer (Stage 13) has two cases, a domain through Caddy and a private address over
+  `http` (owner). Rejected: HTTPS on a bare IP with Let's Encrypt's 6-day IP certificates (private addresses
+  already work over `http`, and a 6-day certificate leaves little room when renewal fails) and `tailscale serve`
+  (more setup for the same reach). The private port is published on the chosen address only because Docker's
+  published ports bypass ufw; the cost is a hub that does not start while that address is missing (a changed
+  DHCP lease, a VPN up after Docker), checked on the Pi in S13-A3. One installer hub per machine: the Compose
+  project name is fixed so a rerun finds the hub, and a second directory would take over its containers.

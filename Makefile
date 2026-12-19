@@ -88,6 +88,8 @@ endif
 IMPLEMENTED := $(IMPLEMENTED),S5-CLI-1,S5-CLI-4
 IMPLEMENTED := $(IMPLEMENTED),S5-CONF-2,S5-SET-2,S5-AGT-6,S5-A5,S5-4,S5-POL-1
 IMPLEMENTED := $(IMPLEMENTED),S6-,S7-,S8-,S9-,S10-,S11-,S12-
+# Stage 13 without S13-A1, which only the install test runs (make installtest).
+IMPLEMENTED := $(IMPLEMENTED),S13-REL-,S13-RUN-,S13-DIR-,S13-ADR-,S13-ADM-,S13-INS-,S13-RE-
 PREFIX ?=
 VERIFYING ?= 0
 TAGGED_RESULTS = $(sort $(wildcard dist/test-*.json))
@@ -97,7 +99,7 @@ empty :=
 space := $(empty) $(empty)
 TRACE_FLAGS = $(if $(filter 1,$(RELEASE)),-release) $(if $(PREFIX),-prefix '$(PREFIX)',$(if $(filter-out 1,$(VERIFYING)),-required '$(IMPLEMENTED)',-required '$(VERIFY_REQUIRED)'))
 # Stages whose every untagged ID `make verify` enforces; a stage under construction is enforced through IMPLEMENTED.
-VERIFY_REQUIRED := S0-,S1-,S2-,S3-,S4-,S6-,$(IMPLEMENTED)
+VERIFY_REQUIRED := S0-,S1-,S2-,S3-,S4-,S6-,S13-,$(IMPLEMENTED)
 
 .PHONY: build agents build-all test lint itest proxytest memtest fuzz trace size notices web webcheck run verify build-alerttest-hub build-failmigration
 
@@ -123,6 +125,8 @@ lint:
 	@output=$$($(GO) tool deadcode -tags alerttest -test ./...) && { if [ -n "$$output" ]; then echo "$$output"; exit 1; fi; }
 	WATCHET_RENDER_INSTALL="$(CURDIR)/dist/install-agent.sh" $(GO) test -count=1 -run '^TestS8_INS_1_RenderGolden$$' ./internal/installer
 	$(SHELLCHECK) -s sh dist/install-agent.sh
+	WATCHET_RENDER_HUB_INSTALL="$(CURDIR)/dist/install-hub.sh" $(GO) test -count=1 -run '^TestS13_REL_1_RenderHubGolden$$' ./internal/installer
+	$(SHELLCHECK) -s sh dist/install-hub.sh
 
 trace:
 	@if [ ! -f dist/test.json ] && [ "$(VERIFYING)" != 1 ]; then $(MAKE) test; fi
