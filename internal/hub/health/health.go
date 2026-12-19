@@ -142,13 +142,21 @@ func (r *Registry) Probe(ctx context.Context) error {
 	return nil
 }
 
-// Handle writes the cached health snapshot without making a database call.
-func (r *Registry) Handle(w http.ResponseWriter, _ *http.Request) error {
-	snapshot := r.Snapshot()
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Type", "application/json")
-	if !snapshot.OK {
-		w.WriteHeader(http.StatusServiceUnavailable)
+// Handler writes the cached health snapshot without making a database call. Callers that detail approves get
+// the whole snapshot; everyone else gets only the status, so the version and failure details stay private.
+func (r *Registry) Handler(detail func(*http.Request) bool) func(http.ResponseWriter, *http.Request) error {
+	return func(w http.ResponseWriter, req *http.Request) error {
+		snapshot := r.Snapshot()
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Type", "application/json")
+		if !snapshot.OK {
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}
+		if detail(req) {
+			return json.NewEncoder(w).Encode(snapshot)
+		}
+		return json.NewEncoder(w).Encode(struct {
+			OK bool `json:"ok"`
+		}{snapshot.OK})
 	}
-	return json.NewEncoder(w).Encode(snapshot)
 }

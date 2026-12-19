@@ -389,16 +389,16 @@ func TestVerifyCurrentThrottlesBySession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if valid, err := s.VerifyCurrent(t.Context(), session, fixturePassword, hash); !valid || err != nil {
+	if valid, err := s.VerifyCurrent(t.Context(), session, testAddr, fixturePassword, hash, noWrite); !valid || err != nil {
 		t.Fatalf("verify right password: %t, %v", valid, err)
 	}
 	for range 5 {
-		if valid, err := s.VerifyCurrent(t.Context(), session, "wrong", s.dummy); valid || err != nil {
+		if valid, err := s.VerifyCurrent(t.Context(), session, testAddr, "wrong", s.dummy, noWrite); valid || err != nil {
 			t.Fatalf("verify: %t, %v", valid, err)
 		}
 	}
 	var limited RateLimited
-	if _, err := s.VerifyCurrent(t.Context(), session, "wrong", s.dummy); !errors.As(err, &limited) || limited.RetryAfter != 3*time.Minute {
+	if _, err := s.VerifyCurrent(t.Context(), session, testAddr, "wrong", s.dummy, noWrite); !errors.As(err, &limited) || limited.RetryAfter != 3*time.Minute {
 		t.Fatalf("limiter: %v", err)
 	}
 }
@@ -482,7 +482,7 @@ func TestS0_AUTH_16_ConcurrentAttemptsReserveFailures(t *testing.T) {
 			return err
 		},
 		"confirm": func(ctx context.Context, s *Service, hash string) error {
-			valid, err := s.VerifyCurrent(ctx, session, "wrong", hash)
+			valid, err := s.VerifyCurrent(ctx, session, testAddr, "wrong", hash, noWrite)
 			if err == nil && !valid {
 				return ErrInvalidCredentials
 			}
@@ -576,7 +576,7 @@ func TestS0_AUTH_23_DisconnectAfterHashKeepsFailure(t *testing.T) {
 			return err
 		},
 		"confirm": func(ctx context.Context, s *Service, password, hash string) error {
-			_, err := s.VerifyCurrent(ctx, session, password, hash)
+			_, err := s.VerifyCurrent(ctx, session, addr, password, hash, noWrite)
 			return err
 		},
 	} {

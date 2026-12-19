@@ -16,7 +16,6 @@ var (
 	anyNetwork = netip.MustParsePrefix("0.0.0.0/8")
 	carrierNAT = netip.MustParsePrefix("100.64.0.0/10")
 	broadcast  = netip.MustParseAddr("255.255.255.255")
-	metadata   = netip.MustParseAddr("fd00:ec2::254")
 	nat64      = netip.MustParsePrefix("64:ff9b::/96")
 	nat64Local = netip.MustParsePrefix("64:ff9b:1::/48")
 	sixToFour  = netip.MustParsePrefix("2002::/16")
@@ -24,6 +23,19 @@ var (
 	compatible = netip.MustParsePrefix("::/96")
 	translated = netip.MustParsePrefix("::ffff:0:0:0/96")
 )
+
+// metadata holds the cloud instance metadata and host agent addresses outside link-local, always refused
+// (S1-EGR-2): most sit in ranges a workspace may open (CGNAT, fc00::/7), and all hand out the hub host's
+// credentials or configuration.
+var metadata = map[netip.Addr]bool{
+	netip.MustParseAddr("fd00:ec2::254"):      true, // AWS
+	netip.MustParseAddr("fd20:ce::254"):       true, // Google Cloud
+	netip.MustParseAddr("100.100.100.200"):    true, // Alibaba Cloud
+	netip.MustParseAddr("fd00:c1::a9fe:a9fe"): true, // Oracle Cloud
+	netip.MustParseAddr("fd00:a9fe:a9fe::1"):  true, // Akamai (Linode)
+	netip.MustParseAddr("fd00:42::42"):        true, // Scaleway
+	netip.MustParseAddr("168.63.129.16"):      true, // Azure WireServer
+}
 
 // reserved holds the special-purpose ranges refused unless AllowPrivate besides RFC 1918, fc00::/7 and CGNAT
 // (S11-EGR-1): IETF protocol assignments, documentation, benchmarking, the 6to4 relay anycast, the reserved
@@ -81,7 +93,7 @@ func (s *Service) Allows(ip netip.Addr, policy Policy) bool {
 		return hooks != nil && hooks.loopback && policy.AllowPrivate
 	}
 	if !ip.IsValid() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() || ip.IsMulticast() ||
-		ip == broadcast || ip == metadata || anyNetwork.Contains(ip) {
+		ip == broadcast || metadata[ip] || anyNetwork.Contains(ip) {
 		return false
 	}
 	snapshot := s.addresses.Load()

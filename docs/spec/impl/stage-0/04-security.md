@@ -12,7 +12,7 @@ trail; the hub's availability.
 
 | Attacker | Can | Must not be able to | Covered by |
 |---|---|---|---|
-| Internet, no account | reach the public UI and machine URLs | create the first admin, guess passwords at speed, lock the owner out, learn which emails have accounts, exhaust memory | `S0-SETUP-*`, `S0-AUTH-1…5`, `S0-AUTH-14…16`, `S0-AUTH-23`, `S0-HTTP-5/14`, `S0-RL-2` |
+| Internet, no account | reach the public UI and machine URLs | create the first admin, guess passwords at speed, lock the owner out, learn which emails have accounts, exhaust memory | `S0-SETUP-*`, `S0-AUTH-1…5`, `S0-AUTH-14…16`, `S0-AUTH-23…26`, `S0-HTTP-5/14`, `S0-RL-2` |
 | Malicious site in the victim's browser | make the browser send requests with cookies | perform any unsafe action, read responses | `S0-HTTP-3/4/9`, `S0-AUTH-9` (SameSite, `__Host-`) |
 | DNS rebinding / foreign Host | send requests with an attacker-chosen `Host` | be served, or poison links | `S0-HTTP-11`, links only from the public URL (`S0-INV-1`) |
 | Spoofed proxy headers | send `X-Forwarded-For` | change its throttling key or audited IP | `S0-HTTP-13` |
@@ -98,16 +98,23 @@ whoever can run it already holds the data dir and the key.
 
 ## Throttling
 
-Limiters from `internal/hub/ratelimit`. Before hashing, an attempt reserves one failure in `login_email_ip` and
-`login_ip` (a confirmation in `confirm_session` and `confirm_user`); a failure keeps it, a success or an error
-before the hash ran returns it (`S0-AUTH-23`). Concurrent attempts therefore cannot pass a limit together, and a throttled request does no password
-hashing. `login_email` is charged after an attempt fails and checked before the next one.
+Limiters from `internal/hub/ratelimit`. Before hashing, an attempt reserves one failure in `login_email_ip`,
+`login_ip` and, for an IPv6 client, `login_net` (a confirmation in `confirm_session` and `confirm_user`); a failure
+keeps it, and so does an attempt abandoned after the hash (`S0-AUTH-23`) or during the `login_email` delay
+(`S0-AUTH-24`); a completed success or an error before the hash ran returns it. Every attempt also reserves one
+password check in `hash_ip` (a confirmation also in `hash_user`), which only an error or an abandon before the hash
+returns: every check counts, right password or wrong (`S0-AUTH-25`). Concurrent attempts therefore cannot pass a
+limit together, and a throttled request does no password hashing. `login_email` is charged after an attempt fails
+and checked before the next one.
 
 | Limiter | Key | Rule | Exceeded |
 |---|---|---|---|
 | `login_email_ip` | email + `IPKey` | 5 failures / 15 min | 429 |
 | `login_ip` | `IPKey` | 20 failures / 15 min | 429 |
+| `login_net` | `NetKey`: IPv6 /48, none for IPv4 | 100 failures / 15 min | 429 |
 | `login_email` | email | 10 failures / 15 min | each further attempt for that email, right or wrong, is answered after a 2 s delay; at most 32 delayed attempts at once, beyond → 429 |
+| `hash_ip` | `IPKey` | 60 password checks / 15 min (sign-in, confirm, password change) | 429 |
+| `hash_user` | user id | 60 password checks / 15 min (confirm, password change) | 429 |
 | `setup` | `IPKey` | 10 failures / 15 min | 429 |
 | `confirm_session` | session id | 5 failures / 15 min (confirm and password change) | 429 |
 | `confirm_user` | user id | 10 failures / 15 min | 429 |
@@ -120,12 +127,27 @@ hashing. `login_email` is charged after an attempt fails and checked before the 
   wait, rounded up to whole seconds (fake clock; one test per row).
 - **S0-AUTH-15** 10 failures for one email from 10 different IPs make further attempts slow (2 s on the fake clock)
   but never refused, and the right password still signs in — the account cannot be locked (O-18).
-- **S0-AUTH-16** A request refused by `login_email_ip`, `login_ip`, `confirm_session` or `confirm_user` does not
-  call the hasher, also while earlier attempts are still hashing (after 3 failures and with 2 attempts in the
-  hasher, the next attempt is refused); a successful sign-in resets `login_email_ip` for that pair only.
-- **S0-AUTH-23** Once the hash has run, an attempt that does not complete (the client disconnects, the write
-  fails) keeps its reserved failure, right password or wrong: five sign-ins or confirmations abandoned during the
-  hash make the next one refused, so a client that drops its requests cannot hold the hash slots for free.
+- **S0-AUTH-16** A request refused by `login_email_ip`, `login_ip`, `login_net`, `hash_ip`, `hash_user`,
+  `confirm_session` or `confirm_user` does not call the hasher, also while earlier attempts are still hashing
+  (after 3 failures and with 2 attempts in the hasher, the next attempt is refused); a successful sign-in resets
+  `login_email_ip` for that pair only.
+- **S0-AUTH-23** Once the hash has run, an attempt that does not complete (the client disconnects, the sign-in,
+  confirmation or password change write fails) keeps its reserved failure, right password or wrong: five sign-ins
+  or confirmations abandoned during the hash, or five confirmations whose write fails, make the next one refused, so
+  a client that drops its requests cannot hold the hash slots for free.
+- **S0-AUTH-24** An attempt abandoned while it waits in the `login_email` delay keeps its reserved failure in
+  `login_email_ip`, `login_ip` and `login_net` (its `hash_ip` reservation returns: nothing was hashed). Holding the
+  32 delay slots therefore uses up addresses: after 10 failures put an email under the delay, an address whose five
+  attempts waited in the delay and were abandoned is refused for that email in the next round, and the right
+  password from another address still signs in.
+- **S0-AUTH-25** Every password check counts against `hash_ip`, and a confirmation or password change also against
+  `hash_user`, success or failure. A check costs at most two hashes: a password change hashes the new password,
+  and a sign-in rehashes after a parameter change, only after a counted check succeeds. The 61st sign-in with the
+  right password from one address within 15 minutes is refused with 429 without hashing, and so are the 61st
+  confirmation from one address (of different users) and the 61st of one user from different addresses. Sign-in
+  has no per-account budget: anyone could spend it and lock the account (`S0-AUTH-15`).
+- **S0-AUTH-26** `login_net` keys IPv6 clients by /48: 100 failed sign-ins from 100 different /64s of one /56 make
+  the next attempt from any address of that /48 refused; IPv4 clients have no `login_net` key.
 
 ## Confirm tokens
 

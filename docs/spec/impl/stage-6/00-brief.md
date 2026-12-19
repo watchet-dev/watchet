@@ -117,7 +117,8 @@ limits in the new-workspace invite.
   developer, none for an observer.
 - **S6-PERM-4** Granting or removing a key the actor does not hold (demoting to observer removes them all) is 403
   `permission_escalation`; editing one's own membership is 403; any change to the owner's membership is 403
-  `owner_protected`.
+  `owner_protected`. Removing a member is not a change of keys: `members.remove` alone allows removing a member
+  who holds keys the remover lacks (owner, 2026-12-20).
 - **S6-PERM-5** An invite with `permissions` creates the membership with exactly those keys; without them it
   carries the inviter's keys minus `backups.restore`.
 

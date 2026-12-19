@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"net/netip"
+	"slices"
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/clock"
@@ -14,19 +15,26 @@ type RateLimited struct{ RetryAfter time.Duration }
 
 func (RateLimited) Error() string { return "rate limited" }
 
-// outcome settles an attempt whose failure was reserved before hashing.
+// outcome settles an attempt whose failure and hash were reserved before hashing.
 type outcome int
 
 const (
+	// aborted: an error before the hash ran; everything reserved returns.
 	aborted outcome = iota
+	// failed: the hash ran and the attempt did not complete; the failure and the hash stay spent.
 	failed
+	// succeeded: the attempt completed; the failure returns, the hash stays spent.
 	succeeded
+	// abandoned: the client left during the login_email delay; the failure stays spent, the hash returns.
+	abandoned
 )
 
 type limits struct {
-	clock                                        clock.Clock
-	pair, ip, email, confirmSession, confirmUser *ratelimit.Limiter
-	delayed                                      chan struct{}
+	clock                       clock.Clock
+	pair, ip, net, email        *ratelimit.Limiter
+	confirmSession, confirmUser *ratelimit.Limiter
+	hashIP, hashUser            *ratelimit.Limiter
+	delayed                     chan struct{}
 }
 
 func newLimits(c clock.Clock) limits {
@@ -34,10 +42,15 @@ func newLimits(c clock.Clock) limits {
 		return ratelimit.New(c, ratelimit.Rule{Name: name, Events: n, Per: 15 * time.Minute}, 4096)
 	}
 	return limits{
-		clock: c, pair: newLimit("login_email_ip", 5), ip: newLimit("login_ip", 20),
+		clock: c, pair: newLimit("login_email_ip", 5), ip: newLimit("login_ip", 20), net: newLimit("login_net", 100),
 		email: newLimit("login_email", 10), delayed: make(chan struct{}, 32),
 		confirmSession: newLimit("confirm_session", 5), confirmUser: newLimit("confirm_user", 10),
+		hashIP: newLimit("hash_ip", 60), hashUser: newLimit("hash_user", 60),
 	}
+}
+
+func (l *limits) all() []*ratelimit.Limiter {
+	return []*ratelimit.Limiter{l.pair, l.ip, l.net, l.email, l.confirmSession, l.confirmUser, l.hashIP, l.hashUser}
 }
 
 func emailKey(email string) string {
@@ -47,25 +60,46 @@ func emailKey(email string) string {
 
 func pairKey(email string, ip netip.Addr) string { return emailKey(email) + ratelimit.IPKey(ip) }
 
-// reserve takes one failure from both limiters before hashing, so concurrent attempts cannot pass
-// a limit together; it takes none when either refuses.
-func reserve(first *ratelimit.Limiter, firstKey string, second *ratelimit.Limiter, secondKey string) error {
-	ok, wait := first.Allow(firstKey)
-	if !ok {
-		_, secondWait := second.Check(secondKey)
-		return RateLimited{max(wait, secondWait)}
-	}
-	if ok, wait := second.Allow(secondKey); !ok {
-		first.Refund(firstKey)
+// gate is one limiter key an attempt reserves before hashing.
+type gate struct {
+	limiter *ratelimit.Limiter
+	key     string
+}
+
+// reserve takes one token from every gate before hashing, so concurrent attempts cannot pass a limit together;
+// it takes none when any gate refuses and reports the longest wait among the refusing gates.
+func reserve(gates []gate) error {
+	for i, g := range gates {
+		ok, wait := g.limiter.Allow(g.key)
+		if ok {
+			continue
+		}
+		refund(gates[:i])
+		for _, rest := range gates[i+1:] {
+			if ok, restWait := rest.limiter.Check(rest.key); !ok {
+				wait = max(wait, restWait)
+			}
+		}
 		return RateLimited{wait}
 	}
 	return nil
 }
 
-// login reserves a failed attempt; the returned function settles it and must be called once.
+func refund(gates []gate) {
+	for _, g := range gates {
+		g.limiter.Refund(g.key)
+	}
+}
+
+// login reserves a failed attempt and a hash; the returned function settles them and must be called once.
 func (l *limits) login(ctx context.Context, email string, ip netip.Addr) (func(outcome), error) {
-	pair, addr := pairKey(email, ip), ratelimit.IPKey(ip)
-	if err := reserve(l.pair, pair, l.ip, addr); err != nil {
+	pair := gate{l.pair, pairKey(email, ip)}
+	failures := []gate{pair, {l.ip, ratelimit.IPKey(ip)}}
+	if key, ok := ratelimit.NetKey(ip); ok {
+		failures = append(failures, gate{l.net, key})
+	}
+	hashes := []gate{{l.hashIP, ratelimit.IPKey(ip)}}
+	if err := reserve(slices.Concat(failures, hashes)); err != nil {
 		return nil, err
 	}
 	settle := func(o outcome) {
@@ -73,11 +107,12 @@ func (l *limits) login(ctx context.Context, email string, ip netip.Addr) (func(o
 		case failed:
 			l.email.Charge(emailKey(email))
 		case succeeded:
-			l.pair.Reset(pair)
-			l.ip.Refund(addr)
+			l.pair.Reset(pair.key)
+			refund(failures[1:])
+		case abandoned:
+			refund(hashes)
 		default:
-			l.pair.Refund(pair)
-			l.ip.Refund(addr)
+			refund(slices.Concat(failures, hashes))
 		}
 	}
 	if ok, _ := l.email.Check(emailKey(email)); ok {
@@ -87,7 +122,8 @@ func (l *limits) login(ctx context.Context, email string, ip netip.Addr) (func(o
 	case l.delayed <- struct{}{}:
 		if err := l.clock.Sleep(ctx, 2*time.Second); err != nil {
 			<-l.delayed
-			settle(aborted)
+			// A dropped attempt still costs its addresses, so holding the delay slots is not free (S0-AUTH-24).
+			settle(abandoned)
 			return nil, err
 		}
 		return func(o outcome) { <-l.delayed; settle(o) }, nil
@@ -97,15 +133,19 @@ func (l *limits) login(ctx context.Context, email string, ip netip.Addr) (func(o
 	}
 }
 
-// confirm reserves a failed confirmation; the returned function settles it and must be called once.
-func (l *limits) confirm(s Session) (func(failure bool), error) {
-	if err := reserve(l.confirmSession, s.ID, l.confirmUser, s.UserID); err != nil {
+// confirm reserves a failed confirmation and a hash; the returned function settles them and must be called once.
+func (l *limits) confirm(s Session, ip netip.Addr) (func(outcome), error) {
+	failures := []gate{{l.confirmSession, s.ID}, {l.confirmUser, s.UserID}}
+	hashes := []gate{{l.hashIP, ratelimit.IPKey(ip)}, {l.hashUser, s.UserID}}
+	if err := reserve(slices.Concat(failures, hashes)); err != nil {
 		return nil, err
 	}
-	return func(failure bool) {
-		if !failure {
-			l.confirmSession.Refund(s.ID)
-			l.confirmUser.Refund(s.UserID)
+	return func(o outcome) {
+		switch o {
+		case succeeded:
+			refund(failures)
+		case aborted:
+			refund(slices.Concat(failures, hashes))
 		}
 	}, nil
 }

@@ -280,7 +280,10 @@ func (s *Service) Invalidate(workspaceID string)                        // after
 - **S1-EGR-1** The workspace dialer's `Control` hook checks the IP of every connection attempt after resolution,
   so redirects and DNS rebinding are covered. IPv4-mapped IPv6 is unmapped first.
 - **S1-EGR-2** Always refused: loopback (`127.0.0.0/8`, `::1`), link-local `169.254.0.0/16` and `fe80::/10`,
-  `fd00:ec2::254`, unspecified, multicast, broadcast `255.255.255.255`, and `0.0.0.0/8`.
+  the cloud metadata addresses outside link-local (`fd00:ec2::254` AWS, `fd20:ce::254` Google,
+  `100.100.100.200` Alibaba, `fd00:c1::a9fe:a9fe` Oracle, `fd00:a9fe:a9fe::1` Akamai, `fd00:42::42` Scaleway,
+  and Azure's WireServer `168.63.129.16`),
+  unspecified, multicast, broadcast `255.255.255.255`, and `0.0.0.0/8`.
 - **S1-EGR-3** Refused unless `AllowPrivate`: `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`,
   `100.64.0.0/10`, and the hub's own addresses: every local interface address and the resolved addresses of the
   public and machine URL hosts, refreshed every 5 min by job `egress_addresses` and on settings change.

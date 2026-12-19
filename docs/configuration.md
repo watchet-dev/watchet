@@ -51,7 +51,7 @@ A variable or flag wins over the value saved in **Admin → Settings**.
 
 | Path | Access | Returns |
 | --- | --- | --- |
-| `/api/watchet/health` | public | Health of the hub's components |
+| `/api/watchet/health` | public | `{"ok":true}` with 200, or `{"ok":false}` with 503; a signed-in hub admin also gets the version and each component's state and error |
 | `/api/watchet/self/metrics` | `Authorization: Bearer <WATCHET_METRICS_TOKEN>` | Prometheus metrics; 404 while the token is unset |
 | `/licenses.txt` | public | Licenses of everything the hub contains |
 
