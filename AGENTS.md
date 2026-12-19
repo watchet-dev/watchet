@@ -41,7 +41,8 @@ Scale the cycle to the task; unsure of the size — ask.
   pass.
 - **Large** (several modules; a new data model, API contract, or integration;
   auth, payments, personal data, or a migration of existing data): the plan
-  goes to `.agents/plans/<task>.md` and the owner agrees to it before code.
+  goes to the owner's private notes outside the repository, never into it,
+  and the owner agrees to it before code.
 
 1. **Clarify.** Behavior can go more than one way, or business logic changes:
    read what `<memory>` already decided, then ask in one batch — options and
@@ -182,11 +183,11 @@ Other people or agents may be working in this checkout at the same time.
 - A decision changed: update every place that describes it in the same
   change — memory, `README.md`, `docs/`, in-app help.
 - Human-facing docs change in the same commit as the code they describe.
-- A plan (`.agents/plans/<task>.md`; when `<memory>` is outside the project,
-  `plans/` next to it) lives only as long as its task. Before the PR, move
-  what stays true into `<memory>` — decisions and their reasons to
-  `decisions.md`, how an area works to `features/`, new conventions to
-  `conventions.md` — and delete the plan in the same PR; git keeps it.
+- A plan lives outside the repository (the owner's private notes) and only
+  as long as its task; it is never committed. Before the PR, move what stays
+  true into `<memory>`: decisions and their reasons to `decisions.md`, how
+  an area works to `features/`, new conventions to `conventions.md`. Delete
+  the plan once the PR is merged.
 - Backlog and postponed work go to `docs/todo.md`, not to plans or memory.
 - In memory files opened for the task, delete without asking an entry of a
   kind not listed above, or one that repeats a fact held in another file;
