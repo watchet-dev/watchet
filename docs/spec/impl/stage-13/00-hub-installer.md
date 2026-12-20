@@ -30,15 +30,17 @@ Caddy's ports 80 and 443 are published.
 - **S13-RUN-1** The script body is one function called on its last line, so a cut download runs nothing. Answers
   are read from `/dev/tty`, or from standard input when there is no terminal; an answer that cannot be read stops
   the script with "The installer asks questions: download it and run it in a terminal." before anything is
-  written.
+  written. Tests answer on standard input; the terminal path is checked by S13-A2 and S13-A3.
 - **S13-RUN-2** Before the first question the script requires Linux on `x86_64`/`amd64` or `aarch64`/`arm64`
-  (a 32-bit Raspberry Pi gets the advice to install the 64-bit OS), the commands `ip`, `ss` and `getent`, Docker,
+  with 64-bit programs (`getconf LONG_BIT`: a 32-bit system on a 64-bit kernel is refused too; a Raspberry Pi gets
+  the advice to install the 64-bit OS), the commands `ip`, `ss` and `getent`, Docker,
   the Compose plugin, and a Docker daemon the caller may use (else how to join the `docker` group or use
   `sudo`). A missing one exits 1 with what to do; nothing is asked or written.
 
 ## Questions
 
-- **S13-DIR-1** The directory is asked with `$HOME/watchet` as the default; `~/` is expanded and a relative path is
+- **S13-DIR-1** The directory is asked with `$HOME/watchet` as the default, the home of `SUDO_USER` when root runs
+  it through sudo; `~/` is expanded and a relative path is
   taken from the current directory. A directory that is not empty and holds no installer `compose.yaml`
   (S13-INS-2), or one the caller cannot create or write, is refused with the reason and asked again. A directory
   with the installer's `compose.yaml` goes to S13-RE-1 without further questions.
@@ -51,7 +53,7 @@ Caddy's ports 80 and 443 are published.
   a private network. Any other answer is asked again.
 - **S13-ADR-2** A domain is lowercased and must be a name of letters, digits, `-` and `.` with at least one dot,
   not an IP address. It must resolve (`getent ahosts`), else it is asked again. When none of its addresses is an
-  address of this machine, the script says where it points and asks "Continue anyway? [y/N]" (a machine behind
+  address of this machine or a loopback address (a name `/etc/hosts` gives this machine), the script says where it points and asks "Continue anyway? [y/N]" (a machine behind
   NAT with ports forwarded); no asks for the domain again. Ports 80 or 443 in use (`ss`) stop the script with
   exit 1. The address is `https://<domain>`.
 - **S13-ADR-3** In a private network the script lists this machine's private and Tailscale IPv4 addresses
@@ -71,15 +73,16 @@ Caddy's ports 80 and 443 are published.
 
 - **S13-INS-2** The script writes `compose.yaml`, whose first line names the installer and its version, with the
   release image, the settings of `docs/install.md` (read-only root, no capabilities, 200 MB memory, restart unless
-  stopped), the project name `watchet-hub`, and `user` set to the caller's ids (`SUDO_UID`/`SUDO_GID` when root
-  runs it through sudo, the image's `65532:65532` for root otherwise; the directory then belongs to those ids),
-  and creates `data/` with mode 700 (the hub refuses a data directory its group or others may write). A domain
-  adds the `caddy` service, a `Caddyfile`, and a network on the first `/24` of
-  `172.30.89.0`, `172.30.90.0` … `172.30.99.0`, `10.231.89.0` … `10.231.99.0` that overlaps no Docker network
-  and no route of this machine; the hub trusts Caddy's address `.2` of it (`WATCHET_TRUSTED_PROXIES`). None free
-  stops the script before writing. A private address publishes `<address>:<port>:8090` and no other port.
+  stopped), the project name `watchet-hub`, and `user` set to the caller's ids: `SUDO_UID`/`SUDO_GID` when root
+  runs it through sudo, and the whole directory then belongs to them; the image's `65532:65532` for root
+  otherwise, and `data/` then belongs to them. It creates `data/` with mode 700: the hub refuses a data directory
+  its group or others may write. A domain adds the `caddy` service, a `Caddyfile`, and a network on the first
+  `/24` of `172.30.89.0`, `172.30.90.0` … `172.30.99.0`, `10.231.89.0` … `10.231.99.0` that overlaps no Docker
+  network and no route of this machine in any routing table (routes shorter than `/8`, such as a full-tunnel
+  VPN's, aside); the hub trusts Caddy's address `.2` of it (`WATCHET_TRUSTED_PROXIES`). None free stops the
+  script before writing. A private address publishes `<address>:<port>:8090` and no other port.
 - **S13-INS-3** It pulls the image (a failure says the release may still be publishing it, exit 1), then runs
-  `docker compose up -d --wait`; a hub not healthy in 120 s prints its last 30 log lines and "Fix the cause and
+  `docker compose up -d --wait`; a hub not healthy in 120 s prints the last 30 log lines of its services and "Fix the cause and
   run the installer again." with exit 1. A domain then waits up to 120 s for `https://<domain>/api/watchet/health`;
   without an answer it prints Caddy's last log lines and the usual causes (DNS, ports 80 and 443 closed outside
   this machine) and goes on.
@@ -93,7 +96,9 @@ Caddy's ports 80 and 443 are published.
 - **S13-RE-1** A directory with the installer's `compose.yaml` whose hub has a user prints "already installed"
   with the address and exits 0 without changing a file, a container or a user. The users are listed with
   `docker compose exec -T watchet /watchet user list` when the hub runs, else with `docker compose run --rm
-  --no-deps -T watchet user list`; no `data/watchet.db` means no users.
+  --no-deps -T watchet user list` (also when this user cannot search `data/`); no `data/watchet.db` means no
+  users. A listing that fails stops the script with exit 1 and changes nothing. Docker commands get no standard
+  input, so they never read the answers.
 - **S13-RE-2** Such a directory whose hub has no user (a first run that stopped after writing) asks only for the
   admin and the confirmation, then runs S13-INS-3 and S13-INS-4 without rewriting a file. Running the install
   twice leaves the files, the key and the single admin as the first run left them.

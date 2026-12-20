@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build the release agents into dist/release/, then render install-agent.sh and SHA256SUMS next to them
+# Build the release agents into dist/release/, then render install-agent.sh, install-hub.sh and SHA256SUMS next to them
 # (docs/spec/impl/stage-8, S8-BLD-1).
 set -eu
 

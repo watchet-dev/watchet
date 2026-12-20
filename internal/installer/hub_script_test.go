@@ -34,7 +34,7 @@ const (
 		"                {\n                    \"Subnet\": \"172.17.0.0/16\",\n                    \"Gateway\": \"172.17.0.1\"\n                }\n" +
 		"            ]\n        }\n    }\n]\n"
 	hubListening = "LISTEN 0 4096 0.0.0.0:22 0.0.0.0:*\nLISTEN 0 4096 [::]:22 [::]:*\nLISTEN 0 4096 127.0.0.53%lo:53 0.0.0.0:*\n"
-	hubHosts     = "watchet.example.com 198.51.100.4\nelsewhere.example.com 203.0.113.7\npi.tail1234.ts.net 100.101.102.103\n"
+	hubHosts     = "watchet.example.com 198.51.100.4\nelsewhere.example.com 203.0.113.7\npi.tail1234.ts.net 100.101.102.103\nvps.example.com 127.0.1.1\n"
 	hubPassword  = "Gen3rated-Passw0rd"
 )
 
@@ -66,15 +66,20 @@ func newHubFixture(t *testing.T) *hubFixture {
 	stubs := map[string]string{
 		"uname": `case "$1" in -s) echo Linux ;; -m) cat ` + fx + `/arch 2>/dev/null || echo x86_64 ;; esac`,
 		"id":    `case "$1" in -u) cat ` + fx + `/uid 2>/dev/null || echo 1000 ;; -g) cat ` + fx + `/uid 2>/dev/null || echo 1000 ;; -un) echo tester ;; esac`,
-		"ip":    `case "$*" in "-o addr show") cat ` + fx + `/addr ;; "-4 route show") cat ` + fx + `/routes ;; *) exit 1 ;; esac`,
+		"ip":    `case "$*" in "-o addr show") cat ` + fx + `/addr ;; "-4 route show table all") cat ` + fx + `/routes ;; *) exit 1 ;; esac`,
 		"ss":    `cat ` + fx + `/listen`,
-		"getent": `awk -v db="$1" -v name="$2" '$1 == name && (db != "ahostsv4" || $2 !~ /:/) { print $2, "STREAM", name; found = 1 }
+		"getent": `if [ "$1" = passwd ]; then
+    awk -F: -v name="$2" '$1 == name { print; found = 1 } END { exit found ? 0 : 2 }' ` + fx + `/passwd
+    exit
+fi
+awk -v db="$1" -v name="$2" '$1 == name && (db != "ahostsv4" || $2 !~ /:/) { print $2, "STREAM", name; found = 1 }
 END { exit found ? 0 : 2 }' ` + fx + `/hosts`,
-		"df":    `printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n%s 100 1 99 1%% /\n' "$(cat ` + fx + `/device 2>/dev/null || echo /dev/sda1)"`,
-		"stat":  `cat ` + fx + `/fstype 2>/dev/null || echo ext2/ext3`,
-		"curl":  `[ ! -e ` + fx + `/https-down ]`,
-		"sleep": `exit 0`,
-		"chown": `printf '%s\n' "$*" >>` + fx + `/chown.log`,
+		"getconf": `cat ` + fx + `/longbit 2>/dev/null || echo 64`,
+		"df":      `printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n%s 100 1 99 1%% /\n' "$(cat ` + fx + `/device 2>/dev/null || echo /dev/sda1)"`,
+		"stat":    `cat ` + fx + `/fstype 2>/dev/null || echo ext2/ext3`,
+		"curl":    `[ ! -e ` + fx + `/https-down ]`,
+		"sleep":   `exit 0`,
+		"chown":   `printf '%s\n' "$*" >>` + fx + `/chown.log`,
 		"docker": `fx=` + fx + `
 printf '%s\n' "$*" >>"$fx/docker.log"
 case "$*" in
@@ -93,8 +98,11 @@ case "$*" in
         [ -e data/encryption.key ] || echo "active key-$$" >data/encryption.key ;;
     "compose ps -q --status running watchet") [ ! -e "$fx/running" ] || echo c0ffee ;;
     "compose exec -T watchet /watchet user list"|"compose run --rm --no-deps -T watchet user list")
+        cat >/dev/null
+        if [ -e "$fx/list-fails" ]; then echo 'Error response from daemon: no such image' >&2; exit 1; fi
         cat "$fx/users" 2>/dev/null || true ;;
     "compose exec -T watchet /watchet user create-admin "*)
+        cat >/dev/null
         if [ -e "$fx/refuse-admin" ]; then cat "$fx/refuse-admin" >&2; rm "$fx/refuse-admin"; exit 1; fi
         printf '%s\t%s\n' "$8" "${10}" >>"$fx/users"
         echo ` + hubPassword + ` ;;
@@ -251,6 +259,10 @@ func TestS13_RUN_2_MissingPrerequisitesStopBeforeQuestions(t *testing.T) {
 	}{
 		{"32-bit Pi", "this one is armv7l. On a Raspberry Pi 3 or newer, install the 64-bit Raspberry Pi OS.", func(f *hubFixture) { f.set("arch", "armv7l\n") }},
 		{"other arch", "this one is riscv64.", func(f *hubFixture) { f.set("arch", "riscv64\n") }},
+		{"32-bit userland", "this one runs 32-bit programs on a 64-bit kernel. On a Raspberry Pi, install the 64-bit Raspberry Pi OS.", func(f *hubFixture) {
+			f.set("arch", "aarch64\n")
+			f.set("longbit", "32\n")
+		}},
 		{"no ss", "The installer needs the ss command", func(f *hubFixture) { f.removeTool("ss") }},
 		{"no docker", "Docker is not installed.", func(f *hubFixture) { f.removeTool("docker") }},
 		{"no compose", "The Docker Compose plugin is missing.", func(f *hubFixture) { f.set("no-compose", "") }},
@@ -346,9 +358,9 @@ func TestS13_DIR_3_OneInstallerHubPerMachine(t *testing.T) {
 
 func TestS13_ADR_1_S13_ADR_3_PrivateAddressIsCheckedAndBound(t *testing.T) {
 	f := newHubFixture(t)
-	f.set("listen", hubListening+"LISTEN 0 4096 100.101.102.103:8090 0.0.0.0:*\n")
-	out := f.mustRun("", "3", "2", "pi.local", "8.8.8.8", "192.168.1.99", "172.17.0.1", "fd00::1", "127.0.0.2", "7", "2",
-		"", "0", "70000", "22", "8091", "you@example.com", "Your Name", "")
+	f.set("listen", hubListening+"LISTEN 0 4096 100.101.102.103:8090 0.0.0.0:*\nLISTEN 0 4096 100.101.102.103%tailscale0:8092 0.0.0.0:*\n")
+	out := f.mustRun("", "3", "2", "pi.local", "8.8.8.8", "192.168.1.99", "172.17.0.1", "fd00::1", "127.0.0.2", "x_y.ts.net", "7", "2",
+		"", "0", "70000", "22", "8092", "8091", "you@example.com", "Your Name", "")
 	wantText(t, out,
 		"  1) 192.168.1.10 (eth0)\n  2) 100.101.102.103 (tailscale0)\nAddress of the hub",
 		"not a name such as pi.local yet. Enter its IP address.",
@@ -357,10 +369,12 @@ func TestS13_ADR_1_S13_ADR_3_PrivateAddressIsCheckedAndBound(t *testing.T) {
 		"172.17.0.1 is not an address of this machine.",
 		"the installer does not support IPv6 addresses.",
 		"Use 127.0.0.1 to open the hub on this machine only.",
+		"Enter a *.ts.net name of letters, digits, dots and dashes.",
 		"Choose a number from the list.",
 		"Port 8090 is in use on 100.101.102.103. Choose another port.",
 		"Enter a port from 1 to 65535.",
 		"Port 22 is in use on 100.101.102.103.",
+		"Port 8092 is in use on 100.101.102.103.",
 		"Open      http://100.101.102.103:8091")
 	if strings.Count(out, "Choose 1 or 2: ") != 2 || strings.Contains(out, "br-0a1b2c") || strings.Contains(out, "docker0") {
 		t.Fatalf("mode question or address list:\n%s", out)
@@ -383,7 +397,7 @@ func TestS13_ADR_1_S13_ADR_3_PrivateAddressIsCheckedAndBound(t *testing.T) {
 func TestS13_ADR_2_DomainIsCheckedAndProxied(t *testing.T) {
 	f := newHubFixture(t)
 	f.set("networks.json", strings.Replace(hubNetworks, "172.17.0.0/16", "172.30.0.0/16", 1))
-	f.set("routes", hubRoutes+"10.231.89.0/24 dev wg0 proto kernel\n")
+	f.set("routes", hubRoutes+"10.231.89.0/24 dev wg0 proto kernel\n0.0.0.0/1 via 10.8.0.1 dev tun0\n128.0.0.0/1 via 10.8.0.1 dev tun0\n")
 	out := f.mustRun("", "1", "localhost", "203.0.113.7", "bad_name.example.com", "missing.example.com",
 		"elsewhere.example.com", "n", "WATCHET.example.com", "you@example.com", "Your Name", "")
 	wantText(t, out,
@@ -410,6 +424,12 @@ func TestS13_ADR_2_DomainIsCheckedAndProxied(t *testing.T) {
 	out = f.mustRun("", "1", "elsewhere.example.com", "y", "you@example.com", "Your Name", "")
 	wantText(t, out, "Open      https://elsewhere.example.com")
 	wantText(t, f.read(filepath.Join(f.dir(), "compose.yaml")), "WATCHET_TRUSTED_PROXIES: 172.30.89.2\n")
+
+	f = newHubFixture(t)
+	out = f.mustRun("", "1", "vps.example.com", "you@example.com", "Your Name", "")
+	if strings.Contains(out, "Continue anyway?") {
+		t.Fatalf("a name /etc/hosts gives this machine was questioned:\n%s", out)
+	}
 
 	for _, tc := range []struct{ name, want string }{
 		{"port 80 taken", "Port 80 is in use on this machine"},
@@ -438,9 +458,9 @@ func TestS13_ADR_2_DomainIsCheckedAndProxied(t *testing.T) {
 func TestS13_ADM_1_AdminIsAskedAgain(t *testing.T) {
 	f := newHubFixture(t)
 	f.set("refuse-admin", "watchet: invalid email address\n")
-	out := f.mustRun("", "2", "", "", "no-at", "a@b@c", "@example.com", "You@Example.com", "", "Your Name", "",
+	out := f.mustRun("", "2", "", "", "no-at", "a@b@c", "@example.com", "-x@example.com", "You@Example.com", "", "Your Name", "",
 		"second@example.com", "Second")
-	if strings.Count(out, "Enter an email address, such as you@example.com.") != 3 {
+	if strings.Count(out, "Enter an email address, such as you@example.com.") != 4 {
 		t.Fatalf("bad emails were not refused:\n%s", out)
 	}
 	wantText(t, out, "Enter a name.", "Admin      you@example.com (Your Name)",
@@ -505,13 +525,18 @@ services:
 		user  string
 		chown string
 	}{
-		{"sudo", []string{"SUDO_UID=1001", "SUDO_GID=1002"}, `user: "1001:1002"`, "-R 1001:1002 "},
+		{"sudo", []string{"SUDO_UID=1001", "SUDO_GID=1002", "SUDO_USER=tester"}, `user: "1001:1002"`, "-R 1001:1002 "},
 		{"root", nil, `user: "65532:65532"`, "65532:65532 "},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newHubFixture(t)
 			f.set("uid", "0\n")
 			f.env = append(f.env, tc.env...)
+			if tc.name == "sudo" {
+				// sudo sets HOME to root's; the default directory stays in the invoking user's home.
+				f.env = append(f.env, "HOME="+filepath.Join(f.root, "roothome"))
+				f.set("passwd", "tester:x:1001:1002::"+f.home+":/bin/sh\n")
+			}
 			f.mustRun(privateAnswers()...)
 			wantText(t, f.read(filepath.Join(f.dir(), "compose.yaml")), tc.user)
 			want := tc.chown + f.dir()
@@ -532,7 +557,7 @@ func TestS13_INS_3_StartFailures(t *testing.T) {
 	if err == nil {
 		t.Fatalf("install succeeded:\n%s", out)
 	}
-	wantText(t, out, "Could not download ghcr.io/watchet-dev/watchet-hub:1.2.3. The release may still be publishing its image")
+	wantText(t, out, "Could not download the images of ghcr.io/watchet-dev/watchet-hub:1.2.3. A new release may still be publishing its image")
 
 	f = newHubFixture(t)
 	f.set("up-fails", "")
@@ -540,7 +565,7 @@ func TestS13_INS_3_StartFailures(t *testing.T) {
 	if err == nil {
 		t.Fatalf("install succeeded:\n%s", out)
 	}
-	wantText(t, out, "logs: compose logs --no-color --tail 30 watchet", "The hub did not start. Fix the cause and run the installer again.")
+	wantText(t, out, "logs: compose logs --no-color --tail 30\n", "The hub did not start. Fix the cause and run the installer again.")
 	if f.users() != "" {
 		t.Fatal("an admin was created")
 	}
@@ -594,6 +619,14 @@ func TestS13_RE_1_FinishedInstallIsLeftAlone(t *testing.T) {
 		if f.installState() != state {
 			t.Fatal("a rerun changed the install")
 		}
+	}
+	f.set("list-fails", "")
+	out, err := f.run("")
+	if err == nil || !strings.Contains(out, "Could not list the hub's users in "+f.dir()+".") || strings.Contains(out, "Admin email") {
+		t.Fatalf("a failed listing was taken for an empty hub: %v\n%s", err, out)
+	}
+	if f.installState() != state {
+		t.Fatal("a failed listing changed the install")
 	}
 }
 

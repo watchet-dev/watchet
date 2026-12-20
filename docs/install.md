@@ -223,6 +223,9 @@ applications.
 - **The hub sees every visitor as Caddy's address**: `WATCHET_TRUSTED_PROXIES` must match the proxy's address.
 - **"Disk space is low"** under **Admin → System**: free space on the data disk. Below the
   `WATCHET_MIN_FREE_MB` floor the hub refuses error events and self-backups.
+- **A hub without a domain is down after a reboot**: its port is published on one address, and Docker could not
+  publish it while that address was missing, for example a VPN that came up after Docker or a changed home
+  network address. Once the address is there, run `docker compose up -d` in the hub's directory.
 - **A server stays offline**: see [Agent](agent.md#when-the-server-stays-offline).
 - **Lost the admin password**: `docker compose exec watchet /watchet user reset-password EMAIL` prints a new one.
 
