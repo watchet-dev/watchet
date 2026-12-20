@@ -187,6 +187,24 @@ func TestS1_INS_5_EnrollsBeforeDownloadWithoutCodeInArguments(t *testing.T) {
 	}
 }
 
+func TestS1_INS_8_PlainTextWhenOutputIsNotATerminal(t *testing.T) {
+	const agent = "#!/bin/sh\nexit 0\n"
+	hub := newFakeHub(t, agent)
+	hub.setReply(func(w http.ResponseWriter, _ enrollRequest) {
+		fmt.Fprintf(w, "WATCHET_HUB_URL=%s\nWATCHET_AGENT_TOKEN=%s\n", hub.URL, fixtureToken)
+	})
+	f := newScriptFixture(t, hub.Server, agent)
+	f.env = append(f.env, "TERM=xterm-256color")
+	output, err := f.run("--hub", hub.URL, "--enroll", fixtureCode, "--unknown")
+	if err != nil || !strings.Contains(output, "warning: unknown flag ignored\n") ||
+		!strings.Contains(output, "\n\nwatchet-agent test is running. The server shows up online in the hub once it connects.\n") {
+		t.Fatalf("install: %v %s", err, output)
+	}
+	if strings.Contains(output, "\x1b") {
+		t.Fatalf("escape codes in output that is not a terminal: %q", output)
+	}
+}
+
 func TestS1_INS_5_RefusedEnrollmentStopsBeforeDownload(t *testing.T) {
 	const agent = "#!/bin/sh\nexit 0\n"
 	hub := newFakeHub(t, agent)

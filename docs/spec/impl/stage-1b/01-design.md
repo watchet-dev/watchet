@@ -438,3 +438,9 @@ Each release carries the rendered script, and it downloads the agent from that r
   it connects."; otherwise `systemctl --no-pager status` goes to stderr and the script exits 1 ("watchet-agent did not
   start").
 - **S1-INS-7** `--uninstall` → `watchet-agent uninstall` when the binary exists, else the same removals in `sh`.
+- **S1-INS-8** A blank line comes before "watchet-agent <version> is running.". On a terminal (standard output is one,
+  `NO_COLOR` is empty and `TERM` is not `dumb`) "Installing watchet-agent <version>", the backup question and its
+  hint are bold, the line "watchet-agent <version> is running. …" green, warnings, the advice to run again
+  without `--enroll` and "Docker database sources need --docker." yellow, and errors red (those on standard error
+  only when it is a terminal too). Otherwise the output is plain text. Tests check the plain text; colors are
+  checked by hand.
