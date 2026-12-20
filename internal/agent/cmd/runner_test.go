@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -214,6 +215,66 @@ func TestS1_AGT_11_RetryFailedJournalWrite(t *testing.T) {
 	defer r.mu.Unlock()
 	if len(r.running) != 0 || len(r.slots) != 0 {
 		t.Fatalf("running %d, slots %d after the result was journaled", len(r.running), len(r.slots))
+	}
+}
+
+// flakySpool fails the first spool writes, then records like recorder.
+type flakySpool struct {
+	recorder
+	failures atomic.Int32
+}
+
+func (f *flakySpool) Durable(ctx context.Context, e proto.Envelope) error {
+	if f.failures.Add(-1) >= 0 {
+		return errors.New("spool write failed")
+	}
+	return f.recorder.Durable(ctx, e)
+}
+
+func TestS1_AGT_10_RetryFailedSpoolWrite(t *testing.T) {
+	c := clock.NewFake(time.Unix(10, 0))
+	out := &flakySpool{recorder: recorder{Client: &conn.Client{Clock: c}, events: make(chan proto.Envelope, 8)}}
+	out.failures.Store(1)
+	var runs atomic.Int32
+	var registry Registry
+	if err := registry.Register("test.once", Spec{Recovery: Fail, Run: func(context.Context, json.RawMessage, func(any)) (any, error) {
+		runs.Add(1)
+		return map[string]int{"n": 1}, nil
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	r := open(t, t.TempDir(), c, &registry, out)
+	r.Handle(message(1, "test.once"))
+	if got := next(t, out.recorder); got.Type != "command_ack" {
+		t.Fatal(got.Type)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for c.WaitersIn(100*time.Millisecond) == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the failed spool write is not retried")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	c.Advance(100 * time.Millisecond)
+	if got := next(t, out.recorder); got.Type != "command_result" {
+		t.Fatalf("after the retry: %s, want command_result", got.Type)
+	}
+	if runs.Load() != 1 {
+		t.Fatalf("handler ran %d times, want 1", runs.Load())
+	}
+	// The slot is released just after the result is spooled, outside the lock the spool write held.
+	deadline = time.Now().Add(3 * time.Second)
+	for {
+		r.mu.Lock()
+		e, running, slots := r.entries[message(1, "test.once").ID], len(r.running), len(r.slots)
+		r.mu.Unlock()
+		if e != nil && e.State == "done" && running == 0 && slots == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("entry %+v, running %d, slots %d after the result was spooled", e, running, slots)
+		}
+		time.Sleep(time.Millisecond)
 	}
 }
 

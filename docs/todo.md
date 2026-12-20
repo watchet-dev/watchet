@@ -70,6 +70,9 @@ Work the existing features still need: bugs, gaps, tests, performance and cleanu
 
 - [ ] `internal/hub/sites/api/read_test.go`: the read-route test for `S2-API-7`…`11` checks only status 200; seed
       distinct rows and assert values and order.
+- [ ] `internal/agent/cmd/runner_test.go`: `TestS1_AGT_11_RetryFailedJournalWrite` checks `running` and `slots`
+      right after the result arrives, but the slot is released just after, outside the lock; wait for it as
+      `TestS1_AGT_10_RetryFailedSpoolWrite` does, or the test can fail at random.
 
 ## Performance
 
