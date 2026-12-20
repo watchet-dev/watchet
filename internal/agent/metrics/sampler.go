@@ -148,6 +148,20 @@ func (s *sampler) followStepBack(now time.Time) {
 	}
 	s.ring.remove(stale)
 	s.lastSample, s.lastDisk = 0, 0
+	// Built messages may hold stale samples and a retry time on the old clock: drop them and build again from the
+	// ring. A late ack of one then retires only its samples that are still valid.
+	for _, msg := range []*message{s.live, s.replay} {
+		if msg == nil {
+			continue
+		}
+		for ts := range stale {
+			delete(msg.samples, ts)
+		}
+		if msg.cancel != nil {
+			msg.cancel()
+		}
+	}
+	s.live, s.replay = nil, nil
 	s.opts.Log.Warn("system clock stepped back, metrics schedule restarted",
 		"scheduled", scheduled, "now", now, "dropped", len(stale))
 }
