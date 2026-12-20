@@ -208,16 +208,15 @@ func statusLog(ctx context.Context, q db.Querier, id string, from int64) ([]stat
 	return spans, rows.Err()
 }
 
-// overdue lists heartbeats of active workspaces whose deadline has passed.
-type overdueItem struct {
-	id, workspace string
-	graceS        int
-}
+type overdueItem struct{ id, workspace string }
 
-func overdue(ctx context.Context, q db.Querier, now int64) ([]overdueItem, error) {
-	rows, err := q.QueryContext(ctx, `SELECT h.id,h.workspace_id,h.grace_s FROM heartbeats h
+// overdue lists heartbeats of active workspaces whose deadline has passed and whose restart grace has ended:
+// the grace filter runs before the limit, so heartbeats still in their grace never hide expired ones.
+func overdue(ctx context.Context, q db.Querier, now, started int64) ([]overdueItem, error) {
+	rows, err := q.QueryContext(ctx, `SELECT h.id,h.workspace_id FROM heartbeats h
  JOIN workspaces w ON w.id=h.workspace_id AND w.status='active'
- WHERE h.deadline_ms IS NOT NULL AND h.deadline_ms<=? ORDER BY h.deadline_ms LIMIT 1000`, now)
+ WHERE h.deadline_ms IS NOT NULL AND h.deadline_ms<=? AND ?+h.grace_s*1000<=?
+ ORDER BY h.deadline_ms LIMIT 1000`, now, started, now)
 	if err != nil {
 		return nil, err
 	}
@@ -225,7 +224,7 @@ func overdue(ctx context.Context, q db.Querier, now int64) ([]overdueItem, error
 	var out []overdueItem
 	for rows.Next() {
 		var item overdueItem
-		if err := rows.Scan(&item.id, &item.workspace, &item.graceS); err != nil {
+		if err := rows.Scan(&item.id, &item.workspace); err != nil {
 			return nil, err
 		}
 		out = append(out, item)

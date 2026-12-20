@@ -146,15 +146,11 @@ func (s *Service) commit(ctx context.Context, tx *db.Tx, h Heartbeat, c change) 
 // checkDeadlines takes overdue heartbeats down once the restart grace has passed (S10-ST-2 to S10-ST-4, S10-ST-6).
 func (s *Service) checkDeadlines(ctx context.Context) error {
 	now := s.clock.Now()
-	items, err := overdue(ctx, s.db.Reader(), now.UnixMilli())
+	items, err := overdue(ctx, s.db.Reader(), now.UnixMilli(), s.started.Load())
 	if err != nil {
 		return err
 	}
-	started := time.UnixMilli(s.started.Load())
 	for _, item := range items {
-		if now.Before(started.Add(time.Duration(item.graceS) * time.Second)) {
-			continue
-		}
 		if err := s.db.Write(ctx, func(tx *db.Tx) error { return s.expire(ctx, tx, item.workspace, item.id) }); err != nil {
 			return err
 		}
