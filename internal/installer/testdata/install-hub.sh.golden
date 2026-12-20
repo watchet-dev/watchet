@@ -94,7 +94,10 @@ EOF
 
 # local_addresses prints "address interface" for each address of this machine, Docker's interfaces left out.
 local_addresses() {
-    ip -o addr show | awk '$2 !~ /^(docker|br-|veth)/ { split($4, parts, "/"); print parts[1], $2 }'
+    ip -o addr show | awk '
+        $2 ~ /^(docker|veth)/ { next }
+        $2 ~ /^br-/ && length($2) == 15 && substr($2, 4) !~ /[^0-9a-f]/ { next }
+        { split($4, parts, "/"); print parts[1], $2 }'
 }
 
 is_local() {
@@ -176,6 +179,11 @@ choose_dir() {
             say 'Choose a directory other than /.'
             continue
         fi
+        case "$dir/" in
+            */./*|*/../*|*//*)
+                say 'Enter the path without ".", ".." or "//" in it.'
+                continue ;;
+        esac
         if [ -f "$dir/compose.yaml" ]; then
             case "$(head -n 1 "$dir/compose.yaml")" in
                 "$marker"*) existing=1; return ;;
@@ -231,10 +239,12 @@ choose_domain() {
                 say 'Enter a full domain name, with a dot.'
                 continue ;;
         esac
-        if valid_ipv4 "$domain"; then
-            say 'Enter a domain name, not an IP address. Without a domain, choose a private network address.'
-            continue
-        fi
+        case "${domain##*.}" in
+            *[!0-9]*) ;;
+            *)
+                say 'Enter a domain name, not an IP address. Without a domain, choose a private network address.'
+                continue ;;
+        esac
         addresses=$(getent ahosts "$domain" | awk '{ print $1 }' | sort -u)
         if [ -z "$addresses" ]; then
             say "$domain does not resolve. Point its A or AAAA record at this machine, then enter it again."
@@ -395,11 +405,17 @@ EOF
 
 # choose_subnet picks the first candidate /24 that overlaps no Docker network and no route of this machine.
 choose_subnet() {
-    networks=$(docker network ls -q)
+    networks=$(docker network ls -q) || fail 'Could not list the Docker networks.'
     # shellcheck disable=SC2086 # one argument per network id
+    inspected=$(docker network inspect $networks) || fail 'Could not read the Docker networks.'
+    routes=$(ip -4 route show table all) || fail 'Could not read the routes of this machine.'
+    # A route's destination follows its type, if any; a bare address is a /32.
     taken=$({
-        docker network inspect $networks | sed -n 's/.*"Subnet": *"\([^"]*\)".*/\1/p'
-        ip -4 route show table all | awk '{ print $1 }'
+        printf '%s\n' "$inspected" | sed -n 's/.*"Subnet": *"\([^"]*\)".*/\1/p'
+        printf '%s\n' "$routes" | awk '
+            $1 ~ /^(unicast|local|broadcast|blackhole|unreachable|prohibit|throw|nat|anycast|multicast)$/ { $1 = $2 }
+            $1 == "default" || $1 == "" { next }
+            { print ($1 ~ /\//) ? $1 : $1 "/32" }'
     } | while read -r cidr; do
         case "${cidr#*/}" in
             [0-7]) ;;
@@ -496,7 +512,6 @@ write_files() {
         printf '%s {\n\tencode zstd gzip\n\treverse_proxy watchet:8090\n}\n' "$domain" >"$dir/Caddyfile"
     fi
     write_compose >"$dir/compose.yaml.tmp"
-    mv "$dir/compose.yaml.tmp" "$dir/compose.yaml"
     if [ "$(id -u)" -eq 0 ]; then
         if [ "$uid" -eq 65532 ]; then
             chown "$uid:$gid" "$dir/data"
@@ -504,6 +519,7 @@ write_files() {
             chown -R "$uid:$gid" "$dir"
         fi
     fi
+    mv "$dir/compose.yaml.tmp" "$dir/compose.yaml"
 }
 
 # read_install takes the address, mode and bound address of an installed hub from its compose.yaml.
@@ -549,7 +565,7 @@ wait_https() {
 start_hub() {
     say 'Downloading the hub image...'
     docker compose pull --quiet ||
-        fail "Could not download the images of $hub_image. A new release may still be publishing its image: run the installer again later."
+        fail "Could not download the images in compose.yaml (the hub's is $hub_image). A new release may still be publishing its image: run the installer again later."
     say 'Starting the hub...'
     if ! docker compose up -d --wait --wait-timeout 120; then
         docker compose logs --no-color --tail 30 >&2 || true
@@ -595,10 +611,22 @@ finish() {
 # check_other_install stops a new install when the Compose project of an installed hub exists for another
 # directory: both would share the project, and starting this one would replace the other's containers.
 check_other_install() {
-    other=$(docker compose ls -a --format json | tr '{' '\n' |
+    projects=$(docker compose ls -a --format json) || fail 'Could not list the Docker Compose projects.'
+    other=$(printf '%s\n' "$projects" | tr '{' '\n' |
         sed -n 's/.*"Name":"watchet-hub".*"ConfigFiles":"\([^"]*\)".*/\1/p')
-    if [ -n "$other" ] && [ "$other" != "$dir/compose.yaml" ]; then
-        fail "This machine already has a hub from the installer: ${other%/compose.yaml}. Run the installer again with that directory, or remove that hub first (docker compose down in its directory)."
+    other=${other%/compose.yaml}
+    if [ -z "$other" ]; then
+        return 0
+    fi
+    if [ -d "$other" ]; then
+        other=$(cd "$other" && pwd -P)
+    fi
+    here=$dir
+    if [ -d "$dir" ]; then
+        here=$(cd "$dir" && pwd -P)
+    fi
+    if [ "$other" != "$here" ]; then
+        fail "This machine already has a hub from the installer: $other. Run the installer again with that directory, or remove that hub first (docker compose down in its directory)."
     fi
 }
 
@@ -620,9 +648,11 @@ main() {
     trap 'rm -rf -- "$tmp"' EXIT
     say "Watchet hub $version installer"
     hub_image=$image:$version
+    unset COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES COMPOSE_PATH_SEPARATOR
     check_machine
     open_answers
     choose_dir
+    check_other_install
     if [ "$existing" -eq 1 ]; then
         cd "$dir"
         read_install
@@ -636,7 +666,6 @@ main() {
         choose_admin
         summary
     else
-        check_other_install
         choose_mode
         if [ "$mode" = domain ]; then
             choose_domain

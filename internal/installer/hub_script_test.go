@@ -28,7 +28,8 @@ const (
 		"3: eth1    inet 198.51.100.4/24 scope global eth1\n" +
 		"4: tailscale0    inet 100.101.102.103/32 scope global tailscale0\n" +
 		"5: docker0    inet 172.17.0.1/16 brd 172.17.255.255 scope global docker0\n" +
-		"6: br-0a1b2c    inet 172.18.0.1/16 scope global br-0a1b2c\n"
+		"6: br-0a1b2c3d4e5f    inet 172.18.0.1/16 scope global br-0a1b2c3d4e5f\n" +
+		"7: br-lan    inet 192.168.8.1/24 scope global br-lan\n"
 	hubRoutes   = "default via 192.168.1.1 dev eth0\n192.168.1.0/24 dev eth0 proto kernel\n172.17.0.0/16 dev docker0\n"
 	hubNetworks = "[\n    {\n        \"Name\": \"bridge\",\n        \"IPAM\": {\n            \"Config\": [\n" +
 		"                {\n                    \"Subnet\": \"172.17.0.0/16\",\n                    \"Gateway\": \"172.17.0.1\"\n                }\n" +
@@ -66,7 +67,7 @@ func newHubFixture(t *testing.T) *hubFixture {
 	stubs := map[string]string{
 		"uname": `case "$1" in -s) echo Linux ;; -m) cat ` + fx + `/arch 2>/dev/null || echo x86_64 ;; esac`,
 		"id":    `case "$1" in -u) cat ` + fx + `/uid 2>/dev/null || echo 1000 ;; -g) cat ` + fx + `/uid 2>/dev/null || echo 1000 ;; -un) echo tester ;; esac`,
-		"ip":    `case "$*" in "-o addr show") cat ` + fx + `/addr ;; "-4 route show table all") cat ` + fx + `/routes ;; *) exit 1 ;; esac`,
+		"ip":    `case "$*" in "-o addr show") cat ` + fx + `/addr ;; "-4 route show table all") [ ! -e ` + fx + `/routes-fail ] && cat ` + fx + `/routes ;; *) exit 1 ;; esac`,
 		"ss":    `cat ` + fx + `/listen`,
 		"getent": `if [ "$1" = passwd ]; then
     awk -F: -v name="$2" '$1 == name { print; found = 1 } END { exit found ? 0 : 2 }' ` + fx + `/passwd
@@ -79,16 +80,19 @@ END { exit found ? 0 : 2 }' ` + fx + `/hosts`,
 		"stat":    `cat ` + fx + `/fstype 2>/dev/null || echo ext2/ext3`,
 		"curl":    `[ ! -e ` + fx + `/https-down ]`,
 		"sleep":   `exit 0`,
-		"chown":   `printf '%s\n' "$*" >>` + fx + `/chown.log`,
+		"chown":   `[ ! -e ` + fx + `/chown-fails ] && printf '%s\n' "$*" >>` + fx + `/chown.log`,
 		"docker": `fx=` + fx + `
 printf '%s\n' "$*" >>"$fx/docker.log"
+if [ -n "${COMPOSE_FILE:-}${COMPOSE_PROJECT_NAME:-}" ]; then echo 'the Compose environment reached docker' >&2; exit 1; fi
 case "$*" in
     info)
         if [ -e "$fx/docker-info-error" ]; then cat "$fx/docker-info-error" >&2; exit 1; fi ;;
     "compose version") [ ! -e "$fx/no-compose" ] ;;
-    "compose ls -a --format json") cat "$fx/projects.json" 2>/dev/null || echo '[]' ;;
+    "compose ls -a --format json")
+        if [ -e "$fx/ls-fails" ]; then echo 'Cannot connect to the Docker daemon' >&2; exit 1; fi
+        cat "$fx/projects.json" 2>/dev/null || echo '[]' ;;
     "network ls -q") echo n1 ;;
-    "network inspect n1") cat "$fx/networks.json" ;;
+    "network inspect n1") [ ! -e "$fx/inspect-fails" ] && cat "$fx/networks.json" ;;
     "compose pull --quiet") [ ! -e "$fx/pull-fails" ] ;;
     "compose up -d --wait --wait-timeout 120")
         if [ -e "$fx/up-fails" ]; then echo 'container watchet-hub-watchet-1 is unhealthy' >&2; exit 1; fi
@@ -303,12 +307,16 @@ func TestS13_DIR_1_DirectoryIsAskedAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(locked, 0o700) })
-	answers := []string{"~/full", "~/afile", "locked/sub", "~/hub/"}
+	answers := []string{"~/full", "~/afile", "~/missing/../full", "locked/sub", "~/hub/"}
 	if os.Getuid() == 0 {
-		answers = []string{"~/full", "~/afile", "~/hub/"}
+		answers = []string{"~/full", "~/afile", "~/missing/../full", "~/hub/"}
 	}
 	out := f.mustRun(append(answers, privateAnswers()[1:]...)...)
-	wantText(t, out, "Install directory ["+f.dir()+"]: ", f.home+"/full is not empty.", f.home+"/afile is a file.")
+	wantText(t, out, "Install directory ["+f.dir()+"]: ", f.home+"/full is not empty.", f.home+"/afile is a file.",
+		`Enter the path without ".", ".." or "//" in it.`)
+	if _, err := os.Stat(filepath.Join(f.home, "missing")); !os.IsNotExist(err) {
+		t.Fatal("a refused path was created")
+	}
 	if os.Getuid() != 0 {
 		wantText(t, out, "This user cannot write to "+locked+".")
 	}
@@ -354,6 +362,29 @@ func TestS13_DIR_3_OneInstallerHubPerMachine(t *testing.T) {
 	f = newHubFixture(t)
 	f.set("projects.json", `[{"Name":"watchet-hub","Status":"exited(1)","ConfigFiles":"`+f.dir()+`/compose.yaml"}]`)
 	f.mustRun(privateAnswers()...)
+
+	// A first run that stopped in one directory, then a hub installed in another: rerunning the first stops.
+	f = newHubFixture(t)
+	f.set("up-fails", "")
+	if out, err := f.run(privateAnswers()...); err == nil {
+		t.Fatalf("install succeeded:\n%s", out)
+	}
+	f.unset("up-fails")
+	f.set("projects.json", `[{"Name":"watchet-hub","Status":"running(1)","ConfigFiles":"/srv/hub/compose.yaml"}]`)
+	f.set("running", "")
+	before := len(f.docker())
+	out, err = f.run("", "you@example.com", "Your Name", "")
+	if err == nil || !strings.Contains(out, "This machine already has a hub from the installer: /srv/hub.") || strings.Contains(out, "Admin email") ||
+		strings.Contains(f.docker()[before:], "user list") {
+		t.Fatalf("a rerun beside another hub went on: %v\n%s", err, out)
+	}
+
+	f = newHubFixture(t)
+	f.set("ls-fails", "")
+	out, err = f.run(privateAnswers()...)
+	if err == nil || !strings.Contains(out, "Could not list the Docker Compose projects.") {
+		t.Fatalf("a failed project lookup was taken for none: %v\n%s", err, out)
+	}
 }
 
 func TestS13_ADR_1_S13_ADR_3_PrivateAddressIsCheckedAndBound(t *testing.T) {
@@ -362,7 +393,7 @@ func TestS13_ADR_1_S13_ADR_3_PrivateAddressIsCheckedAndBound(t *testing.T) {
 	out := f.mustRun("", "3", "2", "pi.local", "8.8.8.8", "192.168.1.99", "172.17.0.1", "fd00::1", "127.0.0.2", "x_y.ts.net", "7", "2",
 		"", "0", "70000", "22", "8092", "8091", "you@example.com", "Your Name", "")
 	wantText(t, out,
-		"  1) 192.168.1.10 (eth0)\n  2) 100.101.102.103 (tailscale0)\nAddress of the hub",
+		"  1) 192.168.1.10 (eth0)\n  2) 100.101.102.103 (tailscale0)\n  3) 192.168.8.1 (br-lan)\nAddress of the hub",
 		"not a name such as pi.local yet. Enter its IP address.",
 		"8.8.8.8 is not a private address. A hub on a public address needs a domain and HTTPS: choose option 1.",
 		"192.168.1.99 is not an address of this machine.",
@@ -376,7 +407,7 @@ func TestS13_ADR_1_S13_ADR_3_PrivateAddressIsCheckedAndBound(t *testing.T) {
 		"Port 22 is in use on 100.101.102.103.",
 		"Port 8092 is in use on 100.101.102.103.",
 		"Open      http://100.101.102.103:8091")
-	if strings.Count(out, "Choose 1 or 2: ") != 2 || strings.Contains(out, "br-0a1b2c") || strings.Contains(out, "docker0") {
+	if strings.Count(out, "Choose 1 or 2: ") != 2 || strings.Contains(out, "br-0a1b2c3d4e5f") || strings.Contains(out, "docker0") {
 		t.Fatalf("mode question or address list:\n%s", out)
 	}
 	compose := f.read(filepath.Join(f.dir(), "compose.yaml"))
@@ -398,7 +429,7 @@ func TestS13_ADR_2_DomainIsCheckedAndProxied(t *testing.T) {
 	f := newHubFixture(t)
 	f.set("networks.json", strings.Replace(hubNetworks, "172.17.0.0/16", "172.30.0.0/16", 1))
 	f.set("routes", hubRoutes+"10.231.89.0/24 dev wg0 proto kernel\n0.0.0.0/1 via 10.8.0.1 dev tun0\n128.0.0.0/1 via 10.8.0.1 dev tun0\n")
-	out := f.mustRun("", "1", "localhost", "203.0.113.7", "bad_name.example.com", "missing.example.com",
+	out := f.mustRun("", "1", "localhost", "203.0.113.7", "127.1", "bad_name.example.com", "missing.example.com",
 		"elsewhere.example.com", "n", "WATCHET.example.com", "you@example.com", "Your Name", "")
 	wantText(t, out,
 		"Enter a full domain name, with a dot.",
@@ -409,6 +440,9 @@ func TestS13_ADR_2_DomainIsCheckedAndProxied(t *testing.T) {
 		"Continue anyway? [y/N]: ",
 		"Waiting for the HTTPS certificate of watchet.example.com...",
 		"Open      https://watchet.example.com")
+	if strings.Count(out, "Enter a domain name, not an IP address.") != 2 {
+		t.Fatalf("203.0.113.7 and 127.1 were not both refused:\n%s", out)
+	}
 	compose := f.read(filepath.Join(f.dir(), "compose.yaml"))
 	wantText(t, compose,
 		"WATCHET_PUBLIC_URL: https://watchet.example.com\n      WATCHET_TRUSTED_PROXIES: 10.231.90.2\n",
@@ -426,23 +460,33 @@ func TestS13_ADR_2_DomainIsCheckedAndProxied(t *testing.T) {
 	wantText(t, f.read(filepath.Join(f.dir(), "compose.yaml")), "WATCHET_TRUSTED_PROXIES: 172.30.89.2\n")
 
 	f = newHubFixture(t)
+	f.set("routes", hubRoutes+"172.30.89.2 dev wg0 table 52\nblackhole 172.30.90.0/24 proto static\nlocal 172.30.91.7 dev lo table local\n")
+	f.mustRun("", "1", "watchet.example.com", "you@example.com", "Your Name", "")
+	wantText(t, f.read(filepath.Join(f.dir(), "compose.yaml")), "WATCHET_TRUSTED_PROXIES: 172.30.92.2\n")
+
+	f = newHubFixture(t)
 	out = f.mustRun("", "1", "vps.example.com", "you@example.com", "Your Name", "")
 	if strings.Contains(out, "Continue anyway?") {
 		t.Fatalf("a name /etc/hosts gives this machine was questioned:\n%s", out)
 	}
 
-	for _, tc := range []struct{ name, want string }{
-		{"port 80 taken", "Port 80 is in use on this machine"},
-		{"no free network", "Every network the installer can use for the HTTPS proxy overlaps"},
+	for _, tc := range []struct {
+		name, want string
+		setup      func(f *hubFixture)
+	}{
+		{"port 80 taken", "Port 80 is in use on this machine", func(f *hubFixture) {
+			f.set("listen", hubListening+"LISTEN 0 511 *:80 *:*\n")
+		}},
+		{"no free network", "Every network the installer can use for the HTTPS proxy overlaps", func(f *hubFixture) {
+			f.set("networks.json", strings.Replace(hubNetworks, "172.17.0.0/16", "172.30.0.0/16", 1))
+			f.set("routes", hubRoutes+"10.231.0.0/16 dev wg0\n")
+		}},
+		{"networks unreadable", "Could not read the Docker networks.", func(f *hubFixture) { f.set("inspect-fails", "") }},
+		{"routes unreadable", "Could not read the routes of this machine.", func(f *hubFixture) { f.set("routes-fail", "") }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newHubFixture(t)
-			if tc.name == "port 80 taken" {
-				f.set("listen", hubListening+"LISTEN 0 511 *:80 *:*\n")
-			} else {
-				f.set("networks.json", strings.Replace(hubNetworks, "172.17.0.0/16", "172.30.0.0/16", 1))
-				f.set("routes", hubRoutes+"10.231.0.0/16 dev wg0\n")
-			}
+			tc.setup(f)
 			out, err := f.run("", "1", "watchet.example.com", "you@example.com", "Your Name", "")
 			if err == nil {
 				t.Fatalf("install succeeded:\n%s", out)
@@ -548,6 +592,17 @@ services:
 			}
 		})
 	}
+	t.Run("ownership fails", func(t *testing.T) {
+		f := newHubFixture(t)
+		f.set("uid", "0\n")
+		f.set("chown-fails", "")
+		if out, err := f.run(privateAnswers()...); err == nil {
+			t.Fatalf("install succeeded:\n%s", out)
+		}
+		if _, err := os.Stat(filepath.Join(f.dir(), "compose.yaml")); !os.IsNotExist(err) {
+			t.Fatal("compose.yaml marks an install whose owners were not set")
+		}
+	})
 }
 
 func TestS13_INS_3_StartFailures(t *testing.T) {
@@ -557,7 +612,7 @@ func TestS13_INS_3_StartFailures(t *testing.T) {
 	if err == nil {
 		t.Fatalf("install succeeded:\n%s", out)
 	}
-	wantText(t, out, "Could not download the images of ghcr.io/watchet-dev/watchet-hub:1.2.3. A new release may still be publishing its image")
+	wantText(t, out, "Could not download the images in compose.yaml (the hub's is ghcr.io/watchet-dev/watchet-hub:1.2.3). A new release may still be publishing its image")
 
 	f = newHubFixture(t)
 	f.set("up-fails", "")
@@ -580,6 +635,7 @@ func TestS13_INS_3_StartFailures(t *testing.T) {
 
 func TestS13_INS_4_FinalReport(t *testing.T) {
 	f := newHubFixture(t)
+	f.env = append(f.env, "COMPOSE_FILE=/srv/other/compose.yaml", "COMPOSE_PROJECT_NAME=other")
 	out := f.mustRun(privateAnswers()...)
 	wantText(t, out, "The hub is running.\n\n  Open      http://192.168.1.10:8090\n  Email     you@example.com\n  Password  "+hubPassword+"\n",
 		"The password is shown only once",
@@ -619,6 +675,20 @@ func TestS13_RE_1_FinishedInstallIsLeftAlone(t *testing.T) {
 		if f.installState() != state {
 			t.Fatal("a rerun changed the install")
 		}
+	}
+	if os.Getuid() != 0 {
+		// An install made as root leaves data/ that this user cannot search: the listing goes through the container.
+		data := filepath.Join(f.dir(), "data")
+		if err := os.Chmod(data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		before := len(f.docker())
+		out := f.mustRun("")
+		if err := os.Chmod(data, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		wantText(t, out, "The hub is already installed")
+		wantText(t, f.docker()[before:], "compose run --rm --no-deps -T watchet user list")
 	}
 	f.set("list-fails", "")
 	out, err := f.run("")

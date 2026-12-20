@@ -3,8 +3,9 @@
 package install
 
 import (
-	"bytes"
 	"context"
+	"crypto/sha256"
+	"fmt"
 	"net"
 	"net/http"
 	"os"
@@ -21,6 +22,34 @@ import (
 	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/installer"
 )
+
+// composeEnv is the test's environment without the Compose variables that would point docker compose at another
+// project.
+func composeEnv() []string {
+	var env []string
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, "COMPOSE_") {
+			env = append(env, kv)
+		}
+	}
+	return env
+}
+
+// compose runs docker compose in the install directory and returns its trimmed output.
+func compose(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	ctx, cancel := clock.WithTimeout(t.Context(), clock.Real(), time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "docker", append([]string{"compose"}, args...)...)
+	cmd.Dir = dir
+	cmd.Env = composeEnv()
+	cmd.Stdin = strings.NewReader("")
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("docker compose %s: %v", strings.Join(args, " "), err)
+	}
+	return strings.TrimSpace(string(out))
+}
 
 // runHubInstaller runs install-hub.sh without a terminal, as root's shell would after curl | sh, with the answers on
 // standard input.
@@ -72,6 +101,7 @@ func TestS13_A1_InstallHubFromRelease(t *testing.T) {
 		defer cancel()
 		down := exec.CommandContext(ctx, "docker", "compose", "down")
 		down.Dir = dir
+		down.Env = composeEnv()
 		if out, err := down.CombinedOutput(); err != nil {
 			t.Errorf("docker compose down: %v\n%s", err, out)
 		}
@@ -101,15 +131,23 @@ func TestS13_A1_InstallHubFromRelease(t *testing.T) {
 		t.Fatalf("sign-in with the printed password: HTTP %d", response.StatusCode)
 	}
 
-	compose, err := os.ReadFile(filepath.Join(dir, "compose.yaml"))
-	if err != nil {
-		t.Fatal(err)
+	state := func() string {
+		files := ""
+		for _, name := range []string{"compose.yaml", "data/encryption.key"} {
+			data, err := os.ReadFile(filepath.Join(dir, name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			files += fmt.Sprintf("%x|", sha256.Sum256(data))
+		}
+		return files + compose(t, dir, "ps", "-q", "watchet") + "|" + compose(t, dir, "exec", "-T", "watchet", "/watchet", "user", "list")
 	}
+	before := state()
 	again := runHubInstaller(t, script, root, dir)
 	if !strings.Contains(again, "The hub is already installed in "+dir+": "+origin) {
 		t.Fatalf("rerun:\n%s", again)
 	}
-	if after, err := os.ReadFile(filepath.Join(dir, "compose.yaml")); err != nil || !bytes.Equal(after, compose) {
-		t.Fatalf("the rerun changed compose.yaml: %v", err)
+	if after := state(); after != before {
+		t.Fatalf("the rerun changed the install:\n%s\n%s", before, after)
 	}
 }

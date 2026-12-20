@@ -41,23 +41,26 @@ Caddy's ports 80 and 443 are published.
 
 - **S13-DIR-1** The directory is asked with `$HOME/watchet` as the default, the home of `SUDO_USER` when root runs
   it through sudo; `~/` is expanded and a relative path is
-  taken from the current directory. A directory that is not empty and holds no installer `compose.yaml`
+  taken from the current directory. A path with a `.` or `..` part or an empty one (`//`) is refused, since the
+  checks below would read another directory than the one written. A directory that is not empty and holds no installer `compose.yaml`
   (S13-INS-2), or one the caller cannot create or write, is refused with the reason and asked again. A directory
   with the installer's `compose.yaml` goes to S13-RE-1 without further questions.
 - **S13-DIR-2** A directory on an SD card (`/dev/mmcblk*`) or on NFS or SMB is warned about (SQLite needs a
   reliable local disk) with "Install there anyway? [y/N]"; no asks for the directory again.
 - **S13-DIR-3** A machine holds one hub from the installer, since they share the Compose project `watchet-hub`:
-  when `docker compose ls -a` lists that project for another directory, a new install names that directory and
-  stops before the next question.
+  when `docker compose ls -a` lists that project for another directory (both compared with links resolved), the
+  script names that directory and stops before the next question, on a new install and on a rerun alike. A
+  project list that cannot be read stops the script too.
 - **S13-ADR-1** The script asks how the hub will be opened: 1, by a domain name over HTTPS; 2, by an address in
   a private network. Any other answer is asked again.
 - **S13-ADR-2** A domain is lowercased and must be a name of letters, digits, `-` and `.` with at least one dot,
-  not an IP address. It must resolve (`getent ahosts`), else it is asked again. When none of its addresses is an
+  not an IP address (a name whose last label is all digits counts as one, such as `127.1`). It must resolve (`getent ahosts`), else it is asked again. When none of its addresses is an
   address of this machine or a loopback address (a name `/etc/hosts` gives this machine), the script says where it points and asks "Continue anyway? [y/N]" (a machine behind
   NAT with ports forwarded); no asks for the domain again. Ports 80 or 443 in use (`ss`) stop the script with
   exit 1. The address is `https://<domain>`.
 - **S13-ADR-3** In a private network the script lists this machine's private and Tailscale IPv4 addresses
-  (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`; Docker's own interfaces left out) and offers
+  (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`; Docker's own interfaces `docker*`, `veth*` and `br-` with 12 hex digits left out, other
+  bridges such as `br-lan` kept) and offers
   the first as the default. It accepts a number from the list, an address of this machine in those ranges,
   `127.0.0.1`, or a `*.ts.net` name that resolves to such an address. Anything else is asked again with the
   reason: not an address of this machine; not a private address; a name such as `pi.local`, which the hub does
@@ -78,9 +81,12 @@ Caddy's ports 80 and 443 are published.
   otherwise, and `data/` then belongs to them. It creates `data/` with mode 700: the hub refuses a data directory
   its group or others may write. A domain adds the `caddy` service, a `Caddyfile`, and a network on the first
   `/24` of `172.30.89.0`, `172.30.90.0` … `172.30.99.0`, `10.231.89.0` … `10.231.99.0` that overlaps no Docker
-  network and no route of this machine in any routing table (routes shorter than `/8`, such as a full-tunnel
-  VPN's, aside); the hub trusts Caddy's address `.2` of it (`WATCHET_TRUSTED_PROXIES`). None free stops the
-  script before writing. A private address publishes `<address>:<port>:8090` and no other port.
+  network and no route of this machine in any routing table, whatever its type (a route to one address counts
+  as a `/32`; routes shorter than `/8`, such as a full-tunnel VPN's, aside); the hub trusts Caddy's address `.2`
+  of it (`WATCHET_TRUSTED_PROXIES`). None free, or Docker networks or routes that cannot be read, stop the
+  script before writing. A private address publishes `<address>:<port>:8090` and no other port. The owners are
+  set before `compose.yaml` is written, so a failure there leaves a directory that S13-DIR-1 refuses rather
+  than one S13-RE-2 would finish.
 - **S13-INS-3** It pulls the image (a failure says the release may still be publishing it, exit 1), then runs
   `docker compose up -d --wait`; a hub not healthy in 120 s prints the last 30 log lines of its services and "Fix the cause and
   run the installer again." with exit 1. A domain then waits up to 120 s for `https://<domain>/api/watchet/health`;
@@ -89,7 +95,9 @@ Caddy's ports 80 and 443 are published.
 - **S13-INS-4** It creates the first admin (`/watchet user create-admin`) and prints the address, the email, the
   generated password once, the advice to keep a copy of `data/encryption.key` off the machine, for an RFC 1918
   address the advice to reserve it for the machine in the router, and the link to the everyday commands of
-  `docs/install.md`.
+  `docs/install.md`. The caller's `COMPOSE_FILE`, `COMPOSE_PROJECT_NAME`, `COMPOSE_PROFILES` and
+  `COMPOSE_PATH_SEPARATOR` are ignored from the start, so every Compose command acts on this directory's
+  `compose.yaml` and the project `watchet-hub`.
 
 ## Rerun
 
