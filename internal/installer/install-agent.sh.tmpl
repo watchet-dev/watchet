@@ -12,9 +12,28 @@ docker=0
 backup=0
 uninstall=0
 enrolled=0
+bold='' red='' green='' yellow='' plain=''
+
+# setup_colors sets the escape sequences for bold and colors. They stay empty unless standard output is a terminal
+# that shows them (https://no-color.org), so piped or logged output is plain text.
+setup_colors() {
+    if [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-dumb}" != dumb ]; then
+        esc=$(printf '\033')
+        bold="${esc}[1m" red="${esc}[1;31m" green="${esc}[1;32m" yellow="${esc}[33m" plain="${esc}[0m"
+    fi
+}
+
+# to_stderr COLOR TEXT prints TEXT on standard error, in COLOR when standard error is a terminal too.
+to_stderr() {
+    if [ -t 2 ]; then
+        printf '%s%s%s\n' "$1" "$2" "$plain" >&2
+    else
+        printf '%s\n' "$2" >&2
+    fi
+}
 
 fail() {
-    printf '%s\n' "$1" >&2
+    to_stderr "$red" "$1"
     exit 1
 }
 
@@ -24,7 +43,7 @@ on_exit() {
     exit_status=$?
     rm -rf -- "$tmp"
     if [ "$exit_status" -ne 0 ] && [ "$enrolled" -eq 1 ]; then
-        printf '%s\n' 'The server is enrolled: run the install command again without --enroll to finish.' >&2
+        to_stderr "$yellow" 'The server is enrolled: run the install command again without --enroll to finish.'
     fi
 }
 
@@ -220,6 +239,7 @@ download_restic() {
 
 # Everything runs from main, called on the last line: a download cut short defines no main and runs nothing.
 main() {
+    setup_colors
     while [ "$#" -gt 0 ]; do
         case "$1" in
             --enroll)
@@ -243,7 +263,7 @@ main() {
             --docker) docker=1 ;;
             --backup) backup=1 ;;
             --uninstall) uninstall=1 ;;
-            *) printf '%s\n' 'warning: unknown flag ignored' >&2 ;;
+            *) to_stderr "$yellow" 'warning: unknown flag ignored' ;;
         esac
         shift
     done
@@ -288,7 +308,7 @@ main() {
     [ -z "$code" ] || [ -n "$hub" ] || fail '--enroll needs --hub'
     # A rerun without --enroll keeps agent.env, and the CA file in it, as they are.
     if [ -n "$ca_file" ] && [ -z "$code" ]; then
-        printf '%s\n' 'warning: --ca-file applies only with --enroll; ignored' >&2
+        to_stderr "$yellow" 'warning: --ca-file applies only with --enroll; ignored'
         ca_file=
     fi
     if [ -n "$ca_file" ] && { [ ! -f "$ca_file" ] || [ ! -r "$ca_file" ]; }; then
@@ -320,7 +340,7 @@ main() {
             --shell /usr/sbin/nologin watchet-agent
     fi
     if [ "$docker" -eq 1 ]; then
-        printf '%s\n' 'warning: members of the docker group are root-equivalent on this host' >&2
+        to_stderr "$yellow" 'warning: members of the docker group are root-equivalent on this host'
         usermod -aG docker watchet-agent
     fi
     install -d -m 0700 -o watchet-agent -g watchet-agent /var/lib/watchet-agent
@@ -338,7 +358,7 @@ main() {
     actual=$(sha256sum "$tmp/watchet-agent")
     [ "${actual%% *}" = "$expected" ] || fail 'agent checksum mismatch'
     printf '%s\n' 'The checksum proves the download was not corrupted, not who built it.'
-    printf 'Installing watchet-agent %s\n' "$version"
+    printf '%sInstalling watchet-agent %s%s\n' "$bold" "$version" "$plain"
 
     install -m 0755 -o root -g root "$tmp/watchet-agent" /usr/local/bin/watchet-agent.new
     # A manual install supersedes a remote update in progress: its rollback copy must not replace this binary.
@@ -393,7 +413,8 @@ UNIT
     systemctl enable watchet-agent
     systemctl restart watchet-agent
     if systemctl is-active --quiet watchet-agent; then
-        printf 'watchet-agent %s is running. The server shows up online in the hub once it connects.\n' "$version"
+        printf '\n%swatchet-agent %s is running. The server shows up online in the hub once it connects.%s\n' \
+            "$green" "$version" "$plain"
         enrolled=0
     else
         systemctl --no-pager status watchet-agent >&2 || true
@@ -401,17 +422,17 @@ UNIT
     fi
     if [ "$backup" -eq 1 ]; then
         if ! id -nG watchet-agent | tr ' ' '\n' | grep -qx docker; then
-            printf '%s\n' 'Docker database sources need --docker.'
+            printf '%sDocker database sources need --docker.%s\n' "$yellow" "$plain"
         fi
         if (exec 3</dev/tty) 2>/dev/null; then
-            printf '%s ' 'Run watchet-agent backup setup now? [y/N]'
+            printf '%sRun watchet-agent backup setup now? [y/N]%s ' "$bold" "$plain"
             if IFS= read -r answer </dev/tty; then
                 case "$answer" in
                     y|Y) /usr/local/bin/watchet-agent backup setup </dev/tty ;;
                 esac
             fi
         else
-            printf '%s\n' 'Run watchet-agent backup setup'
+            printf '%sRun watchet-agent backup setup%s\n' "$bold" "$plain"
         fi
     fi
 }

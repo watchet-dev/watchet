@@ -208,7 +208,8 @@ func flipEnvelope(s string) string {
 }
 
 func TestS0_KEY_9_KeyCheckRotation(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	// Every migration runs first: under -race on a loaded CI runner they took longer than 5 s.
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
 	dir := t.TempDir()
 	d, err := db.Open(ctx, db.Options{Path: filepath.Join(dir, "watchet.db"), Clock: clock.NewFake(time.Unix(0, 0))})

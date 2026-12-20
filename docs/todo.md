@@ -5,6 +5,9 @@ Work the existing features still need: bugs, gaps, tests, performance and cleanu
 
 ## Bugs
 
+- [ ] **A failed /me refresh signs the user out**: `auth.load` (`web/src/lib/stores/auth.svelte.ts`) clears `me` on
+      any error, so a network error or a 500 in the /me reload after a create, a rename, an ownership transfer or
+      "Add me as a member" sends a signed-in user to /login. Clear it only on a 401 and keep it on other errors.
 - [ ] **Two config pushes for one server can arrive in reverse order**: each push builds its snapshot before it
       waits to send, so two edits close together (or during a welcome) can send the older snapshot last, and the
       agent keeps it until the next edit or reconnect. Serialize the snapshot and the send per session (S1-GW-11).
@@ -18,6 +21,9 @@ Work the existing features still need: bugs, gaps, tests, performance and cleanu
 - [ ] **Audit log shows raw codes**: the Action column shows `channel.create`, `workspace.limits`; Details shows
       the raw field JSON (workspace and hub audit).
 - [ ] **`/admin` opens the 404 page**: only its subpages exist; redirect it to `/admin/workspaces`.
+- [ ] **The workspace overview keeps the tab title of the previous page**: `routes/(app)/w/[slug]/+page.svelte`
+      sets no `<title>`, so after moving to it inside the app the tab still reads, for example, "Create a
+      workspace · Watchet".
 - [ ] **"Change ignore" opens an empty form**: on an ignored issue the custom dialog keeps the title "Ignore this
       issue" and does not show the current time or count.
 - [ ] **Custom range mixes time zones** on the server page: the inputs are in browser time, the label after
@@ -62,6 +68,11 @@ Work the existing features still need: bugs, gaps, tests, performance and cleanu
       refuse such a hub URL until they are updated.
 - [ ] **Hub installer misses an SD card shown as `/dev/root`**: S13-DIR-2 matches `/dev/mmcblk*` in `df`, but
       Raspberry Pi OS without an initramfs (Bullseye and older) shows the SD root as `/dev/root`; resolve it first.
+- [ ] **Hub installer accepts a directory that Docker from snap cannot mount**: the Docker snap, which the Ubuntu
+      Server installer offers, reaches only home directories (`/home/*`, `/root`), and users report that a bind
+      mount from elsewhere, such as `/opt/watchet`, is created without an error but does not show the host
+      directory, so the hub would not see the files the installer wrote there. Detect a snap Docker (`docker` is
+      `/snap/bin/docker`, or the daemon's root directory is under `/var/snap/docker`) and refuse such a directory.
 - [ ] **Incident reasons are in English in the SPA**: notifications word them per recipient
       (`internal/hub/alerttext`), but the incident lists of sites and heartbeats show the raw hub text, such as
       "missed: no ping by 2026-12-16 11:00 UTC", with the time in UTC.

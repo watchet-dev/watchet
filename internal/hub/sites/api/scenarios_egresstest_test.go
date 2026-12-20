@@ -93,19 +93,35 @@ func (f fixture) transition(t *testing.T, action string) {
 
 func TestS2_A5_OfflineChecksDoNotCount(t *testing.T) {
 	f := scenario(t)
-	var fail atomic.Bool
+	var (
+		mu     sync.Mutex
+		fail   bool
+		served int // 503 answers given
+	)
 	target := f.h.SiteHTTP(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		if fail.Load() {
+		mu.Lock()
+		failing := fail
+		if failing {
+			served++
+		}
+		mu.Unlock()
+		if failing {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
 		w.WriteHeader(http.StatusOK)
 	}))
+	setFail := func(on bool) int {
+		mu.Lock()
+		defer mu.Unlock()
+		fail = on
+		return served
+	}
 	site := f.create(t, target)
 	f.advance(t, 40, func() bool { return f.status(t, site.ID) == "up" })
 	lastOnline := f.h.Read(t, "SELECT MAX(ts_ms) AS last FROM site_checks WHERE site_id=? AND trigger=0", site.ID)[0]["last"].(int64)
 	f.h.SetOnline(false)
-	fail.Store(true)
+	setFail(true)
 	f.advance(t, 160, func() bool {
 		return len(f.h.Read(t, "SELECT 1 FROM site_checks WHERE site_id=? AND trigger=3", site.ID)) >= 3
 	})
@@ -116,8 +132,14 @@ func TestS2_A5_OfflineChecksDoNotCount(t *testing.T) {
 	f.advance(t, 220, func() bool {
 		return len(f.h.Read(t, "SELECT 1 FROM incidents WHERE kind='hub_health' AND state='open'")) != 0
 	})
+	// S2-A5 brings the hub back with the target healthy. A check that got a 503 confirms the network only afterwards,
+	// so the network returns once every 503 is stored as offline: a confirmation still running would see it online
+	// and count the failure.
+	failures := setFail(false)
+	f.advance(t, 30, func() bool {
+		return len(f.h.Read(t, "SELECT 1 FROM site_checks WHERE site_id=? AND error='hub offline'", site.ID)) >= failures
+	})
 	f.h.SetOnline(true)
-	fail.Store(false)
 	count := len(f.h.Read(t, "SELECT 1 FROM site_checks WHERE site_id=? AND trigger=0", site.ID))
 	f.advance(t, 45, func() bool {
 		return len(f.h.Read(t, "SELECT 1 FROM site_checks WHERE site_id=? AND trigger=0", site.ID)) > count

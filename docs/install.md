@@ -9,6 +9,9 @@ purpose.
 
 - A Linux host, amd64 or arm64, with Docker and the Compose plugin. The compose file below caps the hub at 200 MB
   of memory; a Raspberry Pi is enough.
+- Swap on a host with less than 1 GB of memory. The hub itself needs little, but Docker, the system and its
+  automatic updates together can fill such a host: without swap it then rereads programs from disk all the time
+  and slows to a crawl.
 - A domain name that points to the host, for HTTPS. Inside a private network an IP address will do, see
   [below](#inside-a-private-network).
 - The data directory on a local SSD or VPS disk. SQLite needs reliable file locks and durable writes: an SD card
@@ -33,7 +36,8 @@ The script checks the machine, then asks:
      `http`. The script lists the host's private addresses and publishes the hub's port on the chosen one only,
      so other networks cannot reach it: Docker's published ports bypass host firewalls such as ufw. Reserve a
      home network address for the host in your router (a DHCP reservation): the hub stops answering when the
-     address changes. A `*.ts.net` name works; a name such as `pi.local` does not yet.
+     address changes. With Tailscale's MagicDNS the list also offers the host's `*.ts.net` name; a name such as
+     `pi.local` does not work yet.
 3. **The first admin**: email and name.
 
 After a summary and your confirmation it writes the files, pulls the hub image of its release, starts the hub,

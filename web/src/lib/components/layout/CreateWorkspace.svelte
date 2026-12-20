@@ -1,10 +1,11 @@
 <script lang="ts">
-	// First workspace for an admin (route 16). The creator is not a member yet, so the new workspace
-	// opens on the "No access" card with "Add me as a member".
+	// First workspace for an admin (route 16). The hub makes the creator its owner (S6-OWN-4): /me is
+	// reloaded before the workspace opens, or the shell still sees no membership and shows "No access".
 	import { goto } from '$app/navigation';
 	import { ApiError, api, ws } from '#lib/api/http.js';
 	import type { Workspace } from '#lib/api/types/core.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import { auth } from '#lib/stores/auth.svelte.js';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
 	import { errorMessage, fieldErrors } from '#lib/utils/errors.js';
 	import { card } from '#lib/components/common/styles.js';
@@ -26,6 +27,7 @@
 		try {
 			const body = slug.trim() ? { name, slug: slug.trim() } : { name };
 			const created = await api.post<Workspace>('/workspaces', body);
+			await auth.load();
 			await goto(ws(created.slug));
 		} catch (err) {
 			fields = fieldErrors(err);

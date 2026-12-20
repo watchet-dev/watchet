@@ -73,7 +73,8 @@ func newHubFixture(t *testing.T) *hubFixture {
     awk -F: -v name="$2" '$1 == name { print; found = 1 } END { exit found ? 0 : 2 }' ` + fx + `/passwd
     exit
 fi
-awk -v db="$1" -v name="$2" '$1 == name && (db != "ahostsv4" || $2 !~ /:/) { print $2, "STREAM", name; found = 1 }
+awk -v db="$1" -v name="$2" 'db == "hosts" { if ($2 == name) { print $2, $1; found = 1 }; next }
+$1 == name && (db != "ahostsv4" || $2 !~ /:/) { print $2, "STREAM", name; found = 1 }
 END { exit found ? 0 : 2 }' ` + fx + `/hosts`,
 		"getconf": `cat ` + fx + `/longbit 2>/dev/null || echo 64`,
 		"df":      `printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n%s 100 1 99 1%% /\n' "$(cat ` + fx + `/device 2>/dev/null || echo /dev/sda1)"`,
@@ -257,6 +258,16 @@ func TestS13_RUN_1_NoTerminalStopsBeforeWriting(t *testing.T) {
 	}
 }
 
+func TestS13_RUN_1_ExplainsDefaultsBeforeTheFirstQuestion(t *testing.T) {
+	f := newHubFixture(t)
+	out := f.mustRun(privateAnswers()...)
+	hint := strings.Index(out, "Press Enter to accept the value in [brackets].")
+	question := strings.Index(out, "Install directory [")
+	if hint < 0 || hint > question {
+		t.Fatalf("the hint about Enter is missing or comes after the first question:\n%s", out)
+	}
+}
+
 func TestS13_RUN_2_MissingPrerequisitesStopBeforeQuestions(t *testing.T) {
 	for _, tc := range []struct {
 		name, want string
@@ -432,7 +443,7 @@ func TestS13_ADR_1_S13_ADR_3_PrivateAddressIsCheckedAndBound(t *testing.T) {
 	out := f.mustRun("", "3", "2", "pi.local", "8.8.8.8", "192.168.1.99", "172.17.0.1", "fd00::1", "127.0.0.2", "x_y.ts.net", "7", "2",
 		"", "0", "70000", "22", "8092", "8091", "you@example.com", "Your Name", "")
 	wantText(t, out,
-		"  1) 192.168.1.10 (eth0)\n  2) 100.101.102.103 (tailscale0)\n  3) 192.168.8.1 (br-lan)\nAddress of the hub",
+		"  1) 192.168.1.10 (eth0)\n  2) 100.101.102.103 (tailscale0)\n  3) pi.tail1234.ts.net (tailscale0)\n  4) 192.168.8.1 (br-lan)\nAddress of the hub",
 		"not a name such as pi.local yet. Enter its IP address.",
 		"8.8.8.8 is not a private address. A hub on a public address needs a domain and HTTPS: choose option 1.",
 		"192.168.1.99 is not an address of this machine.",
@@ -462,6 +473,28 @@ func TestS13_ADR_1_S13_ADR_3_PrivateAddressIsCheckedAndBound(t *testing.T) {
 	out = f.mustRun("", "2", "PI.tail1234.ts.net", "", "you@example.com", "Your Name", "")
 	wantText(t, out, "Open      http://pi.tail1234.ts.net:8090")
 	wantText(t, f.read(filepath.Join(f.dir(), "compose.yaml")), `ports: ["100.101.102.103:8090:8090"]`)
+}
+
+func TestS13_RUN_3_PlainTextWhenOutputIsNotATerminal(t *testing.T) {
+	f := newHubFixture(t)
+	f.env = append(f.env, "TERM=xterm-256color")
+	out := f.mustRun(privateAnswers()...)
+	if strings.Contains(out, "\x1b") {
+		t.Fatalf("escape codes in output that is not a terminal:\n%q", out)
+	}
+}
+
+func TestS13_ADR_3_OffersTheTailscaleNameOfThisMachine(t *testing.T) {
+	f := newHubFixture(t)
+	out := f.mustRun("", "2", "3", "", "you@example.com", "Your Name", "")
+	wantText(t, out, "  3) pi.tail1234.ts.net (tailscale0)\n", "Open      http://pi.tail1234.ts.net:8090")
+	wantText(t, f.read(filepath.Join(f.dir(), "compose.yaml")), `ports: ["100.101.102.103:8090:8090"]`)
+
+	f = newHubFixture(t)
+	f.set("hosts", strings.ReplaceAll(hubHosts, "pi.tail1234.ts.net 100.101.102.103\n", ""))
+	out = f.mustRun("", "2", "2", "", "you@example.com", "Your Name", "")
+	wantText(t, out, "  2) 100.101.102.103 (tailscale0)\n  3) 192.168.8.1 (br-lan)\nAddress of the hub",
+		"Open      http://100.101.102.103:8090")
 }
 
 func TestS13_ADR_2_DomainIsCheckedAndProxied(t *testing.T) {
@@ -707,10 +740,11 @@ func TestS13_INS_4_FinalReport(t *testing.T) {
 	f.env = append(f.env, "COMPOSE_FILE=/srv/other/compose.yaml", "COMPOSE_PROJECT_NAME=other")
 	out := f.mustRun(privateAnswers()...)
 	wantText(t, out, "The hub is running.\n\n  Open      http://192.168.1.10:8090\n  Email     you@example.com\n  Password  "+hubPassword+"\n",
-		"The password is shown only once",
-		"Keep a copy of "+f.dir()+"/data/encryption.key somewhere other than this machine",
-		"Reserve 192.168.1.10 for this machine in your router",
-		"Everyday commands, run in "+f.dir()+": https://github.com/watchet-dev/watchet/blob/v1.2.3/docs/install.md#everyday-commands")
+		"\n  The password is shown only once: sign in and change it under Account.\n\n",
+		"\nKeep a copy of the encryption key somewhere other than this machine:\n  "+f.dir()+"/data/encryption.key\n"+
+			"  The hub's secrets are encrypted with it, and its backups cannot be used without it.\n\n",
+		"\nReserve the address 192.168.1.10 for this machine:\n  set a DHCP reservation in your router, so that the address does not change.\n\n",
+		"\nEveryday commands, run in "+f.dir()+":\n  https://github.com/watchet-dev/watchet/blob/v1.2.3/docs/install.md#everyday-commands\n")
 	if got := f.users(); got != "you@example.com\tYour Name\n" {
 		t.Fatalf("users: %q", got)
 	}
@@ -788,7 +822,7 @@ func TestS13_RE_2_InterruptedInstallIsFinished(t *testing.T) {
 	f.unset("up-fails")
 	out := f.mustRun("", "you@example.com", "Your Name", "")
 	wantText(t, out, "The hub in "+f.dir()+" has no admin yet: finishing the install.", "Address    http://192.168.1.10:8090",
-		"Password  "+hubPassword, "Reserve 192.168.1.10")
+		"Password  "+hubPassword, "Reserve the address 192.168.1.10")
 	if strings.Contains(out, "How will you open the hub?") {
 		t.Fatalf("the finished questions were asked again:\n%s", out)
 	}

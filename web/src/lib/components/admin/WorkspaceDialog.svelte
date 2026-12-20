@@ -1,8 +1,10 @@
 <script lang="ts">
-	// Create (name, optional slug) or rename (name) a workspace (routes 16-17, S0-WS-2/3).
+	// Create (name, optional slug) or rename (name) a workspace (routes 16-17, S0-WS-2/3). /me is reloaded
+	// after either: the creator becomes the owner (S6-OWN-4), and the shell lists workspaces by their names.
 	import { ApiError, api } from '#lib/api/http.js';
 	import type { Workspace } from '#lib/api/types/admin.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import { auth } from '#lib/stores/auth.svelte.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Callout from '#lib/components/common/Callout.svelte';
@@ -44,6 +46,7 @@
 						name: name.trim(),
 						...(slug.trim() ? { slug: slug.trim() } : {})
 					});
+			await auth.load();
 			toast.success(
 				workspace
 					? t('admin.ws.renamed', { name: w.name })

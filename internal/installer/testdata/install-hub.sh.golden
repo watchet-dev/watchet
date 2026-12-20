@@ -8,12 +8,35 @@ version='1.2.3+test'
 docs='https://github.com/watchet-dev/watchet/blob/v1.2.3+test/docs'
 marker='# Written by the Watchet hub installer'
 
+# setup_colors sets the escape sequences for bold and colors. They stay empty unless standard output is a terminal
+# that shows them (https://no-color.org), so piped or logged output is plain text.
+setup_colors() {
+    bold='' red='' green='' yellow='' plain=''
+    if [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ "${TERM:-dumb}" != dumb ]; then
+        esc=$(printf '\033')
+        bold="${esc}[1m" red="${esc}[1;31m" green="${esc}[1;32m" yellow="${esc}[33m" plain="${esc}[0m"
+    fi
+}
+
 say() {
     printf '%s\n' "$*"
 }
 
+# heading prints a line in bold; warn prints a problem with an answer or a risk in yellow.
+heading() {
+    printf '%s%s%s\n' "$bold" "$*" "$plain"
+}
+
+warn() {
+    printf '%s%s%s\n' "$yellow" "$*" "$plain"
+}
+
 fail() {
-    printf '%s\n' "$*" >&2
+    if [ -t 2 ]; then
+        printf '%s%s%s\n' "$red" "$*" "$plain" >&2
+    else
+        printf '%s\n' "$*" >&2
+    fi
     exit 1
 }
 
@@ -30,9 +53,9 @@ open_answers() {
 # ask PROMPT DEFAULT sets answer to the trimmed reply, or to DEFAULT when the reply is empty.
 ask() {
     if [ -n "$2" ]; then
-        printf '%s [%s]: ' "$1" "$2"
+        printf '%s%s%s [%s]: ' "$bold" "$1" "$plain" "$2"
     else
-        printf '%s: ' "$1"
+        printf '%s%s%s: ' "$bold" "$1" "$plain"
     fi
     if ! IFS= read -r answer <&3; then
         printf '\n'
@@ -104,6 +127,18 @@ is_local() {
     local_addresses | awk -v want="$1" '$1 == want { found = 1 } END { exit !found }'
 }
 
+# tailnet_name prints the *.ts.net name of a Tailscale address of this machine, if a reverse lookup gives one:
+# Tailscale's MagicDNS answers it.
+tailnet_name() {
+    getent hosts "$1" | awk '{
+        for (i = 2; i <= NF; i++) {
+            name = tolower($i)
+            sub(/\.$/, "", name)
+            if (name ~ /.\.ts\.net$/) { print name; exit }
+        }
+    }'
+}
+
 # port_free ADDRESS PORT holds when nothing listens on PORT at ADDRESS or at every address; an empty ADDRESS
 # means any address.
 port_free() {
@@ -157,7 +192,7 @@ disk_ok() {
         *:nfs*|*:smb*|*:cifs) where="a network file system ($fs)" ;;
         *) return 0 ;;
     esac
-    say "$1 is on $where. The hub's SQLite database needs a reliable local disk: an SD card wears out under constant writes, and network file systems break its locks."
+    warn "$1 is on $where. The hub's SQLite database needs a reliable local disk: an SD card wears out under constant writes, and network file systems break its locks."
     confirm 'Install there anyway?' n
 }
 
@@ -177,12 +212,12 @@ choose_dir() {
         esac
         dir=${dir%/}
         if [ -z "$dir" ]; then
-            say 'Choose a directory other than /.'
+            warn 'Choose a directory other than /.'
             continue
         fi
         case "$dir/" in
             */./*|*/../*|*//*)
-                say 'Enter the path without ".", ".." or "//" in it.'
+                warn 'Enter the path without ".", ".." or "//" in it.'
                 continue ;;
         esac
         if [ -f "$dir/compose.yaml" ]; then
@@ -195,20 +230,20 @@ choose_dir() {
             parent=$(dirname "$parent")
         done
         if [ ! -d "$parent" ]; then
-            say "$parent is a file. Choose a directory."
+            warn "$parent is a file. Choose a directory."
             continue
         fi
         if [ ! -w "$parent" ] || [ ! -x "$parent" ]; then
-            say "This user cannot write to $parent. Choose another directory, or run the installer with sudo."
+            warn "This user cannot write to $parent. Choose another directory, or run the installer with sudo."
             continue
         fi
         if [ -d "$dir" ]; then
             if ! listing=$(ls -A "$dir" 2>/dev/null); then
-                say "This user cannot read $dir. Choose another directory, or run the installer with sudo."
+                warn "This user cannot read $dir. Choose another directory, or run the installer with sudo."
                 continue
             fi
             if [ -n "$listing" ]; then
-                say "$dir is not empty. Choose an empty or a new directory."
+                warn "$dir is not empty. Choose an empty or a new directory."
                 continue
             fi
         fi
@@ -221,7 +256,7 @@ choose_dir() {
 
 choose_mode() {
     say ''
-    say 'How will you open the hub?'
+    heading 'How will you open the hub?'
     say '  1) By a domain name, over HTTPS (a server on the internet)'
     say '  2) By an address in a private network: a home network, Tailscale, WireGuard and the like'
     while :; do
@@ -239,22 +274,22 @@ choose_domain() {
         domain=$(printf '%s' "$answer" | tr '[:upper:]' '[:lower:]')
         case "$domain" in
             ''|*[!a-z0-9.-]*|.*|*.|*..*|-*|*-.*|*.-*)
-                say 'Enter a domain name of letters, digits, dots and dashes.'
+                warn 'Enter a domain name of letters, digits, dots and dashes.'
                 continue ;;
             *.*) ;;
             *)
-                say 'Enter a full domain name, with a dot.'
+                warn 'Enter a full domain name, with a dot.'
                 continue ;;
         esac
         case "${domain##*.}" in
             *[!0-9]*) ;;
             *)
-                say 'Enter a domain name, not an IP address. Without a domain, choose a private network address.'
+                warn 'Enter a domain name, not an IP address. Without a domain, choose a private network address.'
                 continue ;;
         esac
         addresses=$(getent ahosts "$domain" | awk '{ print $1 }' | sort -u)
         if [ -z "$addresses" ]; then
-            say "$domain does not resolve. Point its A or AAAA record at this machine, then enter it again."
+            warn "$domain does not resolve. Point its A or AAAA record at this machine, then enter it again."
             continue
         fi
         here=0
@@ -267,7 +302,7 @@ choose_domain() {
             fi
         done
         if [ "$here" -eq 0 ]; then
-            say "$domain points to $(printf '%s' "$addresses" | tr '\n' ' '), not to an address of this machine. That is fine when the machine is behind NAT with ports 80 and 443 forwarded to it."
+            warn "$domain points to $(printf '%s' "$addresses" | tr '\n' ' '), not to an address of this machine. That is fine when the machine is behind NAT with ports 80 and 443 forwarded to it."
             if ! confirm 'Continue anyway?' n; then
                 continue
             fi
@@ -285,14 +320,20 @@ choose_private() {
     candidates=$(local_addresses | while read -r address iface; do
         if valid_ipv4 "$address"; then
             case "$(ipv4_class "$address")" in
-                rfc1918|tailnet) printf '%s %s\n' "$address" "$iface" ;;
+                rfc1918) printf '%s %s\n' "$address" "$iface" ;;
+                tailnet)
+                    printf '%s %s\n' "$address" "$iface"
+                    ts_name=$(tailnet_name "$address")
+                    if [ -n "$ts_name" ]; then
+                        printf '%s %s\n' "$ts_name" "$iface"
+                    fi ;;
             esac
         fi
     done)
     default=
     if [ -n "$candidates" ]; then
         say ''
-        say 'Private addresses of this machine:'
+        heading 'Private addresses of this machine:'
         printf '%s\n' "$candidates" | awk '{ printf "  %d) %s (%s)\n", NR, $1, $2 }'
         default=1
     fi
@@ -304,7 +345,7 @@ choose_private() {
             *)
                 host=$(printf '%s\n' "$candidates" | awk -v n="$host" 'NR == n { print $1 }')
                 if [ -z "$host" ]; then
-                    say 'Choose a number from the list.'
+                    warn 'Choose a number from the list.'
                     continue
                 fi ;;
         esac
@@ -313,35 +354,35 @@ choose_private() {
             ?*.ts.net)
                 case "$host" in
                     *[!a-z0-9.-]*|.*|*..*)
-                        say 'Enter a *.ts.net name of letters, digits, dots and dashes.'
+                        warn 'Enter a *.ts.net name of letters, digits, dots and dashes.'
                         continue ;;
                 esac
                 bind=$(getent ahostsv4 "$host" | awk 'NR == 1 { print $1 }')
                 if [ -z "$bind" ]; then
-                    say "$host does not resolve: check that Tailscale runs on this machine."
+                    warn "$host does not resolve: check that Tailscale runs on this machine."
                     continue
                 fi ;;
         esac
         if ! valid_ipv4 "$bind"; then
             case "$host" in
-                *:*) say 'Enter an IPv4 address: the installer does not support IPv6 addresses.' ;;
-                *) say "Over plain http the hub accepts an IP address or a *.ts.net name, not a name such as $host yet. Enter its IP address." ;;
+                *:*) warn 'Enter an IPv4 address: the installer does not support IPv6 addresses.' ;;
+                *) warn "Over plain http the hub accepts an IP address or a *.ts.net name, not a name such as $host yet. Enter its IP address." ;;
             esac
             continue
         fi
         case "$(ipv4_class "$bind")" in
             rfc1918|tailnet)
                 if ! is_local "$bind"; then
-                    say "$bind is not an address of this machine."
+                    warn "$bind is not an address of this machine."
                     continue
                 fi ;;
             loopback)
                 if [ "$bind" != 127.0.0.1 ]; then
-                    say 'Use 127.0.0.1 to open the hub on this machine only.'
+                    warn 'Use 127.0.0.1 to open the hub on this machine only.'
                     continue
                 fi ;;
             *)
-                say "$bind is not a private address. A hub on a public address needs a domain and HTTPS: choose option 1."
+                warn "$bind is not a private address. A hub on a public address needs a domain and HTTPS: choose option 1."
                 continue ;;
         esac
         break
@@ -353,11 +394,11 @@ choose_private() {
             *) port=$answer ;;
         esac
         if [ "$port" -lt 1 ] || [ "$port" -gt 65535 ]; then
-            say 'Enter a port from 1 to 65535.'
+            warn 'Enter a port from 1 to 65535.'
             continue
         fi
         if ! port_free "$bind" "$port"; then
-            say "Port $port is in use on $bind. Choose another port."
+            warn "Port $port is in use on $bind. Choose another port."
             continue
         fi
         break
@@ -377,7 +418,7 @@ choose_admin() {
             *[[:space:]]*|*@*@*|@*|*@|-*) ;;
             ?*@?*) [ "${#email}" -le 254 ] && break ;;
         esac
-        say 'Enter an email address, such as you@example.com.'
+        warn 'Enter an email address, such as you@example.com.'
     done
     while :; do
         ask 'Admin name' ''
@@ -385,7 +426,7 @@ choose_admin() {
         if [ -n "$name" ]; then
             break
         fi
-        say 'Enter a name.'
+        warn 'Enter a name.'
     done
 }
 
@@ -556,7 +597,7 @@ hub_users() {
 
 wait_https() {
     if ! command -v curl >/dev/null 2>&1; then
-        say "Without curl the installer cannot check HTTPS: open $url in a browser to check its certificate."
+        warn "Without curl the installer cannot check HTTPS: open $url in a browser to check its certificate."
         return 0
     fi
     say "Waiting for the HTTPS certificate of $domain..."
@@ -569,7 +610,7 @@ wait_https() {
         sleep 5
     done
     docker compose logs --no-color --tail 20 caddy >&2 || true
-    say "$url does not answer yet. Check that $domain points to this machine and that ports 80 and 443 are open in any firewall outside it, such as the provider's. Caddy keeps trying to get the certificate."
+    warn "$url does not answer yet. Check that $domain points to this machine and that ports 80 and 443 are open in any firewall outside it, such as the provider's. Caddy keeps trying to get the certificate."
 }
 
 start_hub() {
@@ -595,7 +636,7 @@ create_admin() {
         reason=$(tail -n 1 "$tmp/error")
         case "$reason" in
             *'invalid email'*|*'name:'*)
-                say "The hub refused the admin: $reason"
+                warn "The hub refused the admin: $reason"
                 choose_admin ;;
             *) fail "Could not create the admin: $reason. Fix the cause and run the installer again." ;;
         esac
@@ -604,18 +645,25 @@ create_admin() {
 
 finish() {
     say ''
-    say 'The hub is running.'
+    printf '%sThe hub is running.%s\n' "$green" "$plain"
     say ''
-    say "  Open      $url"
+    say "  Open      $bold$url$plain"
     say "  Email     $email"
-    say "  Password  $password"
+    say "  Password  $bold$password$plain"
     say ''
-    say 'The password is shown only once: sign in and change it under Account.'
-    say "Keep a copy of $dir/data/encryption.key somewhere other than this machine: the hub's secrets are encrypted with it, and its backups cannot be used without it."
+    say '  The password is shown only once: sign in and change it under Account.'
+    say ''
+    printf '%sKeep a copy of the encryption key somewhere other than this machine:%s\n' "$yellow$bold" "$plain"
+    say "  $dir/data/encryption.key"
+    say "  The hub's secrets are encrypted with it, and its backups cannot be used without it."
     if [ "$mode" = private ] && valid_ipv4 "$bind" && [ "$(ipv4_class "$bind")" = rfc1918 ]; then
-        say "Reserve $bind for this machine in your router (a DHCP reservation), so that the address does not change."
+        say ''
+        heading "Reserve the address $bind for this machine:"
+        say '  set a DHCP reservation in your router, so that the address does not change.'
     fi
-    say "Everyday commands, run in $dir: $docs/install.md#everyday-commands"
+    say ''
+    heading "Everyday commands, run in $dir:"
+    say "  $docs/install.md#everyday-commands"
 }
 
 # check_other_install stops a new install when the Compose project of an installed hub exists for another
@@ -647,7 +695,7 @@ check_other_install() {
 
 summary() {
     say ''
-    say 'Ready to install:'
+    heading 'Ready to install:'
     say "  Directory  $dir"
     say "  Address    $url"
     say "  Admin      $email ($name)"
@@ -659,15 +707,17 @@ summary() {
 }
 
 main() {
+    setup_colors
     tmp=$(mktemp -d)
     trap 'rm -rf -- "$tmp"' EXIT
-    say "Watchet hub $version installer"
+    heading "Watchet hub $version installer"
     hub_image=$image:$version
     unset COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES COMPOSE_PATH_SEPARATOR
     # The answers come only from descriptor 3: no command the script runs can read them.
     open_answers
     exec </dev/null
     check_machine
+    say 'Press Enter to accept the value in [brackets].'
     choose_dir
     check_other_install
     if [ "$existing" -eq 1 ]; then
