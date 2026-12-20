@@ -18,6 +18,9 @@ Work the existing features still need: bugs, gaps, tests, performance and cleanu
 - [ ] **Audit log shows raw codes**: the Action column shows `channel.create`, `workspace.limits`; Details shows
       the raw field JSON (workspace and hub audit).
 - [ ] **`/admin` opens the 404 page**: only its subpages exist; redirect it to `/admin/workspaces`.
+- [ ] **The workspace overview keeps the tab title of the previous page**: `routes/(app)/w/[slug]/+page.svelte`
+      sets no `<title>`, so after moving to it inside the app the tab still reads, for example, "Create a
+      workspace · Watchet".
 - [ ] **"Change ignore" opens an empty form**: on an ignored issue the custom dialog keeps the title "Ignore this
       issue" and does not show the current time or count.
 - [ ] **Custom range mixes time zones** on the server page: the inputs are in browser time, the label after
