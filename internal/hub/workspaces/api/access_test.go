@@ -514,3 +514,17 @@ func TestS6_ADM_5_DisablingAnOwnerNotifies(t *testing.T) {
 		t.Fatalf("owner changed notices = %d", n)
 	}
 }
+
+func TestS6_ADM_5_RepeatedDisableChangesNothing(t *testing.T) {
+	tm := newTeam(t)
+	owner := tm.user("dev@test.local")
+	for range 2 {
+		want(t, tm.s.Adm.Do("PATCH", root+"/users/"+owner, map[string]bool{"disabled": true}, apptest.Confirm("user.status", owner)), 200, "")
+	}
+	if n := tm.notices("workspace_owner_changed", tm.s.W.ID); n != 2 {
+		t.Fatalf("owner changed notices = %d", n)
+	}
+	if rows := tm.h.Read(t, "SELECT id FROM audit_log WHERE action = 'user.disable' AND target_id = ?", owner); len(rows) != 1 {
+		t.Fatalf("disable audit rows = %d", len(rows))
+	}
+}

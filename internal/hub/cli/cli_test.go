@@ -366,3 +366,28 @@ func TestS6_ADM_5_CLIDisableNotifiesOwnedWorkspaces(t *testing.T) {
 		t.Fatalf("queued deliveries = %v", rows)
 	}
 }
+
+func TestS6_ADM_5_CLIRepeatedDisableChangesNothing(t *testing.T) {
+	fixture := new(capture)
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithModules(fixture))
+	s := h.Seed()
+	h.Exec(t, "UPDATE workspace_members SET role = 'owner', permissions = '[]' WHERE user_id = (SELECT id FROM users WHERE email = 'dev@test.local')")
+	args := []string{"user", "disable", "dev@test.local", "--dir", fixture.a.Config.DataDir}
+	var out bytes.Buffer
+	for range 2 {
+		var errOut bytes.Buffer
+		out.Reset()
+		if got := cli.Run(t.Context(), args, func(string) (string, bool) { return "", false }, strings.NewReader(""), &out, &errOut); got != 0 {
+			t.Fatalf("exit %d: %s", got, errOut.String())
+		}
+	}
+	if out.String() != "User already disabled\n" {
+		t.Fatalf("second disable printed %q", out.String())
+	}
+	if rows := h.Read(t, "SELECT id FROM incidents WHERE kind = 'workspace_owner_changed' AND workspace_id = ?", s.W.ID); len(rows) != 1 {
+		t.Fatalf("owner changed notices = %d", len(rows))
+	}
+	if rows := h.Read(t, "SELECT id FROM audit_log WHERE action = 'user.disable'"); len(rows) != 1 {
+		t.Fatalf("disable audit rows = %d", len(rows))
+	}
+}

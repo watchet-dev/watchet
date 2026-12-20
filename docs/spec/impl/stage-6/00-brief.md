@@ -158,7 +158,9 @@ limits in the new-workspace invite.
   409 `already_owner` for the owner's email; creating and accepting it each raise `workspace_owner_changed`.
 - **S6-ADM-5** Disabling a user, through the API or with CLI `user disable`, raises `workspace_owner_changed` in
   every workspace they own, in the same transaction; the CLI's notice is queued like the API's and sent by the
-  hub's sender on its next poll (on start when the hub is stopped).
+  hub's sender on its next poll (on start when the hub is stopped). Disabling a user who is already disabled changes
+  nothing: no audit row, no notice, no session revoke; the API answers 200 with the user, the CLI prints `User
+  already disabled`.
 
 ## Frontend
 
