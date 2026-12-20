@@ -73,7 +73,7 @@ ReadToken  {username, token, expires_ms, as_of_ms, repo_url}
 AgentSelf  {server_id, repo_url}
 ```
 
-Optional times are `null` when unset. `time_zone` is the server's zone used for its schedule (`UTC` when unknown).
+Optional times are `null` when unset. `time_zone` is always `UTC`: schedules are UTC (`S5-SCH-1`).
 `next_run_ms` is the next slot after now of an enabled job, else `null`. `active_run_id` is the job's `queued` or
 `running` run, else `null`. `maintenance_active` is true while the repository's maintenance command is not final;
 `last_maintenance_error`, `last_maintenance_log` and `maintenance_alerts_open` follow `S5-MAI-6`. `window` is
@@ -87,8 +87,8 @@ Job PATCH writable fields: `enabled`, `schedule`, `retention`, `timeout_s`, `lab
 `bad_request`.
 
 - **S5-VAL-1** `enabled` a JSON boolean; `timeout_s` 60–21600; `schedule` 9–100 bytes, five cron fields that
-  `jobs.Cron` accepts in the server's zone, with no two consecutive slots in the next 30 days less than 1 h apart
-  (`S5-SCH-1`); `retention` an object with exactly the keys `last`, `daily`, `weekly`, `monthly`, integers 0–1000,
+  `jobs.Cron` accepts in UTC, with no two consecutive slots in the next 30 days less than 1 h apart and a slot
+  within 366 days (`S5-SCH-1`); `retention` an object with exactly the keys `last`, `daily`, `weekly`, `monthly`, integers 0–1000,
   at least one above 0 (`S5-RET-1`).
 - **S5-VAL-3** (owner, 2026-12-09) `label` is the owner's name for the job: a JSON string, trimmed, at most 80
   characters; an empty string (after trimming) clears it to `null`; `null` is rejected. A changed label is audited

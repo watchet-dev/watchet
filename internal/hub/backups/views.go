@@ -212,10 +212,9 @@ func populateJobView(view *JobView, retention string, pending *string, now time.
 			return err
 		}
 	}
-	zone := serverZone(view.TimeZone)
-	view.TimeZone = zone.String()
+	view.TimeZone = "UTC" // schedules are UTC whatever zone the agent reports (S5-SCH-1)
 	if view.Enabled {
-		if schedule, err := jobs.Cron(view.Schedule, zone); err == nil {
+		if schedule, err := jobs.Cron(view.Schedule, time.UTC); err == nil {
 			if next := schedule.Next(now); !next.IsZero() {
 				ms := next.UnixMilli()
 				view.NextRunMS = &ms

@@ -45,7 +45,7 @@ func schedulableJobs(ctx context.Context, q db.Querier) ([]scheduleJob, error) {
 }
 
 func enabledScheduleJobs(ctx context.Context, q db.Querier) ([]scheduleJob, error) {
-	rows, err := q.QueryContext(ctx, `SELECT j.id,j.schedule,coalesce(json_extract(v.host_info,'$.tz'),''),j.schedule_from_ms,j.missed_checked_ms`+
+	rows, err := q.QueryContext(ctx, `SELECT j.id,j.schedule,j.schedule_from_ms,j.missed_checked_ms`+
 		scheduleJobsJoin+` WHERE j.enabled=1 ORDER BY j.id`)
 	if err != nil {
 		return nil, err
@@ -54,7 +54,7 @@ func enabledScheduleJobs(ctx context.Context, q db.Querier) ([]scheduleJob, erro
 	var jobs []scheduleJob
 	for rows.Next() {
 		var job scheduleJob
-		if err := rows.Scan(&job.job, &job.expression, &job.zone, &job.from, &job.checked); err != nil {
+		if err := rows.Scan(&job.job, &job.expression, &job.from, &job.checked); err != nil {
 			return nil, err
 		}
 		jobs = append(jobs, job)
@@ -64,9 +64,9 @@ func enabledScheduleJobs(ctx context.Context, q db.Querier) ([]scheduleJob, erro
 
 func scheduleJobByID(ctx context.Context, q db.Querier, workspace, id string) (scheduleJob, error) {
 	var job scheduleJob
-	err := q.QueryRowContext(ctx, `SELECT j.id,w.id,w.slug,v.id,v.name,s.name,coalesce(j.label,''),j.schedule,coalesce(json_extract(v.host_info,'$.tz'),''),
+	err := q.QueryRowContext(ctx, `SELECT j.id,w.id,w.slug,v.id,v.name,s.name,coalesce(j.label,''),j.schedule,
 j.schedule_from_ms,j.missed_checked_ms,j.timeout_s,j.enabled,s.present,w.status='active'`+scheduleJobsJoin+` WHERE w.id=? AND j.id=?`, workspace, id).Scan(
-		&job.job, &job.workspace, &job.slug, &job.server, &job.serverName, &job.source, &job.label, &job.expression, &job.zone,
+		&job.job, &job.workspace, &job.slug, &job.server, &job.serverName, &job.source, &job.label, &job.expression,
 		&job.from, &job.checked, &job.timeout, &job.enabled, &job.present, &job.active)
 	return job, storeError(err)
 }

@@ -54,6 +54,7 @@ export default {
 	'backups.sched.hours.few': 'Каждые {n} часа',
 	'backups.sched.hours.many': 'Каждые {n} часов',
 	'backups.sched.hours.other': 'Каждые {n} часа',
+	'backups.sched.local': '({time} по вашему времени)',
 	'backups.dow.0': 'По воскресеньям',
 	'backups.dow.1': 'По понедельникам',
 	'backups.dow.2': 'По вторникам',
@@ -149,6 +150,7 @@ export default {
 	'backups.repo.budget': 'Занято от лимита',
 	'backups.repo.budget_value': '{pct}% из {limit}',
 	'backups.repo.maintenance': 'Последнее обслуживание',
+	'backups.repo.maintenance_slot': 'По расписанию: {slot}',
 	'backups.repo.maintenance_running': 'Идёт обслуживание',
 	'backups.repo.maintenance_started': 'Обслуживание отправлено агенту',
 	'backups.repo.maintain': 'Запустить обслуживание',
@@ -193,8 +195,7 @@ export default {
 	'backups.edit.label_help': 'Ваше название этого бэкапа. Пустое поле покажет имя базы, {name}.',
 	'backups.edit.schedule': 'Расписание',
 	'backups.edit.cron': 'Выражение cron',
-	'backups.edit.cron_help':
-		'Пять полей cron в часовом поясе сервера, {tz}. Запуски не чаще раза в час.',
+	'backups.edit.cron_help': 'Пять полей cron в UTC. Запуски не чаще раза в час.',
 	'backups.edit.next_runs': 'Следующие 3 запуска, ваше время',
 	'backups.edit.retention': 'Хранение',
 	'backups.edit.retention_help':
@@ -211,10 +212,10 @@ export default {
 	'backups.keep.daily': 'Дневных',
 	'backups.keep.weekly': 'Недельных',
 	'backups.keep.monthly': 'Месячных',
-	'backups.preset.daily3': 'Каждый день в 03:00',
+	'backups.preset.daily3': 'Каждый день в 03:00 UTC',
 	'backups.preset.every12': 'Каждые 12 часов',
 	'backups.preset.every6': 'Каждые 6 часов',
-	'backups.preset.weekly': 'По воскресеньям в 03:00',
+	'backups.preset.weekly': 'По воскресеньям в 03:00 UTC',
 
 	'backups.pending.text': 'Хранение уменьшится до: {value}, {in}.',
 	'backups.pending.at': 'Вступит в силу {time}',

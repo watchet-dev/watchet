@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Repo } from '#lib/api/types/backups.js';
 	import { t, tn } from '#lib/i18n/index.svelte.js';
-	import { ago, windowPhase } from './format.js';
+	import { MAINTENANCE_CRON, ago, scheduleLabel, windowPhase } from './format.js';
 	import { budgetPct } from './summary.js';
 	import CopyButton from '#lib/components/common/CopyButton.svelte';
 	import { formatBytes } from '#lib/utils/bytes.js';
@@ -48,7 +48,8 @@
 		repo.maintenance_active
 			? t('backups.repo.maintenance_running')
 			: `${ago(repo.last_maintenance_ms)} ${result(repo.last_maintenance_ok)}`,
-		repo.last_maintenance_ok === false ? 'text-warning' : ''
+		repo.last_maintenance_ok === false ? 'text-warning' : '',
+		t('backups.repo.maintenance_slot', { slot: scheduleLabel(MAINTENANCE_CRON) })
 	)}
 	{@render fact(
 		t('backups.repo.check'),

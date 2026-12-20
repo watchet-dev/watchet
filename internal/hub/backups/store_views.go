@@ -56,7 +56,7 @@ ORDER BY v.name,s.name,s.id LIMIT ?`, workspace, f.Server, f.Server, f.AfterID, 
 const activeRunSQL = `SELECT id FROM backup_runs WHERE job_id=j.id AND status IN ('queued','running')
 ORDER BY created_ms DESC,id DESC LIMIT 1`
 
-const selectJobView = `SELECT j.id,v.id,v.name,coalesce(json_extract(v.host_info,'$.tz'),'UTC'),j.label,
+const selectJobView = `SELECT j.id,v.id,v.name,j.label,
 s.id,s.name,s.type,s.docker,s.database,s.present,s.error,
 j.enabled,j.schedule,j.retention,j.retention_pending,j.retention_effective_ms,j.timeout_s,j.last_status,
 j.last_run_ms,j.last_success_ms,j.last_size_bytes,j.missed_since_ms,
@@ -66,7 +66,7 @@ func scanJobView(row backupRow, now time.Time) (JobView, error) {
 	var v JobView
 	var retention string
 	var pending *string
-	if err := row.Scan(&v.ID, &v.ServerID, &v.ServerName, &v.TimeZone, &v.Label, &v.Source.ID, &v.Source.Name, &v.Source.Type,
+	if err := row.Scan(&v.ID, &v.ServerID, &v.ServerName, &v.Label, &v.Source.ID, &v.Source.Name, &v.Source.Type,
 		&v.Source.Docker, &v.Source.Database, &v.Source.Present, &v.Source.Error, &v.Enabled, &v.Schedule, &retention,
 		&pending, &v.RetentionEffectiveMS, &v.TimeoutS, &v.LastStatus, &v.LastRunMS, &v.LastSuccessMS,
 		&v.LastSizeBytes, &v.MissedSinceMS, &v.SnapshotCount, &v.ActiveRunID); err != nil {

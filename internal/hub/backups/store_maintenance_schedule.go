@@ -28,12 +28,12 @@ JOIN workspaces w ON w.id=r.workspace_id WHERE r.archived_ms IS NULL AND w.statu
 func maintenanceRepo(ctx context.Context, q db.Querier, workspace, repoID string) (maintenanceTarget, error) {
 	var target maintenanceTarget
 	err := q.QueryRowContext(ctx, `SELECT r.id,r.workspace_id,r.server_id,r.server_name,w.slug,r.archived_ms IS NOT NULL,
-coalesce(json_extract(v.host_info,'$.tz'),''),r.maint_slot_ms,r.maint_command_id,r.maint_request_id,
+r.maint_slot_ms,r.maint_command_id,r.maint_request_id,
 coalesce(r.window_command_id,''),coalesce(r.window_open_ms,0),r.window_close_ms
-FROM backup_repos r JOIN workspaces w ON w.id=r.workspace_id LEFT JOIN servers v ON v.id=r.server_id
+FROM backup_repos r JOIN workspaces w ON w.id=r.workspace_id
 WHERE w.status='active' AND r.workspace_id=? AND r.id=?`, workspace, repoID).Scan(
 		&target.repo.id, &target.repo.workspace, &target.repo.server, &target.repo.name, &target.repo.slug, &target.archived,
-		&target.zone, &target.slot, &target.command, &target.request, &target.window.command, &target.window.openMS, &target.window.closeMS)
+		&target.slot, &target.command, &target.request, &target.window.command, &target.window.openMS, &target.window.closeMS)
 	return target, storeError(err)
 }
 

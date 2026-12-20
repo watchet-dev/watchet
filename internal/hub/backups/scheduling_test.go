@@ -100,28 +100,44 @@ func TestS5_SRC_1_S5_SRC_2_S5_SRC_3_ReportsUpsertAndCapSources(t *testing.T) {
 	}
 }
 
-func TestS5_SCH_1_S5_SCH_7_IntervalsAndDST(t *testing.T) {
-	zone, err := time.LoadLocation("Europe/Berlin")
-	if err != nil {
-		t.Fatal(err)
+func TestS5_SCH_1_SchedulesAreUTC(t *testing.T) {
+	f, m := schedulerFixture(t)
+	agent := connectPolicyAgent(t, f, &m.policyModule)
+	reportSources(t, f, agent, "app")
+	// An agent that reports another zone changes nothing: schedules are read in UTC.
+	f.hub.Exec(t, `UPDATE servers SET host_info=json_set(host_info,'$.tz','Europe/Berlin') WHERE id=?`, f.server)
+	f.hub.Exec(t, `UPDATE backup_jobs SET schedule='0 3 * * *', enabled=1, enabled_ms=coalesce(enabled_ms, 1)`)
+	views, err := m.service.ListJobs(t.Context(), schedulerWorkspace(t, f), backups.ListFilter{Limit: 50})
+	if err != nil || len(views) != 1 {
+		t.Fatalf("jobs %v %v", views, err)
 	}
-	start := time.Date(2026, 3, 12, 0, 0, 0, 0, zone)
-	if err := backups.ValidateSchedule("*/30 * * * *", zone, start); err == nil {
-		t.Fatal("accepted a schedule with half-hour slots")
+	now := f.hub.Clock().Now().UTC()
+	want := time.Date(now.Year(), now.Month(), now.Day(), 3, 0, 0, 0, time.UTC)
+	if !want.After(now) {
+		want = want.AddDate(0, 0, 1)
+	}
+	if v := views[0]; v.TimeZone != "UTC" || v.NextRunMS == nil || *v.NextRunMS != want.UnixMilli() {
+		t.Fatalf("job view zone %s, next run %v, want UTC at %s", v.TimeZone, v.NextRunMS, want)
+	}
+}
+
+func TestS5_SCH_1_S5_SCH_7_Intervals(t *testing.T) {
+	start := time.Date(2026, 3, 12, 0, 0, 0, 0, time.UTC)
+	for _, schedule := range []string{"*/30 * * * *", "0 0 30 2 *", "0 0 31 4 *"} {
+		if err := backups.ValidateSchedule(schedule, start); err == nil {
+			t.Fatalf("accepted %q: slots under an hour apart or none within a year", schedule)
+		}
 	}
 	for _, schedule := range []string{"0 * * * *", "0 2 * * *", "0 3 * * 0"} {
-		if err := backups.ValidateSchedule(schedule, zone, start); err != nil {
+		if err := backups.ValidateSchedule(schedule, start); err != nil {
 			t.Fatalf("schedule %q: %v", schedule, err)
 		}
 	}
-	if !backups.LatestSlot("30 2 * * *", zone, time.Date(2026, 3, 29, 15, 0, 0, 0, zone)).Equal(time.Date(2026, 3, 28, 2, 30, 0, 0, zone)) {
-		t.Fatal("spring-forward slot was not skipped")
+	latest := backups.LatestSlot("30 2 * * *", time.Date(2026, 3, 29, 15, 0, 0, 0, time.UTC))
+	if !latest.Equal(time.Date(2026, 3, 29, 2, 30, 0, 0, time.UTC)) {
+		t.Fatalf("latest slot %v", latest)
 	}
-	fall := backups.LatestSlot("30 2 * * *", zone, time.Date(2026, 10, 25, 15, 0, 0, 0, zone))
-	if fall.UTC().Hour() != 1 || fall.Minute() != 30 {
-		t.Fatalf("fall-back latest slot %v", fall)
-	}
-	if jitter := backups.SlotJitter("job", fall); jitter < 0 || jitter >= 300*time.Second || jitter != backups.SlotJitter("job", fall) {
+	if jitter := backups.SlotJitter("job", latest); jitter < 0 || jitter >= 300*time.Second || jitter != backups.SlotJitter("job", latest) {
 		t.Fatalf("invalid jitter %s", jitter)
 	}
 }
