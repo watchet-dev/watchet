@@ -489,6 +489,12 @@ func TestS13_ADR_3_OffersTheTailscaleNameOfThisMachine(t *testing.T) {
 	out := f.mustRun("", "2", "3", "", "you@example.com", "Your Name", "")
 	wantText(t, out, "  3) pi.tail1234.ts.net (tailscale0)\n", "Open      http://pi.tail1234.ts.net:8090")
 	wantText(t, f.read(filepath.Join(f.dir(), "compose.yaml")), `ports: ["100.101.102.103:8090:8090"]`)
+
+	f = newHubFixture(t)
+	f.set("hosts", strings.ReplaceAll(hubHosts, "pi.tail1234.ts.net 100.101.102.103\n", ""))
+	out = f.mustRun("", "2", "2", "", "you@example.com", "Your Name", "")
+	wantText(t, out, "  2) 100.101.102.103 (tailscale0)\n  3) 192.168.8.1 (br-lan)\nAddress of the hub",
+		"Open      http://100.101.102.103:8090")
 }
 
 func TestS13_ADR_2_DomainIsCheckedAndProxied(t *testing.T) {
