@@ -365,8 +365,8 @@ choose_private() {
         esac
         if ! valid_ipv4 "$bind"; then
             case "$host" in
-                *:*) say 'Enter an IPv4 address: the installer does not support IPv6 addresses.' ;;
-                *) say "Over plain http the hub accepts an IP address or a *.ts.net name, not a name such as $host yet. Enter its IP address." ;;
+                *:*) warn 'Enter an IPv4 address: the installer does not support IPv6 addresses.' ;;
+                *) warn "Over plain http the hub accepts an IP address or a *.ts.net name, not a name such as $host yet. Enter its IP address." ;;
             esac
             continue
         fi
