@@ -668,6 +668,7 @@ main() {
     open_answers
     exec </dev/null
     check_machine
+    say 'Press Enter to accept the value in [brackets].'
     choose_dir
     check_other_install
     if [ "$existing" -eq 1 ]; then

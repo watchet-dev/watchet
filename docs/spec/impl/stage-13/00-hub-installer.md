@@ -31,6 +31,7 @@ Caddy's ports 80 and 443 are published.
   are read from `/dev/tty`, or from standard input when there is no terminal; an answer that cannot be read stops
   the script with "The installer asks questions: download it and run it in a terminal." before anything is
   written. Every command the script runs gets `/dev/null` as standard input, so none can read the answers.
+  Before the first question it prints "Press Enter to accept the value in [brackets]."
   Tests answer on standard input; the terminal path is checked by S13-A2 and S13-A3.
 - **S13-RUN-2** Before the first question the script requires Linux on `x86_64`/`amd64` or `aarch64`/`arm64`
   with 64-bit programs (`getconf LONG_BIT`: a 32-bit system on a 64-bit kernel is refused too; a Raspberry Pi gets

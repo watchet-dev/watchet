@@ -257,6 +257,16 @@ func TestS13_RUN_1_NoTerminalStopsBeforeWriting(t *testing.T) {
 	}
 }
 
+func TestS13_RUN_1_ExplainsDefaultsBeforeTheFirstQuestion(t *testing.T) {
+	f := newHubFixture(t)
+	out := f.mustRun(privateAnswers()...)
+	hint := strings.Index(out, "Press Enter to accept the value in [brackets].")
+	question := strings.Index(out, "Install directory [")
+	if hint < 0 || hint > question {
+		t.Fatalf("the hint about Enter is missing or comes after the first question:\n%s", out)
+	}
+}
+
 func TestS13_RUN_2_MissingPrerequisitesStopBeforeQuestions(t *testing.T) {
 	for _, tc := range []struct {
 		name, want string
