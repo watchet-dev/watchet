@@ -7,6 +7,15 @@
 - Update `golang.org/x/crypto` to v0.62.0 (and `golang.org/x/sys` to v0.51.0), which closes the advisories GitHub
   reports against its `ssh` packages. watchet uses only `argon2` from it and was not affected; the module now
   needs Go 1.26.
+- Security fixes:
+  - Throttle sign-in and password confirmation more tightly: every password check counts, right or wrong, an attempt
+    dropped while it waits in the sign-in delay still counts as a failure, and IPv6 clients of one /48 share one
+    budget of failed sign-ins. Nobody can keep the owner from signing in for free or keep the hub's password hashing
+    busy for everyone else.
+  - Always refuse the cloud metadata endpoints outside link-local (Google, Alibaba, Oracle, Akamai, Scaleway and
+    Azure's WireServer), also for workspaces allowed to reach private targets.
+  - `/api/watchet/health` shows the version and the components' errors only to a signed-in hub admin; everyone
+    else sees only whether the hub is healthy.
 
 ## v0.2.0
 
