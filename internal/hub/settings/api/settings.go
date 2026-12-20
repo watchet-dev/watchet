@@ -177,8 +177,12 @@ func (a *Routes) merge(s settings.Settings, b settingsPatch) (settings.Settings,
 	if b.SelfBackupCron != nil {
 		var err error
 		schedule, err = jobs.Cron(*b.SelfBackupCron, time.UTC)
-		if err != nil {
+		now := a.Clock.Now()
+		switch {
+		case err != nil:
 			fields["self_backup_cron"] = httpx.FieldError{Code: "invalid", Message: "expected a five-field cron expression"}
+		case schedule.Next(now).IsZero() || schedule.Next(now).After(now.AddDate(0, 0, 366)):
+			fields["self_backup_cron"] = httpx.FieldError{Code: "invalid", Message: "the expression has no run within a year"}
 		}
 		if s.SelfBackupCron != *b.SelfBackupCron {
 			s.SelfBackupCron = *b.SelfBackupCron

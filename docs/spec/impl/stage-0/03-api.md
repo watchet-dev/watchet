@@ -124,7 +124,7 @@ func WorkspaceFrom(ctx context.Context) (Workspace, Role, bool) // Role = RoleNo
 | 403 | `invite_email_mismatch` | invite accepted by a signed-in user with another email |
 | 404 | `not_found` | unknown or invisible object or path |
 | 405 | `method_not_allowed` | — |
-| 409 | `slug_taken`, `invite_exists`, `already_member`, `account_exists`, `last_admin`, `last_developer`, `workspace_suspended`, `workspace_deleted`, `invalid_state`, `purge_due`, `url_locked`, `backup_running` | see the routes |
+| 409 | `slug_taken`, `invite_exists`, `already_member`, `account_exists`, `last_admin`, `last_developer`, `workspace_suspended`, `workspace_deleted`, `invalid_state`, `purge_due`, `url_locked`, `backup_running`, `backup_too_large` | see the routes |
 | 410 | `invite_invalid` | expired, revoked, used, creator lost the right, or workspace not active |
 | 413 | `payload_too_large` | — |
 | 415 | `unsupported_media_type` | — |
@@ -248,9 +248,9 @@ Mechanics in 04-security.md (§ First admin, § Sessions, § Throttling, § Conf
 ### Settings (routes 13–14)
 
 - **S0-SET-1** `PATCH` accepts any subset of: `public_url`, `machine_url` (empty string = "same as public URL"),
-  `self_backup_cron` (5-field, parsed by the job runner's parser), `self_backup_keep`, the `retention_*` and the
-  threshold fields with the DDL ranges, and `ssl_crit_d < ssl_warn_d`, `domain_crit_d < domain_warn_d` evaluated
-  on the merged result. Validation errors name every field.
+  `self_backup_cron` (5-field, parsed by the job runner's parser, with a run within the next 366 days),
+  `self_backup_keep`, the `retention_*` and the threshold fields with the DDL ranges, and `ssl_crit_d <
+  ssl_warn_d`, `domain_crit_d < domain_warn_d` evaluated on the merged result. Validation errors name every field.
 - **S0-SET-2** A request that changes `public_url` or `machine_url` needs confirm `settings.urls` [`global`]; a
   URL field whose env var is set → 409 `url_locked` (the request changes nothing).
 - **S0-SET-3** After commit a changed `self_backup_cron` reschedules job `selfbackup`; the next run time in

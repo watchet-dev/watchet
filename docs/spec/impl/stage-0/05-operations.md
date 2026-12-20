@@ -129,7 +129,9 @@ this order: `manifest.json`, `watchet.db`.
 - **S0-BAK-2** After each successful backup only the newest `self_backup_keep` archives matching the name pattern
   are kept; other files in `backups/` are never touched.
 - **S0-BAK-3** One backup at a time: a second `Create` while one runs → `backup_running` (409 over HTTP). Free space
-  below `2 × db size + WATCHET_MIN_FREE_MB`, or the disk guard active → `disk_low` (503) and nothing written.
+  below `2 × db size + WATCHET_MIN_FREE_MB`, or the disk guard active → `disk_low` (503) and nothing written. A
+  snapshot larger than the restore cap of `S0-BAK-7` (10 GiB) → `backup_too_large` (409): nothing written, no
+  archive removed, and a scheduled run counts as a failed job.
 - **S0-BAK-4** An archive holds exactly `manifest.json` and `watchet.db` as regular files, mode `0600`, and never
   the key file or any key material: a test helper unpacks every archive any test produces and checks.
 - **S0-BAK-5** The `selfbackup` job uses `settings.self_backup_cron` in UTC; each backup writes

@@ -99,6 +99,30 @@ func TestS0_SET_1_S0_SET_3_S0_SET_4(t *testing.T) {
 	t.Fatal("new next run missing from system")
 }
 
+func TestS0_SET_1_CronWithoutRunIsRefused(t *testing.T) {
+	h := apptest.New(t, apptest.WithAdmin())
+	a := h.Login(apptest.AdminEmail, apptest.Password)
+	expect(t, a.Do("PATCH", settingsPath, map[string]any{"self_backup_cron": "15 8 * * *"}), 200, "")
+	for _, expr := range []string{"0 0 30 2 *", "0 0 31 4 *"} {
+		r := a.Do("PATCH", settingsPath, map[string]any{"self_backup_cron": expr})
+		expect(t, r, 400, "validation")
+		var response struct{ Fields map[string]httpx.FieldError }
+		r.Decode(&response)
+		if _, ok := response.Fields["self_backup_cron"]; !ok {
+			t.Errorf("%s: no field error", expr)
+		}
+	}
+	r := a.Do("GET", settingsPath, nil)
+	expect(t, r, 200, "")
+	var view struct {
+		Cron string `json:"self_backup_cron"`
+	}
+	r.Decode(&view)
+	if view.Cron != "15 8 * * *" {
+		t.Fatalf("cron = %q", view.Cron)
+	}
+}
+
 func TestS0_SET_2_originConfirmationAndLock(t *testing.T) {
 	t.Run("confirm", func(t *testing.T) {
 		h := apptest.New(t, apptest.WithAdmin())

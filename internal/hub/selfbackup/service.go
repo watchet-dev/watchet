@@ -26,7 +26,10 @@ import (
 
 const nameLayout = "20060102T150405Z"
 
-var ErrRunning = errors.New("backup already running")
+var (
+	ErrRunning  = errors.New("backup already running")
+	ErrTooLarge = errors.New("the database is larger than a restore accepts")
+)
 
 // Info describes one archive without exposing its contents over HTTP.
 type Info struct {
@@ -221,6 +224,13 @@ func (s *Service) create(ctx context.Context, trigger string, stage func(*os.Fil
 	snapshot := filepath.Join(staging, "watchet.db")
 	if err := s.db.Snapshot(ctx, snapshot); err != nil {
 		return info, err
+	}
+	stat, err := os.Stat(snapshot)
+	if err != nil {
+		return info, err
+	}
+	if stat.Size() > databaseLimit {
+		return info, fmt.Errorf("%w: %d bytes, limit %d", ErrTooLarge, stat.Size(), databaseLimit)
 	}
 	manifest, err := s.manifest(ctx, snapshot, now)
 	if err != nil {
