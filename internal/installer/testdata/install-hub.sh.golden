@@ -128,13 +128,13 @@ check_machine() {
             fail "The hub needs a 64-bit system (amd64 or arm64); this one is $machine. On a Raspberry Pi 3 or newer, install the 64-bit Raspberry Pi OS." ;;
         *) fail "The hub needs a 64-bit system (amd64 or arm64); this one is $machine." ;;
     esac
-    if [ "$(getconf LONG_BIT 2>/dev/null || echo 64)" = 32 ]; then
-        fail 'The hub needs a 64-bit system: this one runs 32-bit programs on a 64-bit kernel. On a Raspberry Pi, install the 64-bit Raspberry Pi OS.'
-    fi
-    for tool in ip ss getent; do
+    for tool in ip ss getent getconf; do
         command -v "$tool" >/dev/null 2>&1 ||
             fail "The installer needs the $tool command: install the iproute2 and libc-bin packages (Debian, Ubuntu)."
     done
+    if [ "$(getconf LONG_BIT)" = 32 ]; then
+        fail 'The hub needs a 64-bit system: this one runs 32-bit programs on a 64-bit kernel. On a Raspberry Pi, install the 64-bit Raspberry Pi OS.'
+    fi
     command -v docker >/dev/null 2>&1 ||
         fail 'Docker is not installed. Install Docker Engine with the Compose plugin (https://docs.docker.com/engine/install/), then run the installer again.'
     docker compose version >/dev/null 2>&1 ||
@@ -190,15 +190,15 @@ choose_dir() {
                 "$marker"*) existing=1; return ;;
             esac
         fi
-        if [ -e "$dir" ] && [ ! -d "$dir" ]; then
-            say "$dir is a file. Choose a directory."
-            continue
-        fi
         parent=$dir
-        while [ ! -d "$parent" ]; do
+        while [ ! -e "$parent" ]; do
             parent=$(dirname "$parent")
         done
-        if [ ! -w "$parent" ]; then
+        if [ ! -d "$parent" ]; then
+            say "$parent is a file. Choose a directory."
+            continue
+        fi
+        if [ ! -w "$parent" ] || [ ! -x "$parent" ]; then
             say "This user cannot write to $parent. Choose another directory, or run the installer with sudo."
             continue
         fi
@@ -546,15 +546,17 @@ read_install() {
 # hub_users lists the hub's users; nothing when its database does not exist yet. A data directory this user cannot
 # search (an install made as root) is listed through the container.
 hub_users() {
-    if [ -n "$(docker compose ps -q --status running watchet)" ]; then
-        docker compose exec -T watchet /watchet user list </dev/null
+    running=$(docker compose ps -q --status running watchet) || return 1
+    if [ -n "$running" ]; then
+        docker compose exec -T watchet /watchet user list
     elif [ -e data/watchet.db ] || { [ -d data ] && [ ! -x data ]; }; then
-        docker compose run --rm --no-deps -T watchet user list </dev/null
+        docker compose run --rm --no-deps -T watchet user list
     fi
 }
 
 wait_https() {
     if ! command -v curl >/dev/null 2>&1; then
+        say "Without curl the installer cannot check HTTPS: open $url in a browser to check its certificate."
         return 0
     fi
     say "Waiting for the HTTPS certificate of $domain..."
@@ -586,7 +588,7 @@ start_hub() {
 
 create_admin() {
     while :; do
-        if password=$(docker compose exec -T watchet /watchet user create-admin "$email" --name "$name" 2>"$tmp/error" </dev/null); then
+        if password=$(docker compose exec -T watchet /watchet user create-admin "$email" --name "$name" 2>"$tmp/error"); then
             password=$(printf '%s\n' "$password" | tail -n 1)
             return 0
         fi
@@ -620,11 +622,16 @@ finish() {
 # directory: both would share the project, and starting this one would replace the other's containers.
 check_other_install() {
     projects=$(docker compose ls -a --format json) || fail 'Could not list the Docker Compose projects.'
-    other=$(printf '%s\n' "$projects" | tr '{' '\n' |
-        sed -n 's/.*"Name":"watchet-hub".*"ConfigFiles":"\([^"]*\)".*/\1/p')
+    case "$projects" in
+        *'"Name":"watchet-hub",'*) ;;
+        *) return 0 ;;
+    esac
+    # Compose prints Name, Status and ConfigFiles in this order; a path may hold braces, so objects are not split.
+    other=$(printf '%s\n' "$projects" |
+        sed -n 's/.*"Name":"watchet-hub","Status":"[^"]*","ConfigFiles":"\([^"]*\)".*/\1/p')
     other=${other%/compose.yaml}
     if [ -z "$other" ]; then
-        return 0
+        fail 'This machine already has a hub from the installer (the Compose project watchet-hub), but its directory is unknown: find it with docker compose ls -a, or remove that hub first.'
     fi
     if [ -d "$other" ]; then
         other=$(cd "$other" && pwd -P)
@@ -657,8 +664,10 @@ main() {
     say "Watchet hub $version installer"
     hub_image=$image:$version
     unset COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES COMPOSE_PATH_SEPARATOR
-    check_machine
+    # The answers come only from descriptor 3: no command the script runs can read them.
     open_answers
+    exec </dev/null
+    check_machine
     choose_dir
     check_other_install
     if [ "$existing" -eq 1 ]; then

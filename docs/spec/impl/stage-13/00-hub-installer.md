@@ -30,10 +30,11 @@ Caddy's ports 80 and 443 are published.
 - **S13-RUN-1** The script body is one function called on its last line, so a cut download runs nothing. Answers
   are read from `/dev/tty`, or from standard input when there is no terminal; an answer that cannot be read stops
   the script with "The installer asks questions: download it and run it in a terminal." before anything is
-  written. Tests answer on standard input; the terminal path is checked by S13-A2 and S13-A3.
+  written. Every command the script runs gets `/dev/null` as standard input, so none can read the answers.
+  Tests answer on standard input; the terminal path is checked by S13-A2 and S13-A3.
 - **S13-RUN-2** Before the first question the script requires Linux on `x86_64`/`amd64` or `aarch64`/`arm64`
   with 64-bit programs (`getconf LONG_BIT`: a 32-bit system on a 64-bit kernel is refused too; a Raspberry Pi gets
-  the advice to install the 64-bit OS), the commands `ip`, `ss` and `getent`, Docker,
+  the advice to install the 64-bit OS), the commands `ip`, `ss`, `getent` and `getconf`, Docker,
   the Compose plugin, and a Docker daemon the caller may use (else how to join the `docker` group or use
   `sudo`). A missing one exits 1 with what to do; nothing is asked or written.
 
@@ -43,14 +44,16 @@ Caddy's ports 80 and 443 are published.
   it through sudo; `~/` is expanded and a relative path is
   taken from the current directory. A path with a `.` or `..` part or an empty one (`//`) is refused, since the
   checks below would read another directory than the one written. A directory that is not empty and holds no installer `compose.yaml`
-  (S13-INS-2), or one the caller cannot create, read or write, is refused with the reason and asked again. A directory
+  (S13-INS-2), a path through a file, or one the caller cannot create, read or write (its nearest existing
+  directory must be writable and searchable), is refused with the reason and asked again. A directory
   with the installer's `compose.yaml` goes to S13-RE-1 without further questions.
 - **S13-DIR-2** A directory on an SD card (`/dev/mmcblk*`) or on NFS or SMB is warned about (SQLite needs a
   reliable local disk) with "Install there anyway? [y/N]"; no asks for the directory again.
 - **S13-DIR-3** A machine holds one hub from the installer, since they share the Compose project `watchet-hub`:
   when `docker compose ls -a` lists that project for another directory (both compared with links resolved), the
   script names that directory and stops before the next question, on a new install and on a rerun alike. A
-  project list that cannot be read stops the script too.
+  project list that cannot be read, or a `watchet-hub` project whose directory it does not give, stops the
+  script too.
 - **S13-ADR-1** The script asks how the hub will be opened: 1, by a domain name over HTTPS; 2, by an address in
   a private network. Any other answer is asked again.
 - **S13-ADR-2** A domain is lowercased and must be a name of letters, digits, `-` and `.` with at least one dot,
@@ -92,7 +95,8 @@ Caddy's ports 80 and 443 are published.
   `docker compose up -d --wait`; a hub not healthy in 120 s prints the last 30 log lines of its services and "Fix the cause and
   run the installer again." with exit 1. A domain then waits up to 120 s for `https://<domain>/api/watchet/health`;
   without an answer it prints Caddy's last log lines and the usual causes (DNS, ports 80 and 443 closed outside
-  this machine) and goes on.
+  this machine) and goes on. Without `curl` it says to open the address in a browser to check the certificate,
+  and goes on.
 - **S13-INS-4** It creates the first admin (`/watchet user create-admin`) and prints the address, the email, the
   generated password once, the advice to keep a copy of `data/encryption.key` off the machine, for an RFC 1918
   address the advice to reserve it for the machine in the router, and the link to the everyday commands of
@@ -106,8 +110,8 @@ Caddy's ports 80 and 443 are published.
   with the address and exits 0 without changing a file, a container or a user. The users are listed with
   `docker compose exec -T watchet /watchet user list` when the hub runs, else with `docker compose run --rm
   --no-deps -T watchet user list` (also when this user cannot search `data/`); no `data/watchet.db` means no
-  users. A listing that fails stops the script with exit 1 and changes nothing. Docker commands get no standard
-  input, so they never read the answers.
+  users. A listing that fails, the check whether the hub runs included, stops the script with exit 1 and
+  changes nothing.
 - **S13-RE-2** Such a directory whose hub has no user (a first run that stopped after writing) asks only for the
   admin and the confirmation, then runs S13-INS-3 and S13-INS-4 without rewriting a file. Running the install
   twice leaves the files, the key and the single admin as the first run left them.

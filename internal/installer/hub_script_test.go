@@ -83,6 +83,7 @@ END { exit found ? 0 : 2 }' ` + fx + `/hosts`,
 		"chown":   `[ ! -e ` + fx + `/chown-fails ] && printf '%s\n' "$*" >>` + fx + `/chown.log`,
 		"docker": `fx=` + fx + `
 printf '%s\n' "$*" >>"$fx/docker.log"
+cat >/dev/null
 if [ -n "${COMPOSE_FILE:-}${COMPOSE_PROJECT_NAME:-}" ]; then echo 'the Compose environment reached docker' >&2; exit 1; fi
 case "$*" in
     info)
@@ -100,13 +101,13 @@ case "$*" in
         mkdir -p data
         : >>data/watchet.db
         [ -e data/encryption.key ] || echo "active key-$$" >data/encryption.key ;;
-    "compose ps -q --status running watchet") [ ! -e "$fx/running" ] || echo c0ffee ;;
+    "compose ps -q --status running watchet")
+        if [ -e "$fx/ps-fails" ]; then echo 'Cannot connect to the Docker daemon' >&2; exit 1; fi
+        [ ! -e "$fx/running" ] || echo c0ffee ;;
     "compose exec -T watchet /watchet user list"|"compose run --rm --no-deps -T watchet user list")
-        cat >/dev/null
         if [ -e "$fx/list-fails" ]; then echo 'Error response from daemon: no such image' >&2; exit 1; fi
         cat "$fx/users" 2>/dev/null || true ;;
     "compose exec -T watchet /watchet user create-admin "*)
-        cat >/dev/null
         if [ -e "$fx/refuse-admin" ]; then cat "$fx/refuse-admin" >&2; rm "$fx/refuse-admin"; exit 1; fi
         printf '%s\t%s\n' "$8" "${10}" >>"$fx/users"
         echo ` + hubPassword + ` ;;
@@ -268,6 +269,7 @@ func TestS13_RUN_2_MissingPrerequisitesStopBeforeQuestions(t *testing.T) {
 			f.set("longbit", "32\n")
 		}},
 		{"no ss", "The installer needs the ss command", func(f *hubFixture) { f.removeTool("ss") }},
+		{"no getconf", "The installer needs the getconf command", func(f *hubFixture) { f.removeTool("getconf") }},
 		{"no docker", "Docker is not installed.", func(f *hubFixture) { f.removeTool("docker") }},
 		{"no compose", "The Docker Compose plugin is missing.", func(f *hubFixture) { f.set("no-compose", "") }},
 		{"no permission", "Run sudo usermod -aG docker tester", func(f *hubFixture) {
@@ -316,18 +318,26 @@ func TestS13_DIR_1_DirectoryIsAskedAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(hidden, 0o700) })
-	answers := []string{"~/full", "~/afile", "~/missing/../full", "locked/sub", "~/hidden", "~/hub/"}
+	unsearchable := filepath.Join(f.root, "unsearchable")
+	if err := os.Mkdir(unsearchable, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(unsearchable, 0o700) })
+	answers := []string{"~/full", "~/afile", "~/afile/sub", "~/missing/../full", "locked/sub", "~/hidden", "unsearchable/sub", "~/hub/"}
 	if os.Getuid() == 0 {
-		answers = []string{"~/full", "~/afile", "~/missing/../full", "~/hub/"}
+		answers = []string{"~/full", "~/afile", "~/afile/sub", "~/missing/../full", "~/hub/"}
 	}
 	out := f.mustRun(append(answers, privateAnswers()[1:]...)...)
-	wantText(t, out, "Install directory ["+f.dir()+"]: ", f.home+"/full is not empty.", f.home+"/afile is a file.",
-		`Enter the path without ".", ".." or "//" in it.`)
+	wantText(t, out, "Install directory ["+f.dir()+"]: ", f.home+"/full is not empty.", `Enter the path without ".", ".." or "//" in it.`)
+	if strings.Count(out, f.home+"/afile is a file.") != 2 {
+		t.Fatalf("a path through a file was not refused:\n%s", out)
+	}
 	if _, err := os.Stat(filepath.Join(f.home, "missing")); !os.IsNotExist(err) {
 		t.Fatal("a refused path was created")
 	}
 	if os.Getuid() != 0 {
-		wantText(t, out, "This user cannot write to "+locked+".", "This user cannot read "+hidden+".")
+		wantText(t, out, "This user cannot write to "+locked+".", "This user cannot read "+hidden+".",
+			"This user cannot write to "+unsearchable+".")
 		if err := os.Chmod(hidden, 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -392,6 +402,20 @@ func TestS13_DIR_3_OneInstallerHubPerMachine(t *testing.T) {
 	if err == nil || !strings.Contains(out, "This machine already has a hub from the installer: /srv/hub.") || strings.Contains(out, "Admin email") ||
 		strings.Contains(f.docker()[before:], "user list") {
 		t.Fatalf("a rerun beside another hub went on: %v\n%s", err, out)
+	}
+
+	f = newHubFixture(t)
+	f.set("projects.json", `[{"Name":"watchet-hub","Status":"running(1)","ConfigFiles":"/srv/a{b}/compose.yaml"}]`)
+	out, err = f.run(privateAnswers()...)
+	if err == nil || !strings.Contains(out, "This machine already has a hub from the installer: /srv/a{b}.") {
+		t.Fatalf("a hub in a directory with braces was missed: %v\n%s", err, out)
+	}
+
+	f = newHubFixture(t)
+	f.set("projects.json", `[{"Name":"watchet-hub","Status":"running(1)","ConfigFiles":""}]`)
+	out, err = f.run(privateAnswers()...)
+	if err == nil || !strings.Contains(out, "This machine already has a hub from the installer (the Compose project watchet-hub), but its directory is unknown") {
+		t.Fatalf("a hub without a directory was missed: %v\n%s", err, out)
 	}
 
 	f = newHubFixture(t)
@@ -671,6 +695,11 @@ func TestS13_INS_3_StartFailures(t *testing.T) {
 	wantText(t, out, "logs: compose logs --no-color --tail 20 caddy",
 		"https://watchet.example.com does not answer yet. Check that watchet.example.com points to this machine",
 		"Password  "+hubPassword)
+
+	f = newHubFixture(t)
+	f.removeTool("curl")
+	out = f.mustRun("", "1", "watchet.example.com", "you@example.com", "Your Name", "")
+	wantText(t, out, "Without curl the installer cannot check HTTPS: open https://watchet.example.com in a browser", "Password  "+hubPassword)
 }
 
 func TestS13_INS_4_FinalReport(t *testing.T) {
@@ -730,8 +759,17 @@ func TestS13_RE_1_FinishedInstallIsLeftAlone(t *testing.T) {
 		wantText(t, out, "The hub is already installed")
 		wantText(t, f.docker()[before:], "compose run --rm --no-deps -T watchet user list")
 	}
-	f.set("list-fails", "")
+	// A hub whose state cannot be read is not listed through a second container.
+	f.set("running", "")
+	f.set("ps-fails", "")
+	before := len(f.docker())
 	out, err := f.run("")
+	if err == nil || !strings.Contains(out, "Could not list the hub's users in "+f.dir()+".") || strings.Contains(f.docker()[before:], "run --rm") {
+		t.Fatalf("a failed state check went on: %v\n%s\n%s", err, out, f.docker()[before:])
+	}
+	f.unset("ps-fails")
+	f.set("list-fails", "")
+	out, err = f.run("")
 	if err == nil || !strings.Contains(out, "Could not list the hub's users in "+f.dir()+".") || strings.Contains(out, "Admin email") {
 		t.Fatalf("a failed listing was taken for an empty hub: %v\n%s", err, out)
 	}
