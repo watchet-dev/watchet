@@ -114,7 +114,11 @@ func (s *session) configError(ctx context.Context, err error, sizes map[string]i
 }
 
 func (g *Gateway) PushConfig(ctx context.Context, serverID string) error {
-	s := g.liveSession(serverID)
+	// An attached session still building its welcome counts too: sendLive waits for the welcome under welcomeMu,
+	// or finds the session not ready because the welcome was built after this edit (S1-GW-11).
+	g.mu.Lock()
+	s := g.live[serverID]
+	g.mu.Unlock()
 	if s == nil {
 		return nil
 	}
@@ -126,6 +130,9 @@ func (g *Gateway) PushConfig(ctx context.Context, serverID string) error {
 	s.watchConfig(m.ID)
 	if err := s.sendLive(ctx, m); err != nil {
 		s.ackConfig(m.ID)
+		if errors.Is(err, ErrAgentOffline) {
+			return nil
+		}
 		s.configError(ctx, err, sizes)
 		return err
 	}

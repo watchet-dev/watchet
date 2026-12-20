@@ -214,3 +214,29 @@ func TestS5_API_9_AgentSelf(t *testing.T) {
 		t.Fatalf("agent repository URL = %v, machine origin = %s", body.RepoURL, machine)
 	}
 }
+
+func TestS1_CMD_6_FailedRedeliveryDoesNotBlockLaterCommands(t *testing.T) {
+	var reject atomic.Bool
+	reject.Store(true)
+	h, f, token := hub(t, func(g *gateway.Gateway) error {
+		return g.OnSent("test.sent", func(context.Context, *db.Tx, gateway.Peer, string) error {
+			if reject.Load() {
+				return errors.New("fixture sent hook failed")
+			}
+			return nil
+		})
+	})
+	blocked, _ := f.a.Gateway.Send(t.Context(), token.ServerID, "test.sent", noArgs, gateway.SendOpts{Redeliver: true})
+	h.Clock().Advance(time.Millisecond)
+	later, _ := f.a.Gateway.Send(t.Context(), token.ServerID, gateway.AgentInfo, noArgs, gateway.SendOpts{Redeliver: true})
+	if blocked == "" || later == "" {
+		t.Fatalf("queued commands %q %q", blocked, later)
+	}
+	a := live(t, h, token.Token)
+	if frame := checkedCommand(t, a, gateway.AgentInfo); frame.ID != later {
+		t.Fatalf("delivered %s, want %s", frame.ID, later)
+	}
+	if state := command(t, h, blocked)["state"]; state != "pending" {
+		t.Fatalf("the failed command is %v, want pending until the next connect", state)
+	}
+}

@@ -63,13 +63,14 @@ type Gateway struct {
 	mu           sync.Mutex
 	stopping     bool
 	attachMu     sync.Mutex
+	attaches     uint64 // sessions attached so far, guarded by attachMu
 	live         map[string]*session
 	sockets      map[*session]struct{}
 	requests     map[string]map[*httpRequest]context.CancelFunc
 	waiters      map[string]chan CommandResult
 	finalRetries map[string]finalRetry
 	cleanupMu    sync.Mutex
-	cleanups     map[string]pendingClear // by server id: one entry per server, newest session wins
+	cleanups     map[string]pendingClear // by server id: one entry per server, the session attached last wins
 	cleanupKick  chan struct{}
 	sweepCancel  context.CancelFunc
 	sweepDone    chan struct{}
@@ -334,16 +335,20 @@ func (g *Gateway) noteClose(s *session, code websocket.StatusCode) {
 func socketDeadline() time.Time { return clock.Real().Now().Add(500 * time.Millisecond) }
 
 type pendingClear struct {
-	peer Peer
-	id   string
+	peer     Peer
+	id       string
+	attached uint64
 }
 
-// queueCleanup asks the single cleanup worker to clear a closed session's row. A
-// later session of the same server replaces the entry: clearSession is guarded by
-// the session id, so the older clear would change nothing.
-func (g *Gateway) queueCleanup(peer Peer, id string) {
+// queueCleanup asks the single cleanup worker to clear a closed session's row. The
+// entry of the session attached later wins, whichever closes last: the row holds the
+// later session, and clearSession is guarded by the session id, so the clear of an
+// earlier one would change nothing (S1-GW-6).
+func (g *Gateway) queueCleanup(peer Peer, id string, attached uint64) {
 	g.cleanupMu.Lock()
-	g.cleanups[peer.ServerID] = pendingClear{peer: peer, id: id}
+	if queued, ok := g.cleanups[peer.ServerID]; !ok || queued.attached < attached {
+		g.cleanups[peer.ServerID] = pendingClear{peer: peer, id: id, attached: attached}
+	}
 	g.cleanupMu.Unlock()
 	select {
 	case g.cleanupKick <- struct{}{}:

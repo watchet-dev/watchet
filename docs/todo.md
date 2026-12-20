@@ -5,6 +5,9 @@ Work the existing features still need: bugs, gaps, tests, performance and cleanu
 
 ## Bugs
 
+- [ ] **Two config pushes for one server can arrive in reverse order**: each push builds its snapshot before it
+      waits to send, so two edits close together (or during a welcome) can send the older snapshot last, and the
+      agent keeps it until the next edit or reconnect. Serialize the snapshot and the send per session (S1-GW-11).
 - [ ] **500 on an error project page** when the page request took very long; seen once, a reload worked. Find the
       cause in the hub logs first (timeout, cancelled context, SQLite lock).
 - [ ] **Some hub error texts are not translated**: known Telegram and delivery errors are translated in the SPA

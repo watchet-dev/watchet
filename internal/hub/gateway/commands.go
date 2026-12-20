@@ -294,12 +294,15 @@ func (s *session) redeliver(ctx context.Context) {
 		return
 	}
 	for _, c := range commands {
-		if err := s.deliver(ctx, c, c.State == "sent"); err != nil {
-			if ctx.Err() == nil && !errors.Is(err, ErrAgentOffline) {
-				s.g.log.WarnContext(ctx, "could not deliver agent command", "server_id", s.peer.ServerID, "error", err)
-			}
+		err := s.deliver(ctx, c, c.State == "sent")
+		if err == nil {
+			continue
+		}
+		if ctx.Err() != nil || errors.Is(err, ErrAgentOffline) {
 			return
 		}
+		// One command that failed (a write, a sent hook) stays pending for the next connect; the rest still go (S1-CMD-6).
+		s.g.log.WarnContext(ctx, "could not deliver agent command", "server_id", s.peer.ServerID, "command_id", c.ID, "error", err)
 	}
 }
 

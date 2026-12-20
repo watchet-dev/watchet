@@ -356,6 +356,49 @@ func TestS1_GW_11_Config(t *testing.T) {
 	closeCode(t, a, 1011)
 }
 
+func TestS1_GW_11_PushDuringWelcomeIsNotLost(t *testing.T) {
+	var value atomic.Value
+	value.Store("initial")
+	var calls atomic.Int32
+	building, release := make(chan struct{}), make(chan struct{})
+	h, f, token := hub(t, func(g *gateway.Gateway) error {
+		return g.RegisterConfig("z", func(context.Context, string) (any, error) {
+			v := value.Load()
+			if calls.Add(1) == 1 {
+				close(building)
+				<-release
+			}
+			return v, nil
+		})
+	})
+	a := dial(t, h, token.Token)
+	hello(t, a, h)
+	<-building
+	// The edit commits while the welcome is being built; its push must reach the agent after the welcome.
+	value.Store("next")
+	pushed := make(chan error, 1)
+	go func() { pushed <- f.a.Gateway.PushConfig(context.WithoutCancel(t.Context()), token.ServerID) }()
+	var pushErr error
+	select {
+	case pushErr = <-pushed:
+		pushed = nil
+	case <-time.After(200 * time.Millisecond):
+	}
+	close(release)
+	if welcome := read(t, a); welcome.Type != "welcome" || !strings.Contains(string(welcome.Data), `"z":"initial"`) {
+		t.Fatalf("welcome: %s %s", welcome.Type, welcome.Data)
+	}
+	if config := read(t, a); config.Type != "config" || !strings.Contains(string(config.Data), `"z":"next"`) {
+		t.Fatalf("the edit made during the welcome was lost: %s %s", config.Type, config.Data)
+	}
+	if pushed != nil {
+		pushErr = <-pushed
+	}
+	if pushErr != nil {
+		t.Fatalf("push: %v", pushErr)
+	}
+}
+
 func TestS1_GW_2_S1_GW_12_S1_GW_13_Revocation(t *testing.T) {
 	h, f, token := hub(t, nil)
 	a := live(t, h, token.Token)
