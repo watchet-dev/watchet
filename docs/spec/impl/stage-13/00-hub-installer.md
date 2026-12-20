@@ -38,6 +38,10 @@ Caddy's ports 80 and 443 are published.
   the advice to install the 64-bit OS), the commands `ip`, `ss`, `getent` and `getconf`, Docker,
   the Compose plugin, and a Docker daemon the caller may use (else how to join the `docker` group or use
   `sudo`). A missing one exits 1 with what to do; nothing is asked or written.
+- **S13-RUN-3** On a terminal (standard output is one, `NO_COLOR` is empty and `TERM` is not `dumb`) headings,
+  questions and the hub's address and password are bold, problems with an answer and the encryption key advice
+  yellow, "The hub is running." green and errors red (on standard error, when it is a terminal too). Otherwise the
+  output is plain text. Tests check the plain text; colors are checked by hand.
 
 ## Questions
 
@@ -100,9 +104,9 @@ Caddy's ports 80 and 443 are published.
   this machine) and goes on. Without `curl` it says to open the address in a browser to check the certificate,
   and goes on.
 - **S13-INS-4** It creates the first admin (`/watchet user create-admin`) and prints the address, the email, the
-  generated password once, the advice to keep a copy of `data/encryption.key` off the machine, for an RFC 1918
-  address the advice to reserve it for the machine in the router, and the link to the everyday commands of
-  `docs/install.md`. The caller's `COMPOSE_FILE`, `COMPOSE_PROJECT_NAME`, `COMPOSE_PROFILES` and
+  generated password once, then in blocks of their own: the advice to keep a copy of `data/encryption.key` off the
+  machine, for an RFC 1918 address the advice to reserve it for the machine in the router, and the link to the
+  everyday commands of `docs/install.md`. The caller's `COMPOSE_FILE`, `COMPOSE_PROJECT_NAME`, `COMPOSE_PROFILES` and
   `COMPOSE_PATH_SEPARATOR` are ignored from the start, so every Compose command acts on this directory's
   `compose.yaml` and the project `watchet-hub`.
 

@@ -475,6 +475,15 @@ func TestS13_ADR_1_S13_ADR_3_PrivateAddressIsCheckedAndBound(t *testing.T) {
 	wantText(t, f.read(filepath.Join(f.dir(), "compose.yaml")), `ports: ["100.101.102.103:8090:8090"]`)
 }
 
+func TestS13_RUN_3_PlainTextWhenOutputIsNotATerminal(t *testing.T) {
+	f := newHubFixture(t)
+	f.env = append(f.env, "TERM=xterm-256color")
+	out := f.mustRun(privateAnswers()...)
+	if strings.Contains(out, "\x1b") {
+		t.Fatalf("escape codes in output that is not a terminal:\n%q", out)
+	}
+}
+
 func TestS13_ADR_3_OffersTheTailscaleNameOfThisMachine(t *testing.T) {
 	f := newHubFixture(t)
 	out := f.mustRun("", "2", "3", "", "you@example.com", "Your Name", "")
@@ -725,10 +734,11 @@ func TestS13_INS_4_FinalReport(t *testing.T) {
 	f.env = append(f.env, "COMPOSE_FILE=/srv/other/compose.yaml", "COMPOSE_PROJECT_NAME=other")
 	out := f.mustRun(privateAnswers()...)
 	wantText(t, out, "The hub is running.\n\n  Open      http://192.168.1.10:8090\n  Email     you@example.com\n  Password  "+hubPassword+"\n",
-		"The password is shown only once",
-		"Keep a copy of "+f.dir()+"/data/encryption.key somewhere other than this machine",
-		"Reserve 192.168.1.10 for this machine in your router",
-		"Everyday commands, run in "+f.dir()+": https://github.com/watchet-dev/watchet/blob/v1.2.3/docs/install.md#everyday-commands")
+		"\n  The password is shown only once: sign in and change it under Account.\n\n",
+		"\nKeep a copy of the encryption key somewhere other than this machine:\n  "+f.dir()+"/data/encryption.key\n"+
+			"  The hub's secrets are encrypted with it, and its backups cannot be used without it.\n\n",
+		"\nReserve the address 192.168.1.10 for this machine:\n  set a DHCP reservation in your router, so that the address does not change.\n\n",
+		"\nEveryday commands, run in "+f.dir()+":\n  https://github.com/watchet-dev/watchet/blob/v1.2.3/docs/install.md#everyday-commands\n")
 	if got := f.users(); got != "you@example.com\tYour Name\n" {
 		t.Fatalf("users: %q", got)
 	}
@@ -806,7 +816,7 @@ func TestS13_RE_2_InterruptedInstallIsFinished(t *testing.T) {
 	f.unset("up-fails")
 	out := f.mustRun("", "you@example.com", "Your Name", "")
 	wantText(t, out, "The hub in "+f.dir()+" has no admin yet: finishing the install.", "Address    http://192.168.1.10:8090",
-		"Password  "+hubPassword, "Reserve 192.168.1.10")
+		"Password  "+hubPassword, "Reserve the address 192.168.1.10")
 	if strings.Contains(out, "How will you open the hub?") {
 		t.Fatalf("the finished questions were asked again:\n%s", out)
 	}
