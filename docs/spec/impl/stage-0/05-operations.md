@@ -200,7 +200,7 @@ Every command takes `--dir` and the config env like `serve`. Exit codes: 0 succe
 - **S0-WEB-4** When `<file>.br` exists and `Accept-Encoding` allows `br` (q > 0) it is served with
   `Content-Encoding: br`; else `<file>.gz` with `gzip`; else the file. `Vary: Accept-Encoding` on every response
   with a compressed variant; `Content-Type` from the original extension. The SPA build writes both variants of
-  every HTML, JS and CSS file (adapter-static `precompress`).
+  the text files it outputs, HTML, JS, CSS and JSON among them (adapter-static `precompress`).
 - **S0-WEB-5** HTML responses carry `Content-Security-Policy: default-src 'self'; script-src 'self' <hashes>;
   style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none';
   base-uri 'self'; form-action 'self'; object-src 'none'`; every SPA response carries `X-Frame-Options: DENY`,
