@@ -62,6 +62,11 @@ Work the existing features still need: bugs, gaps, tests, performance and cleanu
       refuse such a hub URL until they are updated.
 - [ ] **Hub installer misses an SD card shown as `/dev/root`**: S13-DIR-2 matches `/dev/mmcblk*` in `df`, but
       Raspberry Pi OS without an initramfs (Bullseye and older) shows the SD root as `/dev/root`; resolve it first.
+- [ ] **Hub installer accepts a directory that Docker from snap cannot mount**: the Docker snap, which the Ubuntu
+      Server installer offers, reaches only home directories (`/home/*`, `/root`), and users report that a bind
+      mount from elsewhere, such as `/opt/watchet`, is created without an error but does not show the host
+      directory, so the hub would not see the files the installer wrote there. Detect a snap Docker (`docker` is
+      `/snap/bin/docker`, or the daemon's root directory is under `/var/snap/docker`) and refuse such a directory.
 - [ ] **Incident reasons are in English in the SPA**: notifications word them per recipient
       (`internal/hub/alerttext`), but the incident lists of sites and heartbeats show the raw hub text, such as
       "missed: no ping by 2026-12-16 11:00 UTC", with the time in UTC.
