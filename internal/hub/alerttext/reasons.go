@@ -133,6 +133,7 @@ var reasons = []reasonRule{
 	exact("untrusted chain", shown, "Untrusted certificate chain", "Недоверенная цепочка сертификатов"),
 	exact("hostname mismatch", shown, "Does not match the host name", "Не соответствует имени хоста"),
 	exact("certificate replaced", shown, "Certificate replaced", "Сертификат заменён"),
+	exact("linked", closing, "Linked to a site", "Привязан к сайту"),
 	exact("connected", quiet, "Connected", "Подключение есть"),
 	exact("certificate verified", quiet, "Certificate verified", "Сертификат проверен"),
 	exact("expiry threshold cleared", quiet, "Expiry is far enough", "До истечения достаточно времени"),

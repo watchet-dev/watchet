@@ -214,3 +214,19 @@ func TestS11_ERR_1_RawCheckReasons(t *testing.T) {
 		}
 	}
 }
+
+func TestS2_SSL_4_S9_MSG_2_S9_MSG_3_LinkedClosesTheAlert(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ lang, title, reason string }{
+		{"en", "example.com:443: alert closed", "Linked to a site\n"},
+		{"ru", "example.com:443: оповещение закрыто", "Привязан к сайту\n"},
+	} {
+		title, body := alerttext.New(tc.lang, "UTC").Message(alerttext.Alert{
+			Event: "resolved", Kind: "ssl_unreachable",
+			Name: "example.com:443", Reason: "linked", Started: opened, At: resolve,
+		})
+		if title != tc.title || !strings.HasPrefix(body, tc.reason) {
+			t.Errorf("%s: %q %q", tc.lang, title, body)
+		}
+	}
+}
