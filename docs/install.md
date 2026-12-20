@@ -9,6 +9,9 @@ purpose.
 
 - A Linux host, amd64 or arm64, with Docker and the Compose plugin. The compose file below caps the hub at 200 MB
   of memory; a Raspberry Pi is enough.
+- Swap on a host with less than 1 GB of memory. The hub itself needs little, but Docker, the system and its
+  automatic updates together can fill such a host: without swap it then rereads programs from disk all the time
+  and slows to a crawl.
 - A domain name that points to the host, for HTTPS. Inside a private network an IP address will do, see
   [below](#inside-a-private-network).
 - The data directory on a local SSD or VPS disk. SQLite needs reliable file locks and durable writes: an SD card
