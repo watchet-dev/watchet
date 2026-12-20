@@ -84,6 +84,7 @@ func parseWHOIS(body []byte, name string) Result {
 	answer := readWHOIS(body)
 	echo := answer.echo()
 	other := echo != "" && echo != name
+	unreadable := false // an expiry field is there, but its date cannot be read
 	for _, key := range expiryKeys {
 		value, found := answer.fields[key]
 		if !found || value == "" {
@@ -91,6 +92,7 @@ func parseWHOIS(body []byte, name string) Result {
 		}
 		expires, ok := parseDate(value)
 		if !ok {
+			unreadable = true
 			continue
 		}
 		if other {
@@ -104,6 +106,9 @@ func parseWHOIS(body []byte, name string) Result {
 		}
 	}
 	switch {
+	case echo == name && unreadable:
+		// Not "no published date": a date the hub cannot read is a failure that keeps the last answer (S12-LKP-6).
+		return failed("whois", ErrBadResponse)
 	case echo == name:
 		return Result{State: Registered, Source: "whois"}
 	case other:
