@@ -42,9 +42,12 @@ type Engine struct {
 	local                   LocalSources
 	configured, ready       chan struct{}
 	configOnce, utilityOnce sync.Once
-	repoMu                  sync.RWMutex
-	repoURL, server         string
-	version                 string
+	// readyMu orders close(ready) against reload: a reload before ready sets reloadPending, applied before ready opens.
+	readyMu         sync.Mutex
+	reloadPending   bool
+	repoMu          sync.RWMutex
+	repoURL, server string
+	version         string
 	// blocked is why backups cannot run on this host (an unusable cache, an old restic); "" when they can.
 	blocked string
 }
@@ -155,18 +158,38 @@ func (e *Engine) start(ctx context.Context, sender module.Sender) error {
 		if err := e.local.start(ctx, sender); err != nil {
 			slog.WarnContext(ctx, "cannot send backup source status", "error", err)
 		}
-		close(e.ready)
+		// A reload that came during the start is applied before ready opens, so a waiting command reads the
+		// edited sources.
+		for {
+			e.readyMu.Lock()
+			if !e.reloadPending {
+				close(e.ready)
+				e.readyMu.Unlock()
+				break
+			}
+			e.reloadPending = false
+			e.readyMu.Unlock()
+			if err := e.local.Reload(ctx); err != nil {
+				slog.WarnContext(ctx, "cannot reload backup sources", "error", err)
+			}
+		}
 	}()
 	return nil
 }
 
 func (e *Engine) reload(ctx context.Context) error {
+	e.readyMu.Lock()
 	select {
 	case <-e.ready:
+		e.readyMu.Unlock()
 		return e.local.Reload(ctx)
 	default:
-		return nil
 	}
+	// The first read may have parsed the file already, and the repository URL and restic version are not known
+	// yet: the start reloads once it is ready (S5-CONF-3).
+	e.reloadPending = true
+	e.readyMu.Unlock()
+	return nil
 }
 
 func (e *Engine) waitReady(ctx context.Context) string {
