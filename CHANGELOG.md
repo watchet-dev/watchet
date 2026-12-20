@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.2.1
+
 - Install the hub with one command: `curl -fsSL https://github.com/watchet-dev/watchet/releases/latest/download/install-hub.sh | sh`
   asks for the directory, a domain (HTTPS through Caddy) or an address in a private network (plain http, the port
   published on that address only; with Tailscale's MagicDNS also the machine's `*.ts.net` name) and the first
@@ -39,8 +41,8 @@
   connection is recorded late.
 - A workspace a hub admin creates opens with the admin as its owner instead of "No access", and a workspace created
   or renamed in Admin shows in the workspace switcher without a reload.
-- The hub serves its web interface compressed with brotli or gzip, so the sign-in page and the first load of the
-  app load faster over a slow connection.
+- The hub serves its web interface compressed with brotli or gzip, so the sign-in page and the app open faster over
+  a slow connection.
 - The agent install command colors its warnings, errors and success line on a terminal and sets the success line
   apart from systemd's output.
 - A domain whose WHOIS answer has an expiry date the hub cannot read counts as a failed lookup instead of a domain
