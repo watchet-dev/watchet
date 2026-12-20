@@ -180,13 +180,18 @@ func TestS0_A13_DiskFailsHealthcheck(t *testing.T) {
 	h.Env = []string{"WATCHET_MIN_FREE_MB=1048576", "WATCHET_BACKUP_MIN_FREE_GB=2048"}
 	h.Start()
 	h.PollHealth(40*time.Second, 503)
+	c := h.Client()
+	if body := string(h.Do(c, "GET", api+"/health", nil).Want(t, 503, "").Body); body != "{\"ok\":false}\n" {
+		t.Fatalf("anonymous health body %q, want status only", body)
+	}
 	var health struct {
 		Components map[string]struct {
 			OK     bool
 			Detail string
 		}
 	}
-	h.Do(h.Client(), "GET", api+"/health", nil).Want(t, 503, "").Decode(t, &health)
+	h.CreateAdmin(c)
+	h.Do(c, "GET", api+"/health", nil).Want(t, 503, "").Decode(t, &health)
 	if disk, found := health.Components["disk"]; !found || disk.OK || !strings.Contains(disk.Detail, "free") {
 		t.Fatal("health output omitted failed disk component")
 	}
