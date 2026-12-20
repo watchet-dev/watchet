@@ -1,60 +1,85 @@
 # Roadmap
 
-Features planned for Watchet, the most useful for the least work first. Nothing here is scheduled, and each item
-is specified before it is built. Items that already have a design point to the "Later" section of their stage
-brief. Work the existing features still need is in [todo.md](todo.md).
+Features planned for Watchet, in order of priority. Nothing here is scheduled, and each item is specified before it
+is built. Items that already have a design point to the "Later" section of their stage brief. Work the existing
+features still need is in [todo.md](todo.md).
 
 ## Next
 
-1. **Webhook, ntfy and email channels.** The `Notifier` interface already accepts them
+1. **Dumps in S3-compatible storage.** A hub bucket, or the client's own bucket as an off-site copy
+   ([design](spec/impl/stage-5/00-brief.md#later)). With it, an alert when a dump shrinks sharply against the
+   previous ones, which catches the empty dump of a broken database.
+2. **Webhook, ntfy and email channels.** The `Notifier` interface already accepts them
    ([design](spec/impl/stage-1/00-brief.md#later)).
-2. **Chat and push channels.** Discord, Slack, Teams, Pushover, Gotify, Matrix, ideally through one shared library.
-3. **TOTP two-factor sign-in.** Mandatory for hub admins once built.
-4. **Issue filter by release.** `GET /issues` takes project, status, level, environment and a search; add the
-   release.
-5. **Second-opinion confirmation.** Before a site goes down, recheck it from one of the agents, so a network blip
-   at the hub does not page anyone.
-6. **Public status pages.** A page per workspace with site status, uptime history and incidents.
-7. **Per-container history.** CPU, memory and network history per Docker container
-   ([design](spec/impl/stage-3/00-brief.md#later)).
-8. **Dumps in S3-compatible storage.** A hub bucket, or the client's own bucket as an off-site copy
-   ([design](spec/impl/stage-5/00-brief.md#later)).
-9. **Scheduled maintenance windows.** A planned, optionally repeating window when checks run but no alerts fire
-    and uptime does not count downtime. Today there is only a manual mute per object.
-10. **Monthly SLA and uptime reports.** Uptime percentage per site over a period, CSV export, something to hand a
-    client.
-11. **DNS record check.** Resolve a name and compare the answer with the expected records.
-12. **JSON and API assertions.** The HTTP check extended with JSONPath, header and body conditions.
-13. **Public API with tokens.** The UI API opened to scripts, with per-user tokens and documentation.
-14. **Temperatures.** The agent reads `/sys/class/hwmon` (CPU, disks, fans); a chart and a threshold alert. Useful
-    on a Raspberry Pi, which throttles when hot.
-15. **Setup wizard.** First-run steps "Notification channel" and "First site" after the first admin signs in;
-    today the overview checklist stands in.
-16. **`error_spike` alert.** An alert when an issue's hourly count jumps
+3. **Chat and push channels.** Discord, Slack, Teams, Pushover, Gotify, Matrix, ideally through one shared library.
+   Then "Acknowledge" and "Mute" buttons in Telegram alerts, so an alert can be handled from a phone.
+4. **Groups and bulk actions.** Groups (folders) for sites, servers and heartbeat monitors, for example by project
+   or client, so a long list can be collapsed or narrowed to one group, and bulk actions on these lists. Sites
+   already carry up to ten tags, shown as chips, with no filter on them; whether groups are their own object or
+   built on tags is decided before the spec.
+5. **TOTP two-factor sign-in.** Mandatory for hub admins once built.
+6. **Public status pages and SLA reports.** A page per workspace with site status, uptime history and incidents.
+   Uptime percentage per site over a period with CSV export, something to hand a client, also sent to a channel
+   on a schedule.
+7. **Scheduled maintenance windows.** A planned, optionally repeating window when checks run but no alerts fire
+   and uptime does not count downtime. Today there is only a manual mute per object.
+8. **DNS record check.** Resolve a name and compare the answer with the expected records.
+9. **Temperatures.** The agent reads `/sys/class/hwmon` (CPU, disks, fans); a chart and a threshold alert. Useful
+   on a Raspberry Pi, which throttles when hot.
+10. **`error_spike` alert.** An alert when an issue's hourly count jumps
     ([design](spec/impl/stage-4/00-brief.md#later)).
-17. **Error project cards: 24 h sparkline and last event.** Needs a per-project histogram route and a last-event
-    field.
-18. **Docker install of the agent.** `docker run` with `/proc` and `/sys` read-only and `--pid=host`, as the
+11. **Issue filter by release.** `GET /issues` takes project, status, level, environment and a search; add the
+    release, which events already store. The DSN dialog shows how to set `release` in the SDK, since an app that
+    sends none leaves the filter nothing to match.
+12. **Per-target SSL threshold.** Warning days set per certificate instead of per workspace.
+13. **JSON and API assertions.** The HTTP check extended with JSONPath, header and body conditions.
+14. **Setup wizard.** First-run steps "Notification channel" and "First site" after the first admin signs in;
+    today the overview checklist stands in.
+15. **Per-container history.** CPU and memory history per Docker container
+    ([design](spec/impl/stage-3/00-brief.md#later)). Off by default: a per-server setting next to Docker
+    monitoring, also offered when a server is added. The agent already sends these values, so turning it on needs
+    no reinstall.
+16. **Docker install of the agent.** `docker run` with `/proc` and `/sys` read-only and `--pid=host`, as the
     secondary way ([design](spec/impl/stage-3/00-brief.md#later)).
-19. **Bulk actions on the sites list.**
-20. **More tested SDKs.** The DSN dialog has Node.js, Python and Go snippets; fixtures and live checks exist only
-    for Laravel and the browser.
-21. **Hub-wide ingest counters in the UI.** Accepted, dropped, rate-limited and rejected events; today only on the
+17. **Hub-wide ingest counters in the UI.** Accepted, dropped, rate-limited and rejected events; today only on the
     Prometheus endpoint.
-22. **Per-target SSL threshold.** Warning days set per certificate instead of per workspace.
-23. **Checks from inside a private network.** The agent runs HTTP or TCP checks against services the hub cannot
-    reach (internal admin panels, VPN-only or Docker-network services) and reports the result.
-24. **Session crash counts** per project and release ([design](spec/impl/stage-4/00-brief.md#later)).
-25. **"browser" in the issue tag distribution.** Events store the browser context, but the tag distribution does
+18. **Error project cards: 24 h sparkline and last event.** Needs a per-project histogram route and a last-event
+    field.
+19. **"browser" in the issue tag distribution.** Events store the browser context, but the tag distribution does
     not show it.
-26. **Backup maintenance settings in the UI.** The maintenance schedule (Sundays at 04:00) and the share of a
+20. **Backup maintenance settings in the UI.** The maintenance schedule (Sundays at 04:00 UTC) and the share of a
     repository each check reads (5%) are fixed in the hub; the storage reserve is `WATCHET_BACKUP_MIN_FREE_GB`.
-27. **DSN in the envelope header** for SDK tunnels ([design](spec/impl/stage-4/00-brief.md#later)).
-28. **zstd for stored events.**
-29. **Live updates over SSE** instead of polling.
+21. **Checks from agents.** Agents run outbound checks behind the same egress guard as the hub:
+    - *Second opinion.* Before a site goes down, a checkpoint in another network rechecks it, so a problem on the
+      hub's own route does not page anyone. Hub checkpoints are servers the hub admin marks, each serving every
+      workspace or chosen ones. A checkpoint sees the address and request headers of every site it checks, so
+      only servers of workspaces the admin owns can be hub checkpoints, and a workspace uses them only once it
+      turns on a setting that is off by default. Otherwise a workspace uses the servers its managers marked
+      themselves, skipping a server with the site's own IP. With several checkpoints the site goes down only when
+      none reaches it; when only some fail, it gets a warning and no incident. Without a checkpoint the check works
+      as today.
+    - *Checks from inside a private network.* The agent runs HTTP or TCP checks against services the hub cannot
+      reach (internal admin panels, VPN-only or Docker-network services) and reports the result.
+22. **Public API with tokens.** The UI API opened to scripts, with per-user tokens and documentation.
+
+## When needed
+
+Built once there is a reason for them.
+
+- **More tested SDKs.** The DSN dialog has Node.js, Python and Go snippets; fixtures and live checks exist only for
+  Laravel and the browser. Once users outside PHP appear.
+- **DSN in the envelope header** for SDK tunnels ([design](spec/impl/stage-4/00-brief.md#later)). Once someone
+  asks for tunnels.
+- **zstd for stored events.** Measure first how much space events take on a busy hub. New events are compressed
+  and old ones age out with retention, so no migration rewrites them.
+- **Live updates over SSE** instead of polling.
 
 ## Much later
 
+- **Config import and export.** Move a hub's setup to another hub, or import it from Uptime Kuma. Needs the public
+  API.
+- **Deploy markers.** Deploys recorded on site and error timelines, to see whether a deploy broke something; pairs
+  with the release filter. Needs the public API.
 - **Push notifications through a PWA.** Web push to a phone from the installed web app, instead of a native app.
   Needs HTTPS on the hub and a service worker.
 - **MCP server.** Lets AI assistants query Watchet and act on it: "which sites were down this week", "mute
@@ -67,5 +92,5 @@ brief. Work the existing features still need is in [todo.md](todo.md).
 
 A Prometheus export of the monitored data, S.M.A.R.T., per-process metrics, database and protocol monitors,
 MongoDB backups, SMS and phone calls, OIDC/SSO, on-call schedules, anomaly detection, GPU metrics, logs, browser
-checks, APM, a native mobile app, agents for macOS, Windows and FreeBSD, an AI assistant. See also the
-[non-goals](architecture.md#non-goals).
+checks, APM, session crash counts, a native mobile app, agents for macOS, Windows and FreeBSD, an AI assistant.
+See also the [non-goals](architecture.md#non-goals).

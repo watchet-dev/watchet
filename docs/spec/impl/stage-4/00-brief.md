@@ -67,6 +67,7 @@ Node, Python and Go SDK fixtures; per-workspace ingest budgets.
 | 2026-12-06 | Live SDK checks: CI replays captured fixtures; the live run of a small Laravel app and a browser page is a `[manual]` owner check. The test apps are written for this stage (`test/sdk/`). |
 | 2026-12-06 | The hub that receives events from production sites is reachable over HTTPS (a reverse proxy in front of it); nothing in this stage changes the hub's network setup. |
 | 2026-12-06 | Canonical values stay: retention 30 d, the newest 50 events per issue, flood guard above 100 events per hour per issue. All limits are provisional and may be tuned after real use. |
+| 2026-12-21 | Session crash counting is not planned: crash-free rates matter for mobile and desktop apps, not for the sites Watchet serves. `session` and `sessions` items stay dropped. |
 
 ## Ground rules
 
@@ -178,8 +179,6 @@ At the end of the stage: the output of `make verify`, the `[pi]` and `[manual]` 
   resolved when the last-hour count falls below the threshold; at most one alert per issue per 6 h; Value = the
   last-hour count. Project fields `alert_spike`, `spike_threshold`, `spike_factor`; issue field
   `last_spike_alert_at`.
-- Session crash counting: `session` and `sessions` items count `status: crashed` per project and release
-  (`crash_count`, a number only).
 - Authentication by the envelope header `dsn` (SDK tunnels).
 - Python, Go and Node snippets and SDK fixtures (`@sentry/node` 8.x, `sentry-sdk` 2.x, `sentry-go`).
 - zstd for stored events.
