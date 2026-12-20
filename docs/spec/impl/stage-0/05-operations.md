@@ -56,6 +56,8 @@ func (r *Registry) Snapshot() Snapshot                 // cached state; Stage 1 
 - **S0-HLT-1** `GET /api/watchet/health` answers from cached state only (no DB access per request):
   `200 {"ok":true,"version":"…","db_ok":true,"components":{"disk":{"ok":true,"detail":""}}}`; `503` with
   `ok:false` when `db_ok` is false or any component fails. `Cache-Control: no-store`. Stage 0 registers `disk`.
+  Only a signed-in hub admin gets this body; anyone else gets `{"ok":…}` alone with the same status, so the
+  version and the failure details stay private.
 - **S0-HLT-2** Job `health_probe` runs a no-op `db.Write` with a 5 s deadline and every registered check with a
   2 s timeout. The DB and each component turn failing only after 3 consecutive failed evaluations and recover
   after one success (R-28: one slow probe under contention is not a failure). Test with a blocked writer fixture

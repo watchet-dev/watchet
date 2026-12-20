@@ -95,18 +95,28 @@ func (a Routes) password(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	u, _ := access.UserFrom(ctx)
 	session, _ := access.SessionFrom(ctx)
-	valid, err := a.Auth.VerifyCurrent(ctx, session, req.Current, u.PasswordHash)
+	valid, err := a.Auth.VerifyCurrent(ctx, session, httpx.ClientIP(ctx), req.Current, u.PasswordHash, func() error {
+		return a.changePassword(r, u, req.New)
+	})
 	if err != nil {
 		return err
 	}
 	if !valid {
 		return invalidPassword()
 	}
-	hash, err := a.Auth.HashPassword(ctx, req.New)
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+// changePassword stores the new password and signs out the user's other sessions, unless the password changed
+// since the current one was verified.
+func (a Routes) changePassword(r *http.Request, u users.User, password string) error {
+	ctx := r.Context()
+	hash, err := a.Auth.HashPassword(ctx, password)
 	if err != nil {
 		return err
 	}
-	if err := a.DB.Write(ctx, func(tx *db.Tx) error {
+	return a.DB.Write(ctx, func(tx *db.Tx) error {
 		current, active, err := access.RequireSession(ctx, tx)
 		if err != nil {
 			return err
@@ -122,9 +132,5 @@ func (a Routes) password(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		return access.Audit(ctx, tx, access.Entry{Action: "account.password_change", TargetType: "user", TargetID: current.ID, Meta: revokedMeta{n}})
-	}); err != nil {
-		return err
-	}
-	w.WriteHeader(http.StatusNoContent)
-	return nil
+	})
 }

@@ -14,7 +14,6 @@ import (
 
 	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/db"
-	"github.com/watchet-dev/watchet/internal/hub/ratelimit"
 	"github.com/watchet-dev/watchet/internal/hub/users"
 )
 
@@ -69,20 +68,33 @@ func (s *Service) HashPassword(ctx context.Context, password string) (string, er
 	return s.passwords.Hash(ctx, password)
 }
 
-// VerifyCurrent checks the password using the shared confirmation failure limits.
-func (s *Service) VerifyCurrent(ctx context.Context, session Session, password, hash string) (bool, error) {
-	settle, err := s.limits.confirm(session)
+// VerifyCurrent checks the signed-in user's password under the confirmation and hash limits and, when it is
+// right, runs then, the write that completes the request. Once the hash has run, only a completed request
+// returns the reserved failure: a dropped client or a failed write costs an attempt (S0-AUTH-23).
+func (s *Service) VerifyCurrent(ctx context.Context, session Session, ip netip.Addr, password, hash string, then func() error) (bool, error) {
+	settle, err := s.limits.confirm(session, ip)
 	if err != nil {
 		return false, err
 	}
 	valid, _, err := s.passwords.Verify(ctx, password, hash)
-	hashed := err == nil
-	if hashed && ctx.Err() != nil {
-		// The hash ran but the request ended: it costs an attempt, so a dropped request cannot hold a slot for free.
-		valid, err = false, ctx.Err()
+	if err != nil {
+		settle(aborted)
+		return false, err
 	}
-	settle(hashed && !valid)
-	return valid, err
+	if err := ctx.Err(); err != nil {
+		settle(failed)
+		return false, err
+	}
+	if !valid {
+		settle(failed)
+		return false, nil
+	}
+	if err := then(); err != nil {
+		settle(failed)
+		return false, err
+	}
+	settle(succeeded)
+	return true, nil
 }
 
 // NormalizeEmail returns the canonical address and whether it matches the API rules.
@@ -182,7 +194,7 @@ func (s *Service) LoginCounts() (counts [3]uint64) {
 
 // ReportLimits writes the rejected decision counts for the auth rules.
 func (s *Service) ReportLimits(counts map[string]uint64) {
-	for _, limiter := range []*ratelimit.Limiter{s.limits.pair, s.limits.ip, s.limits.email, s.limits.confirmSession, s.limits.confirmUser} {
+	for _, limiter := range s.limits.all() {
 		limiter.Report(counts)
 	}
 }

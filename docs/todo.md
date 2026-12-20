@@ -49,6 +49,10 @@ Work the existing features still need: bugs, gaps, tests, performance and cleanu
       projects can still take a large share of the hub's ingest.
 - [ ] **Brotli in error ingest**: accept `Content-Encoding: br` once a supported SDK sends it. It needs a
       dependency (`andybalholm/brotli`, pure Go); today `br` gets 415.
+- [ ] **Signed agent releases.** An agent self-update checks the binary only against `SHA256SUMS` from the same
+      GitHub release, so whoever takes over the release account can ship code that agents run as root. Sign
+      `SHA256SUMS` with an Ed25519 key kept offline (not in CI secrets) and verify it against a public key built
+      into the agent (`internal/agent/release`, `crypto/ed25519`).
 - [ ] **Incident reasons are in English in the SPA**: notifications word them per recipient
       (`internal/hub/alerttext`), but the incident lists of sites and heartbeats show the raw hub text, such as
       "missed: no ping by 2026-12-16 11:00 UTC", with the time in UTC.

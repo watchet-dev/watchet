@@ -185,3 +185,19 @@ installs the image of a published release.
 - The pre-fix proxy runtime test reproduced a zero-byte container memory limit on this Pi. The Docker daemon reports `MemoryLimit=false`. Only the standalone 200 MiB assertion is skipped in that environment. CI retains the assertion on a Docker host with memory cgroups.
 - Single and split origins test real setup and sign-in cookies, cross-origin refusal, Caddy's audited client IP, the shared throttling key across spoofed headers, and authenticated UI access. Docker health must report healthy and record a successful CLI exit.
 - The split-origin config test uses the complete app registry. Verification gathers tagged results before strict traceability checks.
+
+### Security review follow-up (owner, 2026-12-20)
+
+- A review with proof tests found three sign-in throttling gaps: abandoned attempts in the `login_email` delay held
+  the 32 slots for free, successful hashes were never counted, and IPv6 /64 keys let one /56 or /48 multiply
+  `login_ip`. S0-AUTH-24…26 close them; `VerifyCurrent` now settles after the caller's write (S0-AUTH-23).
+- Limit sizes: `hash_ip` and `hash_user` 60 hashes / 15 min, `login_net` 100 failures / 15 min per /48. Sign-in
+  gets no per-account hash budget, since anyone could spend it and lock the account.
+- IPv6 stays: the operator's DNS and proxy decide whether clients arrive over IPv6, the hub only throttles it
+  correctly; no setting.
+- Residual risk, accepted: keeping one email under a sustained lock-out after S0-AUTH-24 takes about 2,900 IPv4
+  addresses or about 150 IPv6 /48s every 15 minutes. Anyone who shares the owner's /48 (a mobile carrier, a
+  hosting provider, a VPN exit) can get sign-ins from that /48 refused with 100 failures per 15 minutes, as anyone
+  behind a shared IPv4 address can with `login_ip`; other networks are not affected.
+- `/api/watchet/health` shows the version and failure details only to a signed-in hub admin (S0-HLT-1).
+- The errtrack per-project slot taken before a slow body is read (S4-ING-5) stays as specified.

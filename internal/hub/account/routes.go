@@ -214,29 +214,28 @@ func (a Routes) confirm(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	u, _ := access.UserFrom(ctx)
 	session, _ := access.SessionFrom(ctx)
-	valid, err := a.Auth.VerifyCurrent(ctx, session, req.Password, u.PasswordHash)
+	var token string
+	var expires int64
+	valid, err := a.Auth.VerifyCurrent(ctx, session, httpx.ClientIP(ctx), req.Password, u.PasswordHash, func() error {
+		return a.DB.Write(ctx, func(tx *db.Tx) error {
+			current, _, err := access.RequireSession(ctx, tx)
+			if err != nil {
+				return err
+			}
+			if !auth.SamePasswordHash(current.PasswordHash, u.PasswordHash) {
+				return invalidPassword()
+			}
+			tx.AfterCommit(func() {
+				token, expires = a.Auth.IssueConfirm(auth.Confirmation{SessionID: session.ID, UserID: u.ID, Action: req.Action, Target: req.Target})
+			})
+			return nil
+		})
+	})
 	if err != nil {
 		return err
 	}
 	if !valid {
 		return invalidPassword()
-	}
-	var token string
-	var expires int64
-	if err := a.DB.Write(ctx, func(tx *db.Tx) error {
-		current, _, err := access.RequireSession(ctx, tx)
-		if err != nil {
-			return err
-		}
-		if !auth.SamePasswordHash(current.PasswordHash, u.PasswordHash) {
-			return invalidPassword()
-		}
-		tx.AfterCommit(func() {
-			token, expires = a.Auth.IssueConfirm(auth.Confirmation{SessionID: session.ID, UserID: u.ID, Action: req.Action, Target: req.Target})
-		})
-		return nil
-	}); err != nil {
-		return err
 	}
 	return httpx.JSON(w, http.StatusOK, struct {
 		Token  string `json:"confirm_token"`

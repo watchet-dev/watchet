@@ -27,7 +27,7 @@ func heartbeatHub(t *testing.T, env map[string]string) (*apptest.Hub, <-chan tim
 	address, hits := heartbeatSink(t, func() time.Time { return h.Clock().Now() })
 	env["WATCHET_DEV"] = "true"
 	env["WATCHET_HEARTBEAT_URL"] = address
-	h = apptest.New(t, apptest.WithEnv(env))
+	h = apptest.New(t, apptest.WithEnv(env), apptest.WithAdmin())
 	return h, hits
 }
 
@@ -67,9 +67,9 @@ func TestS0_A13_NoHeartbeatWhileDiskUnhealthy(t *testing.T) {
 		}
 	}
 	var health struct{ Components map[string]struct{ OK bool } }
-	response := h.Anon().Do("GET", "/api/watchet/health", nil)
+	response := h.Login(apptest.AdminEmail, apptest.Password).Do("GET", "/api/watchet/health", nil)
 	response.Decode(&health)
-	if response.Status() != http.StatusServiceUnavailable || health.Components["disk"].OK {
+	if disk, ok := health.Components["disk"]; response.Status() != http.StatusServiceUnavailable || !ok || disk.OK {
 		t.Fatalf("health %d, disk component %+v", response.Status(), health.Components["disk"])
 	}
 	if err := h.RunJob("heartbeat"); err != nil {

@@ -10,7 +10,7 @@ import (
 )
 
 var fixedLimiters = []string{
-	"login_email_ip", "login_ip", "login_email", "confirm_session", "confirm_user", "join_view", "join_accept", "invite_create", "download",
+	"login_email_ip", "login_ip", "login_net", "login_email", "confirm_session", "confirm_user", "hash_ip", "hash_user", "join_view", "join_accept", "invite_create", "download",
 	"sites.check_now", "sites.test", "ssl.check_now", "sites.write", "ssl.write",
 	"errors_project", "errors_global", "errors.test_event",
 }

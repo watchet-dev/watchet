@@ -59,7 +59,7 @@ func TestS0_HLT_1_S0_HLT_2_S0_HLT_3_S0_HTTP_8_CachedHealth(t *testing.T) {
 	<-entered
 	probe := make(chan error, 1)
 	router := httpx.NewRouter(httpx.RouterDeps{Clock: f})
-	router.Handle("GET /api/watchet/health", access.Public, r.Handle, httpx.Hosts(httpx.AnyHost))
+	router.Handle("GET /api/watchet/health", access.Public, r.Handler(func(*http.Request) bool { return true }), httpx.Hosts(httpx.AnyHost))
 	checkHTTP := func(want int) {
 		t.Helper()
 		w := httptest.NewRecorder()

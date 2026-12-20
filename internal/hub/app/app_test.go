@@ -97,8 +97,11 @@ func TestS0_RUN_2_RegisteredHealthRoute(t *testing.T) {
 	server := httpx.NewServer("localhost:8090", a.Router)
 	w := httptest.NewRecorder()
 	server.Handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/watchet/health", nil))
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"disk":{"ok":true,"detail":""}`) {
-		t.Fatalf("registered route replied %d", w.Code)
+	if w.Code != http.StatusOK || w.Body.String() != "{\"ok\":true}\n" {
+		t.Fatalf("registered route replied %d %s", w.Code, w.Body)
+	}
+	if disk, ok := a.Health.Snapshot().Components["disk"]; !ok || !disk.OK {
+		t.Fatal("disk component not registered")
 	}
 	a.Router.Freeze()
 	defer func() {
@@ -107,7 +110,7 @@ func TestS0_RUN_2_RegisteredHealthRoute(t *testing.T) {
 			t.Fatal("late route registration was accepted")
 		}
 	}()
-	a.Router.Handle("GET /late", access.Public, a.Health.Handle)
+	a.Router.Handle("GET /late", access.Public, a.Health.Handler(signedInAdmin))
 }
 
 func TestS0_RUN_7_ReportsModuleThatExceedsBudget(t *testing.T) {

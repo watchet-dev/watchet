@@ -196,6 +196,15 @@ func IPKey(ip netip.Addr) string {
 	return ip.String()
 }
 
+// NetKey groups IPv6 clients by /48, the block one site or tunnel customer receives, so the /64s of one
+// connection share a budget; IPv4 clients have no wider key.
+func NetKey(ip netip.Addr) (string, bool) {
+	if ip = ip.Unmap(); ip.Is6() {
+		return netip.PrefixFrom(ip, 48).Masked().String(), true
+	}
+	return "", false
+}
+
 // Report writes the rejected decision count for this rule.
 func (l *Limiter) Report(counts map[string]uint64) {
 	counts[l.name] = l.rejected.Load()

@@ -230,9 +230,16 @@ type healthModule struct {
 
 func (*healthModule) Name() string { return "health" }
 
+// signedInAdmin lets only a signed-in hub admin see the version and failure details of the health snapshot
+// (S0-HLT-1).
+func signedInAdmin(r *http.Request) bool {
+	u, ok := access.UserFrom(r.Context())
+	return ok && u.IsAdmin
+}
+
 func (m *healthModule) Register(a *App, r *httpx.Router) error {
 	m.app = a
-	r.Handle("GET /api/watchet/health", access.Public, a.Health.Handle, httpx.Hosts(httpx.AnyHost))
+	r.Handle("GET /api/watchet/health", access.Public, a.Health.Handler(signedInAdmin), httpx.Hosts(httpx.AnyHost))
 	if err := a.Health.Register("disk", m.diskStatus); err != nil {
 		return err
 	}
