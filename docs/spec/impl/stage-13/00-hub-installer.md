@@ -65,7 +65,8 @@ Caddy's ports 80 and 443 are published.
 - **S13-ADR-3** In a private network the script lists this machine's private and Tailscale IPv4 addresses
   (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`; Docker's own interfaces `docker*`, `veth*` and `br-` with 12 hex digits left out, other
   bridges such as `br-lan` kept) and offers
-  the first as the default. It accepts a number from the list, an address of this machine in those ranges,
+  the first as the default. After a Tailscale address it lists the `*.ts.net` name that a reverse lookup of that
+  address gives (Tailscale's MagicDNS), when there is one. It accepts a number from the list, an address of this machine in those ranges,
   `127.0.0.1`, or a `*.ts.net` name that resolves to such an address. Anything else is asked again with the
   reason: not an address of this machine; not a private address; a name such as `pi.local`, which the hub does
   not accept over `http` yet. Then the port, default 8090, 1 to 65535 and not in use on that address. The

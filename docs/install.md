@@ -36,7 +36,8 @@ The script checks the machine, then asks:
      `http`. The script lists the host's private addresses and publishes the hub's port on the chosen one only,
      so other networks cannot reach it: Docker's published ports bypass host firewalls such as ufw. Reserve a
      home network address for the host in your router (a DHCP reservation): the hub stops answering when the
-     address changes. A `*.ts.net` name works; a name such as `pi.local` does not yet.
+     address changes. With Tailscale's MagicDNS the list also offers the host's `*.ts.net` name; a name such as
+     `pi.local` does not work yet.
 3. **The first admin**: email and name.
 
 After a summary and your confirmation it writes the files, pulls the hub image of its release, starts the hub,

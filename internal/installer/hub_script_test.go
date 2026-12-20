@@ -73,7 +73,8 @@ func newHubFixture(t *testing.T) *hubFixture {
     awk -F: -v name="$2" '$1 == name { print; found = 1 } END { exit found ? 0 : 2 }' ` + fx + `/passwd
     exit
 fi
-awk -v db="$1" -v name="$2" '$1 == name && (db != "ahostsv4" || $2 !~ /:/) { print $2, "STREAM", name; found = 1 }
+awk -v db="$1" -v name="$2" 'db == "hosts" { if ($2 == name) { print $2, $1; found = 1 }; next }
+$1 == name && (db != "ahostsv4" || $2 !~ /:/) { print $2, "STREAM", name; found = 1 }
 END { exit found ? 0 : 2 }' ` + fx + `/hosts`,
 		"getconf": `cat ` + fx + `/longbit 2>/dev/null || echo 64`,
 		"df":      `printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n%s 100 1 99 1%% /\n' "$(cat ` + fx + `/device 2>/dev/null || echo /dev/sda1)"`,
@@ -442,7 +443,7 @@ func TestS13_ADR_1_S13_ADR_3_PrivateAddressIsCheckedAndBound(t *testing.T) {
 	out := f.mustRun("", "3", "2", "pi.local", "8.8.8.8", "192.168.1.99", "172.17.0.1", "fd00::1", "127.0.0.2", "x_y.ts.net", "7", "2",
 		"", "0", "70000", "22", "8092", "8091", "you@example.com", "Your Name", "")
 	wantText(t, out,
-		"  1) 192.168.1.10 (eth0)\n  2) 100.101.102.103 (tailscale0)\n  3) 192.168.8.1 (br-lan)\nAddress of the hub",
+		"  1) 192.168.1.10 (eth0)\n  2) 100.101.102.103 (tailscale0)\n  3) pi.tail1234.ts.net (tailscale0)\n  4) 192.168.8.1 (br-lan)\nAddress of the hub",
 		"not a name such as pi.local yet. Enter its IP address.",
 		"8.8.8.8 is not a private address. A hub on a public address needs a domain and HTTPS: choose option 1.",
 		"192.168.1.99 is not an address of this machine.",
@@ -471,6 +472,13 @@ func TestS13_ADR_1_S13_ADR_3_PrivateAddressIsCheckedAndBound(t *testing.T) {
 	f = newHubFixture(t)
 	out = f.mustRun("", "2", "PI.tail1234.ts.net", "", "you@example.com", "Your Name", "")
 	wantText(t, out, "Open      http://pi.tail1234.ts.net:8090")
+	wantText(t, f.read(filepath.Join(f.dir(), "compose.yaml")), `ports: ["100.101.102.103:8090:8090"]`)
+}
+
+func TestS13_ADR_3_OffersTheTailscaleNameOfThisMachine(t *testing.T) {
+	f := newHubFixture(t)
+	out := f.mustRun("", "2", "3", "", "you@example.com", "Your Name", "")
+	wantText(t, out, "  3) pi.tail1234.ts.net (tailscale0)\n", "Open      http://pi.tail1234.ts.net:8090")
 	wantText(t, f.read(filepath.Join(f.dir(), "compose.yaml")), `ports: ["100.101.102.103:8090:8090"]`)
 }
 

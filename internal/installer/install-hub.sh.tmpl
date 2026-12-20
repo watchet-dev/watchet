@@ -104,6 +104,18 @@ is_local() {
     local_addresses | awk -v want="$1" '$1 == want { found = 1 } END { exit !found }'
 }
 
+# tailnet_name prints the *.ts.net name of a Tailscale address of this machine, if a reverse lookup gives one:
+# Tailscale's MagicDNS answers it.
+tailnet_name() {
+    getent hosts "$1" | awk '{
+        for (i = 2; i <= NF; i++) {
+            name = tolower($i)
+            sub(/\.$/, "", name)
+            if (name ~ /.\.ts\.net$/) { print name; exit }
+        }
+    }'
+}
+
 # port_free ADDRESS PORT holds when nothing listens on PORT at ADDRESS or at every address; an empty ADDRESS
 # means any address.
 port_free() {
@@ -285,7 +297,13 @@ choose_private() {
     candidates=$(local_addresses | while read -r address iface; do
         if valid_ipv4 "$address"; then
             case "$(ipv4_class "$address")" in
-                rfc1918|tailnet) printf '%s %s\n' "$address" "$iface" ;;
+                rfc1918) printf '%s %s\n' "$address" "$iface" ;;
+                tailnet)
+                    printf '%s %s\n' "$address" "$iface"
+                    ts_name=$(tailnet_name "$address")
+                    if [ -n "$ts_name" ]; then
+                        printf '%s %s\n' "$ts_name" "$iface"
+                    fi ;;
             esac
         fi
     done)
