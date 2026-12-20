@@ -30,7 +30,8 @@ other monitored objects. The user guide is [heartbeats.md](../../../heartbeats.m
   workspace or heartbeat.
 - **S10-PING-3** Before the lookup, every ping takes a token from a per-client-IP bucket (600 a minute, burst
   120) and from a per-token-hash bucket (60 a minute, burst 20), so an unknown token is limited exactly like a
-  known one. An empty bucket answers `429 rate_limited` with `Retry-After`.
+  known one. An empty bucket answers `429 rate_limited` with `Retry-After`. Both limiters, `heartbeats.ping_ip` and
+  `heartbeats.ping_token`, join the fixed limiter list of `watchet_ratelimit_rejected_total`.
 - **S10-PING-4** A body over 64 KiB is refused with `413`. The first 500 bytes of the body of a success or a
   failure, made valid UTF-8 without control characters other than newline and tab, are kept with the ping; a
   start's body is ignored.

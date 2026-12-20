@@ -14,10 +14,10 @@ import (
 	"os"
 )
 
-const (
-	manifestLimit int64 = 64 << 10
-	databaseLimit int64 = 10 << 30
-)
+const manifestLimit int64 = 64 << 10
+
+// databaseLimit caps watchet.db in an archive: restore refuses more, so create refuses it too.
+var databaseLimit int64 = 10 << 30
 
 // Manifest is the versioned archive metadata, containing public key IDs only.
 type Manifest struct {

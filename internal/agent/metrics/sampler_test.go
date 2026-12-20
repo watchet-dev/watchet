@@ -7,6 +7,9 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/watchet-dev/watchet/internal/agent/module"
+	"github.com/watchet-dev/watchet/internal/proto"
 )
 
 type logBuffer struct {
@@ -68,6 +71,24 @@ func TestS3_AGM_2_ClockStepBackResumesSampling(t *testing.T) {
 	if n := logs.count("clock stepped back"); n != 1 {
 		t.Fatalf("%d warnings", n)
 	}
+}
+
+func TestS3_AGM_2_StepBackDiscardsBuiltMessage(t *testing.T) {
+	_, c, f, ticks := startAgentModule(t, 1, cfgJSON)
+	tick(t, c, ticks, 122, true)
+	// The hub fails the live message; it waits to be retried on the clock from before the step.
+	c.reply(t, receive(t, f.calls), &module.HubError{Code: proto.CodeInternal})
+	tick(t, c, ticks, 125, false)
+
+	c.step.Store(int64(-100 * time.Second))
+	before := c.rearms.Load()
+	c.Set(time.Unix(130, 0))
+	until(t, func() bool { return c.rearms.Load() > before })
+
+	tick(t, c, ticks, 35, true)
+	tick(t, c, ticks, 40, true)
+	// The built message held 122 and its retry time from before the step: neither may hold back the new samples.
+	expectLive(t, receive(t, f.calls), 35, 40)
 }
 
 func TestS3_AGM_2_ClockStepForwardSkipsWithoutCatchUp(t *testing.T) {

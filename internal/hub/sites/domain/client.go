@@ -18,7 +18,6 @@ const (
 	requestTimeout = 15 * time.Second
 	rdapGap        = time.Second
 	whoisGap       = 15 * time.Second
-	ianaGap        = time.Second
 	backoffMin     = 15 * time.Minute
 	backoffMax     = 6 * time.Hour
 )
@@ -101,7 +100,7 @@ func (c *Client) zone(ctx context.Context, tld string) (zone, Result) {
 	if base, found := bootstrap[tld]; found {
 		z = zone{rdap: base, public: true, at: now}
 	} else {
-		failure = c.ask(ctx, ianaWHOIS, ianaGap, func() (Result, time.Duration) {
+		failure = c.ask(ctx, ianaWHOIS, whoisGap, func() (Result, time.Duration) {
 			body, code := c.whois(ctx, ianaWHOIS, tld)
 			if code != "" {
 				return failed("whois", code), 0

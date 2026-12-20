@@ -128,7 +128,7 @@ Provisional values, constants in `backups`.
 | `backup_unexpected_delete` | at most one per repository per hour |
 | read token lifetime | 1 h; rows kept 30 d after expiry |
 | counters flush / rescan / free-space check | every minute / every hour / every minute |
-| maintenance schedule | Sunday 04:00 in the server's time zone; `restic check --read-data-subset=5%` |
+| maintenance schedule | Sunday 04:00 UTC; `restic check --read-data-subset=5%` |
 
 ## Storage endpoint (`backups`)
 
@@ -347,10 +347,12 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
 
 ## Scheduler (`backups`)
 
-- **S5-SCH-1** Schedules are 5-field cron expressions parsed by `jobs.Cron(expr, loc)` with `loc` = the server's
-  `host_info.tz` (UTC when empty or unknown). A slot is a time the schedule yields; interval(s) = next slot after
-  `s` − `s`; grace(s) = max(interval(s) / 2, 2 h). A schedule whose consecutive slots in the next 30 days are ever
-  less than 1 h apart is invalid (400 on PATCH).
+- **S5-SCH-1** Schedules are 5-field cron expressions parsed by `jobs.Cron(expr, time.UTC)`: UTC whatever zone the
+  agent reports in `host_info.tz` (the agent reports `UTC`). A slot is a time the schedule yields; interval(s) = next
+  slot after `s` − `s`; grace(s) = max(interval(s) / 2, 2 h). A schedule whose consecutive slots in the next 30 days
+  are ever less than 1 h apart, or that has no slot in the next 366 days, is invalid (400 on PATCH). The SPA labels
+  a schedule in UTC; a daily or weekly one also shows its time in the user's zone when that differs, and the next
+  run is shown in the user's time.
 - **S5-SCH-2** Claim: job `backups_schedule` (every 30 s). For each enabled job whose source is `present`, the latest slot
   `s` ≤ now with `s` ≥ `schedule_from_ms` is claimable when now ≥ `s` + jitter(job, s) and now < `s` + grace(s),
   with jitter = FNV-1a 64 of `job id + ":" + s` mod 300 s. A claim is one `db.Write`: insert the run (`trigger`
@@ -369,14 +371,13 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
   `s` > `missed_checked_ms`, `s` ≥ `schedule_from_ms` and `s` + grace(s) ≤ now, oldest first and at most the last
   7 days of them: the slot is satisfied when a run of either trigger has `status` `success` and `finished_ms` in
   [`s`, `s` + grace(s)] (a scheduled run that ends after its grace does not satisfy it; its success resolves the
-  alert later through `S5-RES-1`). Unsatisfied → `Open` `backup_missed` (Reason "backup due at <local time>
-  did not complete", local time in the server's zone) and `missed_since_ms` = `s` when NULL. Then
+  alert later through `S5-RES-1`). Unsatisfied → `Open` `backup_missed` (Reason "backup due at <time>
+  did not complete", the time in UTC) and `missed_since_ms` = `s` when NULL. Then
   `missed_checked_ms` = `s`. Alerts follow the deadline by at most 5 min plus the job's own run (`S5-7`).
 - **S5-SCH-6** Enabling a job sets `enabled_ms` and `schedule_from_ms` = now; a schedule change sets
   `schedule_from_ms` = now; both also set `missed_checked_ms` = now. So an edit counts from the next slot.
 - **S5-SCH-7** Tests on the fake clock: one claim per slot under concurrent ticks; jitter inside 0–299 s and
-  stable; hourly, daily and weekly schedules; a daily slot on the spring-forward and fall-back days of
-  `Europe/Berlin` (a skipped local time yields no slot and no alert; grace uses real durations); a schedule edit
+  stable; hourly, daily and weekly schedules; a schedule with no slot within a year refused; a schedule edit
   between two slots; an agent offline at the slot that returns within the grace runs it once; one that stays away
   gets `failed: agent offline` from `Until` and then `backup_missed`.
 
@@ -406,9 +407,10 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
 ## Repository maintenance (`backups`)
 
 - **S5-MAI-1** Schedule: for each repository that is not archived and whose server is live, the slot is Sunday
-  04:00 in the server's time zone (`0 4 * * 0`). Job `backups_maintain` (every minute) claims the latest slot `s` ≤
-  now with now < `s` + 24 h, unless the repository's maintenance command is not final or its window is open or
-  closing, by a conditional update (`maint_slot_ms` NULL or < `s`) in one `db.Write` with
+  04:00 UTC (`0 4 * * 0`); the SPA shows it in the repository facts with the user's local time next to
+  it. Job `backups_maintain` (every minute) claims the latest slot `s` ≤ now with now < `s` + 24 h, unless the
+  repository's maintenance command is not final or its window is open or closing, by a conditional update
+  (`maint_slot_ms` NULL or < `s`) in one `db.Write` with
   `SendTx` `backup.maintain`, `SendOpts{TimeoutS: 14400, Redeliver: true, Until: next slot}`, storing
   `maint_command_id`.
 - **S5-MAI-2** Args: `{policies:[{source, keep:{last, daily, weekly, monthly}}], keep_within_days,

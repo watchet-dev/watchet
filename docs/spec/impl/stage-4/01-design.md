@@ -197,7 +197,9 @@ read as bytes.
   every other string (exception `type` and `module`, `mechanism.type`, frame `module` and `function`, `user.*`,
   `request.method`, kept header values, breadcrumb `type`, `category`, `level`, `fingerprint` entries, `sdk.*`) 200.
   A repeated key in `extra` or breadcrumb `data` replaces the earlier value and costs only its own entry, so the
-  work stays linear in the payload (test: 2000 repeats of one key in a nearly full `extra`).
+  work stays linear in the payload (test: 2000 repeats of one key in a nearly full `extra`). Numbers in
+  `extra` and breadcrumb `data` keep their digits from ingest to the event detail, so integers past 2^53 are not
+  rounded; the SPA reads the event detail the same way (in browsers with JSON source text access).
 - **S4-NRM-2** Missing or wrongly typed fields are treated as absent; a normalization never fails an item except
   when the payload is not a JSON object (`S4-ENV-3`).
 - **S4-NRM-3** `event_id`: 32 hex characters, or a UUID with dashes, lower-cased to 32 hex. An event without a valid

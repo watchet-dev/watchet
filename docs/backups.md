@@ -92,8 +92,8 @@ included; they already have the live database.
 
 Each database setup reports appears on the **Backups** page as a disabled job. Open it, press **Edit** and set:
 
-- the **Cron expression**, five fields in the server's time zone (UTC if unknown), or a preset such as "Daily at
-  03:00". Runs must be at least an hour apart; the form shows the next three runs in your time;
+- the **Cron expression**, five fields in UTC (the page shows your local time next to it), or a preset such
+  as "Daily at 03:00". Runs must be at least an hour apart; the form shows the next three runs in your time;
 - **Retention**: how many of the last, daily, weekly and monthly snapshots to keep, 3, 7, 4 and 6 by default.
 
 Then turn the job on. **Run now** starts a backup at once while the agent is online. The **Runs** tab has the log
@@ -108,7 +108,7 @@ interval or two hours after its time, whichever is longer.
 
 ## Repository maintenance
 
-Every Sunday at 04:00 in the server's time zone the agent applies retention and checks part of the repository.
+Every Sunday at 04:00 UTC the agent applies retention and checks part of the repository.
 Deletions are possible only during this maintenance: the hub accepts them for its duration and ten minutes
 after, six hours at most, and refuses and alerts on deletions at any other time. Deleted data stays in the hub's
 trash for 30 days. A cleanup that would delete more than half the repository waits until someone presses

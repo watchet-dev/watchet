@@ -152,5 +152,7 @@ export default {
 	'settings.error.purge_due': 'Too late to restore: the workspace is being purged.',
 	'settings.error.url_locked': 'This URL is set on the server and cannot be changed here.',
 	'settings.error.backup_running': 'A backup is already running. Wait for it to finish.',
-	'settings.error.disk_low': 'Not enough free disk space on the hub for a backup.'
+	'settings.error.disk_low': 'Not enough free disk space on the hub for a backup.',
+	'settings.error.backup_too_large':
+		'The database is larger than a restore accepts (10 GiB), so no backup was made. Older backups are kept.'
 };

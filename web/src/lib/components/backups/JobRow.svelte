@@ -6,7 +6,7 @@
 	import type { Job, Run } from '#lib/api/types/backups.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { useJobActions } from './jobActions.svelte.js';
-	import { duration, jobName, jobTone, scheduleText, when } from './format.js';
+	import { duration, jobName, jobTone, scheduleLabel, when } from './format.js';
 	import { formatBytes } from '#lib/utils/bytes.js';
 	import StatusDot from '#lib/components/common/StatusDot.svelte';
 	import RunStrip from './RunStrip.svelte';
@@ -71,7 +71,7 @@
 		<div class="tabular-nums">
 			{job.enabled ? when(job.next_run_ms) : t('backups.disabled')}
 		</div>
-		<div class="text-xs text-text-tertiary">{scheduleText(job.schedule)}</div>
+		<div class="text-xs text-text-tertiary">{scheduleLabel(job.schedule)}</div>
 	</Table.Cell>
 	<Table.Cell>
 		<Switch

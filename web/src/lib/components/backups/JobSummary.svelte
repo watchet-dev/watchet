@@ -4,7 +4,7 @@
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { Job, Source } from '#lib/api/types/backups.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import { ago, duration, jobTone, scheduleText } from './format.js';
+	import { ago, duration, jobTone, scheduleLabel } from './format.js';
 	import { tones } from '#lib/components/common/styles.js';
 	import { formatBytes } from '#lib/utils/bytes.js';
 	import { formatDateTime } from '#lib/utils/time.js';
@@ -53,7 +53,7 @@
 	<dl class="grid grid-cols-4 gap-x-6 gap-y-4">
 		{@render fact(
 			t('backups.edit.schedule'),
-			scheduleText(job.schedule),
+			scheduleLabel(job.schedule),
 			`${job.schedule} · ${job.time_zone}`
 		)}
 		{@render fact(

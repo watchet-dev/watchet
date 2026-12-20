@@ -19,23 +19,21 @@ import (
 const missedPeriod = 7 * 24 * time.Hour
 
 type scheduleJob struct {
-	job, workspace, slug, server, serverName, source, label, expression, zone string
-	from, checked                                                             int64
-	timeout                                                                   int
-	enabled, present, active                                                  bool
+	job, workspace, slug, server, serverName, source, label, expression string
+	from, checked                                                       int64
+	timeout                                                             int
+	enabled, present, active                                            bool
 }
 
-func serverZone(value string) *time.Location {
-	if zone, err := time.LoadLocation(value); err == nil && value != "" {
-		return zone
-	}
-	return time.UTC
-}
-
-func ValidateSchedule(expression string, zone *time.Location, now time.Time) error {
-	schedule, err := jobs.Cron(expression, zone)
+// ValidateSchedule checks a backup schedule. Schedules and the maintenance slot are UTC whatever zone the agent
+// reports (S5-SCH-1).
+func ValidateSchedule(expression string, now time.Time) error {
+	schedule, err := jobs.Cron(expression, time.UTC)
 	if err != nil {
 		return ErrBadBackup
+	}
+	if next := schedule.Next(now); next.IsZero() || next.After(now.AddDate(0, 0, 366)) {
+		return ErrBadBackup // no run within a year, as for self-backups (S0-SET-1)
 	}
 	end := now.AddDate(0, 0, 30)
 	for slot := schedule.Next(now); !slot.IsZero() && !slot.After(end); {
@@ -48,8 +46,8 @@ func ValidateSchedule(expression string, zone *time.Location, now time.Time) err
 	return nil
 }
 
-func LatestSlot(expression string, zone *time.Location, now time.Time) time.Time {
-	schedule, err := jobs.Cron(expression, zone)
+func LatestSlot(expression string, now time.Time) time.Time {
+	schedule, err := jobs.Cron(expression, time.UTC)
 	if err != nil {
 		return time.Time{}
 	}
@@ -103,7 +101,7 @@ func (s *Service) claimSlot(ctx context.Context, tx *db.Tx, workspace, id string
 	if err != nil || !job.active || !job.enabled || !job.present {
 		return err
 	}
-	schedule, err := jobs.Cron(job.expression, serverZone(job.zone))
+	schedule, err := jobs.Cron(job.expression, time.UTC)
 	if err != nil {
 		slog.WarnContext(ctx, "invalid stored backup schedule", "job_id", id, "error", err)
 		return nil
@@ -211,8 +209,7 @@ func (s *Service) checkJobMissed(ctx context.Context, tx *db.Tx, key scheduleJob
 	if err != nil || !job.active || !job.enabled || !job.present {
 		return err
 	}
-	zone := serverZone(job.zone)
-	schedule, err := jobs.Cron(job.expression, zone)
+	schedule, err := jobs.Cron(job.expression, time.UTC)
 	if err != nil {
 		slog.WarnContext(ctx, "invalid stored backup schedule", "job_id", job.job, "error", err)
 		return nil
@@ -229,7 +226,7 @@ func (s *Service) checkJobMissed(ctx context.Context, tx *db.Tx, key scheduleJob
 			return err
 		}
 		if !satisfied {
-			reason := "backup due at " + slot.In(zone).Format("2006-01-02 15:04 MST") + " did not complete"
+			reason := "backup due at " + slot.UTC().Format("2006-01-02 15:04 MST") + " did not complete"
 			if err := s.policy.alerts.Open(ctx, tx, jobEvent(job, "backup_missed", reason)); err != nil {
 				return err
 			}
@@ -263,7 +260,7 @@ func runsInUseAt(ctx context.Context, q db.Querier, now time.Time) (map[string]r
 	}
 	keep := make(map[string]runsInUse, len(list))
 	for _, job := range list {
-		schedule, err := jobs.Cron(job.expression, serverZone(job.zone))
+		schedule, err := jobs.Cron(job.expression, time.UTC)
 		if err != nil {
 			continue
 		}

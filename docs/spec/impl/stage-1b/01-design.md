@@ -235,7 +235,8 @@ var ErrAgentOffline = errors.New("agent offline")
   `finished_ms`.
 - **S1-CMD-6** Redelivery: after `welcome` and the `OnConnect` handlers, the gateway sends, oldest first, every row
   of that server that is `pending`, or `sent` with `redeliver` 1, and whose `until_ms` is NULL or in the future
-  (the agent deduplicates by id, S1-AGT-9).
+  (the agent deduplicates by id, S1-AGT-9). A row the hub fails to send (a database or sent-hook error) keeps its
+  previous state for the next connect, and the later rows are still sent.
 - **S1-CMD-7** Hub restart: nothing in memory is needed. On start, `pending` rows with `redeliver` 0 → `failed`,
   error `hub restarted`; `sent`/`acked` rows keep their times and the sweeper applies S1-CMD-4 to them; `pending`
   redeliver rows wait for the agent (S1-CMD-6).

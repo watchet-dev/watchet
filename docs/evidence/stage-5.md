@@ -123,3 +123,6 @@ and compared their computed SHA-256 digests with the [published manifest](https:
 - WP-13: `make installtest RACE=0` passed (owner run, 2026-12-07). `make proxytest RACE=0` failed only
   `TestS0_DEP_3_SplitMachineRoutes`: the split Caddy fixture lacked the new machine route
   `/api/watchet/agent/self`. The fixture now lists it and that test passes; the image tests passed in the same run.
+- Owner, 2026-12-20: backup schedules and the maintenance slot run in UTC whatever zone the agent reports
+  (S5-SCH-1, S5-MAI-1). Why: one zone for every agent, with no DST shifts or skipped and repeated slots; the DST
+  case of S5-SCH-7 was dropped. The SPA labels schedules in UTC with the user's local time.

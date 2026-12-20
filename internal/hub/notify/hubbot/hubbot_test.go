@@ -559,3 +559,94 @@ func TestS9_CH_2_S9_CH_3_S9_CH_4_HubBotChannel(t *testing.T) {
 		t.Fatalf("blocked channel = %+v", ch)
 	}
 }
+
+// The race this guards is narrow: before the fix the bot usually loaded its token before the sender's first pass.
+func TestS9_BOT_4_S9_CH_3_DueDeliveryAfterRestartUsesStoredToken(t *testing.T) {
+	t.Parallel()
+	h, s := setup(t)
+	tg := h.Telegram()
+	setBot(t, s, botToken)
+	l := newLink(t, s.Dev, linkPath(s), map[string]any{})
+	tg.Push(apptest.TelegramMessage{Chat: 4211, From: "Ann", Text: "/start " + code(t, l)})
+	reply(t, h, 4211, 1)
+	channelID := h.Read(t, `SELECT id FROM notification_channels`)[0]["id"].(string)
+	now := h.Clock().Now().UnixMilli()
+	h.Exec(t, `INSERT INTO notifications_log (id, workspace_id, channel_id, event, state, attempts, next_attempt_ms, title, body,
+		created, updated) VALUES ('due', ?, ?, 'point', 'pending', 3, ?, 'Fixture', ?, ?, ?)`,
+		s.W.ID, channelID, now, `{"event":"point","severity":"info","title":"Fixture","body":"Due at restart"}`, now, now)
+	h.Restart()
+	var row map[string]any
+	eventually(t, "the due delivery", func() bool {
+		row = h.Read(t, `SELECT state, error FROM notifications_log WHERE id = 'due'`)[0]
+		return row["state"] != "pending"
+	})
+	if row["state"] != "sent" {
+		t.Fatalf("a delivery due at restart ran before the stored token was read: %v", row)
+	}
+}
+
+func TestS9_BOT_1_TokenChangeStopsTheCurrentBatch(t *testing.T) {
+	t.Parallel()
+	h, s := setup(t)
+	tg := h.Telegram()
+	setBot(t, s, botToken)
+	first := newLink(t, s.Dev, linkPath(s), map[string]any{})
+	second := newLink(t, s.Dev, linkPath(s), map[string]any{})
+	want(t, s.Adm.Do(http.MethodDelete, botPath, nil), http.StatusNoContent, "")
+	tg.Push(apptest.TelegramMessage{Chat: 61, From: "Ann", Text: "/start " + code(t, first)})
+	tg.Push(apptest.TelegramMessage{Chat: 62, From: "Bob", Text: "/start " + code(t, second)})
+	tg.Script(apptest.TelegramReply{Hang: true})
+	setBot(t, s, botToken)
+	state := func(l linkView) string {
+		var v linkView
+		s.Dev.Do(http.MethodGet, linkPath(s)+"/"+l.ID, nil).Decode(&v)
+		return v.State
+	}
+	eventually(t, "the first link", func() bool { return state(first) == "connected" })
+	want(t, s.Adm.Do(http.MethodDelete, botPath, nil), http.StatusNoContent, "")
+	tg.Release()
+	time.Sleep(200 * time.Millisecond)
+	if got := state(second); got != "waiting" {
+		t.Fatalf("the removed bot went on with its batch: second link %s", got)
+	}
+	if n := len(h.Read(t, `SELECT 1 FROM notification_channels`)); n != 1 || len(tg.Replies(62)) != 0 {
+		t.Fatalf("channels = %d, replies to the second chat = %q", n, tg.Replies(62))
+	}
+}
+
+func TestS9_LNK_6_UnreadableChannelIsMarked(t *testing.T) {
+	t.Parallel()
+	h, s := setup(t)
+	tg := h.Telegram()
+	setBot(t, s, botToken)
+	group := newLink(t, s.Dev, linkPath(s), map[string]any{"group": true})
+	tg.Push(apptest.TelegramMessage{Chat: -6, Group: "Ops", Text: "/start " + code(t, group)})
+	reply(t, h, -6, 1)
+	private := newLink(t, s.Dev, linkPath(s), map[string]any{})
+	tg.Push(apptest.TelegramMessage{Chat: 66, From: "Ann", Text: "/start " + code(t, private)})
+	reply(t, h, 66, 1)
+	ids := func(l linkView) string {
+		var v linkView
+		s.Dev.Do(http.MethodGet, linkPath(s)+"/"+l.ID, nil).Decode(&v)
+		return *v.ChannelID
+	}
+	broken, readable := ids(group), ids(private)
+	// A sealed config is bound to its row: the private chat's config cannot be opened in the group's row.
+	h.Exec(t, `UPDATE notification_channels SET config = (SELECT config FROM notification_channels WHERE id = ?) WHERE id = ?`,
+		readable, broken)
+	channels := "/api/watchet/w/" + s.W.Slug + "/channels"
+	for range 2 {
+		tg.Push(apptest.TelegramMessage{Chat: -6, Group: "Ops", MigrateTo: -1006})
+		eventually(t, "the migration", func() bool { return tg.Pending() == 0 })
+		if ch := channel(t, s.Dev, channels, broken); ch.LastStatus != "failed" ||
+			ch.LastError != "telegram: the channel settings cannot be read, connect this chat again" {
+			t.Fatalf("unreadable channel = %+v", ch)
+		}
+		if ch := channel(t, s.Dev, channels, readable); ch.LastStatus == "failed" || ch.Config["chat_id"] != "66" {
+			t.Fatalf("readable channel = %+v", ch)
+		}
+	}
+	if !strings.Contains(h.Logs(), broken) {
+		t.Fatalf("no warning names the unreadable channel:\n%s", h.Logs())
+	}
+}

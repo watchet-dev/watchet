@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -345,5 +346,73 @@ func TestS5_AGT_7_UnusableCacheKeepsAgentRunning(t *testing.T) {
 	}
 	if len(sender.reports) != 1 || len(sender.reports[0].Sources) != 1 || !strings.HasPrefix(sender.reports[0].Sources[0].Error, want) {
 		t.Fatalf("source status %+v", sender.reports)
+	}
+}
+
+// lockedSender is a testSender the engine's start goroutine and the test may use at once.
+type lockedSender struct {
+	mu sync.Mutex
+	testSender
+}
+
+func (s *lockedSender) Durable(name string, data any) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.testSender.Durable(name, data)
+}
+
+func (s *lockedSender) reported(source string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, report := range s.reports {
+		if slices.ContainsFunc(report.Sources, func(s SourceStatus) bool { return s.Name == source }) {
+			return true
+		}
+	}
+	return false
+}
+
+func TestS5_CONF_3_ReloadDuringStartupIsApplied(t *testing.T) {
+	engine, options := resticFixture(t, "0.18.0", "exit 1")
+	dir := filepath.Dir(options.Restic)
+	started, gate := filepath.Join(dir, "cat.started"), filepath.Join(dir, "cat.gate")
+	// The first status read parses databases.yaml, then waits in "restic cat config" until the test opens the gate.
+	writeExecutable(t, options.Restic, `
+if [ "$1" = version ]; then printf 'restic 0.18.0 compiled for linux/arm64\n'; exit 0; fi
+shift 3
+if [ "$1" = cat ]; then
+  printf started > `+started+`
+  while [ ! -e `+gate+` ]; do sleep 0.01; done
+  exit 0
+fi
+exit 1
+`)
+	registry := &module.Registry{}
+	if err := engine.Register(registry, &cmd.Registry{}); err != nil {
+		t.Fatal(err)
+	}
+	sender := &lockedSender{}
+	if err := registry.Start(t.Context(), sender); err != nil {
+		t.Fatal(err)
+	}
+	applyRepository(registry, testRepository)
+	waitFixture(t, started)
+	sources := filepath.Join(options.Etc, "databases.yaml")
+	edited := "sources:\n  - name: billing\n    type: postgres\n    host: localhost\n    database: billing\n" +
+		"    password_file: " + filepath.Join(options.Etc, "secrets", "pg.pw") + "\n"
+	if err := os.WriteFile(sources, []byte(edited), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	registry.Reload(t.Context())
+	if err := os.WriteFile(gate, []byte("open"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// A command waiting for the engine must already see the edited sources.
+	engine.waitReady(t.Context())
+	if _, ok := engine.local.Lookup("billing"); !ok {
+		t.Fatal("the engine was ready before the reload sent during startup was applied")
+	}
+	if !sender.reported("billing") {
+		t.Fatal("the reload sent during startup was not reported")
 	}
 }

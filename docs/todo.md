@@ -5,6 +5,9 @@ Work the existing features still need: bugs, gaps, tests, performance and cleanu
 
 ## Bugs
 
+- [ ] **Two config pushes for one server can arrive in reverse order**: each push builds its snapshot before it
+      waits to send, so two edits close together (or during a welcome) can send the older snapshot last, and the
+      agent keeps it until the next edit or reconnect. Serialize the snapshot and the send per session (S1-GW-11).
 - [ ] **500 on an error project page** when the page request took very long; seen once, a reload worked. Find the
       cause in the hub logs first (timeout, cancelled context, SQLite lock).
 - [ ] **Some hub error texts are not translated**: known Telegram and delivery errors are translated in the SPA
@@ -67,6 +70,9 @@ Work the existing features still need: bugs, gaps, tests, performance and cleanu
 
 - [ ] `internal/hub/sites/api/read_test.go`: the read-route test for `S2-API-7`…`11` checks only status 200; seed
       distinct rows and assert values and order.
+- [ ] `internal/agent/cmd/runner_test.go`: `TestS1_AGT_11_RetryFailedJournalWrite` checks `running` and `slots`
+      right after the result arrives, but the slot is released just after, outside the lock; wait for it as
+      `TestS1_AGT_10_RetryFailedSpoolWrite` does, or the test can fail at random.
 
 ## Performance
 

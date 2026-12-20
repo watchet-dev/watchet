@@ -129,3 +129,6 @@ make trace RACE=0 VERIFYING=1
 - The A3 storage budget scenario uses rows sized to fill the budget. It exercises byte accounting and refusal through ingest with a verified fixture sum.
 - The combined profile measures ingest over the Stage 3 measured window and excludes the scheduled hub restart and its existing recovery window. It records response status counts and request failures in addition to p95.
 - The ingest budgets backlog item is marked settled in the TODO list. The task marks the specifications read-only, so the backlog specification keeps its original text. Propose syncing that entry in the next specification edit.
+- Owner, 2026-12-20: integers past 2^53 in an event's extra or breadcrumb data keep their digits in the event
+  detail (S4-NRM-1). The SPA reads them through JSON.parse source text (Chrome 114, Firefox 135, Safari 18.4);
+  older browsers still show them rounded.

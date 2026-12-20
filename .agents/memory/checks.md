@@ -14,7 +14,10 @@ The "full run" of the workflow means this, not `make verify`:
 - the tagged suite of any changed tagged code (the `Makefile` target that sets its build tag), narrowed with
   `-run` where possible, e.g. `go test -tags itest ./test/acceptance -run <Name>` after
   `make build-alerttest-hub build-agenttest-agent`
-- web changes: `make webcheck` (svelte-check, prettier and eslint, vitest unit tests)
+- web changes: `make webcheck` (svelte-check, prettier and eslint, vitest unit tests); a fresh worktree needs
+  `pnpm install --frozen-lockfile` in `web/` first
+- `internal/hub/backups` needs the pinned restic: a fresh worktree has no `.cache/restic`, and its real-restic tests
+  fail with "build the pinned restic" until `make restic-bin` (2026-12-20)
 - a new hub package, quota or migration: also `./internal/archtest` (SQL only in `store.go`/`store_*` files),
   `./internal/hub/dashboard` (the usage map lists every quota) and `./internal/hub/selfbackup`; Stage 10 left
   them out and failed CI on all three

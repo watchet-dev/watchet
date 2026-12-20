@@ -151,7 +151,7 @@ functions, `OnProgress` status, result handlers for both commands, the pending r
 and ignored; the 100-source cap retiring the oldest absent sources first; every case of `S5-SCH-7`; claims racing;
 a scheduled success after its grace does not satisfy the slot; Run now 409 and 503, a repeated `request_id`
 returns the same run; queued → running → final; each result path including `ok` false, hub-set finals, late
-results and the 507 reason rewrite; maintenance claim per server zone, none while a window is open or closing,
+results and the 507 reason rewrite; maintenance claim at the UTC slot, none while a window is open or closing,
 args with the floor and `keep_within_days`, maintenance now 409 for active and archived and a repeated
 `request_id`; pending retention raise, lower, mixed, replaced,
 cancelled, applied by the job; the missed alert ≤ 10 min after the deadline.

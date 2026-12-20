@@ -78,6 +78,7 @@ export default {
 	'notifications.err.hub_bot_off': 'The hub has no Telegram bot now.',
 	'notifications.err.hub_bot_changed':
 		'The Telegram bot of the hub was replaced. Connect this chat again.',
+	'notifications.err.unreadable': 'The channel settings cannot be read. Connect this chat again.',
 	'notifications.err.channel_unavailable': 'Skipped: the channel is turned off or gone.',
 	'notifications.err.offline': 'Skipped: the hub had no internet access.',
 	'notifications.err.skip_rate_limited':

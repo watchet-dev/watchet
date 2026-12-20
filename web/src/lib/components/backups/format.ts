@@ -3,7 +3,7 @@ import type { Job, JobStatus, MaintenanceWindow, Run, RunStatus } from '#lib/api
 import { i18n, t, tn } from '#lib/i18n/index.svelte.js';
 import type { Tone } from '#lib/components/common/styles.js';
 import { userTz } from '#lib/utils/time.js';
-import { describeSchedule } from './cron.js';
+import { describeSchedule, nextRuns } from './cron.js';
 
 export function duration(ms: number | null | undefined): string {
 	if (ms == null) return '—';
@@ -70,6 +70,31 @@ export function scheduleText(expr: string): string {
 	if (s.kind === 'hours') return tn('backups.sched.hours', s.n);
 	return expr;
 }
+
+/**
+ * A schedule as the hub runs it, in UTC (S5-SCH-1), with the next slot in the user's zone when
+ * that zone shows another time: "Daily at 03:00 UTC (06:00 your time)". Intervals need no zone.
+ */
+export function scheduleLabel(expr: string, now = Date.now(), tz = userTz()): string {
+	const s = describeSchedule(expr);
+	if (s.kind === 'hours') return scheduleText(expr);
+	const label = `${scheduleText(expr)} UTC`;
+	const next = nextRuns(expr, 'UTC', now, 1)[0];
+	if (s.kind === 'cron' || next == null) return label;
+	const clock = (zone: string | undefined) =>
+		new Intl.DateTimeFormat(i18n.lang, {
+			timeZone: zone,
+			weekday: s.kind === 'weekly' ? 'short' : undefined,
+			hour: '2-digit',
+			minute: '2-digit',
+			hourCycle: 'h23'
+		}).format(next);
+	const local = clock(tz);
+	return local === clock('UTC') ? label : `${label} ${t('backups.sched.local', { time: local })}`;
+}
+
+/** The hub's fixed maintenance slot (S5-MAI-1). */
+export const MAINTENANCE_CRON = '0 4 * * 0';
 
 /** The row's status: what a developer should look at first. */
 /** The owner's label of a job, else its source name (S5-VAL-3). */

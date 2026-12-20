@@ -18,7 +18,6 @@ const maintenanceCron = "0 4 * * 0"
 
 type maintenanceTarget struct {
 	repo             policyRepo
-	zone             string
 	archived         bool
 	slot             *int64
 	command, request *string
@@ -52,7 +51,7 @@ func (s *Service) claimMaintenance(ctx context.Context, tx *db.Tx, workspace, id
 		return err
 	}
 	now := tx.Now()
-	schedule, err := jobs.Cron(maintenanceCron, serverZone(target.zone))
+	schedule, err := jobs.Cron(maintenanceCron, time.UTC)
 	if err != nil {
 		return err
 	}

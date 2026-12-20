@@ -44,6 +44,7 @@ export default {
 	'backups.sched.weekly': '{day} at {time}',
 	'backups.sched.hours.one': 'Every hour',
 	'backups.sched.hours.other': 'Every {n} hours',
+	'backups.sched.local': '({time} your time)',
 	'backups.dow.0': 'Sundays',
 	'backups.dow.1': 'Mondays',
 	'backups.dow.2': 'Tuesdays',
@@ -137,6 +138,7 @@ export default {
 	'backups.repo.budget': 'Budget used',
 	'backups.repo.budget_value': '{pct}% of {limit}',
 	'backups.repo.maintenance': 'Last maintenance',
+	'backups.repo.maintenance_slot': 'Scheduled: {slot}',
 	'backups.repo.maintenance_running': 'Maintenance running',
 	'backups.repo.maintenance_started': 'Maintenance sent to the agent',
 	'backups.repo.maintain': 'Run maintenance now',
@@ -179,8 +181,7 @@ export default {
 	'backups.edit.label_help': 'Your name for this backup. Empty shows the database name, {name}.',
 	'backups.edit.schedule': 'Schedule',
 	'backups.edit.cron': 'Cron expression',
-	'backups.edit.cron_help':
-		'Five cron fields in the server time zone, {tz}. Runs at least 1 hour apart.',
+	'backups.edit.cron_help': 'Five cron fields in UTC. Runs at least 1 hour apart.',
 	'backups.edit.next_runs': 'Next 3 runs, your time',
 	'backups.edit.retention': 'Retention',
 	'backups.edit.retention_help':
@@ -197,10 +198,10 @@ export default {
 	'backups.keep.daily': 'Daily',
 	'backups.keep.weekly': 'Weekly',
 	'backups.keep.monthly': 'Monthly',
-	'backups.preset.daily3': 'Daily at 03:00',
+	'backups.preset.daily3': 'Daily at 03:00 UTC',
 	'backups.preset.every12': 'Every 12 hours',
 	'backups.preset.every6': 'Every 6 hours',
-	'backups.preset.weekly': 'Sundays at 03:00',
+	'backups.preset.weekly': 'Sundays at 03:00 UTC',
 
 	'backups.pending.text': 'Retention lowers to {value} {in}.',
 	'backups.pending.at': 'Takes effect {time}',

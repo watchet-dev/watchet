@@ -32,6 +32,8 @@ func (s *Service) createRoute(w http.ResponseWriter, r *http.Request) error {
 		return &httpx.Error{Status: 409, Code: "backup_running", Message: "backup already running"}
 	case errors.Is(err, db.ErrDiskLow):
 		return &httpx.Error{Status: 503, Code: "disk_low", Message: "free disk space is low"}
+	case errors.Is(err, ErrTooLarge):
+		return &httpx.Error{Status: 409, Code: "backup_too_large", Message: "the database is larger than a restore accepts"}
 	case err != nil:
 		return err
 	}

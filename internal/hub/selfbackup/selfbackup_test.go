@@ -177,6 +177,43 @@ func TestS0_BAK_3_diskRefusal(t *testing.T) {
 	}
 }
 
+func TestS0_BAK_3_S0_BAK_7_OversizeDatabaseIsRefused(t *testing.T) {
+	h, a := fixture(t)
+	admin := h.Login(apptest.AdminEmail, apptest.Password)
+	if r := admin.Do("PATCH", "/api/watchet/settings", map[string]int{"self_backup_keep": 1}); r.Status() != 200 {
+		t.Fatalf("settings: %d %s", r.Status(), r.Code())
+	}
+	r := admin.Do("POST", backups, nil)
+	if r.Status() != 201 {
+		t.Fatalf("create: %d %s", r.Status(), r.Code())
+	}
+	var kept selfbackup.Info
+	r.Decode(&kept)
+	selfbackup.SetDatabaseLimit(t, 4096)
+	if r := admin.Do("POST", backups, nil); r.Status() != 409 || r.Code() != "backup_too_large" {
+		t.Fatalf("oversize create: %d %s", r.Status(), r.Code())
+	}
+	if err := a.Jobs.RunNow(t.Context(), "selfbackup"); err == nil {
+		t.Fatal("the scheduled oversize backup succeeded")
+	}
+	list, err := a.SelfBackup.List()
+	if err != nil || len(list) != 1 || list[0].Name != kept.Name {
+		t.Fatalf("the restorable archive was not kept: %+v %v", list, err)
+	}
+	entries, err := os.ReadDir(filepath.Join(a.Config.DataDir, "backups"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), ".backup-") {
+			t.Fatalf("staging left behind: %s", entry.Name())
+		}
+	}
+	if rows := h.Read(t, "SELECT id FROM audit_log WHERE action='selfbackup.create'"); len(rows) != 1 {
+		t.Fatalf("refused backups were audited: %d rows", len(rows))
+	}
+}
+
 func TestS0_BAK_7_S0_BAK_8_S0_BAK_9_restore(t *testing.T) {
 	h, a := fixture(t)
 	admin := h.Login(apptest.AdminEmail, apptest.Password)

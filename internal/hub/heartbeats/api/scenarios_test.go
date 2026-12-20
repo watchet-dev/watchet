@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/hub/apptest"
+	"github.com/watchet-dev/watchet/internal/hub/jobs"
 )
 
 type view struct {
@@ -121,8 +123,16 @@ func (s scenario) count(query string, args ...any) int {
 
 func (s scenario) deadlines() {
 	s.t.Helper()
-	if err := s.h.RunJob("heartbeat_deadlines"); err != nil {
-		s.t.Fatal(err)
+	stop := time.Now().Add(30 * time.Second)
+	for {
+		err := s.h.RunJob("heartbeat_deadlines")
+		if !errors.Is(err, jobs.ErrRunning) || time.Now().After(stop) {
+			if err != nil {
+				s.t.Fatal(err)
+			}
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 
@@ -374,6 +384,15 @@ func TestS10_PING_3_RateLimits(t *testing.T) {
 	if res.StatusCode != 429 || res.Header.Get("Retry-After") == "" {
 		t.Fatalf("121st ping of one address answered %d", res.StatusCode)
 	}
+	metrics := s.f.Mach.Do(http.MethodGet, "/api/watchet/self/metrics", nil)
+	for _, line := range []string{
+		`watchet_ratelimit_rejected_total{limiter="heartbeats.ping_ip"} 1`,
+		`watchet_ratelimit_rejected_total{limiter="heartbeats.ping_token"} 2`,
+	} {
+		if !strings.Contains(string(metrics.Body()), line) {
+			t.Errorf("metrics lack %s", line)
+		}
+	}
 }
 
 func TestS10_PING_5_RedeliveryChangesNothing(t *testing.T) {
@@ -473,6 +492,29 @@ func TestS10_ST_4_RestartGivesAFullGrace(t *testing.T) {
 	s.deadlines()
 	if s.get(v.ID).Status != "down" || len(s.openIncidents(v.ID)) != 1 {
 		t.Fatal("not expired one grace after the start")
+	}
+}
+
+func TestS10_ST_2_S10_ST_4_LongGraceBacklogDoesNotHoldBackOthers(t *testing.T) {
+	s := newScenario(t)
+	short := s.create(map[string]any{"name": "Short", "period_s": 3600, "grace_s": 600})
+	long := s.create(map[string]any{"name": "Long", "period_s": 3600, "grace_s": 2 * 86400})
+	s.okPing(http.MethodGet, path(short), "")
+	s.okPing(http.MethodGet, path(long), "")
+	s.h.Exec(t, `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<1000)
+ INSERT INTO heartbeats (id,workspace_id,name,schedule_kind,period_s,grace_s,token_hash,token,status,status_since_ms,
+  anchor_ms,deadline_ms,created,updated)
+ SELECT lower(hex(randomblob(8))),h.workspace_id,'Clone '||n.i,'period',h.period_s,h.grace_s,randomblob(32),h.token,
+  h.status,h.status_since_ms,h.anchor_ms,(SELECT deadline_ms-60000 FROM heartbeats WHERE id=?),h.created,h.updated
+ FROM heartbeats h, n WHERE h.id=?`, short.ID, long.ID)
+	s.h.RestartAfter(3 * time.Hour)
+	s.h.Clock().Advance(10 * time.Minute)
+	s.deadlines()
+	if got := s.get(short.ID); got.Status != "down" || len(s.openIncidents(short.ID)) != 1 {
+		t.Fatalf("heartbeats inside their restart grace held back an expired one: %s", got.Status)
+	}
+	if s.get(long.ID).Status != "up" {
+		t.Fatal("a heartbeat inside its restart grace expired")
 	}
 }
 

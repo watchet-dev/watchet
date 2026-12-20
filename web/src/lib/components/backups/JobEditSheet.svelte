@@ -89,7 +89,7 @@
 			id="job-schedule"
 			label={t('backups.edit.schedule')}
 			error={fieldError('schedule')}
-			help={t('backups.edit.cron_help', { tz: job.time_zone })}
+			help={t('backups.edit.cron_help')}
 		>
 			<div class="flex flex-wrap gap-1.5">
 				{#each PRESETS as p (p.id)}

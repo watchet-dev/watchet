@@ -76,6 +76,7 @@ export default {
 	'notifications.err.unreachable': 'Не удалось связаться с Telegram.',
 	'notifications.err.hub_bot_off': 'У хаба сейчас нет бота Telegram.',
 	'notifications.err.hub_bot_changed': 'Бот Telegram хаба заменён. Подключите этот чат заново.',
+	'notifications.err.unreadable': 'Настройки канала не читаются. Подключите этот чат заново.',
 	'notifications.err.channel_unavailable': 'Пропущено: канал выключен или удалён.',
 	'notifications.err.offline': 'Пропущено: у хаба не было доступа в интернет.',
 	'notifications.err.skip_rate_limited':

@@ -175,3 +175,17 @@ func formatDate(t time.Time) string {
 	}
 	return t.UTC().Format(time.RFC3339)
 }
+
+func TestS12_LKP_3_S12_LKP_6_UnreadableExpiryIsAFailure(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]Result{
+		"Domain Name: example.ru\nRegistry Expiry Date: soon\n":       {State: Failed, Error: ErrBadResponse, Source: "whois"},
+		"Domain Name: example.ru\nExpiration Date: not disclosed\n":   {State: Failed, Error: ErrBadResponse, Source: "whois"},
+		"Domain Name: other.ru\nRegistry Expiry Date: soon\n":         {State: Absent, Source: "whois"},
+		"Domain Name: example.ru\nRegistrar: Example Registrar Ltd\n": {State: Registered, Source: "whois"},
+	} {
+		if got := parseWHOIS([]byte(text), "example.ru"); got != want {
+			t.Errorf("%q: %+v, want %+v", text, got, want)
+		}
+	}
+}

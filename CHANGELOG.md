@@ -15,6 +15,32 @@
 - Update `golang.org/x/crypto` to v0.62.0 (and `golang.org/x/sys` to v0.51.0), which closes the advisories GitHub
   reports against its `ssh` packages. watchet uses only `argon2` from it and was not affected; the module now
   needs Go 1.26.
+- Backups show their schedule in UTC, the zone the hub runs them in, with your local time next to it, and the
+  repository facts show the weekly maintenance slot (Sundays 04:00 UTC). A backup schedule with no run within a
+  year is refused.
+- A hub backup of a database larger than a restore accepts (10 GiB) fails at once and keeps the older backups
+  instead of writing an archive that cannot be restored. A hub backup schedule with no run within a year is refused.
+- A heartbeat that misses its deadline after a hub restart goes down on time even when more than a thousand
+  heartbeats with a longer grace are overdue as well.
+- Telegram notifications due right after a hub restart go out with the hub bot's saved token, and after the bot's
+  token changes the updates still queued from the old bot are dropped. When a group becomes a supergroup, a linked
+  chat whose settings cannot be read shows an error asking to connect it again instead of being left behind
+  silently.
+- An SSL alert closed because its host was linked to a site says "Linked to a site".
+- Error events keep integers above 2^53 in their extra and breadcrumb data exactly (in Chrome 114, Firefox 135,
+  Safari 18.4 and later), and a `handled` value that is not true or false is ignored.
+- Disabling a user who is already disabled changes nothing: no second audit entry, no notice, no sessions signed
+  out.
+- The rate limit metrics also report the limits on running backups, repository maintenance, backup tokens and
+  heartbeat pings.
+- Accepting an invite to a new workspace with its address left empty opens the new workspace.
+- A command that cannot be redelivered to an agent no longer holds back the commands after it, a settings change
+  made while an agent connects reaches it, and a server no longer stays marked connected when the close of an older
+  connection is recorded late.
+- A domain whose WHOIS answer has an expiry date the hub cannot read counts as a failed lookup instead of a domain
+  without expiry, and lookups through IANA wait 15 s between queries like the others.
+- The agent sends a finished command's result again when writing it to disk failed, drops the metric samples it
+  discarded after the clock stepped back, and applies a change to its backup sources made while it starts.
 - Security fixes:
   - Throttle sign-in and password confirmation more tightly: every password check counts, right or wrong, an attempt
     dropped while it waits in the sign-in delay still counts as a failure, and IPv6 clients of one /48 share one

@@ -87,6 +87,7 @@ func (c command) updateUser(ctx context.Context, d *db.DB, verb, email string, s
 			return err
 		}
 	}
+	unchanged := false
 	err := d.Write(ctx, func(tx *db.Tx) error {
 		u, err := users.ByEmail(ctx, tx, email)
 		if errors.Is(err, db.ErrNotFound) {
@@ -94,6 +95,11 @@ func (c command) updateUser(ctx context.Context, d *db.DB, verb, email string, s
 		}
 		if err != nil {
 			return err
+		}
+		if verb == "disable" && u.Disabled {
+			// A repeat has the effect of the first disable: no audit, no second ownership notice (S6-ADM-5).
+			unchanged = true
+			return nil
 		}
 		var members *workspaces.Service
 		if verb == "disable" {
@@ -110,9 +116,12 @@ func (c command) updateUser(ctx context.Context, d *db.DB, verb, email string, s
 	if err != nil {
 		return err
 	}
-	if verb == "reset-password" && !stdin {
+	switch {
+	case unchanged:
+		_, err = fmt.Fprintln(c.output, "User already disabled")
+	case verb == "reset-password" && !stdin:
 		_, err = fmt.Fprintln(c.output, password)
-	} else {
+	default:
 		_, err = fmt.Fprintln(c.output, "User updated")
 	}
 	return err

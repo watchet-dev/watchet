@@ -184,9 +184,9 @@ func (r *Runner) launch(parent context.Context, e *entry, spec Spec, lastProgres
 	}()
 }
 
-// finish journals the result, retrying a failed journal write without rerunning
-// the handler. The command stays running (a redelivery gets command_ack) and keeps
-// its slot until the result is saved or the agent stops.
+// finish journals and spools the result, retrying a failed journal or spool write
+// without rerunning the handler. The command stays running (a redelivery gets
+// command_ack) and keeps its slot until the result is spooled or the agent stops.
 func (r *Runner) finish(e *entry, result any, failure *proto.ResultError, release func()) {
 	delay := 100 * time.Millisecond
 	for {
@@ -197,8 +197,14 @@ func (r *Runner) finish(e *entry, result any, failure *proto.ResultError, releas
 			release()
 			return
 		}
-		err := r.complete(e, result, failure)
-		if saved := r.entries[e.ID]; saved == nil || saved.Result != nil {
+		var err error
+		if saved := r.entries[e.ID]; saved != nil && saved.Result != nil {
+			// Journaled already: only the spool write is left, with the same envelope (S1-AGT-10).
+			err = r.publish(saved)
+		} else {
+			err = r.complete(e, result, failure)
+		}
+		if err == nil || r.entries[e.ID] == nil {
 			delete(r.running, e.ID)
 			r.mu.Unlock()
 			if err != nil {
@@ -208,7 +214,7 @@ func (r *Runner) finish(e *entry, result any, failure *proto.ResultError, releas
 			return
 		}
 		r.mu.Unlock()
-		slog.Error("journal command result, will retry", "error", err)
+		slog.Error("journal or spool command result, will retry", "error", err)
 		if r.clock.Sleep(r.ctx, delay) != nil {
 			continue // the next pass sees the stopped context and releases
 		}

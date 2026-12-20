@@ -14,6 +14,7 @@ describe('deliveryErrorKey (S9-UI-4)', () => {
 		['telegram: 502', 'unreachable'],
 		['telegram: the hub bot is not set up', 'hub_bot_off'],
 		['telegram: the hub bot changed, reconnect this chat', 'hub_bot_changed'],
+		['telegram: the channel settings cannot be read, connect this chat again', 'unreadable'],
 		['channel_unavailable', 'channel_unavailable'],
 		['offline', 'offline'],
 		['rate_limited', 'skip_rate_limited'],

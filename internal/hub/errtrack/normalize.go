@@ -252,12 +252,25 @@ func normalizeExceptions(raw json.RawMessage) []Exception {
 		e := Exception{Type: r.str("type"), Value: cutBytes(rawString(r["value"]), 1024), Module: r.str("module")}
 		if m := object(r["mechanism"]); m != nil {
 			e.Mechanism = &Mechanism{Type: m.str("type")}
-			_ = json.Unmarshal(m["handled"], &e.Mechanism.Handled)
+			e.Mechanism.Handled = boolean(m["handled"])
 		}
 		e.Frames = normalizeFrames(object(r["stacktrace"])["frames"])
 		exceptions = append(exceptions, e)
 	}
 	return exceptions
+}
+
+// boolean reads a JSON boolean; a value of any other type is absent (S4-NRM-2).
+func boolean(raw json.RawMessage) *bool {
+	var v bool
+	switch string(bytes.TrimSpace(raw)) {
+	case "true":
+		v = true
+	case "false":
+	default:
+		return nil
+	}
+	return &v
 }
 
 func normalizeFrames(raw json.RawMessage) []Frame {

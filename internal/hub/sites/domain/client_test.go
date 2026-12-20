@@ -380,3 +380,27 @@ func TestS12_LKP_5_OneRequestPerServerGap(t *testing.T) {
 		t.Fatalf("paced lookup = %+v after %v", r, fake.Now().Sub(started))
 	}
 }
+
+func TestS12_LKP_5_IANAWhoisGap(t *testing.T) {
+	t.Parallel()
+	fake := clock.NewFake(time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC))
+	network := newFakeNet(t)
+	network.whois["whois.iana.org"] = func(query string) []byte { return fixture(t, "iana/"+query+".txt") }
+	network.whois["whois.tcinet.ru"] = func(string) []byte { return fixture(t, "whois/example.ru.txt") }
+	c := NewClient(fake, network)
+	lookup(t, c, fake, "example.ru")
+	done := make(chan Result, 1)
+	go func() { done <- c.Lookup(t.Context(), "example.gr") }()
+	deadline := time.Now().Add(30 * time.Second)
+	for fake.Waiters() == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the second IANA request did not wait")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if n := fake.WaitersIn(whoisGap); n != 1 {
+		t.Fatalf("the second IANA request waits %d times for the WHOIS gap, want once", n)
+	}
+	fake.Advance(whoisGap)
+	<-done
+}

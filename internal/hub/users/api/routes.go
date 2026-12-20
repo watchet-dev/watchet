@@ -83,6 +83,11 @@ func (a Routes) patch(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
+		if body.Disabled != nil && *body.Disabled && target.Disabled {
+			// Already disabled: a repeat has the effect of the first request, so it changes, audits and notifies nothing (S6-ADM-5).
+			result, err = users.AdminByID(ctx, tx, id)
+			return err
+		}
 		if target.IsAdmin && !target.Disabled && (body.IsAdmin != nil && !*body.IsAdmin || body.Disabled != nil && *body.Disabled) {
 			n, err := users.CountEnabledAdmins(ctx, tx)
 			if err != nil {

@@ -33,6 +33,7 @@ type session struct {
 	once          sync.Once
 	version       int
 	stored        bool
+	attached      uint64       // attach order, set under g.attachMu: a higher one wrote the server row later
 	revoked       RevokeReason // guarded by g.mu
 	ready         atomic.Bool
 	outstanding   atomic.Int32
@@ -123,20 +124,17 @@ func (s *session) run(ctx context.Context, helloDeadline clock.Timer) {
 	if previous != nil {
 		previous.close(proto.CloseReplaced, "replaced")
 	}
-	config, sections, err := s.g.config(ctx, s.peer.ServerID)
-	if err != nil {
-		s.close(websocket.StatusInternalError, "configuration unavailable")
-		return
-	}
-	welcome := proto.Welcome{ServerID: s.peer.ServerID, Protocol: s.version, ServerTime: s.g.clock.Now().Unix(), Config: config}
-	data, err := json.Marshal(welcome)
-	if err != nil {
-		s.close(websocket.StatusInternalError, "configuration unavailable")
-		return
-	}
 	ticker := s.g.clock.NewTicker(20 * time.Second)
 	defer ticker.Stop()
+	// The config snapshot is taken under welcomeMu (S1-GW-11): a PushConfig that found the session not yet ready
+	// ran before it, so the welcome carries that edit, and one that waits for the lock pushes after the welcome.
 	s.welcomeMu.Lock()
+	data, sections, err := s.welcome(ctx)
+	if err != nil {
+		s.welcomeMu.Unlock()
+		s.close(websocket.StatusInternalError, "configuration unavailable")
+		return
+	}
 	s.ready.Store(true)
 	err = s.send(ctx, s.g.frame(s.version, "welcome", &m.ID, data))
 	if err != nil {
@@ -157,6 +155,16 @@ func (s *session) run(ctx context.Context, helloDeadline clock.Timer) {
 	go func() { defer close(deliveryDone); s.redeliver(ctx) }()
 	defer func() { s.cancel(); <-deliveryDone }()
 	s.receive(ctx)
+}
+
+// welcome builds the welcome message with the current config.
+func (s *session) welcome(ctx context.Context) (json.RawMessage, map[string]int, error) {
+	config, sections, err := s.g.config(ctx, s.peer.ServerID)
+	if err != nil {
+		return nil, sections, err
+	}
+	data, err := json.Marshal(proto.Welcome{ServerID: s.peer.ServerID, Protocol: s.version, ServerTime: s.g.clock.Now().Unix(), Config: config})
+	return data, sections, err
 }
 
 func (s *session) readHello(ctx context.Context, timer clock.Timer) (proto.Envelope, proto.Hello, bool) {
@@ -191,6 +199,8 @@ func (s *session) readHello(ctx context.Context, timer clock.Timer) (proto.Envel
 func (s *session) attach(ctx context.Context, hello proto.Hello) (*session, error) {
 	s.g.attachMu.Lock()
 	defer s.g.attachMu.Unlock()
+	s.g.attaches++
+	s.attached = s.g.attaches
 	// Only one handshake publishes state at a time. A rotation is also checked
 	// before publication, in case it committed after the hello write.
 	err := s.Write(ctx, func(tx *db.Tx) error { return setConnected(ctx, tx, s.peer, s.id, hello) })
@@ -284,7 +294,7 @@ func (s *session) finish() {
 	s.configMu.Unlock()
 	s.configWorkers.Wait()
 	if s.stored {
-		s.g.queueCleanup(s.peer, s.id)
+		s.g.queueCleanup(s.peer, s.id, s.attached)
 	}
 	s.g.mu.Lock()
 	delete(s.g.sockets, s)

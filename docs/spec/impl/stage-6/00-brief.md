@@ -136,7 +136,9 @@ limits in the new-workspace invite.
   `invites.manage` and every key the invite grants; otherwise 410.
 - **S6-INV-3** A `new_workspace` invite (`POST /workspace-invites`, hub admin, confirm) is accepted signed out or
   signed in with `workspace_name` and `workspace_slug`; one transaction creates the account if needed, the
-  workspace through the same path as the admin's create (hooks included) and the owner membership.
+  workspace through the same path as the admin's create (hooks included) and the owner membership. The SPA then
+  opens the created workspace: the membership the accept added, since the hub picks the slug when the form left
+  it empty.
 - **S6-INV-4** A taken slug on accept is 409 `slug_taken` with the field error `workspace_slug: taken`;
   nothing is created and the invite stays open.
 - **S6-INV-5** Repeating an accept that already succeeded, by the same signed-in user, returns 200 with the same
@@ -158,7 +160,9 @@ limits in the new-workspace invite.
   409 `already_owner` for the owner's email; creating and accepting it each raise `workspace_owner_changed`.
 - **S6-ADM-5** Disabling a user, through the API or with CLI `user disable`, raises `workspace_owner_changed` in
   every workspace they own, in the same transaction; the CLI's notice is queued like the API's and sent by the
-  hub's sender on its next poll (on start when the hub is stopped).
+  hub's sender on its next poll (on start when the hub is stopped). Disabling a user who is already disabled changes
+  nothing: no audit row, no notice, no session revoke; the API answers 200 with the user, the CLI prints `User
+  already disabled`.
 
 ## Frontend
 

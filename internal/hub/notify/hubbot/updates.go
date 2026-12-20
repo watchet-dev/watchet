@@ -259,9 +259,15 @@ func scopeName(ctx context.Context, q db.Querier, workspaceID *string) (string, 
 	return w.Name, err
 }
 
+// unreadableChannel marks a Telegram channel whose config cannot be opened. Its chat is sealed in that config, so
+// the hub cannot tell whether it belonged to the migrated group: the text holds for any of them (S9-LNK-6).
+const unreadableChannel = "telegram: the channel settings cannot be read, connect this chat again"
+
 // migrate moves the hub bot channels and links of a group to the supergroup it became (S9-LNK-6).
 func (s *Service) migrate(ctx context.Context, from, to int64) error {
-	return s.db.Write(ctx, func(tx *db.Tx) error {
+	var unreadable []string
+	err := s.db.Write(ctx, func(tx *db.Tx) error {
+		unreadable = unreadable[:0]
 		if err := moveLinks(ctx, tx, from, to); err != nil {
 			return err
 		}
@@ -272,6 +278,10 @@ func (s *Service) migrate(ctx context.Context, from, to int64) error {
 		for _, c := range channels {
 			plain, err := s.keys.Open(channelTable, configColumn, c.ID, c.Config)
 			if err != nil {
+				unreadable = append(unreadable, c.ID)
+				if err := markChannelFailed(ctx, tx, c.ID, unreadableChannel); err != nil {
+					return err
+				}
 				continue
 			}
 			cfg, ok := telegram.ParseHubConfig(plain)
@@ -293,4 +303,11 @@ func (s *Service) migrate(ctx context.Context, from, to int64) error {
 		}
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+	for _, id := range unreadable {
+		s.log.WarnContext(ctx, "a Telegram channel config cannot be read during a group migration; marked for reconnecting", "channel", id)
+	}
+	return nil
 }

@@ -184,11 +184,45 @@ func testDB(t *testing.T) *db.DB {
 	return d
 }
 
+func TestS1_GW_6_LateCleanupOfReplacedSessionKeepsNewerClear(t *testing.T) {
+	d := testDB(t)
+	if err := d.Write(t.Context(), func(tx *db.Tx) error {
+		_, err := tx.ExecContext(tx.Context(), "UPDATE servers SET token_hash=zeroblob(32), token_prefix='wta_12345678' WHERE id='server'")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	g := New(d, clock.Real(), slog.Default())
+	peer := Peer{ServerID: "server", WorkspaceID: "one"}
+	// Session ids are taken at accept, so their order says nothing about the order of attach.
+	older := &session{g: g, peer: peer, id: "01KDVZZZZZZZZZZZZZZZZZZZZZ"}
+	newer := &session{g: g, peer: peer, id: "01KDV000000000000000000000"}
+	for _, s := range []*session{older, newer} {
+		if _, err := s.attach(t.Context(), proto.Hello{AgentVersion: "1.2.3", Capabilities: []string{}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The newer session closes first; the finish of the one it replaced lags behind.
+	g.queueCleanup(newer.peer, newer.id, newer.attached)
+	g.queueCleanup(older.peer, older.id, older.attached)
+	if g.clearPending(t.Context()) {
+		t.Fatal("a clear is left")
+	}
+	var connected int
+	var id sql.NullString
+	if err := d.Reader().QueryRowContext(t.Context(), "SELECT connected, session_id FROM servers WHERE id='server'").Scan(&connected, &id); err != nil {
+		t.Fatal(err)
+	}
+	if connected != 0 || id.Valid {
+		t.Fatalf("a closed server stays connected: connected=%d session=%v", connected, id)
+	}
+}
+
 func TestS1_GW_6_CleanupQueueIsBoundedPerServer(t *testing.T) {
 	g := New(nil, clock.Real(), slog.Default())
 	for i := range 1000 {
-		g.queueCleanup(Peer{ServerID: "a"}, fmt.Sprint(i))
-		g.queueCleanup(Peer{ServerID: "b"}, fmt.Sprint(i))
+		g.queueCleanup(Peer{ServerID: "a"}, fmt.Sprint(i), uint64(i+1))
+		g.queueCleanup(Peer{ServerID: "b"}, fmt.Sprint(i), uint64(i+1))
 	}
 	g.cleanupMu.Lock()
 	defer g.cleanupMu.Unlock()

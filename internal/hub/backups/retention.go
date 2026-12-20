@@ -78,7 +78,7 @@ func (s *Service) UpdateJobTx(ctx context.Context, tx *db.Tx, workspace, id, act
 		return Job{}, ErrInvalidState
 	}
 	if patch.Schedule != nil && (len(*patch.Schedule) < 9 || len(*patch.Schedule) > 100 ||
-		ValidateSchedule(*patch.Schedule, serverZone(identity.zone), tx.Now()) != nil) {
+		ValidateSchedule(*patch.Schedule, tx.Now()) != nil) {
 		return Job{}, ErrBadBackup
 	}
 	if patch.Retention != nil && !patch.Retention.Valid() || patch.TimeoutS != nil && (*patch.TimeoutS < 60 || *patch.TimeoutS > 21600) {
@@ -173,7 +173,7 @@ func (s *Service) updateRetention(ctx context.Context, tx *db.Tx, identity sched
 	newValue := requested.json()
 	effective := tx.Now().Add(7 * 24 * time.Hour).UnixMilli()
 	job.RetentionPending, job.RetentionEffectiveMS = &newValue, &effective
-	event := jobEvent(identity, "backup_retention_lowered", "retention will decrease on "+time.UnixMilli(effective).In(serverZone(identity.zone)).Format("2006-01-02 15:04 MST"))
+	event := jobEvent(identity, "backup_retention_lowered", "retention will decrease on "+time.UnixMilli(effective).UTC().Format("2006-01-02 15:04 MST"))
 	event.Severity = alerting.Info
 	return change, s.policy.alerts.Notify(ctx, tx, event)
 }

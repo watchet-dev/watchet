@@ -2,6 +2,8 @@
 // "Error codes"). Same origin only: the session cookie travels by itself, CSRF is checked by the hub
 // from Sec-Fetch-Site/Origin (S0-HTTP-3), so no token header is needed.
 
+import { parseExact } from './exact.js';
+
 export const API = '/api/watchet';
 
 export type FieldError = { code: string; message: string };
@@ -33,6 +35,8 @@ type Options = {
 	/** Confirm token from `confirm()`, sent as X-Watchet-Confirm (04-security.md, "Confirm tokens"). */
 	confirm?: string;
 	signal?: AbortSignal;
+	/** Keeps the digits of integers past 2^53 in the answer (`parseExact`). */
+	exact?: boolean;
 };
 
 /** Called on any 401 except from the sign-in route; the auth store sets it to send the user to /login. */
@@ -68,7 +72,9 @@ export async function request<T>(method: string, path: string, opts: Options = {
 	}
 
 	if (res.status === 204) return undefined as T;
-	const data: unknown = await res.json().catch(() => null);
+	const data: unknown = await (opts.exact ? res.text().then(parseExact) : res.json()).catch(
+		() => null
+	);
 	if (res.ok) return data as T;
 
 	const b = (data ?? {}) as {

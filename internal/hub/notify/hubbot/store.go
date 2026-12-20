@@ -137,3 +137,8 @@ func setChannelConfig(ctx context.Context, tx *db.Tx, id, sealed string) error {
 		sealed, tx.Now().UnixMilli(), id)
 	return err
 }
+
+func markChannelFailed(ctx context.Context, tx *db.Tx, id, text string) error {
+	_, err := tx.ExecContext(ctx, "UPDATE notification_channels SET last_status = 'failed', last_error = ? WHERE id = ?", text, id)
+	return err
+}

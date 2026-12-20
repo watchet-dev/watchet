@@ -7,7 +7,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ApiError, api } from '#lib/api/http.js';
-	import type { JoinAccept, JoinView } from '#lib/api/types/core.js';
+	import type { JoinAccept, JoinView, Me } from '#lib/api/types/core.js';
 	import { i18n, t } from '#lib/i18n/index.svelte.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
 	import { errorMessage, fieldErrors } from '#lib/utils/errors.js';
@@ -21,6 +21,7 @@
 	import SignupForm from './SignupForm.svelte';
 	import WorkspaceFields from './WorkspaceFields.svelte';
 	import { forgetToken, readToken } from './token.js';
+	import { landingSlug } from './landing.js';
 
 	const token = readToken(location.hash);
 	const signIn = '/login?next=%2Finvite';
@@ -75,9 +76,11 @@
 			});
 	});
 
-	async function done() {
+	async function done(before: Me['memberships']) {
 		forgetToken();
-		const slug = isNew ? wsSlug.trim() : view?.workspace?.slug;
+		const slug = isNew
+			? landingSlug(before, auth.me?.memberships ?? [], wsSlug.trim())
+			: view?.workspace?.slug;
 		await goto(slug ? `/w/${encodeURIComponent(slug)}` : '/', { replace: true });
 	}
 
@@ -93,13 +96,14 @@
 					...(wsSlug.trim() ? { workspace_slug: wsSlug.trim() } : {})
 				}
 			: {};
+		const before = auth.me?.memberships ?? [];
 		try {
 			await auth.join({ token, ...workspace, ...extra });
-			await done();
+			await done(before);
 			return {};
 		} catch (e) {
 			const code = e instanceof ApiError ? e.code : '';
-			if (code === 'already_member') await done();
+			if (code === 'already_member') await done(before);
 			else if (code === 'invite_invalid') invalid = true;
 			else if (code === 'account_exists') exists = true;
 			else {
