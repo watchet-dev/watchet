@@ -384,6 +384,15 @@ func TestS10_PING_3_RateLimits(t *testing.T) {
 	if res.StatusCode != 429 || res.Header.Get("Retry-After") == "" {
 		t.Fatalf("121st ping of one address answered %d", res.StatusCode)
 	}
+	metrics := s.f.Mach.Do(http.MethodGet, "/api/watchet/self/metrics", nil)
+	for _, line := range []string{
+		`watchet_ratelimit_rejected_total{limiter="heartbeats.ping_ip"} 1`,
+		`watchet_ratelimit_rejected_total{limiter="heartbeats.ping_token"} 2`,
+	} {
+		if !strings.Contains(string(metrics.Body()), line) {
+			t.Errorf("metrics lack %s", line)
+		}
+	}
 }
 
 func TestS10_PING_5_RedeliveryChangesNothing(t *testing.T) {

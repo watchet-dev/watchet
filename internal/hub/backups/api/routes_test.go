@@ -138,7 +138,7 @@ func TestS5_VAL_3_JobLabel(t *testing.T) {
 	}
 }
 
-func TestS5_API_3_S5_API_4_S5_DB_5_RequestValidationAndRateLimits(t *testing.T) {
+func TestS5_API_3_S5_API_4_S5_DB_5_S5_OBS_1_RequestValidationAndRateLimits(t *testing.T) {
 	f := newBackupFixture(t)
 	for _, path := range []string{"/jobs/job/run", "/repos/repo/maintain"} {
 		for _, body := range []string{`{"other":1}`, `{"request_id":""}`, `{"request_id":null}`, `{"request_id":1}`, `{"request_id":"invalid-id!"}`, `{"request_id":"` + strings.Repeat("x", 65) + `"}`} {
@@ -165,6 +165,12 @@ func TestS5_API_3_S5_API_4_S5_DB_5_RequestValidationAndRateLimits(t *testing.T) 
 	f.h.Clock().Advance(time.Minute)
 	assertStatus(t, f.seed.Dev.Do("POST", token, nil, confirmed), 201, "")
 	assertStatus(t, f.seed.Dev.Do("POST", f.base+"/jobs/job/run", nil), 503, "agent_offline")
+	metrics := assertStatus(t, f.seed.Mach.Do("GET", "/api/watchet/self/metrics", nil), 200, "")
+	for _, limiter := range []string{"backups.run_now", "backups.maintain", "backups.read_token"} {
+		if line := `watchet_ratelimit_rejected_total{limiter="` + limiter + `"} 1`; !strings.Contains(string(metrics.Body()), line) {
+			t.Errorf("metrics lack %s", line)
+		}
+	}
 }
 
 func TestS5_API_3_S5_API_4_S5_API_10_StableCommandIDsAndAudit(t *testing.T) {
