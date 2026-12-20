@@ -136,7 +136,9 @@ limits in the new-workspace invite.
   `invites.manage` and every key the invite grants; otherwise 410.
 - **S6-INV-3** A `new_workspace` invite (`POST /workspace-invites`, hub admin, confirm) is accepted signed out or
   signed in with `workspace_name` and `workspace_slug`; one transaction creates the account if needed, the
-  workspace through the same path as the admin's create (hooks included) and the owner membership.
+  workspace through the same path as the admin's create (hooks included) and the owner membership. The SPA then
+  opens the created workspace: the membership the accept added, since the hub picks the slug when the form left
+  it empty.
 - **S6-INV-4** A taken slug on accept is 409 `slug_taken` with the field error `workspace_slug: taken`;
   nothing is created and the invite stays open.
 - **S6-INV-5** Repeating an accept that already succeeded, by the same signed-in user, returns 200 with the same
