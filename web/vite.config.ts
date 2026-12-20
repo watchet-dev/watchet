@@ -32,8 +32,15 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			// The hub embeds web/build (web/embed.go) and serves index.html for unknown paths (S0-WEB-2).
-			adapter: adapter({ pages: 'build', assets: 'build', fallback: 'index.html', strict: true })
+			// The hub embeds web/build (web/embed.go) and serves index.html for unknown paths (S0-WEB-2), and
+			// the .br and .gz copies that precompress writes to browsers that accept them (S0-WEB-4).
+			adapter: adapter({
+				pages: 'build',
+				assets: 'build',
+				fallback: 'index.html',
+				precompress: true,
+				strict: true
+			})
 		})
 	],
 	build: {
