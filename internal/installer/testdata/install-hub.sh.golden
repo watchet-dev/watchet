@@ -107,7 +107,8 @@ is_local() {
 # port_free ADDRESS PORT holds when nothing listens on PORT at ADDRESS or at every address; an empty ADDRESS
 # means any address.
 port_free() {
-    ss -Hltn | awk -v want="$1" -v port="$2" '
+    listening=$(ss -Hltn) || fail 'Could not list the ports in use on this machine.'
+    printf '%s\n' "$listening" | awk -v want="$1" -v port="$2" '
         {
             n = split($4, parts, ":")
             host = substr($4, 1, length($4) - length(parts[n]) - 1)
@@ -201,9 +202,15 @@ choose_dir() {
             say "This user cannot write to $parent. Choose another directory, or run the installer with sudo."
             continue
         fi
-        if [ -d "$dir" ] && [ -n "$(ls -A "$dir")" ]; then
-            say "$dir is not empty. Choose an empty or a new directory."
-            continue
+        if [ -d "$dir" ]; then
+            if ! listing=$(ls -A "$dir" 2>/dev/null); then
+                say "This user cannot read $dir. Choose another directory, or run the installer with sudo."
+                continue
+            fi
+            if [ -n "$listing" ]; then
+                say "$dir is not empty. Choose an empty or a new directory."
+                continue
+            fi
         fi
         if disk_ok "$parent"; then
             existing=0
@@ -516,7 +523,8 @@ write_files() {
         if [ "$uid" -eq 65532 ]; then
             chown "$uid:$gid" "$dir/data"
         else
-            chown -R "$uid:$gid" "$dir"
+            # chown -R changes a symbolic link given as the directory, not what it points to.
+            chown -R "$uid:$gid" "$(cd "$dir" && pwd -P)"
         fi
     fi
     mv "$dir/compose.yaml.tmp" "$dir/compose.yaml"

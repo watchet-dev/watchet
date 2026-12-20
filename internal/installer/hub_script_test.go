@@ -68,7 +68,7 @@ func newHubFixture(t *testing.T) *hubFixture {
 		"uname": `case "$1" in -s) echo Linux ;; -m) cat ` + fx + `/arch 2>/dev/null || echo x86_64 ;; esac`,
 		"id":    `case "$1" in -u) cat ` + fx + `/uid 2>/dev/null || echo 1000 ;; -g) cat ` + fx + `/uid 2>/dev/null || echo 1000 ;; -un) echo tester ;; esac`,
 		"ip":    `case "$*" in "-o addr show") cat ` + fx + `/addr ;; "-4 route show table all") [ ! -e ` + fx + `/routes-fail ] && cat ` + fx + `/routes ;; *) exit 1 ;; esac`,
-		"ss":    `cat ` + fx + `/listen`,
+		"ss":    `[ ! -e ` + fx + `/ss-fails ] && cat ` + fx + `/listen`,
 		"getent": `if [ "$1" = passwd ]; then
     awk -F: -v name="$2" '$1 == name { print; found = 1 } END { exit found ? 0 : 2 }' ` + fx + `/passwd
     exit
@@ -307,7 +307,16 @@ func TestS13_DIR_1_DirectoryIsAskedAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(locked, 0o700) })
-	answers := []string{"~/full", "~/afile", "~/missing/../full", "locked/sub", "~/hub/"}
+	hidden := filepath.Join(f.home, "hidden")
+	if err := os.Mkdir(hidden, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	putInstallFixture(t, filepath.Join(hidden, "compose.yaml"), "mine", 0o600)
+	if err := os.Chmod(hidden, 0o300); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(hidden, 0o700) })
+	answers := []string{"~/full", "~/afile", "~/missing/../full", "locked/sub", "~/hidden", "~/hub/"}
 	if os.Getuid() == 0 {
 		answers = []string{"~/full", "~/afile", "~/missing/../full", "~/hub/"}
 	}
@@ -318,7 +327,13 @@ func TestS13_DIR_1_DirectoryIsAskedAgain(t *testing.T) {
 		t.Fatal("a refused path was created")
 	}
 	if os.Getuid() != 0 {
-		wantText(t, out, "This user cannot write to "+locked+".")
+		wantText(t, out, "This user cannot write to "+locked+".", "This user cannot read "+hidden+".")
+		if err := os.Chmod(hidden, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if f.read(filepath.Join(hidden, "compose.yaml")) != "mine" {
+			t.Fatal("an unreadable directory was written to")
+		}
 	}
 	if !strings.HasPrefix(f.read(filepath.Join(f.home, "hub", "compose.yaml")), "# Written by the Watchet hub installer 1.2.3.") {
 		t.Fatal("compose.yaml is not in the chosen directory")
@@ -483,6 +498,7 @@ func TestS13_ADR_2_DomainIsCheckedAndProxied(t *testing.T) {
 		}},
 		{"networks unreadable", "Could not read the Docker networks.", func(f *hubFixture) { f.set("inspect-fails", "") }},
 		{"routes unreadable", "Could not read the routes of this machine.", func(f *hubFixture) { f.set("routes-fail", "") }},
+		{"ports unreadable", "Could not list the ports in use on this machine.", func(f *hubFixture) { f.set("ss-fails", "") }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newHubFixture(t)
@@ -583,15 +599,39 @@ services:
 			}
 			f.mustRun(privateAnswers()...)
 			wantText(t, f.read(filepath.Join(f.dir(), "compose.yaml")), tc.user)
-			want := tc.chown + f.dir()
-			if tc.name == "root" {
-				want += "/data"
+			want := tc.chown + f.dir() + "/data"
+			if tc.name == "sudo" {
+				dir, err := filepath.EvalSymlinks(f.dir())
+				if err != nil {
+					t.Fatal(err)
+				}
+				want = tc.chown + dir
 			}
 			if got := f.read(filepath.Join(f.fx, "chown.log")); got != want+"\n" {
 				t.Fatalf("chown: %q, want %q", got, want)
 			}
 		})
 	}
+	t.Run("sudo into a link", func(t *testing.T) {
+		f := newHubFixture(t)
+		f.set("uid", "0\n")
+		f.env = append(f.env, "SUDO_UID=1001", "SUDO_GID=1002")
+		target := filepath.Join(f.home, "real")
+		if err := os.Mkdir(target, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, f.dir()); err != nil {
+			t.Fatal(err)
+		}
+		f.mustRun(privateAnswers()...)
+		want, err := filepath.EvalSymlinks(target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := f.read(filepath.Join(f.fx, "chown.log")); got != "-R 1001:1002 "+want+"\n" {
+			t.Fatalf("chown: %q, want the directory the link points to, %q", got, want)
+		}
+	})
 	t.Run("ownership fails", func(t *testing.T) {
 		f := newHubFixture(t)
 		f.set("uid", "0\n")

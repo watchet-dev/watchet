@@ -43,7 +43,7 @@ Caddy's ports 80 and 443 are published.
   it through sudo; `~/` is expanded and a relative path is
   taken from the current directory. A path with a `.` or `..` part or an empty one (`//`) is refused, since the
   checks below would read another directory than the one written. A directory that is not empty and holds no installer `compose.yaml`
-  (S13-INS-2), or one the caller cannot create or write, is refused with the reason and asked again. A directory
+  (S13-INS-2), or one the caller cannot create, read or write, is refused with the reason and asked again. A directory
   with the installer's `compose.yaml` goes to S13-RE-1 without further questions.
 - **S13-DIR-2** A directory on an SD card (`/dev/mmcblk*`) or on NFS or SMB is warned about (SQLite needs a
   reliable local disk) with "Install there anyway? [y/N]"; no asks for the directory again.
@@ -57,7 +57,7 @@ Caddy's ports 80 and 443 are published.
   not an IP address (a name whose last label is all digits counts as one, such as `127.1`). It must resolve (`getent ahosts`), else it is asked again. When none of its addresses is an
   address of this machine or a loopback address (a name `/etc/hosts` gives this machine), the script says where it points and asks "Continue anyway? [y/N]" (a machine behind
   NAT with ports forwarded); no asks for the domain again. Ports 80 or 443 in use (`ss`) stop the script with
-  exit 1. The address is `https://<domain>`.
+  exit 1, as does a port list `ss` cannot give (here and in S13-ADR-3). The address is `https://<domain>`.
 - **S13-ADR-3** In a private network the script lists this machine's private and Tailscale IPv4 addresses
   (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`; Docker's own interfaces `docker*`, `veth*` and `br-` with 12 hex digits left out, other
   bridges such as `br-lan` kept) and offers
@@ -77,7 +77,8 @@ Caddy's ports 80 and 443 are published.
 - **S13-INS-2** The script writes `compose.yaml`, whose first line names the installer and its version, with the
   release image, the settings of `docs/install.md` (read-only root, no capabilities, 200 MB memory, restart unless
   stopped), the project name `watchet-hub`, and `user` set to the caller's ids: `SUDO_UID`/`SUDO_GID` when root
-  runs it through sudo, and the whole directory then belongs to them; the image's `65532:65532` for root
+  runs it through sudo, and the whole directory then belongs to them (the one a symbolic link points to, when
+  the path is a link); the image's `65532:65532` for root
   otherwise, and `data/` then belongs to them. It creates `data/` with mode 700: the hub refuses a data directory
   its group or others may write. A domain adds the `caddy` service, a `Caddyfile`, and a network on the first
   `/24` of `172.30.89.0`, `172.30.90.0` … `172.30.99.0`, `10.231.89.0` … `10.231.99.0` that overlaps no Docker
