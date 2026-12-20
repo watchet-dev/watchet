@@ -5,6 +5,9 @@ Work the existing features still need: bugs, gaps, tests, performance and cleanu
 
 ## Bugs
 
+- [ ] **A failed /me refresh signs the user out**: `auth.load` (`web/src/lib/stores/auth.svelte.ts`) clears `me` on
+      any error, so a network error or a 500 in the /me reload after a create, a rename, an ownership transfer or
+      "Add me as a member" sends a signed-in user to /login. Clear it only on a 401 and keep it on other errors.
 - [ ] **Two config pushes for one server can arrive in reverse order**: each push builds its snapshot before it
       waits to send, so two edits close together (or during a welcome) can send the older snapshot last, and the
       agent keeps it until the next edit or reconnect. Serialize the snapshot and the send per session (S1-GW-11).
