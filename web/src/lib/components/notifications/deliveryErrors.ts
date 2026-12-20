@@ -20,6 +20,7 @@ const TELEGRAM: [RegExp, string][] = [
 	[/^telegram: 5\d\d\b/, 'unreachable'],
 	[/^telegram: the hub bot is not set up$/, 'hub_bot_off'],
 	[/^telegram: the hub bot changed/, 'hub_bot_changed'],
+	[/^telegram: the channel settings cannot be read/, 'unreadable'],
 	// A transport failure, always wrapped by the HTTP client: "telegram: Post: dial tcp …", a timeout.
 	[/^telegram: Post\b/, 'unreachable']
 ];

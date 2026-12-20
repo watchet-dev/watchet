@@ -72,7 +72,10 @@ need a rebuild of `notification_channels`, whose `DROP` cascades into `alert_rul
   Otherwise no channel is created, the link fails with `forbidden` or `channel_limit`, and the bot replies with
   the reason.
 - **S9-LNK-6** A group upgraded to a supergroup (`migrate_to_chat_id`) moves every hub bot channel and every used
-  link of the old chat to the new chat ID, so Start pressed again in the supergroup repeats the reply.
+  link of the old chat to the new chat ID, so Start pressed again in the supergroup repeats the reply. A Telegram
+  channel whose config cannot be opened is not moved (its chat is sealed in that config, so the hub cannot tell
+  which chat it was): the migration marks it `failed` with "telegram: the channel settings cannot be read, connect
+  this chat again" and logs a warning with its ID.
 
 ## Channels
 
@@ -129,8 +132,8 @@ need a rebuild of `notification_channels`, whose `DROP` cascades into `alert_rul
 - **S9-UI-3** Admin → Settings has a Telegram bot section with the state, the bot, the masked token, Save and
   Remove; Admin → System shows the bot's state, with a conflict or a refused token as a problem. `[manual]`
 - **S9-UI-4** Known delivery errors (a 403, a refused token, chat not found, rate limits, Telegram unreachable, the
-  hub bot not set up or changed, the skip codes) show translated in the channel list, the test result and the
-  history. `[manual]`
+  hub bot not set up or changed, a channel whose settings cannot be read, the skip codes) show translated in the
+  channel list, the test result and the history. `[manual]`
 
 ## Acceptance
 

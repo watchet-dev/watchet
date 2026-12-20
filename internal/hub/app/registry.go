@@ -198,10 +198,11 @@ func (m *deliveryModule) Start(ctx context.Context) error {
 	if err := m.a.Egress.RefreshAddresses(ctx); err != nil {
 		m.a.Log.WarnContext(ctx, "could not resolve the hub's own addresses", "error", err)
 	}
-	if err := m.a.Notify.Start(ctx); err != nil {
+	// The bot reads its stored token first: a hub bot delivery due at start must not find it unset (S9-BOT-4).
+	if err := m.bot.Start(ctx); err != nil {
 		return err
 	}
-	return m.bot.Start(ctx)
+	return m.a.Notify.Start(ctx)
 }
 
 func (m *deliveryModule) Stop(ctx context.Context) error {

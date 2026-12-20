@@ -225,8 +225,14 @@ func (s *Service) poll(ctx, session context.Context, token string, p *poller) {
 	}
 	s.answered(token, StateOK, "")
 	for _, u := range updates {
-		if err := s.handle(ctx, token, u); err != nil {
-			s.handleFailed(ctx, session, u, err, p)
+		// A changed or removed bot ends the session: the rest of the batch belongs to the old bot (S9-BOT-1).
+		if session.Err() != nil {
+			return
+		}
+		if err := s.handle(session, token, u); err != nil {
+			if session.Err() == nil {
+				s.handleFailed(ctx, session, u, err, p)
+			}
 			return
 		}
 		p.failures = 0
