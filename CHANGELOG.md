@@ -4,9 +4,9 @@
 
 - Install the hub with one command: `curl -fsSL https://github.com/watchet-dev/watchet/releases/latest/download/install-hub.sh | sh`
   asks for the directory, a domain (HTTPS through Caddy) or an address in a private network (plain http, the port
-  published on that address only) and the first admin, checks the machine, starts the hub of its release and
-  prints the password. Each release publishes the script next to the agents. See the
-  [install guide](docs/install.md).
+  published on that address only; with Tailscale's MagicDNS also the machine's `*.ts.net` name) and the first
+  admin, checks the machine, starts the hub of its release and prints the password. Each release publishes the
+  script next to the agents. See the [install guide](docs/install.md).
 - The install guide creates `data/` with mode 700, since with a umask of 002 the hub refused a data directory its
   group could write, and publishes the port of a hub without a domain on its private address only, since Docker's
   published ports bypass host firewalls such as ufw.
@@ -37,6 +37,12 @@
 - A command that cannot be redelivered to an agent no longer holds back the commands after it, a settings change
   made while an agent connects reaches it, and a server no longer stays marked connected when the close of an older
   connection is recorded late.
+- A workspace a hub admin creates opens with the admin as its owner instead of "No access", and a workspace created
+  or renamed in Admin shows in the workspace switcher without a reload.
+- The hub serves its web interface compressed with brotli or gzip, so the sign-in page and the first load of the
+  app load faster over a slow connection.
+- The agent install command colors its warnings, errors and success line on a terminal and sets the success line
+  apart from systemd's output.
 - A domain whose WHOIS answer has an expiry date the hub cannot read counts as a failed lookup instead of a domain
   without expiry, and lookups through IANA wait 15 s between queries like the others.
 - The agent sends a finished command's result again when writing it to disk failed, drops the metric samples it
