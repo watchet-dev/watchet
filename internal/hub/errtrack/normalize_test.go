@@ -47,6 +47,29 @@ func TestS4_NRM_1_S4_NRM_2_S4_NRM_5_S4_NRM_6_Normalize(t *testing.T) {
 	}
 }
 
+func TestS4_NRM_2_WronglyTypedHandledIsAbsent(t *testing.T) {
+	t.Parallel()
+	yes, no := true, false
+	for _, tc := range []struct {
+		raw  string
+		want *bool
+	}{
+		{`true`, &yes},
+		{`false`, &no},
+		{`"true"`, nil},
+		{`1`, nil},
+		{`0`, nil},
+		{`null`, nil},
+		{`{}`, nil},
+	} {
+		e := normalize([]byte(`{"exception":{"values":[{"type":"E","mechanism":{"type":"generic","handled":`+tc.raw+`}}]}}`), "", fixtureReceived, false)
+		got := e.Exceptions[0].Mechanism.Handled
+		if (got == nil) != (tc.want == nil) || got != nil && *got != *tc.want {
+			t.Errorf("handled %s -> %v, want %v", tc.raw, got, tc.want)
+		}
+	}
+}
+
 func TestS4_NRM_3_S4_NRM_4_IdentityAndTime(t *testing.T) {
 	t.Parallel()
 	now := fixtureReceived

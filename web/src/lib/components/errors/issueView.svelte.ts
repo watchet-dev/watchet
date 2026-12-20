@@ -61,7 +61,7 @@ export class IssueView {
 	async loadDetail(eventId: string) {
 		this.detailError = null;
 		try {
-			this.detail = await api.get<EventDetail>(`${this.path}/events/${eventId}`);
+			this.detail = await api.get<EventDetail>(`${this.path}/events/${eventId}`, { exact: true });
 		} catch (e) {
 			this.detailError = toApi(e);
 		}

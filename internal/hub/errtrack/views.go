@@ -1,6 +1,7 @@
 package errtrack
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -190,7 +191,10 @@ func (s *Service) GetEvent(ctx context.Context, workspace, issueID, eventID stri
 	if err != nil {
 		return detail, err
 	}
-	err = json.Unmarshal(data, &detail.Event)
+	// Numbers stay json.Number, as stored at ingest: a float64 would round integers past 2^53 (S4-NRM-1).
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	err = dec.Decode(&detail.Event)
 	detail.IssueID = issueID
 	return detail, err
 }

@@ -342,3 +342,29 @@ func putBody(r *http.Request, body string) {
 	r.Body = io.NopCloser(strings.NewReader(body))
 	r.ContentLength = int64(len(body))
 }
+
+func TestS4_NRM_1_S4_API_10_EventDetailKeepsLargeIntegers(t *testing.T) {
+	h := apptest.New(t, apptest.WithAdmin())
+	s := h.Seed()
+	base := "/api/watchet/w/" + s.W.Slug + "/errors"
+	var project struct {
+		ID        string
+		IntID     int64  `json:"int_id"`
+		PublicKey string `json:"public_key"`
+	}
+	expect(t, s.Dev.Do("POST", base+"/projects", map[string]string{"name": "App"}), 201, "").Decode(&project)
+	expect(t, s.Dev.Do("PATCH", base+"/projects/"+project.ID, map[string]any{"keep_extra": true}), 200, "")
+	big := json.Number("9007199254740993")
+	event := "0123456789abcdef0123456789abcdef"
+	store := fmt.Sprintf("/api/%d/store/?sentry_key=%s", project.IntID, project.PublicKey)
+	expect(t, h.Anon().Do("POST", store, map[string]any{
+		"event_id": event, "message": "big numbers", "extra": map[string]any{"order": big},
+		"breadcrumbs": []map[string]any{{"message": "", "data": map[string]any{"order": big}}},
+	}), 200, "")
+	var list struct{ Items []struct{ ID string } }
+	expect(t, s.Obs.Do("GET", base+"/issues?project="+project.ID, nil), 200, "").Decode(&list)
+	detail := expect(t, s.Obs.Do("GET", base+"/issues/"+list.Items[0].ID+"/events/"+event, nil), 200, "")
+	if n := strings.Count(string(detail.Body()), `"order":9007199254740993`); n != 2 {
+		t.Fatalf("exact digits in %d of 2 places: %s", n, detail.Body())
+	}
+}
