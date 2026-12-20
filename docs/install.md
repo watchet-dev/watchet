@@ -14,9 +14,41 @@ purpose.
 - The data directory on a local SSD or VPS disk. SQLite needs reliable file locks and durable writes: an SD card
   wears out under constant writes, and NFS and SMB do not work with SQLite's write-ahead log.
 
+## Install with one command
+
+Run it in a terminal on the host, as a user who may use Docker, or with `sudo`:
+
+```sh
+curl -fsSL https://github.com/watchet-dev/watchet/releases/latest/download/install-hub.sh | sh
+```
+
+The script checks the machine, then asks:
+
+1. **The directory**, `~/watchet` unless you enter another. It holds `compose.yaml`, `data/` and, with a domain,
+   `Caddyfile`.
+2. **How the hub is opened:**
+   - **By a domain name, over HTTPS.** The domain must point to the host and ports 80 and 443 must be free;
+     Caddy gets the certificate. A host behind NAT needs both ports forwarded to it.
+   - **By an address in a private network**: a home network, Tailscale, WireGuard and the like, over plain
+     `http`. The script lists the host's private addresses and publishes the hub's port on the chosen one only,
+     so other networks cannot reach it: Docker's published ports bypass host firewalls such as ufw. Reserve a
+     home network address for the host in your router (a DHCP reservation): the hub stops answering when the
+     address changes. A `*.ts.net` name works; a name such as `pi.local` does not yet.
+3. **The first admin**: email and name.
+
+After a summary and your confirmation it writes the files, pulls the hub image of its release, starts the hub,
+creates the admin and prints the password. Sign in, change the password under **Account**, and keep a copy of
+`data/encryption.key` off the host ([Data and the encryption key](#data-and-the-encryption-key)). Everything
+below applies to the result: run the commands in its directory.
+
+Run again on the same directory, the script reports the hub and changes nothing; after a failed start it
+finishes the install without asking the first questions again. It does not install Docker, change the firewall or
+Docker's settings, or upgrade the hub ([Upgrade](#upgrade)).
+
 ## Start the hub
 
-The hub serves plain HTTP; Caddy in front of it gets the TLS certificate and passes the client address on.
+To set the hub up by hand, or to see what the script writes: the hub serves plain HTTP; Caddy in front of it gets
+the TLS certificate and passes the client address on.
 
 1. In an empty directory create `compose.yaml`. Replace `<version>`, the domain, and `1000:1000` with your user
    and group ids (`id -u`, `id -g`), so the files in `data/` belong to you:
@@ -74,7 +106,7 @@ The hub serves plain HTTP; Caddy in front of it gets the TLS certificate and pas
 3. Start it and create the first admin:
 
    ```sh
-   mkdir data
+   mkdir -m 700 data
    docker compose up -d
    docker compose exec watchet /watchet user create-admin you@example.com --name 'Your Name'
    ```
@@ -90,8 +122,10 @@ Caddyfile that passes only the agent, backup, error-ingest and [heartbeat ping](
 ### Inside a private network
 
 Without a domain, leave out the `caddy` service, its volumes and `WATCHET_TRUSTED_PROXIES`, publish the hub's
-port (`ports: ["8090:8090"]`) and set `WATCHET_PUBLIC_URL` to `http://<address>:8090`. Plain `http` is accepted
-for localhost, private and Tailscale addresses and `*.ts.net` names, never for a public address.
+port on the host's private address only (`ports: ["<address>:8090:8090"]`) and set `WATCHET_PUBLIC_URL` to
+`http://<address>:8090`. Plain `http` is accepted for localhost, private and Tailscale addresses and `*.ts.net`
+names, never for a public address. `ports: ["8090:8090"]` would publish it on every address of the host, a public
+one included, and Docker's published ports bypass host firewalls such as ufw.
 
 ## After the first sign-in
 
@@ -189,6 +223,9 @@ applications.
 - **The hub sees every visitor as Caddy's address**: `WATCHET_TRUSTED_PROXIES` must match the proxy's address.
 - **"Disk space is low"** under **Admin → System**: free space on the data disk. Below the
   `WATCHET_MIN_FREE_MB` floor the hub refuses error events and self-backups.
+- **A hub without a domain is down after a reboot**: its port is published on one address, and Docker could not
+  publish it while that address was missing, for example a VPN that came up after Docker or a changed home
+  network address. Once the address is there, run `docker compose up -d` in the hub's directory.
 - **A server stays offline**: see [Agent](agent.md#when-the-server-stays-offline).
 - **Lost the admin password**: `docker compose exec watchet /watchet user reset-password EMAIL` prints a new one.
 

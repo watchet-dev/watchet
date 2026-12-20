@@ -53,6 +53,12 @@ Work the existing features still need: bugs, gaps, tests, performance and cleanu
       GitHub release, so whoever takes over the release account can ship code that agents run as root. Sign
       `SHA256SUMS` with an Ed25519 key kept offline (not in CI secrets) and verify it against a public key built
       into the agent (`internal/agent/release`, `crypto/ed25519`).
+- [ ] **Local names over plain http**: the hub, the agent and the install scripts accept `http` only for IP
+      addresses, `localhost` and `*.ts.net` (`proto.PlainAllowed`), so a home hub is opened by its IP, which can
+      change. Accept names that exist only inside a network (`*.local`, `*.home.arpa`, `*.internal`); older agents
+      refuse such a hub URL until they are updated.
+- [ ] **Hub installer misses an SD card shown as `/dev/root`**: S13-DIR-2 matches `/dev/mmcblk*` in `df`, but
+      Raspberry Pi OS without an initramfs (Bullseye and older) shows the SD root as `/dev/root`; resolve it first.
 - [ ] **Incident reasons are in English in the SPA**: notifications word them per recipient
       (`internal/hub/alerttext`), but the incident lists of sites and heartbeats show the raw hub text, such as
       "missed: no ping by 2026-12-16 11:00 UTC", with the time in UTC.

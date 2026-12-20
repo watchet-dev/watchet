@@ -1,0 +1,16 @@
+# One-command hub install
+
+## Decisions
+
+| IDs | Decision |
+| --- | --- |
+| S13-ADR-1 | Two cases: a domain through Caddy and a private address over `http` (owner, 2026-12-20). Rejected: HTTPS on a bare IP with Let's Encrypt's 6-day IP certificates (private addresses already work over `http`, and a 6-day certificate leaves little room when renewal fails) and `tailscale serve` (more setup for the same reach). |
+| S13-ADR-3 | The hub's port is published on the chosen private address only, because Docker's published ports bypass host firewalls such as ufw (owner, 2026-12-20). The cost: the hub does not start while that address is missing (a changed DHCP lease, a VPN up after Docker); S13-A3 checks it on the Pi. |
+| S13-DIR-3 | One installer hub per machine: the Compose project name is fixed so that a rerun finds the hub, and a second directory would take over its containers. |
+
+## Manual checks
+
+| ID | Steps | Result | Date | Commit |
+| --- | --- | --- | --- | --- |
+| S13-A2 | On a VPS with a domain pointing to it, Docker and the Compose plugin: run `curl -fsSL https://github.com/watchet-dev/watchet/releases/latest/download/install-hub.sh \| sh`, choose the domain, enter an admin. The script reaches `https://<domain>/api/watchet/health`; sign in with the printed password from another machine; the certificate is a real one. Run the script again on the same directory: it reports the hub and changes nothing. | | | |
+| S13-A3 | On a Raspberry Pi with 64-bit Raspberry Pi OS and Tailscale: install on the home network address, open the hub from another device, reboot the Pi and open it again without a command. Then `docker compose down` in its directory, remove the directory, install on the Tailscale address and repeat: the hub bound to the Tailscale address answers after the reboot too. | | | |

@@ -1,6 +1,7 @@
 // Command release writes the files of a GitHub release and prints its notes (docs/spec/impl/stage-8).
 //
-//	go run ./tools/release assets <version> <dir>  renders install-agent.sh and SHA256SUMS next to the agents in dir
+//	go run ./tools/release assets <version> <dir>  renders install-agent.sh, install-hub.sh and SHA256SUMS next to the
+//	                                               agents in dir
 //	go run ./tools/release notes <version>         prints the CHANGELOG.md section of the version
 package main
 
@@ -43,7 +44,7 @@ func run(args []string) error {
 	return errors.New("usage: release assets <version> <dir> | release notes <version>")
 }
 
-// assets renders install-agent.sh for the agents in dir and writes SHA256SUMS for all four files.
+// assets renders install-agent.sh for the agents in dir and install-hub.sh, and writes SHA256SUMS for all five files.
 func assets(version, dir string) error {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
@@ -69,6 +70,14 @@ func assets(version, dir string) error {
 		return err
 	}
 	sums["install-agent.sh"] = fmt.Sprintf("%x", sha256.Sum256(script))
+	hub, err := installer.RenderHub(release.Repository, installer.HubImage, version)
+	if err != nil {
+		return err
+	}
+	if err := root.WriteFile("install-hub.sh", hub, 0o600); err != nil {
+		return err
+	}
+	sums["install-hub.sh"] = fmt.Sprintf("%x", sha256.Sum256(hub))
 	var out strings.Builder
 	for _, name := range slices.Sorted(maps.Keys(sums)) {
 		fmt.Fprintf(&out, "%s  %s\n", sums[name], name)

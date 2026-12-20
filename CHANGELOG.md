@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Install the hub with one command: `curl -fsSL https://github.com/watchet-dev/watchet/releases/latest/download/install-hub.sh | sh`
+  asks for the directory, a domain (HTTPS through Caddy) or an address in a private network (plain http, the port
+  published on that address only) and the first admin, checks the machine, starts the hub of its release and
+  prints the password. Each release publishes the script next to the agents. See the
+  [install guide](docs/install.md).
+- The install guide creates `data/` with mode 700, since with a umask of 002 the hub refused a data directory its
+  group could write, and publishes the port of a hub without a domain on its private address only, since Docker's
+  published ports bypass host firewalls such as ufw.
 - `make prod` runs the hub image of the newest release from ghcr.io instead of building `main` on the machine;
   `PROD_VERSION` picks another release.
 - Update `golang.org/x/crypto` to v0.62.0 (and `golang.org/x/sys` to v0.51.0), which closes the advisories GitHub

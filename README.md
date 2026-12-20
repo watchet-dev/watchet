@@ -18,9 +18,16 @@ The hub `watchet` is a Go binary with SQLite and an embedded Svelte UI, shipped 
 
 ## Install
 
-Run the hub with Docker Compose behind Caddy, create the first admin, then add servers from the UI: each gets a
-one-line install command for its agent. The [install guide](docs/install.md) covers it step by step, with
-upgrades, backups and moving the hub.
+On a Linux machine with Docker and the Compose plugin, run in a terminal:
+
+```sh
+curl -fsSL https://github.com/watchet-dev/watchet/releases/latest/download/install-hub.sh | sh
+```
+
+It asks how the hub will be opened (a domain over HTTPS, or an address in a private network), starts it and
+prints the first admin's password. Then add servers from the UI: each gets a one-line install command for its
+agent. The [install guide](docs/install.md) covers the script, the same setup by hand, upgrades, backups and
+moving the hub.
 
 ## Documentation
 
