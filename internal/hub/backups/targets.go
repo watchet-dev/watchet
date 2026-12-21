@@ -353,7 +353,7 @@ func (s *Service) ProposeTargetTx(ctx context.Context, tx *db.Tx, workspace stri
 	}
 	if err := s.policy.alerts.Notify(ctx, tx, alerting.Event{
 		SourceType: "hub", SourceID: "hub", SourceName: "Backup storage", Kind: "backup_target_review",
-		Severity: alerting.Info, URL: "/admin/system", At: tx.Now(),
+		Severity: alerting.Info, URL: "/admin/backups", At: tx.Now(),
 		Reason: fmt.Sprintf("Workspace %s proposed to keep new dumps in %s", ws.name, targetName(target)),
 	}); err != nil {
 		return Target{}, err

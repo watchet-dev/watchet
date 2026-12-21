@@ -14,5 +14,5 @@
 
 | ID | Steps | Result | Date | Commit |
 | --- | --- | --- | --- | --- |
-| S14-A4 | With a bucket at a real provider (one of AWS, Backblaze B2, Wasabi, Hetzner, or Cloudflare R2 as a workspace bucket): propose it on the Backups page, approve it in Admin → System, wait for the change to apply, run a backup, restore the dump with the restore commands, and read the repository with `restic -r s3:…` and the bucket's own keys. | Pending owner check | | |
-| S14-UI-1 | In English and Russian: the Storage card (propose a bucket, a failed probe, cancel, use hub storage), repository markers and a frozen repository's restore, Admin → System (hub bucket, move progress, approve and cancel), the job form's shrink alert switch. | Pending owner check | | |
+| S14-A4 | With a bucket at a real provider (one of AWS, Backblaze B2, Wasabi, Hetzner, or Cloudflare R2 as a workspace bucket): propose it on the Backups page, approve it in Admin → Backup storage, wait for the change to apply, run a backup, restore the dump with the restore commands, and read the repository with `restic -r s3:…` and the bucket's own keys. | Pending owner check | | |
+| S14-UI-1 | In English and Russian: the Storage card (propose a bucket, a failed probe, cancel, use hub storage), repository markers and a frozen repository's restore, Admin → Backup storage (the changes table, hub bucket, move progress, approve and cancel, the count in the admin menu), the job form's shrink alert switch. | Pending owner check | | |

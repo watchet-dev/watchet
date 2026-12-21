@@ -6,13 +6,11 @@
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { SystemInfo } from '#lib/api/types/admin.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import BackupStorageCard from '#lib/components/admin/BackupStorageCard.svelte';
 	import HealthCard from '#lib/components/admin/HealthCard.svelte';
 	import HubIncidents from '#lib/components/admin/HubIncidents.svelte';
 	import InfoCard from '#lib/components/admin/InfoCard.svelte';
 	import JobsTable from '#lib/components/admin/JobsTable.svelte';
 	import NetcheckCard from '#lib/components/admin/NetcheckCard.svelte';
-	import PendingTargets from '#lib/components/admin/PendingTargets.svelte';
 	import TelegramBotCard from '#lib/components/admin/TelegramBotCard.svelte';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
@@ -112,8 +110,6 @@
 				]}
 			/>
 			<NetcheckCard />
-			<BackupStorageCard />
-			<PendingTargets />
 			<TelegramBotCard />
 		</div>
 

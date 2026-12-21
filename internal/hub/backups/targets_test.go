@@ -273,6 +273,9 @@ func TestS14_TGT_1_S14_TGT_2_S14_TGT_3_S14_TGT_5_S14_TGT_6_S14_TGT_7_S14_API_1_S
 		}
 	}
 	if n := f.m.spy.count("resolved:backup_repo"); n != 3 {
+	if link := f.m.spy.link("backup_target_review"); link != "/admin/backups" {
+		t.Fatalf("the hub admins' review alert links to %q", link)
+	}
 		t.Fatalf("frozen repositories resolved alerts %d times", n)
 	}
 	if n := f.hub.Read(t, "SELECT count(*) n FROM audit_log WHERE action LIKE 'backup_target.%'")[0]["n"]; n != int64(6) {

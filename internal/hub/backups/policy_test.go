@@ -33,11 +33,13 @@ const maintenanceCommand = "backup.maintain"
 type backupAlertSpy struct {
 	mu    sync.Mutex
 	kinds []string
+	links map[string]string
 	alerting.Opener
 }
 
 func (s *backupAlertSpy) Open(_ context.Context, _ *db.Tx, event alerting.Event) error {
 	s.record(event.Kind)
+	s.recordLink(event)
 	return nil
 }
 
@@ -48,6 +50,7 @@ func (s *backupAlertSpy) Resolve(_ context.Context, _ *db.Tx, event alerting.Eve
 
 func (s *backupAlertSpy) Notify(_ context.Context, _ *db.Tx, event alerting.Event) error {
 	s.record(event.Kind)
+	s.recordLink(event)
 	return nil
 }
 
@@ -60,6 +63,22 @@ func (s *backupAlertSpy) record(kind string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.kinds = append(s.kinds, kind)
+}
+
+func (s *backupAlertSpy) recordLink(event alerting.Event) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.links == nil {
+		s.links = map[string]string{}
+	}
+	s.links[event.Kind] = event.URL
+}
+
+// link is the page the last alert of a kind points to.
+func (s *backupAlertSpy) link(kind string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.links[kind]
 }
 
 func (s *backupAlertSpy) count(kind string) int {

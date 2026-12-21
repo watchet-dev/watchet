@@ -80,6 +80,11 @@ export function pendingPhase(t: Pick<Target, 'state' | 'effective_ms'>, now: num
 	return t.effective_ms != null && t.effective_ms <= now ? 'due' : 'approved';
 }
 
+/** How many pending changes still wait for a hub admin's approval: the count in the admin menu. */
+export function awaitingApproval(list: readonly Pick<Target, 'state'>[] | undefined): number {
+	return list?.filter((t) => t.state !== 'approved').length ?? 0;
+}
+
 /** The catalog suffix of a bucket's versioning state as S3 reports it ("" when never enabled). */
 export function versioningKey(state: string): 'on' | 'suspended' | 'off' {
 	if (state === 'Enabled') return 'on';

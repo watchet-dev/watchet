@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ApiError } from '#lib/api/http.js';
 import type { Repo, Target } from '#lib/api/types/backups.js';
 import {
+	awaitingApproval,
 	emptyBucketForm,
 	missingFields,
 	movePercent,
@@ -141,5 +142,22 @@ describe('versioningKey', () => {
 		expect(versioningKey('Enabled')).toBe('on');
 		expect(versioningKey('Suspended')).toBe('suspended');
 		expect(versioningKey('')).toBe('off');
+describe('awaitingApproval', () => {
+	const target = (state: string, effective: number | null) =>
+		({ state, effective_ms: effective }) as Target;
+
+	it.each([
+		['nothing before the list loads', undefined, 0],
+		['nothing in an empty list', [], 0],
+		[
+			'only the proposals, not the approved changes',
+			[target('proposed', null), target('approved', 9_000), target('proposed', null)],
+			2
+		]
+	] as const)('S14-UI-1 the admin menu counts %s', (_, list, want) => {
+		expect(awaitingApproval(list)).toBe(want);
+	});
+});
+
 	});
 });

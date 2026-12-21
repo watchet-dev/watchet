@@ -171,7 +171,8 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
   and its scans list versions. A failed step → 422 `probe_failed` naming the step and the S3 status and code;
   nothing is stored, and a failure after the put still deletes the probe object as far as the key may. A passed
   probe stores the proposal, notifies the workspace
-  (`backup_target_proposed`) and the hub admins (`backup_target_review`), and is audited.
+  (`backup_target_proposed`) and the hub admins (`backup_target_review`, linking to Admin → Backup storage), and
+  is audited.
 - **S14-TGT-3** Approve (route `S14-API-5`, hub admin, confirm token checked first, with an authenticator code as
   in `S14-TGT-2`): a proposed change is probed again (a failure → 422 `probe_failed`, the proposal stays), becomes
   approved with `effective_ms` = now + 24 h, notifies the workspace (`backup_target_approved`) and is audited.
@@ -246,9 +247,11 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
 - **S14-UI-1** The Backups page has a Storage card: the current target, a pending change with who proposed and
   approved it, when it takes effect and Cancel, and "Use own bucket" / "Use hub storage" forms that ask for the
   password and show a failed probe step. Repository cards show where the repository is and mark frozen ones; the
-  restore dialog asks the snapshot's repository. Admin → System shows the hub bucket (versioning, Object Lock,
-  errors), the move's progress and the pending changes with Approve and Cancel. The job form has the "Alert when
-  a dump shrinks" switch. English and Russian. `[manual]`
+  restore dialog asks the snapshot's repository. Admin → Backup storage, a section of its own, lists the pending
+  changes in a table (state, workspace, new storage, who proposed it and when, when it takes effect) with Approve
+  and Cancel, then the space backups use and the hub bucket (versioning, Object Lock, errors) with the move's
+  progress; the admin menu shows how many changes wait for approval. The job form has the "Alert when a dump
+  shrinks" switch. English and Russian. `[manual]`
 
 ## Verification
 

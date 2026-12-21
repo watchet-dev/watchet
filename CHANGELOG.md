@@ -56,12 +56,13 @@
   - The hub's operator can keep every workspace's repositories in a hub bucket set by the `WATCHET_BACKUP_S3_*`
     variables. The bucket needs versioning, which holds the trash; with Object Lock on it the hub locks every
     file for the trash period and extends the lock of live files weekly. Repositories already on the disk move
-    to the bucket in the background and leave the disk only after a read-back check. Admin → System shows the
-    bucket and the move's progress.
+    to the bucket in the background and leave the disk only after a read-back check. Admin → Backup storage
+    shows the bucket and the move's progress.
   - A workspace can keep new dumps in its own bucket: a member with the manage permission proposes it, the hub
-    tests it, a hub admin approves it, and it applies 24 hours later. The old repositories are frozen and stay
-    restorable; switching back to hub storage reuses them. Every step notifies the workspace. With two-factor
-    sign-in on, proposing and approving also ask for a code.
+    tests it, a hub admin approves it in Admin → Backup storage (the admin menu counts the changes that wait),
+    and it applies 24 hours later. The old repositories are frozen and stay restorable; switching back to hub
+    storage reuses them. Every step notifies the workspace. With two-factor sign-in on, proposing and approving
+    also ask for a code.
 - "Dump shrank" alert when a successful dump is under half the median of the job's last 7 successful dumps; on by
   default and turned off in the job's form.
 - `watchet dumps repo list` shows where each repository is, and the `dumps` commands also take a repository id.

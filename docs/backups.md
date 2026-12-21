@@ -135,7 +135,7 @@ The **Storage** card on the Backups page shows where new dumps go: hub storage, 
 
 **Hub storage** is the hub's disk, or an S3-compatible bucket when the hub's operator sets one
 ([Backup bucket](configuration.md#backup-bucket)). Repositories on the disk then move into the bucket in the
-background; **Admin → System** shows the bucket's state and the move's progress and errors.
+background; **Admin → Backup storage** shows the bucket's state and the move's progress and errors.
 
 **A workspace's own bucket** keeps new dumps outside the hub, for example as an off-site copy. Any S3-compatible
 service works (AWS S3, Backblaze B2, Wasabi, Hetzner, Cloudflare R2, MinIO and others; Google Cloud Storage with
@@ -148,9 +148,8 @@ and read the bucket's versioning state; with versioning on, it must also read an
    sign-in on). The hub first writes, reads, lists and deletes a test object (and reads its versions when the
    bucket has versioning) through the workspace's network rules; a failed step is shown with the provider's error,
    and nothing is saved.
-2. A hub admin approves the change in **Admin → System** (password, and a code with two-factor sign-in on), which
-   tests the bucket again.
-2. A hub admin approves the change in **Admin → System**, which tests the bucket again.
+2. A hub admin approves the change in **Admin → Backup storage** (password, and a code with two-factor sign-in
+   on), which tests the bucket again. The admin menu shows how many changes wait there.
 3. The change applies 24 hours after the approval, once no backup or maintenance of the workspace is running. The
    servers go on with the same repository password and need no change.
 
