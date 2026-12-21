@@ -59,6 +59,29 @@ export function probeFailure(e: unknown): { step: ProbeStep; code: string } | nu
 	return { step: f.code as ProbeStep, code: f.message };
 }
 
+export type ProbeCause =
+	'denied' | 'key' | 'secret' | 'region' | 'bucket' | 'network' | 'unsupported';
+
+// S3 error codes whose cause the dialog can name, with what to fix; `request_failed` is the hub's own code for a
+// storage it could not reach.
+const CAUSES = new Map<string, ProbeCause>([
+	['AccessDenied', 'denied'],
+	['Forbidden', 'denied'],
+	['AllAccessDisabled', 'denied'],
+	['InvalidAccessKeyId', 'key'],
+	['SignatureDoesNotMatch', 'secret'],
+	['AuthorizationHeaderMalformed', 'region'],
+	['PermanentRedirect', 'region'],
+	['NoSuchBucket', 'bucket'],
+	['request_failed', 'network'],
+	['NotImplemented', 'unsupported']
+]);
+
+/** Why a probe failed, from its S3 code; null when the code tells nothing more than itself. */
+export function probeCause(code: string): ProbeCause | null {
+	return CAUSES.get(code) ?? null;
+}
+
 export type RepoPlace = 'hub_disk' | 'hub_bucket' | 'own_bucket';
 
 export function repoPlace(r: Pick<Repo, 'target' | 'storage'>): RepoPlace {
@@ -86,8 +109,9 @@ export function awaitingApproval(list: readonly Pick<Target, 'state'>[] | undefi
 }
 
 /** The catalog suffix of a bucket's versioning state as S3 reports it ("" when never enabled). */
-export function versioningKey(state: string): 'on' | 'suspended' | 'off' {
+export function versioningKey(state: string): 'on' | 'suspended' | 'unknown' | 'off' {
 	if (state === 'Enabled') return 'on';
 	if (state === 'Suspended') return 'suspended';
+	if (state === 'Unknown') return 'unknown';
 	return 'off';
 }

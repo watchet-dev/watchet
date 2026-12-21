@@ -298,6 +298,7 @@ export default {
 	'backups.target.versioning_on': 'On',
 	'backups.target.versioning_suspended': 'Suspended',
 	'backups.target.versioning_off': 'Off',
+	'backups.target.versioning_unknown': 'Unknown',
 	'backups.target.use_bucket': 'Use own bucket',
 	'backups.target.use_hub': 'Use hub storage',
 	'backups.target.bucket_intro':
@@ -321,5 +322,25 @@ export default {
 	'backups.target.step.list': 'listing',
 	'backups.target.step.delete': 'deleting',
 	'backups.target.step.versioning': 'reading versioning',
-	'backups.target.step.versions': 'reading object versions'
+	'backups.target.step.versions': 'reading object versions',
+	'backups.target.action.put': 'write objects',
+	'backups.target.action.read': 'read objects',
+	'backups.target.action.list': 'list objects',
+	'backups.target.action.delete': 'delete objects',
+	'backups.target.action.versioning': "read the bucket's versioning setting",
+	'backups.target.action.versions': 'read object versions',
+	'backups.target.cause.denied':
+		"The key may not {action}. Allow it in the key's permissions at your storage provider ({code}).",
+	'backups.target.cause.key':
+		'The storage does not know this access key ID. Check the access key ({code}).',
+	'backups.target.cause.secret':
+		'The secret key does not match the access key. Check the secret key ({code}).',
+	'backups.target.cause.region':
+		'The bucket is in another region or at another address. Check the region and the endpoint ({code}).',
+	'backups.target.cause.bucket':
+		'There is no bucket with this name at this address. Check the bucket name and the endpoint ({code}).',
+	'backups.target.cause.network':
+		'The hub could not connect to the endpoint. Check the address and that the storage is reachable from the hub.',
+	'backups.target.cause.unsupported':
+		'The storage does not support the "{step}" step of the check ({code}).'
 };

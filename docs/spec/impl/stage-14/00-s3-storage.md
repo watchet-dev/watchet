@@ -167,7 +167,8 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
   bucket is probed first through the workspace's egress: put a probe
   object `<prefix>watchet-probe-<random>`, read it back, find it in a listing, delete it (a delete marker when the
   bucket's default retention keeps the version; the key alone when the store answers 501 to a version id, as one
-  that names versions without keeping them does), and read the bucket's versioning state; with versioning on, also
+  that names versions without keeping them does), and read the bucket's versioning state (a 403 records `Unknown`,
+  used as without versioning, owner 2026-12-21); with versioning on, also
   read the probe's version and find it in a version listing (step `versions`), as a repository's reads pin a version
   and its scans list versions. A failed step → 422 `probe_failed` naming the step and the S3 status and code;
   nothing is stored, and a failure after the put still deletes the probe object as far as the key may. A passed

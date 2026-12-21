@@ -139,15 +139,17 @@ background; **Admin → Backup storage** shows the bucket's state and the move's
 
 **A workspace's own bucket** keeps new dumps outside the hub, for example as an off-site copy. Any S3-compatible
 service works (AWS S3, Backblaze B2, Wasabi, Hetzner, Cloudflare R2, MinIO and others; Google Cloud Storage with
-HMAC keys), with or without versioning. Give it a key that may put, get, list and delete objects under the prefix
-and read the bucket's versioning state; with versioning on, it must also read and list object versions. On AWS:
-`s3:PutObject`, `s3:GetObject`, `s3:ListBucket`, `s3:DeleteObject` and `s3:GetBucketVersioning`, plus
-`s3:GetObjectVersion` and `s3:ListBucketVersions` with versioning on.
+HMAC keys), with or without versioning. Give it a key that may put, get, list and delete objects under the prefix.
+If the key may also read the bucket's versioning state and versioning is on, it must also read and list object
+versions; a key that may not read the state (such as a token limited to one bucket's objects) works as with a
+bucket without versioning, and the storage card shows versioning as unknown. On AWS: `s3:PutObject`,
+`s3:GetObject`, `s3:ListBucket` and `s3:DeleteObject`, plus `s3:GetBucketVersioning`, `s3:GetObjectVersion` and
+`s3:ListBucketVersions` for a bucket with versioning.
 1. A member with "Manage backup jobs and repositories" presses **Use own bucket**, fills in the endpoint, region,
    bucket, prefix and key, and enters their password (and a code from the authenticator app, with two-factor
    sign-in on). The hub first writes, reads, lists and deletes a test object (and reads its versions when the
-   bucket has versioning) through the workspace's network rules; a failed step is shown with the provider's error,
-   and nothing is saved.
+   bucket has versioning) through the workspace's network rules; a failed step is shown with what to fix and the
+   provider's error code, and nothing is saved.
 2. A hub admin approves the change in **Admin → Backup storage** (password, and a code with two-factor sign-in
    on), which tests the bucket again. The admin menu shows how many changes wait there.
 3. The change applies 24 hours after the approval, once no backup or maintenance of the workspace is running. The

@@ -7,6 +7,7 @@ import {
 	missingFields,
 	movePercent,
 	pendingPhase,
+	probeCause,
 	probeFailure,
 	proposalOf,
 	repoPlace,
@@ -101,6 +102,26 @@ describe('probeFailure', () => {
 	});
 });
 
+describe('probeCause', () => {
+	it.each([
+		['AccessDenied', 'denied'],
+		['Forbidden', 'denied'],
+		['AllAccessDisabled', 'denied'],
+		['InvalidAccessKeyId', 'key'],
+		['SignatureDoesNotMatch', 'secret'],
+		['AuthorizationHeaderMalformed', 'region'],
+		['PermanentRedirect', 'region'],
+		['NoSuchBucket', 'bucket'],
+		['request_failed', 'network'],
+		['NotImplemented', 'unsupported'],
+		['SlowDown', null],
+		['constructor', null],
+		['', null]
+	])('S14-UI-1 explains the S3 code %s as %s', (code, cause) => {
+		expect(probeCause(code)).toBe(cause);
+	});
+});
+
 describe('repoPlace', () => {
 	const repo = (target: Repo['target'], storage: Repo['storage']) => ({ target, storage }) as Repo;
 
@@ -164,5 +185,6 @@ describe('versioningKey', () => {
 		expect(versioningKey('Enabled')).toBe('on');
 		expect(versioningKey('Suspended')).toBe('suspended');
 		expect(versioningKey('')).toBe('off');
+		expect(versioningKey('Unknown')).toBe('unknown');
 	});
 });

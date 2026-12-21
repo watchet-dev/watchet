@@ -591,3 +591,27 @@ func TestS14_TGT_2_S14_STO_1_BucketThatNamesVersionsWithoutVersioning(t *testing
 		}
 	}
 }
+
+// A key that may not read the bucket's versioning state, as a token scoped to one bucket's objects, passes the probe:
+// the repository works as without versioning and the state shows as unknown (S14-TGT-2, owner 2026-12-21).
+func TestS14_TGT_2_UnreadableVersioningWorksWithoutVersions(t *testing.T) {
+	f := newTargetFixture(t)
+	f.m.s3.AddBucket("versioned", "Enabled", nil)
+	f.hub.Exec(t, "UPDATE workspaces SET allow_private_targets=1 WHERE id=?", f.seed.W.ID)
+	f.m.s3.SetFail(func(r *http.Request) int {
+		if r.URL.Query().Has("versioning") {
+			return http.StatusForbidden
+		}
+		return 0
+	})
+	body := f.ownBucket(s3test.SecretKey)
+	body["bucket"] = "versioned"
+	var proposed targetView
+	f.propose(t, body, 201, "").Decode(&proposed)
+	if proposed.Versioning != "Unknown" {
+		t.Fatalf("proposed = %+v", proposed)
+	}
+	if versions := f.m.s3.Versions("versioned", ""); len(versions) != 0 {
+		t.Fatalf("the probe left %+v", versions)
+	}
+}

@@ -72,3 +72,8 @@ project is worked on.
   while a workspace requires it, and the workspace sidebar stays on the "Turn on two-factor sign-in" screen as on
   the "No access" card (owner). `crypto/sha1` in `internal/hub/auth/totp.go` keeps its `//nolint:gosec`: RFC 6238
   and the authenticator apps use HMAC-SHA1; the owner allowed this one suppression.
+- 2026-12-21 Workspace buckets (stage 14): a key that may not read the bucket's versioning state (403) passes the
+  probe and the bucket works as without versioning, shown as `Unknown` (owner): a Cloudflare R2 token scoped to one
+  bucket cannot read bucket settings, and the alternative was an account-wide token. R2 also names a version id
+  for every object while keeping none and answers 501 to `versionId`, so version ids go only to buckets with
+  versioning `Enabled`; the first live R2 probe failed on exactly that.

@@ -310,6 +310,7 @@ export default {
 	'backups.target.versioning_on': 'Включено',
 	'backups.target.versioning_suspended': 'Приостановлено',
 	'backups.target.versioning_off': 'Выключено',
+	'backups.target.versioning_unknown': 'Неизвестно',
 	'backups.target.use_bucket': 'Использовать свой бакет',
 	'backups.target.use_hub': 'Использовать хранилище хаба',
 	'backups.target.bucket_intro':
@@ -333,5 +334,24 @@ export default {
 	'backups.target.step.list': 'список объектов',
 	'backups.target.step.delete': 'удаление',
 	'backups.target.step.versioning': 'чтение версионирования',
-	'backups.target.step.versions': 'чтение версий объектов'
+	'backups.target.step.versions': 'чтение версий объектов',
+	'backups.target.action.put': 'записывать объекты',
+	'backups.target.action.read': 'читать объекты',
+	'backups.target.action.list': 'получать список объектов',
+	'backups.target.action.delete': 'удалять объекты',
+	'backups.target.action.versioning': 'читать настройку версионирования бакета',
+	'backups.target.action.versions': 'читать версии объектов',
+	'backups.target.cause.denied':
+		'У ключа нет права {action}. Разрешите это в правах ключа у провайдера хранилища ({code}).',
+	'backups.target.cause.key':
+		'Хранилище не знает этот ключ доступа. Проверьте access key ID ({code}).',
+	'backups.target.cause.secret':
+		'Секретный ключ не подходит к ключу доступа. Проверьте секретный ключ ({code}).',
+	'backups.target.cause.region':
+		'Бакет находится в другом регионе или по другому адресу. Проверьте регион и адрес ({code}).',
+	'backups.target.cause.bucket':
+		'Бакета с таким именем нет по этому адресу. Проверьте имя бакета и адрес ({code}).',
+	'backups.target.cause.network':
+		'Хаб не смог подключиться к адресу. Проверьте адрес и доступно ли хранилище с сервера хаба.',
+	'backups.target.cause.unsupported': 'Хранилище не поддерживает шаг проверки «{step}» ({code}).'
 };

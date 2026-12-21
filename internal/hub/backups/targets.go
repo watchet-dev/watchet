@@ -299,8 +299,13 @@ func (s *Storage) ProbeTarget(ctx context.Context, workspace string, in TargetIn
 // versions. It returns the failed step and its error.
 func probeVersioning(ctx context.Context, client *s3.Client, key, version string) (string, string, error) {
 	versioning, err := client.Versioning(ctx)
-	if s3.StatusOf(err) == http.StatusNotImplemented {
+	switch s3.StatusOf(err) {
+	case http.StatusNotImplemented:
 		return "", "", nil
+	case http.StatusForbidden:
+		// A key scoped to the bucket's objects may not read its settings: the repository works as without versioning
+		// (owner, 2026-12-21).
+		return "Unknown", "", nil
 	}
 	if err != nil {
 		return "", "versioning", err
