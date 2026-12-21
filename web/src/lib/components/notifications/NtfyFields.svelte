@@ -1,7 +1,8 @@
 <script lang="ts">
 	// ntfy fields (S15-NTFY-1, S15-UI-2): the server, the topic and an optional token. A stored token
-	// is never shown: an empty field keeps it.
+	// is never shown: an empty field keeps it, and a checkbox removes it.
 	import { t } from '#lib/i18n/index.svelte.js';
+	import CheckboxField from '#lib/components/common/CheckboxField.svelte';
 	import Field from '#lib/components/common/Field.svelte';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { NTFY_SERVER, type ChannelDraft, type ChannelErrors } from './channel.js';
@@ -64,9 +65,16 @@
 		type="password"
 		autocomplete="off"
 		bind:value={draft.token}
+		disabled={draft.clear_token}
 		maxlength={256}
 		placeholder={masked ?? 'tk_…'}
 		aria-invalid={!!errors.token}
 		aria-describedby={errors.token ? 'ch-ntfy-token-error' : undefined}
 	/>
 </Field>
+{#if masked}
+	<CheckboxField
+		bind:checked={draft.clear_token}
+		label={t('notifications.field.ntfy_token_clear')}
+	/>
+{/if}

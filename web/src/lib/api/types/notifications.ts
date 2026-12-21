@@ -33,12 +33,15 @@ export type NtfyConfig = { url: string; topic: string; token?: string };
 /** Email config (S15-MAIL-1): the recipients, each masked for observers. */
 export type EmailConfig = { to: string[] };
 
-/** The type and its config, told apart by `type`. */
+/**
+ * The type and its config, told apart by `type`. A config the hub cannot read (a lost key, a damaged
+ * row) comes back empty, so the newer types' fields may be missing.
+ */
 export type ChannelKind =
 	| { type: 'telegram'; config: TelegramConfig }
-	| { type: 'webhook'; config: WebhookConfig }
-	| { type: 'ntfy'; config: NtfyConfig }
-	| { type: 'email'; config: EmailConfig };
+	| { type: 'webhook'; config: Partial<WebhookConfig> }
+	| { type: 'ntfy'; config: Partial<NtfyConfig> }
+	| { type: 'email'; config: Partial<EmailConfig> };
 
 export type Channel = ChannelKind & {
 	id: string;

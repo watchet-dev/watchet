@@ -87,7 +87,8 @@ allowed.
   duplicates (case ignored). Creating an email channel without SMTP settings gives 409 `smtp_off`.
 - **S15-MAIL-2** A send opens one SMTP session through the hub's network (the SMTP host is the hub admin's, like
   the Telegram API): implicit TLS for `tls`, a required STARTTLS for `starttls`, TLS 1.2 or later with the
-  certificate checked for the host; `AUTH PLAIN`, else `AUTH LOGIN`, when a user is set. One message goes to all
+  certificate checked for the host; `EHLO` with the domain of the sender address; `AUTH PLAIN`, else `AUTH LOGIN`,
+  when a user is set. One message goes to all
   recipients: `From: Watchet <from>`, `To` every recipient, the title as subject, `Auto-Submitted:
   auto-generated`, `X-Watchet-Delivery`, and a `multipart/alternative` body with a plain text part and an HTML
   part: the title, the body lines and the `Open in Watchet` link, in the channel's language.
@@ -113,12 +114,13 @@ allowed.
   without SMTP settings, with an explanation, and admins get a link to Admin → Settings. The same in Admin → Hub
   alerts. `[manual]`
 - **S15-UI-2** The webhook form takes the URL, the method and headers, shows the secret once after create and
-  after **New secret**, with a copy button; the ntfy form takes the server, the topic and the token; the email form
-  the recipients. The channel list shows each channel's target. `[manual]`
+  after **New secret**, with a copy button; the ntfy form takes the server, the topic and the token, which it can
+  also remove; the email form the recipients. The channel list shows each channel's target. `[manual]`
 - **S15-UI-3** Admin → Settings has an Email section: server, port, security, user, password, sender, the daily
   limit with the emails of the last 24 hours, Save, Remove and **Send test email**. `[manual]`
-- **S15-UI-4** The workspace limits dialog and the overview show "Emails a day"; the delivery history and the
-  channel list show a limit skip and the known webhook, ntfy and email errors translated. `[manual]`
+- **S15-UI-4** The workspace limits dialog and the overview show "Emails a day"; the delivery history and a channel
+  test show a limit skip, and the history and the channel list the known webhook, ntfy and email errors, translated.
+  A skip leaves the channel's last status as it was. `[manual]`
 
 ## Acceptance
 

@@ -26,7 +26,7 @@
 	let confirming = $state(false);
 	let pending = $state(false);
 	let error = $state('');
-	const masked = $derived(channel?.type === 'webhook' ? channel.config.secret : '');
+	const masked = $derived(channel?.type === 'webhook' ? (channel.config.secret ?? '') : '');
 
 	async function handleReplace() {
 		if (!channel) return;

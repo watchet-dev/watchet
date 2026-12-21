@@ -26,6 +26,8 @@ const FakeHost = "smtp.test"
 
 // Mail is one message the fake server accepted.
 type Mail struct {
+	// Hello is the name the client greeted with last.
+	Hello      string
 	From       string
 	To         []string
 	Data       string
@@ -114,6 +116,7 @@ func (f *FakeSMTP) session(conn net.Conn) {
 		verb, arg, _ := strings.Cut(line, " ")
 		switch strings.ToUpper(verb) {
 		case "EHLO", "HELO":
+			mail.Hello = arg
 			lines := []string{"250-" + FakeHost}
 			if f.Mode == "starttls" && !secure {
 				lines = append(lines, "250-STARTTLS")

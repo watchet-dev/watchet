@@ -1,7 +1,7 @@
 <script lang="ts">
 	// The first step of Add channel (S9-UI-1, S15-UI-1): the hub's own bot, disabled while the hub
 	// has none, a bot of one's own, a webhook, ntfy, and email, disabled while the hub has no SMTP
-	// settings. Admins get a link to set up what is missing.
+	// settings. Admins get a link under a disabled choice to set up what it needs.
 	import Bot from '@lucide/svelte/icons/bot';
 	import BellRing from '@lucide/svelte/icons/bell-ring';
 	import Mail from '@lucide/svelte/icons/mail';
@@ -42,35 +42,40 @@
 				? t('notifications.type.hub_bot', { bot: `@${bot}` })
 				: t('notifications.type.hub_bot_none'),
 			text: bot ? t('notifications.type.hub_bot_text') : t('notifications.type.hub_bot_off'),
-			disabled: !bot
+			disabled: !bot,
+			setup: { href: '/admin/settings#telegram', text: t('notifications.type.hub_bot_setup') }
 		},
 		{
 			type: 'own' as const,
 			icon: Send,
 			title: t('notifications.type.own_bot'),
 			text: t('notifications.type.telegram_text'),
-			disabled: false
+			disabled: false,
+			setup: null
 		},
 		{
 			type: 'webhook' as const,
 			icon: Webhook,
 			title: t('notifications.type.webhook'),
 			text: t('notifications.type.webhook_text'),
-			disabled: false
+			disabled: false,
+			setup: null
 		},
 		{
 			type: 'ntfy' as const,
 			icon: BellRing,
 			title: t('notifications.type.ntfy'),
 			text: t('notifications.type.ntfy_text'),
-			disabled: false
+			disabled: false,
+			setup: null
 		},
 		{
 			type: 'email' as const,
 			icon: Mail,
 			title: t('notifications.type.email'),
 			text: smtp ? t('notifications.type.email_text') : t('notifications.type.email_off'),
-			disabled: !smtp
+			disabled: !smtp,
+			setup: { href: '/admin/settings#email', text: t('notifications.type.email_setup') }
 		}
 	]);
 	const isAdmin = $derived(!!auth.me?.user.is_admin);
@@ -94,19 +99,10 @@
 				<span class="block text-[0.8125rem] text-text-secondary">{c.text}</span>
 			</span>
 		</Button>
+		{#if isAdmin && c.disabled && c.setup}
+			<a href={c.setup.href} class="-mt-1 block text-[0.8125rem] text-link hover:underline">
+				{c.setup.text}
+			</a>
+		{/if}
 	{/each}
-	{#if isAdmin && (!bot || !smtp)}
-		<div class="flex flex-col gap-1">
-			{#if !bot}
-				<a href="/admin/settings#telegram" class="text-[0.8125rem] text-link hover:underline">
-					{t('notifications.type.hub_bot_setup')}
-				</a>
-			{/if}
-			{#if !smtp}
-				<a href="/admin/settings#email" class="text-[0.8125rem] text-link hover:underline">
-					{t('notifications.type.email_setup')}
-				</a>
-			{/if}
-		</div>
-	{/if}
 </div>

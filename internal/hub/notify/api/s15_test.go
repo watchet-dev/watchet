@@ -62,6 +62,14 @@ func TestS15_CH_1_TypedConfigs(t *testing.T) {
 	if len(audit) != 2 || !strings.Contains(audit[0]["meta"].(string), `"type":"ntfy"`) || !strings.Contains(audit[1]["meta"].(string), `"fields":["config"]`) {
 		t.Fatalf("audit = %v", audit)
 	}
+	// An empty token removes the stored one.
+	res = s.Dev.Do(http.MethodPatch, path+"/"+ntfy.ID, map[string]any{"config": map[string]any{"token": ""}})
+	want(t, res, http.StatusOK, "")
+	var cleared typedView
+	res.Decode(&cleared)
+	if _, ok := cleared.Config["token"]; ok || cleared.Config["topic"] != "ops-alerts" {
+		t.Fatalf("cleared = %v", cleared.Config)
+	}
 }
 
 func TestS15_CH_2_S15_WH_2_MaskingAndSecret(t *testing.T) {

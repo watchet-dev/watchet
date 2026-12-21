@@ -165,6 +165,7 @@ export default {
 	'notifications.field.ntfy_token_help':
 		'Only for a server or topic that requires one. Stored encrypted.',
 	'notifications.field.ntfy_token_keep': 'Leave empty to keep the current token ({masked}).',
+	'notifications.field.ntfy_token_clear': 'Remove the stored token',
 	'notifications.field.to': 'Recipients',
 	'notifications.field.to_help':
 		'Up to 10 addresses, separated by commas or new lines. Each recipient counts against the daily email limit.',

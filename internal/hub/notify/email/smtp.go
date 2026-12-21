@@ -103,7 +103,8 @@ func (s Server) session(ctx context.Context, n Network, to []string, msg []byte)
 	}
 	// The SMTP client has no context: the connection's deadline and a close on cancel bound the session.
 	_ = conn.SetDeadline(clock.Real().Now().Add(sessionBudget))
-	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	raw := conn
+	stop := context.AfterFunc(ctx, func() { _ = raw.Close() })
 	defer stop()
 	config := &tls.Config{ServerName: s.Host, MinVersion: tls.VersionTLS12, RootCAs: n.Roots}
 	if s.Security == "tls" {
@@ -120,6 +121,12 @@ func (s Server) session(ctx context.Context, n Network, to []string, msg []byte)
 		return 0, err
 	}
 	defer c.Close()
+	// Strict servers refuse the default "localhost"; the sender's domain names this hub well enough.
+	if _, domain, ok := strings.Cut(s.From, "@"); ok && domain != "" {
+		if err := c.Hello(domain); err != nil {
+			return 0, err
+		}
+	}
 	if s.Security != "tls" {
 		if ok, _ := c.Extension("STARTTLS"); !ok {
 			return 0, errors.New("email: the server does not offer STARTTLS")

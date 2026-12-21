@@ -84,7 +84,7 @@ func TestS15_MAIL_2_Session(t *testing.T) {
 			}
 			mails := f.Mails()
 			if len(mails) != 1 || mails[0].From != "alerts@example.com" || strings.Join(mails[0].To, ",") != strings.Join(to, ",") ||
-				mails[0].User != "watchet" || mails[0].Pass != "smtp-secret-pw" {
+				mails[0].User != "watchet" || mails[0].Pass != "smtp-secret-pw" || mails[0].Hello != "example.com" {
 				t.Fatalf("mails = %+v", mails)
 			}
 			checkMessage(t, mails[0].Data)

@@ -26,6 +26,8 @@ export type ChannelDraft = {
 	/** ntfy. */
 	topic: string;
 	token: string;
+	/** Remove the stored ntfy token. */
+	clear_token: boolean;
 	/** Email recipients as typed: separated by commas, spaces or new lines. */
 	to: string;
 };
@@ -51,6 +53,7 @@ export const emptyDraft = (lang: Lang, tz: string): ChannelDraft => ({
 	headers: [],
 	topic: '',
 	token: '',
+	clear_token: false,
 	to: ''
 });
 
@@ -74,14 +77,14 @@ export function draftOf(c: Channel): ChannelDraft {
 		case 'webhook':
 			return {
 				...d,
-				url: c.config.url,
-				method: c.config.method,
+				url: c.config.url ?? '',
+				method: c.config.method ?? 'POST',
 				headers: Object.entries(c.config.headers ?? {}).map(([k, v]) => headerRow(k, v))
 			};
 		case 'ntfy':
-			return { ...d, url: c.config.url, topic: c.config.topic };
+			return { ...d, url: c.config.url ?? '', topic: c.config.topic ?? '' };
 		case 'email':
-			return { ...d, to: c.config.to.join('\n') };
+			return { ...d, to: (c.config.to ?? []).join('\n') };
 	}
 }
 
@@ -175,20 +178,21 @@ function configChanges(c: Channel, d: ChannelDraft): Record<string, unknown> {
 			if (d.chat_id.trim() !== String(c.config.chat_id ?? '')) out.chat_id = chatValue(d.chat_id);
 			break;
 		case 'webhook': {
-			if (d.url.trim() !== c.config.url) out.url = d.url.trim();
-			if (d.method !== c.config.method) out.method = d.method;
+			if (d.url.trim() !== (c.config.url ?? '')) out.url = d.url.trim();
+			if (d.method !== (c.config.method ?? 'POST')) out.method = d.method;
 			const headers = headersOf(d.headers);
 			if (!sameJSON(headers, c.config.headers ?? {})) out.headers = headers;
 			break;
 		}
 		case 'ntfy':
-			if (d.url.trim() !== c.config.url) out.url = d.url.trim();
-			if (d.topic.trim() !== c.config.topic) out.topic = d.topic.trim();
-			if (d.token.trim()) out.token = d.token.trim();
+			if (d.url.trim() !== (c.config.url ?? '')) out.url = d.url.trim();
+			if (d.topic.trim() !== (c.config.topic ?? '')) out.topic = d.topic.trim();
+			if (d.clear_token) out.token = '';
+			else if (d.token.trim()) out.token = d.token.trim();
 			break;
 		case 'email': {
 			const to = addresses(d.to);
-			if (!sameJSON(to, c.config.to)) out.to = to;
+			if (!sameJSON(to, c.config.to ?? [])) out.to = to;
 			break;
 		}
 	}
@@ -219,13 +223,15 @@ export const freshSecret = (c: Channel): string =>
 export function channelTarget(c: Channel): string {
 	switch (c.type) {
 		case 'telegram':
-			return String(c.config.chat_title || c.config.chat_id);
+			return String(c.config.chat_title || (c.config.chat_id ?? ''));
 		case 'webhook':
-			return c.config.url;
+			return c.config.url ?? '';
 		case 'ntfy':
-			return `${c.config.url.replace(HTTP_SCHEME, '')}/${c.config.topic}`;
+			return c.config.url && c.config.topic
+				? `${c.config.url.replace(HTTP_SCHEME, '')}/${c.config.topic}`
+				: '';
 		case 'email':
-			return c.config.to.join(', ');
+			return (c.config.to ?? []).join(', ');
 	}
 }
 

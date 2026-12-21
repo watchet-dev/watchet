@@ -215,12 +215,15 @@ describe('Stage 15 channel drafts (S15-CH-1, S15-UI-2)', () => {
 		});
 	});
 
-	it('sends an ntfy token only when a new one was typed', () => {
+	it('sends an ntfy token only when a new one was typed or it is removed', () => {
 		expect(patchBody(push, { ...draftOf(push), topic: 'other' })).toEqual({
 			config: { topic: 'other' }
 		});
 		expect(patchBody(push, { ...draftOf(push), token: ' new ' })).toEqual({
 			config: { token: 'new' }
+		});
+		expect(patchBody(push, { ...draftOf(push), token: 'typed', clear_token: true })).toEqual({
+			config: { token: '' }
 		});
 	});
 
@@ -238,6 +241,18 @@ describe('Stage 15 channel drafts (S15-CH-1, S15-UI-2)', () => {
 		[hub, 'Ann']
 	])('channelTarget(%#) → %s', (c, want) => {
 		expect(channelTarget(c)).toBe(want);
+	});
+
+	it('survives a config the hub cannot read', () => {
+		const unreadable: Channel[] = [
+			{ ...base, id: 'w9', name: 'Hook', type: 'webhook', config: {} },
+			{ ...base, id: 'n9', name: 'Phone', type: 'ntfy', config: {} },
+			{ ...base, id: 'e9', name: 'Mail', type: 'email', config: {} }
+		];
+		for (const c of unreadable) {
+			expect(channelTarget(c)).toBe('');
+			expect(patchBody(c, draftOf(c))).toEqual({});
+		}
 	});
 
 	it('shows the webhook secret only from the answer that created or replaced it', () => {

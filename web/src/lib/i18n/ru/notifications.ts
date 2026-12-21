@@ -166,6 +166,7 @@ export default {
 		'Нужен только серверу или теме с доступом по токену. Хранится зашифрованным.',
 	'notifications.field.ntfy_token_keep':
 		'Оставьте пустым, чтобы сохранить текущий токен ({masked}).',
+	'notifications.field.ntfy_token_clear': 'Удалить сохранённый токен',
 	'notifications.field.to': 'Получатели',
 	'notifications.field.to_help':
 		'До 10 адресов через запятую или с новой строки. Каждый получатель расходует дневной лимит писем.',
