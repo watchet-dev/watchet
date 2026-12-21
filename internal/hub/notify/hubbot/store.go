@@ -138,6 +138,34 @@ func setChannelConfig(ctx context.Context, tx *db.Tx, id, sealed string) error {
 	return err
 }
 
+// channelOfPress is the stored config and locale of the channel a pressed alert was sent to.
+type channelOfPress struct{ ID, Config, Lang, TZ string }
+
+func pressChannel(ctx context.Context, q db.Querier, id string) (channelOfPress, error) {
+	var c channelOfPress
+	err := q.QueryRowContext(ctx, "SELECT id, config, lang, tz FROM notification_channels WHERE id = ? AND type = 'telegram'", id).
+		Scan(&c.ID, &c.Config, &c.Lang, &c.TZ)
+	if errors.Is(err, sql.ErrNoRows) {
+		return channelOfPress{}, db.ErrNotFound
+	}
+	return c, err
+}
+
+// recordPress keeps the ID of a button press for a day and reports whether it is new (S16-TG-6).
+func recordPress(ctx context.Context, tx *db.Tx, id string) (bool, error) {
+	now := tx.Now()
+	if _, err := tx.ExecContext(ctx, "DELETE FROM telegram_presses WHERE created < ?", now.Add(-24*time.Hour).UnixMilli()); err != nil {
+		return false, err
+	}
+	result, err := tx.ExecContext(ctx, "INSERT INTO telegram_presses (id, created) VALUES (?, ?) ON CONFLICT (id) DO NOTHING",
+		id, now.UnixMilli())
+	if err != nil {
+		return false, err
+	}
+	n, err := result.RowsAffected()
+	return n == 1, err
+}
+
 func markChannelFailed(ctx context.Context, tx *db.Tx, id, text string) error {
 	_, err := tx.ExecContext(ctx, "UPDATE notification_channels SET last_status = 'failed', last_error = ? WHERE id = ?", text, id)
 	return err

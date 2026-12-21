@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { auditQuery } from './audit.js';
+import { auditQuery, telegramName } from './audit.js';
 
 describe('auditQuery', () => {
 	it('reads a workspace log from its route without a workspace filter', () => {
@@ -14,5 +14,16 @@ describe('auditQuery', () => {
 			path: '/audit',
 			query: { action: undefined, workspace: 'acme', cursor: null, limit: 50 }
 		});
+	});
+});
+
+describe('telegramName', () => {
+	it.each([
+		[{ by: 'Ivan Petrov (@ivan)', telegram_user_id: 42 }, 'Ivan Petrov (@ivan)'],
+		[{ by: '' }, '—'],
+		[{ by: 42 }, '—'],
+		[{}, '—']
+	])('S16-TG-7 names the presser of %j', (meta, want) => {
+		expect(telegramName(meta)).toBe(want);
 	});
 });

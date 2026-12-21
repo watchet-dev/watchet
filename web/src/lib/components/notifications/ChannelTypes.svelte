@@ -1,11 +1,16 @@
 <script lang="ts">
-	// The first step of Add channel (S9-UI-1, S15-UI-1): the hub's own bot, disabled while the hub
-	// has none, a bot of one's own, a webhook, ntfy, and email, disabled while the hub has no SMTP
-	// settings. Admins get a link under a disabled choice to set up what it needs.
+	// The first step of Add channel (S9-UI-1, S15-UI-1, S16-UI-1): the hub's own bot, disabled while
+	// the hub has none, a bot of one's own, a webhook, ntfy, email, disabled while the hub has no SMTP
+	// settings, then Slack or Mattermost, Discord, Google Chat and Pushover, in two columns. Admins get
+	// a link under a disabled choice to set up what it needs.
 	import Bot from '@lucide/svelte/icons/bot';
 	import BellRing from '@lucide/svelte/icons/bell-ring';
+	import Hash from '@lucide/svelte/icons/hash';
 	import Mail from '@lucide/svelte/icons/mail';
+	import MessageSquare from '@lucide/svelte/icons/message-square';
+	import MessagesSquare from '@lucide/svelte/icons/messages-square';
 	import Send from '@lucide/svelte/icons/send';
+	import Smartphone from '@lucide/svelte/icons/smartphone';
 	import Webhook from '@lucide/svelte/icons/webhook';
 	import { api } from '#lib/api/http.js';
 	import type { HubBotName, SMTPState } from '#lib/api/types/notifications.js';
@@ -76,33 +81,53 @@
 			text: smtp ? t('notifications.type.email_text') : t('notifications.type.email_off'),
 			disabled: !smtp,
 			setup: { href: '/admin/settings#email', text: t('notifications.type.email_setup') }
-		}
+		},
+		...(
+			[
+				['slack', Hash],
+				['discord', MessagesSquare],
+				['googlechat', MessageSquare],
+				['pushover', Smartphone]
+			] as const
+		).map(([type, icon]) => ({
+			type,
+			icon,
+			title: t(`notifications.type.${type}`),
+			text: t(`notifications.type.${type}_text`),
+			disabled: false,
+			setup: null
+		}))
 	]);
 	const isAdmin = $derived(!!auth.me?.user.is_admin);
 </script>
 
-<div class="space-y-3">
+<div class="grid gap-3 sm:grid-cols-2">
 	{#each choices as c (c.type)}
-		<Button
-			variant="outline"
-			disabled={c.disabled}
-			onclick={() => onpick(c.type)}
-			class="h-auto w-full justify-start gap-4 p-4 text-left font-normal whitespace-normal"
-		>
-			<span
-				class={cn('flex size-10 shrink-0 items-center justify-center rounded-lg', toneTile('info'))}
+		<div class="space-y-2">
+			<Button
+				variant="outline"
+				disabled={c.disabled}
+				onclick={() => onpick(c.type)}
+				class="h-full w-full items-start justify-start gap-4 p-4 text-left font-normal whitespace-normal"
 			>
-				<c.icon class="size-5" />
-			</span>
-			<span>
-				<span class="block text-sm font-medium">{c.title}</span>
-				<span class="block text-[0.8125rem] text-text-secondary">{c.text}</span>
-			</span>
-		</Button>
-		{#if isAdmin && c.disabled && c.setup}
-			<a href={c.setup.href} class="-mt-1 block text-[0.8125rem] text-link hover:underline">
-				{c.setup.text}
-			</a>
-		{/if}
+				<span
+					class={cn(
+						'flex size-10 shrink-0 items-center justify-center rounded-lg',
+						toneTile('info')
+					)}
+				>
+					<c.icon class="size-5" />
+				</span>
+				<span>
+					<span class="block text-sm font-medium">{c.title}</span>
+					<span class="block text-[0.8125rem] text-text-secondary">{c.text}</span>
+				</span>
+			</Button>
+			{#if isAdmin && c.disabled && c.setup}
+				<a href={c.setup.href} class="block text-[0.8125rem] text-link hover:underline">
+					{c.setup.text}
+				</a>
+			{/if}
+		</div>
 	{/each}
 </div>

@@ -9,12 +9,14 @@ import {
 	draftOf,
 	emptyDraft,
 	freshSecret,
+	isChat,
 	isHubBot,
 	linkBody,
 	linkNotice,
 	patchBody,
 	telegramURL,
-	withType
+	withType,
+	withValue
 } from './channel.js';
 
 const own: Channel = {
@@ -306,5 +308,113 @@ describe('Stage 15 channel drafts (S15-CH-1, S15-UI-2)', () => {
 			config: { code: 'invalid', message: 'chat_id: expected a number or @name' }
 		});
 		expect(channelErrors(err)).toEqual({ chat_id: 'chat_id: expected a number or @name' });
+	});
+});
+
+const slack: Channel = {
+	...base,
+	id: 's1',
+	name: 'Ops',
+	type: 'slack',
+	config: { host: 'hooks.slack.com' }
+};
+const discord: Channel = { ...slack, id: 'd1', type: 'discord', config: { host: 'discord.com' } };
+const pushover: Channel = {
+	...base,
+	id: 'p1',
+	name: 'Phones',
+	type: 'pushover',
+	config: { token: '••••3hZ7', user: '••••VRsG', emergency: true, retry_s: 120, expire_s: 7200 }
+};
+const token = 'azGDORePK8gMaC0QOYAMyEEuzJnyUi';
+const user = 'uQiRzpo4DXghDmr9QzzfQu27cmVRsG';
+
+describe('Stage 16 channel drafts (S16-CH-1, S16-CH-2)', () => {
+	it('S16-CH-1 creates each chat type with its URL and Pushover with its keys', () => {
+		const d = { ...emptyDraft('en', 'UTC'), name: 'X' };
+		for (const type of ['slack', 'discord', 'googlechat'] as const) {
+			const draft = withType({ ...d, url: 'old' }, type);
+			expect(draft).toMatchObject({ type, url: '' });
+			expect(createBody({ ...draft, url: ' https://chat.example.com/hook ' }).config).toEqual({
+				url: 'https://chat.example.com/hook'
+			});
+		}
+		expect(createBody({ ...withType(d, 'pushover'), token: ` ${token} `, user }).config).toEqual({
+			token,
+			user,
+			emergency: false,
+			retry_s: 60,
+			expire_s: 3600
+		});
+	});
+
+	it('S16-CH-2 keeps a stored chat URL and Pushover keys unless new ones are typed', () => {
+		expect(draftOf(slack)).toMatchObject({ type: 'slack', url: '' });
+		expect(draftOf(pushover)).toMatchObject({
+			token: '',
+			user: '',
+			emergency: true,
+			retry_s: 120,
+			expire_s: 7200
+		});
+		for (const c of [slack, pushover]) expect(patchBody(c, draftOf(c))).toEqual({});
+		expect(patchBody(slack, { ...draftOf(slack), url: ' https://chat.example.com/new ' })).toEqual({
+			config: { url: 'https://chat.example.com/new' }
+		});
+		expect(patchBody(pushover, { ...draftOf(pushover), user })).toEqual({ config: { user } });
+		expect(
+			patchBody(pushover, { ...draftOf(pushover), token, emergency: false, retry_s: 30 })
+		).toEqual({ config: { token, emergency: false, retry_s: 30 } });
+	});
+
+	it.each([
+		[slack, 'hooks.slack.com/…'],
+		[discord, 'discord.com/…'],
+		[pushover, '••••VRsG'],
+		[{ ...slack, config: {} }, ''],
+		[{ ...pushover, config: {} }, '']
+	])('S16-CH-2 channelTarget(%#) → %s', (c, want) => {
+		expect(channelTarget(c)).toBe(want);
+	});
+
+	it.each([
+		['slack', true],
+		['discord', true],
+		['googlechat', true],
+		['pushover', false],
+		['webhook', false]
+	] as const)('isChat(%s) → %s', (type, want) => {
+		expect(isChat(type)).toBe(want);
+	});
+
+	it.each([
+		[[30, 60, 120], 60, [30, 60, 120]],
+		[[30, 60, 120], 45, [30, 45, 60, 120]],
+		[[900, 1800], 9000, [900, 1800, 9000]]
+	])('S16-PO-1 withValue(%j, %d) → %j', (choices, value, want) => {
+		expect(withValue(choices, value)).toEqual(want);
+	});
+
+	it('S16-PO-1 maps config errors to the fields, with the texts of the type', () => {
+		const err = new ApiError(400, 'validation', 'invalid fields', {
+			'config.token': { code: 'invalid', message: 'token: expected 30 letters and digits' },
+			'config.user': { code: 'required', message: 'user is required' },
+			'config.retry_s': { code: 'above_expire', message: 'retry_s: not above expire_s' }
+		});
+		expect(channelErrors(err, 'pushover')).toEqual({
+			token: 'An application token is 30 letters and digits.',
+			user: 'Required',
+			retry_s: 'The interval cannot be longer than the limit.'
+		});
+		const ntfy = new ApiError(400, 'validation', 'invalid fields', {
+			'config.token': { code: 'invalid', message: 'token: printable characters' }
+		});
+		expect(channelErrors(ntfy, 'ntfy')).toEqual({ token: 'Printable characters without spaces.' });
+		const discord = new ApiError(400, 'validation', 'invalid fields', {
+			'config.url': { code: 'discord_url', message: 'url: expected a Discord webhook URL' }
+		});
+		expect(channelErrors(discord, 'discord')).toEqual({
+			url: 'Paste the webhook URL Discord gives: https://discord.com/api/webhooks/…'
+		});
 	});
 });

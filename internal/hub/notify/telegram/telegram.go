@@ -143,6 +143,7 @@ type Notifier struct {
 	baseURL string
 	client  *http.Client
 	hubBot  func() string
+	mutable func(sourceType string) bool
 }
 
 // New constructs a Telegram notifier using the hub egress client.
@@ -168,18 +169,57 @@ func (*Notifier) Kind() string { return "telegram" }
 // first Send.
 func (n *Notifier) UseHubBot(token func() string) { n.hubBot = token }
 
+// UseMutable tells which incidents' objects can be muted with a button (S16-TG-1). Call it before the first Send.
+func (n *Notifier) UseMutable(mutable func(sourceType string) bool) { n.mutable = mutable }
+
 // Send posts one message to Telegram.
 func (n *Notifier) Send(ctx context.Context, raw json.RawMessage, m notify.Message) error {
+	_, err := n.SendRef(ctx, raw, m)
+	return err
+}
+
+// SendRef posts one message to Telegram and returns its message_id. A hub bot message of an open incident carries
+// the Acknowledge and Mute buttons (S16-TG-1).
+func (n *Notifier) SendRef(ctx context.Context, raw json.RawMessage, m notify.Message) (string, error) {
 	cfg, err := n.resolve(raw)
 	if err != nil {
-		return err
+		return "", err
 	}
-	return n.call(ctx, cfg, "sendMessage", struct {
-		ChatID                any    `json:"chat_id"`
-		Text                  string `json:"text"`
-		ParseMode             string `json:"parse_mode"`
-		DisableWebPagePreview bool   `json:"disable_web_page_preview"`
-	}{cfg.chat, Render(m), "MarkdownV2", true}, nil)
+	var keyboard *Keyboard
+	if _, hub := ParseHubConfig(raw); hub {
+		if k, ok := n.alertActions(m); ok {
+			keyboard = &k
+		}
+	}
+	var sent sentMessage
+	err = n.call(ctx, cfg, "sendMessage", struct {
+		ChatID                any       `json:"chat_id"`
+		Text                  string    `json:"text"`
+		ParseMode             string    `json:"parse_mode"`
+		DisableWebPagePreview bool      `json:"disable_web_page_preview"`
+		ReplyMarkup           *Keyboard `json:"reply_markup,omitempty"`
+	}{cfg.chat, Render(m), "MarkdownV2", true, keyboard}, &sent)
+	if err != nil {
+		return "", err
+	}
+	if sent.MessageID == 0 {
+		return "", nil
+	}
+	return strconv.FormatInt(sent.MessageID, 10), nil
+}
+
+// sentMessage reads the ID of a sent message. Telegram answers a send with the message; a send it accepted counts
+// even when the answer carries no ID, which only leaves the message without working buttons.
+type sentMessage struct{ MessageID int64 }
+
+func (s *sentMessage) UnmarshalJSON(data []byte) error {
+	var m struct {
+		MessageID int64 `json:"message_id"`
+	}
+	if json.Unmarshal(data, &m) == nil {
+		s.MessageID = m.MessageID
+	}
+	return nil
 }
 
 // resolve reads the token and chat of a channel; a hub bot channel takes the hub's current token (S9-CH-3).
@@ -216,8 +256,9 @@ func (n *Notifier) GetMe(ctx context.Context, token string) (Bot, error) {
 
 // Update is the part of a Bot API update the hub bot reads.
 type Update struct {
-	ID      int64     `json:"update_id"`
-	Message *Incoming `json:"message"`
+	ID       int64     `json:"update_id"`
+	Message  *Incoming `json:"message"`
+	Callback *Callback `json:"callback_query"`
 }
 
 // Incoming is a message sent to the bot or to a group it is in.
@@ -242,10 +283,11 @@ type User struct {
 	ID           int64  `json:"id"`
 	FirstName    string `json:"first_name"`
 	LastName     string `json:"last_name"`
+	Username     string `json:"username"`
 	LanguageCode string `json:"language_code"`
 }
 
-// GetUpdates long-polls for at most limit messages from offset on, waiting up to timeout (S9-BOT-3). An update
+// GetUpdates long-polls for at most limit messages and button presses from offset on, waiting up to timeout (S9-BOT-3). An update
 // whose message cannot be decoded comes back with its ID and no message, so it can still be confirmed.
 func (n *Notifier) GetUpdates(ctx context.Context, token string, offset int64, limit int, timeout time.Duration) ([]Update, error) {
 	var raw []json.RawMessage
@@ -254,7 +296,7 @@ func (n *Notifier) GetUpdates(ctx context.Context, token string, offset int64, l
 		Timeout        int64    `json:"timeout"`
 		Limit          int      `json:"limit"`
 		AllowedUpdates []string `json:"allowed_updates"`
-	}{offset, int64(timeout / time.Second), limit, []string{"message"}}, &raw)
+	}{offset, int64(timeout / time.Second), limit, []string{"message", "callback_query"}}, &raw)
 	if err != nil {
 		return nil, err
 	}

@@ -3,9 +3,13 @@
 	import { toneTile } from '#lib/components/common/styles.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import BellRing from '@lucide/svelte/icons/bell-ring';
+	import Hash from '@lucide/svelte/icons/hash';
 	import Mail from '@lucide/svelte/icons/mail';
+	import MessageSquare from '@lucide/svelte/icons/message-square';
+	import MessagesSquare from '@lucide/svelte/icons/messages-square';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import Send from '@lucide/svelte/icons/send';
+	import Smartphone from '@lucide/svelte/icons/smartphone';
 	import Webhook from '@lucide/svelte/icons/webhook';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import type { Channel } from '#lib/api/types/notifications.js';
@@ -28,7 +32,16 @@
 	};
 	let { channel: c, slug, canWrite, onedit, ondelete, ontoggle }: Props = $props();
 
-	const icons = { telegram: Send, webhook: Webhook, ntfy: BellRing, email: Mail };
+	const icons = {
+		telegram: Send,
+		webhook: Webhook,
+		ntfy: BellRing,
+		email: Mail,
+		slack: Hash,
+		discord: MessagesSquare,
+		googlechat: MessageSquare,
+		pushover: Smartphone
+	};
 	const Icon = $derived(icons[c.type]);
 </script>
 

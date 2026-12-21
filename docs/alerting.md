@@ -2,7 +2,8 @@
 
 When something breaks (a site goes down, a certificate nears expiry, a server goes offline, a backup fails, a new
 error appears), the hub opens an **incident** and sends a notification. When the problem is gone it resolves the
-incident and sends a second message with how long it lasted. Alerts go to Telegram, a webhook, ntfy or email.
+incident and sends a second message with how long it lasted. Alerts go to Telegram, Slack, Mattermost, Discord,
+Google Chat, Pushover, a webhook, ntfy or email.
 
 Channels and alert rules are managed on the workspace's **Notifications** page by members with the permission
 "Manage channels and alert rules". Everyone in the workspace can see incidents. How the engine works inside is
@@ -88,6 +89,41 @@ admin changes in **Admin → Workspaces → Limits and access** ("Emails a day")
 next to the SMTP settings, where the hub's count of the last 24 hours is shown too. An alert over a limit is not
 sent: **Notifications → History** shows it as skipped because of the workspace's or the hub's daily email limit.
 
+## Slack and Mattermost
+
+Create an incoming webhook: in Slack, an app with **Incoming Webhooks** turned on and a webhook added for the
+channel; in Mattermost, **Integrations → Incoming Webhooks**. Then press **Add channel**, pick
+**Slack / Mattermost** and paste the **Webhook URL**. Each alert arrives as one message with a colored bar: red for
+critical, orange for a warning, blue for a notice, green for a recovery.
+
+## Discord
+
+In the channel's settings, open **Integrations → Webhooks**, create a webhook and press **Copy Webhook URL**. Press
+**Add channel**, pick **Discord** and paste it. The hub takes only Discord's own webhook addresses
+(`https://discord.com/api/webhooks/…`); add `?thread_id=…` to post into a thread. Alerts never mention anyone.
+
+## Google Chat
+
+In the space, open **Apps & integrations → Webhooks**, add a webhook and copy its URL. Press **Add channel**, pick
+**Google Chat** and paste it. The hub takes only Google Chat's own webhook addresses
+(`https://chat.googleapis.com/v1/spaces/…`).
+
+The webhook URL of Slack, Mattermost, Discord and Google Chat works as a password: anyone who has it can post to
+the channel. The hub stores it encrypted and shows only its host afterwards; to change it, paste a new one.
+
+## Pushover
+
+[Pushover](https://pushover.net) pushes alerts to its app on phones and computers. Create an application on
+pushover.net and take its **API token**; your **user key** is on the pushover.net dashboard (a group key sends to
+everyone in a delivery group). Press **Add channel**, pick **Pushover** and enter both. They are stored encrypted
+and shown masked; to change one, enter a new one.
+
+Critical alerts arrive with high priority and recoveries with a low one. Turn on **Emergency priority for
+critical alerts** to have an opened or escalated critical alert repeat on the phone until someone confirms it in
+the Pushover app: **Repeat every** sets how often (30 seconds to 10 minutes) and **For at most** how long (15
+minutes to 3 hours). Pushover counts each repeat against the application's monthly limit. When the limit is
+reached or Pushover refuses a message, the delivery fails at once with Pushover's reason.
+
 ## Every channel
 
 Turn on **Default channel** for the channels that should get every alert whose rule names no channels. A message
@@ -136,12 +172,32 @@ standalone certificate host can also be muted until a set time from their edit f
 sites, certificate hosts, servers or heartbeats at once, select them in their list (see
 [Groups and bulk actions](sites.md#groups-and-bulk-actions)).
 
+## Buttons in Telegram
+
+A Telegram alert about an open incident carries the button **Acknowledge** and, for a site, a certificate host, a
+server or a heartbeat, the buttons **1 h**, **8 h** and **24 h**, which mute the object from that moment. This
+works in chats connected through the hub's own bot (above), not with a bot of your own. Anyone in the chat can
+press:
+
+- **Acknowledge** acknowledges the incident as its page does. The message gets the line
+  `✅ Acknowledged by Ivan Petrov (@ivan)`, the incident shows the same name, and the audit log has an entry with
+  Telegram as the actor.
+- A mute button mutes the object as its **Mute** menu does; a longer mute already set stays. The message gets
+  the line `🔕 Muted until 18:00 by Ivan Petrov (@ivan)` in the channel's time zone. A certificate host that follows
+  its sites mutes those sites instead.
+
+Buttons work only on the message the hub sent to that chat: in a forwarded copy or another chat they answer "This
+button does not work here". After the incident resolves, a press answers "Incident already resolved" and removes
+the buttons from that message; the hub does not change old messages by itself. Backup and hub incidents get only
+**Acknowledge**, and single notices such as a new error get no buttons.
+
 ## Delivery
 
 **Notifications → History** lists every message: when, to which channel, what for and whether it arrived.
 
 - A failed send is retried after 10 seconds, 1 minute and 5 minutes, then marked failed. An answer a retry
-  cannot change fails at once: Telegram refusing the chat, or a mail server rejecting the message (a 5xx answer).
+  cannot change fails at once: Telegram refusing the chat, a mail server rejecting the message (a 5xx answer), or
+  Pushover refusing it (a 4xx answer).
 - A channel gets at most 20 messages a minute; the rest are folded into one "More alerts" message.
 - While the hub itself has no internet access, sending pauses and resumes once it is back.
 - Nothing is lost: after a crash the hub resends what was in flight, so a message can arrive twice.
@@ -167,6 +223,6 @@ hub's own server, a hub admin turns on **Allow private targets** for that worksp
 **Admin → Workspaces → Limits and access** and confirms with a password. Loopback, cloud metadata and broadcast
 addresses stay blocked even then.
 
-Channels of the hub (Admin → Hub alerts) are a hub admin's own: their webhooks and ntfy servers may be in a LAN,
-Tailscale or Docker network without any setting, while loopback, link-local, cloud metadata and broadcast addresses
-are refused. The Telegram API and the SMTP server are reached from the hub without these checks.
+Channels of the hub (Admin → Hub alerts) are a hub admin's own: their webhooks, Mattermost and ntfy servers may be
+in a LAN, Tailscale or Docker network without any setting, while loopback, link-local, cloud metadata and broadcast
+addresses are refused. The Telegram API and the SMTP server are reached from the hub without these checks.

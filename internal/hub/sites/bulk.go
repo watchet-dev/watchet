@@ -3,6 +3,7 @@ package sites
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/groups"
@@ -43,6 +44,37 @@ func (s *Service) BulkSite(ctx context.Context, tx *db.Tx, ws, actor, id string,
 	}
 	_, err = s.PatchSite(ctx, tx, ws, actor, id, input, HostLookup{})
 	return err
+}
+
+// Mute extends the mute of a site, or of an SSL target, to until for a button pressed on its alert, as their own
+// mute does (S16-TG-4). A target with linked sites follows their mutes, so each linked site's mute is extended
+// instead; a longer mute stays.
+func (r resolver) Mute(ctx context.Context, tx *db.Tx, ws, id string, until time.Time, actor string) error {
+	ms := until.UnixMilli()
+	mute := groups.Bulk{Action: groups.Mute, MutedUntilMS: &ms}
+	if r.source == "site" {
+		return r.service.BulkSite(ctx, tx, ws, actor, id, mute)
+	}
+	linked, err := targetSites(ctx, tx, ws, id)
+	if err != nil {
+		return err
+	}
+	if len(linked) == 0 {
+		return r.service.BulkTarget(ctx, tx, ws, actor, id, mute)
+	}
+	for _, l := range linked {
+		site, err := readSite(ctx, tx, ws, l.ID)
+		if err != nil {
+			return err
+		}
+		if site.MutedUntilMS != nil && *site.MutedUntilMS >= ms {
+			continue
+		}
+		if err := r.service.BulkSite(ctx, tx, ws, actor, l.ID, mute); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // BulkTarget applies one bulk action to an SSL target; pause and resume switch its check off and on. An automatic

@@ -30,16 +30,18 @@ type Incident struct {
 	LastSeenMS int64    `json:"last_seen_ms"`
 	EventCount int      `json:"event_count"`
 	Acked      bool     `json:"acked"`
+	// AckedBy is the Telegram name of whoever acknowledged the incident with a button, "" otherwise (S16-TG-7).
+	AckedBy string `json:"acked_by"`
 }
 
 const incidentColumns = `id, source_type, source_id, detail_id, source_name, kind, rule_id, severity, state, point,
-	cause, last_reason, url, value, started_ms, resolved_ms, last_seen_ms, event_count, acked`
+	cause, last_reason, url, value, started_ms, resolved_ms, last_seen_ms, event_count, acked, acked_by`
 
 func scanIncident(row interface{ Scan(...any) error }) (Incident, error) {
 	var i Incident
 	err := row.Scan(&i.ID, &i.SourceType, &i.SourceID, &i.DetailID, &i.SourceName, &i.Kind, &i.RuleID, &i.Severity,
 		&i.State, &i.Point, &i.Cause, &i.LastReason, &i.URL, &i.Value, &i.StartedMS, &i.ResolvedMS, &i.LastSeenMS,
-		&i.EventCount, &i.Acked)
+		&i.EventCount, &i.Acked, &i.AckedBy)
 	return i, err
 }
 

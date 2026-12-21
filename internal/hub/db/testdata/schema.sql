@@ -54,6 +54,7 @@ CREATE UNIQUE INDEX ssl_target_sites_site ON ssl_target_sites (site_id);
 CREATE INDEX ssl_targets_group ON ssl_targets (group_id);
 CREATE UNIQUE INDEX ssl_targets_key ON ssl_targets (workspace_id, host, port);
 CREATE INDEX telegram_links_expiry ON telegram_links (expires_ms);
+CREATE INDEX telegram_presses_created ON telegram_presses (created);
 CREATE UNIQUE INDEX workspace_members_one_owner ON workspace_members (workspace_id) WHERE role = 'owner';
 CREATE INDEX workspace_members_user ON workspace_members (user_id);
 CREATE TABLE agent_commands (
@@ -506,7 +507,7 @@ CREATE TABLE incidents (
     event_count      INTEGER NOT NULL DEFAULT 1 CHECK (event_count >= 1),
     acked            INTEGER NOT NULL DEFAULT 0 CHECK (acked IN (0, 1)),
     created          INTEGER NOT NULL,
-    updated          INTEGER NOT NULL,
+    updated          INTEGER NOT NULL, acked_by TEXT NOT NULL DEFAULT '' CHECK (length(acked_by) <= 200),
     CHECK ((workspace_id IS NULL) = (source_type = 'hub')),
     CHECK ((state = 'resolved') = (resolved_ms IS NOT NULL)),
     CHECK (point = 0 OR state = 'resolved')
@@ -614,11 +615,12 @@ CREATE TABLE metrics_state (
     minute_done       INTEGER NOT NULL CHECK (minute_done % 60 = 0),
     raw_pruned_before INTEGER NOT NULL CHECK (raw_pruned_before % 60 = 0)
 ) STRICT;
-CREATE TABLE notification_channels (
+CREATE TABLE "notification_channels" (
     id           TEXT PRIMARY KEY,
     workspace_id TEXT REFERENCES workspaces (id),
     name         TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 80),
-    type         TEXT NOT NULL CHECK (type IN ('telegram', 'ntfy', 'webhook', 'email')),
+    type         TEXT NOT NULL CHECK (type IN ('telegram', 'ntfy', 'webhook', 'email', 'slack', 'discord',
+                     'googlechat', 'pushover')),
     enabled      INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
     is_default   INTEGER NOT NULL DEFAULT 1 CHECK (is_default IN (0, 1)),
     config       TEXT NOT NULL,
@@ -626,8 +628,10 @@ CREATE TABLE notification_channels (
     last_error   TEXT NOT NULL DEFAULT '' CHECK (length(last_error) <= 500),
     last_sent_ms INTEGER,
     created      INTEGER NOT NULL,
-    updated      INTEGER NOT NULL
-, lang TEXT NOT NULL DEFAULT 'en' CHECK (lang IN ('en', 'ru')), tz TEXT NOT NULL DEFAULT 'UTC' CHECK (length(tz) BETWEEN 1 AND 64)) STRICT;
+    updated      INTEGER NOT NULL,
+    lang         TEXT NOT NULL DEFAULT 'en' CHECK (lang IN ('en', 'ru')),
+    tz           TEXT NOT NULL DEFAULT 'UTC' CHECK (length(tz) BETWEEN 1 AND 64)
+) STRICT;
 CREATE TABLE notifications_log (
     id              TEXT PRIMARY KEY,
     workspace_id    TEXT REFERENCES workspaces (id),
@@ -643,7 +647,7 @@ CREATE TABLE notifications_log (
     title           TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 200),
     body            TEXT NOT NULL CHECK (length(body) <= 4096),
     created         INTEGER NOT NULL,
-    updated         INTEGER NOT NULL,
+    updated         INTEGER NOT NULL, ref TEXT NOT NULL DEFAULT '' CHECK (length(ref) <= 64),
     CHECK ((state = 'pending') = (next_attempt_ms IS NOT NULL)),
     CHECK ((state = 'sent') = (sent_ms IS NOT NULL))
 ) STRICT;
@@ -880,6 +884,10 @@ CREATE TABLE telegram_links (
     updated      INTEGER NOT NULL,
     CHECK (channel_id IS NULL OR chat_id IS NOT NULL)
 ) STRICT;
+CREATE TABLE telegram_presses (
+    id      TEXT PRIMARY KEY CHECK (length(id) BETWEEN 1 AND 64),
+    created INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
 CREATE TABLE totp_recovery_codes (
     user_id TEXT NOT NULL REFERENCES users (id),
     hash    BLOB NOT NULL CHECK (length(hash) = 32),

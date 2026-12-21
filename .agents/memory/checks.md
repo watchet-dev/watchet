@@ -18,6 +18,8 @@ The "full run" of the workflow means this, not `make verify`:
   `pnpm install --frozen-lockfile` in `web/` first
 - `internal/hub/backups` needs the pinned restic: a fresh worktree has no `.cache/restic`, and its real-restic tests
   fail with "build the pinned restic" until `make restic-bin` (2026-12-20)
+- a new API route: also `./internal/hub/access`, whose route matrix needs a row for every route; the Stage 15 SMTP
+  routes went without rows and failed CI (2026-12-21)
 - a new hub package, quota or migration: also `./internal/archtest` (SQL only in `store.go`/`store_*` files),
   `./internal/hub/dashboard` (the usage map lists every quota) and `./internal/hub/selfbackup`; Stage 10 left
   them out and failed CI on all three

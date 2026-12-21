@@ -54,6 +54,23 @@ describe('deliveryErrorKey (S9-UI-4)', () => {
 		expect(deliveryErrorKey(raw)).toBe(`notifications.err.${key}`);
 	});
 
+	it.each([
+		['slack: HTTP 429', 'receiver_rate_limited'],
+		['discord: HTTP 403', 'receiver_denied'],
+		['googlechat: HTTP 503', 'receiver_error'],
+		['pushover: HTTP 500', 'receiver_error'],
+		['pushover: the channel settings cannot be read', 'settings_unreadable'],
+		['discord: dial tcp: lookup discord.com: no such host', 'receiver_unreachable'],
+		['slack: tls: failed to verify certificate: x509: expired', 'receiver_tls']
+	])('S16-SL-3 S16-DC-3 S16-GC-3 %s → %s', (raw, key) => {
+		expect(deliveryErrorKey(raw)).toBe(`notifications.err.${key}`);
+	});
+
+	it('S16-PO-3 shows a Pushover refusal with its own text', () => {
+		expect(deliveryErrorKey('pushover: HTTP 400 user identifier is invalid')).toBeNull();
+		expect(deliveryErrorKey('pushover: HTTP 429 monthly message limit reached')).toBeNull();
+	});
+
 	it('leaves other texts as they came', () => {
 		expect(deliveryErrorKey('webhook: HTTP 404')).toBeNull();
 		expect(deliveryErrorKey('email: 550 5.1.1 mailbox unavailable')).toBeNull();

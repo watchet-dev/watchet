@@ -1,6 +1,7 @@
 <script lang="ts">
 	// The facts of one incident (stage-1 `GET /incidents/{id}`): source, kind, severity, times,
-	// events, value, the rule that opened it and its ack state.
+	// events, value, the rule that opened it and its ack state, with who pressed Acknowledge in
+	// Telegram (S16-UI-3).
 	import { ws } from '#lib/api/http.js';
 	import type { Incident, Rule } from '#lib/api/types/notifications.js';
 	import { t } from '#lib/i18n/index.svelte.js';
@@ -57,7 +58,11 @@
 	)}
 	{@render fact(
 		t('incidents.col.ack'),
-		x.acked ? t('incidents.acked') : t('incidents.detail.not_acked')
+		x.acked_by
+			? t('incidents.acked_by_telegram', { who: x.acked_by })
+			: x.acked
+				? t('incidents.acked')
+				: t('incidents.detail.not_acked')
 	)}
 	{#if issueHref}
 		{@render fact(t('incidents.detail.issue'), x.detail_id, issueHref, true)}

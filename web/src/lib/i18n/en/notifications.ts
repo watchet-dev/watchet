@@ -46,6 +46,16 @@ export default {
 	'notifications.type.email_text': 'Alerts go to up to 10 email addresses.',
 	'notifications.type.email_off': 'This hub cannot send email: SMTP is not set up yet.',
 	'notifications.type.email_setup': 'Set up SMTP in Admin → Settings',
+	'notifications.type.slack': 'Slack / Mattermost',
+	'notifications.type.slack_text':
+		'Alerts go to a Slack or Mattermost channel through an incoming webhook.',
+	'notifications.type.discord': 'Discord',
+	'notifications.type.discord_text': 'Alerts go to a Discord channel through a webhook.',
+	'notifications.type.googlechat': 'Google Chat',
+	'notifications.type.googlechat_text': 'Alerts go to a Google Chat space through a webhook.',
+	'notifications.type.pushover': 'Pushover',
+	'notifications.type.pushover_text':
+		'Push notifications to phones and computers through the Pushover app.',
 	'notifications.error.smtp_off':
 		'This hub cannot send email yet. An administrator sets up SMTP in Admin → Settings.',
 
@@ -169,6 +179,27 @@ export default {
 	'notifications.field.to': 'Recipients',
 	'notifications.field.to_help':
 		'Up to 10 addresses, separated by commas or new lines. Each recipient counts against the daily email limit.',
+	'notifications.field.chat_url': 'Webhook URL',
+	'notifications.field.chat_url_help.slack':
+		'In Slack: an app with Incoming Webhooks. In Mattermost: Integrations → Incoming Webhooks. Stored encrypted and never shown again.',
+	'notifications.field.chat_url_help.discord':
+		'Channel settings → Integrations → Webhooks → Copy Webhook URL. Stored encrypted and never shown again.',
+	'notifications.field.chat_url_help.googlechat':
+		'Space → Apps & integrations → Webhooks. Stored encrypted and never shown again.',
+	'notifications.field.chat_url_keep':
+		'Leave empty to keep the current address on {host}. Paste a new one to replace it.',
+	'notifications.field.po_token': 'Application token',
+	'notifications.field.po_token_help':
+		'Create an application at pushover.net. Stored encrypted and never shown again.',
+	'notifications.field.po_token_keep': 'Leave empty to keep the current token ({masked}).',
+	'notifications.field.po_user': 'User or group key',
+	'notifications.field.po_user_help': 'On your pushover.net dashboard. Stored encrypted.',
+	'notifications.field.po_user_keep': 'Leave empty to keep the current key ({masked}).',
+	'notifications.field.po_emergency': 'Emergency priority for critical alerts',
+	'notifications.field.po_emergency_help':
+		'A critical alert that opens or escalates repeats until someone confirms it in the Pushover app.',
+	'notifications.field.po_retry': 'Repeat every',
+	'notifications.field.po_expire': 'For at most',
 	'notifications.secret.title': 'Signing secret',
 	'notifications.secret.later':
 		'The hub creates a signing secret when you save. Use it to check the X-Watchet-Signature header.',
@@ -194,6 +225,13 @@ export default {
 	'notifications.cfg.to.invalid': 'One of the addresses is not an email address.',
 	'notifications.cfg.to.duplicate': 'An address is listed twice.',
 	'notifications.cfg.to.too_many': 'At most 10 addresses.',
+	'notifications.cfg.url.discord_url':
+		'Paste the webhook URL Discord gives: https://discord.com/api/webhooks/…',
+	'notifications.cfg.url.googlechat_url':
+		'Paste the webhook URL Google Chat gives: https://chat.googleapis.com/v1/spaces/…',
+	'notifications.cfg.pushover.token.invalid': 'An application token is 30 letters and digits.',
+	'notifications.cfg.pushover.user.invalid': 'A user or group key is 30 letters and digits.',
+	'notifications.cfg.retry_s.above_expire': 'The interval cannot be longer than the limit.',
 	'notifications.field.enabled': 'Enabled',
 	'notifications.field.default': 'Default channel',
 	'notifications.field.default_help':
@@ -303,6 +341,7 @@ export default {
 	'incidents.empty': 'No incidents match these filters.',
 	'incidents.more': 'Show more',
 	'incidents.acked': 'Acknowledged',
+	'incidents.acked_by_telegram': 'Acknowledged by {who} in Telegram',
 	'incidents.filter.state': 'State',
 	'incidents.filter.source': 'Source',
 	'incidents.filter.object': 'Object',

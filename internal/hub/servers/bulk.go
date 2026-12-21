@@ -3,10 +3,17 @@ package servers
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/groups"
 )
+
+// Mute extends a server's mute to until for a button pressed on its alert, as its own mute does (S16-TG-4).
+func (s *Service) Mute(ctx context.Context, tx *db.Tx, ws, id string, until time.Time, actor string) error {
+	ms := until.UnixMilli()
+	return s.Bulk(ctx, tx, ws, actor, id, groups.Bulk{Action: groups.Mute, MutedUntilMS: &ms})
+}
 
 // Bulk applies a move, mute or unmute to a server as its single-item action would (S17-BLK-2, S17-BLK-3); an
 // action already in effect changes nothing.

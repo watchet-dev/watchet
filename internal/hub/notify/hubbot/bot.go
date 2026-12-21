@@ -4,6 +4,7 @@ package hubbot
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -23,6 +24,9 @@ type Client interface {
 	GetMe(ctx context.Context, token string) (telegram.Bot, error)
 	GetUpdates(ctx context.Context, token string, offset int64, limit int, timeout time.Duration) ([]telegram.Update, error)
 	SendText(ctx context.Context, token string, chat int64, text string) error
+	AnswerCallback(ctx context.Context, token, id, text string) error
+	EditMessage(ctx context.Context, token string, chat, message int64, text string, entities json.RawMessage, keyboard telegram.Keyboard) error
+	EditKeyboard(ctx context.Context, token string, chat, message int64, keyboard telegram.Keyboard) error
 }
 
 // States of the bot (S9-BOT-3).
@@ -63,12 +67,13 @@ type Status struct {
 
 // Service owns the hub's bot.
 type Service struct {
-	db     *db.DB
-	keys   *secrets.Keyring
-	client Client
-	quota  *quota.Service
-	clock  clock.Clock
-	log    *slog.Logger
+	db        *db.DB
+	keys      *secrets.Keyring
+	client    Client
+	quota     *quota.Service
+	incidents Incidents
+	clock     clock.Clock
+	log       *slog.Logger
 
 	save   sync.Mutex // serialises token changes, so memory and storage agree
 	mu     sync.Mutex

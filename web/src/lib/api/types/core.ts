@@ -121,7 +121,7 @@ export type AuditEntry = {
 	id: number;
 	ts_ms: number;
 	actor: {
-		kind: 'user' | 'cli' | 'system';
+		kind: 'user' | 'cli' | 'system' | 'telegram';
 		id: string | null;
 		name: string | null;
 		email: string | null;
