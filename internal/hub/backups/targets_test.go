@@ -145,9 +145,10 @@ func TestS14_TGT_1_S14_TGT_2_S14_TGT_3_S14_TGT_5_S14_TGT_6_S14_TGT_7_S14_API_1_S
 	expectStatus(t, f.seed.Obs.Do("POST", f.base+"/target", f.ownBucket(s3test.SecretKey)), 403, "forbidden")
 	expectStatus(t, f.seed.Dev.Do("POST", f.base+"/target", f.ownBucket(s3test.SecretKey)), 403, "confirm_required")
 	invalid := string(f.propose(t, map[string]any{
-		"kind": "bucket", "endpoint": "ftp://example.com", "bucket": "A", "prefix": "../x", "access_key_id": "", "secret_access_key": "",
+		"kind": "bucket", "endpoint": "ftp://example.com", "region": "eu west", "bucket": "A", "prefix": "../x",
+		"access_key_id": "", "secret_access_key": "",
 	}, 400, "validation").Body())
-	for _, field := range []string{"endpoint", "bucket", "prefix", "access_key_id", "secret_access_key"} {
+	for _, field := range []string{"endpoint", "region", "bucket", "prefix", "access_key_id", "secret_access_key"} {
 		if !strings.Contains(invalid, `"`+field+`"`) {
 			t.Fatalf("validation does not name %s: %s", field, invalid)
 		}
@@ -272,10 +273,10 @@ func TestS14_TGT_1_S14_TGT_2_S14_TGT_3_S14_TGT_5_S14_TGT_6_S14_TGT_7_S14_API_1_S
 			t.Fatalf("target alerts = %v, %s", kinds, kind)
 		}
 	}
-	if n := f.m.spy.count("resolved:backup_repo"); n != 3 {
 	if link := f.m.spy.link("backup_target_review"); link != "/admin/backups" {
 		t.Fatalf("the hub admins' review alert links to %q", link)
 	}
+	if n := f.m.spy.count("resolved:backup_repo"); n != 3 {
 		t.Fatalf("frozen repositories resolved alerts %d times", n)
 	}
 	if n := f.hub.Read(t, "SELECT count(*) n FROM audit_log WHERE action LIKE 'backup_target.%'")[0]["n"]; n != int64(6) {

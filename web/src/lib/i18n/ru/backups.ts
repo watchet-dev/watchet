@@ -298,6 +298,8 @@ export default {
 	'backups.target.endpoint_help': 'Адрес S3, например https://s3.example.com.',
 	'backups.target.bucket': 'Бакет',
 	'backups.target.region': 'Регион',
+	'backups.target.region_help': 'Как в настройках S3 вашего хранилища. Пусто: us-east-1.',
+	'backups.target.region_invalid': 'До 64 символов, без пробелов и косой черты.',
 	'backups.target.prefix': 'Префикс',
 	'backups.target.prefix_help': 'Папка внутри бакета. Пусто: корень бакета.',
 	'backups.target.path_style': 'Адресация path-style',

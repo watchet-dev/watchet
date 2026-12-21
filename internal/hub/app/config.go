@@ -261,7 +261,7 @@ func loadBackupS3(values, source, names map[string]string) (*BackupS3, error) {
 	case !s3.ValidEndpoint(out.Endpoint, true):
 		return invalid("WATCHET_BACKUP_S3_ENDPOINT", "expected an https:// or http:// URL with a host and nothing else")
 	case !s3.ValidRegion(out.Region):
-		return invalid("WATCHET_BACKUP_S3_REGION", "expected 1 to 64 lowercase letters, digits or hyphens")
+		return invalid("WATCHET_BACKUP_S3_REGION", "expected 1 to 64 characters without spaces or slashes")
 	case !s3.ValidBucket(out.Bucket):
 		return invalid("WATCHET_BACKUP_S3_BUCKET", "expected an S3 bucket name of 3 to 63 characters")
 	case !s3.Printable(out.AccessKeyID, 128):

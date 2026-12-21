@@ -31,7 +31,7 @@ there is one, overrides its variable.
 | `WATCHET_BACKUP_MIN_KEEP_LAST` | | `3` | The newest snapshots of a backup that are never deleted, 1–100 |
 | `WATCHET_BACKUP_TRASH_DAYS` | | `30` | Days deleted backup data stays in the hub's trash before it is removed, 1–365 |
 | `WATCHET_BACKUP_S3_ENDPOINT` | | unset: repositories on the hub's disk | Endpoint of the hub's backup bucket, `https://host[:port]` (or `http://`), see [Backup bucket](#backup-bucket) |
-| `WATCHET_BACKUP_S3_REGION` | | `us-east-1` | Region of the bucket |
+| `WATCHET_BACKUP_S3_REGION` | | `us-east-1` | Region of the bucket as the provider names it in its S3 settings, up to 64 characters without spaces or `/` |
 | `WATCHET_BACKUP_S3_BUCKET` | | | Bucket name; required with an endpoint |
 | `WATCHET_BACKUP_S3_PREFIX` | | empty | Key prefix of the repositories in the bucket, up to 256 printable ASCII characters, no leading `/` |
 | `WATCHET_BACKUP_S3_ACCESS_KEY_ID` | | | Access key ID; required with an endpoint |

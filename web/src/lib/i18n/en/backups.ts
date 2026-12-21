@@ -286,6 +286,8 @@ export default {
 	'backups.target.endpoint_help': 'The S3 address, for example https://s3.example.com.',
 	'backups.target.bucket': 'Bucket',
 	'backups.target.region': 'Region',
+	'backups.target.region_help': 'As in the S3 settings of your storage. Empty means us-east-1.',
+	'backups.target.region_invalid': 'Up to 64 characters, no spaces or slashes.',
 	'backups.target.prefix': 'Prefix',
 	'backups.target.prefix_help': 'A folder inside the bucket. Leave empty to use the bucket root.',
 	'backups.target.path_style': 'Path-style addressing',

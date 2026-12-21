@@ -52,7 +52,7 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
   | Variable | Default | Rule |
   |---|---|---|
   | `WATCHET_BACKUP_S3_ENDPOINT` | empty (dumps on the hub disk) | `https://` or `http://` URL with a host and nothing else |
-  | `WATCHET_BACKUP_S3_REGION` | `us-east-1` | 1–64 of `[a-z0-9-]` |
+  | `WATCHET_BACKUP_S3_REGION` | `us-east-1` | the provider's region name: 1–64 printable ASCII, no `/` |
   | `WATCHET_BACKUP_S3_BUCKET` | | 3–63 characters, S3 bucket name rules |
   | `WATCHET_BACKUP_S3_PREFIX` | empty | up to 256 bytes of printable ASCII, no leading `/`, no `.` or `..` segment; stored with a trailing `/` |
   | `WATCHET_BACKUP_S3_ACCESS_KEY_ID` | | 1–128 printable ASCII |

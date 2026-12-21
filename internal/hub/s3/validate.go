@@ -17,9 +17,10 @@ func ValidEndpoint(value string, allowHTTP bool) bool {
 	return u.Scheme == "https" || allowHTTP && u.Scheme == "http"
 }
 
-// ValidRegion accepts 1–64 of [a-z0-9-].
+// ValidRegion accepts whatever the provider calls its region (us-east-1, auto, fr-par): 1–64 printable ASCII
+// characters without a "/", the separator of the signature's credential scope.
 func ValidRegion(value string) bool {
-	return len(value) >= 1 && len(value) <= 64 && strings.Trim(value, "abcdefghijklmnopqrstuvwxyz0123456789-") == ""
+	return Printable(value, 64) && !strings.Contains(value, "/")
 }
 
 // ValidBucket follows the S3 bucket naming rules: 3–63 of [a-z0-9.-], starting and ending with a letter or digit,

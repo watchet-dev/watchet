@@ -78,6 +78,7 @@
 			else if (isCodeError(err)) codeError = errorMessage(err, 'backups');
 			else {
 				errors = fieldErrors(err, 'backups');
+				if (errors.region) errors.region = t('backups.target.region_invalid');
 				message =
 					probeMessage(err) ?? (Object.keys(errors).length ? '' : errorMessage(err, 'backups'));
 			}
@@ -121,10 +122,17 @@
 						aria-invalid={!!errors.bucket}
 					/>
 				</Field>
-				<Field id="{id}-region" label={t('backups.target.region')} error={errors.region}>
+				<Field
+					id="{id}-region"
+					label={t('backups.target.region')}
+					optional
+					error={errors.region}
+					help={t('backups.target.region_help')}
+				>
 					<Input
 						id="{id}-region"
 						bind:value={form.region}
+						placeholder="us-east-1"
 						spellcheck="false"
 						aria-invalid={!!errors.region}
 					/>

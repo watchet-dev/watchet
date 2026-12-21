@@ -246,8 +246,15 @@ func TestS14_CFG_1_BackupBucket(t *testing.T) {
 	if err != nil || cfg.BackupS3.PathStyle || cfg.BackupS3.Region != "eu-central-1" {
 		t.Fatalf("virtual-hosted bucket = %+v, %v", cfg.BackupS3, err)
 	}
+	// The region is whatever the provider calls it; it only has to fit into the signature's scope.
+	for _, region := range []string{"auto", "EEUR", "fr-par", "Garage_1"} {
+		cfg, err = LoadConfig(nil, envLookup(with(map[string]string{"WATCHET_BACKUP_S3_REGION": region})))
+		if err != nil || cfg.BackupS3.Region != region {
+			t.Errorf("region %q = %+v, %v", region, cfg.BackupS3, err)
+		}
+	}
 	for key, value := range map[string]string{
-		"WATCHET_BACKUP_S3_ENDPOINT": "ftp://s3.example.com", "WATCHET_BACKUP_S3_REGION": "EU",
+		"WATCHET_BACKUP_S3_ENDPOINT": "ftp://s3.example.com", "WATCHET_BACKUP_S3_REGION": "eu/west-1",
 		"WATCHET_BACKUP_S3_BUCKET": "Bad_Bucket", "WATCHET_BACKUP_S3_PREFIX": "../escape",
 		"WATCHET_BACKUP_S3_ACCESS_KEY_ID": "key with\ttab", "WATCHET_BACKUP_S3_SECRET_ACCESS_KEY": "secret\n",
 		"WATCHET_BACKUP_S3_PATH_STYLE": "maybe",

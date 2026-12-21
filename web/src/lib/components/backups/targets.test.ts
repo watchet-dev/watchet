@@ -18,10 +18,15 @@ describe('proposalOf', () => {
 		expect(proposalOf('hub', emptyBucketForm())).toEqual({ kind: 'hub' });
 	});
 
+	it('S14-UI-1 bucket starts with an empty region: the hub reads it as us-east-1', () => {
+		expect(proposalOf('bucket', emptyBucketForm())).toMatchObject({ region: '' });
+	});
+
 	it('S14-UI-1 bucket trims the text fields, the secret key too (S3 keys hold no spaces)', () => {
 		const f = {
 			...emptyBucketForm(),
 			endpoint: ' https://s3.example.test ',
+			region: ' auto ',
 			bucket: ' dumps ',
 			prefix: ' watchet/ ',
 			accessKeyId: ' AKIA ',
@@ -30,7 +35,7 @@ describe('proposalOf', () => {
 		expect(proposalOf('bucket', f)).toEqual({
 			kind: 'bucket',
 			endpoint: 'https://s3.example.test',
-			region: 'us-east-1',
+			region: 'auto',
 			bucket: 'dumps',
 			prefix: 'watchet/',
 			path_style: true,
@@ -137,11 +142,6 @@ describe('pendingPhase', () => {
 	});
 });
 
-describe('versioningKey', () => {
-	it('S14-UI-1 names the versioning state a bucket reports', () => {
-		expect(versioningKey('Enabled')).toBe('on');
-		expect(versioningKey('Suspended')).toBe('suspended');
-		expect(versioningKey('')).toBe('off');
 describe('awaitingApproval', () => {
 	const target = (state: string, effective: number | null) =>
 		({ state, effective_ms: effective }) as Target;
@@ -159,5 +159,10 @@ describe('awaitingApproval', () => {
 	});
 });
 
+describe('versioningKey', () => {
+	it('S14-UI-1 names the versioning state a bucket reports', () => {
+		expect(versioningKey('Enabled')).toBe('on');
+		expect(versioningKey('Suspended')).toBe('suspended');
+		expect(versioningKey('')).toBe('off');
 	});
 });

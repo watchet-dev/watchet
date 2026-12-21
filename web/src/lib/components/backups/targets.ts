@@ -13,10 +13,10 @@ export type BucketForm = {
 	secretAccessKey: string;
 };
 
-/** The hub's defaults (S14-API-3): region us-east-1, path style on. */
+/** An empty form with path style on; the hub reads an empty region as us-east-1 (S14-API-3). */
 export const emptyBucketForm = (): BucketForm => ({
 	endpoint: '',
-	region: 'us-east-1',
+	region: '',
 	bucket: '',
 	prefix: '',
 	pathStyle: true,

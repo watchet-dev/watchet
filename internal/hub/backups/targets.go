@@ -95,7 +95,7 @@ func (in *TargetInput) Validate() httpx.FieldErrors {
 		in.Region = "us-east-1"
 	}
 	if !s3.ValidRegion(in.Region) {
-		invalid("region", "expected 1 to 64 lowercase letters, digits or hyphens")
+		invalid("region", "expected 1 to 64 characters without spaces or slashes")
 	}
 	if !s3.ValidBucket(in.Bucket) {
 		invalid("bucket", "expected a valid S3 bucket name")
