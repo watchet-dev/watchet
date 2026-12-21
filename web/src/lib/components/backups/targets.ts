@@ -79,3 +79,10 @@ export function pendingPhase(t: Pick<Target, 'state' | 'effective_ms'>, now: num
 	if (t.state !== 'approved') return 'proposed';
 	return t.effective_ms != null && t.effective_ms <= now ? 'due' : 'approved';
 }
+
+/** The catalog suffix of a bucket's versioning state as S3 reports it ("" when never enabled). */
+export function versioningKey(state: string): 'on' | 'suspended' | 'off' {
+	if (state === 'Enabled') return 'on';
+	if (state === 'Suspended') return 'suspended';
+	return 'off';
+}

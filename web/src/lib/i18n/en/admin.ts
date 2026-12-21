@@ -91,7 +91,8 @@ export default {
 	'admin.ws.limits_saved': 'Limits of {name} saved',
 	'admin.ws.limit_invalid': 'A whole number from 0 to 1000',
 	'admin.ws.private_label': 'Allow private targets',
-	'admin.ws.private_hint': 'Site checks may reach LAN, Tailscale and this hub’s own addresses.',
+	'admin.ws.private_hint':
+		'Site checks may reach LAN, Tailscale and this hub’s own addresses, and the workspace’s own backup bucket may use a private http:// address.',
 	'admin.ws.confirm.private_on_text':
 		"Site checks of this workspace may reach private networks (LAN, Tailscale) and this hub's own addresses, for example a site on the same server. Loopback and cloud metadata stay blocked. Allow it only for a workspace you trust.",
 	'admin.ws.confirm.private_off_text':

@@ -1,6 +1,6 @@
 // The hub bucket and the move to it in Admin → System (S14-API-6, S14-UI-1).
 import type { HubBackupStorage, HubMove } from '#lib/api/types/admin.js';
-import { movePercent } from '#lib/components/backups/targets.js';
+import { movePercent, versioningKey } from '#lib/components/backups/targets.js';
 import { t } from '#lib/i18n/index.svelte.js';
 import { formatBytes } from '#lib/utils/bytes.js';
 import { formatDateTime } from '#lib/utils/time.js';
@@ -23,7 +23,10 @@ export function hubStorageRows(s: HubBackupStorage): Row[] {
 			{ label: t('admin.sys.bucket'), value: `${b.endpoint} / ${b.bucket}`, mono: true },
 			{ label: t('admin.sys.bucket_prefix'), value: b.prefix || '—', mono: true },
 			{ label: t('admin.sys.bucket_region'), value: b.region || '—', mono: true },
-			{ label: t('admin.sys.bucket_versioning'), value: b.versioning || '—' },
+			{
+				label: t('admin.sys.bucket_versioning'),
+				value: t(`backups.target.versioning_${versioningKey(b.versioning)}`)
+			},
 			{
 				label: t('admin.sys.bucket_lock'),
 				value: b.lock_mode

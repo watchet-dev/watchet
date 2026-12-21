@@ -10,6 +10,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import { auth } from '#lib/stores/auth.svelte.js';
 	import { errorMessage, fieldErrors } from '#lib/utils/errors.js';
 	import { proposeTarget } from './data.js';
 	import { probeMessage } from './probe.js';
@@ -22,6 +23,9 @@
 		onDone: () => void;
 	};
 	let { slug, kind, onClose, onDone }: Props = $props();
+	const workspaceId = $derived(
+		auth.me?.memberships.find((m) => m.workspace.slug === slug)?.workspace.id ?? ''
+	);
 
 	const id = $props.id();
 	let open = $state(true);
@@ -48,7 +52,7 @@
 		}
 		busy = true;
 		try {
-			await proposeTarget(slug, proposalOf(kind, form), password);
+			await proposeTarget(slug, workspaceId, proposalOf(kind, form), password);
 			onDone();
 			open = false;
 		} catch (err) {

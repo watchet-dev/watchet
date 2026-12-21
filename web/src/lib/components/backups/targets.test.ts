@@ -8,7 +8,8 @@ import {
 	pendingPhase,
 	probeFailure,
 	proposalOf,
-	repoPlace
+	repoPlace,
+	versioningKey
 } from './targets.js';
 
 describe('proposalOf', () => {
@@ -120,5 +121,13 @@ describe('pendingPhase', () => {
 		]
 	] as const)('S14-UI-1 %s', (_, tg, now, want) => {
 		expect(pendingPhase(tg, now)).toBe(want);
+	});
+});
+
+describe('versioningKey', () => {
+	it('S14-UI-1 names the versioning state a bucket reports', () => {
+		expect(versioningKey('Enabled')).toBe('on');
+		expect(versioningKey('Suspended')).toBe('suspended');
+		expect(versioningKey('')).toBe('off');
 	});
 });

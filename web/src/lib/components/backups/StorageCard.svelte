@@ -13,7 +13,7 @@
 	import { formatDateTime } from '#lib/utils/time.js';
 	import { cancelTarget, getTarget } from './data.js';
 	import TargetDialog from './TargetDialog.svelte';
-	import { pendingPhase } from './targets.js';
+	import { pendingPhase, versioningKey } from './targets.js';
 
 	type Props = { slug: string; canWrite: boolean; onChanged: () => void };
 	let { slug, canWrite, onChanged }: Props = $props();
@@ -79,7 +79,7 @@
 					{@render row(t('backups.target.region'), current.region, true)}
 					{@render row(
 						t('backups.target.versioning'),
-						current.versioning || t('backups.target.versioning_unknown')
+						t(`backups.target.versioning_${versioningKey(current.versioning)}`)
 					)}
 				</dl>
 			{:else}

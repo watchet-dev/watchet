@@ -293,7 +293,9 @@ export default {
 	'backups.target.access_key': 'Access key ID',
 	'backups.target.secret_key': 'Secret access key',
 	'backups.target.versioning': 'Versioning',
-	'backups.target.versioning_unknown': 'Unknown',
+	'backups.target.versioning_on': 'On',
+	'backups.target.versioning_suspended': 'Suspended',
+	'backups.target.versioning_off': 'Off',
 	'backups.target.use_bucket': 'Use own bucket',
 	'backups.target.use_hub': 'Use hub storage',
 	'backups.target.bucket_intro':

@@ -147,9 +147,14 @@ export const repoSnapshotsPath = (slug: string, repoId: string) =>
 export const getTarget = (slug: string, signal?: AbortSignal) =>
 	api.get<TargetStatus>(path(slug, '/target'), { signal });
 
-/** Proposes a new storage target behind the password (S14-API-3). */
-export async function proposeTarget(slug: string, body: TargetProposal, password: string) {
-	const token = await confirm(password, 'backup.target_propose', slug);
+/** Proposes a new storage target behind the password; the token is bound to the workspace id (S14-API-3). */
+export async function proposeTarget(
+	slug: string,
+	workspaceId: string,
+	body: TargetProposal,
+	password: string
+) {
+	const token = await confirm(password, 'backup.target_propose', workspaceId);
 	return api.post<Target>(path(slug, '/target'), body, { confirm: token });
 }
 
