@@ -4,6 +4,7 @@
 	import type { Repo } from '#lib/api/types/backups.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { ago } from './format.js';
+	import { repoPlace } from './targets.js';
 	import { formatBytes } from '#lib/utils/bytes.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { overline } from '#lib/components/common/styles.js';
@@ -31,7 +32,15 @@
 					})}
 				</span>
 			{/if}
-			{#if !live}<Badge variant="neutral">{t('backups.repo.archived')}</Badge>{/if}
+			{#if repo?.frozen}
+				<Badge variant="neutral">{t('backups.repo.frozen')}</Badge>
+			{:else if !live}
+				<Badge variant="neutral">{t('backups.repo.archived')}</Badge>
+			{/if}
+			{#if repo}
+				<Badge variant="neutral">{t(`backups.repo.place.${repoPlace(repo)}`)}</Badge>
+			{/if}
+			{#if repo?.moving}<Badge variant="warning">{t('backups.repo.moving')}</Badge>{/if}
 			{#if checkBad}<Badge variant="danger">
 					{t('backups.repo.check_failed')}
 				</Badge>{/if}

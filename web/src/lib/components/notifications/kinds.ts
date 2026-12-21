@@ -31,7 +31,13 @@ const known = new Set([
 	'backup_large_cleanup_allowed',
 	'backup_retention_lowered',
 	'backup_read_access',
-	'backup_storage_low'
+	'backup_storage_low',
+	'backup_shrunk',
+	'backup_target_proposed',
+	'backup_target_approved',
+	'backup_target_cancelled',
+	'backup_target_applied',
+	'backup_target_review'
 ]);
 
 const readable = (s: string) => {

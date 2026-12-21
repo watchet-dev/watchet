@@ -24,6 +24,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Field from '#lib/components/common/Field.svelte';
+	import SwitchField from '#lib/components/common/SwitchField.svelte';
 
 	type Props = { slug: string; job: Job; onClose: () => void; onSaved: () => void };
 	let { slug, job, onClose, onSaved }: Props = $props();
@@ -141,6 +142,12 @@
 		</Field>
 
 		<TimeoutField bind:value={form.timeoutS} error={fieldError('timeout_s')} />
+
+		<SwitchField
+			bind:checked={form.shrinkAlert}
+			label={t('backups.edit.shrink')}
+			hint={t('backups.edit.shrink_help')}
+		/>
 
 		{#if error}<Callout tone="danger">{error}</Callout>{/if}
 	</form>

@@ -30,7 +30,8 @@ const job = (timeout_s: number): Job => ({
 	last_size_bytes: null,
 	missed_since_ms: null,
 	snapshot_count: 0,
-	active_run_id: null
+	active_run_id: null,
+	shrink_alert: true
 });
 
 describe('job edit form', () => {
@@ -46,6 +47,15 @@ describe('job edit form', () => {
 		const f = formOf(j);
 		f.timeoutS = 3630;
 		expect(patchOf(j, f)).toEqual({ timeout_s: 3630 });
+	});
+
+	it('S14-SHR-1 starts from the job and sends shrink_alert only when switched', () => {
+		const j = job(3600);
+		const f = formOf(j);
+		expect(f.shrinkAlert).toBe(true);
+		expect(patchOf(j, f)).toEqual({});
+		f.shrinkAlert = false;
+		expect(patchOf(j, f)).toEqual({ shrink_alert: false });
 	});
 
 	it.each([

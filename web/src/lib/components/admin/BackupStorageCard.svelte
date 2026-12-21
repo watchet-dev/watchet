@@ -9,6 +9,7 @@
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { formatBytes } from '#lib/utils/bytes.js';
+	import { hubStorageRows } from './hubStorage.js';
 	import InfoCard from './InfoCard.svelte';
 
 	const res = poll(
@@ -34,7 +35,8 @@
 			{ label: t('admin.sys.backups_trash'), value: formatBytes(s.trash_bytes) },
 			{ label: t('admin.sys.disk_free'), value: formatBytes(s.free_bytes) },
 			{ label: t('admin.sys.backups_total'), value: formatBytes(s.total_bytes) },
-			{ label: t('admin.sys.backups_reserve'), value: formatBytes(s.reserve_bytes) }
+			{ label: t('admin.sys.backups_reserve'), value: formatBytes(s.reserve_bytes) },
+			...hubStorageRows(s)
 		]}
 	/>
 {/if}

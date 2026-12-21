@@ -10,7 +10,10 @@ import type {
 	Repo,
 	Run,
 	RunAccepted,
-	Storage
+	Storage,
+	Target,
+	TargetProposal,
+	TargetStatus
 } from '#lib/api/types/backups.js';
 import { requestId } from './format.js';
 
@@ -60,11 +63,13 @@ export function groupByServer(o: Pick<Overview, 'servers' | 'jobs' | 'repos'>): 
 	for (const s of o.servers)
 		out.set(s.id, { serverId: s.id, serverName: s.name, live: true, repo: null, jobs: [] });
 	for (const r of o.repos) {
-		const key = r.server_live ? r.server_id : `repo:${r.id}`;
+		// A frozen repository (the target changed) is a group of its own beside the active one.
+		const own = r.server_live && !r.frozen;
+		const key = own ? r.server_id : `repo:${r.id}`;
 		const g = out.get(key) ?? {
 			serverId: r.server_id,
 			serverName: r.server_name,
-			live: r.server_live,
+			live: own,
 			repo: null,
 			jobs: []
 		};
@@ -138,3 +143,14 @@ export const jobSnapshotsPath = (slug: string, jobId: string) =>
 	path(slug, `/jobs/${enc(jobId)}/snapshots`);
 export const repoSnapshotsPath = (slug: string, repoId: string) =>
 	path(slug, `/repos/${enc(repoId)}/snapshots`);
+
+export const getTarget = (slug: string, signal?: AbortSignal) =>
+	api.get<TargetStatus>(path(slug, '/target'), { signal });
+
+/** Proposes a new storage target behind the password (S14-API-3). */
+export async function proposeTarget(slug: string, body: TargetProposal, password: string) {
+	const token = await confirm(password, 'backup.target_propose', slug);
+	return api.post<Target>(path(slug, '/target'), body, { confirm: token });
+}
+
+export const cancelTarget = (slug: string) => api.post<Target>(path(slug, '/target/cancel'), {});

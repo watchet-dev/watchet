@@ -30,11 +30,45 @@ there is one, overrides its variable.
 | `WATCHET_BACKUP_MIN_KEEP_DAYS` | | `14` | Snapshots younger than this many days, by the time the hub received them, cannot be deleted, 1–365 |
 | `WATCHET_BACKUP_MIN_KEEP_LAST` | | `3` | The newest snapshots of a backup that are never deleted, 1–100 |
 | `WATCHET_BACKUP_TRASH_DAYS` | | `30` | Days deleted backup data stays in the hub's trash before it is removed, 1–365 |
+| `WATCHET_BACKUP_S3_ENDPOINT` | | unset: repositories on the hub's disk | Endpoint of the hub's backup bucket, `https://host[:port]` (or `http://`), see [Backup bucket](#backup-bucket) |
+| `WATCHET_BACKUP_S3_REGION` | | `us-east-1` | Region of the bucket |
+| `WATCHET_BACKUP_S3_BUCKET` | | | Bucket name; required with an endpoint |
+| `WATCHET_BACKUP_S3_PREFIX` | | empty | Key prefix of the repositories in the bucket, up to 256 printable ASCII characters, no leading `/` |
+| `WATCHET_BACKUP_S3_ACCESS_KEY_ID` | | | Access key ID; required with an endpoint |
+| `WATCHET_BACKUP_S3_SECRET_ACCESS_KEY` | | | Secret access key; required with an endpoint |
+| `WATCHET_BACKUP_S3_PATH_STYLE` | | `true` | `true` addresses the bucket as `endpoint/bucket`, `false` as `bucket.host` |
 | `WATCHET_DEV` | `--dev` | `false` | Development mode, for work on Watchet itself; among other things it accepts plain HTTP on any address |
 | `GOMEMLIMIT` | | `80MiB` | Go memory limit |
 | `GOGC` | | `50` | Go garbage collector target |
 
 The hub refuses to start with an invalid value and names the variable.
+
+### Backup bucket
+
+With `WATCHET_BACKUP_S3_ENDPOINT` set, the hub keeps every workspace's backup repositories in that S3-compatible
+bucket instead of `restic/` in the data directory ([Database backups](backups.md#where-dumps-are-stored)); the
+hub's own self-backups stay on the disk. The bucket needs:
+
+- **versioning** enabled: deleted backup data stays as older versions, the hub's trash, and the hub removes them
+  `WATCHET_BACKUP_TRASH_DAYS` days later. Cloudflare R2 has no versioning, so it can be only a workspace's own
+  bucket;
+- **Object Lock**, optional: when the bucket has it, the hub locks every object for 7 days more than
+  `WATCHET_BACKUP_TRASH_DAYS`, in the mode of the bucket's default retention rule (governance without one), and
+  extends the lock of live objects every week;
+- a key that may put, get, list and delete objects and their versions under the prefix, read the bucket's
+  versioning and Object Lock configuration and, with Object Lock, set object retention. In AWS terms:
+  `s3:PutObject`, `s3:GetObject`, `s3:GetObjectVersion`, `s3:ListBucket`, `s3:ListBucketVersions`,
+  `s3:DeleteObject`, `s3:DeleteObjectVersion`, `s3:GetBucketVersioning`, `s3:GetBucketObjectLockConfiguration`
+  and `s3:PutObjectRetention`.
+
+The hub starts even when the bucket fails its check, rechecks it every minute and shows the error in
+**Admin → System**; meanwhile restic gets 503 for repositories in the bucket and retries. Repositories already on
+the disk move into the bucket in the background, one at a time; each leaves the disk only after every file was
+read back from the bucket and matched.
+
+The first start with a bucket records it. Once repositories are in it, the hub refuses to start when the
+variables name another bucket or prefix, or none. Moving to another bucket, or back to the disk, is not
+supported.
 
 ### Addresses
 
