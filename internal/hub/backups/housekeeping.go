@@ -2,6 +2,8 @@ package backups
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"math"
@@ -16,7 +18,42 @@ import (
 const (
 	housekeepingChunk = 5000
 	trashDayFormat    = "2006-01-02"
+	// maxSnapshotNames is what a reconcile holds of one repository. Real ones have far fewer snapshots: 100 databases
+	// with 2000 kept dumps each come to it.
+	maxSnapshotNames = 200_000
 )
+
+// snapshotNames are the snapshot files of a repository, by the hash that is their name.
+type snapshotNames map[[sha256.Size]byte]struct{}
+
+func snapshotName(name string) (key [sha256.Size]byte, ok bool) {
+	if len(name) != 2*len(key) {
+		return key, false
+	}
+	_, err := hex.Decode(key[:], []byte(name))
+	return key, err == nil
+}
+
+func (n snapshotNames) add(name string) error {
+	key, ok := snapshotName(name)
+	if !ok {
+		return nil
+	}
+	if _, known := n[key]; !known && len(n) == maxSnapshotNames {
+		return fmt.Errorf("more than %d snapshots", maxSnapshotNames)
+	}
+	n[key] = struct{}{}
+	return nil
+}
+
+func (n snapshotNames) has(name string) bool {
+	key, ok := snapshotName(name)
+	if !ok {
+		return false
+	}
+	_, ok = n[key]
+	return ok
+}
 
 // RegisterHousekeeping installs retention and filesystem reconciliation.
 func (s *Service) RegisterHousekeeping(tasks *maintenance.Service, runner *jobs.Runner, trashDays int) error {
@@ -159,11 +196,8 @@ func (s *Service) reconcileRepository(ctx context.Context, record policyRecord) 
 	if err != nil {
 		return err
 	}
-	present := map[string]bool{}
-	if err := objects.list(ctx, "snapshots", false, func(name string, _ int64) error {
-		present[name] = true
-		return nil
-	}); err != nil {
+	present := snapshotNames{}
+	if err := objects.list(ctx, "snapshots", false, func(name string, _ int64) error { return present.add(name) }); err != nil {
 		return err
 	}
 	if err := s.reconcilePresence(ctx, record.repo.id, present); err != nil {
@@ -184,7 +218,7 @@ func (s *Service) reconcileRepository(ctx context.Context, record policyRecord) 
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		candidates = append(candidates, name)
+		candidates = append(candidates, hex.EncodeToString(name[:]))
 		if len(candidates) == housekeepingChunk {
 			if err := count(); err != nil {
 				return err
@@ -199,7 +233,7 @@ func (s *Service) reconcileRepository(ctx context.Context, record policyRecord) 
 	})
 }
 
-func (s *Service) reconcilePresence(ctx context.Context, repo string, files map[string]bool) error {
+func (s *Service) reconcilePresence(ctx context.Context, repo string, files snapshotNames) error {
 	after := ""
 	for {
 		rows, err := snapshotPresenceChunk(ctx, s.db.Reader(), repo, after)
@@ -212,7 +246,7 @@ func (s *Service) reconcilePresence(ctx context.Context, repo string, files map[
 				return err
 			}
 			after = row.id
-			if present := files[row.id]; present != row.present {
+			if present := files.has(row.id); present != row.present {
 				edits = append(edits, snapshotPresence{id: row.id, present: present})
 			}
 		}

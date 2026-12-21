@@ -257,6 +257,9 @@ func (s *Storage) CheckProposal(ctx context.Context, q db.Querier, workspace, ki
 	return nil
 }
 
+// probePages is enough to list the probe object, alone under its own prefix (S14-TGT-2).
+const probePages = 3
+
 // ProbeTarget puts, reads, lists and deletes a probe object and reads versioning, through the workspace's egress
 // (S14-TGT-2). It returns the versioning state, or a *ProbeError.
 func (s *Storage) ProbeTarget(ctx context.Context, workspace string, in TargetInput) (string, error) {
@@ -264,6 +267,7 @@ func (s *Storage) ProbeTarget(ctx context.Context, workspace string, in TargetIn
 	if err != nil {
 		return "", err
 	}
+	client = client.WithMaxPages(probePages)
 	fail := func(step string, err error) (string, error) {
 		probe := &ProbeError{Step: step, Status: s3.StatusOf(err), Code: "request_failed"}
 		var known *s3.Error

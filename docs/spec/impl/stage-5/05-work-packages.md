@@ -63,7 +63,7 @@ allowance flag, the unexpected-delete rate, the trash, the restart and restore c
 flush and in-memory updates; workspace budget and reservations; the free-space reserve and `backups_storage`; the
 alert sources `backup_job` and `backup_repo` and every kind of `S5-ALR-2` registered here, so the policy's alerts
 are real calls (tests use a fake `Opener` recording each call).
-**IDs:** S5-POL-1…8, S5-BUD-2…5, S5-BUD-1 (admission), S5-ALR-1, S5-ALR-2, S5-2.
+**IDs:** S5-POL-1…8, S5-BUD-2…6, S5-BUD-1 (admission), S5-ALR-1, S5-ALR-2, S5-2.
 **Tests first (fake clock):** every cell of the agent column of the `S5-POL-1` table (the read-token column is
 WP-05); window open; a redelivery of the same command id inside and after its window opens nothing new; no
 maintenance claim while a window is open or closing; a result of another command id changes no window; close at
@@ -98,7 +98,7 @@ modification times kept; each CLI audit row with actor `cli`.
 
 **Creates:** the YAML subset reader, source validation, tool versions, `password_confirmed_at` and `initialized`
 reading, the `backup.agent_status` report on start and `SIGHUP`, the dump argv builders, `dump-check`, `docker-exec`,
-`Client.Exec`, temp-file handling; the agent test seams. **IDs:** S5-CONF-1…5, S5-DMP-1…3, S5-DMP-5, S5-DMP-7, S5-DCK-1,
+`Client.Exec`, temp-file handling; the agent test seams. **IDs:** S5-CONF-1…6, S5-DMP-1…3, S5-DMP-5, S5-DMP-7, S5-DCK-1,
 S5-WIRE-3. **Tests first:** the `S5-CONF-1` example and each refused YAML construct with its line; each field rule;
 per-source errors next to working sources; `SIGHUP` reload; argv per type and placement without secrets; `dump-check`
 marks, exit codes and the constant-memory 1 GiB stream; `docker-exec` against the fake Docker API with split frames and
@@ -146,7 +146,7 @@ file modes; the YAML append keeps the existing text byte for byte; printed SQL w
 **Creates:** config section `backup`, report handler, job creation, jobs `backups_schedule`, `backups_missed`,
 `backups_maintain`, `backups_retention`, slot claims with `SendTx`, Run now and maintenance now as service
 functions, `OnProgress` status, result handlers for both commands, the pending retention logic.
-**IDs:** S5-SRC-1…3, S5-SCH-1…7, S5-RES-1…4, S5-MAI-1…5, S5-RET-1…5, S5-7, S5-A3.
+**IDs:** S5-SRC-1…4, S5-SCH-1…7, S5-RES-1…4, S5-MAI-1…5, S5-RET-1…5, S5-7, S5-A3.
 **Tests first (fake clock, fake agent):** the report upsert, `present` 0 and job creation, an invalid report acked
 and ignored; the 100-source cap retiring the oldest absent sources first; every case of `S5-SCH-7`; claims racing;
 a scheduled success after its grace does not satisfy the slot; Run now 409 and 503, a repeated `request_id`

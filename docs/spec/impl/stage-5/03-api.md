@@ -123,7 +123,7 @@ Job PATCH writable fields: `enabled`, `schedule`, `retention`, `timeout_s`, `lab
   point-in-time token). Response 201 with `username` `read-<token id>`, the token, `expires_ms`, `as_of_ms` (or
   `null`), `repo_url`. Works for archived repositories of the live workspace. The view: `S5-TOK-5`.
 - **S5-API-7** Storage: `limit_bytes` = `limit_backup_gb` GiB; the sums of `S5-BUD-1` without reservations, from
-  the in-memory counters.
+  the in-memory counters, in counted bytes (`S5-BUD-6`).
 - **S5-API-8** Hub storage: the hub-wide used and trash bytes, `free_bytes` and `total_bytes` of the data
   filesystem (`statfs` at request time) and `reserve_bytes` (`S5-BUD-2`).
 - **S5-API-9** Agent self (route 146): `{server_id, repo_url}` of the calling agent; `repo_url` `null` while the

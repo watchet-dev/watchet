@@ -65,7 +65,11 @@ func (s *Storage) store(w http.ResponseWriter, r *http.Request, repo repoStorage
 	var admission *reservation
 	if s.policy != nil {
 		state = s.policy.track(repo.policyRepo)
-		admission, err = s.policy.reserve(r.Context(), state, repo.workspace, r.ContentLength)
+		charge := r.ContentLength
+		if objects.atomic() {
+			charge = diskCharge(charge)
+		}
+		admission, err = s.policy.reserve(r.Context(), state, repo.workspace, charge)
 		if err != nil {
 			return time.Time{}, err
 		}

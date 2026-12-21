@@ -15,7 +15,9 @@ import (
 	"time"
 )
 
-const maxAnswer = 16 << 20
+// maxAnswer bounds every XML answer but a listing page: errors and bucket settings take a kilobyte or two
+// (S14-S3-4).
+const maxAnswer = 64 << 10
 
 // ErrNotFound is a missing key, version or bucket configuration.
 var ErrNotFound = errors.New("s3: not found")
@@ -70,6 +72,7 @@ type Client struct {
 	creds     Credentials
 	http      *http.Client
 	now       func() time.Time
+	maxPages  int // of one listing; 0 is no limit
 }
 
 // New validates the endpoint. now gives the signing time.
@@ -148,7 +151,7 @@ func (c *Client) do(ctx context.Context, req request) (*http.Response, error) {
 		var answer struct {
 			Code string `xml:"Code"`
 		}
-		data, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+		data, _ := io.ReadAll(io.LimitReader(resp.Body, maxAnswer))
 		if xml.Unmarshal(data, &answer) == nil {
 			failure.Code = answer.Code
 		}
@@ -156,7 +159,7 @@ func (c *Client) do(ctx context.Context, req request) (*http.Response, error) {
 	return nil, failure
 }
 
-// call performs a request whose XML answer is decoded into into (nil discards it).
+// call performs a request whose small XML answer is decoded into into (nil discards it).
 func (c *Client) call(ctx context.Context, req request, into any) (http.Header, error) {
 	resp, err := c.do(ctx, req)
 	if err != nil {
@@ -168,7 +171,7 @@ func (c *Client) call(ctx context.Context, req request, into any) (http.Header, 
 		return nil, err
 	}
 	if len(data) > maxAnswer {
-		return nil, errors.New("s3: answer too large")
+		return nil, errAnswerTooLarge
 	}
 	if into != nil {
 		if err := xml.Unmarshal(data, into); err != nil {
@@ -185,4 +188,11 @@ func xmlBody(v any) ([]byte, error) {
 		return nil, err
 	}
 	return b.Bytes(), nil
+}
+
+// WithMaxPages is the client with a limit on the pages of one listing; a longer listing is an error.
+func (c *Client) WithMaxPages(n int) *Client {
+	limited := *c
+	limited.maxPages = n
+	return &limited
 }

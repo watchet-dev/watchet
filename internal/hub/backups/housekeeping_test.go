@@ -99,7 +99,7 @@ VALUES (?,?,?,'db','db.sqlite',1,1,1,0,?)`, repo, name, name[:8], stamp)
 	runHousekeeping(t, h, "maintenance_hourly")
 	got := h.Read(t, `SELECT (SELECT count(*) FROM backup_runs) runs, (SELECT count(*) FROM backup_read_tokens) tokens,
 (SELECT count(*) FROM backup_snapshots) snapshots, trash_bytes FROM backup_repos WHERE id=?`, repo)[0]
-	if got["runs"] != int64(1) || got["tokens"] != int64(1) || got["snapshots"] != int64(1) || got["trash_bytes"] != int64(5) {
+	if got["runs"] != int64(1) || got["tokens"] != int64(1) || got["snapshots"] != int64(1) || got["trash_bytes"] != int64(4096) {
 		t.Fatalf("boundary state: %v", got)
 	}
 	if _, err := os.Stat(path); err != nil {
@@ -201,7 +201,7 @@ VALUES (?,?,?,'db','db.sqlite',1,1,8,0,2),(?,?,?,'db','db.sqlite',1,1,4,1,NULL)`
 		t.Fatal(err)
 	}
 	got := h.Read(t, "SELECT used_bytes,unknown_snapshots FROM backup_repos WHERE id=?", repo)[0]
-	if got["used_bytes"] != int64(15) || got["unknown_snapshots"] != int64(1) {
+	if got["used_bytes"] != int64(2*4096) || got["unknown_snapshots"] != int64(1) {
 		t.Fatalf("repository counters: %v", got)
 	}
 	rows := h.Read(t, "SELECT present,absent_ms FROM backup_snapshots WHERE snapshot_id=?", lost)

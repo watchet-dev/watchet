@@ -244,6 +244,8 @@ var reasons = []reasonRule{
 		return l.t(text{"{free} free for backups, the reserve is {reserve}", "Свободно {free} для бэкапов, резерв {reserve}"},
 			"free", l.bytes(free), "reserve", l.bytes(reserve))
 	}),
+	pattern(`^Backup storage has (\d+) inodes free; reserve is (\d+) inodes$`,
+		"{1} inodes free for backups, the reserve is {2}", "Свободно инодов для бэкапов: {1}, резерв {2}"),
 
 	// Heartbeats (internal/hub/heartbeats).
 	custom(`^missed: no ping by (\d{4}-\d{2}-\d{2} \d{2}:\d{2}) UTC$`, func(l Locale, m []string) string {

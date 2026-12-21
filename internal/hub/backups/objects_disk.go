@@ -55,7 +55,7 @@ func lstatFile(root *os.Root, path string) (objectInfo, error) {
 	if !info.Mode().IsRegular() {
 		return objectInfo{}, errNotRegular
 	}
-	return objectInfo{size: info.Size(), received: info.ModTime()}, nil
+	return objectInfo{size: info.Size(), received: info.ModTime(), onDisk: true}, nil
 }
 
 func (d diskObjects) stat(_ context.Context, ref objectRef) (objectInfo, error) {
@@ -88,7 +88,7 @@ func openFile(root *os.Root, path string) (io.ReadSeekCloser, objectInfo, error)
 	if err != nil {
 		return nil, objectInfo{}, errors.Join(err, f.Close())
 	}
-	return f, objectInfo{size: info.Size(), received: info.ModTime()}, nil
+	return f, objectInfo{size: info.Size(), received: info.ModTime(), onDisk: true}, nil
 }
 
 func (d diskObjects) list(ctx context.Context, kind string, sized bool, visit func(string, int64) error) error {
@@ -186,7 +186,7 @@ func (d diskObjects) removeLock(_ context.Context, ref objectRef) (int64, error)
 	if err := root.Remove(d.livePath(ref)); err != nil {
 		return 0, err
 	}
-	return info.size, nil
+	return info.charge(), nil
 }
 
 func (d diskObjects) trash(_ context.Context, ref objectRef, info objectInfo, now time.Time) (int64, error) {
@@ -203,7 +203,7 @@ func (d diskObjects) trash(_ context.Context, ref objectRef, info objectInfo, no
 }
 
 func moveToTrash(root *os.Root, src, dst string, info objectInfo) (int64, error) {
-	delta := info.size
+	delta := info.charge()
 	if old, err := root.Lstat(dst); err == nil {
 		if !old.Mode().IsRegular() {
 			return 0, forbiddenStorage
@@ -211,7 +211,7 @@ func moveToTrash(root *os.Root, src, dst string, info objectInfo) (int64, error)
 		if !info.received.Before(old.ModTime()) {
 			return 0, root.Remove(src)
 		}
-		delta -= old.Size()
+		delta -= diskCharge(old.Size())
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return 0, err
 	}
@@ -265,6 +265,7 @@ func (d diskObjects) liveFiles(ctx context.Context, visit func(ref objectRef, si
 	})
 }
 
+// sumStorageFiles adds up what the files under dir are charged (S5-BUD-6).
 func sumStorageFiles(dir string, skipTmp bool) (int64, error) {
 	var bytes int64
 	err := filepath.WalkDir(dir, func(_ string, entry os.DirEntry, err error) error {
@@ -287,7 +288,7 @@ func sumStorageFiles(dir string, skipTmp bool) (int64, error) {
 		if err != nil {
 			return err
 		}
-		bytes += info.Size()
+		bytes += diskCharge(info.Size())
 		return nil
 	})
 	return bytes, err

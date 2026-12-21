@@ -55,7 +55,23 @@ func refOf(path string) (objectRef, bool) {
 type objectInfo struct {
 	size     int64
 	received time.Time
+	onDisk   bool
 }
+
+// charge is what the object counts in the byte counters.
+func (i objectInfo) charge() int64 {
+	if i.onDisk {
+		return diskCharge(i.size)
+	}
+	return i.size
+}
+
+// diskBlock is the least a file takes on the hub disk.
+const diskBlock = 4 << 10
+
+// diskCharge is what an object of size bytes counts on the hub disk: a tiny one still takes a block and an inode
+// (S5-BUD-6).
+func diskCharge(size int64) int64 { return max(size, diskBlock) }
 
 // spoolFile is an upload's local copy before it is stored, with its digests.
 type spoolFile struct {
@@ -86,7 +102,8 @@ type repoObjects interface {
 	// atomic reports whether put is a quick local link that runs under the repository lock.
 	atomic() bool
 	removeLock(ctx context.Context, ref objectRef) (int64, error)
-	// trash moves a deleted file into the trash and returns how much the trash grew.
+	// trash moves a deleted file into the trash and returns how much the trash grew. Like removeLock and measure it
+	// counts charged bytes (objectInfo.charge), which the counters hold.
 	trash(ctx context.Context, ref objectRef, info objectInfo, now time.Time) (int64, error)
 	// measure returns used and trash bytes; landing paths are uploads in flight, counted when they finish.
 	measure(ctx context.Context, landing map[string]bool) (used, trash int64, err error)

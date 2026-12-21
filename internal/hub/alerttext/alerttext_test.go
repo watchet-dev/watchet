@@ -109,6 +109,8 @@ func TestS9_MSG_3_Reasons(t *testing.T) {
 		{"ru", "no data for 180 s", "Нет данных 3 мин"},
 		{"ru", "Hub admin Ann joined as developer", "Администратор хаба Ann добавлен в пространство: разработчик"},
 		{"ru", "Backup storage has 1610612736 bytes free; reserve is 1073741824 bytes", "Свободно 1,5 ГБ для бэкапов, резерв 1,0 ГБ"},
+		{"en", "Backup storage has 99 inodes free; reserve is 100 inodes", "99 inodes free for backups, the reserve is 100"},
+		{"ru", "Backup storage has 99 inodes free; reserve is 100 inodes", "Свободно инодов для бэкапов: 99, резерв 100"},
 		{"en", "restic: repository is locked", "restic: repository is locked"},
 	} {
 		title, body := alerttext.New(tc.lang, "UTC").Message(alerttext.Alert{Event: "point", Kind: "test", Name: "n", Reason: tc.raw, Started: opened, At: opened})

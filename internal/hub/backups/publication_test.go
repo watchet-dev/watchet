@@ -31,7 +31,8 @@ INSERT INTO workspaces VALUES ('workspace', 1)`)
 	}
 	s := NewStorage(t.TempDir(), d, c, nil)
 	s.policy = &storagePolicy{storage: s, repos: make(map[string]*repositoryState), config: PolicyConfig{
-		Space: func(string) (int64, int64, error) { return 100 << 30, 100 << 30, nil },
+		Space:  func(string) (int64, int64, error) { return 100 << 30, 100 << 30, nil },
+		Inodes: func(string) (int64, int64, error) { return 0, 0, nil },
 	}}
 	repo := repoStorage{policyRepo: policyRepo{id: "repo", server: "fixture", workspace: "workspace"}}
 	for _, dir := range []string{"index", ".tmp"} {

@@ -168,7 +168,7 @@ Routes 147–153 (03-api.md), policy `Machine("restic")`, `Hosts(MachineHost)`, 
   1. no `Content-Length` → 411 `length_required`; over 128 MiB → 413 before reading;
   2. the name already exists: `config` → 403; any other type → the body is read and hashed and discarded; a hash
      equal to the name → 200, nothing written (a retry of an upload that landed); else 400 `bad_request`;
-  3. the budget and reserve checks (`S5-BUD-1`, `S5-BUD-2`) reserve `Content-Length` bytes;
+  3. the budget and reserve checks (`S5-BUD-1`, `S5-BUD-2`) reserve the bytes the upload counts (`S5-BUD-6`);
   4. the body is copied into a new file `.tmp/<random>` (0600, `O_EXCL`) through a reader limited to
      `Content-Length`, with SHA-256 computed while writing; a short body, a read error or the deadline → the temp
      file is removed and the request ends (400 when an answer is still possible);
@@ -219,10 +219,10 @@ Routes 147–153 (03-api.md), policy `Machine("restic")`, `Hosts(MachineHost)`, 
 - **S5-POL-4** Floor: a delete of `snapshots/<name>` whose file modification time (its receipt time,
   `S5-RST-5`) is later than now − `WATCHET_BACKUP_MIN_KEEP_DAYS` days → 403 and the same alert rule as
   `S5-POL-3`, also inside a window.
-- **S5-POL-5** Brake: inside a window, unless `window_allowed`, a delete of a file of `s` bytes is refused when
-  `window_held` is set or when `window_deleted_bytes + s` > max(`window_start_bytes` / 2, 100 MiB); the first such
-  refusal sets `window_held` and sends `backup_mass_delete`; every later delete of that window is refused
-  silently. An accepted delete adds `s` to `window_deleted_bytes`.
+- **S5-POL-5** Brake: inside a window, unless `window_allowed`, a delete of a file that counts `s` bytes (`S5-BUD-6`)
+  is refused when `window_held` is set or when `window_deleted_bytes + s` > max(`window_start_bytes` / 2, 100 MiB);
+  the first such refusal sets `window_held` and sends `backup_mass_delete`; every later delete of that window is
+  refused silently. An accepted delete adds `s` to `window_deleted_bytes`.
 - **S5-POL-6** At hub start, and in its `selfbackup.OnRestore` hook (Stage 0 05-operations.md), every window that is
   still effectively open or closing (`window_open_ms` set and `window_close_ms` NULL or > now) gets
   `window_close_ms` = now (one write), so no window survives a restart or a restore.
@@ -242,24 +242,32 @@ Routes 147–153 (03-api.md), policy `Machine("restic")`, `Hosts(MachineHost)`, 
 
 - **S5-BUD-1** `quota.Register("backup_gb", 20)` adds `limit_backup_gb` to the Stage 1 limits route (0–1000). A
   workspace's usage = used + trash bytes of every repository whose `workspace_id` is the workspace and
-  `workspace_purged_ms` is NULL (archived ones included) + the reservations of uploads in flight. An upload of
-  `L` bytes is admitted when usage + `L` ≤ `limit_backup_gb` GiB, else 507 `storage_quota`.
-- **S5-BUD-2** Reserve: reserve = max(`WATCHET_BACKUP_MIN_FREE_GB` GiB, 10 % of the data filesystem's size). An
-  upload is refused with 507 `storage_reserve` when free bytes (`statfs` at admission) − every reservation in
-  flight − `L` < reserve. Job `backups_storage` (every minute) opens `backup_storage_low` when free < reserve and
-  resolves it when free ≥ reserve. Because the reserve exceeds `WATCHET_MIN_FREE_MB` (`S5-CFG-1`), uploads stop
-  before the SQLite writer's disk guard (`S0-DB-18`) can trip.
+  `workspace_purged_ms` is NULL (archived ones included) + the reservations of uploads in flight. An upload of `L`
+  bytes (counted as in `S5-BUD-6`) is admitted when usage + `L` ≤ `limit_backup_gb` GiB, else 507 `storage_quota`.
+- **S5-BUD-2** Reserve: reserve = max(`WATCHET_BACKUP_MIN_FREE_GB` GiB, 10 % of the data filesystem's size). An upload
+  is refused with 507 `storage_reserve` when free bytes (`statfs` at admission) − every reservation in flight − `L` <
+  reserve. Job `backups_storage` (every minute) opens `backup_storage_low` when free < reserve and resolves it when
+  free ≥ reserve. The same holds for inodes: with fewer free than 10 % of the filesystem's inodes uploads are refused
+  with `storage_reserve` and the alert is open, its reason naming the inodes; a filesystem that reports zero inodes
+  (btrfs) has no such limit. Because the reserve exceeds `WATCHET_MIN_FREE_MB` (`S5-CFG-1`), uploads stop before the
+  SQLite writer's disk guard (`S0-DB-18`) can trip.
 - **S5-BUD-3** Deadline: every storage request ends at its 15-minute deadline; an upload cut by it leaves no file
   and releases its reservation.
 - **S5-BUD-4** Isolation: a refused or slow upload of one workspace takes no lock or slot another workspace's
   upload needs (budgets per workspace, slots per credential, policy mutex per repository). `S5-A6` checks it.
-- **S5-BUD-5** Counters: at start the hub sums the sizes of the regular files of each repository directory (not
-  `.tmp/`) and of its trash directory into memory; every landed upload, accepted delete and trash expiry updates
-  them. Job `backups_flush` (every minute) writes changed `used_bytes`, `trash_bytes` and `window_deleted_bytes`
-  in one `db.WriteLow`. The hourly reconcile (`S5-HK-2`) rescans and replaces them, so a CLI trash restore or
-  purge is reflected within an hour. A rescan of one repository holds its policy mutex (`S5-POL-8`) and an upload
-  counts its landed file under the same mutex, so a rescan never drops or doubles an upload or delete that
-  completes during it; reservations in flight are kept apart from the scanned numbers.
+- **S5-BUD-5** Counters: at start the hub sums what the regular files count (`S5-BUD-6`) of each repository directory
+  (not `.tmp/`) and of its trash directory into memory; every landed upload, accepted delete and trash expiry updates
+  them. Job `backups_flush` (every minute) writes changed `used_bytes`, `trash_bytes` and `window_deleted_bytes` in
+  one `db.WriteLow`. The hourly reconcile (`S5-HK-2`) rescans and replaces them, so a CLI trash restore or purge is
+  reflected within an hour. A rescan of one repository holds its policy mutex (`S5-POL-8`) and an upload counts its
+  landed file under the same mutex, so a rescan never drops or doubles an upload or delete that completes during it;
+  reservations in flight are kept apart from the scanned numbers.
+- **S5-BUD-6** An object on the hub disk, live or in the trash, counts max(its size, 4 KiB): a tiny file still takes a
+  block and an inode. Reservations, landed uploads, deletes, the trash, the scan at start and the hourly reconcile
+  count alike. The used and trash bytes that the pages, the API and the metrics show are these counted bytes, so they
+  add up to the quota; sizes of single files (restic's listings, a snapshot's dump size, `dumps trash list`) are real.
+  An object in a bucket counts its size. Packs are far larger than a block, so in an ordinary repository only the
+  snapshot, index and lock files and small packs count more: about 11 KiB for each kept backup.
 
 ### Read tokens
 
@@ -344,6 +352,12 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
   Applying the same report twice changes nothing but `updated`.
 - **S5-SRC-3** Config section `backup` = `{"repo_url": "<machine URL>/api/watchet/restic/<server id>/"}`; `null`
   while the machine URL is not set. The agent needs nothing else from the hub: jobs travel in commands.
+- **S5-SRC-4** When the agent cannot use its source file (`S5-CONF-6`), the report has `sources` null and
+  `sources_error` (≤ 500, cut). The hub then keeps the server's sources and jobs as they are, puts the error on every
+  source that is `present`, and resolves no alert: scheduled runs go on, fail on the agent with that error and open
+  `backup_failed`. The next report with a list replaces the errors. `sources` null without `sources_error` is invalid
+  data (`S5-SRC-1`). An empty list means the server has no sources, from an agent of any version: one from before
+  `sources_error` also sends it for a file broken at its start, which the hub cannot tell apart.
 
 ## Scheduler (`backups`)
 
@@ -506,7 +520,7 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
   one top-level key `sources:`; a list of items, each `- key: value` followed by `key: value` lines at the item's
   indentation; scalar values plain, single-quoted (`''` for a quote) or double-quoted (only `\"` and `\\` escapes);
   spaces only. Tabs, anchors, flow collections, multi-line scalars and any other key → a file error with the line
-  number; then no source runs and the report carries the error on every source. A test parses the example below and a
+  number; then no source runs and the report carries the error (`S5-CONF-6`). A test parses the example below and a
   file with each refused construct.
 
   ```yaml
@@ -550,6 +564,11 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
 - **S5-CONF-5** `password_confirmed_at` is the time stored in `/etc/watchet-agent/secrets/restic.confirmed`
   (`S5-PWD-2`); `initialized` is the result of `restic cat config` at module start and after each reload (exit 0 →
   true).
+- **S5-CONF-6** A file that is there but cannot be read or parsed is not an empty one, and what it still lists may be
+  incomplete. When an earlier read since the agent's start gave sources, the report lists those, each with the error.
+  Otherwise `sources` is null and `sources_error` has the error (`S5-SRC-4`); a hub without that field finds the
+  report invalid and leaves its sources alone. Until the file is fixed, a run of any source ends with `ok` false and
+  the file's error. A missing file is an empty list.
 
 ## Agent: `backup` module (`internal/agent/backup`)
 

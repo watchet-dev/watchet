@@ -180,29 +180,71 @@ func validFileHash(name string) bool {
 	return len(name) == 64 && strings.Trim(name, "0123456789abcdef") == ""
 }
 
+const (
+	landedLifetime = 24 * time.Hour
+	// maxLandedSnapshots is per repository: a run's result follows its upload, so only the newest matter.
+	maxLandedSnapshots = 1000
+)
+
 // landedSnapshots remembers when snapshot files were stored, for the run result that names them (S14-STO-7).
 type landedSnapshots struct {
 	mu    sync.Mutex
-	items map[string]time.Time
+	repos map[string]*landedRepo
 }
 
+type landedRepo struct {
+	at    map[string]time.Time
+	order []landedSnapshot // oldest first
+}
+
+type landedSnapshot struct {
+	name string
+	at   time.Time
+}
+
+// add drops what has expired from the old end of each repository's list, and the oldest of a full one.
 func (l *landedSnapshots) add(repo, name string, at time.Time) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.items == nil {
-		l.items = map[string]time.Time{}
-	}
-	for key, landed := range l.items {
-		if at.Sub(landed) > 24*time.Hour {
-			delete(l.items, key)
+	for id, landed := range l.repos {
+		for len(landed.order) > 0 && at.Sub(landed.order[0].at) > landedLifetime {
+			landed.dropOldest()
+		}
+		if len(landed.order) == 0 {
+			delete(l.repos, id)
 		}
 	}
-	l.items[repo+"/"+name] = at
+	landed := l.repos[repo]
+	if landed == nil {
+		if l.repos == nil {
+			l.repos = map[string]*landedRepo{}
+		}
+		landed = &landedRepo{at: map[string]time.Time{}}
+		l.repos[repo] = landed
+	}
+	if len(landed.order) == maxLandedSnapshots {
+		landed.dropOldest()
+	}
+	landed.at[name] = at
+	landed.order = append(landed.order, landedSnapshot{name, at})
+}
+
+func (r *landedRepo) dropOldest() {
+	oldest := r.order[0]
+	r.order = r.order[1:]
+	// A name stored again since has a newer entry further on.
+	if r.at[oldest.name].Equal(oldest.at) {
+		delete(r.at, oldest.name)
+	}
 }
 
 func (l *landedSnapshots) get(repo, name string) (time.Time, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	at, ok := l.items[repo+"/"+name]
+	landed := l.repos[repo]
+	if landed == nil {
+		return time.Time{}, false
+	}
+	at, ok := landed.at[name]
 	return at, ok
 }

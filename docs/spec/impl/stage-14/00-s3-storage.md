@@ -42,12 +42,19 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
   ListObjectsV2 and ListObjectVersions (every page, versions and delete markers in key order, newest first),
   GetBucketVersioning, GetObjectLockConfiguration, PutObjectRetention. Nothing else. A ranged GET needs a 206
   answer starting at the offset asked; a whole-object answer is accepted only from offset 0, cut to the length.
-- **S14-S3-4** A non-2xx answer becomes an error with the HTTP status and the S3 `Code` (a missing key or version
-  is `ErrNotFound`); XML answers are read up to 16 MiB. No error, log line or response names a secret key.
+- **S14-S3-4** A non-2xx answer becomes an error with the HTTP status and the S3 `Code` (a missing key or version is
+  `ErrNotFound`); an XML answer other than a listing page is read up to 64 KiB, a larger one is an error. No error,
+  log line or response names a secret key.
 - **S14-S3-5** `internal/hub/s3/s3test` is an in-memory S3 server for tests: path-style, SigV4 checked with the
   same signer, versioning on or off, Object Lock retention, `Content-MD5` and payload SHA-256 checked, ListObjectsV2
   and ListObjectVersions paging. The hub's tests run against it; the `s3test` suite runs against MinIO
   (`S14-A1`…`S14-A3`).
+- **S14-S3-6** A listing page is decoded as a stream, and only the fields the hub uses are kept. A page is refused
+  over 4 MiB (a full page of 1024-byte keys is about half of that), with more than 2000 elements (S3 sends at most
+  1000 entries), with a tag, text or comment over 16 KiB, or nested deeper than 16. The end of the request's context
+  ends the decoding. A listing whose next marker repeats is an error. Where names are kept in memory their number is
+  bounded: 10,000 versions of one key, and 200,000 snapshots of one repository in the reconcile (`S5-HK-2`), which
+  then fails for that repository alone.
 
 ## Hub bucket
 
@@ -110,9 +117,9 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
   `watchet-received` metadata of an object the move wrote, else Last-Modified), a delete marker's its
   Last-Modified; `locks/` is empty. A bucket without versioning shows its current objects received by `T`.
 - **S14-STO-7** Reconcile (`S5-HK-2`) reads the bucket: a listing for snapshot presence and unknown snapshots.
-  `received_ms` of a new snapshot row (`S5-RES-1`) is the hub's receipt time of that upload, kept in memory for a
-  day, else the time the run is recorded. At start a bucket repository's counters come from the database until
-  its first rescan.
+  `received_ms` of a new snapshot row (`S5-RES-1`) is the hub's receipt time of that upload, kept in memory for a day
+  (the newest 1000 of each repository), else the time the run is recorded. At start a bucket repository's counters
+  come from the database until its first rescan.
 - **S14-STO-8** A failed bucket request answers restic with 503 `storage_unavailable` and `Retry-After: 5`; the
   log line has the repository, the operation and the S3 status and code. Bucket requests of a workspace's own
   bucket go through that workspace's egress (O-18); the hub bucket through the hub's own client.
@@ -175,7 +182,8 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
   that names versions without keeping them does), and read the bucket's versioning state (a 403 records `Unknown`,
   used as without versioning, owner 2026-12-21); with versioning on, also
   read the probe's version and find it in a version listing (step `versions`), as a repository's reads pin a version
-  and its scans list versions. A failed step → 422 `probe_failed` naming the step and the S3 status and code;
+  and its scans list versions. The probe reads at most 3 pages of a listing; a longer one fails its step.
+  A failed step → 422 `probe_failed` naming the step and the S3 status and code;
   nothing is stored, and a failure after the put still deletes the probe object as far as the key may. A passed
   probe stores the proposal, notifies the workspace
   (`backup_target_proposed`) and the hub admins (`backup_target_review`, linking to Admin → Backup storage), and

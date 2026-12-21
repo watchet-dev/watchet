@@ -80,6 +80,10 @@ sources:
     path: /srv/app/app.db
 ```
 
+Run `sudo systemctl reload watchet-agent` after an edit. If the file cannot be read or is not valid in
+this format, no database of the server is backed up until it is fixed: the Backups page shows the error at each of
+them, and scheduled backups fail and alert. Removing the file, or every entry under `sources:`, removes the databases from the page.
+
 A PostgreSQL source with `socket` can set `port` when the socket file is named `.s.PGSQL.<port>`.
 
 ## Keep the repository password
@@ -130,8 +134,10 @@ restic log. When the server will not run maintenance again soon (it is offline o
 closes both incidents after you enter your password.
 
 A workspace has 20 GiB for backups by default, counting live and archived repositories and trash; a hub admin
-changes it in **Admin → Workspaces → Limits and access**. The hub also refuses uploads when its disk would fall
-below 5 GiB free or 10% of the disk, whichever is larger.
+changes it in **Admin → Workspaces → Limits and access**. On the hub's disk a file counts at least 4 KiB, the
+least it takes there; for an ordinary repository that adds about 11 KiB per kept backup. The hub also refuses uploads
+when its disk would fall below 5 GiB free or 10% of the disk, whichever is larger, and when fewer than 10% of the
+file system's inodes are free.
 
 ## Where dumps are stored
 

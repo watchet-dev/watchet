@@ -46,7 +46,7 @@ func (p *storagePolicy) remove(ctx context.Context, repo policyRepo, objects rep
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	size := info.size
+	size := info.charge()
 	now := p.storage.clock.Now()
 	p.mu.Lock()
 	window := st.window

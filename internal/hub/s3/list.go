@@ -28,92 +28,55 @@ type Version struct {
 	LastModified time.Time
 }
 
-type listResult struct {
-	Truncated bool   `xml:"IsTruncated"`
-	Next      string `xml:"NextContinuationToken"`
-	Contents  []struct {
-		Key          string    `xml:"Key"`
-		Size         int64     `xml:"Size"`
-		LastModified time.Time `xml:"LastModified"`
-	} `xml:"Contents"`
-}
-
 // List visits every current object under prefix, a page at a time (ListObjectsV2).
 func (c *Client) List(ctx context.Context, prefix string, visit func(Listed) error) error {
+	query := url.Values{"list-type": {"2"}, "prefix": {prefix}}
 	token := ""
-	for {
-		query := url.Values{"list-type": {"2"}, "prefix": {prefix}}
-		if token != "" {
-			query.Set("continuation-token", token)
-		}
-		var page listResult
-		if _, err := c.call(ctx, request{method: http.MethodGet, query: query}, &page); err != nil {
+	for number := 1; ; number++ {
+		page, err := c.page(ctx, number, query, "Contents")
+		if err != nil {
 			return err
 		}
-		for _, item := range page.Contents {
+		for _, item := range page.entries {
 			if err := visit(Listed{Key: item.Key, Size: item.Size, LastModified: item.LastModified}); err != nil {
 				return err
 			}
 		}
-		if !page.Truncated {
+		if !page.truncated {
 			return nil
 		}
-		if page.Next == "" || page.Next == token {
+		if page.token == "" || page.token == token {
 			return errors.New("s3: truncated listing without a continuation token")
 		}
-		token = page.Next
+		token = page.token
+		query.Set("continuation-token", token)
 	}
-}
-
-type versionEntry struct {
-	XMLName      xml.Name
-	Key          string    `xml:"Key"`
-	VersionID    string    `xml:"VersionId"`
-	Latest       bool      `xml:"IsLatest"`
-	Size         int64     `xml:"Size"`
-	LastModified time.Time `xml:"LastModified"`
-}
-
-type versionsResult struct {
-	Truncated     bool           `xml:"IsTruncated"`
-	NextKey       string         `xml:"NextKeyMarker"`
-	NextVersionID string         `xml:"NextVersionIdMarker"`
-	Entries       []versionEntry `xml:",any"`
 }
 
 // ListVersions visits every version and delete marker under prefix in the order S3 returns them: by key, and within
 // a key newest first (ListObjectVersions).
 func (c *Client) ListVersions(ctx context.Context, prefix string, visit func(Version) error) error {
+	query := url.Values{"versions": {""}, "prefix": {prefix}}
 	key, version := "", ""
-	for {
-		query := url.Values{"versions": {""}, "prefix": {prefix}}
-		if key != "" {
-			query.Set("key-marker", key)
-			query.Set("version-id-marker", version)
-		}
-		var page versionsResult
-		if _, err := c.call(ctx, request{method: http.MethodGet, query: query}, &page); err != nil {
+	for number := 1; ; number++ {
+		page, err := c.page(ctx, number, query, "Version", "DeleteMarker")
+		if err != nil {
 			return err
 		}
-		for _, entry := range page.Entries {
-			marker := entry.XMLName.Local == "DeleteMarker"
-			if !marker && entry.XMLName.Local != "Version" {
-				continue
-			}
-			if err := visit(Version{
-				Key: entry.Key, VersionID: entry.VersionID, Latest: entry.Latest, DeleteMarker: marker,
-				Size: entry.Size, LastModified: entry.LastModified,
-			}); err != nil {
+		for _, entry := range page.entries {
+			if err := visit(entry); err != nil {
 				return err
 			}
 		}
-		if !page.Truncated {
+		if !page.truncated {
 			return nil
 		}
-		if page.NextKey == "" || page.NextKey == key && page.NextVersionID == version {
+		if page.keyMarker == "" || page.keyMarker == key && page.versionMarker == version {
 			return errors.New("s3: truncated version listing without a marker")
 		}
-		key, version = page.NextKey, page.NextVersionID
+		key, version = page.keyMarker, page.versionMarker
+		query.Set("key-marker", key)
+		query.Set("version-id-marker", version)
 	}
 }
 

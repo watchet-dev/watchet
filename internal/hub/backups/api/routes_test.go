@@ -265,13 +265,13 @@ func TestS5_API_7_S5_API_8_S5_DSH_1_S5_OBS_1_S5_WIRE_1_ProductionWiring(t *testi
 		Limit int64 `json:"limit_bytes"`
 	}
 	assertStatus(t, f.seed.Obs.Do("GET", f.base+"/storage", nil), 200, "").Decode(&state)
-	if state.Used != 13 || state.Limit != 20<<30 {
+	if state.Used != 4096 || state.Limit != 20<<30 {
 		t.Fatalf("storage figures: %+v", state)
 	}
 	hubPath := "/api/watchet/hub/backups/storage"
 	assertStatus(t, f.seed.Obs.Do("GET", hubPath, nil), 403, "forbidden")
 	assertStatus(t, f.seed.Adm.Do("GET", hubPath, nil), 200, "").Decode(&state)
-	if state.Used != 13 {
+	if state.Used != 4096 {
 		t.Fatalf("hub storage: %+v", state)
 	}
 	f.h.Exec(t, `INSERT INTO backup_runs(id,job_id,trigger,command_id,status,created_ms,started_ms,finished_ms,error)
@@ -301,7 +301,7 @@ VALUES ('older','job','manual','older-command','failed',0,0,5,'boom')`)
 		t.Fatalf("dashboard latest: %+v", b.Latest)
 	}
 	metrics := assertStatus(t, f.seed.Mach.Do("GET", "/api/watchet/self/metrics", nil), 200, "")
-	for _, sample := range []string{`watchet_backup_requests_total{op="create",result="ok"} 2`, `watchet_backup_requests_total{op="read",result="ok"} 1`, `watchet_backup_requests_total{op="list",result="ok"} 1`, `watchet_backup_requests_total{op="delete",result="refused"} 1`, `watchet_backup_storage_bytes{kind="used"} 13`, `watchet_backup_storage_bytes{kind="trash"} 0`, `watchet_backup_uploads_in_flight 0`} {
+	for _, sample := range []string{`watchet_backup_requests_total{op="create",result="ok"} 2`, `watchet_backup_requests_total{op="read",result="ok"} 1`, `watchet_backup_requests_total{op="list",result="ok"} 1`, `watchet_backup_requests_total{op="delete",result="refused"} 1`, `watchet_backup_storage_bytes{kind="used"} 4096`, `watchet_backup_storage_bytes{kind="trash"} 0`, `watchet_backup_uploads_in_flight 0`} {
 		if !strings.Contains(string(metrics.Body()), sample) {
 			t.Errorf("missing metric %s", sample)
 		}
