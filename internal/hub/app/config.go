@@ -20,6 +20,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/notify/email"
 	"github.com/watchet-dev/watchet/internal/hub/notify/telegram"
+	"github.com/watchet-dev/watchet/internal/hub/s3"
 	settingsapi "github.com/watchet-dev/watchet/internal/hub/settings/api"
 	"github.com/watchet-dev/watchet/internal/hub/sites"
 	"github.com/watchet-dev/watchet/internal/proto"
@@ -38,10 +39,12 @@ type Config struct {
 	BackupMinKeepDays, BackupMinKeepLast int
 	BackupTrashDays                      int
 	BackupMinFreeGB                      uint64
-	TelegramAPIURL                       string
-	ChecksConcurrency                    int
-	GOMEMLIMIT, GOGC                     string
-	Source                               map[string]string
+	// BackupS3 is the hub backup bucket; nil keeps dumps on the hub disk (S14-CFG-1).
+	BackupS3          *BackupS3
+	TelegramAPIURL    string
+	ChecksConcurrency int
+	GOMEMLIMIT, GOGC  string
+	Source            map[string]string
 	// TestAgentRelease is supplied by in-process tests only. LoadConfig never sets it.
 	TestAgentRelease string
 	// TestLightHashing makes password hashing cheap (auth.NewLightHashing); in-process tests only, LoadConfig never
@@ -54,6 +57,13 @@ type Config struct {
 	// TestSMTP replaces the dialer and the trusted roots of email sends; in-process tests only, LoadConfig never
 	// sets it.
 	TestSMTP email.Network
+}
+
+// BackupS3 is the hub backup bucket of WATCHET_BACKUP_S3_* (S14-CFG-1).
+type BackupS3 struct {
+	Endpoint, Region, Bucket, Prefix string
+	AccessKeyID, SecretAccessKey     string
+	PathStyle                        bool
 }
 
 // display says how GET /system shows a config value (S0-OBS-3). Every key states one: configKey literals are
@@ -89,6 +99,13 @@ var configKeys = []configKey{
 	{"WATCHET_BACKUP_MIN_KEEP_LAST", "", "3", showValue},
 	{"WATCHET_BACKUP_TRASH_DAYS", "", "30", showValue},
 	{"WATCHET_BACKUP_MIN_FREE_GB", "", "5", showValue},
+	{"WATCHET_BACKUP_S3_ENDPOINT", "", "", showValue},
+	{"WATCHET_BACKUP_S3_REGION", "", "us-east-1", showValue},
+	{"WATCHET_BACKUP_S3_BUCKET", "", "", showValue},
+	{"WATCHET_BACKUP_S3_PREFIX", "", "", showValue},
+	{"WATCHET_BACKUP_S3_ACCESS_KEY_ID", "", "", showSet},
+	{"WATCHET_BACKUP_S3_SECRET_ACCESS_KEY", "", "", showSet},
+	{"WATCHET_BACKUP_S3_PATH_STYLE", "", "true", showValue},
 	{"WATCHET_TELEGRAM_API_URL", "", "", showValue},
 	{"WATCHET_CHECKS_CONCURRENCY", "", "8", showValue},
 	{"GOMEMLIMIT", "", "80MiB", showValue},
@@ -204,6 +221,9 @@ func LoadConfig(args []string, env func(string) (string, bool)) (Config, error) 
 	if cfg.BackupMinFreeGB*1024 <= cfg.MinFreeMB {
 		return invalid("WATCHET_BACKUP_MIN_FREE_GB", "must exceed WATCHET_MIN_FREE_MB after conversion to MiB")
 	}
+	if cfg.BackupS3, err = loadBackupS3(values, cfg.Source, usedNames); err != nil {
+		return Config{}, err
+	}
 	if cfg.TelegramAPIURL, err = telegram.NormalizeAPIURL(values["WATCHET_TELEGRAM_API_URL"]); err != nil {
 		return invalid("WATCHET_TELEGRAM_API_URL", "expected an absolute HTTPS URL, or HTTP on a loopback host")
 	}
@@ -213,6 +233,51 @@ func LoadConfig(args []string, env func(string) (string, bool)) (Config, error) 
 	}
 	cfg.GOMEMLIMIT, cfg.GOGC = values["GOMEMLIMIT"], values["GOGC"]
 	return cfg, nil
+}
+
+var backupS3Keys = []string{
+	"WATCHET_BACKUP_S3_REGION", "WATCHET_BACKUP_S3_BUCKET", "WATCHET_BACKUP_S3_PREFIX", "WATCHET_BACKUP_S3_ACCESS_KEY_ID",
+	"WATCHET_BACKUP_S3_SECRET_ACCESS_KEY", "WATCHET_BACKUP_S3_PATH_STYLE",
+}
+
+// loadBackupS3 reads the hub bucket; any of its variables without an endpoint is an error (S14-CFG-1).
+func loadBackupS3(values, source, names map[string]string) (*BackupS3, error) {
+	invalid := func(key, rule string) (*BackupS3, error) { return nil, fmt.Errorf("%s: %s", names[key], rule) }
+	if values["WATCHET_BACKUP_S3_ENDPOINT"] == "" {
+		for _, key := range backupS3Keys {
+			if source[key] == "env" {
+				return invalid(key, "is set only with WATCHET_BACKUP_S3_ENDPOINT")
+			}
+		}
+		return nil, nil
+	}
+	out := &BackupS3{
+		Endpoint: values["WATCHET_BACKUP_S3_ENDPOINT"], Region: values["WATCHET_BACKUP_S3_REGION"],
+		Bucket: values["WATCHET_BACKUP_S3_BUCKET"], AccessKeyID: values["WATCHET_BACKUP_S3_ACCESS_KEY_ID"],
+		SecretAccessKey: values["WATCHET_BACKUP_S3_SECRET_ACCESS_KEY"],
+	}
+	var ok bool
+	switch {
+	case !s3.ValidEndpoint(out.Endpoint, true):
+		return invalid("WATCHET_BACKUP_S3_ENDPOINT", "expected an https:// or http:// URL with a host and nothing else")
+	case !s3.ValidRegion(out.Region):
+		return invalid("WATCHET_BACKUP_S3_REGION", "expected 1 to 64 lowercase letters, digits or hyphens")
+	case !s3.ValidBucket(out.Bucket):
+		return invalid("WATCHET_BACKUP_S3_BUCKET", "expected an S3 bucket name of 3 to 63 characters")
+	case !s3.Printable(out.AccessKeyID, 128):
+		return invalid("WATCHET_BACKUP_S3_ACCESS_KEY_ID", "expected 1 to 128 printable characters")
+	case !s3.Printable(out.SecretAccessKey, 256):
+		return invalid("WATCHET_BACKUP_S3_SECRET_ACCESS_KEY", "expected 1 to 256 printable characters")
+	}
+	if out.Prefix, ok = s3.CleanPrefix(values["WATCHET_BACKUP_S3_PREFIX"]); !ok {
+		return invalid("WATCHET_BACKUP_S3_PREFIX", "expected up to 256 printable characters, no leading / and no . or .. segment")
+	}
+	pathStyle, err := strconv.ParseBool(values["WATCHET_BACKUP_S3_PATH_STYLE"])
+	if err != nil {
+		return invalid("WATCHET_BACKUP_S3_PATH_STYLE", "expected true or false")
+	}
+	out.PathStyle = pathStyle
+	return out, nil
 }
 
 func validPort(s string) bool {
@@ -391,8 +456,16 @@ func (c Config) logEffective(log *slog.Logger, environ []string) {
 		"dev", c.Dev, "min_free_mb", c.MinFreeMB, "gomemlimit", c.GOMEMLIMIT, "gogc", c.GOGC,
 		"backup_min_keep_days", c.BackupMinKeepDays, "backup_min_keep_last", c.BackupMinKeepLast,
 		"backup_trash_days", c.BackupTrashDays, "backup_min_free_gb", c.BackupMinFreeGB,
+		"backup_s3_bucket", backupBucketName(c.BackupS3),
 		"key_status", setStatus(c.EncryptionKey), "old_keys_status", setStatus(c.EncryptionKeysOld),
 		"metrics_token_status", setStatus(c.MetricsToken), "heartbeat_host", heartbeatHost, "telegram_api_url", c.TelegramAPIURL)
+}
+
+func backupBucketName(b *BackupS3) string {
+	if b == nil {
+		return "none"
+	}
+	return b.Bucket + " at " + b.Endpoint
 }
 
 func setStatus(value string) string {
@@ -426,6 +499,12 @@ func (a *App) systemConfig() []settingsapi.ConfigEntry {
 		"WATCHET_BACKUP_MIN_KEEP_LAST": strconv.Itoa(c.BackupMinKeepLast),
 		"WATCHET_BACKUP_TRASH_DAYS":    strconv.Itoa(c.BackupTrashDays),
 		"WATCHET_BACKUP_MIN_FREE_GB":   strconv.FormatUint(c.BackupMinFreeGB, 10),
+	}
+	if s := c.BackupS3; s != nil {
+		values["WATCHET_BACKUP_S3_ENDPOINT"], values["WATCHET_BACKUP_S3_REGION"] = s.Endpoint, s.Region
+		values["WATCHET_BACKUP_S3_BUCKET"], values["WATCHET_BACKUP_S3_PREFIX"] = s.Bucket, s.Prefix
+		values["WATCHET_BACKUP_S3_ACCESS_KEY_ID"], values["WATCHET_BACKUP_S3_SECRET_ACCESS_KEY"] = s.AccessKeyID, s.SecretAccessKey
+		values["WATCHET_BACKUP_S3_PATH_STYLE"] = strconv.FormatBool(s.PathStyle)
 	}
 	entries := make([]settingsapi.ConfigEntry, 0, len(configKeys))
 	for _, key := range configKeys {

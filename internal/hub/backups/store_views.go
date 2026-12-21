@@ -58,7 +58,7 @@ ORDER BY created_ms DESC,id DESC LIMIT 1`
 
 const selectJobView = `SELECT j.id,v.id,v.name,j.label,
 s.id,s.name,s.type,s.docker,s.database,s.present,s.error,
-j.enabled,j.schedule,j.retention,j.retention_pending,j.retention_effective_ms,j.timeout_s,j.last_status,
+j.enabled,j.schedule,j.retention,j.retention_pending,j.retention_effective_ms,j.timeout_s,j.shrink_alert,j.last_status,
 j.last_run_ms,j.last_success_ms,j.last_size_bytes,j.missed_since_ms,
 (SELECT count(*) FROM backup_snapshots WHERE job_id=j.id AND present=1),(` + activeRunSQL + `)` + scheduleJobsJoin
 
@@ -68,7 +68,7 @@ func scanJobView(row backupRow, now time.Time) (JobView, error) {
 	var pending *string
 	if err := row.Scan(&v.ID, &v.ServerID, &v.ServerName, &v.Label, &v.Source.ID, &v.Source.Name, &v.Source.Type,
 		&v.Source.Docker, &v.Source.Database, &v.Source.Present, &v.Source.Error, &v.Enabled, &v.Schedule, &retention,
-		&pending, &v.RetentionEffectiveMS, &v.TimeoutS, &v.LastStatus, &v.LastRunMS, &v.LastSuccessMS,
+		&pending, &v.RetentionEffectiveMS, &v.TimeoutS, &v.ShrinkAlert, &v.LastStatus, &v.LastRunMS, &v.LastSuccessMS,
 		&v.LastSizeBytes, &v.MissedSinceMS, &v.SnapshotCount, &v.ActiveRunID); err != nil {
 		return v, storeError(err)
 	}
@@ -125,7 +125,9 @@ r.restic_version,r.initialized_ms,r.password_confirmed_ms,r.used_bytes,r.trash_b
 r.last_maintenance_ms,r.last_maintenance_ok,r.last_check_ms,r.last_check_ok,
 r.maint_command_id,
 coalesce(r.window_open_ms,0),coalesce(r.window_command_id,''),r.window_close_ms,r.window_held,r.window_allowed,
-r.large_cleanup_allowed,r.archived_ms,r.archived_reason
+r.large_cleanup_allowed,r.archived_ms,r.archived_reason,
+CASE WHEN r.target_id IS NULL THEN 'hub' ELSE 'bucket' END,r.target_id,r.storage,r.location,
+coalesce(r.archived_reason,'')='target_changed',r.move_state IS NOT NULL
 FROM backup_repos r LEFT JOIN servers v ON v.id=r.server_id`
 
 func scanRepoView(row backupRow, now time.Time, repoURL func(string) *string) (RepoView, error) {
@@ -134,7 +136,8 @@ func scanRepoView(row backupRow, now time.Time, repoURL func(string) *string) (R
 	if err := row.Scan(&v.ID, &v.ServerID, &v.ServerName, &v.ServerLive, &v.ResticVersion, &v.InitializedMS,
 		&v.PasswordConfirmedMS, &v.UsedBytes, &v.TrashBytes, &v.UnknownSnapshots, &v.LastMaintenanceMS,
 		&v.LastMaintenanceOK, &v.LastCheckMS, &v.LastCheckOK, &v.maintenanceID, &window.openMS, &window.command,
-		&window.closeMS, &window.held, &window.allowed, &v.LargeCleanupAllowed, &v.ArchivedMS, &v.ArchivedReason); err != nil {
+		&window.closeMS, &window.held, &window.allowed, &v.LargeCleanupAllowed, &v.ArchivedMS, &v.ArchivedReason,
+		&v.Target, &v.TargetID, &v.Storage, &v.Location, &v.Frozen, &v.Moving); err != nil {
 		return v, storeError(err)
 	}
 	if window.open(now.UnixMilli()) {

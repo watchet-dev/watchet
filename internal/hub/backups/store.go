@@ -35,7 +35,7 @@ type Source struct {
 
 type Job struct {
 	ID, SourceID, Schedule, Retention, LastStatus                                           string
-	Enabled                                                                                 bool
+	Enabled, ShrinkAlert                                                                    bool
 	RetentionPending, Label                                                                 *string
 	EnabledMS, RetentionEffectiveMS, LastRunMS, LastSuccessMS, LastSizeBytes, MissedSinceMS *int64
 	ScheduleFromMS, MissedCheckedMS, Created, Updated                                       int64
@@ -122,12 +122,12 @@ func ReadJob(ctx context.Context, q db.Querier, workspaceID, jobID string) (Job,
 	err := q.QueryRowContext(ctx, `
 SELECT j.id, j.source_id, j.schedule, j.retention, j.last_status, j.enabled, j.retention_pending,
        j.enabled_ms, j.retention_effective_ms, j.last_run_ms, j.last_success_ms, j.last_size_bytes, j.missed_since_ms,
-       j.schedule_from_ms, j.missed_checked_ms, j.created, j.updated, j.timeout_s, j.label
+       j.schedule_from_ms, j.missed_checked_ms, j.created, j.updated, j.timeout_s, j.label, j.shrink_alert
 FROM backup_jobs j JOIN backup_sources s ON s.id = j.source_id JOIN servers v ON v.id = s.server_id
 WHERE v.workspace_id = ? AND j.id = ?`, workspaceID, jobID).Scan(
 		&j.ID, &j.SourceID, &j.Schedule, &j.Retention, &j.LastStatus, &j.Enabled, &j.RetentionPending,
 		&j.EnabledMS, &j.RetentionEffectiveMS, &j.LastRunMS, &j.LastSuccessMS, &j.LastSizeBytes, &j.MissedSinceMS,
-		&j.ScheduleFromMS, &j.MissedCheckedMS, &j.Created, &j.Updated, &j.TimeoutS, &j.Label)
+		&j.ScheduleFromMS, &j.MissedCheckedMS, &j.Created, &j.Updated, &j.TimeoutS, &j.Label, &j.ShrinkAlert)
 	return j, storeError(err)
 }
 
@@ -176,23 +176,31 @@ func storeError(err error) error {
 	return err
 }
 
+// repoForAgent finds a server's active repository: the one its agent writes to.
 func repoForAgent(ctx context.Context, q db.Querier, workspaceID, serverID string) (repoStorage, error) {
 	var out repoStorage
 	err := q.QueryRowContext(ctx, `
 SELECT r.id,r.workspace_id,r.server_id,r.server_name,w.slug,r.workspace_purged_ms IS NOT NULL,
-       r.initialized_ms,r.archived_ms IS NOT NULL FROM backup_repos r JOIN workspaces w ON w.id=r.workspace_id
-WHERE r.workspace_id=? AND r.server_id=?`, workspaceID, serverID).Scan(
-		&out.id, &out.workspace, &out.server, &out.name, &out.slug, &out.purged, &out.initializedMS, &out.archived)
+       r.initialized_ms,r.archived_ms IS NOT NULL,`+placeColumns+` FROM backup_repos r JOIN workspaces w ON w.id=r.workspace_id
+WHERE r.workspace_id=? AND r.server_id=? AND r.archived_ms IS NULL`, workspaceID, serverID).Scan(
+		append([]any{&out.id, &out.workspace, &out.server, &out.name, &out.slug, &out.purged, &out.initializedMS, &out.archived},
+			out.place.fields()...)...)
 	return out, storeError(err)
 }
 
-func createRepo(ctx context.Context, tx *db.Tx, c clock.Clock, workspaceID, serverID string) error {
+// createRepo creates a server's repository on the workspace's current target (S14-TGT-7): its own bucket when
+// one is active, else the hub bucket when configured, else the disk (S14-HUB-3).
+func createRepo(ctx context.Context, tx *db.Tx, c clock.Clock, workspaceID, serverID string, hubBucket bool) error {
 	now := tx.Now().UnixMilli()
+	id := db.NewID(c)
 	_, err := tx.ExecContext(ctx, `
-INSERT INTO backup_repos(id, workspace_id, server_id, server_name, location, created_ms, updated)
-SELECT ?, workspace_id, id, name, 'restic/' || id, ?, ? FROM servers
-WHERE workspace_id=? AND id=?
-ON CONFLICT (server_id) DO NOTHING`, db.NewID(c), now, now, workspaceID, serverID)
+INSERT INTO backup_repos(id, workspace_id, server_id, server_name, target_id, storage, location, created_ms, updated)
+SELECT ?, v.workspace_id, v.id, v.name, t.id,
+       CASE WHEN t.id IS NOT NULL OR ? THEN 'bucket' ELSE 'disk' END,
+       CASE WHEN t.id IS NOT NULL THEN ? WHEN ? THEN v.id ELSE 'restic/' || v.id END, ?, ?
+FROM servers v LEFT JOIN backup_targets t ON t.workspace_id=v.workspace_id AND t.state='active' AND t.kind='bucket'
+WHERE v.workspace_id=? AND v.id=?
+ON CONFLICT DO NOTHING`, id, hubBucket, id, hubBucket, now, now, workspaceID, serverID)
 	return err
 }
 

@@ -1,0 +1,266 @@
+package backups
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/watchet-dev/watchet/internal/clock"
+	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/jobs"
+	"github.com/watchet-dev/watchet/internal/hub/s3"
+)
+
+const (
+	lockExtendEvery = 7 * 24 * time.Hour
+	lockExtraDays   = 7
+	hubRetryAfter   = 60 * time.Second
+	checkTimeout    = 10 * time.Second
+)
+
+// HubBucket is the hub's own bucket from WATCHET_BACKUP_S3_* (S14-CFG-1).
+type HubBucket struct {
+	S3        s3.Config
+	Prefix    string
+	HTTP      *http.Client
+	TrashDays int
+}
+
+type hubBucket struct {
+	client    *s3.Client
+	config    s3.Config
+	prefix    string
+	trashDays int
+	mu        sync.Mutex
+	state     hubBucketState
+}
+
+type hubBucketState struct {
+	ok         bool
+	err        string
+	versioning string
+	lock       s3.LockConfig
+}
+
+// UseHubBucket keeps new hub repositories, and moves the disk ones, in a bucket (S14-HUB-3, S14-MOV-1). Settings
+// the client refuses leave the bucket unavailable with that error.
+func (s *Storage) UseHubBucket(cfg HubBucket) {
+	client, err := s3.New(cfg.S3, cfg.HTTP, s.clock.Now)
+	s.hub = &hubBucket{client: client, config: cfg.S3, prefix: cfg.Prefix, trashDays: cfg.TrashDays}
+	if err != nil {
+		s.hub.state.err = err.Error()
+	}
+}
+
+// CheckHubBucket checks the hub bucket once; the CLI calls it before it reads a repository there.
+func (s *Storage) CheckHubBucket(ctx context.Context) error {
+	if s.hub == nil {
+		return nil
+	}
+	s.hub.check(ctx, s.clock)
+	if state := s.hub.current(); !state.ok {
+		return errors.New("hub backup bucket: " + state.err)
+	}
+	return nil
+}
+
+// check reads versioning and Object Lock (S14-HUB-1, S14-LCK-1).
+func (h *hubBucket) check(ctx context.Context, c clock.Clock) {
+	if h.client == nil {
+		return
+	}
+	ctx, cancel := clock.WithTimeout(ctx, c, checkTimeout)
+	defer cancel()
+	state := hubBucketState{}
+	versioning, err := h.client.Versioning(ctx)
+	if err == nil {
+		state.versioning = versioning
+		state.lock, err = h.client.ObjectLock(ctx)
+	}
+	switch {
+	case err != nil:
+		state.err = err.Error()
+	case versioning != "Enabled":
+		state.err = "versioning must be enabled on the hub backup bucket"
+	default:
+		state.ok = true
+		if state.lock.Enabled {
+			if state.lock.Mode == "" {
+				state.lock.Mode = "GOVERNANCE"
+			}
+			state.lock.Days = h.trashDays + lockExtraDays
+		}
+	}
+	h.mu.Lock()
+	h.state = state
+	h.mu.Unlock()
+	if !state.ok {
+		slog.WarnContext(ctx, "hub backup bucket check failed", "bucket", h.config.Bucket, "error", state.err)
+	}
+}
+
+func (h *hubBucket) current() hubBucketState {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.state
+}
+
+// lockFor is the retention a put or an extension sets (S14-LCK-2).
+func (h *hubBucket) lockFor(now time.Time) *s3.Lock {
+	state := h.current()
+	if !state.lock.Enabled {
+		return nil
+	}
+	return &s3.Lock{Mode: state.lock.Mode, Until: now.AddDate(0, 0, state.lock.Days)}
+}
+
+// hubObjects is a hub-target repository in the hub bucket, under <prefix><server id>/.
+func (s *Storage) hubObjects(repo policyRepo) (*bucketObjects, error) {
+	if s.hub == nil {
+		return nil, errors.New("the repository is in the hub bucket but WATCHET_BACKUP_S3_ENDPOINT is not set")
+	}
+	if !s.hub.current().ok {
+		return nil, storageUnavailable(hubRetryAfter)
+	}
+	b := &bucketObjects{
+		client: s.hub.client, prefix: s.hub.prefix + repo.server + "/", spoolDir: s.spoolDir,
+		versioned: true, hub: true, lock: s.hub.lockFor, now: s.clock.Now,
+	}
+	if repo.place.moveStartedMS != nil {
+		b.moveFrom = *repo.place.moveStartedMS
+		if repo.place.movedMS != nil {
+			b.moveTo = *repo.place.movedMS
+		}
+	}
+	return b, nil
+}
+
+// recordHubBucket keeps the bucket the hub repositories are in, and refuses a start that names another
+// (S14-HUB-2).
+func (s *Storage) recordHubBucket(ctx context.Context) error {
+	return s.db.Write(ctx, func(tx *db.Tx) error {
+		recorded, err := readHubBucketRecord(ctx, tx)
+		found := err == nil
+		if err != nil && !errors.Is(err, db.ErrNotFound) {
+			return err
+		}
+		var current hubBucketRecord
+		if s.hub != nil {
+			current = hubBucketRecord{endpoint: s.hub.config.Endpoint, bucket: s.hub.config.Bucket, prefix: s.hub.prefix}
+		}
+		if found && recorded == current {
+			return nil
+		}
+		if found {
+			used, err := hubBucketInUse(ctx, tx)
+			if err != nil {
+				return err
+			}
+			if used {
+				return fmt.Errorf("backup repositories are in bucket %s at %s; WATCHET_BACKUP_S3_* must name it",
+					recorded.bucket, recorded.endpoint)
+			}
+		}
+		return writeHubBucketRecord(ctx, tx, s.hub != nil, current)
+	})
+}
+
+// RegisterBuckets installs the jobs of the hub bucket and of workspace buckets.
+func (s *Service) RegisterBuckets(runner *jobs.Runner) error {
+	for _, job := range []jobs.Job{
+		{Name: "backups_hub_bucket", Schedule: jobs.Every(time.Minute), Timeout: time.Minute, Run: s.checkHubBucket},
+		{Name: "backups_move", Schedule: jobs.Every(time.Minute), Timeout: moveRunLimit + 5*time.Minute, Run: s.moveRepositories},
+		{Name: "backups_lock", Schedule: jobs.Every(time.Hour), Timeout: 50 * time.Minute, Run: s.extendLocks},
+		{Name: "backups_targets", Schedule: jobs.Every(time.Minute), Timeout: 30 * time.Minute, Run: s.applyTargets},
+	} {
+		if err := runner.Register(job); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) checkHubBucket(ctx context.Context) error {
+	if s.hub == nil || s.hub.current().ok {
+		return nil
+	}
+	s.hub.check(ctx, s.clock)
+	return nil
+}
+
+// extendLocks keeps current objects of hub-bucket repositories locked for the trash period (S14-LCK-3).
+func (s *Service) extendLocks(ctx context.Context) error {
+	if s.hub == nil || s.hub.lockFor(s.clock.Now()) == nil {
+		return nil
+	}
+	repos, err := reposToRelock(ctx, s.db.Reader(), s.clock.Now().Add(-lockExtendEvery).UnixMilli())
+	if err != nil {
+		return err
+	}
+	var result error
+	for _, repo := range repos {
+		if err := ctx.Err(); err != nil {
+			return errors.Join(result, err)
+		}
+		if err := s.extendLock(ctx, repo); err != nil {
+			result = errors.Join(result, fmt.Errorf("extend backup locks of %s: %w", repo.id, err))
+		}
+	}
+	return result
+}
+
+func (s *Service) extendLock(ctx context.Context, repo policyRepo) error {
+	b, err := s.hubObjects(repo)
+	if err != nil {
+		return err
+	}
+	lock := s.hub.lockFor(s.clock.Now())
+	if lock == nil {
+		return nil
+	}
+	if err := s.hub.client.List(ctx, b.prefix, func(item s3.Listed) error {
+		if strings.HasPrefix(item.Key, b.prefix+"locks/") {
+			return nil
+		}
+		return s.hub.client.Retain(ctx, item.Key, "", *lock)
+	}); err != nil {
+		return err
+	}
+	return s.db.WriteLow(ctx, func(tx *db.Tx) error {
+		return markLockExtended(ctx, tx, repo.id, tx.Now().UnixMilli())
+	})
+}
+
+// HubBucketStatus is the hub bucket on the admin storage route (S14-API-6).
+type HubBucketStatus struct {
+	Endpoint   string `json:"endpoint"`
+	Bucket     string `json:"bucket"`
+	Prefix     string `json:"prefix"`
+	Region     string `json:"region"`
+	OK         bool   `json:"ok"`
+	Error      string `json:"error"`
+	Versioning string `json:"versioning"`
+	LockMode   string `json:"lock_mode"`
+	LockDays   int    `json:"lock_days"`
+}
+
+// HubBucketStatus is nil when dumps are on the hub disk.
+func (s *Storage) HubBucketStatus() *HubBucketStatus {
+	if s.hub == nil {
+		return nil
+	}
+	state := s.hub.current()
+	out := &HubBucketStatus{
+		Endpoint: s.hub.config.Endpoint, Bucket: s.hub.config.Bucket, Prefix: s.hub.prefix, Region: s.hub.config.Region,
+		OK: state.ok, Error: state.err, Versioning: state.versioning,
+	}
+	if state.lock.Enabled {
+		out.LockMode, out.LockDays = state.lock.Mode, state.lock.Days
+	}
+	return out
+}

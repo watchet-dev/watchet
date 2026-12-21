@@ -205,6 +205,37 @@ var reasons = []reasonRule{
 	pattern(`^(.+) allowed one cleanup of more than half of the backups of (.+)$`,
 		"{1} allowed one cleanup of more than half of the backups of {2}", "{1}: разрешена одна очистка более половины бэкапов {2}"),
 	pattern(`^retention will decrease on (.+)$`, "Retention will decrease on {1}", "Срок хранения уменьшится {1}"),
+	custom(`^Dump of (\d+) bytes is under half the median of the last (\d+) \((\d+) bytes\)$`, func(l Locale, m []string) string {
+		size, _ := strconv.ParseInt(m[1], 10, 64)
+		median, _ := strconv.ParseInt(m[3], 10, 64)
+		return l.t(text{
+			"The dump is {size}, under half the median of the last {count} ({median})",
+			"Дамп весит {size}: меньше половины медианы последних {count} ({median})",
+		},
+			"size", l.bytes(size), "count", m[2], "median", l.bytes(median))
+	}),
+	custom(`^Workspace (.+) proposed to keep new dumps in (.+)$`, func(l Locale, m []string) string {
+		return l.t(text{"Workspace {1} proposed to keep new dumps in {2}", "Пространство {1} предлагает хранить новые дампы: {2}"},
+			"1", m[1], "2", l.target(m[2]))
+	}),
+	custom(`^(.+) proposed to keep new dumps in (.+)$`, func(l Locale, m []string) string {
+		return l.t(text{"{1} proposed to keep new dumps in {2}", "{1} предлагает хранить новые дампы: {2}"}, "1", m[1], "2", l.target(m[2]))
+	}),
+	custom(`^(.+) approved keeping new dumps in (.+) from (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)$`, func(l Locale, m []string) string {
+		from := m[3]
+		if at, err := time.Parse(time.RFC3339, m[3]); err == nil {
+			from = l.day(at) + " " + l.clock(at)
+		}
+		return l.t(text{"{1} approved keeping new dumps in {2} from {3}", "{1} одобряет хранение новых дампов ({2}) с {3}"},
+			"1", m[1], "2", l.target(m[2]), "3", from)
+	}),
+	custom(`^(.+) cancelled keeping new dumps in (.+)$`, func(l Locale, m []string) string {
+		return l.t(text{"{1} cancelled keeping new dumps in {2}", "{1} отменяет хранение новых дампов ({2})"}, "1", m[1], "2", l.target(m[2]))
+	}),
+	custom(`^New dumps now go to (.+)$`, func(l Locale, m []string) string {
+		return l.t(text{"New dumps now go to {1}", "Новые дампы теперь хранятся: {1}"}, "1", l.target(m[1]))
+	}),
+	exact("storage target changed", closing, "Backup storage changed", "Хранилище бэкапов сменилось"),
 	custom(`^Backup storage has (\d+) bytes free; reserve is (\d+) bytes$`, func(l Locale, m []string) string {
 		free, _ := strconv.ParseInt(m[1], 10, 64)
 		reserve, _ := strconv.ParseInt(m[2], 10, 64)
@@ -254,4 +285,17 @@ var reasons = []reasonRule{
 	exact("All components healthy", quiet, "All components healthy", "Все компоненты в порядке"),
 	pattern(`^Could not record hub health in the database\. (.*)$`, "Could not record hub health in the database. {1}",
 		"Не удалось записать состояние хаба в базу данных. {1}"),
+}
+
+var bucketTarget = regexp.MustCompile(`^bucket (.+) at (.+)$`)
+
+// target names a backup storage target of a reason: "hub storage" or "bucket <name> at <endpoint>".
+func (l Locale) target(raw string) string {
+	if raw == "hub storage" {
+		return l.t(text{"hub storage", "хранилище хаба"})
+	}
+	if m := bucketTarget.FindStringSubmatch(raw); m != nil {
+		return l.t(text{"bucket {bucket} at {endpoint}", "бакет {bucket} на {endpoint}"}, "bucket", m[1], "endpoint", m[2])
+	}
+	return raw
 }

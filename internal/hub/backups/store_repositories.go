@@ -6,21 +6,22 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/db"
 )
 
-const dumpRepoColumns = `SELECT r.id,r.workspace_id,w.slug,r.server_id,r.server_name,r.archived_ms IS NOT NULL,r.used_bytes,r.trash_bytes
-FROM backup_repos r JOIN workspaces w ON w.id=r.workspace_id`
+const dumpRepoColumns = `SELECT r.id,r.workspace_id,w.slug,r.server_id,r.server_name,r.archived_ms IS NOT NULL,r.used_bytes,
+r.trash_bytes,` + placeColumns + ` FROM backup_repos r JOIN workspaces w ON w.id=r.workspace_id`
 
 func scanDumpRepo(row interface{ Scan(...any) error }) (DumpRepository, error) {
 	var r DumpRepository
-	err := row.Scan(&r.ID, &r.WorkspaceID, &r.WorkspaceSlug, &r.ServerID, &r.ServerName, &r.Archived, &r.UsedBytes, &r.TrashBytes)
+	err := row.Scan(append([]any{
+		&r.ID, &r.WorkspaceID, &r.WorkspaceSlug, &r.ServerID, &r.ServerName, &r.Archived,
+		&r.UsedBytes, &r.TrashBytes,
+	}, r.place.fields()...)...)
 	return r, storeError(err)
 }
 
-func dumpRepository(ctx context.Context, q db.Querier, id string) (DumpRepository, error) {
-	return scanDumpRepo(q.QueryRowContext(ctx, dumpRepoColumns+" WHERE r.id=?", id))
-}
-
-func dumpRepoForServer(ctx context.Context, q db.Querier, id string) (DumpRepository, error) {
-	return scanDumpRepo(q.QueryRowContext(ctx, dumpRepoColumns+" WHERE r.server_id=?", id))
+// dumpRepository finds a repository by its id, or by its server's id: the active one, else the newest (S14-STO-9).
+func dumpRepository(ctx context.Context, q db.Querier, ref string) (DumpRepository, error) {
+	return scanDumpRepo(q.QueryRowContext(ctx, dumpRepoColumns+` WHERE r.id=? OR r.server_id=?
+ORDER BY r.id=? DESC, r.archived_ms IS NULL DESC, r.created_ms DESC, r.id DESC LIMIT 1`, ref, ref, ref))
 }
 
 func listDumpRepositories(ctx context.Context, q db.Querier) ([]DumpRepository, error) {

@@ -138,7 +138,7 @@ func (s *Service) agentStatus(ctx context.Context, tx *db.Tx, peer gateway.Peer,
 		slog.WarnContext(ctx, "invalid backup agent status", "field", invalid, "server_id", peer.ServerID)
 		return nil
 	}
-	if err := createRepo(ctx, tx, s.clock, peer.WorkspaceID, peer.ServerID); err != nil {
+	if err := createRepo(ctx, tx, s.clock, peer.WorkspaceID, peer.ServerID, s.hub != nil); err != nil {
 		return err
 	}
 	var confirmed *int64

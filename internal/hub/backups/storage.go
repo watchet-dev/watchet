@@ -3,7 +3,7 @@ package backups
 import (
 	"context"
 	"errors"
-	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -17,6 +17,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/gateway"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
+	"github.com/watchet-dev/watchet/internal/hub/s3"
 )
 
 const (
@@ -34,16 +35,20 @@ var (
 	storageNotFound   = &httpx.Error{Status: http.StatusNotFound, Code: "not_found", Message: "not found"}
 )
 
-// Storage serves the restic REST protocol over repositories kept on the hub disk.
+// Storage serves the restic REST protocol over repositories on the hub disk or in buckets.
 type Storage struct {
-	root, trash string
-	db          *db.DB
-	clock       clock.Clock
-	gateway     *gateway.Gateway
-	policy      *storagePolicy
-	metrics     storageMetrics
-	mu          sync.Mutex
-	inFlight    map[string]int
+	base, root, trash, spoolDir string
+	db                          *db.DB
+	clock                       clock.Clock
+	gateway                     *gateway.Gateway
+	policy                      *storagePolicy
+	metrics                     storageMetrics
+	mu                          sync.Mutex
+	inFlight                    map[string]int
+	hub                         *hubBucket
+	targets                     *targetBuckets
+	landed                      landedSnapshots
+	move                        moveProgress
 }
 
 type repoStorage struct {
@@ -54,8 +59,8 @@ type repoStorage struct {
 
 func NewStorage(dir string, d *db.DB, c clock.Clock, gate *gateway.Gateway) *Storage {
 	return &Storage{
-		root: filepath.Join(dir, "restic"), trash: filepath.Join(dir, "restic-trash"), db: d, clock: c, gateway: gate,
-		inFlight: make(map[string]int),
+		base: dir, root: filepath.Join(dir, "restic"), trash: filepath.Join(dir, "restic-trash"),
+		spoolDir: filepath.Join(dir, "restic-spool"), db: d, clock: c, gateway: gate, inFlight: make(map[string]int),
 	}
 }
 
@@ -103,6 +108,15 @@ func (s *Storage) Start(ctx context.Context) error {
 	trashStat, trashOK := trash.Sys().(*syscall.Stat_t)
 	if !rootOK || !trashOK || rootStat.Dev != trashStat.Dev {
 		return errors.New("restic and restic-trash must be on one filesystem")
+	}
+	if err := s.emptySpool(); err != nil {
+		return err
+	}
+	if err := s.recordHubBucket(ctx); err != nil {
+		return err
+	}
+	if s.hub != nil {
+		s.hub.check(ctx, s.clock)
 	}
 	repos, err := os.ReadDir(s.root)
 	if err != nil {
@@ -198,7 +212,7 @@ func (s *Storage) repository(ctx context.Context) (repoStorage, error) {
 	repo, err := repoForAgent(ctx, s.db.Reader(), agent.WorkspaceID, agent.ServerID)
 	if errors.Is(err, db.ErrNotFound) {
 		err = s.db.Write(ctx, func(tx *db.Tx) error {
-			if err := createRepo(ctx, tx, s.clock, agent.WorkspaceID, agent.ServerID); err != nil {
+			if err := createRepo(ctx, tx, s.clock, agent.WorkspaceID, agent.ServerID, s.hub != nil); err != nil {
 				return err
 			}
 			var err error
@@ -216,50 +230,73 @@ func (s *Storage) create(w http.ResponseWriter, r *http.Request) error {
 	if r.URL.Query().Get("create") != "true" {
 		return storageBadRequest("create=true is required")
 	}
-	if _, err := s.repository(r.Context()); err != nil {
-		return err
-	}
-	root, err := os.OpenRoot(s.root)
+	repo, err := s.repository(r.Context())
 	if err != nil {
 		return err
 	}
-	defer root.Close()
-	dir := repoDirectory(r)
-	for _, kind := range append([]string{".tmp"}, objectDirectories...) {
-		if err := root.MkdirAll(filepath.Join(dir, kind), 0o700); err != nil {
-			return err
-		}
+	objects, err := s.objects(r.Context(), repo.policyRepo)
+	if err != nil {
+		return s.failure(r.Context(), repo.policyRepo, err)
 	}
-	for i := range 256 {
-		if err := root.MkdirAll(filepath.Join(dir, "data", fmt.Sprintf("%02x", i)), 0o700); err != nil {
-			return err
-		}
+	if err := objects.create(r.Context()); err != nil {
+		return s.failure(r.Context(), repo.policyRepo, err)
 	}
 	w.WriteHeader(http.StatusOK)
 	return nil
 }
 
-func repoDirectory(r *http.Request) string {
-	return r.PathValue("server")
-}
-
-func (s *Storage) object(r *http.Request) (string, string, error) {
-	dir := repoDirectory(r)
+func (s *Storage) object(r *http.Request) (objectRef, error) {
 	kind, name := r.PathValue("type"), r.PathValue("name")
 	switch kind {
 	case "":
-		return filepath.Join(dir, "config"), "config", nil
+		return objectRef{name: "config"}, nil
 	case "data", "keys", "locks", "snapshots", "index":
 		if !hexName(name, 64) {
-			return "", "", storageBadRequest("invalid object name")
+			return objectRef{}, storageBadRequest("invalid object name")
 		}
-		if kind == "data" {
-			return filepath.Join(dir, kind, name[:2], name), name, nil
-		}
-		return filepath.Join(dir, kind, name), name, nil
+		return objectRef{kind, name}, nil
 	default:
-		return "", "", storageNotFound
+		return objectRef{}, storageNotFound
 	}
+}
+
+// objects resolves where a repository's files are (S14-HUB-3, S14-TGT-1, S14-MOV-2).
+func (s *Storage) objects(ctx context.Context, repo policyRepo) (repoObjects, error) {
+	disk := diskObjects{base: s.base, server: repo.server}
+	switch {
+	case repo.place.ownBucket():
+		return s.targetObjects(ctx, repo)
+	case repo.place.onDisk():
+		return disk, nil
+	}
+	bucket, err := s.hubObjects(repo)
+	if err != nil {
+		return nil, err
+	}
+	return layeredObjects{bucketObjects: bucket, disk: disk, moving: repo.place.moving}, nil
+}
+
+func storageUnavailable(retry time.Duration) *httpx.Error {
+	return &httpx.Error{Status: http.StatusServiceUnavailable, Code: "storage_unavailable", Message: "backup storage is unavailable", RetryAfter: retry}
+}
+
+// failure turns a failed bucket request into 503 for restic to retry, with a log line (S14-STO-8).
+func (s *Storage) failure(ctx context.Context, repo policyRepo, err error) error {
+	var bucket *errBucket
+	if !errors.As(err, &bucket) {
+		return err
+	}
+	slog.WarnContext(ctx, "backup bucket request failed", "repo_id", repo.id, "op", bucket.op,
+		"status", s3.StatusOf(bucket.err), "error", bucket.err)
+	return storageUnavailable(5 * time.Second)
+}
+
+// emptySpool recreates the upload spool directory, empty and with mode 0700 (S14-STO-2).
+func (s *Storage) emptySpool() error {
+	if err := os.RemoveAll(s.spoolDir); err != nil {
+		return err
+	}
+	return os.Mkdir(s.spoolDir, 0o700)
 }
 
 func hexName(name string, size int) bool {

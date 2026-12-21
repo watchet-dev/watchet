@@ -230,3 +230,45 @@ func TestS2_SSL_4_S9_MSG_2_S9_MSG_3_LinkedClosesTheAlert(t *testing.T) {
 		}
 	}
 }
+
+func TestS14_ALR_1_BackupStorageTexts(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ lang, kind, event, raw, title, body string }{
+		{
+			"en", "backup_shrunk", "point", "Dump of 10 bytes is under half the median of the last 4 (3072 bytes)",
+			"Dump of db shrank", "The dump is 10 B, under half the median of the last 4 (3.0 KB)",
+		},
+		{
+			"ru", "backup_shrunk", "point", "Dump of 10 bytes is under half the median of the last 4 (3072 bytes)",
+			"Дамп db уменьшился", "Дамп весит 10 Б: меньше половины медианы последних 4 (3,0 КБ)",
+		},
+		{
+			"ru", "backup_target_proposed", "point", "Ann proposed to keep new dumps in bucket dumps at https://s3.example.com",
+			"Предложена смена хранилища бэкапов в db", "Ann предлагает хранить новые дампы: бакет dumps на https://s3.example.com",
+		},
+		{
+			"ru", "backup_target_review", "point", "Workspace Team proposed to keep new dumps in hub storage",
+			"Смена хранилища бэкапов ждёт одобрения", "Пространство Team предлагает хранить новые дампы: хранилище хаба",
+		},
+		{
+			"en", "backup_target_approved", "point", "Bob approved keeping new dumps in hub storage from 2026-12-16T11:00:00Z",
+			"Backup storage change approved in db", "Bob approved keeping new dumps in hub storage from 16 Dec 14:00",
+		},
+		{
+			"ru", "backup_target_cancelled", "point", "Ann cancelled keeping new dumps in bucket dumps at https://s3.example.com",
+			"Отменена смена хранилища бэкапов в db", "Ann отменяет хранение новых дампов (бакет dumps на https://s3.example.com)",
+		},
+		{
+			"ru", "backup_target_applied", "point", "New dumps now go to hub storage",
+			"Хранилище бэкапов сменилось в db", "Новые дампы теперь хранятся: хранилище хаба",
+		},
+		{"ru", "backup_check_failed", "resolved", "storage target changed", "db: оповещение закрыто", "Хранилище бэкапов сменилось"},
+	} {
+		title, body := alerttext.New(tc.lang, "Europe/Moscow").Message(alerttext.Alert{
+			Event: tc.event, Kind: tc.kind, Name: "db", Reason: tc.raw, Started: opened, At: resolve,
+		})
+		if title != tc.title || !strings.Contains(body, tc.body) {
+			t.Errorf("%s %s %q: %q\n%s\nwant %q containing %q", tc.lang, tc.kind, tc.raw, title, body, tc.title, tc.body)
+		}
+	}
+}

@@ -119,6 +119,12 @@ var kinds = map[string]phrases{
 	"backup_large_cleanup_allowed": notice("Large cleanup of {name} allowed", "Разрешена большая очистка {name}"),
 	"backup_retention_lowered":     notice("Retention of {name} lowered", "Срок хранения {name} уменьшен"),
 	"backup_read_access":           notice("Read access to the backups of {name}", "Доступ на чтение бэкапов {name}"),
+	"backup_shrunk":                notice("Dump of {name} shrank", "Дамп {name} уменьшился"),
+	"backup_target_proposed":       notice("Backup storage change proposed in {name}", "Предложена смена хранилища бэкапов в {name}"),
+	"backup_target_approved":       notice("Backup storage change approved in {name}", "Одобрена смена хранилища бэкапов в {name}"),
+	"backup_target_cancelled":      notice("Backup storage change cancelled in {name}", "Отменена смена хранилища бэкапов в {name}"),
+	"backup_target_applied":        notice("Backup storage changed in {name}", "Хранилище бэкапов сменилось в {name}"),
+	"backup_target_review":         notice("A backup storage change waits for approval", "Смена хранилища бэкапов ждёт одобрения"),
 	"workspace_admin_joined":       notice("Hub admin joined {name}", "Администратор хаба вошёл в {name}"),
 	"workspace_owner_changed":      notice("Owner change in {name}", "Смена владельца в {name}"),
 }

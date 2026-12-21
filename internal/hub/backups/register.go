@@ -39,6 +39,7 @@ func (s *Service) Register(d Registration) error {
 		func() error { return s.RegisterRepositoryLifecycle(d.Servers, d.Maintenance) },
 		func() error { return s.RegisterScheduling(d.Jobs) },
 		func() error { return s.RegisterHousekeeping(d.Maintenance, d.Jobs, d.TrashDays) },
+		func() error { return s.RegisterBuckets(d.Jobs) },
 		func() error { return d.Dashboard.Register("backups", s.Dashboard) },
 		func() error { return d.AddMetrics(s.WriteMetrics) },
 	} {

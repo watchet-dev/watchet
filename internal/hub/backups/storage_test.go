@@ -38,6 +38,7 @@ func (*storageModule) Stop(context.Context) error        { return nil }
 
 type storageFixture struct {
 	hub                 *apptest.Hub
+	seed                apptest.Seed
 	root, server, token string
 	client              *http.Client
 }
@@ -66,7 +67,7 @@ SELECT ?,id,'developer',?,1,1 FROM users WHERE email=?`, ws, allPermissions, app
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.TLSClientConfig = h.HTTPClient().Transport.(*http.Transport).TLSClientConfig.Clone()
 	t.Cleanup(transport.CloseIdleConnections)
-	return storageFixture{hub: h, root: dir, server: server, token: token, client: &http.Client{Transport: transport, Timeout: 5 * time.Second}}
+	return storageFixture{hub: h, seed: actors, root: dir, server: server, token: token, client: &http.Client{Transport: transport, Timeout: 5 * time.Second}}
 }
 
 func (f storageFixture) url() string { return f.hub.URL() + "/api/watchet/restic/" + f.server + "/" }
@@ -427,9 +428,9 @@ func fixtureRestic(t *testing.T, f storageFixture) func(string, string, ...strin
 	}
 }
 
-func fixtureResticPaths(t *testing.T, f storageFixture) (binary, cert string) {
+func resticBinary(t *testing.T) string {
 	t.Helper()
-	binary = os.Getenv("WATCHET_TEST_RESTIC")
+	binary := os.Getenv("WATCHET_TEST_RESTIC")
 	if binary == "" {
 		binary = filepath.Join("..", "..", "..", ".cache", "restic", installer.ResticVersion, "restic")
 	}
@@ -440,6 +441,12 @@ func fixtureResticPaths(t *testing.T, f storageFixture) (binary, cert string) {
 	if _, err := os.Stat(binary); err != nil {
 		t.Fatalf("build the pinned restic with make restic-bin: %v", err)
 	}
+	return binary
+}
+
+func fixtureResticPaths(t *testing.T, f storageFixture) (binary, cert string) {
+	t.Helper()
+	binary = resticBinary(t)
 	req, err := f.request(t.Context(), "GET", "keys/", nil)
 	if err != nil {
 		t.Fatal(err)

@@ -3,10 +3,6 @@ package backups
 import (
 	"context"
 	"errors"
-	"os"
-	"path/filepath"
-	"slices"
-	"strings"
 
 	"github.com/watchet-dev/watchet/internal/hub/access"
 	"github.com/watchet-dev/watchet/internal/hub/db"
@@ -61,6 +57,9 @@ func (s *Storage) PurgeWorkspace(ctx context.Context, workspace string) error {
 		if err := purgeBackupWorkspace(ctx, tx, workspace); err != nil {
 			return err
 		}
+		if err := forgetTargetSecrets(ctx, tx, workspace); err != nil {
+			return err
+		}
 		if s.policy != nil {
 			tx.AfterCommit(func() {
 				s.policy.mu.Lock()
@@ -80,18 +79,37 @@ type DumpRepository struct {
 	ID, WorkspaceID, WorkspaceSlug, ServerID, ServerName string
 	Archived                                             bool
 	UsedBytes, TrashBytes                                int64
+	place                                                repoPlace
+}
+
+// Place is where the repository is: disk, hub-bucket or bucket (a workspace's own bucket, S14-STO-9).
+func (r DumpRepository) Place() string {
+	switch {
+	case r.place.ownBucket():
+		return "bucket"
+	case r.place.storage == "bucket":
+		return "hub-bucket"
+	case r.place.moving:
+		return "disk (moving)"
+	}
+	return "disk"
+}
+
+func (r DumpRepository) policyRepo() policyRepo {
+	return policyRepo{id: r.ID, workspace: r.WorkspaceID, server: r.ServerID, name: r.ServerName, slug: r.WorkspaceSlug, place: r.place}
 }
 
 func (s *Storage) ListDumpRepositories(ctx context.Context) ([]DumpRepository, error) {
 	return listDumpRepositories(ctx, s.db.Reader())
 }
 
-func (s *Storage) IssueCLIReadToken(ctx context.Context, repoID string) (IssuedReadToken, DumpRepository, error) {
+// IssueCLIReadToken issues a read token for a repository named by its id or its server's id.
+func (s *Storage) IssueCLIReadToken(ctx context.Context, ref string) (IssuedReadToken, DumpRepository, error) {
 	var token IssuedReadToken
 	var repo DumpRepository
 	err := s.db.Write(ctx, func(tx *db.Tx) error {
 		var err error
-		repo, err = dumpRepository(ctx, tx, repoID)
+		repo, err = dumpRepository(ctx, tx, ref)
 		if err != nil {
 			return err
 		}
@@ -111,8 +129,10 @@ func (s *Storage) IssueCLIReadToken(ctx context.Context, repoID string) (IssuedR
 	return token, repo, nil
 }
 
-func (s *Storage) PurgeRepository(ctx context.Context, id string) error {
-	repo, err := dumpRepository(ctx, s.db.Reader(), id)
+// PurgeRepository deletes an archived repository's files and its rows. A repository in a workspace's own bucket
+// loses only the hub's records: the bucket is the client's (S14-STO-9).
+func (s *Storage) PurgeRepository(ctx context.Context, ref string) error {
+	repo, err := dumpRepository(ctx, s.db.Reader(), ref)
 	if err != nil {
 		return err
 	}
@@ -122,21 +142,17 @@ func (s *Storage) PurgeRepository(ctx context.Context, id string) error {
 	if !validRepositoryServer(repo.ServerID) {
 		return errors.New("invalid repository location")
 	}
-	root, err := os.OpenRoot(filepath.Dir(s.root))
-	if err != nil {
-		return err
-	}
-	defer root.Close()
-	for _, kind := range []string{"restic", "restic-trash"} {
-		if err := ctx.Err(); err != nil {
+	if !repo.place.ownBucket() {
+		objects, err := s.objects(ctx, repo.policyRepo())
+		if err != nil {
 			return err
 		}
-		if err := root.RemoveAll(filepath.Join(kind, repo.ServerID)); err != nil {
+		if err := objects.purge(ctx); err != nil {
 			return err
 		}
 	}
 	return s.db.Write(ctx, func(tx *db.Tx) error {
-		if err := deleteArchivedRepo(ctx, tx, id); err != nil {
+		if err := deleteArchivedRepo(ctx, tx, repo.ID); err != nil {
 			return err
 		}
 		return auditCLIRepo(ctx, tx, repo, "backup_repo.purge", struct {
@@ -153,46 +169,34 @@ type TrashDay struct {
 	Bytes int64
 }
 
-func (s *Storage) ListTrash(ctx context.Context, server string) ([]TrashDay, error) {
-	if !validRepositoryServer(server) {
-		return nil, errors.New("invalid repository server")
+var errOwnBucketTrash = errors.New("the repository is in its workspace's own bucket: its trash is that bucket's own versions")
+
+// trashObjects resolves the repository a trash command names; a workspace's own bucket is not the hub's to edit.
+func (s *Storage) trashObjects(ctx context.Context, ref string) (DumpRepository, repoObjects, error) {
+	repo, err := dumpRepository(ctx, s.db.Reader(), ref)
+	if err != nil {
+		return repo, nil, err
 	}
-	root, err := os.OpenRoot(filepath.Dir(s.root))
+	if !validRepositoryServer(repo.ServerID) {
+		return repo, nil, errors.New("invalid repository server")
+	}
+	if repo.place.ownBucket() {
+		return repo, nil, errOwnBucketTrash
+	}
+	objects, err := s.objects(ctx, repo.policyRepo())
+	return repo, objects, err
+}
+
+// ListTrash counts a repository's trash by day; ref is a repository id or its server's id.
+func (s *Storage) ListTrash(ctx context.Context, ref string) ([]TrashDay, error) {
+	_, objects, err := s.trashObjects(ctx, ref)
+	if errors.Is(err, db.ErrNotFound) && validRepositoryServer(ref) {
+		return diskObjects{base: s.base, server: ref}.trashDays(ctx)
+	}
 	if err != nil {
 		return nil, err
 	}
-	defer root.Close()
-	var days []TrashDay
-	dir := filepath.Join("restic-trash", server)
-	err = scanDirectory(root, dir, func(entry os.DirEntry) error {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		if !entry.IsDir() || !validTrashDay(entry.Name()) {
-			return nil
-		}
-		day := TrashDay{Day: entry.Name()}
-		err := walkTrashDay(root, filepath.Join(dir, day.Day), func(_, _ string, entry os.DirEntry) error {
-			info, err := entry.Info()
-			if errors.Is(err, os.ErrNotExist) {
-				return nil
-			}
-			if err != nil {
-				return err
-			}
-			day.Files++
-			day.Bytes += info.Size()
-			return nil
-		})
-		if err == nil {
-			days = append(days, day)
-		}
-		return err
-	})
-	slices.SortFunc(days, func(a, b TrashDay) int {
-		return strings.Compare(a.Day, b.Day)
-	})
-	return days, err
+	return objects.trashDays(ctx)
 }
 
 type TrashRestore struct {
@@ -201,70 +205,35 @@ type TrashRestore struct {
 }
 
 // AuditCLITrashList records a listing after the CLI has printed it successfully.
-func (s *Storage) AuditCLITrashList(ctx context.Context, server string, days int) error {
+func (s *Storage) AuditCLITrashList(ctx context.Context, ref string, days int) error {
 	return s.db.Write(ctx, func(tx *db.Tx) error {
 		meta := struct {
 			ServerID string `json:"server_id"`
 			Days     int    `json:"days"`
-		}{server, days}
-		repo, err := dumpRepoForServer(ctx, tx, server)
+		}{ref, days}
+		repo, err := dumpRepository(ctx, tx, ref)
 		if errors.Is(err, db.ErrNotFound) {
 			return access.Audit(ctx, tx, access.Entry{Actor: "cli", Action: "backup_repo.trash_list", TargetType: "backup_repo", Meta: meta})
 		}
 		if err != nil {
 			return err
 		}
+		meta.ServerID = repo.ServerID
 		return auditCLIRepo(ctx, tx, repo, "backup_repo.trash_list", meta)
 	})
 }
 
-func (s *Storage) RestoreTrash(ctx context.Context, server, since string) (TrashRestore, error) {
+// RestoreTrash moves trash files from since on back into the repository; ref is a repository id or its server's id.
+func (s *Storage) RestoreTrash(ctx context.Context, ref, since string) (TrashRestore, error) {
 	var result TrashRestore
-	if !validRepositoryServer(server) {
-		return result, errors.New("invalid repository server")
-	}
 	if since != "" && !validTrashDay(since) {
 		return result, errors.New("invalid trash date")
 	}
-	repo, err := dumpRepoForServer(ctx, s.db.Reader(), server)
+	repo, objects, err := s.trashObjects(ctx, ref)
 	if err != nil {
 		return result, err
 	}
-	root, err := os.OpenRoot(filepath.Dir(s.root))
-	if err != nil {
-		return result, err
-	}
-	defer root.Close()
-	dir := filepath.Join("restic-trash", server)
-	err = scanDirectory(root, dir, func(entry os.DirEntry) error {
-		if !entry.IsDir() || !validTrashDay(entry.Name()) || entry.Name() < since {
-			return nil
-		}
-		return walkTrashDay(root, filepath.Join(dir, entry.Name()), func(kind, src string, entry os.DirEntry) error {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			name := entry.Name()
-			dst := filepath.Join("restic", server, kind, name)
-			if kind == "data" {
-				dst = filepath.Join("restic", server, kind, name[:2], name)
-			}
-			if err := root.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
-				return err
-			}
-			if err := root.Link(src, dst); errors.Is(err, os.ErrExist) {
-				result.Skipped++
-				return nil
-			} else if err != nil {
-				return err
-			}
-			if err := root.Remove(src); err != nil {
-				return err
-			}
-			result.Moved++
-			return nil
-		})
-	})
+	result, err = objects.restoreTrash(ctx, since)
 	if err != nil {
 		return result, err
 	}
@@ -275,21 +244,6 @@ func (s *Storage) RestoreTrash(ctx context.Context, server, since string) (Trash
 		}{repo.ServerName, result})
 	})
 	return result, err
-}
-
-func walkTrashDay(root *os.Root, dir string, visit func(kind, path string, entry os.DirEntry) error) error {
-	for _, kind := range []string{"data", "index", "snapshots"} {
-		from := filepath.Join(dir, kind)
-		if err := scanDirectory(root, from, func(entry os.DirEntry) error {
-			if !entry.Type().IsRegular() || !hexName(entry.Name(), 64) {
-				return nil
-			}
-			return visit(kind, filepath.Join(from, entry.Name()), entry)
-		}); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func auditCLIRepo(ctx context.Context, tx *db.Tx, repo DumpRepository, action string, meta any) error {

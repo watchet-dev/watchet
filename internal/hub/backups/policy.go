@@ -5,10 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"net/http"
-	"os"
-	"path/filepath"
 	"sync"
 	"syscall"
 	"time"
@@ -54,6 +53,8 @@ type repositoryState struct {
 	revision              uint64
 	dirty                 bool
 	refusal               storageRefusal
+	// landing holds bucket uploads stored but not yet counted; a rescan leaves them out (S14-STO-2).
+	landing map[string]bool
 }
 
 type repositoryLock chan struct{}
@@ -82,7 +83,24 @@ type storageRefusal struct {
 type policyRepo struct {
 	id, workspace, server, name, slug string
 	purged                            bool
+	place                             repoPlace
 }
+
+// repoPlace is where a repository's files are (S14-MIG-1).
+type repoPlace struct {
+	storage  string // disk or bucket
+	target   string // the workspace bucket's target id; empty for the hub target
+	location string
+	// moving is set while a disk repository moves to the hub bucket (S14-MOV-2).
+	moving                 bool
+	moveStartedMS, movedMS *int64
+}
+
+// ownBucket reports a repository in a workspace's own bucket: outside the budget (S14-TGT-6).
+func (p repoPlace) ownBucket() bool { return p.target != "" }
+
+// onDisk reports a repository whose files are only on the hub disk.
+func (p repoPlace) onDisk() bool { return p.storage != "bucket" && !p.moving }
 
 type maintenanceWindow struct {
 	command                  string
@@ -138,10 +156,21 @@ func (p *storagePolicy) track(repo policyRepo) *repositoryState {
 	defer p.mu.Unlock()
 	st := p.repos[repo.id]
 	if st == nil {
-		st = &repositoryState{repo: repo, files: make(repositoryLock, 1)}
+		st = &repositoryState{repo: repo, files: make(repositoryLock, 1), landing: map[string]bool{}}
 		p.repos[repo.id] = st
 	}
+	st.repo.place = repo.place
 	return st
+}
+
+func (p *storagePolicy) markLanding(st *repositoryState, path string, on bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if on {
+		st.landing[path] = true
+	} else {
+		delete(st.landing, path)
+	}
 }
 
 func (p *storagePolicy) start(ctx context.Context) error {
@@ -178,7 +207,7 @@ func (p *storagePolicy) scan(ctx context.Context, startup bool) error {
 			return err
 		}
 		st := p.track(record.repo)
-		if err := p.scanRepository(st, record, startup); err != nil {
+		if err := p.scanRepository(ctx, st, record, startup); err != nil {
 			return err
 		}
 	}
@@ -192,18 +221,30 @@ func (p *storagePolicy) scan(ctx context.Context, startup bool) error {
 	return nil
 }
 
-func (p *storagePolicy) scanRepository(st *repositoryState, record policyRecord, startup bool) error {
+func (p *storagePolicy) scanRepository(ctx context.Context, st *repositoryState, record policyRecord, startup bool) error {
 	st.files.Lock()
 	defer st.files.Unlock()
-	return p.measureRepository(st, record, startup)
+	if startup && !record.repo.place.onDisk() {
+		// A bucket is not listed at start, so a slow bucket cannot hold the hub up: its counters come from the
+		// database until the hourly reconcile (S5-HK-2) measures it.
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		st.repo, st.used, st.trash, st.window = record.repo, record.used, record.trash, record.window
+		return nil
+	}
+	return p.measureRepository(ctx, st, record, startup)
 }
 
-func (p *storagePolicy) measureRepository(st *repositoryState, record policyRecord, startup bool) error {
-	used, err := sumStorageFiles(filepath.Join(p.storage.root, record.repo.server), true)
+// measureRepository rescans a repository's counters; the caller holds its lock.
+func (p *storagePolicy) measureRepository(ctx context.Context, st *repositoryState, record policyRecord, startup bool) error {
+	objects, err := p.storage.objects(ctx, record.repo)
 	if err != nil {
 		return err
 	}
-	trash, err := sumStorageFiles(filepath.Join(p.storage.trash, record.repo.server), false)
+	p.mu.Lock()
+	landing := maps.Clone(st.landing)
+	p.mu.Unlock()
+	used, trash, err := objects.measure(ctx, landing)
 	if err != nil {
 		return err
 	}
@@ -216,34 +257,6 @@ func (p *storagePolicy) measureRepository(st *repositoryState, record policyReco
 	}
 	st.change()
 	return nil
-}
-
-func sumStorageFiles(dir string, skipTmp bool) (int64, error) {
-	var bytes int64
-	err := filepath.WalkDir(dir, func(_ string, entry os.DirEntry, err error) error {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		if entry.IsDir() && skipTmp && entry.Name() == ".tmp" {
-			return filepath.SkipDir
-		}
-		if !entry.Type().IsRegular() {
-			return nil
-		}
-		info, err := entry.Info()
-		if errors.Is(err, os.ErrNotExist) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		bytes += info.Size()
-		return nil
-	})
-	return bytes, err
 }
 
 func (st *repositoryState) change() {
@@ -309,7 +322,7 @@ func (p *storagePolicy) reserve(ctx context.Context, st *repositoryState, worksp
 	if err != nil {
 		return nil, err
 	}
-	if bytes+p.workspaceBytes(workspace) > limit {
+	if !st.repo.place.ownBucket() && bytes+p.workspaceBytes(workspace) > limit {
 		st.refusal = storageRefusal{at: p.storage.clock.Now().UnixMilli(), code: "storage_quota"}
 		return nil, &httpx.Error{Status: http.StatusInsufficientStorage, Code: "storage_quota", Message: "workspace backup storage limit reached"}
 	}
@@ -326,7 +339,7 @@ func (p *storagePolicy) reserve(ctx context.Context, st *repositoryState, worksp
 func (p *storagePolicy) workspaceBytes(workspace string) int64 {
 	var usage int64
 	for _, repo := range p.repos {
-		if repo.repo.workspace == workspace && !repo.repo.purged {
+		if repo.repo.workspace == workspace && !repo.repo.purged && !repo.repo.place.ownBucket() {
 			usage += repo.used + repo.trash + repo.reserved
 		}
 	}
@@ -355,7 +368,7 @@ func (p *storagePolicy) freeSpace() (int64, int64, error) {
 }
 
 func (p *storagePolicy) diskSpace() (int64, int64, int64, error) {
-	free, total, err := p.config.Space(filepath.Dir(p.storage.root))
+	free, total, err := p.config.Space(p.storage.base)
 	return free, total, max(p.config.MinFreeGB<<30, total/10), err
 }
 

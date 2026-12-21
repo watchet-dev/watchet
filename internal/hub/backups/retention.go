@@ -39,6 +39,8 @@ type JobPatch struct {
 	TimeoutS  *int
 	// Label is trimmed by the caller; an empty string clears it.
 	Label *string
+	// ShrinkAlert turns the dump shrink alert on or off (S14-SHR-1).
+	ShrinkAlert *bool
 }
 
 type fieldChange[T any] struct {
@@ -53,6 +55,7 @@ type jobUpdateMeta struct {
 	Retention *fieldChange[Retention] `json:"retention,omitempty"`
 	TimeoutS  *fieldChange[int]       `json:"timeout_s,omitempty"`
 	Label     *fieldChange[*string]   `json:"label,omitempty"`
+	Shrink    *fieldChange[bool]      `json:"shrink_alert,omitempty"`
 }
 
 func (s *Service) UpdateJob(ctx context.Context, workspace, id, actor string, patch JobPatch) (Job, error) {
@@ -119,6 +122,11 @@ func (s *Service) UpdateJobTx(ctx context.Context, tx *db.Tx, workspace, id, act
 			meta.Label = &fieldChange[*string]{From: job.Label, To: label}
 			job.Label = label
 		}
+	}
+	if patch.ShrinkAlert != nil && *patch.ShrinkAlert != job.ShrinkAlert {
+		meta.Fields = append(meta.Fields, "shrink_alert")
+		meta.Shrink = &fieldChange[bool]{From: job.ShrinkAlert, To: *patch.ShrinkAlert}
+		job.ShrinkAlert = *patch.ShrinkAlert
 	}
 	if patch.Retention != nil {
 		changed, err := s.updateRetention(ctx, tx, identity, &job, *patch.Retention)

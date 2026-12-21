@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"maps"
 	"reflect"
 	"strings"
 	"testing"
@@ -209,5 +210,60 @@ func TestS2_SCH_1_ChecksConcurrency(t *testing.T) {
 		if cfg.ChecksConcurrency != tc.want || (err != nil) != (tc.want == 0) {
 			t.Errorf("concurrency %q: got %d (%v)", tc.value, cfg.ChecksConcurrency, err)
 		}
+	}
+}
+
+func TestS14_CFG_1_BackupBucket(t *testing.T) {
+	valid := map[string]string{
+		"WATCHET_BACKUP_S3_ENDPOINT": "https://s3.example.com", "WATCHET_BACKUP_S3_BUCKET": "dumps",
+		"WATCHET_BACKUP_S3_PREFIX": "hub/backups", "WATCHET_BACKUP_S3_ACCESS_KEY_ID": "AKIDEXAMPLE",
+		"WATCHET_BACKUP_S3_SECRET_ACCESS_KEY": "test-canary-secret",
+	}
+	with := func(changes map[string]string) map[string]string {
+		out := maps.Clone(valid)
+		for key, value := range changes {
+			if value == "" {
+				delete(out, key)
+			} else {
+				out[key] = value
+			}
+		}
+		return out
+	}
+	cfg, err := LoadConfig(nil, envLookup(nil))
+	if err != nil || cfg.BackupS3 != nil {
+		t.Fatalf("no bucket = %+v, %v", cfg.BackupS3, err)
+	}
+	cfg, err = LoadConfig(nil, envLookup(valid))
+	want := BackupS3{
+		Endpoint: "https://s3.example.com", Region: "us-east-1", Bucket: "dumps", Prefix: "hub/backups/",
+		AccessKeyID: "AKIDEXAMPLE", SecretAccessKey: "test-canary-secret", PathStyle: true,
+	}
+	if err != nil || cfg.BackupS3 == nil || *cfg.BackupS3 != want {
+		t.Fatalf("bucket = %+v, %v", cfg.BackupS3, err)
+	}
+	cfg, err = LoadConfig(nil, envLookup(with(map[string]string{"WATCHET_BACKUP_S3_PATH_STYLE": "false", "WATCHET_BACKUP_S3_REGION": "eu-central-1"})))
+	if err != nil || cfg.BackupS3.PathStyle || cfg.BackupS3.Region != "eu-central-1" {
+		t.Fatalf("virtual-hosted bucket = %+v, %v", cfg.BackupS3, err)
+	}
+	for key, value := range map[string]string{
+		"WATCHET_BACKUP_S3_ENDPOINT": "ftp://s3.example.com", "WATCHET_BACKUP_S3_REGION": "EU",
+		"WATCHET_BACKUP_S3_BUCKET": "Bad_Bucket", "WATCHET_BACKUP_S3_PREFIX": "../escape",
+		"WATCHET_BACKUP_S3_ACCESS_KEY_ID": "key with\ttab", "WATCHET_BACKUP_S3_SECRET_ACCESS_KEY": "secret\n",
+		"WATCHET_BACKUP_S3_PATH_STYLE": "maybe",
+	} {
+		_, err := LoadConfig(nil, envLookup(with(map[string]string{key: value})))
+		if err == nil || !strings.Contains(err.Error(), key) || strings.Contains(err.Error(), "test-canary-secret") {
+			t.Errorf("%s=%q: %v", key, value, err)
+		}
+	}
+	for _, missing := range []string{"WATCHET_BACKUP_S3_BUCKET", "WATCHET_BACKUP_S3_ACCESS_KEY_ID", "WATCHET_BACKUP_S3_SECRET_ACCESS_KEY"} {
+		if _, err := LoadConfig(nil, envLookup(with(map[string]string{missing: ""}))); err == nil || !strings.Contains(err.Error(), missing) {
+			t.Errorf("without %s: %v", missing, err)
+		}
+	}
+	if _, err := LoadConfig(nil, envLookup(with(map[string]string{"WATCHET_BACKUP_S3_ENDPOINT": ""}))); err == nil ||
+		!strings.Contains(err.Error(), "WATCHET_BACKUP_S3_ENDPOINT") {
+		t.Fatalf("bucket settings without an endpoint: %v", err)
 	}
 }

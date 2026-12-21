@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/hub/access"
 	"github.com/watchet-dev/watchet/internal/hub/backups"
 	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/s3"
 	"github.com/watchet-dev/watchet/internal/hub/settings"
 )
 
@@ -23,6 +25,9 @@ func (c command) dumps(ctx context.Context, args []string) error {
 	return c.maintenance(false, func() error {
 		return c.writer(ctx, func(d *db.DB) error {
 			s := backups.NewStorage(c.cfg.DataDir, d, c.clock, nil)
+			if err := c.useHubBucket(ctx, s, args); err != nil {
+				return err
+			}
 			if args[0] == "repo" {
 				return c.dumpRepo(ctx, d, s, args[1:])
 			}
@@ -72,8 +77,8 @@ func (c command) dumpRepo(ctx context.Context, d *db.DB, s *backups.Storage, arg
 			if repo.Archived {
 				state = "archived"
 			}
-			if _, err := fmt.Fprintf(c.output, "%s\t%s\t%s\t%s\t%d\t%d\n",
-				repo.ID, repo.WorkspaceSlug, repo.ServerName, state, repo.UsedBytes, repo.TrashBytes); err != nil {
+			if _, err := fmt.Fprintf(c.output, "%s\t%s\t%s\t%s\t%d\t%d\t%s\n",
+				repo.ID, repo.WorkspaceSlug, repo.ServerName, state, repo.UsedBytes, repo.TrashBytes, repo.Place()); err != nil {
 				return err
 			}
 		}
@@ -134,4 +139,25 @@ func (c command) dumpTrash(ctx context.Context, s *backups.Storage, args []strin
 	}
 	_, err = fmt.Fprintf(c.output, "Moved: %d\nSkipped: %d\nRun restic check on the repository.\n", result.Moved, result.Skipped)
 	return err
+}
+
+// useHubBucket gives the commands that read repositories the hub bucket of WATCHET_BACKUP_S3_* (S14-STO-9). A
+// bucket that fails its check is reported; repositories on the disk stay usable.
+func (c command) useHubBucket(ctx context.Context, s *backups.Storage, args []string) error {
+	b := c.cfg.BackupS3
+	if b == nil || args[0] == "repo" && (len(args) < 2 || args[1] != "purge") {
+		return nil
+	}
+	s.UseHubBucket(backups.HubBucket{
+		S3: s3.Config{
+			Endpoint: b.Endpoint, Region: b.Region, Bucket: b.Bucket, AccessKeyID: b.AccessKeyID,
+			SecretAccessKey: b.SecretAccessKey, PathStyle: b.PathStyle,
+		},
+		Prefix: b.Prefix, HTTP: &http.Client{}, TrashDays: c.cfg.BackupTrashDays,
+	})
+	if err := s.CheckHubBucket(ctx); err != nil {
+		_, werr := fmt.Fprintf(c.output, "warning: %v\n", err)
+		return werr
+	}
+	return nil
 }
