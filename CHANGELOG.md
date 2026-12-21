@@ -68,6 +68,8 @@
 - Fixed: the install guide's `backup create` command lacked the `--out` file it needs, so it printed only the
   usage.
 - Fixed: with 90 days chosen, the daily uptime bars in the sites list ran over the uptime and response columns.
+- Fixed: on a narrow screen the buttons in the header of a site, heartbeat, server, incident or issue page ran off
+  the screen; they now wrap under the title.
 
 ## v0.2.1
 

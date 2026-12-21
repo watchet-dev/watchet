@@ -38,8 +38,8 @@
 	const handlePatch = (b: IssuePatch) => void run(() => onpatch(b));
 </script>
 
-<div class="flex flex-col items-end gap-1.5">
-	<div class="flex items-center gap-2">
+<div class="ml-auto flex max-w-full flex-col items-end gap-1.5">
+	<div class="flex flex-wrap items-center justify-end gap-2">
 		<CopyButton text={page.url.href} label={t('errors.action.link')} />
 		{#if canWrite}
 			{#if issue.status !== 'unresolved'}

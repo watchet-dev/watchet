@@ -71,7 +71,7 @@
 	<a href={ws(slug, '/servers')} class="hover:text-text-primary">{t('servers.title')}</a>
 	<ChevronRight class="size-3.5" /><span class="text-text-secondary">{server.name}</span>
 </nav>
-<header class="flex items-start justify-between gap-4">
+<header class="flex flex-wrap items-start justify-between gap-4">
 	<div class="min-w-0">
 		<div class="flex items-center gap-2">
 			<BackLink href={ws(slug, '/servers')} />
@@ -109,7 +109,7 @@
 		{/if}
 	</div>
 	{#if canWrite}
-		<div class="flex shrink-0 items-center gap-2">
+		<div class="ml-auto flex flex-wrap items-center justify-end gap-2">
 			{#if server.update_cmd}<UpdateAgent {server} />{/if}
 			<MuteMenu mutedUntil={server.muted_until_ms} disabled={muting} onmute={handleMute} />
 			<DropdownMenu.Root>

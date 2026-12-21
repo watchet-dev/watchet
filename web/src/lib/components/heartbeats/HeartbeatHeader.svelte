@@ -15,8 +15,8 @@
 	let { heartbeat: h, back, actions }: Props = $props();
 </script>
 
-<header class="mb-6 flex items-start gap-4">
-	<div class="min-w-0 flex-1">
+<header class="mb-6 flex flex-wrap items-start gap-4">
+	<div class="min-w-48 flex-1">
 		<div class="flex items-center gap-3">
 			<BackLink href={back} />
 			<h1 class="-ml-1 truncate text-2xl leading-8 font-semibold tracking-[-0.02em]">{h.name}</h1>
@@ -48,5 +48,7 @@
 			{/if}
 		</div>
 	</div>
-	{#if actions}<div class="flex shrink-0 items-center gap-2">{@render actions()}</div>{/if}
+	{#if actions}<div class="ml-auto flex flex-wrap items-center justify-end gap-2">
+			{@render actions()}
+		</div>{/if}
 </header>
