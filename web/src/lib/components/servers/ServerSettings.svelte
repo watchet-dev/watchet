@@ -2,6 +2,7 @@
 	// Server and agent config (PATCH servers/:id, R-11, S3-CFG-1); a change is pushed to the agent.
 	import { untrack } from 'svelte';
 	import { api, ApiError, ws } from '#lib/api/http.js';
+	import { fieldErrors } from '#lib/utils/errors.js';
 	import type { Server, ServerPatch } from '#lib/api/types/servers.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
@@ -9,6 +10,7 @@
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Field from '#lib/components/common/Field.svelte';
+	import GroupSelect from '#lib/components/groups/GroupSelect.svelte';
 	import AgentConfigFields from './AgentConfigFields.svelte';
 	import { configForm, configPatch } from './config.js';
 	import { listText, parseList } from './metrics.js';
@@ -25,13 +27,14 @@
 	const patch = $derived(diff(form(server), f));
 
 	function form(s: Server) {
-		return { name: s.name, tags: listText(s.tags) };
+		return { name: s.name, tags: listText(s.tags), group: s.group_id ?? '' };
 	}
 
 	function diff(a: ReturnType<typeof form>, b: ReturnType<typeof form>): ServerPatch {
 		const p: ServerPatch = configPatch(configForm(server), cfg);
 		if (a.name !== b.name) p.name = b.name.trim();
 		if (a.tags !== b.tags) p.tags = parseList(b.tags);
+		if (a.group !== b.group) p.group_id = b.group || null;
 		return p;
 	}
 
@@ -63,6 +66,7 @@
 			<Field label={t('servers.field.tags')} error={fe.tags?.message}>
 				{#snippet children(id)}<Input {id} bind:value={f.tags} />{/snippet}
 			</Field>
+			<GroupSelect {slug} bind:value={f.group} error={fieldErrors(error).group_id} />
 			<AgentConfigFields bind:form={cfg} errors={fe} dockerHint={t('servers.docker.reinstall')} />
 			{#if error && Object.keys(fe).length === 0}<ErrorState {error} />{/if}
 			<div class="flex items-center justify-end gap-3 pt-2">

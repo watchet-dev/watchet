@@ -6,7 +6,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import { isMuted } from './mute.js';
+	import { isMuted, MUTE_OPTIONS } from './mute.js';
 
 	type Props = {
 		mutedUntil: number | null;
@@ -14,16 +14,7 @@
 		onmute: (until: number | null) => void;
 	};
 	let { mutedUntil, disabled, onmute }: Props = $props();
-	const H = 3_600_000;
-	const OPTIONS = [
-		{ key: '1h', ms: H },
-		{ key: '8h', ms: 8 * H },
-		{ key: '24h', ms: 24 * H },
-		{ key: '7d', ms: 7 * 24 * H },
-		// The hub accepts at most 365 days ahead (S2-VAL-6); an hour less leaves room for a client
-		// clock that runs ahead of the hub's.
-		{ key: '1y', ms: 365 * 24 * H - H }
-	];
+	const OPTIONS = MUTE_OPTIONS;
 	const muted = $derived(isMuted(mutedUntil));
 </script>
 

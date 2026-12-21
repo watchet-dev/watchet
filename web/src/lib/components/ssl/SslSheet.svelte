@@ -12,6 +12,7 @@
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import Field from '#lib/components/common/Field.svelte';
+	import GroupSelect from '#lib/components/groups/GroupSelect.svelte';
 	import SwitchField from '#lib/components/common/SwitchField.svelte';
 	import { errorMessage, fieldErrors } from '#lib/utils/errors.js';
 	import { toLocalInput } from '#lib/components/sites/form.js';
@@ -24,6 +25,7 @@
 	let enabled = $state(true);
 	let checkDomain = $state(true);
 	let muted = $state('');
+	let group = $state('');
 	let errors = $state<Record<string, string>>({});
 	let alert = $state<ApiError | null>(null);
 	let saving = $state(false);
@@ -37,6 +39,7 @@
 		checkDomain = target ? (target.auto_created ? target.domain_on : target.check_domain) : true;
 		const m = target?.muted_until_ms;
 		muted = m && m > Date.now() ? toLocalInput(m) : '';
+		group = target?.group_id ?? '';
 		errors = {};
 		alert = null;
 	});
@@ -53,7 +56,7 @@
 		try {
 			if (target) {
 				const body = canMute
-					? { enabled, muted_until_ms: until, check_domain: checkDomain }
+					? { enabled, muted_until_ms: until, check_domain: checkDomain, group_id: group || null }
 					: { enabled };
 				await api.patch(ws(slug, `/ssl/${target.id}`), body);
 			} else {
@@ -62,7 +65,8 @@
 					port,
 					enabled,
 					muted_until_ms: until,
-					check_domain: checkDomain
+					check_domain: checkDomain,
+					group_id: group || null
 				});
 			}
 			open = false;
@@ -132,6 +136,7 @@
 				/>
 				{#if errors.check_domain}<span class="text-xs text-danger">{errors.check_domain}</span>{/if}
 				{#if canMute}
+					<GroupSelect {slug} bind:value={group} error={errors.group_id} />
 					<Field
 						label={t('sites.form.mute_until')}
 						id="ssl-mute"

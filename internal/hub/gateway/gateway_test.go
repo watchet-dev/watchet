@@ -56,7 +56,7 @@ func enrolled(t *testing.T, f *fixture, ws string) servers.Enrolled {
 	var issue servers.Enrollment
 	if err := f.a.DB.Write(t.Context(), func(tx *db.Tx) error {
 		var err error
-		issue, err = f.a.Servers.Create(tx.Context(), tx, ws, "tester", "Server", nil)
+		issue, err = f.a.Servers.Create(tx.Context(), tx, ws, "tester", "Server", nil, nil)
 		return err
 	}); err != nil {
 		t.Fatal(err)

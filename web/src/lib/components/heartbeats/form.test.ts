@@ -14,6 +14,7 @@ const beat = (over: Partial<Heartbeat>): Heartbeat => ({
 	status_since_ms: 0,
 	paused: false,
 	muted_until_ms: null,
+	group_id: null,
 	ping_url: null,
 	last_ping_ms: null,
 	last_ping_kind: null,
@@ -39,6 +40,7 @@ describe('toDraft', () => {
 			name: 'Queue',
 			schedule_kind: 'period',
 			grace_s: 3600,
+			group_id: null,
 			period_s: 900
 		});
 	});
@@ -56,6 +58,7 @@ describe('toDraft', () => {
 			name: 'Backup',
 			schedule_kind: 'cron',
 			grace_s: 7200,
+			group_id: null,
 			cron: '30 2 * * 1',
 			time_zone: 'Europe/Berlin'
 		});
@@ -135,5 +138,17 @@ describe('cronPreview', () => {
 		['an unreadable expression', 'every night', 'UTC']
 	])('gives no runs for %s', (_, expr, tz) => {
 		expect(cronPreview(expr, tz, 0)).toEqual([]);
+	});
+});
+
+describe('group', () => {
+	it('S17-UI-2 sends the chosen group, and null for no group', () => {
+		expect(toDraft({ ...emptyForm('UTC'), name: 'a', group_id: 'g1' }).group_id).toBe('g1');
+		expect(toDraft({ ...emptyForm('UTC'), name: 'a' }).group_id).toBeNull();
+	});
+
+	it('S17-UI-2 starts the edit form from the stored group', () => {
+		expect(formFromHeartbeat(beat({ group_id: 'g1' }), 'UTC').group_id).toBe('g1');
+		expect(formFromHeartbeat(beat({ group_id: null }), 'UTC').group_id).toBe('');
 	});
 });

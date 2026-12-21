@@ -124,6 +124,13 @@ job that pinged while the hub was down is not reported.
 
 A suspended workspace drops its pings; when it is active again, every heartbeat starts its schedule anew.
 
+## Groups
+
+Heartbeats go into the workspace's groups, shared with sites, certificates and servers: the **Group** field of the
+heartbeat's form sets one. The list then shows a section per group and a **Group** filter, as described in
+[Groups and bulk actions](sites.md#groups-and-bulk-actions). With `heartbeats.manage`, checkboxes select
+heartbeats for the bar at the bottom, which moves, pauses, resumes, mutes, unmutes or deletes them all at once.
+
 ## History
 
 The ping log keeps pings for `retention_checks_d` days and status changes for `retention_checks_1h_d` days

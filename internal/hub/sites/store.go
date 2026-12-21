@@ -35,6 +35,7 @@ type Site struct {
 	CheckDomain        bool     `json:"check_domain"`
 	Paused             bool     `json:"paused"`
 	MutedUntilMS       *int64   `json:"muted_until_ms"`
+	GroupID            *string  `json:"group_id"`
 	SSLTargetID        *string  `json:"ssl_target_id"`
 	ConfigRev          int64    `json:"-"`
 	Created            int64    `json:"created"`
@@ -67,6 +68,7 @@ type SSLTarget struct {
 	Created              int64    `json:"created"`
 	Updated              int64    `json:"updated"`
 	MutedUntilMS         *int64   `json:"muted_until_ms"`
+	GroupID              *string  `json:"group_id"`
 	ConsecutiveConnFails int      `json:"-"`
 	Issuer               string   `json:"issuer"`
 	Subject              string   `json:"subject"`
@@ -118,11 +120,11 @@ func insertSite(ctx context.Context, tx *db.Tx, ws string, s Site) error {
 	now := tx.Now().UnixMilli()
 	if _, err := tx.ExecContext(ctx, `INSERT INTO sites (id,workspace_id,type,host,port,name,url,method,body,headers,tags,
  interval_s,timeout_ms,expected_status,keyword,keyword_mode,follow_redirects,tls_skip_verify,fail_threshold,
- latency_threshold_ms,check_ssl,check_domain,muted_until_ms,created,updated)
- VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+ latency_threshold_ms,check_ssl,check_domain,muted_until_ms,group_id,created,updated)
+ VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		s.ID, ws, s.Type, s.Host, s.Port, s.Name, s.URL, s.Method, s.Body, s.headerEnvelope, string(tags), s.IntervalS,
 		s.TimeoutMS, s.ExpectedStatus, s.Keyword, s.KeywordMode, s.FollowRedirects, s.InsecureTLS, s.FailThreshold,
-		s.LatencyThresholdMS, s.CheckSSL, s.CheckDomain, s.MutedUntilMS, now, now); err != nil {
+		s.LatencyThresholdMS, s.CheckSSL, s.CheckDomain, s.MutedUntilMS, s.GroupID, now, now); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO site_state (site_id,status,status_since_ms)
@@ -136,7 +138,7 @@ func insertSite(ctx context.Context, tx *db.Tx, ws string, s Site) error {
 
 const siteSelect = `SELECT s.id,s.name,s.type,s.host,s.port,s.url,s.method,s.body,s.headers,s.tags,s.interval_s,
  s.timeout_ms,s.expected_status,s.keyword,s.keyword_mode,s.follow_redirects,s.tls_skip_verify,s.fail_threshold,
- s.latency_threshold_ms,s.check_ssl,s.check_domain,s.paused,s.muted_until_ms,l.ssl_target_id,s.config_rev,s.created,
+ s.latency_threshold_ms,s.check_ssl,s.check_domain,s.paused,s.muted_until_ms,s.group_id,l.ssl_target_id,s.config_rev,s.created,
  s.updated, st.status,st.status_since_ms,st.consecutive_fails,st.consecutive_slow,st.last_check_ms,st.last_latency_ms,
  st.last_ok,st.last_status_code,st.last_error,st.last_counted_ms
  FROM sites s JOIN site_state st ON st.site_id=s.id
@@ -153,7 +155,7 @@ func scanSite(row scanner) (s Site, err error) {
 	var tags string
 	err = row.Scan(&s.ID, &s.Name, &s.Type, &s.Host, &s.Port, &s.URL, &s.Method, &s.Body, &s.headerEnvelope, &tags,
 		&s.IntervalS, &s.TimeoutMS, &s.ExpectedStatus, &s.Keyword, &s.KeywordMode, &s.FollowRedirects, &s.InsecureTLS,
-		&s.FailThreshold, &s.LatencyThresholdMS, &s.CheckSSL, &s.CheckDomain, &s.Paused, &s.MutedUntilMS,
+		&s.FailThreshold, &s.LatencyThresholdMS, &s.CheckSSL, &s.CheckDomain, &s.Paused, &s.MutedUntilMS, &s.GroupID,
 		&s.SSLTargetID, &s.ConfigRev, &s.Created, &s.Updated, &s.Status, &s.StatusSinceMS, &s.ConsecutiveFails,
 		&s.ConsecutiveSlow, &s.LastCheckMS, &s.LastLatencyMS, &s.LastOK, &s.LastStatusCode, &s.LastError, &s.LastCountedMS)
 	if err != nil {
@@ -166,8 +168,9 @@ func scanSite(row scanner) (s Site, err error) {
 func insertTarget(ctx context.Context, tx *db.Tx, ws string, t SSLTarget) error {
 	now := tx.Now().UnixMilli()
 	_, err := tx.ExecContext(ctx, `INSERT INTO ssl_targets
- (id,workspace_id,host,port,enabled,auto_created,check_domain,muted_until_ms,created,updated) VALUES (?,?,?,?,?,?,?,?,?,?)`,
-		t.ID, ws, t.Host, t.Port, t.Enabled, t.AutoCreated, t.CheckDomain && !t.AutoCreated, t.MutedUntilMS, now, now)
+ (id,workspace_id,host,port,enabled,auto_created,check_domain,muted_until_ms,group_id,created,updated)
+ VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+		t.ID, ws, t.Host, t.Port, t.Enabled, t.AutoCreated, t.CheckDomain && !t.AutoCreated, t.MutedUntilMS, t.GroupID, now, now)
 	return err
 }
 
@@ -175,7 +178,13 @@ func insertTarget(ctx context.Context, tx *db.Tx, ws string, t SSLTarget) error 
 const domainOnColumn = `(ssl_targets.check_domain=1 OR EXISTS(SELECT 1 FROM ssl_target_sites dl
  JOIN sites ds ON ds.id=dl.site_id WHERE dl.ssl_target_id=ssl_targets.id AND ds.check_domain=1))`
 
-const targetSelect = `SELECT id,host,port,enabled,auto_created,rev,created,updated,muted_until_ms,
+// groupColumn is a target's group: its own, or for an automatic target the group all its linked sites share
+// (S17-ITM-2).
+const groupColumn = `CASE WHEN ssl_targets.auto_created=0 THEN ssl_targets.group_id ELSE (SELECT CASE
+ WHEN count(*)=count(gs.group_id) AND count(DISTINCT gs.group_id)=1 THEN max(gs.group_id) END
+ FROM ssl_target_sites gl JOIN sites gs ON gs.id=gl.site_id WHERE gl.ssl_target_id=ssl_targets.id) END`
+
+const targetSelect = `SELECT id,host,port,enabled,auto_created,rev,created,updated,muted_until_ms,` + groupColumn + `,
  consecutive_conn_fails,issuer,subject,serial,error,sans,not_before_ms,not_after_ms,chain_valid,hostname_ok,
  last_checked_ms,last_ok_ms,check_domain,` + domainOnColumn + `,domain,domain_expires_ms,domain_error,
  domain_checked_ms FROM ssl_targets WHERE workspace_id=?`
@@ -187,7 +196,7 @@ func readTarget(ctx context.Context, q db.Querier, ws, id string) (SSLTarget, er
 func scanTarget(row scanner) (t SSLTarget, err error) {
 	var sans string
 	err = row.Scan(&t.ID, &t.Host, &t.Port, &t.Enabled, &t.AutoCreated, &t.Rev, &t.Created, &t.Updated,
-		&t.MutedUntilMS, &t.ConsecutiveConnFails, &t.Issuer, &t.Subject, &t.Serial, &t.Error, &sans,
+		&t.MutedUntilMS, &t.GroupID, &t.ConsecutiveConnFails, &t.Issuer, &t.Subject, &t.Serial, &t.Error, &sans,
 		&t.NotBeforeMS, &t.NotAfterMS, &t.ChainValid, &t.HostnameOK, &t.LastCheckedMS, &t.LastOKMS,
 		&t.CheckDomain, &t.DomainOn, &t.Domain, &t.DomainExpiresMS, &t.DomainError, &t.DomainCheckedMS)
 	if err != nil {

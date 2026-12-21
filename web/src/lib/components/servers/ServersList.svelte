@@ -1,7 +1,7 @@
 <script lang="ts">
 	// /w/[slug]/servers: stat tiles, filter row and the server list. The list is
 	// polled every 30 s, live values every 15 s, CPU sparklines every 60 s (minute averages).
-	import Pager from '#lib/components/common/Pager.svelte';
+	import GroupedList from '#lib/components/groups/GroupedList.svelte';
 	import Plus from '@lucide/svelte/icons/plus';
 	import ServerIcon from '@lucide/svelte/icons/server';
 	import { all, api, ws } from '#lib/api/http.js';
@@ -16,10 +16,9 @@
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import AddServerDialog from './AddServerDialog.svelte';
-	import ServerListHead from './ServerListHead.svelte';
-	import ServerRow from './ServerRow.svelte';
 	import ServersFilters from './ServersFilters.svelte';
 	import ServersSummary from './ServersSummary.svelte';
+	import ServersTable from './ServersTable.svelte';
 	import {
 		effectiveRules,
 		limit,
@@ -111,28 +110,31 @@
 		<ServersSummary s={summarize(list, liveMap)} diskLimit={limit(effOf(''), 'disk')} />
 		{#if live.error}<ErrorState error={live.error} onretry={live.refresh} />{/if}
 		<ServersFilters bind:q bind:onlyAttention bind:minutes total={list.length} {flagged} />
-		<Card.Root class="gap-0 overflow-x-auto py-0">
-			<ServerListHead {minutes} />
-			<Pager items={shown}>
-				{#snippet children(pageItems: typeof shown)}
-					{#each pageItems as s (s.id)}
-						<ServerRow
-							server={s}
-							live={liveMap[s.id]}
-							spark={sparks.data?.[s.id]?.cpu ?? []}
-							eff={effOf(s.id)}
-							{slug}
-						/>
-					{:else}
-						<div
-							class="border-t border-border-subtle px-4 py-10 text-center text-[0.8125rem] text-text-tertiary"
-						>
-							{t('servers.no_match')}
-						</div>
-					{/each}
+		{#if shown.length}
+			<GroupedList
+				cfg={{ kind: 'servers', slug, label: (s: Server) => s.name }}
+				items={shown}
+				onrefresh={servers.refresh}
+			>
+				{#snippet children(rows, select)}
+					<ServersTable
+						{slug}
+						servers={rows}
+						live={liveMap}
+						sparks={sparks.data}
+						eff={effOf}
+						{minutes}
+						{select}
+					/>
 				{/snippet}
-			</Pager>
-		</Card.Root>
+			</GroupedList>
+		{:else}
+			<Card.Root>
+				<p class="px-4 py-10 text-center text-[0.8125rem] text-text-tertiary">
+					{t('servers.no_match')}
+				</p>
+			</Card.Root>
+		{/if}
 	{/if}
 </div>
 

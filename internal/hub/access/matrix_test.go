@@ -205,6 +205,7 @@ var matrix = []matrixRow{
 	{"GET /api/watchet/w/{ws}/servers/{id}/metrics", wsReadRow, ""},
 	{"GET /api/watchet/w/{ws}/servers/{id}/metrics/disks", wsReadRow, ""},
 	{"POST /api/watchet/w/{ws}/servers", wsWriteRow(201), ""},
+	{"POST /api/watchet/w/{ws}/servers/bulk", wsWriteRow(200), ""},
 	{"GET /api/watchet/w/{ws}/servers/{id}", wsReadRow, ""},
 	{"PATCH /api/watchet/w/{ws}/servers/{id}", wsWriteRow(200), ""},
 	{"POST /api/watchet/w/{ws}/servers/{id}/rotate-token", wsWriteRow(200), "server.rotate_token"},
@@ -213,6 +214,7 @@ var matrix = []matrixRow{
 	{"POST /api/watchet/w/{ws}/servers/{id}/commands", wsWriteRow(200), ""},
 	{"GET /api/watchet/w/{ws}/sites", wsReadRow, ""},
 	{"POST /api/watchet/w/{ws}/sites", wsWriteRow(201), ""},
+	{"POST /api/watchet/w/{ws}/sites/bulk", wsWriteRow(200), ""},
 	{"GET /api/watchet/w/{ws}/sites/{id}", wsReadRow, ""},
 	{"PATCH /api/watchet/w/{ws}/sites/{id}", wsWriteRow(200), ""},
 	{"DELETE /api/watchet/w/{ws}/sites/{id}", wsWriteRow(204), ""},
@@ -227,12 +229,19 @@ var matrix = []matrixRow{
 	{"GET /api/watchet/w/{ws}/sites/sparklines", wsReadRow, ""},
 	{"GET /api/watchet/w/{ws}/ssl", wsReadRow, ""},
 	{"POST /api/watchet/w/{ws}/ssl", wsWriteRow(201), ""},
+	{"POST /api/watchet/w/{ws}/ssl/bulk", wsWriteRow(200), ""},
 	{"GET /api/watchet/w/{ws}/ssl/{id}", wsReadRow, ""},
 	{"PATCH /api/watchet/w/{ws}/ssl/{id}", wsWriteRow(200), ""},
 	{"DELETE /api/watchet/w/{ws}/ssl/{id}", wsWriteRow(204), ""},
 	{"POST /api/watchet/w/{ws}/ssl/{id}/check-now", wsWriteRow(200), ""},
 	{"GET /api/watchet/w/{ws}/heartbeats", wsReadRow, ""},
 	{"POST /api/watchet/w/{ws}/heartbeats", wsWriteRow(201), ""},
+	{"POST /api/watchet/w/{ws}/heartbeats/bulk", wsWriteRow(200), ""},
+	// Stage 17: groups are listed to members and managed with groups.manage.
+	{"GET /api/watchet/w/{ws}/groups", wsReadRow, ""},
+	{"POST /api/watchet/w/{ws}/groups", wsWriteRow(201), ""},
+	{"PATCH /api/watchet/w/{ws}/groups/{id}", wsWriteRow(200), ""},
+	{"DELETE /api/watchet/w/{ws}/groups/{id}", wsWriteRow(204), ""},
 	{"GET /api/watchet/w/{ws}/heartbeats/{id}", wsReadRow, ""},
 	{"PATCH /api/watchet/w/{ws}/heartbeats/{id}", wsWriteRow(200), ""},
 	{"DELETE /api/watchet/w/{ws}/heartbeats/{id}", wsWriteRow(204), ""},
@@ -363,6 +372,9 @@ func newMatrixFixture(t *testing.T, pattern string) matrixFixture {
 		('mx-inc-w', ?, 'matrix', 'fixture', 'matrix_down', 'warning', 'open', 'mx-w', '/w/fixture', 0, 0, 0, 0),
 		('mx-inc-h', NULL, 'hub', 'hub', 'hub_health', 'critical', 'open', 'mx-h', '/admin/system', 0, 0, 0, 0)`, s.W.ID)
 	f := matrixFixture{t: t, h: h, seed: s, clients: []*apptest.Client{h.Anon(), s.Other, s.Obs, s.Dev, s.Adm, s.Mach}}
+	if strings.Contains(pattern, "/groups") {
+		h.Exec(t, `INSERT INTO item_groups (id, workspace_id, name, created, updated) VALUES ('mx-group', ?, 'Matrix group', 0, 0)`, s.W.ID)
+	}
 	if strings.Contains(pattern, "/sites") {
 		r := s.Dev.Do("POST", matrixAPI+"/w/"+s.W.Slug+"/sites", map[string]string{"url": "http://localhost/"})
 		f.want(r, 201, "")
@@ -523,6 +535,9 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 	if strings.Contains(path, "/backups/repos/") {
 		id, target = "mx-repo", "mx-repo"
 	}
+	if strings.Contains(path, "/groups/") {
+		id = "mx-group"
+	}
 	switch row.pattern {
 	case "POST /api/watchet/w/{ws}/errors/projects", "PATCH /api/watchet/w/{ws}/errors/projects/{id}":
 		body = map[string]string{"name": "Matrix update"}
@@ -564,6 +579,16 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 		path += "?range=1h"
 	}
 	switch row.pattern {
+	case "POST /api/watchet/w/{ws}/groups", "PATCH /api/watchet/w/{ws}/groups/{id}":
+		body = map[string]string{"name": "New matrix group"}
+	case "POST /api/watchet/w/{ws}/sites/bulk":
+		body = map[string]any{"action": "pause", "ids": []string{f.siteID}}
+	case "POST /api/watchet/w/{ws}/ssl/bulk":
+		body = map[string]any{"action": "pause", "ids": []string{f.sslID}}
+	case "POST /api/watchet/w/{ws}/servers/bulk":
+		body = map[string]any{"action": "unmute", "ids": []string{f.serverID}}
+	case "POST /api/watchet/w/{ws}/heartbeats/bulk":
+		body = map[string]any{"action": "pause", "ids": []string{f.heartbeatID}}
 	case "POST /api/watchet/agent/enroll":
 		body = map[string]string{"code": "invalid", "hostname": "matrix"}
 	case "POST /api/watchet/w/{ws}/servers":

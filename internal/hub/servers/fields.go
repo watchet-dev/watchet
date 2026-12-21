@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/groups"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 )
 
@@ -27,7 +28,7 @@ type FieldSet struct {
 var (
 	fieldName      = regexp.MustCompile(`^[a-z][a-z0-9_]{1,62}$`)
 	tagName        = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{0,31}$`)
-	reservedFields = strings.Fields("id workspace_id name tags update_available update_cmd muted_until_ms token_hash token_prefix token_gen enroll_code_hash enroll_expires_ms enrolled_ms connected session_id connected_ms last_seen_ms agent_version release_version host_info capabilities created updated outdated enrolled enroll_pending")
+	reservedFields = strings.Fields("id workspace_id name tags update_available update_cmd muted_until_ms group_id token_hash token_prefix token_gen enroll_code_hash enroll_expires_ms enrolled_ms connected session_id connected_ms last_seen_ms agent_version release_version host_info capabilities created updated outdated enrolled enroll_pending")
 )
 
 func (s *Service) RegisterFields(f FieldSet) error {
@@ -67,7 +68,13 @@ func (s *Service) Patch(ctx context.Context, tx *db.Tx, ws, id, actor string, fi
 	values := make([]any, 0, len(keys))
 	var validation *httpx.Error
 	for _, key := range keys {
-		value, err := s.validateField(key, fields[key], tx.Now())
+		var value any
+		var err error
+		if key == "group_id" {
+			value, _, err = groups.Take(ctx, tx, ws, fields)
+		} else {
+			value, err = s.validateField(key, fields[key], tx.Now())
+		}
 		if err != nil {
 			var problem *httpx.Error
 			if !errors.As(err, &problem) || problem.Code != "validation" || len(problem.Fields) == 0 {

@@ -17,6 +17,14 @@ If the command expired, press **New install command**.
 **Rotate token** on the server page disconnects the agent at once and issues a new install command; rerun it on
 the server. **Delete server** disconnects the agent, resolves its incidents and deletes its metric history.
 
+## Groups
+
+Servers go into the workspace's groups, shared with sites, certificates and heartbeats: the **Group** field of
+**Add server** and of the server's settings sets one. The list then shows a section per group and a **Group**
+filter, as described in [Groups and bulk actions](sites.md#groups-and-bulk-actions). With "Add, edit and delete
+servers", checkboxes select servers for the bar at the bottom, which moves them to a group or mutes and unmutes
+them. Servers are not paused or deleted in bulk.
+
 ## Collection settings
 
 Set them when adding the server or later on its **Settings** tab. The agent applies a change on its next tick.

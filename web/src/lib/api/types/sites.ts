@@ -34,6 +34,8 @@ export type SiteItem = {
 	check_domain: boolean;
 	paused: boolean;
 	muted_until_ms: number | null;
+	/** The group the site is in (stage 17), null without one. */
+	group_id: string | null;
 	ssl_target_id: string | null;
 	created: number;
 	updated: number;
@@ -60,6 +62,7 @@ type SharedDraft = {
 	fail_threshold: number;
 	latency_threshold_ms: number;
 	muted_until_ms: number | null;
+	group_id: string | null;
 };
 
 /** A TCP or ping check: no HTTP fields (S11-VAL-3), a port only for TCP (S11-VAL-2). */

@@ -19,6 +19,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import ConfirmDialog from '#lib/components/common/ConfirmDialog.svelte';
+	import GroupedList from '#lib/components/groups/GroupedList.svelte';
 	import SiteSheet from '#lib/components/sites/SiteSheet.svelte';
 	import SitesStats from '#lib/components/sites/SitesStats.svelte';
 	import SitesTable from '#lib/components/sites/SitesTable.svelte';
@@ -204,15 +205,24 @@
 			{counts}
 		/>
 		{#if shown.length}
-			<SitesTable
-				sites={shown}
-				spark={spark.data}
-				days={days.data}
-				ssl={sslBySite}
-				{canWrite}
-				{busy}
-				onaction={handleAction}
-			/>
+			<GroupedList
+				cfg={{ kind: 'sites', slug, label: (s: SiteItem) => s.name }}
+				items={shown}
+				onrefresh={sites.refresh}
+			>
+				{#snippet children(rows, select)}
+					<SitesTable
+						sites={rows}
+						spark={spark.data}
+						days={days.data}
+						ssl={sslBySite}
+						{canWrite}
+						{busy}
+						{select}
+						onaction={handleAction}
+					/>
+				{/snippet}
+			</GroupedList>
 		{:else}
 			<p class="py-10 text-center text-sm text-text-tertiary">{t('sites.filter.none')}</p>
 		{/if}

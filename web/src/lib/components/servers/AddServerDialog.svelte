@@ -3,6 +3,7 @@
 	// The create route takes name and tags only; the config goes in a PATCH right after it.
 	import { goto } from '$app/navigation';
 	import { api, ApiError, ws } from '#lib/api/http.js';
+	import { fieldErrors } from '#lib/utils/errors.js';
 	import type { Enrollment, Server } from '#lib/api/types/servers.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
@@ -12,6 +13,7 @@
 	import AgentConfigFields from './AgentConfigFields.svelte';
 	import InstallCommand from './InstallCommand.svelte';
 	import Field from '#lib/components/common/Field.svelte';
+	import GroupSelect from '#lib/components/groups/GroupSelect.svelte';
 	import { configForm, configPatch, DEFAULT_CONFIG } from './config.js';
 	import { parseList } from './metrics.js';
 
@@ -20,16 +22,18 @@
 
 	let name = $state('');
 	let tags = $state('');
+	let group = $state('');
 	let cfg = $state({ ...DEFAULT_CONFIG });
 	let busy = $state(false);
 	let error = $state<unknown>(null);
 	let warn = $state<unknown>(null);
 	let done = $state<Enrollment | null>(null);
 	const nameErr = $derived(error instanceof ApiError ? error.fields.name?.message : undefined);
+	const groupErr = $derived(fieldErrors(error).group_id);
 
 	$effect(() => {
 		if (open) return;
-		name = tags = '';
+		name = tags = group = '';
 		cfg = { ...DEFAULT_CONFIG };
 		error = warn = done = null;
 	});
@@ -41,7 +45,8 @@
 		try {
 			const r = await api.post<Enrollment>(ws(slug, '/servers'), {
 				name: name.trim(),
-				tags: parseList(tags)
+				tags: parseList(tags),
+				group_id: group || null
 			});
 			done = r;
 			oncreated();
@@ -90,8 +95,9 @@
 						<Input {id} bind:value={tags} placeholder="prod, db" />
 					{/snippet}
 				</Field>
+				<GroupSelect {slug} bind:value={group} error={groupErr} />
 				<AgentConfigFields bind:form={cfg} errors={{}} dockerHint={t('servers.docker.warning')} />
-				{#if error && !nameErr}<ErrorState {error} />{/if}
+				{#if error && !nameErr && !groupErr}<ErrorState {error} />{/if}
 				<Dialog.Footer>
 					<Button variant="ghost" onclick={() => (open = false)}>{t('common.cancel')}</Button>
 					<Button type="submit" disabled={busy || !name.trim()}>

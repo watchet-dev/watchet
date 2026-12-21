@@ -19,6 +19,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/errtrack"
 	errorsapi "github.com/watchet-dev/watchet/internal/hub/errtrack/api"
 	"github.com/watchet-dev/watchet/internal/hub/gateway"
+	groupsapi "github.com/watchet-dev/watchet/internal/hub/groups/api"
 	"github.com/watchet-dev/watchet/internal/hub/heartbeat"
 	"github.com/watchet-dev/watchet/internal/hub/heartbeats"
 	heartbeatsapi "github.com/watchet-dev/watchet/internal/hub/heartbeats/api"
@@ -44,7 +45,7 @@ import (
 
 // Modules returns Stage 0 modules in registration order.
 func Modules() []Module {
-	return append([]Module{&healthModule{}, identityModule{}, workspaceModule{}, &platformModule{}, &deliveryModule{}, &serversModule{}, &gatewayModule{}, &sitesModule{}, &heartbeatsModule{}, &hostMetricsModule{}, errorsModule{}, &backupsModule{}, operationsModule{}, &backupModule{}, servingModule{}}, extraModules...)
+	return append([]Module{&healthModule{}, identityModule{}, workspaceModule{}, &platformModule{}, &deliveryModule{}, &serversModule{}, &gatewayModule{}, &sitesModule{}, &heartbeatsModule{}, groupsModule{}, &hostMetricsModule{}, errorsModule{}, &backupsModule{}, operationsModule{}, &backupModule{}, servingModule{}}, extraModules...)
 }
 
 type serversModule struct{ service *servers.Service }
@@ -427,7 +428,7 @@ func (*heartbeatsModule) Name() string { return "heartbeats" }
 
 func (m *heartbeatsModule) Register(a *App, r *httpx.Router) error {
 	m.service = a.Heartbeats
-	routes := heartbeatsapi.Routes{DB: a.DB, Access: a.Access, Heartbeats: a.Heartbeats, Quota: a.Quota}
+	routes := heartbeatsapi.Routes{DB: a.DB, Access: a.Access, Heartbeats: a.Heartbeats, Quota: a.Quota, Clock: a.Clock}
 	return errors.Join(routes.Register(r), a.Heartbeats.Register(heartbeats.Registration{
 		Router: r, Access: a.Access, Quota: a.Quota, Jobs: a.Jobs, Maintenance: a.Maintenance,
 		Workspaces: a.Workspaces, Dashboard: a.Dashboard,
@@ -440,6 +441,21 @@ func (m *heartbeatsModule) Start(context.Context) error {
 }
 
 func (*heartbeatsModule) Stop(context.Context) error { return nil }
+
+type groupsModule struct{}
+
+func (groupsModule) Name() string { return "groups" }
+
+func (groupsModule) Register(a *App, r *httpx.Router) error {
+	a.Groups.RegisterCount("sites", sites.SiteGroupCounts)
+	a.Groups.RegisterCount("ssl", sites.TargetGroupCounts)
+	a.Groups.RegisterCount("servers", servers.GroupCounts)
+	a.Groups.RegisterCount("heartbeats", heartbeats.GroupCounts)
+	return groupsapi.Routes{DB: a.DB, Access: a.Access, Groups: a.Groups}.Register(r)
+}
+
+func (groupsModule) Start(context.Context) error { return nil }
+func (groupsModule) Stop(context.Context) error  { return nil }
 
 type hostMetricsModule struct{ service *hostmetrics.Service }
 

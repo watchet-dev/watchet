@@ -27,7 +27,8 @@ type Fields map[string]json.RawMessage
 // Validate defers validation to the service.
 func (Fields) Validate() httpx.FieldErrors { return nil }
 
-var knownFields = []string{"name", "schedule_kind", "period_s", "cron", "time_zone", "grace_s", "muted_until_ms"}
+// knownFields are the fields a body may set; group_id is resolved by the caller, which can read the groups.
+var knownFields = []string{"name", "schedule_kind", "period_s", "cron", "time_zone", "grace_s", "muted_until_ms", "group_id"}
 
 func invalid(fields httpx.FieldErrors, name, code, message string) {
 	if _, exists := fields[name]; !exists {

@@ -5,6 +5,9 @@
 	 */
 	export const rowGrid =
 		'min-w-[68rem] grid-cols-[0.5rem_minmax(11rem,1fr)_7rem_7rem_7rem_4.5rem_7.5rem_4.5rem_9rem] gap-x-4';
+	/** The same with a leading column for the row's checkbox (S17-UI-3). */
+	export const rowGridSelect =
+		'min-w-[72rem] grid-cols-[1.5rem_0.5rem_minmax(11rem,1fr)_7rem_7rem_7rem_4.5rem_7.5rem_4.5rem_9rem] gap-x-4';
 </script>
 
 <script lang="ts">
@@ -28,8 +31,10 @@
 		spark: (number | null)[];
 		eff: Record<ServerAlertKind, Effective> | null;
 		slug: string;
+		/** Leaves room for the checkbox that the list draws over the first column. */
+		selecting?: boolean;
 	};
-	let { server, live, spark, eff, slug }: Props = $props();
+	let { server, live, spark, eff, slug, selecting = false }: Props = $props();
 
 	const status = $derived(live?.status ?? server.status);
 	const reasons = $derived(attentionReasons(live, eff, t));
@@ -70,8 +75,11 @@
 
 <a
 	href={ws(slug, `/servers/${server.id}`)}
-	class="grid {rowGrid} min-h-[4.25rem] items-center border-t border-l-2 border-t-border-subtle px-4 py-2.5 hover:bg-fill-hover {edge}"
+	class="grid {selecting
+		? rowGridSelect
+		: rowGrid} min-h-[4.25rem] items-center border-t border-l-2 border-t-border-subtle px-4 py-2.5 hover:bg-fill-hover {edge}"
 >
+	{#if selecting}<span></span>{/if}
 	<StatusDot {tone} pulse={tone === 'danger'} />
 	<div class="min-w-0">
 		<div class="truncate text-sm font-semibold">

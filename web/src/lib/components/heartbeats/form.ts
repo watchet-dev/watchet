@@ -13,6 +13,8 @@ export type HeartbeatForm = {
 	tz: string;
 	grace: number | null;
 	graceUnit: Unit;
+	/** Group id, '' = no group. */
+	group_id: string;
 };
 
 /** Period and grace bounds of the hub (S10-HB-1): one minute to 31 days. */
@@ -33,7 +35,8 @@ export function emptyForm(tz: string): HeartbeatForm {
 		cron: DEFAULT_CRON,
 		tz,
 		grace: 1,
-		graceUnit: 'h'
+		graceUnit: 'h',
+		group_id: ''
 	};
 }
 
@@ -48,7 +51,8 @@ export function formFromHeartbeat(h: Heartbeat, tz: string): HeartbeatForm {
 		cron: h.cron || DEFAULT_CRON,
 		tz: h.time_zone || tz,
 		grace: grace.value,
-		graceUnit: grace.unit
+		graceUnit: grace.unit,
+		group_id: h.group_id ?? ''
 	};
 }
 
@@ -57,7 +61,8 @@ export function toDraft(f: HeartbeatForm): HeartbeatDraft {
 	const base = {
 		name: f.name.trim(),
 		schedule_kind: f.kind,
-		grace_s: seconds(f.grace, f.graceUnit)
+		grace_s: seconds(f.grace, f.graceUnit),
+		group_id: f.group_id || null
 	};
 	if (f.kind === 'period') return { ...base, period_s: seconds(f.period, f.periodUnit) };
 	return { ...base, cron: f.cron.trim(), time_zone: f.tz.trim() };

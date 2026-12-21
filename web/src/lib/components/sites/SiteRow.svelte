@@ -15,6 +15,8 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import Sparkline from '#lib/components/common/Sparkline.svelte';
 	import { isMuted } from '#lib/components/common/mute.js';
+	import RowCheck from '#lib/components/groups/RowCheck.svelte';
+	import type { SelectCtx } from '#lib/components/groups/selection.js';
 	import SiteRowMenu from './SiteRowMenu.svelte';
 	import type { SiteAction } from './list.js';
 	import { toneColor } from './chart.js';
@@ -31,8 +33,9 @@
 		canWrite: boolean;
 		busy: boolean;
 		onaction: (a: SiteAction) => void;
+		select?: SelectCtx;
 	};
-	let { site, spark, days, max, ssl, canWrite, busy, onaction }: Props = $props();
+	let { site, spark, days, max, ssl, canWrite, busy, onaction, select }: Props = $props();
 	const tone = $derived(siteTone[site.status]);
 	const muted = $derived(isMuted(site.muted_until_ms));
 	const href = $derived(ws(page.params.slug ?? '', `/sites/${site.id}`));
@@ -47,7 +50,12 @@
 
 <!-- The name link stretches over the row (whole-row click, docs/design/app.md "Data table"). -->
 <Table.Row class="group relative tabular-nums">
-	<Table.Cell class="w-7 {edge}">
+	{#if select}
+		<Table.Cell class="w-10 {edge}">
+			<RowCheck ctx={select} id={site.id} name={site.name} />
+		</Table.Cell>
+	{/if}
+	<Table.Cell class="w-7 {select ? '' : edge}">
 		<StatusDot {tone} pulse label={t(`sites.status.${site.status}`)} />
 	</Table.Cell>
 	<Table.Cell class="max-w-0">

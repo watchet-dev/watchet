@@ -6,6 +6,7 @@
 	import { ApiError } from '#lib/api/http.js';
 	import type { Heartbeat } from '#lib/api/types/heartbeats.js';
 	import Field from '#lib/components/common/Field.svelte';
+	import GroupSelect from '#lib/components/groups/GroupSelect.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -89,6 +90,7 @@
 				>
 					<Input id="hb-name" aria-invalid={!!errors.name} maxlength={80} bind:value={form.name} />
 				</Field>
+				<GroupSelect {slug} bind:value={form.group_id} error={errors.group_id} />
 				<ScheduleFields bind:form {errors} />
 			</div>
 			<Sheet.Footer class="flex-row items-center justify-end border-t border-line px-6 py-4">

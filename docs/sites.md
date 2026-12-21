@@ -102,6 +102,33 @@ On the sites list, **Check now** runs a check at once, and the **More actions** 
 deletes a site. A paused site is not checked and its open incidents resolve. Deleting a site deletes its checks
 and history and resolves its incidents. The site's page adds the **Mute** menu.
 
+## Groups and bulk actions
+
+Sites, certificate hosts added with **Add host**, servers and heartbeats share the workspace's groups, for example
+one per client or project. An item is in one group at most. Everyone in the workspace sees the groups; adding,
+renaming and deleting them, also through **New group…** in the bar below, needs the permission "Create, rename and
+delete groups" (`groups.manage`), which a workspace owner grants like the other keys. Members who joined before
+groups existed do not have it until the owner grants it.
+
+- **Groups**, next to the group filter under the toolbar, lists the groups with how many items each holds. A
+  workspace has up to 100 groups, each name up to 60 characters and different from the others, ignoring case.
+  Deleting a group keeps its items: they are left without a group.
+- The **Group** field of the add and edit forms puts a site or a certificate host in a group.
+- Once the workspace has a group, the list shows a section per group, by name, and **No group** last. A section's
+  title collapses it; the browser remembers which sections are collapsed. The **Group** filter shows one group or
+  the items without one, and the page address keeps it, so a filtered list can be bookmarked.
+
+With "Manage sites and SSL checks", a checkbox selects a site, a whole section, or every site in the expanded
+sections. The bar at the bottom then moves the selected sites to a group, a new one or none, pauses or resumes
+them, mutes them for a chosen time or unmutes them, or deletes them after a confirmation. Up to 100 items go in one request, and each
+item is changed on its own: when some fail, for example because another user deleted one meanwhile, the rest are
+still changed, a message names the failed ones, and only those stay selected. Moving a site changes nothing but
+its group.
+
+The **SSL certificates** tab works the same way for hosts added with **Add host**, except that its bar turns the
+certificate check off and on instead of pausing. A certificate a site's check created has no checkbox and no
+**Group** field: it shows in the group of its sites when they all share one, and under **No group** otherwise.
+
 ## History
 
 The site's page shows:

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/groups"
 )
 
 // Server contains the public fields of a server.
@@ -18,6 +19,7 @@ type Server struct {
 	Name            string          `json:"name"`
 	Tags            []string        `json:"tags"`
 	MutedUntilMS    *int64          `json:"muted_until_ms"`
+	GroupID         *string         `json:"group_id"`
 	Connected       bool            `json:"connected"`
 	ConnectedMS     *int64          `json:"connected_ms"`
 	LastSeenMS      *int64          `json:"last_seen_ms"`
@@ -37,14 +39,26 @@ type Server struct {
 	Fields          map[string]any  `json:"-"`
 }
 
-func insertServer(ctx context.Context, tx *db.Tx, ws, id, name, tags string, code [32]byte, expiry int64) error {
+func insertServer(ctx context.Context, tx *db.Tx, ws, id, name, tags string, group *string, code [32]byte, expiry int64) error {
 	now := tx.Now().UnixMilli()
-	_, err := tx.ExecContext(ctx, `INSERT INTO servers(id,workspace_id,name,tags,enroll_code_hash,enroll_expires_ms,created,updated)
- VALUES (?,?,?,?,?,?,?,?)`, id, ws, name, tags, code[:], expiry, now, now)
+	_, err := tx.ExecContext(ctx, `INSERT INTO servers(id,workspace_id,name,tags,group_id,enroll_code_hash,enroll_expires_ms,created,updated)
+ VALUES (?,?,?,?,?,?,?,?,?)`, id, ws, name, tags, group, code[:], expiry, now, now)
 	return err
 }
 
-const serverColumns = `SELECT id,name,tags,muted_until_ms,connected,connected_ms,last_seen_ms,agent_version,
+// GroupCounts counts a workspace's servers per group (a groups.Counter).
+func GroupCounts(ctx context.Context, q db.Querier, ws string) (map[string]int, error) {
+	return groups.ScanCounts(q.QueryContext(ctx, `SELECT group_id,count(*) FROM servers WHERE workspace_id=? AND group_id IS NOT NULL
+ GROUP BY group_id`, ws))
+}
+
+// setGroup moves a server to a group, or out of any for nil (S17-BLK-3).
+func setGroup(ctx context.Context, tx *db.Tx, ws, id string, group *string) error {
+	return affected(tx.ExecContext(ctx, `UPDATE servers SET group_id=?,updated=? WHERE workspace_id=? AND id=?`,
+		group, tx.Now().UnixMilli(), ws, id))
+}
+
+const serverColumns = `SELECT id,name,tags,muted_until_ms,group_id,connected,connected_ms,last_seen_ms,agent_version,
  host_info,capabilities,token_prefix,enroll_expires_ms,created,updated`
 
 func serverSelect(columns []string) string {
@@ -67,7 +81,7 @@ func scanServer(row interface{ Scan(...any) error }, columns []string) (Server, 
 	s := Server{Fields: make(map[string]any, len(columns))}
 	var tags, capabilities, host string
 	args := []any{
-		&s.ID, &s.Name, &tags, &s.MutedUntilMS, &s.Connected, &s.ConnectedMS, &s.LastSeenMS, &s.AgentVersion,
+		&s.ID, &s.Name, &tags, &s.MutedUntilMS, &s.GroupID, &s.Connected, &s.ConnectedMS, &s.LastSeenMS, &s.AgentVersion,
 		&host, &capabilities, &s.TokenPrefix, &s.EnrollExpiresMS, &s.Created, &s.Updated,
 	}
 	values := make([]any, len(columns))

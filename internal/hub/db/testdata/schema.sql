@@ -24,6 +24,7 @@ CREATE INDEX error_projects_workspace ON error_projects (workspace_id, name, id)
 CREATE INDEX heartbeat_pings_rid ON heartbeat_pings (heartbeat_id, rid, kind) WHERE rid <> '';
 CREATE INDEX heartbeat_pings_time ON heartbeat_pings (heartbeat_id, ts_ms, id);
 CREATE INDEX heartbeats_deadline ON heartbeats (deadline_ms) WHERE deadline_ms IS NOT NULL;
+CREATE INDEX heartbeats_group ON heartbeats (group_id);
 CREATE INDEX heartbeats_workspace ON heartbeats (workspace_id, name, id);
 CREATE UNIQUE INDEX incidents_open ON incidents (dedupe_key) WHERE state = 'open';
 CREATE INDEX incidents_resolved ON incidents (resolved_ms) WHERE state = 'resolved';
@@ -37,11 +38,14 @@ CREATE INDEX notifications_log_channel ON notifications_log (channel_id, created
 CREATE INDEX notifications_log_due ON notifications_log (next_attempt_ms) WHERE state = 'pending';
 CREATE INDEX notifications_log_incident ON notifications_log (incident_id, channel_id, created, id);
 CREATE INDEX notifications_log_workspace ON notifications_log (workspace_id, created DESC, id DESC);
+CREATE INDEX servers_group ON servers (group_id);
 CREATE INDEX servers_workspace ON servers (workspace_id, name, id);
 CREATE INDEX sessions_expires ON sessions (expires_ms);
 CREATE INDEX sessions_user_active ON sessions (user_id) WHERE revoked_ms IS NULL;
+CREATE INDEX sites_group ON sites (group_id);
 CREATE INDEX sites_workspace ON sites (workspace_id, name, id);
 CREATE UNIQUE INDEX ssl_target_sites_site ON ssl_target_sites (site_id);
+CREATE INDEX ssl_targets_group ON ssl_targets (group_id);
 CREATE UNIQUE INDEX ssl_targets_key ON ssl_targets (workspace_id, host, port);
 CREATE INDEX telegram_links_expiry ON telegram_links (expires_ms);
 CREATE UNIQUE INDEX workspace_members_one_owner ON workspace_members (workspace_id) WHERE role = 'owner';
@@ -413,7 +417,7 @@ CREATE TABLE heartbeats (
     last_ping_kind   TEXT CHECK (last_ping_kind IN ('start', 'success', 'fail')),
     last_duration_ms INTEGER CHECK (last_duration_ms >= 0),
     created          INTEGER NOT NULL,
-    updated          INTEGER NOT NULL,
+    updated          INTEGER NOT NULL, group_id TEXT REFERENCES item_groups (id) ON DELETE SET NULL,
     CHECK (CASE schedule_kind
         WHEN 'period' THEN period_s BETWEEN 60 AND 2678400 AND cron = '' AND time_zone = ''
         ELSE period_s = 0 AND cron <> '' AND time_zone <> '' END),
@@ -472,6 +476,14 @@ CREATE TABLE invites (
     CHECK (role = 'developer' OR permissions = '[]'),
     CHECK ((accepted_ms IS NULL) = (accepted_by IS NULL)),
     CHECK (accepted_ms IS NULL OR revoked_ms IS NULL)
+) STRICT;
+CREATE TABLE item_groups (
+    id           TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces (id),
+    name         TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 60),
+    created      INTEGER NOT NULL,
+    updated      INTEGER NOT NULL,
+    UNIQUE (workspace_id, name)
 ) STRICT;
 CREATE TABLE maintenance_state (
     task         TEXT PRIMARY KEY CHECK (length(task) BETWEEN 1 AND 64),
@@ -625,7 +637,7 @@ CREATE TABLE servers (
     CHECK (json_valid(mounts_exclude) AND json_type(mounts_exclude) = 'array'
            AND json_array_length(mounts_exclude) <= 20 AND length(CAST(mounts_exclude AS BLOB)) <= 2700), nic_exclude TEXT NOT NULL DEFAULT '["lo","veth*","docker*","br-*"]'
     CHECK (json_valid(nic_exclude) AND json_type(nic_exclude) = 'array'
-           AND json_array_length(nic_exclude) <= 20 AND length(CAST(nic_exclude AS BLOB)) <= 700),
+           AND json_array_length(nic_exclude) <= 20 AND length(CAST(nic_exclude AS BLOB)) <= 700), group_id TEXT REFERENCES item_groups (id) ON DELETE SET NULL,
     CHECK ((enroll_code_hash IS NULL) = (enroll_expires_ms IS NULL)),
     CHECK ((token_hash IS NULL) = (token_prefix = '')),
     CHECK (connected = 0 OR (session_id IS NOT NULL AND token_hash IS NOT NULL))
@@ -746,7 +758,7 @@ CREATE TABLE "sites" (
     muted_until_ms       INTEGER,
     config_rev           INTEGER NOT NULL DEFAULT 1 CHECK (config_rev >= 1),
     created              INTEGER NOT NULL,
-    updated              INTEGER NOT NULL,
+    updated              INTEGER NOT NULL, group_id TEXT REFERENCES item_groups (id) ON DELETE SET NULL,
     CHECK (timeout_ms < interval_s * 1000),
     CHECK (latency_threshold_ms <= timeout_ms),
     CHECK (method = 'POST' OR body = ''),
@@ -787,7 +799,7 @@ CREATE TABLE ssl_targets (
     last_ok_ms             INTEGER,
     error                  TEXT NOT NULL DEFAULT '' CHECK (length(error) <= 500),
     created                INTEGER NOT NULL,
-    updated                INTEGER NOT NULL, check_domain INTEGER NOT NULL DEFAULT 1 CHECK (check_domain IN (0, 1)), domain TEXT NOT NULL DEFAULT '' CHECK (length(domain) <= 253), domain_expires_ms INTEGER, domain_error TEXT NOT NULL DEFAULT '' CHECK (length(domain_error) <= 40), domain_checked_ms INTEGER,
+    updated                INTEGER NOT NULL, check_domain INTEGER NOT NULL DEFAULT 1 CHECK (check_domain IN (0, 1)), domain TEXT NOT NULL DEFAULT '' CHECK (length(domain) <= 253), domain_expires_ms INTEGER, domain_error TEXT NOT NULL DEFAULT '' CHECK (length(domain_error) <= 40), domain_checked_ms INTEGER, group_id TEXT REFERENCES item_groups (id) ON DELETE SET NULL,
     CHECK (auto_created = 0 OR muted_until_ms IS NULL)
 ) STRICT;
 CREATE TABLE telegram_links (
@@ -868,6 +880,8 @@ CREATE TRIGGER counters_no_delete BEFORE DELETE ON counters
 BEGIN SELECT RAISE(ABORT, 'counters are never deleted'); END;
 CREATE TRIGGER counters_only_grow BEFORE UPDATE OF value ON counters
 WHEN NEW.value <= OLD.value BEGIN SELECT RAISE(ABORT, 'counters only grow'); END;
+CREATE TRIGGER item_groups_workspace_immutable BEFORE UPDATE OF workspace_id ON item_groups
+WHEN NEW.workspace_id IS NOT OLD.workspace_id BEGIN SELECT RAISE(ABORT, 'group workspace is immutable'); END;
 CREATE TRIGGER servers_workspace_immutable BEFORE UPDATE OF workspace_id ON servers
 WHEN NEW.workspace_id IS NOT OLD.workspace_id BEGIN SELECT RAISE(ABORT, 'server workspace is immutable'); END;
 CREATE TRIGGER settings_no_delete BEFORE DELETE ON settings

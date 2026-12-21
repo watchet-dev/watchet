@@ -9,6 +9,7 @@ const target = (host: string, state: SSLState, port = 443, sites: string[] = [])
 	enabled: true,
 	auto_created: sites.length > 0,
 	muted_until_ms: null,
+	group_id: null,
 	sites: sites.map((name, i) => ({ id: `s${i}`, name })),
 	issuer: null,
 	subject: null,
