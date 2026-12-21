@@ -53,3 +53,7 @@ Pi measurements and `[manual]` checks are listed per stage in `docs/evidence/` (
 - The agent may run `make dev-ps`, `make dev-logs`, `make dev-restart`, and rebuild the dev hub with `make dev`
   whenever a check needs the current code, without asking (owner, 2026-12-10). `make prod`, `*-down` and anything
   on the prod hub only on the owner's word.
+- A throwaway hub for a live browser check listens on its own loopback address (`127.0.0.2` and up), never
+  `127.0.0.1`: the session cookie `wt_session` belongs to the host, not the port, so other branches' browser checks
+  signing in to their hubs on `127.0.0.1` replaced it, and confirmations failed with 401 and a jump to the sign-in
+  page (2026-12-21).
