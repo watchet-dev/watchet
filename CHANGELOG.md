@@ -61,7 +61,7 @@
 - "Dump shrank" alert when a successful dump is under half the median of the job's last 7 successful dumps; on by
   default and turned off in the job's form.
 - `watchet dumps repo list` shows where each repository is, and the `dumps` commands also take a repository id.
-- Migration 0019 rebuilds the backup repositories table to record where each one is stored, adds the shrink alert
+- Migration 0020 rebuilds the backup repositories table to record where each one is stored, adds the shrink alert
   setting to backup jobs and adds the tables of workspace storage and the hub bucket.
 
 ## v0.2.1
