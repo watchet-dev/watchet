@@ -550,7 +550,12 @@ The hub storage card is on `/admin/settings`.
   timeout). A source in `error` shows red text; one gone from the server
   shows "removed on server". An empty server shows the
   `sudo watchet-agent backup setup` command with Copy, what it does, and a
-  link to the manual `databases.yaml` fallback.
+  link to the manual `databases.yaml` fallback. Above the list the Storage
+  card: where new dumps go, a pending change, and warnings for its last failed
+  try (members who manage backups), for the servers that need setup again (with
+  the command) and for hub storage turned off. "Details" is a side sheet with
+  the bucket, the change with Cancel, and the forms "Use own bucket", "Use hub
+  storage" and "Replace key".
 - **`/backups/[jobId]`**: Runs (status, trigger, start, duration, size, error
   with a log tail drawer) and Snapshots (time, size, short id, Restore).
   Restore asks for the account password, then shows a read token valid for

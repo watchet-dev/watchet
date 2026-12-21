@@ -184,6 +184,9 @@ export type Target = {
 	approved_ms: number | null;
 	effective_ms: number | null;
 	applied_ms: number | null;
+	/** Class of the last failed apply (S14-TGT-12); empty without one and for members without backups.manage. */
+	apply_error: string;
+	apply_error_ms: number | null;
 };
 
 /** GET /backups/target: `current` is null on hub storage, `pending` null when nothing waits. */
@@ -192,6 +195,8 @@ export type TargetStatus = {
 	pending: Target | null;
 	/** The workspace may keep dumps in hub storage (a hub admin's switch). */
 	hub_storage: boolean;
+	/** Servers whose repository started empty and that need `backup setup` again (S14-TGT-13). */
+	setup_servers: string[];
 };
 
 /** The body of POST /backups/target; for the hub only `kind` is sent (S14-API-3). */
@@ -208,6 +213,9 @@ export type TargetProposal =
 			access_key_id: string;
 			secret_access_key: string;
 	  };
+
+/** The body of POST /backups/target/key (S14-API-8). */
+export type TargetKey = { access_key_id: string; secret_access_key: string };
 
 /** The step a failed probe stopped at (S14-TGT-2). */
 export type ProbeStep = 'put' | 'read' | 'list' | 'delete' | 'versioning' | 'versions';

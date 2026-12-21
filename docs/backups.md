@@ -176,6 +176,29 @@ bucket without versioning, and the storage card shows versioning as unknown. On 
 Until the change applies, the member or a hub admin can cancel it. The workspace is notified at every step. The
 secret key is stored encrypted with the hub's key and never shown again.
 
+When a change cannot be applied, the workspace gets one notification, and the Storage card (for members with "Manage
+backup jobs and repositories") and **Admin → Backup storage** show the reason and the time of the last try. The hub
+tries again every minute and applies the change once the cause is gone; the changes of other workspaces do not wait
+for it.
+
+**If the bucket's key was revoked or is due for rotation**, press **Replace key** in the storage's details and enter
+a new access key ID and secret key for the same bucket, with your password (and a code with two-factor sign-in on).
+The hub tests the bucket with the new key first and saves nothing when a step fails. The new key works at once,
+without an approval, and frozen repositories in the same bucket and prefix are readable with it too. To change the
+endpoint, region, bucket or prefix, propose a new bucket.
+
+**If the old storage is gone for good** (the bucket was deleted, or no key opens it), propose the new storage as
+usual. A server's repository key is copied from the old storage, so the change first waits: when a server's old
+repository could not be read at any try for 24 hours, the change applies without it. Such a server starts a new,
+empty repository, and the notification and the Storage card name it. Run setup on it again:
+
+```sh
+sudo watchet-agent backup setup
+```
+
+It creates the repository with the password the server already has. Until then the server's backups fail. Its old
+dumps are readable only if the old storage comes back. Servers whose old repository can be read need nothing.
+
 The repositories that held the dumps so far stay where they are, frozen: they get no new dumps and no maintenance,
 and their snapshots stay restorable from the Backups page. To copy old dumps into the bucket, run `restic copy`
 where the password is. **Use hub storage** switches back the same way and reuses each server's frozen hub

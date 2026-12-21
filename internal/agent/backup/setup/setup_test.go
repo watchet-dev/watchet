@@ -476,6 +476,79 @@ func TestS5_SET_1_S5_SET_10_S5_SET_11_S5_SET_12_S5_SET_13_S5_SET_14_SetupWorkflo
 	}
 }
 
+// A server set up before gets an empty repository on the hub initialized with the password it has, also when a rerun
+// finds no database it can reach (S5-SET-14, S14-TGT-13).
+func TestS5_SET_14_S14_TGT_13_RerunInitializesAnEmptyRepository(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		const id = "01J00000000000000000000000"
+		_, _ = fmt.Fprintf(w, `{"server_id":%q,"repo_url":%q}`, id, "https://"+r.Host+"/api/watchet/restic/"+id+"/")
+	}))
+	defer server.Close()
+	const password = "the password this server already has"
+	for _, tc := range []struct {
+		name     string
+		docker   Docker
+		wantCode int
+	}{
+		{"reachable database", &setupDocker{adminOK: true, version: "160004"}, 0},
+		{"no admin access", &setupDocker{version: "160004", denyList: true}, 3},
+		{"no database found", nil, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			etc := t.TempDir()
+			restic := filepath.Join(etc, "restic")
+			var out bytes.Buffer
+			var calls []string
+			o := Options{
+				Options: backup.Options{Restic: restic, Etc: etc, Cache: t.TempDir(), Self: "/fixture/watchet-agent"},
+				Etc:     etc, UID: 1000, TestMode: true, Out: &out, Docker: tc.docker, Now: func() time.Time { return time.Unix(1234, 0) },
+				HTTPClient: func(string) (*http.Client, error) { return server.Client(), nil },
+				RunLocal: func(_ context.Context, command backup.LocalCommand) (int, error) {
+					args := strings.Join(command.Argv, " ")
+					switch {
+					case strings.Contains(args, "dump-check"):
+						_, _ = io.WriteString(command.Stdout, "PGDMPgenerated")
+					case strings.HasSuffix(args, "cat config"):
+						if !slices.Contains(command.Env, "RESTIC_PASSWORD_FILE="+filepath.Join(etc, "secrets", "restic.pw")) {
+							t.Error("restic does not use the server's password")
+						}
+						if !slices.Contains(calls, "init") {
+							return 10, nil
+						}
+					case strings.HasSuffix(args, "init"):
+						calls = append(calls, "init")
+					}
+					return 0, nil
+				},
+			}
+			if err := o.writeSecret("restic.pw", password+"\n"); err != nil {
+				t.Fatal(err)
+			}
+			for name, data := range map[string]string{
+				"restic":         "",
+				"agent.env":      "WATCHET_HUB_URL=" + server.URL + "\nWATCHET_AGENT_TOKEN=wta_" + strings.Repeat("x", 43) + "\n",
+				"databases.yaml": "sources:\n  - name: app\n    type: postgres\n    docker: db\n    database: app\n    user: watchet_backup\n",
+			} {
+				if err := os.WriteFile(filepath.Join(etc, name), []byte(data), 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if code := Run(t.Context(), []string{"setup", "--yes", "--dry-run"}, strings.NewReader(""), o); len(calls) != 0 {
+				t.Fatalf("a dry run (exit %d) initialized the repository", code)
+			}
+			if code := Run(t.Context(), []string{"setup", "--yes"}, strings.NewReader(""), o); code != tc.wantCode {
+				t.Fatalf("setup exit %d, want %d: %s", code, tc.wantCode, out.String())
+			}
+			if len(calls) != 1 {
+				t.Fatalf("setup initialized the repository %d times: %s", len(calls), out.String())
+			}
+			if saved, err := os.ReadFile(filepath.Join(etc, "secrets", "restic.pw")); err != nil || string(saved) != password+"\n" {
+				t.Fatalf("the repository password changed: %v", err)
+			}
+		})
+	}
+}
+
 func TestS5_SET_12_TestDumpKeepsRootArtifactsOutsideAgentCache(t *testing.T) {
 	tools, cache, other := t.TempDir(), t.TempDir(), t.TempDir()
 	if err := os.Symlink(other, filepath.Join(cache, "tmp")); err != nil {

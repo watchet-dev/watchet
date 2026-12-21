@@ -763,9 +763,11 @@ sudo watchet-agent backup password [--confirm]
   systemd is absent).
 - **S5-SET-13** `--dry-run` prints discovery, checks and planned changes with secrets masked and changes nothing:
   no SQL that writes, no file, no repository init.
-- **S5-SET-14** Rerun: nothing is rotated without `--rotate`; grants are applied again (idempotent); existing
-  sources are kept; the repository is checked, not created (`S5-PWD-3`). A test runs setup twice and compares
-  users, grants, files and the repository.
+- **S5-SET-14** Rerun: nothing is rotated without `--rotate`; grants are applied again (idempotent); existing sources
+  are kept; the repository is checked, not created (`S5-PWD-3`), unless the hub has an empty one for the server
+  (`S14-TGT-13`): that one is initialized with the password the server has. With sources and a repository password on
+  the server this comes before the discovery, so it needs no database that setup can reach and none is selected;
+  `--dry-run` skips it. A test runs setup twice and compares users, grants, files and the repository.
 
 ### Repository password
 

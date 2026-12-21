@@ -16,6 +16,7 @@ import type {
 	TargetStatus
 } from '#lib/api/types/backups.js';
 import { requestId } from './format.js';
+import { keyOf, type KeyForm } from './targets.js';
 
 const path = (slug: string, p: string) => ws(slug, `/backups${p}`);
 const enc = encodeURIComponent;
@@ -157,6 +158,18 @@ export async function proposeTarget(
 ) {
 	const token = await confirm(password, 'backup.target_propose', workspaceId, code);
 	return api.post<Target>(path(slug, '/target'), body, { confirm: token });
+}
+
+/** Replaces the access key of the workspace's own bucket behind the password (S14-API-8). */
+export async function replaceTargetKey(
+	slug: string,
+	workspaceId: string,
+	form: KeyForm,
+	password: string,
+	code = ''
+) {
+	const token = await confirm(password, 'backup.target_key', workspaceId, code);
+	return api.post<Target>(path(slug, '/target/key'), keyOf(form), { confirm: token });
 }
 
 export const cancelTarget = (slug: string) => api.post<Target>(path(slug, '/target/cancel'), {});

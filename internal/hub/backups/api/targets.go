@@ -16,6 +16,7 @@ import (
 
 const (
 	proposeAction     = "backup.target_propose"
+	replaceKeyAction  = "backup.target_key"
 	approveAction     = "backup.target_approve"
 	adminCancelAction = "backup.target_cancel"
 )
@@ -104,6 +105,45 @@ func (a *Routes) proposeTarget(w http.ResponseWriter, r *http.Request) error {
 		return err
 	})
 	return respond(w, http.StatusCreated, value, err)
+}
+
+// replaceTargetKey probes the current bucket with the new key before the write that burns the confirm token, which is
+// checked first (S14-API-8).
+func (a *Routes) replaceTargetKey(w http.ResponseWriter, r *http.Request) error {
+	ctx := r.Context()
+	ws := workspace(ctx)
+	if err := a.Access.CheckConfirm(ctx, replaceKeyAction, ws); err != nil {
+		return err
+	}
+	var key backups.TargetKey
+	if err := httpx.DecodeInto(r, &key); err != nil {
+		return err
+	}
+	current, probe, err := a.Backups.KeyChange(ctx, a.DB.Reader(), ws, key)
+	if err != nil {
+		return respond(w, 0, nil, err)
+	}
+	user, _ := access.UserFrom(ctx)
+	if allowed, retry := a.targetLimit.Allow(user.ID); !allowed {
+		return auth.RateLimited{RetryAfter: retry}
+	}
+	versioning, err := a.Backups.ProbeTarget(ctx, ws, probe)
+	if err != nil {
+		return probeFailed(err)
+	}
+	var value backups.Target
+	err = a.DB.Write(ctx, func(tx *db.Tx) error {
+		if err := a.Access.Require(ctx, tx, replaceKeyAction, ws); err != nil {
+			return err
+		}
+		if err := a.Access.RequireConfirm(ctx, tx, replaceKeyAction, ws); err != nil {
+			return err
+		}
+		var err error
+		value, err = a.Backups.ReplaceTargetKeyTx(ctx, tx, ws, current.ID, key, versioning)
+		return err
+	})
+	return respond(w, http.StatusOK, value, err)
 }
 
 func isHTTPS(endpoint string) bool { return len(endpoint) >= 8 && endpoint[:8] == "https://" }

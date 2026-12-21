@@ -194,17 +194,20 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
 - **S14-TGT-4** Cancel (`S14-API-4` by a member with the manage permission, `S14-API-5` by a hub admin): a proposed
   or approved change not yet applied is cancelled, its secret key forgotten, the workspace notified
   (`backup_target_cancelled`), and audited.
-- **S14-TGT-5** Apply: job `backups_targets` (every minute) applies an approved change once `effective_ms` has
-  passed and no backup run of the workspace is queued or running and no maintenance command of it is pending or
-  window open. For each active repository of the workspace: the server's frozen repository on the new target is
-  reused when there is one (the hub target only), else a new repository is created there (its id derived from the
-  change and the server, so a retry resumes the same copy) and the old one's `config` and `keys/` files are copied
-  into it (encrypted files, no password: the server goes on with the same password and no action); then, in one write, the old repository is frozen (`archived_reason` `target_changed`,
-  window closed, its alerts resolved), the new target becomes the workspace's current one and the old one
-  retired, the workspace is notified (`backup_target_applied`), and it is audited. A copy that fails leaves the
-  change approved and is retried at the next run. So does a write that finds the change no longer approved, the
-  workspace's active repositories other than the ones it copied for, or a backup or maintenance of them begun
-  during the copy (checked on the rows the write reads): it writes nothing.
+- **S14-TGT-5** Apply: job `backups_targets` (every minute) applies an approved change once `effective_ms` has passed
+  and no backup run of the workspace is queued or running and no maintenance command of it is pending or window open.
+  For each active repository of the workspace: the server's frozen repository on the new target is reused when there
+  is one (the hub target only), else a new repository is created there (its id derived from the change and the
+  server, so a retry resumes the same copy) and the old one's `keys/` files and then its `config` are copied into it
+  (encrypted files, no password: the server goes on with the same password and no action; for a repository that
+  cannot be read, `S14-TGT-13`); then, in one write, the old repository is frozen (`archived_reason`
+  `target_changed`, window closed, its alerts resolved), the new target becomes the workspace's current one and the
+  old one retired, the workspace is notified (`backup_target_applied`), and it is audited. A copy that fails leaves
+  the change approved and is retried at the next run. So does a write that finds the change no longer approved, the
+  workspace's active repositories other than the ones it copied for, or a backup or maintenance of them begun during
+  the copy (checked on the rows the write reads): it writes nothing. One workspace's change takes at most 5 minutes
+  of a run, a change that failed or took too long leaves the others of the run to go on, and changes that failed
+  before are tried last.
 - **S14-TGT-6** A frozen repository is like an archived one (`S5-REPO-4`): no uploads, no maintenance, readable
   through read tokens, removed only by `dumps repo purge`; in the hub target it counts toward the workspace's
   budget. A repository in a workspace's bucket never counts toward the budget (`S5-BUD-1`), only the hub's spool
@@ -217,7 +220,30 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
   Storage card; the hub admins' review alert and table also give the bucket and the endpoint.
 - **S14-TGT-10** `S14-API-2` gives the endpoint, region, bucket, prefix, path style and access key id only to
   members with the manage permission; other members get them empty (path style false), with the name, kind,
-  versioning, state and dates. The workspace's audit log names a target by its kind and name only.
+  versioning, state and dates, and no apply error (`S14-TGT-12`). The workspace's audit log names a target by its
+  kind and name only.
+- **S14-TGT-11** Replace the key (route `S14-API-8`, permission and confirmation as in `S14-TGT-2`): the workspace's
+  current bucket takes a new access key id and secret key; its endpoint, region, bucket, prefix, path style and name
+  cannot be changed here. The bucket is probed with the new key as in `S14-TGT-2`; a failure → 422 `probe_failed`
+  and nothing is stored. Otherwise the key is used from the next request on, without an approval or a wait, also by
+  the retired targets of the workspace with the same endpoint, region, bucket and prefix, so frozen repositories
+  there are readable again. The time of `S14-TGT-13` starts over. The workspace is notified
+  (`backup_target_key_replaced`), and it is audited (`backup_target.key`) without the key.
+- **S14-TGT-12** A change that cannot be applied keeps the class of its last error and the time: `old_` (the current
+  storage) or `new_` with `denied` (401 or 403), `missing` (404, or a repository that lost its config or keys),
+  `unreachable` (no connection or no answer), `blocked` (the workspace's network rules) or `failed` (anything else),
+  or `hub_failed`. Never the storage's own text: it may hold an address or a key. The first failure of a change
+  notifies the workspace (`backup_target_failed`), later ones do not; the error is cleared when the change applies
+  or is cancelled.
+- **S14-TGT-13** Old storage gone: a server's old repository is unreadable when the old storage answers `denied`,
+  `missing` or `unreachable` (`S14-TGT-12`) while the new one answers. When every try found it so for 24 hours,
+  counted from the first of them after the change was due, the change applies without its keys: the server gets an
+  empty repository on the new storage (a complete copy from an earlier try is used as it is), the other servers keep
+  theirs. A try that reads the old repository or gets `failed` or `blocked` from its storage starts the 24 hours
+  over; an error of the new storage never counts. A repository that was initialized and has no config or no keys in
+  its storage is `missing`, never a repository without keys. The notice of `backup_target_applied` and the Storage
+  card name the servers that started empty: they back up again once `sudo watchet-agent backup setup` ran there,
+  which initializes the repository with the password the server has (`S5-SET-14`); the card drops a server then.
 
 ## Hub storage per workspace
 
@@ -251,14 +277,17 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
   (1 for existing jobs) and the tables `backup_targets` and `backup_hub_bucket`. Existing rows keep their values.
 - **S14-MIG-2** Migration 0022 adds `backup_targets.name` (a stored bucket takes its bucket's name, cut to 60
   characters) and `workspaces.allow_hub_storage` (on for the workspaces that exist, off by default).
+- **S14-MIG-3** Migration 0023 adds `backup_targets.apply_error` and `apply_error_ms`, and
+  `backup_repos.unreadable_since_ms` and `setup_again`: no error, time or repeated setup for the rows that exist.
 - **S14-API-1** Repository rows (`GET /repos`) gain `target` (`hub` or `bucket`), `storage` (`disk` or `bucket`),
   `location`, `frozen` (archived because the target changed), `moving` and `target_id`; snapshot rows gain
   `repo_id`, so a restore asks the read token of the repository holding the snapshot.
-- **S14-API-2** `GET /api/watchet/w/{ws}/backups/target` (members): `{current, pending, hub_storage}`; each a
-  target `{id, kind, name, endpoint, region, bucket, prefix, path_style, access_key_id, versioning, state, proposed_by,
-  proposed_ms, approved_by, approved_ms, effective_ms, applied_ms}`, `current` null for the hub, `pending` null
-  when nothing is pending; `hub_storage` says whether the workspace may keep dumps in hub storage (`S14-HST-1`).
-  No route returns a secret key.
+- **S14-API-2** `GET /api/watchet/w/{ws}/backups/target` (members): `{current, pending, hub_storage, setup_servers}`;
+  each a target `{id, kind, name, endpoint, region, bucket, prefix, path_style, access_key_id, versioning, state,
+  proposed_by, proposed_ms, approved_by, approved_ms, effective_ms, applied_ms, apply_error, apply_error_ms}`,
+  `current` null for the hub, `pending` null when nothing is pending; `hub_storage` says whether the workspace may
+  keep dumps in hub storage (`S14-HST-1`); `setup_servers` names the servers of `S14-TGT-13` that wait for setup. No
+  route returns a secret key.
 - **S14-API-3** `POST /api/watchet/w/{ws}/backups/target` (manage permission, confirm `backup.target_propose`,
   target = the workspace id, 10 a minute per user): body `{kind: "hub"|"bucket", name, endpoint, region, bucket, prefix,
   path_style, access_key_id, secret_access_key}` → 201 with the target; 400 `validation` with the fields,
@@ -273,24 +302,30 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
   move, else `{repos_left, current: {repo_id, workspace_slug, server_name, phase, files_done, files_total,
   bytes_done, bytes_total} | null, error, error_ms}`).
 - **S14-API-7** Jobs (`GET /jobs`, `GET /jobs/{id}`) return `shrink_alert`.
+- **S14-API-8** `POST /api/watchet/w/{ws}/backups/target/key` (manage permission, confirm `backup.target_key`,
+  target = the workspace id, in the same 10 a minute as `S14-API-3`): body `{access_key_id, secret_access_key}` →
+  200 with the target; any other field → 400; 400 `validation` with the fields, 409 `invalid_state` without a
+  current bucket, 422 `probe_failed`.
 - **S14-ALR-1** Kinds, all on by default: `backup_target_proposed`, `backup_target_approved`,
-  `backup_target_cancelled`, `backup_target_applied` (source `workspace`, info, point, mandatory: every member's
-  channels get them); `backup_target_review` (hub level, info, point); `backup_shrunk` (`S14-SHR-3`). Texts in
-  English and Russian.
+  `backup_target_cancelled`, `backup_target_applied`, `backup_target_key_replaced` (source `workspace`, info, point,
+  mandatory: every member's channels get them) and `backup_target_failed` (the same, a warning);
+  `backup_target_review` (hub level, info, point); `backup_shrunk` (`S14-SHR-3`). Texts in English and Russian.
 
 ## Interface
 
-- **S14-UI-1** The Backups page has a Storage card: one line with the current target (a bucket by its name), a
-  short line for a pending change, a warning when hub storage is off for the workspace, and "Details", a side sheet
-  with the bucket's settings (for members who manage backups), the pending change with who proposed and approved
-  it, when it takes effect and Cancel, and the "Use own bucket" (its name first) and "Use hub storage" forms that
-  ask for the password and show a failed probe step. Repository cards show where the repository is and mark frozen
-  ones; the restore dialog asks the snapshot's repository. Admin → Backup storage, a section of its own, lists the
-  pending changes in a table (state, workspace, new storage by name with its address, who proposed it and when,
-  when it takes effect) with Approve and Cancel, then the space backups use and the hub bucket (versioning, Object
-  Lock, errors) with the move's progress; the admin menu shows how many changes wait for approval. Admin →
-  Workspaces shows and sets whether each workspace may keep dumps in hub storage. The job form has the "Alert when
-  a dump shrinks" switch. English and Russian. `[manual]`
+- **S14-UI-1** The Backups page has a Storage card: one line with the current target (a bucket by its name), a short
+  line for a pending change, a warning with the last failed try to apply it (for members who manage backups), one
+  with the servers that need setup again and its command, one when hub storage is off for the workspace, and
+  "Details", a side sheet with the bucket's settings (for members who manage backups), the pending change with who
+  proposed and approved it, when it takes effect and Cancel, and the "Use own bucket" (its name first), "Use hub
+  storage" and "Replace key" (the bucket's address as text) forms that ask for the password and show a failed probe
+  step. Repository cards show where the repository is and mark frozen ones; the restore dialog asks the snapshot's
+  repository. Admin → Backup storage, a section of its own, lists the pending changes in a table (state, workspace,
+  new storage by name with its address, who proposed it and when, when it takes effect, its last failed try) with
+  Approve and Cancel, then the space backups use and the hub bucket (versioning, Object Lock, errors) with the move's
+  progress; the admin menu shows how many changes wait for approval. Admin → Workspaces shows and sets whether each
+  workspace may keep dumps in hub storage. The job form has the "Alert when a dump shrinks" switch. English and
+  Russian. `[manual]`
 
 ## Verification
 

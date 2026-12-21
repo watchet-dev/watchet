@@ -78,7 +78,10 @@ func TestS0_MEM_4_ExplicitMembershipRoutes(t *testing.T) {
 	}
 }
 
-const matrixAPI = "/api/watchet"
+const (
+	matrixAPI      = "/api/watchet"
+	targetKeyRoute = "POST /api/watchet/w/{ws}/backups/target/key"
+)
 
 type matrixRow struct {
 	pattern string
@@ -302,6 +305,9 @@ var matrix = []matrixRow{
 	{"GET /api/watchet/hub/backups/storage", adminRow, ""},
 	{"GET /api/watchet/w/{ws}/backups/target", wsReadRow, ""},
 	{"POST /api/watchet/w/{ws}/backups/target", wsWriteRow(201), "backup.target_propose"},
+	// The hub never connects to the loopback address of the seeded bucket: an allowed caller gets as far as the probe,
+	// and a failed probe leaves the confirm token unused.
+	{targetKeyRoute, wsWriteRow(422), "backup.target_key"},
 	{"POST /api/watchet/w/{ws}/backups/target/cancel", wsWriteRow(200), ""},
 	{"GET /api/watchet/hub/backups/targets", adminRow, ""},
 	{"POST /api/watchet/hub/backups/targets/{id}/approve", hubRow(200), "backup.target_approve"},
@@ -470,6 +476,9 @@ VALUES ('mx-repo',?,?,'Matrix agent','restic/'||?,1,1)`, f.seed.W.ID, f.serverID
 			f.h.Exec(f.t, `INSERT INTO backup_targets(id,workspace_id,kind,endpoint,bucket,access_key_id,state,proposed_by,
 proposed_ms,approved_ms,effective_ms,applied_ms,updated)
 VALUES ('mx-bucket',?,'bucket','https://s3.example.test','mx-bucket','MXKEY','active','mx',1,1,1,1,1)`, f.seed.W.ID)
+			if row.pattern == targetKeyRoute {
+				f.h.Exec(f.t, "UPDATE backup_targets SET endpoint='https://127.0.0.1:1',region='us-east-1' WHERE id='mx-bucket'")
+			}
 			if row.pattern != "POST /api/watchet/w/{ws}/backups/target" {
 				f.h.Exec(f.t, `INSERT INTO backup_targets(id,workspace_id,kind,state,proposed_by,proposed_ms,updated)
 VALUES ('mx-target',?,'hub','proposed','mx',1,1)`, f.seed.W.ID)
@@ -568,6 +577,8 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 	switch row.pattern {
 	case "POST /api/watchet/w/{ws}/backups/target":
 		body = map[string]string{"kind": "hub"}
+	case targetKeyRoute:
+		body = map[string]string{"access_key_id": "MXKEY2", "secret_access_key": "matrix-secret"}
 	case "POST /api/watchet/w/{ws}/errors/projects", "PATCH /api/watchet/w/{ws}/errors/projects/{id}":
 		body = map[string]string{"name": "Matrix update"}
 	case "PATCH /api/watchet/w/{ws}/errors/issues/{id}":
@@ -795,7 +806,7 @@ func (f matrixFixture) exercise(row matrixRow, state string) {
 				want, code = 404, "not_found"
 			case state == "deleted" && actor == 4 && req.method != "GET" && want < 300:
 				want, code = 409, "workspace_deleted"
-			case state == "suspended" && actor == 3 && req.method != "GET" && want < 300:
+			case state == "suspended" && actor == 3 && req.method != "GET" && (want < 300 || row.pattern == targetKeyRoute):
 				want, code = 409, "workspace_suspended"
 			}
 			var opts []apptest.ReqOption
@@ -973,6 +984,10 @@ func TestS0_MAT_5_ConfirmationMatrix(t *testing.T) {
 			f.want(send(expired), 403, "confirm_invalid")
 			valid := issue(client, row.action, req.target)
 			f.want(send(valid), expected, "")
+			if row.pattern == targetKeyRoute {
+				f.want(send(valid), expected, "probe_failed")
+				return
+			}
 			switch row.action {
 			case "settings.urls":
 				req.body = map[string]string{"machine_url": "https://another-machine.test.local"}

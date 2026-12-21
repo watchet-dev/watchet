@@ -234,6 +234,24 @@ var reasons = []reasonRule{
 	custom(`^(.+) cancelled keeping new dumps in (.+)$`, func(l Locale, m []string) string {
 		return l.t(text{"{1} cancelled keeping new dumps in {2}", "{1} отменяет хранение новых дампов ({2})"}, "1", m[1], "2", l.target(m[2]))
 	}),
+	custom(`^New dumps now go to (.+)\. The old repositories of some servers could not be read; run "sudo watchet-agent backup setup" again on: (.+)$`,
+		func(l Locale, m []string) string {
+			return l.t(text{
+				`New dumps now go to {1}. The old repositories of some servers could not be read; run "sudo watchet-agent backup setup" again on: {2}`,
+				"Новые дампы теперь хранятся: {1}. Старые репозитории части серверов прочитать не удалось; снова выполните «sudo watchet-agent backup setup» на серверах: {2}",
+			}, "1", l.target(m[1]), "2", m[2])
+		}),
+	custom(`^(.+) replaced the access key of (.+)$`, func(l Locale, m []string) string {
+		return l.t(text{"{1} replaced the access key of {2}", "{1} заменяет ключ доступа ({2})"}, "1", m[1], "2", l.target(m[2]))
+	}),
+	custom(`^The change to (.+) could not be applied: (.+)$`, func(l Locale, m []string) string {
+		cause := m[2]
+		if ru, ok := applyErrors[cause]; ok {
+			cause = l.t(text{cause, ru})
+		}
+		return l.t(text{"The change to {1} could not be applied: {2}. The hub tries again every minute", "Не удалось перейти на новое хранилище ({1}): {2}. Хаб повторяет попытку каждую минуту"},
+			"1", l.target(m[1]), "2", cause)
+	}),
 	custom(`^New dumps now go to (.+)$`, func(l Locale, m []string) string {
 		return l.t(text{"New dumps now go to {1}", "Новые дампы теперь хранятся: {1}"}, "1", l.target(m[1]))
 	}),
@@ -289,6 +307,21 @@ var reasons = []reasonRule{
 	exact("All components healthy", quiet, "All components healthy", "Все компоненты в порядке"),
 	pattern(`^Could not record hub health in the database\. (.*)$`, "Could not record hub health in the database. {1}",
 		"Не удалось записать состояние хаба в базу данных. {1}"),
+}
+
+// applyErrors are the Russian texts of a failed storage change's causes (applyErrorTexts in internal/hub/backups).
+var applyErrors = map[string]string{
+	"the current storage refused access":                                                 "текущее хранилище отказало в доступе",
+	"the bucket or the repository is missing in the current storage":                     "в текущем хранилище нет бакета или репозитория",
+	"the current storage could not be reached":                                           "нет связи с текущим хранилищем",
+	"the network rules of the workspace do not allow the address of the current storage": "сетевые правила пространства запрещают адрес текущего хранилища",
+	"the current storage failed":                                                         "ошибка текущего хранилища",
+	"the new storage refused access":                                                     "новое хранилище отказало в доступе",
+	"the bucket is missing in the new storage":                                           "в новом хранилище нет бакета",
+	"the new storage could not be reached":                                               "нет связи с новым хранилищем",
+	"the network rules of the workspace do not allow the address of the new storage":     "сетевые правила пространства запрещают адрес нового хранилища",
+	"the new storage failed":                                                             "ошибка нового хранилища",
+	"the hub failed, see its log":                                                        "ошибка на хабе, подробности в его журнале",
 }
 
 var bucketTarget = regexp.MustCompile(`^bucket (.+) at (.+)$`)

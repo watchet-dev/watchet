@@ -127,3 +127,40 @@ VALUES ('own','ws','bucket','https://s3.example.com','backups','AK','sealed','ac
 		}
 	}
 }
+
+// TestS14_MIG_3_TargetErrorsUpgrade upgrades a change that waits to apply and its repository: neither has an error, a
+// time without access or a setup to repeat.
+func TestS14_MIG_3_TargetErrorsUpgrade(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
+	ctx := t.Context()
+	if err := d.migrateTo(ctx, 22); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Write(ctx, func(tx *Tx) error {
+		return execSQL(ctx, tx, `
+INSERT INTO workspaces (id, name, slug, created, updated) VALUES ('ws', 'Team', 'team', 1, 1);
+INSERT INTO servers(id,workspace_id,name,created,updated) VALUES ('s','ws','Server',1,1);
+INSERT INTO backup_repos(id,workspace_id,server_id,server_name,location,created_ms,initialized_ms,updated)
+VALUES ('repo','ws','s','Server','restic/s',1,2,5);
+INSERT INTO backup_targets(id,workspace_id,kind,name,endpoint,bucket,access_key_id,secret_key,state,proposed_by,
+	proposed_ms,approved_ms,effective_ms,updated)
+VALUES ('next','ws','bucket','Next','https://s3.example.com','next','AK','sealed','approved','u',1,2,3,4);`)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	result, err := d.Migrate(ctx, dir, "stage14-errors")
+	if err != nil || result.From != 22 || result.To != latestMigration(t) {
+		t.Fatalf("upgrade = %+v, %v", result, err)
+	}
+	for _, where := range []string{
+		"backup_targets WHERE id='next' AND state='approved' AND effective_ms=3 AND apply_error='' AND apply_error_ms IS NULL AND updated=4",
+		"backup_repos WHERE id='repo' AND initialized_ms=2 AND unreadable_since_ms IS NULL AND setup_again=0 AND updated=5",
+	} {
+		var n int
+		if err := d.Reader().QueryRowContext(ctx, "SELECT count(*) FROM "+where).Scan(&n); err != nil || n != 1 {
+			t.Errorf("%s: count=%d, %v", where, n, err)
+		}
+	}
+}

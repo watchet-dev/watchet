@@ -268,6 +268,19 @@ func TestS14_ALR_1_BackupStorageTexts(t *testing.T) {
 			"ru", "backup_target_applied", "point", "New dumps now go to hub storage",
 			"Хранилище бэкапов сменилось в db", "Новые дампы теперь хранятся: хранилище хаба",
 		},
+		{
+			"ru", "backup_target_applied", "point",
+			`New dumps now go to hub storage. The old repositories of some servers could not be read; run "sudo watchet-agent backup setup" again on: app, db`,
+			"Хранилище бэкапов сменилось в db", "Новые дампы теперь хранятся: хранилище хаба. Старые репозитории части серверов прочитать не удалось; снова выполните «sudo watchet-agent backup setup» на серверах: app, db",
+		},
+		{
+			"ru", "backup_target_key_replaced", "point", "Ann replaced the access key of bucket dumps at https://s3.example.com",
+			"Заменён ключ доступа к хранилищу бэкапов в db", "Ann заменяет ключ доступа (бакет dumps на https://s3.example.com)",
+		},
+		{
+			"ru", "backup_target_failed", "point", "The change to hub storage could not be applied: the current storage refused access",
+			"Смена хранилища бэкапов не применяется в db", "Не удалось перейти на новое хранилище (хранилище хаба): текущее хранилище отказало в доступе.",
+		},
 		{"ru", "backup_check_failed", "resolved", "storage target changed", "db: оповещение закрыто", "Хранилище бэкапов сменилось"},
 	} {
 		title, body := alerttext.New(tc.lang, "Europe/Moscow").Message(alerttext.Alert{

@@ -5,20 +5,23 @@ import type {
 	ProbeStep,
 	Repo,
 	Target,
+	TargetKey,
 	TargetProposal,
 	TargetStatus
 } from '#lib/api/types/backups.js';
 
-export type BucketForm = {
+export type KeyForm = { accessKeyId: string; secretAccessKey: string };
+
+export type BucketForm = KeyForm & {
 	name: string;
 	endpoint: string;
 	region: string;
 	bucket: string;
 	prefix: string;
 	pathStyle: boolean;
-	accessKeyId: string;
-	secretAccessKey: string;
 };
+
+export const emptyKeyForm = (): KeyForm => ({ accessKeyId: '', secretAccessKey: '' });
 
 /** An empty form with path style on; the hub reads an empty region as us-east-1 (S14-API-3). */
 export const emptyBucketForm = (): BucketForm => ({
@@ -28,8 +31,12 @@ export const emptyBucketForm = (): BucketForm => ({
 	bucket: '',
 	prefix: '',
 	pathStyle: true,
-	accessKeyId: '',
-	secretAccessKey: ''
+	...emptyKeyForm()
+});
+
+export const keyOf = (f: KeyForm): TargetKey => ({
+	access_key_id: f.accessKeyId.trim(),
+	secret_access_key: f.secretAccessKey.trim()
 });
 
 /** The POST body, every text field trimmed: S3 secret keys hold no spaces, so one pasted with a newline still works. */
@@ -43,8 +50,7 @@ export function proposalOf(kind: 'hub' | 'bucket', f: BucketForm): TargetProposa
 		bucket: f.bucket.trim(),
 		prefix: f.prefix.trim(),
 		path_style: f.pathStyle,
-		access_key_id: f.accessKeyId.trim(),
-		secret_access_key: f.secretAccessKey.trim()
+		...keyOf(f)
 	};
 }
 
@@ -54,10 +60,28 @@ export function missingFields(f: BucketForm): string[] {
 	if (!f.name.trim()) out.push('name');
 	if (!f.endpoint.trim()) out.push('endpoint');
 	if (!f.bucket.trim()) out.push('bucket');
-	if (!f.accessKeyId.trim()) out.push('access_key_id');
-	if (!f.secretAccessKey.trim()) out.push('secret_access_key');
-	return out;
+	return [...out, ...missingKeyFields(f)];
 }
+
+export const missingKeyFields = (f: KeyForm): string[] =>
+	Object.entries(keyOf(f)).flatMap(([name, value]) => (value ? [] : [name]));
+
+const APPLY_ERRORS: readonly string[] = [
+	'old_denied',
+	'old_missing',
+	'old_unreachable',
+	'old_blocked',
+	'old_failed',
+	'new_denied',
+	'new_missing',
+	'new_unreachable',
+	'new_blocked',
+	'new_failed'
+];
+
+/** The catalog key of why a change could not be applied (S14-TGT-12); a class this page does not know is the hub's. */
+export const applyErrorKey = (code: string): string =>
+	`backups.target.apply.${APPLY_ERRORS.includes(code) ? code : 'hub_failed'}`;
 
 const STEPS: readonly string[] = ['put', 'read', 'list', 'delete', 'versioning', 'versions'];
 

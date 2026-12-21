@@ -1,7 +1,8 @@
 <script lang="ts">
 	// Where the workspace's dumps are stored (S14-UI-1): one line with the current target and a pending
-	// change; the details, Cancel and the forms to switch to an own bucket or back to hub storage are in
-	// a side sheet. A workspace with hub storage turned off by a hub admin gets a warning instead.
+	// change; the details, Cancel and the forms to switch to an own bucket or back to hub storage and to
+	// replace the bucket's key are in a side sheet. A workspace with hub storage turned off by a hub
+	// admin gets a warning instead.
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { Target } from '#lib/api/types/backups.js';
 	import Callout from '#lib/components/common/Callout.svelte';
@@ -14,6 +15,8 @@
 	import { formatDateTime } from '#lib/utils/time.js';
 	import { cancelTarget, getTarget } from './data.js';
 	import TargetDialog from './TargetDialog.svelte';
+	import TargetKeyDialog from './TargetKeyDialog.svelte';
+	import TargetProblems from './TargetProblems.svelte';
 	import { hubStorageOff, pendingPhase, versioningKey } from './targets.js';
 
 	type Props = { slug: string; canWrite: boolean; onChanged: () => void };
@@ -23,6 +26,7 @@
 	$effect(() => res.start());
 
 	let asking = $state<'hub' | 'bucket' | null>(null);
+	let replacingKey = $state(false);
 	let details = $state(false);
 	let cancelling = $state(false);
 
@@ -51,6 +55,11 @@
 	function handleAsk(kind: 'hub' | 'bucket') {
 		details = false;
 		asking = kind;
+	}
+
+	function handleReplaceKey() {
+		details = false;
+		replacingKey = true;
 	}
 
 	const what = (tg: Target) =>
@@ -98,6 +107,7 @@
 			<p class="text-[0.8125rem] text-text-secondary">{pendingLine(pending)}</p>
 		{/if}
 	</div>
+	<TargetProblems status={res.data} />
 	{#if hubStorageOff(res.data)}
 		<Callout tone="warning" class="-mt-2 mb-6">
 			{#snippet action()}
@@ -169,7 +179,7 @@
 			</Callout>
 		{/if}
 		{#if canWrite}
-			<div class="mt-4 flex gap-2">
+			<div class="mt-4 flex flex-wrap gap-2">
 				{#if pending}
 					<Button variant="outline" size="sm" loading={cancelling} onclick={handleCancel}>
 						{t('backups.target.cancel')}
@@ -184,6 +194,11 @@
 						</Button>
 					{/if}
 				{/if}
+				{#if current}
+					<Button variant="outline" size="sm" onclick={handleReplaceKey}>
+						{t('backups.target.replace_key')}
+					</Button>
+				{/if}
 			</div>
 		{/if}
 	</Sheet>
@@ -191,4 +206,13 @@
 
 {#if asking}
 	<TargetDialog {slug} kind={asking} onClose={() => (asking = null)} onDone={handleDone} />
+{/if}
+
+{#if replacingKey && current}
+	<TargetKeyDialog
+		{slug}
+		target={current}
+		onClose={() => (replacingKey = false)}
+		onDone={handleDone}
+	/>
 {/if}

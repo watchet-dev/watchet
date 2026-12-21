@@ -32,6 +32,10 @@ describe('needsCode', () => {
 		expect(needsCode('backup.target_approve', true)).toBe(true);
 	});
 
+	it('S14-TGT-11 asks for a code to replace the key of the bucket', () => {
+		expect(needsCode('backup.target_key', true)).toBe(true);
+	});
+
 	it('S18-CNF-1 leaves other actions and users without TOTP as they were', () => {
 		expect(needsCode('settings.urls', true)).toBe(false);
 		expect(needsCode('workspace.suspend', true)).toBe(false);

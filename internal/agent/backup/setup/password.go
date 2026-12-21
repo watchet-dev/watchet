@@ -20,6 +20,12 @@ var errWrongRepoPassword = errors.New("the repository on the hub was created wit
 
 func (o Options) secretDir() string { return filepath.Join(o.Etc, "secrets") }
 
+// hasPassword reports a repository password from an earlier setup.
+func (o Options) hasPassword() bool {
+	_, err := os.Stat(filepath.Join(o.secretDir(), "restic.pw"))
+	return err == nil
+}
+
 func (o Options) ensurePassword(in io.Reader, supplied string, yes bool) error {
 	path := filepath.Join(o.secretDir(), "restic.pw")
 	if _, err := os.Stat(path); err == nil {

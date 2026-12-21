@@ -323,6 +323,27 @@ export default {
 		'A hub admin must approve the change. After the approval it takes effect in 24 hours.',
 	'backups.target.propose': 'Propose change',
 	'backups.target.cancel': 'Cancel change',
+	'backups.target.replace_key': 'Replace key',
+	'backups.target.key_intro':
+		'Enter a new access key for the same bucket. The hub checks it first; backups then go on with the new key at once.',
+	'backups.target.key_replaced': 'The access key was replaced',
+	'backups.target.apply_failed': 'The last try to apply the change failed ({time}): {reason}.',
+	'backups.target.setup_again':
+		'The old repositories of some servers could not be read, so new empty ones start here. Backups do not run on these servers until you run setup on them again: {servers}.',
+	'backups.target.apply.old_denied': 'the current storage refused access',
+	'backups.target.apply.old_missing':
+		'the bucket or the repository is missing in the current storage',
+	'backups.target.apply.old_unreachable': 'the current storage could not be reached',
+	'backups.target.apply.old_blocked':
+		'the network rules of the workspace do not allow the address of the current storage',
+	'backups.target.apply.old_failed': 'the current storage failed',
+	'backups.target.apply.new_denied': 'the new storage refused access',
+	'backups.target.apply.new_missing': 'the bucket is missing in the new storage',
+	'backups.target.apply.new_unreachable': 'the new storage could not be reached',
+	'backups.target.apply.new_blocked':
+		'the network rules of the workspace do not allow the address of the new storage',
+	'backups.target.apply.new_failed': 'the new storage failed',
+	'backups.target.apply.hub_failed': 'the hub failed, see its log',
 	'backups.target.cancelled': 'The storage change was cancelled',
 	'backups.target.pending_hub': 'Change to hub storage',
 	'backups.target.pending_bucket': 'Change to own bucket “{place}”',

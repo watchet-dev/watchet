@@ -323,6 +323,7 @@ func TestS14_TGT_4_S14_API_4_CancelForgetsTheSecret(t *testing.T) {
 func TestS14_TGT_8_S14_STO_9_WorkspacePurgeForgetsBucketKeys(t *testing.T) {
 	f := newTargetFixture(t)
 	f.do(t, "POST", "?create=true", nil, 200)
+	f.do(t, "POST", "keys/"+nameOf("key"), strings.NewReader("key"), 200)
 	f.do(t, "POST", "config", strings.NewReader("config"), 200)
 	f.hub.Exec(t, "UPDATE workspaces SET allow_private_targets=1 WHERE id=?", f.seed.W.ID)
 	var proposed targetView
@@ -564,6 +565,7 @@ func TestS14_TGT_2_S14_STO_1_BucketThatNamesVersionsWithoutVersioning(t *testing
 	f.m.s3.AddUnversionedBucket("plain")
 	f.hub.Exec(t, "UPDATE workspaces SET allow_private_targets=1 WHERE id=?", f.seed.W.ID)
 	f.do(t, "POST", "?create=true", nil, 200)
+	f.do(t, "POST", "keys/"+nameOf("key"), strings.NewReader("key"), 200)
 	f.do(t, "POST", "config", strings.NewReader("config"), 200)
 	body := f.ownBucket(s3test.SecretKey)
 	body["bucket"] = "plain"

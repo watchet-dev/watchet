@@ -146,6 +146,14 @@ func (o Options) setup(ctx context.Context, args []string, in *bufio.Reader) int
 			return o.fail(err.Error())
 		}
 	}
+	// A server set up before may have a new, empty repository on the hub (S14-TGT-13), which needs no database that
+	// setup can reach.
+	rerun := !opts.dryRun && len(previous) != 0 && o.hasPassword()
+	if rerun {
+		if err := o.initRepository(ctx, self, opts.supplied); err != nil {
+			return o.fail(err.Error())
+		}
+	}
 	sources := o.discover(ctx, opts, previous)
 	if len(sources) == 0 {
 		fmt.Fprintln(o.Out, "No supported databases found")
@@ -169,7 +177,7 @@ func (o Options) setup(ctx context.Context, args []string, in *bufio.Reader) int
 		candidate := sources[index]
 		ready = ready || !candidate.server.Manual || opts.existing != "" && candidate.source.Database != ""
 	}
-	if !opts.dryRun && ready {
+	if !opts.dryRun && !rerun && ready {
 		if err := o.ensurePassword(in, opts.supplied, opts.yes); err != nil {
 			return o.fail(err.Error())
 		}

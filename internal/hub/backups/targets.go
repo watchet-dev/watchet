@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"strings"
 	"time"
@@ -27,6 +28,8 @@ const (
 	targetDelay     = 24 * time.Hour
 	targetTable     = "backup_targets"
 	targetSecretCol = "secret_key"
+
+	targetFailedAlert = "backup_target_failed"
 )
 
 // Target is a workspace's storage target (S14-API-2). Its secret key is never part of it.
@@ -49,6 +52,9 @@ type Target struct {
 	ApprovedMS  *int64  `json:"approved_ms"`
 	EffectiveMS *int64  `json:"effective_ms"`
 	AppliedMS   *int64  `json:"applied_ms"`
+	// ApplyError is the class of the last failed try to apply the change, empty when none failed (S14-TGT-12).
+	ApplyError   string `json:"apply_error"`
+	ApplyErrorMS *int64 `json:"apply_error_ms"`
 }
 
 // PendingTarget is a pending change on the admin list (S14-API-5).
@@ -64,14 +70,17 @@ type WorkspaceTargets struct {
 	Pending *Target `json:"pending"`
 	// HubStorage: the workspace may keep dumps in hub storage (S14-HST-1).
 	HubStorage bool `json:"hub_storage"`
+	// SetupServers names the servers whose repository started empty and needs "backup setup" again (S14-TGT-13).
+	SetupServers []string `json:"setup_servers"`
 }
 
-// HideBucketDetails blanks where a bucket is and with which key, for members who do not manage backups
-// (S14-TGT-10).
+// HideBucketDetails blanks where a bucket is, with which key and why a change fails, for members who do not manage
+// backups (S14-TGT-10, S14-TGT-12).
 func (v *WorkspaceTargets) HideBucketDetails() {
 	for _, t := range []*Target{v.Current, v.Pending} {
 		if t != nil {
 			t.Endpoint, t.Region, t.Bucket, t.Prefix, t.AccessKeyID, t.PathStyle = "", "", "", "", "", false
+			t.ApplyError, t.ApplyErrorMS = "", nil
 		}
 	}
 }
@@ -126,15 +135,29 @@ func (in *TargetInput) Validate() httpx.FieldErrors {
 	} else {
 		invalid("prefix", "expected up to 256 printable characters, no leading / and no . or .. segment")
 	}
-	if !s3.Printable(in.AccessKeyID, 128) {
-		invalid("access_key_id", "expected 1 to 128 printable characters")
-	}
-	if !s3.Printable(in.SecretAccessKey, 256) {
-		invalid("secret_access_key", "expected 1 to 256 printable characters")
-	}
+	maps.Copy(fields, (&TargetKey{in.AccessKeyID, in.SecretAccessKey}).Validate())
 	if in.PathStyle == nil {
 		pathStyle := true
 		in.PathStyle = &pathStyle
+	}
+	return fields
+}
+
+// TargetKey is a new access key for the current bucket (S14-API-8). It names nothing else, so the bucket stays the
+// one a hub admin approved.
+type TargetKey struct {
+	AccessKeyID     string `json:"access_key_id"`
+	SecretAccessKey string `json:"secret_access_key"`
+}
+
+// Validate checks the key rules of S14-TGT-1.
+func (in *TargetKey) Validate() httpx.FieldErrors {
+	fields := httpx.FieldErrors{}
+	if !s3.Printable(in.AccessKeyID, 128) {
+		fields["access_key_id"] = httpx.FieldError{Code: "invalid", Message: "expected 1 to 128 printable characters"}
+	}
+	if !s3.Printable(in.SecretAccessKey, 256) {
+		fields["secret_access_key"] = httpx.FieldError{Code: "invalid", Message: "expected 1 to 256 printable characters"}
 	}
 	return fields
 }
@@ -227,6 +250,9 @@ func (s *Storage) WorkspaceTargets(ctx context.Context, q db.Querier, workspace 
 		return out, err
 	}
 	if out.HubStorage, err = hubStorageAllowed(ctx, q, workspace); err != nil {
+		return out, err
+	}
+	if out.SetupServers, err = setupServers(ctx, q, workspace); err != nil {
 		return out, err
 	}
 	for i := range targets {
@@ -401,6 +427,59 @@ func (s *Service) ProposeTargetTx(ctx context.Context, tx *db.Tx, workspace stri
 	return readTarget(ctx, tx, target.ID)
 }
 
+// KeyChange is the workspace's current bucket and what to probe it with before its access key is replaced
+// (S14-TGT-11).
+func (s *Storage) KeyChange(ctx context.Context, q db.Querier, workspace string, key TargetKey) (Target, TargetInput, error) {
+	targets, err := s.WorkspaceTargets(ctx, q, workspace)
+	if err != nil {
+		return Target{}, TargetInput{}, err
+	}
+	if targets.Current == nil {
+		return Target{}, TargetInput{}, ErrInvalidState
+	}
+	probe := *targets.Current
+	probe.AccessKeyID = key.AccessKeyID
+	return *targets.Current, targetInput(probe, key.SecretAccessKey), nil
+}
+
+// ReplaceTargetKeyTx stores a probed access key for the bucket id, which must still be current, and for the
+// workspace's earlier targets in the same place, whose frozen repositories need it too (S14-TGT-11). The hub keeps
+// no client of a workspace bucket between requests, so the next one signs with the new key.
+func (s *Service) ReplaceTargetKeyTx(ctx context.Context, tx *db.Tx, workspace, id string, key TargetKey, versioning string) (Target, error) {
+	targets, err := s.WorkspaceTargets(ctx, tx, workspace)
+	if err != nil {
+		return Target{}, err
+	}
+	if targets.Current == nil || targets.Current.ID != id {
+		return Target{}, ErrInvalidState
+	}
+	current := *targets.Current
+	same, err := targetsAtPlace(ctx, tx, current)
+	if err != nil {
+		return Target{}, err
+	}
+	for _, target := range same {
+		sealed, err := s.targets.keys.Seal(targetTable, targetSecretCol, target.ID, []byte(key.SecretAccessKey))
+		if err != nil {
+			return Target{}, err
+		}
+		if err := writeTargetKey(ctx, tx, target.ID, key.AccessKeyID, sealed, versioning); err != nil {
+			return Target{}, err
+		}
+	}
+	if err := forgetUnreadable(ctx, tx, workspace); err != nil {
+		return Target{}, err
+	}
+	if err := s.notifyTarget(ctx, tx, current, "backup_target_key_replaced",
+		fmt.Sprintf("%s replaced the access key of %s", userName(ctx), targetName(current))); err != nil {
+		return Target{}, err
+	}
+	if err := auditTarget(ctx, tx, current, "backup_target.key", ""); err != nil {
+		return Target{}, err
+	}
+	return readTarget(ctx, tx, id)
+}
+
 // TargetSettings reads a proposed change with its secret for the approval's probe.
 func (s *Storage) TargetSettings(ctx context.Context, q db.Querier, id string) (Target, TargetInput, error) {
 	target, sealed, err := targetWithSecret(ctx, q, id)
@@ -508,9 +587,13 @@ func (s *Service) notifyTarget(ctx context.Context, tx *db.Tx, t Target, kind, r
 	if err != nil {
 		return err
 	}
+	severity := alerting.Info
+	if kind == targetFailedAlert {
+		severity = alerting.Warning
+	}
 	return s.policy.alerts.Notify(ctx, tx, alerting.Event{
 		WorkspaceID: t.WorkspaceID, SourceType: "workspace", SourceID: t.WorkspaceID, SourceName: ws.name,
-		Kind: kind, Severity: alerting.Info, Reason: reason, URL: "/w/" + ws.slug + "/backups", At: tx.Now(),
+		Kind: kind, Severity: severity, Reason: reason, URL: "/w/" + ws.slug + "/backups", At: tx.Now(),
 	})
 }
 

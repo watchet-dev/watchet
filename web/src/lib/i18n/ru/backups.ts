@@ -335,6 +335,27 @@ export default {
 		'Смену должен одобрить админ хаба. После одобрения она вступит в силу через 24 часа.',
 	'backups.target.propose': 'Предложить смену',
 	'backups.target.cancel': 'Отменить смену',
+	'backups.target.replace_key': 'Заменить ключ',
+	'backups.target.key_intro':
+		'Введите новый ключ доступа к тому же бакету. Хаб сначала его проверит, затем бэкапы сразу пойдут с новым ключом.',
+	'backups.target.key_replaced': 'Ключ доступа заменён',
+	'backups.target.apply_failed':
+		'Последняя попытка сменить хранилище не удалась ({time}): {reason}.',
+	'backups.target.setup_again':
+		'Старые репозитории некоторых серверов не удалось прочитать, поэтому здесь начаты новые, пустые. Бэкапы этих серверов не идут, пока вы не запустите на них настройку ещё раз: {servers}.',
+	'backups.target.apply.old_denied': 'текущее хранилище отказало в доступе',
+	'backups.target.apply.old_missing': 'в текущем хранилище нет бакета или репозитория',
+	'backups.target.apply.old_unreachable': 'нет связи с текущим хранилищем',
+	'backups.target.apply.old_blocked':
+		'сетевые правила пространства запрещают адрес текущего хранилища',
+	'backups.target.apply.old_failed': 'ошибка текущего хранилища',
+	'backups.target.apply.new_denied': 'новое хранилище отказало в доступе',
+	'backups.target.apply.new_missing': 'в новом хранилище нет бакета',
+	'backups.target.apply.new_unreachable': 'нет связи с новым хранилищем',
+	'backups.target.apply.new_blocked':
+		'сетевые правила пространства запрещают адрес нового хранилища',
+	'backups.target.apply.new_failed': 'ошибка нового хранилища',
+	'backups.target.apply.hub_failed': 'ошибка на хабе, подробности в его журнале',
 	'backups.target.cancelled': 'Смена хранилища отменена',
 	'backups.target.pending_hub': 'Переход на хранилище хаба',
 	'backups.target.pending_bucket': 'Переход на свой бакет «{place}»',

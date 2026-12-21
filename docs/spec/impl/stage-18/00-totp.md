@@ -71,8 +71,8 @@ password change does (`S0-AUTH-23`).
   user (`user.status`), deleting a workspace (`workspace.delete`), transferring one (`workspace.owner`,
   `ownership_invite.create`, `owner.transfer`), backup read access (`backup.read_access`), allowing a large
   backup cleanup (`backup.allow_large_cleanup`), resetting another user's TOTP (`user.totp_reset`), proposing
-  and approving a change of a workspace's backup storage (`backup.target_propose`, `backup.target_approve`,
-  Stage 14), removing a workspace member (`member.remove`), changing a member's role or permissions
+  and approving a change of a workspace's backup storage and replacing its bucket's key (`backup.target_propose`,
+  `backup.target_approve`, `backup.target_key`, Stage 14), removing a workspace member (`member.remove`), changing a member's role or permissions
   (`member.update`), inviting someone to a workspace (`invite.create`), a hub admin joining one (`member.self`),
   and the hub settings that can redirect or silence alerts: the SMTP settings (`smtp.update`, `smtp.delete`,
   Stage 15), the Telegram bot (`telegram_bot.update`, `telegram_bot.delete`, Stage 9) and the network check
