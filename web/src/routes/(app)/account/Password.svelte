@@ -42,8 +42,10 @@
 		} catch (err) {
 			if (err instanceof ApiError && err.code === 'password_invalid')
 				fields = { current: t('account.password.wrong') };
-			else if (isCodeError(err)) fields = { code: errorMessage(err) };
-			else fields = fieldErrors(err);
+			else if (isCodeError(err)) {
+				fields = { code: errorMessage(err) };
+				if (!withCode) void auth.load(); // TOTP was turned on in another tab
+			} else fields = fieldErrors(err);
 			if (!Object.keys(fields).length) error = err;
 		} finally {
 			busy = false;

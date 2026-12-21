@@ -12,7 +12,7 @@ func TestS18_MIG_1_TOTPColumnsStartOff(t *testing.T) {
 	dir := t.TempDir()
 	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
 	ctx := t.Context()
-	before := latestMigration(t) - 1
+	const before = 16 // the last migration before 0017_totp.sql
 	if err := d.migrateTo(ctx, before); err != nil {
 		t.Fatal(err)
 	}

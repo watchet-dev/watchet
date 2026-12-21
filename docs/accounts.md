@@ -64,9 +64,10 @@ device. If a workspace you belong to requires two-factor sign-in, you cannot ope
 
 ## Lost phone
 
-1. Sign in with a recovery code, then turn two-factor sign-in off and on again with the new phone.
-2. No recovery codes left: ask a hub admin. Under **Admin → Users**, **Reset two-factor** turns it off for that
-   user and ends all their sessions. The user then signs in with the password alone.
+1. Sign in with a recovery code; each one works once. Recovery codes do not turn two-factor sign-in off or make
+   new codes: both need a code from the app.
+2. Ask a hub admin to reset it. Under **Admin → Users**, **Reset two-factor** turns it off for that user and ends
+   all their sessions. The user then signs in with the password alone and turns it on again with the new phone.
 3. A hub admin's two-factor sign-in is reset only on the hub's command line, never in the admin panel:
 
    ```sh
@@ -80,7 +81,7 @@ Both resets are recorded in the audit log.
 The workspace owner turns on **Settings → Security → Require two-factor sign-in**. The owner needs two-factor
 sign-in on for their own account first.
 
-While the requirement is on, anyone who opens the workspace without two-factor sign-in, a member or a hub admin,
-sees only a screen asking them to turn it on, and the hub refuses their requests to the workspace. Their other
-workspaces work as usual. The owner, members holding `members.manage` and hub admins see a **2FA** mark next to
+While the requirement is on, the hub refuses requests to the workspace from anyone without two-factor sign-in,
+hub admins included, and a member without it sees only a screen asking them to turn it on. Their other workspaces
+work as usual. The owner, members holding `members.manage` and hub admins see a **2FA** mark next to
 each member in **Settings → Members**.

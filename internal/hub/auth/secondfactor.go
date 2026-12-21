@@ -27,6 +27,8 @@ const (
 	enrolmentLife   = 10 * time.Minute
 	enrolmentTries  = 10
 	secondFactorCap = 1000
+	// ticketsPerUser bounds one account's pending sign-ins, so that it cannot crowd out the tickets of others.
+	ticketsPerUser = 5
 )
 
 // Sealer seals and opens the TOTP secret with the hub key (secrets.Keyring).
@@ -55,7 +57,11 @@ type ticket struct {
 	totpSince                   int64
 	expires                     time.Time
 	wrong                       int
+	// busy while a request works on the ticket: one request at a time, so it serves a single sign-in.
+	busy bool
 }
+
+func ticketExpiry(t *ticket) time.Time { return t.expires }
 
 type enrolment struct {
 	userID  string
@@ -74,7 +80,8 @@ func newSecondFactor() secondFactor {
 	return secondFactor{tickets: make(map[[32]byte]*ticket), enrolments: make(map[string]*enrolment)}
 }
 
-// prune drops expired entries and, when the map is still full, one more, so the maps stay bounded.
+// prune drops expired entries and, while the map is still full, the one closest to expiry, so the maps stay
+// bounded.
 func prune[K comparable, V any](m map[K]V, now time.Time, expires func(V) time.Time) {
 	if len(m) < secondFactorCap {
 		return
@@ -84,11 +91,23 @@ func prune[K comparable, V any](m map[K]V, now time.Time, expires func(V) time.T
 			delete(m, k)
 		}
 	}
-	for k := range m {
-		if len(m) < secondFactorCap {
-			return
+	for len(m) >= secondFactorCap {
+		dropOldest(m, func(V) bool { return true }, expires)
+	}
+}
+
+// dropOldest deletes the matching entry closest to expiry.
+func dropOldest[K comparable, V any](m map[K]V, match func(V) bool, expires func(V) time.Time) {
+	var oldest K
+	var at time.Time
+	found := false
+	for k, v := range m {
+		if match(v) && (!found || expires(v).Before(at)) {
+			oldest, at, found = k, expires(v), true
 		}
-		delete(m, k)
+	}
+	if found {
+		delete(m, oldest)
 	}
 }
 
@@ -98,38 +117,65 @@ func (s *Service) issueTicket(u users.User) (string, int64) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	now := s.clock.Now()
-	prune(f.tickets, now, func(t *ticket) time.Time { return t.expires })
+	prune(f.tickets, now, ticketExpiry)
+	mine := func(t *ticket) bool { return t.userID == u.ID }
+	pending := 0
+	for _, t := range f.tickets {
+		if mine(t) {
+			pending++
+		}
+	}
+	for ; pending >= ticketsPerUser; pending-- {
+		dropOldest(f.tickets, mine, ticketExpiry)
+	}
 	t := &ticket{userID: u.ID, email: u.Email, passwordHash: u.PasswordHash, totpSince: u.TOTPSince, expires: now.Add(ticketLife)}
 	f.tickets[hash] = t
 	return token, t.expires.UnixMilli()
 }
 
-// peekTicket returns a copy of a live ticket.
-func (s *Service) peekTicket(token string) (ticket, bool) {
+// claimTicket returns a copy of a live ticket that no other request is working on, and marks it busy until
+// settleTicket.
+func (s *Service) claimTicket(token string) (ticket, bool) {
 	f := &s.second
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	hash := TokenHash(token)
 	t := f.tickets[hash]
-	if t == nil {
+	if t == nil || t.busy {
 		return ticket{}, false
 	}
 	if !s.clock.Now().Before(t.expires) {
 		delete(f.tickets, hash)
 		return ticket{}, false
 	}
+	t.busy = true
 	return *t, true
 }
 
-// settleTicket burns the ticket on success or after its last wrong code.
-func (s *Service) settleTicket(token string, ok bool) {
+// ticketOutcome is what a request did with its claimed ticket.
+type ticketOutcome int
+
+const (
+	ticketReleased ticketOutcome = iota // nothing decided (throttled, an internal error): the ticket stays as it was
+	ticketWrong                         // a wrong code: the ticket stays until its last try
+	ticketSpent                         // signed in, or the ticket stopped being valid
+)
+
+func (s *Service) settleTicket(token string, outcome ticketOutcome) {
 	f := &s.second
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	hash := TokenHash(token)
-	if t := f.tickets[hash]; t != nil && !ok {
-		t.wrong++
-		if t.wrong < ticketTries {
+	t := f.tickets[hash]
+	if t == nil {
+		return
+	}
+	t.busy = false
+	switch outcome {
+	case ticketReleased:
+		return
+	case ticketWrong:
+		if t.wrong++; t.wrong < ticketTries {
 			return
 		}
 	}
@@ -147,10 +193,12 @@ type SecondFactor struct {
 func (s *Service) SignInCode(ctx context.Context, token, code string, ip netip.Addr, agent string,
 	audit func(context.Context, *db.Tx, Session, SecondFactor) error,
 ) (users.User, Session, string, error) {
-	t, ok := s.peekTicket(token)
+	t, ok := s.claimTicket(token)
 	if !ok {
 		return users.User{}, Session{}, "", ErrTicketInvalid
 	}
+	outcome := ticketReleased
+	defer func() { s.settleTicket(token, outcome) }()
 	settle, err := s.limits.code(ctx, t.email, ip)
 	if err != nil {
 		var limited RateLimited
@@ -186,19 +234,19 @@ func (s *Service) SignInCode(ctx context.Context, token, code string, ip netip.A
 	})
 	switch {
 	case errors.Is(err, ErrTicketInvalid):
-		s.settleTicket(token, true)
+		outcome = ticketSpent
 		return users.User{}, Session{}, "", err
 	case errors.Is(err, ErrCodeInvalid):
 		result = failed
 		s.logins[1].Add(1)
-		s.settleTicket(token, false)
+		outcome = ticketWrong
 		return users.User{}, Session{}, "", err
 	case err != nil:
 		return users.User{}, Session{}, "", err
 	}
 	result = succeeded
 	s.logins[0].Add(1)
-	s.settleTicket(token, true)
+	outcome = ticketSpent
 	return user, session, sessionToken, nil
 }
 

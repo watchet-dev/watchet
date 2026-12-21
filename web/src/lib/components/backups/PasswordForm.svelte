@@ -34,8 +34,10 @@
 		try {
 			await onSubmit(password, withCode ? code : '');
 		} catch (err) {
-			if (isCodeError(err)) codeError = errorMessage(err, 'backups');
-			else error = errorMessage(err, 'backups');
+			if (isCodeError(err)) {
+				codeError = errorMessage(err, 'backups');
+				if (!withCode) void auth.load(); // TOTP was turned on in another tab
+			} else error = errorMessage(err, 'backups');
 		} finally {
 			busy = false;
 			password = code = '';

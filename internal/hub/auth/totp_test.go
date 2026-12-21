@@ -238,6 +238,48 @@ func TestS18_LOG_3_TicketLife(t *testing.T) {
 	}
 }
 
+// A ticket serves one request at a time: a second one while the first is inside its write cannot turn the same
+// ticket into a second session with another recovery code.
+func TestS18_LOG_3_TicketServesOneRequestAtATime(t *testing.T) {
+	t.Parallel()
+	fx := newTOTPFixture(t)
+	ticket := fx.password(t, testAddr)
+	second := make(chan error, 1)
+	_, _, _, err := fx.s.SignInCode(t.Context(), ticket, fx.codes[0], testAddr, "",
+		func(ctx context.Context, _ *db.Tx, _ Session, _ SecondFactor) error {
+			go func() {
+				_, _, _, err := fx.s.SignInCode(context.WithoutCancel(ctx), ticket, fx.codes[1], testAddr, "", nil)
+				second <- err
+			}()
+			select {
+			case err := <-second:
+				second <- err
+			case <-time.After(time.Second):
+			}
+			return nil
+		})
+	if err != nil {
+		t.Fatalf("first request: %v", err)
+	}
+	if err := <-second; !errors.Is(err, ErrTicketInvalid) || fx.sessions(t) != 1 {
+		t.Fatalf("second request on the same ticket: %v, %d sessions", err, fx.sessions(t))
+	}
+}
+
+// Pending tickets are bounded in memory, yet one account signing in over and over cannot push out the ticket of
+// another account waiting at its code step.
+func TestS18_LOG_3_TicketsOfOneAccountDoNotCrowdOutOthers(t *testing.T) {
+	t.Parallel()
+	fx := newTOTPFixture(t)
+	ticket := fx.password(t, testAddr)
+	for range 20 * secondFactorCap {
+		fx.s.issueTicket(users.User{NewUser: users.NewUser{ID: "other", Email: "other@test.local"}, TOTPSince: 1})
+	}
+	if err := fx.signInCode(t, ticket, fx.code()); err != nil {
+		t.Fatalf("the waiting ticket: %v", err)
+	}
+}
+
 func TestS18_LOG_4_CodeStepThrottledAsSignIn(t *testing.T) {
 	t.Parallel()
 	fx := newTOTPFixture(t)
