@@ -100,6 +100,8 @@
 - Fixed: with 90 days chosen, the daily uptime bars in the sites list ran over the uptime and response columns.
 - Fixed: on a narrow screen the buttons in the header of a site, heartbeat, server, incident or issue page ran off
   the screen; they now wrap under the title.
+- Fixed: on a narrow screen the admin tabs made the page wider than the screen, and the cards of Admin → System
+  cut their values off; the tabs now wrap and the cards stack.
 
 ## v0.2.1
 
