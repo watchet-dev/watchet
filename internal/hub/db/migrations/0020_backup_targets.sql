@@ -112,5 +112,8 @@ CREATE INDEX backup_repos_workspace ON backup_repos (workspace_id, server_name, 
 CREATE UNIQUE INDEX backup_repos_active ON backup_repos (server_id) WHERE archived_ms IS NULL;
 CREATE UNIQUE INDEX backup_repos_target ON backup_repos (server_id, coalesce(target_id, ''));
 ALTER TABLE backup_jobs ADD COLUMN shrink_alert INTEGER NOT NULL DEFAULT 1 CHECK (shrink_alert IN (0, 1));
+-- The version row is written here too: a kill between this COMMIT and Goose's own row would otherwise leave a
+-- database on which the migration cannot run again. Goose adds a second row, which it allows (S0-MIG-7).
+INSERT INTO goose_db_version (version_id, is_applied) VALUES (20, 1);
 COMMIT;
 PRAGMA foreign_keys = ON;
