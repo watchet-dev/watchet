@@ -9,7 +9,7 @@ var languages = text{"English", "русский"}
 
 // Test returns the test notification of a channel (S9-MSG-4); workspace is "" on hub channels.
 func (l Locale) Test(workspace string, now time.Time) (title, body string) {
-	body = l.t(text{"Watchet can send alerts to this chat.", "Watchet может присылать оповещения в этот чат."})
+	body = l.t(text{"Watchet can send alerts here.", "Watchet может присылать сюда оповещения."})
 	if workspace != "" {
 		body += "\n" + l.t(workspaceLine, "name", workspace)
 	}

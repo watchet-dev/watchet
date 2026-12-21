@@ -70,7 +70,7 @@ fixture
 Open in Watchet
 == en test
 Test notification
-Watchet can send alerts to this chat.
+Watchet can send alerts here.
 Workspace: Client A
 Language: English
 Time zone: Europe/Moscow, now 14:05
@@ -149,7 +149,7 @@ fixture
 Открыть в Watchet
 == ru test
 Тестовое уведомление
-Watchet может присылать оповещения в этот чат.
+Watchet может присылать сюда оповещения.
 Пространство: Client A
 Язык: русский
 Часовой пояс: Europe/Moscow, сейчас 14:05
