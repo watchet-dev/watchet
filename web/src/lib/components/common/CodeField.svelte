@@ -1,6 +1,6 @@
 <script lang="ts">
 	// The authenticator code of a user with two-factor sign-in on (S18-CNF-1). With `recovery` the
-	// label and help also offer a recovery code (sign-in only, S18-OTP-2).
+	// label and help also offer a recovery code (sign-in and turning TOTP off, S18-OTP-2).
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import Field from './Field.svelte';

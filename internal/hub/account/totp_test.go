@@ -167,8 +167,9 @@ func TestS18_ENR_3_S18_ENR_4_S18_ENR_5_DisableAndNewCodes(t *testing.T) {
 
 	disable := root + "account/totp/disable"
 	want(t, admin.Do("POST", disable, body(apptest.Password, "")), 403, "totp_code_required")
-	want(t, admin.Do("POST", disable, body(apptest.Password, fresh.Codes[2])), 403, "totp_code_invalid")
-	want(t, admin.Do("POST", disable, body(apptest.Password, h.NextTOTPCode(secret))), 204, "")
+	want(t, admin.Do("POST", disable, body(apptest.Password, fresh.Codes[1])), 403, "totp_code_invalid") // used at sign-in
+	// A lost phone: a recovery code turns TOTP off (owner, 2026-12-21).
+	want(t, admin.Do("POST", disable, body(apptest.Password, fresh.Codes[2])), 204, "")
 	want(t, other.Do("GET", root+"me", nil), 401, "unauthenticated")
 	if readTOTP(t, admin).Enabled || !admin.Do("GET", root+"me", nil).Contains(`"totp":false`) {
 		t.Fatal("TOTP still on")

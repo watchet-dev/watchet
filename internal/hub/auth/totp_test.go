@@ -198,7 +198,7 @@ func TestS18_LOG_1_S18_LOG_2_S18_OTP_1_CodeStep(t *testing.T) {
 		t.Fatalf("a used recovery code: %v", err)
 	}
 	if err := fx.d.Write(t.Context(), func(tx *db.Tx) error {
-		return fx.s.CheckCode(tx.Context(), tx, "user", fx.codes[4])
+		return fx.s.CheckCode(tx.Context(), tx, "user", fx.codes[4], false)
 	}); !errors.Is(err, ErrCodeInvalid) {
 		t.Fatalf("a recovery code in a confirmation: %v", err)
 	}

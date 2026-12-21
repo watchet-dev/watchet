@@ -42,7 +42,8 @@ next one if the app still shows a code you have just used.
 ### Recovery codes
 
 A recovery code replaces the app's code at sign-in when you have no access to your phone. Each one works once;
-the account page shows how many are left. Recovery codes work only at sign-in, not for the confirmations below.
+the account page shows how many are left. Recovery codes work at sign-in and for turning two-factor sign-in off,
+not for the other confirmations below.
 
 To get a fresh set, choose **New recovery codes** and enter your password and a code from the app. The old codes
 stop working.
@@ -59,15 +60,17 @@ With two-factor sign-in on, these actions ask for a code from the app as well as
 
 ### Turn it off
 
-Choose **Turn off** and enter your password and a code from the app. This also signs you out on every other
-device. If a workspace you belong to requires two-factor sign-in, you cannot open it until you turn it on again.
+Choose **Turn off** and enter your password and a code from the app or a recovery code. This also signs you out on
+every other device. If a workspace you belong to requires two-factor sign-in, you cannot open it until you turn it
+on again.
 
 ## Lost phone
 
-1. Sign in with a recovery code; each one works once. Recovery codes do not turn two-factor sign-in off or make
-   new codes: both need a code from the app.
-2. Ask a hub admin to reset it. Under **Admin → Users**, **Reset two-factor** turns it off for that user and ends
-   all their sessions. The user then signs in with the password alone and turns it on again with the new phone.
+1. Sign in with a recovery code, then turn two-factor sign-in off under **Account** with your password and another
+   recovery code, and turn it on again with the new phone. Each recovery code works once.
+2. No recovery codes left: ask a hub admin to reset it. Under **Admin → Users**, **Reset two-factor** turns it off
+   for that user and ends all their sessions. The user then signs in with the password alone and turns it on again
+   with the new phone.
 3. A hub admin's two-factor sign-in is reset only on the hub's command line, never in the admin panel:
 
    ```sh

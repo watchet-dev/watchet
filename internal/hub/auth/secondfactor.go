@@ -304,10 +304,10 @@ func (s *Service) openSecret(userID, sealed string) ([]byte, error) {
 	return s.keys.Open(table, column, userID, sealed)
 }
 
-// CheckCode spends an authenticator code of a user with two-factor sign-in on, for a confirmation (S18-CNF-1);
-// recovery codes are refused there.
-func (s *Service) CheckCode(ctx context.Context, tx *db.Tx, userID, code string) error {
-	_, err := s.acceptCode(ctx, tx, userID, code, false)
+// CheckCode spends an authenticator code of a user with two-factor sign-in on, for a confirmation (S18-CNF-1).
+// A recovery code counts only with recovery, which turning TOTP off uses after a lost phone (S18-ENR-3).
+func (s *Service) CheckCode(ctx context.Context, tx *db.Tx, userID, code string, recovery bool) error {
+	_, err := s.acceptCode(ctx, tx, userID, code, recovery)
 	return err
 }
 

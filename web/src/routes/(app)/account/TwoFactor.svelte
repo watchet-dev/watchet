@@ -91,6 +91,7 @@
 	description={t('account.totp.disable_text')}
 	confirmLabel={t('account.totp.disable')}
 	danger
+	recovery
 	onconfirm={handleDisable}
 />
 <TotpConfirm

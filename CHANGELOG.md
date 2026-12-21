@@ -14,8 +14,9 @@
 - A workspace owner can require two-factor sign-in under **Settings → Security**: anyone without it sees only a
   screen asking to turn it on, and the hub refuses their requests to that workspace. The owner, members holding
   `members.manage` and hub admins see who has it in the members list.
-- Lost phone: a hub admin resets a user's two-factor sign-in under **Admin → Users**; an admin's is reset on the
-  hub with `watchet user reset-2fa EMAIL`. Both end the user's sessions and are audited.
+- Lost phone: sign in with a recovery code and turn two-factor sign-in off with another one. Without recovery codes,
+  a hub admin resets a user's two-factor sign-in under **Admin → Users**; an admin's is reset on the hub with
+  `watchet user reset-2fa EMAIL`. Both resets end the user's sessions and are audited.
 - Migration 0017 adds the two-factor columns to users and workspaces and a table of recovery codes. The QR code is
   drawn by the hub with `rsc.io/qr` (BSD), the one new dependency.
 

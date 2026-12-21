@@ -15,8 +15,8 @@ Out of scope: passkeys and WebAuthn, codes by SMS or email, mandatory TOTP for a
   a code of that step or an earlier one, whether it was used to sign in or to confirm an action.
 - **S18-OTP-2** Ten recovery codes, each 10 characters from a 32-character alphabet without look-alikes, shown
   as `xxxxx-xxxxx`; input ignores case, spaces and dashes. The hub stores only their SHA-256 (with the user ID)
-  and marks a used code; a used code is refused. Recovery codes are accepted only at sign-in (owner,
-  2026-12-21).
+  and marks a used code; a used code is refused. Recovery codes are accepted only at sign-in and for turning TOTP
+  off (S18-ENR-3) (owner, 2026-12-21).
 - **S18-OTP-3** The secret is sealed with the hub key as the keyring field `users.totp_secret`, so key rotation
   reseals it; no route returns the secret or a recovery code after enrolment, and neither appears in a log or
   an audit row.
@@ -36,9 +36,9 @@ password change does (`S0-AUTH-23`).
   `account.totp_enable` with the number of sessions ended. A wrong code answers
   `400 totp_code_invalid`; after 10 wrong codes, after 10 minutes or without a setup it answers
   `409 totp_setup_expired`.
-- **S18-ENR-3** `POST /api/watchet/account/totp/disable` `{password, code}` with an authenticator code turns TOTP
-  off: it deletes the secret and the recovery codes, ends the user's other sessions and audits
-  `account.totp_disable`.
+- **S18-ENR-3** `POST /api/watchet/account/totp/disable` `{password, code}` with an authenticator code or an unused
+  recovery code turns TOTP off: it deletes the secret and the recovery codes, ends the user's other sessions and
+  audits `account.totp_disable`.
 - **S18-ENR-4** `POST /api/watchet/account/totp/recovery-codes` `{password, code}` replaces all ten recovery
   codes, returns the new ones once and audits `account.totp_recovery_codes`.
 - **S18-ENR-5** `GET /api/watchet/account/totp` returns `enabled`, `since_ms` and `recovery_codes_left`;

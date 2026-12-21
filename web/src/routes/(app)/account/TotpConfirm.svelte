@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Turning TOTP off and making new recovery codes (S18-ENR-3, S18-ENR-4): the password and an
-	// authenticator code. A wrong password or code is shown on its field.
+	// authenticator code; with `recovery` a recovery code also counts (turning off only). A wrong
+	// password or code is shown on its field.
 	import { ApiError } from '#lib/api/http.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { errorMessage } from '#lib/utils/errors.js';
@@ -17,6 +18,7 @@
 		description: string;
 		confirmLabel: string;
 		danger?: boolean;
+		recovery?: boolean;
 		onconfirm: (password: string, code: string) => Promise<void>;
 	};
 	let {
@@ -25,6 +27,7 @@
 		description,
 		confirmLabel,
 		danger = false,
+		recovery = false,
 		onconfirm
 	}: Props = $props();
 
@@ -66,7 +69,7 @@
 <Modal bind:open {title} {description} size="sm" {busy}>
 	<form id="{id}-form" class="flex flex-col gap-4" onsubmit={handleSubmit}>
 		<PasswordField id="{id}-password" bind:value={password} error={errors.password} />
-		<CodeField id="{id}-code" bind:value={code} error={errors.code} />
+		<CodeField id="{id}-code" bind:value={code} error={errors.code} {recovery} />
 		{#if message}<Callout tone="danger">{message}</Callout>{/if}
 	</form>
 	{#snippet footer()}

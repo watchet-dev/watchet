@@ -50,7 +50,7 @@ func (a Routes) checkCode(ctx context.Context, tx *db.Tx, current users.User, co
 	if code == "" {
 		return codeRequired()
 	}
-	return codeError(a.Auth.CheckCode(ctx, tx, current.ID, code), 403)
+	return codeError(a.Auth.CheckCode(ctx, tx, current.ID, code, false), 403)
 }
 
 type loginCodeBody struct {
@@ -261,7 +261,8 @@ func (a Routes) totpDisable(w http.ResponseWriter, r *http.Request) error {
 		if !current.TOTP() {
 			return totpDisabled()
 		}
-		if err := a.checkCode(ctx, tx, current, req.Code); err != nil {
+		// A recovery code also counts here, so a lost phone does not need an admin (owner, 2026-12-21).
+		if err := codeError(a.Auth.CheckCode(ctx, tx, current.ID, req.Code, true), 403); err != nil {
 			return err
 		}
 		_, n, err := a.Auth.DisableTOTP(ctx, tx, current.ID, session.ID)

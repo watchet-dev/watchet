@@ -586,7 +586,8 @@ The hub storage card is on `/admin/settings`.
   current password), two-factor sign-in (on or off with the date and the
   recovery codes left; turning on takes the password, the QR code or secret
   and a code, then shows ten recovery codes once with Copy and Download;
-  turning off and new codes take the password and a code), sessions (list,
+  turning off takes the password and a code or a recovery code, new codes
+  the password and a code), sessions (list,
   revoke, sign out everywhere), appearance (language, density).
 - **`/admin/*`**: Workspaces (status, counts and owner; create, rename,
   suspend and resume, delete and restore with a 7-day countdown; limits and
