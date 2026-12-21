@@ -2,6 +2,7 @@ package backups_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/hub/apptest"
+	"github.com/watchet-dev/watchet/internal/hub/jobs"
 	"github.com/watchet-dev/watchet/internal/hub/s3"
 	"github.com/watchet-dev/watchet/internal/hub/s3/s3test"
 )
@@ -75,7 +77,7 @@ func (f targetFixture) approveAndApply(t *testing.T, id string, failCopy bool) {
 	if rows := f.hub.Read(t, "SELECT state FROM backup_targets WHERE id=?", id); rows[0]["state"] != "approved" {
 		t.Fatalf("a change applied before it took effect: %v", rows)
 	}
-	f.hub.Clock().Advance(24*time.Hour + time.Second)
+	// The copy fails from before the advance, which may start the scheduler's own run; the test's run waits for it.
 	if failCopy {
 		f.m.s3.SetFail(func(r *http.Request) int {
 			if r.Method == http.MethodPut && strings.Contains(r.URL.Path, "/keys/") {
@@ -83,7 +85,15 @@ func (f targetFixture) approveAndApply(t *testing.T, id string, failCopy bool) {
 			}
 			return 0
 		})
-		if err := f.hub.RunJob("backups_targets"); err == nil {
+	}
+	f.hub.Clock().Advance(24*time.Hour + time.Second)
+	if failCopy {
+		var err error
+		waitPolicy(t, func() bool {
+			err = f.hub.RunJob("backups_targets")
+			return !errors.Is(err, jobs.ErrRunning)
+		})
+		if err == nil {
 			t.Fatal("a failed copy did not fail the apply run")
 		}
 		f.m.s3.SetFail(nil)
@@ -358,10 +368,12 @@ func TestS14_TGT_4_S14_TGT_5_ChangesDuringTheCopyStopTheApply(t *testing.T) {
 	f.do(t, "POST", "?create=true", nil, 200)
 	f.do(t, "POST", "keys/"+nameOf("key"), strings.NewReader("key"), 200)
 	f.hub.Exec(t, "UPDATE workspaces SET allow_private_targets=1 WHERE id=?", f.seed.W.ID)
+	// The change is made due without moving the clock: an advance would let the scheduler start an apply of its own,
+	// racing the test's run for the copy hook.
 	approve := func(id string) {
 		expectStatus(t, f.seed.Adm.Do("POST", "/api/watchet/hub/backups/targets/"+id+"/approve", nil,
 			apptest.Confirm("backup.target_approve", id)), 200, "")
-		f.hub.Clock().Advance(24*time.Hour + time.Second)
+		f.hub.Exec(t, "UPDATE backup_targets SET effective_ms=? WHERE id=?", f.hub.Clock().Now().UnixMilli(), id)
 	}
 	var cancelled, applied targetView
 	f.propose(t, f.ownBucket(s3test.SecretKey), 201, "").Decode(&cancelled)
@@ -436,4 +448,17 @@ func TestS14_TGT_1_S14_TGT_2_LockedBucketAndLongEndpoint(t *testing.T) {
 	if len(versions) != 2 {
 		t.Fatalf("the probe left %d versions, want the locked one and a delete marker", len(versions))
 	}
+}
+
+// Users with two-factor sign-in on confirm a proposal and an approval: the check before the probe binds the token to
+// the same two-factor state as the write that burns it (S14-TGT-2, S14-TGT-3).
+func TestS14_TGT_2_S14_TGT_3_TwoFactorUsersConfirm(t *testing.T) {
+	f := newTargetFixture(t)
+	f.hub.Exec(t, "UPDATE workspaces SET allow_private_targets=1 WHERE id=?", f.seed.W.ID)
+	f.hub.EnableTOTP(f.seed.Dev)
+	f.hub.EnableTOTP(f.seed.Adm)
+	var proposed targetView
+	f.propose(t, f.ownBucket(s3test.SecretKey), 201, "").Decode(&proposed)
+	expectStatus(t, f.seed.Adm.Do("POST", "/api/watchet/hub/backups/targets/"+proposed.ID+"/approve", nil,
+		apptest.Confirm("backup.target_approve", proposed.ID)), 200, "")
 }
