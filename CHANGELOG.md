@@ -23,6 +23,7 @@
   show a collapsible section per group and filter by group, and checkboxes select several items for one action:
   move to a group, pause or resume, mute or unmute, delete. Servers are moved and muted only. See
   [Groups and bulk actions](docs/sites.md#groups-and-bulk-actions).
+- Migration 0018 adds the groups table and a group column on sites, certificate targets, servers and heartbeats.
 
 ## v0.2.1
 
