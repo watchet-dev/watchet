@@ -37,6 +37,24 @@ Work the existing features still need: bugs, gaps, tests, performance and cleanu
 - [ ] **`backup_missed` never fires for long schedules**: `checkJobMissed` (`internal/hub/backups/schedule.go`)
       starts after `now - missedPeriod` (7 days), which is already past a slot whose grace ends later than that, so a
       schedule with gaps over about 14 days (monthly, quarterly) is never checked.
+- [ ] **A moved repository can leave its disk directory behind**: `finishMove` (`internal/hub/backups/move.go`)
+      removes `restic/<server>/` after the switch to the hub bucket commits; a hub stop or a failed removal in
+      between leaves the directory (a duplicate copy) for good, and the move shows an error for a repository that
+      moved. Remove leftover directories of moved repositories in the move job, unless the server has a disk
+      repository again.
+- [ ] **A lock deleted during a move can come back in the hub bucket**: the move copies `locks/` files too; a lock
+      that restic deletes while its copy is in flight reappears in the bucket, and the read-back check skips it as
+      gone from the disk. restic treats it as stale later. Skip `locks/` in the copy, or copy them under the
+      repository lock.
+- [ ] **An apply can switch to hub storage without the frozen repository**: the un-freezing `UPDATE` in
+      `switchRepository` (`internal/hub/backups/store_buckets.go`) does not check rows affected, so a frozen hub
+      repository purged by the CLI between the plan and the write leaves the server without an active
+      repository until its next request creates one. Check it as the freeze does, so the next run plans again.
+- [ ] **Lowering the trash days stops lock extension in an Object Lock bucket**: S3 refuses to shorten a retention,
+      so after `WATCHET_BACKUP_TRASH_DAYS` goes down, `extendLock` (`internal/hub/backups/hub_bucket.go`) fails at
+      the first object locked past the new date, never records the repository, and objects uploaded since lose
+      their lock early. Skip an object whose retention already reaches the new date (read it with HEAD), then
+      record the repository.
 
 ## Mobile layout
 
@@ -101,6 +119,9 @@ Measure and discuss before optimizing.
       workers start about 8 checks a second. Creating many SSL targets at once queues their first checks for
       seconds (60 targets: about 7 s on a Raspberry Pi). Release the worker once the result is queued; retries and
       check-now still need the committed outcome.
+- [ ] `internal/hub/backups/hub_bucket.go` `extendLock` sets the retention of a repository's objects one request
+      at a time and records the repository only when all are done: a repository too large for the job's 50 minutes
+      starts over every hour, and the locks of its live objects lapse. Record progress, or allow a longer run.
 
 ## Code cleanup
 

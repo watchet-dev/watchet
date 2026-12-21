@@ -75,6 +75,8 @@ func decodePatch(r *http.Request) (backups.JobPatch, error) {
 			}
 		case "retention":
 			patch.Retention, err = decodeRetention(raw)
+		case "shrink_alert":
+			patch.ShrinkAlert, err = nonNull[bool](raw)
 		default:
 			err = badRequest()
 		}

@@ -4,10 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"math"
-	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/hub/db"
@@ -51,6 +48,9 @@ func (s *Service) prune(ctx context.Context, now time.Time, trashDays int) error
 		return errors.Join(result, err)
 	}
 	for _, record := range repos {
+		if record.repo.forgotten() {
+			continue
+		}
 		err := s.policy.pruneTrash(ctx, record.repo, now, trashDays)
 		result = errors.Join(result, err)
 	}
@@ -104,41 +104,23 @@ func (p *storagePolicy) pruneTrash(ctx context.Context, repo policyRepo, now tim
 	st := p.track(repo)
 	st.files.Lock()
 	defer st.files.Unlock()
-	root, err := os.OpenRoot(p.storage.trash)
+	objects, err := p.storage.objects(ctx, repo)
 	if err != nil {
 		return err
 	}
-	defer root.Close()
-	removed := 0
-	edited := false
-	err = scanDirectory(root, repo.server, func(entry os.DirEntry) error {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		if !entry.IsDir() || !expiredTrashDay(entry.Name(), now, days) {
-			return nil
-		}
-		edited = true
-		if err := root.RemoveAll(filepath.Join(repo.server, entry.Name())); err != nil {
-			return err
-		}
-		removed++
-		return nil
-	})
-	if removed != 0 {
-		slog.InfoContext(ctx, "pruned backup trash", "repo_id", repo.id, "days", removed)
-	}
-	if edited {
-		trash, scanErr := sumStorageFiles(filepath.Join(p.storage.trash, repo.server), false)
-		err = errors.Join(err, scanErr)
-		if scanErr == nil {
-			p.mu.Lock()
-			st.trash = trash
-			st.change()
-			p.mu.Unlock()
-		}
+	trash, changed, err := objects.pruneTrash(ctx, now, days)
+	if changed {
+		p.mu.Lock()
+		st.trash = trash
+		st.change()
+		p.mu.Unlock()
 	}
 	return err
+}
+
+// forgotten reports a repository in the own bucket of a purged workspace: the hub dropped its keys (S14-TGT-8).
+func (r policyRepo) forgotten() bool {
+	return r.purged && r.place.ownBucket()
 }
 
 func expiredTrashDay(name string, now time.Time, days int) bool {
@@ -156,6 +138,9 @@ func (s *Service) reconcile(ctx context.Context) error {
 		if err := ctx.Err(); err != nil {
 			return errors.Join(result, err)
 		}
+		if record.repo.forgotten() {
+			continue
+		}
 		if err := s.reconcileRepository(ctx, record); err != nil {
 			result = errors.Join(result, fmt.Errorf("reconcile backup repository %s: %w", record.repo.id, err))
 		}
@@ -167,16 +152,21 @@ func (s *Service) reconcileRepository(ctx context.Context, record policyRecord) 
 	st := s.policy.track(record.repo)
 	st.files.Lock()
 	defer st.files.Unlock()
-	if err := s.policy.measureRepository(st, record, false); err != nil {
+	if err := s.policy.measureRepository(ctx, st, record, false); err != nil {
 		return err
 	}
-	root, err := os.OpenRoot(s.root)
+	objects, err := s.objects(ctx, record.repo)
 	if err != nil {
 		return err
 	}
-	defer root.Close()
-	dir := filepath.Join(record.repo.server, "snapshots")
-	if err := s.reconcilePresence(ctx, root, record.repo.id, dir); err != nil {
+	present := map[string]bool{}
+	if err := objects.list(ctx, "snapshots", false, func(name string, _ int64) error {
+		present[name] = true
+		return nil
+	}); err != nil {
+		return err
+	}
+	if err := s.reconcilePresence(ctx, record.repo.id, present); err != nil {
 		return err
 	}
 	var candidates []string
@@ -190,19 +180,16 @@ func (s *Service) reconcileRepository(ctx context.Context, record policyRecord) 
 		unknown += n
 		return err
 	}
-	if err := scanDirectory(root, dir, func(entry os.DirEntry) error {
+	for name := range present {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if entry.Type().IsRegular() {
-			candidates = append(candidates, entry.Name())
-			if len(candidates) == housekeepingChunk {
-				return count()
+		candidates = append(candidates, name)
+		if len(candidates) == housekeepingChunk {
+			if err := count(); err != nil {
+				return err
 			}
 		}
-		return nil
-	}); err != nil {
-		return err
 	}
 	if err := count(); err != nil {
 		return err
@@ -212,7 +199,7 @@ func (s *Service) reconcileRepository(ctx context.Context, record policyRecord) 
 	})
 }
 
-func (s *Service) reconcilePresence(ctx context.Context, root *os.Root, repo, dir string) error {
+func (s *Service) reconcilePresence(ctx context.Context, repo string, files map[string]bool) error {
 	after := ""
 	for {
 		rows, err := snapshotPresenceChunk(ctx, s.db.Reader(), repo, after)
@@ -225,12 +212,7 @@ func (s *Service) reconcilePresence(ctx context.Context, root *os.Root, repo, di
 				return err
 			}
 			after = row.id
-			info, err := root.Lstat(filepath.Join(dir, row.id))
-			if err != nil && !errors.Is(err, os.ErrNotExist) {
-				return err
-			}
-			present := err == nil && info.Mode().IsRegular()
-			if present != row.present {
+			if present := files[row.id]; present != row.present {
 				edits = append(edits, snapshotPresence{id: row.id, present: present})
 			}
 		}

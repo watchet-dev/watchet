@@ -12,13 +12,20 @@ export const PRESETS = [
 export const RETENTION_KEYS = ['last', 'daily', 'weekly', 'monthly'] as const;
 
 /** The timeout stays in seconds, as the API takes it, so a value of 90 s is not rounded. */
-export type Form = { label: string; schedule: string; retention: Retention; timeoutS: number };
+export type Form = {
+	label: string;
+	schedule: string;
+	retention: Retention;
+	timeoutS: number;
+	shrinkAlert: boolean;
+};
 
 export const formOf = (j: Job): Form => ({
 	label: j.label ?? '',
 	schedule: j.schedule,
 	retention: { ...(j.retention_pending ?? j.retention) },
-	timeoutS: j.timeout_s
+	timeoutS: j.timeout_s,
+	shrinkAlert: j.shrink_alert
 });
 
 export type FormErrors = Partial<Record<'label' | 'schedule' | 'retention' | 'timeout_s', string>>;
@@ -52,5 +59,6 @@ export function patchOf(j: Job, f: Form): JobPatch {
 	if (!sameRetention(f.retention, j.retention_pending ?? j.retention))
 		p.retention = { ...f.retention };
 	if (f.timeoutS !== j.timeout_s) p.timeout_s = f.timeoutS;
+	if (f.shrinkAlert !== j.shrink_alert) p.shrink_alert = f.shrinkAlert;
 	return p;
 }

@@ -1,45 +1,41 @@
 package backups
 
 import (
+	"context"
 	"errors"
-	"net/http"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"time"
 )
 
-type repositoryView struct {
-	root   *os.Root
-	server string
-	asOf   int64
-	days   []string
+// diskView is a disk repository as of a time: live files received by then, else the trash of later days.
+type diskView struct {
+	disk diskObjects
+	asOf int64
+	days []string
 }
 
-func (s *Storage) readRoot(r *http.Request) (*os.Root, *repositoryView, error) {
-	grant, ok := readScope(r.Context())
-	if !ok || grant.asOfMS == nil {
-		root, err := os.OpenRoot(s.root)
-		return root, nil, err
-	}
-	root, err := os.OpenRoot(filepath.Dir(s.root))
+func (d diskObjects) view(ctx context.Context, asOf time.Time) (repoView, error) {
+	root, err := d.root()
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	view := &repositoryView{root: root, server: grant.repo.server, asOf: *grant.asOfMS}
-	first := time.UnixMilli(view.asOf).UTC().Format(time.DateOnly)
-	err = scanDirectory(root, filepath.Join("restic-trash", view.server), func(entry os.DirEntry) error {
+	defer root.Close()
+	view := &diskView{disk: d, asOf: asOf.UnixMilli()}
+	first := asOf.UTC().Format(time.DateOnly)
+	err = scanDirectory(root, d.trashDir(), func(entry os.DirEntry) error {
 		if entry.IsDir() && validTrashDay(entry.Name()) && entry.Name() >= first {
 			view.days = append(view.days, entry.Name())
 		}
-		return nil
+		return ctx.Err()
 	})
 	if err != nil {
-		_ = root.Close()
-		return nil, nil, err
+		return nil, err
 	}
 	slices.Sort(view.days)
-	return root, view, nil
+	return view, nil
 }
 
 func validTrashDay(name string) bool {
@@ -50,8 +46,8 @@ func validTrashDay(name string) bool {
 	return err == nil
 }
 
-func (v *repositoryView) eligible(path string) (bool, error) {
-	info, err := v.root.Lstat(path)
+func (v *diskView) eligible(root *os.Root, path string) (bool, error) {
+	info, err := root.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return false, nil
 	}
@@ -61,18 +57,18 @@ func (v *repositoryView) eligible(path string) (bool, error) {
 	return info.Mode().IsRegular() && info.ModTime().UnixMilli() <= v.asOf, nil
 }
 
-func (v *repositoryView) find(relative, kind, name string) (string, error) {
-	if kind == "locks" {
+func (v *diskView) find(root *os.Root, ref objectRef) (string, error) {
+	if ref.kind == "locks" {
 		return "", os.ErrNotExist
 	}
-	live := filepath.Join("restic", relative)
-	if ok, err := v.eligible(live); ok || err != nil {
+	live := v.disk.livePath(ref)
+	if ok, err := v.eligible(root, live); ok || err != nil {
 		return live, err
 	}
-	if hasHistoricalTrash(kind) {
+	if hasHistoricalTrash(ref.kind) {
 		for _, day := range v.days {
-			path := filepath.Join("restic-trash", v.server, day, kind, name)
-			if ok, err := v.eligible(path); ok || err != nil {
+			path := filepath.Join(v.disk.trashDir(), day, ref.kind, ref.name)
+			if ok, err := v.eligible(root, path); ok || err != nil {
 				return path, err
 			}
 		}
@@ -80,21 +76,44 @@ func (v *repositoryView) find(relative, kind, name string) (string, error) {
 	return "", os.ErrNotExist
 }
 
-func hasHistoricalTrash(kind string) bool {
-	return kind == "data" || kind == "index" || kind == "snapshots"
+func (v *diskView) open(_ context.Context, ref objectRef, _ func(int64) int64) (io.ReadSeekCloser, objectInfo, error) {
+	root, err := v.disk.root()
+	if err != nil {
+		return nil, objectInfo{}, err
+	}
+	defer root.Close()
+	path, err := v.find(root, ref)
+	if err != nil {
+		return nil, objectInfo{}, err
+	}
+	return openFile(root, path)
 }
 
-func (v *repositoryView) walk(server, kind string, write func(os.DirEntry) error) error {
+func (v *diskView) list(ctx context.Context, kind string, sized bool, visit func(string, int64) error) error {
 	if kind == "locks" {
 		return nil
 	}
-	relative := filepath.Join(server, kind)
-	if err := walkLiveObjects(v.root, filepath.Join("restic", relative), kind, func(path string, entry os.DirEntry) error {
-		ok, err := v.eligible(path)
+	root, err := v.disk.root()
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	emit := func(entry os.DirEntry) error {
+		size, ok, err := entrySize(entry, sized)
 		if err != nil || !ok {
 			return err
 		}
-		return write(entry)
+		return visit(entry.Name(), size)
+	}
+	if err := walkLiveObjects(root, filepath.Join(v.disk.liveDir(), kind), kind, func(path string, entry os.DirEntry) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		ok, err := v.eligible(root, path)
+		if err != nil || !ok {
+			return err
+		}
+		return emit(entry)
 	}); err != nil {
 		return err
 	}
@@ -102,17 +121,13 @@ func (v *repositoryView) walk(server, kind string, write func(os.DirEntry) error
 		return nil
 	}
 	for _, day := range v.days {
-		dir := filepath.Join("restic-trash", v.server, day, kind)
-		if err := scanDirectory(v.root, dir, func(entry os.DirEntry) error {
+		dir := filepath.Join(v.disk.trashDir(), day, kind)
+		if err := scanDirectory(root, dir, func(entry os.DirEntry) error {
 			name := entry.Name()
 			if !hexName(name, 64) || !entry.Type().IsRegular() {
 				return nil
 			}
-			live := filepath.Join(relative, name)
-			if kind == "data" {
-				live = filepath.Join(relative, name[:2], name)
-			}
-			preferred, err := v.find(live, kind, name)
+			preferred, err := v.find(root, objectRef{kind, name})
 			if errors.Is(err, os.ErrNotExist) {
 				return nil
 			}
@@ -120,7 +135,7 @@ func (v *repositoryView) walk(server, kind string, write func(os.DirEntry) error
 				return err
 			}
 			if preferred == filepath.Join(dir, name) {
-				return write(entry)
+				return emit(entry)
 			}
 			return nil
 		}); err != nil {
@@ -128,21 +143,4 @@ func (v *repositoryView) walk(server, kind string, write func(os.DirEntry) error
 		}
 	}
 	return nil
-}
-
-func walkLiveObjects(root *os.Root, dir, kind string, visit func(string, os.DirEntry) error) error {
-	scan := func(path string) error {
-		return scanDirectory(root, path, func(entry os.DirEntry) error {
-			return visit(filepath.Join(path, entry.Name()), entry)
-		})
-	}
-	if kind != "data" {
-		return scan(dir)
-	}
-	return scanDirectory(root, dir, func(entry os.DirEntry) error {
-		if !entry.IsDir() || !hexName(entry.Name(), 2) {
-			return nil
-		}
-		return scan(filepath.Join(dir, entry.Name()))
-	})
 }

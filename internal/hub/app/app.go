@@ -38,6 +38,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/notify"
 	"github.com/watchet-dev/watchet/internal/hub/notify/email"
 	"github.com/watchet-dev/watchet/internal/hub/quota"
+	"github.com/watchet-dev/watchet/internal/hub/s3"
 	"github.com/watchet-dev/watchet/internal/hub/secrets"
 	"github.com/watchet-dev/watchet/internal/hub/selfbackup"
 	"github.com/watchet-dev/watchet/internal/hub/servers"
@@ -335,6 +336,9 @@ func RegisterSecrets(keys *secrets.Keyring) error {
 	if err := keys.RegisterField("sites", "headers"); err != nil {
 		return err
 	}
+	if err := backups.RegisterTargetSecrets(keys); err != nil {
+		return err
+	}
 	if err := heartbeats.RegisterSecrets(keys); err != nil {
 		return err
 	}
@@ -387,8 +391,18 @@ func (a *App) initRegistries() {
 	a.Servers.SetGateway(a.Gateway, a.Gateway.PushConfig)
 	a.Groups = groups.New(a.Clock)
 	a.Heartbeats = heartbeats.New(a.DB, a.Clock, a.Log, a.Keys, a.Alerting, func() string { _, machine := a.origins(); return machine })
-	a.Backups = backups.NewService(backups.NewStorage(a.Config.DataDir, a.DB, a.Clock, a.Gateway),
-		a.Config.BackupMinKeepLast, func() string { _, machine := a.origins(); return machine })
+	storage := backups.NewStorage(a.Config.DataDir, a.DB, a.Clock, a.Gateway)
+	storage.UseTargets(a.Keys, a.Egress.Workspace)
+	if b := a.Config.BackupS3; b != nil {
+		storage.UseHubBucket(backups.HubBucket{
+			S3: s3.Config{
+				Endpoint: b.Endpoint, Region: b.Region, Bucket: b.Bucket, AccessKeyID: b.AccessKeyID,
+				SecretAccessKey: b.SecretAccessKey, PathStyle: b.PathStyle,
+			},
+			Prefix: b.Prefix, HTTP: a.Egress.Hub(), TrashDays: a.Config.BackupTrashDays,
+		})
+	}
+	a.Backups = backups.NewService(storage, a.Config.BackupMinKeepLast, func() string { _, machine := a.origins(); return machine })
 }
 
 func (a *App) open(ctx context.Context) error {

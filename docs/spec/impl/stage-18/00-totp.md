@@ -70,7 +70,9 @@ password change does (`S0-AUTH-23`).
   turning TOTP off, new recovery codes, granting and revoking hub admin (`user.admin`), disabling and enabling a
   user (`user.status`), deleting a workspace (`workspace.delete`), transferring one (`workspace.owner`,
   `ownership_invite.create`, `owner.transfer`), backup read access (`backup.read_access`), allowing a large
-  backup cleanup (`backup.allow_large_cleanup`) and resetting another user's TOTP (`user.totp_reset`).
+  backup cleanup (`backup.allow_large_cleanup`), resetting another user's TOTP (`user.totp_reset`), and
+  proposing and approving a change of a workspace's backup storage (`backup.target_propose`,
+  `backup.target_approve`, Stage 14).
   `POST /api/watchet/auth/confirm` takes `code` for them: missing, `403 totp_code_required` before the password
   is checked; wrong, `403 totp_code_invalid`, counted as a confirm failure. A recovery code is not accepted.
   Other confirmations, and users without TOTP, are unchanged.

@@ -35,7 +35,8 @@ const job = (
 	last_size_bytes: null,
 	missed_since_ms: o.missed ? 1 : null,
 	snapshot_count: 0,
-	active_run_id: null
+	active_run_id: null,
+	shrink_alert: true
 });
 
 const group = (serverId: string, jobs: Job[]): Group => ({

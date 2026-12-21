@@ -8,19 +8,31 @@ import (
 )
 
 type policyRecord struct {
-	repo   policyRepo
-	window maintenanceWindow
+	repo        policyRepo
+	window      maintenanceWindow
+	used, trash int64
+	command     *string
+}
+
+// placeColumns are where a repository's files are (repoPlace), for a query over backup_repos r.
+const placeColumns = `r.storage,coalesce(r.target_id,''),r.location,r.move_state IS NOT NULL,r.move_started_ms,r.moved_ms`
+
+func (p *repoPlace) fields() []any {
+	return []any{&p.storage, &p.target, &p.location, &p.moving, &p.moveStartedMS, &p.movedMS}
 }
 
 const policyColumns = `SELECT r.id,r.workspace_id,r.server_id,r.server_name,w.slug,r.workspace_purged_ms IS NOT NULL,
  coalesce(r.window_command_id,''),coalesce(r.window_open_ms,0),r.window_close_ms,r.window_start_bytes,
- r.window_deleted_bytes,r.window_allowed,r.window_held
+ r.window_deleted_bytes,r.window_allowed,r.window_held,r.used_bytes,r.trash_bytes,r.maint_command_id,` + placeColumns + `
  FROM backup_repos r JOIN workspaces w ON w.id=r.workspace_id`
 
 func scanPolicyRecord(row interface{ Scan(...any) error }) (policyRecord, error) {
 	var r policyRecord
-	err := row.Scan(&r.repo.id, &r.repo.workspace, &r.repo.server, &r.repo.name, &r.repo.slug, &r.repo.purged,
-		&r.window.command, &r.window.openMS, &r.window.closeMS, &r.window.startBytes, &r.window.deletedBytes, &r.window.allowed, &r.window.held)
+	err := row.Scan(append([]any{
+		&r.repo.id, &r.repo.workspace, &r.repo.server, &r.repo.name, &r.repo.slug, &r.repo.purged,
+		&r.window.command, &r.window.openMS, &r.window.closeMS, &r.window.startBytes, &r.window.deletedBytes, &r.window.allowed,
+		&r.window.held, &r.used, &r.trash, &r.command,
+	}, r.repo.place.fields()...)...)
 	return r, storeError(err)
 }
 

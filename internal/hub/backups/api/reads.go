@@ -149,7 +149,17 @@ func (a *Routes) workspaceStorage(w http.ResponseWriter, r *http.Request) error 
 	return respond(w, http.StatusOK, value, err)
 }
 
-func (a *Routes) hubStorage(w http.ResponseWriter, _ *http.Request) error {
-	value, err := a.Backups.HubUsage()
+// hubStorage is the hub's backup storage: the disk, the hub bucket and the move (S14-API-6).
+func (a *Routes) hubStorage(w http.ResponseWriter, r *http.Request) error {
+	usage, err := a.Backups.HubUsage()
+	if err != nil {
+		return err
+	}
+	move, err := a.Backups.MoveStatus(r.Context())
+	value := struct {
+		backups.HubUsage
+		HubBucket *backups.HubBucketStatus `json:"hub_bucket"`
+		Move      *backups.MoveStatus      `json:"move"`
+	}{usage, a.Backups.HubBucketStatus(), move}
 	return respond(w, http.StatusOK, value, err)
 }

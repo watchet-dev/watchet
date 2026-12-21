@@ -12,7 +12,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/cli"
 )
 
-func TestS5_CLI_1_S5_CLI_2_S5_CLI_3_S5_CLI_4_S5_CLI_5_DumpOperations(t *testing.T) {
+func TestS5_CLI_1_S5_CLI_2_S5_CLI_3_S5_CLI_4_S5_CLI_5_S14_STO_9_DumpOperations(t *testing.T) {
 	m := &capture{}
 	h := apptest.New(t, apptest.WithModules(m))
 	dir := m.a.Config.DataDir
@@ -43,7 +43,7 @@ VALUES ('repo','ws','server','Fixture','restic/server',1,1)`)
 		}
 		return out.String()
 	}
-	if out := run(0, "repo", "list"); !strings.Contains(out, "Fixture") || !strings.Contains(out, "active") {
+	if out := run(0, "repo", "list"); !strings.Contains(out, "Fixture") || !strings.Contains(out, "active") || !strings.Contains(out, "\tdisk\n") {
 		t.Fatalf("repo list = %q", out)
 	}
 	if out := run(0, "trash", "list", "server"); !strings.Contains(out, "2026-01-10") {

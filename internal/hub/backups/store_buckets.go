@@ -1,0 +1,314 @@
+package backups
+
+import (
+	"context"
+	"errors"
+
+	"github.com/watchet-dev/watchet/internal/hub/db"
+)
+
+type hubBucketRecord struct{ endpoint, bucket, prefix string }
+
+func readHubBucketRecord(ctx context.Context, q db.Querier) (hubBucketRecord, error) {
+	var r hubBucketRecord
+	err := q.QueryRowContext(ctx, `SELECT endpoint,bucket,prefix FROM backup_hub_bucket WHERE id=1`).Scan(&r.endpoint, &r.bucket, &r.prefix)
+	return r, storeError(err)
+}
+
+// hubBucketInUse reports a hub repository in the hub bucket, or on its way there.
+func hubBucketInUse(ctx context.Context, q db.Querier) (bool, error) {
+	var used bool
+	err := q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM backup_repos
+WHERE target_id IS NULL AND (storage='bucket' OR move_state IS NOT NULL))`).Scan(&used)
+	return used, err
+}
+
+func writeHubBucketRecord(ctx context.Context, tx *db.Tx, configured bool, r hubBucketRecord) error {
+	if !configured {
+		_, err := tx.ExecContext(ctx, `DELETE FROM backup_hub_bucket`)
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO backup_hub_bucket(id,endpoint,bucket,prefix,created_ms) VALUES(1,?,?,?,?)
+ON CONFLICT(id) DO UPDATE SET endpoint=excluded.endpoint,bucket=excluded.bucket,prefix=excluded.prefix,created_ms=excluded.created_ms`,
+		r.endpoint, r.bucket, r.prefix, tx.Now().UnixMilli())
+	return err
+}
+
+func policyRecords(ctx context.Context, q db.Querier, where string, args ...any) ([]policyRecord, error) {
+	rows, err := q.QueryContext(ctx, policyColumns+" "+where, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []policyRecord
+	for rows.Next() {
+		r, err := scanPolicyRecord(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+func policyRecordByID(ctx context.Context, q db.Querier, id string) (policyRecord, error) {
+	return scanPolicyRecord(q.QueryRowContext(ctx, policyColumns+" WHERE r.id=?", id))
+}
+
+// reposToRelock lists active hub-bucket repositories whose lock was last extended before cutoff (S14-LCK-3).
+func reposToRelock(ctx context.Context, q db.Querier, cutoff int64) ([]policyRepo, error) {
+	records, err := policyRecords(ctx, q, `WHERE r.target_id IS NULL AND r.storage='bucket' AND r.archived_ms IS NULL
+AND (r.lock_extended_ms IS NULL OR r.lock_extended_ms<=?) ORDER BY r.id`, cutoff)
+	repos := make([]policyRepo, 0, len(records))
+	for _, record := range records {
+		repos = append(repos, record.repo)
+	}
+	return repos, err
+}
+
+func markLockExtended(ctx context.Context, tx *db.Tx, id string, now int64) error {
+	_, err := tx.ExecContext(ctx, `UPDATE backup_repos SET lock_extended_ms=?,updated=? WHERE id=?`, now, now, id)
+	return err
+}
+
+const moveWhere = `WHERE r.target_id IS NULL AND r.storage='disk'`
+
+func countReposToMove(ctx context.Context, q db.Querier) (int, error) {
+	var n int
+	err := q.QueryRowContext(ctx, `SELECT count(*) FROM backup_repos r `+moveWhere).Scan(&n)
+	return n, err
+}
+
+// reposToMove lists the hub repositories still on the disk, the one already moving first (S14-MOV-1).
+func reposToMove(ctx context.Context, q db.Querier) ([]policyRecord, error) {
+	return policyRecords(ctx, q, moveWhere+` ORDER BY r.move_state IS NULL, r.created_ms, r.id`)
+}
+
+func moveTarget(ctx context.Context, q db.Querier, id string) (maintenanceTarget, error) {
+	record, err := policyRecordByID(ctx, q, id)
+	return maintenanceTarget{repo: record.repo, window: record.window, command: record.command}, err
+}
+
+func beginMove(ctx context.Context, tx *db.Tx, id string, now int64) (bool, error) {
+	res, err := tx.ExecContext(ctx, `UPDATE backup_repos SET move_state='copying',move_started_ms=?,updated=?
+WHERE id=? AND target_id IS NULL AND storage='disk' AND move_state IS NULL`, now, now, id)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
+
+func moveState(ctx context.Context, q db.Querier, id string) (string, error) {
+	var state *string
+	err := storeError(q.QueryRowContext(ctx, `SELECT move_state FROM backup_repos WHERE id=?`, id).Scan(&state))
+	if err == nil && state == nil {
+		return "", errors.New("repository is not moving")
+	}
+	if err != nil {
+		return "", err
+	}
+	return *state, nil
+}
+
+func setMoveState(ctx context.Context, tx *db.Tx, id, state string) error {
+	_, err := tx.ExecContext(ctx, `UPDATE backup_repos SET move_state=?,updated=? WHERE id=? AND move_state IS NOT NULL`,
+		state, tx.Now().UnixMilli(), id)
+	return err
+}
+
+// endMove switches a verified repository to the hub bucket (S14-MOV-5).
+func endMove(ctx context.Context, tx *db.Tx, id string, now int64) error {
+	res, err := tx.ExecContext(ctx, `UPDATE backup_repos SET storage='bucket',location=server_id,move_state=NULL,
+moved_ms=?,updated=? WHERE id=? AND move_state='verifying'`, now, now, id)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		return errors.Join(err, errors.New("repository is not verifying"))
+	}
+	return nil
+}
+
+const targetColumns = `SELECT t.id,t.workspace_id,t.kind,t.endpoint,t.region,t.bucket,t.prefix,t.path_style,t.access_key_id,
+t.versioning,t.state,coalesce(p.name,t.proposed_by),t.proposed_ms,coalesce(a.name,t.approved_by),t.approved_ms,
+t.effective_ms,t.applied_ms,t.secret_key
+FROM backup_targets t LEFT JOIN users p ON p.id=t.proposed_by LEFT JOIN users a ON a.id=t.approved_by`
+
+func scanTarget(row interface{ Scan(...any) error }) (Target, *string, error) {
+	var t Target
+	var secret *string
+	err := row.Scan(&t.ID, &t.WorkspaceID, &t.Kind, &t.Endpoint, &t.Region, &t.Bucket, &t.Prefix, &t.PathStyle,
+		&t.AccessKeyID, &t.Versioning, &t.State, &t.ProposedBy, &t.ProposedMS, &t.ApprovedBy, &t.ApprovedMS,
+		&t.EffectiveMS, &t.AppliedMS, &secret)
+	return t, secret, storeError(err)
+}
+
+func targetsWhere(ctx context.Context, q db.Querier, where string, args ...any) ([]Target, error) {
+	rows, err := q.QueryContext(ctx, targetColumns+" "+where, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Target
+	for rows.Next() {
+		t, _, err := scanTarget(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+func workspaceTargets(ctx context.Context, q db.Querier, workspace string) ([]Target, error) {
+	return targetsWhere(ctx, q, `WHERE t.workspace_id=? AND t.state IN ('active','proposed','approved') ORDER BY t.id`, workspace)
+}
+
+func targetWithSecret(ctx context.Context, q db.Querier, id string) (Target, *string, error) {
+	return scanTarget(q.QueryRowContext(ctx, targetColumns+" WHERE t.id=?", id))
+}
+
+func readTarget(ctx context.Context, q db.Querier, id string) (Target, error) {
+	t, _, err := targetWithSecret(ctx, q, id)
+	return t, err
+}
+
+func insertTarget(ctx context.Context, tx *db.Tx, t Target, secret *string) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO backup_targets(id,workspace_id,kind,endpoint,region,bucket,prefix,path_style,
+access_key_id,secret_key,versioning,state,proposed_by,proposed_ms,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?,'proposed',?,?,?)`,
+		t.ID, t.WorkspaceID, t.Kind, t.Endpoint, t.Region, t.Bucket, t.Prefix, t.PathStyle, t.AccessKeyID, secret,
+		t.Versioning, t.ProposedBy, t.ProposedMS, t.ProposedMS)
+	return err
+}
+
+func approveTarget(ctx context.Context, tx *db.Tx, id, user, versioning string, now, effective int64) (Target, error) {
+	res, err := tx.ExecContext(ctx, `UPDATE backup_targets SET state='approved',approved_by=?,approved_ms=?,effective_ms=?,
+versioning=?,updated=? WHERE id=? AND state='proposed'`, user, now, effective, versioning, now, id)
+	if err := changed(res, err); err != nil {
+		return Target{}, err
+	}
+	return readTarget(ctx, tx, id)
+}
+
+func cancelTarget(ctx context.Context, tx *db.Tx, id, user string, now int64) (Target, error) {
+	res, err := tx.ExecContext(ctx, `UPDATE backup_targets SET state='cancelled',cancelled_by=?,cancelled_ms=?,
+secret_key=NULL,updated=? WHERE id=? AND state IN ('proposed','approved')`, user, now, now, id)
+	if err := changed(res, err); err != nil {
+		return Target{}, err
+	}
+	return readTarget(ctx, tx, id)
+}
+
+func changed(res interface{ RowsAffected() (int64, error) }, err error) error {
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err == nil && n == 0 {
+		return ErrInvalidState
+	}
+	return err
+}
+
+func pendingTargets(ctx context.Context, q db.Querier) ([]PendingTarget, error) {
+	targets, err := targetsWhere(ctx, q, `WHERE t.state IN ('proposed','approved') ORDER BY t.proposed_ms,t.id`)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]PendingTarget, 0, len(targets))
+	for _, t := range targets {
+		ws, err := workspaceLabel(ctx, q, t.WorkspaceID)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, PendingTarget{Target: t, WorkspaceSlug: ws.slug, WorkspaceName: ws.name})
+	}
+	return out, nil
+}
+
+type workspaceNames struct{ name, slug string }
+
+func workspaceLabel(ctx context.Context, q db.Querier, id string) (workspaceNames, error) {
+	var w workspaceNames
+	err := q.QueryRowContext(ctx, `SELECT name,slug FROM workspaces WHERE id=?`, id).Scan(&w.name, &w.slug)
+	return w, storeError(err)
+}
+
+func dueTargets(ctx context.Context, q db.Querier, now int64) ([]Target, error) {
+	return targetsWhere(ctx, q, `JOIN workspaces w ON w.id=t.workspace_id
+WHERE t.state='approved' AND t.effective_ms<=? AND w.status='active' ORDER BY t.effective_ms,t.id`, now)
+}
+
+// workspaceBackupsBusy reports a queued or running backup run, or an open maintenance window, in a workspace.
+func workspaceBackupsBusy(ctx context.Context, q db.Querier, workspace string) (bool, error) {
+	var busy bool
+	err := q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM backup_runs r JOIN backup_jobs j ON j.id=r.job_id
+JOIN backup_sources s ON s.id=j.source_id JOIN servers v ON v.id=s.server_id
+WHERE v.workspace_id=? AND r.status IN ('queued','running'))`, workspace).Scan(&busy)
+	return busy, err
+}
+
+func activeWorkspaceRepos(ctx context.Context, q db.Querier, workspace string) ([]policyRecord, error) {
+	return policyRecords(ctx, q, `WHERE r.workspace_id=? AND r.archived_ms IS NULL ORDER BY r.id`, workspace)
+}
+
+func frozenHubRepo(ctx context.Context, q db.Querier, server string) (policyRecord, error) {
+	return scanPolicyRecord(q.QueryRowContext(ctx, policyColumns+` WHERE r.server_id=? AND r.target_id IS NULL
+AND r.archived_reason='target_changed'`, server))
+}
+
+// switchRepository freezes a server's active repository and makes the next one active (S14-TGT-5).
+func switchRepository(ctx context.Context, tx *db.Tx, plan targetPlan) error {
+	now := tx.Now().UnixMilli()
+	res, err := tx.ExecContext(ctx, `UPDATE backup_repos SET archived_ms=?,archived_reason='target_changed',updated=?,
+window_close_ms=CASE WHEN window_open_ms IS NOT NULL THEN min(?,coalesce(window_close_ms,?)) END
+WHERE id=? AND archived_ms IS NULL`, now, now, now, now, plan.old.repo.id)
+	if err := changed(res, err); err != nil {
+		return err
+	}
+	if plan.reuse {
+		_, err := tx.ExecContext(ctx, `UPDATE backup_repos SET archived_ms=NULL,archived_reason=NULL,updated=?
+WHERE id=? AND archived_reason='target_changed'`, now, plan.next.id)
+		return err
+	}
+	var target any
+	if plan.next.place.target != "" {
+		target = plan.next.place.target
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO backup_repos(id,workspace_id,server_id,server_name,target_id,storage,location,
+restic_version,created_ms,initialized_ms,password_confirmed_ms,updated)
+SELECT ?,workspace_id,server_id,server_name,?,?,?,restic_version,?,initialized_ms,password_confirmed_ms,? FROM backup_repos WHERE id=?`,
+		plan.next.id, target, plan.next.place.storage, plan.next.place.location, now, now, plan.old.repo.id)
+	return err
+}
+
+// activateTarget makes an approved change current and retires the target it replaces.
+func activateTarget(ctx context.Context, tx *db.Tx, id string, now int64) (bool, error) {
+	var workspace string
+	err := storeError(tx.QueryRowContext(ctx, `SELECT workspace_id FROM backup_targets WHERE id=? AND state='approved'`, id).Scan(&workspace))
+	if errors.Is(err, db.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE backup_targets SET state='retired',retired_ms=?,updated=?
+WHERE workspace_id=? AND state='active'`, now, now, workspace); err != nil {
+		return false, err
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE backup_targets SET state='active',applied_ms=?,updated=? WHERE id=?`, now, now, id)
+	return err == nil, err
+}
+
+// forgetTargetSecrets drops a purged workspace's bucket keys and cancels its pending change (S14-TGT-8).
+func forgetTargetSecrets(ctx context.Context, tx *db.Tx, workspace string) error {
+	now := tx.Now().UnixMilli()
+	if _, err := tx.ExecContext(ctx, `UPDATE backup_targets SET state='cancelled',cancelled_ms=?,updated=?
+WHERE workspace_id=? AND state IN ('proposed','approved')`, now, now, workspace); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE backup_targets SET secret_key=NULL,updated=? WHERE workspace_id=? AND secret_key IS NOT NULL`,
+		now, workspace)
+	return err
+}

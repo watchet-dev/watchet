@@ -1,0 +1,473 @@
+package backups
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/watchet-dev/watchet/internal/hub/access"
+	"github.com/watchet-dev/watchet/internal/hub/alerting"
+	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/httpx"
+	"github.com/watchet-dev/watchet/internal/hub/s3"
+	"github.com/watchet-dev/watchet/internal/hub/secrets"
+)
+
+const (
+	targetDelay     = 24 * time.Hour
+	targetTable     = "backup_targets"
+	targetSecretCol = "secret_key"
+)
+
+// Target is a workspace's storage target (S14-API-2). Its secret key is never part of it.
+type Target struct {
+	ID          string  `json:"id"`
+	WorkspaceID string  `json:"-"`
+	Kind        string  `json:"kind"`
+	Endpoint    string  `json:"endpoint"`
+	Region      string  `json:"region"`
+	Bucket      string  `json:"bucket"`
+	Prefix      string  `json:"prefix"`
+	PathStyle   bool    `json:"path_style"`
+	AccessKeyID string  `json:"access_key_id"`
+	Versioning  string  `json:"versioning"`
+	State       string  `json:"state"`
+	ProposedBy  string  `json:"proposed_by"`
+	ProposedMS  int64   `json:"proposed_ms"`
+	ApprovedBy  *string `json:"approved_by"`
+	ApprovedMS  *int64  `json:"approved_ms"`
+	EffectiveMS *int64  `json:"effective_ms"`
+	AppliedMS   *int64  `json:"applied_ms"`
+}
+
+// PendingTarget is a pending change on the admin list (S14-API-5).
+type PendingTarget struct {
+	Target
+	WorkspaceSlug string `json:"workspace_slug"`
+	WorkspaceName string `json:"workspace_name"`
+}
+
+// WorkspaceTargets is the target route's answer: current is nil for the hub, pending nil when nothing waits.
+type WorkspaceTargets struct {
+	Current *Target `json:"current"`
+	Pending *Target `json:"pending"`
+}
+
+// TargetInput is a proposed target (S14-API-3).
+type TargetInput struct {
+	Kind            string `json:"kind"`
+	Endpoint        string `json:"endpoint"`
+	Region          string `json:"region"`
+	Bucket          string `json:"bucket"`
+	Prefix          string `json:"prefix"`
+	PathStyle       *bool  `json:"path_style"`
+	AccessKeyID     string `json:"access_key_id"`
+	SecretAccessKey string `json:"secret_access_key"`
+}
+
+// Validate checks the rules of S14-TGT-1; an http endpoint is checked by the route, which knows the workspace.
+func (in *TargetInput) Validate() httpx.FieldErrors {
+	fields := httpx.FieldErrors{}
+	invalid := func(field, message string) { fields[field] = httpx.FieldError{Code: "invalid", Message: message} }
+	switch in.Kind {
+	case "hub":
+		if in.Endpoint != "" || in.Bucket != "" || in.Region != "" || in.Prefix != "" || in.AccessKeyID != "" ||
+			in.SecretAccessKey != "" || in.PathStyle != nil {
+			invalid("kind", "the hub target takes no bucket settings")
+		}
+		return fields
+	case "bucket":
+	default:
+		invalid("kind", "expected hub or bucket")
+		return fields
+	}
+	if len(in.Endpoint) > 300 || !s3.ValidEndpoint(in.Endpoint, true) {
+		invalid("endpoint", "expected an https:// URL of up to 300 characters with a host and nothing else")
+	}
+	if in.Region == "" {
+		in.Region = "us-east-1"
+	}
+	if !s3.ValidRegion(in.Region) {
+		invalid("region", "expected 1 to 64 lowercase letters, digits or hyphens")
+	}
+	if !s3.ValidBucket(in.Bucket) {
+		invalid("bucket", "expected a valid S3 bucket name")
+	}
+	if prefix, ok := s3.CleanPrefix(in.Prefix); ok {
+		in.Prefix = prefix
+	} else {
+		invalid("prefix", "expected up to 256 printable characters, no leading / and no . or .. segment")
+	}
+	if !s3.Printable(in.AccessKeyID, 128) {
+		invalid("access_key_id", "expected 1 to 128 printable characters")
+	}
+	if !s3.Printable(in.SecretAccessKey, 256) {
+		invalid("secret_access_key", "expected 1 to 256 printable characters")
+	}
+	if in.PathStyle == nil {
+		pathStyle := true
+		in.PathStyle = &pathStyle
+	}
+	return fields
+}
+
+func (in TargetInput) config() s3.Config {
+	return s3.Config{
+		Endpoint: in.Endpoint, Region: in.Region, Bucket: in.Bucket, AccessKeyID: in.AccessKeyID,
+		SecretAccessKey: in.SecretAccessKey, PathStyle: in.PathStyle != nil && *in.PathStyle,
+	}
+}
+
+// ProbeError is a failed probe step (S14-TGT-2).
+type ProbeError struct {
+	Step   string
+	Status int
+	Code   string
+}
+
+func (e *ProbeError) Error() string {
+	return fmt.Sprintf("probe step %s failed: HTTP %d %s", e.Step, e.Status, e.Code)
+}
+
+// targetBuckets reaches workspace buckets through their workspace's egress (S14-STO-8).
+type targetBuckets struct {
+	keys *secrets.Keyring
+	http func(ctx context.Context, workspace string) (*http.Client, error)
+}
+
+// RegisterTargetSecrets declares the sealed secret key of workspace buckets.
+func RegisterTargetSecrets(keys *secrets.Keyring) error {
+	return keys.RegisterField(targetTable, targetSecretCol)
+}
+
+// UseTargets enables workspace buckets; requests to them go through each workspace's egress client.
+func (s *Storage) UseTargets(keys *secrets.Keyring, workspaceHTTP func(ctx context.Context, workspace string) (*http.Client, error)) {
+	s.targets = &targetBuckets{keys: keys, http: workspaceHTTP}
+}
+
+func (s *Storage) targetClient(ctx context.Context, workspace string, cfg s3.Config) (*s3.Client, error) {
+	if s.targets == nil {
+		return nil, errors.New("workspace buckets are not enabled")
+	}
+	h, err := s.targets.http(ctx, workspace)
+	if err != nil {
+		return nil, err
+	}
+	return s3.New(cfg, h, s.clock.Now)
+}
+
+// targetObjects is a repository in a workspace's bucket, under <prefix><repository id>/ (S14-STO-1).
+func (s *Storage) targetObjects(ctx context.Context, repo policyRepo) (repoObjects, error) {
+	if s.targets == nil {
+		return nil, errors.New("workspace buckets are not enabled")
+	}
+	target, sealed, err := targetWithSecret(ctx, s.db.Reader(), repo.place.target)
+	if err != nil {
+		return nil, err
+	}
+	if sealed == nil {
+		return nil, forbiddenStorage
+	}
+	secret, err := s.targets.keys.Open(targetTable, targetSecretCol, target.ID, *sealed)
+	if err != nil {
+		return nil, err
+	}
+	in := targetInput(target, string(secret))
+	client, err := s.targetClient(ctx, repo.workspace, in.config())
+	if err != nil {
+		return nil, err
+	}
+	return &bucketObjects{
+		client: client, prefix: target.Prefix + repo.place.location + "/", spoolDir: s.spoolDir,
+		versioned: target.Versioning == "Enabled", now: s.clock.Now,
+	}, nil
+}
+
+func targetInput(t Target, secret string) TargetInput {
+	pathStyle := t.PathStyle
+	return TargetInput{
+		Kind: t.Kind, Endpoint: t.Endpoint, Region: t.Region, Bucket: t.Bucket, Prefix: t.Prefix, PathStyle: &pathStyle,
+		AccessKeyID: t.AccessKeyID, SecretAccessKey: secret,
+	}
+}
+
+// WorkspaceTargets reads a workspace's current and pending targets.
+func (s *Storage) WorkspaceTargets(ctx context.Context, q db.Querier, workspace string) (WorkspaceTargets, error) {
+	var out WorkspaceTargets
+	targets, err := workspaceTargets(ctx, q, workspace)
+	if err != nil {
+		return out, err
+	}
+	for i := range targets {
+		switch targets[i].State {
+		case "active":
+			if targets[i].Kind == "bucket" {
+				out.Current = &targets[i]
+			}
+		case "proposed", "approved":
+			out.Pending = &targets[i]
+		}
+	}
+	return out, nil
+}
+
+// CheckProposal refuses a proposal while a change is pending or to the target already current (S14-API-3).
+func (s *Storage) CheckProposal(ctx context.Context, q db.Querier, workspace, kind string) error {
+	targets, err := s.WorkspaceTargets(ctx, q, workspace)
+	if err != nil {
+		return err
+	}
+	if targets.Pending != nil || kind == "hub" && targets.Current == nil {
+		return ErrInvalidState
+	}
+	return nil
+}
+
+// ProbeTarget puts, reads, lists and deletes a probe object and reads versioning, through the workspace's egress
+// (S14-TGT-2). It returns the versioning state, or a *ProbeError.
+func (s *Storage) ProbeTarget(ctx context.Context, workspace string, in TargetInput) (string, error) {
+	client, err := s.targetClient(ctx, workspace, in.config())
+	if err != nil {
+		return "", err
+	}
+	fail := func(step string, err error) (string, error) {
+		probe := &ProbeError{Step: step, Status: s3.StatusOf(err), Code: "request_failed"}
+		var known *s3.Error
+		if errors.As(err, &known) && known.Code != "" {
+			probe.Code = known.Code
+		}
+		return "", probe
+	}
+	key := in.Prefix + "watchet-probe-" + strings.ToLower(rand.Text())
+	body := []byte("watchet probe " + key)
+	sum, md5 := sha256.Sum256(body), s3.NewMD5()
+	md5.Write(body)
+	version, err := client.Put(ctx, key, bytes.NewReader(body), int64(len(body)), s3.PutOptions{SHA256: sum[:], MD5: md5.Sum(nil)})
+	if err != nil {
+		return fail("put", err)
+	}
+	remove := func() error {
+		err := client.Delete(ctx, key, version)
+		if err != nil && s3.Locked(err) && version != "" {
+			// The bucket's default retention keeps the version until it expires; a delete marker hides it.
+			err = client.Delete(ctx, key, "")
+		}
+		return err
+	}
+	// A failed read or list still removes the probe object, as far as the key may: the hub never cleans a
+	// workspace's bucket.
+	failAfterPut := func(step string, err error) (string, error) {
+		_ = remove()
+		return fail(step, err)
+	}
+	reader, _, err := client.Get(ctx, key, "", 0, -1)
+	if err != nil {
+		return failAfterPut("read", err)
+	}
+	read, err := io.ReadAll(io.LimitReader(reader, int64(len(body))+1))
+	err = errors.Join(err, reader.Close())
+	if err != nil || !bytes.Equal(read, body) {
+		return failAfterPut("read", err)
+	}
+	found := false
+	if err := client.List(ctx, key, func(item s3.Listed) error {
+		found = found || item.Key == key
+		return nil
+	}); err != nil || !found {
+		return failAfterPut("list", err)
+	}
+	versioning, step, versionErr := probeVersioning(ctx, client, key, version)
+	if err := remove(); err != nil {
+		return fail("delete", err)
+	}
+	if step != "" {
+		return fail(step, versionErr)
+	}
+	return versioning, nil
+}
+
+// probeVersioning reads the bucket's versioning state. With versioning on it also reads the probe's version and
+// finds it in a version listing, as a repository's reads pin the version they started on and its scans list
+// versions. It returns the failed step and its error.
+func probeVersioning(ctx context.Context, client *s3.Client, key, version string) (string, string, error) {
+	versioning, err := client.Versioning(ctx)
+	if s3.StatusOf(err) == http.StatusNotImplemented {
+		return "", "", nil
+	}
+	if err != nil {
+		return "", "versioning", err
+	}
+	if versioning != "Enabled" {
+		return versioning, "", nil
+	}
+	if _, err := client.Head(ctx, key, version); err != nil {
+		return "", "versions", err
+	}
+	found := false
+	if err := client.ListVersions(ctx, key, func(v s3.Version) error {
+		found = found || v.Key == key
+		return nil
+	}); err != nil || !found {
+		return "", "versions", err
+	}
+	return versioning, "", nil
+}
+
+// ProposeTargetTx stores a probed proposal, notifies and audits it (S14-TGT-2).
+func (s *Service) ProposeTargetTx(ctx context.Context, tx *db.Tx, workspace string, in TargetInput, versioning string) (Target, error) {
+	if err := s.CheckProposal(ctx, tx, workspace, in.Kind); err != nil {
+		return Target{}, err
+	}
+	user, _ := access.UserFrom(ctx)
+	now := tx.Now().UnixMilli()
+	target := Target{
+		ID: db.NewID(s.clock), WorkspaceID: workspace, Kind: in.Kind, Endpoint: in.Endpoint, Region: in.Region,
+		Bucket: in.Bucket, Prefix: in.Prefix, PathStyle: in.PathStyle != nil && *in.PathStyle, AccessKeyID: in.AccessKeyID,
+		Versioning: versioning, State: "proposed", ProposedBy: user.ID, ProposedMS: now,
+	}
+	var sealed *string
+	if in.Kind == "bucket" {
+		value, err := s.targets.keys.Seal(targetTable, targetSecretCol, target.ID, []byte(in.SecretAccessKey))
+		if err != nil {
+			return Target{}, err
+		}
+		sealed = &value
+	}
+	if err := insertTarget(ctx, tx, target, sealed); err != nil {
+		return Target{}, err
+	}
+	ws, err := workspaceLabel(ctx, tx, workspace)
+	if err != nil {
+		return Target{}, err
+	}
+	if err := s.notifyTarget(ctx, tx, target, "backup_target_proposed",
+		fmt.Sprintf("%s proposed to keep new dumps in %s", userName(ctx), targetName(target))); err != nil {
+		return Target{}, err
+	}
+	if err := s.policy.alerts.Notify(ctx, tx, alerting.Event{
+		SourceType: "hub", SourceID: "hub", SourceName: "Backup storage", Kind: "backup_target_review",
+		Severity: alerting.Info, URL: "/admin/system", At: tx.Now(),
+		Reason: fmt.Sprintf("Workspace %s proposed to keep new dumps in %s", ws.name, targetName(target)),
+	}); err != nil {
+		return Target{}, err
+	}
+	if err := auditTarget(ctx, tx, target, "backup_target.propose", ""); err != nil {
+		return Target{}, err
+	}
+	return readTarget(ctx, tx, target.ID)
+}
+
+// TargetSettings reads a proposed change with its secret for the approval's probe.
+func (s *Storage) TargetSettings(ctx context.Context, q db.Querier, id string) (Target, TargetInput, error) {
+	target, sealed, err := targetWithSecret(ctx, q, id)
+	if err != nil {
+		return target, TargetInput{}, err
+	}
+	if target.State != "proposed" {
+		return target, TargetInput{}, ErrInvalidState
+	}
+	secret := []byte(nil)
+	if sealed != nil {
+		if secret, err = s.targets.keys.Open(targetTable, targetSecretCol, id, *sealed); err != nil {
+			return target, TargetInput{}, err
+		}
+	}
+	return target, targetInput(target, string(secret)), nil
+}
+
+// ApproveTargetTx approves a proposed change, effective in 24 hours (S14-TGT-3).
+func (s *Service) ApproveTargetTx(ctx context.Context, tx *db.Tx, id, versioning string) (Target, error) {
+	user, _ := access.UserFrom(ctx)
+	effective := tx.Now().Add(targetDelay).UnixMilli()
+	target, err := approveTarget(ctx, tx, id, user.ID, versioning, tx.Now().UnixMilli(), effective)
+	if err != nil {
+		return Target{}, err
+	}
+	if err := s.notifyTarget(ctx, tx, target, "backup_target_approved", fmt.Sprintf("%s approved keeping new dumps in %s from %s",
+		userName(ctx), targetName(target), utcTokenTime(effective))); err != nil {
+		return Target{}, err
+	}
+	if err := auditTarget(ctx, tx, target, "backup_target.approve", ""); err != nil {
+		return Target{}, err
+	}
+	return readTarget(ctx, tx, id)
+}
+
+// CancelTargetTx cancels a pending change and forgets its secret key (S14-TGT-4). An empty workspace is a hub
+// admin's cancel of any workspace's change.
+func (s *Service) CancelTargetTx(ctx context.Context, tx *db.Tx, workspace, id string) (Target, error) {
+	if workspace != "" {
+		targets, err := s.WorkspaceTargets(ctx, tx, workspace)
+		if err != nil {
+			return Target{}, err
+		}
+		if targets.Pending == nil {
+			return Target{}, ErrInvalidState
+		}
+		id = targets.Pending.ID
+	}
+	user, _ := access.UserFrom(ctx)
+	target, err := cancelTarget(ctx, tx, id, user.ID, tx.Now().UnixMilli())
+	if err != nil {
+		return Target{}, err
+	}
+	if err := s.notifyTarget(ctx, tx, target, "backup_target_cancelled",
+		fmt.Sprintf("%s cancelled keeping new dumps in %s", userName(ctx), targetName(target))); err != nil {
+		return Target{}, err
+	}
+	if err := auditTarget(ctx, tx, target, "backup_target.cancel", ""); err != nil {
+		return Target{}, err
+	}
+	return readTarget(ctx, tx, id)
+}
+
+// PendingTargets lists every workspace's pending change for hub admins (S14-API-5).
+func (s *Storage) PendingTargets(ctx context.Context) ([]PendingTarget, error) {
+	return pendingTargets(ctx, s.db.Reader())
+}
+
+func targetName(t Target) string {
+	if t.Kind == "hub" {
+		return "hub storage"
+	}
+	return "bucket " + t.Bucket + " at " + t.Endpoint
+}
+
+func userName(ctx context.Context) string {
+	if user, ok := access.UserFrom(ctx); ok && user.Name != "" {
+		return user.Name
+	}
+	return "The hub"
+}
+
+// notifyTarget sends one of a workspace's target alerts to its members (S14-ALR-1).
+func (s *Service) notifyTarget(ctx context.Context, tx *db.Tx, t Target, kind, reason string) error {
+	ws, err := workspaceLabel(ctx, tx, t.WorkspaceID)
+	if err != nil {
+		return err
+	}
+	return s.policy.alerts.Notify(ctx, tx, alerting.Event{
+		WorkspaceID: t.WorkspaceID, SourceType: "workspace", SourceID: t.WorkspaceID, SourceName: ws.name,
+		Kind: kind, Severity: alerting.Info, Reason: reason, URL: "/w/" + ws.slug + "/backups", At: tx.Now(),
+	})
+}
+
+// auditTarget records a target change; actor is empty for the signed-in user.
+func auditTarget(ctx context.Context, tx *db.Tx, t Target, action, actor string) error {
+	return access.Audit(ctx, tx, access.Entry{
+		Actor: actor, Action: action, WorkspaceID: &t.WorkspaceID, TargetType: "backup_target", TargetID: t.ID,
+		Meta: struct {
+			Kind     string `json:"kind"`
+			Endpoint string `json:"endpoint"`
+			Bucket   string `json:"bucket"`
+			Prefix   string `json:"prefix"`
+		}{t.Kind, t.Endpoint, t.Bucket, t.Prefix},
+	})
+}

@@ -111,21 +111,18 @@ func TestS5_TOK_5_ReceiptFollowsPublicationCutoff(t *testing.T) {
 
 func TestS5_BUD_3_CancelledPublicationAndDeletionLeaveFileGate(t *testing.T) {
 	s, repo, state := publicationFixture(t, clock.Real())
-	root, err := os.OpenRoot(s.root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer root.Close()
+	disk := diskObjects{base: s.base, server: repo.server}
+	name := strings.Repeat("a", 64)
 	state.files.Lock()
 	defer state.files.Unlock()
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	for name, run := range map[string]func() error{
 		"publish": func() error {
-			_, err := linkUpload(ctx, root, "temporary", "final", state, nil, s.clock)
+			_, err := s.land(ctx, disk, objectRef{"index", name}, &spoolFile{}, state, nil)
 			return err
 		},
-		"delete": func() error { return s.policy.remove(ctx, repo.policyRepo, "fixture/index/object", "index", "object") },
+		"delete": func() error { return s.policy.remove(ctx, repo.policyRepo, disk, objectRef{"index", name}) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			done := make(chan error, 1)

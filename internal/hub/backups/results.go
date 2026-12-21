@@ -5,10 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
-	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/hub/alerting"
@@ -100,12 +99,17 @@ func (s *Service) runSucceeded(ctx context.Context, tx *db.Tx, job scheduleJob, 
 		RepoID: repo.id, SnapshotID: item.ID, ShortID: item.ShortID, SourceName: job.source,
 		FileName: item.File, JobID: &job.job, TimeMS: *item.Time * 1000, SizeBytes: *item.Size, ReceivedMS: now, AbsentMS: &now,
 	}
-	if root, err := os.OpenRoot(filepath.Join(s.root, repo.server)); err == nil {
-		info, statErr := root.Stat("snapshots/" + item.ID)
-		_ = root.Close()
-		if statErr == nil && info.Mode().IsRegular() {
-			snapshot.ReceivedMS, snapshot.Present, snapshot.AbsentMS = info.ModTime().UnixMilli(), true, nil
+	if at, ok := s.landed.get(repo.id, item.ID); ok {
+		snapshot.ReceivedMS, snapshot.Present, snapshot.AbsentMS = at.UnixMilli(), true, nil
+	} else if repo.place.onDisk() {
+		info, err := diskObjects{base: s.base, server: repo.server}.stat(ctx, objectRef{"snapshots", item.ID})
+		if err == nil {
+			snapshot.ReceivedMS, snapshot.Present, snapshot.AbsentMS = info.received.UnixMilli(), true, nil
 		}
+	} else {
+		// A bucket is not read inside a database write: the file landed before a restart, the run reports it, and
+		// reconcile corrects presence (S14-STO-7).
+		snapshot.Present, snapshot.AbsentMS = true, nil
 	}
 	run.Status, run.SnapshotID, run.DurationMS, run.DumpBytes, run.AddedBytes = "success", &item.ID, result.DurationMS, result.DumpBytes, result.AddedBytes
 	run.Error = ""
@@ -114,6 +118,9 @@ func (s *Service) runSucceeded(ctx context.Context, tx *db.Tx, job scheduleJob, 
 		return err
 	}
 	if err := insertSnapshot(ctx, tx, snapshot); err != nil {
+		return err
+	}
+	if err := s.checkShrink(ctx, tx, job, run); err != nil {
 		return err
 	}
 	if err := s.policy.alerts.Resolve(ctx, tx, jobEvent(job, "backup_failed", "backup succeeded")); err != nil {
@@ -171,4 +178,31 @@ func (p *storagePolicy) lastRefusal(server string, start int64, now time.Time) s
 
 func validFileHash(name string) bool {
 	return len(name) == 64 && strings.Trim(name, "0123456789abcdef") == ""
+}
+
+// landedSnapshots remembers when snapshot files were stored, for the run result that names them (S14-STO-7).
+type landedSnapshots struct {
+	mu    sync.Mutex
+	items map[string]time.Time
+}
+
+func (l *landedSnapshots) add(repo, name string, at time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.items == nil {
+		l.items = map[string]time.Time{}
+	}
+	for key, landed := range l.items {
+		if at.Sub(landed) > 24*time.Hour {
+			delete(l.items, key)
+		}
+	}
+	l.items[repo+"/"+name] = at
+}
+
+func (l *landedSnapshots) get(repo, name string) (time.Time, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	at, ok := l.items[repo+"/"+name]
+	return at, ok
 }

@@ -19,6 +19,7 @@
 	import RepoSheet from '#lib/components/backups/RepoSheet.svelte';
 	import SetupGuide from '#lib/components/backups/SetupGuide.svelte';
 	import Skeleton from '#lib/components/backups/Skeleton.svelte';
+	import StorageCard from '#lib/components/backups/StorageCard.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 
 	const slug = $derived(page.params.slug ?? '');
@@ -73,6 +74,7 @@
 	{#if res.error}<div class="mb-4">
 			<ErrorState scope="backups" error={res.error} onretry={res.refresh} />
 		</div>{/if}
+	<StorageCard {slug} {canWrite} onChanged={actions.onChanged} />
 	<BackupStats jobs={res.data.jobs} runs={res.data.runs} storage={res.data.storage} />
 	{#if groups.length}
 		<BackupsToolbar

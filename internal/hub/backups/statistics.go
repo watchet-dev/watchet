@@ -104,8 +104,10 @@ func (p *storagePolicy) usageTotals() (used, trash int64) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	for _, state := range p.repos {
-		used += state.used
-		trash += state.trash
+		if !state.repo.place.ownBucket() {
+			used += state.used
+			trash += state.trash
+		}
 	}
 	return used, trash
 }

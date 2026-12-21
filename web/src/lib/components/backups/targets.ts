@@ -1,0 +1,88 @@
+// Storage targets of a workspace (stage 14, S14-UI-1): the bucket form, the failed-probe step,
+// where a repository lives, and the progress of a move.
+import { ApiError } from '#lib/api/http.js';
+import type { ProbeStep, Repo, Target, TargetProposal } from '#lib/api/types/backups.js';
+
+export type BucketForm = {
+	endpoint: string;
+	region: string;
+	bucket: string;
+	prefix: string;
+	pathStyle: boolean;
+	accessKeyId: string;
+	secretAccessKey: string;
+};
+
+/** The hub's defaults (S14-API-3): region us-east-1, path style on. */
+export const emptyBucketForm = (): BucketForm => ({
+	endpoint: '',
+	region: 'us-east-1',
+	bucket: '',
+	prefix: '',
+	pathStyle: true,
+	accessKeyId: '',
+	secretAccessKey: ''
+});
+
+/** The POST body, every text field trimmed: S3 secret keys hold no spaces, so one pasted with a newline still works. */
+export function proposalOf(kind: 'hub' | 'bucket', f: BucketForm): TargetProposal {
+	if (kind === 'hub') return { kind: 'hub' };
+	return {
+		kind: 'bucket',
+		endpoint: f.endpoint.trim(),
+		region: f.region.trim(),
+		bucket: f.bucket.trim(),
+		prefix: f.prefix.trim(),
+		path_style: f.pathStyle,
+		access_key_id: f.accessKeyId.trim(),
+		secret_access_key: f.secretAccessKey.trim()
+	};
+}
+
+/** API names of the required fields still empty; the hub stays the judge of their content. */
+export function missingFields(f: BucketForm): string[] {
+	const out: string[] = [];
+	if (!f.endpoint.trim()) out.push('endpoint');
+	if (!f.bucket.trim()) out.push('bucket');
+	if (!f.accessKeyId.trim()) out.push('access_key_id');
+	if (!f.secretAccessKey.trim()) out.push('secret_access_key');
+	return out;
+}
+
+const STEPS: readonly string[] = ['put', 'read', 'list', 'delete', 'versioning', 'versions'];
+
+/** The step and the S3 code of a 422 `probe_failed` (S14-API-3), else null. */
+export function probeFailure(e: unknown): { step: ProbeStep; code: string } | null {
+	if (!(e instanceof ApiError) || e.code !== 'probe_failed') return null;
+	const f = e.fields.step;
+	if (!f || !STEPS.includes(f.code)) return null;
+	return { step: f.code as ProbeStep, code: f.message };
+}
+
+export type RepoPlace = 'hub_disk' | 'hub_bucket' | 'own_bucket';
+
+export function repoPlace(r: Pick<Repo, 'target' | 'storage'>): RepoPlace {
+	if (r.target === 'bucket') return 'own_bucket';
+	return r.storage === 'bucket' ? 'hub_bucket' : 'hub_disk';
+}
+
+/** Whole percent of a move's progress, 0 when there is nothing to copy. */
+export function movePercent(done: number, total: number): number {
+	if (total <= 0) return 0;
+	return Math.min(100, Math.floor((done / total) * 100));
+}
+
+export type PendingPhase = 'proposed' | 'approved' | 'due';
+
+/** `due`: approved and past its time, applied at the next run once no backup is running. */
+export function pendingPhase(t: Pick<Target, 'state' | 'effective_ms'>, now: number): PendingPhase {
+	if (t.state !== 'approved') return 'proposed';
+	return t.effective_ms != null && t.effective_ms <= now ? 'due' : 'approved';
+}
+
+/** The catalog suffix of a bucket's versioning state as S3 reports it ("" when never enabled). */
+export function versioningKey(state: string): 'on' | 'suspended' | 'off' {
+	if (state === 'Enabled') return 'on';
+	if (state === 'Suspended') return 'suspended';
+	return 'off';
+}

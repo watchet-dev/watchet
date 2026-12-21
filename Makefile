@@ -80,16 +80,17 @@ IMPLEMENTED := $(IMPLEMENTED),S5-ALR-4,S5-HK-1,S5-HK-2,S5-HK-3,S5-MAI-4,S5-MAI-5
 IMPLEMENTED := $(IMPLEMENTED),S5-API-1,S5-API-2,S5-API-3,S5-API-4,S5-API-5,S5-API-6,S5-API-7,S5-API-8,S5-API-10,S5-VAL-1,S5-VAL-2,S5-TOK-1,S5-MAT-1,S5-DSH-1,S5-OBS-1,S5-WIRE-1,S5-WIRE-2,S5-WIRE-3,S5-ALR-3,S5-DB-5
 IMPLEMENTED := $(IMPLEMENTED),S5-INS-1,S5-INS-2,S5-INS-3,S5-INS-4
 IMPLEMENTED := $(IMPLEMENTED),S5-A6,S5-6
-# Tested only by acceptance-stage5 and itest-backup (restic, Docker images), which the CI job does not run.
+# Tested only by acceptance-stage5, itest-backup and itest-s3 (restic, Docker images), which the CI job does not run.
 REQUIRE_BACKUP ?= 1
 ifeq ($(REQUIRE_BACKUP),1)
-IMPLEMENTED := $(IMPLEMENTED),S5-A1,S5-A2,S5-A4,S5-PWD-5,S5-3,S5-5
+IMPLEMENTED := $(IMPLEMENTED),S5-A1,S5-A2,S5-A4,S5-PWD-5,S5-3,S5-5,S14-A1,S14-A2,S14-A3
 endif
 IMPLEMENTED := $(IMPLEMENTED),S5-CLI-1,S5-CLI-4
 IMPLEMENTED := $(IMPLEMENTED),S5-CONF-2,S5-SET-2,S5-AGT-6,S5-A5,S5-4,S5-POL-1
 IMPLEMENTED := $(IMPLEMENTED),S6-,S7-,S8-,S9-,S10-,S11-,S12-
 # Stage 13 without S13-A1, which only the install test runs (make installtest).
 IMPLEMENTED := $(IMPLEMENTED),S13-REL-,S13-RUN-,S13-DIR-,S13-ADR-,S13-ADM-,S13-INS-,S13-RE-
+IMPLEMENTED := $(IMPLEMENTED),S14-S3-,S14-CFG-,S14-HUB-,S14-STO-,S14-LCK-,S14-MOV-,S14-TGT-,S14-SHR-,S14-MIG-,S14-API-,S14-ALR-
 IMPLEMENTED := $(IMPLEMENTED),S15-
 IMPLEMENTED := $(IMPLEMENTED),S18-
 PREFIX ?=
@@ -237,6 +238,13 @@ itest-images:
 itest-backup: export WATCHET_TEST_RESTIC = $(abspath $(RESTIC_BIN))
 itest-backup: build-alerttest-hub build-agenttest-agent restic-bin
 	$(call tagged_test,dbtest,./test/backup/dbtest)
+
+# The hub against MinIO in Docker (S14-A1...S14-A3).
+.PHONY: itest-s3
+itest-s3: export WATCHET_TEST_RESTIC = $(abspath $(RESTIC_BIN))
+itest-s3: restic-bin
+	mkdir -p dist
+	$(call tagged_test,s3test,./internal/hub/backups,-run "^TestS14_A")
 
 .PHONY: installtest
 installtest: build agents

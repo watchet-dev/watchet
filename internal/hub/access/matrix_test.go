@@ -300,6 +300,12 @@ var matrix = []matrixRow{
 	{"GET /api/watchet/w/{ws}/backups/repos/{id}/snapshots", wsReadRow, ""},
 	{"GET /api/watchet/w/{ws}/backups/storage", wsReadRow, ""},
 	{"GET /api/watchet/hub/backups/storage", adminRow, ""},
+	{"GET /api/watchet/w/{ws}/backups/target", wsReadRow, ""},
+	{"POST /api/watchet/w/{ws}/backups/target", wsWriteRow(201), "backup.target_propose"},
+	{"POST /api/watchet/w/{ws}/backups/target/cancel", wsWriteRow(200), ""},
+	{"GET /api/watchet/hub/backups/targets", adminRow, ""},
+	{"POST /api/watchet/hub/backups/targets/{id}/approve", hubRow(200), "backup.target_approve"},
+	{"POST /api/watchet/hub/backups/targets/{id}/cancel", hubRow(200), ""},
 	{"GET /api/watchet/agent/self", agentSelfRow, ""},
 	{"POST /api/watchet/restic/{server}/{$}", resticRow, ""},
 	{"GET /api/watchet/restic/{server}/config", resticRow, ""},
@@ -456,6 +462,16 @@ VALUES ('mx-repo',?,?,'Matrix agent','restic/'||?,1,1)`, f.seed.W.ID, f.serverID
 			f.h.Exec(f.t, `UPDATE backup_jobs SET retention_pending=retention,retention_effective_ms=? WHERE id='mx-job'`,
 				f.h.Clock().Now().Add(24*time.Hour).UnixMilli())
 		}
+		if strings.Contains(row.pattern, "/backups/target") {
+			// A current bucket, so proposing hub storage needs no probe, and a pending change to approve or cancel.
+			f.h.Exec(f.t, `INSERT INTO backup_targets(id,workspace_id,kind,endpoint,bucket,access_key_id,state,proposed_by,
+proposed_ms,approved_ms,effective_ms,applied_ms,updated)
+VALUES ('mx-bucket',?,'bucket','https://s3.example.test','mx-bucket','MXKEY','active','mx',1,1,1,1,1)`, f.seed.W.ID)
+			if row.pattern != "POST /api/watchet/w/{ws}/backups/target" {
+				f.h.Exec(f.t, `INSERT INTO backup_targets(id,workspace_id,kind,state,proposed_by,proposed_ms,updated)
+VALUES ('mx-target',?,'hub','proposed','mx',1,1)`, f.seed.W.ID)
+			}
+		}
 	}
 	if strings.Contains(row.pattern, "/restic/") {
 		r = f.seed.Dev.Do("POST", matrixAPI+"/w/"+f.seed.W.Slug+"/servers", map[string]string{"name": "Other Matrix agent"})
@@ -543,7 +559,12 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 	if strings.Contains(path, "/groups/") {
 		id = "mx-group"
 	}
+	if strings.Contains(path, "/backups/targets/") {
+		id, target = "mx-target", "mx-target"
+	}
 	switch row.pattern {
+	case "POST /api/watchet/w/{ws}/backups/target":
+		body = map[string]string{"kind": "hub"}
 	case "POST /api/watchet/w/{ws}/errors/projects", "PATCH /api/watchet/w/{ws}/errors/projects/{id}":
 		body = map[string]string{"name": "Matrix update"}
 	case "PATCH /api/watchet/w/{ws}/errors/issues/{id}":
@@ -893,7 +914,8 @@ func TestS0_MAT_5_ConfirmationMatrix(t *testing.T) {
 			f := newMatrixFixture(t, row.pattern)
 			f.seedServer(row)
 			client, actor := f.seed.Adm, 4
-			if strings.HasPrefix(row.action, "server.") || strings.HasPrefix(row.action, "errors.") || strings.HasPrefix(row.action, "backup.") ||
+			hubAction := row.action == "backup.target_approve"
+			if strings.HasPrefix(row.action, "server.") || strings.HasPrefix(row.action, "errors.") || strings.HasPrefix(row.action, "backup.") && !hubAction ||
 				strings.HasPrefix(row.action, "heartbeat.") || strings.HasPrefix(row.action, "invite.") || row.action == "member.update" || row.action == "member.remove" {
 				client, actor = f.seed.Dev, 3
 			}

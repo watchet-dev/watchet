@@ -6,6 +6,8 @@ CREATE UNIQUE INDEX alert_rules_key ON alert_rules (ifnull(workspace_id, ''), ki
 CREATE INDEX audit_log_ts ON audit_log (ts_ms);
 CREATE INDEX audit_log_workspace ON audit_log (workspace_id, id);
 CREATE INDEX backup_read_tokens_expires ON backup_read_tokens (expires_ms);
+CREATE UNIQUE INDEX backup_repos_active ON backup_repos (server_id) WHERE archived_ms IS NULL;
+CREATE UNIQUE INDEX backup_repos_target ON backup_repos (server_id, coalesce(target_id, ''));
 CREATE INDEX backup_repos_workspace ON backup_repos (workspace_id, server_name, id);
 CREATE INDEX backup_runs_created ON backup_runs (created_ms);
 CREATE INDEX backup_runs_job ON backup_runs (job_id, created_ms DESC, id DESC);
@@ -13,6 +15,8 @@ CREATE UNIQUE INDEX backup_runs_request ON backup_runs (job_id, request_id) WHER
 CREATE UNIQUE INDEX backup_runs_slot ON backup_runs (job_id, slot_ms) WHERE trigger = 'schedule';
 CREATE INDEX backup_snapshots_job ON backup_snapshots (job_id, time_ms DESC);
 CREATE INDEX backup_snapshots_time ON backup_snapshots (repo_id, time_ms DESC);
+CREATE UNIQUE INDEX backup_targets_active ON backup_targets (workspace_id) WHERE state = 'active';
+CREATE UNIQUE INDEX backup_targets_pending ON backup_targets (workspace_id) WHERE state IN ('proposed', 'approved');
 CREATE INDEX domain_lookups_next ON domain_lookups (next_ms);
 CREATE INDEX email_sends_time ON email_sends (sent_ms);
 CREATE INDEX email_sends_workspace ON email_sends (workspace_id, sent_ms);
@@ -103,6 +107,13 @@ CREATE TABLE audit_log (
     target_id    TEXT NOT NULL DEFAULT '',
     meta         TEXT NOT NULL DEFAULT '{}' CHECK (length(meta) <= 4096)
 ) STRICT;
+CREATE TABLE backup_hub_bucket (
+    id         INTEGER PRIMARY KEY CHECK (id = 1),
+    endpoint   TEXT NOT NULL,
+    bucket     TEXT NOT NULL,
+    prefix     TEXT NOT NULL,
+    created_ms INTEGER NOT NULL
+) STRICT;
 CREATE TABLE backup_jobs (
     id                     TEXT PRIMARY KEY,
     source_id              TEXT NOT NULL UNIQUE REFERENCES backup_sources (id) ON DELETE CASCADE,
@@ -125,7 +136,7 @@ CREATE TABLE backup_jobs (
     missed_checked_ms      INTEGER NOT NULL DEFAULT 0,
     created                INTEGER NOT NULL,
     updated                INTEGER NOT NULL, label TEXT
-    CHECK (label IS NULL OR (length(label) BETWEEN 1 AND 80 AND label = trim(label))),
+    CHECK (label IS NULL OR (length(label) BETWEEN 1 AND 80 AND label = trim(label))), shrink_alert INTEGER NOT NULL DEFAULT 1 CHECK (shrink_alert IN (0, 1)),
     CHECK ((retention_pending IS NULL) = (retention_effective_ms IS NULL)),
     CHECK (enabled = 0 OR enabled_ms IS NOT NULL)
 ) STRICT;
@@ -141,12 +152,14 @@ CREATE TABLE backup_read_tokens (
     CHECK (expires_ms > created_ms),
     CHECK (as_of_ms IS NULL OR as_of_ms <= created_ms)
 ) STRICT;
-CREATE TABLE backup_repos (
+CREATE TABLE "backup_repos" (
     id                    TEXT PRIMARY KEY,
     workspace_id          TEXT NOT NULL REFERENCES workspaces (id),
-    server_id             TEXT NOT NULL UNIQUE,
+    server_id             TEXT NOT NULL,
     server_name           TEXT NOT NULL CHECK (length(server_name) BETWEEN 1 AND 80),
-    location              TEXT NOT NULL UNIQUE CHECK (location = 'restic/' || server_id),
+    target_id             TEXT REFERENCES backup_targets (id),
+    storage               TEXT NOT NULL DEFAULT 'disk' CHECK (storage IN ('disk', 'bucket')),
+    location              TEXT NOT NULL CHECK (length(location) BETWEEN 1 AND 100),
     restic_version        TEXT NOT NULL DEFAULT '' CHECK (length(CAST(restic_version AS BLOB)) <= 200),
     created_ms            INTEGER NOT NULL,
     initialized_ms        INTEGER,
@@ -171,13 +184,21 @@ CREATE TABLE backup_repos (
     large_cleanup_allowed INTEGER NOT NULL DEFAULT 0 CHECK (large_cleanup_allowed IN (0, 1)),
     last_unexpected_ms    INTEGER,
     archived_ms           INTEGER,
-    archived_reason       TEXT CHECK (archived_reason IS NULL OR archived_reason IN ('server_deleted')),
+    archived_reason       TEXT CHECK (archived_reason IS NULL OR archived_reason IN ('server_deleted', 'target_changed')),
     workspace_purged_ms   INTEGER,
+    move_state            TEXT CHECK (move_state IS NULL OR move_state IN ('copying', 'verifying')),
+    move_started_ms       INTEGER,
+    moved_ms              INTEGER,
+    lock_extended_ms      INTEGER,
     updated               INTEGER NOT NULL,
     CHECK ((archived_ms IS NULL) = (archived_reason IS NULL)),
     CHECK ((window_open_ms IS NULL) = (window_command_id IS NULL)),
     CHECK (window_close_ms IS NULL OR window_open_ms IS NOT NULL),
-    CHECK (workspace_purged_ms IS NULL OR archived_ms IS NOT NULL)
+    CHECK (workspace_purged_ms IS NULL OR archived_ms IS NOT NULL),
+    CHECK (target_id IS NULL OR storage = 'bucket'),
+    CHECK (storage = 'bucket' OR location = 'restic/' || server_id),
+    CHECK (move_state IS NULL OR (storage = 'disk' AND target_id IS NULL AND move_started_ms IS NOT NULL)),
+    CHECK (moved_ms IS NULL OR (storage = 'bucket' AND move_started_ms IS NOT NULL))
 ) STRICT;
 CREATE TABLE backup_runs (
     id          TEXT PRIMARY KEY,
@@ -230,6 +251,34 @@ CREATE TABLE backup_sources (
     updated      INTEGER NOT NULL,
     CHECK ((present = 1) = (absent_ms IS NULL)),
     UNIQUE (server_id, name)
+) STRICT;
+CREATE TABLE backup_targets (
+    id            TEXT PRIMARY KEY,
+    workspace_id  TEXT NOT NULL REFERENCES workspaces (id),
+    kind          TEXT NOT NULL CHECK (kind IN ('hub', 'bucket')),
+    endpoint      TEXT NOT NULL DEFAULT '' CHECK (length(endpoint) <= 300),
+    region        TEXT NOT NULL DEFAULT '' CHECK (length(region) <= 64),
+    bucket        TEXT NOT NULL DEFAULT '' CHECK (length(bucket) <= 63),
+    prefix        TEXT NOT NULL DEFAULT '' CHECK (length(CAST(prefix AS BLOB)) <= 257),
+    path_style    INTEGER NOT NULL DEFAULT 1 CHECK (path_style IN (0, 1)),
+    access_key_id TEXT NOT NULL DEFAULT '' CHECK (length(access_key_id) <= 128),
+    secret_key    TEXT,
+    versioning    TEXT NOT NULL DEFAULT '' CHECK (versioning IN ('', 'Enabled', 'Suspended')),
+    state         TEXT NOT NULL CHECK (state IN ('proposed', 'approved', 'active', 'retired', 'cancelled')),
+    proposed_by   TEXT NOT NULL,
+    proposed_ms   INTEGER NOT NULL,
+    approved_by   TEXT,
+    approved_ms   INTEGER,
+    effective_ms  INTEGER,
+    cancelled_by  TEXT,
+    cancelled_ms  INTEGER,
+    applied_ms    INTEGER,
+    retired_ms    INTEGER,
+    updated       INTEGER NOT NULL,
+    CHECK (kind = 'bucket' OR (endpoint = '' AND bucket = '' AND access_key_id = '' AND secret_key IS NULL)),
+    CHECK (kind = 'hub' OR (endpoint <> '' AND bucket <> '' AND access_key_id <> '')),
+    CHECK (state NOT IN ('approved', 'active', 'retired') OR approved_ms IS NOT NULL),
+    CHECK ((approved_ms IS NULL) = (effective_ms IS NULL))
 ) STRICT;
 CREATE TABLE counters (
     name  TEXT PRIMARY KEY CHECK (length(name) BETWEEN 1 AND 64),

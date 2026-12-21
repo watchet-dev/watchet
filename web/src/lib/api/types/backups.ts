@@ -24,7 +24,7 @@ export type Source = SourceDetails & {
 export type Retention = { last: number; daily: number; weekly: number; monthly: number };
 
 /** '' until the first run finishes. */
-export type JobStatus = '' | 'success' | 'failed' | 'outcome_unknown';
+export type JobStatus = '' | 'never' | 'success' | 'failed' | 'outcome_unknown';
 
 export type Job = {
 	id: string;
@@ -48,12 +48,14 @@ export type Job = {
 	missed_since_ms: number | null;
 	snapshot_count: number;
 	active_run_id: string | null;
+	/** Alert when a dump is less than half the recent median (S14-SHR-1). */
+	shrink_alert: boolean;
 };
 
 export type JobFilter = 'all' | 'enabled' | 'disabled' | 'failed' | 'missed';
 
 export type JobPatch = Partial<
-	Pick<Job, 'enabled' | 'schedule' | 'retention' | 'timeout_s'> & { label: string }
+	Pick<Job, 'enabled' | 'schedule' | 'retention' | 'timeout_s' | 'shrink_alert'> & { label: string }
 >;
 
 export type RunStatus = 'queued' | 'running' | 'success' | 'failed' | 'outcome_unknown';
@@ -121,6 +123,15 @@ export type Repo = {
 	archived_ms: number | null;
 	archived_reason: string | null;
 	repo_url: string | null;
+	/** Where the repository lives (S14-API-1). */
+	target: 'hub' | 'bucket';
+	target_id: string | null;
+	storage: 'disk' | 'bucket';
+	/** The directory on the hub disk, or the bucket and prefix. */
+	location: string;
+	/** Archived because the workspace's target changed. */
+	frozen: boolean;
+	moving: boolean;
 };
 
 export type Storage = {
@@ -149,3 +160,46 @@ export type MaintainAccepted = { command_id: string };
 
 /** The fields of Stage 1 `Server` this area reads (servers without sources get the setup guide). */
 export type BackupServerRef = { id: string; name: string };
+
+export type TargetKind = 'hub' | 'bucket';
+export type TargetState = 'proposed' | 'approved';
+
+/** A workspace's storage target (S14-API-2). The secret key is never returned. */
+export type Target = {
+	id: string;
+	kind: TargetKind;
+	endpoint: string;
+	region: string;
+	bucket: string;
+	prefix: string;
+	path_style: boolean;
+	access_key_id: string;
+	versioning: string;
+	state: string;
+	proposed_by: string;
+	proposed_ms: number;
+	approved_by: string | null;
+	approved_ms: number | null;
+	effective_ms: number | null;
+	applied_ms: number | null;
+};
+
+/** GET /backups/target: `current` is null on hub storage, `pending` null when nothing waits. */
+export type TargetStatus = { current: Target | null; pending: Target | null };
+
+/** The body of POST /backups/target; for the hub only `kind` is sent (S14-API-3). */
+export type TargetProposal =
+	| { kind: 'hub' }
+	| {
+			kind: 'bucket';
+			endpoint: string;
+			region: string;
+			bucket: string;
+			prefix: string;
+			path_style: boolean;
+			access_key_id: string;
+			secret_access_key: string;
+	  };
+
+/** The step a failed probe stopped at (S14-TGT-2). */
+export type ProbeStep = 'put' | 'read' | 'list' | 'delete' | 'versioning' | 'versions';

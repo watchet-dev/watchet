@@ -27,7 +27,9 @@ JOIN workspaces w ON w.id=r.workspace_id WHERE r.archived_ms IS NULL AND w.statu
 
 func maintenanceRepo(ctx context.Context, q db.Querier, workspace, repoID string) (maintenanceTarget, error) {
 	var target maintenanceTarget
-	err := q.QueryRowContext(ctx, `SELECT r.id,r.workspace_id,r.server_id,r.server_name,w.slug,r.archived_ms IS NOT NULL,
+	// A moving repository takes no maintenance (S14-MOV-2): it is refused like an archived one.
+	err := q.QueryRowContext(ctx, `SELECT r.id,r.workspace_id,r.server_id,r.server_name,w.slug,
+r.archived_ms IS NOT NULL OR r.move_state IS NOT NULL,
 r.maint_slot_ms,r.maint_command_id,r.maint_request_id,
 coalesce(r.window_command_id,''),coalesce(r.window_open_ms,0),r.window_close_ms
 FROM backup_repos r JOIN workspaces w ON w.id=r.workspace_id

@@ -1,0 +1,145 @@
+import { describe, expect, it } from 'vitest';
+import { ApiError } from '#lib/api/http.js';
+import type { Repo, Target } from '#lib/api/types/backups.js';
+import {
+	emptyBucketForm,
+	missingFields,
+	movePercent,
+	pendingPhase,
+	probeFailure,
+	proposalOf,
+	repoPlace,
+	versioningKey
+} from './targets.js';
+
+describe('proposalOf', () => {
+	it('S14-UI-1 hub sends only the kind', () => {
+		expect(proposalOf('hub', emptyBucketForm())).toEqual({ kind: 'hub' });
+	});
+
+	it('S14-UI-1 bucket trims the text fields, the secret key too (S3 keys hold no spaces)', () => {
+		const f = {
+			...emptyBucketForm(),
+			endpoint: ' https://s3.example.test ',
+			bucket: ' dumps ',
+			prefix: ' watchet/ ',
+			accessKeyId: ' AKIA ',
+			secretAccessKey: ' s3cret '
+		};
+		expect(proposalOf('bucket', f)).toEqual({
+			kind: 'bucket',
+			endpoint: 'https://s3.example.test',
+			region: 'us-east-1',
+			bucket: 'dumps',
+			prefix: 'watchet/',
+			path_style: true,
+			access_key_id: 'AKIA',
+			secret_access_key: 's3cret'
+		});
+	});
+});
+
+describe('missingFields', () => {
+	it('S14-UI-1 names the empty required fields', () => {
+		expect(missingFields(emptyBucketForm())).toEqual([
+			'endpoint',
+			'bucket',
+			'access_key_id',
+			'secret_access_key'
+		]);
+	});
+
+	it('S14-UI-1 a filled form misses nothing; prefix and region may be empty', () => {
+		const f = {
+			...emptyBucketForm(),
+			endpoint: 'https://s3.example.test',
+			region: '',
+			bucket: 'dumps',
+			accessKeyId: 'AKIA',
+			secretAccessKey: 'x'
+		};
+		expect(missingFields(f)).toEqual([]);
+	});
+
+	it('S14-UI-1 a secret key of only spaces is missing', () => {
+		const f = {
+			...emptyBucketForm(),
+			endpoint: 'https://s3.example.test',
+			bucket: 'dumps',
+			accessKeyId: 'AKIA',
+			secretAccessKey: '  '
+		};
+		expect(missingFields(f)).toEqual(['secret_access_key']);
+	});
+});
+
+describe('probeFailure', () => {
+	const probe = (step: string, message: string) =>
+		new ApiError(422, 'probe_failed', 'failed', { step: { code: step, message } });
+
+	it('S14-UI-1 reads the step and the S3 code of a failed probe', () => {
+		expect(probeFailure(probe('put', 'AccessDenied'))).toEqual({
+			step: 'put',
+			code: 'AccessDenied'
+		});
+		expect(probeFailure(probe('versions', 'AccessDenied'))?.step).toBe('versions');
+	});
+
+	it.each([
+		['another error code', new ApiError(409, 'invalid_state', 'x')],
+		['a plain error', new Error('x')],
+		['a probe error without a step', new ApiError(422, 'probe_failed', 'x')],
+		['an unknown step', probe('chmod', 'AccessDenied')]
+	])('S14-UI-1 %s is not a probe failure', (_, e) => {
+		expect(probeFailure(e)).toBeNull();
+	});
+});
+
+describe('repoPlace', () => {
+	const repo = (target: Repo['target'], storage: Repo['storage']) => ({ target, storage }) as Repo;
+
+	it.each([
+		['hub', 'disk', 'hub_disk'],
+		['hub', 'bucket', 'hub_bucket'],
+		['bucket', 'bucket', 'own_bucket']
+	] as const)('S14-UI-1 %s target on %s is %s', (target, storage, want) => {
+		expect(repoPlace(repo(target, storage))).toBe(want);
+	});
+});
+
+describe('movePercent', () => {
+	it.each([
+		['half done', 50, 100, 50],
+		['rounds down to a whole percent', 1, 3, 33],
+		['nothing to copy reads 0', 0, 0, 0],
+		['more than the total stops at 100', 120, 100, 100]
+	])('S14-UI-1 %s', (_, done, total, want) => {
+		expect(movePercent(done, total)).toBe(want);
+	});
+});
+
+describe('pendingPhase', () => {
+	const target = (state: string, effective: number | null) =>
+		({ state, effective_ms: effective }) as Target;
+
+	it.each([
+		['a proposal waits for the hub admin', target('proposed', null), 5_000, 'proposed'],
+		['an approval before its time waits', target('approved', 9_000), 5_000, 'approved'],
+		[
+			'an approval past its time is applied at the next run',
+			target('approved', 4_000),
+			5_000,
+			'due'
+		]
+	] as const)('S14-UI-1 %s', (_, tg, now, want) => {
+		expect(pendingPhase(tg, now)).toBe(want);
+	});
+});
+
+describe('versioningKey', () => {
+	it('S14-UI-1 names the versioning state a bucket reports', () => {
+		expect(versioningKey('Enabled')).toBe('on');
+		expect(versioningKey('Suspended')).toBe('suspended');
+		expect(versioningKey('')).toBe('off');
+	});
+});

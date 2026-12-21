@@ -42,6 +42,7 @@ type JobView struct {
 	RetentionPending     *Retention    `json:"retention_pending"`
 	RetentionEffectiveMS *int64        `json:"retention_effective_ms"`
 	TimeoutS             int           `json:"timeout_s"`
+	ShrinkAlert          bool          `json:"shrink_alert"`
 	LastStatus           string        `json:"last_status"`
 	LastRunMS            *int64        `json:"last_run_ms"`
 	LastSuccessMS        *int64        `json:"last_success_ms"`
@@ -76,6 +77,13 @@ type RepoView struct {
 	ArchivedMS            *int64      `json:"archived_ms"`
 	ArchivedReason        *string     `json:"archived_reason"`
 	RepoURL               *string     `json:"repo_url"`
+	// Target, Storage and the rest say where the repository is (S14-API-1).
+	Target   string  `json:"target"`
+	TargetID *string `json:"target_id"`
+	Storage  string  `json:"storage"`
+	Location string  `json:"location"`
+	Frozen   bool    `json:"frozen"`
+	Moving   bool    `json:"moving"`
 }
 
 type WindowView struct {

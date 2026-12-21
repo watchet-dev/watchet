@@ -1,6 +1,7 @@
 // Hub admin area: settings, self-backups, system. Contracts: docs/spec/impl/stage-0/03-api.md
 // (routes 13-14, 38-40), 05-operations.md (S0-OBS-3); later stages add settings fields
 // (stage-1 and stage-1b 03-api.md, "Settings route 14 gains …").
+import type { Target } from './backups.js';
 import type { Settings } from './core.js';
 
 export type { AdminUser, Workspace, WorkspaceStatus } from './core.js';
@@ -79,7 +80,43 @@ export type HubBackupStorage = {
 	free_bytes: number;
 	total_bytes: number;
 	reserve_bytes: number;
+	/** null while dumps are on the hub disk (S14-API-6). */
+	hub_bucket: HubBucket | null;
+	/** null when nothing is left to move. */
+	move: HubMove | null;
 };
+
+export type HubBucket = {
+	endpoint: string;
+	bucket: string;
+	prefix: string;
+	region: string;
+	ok: boolean;
+	error: string;
+	versioning: string;
+	/** '' (none), 'GOVERNANCE' or 'COMPLIANCE'. */
+	lock_mode: string;
+	lock_days: number;
+};
+
+export type HubMove = {
+	repos_left: number;
+	current: {
+		repo_id: string;
+		workspace_slug: string;
+		server_name: string;
+		phase: 'copying' | 'verifying';
+		files_done: number;
+		files_total: number;
+		bytes_done: number;
+		bytes_total: number;
+	} | null;
+	error: string;
+	error_ms: number | null;
+};
+
+/** GET /hub/backups/targets item: a pending target change with its workspace (S14-API-5). */
+export type PendingTarget = Target & { workspace_slug: string; workspace_name: string };
 
 /** GET /self-backups item, POST /self-backups answer. */
 export type SelfBackup = { name: string; size: number; created: number };

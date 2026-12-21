@@ -25,11 +25,11 @@ const (
 )
 
 type Routes struct {
-	DB                                    *db.DB
-	Access                                *access.Service
-	Backups                               *backups.Service
-	TrashDays                             int
-	runLimit, maintenanceLimit, readLimit *ratelimit.Limiter
+	DB                                                 *db.DB
+	Access                                             *access.Service
+	Backups                                            *backups.Service
+	TrashDays                                          int
+	runLimit, maintenanceLimit, readLimit, targetLimit *ratelimit.Limiter
 }
 
 func (a *Routes) Register(r *httpx.Router, c clock.Clock) error {
@@ -39,6 +39,9 @@ func (a *Routes) Register(r *httpx.Router, c clock.Clock) error {
 		{Name: cleanupAction, Policy: access.Permitted(workspaces.PermBackupsManage), Workspace: true, Write: true, Confirm: true, Code: true},
 		{Name: resolveAction, Policy: access.Permitted(workspaces.PermBackupsManage), Workspace: true, Write: true, Confirm: true},
 		{Name: readAction, Policy: access.Permitted(workspaces.PermBackupsRestore), Workspace: true, Write: true, Confirm: true, Code: true},
+		{Name: proposeAction, Policy: access.Permitted(workspaces.PermBackupsManage), Workspace: true, Write: true, Confirm: true, Code: true},
+		{Name: approveAction, Policy: access.Admin, Write: true, Confirm: true, Code: true},
+		{Name: adminCancelAction, Policy: access.Admin, Write: true},
 	} {
 		if err := a.Access.RegisterAction(rule); err != nil {
 			return err
@@ -50,6 +53,7 @@ func (a *Routes) Register(r *httpx.Router, c clock.Clock) error {
 	a.runLimit = limiter("backups.run_now")
 	a.maintenanceLimit = limiter("backups.maintain")
 	a.readLimit = limiter("backups.read_token")
+	a.targetLimit = limiter("backups.target")
 	ws := r.Workspace("/api/watchet/w/{ws}/backups")
 	ws.Handle("GET /sources", access.Member, a.sources)
 	ws.Handle("GET /jobs", access.Member, a.jobs)
@@ -67,12 +71,18 @@ func (a *Routes) Register(r *httpx.Router, c clock.Clock) error {
 	ws.Handle("POST /repos/{id}/read-token", access.Permitted(workspaces.PermBackupsRestore), a.readToken, httpx.Confirm(readAction))
 	ws.Handle("GET /repos/{id}/snapshots", access.Member, a.repoSnapshots)
 	ws.Handle("GET /storage", access.Member, a.workspaceStorage)
+	ws.Handle("GET /target", access.Member, a.target)
+	ws.Handle("POST /target", access.Permitted(workspaces.PermBackupsManage), a.proposeTarget, httpx.Confirm(proposeAction))
+	ws.Handle("POST /target/cancel", access.Permitted(workspaces.PermBackupsManage), a.cancelTarget)
 	r.Handle("GET /api/watchet/hub/backups/storage", access.Admin, a.hubStorage)
+	r.Handle("GET /api/watchet/hub/backups/targets", access.Admin, a.pendingTargets)
+	r.Handle("POST /api/watchet/hub/backups/targets/{id}/approve", access.Admin, a.approveTarget, httpx.Confirm(approveAction))
+	r.Handle("POST /api/watchet/hub/backups/targets/{id}/cancel", access.Admin, a.adminCancelTarget)
 	return nil
 }
 
 func (a *Routes) ReportLimits(counts map[string]uint64) {
-	for _, limiter := range []*ratelimit.Limiter{a.runLimit, a.maintenanceLimit, a.readLimit} {
+	for _, limiter := range []*ratelimit.Limiter{a.runLimit, a.maintenanceLimit, a.readLimit, a.targetLimit} {
 		limiter.Report(counts)
 	}
 }

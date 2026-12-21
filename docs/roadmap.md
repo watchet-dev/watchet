@@ -6,11 +6,9 @@ features still need is in [todo.md](todo.md).
 
 ## Next
 
-1. **Dumps in external storage.** First S3-compatible storage (AWS, Backblaze B2, Wasabi, Cloudflare R2, Hetzner,
-   MinIO and others, and Google Cloud Storage through its S3-compatible mode): a hub bucket, or the client's own
-   bucket as an off-site copy ([design](spec/impl/stage-5/00-brief.md#later)). Then SFTP (a storage box, a NAS,
-   another server), where too only the hub holds the credentials. With it, an alert when a dump shrinks sharply
-   against the previous ones, which catches the empty dump of a broken database.
+1. **Dumps over SFTP.** A storage box, a NAS or another server as a workspace's backup storage, next to S3
+   ([Stage 14](spec/impl/stage-14/00-s3-storage.md)), with the same proposal and approval, where too only the hub
+   holds the credentials ([design](spec/impl/stage-5/00-brief.md#later)).
 2. **Chat and push channels.** Slack (Mattermost takes the same format), Discord, Google Chat and Pushover. Each
    takes one HTTP request in its own message format; whether a shared library is worth a dependency is decided in
    the spec. Then "Acknowledge" and "Mute" buttons in Telegram alerts, so an alert can be handled from a phone.

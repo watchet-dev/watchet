@@ -115,9 +115,9 @@ missed_since_ms=CASE WHEN ? THEN missed_since_ms ELSE coalesce(missed_since_ms,?
 
 func storeJobSettings(ctx context.Context, tx *db.Tx, job Job) error {
 	_, err := tx.ExecContext(ctx, `UPDATE backup_jobs SET enabled=?,enabled_ms=?,schedule=?,schedule_from_ms=?,missed_checked_ms=?,
-retention=?,retention_pending=?,retention_effective_ms=?,timeout_s=?,label=?,updated=? WHERE id=?`, job.Enabled, job.EnabledMS, job.Schedule,
-		job.ScheduleFromMS, job.MissedCheckedMS, job.Retention, job.RetentionPending, job.RetentionEffectiveMS, job.TimeoutS, job.Label,
-		job.Updated, job.ID)
+retention=?,retention_pending=?,retention_effective_ms=?,timeout_s=?,label=?,shrink_alert=?,updated=? WHERE id=?`, job.Enabled,
+		job.EnabledMS, job.Schedule, job.ScheduleFromMS, job.MissedCheckedMS, job.Retention, job.RetentionPending, job.RetentionEffectiveMS,
+		job.TimeoutS, job.Label, job.ShrinkAlert, job.Updated, job.ID)
 	return err
 }
 

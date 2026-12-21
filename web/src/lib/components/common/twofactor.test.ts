@@ -18,6 +18,11 @@ describe('needsCode', () => {
 			expect(needsCode(action, true), action).toBe(true);
 	});
 
+	it('S14-TGT-2 S14-TGT-3 asks for a code to propose and to approve a storage change', () => {
+		expect(needsCode('backup.target_propose', true)).toBe(true);
+		expect(needsCode('backup.target_approve', true)).toBe(true);
+	});
+
 	it('S18-CNF-1 leaves other actions and users without TOTP as they were', () => {
 		expect(needsCode('member.remove', true)).toBe(false);
 		expect(needsCode('workspace.suspend', true)).toBe(false);

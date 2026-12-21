@@ -3,6 +3,8 @@
 	import { t, tn } from '#lib/i18n/index.svelte.js';
 	import { MAINTENANCE_CRON, ago, scheduleLabel, windowPhase } from './format.js';
 	import { budgetPct } from './summary.js';
+	import { repoPlace } from './targets.js';
+	import StatusBadge from '#lib/components/common/StatusBadge.svelte';
 	import CopyButton from '#lib/components/common/CopyButton.svelte';
 	import { formatBytes } from '#lib/utils/bytes.js';
 	import { formatDateTime } from '#lib/utils/time.js';
@@ -75,6 +77,19 @@
 	)}
 	{@render fact(t('backups.repo.restic'), repo.restic_version || '—')}
 	<div class="col-span-3">
+		<dt class="text-xs text-text-tertiary">{t('backups.repo.place')}</dt>
+		<dd class="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-text-primary">
+			{t(`backups.repo.place.${repoPlace(repo)}`)}
+			{#if repo.frozen}<StatusBadge tone="neutral">{t('backups.repo.frozen')}</StatusBadge>{/if}
+			{#if repo.moving}<StatusBadge tone="info">{t('backups.repo.moving')}</StatusBadge>{/if}
+		</dd>
+		{#if repo.location}
+			<dd class="mt-0.5 truncate font-mono text-xs text-text-tertiary" title={repo.location}>
+				{repo.location}
+			</dd>
+		{/if}
+	</div>
+	<div class="col-span-3">
 		<dt class="text-xs text-text-tertiary">{t('backups.repo.url')}</dt>
 		{#if repo.repo_url}
 			<dd class="mt-0.5 flex items-center gap-1 font-mono text-xs text-text-primary">
@@ -91,7 +106,9 @@
 		{tn('backups.repo.unknown', repo.unknown_snapshots)}
 	</p>
 {/if}
-{#if repo.archived_ms != null}
+{#if repo.frozen}
+	<p class="mt-3 text-[0.8125rem] text-text-secondary">{t('backups.repo.frozen_text')}</p>
+{:else if repo.archived_ms != null}
 	<p class="mt-3 text-[0.8125rem] text-text-secondary">
 		{t('backups.repo.archived_at', { time: formatDateTime(repo.archived_ms) })}
 		{#if repo.archived_reason}({repo.archived_reason}){/if}
