@@ -86,7 +86,9 @@ least 30 days, so the dashboard can show it as a notice.
    merging and masked view to `notify/api/channels.go`. A new type also widens the `type` check of
    `notification_channels`, which takes a migration that rebuilds the table.
 5. A notifier that needs the ID of the message it sent implements `notify.RefSender`; the sender keeps the
-   returned ref in `notifications_log.ref` (Telegram keeps the `message_id` there for its buttons).
+   returned ref in `notifications_log.ref` (Telegram keeps the `message_id` there for its buttons). One whose
+   message must not be folded into the rate limit's summary implements `notify.RateExempt` (Pushover's recovery
+   that cancels the emergency repeats).
 
 The notifiers are Telegram, webhook, ntfy, email, Slack (also Mattermost), Discord and Google Chat (one package,
 `notify/chat`) and Pushover. Telegram's API address comes from

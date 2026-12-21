@@ -274,6 +274,12 @@ func TestS16_PO_4_ResolveCancelsEmergency(t *testing.T) {
 		if got := r.urls[sent:]; len(got) != 1 || got[0] != endpoint {
 			t.Errorf("%s: requests %v", tc.name, got)
 		}
+		if n.RateExempt(config(tc.emergency), m) {
+			t.Errorf("%s: a recovery without a cancel skips the rate limit", tc.name)
+		}
+	}
+	if !n.RateExempt(config(true), resolved) || n.RateExempt(config(true), opened) {
+		t.Error("only a recovery that cancels repeats should skip the rate limit")
 	}
 	cancelStatus := http.StatusServiceUnavailable
 	r.reply = func(w http.ResponseWriter, req *http.Request) {
@@ -283,7 +289,9 @@ func TestS16_PO_4_ResolveCancelsEmergency(t *testing.T) {
 		_, _ = io.WriteString(w, `{"status":1,"request":"abc"}`)
 	}
 	sent = len(r.urls)
-	if err := n.Send(t.Context(), config(true), resolved); err == nil || len(r.urls) != sent+1 {
+	err := n.Send(t.Context(), config(true), resolved)
+	var permanent interface{ Permanent() bool }
+	if err == nil || errors.As(err, &permanent) && permanent.Permanent() || len(r.urls) != sent+1 {
 		t.Fatalf("a failed cancel: %v, requests %v", err, r.urls[sent:])
 	}
 	cancelStatus = http.StatusBadRequest

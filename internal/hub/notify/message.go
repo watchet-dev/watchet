@@ -25,6 +25,23 @@ type RefSender interface {
 	SendRef(ctx context.Context, cfg json.RawMessage, m Message) (string, error)
 }
 
+// RateExempt is a Notifier with messages that must not be collapsed into the rate limit's summary (S1-OUT-6), such
+// as a Pushover recovery that cancels its incident's emergency repeats (S16-PO-4). The sender sends such a row even
+// when the channel is over the limit.
+type RateExempt interface {
+	RateExempt(cfg json.RawMessage, m Message) bool
+}
+
+// rateExempt tells whether n asks for the row with this body to go out over the rate limit.
+func rateExempt(n Notifier, cfg json.RawMessage, body string) bool {
+	e, ok := n.(RateExempt)
+	if !ok {
+		return false
+	}
+	var m Message
+	return json.Unmarshal([]byte(body), &m) == nil && e.RateExempt(cfg, m)
+}
+
 func truncate(s string, limit int) string {
 	s = strings.ToValidUTF8(s, "�")
 	if len(s) <= limit {

@@ -198,7 +198,8 @@ the buttons from that message; the hub does not change old messages by itself. B
 - A failed send is retried after 10 seconds, 1 minute and 5 minutes, then marked failed. An answer a retry
   cannot change fails at once: Telegram refusing the chat, a mail server rejecting the message (a 5xx answer), or
   Pushover refusing it (a 4xx answer).
-- A channel gets at most 20 messages a minute; the rest are folded into one "More alerts" message.
+- A channel gets at most 20 messages a minute; the rest are folded into one "More alerts" message. A Pushover
+  recovery that stops an emergency's repeats is always sent on its own.
 - While the hub itself has no internet access, sending pauses and resumes once it is back.
 - Nothing is lost: after a crash the hub resends what was in flight, so a message can arrive twice.
 - A problem that resolves before its first message went out sends only the recovery: "Was down 12:03–12:41

@@ -267,7 +267,8 @@ func (s *Sender) process(ctx context.Context, channel *channelState, d delivery,
 	if d.channelID == nil {
 		return s.skip(ctx, d, "channel_unavailable")
 	}
-	if _, _, err := s.notifier(ctx, d.workspaceID, *d.channelID); errors.Is(err, errChannelUnavailable) || errors.Is(err, ErrChannelNotFound) {
+	n, cfg, err := s.notifier(ctx, d.workspaceID, *d.channelID)
+	if errors.Is(err, errChannelUnavailable) || errors.Is(err, ErrChannelNotFound) {
 		return s.skip(ctx, d, "channel_unavailable")
 	} else if err != nil {
 		return TestResult{}, err
@@ -282,7 +283,9 @@ func (s *Sender) process(ctx context.Context, channel *channelState, d delivery,
 		if test {
 			return s.skip(ctx, d, "rate_limited")
 		}
-		return TestResult{}, s.collapse(ctx, d, next)
+		if !rateExempt(n, cfg, body) {
+			return TestResult{}, s.collapse(ctx, d, next)
+		}
 	}
 	var m Message
 	if err := json.Unmarshal([]byte(body), &m); err != nil {

@@ -82,7 +82,8 @@ on its own. Not planned: Microsoft Teams, Matrix, Gotify.
 - **S16-PO-4** An emergency message carries its incident's ID in `tags`. The recovery of a critical incident on a
   channel with `emergency` on first cancels those repeats (`POST
   https://api.pushover.net/1/receipts/cancel_by_tag/<incident>.json` with the token), then is sent. A 4xx answer to
-  the cancel still sends the recovery; any other failure fails it, and its retry cancels again.
+  the cancel still sends the recovery; any other failure fails it, and its retry cancels again. Such a recovery is
+  never folded into the rate limit's summary (S1-OUT-6): it is sent even when the channel is over the limit.
 
 ## Telegram buttons (`internal/hub/notify/telegram`, `internal/hub/notify/hubbot`)
 

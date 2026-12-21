@@ -9,7 +9,7 @@
 | S16-PO-1 | The emergency priority of Pushover is a per-channel option, off by default, with its own repeat interval and duration, defaults one minute and one hour, within Pushover's limits (owner, 2026-12-21). |
 | S16-PO-2 | Only an opened or escalated critical alert goes out as an emergency; a reminder of it is high priority, so a reminder never starts a second emergency next to the first. |
 | S16-PO-3 | Pushover asks clients not to repeat a request it refused with a 4xx answer, the monthly limit included, so such an answer fails at once. |
-| S16-PO-4 | The recovery of a critical incident cancels its emergency repeats, so a phone stops ringing once the incident resolves in Watchet (owner, 2026-12-21). The repeats are found by a tag with the incident's ID, so the hub keeps no Pushover receipts. |
+| S16-PO-4 | The recovery of a critical incident cancels its emergency repeats, so a phone stops ringing once the incident resolves in Watchet (owner, 2026-12-21). The repeats are found by a tag with the incident's ID, so the hub keeps no Pushover receipts. Such a recovery skips the rate limit's summary so its cancel always runs; it is silent (priority -1) (review finding). |
 | S16-TG-1 | Buttons go on every message of an open incident (owner, 2026-12-21). Mute is offered for servers, sites, SSL targets and heartbeats only: hub incidents have no object to mute, and a backup's alerts follow the mute of its whole server, which is more than the incident's object. |
 | S16-TG-3 | The incident and the audit keep the presser's Telegram name, as `Ivan Petrov (@ivan)`; Telegram users are not linked to Watchet accounts (owner, 2026-12-21). |
 | S16-TG-4 | A mute never shortens a longer one (owner, 2026-12-21). |

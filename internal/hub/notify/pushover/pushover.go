@@ -201,6 +201,13 @@ func cancels(c Config, m notify.Message) bool {
 	return c.Emergency && m.Event == "resolved" && m.Severity == alerting.Critical && m.Incident != nil
 }
 
+// RateExempt keeps a recovery that cancels emergency repeats out of the rate limit's summary, so the cancel always
+// runs; the recovery itself is silent (priority -1) (S16-PO-4).
+func (*Notifier) RateExempt(raw json.RawMessage, m notify.Message) bool {
+	c, err := Parse(raw)
+	return err == nil && cancels(c, m)
+}
+
 // Send posts one message (S16-PO-2, S16-PO-3).
 func (n *Notifier) Send(ctx context.Context, raw json.RawMessage, m notify.Message) error {
 	c, err := Parse(raw)

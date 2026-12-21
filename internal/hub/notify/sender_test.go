@@ -390,6 +390,37 @@ func TestS1_OUT_6_RollingWindowAndSummary(t *testing.T) {
 	}
 }
 
+// exemptNotifier asks for every recovery to go out over the rate limit.
+type exemptNotifier struct{ fakeNotifier }
+
+func (exemptNotifier) RateExempt(_ json.RawMessage, m Message) bool { return m.Event == "resolved" }
+
+func TestS16_PO_4_ExemptRowIsNotCollapsed(t *testing.T) {
+	t.Parallel()
+	f := setup(t)
+	f.channel("a", true, `{}`)
+	var sent []string
+	s := New(f.db, f.keys, f.clock, nil, Network{})
+	if err := s.Register(exemptNotifier{func(_ context.Context, _ json.RawMessage, m Message) error {
+		sent = append(sent, m.Title)
+		return nil
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	s.Freeze()
+	for i := range 21 {
+		f.queue(fmt.Sprintf("row %02d", i), nil, "a", "opened", 0)
+	}
+	f.queue("x recovery", nil, "a", "resolved", 0)
+	s.pass(t.Context())
+	if r := f.status("row 20"); r.state != "skipped" || r.detail != "collapsed" {
+		t.Fatalf("row over the limit: %+v", r)
+	}
+	if r := f.status("x recovery"); r.state != "sent" || len(sent) != 21 || sent[20] != "x recovery" {
+		t.Fatalf("exempt row: %+v, sent %v", r, sent)
+	}
+}
+
 func TestS1_OUT_7_OnlineTransitionWakesSender(t *testing.T) {
 	t.Parallel()
 	f := setup(t)
