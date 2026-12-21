@@ -63,6 +63,22 @@
 - `watchet dumps repo list` shows where each repository is, and the `dumps` commands also take a repository id.
 - Migration 0020 rebuilds the backup repositories table to record where each one is stored, adds the shrink alert
   setting to backup jobs and adds the tables of workspace storage and the hub bucket.
+- Four more notification channels, in workspaces and in Admin → Hub alerts (see [Alerting](docs/alerting.md)):
+  - **Slack / Mattermost**, **Discord** and **Google Chat** through an incoming webhook: each alert is one message in
+    the service's own layout, colored by severity, with an "Open in Watchet" link. The webhook URL is stored
+    encrypted and shown only as its host. Discord and Google Chat take only their own webhook addresses, and alert
+    text never mentions anyone.
+  - **Pushover**: push notifications to phones and computers, the priority following the severity. Optional
+    emergency priority for critical alerts repeats every 30 seconds to 10 minutes, for up to 3 hours, until someone
+    confirms it in the Pushover app. A message Pushover refuses, or one over its monthly limit, fails at once with
+    Pushover's reason.
+- Telegram alerts about an open incident sent through the hub's own bot carry **Acknowledge** and **1 h**, **8 h**
+  and **24 h** mute buttons that anyone in the chat can press. The message gets a line with the result and who
+  pressed, the incident shows who acknowledged it, and the audit log names Telegram as the actor. A forwarded copy
+  does nothing, and a press after the incident resolved removes the buttons. See
+  [Buttons in Telegram](docs/alerting.md#buttons-in-telegram).
+- Migration 0021 adds the new channel types, the ID of each sent message, who acknowledged an incident from
+  Telegram and a table of handled button presses.
 - Fixed: Copy buttons inside dialogs (recovery codes, invite links, restore and agent update commands) copied
   nothing on a hub opened over plain HTTP.
 - Fixed: the install guide's `backup create` command lacked the `--out` file it needs, so it printed only the
