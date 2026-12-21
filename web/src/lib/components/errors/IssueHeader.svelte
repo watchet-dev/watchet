@@ -65,8 +65,8 @@
 			</a>
 		{/if}
 	</nav>
-	<div class="flex items-start gap-6">
-		<div class="min-w-0 flex-1 space-y-2">
+	<div class="flex flex-wrap items-start gap-6">
+		<div class="min-w-48 flex-1 space-y-2">
 			<div class="flex items-center gap-2">
 				<Badge dot={false} tone={levelTone(issue.level)}>{t(`errors.level.${issue.level}`)}</Badge>
 				<Badge dot={false} tone={statusTone}>{t(`errors.status.${issue.status}`)}</Badge>

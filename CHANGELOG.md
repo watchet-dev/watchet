@@ -9,8 +9,8 @@
   [Accounts and sign-in](docs/accounts.md).
 - With two-factor sign-in on, the most dangerous confirmations also ask for a code: changing the password, turning
   it off, new recovery codes, granting or removing hub admin, disabling or enabling a user, resetting another
-  user's two-factor sign-in, deleting or handing over a workspace (ownership invites included), backup read access
-  and allowing a large backup cleanup.
+  user's two-factor sign-in, deleting or handing over a workspace (ownership invites included), removing a
+  workspace member, backup read access and allowing a large backup cleanup.
 - A workspace owner can require two-factor sign-in under **Settings → Security**: anyone without it sees only a
   screen asking to turn it on, and the hub refuses their requests to that workspace. The owner, members holding
   `members.manage` and hub admins see who has it in the members list.
@@ -63,6 +63,13 @@
 - `watchet dumps repo list` shows where each repository is, and the `dumps` commands also take a repository id.
 - Migration 0020 rebuilds the backup repositories table to record where each one is stored, adds the shrink alert
   setting to backup jobs and adds the tables of workspace storage and the hub bucket.
+- Fixed: Copy buttons inside dialogs (recovery codes, invite links, restore and agent update commands) copied
+  nothing on a hub opened over plain HTTP.
+- Fixed: the install guide's `backup create` command lacked the `--out` file it needs, so it printed only the
+  usage.
+- Fixed: with 90 days chosen, the daily uptime bars in the sites list ran over the uptime and response columns.
+- Fixed: on a narrow screen the buttons in the header of a site, heartbeat, server, incident or issue page ran off
+  the screen; they now wrap under the title.
 
 ## v0.2.1
 

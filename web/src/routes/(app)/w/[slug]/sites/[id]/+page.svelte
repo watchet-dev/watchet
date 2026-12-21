@@ -109,8 +109,8 @@
 	</div>
 {:else}
 	<!-- Page header with a status badge and a meta line, which common/PageHeader does not take. -->
-	<header class="mb-6 flex items-start gap-4">
-		<div class="min-w-0 flex-1">
+	<header class="mb-6 flex flex-wrap items-start gap-4">
+		<div class="min-w-48 flex-1">
 			<div class="flex items-center gap-3">
 				<BackLink href={ws(slug, '/sites')} />
 				<h1 class="-ml-1 truncate text-2xl leading-8 font-semibold tracking-[-0.02em]">
@@ -155,7 +155,7 @@
 			</div>
 		</div>
 		{#if canWrite}
-			<div class="flex shrink-0 items-center gap-2">
+			<div class="ml-auto flex flex-wrap items-center justify-end gap-2">
 				<SiteActions
 					{site}
 					{busy}

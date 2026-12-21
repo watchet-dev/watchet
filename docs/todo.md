@@ -63,7 +63,9 @@ Work the existing features still need: bugs, gaps, tests, performance and cleanu
   - admin section tabs overflow every `/admin` page by about 260 px; the last tab is cut off;
   - `/ssl`: the host column collapses to zero width;
   - overview: the problems column collapses to zero width;
-  - site page: the incidents table overflows the page;
+  - site page: the incidents table overflows the page, and at 375 px the page is 387 px wide (the response time
+    table and the four stat tiles in one row);
+  - issue page: its three-column grid stays on a phone, so the events chart's range picker runs to 505 px;
   - servers list: the page is about 980 px wide, stat cards are cramped, table headers overlap;
   - server page: the tab strip and the range picker do not wrap.
 

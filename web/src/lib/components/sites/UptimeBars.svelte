@@ -24,8 +24,11 @@
 <svelte:window onscrollcapture={() => (hover = null)} />
 
 <div class="relative">
+	<!-- Segments shrink to fit: 90 of them with 2 px each and 2 px gaps need about 360 px, wider than the
+	     sites list's column, and a minimum width pushed the bars over the next columns. Past 30 segments
+	     the gap is 1 px, so each segment keeps about 1 px even in that column. -->
 	<div
-		class="flex items-stretch gap-0.5 {compact ? 'h-5' : 'h-7'}"
+		class="flex items-stretch {days.length > 30 ? 'gap-px' : 'gap-0.5'} {compact ? 'h-5' : 'h-7'}"
 		role="list"
 		onmouseleave={() => (hover = null)}
 	>
@@ -34,7 +37,7 @@
 			<span
 				role="listitem"
 				aria-label="{utcDay(d.day)}: {pct(d.pct)}%"
-				class="min-w-0.5 flex-1 rounded-xs hover:brightness-125"
+				class="min-w-0 flex-1 rounded-xs hover:brightness-125"
 				class:opacity-60={d.partial}
 				style:background={tone ? toneColor[tone] : 'var(--color-track)'}
 				onmouseenter={(e) => handleEnter(e, i)}
