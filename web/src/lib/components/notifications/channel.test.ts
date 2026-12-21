@@ -236,8 +236,13 @@ describe('Stage 15 channel drafts (S15-CH-1, S15-UI-2)', () => {
 	});
 
 	it.each([
-		[hook, 'https://hooks.example.com/in'],
-		[push, 'ntfy.sh/ops-alerts'],
+		[hook, 'hooks.example.com/…'],
+		[
+			{ ...hook, config: { ...hook.config, url: 'http://192.0.2.10:8080/in?token=abc' } },
+			'192.0.2.10:8080/…'
+		],
+		[{ ...hook, config: { ...hook.config, url: 'not an address' } }, ''],
+		[push, 'ntfy.sh/…'],
 		[mail, 'ops@example.com, dev@example.com'],
 		[own, '-1001'],
 		[hub, 'Ann']

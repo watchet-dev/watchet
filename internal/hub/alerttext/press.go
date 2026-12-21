@@ -10,15 +10,21 @@ func (l Locale) AckButton() string { return l.t(text{"✅ Acknowledge", "✅ П�
 // MuteButton is the label of the button that mutes an incident's object for some hours.
 func (l Locale) MuteButton(hours int) string { return "🔕 " + l.unit(hours, "h") }
 
+// The marks that start the lines AckedBy and MutedBy add to an alert, in every language.
+const (
+	AckedMark = "✅ "
+	MutedMark = "🔕 "
+)
+
 // AckedBy is the line an alert gets once someone acknowledged it with its button.
 func (l Locale) AckedBy(who string) string {
-	return l.t(text{"✅ Acknowledged by {who}", "✅ Принят: {who}"}, "who", who)
+	return AckedMark + l.t(text{"Acknowledged by {who}", "Принят: {who}"}, "who", who)
 }
 
 // MutedBy is the line an alert gets once someone muted its object with a button; until is shown in the channel's
-// time zone, with its day when it is not the day of now.
+// time zone, with its day when it is not the day of now. A later mute replaces it.
 func (l Locale) MutedBy(until, now time.Time, who string) string {
-	return l.t(text{"🔕 Muted until {time} by {who}", "🔕 Без уведомлений до {time}: {who}"},
+	return MutedMark + l.t(text{"Muted until {time} by {who}", "Без уведомлений до {time}: {who}"},
 		"time", l.stamp(until, now), "who", who)
 }
 

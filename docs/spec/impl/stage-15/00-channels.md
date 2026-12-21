@@ -121,7 +121,8 @@ allowed.
   alerts. `[manual]`
 - **S15-UI-2** The webhook form takes the URL, the method and headers, shows the secret once after create and
   after **New secret**, with a copy button; the ntfy form takes the server, the topic and the token, which it can
-  also remove; the email form the recipients. The channel list shows each channel's target. `[manual]`
+  also remove; the email form the recipients. The channel list shows each channel's target, a webhook and an ntfy
+  channel only by host. `[manual]`
 - **S15-UI-3** Admin → Settings has an Email section: server, port, security, user, password, sender, the daily
   limit with the emails of the last 24 hours, Save, Remove and **Send test email**. `[manual]`
 - **S15-UI-4** The workspace limits dialog and the overview show "Emails a day"; the delivery history and a channel

@@ -279,9 +279,21 @@ func TestS16_TG_4_S16_TG_5_S16_TG_6_MuteAndResolved(t *testing.T) {
 		`"source_type":"test","source_id":"api","muted_until_ms":`+strconv.FormatInt(until.UnixMilli(), 10)) {
 		t.Fatalf("audit = %v", audit)
 	}
+	// A longer mute replaces the line of the earlier one and keeps the rest of the message; the entities of the
+	// replaced lines are left to Telegram (S16-TG-4).
+	press.ID, press.Data = "m24", "m24:"+id
+	press.Text = "🟠 API is down\n🔕 Muted until " + until.Format("15:04") + " by Ann (@ann)\n✅ Acknowledged by Bob"
+	press.Entities = json.RawMessage(`[{"type":"bold","offset":0,"length":14},{"type":"mention","offset":40,"length":4}]`)
+	tg.Press(press)
+	answered(t, h, "m24")
+	eventually(t, "the second edit", func() bool { return len(calls(t, h, "editMessageText")) == 2 })
+	if edit := calls(t, h, "editMessageText")[1]; !strings.HasPrefix(edit.Text, "🟠 API is down\n✅ Acknowledged by Bob\n🔕 Muted until ") ||
+		strings.Count(edit.Text, "🔕") != 1 || string(edit.Entities) != `[{"type":"bold","offset":0,"length":14}]` {
+		t.Fatalf("second mute edit = %+v", edit)
+	}
 	want(t, s.Dev.Do(http.MethodPost, base+"/t-alert/resolve", map[string]any{"source_id": "api", "name": "API", "kind": "test_down", "severity": "warning"}), http.StatusOK, "")
 	eventually(t, "the recovery", func() bool { return len(alerts(t, h, -100)) == 2 })
-	if len(calls(t, h, "editMessageText")) != 1 || len(calls(t, h, "editMessageReplyMarkup")) != 0 {
+	if len(calls(t, h, "editMessageText")) != 2 || len(calls(t, h, "editMessageReplyMarkup")) != 0 {
 		t.Fatal("the resolve edited the alert message")
 	}
 	press.ID, press.Data = "late", "a:"+id

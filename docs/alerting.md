@@ -183,8 +183,8 @@ press:
   `✅ Acknowledged by Ivan Petrov (@ivan)`, the incident shows the same name, and the audit log has an entry with
   Telegram as the actor.
 - A mute button mutes the object as its **Mute** menu does; a longer mute already set stays. The message gets
-  the line `🔕 Muted until 18:00 by Ivan Petrov (@ivan)` in the channel's time zone. A certificate host that follows
-  its sites mutes those sites instead.
+  the line `🔕 Muted until 18:00 by Ivan Petrov (@ivan)` in the channel's time zone, which a later mute replaces. A
+  certificate host that follows its sites mutes those sites instead.
 
 Buttons work only on the message the hub sent to that chat: in a forwarded copy or another chat they answer "This
 button does not work here". After the incident resolves, a press answers "Incident already resolved" and removes
