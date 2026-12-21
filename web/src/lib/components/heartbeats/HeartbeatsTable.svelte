@@ -6,10 +6,11 @@
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import type { SelectCtx } from '#lib/components/groups/selection.js';
 	import HeartbeatRow from './HeartbeatRow.svelte';
 
-	type Props = { slug: string; items: Heartbeat[] };
-	let { slug, items }: Props = $props();
+	type Props = { slug: string; items: Heartbeat[]; select?: SelectCtx };
+	let { slug, items, select }: Props = $props();
 </script>
 
 <Card.Root class="gap-0 py-0">
@@ -18,6 +19,7 @@
 			<Table.Root class="min-w-[56rem] table-fixed">
 				<Table.Header>
 					<Table.Row>
+						{#if select}<Table.Head class="w-10"></Table.Head>{/if}
 						<Table.Head class="w-12">
 							<span class="sr-only">{t('heartbeats.col.status')}</span>
 						</Table.Head>
@@ -30,7 +32,7 @@
 				</Table.Header>
 				<Table.Body>
 					{#each pageItems as h (h.id)}
-						<HeartbeatRow heartbeat={h} href={ws(slug, `/heartbeats/${h.id}`)} />
+						<HeartbeatRow heartbeat={h} href={ws(slug, `/heartbeats/${h.id}`)} {select} />
 					{/each}
 				</Table.Body>
 			</Table.Root>

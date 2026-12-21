@@ -9,6 +9,7 @@ const target = (state: DomainState, days: number | null = null, error = ''): SSL
 	enabled: true,
 	auto_created: true,
 	muted_until_ms: null,
+	group_id: null,
 	sites: [],
 	issuer: null,
 	subject: null,

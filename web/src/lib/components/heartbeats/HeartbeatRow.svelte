@@ -4,19 +4,25 @@
 	import BellOff from '@lucide/svelte/icons/bell-off';
 	import type { Heartbeat } from '#lib/api/types/heartbeats.js';
 	import { isMuted } from '#lib/components/common/mute.js';
+	import RowCheck from '#lib/components/groups/RowCheck.svelte';
+	import type { SelectCtx } from '#lib/components/groups/selection.js';
 	import StatusDot from '#lib/components/common/StatusDot.svelte';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { formatStamp, timeAgo } from '#lib/utils/time.js';
 	import { heartbeatTone, scheduleText, uptimePct } from './format.js';
 
-	type Props = { heartbeat: Heartbeat; href: string };
-	let { heartbeat: h, href }: Props = $props();
+	type Props = { heartbeat: Heartbeat; href: string; select?: SelectCtx };
+	let { heartbeat: h, href, select }: Props = $props();
+	const edge = $derived(h.status === 'down' ? 'shadow-[inset_3px_0_var(--color-danger)]' : '');
 	const muted = $derived(isMuted(h.muted_until_ms));
 </script>
 
 <Table.Row class="group relative tabular-nums">
-	<Table.Cell class="w-7 {h.status === 'down' ? 'shadow-[inset_3px_0_var(--color-danger)]' : ''}">
+	{#if select}
+		<Table.Cell class="w-10 {edge}"><RowCheck ctx={select} id={h.id} name={h.name} /></Table.Cell>
+	{/if}
+	<Table.Cell class="w-7 {select ? '' : edge}">
 		<StatusDot tone={heartbeatTone[h.status]} pulse label={t(`heartbeats.status.${h.status}`)} />
 	</Table.Cell>
 	<Table.Cell class="max-w-0">

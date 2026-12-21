@@ -22,6 +22,7 @@ export type Server = {
 	name: string;
 	tags: string[];
 	muted_until_ms: number | null;
+	group_id: string | null;
 	connected: boolean;
 	connected_ms: number | null;
 	last_seen_ms: number | null;
@@ -59,6 +60,7 @@ export type ServerPatch = Partial<
 		| 'name'
 		| 'tags'
 		| 'muted_until_ms'
+		| 'group_id'
 		| 'docker_enabled'
 		| 'docker_alert_removed'
 		| 'sample_interval_s'

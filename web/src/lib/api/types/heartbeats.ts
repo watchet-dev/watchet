@@ -20,6 +20,7 @@ export type Heartbeat = {
 	status_since_ms: number;
 	paused: boolean;
 	muted_until_ms: number | null;
+	group_id: string | null;
 	/** Only for members who hold heartbeats.manage (S10-HB-4). */
 	ping_url: string | null;
 	last_ping_ms: number | null;
@@ -41,6 +42,7 @@ export type HeartbeatDraft = {
 	name: string;
 	schedule_kind: ScheduleKind;
 	grace_s: number;
+	group_id: string | null;
 	period_s?: number;
 	cron?: string;
 	time_zone?: string;

@@ -55,3 +55,7 @@
   (`internal/hub/access/actions.go`, and the backup actions in `internal/hub/backups/api/routes.go`) and
   `CODE_ACTIONS` in `web/src/lib/components/common/twofactor.ts`, which decides whether a dialog shows the code
   field. Change both together (S18-CNF-1).
+- A query over another package's tables stays in the owning package and is handed over as a function: the group
+  counts are functions in sites, servers and heartbeats (`SiteGroupCounts`, `GroupCounts`), registered with
+  `groups.Service.RegisterCount` in the app registry. The architecture test S2-DB-4 refused sites SQL placed in
+  `internal/hub/groups` (2026-12-21).

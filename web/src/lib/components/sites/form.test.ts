@@ -84,3 +84,10 @@ describe('siteTarget', () => {
 		expect(siteTarget(site)).toBe(want);
 	});
 });
+
+describe('group', () => {
+	it('S17-UI-2 sends the chosen group, and null for no group', () => {
+		expect(toDraft(form({ url: 'https://example.com', group_id: 'g1' })).group_id).toBe('g1');
+		expect(toDraft(form({ url: 'https://example.com' })).group_id).toBeNull();
+	});
+});

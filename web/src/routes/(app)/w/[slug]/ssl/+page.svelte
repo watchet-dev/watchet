@@ -20,6 +20,7 @@
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import ConfirmDialog from '#lib/components/common/ConfirmDialog.svelte';
+	import GroupedList from '#lib/components/groups/GroupedList.svelte';
 	import SitesTabs from '#lib/components/sites/SitesTabs.svelte';
 	import { listSsl } from '#lib/components/sites/api.js';
 	import { errorMessage } from '#lib/utils/errors.js';
@@ -147,7 +148,20 @@
 		{/if}
 		<SslToolbar bind:q bind:filter={() => filter, setFilter} {counts} />
 		{#if shown.length}
-			<SslTable {slug} items={shown} {canWrite} {busy} onaction={handleAction} />
+			<GroupedList
+				cfg={{
+					kind: 'ssl',
+					slug,
+					label: (x: SSLTarget) => x.host,
+					selectable: (x: SSLTarget) => !x.auto_created
+				}}
+				items={shown}
+				onrefresh={res.refresh}
+			>
+				{#snippet children(rows, select)}
+					<SslTable {slug} items={rows} {canWrite} {busy} {select} onaction={handleAction} />
+				{/snippet}
+			</GroupedList>
 		{:else}
 			<p class="py-10 text-center text-sm text-text-tertiary">{t('ssl.filter.none')}</p>
 		{/if}

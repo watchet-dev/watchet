@@ -15,6 +15,7 @@
 	import PageHeader from '#lib/components/common/PageHeader.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
+	import GroupedList from '#lib/components/groups/GroupedList.svelte';
 	import HeartbeatSheet from '#lib/components/heartbeats/HeartbeatSheet.svelte';
 	import HeartbeatsTable from '#lib/components/heartbeats/HeartbeatsTable.svelte';
 	import { listHeartbeats } from '#lib/components/heartbeats/api.js';
@@ -63,7 +64,15 @@
 {:else}
 	<div class="flex flex-col gap-4">
 		{#if res.error}<ErrorState error={res.error} onretry={res.refresh} />{/if}
-		<HeartbeatsTable {slug} {items} />
+		<GroupedList
+			cfg={{ kind: 'heartbeats', slug, label: (h: Heartbeat) => h.name }}
+			{items}
+			onrefresh={res.refresh}
+		>
+			{#snippet children(rows, select)}
+				<HeartbeatsTable {slug} items={rows} {select} />
+			{/snippet}
+		</GroupedList>
 	</div>
 {/if}
 

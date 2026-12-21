@@ -12,6 +12,7 @@
 	import { Separator } from '#lib/components/ui/separator/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import GroupSelect from '#lib/components/groups/GroupSelect.svelte';
 	import SiteFormMain from './SiteFormMain.svelte';
 	import SiteFormMore from './SiteFormMore.svelte';
 	import TestResult from './TestResult.svelte';
@@ -120,6 +121,7 @@
 					<Skeleton rows={4} height={56} />
 				{:else}
 					<SiteFormMain bind:form {errors} editing={!!siteId} />
+					<GroupSelect {slug} bind:value={form.group_id} error={errors.group_id} />
 					<Separator class="my-2" />
 					<SiteFormMore bind:form {errors} />
 				{/if}

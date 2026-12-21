@@ -12,6 +12,8 @@
 	import { ago } from '#lib/components/sites/format.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { formatDate, formatStamp } from '#lib/utils/time.js';
+	import RowCheck from '#lib/components/groups/RowCheck.svelte';
+	import type { SelectCtx } from '#lib/components/groups/selection.js';
 	import DaysLeft from './DaysLeft.svelte';
 	import DomainLeft from './DomainLeft.svelte';
 	import SslRowMenu from './SslRowMenu.svelte';
@@ -23,8 +25,9 @@
 		canWrite: boolean;
 		busy: boolean;
 		onaction: (a: SslAction) => void;
+		select?: SelectCtx;
 	};
-	let { slug, x, canWrite, busy, onaction }: Props = $props();
+	let { slug, x, canWrite, busy, onaction, select }: Props = $props();
 
 	// The whole row opens the certificate's details; site links and row actions keep their own.
 	function handleRowClick(e: MouseEvent) {
@@ -37,6 +40,12 @@
 	class={['group h-[3.375rem] cursor-pointer tabular-nums', !x.enabled && 'opacity-60']}
 	onclick={handleRowClick}
 >
+	{#if select}
+		<!-- An automatic target follows its sites, so it is never selected (S17-UI-3). -->
+		<Table.Cell class="w-10">
+			<RowCheck ctx={select} id={x.id} name={x.host} disabled={x.auto_created} />
+		</Table.Cell>
+	{/if}
 	<Table.Cell class="w-7">
 		<StatusDot
 			tone={x.enabled ? stateTone[x.state] : 'neutral'}

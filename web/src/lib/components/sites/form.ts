@@ -35,6 +35,8 @@ export type SiteForm = {
 	tags: string;
 	/** `datetime-local` value, empty = not muted. */
 	muted_until: string;
+	/** Group id, '' = no group. */
+	group_id: string;
 };
 
 let rowId = 0;
@@ -62,7 +64,8 @@ export function emptyForm(): SiteForm {
 		fail_threshold: 2,
 		latency_threshold_ms: 0,
 		tags: '',
-		muted_until: ''
+		muted_until: '',
+		group_id: ''
 	};
 }
 
@@ -88,7 +91,8 @@ export function formFromSite(s: Site, now = Date.now()): SiteForm {
 		fail_threshold: s.fail_threshold,
 		latency_threshold_ms: s.latency_threshold_ms,
 		tags: s.tags.join(', '),
-		muted_until: s.muted_until_ms && s.muted_until_ms > now ? toLocalInput(s.muted_until_ms) : ''
+		muted_until: s.muted_until_ms && s.muted_until_ms > now ? toLocalInput(s.muted_until_ms) : '',
+		group_id: s.group_id ?? ''
 	};
 }
 
@@ -109,7 +113,8 @@ export function toDraft(f: SiteForm): SiteDraft {
 			.filter(Boolean),
 		fail_threshold: f.fail_threshold,
 		latency_threshold_ms: f.latency_threshold_ms,
-		muted_until_ms: f.muted_until ? new Date(f.muted_until).getTime() : null
+		muted_until_ms: f.muted_until ? new Date(f.muted_until).getTime() : null,
+		group_id: f.group_id || null
 	};
 	if (f.type === 'tcp') return { ...shared, type: 'tcp', host: f.host.trim(), port: f.port ?? 0 };
 	if (f.type === 'ping') return { ...shared, type: 'ping', host: f.host.trim() };

@@ -13,6 +13,10 @@ export type SSLTarget = {
 	enabled: boolean;
 	auto_created: boolean;
 	muted_until_ms: number | null;
+	/**
+	 * The group of the target; of an automatic one, the group all its sites share, else null (read only).
+	 */
+	group_id: string | null;
 	sites: { id: string; name: string }[];
 	issuer: string | null;
 	subject: string | null;
@@ -55,4 +59,5 @@ export type SSLDraft = {
 	enabled: boolean;
 	muted_until_ms: number | null;
 	check_domain: boolean;
+	group_id: string | null;
 };
