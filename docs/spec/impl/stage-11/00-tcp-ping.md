@@ -94,7 +94,7 @@ create, PATCH and the draft test add `type`, `host` and `port`.
   the check does not move on to an IPv4 address of the host.
 - **S11-ERR-1** TCP and ping results carry only up or down, the latency and one error class: `timeout`,
   `connect: refused`, `connect: reset`, `connect: unreachable`, `connect: failed`, `dns: no such host`,
-  `dns: lookup failed`, `egress: address not allowed`, `ping: no reply`, `ping: failed`,
+  `dns: lookup failed`, `egress: address not allowed`, `egress: hub addresses unknown` (S2-RUN-7), `ping: no reply`, `ping: failed`,
   `ping: not available on this hub` or `ping: IPv6 not available on this hub`. No byte from the target and no OS
   error text reaches the API or an alert. Alerts show each class in the channel's language, as S9-MSG-3 does for
   HTTP errors.

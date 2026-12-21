@@ -118,6 +118,8 @@ export default {
 	'notifications.err.receiver_error': 'Получатель ответил ошибкой сервера.',
 	'notifications.err.address_not_allowed':
 		'Адрес не разрешён: хаб не отправляет запросы в эту сеть.',
+	'notifications.err.hub_addresses_unknown':
+		'Хаб не смог определить свои адреса и ничего не отправил. Проверьте, что имена из его публичного и машинного URL разрешаются в DNS.',
 	'notifications.err.settings_unreadable': 'Настройки канала не читаются. Введите их заново.',
 	'notifications.err.receiver_tls':
 		'TLS-соединение с получателем не удалось: проверьте его сертификат.',

@@ -237,6 +237,8 @@ func TestS2_PRB_6_NormalizedErrors(t *testing.T) {
 	}{
 		{context.DeadlineExceeded, "timeout"},
 		{egress.ErrNotAllowed, "egress: address not allowed"},
+		{egress.ErrAddressesUnknown, "egress: hub addresses unknown"},
+		{egress.ErrHeadersTooLarge, "http: response headers too large"},
 		{&net.DNSError{IsNotFound: true, Name: "secret-url.test"}, "dns: no such host"},
 		{&net.DNSError{Err: "sensitive text"}, "dns: lookup failed"},
 		{x509.UnknownAuthorityError{}, "tls: unknown authority"},

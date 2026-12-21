@@ -56,8 +56,8 @@ and the target as `host:port` or `host`.
 
 A failed TCP or ping check shows only a short reason: `timeout`, `connect: refused`, `connect: reset`,
 `connect: unreachable`, `connect: failed`, `dns: no such host`, `dns: lookup failed`,
-`egress: address not allowed`, `ping: no reply`, `ping: failed` or one of the two reasons in
-[Ping on the hub](#ping-on-the-hub). Nothing the target sends, such as a server
+`egress: address not allowed`, `egress: hub addresses unknown`, `ping: no reply`, `ping: failed` or one of the two
+reasons in [Ping on the hub](#ping-on-the-hub). Nothing the target sends, such as a server
 banner, reaches the hub's pages or alerts. A host name is resolved when the check is saved and again at every
 check, and every address it resolves to must be allowed; a name that does not resolve yet can still be saved.
 
@@ -80,7 +80,8 @@ compose service.
 ## How a check runs
 
 The check looks at the connection first, then the status code, then the keyword. A failure is shown with a short
-reason such as `timeout`, `status 503` or `keyword missing`.
+reason such as `timeout`, `status 503` or `keyword missing`. An answer with more than 64 KB of headers fails with
+`http: response headers too large`.
 
 With redirects on, a check follows up to five within the same timeout. A 303 turns the request into a GET, and so
 does a 301 or 302 after a POST; 307 and 308 keep the method and body. A redirect to another origin drops the
@@ -96,7 +97,10 @@ successes in a row make the site **Degraded** and a "Site degraded" incident ope
 [Rules](alerting.md#rules)).
 
 While the hub itself has no internet access, failed checks are recorded as "hub offline" and change nothing.
-Ping checks on a hub without ping sockets are recorded the same way.
+Ping checks on a hub without ping sockets are recorded the same way. So are the checks with the reason
+`egress: hub addresses unknown`: in a workspace without private targets the hub also refuses its own addresses, and
+until the names in its public and machine URLs resolve it does not know them. It tries again every few seconds. Once
+they have resolved, a later DNS failure does not stop the checks.
 
 On the sites list, **Check now** runs a check at once, and the **More actions** menu pauses, resumes, edits or
 deletes a site. A paused site is not checked and its open incidents resolve. Deleting a site deletes its checks

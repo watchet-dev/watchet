@@ -290,7 +290,9 @@ func (s *Service) Invalidate(workspaceID string)                        // after
   Stage 11 adds the reserved and documentation ranges and the hub's subnet broadcasts (S11-EGR-1, S11-EGR-2).
 - **S1-EGR-4** A refused connection fails with the exported sentinel `egress.ErrNotAllowed`, text `egress: address
   not allowed`, reachable with `errors.Is` through the `*url.Error` that `net/http` wraps it in; the dialer's own
-  error names no address or host, and callers that surface an error never pass the `*url.Error` text on.
+  error names no address or host, and callers that surface an error never pass the `*url.Error` text on. An
+  address refused only because the hub's own addresses are unknown fails with `egress.ErrAddressesUnknown`
+  instead (S1-EGR-8).
 - **S1-EGR-5** Clients have `Proxy: nil` (environment proxies ignored), dial timeout 5 s, TLS handshake 5 s, at most
   10 redirects; each policy has its own `Transport`. `Invalidate` drops the workspace's cached client and calls
   `CloseIdleConnections` on its old transport, so no pooled connection outlives a policy change.
@@ -298,6 +300,16 @@ func (s *Service) Invalidate(workspaceID string)                        // after
   notifier, the Stage 0 heartbeat when it is next touched, and nothing user-addressable.
 - **S1-EGR-7** Tests inject the resolver and the interface lister through an unexported constructor option; the
   production constructor takes neither.
+- **S1-EGR-8** A failed refresh (an interface list that cannot be read, a hub name that does not resolve) keeps
+  what it could not read from the last good set while the public and machine URLs are the same; what it could read
+  is updated. When the URLs changed, or there never was a good set, the set is unknown and every address that
+  `AllowPrivate` false would otherwise allow is refused with `egress.ErrAddressesUnknown`, text `egress: hub
+  addresses unknown`. An address refused by any other rule still fails with `ErrNotAllowed`. After a failure the
+  job runs again in 2, 4, 8 and then every 16 seconds until a refresh works. A check refused this way is not
+  counted (S2-RUN-7); a channel send is retried like any transport failure.
+- **S1-EGR-9** Every client reads at most 64 KiB of response headers, over HTTP/1 and HTTP/2 alike: Go parses them
+  before the caller sees the answer, and at its default of 10 MB two hostile answers exceed the hub's memory
+  limit. Over the limit a workspace client fails with `egress.ErrHeadersTooLarge`.
 
 ## Network status (`internal/hub/netcheck`)
 

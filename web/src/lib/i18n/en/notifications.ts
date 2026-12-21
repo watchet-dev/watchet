@@ -119,6 +119,8 @@ export default {
 	'notifications.err.receiver_error': 'The receiver answered with a server error.',
 	'notifications.err.address_not_allowed':
 		'The address is not allowed: the hub does not send to this network.',
+	'notifications.err.hub_addresses_unknown':
+		'The hub could not find out its own addresses, so it sent nothing. Check that the names in its public and machine URLs resolve.',
 	'notifications.err.settings_unreadable': 'The channel settings cannot be read. Enter them again.',
 	'notifications.err.receiver_tls': 'TLS with the receiver failed: check its certificate.',
 	'notifications.err.receiver_unreachable': 'Could not reach the receiver.',

@@ -12,7 +12,10 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/egress"
 )
 
-const requestFailed = "http: request failed"
+const (
+	requestFailed   = "http: request failed"
+	headersTooLarge = "http: response headers too large"
+)
 
 func normalize(err error) string {
 	var (
@@ -35,6 +38,8 @@ func normalize(err error) string {
 		return "tls: hostname mismatch"
 	case errors.As(err, &validation), errors.As(err, &cert), errors.As(err, &record), errors.As(err, &alert), tlsFailure(err):
 		return "tls: handshake failed"
+	case errors.Is(err, egress.ErrHeadersTooLarge):
+		return headersTooLarge
 	}
 	if text, ok := connectFailure(err); ok {
 		return text
@@ -67,6 +72,8 @@ func lookupFailure(err error) (string, bool) {
 		return "timeout", true
 	case errors.Is(err, egress.ErrNotAllowed):
 		return egress.ErrNotAllowed.Error(), true
+	case errors.Is(err, egress.ErrAddressesUnknown):
+		return AddressesUnknown, true
 	case errors.As(err, &dns) && dns.IsNotFound:
 		return "dns: no such host", true
 	case errors.As(err, &dns):

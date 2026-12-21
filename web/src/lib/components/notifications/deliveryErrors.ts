@@ -39,6 +39,10 @@ const RECEIVER: [RegExp, string][] = [
 		'address_not_allowed'
 	],
 	[
+		/^(webhook|ntfy|slack|discord|googlechat|pushover): egress: hub addresses unknown$/,
+		'hub_addresses_unknown'
+	],
+	[
 		/^(webhook|ntfy|email|slack|discord|googlechat|pushover): the channel settings cannot be read/,
 		'settings_unreadable'
 	],

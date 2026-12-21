@@ -19,9 +19,15 @@ const (
 	PingIPv6Unavailable = "ping: IPv6 not available on this hub"
 )
 
-// Unavailable reports whether a result's error says the hub, not the target, could not be pinged; such a
-// result is stored uncounted.
-func Unavailable(text string) bool { return text == PingUnavailable || text == PingIPv6Unavailable }
+// AddressesUnknown is the error of a check the hub refused only because it does not know its own addresses
+// (S1-EGR-8).
+const AddressesUnknown = "egress: hub addresses unknown"
+
+// Unavailable reports whether a result's error says the hub could not make the check, whatever the target's
+// state; such a result is stored uncounted.
+func Unavailable(text string) bool {
+	return text == PingUnavailable || text == PingIPv6Unavailable || text == AddressesUnknown
+}
 
 const (
 	connectFailed = "connect: failed"
@@ -69,7 +75,7 @@ func (p *TCP) Check(ctx context.Context, r Target) Result {
 	defer cancel()
 	addrs, err := p.net.ResolveWorkspace(ctx, r.WorkspaceID, r.Host)
 	for i := range addrs {
-		if err != nil && (ctx.Err() != nil || errors.Is(err, egress.ErrNotAllowed)) {
+		if err != nil && (ctx.Err() != nil || errors.Is(err, egress.ErrNotAllowed) || errors.Is(err, egress.ErrAddressesUnknown)) {
 			break
 		}
 		attempt, stop := connectShare(ctx, len(addrs)-i)

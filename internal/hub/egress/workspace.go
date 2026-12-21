@@ -244,8 +244,20 @@ func (t *workspaceTransport) RoundTrip(req *http.Request) (*http.Response, error
 	if t.retired.Load() {
 		t.CloseIdleConnections()
 	}
-	if errors.Is(err, ErrNotAllowed) {
+	switch {
+	case errors.Is(err, ErrNotAllowed):
 		return nil, ErrNotAllowed
+	case errors.Is(err, ErrAddressesUnknown):
+		return nil, ErrAddressesUnknown
+	case headersTooLarge(err):
+		return nil, ErrHeadersTooLarge
 	}
 	return resp, err
+}
+
+// headersTooLarge recognizes the errors of net/http for an answer over MaxResponseHeaderBytes, HTTP/1 and HTTP/2; the
+// package exports neither.
+func headersTooLarge(err error) bool {
+	return err != nil && (strings.Contains(err.Error(), "server response headers exceeded") ||
+		strings.Contains(err.Error(), "response header list larger than advertised limit"))
 }

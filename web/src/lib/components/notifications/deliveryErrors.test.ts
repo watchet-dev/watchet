@@ -35,6 +35,7 @@ describe('deliveryErrorKey (S9-UI-4)', () => {
 		['webhook: HTTP 401', 'receiver_denied'],
 		['ntfy: HTTP 502', 'receiver_error'],
 		['webhook: dial tcp 127.0.0.1:8080: egress: address not allowed', 'address_not_allowed'],
+		['webhook: egress: hub addresses unknown', 'hub_addresses_unknown'],
 		['ntfy: the channel settings cannot be read', 'settings_unreadable'],
 		['email: the channel settings cannot be read', 'settings_unreadable'],
 		[

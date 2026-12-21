@@ -43,7 +43,7 @@ func (f *fakeNet) DialPing(_ context.Context, _ string, addr netip.Addr) (*net.U
 var rawClasses = []string{
 	"timeout", "connect: refused", "connect: reset", "connect: unreachable", "connect: failed", "dns: no such host",
 	"dns: lookup failed", "egress: address not allowed", "ping: no reply", "ping: failed", PingUnavailable,
-	PingIPv6Unavailable,
+	PingIPv6Unavailable, AddressesUnknown,
 }
 
 func dialLoopback(ctx context.Context, addr netip.AddrPort) (net.Conn, error) {
@@ -170,6 +170,7 @@ func TestS11_ERR_1_ErrorClasses(t *testing.T) {
 		{"dns missing", dnsMissing, nil, "dns: no such host", "dns: no such host"},
 		{"dns failed", dnsBroken, nil, "dns: lookup failed", "dns: lookup failed"},
 		{"refused by the dialer", nil, egress.ErrNotAllowed, "egress: address not allowed", "egress: address not allowed"},
+		{"hub addresses unknown", egress.ErrAddressesUnknown, nil, AddressesUnknown, AddressesUnknown},
 		{"refused", nil, &net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}, "connect: refused", "connect: refused"},
 		{"reset", nil, &net.OpError{Op: "read", Err: syscall.ECONNRESET}, "connect: reset", "connect: reset"},
 		{"unreachable", nil, &net.OpError{Op: "dial", Err: syscall.EHOSTUNREACH}, "connect: unreachable", "connect: unreachable"},
@@ -349,7 +350,7 @@ func TestS11_PNG_3_IPv6UnavailableKeepsToIt(t *testing.T) {
 	if res.OK || res.Error != PingIPv6Unavailable || len(tried) != 1 || tried[0] != v6 {
 		t.Fatalf("result %+v after %v", res, tried)
 	}
-	if !Unavailable(PingUnavailable) || !Unavailable(PingIPv6Unavailable) || Unavailable("ping: no reply") {
+	if !Unavailable(AddressesUnknown) || Unavailable(egress.ErrNotAllowed.Error()) || !Unavailable(PingUnavailable) || !Unavailable(PingIPv6Unavailable) || Unavailable("ping: no reply") {
 		t.Fatal("Unavailable classes")
 	}
 }

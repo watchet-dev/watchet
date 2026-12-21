@@ -194,9 +194,13 @@ func TestS10_AL_1_HeartbeatTexts(t *testing.T) {
 	}
 }
 
-func TestS11_ERR_1_RawCheckReasons(t *testing.T) {
+func TestS11_ERR_1_S2_PRB_6_CheckReasons(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ lang, raw, want string }{
+		{"en", "http: response headers too large", "The response headers are too large (over 64 KB)"},
+		{"ru", "http: response headers too large", "Слишком большие заголовки ответа (больше 64 КБ)"},
+		{"en", "egress: hub addresses unknown", "The hub could not find out its own addresses"},
+		{"ru", "egress: hub addresses unknown", "Хаб не смог определить свои адреса"},
 		{"en", "connect: failed", "Connection failed"},
 		{"ru", "connect: failed", "Не удалось подключиться"},
 		{"en", "ping: no reply", "No reply to ping"},
