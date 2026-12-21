@@ -21,12 +21,23 @@ features still need is in [todo.md](todo.md).
    or client, so a long list can be collapsed or narrowed to one group, and bulk actions on these lists. Sites
    already carry up to ten tags, shown as chips, with no filter on them; whether groups are their own object or
    built on tags is decided before the spec.
-5. **TOTP two-factor sign-in.** Mandatory for hub admins once built.
+5. **TOTP two-factor sign-in.** Optional for every account, hub admins included; a workspace owner can require it
+   from the workspace's members (off by default). One secret per user, shown as a QR code and as text, sealed with
+   the hub key; ten one-time recovery codes, stored hashed. Sign-in asks for the code after the password, under
+   the same throttling, and refuses a code used before. Turning it on or off ends the user's other sessions.
+   Dangerous actions keep the password confirmation; only the most dangerous ones also ask for the code. A lost
+   phone: a recovery code, then a reset by a hub admin in the admin panel, or for an admin by the hub CLI. The QR
+   code needs a small library, chosen in the spec.
 6. **Public status pages and SLA reports.** A page per workspace with site status, uptime history and incidents.
    Uptime percentage per site over a period with CSV export, something to hand a client, also sent to a channel
    on a schedule.
-7. **Scheduled maintenance windows.** A planned, optionally repeating window when checks run but no alerts fire
-   and uptime does not count downtime. Today there is only a manual mute per object.
+7. **Scheduled maintenance windows.** A planned window, once or repeating daily, weekly or monthly, in a time zone
+   set on the window (the user's by default), covering the whole workspace or chosen sites, servers, heartbeat
+   monitors and groups. During it checks run and incidents open as usual but send nothing; one still open when
+   the window ends alerts then. Downtime inside a window does not count against uptime: it has its own color on
+   the uptime bars and its own line in SLA reports, and status pages announce upcoming windows. "Start now for N
+   minutes" and "End now" cover unplanned work; later a deploy script opens one through the public API. Today
+   there is only a manual mute per object, which counts downtime as usual.
 8. **DNS record check.** Resolve a name and compare the answer with the expected records.
 9. **Temperatures.** The agent reads `/sys/class/hwmon` (CPU, disks, fans); a chart and a threshold alert. Useful
    on a Raspberry Pi, which throttles when hot.
