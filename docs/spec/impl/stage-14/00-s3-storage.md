@@ -161,18 +161,19 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
   `http://` when the workspace may reach private addresses), region, bucket, prefix, path style, access key id and
   secret key, with the rules of `S14-CFG-1` and an endpoint of at most 300 characters. The secret key is sealed
   with the hub key (`backup_targets.secret_key`) and never returned.
-- **S14-TGT-2** Propose (route `S14-API-3`, permission "Manage backup jobs and repositories", confirm token): no
-  change may be pending, and a change to the hub needs a current bucket. The confirm token is checked before
-  anything else and burned in the write. A bucket is probed first through the workspace's egress: put a probe
+- **S14-TGT-2** Propose (route `S14-API-3`, permission "Manage backup jobs and repositories", confirm token, with an
+  authenticator code when two-factor sign-in is on as in `S18-CNF-1`): no change may be pending, and a change to
+  the hub needs a current bucket. The confirm token is checked before anything else and burned in the write. A
+  bucket is probed first through the workspace's egress: put a probe
   object `<prefix>watchet-probe-<random>`, read it back, find it in a listing, delete it (a delete marker when the
   bucket's default retention keeps the version), and read the bucket's versioning state; with versioning on, also
   read the probe's version and find it in a version listing (step `versions`), as a repository's reads pin a version
   and its scans list versions. A failed step → 422 `probe_failed` naming the step and the S3 status and code;
   nothing is stored. A passed probe stores the proposal, notifies the workspace
   (`backup_target_proposed`) and the hub admins (`backup_target_review`), and is audited.
-- **S14-TGT-3** Approve (route `S14-API-5`, hub admin, confirm token checked first): a proposed change is probed
-  again (a failure → 422 `probe_failed`, the proposal stays), becomes approved with `effective_ms` = now + 24 h,
-  notifies the workspace (`backup_target_approved`) and is audited.
+- **S14-TGT-3** Approve (route `S14-API-5`, hub admin, confirm token checked first, with an authenticator code as
+  in `S14-TGT-2`): a proposed change is probed again (a failure → 422 `probe_failed`, the proposal stays), becomes
+  approved with `effective_ms` = now + 24 h, notifies the workspace (`backup_target_approved`) and is audited.
 - **S14-TGT-4** Cancel (`S14-API-4` by a member with the manage permission, `S14-API-5` by a hub admin): a proposed
   or approved change not yet applied is cancelled, its secret key forgotten, the workspace notified
   (`backup_target_cancelled`), and audited.

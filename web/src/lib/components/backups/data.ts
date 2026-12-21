@@ -152,9 +152,10 @@ export async function proposeTarget(
 	slug: string,
 	workspaceId: string,
 	body: TargetProposal,
-	password: string
+	password: string,
+	code = ''
 ) {
-	const token = await confirm(password, 'backup.target_propose', workspaceId);
+	const token = await confirm(password, 'backup.target_propose', workspaceId, code);
 	return api.post<Target>(path(slug, '/target'), body, { confirm: token });
 }
 

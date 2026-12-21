@@ -1,7 +1,7 @@
 // Two-factor sign-in helpers (docs/spec/impl/stage-18/00-totp.md).
 import { ApiError } from '#lib/api/http.js';
 
-/** Confirm actions that also take an authenticator code from a user with TOTP on (S18-CNF-1). */
+/** Confirm actions that also take an authenticator code from a user with TOTP on (S18-CNF-1, S14-TGT-2, S14-TGT-3). */
 const CODE_ACTIONS = new Set([
 	'user.admin',
 	'user.status',
@@ -11,6 +11,8 @@ const CODE_ACTIONS = new Set([
 	'owner.transfer',
 	'backup.read_access',
 	'backup.allow_large_cleanup',
+	'backup.target_propose',
+	'backup.target_approve',
 	'user.totp_reset'
 ]);
 

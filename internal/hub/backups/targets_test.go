@@ -452,17 +452,26 @@ func TestS14_TGT_1_S14_TGT_2_LockedBucketAndLongEndpoint(t *testing.T) {
 	}
 }
 
-// Users with two-factor sign-in on confirm a proposal and an approval: the check before the probe binds the token to
-// the same two-factor state as the write that burns it (S14-TGT-2, S14-TGT-3).
-func TestS14_TGT_2_S14_TGT_3_TwoFactorUsersConfirm(t *testing.T) {
+// Users with two-factor sign-in on give an authenticator code to propose and to approve a change; the check before
+// the probe binds the token to the same two-factor state as the write that burns it (S14-TGT-2, S14-TGT-3).
+func TestS14_TGT_2_S14_TGT_3_TwoFactorUsersGiveACode(t *testing.T) {
 	f := newTargetFixture(t)
 	f.hub.Exec(t, "UPDATE workspaces SET allow_private_targets=1 WHERE id=?", f.seed.W.ID)
-	f.hub.EnableTOTP(f.seed.Dev)
-	f.hub.EnableTOTP(f.seed.Adm)
+	devSecret, _ := f.hub.EnableTOTP(f.seed.Dev)
+	admSecret, _ := f.hub.EnableTOTP(f.seed.Adm)
+	withoutCode := func(c *apptest.Client, action, target string) {
+		t.Helper()
+		expectStatus(t, c.Do("POST", "/api/watchet/auth/confirm", map[string]string{
+			"password": apptest.Password, "action": action, "target": target,
+		}), 403, "totp_code_required")
+	}
+	withoutCode(f.seed.Dev, "backup.target_propose", f.seed.W.ID)
 	var proposed targetView
-	f.propose(t, f.ownBucket(s3test.SecretKey), 201, "").Decode(&proposed)
+	expectStatus(t, f.seed.Dev.Do("POST", f.base+"/target", f.ownBucket(s3test.SecretKey),
+		apptest.ConfirmTOTP("backup.target_propose", f.seed.W.ID, devSecret)), 201, "").Decode(&proposed)
+	withoutCode(f.seed.Adm, "backup.target_approve", proposed.ID)
 	expectStatus(t, f.seed.Adm.Do("POST", "/api/watchet/hub/backups/targets/"+proposed.ID+"/approve", nil,
-		apptest.Confirm("backup.target_approve", proposed.ID)), 200, "")
+		apptest.ConfirmTOTP("backup.target_approve", proposed.ID, admSecret)), 200, "")
 }
 
 // A maintenance window opened while the apply copies keys stops that apply: the write checks maintenance on the

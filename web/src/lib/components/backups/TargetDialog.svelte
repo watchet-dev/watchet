@@ -1,12 +1,15 @@
 <script lang="ts">
 	// "Use own bucket" and "Use hub storage" (S14-UI-1): the bucket fields (none for the hub) and the
-	// account password for the confirm token of `backup.target_propose`.
+	// account password (and the authenticator code with two-factor sign-in on) for the confirm token of
+	// `backup.target_propose`.
 	import { ApiError } from '#lib/api/http.js';
 	import CheckboxField from '#lib/components/common/CheckboxField.svelte';
+	import CodeField from '#lib/components/common/CodeField.svelte';
 	import Callout from '#lib/components/common/Callout.svelte';
 	import Field from '#lib/components/common/Field.svelte';
 	import Modal from '#lib/components/common/Modal.svelte';
 	import PasswordField from '#lib/components/common/PasswordField.svelte';
+	import { isCodeError, needsCode } from '#lib/components/common/twofactor.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
@@ -31,10 +34,15 @@
 	let open = $state(true);
 	let form = $state(emptyBucketForm());
 	let password = $state('');
+	let code = $state('');
 	let busy = $state(false);
 	let errors = $state<Record<string, string>>({});
 	let pwError = $state<string>();
+	let codeError = $state<string>();
 	let message = $state('');
+
+	const withCode = $derived(needsCode('backup.target_propose', auth.me?.user.totp ?? false));
+	const ready = $derived(password.length > 0 && (!withCode || code.trim().length > 0));
 
 	$effect(() => {
 		if (!open) onClose();
@@ -42,9 +50,9 @@
 
 	async function handleSubmit(e: SubmitEvent) {
 		e.preventDefault();
-		if (busy || !password) return;
+		if (busy || !ready) return;
 		errors = {};
-		pwError = undefined;
+		pwError = codeError = undefined;
 		message = '';
 		if (kind === 'bucket') {
 			for (const k of missingFields(form)) errors[k] = t('common.field.required');
@@ -52,12 +60,19 @@
 		}
 		busy = true;
 		try {
-			await proposeTarget(slug, workspaceId, proposalOf(kind, form), password);
+			await proposeTarget(
+				slug,
+				workspaceId,
+				proposalOf(kind, form),
+				password,
+				withCode ? code.trim() : ''
+			);
 			onDone();
 			open = false;
 		} catch (err) {
 			if (err instanceof ApiError && ['password_invalid', 'invalid_credentials'].includes(err.code))
 				pwError = errorMessage(err, 'backups');
+			else if (isCodeError(err)) codeError = errorMessage(err, 'backups');
 			else {
 				errors = fieldErrors(err, 'backups');
 				message =
@@ -65,7 +80,7 @@
 			}
 		} finally {
 			busy = false;
-			password = '';
+			password = code = '';
 		}
 	}
 </script>
@@ -159,13 +174,14 @@
 			<Callout tone="info">{t('backups.target.delay_note')}</Callout>
 		{/if}
 		<PasswordField id="{id}-password" bind:value={password} error={pwError} />
+		{#if withCode}<CodeField id="{id}-code" bind:value={code} error={codeError} />{/if}
 		{#if message}<Callout tone="danger">{message}</Callout>{/if}
 	</form>
 	{#snippet footer()}
 		<Button variant="ghost" disabled={busy} onclick={() => (open = false)}>
 			{t('common.cancel')}
 		</Button>
-		<Button type="submit" form="{id}-form" loading={busy} disabled={!password}>
+		<Button type="submit" form="{id}-form" loading={busy} disabled={!ready}>
 			{t('backups.target.propose')}
 		</Button>
 	{/snippet}

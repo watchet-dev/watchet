@@ -55,7 +55,8 @@
     bucket and the move's progress.
   - A workspace can keep new dumps in its own bucket: a member with the manage permission proposes it, the hub
     tests it, a hub admin approves it, and it applies 24 hours later. The old repositories are frozen and stay
-    restorable; switching back to hub storage reuses them. Every step notifies the workspace.
+    restorable; switching back to hub storage reuses them. Every step notifies the workspace. With two-factor
+    sign-in on, proposing and approving also ask for a code.
 - "Dump shrank" alert when a successful dump is under half the median of the job's last 7 successful dumps; on by
   default and turned off in the job's form.
 - `watchet dumps repo list` shows where each repository is, and the `dumps` commands also take a repository id.
