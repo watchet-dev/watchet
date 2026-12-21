@@ -70,8 +70,8 @@
     text never mentions anyone.
   - **Pushover**: push notifications to phones and computers, the priority following the severity. Optional
     emergency priority for critical alerts repeats every 30 seconds to 10 minutes, for up to 3 hours, until someone
-    confirms it in the Pushover app. A message Pushover refuses, or one over its monthly limit, fails at once with
-    Pushover's reason.
+    confirms it in the Pushover app or the incident resolves. A message Pushover refuses, or one over its monthly
+    limit, fails at once with Pushover's reason.
 - Telegram alerts about an open incident sent through the hub's own bot carry **Acknowledge** and **1 h**, **8 h**
   and **24 h** mute buttons that anyone in the chat can press. The message gets a line with the result and who
   pressed, the incident shows who acknowledged it, and the audit log names Telegram as the actor. A forwarded copy
