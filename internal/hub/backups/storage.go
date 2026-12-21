@@ -32,6 +32,7 @@ var (
 	objectDirectories = []string{"data", "keys", "locks", "snapshots", "index"}
 	basicRequired     = &httpx.Error{Status: http.StatusUnauthorized, Code: "unauthenticated", Message: "authentication required", Authenticate: `Basic realm="watchet"`}
 	forbiddenStorage  = &httpx.Error{Status: http.StatusForbidden, Code: "forbidden", Message: "access denied"}
+	hubStorageOff     = &httpx.Error{Status: http.StatusForbidden, Code: "hub_storage_off", Message: ErrHubStorageOff.Error()}
 	storageNotFound   = &httpx.Error{Status: http.StatusNotFound, Code: "not_found", Message: "not found"}
 )
 
@@ -212,10 +213,16 @@ func (s *Storage) repository(ctx context.Context) (repoStorage, error) {
 	repo, err := repoForAgent(ctx, s.db.Reader(), agent.WorkspaceID, agent.ServerID)
 	if errors.Is(err, db.ErrNotFound) {
 		err = s.db.Write(ctx, func(tx *db.Tx) error {
+			refused, err := hubStorageRefused(ctx, tx, agent.WorkspaceID)
+			if err != nil {
+				return err
+			}
+			if refused {
+				return hubStorageOff
+			}
 			if err := createRepo(ctx, tx, s.clock, agent.WorkspaceID, agent.ServerID, s.hub != nil); err != nil {
 				return err
 			}
-			var err error
 			repo, err = repoForAgent(ctx, tx, agent.WorkspaceID, agent.ServerID)
 			return err
 		})

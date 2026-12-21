@@ -59,10 +59,9 @@
 		}
 	}
 
-	const place = (tg: PendingTarget) =>
-		tg.kind === 'hub'
-			? t('backups.target.hub')
-			: `${tg.endpoint} / ${tg.bucket}${tg.prefix ? ` / ${tg.prefix}` : ''}`;
+	const address = (tg: PendingTarget) =>
+		`${tg.endpoint} / ${tg.bucket}${tg.prefix ? ` / ${tg.prefix}` : ''}`;
+	const place = (tg: PendingTarget) => (tg.kind === 'hub' ? t('backups.target.hub') : address(tg));
 </script>
 
 {#if res.loading && !res.data}
@@ -104,7 +103,14 @@
 							<div class="font-mono text-xs text-text-tertiary">{tg.workspace_slug}</div>
 						</Table.Cell>
 						<Table.Cell class="max-w-[24rem]">
-							<div class="truncate font-mono text-xs" title={place(tg)}>{place(tg)}</div>
+							{#if tg.kind === 'bucket' && tg.name}
+								<div class="truncate font-medium text-text-primary" title={tg.name}>{tg.name}</div>
+								<div class="truncate font-mono text-xs text-text-tertiary" title={address(tg)}>
+									{address(tg)}
+								</div>
+							{:else}
+								<div class="truncate font-mono text-xs" title={place(tg)}>{place(tg)}</div>
+							{/if}
 						</Table.Cell>
 						<Table.Cell class="text-text-secondary">
 							<div>{tg.proposed_by}</div>

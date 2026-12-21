@@ -256,3 +256,38 @@ func TestS1_API_8_InvalidateAfterCommit(t *testing.T) {
 		t.Fatalf("unexpected policy audit: %+v", audit)
 	}
 }
+
+func TestS14_HST_1_HubStorageOffForNewWorkspaces(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithModules(&quotaModule{}))
+	actors := h.Seed()
+	created := actors.Adm.Do(http.MethodPost, "/api/watchet/workspaces", map[string]string{"name": "Fresh", "slug": "fresh"})
+	var ws struct {
+		ID string `json:"id"`
+	}
+	created.Decode(&ws)
+	if created.Status() != http.StatusCreated || ws.ID == "" {
+		t.Fatalf("workspace create returned %d", created.Status())
+	}
+	path := "/api/watchet/workspaces/" + ws.ID + "/limits"
+	var limits quota.Limits
+	actors.Adm.Do(http.MethodGet, path, nil).Decode(&limits)
+	if limits.AllowHubStorage {
+		t.Fatalf("a new workspace may keep dumps in hub storage: %+v", limits)
+	}
+	body := map[string]bool{"allow_hub_storage": true}
+	if res := actors.Adm.Do(http.MethodPatch, path, body); res.Status() != http.StatusForbidden {
+		t.Fatalf("unconfirmed hub storage change returned %d", res.Status())
+	}
+	res := actors.Adm.Do(http.MethodPatch, path, body, apptest.Confirm("workspace.limits", ws.ID))
+	res.Decode(&limits)
+	if res.Status() != http.StatusOK || !limits.AllowHubStorage || limits.AllowPrivateTargets {
+		t.Fatalf("hub storage update returned %d: %+v", res.Status(), limits)
+	}
+	audit := h.Read(t, `SELECT json_extract(meta, '$.allow_hub_storage.from') AS old,
+		json_extract(meta, '$.allow_hub_storage.to') AS new FROM audit_log
+		WHERE target_id = ? AND action = 'workspace.limits'`, ws.ID)
+	if len(audit) != 1 || audit[0]["old"] != int64(0) || audit[0]["new"] != int64(1) {
+		t.Fatalf("unexpected hub storage audit: %+v", audit)
+	}
+}

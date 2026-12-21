@@ -17,13 +17,15 @@
 		items: Workspace[];
 		/** allow_private_targets by workspace id; a missing id is not read yet. */
 		privateTargets: Record<string, boolean>;
+		/** allow_hub_storage by workspace id; a missing id is not read yet. */
+		hubStorage: Record<string, boolean>;
 		onrename: (w: Workspace) => void;
 		onlimits: (w: Workspace) => void;
 		ontransition: (w: Workspace, tr: Transition) => void;
 		onowner: (w: Workspace) => void;
 		onownership: (w: Workspace) => void;
 	};
-	let { items, privateTargets, ...actions }: Props = $props();
+	let { items, privateTargets, hubStorage, ...actions }: Props = $props();
 
 	const SHOWN = new Set(['members', 'invites_open']);
 	const extra = (w: Workspace) =>
@@ -47,6 +49,7 @@
 						<Table.Head class="text-right">{t('admin.ws.col_invites')}</Table.Head>
 						<Table.Head>{t('admin.ws.col_objects')}</Table.Head>
 						<Table.Head>{t('admin.ws.col_private')}</Table.Head>
+						<Table.Head>{t('admin.ws.col_hub_storage')}</Table.Head>
 						<Table.Head>{t('admin.ws.col_created')}</Table.Head>
 						<Table.Head><span class="sr-only">{t('settings.actions')}</span></Table.Head>
 					</Table.Row>
@@ -54,6 +57,7 @@
 				<Table.Body>
 					{#each pageItems as w (w.id)}
 						{@const allowed = w.status === 'deleted' ? undefined : privateTargets[w.id]}
+						{@const hubAllowed = w.status === 'deleted' ? undefined : hubStorage[w.id]}
 						<Table.Row>
 							<Table.Cell>
 								{#if w.status === 'deleted'}
@@ -96,6 +100,11 @@
 								{#if allowed}
 									<StatusBadge tone="warning">{t('admin.ws.private_on')}</StatusBadge>
 								{:else if allowed === false}{t('admin.ws.private_off')}{:else}—{/if}
+							</Table.Cell>
+							<Table.Cell class="text-text-tertiary">
+								{#if hubAllowed}
+									{t('admin.ws.hub_storage_on')}
+								{:else if hubAllowed === false}{t('admin.ws.hub_storage_off')}{:else}—{/if}
 							</Table.Cell>
 							<Table.Cell class="text-text-tertiary">
 								<TimeAgo ms={w.created} style="short" />

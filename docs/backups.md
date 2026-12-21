@@ -16,6 +16,10 @@ Install the agent with `--backup`, or rerun its install command with `--backup` 
 Add `--docker` for databases in Docker containers; the `docker` group is root-equivalent on the host. The
 installer adds a pinned, verified restic. **Set up on a server** on the **Backups** page repeats the next steps.
 
+In a new workspace, a hub admin first allows hub storage for it, or the workspace sets up its own bucket
+([Where dumps are stored](#where-dumps-are-stored)). Until then setup cannot create the repository and stops at the
+repository check.
+
 ## Discover and configure sources
 
 As root on the server, run:
@@ -131,11 +135,19 @@ below 5 GiB free or 10% of the disk, whichever is larger.
 
 ## Where dumps are stored
 
-The **Storage** card on the Backups page shows where new dumps go: hub storage, or the workspace's own bucket.
+The **Storage** card on the Backups page shows where new dumps go: hub storage, or the workspace's own bucket by
+its name. **Details** opens the storage's settings, a pending change and the actions. Only members with "Manage
+backup jobs and repositories" see a bucket's endpoint, region, bucket, prefix and access key ID.
 
 **Hub storage** is the hub's disk, or an S3-compatible bucket when the hub's operator sets one
 ([Backup bucket](configuration.md#backup-bucket)). Repositories on the disk then move into the bucket in the
 background; **Admin → Backup storage** shows the bucket's state and the move's progress and errors.
+
+A hub admin decides which workspaces may keep dumps in hub storage: **May keep dumps in hub storage** in **Admin →
+Workspaces → Limits and access**. It is off for a new workspace; workspaces that existed before this setting
+have it on. While it is off and the workspace has no own bucket, the hub starts no backup: each scheduled one
+fails with the reason and alerts, and the Storage card says to set up an own bucket. The workspace cannot switch
+back to hub storage while it is off. Dumps already in hub storage stay restorable and are cleaned by retention.
 
 **A workspace's own bucket** keeps new dumps outside the hub, for example as an off-site copy. Any S3-compatible
 service works (AWS S3, Backblaze B2, Wasabi, Hetzner, Cloudflare R2, MinIO and others; Google Cloud Storage with
@@ -145,11 +157,11 @@ versions; a key that may not read the state (such as a token limited to one buck
 bucket without versioning, and the storage card shows versioning as unknown. On AWS: `s3:PutObject`,
 `s3:GetObject`, `s3:ListBucket` and `s3:DeleteObject`, plus `s3:GetBucketVersioning`, `s3:GetObjectVersion` and
 `s3:ListBucketVersions` for a bucket with versioning.
-1. A member with "Manage backup jobs and repositories" presses **Use own bucket**, fills in the endpoint, region,
-   bucket, prefix and key, and enters their password (and a code from the authenticator app, with two-factor
-   sign-in on). The hub first writes, reads, lists and deletes a test object (and reads its versions when the
-   bucket has versioning) through the workspace's network rules; a failed step is shown with what to fix and the
-   provider's error code, and nothing is saved.
+1. A member with "Manage backup jobs and repositories" presses **Use own bucket**, fills in a name (the workspace
+   sees it in place of the address), the endpoint, region, bucket, prefix and key, and enters their password (and
+   a code from the authenticator app, with two-factor sign-in on). The hub first writes, reads, lists and deletes a
+   test object (and reads its versions when the bucket has versioning) through the workspace's network rules; a
+   failed step is shown with what to fix and the provider's error code, and nothing is saved.
 2. A hub admin approves the change in **Admin → Backup storage** (password, and a code with two-factor sign-in
    on), which tests the bucket again. The admin menu shows how many changes wait there.
 3. The change applies 24 hours after the approval, once no backup or maintenance of the workspace is running. The

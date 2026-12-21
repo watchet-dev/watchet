@@ -23,6 +23,8 @@ var (
 	ErrInvalidState  = errors.New("backup is unavailable in the current state")
 	ErrBadBackup     = errors.New("invalid backup settings")
 	ErrAgentOffline  = gateway.ErrAgentOffline
+	// ErrHubStorageOff refuses new dumps in hub storage for a workspace whose hub admin turned it off (S14-HST-2).
+	ErrHubStorageOff = errors.New("hub storage is off for this workspace: set up its own bucket")
 )
 
 // Service owns scheduling, results and the metadata for repositories served by Storage.

@@ -35,7 +35,33 @@ func (s *Service) applyTargets(ctx context.Context) error {
 	return result
 }
 
+// refuseHubTarget cancels an approved change to hub storage once hub storage is off for the workspace (S14-HST-2).
+func (s *Service) refuseHubTarget(ctx context.Context, target Target, refused bool) error {
+	if !refused {
+		return nil
+	}
+	return s.db.Write(ctx, func(tx *db.Tx) error {
+		if allowed, err := hubStorageAllowed(ctx, tx, target.WorkspaceID); err != nil || allowed {
+			return err
+		}
+		cancelled, err := cancelTarget(ctx, tx, target.ID, "system", tx.Now().UnixMilli())
+		if err != nil {
+			return err
+		}
+		if err := s.notifyTarget(ctx, tx, cancelled, "backup_target_cancelled",
+			"The change to hub storage was cancelled: "+ErrHubStorageOff.Error()); err != nil {
+			return err
+		}
+		return auditTarget(ctx, tx, cancelled, "backup_target.cancel", "system")
+	})
+}
+
 func (s *Service) applyTarget(ctx context.Context, target Target) error {
+	if target.Kind == "hub" {
+		if allowed, err := hubStorageAllowed(ctx, s.db.Reader(), target.WorkspaceID); err != nil || !allowed {
+			return errors.Join(err, s.refuseHubTarget(ctx, target, err == nil))
+		}
+	}
 	if busy, err := workspaceBackupsBusy(ctx, s.db.Reader(), target.WorkspaceID); err != nil || busy {
 		return err
 	}
@@ -68,6 +94,12 @@ func (s *Service) applyTarget(ctx context.Context, target Target) error {
 		}
 		if busy, err := workspaceBackupsBusy(ctx, tx, target.WorkspaceID); err != nil || busy {
 			return err
+		}
+		// A hub admin may have turned hub storage off during the copies: the next run cancels the change.
+		if target.Kind == "hub" {
+			if allowed, err := hubStorageAllowed(ctx, tx, target.WorkspaceID); err != nil || !allowed {
+				return err
+			}
 		}
 		ok, err := activateTarget(ctx, tx, target.ID, tx.Now().UnixMilli())
 		if err != nil || !ok {

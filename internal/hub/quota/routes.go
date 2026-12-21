@@ -46,6 +46,7 @@ func (a routes) get(w http.ResponseWriter, r *http.Request) error {
 
 type patchBody struct {
 	AllowPrivateTargets *bool           `json:"allow_private_targets"`
+	AllowHubStorage     *bool           `json:"allow_hub_storage"`
 	Limits              map[string]*int `json:"limits"`
 	service             *Service
 }
@@ -73,6 +74,7 @@ type change[T bool | int] struct {
 type limitsAudit struct {
 	Fields              []string               `json:"fields"`
 	AllowPrivateTargets *change[bool]          `json:"allow_private_targets,omitempty"`
+	AllowHubStorage     *change[bool]          `json:"allow_hub_storage,omitempty"`
 	Limits              map[string]change[int] `json:"limits,omitempty"`
 }
 
@@ -82,6 +84,11 @@ func (b *patchBody) apply(limits *Limits) limitsAudit {
 		meta.AllowPrivateTargets = &change[bool]{From: limits.AllowPrivateTargets, To: *next}
 		meta.Fields = append(meta.Fields, "allow_private_targets")
 		limits.AllowPrivateTargets = *next
+	}
+	if next := b.AllowHubStorage; next != nil && *next != limits.AllowHubStorage {
+		meta.AllowHubStorage = &change[bool]{From: limits.AllowHubStorage, To: *next}
+		meta.Fields = append(meta.Fields, "allow_hub_storage")
+		limits.AllowHubStorage = *next
 	}
 	for name, next := range b.Limits {
 		if current := limits.Limits[name]; current != *next {

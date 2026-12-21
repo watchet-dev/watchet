@@ -100,6 +100,20 @@
 	<form id="{id}-form" class="flex flex-col gap-4" onsubmit={handleSubmit} novalidate>
 		{#if kind === 'bucket'}
 			<Field
+				id="{id}-name"
+				label={t('backups.target.name')}
+				error={errors.name}
+				help={t('backups.target.name_help')}
+			>
+				<Input
+					id="{id}-name"
+					bind:value={form.name}
+					placeholder={t('backups.target.name_placeholder')}
+					maxlength={60}
+					aria-invalid={!!errors.name}
+				/>
+			</Field>
+			<Field
 				id="{id}-endpoint"
 				label={t('backups.target.endpoint')}
 				error={errors.endpoint}

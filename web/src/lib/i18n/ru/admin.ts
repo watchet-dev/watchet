@@ -59,6 +59,9 @@ export default {
 	'admin.ws.col_objects': 'Объекты',
 	'admin.ws.col_created': 'Создано',
 	'admin.ws.col_private': 'Приватные адреса',
+	'admin.ws.col_hub_storage': 'Хранилище хаба',
+	'admin.ws.hub_storage_on': 'Разрешено',
+	'admin.ws.hub_storage_off': 'Выключено',
 	'admin.ws.private_on': 'Разрешены',
 	'admin.ws.private_off': 'Запрещены',
 	'admin.ws.purge_in.one': 'очистка через {n} день',
@@ -96,6 +99,9 @@ export default {
 	'admin.ws.private_label': 'Разрешить приватные адреса',
 	'admin.ws.private_hint':
 		'Проверки сайтов смогут обращаться к LAN, Tailscale и адресам самого хаба, а свой бакет бэкапов пространства сможет работать по адресу http:// в частной сети.',
+	'admin.ws.hub_storage_label': 'Можно хранить дампы в хранилище хаба',
+	'admin.ws.hub_storage_hint':
+		'Выключено: бэкапы этого пространства идут только в его собственный бакет, а дампы, уже лежащие в хранилище хаба, можно восстановить.',
 	'admin.ws.confirm.private_on_text':
 		'Проверки сайтов этого пространства смогут обращаться к приватным сетям (LAN, Tailscale) и к адресам самого хаба, например к сайту на том же сервере. Loopback и метаданные облака останутся закрыты. Разрешайте только пространству, которому доверяете.',
 	'admin.ws.confirm.private_off_text':

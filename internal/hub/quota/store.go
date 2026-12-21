@@ -19,9 +19,9 @@ func AllowPrivateTargets(ctx context.Context, q db.Querier, workspaceID string) 
 // Read returns the stored values of the registered limits.
 func (s *Service) Read(ctx context.Context, q db.Querier, workspaceID string) (Limits, error) {
 	out := Limits{WorkspaceID: workspaceID, Limits: make(map[string]int, len(s.columns))}
-	columns := []string{"allow_private_targets"}
+	columns := []string{"allow_private_targets", "allow_hub_storage"}
 	values := make([]int, len(s.columns))
-	dest := []any{&out.AllowPrivateTargets}
+	dest := []any{&out.AllowPrivateTargets, &out.AllowHubStorage}
 	for i, column := range s.columns {
 		columns = append(columns, sqlColumn(column))
 		dest = append(dest, &values[i])
@@ -42,8 +42,8 @@ func readLimit(ctx context.Context, q db.Querier, workspaceID, column string) (i
 }
 
 func (s *Service) update(ctx context.Context, tx *db.Tx, limits Limits) error {
-	sets := []string{"allow_private_targets = ?"}
-	values := []any{limits.AllowPrivateTargets}
+	sets := []string{"allow_private_targets = ?", "allow_hub_storage = ?"}
+	values := []any{limits.AllowPrivateTargets, limits.AllowHubStorage}
 	for _, column := range s.columns {
 		sets = append(sets, sqlColumn(column)+" = ?")
 		values = append(values, limits.Limits[column])

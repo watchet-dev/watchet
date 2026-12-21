@@ -63,6 +63,13 @@
     counts the changes that wait), and it applies 24 hours later. The old repositories are frozen and stay
     restorable; switching back to hub storage reuses them. Every step notifies the workspace. With two-factor
     sign-in on, proposing and approving also ask for a code.
+  - A workspace's bucket has a required name, shown in its notifications and on the Backups page in place of the
+    address. Only members with the manage permission see the endpoint, bucket, region, prefix and access key ID.
+    The Storage card is one line with **Details**, which opens the settings, a pending change and the actions.
+  - Hub admins decide which workspaces may keep dumps in hub storage (Admin → Workspaces → Limits and access).
+    It is off for new workspaces and stays on for existing ones. Without it, backups run only into the
+    workspace's own bucket: a scheduled backup fails with the reason and alerts, and dumps already in hub
+    storage stay restorable.
 - "Dump shrank" alert when a successful dump is under half the median of the job's last 7 successful dumps; on by
   default and turned off in the job's form.
 - `watchet dumps repo list` shows where each repository is, and the `dumps` commands also take a repository id.
@@ -84,6 +91,8 @@
   [Buttons in Telegram](docs/alerting.md#buttons-in-telegram).
 - Migration 0021 adds the new channel types, the ID of each sent message, who acknowledged an incident from
   Telegram and a table of handled button presses.
+- Migration 0022 adds the bucket name (a saved bucket takes its bucket's name) and the per-workspace hub storage
+  setting, on for the workspaces that exist.
 - Fixed: Copy buttons inside dialogs (recovery codes, invite links, restore and agent update commands) copied
   nothing on a hub opened over plain HTTP.
 - Fixed: the install guide's `backup create` command lacked the `--out` file it needs, so it printed only the

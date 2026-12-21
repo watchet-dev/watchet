@@ -2,6 +2,7 @@ package backups
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -11,6 +12,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/watchet-dev/watchet/internal/hub/access"
 	"github.com/watchet-dev/watchet/internal/hub/alerting"
@@ -31,6 +34,7 @@ type Target struct {
 	ID          string  `json:"id"`
 	WorkspaceID string  `json:"-"`
 	Kind        string  `json:"kind"`
+	Name        string  `json:"name"`
 	Endpoint    string  `json:"endpoint"`
 	Region      string  `json:"region"`
 	Bucket      string  `json:"bucket"`
@@ -58,11 +62,24 @@ type PendingTarget struct {
 type WorkspaceTargets struct {
 	Current *Target `json:"current"`
 	Pending *Target `json:"pending"`
+	// HubStorage: the workspace may keep dumps in hub storage (S14-HST-1).
+	HubStorage bool `json:"hub_storage"`
+}
+
+// HideBucketDetails blanks where a bucket is and with which key, for members who do not manage backups
+// (S14-TGT-10).
+func (v *WorkspaceTargets) HideBucketDetails() {
+	for _, t := range []*Target{v.Current, v.Pending} {
+		if t != nil {
+			t.Endpoint, t.Region, t.Bucket, t.Prefix, t.AccessKeyID, t.PathStyle = "", "", "", "", "", false
+		}
+	}
 }
 
 // TargetInput is a proposed target (S14-API-3).
 type TargetInput struct {
 	Kind            string `json:"kind"`
+	Name            string `json:"name"`
 	Endpoint        string `json:"endpoint"`
 	Region          string `json:"region"`
 	Bucket          string `json:"bucket"`
@@ -78,7 +95,7 @@ func (in *TargetInput) Validate() httpx.FieldErrors {
 	invalid := func(field, message string) { fields[field] = httpx.FieldError{Code: "invalid", Message: message} }
 	switch in.Kind {
 	case "hub":
-		if in.Endpoint != "" || in.Bucket != "" || in.Region != "" || in.Prefix != "" || in.AccessKeyID != "" ||
+		if in.Name != "" || in.Endpoint != "" || in.Bucket != "" || in.Region != "" || in.Prefix != "" || in.AccessKeyID != "" ||
 			in.SecretAccessKey != "" || in.PathStyle != nil {
 			invalid("kind", "the hub target takes no bucket settings")
 		}
@@ -87,6 +104,10 @@ func (in *TargetInput) Validate() httpx.FieldErrors {
 	default:
 		invalid("kind", "expected hub or bucket")
 		return fields
+	}
+	in.Name = strings.TrimSpace(in.Name)
+	if n := utf8.RuneCountInString(in.Name); n < 1 || n > 60 || strings.IndexFunc(in.Name, hiddenRune) >= 0 {
+		invalid("name", "expected 1 to 60 characters")
 	}
 	if len(in.Endpoint) > 300 || !s3.ValidEndpoint(in.Endpoint, true) {
 		invalid("endpoint", "expected an https:// URL of up to 300 characters with a host and nothing else")
@@ -205,6 +226,9 @@ func (s *Storage) WorkspaceTargets(ctx context.Context, q db.Querier, workspace 
 	if err != nil {
 		return out, err
 	}
+	if out.HubStorage, err = hubStorageAllowed(ctx, q, workspace); err != nil {
+		return out, err
+	}
 	for i := range targets {
 		switch targets[i].State {
 		case "active":
@@ -226,6 +250,9 @@ func (s *Storage) CheckProposal(ctx context.Context, q db.Querier, workspace, ki
 	}
 	if targets.Pending != nil || kind == "hub" && targets.Current == nil {
 		return ErrInvalidState
+	}
+	if kind == "hub" && !targets.HubStorage {
+		return ErrHubStorageOff
 	}
 	return nil
 }
@@ -334,7 +361,7 @@ func (s *Service) ProposeTargetTx(ctx context.Context, tx *db.Tx, workspace stri
 	user, _ := access.UserFrom(ctx)
 	now := tx.Now().UnixMilli()
 	target := Target{
-		ID: db.NewID(s.clock), WorkspaceID: workspace, Kind: in.Kind, Endpoint: in.Endpoint, Region: in.Region,
+		ID: db.NewID(s.clock), WorkspaceID: workspace, Kind: in.Kind, Name: in.Name, Endpoint: in.Endpoint, Region: in.Region,
 		Bucket: in.Bucket, Prefix: in.Prefix, PathStyle: in.PathStyle != nil && *in.PathStyle, AccessKeyID: in.AccessKeyID,
 		Versioning: versioning, State: "proposed", ProposedBy: user.ID, ProposedMS: now,
 	}
@@ -360,7 +387,7 @@ func (s *Service) ProposeTargetTx(ctx context.Context, tx *db.Tx, workspace stri
 	if err := s.policy.alerts.Notify(ctx, tx, alerting.Event{
 		SourceType: "hub", SourceID: "hub", SourceName: "Backup storage", Kind: "backup_target_review",
 		Severity: alerting.Info, URL: "/admin/backups", At: tx.Now(),
-		Reason: fmt.Sprintf("Workspace %s proposed to keep new dumps in %s", ws.name, targetName(target)),
+		Reason: fmt.Sprintf("Workspace %s proposed to keep new dumps in %s", ws.name, targetPlace(target)),
 	}); err != nil {
 		return Target{}, err
 	}
@@ -390,6 +417,15 @@ func (s *Storage) TargetSettings(ctx context.Context, q db.Querier, id string) (
 
 // ApproveTargetTx approves a proposed change, effective in 24 hours (S14-TGT-3).
 func (s *Service) ApproveTargetTx(ctx context.Context, tx *db.Tx, id, versioning string) (Target, error) {
+	proposed, err := readTarget(ctx, tx, id)
+	if err != nil {
+		return Target{}, err
+	}
+	if proposed.Kind == "hub" {
+		if allowed, err := hubStorageAllowed(ctx, tx, proposed.WorkspaceID); err != nil || !allowed {
+			return Target{}, cmp.Or(err, ErrHubStorageOff)
+		}
+	}
 	user, _ := access.UserFrom(ctx)
 	effective := tx.Now().Add(targetDelay).UnixMilli()
 	target, err := approveTarget(ctx, tx, id, user.ID, versioning, tx.Now().UnixMilli(), effective)
@@ -439,11 +475,20 @@ func (s *Storage) PendingTargets(ctx context.Context) ([]PendingTarget, error) {
 	return pendingTargets(ctx, s.db.Reader())
 }
 
+// targetName names a target to the workspace: an own bucket by its name, not its address (S14-TGT-9).
 func targetName(t Target) string {
 	if t.Kind == "hub" {
 		return "hub storage"
 	}
-	return "bucket " + t.Bucket + " at " + t.Endpoint
+	return fmt.Sprintf("bucket %q", t.Name)
+}
+
+// targetPlace names a target to hub admins, with where an own bucket is.
+func targetPlace(t Target) string {
+	if t.Kind == "hub" {
+		return targetName(t)
+	}
+	return fmt.Sprintf("%s (%s at %s)", targetName(t), t.Bucket, t.Endpoint)
 }
 
 func userName(ctx context.Context) string {
@@ -465,15 +510,17 @@ func (s *Service) notifyTarget(ctx context.Context, tx *db.Tx, t Target, kind, r
 	})
 }
 
-// auditTarget records a target change; actor is empty for the signed-in user.
+// hiddenRune is a control or format character (a tab, a right-to-left override): a name others read has none.
+func hiddenRune(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) }
+
+// auditTarget records a target change; actor is empty for the signed-in user. The meta names the bucket but not
+// its address: every member reads the workspace's audit log (S14-TGT-10), and the row keeps the address.
 func auditTarget(ctx context.Context, tx *db.Tx, t Target, action, actor string) error {
 	return access.Audit(ctx, tx, access.Entry{
 		Actor: actor, Action: action, WorkspaceID: &t.WorkspaceID, TargetType: "backup_target", TargetID: t.ID,
 		Meta: struct {
-			Kind     string `json:"kind"`
-			Endpoint string `json:"endpoint"`
-			Bucket   string `json:"bucket"`
-			Prefix   string `json:"prefix"`
-		}{t.Kind, t.Endpoint, t.Bucket, t.Prefix},
+			Kind string `json:"kind"`
+			Name string `json:"name"`
+		}{t.Kind, t.Name},
 	})
 }

@@ -1,6 +1,7 @@
 package apptest
 
 import (
+	"context"
 	"net/http"
 	"strings"
 
@@ -42,10 +43,24 @@ func (h *Hub) createAdmin() {
 		if err := workspaces.Create(ctx, tx, workspace, "w", "ws"); err != nil {
 			return err
 		}
+		if err := allowHubStorage(ctx, tx, workspace); err != nil {
+			return err
+		}
 		return workspaces.AddMember(ctx, tx, workspace, id, "developer")
 	}); err != nil {
 		h.t.Fatal(err)
 	}
+}
+
+// allowHubStorage lets fixture workspaces keep dumps in hub storage, as the workspaces that existed before the
+// switch do (S14-HST-1); tests of the switch turn it off.
+func allowHubStorage(ctx context.Context, tx *db.Tx, ids ...string) error {
+	for _, id := range ids {
+		if _, err := tx.ExecContext(ctx, "UPDATE workspaces SET allow_hub_storage=1 WHERE id=?", id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Login signs in through the production login endpoint.
@@ -104,6 +119,9 @@ func (h *Hub) Seed() Seed {
 			return err
 		}
 		if err := workspaces.Create(ctx, tx, w2, "Workspace W2", "matrix-w2"); err != nil {
+			return err
+		}
+		if err := allowHubStorage(ctx, tx, w, w2); err != nil {
 			return err
 		}
 		for _, actor := range actors {

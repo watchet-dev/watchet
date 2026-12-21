@@ -41,7 +41,7 @@ func expectStatus(t *testing.T, r *apptest.Response, status int, code string) *a
 
 func (f targetFixture) ownBucket(secret string) map[string]any {
 	return map[string]any{
-		"kind": "bucket", "endpoint": f.m.s3.URL, "bucket": "own", "prefix": "client/dumps",
+		"kind": "bucket", "name": "Off-site copy", "endpoint": f.m.s3.URL, "bucket": "own", "prefix": "client/dumps",
 		"access_key_id": s3test.AccessKey, "secret_access_key": secret,
 	}
 }
@@ -54,6 +54,7 @@ func (f targetFixture) propose(t *testing.T, body any, status int, code string) 
 type targetView struct {
 	ID          string `json:"id"`
 	Kind        string `json:"kind"`
+	Name        string `json:"name"`
 	Prefix      string `json:"prefix"`
 	State       string `json:"state"`
 	Versioning  string `json:"versioning"`
@@ -613,5 +614,49 @@ func TestS14_TGT_2_UnreadableVersioningWorksWithoutVersions(t *testing.T) {
 	}
 	if versions := f.m.s3.Versions("versioned", ""); len(versions) != 0 {
 		t.Fatalf("the probe left %+v", versions)
+	}
+}
+
+// A workspace's own bucket has a name of 1 to 60 characters that its notifications use instead of the address
+// (S14-TGT-9); only members who manage backups see where the bucket is and with which key (S14-TGT-10).
+func TestS14_TGT_9_S14_TGT_10_BucketNameAndDetails(t *testing.T) {
+	f := newTargetFixture(t)
+	f.hub.Exec(t, "UPDATE workspaces SET allow_private_targets=1 WHERE id=?", f.seed.W.ID)
+	for _, name := range []string{"", "   ", strings.Repeat("я", 61), "tab\tname", "rtl\u202eoverride"} {
+		body := f.ownBucket(s3test.SecretKey)
+		body["name"] = name
+		if failed := string(f.propose(t, body, 400, "validation").Body()); !strings.Contains(failed, `"name"`) {
+			t.Fatalf("name %q: %s", name, failed)
+		}
+	}
+	body := f.ownBucket(s3test.SecretKey)
+	body["name"] = " " + strings.Repeat("я", 60) + " "
+	var proposed targetView
+	f.propose(t, body, 201, "").Decode(&proposed)
+	if proposed.Name != strings.Repeat("я", 60) {
+		t.Fatalf("proposed name = %q", proposed.Name)
+	}
+	if reason := f.m.spy.reason("backup_target_proposed"); !strings.Contains(reason, proposed.Name) ||
+		strings.Contains(reason, f.m.s3.URL) {
+		t.Fatalf("the workspace notification = %q", reason)
+	}
+	if reason := f.m.spy.reason("backup_target_review"); !strings.Contains(reason, proposed.Name) ||
+		!strings.Contains(reason, f.m.s3.URL) {
+		t.Fatalf("the hub admins' review alert = %q", reason)
+	}
+	audit := expectStatus(t, f.seed.Obs.Do("GET", strings.TrimSuffix(f.base, "/backups")+"/audit?action=backup_target.", nil), 200, "")
+	if body := string(audit.Body()); !strings.Contains(body, "backup_target.propose") || strings.Contains(body, f.m.s3.URL) {
+		t.Fatalf("the workspace audit log shows the address: %s", body)
+	}
+	var manager, observer struct{ Pending map[string]any }
+	expectStatus(t, f.seed.Dev.Do("GET", f.base+"/target", nil), 200, "").Decode(&manager)
+	expectStatus(t, f.seed.Obs.Do("GET", f.base+"/target", nil), 200, "").Decode(&observer)
+	for _, field := range []string{"endpoint", "region", "bucket", "prefix", "access_key_id"} {
+		if manager.Pending[field] == "" || observer.Pending[field] != "" {
+			t.Fatalf("%s: manager %v, observer %v", field, manager.Pending[field], observer.Pending[field])
+		}
+	}
+	if observer.Pending["name"] != proposed.Name || observer.Pending["path_style"] != false || manager.Pending["path_style"] != true {
+		t.Fatalf("observer sees %v", observer.Pending)
 	}
 }

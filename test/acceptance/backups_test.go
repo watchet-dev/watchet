@@ -44,6 +44,9 @@ func newBackupAcceptance(t *testing.T) backupAcceptance {
 
 func addBackupAgent(t *testing.T, h alertHub, setup bool) backupAcceptance {
 	t.Helper()
+	// A new workspace may not keep dumps in hub storage until a hub admin allows it (S14-HST-1).
+	h.h.Do(h.admin, "PATCH", api+"/workspaces/"+h.id+"/limits", map[string]bool{"allow_hub_storage": true},
+		"X-Watchet-Confirm", h.h.Confirm(h.admin, hubtest.Password, "workspace.limits", h.id)).Want(t, 200, "")
 	a := backupstest.NewAgent(t, h.h.Origin, backupstest.Enroll(t, h.h, h.admin, h.base, "Backup agent"))
 	source := filepath.Join(a.Dir, "fixture.sqlite")
 	backupstest.Write(t, filepath.Join(a.Etc, "databases.yaml"), "sources:\n  - name: fixture\n    type: sqlite\n    path: "+source+"\n", 0o640)
@@ -201,8 +204,8 @@ func TestS5_A2_BackupFailureAndRecovery(t *testing.T) {
 		return len(texts) >= 2
 	})
 	texts, _ := f.bot.snapshot()
-	if len(texts) != 2 || !strings.Contains(strings.ToLower(texts[1]), "recover") {
-		t.Fatal("expected a single failure and recovery")
+	if len(texts) != 2 || !strings.Contains(texts[1], "works again") {
+		t.Fatalf("expected a single failure and recovery: %q", texts)
 	}
 }
 

@@ -34,6 +34,8 @@ type backupAlertSpy struct {
 	mu    sync.Mutex
 	kinds []string
 	links map[string]string
+	// reasons holds the last reason of each kind.
+	reasons map[string]string
 	alerting.Opener
 }
 
@@ -69,9 +71,17 @@ func (s *backupAlertSpy) recordLink(event alerting.Event) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.links == nil {
-		s.links = map[string]string{}
+		s.links, s.reasons = map[string]string{}, map[string]string{}
 	}
 	s.links[event.Kind] = event.URL
+	s.reasons[event.Kind] = event.Reason
+}
+
+// reason is the text of the last alert of a kind.
+func (s *backupAlertSpy) reason(kind string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.reasons[kind]
 }
 
 // link is the page the last alert of a kind points to.

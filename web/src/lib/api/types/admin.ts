@@ -30,6 +30,7 @@ export type SettingsPatch = Partial<
 export type WorkspaceLimits = {
 	workspace_id: string;
 	allow_private_targets: boolean;
+	allow_hub_storage: boolean;
 	limits: Record<string, number>;
 };
 

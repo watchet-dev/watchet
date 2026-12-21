@@ -76,4 +76,10 @@ project is worked on.
   probe and the bucket works as without versioning, shown as `Unknown` (owner): a Cloudflare R2 token scoped to one
   bucket cannot read bucket settings, and the alternative was an account-wide token. R2 also names a version id
   for every object while keeping none and answers 501 to `versionId`, so version ids go only to buckets with
-  versioning `Enabled`; the first live R2 probe failed on exactly that.
+  versioning `Enabled`.
+- 2026-12-21 Workspace buckets (stage 14), owner: a bucket has a required name, and only members with
+  `backups.manage` see its endpoint, region, bucket, prefix and access key id (the endpoint can name the account,
+  as R2's does; members had no use for the key id). Hub storage is a per-workspace switch for hub admins, off for
+  new workspaces; migration 0022 turns it on for the workspaces that existed, so their backups do not stop on
+  upgrade. While it is off, scheduled slots record failed runs (`backup_failed` alerts) instead of skipping them
+  silently, and dumps already in hub storage stay readable and are cleaned by retention.

@@ -124,6 +124,7 @@
 			<WorkspacesTable
 				{items}
 				privateTargets={privateTargets.flags}
+				hubStorage={privateTargets.hubFlags}
 				onrename={handleRename}
 				onlimits={handleLimits}
 				ontransition={handleTransition}

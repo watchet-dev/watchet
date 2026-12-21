@@ -59,6 +59,9 @@ export default {
 	'admin.ws.col_objects': 'Objects',
 	'admin.ws.col_created': 'Created',
 	'admin.ws.col_private': 'Private targets',
+	'admin.ws.col_hub_storage': 'Hub storage',
+	'admin.ws.hub_storage_on': 'Allowed',
+	'admin.ws.hub_storage_off': 'Off',
 	'admin.ws.private_on': 'Allowed',
 	'admin.ws.private_off': 'Blocked',
 	'admin.ws.purge_in.one': 'purged in {n} day',
@@ -94,6 +97,9 @@ export default {
 	'admin.ws.private_label': 'Allow private targets',
 	'admin.ws.private_hint':
 		'Site checks may reach LAN, Tailscale and this hub’s own addresses, and the workspace’s own backup bucket may use a private http:// address.',
+	'admin.ws.hub_storage_label': 'May keep dumps in hub storage',
+	'admin.ws.hub_storage_hint':
+		'Off: backups of this workspace run only into its own bucket; dumps already in hub storage stay restorable.',
 	'admin.ws.confirm.private_on_text':
 		"Site checks of this workspace may reach private networks (LAN, Tailscale) and this hub's own addresses, for example a site on the same server. Loopback and cloud metadata stay blocked. Allow it only for a workspace you trust.",
 	'admin.ws.confirm.private_off_text':

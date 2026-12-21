@@ -19,6 +19,10 @@ own bucket. It builds the "External storage targets" design that waited in the S
 - A workspace's own bucket is set per workspace, by its developers (endpoint, bucket, prefix, access keys); a hub
   admin only approves the change, always. Existing dumps stay where they are (their repository is frozen), new
   dumps go to the new target; copying old dumps is the client's own `restic copy`.
+- A workspace's own bucket has a name the workspace sees in place of its address; the address and the access key
+  id are shown only to members who manage backups.
+- A hub admin decides per workspace whether it may keep dumps in hub storage: off for a new workspace, on for the
+  workspaces that existed before. Without it, a workspace backs up only to its own bucket.
 - An alert when a successful dump is smaller than half of the median of the job's last 7 successful dumps, on by
   default, off per job.
 
@@ -157,7 +161,8 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
 
 ## A workspace's own bucket
 
-- **S14-TGT-1** A workspace's target is the hub (its default) or its own bucket: endpoint (`https://`, or
+- **S14-TGT-1** A workspace's target is the hub (its default) or its own bucket: a name (1 to 60 characters once
+  trimmed, no control characters), endpoint (`https://`, or
   `http://` when the workspace may reach private addresses), region, bucket, prefix, path style, access key id and
   secret key, with the rules of `S14-CFG-1` and an endpoint of at most 300 characters. The secret key is sealed
   with the hub key (`backup_targets.secret_key`) and never returned.
@@ -200,6 +205,24 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
 - **S14-TGT-8** Workspace purge (`S5-REPO-3`) also cancels a pending change and forgets the secret keys of the
   workspace's targets; their repositories are then readable through nothing, and the bucket's content stays the
   client's.
+- **S14-TGT-9** A bucket's name stands for it in the workspace's notifications (`backup_target_*`) and on its
+  Storage card; the hub admins' review alert and table also give the bucket and the endpoint.
+- **S14-TGT-10** `S14-API-2` gives the endpoint, region, bucket, prefix, path style and access key id only to
+  members with the manage permission; other members get them empty (path style false), with the name, kind,
+  versioning, state and dates. The workspace's audit log names a target by its kind and name only.
+
+## Hub storage per workspace
+
+- **S14-HST-1** `workspaces.allow_hub_storage` is off for a workspace made after migration 0022 and on for the
+  ones that existed (`S14-MIG-2`). A hub admin sets it in Admin → Workspaces → Limits and access, through the
+  limits route (`allow_hub_storage`, confirm `workspace.limits`, audited with its old and new value).
+- **S14-HST-2** While it is off and the workspace has no active own bucket, no dump goes to hub storage: each
+  scheduled slot records a failed run with the reason "hub storage is off for this workspace: set up its own
+  bucket" and opens `backup_failed`; run now → 409 `hub_storage_off`. A change to the hub cannot be proposed or
+  approved (409 `hub_storage_off`), and an approved one is cancelled when it would apply (`backup_target_cancelled`,
+  audited as the system).
+- **S14-HST-3** Dumps already in hub storage stay: readable through read tokens and cleaned by retention. A new
+  server's repository is not created there: the agent's create call gets 403 `hub_storage_off`.
 
 ## Dump shrink alert
 
@@ -218,17 +241,20 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
   replaces the one-repository-per-server rule with one active repository per server and one per server and
   target, allows any location, and adds `archived_reason` `target_changed`. It adds `backup_jobs.shrink_alert`
   (1 for existing jobs) and the tables `backup_targets` and `backup_hub_bucket`. Existing rows keep their values.
+- **S14-MIG-2** Migration 0022 adds `backup_targets.name` (a stored bucket takes its bucket's name, cut to 60
+  characters) and `workspaces.allow_hub_storage` (on for the workspaces that exist, off by default).
 - **S14-API-1** Repository rows (`GET /repos`) gain `target` (`hub` or `bucket`), `storage` (`disk` or `bucket`),
   `location`, `frozen` (archived because the target changed), `moving` and `target_id`; snapshot rows gain
   `repo_id`, so a restore asks the read token of the repository holding the snapshot.
-- **S14-API-2** `GET /api/watchet/w/{ws}/backups/target` (members): `{current, pending}`; each a target
-  `{id, kind, endpoint, region, bucket, prefix, path_style, access_key_id, versioning, state, proposed_by,
+- **S14-API-2** `GET /api/watchet/w/{ws}/backups/target` (members): `{current, pending, hub_storage}`; each a
+  target `{id, kind, name, endpoint, region, bucket, prefix, path_style, access_key_id, versioning, state, proposed_by,
   proposed_ms, approved_by, approved_ms, effective_ms, applied_ms}`, `current` null for the hub, `pending` null
-  when nothing is pending. No route returns a secret key.
+  when nothing is pending; `hub_storage` says whether the workspace may keep dumps in hub storage (`S14-HST-1`).
+  No route returns a secret key.
 - **S14-API-3** `POST /api/watchet/w/{ws}/backups/target` (manage permission, confirm `backup.target_propose`,
-  target = the workspace id, 10 a minute per user): body `{kind: "hub"|"bucket", endpoint, region, bucket, prefix,
+  target = the workspace id, 10 a minute per user): body `{kind: "hub"|"bucket", name, endpoint, region, bucket, prefix,
   path_style, access_key_id, secret_access_key}` → 201 with the target; 400 `validation` with the fields,
-  409 `invalid_state` (a change pending, or the hub while on the hub), 422 `probe_failed`.
+  409 `invalid_state` (a change pending, or the hub while on the hub), 409 `hub_storage_off`, 422 `probe_failed`.
 - **S14-API-4** `POST /api/watchet/w/{ws}/backups/target/cancel` (manage permission) → 200 with the cancelled
   target, 409 `invalid_state` when nothing is pending.
 - **S14-API-5** `GET /api/watchet/hub/backups/targets` (hub admin): pending changes of every workspace with the
@@ -246,14 +272,17 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
 
 ## Interface
 
-- **S14-UI-1** The Backups page has a Storage card: the current target, a pending change with who proposed and
-  approved it, when it takes effect and Cancel, and "Use own bucket" / "Use hub storage" forms that ask for the
-  password and show a failed probe step. Repository cards show where the repository is and mark frozen ones; the
-  restore dialog asks the snapshot's repository. Admin → Backup storage, a section of its own, lists the pending
-  changes in a table (state, workspace, new storage, who proposed it and when, when it takes effect) with Approve
-  and Cancel, then the space backups use and the hub bucket (versioning, Object Lock, errors) with the move's
-  progress; the admin menu shows how many changes wait for approval. The job form has the "Alert when a dump
-  shrinks" switch. English and Russian. `[manual]`
+- **S14-UI-1** The Backups page has a Storage card: one line with the current target (a bucket by its name), a
+  short line for a pending change, a warning when hub storage is off for the workspace, and "Details", a side sheet
+  with the bucket's settings (for members who manage backups), the pending change with who proposed and approved
+  it, when it takes effect and Cancel, and the "Use own bucket" (its name first) and "Use hub storage" forms that
+  ask for the password and show a failed probe step. Repository cards show where the repository is and mark frozen
+  ones; the restore dialog asks the snapshot's repository. Admin → Backup storage, a section of its own, lists the
+  pending changes in a table (state, workspace, new storage by name with its address, who proposed it and when,
+  when it takes effect) with Approve and Cancel, then the space backups use and the hub bucket (versioning, Object
+  Lock, errors) with the move's progress; the admin menu shows how many changes wait for approval. Admin →
+  Workspaces shows and sets whether each workspace may keep dumps in hub storage. The job form has the "Alert when
+  a dump shrinks" switch. English and Russian. `[manual]`
 
 ## Verification
 

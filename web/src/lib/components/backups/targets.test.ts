@@ -4,6 +4,7 @@ import type { Repo, Target } from '#lib/api/types/backups.js';
 import {
 	awaitingApproval,
 	emptyBucketForm,
+	hubStorageOff,
 	missingFields,
 	movePercent,
 	pendingPhase,
@@ -26,6 +27,7 @@ describe('proposalOf', () => {
 	it('S14-UI-1 bucket trims the text fields, the secret key too (S3 keys hold no spaces)', () => {
 		const f = {
 			...emptyBucketForm(),
+			name: ' Off-site copy ',
 			endpoint: ' https://s3.example.test ',
 			region: ' auto ',
 			bucket: ' dumps ',
@@ -35,6 +37,7 @@ describe('proposalOf', () => {
 		};
 		expect(proposalOf('bucket', f)).toEqual({
 			kind: 'bucket',
+			name: 'Off-site copy',
 			endpoint: 'https://s3.example.test',
 			region: 'auto',
 			bucket: 'dumps',
@@ -49,6 +52,7 @@ describe('proposalOf', () => {
 describe('missingFields', () => {
 	it('S14-UI-1 names the empty required fields', () => {
 		expect(missingFields(emptyBucketForm())).toEqual([
+			'name',
 			'endpoint',
 			'bucket',
 			'access_key_id',
@@ -59,6 +63,7 @@ describe('missingFields', () => {
 	it('S14-UI-1 a filled form misses nothing; prefix and region may be empty', () => {
 		const f = {
 			...emptyBucketForm(),
+			name: 'Off-site',
 			endpoint: 'https://s3.example.test',
 			region: '',
 			bucket: 'dumps',
@@ -71,12 +76,42 @@ describe('missingFields', () => {
 	it('S14-UI-1 a secret key of only spaces is missing', () => {
 		const f = {
 			...emptyBucketForm(),
+			name: 'Off-site',
 			endpoint: 'https://s3.example.test',
 			bucket: 'dumps',
 			accessKeyId: 'AKIA',
 			secretAccessKey: '  '
 		};
 		expect(missingFields(f)).toEqual(['secret_access_key']);
+	});
+});
+
+describe('name of an own bucket', () => {
+	it('S14-UI-1 a name of only spaces is missing', () => {
+		const f = {
+			...emptyBucketForm(),
+			name: '   ',
+			endpoint: 'https://s3.example.test',
+			bucket: 'dumps',
+			accessKeyId: 'AKIA',
+			secretAccessKey: 'x'
+		};
+		expect(missingFields(f)).toEqual(['name']);
+	});
+});
+
+describe('hubStorageOff', () => {
+	const own = { id: 'x' } as Target;
+
+	it('S14-UI-1 is off when the workspace keeps dumps in hub storage without the switch', () => {
+		expect(hubStorageOff({ current: null, hub_storage: false })).toBe(true);
+	});
+
+	it.each([
+		['the switch is on', { current: null, hub_storage: true }],
+		['it has its own bucket', { current: own, hub_storage: false }]
+	])('S14-UI-1 is not off when %s', (_, s) => {
+		expect(hubStorageOff(s)).toBe(false);
 	});
 });
 

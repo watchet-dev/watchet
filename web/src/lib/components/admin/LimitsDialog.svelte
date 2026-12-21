@@ -24,7 +24,11 @@
 	let { open = $bindable(), workspace, onsaved }: Props = $props();
 
 	let current = $state<WorkspaceLimits | null>(null);
-	let draft = $state<LimitsDraft>({ limits: {}, allow_private_targets: false });
+	let draft = $state<LimitsDraft>({
+		limits: {},
+		allow_private_targets: false,
+		allow_hub_storage: false
+	});
 	let password = $state('');
 	let pwError = $state<string>();
 	let serverErrors = $state<Record<string, string>>({});

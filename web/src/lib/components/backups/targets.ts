@@ -1,9 +1,16 @@
 // Storage targets of a workspace (stage 14, S14-UI-1): the bucket form, the failed-probe step,
 // where a repository lives, and the progress of a move.
 import { ApiError } from '#lib/api/http.js';
-import type { ProbeStep, Repo, Target, TargetProposal } from '#lib/api/types/backups.js';
+import type {
+	ProbeStep,
+	Repo,
+	Target,
+	TargetProposal,
+	TargetStatus
+} from '#lib/api/types/backups.js';
 
 export type BucketForm = {
+	name: string;
 	endpoint: string;
 	region: string;
 	bucket: string;
@@ -15,6 +22,7 @@ export type BucketForm = {
 
 /** An empty form with path style on; the hub reads an empty region as us-east-1 (S14-API-3). */
 export const emptyBucketForm = (): BucketForm => ({
+	name: '',
 	endpoint: '',
 	region: '',
 	bucket: '',
@@ -29,6 +37,7 @@ export function proposalOf(kind: 'hub' | 'bucket', f: BucketForm): TargetProposa
 	if (kind === 'hub') return { kind: 'hub' };
 	return {
 		kind: 'bucket',
+		name: f.name.trim(),
 		endpoint: f.endpoint.trim(),
 		region: f.region.trim(),
 		bucket: f.bucket.trim(),
@@ -42,6 +51,7 @@ export function proposalOf(kind: 'hub' | 'bucket', f: BucketForm): TargetProposa
 /** API names of the required fields still empty; the hub stays the judge of their content. */
 export function missingFields(f: BucketForm): string[] {
 	const out: string[] = [];
+	if (!f.name.trim()) out.push('name');
 	if (!f.endpoint.trim()) out.push('endpoint');
 	if (!f.bucket.trim()) out.push('bucket');
 	if (!f.accessKeyId.trim()) out.push('access_key_id');
@@ -81,6 +91,10 @@ const CAUSES = new Map<string, ProbeCause>([
 export function probeCause(code: string): ProbeCause | null {
 	return CAUSES.get(code) ?? null;
 }
+
+/** Dumps are in hub storage although a hub admin turned it off for this workspace: backups do not run. */
+export const hubStorageOff = (s: Pick<TargetStatus, 'current' | 'hub_storage'>): boolean =>
+	!s.hub_storage && s.current === null;
 
 export type RepoPlace = 'hub_disk' | 'hub_bucket' | 'own_bucket';
 
