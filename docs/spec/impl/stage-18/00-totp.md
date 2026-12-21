@@ -32,7 +32,8 @@ password change does (`S0-AUTH-23`).
   on gets `409 totp_enabled`.
 - **S18-ENR-2** `POST /api/watchet/account/totp/enable` `{code}` with a code of the pending secret turns TOTP on:
   it stores the sealed secret, creates ten recovery codes and returns them once (`recovery_codes`), ends the
-  user's other sessions and audits `account.totp_enable` with the number of sessions ended. A wrong code answers
+  user's other sessions, drops the confirm tokens the user got with the password alone (`S18-CNF-1`) and audits
+  `account.totp_enable` with the number of sessions ended. A wrong code answers
   `400 totp_code_invalid`; after 10 wrong codes, after 10 minutes or without a setup it answers
   `409 totp_setup_expired`.
 - **S18-ENR-3** `POST /api/watchet/account/totp/disable` `{password, code}` with an authenticator code turns TOTP
@@ -54,9 +55,10 @@ password change does (`S0-AUTH-23`).
   recovery code. On success it creates the session and answers as a sign-in without TOTP (`Me` and the cookie);
   the `auth.login` audit row names the method (`totp` or `recovery_code`) and, for a recovery code, how many are
   left. A wrong code answers `400 totp_code_invalid`.
-- **S18-LOG-3** A ticket is valid for 5 minutes, once, and for at most 5 wrong codes; it also stops being valid
-  when the account is disabled, its password changes or its TOTP is turned off or reset. An invalid ticket
-  answers `400 totp_ticket_invalid`, and the SPA returns to the password step.
+- **S18-LOG-3** A ticket is valid for 5 minutes, for one request at a time, once, and for at most 5 wrong codes;
+  an account keeps at most 5 pending tickets. It also stops being valid when the account changes after the
+  password step: disabled (even if enabled again), a new password, TOTP turned off or reset, a profile edit. An
+  invalid ticket answers `400 totp_ticket_invalid`, and the SPA returns to the password step.
 - **S18-LOG-4** The code step is throttled with the sign-in rules (`S0-AUTH-*`): a wrong code counts as a failed
   sign-in for the email and address pair, the address, its network and the email delay, and a right one clears
   them as a sign-in does; nothing locks the account. The password step of an account with TOTP on counts no
@@ -92,7 +94,8 @@ password change does (`S0-AUTH-23`).
 - **S18-WS-2** While the requirement is on, every `/api/watchet/w/{ws}/…` route answers `403 totp_required` to a
   signed-in caller without TOTP, a member or a hub admin, checked at dispatch and again inside a write. A caller
   who would get `404` still gets it. The caller's other workspaces, the account routes and the hub admin's routes
-  on the workspace outside `/w/{ws}/` are unaffected.
+  on the workspace outside `/w/{ws}/` are unaffected. On such an answer the SPA reads `/me` again, so an open page
+  switches to the screen of S18-UI-1 without a reload.
 - **S18-WS-3** `GET /api/watchet/me` returns `totp_required` on each membership's workspace.
 - **S18-WS-4** The members list returns `totp` for each member to the owner, members holding `members.manage`
   and hub admins; others get no such field.
