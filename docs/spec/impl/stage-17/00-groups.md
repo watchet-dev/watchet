@@ -56,7 +56,7 @@ group; groups do not nest. Tags stay as they are.
 
 ## Data
 
-- **S17-MIG-1** Migration 0017 adds the table `item_groups` and a nullable `group_id` on `sites`, `ssl_targets`,
+- **S17-MIG-1** Migration 0018 adds the table `item_groups` and a nullable `group_id` on `sites`, `ssl_targets`,
   `servers` and `heartbeats` that is cleared when its group is deleted.
 
 ## Interface

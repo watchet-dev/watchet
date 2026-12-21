@@ -5,14 +5,14 @@ import (
 	"testing"
 )
 
-// TestS17_MIG_1_GroupsClearOnDelete upgrades Stage 16 rows: every item starts without a group, takes one, and is
-// left without it when the group is deleted.
+// TestS17_MIG_1_GroupsClearOnDelete upgrades rows made before 0018: every item starts without a group, takes
+// one, and is left without it when the group is deleted.
 func TestS17_MIG_1_GroupsClearOnDelete(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
 	ctx := t.Context()
-	if err := d.migrateTo(ctx, 16); err != nil {
+	if err := d.migrateTo(ctx, 17); err != nil {
 		t.Fatal(err)
 	}
 	if err := d.Write(ctx, func(tx *Tx) error {
@@ -28,7 +28,7 @@ INSERT INTO heartbeats (id, workspace_id, name, schedule_kind, period_s, grace_s
 		t.Fatal(err)
 	}
 	result, err := d.Migrate(ctx, dir, "stage17")
-	if err != nil || result.From != 16 || result.To != latestMigration(t) {
+	if err != nil || result.From != 17 || result.To != latestMigration(t) {
 		t.Fatalf("upgrade = %+v, %v", result, err)
 	}
 	tables := []string{"sites", "ssl_targets", "servers", "heartbeats"}
