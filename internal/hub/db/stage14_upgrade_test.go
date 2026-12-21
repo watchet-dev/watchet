@@ -13,7 +13,7 @@ func TestS14_MIG_1_BackupTargetsUpgrade(t *testing.T) {
 	dir := t.TempDir()
 	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
 	ctx := t.Context()
-	if err := d.migrateTo(ctx, 17); err != nil {
+	if err := d.migrateTo(ctx, 18); err != nil {
 		t.Fatal(err)
 	}
 	const name = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -34,7 +34,7 @@ INSERT INTO backup_read_tokens(id,repo_id,token_hash,created_ms,expires_ms) VALU
 		t.Fatal(err)
 	}
 	result, err := d.Migrate(ctx, dir, "stage14")
-	if err != nil || result.From != 17 || result.To != latestMigration(t) || result.Snapshot == "" {
+	if err != nil || result.From != 18 || result.To != latestMigration(t) || result.Snapshot == "" {
 		t.Fatalf("upgrade = %+v, %v", result, err)
 	}
 	for _, where := range []string{

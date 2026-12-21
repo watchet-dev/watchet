@@ -210,7 +210,7 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
 
 ## Data, API and alerts
 
-- **S14-MIG-1** Migration 0018 rebuilds `backup_repos` (with its cascading children kept, as `S11-MIG-1`): it adds
+- **S14-MIG-1** Migration 0019 rebuilds `backup_repos` (with its cascading children kept, as `S11-MIG-1`): it adds
   `target_id`, `storage` (`disk` or `bucket`), `move_state`, `move_started_ms`, `moved_ms`, `lock_extended_ms`,
   replaces the one-repository-per-server rule with one active repository per server and one per server and
   target, allows any location, and adds `archived_reason` `target_changed`. It adds `backup_jobs.shrink_alert`
