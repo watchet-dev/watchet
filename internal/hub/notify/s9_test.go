@@ -28,7 +28,7 @@ func TestS9_MSG_4_TestNotificationInChannelLanguage(t *testing.T) {
 	if err != nil || !result.OK {
 		t.Fatalf("test send = %+v, %v", result, err)
 	}
-	body := "Watchet может присылать оповещения в этот чат.\nЯзык: русский\nЧасовой пояс: Europe/Moscow, сейчас 03:00"
+	body := "Watchet может присылать сюда оповещения.\nЯзык: русский\nЧасовой пояс: Europe/Moscow, сейчас 03:00"
 	if sent.Title != "Тестовое уведомление" || sent.Body != body || sent.Lang != "ru" || sent.Event != "test" {
 		t.Fatalf("test message = %+v", sent)
 	}

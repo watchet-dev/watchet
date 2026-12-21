@@ -1,0 +1,164 @@
+package email
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+
+	"github.com/watchet-dev/watchet/internal/clock"
+	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/notify"
+	"github.com/watchet-dev/watchet/internal/hub/quota"
+	"github.com/watchet-dev/watchet/internal/hub/secrets"
+	"github.com/watchet-dev/watchet/internal/hub/settings"
+)
+
+const (
+	sealedTable   = "settings"
+	sealedColumn  = "smtp_password"
+	settingsRowID = "global"
+
+	// Quota is the workspace limit of emails a day (S15-LIM-3).
+	Quota        = "emails_day"
+	defaultQuota = 100
+
+	// Skip codes of a delivery over a limit (S15-LIM-1).
+	LimitWorkspace = "email_limit_workspace"
+	LimitHub       = "email_limit_hub"
+)
+
+// ErrOff is the error of a send without SMTP settings (S15-MAIL-3).
+var ErrOff = errors.New("email: SMTP is not set up")
+
+// RegisterSecrets declares the sealed SMTP password before key verification.
+func RegisterSecrets(keys *secrets.Keyring) error {
+	return keys.RegisterField(sealedTable, sealedColumn)
+}
+
+// Service sends emails and serves the SMTP settings.
+type Service struct {
+	db      *db.DB
+	keys    *secrets.Keyring
+	clock   clock.Clock
+	quota   *quota.Service
+	network Network
+}
+
+// New creates the service; register its quota before the registries freeze.
+func New(d *db.DB, keys *secrets.Keyring, c clock.Clock, q *quota.Service, n Network) *Service {
+	return &Service{db: d, keys: keys, clock: c, quota: q, network: n}
+}
+
+// RegisterQuota adds the workspace limit emails_day and its usage (S15-LIM-3).
+func (s *Service) RegisterQuota() error {
+	return errors.Join(s.quota.Register(Quota, defaultQuota), s.quota.Count(Quota, s.usage))
+}
+
+func (s *Service) usage(ctx context.Context, q db.Querier, workspaceID string) (int64, error) {
+	return sent(ctx, q, &workspaceID, s.clock.Now().Add(-window))
+}
+
+// Configured reports whether the hub has SMTP settings; an email channel cannot be added without them.
+func Configured(ctx context.Context, q db.Querier) (bool, error) {
+	stored, err := settings.GetSMTP(ctx, q)
+	return stored.Host != "", err
+}
+
+// server reads the SMTP settings with the password opened.
+func (s *Service) server(ctx context.Context, q db.Querier) (Server, error) {
+	stored, err := settings.GetSMTP(ctx, q)
+	if err != nil {
+		return Server{}, err
+	}
+	if stored.Host == "" {
+		return Server{}, ErrOff
+	}
+	out := Server{
+		Host: stored.Host, Port: stored.Port, Security: stored.Security, User: stored.User, From: stored.From,
+	}
+	if stored.Password != "" {
+		password, err := s.keys.Open(sealedTable, sealedColumn, settingsRowID, stored.Password)
+		if err != nil {
+			return Server{}, errors.New("email: the SMTP password cannot be read, enter it again")
+		}
+		out.Password = string(password)
+	}
+	return out, nil
+}
+
+// Kind identifies the email channel type.
+func (*Service) Kind() string { return "email" }
+
+// Send emails one message to a channel's recipients within the limits (S15-MAIL-2, S15-LIM-1).
+func (s *Service) Send(ctx context.Context, raw json.RawMessage, m notify.Message) error {
+	c, err := Parse(raw)
+	if err != nil {
+		return errors.New("email: the channel settings cannot be read")
+	}
+	server, err := s.server(ctx, s.db.Reader())
+	if err != nil {
+		return err
+	}
+	var scope *string
+	if id, ok := notify.Workspace(ctx); ok {
+		scope = &id
+	}
+	reservation, err := s.reserve(ctx, scope, len(c.To))
+	if err != nil {
+		return err
+	}
+	msg, err := Compose(server.From, c.To, m, s.clock.Now())
+	if err == nil {
+		_, err = server.deliver(ctx, s.network, c.To, msg)
+	}
+	if err != nil {
+		// Nothing was accepted: the attempt does not count (S15-LIM-2).
+		if releaseErr := s.release(context.WithoutCancel(ctx), reservation); releaseErr != nil {
+			return errors.Join(err, releaseErr)
+		}
+		return err
+	}
+	return nil
+}
+
+// reserve counts an attempt against the limits before the hub connects (S15-LIM-1). The single writer makes the
+// check and the insert one step, so concurrent sends cannot pass a limit together.
+func (s *Service) reserve(ctx context.Context, workspaceID *string, recipients int) (string, error) {
+	id := db.NewID(s.clock)
+	err := s.db.Write(ctx, func(tx *db.Tx) error {
+		since := tx.Now().Add(-window)
+		if err := pruneSends(ctx, tx, since); err != nil {
+			return err
+		}
+		stored, err := settings.GetSMTP(ctx, tx)
+		if err != nil {
+			return err
+		}
+		hub, err := sent(ctx, tx, nil, since)
+		if err != nil {
+			return err
+		}
+		if hub+int64(recipients) > int64(stored.DailyLimit) {
+			return &notify.Skip{Code: LimitHub}
+		}
+		if workspaceID != nil {
+			limit, err := s.quota.Limit(ctx, tx, *workspaceID, Quota)
+			if err != nil {
+				return err
+			}
+			used, err := sent(ctx, tx, workspaceID, since)
+			if err != nil {
+				return err
+			}
+			if used+int64(recipients) > int64(limit) {
+				return &notify.Skip{Code: LimitWorkspace}
+			}
+		}
+		return insertSend(ctx, tx, id, workspaceID, recipients)
+	})
+	return id, err
+}
+
+func (s *Service) release(ctx context.Context, id string) error {
+	return s.db.Write(ctx, func(tx *db.Tx) error { return deleteSend(ctx, tx, id) })
+}

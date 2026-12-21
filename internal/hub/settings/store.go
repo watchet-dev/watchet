@@ -112,3 +112,31 @@ func SetTelegramBot(ctx context.Context, tx *db.Tx, token, username string) erro
 		token, username)
 	return err
 }
+
+// SMTP is the hub's mail server for email channels (S15-SMTP-1); Password is its secrets envelope, "" without one.
+type SMTP struct {
+	Host       string
+	Port       int
+	Security   string // starttls or tls
+	User       string
+	Password   string
+	From       string
+	DailyLimit int // emails a day across the hub (S15-LIM-1)
+}
+
+// GetSMTP reads the SMTP settings; Host is "" while none are set.
+func GetSMTP(ctx context.Context, q db.Querier) (SMTP, error) {
+	var s SMTP
+	err := q.QueryRowContext(ctx, `SELECT smtp_host, smtp_port, smtp_security, smtp_user, smtp_password, smtp_from,
+		email_daily_limit FROM settings WHERE id = 'global'`).
+		Scan(&s.Host, &s.Port, &s.Security, &s.User, &s.Password, &s.From, &s.DailyLimit)
+	return s, err
+}
+
+// SetSMTP stores the SMTP settings. Like SetTelegramBot it leaves updated alone.
+func SetSMTP(ctx context.Context, tx *db.Tx, s SMTP) error {
+	_, err := tx.ExecContext(ctx, `UPDATE settings SET smtp_host = ?, smtp_port = ?, smtp_security = ?, smtp_user = ?,
+		smtp_password = ?, smtp_from = ?, email_daily_limit = ? WHERE id = 'global'`,
+		s.Host, s.Port, s.Security, s.User, s.Password, s.From, s.DailyLimit)
+	return err
+}

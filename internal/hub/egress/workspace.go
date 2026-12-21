@@ -211,6 +211,7 @@ func (s *Service) CloseIdleConnections() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.retirePublicLocked()
+	s.retirePrivateLocked()
 	for id := range s.workspaces {
 		s.retireWorkspaceLocked(id)
 	}

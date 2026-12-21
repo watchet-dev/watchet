@@ -1,8 +1,9 @@
 # Configuration
 
 The hub and the agent read their settings from environment variables. Most hub settings that change during
-operation (retention, expiry thresholds, network check targets, the hub's addresses) are in the UI under
-**Admin → Settings** instead; the variables below are the ones a running hub cannot change by itself.
+operation (retention, expiry thresholds, network check targets, the hub's addresses, the Telegram bot, and the
+SMTP server and daily limit for email alerts) are in the UI under **Admin → Settings** instead; the variables
+below are the ones a running hub cannot change by itself.
 
 ## Hub
 

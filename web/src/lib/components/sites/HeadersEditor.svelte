@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Request headers as key/value rows. Stored values come back masked (S2-API-17); a masked row
-	// is sent as is and the hub keeps the stored value (S2-API-3).
+	// is sent as is and the hub keeps the stored value (S2-API-3). Webhook channels use it too
+	// (S15-WH-1), with their own limit and help text.
 	import Plus from '@lucide/svelte/icons/plus';
 	import X from '@lucide/svelte/icons/x';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -9,11 +10,11 @@
 	import Field from '#lib/components/common/Field.svelte';
 	import { headerRow, MASK, type HeaderRow } from './form.js';
 
-	type Props = { rows: HeaderRow[]; error?: string };
-	let { rows = $bindable(), error }: Props = $props();
+	type Props = { rows: HeaderRow[]; error?: string; max?: number; help?: string };
+	let { rows = $bindable(), error, max = 20, help }: Props = $props();
 </script>
 
-<Field label={t('sites.form.headers')} optional {error} help={t('sites.form.headers_hint')}>
+<Field label={t('sites.form.headers')} optional {error} help={help ?? t('sites.form.headers_hint')}>
 	<div class="flex flex-col gap-2">
 		{#each rows as row (row.id)}
 			<div class="flex gap-2">
@@ -48,7 +49,7 @@
 			variant="ghost"
 			size="sm"
 			class="self-start"
-			disabled={rows.length >= 20}
+			disabled={rows.length >= max}
 			onclick={() => (rows = [...rows, headerRow()])}
 		>
 			<Plus />{t('sites.form.header_add')}

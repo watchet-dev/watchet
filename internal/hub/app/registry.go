@@ -29,8 +29,11 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
 	"github.com/watchet-dev/watchet/internal/hub/maintenance"
 	notifyapi "github.com/watchet-dev/watchet/internal/hub/notify/api"
+	"github.com/watchet-dev/watchet/internal/hub/notify/email"
 	"github.com/watchet-dev/watchet/internal/hub/notify/hubbot"
+	"github.com/watchet-dev/watchet/internal/hub/notify/ntfy"
 	"github.com/watchet-dev/watchet/internal/hub/notify/telegram"
+	"github.com/watchet-dev/watchet/internal/hub/notify/webhook"
 	"github.com/watchet-dev/watchet/internal/hub/servers"
 	serversapi "github.com/watchet-dev/watchet/internal/hub/servers/api"
 	"github.com/watchet-dev/watchet/internal/hub/settings"
@@ -171,6 +174,17 @@ func (m *deliveryModule) Register(a *App, r *httpx.Router) error {
 	}
 	m.bot = hubbot.New(a.DB, a.Keys, tg, a.Quota, a.Clock, a.Log)
 	tg.UseHubBot(m.bot.Token)
+	network := a.Config.TestSMTP
+	if network.Dial == nil {
+		network.Dial = a.Egress.HubDialContext
+	}
+	mail := email.New(a.DB, a.Keys, a.Clock, a.Quota, network)
+	if err := errors.Join(
+		a.Notify.Register(webhook.New(a.Egress, a.Clock)), a.Notify.Register(ntfy.New(a.Egress, a.Clock)),
+		a.Notify.Register(mail), mail.RegisterQuota(),
+	); err != nil {
+		return err
+	}
 	if err := a.Egress.RegisterJobs(a.Jobs); err != nil {
 		return err
 	}
@@ -190,6 +204,10 @@ func (m *deliveryModule) Register(a *App, r *httpx.Router) error {
 	}
 	bot := hubbot.Routes{Bot: m.bot, Access: a.Access}
 	if err := bot.Register(r); err != nil {
+		return err
+	}
+	smtp := email.Routes{Email: mail, Access: a.Access}
+	if err := smtp.Register(r); err != nil {
 		return err
 	}
 	return a.Dashboard.RegisterRoutes(r, a.Access)

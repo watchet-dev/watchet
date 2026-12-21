@@ -114,7 +114,7 @@ need a rebuild of `notification_channels`, whose `DROP` cascades into `alert_rul
   are translated; an HTTP status reads `HTTP 502`. A recovery reason that only repeats the title (`recovered`,
   `back online`, `latency normal`) is left out. Any other text (an error message, a restic error, a health
   component's detail) is shown as it came.
-- **S9-MSG-4** The test notification (`Test notification`) says that Watchet can send alerts to this chat and
+- **S9-MSG-4** The test notification (`Test notification`) says that Watchet can send alerts here and
   shows the workspace, the language, and the time zone with the current time there. The summary of collapsed
   alerts (`N more alerts: …`) and the direct `hub_health` message are in the channel's language too.
 - **S9-MSG-5** Every text has a Russian form with Russian plurals: `🔴 *example.com не отвечает*`,

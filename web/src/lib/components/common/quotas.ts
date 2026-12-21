@@ -9,6 +9,7 @@ export const QUOTAS = [
 	'servers',
 	'error_projects',
 	'channels',
+	'emails_day',
 	'backup_gb'
 ] as const;
 

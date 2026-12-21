@@ -9,7 +9,7 @@ export default {
 	'notifications.off': 'Off',
 
 	'notifications.col.channel': 'Channel',
-	'notifications.col.target': 'Chat',
+	'notifications.col.target': 'Sends to',
 	'notifications.col.last': 'Last send',
 	'notifications.col.default': 'Default',
 	'notifications.col.enabled': 'Enabled',
@@ -37,6 +37,17 @@ export default {
 	'notifications.type.hub_bot_short': 'bot of this hub',
 	'notifications.error.telegram_bot_off':
 		'This hub has no Telegram bot. An administrator adds one in Admin → Settings.',
+	'notifications.type.webhook': 'Webhook',
+	'notifications.type.webhook_text': 'The hub posts each alert as signed JSON to a URL of yours.',
+	'notifications.type.ntfy': 'ntfy',
+	'notifications.type.ntfy_text':
+		'Push notifications in the ntfy app on a phone or computer, through ntfy.sh or your own server.',
+	'notifications.type.email': 'Email',
+	'notifications.type.email_text': 'Alerts go to up to 10 email addresses.',
+	'notifications.type.email_off': 'This hub cannot send email: SMTP is not set up yet.',
+	'notifications.type.email_setup': 'Set up SMTP in Admin → Settings',
+	'notifications.error.smtp_off':
+		'This hub cannot send email yet. An administrator sets up SMTP in Admin → Settings.',
 
 	'notifications.lang.en': 'English',
 	'notifications.lang.ru': 'Русский',
@@ -88,6 +99,28 @@ export default {
 	'notifications.err.test_interrupted': 'The test was interrupted.',
 	'notifications.err.delivery_unavailable': 'This message was already handled.',
 	'notifications.err.invalid_message': 'Skipped: the stored message could not be read.',
+	'notifications.err.email_limit_workspace':
+		'Skipped: the workspace reached its daily email limit.',
+	'notifications.err.email_limit_hub': 'Skipped: the hub reached its daily email limit.',
+	'notifications.err.receiver_rate_limited':
+		'The receiver asked to slow down. The hub tries again later.',
+	'notifications.err.receiver_denied':
+		'The receiver refused the request: check the token or the headers.',
+	'notifications.err.receiver_error': 'The receiver answered with a server error.',
+	'notifications.err.address_not_allowed':
+		'The address is not allowed: the hub does not send to this network.',
+	'notifications.err.settings_unreadable': 'The channel settings cannot be read. Enter them again.',
+	'notifications.err.receiver_tls': 'TLS with the receiver failed: check its certificate.',
+	'notifications.err.receiver_unreachable': 'Could not reach the receiver.',
+	'notifications.err.smtp_off': 'The hub has no SMTP settings now.',
+	'notifications.err.smtp_password':
+		'The SMTP password cannot be read. An administrator enters it again in Admin → Settings.',
+	'notifications.err.smtp_auth': 'The mail server refused the user name or password.',
+	'notifications.err.smtp_starttls':
+		'The mail server does not offer STARTTLS. Choose TLS or another port.',
+	'notifications.err.smtp_tls':
+		'TLS with the mail server failed: check the encryption, the port and the server’s certificate.',
+	'notifications.err.smtp_unreachable': 'Could not reach the mail server.',
 
 	'notifications.channel.add': 'Add channel',
 	'notifications.channel.edit': 'Edit channel',
@@ -118,6 +151,49 @@ export default {
 	'notifications.field.chat': 'Chat ID',
 	'notifications.field.chat_help':
 		'A numeric chat ID, or @name of a public channel. Add the bot to the chat first.',
+	'notifications.field.url': 'URL',
+	'notifications.field.url_help': 'The hub sends each alert here as JSON.',
+	'notifications.field.method': 'Method',
+	'notifications.field.headers_help':
+		'Sent with every request, for example Authorization. Values are stored encrypted and never shown again.',
+	'notifications.field.server': 'Server',
+	'notifications.field.server_help': 'https://ntfy.sh or the address of your own ntfy server.',
+	'notifications.field.topic': 'Topic',
+	'notifications.field.topic_help':
+		'Subscribe to it in the ntfy app. On a public server anyone who knows the topic can read it: pick a name that is hard to guess.',
+	'notifications.field.ntfy_token': 'Access token',
+	'notifications.field.ntfy_token_help':
+		'Only for a server or topic that requires one. Stored encrypted.',
+	'notifications.field.ntfy_token_keep': 'Leave empty to keep the current token ({masked}).',
+	'notifications.field.ntfy_token_clear': 'Remove the stored token',
+	'notifications.field.to': 'Recipients',
+	'notifications.field.to_help':
+		'Up to 10 addresses, separated by commas or new lines. Each recipient counts against the daily email limit.',
+	'notifications.secret.title': 'Signing secret',
+	'notifications.secret.later':
+		'The hub creates a signing secret when you save. Use it to check the X-Watchet-Signature header.',
+	'notifications.secret.once':
+		'Copy the secret now: it is not shown again. Use it to check the X-Watchet-Signature header.',
+	'notifications.secret.masked': 'Current secret: {masked}',
+	'notifications.secret.new': 'New secret',
+	'notifications.secret.confirm':
+		'The current secret stops working at once: update your receiver with the new one.',
+	'notifications.secret.replace': 'Replace secret',
+	'notifications.cfg.url.invalid': 'Enter an http or https URL without a user name or password.',
+	'notifications.cfg.headers.invalid':
+		'Check the headers: a name of letters, digits and dashes, a value on one line.',
+	'notifications.cfg.headers.not_allowed':
+		'The hub sets Content-Type, User-Agent, Host and X-Watchet-… itself.',
+	'notifications.cfg.headers.too_many': 'At most 10 headers.',
+	'notifications.cfg.headers.reenter':
+		'The address is on another host now: enter the header values again.',
+	'notifications.cfg.topic.invalid': '1 to 64 letters, digits, _ or -.',
+	'notifications.cfg.token.invalid': 'Printable characters without spaces.',
+	'notifications.cfg.token.reenter': 'The server changed: enter the token again or remove it.',
+	'notifications.cfg.to.required': 'Enter at least one address.',
+	'notifications.cfg.to.invalid': 'One of the addresses is not an email address.',
+	'notifications.cfg.to.duplicate': 'An address is listed twice.',
+	'notifications.cfg.to.too_many': 'At most 10 addresses.',
 	'notifications.field.enabled': 'Enabled',
 	'notifications.field.default': 'Default channel',
 	'notifications.field.default_help':

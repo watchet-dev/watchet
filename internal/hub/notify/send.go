@@ -6,8 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
-	"slices"
-	"strings"
 
 	"github.com/watchet-dev/watchet/internal/hub/alerttext"
 	"github.com/watchet-dev/watchet/internal/hub/db"
@@ -92,7 +90,7 @@ func (s *Sender) SendDirect(ctx context.Context, channelID string, m Message) er
 	if !state.nextAvailable(s.clock.Now()).IsZero() {
 		return errors.New("rate_limited")
 	}
-	attempt, err := s.send(ctx, state, m, func(ctx context.Context) (Notifier, json.RawMessage, error) {
+	attempt, err := s.send(ctx, state, nil, m, func(ctx context.Context) (Notifier, json.RawMessage, error) {
 		return s.notifier(ctx, nil, channelID)
 	})
 	if err != nil {
@@ -111,23 +109,15 @@ func configRedactor(cfg json.RawMessage) func(string) string {
 	if err := decoder.Decode(&value); err != nil {
 		return redact.String
 	}
-	secrets := secretValues(nil, value)
 	var masks []string
-	for _, secret := range secrets {
-		if secret != "" {
-			masks = append(masks, secret, url.QueryEscape(secret), url.PathEscape(secret))
-		}
+	for _, secret := range secretValues(nil, value) {
+		masks = append(masks, secret, url.QueryEscape(secret), url.PathEscape(secret))
 	}
-	slices.SortFunc(masks, func(a, b string) int { return len(b) - len(a) })
 
 	// Config values are chosen by workspace members, so they stay out of the hub-wide registry:
 	// each one is masked only in this call's error text.
-	replacements := make([]string, 0, len(masks)*2)
-	for _, mask := range masks {
-		replacements = append(replacements, mask, "***")
-	}
-	local := strings.NewReplacer(replacements...)
-	return func(detail string) string { return redact.String(local.Replace(detail)) }
+	local := Mask(masks...)
+	return func(detail string) string { return redact.String(local(detail)) }
 }
 
 func secretValues(values []string, value any) []string {

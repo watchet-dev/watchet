@@ -23,6 +23,25 @@ type Message struct {
 	Fields   map[string]string `json:"fields,omitempty"`
 	At       time.Time         `json:"at"`
 	Lang     string            `json:"lang,omitempty"` // the channel's language; "" in messages stored before Stage 9
+	// Source and Incident describe the incident a message is about, for webhooks (S15-WH-3); nil for a test, a
+	// summary and messages stored before Stage 15.
+	Source   *MessageSource   `json:"source,omitempty"`
+	Incident *MessageIncident `json:"incident,omitempty"`
+}
+
+// MessageSource is the object an incident is about.
+type MessageSource struct {
+	Type string `json:"type"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// MessageIncident is the incident a message is about; ResolvedAt is set on its recovery message only.
+type MessageIncident struct {
+	ID         string     `json:"id"`
+	Kind       string     `json:"kind"`
+	StartedAt  time.Time  `json:"started_at"`
+	ResolvedAt *time.Time `json:"resolved_at"`
 }
 
 func truncate(s string, limit int) string {
@@ -38,24 +57,35 @@ func truncate(s string, limit int) string {
 
 func renderMessage(m Message) (string, string, error) {
 	m.Title = truncate(m.Title, 200)
+	if m.Source != nil {
+		source := *m.Source
+		source.Name = truncate(source.Name, 200)
+		m.Source = &source
+	}
 	for {
 		body, err := json.Marshal(m)
 		if err != nil || len(body) <= 4096 {
 			return m.Title, string(body), err
 		}
 		over := len(body) - 4096
-		if m.Body != "" {
+		switch {
+		case m.Body != "":
 			m.Body = truncate(m.Body, max(0, len(m.Body)-over))
-		} else {
+		case m.URL != "":
 			m.URL = truncate(m.URL, max(0, len(m.URL)-over))
+		default:
+			// Only the webhook's context is left to give up; the text and its title stay.
+			m.Source, m.Incident = nil, nil
 		}
 	}
 }
 
 // draft is what a message about i says before a channel's language and time zone (S9-MSG-1).
 type draft struct {
-	alert alerttext.Alert
-	url   string
+	alert    alerttext.Alert
+	url      string
+	source   *MessageSource
+	incident *MessageIncident
 }
 
 func (e *Engine) draft(ctx context.Context, q db.Querier, scope *string, i incident, event string, now time.Time) (draft, error) {
@@ -74,7 +104,16 @@ func (e *Engine) draft(ctx context.Context, q db.Querier, scope *string, i incid
 	if e.publicURL != nil {
 		base = strings.TrimRight(e.publicURL(), "/")
 	}
-	return draft{alert: a, url: base + i.URL}, nil
+	d := draft{alert: a, url: base + i.URL}
+	if i.ID != "" {
+		d.source = &MessageSource{Type: i.SourceType, ID: i.SourceID, Name: i.SourceName}
+		d.incident = &MessageIncident{ID: i.ID, Kind: i.Kind, StartedAt: a.Started.UTC()}
+		if event == "resolved" {
+			at := now.UTC()
+			d.incident.ResolvedAt = &at
+		}
+	}
+	return d, nil
 }
 
 // message renders a draft in the language and time zone of one channel.
@@ -83,7 +122,7 @@ func (d draft) message(c channel) Message {
 	title, body := l.Message(d.alert)
 	return Message{
 		Event: d.alert.Event, Severity: Severity(d.alert.Severity), Title: truncate(title, 200), Body: body,
-		URL: d.url, At: d.alert.At.UTC(), Lang: l.Lang(),
+		URL: d.url, At: d.alert.At.UTC(), Lang: l.Lang(), Source: d.source, Incident: d.incident,
 	}
 }
 

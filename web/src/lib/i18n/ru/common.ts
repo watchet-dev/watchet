@@ -61,6 +61,7 @@ export default {
 	'common.quota.error_projects': 'Проекты ошибок',
 	'common.quota.channels': 'Каналы уведомлений',
 	'common.quota.backup_gb': 'Хранилище бэкапов',
+	'common.quota.emails_day': 'Писем в сутки',
 	'common.quota.gib': 'ГиБ',
 
 	'nav.overview': 'Обзор',

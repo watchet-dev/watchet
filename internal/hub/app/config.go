@@ -18,6 +18,7 @@ import (
 	"sync"
 
 	"github.com/watchet-dev/watchet/internal/clock"
+	"github.com/watchet-dev/watchet/internal/hub/notify/email"
 	"github.com/watchet-dev/watchet/internal/hub/notify/telegram"
 	settingsapi "github.com/watchet-dev/watchet/internal/hub/settings/api"
 	"github.com/watchet-dev/watchet/internal/hub/sites"
@@ -50,6 +51,9 @@ type Config struct {
 	NetDial func(ctx context.Context, network, address string) (net.Conn, error)
 	// TestDomainLookup replaces the domain registries; in-process tests only, LoadConfig never sets it.
 	TestDomainLookup sites.DomainLookup
+	// TestSMTP replaces the dialer and the trusted roots of email sends; in-process tests only, LoadConfig never
+	// sets it.
+	TestSMTP email.Network
 }
 
 // display says how GET /system shows a config value (S0-OBS-3). Every key states one: configKey literals are

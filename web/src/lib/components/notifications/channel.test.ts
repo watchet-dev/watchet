@@ -1,14 +1,20 @@
 import { describe, expect, it } from 'vitest';
+import { ApiError } from '#lib/api/http.js';
 import type { Channel, TelegramLink } from '#lib/api/types/notifications.js';
 import {
+	addresses,
+	channelErrors,
+	channelTarget,
 	createBody,
 	draftOf,
 	emptyDraft,
+	freshSecret,
 	isHubBot,
 	linkBody,
 	linkNotice,
 	patchBody,
-	telegramURL
+	telegramURL,
+	withType
 } from './channel.js';
 
 const own: Channel = {
@@ -113,5 +119,192 @@ describe('hub bot links (S9-LNK-1, S9-LNK-2)', () => {
 		]
 	])('linkNotice → %s', (l, key) => {
 		expect(linkNotice(l)).toBe(key);
+	});
+});
+
+const base = {
+	enabled: true,
+	is_default: false,
+	lang: 'en' as const,
+	tz: 'UTC',
+	last_status: '',
+	last_error: '',
+	last_sent_ms: null,
+	created: 1,
+	updated: 1
+};
+const hook: Channel = {
+	...base,
+	id: 'w1',
+	name: 'Hook',
+	type: 'webhook',
+	config: {
+		url: 'https://hooks.example.com/in',
+		method: 'POST',
+		headers: { Authorization: '••••c0de', 'X-Team': '••••' },
+		secret: '••••AbCd'
+	}
+};
+const push: Channel = {
+	...base,
+	id: 'n1',
+	name: 'Phone',
+	type: 'ntfy',
+	config: { url: 'https://ntfy.sh', topic: 'ops-alerts', token: '••••9f00' }
+};
+const mail: Channel = {
+	...base,
+	id: 'e1',
+	name: 'Mail',
+	type: 'email',
+	config: { to: ['ops@example.com', 'dev@example.com'] }
+};
+
+describe('Stage 15 channel drafts (S15-CH-1, S15-UI-2)', () => {
+	it('starts an ntfy channel on the public server and a webhook with an empty URL', () => {
+		const d = emptyDraft('en', 'UTC');
+		expect(withType(d, 'ntfy')).toMatchObject({ type: 'ntfy', url: 'https://ntfy.sh' });
+		expect(withType({ ...d, url: 'x' }, 'webhook')).toMatchObject({ type: 'webhook', url: '' });
+		expect(withType(d, 'own').type).toBe('telegram');
+	});
+
+	it('creates each type with its own config', () => {
+		const d = { ...emptyDraft('en', 'UTC'), name: 'X' };
+		const rows = draftOf(hook).headers;
+		expect(
+			createBody({ ...d, type: 'webhook', url: ' https://h.example.com ', headers: rows }).config
+		).toEqual({
+			url: 'https://h.example.com',
+			method: 'POST',
+			headers: { Authorization: '••••c0de', 'X-Team': '••••' }
+		});
+		expect(
+			createBody({ ...d, type: 'ntfy', url: 'https://ntfy.sh', topic: ' t1 ' }).config
+		).toEqual({ url: 'https://ntfy.sh', topic: 't1' });
+		expect(
+			createBody({ ...d, type: 'ntfy', url: 'https://ntfy.sh', topic: 't1', token: 'tk' }).config
+		).toEqual({ url: 'https://ntfy.sh', topic: 't1', token: 'tk' });
+		expect(createBody({ ...d, type: 'email', to: 'a@example.com, b@example.com' }).config).toEqual({
+			to: ['a@example.com', 'b@example.com']
+		});
+	});
+
+	it.each([
+		['', []],
+		['  ', []],
+		['a@example.com', ['a@example.com']],
+		[
+			'a@example.com,b@example.com;c@example.com',
+			['a@example.com', 'b@example.com', 'c@example.com']
+		],
+		['a@example.com\n\n b@example.com ,', ['a@example.com', 'b@example.com']]
+	])('addresses(%j) → %j', (typed, want) => {
+		expect(addresses(typed)).toEqual(want);
+	});
+
+	it('sends nothing for an unchanged channel of each type', () => {
+		for (const c of [hook, push, mail]) expect(patchBody(c, draftOf(c))).toEqual({});
+	});
+
+	it('sends the whole header set when a header changes, masked values as they came', () => {
+		const d = draftOf(hook);
+		d.headers = d.headers.filter((h) => h.name !== 'X-Team');
+		d.headers.push({ id: 99, name: 'X-New', value: 'v' });
+		expect(patchBody(hook, { ...d, method: 'PUT' })).toEqual({
+			config: { method: 'PUT', headers: { Authorization: '••••c0de', 'X-New': 'v' } }
+		});
+	});
+
+	it('sends an ntfy token only when a new one was typed or it is removed', () => {
+		expect(patchBody(push, { ...draftOf(push), topic: 'other' })).toEqual({
+			config: { topic: 'other' }
+		});
+		expect(patchBody(push, { ...draftOf(push), token: ' new ' })).toEqual({
+			config: { token: 'new' }
+		});
+		expect(patchBody(push, { ...draftOf(push), token: 'typed', clear_token: true })).toEqual({
+			config: { token: '' }
+		});
+	});
+
+	it('sends the recipients when the list changed', () => {
+		expect(patchBody(mail, { ...draftOf(mail), to: 'dev@example.com ops@example.com' })).toEqual({
+			config: { to: ['dev@example.com', 'ops@example.com'] }
+		});
+	});
+
+	it.each([
+		[hook, 'https://hooks.example.com/in'],
+		[push, 'ntfy.sh/ops-alerts'],
+		[mail, 'ops@example.com, dev@example.com'],
+		[own, '-1001'],
+		[hub, 'Ann']
+	])('channelTarget(%#) → %s', (c, want) => {
+		expect(channelTarget(c)).toBe(want);
+	});
+
+	it('survives a config the hub cannot read', () => {
+		const unreadable: Channel[] = [
+			{ ...base, id: 'w9', name: 'Hook', type: 'webhook', config: {} },
+			{ ...base, id: 'n9', name: 'Phone', type: 'ntfy', config: {} },
+			{ ...base, id: 'e9', name: 'Mail', type: 'email', config: {} }
+		];
+		for (const c of unreadable) {
+			expect(channelTarget(c)).toBe('');
+			expect(patchBody(c, draftOf(c))).toEqual({});
+		}
+	});
+
+	it('shows the webhook secret only from the answer that created or replaced it', () => {
+		expect(freshSecret(hook)).toBe('');
+		const secret = 'Zm9vYmFyYmF6cXV4cXV1eGNvcmdlZ3JhdWx0Z2FycGx5';
+		expect(freshSecret({ ...hook, config: { ...hook.config, secret } })).toBe(secret);
+		expect(freshSecret(push)).toBe('');
+	});
+
+	it('maps config errors to the fields of the form', () => {
+		const err = new ApiError(400, 'validation', 'invalid fields', {
+			'config.to': { code: 'duplicate', message: 'to: a@example.com is listed twice' },
+			'config.topic': { code: 'required', message: 'topic is required' },
+			name: { code: 'required', message: 'name is required' }
+		});
+		expect(channelErrors(err, 'email')).toEqual({
+			to: 'An address is listed twice.',
+			topic: 'Required',
+			name: 'name is required'
+		});
+		const whole = new ApiError(400, 'validation', 'invalid fields', {
+			config: { code: 'invalid', message: 'webhook: unknown config field x' }
+		});
+		expect(channelErrors(whole, 'webhook').form).toBe('Invalid value');
+	});
+
+	it('asks for the secrets again when the address moves to another host', () => {
+		const hook = new ApiError(400, 'validation', 'invalid fields', {
+			'config.headers': { code: 'reenter', message: 'headers: send the value of X again' }
+		});
+		expect(channelErrors(hook, 'webhook')).toEqual({
+			headers: 'The address is on another host now: enter the header values again.'
+		});
+		const push = new ApiError(400, 'validation', 'invalid fields', {
+			'config.token': { code: 'reenter', message: 'token: send it again' }
+		});
+		expect(channelErrors(push, 'ntfy')).toEqual({
+			token: 'The server changed: enter the token again or remove it.'
+		});
+	});
+
+	it('explains a refused email channel without SMTP settings', () => {
+		const err = new ApiError(409, 'smtp_off', 'the hub has no SMTP settings');
+		expect(channelErrors(err, 'email').form).toBe(
+			'This hub cannot send email yet. An administrator sets up SMTP in Admin → Settings.'
+		);
+	});
+
+	it('keeps the Telegram field mapping', () => {
+		const err = new ApiError(400, 'validation', 'invalid fields', {
+			config: { code: 'invalid', message: 'chat_id: expected a number or @name' }
+		});
+		expect(channelErrors(err)).toEqual({ chat_id: 'chat_id: expected a number or @name' });
 	});
 });

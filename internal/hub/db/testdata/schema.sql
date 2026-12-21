@@ -14,6 +14,8 @@ CREATE UNIQUE INDEX backup_runs_slot ON backup_runs (job_id, slot_ms) WHERE trig
 CREATE INDEX backup_snapshots_job ON backup_snapshots (job_id, time_ms DESC);
 CREATE INDEX backup_snapshots_time ON backup_snapshots (repo_id, time_ms DESC);
 CREATE INDEX domain_lookups_next ON domain_lookups (next_ms);
+CREATE INDEX email_sends_time ON email_sends (sent_ms);
+CREATE INDEX email_sends_workspace ON email_sends (workspace_id, sent_ms);
 CREATE INDEX error_event_ids_received ON error_event_ids (received_ms);
 CREATE INDEX error_events_issue ON error_events (issue_id, ts_ms DESC, id DESC);
 CREATE INDEX error_events_received ON error_events (project_id, received_ms);
@@ -269,6 +271,12 @@ CREATE TABLE domain_lookups (
     CHECK (state <> 'pending' OR error <> ''),
     CHECK (state = 'registered' OR expires_ms IS NULL)
 ) STRICT, WITHOUT ROWID;
+CREATE TABLE email_sends (
+    id           TEXT PRIMARY KEY,
+    workspace_id TEXT,
+    recipients   INTEGER NOT NULL CHECK (recipients BETWEEN 1 AND 10),
+    sent_ms      INTEGER NOT NULL
+) STRICT;
 CREATE TABLE error_counts_1h (
     issue_id TEXT NOT NULL REFERENCES error_issues (id) ON DELETE CASCADE,
     ts       INTEGER NOT NULL CHECK (ts % 3600 = 0),
@@ -680,7 +688,9 @@ CREATE TABLE settings (
     CHECK (retention_notifications_d BETWEEN 1 AND 3650), agent_min_version TEXT NOT NULL DEFAULT ''
     CHECK (length(agent_min_version) <= 32), retention_commands_d INTEGER NOT NULL DEFAULT 30
     CHECK (retention_commands_d BETWEEN 1 AND 3650), telegram_bot_token TEXT NOT NULL DEFAULT '', telegram_bot_username TEXT NOT NULL DEFAULT ''
-    CHECK (length(telegram_bot_username) <= 64),
+    CHECK (length(telegram_bot_username) <= 64), smtp_host TEXT NOT NULL DEFAULT '' CHECK (length(smtp_host) <= 253), smtp_port INTEGER NOT NULL DEFAULT 587 CHECK (smtp_port BETWEEN 1 AND 65535), smtp_security TEXT NOT NULL DEFAULT 'starttls'
+    CHECK (smtp_security IN ('starttls', 'tls')), smtp_user TEXT NOT NULL DEFAULT '' CHECK (length(smtp_user) <= 254), smtp_password TEXT NOT NULL DEFAULT '', smtp_from TEXT NOT NULL DEFAULT '' CHECK (length(smtp_from) <= 254), email_daily_limit INTEGER NOT NULL DEFAULT 300
+    CHECK (email_daily_limit BETWEEN 0 AND 10000),
     CHECK (ssl_crit_d < ssl_warn_d),
     CHECK (domain_crit_d < domain_warn_d)
 ) STRICT;
@@ -868,7 +878,8 @@ CREATE TABLE workspaces (
     CHECK (limit_ssl_targets BETWEEN 0 AND 1000), limit_error_projects INTEGER NOT NULL DEFAULT 5
     CHECK (limit_error_projects BETWEEN 0 AND 1000), limit_backup_gb INTEGER NOT NULL DEFAULT 20
     CHECK (limit_backup_gb BETWEEN 0 AND 1000), limit_heartbeats INTEGER NOT NULL DEFAULT 20
-    CHECK (limit_heartbeats BETWEEN 0 AND 1000), totp_required INTEGER NOT NULL DEFAULT 0 CHECK (totp_required IN (0, 1)),
+    CHECK (limit_heartbeats BETWEEN 0 AND 1000), totp_required INTEGER NOT NULL DEFAULT 0 CHECK (totp_required IN (0, 1)), limit_emails_day INTEGER NOT NULL DEFAULT 100
+    CHECK (limit_emails_day BETWEEN 0 AND 1000),
     CHECK ((status = 'deleted') = (purge_at IS NOT NULL))
 ) STRICT;
 CREATE TRIGGER audit_log_keep_365d BEFORE DELETE ON audit_log

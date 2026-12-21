@@ -1,8 +1,9 @@
 // Stage 1 Block A notification types: docs/spec/impl/stage-1/03-api.md, "Types"; Stage 9
-// (docs/spec/impl/stage-9/00-telegram-bot.md) adds the hub's own bot and the channel's language.
+// (docs/spec/impl/stage-9/00-telegram-bot.md) adds the hub's own bot and the channel's language;
+// Stage 15 (docs/spec/impl/stage-15/00-channels.md) the webhook, ntfy and email channels.
 import type { Lang } from './core.js';
 
-export type ChannelType = 'telegram';
+export type ChannelType = 'telegram' | 'webhook' | 'ntfy' | 'email';
 
 /**
  * Telegram config as the hub returns it. Own bot: `bot_token` masked. Hub bot (S9-CH-2): `hub_bot`
@@ -15,16 +16,41 @@ export type TelegramConfig = {
 	chat_title?: string;
 };
 
-export type Channel = {
+/**
+ * Webhook config (S15-WH-1, S15-CH-2): header values masked; the secret in full only in the answer
+ * that created or replaced it, masked afterwards. `url` is masked for observers.
+ */
+export type WebhookConfig = {
+	url: string;
+	method: 'POST' | 'PUT';
+	headers: Record<string, string>;
+	secret: string;
+};
+
+/** ntfy config (S15-NTFY-1): `token` masked when set, `topic` masked for observers. */
+export type NtfyConfig = { url: string; topic: string; token?: string };
+
+/** Email config (S15-MAIL-1): the recipients, each masked for observers. */
+export type EmailConfig = { to: string[] };
+
+/**
+ * The type and its config, told apart by `type`. A config the hub cannot read (a lost key, a damaged
+ * row) comes back empty, so the newer types' fields may be missing.
+ */
+export type ChannelKind =
+	| { type: 'telegram'; config: TelegramConfig }
+	| { type: 'webhook'; config: Partial<WebhookConfig> }
+	| { type: 'ntfy'; config: Partial<NtfyConfig> }
+	| { type: 'email'; config: Partial<EmailConfig> };
+
+export type Channel = ChannelKind & {
 	id: string;
 	name: string;
-	type: ChannelType;
 	enabled: boolean;
 	is_default: boolean;
 	/** Language and time zone of the messages (S9-CH-1). */
 	lang: Lang;
 	tz: string;
-	config: TelegramConfig;
 	/** '' before the first send, then 'ok' or 'failed'. */
 	last_status: string;
 	last_error: string;
@@ -34,6 +60,9 @@ export type Channel = {
 };
 
 export type ChannelTest = { ok: boolean; error?: string };
+
+/** GET /smtp: whether the hub can send email (S15-SMTP-3). */
+export type SMTPState = { configured: boolean };
 
 /** GET /telegram-bot: the hub's own bot, '' without one (S9-BOT-2). */
 export type HubBotName = { username: string };

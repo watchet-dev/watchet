@@ -44,3 +44,29 @@ func (s *Service) retirePublicLocked() {
 	}
 	s.public = nil
 }
+
+// Private returns a client for destinations the hub admin chose, such as the webhooks of the hub's own channels
+// (S15-CH-3): private networks are reached as in a workspace that allows private targets, while loopback,
+// link-local, metadata and broadcast addresses stay refused.
+func (s *Service) Private() *http.Client {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.private == nil {
+		s.private = &workspaceClients{policy: Policy{AllowPrivate: true}}
+	}
+	if s.private.client == nil {
+		s.private.client = s.workspaceClient(s.private, false, false)
+	}
+	return s.private.client
+}
+
+func (s *Service) retirePrivateLocked() {
+	if s.private == nil {
+		return
+	}
+	s.private.retired.Store(true)
+	if s.private.client != nil {
+		s.private.client.CloseIdleConnections()
+	}
+	s.private = nil
+}

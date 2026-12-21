@@ -49,6 +49,21 @@ export type HubBot = {
 	checked_ms: number | null;
 };
 
+/**
+ * GET/PUT /hub/smtp (S15-SMTP-1): the hub's mail server; `password` is masked when one is stored,
+ * '' otherwise. `sent_24h` counts the emails of the last 24 hours against `daily_limit`.
+ */
+export type SMTPSettings = {
+	host: string;
+	port: number;
+	security: 'starttls' | 'tls';
+	user: string;
+	password: string;
+	from: string;
+	daily_limit: number;
+	sent_24h: number;
+};
+
 /** GET /hub/netcheck (netcheck.Status): the last probe of the hub's connectivity targets. */
 export type NetcheckStatus = {
 	online: boolean;

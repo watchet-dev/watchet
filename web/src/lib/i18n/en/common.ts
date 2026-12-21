@@ -61,6 +61,7 @@ export default {
 	'common.quota.error_projects': 'Error projects',
 	'common.quota.channels': 'Notification channels',
 	'common.quota.backup_gb': 'Backup storage',
+	'common.quota.emails_day': 'Emails a day',
 	'common.quota.gib': 'GiB',
 
 	'nav.overview': 'Overview',

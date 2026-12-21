@@ -9,7 +9,7 @@ export default {
 	'notifications.off': 'Выкл.',
 
 	'notifications.col.channel': 'Канал',
-	'notifications.col.target': 'Чат',
+	'notifications.col.target': 'Куда',
 	'notifications.col.last': 'Последняя отправка',
 	'notifications.col.default': 'По умолчанию',
 	'notifications.col.enabled': 'Включён',
@@ -37,6 +37,18 @@ export default {
 	'notifications.type.hub_bot_short': 'бот этого хаба',
 	'notifications.error.telegram_bot_off':
 		'У хаба нет бота Telegram. Администратор подключает его в Админке → Настройки.',
+	'notifications.type.webhook': 'Вебхук',
+	'notifications.type.webhook_text':
+		'Хаб отправляет каждое оповещение подписанным JSON на ваш URL.',
+	'notifications.type.ntfy': 'ntfy',
+	'notifications.type.ntfy_text':
+		'Push-уведомления в приложении ntfy на телефоне или компьютере через ntfy.sh или свой сервер.',
+	'notifications.type.email': 'Почта',
+	'notifications.type.email_text': 'Оповещения уходят на почту, до 10 адресов.',
+	'notifications.type.email_off': 'Этот хаб не может отправлять почту: SMTP ещё не настроен.',
+	'notifications.type.email_setup': 'Настройте SMTP в Админке → Настройки',
+	'notifications.error.smtp_off':
+		'Этот хаб пока не может отправлять почту. Администратор настраивает SMTP в Админке → Настройки.',
 
 	'notifications.lang.en': 'English',
 	'notifications.lang.ru': 'Русский',
@@ -86,6 +98,28 @@ export default {
 	'notifications.err.test_interrupted': 'Тест прерван.',
 	'notifications.err.delivery_unavailable': 'Это сообщение уже обработано.',
 	'notifications.err.invalid_message': 'Пропущено: сохранённое сообщение не читается.',
+	'notifications.err.email_limit_workspace':
+		'Пропущено: пространство исчерпало дневной лимит писем.',
+	'notifications.err.email_limit_hub': 'Пропущено: хаб исчерпал дневной лимит писем.',
+	'notifications.err.receiver_rate_limited':
+		'Получатель попросил отправлять реже. Хаб повторит позже.',
+	'notifications.err.receiver_denied': 'Получатель отклонил запрос: проверьте токен или заголовки.',
+	'notifications.err.receiver_error': 'Получатель ответил ошибкой сервера.',
+	'notifications.err.address_not_allowed':
+		'Адрес не разрешён: хаб не отправляет запросы в эту сеть.',
+	'notifications.err.settings_unreadable': 'Настройки канала не читаются. Введите их заново.',
+	'notifications.err.receiver_tls':
+		'TLS-соединение с получателем не удалось: проверьте его сертификат.',
+	'notifications.err.receiver_unreachable': 'Не удалось связаться с получателем.',
+	'notifications.err.smtp_off': 'У хаба сейчас нет настроек SMTP.',
+	'notifications.err.smtp_password':
+		'Пароль SMTP не читается. Администратор вводит его заново в Админке → Настройки.',
+	'notifications.err.smtp_auth': 'Почтовый сервер не принял имя пользователя или пароль.',
+	'notifications.err.smtp_starttls':
+		'Почтовый сервер не поддерживает STARTTLS. Выберите TLS или другой порт.',
+	'notifications.err.smtp_tls':
+		'TLS-соединение с почтовым сервером не удалось: проверьте шифрование, порт и сертификат сервера.',
+	'notifications.err.smtp_unreachable': 'Не удалось связаться с почтовым сервером.',
 
 	'notifications.channel.add': 'Добавить канал',
 	'notifications.channel.edit': 'Изменить канал',
@@ -117,6 +151,50 @@ export default {
 	'notifications.field.chat': 'ID чата',
 	'notifications.field.chat_help':
 		'Числовой ID чата или @имя публичного канала. Сначала добавьте бота в чат.',
+	'notifications.field.url': 'URL',
+	'notifications.field.url_help': 'Сюда хаб отправляет каждое оповещение в виде JSON.',
+	'notifications.field.method': 'Метод',
+	'notifications.field.headers_help':
+		'Отправляются с каждым запросом, например Authorization. Значения хранятся зашифрованными и больше не показываются.',
+	'notifications.field.server': 'Сервер',
+	'notifications.field.server_help': 'https://ntfy.sh или адрес вашего сервера ntfy.',
+	'notifications.field.topic': 'Тема',
+	'notifications.field.topic_help':
+		'Подпишитесь на неё в приложении ntfy. На общем сервере тему читает любой, кто знает её имя: выберите имя, которое трудно угадать.',
+	'notifications.field.ntfy_token': 'Токен доступа',
+	'notifications.field.ntfy_token_help':
+		'Нужен только серверу или теме с доступом по токену. Хранится зашифрованным.',
+	'notifications.field.ntfy_token_keep':
+		'Оставьте пустым, чтобы сохранить текущий токен ({masked}).',
+	'notifications.field.ntfy_token_clear': 'Удалить сохранённый токен',
+	'notifications.field.to': 'Получатели',
+	'notifications.field.to_help':
+		'До 10 адресов через запятую или с новой строки. Каждый получатель расходует дневной лимит писем.',
+	'notifications.secret.title': 'Секрет подписи',
+	'notifications.secret.later':
+		'Хаб создаст секрет подписи при сохранении. С ним вы проверяете заголовок X-Watchet-Signature.',
+	'notifications.secret.once':
+		'Скопируйте секрет сейчас: больше он не покажется. С ним вы проверяете заголовок X-Watchet-Signature.',
+	'notifications.secret.masked': 'Текущий секрет: {masked}',
+	'notifications.secret.new': 'Новый секрет',
+	'notifications.secret.confirm':
+		'Текущий секрет сразу перестанет работать: обновите его в своём приёмнике.',
+	'notifications.secret.replace': 'Заменить секрет',
+	'notifications.cfg.url.invalid': 'Введите URL http или https без имени пользователя и пароля.',
+	'notifications.cfg.headers.invalid':
+		'Проверьте заголовки: имя из букв, цифр и дефисов, значение в одну строку.',
+	'notifications.cfg.headers.not_allowed':
+		'Заголовки Content-Type, User-Agent, Host и X-Watchet-… задаёт хаб.',
+	'notifications.cfg.headers.too_many': 'Не больше 10 заголовков.',
+	'notifications.cfg.headers.reenter':
+		'Адрес теперь на другом хосте: введите значения заголовков заново.',
+	'notifications.cfg.topic.invalid': 'От 1 до 64 символов: латинские буквы, цифры, _ или -.',
+	'notifications.cfg.token.invalid': 'Печатные символы без пробелов.',
+	'notifications.cfg.token.reenter': 'Сервер изменился: введите токен заново или удалите его.',
+	'notifications.cfg.to.required': 'Укажите хотя бы один адрес.',
+	'notifications.cfg.to.invalid': 'Один из адресов не похож на адрес почты.',
+	'notifications.cfg.to.duplicate': 'Один адрес указан дважды.',
+	'notifications.cfg.to.too_many': 'Не больше 10 адресов.',
 	'notifications.field.enabled': 'Включён',
 	'notifications.field.default': 'Канал по умолчанию',
 	'notifications.field.default_help':

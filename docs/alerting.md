@@ -2,7 +2,7 @@
 
 When something breaks (a site goes down, a certificate nears expiry, a server goes offline, a backup fails, a new
 error appears), the hub opens an **incident** and sends a notification. When the problem is gone it resolves the
-incident and sends a second message with how long it lasted. Telegram is the only channel type today.
+incident and sends a second message with how long it lasted. Alerts go to Telegram, a webhook, ntfy or email.
 
 Channels and alert rules are managed on the workspace's **Notifications** page by members with the permission
 "Manage channels and alert rules". Everyone in the workspace can see incidents. How the engine works inside is
@@ -47,7 +47,48 @@ another bot, connect the chats again.
 
 The token is stored encrypted and never shown again; to change it, enter a new one.
 
-### Every channel
+## Webhook
+
+A webhook channel posts each alert as signed JSON to a URL of yours. Press **Add channel**, pick **Webhook** and
+fill in the **URL**, the **Method** (`POST` or `PUT`) and any **Headers** your receiver needs, such as
+`Authorization`. Header values are stored encrypted and never shown again. When you move the URL to another host,
+enter the header values again: the stored ones go only to the host they were entered for.
+
+After the first save the form shows the **signing secret** once, with a copy button: the receiver uses it to
+check the `X-Watchet-Signature` header. **New secret** in the form replaces it; the old one stops working at once.
+The body, the headers and how to check the signature are in [webhooks.md](webhooks.md).
+
+## ntfy
+
+[ntfy](https://ntfy.sh) pushes alerts to the ntfy app on a phone or a computer. Press **Add channel**, pick
+**ntfy**, keep the **Server** `https://ntfy.sh` or enter your own ntfy server, and choose a **Topic**; subscribe
+to the same topic in the app. On a public server anyone who knows a topic can read it, so pick a name that is hard
+to guess, or use an **Access token** for a server or topic that needs one. The token is stored encrypted; when you
+change the server, enter it again or remove it.
+
+Critical alerts arrive with the highest priority, warnings and other notices with the default one, and recoveries
+with a low one. When the hub has a public URL, tapping a notification opens the object in Watchet.
+
+## Email
+
+An email channel sends each alert to up to 10 addresses, as one email with a plain text and an HTML part. Press
+**Add channel**, pick **Email** and enter the **Recipients**, separated by commas or new lines. The choice is
+disabled until a hub admin has set up SMTP.
+
+**Setting up SMTP** (hub admins): in **Admin → Settings → Email**, enter the **SMTP server**, the **Port**, the
+**Encryption** (STARTTLS, usually on port 587, or TLS, usually on port 465), the **User name** and **Password** if
+the server asks for them, and the **Sender address** the server lets you send from. The hub always checks the
+server's certificate, and the password is stored encrypted; a new SMTP server needs the password entered again.
+Save, then use **Send test email**: it uses the saved
+settings and counts against no limit. **Remove settings** stops all email until SMTP is set up again; email
+channels stay.
+
+**Limits**: each recipient counts as one email. A workspace may send 100 emails in any 24 hours, a limit a hub
+admin changes in **Admin → Workspaces → Limits and access** ("Emails a day"); the whole hub may send 300, set
+next to the SMTP settings, where the hub's count of the last 24 hours is shown too. An alert over a limit is not
+sent: **Notifications → History** shows it as skipped because of the workspace's or the hub's daily email limit.
+
+## Every channel
 
 Turn on **Default channel** for the channels that should get every alert whose rule names no channels. A message
 is short and uses the channel's language and time zone, which default to those of the person who adds it:
@@ -60,7 +101,7 @@ Since 14:05 (5 min)
 Open in Watchet
 ```
 
-When the bot is blocked or removed from the chat, deliveries fail at once and the channel shows as failed until a
+When a Telegram bot is blocked or removed from the chat, deliveries fail at once and the channel shows as failed until a
 delivery succeeds again, for example after the bot is unblocked or added back. Nothing is deleted.
 
 ## Incidents
@@ -99,7 +140,8 @@ sites, certificate hosts, servers or heartbeats at once, select them in their li
 
 **Notifications → History** lists every message: when, to which channel, what for and whether it arrived.
 
-- A failed send is retried after 10 seconds, 1 minute and 5 minutes, then marked failed.
+- A failed send is retried after 10 seconds, 1 minute and 5 minutes, then marked failed. An answer a retry
+  cannot change fails at once: Telegram refusing the chat, or a mail server rejecting the message (a 5xx answer).
 - A channel gets at most 20 messages a minute; the rest are folded into one "More alerts" message.
 - While the hub itself has no internet access, sending pauses and resumes once it is back.
 - Nothing is lost: after a crash the hub resends what was in flight, so a message can arrive twice.
@@ -109,7 +151,7 @@ sites, certificate hosts, servers or heartbeats at once, select them in their li
 ## Alerts about the hub
 
 **Admin → Hub alerts** has its own channels and rules for the hub's health and the backup storage; its
-channels connect the same two ways. Workspace channels never get these, and hub channels never get workspace
+channels are added the same way. Workspace channels never get these, and hub channels never get workspace
 alerts. Only hub admins see this page.
 
 The hub checks its own internet access every 30 seconds by connecting to the **Network check targets** in
@@ -124,3 +166,7 @@ hub's own addresses are refused, also through DNS tricks and redirects. To monit
 hub's own server, a hub admin turns on **Allow private targets** for that workspace in
 **Admin → Workspaces → Limits and access** and confirms with a password. Loopback, cloud metadata and broadcast
 addresses stay blocked even then.
+
+Channels of the hub (Admin → Hub alerts) are a hub admin's own: their webhooks and ntfy servers may be in a LAN,
+Tailscale or Docker network without any setting, while loopback, link-local, cloud metadata and broadcast addresses
+are refused. The Telegram API and the SMTP server are reached from the hub without these checks.
