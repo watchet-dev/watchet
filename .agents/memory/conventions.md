@@ -20,6 +20,10 @@
   -race on CI, where one SQLite write takes about 0.1 s (30 to 60 s). Fake-clock wait budgets also leave room for
   periodic checks that miss ticks under -race. Three 2 to 5 s guards and the S3-A7 fake-clock budget failed the
   first CI runs (2026-12-16).
+- In `apptest`, a fake-clock advance past a job's next run lets the scheduler start that job in the background,
+  racing the test's `RunJob`: a `SetFail` hook installed after the advance missed the scheduler's run, which then
+  committed what the test expected to be stopped (S14-TGT-5, full-suite load, 2026-12-21). Install hooks before
+  the advance and retry `RunJob` past `jobs.ErrRunning`, or make a row due in SQL without moving the clock.
 - Under a fast fake clock a notification send can hit its timeout and be retried: count deliveries
   (`apptest.Hub.Delivered`) or distinct texts (`Telegram.Messages`), never Bot API requests (2026-12-16).
 - A fake-clock deadline reaches real-time code as a date in the past: `context.WithTimeout` around a request and
