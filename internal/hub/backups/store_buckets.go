@@ -301,9 +301,14 @@ WHERE workspace_id=? AND state='active'`, now, now, workspace); err != nil {
 	return err == nil, err
 }
 
-// forgetTargetSecrets drops a purged workspace's bucket keys (S14-TGT-8).
+// forgetTargetSecrets drops a purged workspace's bucket keys and cancels its pending change (S14-TGT-8).
 func forgetTargetSecrets(ctx context.Context, tx *db.Tx, workspace string) error {
+	now := tx.Now().UnixMilli()
+	if _, err := tx.ExecContext(ctx, `UPDATE backup_targets SET state='cancelled',cancelled_ms=?,updated=?
+WHERE workspace_id=? AND state IN ('proposed','approved')`, now, now, workspace); err != nil {
+		return err
+	}
 	_, err := tx.ExecContext(ctx, `UPDATE backup_targets SET secret_key=NULL,updated=? WHERE workspace_id=? AND secret_key IS NOT NULL`,
-		tx.Now().UnixMilli(), workspace)
+		now, workspace)
 	return err
 }

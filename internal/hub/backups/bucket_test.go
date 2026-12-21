@@ -332,11 +332,14 @@ func TestS14_HUB_1_S14_LCK_1_S14_API_6_HubBucketCheck(t *testing.T) {
 func TestS14_HUB_2_RecordedBucketRefusesAnother(t *testing.T) {
 	f, m := newBucketFixture(t, "hub", "Enabled", nil)
 	m.s3.AddBucket("other", "Enabled", nil)
+	endpoint := m.s3.URL
 	start := func(bucket string) error {
 		t.Helper()
 		storage := backups.NewStorage(t.TempDir(), m.app.DB, m.app.Clock, m.app.Gateway)
 		if bucket != "" {
-			storage.UseHubBucket(backups.HubBucket{S3: m.s3.Config(bucket), Prefix: hubPrefix, HTTP: m.s3.Client(), TrashDays: 7})
+			config := m.s3.Config(bucket)
+			config.Endpoint = endpoint
+			storage.UseHubBucket(backups.HubBucket{S3: config, Prefix: hubPrefix, HTTP: m.s3.Client(), TrashDays: 7})
 		}
 		return storage.Start(t.Context())
 	}
@@ -353,6 +356,10 @@ func TestS14_HUB_2_RecordedBucketRefusesAnother(t *testing.T) {
 	}
 	if err := start("hub"); err != nil {
 		t.Fatal(err)
+	}
+	endpoint = strings.ToUpper(m.s3.URL[:4]) + m.s3.URL[4:] + "/"
+	if err := start("hub"); err != nil {
+		t.Fatalf("start with the endpoint %s written another way: %v", endpoint, err)
 	}
 }
 
@@ -383,10 +390,23 @@ func TestS14_MOV_1_S14_MOV_2_S14_MOV_3_S14_MOV_4_S14_MOV_5_S14_MOV_6_DiskMovesTo
 	if err := os.WriteFile(trash, []byte("old"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	h.Clock().Advance(time.Second)
+	g := f
+	g.server, g.token = h.Enroll(t, f.seed.W.Slug)
+	g.do(t, "POST", "?create=true", nil, 200)
+	g.do(t, "POST", "config", strings.NewReader("second config"), 200)
+	second := fixtureRepo(t, g)
+	waiting := func(when string) {
+		t.Helper()
+		if rows := h.Read(t, "SELECT storage,move_state FROM backup_repos WHERE id=?", second); rows[0]["storage"] != "disk" ||
+			rows[0]["move_state"] != nil {
+			t.Fatalf("a second repository started moving %s: %v", when, rows)
+		}
+	}
 	h.Clock().Advance(24 * time.Hour)
 	m.bucket = "hub"
 	h.Restart()
-	if status, err := m.storage.MoveStatus(t.Context()); err != nil || status == nil || status.ReposLeft != 1 {
+	if status, err := m.storage.MoveStatus(t.Context()); err != nil || status == nil || status.ReposLeft != 2 {
 		t.Fatalf("move status before = %+v, %v", status, err)
 	}
 	dataKey := dataPath(nameOf("disk-data"))
@@ -434,6 +454,7 @@ func TestS14_MOV_1_S14_MOV_2_S14_MOV_3_S14_MOV_4_S14_MOV_5_S14_MOV_6_DiskMovesTo
 	if rows := h.Read(t, "SELECT storage FROM backup_repos WHERE id=?", repo); rows[0]["storage"] != "disk" {
 		t.Fatal("a corrupt copy finished the move")
 	}
+	waiting("after a corrupt copy")
 	late := nameOf("late-upload")
 	latePath := filepath.Join(f.root, "restic", f.server, "data", late[:2], late)
 	var landed atomic.Bool
@@ -451,6 +472,7 @@ func TestS14_MOV_1_S14_MOV_2_S14_MOV_3_S14_MOV_4_S14_MOV_5_S14_MOV_6_DiskMovesTo
 	if rows := h.Read(t, "SELECT storage FROM backup_repos WHERE id=?", repo); rows[0]["storage"] != "disk" {
 		t.Fatal("the move finished with a disk file it had not copied")
 	}
+	waiting("after a late upload")
 	files[dataPath(late)] = "late-upload"
 	for range 2 {
 		runHousekeeping(t, h, "backups_move")
@@ -472,6 +494,9 @@ func TestS14_MOV_1_S14_MOV_2_S14_MOV_3_S14_MOV_4_S14_MOV_5_S14_MOV_6_DiskMovesTo
 		if object, ok := m.s3.Current("hub", m.key(f, path)); !ok || !bytes.Equal(object.Data, []byte(content)) {
 			t.Fatalf("bucket %s = %q, %t", path, object.Data, ok)
 		}
+	}
+	if rows := h.Read(t, "SELECT storage FROM backup_repos WHERE id=?", second); rows[0]["storage"] != "bucket" {
+		t.Fatalf("the second repository after the first = %v", rows)
 	}
 	if status, err := m.storage.MoveStatus(t.Context()); err != nil || status != nil {
 		t.Fatalf("move status after = %+v, %v", status, err)

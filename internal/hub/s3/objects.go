@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -89,15 +90,48 @@ func (c *Client) Get(ctx context.Context, key, version string, offset, length in
 	if err != nil {
 		return nil, Object{}, errors.Join(err, resp.Body.Close())
 	}
-	if resp.StatusCode == http.StatusPartialContent {
-		object.Size = -1
-		if _, total, ok := strings.Cut(resp.Header.Get("Content-Range"), "/"); ok {
-			if n, err := strconv.ParseInt(total, 10, 64); err == nil {
-				object.Size = n
-			}
+	switch {
+	case resp.StatusCode == http.StatusPartialContent:
+		start, total, ok := contentRange(resp.Header.Get("Content-Range"))
+		if !ok || start != offset {
+			return nil, Object{}, errors.Join(fmt.Errorf("s3: range answer %q for offset %d", resp.Header.Get("Content-Range"), offset),
+				resp.Body.Close())
 		}
+		object.Size = total
+	case header.Get("Range") != "" && offset > 0:
+		// A server that ignores Range sends the object from its start.
+		return nil, Object{}, errors.Join(fmt.Errorf("s3: whole object for a range from offset %d", offset), resp.Body.Close())
+	case header.Get("Range") != "":
+		return struct {
+			io.Reader
+			io.Closer
+		}{io.LimitReader(resp.Body, length), resp.Body}, object, nil
 	}
 	return resp.Body, object, nil
+}
+
+// contentRange reads "bytes <start>-<end>/<total>"; total is -1 when unknown ("*").
+func contentRange(value string) (start, total int64, ok bool) {
+	spec, ok := strings.CutPrefix(value, "bytes ")
+	if !ok {
+		return 0, 0, false
+	}
+	span, size, ok := strings.Cut(spec, "/")
+	from, _, found := strings.Cut(span, "-")
+	if !ok || !found {
+		return 0, 0, false
+	}
+	start, err := strconv.ParseInt(from, 10, 64)
+	if err != nil {
+		return 0, 0, false
+	}
+	total = -1
+	if size != "*" {
+		if total, err = strconv.ParseInt(size, 10, 64); err != nil {
+			return 0, 0, false
+		}
+	}
+	return start, total, true
 }
 
 // Delete removes a key (a delete marker in a versioned bucket) or, with a version, that version for good.

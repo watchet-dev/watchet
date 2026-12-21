@@ -147,15 +147,33 @@ func (s *Service) RequireConfirm(ctx context.Context, tx *db.Tx, action, target 
 	err := s.auth.ConsumeConfirm(data.confirm, auth.Confirmation{
 		SessionID: session.ID, UserID: session.UserID, Action: action, Target: target, TOTPSince: user.TOTPSince,
 	})
-	switch {
-	case errors.Is(err, auth.ErrConfirmRequired):
-		return &Fault{Status: 403, Code: "confirm_required", Message: "confirmation required"}
-	case errors.Is(err, auth.ErrConfirmInvalid):
-		return &Fault{Status: 403, Code: "confirm_invalid", Message: "invalid confirmation"}
+	if err := confirmFault(err); err != nil {
+		return err
 	}
 	var denied *Fault
 	if errors.As(sessionErr, &denied) && denied.Status == 401 {
 		return &Fault{Status: 403, Code: "confirm_invalid", Message: "invalid confirmation"}
 	}
 	return sessionErr
+}
+
+// CheckConfirm checks the supplied token as RequireConfirm does, without burning it, against the TOTP state read when
+// the request was authenticated: a route that calls a remote service before its write (a storage probe) checks first,
+// and RequireConfirm in the write still burns the token against the state in its transaction.
+func (s *Service) CheckConfirm(ctx context.Context, action, target string) error {
+	data, _ := ctx.Value(requestKey{}).(requestData)
+	p, _ := ctx.Value(principalKey{}).(Principal)
+	return confirmFault(s.auth.CheckConfirm(data.confirm, auth.Confirmation{
+		SessionID: p.Session.ID, UserID: p.Session.UserID, Action: action, Target: target, TOTPSince: p.User.TOTPSince,
+	}))
+}
+
+func confirmFault(err error) error {
+	switch {
+	case errors.Is(err, auth.ErrConfirmRequired):
+		return &Fault{Status: 403, Code: "confirm_required", Message: "confirmation required"}
+	case errors.Is(err, auth.ErrConfirmInvalid):
+		return &Fault{Status: 403, Code: "confirm_invalid", Message: "invalid confirmation"}
+	}
+	return err
 }

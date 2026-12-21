@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -153,7 +154,8 @@ func (s *Storage) recordHubBucket(ctx context.Context) error {
 		if s.hub != nil {
 			current = hubBucketRecord{endpoint: s.hub.config.Endpoint, bucket: s.hub.config.Bucket, prefix: s.hub.prefix}
 		}
-		if found && recorded == current {
+		if found && recorded.bucket == current.bucket && recorded.prefix == current.prefix &&
+			endpointKey(recorded.endpoint) == endpointKey(current.endpoint) {
 			return nil
 		}
 		if found {
@@ -168,6 +170,15 @@ func (s *Storage) recordHubBucket(ctx context.Context) error {
 		}
 		return writeHubBucketRecord(ctx, tx, s.hub != nil, current)
 	})
+}
+
+// endpointKey is an endpoint's scheme and host, so one written in capitals or with a trailing "/" names the same.
+func endpointKey(endpoint string) string {
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		return endpoint
+	}
+	return strings.ToLower(u.Scheme + "://" + u.Host)
 }
 
 // RegisterBuckets installs the jobs of the hub bucket and of workspace buckets.

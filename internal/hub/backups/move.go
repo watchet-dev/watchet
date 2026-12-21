@@ -107,10 +107,15 @@ func (s *Service) moveRepositories(ctx context.Context) error {
 			now := s.clock.Now().UnixMilli()
 			repo.place.moving, repo.place.moveStartedMS = true, &now
 		}
-		if err := s.moveRepository(ctx, repo); err != nil {
+		finished, err := s.moveRepository(ctx, repo)
+		if err != nil {
 			if ctx.Err() == nil {
 				s.move.fail(fmt.Errorf("%s: %w", repo.name, err), s.clock.Now())
 			}
+			return nil
+		}
+		if !finished {
+			// One repository at a time: the next run goes on with this one.
 			return nil
 		}
 	}
@@ -140,11 +145,12 @@ type moveFile struct {
 	modified time.Time
 }
 
-func (s *Service) moveRepository(ctx context.Context, repo policyRepo) error {
+// moveRepository runs one step of a repository's move and reports whether the move finished.
+func (s *Service) moveRepository(ctx context.Context, repo policyRepo) (bool, error) {
 	disk := diskObjects{base: s.base, server: repo.server}
 	bucket, err := s.hubObjects(repo)
 	if err != nil {
-		return err
+		return false, err
 	}
 	var files []moveFile
 	var total int64
@@ -153,11 +159,11 @@ func (s *Service) moveRepository(ctx context.Context, repo policyRepo) error {
 		total += size
 		return nil
 	}); err != nil {
-		return err
+		return false, err
 	}
 	state, err := moveState(ctx, s.db.Reader(), repo.id)
 	if err != nil {
-		return err
+		return false, err
 	}
 	s.move.mu.Lock()
 	s.move.current = &MoveCurrent{
@@ -167,21 +173,21 @@ func (s *Service) moveRepository(ctx context.Context, repo policyRepo) error {
 	s.move.mu.Unlock()
 	root, err := disk.root()
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer root.Close()
 	if state == "copying" {
 		if err := s.copyFiles(ctx, root, disk, bucket, files); err != nil {
-			return err
+			return false, err
 		}
 		if err := s.db.Write(ctx, func(tx *db.Tx) error { return setMoveState(ctx, tx, repo.id, "verifying") }); err != nil {
-			return err
+			return false, err
 		}
 		s.move.set(func(c *MoveCurrent) { c.Phase, c.FilesDone, c.BytesDone = "verifying", 0, 0 })
 	}
 	done, err := s.verifyFiles(ctx, root, disk, bucket, repo.id, files)
 	if err != nil || !done {
-		return err
+		return false, err
 	}
 	return s.finishMove(ctx, repo, disk)
 }
@@ -284,10 +290,10 @@ func hashFile(root *os.Root, path string) ([]byte, error) {
 }
 
 // finishMove switches the repository to the bucket in one write, then removes its disk directory (S14-MOV-5).
-func (s *Service) finishMove(ctx context.Context, repo policyRepo, disk diskObjects) error {
+func (s *Service) finishMove(ctx context.Context, repo policyRepo, disk diskObjects) (bool, error) {
 	st := s.policy.track(repo)
 	if err := st.files.LockContext(ctx); err != nil {
-		return err
+		return false, err
 	}
 	defer st.files.Unlock()
 	// An upload routed to the disk before the move began can land after the run listed the disk; the repository
@@ -300,22 +306,22 @@ func (s *Service) finishMove(ctx context.Context, repo policyRepo, disk diskObje
 		late = late || !verified[ref.path()]
 		return nil
 	}); err != nil || late {
-		return err
+		return false, err
 	}
 	if err := s.db.Write(ctx, func(tx *db.Tx) error { return endMove(ctx, tx, repo.id, tx.Now().UnixMilli()) }); err != nil {
-		return err
+		return false, err
 	}
 	s.move.mu.Lock()
 	delete(s.move.verified, repo.id)
 	s.move.current, s.move.err, s.move.errMS = nil, "", 0
 	s.move.mu.Unlock()
 	if err := disk.removeLive(); err != nil {
-		return err
+		return true, err
 	}
 	record, err := policyRecordByID(ctx, s.db.Reader(), repo.id)
 	if err != nil {
-		return err
+		return true, err
 	}
 	s.policy.track(record.repo)
-	return s.policy.measureRepository(ctx, st, record, false)
+	return true, s.policy.measureRepository(ctx, st, record, false)
 }

@@ -36,7 +36,8 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
 - **S14-S3-3** Operations: PutObject (`Content-Length`, `Content-MD5`, user metadata, optional Object Lock mode and
   retain-until date), GetObject with `Range` and a version, HeadObject, DeleteObject with an optional version,
   ListObjectsV2 and ListObjectVersions (every page, versions and delete markers in key order, newest first),
-  GetBucketVersioning, GetObjectLockConfiguration, PutObjectRetention. Nothing else.
+  GetBucketVersioning, GetObjectLockConfiguration, PutObjectRetention. Nothing else. A ranged GET needs a 206
+  answer starting at the offset asked; a whole-object answer is accepted only from offset 0, cut to the length.
 - **S14-S3-4** A non-2xx answer becomes an error with the HTTP status and the S3 `Code` (a missing key or version
   is `ErrNotFound`); XML answers are read up to 16 MiB. No error, log line or response names a secret key.
 - **S14-S3-5** `internal/hub/s3/s3test` is an in-memory S3 server for tests: path-style, SigV4 checked with the
@@ -65,9 +66,9 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
   (`S14-LCK-1`). Until it passes, a request to a repository in the hub bucket gets 503 `storage_unavailable` with
   `Retry-After: 60`, no move runs, and the admin storage route shows the error. The hub starts either way.
 - **S14-HUB-2** The first start with a bucket records its endpoint, bucket and prefix. A later start whose
-  variables name another bucket or prefix, or none, while repositories are in the recorded one, refuses to start
-  ("backup repositories are in bucket <bucket> at <endpoint>; WATCHET_BACKUP_S3_* must name it"). Moving from one
-  bucket to another, or back to the disk, is not built.
+  variables name another endpoint (compared by scheme and host), bucket or prefix, or none, while repositories are
+  in the recorded one, refuses to start ("backup repositories are in bucket <bucket> at <endpoint>;
+  WATCHET_BACKUP_S3_* must name it"). Moving from one bucket to another, or back to the disk, is not built.
 - **S14-HUB-3** A new repository of the hub target goes to the hub bucket when one is configured, else to the
   disk; requests to it, its budget and its trash follow where it is.
 
@@ -158,17 +159,18 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
 
 - **S14-TGT-1** A workspace's target is the hub (its default) or its own bucket: endpoint (`https://`, or
   `http://` when the workspace may reach private addresses), region, bucket, prefix, path style, access key id and
-  secret key, with the rules of `S14-CFG-1`. The secret key is sealed with the hub key (`backup_targets.secret_key`)
-  and never returned.
+  secret key, with the rules of `S14-CFG-1` and an endpoint of at most 300 characters. The secret key is sealed
+  with the hub key (`backup_targets.secret_key`) and never returned.
 - **S14-TGT-2** Propose (route `S14-API-3`, permission "Manage backup jobs and repositories", confirm token): no
-  change may be pending, and a change to the hub needs a current bucket. A bucket is probed first through the
-  workspace's egress: put a probe object `<prefix>watchet-probe-<random>`, read it back, find it in a listing,
-  delete it, and read the bucket's versioning state. A failed step → 422 `probe_failed` naming the step and the
-  S3 status and code; nothing is stored. A passed probe stores the proposal, notifies the workspace
+  change may be pending, and a change to the hub needs a current bucket. The confirm token is checked before
+  anything else and burned in the write. A bucket is probed first through the workspace's egress: put a probe
+  object `<prefix>watchet-probe-<random>`, read it back, find it in a listing, delete it (a delete marker when the
+  bucket's default retention keeps the version), and read the bucket's versioning state. A failed step → 422
+  `probe_failed` naming the step and the S3 status and code; nothing is stored. A passed probe stores the proposal, notifies the workspace
   (`backup_target_proposed`) and the hub admins (`backup_target_review`), and is audited.
-- **S14-TGT-3** Approve (route `S14-API-5`, hub admin, confirm token): a proposed change is probed again (a
-  failure → 422 `probe_failed`, the proposal stays), becomes approved with `effective_ms` = now + 24 h, notifies
-  the workspace (`backup_target_approved`) and is audited.
+- **S14-TGT-3** Approve (route `S14-API-5`, hub admin, confirm token checked first): a proposed change is probed
+  again (a failure → 422 `probe_failed`, the proposal stays), becomes approved with `effective_ms` = now + 24 h,
+  notifies the workspace (`backup_target_approved`) and is audited.
 - **S14-TGT-4** Cancel (`S14-API-4` by a member with the manage permission, `S14-API-5` by a hub admin): a proposed
   or approved change not yet applied is cancelled, its secret key forgotten, the workspace notified
   (`backup_target_cancelled`), and audited.
@@ -180,14 +182,16 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
   into it (encrypted files, no password: the server goes on with the same password and no action); then, in one write, the old repository is frozen (`archived_reason` `target_changed`,
   window closed, its alerts resolved), the new target becomes the workspace's current one and the old one
   retired, the workspace is notified (`backup_target_applied`), and it is audited. A copy that fails leaves the
-  change approved and is retried at the next run.
+  change approved and is retried at the next run. So does a write that finds the change no longer approved or the
+  workspace's active repositories other than the ones it copied for: it writes nothing.
 - **S14-TGT-6** A frozen repository is like an archived one (`S5-REPO-4`): no uploads, no maintenance, readable
   through read tokens, removed only by `dumps repo purge`; in the hub target it counts toward the workspace's
   budget. A repository in a workspace's bucket never counts toward the budget (`S5-BUD-1`), only the hub's spool
   and reserve apply to its uploads.
 - **S14-TGT-7** A new server's repository is created on the workspace's current target (`S5-REPO-1`).
-- **S14-TGT-8** Workspace purge (`S5-REPO-3`) also forgets the secret keys of the workspace's targets; their
-  repositories are then readable through nothing, and the bucket's content stays the client's.
+- **S14-TGT-8** Workspace purge (`S5-REPO-3`) also cancels a pending change and forgets the secret keys of the
+  workspace's targets; their repositories are then readable through nothing, and the bucket's content stays the
+  client's.
 
 ## Dump shrink alert
 

@@ -1,13 +1,17 @@
 package backups_test
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/hub/apptest"
+	"github.com/watchet-dev/watchet/internal/hub/s3"
 	"github.com/watchet-dev/watchet/internal/hub/s3/s3test"
 )
 
@@ -141,6 +145,12 @@ func TestS14_TGT_1_S14_TGT_2_S14_TGT_3_S14_TGT_5_S14_TGT_6_S14_TGT_7_S14_API_1_S
 	f.propose(t, map[string]any{"kind": "hub"}, 409, "invalid_state")
 	f.propose(t, f.ownBucket(s3test.SecretKey), 400, "validation")
 	f.hub.Exec(t, "UPDATE workspaces SET allow_private_targets=1 WHERE id=?", f.seed.W.ID)
+	puts := f.m.s3.Requests(http.MethodPut)
+	expectStatus(t, f.seed.Dev.Do("POST", f.base+"/target", f.ownBucket(s3test.SecretKey), apptest.Header("X-Watchet-Confirm", "forged")),
+		403, "confirm_invalid")
+	if f.m.s3.Requests(http.MethodPut) != puts {
+		t.Fatal("a forged confirm token reached the probe")
+	}
 	failed := string(f.propose(t, f.ownBucket("wrong-secret"), 422, "probe_failed").Body())
 	if !strings.Contains(failed, `"put"`) || strings.Contains(failed, "wrong-secret") {
 		t.Fatalf("probe failure = %s", failed)
@@ -174,6 +184,12 @@ func TestS14_TGT_1_S14_TGT_2_S14_TGT_3_S14_TGT_5_S14_TGT_6_S14_TGT_7_S14_API_1_S
 		t.Fatalf("admin pending list = %+v", pending)
 	}
 	expectStatus(t, f.seed.Adm.Do("POST", "/api/watchet/hub/backups/targets/"+proposed.ID+"/approve", nil), 403, "confirm_required")
+	puts = f.m.s3.Requests(http.MethodPut)
+	expectStatus(t, f.seed.Adm.Do("POST", "/api/watchet/hub/backups/targets/"+proposed.ID+"/approve", nil,
+		apptest.Confirm("backup.target_approve", "another")), 403, "confirm_invalid")
+	if f.m.s3.Requests(http.MethodPut) != puts {
+		t.Fatal("a token for another change reached the probe")
+	}
 	f.approveAndApply(t, proposed.ID, true)
 	repos := f.repos(t)
 	if len(repos) != 2 {
@@ -301,12 +317,17 @@ func TestS14_TGT_8_S14_STO_9_WorkspacePurgeForgetsBucketKeys(t *testing.T) {
 	if _, err := f.m.storage.ListTrash(t.Context(), repo); err == nil || !strings.Contains(err.Error(), "own bucket") {
 		t.Fatalf("trash list of a workspace bucket = %v", err)
 	}
+	var pending targetView
+	f.propose(t, map[string]any{"kind": "hub"}, 201, "").Decode(&pending)
 	f.hub.Exec(t, "UPDATE backup_repos SET archived_ms=1,archived_reason='server_deleted' WHERE archived_ms IS NULL")
 	if err := f.m.storage.PurgeWorkspace(t.Context(), f.seed.W.ID); err != nil {
 		t.Fatal(err)
 	}
 	if n := f.hub.Read(t, "SELECT count(*) n FROM backup_targets WHERE secret_key IS NOT NULL")[0]["n"]; n != int64(0) {
 		t.Fatalf("%v targets kept their secret key", n)
+	}
+	if rows := f.hub.Read(t, "SELECT state FROM backup_targets WHERE id=?", pending.ID); rows[0]["state"] != "cancelled" {
+		t.Fatalf("a pending change survived the purge: %v", rows)
 	}
 	runHousekeeping(t, f.hub, "backups_reconcile")
 	f.hub.AwaitHourlyMetrics(t)
@@ -316,5 +337,103 @@ func TestS14_TGT_8_S14_STO_9_WorkspacePurgeForgetsBucketKeys(t *testing.T) {
 	}
 	if _, ok := f.m.s3.Current("own", "client/dumps/"+repo+"/config"); !ok {
 		t.Fatal("purge deleted the workspace's own bucket content")
+	}
+}
+
+// duringKeyCopy runs fn once, while the apply job copies the first key into the workspace bucket.
+func (f targetFixture) duringKeyCopy(fn func()) {
+	var once sync.Once
+	f.m.s3.SetFail(func(r *http.Request) int {
+		if r.Method == http.MethodPut && strings.Contains(r.URL.Path, "/keys/") {
+			once.Do(fn)
+		}
+		return 0
+	})
+}
+
+// A change cancelled, or a server's first repository created, while the apply copies keys stops that apply: its
+// write commits nothing, and the next run plans again (S14-TGT-4, S14-TGT-5).
+func TestS14_TGT_4_S14_TGT_5_ChangesDuringTheCopyStopTheApply(t *testing.T) {
+	f := newTargetFixture(t)
+	f.do(t, "POST", "?create=true", nil, 200)
+	f.do(t, "POST", "keys/"+nameOf("key"), strings.NewReader("key"), 200)
+	f.hub.Exec(t, "UPDATE workspaces SET allow_private_targets=1 WHERE id=?", f.seed.W.ID)
+	approve := func(id string) {
+		expectStatus(t, f.seed.Adm.Do("POST", "/api/watchet/hub/backups/targets/"+id+"/approve", nil,
+			apptest.Confirm("backup.target_approve", id)), 200, "")
+		f.hub.Clock().Advance(24*time.Hour + time.Second)
+	}
+	var cancelled, applied targetView
+	f.propose(t, f.ownBucket(s3test.SecretKey), 201, "").Decode(&cancelled)
+	approve(cancelled.ID)
+	var status atomic.Int64
+	f.duringKeyCopy(func() { status.Store(int64(f.seed.Dev.Do("POST", f.base+"/target/cancel", nil).Status())) })
+	runHousekeeping(t, f.hub, "backups_targets")
+	f.m.s3.SetFail(nil)
+	if status.Load() != http.StatusOK {
+		t.Fatalf("cancel during the copy = %d", status.Load())
+	}
+	if rows := f.hub.Read(t, "SELECT state FROM backup_targets"); len(rows) != 1 || rows[0]["state"] != "cancelled" {
+		t.Fatalf("targets after a cancel during the copy = %v", rows)
+	}
+	if rows := f.hub.Read(t, "SELECT archived_ms FROM backup_repos"); len(rows) != 1 || rows[0]["archived_ms"] != nil {
+		t.Fatalf("a cancelled change switched repositories: %v", rows)
+	}
+
+	g := f.storageFixture
+	g.server, g.token = f.hub.Enroll(t, f.seed.W.Slug)
+	f.propose(t, f.ownBucket(s3test.SecretKey), 201, "").Decode(&applied)
+	approve(applied.ID)
+	f.duringKeyCopy(func() {
+		req, err := g.request(context.Background(), "POST", "?create=true", nil)
+		if err == nil {
+			var res *http.Response
+			if res, err = g.client.Do(req); err == nil {
+				status.Store(int64(res.StatusCode))
+				res.Body.Close()
+			}
+		}
+	})
+	runHousekeeping(t, f.hub, "backups_targets")
+	f.m.s3.SetFail(nil)
+	if status.Load() != http.StatusOK {
+		t.Fatalf("a new repository during the copy = %d", status.Load())
+	}
+	if rows := f.hub.Read(t, "SELECT state FROM backup_targets WHERE id=?", applied.ID); rows[0]["state"] != "approved" {
+		t.Fatalf("an apply with a stale plan committed: %v", rows)
+	}
+	runHousekeeping(t, f.hub, "backups_targets")
+	rows := f.hub.Read(t, "SELECT count(*) n, sum(archived_ms IS NOT NULL) frozen, sum(target_id IS NOT NULL) moved FROM backup_repos")
+	if rows[0]["n"] != int64(4) || rows[0]["frozen"] != int64(2) || rows[0]["moved"] != int64(2) {
+		t.Fatalf("repositories after the next run = %v", rows)
+	}
+}
+
+// A bucket whose default retention locks every version passes the probe, its version left to expire; an endpoint
+// longer than the column takes is a validation error (S14-TGT-1, S14-TGT-2).
+func TestS14_TGT_1_S14_TGT_2_LockedBucketAndLongEndpoint(t *testing.T) {
+	f := newTargetFixture(t)
+	f.m.s3.AddBucket("locked", "Enabled", &s3.LockConfig{Enabled: true, Mode: "COMPLIANCE", Days: 1})
+	f.hub.Exec(t, "UPDATE workspaces SET allow_private_targets=1 WHERE id=?", f.seed.W.ID)
+	long := f.ownBucket(s3test.SecretKey)
+	long["endpoint"] = "https://" + strings.Repeat("a", 290) + ".example.com"
+	if body := string(f.propose(t, long, 400, "validation").Body()); !strings.Contains(body, `"endpoint"`) {
+		t.Fatalf("a long endpoint = %s", body)
+	}
+	locked := f.ownBucket(s3test.SecretKey)
+	locked["bucket"] = "locked"
+	var proposed targetView
+	f.propose(t, locked, 201, "").Decode(&proposed)
+	if proposed.Versioning != "Enabled" {
+		t.Fatalf("proposed = %+v", proposed)
+	}
+	versions := f.m.s3.Versions("locked", "")
+	for _, version := range versions {
+		if _, ok := f.m.s3.Current("locked", version.Key); ok {
+			t.Fatalf("the probe object is still current: %s", version.Key)
+		}
+	}
+	if len(versions) != 2 {
+		t.Fatalf("the probe left %d versions, want the locked one and a delete marker", len(versions))
 	}
 }

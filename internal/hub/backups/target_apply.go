@@ -64,6 +64,15 @@ func (s *Service) applyTarget(ctx context.Context, target Target) error {
 		if busy, err := workspaceBackupsBusy(ctx, tx, target.WorkspaceID); err != nil || busy {
 			return err
 		}
+		// The copies ran outside this write: a repository created or a change cancelled meanwhile leaves the
+		// change for the next run, which plans again. Nothing is written before these checks.
+		if current, err := activeWorkspaceRepos(ctx, tx, target.WorkspaceID); err != nil || !samePlan(current, plans) {
+			return err
+		}
+		ok, err := activateTarget(ctx, tx, target.ID, tx.Now().UnixMilli())
+		if err != nil || !ok {
+			return err
+		}
 		for _, plan := range plans {
 			if err := switchRepository(ctx, tx, plan); err != nil {
 				return err
@@ -71,10 +80,6 @@ func (s *Service) applyTarget(ctx context.Context, target Target) error {
 			if err := s.policy.alerts.ResolveAll(ctx, tx, "backup_repo", plan.old.repo.id, "storage target changed"); err != nil {
 				return err
 			}
-		}
-		ok, err := activateTarget(ctx, tx, target.ID, tx.Now().UnixMilli())
-		if err != nil || !ok {
-			return err
 		}
 		applied = true
 		if err := s.notifyTarget(ctx, tx, target, "backup_target_applied", "New dumps now go to "+targetName(target)); err != nil {
@@ -94,6 +99,18 @@ func (s *Service) applyTarget(ctx context.Context, target Target) error {
 		}
 	}
 	return nil
+}
+
+func samePlan(repos []policyRecord, plans []targetPlan) bool {
+	if len(repos) != len(plans) {
+		return false
+	}
+	for i, repo := range repos {
+		if repo.repo.id != plans[i].old.repo.id {
+			return false
+		}
+	}
+	return true
 }
 
 // planTarget finds or seeds a server's repository on the new target: the frozen hub repository when there is one,

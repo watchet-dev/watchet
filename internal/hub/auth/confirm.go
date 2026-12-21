@@ -51,6 +51,24 @@ func (s *Service) IssueConfirm(binding Confirmation) (string, int64) {
 	return token, expires.UnixMilli()
 }
 
+// CheckConfirm reports what ConsumeConfirm would, without using the token.
+func (s *Service) CheckConfirm(token string, binding Confirmation) error {
+	if token == "" {
+		return ErrConfirmRequired
+	}
+	c := &s.confirms
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e := c.byHash[TokenHash(token)]
+	if e == nil {
+		return ErrConfirmInvalid
+	}
+	if value := e.Value.(confirmation); value.binding != binding || !s.clock.Now().Before(value.expires) {
+		return ErrConfirmInvalid
+	}
+	return nil
+}
+
 // ConsumeConfirm burns a presented token even when its binding does not match.
 func (s *Service) ConsumeConfirm(token string, binding Confirmation) error {
 	if token == "" {

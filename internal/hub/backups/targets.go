@@ -88,8 +88,8 @@ func (in *TargetInput) Validate() httpx.FieldErrors {
 		invalid("kind", "expected hub or bucket")
 		return fields
 	}
-	if !s3.ValidEndpoint(in.Endpoint, true) {
-		invalid("endpoint", "expected an https:// URL with a host and nothing else")
+	if len(in.Endpoint) > 300 || !s3.ValidEndpoint(in.Endpoint, true) {
+		invalid("endpoint", "expected an https:// URL of up to 300 characters with a host and nothing else")
 	}
 	if in.Region == "" {
 		in.Region = "us-east-1"
@@ -270,7 +270,13 @@ func (s *Storage) ProbeTarget(ctx context.Context, workspace string, in TargetIn
 		return fail("list", err)
 	}
 	if err := client.Delete(ctx, key, version); err != nil {
-		return fail("delete", err)
+		// The bucket's default retention keeps the version until it expires; a delete marker hides it.
+		if !s3.Locked(err) || version == "" {
+			return fail("delete", err)
+		}
+		if err := client.Delete(ctx, key, ""); err != nil {
+			return fail("delete", err)
+		}
 	}
 	versioning, err := client.Versioning(ctx)
 	if s3.StatusOf(err) == http.StatusNotImplemented {

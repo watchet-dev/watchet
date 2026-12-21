@@ -962,15 +962,6 @@ func TestS0_MAT_5_ConfirmationMatrix(t *testing.T) {
 			if row.action == "settings.urls" {
 				req.body = map[string]string{"machine_url": "https://another-machine.test.local"}
 			}
-			if row.action == "backup.target_propose" {
-				// The pending change refuses a second proposal before the token is read; cancel it to reach the token.
-				f.want(f.seed.Dev.Do("POST", matrixAPI+"/w/"+f.seed.W.Slug+"/backups/target/cancel", nil), 200, "")
-			}
-			if hubAction {
-				// Approval reads the change's state before the token too; make it proposed again.
-				f.h.Exec(t, `UPDATE backup_targets SET state='proposed',approved_by=NULL,approved_ms=NULL,effective_ms=NULL
-WHERE id='mx-target'`)
-			}
 			if row.action == "server.delete" {
 				f.want(send(valid), 404, "not_found")
 			} else {

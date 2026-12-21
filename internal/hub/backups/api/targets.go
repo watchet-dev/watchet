@@ -31,32 +31,23 @@ func probeFailed(err error) error {
 	}
 }
 
-// confirmRequired refuses a request with no confirm token before the probe it would start; the token itself is
-// checked and burned in the write.
-func confirmRequired(ctx context.Context) error {
-	if httpx.ConfirmToken(ctx) == "" {
-		return &access.Fault{Status: http.StatusForbidden, Code: "confirm_required", Message: "confirmation required"}
-	}
-	return nil
-}
-
 func (a *Routes) target(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	value, err := a.Backups.WorkspaceTargets(ctx, a.DB.Reader(), workspace(ctx))
 	return respond(w, http.StatusOK, value, err)
 }
 
-// proposeTarget probes a bucket before the write that burns the confirm token (S14-API-3).
+// proposeTarget probes a bucket before the write that burns the confirm token, which is checked first (S14-API-3).
 func (a *Routes) proposeTarget(w http.ResponseWriter, r *http.Request) error {
-	if err := confirmRequired(r.Context()); err != nil {
+	ctx := r.Context()
+	ws := workspace(ctx)
+	if err := a.Access.CheckConfirm(ctx, proposeAction, ws); err != nil {
 		return err
 	}
 	var in backups.TargetInput
 	if err := httpx.DecodeInto(r, &in); err != nil {
 		return err
 	}
-	ctx := r.Context()
-	ws := workspace(ctx)
 	if in.Kind == "bucket" && !isHTTPS(in.Endpoint) {
 		private, err := quota.AllowPrivateTargets(ctx, a.DB.Reader(), ws)
 		if err != nil {
@@ -116,10 +107,10 @@ func (a *Routes) pendingTargets(w http.ResponseWriter, r *http.Request) error {
 // approveTarget probes the proposed bucket again, then approves it (S14-TGT-3).
 func (a *Routes) approveTarget(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
-	if err := confirmRequired(ctx); err != nil {
+	id := r.PathValue("id")
+	if err := a.Access.CheckConfirm(ctx, approveAction, id); err != nil {
 		return err
 	}
-	id := r.PathValue("id")
 	target, in, err := a.Backups.TargetSettings(ctx, a.DB.Reader(), id)
 	if err != nil {
 		return respond(w, 0, nil, err)

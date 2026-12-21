@@ -67,7 +67,7 @@ the disk move into the bucket in the background, one at a time; each leaves the 
 read back from the bucket and matched.
 
 The first start with a bucket records it. Once repositories are in it, the hub refuses to start when the
-variables name another bucket or prefix, or none. Moving to another bucket, or back to the disk, is not
+variables name another endpoint, bucket or prefix, or none. Moving to another bucket, or back to the disk, is not
 supported.
 
 ### Addresses

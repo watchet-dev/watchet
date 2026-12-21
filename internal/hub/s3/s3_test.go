@@ -260,3 +260,53 @@ func TestS14_LCK_4_LockedRefusals(t *testing.T) {
 		}
 	}
 }
+
+// A ranged GET answered with the whole object, or with another range, is an error, not bytes from the wrong
+// offset; from offset 0 a whole-object answer is cut to the length asked (S14-S3-3).
+func TestS14_S3_3_RangeAnswersAreChecked(t *testing.T) {
+	server := s3test.New(clock.Real().Now)
+	defer server.Close()
+	var status int
+	var contentRange string
+	h := &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+		header := http.Header{"Last-Modified": {"Mon, 02 Jan 2006 15:04:05 GMT"}}
+		if contentRange != "" {
+			header.Set("Content-Range", contentRange)
+		}
+		return &http.Response{StatusCode: status, Header: header, Body: io.NopCloser(strings.NewReader("0123456789")), Request: r}, nil
+	})}
+	c, err := s3.New(server.Config("bucket"), h, clock.Real().Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		status        int
+		contentRange  string
+		offset, limit int64
+		want          string
+	}{
+		{http.StatusOK, "", 2, 3, ""},
+		{http.StatusPartialContent, "bytes 0-2/10", 2, 3, ""},
+		{http.StatusPartialContent, "", 2, 3, ""},
+		{http.StatusOK, "", 0, 4, "0123"},
+		{http.StatusPartialContent, "bytes 2-4/10", 2, 3, "0123456789"},
+	} {
+		status, contentRange = tc.status, tc.contentRange
+		body, _, err := c.Get(t.Context(), "key", "", tc.offset, tc.limit)
+		if tc.want == "" {
+			if err == nil {
+				body.Close()
+				t.Fatalf("%d %q from %d: no error", tc.status, tc.contentRange, tc.offset)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatalf("%d %q from %d: %v", tc.status, tc.contentRange, tc.offset, err)
+		}
+		data, err := io.ReadAll(body)
+		body.Close()
+		if err != nil || string(data) != tc.want {
+			t.Fatalf("%d %q from %d = %q, %v", tc.status, tc.contentRange, tc.offset, data, err)
+		}
+	}
+}
