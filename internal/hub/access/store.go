@@ -100,8 +100,8 @@ type AuditFilter struct {
 func ListAudit(ctx context.Context, q db.Querier, f AuditFilter) (items []AuditView, err error) {
 	rows, err := q.QueryContext(ctx, `
 		SELECT a.id, a.ts_ms,
-		       CASE WHEN a.actor IN ('cli', 'system') THEN a.actor ELSE 'user' END,
-		       CASE WHEN a.actor NOT IN ('cli', 'system') THEN a.actor END, u.name, u.email,
+		       CASE WHEN a.actor IN ('cli', 'system', 'telegram') THEN a.actor ELSE 'user' END,
+		       CASE WHEN a.actor NOT IN ('cli', 'system', 'telegram') THEN a.actor END, u.name, u.email,
 		       CASE WHEN ? THEN '' ELSE a.ip END,
 		       a.workspace_id, w.slug, a.action, a.target_type, a.target_id, a.meta
 		FROM audit_log a

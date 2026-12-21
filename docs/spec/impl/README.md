@@ -25,6 +25,7 @@ change to an area starts in its spec.
 | 13 One-command hub install | [stage-13/00-hub-installer.md](stage-13/00-hub-installer.md) | install script |
 | 14 Dumps in S3-compatible storage | [stage-14/00-s3-storage.md](stage-14/00-s3-storage.md) | backend and SPA |
 | 15 Webhook, ntfy and email channels | [stage-15/00-channels.md](stage-15/00-channels.md) | backend and SPA |
+| 16 Chat and push channels, Telegram buttons | [stage-16/00-chat.md](stage-16/00-chat.md) | backend and SPA |
 | 17 Groups and bulk actions | [stage-17/00-groups.md](stage-17/00-groups.md) | backend and SPA |
 | 18 TOTP two-factor sign-in | [stage-18/00-totp.md](stage-18/00-totp.md) | backend and SPA |
 

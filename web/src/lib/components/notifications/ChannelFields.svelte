@@ -1,18 +1,21 @@
 <script lang="ts">
 	import Callout from '#lib/components/common/Callout.svelte';
 	// Channel fields: name; the own bot's token and chat ID (S1-TG-1) or the chat of the hub's bot
-	// (S9-UI-2); the webhook, ntfy or email fields (S15-UI-2); language and time zone (S9-CH-1);
+	// (S9-UI-2); the webhook, ntfy or email fields (S15-UI-2); the chat webhook or Pushover fields
+	// (S16-UI-1); language and time zone (S9-CH-1);
 	// enabled and default flags. `link` is the form of a chat not connected yet: its name may stay
 	// empty.
 	import type { Channel } from '#lib/api/types/notifications.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import type { ChannelDraft, ChannelErrors } from './channel.js';
+	import { chatHost, isChat, type ChannelDraft, type ChannelErrors } from './channel.js';
 	import Field from '#lib/components/common/Field.svelte';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import ChatFields from './ChatFields.svelte';
 	import EmailFields from './EmailFields.svelte';
 	import LocaleFields from './LocaleFields.svelte';
 	import NtfyFields from './NtfyFields.svelte';
+	import PushoverFields from './PushoverFields.svelte';
 	import WebhookFields from './WebhookFields.svelte';
 
 	type Props = {
@@ -61,6 +64,14 @@
 		/>
 	{:else if draft.type === 'email'}
 		<EmailFields bind:draft {errors} />
+	{:else if isChat(draft.type)}
+		<ChatFields bind:draft {errors} type={draft.type} {editing} host={chatHost(channel)} />
+	{:else if draft.type === 'pushover'}
+		<PushoverFields
+			bind:draft
+			{errors}
+			stored={channel?.type === 'pushover' ? channel.config : undefined}
+		/>
 	{:else if variant === 'own'}
 		<Field
 			id="ch-token"

@@ -62,6 +62,13 @@ export function metaLine(meta: Record<string, unknown>): string {
 		.join(' · ');
 }
 
+/**
+ * Who pressed a button in a Telegram alert (S16-TG-7): the name the hub stored in `meta.by`; '' for the
+ * object's own entry of a mute press, which carries no name.
+ */
+export const telegramName = (meta: Record<string, unknown>): string =>
+	typeof meta.by === 'string' ? meta.by : '';
+
 /** Normalizes the filter input: trimmed, lower-case. */
 export function actionFilter(input: string): string {
 	return input.trim().toLowerCase();

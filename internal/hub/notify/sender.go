@@ -267,7 +267,8 @@ func (s *Sender) process(ctx context.Context, channel *channelState, d delivery,
 	if d.channelID == nil {
 		return s.skip(ctx, d, "channel_unavailable")
 	}
-	if _, _, err := s.notifier(ctx, d.workspaceID, *d.channelID); errors.Is(err, errChannelUnavailable) || errors.Is(err, ErrChannelNotFound) {
+	n, cfg, err := s.notifier(ctx, d.workspaceID, *d.channelID)
+	if errors.Is(err, errChannelUnavailable) || errors.Is(err, ErrChannelNotFound) {
 		return s.skip(ctx, d, "channel_unavailable")
 	} else if err != nil {
 		return TestResult{}, err
@@ -282,7 +283,9 @@ func (s *Sender) process(ctx context.Context, channel *channelState, d delivery,
 		if test {
 			return s.skip(ctx, d, "rate_limited")
 		}
-		return TestResult{}, s.collapse(ctx, d, next)
+		if !rateExempt(n, cfg, body) {
+			return TestResult{}, s.collapse(ctx, d, next)
+		}
 	}
 	var m Message
 	if err := json.Unmarshal([]byte(body), &m); err != nil {
@@ -357,8 +360,9 @@ func (s *Sender) skip(ctx context.Context, d delivery, detail string) (TestResul
 
 type attemptResult struct {
 	ok        bool
-	permanent bool // a retry cannot succeed, such as a bot the chat has blocked (S9-CH-4)
-	skip      bool // the notifier sent nothing by the hub's own rule, such as an email limit (S15-LIM-1)
+	ref       string // the ID the service gave the sent message (S16-TG-1)
+	permanent bool   // a retry cannot succeed, such as a bot the chat has blocked (S9-CH-4)
+	skip      bool   // the notifier sent nothing by the hub's own rule, such as an email limit (S15-LIM-1)
 	error     string
 	delay     time.Duration
 }
@@ -392,9 +396,14 @@ func (s *Sender) send(ctx context.Context, state *channelState, workspaceID *str
 	state.attempts = append(state.attempts, s.clock.Now())
 	timeout, cancel := clock.WithTimeout(withWorkspace(ctx, workspaceID), s.clock, 15*time.Second)
 	defer cancel()
-	err = n.Send(timeout, cfg, m)
+	var ref string
+	if r, ok := n.(RefSender); ok {
+		ref, err = r.SendRef(timeout, cfg, m)
+	} else {
+		err = n.Send(timeout, cfg, m)
+	}
 	if err == nil {
-		return attemptResult{ok: true}, nil
+		return attemptResult{ok: true, ref: ref}, nil
 	}
 	var skipped interface{ Skipped() bool }
 	if errors.As(err, &skipped) && skipped.Skipped() {
@@ -427,7 +436,7 @@ func (s *Sender) finish(ctx context.Context, d delivery, attempt attemptResult, 
 	}
 	out := TestResult{OK: attempt.ok, Error: attempt.error}
 	err := s.db.Write(ctx, func(tx *db.Tx) error {
-		applied, err := recordAttempt(ctx, tx, d, attempt.error, attempt.ok, retry, delay)
+		applied, err := recordAttempt(ctx, tx, d, attempt, retry, delay)
 		if err == nil && !applied {
 			out = TestResult{Error: "delivery_unavailable"}
 		}

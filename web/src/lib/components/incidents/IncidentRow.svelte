@@ -88,7 +88,12 @@
 		{x.point ? '—' : formatDurationShort((x.resolved_ms ?? now) - x.started_ms)}
 	</Table.Cell>
 	<Table.Cell class="text-right">
-		{#if x.acked}<span class="text-text-tertiary">{t('incidents.acked')}</span>
+		{#if x.acked}<span
+				class="text-text-tertiary"
+				title={x.acked_by ? t('incidents.acked_by_telegram', { who: x.acked_by }) : undefined}
+			>
+				{t('incidents.acked')}
+			</span>
 		{:else if canWrite && !x.point}<AckButton {slug} id={x.id} {onacked} />
 		{:else}<span class="text-text-tertiary">—</span>{/if}
 	</Table.Cell>

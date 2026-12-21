@@ -25,6 +25,9 @@ var codePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{32}$`)
 
 // handle acts on one update. An error leaves the update unconfirmed, so Telegram sends it again.
 func (s *Service) handle(ctx context.Context, token string, u telegram.Update) error {
+	if u.Callback != nil {
+		return s.press(ctx, token, u.Callback)
+	}
 	m := u.Message
 	if m == nil {
 		return nil

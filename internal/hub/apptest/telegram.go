@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -15,10 +16,12 @@ import (
 	"time"
 )
 
-// TelegramRequest is one request received by the fake Bot API.
+// TelegramRequest is one request received by the fake Bot API; MessageID is the message_id it gave a sendMessage
+// answered with its default reply.
 type TelegramRequest struct {
-	Path string
-	Body json.RawMessage
+	Path      string
+	Body      json.RawMessage
+	MessageID int64
 }
 
 // TelegramReply scripts the answer to one request.
@@ -43,6 +46,7 @@ type Telegram struct {
 	polls   []TelegramReply
 	updates []json.RawMessage // unconfirmed updates, oldest first
 	nextID  int64
+	nextMsg int64
 	pushed  chan struct{} // closed when an update is queued
 	release chan struct{}
 	once    sync.Once
@@ -51,7 +55,7 @@ type Telegram struct {
 // WithTelegram starts a fake Bot API and points WATCHET_TELEGRAM_API_URL at it.
 func WithTelegram() Option {
 	return func(h *Hub) {
-		tg := &Telegram{release: make(chan struct{}), pushed: make(chan struct{}), nextID: 1}
+		tg := &Telegram{release: make(chan struct{}), pushed: make(chan struct{}), nextID: 1, nextMsg: 100}
 		tg.server = httptest.NewServer(http.HandlerFunc(tg.serve))
 		h.t.Cleanup(func() { tg.Release(); tg.server.Close() })
 		h.telegram = tg
@@ -145,12 +149,51 @@ func (t *Telegram) Push(m TelegramMessage) int64 {
 }
 
 // PushRaw queues an update whose message is the given JSON value and returns its update ID.
-func (t *Telegram) PushRaw(message string) int64 {
+func (t *Telegram) PushRaw(message string) int64 { return t.push("message", json.RawMessage(message)) }
+
+// TelegramPress is a press of an inline button on a message of the bot in a group.
+type TelegramPress struct {
+	ID        string // the press's callback query ID
+	Chat      int64
+	MessageID int64
+	Data      string
+	From      string // the presser's first name
+	Last      string
+	Username  string
+	Language  string
+	// Text and Entities are the message's; an empty Text is a message Telegram no longer shows the bot.
+	Text     string
+	Entities json.RawMessage
+	Keyboard json.RawMessage // the message's reply_markup
+}
+
+// Press queues a button press for the bot's next poll and returns its update ID.
+func (t *Telegram) Press(p TelegramPress) int64 {
+	message := map[string]any{"message_id": p.MessageID, "date": 0, "chat": map[string]any{"id": p.Chat, "type": "group", "title": "Ops"}}
+	if p.Text != "" {
+		message["date"], message["text"] = 1, p.Text
+		if p.Entities != nil {
+			message["entities"] = p.Entities
+		}
+		if p.Keyboard != nil {
+			message["reply_markup"] = p.Keyboard
+		}
+	}
+	return t.push("callback_query", map[string]any{
+		"id": p.ID, "chat_instance": "1", "data": p.Data, "message": message,
+		"from": map[string]any{
+			"id": 77, "is_bot": false, "first_name": p.From, "last_name": p.Last, "username": p.Username,
+			"language_code": p.Language,
+		},
+	})
+}
+
+func (t *Telegram) push(kind string, value any) int64 {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	id := t.nextID
 	t.nextID++
-	raw, _ := json.Marshal(map[string]any{"update_id": id, "message": json.RawMessage(message)})
+	raw, _ := json.Marshal(map[string]any{"update_id": id, kind: value})
 	t.updates = append(t.updates, raw)
 	close(t.pushed)
 	t.pushed = make(chan struct{})
@@ -195,11 +238,16 @@ func (t *Telegram) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t.mu.Lock()
-	t.reqs = append(t.reqs, TelegramRequest{Path: r.URL.Path, Body: body})
+	request := TelegramRequest{Path: r.URL.Path, Body: body}
 	reply := TelegramReply{Body: `{"ok":true,"result":{}}`}
 	if len(t.replies) > 0 {
 		reply, t.replies = t.replies[0], t.replies[1:]
+	} else if strings.HasSuffix(r.URL.Path, "/sendMessage") {
+		request.MessageID = t.nextMsg
+		t.nextMsg++
+		reply.Body = `{"ok":true,"result":{"message_id":` + strconv.FormatInt(request.MessageID, 10) + `}}`
 	}
+	t.reqs = append(t.reqs, request)
 	t.mu.Unlock()
 	if reply.Hang {
 		select {

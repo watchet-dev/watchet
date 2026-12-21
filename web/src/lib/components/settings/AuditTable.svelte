@@ -6,7 +6,7 @@
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import TimeAgo from '#lib/components/common/TimeAgo.svelte';
-	import { metaLine } from './audit.js';
+	import { metaLine, telegramName } from './audit.js';
 
 	type Props = { entries: AuditEntry[]; showWorkspace?: boolean };
 	let { entries, showWorkspace = false }: Props = $props();
@@ -14,6 +14,12 @@
 	function actor(e: AuditEntry): string {
 		if (e.actor.kind === 'cli') return t('settings.audit.actor_cli');
 		if (e.actor.kind === 'system') return t('settings.audit.actor_system');
+		if (e.actor.kind === 'telegram') {
+			const who = telegramName(e.meta);
+			return who
+				? t('settings.audit.actor_telegram', { who })
+				: t('settings.audit.actor_telegram_plain');
+		}
 		return e.actor.name ?? e.actor.email ?? e.actor.id ?? '—';
 	}
 </script>

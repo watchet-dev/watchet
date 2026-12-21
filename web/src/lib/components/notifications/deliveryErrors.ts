@@ -1,5 +1,5 @@
 // Known delivery errors, stored by the hub as stable English texts, shown translated (S9-UI-4,
-// S15-UI-4). Anything else (a Telegram description or a mail server's answer the hub does not know)
+// S15-UI-4, S16-SL-3, S16-PO-3). Anything else (a Telegram description or a mail server's answer the hub does not know)
 // is shown as it came.
 import { t } from '#lib/i18n/index.svelte.js';
 
@@ -28,16 +28,23 @@ const TELEGRAM: [RegExp, string][] = [
 	[/^telegram: Post\b/, 'unreachable']
 ];
 
-// Webhook and ntfy: "<type>: HTTP <status>" for an answer, "<type>: <cause>" for a transport failure.
+// Webhook, ntfy, the chat webhooks and Pushover: "<type>: HTTP <status>" for an answer, "<type>: <cause>"
+// for a transport failure. A Pushover refusal carries Pushover's own text and is shown as it came.
 const RECEIVER: [RegExp, string][] = [
-	[/^(webhook|ntfy): HTTP 429$/, 'receiver_rate_limited'],
-	[/^(webhook|ntfy): HTTP (401|403)$/, 'receiver_denied'],
-	[/^(webhook|ntfy): HTTP 5\d\d$/, 'receiver_error'],
-	[/^(webhook|ntfy): .*address not allowed/, 'address_not_allowed'],
-	[/^(webhook|ntfy|email): the channel settings cannot be read/, 'settings_unreadable'],
-	[/^(webhook|ntfy): (tls|x509): /, 'receiver_tls'],
+	[/^(webhook|ntfy|slack|discord|googlechat|pushover): HTTP 429$/, 'receiver_rate_limited'],
+	[/^(webhook|ntfy|slack|discord|googlechat): HTTP (401|403)$/, 'receiver_denied'],
+	[/^(webhook|ntfy|slack|discord|googlechat|pushover): HTTP 5\d\d$/, 'receiver_error'],
 	[
-		/^(webhook|ntfy): (dial |lookup |read |write |EOF|context deadline exceeded|.*i\/o timeout)/,
+		/^(webhook|ntfy|slack|discord|googlechat|pushover): .*address not allowed/,
+		'address_not_allowed'
+	],
+	[
+		/^(webhook|ntfy|email|slack|discord|googlechat|pushover): the channel settings cannot be read/,
+		'settings_unreadable'
+	],
+	[/^(webhook|ntfy|slack|discord|googlechat|pushover): (tls|x509): /, 'receiver_tls'],
+	[
+		/^(webhook|ntfy|slack|discord|googlechat|pushover): (dial |lookup |read |write |EOF|context deadline exceeded|.*i\/o timeout)/,
 		'receiver_unreachable'
 	]
 ];

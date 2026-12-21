@@ -1,13 +1,23 @@
-// Channel form logic: draft ↔ request bodies (S1-API-2, S1-API-3, S9-CH-1, S15-CH-1) and field errors.
+// Channel form logic: draft ↔ request bodies (S1-API-2, S1-API-3, S9-CH-1, S15-CH-1, S16-CH-1) and
+// field errors.
 import { ApiError } from '#lib/api/http.js';
 import type { Lang } from '#lib/api/types/core.js';
-import type { Channel, ChannelType, TelegramLink } from '#lib/api/types/notifications.js';
+import type { Channel, ChannelType, ChatType, TelegramLink } from '#lib/api/types/notifications.js';
 import { has, t } from '#lib/i18n/index.svelte.js';
 import { headerRow, MASK, type HeaderRow } from '#lib/components/sites/form.js';
 import { errorMessage, fieldMessage } from '#lib/utils/errors.js';
 
 /** What the first step of Add channel offers: Telegram comes as two choices (S9-UI-1). */
-export type ChannelChoice = 'hub_bot' | 'own' | 'webhook' | 'ntfy' | 'email';
+export type ChannelChoice =
+	| 'hub_bot'
+	| 'own'
+	| 'webhook'
+	| 'ntfy'
+	| 'email'
+	| 'slack'
+	| 'discord'
+	| 'googlechat'
+	| 'pushover';
 
 export type ChannelDraft = {
 	type: ChannelType;
@@ -19,17 +29,23 @@ export type ChannelDraft = {
 	/** Telegram with an own bot. */
 	bot_token: string;
 	chat_id: string;
-	/** The webhook's URL, or the ntfy server. */
+	/** The webhook's URL, the ntfy server, or a new Slack, Discord or Google Chat URL. */
 	url: string;
 	method: 'POST' | 'PUT';
 	headers: HeaderRow[];
 	/** ntfy. */
 	topic: string;
+	/** The ntfy token, or a new Pushover application token. */
 	token: string;
 	/** Remove the stored ntfy token. */
 	clear_token: boolean;
 	/** Email recipients as typed: separated by commas, spaces or new lines. */
 	to: string;
+	/** Pushover: a new user or group key, and the emergency priority with its repeat and limit. */
+	user: string;
+	emergency: boolean;
+	retry_s: number;
+	expire_s: number;
 };
 
 /** The ntfy server a new channel starts with (S15-NTFY-1). */
@@ -37,6 +53,29 @@ export const NTFY_SERVER = 'https://ntfy.sh';
 
 /** At most this many webhook headers (S15-WH-1). */
 export const MAX_HEADERS = 10;
+
+/** How often an emergency Pushover alert repeats, in seconds, and the default (S16-PO-1). */
+export const RETRY_CHOICES = [30, 60, 120, 300, 600];
+export const DEFAULT_RETRY_S = 60;
+
+/** How long it repeats at most, in seconds, and the default (S16-PO-1). */
+export const EXPIRE_CHOICES = [900, 1800, 3600, 7200, 10800];
+export const DEFAULT_EXPIRE_S = 3600;
+
+/** The choices of a select, with a stored value the list lacks (set through the API) kept in order. */
+export const withValue = (choices: number[], value: number): number[] =>
+	choices.includes(value) ? choices : [...choices, value].sort((a, b) => a - b);
+
+const CHAT_TYPES: readonly string[] = ['slack', 'discord', 'googlechat'];
+
+/** Slack, Discord and Google Chat: a webhook URL that is never shown again (S16-CH-2). */
+export const isChat = (type: ChannelType): type is ChatType => CHAT_TYPES.includes(type);
+
+/** The host of a stored chat webhook URL; undefined for other types or a config the hub cannot read. */
+export const chatHost = (c: Channel | null | undefined): string | undefined =>
+	c?.type === 'slack' || c?.type === 'discord' || c?.type === 'googlechat'
+		? c.config.host
+		: undefined;
 
 /** A new channel speaks the language of the account that adds it. */
 export const emptyDraft = (lang: Lang, tz: string): ChannelDraft => ({
@@ -54,7 +93,11 @@ export const emptyDraft = (lang: Lang, tz: string): ChannelDraft => ({
 	topic: '',
 	token: '',
 	clear_token: false,
-	to: ''
+	to: '',
+	user: '',
+	emergency: false,
+	retry_s: DEFAULT_RETRY_S,
+	expire_s: DEFAULT_EXPIRE_S
 });
 
 /** The draft for the type picked in the first step; an ntfy channel starts on the public server. */
@@ -85,6 +128,17 @@ export function draftOf(c: Channel): ChannelDraft {
 			return { ...d, url: c.config.url ?? '', topic: c.config.topic ?? '' };
 		case 'email':
 			return { ...d, to: (c.config.to ?? []).join('\n') };
+		case 'slack':
+		case 'discord':
+		case 'googlechat':
+			return d;
+		case 'pushover':
+			return {
+				...d,
+				emergency: !!c.config.emergency,
+				retry_s: c.config.retry_s ?? DEFAULT_RETRY_S,
+				expire_s: c.config.expire_s ?? DEFAULT_EXPIRE_S
+			};
 	}
 }
 
@@ -132,6 +186,18 @@ function configOf(d: ChannelDraft): Record<string, unknown> {
 			};
 		case 'email':
 			return { to: addresses(d.to) };
+		case 'slack':
+		case 'discord':
+		case 'googlechat':
+			return { url: d.url.trim() };
+		case 'pushover':
+			return {
+				token: d.token.trim(),
+				user: d.user.trim(),
+				emergency: d.emergency,
+				retry_s: d.retry_s,
+				expire_s: d.expire_s
+			};
 	}
 }
 
@@ -169,7 +235,10 @@ export function linkNotice(l: TelegramLink): string {
 
 const sameJSON = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-/** The config keys that changed; secrets (a token, a header value) only when a new one was typed. */
+/**
+ * The config keys that changed; secrets (a token, a header value, a chat URL, a Pushover key) only
+ * when a new one was typed.
+ */
 function configChanges(c: Channel, d: ChannelDraft): Record<string, unknown> {
 	const out: Record<string, unknown> = {};
 	switch (c.type) {
@@ -195,6 +264,18 @@ function configChanges(c: Channel, d: ChannelDraft): Record<string, unknown> {
 			if (!sameJSON(to, c.config.to ?? [])) out.to = to;
 			break;
 		}
+		case 'slack':
+		case 'discord':
+		case 'googlechat':
+			if (d.url.trim()) out.url = d.url.trim();
+			break;
+		case 'pushover':
+			if (d.token.trim()) out.token = d.token.trim();
+			if (d.user.trim()) out.user = d.user.trim();
+			if (d.emergency !== !!c.config.emergency) out.emergency = d.emergency;
+			if (d.retry_s !== c.config.retry_s) out.retry_s = d.retry_s;
+			if (d.expire_s !== c.config.expire_s) out.expire_s = d.expire_s;
+			break;
 	}
 	return out;
 }
@@ -219,7 +300,7 @@ export const freshSecret = (c: Channel): string =>
 		? c.config.secret
 		: '';
 
-/** Where a channel sends, for the list (S15-UI-2). */
+/** Where a channel sends, for the list (S15-UI-2): a chat's host only, a Pushover key masked. */
 export function channelTarget(c: Channel): string {
 	switch (c.type) {
 		case 'telegram':
@@ -232,21 +313,56 @@ export function channelTarget(c: Channel): string {
 				: '';
 		case 'email':
 			return (c.config.to ?? []).join(', ');
+		case 'slack':
+		case 'discord':
+		case 'googlechat':
+			return c.config.host ? `${c.config.host}/…` : '';
+		case 'pushover':
+			return c.config.user ?? '';
 	}
 }
 
-const CONFIG_FIELDS = ['bot_token', 'chat_id', 'url', 'method', 'headers', 'topic', 'token', 'to'];
+const CONFIG_FIELDS = [
+	'bot_token',
+	'chat_id',
+	'url',
+	'method',
+	'headers',
+	'topic',
+	'token',
+	'to',
+	'user',
+	'retry_s',
+	'expire_s'
+];
 type ConfigField =
-	'bot_token' | 'chat_id' | 'url' | 'method' | 'headers' | 'topic' | 'token' | 'to';
+	| 'bot_token'
+	| 'chat_id'
+	| 'url'
+	| 'method'
+	| 'headers'
+	| 'topic'
+	| 'token'
+	| 'to'
+	| 'user'
+	| 'retry_s'
+	| 'expire_s';
 
 export type ChannelErrors = Partial<Record<'name' | 'lang' | 'tz' | 'form' | ConfigField, string>>;
 
 const isConfigField = (k: string): k is ConfigField => CONFIG_FIELDS.includes(k);
 
-/** A config field error of a Stage 15 type: its own text, then the common one, then the hub's. */
-function configMessage(field: string, code: string, message: string): string {
-	const key = `notifications.cfg.${field}.${code}`;
-	return has(key) ? t(key) : fieldMessage(code, message);
+/**
+ * A config field error of a Stage 15 or 16 type: the type's own text, the field's, the common one,
+ * then the hub's.
+ */
+function configMessage(type: ChannelType, field: string, code: string, message: string): string {
+	for (const key of [
+		`notifications.cfg.${type}.${field}.${code}`,
+		`notifications.cfg.${field}.${code}`
+	])
+		if (has(key)) return t(key);
+	return fieldMessage(code, message);
 }
 
 /** Telegram config errors name their key in the message only (S1-TG-1). */
@@ -266,8 +382,8 @@ export function channelErrors(e: unknown, type: ChannelType = 'telegram'): Chann
 		if (key === 'name' || key === 'lang' || key === 'tz') out[key] = f.message;
 		else if (type === 'telegram') out[telegramField(key, f.message)] = f.message;
 		else if (key !== field && isConfigField(field))
-			out[field] = configMessage(field, f.code, f.message);
-		else out.form = configMessage('config', f.code, f.message);
+			out[field] = configMessage(type, field, f.code, f.message);
+		else out.form = configMessage(type, 'config', f.code, f.message);
 	}
 	if (!Object.keys(out).length) out.form = e.message;
 	return out;

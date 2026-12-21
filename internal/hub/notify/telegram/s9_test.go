@@ -155,7 +155,7 @@ func TestS9_BOT_3_GetUpdatesAndReply(t *testing.T) {
 	var poll map[string]any
 	sent := api.sent("/bot" + token + "/getUpdates")
 	if len(sent) != 1 || json.Unmarshal([]byte(sent[0]), &poll) != nil || poll["offset"] != float64(7) || poll["timeout"] != float64(50) ||
-		len(poll["allowed_updates"].([]any)) != 1 {
+		len(poll["allowed_updates"].([]any)) != 2 {
 		t.Fatalf("getUpdates request %v", sent)
 	}
 	if err := n.SendText(t.Context(), token, 42, "Готово *"); err != nil {

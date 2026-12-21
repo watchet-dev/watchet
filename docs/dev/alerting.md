@@ -83,9 +83,15 @@ least 30 days, so the dashboard can show it as a notice.
    `*notify.Skip` when the message must not go out at all (an email over a daily limit): the delivery is marked
    skipped with its code, without retries.
 4. Register it on the sender before freeze, add the type to the channel type check, and its config parsing,
-   merging and masked view to `notify/api/channels.go`.
+   merging and masked view to `notify/api/channels.go`. A new type also widens the `type` check of
+   `notification_channels`, which takes a migration that rebuilds the table.
+5. A notifier that needs the ID of the message it sent implements `notify.RefSender`; the sender keeps the
+   returned ref in `notifications_log.ref` (Telegram keeps the `message_id` there for its buttons). One whose
+   message must not be folded into the rate limit's summary implements `notify.RateExempt` (Pushover's recovery
+   that cancels the emergency repeats).
 
-The notifiers are Telegram, webhook, ntfy and email. Telegram's API address comes from
+The notifiers are Telegram, webhook, ntfy, email, Slack (also Mattermost), Discord and Google Chat (one package,
+`notify/chat`) and Pushover. Telegram's API address comes from
 `WATCHET_TELEGRAM_API_URL`. Email goes through the hub's dialer to the SMTP server in the settings, and reserves
 its recipients in `email_sends` in one write transaction before it connects, so concurrent sends never pass the
 workspace's or the hub's limit for the last 24 hours together; a failed attempt gives its reservation back.
@@ -97,6 +103,15 @@ the hub's bot is an ordinary `telegram` channel whose config marks it `hub_bot`;
 the time of each send. The hub checks a new token with `getMe`, stores it encrypted and uses it without a restart.
 It receives the bot's messages by long polling (`getUpdates`), so a second receiver on the same token (another hub,
 a webhook) is a conflict, shown in Admin → Settings and System but not as a health component.
+
+Alerts of an open incident sent through the hub's bot carry inline buttons whose callback data name the delivery:
+`a:<delivery>` acknowledges, `m1:`, `m8:` and `m24:` mute. The bot asks `getUpdates` for `callback_query` too. A
+press counts only when the delivery was sent, its stored `message_id` and the channel's chat match the callback,
+and the channel still uses the current bot. It then calls the alerting engine (`AckFromChat`, `MuteFromChat`),
+which mutes through the source's `alerting.Muter` and writes the audit entry with the actor `telegram`. Press IDs
+are kept in `telegram_presses` for a day, so a redelivered press changes nothing. After a press the bot answers
+the callback and appends the result line to the message (`editMessageText`, keeping its entities), or only edits
+the keyboard when the message is too long or not accessible.
 
 The channel form shows a `t.me` link with a one-time code. Pressing Start sends `/start <code>`; the hub creates
 the channel with that chat and the bot answers there. The code is single-use, valid for 15 minutes and stored only

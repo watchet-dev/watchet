@@ -1,9 +1,14 @@
 // Stage 1 Block A notification types: docs/spec/impl/stage-1/03-api.md, "Types"; Stage 9
 // (docs/spec/impl/stage-9/00-telegram-bot.md) adds the hub's own bot and the channel's language;
-// Stage 15 (docs/spec/impl/stage-15/00-channels.md) the webhook, ntfy and email channels.
+// Stage 15 (docs/spec/impl/stage-15/00-channels.md) the webhook, ntfy and email channels; Stage 16
+// (docs/spec/impl/stage-16/00-chat.md) the chat and push channels and the incident's Telegram ack.
 import type { Lang } from './core.js';
 
-export type ChannelType = 'telegram' | 'webhook' | 'ntfy' | 'email';
+export type ChannelType =
+	'telegram' | 'webhook' | 'ntfy' | 'email' | 'slack' | 'discord' | 'googlechat' | 'pushover';
+
+/** The types that post to a chat through an incoming webhook (S16-CH-1). */
+export type ChatType = 'slack' | 'discord' | 'googlechat';
 
 /**
  * Telegram config as the hub returns it. Own bot: `bot_token` masked. Hub bot (S9-CH-2): `hub_bot`
@@ -34,6 +39,21 @@ export type NtfyConfig = { url: string; topic: string; token?: string };
 export type EmailConfig = { to: string[] };
 
 /**
+ * Slack, Discord or Google Chat config (S16-CH-2): the whole webhook URL is a secret, so only its
+ * host comes back, masked for observers.
+ */
+export type ChatConfig = { host: string };
+
+/** Pushover config (S16-PO-1, S16-CH-2): the token and the user key masked. */
+export type PushoverConfig = {
+	token: string;
+	user: string;
+	emergency: boolean;
+	retry_s: number;
+	expire_s: number;
+};
+
+/**
  * The type and its config, told apart by `type`. A config the hub cannot read (a lost key, a damaged
  * row) comes back empty, so the newer types' fields may be missing.
  */
@@ -41,7 +61,9 @@ export type ChannelKind =
 	| { type: 'telegram'; config: TelegramConfig }
 	| { type: 'webhook'; config: Partial<WebhookConfig> }
 	| { type: 'ntfy'; config: Partial<NtfyConfig> }
-	| { type: 'email'; config: Partial<EmailConfig> };
+	| { type: 'email'; config: Partial<EmailConfig> }
+	| { type: ChatType; config: Partial<ChatConfig> }
+	| { type: 'pushover'; config: Partial<PushoverConfig> };
 
 export type Channel = ChannelKind & {
 	id: string;
@@ -119,6 +141,8 @@ export type Incident = {
 	last_seen_ms: number;
 	event_count: number;
 	acked: boolean;
+	/** Who acknowledged it from a Telegram alert (S16-TG-7); '' after an ack in the web UI. */
+	acked_by: string;
 };
 
 export type DeliveryEvent =

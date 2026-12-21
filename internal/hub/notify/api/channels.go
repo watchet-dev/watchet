@@ -14,8 +14,10 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/notify"
+	"github.com/watchet-dev/watchet/internal/hub/notify/chat"
 	"github.com/watchet-dev/watchet/internal/hub/notify/email"
 	"github.com/watchet-dev/watchet/internal/hub/notify/ntfy"
+	"github.com/watchet-dev/watchet/internal/hub/notify/pushover"
 	"github.com/watchet-dev/watchet/internal/hub/notify/telegram"
 	"github.com/watchet-dev/watchet/internal/hub/notify/webhook"
 	"github.com/watchet-dev/watchet/internal/hub/secrets"
@@ -91,6 +93,10 @@ func (a *Routes) viewWith(c channelRow, s scope, secret bool) Channel {
 			out.Config = ntfy.View(plain, s.observer)
 		case "email":
 			out.Config = email.View(plain, s.observer)
+		case chat.Slack, chat.Discord, chat.GoogleChat:
+			out.Config = chat.View(plain, s.observer)
+		case "pushover":
+			out.Config = pushover.View(plain)
 		}
 		return out
 	}
@@ -175,9 +181,11 @@ func (b createBody) Validate() httpx.FieldErrors {
 		if err := telegram.ValidateConfig(b.Config); err != nil {
 			f.Add("config", &httpx.FieldError{Code: "invalid", Message: err.Error()})
 		}
-	case "webhook", "ntfy", "email":
+	case "webhook", "ntfy", "email", chat.Slack, chat.Discord, chat.GoogleChat, "pushover":
 	default:
-		f.Add("type", &httpx.FieldError{Code: "not_allowed", Message: "supported types: telegram, webhook, ntfy, email"})
+		f.Add("type", &httpx.FieldError{
+			Code: "not_allowed", Message: "supported types: telegram, webhook, ntfy, email, slack, discord, googlechat, pushover",
+		})
 	}
 	return f
 }
@@ -195,6 +203,10 @@ func newConfig(kind string, raw json.RawMessage) (json.RawMessage, error) {
 		out, err = ntfy.Normalize(raw)
 	case "email":
 		out, err = email.Normalize(raw)
+	case chat.Slack, chat.Discord, chat.GoogleChat:
+		out, err = chat.Normalize(kind, raw)
+	case "pushover":
+		out, err = pushover.Normalize(raw)
 	default:
 		return raw, nil
 	}
@@ -483,13 +495,17 @@ func (a *Routes) testChannel(w http.ResponseWriter, r *http.Request) error {
 	return httpx.JSON(w, http.StatusOK, result)
 }
 
-// mergeTyped overlays a PATCH on the stored config of a webhook, ntfy or email channel and checks the result.
+// mergeTyped overlays a PATCH on the stored config of a channel of Stage 15 or 16 and checks the result.
 func mergeTyped(kind string, plain []byte, changes map[string]json.RawMessage, newSecret bool) (json.RawMessage, error) {
 	switch kind {
 	case "webhook":
 		return webhook.Merge(plain, changes, newSecret)
 	case "ntfy":
 		return ntfy.Merge(plain, changes)
+	case chat.Slack, chat.Discord, chat.GoogleChat:
+		return chat.Merge(kind, plain, changes)
+	case "pushover":
+		return pushover.Merge(plain, changes)
 	}
 	var stored map[string]json.RawMessage
 	if err := json.Unmarshal(plain, &stored); err != nil {

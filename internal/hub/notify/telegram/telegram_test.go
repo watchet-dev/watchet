@@ -92,7 +92,7 @@ func TestS1_TG_2_S1_TG_3_GoldenRequests(t *testing.T) {
 					t.Error(err)
 				}
 				requests <- body
-				_, _ = io.WriteString(w, `{"ok":true}`)
+				_, _ = io.WriteString(w, `{"ok":true,"result":{"message_id":1}}`)
 			}))
 			defer server.Close()
 			n, err := telegram.New(server.Client(), server.URL+"/api/")

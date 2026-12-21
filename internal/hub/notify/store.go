@@ -123,7 +123,8 @@ func DeleteChannel(ctx context.Context, tx *db.Tx, workspaceID *string, channelI
 	return changed(result, err)
 }
 
-func recordAttempt(ctx context.Context, tx *db.Tx, d delivery, detail string, success, retry bool, delay time.Duration) (bool, error) {
+func recordAttempt(ctx context.Context, tx *db.Tx, d delivery, attempt attemptResult, retry bool, delay time.Duration) (bool, error) {
+	detail, success := attempt.error, attempt.ok
 	now := tx.Now()
 	state, status := "failed", "failed"
 	var sent, next *int64
@@ -138,9 +139,9 @@ func recordAttempt(ctx context.Context, tx *db.Tx, d delivery, detail string, su
 		next = &ms
 	}
 	result, err := tx.ExecContext(ctx, `UPDATE notifications_log
-		SET state = ?, error = ?, attempts = attempts + 1, sent_ms = ?, next_attempt_ms = ?, updated = ?
+		SET state = ?, error = ?, ref = ?, attempts = attempts + 1, sent_ms = ?, next_attempt_ms = ?, updated = ?
 		WHERE workspace_id IS ? AND id = ? AND state = 'pending' AND attempts = ?`,
-		state, detail, sent, next, now.UnixMilli(), d.workspaceID, d.id, d.attempts)
+		state, detail, attempt.ref, sent, next, now.UnixMilli(), d.workspaceID, d.id, d.attempts)
 	applied, err := changed(result, err)
 	if err != nil || !applied || retry {
 		return applied, err
@@ -149,6 +150,25 @@ func recordAttempt(ctx context.Context, tx *db.Tx, d delivery, detail string, su
 		last_sent_ms = coalesce(?, last_sent_ms) WHERE workspace_id IS ? AND id = ?`,
 		status, detail, sent, d.workspaceID, d.channelID)
 	return applied, err
+}
+
+// SentMessage is a sent delivery as a button press on its message needs it (S16-TG-2).
+type SentMessage struct {
+	WorkspaceID *string
+	IncidentID  *string
+	ChannelID   *string
+	Ref         string
+}
+
+// SentByID reads a delivery that was sent; db.ErrNotFound for any other.
+func SentByID(ctx context.Context, q db.Querier, id string) (SentMessage, error) {
+	var m SentMessage
+	err := q.QueryRowContext(ctx, `SELECT workspace_id, incident_id, channel_id, ref FROM notifications_log
+		WHERE id = ? AND state = 'sent'`, id).Scan(&m.WorkspaceID, &m.IncidentID, &m.ChannelID, &m.Ref)
+	if errors.Is(err, sql.ErrNoRows) {
+		return SentMessage{}, db.ErrNotFound
+	}
+	return m, err
 }
 
 func insertStandalone(ctx context.Context, tx *db.Tx, d delivery, next time.Time) error {

@@ -47,6 +47,17 @@ export default {
 	'notifications.type.email_text': 'Оповещения уходят на почту, до 10 адресов.',
 	'notifications.type.email_off': 'Этот хаб не может отправлять почту: SMTP ещё не настроен.',
 	'notifications.type.email_setup': 'Настройте SMTP в Админке → Настройки',
+	'notifications.type.slack': 'Slack / Mattermost',
+	'notifications.type.slack_text':
+		'Оповещения приходят в канал Slack или Mattermost через входящий вебхук.',
+	'notifications.type.discord': 'Discord',
+	'notifications.type.discord_text': 'Оповещения приходят в канал Discord через вебхук.',
+	'notifications.type.googlechat': 'Google Chat',
+	'notifications.type.googlechat_text':
+		'Оповещения приходят в пространство Google Chat через вебхук.',
+	'notifications.type.pushover': 'Pushover',
+	'notifications.type.pushover_text':
+		'Push-уведомления на телефоны и компьютеры через приложение Pushover.',
 	'notifications.error.smtp_off':
 		'Этот хаб пока не может отправлять почту. Администратор настраивает SMTP в Админке → Настройки.',
 
@@ -170,6 +181,27 @@ export default {
 	'notifications.field.to': 'Получатели',
 	'notifications.field.to_help':
 		'До 10 адресов через запятую или с новой строки. Каждый получатель расходует дневной лимит писем.',
+	'notifications.field.chat_url': 'URL вебхука',
+	'notifications.field.chat_url_help.slack':
+		'В Slack: приложение с Incoming Webhooks. В Mattermost: Интеграции → Входящие вебхуки. Хранится зашифрованным и больше не показывается.',
+	'notifications.field.chat_url_help.discord':
+		'Настройки канала → Интеграция → Вебхуки → Копировать URL вебхука. Хранится зашифрованным и больше не показывается.',
+	'notifications.field.chat_url_help.googlechat':
+		'Пространство → Приложения и интеграции → Веб-перехватчики. Хранится зашифрованным и больше не показывается.',
+	'notifications.field.chat_url_keep':
+		'Оставьте пустым, чтобы сохранить текущий адрес на {host}. Вставьте новый, чтобы заменить его.',
+	'notifications.field.po_token': 'Токен приложения',
+	'notifications.field.po_token_help':
+		'Создайте приложение на pushover.net. Хранится зашифрованным и больше не показывается.',
+	'notifications.field.po_token_keep': 'Оставьте пустым, чтобы сохранить текущий токен ({masked}).',
+	'notifications.field.po_user': 'Ключ пользователя или группы',
+	'notifications.field.po_user_help': 'В личном кабинете pushover.net. Хранится зашифрованным.',
+	'notifications.field.po_user_keep': 'Оставьте пустым, чтобы сохранить текущий ключ ({masked}).',
+	'notifications.field.po_emergency': 'Экстренный приоритет для критичных оповещений',
+	'notifications.field.po_emergency_help':
+		'Критичное оповещение об открытии или эскалации повторяется, пока его не подтвердят в приложении Pushover.',
+	'notifications.field.po_retry': 'Повторять каждые',
+	'notifications.field.po_expire': 'Не дольше',
 	'notifications.secret.title': 'Секрет подписи',
 	'notifications.secret.later':
 		'Хаб создаст секрет подписи при сохранении. С ним вы проверяете заголовок X-Watchet-Signature.',
@@ -195,6 +227,15 @@ export default {
 	'notifications.cfg.to.invalid': 'Один из адресов не похож на адрес почты.',
 	'notifications.cfg.to.duplicate': 'Один адрес указан дважды.',
 	'notifications.cfg.to.too_many': 'Не больше 10 адресов.',
+	'notifications.cfg.url.discord_url':
+		'Вставьте URL вебхука из Discord: https://discord.com/api/webhooks/…',
+	'notifications.cfg.url.googlechat_url':
+		'Вставьте URL вебхука из Google Chat: https://chat.googleapis.com/v1/spaces/…',
+	'notifications.cfg.pushover.token.invalid':
+		'Токен приложения состоит из 30 латинских букв и цифр.',
+	'notifications.cfg.pushover.user.invalid':
+		'Ключ пользователя или группы состоит из 30 латинских букв и цифр.',
+	'notifications.cfg.retry_s.above_expire': 'Интервал не может быть длиннее срока.',
 	'notifications.field.enabled': 'Включён',
 	'notifications.field.default': 'Канал по умолчанию',
 	'notifications.field.default_help':
@@ -304,6 +345,7 @@ export default {
 	'incidents.empty': 'Нет инцидентов с такими фильтрами.',
 	'incidents.more': 'Показать ещё',
 	'incidents.acked': 'Принят',
+	'incidents.acked_by_telegram': 'Принят в Telegram: {who}',
 	'incidents.filter.state': 'Состояние',
 	'incidents.filter.source': 'Источник',
 	'incidents.filter.object': 'Объект',

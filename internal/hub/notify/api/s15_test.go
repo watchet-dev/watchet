@@ -39,7 +39,7 @@ func TestS15_CH_1_TypedConfigs(t *testing.T) {
 		{map[string]any{"name": "W", "type": "webhook", "config": map[string]any{"url": "ftp://x.example"}}, "config.url"},
 		{map[string]any{"name": "N", "type": "ntfy", "config": map[string]any{"topic": "a b"}}, "config.topic"},
 		{map[string]any{"name": "N", "type": "ntfy", "config": map[string]any{"topic": "a", "extra": 1}}, "config"},
-		{map[string]any{"name": "S", "type": "slack", "config": map[string]any{}}, "type"},
+		{map[string]any{"name": "T", "type": "teams", "config": map[string]any{}}, "type"},
 	} {
 		res := s.Dev.Do(http.MethodPost, path, tc.body)
 		want(t, res, http.StatusBadRequest, "validation")

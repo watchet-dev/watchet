@@ -173,6 +173,16 @@ func (r *resolver) MutedUntil(_ context.Context, id string) (time.Time, error) {
 	return r.muted[id], nil
 }
 
+// Mute extends a test source's mute, as a module's own mute would (S16-TG-4).
+func (r *resolver) Mute(_ context.Context, _ *db.Tx, _, id string, until time.Time, _ string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if until.After(r.muted[id]) {
+		r.muted[id] = until
+	}
+	return nil
+}
+
 func (r *resolver) Exists(context.Context, db.Querier, string, string) (bool, error) {
 	return true, nil
 }

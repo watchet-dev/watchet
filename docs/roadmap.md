@@ -9,46 +9,43 @@ features still need is in [todo.md](todo.md).
 1. **Dumps over SFTP.** A storage box, a NAS or another server as a workspace's backup storage, next to S3
    ([Stage 14](spec/impl/stage-14/00-s3-storage.md)), with the same proposal and approval, where too only the hub
    holds the credentials ([design](spec/impl/stage-5/00-brief.md#later)).
-2. **Chat and push channels.** Slack (Mattermost takes the same format), Discord, Google Chat and Pushover. Each
-   takes one HTTP request in its own message format; whether a shared library is worth a dependency is decided in
-   the spec. Then "Acknowledge" and "Mute" buttons in Telegram alerts, so an alert can be handled from a phone.
-3. **Public status pages and SLA reports.** A page per workspace with site status, uptime history and incidents.
+2. **Public status pages and SLA reports.** A page per workspace with site status, uptime history and incidents.
    Uptime percentage per site over a period with CSV export, something to hand a client, also sent to a channel
    on a schedule.
-4. **Scheduled maintenance windows.** A planned window, once or repeating daily, weekly or monthly, in a time zone
+3. **Scheduled maintenance windows.** A planned window, once or repeating daily, weekly or monthly, in a time zone
    set on the window (the user's by default), covering the whole workspace or chosen sites, servers, heartbeat
    monitors and groups. During it checks run and incidents open as usual but send nothing; one still open when
    the window ends alerts then. Downtime inside a window does not count against uptime: it has its own color on
    the uptime bars and its own line in SLA reports, and status pages announce upcoming windows. "Start now for N
    minutes" and "End now" cover unplanned work; later a deploy script opens one through the public API. Today
    there is only a manual mute per object, which counts downtime as usual.
-5. **DNS record check.** Resolve a name and compare the answer with the expected records.
-6. **Temperatures.** The agent reads `/sys/class/hwmon` (CPU, disks, fans); a chart and a threshold alert. Useful
+4. **DNS record check.** Resolve a name and compare the answer with the expected records.
+5. **Temperatures.** The agent reads `/sys/class/hwmon` (CPU, disks, fans); a chart and a threshold alert. Useful
    on a Raspberry Pi, which throttles when hot.
-7. **`error_spike` alert.** An alert when an issue's hourly count jumps
+6. **`error_spike` alert.** An alert when an issue's hourly count jumps
    ([design](spec/impl/stage-4/00-brief.md#later)).
-8. **Issue filter by release.** `GET /issues` takes project, status, level, environment and a search; add the
+7. **Issue filter by release.** `GET /issues` takes project, status, level, environment and a search; add the
    release, which events already store. The DSN dialog shows how to set `release` in the SDK, since an app that
    sends none leaves the filter nothing to match.
-9. **Per-target SSL threshold.** Warning days set per certificate instead of per workspace.
-10. **JSON and API assertions.** The HTTP check extended with JSONPath, header and body conditions.
-11. **Setup wizard.** First-run steps "Notification channel" and "First site" after the first admin signs in;
+8. **Per-target SSL threshold.** Warning days set per certificate instead of per workspace.
+9. **JSON and API assertions.** The HTTP check extended with JSONPath, header and body conditions.
+10. **Setup wizard.** First-run steps "Notification channel" and "First site" after the first admin signs in;
     today the overview checklist stands in.
-12. **Per-container history.** CPU and memory history per Docker container
+11. **Per-container history.** CPU and memory history per Docker container
     ([design](spec/impl/stage-3/00-brief.md#later)). Off by default: a per-server setting next to Docker
     monitoring, also offered when a server is added. The agent already sends these values, so turning it on needs
     no reinstall.
-13. **Docker install of the agent.** `docker run` with `/proc` and `/sys` read-only and `--pid=host`, as the
+12. **Docker install of the agent.** `docker run` with `/proc` and `/sys` read-only and `--pid=host`, as the
     secondary way ([design](spec/impl/stage-3/00-brief.md#later)).
-14. **Hub-wide ingest counters in the UI.** Accepted, dropped, rate-limited and rejected events; today only on the
+13. **Hub-wide ingest counters in the UI.** Accepted, dropped, rate-limited and rejected events; today only on the
     Prometheus endpoint.
-15. **Error project cards: 24 h sparkline and last event.** Needs a per-project histogram route and a last-event
+14. **Error project cards: 24 h sparkline and last event.** Needs a per-project histogram route and a last-event
     field.
-16. **"browser" in the issue tag distribution.** Events store the browser context, but the tag distribution does
+15. **"browser" in the issue tag distribution.** Events store the browser context, but the tag distribution does
     not show it.
-17. **Backup maintenance settings in the UI.** The maintenance schedule (Sundays at 04:00 UTC) and the share of a
+16. **Backup maintenance settings in the UI.** The maintenance schedule (Sundays at 04:00 UTC) and the share of a
     repository each check reads (5%) are fixed in the hub; the storage reserve is `WATCHET_BACKUP_MIN_FREE_GB`.
-18. **Checks from agents.** Agents run outbound checks behind the same egress guard as the hub:
+17. **Checks from agents.** Agents run outbound checks behind the same egress guard as the hub:
     - *Second opinion.* Before a site goes down, a checkpoint in another network rechecks it, so a problem on the
     hub's own route does not page anyone. Hub checkpoints are servers the hub admin marks, each serving every
     workspace or chosen ones. A checkpoint sees the address and request headers of every site it checks, so
@@ -59,7 +56,7 @@ features still need is in [todo.md](todo.md).
     as today.
     - *Checks from inside a private network.* The agent runs HTTP or TCP checks against services the hub cannot
     reach (internal admin panels, VPN-only or Docker-network services) and reports the result.
-19. **Public API with tokens.** The UI API opened to scripts, with per-user tokens and documentation.
+18. **Public API with tokens.** The UI API opened to scripts, with per-user tokens and documentation.
 
 ## When needed
 
