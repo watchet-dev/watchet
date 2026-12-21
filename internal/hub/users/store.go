@@ -15,12 +15,17 @@ type NewUser struct {
 	IsAdmin                                 bool
 }
 
-// User is a stored account, including its password hash for authentication.
+// User is a stored account, including its password hash for authentication. TOTPSince is when two-factor sign-in
+// was turned on, 0 while it is off.
 type User struct {
 	NewUser
 	Disabled         bool
 	Created, Updated int64
+	TOTPSince        int64
 }
+
+// TOTP reports whether the account has two-factor sign-in on.
+func (u User) TOTP() bool { return u.TOTPSince != 0 }
 
 // Create inserts a new user.
 func Create(ctx context.Context, tx *db.Tx, u NewUser) error {
@@ -32,7 +37,7 @@ func Create(ctx context.Context, tx *db.Tx, u NewUser) error {
 	return err
 }
 
-const selectUser = "SELECT id, email, password_hash, name, tz, lang, is_admin, disabled, created, updated FROM users"
+const selectUser = "SELECT id, email, password_hash, name, tz, lang, is_admin, disabled, created, updated, ifnull(totp_since, 0) FROM users"
 
 // ByID finds a user by ID.
 func ByID(ctx context.Context, q db.Querier, id string) (User, error) {
@@ -46,7 +51,7 @@ func ByEmail(ctx context.Context, q db.Querier, email string) (User, error) {
 
 func scan(row *sql.Row) (User, error) {
 	var u User
-	err := row.Scan(&u.ID, &u.Email, &u.PasswordHash, &u.Name, &u.TZ, &u.Lang, &u.IsAdmin, &u.Disabled, &u.Created, &u.Updated)
+	err := row.Scan(&u.ID, &u.Email, &u.PasswordHash, &u.Name, &u.TZ, &u.Lang, &u.IsAdmin, &u.Disabled, &u.Created, &u.Updated, &u.TOTPSince)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = db.ErrNotFound
 	}
@@ -103,9 +108,10 @@ type AdminUser struct {
 	Created     int64  `json:"created"`
 	LastSeenMS  *int64 `json:"last_seen_ms"`
 	Memberships int64  `json:"memberships"`
+	TOTP        bool   `json:"totp"`
 }
 
-const adminUserQuery = `SELECT u.id,u.email,u.name,u.is_admin,u.disabled,u.created,
+const adminUserQuery = `SELECT u.id,u.email,u.name,u.is_admin,u.disabled,u.created,u.totp_since IS NOT NULL,
  (SELECT max(s.last_seen_ms) FROM sessions s WHERE s.user_id=u.id),
  (SELECT count(*) FROM workspace_members m WHERE m.user_id=u.id)
  FROM users u`
@@ -114,7 +120,7 @@ type scanner interface{ Scan(...any) error }
 
 func scanAdminUser(r scanner) (AdminUser, error) {
 	var u AdminUser
-	err := r.Scan(&u.ID, &u.Email, &u.Name, &u.IsAdmin, &u.Disabled, &u.Created, &u.LastSeenMS, &u.Memberships)
+	err := r.Scan(&u.ID, &u.Email, &u.Name, &u.IsAdmin, &u.Disabled, &u.Created, &u.TOTP, &u.LastSeenMS, &u.Memberships)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = db.ErrNotFound
 	}

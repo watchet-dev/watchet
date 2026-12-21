@@ -72,5 +72,19 @@ export default {
 	'nav.incidents': 'Инциденты',
 	'nav.notifications': 'Уведомления',
 	'nav.settings': 'Настройки',
-	'nav.admin': 'Админка'
+	'nav.admin': 'Админка',
+	// Two-factor sign-in (stage 18).
+	'common.totp.code': 'Код из приложения',
+	'common.totp.code_help': '6 цифр из приложения-аутентификатора.',
+	'common.totp.code_or_recovery': 'Код',
+	'common.totp.recovery_help':
+		'6 цифр из приложения-аутентификатора или один из кодов восстановления.',
+	'common.error.totp_code_required': 'Введите код из приложения-аутентификатора.',
+	'common.error.totp_code_invalid':
+		'Неверный код. Введите текущий код из приложения-аутентификатора.',
+	'common.error.totp_required':
+		'Это пространство требует двухфакторный вход. Включите его в своём аккаунте.',
+	'common.error.totp_not_enabled': 'Двухфакторный вход в вашем аккаунте выключен.',
+	'common.error.totp_enabled': 'Двухфакторный вход уже включён.',
+	'common.error.totp_setup_expired': 'Время настройки истекло. Начните заново.'
 };

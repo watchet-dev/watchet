@@ -34,5 +34,15 @@ export default {
 	'auth.invite.sign_out': 'Выйти',
 	'auth.invite.join': 'Присоединиться',
 	'auth.error.invite_email_mismatch': 'Приглашение выписано на другую почту.',
-	'auth.field.taken': 'Этот адрес занят. Выберите другой.'
+	'auth.field.taken': 'Этот адрес занят. Выберите другой.',
+	// The code step of a sign-in with two-factor sign-in on.
+	'auth.login.code_title': 'Двухфакторный вход',
+	'auth.login.code_text':
+		'Введите код из приложения-аутентификатора. Нет доступа к телефону? Введите один из кодов восстановления.',
+	'auth.login.verify': 'Подтвердить',
+	'auth.login.verifying': 'Проверяем…',
+	'auth.login.back': 'Назад',
+	'auth.login.code_invalid':
+		'Неверный код. Введите текущий код из приложения или неиспользованный код восстановления.',
+	'auth.login.code_expired': 'Время входа истекло. Введите пароль ещё раз.'
 };

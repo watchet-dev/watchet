@@ -1,7 +1,8 @@
 <script lang="ts">
 	import Callout from '#lib/components/common/Callout.svelte';
 	// Auth guard + AppShell: loads /me, sends anonymous users to /login?next=,
-	// and shows the "No access" card instead of a workspace page the caller is not a member of.
+	// and shows the "No access" card instead of a workspace page the caller is not a member of, or
+	// the "Turn on two-factor sign-in" card when the workspace requires it (S18-WS-2).
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { LayoutProps } from './$types';
@@ -11,6 +12,7 @@
 	import Sidebar from '#lib/components/layout/Sidebar.svelte';
 	import Wordmark from '#lib/components/layout/Wordmark.svelte';
 	import NoAccess from '#lib/components/layout/NoAccess.svelte';
+	import TotpRequired from '#lib/components/layout/TotpRequired.svelte';
 	import { Toaster } from '#lib/components/ui/sonner/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
@@ -85,6 +87,8 @@
 		>
 			{#if slug && !membership}
 				{#key slug}<NoAccess {slug} />{/key}
+			{:else if membership?.workspace.totp_required && !auth.me?.user.totp}
+				<TotpRequired name={membership.workspace.name} />
 			{:else}
 				{#if membership?.workspace.status === 'suspended'}
 					<Callout tone="warning" class="mb-6">{t('shell.ws.suspended_banner')}</Callout>

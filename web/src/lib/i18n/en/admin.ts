@@ -322,5 +322,15 @@ export default {
 	'admin.sys.config': 'Configuration',
 	'admin.sys.key': 'Key',
 	'admin.sys.value': 'Value',
-	'admin.sys.source': 'Source'
+	'admin.sys.source': 'Source',
+	'admin.users.col_totp': '2FA',
+	'admin.users.totp_on': 'On',
+	'admin.users.totp_off': 'Off',
+	'admin.users.totp_reset': 'Reset two-factor',
+	'admin.users.confirm.totp_reset_title': 'Reset two-factor sign-in for {name}?',
+	'admin.users.confirm.totp_reset_text':
+		'Their authenticator app and recovery codes stop working, and all their sessions end. They sign in with the password and can turn two-factor sign-in on again.',
+	'admin.users.done.totp_reset': 'Two-factor sign-in reset for {name}',
+	'admin.users.error.target_admin':
+		'A hub admin’s two-factor sign-in is reset only on the hub: watchet user reset-2fa <email>.'
 };

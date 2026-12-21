@@ -36,9 +36,9 @@ func (a *Routes) Register(r *httpx.Router, c clock.Clock) error {
 	for _, rule := range []access.Action{
 		{Name: "backups.list", Policy: access.Member, Workspace: true},
 		{Name: manageAction, Policy: access.Permitted(workspaces.PermBackupsManage), Workspace: true, Write: true},
-		{Name: cleanupAction, Policy: access.Permitted(workspaces.PermBackupsManage), Workspace: true, Write: true, Confirm: true},
+		{Name: cleanupAction, Policy: access.Permitted(workspaces.PermBackupsManage), Workspace: true, Write: true, Confirm: true, Code: true},
 		{Name: resolveAction, Policy: access.Permitted(workspaces.PermBackupsManage), Workspace: true, Write: true, Confirm: true},
-		{Name: readAction, Policy: access.Permitted(workspaces.PermBackupsRestore), Workspace: true, Write: true, Confirm: true},
+		{Name: readAction, Policy: access.Permitted(workspaces.PermBackupsRestore), Workspace: true, Write: true, Confirm: true, Code: true},
 	} {
 		if err := a.Access.RegisterAction(rule); err != nil {
 			return err

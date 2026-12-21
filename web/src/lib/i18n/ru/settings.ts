@@ -155,5 +155,21 @@ export default {
 	'settings.error.backup_running': 'Резервная копия уже создаётся. Дождитесь окончания.',
 	'settings.error.disk_low': 'На хабе мало свободного места для резервной копии.',
 	'settings.error.backup_too_large':
-		'База больше, чем принимает восстановление (10 ГиБ), поэтому копия не создана. Прежние копии сохранены.'
+		'База больше, чем принимает восстановление (10 ГиБ), поэтому копия не создана. Прежние копии сохранены.',
+	'settings.tab.security': 'Безопасность',
+	'settings.security.title': 'Двухфакторный вход',
+	'settings.security.text':
+		'Касается всех, кто открывает это пространство, включая администраторов хаба.',
+	'settings.security.require': 'Требовать двухфакторный вход',
+	'settings.security.require_hint':
+		'Те, у кого он выключен, видят только экран с просьбой его включить, а хаб отказывает в их запросах к этому пространству. Остальные их пространства работают как обычно.',
+	'settings.security.own_first': 'Сначала включите двухфакторный вход в своём аккаунте.',
+	'settings.security.to_account': 'Открыть аккаунт',
+	'settings.security.done_on': 'Двухфакторный вход теперь обязателен',
+	'settings.security.done_off': 'Двухфакторный вход больше не обязателен',
+	'settings.members.totp_on': '2FA',
+	'settings.members.totp_on_hint': 'Двухфакторный вход включён',
+	'settings.members.totp_off': 'Без 2FA',
+	'settings.members.totp_off_hint': 'Двухфакторный вход выключен',
+	'settings.error.totp_not_enabled': 'Сначала включите двухфакторный вход в своём аккаунте.'
 };

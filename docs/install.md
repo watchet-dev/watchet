@@ -164,6 +164,7 @@ Run these next to `compose.yaml`.
 | `docker compose exec watchet /watchet backup create` | create a self-backup now |
 | `docker compose exec watchet /watchet backup list` | list self-backups |
 | `docker compose exec watchet /watchet user reset-password EMAIL` | print a new password for an account |
+| `docker compose exec watchet /watchet user reset-2fa EMAIL` | turn off two-factor sign-in for an account, a hub admin's included |
 | `docker compose exec watchet /watchet <command>` | any other command, for example `user list` |
 | `docker compose run --rm --no-deps watchet <command>` | a command that needs the hub stopped (`backup restore`, `key reencrypt`), after `docker compose stop watchet` |
 
@@ -232,5 +233,8 @@ applications.
   network address. Once the address is there, run `docker compose up -d` in the hub's directory.
 - **A server stays offline**: see [Agent](agent.md#when-the-server-stays-offline).
 - **Lost the admin password**: `docker compose exec watchet /watchet user reset-password EMAIL` prints a new one.
+- **A hub admin lost the phone with the authenticator app and has no recovery codes left**:
+  `docker compose exec watchet /watchet user reset-2fa EMAIL` turns two-factor sign-in off and ends the admin's
+  sessions; see [Accounts and sign-in](accounts.md#lost-phone).
 
 Building and running the hub from a checkout of this repository is in [CONTRIBUTING.md](../CONTRIBUTING.md).

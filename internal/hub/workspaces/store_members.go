@@ -112,7 +112,7 @@ func RemoveMember(ctx context.Context, tx *db.Tx, workspaceID, userID string) er
 // Memberships returns a user's visible workspace memberships in name order.
 func Memberships(ctx context.Context, q db.Querier, userID string) (items []Membership, err error) {
 	rows, err := q.QueryContext(ctx, `
-		SELECT w.id, w.slug, w.name, w.status, m.role, m.permissions
+		SELECT w.id, w.slug, w.name, w.status, w.totp_required, m.role, m.permissions
 		FROM workspace_members m JOIN workspaces w ON w.id = m.workspace_id
 		WHERE m.user_id = ? AND w.status <> 'deleted'
 		ORDER BY w.name, w.id`, userID)
@@ -123,7 +123,7 @@ func Memberships(ctx context.Context, q db.Querier, userID string) (items []Memb
 	for rows.Next() {
 		var item Membership
 		var raw string
-		if err := rows.Scan(&item.ID, &item.Slug, &item.Name, &item.Status, &item.Role, &raw); err != nil {
+		if err := rows.Scan(&item.ID, &item.Slug, &item.Name, &item.Status, &item.TOTPRequired, &item.Role, &raw); err != nil {
 			return nil, err
 		}
 		item.Permissions = EffectivePermissions(item.Role, decodePermissions(raw))
@@ -137,6 +137,7 @@ type Membership struct {
 	ID, Slug, Name, Role string
 	Permissions          []string
 	Status               Status
+	TOTPRequired         bool
 }
 
 // MemberDetails joins a membership with its public user profile.
@@ -152,9 +153,12 @@ type ListedMember struct {
 	Role        string        `json:"role"`
 	Permissions []string      `json:"permissions"`
 	Created     int64         `json:"created"`
+	// TOTP is whether the member has two-factor sign-in on; the API shows it only to callers who manage members
+	// (S18-WS-4).
+	TOTP *bool `json:"totp,omitempty"`
 }
 
-const memberDetailsQuery = `SELECT u.id,u.name,u.email,m.role,m.permissions,m.created
+const memberDetailsQuery = `SELECT u.id,u.name,u.email,m.role,m.permissions,m.created,u.totp_since IS NOT NULL
  FROM workspace_members m JOIN users u ON u.id=m.user_id WHERE m.workspace_id=?`
 
 type rowScanner interface{ Scan(dest ...any) error }
@@ -162,7 +166,9 @@ type rowScanner interface{ Scan(dest ...any) error }
 func scanListedMember(row rowScanner) (ListedMember, error) {
 	var item ListedMember
 	var raw string
-	err := row.Scan(&item.User.ID, &item.User.Name, &item.User.Email, &item.Role, &raw, &item.Created)
+	var totp bool
+	err := row.Scan(&item.User.ID, &item.User.Name, &item.User.Email, &item.Role, &raw, &item.Created, &totp)
+	item.TOTP = &totp
 	item.Permissions = EffectivePermissions(item.Role, decodePermissions(raw))
 	return item, err
 }

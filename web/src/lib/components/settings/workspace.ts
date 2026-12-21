@@ -4,7 +4,10 @@ import { all } from '#lib/api/http.js';
 import type { Workspace, WorkspaceRef } from '#lib/api/types/core.js';
 import { auth } from '#lib/stores/auth.svelte.js';
 
-export async function resolveWorkspace(slug: string): Promise<WorkspaceRef | null> {
+/** What both sources give: the admin list has no `totp_required`. */
+export type WorkspaceSummary = Pick<WorkspaceRef, 'id' | 'slug' | 'name' | 'status'>;
+
+export async function resolveWorkspace(slug: string): Promise<WorkspaceSummary | null> {
 	const m = auth.me?.memberships.find((x) => x.workspace.slug === slug);
 	if (m) return m.workspace;
 	if (!auth.isAdmin) return null;

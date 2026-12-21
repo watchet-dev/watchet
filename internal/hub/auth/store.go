@@ -100,11 +100,11 @@ func activeByToken(ctx context.Context, q db.Querier, hash [32]byte, at int64) (
 	var u users.User
 	err := q.QueryRowContext(ctx, `
 		SELECT s.id, s.user_id, s.ip, s.user_agent, s.created_ms, s.last_seen_ms, s.idle_expires_ms, s.expires_ms,
-			u.email, u.password_hash, u.name, u.tz, u.lang, u.is_admin, u.created, u.updated
+			u.email, u.password_hash, u.name, u.tz, u.lang, u.is_admin, u.created, u.updated, ifnull(u.totp_since, 0)
 		FROM sessions s JOIN users u ON u.id = s.user_id
 		WHERE s.token_hash = ? AND s.revoked_ms IS NULL AND s.idle_expires_ms > ? AND s.expires_ms > ? AND u.disabled = 0`,
 		hash[:], at, at).Scan(&s.ID, &s.UserID, &s.IP, &s.UserAgent, &s.CreatedMS, &s.LastSeenMS, &s.IdleExpiresMS, &s.ExpiresMS,
-		&u.Email, &u.PasswordHash, &u.Name, &u.TZ, &u.Lang, &u.IsAdmin, &u.Created, &u.Updated)
+		&u.Email, &u.PasswordHash, &u.Name, &u.TZ, &u.Lang, &u.IsAdmin, &u.Created, &u.Updated, &u.TOTPSince)
 	u.ID = s.UserID
 	if errors.Is(err, sql.ErrNoRows) {
 		err = db.ErrNotFound

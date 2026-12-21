@@ -14,8 +14,8 @@
 
 	let asking = $state(false);
 
-	async function handleAllow(password: string) {
-		await allowLargeCleanup(slug, repo.id, password);
+	async function handleAllow(password: string, code: string) {
+		await allowLargeCleanup(slug, repo.id, password, code);
 		asking = false;
 		onChanged();
 	}
@@ -53,6 +53,7 @@
 	>
 		<PasswordForm
 			danger
+			action="backup.allow_large_cleanup"
 			submitLabel={t('backups.cleanup.allow')}
 			onSubmit={handleAllow}
 			onCancel={() => (asking = false)}

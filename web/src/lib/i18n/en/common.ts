@@ -72,5 +72,19 @@ export default {
 	'nav.incidents': 'Incidents',
 	'nav.notifications': 'Notifications',
 	'nav.settings': 'Settings',
-	'nav.admin': 'Admin'
+	'nav.admin': 'Admin',
+	// Two-factor sign-in (stage 18).
+	'common.totp.code': 'Authenticator code',
+	'common.totp.code_help': 'The 6-digit code from your authenticator app.',
+	'common.totp.code_or_recovery': 'Code',
+	'common.totp.recovery_help':
+		'The 6-digit code from your authenticator app, or one of your recovery codes.',
+	'common.error.totp_code_required': 'Enter the code from your authenticator app.',
+	'common.error.totp_code_invalid':
+		'Wrong code. Enter the current one from your authenticator app.',
+	'common.error.totp_required':
+		'This workspace requires two-factor sign-in. Turn it on in your account.',
+	'common.error.totp_not_enabled': 'Two-factor sign-in is off for your account.',
+	'common.error.totp_enabled': 'Two-factor sign-in is already on.',
+	'common.error.totp_setup_expired': 'The setup expired. Start again.'
 };

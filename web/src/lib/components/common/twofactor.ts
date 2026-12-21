@@ -1,0 +1,31 @@
+// Two-factor sign-in helpers (docs/spec/impl/stage-18/00-totp.md).
+import { ApiError } from '#lib/api/http.js';
+
+/** Confirm actions that also take an authenticator code from a user with TOTP on (S18-CNF-1). */
+const CODE_ACTIONS = new Set([
+	'user.admin',
+	'user.status',
+	'workspace.delete',
+	'workspace.owner',
+	'ownership_invite.create',
+	'owner.transfer',
+	'backup.read_access',
+	'backup.allow_large_cleanup',
+	'user.totp_reset'
+]);
+
+export function needsCode(action: string | undefined, totp: boolean): boolean {
+	return totp && action !== undefined && CODE_ACTIONS.has(action);
+}
+
+/** A missing or wrong code: shown on the code field, not the password field. */
+export function isCodeError(e: unknown): boolean {
+	return (
+		e instanceof ApiError && (e.code === 'totp_code_invalid' || e.code === 'totp_code_required')
+	);
+}
+
+/** The text of the downloaded recovery codes file. */
+export function recoveryFile(codes: string[], hub: string, email: string): string {
+	return ['Watchet recovery codes', hub, email, '', ...codes, ''].join('\n');
+}

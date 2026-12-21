@@ -1,6 +1,6 @@
 import { goto } from '$app/navigation';
 import { api, setUnauthenticatedHandler } from '#lib/api/http.js';
-import type { AccountPatch } from '#lib/api/types/account.js';
+import type { AccountPatch, LoginChallenge } from '#lib/api/types/account.js';
 import type { JoinAccept, Lang, Me, Permission, Role, SelfUser } from '#lib/api/types/core.js';
 import { i18n } from '#lib/i18n/index.svelte.js';
 
@@ -20,8 +20,18 @@ class Auth {
 		}
 	}
 
-	async login(email: string, password: string) {
-		this.me = await api.post<Me>('/auth/login', { email, password });
+	/** Signs in; an account with TOTP on gets the ticket of the code step instead (S18-LOG-1). */
+	async login(email: string, password: string): Promise<LoginChallenge | null> {
+		const r = await api.post<Me | LoginChallenge>('/auth/login', { email, password });
+		if ('totp_required' in r) return r;
+		this.me = r;
+		i18n.set(r.user.lang);
+		return null;
+	}
+
+	/** The code step: an authenticator or recovery code for the ticket (S18-LOG-2). */
+	async loginCode(ticket: string, code: string) {
+		this.me = await api.post<Me>('/auth/login/totp', { ticket, code });
 		i18n.set(this.me.user.lang);
 	}
 

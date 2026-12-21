@@ -809,6 +809,12 @@ CREATE TABLE telegram_links (
     updated      INTEGER NOT NULL,
     CHECK (channel_id IS NULL OR chat_id IS NOT NULL)
 ) STRICT;
+CREATE TABLE totp_recovery_codes (
+    user_id TEXT NOT NULL REFERENCES users (id),
+    hash    BLOB NOT NULL CHECK (length(hash) = 32),
+    used_ms INTEGER,
+    PRIMARY KEY (user_id, hash)
+) STRICT, WITHOUT ROWID;
 CREATE TABLE users (
     id            TEXT PRIMARY KEY,
     email         TEXT NOT NULL UNIQUE
@@ -821,7 +827,7 @@ CREATE TABLE users (
     disabled      INTEGER NOT NULL DEFAULT 0 CHECK (disabled IN (0, 1)),
     created       INTEGER NOT NULL,
     updated       INTEGER NOT NULL
-) STRICT;
+, totp_secret TEXT NOT NULL DEFAULT '', totp_since INTEGER, totp_step INTEGER NOT NULL DEFAULT 0 CHECK (totp_step >= 0)) STRICT;
 CREATE TABLE workspace_members (
     workspace_id TEXT NOT NULL REFERENCES workspaces (id),
     user_id      TEXT NOT NULL REFERENCES users (id),
@@ -850,7 +856,7 @@ CREATE TABLE workspaces (
     CHECK (limit_ssl_targets BETWEEN 0 AND 1000), limit_error_projects INTEGER NOT NULL DEFAULT 5
     CHECK (limit_error_projects BETWEEN 0 AND 1000), limit_backup_gb INTEGER NOT NULL DEFAULT 20
     CHECK (limit_backup_gb BETWEEN 0 AND 1000), limit_heartbeats INTEGER NOT NULL DEFAULT 20
-    CHECK (limit_heartbeats BETWEEN 0 AND 1000),
+    CHECK (limit_heartbeats BETWEEN 0 AND 1000), totp_required INTEGER NOT NULL DEFAULT 0 CHECK (totp_required IN (0, 1)),
     CHECK ((status = 'deleted') = (purge_at IS NOT NULL))
 ) STRICT;
 CREATE TRIGGER audit_log_keep_365d BEFORE DELETE ON audit_log

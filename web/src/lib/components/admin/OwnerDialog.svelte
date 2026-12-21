@@ -10,9 +10,11 @@
 	import Modal from '#lib/components/common/Modal.svelte';
 	import SelectInput from '#lib/components/common/SelectInput.svelte';
 	import PasswordField from '#lib/components/common/PasswordField.svelte';
+	import CodeField from '#lib/components/common/CodeField.svelte';
 	import { withConfirm } from '#lib/components/common/confirm.js';
 	import { toast } from '#lib/components/common/toast.js';
 	import { errorMessage } from '#lib/utils/errors.js';
+	import { auth } from '#lib/stores/auth.svelte.js';
 
 	type Props = { open: boolean; workspace: Workspace; onsaved: () => void };
 	let { open = $bindable(), workspace, onsaved }: Props = $props();
@@ -20,13 +22,16 @@
 	let members = $state<Member[]>([]);
 	let target = $state('');
 	let password = $state('');
+	// workspace.owner needs the authenticator code too (S18-CNF-1).
+	let code = $state('');
+	const withCode = $derived(auth.me?.user.totp ?? false);
 	let errors = $state<Record<string, string>>({});
 	let message = $state<string>();
 	let busy = $state(false);
 
 	$effect(() => {
 		if (!open) return;
-		target = password = '';
+		target = password = code = '';
 		errors = {};
 		message = undefined;
 		members = [];
@@ -59,7 +64,8 @@
 					{ confirm: token }
 				);
 			},
-			'settings'
+			'settings',
+			withCode ? code : ''
 		);
 		busy = false;
 		if (r.ok) {
@@ -67,7 +73,11 @@
 			onsaved();
 			open = false;
 		} else {
-			errors = { ...r.fields, ...(r.password ? { password: r.password } : {}) };
+			errors = {
+				...r.fields,
+				...(r.password ? { password: r.password } : {}),
+				...(r.code ? { code: r.code } : {})
+			};
 			message = r.message;
 		}
 	}
@@ -88,13 +98,19 @@
 			<Callout>{t('admin.ws.owner_none')}</Callout>
 		{/if}
 		<PasswordField bind:value={password} error={errors.password} />
+		{#if withCode}<CodeField bind:value={code} error={errors.code} />{/if}
 		{#if message}<Callout tone="danger">{message}</Callout>{/if}
 	</form>
 	{#snippet footer()}
 		<Button variant="ghost" disabled={busy} onclick={() => (open = false)}>
 			{t('common.cancel')}
 		</Button>
-		<Button type="submit" form="owner-form" loading={busy} disabled={!password || !target}>
+		<Button
+			type="submit"
+			form="owner-form"
+			loading={busy}
+			disabled={!password || !target || (withCode && !code.trim())}
+		>
 			{t('admin.ws.owner_submit')}
 		</Button>
 	{/snippet}

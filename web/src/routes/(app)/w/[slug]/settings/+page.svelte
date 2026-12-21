@@ -1,12 +1,13 @@
 <script lang="ts">
-	// Workspace settings: Members, Invites, Audit log.
+	// Workspace settings: Members, Invites, Audit log, and Security for the owner (S18-WS-1).
 	import { page } from '$app/state';
-	import type { WorkspaceRef } from '#lib/api/types/core.js';
+	import type { WorkspaceSummary } from '#lib/components/settings/workspace.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
 	import AuditTab from '#lib/components/settings/AuditTab.svelte';
 	import InvitesTab from '#lib/components/settings/InvitesTab.svelte';
 	import MembersTab from '#lib/components/settings/MembersTab.svelte';
+	import SecurityTab from '#lib/components/settings/SecurityTab.svelte';
 	import Callout from '#lib/components/common/Callout.svelte';
 	import PageHeader from '#lib/components/common/PageHeader.svelte';
 	import Tabs from '#lib/components/common/Tabs.svelte';
@@ -16,7 +17,7 @@
 	const role = $derived(auth.role(slug));
 	const canInvite = $derived(auth.can(slug, 'invites.manage'));
 
-	let workspace = $state<WorkspaceRef | null>(null);
+	let workspace = $state<WorkspaceSummary | null>(null);
 	$effect(() => {
 		const s = slug;
 		workspace = null;
@@ -30,7 +31,8 @@
 	const tabs = $derived([
 		{ id: 'members', label: t('settings.tab.members') },
 		...(canInvite ? [{ id: 'invites', label: t('settings.tab.invites') }] : []),
-		{ id: 'audit', label: t('settings.tab.audit') }
+		{ id: 'audit', label: t('settings.tab.audit') },
+		...(role === 'owner' ? [{ id: 'security', label: t('settings.tab.security') }] : [])
 	]);
 	let active = $state(page.url.searchParams.get('tab') ?? 'members');
 	const current = $derived(tabs.some((x) => x.id === active) ? active : 'members');
@@ -53,6 +55,8 @@
 			<MembersTab {slug} wsId={workspace?.id ?? null} selfId={auth.me?.user.id ?? ''} />
 		{:else if current === 'invites'}
 			<InvitesTab {slug} wsId={workspace?.id ?? null} />
+		{:else if current === 'security'}
+			<SecurityTab {slug} />
 		{:else}
 			<AuditTab {slug} />
 		{/if}

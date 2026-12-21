@@ -33,5 +33,15 @@ export default {
 	'auth.invite.sign_out': 'Sign out',
 	'auth.invite.join': 'Join',
 	'auth.error.invite_email_mismatch': 'This invite is for another email.',
-	'auth.field.taken': 'This address is taken. Choose another one.'
+	'auth.field.taken': 'This address is taken. Choose another one.',
+	// The code step of a sign-in with two-factor sign-in on.
+	'auth.login.code_title': 'Two-factor sign-in',
+	'auth.login.code_text':
+		'Enter the code from your authenticator app. No access to your phone? Enter one of your recovery codes.',
+	'auth.login.verify': 'Verify',
+	'auth.login.verifying': 'Verifying…',
+	'auth.login.back': 'Back',
+	'auth.login.code_invalid':
+		'Wrong code. Enter the current code from the app or an unused recovery code.',
+	'auth.login.code_expired': 'The sign-in expired. Enter your password again.'
 };

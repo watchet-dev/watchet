@@ -1,10 +1,14 @@
 <script lang="ts">
-	// Password change (route 12): needs the current password; signs out every other session.
+	// Password change (route 12): needs the current password, and the authenticator code when TOTP is
+	// on (S18-CNF-2); signs out every other session.
 	import { ApiError, api } from '#lib/api/http.js';
 	import type { PasswordChange } from '#lib/api/types/account.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import { auth } from '#lib/stores/auth.svelte.js';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
-	import { fieldErrors } from '#lib/utils/errors.js';
+	import CodeField from '#lib/components/common/CodeField.svelte';
+	import { isCodeError } from '#lib/components/common/twofactor.js';
+	import { errorMessage, fieldErrors } from '#lib/utils/errors.js';
 	import Section from './Section.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import Field from '#lib/components/common/Field.svelte';
@@ -13,10 +17,12 @@
 	let current = $state('');
 	let next = $state('');
 	let repeat = $state('');
+	let code = $state('');
 	let busy = $state(false);
 	let done = $state(false);
 	let fields = $state<Record<string, string>>({});
 	let error = $state<unknown>(null);
+	const withCode = $derived(auth.me?.user.totp ?? false);
 
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
@@ -29,12 +35,14 @@
 		}
 		busy = true;
 		try {
-			await api.post<void>('/account/password', { current, new: next } satisfies PasswordChange);
-			current = next = repeat = '';
+			const body: PasswordChange = { current, new: next, ...(withCode ? { code } : {}) };
+			await api.post<void>('/account/password', body);
+			current = next = repeat = code = '';
 			done = true;
 		} catch (err) {
 			if (err instanceof ApiError && err.code === 'password_invalid')
 				fields = { current: t('account.password.wrong') };
+			else if (isCodeError(err)) fields = { code: errorMessage(err) };
 			else fields = fieldErrors(err);
 			if (!Object.keys(fields).length) error = err;
 		} finally {
@@ -77,9 +85,18 @@
 			</Field>
 		</div>
 		<p id="pw-help" class="-mt-2 text-xs text-text-tertiary">{t('account.password.rule')}</p>
+		{#if withCode}
+			<div class="grid grid-cols-3 gap-4">
+				<CodeField id="pw-code" bind:value={code} error={fields.code} />
+			</div>
+		{/if}
 		{#if error}<ErrorState {error} compact />{/if}
 		<div class="flex items-center gap-3">
-			<Button variant="outline" type="submit" disabled={busy || !current || !next || !repeat}>
+			<Button
+				variant="outline"
+				type="submit"
+				disabled={busy || !current || !next || !repeat || (withCode && !code.trim())}
+			>
 				{t('account.password.submit')}
 			</Button>
 			{#if done}<span role="status" class="text-[0.8125rem] text-success">

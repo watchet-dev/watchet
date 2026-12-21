@@ -17,6 +17,7 @@
 	import EmptyState from '#lib/components/common/EmptyState.svelte';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
 	import Skeleton from '#lib/components/common/Skeleton.svelte';
+	import StatusBadge from '#lib/components/common/StatusBadge.svelte';
 	import TimeAgo from '#lib/components/common/TimeAgo.svelte';
 	import { toast } from '#lib/components/common/toast.js';
 	import MemberAccessDialog from './MemberAccessDialog.svelte';
@@ -98,6 +99,16 @@
 							<div class="flex items-center gap-2">
 								<span class="font-medium text-text-primary">{m.user.name}</span>
 								{#if self}<Badge>{t('settings.you')}</Badge>{/if}
+								<!-- Only managers get `totp` (S18-WS-4). -->
+								{#if m.totp === true}
+									<StatusBadge tone="success" title={t('settings.members.totp_on_hint')}>
+										{t('settings.members.totp_on')}
+									</StatusBadge>
+								{:else if m.totp === false}
+									<Badge title={t('settings.members.totp_off_hint')}>
+										{t('settings.members.totp_off')}
+									</Badge>
+								{/if}
 							</div>
 							<div class="text-xs text-text-tertiary">{m.user.email}</div>
 						</Table.Cell>

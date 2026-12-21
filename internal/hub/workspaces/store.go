@@ -25,6 +25,8 @@ type Workspace struct {
 	Status           Status
 	PurgeAt          *int64
 	Created, Updated int64
+	// TOTPRequired refuses its routes to callers without two-factor sign-in (S18-WS-2).
+	TOTPRequired bool
 }
 
 // Create inserts an active workspace.
@@ -34,7 +36,7 @@ func Create(ctx context.Context, tx *db.Tx, id, name, slug string) error {
 	return err
 }
 
-const selectWorkspace = "SELECT id, name, slug, status, purge_at, created, updated FROM workspaces"
+const selectWorkspace = "SELECT id, name, slug, status, purge_at, created, updated, totp_required FROM workspaces"
 
 // ByID returns a workspace by ID.
 func ByID(ctx context.Context, q db.Querier, id string) (Workspace, error) {
@@ -48,7 +50,7 @@ func BySlug(ctx context.Context, q db.Querier, slug string) (Workspace, error) {
 
 func scanWorkspace(row *sql.Row) (Workspace, error) {
 	var w Workspace
-	err := row.Scan(&w.ID, &w.Name, &w.Slug, &w.Status, &w.PurgeAt, &w.Created, &w.Updated)
+	err := row.Scan(&w.ID, &w.Name, &w.Slug, &w.Status, &w.PurgeAt, &w.Created, &w.Updated, &w.TOTPRequired)
 	return w, rowError(err)
 }
 
@@ -72,6 +74,13 @@ func SetStatus(ctx context.Context, tx *db.Tx, id string, status Status) error {
 		status, purgeAt, now.UnixMilli(), id).Scan(new(string)))
 }
 
+// SetTOTPRequired sets whether the workspace requires two-factor sign-in from its callers (S18-WS-1).
+func SetTOTPRequired(ctx context.Context, tx *db.Tx, id string, required bool) error {
+	return rowError(tx.QueryRowContext(ctx, `
+		UPDATE workspaces SET totp_required = ?, updated = ? WHERE id = ? RETURNING id`,
+		required, tx.Now().UnixMilli(), id).Scan(new(string)))
+}
+
 func rowError(err error) error {
 	if errors.Is(err, sql.ErrNoRows) {
 		return db.ErrNotFound
@@ -88,7 +97,7 @@ type ListedWorkspace struct {
 // List returns the next workspace page visible to the viewer.
 func List(ctx context.Context, q db.Querier, userID string, admin bool, status Status, name, id string, limit int) (items []ListedWorkspace, err error) {
 	rows, err := q.QueryContext(ctx, `
- SELECT w.id,w.name,w.slug,w.status,w.purge_at,w.created,w.updated,m.role
+ SELECT w.id,w.name,w.slug,w.status,w.purge_at,w.created,w.updated,w.totp_required,m.role
  FROM workspaces w LEFT JOIN workspace_members m ON m.workspace_id=w.id AND m.user_id=?
  WHERE (? OR (m.user_id IS NOT NULL AND w.status<>'deleted'))
  AND (?='' OR w.status=?) AND (w.name,w.id)>(?,?)
@@ -99,7 +108,7 @@ func List(ctx context.Context, q db.Querier, userID string, admin bool, status S
 	defer func() { err = errors.Join(err, rows.Close()) }()
 	for rows.Next() {
 		var w ListedWorkspace
-		if err := rows.Scan(&w.ID, &w.Name, &w.Slug, &w.Status, &w.PurgeAt, &w.Created, &w.Updated, &w.Role); err != nil {
+		if err := rows.Scan(&w.ID, &w.Name, &w.Slug, &w.Status, &w.PurgeAt, &w.Created, &w.Updated, &w.TOTPRequired, &w.Role); err != nil {
 			return nil, err
 		}
 		items = append(items, w)

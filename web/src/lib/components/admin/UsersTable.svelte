@@ -1,5 +1,7 @@
 <script lang="ts">
-	// Admin user list: status, admin flag, memberships, last seen; row actions except on oneself.
+	// Admin user list: status, admin flag, two-factor sign-in, memberships, last seen; row actions
+	// except on oneself. Two-factor sign-in of a regular user can be reset here (S18-RST-1); an
+	// admin's only with the hub CLI.
 	import Pager from '#lib/components/common/Pager.svelte';
 	import type { AdminUser } from '#lib/api/types/admin.js';
 	import { t } from '#lib/i18n/index.svelte.js';
@@ -27,6 +29,7 @@
 					<Table.Row>
 						<Table.Head>{t('admin.users.col_user')}</Table.Head>
 						<Table.Head>{t('admin.users.col_status')}</Table.Head>
+						<Table.Head>{t('admin.users.col_totp')}</Table.Head>
 						<Table.Head class="text-right">{t('admin.users.col_workspaces')}</Table.Head>
 						<Table.Head>{t('admin.users.col_seen')}</Table.Head>
 						<Table.Head>{t('admin.users.col_created')}</Table.Head>
@@ -53,6 +56,13 @@
 									{#if u.is_admin}<Badge variant="info">{t('admin.users.admin')}</Badge>{/if}
 								</div>
 							</Table.Cell>
+							<Table.Cell>
+								{#if u.totp}
+									<StatusBadge tone="success">{t('admin.users.totp_on')}</StatusBadge>
+								{:else}
+									<span class="text-text-tertiary">{t('admin.users.totp_off')}</span>
+								{/if}
+							</Table.Cell>
 							<Table.Cell class="text-right">{u.memberships}</Table.Cell>
 							<Table.Cell class="text-text-tertiary">
 								{#if u.last_seen_ms}
@@ -67,6 +77,11 @@
 							<Table.Cell class="text-right">
 								{#if u.id !== selfId}
 									<div class="flex justify-end gap-1">
+										{#if u.totp && !u.is_admin}
+											<Button size="sm" variant="ghost" onclick={() => onchange(u, 'totp_reset')}>
+												{t('admin.users.totp_reset')}
+											</Button>
+										{/if}
 										<Button
 											size="sm"
 											variant="ghost"

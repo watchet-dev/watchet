@@ -111,13 +111,15 @@ export const ws = (slug: string, path = '') => `/w/${encodeURIComponent(slug)}${
 
 /**
  * Asks the hub for a confirm token (the user re-enters the password), for routes whose action needs
- * one (route catalog "Confirm" column). Pass the result as `opts.confirm` of the real request.
+ * one (route catalog "Confirm" column). Pass the result as `opts.confirm` of the real request. A user
+ * with TOTP on also gives an authenticator code for the actions of S18-CNF-1.
  */
-export async function confirm(password: string, action: string, target: string) {
+export async function confirm(password: string, action: string, target: string, code = '') {
 	const r = await api.post<{ confirm_token: string; expires_ms: number }>('/auth/confirm', {
 		password,
 		action,
-		target
+		target,
+		...(code ? { code } : {})
 	});
 	return r.confirm_token;
 }

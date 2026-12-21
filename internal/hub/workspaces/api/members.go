@@ -67,6 +67,17 @@ func (a *Routes) listMembers(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	// Who has two-factor sign-in on is shown only to those who manage members (S18-WS-4).
+	user, _ := access.UserFrom(ctx)
+	viewer, err := workspaces.MemberByID(ctx, a.DB.Reader(), ws.ID, user.ID)
+	if err != nil && !errors.Is(err, db.ErrNotFound) {
+		return err
+	}
+	if !user.IsAdmin && (err != nil || !viewer.Can(workspaces.PermMembersManage)) {
+		for i := range rows {
+			rows[i].TOTP = nil
+		}
+	}
 	return httpx.WritePage(w, page, rows, func(m workspaces.ListedMember) []any { return []any{m.User.Name, m.User.ID} })
 }
 

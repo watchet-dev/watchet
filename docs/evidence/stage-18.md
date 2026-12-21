@@ -1,0 +1,8 @@
+# TOTP two-factor sign-in
+
+## Manual checks
+
+| ID | Steps | Result | Date | Commit |
+| --- | --- | --- | --- | --- |
+| S18-UI-1 | In English and Russian on a hub built from this commit, computing codes from the secret the setup shows: turn two-factor sign-in on (password, QR code and secret, a code, the recovery codes with Copy and Download); sign out and in with a code and with a recovery code; a wrong code and a code already used are refused; changing the password and an admin's dangerous action ask for the code; a workspace owner requires it in Settings → Security, the members list shows the 2FA marks, a member without it sees only the "Turn on two-factor sign-in" screen and the API answers `403 totp_required`; Admin → Users resets a regular user's two-factor sign-in; `watchet user reset-2fa` resets an admin's. | | | |
+| S18-A1 | With a real authenticator app on a phone: scan the QR code, sign in with its codes and with a recovery code, turn two-factor sign-in off and on again. | | | |

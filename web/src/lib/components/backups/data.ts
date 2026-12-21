@@ -102,8 +102,8 @@ export const runNow = (slug: string, id: string, key = requestId()) =>
 export const maintain = (slug: string, repoId: string, key = requestId()) =>
 	api.post<MaintainAccepted>(path(slug, `/repos/${enc(repoId)}/maintain`), { request_id: key });
 
-export async function allowLargeCleanup(slug: string, repoId: string, password: string) {
-	const token = await confirm(password, 'backup.allow_large_cleanup', repoId);
+export async function allowLargeCleanup(slug: string, repoId: string, password: string, code = '') {
+	const token = await confirm(password, 'backup.allow_large_cleanup', repoId, code);
 	return api.post<Repo>(
 		path(slug, `/repos/${enc(repoId)}/allow-large-cleanup`),
 		{},
@@ -122,9 +122,10 @@ export async function issueReadToken(
 	slug: string,
 	repoId: string,
 	password: string,
-	asOf: number | null = null
+	asOf: number | null = null,
+	code = ''
 ) {
-	const token = await confirm(password, 'backup.read_access', repoId);
+	const token = await confirm(password, 'backup.read_access', repoId, code);
 	return api.post<ReadToken>(
 		path(slug, `/repos/${enc(repoId)}/read-token`),
 		asOf == null ? {} : { as_of_ms: asOf },

@@ -1,13 +1,13 @@
 <script lang="ts">
-	// Admin → Users: list, disable/enable, grant/revoke admin. Hub admins are never
-	// invited (D-13).
+	// Admin → Users: list, disable/enable, grant/revoke admin, reset a regular user's two-factor
+	// sign-in (S18-RST-1). Hub admins are never invited (D-13).
 	import { all, api } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { AdminUser } from '#lib/api/types/admin.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
 	import UsersTable from '#lib/components/admin/UsersTable.svelte';
-	import type { UserChange } from '#lib/components/admin/status.js';
+	import { userAction, type UserChange } from '#lib/components/admin/status.js';
 	import ConfirmDialog from '#lib/components/common/ConfirmDialog.svelte';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
 	import PageHeader from '#lib/components/common/PageHeader.svelte';
@@ -35,9 +35,9 @@
 	async function handleConfirm(token: string | undefined) {
 		if (!pending) return;
 		const { u, change } = pending;
-		await api.patch<AdminUser>(`/users/${encodeURIComponent(u.id)}`, BODY[change], {
-			confirm: token
-		});
+		const path = `/users/${encodeURIComponent(u.id)}`;
+		if (change === 'totp_reset') await api.del(`${path}/totp`, { confirm: token });
+		else await api.patch<AdminUser>(path, BODY[change], { confirm: token });
 		toast.success(t(`admin.users.done.${change}`, { name: u.name }));
 		void users.refresh();
 	}
@@ -61,13 +61,9 @@
 		title={t(`admin.users.confirm.${pending.change}_title`, { name: pending.u.name })}
 		description={t(`admin.users.confirm.${pending.change}_text`)}
 		confirmLabel={t(`admin.users.${pending.change}`)}
-		tone={pending.change === 'disable' || pending.change === 'revoke' ? 'danger' : 'primary'}
-		confirmAction={{
-			action:
-				pending.change === 'disable' || pending.change === 'enable' ? 'user.status' : 'user.admin',
-			target: pending.u.id
-		}}
-		scope="settings"
+		tone={pending.change === 'enable' || pending.change === 'grant' ? 'primary' : 'danger'}
+		confirmAction={{ action: userAction[pending.change], target: pending.u.id }}
+		scope={pending.change === 'totp_reset' ? 'admin.users' : 'settings'}
 		onconfirm={handleConfirm}
 	/>
 {/if}

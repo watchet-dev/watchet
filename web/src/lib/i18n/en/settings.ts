@@ -154,5 +154,20 @@ export default {
 	'settings.error.backup_running': 'A backup is already running. Wait for it to finish.',
 	'settings.error.disk_low': 'Not enough free disk space on the hub for a backup.',
 	'settings.error.backup_too_large':
-		'The database is larger than a restore accepts (10 GiB), so no backup was made. Older backups are kept.'
+		'The database is larger than a restore accepts (10 GiB), so no backup was made. Older backups are kept.',
+	'settings.tab.security': 'Security',
+	'settings.security.title': 'Two-factor sign-in',
+	'settings.security.text': 'Applies to everyone who opens this workspace, hub admins included.',
+	'settings.security.require': 'Require two-factor sign-in',
+	'settings.security.require_hint':
+		'People without it see only a screen asking them to turn it on, and the hub refuses their requests to this workspace. Their other workspaces work as usual.',
+	'settings.security.own_first': 'Turn on two-factor sign-in for your own account first.',
+	'settings.security.to_account': 'Open account',
+	'settings.security.done_on': 'Two-factor sign-in is now required',
+	'settings.security.done_off': 'Two-factor sign-in is no longer required',
+	'settings.members.totp_on': '2FA',
+	'settings.members.totp_on_hint': 'Two-factor sign-in is on',
+	'settings.members.totp_off': 'No 2FA',
+	'settings.members.totp_off_hint': 'Two-factor sign-in is off',
+	'settings.error.totp_not_enabled': 'Turn on two-factor sign-in for your own account first.'
 };

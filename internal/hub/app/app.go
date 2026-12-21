@@ -278,6 +278,7 @@ func (a *App) start(ctx, background context.Context, environ []string, modules [
 	if err != nil {
 		return err
 	}
+	a.Auth.UseKeys(a.Keys)
 	a.initRegistries()
 	if err := a.Access.RegisterMachineAuth("metrics", access.MetricsAuth(a.Config.MetricsToken)); err != nil {
 		return err
@@ -320,6 +321,9 @@ func RegisterSecrets(keys *secrets.Keyring) error {
 		return err
 	}
 	if err := keys.RegisterField("settings", "telegram_bot_token"); err != nil {
+		return err
+	}
+	if err := keys.RegisterField(auth.SealedField()); err != nil {
 		return err
 	}
 	if err := keys.RegisterField("sites", "headers"); err != nil {

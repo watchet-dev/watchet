@@ -68,5 +68,9 @@ export default {
 	'shell.confirm.password': 'Password',
 
 	'shell.badge.one': '{n} problem',
-	'shell.badge.other': '{n} problems'
+	'shell.badge.other': '{n} problems',
+	'shell.totp.title': 'Turn on two-factor sign-in',
+	'shell.totp.text':
+		'{name} requires two-factor sign-in. Turn it on in your account to open this workspace; your other workspaces work as usual.',
+	'shell.totp.turn_on': 'Turn on two-factor sign-in'
 };

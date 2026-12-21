@@ -30,8 +30,8 @@ func notFound() *Fault {
 	return &Fault{Status: 404, Code: "not_found", Message: "not found"}
 }
 
-// Identity is the caller state needed for policy evaluation.
-type Identity struct{ SignedIn, Admin bool }
+// Identity is the caller state needed for policy evaluation. TOTP is whether the caller has two-factor sign-in on.
+type Identity struct{ SignedIn, Admin, TOTP bool }
 
 // WorkspaceAccess is the caller's access to the requested workspace. Developer is true for the owner too;
 // Permissions holds the caller's effective keys.
@@ -39,6 +39,8 @@ type WorkspaceAccess struct {
 	Found, Member, Developer, Owner bool
 	Status                          string
 	Permissions                     []string
+	// TOTPRequired: the workspace refuses callers without two-factor sign-in (S18-WS-2).
+	TOTPRequired bool
 }
 
 // Evaluate applies the same browser policy at dispatch and in a transaction.
@@ -48,6 +50,9 @@ func Evaluate(policy Policy, identity Identity, ws WorkspaceAccess, scoped, writ
 	}
 	if scoped && (!ws.Found || !identity.Admin && (!ws.Member || ws.Status == "deleted")) {
 		return notFound()
+	}
+	if scoped && ws.TOTPRequired && !identity.TOTP {
+		return &Fault{Status: 403, Code: "totp_required", Message: "this workspace requires two-factor sign-in"}
 	}
 	var allowed bool
 	switch {
@@ -188,7 +193,7 @@ func (s *Service) Authenticate(r *http.Request, secure bool) (*http.Request, Ide
 		return r, Identity{}, err
 	}
 	ctx := context.WithValue(r.Context(), principalKey{}, Principal{User: user, Session: session})
-	return r.WithContext(ctx), Identity{SignedIn: true, Admin: user.IsAdmin}, nil
+	return r.WithContext(ctx), Identity{SignedIn: true, Admin: user.IsAdmin, TOTP: user.TOTP()}, nil
 }
 
 // ResolveWorkspace loads a workspace by immutable slug and resolves the caller's role.
@@ -211,7 +216,7 @@ func (s *Service) ResolveWorkspace(r *http.Request, slug string) (*http.Request,
 }
 
 func checkMembership(ctx context.Context, q db.Querier, w workspaces.Workspace, userID string) (WorkspaceAccess, string, error) {
-	ws := WorkspaceAccess{Found: true, Status: string(w.Status)}
+	ws := WorkspaceAccess{Found: true, Status: string(w.Status), TOTPRequired: w.TOTPRequired}
 	member, err := workspaces.MemberByID(ctx, q, w.ID, userID)
 	if errors.Is(err, db.ErrNotFound) {
 		return ws, "", nil

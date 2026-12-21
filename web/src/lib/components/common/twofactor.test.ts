@@ -1,0 +1,49 @@
+import { describe, expect, it } from 'vitest';
+import { ApiError } from '#lib/api/http.js';
+import { isCodeError, needsCode, recoveryFile } from './twofactor.js';
+
+describe('needsCode', () => {
+	it('S18-CNF-1 asks for a code on the listed actions when TOTP is on', () => {
+		for (const action of [
+			'user.admin',
+			'user.status',
+			'workspace.delete',
+			'workspace.owner',
+			'ownership_invite.create',
+			'owner.transfer',
+			'backup.read_access',
+			'backup.allow_large_cleanup',
+			'user.totp_reset'
+		])
+			expect(needsCode(action, true), action).toBe(true);
+	});
+
+	it('S18-CNF-1 leaves other actions and users without TOTP as they were', () => {
+		expect(needsCode('member.remove', true)).toBe(false);
+		expect(needsCode('workspace.suspend', true)).toBe(false);
+		expect(needsCode(undefined, true)).toBe(false);
+		expect(needsCode('user.admin', false)).toBe(false);
+	});
+});
+
+describe('isCodeError', () => {
+	it('S18-CNF-1 tells code errors from password errors', () => {
+		expect(isCodeError(new ApiError(403, 'totp_code_invalid', ''))).toBe(true);
+		expect(isCodeError(new ApiError(403, 'totp_code_required', ''))).toBe(true);
+		expect(isCodeError(new ApiError(403, 'password_invalid', ''))).toBe(false);
+		expect(isCodeError(new Error('x'))).toBe(false);
+	});
+});
+
+describe('recoveryFile', () => {
+	it('S18-ENR-2 puts one code per line under a header naming the hub and the account', () => {
+		expect(recoveryFile(['aaaaa-bbbbb', 'ccccc-ddddd'], 'https://hub.example.com', 'a@example.com'))
+			.toBe(`Watchet recovery codes
+https://hub.example.com
+a@example.com
+
+aaaaa-bbbbb
+ccccc-ddddd
+`);
+	});
+});

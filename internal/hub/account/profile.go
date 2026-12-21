@@ -76,6 +76,8 @@ func (a Routes) update(w http.ResponseWriter, r *http.Request) error {
 type passwordBody struct {
 	Current string `json:"current"`
 	New     string `json:"new"`
+	// Code is the authenticator code a user with two-factor sign-in on also gives (S18-CNF-2).
+	Code string `json:"code"`
 }
 
 func (req passwordBody) Validate() httpx.FieldErrors {
@@ -95,8 +97,11 @@ func (a Routes) password(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	u, _ := access.UserFrom(ctx)
 	session, _ := access.SessionFrom(ctx)
+	if u.TOTP() && req.Code == "" {
+		return codeRequired()
+	}
 	valid, err := a.Auth.VerifyCurrent(ctx, session, httpx.ClientIP(ctx), req.Current, u.PasswordHash, func() error {
-		return a.changePassword(r, u, req.New)
+		return a.changePassword(r, u, req.New, req.Code)
 	})
 	if err != nil {
 		return err
@@ -110,7 +115,7 @@ func (a Routes) password(w http.ResponseWriter, r *http.Request) error {
 
 // changePassword stores the new password and signs out the user's other sessions, unless the password changed
 // since the current one was verified.
-func (a Routes) changePassword(r *http.Request, u users.User, password string) error {
+func (a Routes) changePassword(r *http.Request, u users.User, password, code string) error {
 	ctx := r.Context()
 	hash, err := a.Auth.HashPassword(ctx, password)
 	if err != nil {
@@ -123,6 +128,9 @@ func (a Routes) changePassword(r *http.Request, u users.User, password string) e
 		}
 		if !auth.SamePasswordHash(current.PasswordHash, u.PasswordHash) {
 			return invalidPassword()
+		}
+		if err := a.checkCode(ctx, tx, current, code); err != nil {
+			return err
 		}
 		if err := users.SetPassword(ctx, tx, current.ID, hash); err != nil {
 			return err

@@ -1,0 +1,270 @@
+package auth
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"net/netip"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/watchet-dev/watchet/internal/clock"
+	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/users"
+)
+
+// plainKeys stands in for the keyring: it marks the value as sealed and keeps it readable.
+type plainKeys struct{}
+
+func (plainKeys) Seal(_, _, _ string, plain []byte) (string, error) {
+	return "sealed:" + base64.StdEncoding.EncodeToString(plain), nil
+}
+
+func (plainKeys) Open(_, _, _, envelope string) ([]byte, error) {
+	return base64.StdEncoding.DecodeString(strings.TrimPrefix(envelope, "sealed:"))
+}
+
+func TestS18_OTP_1_CodesWindowAndReplay(t *testing.T) {
+	t.Parallel()
+	// RFC 6238, appendix B, SHA-1 secret; the six-digit codes are the last six digits of the eight given there.
+	secret := []byte("12345678901234567890")
+	for _, tc := range []struct {
+		unix int64
+		code string
+	}{{59, "287082"}, {1111111109, "081804"}, {1111111111, "050471"}, {1234567890, "005924"}, {2000000000, "279037"}} {
+		if got := TOTPCode(secret, TOTPStep(time.Unix(tc.unix, 0))); got != tc.code {
+			t.Fatalf("code at %d: %s, want %s", tc.unix, got, tc.code)
+		}
+	}
+	now := time.Unix(1_700_000_000, 0)
+	step := TOTPStep(now)
+	for offset, accepted := range map[int64]bool{-2: false, -1: true, 0: true, 1: true, 2: false} {
+		got, ok := matchTOTP(secret, TOTPCode(secret, step+offset), now, 0)
+		if ok != accepted || ok && got != step+offset {
+			t.Fatalf("step %+d: accepted %t at %d", offset, ok, got)
+		}
+	}
+	if _, ok := matchTOTP(secret, TOTPCode(secret, step), now, step); ok {
+		t.Fatal("a code of the last accepted step was accepted again")
+	}
+	if _, ok := matchTOTP(secret, TOTPCode(secret, step-1), now, step); ok {
+		t.Fatal("a code of a step before the last accepted one was accepted")
+	}
+	if _, ok := matchTOTP(secret, " "+TOTPCode(secret, step)[:3]+" "+TOTPCode(secret, step)[3:], now, 0); !ok {
+		t.Fatal("spaces in a code were not ignored")
+	}
+	uri := TOTPURI("user@test.local", secret)
+	if !strings.HasPrefix(uri, "otpauth://totp/Watchet:user@test.local?") || !strings.Contains(uri, "secret="+EncodeTOTPSecret(secret)) ||
+		!strings.Contains(uri, "issuer=Watchet") || strings.Contains(EncodeTOTPSecret(secret), "=") {
+		t.Fatalf("otpauth URI: %s", uri)
+	}
+	if len(NewTOTPSecret()) != 20 {
+		t.Fatal("secret is not 20 bytes")
+	}
+}
+
+func TestS18_OTP_2_RecoveryCodes(t *testing.T) {
+	t.Parallel()
+	codes, hashes := newRecoveryCodes("user")
+	format := regexp.MustCompile(`^[0-9a-hjkmnp-tv-z]{5}-[0-9a-hjkmnp-tv-z]{5}$`)
+	seen := make(map[string]bool)
+	for i, code := range codes {
+		if !format.MatchString(code) || seen[code] {
+			t.Fatalf("code %q repeated or malformed", code)
+		}
+		seen[code] = true
+		hash, ok := recoveryHash("user", code)
+		if !ok || hash != hashes[i] {
+			t.Fatal("stored hash does not match the code")
+		}
+		typed := strings.ToUpper(strings.ReplaceAll(code, "-", " "))
+		typed = strings.NewReplacer("0", "O", "1", "l").Replace(typed)
+		if again, ok := recoveryHash("user", typed); !ok || again != hash {
+			t.Fatalf("typed form %q not normalized", typed)
+		}
+		if other, _ := recoveryHash("other", code); other == hash {
+			t.Fatal("the hash does not depend on the user")
+		}
+		if strings.Contains(string(hash[:]), code) {
+			t.Fatal("the code is stored in clear")
+		}
+	}
+	if len(codes) != 10 {
+		t.Fatalf("%d codes", len(codes))
+	}
+	for _, bad := range []string{"", "12345", "abcde-fghi!", "abcde-fghjkm"} {
+		if _, ok := recoveryHash("user", bad); ok {
+			t.Fatalf("%q accepted as a recovery code", bad)
+		}
+	}
+}
+
+type totpFixture struct {
+	s      *Service
+	d      *db.DB
+	f      *clock.Fake
+	secret []byte
+	codes  []string
+}
+
+func newTOTPFixture(t *testing.T) *totpFixture {
+	t.Helper()
+	s, d, f := authFixture(t, func(_ context.Context, password string, _ []byte, _ parameters) ([]byte, error) {
+		hash := TokenHash(password)
+		return hash[:], nil
+	})
+	s.UseKeys(plainKeys{})
+	hash, err := s.HashPassword(t.Context(), fixturePassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	addUser(t, d, hash)
+	session := Session{ID: "enrolment", UserID: "user"}
+	secret, _ := s.BeginTOTP(session)
+	fx := &totpFixture{s: s, d: d, f: f, secret: secret}
+	if err := d.Write(t.Context(), func(tx *db.Tx) error {
+		fx.codes, _, err = s.EnableTOTP(tx.Context(), tx, session, fx.code())
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	f.Advance(30 * time.Second)
+	return fx
+}
+
+func (fx *totpFixture) code() string { return TOTPCode(fx.secret, TOTPStep(fx.f.Now())) }
+
+func (fx *totpFixture) password(t *testing.T, ip netip.Addr) string {
+	t.Helper()
+	_, _, _, err := fx.s.SignIn(t.Context(), "user@test.local", fixturePassword, ip, "", nil)
+	var challenge *TOTPChallenge
+	if !errors.As(err, &challenge) || !strings.HasPrefix(challenge.Ticket, "wtt_") {
+		t.Fatalf("password step: %v", err)
+	}
+	return challenge.Ticket
+}
+
+func (fx *totpFixture) sessions(t *testing.T) int {
+	t.Helper()
+	var n int
+	if err := fx.d.Reader().QueryRowContext(t.Context(), "SELECT count(*) FROM sessions").Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func (fx *totpFixture) signInCode(t *testing.T, ticket, code string) error {
+	t.Helper()
+	_, _, _, err := fx.s.SignInCode(t.Context(), ticket, code, testAddr, "", nil)
+	return err
+}
+
+func TestS18_LOG_1_S18_LOG_2_S18_OTP_1_CodeStep(t *testing.T) {
+	t.Parallel()
+	fx := newTOTPFixture(t)
+	if _, _, _, err := fx.s.SignIn(t.Context(), "user@test.local", "wrong", testAddr, "", nil); !errors.Is(err, ErrInvalidCredentials) {
+		t.Fatalf("wrong password: %v", err)
+	}
+	ticket := fx.password(t, testAddr)
+	if fx.sessions(t) != 0 {
+		t.Fatal("the password step created a session")
+	}
+	if err := fx.signInCode(t, ticket, "000000"); !errors.Is(err, ErrCodeInvalid) {
+		t.Fatalf("wrong code: %v", err)
+	}
+	code := fx.code()
+	var factor SecondFactor
+	_, session, token, err := fx.s.SignInCode(t.Context(), ticket, code, testAddr, "agent",
+		func(_ context.Context, _ *db.Tx, _ Session, f SecondFactor) error { factor = f; return nil })
+	if err != nil || token == "" || session.UserID != "user" || factor.Method != "totp" || fx.sessions(t) != 1 {
+		t.Fatalf("right code: %v, %+v", err, factor)
+	}
+	if err := fx.signInCode(t, ticket, code); !errors.Is(err, ErrTicketInvalid) {
+		t.Fatalf("a used ticket: %v", err)
+	}
+	// S18-OTP-1: the same code with a new ticket in the same step is refused.
+	if err := fx.signInCode(t, fx.password(t, testAddr), code); !errors.Is(err, ErrCodeInvalid) {
+		t.Fatalf("a used code: %v", err)
+	}
+	ticket = fx.password(t, testAddr)
+	_, _, _, err = fx.s.SignInCode(t.Context(), ticket, strings.ToUpper(fx.codes[3]), testAddr, "",
+		func(_ context.Context, _ *db.Tx, _ Session, f SecondFactor) error { factor = f; return nil })
+	if err != nil || factor.Method != "recovery_code" || factor.Left == nil || *factor.Left != 9 {
+		t.Fatalf("recovery code: %v, %+v", err, factor)
+	}
+	if err := fx.signInCode(t, fx.password(t, testAddr), fx.codes[3]); !errors.Is(err, ErrCodeInvalid) {
+		t.Fatalf("a used recovery code: %v", err)
+	}
+	if err := fx.d.Write(t.Context(), func(tx *db.Tx) error {
+		return fx.s.CheckCode(tx.Context(), tx, "user", fx.codes[4])
+	}); !errors.Is(err, ErrCodeInvalid) {
+		t.Fatalf("a recovery code in a confirmation: %v", err)
+	}
+}
+
+func TestS18_LOG_3_TicketLife(t *testing.T) {
+	t.Parallel()
+	fx := newTOTPFixture(t)
+	ticket := fx.password(t, testAddr)
+	fx.f.Advance(5 * time.Minute)
+	if err := fx.signInCode(t, ticket, fx.code()); !errors.Is(err, ErrTicketInvalid) {
+		t.Fatalf("expired ticket: %v", err)
+	}
+	ticket = fx.password(t, testAddr)
+	for i := range 5 {
+		other := netip.AddrFrom4([4]byte{192, 0, 2, byte(20 + i)})
+		if _, _, _, err := fx.s.SignInCode(t.Context(), ticket, "000000", other, "", nil); !errors.Is(err, ErrCodeInvalid) {
+			t.Fatalf("wrong code %d: %v", i, err)
+		}
+	}
+	if err := fx.signInCode(t, ticket, fx.code()); !errors.Is(err, ErrTicketInvalid) {
+		t.Fatalf("ticket after five wrong codes: %v", err)
+	}
+	for name, change := range map[string]func(*db.Tx) error{
+		"password": func(tx *db.Tx) error { return users.SetPassword(tx.Context(), tx, "user", "$argon2id$changed") },
+		"disabled": func(tx *db.Tx) error { return users.SetDisabled(tx.Context(), tx, "user", true) },
+		"totp off": func(tx *db.Tx) error { _, _, err := fx.s.DisableTOTP(tx.Context(), tx, "user", ""); return err },
+	} {
+		fx := newTOTPFixture(t)
+		ticket := fx.password(t, testAddr)
+		if err := fx.d.Write(t.Context(), change); err != nil {
+			t.Fatal(err)
+		}
+		if err := fx.signInCode(t, ticket, fx.code()); !errors.Is(err, ErrTicketInvalid) {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestS18_LOG_4_CodeStepThrottledAsSignIn(t *testing.T) {
+	t.Parallel()
+	fx := newTOTPFixture(t)
+	// Four wrong passwords, then the right one: the password step clears none of them.
+	for range 4 {
+		if _, _, _, err := fx.s.SignIn(t.Context(), "user@test.local", "wrong", testAddr, "", nil); !errors.Is(err, ErrInvalidCredentials) {
+			t.Fatal(err)
+		}
+	}
+	ticket := fx.password(t, testAddr)
+	if err := fx.signInCode(t, ticket, "000000"); !errors.Is(err, ErrCodeInvalid) {
+		t.Fatal(err)
+	}
+	var limited RateLimited
+	if err := fx.signInCode(t, ticket, fx.code()); !errors.As(err, &limited) {
+		t.Fatalf("sixth failure for the pair: %v", err)
+	}
+	if _, _, _, err := fx.s.SignIn(t.Context(), "user@test.local", fixturePassword, testAddr, "", nil); !errors.As(err, &limited) {
+		t.Fatalf("password step after five failures: %v", err)
+	}
+	// A right code clears the pair as a sign-in does; the account is never locked from another address.
+	other := netip.MustParseAddr("198.51.100.7")
+	ticket = fx.password(t, other)
+	if _, _, _, err := fx.s.SignInCode(t.Context(), ticket, fx.code(), other, "", nil); err != nil {
+		t.Fatalf("another address: %v", err)
+	}
+	if counts := fx.s.LoginCounts(); counts[0] != 1 || counts[1] != 5 {
+		t.Fatalf("login counts: %v", counts)
+	}
+}
