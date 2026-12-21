@@ -9,15 +9,23 @@ import (
 )
 
 const (
-	maxNumber    = 1 << 53
+	maxNumber = 1 << 53
+	// maxDiskBytes keeps the hourly disk sums within SQLite's integers. A larger mount is left out of its sample.
 	maxDiskBytes = 1 << 50
 )
 
 type observedDisk struct {
+	Mount              string
+	Used, Avail, Total *int64
+	InodesPct          *float64
+}
+
+// diskJSON has unsigned sizes: an agent sends what statfs reports, up to the whole 64 bits.
+type diskJSON struct {
 	Mount     string   `json:"mount"`
-	Used      *int64   `json:"used"`
-	Avail     *int64   `json:"avail"`
-	Total     *int64   `json:"total"`
+	Used      *uint64  `json:"used"`
+	Avail     *uint64  `json:"avail"`
+	Total     *uint64  `json:"total"`
 	InodesPct *float64 `json:"inodes_pct"`
 }
 
@@ -125,9 +133,11 @@ func (input sampleJSONFields) parse(allowDocker bool) (sample, bool) {
 	}
 
 	item := sample{metricRow: r}
-	if len(input.Disks) > 0 &&
-		(isNull(input.Disks) || json.Unmarshal(input.Disks, &item.disks) != nil || !validDisks(item.disks)) {
-		return sample{}, false
+	if len(input.Disks) > 0 {
+		var ok bool
+		if item.disks, ok = parseDisks(input.Disks); !ok {
+			return sample{}, false
+		}
 	}
 	if len(input.Partial) > 0 &&
 		(item.disks == nil || isNull(input.Partial) || json.Unmarshal(input.Partial, &item.partial) != nil) {
@@ -159,21 +169,40 @@ func bounded[T int64 | float64](maxValue T, values ...*T) bool {
 
 func exceeds(a, b *int64) bool { return a != nil && b != nil && *a > *b }
 
-func validDisks(disks []observedDisk) bool {
-	if len(disks) > 64 {
-		return false
+// parseDisks reads the disks of a sample without the mounts over maxDiskBytes: one of them must not cost the sample
+// its other disks.
+func parseDisks(raw []byte) ([]observedDisk, bool) {
+	var input []diskJSON
+	if json.Unmarshal(raw, &input) != nil || input == nil || len(input) > 64 {
+		return nil, false
 	}
-	seen := make(map[string]bool, len(disks))
-	for _, disk := range disks {
+	disks := make([]observedDisk, 0, len(input))
+	seen := make(map[string]bool, len(input))
+	for _, disk := range input {
 		if len(disk.Mount) > 128 || !strings.HasPrefix(disk.Mount, "/") || seen[disk.Mount] ||
-			disk.Used == nil || disk.Avail == nil || disk.Total == nil ||
-			!bounded(maxDiskBytes, disk.Used, disk.Avail, disk.Total) ||
-			100*(*disk.Used+*disk.Avail) > 101*(*disk.Total) || !bounded(100, disk.InodesPct) {
-			return false
+			disk.Used == nil || disk.Avail == nil || disk.Total == nil || !bounded(100, disk.InodesPct) {
+			return nil, false
 		}
 		seen[disk.Mount] = true
+		used, okUsed := diskBytes(*disk.Used)
+		avail, okAvail := diskBytes(*disk.Avail)
+		total, okTotal := diskBytes(*disk.Total)
+		if !okUsed || !okAvail || !okTotal {
+			continue
+		}
+		if 100*(used+avail) > 101*total {
+			return nil, false
+		}
+		disks = append(disks, observedDisk{Mount: disk.Mount, Used: &used, Avail: &avail, Total: &total, InodesPct: disk.InodesPct})
 	}
-	return true
+	return disks, true
+}
+
+func diskBytes(n uint64) (int64, bool) {
+	if n > maxDiskBytes {
+		return 0, false
+	}
+	return int64(n), true
 }
 
 func validDocker(d *dockerState) bool {

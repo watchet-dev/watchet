@@ -43,7 +43,8 @@ Docker monitoring needs the agent in the `docker` group: rerun the install comma
 root-equivalent on the host. Container CPU and memory come from cgroup v2.
 
 Filesystem usage matches what `df` reports. Each filesystem is counted once, and the hub keeps at most 64 mounts
-per server.
+per server. A mount that reports more than 1 PiB is left out, such as AWS EFS, which reports an artificial size.
+The agent's log names such a mount once.
 
 ## Status
 

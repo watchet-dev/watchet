@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
-	"math"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -98,9 +98,16 @@ func decodeMount(encoded string) (string, error) {
 	return decoded.String(), nil
 }
 
-const statfsWorkers = 4
+const (
+	statfsWorkers = 4
+	// maxMountBytes is the largest mount the hub stores (S3-ING-1). Network and FUSE mounts can report more.
+	maxMountBytes = 1 << 50
+)
 
-var errMountCap = errors.New("more than 64 mounts")
+var (
+	errMountCap      = errors.New("more than 64 mounts")
+	errMountTooLarge = errors.New("mount larger than 1 PiB")
+)
 
 type diskResult struct {
 	row Disk
@@ -117,6 +124,7 @@ func (c *Collector) readDisks(ctx context.Context, sample *Sample, exclude []str
 	if partial {
 		c.warn("mount_cap", errMountCap)
 	}
+	maps.DeleteFunc(c.tooLarge, func(mount string, _ struct{}) bool { return !slices.Contains(mounts, mount) })
 
 	entries := make([]Disk, 0, len(mounts))
 	defer func() {
@@ -133,6 +141,8 @@ func (c *Collector) readDisks(ctx context.Context, sample *Sample, exclude []str
 		switch {
 		case result.at.After(deadline):
 			partial = true
+		case errors.Is(result.err, errMountTooLarge):
+			c.warnTooLarge(result.row.Mount)
 		case result.err != nil:
 			partial = true
 			c.warn("statfs", result.err)
@@ -183,6 +193,15 @@ func (c *Collector) readDisks(ctx context.Context, sample *Sample, exclude []str
 	}
 }
 
+// warnTooLarge logs a mount left out for its size once, until it is unmounted.
+func (c *Collector) warnTooLarge(mount string) {
+	if _, warned := c.tooLarge[mount]; warned {
+		return
+	}
+	c.tooLarge[mount] = struct{}{}
+	c.log.Warn("mount left out of the disk metrics", "mount", mount, "error", errMountTooLarge)
+}
+
 func (c *Collector) tryMount(mount string, results chan<- diskResult) (launched, previous bool) {
 	c.mountMu.Lock()
 	defer c.mountMu.Unlock()
@@ -213,9 +232,11 @@ func (c *Collector) tryMount(mount string, results chan<- diskResult) (launched,
 }
 
 func (s DiskStats) disk(mount string) (Disk, error) {
-	if s.Fragment == 0 || s.Blocks > math.MaxUint64/s.Fragment || s.Free > s.Blocks ||
-		s.Available > s.Blocks || s.FreeFiles > s.Files {
+	if s.Fragment == 0 || s.Free > s.Blocks || s.Available > s.Blocks || s.FreeFiles > s.Files {
 		return Disk{}, errMalformed
+	}
+	if s.Blocks > maxMountBytes/s.Fragment {
+		return Disk{Mount: mount}, errMountTooLarge
 	}
 	row := Disk{
 		Mount: mount, Total: s.Blocks * s.Fragment, Used: (s.Blocks - s.Free) * s.Fragment,
