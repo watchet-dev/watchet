@@ -679,8 +679,9 @@ width stays the same.
 - **Status badge**: 20px high, `caption`, `rounded.sm`, 6px dot + label,
   status `-tint` fill, `-edge` border, status color text. Labels are words,
   never color alone: Up, Down, Degraded, Maintenance, Paused, Pending.
-- **Uptime bar**: a row of equal vertical segments, 2px gap, 28px high,
-  `rounded.xs`. One segment per day (or per bucket); color is the worst state
+- **Uptime bar**: a row of equal vertical segments, 2px gap (1px past 30
+  segments, so 90 days fit a table column; segments shrink, never overflow),
+  28px high, `rounded.xs`. One segment per day (or per bucket); color is the worst state
   in that bucket: `success`, `warning`, `danger`, `info` for maintenance,
   `track` for no data. Hover: the segment brightens (`filter: brightness(1.25)`)
   and shows a tooltip with date, uptime %, incident count, downtime.

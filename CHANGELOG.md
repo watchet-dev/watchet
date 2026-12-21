@@ -67,6 +67,7 @@
   nothing on a hub opened over plain HTTP.
 - Fixed: the install guide's `backup create` command lacked the `--out` file it needs, so it printed only the
   usage.
+- Fixed: with 90 days chosen, the daily uptime bars in the sites list ran over the uptime and response columns.
 
 ## v0.2.1
 
