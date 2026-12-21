@@ -108,7 +108,7 @@
 			]}
 			bind:value={() => kind, (v: string) => (kind = v === 'group' ? 'group' : 'private')}
 		/>
-		<ChannelFields bind:draft {errors} variant="link" editing={false} />
+		<ChannelFields bind:draft {errors} variant="link" />
 		<Button type="submit" loading={pending}>{t('notifications.link.create')}</Button>
 	</form>
 {:else}

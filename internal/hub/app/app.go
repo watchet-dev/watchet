@@ -36,6 +36,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/maintenance"
 	"github.com/watchet-dev/watchet/internal/hub/netcheck"
 	"github.com/watchet-dev/watchet/internal/hub/notify"
+	"github.com/watchet-dev/watchet/internal/hub/notify/email"
 	"github.com/watchet-dev/watchet/internal/hub/quota"
 	"github.com/watchet-dev/watchet/internal/hub/secrets"
 	"github.com/watchet-dev/watchet/internal/hub/selfbackup"
@@ -326,6 +327,9 @@ func RegisterSecrets(keys *secrets.Keyring) error {
 		return err
 	}
 	if err := keys.RegisterField(auth.SealedField()); err != nil {
+		return err
+	}
+	if err := email.RegisterSecrets(keys); err != nil {
 		return err
 	}
 	if err := keys.RegisterField("sites", "headers"); err != nil {

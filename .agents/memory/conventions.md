@@ -22,9 +22,10 @@
   first CI runs (2026-12-16).
 - Under a fast fake clock a notification send can hit its timeout and be retried: count deliveries
   (`apptest.Hub.Delivered`) or distinct texts (`Telegram.Messages`), never Bot API requests (2026-12-16).
-- A fake-clock deadline handed to code that also sets real-time timeouts (`context.WithTimeout` around a request)
-  needs a fake clock started at the real time: a fixed 2026 date made the request contexts expire at once in a
-  domain lookup test (2026-12-16).
+- A fake-clock deadline reaches real-time code as a date in the past: `context.WithTimeout` around a request and
+  `net.Dialer` read it as real time and fail at once. A domain lookup test needed a fake clock started at the real
+  time (2026-12-16); the SMTP session dials with `context.WithoutCancel` plus a cancel on the caller's context and
+  bounds its socket with `clock.Real()` (2026-12-21).
 - Collect registry answers for fixtures once, not in loops: whois.tcinet.ru (.ru) answered empty after a few
   queries in a row from the Pi and then refused it for hours (2026-12-16). Fixtures keep a registry's format with
   reserved names, never its real answer (owner, 2026-12-16): `internal/hub/sites/domain/testdata/whois/`.

@@ -1,11 +1,13 @@
 <script lang="ts">
 	// Admin → Settings: URLs, data retention, thresholds,
-	// network check and agents, hub backup, the hub's Telegram bot. Each section saves on its own.
+	// network check and agents, hub backup, the hub's Telegram bot and its mail server. Each
+	// section saves on its own.
 	import { api } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { HubSettings } from '#lib/api/types/admin.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import BackupList from '#lib/components/admin/BackupList.svelte';
+	import EmailSettings from '#lib/components/admin/EmailSettings.svelte';
 	import SettingsSection from '#lib/components/admin/SettingsSection.svelte';
 	import TelegramBotSettings from '#lib/components/admin/TelegramBotSettings.svelte';
 	import {
@@ -70,14 +72,16 @@
 							</a>
 						</li>
 					{/each}
-					<li>
-						<a
-							href="#telegram"
-							class="flex h-8 items-center rounded-md px-2.5 text-sm text-text-tertiary hover:bg-fill-hover hover:text-text-primary"
-						>
-							{t('admin.set.s.telegram')}
-						</a>
-					</li>
+					{#each ['telegram', 'email'] as id (id)}
+						<li>
+							<a
+								href="#{id}"
+								class="flex h-8 items-center rounded-md px-2.5 text-sm text-text-tertiary hover:bg-fill-hover hover:text-text-primary"
+							>
+								{t(`admin.set.s.${id}`)}
+							</a>
+						</li>
+					{/each}
 				</ul>
 			</nav>
 			<div class="flex max-w-[44rem] min-w-0 flex-1 flex-col">
@@ -115,6 +119,19 @@
 						{t('admin.set.s.telegram_text')}
 					</p>
 					<TelegramBotSettings />
+				</section>
+				<section
+					id="email"
+					class="scroll-mt-6 border-t border-line py-8"
+					aria-labelledby="email-title"
+				>
+					<h2 id="email-title" class="text-base font-semibold tracking-[-0.01em]">
+						{t('admin.set.s.email')}
+					</h2>
+					<p class="mt-1 mb-5 text-[0.8125rem] text-text-secondary">
+						{t('admin.set.s.email_text')}
+					</p>
+					<EmailSettings />
 				</section>
 			</div>
 		</div>

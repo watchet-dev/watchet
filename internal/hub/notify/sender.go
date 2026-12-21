@@ -292,7 +292,7 @@ func (s *Sender) process(ctx context.Context, channel *channelState, d delivery,
 		m.Fields = make(map[string]string, 1)
 	}
 	m.Fields["delivery_id"] = d.id
-	attempt, err := s.send(ctx, channel, m, func(ctx context.Context) (Notifier, json.RawMessage, error) {
+	attempt, err := s.send(ctx, channel, d.workspaceID, m, func(ctx context.Context) (Notifier, json.RawMessage, error) {
 		// The row or channel may have changed while waiting for a send slot: send with the current config.
 		if _, pending, err := readPending(ctx, s.db.Reader(), d, s.clock.Now()); err != nil {
 			return nil, nil, err
@@ -322,6 +322,9 @@ func (s *Sender) process(ctx context.Context, channel *channelState, d delivery,
 			return s.skip(context.WithoutCancel(ctx), d, "test_interrupted")
 		}
 		return TestResult{}, err
+	}
+	if attempt.skip {
+		return s.skip(context.WithoutCancel(ctx), d, attempt.error)
 	}
 	return s.finish(ctx, d, attempt, test)
 }
@@ -355,6 +358,7 @@ func (s *Sender) skip(ctx context.Context, d delivery, detail string) (TestResul
 type attemptResult struct {
 	ok        bool
 	permanent bool // a retry cannot succeed, such as a bot the chat has blocked (S9-CH-4)
+	skip      bool // the notifier sent nothing by the hub's own rule, such as an email limit (S15-LIM-1)
 	error     string
 	delay     time.Duration
 }
@@ -365,8 +369,9 @@ var (
 )
 
 // send runs one attempt. resolve runs once a send slot is held and returns the notifier and the channel's
-// current config, so an edit made while waiting for the slot is honoured.
-func (s *Sender) send(ctx context.Context, state *channelState, m Message, resolve func(context.Context) (Notifier, json.RawMessage, error)) (attemptResult, error) {
+// current config, so an edit made while waiting for the slot is honoured. workspaceID is the channel's scope, nil
+// for the hub; the notifier reads it with Workspace.
+func (s *Sender) send(ctx context.Context, state *channelState, workspaceID *string, m Message, resolve func(context.Context) (Notifier, json.RawMessage, error)) (attemptResult, error) {
 	select {
 	case s.slots <- struct{}{}:
 		defer func() { <-s.slots }()
@@ -385,11 +390,15 @@ func (s *Sender) send(ctx context.Context, state *channelState, m Message, resol
 	}
 	clean := configRedactor(cfg)
 	state.attempts = append(state.attempts, s.clock.Now())
-	timeout, cancel := clock.WithTimeout(ctx, s.clock, 15*time.Second)
+	timeout, cancel := clock.WithTimeout(withWorkspace(ctx, workspaceID), s.clock, 15*time.Second)
 	defer cancel()
 	err = n.Send(timeout, cfg, m)
 	if err == nil {
 		return attemptResult{ok: true}, nil
+	}
+	var skipped interface{ Skipped() bool }
+	if errors.As(err, &skipped) && skipped.Skipped() {
+		return attemptResult{skip: true, error: err.Error()}, nil
 	}
 	var retryAfter interface{ RetryAfter() time.Duration }
 	var delay time.Duration

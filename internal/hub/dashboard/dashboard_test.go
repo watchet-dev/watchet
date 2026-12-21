@@ -162,7 +162,7 @@ func TestS1_DSH_5_Usage(t *testing.T) {
 		Usage map[string]int64 `json:"usage"`
 	}
 	res.Decode(&got)
-	want := map[string]int64{"channels": 2, "servers": 1, "sites": 1, "ssl_targets": 2, "error_projects": 1, "backup_gb": 0, "heartbeats": 0}
+	want := map[string]int64{"channels": 2, "servers": 1, "sites": 1, "ssl_targets": 2, "error_projects": 1, "backup_gb": 0, "heartbeats": 0, "emails_day": 0}
 	if !maps.Equal(got.Usage, want) {
 		t.Fatalf("usage = %v, want %v", got.Usage, want)
 	}

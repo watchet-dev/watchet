@@ -1,11 +1,12 @@
 <script lang="ts">
-	// Add channel: the type (S9-UI-1), then the hub bot's link form or the own bot's fields. Edit:
-	// the same fields; the token is never shown, a hub bot chat cannot be changed (S9-UI-2). After a
-	// create or a connected chat the dialog stays open on the channel so a test can be sent.
+	// Add channel: the type (S9-UI-1, S15-UI-1), then the hub bot's link form or the type's fields.
+	// Edit: the same fields; tokens are never shown, a hub bot chat cannot be changed (S9-UI-2). A
+	// webhook's secret is shown once, after a create and after New secret (S15-UI-2). After a create
+	// or a connected chat the dialog stays open on the channel so a test can be sent.
 	import { untrack } from 'svelte';
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
 	import { api } from '#lib/api/http.js';
-	import type { Channel, HubBotName } from '#lib/api/types/notifications.js';
+	import type { Channel } from '#lib/api/types/notifications.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -14,8 +15,11 @@
 		createBody,
 		draftOf,
 		emptyDraft,
+		freshSecret,
 		isHubBot,
 		patchBody,
+		withType,
+		type ChannelChoice,
 		type ChannelErrors
 	} from './channel.js';
 	import ChannelFields from './ChannelFields.svelte';
@@ -24,6 +28,7 @@
 	import Modal from '#lib/components/common/Modal.svelte';
 	import { alertsPath } from './scope.js';
 	import TestSend from './TestSend.svelte';
+	import WebhookSecret from './WebhookSecret.svelte';
 
 	type Props = {
 		open: boolean;
@@ -41,6 +46,7 @@
 	let pending = $state(false);
 	let saved = $state<'' | 'saved' | 'connected'>('');
 	let bot = $state('');
+	let secret = $state('');
 
 	$effect(() => {
 		if (!open) return;
@@ -51,16 +57,17 @@
 			draft = channel ? draftOf(channel) : emptyDraft(user?.lang ?? 'en', user?.tz ?? 'UTC');
 			errors = {};
 			saved = '';
-			if (!channel) void loadBot();
+			secret = '';
 		});
 	});
 
-	async function loadBot() {
-		try {
-			bot = (await api.get<HubBotName>('/telegram-bot')).username;
-		} catch {
-			bot = '';
+	function handlePick(choice: ChannelChoice) {
+		if (choice === 'hub_bot') {
+			step = 'link';
+			return;
 		}
+		draft = withType(draft, choice);
+		step = 'form';
 	}
 
 	function show(c: Channel, how: 'saved' | 'connected') {
@@ -68,6 +75,7 @@
 		draft = draftOf(c);
 		step = 'form';
 		saved = how;
+		secret = freshSecret(c) || secret;
 		onsaved(c);
 	}
 
@@ -85,7 +93,7 @@
 				: await api.post<Channel>(alertsPath(slug, '/channels'), createBody(draft));
 			show(c, 'saved');
 		} catch (err) {
-			errors = channelErrors(err);
+			errors = channelErrors(err, draft.type);
 		} finally {
 			pending = false;
 		}
@@ -99,7 +107,7 @@
 	description={step === 'type' ? t('notifications.channel.pick_type') : undefined}
 >
 	{#if step === 'type'}
-		<ChannelTypes {bot} onpick={(type) => (step = type === 'hub_bot' ? 'link' : 'form')} />
+		<ChannelTypes bind:bot onpick={handlePick} />
 	{:else if step === 'link'}
 		<HubBotConnect {slug} {bot} bind:draft onconnected={(c: Channel) => show(c, 'connected')} />
 	{:else}
@@ -108,11 +116,17 @@
 				bind:draft
 				{errors}
 				variant={isHubBot(current) ? 'hub_bot' : 'own'}
-				editing={!!current}
-				masked={current?.config.bot_token}
-				chatTitle={current?.config.chat_title}
+				channel={current}
 			/>
 		</form>
+		{#if draft.type === 'webhook'}
+			<WebhookSecret
+				{slug}
+				channel={current}
+				{secret}
+				onreplaced={(c: Channel) => show(c, 'saved')}
+			/>
+		{/if}
 		{#if saved}
 			<p class="mt-4 flex items-center gap-1.5 text-[0.8125rem] text-success" role="status">
 				<CircleCheck class="size-4" />{saved === 'connected'

@@ -37,6 +37,7 @@ type Service struct {
 	mu         sync.Mutex
 	workspaces map[string]*workspaceClients
 	public     *workspaceClients
+	private    *workspaceClients
 	testHooks  atomic.Pointer[resolverOverrides]
 	refreshMu  sync.Mutex
 	addresses  atomic.Pointer[addressSnapshot]

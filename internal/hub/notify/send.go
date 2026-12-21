@@ -92,7 +92,7 @@ func (s *Sender) SendDirect(ctx context.Context, channelID string, m Message) er
 	if !state.nextAvailable(s.clock.Now()).IsZero() {
 		return errors.New("rate_limited")
 	}
-	attempt, err := s.send(ctx, state, m, func(ctx context.Context) (Notifier, json.RawMessage, error) {
+	attempt, err := s.send(ctx, state, nil, m, func(ctx context.Context) (Notifier, json.RawMessage, error) {
 		return s.notifier(ctx, nil, channelID)
 	})
 	if err != nil {

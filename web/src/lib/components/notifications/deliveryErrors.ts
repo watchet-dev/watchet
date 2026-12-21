@@ -1,5 +1,6 @@
-// Known delivery errors, stored by the hub as stable English texts, shown translated (S9-UI-4).
-// Anything else (a Telegram description the hub does not know) is shown as it came.
+// Known delivery errors, stored by the hub as stable English texts, shown translated (S9-UI-4,
+// S15-UI-4). Anything else (a Telegram description or a mail server's answer the hub does not know)
+// is shown as it came.
 import { t } from '#lib/i18n/index.svelte.js';
 
 const SKIP_CODES = new Set([
@@ -9,7 +10,9 @@ const SKIP_CODES = new Set([
 	'channel_deleted',
 	'test_interrupted',
 	'delivery_unavailable',
-	'invalid_message'
+	'invalid_message',
+	'email_limit_workspace',
+	'email_limit_hub'
 ]);
 
 const TELEGRAM: [RegExp, string][] = [
@@ -25,11 +28,40 @@ const TELEGRAM: [RegExp, string][] = [
 	[/^telegram: Post\b/, 'unreachable']
 ];
 
+// Webhook and ntfy: "<type>: HTTP <status>" for an answer, "<type>: <cause>" for a transport failure.
+const RECEIVER: [RegExp, string][] = [
+	[/^(webhook|ntfy): HTTP 429$/, 'receiver_rate_limited'],
+	[/^(webhook|ntfy): HTTP (401|403)$/, 'receiver_denied'],
+	[/^(webhook|ntfy): HTTP 5\d\d$/, 'receiver_error'],
+	[/^(webhook|ntfy): .*address not allowed/, 'address_not_allowed'],
+	[/^(webhook|ntfy|email): the channel settings cannot be read/, 'settings_unreadable'],
+	[/^(webhook|ntfy): (tls|x509): /, 'receiver_tls'],
+	[
+		/^(webhook|ntfy): (dial |lookup |read |write |EOF|context deadline exceeded|.*i\/o timeout)/,
+		'receiver_unreachable'
+	]
+];
+
+// Email: "email: <code> <server text>" for an answer of the mail server, else the hub's own text.
+const EMAIL: [RegExp, string][] = [
+	[/^email: SMTP is not set up$/, 'smtp_off'],
+	[/^email: the SMTP password cannot be read/, 'smtp_password'],
+	[/^email: 535 /, 'smtp_auth'],
+	[/^email: the server does not offer STARTTLS$/, 'smtp_starttls'],
+	[/^email: (tls|x509): /, 'smtp_tls'],
+	[
+		/^email: (dial |lookup |read |write |EOF|context deadline exceeded|.*i\/o timeout)/,
+		'smtp_unreachable'
+	]
+];
+
+const PATTERNS = [...TELEGRAM, ...RECEIVER, ...EMAIL];
+
 /** The catalog key of a known error, or null to show the text as it is. */
 export function deliveryErrorKey(raw: string): string | null {
 	if (raw === 'rate_limited') return 'notifications.err.skip_rate_limited';
 	if (SKIP_CODES.has(raw)) return `notifications.err.${raw}`;
-	for (const [pattern, key] of TELEGRAM) if (pattern.test(raw)) return `notifications.err.${key}`;
+	for (const [pattern, key] of PATTERNS) if (pattern.test(raw)) return `notifications.err.${key}`;
 	return null;
 }
 

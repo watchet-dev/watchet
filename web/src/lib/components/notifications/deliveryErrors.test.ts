@@ -22,12 +22,42 @@ describe('deliveryErrorKey (S9-UI-4)', () => {
 		['channel_deleted', 'channel_deleted'],
 		['test_interrupted', 'test_interrupted'],
 		['delivery_unavailable', 'delivery_unavailable'],
-		['invalid_message', 'invalid_message']
+		['invalid_message', 'invalid_message'],
+		['email_limit_workspace', 'email_limit_workspace'],
+		['email_limit_hub', 'email_limit_hub']
 	])('%s → %s', (raw, key) => {
 		expect(deliveryErrorKey(raw)).toBe(`notifications.err.${key}`);
 	});
 
+	it.each([
+		['webhook: HTTP 429', 'receiver_rate_limited'],
+		['ntfy: HTTP 403', 'receiver_denied'],
+		['webhook: HTTP 401', 'receiver_denied'],
+		['ntfy: HTTP 502', 'receiver_error'],
+		['webhook: dial tcp 127.0.0.1:8080: egress: address not allowed', 'address_not_allowed'],
+		['ntfy: the channel settings cannot be read', 'settings_unreadable'],
+		['email: the channel settings cannot be read', 'settings_unreadable'],
+		[
+			'webhook: tls: failed to verify certificate: x509: certificate signed by unknown authority',
+			'receiver_tls'
+		],
+		['webhook: dial tcp: lookup hooks.example.com: no such host', 'receiver_unreachable'],
+		['ntfy: dial tcp 192.0.2.1:443: connect: connection refused', 'receiver_unreachable'],
+		['webhook: context deadline exceeded', 'receiver_unreachable'],
+		['email: SMTP is not set up', 'smtp_off'],
+		['email: the SMTP password cannot be read, enter it again', 'smtp_password'],
+		['email: 535 5.7.8 Authentication credentials invalid', 'smtp_auth'],
+		['email: the server does not offer STARTTLS', 'smtp_starttls'],
+		['email: tls: failed to verify certificate: x509: certificate is valid for a.test', 'smtp_tls'],
+		['email: dial tcp 192.0.2.1:587: i/o timeout', 'smtp_unreachable']
+	])('S15-UI-4 %s → %s', (raw, key) => {
+		expect(deliveryErrorKey(raw)).toBe(`notifications.err.${key}`);
+	});
+
 	it('leaves other texts as they came', () => {
+		expect(deliveryErrorKey('webhook: HTTP 404')).toBeNull();
+		expect(deliveryErrorKey('email: 550 5.1.1 mailbox unavailable')).toBeNull();
+		expect(deliveryErrorKey('email: 451 4.3.0 try again later')).toBeNull();
 		expect(deliveryErrorKey('telegram: 400 Bad Request: message is too long')).toBeNull();
 		expect(deliveryErrorKey('telegram: invalid chat_id')).toBeNull();
 		expect(deliveryErrorKey('telegram: unknown config field')).toBeNull();

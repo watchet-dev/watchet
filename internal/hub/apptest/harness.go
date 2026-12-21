@@ -18,6 +18,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/app"
 	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/notify/email"
 )
 
 // Hub owns the test's TLS listener, fake clock and temporary database.
@@ -37,6 +38,7 @@ type Hub struct {
 	telegram     *Telegram
 	net          *fakeNet
 	registry     *Registry
+	smtp         email.Network
 }
 
 type logBuffer struct {
@@ -90,6 +92,11 @@ func WithEnv(kv map[string]string) Option {
 	}
 }
 
+// WithSMTP sends the hub's emails through n, such as a fake SMTP server and its trusted certificate.
+func WithSMTP(n email.Network) Option {
+	return func(h *Hub) { h.smtp = n }
+}
+
 // WithModules appends test-only modules to the production registry.
 func WithModules(m ...app.Module) Option {
 	return func(h *Hub) { h.modules = append(h.modules, m...) }
@@ -141,6 +148,7 @@ func (h *Hub) start() {
 	config.TestAgentRelease = h.agentRelease
 	config.TestLightHashing = true
 	config.TestDomainLookup = h.registry
+	config.TestSMTP = h.smtp
 	if h.net != nil {
 		config.NetDial = h.net.dial
 	}

@@ -118,6 +118,15 @@ func (s *Service) Check(ctx context.Context, tx *db.Tx, workspaceID, column stri
 	return nil
 }
 
+// Limit reads one registered limit of a workspace, for a quota that is not a count of objects, such as the
+// emails of a day (S15-LIM-1).
+func (s *Service) Limit(ctx context.Context, q db.Querier, workspaceID, column string) (int, error) {
+	if _, registered := s.defaults[column]; !registered {
+		panic("quota: unregistered quota")
+	}
+	return readLimit(ctx, q, workspaceID, column)
+}
+
 // AllowAction consumes one user allowance or returns an HTTP rate-limit error.
 func (s *Service) AllowAction(userID, action string) error {
 	limiter := s.actions[action]

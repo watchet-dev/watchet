@@ -102,11 +102,14 @@ func associatedData(table, column, row string) []byte {
 	return []byte("watchet/v1\x00" + table + "\x00" + column + "\x00" + row)
 }
 
+// MaskPrefix starts every masked value, so a client that sends one back can be told apart.
+const MaskPrefix = "••••"
+
 // Mask obscures a secret for API responses.
 func Mask(s string) string {
 	chars := []rune(s)
 	if len(chars) < 12 {
-		return "••••"
+		return MaskPrefix
 	}
-	return "••••" + string(chars[len(chars)-4:])
+	return MaskPrefix + string(chars[len(chars)-4:])
 }

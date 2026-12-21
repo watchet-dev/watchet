@@ -2,14 +2,17 @@
 	import { cn } from '#lib/utils.js';
 	import { toneTile } from '#lib/components/common/styles.js';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import BellRing from '@lucide/svelte/icons/bell-ring';
+	import Mail from '@lucide/svelte/icons/mail';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import Send from '@lucide/svelte/icons/send';
+	import Webhook from '@lucide/svelte/icons/webhook';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import type { Channel } from '#lib/api/types/notifications.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import Badge from '#lib/components/common/StatusBadge.svelte';
 	import { formatStamp, recentTime } from '#lib/utils/time.js';
-	import { isHubBot } from './channel.js';
+	import { channelTarget, isHubBot } from './channel.js';
 	import { deliveryError } from './deliveryErrors.js';
 	import TestSend from './TestSend.svelte';
 	import { Switch } from '#lib/components/ui/switch/index.js';
@@ -24,13 +27,16 @@
 		ontoggle: (enabled: boolean) => void;
 	};
 	let { channel: c, slug, canWrite, onedit, ondelete, ontoggle }: Props = $props();
+
+	const icons = { telegram: Send, webhook: Webhook, ntfy: BellRing, email: Mail };
+	const Icon = $derived(icons[c.type]);
 </script>
 
 <Table.Row class="group">
 	<Table.Cell>
 		<div class="flex items-center gap-3">
 			<span class={cn('flex size-7 items-center justify-center rounded-md', toneTile('info'))}>
-				<Send class="size-3.5" />
+				<Icon class="size-3.5" />
 			</span>
 			<div class="min-w-0">
 				<p class="truncate font-medium">{c.name}</p>
@@ -42,11 +48,13 @@
 	</Table.Cell>
 	{#if isHubBot(c)}
 		<Table.Cell class="text-text-secondary">
-			<p class="truncate">{c.config.chat_title || c.config.chat_id}</p>
+			<p class="truncate">{channelTarget(c)}</p>
 			<p class="text-xs text-text-tertiary">{t('notifications.type.hub_bot_short')}</p>
 		</Table.Cell>
 	{:else}
-		<Table.Cell class="font-mono text-xs text-text-secondary">{c.config.chat_id}</Table.Cell>
+		<Table.Cell class="max-w-[16rem] font-mono text-xs text-text-secondary">
+			<p class="truncate" title={channelTarget(c)}>{channelTarget(c)}</p>
+		</Table.Cell>
 	{/if}
 	<Table.Cell>
 		{#if c.last_status === 'ok'}

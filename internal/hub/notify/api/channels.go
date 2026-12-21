@@ -3,6 +3,8 @@ package api
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
+	"maps"
 	"math"
 	"net/http"
 	"slices"
@@ -12,14 +14,16 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/notify"
+	"github.com/watchet-dev/watchet/internal/hub/notify/email"
+	"github.com/watchet-dev/watchet/internal/hub/notify/ntfy"
 	"github.com/watchet-dev/watchet/internal/hub/notify/telegram"
+	"github.com/watchet-dev/watchet/internal/hub/notify/webhook"
 	"github.com/watchet-dev/watchet/internal/hub/secrets"
 )
 
 const (
 	channelTable = "notification_channels"
 	configColumn = "config"
-	maskPrefix   = "••••"
 )
 
 // Channel is the API view of a notification channel; secrets in Config are masked.
@@ -67,11 +71,29 @@ func (a *Routes) openConfig(c channelRow) (map[string]json.RawMessage, error) {
 	return fields, nil
 }
 
-// view masks the config for the caller: bot_token always, chat_id for an observer. A hub bot channel shows its
-// chat instead of a token (S9-CH-2).
-func (a *Routes) view(c channelRow, s scope) Channel {
+// view masks the config for the caller (S1-API-1, S15-CH-2).
+func (a *Routes) view(c channelRow, s scope) Channel { return a.viewWith(c, s, false) }
+
+// viewWith shows a webhook's secret in full when secret is true: in the answer that created or replaced it
+// (S15-WH-2).
+func (a *Routes) viewWith(c channelRow, s scope, secret bool) Channel {
 	out := c.Channel
 	out.Config = map[string]any{}
+	if c.Type != "telegram" {
+		plain, err := a.Keys.Open(channelTable, configColumn, c.ID, c.envelope)
+		if err != nil {
+			return out
+		}
+		switch c.Type {
+		case "webhook":
+			out.Config = webhook.View(plain, s.observer, secret)
+		case "ntfy":
+			out.Config = ntfy.View(plain, s.observer)
+		case "email":
+			out.Config = email.View(plain, s.observer)
+		}
+		return out
+	}
 	fields, err := a.openConfig(c)
 	if err != nil {
 		return out
@@ -148,12 +170,48 @@ func (b createBody) Validate() httpx.FieldErrors {
 	if b.TZ != "" {
 		f.Add("tz", httpx.TimeZoneError(b.TZ))
 	}
-	if b.Type != "telegram" {
-		f.Add("type", &httpx.FieldError{Code: "not_allowed", Message: "supported types: telegram"})
-	} else if err := telegram.ValidateConfig(b.Config); err != nil {
-		f.Add("config", &httpx.FieldError{Code: "invalid", Message: err.Error()})
+	switch b.Type {
+	case "telegram":
+		if err := telegram.ValidateConfig(b.Config); err != nil {
+			f.Add("config", &httpx.FieldError{Code: "invalid", Message: err.Error()})
+		}
+	case "webhook", "ntfy", "email":
+	default:
+		f.Add("type", &httpx.FieldError{Code: "not_allowed", Message: "supported types: telegram, webhook, ntfy, email"})
 	}
 	return f
+}
+
+// newConfig checks a created channel's config by its type and returns the one to store (S15-CH-1).
+func newConfig(kind string, raw json.RawMessage) (json.RawMessage, error) {
+	var (
+		out json.RawMessage
+		err error
+	)
+	switch kind {
+	case "webhook":
+		out, err = webhook.Create(raw)
+	case "ntfy":
+		out, err = ntfy.Normalize(raw)
+	case "email":
+		out, err = email.Normalize(raw)
+	default:
+		return raw, nil
+	}
+	return out, configError(err)
+}
+
+// configError reports an invalid config field on config.<field>.
+func configError(err error) error {
+	var field *notify.ConfigError
+	if !errors.As(err, &field) {
+		return err
+	}
+	name := "config"
+	if field.Field != "config" {
+		name += "." + field.Field
+	}
+	return invalid(name, field.Code, field.Message)
 }
 
 type channelMeta struct {
@@ -171,7 +229,11 @@ func (a *Routes) createChannel(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	s := scopeOf(ctx)
 	id := db.NewID(a.Clock)
-	envelope, err := a.Keys.Seal(channelTable, configColumn, id, b.Config)
+	config, err := newConfig(b.Type, b.Config)
+	if err != nil {
+		return err
+	}
+	envelope, err := a.Keys.Seal(channelTable, configColumn, id, config)
 	if err != nil {
 		return err
 	}
@@ -191,6 +253,14 @@ func (a *Routes) createChannel(w http.ResponseWriter, r *http.Request) error {
 		if err := a.Quota.Check(ctx, tx, s.workspaceID(), "channels", count); err != nil {
 			return err
 		}
+		if b.Type == "email" {
+			// Without SMTP settings an email channel could never send (S15-MAIL-1).
+			if ok, err := email.Configured(ctx, tx); err != nil {
+				return err
+			} else if !ok {
+				return fault(http.StatusConflict, "smtp_off", "the hub has no SMTP settings")
+			}
+		}
 		if err := insertChannel(ctx, tx, s, channelRow{Channel: Channel{
 			ID: id, Name: name, Type: b.Type, Enabled: orDefault(b.Enabled), IsDefault: orDefault(b.IsDefault),
 			Lang: lang, TZ: tz,
@@ -208,7 +278,7 @@ func (a *Routes) createChannel(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	return httpx.JSON(w, http.StatusCreated, a.view(c, s))
+	return httpx.JSON(w, http.StatusCreated, a.viewWith(c, s, true))
 }
 
 type patchBody struct {
@@ -218,6 +288,8 @@ type patchBody struct {
 	Lang      *string                    `json:"lang"`
 	TZ        *string                    `json:"tz"`
 	Config    map[string]json.RawMessage `json:"config"`
+	// NewSecret replaces a webhook's secret (S15-WH-2).
+	NewSecret bool `json:"new_secret"`
 }
 
 func (b patchBody) Validate() httpx.FieldErrors {
@@ -233,7 +305,7 @@ func (b patchBody) Validate() httpx.FieldErrors {
 	}
 	for key, value := range b.Config {
 		var text string
-		if json.Unmarshal(value, &text) == nil && strings.HasPrefix(text, maskPrefix) {
+		if json.Unmarshal(value, &text) == nil && strings.HasPrefix(text, secrets.MaskPrefix) {
 			f.Add("config."+key, &httpx.FieldError{Code: "invalid", Message: "send a new value or omit the field"})
 		}
 	}
@@ -291,13 +363,19 @@ func (a *Routes) patchChannel(w http.ResponseWriter, r *http.Request) error {
 				return err
 			}
 		}
-		if len(b.Config) > 0 {
-			envelope, err := a.mergeConfig(current, b.Config)
+		if len(b.Config) > 0 || b.NewSecret {
+			envelope, err := a.mergeConfig(current, b.Config, b.NewSecret)
 			if err != nil {
 				return err
 			}
-			if err := set("config", envelope); err != nil {
+			if err := updateChannel(ctx, tx, id, "config", envelope); err != nil {
 				return err
+			}
+			if len(b.Config) > 0 {
+				fields = append(fields, "config")
+			}
+			if b.NewSecret {
+				fields = append(fields, "secret")
 			}
 		}
 		if len(fields) > 0 {
@@ -320,11 +398,25 @@ func (a *Routes) patchChannel(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return found(err)
 	}
-	return httpx.JSON(w, http.StatusOK, a.view(c, s))
+	return httpx.JSON(w, http.StatusOK, a.viewWith(c, s, b.NewSecret))
 }
 
 // mergeConfig overlays the sent keys on the stored config, so a client never sends the token back.
-func (a *Routes) mergeConfig(current channelRow, changes map[string]json.RawMessage) (string, error) {
+func (a *Routes) mergeConfig(current channelRow, changes map[string]json.RawMessage, newSecret bool) (string, error) {
+	if newSecret && current.Type != "webhook" {
+		return "", invalid("new_secret", "not_allowed", "only a webhook has a secret")
+	}
+	if current.Type != "telegram" {
+		plain, err := a.Keys.Open(channelTable, configColumn, current.ID, current.envelope)
+		if err != nil {
+			return "", err
+		}
+		merged, err := mergeTyped(current.Type, plain, changes, newSecret)
+		if err != nil {
+			return "", configError(err)
+		}
+		return a.Keys.Seal(channelTable, configColumn, current.ID, merged)
+	}
 	stored, err := a.openConfig(current)
 	if err != nil {
 		return "", err
@@ -389,4 +481,24 @@ func (a *Routes) testChannel(w http.ResponseWriter, r *http.Request) error {
 		return found(err)
 	}
 	return httpx.JSON(w, http.StatusOK, result)
+}
+
+// mergeTyped overlays a PATCH on the stored config of a webhook, ntfy or email channel and checks the result.
+func mergeTyped(kind string, plain []byte, changes map[string]json.RawMessage, newSecret bool) (json.RawMessage, error) {
+	if kind == "webhook" {
+		return webhook.Merge(plain, changes, newSecret)
+	}
+	var stored map[string]json.RawMessage
+	if err := json.Unmarshal(plain, &stored); err != nil {
+		return nil, err
+	}
+	maps.Copy(stored, changes)
+	merged, err := json.Marshal(stored)
+	if err != nil {
+		return nil, err
+	}
+	if kind == "ntfy" {
+		return ntfy.Normalize(merged)
+	}
+	return email.Normalize(merged)
 }

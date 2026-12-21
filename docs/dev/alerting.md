@@ -72,13 +72,22 @@ least 30 days, so the dashboard can show it as a notice.
 ## Adding a notifier
 
 1. Implement `notify.Notifier`: `Kind()` returns the channel type, `Send(ctx, config, message)` delivers one
-   message. Use the hub client from `egress.Hub()`, never `http.DefaultClient`.
+   message. A notifier that posts to a URL the user typed takes its client from `notify.HTTPClient(ctx, clients)`:
+   the workspace's egress policy for a workspace channel, private targets allowed for a hub channel, no
+   redirects. `notify.Unreachable` and `notify.Answer` turn the result of `client.Do` into the errors below. Never use
+   `http.DefaultClient`.
 2. Never return an error that carries a secret; strip request URLs and tokens.
-3. Return an error with a `RetryAfter() time.Duration` method when the service asks you to slow down, and one
-   with `Permanent() bool` returning true when a retry cannot help (Telegram's 403: the bot was blocked).
-4. Register it on the sender before freeze, add the type to the channel type check and its config validation.
+3. Return an error with a `RetryAfter() time.Duration` method when the service asks you to slow down, one with
+   `Permanent() bool` returning true when a retry cannot help (Telegram's 403: the bot was blocked), and a
+   `*notify.Skip` when the message must not go out at all (an email over a daily limit): the delivery is marked
+   skipped with its code, without retries.
+4. Register it on the sender before freeze, add the type to the channel type check, and its config parsing,
+   merging and masked view to `notify/api/channels.go`.
 
-Telegram is the only notifier today. Its API address comes from `WATCHET_TELEGRAM_API_URL`.
+The notifiers are Telegram, webhook, ntfy and email. Telegram's API address comes from
+`WATCHET_TELEGRAM_API_URL`. Email goes through the hub's dialer to the SMTP server in the settings, and reserves
+its recipients in `email_sends` in one write transaction before it connects, so concurrent sends never pass the
+workspace's or the hub's limit for the last 24 hours together; a failed attempt gives its reservation back.
 
 ## The hub's Telegram bot
 

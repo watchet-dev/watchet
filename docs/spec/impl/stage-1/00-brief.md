@@ -120,16 +120,7 @@ At the end of Block A: the output of `make verify`, the `[pi]` and `[manual]` it
 
 ## Later
 
-- Channels ntfy, webhook and email behind the same `Notifier` interface; `notification_channels.type` already
-  names them. Config: ntfy `{url, topic, token?, priority?}`; webhook `{url, method=POST, headers?, secret?}`;
-  email `{to[]}` through hub SMTP settings.
-- ntfy: POST to `url/topic`, `Priority` 5 critical / 3 warning / 2 resolved, `Tags`, `Click: URL`.
-- Webhook JSON v1: `{"version":1,"event":"incident.opened|incident.resolved|incident.reminder|incident.point|test",
-  "severity","title","body","url","source":{"type","id","name"},"incident":{"id","kind","started_at",
-  "resolved_at","duration_s"},"delivery_id","sent_at"}`, body signed `X-Watchet-Signature: sha256=HMAC(secret,
-  body)`; `delivery_id` (the outbox row's ULID) also goes in `X-Watchet-Delivery`, so receivers can dedupe. The
-  schema is documented in `docs/` when built.
-- Email: `net/smtp` with hub SMTP settings, plain text and HTML.
+- Channels ntfy, webhook and email: built in [Stage 15](../stage-15/00-channels.md).
 - SSE instead of polling (O-15).
 - A client-owned storage endpoint with its probe goes through egress with the workspace's policy, like every
   other workspace connection. Domain lookups (Stage 12) serve every workspace and use the restricted policy.

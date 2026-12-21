@@ -25,6 +25,22 @@
   and deleting groups needs a new permission, "Create, rename and delete groups" (`groups.manage`), which a
   workspace owner grants. See [Groups and bulk actions](docs/sites.md#groups-and-bulk-actions).
 - Migration 0018 adds the groups table and a group column on sites, certificate targets, servers and heartbeats.
+- Three new notification channels next to Telegram, in workspaces and in Admin → Hub alerts:
+  - **Webhook**: each alert as signed JSON (version 1) to a URL, with `POST` or `PUT` and headers of your own. The
+    hub creates the signing secret and shows it once; **New secret** replaces it. The body, the headers and how to
+    check the signature are in [docs/webhooks.md](docs/webhooks.md).
+  - **ntfy**: push notifications through `https://ntfy.sh` or your own server, with an optional access token and
+    the priority following the severity.
+  - **Email**: up to 10 recipients per channel, plain text and HTML, through the SMTP server a hub admin sets in the
+    new **Admin → Settings → Email** section (STARTTLS or TLS, the password stored encrypted, **Send test email**).
+    Without SMTP settings an email channel cannot be added.
+- Daily email limits, counted per recipient over the last 24 hours: 100 per workspace by default ("Emails a day" in
+  the workspace limits dialog and on the overview) and 300 for the whole hub, set next to the SMTP settings. An
+  alert over a limit is skipped and the delivery history says which limit stopped it.
+- Webhook and ntfy channels of a workspace follow its private targets setting; those of the hub may reach LAN,
+  Tailscale and Docker networks. Loopback, link-local, cloud metadata and broadcast addresses are refused for both.
+- The delivery history and the channel list translate the known webhook, ntfy and mail server errors, and the
+  channel list shows where each channel sends.
 
 ## v0.2.1
 
