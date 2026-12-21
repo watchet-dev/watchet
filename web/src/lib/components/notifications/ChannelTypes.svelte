@@ -103,12 +103,12 @@
 
 <div class="grid gap-3 sm:grid-cols-2">
 	{#each choices as c (c.type)}
-		<div class="space-y-2">
+		<div class="flex flex-col gap-2">
 			<Button
 				variant="outline"
 				disabled={c.disabled}
 				onclick={() => onpick(c.type)}
-				class="h-full w-full items-start justify-start gap-4 p-4 text-left font-normal whitespace-normal"
+				class="h-auto w-full flex-1 items-start justify-start gap-4 p-4 text-left font-normal whitespace-normal"
 			>
 				<span
 					class={cn(
