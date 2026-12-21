@@ -59,7 +59,7 @@ func (s *Service) RegisterAction(a Action) error {
 	}
 	switch {
 	case a.Policy.permission != "":
-		if !a.Workspace || !slices.Contains(workspaces.AllPermissions, a.Policy.permission) {
+		if !a.Workspace || slices.ContainsFunc(a.Policy.keys(), func(key string) bool { return !slices.Contains(workspaces.AllPermissions, key) }) {
 			return errors.New("permission policy requires workspace scope and a known key")
 		}
 	case a.Policy == Member, a.Policy == Developer, a.Policy == Owner, a.Policy == MemberOrAdmin, a.Policy == DeveloperOrAdmin:

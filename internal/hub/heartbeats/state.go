@@ -70,6 +70,7 @@ type Heartbeat struct {
 	ID, WorkspaceID, Name string
 	Schedule
 	MutedUntilMS     *int64
+	GroupID          *string
 	Created, Updated int64
 	State
 	token string // the sealed envelope of the ping token

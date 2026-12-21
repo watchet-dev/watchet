@@ -23,6 +23,7 @@ change to an area starts in its spec.
 | 11 TCP and ping checks | [stage-11/00-tcp-ping.md](stage-11/00-tcp-ping.md) | backend and SPA |
 | 12 Domain expiry | [stage-12/00-domain-expiry.md](stage-12/00-domain-expiry.md) | backend and SPA |
 | 13 One-command hub install | [stage-13/00-hub-installer.md](stage-13/00-hub-installer.md) | install script |
+| 17 Groups and bulk actions | [stage-17/00-groups.md](stage-17/00-groups.md) | backend and SPA |
 | 18 TOTP two-factor sign-in | [stage-18/00-totp.md](stage-18/00-totp.md) | backend and SPA |
 
 **The SPA of Stages 0–5 is out of these specs.** It follows the screens in

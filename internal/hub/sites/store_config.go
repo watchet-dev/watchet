@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 
 	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/groups"
 )
 
 func updateSite(ctx context.Context, tx *db.Tx, ws string, s Site) error {
@@ -14,11 +15,11 @@ func updateSite(ctx context.Context, tx *db.Tx, ws string, s Site) error {
 	}
 	return affected(tx.ExecContext(ctx, `UPDATE sites SET name=?,host=?,port=?,url=?,method=?,body=?,headers=?,tags=?,
  interval_s=?,timeout_ms=?,expected_status=?,keyword=?,keyword_mode=?,follow_redirects=?,tls_skip_verify=?,
- fail_threshold=?,latency_threshold_ms=?,check_ssl=?,check_domain=?,muted_until_ms=?,updated=?,config_rev=config_rev+1
- WHERE workspace_id=? AND id=?`,
+ fail_threshold=?,latency_threshold_ms=?,check_ssl=?,check_domain=?,muted_until_ms=?,group_id=?,updated=?,
+ config_rev=config_rev+1 WHERE workspace_id=? AND id=?`,
 		s.Name, s.Host, s.Port, s.URL, s.Method, s.Body, s.headerEnvelope, string(tags), s.IntervalS, s.TimeoutMS,
 		s.ExpectedStatus, s.Keyword, s.KeywordMode, s.FollowRedirects, s.InsecureTLS, s.FailThreshold,
-		s.LatencyThresholdMS, s.CheckSSL, s.CheckDomain, s.MutedUntilMS, tx.Now().UnixMilli(), ws, s.ID))
+		s.LatencyThresholdMS, s.CheckSSL, s.CheckDomain, s.MutedUntilMS, s.GroupID, tx.Now().UnixMilli(), ws, s.ID))
 }
 
 func deleteSite(ctx context.Context, tx *db.Tx, ws, id string) error {
@@ -43,8 +44,33 @@ func targetByAddress(ctx context.Context, q db.Querier, ws, host string, port in
 
 func updateTarget(ctx context.Context, tx *db.Tx, ws string, t SSLTarget) error {
 	return affected(tx.ExecContext(ctx, `UPDATE ssl_targets SET enabled=?,check_domain=?,muted_until_ms=?,
- consecutive_conn_fails=?,updated=?,rev=rev+1 WHERE workspace_id=? AND id=?`,
-		t.Enabled, t.CheckDomain && !t.AutoCreated, t.MutedUntilMS, t.ConsecutiveConnFails, tx.Now().UnixMilli(), ws, t.ID))
+ group_id=CASE WHEN auto_created=0 THEN ? END,consecutive_conn_fails=?,updated=?,rev=rev+1 WHERE workspace_id=? AND id=?`,
+		t.Enabled, t.CheckDomain && !t.AutoCreated, t.MutedUntilMS, t.GroupID, t.ConsecutiveConnFails, tx.Now().UnixMilli(),
+		ws, t.ID))
+}
+
+// SiteGroupCounts counts a workspace's sites per group (a groups.Counter).
+func SiteGroupCounts(ctx context.Context, q db.Querier, ws string) (map[string]int, error) {
+	return groups.ScanCounts(q.QueryContext(ctx, `SELECT group_id,count(*) FROM sites WHERE workspace_id=? AND group_id IS NOT NULL
+ GROUP BY group_id`, ws))
+}
+
+// TargetGroupCounts counts a workspace's standalone SSL targets per group (a groups.Counter).
+func TargetGroupCounts(ctx context.Context, q db.Querier, ws string) (map[string]int, error) {
+	return groups.ScanCounts(q.QueryContext(ctx, `SELECT group_id,count(*) FROM ssl_targets WHERE workspace_id=?
+ AND auto_created=0 AND group_id IS NOT NULL GROUP BY group_id`, ws))
+}
+
+// setSiteGroup moves a site to a group, or out of any for nil, without a new configuration revision (S17-BLK-3).
+func setSiteGroup(ctx context.Context, tx *db.Tx, ws, id string, group *string) error {
+	return affected(tx.ExecContext(ctx, `UPDATE sites SET group_id=?,updated=? WHERE workspace_id=? AND id=?`,
+		group, tx.Now().UnixMilli(), ws, id))
+}
+
+// setTargetGroup moves a standalone target to a group, or out of any for nil.
+func setTargetGroup(ctx context.Context, tx *db.Tx, ws, id string, group *string) error {
+	return affected(tx.ExecContext(ctx, `UPDATE ssl_targets SET group_id=?,updated=? WHERE workspace_id=? AND id=?
+ AND auto_created=0`, group, tx.Now().UnixMilli(), ws, id))
 }
 
 func deleteTarget(ctx context.Context, tx *db.Tx, ws, id string) error {

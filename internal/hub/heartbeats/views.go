@@ -12,6 +12,7 @@ import (
 
 	"github.com/watchet-dev/watchet/internal/hub/access"
 	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/groups"
 	"github.com/watchet-dev/watchet/internal/hub/quota"
 )
 
@@ -39,6 +40,7 @@ type View struct {
 	StatusSinceMS  int64               `json:"status_since_ms"`
 	Paused         bool                `json:"paused"`
 	MutedUntilMS   *int64              `json:"muted_until_ms"`
+	GroupID        *string             `json:"group_id"`
 	PingURL        *string             `json:"ping_url"`
 	LastPingMS     *int64              `json:"last_ping_ms"`
 	LastPingKind   *string             `json:"last_ping_kind"`
@@ -72,7 +74,7 @@ func (s *Service) views(ctx context.Context, q db.Querier, items []Heartbeat, sh
 	for i, h := range items {
 		v := View{
 			ID: h.ID, Name: h.Name, Schedule: h.Schedule, Status: h.Status, StatusSinceMS: h.StatusSinceMS,
-			Paused: h.Status == statusPaused, MutedUntilMS: h.MutedUntilMS, LastPingMS: h.LastPingMS,
+			Paused: h.Status == statusPaused, MutedUntilMS: h.MutedUntilMS, GroupID: h.GroupID, LastPingMS: h.LastPingMS,
 			LastDurationMS: h.LastDurationMS, RunStartedMS: h.RunStartedMS, NextDueMS: nextDue(h),
 			DeadlineMS: h.DeadlineMS, Uptime: make(map[string]*float64, len(names)), Created: h.Created, Updated: h.Updated,
 		}
@@ -154,6 +156,9 @@ func (s *Service) Create(ctx context.Context, tx *db.Tx, limits *quota.Service, 
 	if err != nil {
 		return "", err
 	}
+	if h.GroupID, _, err = groups.Take(ctx, tx, ws, input); err != nil {
+		return "", err
+	}
 	count, err := countHeartbeats(ctx, tx, ws)
 	if err != nil {
 		return "", err
@@ -187,6 +192,11 @@ func (s *Service) Patch(ctx context.Context, tx *db.Tx, ws, actor, id string, in
 	h, fields, err := validate(input, before, false, tx.Now())
 	if err != nil {
 		return err
+	}
+	if group, present, err := groups.Take(ctx, tx, ws, input); err != nil {
+		return err
+	} else if present {
+		h.GroupID = group
 	}
 	if scheduleChanged(before.Schedule, h.Schedule) {
 		rearm(&h, tx.Now().UnixMilli(), false)

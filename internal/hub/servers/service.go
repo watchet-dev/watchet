@@ -16,6 +16,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/alerting"
 	"github.com/watchet-dev/watchet/internal/hub/auth"
 	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/groups"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/maintenance"
 	"github.com/watchet-dev/watchet/internal/hub/quota"
@@ -134,9 +135,12 @@ func (s *Service) updateCmd() string {
 }
 
 // Create stores a server and its one-time enrollment code in the caller's transaction.
-func (s *Service) Create(ctx context.Context, tx *db.Tx, ws, actor, name string, tags []string) (Enrollment, error) {
+func (s *Service) Create(ctx context.Context, tx *db.Tx, ws, actor, name string, tags []string, group *string) (Enrollment, error) {
 	if !validName(name) || !validTags(tags) {
 		return Enrollment{}, badFields()
+	}
+	if err := groups.Require(ctx, tx, ws, group); err != nil {
+		return Enrollment{}, err
 	}
 	count, err := countServers(ctx, tx, ws)
 	if err != nil {
@@ -154,7 +158,7 @@ func (s *Service) Create(ctx context.Context, tx *db.Tx, ws, actor, name string,
 	if err != nil {
 		return Enrollment{}, err
 	}
-	if err := insertServer(ctx, tx, ws, id, name, encoded, hash, issue.ExpiresMS); err != nil {
+	if err := insertServer(ctx, tx, ws, id, name, encoded, group, hash, issue.ExpiresMS); err != nil {
 		return Enrollment{}, err
 	}
 	item, err := s.Get(ctx, tx, ws, id)

@@ -8,8 +8,10 @@ import (
 	"net/http"
 	"slices"
 
+	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/access"
 	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/groups"
 	"github.com/watchet-dev/watchet/internal/hub/heartbeats"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/quota"
@@ -29,6 +31,7 @@ type Routes struct {
 	Access     *access.Service
 	Heartbeats *heartbeats.Service
 	Quota      *quota.Service
+	Clock      clock.Clock
 }
 
 // Register installs the heartbeat actions and routes (S10-API-1, S10-API-2).
@@ -45,6 +48,7 @@ func (a Routes) Register(r *httpx.Router) error {
 	ws := r.Workspace("/api/watchet/w/{ws}")
 	ws.Handle("GET /heartbeats", access.Member, a.list)
 	ws.Handle("POST /heartbeats", manage, a.create)
+	ws.Handle("POST /heartbeats/bulk", manage, a.bulk)
 	ws.Handle("GET /heartbeats/{id}", access.Member, a.get)
 	ws.Handle("PATCH /heartbeats/{id}", manage, a.patch)
 	ws.Handle("DELETE /heartbeats/{id}", manage, a.remove)
@@ -174,6 +178,32 @@ func (a Routes) setPaused(w http.ResponseWriter, r *http.Request, paused bool) e
 		id := r.PathValue("id")
 		return id, a.Heartbeats.SetPaused(ctx, tx, ws, actor, id, paused)
 	})
+}
+
+// bulk applies one action to several heartbeats, each as its single-item route would (S17-BLK-1).
+func (a Routes) bulk(w http.ResponseWriter, r *http.Request) error {
+	req, err := httpx.Decode[groups.Request](r)
+	if err != nil {
+		return err
+	}
+	ctx := r.Context()
+	ws, _, _ := access.WorkspaceFrom(ctx)
+	user, _ := access.UserFrom(ctx)
+	b, err := groups.Check(ctx, a.DB.Reader(), ws.ID, req, a.Clock.Now(),
+		groups.Move, groups.Pause, groups.Resume, groups.Mute, groups.Unmute, groups.Delete)
+	if err != nil {
+		return err
+	}
+	results, err := groups.Run(ctx, a.DB, b.IDs, func(ctx context.Context, tx *db.Tx, id string) error {
+		if err := a.Access.Require(ctx, tx, manageAction, ws.ID); err != nil {
+			return err
+		}
+		return a.Heartbeats.Bulk(ctx, tx, ws.ID, user.ID, id, b)
+	})
+	if err != nil {
+		return err
+	}
+	return groups.Respond(w, results)
 }
 
 func (a Routes) regenerate(w http.ResponseWriter, r *http.Request) error {

@@ -27,6 +27,7 @@ const (
 // Register installs the complete Sites route group.
 func (a *Routes) Register(r *httpx.Router, c clock.Clock) error {
 	a.limits = make(map[string]*ratelimit.Limiter, 5)
+	a.clock = c
 	for _, name := range []string{checkNowLimit, draftLimit, sslNowLimit} {
 		a.limits[name] = ratelimit.New(c, ratelimit.Rule{Name: name, Events: 10, Per: time.Minute}, 4096)
 	}

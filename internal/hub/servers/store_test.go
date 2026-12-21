@@ -33,7 +33,7 @@ func TestS1_DB_8_S1_DB_11_ServerStore(t *testing.T) {
 		if err := workspaces.Create(ctx, tx, "two", "Two", "two"); err != nil {
 			return err
 		}
-		return insertServer(ctx, tx, "one", "s", "Server", "[]", hash, 200000)
+		return insertServer(ctx, tx, "one", "s", "Server", "[]", nil, hash, 200000)
 	}); err != nil {
 		t.Fatal(err)
 	}

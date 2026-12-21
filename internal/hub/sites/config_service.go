@@ -14,6 +14,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/access"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/egress"
+	"github.com/watchet-dev/watchet/internal/hub/groups"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/quota"
 	"github.com/watchet-dev/watchet/internal/hub/sites/schedule"
@@ -225,9 +226,16 @@ func (s *Service) checkSiteFields(ctx context.Context, q db.Querier, ws string, 
 	if !create {
 		saved = site.URL
 	}
-	return validateSite(input, site, saved, headers, create, siteRules{
+	site, headers, fields, err := validateSite(input, site, saved, headers, create, siteRules{
 		now: s.clock.Now(), allow: s.egress.Allows, policy: egress.Policy{AllowPrivate: private}, lookup: lookup, ping: s.pingAvailable,
 	})
+	if err == nil && input["group_id"] != nil {
+		err = groups.Require(ctx, q, ws, site.GroupID)
+	}
+	if err != nil {
+		return Site{}, nil, nil, err
+	}
+	return site, headers, fields, nil
 }
 
 func (s *Service) configuredSite(ctx context.Context, tx *db.Tx, ws, id string, immediate bool) (Site, error) {
@@ -433,6 +441,9 @@ func (s *Service) CreateTarget(ctx context.Context, tx *db.Tx, limits *quota.Ser
 		return SSLTarget{}, err
 	}
 	target, _, err := validateTarget(input, SSLTarget{}, true, tx.Now(), s.egress.Allows, egress.Policy{AllowPrivate: private})
+	if err == nil {
+		err = groups.Require(ctx, tx, ws, target.GroupID)
+	}
 	if err != nil {
 		return SSLTarget{}, err
 	}
@@ -468,6 +479,9 @@ func (s *Service) PatchTarget(ctx context.Context, tx *db.Tx, ws, actor, id stri
 		return SSLTarget{}, err
 	}
 	target, names, err := validateTarget(input, previous, false, tx.Now(), s.egress.Allows, egress.Policy{})
+	if err == nil && input["group_id"] != nil {
+		err = groups.Require(ctx, tx, ws, target.GroupID)
+	}
 	if err != nil {
 		return SSLTarget{}, err
 	}

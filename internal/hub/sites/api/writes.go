@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/access"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
@@ -27,6 +28,7 @@ type Routes struct {
 	Sites  *sites.Service
 	Quota  *quota.Service
 	limits map[string]*ratelimit.Limiter
+	clock  clock.Clock
 }
 
 var sitesManage = access.Permitted(workspaces.PermSitesManage)
@@ -47,11 +49,13 @@ func (a Routes) registerWrites(r *httpx.Router) error {
 	}
 	ws := r.Workspace("/api/watchet/w/{ws}")
 	ws.Handle("POST /sites", sitesManage, a.createSite, httpx.BodyLimit(160<<10))
+	ws.Handle("POST /sites/bulk", sitesManage, a.bulkSites)
 	ws.Handle("PATCH /sites/{id}", sitesManage, a.patchSite, httpx.BodyLimit(160<<10))
 	ws.Handle("DELETE /sites/{id}", sitesManage, a.deleteSite)
 	ws.Handle("POST /sites/{id}/pause", sitesManage, a.pauseSite)
 	ws.Handle("POST /sites/{id}/resume", sitesManage, a.resumeSite)
 	ws.Handle("POST /ssl", sitesManage, a.createTarget)
+	ws.Handle("POST /ssl/bulk", sitesManage, a.bulkTargets)
 	ws.Handle("PATCH /ssl/{id}", sitesManage, a.patchTarget)
 	ws.Handle("DELETE /ssl/{id}", sitesManage, a.deleteTarget)
 	return nil

@@ -84,7 +84,7 @@ func (f *fixture) create(t *testing.T, ws string) servers.Enrollment {
 	var result servers.Enrollment
 	if err := f.a.DB.Write(t.Context(), func(tx *db.Tx) error {
 		var err error
-		result, err = f.a.Servers.Create(tx.Context(), tx, ws, "tester", "Server", nil)
+		result, err = f.a.Servers.Create(tx.Context(), tx, ws, "tester", "Server", nil, nil)
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -112,7 +112,7 @@ func TestS1_SRV_1_S1_SRV_2_S8_HUB_3_CreateAndQuota(t *testing.T) {
 		t.Fatal(err)
 	}
 	err := f.a.DB.Write(t.Context(), func(tx *db.Tx) error {
-		_, err := f.a.Servers.Create(tx.Context(), tx, "one", "tester", "Second", nil)
+		_, err := f.a.Servers.Create(tx.Context(), tx, "one", "tester", "Second", nil, nil)
 		return err
 	})
 	var problem *httpx.Error
@@ -125,7 +125,7 @@ func TestS8_HUB_3_NoReleaseNoCommand(t *testing.T) {
 	_, f := newFixture(t, false)
 	svc := servers.New(f.a.DB, f.a.Clock, f.a.Alerting, f.a.Quota, func() string { return "https://machine.example" }, "")
 	if err := f.a.DB.Write(t.Context(), func(tx *db.Tx) error {
-		issue, err := svc.Create(tx.Context(), tx, "one", "tester", "Server", nil)
+		issue, err := svc.Create(tx.Context(), tx, "one", "tester", "Server", nil, nil)
 		if issue.InstallCmd != "" || !strings.HasPrefix(issue.Code, "wte_") {
 			t.Errorf("a build without a release: command %q, code %q", issue.InstallCmd, issue.Code)
 		}
@@ -141,7 +141,7 @@ func TestS1_SRV_2_RejectUnsafeInstallerOrigin(t *testing.T) {
 		return "https://machine.example;echo"
 	}, "1.2.3")
 	err := f.a.DB.Write(t.Context(), func(tx *db.Tx) error {
-		issue, err := svc.Create(tx.Context(), tx, "one", "tester", "Server", nil)
+		issue, err := svc.Create(tx.Context(), tx, "one", "tester", "Server", nil, nil)
 		if issue.InstallCmd != "" {
 			t.Error("invalid origin returned an installer command")
 		}

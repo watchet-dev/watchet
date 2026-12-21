@@ -6,10 +6,11 @@ import (
 	"errors"
 
 	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/groups"
 )
 
-const columns = `id,workspace_id,name,schedule_kind,period_s,cron,time_zone,grace_s,token,muted_until_ms,status,
- status_since_ms,anchor_ms,run_started_ms,deadline_ms,last_ping_ms,last_ping_kind,last_duration_ms,created,updated`
+const columns = `id,workspace_id,name,schedule_kind,period_s,cron,time_zone,grace_s,token,muted_until_ms,group_id,
+ status,status_since_ms,anchor_ms,run_started_ms,deadline_ms,last_ping_ms,last_ping_kind,last_duration_ms,created,updated`
 
 type scanner interface{ Scan(...any) error }
 
@@ -17,7 +18,7 @@ func scanHeartbeat(row scanner) (Heartbeat, error) {
 	var h Heartbeat
 	var kind sql.NullString
 	err := row.Scan(&h.ID, &h.WorkspaceID, &h.Name, &h.Kind, &h.PeriodS, &h.Cron, &h.TimeZone, &h.GraceS, &h.token,
-		&h.MutedUntilMS, &h.Status, &h.StatusSinceMS, &h.AnchorMS, &h.RunStartedMS, &h.DeadlineMS, &h.LastPingMS,
+		&h.MutedUntilMS, &h.GroupID, &h.Status, &h.StatusSinceMS, &h.AnchorMS, &h.RunStartedMS, &h.DeadlineMS, &h.LastPingMS,
 		&kind, &h.LastDurationMS, &h.Created, &h.Updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Heartbeat{}, db.ErrNotFound
@@ -39,21 +40,33 @@ func nullKind(kind string) any {
 
 func insertHeartbeat(ctx context.Context, tx *db.Tx, h Heartbeat, hash []byte) error {
 	_, err := tx.ExecContext(ctx, `INSERT INTO heartbeats (id,workspace_id,name,schedule_kind,period_s,cron,time_zone,
- grace_s,token_hash,token,muted_until_ms,status,status_since_ms,anchor_ms,created,updated)
- VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+ grace_s,token_hash,token,muted_until_ms,group_id,status,status_since_ms,anchor_ms,created,updated)
+ VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		h.ID, h.WorkspaceID, h.Name, h.Kind, h.PeriodS, h.Cron, h.TimeZone, h.GraceS, hash, h.token, h.MutedUntilMS,
-		h.Status, h.StatusSinceMS, h.AnchorMS, h.Created, h.Updated)
+		h.GroupID, h.Status, h.StatusSinceMS, h.AnchorMS, h.Created, h.Updated)
 	return err
 }
 
 // saveHeartbeat writes the configuration and the state of a heartbeat read in the same transaction.
 func saveHeartbeat(ctx context.Context, tx *db.Tx, h Heartbeat) error {
 	_, err := tx.ExecContext(ctx, `UPDATE heartbeats SET name=?,schedule_kind=?,period_s=?,cron=?,time_zone=?,grace_s=?,
- muted_until_ms=?,status=?,status_since_ms=?,anchor_ms=?,run_started_ms=?,deadline_ms=?,last_ping_ms=?,last_ping_kind=?,
- last_duration_ms=?,updated=? WHERE workspace_id=? AND id=?`,
-		h.Name, h.Kind, h.PeriodS, h.Cron, h.TimeZone, h.GraceS, h.MutedUntilMS, h.Status, h.StatusSinceMS, h.AnchorMS,
+ muted_until_ms=?,group_id=?,status=?,status_since_ms=?,anchor_ms=?,run_started_ms=?,deadline_ms=?,last_ping_ms=?,
+ last_ping_kind=?,last_duration_ms=?,updated=? WHERE workspace_id=? AND id=?`,
+		h.Name, h.Kind, h.PeriodS, h.Cron, h.TimeZone, h.GraceS, h.MutedUntilMS, h.GroupID, h.Status, h.StatusSinceMS, h.AnchorMS,
 		h.RunStartedMS, h.DeadlineMS, h.LastPingMS, nullKind(h.LastPingKind), h.LastDurationMS, h.Updated,
 		h.WorkspaceID, h.ID)
+	return err
+}
+
+// GroupCounts counts a workspace's heartbeats per group (a groups.Counter).
+func GroupCounts(ctx context.Context, q db.Querier, ws string) (map[string]int, error) {
+	return groups.ScanCounts(q.QueryContext(ctx, `SELECT group_id,count(*) FROM heartbeats WHERE workspace_id=?
+ AND group_id IS NOT NULL GROUP BY group_id`, ws))
+}
+
+// setGroup moves a heartbeat to a group, or out of any for nil (S17-BLK-3).
+func setGroup(ctx context.Context, tx *db.Tx, ws, id string, group *string, now int64) error {
+	_, err := tx.ExecContext(ctx, `UPDATE heartbeats SET group_id=?,updated=? WHERE workspace_id=? AND id=?`, group, now, ws, id)
 	return err
 }
 

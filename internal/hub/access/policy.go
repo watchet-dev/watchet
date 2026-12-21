@@ -1,5 +1,10 @@
 package access
 
+import (
+	"slices"
+	"strings"
+)
+
 // Policy identifies the access check required by a route.
 type Policy struct {
 	name        string
@@ -35,6 +40,19 @@ func Permitted(key string) Policy {
 	}
 	return Policy{name: "Permitted(" + key + ")", permission: key}
 }
+
+// PermittedAny requires workspace membership that holds at least one of the keys, as Permitted does for one
+// (S17-GRP-2).
+func PermittedAny(keys ...string) Policy {
+	if len(keys) == 0 || slices.ContainsFunc(keys, func(key string) bool { return key == "" || strings.Contains(key, "|") }) {
+		panic("permission policy requires keys")
+	}
+	joined := strings.Join(keys, "|")
+	return Policy{name: "PermittedAny(" + joined + ")", permission: joined}
+}
+
+// keys returns the permission keys of a Permitted or PermittedAny policy.
+func (p Policy) keys() []string { return strings.Split(p.permission, "|") }
 
 // Name returns the registered policy name.
 func (p Policy) Name() string { return p.name }

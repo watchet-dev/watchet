@@ -15,6 +15,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/access"
 	"github.com/watchet-dev/watchet/internal/hub/auth"
 	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/groups"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/ratelimit"
 	"github.com/watchet-dev/watchet/internal/hub/servers"
@@ -59,6 +60,7 @@ func (a *Routes) Register(r *httpx.Router) error {
 	ws := r.Workspace("/api/watchet/w/{ws}")
 	ws.Handle("GET /servers", access.Member, a.list)
 	ws.Handle("POST /servers", access.Permitted(workspaces.PermServersManage), a.create)
+	ws.Handle("POST /servers/bulk", access.Permitted(workspaces.PermServersManage), a.bulk)
 	ws.Handle("GET /servers/{id}", access.Member, a.get)
 	ws.Handle("PATCH /servers/{id}", access.Permitted(workspaces.PermServersManage), a.patch)
 	ws.Handle("POST /servers/{id}/rotate-token", access.Permitted(workspaces.PermServersManage), a.rotate, httpx.Confirm(rotate))
@@ -108,8 +110,9 @@ func (a *Routes) get(w http.ResponseWriter, r *http.Request) error {
 }
 
 type createBody struct {
-	Name string   `json:"name"`
-	Tags []string `json:"tags"`
+	Name    string   `json:"name"`
+	Tags    []string `json:"tags"`
+	GroupID *string  `json:"group_id"`
 }
 
 func (createBody) Validate() httpx.FieldErrors { return nil }
@@ -146,7 +149,7 @@ func (a *Routes) create(w http.ResponseWriter, r *http.Request) error {
 	}
 	ctx := r.Context()
 	return write(a, w, r, manage, http.StatusCreated, func(tx *db.Tx, ws, actor string) (servers.Enrollment, error) {
-		return a.Servers.Create(ctx, tx, ws, actor, body.Name, body.Tags)
+		return a.Servers.Create(ctx, tx, ws, actor, body.Name, body.Tags, body.GroupID)
 	})
 }
 
@@ -161,6 +164,32 @@ func (a *Routes) patch(w http.ResponseWriter, r *http.Request) error {
 		item.ReleaseVersion = a.ReleaseVersion
 		return item, err
 	})
+}
+
+// bulk moves, mutes or unmutes several servers, each as its single-item route would (S17-BLK-1); servers have
+// no bulk delete or pause (S17-BLK-2).
+func (a *Routes) bulk(w http.ResponseWriter, r *http.Request) error {
+	req, err := httpx.Decode[groups.Request](r)
+	if err != nil {
+		return err
+	}
+	ctx := r.Context()
+	ws, _, _ := access.WorkspaceFrom(ctx)
+	user, _ := access.UserFrom(ctx)
+	b, err := groups.Check(ctx, a.DB.Reader(), ws.ID, req, a.Clock.Now(), groups.Move, groups.Mute, groups.Unmute)
+	if err != nil {
+		return err
+	}
+	results, err := groups.Run(ctx, a.DB, b.IDs, func(ctx context.Context, tx *db.Tx, id string) error {
+		if err := a.Access.Require(ctx, tx, manage, ws.ID); err != nil {
+			return err
+		}
+		return a.Servers.Bulk(ctx, tx, ws.ID, user.ID, id, b)
+	})
+	if err != nil {
+		return err
+	}
+	return groups.Respond(w, results)
 }
 
 func (a *Routes) rotate(w http.ResponseWriter, r *http.Request) error {
