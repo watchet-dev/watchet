@@ -44,7 +44,7 @@
 - Webhook and ntfy channels of a workspace follow its private targets setting; those of the hub may reach LAN,
   Tailscale and Docker networks. Loopback, link-local, cloud metadata and broadcast addresses are refused for both.
 - The delivery history and the channel list translate the known webhook, ntfy and mail server errors, and the
-  channel list shows where each channel sends.
+  channel list shows where each channel sends, a webhook or an ntfy channel only by its host.
 - Webhook header values, the ntfy token and the SMTP password are stored encrypted and never shown again. They go
   only to the host they were entered for: moving the URL, the ntfy server or the SMTP server elsewhere asks for them
   again.
