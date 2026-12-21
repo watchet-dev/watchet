@@ -194,6 +194,11 @@ var matrix = []matrixRow{
 	{"PUT /api/watchet/hub/telegram-bot", hubRow(400), ""},
 	{"DELETE /api/watchet/hub/telegram-bot", hubRow(204), ""},
 	{"GET /api/watchet/telegram-bot", sessionRow, ""},
+	{"GET /api/watchet/hub/smtp", adminRow, ""},
+	{"PUT /api/watchet/hub/smtp", hubRow(400), ""},
+	{"DELETE /api/watchet/hub/smtp", hubRow(204), ""},
+	{"POST /api/watchet/hub/smtp/test", hubRow(400), ""},
+	{"GET /api/watchet/smtp", sessionRow, ""},
 	{"POST /api/watchet/w/{ws}/telegram-links", wsWriteRow(409), ""},
 	{"GET /api/watchet/w/{ws}/telegram-links/{id}", wsWriteRow(200), ""},
 	{"POST /api/watchet/hub/telegram-links", hubRow(409), ""},
@@ -652,7 +657,8 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 		id = "mx-link-w"
 	case "GET /api/watchet/hub/telegram-links/{id}":
 		id = "mx-link-h"
-	case "PUT /api/watchet/hub/telegram-bot", "POST /api/watchet/w/{ws}/telegram-links", "POST /api/watchet/hub/telegram-links":
+	case "PUT /api/watchet/hub/telegram-bot", "POST /api/watchet/w/{ws}/telegram-links", "POST /api/watchet/hub/telegram-links",
+		"PUT /api/watchet/hub/smtp", "POST /api/watchet/hub/smtp/test":
 		body = map[string]string{}
 	case "POST /api/watchet/w/{ws}/alert-rules":
 		body = map[string]string{"name": "Override", "kind": "matrix_down", "target_type": "matrix", "target_id": "new"}
