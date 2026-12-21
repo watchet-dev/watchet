@@ -93,6 +93,34 @@
   Telegram and a table of handled button presses.
 - Migration 0022 adds the bucket name (a saved bucket takes its bucket's name) and the per-workspace hub storage
   setting, on for the workspaces that exist.
+- When a mute ends and an incident that began during it is still open, its alert is sent within a minute; the same for
+  a severity that rose during the mute. Before, such an incident was never announced.
+- Changing or removing the SMTP settings or the hub's Telegram bot, and changing the network check targets, ask for the
+  password, and for a code with two-factor sign-in on. The hub audit log shows the old and the new mail server and
+  targets. Inviting someone to a workspace, changing a member's role or permissions and a hub admin joining a
+  workspace also ask for a code.
+- The access key of a workspace's own backup bucket can be replaced without a new approval or the 24-hour wait. A
+  storage change that cannot be applied shows the reason on the Backups page and in Admin → Backup storage and alerts
+  once. When the old storage cannot be read for 24 hours, the change applies anyway, and the servers it names need
+  `sudo watchet-agent backup setup` again.
+- A backup file on the hub's disk counts at least 4 KiB toward the workspace's backup storage (about 11 KiB more per
+  kept backup), and the hub refuses backup uploads and alerts when fewer than 10% of the disk's inodes are free.
+- Migration 0023 adds the reason a storage change failed and the repositories that wait for a new setup; migration
+  0024 adds the alert a mute held back.
+- Security: a monitored site, a webhook receiver or a bucket can no longer exhaust the hub's memory with its answer:
+  response headers are read up to 64 KiB, and the answers of S3-compatible storage within strict limits.
+- Fixed: a failed lookup of the hub's own name marked public sites as down for up to five minutes. The hub now keeps the
+  addresses it knew, retries within seconds and does not count checks it could not make.
+- Fixed: an open delete, edit or role dialog could switch to another object when the list refreshed, and Confirm then
+  acted on that one.
+- Fixed: a mistake in `databases.yaml`, or a file the agent cannot read, made the hub treat the server's databases as
+  removed after an agent restart, and their backups stopped without an alert. Update the agents to get this.
+- Fixed: a server with a mount larger than 1 PiB, such as AWS EFS, lost its metrics and disk alerts. That mount is now
+  left out; installed agents need no update.
+- Fixed: `backup restore` could leave an old `watchet.db-wal` beside the restored database, which damaged it or brought
+  the old data back. The file is now kept as `pre-restore-*.db-wal`.
+- Fixed: the install guide's way back to an older version did not work: restore the backup with the newer image first,
+  then change the tag.
 - Fixed: Copy buttons inside dialogs (recovery codes, invite links, restore and agent update commands) copied
   nothing on a hub opened over plain HTTP.
 - Fixed: the install guide's `backup create` command lacked the `--out` file it needs, so it printed only the

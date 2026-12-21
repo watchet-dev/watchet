@@ -83,3 +83,9 @@ project is worked on.
   new workspaces; migration 0022 turns it on for the workspaces that existed, so their backups do not stop on
   upgrade. While it is off, scheduled slots record failed runs (`backup_failed` alerts) instead of skipping them
   silently, and dumps already in hub storage stay readable and are cleaned by retention.
+- 2026-12-22 Mutes (S1-ENG-12), owner: an alert held back by a mute is sent when the mute ends if its incident is still
+  open; an incident resolved meanwhile stays silent. Only messages that would have gone out are held, so a channel or
+  a rule enabled later never announces old incidents.
+- 2026-12-22 A dead bucket (stage 14): when the old storage cannot be read for 24 hours, a storage change starts empty
+  repositories, which need `backup setup` on the servers. Rejected: a copy of each repository's config and keys on the
+  hub, because a workspace that moved to its own bucket would leave its key files behind.

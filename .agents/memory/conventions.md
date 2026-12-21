@@ -58,6 +58,8 @@
   `PRAGMA foreign_keys = OFF` before its own `BEGIN IMMEDIATE … COMMIT` (`0016_site_types.sql`): inside goose's
   transaction the pragma is ignored and `DROP TABLE` deletes every child row, and `legacy_alter_table` does not
   prevent it. An upgrade test with child rows caught the first attempt (2026-12-16).
+  It also writes its own version row as the last statement before `COMMIT` (S0-MIG-7): a kill before Goose's row left
+  0020 and 0021 unable to run again (2026-12-22).
 - Egress and probe tests that need a public address use well-known resolver addresses (`1.1.1.1`, `9.9.9.9`,
   `2606:4700:4700::1111`): documentation ranges such as `192.0.2.0/24` and `2001:db8::/32` are refused without
   private targets since S11-EGR-1, which broke the first egress test run (2026-12-16).
