@@ -161,7 +161,7 @@ Run these next to `compose.yaml`.
 | `docker compose logs -f watchet` | follow the log |
 | `docker compose ps` | container state and health |
 | `docker compose restart watchet` | restart the hub |
-| `docker compose exec watchet /watchet backup create` | create a self-backup now |
+| `docker compose exec watchet /watchet backup create --out /data/FILE` | create a self-backup now, with a copy at `data/FILE` |
 | `docker compose exec watchet /watchet backup list` | list self-backups |
 | `docker compose exec watchet /watchet user reset-password EMAIL` | print a new password for an account |
 | `docker compose exec watchet /watchet user reset-2fa EMAIL` | turn off two-factor sign-in for an account, a hub admin's included |

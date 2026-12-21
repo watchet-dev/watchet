@@ -337,7 +337,7 @@ help:
 		'  make prod-ps        container state and health' \
 		'  make prod-restart   restart the hub' \
 		'  make prod-down      stop and remove the container (the data dir stays)' \
-		'  make prod-backup    create a self-backup now' \
+		'  make prod-backup    create a self-backup now, with a copy in the data dir' \
 		'  make prod-backups   list self-backups' \
 		"  make prod-cli ARGS='user list'   any other CLI command" \
 		"  make prod-cli-offline ARGS='key reencrypt'   a command that needs the hub stopped (after prod-down)"
@@ -433,8 +433,10 @@ hub-admin:
 	[ "$$password" = "$$again" ] || { echo 'the passwords differ'; exit 1; }; \
 	printf '%s\n' "$$password" | $(COMPOSE) exec -T watchet /watchet user create-admin "$$email" --name "$$name" --password-stdin
 
+# `backup create` writes a copy to the file it is given; /data is the hub's data dir (HUB_DATA on the host).
 hub-backup:
-	$(HUB) backup create
+	@name=backup-$$(date -u +%Y%m%d-%H%M%S).tar.gz; \
+	$(HUB) backup create --out /data/$$name && echo "copy: $(HUB_DATA)/$$name"
 
 hub-backups:
 	$(HUB) backup list

@@ -65,6 +65,8 @@
   setting to backup jobs and adds the tables of workspace storage and the hub bucket.
 - Fixed: Copy buttons inside dialogs (recovery codes, invite links, restore and agent update commands) copied
   nothing on a hub opened over plain HTTP.
+- Fixed: the install guide's `backup create` command lacked the `--out` file it needs, so it printed only the
+  usage.
 
 ## v0.2.1
 

@@ -25,7 +25,7 @@ installs the image of a published release.
 
 | ID | Steps | Result | Date | Commit |
 | --- | --- | --- | --- | --- |
-| S0-DEP-6 | After the first release, on a fresh host with a domain follow [Start the hub](../install.md#start-the-hub): `compose.yaml` and `Caddyfile` as written, `docker compose up -d`, the admin command; sign in from another machine, open settings, then `backup create`, `backup list` and `backup download NAME --out /data/install-download.tar.gz` through `docker compose exec watchet /watchet`. | Pending owner install | | |
+| S0-DEP-6 | After the first release, on a fresh host with a domain follow [Start the hub](../install.md#start-the-hub): `compose.yaml` and `Caddyfile` as written, `docker compose up -d`, the admin command; sign in from another machine, open settings, then `backup create --out /data/install-create.tar.gz`, `backup list` and `backup download NAME --out /data/install-download.tar.gz` through `docker compose exec watchet /watchet`. | Pending owner install | | |
 | S0-KEY-13 | On the same install follow [Rotate the encryption key](../install.md#rotate-the-encryption-key). | Pending owner rotation drill | | |
 
 ## Questions and deviations
