@@ -316,7 +316,13 @@ func TestS0_AUTH_17_S0_AUTH_18_S0_AUTH_19_S0_AUTH_20_ConfirmStore(t *testing.T) 
 	t.Parallel()
 	s, _, f := authFixture(t, nil)
 	binding := Confirmation{SessionID: "s", UserID: "u", Action: "a", Target: "t"}
-	for _, bad := range []Confirmation{{"other", "u", "a", "t"}, {"s", "other", "a", "t"}, {"s", "u", "other", "t"}, {"s", "u", "a", "other"}} {
+	for _, bad := range []Confirmation{
+		{"other", "u", "a", "t", 0},
+		{"s", "other", "a", "t", 0},
+		{"s", "u", "other", "t", 0},
+		{"s", "u", "a", "other", 0},
+		{"s", "u", "a", "t", 1}, // TOTP turned on after the token was given (S18-CNF-1)
+	} {
 		token, expires := s.IssueConfirm(binding)
 		if !strings.HasPrefix(token, "wtc_") || expires != f.Now().Add(5*time.Minute).UnixMilli() {
 			t.Fatal("bad confirmation token or expiry")

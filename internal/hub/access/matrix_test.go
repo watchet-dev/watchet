@@ -113,6 +113,16 @@ var matrix = []matrixRow{
 	{"GET /api/watchet/me", sessionRow, ""},
 	{"PATCH /api/watchet/account", sessionRow, ""},
 	{"POST /api/watchet/account/password", [6]int{401, 204, 204, 204, 204, 401}, ""},
+	// Stage 18: two-factor sign-in. Without a ticket the code step is refused for everyone; without a setup or with
+	// TOTP off the enrolment routes answer 409.
+	{"POST /api/watchet/auth/login/totp", [6]int{400, 400, 400, 400, 400, 400}, ""},
+	{"GET /api/watchet/account/totp", sessionRow, ""},
+	{"POST /api/watchet/account/totp/setup", sessionRow, ""},
+	{"POST /api/watchet/account/totp/enable", [6]int{401, 409, 409, 409, 409, 401}, ""},
+	{"POST /api/watchet/account/totp/disable", [6]int{401, 409, 409, 409, 409, 401}, ""},
+	{"POST /api/watchet/account/totp/recovery-codes", [6]int{401, 409, 409, 409, 409, 401}, ""},
+	{"DELETE /api/watchet/users/{id}/totp", hubRow(204), "user.totp_reset"},
+	{"PATCH /api/watchet/w/{ws}/settings", [6]int{401, 404, 403, 403, 403, 401}, ""},
 	{"GET /api/watchet/settings", adminRow, ""},
 	{"PATCH /api/watchet/settings", adminRow, "settings.urls"},
 	{"GET /api/watchet/workspaces", sessionRow, ""},
@@ -583,6 +593,18 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 		body = map[string]string{"name": "Updated Name"}
 	case "POST /api/watchet/account/password":
 		body = map[string]string{"current": apptest.Password, "new": "changed fixture password"}
+	case "POST /api/watchet/auth/login/totp":
+		body = map[string]string{"ticket": "wtt_unknown", "code": "000000"}
+	case "POST /api/watchet/account/totp/setup":
+		body = map[string]string{"password": apptest.Password}
+	case "POST /api/watchet/account/totp/enable":
+		body = map[string]string{"code": "000000"}
+	case "POST /api/watchet/account/totp/disable", "POST /api/watchet/account/totp/recovery-codes":
+		body = map[string]string{"password": apptest.Password, "code": "000000"}
+	case "DELETE /api/watchet/users/{id}/totp":
+		id, target = userID, userID
+	case "PATCH /api/watchet/w/{ws}/settings":
+		body = map[string]bool{"totp_required": false}
 	case "PATCH /api/watchet/settings":
 		body, target = map[string]string{"machine_url": "https://machine.test.local"}, "global"
 	case "POST /api/watchet/workspaces":

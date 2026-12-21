@@ -30,6 +30,8 @@ type Service struct {
 	dummy     string
 	limits    limits
 	confirms  confirmations
+	second    secondFactor
+	keys      Sealer
 	touch     *db.Batcher[sessionTouch]
 	touching  sync.Map
 }
@@ -51,7 +53,7 @@ func newService(ctx context.Context, d *db.DB, c clock.Clock, log *slog.Logger, 
 	}
 	s := &Service{
 		db: d, clock: c, log: log, passwords: p, limits: newLimits(c),
-		confirms: confirmations{byHash: make(map[[32]byte]*list.Element)},
+		confirms: confirmations{byHash: make(map[[32]byte]*list.Element)}, second: newSecondFactor(),
 	}
 	dummy, _ := NewToken("wts_")
 	var err error
@@ -108,7 +110,8 @@ func NormalizeEmail(email string) (string, bool) {
 }
 
 // SignIn checks credentials and commits both a new session and any hash upgrade.
-// The optional audit function participates in the same transaction.
+// The optional audit function participates in the same transaction. For an account with two-factor sign-in on,
+// a right password creates no session and returns a *TOTPChallenge (S18-LOG-1).
 func (s *Service) SignIn(ctx context.Context, email, password string, ip netip.Addr, agent string, audit func(context.Context, *db.Tx, Session) error) (users.User, Session, string, error) {
 	email, wellFormed := NormalizeEmail(email)
 	settle, err := s.limits.login(ctx, email, ip)
@@ -164,6 +167,12 @@ func (s *Service) SignIn(ctx context.Context, email, password string, ip netip.A
 			}
 			user.PasswordHash = newHash
 		}
+		if user.TOTP() {
+			if upgrade { // the ticket keeps the account's state after the new hash (S18-LOG-3)
+				user, err = users.ByID(ctx, tx, user.ID)
+			}
+			return err
+		}
 		session, token, err = s.NewSession(ctx, tx, user.ID, ip, agent)
 		if err == nil && audit != nil {
 			err = audit(ctx, tx, session)
@@ -175,6 +184,12 @@ func (s *Service) SignIn(ctx context.Context, email, password string, ip netip.A
 			s.logins[1].Add(1)
 		}
 		return users.User{}, Session{}, "", err
+	}
+	if user.TOTP() {
+		// The password counts neither as a failure nor as a sign-in: the code step settles that (S18-LOG-4).
+		result = passed
+		ticket, expires := s.issueTicket(user)
+		return users.User{}, Session{}, "", &TOTPChallenge{Ticket: ticket, ExpiresMS: expires}
 	}
 	result = succeeded
 	s.logins[0].Add(1)

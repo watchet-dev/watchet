@@ -36,7 +36,7 @@ func (c command) user(ctx context.Context, args []string) error {
 		return errUsage
 	}
 	switch verb {
-	case "reset-password", "make-admin", "disable":
+	case "reset-password", "make-admin", "disable", "reset-2fa":
 	default:
 		return errUsage
 	}
@@ -101,6 +101,11 @@ func (c command) updateUser(ctx context.Context, d *db.DB, verb, email string, s
 			unchanged = true
 			return nil
 		}
+		if verb == "reset-2fa" {
+			var err error
+			unchanged, err = resetTOTP(ctx, tx, u)
+			return err
+		}
 		var members *workspaces.Service
 		if verb == "disable" {
 			if members, err = c.ownerNotices(ctx, d, tx); err != nil {
@@ -117,8 +122,12 @@ func (c command) updateUser(ctx context.Context, d *db.DB, verb, email string, s
 		return err
 	}
 	switch {
+	case unchanged && verb == "reset-2fa":
+		_, err = fmt.Fprintln(c.output, "Two-factor sign-in is already off")
 	case unchanged:
 		_, err = fmt.Fprintln(c.output, "User already disabled")
+	case verb == "reset-2fa":
+		_, err = fmt.Fprintln(c.output, "Two-factor sign-in turned off; the user signs in with the password and can turn it on again")
 	case verb == "reset-password" && !stdin:
 		_, err = fmt.Fprintln(c.output, password)
 	default:
@@ -278,4 +287,14 @@ func (c command) insertAdmin(ctx context.Context, d *db.DB, email, name string, 
 		_, err = fmt.Fprintln(c.output, password)
 	}
 	return err
+}
+
+// resetTOTP turns off a user's two-factor sign-in, admins included, and ends every session (S18-RST-2); true when
+// it was already off, which changes and audits nothing.
+func resetTOTP(ctx context.Context, tx *db.Tx, u users.User) (bool, error) {
+	changed, n, err := auth.ResetTOTP(ctx, tx, u.ID)
+	if err != nil || !changed {
+		return !changed, err
+	}
+	return false, access.Audit(ctx, tx, access.Entry{Actor: "cli", Action: "user.reset_2fa", TargetType: "user", TargetID: u.ID, Meta: sessionsRevoked{n}})
 }

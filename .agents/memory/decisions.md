@@ -67,3 +67,8 @@ project is worked on.
   points, memtest) live in `docs/dev/`; every hub and agent variable in `docs/configuration.md`; building from a
   checkout and the local hubs in `CONTRIBUTING.md` (owner). Release versions are the only versions the docs
   name: the stage-to-version map (v0.1 to v0.4) predated the code and was dropped.
+- 2026-12-21 Two-factor sign-in (stage 18): a recovery code counts at sign-in and for turning TOTP off, never for
+  other confirmations, so a lost phone with codes left needs no admin (owner). Turning TOTP off stays possible
+  while a workspace requires it, and the workspace sidebar stays on the "Turn on two-factor sign-in" screen as on
+  the "No access" card (owner). `crypto/sha1` in `internal/hub/auth/totp.go` keeps its `//nolint:gosec`: RFC 6238
+  and the authenticator apps use HMAC-SHA1; the owner allowed this one suppression.

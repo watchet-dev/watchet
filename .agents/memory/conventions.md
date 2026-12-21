@@ -51,3 +51,7 @@
 - Egress and probe tests that need a public address use well-known resolver addresses (`1.1.1.1`, `9.9.9.9`,
   `2606:4700:4700::1111`): documentation ranges such as `192.0.2.0/24` and `2001:db8::/32` are refused without
   private targets since S11-EGR-1, which broke the first egress test run (2026-12-16).
+- Confirm actions that also need an authenticator code are marked twice: `Code: true` on the hub's actions
+  (`internal/hub/access/actions.go`, and the backup actions in `internal/hub/backups/api/routes.go`) and
+  `CODE_ACTIONS` in `web/src/lib/components/common/twofactor.ts`, which decides whether a dialog shows the code
+  field. Change both together (S18-CNF-1).

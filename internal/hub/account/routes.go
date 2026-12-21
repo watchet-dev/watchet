@@ -37,6 +37,12 @@ func (a Routes) Register(r *httpx.Router) {
 	r.Handle("GET "+prefix+"/me", access.Session, a.me)
 	r.Handle("PATCH "+prefix+"/account", access.Session, a.update)
 	r.Handle("POST "+prefix+"/account/password", access.Session, a.password)
+	r.Handle("POST "+prefix+"/auth/login/totp", access.Public, a.loginCode)
+	r.Handle("GET "+prefix+"/account/totp", access.Session, a.totpStatus)
+	r.Handle("POST "+prefix+"/account/totp/setup", access.Session, a.totpSetup)
+	r.Handle("POST "+prefix+"/account/totp/enable", access.Session, a.totpEnable)
+	r.Handle("POST "+prefix+"/account/totp/disable", access.Session, a.totpDisable)
+	r.Handle("POST "+prefix+"/account/totp/recovery-codes", access.Session, a.totpRecoveryCodes)
 }
 
 type loginBody struct {
@@ -68,6 +74,14 @@ func (a Routes) login(w http.ResponseWriter, r *http.Request) error {
 		})
 	if errors.Is(err, auth.ErrInvalidCredentials) {
 		return &httpx.Error{Status: 400, Code: "invalid_credentials", Message: "invalid email or password"}
+	}
+	var challenge *auth.TOTPChallenge
+	if errors.As(err, &challenge) {
+		return httpx.JSON(w, http.StatusOK, struct {
+			Required  bool   `json:"totp_required"`
+			Ticket    string `json:"ticket"`
+			ExpiresMS int64  `json:"expires_ms"`
+		}{true, challenge.Ticket, challenge.ExpiresMS})
 	}
 	if err != nil {
 		return err
@@ -188,6 +202,7 @@ type confirmBody struct {
 	Password string `json:"password"`
 	Action   string `json:"action"`
 	Target   string `json:"target"`
+	Code     string `json:"code"`
 	allowed  func(string) bool
 }
 
@@ -214,6 +229,10 @@ func (a Routes) confirm(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	u, _ := access.UserFrom(ctx)
 	session, _ := access.SessionFrom(ctx)
+	needsCode := a.Access.NeedsCode(req.Action)
+	if needsCode && u.TOTP() && req.Code == "" {
+		return codeRequired()
+	}
 	var token string
 	var expires int64
 	valid, err := a.Auth.VerifyCurrent(ctx, session, httpx.ClientIP(ctx), req.Password, u.PasswordHash, func() error {
@@ -225,8 +244,15 @@ func (a Routes) confirm(w http.ResponseWriter, r *http.Request) error {
 			if !auth.SamePasswordHash(current.PasswordHash, u.PasswordHash) {
 				return invalidPassword()
 			}
+			if needsCode {
+				if err := a.checkCode(ctx, tx, current, req.Code); err != nil {
+					return err
+				}
+			}
 			tx.AfterCommit(func() {
-				token, expires = a.Auth.IssueConfirm(auth.Confirmation{SessionID: session.ID, UserID: u.ID, Action: req.Action, Target: req.Target})
+				token, expires = a.Auth.IssueConfirm(auth.Confirmation{
+					SessionID: session.ID, UserID: u.ID, Action: req.Action, Target: req.Target, TOTPSince: current.TOTPSince,
+				})
 			})
 			return nil
 		})

@@ -29,10 +29,19 @@ export type SelfUser = {
 	tz: string;
 	lang: Lang;
 	is_admin: boolean;
+	/** Two-factor sign-in is on (S18-ENR-5). */
+	totp: boolean;
 	created: number;
 };
 
-export type WorkspaceRef = { id: string; slug: string; name: string; status: WorkspaceStatus };
+export type WorkspaceRef = {
+	id: string;
+	slug: string;
+	name: string;
+	status: WorkspaceStatus;
+	/** Members need two-factor sign-in (S18-WS-3). */
+	totp_required: boolean;
+};
 
 export type Me = {
 	user: SelfUser;
@@ -66,6 +75,8 @@ export type Member = {
 	role: Role;
 	/** Effective keys: all for the owner, none for an observer. */
 	permissions: Permission[];
+	/** Two-factor sign-in is on; only for the owner, `members.manage` and hub admins (S18-WS-4). */
+	totp?: boolean;
 	created: number;
 };
 
@@ -99,6 +110,7 @@ export type AdminUser = {
 	name: string;
 	is_admin: boolean;
 	disabled: boolean;
+	totp: boolean;
 	created: number;
 	last_seen_ms: number | null;
 	memberships: number;

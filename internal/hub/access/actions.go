@@ -11,11 +11,12 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/workspaces"
 )
 
-// Action describes the policy and confirmation needed for one named operation.
+// Action describes the policy and confirmation needed for one named operation. Code: a confirmation by a user with
+// two-factor sign-in on also needs an authenticator code (S18-CNF-1).
 type Action struct {
-	Name                      string
-	Policy                    Policy
-	Workspace, Write, Confirm bool
+	Name                            string
+	Policy                          Policy
+	Workspace, Write, Confirm, Code bool
 }
 
 func stageActions() map[string]Action {
@@ -38,6 +39,16 @@ func stageActions() map[string]Action {
 	add(Permitted(workspaces.PermMembersRemove), true, true, true, "member.remove")
 	add(Owner, true, true, true, "owner.transfer")
 	add(Admin, true, true, true, "member.self")
+	add(Owner, true, true, false, "workspace.settings")
+	add(Admin, false, true, true, "user.totp_reset")
+	for _, name := range []string{
+		"user.admin", "user.status", "workspace.delete", "workspace.owner", "ownership_invite.create", "owner.transfer",
+		"user.totp_reset",
+	} {
+		a := actions[name]
+		a.Code = true
+		actions[name] = a
+	}
 	return actions
 }
 
@@ -68,6 +79,10 @@ func (s *Service) RegisterAction(a Action) error {
 
 // NeedsConfirm reports whether an action accepts a confirmation token.
 func (s *Service) NeedsConfirm(action string) bool { return s.actions[action].Confirm }
+
+// NeedsCode reports whether a confirmation of the action also needs an authenticator code from a user with
+// two-factor sign-in on (S18-CNF-1).
+func (s *Service) NeedsCode(action string) bool { return s.actions[action].Code }
 
 // Can reports whether the current browser identity can perform the named operation.
 func (s *Service) Can(identity Identity, action string, workspace WorkspaceAccess) bool {
@@ -120,26 +135,27 @@ func (s *Service) Require(ctx context.Context, tx *db.Tx, action, workspaceID st
 			return err
 		}
 	}
-	return Evaluate(a.Policy, Identity{SignedIn: true, Admin: user.IsAdmin}, ws, a.Workspace, a.Write)
+	return Evaluate(a.Policy, Identity{SignedIn: true, Admin: user.IsAdmin, TOTP: user.TOTP()}, ws, a.Workspace, a.Write)
 }
 
-// RequireConfirm burns the supplied token independently of transaction commit.
+// RequireConfirm burns the supplied token independently of transaction commit. The token must match the account's
+// TOTP state read in tx, whatever order the enrolment and the token's issue committed in (S18-CNF-1).
 func (s *Service) RequireConfirm(ctx context.Context, tx *db.Tx, action, target string) error {
 	data, _ := ctx.Value(requestKey{}).(requestData)
 	session, _ := SessionFrom(ctx)
-	err := s.auth.ConsumeConfirm(data.confirm, auth.Confirmation{SessionID: session.ID, UserID: session.UserID, Action: action, Target: target})
+	user, _, sessionErr := RequireSession(ctx, tx)
+	err := s.auth.ConsumeConfirm(data.confirm, auth.Confirmation{
+		SessionID: session.ID, UserID: session.UserID, Action: action, Target: target, TOTPSince: user.TOTPSince,
+	})
 	switch {
 	case errors.Is(err, auth.ErrConfirmRequired):
 		return &Fault{Status: 403, Code: "confirm_required", Message: "confirmation required"}
 	case errors.Is(err, auth.ErrConfirmInvalid):
 		return &Fault{Status: 403, Code: "confirm_invalid", Message: "invalid confirmation"}
 	}
-	_, _, err = RequireSession(ctx, tx)
-	if err != nil {
-		var denied *Fault
-		if errors.As(err, &denied) && denied.Status == 401 {
-			return &Fault{Status: 403, Code: "confirm_invalid", Message: "invalid confirmation"}
-		}
+	var denied *Fault
+	if errors.As(sessionErr, &denied) && denied.Status == 401 {
+		return &Fault{Status: 403, Code: "confirm_invalid", Message: "invalid confirmation"}
 	}
-	return err
+	return sessionErr
 }

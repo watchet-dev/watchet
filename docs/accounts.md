@@ -1,0 +1,91 @@
+# Accounts and sign-in
+
+Everyone signs in to the hub with an email and a password. Accounts come from invites: a hub admin invites
+people to create their own workspace, and a workspace member with the `invites.manage` permission invites people
+to that workspace. The first hub admin is created on the command line during the [install](install.md).
+
+Two-factor sign-in adds a code from an authenticator app after the password. It is optional for every account,
+hub admins included, and a workspace owner can require it from everyone who opens the workspace. The
+requirements are in the [Stage 18 spec](spec/impl/stage-18/00-totp.md).
+
+## The account page
+
+Open the menu with your name and choose **Account**:
+
+- **Profile**: your name, time zone and language. The email cannot be changed.
+- **Password**: the current password and the new one, at least 10 characters. Changing it signs you out on every
+  other device.
+- **Two-factor sign-in**: see below.
+- **Sessions**: the browsers signed in to your account. Revoke one, or sign out everywhere.
+
+Repeated wrong passwords slow sign-in down for that email and address, but never lock the account.
+
+## Two-factor sign-in
+
+Any app that shows TOTP codes works: a phone authenticator app or a password manager.
+
+### Turn it on
+
+1. In **Account → Two-factor sign-in**, choose **Turn on** and enter your password.
+2. Scan the QR code with the app, or type the secret into it by hand.
+3. Enter the 6-digit code the app shows and choose **Turn on**. The setup is valid for 10 minutes.
+4. Save the ten recovery codes: copy them or download them as a text file. They are shown only once.
+
+Turning two-factor sign-in on signs you out on every other device.
+
+### Sign in with it
+
+After the password, the hub asks for a code. Enter the current code from the app. The step is valid for
+5 minutes and takes 5 wrong codes; after that, enter the password again. Each code works once, so wait for the
+next one if the app still shows a code you have just used.
+
+### Recovery codes
+
+A recovery code replaces the app's code at sign-in when you have no access to your phone. Each one works once;
+the account page shows how many are left. Recovery codes work at sign-in and for turning two-factor sign-in off,
+not for the other confirmations below.
+
+To get a fresh set, choose **New recovery codes** and enter your password and a code from the app. The old codes
+stop working.
+
+### Confirmations that ask for the code
+
+With two-factor sign-in on, these actions ask for a code from the app as well as the password:
+
+- changing your password, turning two-factor sign-in off and making new recovery codes;
+- for hub admins: making someone an admin or removing admin rights, disabling or enabling a user, resetting a
+  user's two-factor sign-in, deleting a workspace, giving it a new owner or inviting one;
+- for a workspace owner: handing the workspace over to another member;
+- backup read access (restore commands) and allowing a large backup cleanup.
+
+### Turn it off
+
+Choose **Turn off** and enter your password and a code from the app or a recovery code. This also signs you out on
+every other device. If a workspace you belong to requires two-factor sign-in, you cannot open it until you turn it
+on again.
+
+## Lost phone
+
+1. Sign in with a recovery code, then turn two-factor sign-in off under **Account** with your password and another
+   recovery code, and turn it on again with the new phone. Each recovery code works once.
+2. No recovery codes left: ask a hub admin to reset it. Under **Admin → Users**, **Reset two-factor** turns it off
+   for that user and ends all their sessions. The user then signs in with the password alone and turns it on again
+   with the new phone.
+3. A hub admin's two-factor sign-in is reset only on the hub's command line, never in the admin panel:
+
+   ```sh
+   docker compose exec watchet /watchet user reset-2fa EMAIL
+   ```
+
+Both resets are recorded in the audit log.
+
+## Require two-factor sign-in in a workspace
+
+The workspace owner turns on **Settings → Security → Require two-factor sign-in**. The owner needs two-factor
+sign-in on for their own account first.
+
+While the requirement is on, the hub refuses requests to the workspace from anyone without two-factor sign-in,
+hub admins included, and a member without it sees only a screen asking them to turn it on. Their other workspaces
+work as usual. The owner, members holding `members.manage` and hub admins see a **2FA** mark next to
+each member in **Settings → Members**. A hub admin also needs two-factor sign-in to pick a new owner for such a
+workspace under **Admin → Workspaces → Transfer ownership**, because that dialog lists the workspace's members.

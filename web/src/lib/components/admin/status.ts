@@ -20,4 +20,13 @@ export const statusTone = {
 	deleted: 'danger'
 } as const;
 
-export type UserChange = 'disable' | 'enable' | 'grant' | 'revoke';
+export type UserChange = 'disable' | 'enable' | 'grant' | 'revoke' | 'totp_reset';
+
+/** The confirm action of each user change; the reset is S18-RST-1. */
+export const userAction: Record<UserChange, string> = {
+	disable: 'user.status',
+	enable: 'user.status',
+	grant: 'user.admin',
+	revoke: 'user.admin',
+	totp_reset: 'user.totp_reset'
+};

@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- Two-factor sign-in with an authenticator app (TOTP), optional for every account, hub admins included. Turn it on
+  under **Account**: the password, then a QR code or the secret as text, then a code; ten one-time recovery codes
+  are shown once and can be replaced. Sign-in asks for a code or a recovery code after the password, under the same
+  throttling, and refuses a code used before. Turning it on or off ends your other sessions. See
+  [Accounts and sign-in](docs/accounts.md).
+- With two-factor sign-in on, the most dangerous confirmations also ask for a code: changing the password, turning
+  it off, new recovery codes, granting or removing hub admin, disabling or enabling a user, resetting another
+  user's two-factor sign-in, deleting or handing over a workspace (ownership invites included), backup read access
+  and allowing a large backup cleanup.
+- A workspace owner can require two-factor sign-in under **Settings → Security**: anyone without it sees only a
+  screen asking to turn it on, and the hub refuses their requests to that workspace. The owner, members holding
+  `members.manage` and hub admins see who has it in the members list.
+- Lost phone: sign in with a recovery code and turn two-factor sign-in off with another one. Without recovery codes,
+  a hub admin resets a user's two-factor sign-in under **Admin → Users**; an admin's is reset on the hub with
+  `watchet user reset-2fa EMAIL`. Both resets end the user's sessions and are audited.
+- Migration 0017 adds the two-factor columns to users and workspaces and a table of recovery codes. The QR code is
+  drawn by the hub with `rsc.io/qr` (BSD), the one new dependency.
+
 ## v0.2.1
 
 - Install the hub with one command: `curl -fsSL https://github.com/watchet-dev/watchet/releases/latest/download/install-hub.sh | sh`

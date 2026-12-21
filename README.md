@@ -33,6 +33,7 @@ moving the hub.
 
 - [Install and operate the hub](docs/install.md)
 - [Configuration](docs/configuration.md): every setting of the hub and the agent
+- [Accounts and sign-in](docs/accounts.md): passwords, sessions and two-factor sign-in
 - [Alerting](docs/alerting.md): Telegram, incidents, rules, muting
 - [Sites](docs/sites.md): uptime and certificate checks
 - [Heartbeats](docs/heartbeats.md): cron jobs, queues and backup scripts that ping on every run

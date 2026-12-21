@@ -26,6 +26,7 @@ type Routes struct {
 func (a Routes) Register(r *httpx.Router) {
 	r.Handle("GET /api/watchet/users", access.Admin, a.list)
 	r.Handle("PATCH /api/watchet/users/{id}", access.Admin, a.patch)
+	r.Handle("DELETE /api/watchet/users/{id}/totp", access.Admin, a.resetTOTP, httpx.Confirm("user.totp_reset"))
 }
 
 func (a Routes) list(w http.ResponseWriter, r *http.Request) error {
@@ -142,4 +143,41 @@ func (a Routes) change(ctx context.Context, tx *db.Tx, id string, b patchBody) (
 		SessionsRevoked int64 `json:"sessions_revoked"`
 	}{n}
 	return entry, err
+}
+
+// resetTOTP turns off a regular user's two-factor sign-in after a lost phone and ends their sessions (S18-RST-1).
+// An admin's, the caller's included, is reset only with the CLI.
+func (a Routes) resetTOTP(w http.ResponseWriter, r *http.Request) error {
+	id := r.PathValue("id")
+	ctx := r.Context()
+	err := a.DB.Write(ctx, func(tx *db.Tx) error {
+		if err := a.Access.Require(ctx, tx, "user.totp_reset", ""); err != nil {
+			return err
+		}
+		if err := a.Access.RequireConfirm(ctx, tx, "user.totp_reset", id); err != nil {
+			return err
+		}
+		target, err := users.ByID(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if target.IsAdmin {
+			return &httpx.Error{Status: 409, Code: "target_admin", Message: "an administrator's two-factor sign-in is reset with the hub CLI"}
+		}
+		changed, n, err := a.Auth.DisableTOTP(ctx, tx, id, "")
+		if err != nil || !changed {
+			return err
+		}
+		return access.Audit(ctx, tx, access.Entry{Action: "user.totp_reset", TargetType: "user", TargetID: id, Meta: struct {
+			SessionsRevoked int64 `json:"sessions_revoked"`
+		}{n}})
+	})
+	if errors.Is(err, db.ErrNotFound) {
+		return &httpx.Error{Status: 404, Code: "not_found", Message: "not found"}
+	}
+	if err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
 }

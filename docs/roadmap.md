@@ -23,50 +23,43 @@ features still need is in [todo.md](todo.md).
    or client, so a long list can be collapsed or narrowed to one group, and bulk actions on these lists. Sites
    already carry up to ten tags, shown as chips, with no filter on them; whether groups are their own object or
    built on tags is decided before the spec.
-5. **TOTP two-factor sign-in.** Optional for every account, hub admins included; a workspace owner can require it
-   from the workspace's members (off by default). One secret per user, shown as a QR code and as text, sealed with
-   the hub key; ten one-time recovery codes, stored hashed. Sign-in asks for the code after the password, under
-   the same throttling, and refuses a code used before. Turning it on or off ends the user's other sessions.
-   Dangerous actions keep the password confirmation; only the most dangerous ones also ask for the code. A lost
-   phone: a recovery code, then a reset by a hub admin in the admin panel, or for an admin by the hub CLI. The QR
-   code needs a small library, chosen in the spec.
-6. **Public status pages and SLA reports.** A page per workspace with site status, uptime history and incidents.
+5. **Public status pages and SLA reports.** A page per workspace with site status, uptime history and incidents.
    Uptime percentage per site over a period with CSV export, something to hand a client, also sent to a channel
    on a schedule.
-7. **Scheduled maintenance windows.** A planned window, once or repeating daily, weekly or monthly, in a time zone
+6. **Scheduled maintenance windows.** A planned window, once or repeating daily, weekly or monthly, in a time zone
    set on the window (the user's by default), covering the whole workspace or chosen sites, servers, heartbeat
    monitors and groups. During it checks run and incidents open as usual but send nothing; one still open when
    the window ends alerts then. Downtime inside a window does not count against uptime: it has its own color on
    the uptime bars and its own line in SLA reports, and status pages announce upcoming windows. "Start now for N
    minutes" and "End now" cover unplanned work; later a deploy script opens one through the public API. Today
    there is only a manual mute per object, which counts downtime as usual.
-8. **DNS record check.** Resolve a name and compare the answer with the expected records.
-9. **Temperatures.** The agent reads `/sys/class/hwmon` (CPU, disks, fans); a chart and a threshold alert. Useful
+7. **DNS record check.** Resolve a name and compare the answer with the expected records.
+8. **Temperatures.** The agent reads `/sys/class/hwmon` (CPU, disks, fans); a chart and a threshold alert. Useful
    on a Raspberry Pi, which throttles when hot.
-10. **`error_spike` alert.** An alert when an issue's hourly count jumps
-    ([design](spec/impl/stage-4/00-brief.md#later)).
-11. **Issue filter by release.** `GET /issues` takes project, status, level, environment and a search; add the
+9. **`error_spike` alert.** An alert when an issue's hourly count jumps
+   ([design](spec/impl/stage-4/00-brief.md#later)).
+10. **Issue filter by release.** `GET /issues` takes project, status, level, environment and a search; add the
     release, which events already store. The DSN dialog shows how to set `release` in the SDK, since an app that
     sends none leaves the filter nothing to match.
-12. **Per-target SSL threshold.** Warning days set per certificate instead of per workspace.
-13. **JSON and API assertions.** The HTTP check extended with JSONPath, header and body conditions.
-14. **Setup wizard.** First-run steps "Notification channel" and "First site" after the first admin signs in;
+11. **Per-target SSL threshold.** Warning days set per certificate instead of per workspace.
+12. **JSON and API assertions.** The HTTP check extended with JSONPath, header and body conditions.
+13. **Setup wizard.** First-run steps "Notification channel" and "First site" after the first admin signs in;
     today the overview checklist stands in.
-15. **Per-container history.** CPU and memory history per Docker container
+14. **Per-container history.** CPU and memory history per Docker container
     ([design](spec/impl/stage-3/00-brief.md#later)). Off by default: a per-server setting next to Docker
     monitoring, also offered when a server is added. The agent already sends these values, so turning it on needs
     no reinstall.
-16. **Docker install of the agent.** `docker run` with `/proc` and `/sys` read-only and `--pid=host`, as the
+15. **Docker install of the agent.** `docker run` with `/proc` and `/sys` read-only and `--pid=host`, as the
     secondary way ([design](spec/impl/stage-3/00-brief.md#later)).
-17. **Hub-wide ingest counters in the UI.** Accepted, dropped, rate-limited and rejected events; today only on the
+16. **Hub-wide ingest counters in the UI.** Accepted, dropped, rate-limited and rejected events; today only on the
     Prometheus endpoint.
-18. **Error project cards: 24 h sparkline and last event.** Needs a per-project histogram route and a last-event
+17. **Error project cards: 24 h sparkline and last event.** Needs a per-project histogram route and a last-event
     field.
-19. **"browser" in the issue tag distribution.** Events store the browser context, but the tag distribution does
+18. **"browser" in the issue tag distribution.** Events store the browser context, but the tag distribution does
     not show it.
-20. **Backup maintenance settings in the UI.** The maintenance schedule (Sundays at 04:00 UTC) and the share of a
+19. **Backup maintenance settings in the UI.** The maintenance schedule (Sundays at 04:00 UTC) and the share of a
     repository each check reads (5%) are fixed in the hub; the storage reserve is `WATCHET_BACKUP_MIN_FREE_GB`.
-21. **Checks from agents.** Agents run outbound checks behind the same egress guard as the hub:
+20. **Checks from agents.** Agents run outbound checks behind the same egress guard as the hub:
     - *Second opinion.* Before a site goes down, a checkpoint in another network rechecks it, so a problem on the
       hub's own route does not page anyone. Hub checkpoints are servers the hub admin marks, each serving every
       workspace or chosen ones. A checkpoint sees the address and request headers of every site it checks, so
@@ -77,7 +70,7 @@ features still need is in [todo.md](todo.md).
       as today.
     - *Checks from inside a private network.* The agent runs HTTP or TCP checks against services the hub cannot
       reach (internal admin panels, VPN-only or Docker-network services) and reports the result.
-22. **Public API with tokens.** The UI API opened to scripts, with per-user tokens and documentation.
+21. **Public API with tokens.** The UI API opened to scripts, with per-user tokens and documentation.
 
 ## When needed
 

@@ -44,7 +44,7 @@
 		t('backups.restore.title', { name: snapshot.source_name, time: when(snapshot.time_ms) })
 	);
 
-	async function handleToken(password: string) {
+	async function handleToken(password: string, code: string) {
 		const at = asOf ? new Date(asOf).getTime() : null;
 		asOfError =
 			at == null && !snapshot.present
@@ -54,7 +54,7 @@
 					: '';
 		if (asOfError) return;
 		try {
-			token = await issueReadToken(slug, snapshot.repo_id, password, at);
+			token = await issueReadToken(slug, snapshot.repo_id, password, at, code);
 		} catch (e) {
 			// The hub answers 400 for a time older than its trash keeps (S5-API-6) and does not say
 			// how long that is, so the text names the default.
@@ -74,6 +74,7 @@
 	{#if !token}
 		<AsOfField bind:value={asOf} required={!snapshot.present} error={asOfError} />
 		<PasswordForm
+			action="backup.read_access"
 			submitLabel={t('backups.restore.get')}
 			onSubmit={handleToken}
 			onCancel={() => (open = false)}

@@ -50,6 +50,7 @@ func (a *Routes) Register(r *httpx.Router) {
 	ws.Handle("DELETE /members/{userId}", access.Permitted(workspaces.PermMembersRemove), a.changeMember("member.remove"))
 	ws.Handle("POST /members/self", access.Admin, a.changeMember("member.self"))
 	ws.Handle("POST /owner", access.Owner, a.transferOwner)
+	ws.Handle("PATCH /settings", access.Owner, a.patchSettings)
 	ws.Handle("GET /invites", access.Permitted(workspaces.PermInvitesManage), a.listInvites)
 	ws.Handle("POST /invites", access.Permitted(workspaces.PermInvitesManage), a.createInvite)
 	ws.Handle("DELETE /invites/{id}", access.Permitted(workspaces.PermInvitesManage), a.revokeInvite)

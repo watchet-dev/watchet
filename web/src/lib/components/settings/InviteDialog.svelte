@@ -14,7 +14,10 @@
 	import Modal from '#lib/components/common/Modal.svelte';
 	import SelectInput from '#lib/components/common/SelectInput.svelte';
 	import PasswordField from '#lib/components/common/PasswordField.svelte';
+	import CodeField from '#lib/components/common/CodeField.svelte';
 	import { withConfirm } from '#lib/components/common/confirm.js';
+	import { needsCode } from '#lib/components/common/twofactor.js';
+	import { auth } from '#lib/stores/auth.svelte.js';
 	import { formatDateTime } from '#lib/utils/time.js';
 	import PermissionPicker from './PermissionPicker.svelte';
 	import { inviteDefaults } from './permissions.js';
@@ -26,6 +29,7 @@
 	let role = $state('developer');
 	let keys = $state<Permission[]>([]);
 	let password = $state('');
+	let code = $state('');
 	let errors = $state<Record<string, string>>({});
 	let message = $state<string>();
 	let busy = $state(false);
@@ -33,7 +37,7 @@
 
 	$effect(() => {
 		if (open) {
-			email = password = '';
+			email = password = code = '';
 			role = 'developer';
 			keys = mode.kind === 'workspace' ? inviteDefaults(mode.mine) : [];
 			errors = {};
@@ -72,6 +76,7 @@
 				};
 		}
 	});
+	const withCode = $derived(needsCode(request.action, auth.me?.user.totp ?? false));
 
 	async function handleSubmit(e: SubmitEvent) {
 		e.preventDefault();
@@ -91,12 +96,17 @@
 					{ confirm: token }
 				);
 			},
-			'settings'
+			'settings',
+			withCode ? code : ''
 		);
 		busy = false;
 		if (r.ok) oncreated();
 		else {
-			errors = { ...r.fields, ...(r.password ? { password: r.password } : {}) };
+			errors = {
+				...r.fields,
+				...(r.password ? { password: r.password } : {}),
+				...(r.code ? { code: r.code } : {})
+			};
 			message = r.message;
 		}
 	}
@@ -147,6 +157,7 @@
 				{/if}
 			{/if}
 			<PasswordField bind:value={password} error={errors.password} />
+			{#if withCode}<CodeField bind:value={code} error={errors.code} />{/if}
 			{#if message}<Callout tone="danger">{message}</Callout>{/if}
 		</form>
 	{/if}
@@ -157,7 +168,12 @@
 			<Button variant="ghost" disabled={busy} onclick={() => (open = false)}>
 				{t('common.cancel')}
 			</Button>
-			<Button type="submit" form="invite-form" loading={busy} disabled={!email.trim() || !password}>
+			<Button
+				type="submit"
+				form="invite-form"
+				loading={busy}
+				disabled={!email.trim() || !password || (withCode && !code.trim())}
+			>
 				{t('settings.invites.create')}
 			</Button>
 		{/if}

@@ -20,10 +20,12 @@ type SelfUser struct {
 	Lang    string `json:"lang"`
 	IsAdmin bool   `json:"is_admin"`
 	Created int64  `json:"created"`
+	// TOTP is whether two-factor sign-in is on (S18-ENR-5).
+	TOTP bool `json:"totp"`
 }
 
 func selfUser(u users.User) SelfUser {
-	return SelfUser{ID: u.ID, Email: u.Email, Name: u.Name, TZ: u.TZ, Lang: u.Lang, IsAdmin: u.IsAdmin, Created: u.Created}
+	return SelfUser{ID: u.ID, Email: u.Email, Name: u.Name, TZ: u.TZ, Lang: u.Lang, IsAdmin: u.IsAdmin, Created: u.Created, TOTP: u.TOTP()}
 }
 
 type workspaceRef struct {
@@ -31,6 +33,8 @@ type workspaceRef struct {
 	Slug   string            `json:"slug"`
 	Name   string            `json:"name"`
 	Status workspaces.Status `json:"status"`
+	// TOTPRequired: the workspace refuses callers without two-factor sign-in (S18-WS-3).
+	TOTPRequired bool `json:"totp_required"`
 }
 
 type memberView struct {
@@ -81,7 +85,7 @@ func ReadMe(ctx context.Context, q db.Querier, user users.User, session auth.Ses
 	}
 	for _, m := range memberships {
 		out.Memberships = append(out.Memberships, memberView{
-			Workspace: workspaceRef{ID: m.ID, Slug: m.Slug, Name: m.Name, Status: m.Status}, Role: m.Role, Permissions: m.Permissions,
+			Workspace: workspaceRef{ID: m.ID, Slug: m.Slug, Name: m.Name, Status: m.Status, TOTPRequired: m.TOTPRequired}, Role: m.Role, Permissions: m.Permissions,
 		})
 	}
 	return out, nil

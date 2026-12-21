@@ -1,5 +1,30 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { all } from './http.js';
+import { all, api, setTotpRequiredHandler } from './http.js';
+
+describe('totp_required', () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	const answer = (code: string) =>
+		vi.stubGlobal('fetch', () =>
+			Promise.resolve(
+				new Response(JSON.stringify({ code, message: 'x' }), {
+					status: 403,
+					headers: { 'content-type': 'application/json' }
+				})
+			)
+		);
+
+	it.each([
+		{ code: 'totp_required', calls: 1 },
+		{ code: 'forbidden', calls: 0 }
+	])('S18-WS-2 a 403 $code calls the handler $calls times', async ({ code, calls }) => {
+		const handler = vi.fn();
+		setTotpRequiredHandler(handler);
+		answer(code);
+		await expect(api.get('/w/acme/sites')).rejects.toMatchObject({ status: 403, code });
+		expect(handler).toHaveBeenCalledTimes(calls);
+	});
+});
 
 describe('all', () => {
 	afterEach(() => vi.unstubAllGlobals());

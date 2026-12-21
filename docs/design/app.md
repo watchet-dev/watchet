@@ -417,7 +417,9 @@ Items marked **(later)** are not built.
 - **`/login`**: card with email, password and "Sign in"; inline errors for
   invalid credentials, `429` "Too many attempts, retry in Ns" and network
   errors with Retry; success goes to `?next=` (same-origin path only) or `/`.
-  No sign-up.
+  An account with two-factor sign-in then gets a code step that also takes a
+  recovery code, with "Back" to the password; an expired ticket returns to
+  the password. No sign-up.
 - **`/invite#<token>`**: loading; invalid or expired shows a message;
   otherwise the workspace, role, inviter and invited email, with texts per
   invite kind (name and slug fields for a new-workspace invite). Signed out:
@@ -437,7 +439,9 @@ Items marked **(later)** are not built.
   name, 24 h uptime, 24 h latency sparkline), recent notifications with
   delivery ✓/✗, and a first-run checklist while the workspace is empty. A
   suspended workspace shows a banner. A non-member gets the "No access" card;
-  an admin sees "Add me as a member", confirmed and logged.
+  an admin sees "Add me as a member", confirmed and logged. In a workspace
+  that requires two-factor sign-in, a member or admin without it sees only
+  the "Turn on two-factor sign-in" card, which links to `/account`.
 
 ### Sites and SSL
 
@@ -573,18 +577,25 @@ The hub storage card is on `/admin/settings`.
 
 - **`/w/[slug]/settings`**: Members (list, owner badge, role change, "Edit
   access" with permission checkboxes grouped by area, keys the actor lacks
-  disabled, "Make owner" for the owner, remove), Invites (create a link with
-  the same checkboxes and restore off, pending list, revoke) and the audit log
-  (paged, filter by action).
+  disabled, "Make owner" for the owner, remove; a 2FA mark per member for the
+  owner, managers and admins), Invites (create a link with the same checkboxes
+  and restore off, pending list, revoke), the audit log (paged, filter by
+  action) and, for the owner, Security (the switch that requires two-factor
+  sign-in; turning it on needs the owner's own two-factor sign-in first).
 - **`/account`**: profile (name, email, time zone, password change with the
-  current password), sessions (list, revoke, sign out everywhere), appearance
-  (language, density).
+  current password), two-factor sign-in (on or off with the date and the
+  recovery codes left; turning on takes the password, the QR code or secret
+  and a code, then shows ten recovery codes once with Copy and Download;
+  turning off takes the password and a code or a recovery code, new codes
+  the password and a code), sessions (list,
+  revoke, sign out everywhere), appearance (language, density).
 - **`/admin/*`**: Workspaces (status, counts and owner; create, rename,
   suspend and resume, delete and restore with a 7-day countdown; limits and
   "Allow private targets" behind a confirm dialog with a warning; "Invite to a
   new workspace" with its pending list; "Transfer ownership", and
-  "Ownership invite" when the owner is alone); Users (list, disable, grant
-  and revoke admin); Hub alerts (hub channels, the `hub_health` rule,
+  "Ownership invite" when the owner is alone); Users (list with a 2FA column,
+  disable, grant and revoke admin, "Reset two-factor" for a regular user);
+  Hub alerts (hub channels, the `hub_health` rule,
   history); Settings (URLs, data retention, hub backup schedule and keep, the
   list, "Create now", the CLI command to download, network-check targets,
   backup storage); System (system info, the network check state, version and

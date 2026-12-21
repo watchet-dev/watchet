@@ -12,9 +12,11 @@ var (
 	ErrConfirmInvalid  = errors.New("invalid confirmation")
 )
 
-// Confirmation is the identity and operation bound to a single token.
+// Confirmation is the identity and operation bound to a single token. TOTPSince is the account's two-factor state
+// when the token was given, so a token given for the password alone stops counting once TOTP is on (S18-CNF-1).
 type Confirmation struct {
 	SessionID, UserID, Action, Target string
+	TOTPSince                         int64
 }
 
 type confirmation struct {

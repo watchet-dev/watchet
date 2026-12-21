@@ -114,7 +114,7 @@ These win over any other file on conflict.
 | Stack | Hub: Go standard library HTTP + small libraries (no PocketBase, O-4), SQLite (WAL, `modernc.org/sqlite`), goose migrations, CGO-free single binary embedding the SPA. SPA: Svelte 5 + TS, SvelteKit adapter-static, shadcn-svelte, uPlot. Agent: Go (reads `/proc` and `/sys` itself) + restic |
 | Binaries | Hub `watchet`, agent `watchet-agent` (linux amd64/arm64/armv7), CGO-free; agents and their install script are published with each GitHub release, never served by the hub (O-2) |
 | Hosting | One host with the data dir on a local disk; public and machine URLs on a domain from the first install, so moving the hub changes only DNS (O-16) |
-| Access | Workspaces; hub admin / workspace owner / developer with permission keys / observer; admin not implicitly a member, joins only through an audited, mandatory notice; invite-only accounts, invites bound to an email (bearer links, 7 d); password confirmation bound to action and target; audit log; TOTP later, mandatory for hub admins (O-11, O-12, O-20) |
+| Access | Workspaces; hub admin / workspace owner / developer with permission keys / observer; admin not implicitly a member, joins only through an audited, mandatory notice; invite-only accounts, invites bound to an email (bearer links, 7 d); password confirmation bound to action and target; audit log; optional TOTP two-factor sign-in, which a workspace owner can require (O-11, O-12, O-20) |
 | Network | UI public over HTTPS with sign-in; cookie sessions with CSRF protection; optional separate machine URL (O-9); sign-in throttling never locks an account (O-18) |
 | Outbound | Workspace-initiated connections (checks, channel sends) go through the egress guard, without proxies: loopback, link-local, metadata, multicast and broadcast addresses always refused; private, CGNAT, reserved and documentation ranges and the hub's own addresses refused unless an admin allows them for that workspace (O-18). Lookups shared by every workspace (domain registration, Stage 12) always use the restricted policy |
 | Hub network | Network check every 30 s against 3 public targets; while the hub is offline, site and server failures do not alert and delivery pauses; `hub_health` after 2 min |
@@ -269,7 +269,7 @@ the original stage specs; their record is in the git history.
 - O-11 Workspaces; roles hub admin / developer / observer, joined by a workspace owner and per-member permission
   keys in Stage 6; admin not implicitly a member.
 - O-12 Audit log; password confirmation for dangerous actions; soft delete 7 d; hub backups downloaded
-  only via CLI; TOTP **(later)**.
+  only via CLI; optional TOTP two-factor sign-in (Stage 18).
 - O-13 Dumps cannot be deleted through the hub: no delete route; deleted servers and workspaces
   archive their repositories; final removal only by CLI on the hub server; automatic retention never goes below
   a floor set in the server config; lowering retention takes effect after 7 days with a notification; hub S3

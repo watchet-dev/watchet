@@ -45,6 +45,12 @@ export function setUnauthenticatedHandler(fn: () => void) {
 	onUnauthenticated = fn;
 }
 
+/** Called on a 403 `totp_required`: a workspace started requiring two-factor sign-in (S18-WS-2). */
+let onTotpRequired: (() => void) | null = null;
+export function setTotpRequiredHandler(fn: () => void) {
+	onTotpRequired = fn;
+}
+
 export async function request<T>(method: string, path: string, opts: Options = {}): Promise<T> {
 	let url = API + path;
 	if (opts.query) {
@@ -92,6 +98,7 @@ export async function request<T>(method: string, path: string, opts: Options = {
 		Number(res.headers.get('Retry-After') ?? 0)
 	);
 	if (res.status === 401 && !path.startsWith('/auth/login')) onUnauthenticated?.();
+	if (res.status === 403 && err.code === 'totp_required') onTotpRequired?.();
 	throw err;
 }
 
@@ -111,13 +118,15 @@ export const ws = (slug: string, path = '') => `/w/${encodeURIComponent(slug)}${
 
 /**
  * Asks the hub for a confirm token (the user re-enters the password), for routes whose action needs
- * one (route catalog "Confirm" column). Pass the result as `opts.confirm` of the real request.
+ * one (route catalog "Confirm" column). Pass the result as `opts.confirm` of the real request. A user
+ * with TOTP on also gives an authenticator code for the actions of S18-CNF-1.
  */
-export async function confirm(password: string, action: string, target: string) {
+export async function confirm(password: string, action: string, target: string, code = '') {
 	const r = await api.post<{ confirm_token: string; expires_ms: number }>('/auth/confirm', {
 		password,
 		action,
-		target
+		target,
+		...(code ? { code } : {})
 	});
 	return r.confirm_token;
 }

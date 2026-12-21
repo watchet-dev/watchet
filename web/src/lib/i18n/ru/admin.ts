@@ -325,5 +325,15 @@ export default {
 	'admin.sys.config': 'Конфигурация',
 	'admin.sys.key': 'Ключ',
 	'admin.sys.value': 'Значение',
-	'admin.sys.source': 'Источник'
+	'admin.sys.source': 'Источник',
+	'admin.users.col_totp': '2FA',
+	'admin.users.totp_on': 'Включён',
+	'admin.users.totp_off': 'Выключен',
+	'admin.users.totp_reset': 'Сбросить 2FA',
+	'admin.users.confirm.totp_reset_title': 'Сбросить двухфакторный вход для {name}?',
+	'admin.users.confirm.totp_reset_text':
+		'Приложение-аутентификатор и коды восстановления перестанут работать, все сеансы пользователя завершатся. Войти можно будет по паролю, а двухфакторный вход включить снова.',
+	'admin.users.done.totp_reset': 'Двухфакторный вход сброшен: {name}',
+	'admin.users.error.target_admin':
+		'Двухфакторный вход администратора хаба сбрасывается только на самом хабе: watchet user reset-2fa <email>.'
 };

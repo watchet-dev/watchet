@@ -171,6 +171,7 @@ Every command takes `--dir` and the config env like `serve`. Exit codes: 0 succe
 | `user create-admin <email> --name <name> [--password-stdin]` | yes | the first admin and any later one (04 `S0-SETUP-2`) |
 | `user reset-password <email> [--password-stdin]` | yes | sets a new password: generated (20 Crockford base32 chars, printed once) or the first stdin line (validated); revokes all sessions |
 | `user make-admin <email>` | yes | `is_admin = 1` |
+| `user reset-2fa <email>` | yes | turns two-factor sign-in off, admins included: deletes the secret and the recovery codes, revokes all sessions, audits `user.reset_2fa` (`S18-RST-2`) |
 | `user disable <email>` | yes | `disabled = 1`, revokes sessions, notifies the workspaces the user owns (`S6-ADM-5`); refused for the last enabled admin |
 | `backup create --out <file> [--force]` | yes | an archive at `<file>` (`S0-BAK-1/4`, trigger `cli`) |
 | `backup list` | yes | archives in `<dir>/backups/` |

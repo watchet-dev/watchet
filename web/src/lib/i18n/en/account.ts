@@ -32,5 +32,36 @@ export default {
 	'account.appearance.density': 'Density',
 	'account.appearance.comfortable': 'Comfortable',
 	'account.appearance.compact': 'Compact',
-	'account.appearance.density_help': 'Saved in this browser only.'
+	'account.appearance.density_help': 'Saved in this browser only.',
+
+	'account.totp.title': 'Two-factor sign-in',
+	'account.totp.text':
+		'Asks for a code from an authenticator app after your password. Turning it on or off signs you out on every other device.',
+	'account.totp.on': 'On',
+	'account.totp.off': 'Off',
+	'account.totp.off_text': 'Only your password protects the account.',
+	'account.totp.since': 'since {date}',
+	'account.totp.left.one': '{n} recovery code left',
+	'account.totp.left.other': '{n} recovery codes left',
+	'account.totp.enable': 'Turn on',
+	'account.totp.disable': 'Turn off',
+	'account.totp.renew': 'New recovery codes',
+	'account.totp.enable_title': 'Turn on two-factor sign-in',
+	'account.totp.step_password': 'Enter your password to start.',
+	'account.totp.step_scan':
+		'Scan the QR code with an authenticator app or enter the secret by hand, then enter the 6-digit code the app shows.',
+	'account.totp.step_codes': 'Two-factor sign-in is on. Other devices were signed out.',
+	'account.totp.continue': 'Continue',
+	'account.totp.qr_alt': 'QR code for your authenticator app',
+	'account.totp.secret': 'Secret',
+	'account.totp.codes_once':
+		'Save these recovery codes somewhere safe: each one signs you in once without your phone. They are shown only now.',
+	'account.totp.codes_label': 'Recovery codes',
+	'account.totp.download': 'Download',
+	'account.totp.file_title': 'Watchet recovery codes',
+	'account.totp.disable_title': 'Turn off two-factor sign-in?',
+	'account.totp.disable_text':
+		'Your authenticator app and recovery codes stop working, and other devices are signed out.',
+	'account.totp.renew_title': 'New recovery codes',
+	'account.totp.renew_text': 'The old recovery codes stop working.'
 };

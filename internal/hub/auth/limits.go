@@ -27,6 +27,9 @@ const (
 	succeeded
 	// abandoned: the client left during the login_email delay; the failure stays spent, the hash returns.
 	abandoned
+	// passed: the password was right and the code step follows; the failure returns without clearing earlier
+	// failures, the hash stays spent (S18-LOG-4).
+	passed
 )
 
 type limits struct {
@@ -93,12 +96,20 @@ func refund(gates []gate) {
 
 // login reserves a failed attempt and a hash; the returned function settles them and must be called once.
 func (l *limits) login(ctx context.Context, email string, ip netip.Addr) (func(outcome), error) {
+	return l.signIn(ctx, email, ip, []gate{{l.hashIP, ratelimit.IPKey(ip)}})
+}
+
+// code reserves a failed attempt of the sign-in code step, which hashes nothing (S18-LOG-4).
+func (l *limits) code(ctx context.Context, email string, ip netip.Addr) (func(outcome), error) {
+	return l.signIn(ctx, email, ip, nil)
+}
+
+func (l *limits) signIn(ctx context.Context, email string, ip netip.Addr, hashes []gate) (func(outcome), error) {
 	pair := gate{l.pair, pairKey(email, ip)}
 	failures := []gate{pair, {l.ip, ratelimit.IPKey(ip)}}
 	if key, ok := ratelimit.NetKey(ip); ok {
 		failures = append(failures, gate{l.net, key})
 	}
-	hashes := []gate{{l.hashIP, ratelimit.IPKey(ip)}}
 	if err := reserve(slices.Concat(failures, hashes)); err != nil {
 		return nil, err
 	}
@@ -109,6 +120,8 @@ func (l *limits) login(ctx context.Context, email string, ip netip.Addr) (func(o
 		case succeeded:
 			l.pair.Reset(pair.key)
 			refund(failures[1:])
+		case passed:
+			refund(failures)
 		case abandoned:
 			refund(hashes)
 		default:
