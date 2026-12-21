@@ -86,17 +86,18 @@ type incident struct {
 	ID        string
 	RuleID    *string
 	StartedMS int64
+	Held      string // the event a mute held back, "" for none
 }
 
 const incidentColumns = `id, coalesce(workspace_id, ''), source_type, source_id, detail_id,
-	source_name, kind, severity, last_reason, url, coalesce(value, 0), rule_id, started_ms`
+	source_name, kind, severity, last_reason, url, coalesce(value, 0), rule_id, started_ms, held`
 
 type scanner interface{ Scan(...any) error }
 
 func scanIncident(row scanner) (incident, error) {
 	var i incident
 	err := row.Scan(&i.ID, &i.WorkspaceID, &i.SourceType, &i.SourceID, &i.DetailID,
-		&i.SourceName, &i.Kind, &i.Severity, &i.Reason, &i.URL, &i.Value, &i.RuleID, &i.StartedMS)
+		&i.SourceName, &i.Kind, &i.Severity, &i.Reason, &i.URL, &i.Value, &i.RuleID, &i.StartedMS, &i.Held)
 	return i, err
 }
 
@@ -172,15 +173,26 @@ func updateOpen(ctx context.Context, tx *db.Tx, scope *string, id string, e Even
 func updateResolved(ctx context.Context, tx *db.Tx, scope *string, i incident) error {
 	now := tx.Now().UnixMilli()
 	_, err := tx.ExecContext(ctx, `
-		UPDATE incidents SET state = 'resolved', resolved_ms = ?, last_reason = ?, updated = ?
+		UPDATE incidents SET state = 'resolved', resolved_ms = ?, last_reason = ?, held = '', updated = ?
 		WHERE workspace_id IS ? AND id = ? AND state = 'open'`, now, i.Reason, now, scope, i.ID)
 	return err
 }
 
 func markNotified(ctx context.Context, tx *db.Tx, scope *string, id string) error {
 	now := tx.Now().UnixMilli()
-	_, err := tx.ExecContext(ctx, "UPDATE incidents SET last_notified_ms = ?, updated = ? WHERE workspace_id IS ? AND id = ?", now, now, scope, id)
+	_, err := tx.ExecContext(ctx, "UPDATE incidents SET last_notified_ms = ?, held = '', updated = ? WHERE workspace_id IS ? AND id = ?", now, now, scope, id)
 	return err
+}
+
+func setHeld(ctx context.Context, tx *db.Tx, scope *string, id, event string) error {
+	_, err := tx.ExecContext(ctx, "UPDATE incidents SET held = ?, updated = ? WHERE workspace_id IS ? AND id = ?",
+		event, tx.Now().UnixMilli(), scope, id)
+	return err
+}
+
+// heldIncidents is a platform-only traversal. Each incident carries its scope.
+func heldIncidents(ctx context.Context, q db.Querier) ([]incident, error) {
+	return queryIncidents(ctx, q, "SELECT "+incidentColumns+" FROM incidents WHERE state = 'open' AND held <> '' ORDER BY id")
 }
 
 func ruleChannels(ctx context.Context, q db.Querier, scope *string, ruleID string) ([]string, error) {

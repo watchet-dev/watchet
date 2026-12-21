@@ -245,6 +245,9 @@ func (e *Engine) observe(ctx context.Context, tx *db.Tx, scope *string, i incide
 		return err
 	}
 	i.Severity, i.Reason, i.Value = event.Severity, event.Reason, event.Value
+	if i.Held == "opened" {
+		return e.queue(ctx, tx, scope, i, k, "opened") // nobody has heard of the incident yet
+	}
 	return e.queue(ctx, tx, scope, i, k, "escalated")
 }
 

@@ -35,7 +35,7 @@ func (s *fallbackState) allow(now time.Time) bool {
 // SetNotifierLookup wires direct hub health delivery outside the writer.
 func (e *Engine) SetNotifierLookup(lookup NotifierLookup) { e.direct = lookup }
 
-// RegisterJobs adds periodic reminders and hub health checks.
+// RegisterJobs adds hub health checks and the job for reminders and messages held back by a mute.
 func (e *Engine) RegisterJobs(r *jobs.Runner, snapshot func() health.Snapshot) error {
 	if err := r.Register(jobs.Job{Name: "alerting_remind", Schedule: jobs.Every(time.Minute), Timeout: 30 * time.Second, Run: e.remind}); err != nil {
 		return err
@@ -48,6 +48,16 @@ func (e *Engine) RegisterJobs(r *jobs.Runner, snapshot func() health.Snapshot) e
 
 func (e *Engine) remind(ctx context.Context) error {
 	return e.db.WriteLow(ctx, func(tx *db.Tx) error {
+		// Held messages go first: they count as the incident's last one, so no reminder follows in the same run.
+		held, err := heldIncidents(ctx, tx)
+		if err != nil {
+			return err
+		}
+		for _, i := range held {
+			if err := e.release(ctx, tx, i); err != nil {
+				return err
+			}
+		}
 		items, err := reminderCandidates(ctx, tx, tx.Now())
 		if err != nil {
 			return err

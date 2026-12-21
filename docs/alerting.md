@@ -170,10 +170,15 @@ thresholds can also be changed on the server's **Thresholds** tab. The defaults 
 ## Mute
 
 The **Mute** menu on a site, server or error project silences it for 1 hour, 8 hours, 24 hours, 7 days or a year.
-Incidents are still recorded, but nothing is sent until the mute ends or you choose **Unmute**. A site and a
+Incidents are still recorded, but no alert is sent until the mute ends or you choose **Unmute**. A site and a
 standalone certificate host can also be muted until a set time from their edit form. To mute or unmute several
 sites, certificate hosts, servers or heartbeats at once, select them in their list (see
 [Groups and bulk actions](sites.md#groups-and-bulk-actions)).
+
+Within a minute after the mute ends, the hub sends the alert of every incident that began during it and is still
+open, with the time it began ("Since 14:05 (3 h)"), and the alert of one whose severity rose meanwhile. An
+incident that began and resolved during the mute sends nothing, and single notices such as a new error are not
+sent later.
 
 ## Buttons in Telegram
 

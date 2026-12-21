@@ -507,7 +507,7 @@ CREATE TABLE incidents (
     event_count      INTEGER NOT NULL DEFAULT 1 CHECK (event_count >= 1),
     acked            INTEGER NOT NULL DEFAULT 0 CHECK (acked IN (0, 1)),
     created          INTEGER NOT NULL,
-    updated          INTEGER NOT NULL, acked_by TEXT NOT NULL DEFAULT '' CHECK (length(acked_by) <= 200),
+    updated          INTEGER NOT NULL, acked_by TEXT NOT NULL DEFAULT '' CHECK (length(acked_by) <= 200), held TEXT NOT NULL DEFAULT '' CHECK (held IN ('', 'opened', 'escalated')),
     CHECK ((workspace_id IS NULL) = (source_type = 'hub')),
     CHECK ((state = 'resolved') = (resolved_ms IS NOT NULL)),
     CHECK (point = 0 OR state = 'resolved')

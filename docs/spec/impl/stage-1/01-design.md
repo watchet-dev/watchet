@@ -127,7 +127,14 @@ All four calls take `(ctx, tx, …)`, use `tx.Now()` for time, and write only th
   dropped, never used. `Mandatory` kinds with an empty result fall back to every enabled channel of the
   workspace.
 - **S1-ENG-12** Mute: the resolver's `MutedUntil(sourceID)` later than now and the kind not `Mandatory` → no
-  message. Messages skipped by a disabled rule or a mute are not stored and never replayed. Otherwise one
+  message now. Messages skipped by a disabled rule, a missing channel or a mute are not stored and never replayed,
+  with one exception: an `opened` or `escalated` message that only the mute stopped is held on the open incident
+  (`held`). An incident whose `opened` is held keeps it when its severity rises. `alerting_remind` (S1-ENG-15)
+  looks at the held incidents first, every minute: while the mute lasts (extended ones included) or the workspace
+  is not active, the message stays held; once the mute is over, whether it ran out or was lifted, `held` is
+  cleared and the message goes through S1-ENG-11 with the incident's current severity and reason, so a rule
+  disabled or a channel removed meanwhile drops it for good. An incident that resolves first clears `held` and
+  stays silent. Points are never held. A message that is not stopped is one
   `notifications_log` row per routed channel, `state` pending, `next_attempt_ms` now, rendered `title` and `body`
   (S1-OUT-2), and `last_notified_ms` = now on the incident. After commit (`tx.AfterCommit`) the engine wakes the
   sender.
@@ -143,7 +150,8 @@ All four calls take `(ctx, tx, …)`, use `tx.Now()` for time, and write only th
     38 min, recovered", times in the hub's display zone, UTC when unset).
 - **S1-ENG-15** Reminders: job `alerting_remind`, every minute, in one `db.WriteLow`: for each open incident whose
   matched rule has `repeat_s > 0` and `last_notified_ms + repeat_s·1000 ≤ now`, queue `reminder` through the same
-  routing and mute rules and set `last_notified_ms`.
+  routing and mute rules and set `last_notified_ms`. The same run first sends the messages a mute held back
+  (S1-ENG-12).
 - **S1-ENG-16** Restart: the engine keeps no state in memory between calls; every call reads the open incident
   by key inside the transaction, so a restart needs no reload step. The partial unique index
   `incidents_open` turns a concurrent duplicate insert into a constraint error, which `Open` retries once as an

@@ -131,16 +131,16 @@ func (e *Engine) queue(ctx context.Context, tx *db.Tx, scope *string, i incident
 	if err != nil || !r.Enabled && !k.Mandatory {
 		return err
 	}
-	resolver := e.sources[i.SourceType]
-	if resolver != nil && !k.Mandatory {
-		mute, err := resolver.MutedUntil(ctx, i.SourceID)
-		if err != nil || mute.After(tx.Now()) {
-			return err
-		}
-	}
-	routed, err := e.route(ctx, tx, scope, i, r, resolver, k.Mandatory)
+	routed, err := e.route(ctx, tx, scope, i, r, e.sources[i.SourceType], k.Mandatory)
 	if err != nil || len(routed) == 0 {
 		return err
+	}
+	// The mute comes last: only a message that would go out without it is held.
+	if muted, err := e.muted(ctx, i, k, tx.Now()); err != nil || muted {
+		if err != nil || event != "opened" && event != "escalated" {
+			return err
+		}
+		return setHeld(ctx, tx, scope, i.ID, event)
 	}
 	d, err := e.draft(ctx, tx, scope, i, event, tx.Now())
 	if err != nil {
@@ -152,6 +152,32 @@ func (e *Engine) queue(ctx context.Context, tx *db.Tx, scope *string, i incident
 		}
 	}
 	return e.notified(ctx, tx, scope, i.ID)
+}
+
+func (e *Engine) muted(ctx context.Context, i incident, k KindSpec, now time.Time) (bool, error) {
+	resolver := e.sources[i.SourceType]
+	if resolver == nil || k.Mandatory {
+		return false, nil
+	}
+	until, err := resolver.MutedUntil(ctx, i.SourceID)
+	return until.After(now), err
+}
+
+// release sends the message a mute held back once the mute is over (S1-ENG-12). The mark is cleared even when the
+// message no longer has where to go, so a rule or a channel enabled later does not announce an old incident.
+func (e *Engine) release(ctx context.Context, tx *db.Tx, i incident) error {
+	k, active, err := e.validate(ctx, tx, &i.Event, false)
+	if err != nil || !active {
+		return err
+	}
+	if muted, err := e.muted(ctx, i, k, tx.Now()); err != nil || muted {
+		return err
+	}
+	scope := scopeID(i.WorkspaceID)
+	if err := setHeld(ctx, tx, scope, i.ID, ""); err != nil {
+		return err
+	}
+	return e.queue(ctx, tx, scope, i, k, i.Held)
 }
 
 func (e *Engine) route(ctx context.Context, q db.Querier, scope *string, i incident, r rule, resolver SourceResolver, mandatory bool) ([]channel, error) {
