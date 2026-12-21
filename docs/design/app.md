@@ -366,7 +366,9 @@ form as it was. A form left as it opened closes at once, closing stays blocked
 while a request runs, and a successful submit closes without asking.
 Destructive confirmations name the object, use the danger button, and ask for
 the password when the action requires it; the confirm button stays disabled
-until the input is valid.
+until the input is valid. A dialog or drawer keeps the object it was opened
+for: a poll that reorders the list, or drops the object from it, changes
+neither what the dialog names nor what its button acts on.
 
 ### Toasts
 
