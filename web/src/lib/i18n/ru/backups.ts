@@ -330,5 +330,6 @@ export default {
 	'backups.target.step.read': 'чтение',
 	'backups.target.step.list': 'список объектов',
 	'backups.target.step.delete': 'удаление',
-	'backups.target.step.versioning': 'чтение версионирования'
+	'backups.target.step.versioning': 'чтение версионирования',
+	'backups.target.step.versions': 'чтение версий объектов'
 };

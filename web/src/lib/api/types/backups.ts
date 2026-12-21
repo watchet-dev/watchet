@@ -202,4 +202,4 @@ export type TargetProposal =
 	  };
 
 /** The step a failed probe stopped at (S14-TGT-2). */
-export type ProbeStep = 'put' | 'read' | 'list' | 'delete' | 'versioning';
+export type ProbeStep = 'put' | 'read' | 'list' | 'delete' | 'versioning' | 'versions';

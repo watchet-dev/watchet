@@ -49,7 +49,7 @@ export function missingFields(f: BucketForm): string[] {
 	return out;
 }
 
-const STEPS: readonly string[] = ['put', 'read', 'list', 'delete', 'versioning'];
+const STEPS: readonly string[] = ['put', 'read', 'list', 'delete', 'versioning', 'versions'];
 
 /** The step and the S3 code of a 422 `probe_failed` (S14-API-3), else null. */
 export function probeFailure(e: unknown): { step: ProbeStep; code: string } | null {

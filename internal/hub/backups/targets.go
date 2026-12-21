@@ -269,6 +269,7 @@ func (s *Storage) ProbeTarget(ctx context.Context, workspace string, in TargetIn
 	}); err != nil || !found {
 		return fail("list", err)
 	}
+	versioning, step, versionErr := probeVersioning(ctx, client, key, version)
 	if err := client.Delete(ctx, key, version); err != nil {
 		// The bucket's default retention keeps the version until it expires; a delete marker hides it.
 		if !s3.Locked(err) || version == "" {
@@ -278,14 +279,37 @@ func (s *Storage) ProbeTarget(ctx context.Context, workspace string, in TargetIn
 			return fail("delete", err)
 		}
 	}
-	versioning, err := client.Versioning(ctx)
-	if s3.StatusOf(err) == http.StatusNotImplemented {
-		return "", nil
-	}
-	if err != nil {
-		return fail("versioning", err)
+	if step != "" {
+		return fail(step, versionErr)
 	}
 	return versioning, nil
+}
+
+// probeVersioning reads the bucket's versioning state. With versioning on it also reads the probe's version and
+// finds it in a version listing, as a repository's reads pin the version they started on and its scans list
+// versions. It returns the failed step and its error.
+func probeVersioning(ctx context.Context, client *s3.Client, key, version string) (string, string, error) {
+	versioning, err := client.Versioning(ctx)
+	if s3.StatusOf(err) == http.StatusNotImplemented {
+		return "", "", nil
+	}
+	if err != nil {
+		return "", "versioning", err
+	}
+	if versioning != "Enabled" {
+		return versioning, "", nil
+	}
+	if _, err := client.Head(ctx, key, version); err != nil {
+		return "", "versions", err
+	}
+	found := false
+	if err := client.ListVersions(ctx, key, func(v s3.Version) error {
+		found = found || v.Key == key
+		return nil
+	}); err != nil || !found {
+		return "", "versions", err
+	}
+	return versioning, "", nil
 }
 
 // ProposeTargetTx stores a probed proposal, notifies and audits it (S14-TGT-2).

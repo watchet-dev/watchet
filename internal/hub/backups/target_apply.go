@@ -53,20 +53,20 @@ func (s *Service) applyTarget(ctx context.Context, target Target) error {
 	}
 	applied := false
 	err = s.db.Write(ctx, func(tx *db.Tx) error {
-		for _, plan := range plans {
+		// The copies ran outside this write: a repository created, maintenance started or a change cancelled
+		// meanwhile leaves the change for the next run, which plans again. Nothing is written before these checks.
+		current, err := activeWorkspaceRepos(ctx, tx, target.WorkspaceID)
+		if err != nil || !samePlan(current, plans) {
+			return err
+		}
+		for _, record := range current {
 			if blocked, err := s.maintenanceActive(ctx, tx, maintenanceTarget{
-				repo: plan.old.repo, window: plan.old.window,
-				command: plan.old.command,
+				repo: record.repo, window: record.window, command: record.command,
 			}); err != nil || blocked {
 				return err
 			}
 		}
 		if busy, err := workspaceBackupsBusy(ctx, tx, target.WorkspaceID); err != nil || busy {
-			return err
-		}
-		// The copies ran outside this write: a repository created or a change cancelled meanwhile leaves the
-		// change for the next run, which plans again. Nothing is written before these checks.
-		if current, err := activeWorkspaceRepos(ctx, tx, target.WorkspaceID); err != nil || !samePlan(current, plans) {
 			return err
 		}
 		ok, err := activateTarget(ctx, tx, target.ID, tx.Now().UnixMilli())

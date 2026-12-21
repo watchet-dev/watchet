@@ -585,3 +585,24 @@ func TestS14_SHR_1_S14_SHR_2_S14_SHR_3_S14_STO_7_ShrinkAlertAndBucketReceipts(t 
 		t.Fatalf("reconcile kept a deleted snapshot present: %v", rows)
 	}
 }
+
+// Without Object Lock on the hub bucket, a refused delete of a version is a failure (a key that may not delete
+// versions), not a lock to wait out (S14-LCK-4).
+func TestS14_LCK_4_RefusedDeleteWithoutObjectLockFails(t *testing.T) {
+	f, m := newBucketFixture(t, "hub", "Enabled", nil)
+	f.do(t, "POST", "?create=true", nil, 200)
+	repo := fixtureRepo(t, f)
+	f.do(t, "POST", "config", strings.NewReader("config"), 200)
+	f.hub.Exec(t, "UPDATE backup_repos SET archived_ms=1,archived_reason='server_deleted' WHERE id=?", repo)
+	m.s3.SetFail(func(r *http.Request) int {
+		if r.Method == http.MethodDelete && r.URL.Query().Has("versionId") {
+			return http.StatusForbidden
+		}
+		return 0
+	})
+	err := m.storage.PurgeRepository(t.Context(), repo)
+	m.s3.SetFail(nil)
+	if err == nil || strings.Contains(err.Error(), "Object Lock") {
+		t.Fatalf("purge with a refused delete = %v", err)
+	}
+}

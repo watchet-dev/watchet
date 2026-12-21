@@ -318,5 +318,6 @@ export default {
 	'backups.target.step.read': 'reading',
 	'backups.target.step.list': 'listing',
 	'backups.target.step.delete': 'deleting',
-	'backups.target.step.versioning': 'reading versioning'
+	'backups.target.step.versioning': 'reading versioning',
+	'backups.target.step.versions': 'reading object versions'
 };

@@ -71,6 +71,7 @@ describe('probeFailure', () => {
 			step: 'put',
 			code: 'AccessDenied'
 		});
+		expect(probeFailure(probe('versions', 'AccessDenied'))?.step).toBe('versions');
 	});
 
 	it.each([

@@ -208,6 +208,12 @@ func (b *bucketObjects) keyVersions(ctx context.Context, prefix string, visit fu
 	return bucketFailure("list", err)
 }
 
+// lockRefused reports a delete of a version refused under the hub bucket's Object Lock. Without Object Lock a refusal
+// is a failure (a key that may not delete versions), not a version to wait out (S14-LCK-4).
+func (b *bucketObjects) lockRefused(err error) bool {
+	return s3.Locked(err) && b.lock != nil && b.lock(b.now()) != nil
+}
+
 // trashDay is the day entries[i] stopped being current: the time of the next newer entry of its key.
 func trashDay(entries []s3.Version, i int) string { return trashDayOf(entries[i-1].LastModified) }
 
@@ -231,7 +237,7 @@ func (b *bucketObjects) pruneTrash(ctx context.Context, now time.Time, days int)
 			case err == nil || errors.Is(err, s3.ErrNotFound):
 				kept[i] = false
 				removed++
-			case s3.Locked(err):
+			case b.lockRefused(err):
 				locked++
 			default:
 				return bucketFailure("delete", err)
@@ -324,7 +330,7 @@ func (b *bucketObjects) purge(ctx context.Context) error {
 		err := b.client.Delete(ctx, v.Key, v.VersionID)
 		switch {
 		case err == nil || errors.Is(err, s3.ErrNotFound):
-		case s3.Locked(err):
+		case b.lockRefused(err):
 			locked++
 		default:
 			return err

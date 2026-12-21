@@ -350,6 +350,15 @@ func TestS14_TGT_8_S14_STO_9_WorkspacePurgeForgetsBucketKeys(t *testing.T) {
 	}
 }
 
+// approveDue approves a change and makes it due without moving the clock: an advance would let the scheduler start an
+// apply of its own, racing the test's run for the copy hook.
+func (f targetFixture) approveDue(t *testing.T, id string) {
+	t.Helper()
+	expectStatus(t, f.seed.Adm.Do("POST", "/api/watchet/hub/backups/targets/"+id+"/approve", nil,
+		apptest.Confirm("backup.target_approve", id)), 200, "")
+	f.hub.Exec(t, "UPDATE backup_targets SET effective_ms=? WHERE id=?", f.hub.Clock().Now().UnixMilli(), id)
+}
+
 // duringKeyCopy runs fn once, while the apply job copies the first key into the workspace bucket.
 func (f targetFixture) duringKeyCopy(fn func()) {
 	var once sync.Once
@@ -368,16 +377,9 @@ func TestS14_TGT_4_S14_TGT_5_ChangesDuringTheCopyStopTheApply(t *testing.T) {
 	f.do(t, "POST", "?create=true", nil, 200)
 	f.do(t, "POST", "keys/"+nameOf("key"), strings.NewReader("key"), 200)
 	f.hub.Exec(t, "UPDATE workspaces SET allow_private_targets=1 WHERE id=?", f.seed.W.ID)
-	// The change is made due without moving the clock: an advance would let the scheduler start an apply of its own,
-	// racing the test's run for the copy hook.
-	approve := func(id string) {
-		expectStatus(t, f.seed.Adm.Do("POST", "/api/watchet/hub/backups/targets/"+id+"/approve", nil,
-			apptest.Confirm("backup.target_approve", id)), 200, "")
-		f.hub.Exec(t, "UPDATE backup_targets SET effective_ms=? WHERE id=?", f.hub.Clock().Now().UnixMilli(), id)
-	}
 	var cancelled, applied targetView
 	f.propose(t, f.ownBucket(s3test.SecretKey), 201, "").Decode(&cancelled)
-	approve(cancelled.ID)
+	f.approveDue(t, cancelled.ID)
 	var status atomic.Int64
 	f.duringKeyCopy(func() { status.Store(int64(f.seed.Dev.Do("POST", f.base+"/target/cancel", nil).Status())) })
 	runHousekeeping(t, f.hub, "backups_targets")
@@ -395,7 +397,7 @@ func TestS14_TGT_4_S14_TGT_5_ChangesDuringTheCopyStopTheApply(t *testing.T) {
 	g := f.storageFixture
 	g.server, g.token = f.hub.Enroll(t, f.seed.W.Slug)
 	f.propose(t, f.ownBucket(s3test.SecretKey), 201, "").Decode(&applied)
-	approve(applied.ID)
+	f.approveDue(t, applied.ID)
 	f.duringKeyCopy(func() {
 		req, err := g.request(context.Background(), "POST", "?create=true", nil)
 		if err == nil {
@@ -461,4 +463,58 @@ func TestS14_TGT_2_S14_TGT_3_TwoFactorUsersConfirm(t *testing.T) {
 	f.propose(t, f.ownBucket(s3test.SecretKey), 201, "").Decode(&proposed)
 	expectStatus(t, f.seed.Adm.Do("POST", "/api/watchet/hub/backups/targets/"+proposed.ID+"/approve", nil,
 		apptest.Confirm("backup.target_approve", proposed.ID)), 200, "")
+}
+
+// A maintenance window opened while the apply copies keys stops that apply: the write checks maintenance on the
+// repositories it reads itself, not on those the run planned from (S14-TGT-5).
+func TestS14_TGT_5_MaintenanceDuringTheCopyStopsTheApply(t *testing.T) {
+	f := newTargetFixture(t)
+	f.do(t, "POST", "?create=true", nil, 200)
+	f.do(t, "POST", "keys/"+nameOf("key"), strings.NewReader("key"), 200)
+	f.hub.Exec(t, "UPDATE workspaces SET allow_private_targets=1 WHERE id=?", f.seed.W.ID)
+	var proposed targetView
+	f.propose(t, f.ownBucket(s3test.SecretKey), 201, "").Decode(&proposed)
+	f.approveDue(t, proposed.ID)
+	opened := f.hub.Clock().Now().UnixMilli()
+	f.duringKeyCopy(func() {
+		f.hub.Exec(t, "UPDATE backup_repos SET window_command_id='maintenance',window_open_ms=? WHERE archived_ms IS NULL", opened)
+	})
+	runHousekeeping(t, f.hub, "backups_targets")
+	f.m.s3.SetFail(nil)
+	if rows := f.hub.Read(t, "SELECT state FROM backup_targets WHERE id=?", proposed.ID); rows[0]["state"] != "approved" {
+		t.Fatalf("an apply during maintenance committed: %v", rows)
+	}
+	if rows := f.hub.Read(t, "SELECT archived_ms FROM backup_repos"); len(rows) != 1 || rows[0]["archived_ms"] != nil {
+		t.Fatalf("an apply during maintenance switched repositories: %v", rows)
+	}
+}
+
+// A key that may read and list only current objects fails the probe of a bucket with versioning: the repository's
+// reads pin the version and its scans list versions (S14-TGT-2).
+func TestS14_TGT_2_VersionedBucketNeedsVersionReads(t *testing.T) {
+	f := newTargetFixture(t)
+	f.m.s3.AddBucket("versioned", "Enabled", nil)
+	f.hub.Exec(t, "UPDATE workspaces SET allow_private_targets=1 WHERE id=?", f.seed.W.ID)
+	body := f.ownBucket(s3test.SecretKey)
+	body["bucket"] = "versioned"
+	for name, denied := range map[string]func(*http.Request) bool{
+		"version read": func(r *http.Request) bool { return r.Method != http.MethodDelete && r.URL.Query().Has("versionId") },
+		"version list": func(r *http.Request) bool { return r.URL.Query().Has("versions") },
+	} {
+		f.m.s3.SetFail(func(r *http.Request) int {
+			if denied(r) {
+				return http.StatusForbidden
+			}
+			return 0
+		})
+		if failed := string(f.propose(t, body, 422, "probe_failed").Body()); !strings.Contains(failed, `"versions"`) {
+			t.Fatalf("%s denied: probe failure = %s", name, failed)
+		}
+	}
+	f.m.s3.SetFail(nil)
+	var proposed targetView
+	f.propose(t, body, 201, "").Decode(&proposed)
+	if proposed.Versioning != "Enabled" {
+		t.Fatalf("proposed = %+v", proposed)
+	}
 }

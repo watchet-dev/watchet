@@ -131,8 +131,8 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
   repository whose last extension is at least 7 days old, the retention of every current version but `locks/` to
   now plus the duration (PutObjectRetention), then records the time; a failure leaves the repository for the next run. A live object therefore stays locked for at
   least the trash period, whatever its upload date, and a deleted one stays locked in the trash.
-- **S14-LCK-4** Trash pruning and `repo purge` leave versions the bucket refuses to delete (403, or MinIO's 400
-  `InvalidRequest`) and retry later.
+- **S14-LCK-4** With Object Lock on the hub bucket, trash pruning and `repo purge` leave versions the bucket refuses
+  to delete (403, or MinIO's 400 `InvalidRequest`) and retry later; without it, a refusal fails the run.
 
 ## Moving the hub disk to the hub bucket
 
@@ -165,8 +165,10 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
   change may be pending, and a change to the hub needs a current bucket. The confirm token is checked before
   anything else and burned in the write. A bucket is probed first through the workspace's egress: put a probe
   object `<prefix>watchet-probe-<random>`, read it back, find it in a listing, delete it (a delete marker when the
-  bucket's default retention keeps the version), and read the bucket's versioning state. A failed step → 422
-  `probe_failed` naming the step and the S3 status and code; nothing is stored. A passed probe stores the proposal, notifies the workspace
+  bucket's default retention keeps the version), and read the bucket's versioning state; with versioning on, also
+  read the probe's version and find it in a version listing (step `versions`), as a repository's reads pin a version
+  and its scans list versions. A failed step → 422 `probe_failed` naming the step and the S3 status and code;
+  nothing is stored. A passed probe stores the proposal, notifies the workspace
   (`backup_target_proposed`) and the hub admins (`backup_target_review`), and is audited.
 - **S14-TGT-3** Approve (route `S14-API-5`, hub admin, confirm token checked first): a proposed change is probed
   again (a failure → 422 `probe_failed`, the proposal stays), becomes approved with `effective_ms` = now + 24 h,
@@ -182,8 +184,9 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
   into it (encrypted files, no password: the server goes on with the same password and no action); then, in one write, the old repository is frozen (`archived_reason` `target_changed`,
   window closed, its alerts resolved), the new target becomes the workspace's current one and the old one
   retired, the workspace is notified (`backup_target_applied`), and it is audited. A copy that fails leaves the
-  change approved and is retried at the next run. So does a write that finds the change no longer approved or the
-  workspace's active repositories other than the ones it copied for: it writes nothing.
+  change approved and is retried at the next run. So does a write that finds the change no longer approved, the
+  workspace's active repositories other than the ones it copied for, or a backup or maintenance of them begun
+  during the copy (checked on the rows the write reads): it writes nothing.
 - **S14-TGT-6** A frozen repository is like an archived one (`S5-REPO-4`): no uploads, no maintenance, readable
   through read tokens, removed only by `dumps repo purge`; in the hub target it counts toward the workspace's
   budget. A repository in a workspace's bucket never counts toward the budget (`S5-BUD-1`), only the hub's spool
