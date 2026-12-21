@@ -47,7 +47,8 @@
 - The test notification of every channel reads "Watchet can send alerts here." instead of naming a chat.
 - Migration 0019 adds the SMTP settings, the hub and workspace email limits and the count of emails sent.
 - Database backups can live in S3-compatible storage (AWS S3, Backblaze B2, Wasabi, Hetzner, MinIO and others,
-  Google Cloud Storage with HMAC keys), through the hub's own S3 client. See [Database backups](docs/backups.md#where-dumps-are-stored).
+  Google Cloud Storage with HMAC keys), through the hub's own S3 client. See
+  [Database backups](docs/backups.md#where-dumps-are-stored).
   - The hub's operator can keep every workspace's repositories in a hub bucket set by the `WATCHET_BACKUP_S3_*`
     variables. The bucket needs versioning, which holds the trash; with Object Lock on it the hub locks every
     file for the trash period and extends the lock of live files weekly. Repositories already on the disk move
@@ -60,6 +61,8 @@
 - "Dump shrank" alert when a successful dump is under half the median of the job's last 7 successful dumps; on by
   default and turned off in the job's form.
 - `watchet dumps repo list` shows where each repository is, and the `dumps` commands also take a repository id.
+- Migration 0019 rebuilds the backup repositories table to record where each one is stored, adds the shrink alert
+  setting to backup jobs and adds the tables of workspace storage and the hub bucket.
 
 ## v0.2.1
 
