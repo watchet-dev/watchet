@@ -25,7 +25,7 @@ export function isCodeError(e: unknown): boolean {
 	);
 }
 
-/** The text of the downloaded recovery codes file. */
-export function recoveryFile(codes: string[], hub: string, email: string): string {
-	return ['Watchet recovery codes', hub, email, '', ...codes, ''].join('\n');
+/** The text of the downloaded recovery codes file, under a title in the UI language. */
+export function recoveryFile(title: string, codes: string[], hub: string, email: string): string {
+	return [title, hub, email, '', ...codes, ''].join('\n');
 }

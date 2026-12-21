@@ -13,7 +13,12 @@
 	let { codes }: Props = $props();
 
 	const file = $derived(
-		recoveryFile(codes, auth.me?.public_url || location.origin, auth.me?.user.email ?? '')
+		recoveryFile(
+			t('account.totp.file_title'),
+			codes,
+			auth.me?.public_url || location.origin,
+			auth.me?.user.email ?? ''
+		)
 	);
 
 	function handleDownload() {

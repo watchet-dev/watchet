@@ -1,7 +1,8 @@
 <script lang="ts">
 	// Turning TOTP on (S18-ENR-1, S18-ENR-2): the password starts a setup, the QR code or the secret
 	// goes into the authenticator app, a code from it turns TOTP on, and the recovery codes are shown
-	// once. `onenabled` runs as soon as TOTP is on, before the codes are dismissed.
+	// once. `onenabled` runs when the codes are dismissed: a failed `/me` before that would unmount the
+	// page and take the only copy of the codes with it.
 	import { ApiError, api } from '#lib/api/http.js';
 	import type { RecoveryCodes as Codes, TotpSetup } from '#lib/api/types/account.js';
 	import { t } from '#lib/i18n/index.svelte.js';
@@ -58,7 +59,6 @@
 			const r = await api.post<Codes>('/account/totp/enable', { code: code.trim() });
 			codes = r.recovery_codes;
 			step = 'codes';
-			onenabled();
 		} catch (e) {
 			if (e instanceof ApiError && e.code === 'totp_setup_expired') {
 				step = 'password';
@@ -68,6 +68,11 @@
 			} else if (isCodeError(e)) fieldError = errorMessage(e, 'account');
 			else message = errorMessage(e, 'account');
 		}
+	}
+
+	function setOpen(value: boolean) {
+		open = value;
+		if (!value && step === 'codes') onenabled();
 	}
 
 	async function handleSubmit(e: SubmitEvent) {
@@ -81,7 +86,7 @@
 </script>
 
 <Modal
-	bind:open
+	bind:open={() => open, setOpen}
 	title={t('account.totp.enable_title')}
 	description={t(`account.totp.step_${step}`)}
 	size={step === 'password' ? 'sm' : 'md'}
@@ -116,7 +121,7 @@
 	{/if}
 	{#snippet footer()}
 		{#if step === 'codes'}
-			<Button onclick={() => (open = false)}>{t('common.done')}</Button>
+			<Button onclick={() => setOpen(false)}>{t('common.done')}</Button>
 		{:else}
 			<Button variant="ghost" disabled={busy} onclick={() => (open = false)}>
 				{t('common.cancel')}

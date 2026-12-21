@@ -58,6 +58,7 @@ export default {
 		'Save these recovery codes somewhere safe: each one signs you in once without your phone. They are shown only now.',
 	'account.totp.codes_label': 'Recovery codes',
 	'account.totp.download': 'Download',
+	'account.totp.file_title': 'Watchet recovery codes',
 	'account.totp.disable_title': 'Turn off two-factor sign-in?',
 	'account.totp.disable_text':
 		'Your authenticator app and recovery codes stop working, and other devices are signed out.',

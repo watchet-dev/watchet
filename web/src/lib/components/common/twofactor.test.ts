@@ -37,8 +37,14 @@ describe('isCodeError', () => {
 
 describe('recoveryFile', () => {
 	it('S18-ENR-2 puts one code per line under a header naming the hub and the account', () => {
-		expect(recoveryFile(['aaaaa-bbbbb', 'ccccc-ddddd'], 'https://hub.example.com', 'a@example.com'))
-			.toBe(`Watchet recovery codes
+		expect(
+			recoveryFile(
+				'Коды восстановления Watchet',
+				['aaaaa-bbbbb', 'ccccc-ddddd'],
+				'https://hub.example.com',
+				'a@example.com'
+			)
+		).toBe(`Коды восстановления Watchet
 https://hub.example.com
 a@example.com
 
