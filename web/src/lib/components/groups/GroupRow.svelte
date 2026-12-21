@@ -7,17 +7,29 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { errorMessage, fieldErrors } from '#lib/utils/errors.js';
+	import { changed } from '#lib/components/common/unsaved.js';
 	import { renameGroup } from './api.js';
 	import { countsText } from './counts.js';
 	import { loadGroups } from './store.svelte.js';
 
-	type Props = { slug: string; group: Group; ondelete: (g: Group) => void };
-	let { slug, group, ondelete }: Props = $props();
+	type Props = {
+		slug: string;
+		group: Group;
+		ondelete: (g: Group) => void;
+		/** Whether a rename holds unsaved input, so closing the groups dialog asks first. */
+		ondirty: (dirty: boolean) => void;
+	};
+	let { slug, group, ondelete, ondirty }: Props = $props();
 
 	let editing = $state(false);
 	let name = $state('');
 	let error = $state<string>();
 	let busy = $state(false);
+
+	$effect(() => {
+		ondirty(editing && changed(group.name, name));
+		return () => ondirty(false);
+	});
 
 	function edit() {
 		name = group.name;

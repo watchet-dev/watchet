@@ -8,6 +8,7 @@
 	import Callout from '#lib/components/common/Callout.svelte';
 	import Field from '#lib/components/common/Field.svelte';
 	import Modal from '#lib/components/common/Modal.svelte';
+	import { changed } from '#lib/components/common/unsaved.js';
 	import SelectInput from '#lib/components/common/SelectInput.svelte';
 	import PasswordField from '#lib/components/common/PasswordField.svelte';
 	import CodeField from '#lib/components/common/CodeField.svelte';
@@ -43,6 +44,8 @@
 			.catch((e: unknown) => (message = errorMessage(e, 'settings')));
 	});
 
+	// The password and the code are cheap to retype and do not count as unsaved input.
+	const dirty = $derived(changed(members[0]?.user.id ?? '', target));
 	const options = $derived(
 		members.map((m) => ({ value: m.user.id, label: `${m.user.name} (${m.user.email})` }))
 	);
@@ -88,6 +91,7 @@
 	title={t('admin.ws.owner_title', { name: workspace.name })}
 	description={t('admin.ws.owner_text')}
 	{busy}
+	{dirty}
 >
 	<form id="owner-form" class="flex flex-col gap-4" onsubmit={handleSubmit}>
 		{#if options.length}
@@ -101,8 +105,8 @@
 		{#if withCode}<CodeField bind:value={code} error={errors.code} />{/if}
 		{#if message}<Callout tone="danger">{message}</Callout>{/if}
 	</form>
-	{#snippet footer()}
-		<Button variant="ghost" disabled={busy} onclick={() => (open = false)}>
+	{#snippet footer(close)}
+		<Button variant="ghost" disabled={busy} onclick={close}>
 			{t('common.cancel')}
 		</Button>
 		<Button

@@ -2,6 +2,7 @@
 	// Add a standalone host (host, port, enabled, domain check, mute) or edit a target (enabled; the
 	// domain check and mute only for a standalone one, S2-API-13 and S12-CFG-1: an automatic target
 	// follows its sites).
+	import { untrack } from 'svelte';
 	import NumberInput from '#lib/components/common/NumberInput.svelte';
 	import CircleAlert from '@lucide/svelte/icons/circle-alert';
 	import { api, ApiError, ws } from '#lib/api/http.js';
@@ -11,6 +12,9 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import CloseConfirm from '#lib/components/common/CloseConfirm.svelte';
+	import { CloseGuard } from '#lib/components/common/closeGuard.svelte.js';
+	import { changed } from '#lib/components/common/unsaved.js';
 	import Field from '#lib/components/common/Field.svelte';
 	import GroupSelect from '#lib/components/groups/GroupSelect.svelte';
 	import SwitchField from '#lib/components/common/SwitchField.svelte';
@@ -30,6 +34,13 @@
 	let alert = $state<ApiError | null>(null);
 	let saving = $state(false);
 	const canMute = $derived(!target || !target.auto_created);
+	const values = () => ({ host, port, enabled, checkDomain, muted, group });
+	let initial = $state.raw(values());
+	const dirty = $derived(changed(initial, values()));
+	const guard = new CloseGuard(
+		() => dirty,
+		(v) => (open = v)
+	);
 
 	$effect(() => {
 		if (!open) return;
@@ -40,6 +51,7 @@
 		const m = target?.muted_until_ms;
 		muted = m && m > Date.now() ? toLocalInput(m) : '';
 		group = target?.group_id ?? '';
+		initial = untrack(values);
 		errors = {};
 		alert = null;
 	});
@@ -81,7 +93,7 @@
 	}
 </script>
 
-<Sheet.Root bind:open>
+<Sheet.Root bind:open={() => open, guard.set}>
 	<Sheet.Content class="w-[30rem] gap-0 sm:max-w-[30rem]">
 		<Sheet.Header class="border-b border-line px-6 py-4">
 			<Sheet.Title>
@@ -156,11 +168,12 @@
 				{/if}
 			</div>
 			<Sheet.Footer class="flex-row items-center justify-end border-t border-line px-6 py-4">
-				<Button variant="ghost" onclick={() => (open = false)}>{t('common.cancel')}</Button>
+				<Button variant="ghost" onclick={guard.request}>{t('common.cancel')}</Button>
 				<Button type="submit" disabled={saving}>
 					{target ? t('common.save') : t('ssl.add')}
 				</Button>
 			</Sheet.Footer>
 		</form>
 	</Sheet.Content>
+	<CloseConfirm bind:open={guard.asking} onclose={guard.discard} />
 </Sheet.Root>

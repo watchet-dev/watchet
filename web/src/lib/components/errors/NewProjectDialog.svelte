@@ -10,6 +10,7 @@
 	import { errorMessage } from '#lib/utils/errors.js';
 	import { lines } from './logic.js';
 	import Modal from '#lib/components/common/Modal.svelte';
+	import { changed } from '#lib/components/common/unsaved.js';
 	import PlatformPicker from './PlatformPicker.svelte';
 	import SetupGuide from './SetupGuide.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -27,6 +28,8 @@
 	let busy = $state(false);
 	let err = $state<unknown>(null);
 	let created = $state<ProjectDetail | null>(null);
+	const opened = { name: '', platform: 'laravel', origins: '', rate: 60 };
+	const dirty = $derived(!created && changed(opened, { name, platform, origins, rate }));
 
 	$effect(() => {
 		if (open) {
@@ -62,6 +65,7 @@
 <Modal
 	bind:open
 	size={created ? 'lg' : 'md'}
+	{dirty}
 	title={created ? t('errors.new.done_title', { name: created.name }) : t('errors.new.title')}
 	description={created ? t('errors.new.done_text') : undefined}
 >
@@ -102,13 +106,13 @@
 			{#if err}<p class="text-sm text-danger">{errorMessage(err, 'errors')}</p>{/if}
 		</form>
 	{/if}
-	{#snippet footer()}
+	{#snippet footer(close)}
 		{#if created}
 			<Button onclick={() => created && goto(ws(slug, `/errors/${created.id}`))}>
 				{t('errors.new.open')}
 			</Button>
 		{:else}
-			<Button variant="outline" onclick={() => (open = false)}>
+			<Button variant="outline" onclick={close}>
 				{t('common.cancel')}
 			</Button>
 			<Button type="submit" form="new-error-project" disabled={busy}>

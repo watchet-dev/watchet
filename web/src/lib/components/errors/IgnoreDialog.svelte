@@ -4,6 +4,7 @@
 	import type { IssuePatch } from '#lib/api/types/errors.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import Modal from '#lib/components/common/Modal.svelte';
+	import { changed } from '#lib/components/common/unsaved.js';
 	import NumberInput from '#lib/components/common/NumberInput.svelte';
 	import Segmented from '#lib/components/common/Segmented.svelte';
 	import { label } from '#lib/components/common/styles.js';
@@ -17,6 +18,9 @@
 	let unit = $state<IgnoreUnit>('h');
 	let count = $state<number | null>();
 	const body = $derived(ignoreBody({ duration, unit, count }));
+	const dirty = $derived(
+		changed({ duration: undefined, unit: 'h', count: undefined }, { duration, unit, count })
+	);
 	const UNITS: IgnoreUnit[] = ['h', 'd'];
 
 	function handleSubmit(e: SubmitEvent) {
@@ -31,6 +35,7 @@
 	bind:open
 	title={t('errors.ignore_custom.title')}
 	description={t('errors.ignore_custom.text')}
+	{dirty}
 >
 	<form id="ignore-custom" class="space-y-4" onsubmit={handleSubmit}>
 		<div>
@@ -65,8 +70,8 @@
 			/>
 		</div>
 	</form>
-	{#snippet footer()}
-		<Button variant="outline" onclick={() => (open = false)}>{t('common.cancel')}</Button>
+	{#snippet footer(close)}
+		<Button variant="outline" onclick={close}>{t('common.cancel')}</Button>
 		<Button type="submit" form="ignore-custom" disabled={!body}>
 			{t('errors.action.ignore')}
 		</Button>

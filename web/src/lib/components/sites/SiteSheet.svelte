@@ -12,6 +12,9 @@
 	import { Separator } from '#lib/components/ui/separator/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import CloseConfirm from '#lib/components/common/CloseConfirm.svelte';
+	import { CloseGuard } from '#lib/components/common/closeGuard.svelte.js';
+	import { changed } from '#lib/components/common/unsaved.js';
 	import GroupSelect from '#lib/components/groups/GroupSelect.svelte';
 	import SiteFormMain from './SiteFormMain.svelte';
 	import SiteFormMore from './SiteFormMore.svelte';
@@ -23,6 +26,7 @@
 	let { open = $bindable(), slug, siteId = null, onsaved }: Props = $props();
 
 	let form = $state<SiteForm>(emptyForm());
+	let initial = $state.raw<SiteForm>(emptyForm());
 	let errors = $state<Record<string, string>>({});
 	let alert = $state<ApiError | null>(null);
 	let loading = $state(false);
@@ -36,19 +40,28 @@
 		alert = null;
 		tested = null;
 		form = emptyForm();
+		initial = emptyForm();
 		if (siteId) void load(siteId);
 	});
 
 	async function load(id: string) {
 		loading = true;
 		try {
-			form = formFromSite(await api.get<Site>(ws(slug, `/sites/${id}`)));
+			const site = await api.get<Site>(ws(slug, `/sites/${id}`));
+			form = formFromSite(site);
+			initial = formFromSite(site);
 		} catch (e) {
 			alert = e instanceof ApiError ? e : null;
 		} finally {
 			loading = false;
 		}
 	}
+
+	const dirty = $derived(changed(initial, form));
+	const guard = new CloseGuard(
+		() => dirty,
+		(v) => (open = v)
+	);
 
 	function check(): boolean {
 		const local = validate(form);
@@ -104,7 +117,7 @@
 	}
 </script>
 
-<Sheet.Root bind:open>
+<Sheet.Root bind:open={() => open, guard.set}>
 	<Sheet.Content class="w-[35rem] gap-0 sm:max-w-[35rem]">
 		<Sheet.Header class="border-b border-line px-6 py-4">
 			<Sheet.Title>{siteId ? t('sites.form.edit_title') : t('sites.form.add_title')}</Sheet.Title>
@@ -131,7 +144,7 @@
 				<Button variant="outline" disabled={testing || loading} onclick={handleTest}>
 					<Play />{testing ? t('sites.test.running') : t('sites.test.now')}
 				</Button>
-				<Button variant="ghost" class="ml-auto" onclick={() => (open = false)}>
+				<Button variant="ghost" class="ml-auto" onclick={guard.request}>
 					{t('common.cancel')}
 				</Button>
 				<Button type="submit" disabled={saving || loading}>
@@ -140,4 +153,5 @@
 			</Sheet.Footer>
 		</form>
 	</Sheet.Content>
+	<CloseConfirm bind:open={guard.asking} onclose={guard.discard} />
 </Sheet.Root>

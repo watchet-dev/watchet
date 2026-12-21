@@ -7,6 +7,7 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import Modal from '#lib/components/common/Modal.svelte';
+	import { changed } from '#lib/components/common/unsaved.js';
 	import Field from '#lib/components/common/Field.svelte';
 	import { kindLabel, sourceLabel } from './kinds.js';
 	import {
@@ -40,6 +41,8 @@
 	let draft = $state(draftOfRule(emptyRule()));
 	let errors = $state<RuleErrors>({});
 	let pending = $state(false);
+	let initial = $state.raw({ baseId: '', targetId: '', draft: draftOfRule(emptyRule()) });
+	const dirty = $derived(changed(initial, { baseId, targetId, draft }));
 
 	function emptyRule(): Rule {
 		return {
@@ -68,6 +71,7 @@
 			baseId = rule ? '' : (bases[0]?.id ?? '');
 			const b = rule ?? bases[0];
 			if (b) draft = draftOfRule(b);
+			initial = $state.snapshot({ baseId, targetId, draft });
 		});
 	});
 
@@ -113,6 +117,7 @@
 		? t('notifications.rule.edit', { kind: kindLabel(rule.kind) })
 		: t('notifications.rule.add')}
 	description={rule ? undefined : t('notifications.rule.add_text')}
+	{dirty}
 >
 	<form id="rule-form" onsubmit={handleSave} novalidate class="space-y-4">
 		{#if errors.form}
@@ -159,8 +164,8 @@
 			/>
 		{/if}
 	</form>
-	{#snippet footer()}
-		<Button variant="ghost" onclick={() => (open = false)}>{t('common.cancel')}</Button>
+	{#snippet footer(close)}
+		<Button variant="ghost" onclick={close}>{t('common.cancel')}</Button>
 		<Button
 			variant="default"
 			size="lg"

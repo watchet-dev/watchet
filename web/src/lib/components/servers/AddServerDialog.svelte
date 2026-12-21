@@ -6,6 +6,9 @@
 	import { fieldErrors } from '#lib/utils/errors.js';
 	import type { Enrollment, Server } from '#lib/api/types/servers.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import CloseConfirm from '#lib/components/common/CloseConfirm.svelte';
+	import { CloseGuard } from '#lib/components/common/closeGuard.svelte.js';
+	import { changed } from '#lib/components/common/unsaved.js';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
@@ -30,6 +33,12 @@
 	let done = $state<Enrollment | null>(null);
 	const nameErr = $derived(error instanceof ApiError ? error.fields.name?.message : undefined);
 	const groupErr = $derived(fieldErrors(error).group_id);
+	const opened = { name: '', tags: '', group: '', cfg: DEFAULT_CONFIG };
+	const dirty = $derived(!done && changed(opened, { name, tags, group, cfg }));
+	const guard = new CloseGuard(
+		() => dirty,
+		(v) => (open = v)
+	);
 
 	$effect(() => {
 		if (open) return;
@@ -63,7 +72,7 @@
 	}
 </script>
 
-<Dialog.Root bind:open>
+<Dialog.Root bind:open={() => open, guard.set}>
 	<Dialog.Content class="max-h-[90vh] overflow-y-auto sm:max-w-[40rem]">
 		<Dialog.Header>
 			<Dialog.Title>{t('servers.add.title')}</Dialog.Title>
@@ -99,7 +108,7 @@
 				<AgentConfigFields bind:form={cfg} errors={{}} dockerHint={t('servers.docker.warning')} />
 				{#if error && !nameErr && !groupErr}<ErrorState {error} />{/if}
 				<Dialog.Footer>
-					<Button variant="ghost" onclick={() => (open = false)}>{t('common.cancel')}</Button>
+					<Button variant="ghost" onclick={guard.request}>{t('common.cancel')}</Button>
 					<Button type="submit" disabled={busy || !name.trim()}>
 						{t('servers.add.submit')}
 					</Button>
@@ -107,4 +116,5 @@
 			</form>
 		{/if}
 	</Dialog.Content>
+	<CloseConfirm bind:open={guard.asking} onclose={guard.discard} />
 </Dialog.Root>

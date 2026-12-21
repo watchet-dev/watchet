@@ -1,8 +1,11 @@
 <script lang="ts">
 	// docs/design/app.md "Dialogs" on ui/dialog: title, description, body, right-aligned footer.
-	// `busy` blocks Escape, the backdrop and the close button while a request runs.
+	// `busy` blocks Escape, the backdrop and the close button while a request runs. With `dirty` (the
+	// form holds unsaved input) every way to close asks first; the snippets get that close for Cancel.
 	import type { Snippet } from 'svelte';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import CloseConfirm from './CloseConfirm.svelte';
+	import { CloseGuard } from './closeGuard.svelte.js';
 
 	type Props = {
 		open: boolean;
@@ -11,8 +14,9 @@
 		/** 400 (confirm), 480 (default), 640 (forms), 720 px. */
 		size?: 'sm' | 'md' | 'lg' | 'xl';
 		busy?: boolean;
-		children: Snippet;
-		footer?: Snippet;
+		dirty?: boolean;
+		children: Snippet<[close: () => void]>;
+		footer?: Snippet<[close: () => void]>;
 	};
 	let {
 		open = $bindable(),
@@ -20,12 +24,18 @@
 		description,
 		size = 'md',
 		busy = false,
+		dirty = false,
 		children,
 		footer
 	}: Props = $props();
+
+	const guard = new CloseGuard(
+		() => dirty,
+		(v) => (open = v)
+	);
 </script>
 
-<Dialog.Root bind:open>
+<Dialog.Root bind:open={() => open, guard.set}>
 	<Dialog.Content
 		{size}
 		closeDisabled={busy}
@@ -36,7 +46,8 @@
 			<Dialog.Title>{title}</Dialog.Title>
 			{#if description}<Dialog.Description>{description}</Dialog.Description>{/if}
 		</Dialog.Header>
-		<div class="min-w-0">{@render children()}</div>
-		{#if footer}<Dialog.Footer>{@render footer()}</Dialog.Footer>{/if}
+		<div class="min-w-0">{@render children(guard.request)}</div>
+		{#if footer}<Dialog.Footer>{@render footer(guard.request)}</Dialog.Footer>{/if}
 	</Dialog.Content>
+	<CloseConfirm bind:open={guard.asking} onclose={guard.discard} />
 </Dialog.Root>
