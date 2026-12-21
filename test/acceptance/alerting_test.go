@@ -99,6 +99,7 @@ type alertHub struct {
 	admin *http.Client
 	bot   *botAPI
 	base  string
+	id    string
 }
 
 // alertingHub starts the alerttest binary with a fake Bot API, a workspace the admin develops in, no network
@@ -114,7 +115,7 @@ func alertingHub(t *testing.T, extraEnv ...string) alertHub {
 	h.CreateAdmin(admin)
 	h.Do(admin, "PATCH", api+"/settings", map[string]string{"netcheck_targets": ""}).Want(t, 200, "")
 	w := createWorkspace(h, admin, "alerts")
-	a := alertHub{h: h, admin: admin, bot: bot, base: api + "/w/" + w.Slug}
+	a := alertHub{h: h, admin: admin, bot: bot, base: api + "/w/" + w.Slug, id: w.ID}
 	var ch struct {
 		ID     string
 		Config map[string]string

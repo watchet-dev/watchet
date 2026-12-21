@@ -17,7 +17,7 @@ CREATE TABLE backup_targets (
     path_style    INTEGER NOT NULL DEFAULT 1 CHECK (path_style IN (0, 1)),
     access_key_id TEXT NOT NULL DEFAULT '' CHECK (length(access_key_id) <= 128),
     secret_key    TEXT,
-    versioning    TEXT NOT NULL DEFAULT '' CHECK (versioning IN ('', 'Enabled', 'Suspended')),
+    versioning    TEXT NOT NULL DEFAULT '' CHECK (versioning IN ('', 'Enabled', 'Suspended', 'Unknown')),
     state         TEXT NOT NULL CHECK (state IN ('proposed', 'approved', 'active', 'retired', 'cancelled')),
     proposed_by   TEXT NOT NULL,
     proposed_ms   INTEGER NOT NULL,

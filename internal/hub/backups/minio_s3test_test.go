@@ -301,7 +301,7 @@ func TestS14_A3_WorkspaceSwitchesToItsOwnMinIOBucket(t *testing.T) {
 	h.Exec(t, "UPDATE workspaces SET allow_private_targets=1 WHERE id=?", f.seed.W.ID)
 	var proposed targetView
 	tf.propose(t, map[string]any{
-		"kind": "bucket", "endpoint": mi.url, "bucket": "own", "prefix": "client",
+		"kind": "bucket", "name": "Own", "endpoint": mi.url, "bucket": "own", "prefix": "client",
 		"access_key_id": minioUser, "secret_access_key": minioPassword,
 	}, 201, "").Decode(&proposed)
 	tf.approveAndApply(t, proposed.ID, false)

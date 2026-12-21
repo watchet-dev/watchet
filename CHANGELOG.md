@@ -50,18 +50,26 @@
   again.
 - The test notification of every channel reads "Watchet can send alerts here." instead of naming a chat.
 - Migration 0019 adds the SMTP settings, the hub and workspace email limits and the count of emails sent.
-- Database backups can live in S3-compatible storage (AWS S3, Backblaze B2, Wasabi, Hetzner, MinIO and others,
-  Google Cloud Storage with HMAC keys), through the hub's own S3 client. See
+- Database backups can live in S3-compatible storage (AWS S3, Backblaze B2, Wasabi, Hetzner, Cloudflare R2, MinIO
+  and others, Google Cloud Storage with HMAC keys), through the hub's own S3 client. See
   [Database backups](docs/backups.md#where-dumps-are-stored).
   - The hub's operator can keep every workspace's repositories in a hub bucket set by the `WATCHET_BACKUP_S3_*`
     variables. The bucket needs versioning, which holds the trash; with Object Lock on it the hub locks every
     file for the trash period and extends the lock of live files weekly. Repositories already on the disk move
-    to the bucket in the background and leave the disk only after a read-back check. Admin → System shows the
-    bucket and the move's progress.
+    to the bucket in the background and leave the disk only after a read-back check. Admin → Backup storage
+    shows the bucket and the move's progress.
   - A workspace can keep new dumps in its own bucket: a member with the manage permission proposes it, the hub
-    tests it, a hub admin approves it, and it applies 24 hours later. The old repositories are frozen and stay
+    tests it (a failed test says what to fix), a hub admin approves it in Admin → Backup storage (the admin menu
+    counts the changes that wait), and it applies 24 hours later. The old repositories are frozen and stay
     restorable; switching back to hub storage reuses them. Every step notifies the workspace. With two-factor
     sign-in on, proposing and approving also ask for a code.
+  - A workspace's bucket has a required name, shown in its notifications and on the Backups page in place of the
+    address. Only members with the manage permission see the endpoint, bucket, region, prefix and access key ID.
+    The Storage card is one line with **Details**, which opens the settings, a pending change and the actions.
+  - Hub admins decide which workspaces may keep dumps in hub storage (Admin → Workspaces → Limits and access).
+    It is off for new workspaces and stays on for existing ones. Without it, backups run only into the
+    workspace's own bucket: a scheduled backup fails with the reason and alerts, and dumps already in hub
+    storage stay restorable.
 - "Dump shrank" alert when a successful dump is under half the median of the job's last 7 successful dumps; on by
   default and turned off in the job's form.
 - `watchet dumps repo list` shows where each repository is, and the `dumps` commands also take a repository id.
@@ -83,6 +91,8 @@
   [Buttons in Telegram](docs/alerting.md#buttons-in-telegram).
 - Migration 0021 adds the new channel types, the ID of each sent message, who acknowledged an incident from
   Telegram and a table of handled button presses.
+- Migration 0022 adds the bucket name (a saved bucket takes its bucket's name) and the per-workspace hub storage
+  setting, on for the workspaces that exist.
 - Fixed: Copy buttons inside dialogs (recovery codes, invite links, restore and agent update commands) copied
   nothing on a hub opened over plain HTTP.
 - Fixed: the install guide's `backup create` command lacked the `--out` file it needs, so it printed only the
@@ -90,6 +100,8 @@
 - Fixed: with 90 days chosen, the daily uptime bars in the sites list ran over the uptime and response columns.
 - Fixed: on a narrow screen the buttons in the header of a site, heartbeat, server, incident or issue page ran off
   the screen; they now wrap under the title.
+- Fixed: on a narrow screen the admin tabs made the page wider than the screen, and the cards of Admin → System
+  cut their values off; the tabs now wrap and the cards stack.
 
 ## v0.2.1
 

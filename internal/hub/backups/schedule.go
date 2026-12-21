@@ -115,8 +115,31 @@ func (s *Service) claimSlot(ctx context.Context, tx *db.Tx, workspace, id string
 		return err
 	}
 	stamp := slot.UnixMilli()
+	refused, err := hubStorageRefused(ctx, tx, workspace)
+	if err != nil || refused {
+		return errors.Join(err, s.refuseRun(ctx, tx, job, stamp, refused))
+	}
 	_, err = s.queueRun(ctx, tx, job, &stamp, nil, slotDeadline(schedule, slot))
 	return err
+}
+
+// refuseRun records the run of a slot whose dumps would go to hub storage while it is off for the workspace
+// (S14-HST-2): failed at once and sent to no agent, its job's backup_failed alert naming the reason.
+func (s *Service) refuseRun(ctx context.Context, tx *db.Tx, job scheduleJob, slot int64, refused bool) error {
+	if !refused {
+		return nil
+	}
+	// No command goes out: the run's own id keeps command_id unique and matches no agent's result.
+	id := db.NewID(s.clock)
+	run := Run{ID: id, JobID: job.job, Trigger: "schedule", SlotMS: &slot, CommandID: id, CreatedMS: tx.Now().UnixMilli()}
+	if err := insertRun(ctx, tx, run); err != nil {
+		return err
+	}
+	run.Status, run.Error = "failed", ErrHubStorageOff.Error()
+	if err := finishRun(ctx, tx, run); err != nil {
+		return err
+	}
+	return s.policy.alerts.Open(ctx, tx, jobEvent(job, "backup_failed", run.Error))
 }
 
 func (s *Service) RunNow(ctx context.Context, workspace, id string, requestID *string) (run Run, reused bool, err error) {
@@ -145,6 +168,13 @@ func (s *Service) RunNowTx(ctx context.Context, tx *db.Tx, workspace, id string,
 	}
 	if !job.active || !job.present {
 		return Run{}, false, ErrInvalidState
+	}
+	refused, err := hubStorageRefused(ctx, tx, workspace)
+	if err != nil {
+		return Run{}, false, err
+	}
+	if refused {
+		return Run{}, false, ErrHubStorageOff
 	}
 	active, err := runningJob(ctx, tx, id)
 	if err != nil {

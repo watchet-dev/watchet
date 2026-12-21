@@ -5,6 +5,7 @@ import { draftOfLimits, invalidLimits, limitNames, limitsPatch, unknownPrivate }
 const current: WorkspaceLimits = {
 	workspace_id: 'w1',
 	allow_private_targets: false,
+	allow_hub_storage: false,
 	limits: { sites: 20, channels: 10, backup_gb: 20, future_thing: 3, servers: 10 }
 };
 
@@ -32,6 +33,13 @@ describe('workspace limits form', () => {
 			limits: { sites: 35, backup_gb: 0 },
 			allow_private_targets: true
 		});
+	});
+
+	it('S14-UI-1 sends the hub-storage switch only when it changed', () => {
+		const d = draftOfLimits(current);
+		expect(d.allow_hub_storage).toBe(false);
+		d.allow_hub_storage = true;
+		expect(limitsPatch(current, d)).toEqual({ allow_hub_storage: true });
 	});
 
 	it('rejects empty, fractional and out-of-range values', () => {

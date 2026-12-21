@@ -1,4 +1,4 @@
-// The hub bucket and the move to it in Admin → System (S14-API-6, S14-UI-1).
+// The hub bucket and the move to it in Admin → Backup storage (S14-API-6, S14-UI-1).
 import type { HubBackupStorage, HubMove } from '#lib/api/types/admin.js';
 import { movePercent, versioningKey } from '#lib/components/backups/targets.js';
 import { t } from '#lib/i18n/index.svelte.js';

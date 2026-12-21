@@ -264,7 +264,7 @@ CREATE TABLE backup_targets (
     path_style    INTEGER NOT NULL DEFAULT 1 CHECK (path_style IN (0, 1)),
     access_key_id TEXT NOT NULL DEFAULT '' CHECK (length(access_key_id) <= 128),
     secret_key    TEXT,
-    versioning    TEXT NOT NULL DEFAULT '' CHECK (versioning IN ('', 'Enabled', 'Suspended')),
+    versioning    TEXT NOT NULL DEFAULT '' CHECK (versioning IN ('', 'Enabled', 'Suspended', 'Unknown')),
     state         TEXT NOT NULL CHECK (state IN ('proposed', 'approved', 'active', 'retired', 'cancelled')),
     proposed_by   TEXT NOT NULL,
     proposed_ms   INTEGER NOT NULL,
@@ -275,7 +275,7 @@ CREATE TABLE backup_targets (
     cancelled_ms  INTEGER,
     applied_ms    INTEGER,
     retired_ms    INTEGER,
-    updated       INTEGER NOT NULL,
+    updated       INTEGER NOT NULL, name TEXT NOT NULL DEFAULT '' CHECK (length(name) <= 60),
     CHECK (kind = 'bucket' OR (endpoint = '' AND bucket = '' AND access_key_id = '' AND secret_key IS NULL)),
     CHECK (kind = 'hub' OR (endpoint <> '' AND bucket <> '' AND access_key_id <> '')),
     CHECK (state NOT IN ('approved', 'active', 'retired') OR approved_ms IS NOT NULL),
@@ -936,7 +936,8 @@ CREATE TABLE workspaces (
     CHECK (limit_error_projects BETWEEN 0 AND 1000), limit_backup_gb INTEGER NOT NULL DEFAULT 20
     CHECK (limit_backup_gb BETWEEN 0 AND 1000), limit_heartbeats INTEGER NOT NULL DEFAULT 20
     CHECK (limit_heartbeats BETWEEN 0 AND 1000), totp_required INTEGER NOT NULL DEFAULT 0 CHECK (totp_required IN (0, 1)), limit_emails_day INTEGER NOT NULL DEFAULT 100
-    CHECK (limit_emails_day BETWEEN 0 AND 1000),
+    CHECK (limit_emails_day BETWEEN 0 AND 1000), allow_hub_storage INTEGER NOT NULL DEFAULT 0
+    CHECK (allow_hub_storage IN (0, 1)),
     CHECK ((status = 'deleted') = (purge_at IS NOT NULL))
 ) STRICT;
 CREATE TRIGGER audit_log_keep_365d BEFORE DELETE ON audit_log

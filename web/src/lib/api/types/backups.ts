@@ -168,6 +168,8 @@ export type TargetState = 'proposed' | 'approved';
 export type Target = {
 	id: string;
 	kind: TargetKind;
+	/** The workspace's name for an own bucket; empty for hub storage. */
+	name: string;
 	endpoint: string;
 	region: string;
 	bucket: string;
@@ -185,13 +187,19 @@ export type Target = {
 };
 
 /** GET /backups/target: `current` is null on hub storage, `pending` null when nothing waits. */
-export type TargetStatus = { current: Target | null; pending: Target | null };
+export type TargetStatus = {
+	current: Target | null;
+	pending: Target | null;
+	/** The workspace may keep dumps in hub storage (a hub admin's switch). */
+	hub_storage: boolean;
+};
 
 /** The body of POST /backups/target; for the hub only `kind` is sent (S14-API-3). */
 export type TargetProposal =
 	| { kind: 'hub' }
 	| {
 			kind: 'bucket';
+			name: string;
 			endpoint: string;
 			region: string;
 			bucket: string;

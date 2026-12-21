@@ -262,6 +262,8 @@ export default {
 	'backups.error.agent_offline': 'The agent is offline. Start it on the server and retry.',
 	'backups.error.invalid_state':
 		'Not possible in the current state, for example the database was removed on the server.',
+	'backups.error.hub_storage_off':
+		'Hub storage is off for this workspace. Set up its own bucket to keep backups.',
 	'backups.error.password_invalid': 'Wrong password.',
 	'backups.error.confirm_invalid': 'The confirmation expired. Enter the password again.',
 	'backups.error.confirm_required': 'Enter your password to confirm.',
@@ -282,10 +284,25 @@ export default {
 	'backups.target.hub': 'Hub storage',
 	'backups.target.hub_text': 'Dumps are kept by the hub.',
 	'backups.target.own': 'Own bucket',
+	'backups.target.name': 'Name',
+	'backups.target.name_help': 'Shown to the workspace instead of the address.',
+	'backups.target.name_placeholder': 'Off-site copy',
+	'backups.target.line_hub': 'Storage: hub storage',
+	'backups.target.line_own': 'Storage: own bucket “{name}”',
+	'backups.target.details': 'Details',
+	'backups.target.what_hub': 'hub storage',
+	'backups.target.what_bucket': 'own bucket “{name}”',
+	'backups.target.line_waits': 'Change to {what} waits for a hub admin',
+	'backups.target.line_effective': 'Change to {what} takes effect {time}',
+	'backups.target.line_due': 'Change to {what} takes effect when no backup is running',
+	'backups.target.hub_off':
+		'Hub storage is off for this workspace, so backups do not run until it has its own bucket. Dumps already in hub storage can still be restored.',
 	'backups.target.endpoint': 'Endpoint',
 	'backups.target.endpoint_help': 'The S3 address, for example https://s3.example.com.',
 	'backups.target.bucket': 'Bucket',
 	'backups.target.region': 'Region',
+	'backups.target.region_help': 'As in the S3 settings of your storage. Empty means us-east-1.',
+	'backups.target.region_invalid': 'Up to 64 characters, no spaces or slashes.',
 	'backups.target.prefix': 'Prefix',
 	'backups.target.prefix_help': 'A folder inside the bucket. Leave empty to use the bucket root.',
 	'backups.target.path_style': 'Path-style addressing',
@@ -296,6 +313,7 @@ export default {
 	'backups.target.versioning_on': 'On',
 	'backups.target.versioning_suspended': 'Suspended',
 	'backups.target.versioning_off': 'Off',
+	'backups.target.versioning_unknown': 'Unknown',
 	'backups.target.use_bucket': 'Use own bucket',
 	'backups.target.use_hub': 'Use hub storage',
 	'backups.target.bucket_intro':
@@ -307,7 +325,7 @@ export default {
 	'backups.target.cancel': 'Cancel change',
 	'backups.target.cancelled': 'The storage change was cancelled',
 	'backups.target.pending_hub': 'Change to hub storage',
-	'backups.target.pending_bucket': 'Change to {place}',
+	'backups.target.pending_bucket': 'Change to own bucket “{place}”',
 	'backups.target.proposed': 'Proposed by {by}, {time}.',
 	'backups.target.awaits': 'Waiting for a hub admin to approve it.',
 	'backups.target.approved': 'Approved by {by}, {time}.',
@@ -319,5 +337,25 @@ export default {
 	'backups.target.step.list': 'listing',
 	'backups.target.step.delete': 'deleting',
 	'backups.target.step.versioning': 'reading versioning',
-	'backups.target.step.versions': 'reading object versions'
+	'backups.target.step.versions': 'reading object versions',
+	'backups.target.action.put': 'write objects',
+	'backups.target.action.read': 'read objects',
+	'backups.target.action.list': 'list objects',
+	'backups.target.action.delete': 'delete objects',
+	'backups.target.action.versioning': "read the bucket's versioning setting",
+	'backups.target.action.versions': 'read object versions',
+	'backups.target.cause.denied':
+		"The key may not {action}. Allow it in the key's permissions at your storage provider ({code}).",
+	'backups.target.cause.key':
+		'The storage does not know this access key ID. Check the access key ({code}).',
+	'backups.target.cause.secret':
+		'The secret key does not match the access key. Check the secret key ({code}).',
+	'backups.target.cause.region':
+		'The bucket is in another region or at another address. Check the region and the endpoint ({code}).',
+	'backups.target.cause.bucket':
+		'There is no bucket with this name at this address. Check the bucket name and the endpoint ({code}).',
+	'backups.target.cause.network':
+		'The hub could not connect to the endpoint. Check the address and that the storage is reachable from the hub.',
+	'backups.target.cause.unsupported':
+		'The storage does not support the "{step}" step of the check ({code}).'
 };

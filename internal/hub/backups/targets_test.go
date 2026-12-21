@@ -41,7 +41,7 @@ func expectStatus(t *testing.T, r *apptest.Response, status int, code string) *a
 
 func (f targetFixture) ownBucket(secret string) map[string]any {
 	return map[string]any{
-		"kind": "bucket", "endpoint": f.m.s3.URL, "bucket": "own", "prefix": "client/dumps",
+		"kind": "bucket", "name": "Off-site copy", "endpoint": f.m.s3.URL, "bucket": "own", "prefix": "client/dumps",
 		"access_key_id": s3test.AccessKey, "secret_access_key": secret,
 	}
 }
@@ -54,6 +54,7 @@ func (f targetFixture) propose(t *testing.T, body any, status int, code string) 
 type targetView struct {
 	ID          string `json:"id"`
 	Kind        string `json:"kind"`
+	Name        string `json:"name"`
 	Prefix      string `json:"prefix"`
 	State       string `json:"state"`
 	Versioning  string `json:"versioning"`
@@ -145,9 +146,10 @@ func TestS14_TGT_1_S14_TGT_2_S14_TGT_3_S14_TGT_5_S14_TGT_6_S14_TGT_7_S14_API_1_S
 	expectStatus(t, f.seed.Obs.Do("POST", f.base+"/target", f.ownBucket(s3test.SecretKey)), 403, "forbidden")
 	expectStatus(t, f.seed.Dev.Do("POST", f.base+"/target", f.ownBucket(s3test.SecretKey)), 403, "confirm_required")
 	invalid := string(f.propose(t, map[string]any{
-		"kind": "bucket", "endpoint": "ftp://example.com", "bucket": "A", "prefix": "../x", "access_key_id": "", "secret_access_key": "",
+		"kind": "bucket", "endpoint": "ftp://example.com", "region": "eu west", "bucket": "A", "prefix": "../x",
+		"access_key_id": "", "secret_access_key": "",
 	}, 400, "validation").Body())
-	for _, field := range []string{"endpoint", "bucket", "prefix", "access_key_id", "secret_access_key"} {
+	for _, field := range []string{"endpoint", "region", "bucket", "prefix", "access_key_id", "secret_access_key"} {
 		if !strings.Contains(invalid, `"`+field+`"`) {
 			t.Fatalf("validation does not name %s: %s", field, invalid)
 		}
@@ -271,6 +273,9 @@ func TestS14_TGT_1_S14_TGT_2_S14_TGT_3_S14_TGT_5_S14_TGT_6_S14_TGT_7_S14_API_1_S
 		if n != 2 {
 			t.Fatalf("target alerts = %v, %s", kinds, kind)
 		}
+	}
+	if link := f.m.spy.link("backup_target_review"); link != "/admin/backups" {
+		t.Fatalf("the hub admins' review alert links to %q", link)
 	}
 	if n := f.m.spy.count("resolved:backup_repo"); n != 3 {
 		t.Fatalf("frozen repositories resolved alerts %d times", n)
@@ -548,5 +553,110 @@ func TestS14_TGT_2_FailedProbeLeavesNoObject(t *testing.T) {
 		if versions := f.m.s3.Versions("own", ""); len(versions) != 0 {
 			t.Fatalf("a probe failed at %s left %+v", step, versions)
 		}
+	}
+}
+
+// A bucket that names a version id for every object without keeping versions, as Cloudflare R2 does, passes the
+// probe and serves the repository: the hub sends version ids only to a bucket with versioning on (S14-TGT-2,
+// S14-STO-1).
+func TestS14_TGT_2_S14_STO_1_BucketThatNamesVersionsWithoutVersioning(t *testing.T) {
+	f := newTargetFixture(t)
+	f.m.s3.AddUnversionedBucket("plain")
+	f.hub.Exec(t, "UPDATE workspaces SET allow_private_targets=1 WHERE id=?", f.seed.W.ID)
+	f.do(t, "POST", "?create=true", nil, 200)
+	f.do(t, "POST", "config", strings.NewReader("config"), 200)
+	body := f.ownBucket(s3test.SecretKey)
+	body["bucket"] = "plain"
+	var proposed targetView
+	f.propose(t, body, 201, "").Decode(&proposed)
+	if proposed.Versioning != "" {
+		t.Fatalf("proposed = %+v", proposed)
+	}
+	if versions := f.m.s3.Versions("plain", ""); len(versions) != 0 {
+		t.Fatalf("the probe left %+v", versions)
+	}
+	f.approveAndApply(t, proposed.ID, false)
+	if raw, _ := f.do(t, "GET", "config", nil, 200); string(raw) != "config" {
+		t.Fatalf("config from the bucket = %q", raw)
+	}
+	pack, lock := nameOf("pack"), nameOf("lock")
+	f.do(t, "POST", "data/"+pack, strings.NewReader("pack"), 200)
+	if raw, _ := f.do(t, "GET", "data/"+pack, nil, 200); string(raw) != "pack" {
+		t.Fatalf("a dump from the bucket = %q", raw)
+	}
+	f.do(t, "POST", "locks/"+lock, strings.NewReader("lock"), 200)
+	f.do(t, "DELETE", "locks/"+lock, nil, 200)
+	for _, object := range f.m.s3.Versions("plain", "") {
+		if strings.Contains(object.Key, "/locks/") {
+			t.Fatalf("the removed lock stayed: %s", object.Key)
+		}
+	}
+}
+
+// A key that may not read the bucket's versioning state, as a token scoped to one bucket's objects, passes the probe:
+// the repository works as without versioning and the state shows as unknown (S14-TGT-2, owner 2026-12-21).
+func TestS14_TGT_2_UnreadableVersioningWorksWithoutVersions(t *testing.T) {
+	f := newTargetFixture(t)
+	f.m.s3.AddBucket("versioned", "Enabled", nil)
+	f.hub.Exec(t, "UPDATE workspaces SET allow_private_targets=1 WHERE id=?", f.seed.W.ID)
+	f.m.s3.SetFail(func(r *http.Request) int {
+		if r.URL.Query().Has("versioning") {
+			return http.StatusForbidden
+		}
+		return 0
+	})
+	body := f.ownBucket(s3test.SecretKey)
+	body["bucket"] = "versioned"
+	var proposed targetView
+	f.propose(t, body, 201, "").Decode(&proposed)
+	if proposed.Versioning != "Unknown" {
+		t.Fatalf("proposed = %+v", proposed)
+	}
+	if versions := f.m.s3.Versions("versioned", ""); len(versions) != 0 {
+		t.Fatalf("the probe left %+v", versions)
+	}
+}
+
+// A workspace's own bucket has a name of 1 to 60 characters that its notifications use instead of the address
+// (S14-TGT-9); only members who manage backups see where the bucket is and with which key (S14-TGT-10).
+func TestS14_TGT_9_S14_TGT_10_BucketNameAndDetails(t *testing.T) {
+	f := newTargetFixture(t)
+	f.hub.Exec(t, "UPDATE workspaces SET allow_private_targets=1 WHERE id=?", f.seed.W.ID)
+	for _, name := range []string{"", "   ", strings.Repeat("я", 61), "tab\tname", "rtl\u202eoverride"} {
+		body := f.ownBucket(s3test.SecretKey)
+		body["name"] = name
+		if failed := string(f.propose(t, body, 400, "validation").Body()); !strings.Contains(failed, `"name"`) {
+			t.Fatalf("name %q: %s", name, failed)
+		}
+	}
+	body := f.ownBucket(s3test.SecretKey)
+	body["name"] = " " + strings.Repeat("я", 60) + " "
+	var proposed targetView
+	f.propose(t, body, 201, "").Decode(&proposed)
+	if proposed.Name != strings.Repeat("я", 60) {
+		t.Fatalf("proposed name = %q", proposed.Name)
+	}
+	if reason := f.m.spy.reason("backup_target_proposed"); !strings.Contains(reason, proposed.Name) ||
+		strings.Contains(reason, f.m.s3.URL) {
+		t.Fatalf("the workspace notification = %q", reason)
+	}
+	if reason := f.m.spy.reason("backup_target_review"); !strings.Contains(reason, proposed.Name) ||
+		!strings.Contains(reason, f.m.s3.URL) {
+		t.Fatalf("the hub admins' review alert = %q", reason)
+	}
+	audit := expectStatus(t, f.seed.Obs.Do("GET", strings.TrimSuffix(f.base, "/backups")+"/audit?action=backup_target.", nil), 200, "")
+	if body := string(audit.Body()); !strings.Contains(body, "backup_target.propose") || strings.Contains(body, f.m.s3.URL) {
+		t.Fatalf("the workspace audit log shows the address: %s", body)
+	}
+	var manager, observer struct{ Pending map[string]any }
+	expectStatus(t, f.seed.Dev.Do("GET", f.base+"/target", nil), 200, "").Decode(&manager)
+	expectStatus(t, f.seed.Obs.Do("GET", f.base+"/target", nil), 200, "").Decode(&observer)
+	for _, field := range []string{"endpoint", "region", "bucket", "prefix", "access_key_id"} {
+		if manager.Pending[field] == "" || observer.Pending[field] != "" {
+			t.Fatalf("%s: manager %v, observer %v", field, manager.Pending[field], observer.Pending[field])
+		}
+	}
+	if observer.Pending["name"] != proposed.Name || observer.Pending["path_style"] != false || manager.Pending["path_style"] != true {
+		t.Fatalf("observer sees %v", observer.Pending)
 	}
 }

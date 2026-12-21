@@ -1,9 +1,16 @@
 // Storage targets of a workspace (stage 14, S14-UI-1): the bucket form, the failed-probe step,
 // where a repository lives, and the progress of a move.
 import { ApiError } from '#lib/api/http.js';
-import type { ProbeStep, Repo, Target, TargetProposal } from '#lib/api/types/backups.js';
+import type {
+	ProbeStep,
+	Repo,
+	Target,
+	TargetProposal,
+	TargetStatus
+} from '#lib/api/types/backups.js';
 
 export type BucketForm = {
+	name: string;
 	endpoint: string;
 	region: string;
 	bucket: string;
@@ -13,10 +20,11 @@ export type BucketForm = {
 	secretAccessKey: string;
 };
 
-/** The hub's defaults (S14-API-3): region us-east-1, path style on. */
+/** An empty form with path style on; the hub reads an empty region as us-east-1 (S14-API-3). */
 export const emptyBucketForm = (): BucketForm => ({
+	name: '',
 	endpoint: '',
-	region: 'us-east-1',
+	region: '',
 	bucket: '',
 	prefix: '',
 	pathStyle: true,
@@ -29,6 +37,7 @@ export function proposalOf(kind: 'hub' | 'bucket', f: BucketForm): TargetProposa
 	if (kind === 'hub') return { kind: 'hub' };
 	return {
 		kind: 'bucket',
+		name: f.name.trim(),
 		endpoint: f.endpoint.trim(),
 		region: f.region.trim(),
 		bucket: f.bucket.trim(),
@@ -42,6 +51,7 @@ export function proposalOf(kind: 'hub' | 'bucket', f: BucketForm): TargetProposa
 /** API names of the required fields still empty; the hub stays the judge of their content. */
 export function missingFields(f: BucketForm): string[] {
 	const out: string[] = [];
+	if (!f.name.trim()) out.push('name');
 	if (!f.endpoint.trim()) out.push('endpoint');
 	if (!f.bucket.trim()) out.push('bucket');
 	if (!f.accessKeyId.trim()) out.push('access_key_id');
@@ -58,6 +68,33 @@ export function probeFailure(e: unknown): { step: ProbeStep; code: string } | nu
 	if (!f || !STEPS.includes(f.code)) return null;
 	return { step: f.code as ProbeStep, code: f.message };
 }
+
+export type ProbeCause =
+	'denied' | 'key' | 'secret' | 'region' | 'bucket' | 'network' | 'unsupported';
+
+// S3 error codes whose cause the dialog can name, with what to fix; `request_failed` is the hub's own code for a
+// storage it could not reach.
+const CAUSES = new Map<string, ProbeCause>([
+	['AccessDenied', 'denied'],
+	['Forbidden', 'denied'],
+	['AllAccessDisabled', 'denied'],
+	['InvalidAccessKeyId', 'key'],
+	['SignatureDoesNotMatch', 'secret'],
+	['AuthorizationHeaderMalformed', 'region'],
+	['PermanentRedirect', 'region'],
+	['NoSuchBucket', 'bucket'],
+	['request_failed', 'network'],
+	['NotImplemented', 'unsupported']
+]);
+
+/** Why a probe failed, from its S3 code; null when the code tells nothing more than itself. */
+export function probeCause(code: string): ProbeCause | null {
+	return CAUSES.get(code) ?? null;
+}
+
+/** Dumps are in hub storage although a hub admin turned it off for this workspace: backups do not run. */
+export const hubStorageOff = (s: Pick<TargetStatus, 'current' | 'hub_storage'>): boolean =>
+	!s.hub_storage && s.current === null;
 
 export type RepoPlace = 'hub_disk' | 'hub_bucket' | 'own_bucket';
 
@@ -80,9 +117,15 @@ export function pendingPhase(t: Pick<Target, 'state' | 'effective_ms'>, now: num
 	return t.effective_ms != null && t.effective_ms <= now ? 'due' : 'approved';
 }
 
+/** How many pending changes still wait for a hub admin's approval: the count in the admin menu. */
+export function awaitingApproval(list: readonly Pick<Target, 'state'>[] | undefined): number {
+	return list?.filter((t) => t.state !== 'approved').length ?? 0;
+}
+
 /** The catalog suffix of a bucket's versioning state as S3 reports it ("" when never enabled). */
-export function versioningKey(state: string): 'on' | 'suspended' | 'off' {
+export function versioningKey(state: string): 'on' | 'suspended' | 'unknown' | 'off' {
 	if (state === 'Enabled') return 'on';
 	if (state === 'Suspended') return 'suspended';
+	if (state === 'Unknown') return 'unknown';
 	return 'off';
 }

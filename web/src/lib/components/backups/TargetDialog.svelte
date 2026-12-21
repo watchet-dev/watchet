@@ -78,6 +78,7 @@
 			else if (isCodeError(err)) codeError = errorMessage(err, 'backups');
 			else {
 				errors = fieldErrors(err, 'backups');
+				if (errors.region) errors.region = t('backups.target.region_invalid');
 				message =
 					probeMessage(err) ?? (Object.keys(errors).length ? '' : errorMessage(err, 'backups'));
 			}
@@ -98,6 +99,20 @@
 >
 	<form id="{id}-form" class="flex flex-col gap-4" onsubmit={handleSubmit} novalidate>
 		{#if kind === 'bucket'}
+			<Field
+				id="{id}-name"
+				label={t('backups.target.name')}
+				error={errors.name}
+				help={t('backups.target.name_help')}
+			>
+				<Input
+					id="{id}-name"
+					bind:value={form.name}
+					placeholder={t('backups.target.name_placeholder')}
+					maxlength={60}
+					aria-invalid={!!errors.name}
+				/>
+			</Field>
 			<Field
 				id="{id}-endpoint"
 				label={t('backups.target.endpoint')}
@@ -121,10 +136,17 @@
 						aria-invalid={!!errors.bucket}
 					/>
 				</Field>
-				<Field id="{id}-region" label={t('backups.target.region')} error={errors.region}>
+				<Field
+					id="{id}-region"
+					label={t('backups.target.region')}
+					optional
+					error={errors.region}
+					help={t('backups.target.region_help')}
+				>
 					<Input
 						id="{id}-region"
 						bind:value={form.region}
+						placeholder="us-east-1"
 						spellcheck="false"
 						aria-invalid={!!errors.region}
 					/>

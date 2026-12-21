@@ -108,6 +108,9 @@ func setupHub(t *testing.T, bridge ...string) (*hubtest.Hub, *http.Client, strin
 	h.Do(admin, "PATCH", hubtest.API+"/settings", map[string]string{"netcheck_targets": ""}).Want(t, 200, "")
 	var w struct{ ID string }
 	h.Do(admin, "POST", hubtest.API+"/workspaces", map[string]string{"name": "Backup", "slug": "backups"}).Want(t, 201, "").Decode(t, &w)
+	// A new workspace may not keep dumps in hub storage until a hub admin allows it (S14-HST-1).
+	h.Do(admin, "PATCH", hubtest.API+"/workspaces/"+w.ID+"/limits", map[string]bool{"allow_hub_storage": true},
+		"X-Watchet-Confirm", h.Confirm(admin, hubtest.Password, "workspace.limits", w.ID)).Want(t, 200, "")
 	base := hubtest.API + "/w/backups"
 	h.Do(admin, "POST", base+"/channels", map[string]any{"name": "Fixture", "type": "telegram", "config": map[string]any{
 		"bot_token": "123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZacceptance", "chat_id": -1001,

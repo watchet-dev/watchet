@@ -272,6 +272,8 @@ export default {
 	'backups.restore.as_of_issued': 'Токен читает репозиторий в том виде, каким он был {time}.',
 
 	'backups.error.backup_running': 'Бэкап или обслуживание уже идёт. Дождитесь окончания.',
+	'backups.error.hub_storage_off':
+		'Хранилище хаба выключено для этого пространства. Чтобы делать бэкапы, задайте свой бакет.',
 	'backups.error.agent_offline': 'Агент не в сети. Запустите его на сервере и повторите.',
 	'backups.error.invalid_state': 'Сейчас это невозможно, например база удалена на сервере.',
 	'backups.error.password_invalid': 'Неверный пароль.',
@@ -294,10 +296,25 @@ export default {
 	'backups.target.hub': 'Хранилище хаба',
 	'backups.target.hub_text': 'Дампы хранит хаб.',
 	'backups.target.own': 'Свой бакет',
+	'backups.target.name': 'Название',
+	'backups.target.name_help': 'Пространство видит это название вместо адреса.',
+	'backups.target.name_placeholder': 'Копия вне площадки',
+	'backups.target.line_hub': 'Хранилище: хаб',
+	'backups.target.line_own': 'Хранилище: свой бакет «{name}»',
+	'backups.target.details': 'Подробности',
+	'backups.target.what_hub': 'хранилище хаба',
+	'backups.target.what_bucket': 'свой бакет «{name}»',
+	'backups.target.line_waits': 'Переход на {what} ждёт админа хаба',
+	'backups.target.line_effective': 'Переход на {what} вступит в силу {time}',
+	'backups.target.line_due': 'Переход на {what} вступит в силу, когда не будет запущенных бэкапов',
+	'backups.target.hub_off':
+		'Хранилище хаба выключено для этого пространства, поэтому бэкапы не запускаются, пока не задан свой бакет. Дампы, уже лежащие на хабе, можно восстановить.',
 	'backups.target.endpoint': 'Адрес (endpoint)',
 	'backups.target.endpoint_help': 'Адрес S3, например https://s3.example.com.',
 	'backups.target.bucket': 'Бакет',
 	'backups.target.region': 'Регион',
+	'backups.target.region_help': 'Как в настройках S3 вашего хранилища. Пусто: us-east-1.',
+	'backups.target.region_invalid': 'До 64 символов, без пробелов и косой черты.',
 	'backups.target.prefix': 'Префикс',
 	'backups.target.prefix_help': 'Папка внутри бакета. Пусто: корень бакета.',
 	'backups.target.path_style': 'Адресация path-style',
@@ -308,6 +325,7 @@ export default {
 	'backups.target.versioning_on': 'Включено',
 	'backups.target.versioning_suspended': 'Приостановлено',
 	'backups.target.versioning_off': 'Выключено',
+	'backups.target.versioning_unknown': 'Неизвестно',
 	'backups.target.use_bucket': 'Использовать свой бакет',
 	'backups.target.use_hub': 'Использовать хранилище хаба',
 	'backups.target.bucket_intro':
@@ -319,7 +337,7 @@ export default {
 	'backups.target.cancel': 'Отменить смену',
 	'backups.target.cancelled': 'Смена хранилища отменена',
 	'backups.target.pending_hub': 'Переход на хранилище хаба',
-	'backups.target.pending_bucket': 'Переход на {place}',
+	'backups.target.pending_bucket': 'Переход на свой бакет «{place}»',
 	'backups.target.proposed': 'Предложено: {by}, {time}.',
 	'backups.target.awaits': 'Ждёт одобрения админа хаба.',
 	'backups.target.approved': 'Одобрено: {by}, {time}.',
@@ -331,5 +349,24 @@ export default {
 	'backups.target.step.list': 'список объектов',
 	'backups.target.step.delete': 'удаление',
 	'backups.target.step.versioning': 'чтение версионирования',
-	'backups.target.step.versions': 'чтение версий объектов'
+	'backups.target.step.versions': 'чтение версий объектов',
+	'backups.target.action.put': 'записывать объекты',
+	'backups.target.action.read': 'читать объекты',
+	'backups.target.action.list': 'получать список объектов',
+	'backups.target.action.delete': 'удалять объекты',
+	'backups.target.action.versioning': 'читать настройку версионирования бакета',
+	'backups.target.action.versions': 'читать версии объектов',
+	'backups.target.cause.denied':
+		'У ключа нет права {action}. Разрешите это в правах ключа у провайдера хранилища ({code}).',
+	'backups.target.cause.key':
+		'Хранилище не знает этот ключ доступа. Проверьте access key ID ({code}).',
+	'backups.target.cause.secret':
+		'Секретный ключ не подходит к ключу доступа. Проверьте секретный ключ ({code}).',
+	'backups.target.cause.region':
+		'Бакет находится в другом регионе или по другому адресу. Проверьте регион и адрес ({code}).',
+	'backups.target.cause.bucket':
+		'Бакета с таким именем нет по этому адресу. Проверьте имя бакета и адрес ({code}).',
+	'backups.target.cause.network':
+		'Хаб не смог подключиться к адресу. Проверьте адрес и доступно ли хранилище с сервера хаба.',
+	'backups.target.cause.unsupported': 'Хранилище не поддерживает шаг проверки «{step}» ({code}).'
 };

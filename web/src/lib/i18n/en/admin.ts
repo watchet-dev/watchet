@@ -6,6 +6,7 @@ export default {
 	'admin.nav.workspaces': 'Workspaces',
 	'admin.nav.users': 'Users',
 	'admin.nav.alerts': 'Hub alerts',
+	'admin.nav.backups': 'Backup storage',
 	'admin.nav.audit': 'Audit log',
 	'admin.nav.settings': 'Settings',
 	'admin.nav.system': 'System',
@@ -58,6 +59,9 @@ export default {
 	'admin.ws.col_objects': 'Objects',
 	'admin.ws.col_created': 'Created',
 	'admin.ws.col_private': 'Private targets',
+	'admin.ws.col_hub_storage': 'Hub storage',
+	'admin.ws.hub_storage_on': 'Allowed',
+	'admin.ws.hub_storage_off': 'Off',
 	'admin.ws.private_on': 'Allowed',
 	'admin.ws.private_off': 'Blocked',
 	'admin.ws.purge_in.one': 'purged in {n} day',
@@ -93,6 +97,9 @@ export default {
 	'admin.ws.private_label': 'Allow private targets',
 	'admin.ws.private_hint':
 		'Site checks may reach LAN, Tailscale and this hub’s own addresses, and the workspace’s own backup bucket may use a private http:// address.',
+	'admin.ws.hub_storage_label': 'May keep dumps in hub storage',
+	'admin.ws.hub_storage_hint':
+		'Off: backups of this workspace run only into its own bucket; dumps already in hub storage stay restorable.',
 	'admin.ws.confirm.private_on_text':
 		"Site checks of this workspace may reach private networks (LAN, Tailscale) and this hub's own addresses, for example a site on the same server. Loopback and cloud metadata stay blocked. Allow it only for a workspace you trust.",
 	'admin.ws.confirm.private_off_text':
@@ -319,12 +326,12 @@ export default {
 	'admin.sys.all_keys': 'Keys in use',
 	'admin.sys.url_locks': 'URLs set by env',
 	'admin.sys.none': 'None',
-	'admin.sys.backups': 'Backup storage',
+
 	'admin.sys.backups_used': 'All workspaces',
 	'admin.sys.backups_trash': 'In trash',
 	'admin.sys.backups_total': 'Disk size',
 	'admin.sys.backups_reserve': 'Kept free',
-	'admin.sys.bucket': 'Hub bucket',
+	'admin.sys.bucket': 'Bucket',
 	'admin.sys.bucket_prefix': 'Prefix',
 	'admin.sys.bucket_region': 'Region',
 	'admin.sys.bucket_versioning': 'Versioning',
@@ -347,6 +354,24 @@ export default {
 	'admin.sys.targets_approve_text':
 		'The hub checks the storage again. The change takes effect in 24 hours: {place}.',
 	'admin.sys.targets_cancelled': 'The storage change was cancelled',
+	'admin.storage.title': 'Backup storage',
+	'admin.storage.subtitle':
+		'Where workspaces keep their database dumps, and the storage changes that wait for a hub admin.',
+	'admin.storage.waiting.one': '{n} storage change waits for approval',
+	'admin.storage.waiting.other': '{n} storage changes wait for approval',
+	'admin.storage.empty_title': 'No storage changes',
+	'admin.storage.empty_text':
+		'When a workspace proposes its own bucket or a return to hub storage, the change waits here for approval.',
+	'admin.storage.col_status': 'Status',
+	'admin.storage.col_workspace': 'Workspace',
+	'admin.storage.col_storage': 'New storage',
+	'admin.storage.col_proposed': 'Proposed',
+	'admin.storage.col_effective': 'Takes effect',
+	'admin.storage.after_approval': '24 hours after approval',
+	'admin.storage.space': 'Space',
+	'admin.storage.hub_bucket': 'Hub bucket',
+	'admin.storage.bucket_none':
+		"Not set: repositories are on the hub's disk. The WATCHET_BACKUP_S3_* variables set a bucket.",
 	'admin.sys.netcheck': 'Internet access',
 	'admin.sys.telegram': 'Telegram bot',
 	'admin.sys.health': 'Health',

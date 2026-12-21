@@ -24,6 +24,7 @@ var columnName = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 type Limits struct {
 	WorkspaceID         string         `json:"workspace_id"`
 	AllowPrivateTargets bool           `json:"allow_private_targets"`
+	AllowHubStorage     bool           `json:"allow_hub_storage"`
 	Limits              map[string]int `json:"limits"`
 }
 

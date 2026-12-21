@@ -5,9 +5,17 @@ import { QUOTAS, isQuota } from '#lib/components/common/quotas.js';
 
 export const LIMIT_MAX = 1000;
 
-export type LimitsDraft = { limits: Record<string, string>; allow_private_targets: boolean };
+export type LimitsDraft = {
+	limits: Record<string, string>;
+	allow_private_targets: boolean;
+	allow_hub_storage: boolean;
+};
 
-export type LimitsPatch = { limits?: Record<string, number>; allow_private_targets?: boolean };
+export type LimitsPatch = {
+	limits?: Record<string, number>;
+	allow_private_targets?: boolean;
+	allow_hub_storage?: boolean;
+};
 
 /** The workspace's quotas: the known ones in display order, then any the UI does not know, sorted. */
 export function limitNames(l: WorkspaceLimits): string[] {
@@ -17,7 +25,8 @@ export function limitNames(l: WorkspaceLimits): string[] {
 
 export const draftOfLimits = (l: WorkspaceLimits): LimitsDraft => ({
 	limits: Object.fromEntries(Object.entries(l.limits).map(([k, v]) => [k, String(v)])),
-	allow_private_targets: l.allow_private_targets
+	allow_private_targets: l.allow_private_targets,
+	allow_hub_storage: l.allow_hub_storage
 });
 
 const valueOf = (s: string): number | null => {
@@ -51,5 +60,6 @@ export function limitsPatch(l: WorkspaceLimits, d: LimitsDraft): LimitsPatch {
 	if (Object.keys(changed).length) body.limits = changed;
 	if (d.allow_private_targets !== l.allow_private_targets)
 		body.allow_private_targets = d.allow_private_targets;
+	if (d.allow_hub_storage !== l.allow_hub_storage) body.allow_hub_storage = d.allow_hub_storage;
 	return body;
 }

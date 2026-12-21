@@ -130,7 +130,23 @@ moved_ms=?,updated=? WHERE id=? AND move_state='verifying'`, now, now, id)
 	return nil
 }
 
-const targetColumns = `SELECT t.id,t.workspace_id,t.kind,t.endpoint,t.region,t.bucket,t.prefix,t.path_style,t.access_key_id,
+// hubStorageAllowed reads whether a workspace may keep dumps in hub storage (S14-HST-1).
+func hubStorageAllowed(ctx context.Context, q db.Querier, workspace string) (bool, error) {
+	var allowed bool
+	err := q.QueryRowContext(ctx, `SELECT allow_hub_storage FROM workspaces WHERE id=?`, workspace).Scan(&allowed)
+	return allowed, storeError(err)
+}
+
+// hubStorageRefused says whether a workspace's new dumps would go to hub storage while it is off for the workspace:
+// no own bucket is current (S14-HST-2).
+func hubStorageRefused(ctx context.Context, q db.Querier, workspace string) (bool, error) {
+	var refused bool
+	err := q.QueryRowContext(ctx, `SELECT NOT w.allow_hub_storage AND NOT EXISTS(SELECT 1 FROM backup_targets t
+WHERE t.workspace_id=w.id AND t.state='active' AND t.kind='bucket') FROM workspaces w WHERE w.id=?`, workspace).Scan(&refused)
+	return refused, storeError(err)
+}
+
+const targetColumns = `SELECT t.id,t.workspace_id,t.kind,t.name,t.endpoint,t.region,t.bucket,t.prefix,t.path_style,t.access_key_id,
 t.versioning,t.state,coalesce(p.name,t.proposed_by),t.proposed_ms,coalesce(a.name,t.approved_by),t.approved_ms,
 t.effective_ms,t.applied_ms,t.secret_key
 FROM backup_targets t LEFT JOIN users p ON p.id=t.proposed_by LEFT JOIN users a ON a.id=t.approved_by`
@@ -138,7 +154,7 @@ FROM backup_targets t LEFT JOIN users p ON p.id=t.proposed_by LEFT JOIN users a 
 func scanTarget(row interface{ Scan(...any) error }) (Target, *string, error) {
 	var t Target
 	var secret *string
-	err := row.Scan(&t.ID, &t.WorkspaceID, &t.Kind, &t.Endpoint, &t.Region, &t.Bucket, &t.Prefix, &t.PathStyle,
+	err := row.Scan(&t.ID, &t.WorkspaceID, &t.Kind, &t.Name, &t.Endpoint, &t.Region, &t.Bucket, &t.Prefix, &t.PathStyle,
 		&t.AccessKeyID, &t.Versioning, &t.State, &t.ProposedBy, &t.ProposedMS, &t.ApprovedBy, &t.ApprovedMS,
 		&t.EffectiveMS, &t.AppliedMS, &secret)
 	return t, secret, storeError(err)
@@ -175,9 +191,9 @@ func readTarget(ctx context.Context, q db.Querier, id string) (Target, error) {
 }
 
 func insertTarget(ctx context.Context, tx *db.Tx, t Target, secret *string) error {
-	_, err := tx.ExecContext(ctx, `INSERT INTO backup_targets(id,workspace_id,kind,endpoint,region,bucket,prefix,path_style,
-access_key_id,secret_key,versioning,state,proposed_by,proposed_ms,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?,'proposed',?,?,?)`,
-		t.ID, t.WorkspaceID, t.Kind, t.Endpoint, t.Region, t.Bucket, t.Prefix, t.PathStyle, t.AccessKeyID, secret,
+	_, err := tx.ExecContext(ctx, `INSERT INTO backup_targets(id,workspace_id,kind,name,endpoint,region,bucket,prefix,path_style,
+access_key_id,secret_key,versioning,state,proposed_by,proposed_ms,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'proposed',?,?,?)`,
+		t.ID, t.WorkspaceID, t.Kind, t.Name, t.Endpoint, t.Region, t.Bucket, t.Prefix, t.PathStyle, t.AccessKeyID, secret,
 		t.Versioning, t.ProposedBy, t.ProposedMS, t.ProposedMS)
 	return err
 }

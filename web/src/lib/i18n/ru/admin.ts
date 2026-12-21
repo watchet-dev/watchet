@@ -6,6 +6,7 @@ export default {
 	'admin.nav.workspaces': 'Пространства',
 	'admin.nav.users': 'Пользователи',
 	'admin.nav.alerts': 'Оповещения хаба',
+	'admin.nav.backups': 'Хранилище бэкапов',
 	'admin.nav.audit': 'Журнал аудита',
 	'admin.nav.settings': 'Настройки',
 	'admin.nav.system': 'Система',
@@ -58,6 +59,9 @@ export default {
 	'admin.ws.col_objects': 'Объекты',
 	'admin.ws.col_created': 'Создано',
 	'admin.ws.col_private': 'Приватные адреса',
+	'admin.ws.col_hub_storage': 'Хранилище хаба',
+	'admin.ws.hub_storage_on': 'Разрешено',
+	'admin.ws.hub_storage_off': 'Выключено',
 	'admin.ws.private_on': 'Разрешены',
 	'admin.ws.private_off': 'Запрещены',
 	'admin.ws.purge_in.one': 'очистка через {n} день',
@@ -95,6 +99,9 @@ export default {
 	'admin.ws.private_label': 'Разрешить приватные адреса',
 	'admin.ws.private_hint':
 		'Проверки сайтов смогут обращаться к LAN, Tailscale и адресам самого хаба, а свой бакет бэкапов пространства сможет работать по адресу http:// в частной сети.',
+	'admin.ws.hub_storage_label': 'Можно хранить дампы в хранилище хаба',
+	'admin.ws.hub_storage_hint':
+		'Выключено: бэкапы этого пространства идут только в его собственный бакет, а дампы, уже лежащие в хранилище хаба, можно восстановить.',
 	'admin.ws.confirm.private_on_text':
 		'Проверки сайтов этого пространства смогут обращаться к приватным сетям (LAN, Tailscale) и к адресам самого хаба, например к сайту на том же сервере. Loopback и метаданные облака останутся закрыты. Разрешайте только пространству, которому доверяете.',
 	'admin.ws.confirm.private_off_text':
@@ -321,12 +328,12 @@ export default {
 	'admin.sys.all_keys': 'Используемые ключи',
 	'admin.sys.url_locks': 'Адреса из env',
 	'admin.sys.none': 'Нет',
-	'admin.sys.backups': 'Хранилище бэкапов',
+
 	'admin.sys.backups_used': 'Все пространства',
 	'admin.sys.backups_trash': 'В корзине',
 	'admin.sys.backups_total': 'Размер диска',
 	'admin.sys.backups_reserve': 'Резерв',
-	'admin.sys.bucket': 'Бакет хаба',
+	'admin.sys.bucket': 'Бакет',
 	'admin.sys.bucket_prefix': 'Префикс',
 	'admin.sys.bucket_region': 'Регион',
 	'admin.sys.bucket_versioning': 'Версионирование',
@@ -349,6 +356,26 @@ export default {
 	'admin.sys.targets_approve_text':
 		'Хаб ещё раз проверит хранилище. Смена вступит в силу через 24 часа: {place}.',
 	'admin.sys.targets_cancelled': 'Смена хранилища отменена',
+	'admin.storage.title': 'Хранилище бэкапов',
+	'admin.storage.subtitle':
+		'Где пространства хранят дампы баз и какие смены хранилища ждут решения админа хаба.',
+	'admin.storage.waiting.one': '{n} смена хранилища ждёт одобрения',
+	'admin.storage.waiting.few': '{n} смены хранилища ждут одобрения',
+	'admin.storage.waiting.many': '{n} смен хранилища ждут одобрения',
+	'admin.storage.waiting.other': '{n} смены хранилища ждут одобрения',
+	'admin.storage.empty_title': 'Смен хранилища нет',
+	'admin.storage.empty_text':
+		'Когда пространство предложит свой бакет или возврат в хранилище хаба, смена появится здесь и будет ждать одобрения.',
+	'admin.storage.col_status': 'Статус',
+	'admin.storage.col_workspace': 'Пространство',
+	'admin.storage.col_storage': 'Новое хранилище',
+	'admin.storage.col_proposed': 'Предложено',
+	'admin.storage.col_effective': 'Вступит в силу',
+	'admin.storage.after_approval': 'Через 24 часа после одобрения',
+	'admin.storage.space': 'Место',
+	'admin.storage.hub_bucket': 'Бакет хаба',
+	'admin.storage.bucket_none':
+		'Не задан: репозитории лежат на диске хаба. Бакет задают переменные WATCHET_BACKUP_S3_*.',
 	'admin.sys.netcheck': 'Доступ в интернет',
 	'admin.sys.telegram': 'Бот Telegram',
 	'admin.sys.health': 'Состояние',

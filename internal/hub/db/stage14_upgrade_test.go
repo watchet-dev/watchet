@@ -2,6 +2,7 @@ package db
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -79,4 +80,50 @@ INSERT INTO backup_read_tokens(id,repo_id,token_hash,created_ms,expires_ms) VALU
 		}
 	}
 	assertGoldenSchema(ctx, t, d.Reader())
+}
+
+// TestS14_MIG_2_StorageAccessUpgrade upgrades buckets stored before names: each takes its bucket's name, cut to
+// the 60 characters a name holds. Workspaces that exist keep hub storage; one made after the upgrade has it off.
+func TestS14_MIG_2_StorageAccessUpgrade(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
+	ctx := t.Context()
+	if err := d.migrateTo(ctx, 21); err != nil {
+		t.Fatal(err)
+	}
+	long := strings.Repeat("b", 63)
+	if err := d.Write(ctx, func(tx *Tx) error {
+		return execSQL(ctx, tx, `
+INSERT INTO workspaces (id, name, slug, created, updated) VALUES ('ws', 'Team', 'team', 1, 1);
+INSERT INTO backup_targets(id,workspace_id,kind,state,proposed_by,proposed_ms,approved_ms,effective_ms,updated)
+VALUES ('hub','ws','hub','retired','u',1,1,1,1);
+INSERT INTO backup_targets(id,workspace_id,kind,endpoint,bucket,access_key_id,secret_key,state,proposed_by,proposed_ms,
+	approved_ms,effective_ms,updated)
+VALUES ('own','ws','bucket','https://s3.example.com','backups','AK','sealed','active','u',1,1,1,1),
+       ('next','ws','bucket','https://s3.example.com','`+long+`','AK','sealed','proposed','u',2,NULL,NULL,2);`)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	result, err := d.Migrate(ctx, dir, "stage14-access")
+	if err != nil || result.From != 21 || result.To != latestMigration(t) {
+		t.Fatalf("upgrade = %+v, %v", result, err)
+	}
+	if err := d.Write(ctx, func(tx *Tx) error {
+		return execSQL(ctx, tx, "INSERT INTO workspaces (id, name, slug, created, updated) VALUES ('new', 'New', 'new', 2, 2)")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, where := range []string{
+		"backup_targets WHERE id='hub' AND name=''",
+		"backup_targets WHERE id='own' AND name='backups'",
+		"backup_targets WHERE id='next' AND name='" + long[:60] + "' AND bucket='" + long + "'",
+		"workspaces WHERE id='ws' AND allow_hub_storage=1",
+		"workspaces WHERE id='new' AND allow_hub_storage=0",
+	} {
+		var n int
+		if err := d.Reader().QueryRowContext(ctx, "SELECT count(*) FROM "+where).Scan(&n); err != nil || n != 1 {
+			t.Errorf("%s: count=%d, %v", where, n, err)
+		}
+	}
 }

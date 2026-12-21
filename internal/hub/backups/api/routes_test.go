@@ -307,3 +307,13 @@ VALUES ('older','job','manual','older-command','failed',0,0,5,'boom')`)
 		}
 	}
 }
+
+// Run now answers 409 hub_storage_off while hub storage is off for a workspace without its own bucket (S14-HST-2).
+func TestS14_HST_2_RunNowRefusedWithHubStorageOff(t *testing.T) {
+	f := newBackupFixture(t)
+	f.h.Exec(t, "UPDATE workspaces SET allow_hub_storage=0 WHERE id=?", f.seed.W.ID)
+	assertStatus(t, f.seed.Dev.Do("POST", f.base+"/jobs/job/run", nil), 409, "hub_storage_off")
+	if rows := f.h.Read(t, "SELECT count(*) AS n FROM backup_runs"); rows[0]["n"] != int64(0) {
+		t.Fatalf("a refused run was stored: %v", rows)
+	}
+}

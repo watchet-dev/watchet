@@ -45,6 +45,11 @@
 	label={t('admin.ws.private_label')}
 	hint={t('admin.ws.private_hint')}
 />
+<SwitchField
+	bind:checked={draft.allow_hub_storage}
+	label={t('admin.ws.hub_storage_label')}
+	hint={t('admin.ws.hub_storage_hint')}
+/>
 {#if draft.allow_private_targets !== current.allow_private_targets}
 	<Callout tone={draft.allow_private_targets ? 'warning' : 'info'}>
 		{draft.allow_private_targets

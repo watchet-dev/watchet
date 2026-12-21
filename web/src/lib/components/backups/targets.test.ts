@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { ApiError } from '#lib/api/http.js';
 import type { Repo, Target } from '#lib/api/types/backups.js';
 import {
+	awaitingApproval,
 	emptyBucketForm,
+	hubStorageOff,
 	missingFields,
 	movePercent,
 	pendingPhase,
+	probeCause,
 	probeFailure,
 	proposalOf,
 	repoPlace,
@@ -17,10 +20,16 @@ describe('proposalOf', () => {
 		expect(proposalOf('hub', emptyBucketForm())).toEqual({ kind: 'hub' });
 	});
 
+	it('S14-UI-1 bucket starts with an empty region: the hub reads it as us-east-1', () => {
+		expect(proposalOf('bucket', emptyBucketForm())).toMatchObject({ region: '' });
+	});
+
 	it('S14-UI-1 bucket trims the text fields, the secret key too (S3 keys hold no spaces)', () => {
 		const f = {
 			...emptyBucketForm(),
+			name: ' Off-site copy ',
 			endpoint: ' https://s3.example.test ',
+			region: ' auto ',
 			bucket: ' dumps ',
 			prefix: ' watchet/ ',
 			accessKeyId: ' AKIA ',
@@ -28,8 +37,9 @@ describe('proposalOf', () => {
 		};
 		expect(proposalOf('bucket', f)).toEqual({
 			kind: 'bucket',
+			name: 'Off-site copy',
 			endpoint: 'https://s3.example.test',
-			region: 'us-east-1',
+			region: 'auto',
 			bucket: 'dumps',
 			prefix: 'watchet/',
 			path_style: true,
@@ -42,6 +52,7 @@ describe('proposalOf', () => {
 describe('missingFields', () => {
 	it('S14-UI-1 names the empty required fields', () => {
 		expect(missingFields(emptyBucketForm())).toEqual([
+			'name',
 			'endpoint',
 			'bucket',
 			'access_key_id',
@@ -52,6 +63,7 @@ describe('missingFields', () => {
 	it('S14-UI-1 a filled form misses nothing; prefix and region may be empty', () => {
 		const f = {
 			...emptyBucketForm(),
+			name: 'Off-site',
 			endpoint: 'https://s3.example.test',
 			region: '',
 			bucket: 'dumps',
@@ -64,12 +76,42 @@ describe('missingFields', () => {
 	it('S14-UI-1 a secret key of only spaces is missing', () => {
 		const f = {
 			...emptyBucketForm(),
+			name: 'Off-site',
 			endpoint: 'https://s3.example.test',
 			bucket: 'dumps',
 			accessKeyId: 'AKIA',
 			secretAccessKey: '  '
 		};
 		expect(missingFields(f)).toEqual(['secret_access_key']);
+	});
+});
+
+describe('name of an own bucket', () => {
+	it('S14-UI-1 a name of only spaces is missing', () => {
+		const f = {
+			...emptyBucketForm(),
+			name: '   ',
+			endpoint: 'https://s3.example.test',
+			bucket: 'dumps',
+			accessKeyId: 'AKIA',
+			secretAccessKey: 'x'
+		};
+		expect(missingFields(f)).toEqual(['name']);
+	});
+});
+
+describe('hubStorageOff', () => {
+	const own = { id: 'x' } as Target;
+
+	it('S14-UI-1 is off when the workspace keeps dumps in hub storage without the switch', () => {
+		expect(hubStorageOff({ current: null, hub_storage: false })).toBe(true);
+	});
+
+	it.each([
+		['the switch is on', { current: null, hub_storage: true }],
+		['it has its own bucket', { current: own, hub_storage: false }]
+	])('S14-UI-1 is not off when %s', (_, s) => {
+		expect(hubStorageOff(s)).toBe(false);
 	});
 });
 
@@ -92,6 +134,26 @@ describe('probeFailure', () => {
 		['an unknown step', probe('chmod', 'AccessDenied')]
 	])('S14-UI-1 %s is not a probe failure', (_, e) => {
 		expect(probeFailure(e)).toBeNull();
+	});
+});
+
+describe('probeCause', () => {
+	it.each([
+		['AccessDenied', 'denied'],
+		['Forbidden', 'denied'],
+		['AllAccessDisabled', 'denied'],
+		['InvalidAccessKeyId', 'key'],
+		['SignatureDoesNotMatch', 'secret'],
+		['AuthorizationHeaderMalformed', 'region'],
+		['PermanentRedirect', 'region'],
+		['NoSuchBucket', 'bucket'],
+		['request_failed', 'network'],
+		['NotImplemented', 'unsupported'],
+		['SlowDown', null],
+		['constructor', null],
+		['', null]
+	])('S14-UI-1 explains the S3 code %s as %s', (code, cause) => {
+		expect(probeCause(code)).toBe(cause);
 	});
 });
 
@@ -136,10 +198,28 @@ describe('pendingPhase', () => {
 	});
 });
 
+describe('awaitingApproval', () => {
+	const target = (state: string, effective: number | null) =>
+		({ state, effective_ms: effective }) as Target;
+
+	it.each([
+		['nothing before the list loads', undefined, 0],
+		['nothing in an empty list', [], 0],
+		[
+			'only the proposals, not the approved changes',
+			[target('proposed', null), target('approved', 9_000), target('proposed', null)],
+			2
+		]
+	] as const)('S14-UI-1 the admin menu counts %s', (_, list, want) => {
+		expect(awaitingApproval(list)).toBe(want);
+	});
+});
+
 describe('versioningKey', () => {
 	it('S14-UI-1 names the versioning state a bucket reports', () => {
 		expect(versioningKey('Enabled')).toBe('on');
 		expect(versioningKey('Suspended')).toBe('suspended');
 		expect(versioningKey('')).toBe('off');
+		expect(versioningKey('Unknown')).toBe('unknown');
 	});
 });
