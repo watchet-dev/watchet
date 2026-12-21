@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Closing a dialog or drawer whose form holds unsaved input (Escape, a click outside, the close button or
+  Cancel) now asks "Close the form?" first, in every form of the web interface: "Keep editing" returns to the form
+  with the input intact, "Close" drops it. A form left as it opened still closes at once; passwords and
+  authenticator codes do not count as input.
 - Two-factor sign-in with an authenticator app (TOTP), optional for every account, hub admins included. Turn it on
   under **Account**: the password, then a QR code or the secret as text, then a code; ten one-time recovery codes
   are shown once and can be replaced. Sign-in asks for a code or a recovery code after the password, under the same

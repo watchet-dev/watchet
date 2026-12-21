@@ -125,7 +125,13 @@ func openAlert(t *testing.T, h *apptest.Hub, s apptest.Seed, base, source string
 		sent = alerts(t, h, -100)
 		return len(sent) > before
 	})
-	return sent[len(sent)-1]
+	// The sender stores the message ID as the delivery's ref only after the send returns: a read right after
+	// the message arrives saw an empty ref on CI.
+	msg := sent[len(sent)-1]
+	eventually(t, "the delivery's ref", func() bool {
+		return len(h.Read(t, `SELECT id FROM notifications_log WHERE ref = ?`, strconv.FormatInt(msg.ID, 10))) > 0
+	})
+	return msg
 }
 
 func TestS16_TG_1_S16_TG_3_S16_TG_6_S16_TG_7_Acknowledge(t *testing.T) {

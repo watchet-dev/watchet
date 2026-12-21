@@ -12,6 +12,7 @@
 	import CodeBlock from '#lib/components/common/CodeBlock.svelte';
 	import Field from '#lib/components/common/Field.svelte';
 	import Modal from '#lib/components/common/Modal.svelte';
+	import { changed } from '#lib/components/common/unsaved.js';
 	import SelectInput from '#lib/components/common/SelectInput.svelte';
 	import PasswordField from '#lib/components/common/PasswordField.svelte';
 	import CodeField from '#lib/components/common/CodeField.svelte';
@@ -34,12 +35,17 @@
 	let message = $state<string>();
 	let busy = $state(false);
 	let created = $state<InviteCreated | null>(null);
+	let initial = $state.raw({ email: '', role: 'developer', keys: [] as Permission[] });
+	// The password and the code are cheap to retype and do not count as unsaved input.
+	const dirty = $derived(!created && changed(initial, { email, role, keys }));
 
 	$effect(() => {
 		if (open) {
 			email = password = code = '';
 			role = 'developer';
-			keys = mode.kind === 'workspace' ? inviteDefaults(mode.mine) : [];
+			const k = mode.kind === 'workspace' ? inviteDefaults(mode.mine) : [];
+			keys = k;
+			initial = { email: '', role: 'developer', keys: [...k] };
 			errors = {};
 			message = undefined;
 			created = null;
@@ -119,6 +125,7 @@
 	})}
 	description={created ? undefined : t(`settings.invites.text.${mode.kind}`)}
 	{busy}
+	{dirty}
 >
 	{#if created}
 		<div class="flex flex-col gap-4">
@@ -161,11 +168,11 @@
 			{#if message}<Callout tone="danger">{message}</Callout>{/if}
 		</form>
 	{/if}
-	{#snippet footer()}
+	{#snippet footer(close)}
 		{#if created}
 			<Button onclick={() => (open = false)}>{t('common.done')}</Button>
 		{:else}
-			<Button variant="ghost" disabled={busy} onclick={() => (open = false)}>
+			<Button variant="ghost" disabled={busy} onclick={close}>
 				{t('common.cancel')}
 			</Button>
 			<Button

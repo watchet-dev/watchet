@@ -26,6 +26,7 @@
 	import ChannelTypes from './ChannelTypes.svelte';
 	import HubBotConnect from './HubBotConnect.svelte';
 	import Modal from '#lib/components/common/Modal.svelte';
+	import { changed } from '#lib/components/common/unsaved.js';
 	import { alertsPath } from './scope.js';
 	import TestSend from './TestSend.svelte';
 	import WebhookSecret from './WebhookSecret.svelte';
@@ -42,6 +43,9 @@
 	let current = $state<Channel | null>(null);
 	let step = $state<'type' | 'link' | 'form'>('type');
 	let draft = $state(emptyDraft('en', 'UTC'));
+	// The draft as the form showed it last: when it opened, after a type was picked, after a save.
+	let initial = $state.raw(emptyDraft('en', 'UTC'));
+	const dirty = $derived(changed(initial, draft));
 	let errors = $state<ChannelErrors>({});
 	let pending = $state(false);
 	let saved = $state<'' | 'saved' | 'connected'>('');
@@ -55,6 +59,7 @@
 			current = channel;
 			step = channel ? 'form' : 'type';
 			draft = channel ? draftOf(channel) : emptyDraft(user?.lang ?? 'en', user?.tz ?? 'UTC');
+			initial = $state.snapshot(draft);
 			errors = {};
 			saved = '';
 			secret = '';
@@ -67,12 +72,14 @@
 			return;
 		}
 		draft = withType(draft, choice);
+		initial = $state.snapshot(draft);
 		step = 'form';
 	}
 
 	function show(c: Channel, how: 'saved' | 'connected') {
 		current = c;
 		draft = draftOf(c);
+		initial = $state.snapshot(draft);
 		step = 'form';
 		saved = how;
 		secret = freshSecret(c) || secret;
@@ -105,6 +112,7 @@
 	size="lg"
 	title={current ? t('notifications.channel.edit') : t('notifications.channel.add')}
 	description={step === 'type' ? t('notifications.channel.pick_type') : undefined}
+	{dirty}
 >
 	{#if step === 'type'}
 		<ChannelTypes bind:bot onpick={handlePick} />
@@ -135,21 +143,21 @@
 			</p>
 		{/if}
 	{/if}
-	{#snippet footer()}
+	{#snippet footer(close)}
 		{#if step === 'form'}
 			{#if current}
 				<span class="mr-auto min-w-0">
 					<TestSend {slug} channelId={current.id} size="default" />
 				</span>
 			{/if}
-			<Button variant="ghost" onclick={() => (open = false)}>
+			<Button variant="ghost" onclick={close}>
 				{saved ? t('notifications.done') : t('common.cancel')}
 			</Button>
 			<Button variant="default" size="lg" type="submit" form="channel-form" loading={pending}>
 				{t('common.save')}
 			</Button>
 		{:else if step === 'link'}
-			<Button variant="ghost" onclick={() => (open = false)}>{t('common.cancel')}</Button>
+			<Button variant="ghost" onclick={close}>{t('common.cancel')}</Button>
 		{/if}
 	{/snippet}
 </Modal>

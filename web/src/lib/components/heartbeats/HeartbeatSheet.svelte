@@ -12,6 +12,9 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import CloseConfirm from '#lib/components/common/CloseConfirm.svelte';
+	import { CloseGuard } from '#lib/components/common/closeGuard.svelte.js';
+	import { changed } from '#lib/components/common/unsaved.js';
 	import { errorMessage, fieldErrors, fieldMessage } from '#lib/utils/errors.js';
 	import { userTz } from '#lib/utils/time.js';
 	import ScheduleFields from './ScheduleFields.svelte';
@@ -29,6 +32,7 @@
 	const act = $derived(heartbeatActions(slug));
 	const zone = () => userTz() || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 	let form = $state<HeartbeatForm>(emptyForm('UTC'));
+	let initial = $state.raw<HeartbeatForm>(emptyForm('UTC'));
 	let errors = $state<Record<string, string>>({});
 	let alert = $state<ApiError | null>(null);
 	let saving = $state(false);
@@ -40,8 +44,15 @@
 			errors = {};
 			alert = null;
 			form = heartbeat ? formFromHeartbeat(heartbeat, zone()) : emptyForm(zone());
+			initial = $state.snapshot(form);
 		});
 	});
+
+	const dirty = $derived(changed(initial, form));
+	const guard = new CloseGuard(
+		() => dirty,
+		(v) => (open = v)
+	);
 
 	async function handleSubmit(ev: SubmitEvent) {
 		ev.preventDefault();
@@ -67,7 +78,7 @@
 	}
 </script>
 
-<Sheet.Root bind:open>
+<Sheet.Root bind:open={() => open, guard.set}>
 	<Sheet.Content class="w-[35rem] gap-0 sm:max-w-[35rem]">
 		<Sheet.Header class="border-b border-line px-6 py-4">
 			<Sheet.Title>
@@ -94,11 +105,12 @@
 				<ScheduleFields bind:form {errors} />
 			</div>
 			<Sheet.Footer class="flex-row items-center justify-end border-t border-line px-6 py-4">
-				<Button variant="ghost" onclick={() => (open = false)}>{t('common.cancel')}</Button>
+				<Button variant="ghost" onclick={guard.request}>{t('common.cancel')}</Button>
 				<Button type="submit" disabled={saving}>
 					{heartbeat ? t('common.save') : t('heartbeats.add')}
 				</Button>
 			</Sheet.Footer>
 		</form>
 	</Sheet.Content>
+	<CloseConfirm bind:open={guard.asking} onclose={guard.discard} />
 </Sheet.Root>

@@ -1,10 +1,12 @@
 <script lang="ts">
 	// The groups dialog (S17-UI-2): the workspace's groups with their items per type; create, rename
 	// and delete. Deleting asks first and says how many items are left without a group.
+	import { SvelteSet } from 'svelte/reactivity';
 	import type { Group } from '#lib/api/types/groups.js';
 	import ConfirmDialog from '#lib/components/common/ConfirmDialog.svelte';
 	import Field from '#lib/components/common/Field.svelte';
 	import Modal from '#lib/components/common/Modal.svelte';
+	import { changed } from '#lib/components/common/unsaved.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { t, tn } from '#lib/i18n/index.svelte.js';
@@ -22,7 +24,18 @@
 	let busy = $state(false);
 	let del = $state<Group | null>(null);
 	let delOpen = $state(false);
+	// Groups whose name is being changed in place and differs from the saved one.
+	const renaming = new SvelteSet<string>();
+	const dirty = $derived(changed('', name) || renaming.size > 0);
 	const left = $derived(del ? Object.values(del.counts).reduce((a, b) => a + b, 0) : 0);
+
+	// The dialog stays mounted: "Close" in the question must drop a typed name.
+	$effect(() => {
+		if (open) {
+			name = '';
+			error = undefined;
+		}
+	});
 
 	async function add(e: SubmitEvent) {
 		e.preventDefault();
@@ -47,7 +60,13 @@
 	}
 </script>
 
-<Modal bind:open title={t('groups.dialog.title')} description={t('groups.dialog.text')} size="lg">
+<Modal
+	bind:open
+	title={t('groups.dialog.title')}
+	description={t('groups.dialog.text')}
+	size="lg"
+	{dirty}
+>
 	<form class="flex items-start gap-2" onsubmit={add}>
 		<Field label={t('groups.dialog.new')} {error} class="flex-1">
 			{#snippet children(id)}
@@ -66,6 +85,7 @@
 				<GroupRow
 					{slug}
 					group={g}
+					ondirty={(d: boolean) => (d ? renaming.add(g.id) : renaming.delete(g.id))}
 					ondelete={(x: Group) => {
 						del = x;
 						delOpen = true;

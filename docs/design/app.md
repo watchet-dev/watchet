@@ -196,13 +196,13 @@ a `caption` meta line.
 
 ## Typography additions
 
-| Token | Size / line | Weight | Tracking | Use |
-|---|---|---|---|---|
-| `page-title` | 20 / 28 | 600 | -0.015em | Page header title |
-| `metric-lg` | 28 / 32 | 600 | -0.02em | Stat tile value |
-| `metric-md` | 20 / 24 | 600 | -0.01em | Secondary values, chart panel headline |
-| `table-cell` | 13 / 20 | 400 | 0 | Table body |
-| `axis` | 11 / 14 mono | 400 | 0 | Chart axes (canvas text cannot use `tnum`, the mono font is tabular by nature) |
+| Token        | Size / line  | Weight | Tracking | Use                                                                            |
+| ------------ | ------------ | ------ | -------- | ------------------------------------------------------------------------------ |
+| `page-title` | 20 / 28      | 600    | -0.015em | Page header title                                                              |
+| `metric-lg`  | 28 / 32      | 600    | -0.02em  | Stat tile value                                                                |
+| `metric-md`  | 20 / 24      | 600    | -0.01em  | Secondary values, chart panel headline                                         |
+| `table-cell` | 13 / 20      | 400    | 0        | Table body                                                                     |
+| `axis`       | 11 / 14 mono | 400    | 0        | Chart axes (canvas text cannot use `tnum`, the mono font is tabular by nature) |
 
 Metric units ("ms", "%", "GiB") use the same size at weight 500 in
 `text-tertiary`, 2px after the number.
@@ -355,7 +355,15 @@ both go full width, primary on top.
 `dialog` component on `backdrop`, level 3 elevation. Widths 400px (confirm),
 480px (default), 640px (forms). Title `heading-md`, description `body-sm`
 `text-secondary`, footer right-aligned. A close button (ghost icon) top
-right; Escape and backdrop click close it unless a form has unsaved input.
+right; Escape and backdrop click close it.
+A dialog or drawer whose form holds unsaved input (a field differs from the
+value the form opened with; the password and the authenticator code do not
+count, they are cheap to retype) asks before Escape, a backdrop click, the
+close button or Cancel close it: "Close the form?", "What you entered will be
+lost.", with "Keep editing" (ghost) and "Close" (danger). "Close" drops the
+input; "Keep editing", Escape and a click outside the question return to the
+form as it was. A form left as it opened closes at once, closing stays blocked
+while a request runs, and a successful submit closes without asking.
 Destructive confirmations name the object, use the danger button, and ask for
 the password when the action requires it; the confirm button stays disabled
 until the input is valid.
@@ -613,12 +621,12 @@ The hub storage card is on `/admin/settings`.
 
 ## Responsive
 
-| Breakpoint | Width | Changes |
-|---|---|---|
-| Mobile | < 768px | Sidebar becomes a left drawer (menu button in the topbar); 16px padding; tables turn into stacked rows (status, name, one key value); stat tiles 1 column; charts 160px; dialogs become bottom sheets |
-| Tablet | 768 to 1023px | Sidebar collapsed to the 56px rail; 24px padding; uptime bars show 30 segments; stat tiles 2 columns |
-| Desktop | 1024 to 1279px | Full sidebar; 24px padding |
-| Wide | 1280px and up | 32px padding |
+| Breakpoint | Width          | Changes                                                                                                                                                                                               |
+| ---------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Mobile     | < 768px        | Sidebar becomes a left drawer (menu button in the topbar); 16px padding; tables turn into stacked rows (status, name, one key value); stat tiles 1 column; charts 160px; dialogs become bottom sheets |
+| Tablet     | 768 to 1023px  | Sidebar collapsed to the 56px rail; 24px padding; uptime bars show 30 segments; stat tiles 2 columns                                                                                                  |
+| Desktop    | 1024 to 1279px | Full sidebar; 24px padding                                                                                                                                                                            |
+| Wide       | 1280px and up  | 32px padding                                                                                                                                                                                          |
 
 On touch screens controls grow to 40px high, row actions stay visible, and
 inputs use 16px text so iOS does not zoom.

@@ -38,6 +38,11 @@
   screen has loading, empty and error (with Retry) states.
 - The shadcn-svelte CLI can hang on its prompts; when it does, write the component by hand on bits-ui in
   `web/src/lib/components/ui/<name>/` (2026-12, parallel SPA work).
+- A dialog or sheet with form fields asks before it drops unsaved input (docs/design/app.md "Dialogs"): it passes
+  `dirty` (`changed(baseline, fields)` from `common/unsaved.ts`, without password and code fields) to `Modal` or
+  `Sheet`, and its Cancel calls the `close` their `footer` snippet receives; `open = false` skips the question and
+  is only for a successful submit. One built on `ui/dialog` or `ui/sheet` directly wires `CloseGuard` and
+  `CloseConfirm` itself (`sites/SiteSheet.svelte`) (owner, 2026-12-21: every form, not only the backup storage one).
 - Agent: build information (`internal/version`) is read only in `cmd/agent` and passed into packages as a value
   (the hub still reads it in several packages); agent packages may import shared leaf contracts such as
   `internal/agent/release`, each allowed explicitly in the architecture test.

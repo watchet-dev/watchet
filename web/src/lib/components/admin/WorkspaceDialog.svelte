@@ -10,6 +10,7 @@
 	import Callout from '#lib/components/common/Callout.svelte';
 	import Field from '#lib/components/common/Field.svelte';
 	import Modal from '#lib/components/common/Modal.svelte';
+	import { changed } from '#lib/components/common/unsaved.js';
 	import { toast } from '#lib/components/common/toast.js';
 	import { errorMessage, fieldErrors } from '#lib/utils/errors.js';
 
@@ -30,6 +31,8 @@
 			message = undefined;
 		}
 	});
+
+	const dirty = $derived(changed({ name: workspace?.name ?? '', slug: '' }, { name, slug }));
 
 	async function handleSubmit(e: SubmitEvent) {
 		e.preventDefault();
@@ -70,6 +73,7 @@
 	title={workspace ? t('admin.ws.rename_title') : t('admin.ws.create_title')}
 	description={workspace ? undefined : t('admin.ws.create_text')}
 	{busy}
+	{dirty}
 >
 	<form id="ws-form" class="flex flex-col gap-4" onsubmit={handleSubmit}>
 		<Field id="ws-name" label={t('admin.ws.name')} error={errors.name}>
@@ -101,8 +105,8 @@
 		{/if}
 		{#if message}<Callout tone="danger">{message}</Callout>{/if}
 	</form>
-	{#snippet footer()}
-		<Button variant="ghost" disabled={busy} onclick={() => (open = false)}>
+	{#snippet footer(close)}
+		<Button variant="ghost" disabled={busy} onclick={close}>
 			{t('common.cancel')}
 		</Button>
 		<Button type="submit" form="ws-form" loading={busy} disabled={!name.trim()}>

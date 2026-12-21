@@ -11,6 +11,7 @@
 	import type { ReadToken, Snapshot } from '#lib/api/types/backups.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import CodeBlock from '#lib/components/common/CodeBlock.svelte';
+	import { changed } from '#lib/components/common/unsaved.js';
 	import { issueReadToken } from './data.js';
 	import { when } from './format.js';
 	import { formatDateTime } from '#lib/utils/time.js';
@@ -32,13 +33,16 @@
 	let token = $state<ReadToken | null>(null);
 	let shell = $state<Shell>('bash');
 	const start = untrack(() => defaultAsOf(snapshot));
-	let asOf = $state(start == null ? '' : toLocalInput(start));
+	const initialAsOf = start == null ? '' : toLocalInput(start);
+	let asOf = $state(initialAsOf);
 	let asOfError = $state('');
 
 	$effect(() => {
 		if (!open) onClose();
 	});
 
+	// The password and the code are cheap to retype; only a changed time counts as unsaved input.
+	const dirty = $derived(!token && changed(initialAsOf, asOf));
 	const kind = $derived(dbKind(snapshot.file_name));
 	const title = $derived(
 		t('backups.restore.title', { name: snapshot.source_name, time: when(snapshot.time_ms) })
@@ -69,52 +73,55 @@
 	bind:open
 	{title}
 	size={token ? 'xl' : 'md'}
+	{dirty}
 	description={token ? undefined : t('backups.restore.intro')}
 >
-	{#if !token}
-		<AsOfField bind:value={asOf} required={!snapshot.present} error={asOfError} />
-		<PasswordForm
-			action="backup.read_access"
-			submitLabel={t('backups.restore.get')}
-			onSubmit={handleToken}
-			onCancel={() => (open = false)}
-		/>
-	{:else}
-		<Callout tone="warning" class="mb-4">
-			{t('backups.restore.once')}
-			{t('backups.restore.expires', { time: formatDateTime(token.expires_ms) })}
-		</Callout>
-		{#if token.as_of_ms != null}
-			<Callout tone="info" class="mb-4">
-				{t('backups.restore.as_of_issued', { time: formatDateTime(token.as_of_ms) })}
-			</Callout>
-		{/if}
-		<div class="mb-3 flex items-end gap-4">
-			<Tabs
-				tabs={SHELLS.map((s) => ({ id: s, label: t(`backups.restore.shell.${s}`) }))}
-				bind:active={
-					() => shell, (v: string) => (shell = v === 'powershell' ? 'powershell' : 'bash')
-				}
-				class="flex-1"
+	{#snippet children(close)}
+		{#if !token}
+			<AsOfField bind:value={asOf} required={!snapshot.present} error={asOfError} />
+			<PasswordForm
+				action="backup.read_access"
+				submitLabel={t('backups.restore.get')}
+				onSubmit={handleToken}
+				onCancel={close}
 			/>
-			<Button
-				variant="link"
-				href={RESTIC_INSTALL}
-				target="_blank"
-				rel="noopener noreferrer"
-				class="mb-2"
-			>
-				{t('backups.restore.install')}
-			</Button>
-		</div>
-		<p class="mb-2 text-[0.8125rem] text-text-secondary">{t('backups.restore.step_fetch')}</p>
-		<CodeBlock code={fetchCommands(shell, token, snapshot)} />
-		{#if kind}
-			<p class="mt-4 mb-2 text-[0.8125rem] text-text-secondary">
-				{t(`backups.restore.step_${kind}`)}
-			</p>
-			<CodeBlock code={dbCommand(shell, kind, snapshot.file_name)} />
+		{:else}
+			<Callout tone="warning" class="mb-4">
+				{t('backups.restore.once')}
+				{t('backups.restore.expires', { time: formatDateTime(token.expires_ms) })}
+			</Callout>
+			{#if token.as_of_ms != null}
+				<Callout tone="info" class="mb-4">
+					{t('backups.restore.as_of_issued', { time: formatDateTime(token.as_of_ms) })}
+				</Callout>
+			{/if}
+			<div class="mb-3 flex items-end gap-4">
+				<Tabs
+					tabs={SHELLS.map((s) => ({ id: s, label: t(`backups.restore.shell.${s}`) }))}
+					bind:active={
+						() => shell, (v: string) => (shell = v === 'powershell' ? 'powershell' : 'bash')
+					}
+					class="flex-1"
+				/>
+				<Button
+					variant="link"
+					href={RESTIC_INSTALL}
+					target="_blank"
+					rel="noopener noreferrer"
+					class="mb-2"
+				>
+					{t('backups.restore.install')}
+				</Button>
+			</div>
+			<p class="mb-2 text-[0.8125rem] text-text-secondary">{t('backups.restore.step_fetch')}</p>
+			<CodeBlock code={fetchCommands(shell, token, snapshot)} />
+			{#if kind}
+				<p class="mt-4 mb-2 text-[0.8125rem] text-text-secondary">
+					{t(`backups.restore.step_${kind}`)}
+				</p>
+				<CodeBlock code={dbCommand(shell, kind, snapshot.file_name)} />
+			{/if}
+			<p class="mt-4 text-[0.8125rem] text-text-tertiary">{t('backups.restore.no_password')}</p>
 		{/if}
-		<p class="mt-4 text-[0.8125rem] text-text-tertiary">{t('backups.restore.no_password')}</p>
-	{/if}
+	{/snippet}
 </Modal>

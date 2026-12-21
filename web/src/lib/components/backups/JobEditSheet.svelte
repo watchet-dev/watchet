@@ -19,6 +19,7 @@
 		type Form
 	} from './editJob.js';
 	import { errorMessage } from '#lib/utils/errors.js';
+	import { changed } from '#lib/components/common/unsaved.js';
 	import { formatDateTime } from '#lib/utils/time.js';
 	import Sheet from '#lib/components/common/Sheet.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -31,6 +32,7 @@
 
 	let open = $state(true);
 	// The sheet is mounted per edit with a snapshot of the job, so the form starts from it once.
+	const initial = untrack(() => formOf(job));
 	let form = $state<Form>(untrack(() => formOf(job)));
 	let saving = $state(false);
 	let error = $state('');
@@ -42,6 +44,7 @@
 	});
 
 	const errors = $derived(validate(form));
+	const dirty = $derived(changed(initial, form));
 	const preview = $derived(nextRuns(form.schedule, job.time_zone, Date.now()));
 	const lowered = $derived(!!patchOf(job, form).retention && lowers(job.retention, form.retention));
 	const fieldError = (k: 'label' | 'schedule' | 'retention' | 'timeout_s') =>
@@ -70,7 +73,7 @@
 	}
 </script>
 
-<Sheet bind:open title={t('backups.edit.title', { name: jobName(job) })}>
+<Sheet bind:open {dirty} title={t('backups.edit.title', { name: jobName(job) })}>
 	<form id="job-edit" class="space-y-6" onsubmit={handleSave} novalidate>
 		<Field
 			id="job-label"
@@ -151,8 +154,8 @@
 
 		{#if error}<Callout tone="danger">{error}</Callout>{/if}
 	</form>
-	{#snippet footer()}
-		<Button variant="ghost" onclick={() => (open = false)}>
+	{#snippet footer(close)}
+		<Button variant="ghost" onclick={close}>
 			{t('common.cancel')}
 		</Button>
 		<Button type="submit" form="job-edit" disabled={saving}>

@@ -5,6 +5,7 @@
 	import type { Workspace, WorkspaceLimits } from '#lib/api/types/admin.js';
 	import Callout from '#lib/components/common/Callout.svelte';
 	import Modal from '#lib/components/common/Modal.svelte';
+	import { changed } from '#lib/components/common/unsaved.js';
 	import PasswordField from '#lib/components/common/PasswordField.svelte';
 	import Skeleton from '#lib/components/common/Skeleton.svelte';
 	import { withConfirm } from '#lib/components/common/confirm.js';
@@ -52,6 +53,8 @@
 		...serverErrors
 	});
 	const patch = $derived(current ? limitsPatch(current, draft) : {});
+	// The password is cheap to retype and does not count as unsaved input.
+	const dirty = $derived(current !== null && changed(draftOfLimits(current), draft));
 	const ready = $derived(
 		Object.keys(patch).length > 0 && invalidLimits(draft).length === 0 && password.length > 0
 	);
@@ -92,6 +95,7 @@
 	title={t('admin.ws.limits_title', { name: workspace.name })}
 	description={t('admin.ws.limits_text')}
 	{busy}
+	{dirty}
 >
 	<form id="limits-form" class="flex flex-col gap-4" onsubmit={handleSubmit}>
 		{#if current}
@@ -102,8 +106,8 @@
 		{/if}
 		{#if message}<Callout tone="danger">{message}</Callout>{/if}
 	</form>
-	{#snippet footer()}
-		<Button variant="ghost" disabled={busy} onclick={() => (open = false)}>
+	{#snippet footer(close)}
+		<Button variant="ghost" disabled={busy} onclick={close}>
 			{t('common.cancel')}
 		</Button>
 		<Button type="submit" form="limits-form" loading={busy} disabled={!ready}>

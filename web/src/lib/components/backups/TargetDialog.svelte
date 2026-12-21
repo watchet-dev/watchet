@@ -16,6 +16,7 @@
 	import { auth } from '#lib/stores/auth.svelte.js';
 	import { errorMessage, fieldErrors } from '#lib/utils/errors.js';
 	import { proposeTarget } from './data.js';
+	import { changed } from '#lib/components/common/unsaved.js';
 	import { probeMessage } from './probe.js';
 	import { emptyBucketForm, missingFields, proposalOf } from './targets.js';
 
@@ -42,6 +43,8 @@
 	let message = $state('');
 
 	const withCode = $derived(needsCode('backup.target_propose', auth.me?.user.totp ?? false));
+	// The password and the code are cheap to retype and do not count as unsaved input.
+	const dirty = $derived(kind === 'bucket' && changed(emptyBucketForm(), form));
 	const ready = $derived(password.length > 0 && (!withCode || code.trim().length > 0));
 
 	$effect(() => {
@@ -89,6 +92,7 @@
 	bind:open
 	size="lg"
 	{busy}
+	{dirty}
 	title={kind === 'hub' ? t('backups.target.use_hub') : t('backups.target.use_bucket')}
 	description={kind === 'hub' ? t('backups.target.hub_intro') : t('backups.target.bucket_intro')}
 >
@@ -177,8 +181,8 @@
 		{#if withCode}<CodeField id="{id}-code" bind:value={code} error={codeError} />{/if}
 		{#if message}<Callout tone="danger">{message}</Callout>{/if}
 	</form>
-	{#snippet footer()}
-		<Button variant="ghost" disabled={busy} onclick={() => (open = false)}>
+	{#snippet footer(close)}
+		<Button variant="ghost" disabled={busy} onclick={close}>
 			{t('common.cancel')}
 		</Button>
 		<Button type="submit" form="{id}-form" loading={busy} disabled={!ready}>

@@ -47,7 +47,8 @@ func migrationDB(t *testing.T, path string, logger *slog.Logger) *DB {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), time.Second)
+		// A hang guard sized for -race on CI, where one second ran out.
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 30*time.Second)
 		defer cancel()
 		if err := d.Close(ctx); err != nil {
 			t.Error(err)

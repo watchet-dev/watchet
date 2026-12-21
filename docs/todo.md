@@ -99,6 +99,10 @@ Work the existing features still need: bugs, gaps, tests, performance and cleanu
 - [ ] **A purged workspace keeps its groups, channels and alert rules**: the 7-day purge of a deleted workspace
       runs hooks for sites, servers, heartbeats, errors and backups only, so `item_groups` rows (names that may be
       client names), notification channels and alert rules stay. Add purge hooks for them.
+- [ ] **Leaving a page drops unsaved input**: a dialog or drawer asks before its form closes with unsaved input,
+      but browser back, a reload or closing the tab drop it without a word, and so do the forms on pages (Admin →
+      Settings, workspace settings) when a link leads elsewhere. Ask there too (`beforeNavigate` and
+      `beforeunload`).
 
 ## Tests
 
