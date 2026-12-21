@@ -9,8 +9,8 @@
   [Accounts and sign-in](docs/accounts.md).
 - With two-factor sign-in on, the most dangerous confirmations also ask for a code: changing the password, turning
   it off, new recovery codes, granting or removing hub admin, disabling or enabling a user, resetting another
-  user's two-factor sign-in, deleting or handing over a workspace (ownership invites included), backup read access
-  and allowing a large backup cleanup.
+  user's two-factor sign-in, deleting or handing over a workspace (ownership invites included), removing a
+  workspace member, backup read access and allowing a large backup cleanup.
 - A workspace owner can require two-factor sign-in under **Settings → Security**: anyone without it sees only a
   screen asking to turn it on, and the hub refuses their requests to that workspace. The owner, members holding
   `members.manage` and hub admins see who has it in the members list.

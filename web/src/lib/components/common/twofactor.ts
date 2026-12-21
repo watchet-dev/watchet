@@ -13,7 +13,8 @@ const CODE_ACTIONS = new Set([
 	'backup.allow_large_cleanup',
 	'backup.target_propose',
 	'backup.target_approve',
-	'user.totp_reset'
+	'user.totp_reset',
+	'member.remove'
 ]);
 
 export function needsCode(action: string | undefined, totp: boolean): boolean {

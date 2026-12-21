@@ -43,7 +43,7 @@ func stageActions() map[string]Action {
 	add(Admin, false, true, true, "user.totp_reset")
 	for _, name := range []string{
 		"user.admin", "user.status", "workspace.delete", "workspace.owner", "ownership_invite.create", "owner.transfer",
-		"user.totp_reset",
+		"user.totp_reset", "member.remove",
 	} {
 		a := actions[name]
 		a.Code = true
