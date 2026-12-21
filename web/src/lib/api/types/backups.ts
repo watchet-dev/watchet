@@ -24,7 +24,7 @@ export type Source = SourceDetails & {
 export type Retention = { last: number; daily: number; weekly: number; monthly: number };
 
 /** '' until the first run finishes. */
-export type JobStatus = '' | 'success' | 'failed' | 'outcome_unknown';
+export type JobStatus = '' | 'never' | 'success' | 'failed' | 'outcome_unknown';
 
 export type Job = {
 	id: string;

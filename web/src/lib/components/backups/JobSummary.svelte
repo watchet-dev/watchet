@@ -29,7 +29,7 @@
 			? t('backups.running')
 			: job.missed_since_ms != null
 				? t('backups.missed_since', { time: formatDateTime(job.missed_since_ms) })
-				: job.last_status
+				: job.last_status && job.last_status !== 'never'
 					? `${t(`backups.run.${job.last_status}`)} · ${ago(job.last_run_ms)}`
 					: t('backups.never')
 	);
