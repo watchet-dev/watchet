@@ -11,7 +11,7 @@ emergency priority of Pushover is a per-channel option with its own repeat inter
 after the incident resolved answers so and removes the buttons of that message, and the hub never edits old messages
 on its own. Not planned: Microsoft Teams, Matrix, Gotify.
 
-## Data (migration `0020_chat_channels.sql`)
+## Data (migration `0021_chat_channels.sql`)
 
 - `notification_channels.type` also allows `slack`, `discord`, `googlechat` and `pushover`. SQLite cannot alter a
   CHECK, so the table is rebuilt as in S11-MIG-1, with every row, ID and reference kept.

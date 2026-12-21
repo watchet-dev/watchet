@@ -13,7 +13,7 @@ func TestS16_CH_1_ChannelTypesUpgrade(t *testing.T) {
 	dir := t.TempDir()
 	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
 	ctx := t.Context()
-	if err := d.migrateTo(ctx, 19); err != nil {
+	if err := d.migrateTo(ctx, 20); err != nil {
 		t.Fatal(err)
 	}
 	if err := d.Write(ctx, func(tx *Tx) error {
@@ -36,7 +36,7 @@ VALUES ('out', 'ws', 'inc', 'ch', 'opened', 'sent', 12, 'API is down', '{}', 12,
 		t.Fatal(err)
 	}
 	result, err := d.Migrate(ctx, dir, "stage16")
-	if err != nil || result.From != 19 || result.To != latestMigration(t) || result.Snapshot == "" {
+	if err != nil || result.From != 20 || result.To != latestMigration(t) || result.Snapshot == "" {
 		t.Fatalf("upgrade = %+v, %v", result, err)
 	}
 	for _, where := range []string{
