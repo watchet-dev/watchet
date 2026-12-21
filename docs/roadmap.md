@@ -6,23 +6,40 @@ features still need is in [todo.md](todo.md).
 
 ## Next
 
-1. **Dumps in S3-compatible storage.** A hub bucket, or the client's own bucket as an off-site copy
-   ([design](spec/impl/stage-5/00-brief.md#later)). With it, an alert when a dump shrinks sharply against the
-   previous ones, which catches the empty dump of a broken database.
+1. **Dumps in external storage.** First S3-compatible storage (AWS, Backblaze B2, Wasabi, Cloudflare R2, Hetzner,
+   MinIO and others, and Google Cloud Storage through its S3-compatible mode): a hub bucket, or the client's own
+   bucket as an off-site copy ([design](spec/impl/stage-5/00-brief.md#later)). Then SFTP (a storage box, a NAS,
+   another server), where too only the hub holds the credentials. With it, an alert when a dump shrinks sharply
+   against the previous ones, which catches the empty dump of a broken database.
 2. **Webhook, ntfy and email channels.** The `Notifier` interface already accepts them
-   ([design](spec/impl/stage-1/00-brief.md#later)).
-3. **Chat and push channels.** Discord, Slack, Teams, Pushover, Gotify, Matrix, ideally through one shared library.
-   Then "Acknowledge" and "Mute" buttons in Telegram alerts, so an alert can be handled from a phone.
+   ([design](spec/impl/stage-1/00-brief.md#later)). Email goes through SMTP settings the hub admin sets in the
+   admin panel; without them an email channel cannot be added, as a channel through the hub's Telegram bot cannot
+   without the bot. Emails sent are limited per workspace, set by the admin in the limits dialog with the other
+   workspace limits, and per hub.
+3. **Chat and push channels.** Slack (Mattermost takes the same format), Discord, Google Chat and Pushover. Each
+   takes one HTTP request in its own message format; whether a shared library is worth a dependency is decided in
+   the spec. Then "Acknowledge" and "Mute" buttons in Telegram alerts, so an alert can be handled from a phone.
 4. **Groups and bulk actions.** Groups (folders) for sites, servers and heartbeat monitors, for example by project
    or client, so a long list can be collapsed or narrowed to one group, and bulk actions on these lists. Sites
    already carry up to ten tags, shown as chips, with no filter on them; whether groups are their own object or
    built on tags is decided before the spec.
-5. **TOTP two-factor sign-in.** Mandatory for hub admins once built.
+5. **TOTP two-factor sign-in.** Optional for every account, hub admins included; a workspace owner can require it
+   from the workspace's members (off by default). One secret per user, shown as a QR code and as text, sealed with
+   the hub key; ten one-time recovery codes, stored hashed. Sign-in asks for the code after the password, under
+   the same throttling, and refuses a code used before. Turning it on or off ends the user's other sessions.
+   Dangerous actions keep the password confirmation; only the most dangerous ones also ask for the code. A lost
+   phone: a recovery code, then a reset by a hub admin in the admin panel, or for an admin by the hub CLI. The QR
+   code needs a small library, chosen in the spec.
 6. **Public status pages and SLA reports.** A page per workspace with site status, uptime history and incidents.
    Uptime percentage per site over a period with CSV export, something to hand a client, also sent to a channel
    on a schedule.
-7. **Scheduled maintenance windows.** A planned, optionally repeating window when checks run but no alerts fire
-   and uptime does not count downtime. Today there is only a manual mute per object.
+7. **Scheduled maintenance windows.** A planned window, once or repeating daily, weekly or monthly, in a time zone
+   set on the window (the user's by default), covering the whole workspace or chosen sites, servers, heartbeat
+   monitors and groups. During it checks run and incidents open as usual but send nothing; one still open when
+   the window ends alerts then. Downtime inside a window does not count against uptime: it has its own color on
+   the uptime bars and its own line in SLA reports, and status pages announce upcoming windows. "Start now for N
+   minutes" and "End now" cover unplanned work; later a deploy script opens one through the public API. Today
+   there is only a manual mute per object, which counts downtime as usual.
 8. **DNS record check.** Resolve a name and compare the answer with the expected records.
 9. **Temperatures.** The agent reads `/sys/class/hwmon` (CPU, disks, fans); a chart and a threshold alert. Useful
    on a Raspberry Pi, which throttles when hot.
@@ -76,6 +93,9 @@ Built once there is a reason for them.
 
 ## Much later
 
+- **More backup storage.** An append-only restic REST server, Azure Blob, and a long-term archive copy in cold
+  storage (Glacier, Deep Archive); cold storage suits only such copies, since restic reads its repository on
+  every backup, check and restore.
 - **Config import and export.** Move a hub's setup to another hub, or import it from Uptime Kuma. Needs the public
   API.
 - **Deploy markers.** Deploys recorded on site and error timelines, to see whether a deploy broke something; pairs
@@ -91,6 +111,6 @@ Built once there is a reason for them.
 ## Not planned
 
 A Prometheus export of the monitored data, S.M.A.R.T., per-process metrics, database and protocol monitors,
-MongoDB backups, SMS and phone calls, OIDC/SSO, on-call schedules, anomaly detection, GPU metrics, logs, browser
-checks, APM, session crash counts, a native mobile app, agents for macOS, Windows and FreeBSD, an AI assistant.
-See also the [non-goals](architecture.md#non-goals).
+MongoDB backups, SMS and phone calls, Microsoft Teams, Matrix and Gotify channels, OIDC/SSO, on-call schedules,
+anomaly detection, GPU metrics, logs, browser checks, APM, session crash counts, a native mobile app, agents for
+macOS, Windows and FreeBSD, an AI assistant. See also the [non-goals](architecture.md#non-goals).

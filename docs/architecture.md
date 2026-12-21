@@ -297,7 +297,8 @@ the original stage specs; their record is in the git history.
   admin or its key file reveals no dump contents; a client can read their own repository without the hub. Supersedes the
   derived repo passwords of the first O-18 draft and the hub-side retention of R-3.
 - O-20 Follow-up decisions (owner, 2026-11-24): a compromised server may read its own old dumps
-  (accepted, documented in Stage 5); TOTP, once built, is mandatory for hub admins;
+  (accepted, documented in Stage 5); TOTP, once built, is optional for every account, hub admins included (owner,
+  2026-12-21, replacing "mandatory for hub admins"), and a workspace owner can require it from members;
   invite links stay bearer links (one-time, 7 d, revocable, audited); workspace developers may opt in to
   collecting personal data in error events, defaults stay private and exception values stay out of alert texts;
   recovery point and time objectives are set **(later)**.
