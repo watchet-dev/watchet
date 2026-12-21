@@ -43,7 +43,7 @@
 		{#if s.disk_low}
 			<div class="mb-5"><Callout tone="warning">{t('admin.sys.disk_low')}</Callout></div>
 		{/if}
-		<div class="grid grid-cols-2 gap-4">
+		<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
 			<HealthCard />
 			<InfoCard
 				title={t('admin.sys.about')}

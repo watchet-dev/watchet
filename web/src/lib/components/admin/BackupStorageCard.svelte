@@ -28,7 +28,7 @@
 {:else if res.data}
 	{@const s = res.data}
 	{@const bucket = hubStorageRows(s)}
-	<div class="grid grid-cols-2 gap-4">
+	<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
 		<InfoCard
 			title={t('admin.storage.space')}
 			rows={[

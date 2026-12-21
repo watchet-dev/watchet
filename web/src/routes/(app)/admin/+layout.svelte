@@ -26,7 +26,10 @@
 </script>
 
 {#if auth.isAdmin}
-	<nav aria-label={t('admin.nav.label')} class="mb-6 flex items-end gap-6 border-b border-line">
+	<nav
+		aria-label={t('admin.nav.label')}
+		class="mb-6 flex flex-wrap items-end gap-x-6 border-b border-line"
+	>
 		{#each sections as s (s)}
 			<a href="/admin/{s}" class={tabClass} aria-current={current(s) ? 'page' : undefined}>
 				{t(`admin.nav.${s}`)}
