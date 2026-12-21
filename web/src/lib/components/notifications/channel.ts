@@ -152,9 +152,6 @@ const NUMERIC_CHAT_ID = /^-?\d+$/;
 /** Separators between typed email addresses: commas, semicolons and any white space. */
 const ADDRESS_SEPARATORS = /[\s,;]+/;
 
-/** The scheme of an http or https URL, left out where the list shows a server. */
-const HTTP_SCHEME = /^https?:\/\//;
-
 /** The prefix of a config field in a validation error (S15-CH-1). */
 const CONFIG_KEY = /^config\./;
 
@@ -300,17 +297,28 @@ export const freshSecret = (c: Channel): string =>
 		? c.config.secret
 		: '';
 
-/** Where a channel sends, for the list (S15-UI-2): a chat's host only, a Pushover key masked. */
+/** The host and port of an address, or '' when it is not one. */
+function hostOf(url: string | undefined): string {
+	if (!url) return '';
+	try {
+		return new URL(url).host;
+	} catch {
+		return '';
+	}
+}
+
+/**
+ * Where a channel sends, for the list (S15-UI-2): a webhook, an ntfy server and a chat only by host, since a path, a
+ * query or a topic can work as a password and the list is often on screen (owner, 2026-12-22); a Pushover key masked.
+ */
 export function channelTarget(c: Channel): string {
 	switch (c.type) {
 		case 'telegram':
 			return String(c.config.chat_title || (c.config.chat_id ?? ''));
 		case 'webhook':
-			return c.config.url ?? '';
+			return hostOf(c.config.url) ? `${hostOf(c.config.url)}/…` : '';
 		case 'ntfy':
-			return c.config.url && c.config.topic
-				? `${c.config.url.replace(HTTP_SCHEME, '')}/${c.config.topic}`
-				: '';
+			return hostOf(c.config.url) && c.config.topic ? `${hostOf(c.config.url)}/…` : '';
 		case 'email':
 			return (c.config.to ?? []).join(', ');
 		case 'slack':

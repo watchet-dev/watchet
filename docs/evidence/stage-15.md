@@ -13,6 +13,7 @@
 | S15-MAIL-2 | One message goes to all recipients with every address in `To`, so the team sees who got it and can reply to all (owner, 2026-12-21). |
 | S9-MSG-4 | The test notification says "Watchet can send alerts here", which fits every channel type (owner, 2026-12-21). |
 | S15-WH-4 | Every non-2xx answer is retried, 4xx included, and error texts may name the receiver's host (without the path, query or headers), also for observers (owner, 2026-12-21). |
+| S15-UI-2 | The channel list shows a webhook and an ntfy channel only by host, as it shows a chat webhook: a path, a query or an ntfy topic can work as a password, and the list is often on screen (owner, 2026-12-22). |
 
 ## Manual checks
 
