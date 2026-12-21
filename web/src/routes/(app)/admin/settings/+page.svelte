@@ -2,7 +2,6 @@
 	// Admin → Settings: URLs, data retention, thresholds,
 	// network check and agents, hub backup, the hub's Telegram bot and its mail server. Each
 	// section saves on its own.
-	import { tick } from 'svelte';
 	import { page } from '$app/state';
 	import { api } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
@@ -27,14 +26,26 @@
 	const settings = poll((signal) => api.get<HubSettings>('/settings', { signal }));
 	$effect(() => settings.start());
 
-	// A link from another page, such as Add channel's "Set up SMTP", arrives before the sections render, so the
-	// router finds no anchor to scroll to: scroll to it once they are there.
+	// A link from another page, such as Add channel's "Set up SMTP", arrives before the sections render, and the
+	// sections above grow as their own data loads: keep the named one in view until the page settles or the user
+	// takes over.
 	let anchored = false;
 	$effect(() => {
 		if (anchored || !settings.data) return;
 		anchored = true;
-		const id = page.url.hash.slice(1);
-		if (id) void tick().then(() => document.getElementById(id)?.scrollIntoView());
+		const target = document.getElementById(page.url.hash.slice(1));
+		if (!target) return;
+		const follow = new ResizeObserver(() => target.scrollIntoView());
+		const stop = () => {
+			follow.disconnect();
+			clearTimeout(timer);
+			for (const kind of ['wheel', 'pointerdown', 'keydown']) removeEventListener(kind, stop);
+		};
+		const timer = setTimeout(stop, 3000);
+		follow.observe(document.body);
+		for (const kind of ['wheel', 'pointerdown', 'keydown'])
+			addEventListener(kind, stop, { passive: true });
+		return stop;
 	});
 
 	// URLs are long and read as a form; the other sections are short values, shown as rows.
