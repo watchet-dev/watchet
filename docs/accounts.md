@@ -84,4 +84,5 @@ sign-in on for their own account first.
 While the requirement is on, the hub refuses requests to the workspace from anyone without two-factor sign-in,
 hub admins included, and a member without it sees only a screen asking them to turn it on. Their other workspaces
 work as usual. The owner, members holding `members.manage` and hub admins see a **2FA** mark next to
-each member in **Settings → Members**.
+each member in **Settings → Members**. A hub admin also needs two-factor sign-in to pick a new owner for such a
+workspace under **Admin → Workspaces → Transfer ownership**, because that dialog lists the workspace's members.

@@ -95,7 +95,8 @@ password change does (`S0-AUTH-23`).
   signed-in caller without TOTP, a member or a hub admin, checked at dispatch and again inside a write. A caller
   who would get `404` still gets it. The caller's other workspaces, the account routes and the hub admin's routes
   on the workspace outside `/w/{ws}/` are unaffected. On such an answer the SPA reads `/me` again, so an open page
-  switches to the screen of S18-UI-1 without a reload.
+  switches to the screen of S18-UI-1 without a reload. The admin's "Transfer ownership" dialog lists the members
+  through `/w/{ws}/members`, so a hub admin without TOTP cannot pick a new owner there.
 - **S18-WS-3** `GET /api/watchet/me` returns `totp_required` on each membership's workspace.
 - **S18-WS-4** The members list returns `totp` for each member to the owner, members holding `members.manage`
   and hub admins; others get no such field.
