@@ -51,7 +51,8 @@ The token is stored encrypted and never shown again; to change it, enter a new o
 
 A webhook channel posts each alert as signed JSON to a URL of yours. Press **Add channel**, pick **Webhook** and
 fill in the **URL**, the **Method** (`POST` or `PUT`) and any **Headers** your receiver needs, such as
-`Authorization`. Header values are stored encrypted and never shown again.
+`Authorization`. Header values are stored encrypted and never shown again. When you move the URL to another host,
+enter the header values again: the stored ones go only to the host they were entered for.
 
 After the first save the form shows the **signing secret** once, with a copy button: the receiver uses it to
 check the `X-Watchet-Signature` header. **New secret** in the form replaces it; the old one stops working at once.
@@ -62,7 +63,8 @@ The body, the headers and how to check the signature are in [webhooks.md](webhoo
 [ntfy](https://ntfy.sh) pushes alerts to the ntfy app on a phone or a computer. Press **Add channel**, pick
 **ntfy**, keep the **Server** `https://ntfy.sh` or enter your own ntfy server, and choose a **Topic**; subscribe
 to the same topic in the app. On a public server anyone who knows a topic can read it, so pick a name that is hard
-to guess, or use an **Access token** for a server or topic that needs one.
+to guess, or use an **Access token** for a server or topic that needs one. The token is stored encrypted; when you
+change the server, enter it again or remove it.
 
 Critical alerts arrive with the highest priority, warnings and other notices with the default one, and recoveries
 with a low one. When the hub has a public URL, tapping a notification opens the object in Watchet.
@@ -76,7 +78,8 @@ disabled until a hub admin has set up SMTP.
 **Setting up SMTP** (hub admins): in **Admin → Settings → Email**, enter the **SMTP server**, the **Port**, the
 **Encryption** (STARTTLS, usually on port 587, or TLS, usually on port 465), the **User name** and **Password** if
 the server asks for them, and the **Sender address** the server lets you send from. The hub always checks the
-server's certificate, and the password is stored encrypted. Save, then use **Send test email**: it uses the saved
+server's certificate, and the password is stored encrypted; a new SMTP server needs the password entered again.
+Save, then use **Send test email**: it uses the saved
 settings and counts against no limit. **Remove settings** stops all email until SMTP is set up again; email
 channels stay.
 

@@ -162,6 +162,13 @@ func (a *Routes) put(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
+		// The stored password goes only to the server it was entered for.
+		if next.User != "" && sealed == "" && current.Password != "" && !strings.EqualFold(current.Host, next.Host) {
+			return &httpx.Error{
+				Status: http.StatusBadRequest, Code: "validation", Message: "invalid fields",
+				Fields: httpx.FieldErrors{"password": {Code: "reenter", Message: "enter the password again for the new server"}},
+			}
+		}
 		switch {
 		case next.User == "":
 			next.Password = ""

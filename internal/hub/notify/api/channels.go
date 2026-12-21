@@ -485,8 +485,11 @@ func (a *Routes) testChannel(w http.ResponseWriter, r *http.Request) error {
 
 // mergeTyped overlays a PATCH on the stored config of a webhook, ntfy or email channel and checks the result.
 func mergeTyped(kind string, plain []byte, changes map[string]json.RawMessage, newSecret bool) (json.RawMessage, error) {
-	if kind == "webhook" {
+	switch kind {
+	case "webhook":
 		return webhook.Merge(plain, changes, newSecret)
+	case "ntfy":
+		return ntfy.Merge(plain, changes)
 	}
 	var stored map[string]json.RawMessage
 	if err := json.Unmarshal(plain, &stored); err != nil {
@@ -496,9 +499,6 @@ func mergeTyped(kind string, plain []byte, changes map[string]json.RawMessage, n
 	merged, err := json.Marshal(stored)
 	if err != nil {
 		return nil, err
-	}
-	if kind == "ntfy" {
-		return ntfy.Normalize(merged)
 	}
 	return email.Normalize(merged)
 }

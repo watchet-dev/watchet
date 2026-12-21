@@ -42,7 +42,8 @@ allowed.
   or fragment, at most 2048 bytes; `method` `POST` (default) or `PUT`; `headers` at most 10 names (HTTP tokens, not
   `Host`, `Content-Type`, `Content-Length`, `Transfer-Encoding`, `Connection`, `User-Agent` or `X-Watchet-*`) with
   values of at most 1024 printable characters; in a PATCH a header value that starts with the mask keeps the stored
-  value of that header. The client never sends `secret`.
+  value of that header, unless the PATCH moves the URL to another host and port: then every header value must be
+  sent in full, else 400 `reenter` on `config.headers`. The client never sends `secret`.
 - **S15-WH-2** The hub generates the secret at create: 32 bytes from a CSPRNG as unpadded base64url. The create
   answer carries it in full, every other answer masked. `PATCH {"new_secret": true}` replaces it, answers with the
   new one in full and writes `secret` in the audit `fields`.
@@ -62,7 +63,8 @@ allowed.
 
 - **S15-NTFY-1** Config `{url, topic, token}`: `url` defaults to `https://ntfy.sh`, an absolute `http` or `https`
   URL without user info, query or fragment; `topic` 1 to 64 of `[A-Za-z0-9_-]`; `token` optional, at most 256
-  printable ASCII characters, sent as `Authorization: Bearer`.
+  printable ASCII characters, sent as `Authorization: Bearer`. A PATCH that moves a channel with a token to a server
+  on another host and port sends the token again or removes it (`""`), else 400 `reenter` on `config.token`.
 - **S15-NTFY-2** A send posts JSON to the server URL: `topic`, `title`, `message` (the body, or the title when the
   body is empty), `click` (the incident URL when there is one), `priority` 5 for critical, 3 for warning and info,
   2 for a resolve, 3 for a test or a summary, and `tags` by event and severity (`rotating_light`, `warning`,
@@ -75,7 +77,8 @@ allowed.
   daily_limit, sent_24h}` with the password masked. `PUT` takes `{host, port, security, user, password, from,
   daily_limit}`: `host` a host name or IP address, `port` 1 to 65535, `security` `starttls` or `tls`, `user` and
   `password` at most 254 and 512 characters, `from` a bare email address, `daily_limit` 0 to 10000; an omitted
-  password keeps the stored one while `user` is set, and an empty `user` clears it. It stores the password sealed
+  password keeps the stored one while `user` is set and the host stays (another host gives 400 `reenter` on
+  `password`), and an empty `user` clears it. It stores the password sealed
   and writes audit `smtp.update` with the changed field names. `DELETE` clears the server, the user, the password
   and the sender, keeps the limit, and writes `smtp.delete`.
 - **S15-SMTP-2** `POST /api/watchet/hub/smtp/test {to}` (admin; 10 a minute per user, 429 `rate_limited`) sends the

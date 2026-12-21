@@ -160,6 +160,38 @@ func TestS15_SMTP_1_Settings(t *testing.T) {
 	}
 }
 
+// TestS15_SMTP_1_NewHostNeedsThePassword checks that the stored password goes only to the server it was entered
+// for: a save that names another host must send the password again.
+func TestS15_SMTP_1_NewHostNeedsThePassword(t *testing.T) {
+	t.Parallel()
+	h, s, _ := smtpHub(t)
+	want(t, s.Adm.Do(http.MethodPut, "/api/watchet/hub/smtp", smtpBody(300)), http.StatusOK, "")
+	sealed := h.Read(t, `SELECT smtp_password FROM settings`)[0]["smtp_password"]
+	moved := smtpBody(300)
+	delete(moved, "password")
+	moved["host"] = "smtp.example.net"
+	res := s.Adm.Do(http.MethodPut, "/api/watchet/hub/smtp", moved)
+	want(t, res, http.StatusBadRequest, "validation")
+	if !res.Contains(`"password"`) || !res.Contains(`"reenter"`) {
+		t.Fatalf("moved without a password: %s", res.Body())
+	}
+	if v := settingsOf(t, s.Adm); v.Host != email.FakeHost {
+		t.Fatalf("a refused save changed the host: %+v", v)
+	}
+	port := smtpBody(300)
+	delete(port, "password")
+	port["port"] = 2525
+	want(t, s.Adm.Do(http.MethodPut, "/api/watchet/hub/smtp", port), http.StatusOK, "")
+	if again := h.Read(t, `SELECT smtp_password FROM settings`)[0]["smtp_password"]; again != sealed {
+		t.Fatal("a port change dropped the password")
+	}
+	moved["password"] = "another-password"
+	want(t, s.Adm.Do(http.MethodPut, "/api/watchet/hub/smtp", moved), http.StatusOK, "")
+	if v := settingsOf(t, s.Adm); v.Host != "smtp.example.net" || v.Password != "••••" {
+		t.Fatalf("moved with a password: %+v", v)
+	}
+}
+
 func TestS15_SMTP_2_TestEmail(t *testing.T) {
 	t.Parallel()
 	_, s, f := smtpHub(t)

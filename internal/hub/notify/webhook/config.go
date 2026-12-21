@@ -137,12 +137,15 @@ func store(c Config) (json.RawMessage, error) {
 }
 
 // Merge applies a PATCH to the stored config (S15-CH-1): the sent fields replace the stored ones, a header value
-// sent back masked keeps the stored value, and newSecret replaces the secret (S15-WH-2).
+// sent back masked keeps the stored value, and newSecret replaces the secret (S15-WH-2). A URL on another host
+// needs every header value sent again in full (S15-WH-1).
 func Merge(stored json.RawMessage, changes map[string]json.RawMessage, newSecret bool) (json.RawMessage, error) {
 	c, err := Parse(stored)
 	if err != nil {
 		return nil, err
 	}
+	before := c.URL
+	sent := map[string]bool{}
 	for key, value := range changes {
 		switch key {
 		case "url":
@@ -165,6 +168,8 @@ func Merge(stored json.RawMessage, changes map[string]json.RawMessage, newSecret
 						return nil, notify.Invalid("headers", "headers: send a value for "+name)
 					}
 					headers[name] = kept
+				} else {
+					sent[name] = true
 				}
 			}
 			c.Headers = headers
@@ -179,7 +184,18 @@ func Merge(stored json.RawMessage, changes map[string]json.RawMessage, newSecret
 			return nil, err
 		}
 	}
-	return store(c)
+	out, err := store(c)
+	if err != nil || notify.SameHost(before, c.URL) {
+		return out, err
+	}
+	for name := range c.Headers {
+		if !sent[name] {
+			return nil, &notify.ConfigError{
+				Field: "headers", Code: "reenter", Message: "headers: send the value of " + name + " again for the new host",
+			}
+		}
+	}
+	return out, nil
 }
 
 // View is the config as an API answer shows it (S15-CH-2): header values and the secret masked, the URL masked

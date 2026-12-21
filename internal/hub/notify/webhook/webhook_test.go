@@ -112,6 +112,47 @@ func manyHeaders(n int) string {
 	return strings.Join(parts, ",")
 }
 
+// TestS15_WH_1_NewHostNeedsTheHeaders checks that stored header values go only to the host they were entered for:
+// a PATCH that moves the URL to another host must send every header value again in full.
+func TestS15_WH_1_NewHostNeedsTheHeaders(t *testing.T) {
+	t.Parallel()
+	stored, err := Create(json.RawMessage(`{"url":"https://hooks.example.com/a","headers":{"Authorization":"Bearer abc123"}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	merge := func(changes string) (Config, error) {
+		var m map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(changes), &m); err != nil {
+			t.Fatal(err)
+		}
+		out, err := Merge(stored, m, false)
+		if err != nil {
+			return Config{}, err
+		}
+		return Parse(out)
+	}
+	for _, changes := range []string{
+		`{"url":"https://other.example.net/a"}`,
+		`{"url":"https://other.example.net/a","headers":{"Authorization":"••••c123"}}`,
+		`{"url":"https://hooks.example.com:8443/a"}`,
+	} {
+		_, err := merge(changes)
+		if f := configError(t, err); f.Field != "headers" || f.Code != "reenter" {
+			t.Fatalf("%s: error = %+v", changes, f)
+		}
+	}
+	for changes, want := range map[string]string{
+		`{"url":"https://HOOKS.example.com/b"}`:                                          "Bearer abc123",
+		`{"url":"https://other.example.net/a","headers":{"Authorization":"Bearer new"}}`: "Bearer new",
+		`{"url":"https://other.example.net/a","headers":{}}`:                             "",
+	} {
+		c, err := merge(changes)
+		if err != nil || c.Headers["Authorization"] != want {
+			t.Fatalf("%s: headers = %v, %v", changes, c.Headers, err)
+		}
+	}
+}
+
 func TestS15_WH_2_SecretIsGeneratedAndReplaced(t *testing.T) {
 	t.Parallel()
 	first, err := Create(json.RawMessage(`{"url":"https://example.com/x"}`))

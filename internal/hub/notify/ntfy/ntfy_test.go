@@ -57,6 +57,45 @@ func TestS15_NTFY_1_Config(t *testing.T) {
 	}
 }
 
+// TestS15_NTFY_1_NewServerNeedsTheToken checks that a stored token goes only to the server it was entered for: a
+// PATCH that moves the channel to another server must send the token again or remove it.
+func TestS15_NTFY_1_NewServerNeedsTheToken(t *testing.T) {
+	t.Parallel()
+	stored := json.RawMessage(`{"url":"https://ntfy.sh","topic":"ops","token":"tk_abc123"}`)
+	merge := func(changes string) (Config, error) {
+		var m map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(changes), &m); err != nil {
+			t.Fatal(err)
+		}
+		out, err := Merge(stored, m)
+		if err != nil {
+			return Config{}, err
+		}
+		return Parse(out)
+	}
+	_, err := merge(`{"url":"https://ntfy.example.com"}`)
+	var f *notify.ConfigError
+	if !errors.As(err, &f) || f.Field != "token" || f.Code != "reenter" {
+		t.Fatalf("error = %v", err)
+	}
+	for changes, want := range map[string]string{
+		`{"topic":"night"}`:                                   "tk_abc123",
+		`{"url":"https://ntfy.sh/"}`:                          "tk_abc123",
+		`{"url":"https://ntfy.example.com","token":"tk_new"}`: "tk_new",
+		`{"url":"https://ntfy.example.com","token":""}`:       "",
+	} {
+		c, err := merge(changes)
+		if err != nil || c.Token != want {
+			t.Fatalf("%s: config = %+v, %v", changes, c, err)
+		}
+	}
+	if out, err := Merge(json.RawMessage(`{"url":"https://ntfy.sh","topic":"ops"}`),
+		map[string]json.RawMessage{"url": json.RawMessage(`"https://ntfy.example.com"`)}); err != nil ||
+		!strings.Contains(string(out), "ntfy.example.com") {
+		t.Fatalf("no token: %s, %v", out, err)
+	}
+}
+
 func TestS15_NTFY_2_Publish(t *testing.T) {
 	t.Parallel()
 	var got struct {

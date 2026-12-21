@@ -4,11 +4,15 @@
 
 | IDs | Decision |
 | --- | --- |
-| S15-LIM-1 | An email to several recipients counts once per recipient; a day is the last 24 hours (owner, 2026-12-21). The counts live in `email_sends`, not in the delivery log, so deleting a channel or pruning the history cannot reset them; a failed attempt gives its reservation back, one that reached the server keeps it even when some recipients were refused. |
+| S15-LIM-1 | An email to several recipients counts once per recipient, refused ones included once the server took the message; a day is the last 24 hours (owner, 2026-12-21). The counts live in `email_sends`, not in the delivery log, so deleting a channel or pruning the history cannot reset them; a failed attempt gives its reservation back, one that reached the server keeps it even when some recipients were refused. |
 | S15-WH-2 | The hub generates the webhook secret and shows it in full once, after a create and after New secret (owner, 2026-12-21). |
 | S15-CH-3 | Webhook and ntfy channels of the hub may reach LAN, Tailscale and Docker networks, as a workspace with private targets allowed; loopback, link-local, metadata and broadcast stay refused (owner, 2026-12-21). The SMTP server is the hub admin's and is reached through the hub's dialer, like the Telegram API. |
 | S15-MAIL-3 | A 5xx answer of the mail server fails the attempt at once, a 4xx answer is retried; a refused recipient is left out while another is accepted. |
 | S15-SMTP-2 | The test email uses the saved settings and counts against no limit; saving the settings does not connect to the server. |
+| S15-WH-1, S15-NTFY-1, S15-SMTP-1 | A stored secret goes only to the host it was entered for: moving a webhook URL, an ntfy server or the SMTP server to another host needs the header values, the token or the password entered again (owner, 2026-12-21). |
+| S15-MAIL-2 | One message goes to all recipients with every address in `To`, so the team sees who got it and can reply to all (owner, 2026-12-21). |
+| S9-MSG-4 | The test notification says "Watchet can send alerts here", which fits every channel type (owner, 2026-12-21). |
+| S15-WH-4 | Every non-2xx answer is retried, 4xx included, and error texts may name the receiver's host (without the path, query or headers), also for observers (owner, 2026-12-21). |
 
 ## Manual checks
 

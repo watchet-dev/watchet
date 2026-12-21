@@ -204,6 +204,7 @@ export default {
 	'admin.smtp.err.from.invalid': 'Enter an email address.',
 	'admin.smtp.err.to.invalid': 'Enter an email address.',
 	'admin.smtp.err.password.required': 'Enter the password of this user.',
+	'admin.smtp.err.password.reenter': 'The server changed: enter the password again.',
 	'admin.smtp.error.smtp_off': 'Save the SMTP settings first.',
 	'admin.set.f.public_url': 'Public URL',
 	'admin.set.f.machine_url': 'Machine URL',

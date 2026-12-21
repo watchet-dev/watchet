@@ -279,6 +279,21 @@ describe('Stage 15 channel drafts (S15-CH-1, S15-UI-2)', () => {
 		expect(channelErrors(whole, 'webhook').form).toBe('Invalid value');
 	});
 
+	it('asks for the secrets again when the address moves to another host', () => {
+		const hook = new ApiError(400, 'validation', 'invalid fields', {
+			'config.headers': { code: 'reenter', message: 'headers: send the value of X again' }
+		});
+		expect(channelErrors(hook, 'webhook')).toEqual({
+			headers: 'The address is on another host now: enter the header values again.'
+		});
+		const push = new ApiError(400, 'validation', 'invalid fields', {
+			'config.token': { code: 'reenter', message: 'token: send it again' }
+		});
+		expect(channelErrors(push, 'ntfy')).toEqual({
+			token: 'The server changed: enter the token again or remove it.'
+		});
+	});
+
 	it('explains a refused email channel without SMTP settings', () => {
 		const err = new ApiError(409, 'smtp_off', 'the hub has no SMTP settings');
 		expect(channelErrors(err, 'email').form).toBe(

@@ -113,6 +113,14 @@ func CheckURL(field, raw string, query bool) error {
 	return nil
 }
 
+// SameHost reports whether two URLs name the same host and port, so a stored secret follows a URL only while it
+// stays on the server the secret was entered for.
+func SameHost(a, b string) bool {
+	ua, errA := url.Parse(a)
+	ub, errB := url.Parse(b)
+	return errA == nil && errB == nil && strings.EqualFold(ua.Host, ub.Host)
+}
+
 // Link is a message's URL when it is an absolute http or https URL, else "": without a public URL the hub's links
 // are paths, which a phone or a mail client cannot open.
 func Link(raw string) string {

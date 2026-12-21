@@ -207,6 +207,7 @@ export default {
 	'admin.smtp.err.from.invalid': 'Введите адрес почты.',
 	'admin.smtp.err.to.invalid': 'Введите адрес почты.',
 	'admin.smtp.err.password.required': 'Введите пароль этого пользователя.',
+	'admin.smtp.err.password.reenter': 'Сервер изменился: введите пароль заново.',
 	'admin.smtp.error.smtp_off': 'Сначала сохраните настройки SMTP.',
 	'admin.set.f.public_url': 'Публичный адрес',
 	'admin.set.f.machine_url': 'Адрес для агентов',

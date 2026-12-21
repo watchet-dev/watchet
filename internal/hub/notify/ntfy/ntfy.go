@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"regexp"
 	"strings"
@@ -66,6 +67,32 @@ func Normalize(raw json.RawMessage) (json.RawMessage, error) {
 		return nil, err
 	}
 	return json.Marshal(c)
+}
+
+// Merge applies a PATCH to the stored config (S15-CH-1). A stored token goes only to the server it was entered for:
+// a PATCH that names another server must send the token again or remove it (S15-NTFY-1).
+func Merge(stored json.RawMessage, changes map[string]json.RawMessage) (json.RawMessage, error) {
+	before, err := Parse(stored)
+	if err != nil {
+		return nil, err
+	}
+	fields := map[string]json.RawMessage{}
+	if err := json.Unmarshal(stored, &fields); err != nil {
+		return nil, err
+	}
+	maps.Copy(fields, changes)
+	merged, err := json.Marshal(fields)
+	if err != nil {
+		return nil, err
+	}
+	after, err := Parse(merged)
+	if err != nil {
+		return nil, err
+	}
+	if _, sent := changes["token"]; !sent && after.Token != "" && !notify.SameHost(before.URL, after.URL) {
+		return nil, &notify.ConfigError{Field: "token", Code: "reenter", Message: "token: send it again or remove it for the new server"}
+	}
+	return json.Marshal(after)
 }
 
 // View is the config as an API answer shows it (S15-CH-2): the token masked, the topic masked for an observer.

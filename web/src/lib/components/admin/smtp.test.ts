@@ -63,6 +63,13 @@ describe('SMTP settings form (S15-SMTP-1, S15-UI-3)', () => {
 		});
 	});
 
+	it('asks for the password again when the server changes', () => {
+		const err = new ApiError(400, 'validation', 'invalid fields', {
+			password: { code: 'reenter', message: 'enter the password again for the new server' }
+		});
+		expect(smtpErrors(err)).toEqual({ password: 'The server changed: enter the password again.' });
+	});
+
 	it('explains a test without saved settings', () => {
 		const err = new ApiError(409, 'smtp_off', 'the hub has no SMTP settings');
 		expect(smtpErrors(err)).toEqual({ form: 'Save the SMTP settings first.' });

@@ -186,8 +186,11 @@ export default {
 	'notifications.cfg.headers.not_allowed':
 		'Заголовки Content-Type, User-Agent, Host и X-Watchet-… задаёт хаб.',
 	'notifications.cfg.headers.too_many': 'Не больше 10 заголовков.',
+	'notifications.cfg.headers.reenter':
+		'Адрес теперь на другом хосте: введите значения заголовков заново.',
 	'notifications.cfg.topic.invalid': 'От 1 до 64 символов: латинские буквы, цифры, _ или -.',
 	'notifications.cfg.token.invalid': 'Печатные символы без пробелов.',
+	'notifications.cfg.token.reenter': 'Сервер изменился: введите токен заново или удалите его.',
 	'notifications.cfg.to.required': 'Укажите хотя бы один адрес.',
 	'notifications.cfg.to.invalid': 'Один из адресов не похож на адрес почты.',
 	'notifications.cfg.to.duplicate': 'Один адрес указан дважды.',

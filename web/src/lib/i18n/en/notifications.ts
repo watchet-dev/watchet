@@ -185,8 +185,11 @@ export default {
 	'notifications.cfg.headers.not_allowed':
 		'The hub sets Content-Type, User-Agent, Host and X-Watchet-… itself.',
 	'notifications.cfg.headers.too_many': 'At most 10 headers.',
+	'notifications.cfg.headers.reenter':
+		'The address is on another host now: enter the header values again.',
 	'notifications.cfg.topic.invalid': '1 to 64 letters, digits, _ or -.',
 	'notifications.cfg.token.invalid': 'Printable characters without spaces.',
+	'notifications.cfg.token.reenter': 'The server changed: enter the token again or remove it.',
 	'notifications.cfg.to.required': 'Enter at least one address.',
 	'notifications.cfg.to.invalid': 'One of the addresses is not an email address.',
 	'notifications.cfg.to.duplicate': 'An address is listed twice.',
