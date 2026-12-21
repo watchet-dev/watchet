@@ -7,6 +7,7 @@ import (
 
 	"github.com/watchet-dev/watchet/internal/hub/access"
 	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/workspaces"
 )
 
@@ -44,6 +45,13 @@ type Muter interface {
 func (e *Engine) Mutable(sourceType string) bool {
 	_, ok := e.sources[sourceType].(Muter)
 	return ok
+}
+
+// refusedMute tells an object that is gone, or that refuses the mute (an automatic SSL target, a value out of
+// range), from a failure: the press is then answered as not working instead of failing the update.
+func refusedMute(err error) bool {
+	var refused *httpx.Error
+	return errors.Is(err, db.ErrNotFound) || errors.As(err, &refused) && refused.Status >= 400 && refused.Status < 500
 }
 
 type pressMeta struct {
@@ -120,7 +128,7 @@ func (e *Engine) MuteFromChat(ctx context.Context, tx *db.Tx, scope *string, id 
 	if !current.Before(until) {
 		return PressResult{Outcome: PressAlready, MutedUntil: current}, nil
 	}
-	if err := muter.Mute(ctx, tx, *scope, i.sourceID, until, ChatActor); errors.Is(err, db.ErrNotFound) {
+	if err := muter.Mute(ctx, tx, *scope, i.sourceID, until, ChatActor); refusedMute(err) {
 		return PressResult{Outcome: PressGone}, nil
 	} else if err != nil {
 		return PressResult{}, err

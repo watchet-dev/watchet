@@ -61,7 +61,8 @@ on its own. Not planned: Microsoft Teams, Matrix, Gotify.
 - **S16-GC-1** Config `{url}`: `https://chat.googleapis.com/v1/spaces/<space>/messages` with the `key` and `token`
   of the incoming webhook in the query; anything else gives 400 `googlechat_url` on `config.url`.
 - **S16-GC-2** A send posts JSON `{"text"}`: the icon and the title in bold, the body, and an `Open in Watchet` link
-  as `<url|label>`.
+  as `<url|label>`. A `<` in the title or the body is followed by a zero-width space, so alert text never becomes a
+  mention (`<users/all>`) or a link.
 - **S16-GC-3** A 2xx answer is sent; any other fails with `googlechat: HTTP <status>` and is retried as in
   S15-WH-4.
 

@@ -190,9 +190,13 @@ func discordMessage(m notify.Message) any {
 	}{Parse: []string{}}}
 }
 
+// googleChatInert keeps a "<" of alert text from opening a mention (<users/all>) or a link: Google Chat has no
+// escape for it, so a zero-width space follows it.
+var googleChatInert = strings.NewReplacer("<", "<\u200b")
+
 // googleChatMessage is a text message: the title in bold, the body and the link (S16-GC-2).
 func googleChatMessage(m notify.Message) any {
-	text := lines("*"+notify.Icon(m)+" "+m.Title+"*", m.Body)
+	text := lines("*"+notify.Icon(m)+" "+googleChatInert.Replace(m.Title)+"*", googleChatInert.Replace(m.Body))
 	if target, label := link(m, "|<> "); target != "" {
 		text = lines(text, "<"+target+"|"+label+">")
 	}

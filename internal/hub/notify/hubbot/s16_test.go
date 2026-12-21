@@ -102,10 +102,10 @@ func answered(t *testing.T, h *apptest.Hub, press string) string {
 }
 
 // groupChannel connects the group chat -100 to the workspace through the hub's bot and returns the API paths of
-// the workspace.
+// the workspace. The network stays online when a test moves the clock past the hub's network check.
 func groupChannel(t *testing.T) (*apptest.Hub, apptest.Seed, string) {
 	t.Helper()
-	h := apptest.New(t, apptest.WithAdmin(), apptest.WithTelegram(), apptest.WithTestSource())
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithTelegram(), apptest.WithTestSource(), apptest.WithFakeNet(true))
 	s := h.Seed()
 	setBot(t, s, botToken)
 	awaitState(t, h, s, "ok", 0)
@@ -231,7 +231,7 @@ func TestS16_TG_2_ForeignChatsAndCopiesAreRefused(t *testing.T) {
 	}
 }
 
-func TestS16_TG_4_S16_TG_5_MuteAndResolved(t *testing.T) {
+func TestS16_TG_4_S16_TG_5_S16_TG_6_MuteAndResolved(t *testing.T) {
 	t.Parallel()
 	h, s, base := groupChannel(t)
 	tg := h.Telegram()
@@ -251,6 +251,18 @@ func TestS16_TG_4_S16_TG_5_MuteAndResolved(t *testing.T) {
 		!strings.Contains(string(edit.ReplyMarkup), "a:"+id) {
 		t.Fatalf("edit = %+v", edit)
 	}
+	// Telegram delivering the same press again a minute later neither extends the mute nor audits it again (S16-TG-6).
+	h.Clock().Advance(time.Minute)
+	tg.Press(press)
+	eventually(t, "the answer to the redelivered press", func() bool {
+		n := 0
+		for _, c := range calls(t, h, "answerCallbackQuery") {
+			if c.CallbackID == "m" {
+				n++
+			}
+		}
+		return n == 2
+	})
 	press.ID, press.Data = "m1", "m1:"+id
 	tg.Press(press)
 	if notice := answered(t, h, "m1"); notice != "Already muted until "+until.Format("15:04") {
@@ -262,6 +274,10 @@ func TestS16_TG_4_S16_TG_5_MuteAndResolved(t *testing.T) {
 		t.Fatalf("audit = %v", audit)
 	}
 	want(t, s.Dev.Do(http.MethodPost, base+"/t-alert/resolve", map[string]any{"source_id": "api", "name": "API", "kind": "test_down", "severity": "warning"}), http.StatusOK, "")
+	eventually(t, "the recovery", func() bool { return len(alerts(t, h, -100)) == 2 })
+	if len(calls(t, h, "editMessageText")) != 1 || len(calls(t, h, "editMessageReplyMarkup")) != 0 {
+		t.Fatal("the resolve edited the alert message")
+	}
 	press.ID, press.Data = "late", "a:"+id
 	tg.Press(press)
 	if notice := answered(t, h, "late"); notice != "Incident already resolved" {

@@ -20,9 +20,9 @@ describe('auditQuery', () => {
 describe('telegramName', () => {
 	it.each([
 		[{ by: 'Ivan Petrov (@ivan)', telegram_user_id: 42 }, 'Ivan Petrov (@ivan)'],
-		[{ by: '' }, '—'],
-		[{ by: 42 }, '—'],
-		[{}, '—']
+		[{ by: '' }, ''],
+		[{ by: 42 }, ''],
+		[{ fields: ['muted_until_ms'] }, '']
 	])('S16-TG-7 names the presser of %j', (meta, want) => {
 		expect(telegramName(meta)).toBe(want);
 	});

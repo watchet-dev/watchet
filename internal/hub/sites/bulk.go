@@ -51,30 +51,31 @@ func (s *Service) BulkSite(ctx context.Context, tx *db.Tx, ws, actor, id string,
 // instead; a longer mute stays.
 func (r resolver) Mute(ctx context.Context, tx *db.Tx, ws, id string, until time.Time, actor string) error {
 	ms := until.UnixMilli()
-	mute := groups.Bulk{Action: groups.Mute, MutedUntilMS: &ms}
 	if r.source == "site" {
-		return r.service.BulkSite(ctx, tx, ws, actor, id, mute)
+		return r.service.extendSiteMute(ctx, tx, ws, actor, id, ms)
 	}
 	linked, err := targetSites(ctx, tx, ws, id)
 	if err != nil {
 		return err
 	}
 	if len(linked) == 0 {
-		return r.service.BulkTarget(ctx, tx, ws, actor, id, mute)
+		return r.service.BulkTarget(ctx, tx, ws, actor, id, groups.Bulk{Action: groups.Mute, MutedUntilMS: &ms})
 	}
 	for _, l := range linked {
-		site, err := readSite(ctx, tx, ws, l.ID)
-		if err != nil {
-			return err
-		}
-		if site.MutedUntilMS != nil && *site.MutedUntilMS >= ms {
-			continue
-		}
-		if err := r.service.BulkSite(ctx, tx, ws, actor, l.ID, mute); err != nil {
+		if err := r.service.extendSiteMute(ctx, tx, ws, actor, l.ID, ms); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// extendSiteMute mutes a site until ms unless its mute already lasts as long.
+func (s *Service) extendSiteMute(ctx context.Context, tx *db.Tx, ws, actor, id string, ms int64) error {
+	site, err := readSite(ctx, tx, ws, id)
+	if err != nil || site.MutedUntilMS != nil && *site.MutedUntilMS >= ms {
+		return err
+	}
+	return s.BulkSite(ctx, tx, ws, actor, id, groups.Bulk{Action: groups.Mute, MutedUntilMS: &ms})
 }
 
 // BulkTarget applies one bulk action to an SSL target; pause and resume switch its check off and on. An automatic

@@ -130,6 +130,7 @@ export default {
 	'settings.audit.actor_cli': 'CLI на сервере',
 	'settings.audit.actor_system': 'Система',
 	'settings.audit.actor_telegram': 'Telegram: {who}',
+	'settings.audit.actor_telegram_plain': 'Telegram',
 
 	'settings.field.crit_below_warn': 'Должно быть меньше порога предупреждения',
 

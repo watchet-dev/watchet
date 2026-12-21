@@ -14,8 +14,12 @@
 	function actor(e: AuditEntry): string {
 		if (e.actor.kind === 'cli') return t('settings.audit.actor_cli');
 		if (e.actor.kind === 'system') return t('settings.audit.actor_system');
-		if (e.actor.kind === 'telegram')
-			return t('settings.audit.actor_telegram', { who: telegramName(e.meta) });
+		if (e.actor.kind === 'telegram') {
+			const who = telegramName(e.meta);
+			return who
+				? t('settings.audit.actor_telegram', { who })
+				: t('settings.audit.actor_telegram_plain');
+		}
 		return e.actor.name ?? e.actor.email ?? e.actor.id ?? '—';
 	}
 </script>

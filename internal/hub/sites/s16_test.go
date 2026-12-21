@@ -55,6 +55,7 @@ func TestS16_TG_4_MuteFromAnAlert(t *testing.T) {
 		}
 	}
 	mute("site", "plain")
+	mute("site", "long")
 	mute("ssl", "linked")
 	mute("ssl", "solo")
 	q := s.db.Reader()

@@ -317,6 +317,17 @@ func TestS16_GC_2_Payload(t *testing.T) {
 	if body.Text != "*🔴 API is down*\nHTTP 503 since 10:00\nChecked from the hub\n<"+hubLink+"|Open in Watchet>" {
 		t.Fatalf("text = %q", body.Text)
 	}
+	// Text from outside (an exception message, a site name) never becomes a mention or a link.
+	m := alert()
+	m.Title, m.Body = "<users/all> is down", "see <https://example.test|here> <users/123>"
+	if r, err = send(t, GoogleChat, chatURL, m); err != nil {
+		t.Fatal(err)
+	}
+	r.last(t, &body)
+	if strings.Contains(body.Text, "<users/") || strings.Contains(body.Text, "<https://example.test") ||
+		!strings.Contains(body.Text, "users/all> is down") {
+		t.Fatalf("outside text kept its markup: %q", body.Text)
+	}
 }
 
 // TestS16_SL_3_S16_DC_3_S16_GC_3_Answers checks that a 2xx answer is sent, any other fails with the status and no part of
