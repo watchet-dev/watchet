@@ -106,7 +106,9 @@ and history and resolves its incidents. The site's page adds the **Mute** menu.
 
 Sites, certificate hosts added with **Add host**, servers and heartbeats share the workspace's groups, for example
 one per client or project. An item is in one group at most. Everyone in the workspace sees the groups; adding,
-renaming and deleting them needs the permission to manage sites, servers or heartbeats (any of the three).
+renaming and deleting them, also through **New group…** in the bar below, needs the permission "Create, rename and
+delete groups" (`groups.manage`), which a workspace owner grants like the other keys. Members who joined before
+groups existed do not have it until the owner grants it.
 
 - **Groups**, next to the group filter under the toolbar, lists the groups with how many items each holds. A
   workspace has up to 100 groups, each name up to 60 characters and different from the others, ignoring case.

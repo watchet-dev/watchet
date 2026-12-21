@@ -21,8 +21,9 @@
   drawn by the hub with `rsc.io/qr` (BSD), the one new dependency.
 - Groups for sites, certificate hosts, servers and heartbeats, for example one per client or project. The lists
   show a collapsible section per group and filter by group, and checkboxes select several items for one action:
-  move to a group, pause or resume, mute or unmute, delete. Servers are moved and muted only. See
-  [Groups and bulk actions](docs/sites.md#groups-and-bulk-actions).
+  move to a group, pause or resume, mute or unmute, delete. Servers are moved and muted only. Creating, renaming
+  and deleting groups needs a new permission, "Create, rename and delete groups" (`groups.manage`), which a
+  workspace owner grants. See [Groups and bulk actions](docs/sites.md#groups-and-bulk-actions).
 - Migration 0018 adds the groups table and a group column on sites, certificate targets, servers and heartbeats.
 
 ## v0.2.1

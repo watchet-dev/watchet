@@ -130,6 +130,7 @@
 			kind={cfg.kind}
 			count={selected.size}
 			{groups}
+			canCreate={canManage}
 			onrun={run}
 			onclear={() => (picked = emptyIds())}
 		/>
@@ -139,7 +140,7 @@
 {#if canManage}
 	<GroupsDialog bind:open={manageOpen} {slug} {groups} onchanged={() => void onrefresh()} />
 {/if}
-{#if canSelect}
+{#if canSelect && canManage}
 	<NewGroupDialog
 		bind:open={newOpen}
 		{slug}

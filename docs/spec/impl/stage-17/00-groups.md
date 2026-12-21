@@ -16,9 +16,10 @@ group; groups do not nest. Tags stay as they are.
   `name` field error. A workspace holds at most 100 groups; the 101st is refused with 409 `group_limit`.
 - **S17-GRP-2** `GET /w/{ws}/groups` lists every group of the workspace by name, with the number of sites,
   standalone SSL targets, servers and heartbeat monitors in each, for any member. `POST /w/{ws}/groups`,
-  `PATCH /w/{ws}/groups/{id}` (rename) and `DELETE /w/{ws}/groups/{id}` need any of `sites.manage`,
-  `servers.manage` and `heartbeats.manage`: an observer or a developer with none of them gets 403 `forbidden`. A
-  group of another workspace is 404 `not_found`. Each change is audited (`group.create`, `group.rename`,
+  `PATCH /w/{ws}/groups/{id}` (rename) and `DELETE /w/{ws}/groups/{id}` need the permission key
+  `groups.manage`, placed after `heartbeats.manage`: an observer or a developer without it gets 403 `forbidden`, even
+  with the manage keys of the grouped types. No migration grants the key to existing members; the owner grants it.
+  A group of another workspace is 404 `not_found`. Each change is audited (`group.create`, `group.rename`,
   `group.delete`) with the group's name.
 - **S17-GRP-3** Deleting a group leaves its items in place without a group; nothing else about them changes.
 
@@ -66,8 +67,8 @@ group; groups do not nest. Tags stay as they are.
   group, no group) kept in the URL as `?group=`, together with the existing search and filters. A workspace
   without groups sees the lists as before. English and Russian. `[manual]`
 - **S17-UI-2** A "Groups" dialog opened from the group filter creates, renames and deletes groups (deleting asks
-  first, with the number of items left without a group), for members with any of the three manage permissions.
-  The site, SSL target, server and heartbeat forms have a Group field. `[manual]`
+  first, with the number of items left without a group), for members with `groups.manage`, as is "New group"
+  in the bulk bar. The site, SSL target, server and heartbeat forms have a Group field. `[manual]`
 - **S17-UI-3** With the type's manage permission each row has a checkbox, each section a box that selects
   its items on every page, and the list a box that selects the items of its expanded sections. A bar shows the
   number selected and the type's actions: move to a group (or a new one), pause and resume, mute for 1 hour,

@@ -5,9 +5,13 @@
 | IDs | Decision |
 | --- | --- |
 | S17-GRP-1 | Groups are their own workspace objects shared by sites, standalone SSL targets, servers and heartbeat monitors, not built on tags; an item belongs to at most one group and groups do not nest (owner, 2026-12-21). Error projects and backups are not grouped; tags stay as they are, with no tag filter. |
+| S17-GRP-1 | A workspace holds at most 100 groups, a fixed limit rather than one set per workspace (owner, 2026-12-21). |
+| S17-GRP-2 | Creating, renaming and deleting groups need their own permission key, `groups.manage`, rather than any of the grouped types' manage keys (owner, 2026-12-21). |
 | S17-ITM-2 | An automatic SSL target has no group of its own: the SSL list shows it in the group its sites share, and it has no checkbox, since it is managed through its site (owner, 2026-12-21). |
 | S17-BLK-2 | Bulk actions: move to a group, pause and resume, mute for the existing durations and unmute, delete. Servers get only move, mute and unmute: their backups hang on them, and servers have no pause (owner, 2026-12-21). |
+| S17-BLK-4 | A bulk request on sites or certificate hosts, up to 100 items, counts as one event of the write limit (owner, 2026-12-21). |
 | S17-UI-2 | A group is set on one item in its create and edit form, and on several from the list (owner, 2026-12-21). |
+| S17-UI-3 | The list's select-all box covers the items of the expanded sections, on every page, and leaves collapsed sections alone (owner, 2026-12-21). |
 
 ## Manual checks
 

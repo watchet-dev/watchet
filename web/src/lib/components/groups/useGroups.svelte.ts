@@ -29,12 +29,8 @@ export function useGroups(slug: () => string, kind: () => BulkKind) {
 
 	/** May select and act on the list's items. */
 	const canSelect = $derived(auth.can(slug(), perms[kind()]));
-	/** May open the groups dialog: any of the three manage permissions. */
-	const canManage = $derived(
-		auth.can(slug(), 'sites.manage') ||
-			auth.can(slug(), 'servers.manage') ||
-			auth.can(slug(), 'heartbeats.manage')
-	);
+	/** May create, rename and delete groups (S17-GRP-2). */
+	const canManage = $derived(auth.can(slug(), 'groups.manage'));
 
 	return {
 		get canSelect() {

@@ -15,8 +15,8 @@ import (
 
 const manageAction = "group.manage"
 
-// manage lets anyone who manages one of the grouped types manage the groups (S17-GRP-2).
-var manage = access.PermittedAny(workspaces.PermSitesManage, workspaces.PermServersManage, workspaces.PermHeartbeatsManage)
+// manage guards creating, renaming and deleting groups (S17-GRP-2).
+var manage = access.Permitted(workspaces.PermGroupsManage)
 
 // Routes holds the services of the group routes.
 type Routes struct {

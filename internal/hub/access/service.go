@@ -60,7 +60,7 @@ func Evaluate(policy Policy, identity Identity, ws WorkspaceAccess, scoped, writ
 		if !ws.Member {
 			return &Fault{Status: 403, Code: "not_member", Message: "workspace membership required"}
 		}
-		allowed = slices.ContainsFunc(policy.keys(), func(key string) bool { return slices.Contains(ws.Permissions, key) })
+		allowed = slices.Contains(ws.Permissions, policy.permission)
 	default:
 		allowed = allowedByRole(policy, identity, ws)
 	}

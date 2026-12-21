@@ -20,11 +20,13 @@
 		kind: BulkKind;
 		count: number;
 		groups: Group[];
+		/** Offers "New group…" in the move menu, which needs groups.manage. */
+		canCreate: boolean;
 		/** 'new' asks the caller to make a group first. */
 		onrun: (a: BulkArgs | 'new') => Promise<void>;
 		onclear: () => void;
 	};
-	let { kind, count, groups, onrun, onclear }: Props = $props();
+	let { kind, count, groups, canCreate, onrun, onclear }: Props = $props();
 
 	let running = $state(false);
 	let delOpen = $state(false);
@@ -73,7 +75,11 @@
 			<DropdownMenu.Item onSelect={() => run({ action: 'move', group_id: null })}>
 				{t('groups.bar.move_none')}
 			</DropdownMenu.Item>
-			<DropdownMenu.Item onSelect={() => run('new')}>{t('groups.bar.move_new')}</DropdownMenu.Item>
+			{#if canCreate}
+				<DropdownMenu.Item onSelect={() => run('new')}>
+					{t('groups.bar.move_new')}
+				</DropdownMenu.Item>
+			{/if}
 		</DropdownMenu.Content>
 	</DropdownMenu.Root>
 	{#if pausable}
