@@ -63,6 +63,8 @@
 - `watchet dumps repo list` shows where each repository is, and the `dumps` commands also take a repository id.
 - Migration 0020 rebuilds the backup repositories table to record where each one is stored, adds the shrink alert
   setting to backup jobs and adds the tables of workspace storage and the hub bucket.
+- Fixed: Copy buttons inside dialogs (recovery codes, invite links, restore and agent update commands) copied
+  nothing on a hub opened over plain HTTP.
 
 ## v0.2.1
 
