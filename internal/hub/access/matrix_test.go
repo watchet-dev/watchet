@@ -237,7 +237,7 @@ var matrix = []matrixRow{
 	{"GET /api/watchet/w/{ws}/heartbeats", wsReadRow, ""},
 	{"POST /api/watchet/w/{ws}/heartbeats", wsWriteRow(201), ""},
 	{"POST /api/watchet/w/{ws}/heartbeats/bulk", wsWriteRow(200), ""},
-	// Stage 17: groups are listed to members and managed with any of the three manage permissions.
+	// Stage 17: groups are listed to members and managed with groups.manage.
 	{"GET /api/watchet/w/{ws}/groups", wsReadRow, ""},
 	{"POST /api/watchet/w/{ws}/groups", wsWriteRow(201), ""},
 	{"PATCH /api/watchet/w/{ws}/groups/{id}", wsWriteRow(200), ""},

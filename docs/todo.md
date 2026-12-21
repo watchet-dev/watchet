@@ -76,6 +76,9 @@ Work the existing features still need: bugs, gaps, tests, performance and cleanu
 - [ ] **Incident reasons are in English in the SPA**: notifications word them per recipient
       (`internal/hub/alerttext`), but the incident lists of sites and heartbeats show the raw hub text, such as
       "missed: no ping by 2026-12-16 11:00 UTC", with the time in UTC.
+- [ ] **A purged workspace keeps its groups, channels and alert rules**: the 7-day purge of a deleted workspace
+      runs hooks for sites, servers, heartbeats, errors and backups only, so `item_groups` rows (names that may be
+      client names), notification channels and alert rules stay. Add purge hooks for them.
 
 ## Tests
 
