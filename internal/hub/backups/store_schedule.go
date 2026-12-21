@@ -168,6 +168,12 @@ func setSourceAbsent(ctx context.Context, tx *db.Tx, id string) error {
 	return err
 }
 
+// setSourcesError puts the error of a server's source file on every source it still reports (S5-SRC-4).
+func setSourcesError(ctx context.Context, tx *db.Tx, server, reason string) error {
+	_, err := tx.ExecContext(ctx, `UPDATE backup_sources SET error=?,updated=? WHERE server_id=? AND present=1`, reason, tx.Now().UnixMilli(), server)
+	return err
+}
+
 func deleteOldestSource(ctx context.Context, tx *db.Tx, server string, sources []reportedSource) (bool, error) {
 	names := make([]string, len(sources))
 	for i, source := range sources {

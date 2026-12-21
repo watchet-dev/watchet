@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -21,7 +22,10 @@ import (
 type AgentStatus struct {
 	ResticVersion string           `json:"restic_version"`
 	Repo          RepositoryStatus `json:"repo"`
-	Sources       []SourceStatus   `json:"sources"`
+	// Sources is null when the source file cannot be used and no earlier good list is known; SourcesError says why
+	// (S5-CONF-6).
+	Sources      []SourceStatus `json:"sources"`
+	SourcesError string         `json:"sources_error,omitempty"`
 }
 
 type RepositoryStatus struct {
@@ -46,7 +50,8 @@ type LocalSources struct {
 
 	reloadMu sync.Mutex
 	mu       sync.RWMutex
-	sources  []Source
+	sources  []Source // of the last good read; after a failed one each carries its error
+	fileErr  string   // of the last read
 	sender   module.Sender
 }
 
@@ -61,6 +66,8 @@ func (s *LocalSources) start(ctx context.Context, sender module.Sender) error {
 	return s.Reload(ctx)
 }
 
+// Lookup finds a source by name. While the source file cannot be used, every name is found with the file's error, so
+// a run of a source the hub knows fails with the reason.
 func (s *LocalSources) Lookup(name string) (Source, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -69,22 +76,33 @@ func (s *LocalSources) Lookup(name string) (Source, bool) {
 			return source, true
 		}
 	}
+	if s.fileErr != "" {
+		return Source{Name: name, Error: s.fileErr}, true
+	}
 	return Source{}, false
+}
+
+// readFile returns the sources of the file, none when there is no file.
+func (s *LocalSources) readFile() ([]Source, error) {
+	file, err := os.Open(s.Path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	return ParseSources(file, s.Secrets)
 }
 
 func (s *LocalSources) Reload(ctx context.Context) error {
 	s.reloadMu.Lock()
 	defer s.reloadMu.Unlock()
-	var sources []Source
-	file, fileErr := os.Open(s.Path)
-	if fileErr == nil {
-		sources, fileErr = ParseSources(file, s.Secrets)
-		_ = file.Close()
-	} else if errors.Is(fileErr, os.ErrNotExist) {
-		fileErr = nil
-	}
+	sources, fileErr := s.readFile()
+	fileError := ""
 	if fileErr != nil {
-		sources = append(sources, s.sources...)
+		// What a broken file still lists may be incomplete, and the hub takes a missing source for a removed one.
+		sources, fileError = slices.Clone(s.sources), fileErr.Error()
 	}
 	status := AgentStatus{Sources: make([]SourceStatus, 0, len(sources))}
 	if s.RepositoryStatus != nil {
@@ -106,7 +124,7 @@ func (s *LocalSources) Reload(ctx context.Context) error {
 	for i := range sources {
 		source := &sources[i]
 		if fileErr != nil {
-			source.Error = fileErr.Error()
+			source.Error = fileError
 		} else if source.Error == "" {
 			if checkError != "" {
 				source.Error = checkError
@@ -126,11 +144,14 @@ func (s *LocalSources) Reload(ctx context.Context) error {
 			})
 		}
 	}
+	if fileErr != nil && len(status.Sources) == 0 {
+		status.Sources, status.SourcesError = nil, cutString(fileError, 500)
+	}
 	s.mu.Lock()
-	s.sources = sources
+	s.sources, s.fileErr = sources, fileError
 	s.mu.Unlock()
 	if fileErr != nil {
-		slog.WarnContext(ctx, "invalid database source file", "error", redact.String(fileErr.Error()))
+		slog.WarnContext(ctx, "invalid database source file", "error", redact.String(fileError))
 	}
 	if unreportable != 0 {
 		slog.WarnContext(ctx, "database sources have an invalid name or type", "count", unreportable)

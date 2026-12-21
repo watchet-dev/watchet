@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -55,9 +56,15 @@ func reportSources(t *testing.T, f storageFixture, agent *gatewaytest.Agent, nam
 	for _, name := range names {
 		sources = append(sources, map[string]any{"name": name, "type": "postgres", "database": "app", "docker": "db", "tool_version": "pg_dump 16"})
 	}
-	message, _ := json.Marshal(map[string]any{"name": "backup.agent_status", "data": map[string]any{
-		"restic_version": "restic 0.20.0", "repo": map[string]any{"initialized": false, "password_confirmed_at": 1234}, "sources": sources,
-	}})
+	sendAgentStatus(t, f, agent, map[string]any{"sources": sources})
+}
+
+// sendAgentStatus reports the given source fields with the rest of the agent's status.
+func sendAgentStatus(t *testing.T, f storageFixture, agent *gatewaytest.Agent, fields map[string]any) {
+	t.Helper()
+	data := map[string]any{"restic_version": "restic 0.20.0", "repo": map[string]any{"initialized": false, "password_confirmed_at": 1234}}
+	maps.Copy(data, fields)
+	message, _ := json.Marshal(map[string]any{"name": "backup.agent_status", "data": data})
 	id := db.NewID(f.hub.Clock())
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()
@@ -97,6 +104,64 @@ func TestS5_SRC_1_S5_SRC_2_S5_SRC_3_ReportsUpsertAndCapSources(t *testing.T) {
 	}
 	if config := m.service.AgentConfig(f.server); config == nil || config.RepoURL != "https://machine.example/api/watchet/restic/"+f.server+"/" {
 		t.Fatalf("backup config %+v", config)
+	}
+}
+
+func TestS5_SRC_4_FileErrorKeepsSourcesAndJobs(t *testing.T) {
+	f, m := schedulerFixture(t)
+	agent := connectPolicyAgent(t, f, &m.policyModule)
+	reportSources(t, f, agent, "app", "gone", "shop")
+	reportSources(t, f, agent, "app", "shop")
+	resolved := m.spy.count("resolved:backup_job")
+	f.hub.Exec(t, `UPDATE backup_jobs SET enabled=1, enabled_ms=1 WHERE source_id IN (SELECT id FROM backup_sources WHERE name='app')`)
+	state := func() string {
+		return fmt.Sprint(f.hub.Read(t, `SELECT s.name,s.present,s.error,s.tool_version,j.id FROM backup_sources s JOIN backup_jobs j ON j.source_id=s.id ORDER BY s.name`))
+	}
+	before := state()
+	// The same without the reason is the report of no agent: it changes nothing.
+	sendAgentStatus(t, f, agent, map[string]any{"sources": nil})
+	if after := state(); after != before {
+		t.Fatalf("a report without sources changed them: %s, was %s", after, before)
+	}
+	for range 2 {
+		sendAgentStatus(t, f, agent, map[string]any{"sources": nil, "sources_error": "line 1: expected the sources key"})
+		rows := f.hub.Read(t, `SELECT name,present,error FROM backup_sources ORDER BY name`)
+		want := "line 1: expected the sources key"
+		if len(rows) != 3 || rows[0]["present"] != int64(1) || rows[0]["error"] != want || rows[1]["present"] != int64(0) || rows[1]["error"] != "" ||
+			rows[2]["present"] != int64(1) || rows[2]["error"] != want {
+			t.Fatalf("sources after a file error: %v", rows)
+		}
+	}
+	if got := m.spy.count("resolved:backup_job"); got != resolved {
+		t.Fatalf("a file error resolved the alerts of %d sources", got-resolved)
+	}
+	// Past the default daily slot at 03:00 and its jitter.
+	f.hub.Clock().Advance(3*time.Hour + 6*time.Minute)
+	if err := m.service.Schedule(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if rows := f.hub.Read(t, `SELECT DISTINCT s.name FROM backup_runs r JOIN backup_jobs j ON j.id=r.job_id JOIN backup_sources s ON s.id=j.source_id`); len(rows) != 1 || rows[0]["name"] != "app" {
+		t.Fatalf("scheduled runs with a file error: %v", rows)
+	}
+}
+
+func TestS5_SRC_4_GoodReportClearsTheFileError(t *testing.T) {
+	f, m := schedulerFixture(t)
+	agent := connectPolicyAgent(t, f, &m.policyModule)
+	reportSources(t, f, agent, "app", "shop")
+	sendAgentStatus(t, f, agent, map[string]any{"sources": nil, "sources_error": strings.Repeat("e", 600)})
+	if rows := f.hub.Read(t, `SELECT length(error) AS n FROM backup_sources WHERE present=1`); len(rows) != 2 || rows[0]["n"] != int64(500) {
+		t.Fatalf("cut file error: %v", rows)
+	}
+	reportSources(t, f, agent, "app")
+	rows := f.hub.Read(t, `SELECT name,present,error FROM backup_sources ORDER BY name`)
+	if rows[0]["present"] != int64(1) || rows[0]["error"] != "" || rows[1]["present"] != int64(0) {
+		t.Fatalf("sources after the file was fixed: %v", rows)
+	}
+	// An empty list alone is a file without sources, or none, from an agent of any version.
+	reportSources(t, f, agent)
+	if rows := f.hub.Read(t, `SELECT id FROM backup_sources WHERE present=1`); len(rows) != 0 || m.spy.count("resolved:backup_job") != 2 {
+		t.Fatalf("an empty list kept %d sources", len(rows))
 	}
 }
 
