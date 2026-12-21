@@ -72,6 +72,9 @@ func (s *Service) Restore(ctx context.Context, archive string, out io.Writer) (e
 	if err := s.keepPrevious(ctx, current); err != nil {
 		return err
 	}
+	if err := s.setWALAside(current, &report); err != nil {
+		return err
+	}
 	if err := os.Rename(restored, current); err != nil {
 		return err
 	}
@@ -208,24 +211,71 @@ func (s *Service) keepPrevious(ctx context.Context, current string) (err error) 
 		return err
 	}
 	defer func() { err = errors.Join(err, old.Close(context.WithoutCancel(ctx))) }()
-	base := "pre-restore-" + s.clock.Now().UTC().Format(nameLayout)
-	for n := 1; ; n++ {
-		name := base
-		if n > 1 {
-			name += fmt.Sprintf("-%d", n)
-		}
-		snapshot := filepath.Join(s.dir, name+".db")
-		if err := old.Snapshot(ctx, snapshot); errors.Is(err, os.ErrExist) {
-			continue
-		} else if err != nil {
-			return err
-		}
-		file, err := os.Open(snapshot)
-		if err != nil {
-			return err
-		}
-		return errors.Join(file.Sync(), file.Close(), syncDirectory(s.dir))
+	snapshot, err := s.previousPath()
+	if err != nil {
+		return err
 	}
+	if err := old.Snapshot(ctx, snapshot); err != nil {
+		return err
+	}
+	file, err := os.Open(snapshot)
+	if err != nil {
+		return err
+	}
+	return errors.Join(file.Sync(), file.Close(), syncDirectory(s.dir))
+}
+
+// previousPath returns a free name for a replaced database. A name with a WAL is taken too: SQLite would replay that
+// WAL over a database of the same name.
+func (s *Service) previousPath() (string, error) {
+	base := filepath.Join(s.dir, "pre-restore-"+s.clock.Now().UTC().Format(nameLayout))
+	for n := 1; ; n++ {
+		path := base + ".db"
+		if n > 1 {
+			path = fmt.Sprintf("%s-%d.db", base, n)
+		}
+		_, dbErr := os.Lstat(path)
+		_, walErr := os.Lstat(path + "-wal")
+		if errors.Is(dbErr, os.ErrNotExist) && errors.Is(walErr, os.ErrNotExist) {
+			return path, nil
+		}
+		for _, err := range []error{dbErr, walErr} {
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
+				return "", err
+			}
+		}
+	}
+}
+
+// setWALAside clears the place of the restored database of the files SQLite would apply to it. keepPrevious leaves a
+// WAL with content only when its database was moved away by hand; it is kept, because that database may need it.
+func (s *Service) setWALAside(current string, report io.Writer) error {
+	if err := os.Remove(current + "-shm"); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	wal := current + "-wal"
+	info, err := os.Lstat(wal)
+	if errors.Is(err, os.ErrNotExist) {
+		return syncDirectory(s.dir)
+	}
+	if err != nil {
+		return err
+	}
+	if info.Size() == 0 {
+		return errors.Join(os.Remove(wal), syncDirectory(s.dir))
+	}
+	kept, err := s.previousPath()
+	if err != nil {
+		return err
+	}
+	if err := os.Rename(wal, kept+"-wal"); err != nil {
+		return err
+	}
+	if err := syncDirectory(s.dir); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(report, "Found watchet.db-wal without its database and kept it as %s.\n", filepath.Base(kept)+"-wal")
+	return err
 }
 
 func readCounters(ctx context.Context, path string) (map[string]int64, error) {
