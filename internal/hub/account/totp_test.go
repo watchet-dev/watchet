@@ -3,6 +3,7 @@ package account_test
 import (
 	"bytes"
 	"encoding/base64"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -260,6 +261,24 @@ func TestS18_CNF_1_ConfirmationsAskForTheCode(t *testing.T) {
 		want(t, confirm("workspace.delete", "000000"), 403, "totp_code_invalid")
 	}
 	want(t, confirm("workspace.delete", h.NextTOTPCode(secret)), 429, "rate_limited")
+}
+
+// A confirmation given for the password alone does not confirm an action once TOTP is on, whenever it was issued.
+func TestS18_CNF_1_EnrolmentVoidsPasswordOnlyConfirmations(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t, apptest.WithAdmin())
+	s := h.Seed()
+	r := s.Adm.Do("POST", root+"auth/confirm", map[string]string{
+		"password": apptest.Password, "action": "workspace.delete", "target": s.W.ID,
+	})
+	want(t, r, 200, "")
+	var confirmation struct {
+		Token string `json:"confirm_token"`
+	}
+	r.Decode(&confirmation)
+	h.EnableTOTP(s.Adm)
+	stale := func(_ *apptest.Client, req *http.Request) { req.Header.Set("X-Watchet-Confirm", confirmation.Token) }
+	want(t, s.Adm.Do("POST", root+"workspaces/"+s.W.ID+"/delete", nil, stale), 403, "confirm_invalid")
 }
 
 func TestS18_CNF_2_PasswordChangeAsksForTheCode(t *testing.T) {

@@ -250,7 +250,9 @@ func (a Routes) confirm(w http.ResponseWriter, r *http.Request) error {
 				}
 			}
 			tx.AfterCommit(func() {
-				token, expires = a.Auth.IssueConfirm(auth.Confirmation{SessionID: session.ID, UserID: u.ID, Action: req.Action, Target: req.Target})
+				token, expires = a.Auth.IssueConfirm(auth.Confirmation{
+					SessionID: session.ID, UserID: u.ID, Action: req.Action, Target: req.Target, TOTPSince: current.TOTPSince,
+				})
 			})
 			return nil
 		})

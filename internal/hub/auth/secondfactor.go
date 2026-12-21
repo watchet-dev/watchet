@@ -380,11 +380,7 @@ func (s *Service) EnableTOTP(ctx context.Context, tx *db.Tx, session Session, co
 	if err != nil {
 		return nil, 0, err
 	}
-	tx.AfterCommit(func() {
-		s.settleEnrolment(session, true)
-		// Confirmations given for the password alone would skip the code (S18-CNF-1).
-		s.DiscardConfirmations(session.UserID, "")
-	})
+	tx.AfterCommit(func() { s.settleEnrolment(session, true) })
 	return codes, n, nil
 }
 

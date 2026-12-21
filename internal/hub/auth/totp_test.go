@@ -231,7 +231,9 @@ func TestS18_LOG_3_TicketLife(t *testing.T) {
 			}
 			return users.SetDisabled(tx.Context(), tx, "user", false)
 		},
-		"totp off": func(tx *db.Tx) error { _, _, err := fx.s.DisableTOTP(tx.Context(), tx, "user", ""); return err },
+		"totp off":     func(tx *db.Tx) error { _, _, err := fx.s.DisableTOTP(tx.Context(), tx, "user", ""); return err },
+		"totp reset":   func(tx *db.Tx) error { _, _, err := ResetTOTP(tx.Context(), tx, "user"); return err },
+		"profile edit": func(tx *db.Tx) error { return users.SetProfile(tx.Context(), tx, "user", "Renamed", "UTC", "en") },
 	} {
 		fx := newTOTPFixture(t)
 		ticket := fx.password(t, testAddr)
@@ -273,31 +275,6 @@ func TestS18_LOG_3_TicketSurvivesTheHashUpgrade(t *testing.T) {
 	}
 	if _, _, _, err := s.SignInCode(t.Context(), challenge.Ticket, TOTPCode(secret, TOTPStep(f.Now())), testAddr, "", nil); err != nil {
 		t.Fatalf("code step after the upgrade: %v", err)
-	}
-}
-
-// S18-CNF-1: a confirmation the session got with the password alone does not outlive turning two-factor sign-in on.
-func TestS18_CNF_1_EnrolmentDropsPasswordOnlyConfirmations(t *testing.T) {
-	t.Parallel()
-	fx := newTOTPFixture(t)
-	session := Session{ID: "enrolment", UserID: "user"}
-	if err := fx.d.Write(t.Context(), func(tx *db.Tx) error {
-		_, _, err := fx.s.DisableTOTP(tx.Context(), tx, "user", session.ID)
-		return err
-	}); err != nil {
-		t.Fatal(err)
-	}
-	binding := Confirmation{SessionID: session.ID, UserID: "user", Action: "user.admin", Target: "other"}
-	token, _ := fx.s.IssueConfirm(binding)
-	secret, _ := fx.s.BeginTOTP(session)
-	if err := fx.d.Write(t.Context(), func(tx *db.Tx) error {
-		_, _, err := fx.s.EnableTOTP(tx.Context(), tx, session, TOTPCode(secret, TOTPStep(fx.f.Now())))
-		return err
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := fx.s.ConsumeConfirm(token, binding); !errors.Is(err, ErrConfirmInvalid) {
-		t.Fatalf("a password-only confirmation after enrolment: %v", err)
 	}
 }
 

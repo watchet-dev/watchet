@@ -138,23 +138,24 @@ func (s *Service) Require(ctx context.Context, tx *db.Tx, action, workspaceID st
 	return Evaluate(a.Policy, Identity{SignedIn: true, Admin: user.IsAdmin, TOTP: user.TOTP()}, ws, a.Workspace, a.Write)
 }
 
-// RequireConfirm burns the supplied token independently of transaction commit.
+// RequireConfirm burns the supplied token independently of transaction commit. The token must match the account's
+// TOTP state read in tx, whatever order the enrolment and the token's issue committed in (S18-CNF-1).
 func (s *Service) RequireConfirm(ctx context.Context, tx *db.Tx, action, target string) error {
 	data, _ := ctx.Value(requestKey{}).(requestData)
 	session, _ := SessionFrom(ctx)
-	err := s.auth.ConsumeConfirm(data.confirm, auth.Confirmation{SessionID: session.ID, UserID: session.UserID, Action: action, Target: target})
+	user, _, sessionErr := RequireSession(ctx, tx)
+	err := s.auth.ConsumeConfirm(data.confirm, auth.Confirmation{
+		SessionID: session.ID, UserID: session.UserID, Action: action, Target: target, TOTPSince: user.TOTPSince,
+	})
 	switch {
 	case errors.Is(err, auth.ErrConfirmRequired):
 		return &Fault{Status: 403, Code: "confirm_required", Message: "confirmation required"}
 	case errors.Is(err, auth.ErrConfirmInvalid):
 		return &Fault{Status: 403, Code: "confirm_invalid", Message: "invalid confirmation"}
 	}
-	_, _, err = RequireSession(ctx, tx)
-	if err != nil {
-		var denied *Fault
-		if errors.As(err, &denied) && denied.Status == 401 {
-			return &Fault{Status: 403, Code: "confirm_invalid", Message: "invalid confirmation"}
-		}
+	var denied *Fault
+	if errors.As(sessionErr, &denied) && denied.Status == 401 {
+		return &Fault{Status: 403, Code: "confirm_invalid", Message: "invalid confirmation"}
 	}
-	return err
+	return sessionErr
 }
