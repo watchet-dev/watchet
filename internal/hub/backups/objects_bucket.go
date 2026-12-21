@@ -33,6 +33,15 @@ type bucketObjects struct {
 
 func (b *bucketObjects) key(ref objectRef) string { return b.prefix + ref.path() }
 
+// pinned is the version id a read or delete of object names: none without versioning, where a store may still
+// name one it does not take back (Cloudflare R2).
+func (b *bucketObjects) pinned(object s3.Object) string {
+	if !b.versioned {
+		return ""
+	}
+	return object.VersionID
+}
+
 func (*bucketObjects) create(context.Context) error { return nil }
 
 func receivedAt(object s3.Object) time.Time {
@@ -65,7 +74,7 @@ func (b *bucketObjects) openVersion(ctx context.Context, key, version string, en
 	if err != nil {
 		return nil, objectInfo{}, bucketFailure("head", err)
 	}
-	reader := &bucketReader{ctx: ctx, client: b.client, key: key, version: object.VersionID, size: object.Size}
+	reader := &bucketReader{ctx: ctx, client: b.client, key: key, version: b.pinned(object), size: object.Size}
 	reader.end = min(object.Size, max(0, end(object.Size)))
 	return reader, objectInfo{size: object.Size, received: receivedAt(object)}, nil
 }
@@ -125,7 +134,7 @@ func (b *bucketObjects) removeLock(ctx context.Context, ref objectRef) (int64, e
 	if err != nil {
 		return 0, bucketFailure("head", err)
 	}
-	err = b.client.Delete(ctx, b.key(ref), object.VersionID)
+	err = b.client.Delete(ctx, b.key(ref), b.pinned(object))
 	if s3.Locked(err) && b.versioned {
 		// The bucket's default retention locked it: hide it behind a delete marker, the trash keeps it until then.
 		err = b.client.Delete(ctx, b.key(ref), "")

@@ -56,10 +56,13 @@ type Bucket struct {
 	Versioning string // "Enabled", "Suspended" or ""
 	Lock       *s3.LockConfig
 	keys       map[string][]*entry // newest last
+	// namesVersions gives every object a version id while keeping no versions (AddUnversionedBucket).
+	namesVersions bool
 }
 
 type entry struct {
 	version  string
+	id       string // the version id named for an object of an unversioned bucket that names versions
 	marker   bool
 	data     []byte
 	modified time.Time
@@ -79,6 +82,15 @@ func (s *Server) AddBucket(name, versioning string, lock *s3.LockConfig) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.buckets[name] = &Bucket{Versioning: versioning, Lock: lock, keys: make(map[string][]*entry)}
+}
+
+// AddUnversionedBucket creates an empty bucket without versioning that still names a version id for every object,
+// as Cloudflare R2 does: the versioning state, version listings and any versionId parameter answer NotImplemented.
+func (s *Server) AddUnversionedBucket(name string) {
+	s.AddBucket(name, "", nil)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.buckets[name].namesVersions = true
 }
 
 // Config is a client configuration for bucket on this server.
@@ -215,6 +227,10 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	query := r.URL.Query()
+	if b.namesVersions && (query.Has("versionId") || key == "" && (query.Has("versioning") || query.Has("versions"))) {
+		fail(w, http.StatusNotImplemented, "NotImplemented")
+		return
+	}
 	if key == "" {
 		s.bucket(w, r, b, query)
 		return
@@ -248,6 +264,9 @@ func (s *Server) put(w http.ResponseWriter, r *http.Request, b *Bucket, key stri
 		return
 	}
 	e := &entry{version: s.newVersion(b), data: body, modified: s.Now().UTC().Truncate(time.Millisecond), meta: map[string]string{}}
+	if b.namesVersions {
+		e.id = rand.Text()
+	}
 	for name, values := range r.Header {
 		if meta, ok := strings.CutPrefix(strings.ToLower(name), "x-amz-meta-"); ok {
 			e.meta[meta] = values[0]
@@ -268,10 +287,18 @@ func (s *Server) put(w http.ResponseWriter, r *http.Request, b *Bucket, key stri
 		e.lock = &s3.Lock{Mode: b.Lock.Mode, Until: e.modified.AddDate(0, 0, b.Lock.Days)}
 	}
 	s.store(b, key, e)
-	if e.version != "null" {
-		w.Header().Set("X-Amz-Version-Id", e.version)
+	if id := e.versionID(); id != "" {
+		w.Header().Set("X-Amz-Version-Id", id)
 	}
 	w.WriteHeader(http.StatusOK)
+}
+
+// versionID is the X-Amz-Version-Id an answer names: none for the null version, unless the bucket names versions.
+func (e *entry) versionID() string {
+	if e.version != "null" {
+		return e.version
+	}
+	return e.id
 }
 
 func (s *Server) store(b *Bucket, key string, e *entry) {
@@ -302,8 +329,8 @@ func (s *Server) get(w http.ResponseWriter, r *http.Request, b *Bucket, key, ver
 	}
 	h := w.Header()
 	h.Set("Last-Modified", e.modified.UTC().Format(http.TimeFormat))
-	if e.version != "null" {
-		h.Set("X-Amz-Version-Id", e.version)
+	if id := e.versionID(); id != "" {
+		h.Set("X-Amz-Version-Id", id)
 	}
 	for name, value := range e.meta {
 		h.Set("X-Amz-Meta-"+name, value)

@@ -255,8 +255,9 @@ func (s *Storage) ProbeTarget(ctx context.Context, workspace string, in TargetIn
 	}
 	remove := func() error {
 		err := client.Delete(ctx, key, version)
-		if err != nil && s3.Locked(err) && version != "" {
-			// The bucket's default retention keeps the version until it expires; a delete marker hides it.
+		if err != nil && version != "" && (s3.Locked(err) || s3.StatusOf(err) == http.StatusNotImplemented) {
+			// Locked: the bucket's default retention keeps the version until it expires; a delete marker hides it.
+			// Not implemented: the store names versions without keeping them (Cloudflare R2); the key goes.
 			err = client.Delete(ctx, key, "")
 		}
 		return err

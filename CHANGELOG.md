@@ -50,8 +50,8 @@
   again.
 - The test notification of every channel reads "Watchet can send alerts here." instead of naming a chat.
 - Migration 0019 adds the SMTP settings, the hub and workspace email limits and the count of emails sent.
-- Database backups can live in S3-compatible storage (AWS S3, Backblaze B2, Wasabi, Hetzner, MinIO and others,
-  Google Cloud Storage with HMAC keys), through the hub's own S3 client. See
+- Database backups can live in S3-compatible storage (AWS S3, Backblaze B2, Wasabi, Hetzner, Cloudflare R2, MinIO
+  and others, Google Cloud Storage with HMAC keys), through the hub's own S3 client. See
   [Database backups](docs/backups.md#where-dumps-are-stored).
   - The hub's operator can keep every workspace's repositories in a hub bucket set by the `WATCHET_BACKUP_S3_*`
     variables. The bucket needs versioning, which holds the trash; with Object Lock on it the hub locks every

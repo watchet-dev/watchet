@@ -78,7 +78,7 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
   `keys/<n>`, `locks/<n>`, `snapshots/<n>`, `index/<n>`, `data/<n[0:2]>/<n>`. The location is the server id in the
   hub bucket and the repository id in a workspace bucket (two targets can share a bucket and prefix). The
   repository is readable by `restic -r s3:<endpoint>/<bucket>/<prefix><location>` with the bucket's own keys and
-  nothing from the hub (O-19).
+  nothing from the hub (O-19). Reads and deletes name a version id only in a bucket with versioning on.
 - **S14-STO-2** Upload (`S5-RST-5` with a bucket): an existing name (HeadObject) follows step 2; otherwise the body
   is copied into a spool file under `<dir>/restic-spool/` (0700, emptied at start) through the size limit with
   SHA-256 and MD5 computed, the hash check of step 5 runs before anything is sent, then PutObject with
@@ -166,7 +166,8 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
   the hub needs a current bucket. The confirm token is checked before anything else and burned in the write. A
   bucket is probed first through the workspace's egress: put a probe
   object `<prefix>watchet-probe-<random>`, read it back, find it in a listing, delete it (a delete marker when the
-  bucket's default retention keeps the version), and read the bucket's versioning state; with versioning on, also
+  bucket's default retention keeps the version; the key alone when the store answers 501 to a version id, as one
+  that names versions without keeping them does), and read the bucket's versioning state; with versioning on, also
   read the probe's version and find it in a version listing (step `versions`), as a repository's reads pin a version
   and its scans list versions. A failed step → 422 `probe_failed` naming the step and the S3 status and code;
   nothing is stored, and a failure after the put still deletes the probe object as far as the key may. A passed

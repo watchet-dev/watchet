@@ -554,3 +554,40 @@ func TestS14_TGT_2_FailedProbeLeavesNoObject(t *testing.T) {
 		}
 	}
 }
+
+// A bucket that names a version id for every object without keeping versions, as Cloudflare R2 does, passes the
+// probe and serves the repository: the hub sends version ids only to a bucket with versioning on (S14-TGT-2,
+// S14-STO-1).
+func TestS14_TGT_2_S14_STO_1_BucketThatNamesVersionsWithoutVersioning(t *testing.T) {
+	f := newTargetFixture(t)
+	f.m.s3.AddUnversionedBucket("plain")
+	f.hub.Exec(t, "UPDATE workspaces SET allow_private_targets=1 WHERE id=?", f.seed.W.ID)
+	f.do(t, "POST", "?create=true", nil, 200)
+	f.do(t, "POST", "config", strings.NewReader("config"), 200)
+	body := f.ownBucket(s3test.SecretKey)
+	body["bucket"] = "plain"
+	var proposed targetView
+	f.propose(t, body, 201, "").Decode(&proposed)
+	if proposed.Versioning != "" {
+		t.Fatalf("proposed = %+v", proposed)
+	}
+	if versions := f.m.s3.Versions("plain", ""); len(versions) != 0 {
+		t.Fatalf("the probe left %+v", versions)
+	}
+	f.approveAndApply(t, proposed.ID, false)
+	if raw, _ := f.do(t, "GET", "config", nil, 200); string(raw) != "config" {
+		t.Fatalf("config from the bucket = %q", raw)
+	}
+	pack, lock := nameOf("pack"), nameOf("lock")
+	f.do(t, "POST", "data/"+pack, strings.NewReader("pack"), 200)
+	if raw, _ := f.do(t, "GET", "data/"+pack, nil, 200); string(raw) != "pack" {
+		t.Fatalf("a dump from the bucket = %q", raw)
+	}
+	f.do(t, "POST", "locks/"+lock, strings.NewReader("lock"), 200)
+	f.do(t, "DELETE", "locks/"+lock, nil, 200)
+	for _, object := range f.m.s3.Versions("plain", "") {
+		if strings.Contains(object.Key, "/locks/") {
+			t.Fatalf("the removed lock stayed: %s", object.Key)
+		}
+	}
+}
