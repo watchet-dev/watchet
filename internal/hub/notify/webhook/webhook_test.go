@@ -135,6 +135,7 @@ func TestS15_WH_1_NewHostNeedsTheHeaders(t *testing.T) {
 		`{"url":"https://other.example.net/a"}`,
 		`{"url":"https://other.example.net/a","headers":{"Authorization":"••••c123"}}`,
 		`{"url":"https://hooks.example.com:8443/a"}`,
+		`{"url":"http://hooks.example.com/a"}`,
 	} {
 		_, err := merge(changes)
 		if f := configError(t, err); f.Field != "headers" || f.Code != "reenter" {

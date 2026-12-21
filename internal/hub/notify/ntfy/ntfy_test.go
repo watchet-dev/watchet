@@ -73,10 +73,12 @@ func TestS15_NTFY_1_NewServerNeedsTheToken(t *testing.T) {
 		}
 		return Parse(out)
 	}
-	_, err := merge(`{"url":"https://ntfy.example.com"}`)
-	var f *notify.ConfigError
-	if !errors.As(err, &f) || f.Field != "token" || f.Code != "reenter" {
-		t.Fatalf("error = %v", err)
+	for _, changes := range []string{`{"url":"https://ntfy.example.com"}`, `{"url":"http://ntfy.sh"}`} {
+		_, err := merge(changes)
+		var f *notify.ConfigError
+		if !errors.As(err, &f) || f.Field != "token" || f.Code != "reenter" {
+			t.Fatalf("%s: error = %v", changes, err)
+		}
 	}
 	for changes, want := range map[string]string{
 		`{"topic":"night"}`:                                   "tk_abc123",
