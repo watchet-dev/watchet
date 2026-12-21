@@ -6,9 +6,11 @@ features still need is in [todo.md](todo.md).
 
 ## Next
 
-1. **Dumps in S3-compatible storage.** A hub bucket, or the client's own bucket as an off-site copy
-   ([design](spec/impl/stage-5/00-brief.md#later)). With it, an alert when a dump shrinks sharply against the
-   previous ones, which catches the empty dump of a broken database.
+1. **Dumps in external storage.** First S3-compatible storage (AWS, Backblaze B2, Wasabi, Cloudflare R2, Hetzner,
+   MinIO and others, and Google Cloud Storage through its S3-compatible mode): a hub bucket, or the client's own
+   bucket as an off-site copy ([design](spec/impl/stage-5/00-brief.md#later)). Then SFTP (a storage box, a NAS,
+   another server), where too only the hub holds the credentials. With it, an alert when a dump shrinks sharply
+   against the previous ones, which catches the empty dump of a broken database.
 2. **Webhook, ntfy and email channels.** The `Notifier` interface already accepts them
    ([design](spec/impl/stage-1/00-brief.md#later)). Email goes through SMTP settings the hub admin sets in the
    admin panel; without them an email channel cannot be added, as a channel through the hub's Telegram bot cannot
@@ -91,6 +93,9 @@ Built once there is a reason for them.
 
 ## Much later
 
+- **More backup storage.** An append-only restic REST server, Azure Blob, and a long-term archive copy in cold
+  storage (Glacier, Deep Archive); cold storage suits only such copies, since restic reads its repository on
+  every backup, check and restore.
 - **Config import and export.** Move a hub's setup to another hub, or import it from Uptime Kuma. Needs the public
   API.
 - **Deploy markers.** Deploys recorded on site and error timelines, to see whether a deploy broke something; pairs
