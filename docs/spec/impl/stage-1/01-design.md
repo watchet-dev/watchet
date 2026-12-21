@@ -313,6 +313,11 @@ API: `Online() bool`, `Confirm(ctx) bool`, `OnlineFor() time.Duration`, `Status(
 - **S1-NET-4** `netcheck_targets` validation (settings PATCH): comma-separated, 0–5 entries, each `host:port` with
   a port 1–65535 and a host that is an IP or a DNS name; otherwise `validation` on that field. A change takes effect
   at the next probe.
+- **S1-NET-5** A PATCH that changes `netcheck_targets` needs confirm `settings.netcheck` [`global`], with an
+  authenticator code when two-factor sign-in is on as in `S18-CNF-1`: targets that never answer silence every
+  alert. The confirmation also covers a `public_url` or `machine_url` changed by the same request; `settings.urls`
+  does not cover the targets. A request that repeats the stored value needs none. The audit entry holds
+  `netcheck_targets{from,to}`.
 
 ## Quotas (`internal/hub/quota`)
 

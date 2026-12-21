@@ -72,9 +72,18 @@ func setup(t *testing.T) (*apptest.Hub, apptest.Seed) {
 	return h, h.Seed()
 }
 
+// saveBot and removeBot carry the password confirmation the hub asks for (S9-BOT-5).
+func saveBot(c *apptest.Client, token string) *apptest.Response {
+	return c.Do(http.MethodPut, botPath, map[string]string{"token": token}, apptest.Confirm("telegram_bot.update", "global"))
+}
+
+func removeBot(c *apptest.Client) *apptest.Response {
+	return c.Do(http.MethodDelete, botPath, nil, apptest.Confirm("telegram_bot.delete", "global"))
+}
+
 func setBot(t *testing.T, s apptest.Seed, token string) botView {
 	t.Helper()
-	res := s.Adm.Do(http.MethodPut, botPath, map[string]string{"token": token})
+	res := saveBot(s.Adm, token)
 	want(t, res, http.StatusOK, "")
 	var v botView
 	res.Decode(&v)
@@ -147,15 +156,15 @@ func TestS9_BOT_1_TokenIsCheckedStoredAndRemoved(t *testing.T) {
 	t.Parallel()
 	h, s := setup(t)
 	tg := h.Telegram()
-	want(t, s.Adm.Do(http.MethodPut, botPath, map[string]string{"token": "not-a-token"}), http.StatusBadRequest, "validation")
+	want(t, saveBot(s.Adm, "not-a-token"), http.StatusBadRequest, "validation")
 	tg.ScriptMe(apptest.TelegramReply{Status: 401, Body: `{"ok":false,"error_code":401,"description":"Unauthorized"}`})
-	res := s.Adm.Do(http.MethodPut, botPath, map[string]string{"token": botToken})
+	res := saveBot(s.Adm, botToken)
 	want(t, res, http.StatusBadRequest, "validation")
 	if !res.Contains(`"rejected"`) {
 		t.Fatalf("refused token: %s", res.Body())
 	}
 	tg.ScriptMe(apptest.TelegramReply{Status: 502, Body: `bad gateway`})
-	want(t, s.Adm.Do(http.MethodPut, botPath, map[string]string{"token": botToken}), http.StatusBadGateway, "telegram_unreachable")
+	want(t, saveBot(s.Adm, botToken), http.StatusBadGateway, "telegram_unreachable")
 	if v := bot(t, s); v.State != "off" || v.Username != "" || v.Token != "" {
 		t.Fatalf("bot after refusals = %+v", v)
 	}
@@ -169,7 +178,7 @@ func TestS9_BOT_1_TokenIsCheckedStoredAndRemoved(t *testing.T) {
 	if !strings.HasPrefix(stored[0]["token"].(string), "v1:") || stored[0]["username"] != apptest.TelegramBot {
 		t.Fatalf("stored bot = %v", stored)
 	}
-	want(t, s.Adm.Do(http.MethodDelete, botPath, nil), http.StatusNoContent, "")
+	want(t, removeBot(s.Adm), http.StatusNoContent, "")
 	if v := bot(t, s); v.State != "off" || v.Username != "" || v.Token != "" {
 		t.Fatalf("removed bot = %+v", v)
 	}
@@ -185,6 +194,34 @@ func TestS9_BOT_1_TokenIsCheckedStoredAndRemoved(t *testing.T) {
 	if strings.Contains(h.Logs(), botToken) || len(h.Read(t, `SELECT 1 FROM audit_log WHERE meta LIKE ?`, "%"+botToken+"%")) != 0 {
 		t.Fatal("the token reached a log or the audit")
 	}
+}
+
+// Replacing and removing the bot need the password, and the authenticator code of an admin with two-factor sign-in
+// on. A request without a valid confirmation never reaches Telegram and leaves the bot as it was.
+func TestS9_BOT_5_ChangesAreConfirmed(t *testing.T) {
+	t.Parallel()
+	h, s := setup(t)
+	setBot(t, s, botToken)
+	awaitState(t, h, s, "ok", 0)
+	body := map[string]string{"token": otherToken}
+	// Telegram would refuse the token: a request that got that far answers 400.
+	h.Telegram().ScriptMe(apptest.TelegramReply{Status: 401, Body: `{"ok":false,"error_code":401,"description":"Unauthorized"}`})
+	want(t, s.Adm.Do(http.MethodPut, botPath, body), http.StatusForbidden, "confirm_required")
+	want(t, s.Adm.Do(http.MethodPut, botPath, body, apptest.Confirm("telegram_bot.delete", "global")), http.StatusForbidden, "confirm_invalid")
+	want(t, saveBot(s.Adm, otherToken), http.StatusBadRequest, "validation")
+	want(t, s.Adm.Do(http.MethodDelete, botPath, nil), http.StatusForbidden, "confirm_required")
+	if v := bot(t, s); v.Token != "••••6789" || v.Username != apptest.TelegramBot {
+		t.Fatalf("an unconfirmed request changed the bot: %+v", v)
+	}
+
+	secret, _ := h.EnableTOTP(s.Adm)
+	for _, action := range []string{"telegram_bot.update", "telegram_bot.delete"} {
+		want(t, s.Adm.Do(http.MethodPost, "/api/watchet/auth/confirm", map[string]string{
+			"password": apptest.Password, "action": action, "target": "global",
+		}), http.StatusForbidden, "totp_code_required")
+	}
+	want(t, s.Adm.Do(http.MethodPut, botPath, body, apptest.ConfirmTOTP("telegram_bot.update", "global", secret)), http.StatusOK, "")
+	want(t, s.Adm.Do(http.MethodDelete, botPath, nil, apptest.ConfirmTOTP("telegram_bot.delete", "global", secret)), http.StatusNoContent, "")
 }
 
 func TestS9_BOT_2_AnyUserSeesTheUsername(t *testing.T) {
@@ -546,7 +583,7 @@ func TestS9_CH_2_S9_CH_3_S9_CH_4_HubBotChannel(t *testing.T) {
 	if r := test(); r.OK || r.Error != "telegram: the hub bot changed, reconnect this chat" {
 		t.Fatalf("other bot = %+v", r)
 	}
-	want(t, s.Adm.Do(http.MethodDelete, botPath, nil), http.StatusNoContent, "")
+	want(t, removeBot(s.Adm), http.StatusNoContent, "")
 	if r := test(); r.OK || r.Error != "telegram: the hub bot is not set up" {
 		t.Fatalf("no bot = %+v", r)
 	}
@@ -592,7 +629,7 @@ func TestS9_BOT_1_TokenChangeStopsTheCurrentBatch(t *testing.T) {
 	setBot(t, s, botToken)
 	first := newLink(t, s.Dev, linkPath(s), map[string]any{})
 	second := newLink(t, s.Dev, linkPath(s), map[string]any{})
-	want(t, s.Adm.Do(http.MethodDelete, botPath, nil), http.StatusNoContent, "")
+	want(t, removeBot(s.Adm), http.StatusNoContent, "")
 	tg.Push(apptest.TelegramMessage{Chat: 61, From: "Ann", Text: "/start " + code(t, first)})
 	tg.Push(apptest.TelegramMessage{Chat: 62, From: "Bob", Text: "/start " + code(t, second)})
 	tg.Script(apptest.TelegramReply{Hang: true})
@@ -603,7 +640,7 @@ func TestS9_BOT_1_TokenChangeStopsTheCurrentBatch(t *testing.T) {
 		return v.State
 	}
 	eventually(t, "the first link", func() bool { return state(first) == "connected" })
-	want(t, s.Adm.Do(http.MethodDelete, botPath, nil), http.StatusNoContent, "")
+	want(t, removeBot(s.Adm), http.StatusNoContent, "")
 	tg.Release()
 	time.Sleep(200 * time.Millisecond)
 	if got := state(second); got != "waiting" {

@@ -28,7 +28,7 @@ func stageActions() map[string]Action {
 	}
 	add(Admin, false, false, false, "settings.read", "workspace_invite.list", "audit.hub", "users.list", "selfbackup.list", "system.read")
 	add(Admin, false, true, false, "settings.update", "workspace.create", "workspace.rename", "workspace_invite.revoke", "selfbackup.create")
-	add(Admin, false, true, true, "settings.urls", "workspace.suspend", "workspace.resume", "workspace.delete", "workspace.restore",
+	add(Admin, false, true, true, "settings.urls", "settings.netcheck", "workspace.suspend", "workspace.resume", "workspace.delete", "workspace.restore",
 		"workspace_invite.create", "ownership_invite.create", "workspace.owner", "user.status", "user.admin")
 	add(Session, false, false, false, "workspace.list")
 	add(MemberOrAdmin, true, false, false, "member.list", "audit.workspace")
@@ -43,7 +43,7 @@ func stageActions() map[string]Action {
 	add(Admin, false, true, true, "user.totp_reset")
 	for _, name := range []string{
 		"user.admin", "user.status", "workspace.delete", "workspace.owner", "ownership_invite.create", "owner.transfer",
-		"user.totp_reset", "member.remove",
+		"user.totp_reset", "member.remove", "member.update", "member.self", "invite.create", "settings.netcheck",
 	} {
 		a := actions[name]
 		a.Code = true

@@ -14,7 +14,15 @@ describe('needsCode', () => {
 			'backup.read_access',
 			'backup.allow_large_cleanup',
 			'user.totp_reset',
-			'member.remove'
+			'member.remove',
+			'member.update',
+			'member.self',
+			'invite.create',
+			'settings.netcheck',
+			'smtp.update',
+			'smtp.delete',
+			'telegram_bot.update',
+			'telegram_bot.delete'
 		])
 			expect(needsCode(action, true), action).toBe(true);
 	});
@@ -25,7 +33,7 @@ describe('needsCode', () => {
 	});
 
 	it('S18-CNF-1 leaves other actions and users without TOTP as they were', () => {
-		expect(needsCode('member.update', true)).toBe(false);
+		expect(needsCode('settings.urls', true)).toBe(false);
 		expect(needsCode('workspace.suspend', true)).toBe(false);
 		expect(needsCode(undefined, true)).toBe(false);
 		expect(needsCode('user.admin', false)).toBe(false);

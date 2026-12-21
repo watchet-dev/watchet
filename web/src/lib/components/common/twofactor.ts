@@ -14,7 +14,15 @@ const CODE_ACTIONS = new Set([
 	'backup.target_propose',
 	'backup.target_approve',
 	'user.totp_reset',
-	'member.remove'
+	'member.remove',
+	'member.update',
+	'member.self',
+	'invite.create',
+	'settings.netcheck',
+	'smtp.update',
+	'smtp.delete',
+	'telegram_bot.update',
+	'telegram_bot.delete'
 ]);
 
 export function needsCode(action: string | undefined, totp: boolean): boolean {

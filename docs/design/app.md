@@ -606,7 +606,9 @@ The hub storage card is on `/admin/settings`.
   Hub alerts (hub channels, the `hub_health` rule,
   history); Settings (URLs, data retention, hub backup schedule and keep, the
   list, "Create now", the CLI command to download, network-check targets,
-  backup storage); System (system info, the network check state, version and
+  the Telegram bot, email, backup storage; changing the URLs, the targets, the
+  bot or the mail server opens a confirm dialog, and a refused field returns
+  to the form with the input kept); System (system info, the network check state, version and
   commit).
 
 ## Formatting

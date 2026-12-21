@@ -40,7 +40,8 @@ func TestS1_NET_4_SettingsTargets(t *testing.T) {
 	h := apptest.New(t, apptest.WithAdmin())
 	a := h.Login(apptest.AdminEmail, apptest.Password)
 	for _, target := range []string{"", "dns.example:1,[2001:db8::1]:65535,192.0.2.1:443"} {
-		r := a.Do("PATCH", settingsPath, map[string]any{"netcheck_targets": target, "retention_notifications_d": 123})
+		r := a.Do("PATCH", settingsPath, map[string]any{"netcheck_targets": target, "retention_notifications_d": 123},
+			apptest.Confirm("settings.netcheck", "global"))
 		expect(t, r, 200, "")
 		var got map[string]any
 		r.Decode(&got)
@@ -58,6 +59,54 @@ func TestS1_NET_4_SettingsTargets(t *testing.T) {
 		}
 	}
 	expect(t, a.Do("PATCH", settingsPath, map[string]any{"retention_notifications_d": 0}), 400, "validation")
+}
+
+// The network check decides whether the hub alerts at all, so changing its targets needs the password, and the
+// authenticator code of an admin with two-factor sign-in on. The same value sent again asks for nothing.
+func TestS1_NET_5_S0_SET_4_ChangedTargetsAreConfirmed(t *testing.T) {
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithFakeNet(true))
+	a := h.Login(apptest.AdminEmail, apptest.Password)
+	const initial, first, second = "1.1.1.1:443,8.8.8.8:443,9.9.9.9:443", "dns.example:53", "dns.example:853"
+	targets := func(value string) map[string]any { return map[string]any{"netcheck_targets": value} }
+	stored := func(value string) {
+		t.Helper()
+		if row := h.Read(t, "SELECT netcheck_targets FROM settings")[0]; row["netcheck_targets"] != value {
+			t.Fatalf("stored targets = %v, want %s", row, value)
+		}
+	}
+	expect(t, a.Do("PATCH", settingsPath, targets(first)), 403, "confirm_required")
+	expect(t, a.Do("PATCH", settingsPath, targets(first), apptest.Confirm("settings.urls", "global")), 403, "confirm_invalid")
+	stored(initial)
+	expect(t, a.Do("PATCH", settingsPath, map[string]any{"netcheck_targets": initial, "self_backup_keep": 5}), 200, "")
+	expect(t, a.Do("PATCH", settingsPath, targets(first), apptest.Confirm("settings.netcheck", "global")), 200, "")
+	stored(first)
+
+	// One confirmation covers a request that changes the targets and an address; the one for addresses, which asks
+	// for no code, does not.
+	secret, _ := h.EnableTOTP(a)
+	expect(t, a.Do("POST", "/api/watchet/auth/confirm", map[string]string{
+		"password": apptest.Password, "action": "settings.netcheck", "target": "global",
+	}), 403, "totp_code_required")
+	both := targets(second)
+	both["machine_url"] = "https://machine.example"
+	expect(t, a.Do("PATCH", settingsPath, both, apptest.Confirm("settings.urls", "global")), 403, "confirm_invalid")
+	stored(first)
+	expect(t, a.Do("PATCH", settingsPath, both, apptest.ConfirmTOTP("settings.netcheck", "global", secret)), 200, "")
+	stored(second)
+
+	audit := h.Read(t, "SELECT meta FROM audit_log WHERE action = 'settings.update' ORDER BY id")
+	if len(audit) != 3 {
+		t.Fatalf("audit = %v", audit)
+	}
+	for i, change := range []string{
+		"", `"netcheck_targets":{"from":"` + initial + `","to":"` + first + `"}`,
+		`"netcheck_targets":{"from":"` + first + `","to":"` + second + `"}`,
+	} {
+		meta, _ := audit[i]["meta"].(string)
+		if !strings.Contains(meta, change) || change == "" && strings.Contains(meta, "netcheck_targets") {
+			t.Fatalf("audit row %d = %s, want %s", i, meta, change)
+		}
+	}
 }
 
 func TestS0_SET_1_S0_SET_3_S0_SET_4(t *testing.T) {

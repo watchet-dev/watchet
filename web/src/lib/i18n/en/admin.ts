@@ -163,6 +163,10 @@ export default {
 	'admin.bot.token_help': 'From @BotFather. Stored encrypted.',
 	'admin.bot.token_replace': 'Paste a new token to replace the current one ({masked}).',
 	'admin.bot.saved': 'Bot saved',
+	'admin.bot.save_title': 'Set up the Telegram bot?',
+	'admin.bot.replace_title': 'Replace the Telegram bot?',
+	'admin.bot.replace_text':
+		'With another bot, chats connected through the current one get no alerts until they are connected again.',
 	'admin.bot.remove': 'Remove bot',
 	'admin.bot.remove_title': 'Remove the Telegram bot?',
 	'admin.bot.remove_text':
@@ -200,6 +204,8 @@ export default {
 	'admin.smtp.limit_help':
 		'{n} sent in the last 24 hours. Each recipient counts. 0 stops all email.',
 	'admin.smtp.saved': 'Email settings saved',
+	'admin.smtp.save_title': 'Save the SMTP settings?',
+	'admin.smtp.save_text': 'Every email alert on this hub goes through this server.',
 	'admin.smtp.remove': 'Remove settings',
 	'admin.smtp.remove_title': 'Remove the SMTP settings?',
 	'admin.smtp.remove_text':
@@ -281,6 +287,9 @@ export default {
 	'admin.set.urls_confirm_title': 'Change the hub URLs?',
 	'admin.set.urls_confirm_text':
 		'Agents, error SDKs and links in new invites and alerts will use the new address.',
+	'admin.set.netcheck_confirm_title': 'Change the network check?',
+	'admin.set.netcheck_confirm_text':
+		'While none of the targets answers, the hub counts as offline and sends no alerts.',
 
 	'admin.backup.archives': 'Archives',
 	'admin.backup.next': 'Next run {date}',

@@ -54,7 +54,7 @@ func TestS3_8_S3_MNT_6_S4_7_S5_8_CombinedProfile(t *testing.T) {
 	h.CreateAdmin(admin)
 	h.Do(admin, http.MethodPatch, hubtest.API+"/settings", map[string]string{
 		"netcheck_targets": strings.TrimPrefix(plain.URL, "http://"),
-	}).Want(t, 200, "")
+	}, "X-Watchet-Confirm", h.Confirm(admin, hubtest.Password, "settings.netcheck", "global")).Want(t, 200, "")
 	var groups []combinedWorkspace
 	var backupJobs []profileBackupJob
 	var agents []*hostmetricstest.FakeAgent

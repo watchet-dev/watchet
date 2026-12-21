@@ -189,14 +189,14 @@ var matrix = []matrixRow{
 	{"GET /api/watchet/hub/incidents/{id}", adminRow, ""},
 	{"POST /api/watchet/hub/incidents/{id}/ack", adminRow, ""},
 	{"GET /api/watchet/hub/notifications", adminRow, ""},
-	// Stage 9: the hub's Telegram bot. Without a bot a link cannot be created (409); PUT without a token is 400.
+	// Stage 9: the hub's Telegram bot. Without a bot a link cannot be created (409).
 	{"GET /api/watchet/hub/telegram-bot", adminRow, ""},
-	{"PUT /api/watchet/hub/telegram-bot", hubRow(400), ""},
-	{"DELETE /api/watchet/hub/telegram-bot", hubRow(204), ""},
+	{"PUT /api/watchet/hub/telegram-bot", hubRow(200), "telegram_bot.update"},
+	{"DELETE /api/watchet/hub/telegram-bot", hubRow(204), "telegram_bot.delete"},
 	{"GET /api/watchet/telegram-bot", sessionRow, ""},
 	{"GET /api/watchet/hub/smtp", adminRow, ""},
-	{"PUT /api/watchet/hub/smtp", hubRow(400), ""},
-	{"DELETE /api/watchet/hub/smtp", hubRow(204), ""},
+	{"PUT /api/watchet/hub/smtp", hubRow(200), "smtp.update"},
+	{"DELETE /api/watchet/hub/smtp", hubRow(204), "smtp.delete"},
 	{"POST /api/watchet/hub/smtp/test", hubRow(400), ""},
 	{"GET /api/watchet/smtp", sessionRow, ""},
 	{"POST /api/watchet/w/{ws}/telegram-links", wsWriteRow(409), ""},
@@ -367,6 +367,9 @@ func newMatrixFixture(t *testing.T, pattern string) matrixFixture {
 	opts := []apptest.Option{apptest.WithAdmin(), apptest.WithAgents(), apptest.WithModules(new(matrixProbes)), apptest.WithEnv(env)}
 	if strings.Contains(pattern, "/sites") || strings.Contains(pattern, "/ssl") {
 		opts = append(opts, apptest.WithFakeNet(true))
+	}
+	if strings.Contains(pattern, "/hub/telegram-bot") {
+		opts = append(opts, apptest.WithTelegram())
 	}
 	h := apptest.New(t, opts...)
 	s := h.Seed()
@@ -658,6 +661,9 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 		body = map[string]bool{"totp_required": false}
 	case "PATCH /api/watchet/settings":
 		body, target = map[string]string{"machine_url": "https://machine.test.local"}, "global"
+		if row.action == "settings.netcheck" {
+			body = map[string]string{"netcheck_targets": "192.0.2.1:443"}
+		}
 	case "POST /api/watchet/workspaces":
 		body = map[string]string{"name": "New Workspace", "slug": "new-workspace"}
 	case "PATCH /api/watchet/workspaces/{id}":
@@ -678,8 +684,15 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 		id = "mx-link-w"
 	case "GET /api/watchet/hub/telegram-links/{id}":
 		id = "mx-link-h"
-	case "PUT /api/watchet/hub/telegram-bot", "POST /api/watchet/w/{ws}/telegram-links", "POST /api/watchet/hub/telegram-links",
-		"PUT /api/watchet/hub/smtp", "POST /api/watchet/hub/smtp/test":
+	case "PUT /api/watchet/hub/telegram-bot":
+		body, target = map[string]string{"token": "123456:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij"}, "global"
+	case "PUT /api/watchet/hub/smtp":
+		body, target = map[string]any{
+			"host": "smtp.example.com", "port": 587, "security": "starttls", "from": "alerts@example.com", "daily_limit": 300,
+		}, "global"
+	case "DELETE /api/watchet/hub/telegram-bot", "DELETE /api/watchet/hub/smtp":
+		target = "global"
+	case "POST /api/watchet/w/{ws}/telegram-links", "POST /api/watchet/hub/telegram-links", "POST /api/watchet/hub/smtp/test":
 		body = map[string]string{}
 	case "POST /api/watchet/w/{ws}/alert-rules":
 		body = map[string]string{"name": "Override", "kind": "matrix_down", "target_type": "matrix", "target_id": "new"}
@@ -904,7 +917,8 @@ func TestS0_MAT_4_LossOfAccess(t *testing.T) {
 
 func TestS0_MAT_5_ConfirmationMatrix(t *testing.T) {
 	rows := append([]matrixRow(nil), matrix...)
-	rows = append(rows, matrixRow{"PATCH /api/watchet/users/{id}", adminRow, "user.admin"})
+	rows = append(rows, matrixRow{"PATCH /api/watchet/users/{id}", adminRow, "user.admin"},
+		matrixRow{"PATCH /api/watchet/settings", adminRow, "settings.netcheck"})
 	for _, row := range rows {
 		if row.action == "" {
 			continue
@@ -959,8 +973,11 @@ func TestS0_MAT_5_ConfirmationMatrix(t *testing.T) {
 			f.want(send(expired), 403, "confirm_invalid")
 			valid := issue(client, row.action, req.target)
 			f.want(send(valid), expected, "")
-			if row.action == "settings.urls" {
+			switch row.action {
+			case "settings.urls":
 				req.body = map[string]string{"machine_url": "https://another-machine.test.local"}
+			case "settings.netcheck":
+				req.body = map[string]string{"netcheck_targets": "192.0.2.2:443"}
 			}
 			if row.action == "server.delete" {
 				f.want(send(valid), 404, "not_found")

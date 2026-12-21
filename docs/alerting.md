@@ -27,7 +27,9 @@ Once a hub admin has set up the hub's bot (below), nobody needs a bot or a chat 
 
 **Setting up the hub's bot** (hub admins): in Telegram, open [@BotFather](https://t.me/BotFather), send `/newbot`
 and follow its questions. Paste the token it replies with into **Admin → Settings → Telegram bot**. The hub checks
-it, stores it encrypted and starts at once. The hub talks to Telegram by polling, so it needs no public address.
+it, stores it encrypted and starts at once. Saving or removing the bot asks for your own password, and for a code
+with [two-factor sign-in](accounts.md#two-factor-sign-in) on. The hub talks to Telegram by polling, so it needs no
+public address.
 
 Telegram hands a bot's messages to one receiver only, so **each hub needs a bot of its own**. If another hub or a
 webhook uses the same token, Admin → Settings and Admin → System show "Conflict". After you replace the token with
@@ -80,9 +82,10 @@ disabled until a hub admin has set up SMTP.
 **Encryption** (STARTTLS, usually on port 587, or TLS, usually on port 465), the **User name** and **Password** if
 the server asks for them, and the **Sender address** the server lets you send from. The hub always checks the
 server's certificate, and the password is stored encrypted; a new SMTP server needs the password entered again.
-Save, then use **Send test email**: it uses the saved
-settings and counts against no limit. **Remove settings** stops all email until SMTP is set up again; email
-channels stay.
+Saving and removing the settings ask for your own password, and for a code with
+[two-factor sign-in](accounts.md#two-factor-sign-in) on; the hub's audit log shows the old and the new server.
+Save, then use **Send test email**: it uses the saved settings and counts against no limit. **Remove settings** stops
+all email until SMTP is set up again; email channels stay.
 
 **Limits**: each recipient counts as one email. A workspace may send 100 emails in any 24 hours, a limit a hub
 admin changes in **Admin → Workspaces → Limits and access** ("Emails a day"); the whole hub may send 300, set
@@ -214,7 +217,8 @@ alerts. Only hub admins see this page.
 The hub checks its own internet access every 30 seconds by connecting to the **Network check targets** in
 **Admin → Settings** (by default `1.1.1.1:443`, `8.8.8.8:443` and `9.9.9.9:443`). While none of them answers,
 failed site and server checks open no incidents and nothing is sent. After 2 minutes offline the hub opens a
-health incident. **Admin → System** shows the current state.
+health incident. **Admin → System** shows the current state. Because wrong targets silence every alert, changing
+them asks for your password, and for a code with [two-factor sign-in](accounts.md#two-factor-sign-in) on.
 
 ## Private targets
 

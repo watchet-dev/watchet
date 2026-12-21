@@ -1,12 +1,12 @@
 <script lang="ts">
 	// The SMTP form of Admin → Settings → Email (S15-SMTP-1, S15-UI-3): server, port, security, user,
 	// password (never shown, empty keeps it), sender and the hub's daily limit with the emails of
-	// the last 24 hours. Remove clears the server and keeps the limit.
+	// the last 24 hours. Remove clears the server and keeps the limit. Both ask for a confirmation
+	// (S15-SMTP-4).
 	import { untrack } from 'svelte';
 	import { api } from '#lib/api/http.js';
 	import type { SMTPSettings } from '#lib/api/types/admin.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import Callout from '#lib/components/common/Callout.svelte';
 	import ConfirmDialog from '#lib/components/common/ConfirmDialog.svelte';
 	import Field from '#lib/components/common/Field.svelte';
 	import NumberInput from '#lib/components/common/NumberInput.svelte';
@@ -28,7 +28,7 @@
 
 	let draft = $state(untrack(() => smtpDraft(settings)));
 	let errors = $state<SMTPErrors>({});
-	let pending = $state(false);
+	let saveOpen = $state(false);
 	let removeOpen = $state(false);
 
 	const securities = [
@@ -41,30 +41,36 @@
 		draft.port = portFor(draft.security, draft.port);
 	}
 
-	async function handleSave(e: SubmitEvent) {
+	function handleSubmit(e: SubmitEvent) {
 		e.preventDefault();
-		pending = true;
 		errors = {};
-		try {
-			draft = smtpDraft(await api.put<SMTPSettings>('/hub/smtp', smtpBody(draft)));
-			toast.success(t('admin.smtp.saved'));
-			await onsaved();
-		} catch (err) {
-			errors = smtpErrors(err);
-		} finally {
-			pending = false;
-		}
+		saveOpen = true;
 	}
 
-	async function handleRemove() {
-		await api.del('/hub/smtp');
+	// A refused field is shown on the field, so the dialog closes; any other failure stays in the dialog.
+	async function handleSave(token: string | undefined) {
+		try {
+			draft = smtpDraft(
+				await api.put<SMTPSettings>('/hub/smtp', smtpBody(draft), { confirm: token })
+			);
+		} catch (err) {
+			const refused = smtpErrors(err);
+			if (refused.form) throw err;
+			errors = refused;
+			return;
+		}
+		toast.success(t('admin.smtp.saved'));
+		await onsaved();
+	}
+
+	async function handleRemove(token: string | undefined) {
+		await api.del('/hub/smtp', { confirm: token });
 		await onsaved();
 		draft = { ...draft, host: '', user: '', password: '', from: '' };
 	}
 </script>
 
-<form class="space-y-4" onsubmit={handleSave} novalidate>
-	{#if errors.form}<Callout tone="danger">{errors.form}</Callout>{/if}
+<form class="space-y-4" onsubmit={handleSubmit} novalidate>
 	<div class="grid grid-cols-[1fr_7rem_9rem] gap-3">
 		<Field id="smtp-host" label={t('admin.smtp.host')} error={errors.host}>
 			<Input
@@ -149,18 +155,29 @@
 		/>
 	</Field>
 	<div class="flex items-center gap-3">
-		<Button type="submit" loading={pending}>{t('common.save')}</Button>
+		<Button type="submit">{t('common.save')}</Button>
 		{#if settings.host}
 			<Button variant="ghost" onclick={() => (removeOpen = true)}>{t('admin.smtp.remove')}</Button>
 		{/if}
 	</div>
 </form>
 <ConfirmDialog
+	bind:open={saveOpen}
+	title={t('admin.smtp.save_title')}
+	description={t('admin.smtp.save_text')}
+	confirmLabel={t('common.save')}
+	tone="primary"
+	confirmAction={{ action: 'smtp.update', target: 'global' }}
+	scope="admin.smtp"
+	onconfirm={handleSave}
+/>
+<ConfirmDialog
 	bind:open={removeOpen}
 	title={t('admin.smtp.remove_title')}
 	description={t('admin.smtp.remove_text')}
 	confirmLabel={t('admin.smtp.remove')}
 	tone="danger"
+	confirmAction={{ action: 'smtp.delete', target: 'global' }}
 	scope="admin.smtp"
 	onconfirm={handleRemove}
 />

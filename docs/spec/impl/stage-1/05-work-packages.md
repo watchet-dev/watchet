@@ -30,7 +30,7 @@ private address; redirect to a private address (two `httptest` servers behind an
 ## WP-03 Netcheck
 
 **Creates:** `internal/hub/netcheck`, health component `network`, route 77, settings validation.
-**IDs:** S1-NET-1…4.
+**IDs:** S1-NET-1…5.
 **Tests first:** fake dialer; one target up; all down for 2 min + 1 s → component fails; recovery and callbacks;
 empty targets; `Confirm`; validation table.
 **Check:** `go test -race ./internal/hub/netcheck/...`.

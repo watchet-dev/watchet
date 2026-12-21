@@ -34,7 +34,8 @@ NULL).
 | 77 | `GET /api/watchet/hub/netcheck` | Admin | — | — | — | 200 `NetStatus` |
 
 Settings route 14 gains the writable fields `netcheck_targets` (S1-NET-4) and `retention_notifications_d`
-(1–3650); both appear in `Settings` and in the `settings.update` audit `fields`.
+(1–3650); both appear in `Settings` and in the `settings.update` audit `fields`. A change of
+`netcheck_targets` needs a confirmation (S1-NET-5).
 
 ## Types
 

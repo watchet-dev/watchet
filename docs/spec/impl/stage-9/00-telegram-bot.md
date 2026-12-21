@@ -43,6 +43,9 @@ need a rebuild of `notification_channels`, whose `DROP` cascades into `alert_rul
   with a warning, so it cannot hold back the ones after it. Each poll has a deadline of 65 s.
 - **S9-BOT-4** On start the hub reads the stored token, refreshes the username with `getMe` (an unreachable
   Telegram keeps the stored one) and starts polling.
+- **S9-BOT-5** `PUT` and `DELETE` need a confirm token, `telegram_bot.update` and `telegram_bot.delete` [`global`],
+  with an authenticator code when two-factor sign-in is on as in `S18-CNF-1`: without the bot every chat connected
+  through it goes silent. `PUT` checks the token before it calls Telegram, and the write burns it.
 
 ## Linking
 

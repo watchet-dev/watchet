@@ -11,7 +11,10 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/notify/email"
 )
 
-const smtpPassword = "smtp-secret-password"
+const (
+	smtpPassword = "smtp-secret-password"
+	smtpPath     = "/api/watchet/hub/smtp"
+)
 
 func want(t *testing.T, res *apptest.Response, status int, code string) {
 	t.Helper()
@@ -25,6 +28,11 @@ func smtpHub(t *testing.T) (*apptest.Hub, apptest.Seed, *email.FakeSMTP) {
 	f := email.NewFakeSMTP(t, "starttls", "PLAIN", "LOGIN")
 	h := apptest.New(t, apptest.WithAdmin(), apptest.WithSMTP(f.Network))
 	return h, h.Seed(), f
+}
+
+// saveSMTP saves the settings with the password confirmation a save needs (S15-SMTP-4).
+func saveSMTP(c *apptest.Client, body any) *apptest.Response {
+	return c.Do(http.MethodPut, smtpPath, body, apptest.Confirm("smtp.update", "global"))
 }
 
 func smtpBody(limit int) map[string]any {
@@ -47,7 +55,7 @@ type settingsView struct {
 
 func settingsOf(t *testing.T, c *apptest.Client) settingsView {
 	t.Helper()
-	res := c.Do(http.MethodGet, "/api/watchet/hub/smtp", nil)
+	res := c.Do(http.MethodGet, smtpPath, nil)
 	want(t, res, http.StatusOK, "")
 	if res.Contains(smtpPassword) {
 		t.Fatalf("the password left the hub: %s", res.Body())
@@ -91,7 +99,7 @@ func TestS15_SMTP_1_Settings(t *testing.T) {
 	if v := settingsOf(t, s.Adm); v.Host != "" || v.Port != 587 || v.Security != "starttls" || v.DailyLimit != 300 || v.Password != "" {
 		t.Fatalf("initial = %+v", v)
 	}
-	want(t, s.Dev.Do(http.MethodGet, "/api/watchet/hub/smtp", nil), http.StatusForbidden, "")
+	want(t, s.Dev.Do(http.MethodGet, smtpPath, nil), http.StatusForbidden, "")
 	for field, bad := range map[string]map[string]any{
 		"host": {"host": "smtp example"}, "port": {"port": 0}, "security": {"security": "ssl"},
 		"from": {"from": "Watchet <a@example.com>"}, "daily_limit": {"daily_limit": 10001},
@@ -101,7 +109,7 @@ func TestS15_SMTP_1_Settings(t *testing.T) {
 		for k, v := range bad {
 			body[k] = v
 		}
-		res := s.Adm.Do(http.MethodPut, "/api/watchet/hub/smtp", body)
+		res := saveSMTP(s.Adm, body)
 		want(t, res, http.StatusBadRequest, "validation")
 		if !res.Contains(`"` + field + `"`) {
 			t.Errorf("%s: %s", field, res.Body())
@@ -109,9 +117,9 @@ func TestS15_SMTP_1_Settings(t *testing.T) {
 	}
 	noPassword := smtpBody(300)
 	delete(noPassword, "password")
-	want(t, s.Adm.Do(http.MethodPut, "/api/watchet/hub/smtp", noPassword), http.StatusBadRequest, "validation")
+	want(t, saveSMTP(s.Adm, noPassword), http.StatusBadRequest, "validation")
 
-	res := s.Adm.Do(http.MethodPut, "/api/watchet/hub/smtp", smtpBody(300))
+	res := saveSMTP(s.Adm, smtpBody(300))
 	want(t, res, http.StatusOK, "")
 	if res.Contains(smtpPassword) {
 		t.Fatal("PUT answered the password")
@@ -126,10 +134,10 @@ func TestS15_SMTP_1_Settings(t *testing.T) {
 		t.Fatalf("stored password %q", sealed)
 	}
 	// An omitted password keeps the stored one; the audit names only the changed fields.
-	want(t, s.Adm.Do(http.MethodPut, "/api/watchet/hub/smtp", noPassword), http.StatusOK, "")
+	want(t, saveSMTP(s.Adm, noPassword), http.StatusOK, "")
 	limit := smtpBody(500)
 	delete(limit, "password")
-	want(t, s.Adm.Do(http.MethodPut, "/api/watchet/hub/smtp", limit), http.StatusOK, "")
+	want(t, saveSMTP(s.Adm, limit), http.StatusOK, "")
 	if again := h.Read(t, `SELECT smtp_password FROM settings`); again[0]["smtp_password"] != sealed {
 		t.Fatal("an omitted password changed the stored one")
 	}
@@ -147,11 +155,11 @@ func TestS15_SMTP_1_Settings(t *testing.T) {
 	anonymous := smtpBody(500)
 	anonymous["user"] = ""
 	delete(anonymous, "password")
-	want(t, s.Adm.Do(http.MethodPut, "/api/watchet/hub/smtp", anonymous), http.StatusOK, "")
+	want(t, saveSMTP(s.Adm, anonymous), http.StatusOK, "")
 	if v := settingsOf(t, s.Adm); v.User != "" || v.Password != "" {
 		t.Fatalf("without a user = %+v", v)
 	}
-	want(t, s.Adm.Do(http.MethodDelete, "/api/watchet/hub/smtp", nil), http.StatusNoContent, "")
+	want(t, s.Adm.Do(http.MethodDelete, smtpPath, nil, apptest.Confirm("smtp.delete", "global")), http.StatusNoContent, "")
 	if v := settingsOf(t, s.Adm); v.Host != "" || v.From != "" || v.DailyLimit != 500 {
 		t.Fatalf("removed = %+v", v)
 	}
@@ -165,12 +173,12 @@ func TestS15_SMTP_1_Settings(t *testing.T) {
 func TestS15_SMTP_1_NewHostNeedsThePassword(t *testing.T) {
 	t.Parallel()
 	h, s, _ := smtpHub(t)
-	want(t, s.Adm.Do(http.MethodPut, "/api/watchet/hub/smtp", smtpBody(300)), http.StatusOK, "")
+	want(t, saveSMTP(s.Adm, smtpBody(300)), http.StatusOK, "")
 	sealed := h.Read(t, `SELECT smtp_password FROM settings`)[0]["smtp_password"]
 	moved := smtpBody(300)
 	delete(moved, "password")
 	moved["host"] = "smtp.example.net"
-	res := s.Adm.Do(http.MethodPut, "/api/watchet/hub/smtp", moved)
+	res := saveSMTP(s.Adm, moved)
 	want(t, res, http.StatusBadRequest, "validation")
 	if !res.Contains(`"password"`) || !res.Contains(`"reenter"`) {
 		t.Fatalf("moved without a password: %s", res.Body())
@@ -181,24 +189,70 @@ func TestS15_SMTP_1_NewHostNeedsThePassword(t *testing.T) {
 	port := smtpBody(300)
 	delete(port, "password")
 	port["port"] = 2525
-	want(t, s.Adm.Do(http.MethodPut, "/api/watchet/hub/smtp", port), http.StatusOK, "")
+	want(t, saveSMTP(s.Adm, port), http.StatusOK, "")
 	if again := h.Read(t, `SELECT smtp_password FROM settings`)[0]["smtp_password"]; again != sealed {
 		t.Fatal("a port change dropped the password")
 	}
 	moved["password"] = "another-password"
-	want(t, s.Adm.Do(http.MethodPut, "/api/watchet/hub/smtp", moved), http.StatusOK, "")
+	want(t, saveSMTP(s.Adm, moved), http.StatusOK, "")
 	if v := settingsOf(t, s.Adm); v.Host != "smtp.example.net" || v.Password != "••••" {
 		t.Fatalf("moved with a password: %+v", v)
+	}
+}
+
+// Saving and removing the settings need the password, and the authenticator code of an admin with two-factor
+// sign-in on; without them nothing changes. The audit names the servers, never the user or the password.
+func TestS15_SMTP_4_ChangesAreConfirmed(t *testing.T) {
+	t.Parallel()
+	h, s, f := smtpHub(t)
+	want(t, s.Adm.Do(http.MethodPut, smtpPath, smtpBody(300)), http.StatusForbidden, "confirm_required")
+	want(t, saveSMTP(s.Adm, smtpBody(300)), http.StatusOK, "")
+
+	moved := smtpBody(300)
+	moved["host"], moved["port"], moved["user"], moved["password"] = "2001:db8::25", 465, "", ""
+	want(t, s.Adm.Do(http.MethodPut, smtpPath, moved), http.StatusForbidden, "confirm_required")
+	want(t, s.Adm.Do(http.MethodPut, smtpPath, moved, apptest.Confirm("smtp.delete", "global")), http.StatusForbidden, "confirm_invalid")
+	want(t, s.Adm.Do(http.MethodDelete, smtpPath, nil), http.StatusForbidden, "confirm_required")
+	// The test email takes a recipient only: it cannot name another server.
+	want(t, s.Adm.Do(http.MethodPost, smtpPath+"/test", map[string]any{"to": "me@example.com", "host": "smtp.example.net"}),
+		http.StatusBadRequest, "")
+	if v := settingsOf(t, s.Adm); v.Host != email.FakeHost || v.User != "watchet" || len(f.Mails()) != 0 {
+		t.Fatalf("an unconfirmed request had an effect: %+v, %d mails", v, len(f.Mails()))
+	}
+
+	secret, _ := h.EnableTOTP(s.Adm)
+	for _, action := range []string{"smtp.update", "smtp.delete"} {
+		want(t, s.Adm.Do(http.MethodPost, "/api/watchet/auth/confirm", map[string]string{
+			"password": apptest.Password, "action": action, "target": "global",
+		}), http.StatusForbidden, "totp_code_required")
+	}
+	want(t, s.Adm.Do(http.MethodPut, smtpPath, moved, apptest.ConfirmTOTP("smtp.update", "global", secret)), http.StatusOK, "")
+	want(t, s.Adm.Do(http.MethodDelete, smtpPath, nil, apptest.ConfirmTOTP("smtp.delete", "global", secret)), http.StatusNoContent, "")
+
+	audit := h.Read(t, `SELECT meta FROM audit_log WHERE action LIKE 'smtp.%' ORDER BY id`)
+	servers := []string{
+		`"server":{"from":"","to":"` + email.FakeHost + `:587"}`,
+		`"server":{"from":"` + email.FakeHost + `:587","to":"[2001:db8::25]:465"}`,
+		`"server":{"from":"[2001:db8::25]:465","to":""}`,
+	}
+	if len(audit) != len(servers) {
+		t.Fatalf("audit = %v", audit)
+	}
+	for i, row := range audit {
+		meta, _ := row["meta"].(string)
+		if !strings.Contains(meta, servers[i]) || strings.Contains(meta, `"watchet"`) || strings.Contains(meta, smtpPassword) {
+			t.Fatalf("audit row %d = %s", i, meta)
+		}
 	}
 }
 
 func TestS15_SMTP_2_TestEmail(t *testing.T) {
 	t.Parallel()
 	_, s, f := smtpHub(t)
-	want(t, s.Adm.Do(http.MethodPost, "/api/watchet/hub/smtp/test", map[string]string{"to": "me@example.com"}), http.StatusConflict, "smtp_off")
-	want(t, s.Adm.Do(http.MethodPut, "/api/watchet/hub/smtp", smtpBody(300)), http.StatusOK, "")
-	want(t, s.Adm.Do(http.MethodPost, "/api/watchet/hub/smtp/test", map[string]string{"to": "not an address"}), http.StatusBadRequest, "validation")
-	res := s.Adm.Do(http.MethodPost, "/api/watchet/hub/smtp/test", map[string]string{"to": "me@example.com"})
+	want(t, s.Adm.Do(http.MethodPost, smtpPath+"/test", map[string]string{"to": "me@example.com"}), http.StatusConflict, "smtp_off")
+	want(t, saveSMTP(s.Adm, smtpBody(300)), http.StatusOK, "")
+	want(t, s.Adm.Do(http.MethodPost, smtpPath+"/test", map[string]string{"to": "not an address"}), http.StatusBadRequest, "validation")
+	res := s.Adm.Do(http.MethodPost, smtpPath+"/test", map[string]string{"to": "me@example.com"})
 	want(t, res, http.StatusOK, "")
 	var r testResult
 	res.Decode(&r)
@@ -211,7 +265,7 @@ func TestS15_SMTP_2_TestEmail(t *testing.T) {
 		t.Fatalf("the admin's test counted: %d", v.Sent24h)
 	}
 	f.Refuse["gone@example.com"] = "550 5.1.1 no such user"
-	res = s.Adm.Do(http.MethodPost, "/api/watchet/hub/smtp/test", map[string]string{"to": "gone@example.com"})
+	res = s.Adm.Do(http.MethodPost, smtpPath+"/test", map[string]string{"to": "gone@example.com"})
 	res.Decode(&r)
 	if r.OK || r.Error != "email: 550 5.1.1 no such user" {
 		t.Fatalf("refused test = %+v", r)
@@ -232,7 +286,7 @@ func TestS15_SMTP_3_Configured(t *testing.T) {
 		}
 	}
 	check(false)
-	want(t, s.Adm.Do(http.MethodPut, "/api/watchet/hub/smtp", smtpBody(300)), http.StatusOK, "")
+	want(t, saveSMTP(s.Adm, smtpBody(300)), http.StatusOK, "")
 	check(true)
 }
 
@@ -243,7 +297,7 @@ func TestS15_MAIL_1_ChannelNeedsSMTP(t *testing.T) {
 	body := map[string]any{"name": "Mail", "type": "email", "config": map[string]any{"to": []string{"ops@example.com"}}}
 	want(t, s.Dev.Do(http.MethodPost, path, body), http.StatusConflict, "smtp_off")
 	want(t, s.Adm.Do(http.MethodPost, "/api/watchet/hub/channels", body), http.StatusConflict, "smtp_off")
-	want(t, s.Adm.Do(http.MethodPut, "/api/watchet/hub/smtp", smtpBody(300)), http.StatusOK, "")
+	want(t, saveSMTP(s.Adm, smtpBody(300)), http.StatusOK, "")
 	ch := createEmail(t, s.Dev, path, "ops@example.com", "night@example.com")
 	if to, _ := ch.Config["to"].([]any); len(to) != 2 || to[0] != "ops@example.com" {
 		t.Fatalf("config = %v", ch.Config)
@@ -263,7 +317,7 @@ func TestS15_MAIL_1_ChannelNeedsSMTP(t *testing.T) {
 func TestS15_LIM_1_Limits(t *testing.T) {
 	t.Parallel()
 	h, s, f := smtpHub(t)
-	want(t, s.Adm.Do(http.MethodPut, "/api/watchet/hub/smtp", smtpBody(300)), http.StatusOK, "")
+	want(t, saveSMTP(s.Adm, smtpBody(300)), http.StatusOK, "")
 	h.Exec(t, `UPDATE workspaces SET limit_emails_day = 5 WHERE id = ?`, s.W.ID)
 	path := "/api/watchet/w/" + s.W.Slug + "/channels"
 	ch := createEmail(t, s.Dev, path, "a@example.com", "b@example.com", "c@example.com")
@@ -284,7 +338,7 @@ func TestS15_LIM_1_Limits(t *testing.T) {
 	// The hub's limit counts every scope: 3 sent plus 2 more pass 4.
 	limit := smtpBody(4)
 	delete(limit, "password")
-	want(t, s.Adm.Do(http.MethodPut, "/api/watchet/hub/smtp", limit), http.StatusOK, "")
+	want(t, saveSMTP(s.Adm, limit), http.StatusOK, "")
 	hub := createEmail(t, s.Adm, "/api/watchet/hub/channels", "x@example.com", "y@example.com")
 	if r := testSend(t, s.Adm, "/api/watchet/hub/channels/"+hub.ID); r.OK || r.Error != email.LimitHub {
 		t.Fatalf("over the hub limit = %+v", r)
@@ -292,7 +346,7 @@ func TestS15_LIM_1_Limits(t *testing.T) {
 
 	// Concurrent sends never pass a limit together: five one-recipient channels against two emails left.
 	h.Exec(t, `UPDATE workspaces SET limit_emails_day = 1000 WHERE id = ?`, s.W.ID)
-	want(t, s.Adm.Do(http.MethodPut, "/api/watchet/hub/smtp", func() map[string]any { b := smtpBody(5); delete(b, "password"); return b }()), http.StatusOK, "")
+	want(t, saveSMTP(s.Adm, func() map[string]any { b := smtpBody(5); delete(b, "password"); return b }()), http.StatusOK, "")
 	var ids []string
 	for i := range 5 {
 		ids = append(ids, createEmail(t, s.Dev, path, string(rune('k'+i))+"@example.com").ID)
@@ -320,7 +374,7 @@ func TestS15_LIM_1_Limits(t *testing.T) {
 func TestS15_LIM_2_FailedAttemptsAreReleased(t *testing.T) {
 	t.Parallel()
 	h, s, f := smtpHub(t)
-	want(t, s.Adm.Do(http.MethodPut, "/api/watchet/hub/smtp", smtpBody(300)), http.StatusOK, "")
+	want(t, saveSMTP(s.Adm, smtpBody(300)), http.StatusOK, "")
 	path := "/api/watchet/w/" + s.W.Slug + "/channels"
 	ch := createEmail(t, s.Dev, path, "gone@example.com")
 	f.Refuse["gone@example.com"] = "550 5.1.1 no such user"
@@ -346,7 +400,7 @@ func TestS15_LIM_2_FailedAttemptsAreReleased(t *testing.T) {
 func TestS15_LIM_3_QuotaAndUsage(t *testing.T) {
 	t.Parallel()
 	_, s, _ := smtpHub(t)
-	want(t, s.Adm.Do(http.MethodPut, "/api/watchet/hub/smtp", smtpBody(300)), http.StatusOK, "")
+	want(t, saveSMTP(s.Adm, smtpBody(300)), http.StatusOK, "")
 	var limits struct {
 		Limits map[string]int `json:"limits"`
 	}

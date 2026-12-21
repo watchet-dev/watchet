@@ -198,7 +198,7 @@ limit (04-security.md § Throttling). Audit = action written on success (catalog
 | 11 | `PATCH /api/watchet/account` | Session | — | — | `account.update` | 200 `SelfUser` |
 | 12 | `POST /api/watchet/account/password` | Session | — | confirm | `account.password_change` | 204 |
 | 13 | `GET /api/watchet/settings` | Admin | — | — | — | 200 `Settings` |
-| 14 | `PATCH /api/watchet/settings` | Admin | `settings.urls` [`global`] when a URL field changes | — | `settings.update` | 200 `Settings` |
+| 14 | `PATCH /api/watchet/settings` | Admin | `settings.urls` [`global`] when a URL field changes; `settings.netcheck` (S1-NET-5) | — | `settings.update` | 200 `Settings` |
 | 15 | `GET /api/watchet/workspaces` | Session | — | — | — | 200 page of `Workspace` |
 | 16 | `POST /api/watchet/workspaces` | Admin | — | — | `workspace.create` | 201 `Workspace` |
 | 17 | `PATCH /api/watchet/workspaces/{id}` | Admin | — | — | `workspace.rename` | 200 `Workspace` |
@@ -255,7 +255,7 @@ Mechanics in 04-security.md (§ First admin, § Sessions, § Throttling, § Conf
   URL field whose env var is set → 409 `url_locked` (the request changes nothing).
 - **S0-SET-3** After commit a changed `self_backup_cron` reschedules job `selfbackup`; the next run time in
   `/system` changes accordingly.
-- **S0-SET-4** The audit entry lists the changed field names and, for URL fields only, `{from, to}`.
+- **S0-SET-4** The audit entry lists the changed field names and, for URL fields and `netcheck_targets`, `{from, to}`.
 
 ### Workspaces (routes 15–21)
 
@@ -373,7 +373,7 @@ rows through `access.RegisterAction` before start.
 | Action | Scope | Allowed | Confirm |
 |---|---|---|---|
 | `settings.read`, `settings.update` | hub | admin | — |
-| `settings.urls` | hub | admin | yes |
+| `settings.urls`, `settings.netcheck` | hub | admin | yes |
 | `workspace.list` | hub | any session | — |
 | `workspace.create`, `workspace.rename` | hub | admin | — |
 | `workspace.suspend`, `workspace.resume`, `workspace.delete`, `workspace.restore` | hub | admin | yes |
@@ -407,7 +407,7 @@ empty otherwise. Scope `ws` = `workspace_id` set; `hub` = NULL.
 | `session.revoke` | hub | session | — |
 | `account.update` | hub | user | `fields` |
 | `account.password_change` | hub | user | `sessions_revoked` |
-| `settings.update` | hub | settings `global` | `fields`, `public_url{from,to}`, `machine_url{from,to}` |
+| `settings.update` | hub | settings `global` | `fields`, `public_url{from,to}`, `machine_url{from,to}`, `netcheck_targets{from,to}` |
 | `workspace.create` | ws | workspace | `name`, `slug` |
 | `workspace.rename` | ws | workspace | `from`, `to` |
 | `workspace.suspend`, `.resume`, `.delete`, `.restore` | ws | workspace | `from_status`, `purge_at` (delete) |

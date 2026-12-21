@@ -72,7 +72,11 @@ password change does (`S0-AUTH-23`).
   `ownership_invite.create`, `owner.transfer`), backup read access (`backup.read_access`), allowing a large
   backup cleanup (`backup.allow_large_cleanup`), resetting another user's TOTP (`user.totp_reset`), proposing
   and approving a change of a workspace's backup storage (`backup.target_propose`, `backup.target_approve`,
-  Stage 14), and removing a workspace member (`member.remove`).
+  Stage 14), removing a workspace member (`member.remove`), changing a member's role or permissions
+  (`member.update`), inviting someone to a workspace (`invite.create`), a hub admin joining one (`member.self`),
+  and the hub settings that can redirect or silence alerts: the SMTP settings (`smtp.update`, `smtp.delete`,
+  Stage 15), the Telegram bot (`telegram_bot.update`, `telegram_bot.delete`, Stage 9) and the network check
+  targets (`settings.netcheck`, Stage 1).
   `POST /api/watchet/auth/confirm` takes `code` for them: missing, `403 totp_code_required` before the password
   is checked; wrong, `403 totp_code_invalid`, counted as a confirm failure. A recovery code is not accepted.
   Other confirmations, and users without TOTP, are unchanged.

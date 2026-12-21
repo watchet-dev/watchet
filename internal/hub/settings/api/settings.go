@@ -60,15 +60,28 @@ func (settingsPatch) Validate() httpx.FieldErrors { return nil }
 
 var minVersionPattern = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
 
-type urlChange struct {
+type change struct {
 	From string `json:"from"`
 	To   string `json:"to"`
 }
 
 type settingsMeta struct {
-	Fields     []string   `json:"fields"`
-	PublicURL  *urlChange `json:"public_url,omitempty"`
-	MachineURL *urlChange `json:"machine_url,omitempty"`
+	Fields          []string `json:"fields"`
+	PublicURL       *change  `json:"public_url,omitempty"`
+	MachineURL      *change  `json:"machine_url,omitempty"`
+	NetcheckTargets *change  `json:"netcheck_targets,omitempty"`
+}
+
+// confirmAction names the confirmation a change needs, "" for none. A request has one confirm token, so the
+// stricter settings.netcheck, which also asks for the code, covers a change of the addresses with it (S1-NET-5).
+func (m settingsMeta) confirmAction() string {
+	switch {
+	case m.NetcheckTargets != nil:
+		return "settings.netcheck"
+	case m.PublicURL != nil || m.MachineURL != nil:
+		return "settings.urls"
+	}
+	return ""
 }
 
 func (a *Routes) patch(w http.ResponseWriter, r *http.Request) error {
@@ -95,11 +108,11 @@ func (a *Routes) patch(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
-		if meta.PublicURL != nil || meta.MachineURL != nil {
-			if err := a.Access.Require(ctx, tx, "settings.urls", ""); err != nil {
+		if action := meta.confirmAction(); action != "" {
+			if err := a.Access.Require(ctx, tx, action, ""); err != nil {
 				return err
 			}
-			if err := a.Access.RequireConfirm(ctx, tx, "settings.urls", "global"); err != nil {
+			if err := a.Access.RequireConfirm(ctx, tx, action, "global"); err != nil {
 				return err
 			}
 		}
@@ -133,7 +146,7 @@ func (a *Routes) merge(s settings.Settings, b settingsPatch) (settings.Settings,
 		key     string
 		value   *string
 		current *string
-		change  **urlChange
+		change  **change
 	}{
 		{"public_url", b.PublicURL, &s.PublicURL, &meta.PublicURL},
 		{"machine_url", b.MachineURL, &s.MachineURL, &meta.MachineURL},
@@ -151,7 +164,7 @@ func (a *Routes) merge(s settings.Settings, b settingsPatch) (settings.Settings,
 			}
 		}
 		if *item.current != v {
-			*item.change = &urlChange{From: *item.current, To: v}
+			*item.change = &change{From: *item.current, To: v}
 			*item.current = v
 			meta.Fields = append(meta.Fields, item.key)
 		}
@@ -170,6 +183,7 @@ func (a *Routes) merge(s settings.Settings, b settingsPatch) (settings.Settings,
 		if !settings.ValidNetcheckTargets(*b.NetcheckTargets) {
 			fields["netcheck_targets"] = httpx.FieldError{Code: "invalid", Message: "expected up to five host:port targets"}
 		} else if s.NetcheckTargets != *b.NetcheckTargets {
+			meta.NetcheckTargets = &change{From: s.NetcheckTargets, To: *b.NetcheckTargets}
 			s.NetcheckTargets = *b.NetcheckTargets
 			meta.Fields = append(meta.Fields, "netcheck_targets")
 		}

@@ -79,12 +79,17 @@ allowed.
   `password` at most 254 and 512 characters, `from` a bare email address, `daily_limit` 0 to 10000; an omitted
   password keeps the stored one while `user` is set and the host stays (another host gives 400 `reenter` on
   `password`), and an empty `user` clears it. It stores the password sealed
-  and writes audit `smtp.update` with the changed field names. `DELETE` clears the server, the user, the password
-  and the sender, keeps the limit, and writes `smtp.delete`.
+  and writes audit `smtp.update` with the changed field names and the server. `DELETE` clears the server, the user,
+  the password and the sender, keeps the limit, and writes `smtp.delete` with the server.
 - **S15-SMTP-2** `POST /api/watchet/hub/smtp/test {to}` (admin; 10 a minute per user, 429 `rate_limited`) sends the
   test notification of S9-MSG-4 in the admin's language and time zone with the stored settings and answers
   `{ok, error}`. Without settings it answers 409 `smtp_off`. It does not count against the limits.
 - **S15-SMTP-3** `GET /api/watchet/smtp` (any signed-in user) answers `{configured}`.
+- **S15-SMTP-4** `PUT` and `DELETE` need a confirm token, `smtp.update` and `smtp.delete` [`global`], with an
+  authenticator code when two-factor sign-in is on as in `S18-CNF-1`: whoever sets the server reads every
+  workspace's email alerts. A request without a valid token changes nothing. The `server{from,to}` of both audit
+  rows is the old and the new `host:port`, empty without a server; no row holds the user or the password. The test
+  email needs no confirmation: it takes only a recipient and always goes through the stored server.
 
 ## Email (`internal/hub/notify/email`)
 
@@ -124,7 +129,8 @@ allowed.
   also remove; the email form the recipients. The channel list shows each channel's target, a webhook and an ntfy
   channel only by host. `[manual]`
 - **S15-UI-3** Admin → Settings has an Email section: server, port, security, user, password, sender, the daily
-  limit with the emails of the last 24 hours, Save, Remove and **Send test email**. `[manual]`
+  limit with the emails of the last 24 hours, Save, Remove and **Send test email**. Save and Remove ask for the
+  confirmation of `S15-SMTP-4`; a cancelled or failed one keeps what was typed. `[manual]`
 - **S15-UI-4** The workspace limits dialog and the overview show "Emails a day"; the delivery history and a channel
   test show a limit skip, and the history and the channel list the known webhook, ntfy and email errors, translated.
   A skip leaves the channel's last status as it was. `[manual]`

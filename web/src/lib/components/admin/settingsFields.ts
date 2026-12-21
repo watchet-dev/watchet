@@ -78,6 +78,18 @@ const PAIRS: [FieldKey, FieldKey][] = [
 	['domain_warn_d', 'domain_crit_d']
 ];
 
+export type ConfirmAction = 'settings.urls' | 'settings.netcheck';
+
+/**
+ * The confirmation a PATCH body needs, if any (S0-SET-2, S1-NET-5): one that changes the network check
+ * targets takes `settings.netcheck`, which covers the addresses too.
+ */
+export function confirmFor(body: Record<string, string | number>): ConfirmAction | undefined {
+	if ('netcheck_targets' in body) return 'settings.netcheck';
+	if ('public_url' in body || 'machine_url' in body) return 'settings.urls';
+	return undefined;
+}
+
 /** Input values; a number input binds numbers (or null when empty). */
 export type Draft = Record<string, string | number | null>;
 

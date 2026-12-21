@@ -16,6 +16,7 @@ import (
 
 	"github.com/watchet-dev/watchet/internal/agent/metrics"
 	"github.com/watchet-dev/watchet/internal/hub/servers"
+	"github.com/watchet-dev/watchet/test/hubtest"
 )
 
 type metricsFixture struct{ root, statfs string }
@@ -78,7 +79,7 @@ func metricsAcceptance(t *testing.T) alertHub {
 	t.Cleanup(target.Close)
 	a.h.Do(a.admin, http.MethodPatch, api+"/settings", map[string]string{
 		"netcheck_targets": strings.TrimPrefix(target.URL, "http://"),
-	}).Want(t, 200, "")
+	}, "X-Watchet-Confirm", a.h.Confirm(a.admin, hubtest.Password, "settings.netcheck", "global")).Want(t, 200, "")
 	return a
 }
 

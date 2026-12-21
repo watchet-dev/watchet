@@ -165,6 +165,10 @@ export default {
 	'admin.bot.token_help': 'Из @BotFather. Хранится зашифрованным.',
 	'admin.bot.token_replace': 'Вставьте новый токен, чтобы заменить текущий ({masked}).',
 	'admin.bot.saved': 'Бот сохранён',
+	'admin.bot.save_title': 'Подключить бота Telegram?',
+	'admin.bot.replace_title': 'Заменить бота Telegram?',
+	'admin.bot.replace_text':
+		'С другим ботом чаты, подключённые через текущего, не получат оповещений, пока их не подключат заново.',
 	'admin.bot.remove': 'Удалить бота',
 	'admin.bot.remove_title': 'Удалить бота Telegram?',
 	'admin.bot.remove_text':
@@ -202,6 +206,8 @@ export default {
 	'admin.smtp.limit_help':
 		'За последние 24 часа отправлено: {n}. Каждый получатель считается отдельно. 0 останавливает всю почту.',
 	'admin.smtp.saved': 'Настройки почты сохранены',
+	'admin.smtp.save_title': 'Сохранить настройки SMTP?',
+	'admin.smtp.save_text': 'Через этот сервер уходят все почтовые оповещения хаба.',
 	'admin.smtp.remove': 'Удалить настройки',
 	'admin.smtp.remove_title': 'Удалить настройки SMTP?',
 	'admin.smtp.remove_text':
@@ -283,6 +289,9 @@ export default {
 	'admin.set.urls_confirm_title': 'Изменить адреса хаба?',
 	'admin.set.urls_confirm_text':
 		'Агенты, SDK ошибок и ссылки в новых приглашениях и оповещениях будут использовать новый адрес.',
+	'admin.set.netcheck_confirm_title': 'Изменить проверку сети?',
+	'admin.set.netcheck_confirm_text':
+		'Пока ни один из адресов не отвечает, хаб считает, что сети нет, и не отправляет оповещения.',
 
 	'admin.backup.archives': 'Архивы',
 	'admin.backup.next': 'Следующий запуск {date}',
