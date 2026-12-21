@@ -45,6 +45,12 @@ export function setUnauthenticatedHandler(fn: () => void) {
 	onUnauthenticated = fn;
 }
 
+/** Called on a 403 `totp_required`: a workspace started requiring two-factor sign-in (S18-WS-2). */
+let onTotpRequired: (() => void) | null = null;
+export function setTotpRequiredHandler(fn: () => void) {
+	onTotpRequired = fn;
+}
+
 export async function request<T>(method: string, path: string, opts: Options = {}): Promise<T> {
 	let url = API + path;
 	if (opts.query) {
@@ -92,6 +98,7 @@ export async function request<T>(method: string, path: string, opts: Options = {
 		Number(res.headers.get('Retry-After') ?? 0)
 	);
 	if (res.status === 401 && !path.startsWith('/auth/login')) onUnauthenticated?.();
+	if (res.status === 403 && err.code === 'totp_required') onTotpRequired?.();
 	throw err;
 }
 

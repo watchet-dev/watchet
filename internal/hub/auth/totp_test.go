@@ -225,6 +225,12 @@ func TestS18_LOG_3_TicketLife(t *testing.T) {
 	for name, change := range map[string]func(*db.Tx) error{
 		"password": func(tx *db.Tx) error { return users.SetPassword(tx.Context(), tx, "user", "$argon2id$changed") },
 		"disabled": func(tx *db.Tx) error { return users.SetDisabled(tx.Context(), tx, "user", true) },
+		"disabled and enabled again": func(tx *db.Tx) error {
+			if err := users.SetDisabled(tx.Context(), tx, "user", true); err != nil {
+				return err
+			}
+			return users.SetDisabled(tx.Context(), tx, "user", false)
+		},
 		"totp off": func(tx *db.Tx) error { _, _, err := fx.s.DisableTOTP(tx.Context(), tx, "user", ""); return err },
 	} {
 		fx := newTOTPFixture(t)
@@ -235,6 +241,63 @@ func TestS18_LOG_3_TicketLife(t *testing.T) {
 		if err := fx.signInCode(t, ticket, fx.code()); !errors.Is(err, ErrTicketInvalid) {
 			t.Fatalf("%s: %v", name, err)
 		}
+	}
+}
+
+// A password hash upgraded at the password step is part of the ticket: the code step still signs in.
+func TestS18_LOG_3_TicketSurvivesTheHashUpgrade(t *testing.T) {
+	t.Parallel()
+	s, d, f := authFixture(t, nil)
+	s.UseKeys(plainKeys{})
+	old, err := s.passwords.encode(t.Context(), fixturePassword, parameters{memory: 32, passes: 1, threads: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	addUser(t, d, old)
+	session := Session{ID: "enrolment", UserID: "user"}
+	secret, _ := s.BeginTOTP(session)
+	if err := d.Write(t.Context(), func(tx *db.Tx) error {
+		_, _, err := s.EnableTOTP(tx.Context(), tx, session, TOTPCode(secret, TOTPStep(f.Now())))
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	f.Advance(time.Minute)
+	_, _, _, err = s.SignIn(t.Context(), "user@test.local", fixturePassword, testAddr, "", nil)
+	var challenge *TOTPChallenge
+	if !errors.As(err, &challenge) {
+		t.Fatalf("password step: %v", err)
+	}
+	if u, err := users.ByID(t.Context(), d.Reader(), "user"); err != nil || u.PasswordHash == old {
+		t.Fatalf("the hash was not upgraded: %v", err)
+	}
+	if _, _, _, err := s.SignInCode(t.Context(), challenge.Ticket, TOTPCode(secret, TOTPStep(f.Now())), testAddr, "", nil); err != nil {
+		t.Fatalf("code step after the upgrade: %v", err)
+	}
+}
+
+// S18-CNF-1: a confirmation the session got with the password alone does not outlive turning two-factor sign-in on.
+func TestS18_CNF_1_EnrolmentDropsPasswordOnlyConfirmations(t *testing.T) {
+	t.Parallel()
+	fx := newTOTPFixture(t)
+	session := Session{ID: "enrolment", UserID: "user"}
+	if err := fx.d.Write(t.Context(), func(tx *db.Tx) error {
+		_, _, err := fx.s.DisableTOTP(tx.Context(), tx, "user", session.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	binding := Confirmation{SessionID: session.ID, UserID: "user", Action: "user.admin", Target: "other"}
+	token, _ := fx.s.IssueConfirm(binding)
+	secret, _ := fx.s.BeginTOTP(session)
+	if err := fx.d.Write(t.Context(), func(tx *db.Tx) error {
+		_, _, err := fx.s.EnableTOTP(tx.Context(), tx, session, TOTPCode(secret, TOTPStep(fx.f.Now())))
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := fx.s.ConsumeConfirm(token, binding); !errors.Is(err, ErrConfirmInvalid) {
+		t.Fatalf("a password-only confirmation after enrolment: %v", err)
 	}
 }
 

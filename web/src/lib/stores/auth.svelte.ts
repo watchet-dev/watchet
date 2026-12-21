@@ -1,5 +1,5 @@
 import { goto } from '$app/navigation';
-import { api, setUnauthenticatedHandler } from '#lib/api/http.js';
+import { api, setTotpRequiredHandler, setUnauthenticatedHandler } from '#lib/api/http.js';
 import type { AccountPatch, LoginChallenge } from '#lib/api/types/account.js';
 import type { JoinAccept, Lang, Me, Permission, Role, SelfUser } from '#lib/api/types/core.js';
 import { i18n } from '#lib/i18n/index.svelte.js';
@@ -89,6 +89,15 @@ class Auth {
 }
 
 export const auth = new Auth();
+
+// A workspace now requires two-factor sign-in: /me again carries `totp_required`, and the layout shows the
+// setup screen instead of the workspace page. One reload at a time.
+let reloading = false;
+setTotpRequiredHandler(() => {
+	if (reloading) return;
+	reloading = true;
+	void auth.load().finally(() => (reloading = false));
+});
 
 setUnauthenticatedHandler(() => {
 	auth.me = null;

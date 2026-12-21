@@ -168,7 +168,10 @@ func (s *Service) SignIn(ctx context.Context, email, password string, ip netip.A
 			user.PasswordHash = newHash
 		}
 		if user.TOTP() {
-			return nil
+			if upgrade { // the ticket keeps the account's state after the new hash (S18-LOG-3)
+				user, err = users.ByID(ctx, tx, user.ID)
+			}
+			return err
 		}
 		session, token, err = s.NewSession(ctx, tx, user.ID, ip, agent)
 		if err == nil && audit != nil {

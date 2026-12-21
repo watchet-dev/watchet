@@ -55,8 +55,11 @@ func (*TOTPChallenge) Error() string { return "two-factor code required" }
 type ticket struct {
 	userID, email, passwordHash string
 	totpSince                   int64
-	expires                     time.Time
-	wrong                       int
+	// updated is the account's users.updated when the password was right: any later change to the account (disabled,
+	// enabled again, a new password, two-factor sign-in reset) makes the ticket invalid (S18-LOG-3).
+	updated int64
+	expires time.Time
+	wrong   int
 	// busy while a request works on the ticket: one request at a time, so it serves a single sign-in.
 	busy bool
 }
@@ -128,7 +131,10 @@ func (s *Service) issueTicket(u users.User) (string, int64) {
 	for ; pending >= ticketsPerUser; pending-- {
 		dropOldest(f.tickets, mine, ticketExpiry)
 	}
-	t := &ticket{userID: u.ID, email: u.Email, passwordHash: u.PasswordHash, totpSince: u.TOTPSince, expires: now.Add(ticketLife)}
+	t := &ticket{
+		userID: u.ID, email: u.Email, passwordHash: u.PasswordHash, totpSince: u.TOTPSince, updated: u.Updated,
+		expires: now.Add(ticketLife),
+	}
 	f.tickets[hash] = t
 	return token, t.expires.UnixMilli()
 }
@@ -215,7 +221,7 @@ func (s *Service) SignInCode(ctx context.Context, token, code string, ip netip.A
 	err = s.db.Write(ctx, func(tx *db.Tx) error {
 		current, err := users.ByID(ctx, tx, t.userID)
 		if errors.Is(err, db.ErrNotFound) || err == nil && (current.Disabled || current.TOTPSince != t.totpSince ||
-			!SamePasswordHash(current.PasswordHash, t.passwordHash)) {
+			current.Updated != t.updated || !SamePasswordHash(current.PasswordHash, t.passwordHash)) {
 			return ErrTicketInvalid
 		}
 		if err != nil {
@@ -374,7 +380,11 @@ func (s *Service) EnableTOTP(ctx context.Context, tx *db.Tx, session Session, co
 	if err != nil {
 		return nil, 0, err
 	}
-	tx.AfterCommit(func() { s.settleEnrolment(session, true) })
+	tx.AfterCommit(func() {
+		s.settleEnrolment(session, true)
+		// Confirmations given for the password alone would skip the code (S18-CNF-1).
+		s.DiscardConfirmations(session.UserID, "")
+	})
 	return codes, n, nil
 }
 
