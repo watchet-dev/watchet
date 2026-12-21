@@ -28,7 +28,9 @@ allowed.
   (S15-WH-1).
 - **S15-CH-2** Views mask secrets (S1-API-1): a webhook's secret and header values and an ntfy token always; for an
   observer also the webhook URL, the ntfy topic and each email recipient. No response other than S15-WH-2's, log
-  line or audit row holds a secret.
+  line or audit row holds a secret. An error text masks every config value (S1-OUT-9) and the SMTP user and
+  password; a value under four characters only where no letter or digit touches it, so a header value of `1`
+  leaves `webhook: HTTP 401` readable.
 - **S15-CH-3** Webhook and ntfy requests of a workspace channel go through the workspace's egress policy (O-18);
   those of a hub channel through the policy with private targets allowed: LAN, Tailscale and Docker networks are
   reached, loopback, link-local, cloud metadata and broadcast addresses are refused. A refused address fails the
@@ -88,10 +90,11 @@ allowed.
 - **S15-MAIL-2** A send opens one SMTP session through the hub's network (the SMTP host is the hub admin's, like
   the Telegram API): implicit TLS for `tls`, a required STARTTLS for `starttls`, TLS 1.2 or later with the
   certificate checked for the host; `EHLO` with the domain of the sender address; `AUTH PLAIN`, else `AUTH LOGIN`,
-  when a user is set. One message goes to all
-  recipients: `From: Watchet <from>`, `To` every recipient, the title as subject, `Auto-Submitted:
-  auto-generated`, `X-Watchet-Delivery`, and a `multipart/alternative` body with a plain text part and an HTML
-  part: the title, the body lines and the `Open in Watchet` link, in the channel's language.
+  when a user is set. One message goes to all recipients: `From: Watchet <from>`, `To` every recipient, the title
+  as subject, `Auto-Submitted: auto-generated`, `X-Watchet-Delivery`, `Message-ID: <delivery id@sender domain>`
+  (the same across retries; random for a test email), long headers folded to lines a server accepts, and a
+  `multipart/alternative` body with a plain text part and an HTML part: the title, the body lines and the
+  `Open in Watchet` link, in the channel's language.
 - **S15-MAIL-3** A recipient the server refuses is left out while another is accepted; when none is, the attempt
   fails. A 5xx answer fails it at once without retries (as S9-CH-4), a 4xx answer or a transport failure is
   retried as in S1-OUT-3. Without SMTP settings the attempt fails with `email: SMTP is not set up`. Errors read

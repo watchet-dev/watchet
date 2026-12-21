@@ -1,8 +1,10 @@
 package email
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"mime/multipart"
@@ -177,6 +179,57 @@ func TestS15_MAIL_2_PathIsNoLink(t *testing.T) {
 	raw, err := Compose("alerts@example.com", []string{"ops@example.com"}, m, time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC))
 	if err != nil || strings.Contains(string(raw), "/w/a/sites/1") || strings.Contains(string(raw), "Watchet</a>") {
 		t.Fatalf("a path became a link: %v\n%s", err, raw)
+	}
+}
+
+// TestS15_MAIL_2_RetryKeepsTheMessageID composes one delivery twice, as a retry does: the Message-ID stays the same,
+// so a mail client can fold a second copy into the first, and a long Russian title and ten long addresses still
+// give header lines a strict server accepts.
+func TestS15_MAIL_2_RetryKeepsTheMessageID(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
+	m := message()
+	m.Title = strings.TrimSpace(strings.Repeat("Сайт не отвечает ", 12))
+	to := make([]string, 10)
+	for i := range to {
+		to[i] = fmt.Sprintf("night-shift-%d@%sexample.com", i, strings.Repeat("mail-relay.", 12))
+	}
+	first, err := Compose("alerts@example.com", to, m, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := Compose("alerts@example.com", to, m, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := make([]string, 2)
+	for i, raw := range [][]byte{first, again} {
+		head, _, _ := strings.Cut(string(raw), "\r\n\r\n")
+		for line := range strings.SplitSeq(head, "\r\n") {
+			if len(line) > 998 {
+				t.Fatalf("header line of %d characters: %.80s…", len(line), line)
+			}
+		}
+		parsed, err := mail.ReadMessage(bytes.NewReader(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		subject, err := new(mime.WordDecoder).DecodeHeader(parsed.Header.Get("Subject"))
+		if err != nil || subject != m.Title {
+			t.Fatalf("subject = %q, %v", subject, err)
+		}
+		if list, err := parsed.Header.AddressList("To"); err != nil || len(list) != 10 {
+			t.Fatalf("To = %v, %v", list, err)
+		}
+		ids[i] = parsed.Header.Get("Message-ID")
+	}
+	if ids[0] != "<d-1@example.com>" || ids[1] != ids[0] {
+		t.Fatalf("Message-IDs = %q", ids)
+	}
+	m.Fields = nil
+	test, err := Compose("alerts@example.com", to[:1], m, now)
+	if err != nil || bytes.Contains(test, []byte("<d-1@")) || !bytes.Contains(test, []byte("@example.com>\r\n")) {
+		t.Fatalf("a test message without a delivery: %v\n%.400s", err, test)
 	}
 }
 

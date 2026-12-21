@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/clock"
+	"github.com/watchet-dev/watchet/internal/hub/notify"
 )
 
 // Network is how the hub reaches its SMTP server: the hub's dialer and the system roots unless a test replaces
@@ -58,16 +59,7 @@ func (s Server) failure(err error) error {
 }
 
 func (s Server) clean(text string) string {
-	var pairs []string
-	for _, secret := range []string{s.Password, s.User} {
-		if secret != "" {
-			pairs = append(pairs, secret, "***")
-		}
-	}
-	if len(pairs) == 0 {
-		return text
-	}
-	return strings.NewReplacer(pairs...).Replace(text)
+	return notify.Mask(s.Password, s.User)(text)
 }
 
 type transportError struct {

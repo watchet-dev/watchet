@@ -10,6 +10,7 @@ import (
 	"mime/quotedprintable"
 	"net/mail"
 	"net/textproto"
+	"regexp"
 	"strings"
 	"time"
 	"unicode"
@@ -72,13 +73,29 @@ func plainText(m notify.Message) string {
 	return b.String()
 }
 
+// deliveryID is an outbox row's ID as it may stand in a Message-ID.
+var deliveryID = regexp.MustCompile(`^[0-9A-Za-z-]{1,64}$`)
+
+// messageID is the delivery's ID, so a retry of the same delivery keeps its Message-ID and a mail client can fold
+// a second copy into the first; a test message, which has no delivery, gets a random one.
+func messageID(delivery string) (string, error) {
+	if deliveryID.MatchString(delivery) {
+		return delivery, nil
+	}
+	id := make([]byte, 12)
+	if _, err := rand.Read(id); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(id), nil
+}
+
 // Compose builds the message (S15-MAIL-2): headers, a plain text part and an HTML part.
 func Compose(from string, to []string, m notify.Message, now time.Time) ([]byte, error) {
 	m.URL = notify.Link(m.URL)
 	var out bytes.Buffer
 	body := multipart.NewWriter(&out)
-	id := make([]byte, 12)
-	if _, err := rand.Read(id); err != nil {
+	id, err := messageID(m.Fields["delivery_id"])
+	if err != nil {
 		return nil, err
 	}
 	_, domain, _ := strings.Cut(from, "@")
@@ -86,12 +103,14 @@ func Compose(from string, to []string, m notify.Message, now time.Time) ([]byte,
 	for i, address := range to {
 		recipients[i] = (&mail.Address{Address: address}).String()
 	}
+	// Long headers are folded, an address or an encoded word per line: a line over 998 characters is refused by
+	// a strict server with a 5xx, which fails the delivery at once.
 	headers := [][2]string{
 		{"From", (&mail.Address{Name: "Watchet", Address: from}).String()},
-		{"To", strings.Join(recipients, ", ")},
-		{"Subject", mime.QEncoding.Encode("utf-8", oneLine(m.Title))},
+		{"To", strings.Join(recipients, ",\r\n ")},
+		{"Subject", strings.ReplaceAll(mime.QEncoding.Encode("utf-8", oneLine(m.Title)), "?= =?", "?=\r\n =?")},
 		{"Date", now.Format(time.RFC1123Z)},
-		{"Message-ID", "<" + hex.EncodeToString(id) + "@" + domain + ">"},
+		{"Message-ID", "<" + id + "@" + domain + ">"},
 		{"MIME-Version", "1.0"},
 		{"Auto-Submitted", "auto-generated"},
 		{"Content-Type", `multipart/alternative; boundary="` + body.Boundary() + `"`},

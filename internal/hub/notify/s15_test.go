@@ -3,6 +3,7 @@ package notify
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -39,6 +40,21 @@ func TestS15_LIM_1_SkipIsNotRetried(t *testing.T) {
 	if err := f.db.Reader().QueryRowContext(t.Context(), `SELECT last_status FROM notification_channels WHERE id = 'a'`).
 		Scan(&status); err != nil || status != "" {
 		t.Fatalf("channel status = %q, %v", status, err)
+	}
+}
+
+// TestS15_CH_2_ShortValueKeepsTheError checks that a config value under four characters, such as a header value
+// of 1, is masked in an error text only where it stands alone, so `webhook: HTTP 401` stays readable.
+func TestS15_CH_2_ShortValueKeepsTheError(t *testing.T) {
+	t.Parallel()
+	f := setup(t)
+	f.channel("a", true, `{"headers":{"X-Flag":"1"},"token":"sekrit-value"}`)
+	s := f.sender(func(context.Context, json.RawMessage, Message) error {
+		return errors.New("webhook: HTTP 401 for sekrit-value, flag 1")
+	}, Network{})
+	result, err := s.TestSend(t.Context(), nil, "a", nil)
+	if err != nil || result.Error != "webhook: HTTP 401 for ***, flag ***" {
+		t.Fatalf("test = %+v, %v", result, err)
 	}
 }
 
