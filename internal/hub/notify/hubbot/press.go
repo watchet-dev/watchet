@@ -2,8 +2,11 @@ package hubbot
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 	"unicode/utf16"
 
@@ -124,19 +127,64 @@ func (s *Service) show(ctx context.Context, token string, c *telegram.Callback, 
 	defer cancel()
 	s.answer(call, token, c.ID, notice)
 	m := c.Message
-	text := m.Text + "\n" + line
+	text, entities := m.Text+"\n"+line, m.Entities
+	if p.Action != telegram.ActionAck {
+		text, entities = withMuteLine(m.Text, m.Entities, line)
+	}
 	var err error
 	switch {
 	case out.repeat || out.refused:
 		return
 	case line != "" && m.Date != 0 && m.Text != "" && len(utf16.Encode([]rune(text))) <= maxText:
-		err = s.client.EditMessage(call, token, m.Chat.ID, m.MessageID, text, m.Entities, keyboard)
+		err = s.client.EditMessage(call, token, m.Chat.ID, m.MessageID, text, entities, keyboard)
 	case !sameKeyboard(keyboard, currentKeyboard(m)):
 		err = s.client.EditKeyboard(call, token, m.Chat.ID, m.MessageID, keyboard)
 	}
 	if err != nil {
 		s.log.WarnContext(ctx, "the hub's Telegram bot could not update an alert after a button press", "error", err.Error())
 	}
+}
+
+// withMuteLine is an alert's text with line in place of the mute line an earlier press added, so the message shows
+// only the latest mute (S16-TG-4). The presses' lines are the run of acknowledge and mute lines at the end. Entities
+// inside that run are dropped: Telegram marks the mentions in them again.
+func withMuteLine(text string, entities json.RawMessage, line string) (string, json.RawMessage) {
+	lines := strings.Split(text, "\n")
+	start := len(lines)
+	for start > 1 && (strings.HasPrefix(lines[start-1], alerttext.AckedMark) || strings.HasPrefix(lines[start-1], alerttext.MutedMark)) {
+		start--
+	}
+	kept := slices.Clone(lines[:start])
+	for _, l := range lines[start:] {
+		if !strings.HasPrefix(l, alerttext.MutedMark) {
+			kept = append(kept, l)
+		}
+	}
+	if len(kept) == len(lines) {
+		return text + "\n" + line, entities
+	}
+	end := len(utf16.Encode([]rune(strings.Join(lines[:start], "\n"))))
+	return strings.Join(append(kept, line), "\n"), entitiesBefore(entities, end)
+}
+
+// entitiesBefore keeps the entities that end by offset, counted in UTF-16 code units as Telegram counts them.
+func entitiesBefore(raw json.RawMessage, offset int) json.RawMessage {
+	var all []json.RawMessage
+	if json.Unmarshal(raw, &all) != nil {
+		return nil
+	}
+	kept := make([]json.RawMessage, 0, len(all))
+	for _, e := range all {
+		var span struct{ Offset, Length int }
+		if json.Unmarshal(e, &span) == nil && span.Offset+span.Length <= offset {
+			kept = append(kept, e)
+		}
+	}
+	out, err := json.Marshal(kept)
+	if err != nil {
+		return nil
+	}
+	return out
 }
 
 // answer ends the loading state of a button; a failure only costs the notice.

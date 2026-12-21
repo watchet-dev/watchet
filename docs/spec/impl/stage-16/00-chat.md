@@ -102,7 +102,7 @@ on its own. Not planned: Microsoft Teams, Matrix, Gotify.
   does; a mute that would end before the current one changes nothing and answers "Already muted until …". An
   automatic SSL target follows its sites: the press extends each linked site's mute. It writes audit
   `incident.mute` with the actor `telegram`, the name, the object and the end, and the message gets the line
-  `🔕 Muted until 18:00 by Ivan Petrov (@ivan)` in the channel's time zone.
+  `🔕 Muted until 18:00 by Ivan Petrov (@ivan)` in the channel's time zone, in place of the line of an earlier mute.
 - **S16-TG-5** A press after the incident resolved answers "Incident already resolved" and removes the buttons of
   that message. The hub does not edit messages when an incident resolves.
 - **S16-TG-6** A press Telegram delivers again (the same press ID) changes nothing: no second audit entry, no
