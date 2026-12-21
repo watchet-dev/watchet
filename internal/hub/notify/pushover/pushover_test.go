@@ -91,7 +91,7 @@ type receiver struct {
 	mu     sync.Mutex
 	forms  []url.Values
 	urls   []string
-	reply  func(http.ResponseWriter)
+	reply  func(http.ResponseWriter, *http.Request)
 	client *http.Client
 }
 
@@ -110,7 +110,7 @@ func newReceiver(t *testing.T) *receiver {
 		reply := r.reply
 		r.mu.Unlock()
 		if reply != nil {
-			reply(w)
+			reply(w, req)
 			return
 		}
 		_, _ = io.WriteString(w, `{"status":1,"request":"abc"}`)
@@ -214,7 +214,7 @@ func TestS16_PO_3_Answers(t *testing.T) {
 		},
 		{500, `oops`, "pushover: HTTP 500", false},
 	} {
-		r.reply = func(w http.ResponseWriter) {
+		r.reply = func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(tc.status)
 			_, _ = io.WriteString(w, tc.body)
 		}
@@ -224,5 +224,71 @@ func TestS16_PO_3_Answers(t *testing.T) {
 			tc.permanent && !errors.As(err, &permanent) {
 			t.Errorf("%d = %v", tc.status, err)
 		}
+	}
+}
+
+// TestS16_PO_4_ResolveCancelsEmergency checks that an emergency message is tagged with its incident and that the
+// recovery of a critical incident on an emergency channel cancels the repeats before it is sent. A cancel Pushover
+// cannot take now fails the recovery, so its retry cancels again; a refused cancel still sends the recovery.
+func TestS16_PO_4_ResolveCancelsEmergency(t *testing.T) {
+	t.Parallel()
+	r := newReceiver(t)
+	n := New(r, clock.NewFake(at))
+	opened := notify.Message{
+		Event: "opened", Severity: alerting.Critical, Title: "web is offline", At: at,
+		Incident: &alerting.MessageIncident{ID: "01KINCIDENT", Kind: "server_offline", StartedAt: at},
+	}
+	if err := n.Send(t.Context(), config(true), opened); err != nil {
+		t.Fatal(err)
+	}
+	reminder := opened
+	reminder.Event = "reminder"
+	if err := n.Send(t.Context(), config(true), reminder); err != nil {
+		t.Fatal(err)
+	}
+	if r.forms[0].Get("tags") != "01KINCIDENT" || r.forms[1].Has("tags") {
+		t.Fatalf("tags: emergency %q, reminder %q", r.forms[0].Get("tags"), r.forms[1].Get("tags"))
+	}
+	resolved := opened
+	resolved.Event = "resolved"
+	sent := len(r.urls)
+	if err := n.Send(t.Context(), config(true), resolved); err != nil {
+		t.Fatal(err)
+	}
+	cancel := "https://api.pushover.net/1/receipts/cancel_by_tag/01KINCIDENT.json"
+	if got := r.urls[sent:]; len(got) != 2 || got[0] != cancel || got[1] != endpoint ||
+		r.forms[sent].Get("token") != appToken || r.forms[sent].Has("user") || r.forms[sent+1].Get("priority") != "-1" {
+		t.Fatalf("recovery requests %v, cancel form %v", got, r.forms[sent])
+	}
+	for _, tc := range []struct {
+		name      string
+		emergency bool
+		severity  alerting.Severity
+	}{{"emergency off", false, alerting.Critical}, {"a warning", true, alerting.Warning}} {
+		m := resolved
+		m.Severity = tc.severity
+		sent = len(r.urls)
+		if err := n.Send(t.Context(), config(tc.emergency), m); err != nil {
+			t.Fatal(err)
+		}
+		if got := r.urls[sent:]; len(got) != 1 || got[0] != endpoint {
+			t.Errorf("%s: requests %v", tc.name, got)
+		}
+	}
+	cancelStatus := http.StatusServiceUnavailable
+	r.reply = func(w http.ResponseWriter, req *http.Request) {
+		if strings.Contains(req.URL.Path, "/receipts/") {
+			w.WriteHeader(cancelStatus)
+		}
+		_, _ = io.WriteString(w, `{"status":1,"request":"abc"}`)
+	}
+	sent = len(r.urls)
+	if err := n.Send(t.Context(), config(true), resolved); err == nil || len(r.urls) != sent+1 {
+		t.Fatalf("a failed cancel: %v, requests %v", err, r.urls[sent:])
+	}
+	cancelStatus = http.StatusBadRequest
+	sent = len(r.urls)
+	if err := n.Send(t.Context(), config(true), resolved); err != nil || len(r.urls) != sent+2 {
+		t.Fatalf("a refused cancel: %v, requests %v", err, r.urls[sent:])
 	}
 }

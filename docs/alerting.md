@@ -120,9 +120,9 @@ and shown masked; to change one, enter a new one.
 
 Critical alerts arrive with high priority and recoveries with a low one. Turn on **Emergency priority for
 critical alerts** to have an opened or escalated critical alert repeat on the phone until someone confirms it in
-the Pushover app: **Repeat every** sets how often (30 seconds to 10 minutes) and **For at most** how long (15
-minutes to 3 hours). Pushover counts each repeat against the application's monthly limit. When the limit is
-reached or Pushover refuses a message, the delivery fails at once with Pushover's reason.
+the Pushover app or the incident resolves: **Repeat every** sets how often (30 seconds to 10 minutes) and **For at
+most** how long (15 minutes to 3 hours). Pushover counts each repeat against the application's monthly limit. When
+the limit is reached or Pushover refuses a message, the delivery fails at once with Pushover's reason.
 
 ## Every channel
 

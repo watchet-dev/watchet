@@ -24,6 +24,9 @@ import (
 // endpoint is Pushover's message API.
 const endpoint = "https://api.pushover.net/1/messages.json"
 
+// cancelEndpoint cancels the repeats of every emergency message with a tag: <cancelEndpoint><tag>.json (S16-PO-4).
+const cancelEndpoint = "https://api.pushover.net/1/receipts/cancel_by_tag/"
+
 // Limits of an emergency's repeat interval and duration (S16-PO-1), and their defaults.
 const (
 	minRetry      = 30
@@ -185,8 +188,17 @@ func form(c Config, m notify.Message) url.Values {
 	if p == 2 {
 		v.Set("retry", strconv.Itoa(c.RetryS))
 		v.Set("expire", strconv.Itoa(c.ExpireS))
+		if m.Incident != nil {
+			v.Set("tags", m.Incident.ID)
+		}
 	}
 	return v
+}
+
+// cancels tells whether a message ends the emergency repeats of its incident: the recovery of a critical incident
+// on a channel with the emergency priority on (S16-PO-4).
+func cancels(c Config, m notify.Message) bool {
+	return c.Emergency && m.Event == "resolved" && m.Severity == alerting.Critical && m.Incident != nil
 }
 
 // Send posts one message (S16-PO-2, S16-PO-3).
@@ -199,7 +211,22 @@ func (n *Notifier) Send(ctx context.Context, raw json.RawMessage, m notify.Messa
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form(c, m).Encode()))
+	if cancels(c, m) {
+		// A refused cancel (nothing left to cancel, a key Pushover no longer takes) does not hold back the recovery;
+		// any other failure fails it, so its retry cancels again.
+		target := cancelEndpoint + url.PathEscape(m.Incident.ID) + ".json"
+		var refusal *refused
+		if err := post(ctx, client, target, url.Values{"token": {c.Token}}); err != nil &&
+			(!errors.As(err, &refusal) || !refusal.Permanent()) {
+			return err
+		}
+	}
+	return post(ctx, client, endpoint, form(c, m))
+}
+
+// post sends one form request to Pushover and reads its answer.
+func post(ctx context.Context, client *http.Client, target string, v url.Values) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, strings.NewReader(v.Encode()))
 	if err != nil {
 		return errors.New("pushover: could not create the request")
 	}

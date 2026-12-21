@@ -79,6 +79,10 @@ on its own. Not planned: Microsoft Teams, Matrix, Gotify.
 - **S16-PO-3** A 2xx answer is sent. A 4xx answer, the monthly limit's 429 included, fails at once without retries
   with `pushover: HTTP <status>` and Pushover's first error text; a 5xx answer or a transport failure is retried as
   in S1-OUT-3.
+- **S16-PO-4** An emergency message carries its incident's ID in `tags`. The recovery of a critical incident on a
+  channel with `emergency` on first cancels those repeats (`POST
+  https://api.pushover.net/1/receipts/cancel_by_tag/<incident>.json` with the token), then is sent. A 4xx answer to
+  the cancel still sends the recovery; any other failure fails it, and its retry cancels again.
 
 ## Telegram buttons (`internal/hub/notify/telegram`, `internal/hub/notify/hubbot`)
 
