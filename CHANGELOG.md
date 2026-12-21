@@ -41,6 +41,11 @@
   Tailscale and Docker networks. Loopback, link-local, cloud metadata and broadcast addresses are refused for both.
 - The delivery history and the channel list translate the known webhook, ntfy and mail server errors, and the
   channel list shows where each channel sends.
+- Webhook header values, the ntfy token and the SMTP password are stored encrypted and never shown again. They go
+  only to the host they were entered for: moving the URL, the ntfy server or the SMTP server elsewhere asks for them
+  again.
+- The test notification of every channel reads "Watchet can send alerts here." instead of naming a chat.
+- Migration 0019 adds the SMTP settings, the hub and workspace email limits and the count of emails sent.
 
 ## v0.2.1
 
