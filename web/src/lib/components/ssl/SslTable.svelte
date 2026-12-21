@@ -23,7 +23,7 @@
 <Card.Root class="gap-0 py-0">
 	<Pager {items}>
 		{#snippet children(pageItems: typeof items)}
-			<Table.Root class="min-w-[70rem] table-fixed">
+			<Table.Root class="{select ? 'min-w-[72.5rem]' : 'min-w-[70rem]'} table-fixed">
 				<Table.Header>
 					<Table.Row>
 						{#if select}<Table.Head class="w-10"></Table.Head>{/if}

@@ -8,6 +8,7 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { errorMessage, fieldErrors } from '#lib/utils/errors.js';
 	import { renameGroup } from './api.js';
+	import { countsText } from './counts.js';
 	import { loadGroups } from './store.svelte.js';
 
 	type Props = { slug: string; group: Group; ondelete: (g: Group) => void };
@@ -77,7 +78,7 @@
 			</Button>
 		</div>
 		<span class="text-xs text-text-tertiary tabular-nums">
-			{t('groups.dialog.counts', group.counts)}
+			{countsText(group.counts)}
 		</span>
 	{/if}
 </li>

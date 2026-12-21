@@ -1,4 +1,4 @@
-// Stage 17 group types: docs/spec/impl/stage-17/03-api.md. Times are unix ms.
+// Stage 17 group types: docs/spec/impl/stage-17/00-groups.md. Times are unix ms.
 
 export type GroupCounts = { sites: number; ssl: number; servers: number; heartbeats: number };
 
