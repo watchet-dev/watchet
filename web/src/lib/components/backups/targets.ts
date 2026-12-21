@@ -24,7 +24,7 @@ export const emptyBucketForm = (): BucketForm => ({
 	secretAccessKey: ''
 });
 
-/** The POST body. The secret key is sent as typed: it may legitimately contain spaces. */
+/** The POST body, every text field trimmed: S3 secret keys hold no spaces, so one pasted with a newline still works. */
 export function proposalOf(kind: 'hub' | 'bucket', f: BucketForm): TargetProposal {
 	if (kind === 'hub') return { kind: 'hub' };
 	return {
@@ -35,7 +35,7 @@ export function proposalOf(kind: 'hub' | 'bucket', f: BucketForm): TargetProposa
 		prefix: f.prefix.trim(),
 		path_style: f.pathStyle,
 		access_key_id: f.accessKeyId.trim(),
-		secret_access_key: f.secretAccessKey
+		secret_access_key: f.secretAccessKey.trim()
 	};
 }
 
@@ -45,7 +45,7 @@ export function missingFields(f: BucketForm): string[] {
 	if (!f.endpoint.trim()) out.push('endpoint');
 	if (!f.bucket.trim()) out.push('bucket');
 	if (!f.accessKeyId.trim()) out.push('access_key_id');
-	if (!f.secretAccessKey) out.push('secret_access_key');
+	if (!f.secretAccessKey.trim()) out.push('secret_access_key');
 	return out;
 }
 

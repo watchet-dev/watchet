@@ -17,7 +17,7 @@ describe('proposalOf', () => {
 		expect(proposalOf('hub', emptyBucketForm())).toEqual({ kind: 'hub' });
 	});
 
-	it('S14-UI-1 bucket trims the text fields and keeps the secret as typed', () => {
+	it('S14-UI-1 bucket trims the text fields, the secret key too (S3 keys hold no spaces)', () => {
 		const f = {
 			...emptyBucketForm(),
 			endpoint: ' https://s3.example.test ',
@@ -34,7 +34,7 @@ describe('proposalOf', () => {
 			prefix: 'watchet/',
 			path_style: true,
 			access_key_id: 'AKIA',
-			secret_access_key: ' s3cret '
+			secret_access_key: 's3cret'
 		});
 	});
 });
@@ -59,6 +59,17 @@ describe('missingFields', () => {
 			secretAccessKey: 'x'
 		};
 		expect(missingFields(f)).toEqual([]);
+	});
+
+	it('S14-UI-1 a secret key of only spaces is missing', () => {
+		const f = {
+			...emptyBucketForm(),
+			endpoint: 'https://s3.example.test',
+			bucket: 'dumps',
+			accessKeyId: 'AKIA',
+			secretAccessKey: '  '
+		};
+		expect(missingFields(f)).toEqual(['secret_access_key']);
 	});
 });
 

@@ -50,6 +50,11 @@ Work the existing features still need: bugs, gaps, tests, performance and cleanu
       `switchRepository` (`internal/hub/backups/store_buckets.go`) does not check rows affected, so a frozen hub
       repository purged by the CLI between the plan and the write leaves the server without an active
       repository until its next request creates one. Check it as the freeze does, so the next run plans again.
+- [ ] **Lowering the trash days stops lock extension in an Object Lock bucket**: S3 refuses to shorten a retention,
+      so after `WATCHET_BACKUP_TRASH_DAYS` goes down, `extendLock` (`internal/hub/backups/hub_bucket.go`) fails at
+      the first object locked past the new date, never records the repository, and objects uploaded since lose
+      their lock early. Skip an object whose retention already reaches the new date (read it with HEAD), then
+      record the repository.
 
 ## Mobile layout
 

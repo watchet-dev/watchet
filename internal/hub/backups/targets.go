@@ -253,31 +253,39 @@ func (s *Storage) ProbeTarget(ctx context.Context, workspace string, in TargetIn
 	if err != nil {
 		return fail("put", err)
 	}
+	remove := func() error {
+		err := client.Delete(ctx, key, version)
+		if err != nil && s3.Locked(err) && version != "" {
+			// The bucket's default retention keeps the version until it expires; a delete marker hides it.
+			err = client.Delete(ctx, key, "")
+		}
+		return err
+	}
+	// A failed read or list still removes the probe object, as far as the key may: the hub never cleans a
+	// workspace's bucket.
+	failAfterPut := func(step string, err error) (string, error) {
+		_ = remove()
+		return fail(step, err)
+	}
 	reader, _, err := client.Get(ctx, key, "", 0, -1)
 	if err != nil {
-		return fail("read", err)
+		return failAfterPut("read", err)
 	}
 	read, err := io.ReadAll(io.LimitReader(reader, int64(len(body))+1))
 	err = errors.Join(err, reader.Close())
 	if err != nil || !bytes.Equal(read, body) {
-		return fail("read", err)
+		return failAfterPut("read", err)
 	}
 	found := false
 	if err := client.List(ctx, key, func(item s3.Listed) error {
 		found = found || item.Key == key
 		return nil
 	}); err != nil || !found {
-		return fail("list", err)
+		return failAfterPut("list", err)
 	}
 	versioning, step, versionErr := probeVersioning(ctx, client, key, version)
-	if err := client.Delete(ctx, key, version); err != nil {
-		// The bucket's default retention keeps the version until it expires; a delete marker hides it.
-		if !s3.Locked(err) || version == "" {
-			return fail("delete", err)
-		}
-		if err := client.Delete(ctx, key, ""); err != nil {
-			return fail("delete", err)
-		}
+	if err := remove(); err != nil {
+		return fail("delete", err)
 	}
 	if step != "" {
 		return fail(step, versionErr)

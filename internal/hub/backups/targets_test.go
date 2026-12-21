@@ -527,3 +527,26 @@ func TestS14_TGT_2_VersionedBucketNeedsVersionReads(t *testing.T) {
 		t.Fatalf("proposed = %+v", proposed)
 	}
 }
+
+// A probe that fails after its put still removes the probe object: the hub never cleans a workspace's bucket
+// (S14-TGT-2).
+func TestS14_TGT_2_FailedProbeLeavesNoObject(t *testing.T) {
+	f := newTargetFixture(t)
+	f.hub.Exec(t, "UPDATE workspaces SET allow_private_targets=1 WHERE id=?", f.seed.W.ID)
+	for _, step := range []string{"read", "list"} {
+		f.m.s3.SetFail(func(r *http.Request) int {
+			read := r.Method == http.MethodGet && strings.Contains(r.URL.Path, "watchet-probe-")
+			if step == "read" && read || step == "list" && r.URL.Query().Has("list-type") {
+				return http.StatusForbidden
+			}
+			return 0
+		})
+		if failed := string(f.propose(t, f.ownBucket(s3test.SecretKey), 422, "probe_failed").Body()); !strings.Contains(failed, `"`+step+`"`) {
+			t.Fatalf("probe failure = %s", failed)
+		}
+		f.m.s3.SetFail(nil)
+		if versions := f.m.s3.Versions("own", ""); len(versions) != 0 {
+			t.Fatalf("a probe failed at %s left %+v", step, versions)
+		}
+	}
+}

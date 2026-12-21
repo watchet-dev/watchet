@@ -169,7 +169,8 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
   bucket's default retention keeps the version), and read the bucket's versioning state; with versioning on, also
   read the probe's version and find it in a version listing (step `versions`), as a repository's reads pin a version
   and its scans list versions. A failed step → 422 `probe_failed` naming the step and the S3 status and code;
-  nothing is stored. A passed probe stores the proposal, notifies the workspace
+  nothing is stored, and a failure after the put still deletes the probe object as far as the key may. A passed
+  probe stores the proposal, notifies the workspace
   (`backup_target_proposed`) and the hub admins (`backup_target_review`), and is audited.
 - **S14-TGT-3** Approve (route `S14-API-5`, hub admin, confirm token checked first, with an authenticator code as
   in `S14-TGT-2`): a proposed change is probed again (a failure → 422 `probe_failed`, the proposal stays), becomes
