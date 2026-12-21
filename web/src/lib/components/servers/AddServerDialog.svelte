@@ -3,6 +3,7 @@
 	// The create route takes name and tags only; the config goes in a PATCH right after it.
 	import { goto } from '$app/navigation';
 	import { api, ApiError, ws } from '#lib/api/http.js';
+	import { fieldErrors } from '#lib/utils/errors.js';
 	import type { Enrollment, Server } from '#lib/api/types/servers.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
@@ -28,7 +29,7 @@
 	let warn = $state<unknown>(null);
 	let done = $state<Enrollment | null>(null);
 	const nameErr = $derived(error instanceof ApiError ? error.fields.name?.message : undefined);
-	const groupErr = $derived(error instanceof ApiError ? error.fields.group_id?.message : undefined);
+	const groupErr = $derived(fieldErrors(error).group_id);
 
 	$effect(() => {
 		if (open) return;

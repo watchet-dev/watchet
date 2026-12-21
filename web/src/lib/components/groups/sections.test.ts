@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { Group } from '#lib/api/types/groups.js';
-import { buildSections, groupParam, parseGroupFilter, withGroupParam } from './sections.js';
+import {
+	buildSections,
+	groupParam,
+	openItems,
+	parseGroupFilter,
+	withGroupParam
+} from './sections.js';
 
 const g = (id: string, name: string): Group => ({
 	id,
@@ -76,5 +82,19 @@ describe('group filter in the URL', () => {
 		expect(groupParam('all')).toBeNull();
 		expect(groupParam('none')).toBe('none');
 		expect(groupParam('a')).toBe('a');
+	});
+});
+
+describe('openItems', () => {
+	const items = [item('1', null), item('2', 'a'), item('3', 'b')];
+
+	it('S17-UI-3 leaves out the items of collapsed sections', () => {
+		const s = buildSections(items, groups, 'all');
+		expect(openItems(s, new Set(['a', 'none']), true).map((x) => x.id)).toEqual(['3']);
+	});
+
+	it('S17-UI-3 covers every item without groups, whatever was collapsed before', () => {
+		const s = buildSections(items, [], 'all');
+		expect(openItems(s, new Set(['none']), false).map((x) => x.id)).toEqual(['1', '2', '3']);
 	});
 });

@@ -1,8 +1,8 @@
 # Stage 17. Groups and bulk actions
 
 Groups (folders) for the monitored objects of a workspace, for example one per client or project, so a long list
-can be collapsed by group or narrowed to one group, and bulk actions on several selected items. This is roadmap
-item 4. The owner's decisions are in [the evidence file](../../../evidence/stage-17.md#decisions).
+can be collapsed by group or narrowed to one group, and bulk actions on several selected items, from the roadmap.
+The owner's decisions are in [the evidence file](../../../evidence/stage-17.md#decisions).
 
 A group is a workspace object shared by all covered types: a group "Client X" holds that client's sites,
 certificate hosts, servers and heartbeat monitors. Covered: sites (HTTP, TCP and ping checks), standalone SSL
@@ -68,10 +68,10 @@ group; groups do not nest. Tags stay as they are.
 - **S17-UI-2** A "Groups" dialog opened from the group filter creates, renames and deletes groups (deleting asks
   first, with the number of items left without a group), for members with any of the three manage permissions.
   The site, SSL target, server and heartbeat forms have a Group field. `[manual]`
-- **S17-UI-3** With the type's manage permission each row has a checkbox, and each section and the list a box
-  that selects their shown items. A bar shows the number selected and the type's actions: move to a group (or a
-  new one), pause and resume, mute for 1 hour, 8 hours, 24 hours, 7 days or a year, unmute, delete (asks first,
-  with the number). After an action it reports how many items changed and names the ones that failed with the
+- **S17-UI-3** With the type's manage permission each row has a checkbox, each section a box that selects
+  its items on every page, and the list a box that selects the items of its expanded sections. A bar shows the
+  number selected and the type's actions: move to a group (or a new one), pause and resume, mute for 1 hour,
+  8 hours, 24 hours, 7 days or a year, unmute, delete (asks first, with the number). After an action it reports how many items changed and names the ones that failed with the
   reason. A member without the permission sees no checkboxes and no bar. `[manual]`
 - **S17-UI-4** A list of 200 items in several groups stays readable: sections collapse, the bar stays in reach,
   and selection and actions answer without a visible delay. `[manual]`

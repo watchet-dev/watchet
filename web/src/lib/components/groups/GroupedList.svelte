@@ -27,7 +27,7 @@
 	import { reportBulk } from './report.js';
 	import SelectBox from './SelectBox.svelte';
 	import { boxState, emptyIds, prune, setMany, toggleOne, type SelectCtx } from './selection.js';
-	import { buildSections } from './sections.js';
+	import { buildSections, openItems } from './sections.js';
 	import { loadGroups } from './store.svelte.js';
 	import { useGroups } from './useGroups.svelte.js';
 	import { loadCollapsed, saveCollapsed } from './storage.js';
@@ -60,6 +60,8 @@
 		collapsed = next;
 		saveCollapsed(localStorage, slug, cfg.kind, next);
 	}
+	// The list's box leaves collapsed sections alone (S17-UI-3).
+	const openIds = $derived(idsOf(openItems(sections, collapsed, groups.length > 0)));
 
 	// Only what is still shown stays selected: after a refresh, a new filter or another workspace.
 	let picked = $state(emptyIds());
@@ -90,9 +92,9 @@
 		<div class="flex items-center gap-3">
 			{#if canSelect}
 				<SelectBox
-					state={boxState(selected, shownIds)}
+					state={boxState(selected, openIds)}
 					label={t('groups.select.all')}
-					onchange={(on: boolean) => (picked = setMany(selected, shownIds, on))}
+					onchange={(on: boolean) => (picked = setMany(selected, openIds, on))}
 				/>
 			{/if}
 			<GroupFilter

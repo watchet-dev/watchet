@@ -74,10 +74,15 @@ export default {
 	'groups.result.failed.one': '{n} failed',
 	'groups.result.failed.other': '{n} failed',
 	'groups.result.line': '{name}: {reason}',
+	'groups.result.more': 'and {n} more',
 	'groups.fail.not_found': 'not found',
 	'groups.fail.not_allowed': 'not allowed',
 	'groups.fail.ssl_target_linked': 'its certificate is linked to a site',
 	'groups.fail.rate_limited': 'too many requests, try again later',
+	'groups.fail.forbidden': 'not permitted',
+	'groups.fail.not_member': 'not permitted',
+	'groups.fail.workspace_suspended': 'the workspace is suspended',
+	'groups.fail.network': 'no connection to the hub',
 	'groups.fail.other': 'failed ({message})',
 	'groups.fail.unknown': 'failed'
 };

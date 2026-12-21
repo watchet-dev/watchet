@@ -201,3 +201,44 @@ func TestS17_BLK_4_BulkCountsOneWrite(t *testing.T) {
 	s.do(s.f.Dev, http.MethodPost, "/sites/bulk", map[string]any{"action": "pause", "ids": missing}, 429, "rate_limited")
 	s.bulk("ssl", map[string]any{"action": "pause", "ids": missing})
 }
+
+func TestS17_BLK_3_ForeignItemsAreNotFound(t *testing.T) {
+	t.Parallel()
+	s := newScenario(t)
+	s.h.Exec(t, "UPDATE workspaces SET allow_private_targets=1 WHERE id=?", s.f.W2.ID)
+	other := "/api/watchet/w/" + s.f.W2.Slug
+	create := func(kind string, body map[string]any) string {
+		t.Helper()
+		var v item
+		r := s.f.Other.Do(http.MethodPost, other+"/"+kind, body)
+		want(t, r, 201, "")
+		r.Decode(&v)
+		if v.Server != nil {
+			return v.Server.ID
+		}
+		return v.ID
+	}
+	var foreignGroup group
+	r := s.f.Other.Do(http.MethodPost, other+"/groups", map[string]string{"name": "Foreign"})
+	want(t, r, 201, "")
+	r.Decode(&foreignGroup)
+	cases := []struct{ kind, action, foreign, own string }{
+		{"sites", "delete", create("sites", map[string]any{"url": "https://localhost/"}), s.site("https://localhost/", "").ID},
+		{"ssl", "delete", create("ssl", map[string]any{"host": "two.test"}), s.target("one.test", "").ID},
+		{"servers", "unmute", create("servers", map[string]any{"name": "Theirs"}), s.server("Ours", "").ID},
+		{"heartbeats", "delete", create("heartbeats", map[string]any{"name": "Their job"}), s.heartbeat("Our job", "").ID},
+	}
+	for _, c := range cases {
+		results := outcome(s.bulk(c.kind, map[string]any{"action": c.action, "ids": []string{c.foreign, c.own}}))
+		if results[c.foreign] != "not_found" || results[c.own] != "" {
+			t.Errorf("%s %s = %v", c.kind, c.action, results)
+		}
+		r := s.do(s.f.Dev, http.MethodPost, "/"+c.kind+"/bulk",
+			map[string]any{"action": "move", "ids": []string{c.own}, "group_id": foreignGroup.ID}, 400, "validation")
+		if code := fieldCode(t, r, "group_id"); code != "not_found" {
+			t.Errorf("%s: move to a foreign group gave %s", c.kind, code)
+		}
+		r = s.f.Other.Do(http.MethodGet, other+"/"+c.kind+"/"+c.foreign, nil)
+		want(t, r, 200, "")
+	}
+}

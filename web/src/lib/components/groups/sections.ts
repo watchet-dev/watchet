@@ -63,3 +63,15 @@ export function buildSections<T extends { group_id: string | null }>(
 	if (none) out.push({ key: 'none', group: null, items: none });
 	return out;
 }
+
+/**
+ * The items the list's box covers: those of the expanded sections, so a collapsed group is never
+ * selected unseen. Without groups the list has no sections to collapse, and every item counts.
+ */
+export function openItems<T>(
+	sections: Section<T>[],
+	collapsed: ReadonlySet<string>,
+	grouped: boolean
+): T[] {
+	return sections.filter((s) => !grouped || !collapsed.has(s.key)).flatMap((s) => s.items);
+}

@@ -116,9 +116,9 @@ renaming and deleting them needs the permission to manage sites, servers or hear
   title collapses it; the browser remembers which sections are collapsed. The **Group** filter shows one group or
   the items without one, and the page address keeps it, so a filtered list can be bookmarked.
 
-With "Manage sites and SSL checks", a checkbox selects a site, a whole section, or every site shown. The bar at
-the bottom then moves the selected sites to a group, a new one or none, pauses or resumes them, mutes them for a
-chosen time or unmutes them, or deletes them after a confirmation. Up to 100 items go in one request, and each
+With "Manage sites and SSL checks", a checkbox selects a site, a whole section, or every site in the expanded
+sections. The bar at the bottom then moves the selected sites to a group, a new one or none, pauses or resumes
+them, mutes them for a chosen time or unmutes them, or deletes them after a confirmation. Up to 100 items go in one request, and each
 item is changed on its own: when some fail, for example because another user deleted one meanwhile, the rest are
 still changed, a message names the failed ones, and only those stay selected. Moving a site changes nothing but
 its group.

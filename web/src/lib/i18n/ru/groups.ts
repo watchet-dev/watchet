@@ -92,10 +92,15 @@ export default {
 	'groups.result.failed.many': '{n} не удалось',
 	'groups.result.failed.other': '{n} не удалось',
 	'groups.result.line': '{name}: {reason}',
+	'groups.result.more': 'и ещё {n}',
 	'groups.fail.not_found': 'не найден',
 	'groups.fail.not_allowed': 'нельзя',
 	'groups.fail.ssl_target_linked': 'сертификат связан с сайтом',
 	'groups.fail.rate_limited': 'слишком много запросов, повторите позже',
+	'groups.fail.forbidden': 'нет прав',
+	'groups.fail.not_member': 'нет прав',
+	'groups.fail.workspace_suspended': 'пространство приостановлено',
+	'groups.fail.network': 'нет связи с хабом',
 	'groups.fail.other': 'не удалось ({message})',
 	'groups.fail.unknown': 'не удалось'
 };

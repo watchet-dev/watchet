@@ -25,7 +25,9 @@ export function errorMessage(e: unknown, scope?: string): string {
 export function fieldErrors(e: unknown, scope?: string): Record<string, string> {
 	if (!(e instanceof ApiError)) return {};
 	const out: Record<string, string> = {};
-	for (const [k, f] of Object.entries(e.fields)) out[k] = fieldMessage(f.code, f.message, scope);
+	// The Group field of every form takes its texts from the groups catalog (S17-UI-2).
+	for (const [k, f] of Object.entries(e.fields))
+		out[k] = fieldMessage(f.code, f.message, k === 'group_id' ? 'groups' : scope);
 	return out;
 }
 

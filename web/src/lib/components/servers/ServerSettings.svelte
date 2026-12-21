@@ -2,6 +2,7 @@
 	// Server and agent config (PATCH servers/:id, R-11, S3-CFG-1); a change is pushed to the agent.
 	import { untrack } from 'svelte';
 	import { api, ApiError, ws } from '#lib/api/http.js';
+	import { fieldErrors } from '#lib/utils/errors.js';
 	import type { Server, ServerPatch } from '#lib/api/types/servers.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
@@ -65,7 +66,7 @@
 			<Field label={t('servers.field.tags')} error={fe.tags?.message}>
 				{#snippet children(id)}<Input {id} bind:value={f.tags} />{/snippet}
 			</Field>
-			<GroupSelect {slug} bind:value={f.group} error={fe.group_id?.message} />
+			<GroupSelect {slug} bind:value={f.group} error={fieldErrors(error).group_id} />
 			<AgentConfigFields bind:form={cfg} errors={fe} dockerHint={t('servers.docker.reinstall')} />
 			{#if error && Object.keys(fe).length === 0}<ErrorState {error} />{/if}
 			<div class="flex items-center justify-end gap-3 pt-2">
