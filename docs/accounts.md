@@ -62,8 +62,8 @@ With two-factor sign-in on, these actions ask for a code from the app as well as
   changing the hub's addresses, and lowering how long history or how many hub backups are kept;
 - in a workspace: inviting someone, changing a member's role or permissions, removing a member, and for its owner,
   handing the workspace over to another member and no longer requiring two-factor sign-in;
-- backup read access (restore commands), allowing a large backup cleanup, and proposing or approving a change of
-  where a workspace's dumps are stored.
+- backup read access (restore commands), allowing a large backup cleanup, replacing the key of a workspace's bucket, and
+  proposing or approving a change of where its dumps are stored.
 
 ### Turn it off
 

@@ -105,10 +105,36 @@
   `sudo watchet-agent backup setup` again.
 - A backup file on the hub's disk counts at least 4 KiB toward the workspace's backup storage (about 11 KiB more per
   kept backup), and the hub refuses backup uploads and alerts when fewer than 10% of the disk's inodes are free.
-- Migration 0023 adds the reason a storage change failed and the repositories that wait for a new setup; migration
-  0024 adds the alert a mute held back.
+- Removing a workspace member lists the notification channels they added and offers to turn them off too.
+- Error tracking: select several issues in the list and delete them at once, for example after a flood of junk.
+- Lowering how long history or how many hub backups are kept, and turning off a workspace's two-factor requirement, ask
+  for the password and the code; changing the hub's addresses asks for the code too. Rotating the agent token of a
+  server with backups sends the "Backup read access" notice.
+- An account takes at most 20 wrong app codes an hour at sign-in, from all addresses together; a recovery code still
+  works.
+- Receivers that do not answer delay only the alerts of their own workspace. Alerts about one object use at most half
+  of the workspace's daily emails and half of a channel's 20 messages a minute, and a tenth of the hub's daily emails is
+  kept for alerts about the hub.
+- Required notices, such as a hub admin joining a workspace, always go to the default channels too, and stay on the
+  overview until a channel delivers them.
+- The brake on large backup cleanups looks at the last four weeks, not at one maintenance. Maintenance can now clean a
+  workspace that is at its storage limit, and the Backups page warns when deletion in a bucket without versioning is
+  final.
+- A server whose clock is so wrong that the hub cannot use its metrics says so in the list and on its page.
+- With several workspaces, one uses at most half of the site check workers. A domain's last known expiry date opens
+  the alert while registry lookups fail.
+- The ping log of a heartbeat keeps at most 10,000 pings. After a hub restart a missed heartbeat is reported after its
+  grace or one hour, whichever is shorter.
+- Migration 0023 adds the reason a storage change failed and the repositories that wait for a new setup; 0024 the
+  alert a mute held back; 0025 when an incident reached a channel and the object of each email; 0026 the size of
+  repositories at their last maintenances; 0027 who added a channel; 0028 the alert an issue still waits to send.
 - Security: a monitored site, a webhook receiver or a bucket can no longer exhaust the hub's memory with its answer:
   response headers are read up to 64 KiB, and the answers of S3-compatible storage within strict limits.
+- Security: only members who may edit sites see the request body of a site check; alert text can no longer mention a
+  channel or hide a link in Mattermost; Telegram buttons stop working while their channel is off; agent connections that
+  have not sent their hello are limited; refused sign-in attempts no longer push other clients out of the limits.
+- Security: after a hub backup is restored, an approved move of backup storage needs a new approval, and a pending
+  retention reduction is dropped, so that neither takes effect at once.
 - Fixed: a failed lookup of the hub's own name marked public sites as down for up to five minutes. The hub now keeps the
   addresses it knew, retries within seconds and does not count checks it could not make.
 - Fixed: an open delete, edit or role dialog could switch to another object when the list refreshed, and Confirm then
@@ -121,6 +147,29 @@
   the old data back. The file is now kept as `pre-restore-*.db-wal`.
 - Fixed: the install guide's way back to an older version did not work: restore the backup with the newer image first,
   then change the tag.
+- Fixed: a channel that heard about a problem only from a reminder, an escalation or a "More alerts" message now gets
+  the recovery too. A removed container or an unmounted disk closes its alert instead of being reported as recovered.
+- Fixed: a full disk or a busy database made the hub send the same alert again and again, and reminders piled up while
+  the hub was offline.
+- Fixed: an error first seen in staging or below the lowest alerting level never alerted later in production. It now
+  alerts when it first reaches an alerting environment and level.
+- Fixed: numeric user IDs in error events are kept and counted, large error events no longer take seconds of the hub's
+  CPU, and a bulk action applies to more than 100 selected issues.
+- Fixed: an emptied threshold in an alert rule was saved as 0, which silently turned the alert off, and clicking into a
+  stored header value of a site or a webhook erased it on save.
+- Fixed: a cron heartbeat reported a missed run when the autumn clock change repeats an hour, or when the job pinged up
+  to a minute early.
+- Fixed: a corrected site URL is checked as soon as the running check of the old one ends.
+- Fixed: a server that samples less often than it sends went offline after a short connection loss, and "Update agent"
+  did nothing after an agent was restored to an older version.
+- Fixed: a switch back to hub storage could leave servers with a repository they cannot open, a workspace without hub
+  storage still got repositories there, and a bucket that does not answer delayed the housekeeping of all others.
+- Fixed: resuming a suspended workspace reported the backups of the pause as missed. Space freed with
+  `watchet dumps repo purge` now counts within an hour, and "Create now" for a hub backup no longer fails on a large
+  database.
+- Fixed in the agent: dumps lost to "agent busy" on a server with many databases, a container that was down when the
+  agent started, SQLite databases in WAL mode that no application has open, and passwords that `backup setup --rotate`
+  and `--existing-user` did not write to the files existing entries use. Update the agents to get this.
 - Fixed: Copy buttons inside dialogs (recovery codes, invite links, restore and agent update commands) copied
   nothing on a hub opened over plain HTTP.
 - Fixed: the install guide's `backup create` command lacked the `--out` file it needs, so it printed only the

@@ -89,3 +89,13 @@ project is worked on.
 - 2026-12-22 A dead bucket (stage 14): when the old storage cannot be read for 24 hours, a storage change starts empty
   repositories, which need `backup setup` on the servers. Rejected: a copy of each repository's config and keys on the
   hub, because a workspace that moved to its own bucket would leave its key files behind.
+- 2026-12-22 Cleanup brake (S5-POL-5), owner: it looks at four weeks, but does not add up the deleted bytes, because
+  default retention replaces about a whole repository in that time and would be stopped. It compares what is left with
+  the largest window start instead. The room a maintenance gets over a full limit (S5-BUD-7) is a share of the limit,
+  not of the usage, so that windows one after another cannot grow a workspace without end.
+- 2026-12-22 Restart grace of heartbeats (S10-ST-4), owner: at most an hour. With the full grace, a hub restarted every
+  day never reported a heartbeat whose grace is a day.
+- 2026-12-22 Noisy objects (S1-OUT-6, S15-LIM-4), owner: one object gets a share of a channel's messages and of the
+  daily emails. Rejected: a cool-down between a heartbeat's alerts, which would hide a real second outage.
+- 2026-12-22 Wrong authenticator codes (S18-LOG-5), owner: 20 an hour per account refuse a right code too, and only
+  recovery codes pass. Only someone who knows the password can use them up.

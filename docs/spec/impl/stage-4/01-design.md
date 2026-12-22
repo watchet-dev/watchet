@@ -407,7 +407,7 @@ Continuing the per-event steps of the issue transaction:
   waiting new-issue alert). The first event, that one included, that passes `S4-ALR-2` while the issue is `unresolved`
   after its lifecycle step emits the pending kind and clears it, whatever mute, the rule or the digest then do with
   it. So an error first seen in staging, or as a warning, alerts once when it reaches production or rises to the
-  lowest level, and so does an ignored issue once its ignore ends. Issues from before migration 0029 have nothing
+  lowest level, and so does an ignored issue once its ignore ends. Issues from before migration 0028 have nothing
   pending.
 
 ## Maintenance, delete and purge
