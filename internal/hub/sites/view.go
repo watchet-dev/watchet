@@ -8,9 +8,11 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/settings"
 )
 
-// SiteView includes the site's masked headers and summary.
+// SiteView includes the site's masked headers and summary. Its body replaces the stored one and is nil for a reader
+// without sites.manage (S2-API-20).
 type SiteView struct {
 	Site
+	Body      *string           `json:"body"`
 	Headers   map[string]string `json:"headers"`
 	Uptime24H *float64          `json:"uptime_24h"`
 }
@@ -33,14 +35,14 @@ type TargetView struct {
 	DomainDaysLeft *int64 `json:"domain_days_left"`
 }
 
-// ViewSite projects stored configuration into a masked API response.
+// ViewSite projects stored configuration into a masked API response for a caller that manages sites.
 func (s *Service) ViewSite(ctx context.Context, q db.Querier, ws string, site Site) (SiteView, error) {
 	headers, err := s.MaskedHeaders(site)
 	if err != nil {
 		return SiteView{}, err
 	}
 	totals, err := s.uptime24(ctx, q, ws, []Site{site})
-	return SiteView{Site: site, Headers: headers, Uptime24H: totals[site.ID].pct()}, err
+	return SiteView{Site: site, Body: &site.Body, Headers: headers, Uptime24H: totals[site.ID].pct()}, err
 }
 
 // ViewTarget computes certificate state at the current time.

@@ -100,14 +100,19 @@ func (s *Service) uptime24(ctx context.Context, q db.Querier, ws string, items [
 	return totals, nil
 }
 
-// GetSite returns the requested item and masked configuration.
-func (s *Service) GetSite(ctx context.Context, ws, id string) (SiteView, error) {
+// GetSite returns the requested item and masked configuration; the request body only for a caller that manages
+// sites (S2-API-20).
+func (s *Service) GetSite(ctx context.Context, ws, id string, manages bool) (SiteView, error) {
 	q := s.db.Reader()
 	site, err := readSite(ctx, q, ws, id)
 	if err != nil {
 		return SiteView{}, err
 	}
-	return s.ViewSite(ctx, q, ws, site)
+	view, err := s.ViewSite(ctx, q, ws, site)
+	if !manages {
+		view.Body = nil
+	}
+	return view, err
 }
 
 const uptimeTTL = 5 * time.Minute

@@ -144,7 +144,8 @@ func (p *HTTP) Check(ctx context.Context, r Request) Result
 - **S2-PRB-8** Probe code passes no header value, body or URL query to a logger, error or probe result (canary
   test: a site whose header value, body and query contain a canary; after a failing and a passing check, no log
   line, `site_checks` row, check response, metric or audit meta holds it; the header canary is also absent from
-  every site response, while the stored and returned URL and body are the user's own configuration).
+  every site response, while the stored and returned URL and body are the user's own configuration, the
+  body only for those who may edit it, `S2-API-20`).
 
 ## TLS probe (`probe`)
 
@@ -298,7 +299,7 @@ func (s *Scheduler) Stop(ctx context.Context) error
 - **S2-SCH-3** An in-flight set per key: a key never runs twice at once. A due run of a key still running is
   skipped and planned for the next interval. `RunNow` on a running key waits for that run and returns its
   outcome with that run's trigger; otherwise it starts a check-now run at once on a free worker or waits for one.
-  A waiter whose context ends stops waiting; the shared run continues.
+  A waiter whose context ends stops waiting; the shared run continues. Runs of an older revision: `S2-SCH-9`.
 - **S2-SCH-4** Consecutive starts are at least 25 ms apart (scheduled, retries, check-now and drafts alike); a run
   delayed by this keeps its planned time for drift.
 - **S2-SCH-5** Drift = actual start − planned time, sampled for scheduled runs only. The first run of an
@@ -316,6 +317,12 @@ func (s *Scheduler) Stop(ctx context.Context) error
 - **S2-SCH-8** After a site or target write commits, the handler (from `tx.AfterCommit`) calls `Upsert` or
   `Remove` with the rev it committed (`S2-REV-3`); the workspace status hook does the same for all keys of the
   workspace.
+- **S2-SCH-9** A run of an older revision (`S2-REV-1`) never stands in for the current one: a plan that comes due
+  while such a run holds its key waits for that run to end and then starts, and `RunNow` waits for the run after
+  it. So a corrected URL is checked as soon as the check of the old one ends, not one interval later.
+- **S2-SCH-10** While the hub has plans of two or more workspaces, the runs of one workspace (scheduled, retries,
+  check-now and drafts) take at most half of the workers, rounded up; its other due runs wait and the next run of
+  another workspace starts instead. With plans of one workspace only, it uses every worker.
 
 ## Check runs (`sites`)
 

@@ -38,7 +38,7 @@ The limits routes 75–76 gain the columns `sites` and `ssl_targets` through `qu
 ## Types
 
 ```
-Site        {id, name, url, method, body, headers:{name: "••••"}, interval_s, timeout_ms, expected_status,
+Site        {id, name, url, method, body | null, headers:{name: "••••"}, interval_s, timeout_ms, expected_status,
              keyword, keyword_mode, follow_redirects, tls_skip_verify, tags:[…], fail_threshold,
              latency_threshold_ms, check_ssl, paused, muted_until_ms, ssl_target_id, created, updated,
              status, status_since_ms, last_check_ms, last_ok, last_latency_ms, last_status_code, last_error,
@@ -147,6 +147,8 @@ without a certificate. `stale` = the target was checked and `last_ok_ms` is NULL
   one per site): `ids` (comma-separated, 1–50 site ids of this workspace; an empty id or more than 50 → 400
   `bad_request`; another workspace's or an unknown id → 404) and `days` 1–90, default 90; each site maps to the
   `days` entries route 99 returns for it (`S2-API-8`).
+- **S2-API-20** `Site.body` is the request body for a caller holding `sites.manage` and `null` for every other
+  member: a check of a sign-in form carries a password in it.
 
 ## Rate limits
 

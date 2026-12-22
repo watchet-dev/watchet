@@ -11,7 +11,8 @@ Open **Sites** and press **Add site**, then choose the check type: **HTTP** (bel
 second check.
 
 - **URL**: an `http://` or `https://` address the hub can reach. **Name** is optional; empty shows the host.
-- **Method**: GET (default), HEAD or POST. POST adds a **Request body**.
+- **Method**: GET (default), HEAD or POST. POST adds a **Request body**, which only people who may
+  edit sites can see.
 - **Check every**: from 30 seconds to an hour, 60 seconds by default. **Timeout, s**: 1–60, 10 by default, and
   shorter than the interval.
 - **Expected status**: codes or ranges, comma-separated, such as `200`, `200-299` or `200,204,300-399`.
@@ -186,13 +187,15 @@ answering is left alone for 15 minutes, then up to 6 hours.
 
 A "Domain expires" incident opens at 30 days left and turns critical at 7 days or once the date has passed; a hub
 admin sets both in **Admin → Settings → Expiry thresholds**. It resolves when the registration is renewed beyond
-the warning or when the check is turned off. A failed lookup changes nothing.
+the warning or when the check is turned off. While lookups fail, the incident still opens and turns critical by the
+last date the registry gave; only a successful lookup resolves it.
 
 ## Limits
 
 A workspace can have 20 sites and 20 hosts added with **Add host**; a hub admin changes both in
 **Admin → Workspaces → Limits and access**. The hub runs at most 8 checks at the same time
-(`WATCHET_CHECKS_CONCURRENCY`, see [Configuration](configuration.md)).
+(`WATCHET_CHECKS_CONCURRENCY`, see [Configuration](configuration.md)). When several workspaces have checks, one
+workspace uses at most half of them, so slow sites in one do not delay the checks of the others.
 
 Each person can add or edit 10 sites a minute in a workspace, with a burst of 20, and as many hosts added with
 **Add host**; past that the form says "Too many attempts" with the seconds to wait.

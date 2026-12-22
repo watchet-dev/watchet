@@ -77,7 +77,7 @@ export function formFromSite(s: Site, now = Date.now()): SiteForm {
 		port: s.port,
 		name: s.name,
 		method: s.method,
-		body: s.body,
+		body: s.body ?? '',
 		headers: Object.entries(s.headers).map(([k, v]) => headerRow(k, v)),
 		interval_s: s.interval_s,
 		timeout_s: s.timeout_ms / 1000,

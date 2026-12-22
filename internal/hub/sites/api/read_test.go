@@ -81,3 +81,25 @@ func TestS2_API_5_S2_API_6_S2_RUN_6_PauseAndDraftValidation(t *testing.T) {
 		t.Fatal("draft made a database change")
 	}
 }
+
+func TestS2_API_20_BodyOnlyForManagers(t *testing.T) {
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithFakeNet(true))
+	f := h.Seed()
+	base := "/api/watchet/w/" + f.W.Slug + "/sites"
+	const secret = "password=canary"
+	r := f.Dev.Do("POST", base, map[string]string{"url": "http://localhost/login", "method": "POST", "body": secret})
+	expect(t, r, 201, "")
+	var site struct{ ID string }
+	r.Decode(&site)
+	var got struct{ Body *string }
+	r = f.Dev.Do("GET", base+"/"+site.ID, nil)
+	expect(t, r, 200, "")
+	if r.Decode(&got); got.Body == nil || *got.Body != secret {
+		t.Fatalf("the body for a manager: %s", r.Body())
+	}
+	r = f.Obs.Do("GET", base+"/"+site.ID, nil)
+	expect(t, r, 200, "")
+	if strings.Contains(string(r.Body()), "canary") || !strings.Contains(string(r.Body()), `"body":null`) {
+		t.Fatalf("an observer reads the body: %s", r.Body())
+	}
+}

@@ -27,7 +27,7 @@ func (s *Service) CheckNow(ctx context.Context, ws, id string) (CheckResult, err
 	}
 	ctx, cancel := clock.WithTimeout(ctx, s.clock, time.Duration(site.TimeoutMS)*time.Millisecond+5*time.Second)
 	defer cancel()
-	result, err := s.awaitCheck(ctx, schedule.Key("site:"+id))
+	result, err := s.awaitCheck(ctx, ws, schedule.Key("site:"+id))
 	if err != nil {
 		return CheckResult{}, err
 	}
@@ -55,7 +55,7 @@ func (s *Service) CheckTarget(ctx context.Context, ws, id string) (TargetView, e
 	}
 	wait, cancel := clock.WithTimeout(ctx, s.clock, 15*time.Second)
 	defer cancel()
-	result, err := s.awaitCheck(wait, schedule.Key("ssl:"+id))
+	result, err := s.awaitCheck(wait, ws, schedule.Key("ssl:"+id))
 	if err != nil {
 		return TargetView{}, err
 	}
@@ -76,9 +76,9 @@ func sslDisabled() error {
 	return &httpx.Error{Status: http.StatusConflict, Code: "ssl_disabled", Message: "SSL target is disabled"}
 }
 
-func (s *Service) awaitCheck(ctx context.Context, key schedule.Key) (resultOutcome, error) {
+func (s *Service) awaitCheck(ctx context.Context, ws string, key schedule.Key) (resultOutcome, error) {
 	for {
-		outcome, err := s.scheduler.RunNow(ctx, key)
+		outcome, err := s.scheduler.RunNow(ctx, ws, key)
 		switch {
 		case errors.Is(err, schedule.ErrRemoved):
 			continue
@@ -136,7 +136,7 @@ func (s *Service) TestDraft(ctx context.Context, ws string, input Fields) (Check
 		check = func(ctx context.Context) probe.Result { return s.probe.Check(ctx, request) }
 	}
 	var result probe.Result
-	if err := s.scheduler.Do(ctx, func(ctx context.Context) { result = check(ctx) }); err != nil {
+	if err := s.scheduler.Do(ctx, ws, func(ctx context.Context) { result = check(ctx) }); err != nil {
 		if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
 			return CheckResult{}, db.ErrBusy
 		}

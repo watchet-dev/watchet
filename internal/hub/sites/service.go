@@ -141,7 +141,9 @@ func (s *Service) configure(ctx context.Context, key schedule.Key, scope checkSc
 	}
 	s.scopes[key] = scope
 	s.scopesMu.Unlock()
-	s.scheduler.Apply(ctx, schedule.Item{Key: key, Rev: scope.rev, Interval: scope.interval, First: first, Immediate: immediate})
+	s.scheduler.Apply(ctx, schedule.Item{
+		Key: key, Rev: scope.rev, Owner: scope.workspace, Interval: scope.interval, First: first, Immediate: immediate,
+	})
 }
 
 func (s *Service) scope(key schedule.Key) checkScope {

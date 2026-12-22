@@ -50,8 +50,8 @@ export type SiteItem = {
 	uptime_24h: number | null;
 };
 
-/** Header values always come back as "••••" (S2-API-17). */
-export type Site = SiteItem & { body: string; headers: Record<string, string> };
+/** Header values always come back as "••••" (S2-API-17); `body` is null without `sites.manage` (S2-API-20). */
+export type Site = SiteItem & { body: string | null; headers: Record<string, string> };
 
 /** Writable fields every check type shares. */
 type SharedDraft = {

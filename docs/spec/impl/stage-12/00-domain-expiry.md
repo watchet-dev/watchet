@@ -69,8 +69,11 @@ alert has source `ssl`, one incident per target (owner, 2026-12-16). A site with
   `domain_warn_d` days ahead (default 30) opens it as a warning; at most `domain_crit_d` days (default 7), or a
   date already past, as critical, escalating an open warning; a date beyond `domain_warn_d` resolves it. The reason
   names the domain, the days left and the date.
-- **S12-ALR-2** Only a fresh known date opens or resolves the alert: a failed lookup, a registration without a
-  published date, a name not found or skipped leave it as it is.
+- **S12-ALR-2** Only a fresh known date resolves the alert: a failed lookup, a registration without a published
+  date, a name not found or skipped never do.
+- **S12-ALR-3** While lookups fail, the last known date of the name still opens and escalates the alert by the levels
+  of `S12-ALR-1`, evaluated after each failed lookup: a registry that refuses the hub must not hide an expiry the
+  hub knows about.
 
 ## Data and API
 
