@@ -83,7 +83,11 @@ func (o Options) configureDatabase(ctx context.Context, server databaseServer, s
 	}
 	password, dbUser := plan.Password, backupUser
 	if !plan.Manual {
-		if _, err := o.query(ctx, server, "", plan.SQL); err != nil {
+		sql, err := server.grantSQL(plan.SQL, plan.Password, plan.Password)
+		if err == nil {
+			_, err = o.query(ctx, server, "", sql)
+		}
+		if err != nil {
 			plan.Manual = true
 			if plan.Issue == "" {
 				plan.Issue = "backup role or grants could not be applied"
@@ -182,7 +186,11 @@ func (o Options) printManual(server databaseServer, sources []backup.Source, pla
 			return
 		}
 	}
-	sql := strings.ReplaceAll(plan.SQL, "<password>", password)
+	sql, err := server.grantSQL(plan.SQL, "<password>", password)
+	if err != nil {
+		o.printPlan(server, plan)
+		return
+	}
 	name := server.key()
 	if o.writeSecret(name+".pw", password+"\n") != nil || o.writeSecret(name+".sql", sql) != nil {
 		o.printPlan(server, plan)
