@@ -15,6 +15,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/agent/metrics"
 	"github.com/watchet-dev/watchet/internal/hub/app"
 	"github.com/watchet-dev/watchet/internal/hub/apptest"
+	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/gateway/gatewaytest"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
@@ -104,9 +105,13 @@ func (s scenario) step(duration time.Duration) {
 		step := min(duration, time.Second)
 		s.h.Clock().Advance(step)
 		duration -= step
-		// The gateway closes a link whose pong misses a 10 s fake-clock timer, so
-		// each fake second leaves the fake agents real time to answer pings.
-		time.Sleep(5 * time.Millisecond)
+		// The hub's timeouts run on the fake clock: a link whose pong misses a 10 s timer is closed, a send gets 15 s.
+		// Under load they expired before the hub did the work, so each fake second waits for the queued writes and
+		// leaves the agents real time to answer pings (S3-A5, 2026-12-22).
+		if err := s.hook.app.DB.WriteLow(s.t.Context(), func(*db.Tx) error { return nil }); err != nil {
+			s.t.Fatal(err)
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }
 

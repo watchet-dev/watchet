@@ -4,7 +4,9 @@
   `tools/trace` matches tests to IDs; owner runs and manual checks are tagged in the spec.
 - Fake-clock scenario tests: advance the clock in small steps and leave real time between them. The gateway closes
   a link whose pong misses a 10-second fake-clock timer, and a Stage 3 scenario failed under full-suite load when
-  its step helper gave 1 ms of real time per fake second (2026-12-06).
+  its step helper gave 1 ms of real time per fake second (2026-12-06). A fixed pause
+  is not enough on a loaded CI runner, and neither is a larger fake-clock budget: a test agent whose link was closed
+  does not reconnect. The step in `internal/hub/hostmetrics` waits for the hub's queued writes (2026-12-22).
 - Under -race a request can reach the hub after the last fake-clock step and then wait on a fake-clock timer, such
   as the DB batcher's 5 s flush. A wait for its result first waits on the stopped clock, then moves it at real-time
   pace (`settle` in `internal/hub/hostmetrics`): a clock run ten times faster fired the hub's jobs and deadlines
