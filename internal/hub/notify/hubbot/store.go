@@ -139,12 +139,15 @@ func setChannelConfig(ctx context.Context, tx *db.Tx, id, sealed string) error {
 }
 
 // channelOfPress is the stored config and locale of the channel a pressed alert was sent to.
-type channelOfPress struct{ ID, Config, Lang, TZ string }
+type channelOfPress struct {
+	ID, Config, Lang, TZ string
+	Enabled              bool
+}
 
 func pressChannel(ctx context.Context, q db.Querier, id string) (channelOfPress, error) {
 	var c channelOfPress
-	err := q.QueryRowContext(ctx, "SELECT id, config, lang, tz FROM notification_channels WHERE id = ? AND type = 'telegram'", id).
-		Scan(&c.ID, &c.Config, &c.Lang, &c.TZ)
+	err := q.QueryRowContext(ctx, "SELECT id, config, lang, tz, enabled FROM notification_channels WHERE id = ? AND type = 'telegram'", id).
+		Scan(&c.ID, &c.Config, &c.Lang, &c.TZ, &c.Enabled)
 	if errors.Is(err, sql.ErrNoRows) {
 		return channelOfPress{}, db.ErrNotFound
 	}

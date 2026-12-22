@@ -76,7 +76,7 @@ func (s *Service) press(ctx context.Context, token string, c *telegram.Callback)
 }
 
 // pressTarget checks a press against the delivery its button names (S16-TG-2): the message is the one the hub
-// sent for it, in the channel's chat, and the channel uses the current bot. locale becomes the channel's.
+// sent for it, in the channel's chat, and the channel is on and uses the current bot. locale becomes the channel's.
 func (s *Service) pressTarget(ctx context.Context, tx *db.Tx, token, delivery string, m *telegram.Sent, locale *alerttext.Locale) (notify.SentMessage, bool, error) {
 	sent, err := notify.SentByID(ctx, tx, delivery)
 	if errors.Is(err, db.ErrNotFound) {
@@ -96,7 +96,7 @@ func (s *Service) pressTarget(ctx context.Context, tx *db.Tx, token, delivery st
 	// A config the hub cannot read (a lost key) refuses the press like a foreign chat.
 	plain, openErr := s.keys.Open(channelTable, configColumn, ch.ID, ch.Config)
 	cfg, hub := telegram.ParseHubConfig(plain)
-	ok := openErr == nil && hub && cfg.ChatID == m.Chat.ID && cfg.BotID == telegram.BotID(token) &&
+	ok := ch.Enabled && openErr == nil && hub && cfg.ChatID == m.Chat.ID && cfg.BotID == telegram.BotID(token) &&
 		sent.Ref == strconv.FormatInt(m.MessageID, 10)
 	return sent, ok, nil
 }

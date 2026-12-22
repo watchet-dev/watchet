@@ -228,6 +228,20 @@ func TestS16_TG_2_ForeignChatsAndCopiesAreRefused(t *testing.T) {
 	if len(calls(t, h, "editMessageText"))+len(calls(t, h, "editMessageReplyMarkup")) != 0 {
 		t.Fatal("a refused press edited a message")
 	}
+	// A channel that is turned off refuses the presses of its chat until it is on again.
+	channelPath := base + "/channels/" + h.Read(t, `SELECT id FROM notification_channels`)[0]["id"].(string)
+	want(t, s.Dev.Do(http.MethodPatch, channelPath, map[string]any{"enabled": false}), http.StatusOK, "")
+	for i, action := range []string{data, alert.Rows[1][2].Data} {
+		id := "off" + strconv.Itoa(i)
+		tg.Press(apptest.TelegramPress{ID: id, Chat: -100, MessageID: alert.ID, Data: action, From: "Ann", Text: "x"})
+		if notice := answered(t, h, id); notice != "This button does not work here" {
+			t.Fatalf("press %d on a disabled channel = %q", i, notice)
+		}
+	}
+	if rows := h.Read(t, `SELECT 1 FROM audit_log WHERE action IN ('incident.ack', 'incident.mute')`); len(rows) != 0 {
+		t.Fatal("a press on a disabled channel changed something")
+	}
+	want(t, s.Dev.Do(http.MethodPatch, channelPath, map[string]any{"enabled": true}), http.StatusOK, "")
 	// The channel moves to another bot: its old buttons stop working.
 	setBot(t, s, otherToken)
 	awaitState(t, h, s, "ok", 0)
