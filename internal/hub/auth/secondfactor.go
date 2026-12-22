@@ -195,7 +195,8 @@ type SecondFactor struct {
 }
 
 // SignInCode completes a sign-in with a ticket and an authenticator or recovery code (S18-LOG-2). The code step
-// is throttled as a sign-in (S18-LOG-4). The optional audit function runs in the session's transaction.
+// is throttled as a sign-in (S18-LOG-4) and per account (S18-LOG-5). The optional audit function runs in the session's
+// transaction.
 func (s *Service) SignInCode(ctx context.Context, token, code string, ip netip.Addr, agent string,
 	audit func(context.Context, *db.Tx, Session, SecondFactor) error,
 ) (users.User, Session, string, error) {
@@ -205,7 +206,8 @@ func (s *Service) SignInCode(ctx context.Context, token, code string, ip netip.A
 	}
 	outcome := ticketReleased
 	defer func() { s.settleTicket(token, outcome) }()
-	settle, err := s.limits.code(ctx, t.email, ip)
+	_, authenticator := totpDigits(code)
+	settle, err := s.limits.code(ctx, t.email, t.userID, ip, authenticator)
 	if err != nil {
 		var limited RateLimited
 		if errors.As(err, &limited) {

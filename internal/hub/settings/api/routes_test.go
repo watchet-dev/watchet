@@ -77,19 +77,18 @@ func TestS1_NET_5_S0_SET_4_ChangedTargetsAreConfirmed(t *testing.T) {
 	expect(t, a.Do("PATCH", settingsPath, targets(first)), 403, "confirm_required")
 	expect(t, a.Do("PATCH", settingsPath, targets(first), apptest.Confirm("settings.urls", "global")), 403, "confirm_invalid")
 	stored(initial)
-	expect(t, a.Do("PATCH", settingsPath, map[string]any{"netcheck_targets": initial, "self_backup_keep": 5}), 200, "")
+	expect(t, a.Do("PATCH", settingsPath, map[string]any{"netcheck_targets": initial, "self_backup_keep": 9}), 200, "")
 	expect(t, a.Do("PATCH", settingsPath, targets(first), apptest.Confirm("settings.netcheck", "global")), 200, "")
 	stored(first)
 
-	// One confirmation covers a request that changes the targets and an address; the one for addresses, which asks
-	// for no code, does not.
+	// One confirmation covers a request that changes the targets and an address; the one for addresses does not.
 	secret, _ := h.EnableTOTP(a)
 	expect(t, a.Do("POST", "/api/watchet/auth/confirm", map[string]string{
 		"password": apptest.Password, "action": "settings.netcheck", "target": "global",
 	}), 403, "totp_code_required")
 	both := targets(second)
 	both["machine_url"] = "https://machine.example"
-	expect(t, a.Do("PATCH", settingsPath, both, apptest.Confirm("settings.urls", "global")), 403, "confirm_invalid")
+	expect(t, a.Do("PATCH", settingsPath, both, apptest.ConfirmTOTP("settings.urls", "global", secret)), 403, "confirm_invalid")
 	stored(first)
 	expect(t, a.Do("PATCH", settingsPath, both, apptest.ConfirmTOTP("settings.netcheck", "global", secret)), 200, "")
 	stored(second)
@@ -123,13 +122,13 @@ func TestS0_SET_1_S0_SET_3_S0_SET_4(t *testing.T) {
 			t.Errorf("no validation error for %s", key)
 		}
 	}
-	r = a.Do("PATCH", settingsPath, map[string]any{"self_backup_keep": 3, "self_backup_cron": "15 8 * * *", "ssl_warn_d": 4, "ssl_crit_d": 3})
+	r = a.Do("PATCH", settingsPath, map[string]any{"self_backup_keep": 8, "self_backup_cron": "15 8 * * *", "ssl_warn_d": 4, "ssl_crit_d": 3})
 	expect(t, r, 200, "")
 	var view struct {
 		Keep int `json:"self_backup_keep"`
 	}
 	r.Decode(&view)
-	if view.Keep != 3 {
+	if view.Keep != 8 {
 		t.Fatalf("keep = %d", view.Keep)
 	}
 	r = a.Do("GET", systemPath, nil)
@@ -146,6 +145,37 @@ func TestS0_SET_1_S0_SET_3_S0_SET_4(t *testing.T) {
 		}
 	}
 	t.Fatal("new next run missing from system")
+}
+
+// A lower limit deletes history and archives for good, so it needs the password, and the code of an admin with
+// two-factor sign-in on; a higher one deletes nothing and needs neither.
+func TestS0_SET_5_LoweredRetentionIsConfirmed(t *testing.T) {
+	h := apptest.New(t, apptest.WithAdmin())
+	a := h.Login(apptest.AdminEmail, apptest.Password)
+	raise := map[string]any{
+		"self_backup_keep": 8, "retention_raw_h": 25, "retention_1m_d": 8, "retention_1h_d": 366,
+		"retention_checks_d": 8, "retention_checks_1h_d": 366, "retention_incidents_d": 366,
+		"retention_notifications_d": 366, "retention_commands_d": 366, "retention_runs_d": 366, "retention_audit_d": 366,
+	}
+	expect(t, a.Do("PATCH", settingsPath, raise), 200, "")
+	confirm := apptest.Confirm("settings.retention", "global")
+	for key, value := range raise {
+		lower := map[string]any{key: value.(int) - 1}
+		expect(t, a.Do("PATCH", settingsPath, lower), 403, "confirm_required")
+		if stored := h.Read(t, "SELECT "+key+" AS n FROM settings")[0]["n"]; stored != int64(value.(int)) {
+			t.Fatalf("%s = %v without a confirmation", key, stored)
+		}
+		expect(t, a.Do("PATCH", settingsPath, lower, confirm), 200, "")
+		expect(t, a.Do("PATCH", settingsPath, lower), 200, "")
+	}
+	// The confirmation of an address or of the network check covers a limit lowered with it, not the other way.
+	secret, _ := h.EnableTOTP(a)
+	expect(t, a.Do("POST", "/api/watchet/auth/confirm", map[string]string{
+		"password": apptest.Password, "action": "settings.retention", "target": "global",
+	}), 403, "totp_code_required")
+	both := map[string]any{"self_backup_keep": 1, "machine_url": "https://machine.example"}
+	expect(t, a.Do("PATCH", settingsPath, both, apptest.ConfirmTOTP("settings.retention", "global", secret)), 403, "confirm_invalid")
+	expect(t, a.Do("PATCH", settingsPath, both, apptest.ConfirmTOTP("settings.urls", "global", secret)), 200, "")
 }
 
 func TestS0_SET_1_CronWithoutRunIsRefused(t *testing.T) {

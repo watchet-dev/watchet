@@ -1,7 +1,7 @@
 <script lang="ts">
 	// One section of the admin settings: its own fields; Save sends only the changed ones
-	// (PATCH /settings). A change of the URLs or the network check targets needs a confirm token
-	// (S0-SET-2, S1-NET-5).
+	// (PATCH /settings). A change of the URLs or the network check targets, and a limit
+	// that deletes history or archives, need a confirm token (S0-SET-2, S0-SET-5, S1-NET-5).
 	import { untrack, type Snippet } from 'svelte';
 	import { api } from '#lib/api/http.js';
 	import type { HubSettings } from '#lib/api/types/admin.js';
@@ -50,6 +50,11 @@
 	let busy = $state(false);
 	let confirmOpen = $state(false);
 	let confirmAction = $state<ConfirmAction>('settings.urls');
+	const CONFIRM_TEXTS: Record<ConfirmAction, string> = {
+		'settings.urls': 'admin.set.urls_confirm',
+		'settings.netcheck': 'admin.set.netcheck_confirm',
+		'settings.retention': 'admin.set.retention_confirm'
+	};
 
 	const changed = $derived(Object.keys(diff(settings, defs, draft).body).length > 0);
 
@@ -86,7 +91,7 @@
 		hubErrors = {};
 		message = undefined;
 		if (Object.keys(codes).length || !Object.keys(r.body).length) return;
-		const action = confirmFor(r.body);
+		const action = confirmFor(r.body, settings);
 		if (action) {
 			confirmAction = action;
 			confirmOpen = true;
@@ -140,14 +145,10 @@
 
 <ConfirmDialog
 	bind:open={confirmOpen}
-	title={confirmAction === 'settings.netcheck'
-		? t('admin.set.netcheck_confirm_title')
-		: t('admin.set.urls_confirm_title')}
-	description={confirmAction === 'settings.netcheck'
-		? t('admin.set.netcheck_confirm_text')
-		: t('admin.set.urls_confirm_text')}
+	title={t(`${CONFIRM_TEXTS[confirmAction]}_title`)}
+	description={t(`${CONFIRM_TEXTS[confirmAction]}_text`)}
 	confirmLabel={t('common.save')}
-	tone="primary"
+	tone={confirmAction === 'settings.retention' ? 'danger' : 'primary'}
 	confirmAction={{ action: confirmAction, target: 'global' }}
 	scope="settings"
 	onconfirm={handleConfirmed}

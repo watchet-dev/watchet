@@ -232,13 +232,13 @@ func TestS18_CNF_1_ConfirmationsAskForTheCode(t *testing.T) {
 		"user.admin", "user.status", "workspace.delete", "workspace.owner", "ownership_invite.create", "owner.transfer",
 		"backup.read_access", "backup.allow_large_cleanup", "user.totp_reset", "member.remove",
 		"invite.create", "member.update", "member.self", "smtp.update", "smtp.delete", "telegram_bot.update",
-		"telegram_bot.delete", "settings.netcheck",
+		"telegram_bot.delete", "settings.netcheck", "settings.urls", "settings.retention", "workspace.totp_off",
 	} {
 		if !fixture.app.Access.NeedsCode(action) || !fixture.app.Access.NeedsConfirm(action) {
 			t.Errorf("%s does not ask for the code", action)
 		}
 	}
-	for _, action := range []string{"workspace.suspend", "server.delete", "backup.resolve_alerts", "settings.urls"} {
+	for _, action := range []string{"workspace.suspend", "server.delete", "backup.resolve_alerts"} {
 		if fixture.app.Access.NeedsCode(action) {
 			t.Errorf("%s asks for the code", action)
 		}

@@ -290,6 +290,9 @@ export default {
 	'admin.set.netcheck_confirm_title': 'Change the network check?',
 	'admin.set.netcheck_confirm_text':
 		'While none of the targets answers, the hub counts as offline and sends no alerts.',
+	'admin.set.retention_confirm_title': 'Keep less?',
+	'admin.set.retention_confirm_text':
+		'Whatever is over the new limit is deleted and cannot be brought back.',
 
 	'admin.backup.archives': 'Archives',
 	'admin.backup.next': 'Next run {date}',

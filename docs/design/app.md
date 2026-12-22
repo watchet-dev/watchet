@@ -429,7 +429,8 @@ Items marked **(later)** are not built.
   errors with Retry; success goes to `?next=` (same-origin path only) or `/`.
   An account with two-factor sign-in then gets a code step that also takes a
   recovery code, with "Back" to the password; an expired ticket returns to
-  the password. No sign-up.
+  the password, and while app codes are refused a recovery code can still be
+  sent. No sign-up.
 - **`/invite#<token>`**: loading; invalid or expired shows a message;
   otherwise the workspace, role, inviter and invited email, with texts per
   invite kind (name and slug fields for a new-workspace invite). Signed out:
@@ -595,11 +596,13 @@ The hub storage card is on `/admin/settings`.
 
 - **`/w/[slug]/settings`**: Members (list, owner badge, role change, "Edit
   access" with permission checkboxes grouped by area, keys the actor lacks
-  disabled, "Make owner" for the owner, remove; a 2FA mark per member for the
+  disabled, "Make owner" for the owner, remove, with an offer to turn off the
+  channels the member added; a 2FA mark per member for the
   owner, managers and admins), Invites (create a link with the same checkboxes
   and restore off, pending list, revoke), the audit log (paged, filter by
   action) and, for the owner, Security (the switch that requires two-factor
-  sign-in; turning it on needs the owner's own two-factor sign-in first).
+  sign-in; turning it on needs the owner's own two-factor sign-in first,
+  turning it off opens a confirm dialog).
 - **`/account`**: profile (name, email, time zone, password change with the
   current password), two-factor sign-in (on or off with the date and the
   recovery codes left; turning on takes the password, the QR code or secret
@@ -617,7 +620,7 @@ The hub storage card is on `/admin/settings`.
   history); Settings (URLs, data retention, hub backup schedule and keep, the
   list, "Create now", the CLI command to download, network-check targets,
   the Telegram bot, email, backup storage; changing the URLs, the targets, the
-  bot or the mail server opens a confirm dialog, and a refused field returns
+  bot or the mail server, or keeping less history or fewer archives, opens a confirm dialog, and a refused field returns
   to the form with the input kept); System (system info, the network check state, version and
   commit).
 

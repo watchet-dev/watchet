@@ -25,7 +25,8 @@ type settingsView struct {
 	TOTPRequired bool `json:"totp_required"`
 }
 
-// patchSettings sets the owner's workspace settings: whether members need two-factor sign-in (S18-WS-1).
+// patchSettings sets the owner's workspace settings: whether members need two-factor sign-in, which only a
+// confirmed request turns off (S18-WS-1).
 func (a *Routes) patchSettings(w http.ResponseWriter, r *http.Request) error {
 	body, err := httpx.Decode[settingsBody](r)
 	if err != nil {
@@ -49,6 +50,11 @@ func (a *Routes) patchSettings(w http.ResponseWriter, r *http.Request) error {
 		current, err := workspaces.ByID(ctx, tx, ws.ID)
 		if err != nil || current.TOTPRequired == required {
 			return found(err)
+		}
+		if !required {
+			if err := a.Access.RequireConfirm(ctx, tx, "workspace.totp_off", ws.ID); err != nil {
+				return err
+			}
 		}
 		if err := workspaces.SetTOTPRequired(ctx, tx, ws.ID, required); err != nil {
 			return err

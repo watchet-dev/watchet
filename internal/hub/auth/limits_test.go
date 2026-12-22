@@ -175,3 +175,28 @@ func TestS0_AUTH_23_FailedWriteKeepsFailure(t *testing.T) {
 		t.Fatalf("five confirmations whose write failed were not counted: %v", err)
 	}
 }
+
+// A refused attempt leaves no bucket behind: otherwise a network over its budget could send refused attempts from new
+// addresses, for free, until every other address' failures are evicted.
+func TestS0_AUTH_27_RefusedAttemptsEvictNoFailures(t *testing.T) {
+	t.Parallel()
+	l := newLimits(clock.NewFake(time.Unix(0, 0)))
+	for i := range 20 {
+		settleLogin(t, &l, fmt.Sprintf("guess%d@test.local", i/5), testAddr, failed)
+	}
+	flood := func(i int) netip.Addr {
+		return netip.AddrFrom16([16]byte{0x20, 0x01, 0x0d, 0xb8, 0x00, 0x07, byte(i >> 8), byte(i), 15: 1})
+	}
+	for i := range 100 {
+		settleLogin(t, &l, fmt.Sprintf("spent%d@test.local", i), flood(i), failed)
+	}
+	var limited RateLimited
+	for i := range 5000 {
+		if _, err := l.login(t.Context(), fmt.Sprintf("flood%d@test.local", i), flood(100+i)); !errors.As(err, &limited) {
+			t.Fatalf("flood attempt %d: %v", i, err)
+		}
+	}
+	if _, err := l.login(t.Context(), "guess0@test.local", testAddr); !errors.As(err, &limited) {
+		t.Fatalf("the flood cleared the failures of another address: %v", err)
+	}
+}

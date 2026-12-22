@@ -1,7 +1,8 @@
 <script lang="ts">
 	// The code step of a sign-in with TOTP (S18-LOG-2, S18-LOG-3): an authenticator code or a
 	// recovery code for the ticket of the password step. An invalid ticket (expired, used, too many
-	// wrong codes) sends the user back to the password step.
+	// wrong codes) sends the user back to the password step. While authenticator codes are
+	// refused after too many wrong ones, a recovery code still works (S18-LOG-5).
 	import { ApiError } from '#lib/api/http.js';
 	import type { LoginChallenge } from '#lib/api/types/account.js';
 	import { t } from '#lib/i18n/index.svelte.js';
@@ -9,6 +10,7 @@
 	import { errorMessage } from '#lib/utils/errors.js';
 	import Callout from '#lib/components/common/Callout.svelte';
 	import CodeField from '#lib/components/common/CodeField.svelte';
+	import { isAppCode } from '#lib/components/common/twofactor.js';
 	import { card } from '#lib/components/common/styles.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 
@@ -71,7 +73,7 @@
 	<CodeField id="code" bind:value={code} error={codeError || undefined} recovery autofocus />
 
 	{#if wait > 0}
-		<Callout tone="warning">{t('common.error.rate_limited', { s: wait })}</Callout>
+		<Callout tone="warning">{t('auth.login.code_wait', { s: wait })}</Callout>
 	{:else if error}
 		<Callout tone="danger">
 			{error}
@@ -85,7 +87,12 @@
 		</Callout>
 	{/if}
 
-	<Button type="submit" size="lg" loading={busy} disabled={wait > 0 || !code.trim()}>
+	<Button
+		type="submit"
+		size="lg"
+		loading={busy}
+		disabled={!code.trim() || (wait > 0 && isAppCode(code))}
+	>
 		{busy ? t('auth.login.verifying') : t('auth.login.verify')}
 	</Button>
 	<Button variant="ghost" onclick={() => onrestart('')} disabled={busy}>

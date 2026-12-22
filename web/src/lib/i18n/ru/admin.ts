@@ -292,6 +292,9 @@ export default {
 	'admin.set.netcheck_confirm_title': 'Изменить проверку сети?',
 	'admin.set.netcheck_confirm_text':
 		'Пока ни один из адресов не отвечает, хаб считает, что сети нет, и не отправляет оповещения.',
+	'admin.set.retention_confirm_title': 'Хранить меньше?',
+	'admin.set.retention_confirm_text':
+		'Всё, что не укладывается в новый срок или число, будет удалено без возможности вернуть.',
 
 	'admin.backup.archives': 'Архивы',
 	'admin.backup.next': 'Следующий запуск {date}',

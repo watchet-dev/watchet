@@ -350,3 +350,56 @@ func TestS18_LOG_4_CodeStepThrottledAsSignIn(t *testing.T) {
 		t.Fatalf("login counts: %v", counts)
 	}
 }
+
+// Whoever knows the password may not try codes from ever new addresses: the wrong codes of one account have a budget.
+func TestS18_LOG_5_WrongCodesPerAccount(t *testing.T) {
+	t.Parallel()
+	fx := newTOTPFixture(t)
+	n := 0
+	address := func() netip.Addr { n++; return netip.AddrFrom4([4]byte{198, 18, byte(n >> 8), byte(n)}) }
+	// The clock moves only while an attempt waits in the login_email delay.
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	go func() {
+		for ctx.Err() == nil {
+			if fx.f.Waiters() > 0 {
+				fx.f.Advance(2 * time.Second)
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}()
+	attempt := func(code func() string) error {
+		ticket := fx.password(t, address())
+		_, _, _, err := fx.s.SignInCode(t.Context(), ticket, code(), address(), "", nil)
+		return err
+	}
+	wrong := func() string {
+		for _, code := range []string{"000000", "111111", "222222", "333333"} {
+			if _, ok := matchTOTP(fx.secret, code, fx.f.Now(), 0); !ok {
+				return code
+			}
+		}
+		panic("unreachable")
+	}
+	for i := range 20 {
+		if err := attempt(wrong); !errors.Is(err, ErrCodeInvalid) {
+			t.Fatalf("wrong code %d: %v", i, err)
+		}
+	}
+	var limited RateLimited
+	for range 3 {
+		if err := attempt(fx.code); !errors.As(err, &limited) || limited.RetryAfter <= 0 || limited.RetryAfter > 3*time.Minute {
+			t.Fatalf("code after 20 wrong ones: %v", err)
+		}
+	}
+	if err := attempt(func() string { return fx.codes[0] }); err != nil {
+		t.Fatalf("a recovery code while authenticator codes are refused: %v", err)
+	}
+	fx.f.Advance(3 * time.Minute)
+	if err := attempt(fx.code); err != nil {
+		t.Fatalf("the right code after the wait: %v", err)
+	}
+	if err := attempt(wrong); !errors.Is(err, ErrCodeInvalid) {
+		t.Fatalf("a right code spent the budget: %v", err)
+	}
+}

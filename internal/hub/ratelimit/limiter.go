@@ -100,7 +100,8 @@ func (l *Limiter) Charge(key string) {
 	}
 }
 
-// Refund returns a token taken by Allow, never above the burst.
+// Refund returns a token taken by Allow, never above the burst. A bucket full again is dropped, as a new one is the
+// same: a returned attempt takes no place from another key.
 func (l *Limiter) Refund(key string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -114,7 +115,7 @@ func (l *Limiter) Refund(key string) {
 		b.tokens++
 	}
 	if b.tokens == l.burst {
-		b.credit = 0
+		l.remove(item)
 	}
 }
 

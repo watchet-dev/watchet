@@ -63,6 +63,10 @@ password change does (`S0-AUTH-23`).
   sign-in for the email and address pair, the address, its network and the email delay, and a right one clears
   them as a sign-in does; nothing locks the account. The password step of an account with TOTP on counts no
   failure and clears none.
+- **S18-LOG-5** An account takes at most 20 wrong authenticator codes at sign-in per hour, from all addresses and
+  tickets together; past that a code step answers `429 rate_limited` with `Retry-After`, a right code included. Only
+  someone who knows the password gets this far, and a recovery code is neither counted nor refused by this limit, so
+  the account's owner can still sign in. The SPA says so while it waits.
 
 ## Confirmations
 
@@ -74,6 +78,8 @@ password change does (`S0-AUTH-23`).
   and approving a change of a workspace's backup storage and replacing its bucket's key (`backup.target_propose`,
   `backup.target_approve`, `backup.target_key`, Stage 14), removing a workspace member (`member.remove`), changing a member's role or permissions
   (`member.update`), inviting someone to a workspace (`invite.create`), a hub admin joining one (`member.self`),
+  turning off a workspace's requirement (`workspace.totp_off`, `S18-WS-1`), the hub's addresses (`settings.urls`) and
+  a lowered limit on history or archives (`settings.retention`, `S0-SET-5`),
   and the hub settings that can redirect or silence alerts: the SMTP settings (`smtp.update`, `smtp.delete`,
   Stage 15), the Telegram bot (`telegram_bot.update`, `telegram_bot.delete`, Stage 9) and the network check
   targets (`settings.netcheck`, Stage 1).
@@ -95,7 +101,8 @@ password change does (`S0-AUTH-23`).
 ## Workspace requirement
 
 - **S18-WS-1** `PATCH /api/watchet/w/{ws}/settings` `{totp_required}` (owner only) sets the workspace's
-  requirement, off by default. Turning it on while the owner has no TOTP answers `409 totp_not_enabled`. A
+  requirement, off by default. Turning it on while the owner has no TOTP answers `409 totp_not_enabled`. Turning it
+  off needs confirm `workspace.totp_off` [workspace id], with a code when TOTP is on (`S18-CNF-1`). A
   change audits `workspace.totp_required`; a request that changes nothing audits nothing.
 - **S18-WS-2** While the requirement is on, every `/api/watchet/w/{ws}/…` route answers `403 totp_required` to a
   signed-in caller without TOTP, a member or a hub admin, checked at dispatch and again inside a write. A caller

@@ -37,6 +37,7 @@ type limits struct {
 	pair, ip, net, email        *ratelimit.Limiter
 	confirmSession, confirmUser *ratelimit.Limiter
 	hashIP, hashUser            *ratelimit.Limiter
+	codeUser                    *ratelimit.Limiter
 	delayed                     chan struct{}
 }
 
@@ -49,11 +50,12 @@ func newLimits(c clock.Clock) limits {
 		email: newLimit("login_email", 10), delayed: make(chan struct{}, 32),
 		confirmSession: newLimit("confirm_session", 5), confirmUser: newLimit("confirm_user", 10),
 		hashIP: newLimit("hash_ip", 60), hashUser: newLimit("hash_user", 60),
+		codeUser: ratelimit.New(c, ratelimit.Rule{Name: "code_user", Events: 20, Per: time.Hour}, 4096),
 	}
 }
 
 func (l *limits) all() []*ratelimit.Limiter {
-	return []*ratelimit.Limiter{l.pair, l.ip, l.net, l.email, l.confirmSession, l.confirmUser, l.hashIP, l.hashUser}
+	return []*ratelimit.Limiter{l.pair, l.ip, l.net, l.email, l.confirmSession, l.confirmUser, l.hashIP, l.hashUser, l.codeUser}
 }
 
 func emailKey(email string) string {
@@ -70,20 +72,23 @@ type gate struct {
 }
 
 // reserve takes one token from every gate before hashing, so concurrent attempts cannot pass a limit together;
-// it takes none when any gate refuses and reports the longest wait among the refusing gates.
+// it takes none when any gate refuses and reports the longest wait among the refusing gates. A refused attempt
+// creates no bucket, so a flood of them cannot evict the failures of other keys (S0-AUTH-27).
 func reserve(gates []gate) error {
-	for i, g := range gates {
-		ok, wait := g.limiter.Allow(g.key)
-		if ok {
-			continue
+	var wait time.Duration
+	for _, g := range gates {
+		if ok, retry := g.limiter.Check(g.key); !ok {
+			wait = max(wait, retry)
 		}
-		refund(gates[:i])
-		for _, rest := range gates[i+1:] {
-			if ok, restWait := rest.limiter.Check(rest.key); !ok {
-				wait = max(wait, restWait)
-			}
-		}
+	}
+	if wait > 0 {
 		return RateLimited{wait}
+	}
+	for i, g := range gates {
+		if ok, wait := g.limiter.Allow(g.key); !ok {
+			refund(gates[:i])
+			return RateLimited{wait}
+		}
 	}
 	return nil
 }
@@ -99,9 +104,28 @@ func (l *limits) login(ctx context.Context, email string, ip netip.Addr) (func(o
 	return l.signIn(ctx, email, ip, []gate{{l.hashIP, ratelimit.IPKey(ip)}})
 }
 
-// code reserves a failed attempt of the sign-in code step, which hashes nothing (S18-LOG-4).
-func (l *limits) code(ctx context.Context, email string, ip netip.Addr) (func(outcome), error) {
-	return l.signIn(ctx, email, ip, nil)
+// code reserves a failed attempt of the sign-in code step, which hashes nothing (S18-LOG-4). An authenticator code
+// also reserves a wrong code of the account, whatever the address; a recovery code is too long to guess and passes
+// while that budget is spent (S18-LOG-5).
+func (l *limits) code(ctx context.Context, email, user string, ip netip.Addr, authenticator bool) (func(outcome), error) {
+	if !authenticator {
+		return l.signIn(ctx, email, ip, nil)
+	}
+	wrong := []gate{{l.codeUser, user}}
+	if err := reserve(wrong); err != nil {
+		return nil, err
+	}
+	settle, err := l.signIn(ctx, email, ip, nil)
+	if err != nil {
+		refund(wrong)
+		return nil, err
+	}
+	return func(o outcome) {
+		settle(o)
+		if o != failed {
+			refund(wrong)
+		}
+	}, nil
 }
 
 func (l *limits) signIn(ctx context.Context, email string, ip netip.Addr, hashes []gate) (func(outcome), error) {

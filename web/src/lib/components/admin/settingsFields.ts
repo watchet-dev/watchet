@@ -78,16 +78,22 @@ const PAIRS: [FieldKey, FieldKey][] = [
 	['domain_warn_d', 'domain_crit_d']
 ];
 
-export type ConfirmAction = 'settings.urls' | 'settings.netcheck';
+export type ConfirmAction = 'settings.urls' | 'settings.netcheck' | 'settings.retention';
 
 /**
- * The confirmation a PATCH body needs, if any (S0-SET-2, S1-NET-5): one that changes the network check
- * targets takes `settings.netcheck`, which covers the addresses too.
+ * The confirmation a PATCH body needs, if any (S0-SET-2, S0-SET-5, S1-NET-5): one that changes the network
+ * check targets takes `settings.netcheck`, which covers the addresses too, and both cover a lowered limit.
  */
-export function confirmFor(body: Record<string, string | number>): ConfirmAction | undefined {
+export function confirmFor(
+	body: Record<string, string | number>,
+	current: HubSettings
+): ConfirmAction | undefined {
 	if ('netcheck_targets' in body) return 'settings.netcheck';
 	if ('public_url' in body || 'machine_url' in body) return 'settings.urls';
-	return undefined;
+	const lowered = [...RETENTION_FIELDS, ...BACKUP_FIELDS].some(
+		(f) => f.kind === 'number' && f.key in body && Number(body[f.key]) < Number(current[f.key])
+	);
+	return lowered ? 'settings.retention' : undefined;
 }
 
 /** Input values; a number input binds numbers (or null when empty). */

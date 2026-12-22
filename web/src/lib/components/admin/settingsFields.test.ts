@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { HubSettings } from '#lib/api/types/admin.js';
 import { confirmFor, groupFields, type FieldDef } from './settingsFields.js';
 
 const f = (key: string, group?: string) => ({ key, kind: 'number', group }) as FieldDef;
@@ -22,8 +23,21 @@ describe('groupFields', () => {
 });
 
 describe('confirmFor', () => {
+	const current = { self_backup_keep: 7, retention_raw_h: 48, ssl_warn_d: 30 } as HubSettings;
 	const cases: { name: string; body: Record<string, string | number>; want?: string }[] = [
-		{ name: 'nothing for other settings', body: { self_backup_keep: 5 } },
+		{ name: 'nothing for other settings', body: { ssl_warn_d: 20 } },
+		{ name: 'nothing for a raised limit', body: { self_backup_keep: 9, retention_raw_h: 72 } },
+		{ name: 'fewer archives', body: { self_backup_keep: 5 }, want: 'settings.retention' },
+		{
+			name: 'less history',
+			body: { self_backup_keep: 9, retention_raw_h: 24 },
+			want: 'settings.retention'
+		},
+		{
+			name: 'addresses cover a lowered limit',
+			body: { public_url: 'https://hub.example.com', self_backup_keep: 5 },
+			want: 'settings.urls'
+		},
 		{ name: 'addresses', body: { public_url: 'https://hub.example.com' }, want: 'settings.urls' },
 		{ name: 'targets', body: { netcheck_targets: 'dns.example:53' }, want: 'settings.netcheck' },
 		{
@@ -32,7 +46,7 @@ describe('confirmFor', () => {
 			want: 'settings.netcheck'
 		}
 	];
-	it.each(cases)('S1-NET-5 S0-SET-2 $name', ({ body, want }) => {
-		expect(confirmFor(body)).toBe(want);
+	it.each(cases)('S1-NET-5 S0-SET-2 S0-SET-5 $name', ({ body, want }) => {
+		expect(confirmFor(body, current)).toBe(want);
 	});
 });

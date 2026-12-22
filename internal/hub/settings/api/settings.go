@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/hub/access"
@@ -70,16 +71,20 @@ type settingsMeta struct {
 	PublicURL       *change  `json:"public_url,omitempty"`
 	MachineURL      *change  `json:"machine_url,omitempty"`
 	NetcheckTargets *change  `json:"netcheck_targets,omitempty"`
+	// lowered: the hub keeps less history or fewer archives than before.
+	lowered bool
 }
 
-// confirmAction names the confirmation a change needs, "" for none. A request has one confirm token, so the
-// stricter settings.netcheck, which also asks for the code, covers a change of the addresses with it (S1-NET-5).
+// confirmAction names the confirmation a change needs, "" for none. A request has one confirm token, so the one for
+// the network check covers the addresses (S1-NET-5), and both cover a lowered limit (S0-SET-5).
 func (m settingsMeta) confirmAction() string {
 	switch {
 	case m.NetcheckTargets != nil:
 		return "settings.netcheck"
 	case m.PublicURL != nil || m.MachineURL != nil:
 		return "settings.urls"
+	case m.lowered:
+		return "settings.retention"
 	}
 	return ""
 }
@@ -232,6 +237,8 @@ func (a *Routes) merge(s settings.Settings, b settingsPatch) (settings.Settings,
 			continue
 		}
 		if *rule.value != *rule.current {
+			keeps := rule.key == "self_backup_keep" || strings.HasPrefix(rule.key, "retention_")
+			meta.lowered = meta.lowered || keeps && *rule.value < *rule.current
 			*rule.current = *rule.value
 			meta.Fields = append(meta.Fields, rule.key)
 		}

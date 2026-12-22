@@ -20,6 +20,9 @@ const CODE_ACTIONS = new Set([
 	'member.self',
 	'invite.create',
 	'settings.netcheck',
+	'settings.urls',
+	'settings.retention',
+	'workspace.totp_off',
 	'smtp.update',
 	'smtp.delete',
 	'telegram_bot.update',
@@ -28,6 +31,11 @@ const CODE_ACTIONS = new Set([
 
 export function needsCode(action: string | undefined, totp: boolean): boolean {
 	return totp && action !== undefined && CODE_ACTIONS.has(action);
+}
+
+/** Whether the input is a code of an authenticator app, spaces allowed, and not a recovery code (S18-LOG-5). */
+export function isAppCode(code: string): boolean {
+	return /^\d{6}$/.test(code.replaceAll(' ', ''));
 }
 
 /** A missing or wrong code: shown on the code field, not the password field. */

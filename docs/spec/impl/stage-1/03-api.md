@@ -40,7 +40,8 @@ Settings route 14 gains the writable fields `netcheck_targets` (S1-NET-4) and `r
 ## Types
 
 ```
-Channel  {id, name, type, enabled, is_default, config, last_status, last_error, last_sent_ms, created, updated}
+Channel  {id, name, type, enabled, is_default, config, last_status, last_error, last_sent_ms, created_by, created, updated}
+         created_by = user id or null (S0-MEM-6)
          config (telegram) = {bot_token: masked, chat_id: string}
 Rule     {id, name, kind, target_type, target_id, threshold, duration_s, repeat_s, enabled, global, mandatory,
           channel_ids:[…], created, updated}

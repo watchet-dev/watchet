@@ -675,6 +675,9 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 		if row.action == "settings.netcheck" {
 			body = map[string]string{"netcheck_targets": "192.0.2.1:443"}
 		}
+		if row.action == "settings.retention" {
+			body = map[string]int{"self_backup_keep": 6}
+		}
 	case "POST /api/watchet/workspaces":
 		body = map[string]string{"name": "New Workspace", "slug": "new-workspace"}
 	case "PATCH /api/watchet/workspaces/{id}":
@@ -929,7 +932,8 @@ func TestS0_MAT_4_LossOfAccess(t *testing.T) {
 func TestS0_MAT_5_ConfirmationMatrix(t *testing.T) {
 	rows := append([]matrixRow(nil), matrix...)
 	rows = append(rows, matrixRow{"PATCH /api/watchet/users/{id}", adminRow, "user.admin"},
-		matrixRow{"PATCH /api/watchet/settings", adminRow, "settings.netcheck"})
+		matrixRow{"PATCH /api/watchet/settings", adminRow, "settings.netcheck"},
+		matrixRow{"PATCH /api/watchet/settings", adminRow, "settings.retention"})
 	for _, row := range rows {
 		if row.action == "" {
 			continue
@@ -993,6 +997,8 @@ func TestS0_MAT_5_ConfirmationMatrix(t *testing.T) {
 				req.body = map[string]string{"machine_url": "https://another-machine.test.local"}
 			case "settings.netcheck":
 				req.body = map[string]string{"netcheck_targets": "192.0.2.2:443"}
+			case "settings.retention":
+				req.body = map[string]int{"self_backup_keep": 5}
 			}
 			if row.action == "server.delete" {
 				f.want(send(valid), 404, "not_found")

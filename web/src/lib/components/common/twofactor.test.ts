@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '#lib/api/http.js';
-import { isCodeError, needsCode, recoveryFile } from './twofactor.js';
+import { isAppCode, isCodeError, needsCode, recoveryFile } from './twofactor.js';
 
 describe('needsCode', () => {
 	it('S18-CNF-1 asks for a code on the listed actions when TOTP is on', () => {
@@ -19,6 +19,9 @@ describe('needsCode', () => {
 			'member.self',
 			'invite.create',
 			'settings.netcheck',
+			'settings.urls',
+			'settings.retention',
+			'workspace.totp_off',
 			'smtp.update',
 			'smtp.delete',
 			'telegram_bot.update',
@@ -37,7 +40,6 @@ describe('needsCode', () => {
 	});
 
 	it('S18-CNF-1 leaves other actions and users without TOTP as they were', () => {
-		expect(needsCode('settings.urls', true)).toBe(false);
 		expect(needsCode('workspace.suspend', true)).toBe(false);
 		expect(needsCode(undefined, true)).toBe(false);
 		expect(needsCode('user.admin', false)).toBe(false);
@@ -50,6 +52,19 @@ describe('isCodeError', () => {
 		expect(isCodeError(new ApiError(403, 'totp_code_required', ''))).toBe(true);
 		expect(isCodeError(new ApiError(403, 'password_invalid', ''))).toBe(false);
 		expect(isCodeError(new Error('x'))).toBe(false);
+	});
+});
+
+describe('isAppCode', () => {
+	it.each([
+		['123456', true],
+		[' 123 456 ', true],
+		['12345', false],
+		['1234567', false],
+		['aaaaa-bbbbb', false],
+		['', false]
+	])('S18-LOG-5 tells an authenticator code from a recovery code: %j', (code, want) => {
+		expect(isAppCode(code)).toBe(want);
 	});
 });
 
