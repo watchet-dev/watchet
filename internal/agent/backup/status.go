@@ -49,6 +49,7 @@ type LocalSources struct {
 	CheckError                  func() string
 
 	reloadMu sync.Mutex
+	status   AgentStatus // of the last report, under reloadMu
 	mu       sync.RWMutex
 	sources  []Source // of the last good read; after a failed one each carries its error
 	fileErr  string   // of the last read
@@ -124,12 +125,13 @@ func (s *LocalSources) Reload(ctx context.Context) error {
 	for i := range sources {
 		source := &sources[i]
 		if fileErr != nil {
-			source.Error = fileError
+			source.Error, source.probeFailed = fileError, false
 		} else if source.Error == "" {
 			if checkError != "" {
 				source.Error = checkError
 			} else {
 				source.Tool, source.ToolVersion, source.Error = s.probe(ctx, *source)
+				source.probeFailed = source.Error != ""
 			}
 		}
 		if !sourceName.MatchString(source.Name) || !reportableType(source.Type) {
@@ -156,14 +158,52 @@ func (s *LocalSources) Reload(ctx context.Context) error {
 	if unreportable != 0 {
 		slog.WarnContext(ctx, "database sources have an invalid name or type", "count", unreportable)
 	}
-	if s.sender != nil {
-		data, err := json.Marshal(status)
-		if err != nil {
-			return err
-		}
-		return s.sender.Durable("report", proto.Report{Name: "backup.agent_status", Data: data})
+	s.status = status
+	return s.report()
+}
+
+// report sends the last status. The caller holds reloadMu.
+func (s *LocalSources) report() error {
+	if s.sender == nil {
+		return nil
 	}
-	return nil
+	data, err := json.Marshal(s.status)
+	if err != nil {
+		return err
+	}
+	return s.sender.Durable("report", proto.Report{Name: "backup.agent_status", Data: data})
+}
+
+// recheck repeats a failed tool check for a run: the container may have been down when the agent started. A check that
+// passes now also clears the error at the hub. The source file is read only by Reload (S5-CONF-3).
+func (s *LocalSources) recheck(ctx context.Context, source Source) Source {
+	if !source.probeFailed {
+		return source
+	}
+	failed := source
+	source.Tool, source.ToolVersion, source.Error = s.probe(ctx, source)
+	source.probeFailed = source.Error != ""
+	// A reload in progress checks every source itself.
+	if source.probeFailed || !s.reloadMu.TryLock() {
+		return source
+	}
+	defer s.reloadMu.Unlock()
+	i := slices.Index(s.sources, failed)
+	if i < 0 {
+		return source
+	}
+	s.mu.Lock()
+	s.sources[i] = source
+	s.mu.Unlock()
+	reported := slices.IndexFunc(s.status.Sources, func(item SourceStatus) bool { return item.Name == source.Name })
+	if reported < 0 {
+		return source
+	}
+	s.status.Sources[reported].Error, s.status.Sources[reported].ToolVersion = "", cutString(source.ToolVersion, 200)
+	if err := s.report(); err != nil {
+		slog.WarnContext(ctx, "cannot report a database source", "error", redact.String(err.Error()))
+	}
+	return source
 }
 
 func reportableType(typ string) bool { return typ == "postgres" || typ == "mysql" || typ == "sqlite" }

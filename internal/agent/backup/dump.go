@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -17,6 +19,7 @@ type DumpPlan struct {
 	Argv, Env []string
 	Temp      string
 	secrets   []string
+	sqlite    string // the path of a SQLite database
 }
 
 func (p DumpPlan) Cleanup() {
@@ -31,8 +34,8 @@ func (p DumpPlan) PrepareSQLite(ctx context.Context, search string, env []string
 
 func (p DumpPlan) PrepareSQLiteAs(ctx context.Context, search string, env []string, stderr io.Writer, user *syscall.Credential) error {
 	command := LocalCommand{Argv: p.Argv, Search: search, Env: env, Stderr: stderr, User: user}
-	if code, err := command.Run(ctx); err != nil || code != 0 {
-		return fmt.Errorf("sqlite backup failed with code %d", code)
+	if err := p.copySQLite(ctx, command); err != nil {
+		return err
 	}
 	var output firstLine
 	command.Argv, command.Stdout = []string{"sqlite3", p.Temp, "PRAGMA integrity_check"}, &output
@@ -43,6 +46,66 @@ func (p DumpPlan) PrepareSQLiteAs(ctx context.Context, search string, env []stri
 		return errors.New("sqlite integrity check failed")
 	}
 	return nil
+}
+
+const sqliteAttempts = 3
+
+// copySQLite runs the plan's .backup. The last connection to a WAL database removes the log, and sqlite3 would have to
+// create it again, which the agent's read access does not allow. Such a database is read as an immutable file, and the
+// copy counts only when the database did not change meanwhile.
+func (p DumpPlan) copySQLite(ctx context.Context, command LocalCommand) error {
+	for range sqliteAttempts {
+		if err := os.Truncate(p.Temp, 0); err != nil {
+			return errors.New("cannot prepare the sqlite copy")
+		}
+		before := restingWAL(p.sqlite)
+		command.Argv = slices.Clone(p.Argv)
+		if before.path != "" {
+			uri := url.URL{Scheme: "file", Path: before.path, RawQuery: "mode=ro&immutable=1"}
+			command.Argv[2] = uri.String()
+		}
+		code, err := command.Run(ctx)
+		done := err == nil && code == 0
+		after := restingWAL(p.sqlite)
+		switch {
+		case done && (before.path == "" || after == before):
+			return nil
+		case ctx.Err() != nil || !done && after == before:
+			return fmt.Errorf("sqlite backup failed with code %d", code)
+		}
+	}
+	return errors.New("the sqlite database keeps changing while it is copied")
+}
+
+// walState identifies the contents of a WAL database that nobody has open; path is empty for any other database.
+type walState struct {
+	path           string
+	size, modified int64
+}
+
+func restingWAL(path string) walState {
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return walState{}
+	}
+	if _, err := os.Lstat(resolved + "-wal"); !errors.Is(err, os.ErrNotExist) {
+		return walState{}
+	}
+	file, err := os.Open(resolved)
+	if err != nil {
+		return walState{}
+	}
+	defer file.Close()
+	// Bytes 18 and 19 of the header are the write and read versions, 2 in WAL mode.
+	var header [20]byte
+	if _, err := io.ReadFull(file, header[:]); err != nil || header[18] != 2 || header[19] != 2 {
+		return walState{}
+	}
+	info, err := file.Stat()
+	if err != nil {
+		return walState{}
+	}
+	return walState{resolved, info.Size(), info.ModTime().UnixNano()}
 }
 
 // CleanTemp clears abandoned files from the backup module's temp directory.
@@ -134,6 +197,7 @@ func PrepareDump(source Source, self, tempDir string) (DumpPlan, error) {
 		plan.Argv = append([]string{source.Tool, "--defaults-extra-file=" + plan.Temp}, options...)
 	case "sqlite":
 		plan.Temp, err = createTemp(tempDir, "")
+		plan.sqlite = source.Path
 		plan.Argv = []string{"sqlite3", "-bail", source.Path, ".backup " + strconv.Quote(plan.Temp)}
 	default:
 		return DumpPlan{}, errors.New("unknown database source type")

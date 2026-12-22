@@ -52,6 +52,7 @@ type flags struct {
 	laravel, databases       directories
 	supplied, existing, file string
 	dryRun, yes, rotate      bool
+	previous                 []backup.Source // the entries of databases.yaml
 }
 
 type directories []string
@@ -145,6 +146,7 @@ func (o Options) setup(ctx context.Context, args []string, in *bufio.Reader) int
 		if err != nil {
 			return o.fail(err.Error())
 		}
+		opts.previous = previous
 	}
 	// A server set up before may have a new, empty repository on the hub (S14-TGT-13), which needs no database that
 	// setup can reach.

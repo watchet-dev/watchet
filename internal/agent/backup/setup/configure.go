@@ -53,6 +53,10 @@ func (o Options) configure(ctx context.Context, in *bufio.Reader, candidates []c
 		}
 		finished, code := o.configureDatabase(ctx, server, sources, opts, existingPassword)
 		status = max(status, code)
+		if len(finished) != 0 {
+			finished, code = o.keepEntries(finished, opts)
+			status = max(status, code)
+		}
 		completed = append(completed, finished...)
 	}
 	return completed, restart, status
@@ -110,6 +114,56 @@ func (o Options) configureDatabase(ctx context.Context, server databaseServer, s
 		sources[i].User, sources[i].PasswordFile = dbUser, passwordPath
 	}
 	return sources, 0
+}
+
+// keepEntries gives configured sources that databases.yaml already lists their own user and password file, which the
+// agent goes on using, and brings those files up to date after the backup user got a new password (S5-SET-14). An
+// entry it cannot bring up to date is left out, with the lines to change printed.
+func (o Options) keepEntries(configured []backup.Source, opts flags) ([]backup.Source, int) {
+	account, path, server := configured[0].User, configured[0].PasswordFile, applicationServerKey(configured[0])
+	password, changed := []byte(nil), path != "" && (opts.rotate || opts.existing != "")
+	if changed {
+		var err error
+		if password, err = readFile(path); err != nil {
+			return nil, o.fail("cannot read database password")
+		}
+	}
+	status := 0
+	for _, entry := range opts.previous {
+		if applicationServerKey(entry) != server {
+			continue
+		}
+		i := slices.IndexFunc(configured, func(source backup.Source) bool { return source.Name == entry.Name })
+		current := entry.User == account && filepath.Clean(entry.PasswordFile) == path
+		if changed && entry.Error == "" && !current && (i >= 0 || entry.User == account) {
+			if entry.User != account || entry.PasswordFile == "" || o.sharedSecret(entry, opts.previous) {
+				fmt.Fprintf(o.Out, "%s: databases.yaml keeps its own user or password file for this source.\n"+
+					"Change its lines to these, then run the command again:\n\n    user: %s\n    password_file: %s\n\n",
+					entry.Name, quotedYAML(account), quotedYAML(path))
+				status = 3
+				if i >= 0 {
+					configured = slices.Delete(configured, i, i+1)
+				}
+				continue
+			}
+			if err := o.atomicWrite(filepath.Clean(entry.PasswordFile), password); err != nil {
+				return nil, o.fail("cannot write database password")
+			}
+		}
+		if i >= 0 {
+			configured[i] = entry
+		}
+	}
+	return configured, status
+}
+
+// sharedSecret reports that an entry's password file also holds another account's password or the repository's.
+func (o Options) sharedSecret(entry backup.Source, entries []backup.Source) bool {
+	path := filepath.Clean(entry.PasswordFile)
+	return path == filepath.Join(o.secretDir(), "restic.pw") || slices.ContainsFunc(entries, func(other backup.Source) bool {
+		return other.PasswordFile != "" && filepath.Clean(other.PasswordFile) == path &&
+			(other.User != entry.User || applicationServerKey(other) != applicationServerKey(entry))
+	})
 }
 
 // printManual saves the password and the ready SQL next to the other secrets and prints the steps

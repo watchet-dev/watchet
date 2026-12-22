@@ -807,6 +807,76 @@ func TestS5_SET_14_LostPasswordAsksForRotateWithoutWritingOne(t *testing.T) {
 	}
 }
 
+// databases.yaml keeps an existing entry byte for byte, so new credentials must reach the file the entry names. Only
+// what the agent will use after the setup may be called configured.
+func TestS5_SET_9_S5_SET_14_NewCredentialsReachExistingEntries(t *testing.T) {
+	const rotated, supplied = "rotated", "supplied-fixture"
+	for name, tc := range map[string]struct {
+		opts       flags
+		user, file string
+		other      string // the password file of another server's entry
+		want       string // what the entry's file holds afterwards; "" for unchanged
+		manual     bool
+	}{
+		"rotate":                         {opts: flags{rotate: true}, user: backupUser, file: "app.pw", want: rotated},
+		"supplied user":                  {opts: flags{existing: backupUser}, user: backupUser, file: "app.pw", want: supplied},
+		"plain rerun":                    {user: "own_user", file: "app.pw"},
+		"rotate, own user":               {opts: flags{rotate: true}, user: "own_user", file: "app.pw", manual: true},
+		"supplied user, own user":        {opts: flags{existing: backupUser}, user: "own_user", file: "app.pw", manual: true},
+		"rotate, file of another server": {opts: flags{rotate: true}, user: backupUser, file: "app.pw", other: "app.pw", manual: true},
+		"rotate, repository password":    {opts: flags{rotate: true}, user: backupUser, file: "restic.pw", manual: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			etc := t.TempDir()
+			secrets := filepath.Join(etc, "secrets")
+			var out bytes.Buffer
+			o := Options{Options: backup.Options{Etc: etc}, Etc: etc, TestMode: true, Out: &out, Docker: existingUserDocker{}}
+			server := databaseServer{Kind: "mysql", Container: "shared-db", Env: map[string]string{"MYSQL_ROOT_PASSWORD": "fixture"}}
+			if tc.opts.existing != "" {
+				o.Docker, server.Manual = deniedDocker{}, true
+			}
+			for _, file := range []string{tc.file, "docker-shared-db.pw"} {
+				if err := o.writeSecret(file, "old-fixture\n"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			entry := func(name, docker, user, file string) backup.Source {
+				return backup.Source{Name: name, Type: "mysql", Database: name, Docker: docker, Port: 3306, User: user, PasswordFile: filepath.Join(secrets, file)}
+			}
+			shop := entry("shop", "shared-db", tc.user, tc.file)
+			tc.opts.previous = []backup.Source{shop}
+			if tc.other != "" {
+				tc.opts.previous = append(tc.opts.previous, entry("blog", "other-db", backupUser, tc.other))
+			}
+			completed, _, code := o.configure(t.Context(), nil, []candidate{{source: shop, server: server}}, []int{0}, tc.opts, supplied)
+			current, err := os.ReadFile(filepath.Join(secrets, "docker-shared-db.pw"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := "old-fixture\n"
+			switch tc.want {
+			case rotated:
+				if want = string(current); want == "old-fixture\n" {
+					t.Fatal("the password was not rotated")
+				}
+			case supplied:
+				want = supplied + "\n"
+			}
+			if held, err := os.ReadFile(shop.PasswordFile); err != nil || string(held) != want {
+				t.Errorf("the entry's password file holds %q, want %q (%v)", held, want, err)
+			}
+			lines := "    user: 'watchet_backup'\n    password_file: '" + filepath.Join(secrets, "docker-shared-db.pw") + "'\n"
+			if tc.manual {
+				if code != 3 || len(completed) != 0 || !strings.Contains(out.String(), lines) {
+					t.Fatalf("exit %d, configured %+v, output:\n%s", code, completed, out.String())
+				}
+			} else if code != 0 || len(completed) != 1 || completed[0] != shop || out.Len() != 0 {
+				t.Fatalf("exit %d, configured %+v, output:\n%s", code, completed, out.String())
+			}
+		})
+	}
+}
+
 func TestS5_SET_4_ManualMySQLSQLSetsThePassword(t *testing.T) {
 	etc := t.TempDir()
 	o := Options{Options: backup.Options{Etc: etc}, Etc: etc, TestMode: true, Docker: deniedDocker{}}
