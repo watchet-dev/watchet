@@ -161,6 +161,8 @@ this order: `manifest.json`, `watchet.db`.
 - **S0-BAK-10** `watchet backup download <name> --out <file>` accepts only names matching the archive pattern (no
   path separators), writes `<file>` with mode `0600`, refuses to overwrite without `--force`, and writes
   `selfbackup.download`.
+- **S0-BAK-11** `POST /api/watchet/self-backups` has 10 minutes, as the scheduled job does, instead of the general
+  request deadline, so a database that takes longer to copy than an ordinary request is still backed up.
 
 ## CLI (`cmd/hub`, `internal/hub/cli`)
 

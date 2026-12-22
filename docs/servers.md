@@ -15,7 +15,9 @@ and works once, for 30 minutes. The server page waits for the agent and shows "C
 If the command expired, press **New install command**.
 
 **Rotate token** on the server page disconnects the agent at once and issues a new install command; rerun it on
-the server. **Delete server** disconnects the agent, resolves its incidents and deletes its metric history.
+the server. When the server has backups, the workspace also gets a "Backup read access" notice, because the agent
+with the new token can read them. **Delete server** disconnects the agent, resolves its incidents and deletes its
+metric history.
 
 ## Groups
 
@@ -72,7 +74,8 @@ uptime), **Containers** (with Docker monitoring on), **Disks**, **Incidents** an
 Charts cover 1 hour to 1 year, or a **Custom** range of up to 400 days. The hub picks the resolution: raw
 samples for up to six hours, minute averages for up to seven days, hourly averages beyond. Minute data lags two
 to three minutes behind, hourly data up to an hour. Raw samples are kept for 24 hours, minute averages for 7 days
-and hourly averages for 365 days; a hub admin changes this in **Admin → Settings → Data retention**.
+and hourly averages for 365 days; a hub admin changes this in **Admin → Settings → Data retention**
+(keeping less asks for the password, because the older data is deleted).
 
 Container history is not kept yet: the **Containers** tab shows the current state.
 

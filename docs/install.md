@@ -201,8 +201,9 @@ server page ([Remote updates](agent.md#remote-updates)).
   `docker compose run --rm --no-deps watchet backup restore /data/FILE` and `docker compose up -d`.
 
 A restore signs everyone out and cancels open invites. Agent tokens and DSN keys rotated after the backup work
-again, so rotate them once more if they leaked. Restoring into an empty directory moves every internal counter
-10,000 ahead, so identifiers issued after the backup are not reused.
+again, so rotate them once more if they leaked. Changes that were waiting to take effect are held: an approved move of
+backup storage needs a new approval, and a pending reduction of backup retention is dropped. Restoring into an empty
+directory moves every internal counter 10,000 ahead, so identifiers issued after the backup are not reused.
 
 ## Move the hub
 

@@ -93,7 +93,7 @@ const backups = "/api/watchet/self-backups"
 func TestS0_BAK_1_S0_BAK_2_S0_BAK_4_S0_BAK_5_S0_BAK_6_archive(t *testing.T) {
 	h, a := fixture(t)
 	admin := h.Login(apptest.AdminEmail, apptest.Password)
-	response := admin.Do("PATCH", "/api/watchet/settings", map[string]int{"self_backup_keep": 1})
+	response := admin.Do("PATCH", "/api/watchet/settings", map[string]int{"self_backup_keep": 1}, apptest.Confirm("settings.retention", "global"))
 	if response.Status() != 200 {
 		t.Fatalf("settings: %d %s", response.Status(), response.Code())
 	}
@@ -181,10 +181,50 @@ func TestS0_BAK_3_diskRefusal(t *testing.T) {
 	}
 }
 
+// A large database takes minutes to pack: the button has the time the scheduled backup has, not the 15 s of a request.
+// Here the write that records the archive waits for another one while the hub's clock moves on.
+func TestS0_BAK_11_CreateOutlivesTheRequestDeadline(t *testing.T) {
+	h, a := fixture(t)
+	admin := h.Login(apptest.AdminEmail, apptest.Password)
+	held, release, wrote := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+	go func() {
+		wrote <- a.DB.Write(context.WithoutCancel(t.Context()), func(*db.Tx) error {
+			close(held)
+			<-release
+			return nil
+		})
+	}()
+	<-held
+	created := make(chan *apptest.Response, 1)
+	go func() { created <- admin.Do("POST", backups, nil) }()
+	// The database is copied by now; the clock moves while the archive waits to be recorded.
+	pattern := filepath.Join(a.Config.DataDir, "backups", ".backup-*", "archive")
+	for deadline := time.Now().Add(time.Minute); ; time.Sleep(5 * time.Millisecond) {
+		if files, _ := filepath.Glob(pattern); len(files) == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("no archive in the staging directory")
+		}
+	}
+	h.Clock().Advance(5 * time.Minute)
+	time.Sleep(100 * time.Millisecond)
+	close(release)
+	if err := <-wrote; err != nil {
+		t.Fatal(err)
+	}
+	if r := <-created; r.Status() != 201 {
+		t.Fatalf("create after five minutes: %d %s", r.Status(), r.Code())
+	}
+	if items, err := a.SelfBackup.List(); err != nil || len(items) != 1 {
+		t.Fatalf("archives: %v %v", items, err)
+	}
+}
+
 func TestS0_BAK_3_S0_BAK_7_OversizeDatabaseIsRefused(t *testing.T) {
 	h, a := fixture(t)
 	admin := h.Login(apptest.AdminEmail, apptest.Password)
-	if r := admin.Do("PATCH", "/api/watchet/settings", map[string]int{"self_backup_keep": 1}); r.Status() != 200 {
+	if r := admin.Do("PATCH", "/api/watchet/settings", map[string]int{"self_backup_keep": 1}, apptest.Confirm("settings.retention", "global")); r.Status() != 200 {
 		t.Fatalf("settings: %d %s", r.Status(), r.Code())
 	}
 	r := admin.Do("POST", backups, nil)

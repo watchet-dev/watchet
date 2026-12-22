@@ -237,7 +237,8 @@ You need restic 0.17 or later, the repository password and HTTPS access to the h
    `mysql NEWDB < app.sql` for MySQL and MariaDB (in PowerShell `cmd.exe /c 'mysql NEWDB < app.sql'`). For
    SQLite, stop the app and put the file in place after `sqlite3 FILE 'PRAGMA integrity_check'`.
 
-Every read token sends a "Backup read access" notice to the workspace.
+Every read token sends a "Backup read access" notice to the workspace, and so does **Rotate token** on a server with
+backups.
 
 ## Deleted servers and recovery without the hub
 

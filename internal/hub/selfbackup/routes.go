@@ -3,16 +3,22 @@ package selfbackup
 import (
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/watchet-dev/watchet/internal/hub/access"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 )
 
+// CreateTimeout bounds one backup, scheduled or asked for over HTTP: packing a large database takes minutes
+// (S0-BAK-11).
+const CreateTimeout = 10 * time.Minute
+
 // Register mounts metadata and create routes. Archives stay local.
 func (s *Service) Register(r *httpx.Router) {
 	r.Handle("GET /api/watchet/self-backups", access.Admin, s.listRoute)
-	r.Handle("POST /api/watchet/self-backups", access.Admin, s.createRoute)
+	r.Handle("POST /api/watchet/self-backups", access.Admin, s.createRoute, httpx.Deadline(CreateTimeout),
+		httpx.LongWrite(CreateTimeout+5*time.Second))
 }
 
 func (s *Service) listRoute(w http.ResponseWriter, _ *http.Request) error {

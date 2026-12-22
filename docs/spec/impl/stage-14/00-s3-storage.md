@@ -191,6 +191,7 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
 - **S14-TGT-3** Approve (route `S14-API-5`, hub admin, confirm token checked first, with an authenticator code as
   in `S14-TGT-2`): a proposed change is probed again (a failure → 422 `probe_failed`, the proposal stays), becomes
   approved with `effective_ms` = now + 24 h, notifies the workspace (`backup_target_approved`) and is audited.
+  Restoring a self-backup withdraws the approval (`S5-HK-4`).
 - **S14-TGT-4** Cancel (`S14-API-4` by a member with the manage permission, `S14-API-5` by a hub admin): a proposed
   or approved change not yet applied is cancelled, its secret key forgotten, the workspace notified
   (`backup_target_cancelled`), and audited.

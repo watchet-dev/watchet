@@ -141,6 +141,9 @@ func (s *Storage) RegisterPolicy(cfg PolicyConfig, engine *alerting.Engine, runn
 	if err := s.gateway.OnResult(maintenanceCommand, p.onResult); err != nil {
 		return err
 	}
+	if err := restore.OnRestore(p.restoreChanges); err != nil {
+		return err
+	}
 	if err := restore.OnRestore(p.restoreWindows); err != nil {
 		return err
 	}

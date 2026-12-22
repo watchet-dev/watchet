@@ -486,7 +486,7 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
   | `backup_mass_delete` | `backup_repo` | critical | point, mandatory; `S5-POL-5` |
   | `backup_large_cleanup_allowed` | `backup_repo` | info | point, mandatory; route 141 |
   | `backup_retention_lowered` | `backup_job` | info | point, mandatory; `S5-RET-2` |
-  | `backup_read_access` | `backup_repo` | info | point, mandatory; route 142 (a CLI token, `S5-CLI-2`, sends none: its audit row records it) |
+  | `backup_read_access` | `backup_repo` | info | point, mandatory; route 142 (a CLI token, `S5-CLI-2`, sends none: its audit row records it); `S5-ALR-5` |
   | `backup_storage_low` | `hub` | critical | state, hub level; `S5-BUD-2` |
 
 - **S5-ALR-3** Event fields: `SourceName` = `<source> @ <server name>` (job) or the server name (repository);
@@ -495,6 +495,9 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
   No reason carries a password, token or dump content.
 - **S5-ALR-4** `ResolveAll` for a job when it is disabled, when its source turns `present` 0 and when its server is
   deleted; for a repository when it is archived.
+- **S5-ALR-5** Rotating the agent token of a server (`S1-SRV-4`) whose repository holds an initialized restic
+  repository raises `backup_read_access`, in the rotation's transaction, naming the user: the agent that takes the new
+  token can read the backups as a read token can. A server without backups raises nothing.
 
 ## Housekeeping (`backups`)
 
@@ -512,6 +515,10 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
   it turns 0, NULL when 1); `unknown_snapshots` = files under `snapshots/` with no row. Row updates in chunks.
 - **S5-HK-3** Self-backup restore hook (`selfbackup.OnRestore`): closes every open or closing window in the
   restored database (`S5-POL-6`) and prints the count; counters are rescanned at the next start anyway.
+- **S5-HK-4** The same hook holds the delayed changes of the restored database, which may have been cancelled after
+  the backup was made and whose waiting time has passed: an approved storage change (`S14-TGT-3`) goes back to
+  proposed and needs a new approval, a waiting retention reduction (`S5-RET-2`) is dropped, and the report has a line
+  with the count of each. Neither deletes a dump or loses the proposal.
 
 ## Agent: local source file (`internal/agent/backup`)
 

@@ -1,10 +1,13 @@
 package backups_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -12,9 +15,11 @@ import (
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/hub/apptest"
+	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
 	"github.com/watchet-dev/watchet/internal/hub/s3"
 	"github.com/watchet-dev/watchet/internal/hub/s3/s3test"
+	"github.com/watchet-dev/watchet/internal/hub/selfbackup"
 )
 
 type targetFixture struct {
@@ -317,6 +322,67 @@ func TestS14_TGT_4_S14_API_4_CancelForgetsTheSecret(t *testing.T) {
 	}
 	if n := f.m.spy.count("backup_target_cancelled"); n != 2 {
 		t.Fatalf("cancel alerts = %d", n)
+	}
+}
+
+// A restore brings back changes that waited when the backup was made, also those cancelled since: none of them may take
+// effect until a person asks for it again.
+func TestS5_HK_4_RestoreHoldsDelayedChanges(t *testing.T) {
+	f := newTargetFixture(t)
+	f.hub.Exec(t, "UPDATE workspaces SET allow_private_targets=1 WHERE id=?", f.seed.W.ID)
+	f.do(t, "POST", "?create=true", nil, 200)
+	approve := func(id string) {
+		t.Helper()
+		expectStatus(t, f.seed.Adm.Do("POST", "/api/watchet/hub/backups/targets/"+id+"/approve", nil, apptest.Confirm("backup.target_approve", id)), 200, "")
+	}
+	var target targetView
+	f.propose(t, f.ownBucket(s3test.SecretKey), 201, "").Decode(&target)
+	approve(target.ID)
+	f.hub.Exec(t, "UPDATE backup_targets SET apply_error='copy_failed',apply_error_ms=1")
+	f.hub.Exec(t, "UPDATE backup_repos SET unreadable_since_ms=1")
+	f.hub.Exec(t, "INSERT INTO backup_sources(id,server_id,name,type,created,updated) VALUES ('source',?,'db','sqlite',1,1)", f.server)
+	f.hub.Exec(t, `INSERT INTO backup_jobs(id,source_id,retention_pending,retention_effective_ms,schedule_from_ms,created,updated)
+		VALUES ('job','source','{"last":1,"daily":0,"weekly":0,"monthly":0}',?,1,1,1)`, f.hub.Clock().Now().Add(7*24*time.Hour).UnixMilli())
+	kept := f.hub.Read(t, "SELECT retention FROM backup_jobs WHERE id='job'")[0]["retention"]
+	info, err := f.m.app.SelfBackup.Create(t.Context(), "schedule")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	archive := filepath.Join(f.m.app.Config.DataDir, "backups", info.Name)
+	var report bytes.Buffer
+	if err := selfbackup.Restore(t.Context(), dir, archive, f.m.app.Keys, f.m.app.SelfBackup.RestoreHooks(), &report); err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{
+		"1 approved backup storage change needs a new approval\n", "1 waiting retention reduction dropped\n",
+	} {
+		if !strings.Contains(report.String(), line) {
+			t.Errorf("the report lacks %q: %s", line, report.String())
+		}
+	}
+	if err := db.Inspect(t.Context(), filepath.Join(dir, "watchet.db"), func(ctx context.Context, q db.Querier) error {
+		var n int
+		for name, query := range map[string]string{
+			"storage change": `SELECT count(*) FROM backup_targets WHERE state='proposed' AND approved_by IS NULL AND approved_ms IS NULL
+				AND effective_ms IS NULL AND secret_key IS NOT NULL AND apply_error='' AND apply_error_ms IS NULL`,
+			"repository": "SELECT count(*) FROM backup_repos WHERE unreadable_since_ms IS NULL",
+			"retention": `SELECT count(*) FROM backup_jobs WHERE retention_pending IS NULL AND retention_effective_ms IS NULL
+				AND retention='` + kept.(string) + `'`,
+		} {
+			if err := q.QueryRowContext(ctx, query).Scan(&n); err != nil {
+				return err
+			}
+			if n != 1 {
+				t.Errorf("%s: %d rows as expected, want 1", name, n)
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
 }
 

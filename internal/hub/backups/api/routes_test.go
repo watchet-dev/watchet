@@ -249,6 +249,30 @@ func TestS5_TOK_1_S5_API_5_S5_API_6_S5_ALR_3_ConfirmedActions(t *testing.T) {
 	}
 }
 
+// A new agent token reads the repository of its server, so whoever may only manage servers cannot take one without the
+// notice that a read token raises. A server without backups has nothing to read.
+func TestS5_ALR_5_RotationOfAServerWithBackupsIsNoticed(t *testing.T) {
+	f := newBackupFixture(t)
+	notices := func() []map[string]any {
+		t.Helper()
+		return f.h.Read(t, "SELECT source_type,source_id,source_name,cause,url FROM incidents WHERE kind='backup_read_access'")
+	}
+	path := "/api/watchet/w/" + f.seed.W.Slug + "/servers/" + f.server + "/rotate-token"
+	confirm := apptest.Confirm("server.rotate_token", f.server)
+	assertStatus(t, f.seed.Dev.Do("POST", path, nil, confirm), 200, "")
+	if rows := notices(); len(rows) != 0 {
+		t.Fatalf("notice for a repository without dumps: %v", rows)
+	}
+	f.h.Exec(t, "UPDATE backup_repos SET initialized_ms=1 WHERE id='repo'")
+	assertStatus(t, f.seed.Dev.Do("POST", path, nil, confirm), 200, "")
+	rows := notices()
+	if len(rows) != 1 || rows[0]["source_id"] != "repo" || rows[0]["source_name"] != "Backup server" ||
+		rows[0]["url"] != "/w/"+f.seed.W.Slug+"/backups?repo=repo" ||
+		!strings.HasSuffix(rows[0]["cause"].(string), " issued a new agent token for Backup server: the agent that takes it can read its backups") {
+		t.Fatalf("notice for the rotation: %v", rows)
+	}
+}
+
 func TestS5_API_7_S5_API_8_S5_DSH_1_S5_OBS_1_S5_WIRE_1_ProductionWiring(t *testing.T) {
 	f := newBackupFixture(t)
 	f.h.Exec(t, `UPDATE backup_jobs SET enabled=1,enabled_ms=1,last_status='success',missed_since_ms=1 WHERE id='job'`)

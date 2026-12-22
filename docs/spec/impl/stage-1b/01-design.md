@@ -290,6 +290,7 @@ func (s *Service) RegisterPurge(name string, f func(ctx context.Context, tx *db.
   `token_prefix` cleared, `token_gen + 1`, `connected` 0 and `session_id` NULL, a new enrollment code as in S1-SRV-1; audit; after commit
   `Revoke(id, RevokeToken)`. Response `{enroll_code, install_cmd, enroll_expires_ms}`. It also serves the
   never-connected page's "New install command" (a lost enroll response): the unused token dies, a new code works.
+  For a server with backups it also raises a notice (`S5-ALR-5`).
 - **S1-SRV-5** Delete (route 83, confirm `server.delete` [id]) in one `db.Write`: `alerting.ResolveAll("server",
   id, "server deleted")`, every `RegisterPurge` hook in registration order with the transaction, delete the row
   (`agent_commands` cascade), audit. After commit `Revoke(id, RevokeDeleted)`. A failing hook rolls everything
