@@ -495,10 +495,27 @@ func TestS10_ST_4_RestartGivesAFullGrace(t *testing.T) {
 	}
 }
 
+func TestS10_ST_4_RestartAddsAtMostAnHour(t *testing.T) {
+	s := newScenario(t)
+	v := s.create(map[string]any{"name": "Weekly", "period_s": 3600, "grace_s": 86400})
+	s.okPing(http.MethodGet, path(v), "")
+	s.h.RestartAfter(26 * time.Hour)
+	s.h.Clock().Advance(59 * time.Minute)
+	s.deadlines()
+	if got := s.get(v.ID); got.Status != "up" {
+		t.Fatalf("expired within an hour of the start: %s", got.Status)
+	}
+	s.h.Clock().Advance(time.Minute)
+	s.deadlines()
+	if got := s.get(v.ID); got.Status != "down" {
+		t.Fatalf("a restart postponed the alert by the whole grace: %s", got.Status)
+	}
+}
+
 func TestS10_ST_2_S10_ST_4_LongGraceBacklogDoesNotHoldBackOthers(t *testing.T) {
 	s := newScenario(t)
 	short := s.create(map[string]any{"name": "Short", "period_s": 3600, "grace_s": 600})
-	long := s.create(map[string]any{"name": "Long", "period_s": 3600, "grace_s": 2 * 86400})
+	long := s.create(map[string]any{"name": "Long", "period_s": 3600, "grace_s": 3600})
 	s.okPing(http.MethodGet, path(short), "")
 	s.okPing(http.MethodGet, path(long), "")
 	s.h.Exec(t, `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<1000)
@@ -644,5 +661,45 @@ func TestS10_RET_1_Retention(t *testing.T) {
 	}
 	if got := s.get(steady.ID).Uptime["24h"]; got == nil || *got != 100 {
 		t.Fatalf("steady uptime = %v, want 100", got)
+	}
+}
+
+// fillPings gives a heartbeat n older pings and returns the time of the oldest.
+func (s scenario) fillPings(id string, n int) int64 {
+	s.t.Helper()
+	oldest := s.h.Clock().Now().Add(-24 * time.Hour).UnixMilli()
+	s.h.Exec(s.t, `WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM n WHERE i<?-1)
+ INSERT INTO heartbeat_pings (heartbeat_id,ts_ms,kind,rid) SELECT ?,?+i,'success','old-'||i FROM n`, n, id, oldest)
+	return oldest
+}
+
+func TestS10_RET_2_PingLogKeepsTheNewest(t *testing.T) {
+	s := newScenario(t)
+	v := s.create(map[string]any{"name": "Busy"})
+	oldest := s.fillPings(v.ID, 10000)
+	s.okPing(http.MethodGet, path(v)+"?rid=new", "")
+	if n := s.count(`SELECT 1 FROM heartbeat_pings WHERE heartbeat_id=?`, v.ID); n != 10000 {
+		t.Fatalf("the log holds %d pings, want 10000", n)
+	}
+	if s.count(`SELECT 1 FROM heartbeat_pings WHERE ts_ms=?`, oldest) != 0 ||
+		s.count(`SELECT 1 FROM heartbeat_pings WHERE rid='new'`) != 1 {
+		t.Fatal("the new ping did not replace the oldest one")
+	}
+}
+
+func TestS10_RET_2_LowDiskStopsTheLogNotTheState(t *testing.T) {
+	s := newScenario(t, apptest.WithEnv(map[string]string{"WATCHET_MIN_FREE_MB": "1048576", "WATCHET_BACKUP_MIN_FREE_GB": "2000"}))
+	v := s.create(map[string]any{"name": "Nightly"})
+	s.fillPings(v.ID, 100)
+	s.okPing(http.MethodGet, path(v)+"/fail?rid=one", "")
+	s.okPing(http.MethodGet, path(v)+"/fail?rid=one", "")
+	if n := s.count(`SELECT 1 FROM heartbeat_pings WHERE heartbeat_id=?`, v.ID); n != 100 {
+		t.Fatalf("the log grew to %d pings on a low disk", n)
+	}
+	if got := s.get(v.ID); got.Status != "down" || len(s.openIncidents(v.ID)) != 1 {
+		t.Fatalf("a failure on a low disk was lost: %s", got.Status)
+	}
+	if s.count(`SELECT 1 FROM heartbeat_pings WHERE rid='one'`) != 1 {
+		t.Fatal("the new ping is not in the log")
 	}
 }

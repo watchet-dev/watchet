@@ -178,5 +178,12 @@ func (s *Service) record(ctx context.Context, tx *db.Tx, target pingTarget, p Pi
 	if err := insertPing(ctx, tx, h.ID, p); err != nil {
 		return err
 	}
+	limit := maxPings
+	if s.db.DiskLow() {
+		limit = maxPingsLow
+	}
+	if err := dropOldestPing(ctx, tx, h.ID, limit); err != nil {
+		return err
+	}
 	return s.commit(ctx, tx, h, c)
 }

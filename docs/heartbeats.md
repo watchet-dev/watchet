@@ -17,7 +17,9 @@ workspace owner grants like the other keys.
    - **Every** a period, from one minute to 31 days. The next ping is due one period after the last successful
      one.
    - **Cron** a five-field expression (minute, hour, day of month, month, day of week) in a time zone. The form
-     lists the next three runs. The next ping is due at the first occurrence after the last successful one.
+     lists the next three runs. The next ping is due at the first occurrence after the last successful one. A run
+     that starts up to a minute early, because the job's clock is ahead, counts for its occurrence. When an autumn
+     clock change repeats an hour, a job with a fixed hour is expected once in it, as cron daemons run it.
 4. Set the grace: how late a ping may be before the heartbeat goes down, also one minute to 31 days. Give it
    the job's usual run time plus some slack.
 5. Save. The heartbeat's page shows its ping URL with copy buttons.
@@ -112,8 +114,8 @@ like a site's ([alerting guide](alerting.md)). A failure while the heartbeat is 
 incident instead of opening a second one. Notifications word these reasons in the recipient's language
 (English or Russian) and show the due time in their time zone.
 
-When the hub restarts, every heartbeat gets one full grace from the start before a missed deadline counts, so a
-job that pinged while the hub was down is not reported.
+When the hub restarts, every heartbeat gets its grace again, at most one hour, before a missed deadline counts, so
+a job that pinged while the hub was down has time to ping once more.
 
 ## Pause, mute and delete
 
@@ -133,9 +135,10 @@ heartbeats for the bar at the bottom, which moves, pauses, resumes, mutes, unmut
 
 ## History
 
-The ping log keeps pings for `retention_checks_d` days and status changes for `retention_checks_1h_d` days
-(Admin → Settings). Uptime is the share of time a heartbeat was up while it was up or down over the last 24 hours,
-7 and 30 days; time waiting for a first ping or paused does not count.
+The ping log keeps pings for `retention_checks_d` days, at most the newest 10 000 of each heartbeat, and status
+changes for `retention_checks_1h_d` days (Admin → Settings). When the hub's disk is nearly full, new pings replace
+the oldest ones instead of adding to the log. Uptime is the share of time a heartbeat was up while it was up or down
+over the last 24 hours, 7 and 30 days; time waiting for a first ping or paused does not count.
 
 ## Proxy
 
