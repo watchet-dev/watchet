@@ -3,7 +3,9 @@
 	// is never shown: an empty field keeps it, and a checkbox removes it.
 	import { t } from '#lib/i18n/index.svelte.js';
 	import CheckboxField from '#lib/components/common/CheckboxField.svelte';
+	import Callout from '#lib/components/common/Callout.svelte';
 	import Field from '#lib/components/common/Field.svelte';
+	import { isPlainPublic } from '#lib/utils/address.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { NTFY_SERVER, type ChannelDraft, type ChannelErrors } from './channel.js';
 
@@ -33,6 +35,9 @@
 		aria-describedby={errors.url ? 'ch-server-error' : undefined}
 	/>
 </Field>
+{#if isPlainPublic(draft.url)}
+	<Callout tone="warning">{t('notifications.field.url_plain')}</Callout>
+{/if}
 <Field
 	id="ch-topic"
 	label={t('notifications.field.topic')}

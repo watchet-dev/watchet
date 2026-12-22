@@ -166,6 +166,8 @@ export default {
 	'notifications.field.chat_help':
 		'A numeric chat ID, or @name of a public channel. Add the bot to the chat first.',
 	'notifications.field.url': 'URL',
+	'notifications.field.url_plain':
+		'This address uses http://, so alerts and tokens travel over the internet unencrypted. Use https:// if the server has it.',
 	'notifications.field.url_help': 'The hub sends each alert here as JSON.',
 	'notifications.field.method': 'Method',
 	'notifications.field.headers_help':

@@ -36,6 +36,8 @@ allowed.
   those of a hub channel through the policy with private targets allowed: LAN, Tailscale and Docker networks are
   reached, loopback, link-local, cloud metadata and broadcast addresses are refused. A refused address fails the
   attempt. Redirects are not followed.
+- **S15-CH-4** The forms of the webhook, ntfy and Slack / Mattermost channels warn when the address is plain `http://` to
+  a host that is not local or private: alerts and tokens would cross the internet unencrypted. They do not stop the save.
 
 ## Webhook (`internal/hub/notify/webhook`)
 

@@ -117,6 +117,8 @@ export default {
 	'sites.form.port': 'Порт',
 	'sites.form.url': 'URL',
 	'sites.form.name': 'Название',
+	'sites.form.url_secret':
+		'Похоже, в адресе есть ключ или токен. Адреса хранятся без шифрования, и их видят все участники. Если сайт принимает ключ в заголовке, добавьте его в «Заголовки».',
 	'sites.form.name_hint': 'Пусто: хост из URL.',
 	'sites.form.name_hint_host': 'Пусто: хост.',
 	'sites.form.method': 'Метод',

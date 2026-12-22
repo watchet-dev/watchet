@@ -109,6 +109,8 @@ export default {
 	'sites.form.port': 'Port',
 	'sites.form.url': 'URL',
 	'sites.form.name': 'Name',
+	'sites.form.url_secret':
+		'The address looks like it holds a key or a token. Addresses are stored unencrypted and every member sees them. If the site accepts the key in a header, add it under Headers.',
 	'sites.form.name_hint': 'Empty: the host of the URL.',
 	'sites.form.name_hint_host': 'Empty: the host.',
 	'sites.form.method': 'Method',

@@ -149,8 +149,12 @@ database backup repositories of agents in `restic/` and `restic-trash/` when use
 
 The key encrypts the hub's own secrets, such as Telegram bot tokens and site headers. Keep an encrypted copy of
 `data/encryption.key` outside the host and apart from the backups: self-backups contain only the database, never
-the key. Database backups of your servers are encrypted with their own passwords, see
-[Database backups](backups.md).
+the key.
+
+A self-backup is not encrypted as a whole. Without the key its secrets stay closed, but the rest can be read:
+accounts and email addresses, addresses of sites, error events, incidents and the audit log. Encrypt a copy
+before you store it anywhere else, for example with `age` or `gpg`. Database backups of your servers are
+encrypted with their own passwords, see [Database backups](backups.md).
 
 ## Everyday commands
 

@@ -22,7 +22,9 @@ second check.
 
 Under the advanced options:
 
-- **Headers**: up to 20 name and value pairs, sent with every check. Values are stored encrypted and shown masked.
+- **Headers**: up to 20 name and value pairs, sent with every check. Values are stored encrypted and shown masked. The
+  request body is stored encrypted too. The URL is not, and every member sees it: put a key in a header rather than
+  in the address.
 - **Follow redirects (up to 5)**: on by default.
 - **Skip TLS verification**: accepts any certificate. The certificate check is then off.
 - **Check the SSL certificate**: on by default for HTTPS, see [Certificates](#certificates).

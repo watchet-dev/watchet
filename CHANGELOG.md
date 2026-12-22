@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Security: the request body of a site check is stored encrypted, like the headers. Bodies saved before are encrypted at
+  the first start of this version; self-backups made earlier still hold them as plain text.
+- Security: two-factor recovery codes are stored with a key of the hub, so a copy of the database alone is not enough to
+  find them. Codes you already saved keep working.
+- Security: `watchet-agent backup setup` gives PostgreSQL a hash of the backup user's password instead of the password,
+  which a server with statement logging kept in its log. Update the agents to get this.
+- The site form warns about a key or a token in the address, and the webhook, ntfy and Slack / Mattermost forms about an
+  `http://` address on the internet.
+- The install guide says what can be read in a self-backup without the encryption key.
+- Migration 0029 adds the columns of the encrypted request body and of the recovery code key.
+
 ## v0.3.0
 
 - Closing a dialog or drawer whose form holds unsaved input (Escape, a click outside, the close button or

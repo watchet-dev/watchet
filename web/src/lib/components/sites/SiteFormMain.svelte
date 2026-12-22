@@ -8,7 +8,9 @@
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import Callout from '#lib/components/common/Callout.svelte';
 	import Field from '#lib/components/common/Field.svelte';
+	import { hasQuerySecret } from '#lib/utils/address.js';
 	import { INTERVALS, SITE_TYPES, type SiteForm } from './form.js';
 	import { interval } from './format.js';
 
@@ -63,6 +65,9 @@
 			bind:value={form.url}
 		/>
 	</Field>
+	{#if hasQuerySecret(form.url)}
+		<Callout tone="warning">{t('sites.form.url_secret')}</Callout>
+	{/if}
 {:else}
 	<div class={['grid gap-3', form.type === 'tcp' && 'grid-cols-[1fr_8rem]']}>
 		<Field
