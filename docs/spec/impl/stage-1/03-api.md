@@ -74,7 +74,9 @@ NetStatus {online, online_for_s, checked_ms, targets:[{target, ok, error}]}
   or another workspace's → 404. Every channel id must be a channel of the same workspace, else 404.
 - **S1-API-5** Rule PATCH: writable `name`, `threshold`, `duration_s`, `repeat_s`, `enabled`, `channel_ids`
   (replaces the set). `enabled=false` on a `Mandatory` kind → 409 `rule_mandatory`. DELETE of a global rule →
-  409 `rule_global`.
+  409 `rule_global`. The rule dialog of the SPA, for a create too, shows the threshold by the kind (`cpu`, `mem`,
+  `swap`, `disk`, `load`), whatever value is stored, and refuses an empty threshold or duration instead of sending 0,
+  and a threshold the evaluator skips (0 or less, or over 100 for a percentage).
 - **S1-API-6** Incident list filters `state`, `source_type`, `source_id`, `kind`; newest first by `started_ms`,
   `id`; unknown filter value → 400 `bad_request`. Ack is idempotent (a second ack → 200, no second audit row).
 - **S1-API-7** Delivery list filters `incident`, `channel`, `event`, `ok` (`true|false`); newest first; `body` is

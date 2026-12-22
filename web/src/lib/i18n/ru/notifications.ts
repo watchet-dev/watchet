@@ -268,6 +268,8 @@ export default {
 	'notifications.rule.repeat_off': 'Никогда',
 	'notifications.rule.default_channels': 'Каналы по умолчанию',
 	'notifications.rule.exists': 'Для этого объекта уже есть исключение этого оповещения.',
+	'notifications.rule.threshold_percent': 'Введите число больше 0, не больше 100.',
+	'notifications.rule.threshold_positive': 'Введите число больше 0.',
 	'notifications.rule.delete_title': 'Удалить исключение {name}?',
 	'notifications.rule.delete_text': 'К объекту снова применяется правило пространства.',
 

@@ -54,6 +54,17 @@ export const kindLabel = (kind: string) =>
 const percent = new Set(['cpu', 'mem', 'swap', 'disk']);
 export const thresholdUnit = (kind: string) => (percent.has(kind) ? '%' : '');
 
+/** Kinds the hub compares with a threshold (S3-THR-1). It goes by the kind: a rule stored with 0 needs the field too. */
+export const hasThreshold = (kind: string) => percent.has(kind) || kind === 'load';
+
+/** A threshold the hub evaluates: above 0, and at most 100 for a percentage (S3-THR-1). */
+export const validThreshold = (kind: string, n: number | null | undefined) =>
+	n != null && n > 0 && (!percent.has(kind) || n <= 100);
+
+/** What is wrong with a threshold that is not valid. */
+export const thresholdMessage = (kind: string) =>
+	t(`notifications.rule.threshold_${percent.has(kind) ? 'percent' : 'positive'}`);
+
 const sources = new Set([
 	'site',
 	'heartbeat',

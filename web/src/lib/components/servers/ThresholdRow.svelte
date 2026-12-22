@@ -12,6 +12,11 @@
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { KIND_DEFAULTS, type Effective } from './metrics.js';
+	import {
+		hasThreshold,
+		thresholdMessage,
+		validThreshold
+	} from '#lib/components/notifications/kinds.js';
 
 	type Props = {
 		kind: ServerAlertKind;
@@ -30,8 +35,10 @@
 	let error = $state<unknown>(null);
 
 	const uid = $props.id();
-	const hasValue = $derived(kind !== 'server_offline' && kind !== 'container_down');
+	const hasValue = $derived(hasThreshold(kind));
 	const hasDuration = $derived(kind !== 'server_offline');
+	// The hub skips a threshold it cannot use, so saving one would silently turn the alert off.
+	const badThreshold = $derived(hasValue && !validThreshold(kind, threshold));
 	const dirty = $derived(
 		enabled !== base.enabled || threshold !== base.threshold || durationS !== base.duration_s
 	);
@@ -90,6 +97,7 @@
 			step="any"
 			unit={kind === 'load' ? t('servers.thr.per_core') : '%'}
 			bind:value={threshold}
+			aria-invalid={badThreshold || undefined}
 			aria-label={t('servers.thr.threshold')}
 		/>
 	{:else}<span></span>{/if}
@@ -108,9 +116,14 @@
 				{t('servers.thr.reset')}
 			</Button>
 		{/if}
-		<Button variant="outline" disabled={busy || !dirty} onclick={handleSave}>
+		<Button
+			variant="outline"
+			disabled={busy || !dirty || badThreshold || durationS == null}
+			onclick={handleSave}
+		>
 			{t('common.save')}
 		</Button>
 	</div>
+	{#if badThreshold}<div class="col-span-5 text-xs text-danger">{thresholdMessage(kind)}</div>{/if}
 	{#if error}<div class="col-span-5"><ErrorState {error} /></div>{/if}
 </div>

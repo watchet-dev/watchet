@@ -9,12 +9,13 @@
 	import Modal from '#lib/components/common/Modal.svelte';
 	import { changed } from '#lib/components/common/unsaved.js';
 	import Field from '#lib/components/common/Field.svelte';
-	import { kindLabel, sourceLabel } from './kinds.js';
+	import { hasThreshold, kindLabel, sourceLabel } from './kinds.js';
 	import {
 		createRuleBody,
 		draftOfRule,
 		patchRuleBody,
 		ruleErrors,
+		validateRule,
 		type RuleErrors
 	} from './rule.js';
 	import RuleFields from './RuleFields.svelte';
@@ -89,8 +90,9 @@
 	async function handleSave(e: SubmitEvent) {
 		e.preventDefault();
 		if (!base) return;
+		errors = validateRule(base.kind, draft);
+		if (Object.keys(errors).length) return;
 		pending = true;
-		errors = {};
 		try {
 			if (rule)
 				await api.patch(alertsPath(slug, `/alert-rules/${rule.id}`), patchRuleBody(rule, draft));
@@ -157,8 +159,7 @@
 				bind:draft
 				{errors}
 				kind={base.kind}
-				hasThreshold={base.threshold !== 0 ||
-					(globals.find((g) => g.kind === base.kind)?.threshold ?? 0) !== 0}
+				hasThreshold={hasThreshold(base.kind)}
 				mandatory={base.mandatory}
 				{channels}
 			/>

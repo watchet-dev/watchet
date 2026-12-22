@@ -264,6 +264,8 @@ export default {
 	'notifications.rule.repeat_off': 'Never',
 	'notifications.rule.default_channels': 'Default channels',
 	'notifications.rule.exists': 'This object already has an override for this alert.',
+	'notifications.rule.threshold_percent': 'Enter a number above 0, at most 100.',
+	'notifications.rule.threshold_positive': 'Enter a number above 0.',
 	'notifications.rule.delete_title': 'Delete override {name}?',
 	'notifications.rule.delete_text': 'The workspace rule applies to this object again.',
 
