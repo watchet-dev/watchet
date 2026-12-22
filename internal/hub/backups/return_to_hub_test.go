@@ -134,3 +134,23 @@ func TestS14_TGT_5_S14_STO_9_BrokenHubRepositoryIsNotReused(t *testing.T) {
 	}
 	f.serves(t, "config one", "one")
 }
+
+// A brief failure of the hub storage says nothing about the old bucket, so the 24 hours it has been unreadable go on
+// (S14-TGT-13).
+func TestS14_TGT_13_FailingHubStorageKeepsTheWait(t *testing.T) {
+	f := newReturnFixture(t)
+	f.initialize(t, f.storageFixture, "one")
+	f.toOwnBucket(t)
+	id := f.toHubDue(t)
+	f.refuse(http.StatusForbidden, "/own")
+	f.applyFails(t, id, "old_denied")
+	f.hoursPass(t, 23)
+	f.refuse(http.StatusForbidden, "/own", "/hub")
+	f.applyFails(t, id, "new_denied")
+	f.refuse(http.StatusForbidden, "/own")
+	f.hoursPass(t, 2)
+	runHousekeeping(t, f.hub, "backups_targets")
+	if state := f.state(t, id); state != "active" {
+		t.Fatalf("change 25 hours after the bucket was lost = %v", state)
+	}
+}

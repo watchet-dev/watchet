@@ -59,6 +59,9 @@ func (e *storageError) reason() string {
 		return "denied"
 	case errors.Is(e.err, egress.ErrNotAllowed):
 		return "blocked"
+	case errors.Is(e.err, egress.ErrAddressesUnknown):
+		// The hub does not know its own addresses. It comes wrapped like a lost connection, but nothing was contacted.
+		return "failed"
 	case errors.As(e.err, &network):
 		return "unreachable"
 	}

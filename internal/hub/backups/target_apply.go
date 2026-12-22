@@ -32,6 +32,8 @@ type targetPlan struct {
 	reuse bool
 	// empty: the old repository is gone, so next starts without its keys (S14-TGT-13).
 	empty bool
+	// asked: the old repository was tried, or its storage is already known to be unreachable.
+	asked bool
 }
 
 // applyTargets applies approved changes whose time has come (S14-TGT-5). A change that fails keeps its error and
@@ -222,6 +224,8 @@ func (s *Service) planTargets(ctx context.Context, target Target, repos []policy
 		}
 		from, marked := since[id]
 		switch {
+		case !plan.asked:
+			// The new storage or the hub failed first: nothing is known of the old one, and its wait goes on.
 		case oldErr == nil || !oldErr.unreadable():
 			if marked {
 				readable = append(readable, id)
@@ -297,6 +301,7 @@ func (s *Service) planTarget(ctx context.Context, target Target, old policyRecor
 			return plan, nil, newStorage(err)
 		}
 	}
+	plan.asked = true
 	if unreachable != nil {
 		err = unreachable
 	} else if from, openErr := s.objects(ctx, old.repo); openErr != nil {
