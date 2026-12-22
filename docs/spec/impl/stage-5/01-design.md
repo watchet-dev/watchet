@@ -822,6 +822,9 @@ sudo watchet-agent backup password [--confirm]
   same user. An entry that names another user, no password file, `restic.pw` or a file that an entry of another server
   or user names too is not brought up to date: when it was selected or has the same user, setup prints the `user` and
   `password_file` lines to put into it, skips its test dump and exits 3.
+- **S5-SET-15** PostgreSQL gets the password of `watchet_backup` as a SCRAM-SHA-256 verifier, in the SQL setup runs and
+  in the saved `.sql` file: a server that logs statements then has no password in its log. A password outside printable
+  ASCII is sent as it is, because PostgreSQL normalizes it before hashing.
 
 ### Repository password
 

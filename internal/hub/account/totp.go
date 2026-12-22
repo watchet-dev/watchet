@@ -292,7 +292,7 @@ func (a Routes) totpRecoveryCodes(w http.ResponseWriter, r *http.Request) error 
 			return err
 		}
 		var err error
-		if codes, err = auth.NewRecoveryCodes(ctx, tx, current.ID); err != nil {
+		if codes, err = a.Auth.NewRecoveryCodes(ctx, tx, current.ID); err != nil {
 			return err
 		}
 		return access.Audit(ctx, tx, access.Entry{Action: "account.totp_recovery_codes", TargetType: "user", TargetID: current.ID})

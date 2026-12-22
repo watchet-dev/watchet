@@ -104,6 +104,9 @@ func (s *Service) CreateSite(ctx context.Context, tx *db.Tx, limits *quota.Servi
 	if err := s.sealSiteHeaders(&site, headers); err != nil {
 		return Site{}, err
 	}
+	if site.bodyEnvelope, err = sealBody(s.keys, site.ID, site.Body); err != nil {
+		return Site{}, err
+	}
 	if err := insertSite(ctx, tx, ws, site); err != nil {
 		return Site{}, err
 	}
@@ -129,6 +132,11 @@ func (s *Service) PatchSite(ctx context.Context, tx *db.Tx, ws, actor, id string
 	}
 	if input["headers"] != nil {
 		if err := s.sealSiteHeaders(&site, headers); err != nil {
+			return Site{}, err
+		}
+	}
+	if input["body"] != nil {
+		if site.bodyEnvelope, err = sealBody(s.keys, site.ID, site.Body); err != nil {
 			return Site{}, err
 		}
 	}
@@ -222,6 +230,9 @@ func (s *Service) checkSiteFields(ctx context.Context, q db.Querier, ws string, 
 	if err != nil {
 		return Site{}, nil, nil, err
 	}
+	if site.Body, err = s.requestBody(site); err != nil {
+		return Site{}, nil, nil, err
+	}
 	saved := ""
 	if !create {
 		saved = site.URL
@@ -295,7 +306,7 @@ func (s *Service) sealSiteHeaders(site *Site, headers map[string]string) error {
 		return err
 	}
 	defer clear(plain)
-	site.headerEnvelope, err = s.keys.Seal("sites", "headers", site.ID, plain)
+	site.headerEnvelope, err = s.keys.Seal(siteTable, headerColumn, site.ID, plain)
 	return err
 }
 
@@ -303,7 +314,7 @@ func (s *Service) readSiteHeaders(site Site) (map[string]string, error) {
 	if site.headerEnvelope == "" {
 		return nil, nil
 	}
-	raw, err := s.keys.Open("sites", "headers", site.ID, site.headerEnvelope)
+	raw, err := s.keys.Open(siteTable, headerColumn, site.ID, site.headerEnvelope)
 	if err != nil {
 		return nil, err
 	}

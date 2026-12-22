@@ -167,6 +167,8 @@ export default {
 	'notifications.field.chat_help':
 		'Числовой ID чата или @имя публичного канала. Сначала добавьте бота в чат.',
 	'notifications.field.url': 'URL',
+	'notifications.field.url_plain':
+		'Адрес начинается с http://: алерты и токены пойдут через интернет без шифрования. Если сервер умеет https://, укажите его.',
 	'notifications.field.url_help': 'Сюда хаб отправляет каждое оповещение в виде JSON.',
 	'notifications.field.method': 'Метод',
 	'notifications.field.headers_help':

@@ -327,13 +327,13 @@ func RegisterSecrets(keys *secrets.Keyring) error {
 	if err := keys.RegisterField("settings", "telegram_bot_token"); err != nil {
 		return err
 	}
-	if err := keys.RegisterField(auth.SealedField()); err != nil {
+	if err := auth.RegisterSecrets(keys); err != nil {
 		return err
 	}
 	if err := email.RegisterSecrets(keys); err != nil {
 		return err
 	}
-	if err := keys.RegisterField("sites", "headers"); err != nil {
+	if err := sites.RegisterSecrets(keys); err != nil {
 		return err
 	}
 	if err := backups.RegisterTargetSecrets(keys); err != nil {
@@ -444,6 +444,12 @@ func (a *App) open(ctx context.Context) error {
 		return err
 	}
 	if err := keys.Check(ctx, a.DB); err != nil {
+		return err
+	}
+	if err := sites.SealBodies(ctx, a.DB, keys); err != nil {
+		return err
+	}
+	if err := auth.KeyRecoveryCodes(ctx, a.DB, keys); err != nil {
 		return err
 	}
 	a.noUsers, err = users.Empty(ctx, a.DB.Reader())

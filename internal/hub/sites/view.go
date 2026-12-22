@@ -41,8 +41,12 @@ func (s *Service) ViewSite(ctx context.Context, q db.Querier, ws string, site Si
 	if err != nil {
 		return SiteView{}, err
 	}
+	body, err := s.requestBody(site)
+	if err != nil {
+		return SiteView{}, err
+	}
 	totals, err := s.uptime24(ctx, q, ws, []Site{site})
-	return SiteView{Site: site, Body: &site.Body, Headers: headers, Uptime24H: totals[site.ID].pct()}, err
+	return SiteView{Site: site, Body: &body, Headers: headers, Uptime24H: totals[site.ID].pct()}, err
 }
 
 // ViewTarget computes certificate state at the current time.

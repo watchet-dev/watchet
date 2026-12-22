@@ -101,7 +101,7 @@ func matchTOTP(secret []byte, code string, now time.Time, last int64) (int64, bo
 }
 
 // newRecoveryCodes returns ten codes to show once and their hashes to store.
-func newRecoveryCodes(userID string) ([]string, [][32]byte) {
+func newRecoveryCodes(key []byte, userID string) ([]string, [][32]byte) {
 	codes := make([]string, recoveryCount)
 	hashes := make([][32]byte, recoveryCount)
 	raw := make([]byte, recoveryLength)
@@ -115,14 +115,14 @@ func newRecoveryCodes(userID string) ([]string, [][32]byte) {
 			code.WriteByte(recoveryAlphabet[b&31])
 		}
 		codes[i] = code.String()
-		hashes[i], _ = recoveryHash(userID, codes[i])
+		hashes[i], _ = recoveryHash(key, userID, codes[i])
 	}
 	return codes, hashes
 }
 
 // recoveryHash normalizes a recovery code as typed (any case, spaces and dashes, o for 0, i and l for 1) and
 // returns its stored hash; false when it cannot be a recovery code.
-func recoveryHash(userID, code string) ([32]byte, bool) {
+func recoveryHash(key []byte, userID, code string) ([32]byte, bool) {
 	var normal strings.Builder
 	for _, c := range strings.ToLower(code) {
 		switch c {
@@ -141,5 +141,14 @@ func recoveryHash(userID, code string) ([32]byte, bool) {
 	if normal.Len() != recoveryLength {
 		return [32]byte{}, false
 	}
-	return sha256.Sum256([]byte("watchet-recovery\x00" + userID + "\x00" + normal.String())), true
+	plain := sha256.Sum256([]byte("watchet-recovery\x00" + userID + "\x00" + normal.String()))
+	return keyedHash(key, plain[:]), true
+}
+
+// keyedHash adds the hub's recovery key to the plain hash of a code. A code is short enough to be found by trying them
+// all against a plain hash, so a copy of the database without the hub key must not hold one (S18-OTP-4).
+func keyedHash(key, plain []byte) [32]byte {
+	mac := hmac.New(sha256.New, key)
+	mac.Write(plain)
+	return [32]byte(mac.Sum(nil))
 }

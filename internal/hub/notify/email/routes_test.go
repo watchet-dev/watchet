@@ -330,7 +330,7 @@ func TestS15_LIM_1_Limits(t *testing.T) {
 	if len(f.Mails()) != 1 {
 		t.Fatalf("mails = %d, want 1", len(f.Mails()))
 	}
-	rows := h.Read(t, `SELECT state, error, attempts FROM notifications_log WHERE channel_id = ? ORDER BY created, id`, ch.ID)
+	rows := h.Read(t, `SELECT state, error, attempts FROM notifications_log WHERE channel_id = ? ORDER BY state`, ch.ID) // both have one time, and parallel tests share the ID source
 	if len(rows) != 2 || rows[1]["state"] != "skipped" || rows[1]["error"] != email.LimitWorkspace || rows[1]["attempts"] != int64(0) {
 		t.Fatalf("history = %v", rows)
 	}

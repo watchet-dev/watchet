@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/secrets"
 	"github.com/watchet-dev/watchet/internal/hub/users"
 )
 
@@ -39,6 +40,14 @@ type Sealer interface {
 
 // SealedField names the keyring field that holds TOTP secrets, for registration.
 func SealedField() (table, column string) { return "users", totpField }
+
+// RegisterSecrets declares the encrypted fields of two-factor sign-in.
+func RegisterSecrets(keys *secrets.Keyring) error {
+	if err := keys.RegisterField(SealedField()); err != nil {
+		return err
+	}
+	return keys.RegisterField(settingsTable, recoveryKeyField)
+}
 
 // UseKeys supplies the keyring before the hub serves requests.
 func (s *Service) UseKeys(k Sealer) { s.keys = k }
@@ -279,7 +288,11 @@ func (s *Service) acceptCode(ctx context.Context, tx *db.Tx, userID, code string
 		}
 		return SecondFactor{Method: "totp"}, spent(advanceTOTPStep(ctx, tx, userID, step))
 	}
-	hash, ok := recoveryHash(userID, code)
+	key, err := s.recoveryKey(ctx, tx)
+	if err != nil {
+		return SecondFactor{}, err
+	}
+	hash, ok := recoveryHash(key, userID, code)
 	if !ok {
 		return SecondFactor{}, ErrCodeInvalid
 	}
@@ -372,7 +385,11 @@ func (s *Service) EnableTOTP(ctx context.Context, tx *db.Tx, session Session, co
 	if err != nil {
 		return nil, 0, err
 	}
-	codes, hashes := newRecoveryCodes(session.UserID)
+	key, err := s.recoveryKey(ctx, tx)
+	if err != nil {
+		return nil, 0, err
+	}
+	codes, hashes := newRecoveryCodes(key, session.UserID)
 	if err := storeTOTP(ctx, tx, session.UserID, sealed, step, hashes); errors.Is(err, db.ErrNotFound) {
 		return nil, 0, ErrTOTPEnabled
 	} else if err != nil {
@@ -398,13 +415,17 @@ func (s *Service) DisableTOTP(ctx context.Context, tx *db.Tx, userID, except str
 }
 
 // NewRecoveryCodes replaces a user's recovery codes in tx and returns the new ones (S18-ENR-4).
-func NewRecoveryCodes(ctx context.Context, tx *db.Tx, userID string) ([]string, error) {
+func (s *Service) NewRecoveryCodes(ctx context.Context, tx *db.Tx, userID string) ([]string, error) {
 	if _, err := loadTOTP(ctx, tx, userID); errors.Is(err, db.ErrNotFound) {
 		return nil, ErrTOTPDisabled
 	} else if err != nil {
 		return nil, err
 	}
-	codes, hashes := newRecoveryCodes(userID)
+	key, err := s.recoveryKey(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	codes, hashes := newRecoveryCodes(key, userID)
 	return codes, replaceRecoveryCodes(ctx, tx, userID, hashes)
 }
 

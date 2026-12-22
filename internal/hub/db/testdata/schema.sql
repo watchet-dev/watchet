@@ -751,7 +751,7 @@ CREATE TABLE settings (
     CHECK (retention_commands_d BETWEEN 1 AND 3650), telegram_bot_token TEXT NOT NULL DEFAULT '', telegram_bot_username TEXT NOT NULL DEFAULT ''
     CHECK (length(telegram_bot_username) <= 64), smtp_host TEXT NOT NULL DEFAULT '' CHECK (length(smtp_host) <= 253), smtp_port INTEGER NOT NULL DEFAULT 587 CHECK (smtp_port BETWEEN 1 AND 65535), smtp_security TEXT NOT NULL DEFAULT 'starttls'
     CHECK (smtp_security IN ('starttls', 'tls')), smtp_user TEXT NOT NULL DEFAULT '' CHECK (length(smtp_user) <= 254), smtp_password TEXT NOT NULL DEFAULT '', smtp_from TEXT NOT NULL DEFAULT '' CHECK (length(smtp_from) <= 254), email_daily_limit INTEGER NOT NULL DEFAULT 300
-    CHECK (email_daily_limit BETWEEN 0 AND 10000),
+    CHECK (email_daily_limit BETWEEN 0 AND 10000), recovery_key TEXT NOT NULL DEFAULT '',
     CHECK (ssl_crit_d < ssl_warn_d),
     CHECK (domain_crit_d < domain_warn_d)
 ) STRICT;
@@ -829,7 +829,7 @@ CREATE TABLE "sites" (
     muted_until_ms       INTEGER,
     config_rev           INTEGER NOT NULL DEFAULT 1 CHECK (config_rev >= 1),
     created              INTEGER NOT NULL,
-    updated              INTEGER NOT NULL, group_id TEXT REFERENCES item_groups (id) ON DELETE SET NULL,
+    updated              INTEGER NOT NULL, group_id TEXT REFERENCES item_groups (id) ON DELETE SET NULL, body_sealed TEXT NOT NULL DEFAULT '',
     CHECK (timeout_ms < interval_s * 1000),
     CHECK (latency_threshold_ms <= timeout_ms),
     CHECK (method = 'POST' OR body = ''),

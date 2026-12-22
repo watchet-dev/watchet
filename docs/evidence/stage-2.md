@@ -12,6 +12,7 @@
 
 | ID | Steps | Result | Date | Commit |
 | --- | --- | --- | --- | --- |
+| S2-API-22 | Run Vitest via make webcheck. In English and Russian: the site form warns on a URL whose query has a filled `token`, `key` or the like, not on an empty or an ordinary parameter, and still saves. | pending | | |
 | S2-MAN-1 | Add a public HTTPS site and a LAN site, stop the LAN service for two minutes, restart it and check the Telegram down and recovery messages. | Waived by the owner (2026-12-05): not run. The automated `S2-A1` scenario covers the down and recovery delivery end to end with a fake Telegram. | 2026-12-05 | |
 
 ## Automated checks

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -201,6 +202,21 @@ func (h *Hub) RestartAfter(downtime time.Duration) {
 	h.stop(false)
 	h.clock.Advance(downtime)
 	h.start()
+}
+
+// DatabaseHolds reports whether the database file or its log contains text, its freed parts included.
+func (h *Hub) DatabaseHolds(text string) bool {
+	h.t.Helper()
+	for _, name := range []string{"watchet.db", "watchet.db-wal"} {
+		data, err := os.ReadFile(filepath.Join(h.dir, name))
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			h.t.Fatal(err)
+		}
+		if bytes.Contains(data, []byte(text)) {
+			return true
+		}
+	}
+	return false
 }
 
 // RestartFromWAL restores the database and WAL at a writer boundary before

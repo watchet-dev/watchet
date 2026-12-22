@@ -2,8 +2,10 @@
 	// Webhook fields (S15-WH-1, S15-UI-2): the URL, the method and the headers. Header values come
 	// back masked; a masked row is sent as it came and the hub keeps the stored value.
 	import { t } from '#lib/i18n/index.svelte.js';
+	import Callout from '#lib/components/common/Callout.svelte';
 	import Field from '#lib/components/common/Field.svelte';
 	import SelectInput from '#lib/components/common/SelectInput.svelte';
+	import { isPlainPublic } from '#lib/utils/address.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import HeadersEditor from '#lib/components/sites/HeadersEditor.svelte';
 	import { MAX_HEADERS, type ChannelDraft, type ChannelErrors } from './channel.js';
@@ -45,6 +47,9 @@
 		/>
 	</Field>
 </div>
+{#if isPlainPublic(draft.url)}
+	<Callout tone="warning">{t('notifications.field.url_plain')}</Callout>
+{/if}
 <HeadersEditor
 	bind:rows={draft.headers}
 	error={errors.headers}

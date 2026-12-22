@@ -4,7 +4,9 @@
 	// a pasted one replaces it.
 	import type { ChatType } from '#lib/api/types/notifications.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import Callout from '#lib/components/common/Callout.svelte';
 	import Field from '#lib/components/common/Field.svelte';
+	import { isPlainPublic } from '#lib/utils/address.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import type { ChannelDraft, ChannelErrors } from './channel.js';
 
@@ -46,3 +48,6 @@
 		aria-describedby={errors.url ? 'ch-chat-url-error' : undefined}
 	/>
 </Field>
+{#if isPlainPublic(draft.url)}
+	<Callout tone="warning">{t('notifications.field.url_plain')}</Callout>
+{/if}
