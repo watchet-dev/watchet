@@ -9,8 +9,8 @@ clients. Website: [watchet.dev](https://watchet.dev/).
 - **Servers**: CPU, memory, disks, network and Docker containers, from a small agent on each Linux server.
 - **Errors**: Sentry-compatible error tracking; the official Sentry SDKs send to it unchanged.
 - **Database backups**: PostgreSQL, MySQL, MariaDB and SQLite dumps, encrypted with a password only you hold.
-- **Alerts** to Telegram through the hub's own bot or yours, with incidents, rules and reminders.
-  Each client gets a workspace of their own.
+- **Alerts** to Telegram, Slack, Mattermost, Discord, Google Chat, Pushover, ntfy, email or a webhook, with incidents,
+  rules and reminders. Each client gets a workspace of their own.
 
 The hub `watchet` is a Go binary with SQLite and an embedded Svelte UI, shipped as one Docker image. The agent
 `watchet-agent` is a Go binary that connects out to the hub. Watchet is young: see the
@@ -34,7 +34,7 @@ moving the hub.
 - [Install and operate the hub](docs/install.md)
 - [Configuration](docs/configuration.md): every setting of the hub and the agent
 - [Accounts and sign-in](docs/accounts.md): passwords, sessions and two-factor sign-in
-- [Alerting](docs/alerting.md): Telegram, incidents, rules, muting
+- [Alerting](docs/alerting.md): channels, incidents, rules, muting
 - [Sites](docs/sites.md): uptime and certificate checks
 - [Heartbeats](docs/heartbeats.md): cron jobs, queues and backup scripts that ping on every run
 - [Servers](docs/servers.md) and the [agent](docs/agent.md)
