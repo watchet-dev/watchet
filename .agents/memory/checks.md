@@ -16,6 +16,8 @@ The "full run" of the workflow means this, not `make verify`:
   `make build-alerttest-hub build-agenttest-agent`
 - web changes: `make webcheck` (svelte-check, prettier and eslint, vitest unit tests); a fresh worktree needs
   `pnpm install --frozen-lockfile` in `web/` first
+- a new criterion ID: `trace` reads only Go test results, so one that only vitest covers is tagged `[manual]` with a
+  `pending` row in `docs/evidence/`; S15-CH-4 and S2-API-22 went without it and failed CI (2026-12-22)
 - `internal/hub/backups` needs the pinned restic: a fresh worktree has no `.cache/restic`, and its real-restic tests
   fail with "build the pinned restic" until `make restic-bin` (2026-12-20)
 - a new API route: also `./internal/hub/access`, whose route matrix needs a row for every route; the Stage 15 SMTP

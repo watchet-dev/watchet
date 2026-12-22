@@ -155,7 +155,7 @@ without a certificate. `stale` = the target was checked and `last_ok_ms` is NULL
   empties that column and has SQLite overwrite the freed parts of the file; a second start changes nothing.
 - **S2-API-22** The site form warns when the query of the URL holds a filled parameter named like a secret (`key`,
   `token`, `secret`, `password`, `auth`, `sig` and the like) and points to **Headers**: addresses are stored unencrypted
-  and every member sees them. It does not stop the save.
+  and every member sees them. It does not stop the save. `[manual]`
 
 ## Rate limits
 
