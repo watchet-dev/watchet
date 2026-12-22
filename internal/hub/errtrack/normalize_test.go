@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -66,6 +67,29 @@ func TestS4_NRM_2_WronglyTypedHandledIsAbsent(t *testing.T) {
 		got := e.Exceptions[0].Mechanism.Handled
 		if (got == nil) != (tc.want == nil) || got != nil && *got != *tc.want {
 			t.Errorf("handled %s -> %v, want %v", tc.raw, got, tc.want)
+		}
+	}
+}
+
+func TestS4_NRM_1_S4_SCR_7_NumericUserID(t *testing.T) {
+	t.Parallel()
+	key := bytes.Repeat([]byte{42}, 32)
+	for _, tc := range []struct{ raw, want string }{
+		{`42`, "42"},
+		{`"42"`, "42"},
+		{`9007199254740993`, "9007199254740993"},
+		{`-7`, "-7"},
+		{`true`, ""},
+		{`null`, ""},
+		{`{"id":42}`, ""},
+		{`[42]`, ""},
+	} {
+		e := normalize([]byte(`{"user":{"id":`+tc.raw+`}}`), "", fixtureReceived, false)
+		if e.User.ID != tc.want {
+			t.Errorf("user id %s -> %q, want %q", tc.raw, e.User.ID, tc.want)
+		}
+		if hash := eventUserHash(e.User, netip.Addr{}, key); (hash != nil) != (tc.want != "") {
+			t.Errorf("user id %s hashed: %t", tc.raw, hash != nil)
 		}
 	}
 }
@@ -146,6 +170,91 @@ func TestS4_NRM_7_S4_NRM_8_SizedStoredEvent(t *testing.T) {
 	if len(got.Breadcrumbs) != 0 || len(got.Extra) != 0 || len(got.Exceptions[0].Frames) < 10 ||
 		len(got.Exceptions[0].Frames) >= 50 || got.Exceptions[0].Frames[0].ContextLine != "" {
 		t.Fatal("stored event did not trim the required fields or frame range")
+	}
+}
+
+// expensiveEvent is far over the size limit whatever is removed first: escaping makes every "<" six bytes.
+func expensiveEvent() Event {
+	fill := func(n int) string { return strings.Repeat("<", n) }
+	lines := []string{fill(200), fill(200), fill(200), fill(200), fill(200)}
+	e := Event{ID: testEventID, Platform: "javascript", Level: "error"}
+	for range 5 {
+		ex := Exception{Type: "E", Value: "v"}
+		for range 50 {
+			ex.Frames = append(ex.Frames, Frame{
+				Filename: fill(500), AbsPath: fill(500), Module: fill(200), Function: fill(200),
+				ContextLine: fill(200), PreContext: lines, PostContext: lines,
+			})
+		}
+		e.Exceptions = append(e.Exceptions, ex)
+	}
+	for range 30 {
+		e.Breadcrumbs = append(e.Breadcrumbs, Breadcrumb{Message: "<"})
+	}
+	return e
+}
+
+// Not parallel: runtime.MemStats counts the allocations of the whole process.
+func TestS4_NRM_8_TrimmingBoundedWork(t *testing.T) {
+	e := expensiveEvent()
+	full, err := json.Marshal(e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	data, err := storedJSON(e)
+	runtime.ReadMemStats(&after)
+	if err != nil || len(data) > maxStoredJSON {
+		t.Fatalf("stored %d bytes: %v", len(data), err)
+	}
+	// Encoding the whole event again for every removed breadcrumb and frame takes about ninety times its size.
+	if spent := after.TotalAlloc - before.TotalAlloc; spent > 25*uint64(len(full)) {
+		t.Fatalf("trimming an event of %d encoded bytes allocated %d", len(full), spent)
+	}
+}
+
+func TestS4_NRM_8_TrimmingRemovesNoMoreThanNeeded(t *testing.T) {
+	t.Parallel()
+	crumbs := Event{ID: testEventID, Message: strings.Repeat("m", 8<<10), Contexts: map[string]any{"trace_id": "t"}}
+	for i := range 30 {
+		crumbs.Breadcrumbs = append(crumbs.Breadcrumbs, Breadcrumb{
+			Message: strings.Repeat("<", 400+i), Data: map[string]any{"n": strings.Repeat("d", 900)},
+		})
+	}
+	frames := Event{ID: testEventID}
+	for i := range 5 {
+		ex := Exception{Type: "E"}
+		for j := range 50 {
+			ex.Frames = append(ex.Frames, Frame{Filename: strings.Repeat("f", 300+i+j), LineNo: j + 1})
+		}
+		frames.Exceptions = append(frames.Exceptions, ex)
+	}
+	for name, e := range map[string]Event{"breadcrumbs": crumbs, "frames": frames} {
+		data, err := storedJSON(e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got Event
+		if err := json.Unmarshal(data, &got); err != nil {
+			t.Fatal(err)
+		}
+		// The largest breadcrumb and frame above take under 3700 and 400 bytes.
+		spare, removed, limit := maxStoredJSON-len(data), len(e.Breadcrumbs)-len(got.Breadcrumbs), 3700
+		if name == "frames" {
+			removed, limit = 0, 400
+			for i, ex := range got.Exceptions {
+				removed += len(e.Exceptions[i].Frames) - len(ex.Frames)
+				if ex.Frames[0].LineNo != 1 || ex.Frames[len(ex.Frames)-1].LineNo != 50 {
+					t.Errorf("frames of exception %d were not removed from the middle", i)
+				}
+			}
+		} else if got.Breadcrumbs[len(got.Breadcrumbs)-1].Message != e.Breadcrumbs[29].Message {
+			t.Error("the newest breadcrumb was removed first")
+		}
+		if removed == 0 || spare < 0 || spare > limit {
+			t.Errorf("%s: removed %d and left %d bytes of the limit unused", name, removed, spare)
+		}
 	}
 }
 
@@ -282,6 +391,39 @@ func TestS4_NRM_1_RepeatedKeysBoundedWork(t *testing.T) {
 	// Re-encoding the whole object for every entry takes hundreds of allocations per repeated key.
 	if allocs > 100*repeats {
 		t.Fatalf("normalizing %d repeated keys took %.0f allocations", repeats, allocs)
+	}
+}
+
+// Not parallel: testing.AllocsPerRun counts the allocations of the whole process.
+func TestS4_SCR_1_GrownObjectsBoundedWork(t *testing.T) {
+	const keys = 340
+	var payload strings.Builder
+	payload.WriteString(`{"extra":{"a":1`)
+	for i := range keys {
+		fmt.Fprintf(&payload, `,"card%03d":1`, i)
+	}
+	payload.WriteString(`}}`)
+	// AllocsPerRun calls the function once before it counts, and scrubbing changes the event.
+	var events []Event
+	for range 2 {
+		events = append(events, normalize([]byte(payload.String()), "", fixtureReceived, true))
+	}
+	e := events[1]
+	if len(e.Extra) != keys+1 {
+		t.Fatalf("extra kept %d keys before scrubbing, want %d", len(e.Extra), keys+1)
+	}
+	// Every value grows to "[Filtered]", so about half of the keys no longer fit.
+	allocs := testing.AllocsPerRun(1, func() {
+		scrub(&events[0], projectRow{keepExtra: true, scrubEnabled: true}, netip.Addr{})
+		events = events[1:]
+	})
+	size := objectSize(e.Extra)
+	if len(e.Extra) >= keys || e.Extra["a"] != json.Number("1") || size > 4<<10 || size < 4<<10-len(`,"card000":"[Filtered]"`) {
+		t.Fatalf("scrubbed extra holds %d keys in %d bytes", len(e.Extra), size)
+	}
+	// Encoding the whole object again for every dropped key takes hundreds of allocations per key.
+	if allocs > 50*keys {
+		t.Fatalf("scrubbing %d keys took %.0f allocations", keys, allocs)
 	}
 }
 

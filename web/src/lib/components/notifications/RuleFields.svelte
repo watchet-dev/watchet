@@ -93,7 +93,10 @@
 			</div>
 		{/if}
 		<p class="mt-1.5 text-xs {errors.channel_ids ? 'text-danger' : 'text-text-tertiary'}">
-			{errors.channel_ids ?? t('notifications.field.channels_help')}
+			{errors.channel_ids ??
+				t(
+					mandatory ? 'notifications.field.channels_required' : 'notifications.field.channels_help'
+				)}
 		</p>
 	</fieldset>
 	<label class="flex items-center gap-2.5 text-[0.8125rem]">

@@ -15,7 +15,12 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/s3"
 )
 
-const receivedMeta = "watchet-received"
+const (
+	receivedMeta = "watchet-received"
+	// maxKeyVersions is what keyVersions holds of one key. A repository writes a file once under its hash; only a key
+	// deleted and uploaded again gets a few more versions.
+	maxKeyVersions = 10_000
+)
 
 // bucketObjects is a repository under <target prefix><location>/ in a bucket (S14-STO-1).
 type bucketObjects struct {
@@ -207,6 +212,9 @@ func (b *bucketObjects) keyVersions(ctx context.Context, prefix string, visit fu
 				return err
 			}
 			key, entries = v.Key, entries[:0]
+		}
+		if len(entries) == maxKeyVersions {
+			return fmt.Errorf("more than %d versions of one key", maxKeyVersions)
 		}
 		entries = append(entries, v)
 		return nil

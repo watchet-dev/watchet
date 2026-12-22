@@ -528,3 +528,57 @@ func TestS6_ADM_5_RepeatedDisableChangesNothing(t *testing.T) {
 		t.Fatalf("disable audit rows = %d", len(rows))
 	}
 }
+
+func TestS0_MEM_6_RemovalDisablesTheMembersChannels(t *testing.T) {
+	tm := newTeam(t)
+	lim, id := tm.join("lim@test.local", []string{workspaces.PermAlertsManage})
+	remover, _ := tm.join("remover@test.local", []string{workspaces.PermMembersRemove})
+	add := func(c *apptest.Client, name string, enabled bool) string {
+		t.Helper()
+		res := c.Do("POST", tm.base+"/channels", map[string]any{
+			"name": name, "type": "telegram", "enabled": enabled,
+			"config": map[string]any{"bot_token": "123456:canary-abcdefghijklmnopqrstuvwxyz9876", "chat_id": 42},
+		})
+		want(t, res, 201, "")
+		var v struct {
+			ID        string
+			CreatedBy string `json:"created_by"`
+		}
+		res.Decode(&v)
+		if v.CreatedBy == "" {
+			t.Fatalf("channel %s has no author: %s", name, res.Body())
+		}
+		return v.ID
+	}
+	theirs, off, ours := add(lim, "Theirs", true), add(lim, "Off", false), add(tm.s.Dev, "Ours", true)
+	enabled := func(id string) bool {
+		return tm.h.Read(t, "SELECT enabled FROM notification_channels WHERE id = ?", id)[0]["enabled"].(int64) == 1
+	}
+	path, confirm := tm.base+"/members/"+id, apptest.Confirm("member.remove", tm.s.W.ID+":"+id)
+
+	// Turning channels off needs the right to manage them, not only the right to remove members.
+	want(t, remover.Do("DELETE", path+"?disable_channels=true", nil, confirm), 403, "forbidden")
+	want(t, tm.s.Dev.Do("DELETE", path+"?disable_channels=true", nil, confirm), 204, "")
+	if enabled(theirs) || !enabled(ours) {
+		t.Fatalf("enabled: theirs %v, ours %v", enabled(theirs), enabled(ours))
+	}
+	rows := tm.h.Read(t, "SELECT target_id, meta FROM audit_log WHERE action = 'channel.update'")
+	if len(rows) != 1 || rows[0]["target_id"] != theirs || rows[0]["meta"] != `{"fields":["enabled"]}` {
+		t.Fatalf("audit = %v; %s was already off", rows, off)
+	}
+
+	// A second removal finds no member and leaves a channel turned on again alone.
+	want(t, tm.s.Dev.Do("PATCH", tm.base+"/channels/"+theirs, map[string]any{"enabled": true}), 200, "")
+	want(t, tm.s.Dev.Do("DELETE", path+"?disable_channels=true", nil, confirm), 404, "not_found")
+	if !enabled(theirs) {
+		t.Fatal("a repeated removal turned the channel off")
+	}
+
+	// Without the parameter the channels stay as they are.
+	other, otherID := tm.join("other-member@test.local", []string{workspaces.PermAlertsManage})
+	kept := add(other, "Kept", true)
+	want(t, tm.s.Dev.Do("DELETE", tm.base+"/members/"+otherID, nil, apptest.Confirm("member.remove", tm.s.W.ID+":"+otherID)), 204, "")
+	if !enabled(kept) {
+		t.Fatal("a plain removal turned a channel off")
+	}
+}

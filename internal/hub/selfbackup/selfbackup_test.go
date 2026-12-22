@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -18,7 +19,10 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"testing/fstest"
 	"time"
+
+	"github.com/pressly/goose/v3"
 
 	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/app"
@@ -89,7 +93,7 @@ const backups = "/api/watchet/self-backups"
 func TestS0_BAK_1_S0_BAK_2_S0_BAK_4_S0_BAK_5_S0_BAK_6_archive(t *testing.T) {
 	h, a := fixture(t)
 	admin := h.Login(apptest.AdminEmail, apptest.Password)
-	response := admin.Do("PATCH", "/api/watchet/settings", map[string]int{"self_backup_keep": 1})
+	response := admin.Do("PATCH", "/api/watchet/settings", map[string]int{"self_backup_keep": 1}, apptest.Confirm("settings.retention", "global"))
 	if response.Status() != 200 {
 		t.Fatalf("settings: %d %s", response.Status(), response.Code())
 	}
@@ -177,10 +181,50 @@ func TestS0_BAK_3_diskRefusal(t *testing.T) {
 	}
 }
 
+// A large database takes minutes to pack: the button has the time the scheduled backup has, not the 15 s of a request.
+// Here the write that records the archive waits for another one while the hub's clock moves on.
+func TestS0_BAK_11_CreateOutlivesTheRequestDeadline(t *testing.T) {
+	h, a := fixture(t)
+	admin := h.Login(apptest.AdminEmail, apptest.Password)
+	held, release, wrote := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+	go func() {
+		wrote <- a.DB.Write(context.WithoutCancel(t.Context()), func(*db.Tx) error {
+			close(held)
+			<-release
+			return nil
+		})
+	}()
+	<-held
+	created := make(chan *apptest.Response, 1)
+	go func() { created <- admin.Do("POST", backups, nil) }()
+	// The database is copied by now; the clock moves while the archive waits to be recorded.
+	pattern := filepath.Join(a.Config.DataDir, "backups", ".backup-*", "archive")
+	for deadline := time.Now().Add(time.Minute); ; time.Sleep(5 * time.Millisecond) {
+		if files, _ := filepath.Glob(pattern); len(files) == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("no archive in the staging directory")
+		}
+	}
+	h.Clock().Advance(5 * time.Minute)
+	time.Sleep(100 * time.Millisecond)
+	close(release)
+	if err := <-wrote; err != nil {
+		t.Fatal(err)
+	}
+	if r := <-created; r.Status() != 201 {
+		t.Fatalf("create after five minutes: %d %s", r.Status(), r.Code())
+	}
+	if items, err := a.SelfBackup.List(); err != nil || len(items) != 1 {
+		t.Fatalf("archives: %v %v", items, err)
+	}
+}
+
 func TestS0_BAK_3_S0_BAK_7_OversizeDatabaseIsRefused(t *testing.T) {
 	h, a := fixture(t)
 	admin := h.Login(apptest.AdminEmail, apptest.Password)
-	if r := admin.Do("PATCH", "/api/watchet/settings", map[string]int{"self_backup_keep": 1}); r.Status() != 200 {
+	if r := admin.Do("PATCH", "/api/watchet/settings", map[string]int{"self_backup_keep": 1}, apptest.Confirm("settings.retention", "global")); r.Status() != 200 {
 		t.Fatalf("settings: %d %s", r.Status(), r.Code())
 	}
 	r := admin.Do("POST", backups, nil)
@@ -264,6 +308,193 @@ func TestS0_BAK_7_S0_BAK_8_S0_BAK_9_restore(t *testing.T) {
 	replaced, err := filepath.Glob(filepath.Join(dest, "pre-restore-*.db"))
 	if err != nil || len(replaced) != 1 {
 		t.Fatalf("replacement snapshot: %v %v", replaced, err)
+	}
+}
+
+// A hub that died leaves its last commits in watchet.db-wal. When only watchet.db was moved away, SQLite would replay
+// that WAL over the restored file: here it holds the whole old database, a session and a workspace the backup lacks.
+func TestS0_BAK_9_LeftoverWALIsNotReplayed(t *testing.T) {
+	h, a := fixture(t)
+	admin := h.Login(apptest.AdminEmail, apptest.Password)
+	if r := admin.Do("POST", backups, nil); r.Status() != 201 {
+		t.Fatalf("create: %d %s", r.Status(), r.Code())
+	}
+	archives, err := a.SelfBackup.List()
+	if err != nil || len(archives) != 1 {
+		t.Fatalf("backup list: %v %v", archives, err)
+	}
+	ctx := t.Context()
+	archive := filepath.Join(a.Config.DataDir, "backups", archives[0].Name)
+	if err := a.DB.Write(ctx, func(tx *db.Tx) error {
+		_, err := tx.ExecContext(ctx, "INSERT INTO workspaces(id,slug,name,created,updated) VALUES ('later','later','Later',1,1)")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	wal, err := os.ReadFile(filepath.Join(a.Config.DataDir, "watchet.db-wal"))
+	if err != nil || len(wal) == 0 {
+		t.Fatalf("the running hub has no WAL: %v", err)
+	}
+	dest := t.TempDir()
+	if err := os.Chmod(dest, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	write := func(name string, data []byte) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dest, name), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(step string) {
+		t.Helper()
+		for _, suffix := range []string{"-wal", "-shm"} {
+			if info, err := os.Stat(filepath.Join(dest, "watchet.db"+suffix)); err == nil && info.Size() > 0 {
+				t.Errorf("%s: watchet.db%s is left beside the restored database", step, suffix)
+			}
+		}
+		if err := db.Inspect(ctx, filepath.Join(dest, "watchet.db"), func(ctx context.Context, q db.Querier) error {
+			if err := db.QuickCheck(ctx, q); err != nil {
+				return err
+			}
+			var restored, sessions, later int
+			if err := q.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM audit_log WHERE action='hub.restored'),
+				(SELECT count(*) FROM sessions), (SELECT count(*) FROM workspaces WHERE id='later')`).Scan(&restored, &sessions, &later); err != nil {
+				return err
+			}
+			if restored != 1 || sessions != 0 || later != 0 {
+				return fmt.Errorf("restored=%d sessions=%d later=%d, want 1, 0, 0", restored, sessions, later)
+			}
+			return nil
+		}); err != nil {
+			t.Errorf("%s: %v", step, err)
+		}
+	}
+	service := selfbackup.New(dest, nil, a.Keys, h.Clock(), nil)
+	service.Freeze()
+
+	write("watchet.db-wal", wal)
+	write("watchet.db-shm", bytes.Repeat([]byte{1}, 32768))
+	var out bytes.Buffer
+	if err := service.Restore(ctx, archive, &out); err != nil {
+		t.Fatal(err)
+	}
+	check("a WAL without its database")
+	kept, err := filepath.Glob(filepath.Join(dest, "pre-restore-*.db-wal"))
+	if err != nil || len(kept) != 1 {
+		t.Fatalf("kept WAL: %v %v", kept, err)
+	}
+	if got, err := os.ReadFile(kept[0]); err != nil || !bytes.Equal(got, wal) || !strings.Contains(out.String(), filepath.Base(kept[0])) {
+		t.Fatalf("the WAL was not kept as it was, or the report does not name it: %v\n%s", err, &out)
+	}
+
+	// In the same second the previous database takes another name: beside the kept WAL SQLite would replay it.
+	if err := service.Restore(ctx, archive, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	check("over the restored database")
+	previous, err := filepath.Glob(filepath.Join(dest, "pre-restore-*.db"))
+	if err != nil || len(previous) != 1 || previous[0]+"-wal" == kept[0] {
+		t.Fatalf("previous database %v beside the WAL %v, %v", previous, kept, err)
+	}
+
+	// The states a crash leaves before the rename: the shared memory file gone, then the WAL moved too.
+	for _, files := range [][]string{{"watchet.db-wal"}, {"pre-restore-20260101T000000Z.db-wal"}} {
+		entries, err := filepath.Glob(filepath.Join(dest, "*"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, path := range entries {
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, name := range files {
+			write(name, wal)
+		}
+		if err := service.Restore(ctx, archive, io.Discard); err != nil {
+			t.Fatalf("again after a crash with %v: %v", files, err)
+		}
+		check(fmt.Sprintf("again after a crash with %v", files))
+	}
+}
+
+// Going back to the previous release: this binary restores an archive of that release over a database it has already
+// migrated, and leaves the archive's schema as it is, so the older binary can open the result.
+func TestS0_BAK_7_ArchiveOfTheReleasedSchema(t *testing.T) {
+	_, a := fixture(t)
+	ctx := t.Context()
+	const migrations = "../db/migrations/"
+	list, err := os.ReadFile(migrations + "released.sha256")
+	if err != nil {
+		t.Fatal(err)
+	}
+	released := fstest.MapFS{}
+	for line := range strings.Lines(string(list)) {
+		name := strings.Fields(line)[1]
+		data, err := os.ReadFile(migrations + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		released[name] = &fstest.MapFile{Data: data}
+	}
+	from := t.TempDir()
+	old, err := db.Open(ctx, db.Options{Path: filepath.Join(from, "watchet.db"), Clock: clock.Real()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := sql.Open("sqlite", "file:"+filepath.Join(from, "watchet.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn.SetMaxOpenConns(1)
+	provider, err := goose.NewProvider(goose.DialectSQLite3, conn, released, goose.WithDisableGlobalRegistry(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = provider.Up(ctx)
+	if err := errors.Join(err, conn.Close()); err != nil {
+		t.Fatal(err)
+	}
+	if err := old.Write(ctx, func(tx *db.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO workspaces(id,slug,name,created,updated) VALUES ('ws','team','Team',1,1);
+			INSERT INTO servers(id,workspace_id,name,created,updated) VALUES ('s','ws','Server',1,1);
+			INSERT INTO backup_repos(id,workspace_id,server_id,server_name,location,created_ms,window_command_id,window_open_ms,updated)
+			VALUES ('r','ws','s','Server','restic/s',1,'c',5,5);`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	version, err := db.MigrationVersion(ctx, old.Reader())
+	if err != nil || version != int64(len(released)) {
+		t.Fatalf("released schema = %d, %v", version, err)
+	}
+	info, err := selfbackup.New(from, old, a.Keys, clock.Real(), nil).Create(ctx, "cli")
+	if err := errors.Join(err, old.Close(ctx)); err != nil {
+		t.Fatal(err)
+	}
+	dest := t.TempDir()
+	if err := os.Chmod(dest, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	current := filepath.Join(dest, "watchet.db")
+	if err := a.DB.Snapshot(ctx, current); err != nil {
+		t.Fatal(err)
+	}
+	if err := selfbackup.Restore(ctx, dest, filepath.Join(from, "backups", info.Name), a.Keys, a.SelfBackup.RestoreHooks(), io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Inspect(ctx, current, func(ctx context.Context, q db.Querier) error {
+		restored, err := db.MigrationVersion(ctx, q)
+		if err != nil || restored != version {
+			return fmt.Errorf("restored schema = %d, want %d: %w", restored, version, err)
+		}
+		var open int
+		if err := q.QueryRowContext(ctx, "SELECT count(*) FROM backup_repos WHERE window_close_ms IS NULL").Scan(&open); err != nil || open != 0 {
+			return fmt.Errorf("the restore hooks left %d open windows: %w", open, err)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
 }
 

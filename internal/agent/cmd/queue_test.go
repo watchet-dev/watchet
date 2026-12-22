@@ -15,7 +15,7 @@ import (
 
 func TestS5_CMD_1_QueueOrderCapacityAndDeadline(t *testing.T) {
 	c := clock.NewFake(time.Unix(10, 0))
-	out := recorder{Client: &conn.Client{Clock: c}, events: make(chan proto.Envelope, 128)}
+	out := recorder{Client: &conn.Client{Clock: c}, events: make(chan proto.Envelope, 512)}
 	registry := &Registry{}
 	started := make(chan string, 16)
 	release := make(chan struct{})
@@ -37,14 +37,15 @@ func TestS5_CMD_1_QueueOrderCapacityAndDeadline(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := open(t, t.TempDir(), c, registry, out)
-	for i := range 12 {
+	// One runs, 128 wait: more than the 100 sources a server can have, all due at one time.
+	for i := range 130 {
 		frame := message(i, "test.serial")
 		frame.Data = json.RawMessage(fmt.Sprintf(`{"name":"test.serial","args":{"n":%d},"timeout_s":120}`, i))
 		r.Handle(frame)
 	}
 	waitQueueStart(t, started, `{"n":0}`)
 	acks, queued := 0, 0
-	for i := 0; i < 22; i++ {
+	for range 258 {
 		e := next(t, out)
 		switch e.Type {
 		case "command_ack":
@@ -61,11 +62,11 @@ func TestS5_CMD_1_QueueOrderCapacityAndDeadline(t *testing.T) {
 			t.Fatalf("unexpected event %s", e.Type)
 		}
 	}
-	if acks != 11 || queued != 10 {
+	if acks != 129 || queued != 128 {
 		t.Fatalf("acks=%d queued=%d", acks, queued)
 	}
 	for i := range 4 {
-		r.Handle(message(100+i, "test.parallel"))
+		r.Handle(message(200+i, "test.parallel"))
 		e := next(t, out)
 		if i == 3 {
 			assertCode(t, e, proto.CodeBusy)
@@ -75,7 +76,7 @@ func TestS5_CMD_1_QueueOrderCapacityAndDeadline(t *testing.T) {
 	}
 	c.Advance(60 * time.Second)
 	queued = 0
-	for range 13 {
+	for range 131 {
 		e := next(t, out)
 		if e.Type == "command_progress" {
 			queued++
@@ -83,7 +84,7 @@ func TestS5_CMD_1_QueueOrderCapacityAndDeadline(t *testing.T) {
 			assertCode(t, e, proto.CodeTimeout)
 		}
 	}
-	if queued != 10 {
+	if queued != 128 {
 		t.Fatalf("minute progress = %d", queued)
 	}
 	release <- struct{}{}

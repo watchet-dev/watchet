@@ -40,6 +40,7 @@ func (a *Routes) Register(r *httpx.Router, c clock.Clock) error {
 		{Name: resolveAction, Policy: access.Permitted(workspaces.PermBackupsManage), Workspace: true, Write: true, Confirm: true},
 		{Name: readAction, Policy: access.Permitted(workspaces.PermBackupsRestore), Workspace: true, Write: true, Confirm: true, Code: true},
 		{Name: proposeAction, Policy: access.Permitted(workspaces.PermBackupsManage), Workspace: true, Write: true, Confirm: true, Code: true},
+		{Name: replaceKeyAction, Policy: access.Permitted(workspaces.PermBackupsManage), Workspace: true, Write: true, Confirm: true, Code: true},
 		{Name: approveAction, Policy: access.Admin, Write: true, Confirm: true, Code: true},
 		{Name: adminCancelAction, Policy: access.Admin, Write: true},
 	} {
@@ -73,6 +74,7 @@ func (a *Routes) Register(r *httpx.Router, c clock.Clock) error {
 	ws.Handle("GET /storage", access.Member, a.workspaceStorage)
 	ws.Handle("GET /target", access.Member, a.target)
 	ws.Handle("POST /target", access.Permitted(workspaces.PermBackupsManage), a.proposeTarget, httpx.Confirm(proposeAction))
+	ws.Handle("POST /target/key", access.Permitted(workspaces.PermBackupsManage), a.replaceTargetKey, httpx.Confirm(replaceKeyAction))
 	ws.Handle("POST /target/cancel", access.Permitted(workspaces.PermBackupsManage), a.cancelTarget)
 	r.Handle("GET /api/watchet/hub/backups/storage", access.Admin, a.hubStorage)
 	r.Handle("GET /api/watchet/hub/backups/targets", access.Admin, a.pendingTargets)

@@ -85,7 +85,10 @@ func TestS3_ING_1_S3_MSG_1_S3_MSG_2_S3_MSG_3_RejectBeforeQueueing(t *testing.T) 
 		"long mount":                         single(`"disks":[{"mount":"/` + strings.Repeat("é", 64) + `","used":0,"avail":0,"total":0}]`),
 		"relative mount":                     single(`"disks":[{"mount":"disk","used":0,"avail":0,"total":0}]`),
 		"duplicate mount":                    single(`"disks":[{"mount":"/","used":0,"avail":0,"total":0},{"mount":"/","used":0,"avail":0,"total":0}]`),
-		"disk byte limit":                    single(`"disks":[{"mount":"/","used":0,"avail":0,"total":1125899906842625}]`),
+		"negative disk":                      single(`"disks":[{"mount":"/","used":-1,"avail":0,"total":4}]`),
+		"disk without total":                 single(`"disks":[{"mount":"/","used":1,"avail":0}]`),
+		"too large and relative":             single(`"disks":[{"mount":"disk","used":0,"avail":0,"total":1125899906842625}]`),
+		"too large and duplicate":            single(`"disks":[{"mount":"/","used":0,"avail":0,"total":1125899906842625},{"mount":"/","used":0,"avail":0,"total":0}]`),
 		"disk sum over total":                single(`"disks":[{"mount":"/","used":100,"avail":2,"total":100}]`),
 		"disk inodes over 100":               single(`"disks":[{"mount":"/","used":0,"avail":0,"total":0,"inodes_pct":101}]`),
 		"partial without disks":              single(`"disks_partial":false`),
@@ -113,5 +116,33 @@ func TestS3_ING_1_S3_MSG_1_S3_MSG_2_S3_MSG_3_RejectBeforeQueueing(t *testing.T) 
 				t.Fatalf("validation error = %v", err)
 			}
 		})
+	}
+}
+
+// A network file system may report any size: AWS EFS answers 8 EiB, and some FUSE mounts report the whole 64 bits.
+func TestS3_ING_1_TooLargeMountIsLeftOut(t *testing.T) {
+	t.Parallel()
+	for name, large := range map[string]string{
+		"just over":  `"used":0,"avail":0,"total":1125899906842625`,
+		"efs":        `"used":217055232,"avail":9223372036636672000,"total":9223372036853727232`,
+		"whole uint": `"used":0,"avail":18446744073709551615,"total":18446744073709551615`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			message, err := decodeMetrics(sampleJSON(`{"ts":1,"cpu":5},{"ts":2,"cpu":7,"disks_partial":false,"disks":[` +
+				`{"mount":"/","used":95,"avail":5,"total":100},{"mount":"/mnt/share",` + large + `},` +
+				`{"mount":"/srv","used":0,"avail":1125899906842624,"total":1125899906842624}]}`))
+			if err != nil || len(message.samples) != 2 {
+				t.Fatalf("message = %+v, %v", message, err)
+			}
+			got := message.samples[1]
+			if *got.cpu != 7 || got.partial || len(got.disks) != 2 || got.disks[0].Mount != "/" || *got.disks[0].Used != 95 ||
+				got.disks[1].Mount != "/srv" || *got.disks[1].Total != maxDiskBytes {
+				t.Fatalf("sample = %+v", got)
+			}
+		})
+	}
+	message, err := decodeMetrics(sampleJSON(`{"ts":1,"disks_partial":false,"disks":[{"mount":"/mnt/share","used":0,"avail":0,"total":1125899906842625}]}`))
+	if err != nil || message.samples[0].disks == nil || len(message.samples[0].disks) != 0 {
+		t.Fatalf("a sample with only a large mount = %+v, %v", message, err)
 	}
 }

@@ -259,6 +259,54 @@ func TestS4_API_8_S4_API_9_S4_API_10_S4_API_11_S4_API_12_S4_TST_1_S4_DSH_1_Issue
 	expect(t, s.Dev.Do("POST", projectPath+"/test-event", nil), 409, "invalid_state")
 }
 
+func TestS4_API_12_S4_VAL_5_BulkDelete(t *testing.T) {
+	h := apptest.New(t, apptest.WithAdmin())
+	s := h.Seed()
+	base := "/api/watchet/w/" + s.W.Slug + "/errors"
+	var project struct {
+		ID        string
+		IntID     int64  `json:"int_id"`
+		PublicKey string `json:"public_key"`
+	}
+	expect(t, s.Dev.Do("POST", base+"/projects", map[string]string{"name": "App"}), 201, "").Decode(&project)
+	store := fmt.Sprintf("/api/%d/store/?sentry_key=%s", project.IntID, project.PublicKey)
+	for i := range 4 {
+		expect(t, h.Anon().Do("POST", store, map[string]any{"message": "noise", "fingerprint": []string{fmt.Sprint(i)}}), 200, "")
+	}
+	var list struct{ Items []struct{ ID string } }
+	expect(t, s.Obs.Do("GET", base+"/issues", nil), 200, "").Decode(&list)
+	if len(list.Items) != 4 {
+		t.Fatalf("%d issues, want 4", len(list.Items))
+	}
+	ids := []string{list.Items[0].ID, list.Items[1].ID, list.Items[2].ID}
+	bulk := base + "/issues/bulk"
+	count := func(query string, args ...any) int { return len(h.Read(t, query, args...)) }
+
+	expect(t, s.Obs.Do("POST", bulk, map[string]any{"ids": ids, "action": "delete"}), 403, "")
+	expect(t, s.Dev.Do("POST", bulk, map[string]any{"ids": []string{ids[0], "unknown"}, "action": "delete"}), 404, "not_found")
+	if n := count("SELECT id FROM error_issues WHERE project_id=?", project.ID); n != 4 {
+		t.Fatalf("a refused bulk delete left %d of 4 issues", n)
+	}
+	if !expect(t, s.Dev.Do("POST", bulk, map[string]any{"ids": ids, "action": "delete"}), 200, "").Contains(`"updated":3`) {
+		t.Fatal("the answer does not count the deleted issues")
+	}
+	if issues, events := count("SELECT id FROM error_issues WHERE project_id=?", project.ID),
+		count("SELECT id FROM error_events WHERE project_id=?", project.ID); issues != 1 || events != 1 {
+		t.Fatalf("%d issues and %d events are left, want one of each", issues, events)
+	}
+	if n := count(`SELECT 1 FROM error_projects p WHERE p.id=? AND p.stored_bytes=
+		(SELECT sum(size) FROM error_events WHERE project_id=p.id)`, project.ID); n != 1 {
+		t.Fatal("stored_bytes does not match the events that are left")
+	}
+	if n := count("SELECT id FROM audit_log WHERE action='error_issue.delete'"); n != 3 {
+		t.Fatalf("%d audit rows for 3 deleted issues", n)
+	}
+	expect(t, s.Dev.Do("POST", bulk, map[string]any{"ids": ids, "action": "delete"}), 404, "not_found")
+	if n := count("SELECT id FROM audit_log WHERE action='error_issue.delete'"); n != 3 {
+		t.Fatalf("a repeated delete wrote audit rows: %d", n)
+	}
+}
+
 func TestS4_API_2_S4_WIRE_1_DSN(t *testing.T) {
 	pattern := regexp.MustCompile(`^https?://[\w]+@[\w.-]+(?::\d+)?/\d+$`)
 	for _, tc := range []struct {

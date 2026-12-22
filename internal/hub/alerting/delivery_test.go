@@ -115,6 +115,7 @@ func TestS1_DB_3_S1_ENG_10_S1_ENG_11_S1_ENG_12_S1_ENG_13_S1_ENG_14_S1_ENG_15_Del
 	if wakes != 1 || count("SELECT count(*) FROM notifications_log WHERE channel_id = 'override'") != 1 {
 		t.Fatal("target routes did not select just the local enabled override")
 	}
+	sql("UPDATE notifications_log SET state = 'sent', sent_ms = created, next_attempt_ms = NULL")
 	c.Advance(5 * time.Minute)
 	if err := e.remind(ctx); err != nil {
 		t.Fatal(err)
@@ -124,9 +125,9 @@ func TestS1_DB_3_S1_ENG_10_S1_ENG_11_S1_ENG_12_S1_ENG_13_S1_ENG_14_S1_ENG_15_Del
 	}
 	sql("DELETE FROM alert_rule_channels WHERE rule_id = 'target'")
 	write(func(tx *db.Tx) error { return e.Resolve(ctx, tx, event) })
-	if count("SELECT count(*) FROM notifications_log WHERE state = 'skipped' AND error = 'superseded'") != 2 ||
+	if count("SELECT count(*) FROM notifications_log WHERE state = 'skipped' AND error = 'superseded'") != 1 ||
 		count("SELECT count(*) FROM notifications_log WHERE event = 'resolved' AND channel_id = 'override' AND body LIKE '%Lasted%'") != 1 {
-		t.Fatal("pending opening and reminder were not combined into recovery on the original channel")
+		t.Fatal("a pending reminder was not combined into recovery on the original channel")
 	}
 	sql("UPDATE notification_channels SET enabled = 0 WHERE workspace_id = 'one'")
 	point := Event{WorkspaceID: "one", SourceType: "workspace", SourceID: "one", Kind: "workspace_admin_joined", Severity: Info, URL: "/w/one/members"}

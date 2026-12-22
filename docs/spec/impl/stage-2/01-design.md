@@ -125,11 +125,13 @@ func (p *HTTP) Check(ctx context.Context, r Request) Result
   |---|---|
   | context deadline exceeded, or a `net.Error` with `Timeout()` | `timeout` |
   | `errors.Is(err, egress.ErrNotAllowed)` | `egress: address not allowed` |
+  | `errors.Is(err, egress.ErrAddressesUnknown)` (`S1-EGR-8`) | `egress: hub addresses unknown` |
   | `*net.DNSError` not found / other | `dns: no such host` / `dns: lookup failed` |
   | `x509.UnknownAuthorityError` | `tls: unknown authority` |
   | `x509.CertificateInvalidError` with `Expired` | `tls: certificate expired or not yet valid` |
   | `x509.HostnameError` | `tls: hostname mismatch` |
   | other TLS handshake error | `tls: handshake failed` |
+  | `errors.Is(err, egress.ErrHeadersTooLarge)` (`S1-EGR-9`) | `http: response headers too large` |
   | `ECONNREFUSED` / `ECONNRESET` / `EHOSTUNREACH`, `ENETUNREACH` | `connect: refused` / `connect: reset` / `connect: unreachable` |
   | redirect rule | the `redirect: …` texts of `S2-PRB-3` |
   | anything else | `http: request failed` |
@@ -142,7 +144,8 @@ func (p *HTTP) Check(ctx context.Context, r Request) Result
 - **S2-PRB-8** Probe code passes no header value, body or URL query to a logger, error or probe result (canary
   test: a site whose header value, body and query contain a canary; after a failing and a passing check, no log
   line, `site_checks` row, check response, metric or audit meta holds it; the header canary is also absent from
-  every site response, while the stored and returned URL and body are the user's own configuration).
+  every site response, while the stored and returned URL and body are the user's own configuration, the
+  body only for those who may edit it, `S2-API-20`).
 
 ## TLS probe (`probe`)
 
@@ -204,7 +207,8 @@ Per target, after each TLS check, in the result transaction. `warn` and `crit` a
   `last_checked_ms` and `consecutive_conn_fails + 1` are written. Only a target with no linked site alerts: when
   `consecutive_conn_fails` is 2 or more → `Open(ssl_unreachable, warning)`. A connected result writes `last_ok_ms`,
   resets the count to 0 and calls `Resolve(ssl_unreachable)`. A failed connect taken while the hub is offline
-  (`S2-RUN-3`) writes only `error` = `hub offline` and `last_checked_ms`.
+  (`S2-RUN-3`) writes only `error` = `hub offline` and `last_checked_ms`; one the hub refused because its own
+  addresses are unknown (`S2-RUN-7`) writes only that error and `last_checked_ms`.
 - **S2-SSL-4** Linking the first site to a target, and disabling a target, reset `consecutive_conn_fails` to 0 and
   resolve its `ssl_unreachable` in the same transaction (reason `linked` / `disabled`).
 - **S2-SSL-5** Every SSL event: `SourceType` `ssl`, `SourceID` the target id, `SourceName` `host:port`, `URL`
@@ -295,7 +299,7 @@ func (s *Scheduler) Stop(ctx context.Context) error
 - **S2-SCH-3** An in-flight set per key: a key never runs twice at once. A due run of a key still running is
   skipped and planned for the next interval. `RunNow` on a running key waits for that run and returns its
   outcome with that run's trigger; otherwise it starts a check-now run at once on a free worker or waits for one.
-  A waiter whose context ends stops waiting; the shared run continues.
+  A waiter whose context ends stops waiting; the shared run continues. Runs of an older revision: `S2-SCH-9`.
 - **S2-SCH-4** Consecutive starts are at least 25 ms apart (scheduled, retries, check-now and drafts alike); a run
   delayed by this keeps its planned time for drift.
 - **S2-SCH-5** Drift = actual start − planned time, sampled for scheduled runs only. The first run of an
@@ -313,6 +317,12 @@ func (s *Scheduler) Stop(ctx context.Context) error
 - **S2-SCH-8** After a site or target write commits, the handler (from `tx.AfterCommit`) calls `Upsert` or
   `Remove` with the rev it committed (`S2-REV-3`); the workspace status hook does the same for all keys of the
   workspace.
+- **S2-SCH-9** A run of an older revision (`S2-REV-1`) never stands in for the current one: a plan that comes due
+  while such a run holds its key waits for that run to end and then starts, and `RunNow` waits for the run after
+  it. So a corrected URL is checked as soon as the check of the old one ends, not one interval later.
+- **S2-SCH-10** While the hub has plans of two or more workspaces, the runs of one workspace (scheduled, retries,
+  check-now and drafts) take at most half of the workers, rounded up; its other due runs wait and the next run of
+  another workspace starts instead. With plans of one workspace only, it uses every worker.
 
 ## Check runs (`sites`)
 
@@ -337,6 +347,11 @@ func (s *Scheduler) Stop(ctx context.Context) error
 - **S2-RUN-6** Test draft (route) runs `probe.HTTP.Check` with the draft's fields and the caller's workspace
   policy inside `Scheduler.Do`, so it shares the worker pool and the start spacing; no free slot within 5 s →
   503 `busy`. Nothing is stored and no state changes.
+- **S2-RUN-7** A check refused only because the hub's own addresses are unknown (`S1-EGR-8`) says nothing about
+  the target: it asks for no confirm, is stored as not counted with the error `egress: hub addresses unknown`, and
+  leaves the status, counters and incidents unchanged. A target the policy refuses keeps counting (`S2-A6`). Test:
+  a hub whose machine URL does not resolve, a public and a private target, and a webhook channel → the public site
+  keeps its status, the private one goes `down`, and the delivery of that alert waits for its retry.
 
 ## Uptime maths (`sites`)
 

@@ -12,16 +12,43 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/db"
 )
 
-func (s *channelState) nextAvailable(now time.Time) time.Time {
+// The rate limit of a channel (S1-OUT-6): messages about one object take at most sourceLimit of a window, so an
+// object that keeps changing state cannot push the alerts about others into the summary.
+const (
+	rateLimit   = 20
+	sourceLimit = 10
+	rateWindow  = time.Minute
+)
+
+// sentAttempt is one send of a channel; source is the object of its message, "" for none.
+type sentAttempt struct {
+	at     time.Time
+	source string
+}
+
+// nextAvailable is when the channel may send a message about source again, zero for now.
+func (s *channelState) nextAvailable(now time.Time, source string) time.Time {
 	first := 0
-	for first < len(s.attempts) && !s.attempts[first].Add(rateWindow).After(now) {
+	for first < len(s.attempts) && !s.attempts[first].at.Add(rateWindow).After(now) {
 		first++
 	}
 	s.attempts = s.attempts[first:]
-	if len(s.attempts) < rateLimit {
+	if len(s.attempts) >= rateLimit {
+		return s.attempts[0].at.Add(rateWindow)
+	}
+	if source == "" {
 		return time.Time{}
 	}
-	return s.attempts[0].Add(rateWindow)
+	var same []time.Time
+	for _, a := range s.attempts {
+		if a.source == source {
+			same = append(same, a.at)
+		}
+	}
+	if len(same) < sourceLimit {
+		return time.Time{}
+	}
+	return same[len(same)-sourceLimit].Add(rateWindow)
 }
 
 func (s *Sender) collapse(ctx context.Context, d delivery, next time.Time) error {

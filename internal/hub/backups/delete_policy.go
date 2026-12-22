@@ -46,10 +46,10 @@ func (p *storagePolicy) remove(ctx context.Context, repo policyRepo, objects rep
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	size := info.size
+	size := info.charge()
 	now := p.storage.clock.Now()
 	p.mu.Lock()
-	window := st.window
+	window, used := st.window, st.used
 	p.mu.Unlock()
 	if !window.open(now.UnixMilli()) {
 		return p.unexpected(ctx, repo, "Backup object deletion refused outside a maintenance window")
@@ -61,7 +61,7 @@ func (p *storagePolicy) remove(ctx context.Context, repo policyRepo, objects rep
 		if window.held {
 			return forbiddenStorage
 		}
-		if window.deletedBytes+size > max(window.startBytes/2, minimumBrakeBytes) {
+		if window.overBrake(used, size) {
 			return p.brake(ctx, st, repo, window.command)
 		}
 	}

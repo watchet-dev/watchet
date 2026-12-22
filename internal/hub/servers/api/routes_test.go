@@ -542,8 +542,18 @@ func TestS7_API_1_Trigger(t *testing.T) {
 		t.Fatal("a second update was queued while one is active")
 	}
 	h.Exec(t, `UPDATE agent_commands SET args='{"version":"2.0.0"}',state='done',finished_ms=1 WHERE id=?`, first.ID)
+	h.Exec(t, `UPDATE servers SET agent_version='2.0.0' WHERE id=?`, id)
 	if got := repeat(); got != first.ID {
 		t.Fatal("a completed update to the same release was queued again")
+	}
+	// The machine was restored from an older snapshot, so it reports the version before the update.
+	h.Exec(t, `UPDATE servers SET agent_version='1.5.0' WHERE id=?`, id)
+	again := repeat()
+	if again == first.ID {
+		t.Fatal("a rolled back agent was not updated again")
+	}
+	if got := repeat(); got != again {
+		t.Fatal("the repeated update was queued twice")
 	}
 	var patched servers.Server
 	r := s.Dev.Do("PATCH", f.path+"/"+id, map[string]any{"name": "pi-renamed"})

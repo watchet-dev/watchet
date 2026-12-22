@@ -126,6 +126,7 @@ export default {
 	'sites.form.headers_hint': 'Values are stored encrypted and never shown again.',
 	'sites.form.header_name': 'Name',
 	'sites.form.header_value': 'Value',
+	'sites.form.header_keep': 'Leave empty to keep the value',
 	'sites.form.header_add': 'Add header',
 	'sites.form.header_remove': 'Remove header',
 	'sites.form.follow_redirects': 'Follow redirects (up to 5)',

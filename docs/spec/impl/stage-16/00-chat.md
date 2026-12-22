@@ -41,7 +41,9 @@ on its own. Not planned: Microsoft Teams, Matrix, Gotify.
   `fallback` and `title` are the icon and the title, `text` the body and an `Open in Watchet` link in the channel's
   language when the incident URL is absolute, `color` red for critical, orange for warning, blue for info, green for
   a resolve and grey for a test or a summary, `footer` `Watchet` and `ts` the event time. `&`, `<` and `>` in the
-  texts are escaped as Slack requires.
+  texts are escaped as Slack requires. Mattermost reads mentions and Markdown in an attachment, so a zero-width space
+  follows every `@` and `]` of the title and the body: alert text never pings anyone (`@channel`) and never becomes a
+  link with words of its own or an image.
 - **S16-SL-3** A 2xx answer is sent; any other fails with `slack: HTTP <status>` and is retried as in S15-WH-4.
 
 ## Discord (`internal/hub/notify/chat`)
@@ -92,7 +94,7 @@ on its own. Not planned: Microsoft Teams, Matrix, Gotify.
   heartbeat), a row **🔕 1 h**, **🔕 8 h**, **🔕 24 h**, in the channel's language. A resolve, a point alert, a test,
   a summary and a channel with its own bot get no buttons. The hub keeps the sent message's ID with the delivery.
 - **S16-TG-2** A press counts only when its chat is the channel's chat, its message is the one the hub sent for
-  that delivery, and the channel still uses the current bot; otherwise, a forwarded copy included, it answers
+  that delivery, and the channel is on and still uses the current bot; otherwise, a forwarded copy included, it answers
   "This button does not work here" and changes nothing.
 - **S16-TG-3** **Acknowledge** acknowledges the incident as the incident page does and keeps the presser's Telegram
   name (`Ivan Petrov (@ivan)`) on the incident; it writes audit `incident.ack` with the actor `telegram` and the

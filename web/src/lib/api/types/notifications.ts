@@ -77,6 +77,8 @@ export type Channel = ChannelKind & {
 	last_status: string;
 	last_error: string;
 	last_sent_ms: number | null;
+	/** Id of the user who added it, null when the hub no longer knows (S0-MEM-6). */
+	created_by: string | null;
 	created: number;
 	updated: number;
 };

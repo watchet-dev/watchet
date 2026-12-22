@@ -23,6 +23,13 @@ var (
 // ErrNotAllowed is the sanitized cause of an address-policy refusal.
 var ErrNotAllowed = errors.New("egress: address not allowed")
 
+// ErrAddressesUnknown refuses an address that only the hub's own address set could rule out while that set is
+// unknown (S1-EGR-8). It says nothing about the target, so a check that meets it is not counted.
+var ErrAddressesUnknown = errors.New("egress: hub addresses unknown")
+
+// ErrHeadersTooLarge is the sanitized cause of an answer whose headers exceed maxResponseHeaders (S1-EGR-9).
+var ErrHeadersTooLarge = errors.New("egress: response headers too large")
+
 // Policy controls whether a workspace may contact private and hub addresses.
 type Policy struct{ AllowPrivate bool }
 
@@ -41,6 +48,8 @@ type Service struct {
 	testHooks  atomic.Pointer[resolverOverrides]
 	refreshMu  sync.Mutex
 	addresses  atomic.Pointer[addressSnapshot]
+	failures   atomic.Int64 // failed address refreshes in a row
+	jobs       atomic.Pointer[jobs.Runner]
 }
 
 // New uses system DNS and interface addresses. The app supplies the workspace
@@ -73,12 +82,43 @@ func newService(policy func(context.Context, string) (bool, error), origins func
 	return s
 }
 
+const refreshJob = "egress_addresses"
+
 // RegisterJobs schedules a refresh of the hub's own addresses.
 func (s *Service) RegisterJobs(r *jobs.Runner) error {
+	s.jobs.Store(r)
 	return r.Register(jobs.Job{
-		Name: "egress_addresses", Schedule: jobs.Every(5 * time.Minute), Timeout: 10 * time.Second, Run: s.RefreshAddresses,
+		Name: refreshJob, Schedule: s.refreshSchedule(), Timeout: 10 * time.Second, Run: s.RefreshAddresses,
 	})
 }
+
+func (s *Service) refreshSchedule() jobs.Schedule {
+	return refreshSchedule{Schedule: jobs.Every(5 * time.Minute), failures: &s.failures}
+}
+
+// refreshSchedule runs the refresh every 5 minutes, and 2, 4, 8 and then every 16 seconds after a failed one.
+type refreshSchedule struct {
+	jobs.Schedule
+	failures *atomic.Int64
+}
+
+func (r refreshSchedule) Next(after time.Time) time.Time {
+	if n := r.failures.Load(); n > 0 {
+		return after.Add(time.Second << min(n, 4))
+	}
+	return r.Schedule.Next(after)
+}
+
+// reschedule moves the next refresh after the outcome of one changed when it is due.
+func (s *Service) reschedule() {
+	if r := s.jobs.Load(); r != nil {
+		_ = r.Reschedule(refreshJob, s.refreshSchedule())
+	}
+}
+
+// maxResponseHeaders bounds the headers of an answer (S1-EGR-9). Go parses them before the caller sees the answer, and
+// its default of 10 MB costs over 100 MB of memory when they are many short lines.
+const maxResponseHeaders = 64 << 10
 
 // Hub returns the unrestricted client for hub-configured destinations.
 func (s *Service) Hub() *http.Client { return s.hub }
@@ -99,7 +139,7 @@ func (s *Service) makeClient(dialer *net.Dialer) *http.Client {
 		},
 		TLSHandshakeTimeout: 5 * time.Second,
 		ForceAttemptHTTP2:   true, MaxIdleConns: 100, IdleConnTimeout: 90 * time.Second,
-		ExpectContinueTimeout: time.Second,
+		ExpectContinueTimeout: time.Second, MaxResponseHeaderBytes: maxResponseHeaders,
 		// A peer can go silent without a reset (a dropped NAT entry). Without a health
 		// check the pooled HTTP/2 connection is never closed: cancelled streams keep it
 		// busy, so every later request to that host times out on it.

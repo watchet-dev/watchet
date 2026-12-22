@@ -112,6 +112,8 @@ export default {
 	'notifications.err.email_limit_workspace':
 		'Skipped: the workspace reached its daily email limit.',
 	'notifications.err.email_limit_hub': 'Skipped: the hub reached its daily email limit.',
+	'notifications.err.email_limit_source':
+		'Skipped: emails about this object used up half of the daily limit.',
 	'notifications.err.receiver_rate_limited':
 		'The receiver asked to slow down. The hub tries again later.',
 	'notifications.err.receiver_denied':
@@ -119,6 +121,8 @@ export default {
 	'notifications.err.receiver_error': 'The receiver answered with a server error.',
 	'notifications.err.address_not_allowed':
 		'The address is not allowed: the hub does not send to this network.',
+	'notifications.err.hub_addresses_unknown':
+		'The hub could not find out its own addresses, so it sent nothing. Check that the names in its public and machine URLs resolve.',
 	'notifications.err.settings_unreadable': 'The channel settings cannot be read. Enter them again.',
 	'notifications.err.receiver_tls': 'TLS with the receiver failed: check its certificate.',
 	'notifications.err.receiver_unreachable': 'Could not reach the receiver.',
@@ -245,6 +249,8 @@ export default {
 	'notifications.field.repeat': 'Remind every',
 	'notifications.field.channels': 'Channels',
 	'notifications.field.channels_help': 'None selected: the default channels.',
+	'notifications.field.channels_required':
+		'A security notice: the default channels always get it, the selected ones too.',
 
 	'notifications.rule.intro':
 		'Each alert has a workspace rule. Add an override to change it for one site, server or job.',
@@ -262,6 +268,8 @@ export default {
 	'notifications.rule.repeat_off': 'Never',
 	'notifications.rule.default_channels': 'Default channels',
 	'notifications.rule.exists': 'This object already has an override for this alert.',
+	'notifications.rule.threshold_percent': 'Enter a number above 0, at most 100.',
+	'notifications.rule.threshold_positive': 'Enter a number above 0.',
 	'notifications.rule.delete_title': 'Delete override {name}?',
 	'notifications.rule.delete_text': 'The workspace rule applies to this object again.',
 
@@ -336,6 +344,8 @@ export default {
 	'alerts.kind.backup_target_approved': 'Backup storage change approved',
 	'alerts.kind.backup_target_cancelled': 'Backup storage change cancelled',
 	'alerts.kind.backup_target_applied': 'Backup storage changed',
+	'alerts.kind.backup_target_failed': 'Backup storage change failed',
+	'alerts.kind.backup_target_key_replaced': 'Backup storage key replaced',
 	'alerts.kind.backup_target_review': 'Backup storage change to review',
 	'incidents.intro': 'Problems the workspace monitors opened, newest first.',
 	'incidents.empty': 'No incidents match these filters.',

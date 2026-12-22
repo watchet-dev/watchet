@@ -38,7 +38,7 @@ The limits routes 75–76 gain the columns `sites` and `ssl_targets` through `qu
 ## Types
 
 ```
-Site        {id, name, url, method, body, headers:{name: "••••"}, interval_s, timeout_ms, expected_status,
+Site        {id, name, url, method, body | null, headers:{name: "••••"}, interval_s, timeout_ms, expected_status,
              keyword, keyword_mode, follow_redirects, tls_skip_verify, tags:[…], fail_threshold,
              latency_threshold_ms, check_ssl, paused, muted_until_ms, ssl_target_id, created, updated,
              status, status_since_ms, last_check_ms, last_ok, last_latency_ms, last_status_code, last_error,
@@ -103,14 +103,15 @@ without a certificate. `stale` = the target was checked and `last_ok_ms` is NULL
 - **S2-API-2** Site create: the writable fields above; quota `sites`
   in the transaction; writes the site, its state and first status row (`S2-DB-5`), the SSL link (`S2-LNK-1`);
   after commit `Upsert` the site key (and the target key of a new target).
-- **S2-API-3** Site PATCH: the same writable fields; `paused` → 400 `bad_request`. `headers` present replaces the
-  set; a value equal to `••••` keeps the stored value of that name (case-insensitive) and is `validation`
-  `invalid` when no stored value exists; `headers` omitted keeps all. When the URL's origin (scheme, host,
+- **S2-API-3** Site PATCH: the same writable fields; `paused` → 400 `bad_request`. `headers` present replaces the set;
+  a value equal to `••••` keeps the stored value of that name (case-insensitive) and is `validation` `invalid` when no
+  stored value exists; `headers` omitted keeps all. The site form sends `••••` for a stored value whose field was left
+  or emptied, so only typing a new value or removing the header changes it. When the URL's origin (scheme, host,
   effective port) changes, any kept stored value (`••••` or `headers` omitted with stored headers) → `validation`
   `invalid` on `headers`: the caller sends fresh values or an empty set (2026-12-04). A draft test with `site_id`
-  follows the same rule against that site's URL. Every PATCH bumps `config_rev`, resets
-  `consecutive_fails` and `consecutive_slow` to 0 and keeps `status`. A change of `check_ssl` or of the URL's
-  host or effective port relinks (`S2-LNK-2`). After commit `Upsert` with the new interval.
+  follows the same rule against that site's URL. Every PATCH bumps `config_rev`, resets `consecutive_fails` and
+  `consecutive_slow` to 0 and keeps `status`. A change of `check_ssl` or of the URL's host or effective port relinks
+  (`S2-LNK-2`). After commit `Upsert` with the new interval.
 - **S2-API-4** Pause / resume: idempotent (a second call → 200, no audit row, no engine call); state per
   `S2-SM-2`, one status row, `config_rev` bumped (`S2-REV-1`); after commit `Remove` / `Upsert`.
 - **S2-API-5** Check-now: a paused site → 409 `site_paused`; otherwise `S2-RUN-5`; the result counts as a check-now
@@ -147,6 +148,8 @@ without a certificate. `stale` = the target was checked and `last_ok_ms` is NULL
   one per site): `ids` (comma-separated, 1–50 site ids of this workspace; an empty id or more than 50 → 400
   `bad_request`; another workspace's or an unknown id → 404) and `days` 1–90, default 90; each site maps to the
   `days` entries route 99 returns for it (`S2-API-8`).
+- **S2-API-20** `Site.body` is the request body for a caller holding `sites.manage` and `null` for every other
+  member: a check of a sign-in form carries a password in it.
 
 ## Rate limits
 

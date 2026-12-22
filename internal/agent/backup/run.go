@@ -59,7 +59,7 @@ func (e *Engine) run(parent context.Context, raw json.RawMessage, emit func(any)
 	if !ok {
 		return RunResult{Error: "source not configured"}
 	}
-	if source.Error != "" {
+	if source = e.local.recheck(ctx, source); source.Error != "" {
 		return RunResult{Error: source.Error}
 	}
 	password, err := e.repositoryPassword()

@@ -249,6 +249,30 @@ func TestS5_TOK_1_S5_API_5_S5_API_6_S5_ALR_3_ConfirmedActions(t *testing.T) {
 	}
 }
 
+// A new agent token reads the repository of its server, so whoever may only manage servers cannot take one without the
+// notice that a read token raises. A server without backups has nothing to read.
+func TestS5_ALR_5_RotationOfAServerWithBackupsIsNoticed(t *testing.T) {
+	f := newBackupFixture(t)
+	notices := func() []map[string]any {
+		t.Helper()
+		return f.h.Read(t, "SELECT source_type,source_id,source_name,cause,url FROM incidents WHERE kind='backup_read_access'")
+	}
+	path := "/api/watchet/w/" + f.seed.W.Slug + "/servers/" + f.server + "/rotate-token"
+	confirm := apptest.Confirm("server.rotate_token", f.server)
+	assertStatus(t, f.seed.Dev.Do("POST", path, nil, confirm), 200, "")
+	if rows := notices(); len(rows) != 0 {
+		t.Fatalf("notice for a repository without dumps: %v", rows)
+	}
+	f.h.Exec(t, "UPDATE backup_repos SET initialized_ms=1 WHERE id='repo'")
+	assertStatus(t, f.seed.Dev.Do("POST", path, nil, confirm), 200, "")
+	rows := notices()
+	if len(rows) != 1 || rows[0]["source_id"] != "repo" || rows[0]["source_name"] != "Backup server" ||
+		rows[0]["url"] != "/w/"+f.seed.W.Slug+"/backups?repo=repo" ||
+		!strings.HasSuffix(rows[0]["cause"].(string), " issued a new agent token for Backup server: the agent that takes it can read its backups") {
+		t.Fatalf("notice for the rotation: %v", rows)
+	}
+}
+
 func TestS5_API_7_S5_API_8_S5_DSH_1_S5_OBS_1_S5_WIRE_1_ProductionWiring(t *testing.T) {
 	f := newBackupFixture(t)
 	f.h.Exec(t, `UPDATE backup_jobs SET enabled=1,enabled_ms=1,last_status='success',missed_since_ms=1 WHERE id='job'`)
@@ -265,13 +289,13 @@ func TestS5_API_7_S5_API_8_S5_DSH_1_S5_OBS_1_S5_WIRE_1_ProductionWiring(t *testi
 		Limit int64 `json:"limit_bytes"`
 	}
 	assertStatus(t, f.seed.Obs.Do("GET", f.base+"/storage", nil), 200, "").Decode(&state)
-	if state.Used != 13 || state.Limit != 20<<30 {
+	if state.Used != 4096 || state.Limit != 20<<30 {
 		t.Fatalf("storage figures: %+v", state)
 	}
 	hubPath := "/api/watchet/hub/backups/storage"
 	assertStatus(t, f.seed.Obs.Do("GET", hubPath, nil), 403, "forbidden")
 	assertStatus(t, f.seed.Adm.Do("GET", hubPath, nil), 200, "").Decode(&state)
-	if state.Used != 13 {
+	if state.Used != 4096 {
 		t.Fatalf("hub storage: %+v", state)
 	}
 	f.h.Exec(t, `INSERT INTO backup_runs(id,job_id,trigger,command_id,status,created_ms,started_ms,finished_ms,error)
@@ -301,7 +325,7 @@ VALUES ('older','job','manual','older-command','failed',0,0,5,'boom')`)
 		t.Fatalf("dashboard latest: %+v", b.Latest)
 	}
 	metrics := assertStatus(t, f.seed.Mach.Do("GET", "/api/watchet/self/metrics", nil), 200, "")
-	for _, sample := range []string{`watchet_backup_requests_total{op="create",result="ok"} 2`, `watchet_backup_requests_total{op="read",result="ok"} 1`, `watchet_backup_requests_total{op="list",result="ok"} 1`, `watchet_backup_requests_total{op="delete",result="refused"} 1`, `watchet_backup_storage_bytes{kind="used"} 13`, `watchet_backup_storage_bytes{kind="trash"} 0`, `watchet_backup_uploads_in_flight 0`} {
+	for _, sample := range []string{`watchet_backup_requests_total{op="create",result="ok"} 2`, `watchet_backup_requests_total{op="read",result="ok"} 1`, `watchet_backup_requests_total{op="list",result="ok"} 1`, `watchet_backup_requests_total{op="delete",result="refused"} 1`, `watchet_backup_storage_bytes{kind="used"} 4096`, `watchet_backup_storage_bytes{kind="trash"} 0`, `watchet_backup_uploads_in_flight 0`} {
 		if !strings.Contains(string(metrics.Body()), sample) {
 			t.Errorf("missing metric %s", sample)
 		}

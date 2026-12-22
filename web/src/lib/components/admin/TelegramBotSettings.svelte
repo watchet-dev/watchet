@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Admin → Settings → Telegram bot (S9-UI-3): the state of the hub's bot, its name and masked
-	// token; a new token is checked by the hub with Telegram before it is saved.
+	// token; a new token is checked by the hub with Telegram before it is saved. Saving and removing ask
+	// for a confirmation (S9-BOT-5).
 	import { api } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { HubBot } from '#lib/api/types/admin.js';
@@ -13,7 +14,7 @@
 	import { toast } from '#lib/components/common/toast.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { errorMessage, fieldErrors } from '#lib/utils/errors.js';
+	import { fieldErrors } from '#lib/utils/errors.js';
 	import { formatDateTime } from '#lib/utils/time.js';
 	import { botHelp, botTone } from './botState.js';
 
@@ -21,27 +22,32 @@
 	$effect(() => bot.start());
 
 	let token = $state('');
-	let pending = $state(false);
+	let saveOpen = $state(false);
 	let error = $state('');
 	let removeOpen = $state(false);
 
-	async function handleSave(e: SubmitEvent) {
+	function handleSubmit(e: SubmitEvent) {
 		e.preventDefault();
-		pending = true;
 		error = '';
-		try {
-			bot.data = await api.put<HubBot>('/hub/telegram-bot', { token: token.trim() });
-			token = '';
-			toast.success(t('admin.bot.saved'));
-		} catch (err) {
-			error = fieldErrors(err, 'admin.bot').token ?? errorMessage(err, 'admin.bot');
-		} finally {
-			pending = false;
-		}
+		saveOpen = true;
 	}
 
-	async function handleRemove() {
-		await api.del('/hub/telegram-bot');
+	// A refused bot token is shown on its field, so the dialog closes; any other failure stays in the dialog.
+	async function handleSave(confirm: string | undefined) {
+		try {
+			bot.data = await api.put<HubBot>('/hub/telegram-bot', { token: token.trim() }, { confirm });
+		} catch (err) {
+			const refused = fieldErrors(err, 'admin.bot').token;
+			if (!refused) throw err;
+			error = refused;
+			return;
+		}
+		token = '';
+		toast.success(t('admin.bot.saved'));
+	}
+
+	async function handleRemove(confirm: string | undefined) {
+		await api.del('/hub/telegram-bot', { confirm });
 		await bot.refresh();
 	}
 </script>
@@ -70,7 +76,7 @@
 				{#if b.error}<span class="mt-1 block font-mono text-xs break-all">{b.error}</span>{/if}
 			</Callout>
 		{/if}
-		<form class="space-y-3" onsubmit={handleSave} novalidate>
+		<form class="space-y-3" onsubmit={handleSubmit} novalidate>
 			<Field
 				id="bot-token"
 				label={t('admin.bot.token')}
@@ -91,7 +97,7 @@
 				/>
 			</Field>
 			<div class="flex items-center gap-3">
-				<Button type="submit" loading={pending} disabled={!token.trim()}>
+				<Button type="submit" disabled={!token.trim()}>
 					{t('common.save')}
 				</Button>
 				{#if b.token}
@@ -103,11 +109,22 @@
 		</form>
 	</div>
 	<ConfirmDialog
+		bind:open={saveOpen}
+		title={b.token ? t('admin.bot.replace_title') : t('admin.bot.save_title')}
+		description={b.token ? t('admin.bot.replace_text') : undefined}
+		confirmLabel={t('common.save')}
+		tone="primary"
+		confirmAction={{ action: 'telegram_bot.update', target: 'global' }}
+		scope="admin.bot"
+		onconfirm={handleSave}
+	/>
+	<ConfirmDialog
 		bind:open={removeOpen}
 		title={t('admin.bot.remove_title')}
 		description={t('admin.bot.remove_text')}
 		confirmLabel={t('admin.bot.remove')}
 		tone="danger"
+		confirmAction={{ action: 'telegram_bot.delete', target: 'global' }}
 		scope="admin.bot"
 		onconfirm={handleRemove}
 	/>

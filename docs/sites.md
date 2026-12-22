@@ -11,7 +11,8 @@ Open **Sites** and press **Add site**, then choose the check type: **HTTP** (bel
 second check.
 
 - **URL**: an `http://` or `https://` address the hub can reach. **Name** is optional; empty shows the host.
-- **Method**: GET (default), HEAD or POST. POST adds a **Request body**.
+- **Method**: GET (default), HEAD or POST. POST adds a **Request body**, which only people who may
+  edit sites can see.
 - **Check every**: from 30 seconds to an hour, 60 seconds by default. **Timeout, s**: 1–60, 10 by default, and
   shorter than the interval.
 - **Expected status**: codes or ranges, comma-separated, such as `200`, `200-299` or `200,204,300-399`.
@@ -56,8 +57,8 @@ and the target as `host:port` or `host`.
 
 A failed TCP or ping check shows only a short reason: `timeout`, `connect: refused`, `connect: reset`,
 `connect: unreachable`, `connect: failed`, `dns: no such host`, `dns: lookup failed`,
-`egress: address not allowed`, `ping: no reply`, `ping: failed` or one of the two reasons in
-[Ping on the hub](#ping-on-the-hub). Nothing the target sends, such as a server
+`egress: address not allowed`, `egress: hub addresses unknown`, `ping: no reply`, `ping: failed` or one of the two
+reasons in [Ping on the hub](#ping-on-the-hub). Nothing the target sends, such as a server
 banner, reaches the hub's pages or alerts. A host name is resolved when the check is saved and again at every
 check, and every address it resolves to must be allowed; a name that does not resolve yet can still be saved.
 
@@ -80,7 +81,8 @@ compose service.
 ## How a check runs
 
 The check looks at the connection first, then the status code, then the keyword. A failure is shown with a short
-reason such as `timeout`, `status 503` or `keyword missing`.
+reason such as `timeout`, `status 503` or `keyword missing`. An answer with more than 64 KB of headers fails with
+`http: response headers too large`.
 
 With redirects on, a check follows up to five within the same timeout. A 303 turns the request into a GET, and so
 does a 301 or 302 after a POST; 307 and 308 keep the method and body. A redirect to another origin drops the
@@ -96,7 +98,10 @@ successes in a row make the site **Degraded** and a "Site degraded" incident ope
 [Rules](alerting.md#rules)).
 
 While the hub itself has no internet access, failed checks are recorded as "hub offline" and change nothing.
-Ping checks on a hub without ping sockets are recorded the same way.
+Ping checks on a hub without ping sockets are recorded the same way. So are the checks with the reason
+`egress: hub addresses unknown`: in a workspace without private targets the hub also refuses its own addresses, and
+until the names in its public and machine URLs resolve it does not know them. It tries again every few seconds. Once
+they have resolved, a later DNS failure does not stop the checks.
 
 On the sites list, **Check now** runs a check at once, and the **More actions** menu pauses, resumes, edits or
 deletes a site. A paused site is not checked and its open incidents resolve. Deleting a site deletes its checks
@@ -182,13 +187,15 @@ answering is left alone for 15 minutes, then up to 6 hours.
 
 A "Domain expires" incident opens at 30 days left and turns critical at 7 days or once the date has passed; a hub
 admin sets both in **Admin → Settings → Expiry thresholds**. It resolves when the registration is renewed beyond
-the warning or when the check is turned off. A failed lookup changes nothing.
+the warning or when the check is turned off. While lookups fail, the incident still opens and turns critical by the
+last date the registry gave; only a successful lookup resolves it.
 
 ## Limits
 
 A workspace can have 20 sites and 20 hosts added with **Add host**; a hub admin changes both in
 **Admin → Workspaces → Limits and access**. The hub runs at most 8 checks at the same time
-(`WATCHET_CHECKS_CONCURRENCY`, see [Configuration](configuration.md)).
+(`WATCHET_CHECKS_CONCURRENCY`, see [Configuration](configuration.md)). When several workspaces have checks, one
+workspace uses at most half of them, so slow sites in one do not delay the checks of the others.
 
 Each person can add or edit 10 sites a minute in a workspace, with a burst of 20, and as many hosts added with
 **Add host**; past that the form says "Too many attempts" with the seconds to wait.

@@ -143,7 +143,8 @@ this order: `manifest.json`, `watchet.db`.
   uncompressed (read through a counting reader that stops at the cap); `manifest.json` ≤ 64 KiB, `format` = 1;
   the DB's SHA-256 matches; every manifest `key_ids` entry is in the keyring (else refuse, listing the missing
   kids); the DB's migration version is ≥ 4 (the audit log exists) and ≤ the binary's newest; `PRAGMA
-  quick_check` = `ok`.
+  quick_check` = `ok`. An archive of an older schema keeps it, so a newer binary can restore the backup taken before
+  an upgrade and the older one then opens it.
 - **S0-BAK-8** Restore is a security transition: in one transaction on the restored DB it deletes every session,
   revokes every open invite, runs every `OnRestore` hook in registration order (each may write lines to the
   report), sets every `counters` value to max(restored value + 10 000, value in the replaced DB + 1) — the
@@ -153,10 +154,15 @@ this order: `manifest.json`, `watchet.db`.
   standing reminder that agent tokens and DSN keys rotated after the backup are valid again.
 - **S0-BAK-9** The replaced DB is kept as `<dir>/pre-restore-<UTC>.db` (written with `VACUUM INTO` from the old DB
   before the swap); the restored DB is moved into place with a rename, and pending migrations run on the next
-  start with the usual snapshot.
+  start with the usual snapshot. SQLite would replay a `watchet.db-wal` left beside the restored DB, so none stays
+  there: before the rename `watchet.db-shm` is removed, and a WAL whose DB was moved or deleted by hand is kept as
+  `pre-restore-<UTC>.db-wal`, under a name no kept DB has, and named in the report. A restore cut at any point can
+  be run again.
 - **S0-BAK-10** `watchet backup download <name> --out <file>` accepts only names matching the archive pattern (no
   path separators), writes `<file>` with mode `0600`, refuses to overwrite without `--force`, and writes
   `selfbackup.download`.
+- **S0-BAK-11** `POST /api/watchet/self-backups` has 10 minutes, as the scheduled job does, instead of the general
+  request deadline, so a database that takes longer to copy than an ordinary request is still backed up.
 
 ## CLI (`cmd/hub`, `internal/hub/cli`)
 

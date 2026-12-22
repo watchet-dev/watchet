@@ -148,7 +148,7 @@ WHERE t.workspace_id=w.id AND t.state='active' AND t.kind='bucket') FROM workspa
 
 const targetColumns = `SELECT t.id,t.workspace_id,t.kind,t.name,t.endpoint,t.region,t.bucket,t.prefix,t.path_style,t.access_key_id,
 t.versioning,t.state,coalesce(p.name,t.proposed_by),t.proposed_ms,coalesce(a.name,t.approved_by),t.approved_ms,
-t.effective_ms,t.applied_ms,t.secret_key
+t.effective_ms,t.applied_ms,t.apply_error,t.apply_error_ms,t.secret_key
 FROM backup_targets t LEFT JOIN users p ON p.id=t.proposed_by LEFT JOIN users a ON a.id=t.approved_by`
 
 func scanTarget(row interface{ Scan(...any) error }) (Target, *string, error) {
@@ -156,7 +156,7 @@ func scanTarget(row interface{ Scan(...any) error }) (Target, *string, error) {
 	var secret *string
 	err := row.Scan(&t.ID, &t.WorkspaceID, &t.Kind, &t.Name, &t.Endpoint, &t.Region, &t.Bucket, &t.Prefix, &t.PathStyle,
 		&t.AccessKeyID, &t.Versioning, &t.State, &t.ProposedBy, &t.ProposedMS, &t.ApprovedBy, &t.ApprovedMS,
-		&t.EffectiveMS, &t.AppliedMS, &secret)
+		&t.EffectiveMS, &t.AppliedMS, &t.ApplyError, &t.ApplyErrorMS, &secret)
 	return t, secret, storeError(err)
 }
 
@@ -209,11 +209,121 @@ versioning=?,updated=? WHERE id=? AND state='proposed'`, user, now, effective, v
 
 func cancelTarget(ctx context.Context, tx *db.Tx, id, user string, now int64) (Target, error) {
 	res, err := tx.ExecContext(ctx, `UPDATE backup_targets SET state='cancelled',cancelled_by=?,cancelled_ms=?,
-secret_key=NULL,updated=? WHERE id=? AND state IN ('proposed','approved')`, user, now, now, id)
+secret_key=NULL,apply_error='',apply_error_ms=NULL,updated=? WHERE id=? AND state IN ('proposed','approved')`, user, now, now, id)
 	if err := changed(res, err); err != nil {
 		return Target{}, err
 	}
-	return readTarget(ctx, tx, id)
+	target, err := readTarget(ctx, tx, id)
+	if err != nil {
+		return Target{}, err
+	}
+	return target, forgetUnreadable(ctx, tx, target.WorkspaceID)
+}
+
+// setApplyError records why an approved change could not be applied, and reports its first failure (S14-TGT-12).
+func setApplyError(ctx context.Context, tx *db.Tx, id, class string, now int64) (bool, error) {
+	var last string
+	err := storeError(tx.QueryRowContext(ctx, `SELECT apply_error FROM backup_targets WHERE id=? AND state='approved'`, id).Scan(&last))
+	if errors.Is(err, db.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE backup_targets SET apply_error=?,apply_error_ms=?,updated=? WHERE id=?`, class, now, now, id)
+	return last == "", err
+}
+
+// repoTimes maps repository ids to times.
+type repoTimes map[string]int64
+
+// holds reports that every repository a plan gives up is still marked unreadable.
+func (r repoTimes) holds(plans []targetPlan) bool {
+	for _, plan := range plans {
+		if _, ok := r[plan.old.repo.id]; plan.empty && !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// unreadableRepos says since when a workspace's active repositories could not be read by the change that waits to
+// apply (S14-TGT-13).
+func unreadableRepos(ctx context.Context, q db.Querier, workspace string) (repoTimes, error) {
+	rows, err := q.QueryContext(ctx, `SELECT id,unreadable_since_ms FROM backup_repos
+WHERE workspace_id=? AND archived_ms IS NULL AND unreadable_since_ms IS NOT NULL`, workspace)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := repoTimes{}
+	for rows.Next() {
+		var id string
+		var since int64
+		if err := rows.Scan(&id, &since); err != nil {
+			return nil, err
+		}
+		out[id] = since
+	}
+	return out, rows.Err()
+}
+
+func columnStrings(ctx context.Context, q db.Querier, query string, args ...any) ([]string, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var value string
+		if err := rows.Scan(&value); err != nil {
+			return nil, err
+		}
+		out = append(out, value)
+	}
+	return out, rows.Err()
+}
+
+// markUnreadable starts the time of repositories a try could not read and forgets it for those it could.
+func markUnreadable(ctx context.Context, tx *db.Tx, started, readable []string, now int64) error {
+	for _, id := range started {
+		if _, err := tx.ExecContext(ctx, `UPDATE backup_repos SET unreadable_since_ms=?,updated=?
+WHERE id=? AND archived_ms IS NULL AND unreadable_since_ms IS NULL`, now, now, id); err != nil {
+			return err
+		}
+	}
+	for _, id := range readable {
+		if _, err := tx.ExecContext(ctx, `UPDATE backup_repos SET unreadable_since_ms=NULL,updated=? WHERE id=?`, now, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func forgetUnreadable(ctx context.Context, tx *db.Tx, workspace string) error {
+	_, err := tx.ExecContext(ctx, `UPDATE backup_repos SET unreadable_since_ms=NULL,updated=?
+WHERE workspace_id=? AND unreadable_since_ms IS NOT NULL`, tx.Now().UnixMilli(), workspace)
+	return err
+}
+
+// setupServers names the servers whose repository started empty and waits for "backup setup" (S14-TGT-13).
+func setupServers(ctx context.Context, q db.Querier, workspace string) ([]string, error) {
+	return columnStrings(ctx, q, `SELECT v.name FROM backup_repos r JOIN servers v ON v.id=r.server_id
+WHERE r.workspace_id=? AND r.archived_ms IS NULL AND r.setup_again=1 AND r.initialized_ms IS NULL ORDER BY v.name,v.id`, workspace)
+}
+
+// targetsAtPlace are a workspace's current and retired targets in the same bucket and prefix as t that hold a key.
+func targetsAtPlace(ctx context.Context, q db.Querier, t Target) ([]Target, error) {
+	return targetsWhere(ctx, q, `WHERE t.workspace_id=? AND t.kind='bucket' AND t.endpoint=? AND t.region=? AND t.bucket=?
+AND t.prefix=? AND t.state IN ('active','retired') AND t.secret_key IS NOT NULL ORDER BY t.id`,
+		t.WorkspaceID, t.Endpoint, t.Region, t.Bucket, t.Prefix)
+}
+
+func writeTargetKey(ctx context.Context, tx *db.Tx, id, accessKeyID, secret, versioning string) error {
+	res, err := tx.ExecContext(ctx, `UPDATE backup_targets SET access_key_id=?,secret_key=?,versioning=?,updated=?
+WHERE id=? AND state IN ('active','retired')`, accessKeyID, secret, versioning, tx.Now().UnixMilli(), id)
+	return changed(res, err)
 }
 
 func changed(res interface{ RowsAffected() (int64, error) }, err error) error {
@@ -251,9 +361,10 @@ func workspaceLabel(ctx context.Context, q db.Querier, id string) (workspaceName
 	return w, storeError(err)
 }
 
+// dueTargets lists the changes to apply, those that failed before last: they may take long to fail again.
 func dueTargets(ctx context.Context, q db.Querier, now int64) ([]Target, error) {
 	return targetsWhere(ctx, q, `JOIN workspaces w ON w.id=t.workspace_id
-WHERE t.state='approved' AND t.effective_ms<=? AND w.status='active' ORDER BY t.effective_ms,t.id`, now)
+WHERE t.state='approved' AND t.effective_ms<=? AND w.status='active' ORDER BY t.apply_error<>'',t.effective_ms,t.id`, now)
 }
 
 // workspaceBackupsBusy reports a queued or running backup run, or an open maintenance window, in a workspace.
@@ -277,25 +388,28 @@ AND r.archived_reason='target_changed'`, server))
 // switchRepository freezes a server's active repository and makes the next one active (S14-TGT-5).
 func switchRepository(ctx context.Context, tx *db.Tx, plan targetPlan) error {
 	now := tx.Now().UnixMilli()
-	res, err := tx.ExecContext(ctx, `UPDATE backup_repos SET archived_ms=?,archived_reason='target_changed',updated=?,
+	res, err := tx.ExecContext(ctx, `UPDATE backup_repos SET archived_ms=?,archived_reason='target_changed',unreadable_since_ms=NULL,updated=?,
 window_close_ms=CASE WHEN window_open_ms IS NOT NULL THEN min(?,coalesce(window_close_ms,?)) END
 WHERE id=? AND archived_ms IS NULL`, now, now, now, now, plan.old.repo.id)
 	if err := changed(res, err); err != nil {
 		return err
 	}
 	if plan.reuse {
-		_, err := tx.ExecContext(ctx, `UPDATE backup_repos SET archived_ms=NULL,archived_reason=NULL,updated=?
-WHERE id=? AND archived_reason='target_changed'`, now, plan.next.id)
-		return err
+		// A purge begun since the copy keeps it frozen: the write fails and the next run plans again.
+		return changed(tx.ExecContext(ctx, `UPDATE backup_repos SET archived_ms=NULL,archived_reason=NULL,updated=?,
+initialized_ms=CASE WHEN ? THEN NULL ELSE coalesce(initialized_ms,(SELECT o.initialized_ms FROM backup_repos o WHERE o.id=?)) END,
+setup_again=(? OR setup_again) WHERE id=? AND archived_reason='target_changed' AND purge_started_ms IS NULL`,
+			now, plan.empty, plan.old.repo.id, plan.empty, plan.next.id))
 	}
 	var target any
 	if plan.next.place.target != "" {
 		target = plan.next.place.target
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO backup_repos(id,workspace_id,server_id,server_name,target_id,storage,location,
-restic_version,created_ms,initialized_ms,password_confirmed_ms,updated)
-SELECT ?,workspace_id,server_id,server_name,?,?,?,restic_version,?,initialized_ms,password_confirmed_ms,? FROM backup_repos WHERE id=?`,
-		plan.next.id, target, plan.next.place.storage, plan.next.place.location, now, now, plan.old.repo.id)
+restic_version,created_ms,initialized_ms,password_confirmed_ms,setup_again,updated)
+SELECT ?,workspace_id,server_id,server_name,?,?,?,restic_version,?,CASE WHEN ? THEN NULL ELSE initialized_ms END,
+password_confirmed_ms,? OR setup_again,? FROM backup_repos WHERE id=?`,
+		plan.next.id, target, plan.next.place.storage, plan.next.place.location, now, plan.empty, plan.empty, now, plan.old.repo.id)
 	return err
 }
 
@@ -313,15 +427,15 @@ func activateTarget(ctx context.Context, tx *db.Tx, id string, now int64) (bool,
 WHERE workspace_id=? AND state='active'`, now, now, workspace); err != nil {
 		return false, err
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE backup_targets SET state='active',applied_ms=?,updated=? WHERE id=?`, now, now, id)
+	_, err = tx.ExecContext(ctx, `UPDATE backup_targets SET state='active',applied_ms=?,apply_error='',apply_error_ms=NULL,updated=? WHERE id=?`, now, now, id)
 	return err == nil, err
 }
 
 // forgetTargetSecrets drops a purged workspace's bucket keys and cancels its pending change (S14-TGT-8).
 func forgetTargetSecrets(ctx context.Context, tx *db.Tx, workspace string) error {
 	now := tx.Now().UnixMilli()
-	if _, err := tx.ExecContext(ctx, `UPDATE backup_targets SET state='cancelled',cancelled_ms=?,updated=?
-WHERE workspace_id=? AND state IN ('proposed','approved')`, now, now, workspace); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE backup_targets SET state='cancelled',cancelled_ms=?,apply_error='',
+apply_error_ms=NULL,updated=? WHERE workspace_id=? AND state IN ('proposed','approved')`, now, now, workspace); err != nil {
 		return err
 	}
 	_, err := tx.ExecContext(ctx, `UPDATE backup_targets SET secret_key=NULL,updated=? WHERE workspace_id=? AND secret_key IS NOT NULL`,

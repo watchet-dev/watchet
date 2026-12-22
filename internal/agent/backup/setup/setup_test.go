@@ -476,6 +476,79 @@ func TestS5_SET_1_S5_SET_10_S5_SET_11_S5_SET_12_S5_SET_13_S5_SET_14_SetupWorkflo
 	}
 }
 
+// A server set up before gets an empty repository on the hub initialized with the password it has, also when a rerun
+// finds no database it can reach (S5-SET-14, S14-TGT-13).
+func TestS5_SET_14_S14_TGT_13_RerunInitializesAnEmptyRepository(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		const id = "01J00000000000000000000000"
+		_, _ = fmt.Fprintf(w, `{"server_id":%q,"repo_url":%q}`, id, "https://"+r.Host+"/api/watchet/restic/"+id+"/")
+	}))
+	defer server.Close()
+	const password = "the password this server already has"
+	for _, tc := range []struct {
+		name     string
+		docker   Docker
+		wantCode int
+	}{
+		{"reachable database", &setupDocker{adminOK: true, version: "160004"}, 0},
+		{"no admin access", &setupDocker{version: "160004", denyList: true}, 3},
+		{"no database found", nil, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			etc := t.TempDir()
+			restic := filepath.Join(etc, "restic")
+			var out bytes.Buffer
+			var calls []string
+			o := Options{
+				Options: backup.Options{Restic: restic, Etc: etc, Cache: t.TempDir(), Self: "/fixture/watchet-agent"},
+				Etc:     etc, UID: 1000, TestMode: true, Out: &out, Docker: tc.docker, Now: func() time.Time { return time.Unix(1234, 0) },
+				HTTPClient: func(string) (*http.Client, error) { return server.Client(), nil },
+				RunLocal: func(_ context.Context, command backup.LocalCommand) (int, error) {
+					args := strings.Join(command.Argv, " ")
+					switch {
+					case strings.Contains(args, "dump-check"):
+						_, _ = io.WriteString(command.Stdout, "PGDMPgenerated")
+					case strings.HasSuffix(args, "cat config"):
+						if !slices.Contains(command.Env, "RESTIC_PASSWORD_FILE="+filepath.Join(etc, "secrets", "restic.pw")) {
+							t.Error("restic does not use the server's password")
+						}
+						if !slices.Contains(calls, "init") {
+							return 10, nil
+						}
+					case strings.HasSuffix(args, "init"):
+						calls = append(calls, "init")
+					}
+					return 0, nil
+				},
+			}
+			if err := o.writeSecret("restic.pw", password+"\n"); err != nil {
+				t.Fatal(err)
+			}
+			for name, data := range map[string]string{
+				"restic":         "",
+				"agent.env":      "WATCHET_HUB_URL=" + server.URL + "\nWATCHET_AGENT_TOKEN=wta_" + strings.Repeat("x", 43) + "\n",
+				"databases.yaml": "sources:\n  - name: app\n    type: postgres\n    docker: db\n    database: app\n    user: watchet_backup\n",
+			} {
+				if err := os.WriteFile(filepath.Join(etc, name), []byte(data), 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if code := Run(t.Context(), []string{"setup", "--yes", "--dry-run"}, strings.NewReader(""), o); len(calls) != 0 {
+				t.Fatalf("a dry run (exit %d) initialized the repository", code)
+			}
+			if code := Run(t.Context(), []string{"setup", "--yes"}, strings.NewReader(""), o); code != tc.wantCode {
+				t.Fatalf("setup exit %d, want %d: %s", code, tc.wantCode, out.String())
+			}
+			if len(calls) != 1 {
+				t.Fatalf("setup initialized the repository %d times: %s", len(calls), out.String())
+			}
+			if saved, err := os.ReadFile(filepath.Join(etc, "secrets", "restic.pw")); err != nil || string(saved) != password+"\n" {
+				t.Fatalf("the repository password changed: %v", err)
+			}
+		})
+	}
+}
+
 func TestS5_SET_12_TestDumpKeepsRootArtifactsOutsideAgentCache(t *testing.T) {
 	tools, cache, other := t.TempDir(), t.TempDir(), t.TempDir()
 	if err := os.Symlink(other, filepath.Join(cache, "tmp")); err != nil {
@@ -731,6 +804,76 @@ func TestS5_SET_14_LostPasswordAsksForRotateWithoutWritingOne(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "\nsudo watchet-agent backup setup --rotate\n") {
 		t.Fatalf("output lacks the --rotate command:\n%s", out.String())
+	}
+}
+
+// databases.yaml keeps an existing entry byte for byte, so new credentials must reach the file the entry names. Only
+// what the agent will use after the setup may be called configured.
+func TestS5_SET_9_S5_SET_14_NewCredentialsReachExistingEntries(t *testing.T) {
+	const rotated, supplied = "rotated", "supplied-fixture"
+	for name, tc := range map[string]struct {
+		opts       flags
+		user, file string
+		other      string // the password file of another server's entry
+		want       string // what the entry's file holds afterwards; "" for unchanged
+		manual     bool
+	}{
+		"rotate":                         {opts: flags{rotate: true}, user: backupUser, file: "app.pw", want: rotated},
+		"supplied user":                  {opts: flags{existing: backupUser}, user: backupUser, file: "app.pw", want: supplied},
+		"plain rerun":                    {user: "own_user", file: "app.pw"},
+		"rotate, own user":               {opts: flags{rotate: true}, user: "own_user", file: "app.pw", manual: true},
+		"supplied user, own user":        {opts: flags{existing: backupUser}, user: "own_user", file: "app.pw", manual: true},
+		"rotate, file of another server": {opts: flags{rotate: true}, user: backupUser, file: "app.pw", other: "app.pw", manual: true},
+		"rotate, repository password":    {opts: flags{rotate: true}, user: backupUser, file: "restic.pw", manual: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			etc := t.TempDir()
+			secrets := filepath.Join(etc, "secrets")
+			var out bytes.Buffer
+			o := Options{Options: backup.Options{Etc: etc}, Etc: etc, TestMode: true, Out: &out, Docker: existingUserDocker{}}
+			server := databaseServer{Kind: "mysql", Container: "shared-db", Env: map[string]string{"MYSQL_ROOT_PASSWORD": "fixture"}}
+			if tc.opts.existing != "" {
+				o.Docker, server.Manual = deniedDocker{}, true
+			}
+			for _, file := range []string{tc.file, "docker-shared-db.pw"} {
+				if err := o.writeSecret(file, "old-fixture\n"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			entry := func(name, docker, user, file string) backup.Source {
+				return backup.Source{Name: name, Type: "mysql", Database: name, Docker: docker, Port: 3306, User: user, PasswordFile: filepath.Join(secrets, file)}
+			}
+			shop := entry("shop", "shared-db", tc.user, tc.file)
+			tc.opts.previous = []backup.Source{shop}
+			if tc.other != "" {
+				tc.opts.previous = append(tc.opts.previous, entry("blog", "other-db", backupUser, tc.other))
+			}
+			completed, _, code := o.configure(t.Context(), nil, []candidate{{source: shop, server: server}}, []int{0}, tc.opts, supplied)
+			current, err := os.ReadFile(filepath.Join(secrets, "docker-shared-db.pw"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := "old-fixture\n"
+			switch tc.want {
+			case rotated:
+				if want = string(current); want == "old-fixture\n" {
+					t.Fatal("the password was not rotated")
+				}
+			case supplied:
+				want = supplied + "\n"
+			}
+			if held, err := os.ReadFile(shop.PasswordFile); err != nil || string(held) != want {
+				t.Errorf("the entry's password file holds %q, want %q (%v)", held, want, err)
+			}
+			lines := "    user: 'watchet_backup'\n    password_file: '" + filepath.Join(secrets, "docker-shared-db.pw") + "'\n"
+			if tc.manual {
+				if code != 3 || len(completed) != 0 || !strings.Contains(out.String(), lines) {
+					t.Fatalf("exit %d, configured %+v, output:\n%s", code, completed, out.String())
+				}
+			} else if code != 0 || len(completed) != 1 || completed[0] != shop || out.Len() != 0 {
+				t.Fatalf("exit %d, configured %+v, output:\n%s", code, completed, out.String())
+			}
+		})
 	}
 }
 

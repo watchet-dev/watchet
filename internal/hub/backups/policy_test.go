@@ -105,10 +105,12 @@ func (s *backupAlertSpy) count(kind string) int {
 
 type policyModule struct {
 	storageModule
-	app         *app.App
-	spy         *backupAlertSpy
-	free        *atomic.Int64
-	minKeepDays int
+	app  *app.App
+	spy  *backupAlertSpy
+	free *atomic.Int64
+	// inodes 0 is a file system without a limit on them.
+	inodes, freeInodes atomic.Int64
+	minKeepDays        int
 }
 
 func (m *policyModule) Register(a *app.App, r *httpx.Router) error {
@@ -126,7 +128,8 @@ func (m *policyModule) Register(a *app.App, r *httpx.Router) error {
 	}
 	return m.storage.RegisterPolicy(backups.PolicyConfig{
 		MinKeepDays: days, MinFreeGB: 5,
-		Space: func(string) (int64, int64, error) { return m.free.Load(), 100 << 30, nil },
+		Space:  func(string) (int64, int64, error) { return m.free.Load(), 100 << 30, nil },
+		Inodes: func(string) (int64, int64, error) { return m.freeInodes.Load(), m.inodes.Load(), nil },
 	}, a.Alerting, a.Jobs, a.SelfBackup, opener)
 }
 
@@ -271,7 +274,7 @@ func TestS5_BUD_1_S5_BUD_2_S5_BUD_4_S5_BUD_5_StorageAdmission(t *testing.T) {
 		t.Fatal(err)
 	}
 	rows := f.hub.Read(t, "SELECT used_bytes,trash_bytes FROM backup_repos WHERE server_id=?", f.server)
-	if rows[0]["used_bytes"] != int64(4) || rows[0]["trash_bytes"] != int64(0) {
+	if rows[0]["used_bytes"] != int64(4096) || rows[0]["trash_bytes"] != int64(0) {
 		t.Fatalf("flushed counters = %v", rows)
 	}
 	f.hub.Exec(t, "UPDATE workspaces SET limit_backup_gb=0 WHERE slug='matrix-w'")
@@ -312,11 +315,11 @@ func TestS5_A6_S5_6_QuotaBoundaryAndIsolation(t *testing.T) {
 	f, m := newPolicyFixture(t)
 	f.hub.Exec(t, "UPDATE workspaces SET limit_backup_gb=1 WHERE slug='matrix-w'")
 	repo := filepath.Join(f.root, "restic", f.server)
-	// A sparse file counts as 1 GiB - 64 stored bytes without writing them.
+	// A sparse file counts as 1 GiB less two blocks without writing them; each small upload counts a block (S5-BUD-6).
 	if err := os.WriteFile(filepath.Join(repo, "stored"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Truncate(filepath.Join(repo, "stored"), 1<<30-64); err != nil {
+	if err := os.Truncate(filepath.Join(repo, "stored"), 1<<30-2*4096); err != nil {
 		t.Fatal(err)
 	}
 	if err := m.storage.RescanStorage(t.Context()); err != nil {
@@ -347,7 +350,7 @@ func TestS5_A6_S5_6_QuotaBoundaryAndIsolation(t *testing.T) {
 	g.server, g.token = f.hub.Enroll(t, "matrix-w2")
 	g.do(t, "POST", "?create=true", nil, 200)
 	g.do(t, "POST", "data/"+nameOf("other workspace"), strings.NewReader("other workspace"), 200)
-	over := strings.Repeat("o", 33)
+	over := strings.Repeat("o", 4097)
 	if raw, _ := f.do(t, "POST", "data/"+nameOf(over), strings.NewReader(over), 507); !strings.Contains(string(raw), "storage_quota") {
 		t.Fatalf("quota response = %s", raw)
 	}
@@ -471,7 +474,7 @@ func TestS5_POL_2_ResultClosesOnlyItsWindow(t *testing.T) {
 func TestS5_BUD_2_S5_BUD_3_DeadlineReleasesReservation(t *testing.T) {
 	f, m := newPolicyFixture(t)
 	const reserve = 10 << 30
-	m.free.Store(reserve + 16)
+	m.free.Store(reserve + 4096)
 	reader, writer := io.Pipe()
 	defer writer.Close()
 	req, err := f.request(t.Context(), http.MethodPost, "index/"+nameOf("blocked"), reader)
@@ -538,7 +541,7 @@ func TestS5_BUD_5_RescanAndTrashReplacement(t *testing.T) {
 			}
 			info, err := entry.Info()
 			if err == nil {
-				size += info.Size()
+				size += max(info.Size(), 4096)
 			}
 			return err
 		})

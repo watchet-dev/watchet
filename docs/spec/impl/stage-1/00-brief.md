@@ -72,7 +72,7 @@ knows they are deliberate.
 | 3 | `notifications_log.ok` is not stored; the API derives `ok` from `state = 'sent'`; the row id is the `delivery_id` | one source of truth |
 | 4 | `workspaces.purged_ms` marks a finished purge | the Stage 0 check `(status = 'deleted') = (purge_at IS NOT NULL)` keeps `purge_at`, so purge needs its own marker |
 | 5 | Self-backup restore hook: pending notifications become `skipped` (`restored`) | restoring an old backup must not send stale alerts |
-| 6 | Dashboard summary adds `notices` (mandatory notices without a channel) and `workspace` (`allow_private_targets`, `limits`) | members see the admin's limits without changing Stage 0 routes |
+| 6 | Dashboard summary adds `notices` (mandatory notices no channel delivered) and `workspace` (`allow_private_targets`, `limits`) | members see the admin's limits without changing Stage 0 routes |
 | 7 | Routes `GET /api/watchet/workspaces/{id}/limits` and `GET /api/watchet/hub/netcheck` | the admin needs to read what they set; the admin page shows the network state |
 | 8 | Times are stored as Unix milliseconds in `*_ms` columns | Stage 0 convention |
 | 9 | `SourceResolver` gains `Exists(ctx, q, workspaceID, sourceID) (bool, error)` | a per-target rule must name a target of its own workspace, and only the source type knows its table |

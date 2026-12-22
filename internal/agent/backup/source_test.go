@@ -137,8 +137,72 @@ func TestS5_CONF_2_S5_DMP_1_PostgresSocketUsesConfiguredPort(t *testing.T) {
 	defer plan.Cleanup()
 }
 
+// A file error at start has no good list to put the error on: the report carries the error in place of the list, so
+// the hub keeps the sources it knows, and a hub that does not know the field drops the report as invalid.
+func TestS5_CONF_6_FileErrorAtStart(t *testing.T) {
+	const app = "  - name: app\n    type: sqlite\n    path: /app.db\n"
+	for name, tc := range map[string]struct {
+		text string
+		mode os.FileMode
+		want string
+	}{
+		"typo in the top key":   {"source:\n" + app, 0o600, "line 1"},
+		"broken later source":   {"sources:\n" + app + "  - name shop\n", 0o600, "line 5"},
+		"unreadable by mode":    {"sources:\n" + app, 0, "permission denied"},
+		"cut before the header": {"", 0o600, "line 1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if tc.mode == 0 && os.Geteuid() == 0 {
+				t.Skip("root reads every file")
+			}
+			path := filepath.Join(t.TempDir(), "databases.yaml")
+			if err := os.WriteFile(path, []byte(tc.text), tc.mode); err != nil {
+				t.Fatal(err)
+			}
+			sender := &testSender{}
+			sources := LocalSources{Path: path, ToolVersion: func(context.Context, Source, string) (string, error) { return "3.40", nil }}
+			if err := sources.start(t.Context(), sender); err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(sender.raw, `"sources":null`) || !strings.Contains(sender.reports[0].SourcesError, tc.want) {
+				t.Fatalf("report = %s", sender.raw)
+			}
+			// The hub still runs the jobs it knows: each run fails with the file error.
+			if source, ok := sources.Lookup("shop"); !ok || !strings.Contains(source.Error, tc.want) {
+				t.Fatalf("lookup = %+v, %t", source, ok)
+			}
+			if err := os.Chmod(path, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte("sources:\n"+app), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := sources.Reload(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			last := sender.reports[1]
+			if last.SourcesError != "" || len(last.Sources) != 1 || last.Sources[0].Name != "app" || last.Sources[0].Error != "" {
+				t.Fatalf("report of the fixed file = %s", sender.raw)
+			}
+			if _, ok := sources.Lookup("shop"); ok {
+				t.Fatal("an unknown source is found after the file was fixed")
+			}
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+			if err := sources.Reload(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(sender.raw, `"sources":[]`) || strings.Contains(sender.raw, "sources_error") {
+				t.Fatalf("report without a file = %s", sender.raw)
+			}
+		})
+	}
+}
+
 type testSender struct {
 	module.Sender
+	raw     string // the last report
 	reports []AgentStatus
 }
 
@@ -147,6 +211,7 @@ func (s *testSender) Durable(name string, data any) error {
 	if name != "report" || !ok || report.Name != "backup.agent_status" {
 		return errors.New("unexpected report")
 	}
+	s.raw = string(report.Data)
 	var status AgentStatus
 	if err := json.Unmarshal(report.Data, &status); err != nil {
 		return err

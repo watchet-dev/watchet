@@ -37,7 +37,8 @@ func TestS2_1_S2_2_SitesProfile(t *testing.T) {
 	admin := h.Client()
 	h.CreateAdmin(admin)
 	h.Do(admin, "PATCH", hubtest.API+"/settings",
-		map[string]string{"netcheck_targets": strings.TrimPrefix(target.URL, "http://")}).Want(t, 200, "")
+		map[string]string{"netcheck_targets": strings.TrimPrefix(target.URL, "http://")},
+		"X-Watchet-Confirm", h.Confirm(admin, hubtest.Password, "settings.netcheck", "global")).Want(t, 200, "")
 	var ws struct{ ID, Slug string }
 	h.Do(admin, "POST", hubtest.API+"/workspaces", map[string]string{"name": "Sites profile", "slug": "sites"}).
 		Want(t, 201, "").Decode(t, &ws)

@@ -25,6 +25,8 @@ type Source struct {
 	Name, Type, Database, Host, Socket, Docker, User, PasswordFile, Path string
 	Port                                                                 int
 	Tool, ToolVersion, Error                                             string
+	// probeFailed is set when Error is the outcome of the last tool check, which the next run repeats (S5-CONF-4).
+	probeFailed bool
 }
 
 // ParseSources returns parsed sources and any file-level syntax error. The

@@ -41,7 +41,8 @@ func metricsFieldSet() servers.FieldSet {
 // integers and the pattern lists as JSON text, which would otherwise reach clients as 0/1 and a string.
 func derivedMetricsFields(row map[string]any) map[string]any {
 	send, _ := row["send_interval_s"].(int64)
-	out := map[string]any{"offline_after_s": offlineAfter(int(send))}
+	sample, _ := row["sample_interval_s"].(int64)
+	out := map[string]any{"offline_after_s": offlineAfter(int(send), int(sample))}
 	for _, column := range []string{"docker_enabled", "docker_alert_removed"} {
 		if flag, ok := row[column].(int64); ok {
 			out[column] = flag != 0

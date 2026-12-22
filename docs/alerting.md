@@ -27,7 +27,9 @@ Once a hub admin has set up the hub's bot (below), nobody needs a bot or a chat 
 
 **Setting up the hub's bot** (hub admins): in Telegram, open [@BotFather](https://t.me/BotFather), send `/newbot`
 and follow its questions. Paste the token it replies with into **Admin → Settings → Telegram bot**. The hub checks
-it, stores it encrypted and starts at once. The hub talks to Telegram by polling, so it needs no public address.
+it, stores it encrypted and starts at once. Saving or removing the bot asks for your own password, and for a code
+with [two-factor sign-in](accounts.md#two-factor-sign-in) on. The hub talks to Telegram by polling, so it needs no
+public address.
 
 Telegram hands a bot's messages to one receiver only, so **each hub needs a bot of its own**. If another hub or a
 webhook uses the same token, Admin → Settings and Admin → System show "Conflict". After you replace the token with
@@ -80,21 +82,27 @@ disabled until a hub admin has set up SMTP.
 **Encryption** (STARTTLS, usually on port 587, or TLS, usually on port 465), the **User name** and **Password** if
 the server asks for them, and the **Sender address** the server lets you send from. The hub always checks the
 server's certificate, and the password is stored encrypted; a new SMTP server needs the password entered again.
-Save, then use **Send test email**: it uses the saved
-settings and counts against no limit. **Remove settings** stops all email until SMTP is set up again; email
-channels stay.
+Saving and removing the settings ask for your own password, and for a code with
+[two-factor sign-in](accounts.md#two-factor-sign-in) on; the hub's audit log shows the old and the new server.
+Save, then use **Send test email**: it uses the saved settings and counts against no limit. **Remove settings** stops
+all email until SMTP is set up again; email channels stay.
 
 **Limits**: each recipient counts as one email. A workspace may send 100 emails in any 24 hours, a limit a hub
 admin changes in **Admin → Workspaces → Limits and access** ("Emails a day"); the whole hub may send 300, set
 next to the SMTP settings, where the hub's count of the last 24 hours is shown too. An alert over a limit is not
 sent: **Notifications → History** shows it as skipped because of the workspace's or the hub's daily email limit.
+Emails about one object (a site, a server, a heartbeat) stop at half of the workspace's limit, so one that keeps
+failing and recovering cannot use up the emails of the rest. A tenth of the hub's limit is kept for
+[alerts about the hub](#alerts-about-the-hub).
 
 ## Slack and Mattermost
 
 Create an incoming webhook: in Slack, an app with **Incoming Webhooks** turned on and a webhook added for the
 channel; in Mattermost, **Integrations → Incoming Webhooks**. Then press **Add channel**, pick
 **Slack / Mattermost** and paste the **Webhook URL**. Each alert arrives as one message with a colored bar: red for
-critical, orange for a warning, blue for a notice, green for a recovery.
+critical, orange for a warning, blue for a notice, green for a recovery. Text inside an alert, such as an
+error message with `@channel` or a Markdown link in it, never mentions anyone and never hides an address behind
+other words.
 
 ## Discord
 
@@ -151,13 +159,20 @@ The hub keeps one open incident per problem: a repeat of the same problem adds t
 severity sends an "escalated" message. New error issues and a few events such as an admin joining the workspace
 are single notices with nothing to resolve.
 
+When the object of an incident disappears (a site is deleted, a container removed, a disk unmounted), the incident
+closes with "alert closed" instead of a recovery.
+
+A required notice, such as a hub admin joining the workspace, also shows on the workspace's overview for 30 days
+until a channel has delivered it.
+
 ## Rules
 
 **Notifications → Rules** has one workspace rule per alert, such as "Site down" or "CPU high". A rule sets:
 
 - **Threshold** and **For, minutes**, for alerts that have them: CPU above 90% for 5 minutes, for example;
 - **Remind every**: repeat the message while the incident stays open, from 5 minutes to 7 days, or never;
-- **Channels**: where it goes; none selected means the default channels;
+- **Channels**: where it goes; none selected means the default channels. Rules marked "Required" always go to the
+  default channels too;
 - **Enabled**: rules marked "Required" cannot be turned off.
 
 **Add override** changes a rule for one site, server or backup job; the rest keep the workspace rule. Server
@@ -167,10 +182,15 @@ thresholds can also be changed on the server's **Thresholds** tab. The defaults 
 ## Mute
 
 The **Mute** menu on a site, server or error project silences it for 1 hour, 8 hours, 24 hours, 7 days or a year.
-Incidents are still recorded, but nothing is sent until the mute ends or you choose **Unmute**. A site and a
+Incidents are still recorded, but no alert is sent until the mute ends or you choose **Unmute**. A site and a
 standalone certificate host can also be muted until a set time from their edit form. To mute or unmute several
 sites, certificate hosts, servers or heartbeats at once, select them in their list (see
 [Groups and bulk actions](sites.md#groups-and-bulk-actions)).
+
+Within a minute after the mute ends, the hub sends the alert of every incident that began during it and is still
+open, with the time it began ("Since 14:05 (3 h)"), and the alert of one whose severity rose meanwhile. An
+incident that began and resolved during the mute sends nothing, and single notices such as a new error are not
+sent later.
 
 ## Buttons in Telegram
 
@@ -186,10 +206,10 @@ press:
   the line `🔕 Muted until 18:00 by Ivan Petrov (@ivan)` in the channel's time zone, which a later mute replaces. A
   certificate host that follows its sites mutes those sites instead.
 
-Buttons work only on the message the hub sent to that chat: in a forwarded copy or another chat they answer "This
-button does not work here". After the incident resolves, a press answers "Incident already resolved" and removes
-the buttons from that message; the hub does not change old messages by itself. Backup and hub incidents get only
-**Acknowledge**, and single notices such as a new error get no buttons.
+Buttons work only on the message the hub sent to that chat, and only while the channel is turned on: otherwise, as in
+a forwarded copy or another chat, they answer "This button does not work here". After the incident resolves, a press
+answers "Incident already resolved" and removes the buttons from that message; the hub does not change old messages
+by itself. Backup and hub incidents get only **Acknowledge**, and single notices such as a new error get no buttons.
 
 ## Delivery
 
@@ -198,9 +218,12 @@ the buttons from that message; the hub does not change old messages by itself. B
 - A failed send is retried after 10 seconds, 1 minute and 5 minutes, then marked failed. An answer a retry
   cannot change fails at once: Telegram refusing the chat, a mail server rejecting the message (a 5xx answer), or
   Pushover refusing it (a 4xx answer).
-- A channel gets at most 20 messages a minute; the rest are folded into one "More alerts" message. A Pushover
-  recovery that stops an emergency's repeats is always sent on its own.
-- While the hub itself has no internet access, sending pauses and resumes once it is back.
+- A channel gets at most 20 messages a minute, 10 of them about one object; the rest are folded into one "More
+  alerts" message. A Pushover recovery that stops an emergency's repeats is always sent on its own.
+- Every channel that was told about a problem, by its alert, a reminder or a "More alerts" message, also gets the
+  recovery.
+- While the hub itself has no internet access, sending pauses and resumes once it is back. Reminders do not pile up
+  meanwhile: a channel gets no reminder while an earlier message of the same incident waits.
 - Nothing is lost: after a crash the hub resends what was in flight, so a message can arrive twice.
 - A problem that resolves before its first message went out sends only the recovery: "Was down 12:03–12:41
   (38 min)".
@@ -214,7 +237,8 @@ alerts. Only hub admins see this page.
 The hub checks its own internet access every 30 seconds by connecting to the **Network check targets** in
 **Admin → Settings** (by default `1.1.1.1:443`, `8.8.8.8:443` and `9.9.9.9:443`). While none of them answers,
 failed site and server checks open no incidents and nothing is sent. After 2 minutes offline the hub opens a
-health incident. **Admin → System** shows the current state.
+health incident. **Admin → System** shows the current state. Because wrong targets silence every alert, changing
+them asks for your password, and for a code with [two-factor sign-in](accounts.md#two-factor-sign-in) on.
 
 ## Private targets
 

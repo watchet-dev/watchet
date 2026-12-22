@@ -99,7 +99,7 @@ VALUES (?,?,?,'db','db.sqlite',1,1,1,0,?)`, repo, name, name[:8], stamp)
 	runHousekeeping(t, h, "maintenance_hourly")
 	got := h.Read(t, `SELECT (SELECT count(*) FROM backup_runs) runs, (SELECT count(*) FROM backup_read_tokens) tokens,
 (SELECT count(*) FROM backup_snapshots) snapshots, trash_bytes FROM backup_repos WHERE id=?`, repo)[0]
-	if got["runs"] != int64(1) || got["tokens"] != int64(1) || got["snapshots"] != int64(1) || got["trash_bytes"] != int64(5) {
+	if got["runs"] != int64(1) || got["tokens"] != int64(1) || got["snapshots"] != int64(1) || got["trash_bytes"] != int64(4096) {
 		t.Fatalf("boundary state: %v", got)
 	}
 	if _, err := os.Stat(path); err != nil {
@@ -201,7 +201,7 @@ VALUES (?,?,?,'db','db.sqlite',1,1,8,0,2),(?,?,?,'db','db.sqlite',1,1,4,1,NULL)`
 		t.Fatal(err)
 	}
 	got := h.Read(t, "SELECT used_bytes,unknown_snapshots FROM backup_repos WHERE id=?", repo)[0]
-	if got["used_bytes"] != int64(15) || got["unknown_snapshots"] != int64(1) {
+	if got["used_bytes"] != int64(2*4096) || got["unknown_snapshots"] != int64(1) {
 		t.Fatalf("repository counters: %v", got)
 	}
 	rows := h.Read(t, "SELECT present,absent_ms FROM backup_snapshots WHERE snapshot_id=?", lost)
@@ -368,4 +368,33 @@ func TestS5_HK_3_S5_POL_6_RestoreReportsClosedWindows(t *testing.T) {
 	if got := f.hub.Read(t, "SELECT window_close_ms FROM backup_repos WHERE id=?", repo)[0]["window_close_ms"]; got != now || !strings.Contains(report.String(), "1 backup maintenance window closed") {
 		t.Fatalf("restore window close=%v, report=%q", got, report.String())
 	}
+}
+
+// A repository that "watchet dumps repo purge" removed gives its bytes back to the workspace at the next hourly
+// reconcile (S5-BUD-5): the command runs in another process.
+func TestS5_BUD_5_PurgedRepositoryLeavesTheQuota(t *testing.T) {
+	f, m, repo := housekeepingFixture(t, true)
+	f.hub.Exec(t, "UPDATE workspaces SET limit_backup_gb=1")
+	path := filepath.Join(f.root, "restic", f.server, "stored")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(path, 1<<30); err != nil {
+		t.Fatal(err)
+	}
+	runHousekeeping(t, f.hub, "backups_reconcile")
+	g := f
+	g.server, g.token = f.hub.Enroll(t, f.hub.Read(t, "SELECT slug FROM workspaces")[0]["slug"].(string))
+	g.do(t, "POST", "?create=true", nil, 200)
+	upload := func(status int) {
+		t.Helper()
+		g.do(t, "POST", "index/"+nameOf("index"), strings.NewReader("index"), status)
+	}
+	upload(507)
+	f.hub.Exec(t, "UPDATE backup_repos SET archived_ms=1,archived_reason='server_deleted' WHERE id=?", repo)
+	if err := m.storage.PurgeRepository(t.Context(), repo); err != nil {
+		t.Fatal(err)
+	}
+	runHousekeeping(t, f.hub, "backups_reconcile")
+	upload(200)
 }

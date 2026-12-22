@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -84,6 +85,64 @@ func TestS2_WIRE_1_S2_ALR_1_S2_ALR_4_FrozenRegistryAndCommittedMute(t *testing.T
 		}
 		h.Exec(t, "UPDATE sites SET muted_until_ms=NULL WHERE id=?", item.ID)
 	}
+}
+
+// Muting a site also holds back the alerts of its certificate host; the end of the mute sends both. A pause during
+// the mute resolves the site's own incident, so only the certificate's is left.
+func TestS1_ENG_12_S2_ALR_3_MutedSiteHoldsItsCertificateAlerts(t *testing.T) {
+	module := new(siteRegistration)
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithFakeNet(true), apptest.WithModules(module))
+	client := h.Login(apptest.AdminEmail, apptest.Password)
+	a := module.hub
+	ws := h.Read(t, "SELECT id FROM workspaces WHERE slug='ws'")[0]["id"].(string)
+	h.Exec(t, `INSERT INTO notification_channels (id,workspace_id,name,type,config,created,updated)
+ VALUES ('chat',?,'Chat','telegram','',0,0)`, ws)
+	const sites = "/api/watchet/w/ws/sites"
+	muted := func(address string) siteView {
+		t.Helper()
+		var site siteView
+		r := client.Do("POST", sites, map[string]string{"url": address})
+		expect(t, r, 201, "")
+		r.Decode(&site)
+		end := h.Clock().Now().Add(24 * time.Hour).UnixMilli()
+		expect(t, client.Do("PATCH", sites+"/"+site.ID, map[string]any{"muted_until_ms": end}), 200, "")
+		if err := a.DB.Write(t.Context(), func(tx *db.Tx) error {
+			ctx := tx.Context()
+			return errors.Join(
+				a.Alerting.Open(ctx, tx, alerting.Event{
+					WorkspaceID: ws, SourceType: "site", SourceID: site.ID, SourceName: address, Kind: "site_down",
+					Severity: alerting.Critical, Reason: "timeout", URL: "/w/ws/sites/" + site.ID,
+				}),
+				a.Alerting.Open(ctx, tx, alerting.Event{
+					WorkspaceID: ws, SourceType: "ssl", SourceID: *site.SSLTargetID, SourceName: address, Kind: "ssl_expiry",
+					Severity: alerting.Warning, Reason: "expires soon", URL: "/w/ws/ssl",
+				}))
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return site
+	}
+	messages := func(step string, site siteView, want ...string) {
+		t.Helper()
+		if err := a.Jobs.RunNow(t.Context(), "alerting_remind"); err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, row := range h.Read(t, `SELECT i.kind FROM notifications_log n JOIN incidents i ON i.id=n.incident_id
+ WHERE n.event='opened' AND i.source_id IN (?,?) ORDER BY i.kind`, site.ID, *site.SSLTargetID) {
+			got = append(got, row["kind"].(string))
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("%s: alerts of %v, want %v", step, got, want)
+		}
+	}
+	lifted, paused := muted("https://localhost/lifted"), muted("https://localhost:8443/paused")
+	messages("muted", lifted)
+	expect(t, client.Do("PATCH", sites+"/"+lifted.ID, map[string]any{"muted_until_ms": nil}), 200, "")
+	messages("the mute was lifted", lifted, "site_down", "ssl_expiry")
+	expect(t, client.Do("POST", sites+"/"+paused.ID+"/pause", nil), 200, "")
+	expect(t, client.Do("PATCH", sites+"/"+paused.ID, map[string]any{"muted_until_ms": nil}), 200, "")
+	messages("the site was paused during the mute", paused, "ssl_expiry")
 }
 
 func TestS2_SSL_4_LinkingAndDisablingResetUnreachable(t *testing.T) {

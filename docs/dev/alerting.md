@@ -42,7 +42,8 @@ messages disappear with it. The sender is woken only after the commit.
 
 Each workspace has one global rule per kind (seeded, enabled per the kind's default) and any number of
 per-target overrides for one object. The override wins over the global rule. A rule can carry its own channel
-list; otherwise the object's resolver channels are used, and then the workspace's default channels. A muted
+list; otherwise the object's resolver channels are used, and then the workspace's default channels. A mandatory
+kind goes to the default channels in every case. A muted
 object queues nothing until the mute ends. A rule with `repeat_s` sends a `reminder` while the incident stays
 open. Hub routes (`/api/watchet/hub/...`) manage the hub's own channels, rules and incidents; the source `hub`
 has a single target, `hub`.
@@ -52,13 +53,14 @@ has a single target, `hub`.
 `notifications_log` is an outbox. Each queued message is one row per channel, written in the same transaction as
 the incident. The sender:
 
-- sends rows in order per incident and channel, up to four channels in parallel;
+- sends rows in order per incident and channel, several channels in parallel: two for one workspace, eight for all
+  of them, and four of their own for hub channels, so receivers that hang delay only their own workspace;
 - retries a failed attempt after 10 s, 60 s and 300 s, then marks it `failed` and the channel's last status;
-- keeps at most 20 sends per channel per minute and folds the rest into one `summary` message (the window is in
+- keeps at most 20 sends per channel per minute, 10 of them about one object, and folds the rest into one `summary` message (the window is in
   memory and starts empty after a restart);
 - pauses while the network check says the hub is offline, without counting attempts;
 - delivers at least once: a crash during a send repeats that message once after restart, with the same
-  delivery id;
+  delivery id. A result the database refuses is kept in memory and written later; its message is not sent again;
 - when an incident resolves while its `opened` message is still pending, skips the stale rows and sends only the
   recovery ("Was down 12:03–12:41 (38 min)").
 
@@ -67,8 +69,8 @@ hour. Email channels of the hub miss this alert: a send first writes its reserva
 and that write fails too. Restoring a self-backup marks pending rows `skipped`.
 
 Retention: resolved incidents and finished deliveries older than their retention settings are pruned hourly in
-chunks. Rows of an open incident are kept until it resolves. A point incident that notified nobody stays at
-least 30 days, so the dashboard can show it as a notice.
+chunks. Rows of an open incident are kept until it resolves. A point incident that reached no channel (its
+`delivered_ms` is empty) stays at least 30 days, so the dashboard can show it as a notice.
 
 ## Adding a notifier
 
@@ -94,7 +96,8 @@ The notifiers are Telegram, webhook, ntfy, email, Slack (also Mattermost), Disco
 `notify/chat`) and Pushover. Telegram's API address comes from
 `WATCHET_TELEGRAM_API_URL`. Email goes through the hub's dialer to the SMTP server in the settings, and reserves
 its recipients in `email_sends` in one write transaction before it connects, so concurrent sends never pass the
-workspace's or the hub's limit for the last 24 hours together; a failed attempt gives its reservation back.
+workspace's or the hub's limit for the last 24 hours together; a failed attempt gives its reservation back. One
+object gets at most half of the workspace's limit, and a tenth of the hub's is reserved for hub channels.
 
 ## The hub's Telegram bot
 
@@ -107,7 +110,7 @@ a webhook) is a conflict, shown in Admin → Settings and System but not as a he
 Alerts of an open incident sent through the hub's bot carry inline buttons whose callback data name the delivery:
 `a:<delivery>` acknowledges, `m1:`, `m8:` and `m24:` mute. The bot asks `getUpdates` for `callback_query` too. A
 press counts only when the delivery was sent, its stored `message_id` and the channel's chat match the callback,
-and the channel still uses the current bot. It then calls the alerting engine (`AckFromChat`, `MuteFromChat`),
+and the channel is on and still uses the current bot. It then calls the alerting engine (`AckFromChat`, `MuteFromChat`),
 which mutes through the source's `alerting.Muter` and writes the audit entry with the actor `telegram`. Press IDs
 are kept in `telegram_presses` for a day, so a redelivered press changes nothing. After a press the bot answers
 the callback and appends the result line to the message (`editMessageText`, keeping its entities), or only edits

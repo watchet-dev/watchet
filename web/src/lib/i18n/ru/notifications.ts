@@ -112,12 +112,16 @@ export default {
 	'notifications.err.email_limit_workspace':
 		'Пропущено: пространство исчерпало дневной лимит писем.',
 	'notifications.err.email_limit_hub': 'Пропущено: хаб исчерпал дневной лимит писем.',
+	'notifications.err.email_limit_source':
+		'Пропущено: письма об этом объекте заняли половину дневного лимита.',
 	'notifications.err.receiver_rate_limited':
 		'Получатель попросил отправлять реже. Хаб повторит позже.',
 	'notifications.err.receiver_denied': 'Получатель отклонил запрос: проверьте токен или заголовки.',
 	'notifications.err.receiver_error': 'Получатель ответил ошибкой сервера.',
 	'notifications.err.address_not_allowed':
 		'Адрес не разрешён: хаб не отправляет запросы в эту сеть.',
+	'notifications.err.hub_addresses_unknown':
+		'Хаб не смог определить свои адреса и ничего не отправил. Проверьте, что имена из его публичного и машинного URL разрешаются в DNS.',
 	'notifications.err.settings_unreadable': 'Настройки канала не читаются. Введите их заново.',
 	'notifications.err.receiver_tls':
 		'TLS-соединение с получателем не удалось: проверьте его сертификат.',
@@ -249,6 +253,8 @@ export default {
 	'notifications.field.repeat': 'Напоминать каждые',
 	'notifications.field.channels': 'Каналы',
 	'notifications.field.channels_help': 'Ничего не выбрано: каналы по умолчанию.',
+	'notifications.field.channels_required':
+		'Уведомление безопасности: каналы по умолчанию получают его всегда, выбранные тоже.',
 
 	'notifications.rule.intro':
 		'У каждого оповещения есть правило пространства. Добавьте исключение, чтобы изменить его для одного сайта, сервера или задания.',
@@ -266,6 +272,8 @@ export default {
 	'notifications.rule.repeat_off': 'Никогда',
 	'notifications.rule.default_channels': 'Каналы по умолчанию',
 	'notifications.rule.exists': 'Для этого объекта уже есть исключение этого оповещения.',
+	'notifications.rule.threshold_percent': 'Введите число больше 0, не больше 100.',
+	'notifications.rule.threshold_positive': 'Введите число больше 0.',
 	'notifications.rule.delete_title': 'Удалить исключение {name}?',
 	'notifications.rule.delete_text': 'К объекту снова применяется правило пространства.',
 
@@ -340,6 +348,8 @@ export default {
 	'alerts.kind.backup_target_approved': 'Смена хранилища бэкапов одобрена',
 	'alerts.kind.backup_target_cancelled': 'Смена хранилища бэкапов отменена',
 	'alerts.kind.backup_target_applied': 'Хранилище бэкапов сменилось',
+	'alerts.kind.backup_target_failed': 'Смена хранилища бэкапов не удалась',
+	'alerts.kind.backup_target_key_replaced': 'Ключ хранилища бэкапов заменён',
 	'alerts.kind.backup_target_review': 'Смена хранилища бэкапов ждёт проверки',
 	'incidents.intro': 'Проблемы, которые нашёл мониторинг пространства, новые сверху.',
 	'incidents.empty': 'Нет инцидентов с такими фильтрами.',

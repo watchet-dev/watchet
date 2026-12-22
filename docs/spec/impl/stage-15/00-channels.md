@@ -17,7 +17,8 @@ allowed.
   `email_daily_limit` (default 300, 0 to 10000).
 - `workspaces.limit_emails_day` (default 100, 0 to 1000): the workspace quota `emails_day`.
 - `email_sends`: one row per email attempt the hub reserved: its scope (a workspace, or `NULL` for the hub), the
-  number of recipients and the time. Rows older than 24 hours are deleted.
+  number of recipients and the time, and since migration `0025_delivery_limits.sql` the object the message is about
+  (`source`, empty for a test or a summary). Rows older than 24 hours are deleted.
 
 ## Channels
 
@@ -79,12 +80,17 @@ allowed.
   `password` at most 254 and 512 characters, `from` a bare email address, `daily_limit` 0 to 10000; an omitted
   password keeps the stored one while `user` is set and the host stays (another host gives 400 `reenter` on
   `password`), and an empty `user` clears it. It stores the password sealed
-  and writes audit `smtp.update` with the changed field names. `DELETE` clears the server, the user, the password
-  and the sender, keeps the limit, and writes `smtp.delete`.
+  and writes audit `smtp.update` with the changed field names and the server. `DELETE` clears the server, the user,
+  the password and the sender, keeps the limit, and writes `smtp.delete` with the server.
 - **S15-SMTP-2** `POST /api/watchet/hub/smtp/test {to}` (admin; 10 a minute per user, 429 `rate_limited`) sends the
   test notification of S9-MSG-4 in the admin's language and time zone with the stored settings and answers
   `{ok, error}`. Without settings it answers 409 `smtp_off`. It does not count against the limits.
 - **S15-SMTP-3** `GET /api/watchet/smtp` (any signed-in user) answers `{configured}`.
+- **S15-SMTP-4** `PUT` and `DELETE` need a confirm token, `smtp.update` and `smtp.delete` [`global`], with an
+  authenticator code when two-factor sign-in is on as in `S18-CNF-1`: whoever sets the server reads every
+  workspace's email alerts. A request without a valid token changes nothing. The `server{from,to}` of both audit
+  rows is the old and the new `host:port`, empty without a server; no row holds the user or the password. The test
+  email needs no confirmation: it takes only a recipient and always goes through the stored server.
 
 ## Email (`internal/hub/notify/email`)
 
@@ -113,18 +119,25 @@ allowed.
 - **S15-LIM-2** An attempt that fails releases its reservation; one that sent keeps it for 24 hours.
 - **S15-LIM-3** The workspace limits route (S1-API-8) and the dashboard usage (S1-DSH-5) include `emails_day`;
   its usage is the workspace's emails of the last 24 hours.
+- **S15-LIM-4** Once the emails of the last 24 hours about one object (the incident's source: a site, a server, a
+  heartbeat) reached half of the workspace's `emails_day` limit, further ones about it are skipped, without retries,
+  with `email_limit_source`; emails about other objects still go out.
+- **S15-LIM-5** A tenth of the hub's `daily_limit`, rounded down, is kept for the hub's own channels: the emails of
+  all workspaces together stay within the rest, over it a workspace's email is skipped with `email_limit_hub`. Emails
+  of hub channels count against the whole limit.
 
 ## Screens
 
 - **S15-UI-1** Add channel offers Webhook, ntfy and Email next to the two Telegram choices; Email is disabled
   without SMTP settings, with an explanation, and admins get a link to Admin → Settings. The same in Admin → Hub
   alerts. `[manual]`
-- **S15-UI-2** The webhook form takes the URL, the method and headers, shows the secret once after create and
-  after **New secret**, with a copy button; the ntfy form takes the server, the topic and the token, which it can
-  also remove; the email form the recipients. The channel list shows each channel's target, a webhook and an ntfy
-  channel only by host. `[manual]`
+- **S15-UI-2** The webhook form takes the URL, the method and headers, shows the secret once after create and after
+  **New secret**, with a copy button; the ntfy form takes the server, the topic and the token, which it can also
+  remove; the email form the recipients. A stored header value whose field was left or emptied is sent masked, so the
+  hub keeps it. The channel list shows each channel's target, a webhook and an ntfy channel only by host. `[manual]`
 - **S15-UI-3** Admin → Settings has an Email section: server, port, security, user, password, sender, the daily
-  limit with the emails of the last 24 hours, Save, Remove and **Send test email**. `[manual]`
+  limit with the emails of the last 24 hours, Save, Remove and **Send test email**. Save and Remove ask for the
+  confirmation of `S15-SMTP-4`; a cancelled or failed one keeps what was typed. `[manual]`
 - **S15-UI-4** The workspace limits dialog and the overview show "Emails a day"; the delivery history and a channel
   test show a limit skip, and the history and the channel list the known webhook, ntfy and email errors, translated.
   A skip leaves the channel's last status as it was. `[manual]`

@@ -191,7 +191,7 @@ CREATE TABLE "backup_repos" (
     move_started_ms       INTEGER,
     moved_ms              INTEGER,
     lock_extended_ms      INTEGER,
-    updated               INTEGER NOT NULL,
+    updated               INTEGER NOT NULL, unreadable_since_ms INTEGER, setup_again INTEGER NOT NULL DEFAULT 0 CHECK (setup_again IN (0, 1)), purge_started_ms INTEGER,
     CHECK ((archived_ms IS NULL) = (archived_reason IS NULL)),
     CHECK ((window_open_ms IS NULL) = (window_command_id IS NULL)),
     CHECK (window_close_ms IS NULL OR window_open_ms IS NOT NULL),
@@ -275,12 +275,19 @@ CREATE TABLE backup_targets (
     cancelled_ms  INTEGER,
     applied_ms    INTEGER,
     retired_ms    INTEGER,
-    updated       INTEGER NOT NULL, name TEXT NOT NULL DEFAULT '' CHECK (length(name) <= 60),
+    updated       INTEGER NOT NULL, name TEXT NOT NULL DEFAULT '' CHECK (length(name) <= 60), apply_error TEXT NOT NULL DEFAULT '' CHECK (length(apply_error) <= 32), apply_error_ms INTEGER,
     CHECK (kind = 'bucket' OR (endpoint = '' AND bucket = '' AND access_key_id = '' AND secret_key IS NULL)),
     CHECK (kind = 'hub' OR (endpoint <> '' AND bucket <> '' AND access_key_id <> '')),
     CHECK (state NOT IN ('approved', 'active', 'retired') OR approved_ms IS NOT NULL),
     CHECK ((approved_ms IS NULL) = (effective_ms IS NULL))
 ) STRICT;
+CREATE TABLE backup_windows (
+    repo_id     TEXT NOT NULL REFERENCES backup_repos (id) ON DELETE CASCADE,
+    command_id  TEXT NOT NULL,
+    open_ms     INTEGER NOT NULL,
+    start_bytes INTEGER NOT NULL CHECK (start_bytes >= 0),
+    PRIMARY KEY (repo_id, command_id)
+) STRICT, WITHOUT ROWID;
 CREATE TABLE counters (
     name  TEXT PRIMARY KEY CHECK (length(name) BETWEEN 1 AND 64),
     value INTEGER NOT NULL CHECK (value >= 1)
@@ -326,7 +333,7 @@ CREATE TABLE email_sends (
     workspace_id TEXT,
     recipients   INTEGER NOT NULL CHECK (recipients BETWEEN 1 AND 10),
     sent_ms      INTEGER NOT NULL
-) STRICT;
+, source TEXT NOT NULL DEFAULT '') STRICT;
 CREATE TABLE error_counts_1h (
     issue_id TEXT NOT NULL REFERENCES error_issues (id) ON DELETE CASCADE,
     ts       INTEGER NOT NULL CHECK (ts % 3600 = 0),
@@ -381,7 +388,8 @@ CREATE TABLE error_issues (
     regressed_ms        INTEGER,
     regression_count    INTEGER NOT NULL DEFAULT 0 CHECK (regression_count >= 0),
     created             INTEGER NOT NULL,
-    updated             INTEGER NOT NULL,
+    updated             INTEGER NOT NULL, pending_alert TEXT NOT NULL DEFAULT ''
+    CHECK (pending_alert IN ('', 'error_new_issue', 'error_regression')),
     CHECK ((status = 'resolved') = (resolved_ms IS NOT NULL)),
     CHECK (status = 'resolved' OR resolved_in_release IS NULL),
     CHECK (status = 'ignored' OR (ignored_until_ms IS NULL AND ignore_until_count IS NULL)),
@@ -507,7 +515,7 @@ CREATE TABLE incidents (
     event_count      INTEGER NOT NULL DEFAULT 1 CHECK (event_count >= 1),
     acked            INTEGER NOT NULL DEFAULT 0 CHECK (acked IN (0, 1)),
     created          INTEGER NOT NULL,
-    updated          INTEGER NOT NULL, acked_by TEXT NOT NULL DEFAULT '' CHECK (length(acked_by) <= 200),
+    updated          INTEGER NOT NULL, acked_by TEXT NOT NULL DEFAULT '' CHECK (length(acked_by) <= 200), held TEXT NOT NULL DEFAULT '' CHECK (held IN ('', 'opened', 'escalated')), delivered_ms INTEGER,
     CHECK ((workspace_id IS NULL) = (source_type = 'hub')),
     CHECK ((state = 'resolved') = (resolved_ms IS NOT NULL)),
     CHECK (point = 0 OR state = 'resolved')
@@ -631,7 +639,7 @@ CREATE TABLE "notification_channels" (
     updated      INTEGER NOT NULL,
     lang         TEXT NOT NULL DEFAULT 'en' CHECK (lang IN ('en', 'ru')),
     tz           TEXT NOT NULL DEFAULT 'UTC' CHECK (length(tz) BETWEEN 1 AND 64)
-) STRICT;
+, created_by TEXT REFERENCES users (id)) STRICT;
 CREATE TABLE notifications_log (
     id              TEXT PRIMARY KEY,
     workspace_id    TEXT REFERENCES workspaces (id),

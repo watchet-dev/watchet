@@ -127,8 +127,9 @@ Writer limits are defaults, measured later: the combined Pi load profile (Stages
 ## Migrations
 
 goose v3 Provider API with the embedded `migrations/*.sql`, dialect `sqlite3`, one transaction per migration,
-version table `goose_db_version`. Files `NNNN_<what>.sql`, `-- +goose Up` only: forward-only, rollback = restore
-the pre-migration snapshot. Go migrations only when data must be transformed.
+version table `goose_db_version`. A migration that must turn foreign keys off to rebuild a table runs outside
+goose's transaction and opens its own (S0-MIG-7). Files `NNNN_<what>.sql`, `-- +goose Up` only: forward-only,
+rollback = restore the pre-migration snapshot. Go migrations only when data must be transformed.
 
 - **S0-MIG-1** On an empty file all migrations apply, `PRAGMA foreign_key_check` returns no rows, and the schema
   equals the golden file `internal/hub/db/testdata/schema.sql` (every `sqlite_schema` row except internal ones,
@@ -150,6 +151,11 @@ the pre-migration snapshot. Go migrations only when data must be transformed.
 - **S0-MIG-6** Upgrade test: a fixture data dir at the previous version (until v0.1.0: migrations up to N-1 plus
   seed rows; from v0.1.0 on: `testdata/upgrade/<version>/` copied from the release) is upgraded by the binary,
   seed rows survive, and a forced failure leaves the snapshot and exits 1.
+- **S0-MIG-7** A process killed at any moment of a migration can start again. Goose records a
+  `-- +goose NO TRANSACTION` migration in a statement of its own after the migration's `COMMIT`, so such a migration
+  inserts its version into `goose_db_version` as the last statement of its own transaction; the second row that
+  goose adds changes nothing, since every reader of the table takes the highest or any applied row. `0016`, released
+  without that row, can run twice instead. A test reruns every migration of this kind without goose's row.
 
 ### DDL
 

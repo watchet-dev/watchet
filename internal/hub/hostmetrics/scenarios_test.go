@@ -47,7 +47,8 @@ func newScenario(t *testing.T) scenario {
 	})
 	f := h.Seed()
 	base := "/api/watchet/w/" + f.W.Slug
-	wantHTTP(t, f.Adm.Do(http.MethodPatch, "/api/watchet/settings", map[string]string{"netcheck_targets": "127.0.0.1:12345"}), 200)
+	wantHTTP(t, f.Adm.Do(http.MethodPatch, "/api/watchet/settings", map[string]string{"netcheck_targets": "127.0.0.1:12345"},
+		apptest.Confirm("settings.netcheck", "global")), 200)
 	wantHTTP(t, f.Dev.Do(http.MethodPost, base+"/channels", map[string]any{
 		"name": "Ops", "type": "telegram", "config": map[string]any{"bot_token": "123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZscenario", "chat_id": -1001},
 	}), 201)

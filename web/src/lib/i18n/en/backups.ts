@@ -166,15 +166,17 @@ export default {
 	'backups.repo.unknown.other': '{n} snapshot files on the hub were not reported by the agent',
 
 	'backups.cleanup.why':
-		'A cleanup would have removed more than half of this repository, so the hub stopped it. If the retention change was intended, allow one cleanup in the next maintenance window.',
+		'Together with the last four weeks, this cleanup would have removed more than half of the repository, so the hub stopped it. If the retention change was intended, allow one cleanup in the next maintenance window.',
 	'backups.cleanup.allow': 'Allow one large cleanup',
 	'backups.cleanup.allowed':
 		'One large cleanup is allowed. It runs in the next maintenance window.',
 	'backups.cleanup.title': 'Allow a large cleanup on {server}',
 	'backups.cleanup.confirm':
 		'The next maintenance window may delete more than half of the backups. Deleted data stays in the hub trash, 30 days by default. Every member is notified.',
+	'backups.cleanup.confirm_bucket':
+		'The next maintenance window may delete more than half of the backups. In a bucket without versioning, deleted data is gone for good. Every member is notified.',
 	'backups.cleanup.ahead':
-		'The hub holds any cleanup that would remove more than half of this repository. Lowering retention on purpose? Allow one large cleanup for the next maintenance window.',
+		'The hub holds a cleanup once more than half of this repository would be gone within four weeks. Lowering retention on purpose? Allow one large cleanup for the next maintenance window.',
 
 	'backups.edit.title': 'Edit {name}',
 	'backups.edit.label': 'Name',
@@ -314,6 +316,10 @@ export default {
 	'backups.target.versioning_suspended': 'Suspended',
 	'backups.target.versioning_off': 'Off',
 	'backups.target.versioning_unknown': 'Unknown',
+	'backups.target.no_versioning':
+		'Without versioning, deletion in this bucket is final: what a cleanup or a compromised server removes cannot be brought back.',
+	'backups.target.versioning_note':
+		'If your storage has versioning, turn it on for this bucket first. Without it, what a cleanup or a compromised server removes cannot be brought back.',
 	'backups.target.use_bucket': 'Use own bucket',
 	'backups.target.use_hub': 'Use hub storage',
 	'backups.target.bucket_intro':
@@ -323,6 +329,27 @@ export default {
 		'A hub admin must approve the change. After the approval it takes effect in 24 hours.',
 	'backups.target.propose': 'Propose change',
 	'backups.target.cancel': 'Cancel change',
+	'backups.target.replace_key': 'Replace key',
+	'backups.target.key_intro':
+		'Enter a new access key for the same bucket. The hub checks it first; backups then go on with the new key at once.',
+	'backups.target.key_replaced': 'The access key was replaced',
+	'backups.target.apply_failed': 'The last try to apply the change failed ({time}): {reason}.',
+	'backups.target.setup_again':
+		'The old repositories of some servers could not be read, so new empty ones start here. Backups do not run on these servers until you run setup on them again: {servers}.',
+	'backups.target.apply.old_denied': 'the current storage refused access',
+	'backups.target.apply.old_missing':
+		'the bucket or the repository is missing in the current storage',
+	'backups.target.apply.old_unreachable': 'the current storage could not be reached',
+	'backups.target.apply.old_blocked':
+		'the network rules of the workspace do not allow the address of the current storage',
+	'backups.target.apply.old_failed': 'the current storage failed',
+	'backups.target.apply.new_denied': 'the new storage refused access',
+	'backups.target.apply.new_missing': 'the bucket or the repository is missing in the new storage',
+	'backups.target.apply.new_unreachable': 'the new storage could not be reached',
+	'backups.target.apply.new_blocked':
+		'the network rules of the workspace do not allow the address of the new storage',
+	'backups.target.apply.new_failed': 'the new storage failed',
+	'backups.target.apply.hub_failed': 'the hub failed, see its log',
 	'backups.target.cancelled': 'The storage change was cancelled',
 	'backups.target.pending_hub': 'Change to hub storage',
 	'backups.target.pending_bucket': 'Change to own bucket “{place}”',

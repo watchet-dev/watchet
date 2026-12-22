@@ -35,6 +35,9 @@ func (s *Storage) upload(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if err := s.refuseNewRepository(r.Context(), repo); err != nil {
+		return err
+	}
 	stored, err := s.store(w, r, repo, ref)
 	if err != nil {
 		return s.failure(r.Context(), repo.policyRepo, err)
@@ -65,7 +68,11 @@ func (s *Storage) store(w http.ResponseWriter, r *http.Request, repo repoStorage
 	var admission *reservation
 	if s.policy != nil {
 		state = s.policy.track(repo.policyRepo)
-		admission, err = s.policy.reserve(r.Context(), state, repo.workspace, r.ContentLength)
+		charge := r.ContentLength
+		if objects.atomic() {
+			charge = diskCharge(charge)
+		}
+		admission, err = s.policy.reserve(r.Context(), state, repo.workspace, ref.kind, charge)
 		if err != nil {
 			return time.Time{}, err
 		}

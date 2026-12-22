@@ -181,6 +181,13 @@ export default {
 	'errors.bulk.selected.few': 'Выбрано {n}',
 	'errors.bulk.selected.many': 'Выбрано {n}',
 	'errors.bulk.selected.other': 'Выбрано {n}',
+	'errors.bulk.delete': 'Удалить',
+	'errors.bulk.delete.title.one': 'Удалить {n} проблему?',
+	'errors.bulk.delete.title.few': 'Удалить {n} проблемы?',
+	'errors.bulk.delete.title.many': 'Удалить {n} проблем?',
+	'errors.bulk.delete.title.other': 'Удалить {n} проблемы?',
+	'errors.bulk.delete.text':
+		'Удаляет проблемы и их сохранённые события. Если ошибка повторится, она появится как новая проблема.',
 
 	'errors.action.link': 'Ссылка',
 	'errors.action.resolve': 'Решено',

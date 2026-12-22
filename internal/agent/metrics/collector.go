@@ -70,6 +70,7 @@ type Collector struct {
 	net      rateSnapshot
 	diskIO   rateSnapshot
 	lastWarn map[string]time.Time
+	tooLarge map[string]struct{} // mounts already warned about, see warnTooLarge
 
 	mountMu    sync.Mutex
 	mountCalls map[string]struct{}
@@ -85,7 +86,7 @@ func NewCollector(root fs.FS, c clock.Clock, log *slog.Logger, statFS StatFS) *C
 	}
 	return &Collector{
 		root: root, clock: c, log: log, statFS: statFS, lastWarn: make(map[string]time.Time),
-		mountCalls: make(map[string]struct{}), mountWake: make(chan struct{}, 1),
+		tooLarge: make(map[string]struct{}), mountCalls: make(map[string]struct{}), mountWake: make(chan struct{}, 1),
 	}
 }
 

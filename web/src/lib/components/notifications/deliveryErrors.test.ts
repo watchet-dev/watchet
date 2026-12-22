@@ -24,7 +24,8 @@ describe('deliveryErrorKey (S9-UI-4)', () => {
 		['delivery_unavailable', 'delivery_unavailable'],
 		['invalid_message', 'invalid_message'],
 		['email_limit_workspace', 'email_limit_workspace'],
-		['email_limit_hub', 'email_limit_hub']
+		['email_limit_hub', 'email_limit_hub'],
+		['email_limit_source', 'email_limit_source']
 	])('%s → %s', (raw, key) => {
 		expect(deliveryErrorKey(raw)).toBe(`notifications.err.${key}`);
 	});
@@ -35,6 +36,7 @@ describe('deliveryErrorKey (S9-UI-4)', () => {
 		['webhook: HTTP 401', 'receiver_denied'],
 		['ntfy: HTTP 502', 'receiver_error'],
 		['webhook: dial tcp 127.0.0.1:8080: egress: address not allowed', 'address_not_allowed'],
+		['webhook: egress: hub addresses unknown', 'hub_addresses_unknown'],
 		['ntfy: the channel settings cannot be read', 'settings_unreadable'],
 		['email: the channel settings cannot be read', 'settings_unreadable'],
 		[

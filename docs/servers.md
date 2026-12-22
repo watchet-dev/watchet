@@ -15,7 +15,9 @@ and works once, for 30 minutes. The server page waits for the agent and shows "C
 If the command expired, press **New install command**.
 
 **Rotate token** on the server page disconnects the agent at once and issues a new install command; rerun it on
-the server. **Delete server** disconnects the agent, resolves its incidents and deletes its metric history.
+the server. When the server has backups, the workspace also gets a "Backup read access" notice, because the agent
+with the new token can read them. **Delete server** disconnects the agent, resolves its incidents and deletes its
+metric history.
 
 ## Groups
 
@@ -43,14 +45,21 @@ Docker monitoring needs the agent in the `docker` group: rerun the install comma
 root-equivalent on the host. Container CPU and memory come from cgroup v2.
 
 Filesystem usage matches what `df` reports. Each filesystem is counted once, and the hub keeps at most 64 mounts
-per server.
+per server. A mount that reports more than 1 PiB is left out, such as AWS EFS, which reports an artificial size.
+The agent's log names such a mount once.
 
 ## Status
 
 A new server is **Waiting for the agent** until the agent connects, then **Online**. It turns **Offline** when no
-data arrives for 90 seconds or three send intervals, whichever is longer. After a hub restart, a loss of the
+data arrives for 90 seconds or three send intervals, whichever is longer (three sample intervals when the agent
+samples less often than it sends). After a hub restart, a loss of the
 hub's internet access or the resume of a suspended workspace, the hub waits a little longer before it calls a
 server offline.
+
+The hub discards samples stamped more than 5 minutes in the future or older than it keeps raw data (at most 24
+hours). A server whose clock is that wrong stays **Online**, but has no new data and its CPU, memory, disk and
+container alerts cannot fire: its page and the list say how far its clock is ahead or behind. Correct the time on the
+server, for example by turning on NTP.
 
 While the hub is unreachable the agent keeps unsent data in memory, one hour by default
 (`WATCHET_AGENT_BUFFER`, see [Configuration](configuration.md#agent)), and sends it after reconnecting, so the
@@ -65,7 +74,8 @@ uptime), **Containers** (with Docker monitoring on), **Disks**, **Incidents** an
 Charts cover 1 hour to 1 year, or a **Custom** range of up to 400 days. The hub picks the resolution: raw
 samples for up to six hours, minute averages for up to seven days, hourly averages beyond. Minute data lags two
 to three minutes behind, hourly data up to an hour. Raw samples are kept for 24 hours, minute averages for 7 days
-and hourly averages for 365 days; a hub admin changes this in **Admin → Settings → Data retention**.
+and hourly averages for 365 days; a hub admin changes this in **Admin → Settings → Data retention**
+(keeping less asks for the password, because the older data is deleted).
 
 Container history is not kept yet: the **Containers** tab shows the current state.
 

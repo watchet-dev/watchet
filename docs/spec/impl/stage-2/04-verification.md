@@ -31,7 +31,7 @@ to these IDs as follows; the reviewer checks the mapping (checklist item 3).
 | error normalization | `S2-PRB-6` |
 | redirects (303 and POST 301/302 → GET, 307/308 same origin keeps body, cross-origin body fails, https → http fails, headers dropped cross-origin, 6 hops) | `S2-PRB-3` |
 | state machine tables (blip, F = 1/2/10, slow → degraded, degraded → down → up, pause/resume, restart restore, not counted) | `S2-SM-1`…`6`, `S2-RUN-2`, `S2-RUN-3` |
-| scheduler (spread, ±5 %, no concurrent run, check-now joins, control channel, suspended workspace, 25 ms spacing, out-of-order control) | `S2-SCH-1`…`8`, `S2-REV-3` |
+| scheduler (spread, ±5 %, no concurrent run, check-now joins, control channel, suspended workspace, 25 ms spacing, out-of-order control) | `S2-SCH-1`…`10`, `S2-REV-3` |
 | uptime maths incl. unknown gaps and partial hours; latency histograms, window percentiles, backfill, cache | `S2-UP-1`…`9` |
 | SSL evaluator with fixture certs (valid, expiring 14/3 d, expired, wrong host, self-signed, renewal) | `S2-SSL-0`…`5`, `S2-TLS-1`…`3` |
 | access matrix, purge | `S2-MAT-1`, `S2-MNT-3` |

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -55,9 +56,15 @@ func reportSources(t *testing.T, f storageFixture, agent *gatewaytest.Agent, nam
 	for _, name := range names {
 		sources = append(sources, map[string]any{"name": name, "type": "postgres", "database": "app", "docker": "db", "tool_version": "pg_dump 16"})
 	}
-	message, _ := json.Marshal(map[string]any{"name": "backup.agent_status", "data": map[string]any{
-		"restic_version": "restic 0.20.0", "repo": map[string]any{"initialized": false, "password_confirmed_at": 1234}, "sources": sources,
-	}})
+	sendAgentStatus(t, f, agent, map[string]any{"sources": sources})
+}
+
+// sendAgentStatus reports the given source fields with the rest of the agent's status.
+func sendAgentStatus(t *testing.T, f storageFixture, agent *gatewaytest.Agent, fields map[string]any) {
+	t.Helper()
+	data := map[string]any{"restic_version": "restic 0.20.0", "repo": map[string]any{"initialized": false, "password_confirmed_at": 1234}}
+	maps.Copy(data, fields)
+	message, _ := json.Marshal(map[string]any{"name": "backup.agent_status", "data": data})
 	id := db.NewID(f.hub.Clock())
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()
@@ -97,6 +104,64 @@ func TestS5_SRC_1_S5_SRC_2_S5_SRC_3_ReportsUpsertAndCapSources(t *testing.T) {
 	}
 	if config := m.service.AgentConfig(f.server); config == nil || config.RepoURL != "https://machine.example/api/watchet/restic/"+f.server+"/" {
 		t.Fatalf("backup config %+v", config)
+	}
+}
+
+func TestS5_SRC_4_FileErrorKeepsSourcesAndJobs(t *testing.T) {
+	f, m := schedulerFixture(t)
+	agent := connectPolicyAgent(t, f, &m.policyModule)
+	reportSources(t, f, agent, "app", "gone", "shop")
+	reportSources(t, f, agent, "app", "shop")
+	resolved := m.spy.count("resolved:backup_job")
+	f.hub.Exec(t, `UPDATE backup_jobs SET enabled=1, enabled_ms=1 WHERE source_id IN (SELECT id FROM backup_sources WHERE name='app')`)
+	state := func() string {
+		return fmt.Sprint(f.hub.Read(t, `SELECT s.name,s.present,s.error,s.tool_version,j.id FROM backup_sources s JOIN backup_jobs j ON j.source_id=s.id ORDER BY s.name`))
+	}
+	before := state()
+	// The same without the reason is the report of no agent: it changes nothing.
+	sendAgentStatus(t, f, agent, map[string]any{"sources": nil})
+	if after := state(); after != before {
+		t.Fatalf("a report without sources changed them: %s, was %s", after, before)
+	}
+	for range 2 {
+		sendAgentStatus(t, f, agent, map[string]any{"sources": nil, "sources_error": "line 1: expected the sources key"})
+		rows := f.hub.Read(t, `SELECT name,present,error FROM backup_sources ORDER BY name`)
+		want := "line 1: expected the sources key"
+		if len(rows) != 3 || rows[0]["present"] != int64(1) || rows[0]["error"] != want || rows[1]["present"] != int64(0) || rows[1]["error"] != "" ||
+			rows[2]["present"] != int64(1) || rows[2]["error"] != want {
+			t.Fatalf("sources after a file error: %v", rows)
+		}
+	}
+	if got := m.spy.count("resolved:backup_job"); got != resolved {
+		t.Fatalf("a file error resolved the alerts of %d sources", got-resolved)
+	}
+	// Past the default daily slot at 03:00 and its jitter.
+	f.hub.Clock().Advance(3*time.Hour + 6*time.Minute)
+	if err := m.service.Schedule(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if rows := f.hub.Read(t, `SELECT DISTINCT s.name FROM backup_runs r JOIN backup_jobs j ON j.id=r.job_id JOIN backup_sources s ON s.id=j.source_id`); len(rows) != 1 || rows[0]["name"] != "app" {
+		t.Fatalf("scheduled runs with a file error: %v", rows)
+	}
+}
+
+func TestS5_SRC_4_GoodReportClearsTheFileError(t *testing.T) {
+	f, m := schedulerFixture(t)
+	agent := connectPolicyAgent(t, f, &m.policyModule)
+	reportSources(t, f, agent, "app", "shop")
+	sendAgentStatus(t, f, agent, map[string]any{"sources": nil, "sources_error": strings.Repeat("e", 600)})
+	if rows := f.hub.Read(t, `SELECT length(error) AS n FROM backup_sources WHERE present=1`); len(rows) != 2 || rows[0]["n"] != int64(500) {
+		t.Fatalf("cut file error: %v", rows)
+	}
+	reportSources(t, f, agent, "app")
+	rows := f.hub.Read(t, `SELECT name,present,error FROM backup_sources ORDER BY name`)
+	if rows[0]["present"] != int64(1) || rows[0]["error"] != "" || rows[1]["present"] != int64(0) {
+		t.Fatalf("sources after the file was fixed: %v", rows)
+	}
+	// An empty list alone is a file without sources, or none, from an agent of any version.
+	reportSources(t, f, agent)
+	if rows := f.hub.Read(t, `SELECT id FROM backup_sources WHERE present=1`); len(rows) != 0 || m.spy.count("resolved:backup_job") != 2 {
+		t.Fatalf("an empty list kept %d sources", len(rows))
 	}
 }
 
@@ -381,6 +446,14 @@ func TestS5_MAI_1_S5_MAI_2_S5_MAI_3_S5_MAI_4_S5_POL_2_MaintenanceClaimAndWindow(
 	if err := m.service.ScheduleMaintenance(t.Context()); err != nil {
 		t.Fatal(err)
 	}
+	if rows := f.hub.Read(t, `SELECT maint_command_id FROM backup_repos WHERE id=?`, id); rows[0]["maint_command_id"] != *repo.MaintCommandID {
+		t.Fatalf("weekly maintenance of a repository nobody initialized: %v", rows)
+	}
+	f.do(t, "POST", "?create=true", nil, 200)
+	f.do(t, "POST", "config", strings.NewReader("config"), 200)
+	if err := m.service.ScheduleMaintenance(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	scheduled, err := backups.ReadRepo(t.Context(), m.app.DB.Reader(), workspace, id)
 	if err != nil || scheduled.MaintSlotMS == nil || *scheduled.MaintSlotMS != sunday.UnixMilli() ||
 		scheduled.MaintCommandID == nil || *scheduled.MaintCommandID == *repo.MaintCommandID {
@@ -525,5 +598,42 @@ func TestS5_MAI_5_DeletesAfterWindowExpiryFailMaintenance(t *testing.T) {
 	f.do(t, "HEAD", "snapshots/"+old, nil, 200)
 	if _, _, err := m.service.MaintainNow(t.Context(), workspace, id, nil); err != nil {
 		t.Fatalf("the next maintenance could not repeat the cleanup: %v", err)
+	}
+}
+
+// A suspended workspace runs no backups, so the slots of that time are not missed ones (S5-SCH-5). A slot missed
+// before the pause, and one after it, still are.
+func TestS5_SCH_5_S5_SCH_6_SuspensionMissesNoSlots(t *testing.T) {
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithAgents())
+	s := h.Seed()
+	expectStatus(t, s.Adm.Do("POST", "/api/watchet/w/"+s.W.Slug+"/members/self", map[string]string{"role": "developer"}, apptest.Confirm("member.self", s.W.ID)), 200, "")
+	server, _ := h.Enroll(t, s.W.Slug)
+	h.Clock().Advance(12 * time.Hour)
+	now := h.Clock().Now().UnixMilli()
+	h.Exec(t, `INSERT INTO backup_sources(id,server_id,name,type,database,created,updated) VALUES('src',?,'db','postgres','app',?,?)`, server, now, now)
+	h.Exec(t, `INSERT INTO backup_jobs(id,source_id,enabled,enabled_ms,schedule_from_ms,missed_checked_ms,created,updated) VALUES('job','src',1,?,?,?,?,?)`, now, now, now, now, now)
+	step := func(name string) {
+		t.Helper()
+		adm := h.Login(apptest.AdminEmail, apptest.Password)
+		expectStatus(t, adm.Do("POST", "/api/watchet/workspaces/"+s.W.ID+"/"+name, nil, apptest.Confirm("workspace."+name, s.W.ID)), 200, "")
+	}
+	missed := func() any {
+		t.Helper()
+		runHousekeeping(t, h, "backups_missed")
+		return h.Read(t, `SELECT missed_since_ms FROM backup_jobs`)[0]["missed_since_ms"]
+	}
+	step("suspend")
+	h.Clock().Advance(76 * time.Hour)
+	if since := missed(); since != nil {
+		t.Fatalf("missed while suspended: %v", since)
+	}
+	step("resume")
+	if since := missed(); since != nil {
+		t.Fatalf("the resume reported a slot of the pause as missed: %v", since)
+	}
+	resumed := h.Clock().Now().UnixMilli()
+	h.Clock().Advance(48 * time.Hour)
+	if since, ok := missed().(int64); !ok || since <= resumed {
+		t.Fatalf("missed after the resume = %v, want a slot after %d", since, resumed)
 	}
 }

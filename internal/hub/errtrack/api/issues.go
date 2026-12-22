@@ -94,7 +94,13 @@ func (a Routes) bulk(w http.ResponseWriter, r *http.Request) error {
 	return a.write(w, r, triage, 200, func(ctx context.Context, tx *db.Tx, ws string) (any, error) {
 		updated := 0
 		for _, id := range b.IDs {
-			_, changed, err := a.Errors.ChangeIssue(ctx, tx, ws, id, errtrack.IssueChanges{Status: bulkActions[b.Action]})
+			changed := true
+			var err error
+			if b.Action == bulkDelete {
+				err = a.Errors.RemoveIssue(ctx, tx, ws, id)
+			} else {
+				_, changed, err = a.Errors.ChangeIssue(ctx, tx, ws, id, errtrack.IssueChanges{Status: bulkStatuses[b.Action]})
+			}
 			if err != nil {
 				return nil, err
 			}

@@ -44,6 +44,7 @@ type session struct {
 	configMu      sync.Mutex
 	pending       map[string]chan struct{}
 	configWorkers sync.WaitGroup
+	greeted       func() // frees the place the connection held before its hello was accepted
 }
 
 type captureSocket struct {
@@ -62,7 +63,12 @@ func (g *Gateway) serve(w http.ResponseWriter, r *http.Request) error {
 	if !ok {
 		return unauthenticated
 	}
-	helloDeadline := g.clock.NewTimer(10 * time.Second)
+	if !g.greet(agent.ServerID) {
+		return helloBusy
+	}
+	greeted := sync.OnceFunc(func() { g.greeted(agent.ServerID) })
+	defer greeted()
+	helloDeadline := g.clock.NewTimer(helloTimeout)
 	defer helloDeadline.Stop()
 	rw := &captureSocket{ResponseWriter: w}
 	pong := make(chan struct{}, 1)
@@ -78,12 +84,12 @@ func (g *Gateway) serve(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return nil // Accept wrote the HTTP response.
 	}
-	c.SetReadLimit(proto.MaxFrame)
+	c.SetReadLimit(helloLimit)
 	ctx, cancel := context.WithCancel(context.WithoutCancel(r.Context()))
 	s := &session{
 		g: g, peer: Peer(agent), id: db.NewID(g.clock), conn: c, raw: rw.raw,
 		ctx: ctx, cancel: cancel, done: make(chan struct{}), version: 1,
-		pong: pong, pending: make(map[string]chan struct{}),
+		pong: pong, pending: make(map[string]chan struct{}), greeted: greeted,
 	}
 	g.mu.Lock()
 	if g.stopping {
@@ -96,6 +102,25 @@ func (g *Gateway) serve(w http.ResponseWriter, r *http.Request) error {
 	defer s.finish()
 	s.run(ctx, helloDeadline)
 	return nil
+}
+
+// greet takes a place for a connection that has not sent its hello, or reports that the server holds them all.
+func (g *Gateway) greet(serverID string) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.greeting[serverID] >= maxGreeting {
+		return false
+	}
+	g.greeting[serverID]++
+	return true
+}
+
+func (g *Gateway) greeted(serverID string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.greeting[serverID]--; g.greeting[serverID] == 0 {
+		delete(g.greeting, serverID)
+	}
 }
 
 func (s *session) run(ctx context.Context, helloDeadline clock.Timer) {
@@ -124,6 +149,8 @@ func (s *session) run(ctx context.Context, helloDeadline clock.Timer) {
 	if previous != nil {
 		previous.close(proto.CloseReplaced, "replaced")
 	}
+	s.greeted()
+	s.conn.SetReadLimit(proto.MaxFrame)
 	ticker := s.g.clock.NewTicker(20 * time.Second)
 	defer ticker.Stop()
 	// The config snapshot is taken under welcomeMu (S1-GW-11): a PushConfig that found the session not yet ready

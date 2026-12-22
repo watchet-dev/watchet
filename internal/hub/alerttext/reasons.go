@@ -107,10 +107,12 @@ var reasons = []reasonRule{
 	exact("ping: not available on this hub", shown, "Ping is not available on this hub", "Ping недоступен на этом хабе"),
 	exact("ping: IPv6 not available on this hub", shown, "Ping over IPv6 is not available on this hub", "Ping по IPv6 недоступен на этом хабе"),
 	exact("http: request failed", shown, "Request failed", "Запрос не удался"),
+	exact("http: response headers too large", shown, "The response headers are too large (over 64 KB)", "Слишком большие заголовки ответа (больше 64 КБ)"),
 	exact("http: body read failed", shown, "Could not read the response", "Не удалось прочитать ответ"),
 	exact("redirect: too many", shown, "Too many redirects", "Слишком много перенаправлений"),
 	exact("redirect: body not resent", shown, "A redirect needs the request body sent again", "Перенаправление требует снова отправить тело запроса"),
 	exact("egress: address not allowed", shown, "The address is not allowed for this workspace", "Адрес запрещён для этого пространства"),
+	exact("egress: hub addresses unknown", shown, "The hub could not find out its own addresses", "Хаб не смог определить свои адреса"),
 	exact("keyword missing", shown, "The expected text is missing from the page", "На странице нет ожидаемого текста"),
 	exact("keyword present", shown, "The page contains the unwanted text", "На странице есть нежелательный текст"),
 	exact("hub offline", shown, "The hub is offline", "Хаб без сети"),
@@ -177,7 +179,8 @@ var reasons = []reasonRule{
 	exact("docker monitoring off", closing, "Docker monitoring turned off", "Мониторинг Docker выключен"),
 	exact("rule disabled", closing, "Alert rule turned off", "Правило оповещения выключено"),
 	exact("docker unavailable", shown, "Docker is unavailable", "Docker недоступен"),
-	exact("removed", shown, "Container removed", "Контейнер удалён"),
+	exact("removed", closing, "Container removed", "Контейнер удалён"),
+	exact("mount gone", closing, "Disk no longer mounted", "Диск больше не смонтирован"),
 	exact("exited", shown, "Exited", "Завершён"),
 	exact("dead", shown, "Dead", "Не работает (dead)"),
 	exact("restarting", shown, "Keeps restarting", "Перезапускается"),
@@ -190,6 +193,7 @@ var reasons = []reasonRule{
 		"The hub refused the storage: its disk is almost full", "Хаб отказал в хранилище: на его диске мало места"),
 	exact("storage refused by hub: workspace storage limit reached", shown,
 		"The hub refused the storage: the workspace storage limit is reached", "Хаб отказал в хранилище: достигнут лимит хранилища пространства"),
+	exact("backup succeeded", quiet, "Backup succeeded", "Бэкап выполнен"),
 	exact("source removed", closing, "Backup source removed", "Источник бэкапа удалён"),
 	exact("backup job disabled", closing, "Backup job turned off", "Задание бэкапа выключено"),
 	{regexp.MustCompile(`^Alert closed by hand by (.+)$`), closing, func(l Locale, m []string) string {
@@ -202,6 +206,9 @@ var reasons = []reasonRule{
 	pattern(`^Backup maintenance for (.+) reached the deletion limit$`,
 		"Backup maintenance for {1} reached the deletion limit", "Обслуживание бэкапов {1} достигло лимита удаления"),
 	pattern(`^(.+) can read the backups of (.+) until (.+)$`, "{1} can read the backups of {2} until {3}", "{1} может читать бэкапы {2} до {3}"),
+	pattern(`^(.+) issued a new agent token for (.+): the agent that takes it can read its backups$`,
+		"{1} issued a new agent token for {2}: the agent that takes it can read its backups",
+		"{1}: выпущен новый токен агента для {2}. Агент, который его получит, сможет читать бэкапы этого сервера"),
 	pattern(`^(.+) allowed one cleanup of more than half of the backups of (.+)$`,
 		"{1} allowed one cleanup of more than half of the backups of {2}", "{1}: разрешена одна очистка более половины бэкапов {2}"),
 	pattern(`^retention will decrease on (.+)$`, "Retention will decrease on {1}", "Срок хранения уменьшится {1}"),
@@ -232,6 +239,24 @@ var reasons = []reasonRule{
 	custom(`^(.+) cancelled keeping new dumps in (.+)$`, func(l Locale, m []string) string {
 		return l.t(text{"{1} cancelled keeping new dumps in {2}", "{1} отменяет хранение новых дампов ({2})"}, "1", m[1], "2", l.target(m[2]))
 	}),
+	custom(`^New dumps now go to (.+)\. The old repositories of some servers could not be read; run "sudo watchet-agent backup setup" again on: (.+)$`,
+		func(l Locale, m []string) string {
+			return l.t(text{
+				`New dumps now go to {1}. The old repositories of some servers could not be read; run "sudo watchet-agent backup setup" again on: {2}`,
+				"Новые дампы теперь хранятся: {1}. Старые репозитории части серверов прочитать не удалось; снова выполните «sudo watchet-agent backup setup» на серверах: {2}",
+			}, "1", l.target(m[1]), "2", m[2])
+		}),
+	custom(`^(.+) replaced the access key of (.+)$`, func(l Locale, m []string) string {
+		return l.t(text{"{1} replaced the access key of {2}", "{1} заменяет ключ доступа ({2})"}, "1", m[1], "2", l.target(m[2]))
+	}),
+	custom(`^The change to (.+) could not be applied: (.+)$`, func(l Locale, m []string) string {
+		cause := m[2]
+		if ru, ok := applyErrors[cause]; ok {
+			cause = l.t(text{cause, ru})
+		}
+		return l.t(text{"The change to {1} could not be applied: {2}. The hub tries again every minute", "Не удалось перейти на новое хранилище ({1}): {2}. Хаб повторяет попытку каждую минуту"},
+			"1", l.target(m[1]), "2", cause)
+	}),
 	custom(`^New dumps now go to (.+)$`, func(l Locale, m []string) string {
 		return l.t(text{"New dumps now go to {1}", "Новые дампы теперь хранятся: {1}"}, "1", l.target(m[1]))
 	}),
@@ -242,6 +267,8 @@ var reasons = []reasonRule{
 		return l.t(text{"{free} free for backups, the reserve is {reserve}", "Свободно {free} для бэкапов, резерв {reserve}"},
 			"free", l.bytes(free), "reserve", l.bytes(reserve))
 	}),
+	pattern(`^Backup storage has (\d+) inodes free; reserve is (\d+) inodes$`,
+		"{1} inodes free for backups, the reserve is {2}", "Свободно инодов для бэкапов: {1}, резерв {2}"),
 
 	// Heartbeats (internal/hub/heartbeats).
 	custom(`^missed: no ping by (\d{4}-\d{2}-\d{2} \d{2}:\d{2}) UTC$`, func(l Locale, m []string) string {
@@ -285,6 +312,21 @@ var reasons = []reasonRule{
 	exact("All components healthy", quiet, "All components healthy", "Все компоненты в порядке"),
 	pattern(`^Could not record hub health in the database\. (.*)$`, "Could not record hub health in the database. {1}",
 		"Не удалось записать состояние хаба в базу данных. {1}"),
+}
+
+// applyErrors are the Russian texts of a failed storage change's causes (applyErrorTexts in internal/hub/backups).
+var applyErrors = map[string]string{
+	"the current storage refused access":                                                 "текущее хранилище отказало в доступе",
+	"the bucket or the repository is missing in the current storage":                     "в текущем хранилище нет бакета или репозитория",
+	"the current storage could not be reached":                                           "нет связи с текущим хранилищем",
+	"the network rules of the workspace do not allow the address of the current storage": "сетевые правила пространства запрещают адрес текущего хранилища",
+	"the current storage failed":                                                         "ошибка текущего хранилища",
+	"the new storage refused access":                                                     "новое хранилище отказало в доступе",
+	"the bucket or the repository is missing in the new storage":                         "в новом хранилище нет бакета или репозитория",
+	"the new storage could not be reached":                                               "нет связи с новым хранилищем",
+	"the network rules of the workspace do not allow the address of the new storage":     "сетевые правила пространства запрещают адрес нового хранилища",
+	"the new storage failed":                                                             "ошибка нового хранилища",
+	"the hub failed, see its log":                                                        "ошибка на хабе, подробности в его журнале",
 }
 
 var bucketTarget = regexp.MustCompile(`^bucket (.+) at (.+)$`)

@@ -42,9 +42,9 @@ func workspaceChannels(ctx context.Context, q db.Querier, workspaceID string) (i
 func insertChannel(ctx context.Context, tx *db.Tx, s scope, c channelRow) error {
 	now := tx.Now().UnixMilli()
 	_, err := tx.ExecContext(ctx, `INSERT INTO notification_channels
-		(id, workspace_id, name, type, enabled, is_default, lang, tz, config, created, updated)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		c.ID, s.id, c.Name, c.Type, c.Enabled, c.IsDefault, c.Lang, c.TZ, c.envelope, now, now)
+		(id, workspace_id, name, type, enabled, is_default, lang, tz, config, created_by, created, updated)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		c.ID, s.id, c.Name, c.Type, c.Enabled, c.IsDefault, c.Lang, c.TZ, c.envelope, c.CreatedBy, now, now)
 	return err
 }
 
@@ -59,6 +59,26 @@ func updateChannel(ctx context.Context, tx *db.Tx, id, column string, value any)
 	}
 	_, err := tx.ExecContext(ctx, `UPDATE notification_channels SET `+column+` = ? WHERE id = ?`, value, id)
 	return err
+}
+
+// disableChannelsOf turns off the workspace's enabled channels that a user added and returns their ids.
+func disableChannelsOf(ctx context.Context, tx *db.Tx, workspaceID, userID string) ([]string, error) {
+	rows, err := tx.QueryContext(ctx, `UPDATE notification_channels SET enabled = 0, updated = ?
+		WHERE workspace_id = ? AND created_by = ? AND enabled = 1 RETURNING id`,
+		tx.Now().UnixMilli(), workspaceID, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
 }
 
 func queryDeliveries(ctx context.Context, q db.Querier, where string, args ...any) ([]Delivery, error) {

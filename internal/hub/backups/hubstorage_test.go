@@ -107,3 +107,41 @@ func TestS14_HST_2_HubStorageOffRefusesTheHubTarget(t *testing.T) {
 		t.Fatalf("targets = %+v", targets)
 	}
 }
+
+// A server's first status, or a repository row left empty, opens no hub storage while it is off: nothing lands
+// there, not even through the create request restic starts with (S14-HST-3). An initialized repository stays
+// readable.
+func TestS14_HST_3_AgentStatusOpensNoHubStorage(t *testing.T) {
+	f, m := schedulerFixture(t)
+	workspace := schedulerWorkspace(t, f)
+	allow := func(on int) {
+		f.hub.Exec(t, "UPDATE workspaces SET allow_hub_storage=? WHERE id=?", on, workspace)
+	}
+	refused := func() {
+		t.Helper()
+		for _, path := range []string{"?create=true", "config", "keys/" + nameOf("key"), "data/" + nameOf("dump")} {
+			if body, _ := f.do(t, "POST", path, strings.NewReader(map[bool]string{true: "key", false: "dump"}[strings.HasPrefix(path, "keys")]), http.StatusForbidden); !strings.Contains(string(body), "hub_storage_off") {
+				t.Fatalf("POST %s = %s", path, body)
+			}
+		}
+	}
+	allow(0)
+	agent := connectPolicyAgent(t, f, &m.policyModule)
+	reportSources(t, f, agent, "app")
+	if rows := f.hub.Read(t, "SELECT id FROM backup_repos"); len(rows) != 0 {
+		t.Fatalf("the status report opened hub storage: %v", rows)
+	}
+	if rows := f.hub.Read(t, "SELECT name FROM backup_sources"); len(rows) != 1 {
+		t.Fatalf("sources = %v", rows)
+	}
+	refused()
+	allow(1)
+	reportSources(t, f, agent, "app")
+	allow(0)
+	refused()
+	allow(1)
+	f.do(t, "POST", "?create=true", nil, 200)
+	f.do(t, "POST", "config", strings.NewReader("config"), 200)
+	allow(0)
+	f.do(t, "GET", "config", nil, 200)
+}

@@ -163,7 +163,7 @@ func (s *Service) onMaintenanceResult(ctx context.Context, tx *db.Tx, peer gatew
 		}
 	}
 	tx.AfterCommitContext(func(ctx context.Context) {
-		if err := errors.Join(s.reconcileRepository(ctx, record), s.policy.flush(ctx)); err != nil {
+		if err := errors.Join(reconcileWithin(ctx, record, ownBucketLimit, s.reconcileRepository), s.policy.flush(ctx)); err != nil {
 			slog.WarnContext(ctx, "backup maintenance reconciliation failed", "repo_id", record.repo.id, "error", err)
 		}
 	})

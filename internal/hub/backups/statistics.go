@@ -92,12 +92,12 @@ type HubUsage struct {
 }
 
 func (s *Service) HubUsage() (HubUsage, error) {
-	free, total, reserve, err := s.policy.diskSpace()
+	disk, err := s.policy.diskRoom()
 	if err != nil {
 		return HubUsage{}, err
 	}
 	used, trash := s.policy.usageTotals()
-	return HubUsage{UsedBytes: used, TrashBytes: trash, FreeBytes: free, TotalBytes: total, ReserveBytes: reserve}, nil
+	return HubUsage{UsedBytes: used, TrashBytes: trash, FreeBytes: disk.free, TotalBytes: disk.total, ReserveBytes: disk.reserve}, nil
 }
 
 func (p *storagePolicy) usageTotals() (used, trash int64) {

@@ -7,9 +7,12 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/db"
 )
 
+// maintainableRepos are the repositories the weekly maintenance runs on: active ones that somebody initialized
+// (S5-MAI-1).
 func maintainableRepos(ctx context.Context, q db.Querier) ([]policyRepo, error) {
 	rows, err := q.QueryContext(ctx, `SELECT r.id,r.workspace_id FROM backup_repos r JOIN servers v ON v.id=r.server_id
-JOIN workspaces w ON w.id=r.workspace_id WHERE r.archived_ms IS NULL AND w.status='active' ORDER BY r.id`)
+JOIN workspaces w ON w.id=r.workspace_id WHERE r.archived_ms IS NULL AND r.initialized_ms IS NOT NULL
+AND w.status='active' ORDER BY r.id`)
 	if err != nil {
 		return nil, err
 	}

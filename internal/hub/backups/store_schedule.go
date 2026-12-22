@@ -113,6 +113,14 @@ missed_since_ms=CASE WHEN ? THEN missed_since_ms ELSE coalesce(missed_since_ms,?
 	return err
 }
 
+// skipPausedSlots marks a workspace's slots until now as checked: a suspended workspace runs no backups.
+func skipPausedSlots(ctx context.Context, tx *db.Tx, workspace string) error {
+	now := tx.Now().UnixMilli()
+	_, err := tx.ExecContext(ctx, `UPDATE backup_jobs SET missed_checked_ms=?,updated=? WHERE enabled=1 AND source_id IN (
+SELECT s.id FROM backup_sources s JOIN servers v ON v.id=s.server_id WHERE v.workspace_id=?)`, now, now, workspace)
+	return err
+}
+
 func storeJobSettings(ctx context.Context, tx *db.Tx, job Job) error {
 	_, err := tx.ExecContext(ctx, `UPDATE backup_jobs SET enabled=?,enabled_ms=?,schedule=?,schedule_from_ms=?,missed_checked_ms=?,
 retention=?,retention_pending=?,retention_effective_ms=?,timeout_s=?,label=?,shrink_alert=?,updated=? WHERE id=?`, job.Enabled,
@@ -165,6 +173,12 @@ LEFT JOIN backup_jobs j ON j.source_id=s.id WHERE s.server_id=?`, server)
 func setSourceAbsent(ctx context.Context, tx *db.Tx, id string) error {
 	now := tx.Now().UnixMilli()
 	_, err := tx.ExecContext(ctx, `UPDATE backup_sources SET present=0,absent_ms=?,updated=? WHERE id=? AND present=1`, now, now, id)
+	return err
+}
+
+// setSourcesError puts the error of a server's source file on every source it still reports (S5-SRC-4).
+func setSourcesError(ctx context.Context, tx *db.Tx, server, reason string) error {
+	_, err := tx.ExecContext(ctx, `UPDATE backup_sources SET error=?,updated=? WHERE server_id=? AND present=1`, reason, tx.Now().UnixMilli(), server)
 	return err
 }
 

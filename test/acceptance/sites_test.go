@@ -178,7 +178,8 @@ func siteAcceptance(t *testing.T) sitesAcceptance {
 	h.StartReady(5 * time.Second)
 	admin := h.Client()
 	h.CreateAdmin(admin)
-	h.Do(admin, "PATCH", api+"/settings", map[string]string{"netcheck_targets": strings.TrimPrefix(netTarget.URL, "http://")}).Want(t, 200, "")
+	h.Do(admin, "PATCH", api+"/settings", map[string]string{"netcheck_targets": strings.TrimPrefix(netTarget.URL, "http://")},
+		"X-Watchet-Confirm", h.Confirm(admin, hubtest.Password, "settings.netcheck", "global")).Want(t, 200, "")
 	ws := createWorkspace(h, admin, "sites")
 	a := sitesAcceptance{alertHub: alertHub{h: h, admin: admin, bot: bot, base: api + "/w/" + ws.Slug}, workspace: ws.ID}
 	h.Do(admin, "POST", a.base+"/channels", map[string]any{"name": "Ops", "type": "telegram", "config": map[string]any{

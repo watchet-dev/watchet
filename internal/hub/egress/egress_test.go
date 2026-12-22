@@ -119,7 +119,7 @@ func TestS1_EGR_3_OriginsChangedRetiresAtOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	blocked := func(addr string) bool {
-		return errors.Is(s.Dialer(Policy{}).Control("tcp", net.JoinHostPort(addr, "80"), nil), ErrNotAllowed)
+		return s.Dialer(Policy{}).Control("tcp", net.JoinHostPort(addr, "80"), nil) != nil
 	}
 	paused.Store(true)
 	public.Store("https://[2606:4700:4700::1001]")

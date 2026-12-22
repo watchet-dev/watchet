@@ -59,6 +59,10 @@ export default {
 	'servers.no_data_since': 'Нет данных с {time}',
 	'servers.offline_hint':
 		'Сервер считается недоступным после {s} с без данных. История по-прежнему видна.',
+	'servers.clock.ahead': 'Часы сервера спешат относительно хаба на {d}',
+	'servers.clock.behind': 'Часы сервера отстают от хаба на {d}',
+	'servers.clock.hint':
+		'Хаб не может использовать его метрики: новых данных нет, алерты по CPU, памяти, дискам и контейнерам не срабатывают. Исправьте время на сервере, например включите NTP.',
 	'servers.just_now': 'только что',
 	'servers.ago': '{d} назад',
 
@@ -68,6 +72,8 @@ export default {
 	'servers.reason.load': 'Нагрузка {v}',
 	'servers.reason.swap': 'Подкачка {v}%',
 	'servers.reason.containers': 'Контейнеров не работает: {n}',
+	'servers.reason.clock_ahead': 'Часы спешат на {d}',
+	'servers.reason.clock_behind': 'Часы отстают на {d}',
 
 	'servers.unit.d': '{n} д',
 	'servers.unit.h': '{n} ч',

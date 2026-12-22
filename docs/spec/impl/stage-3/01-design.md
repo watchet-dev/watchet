@@ -182,6 +182,8 @@ All readers take the `fs.FS` of `S3-ARCH-1`; tests run them on fixture trees cap
   free) × fragment size; `avail` = available blocks × fragment size; `inodes_pct` = 100 × (files − free files) ÷
   files, `null` when files is 0. Calls run on at most 4 workers; a disk tick waits at most 3 s for them. A mount
   whose call fails or is still running at the end of the tick is left out of that sample (`disks_partial` true).
+  A mount whose `total` is above 2^50 bytes, the most the hub stores (`S3-ING-1`), is left out too, without
+  `disks_partial`, and logged at warn once until it is unmounted.
   A mount with a call still in flight gets no new call until that call returns, so a hung network share holds at
   most one blocked goroutine and never blocks sampling. Test: 10 hung mounts across three disk ticks → at most 10
   blocked calls in total, the other groups sampled on time.
@@ -258,13 +260,15 @@ All readers take the `fs.FS` of `S3-ARCH-1`; tests run them on fixture trees cap
   previous sample's `ts`; a group of the wrong JSON type; a number that is not
   finite, negative, or above 2^53; a byte count or `uptime_s` that is not an integer (`S3-MSG-2`); `cpu` above 100; `mem.used` above `mem.total` or `swap.used` above
   `swap.total`; `load` not three numbers; more than 64 disks; a mount empty, over 128 bytes, not starting with
-  `/`, or repeated in one sample; `used`, `avail` or `total` above 2^50 (1 PiB; keeps the hourly disk sums of
-  `S3-ROL-4` within SQLite's 64-bit integers at one sample per second); `used` + `avail` above `total` × 1.01; `inodes_pct` outside 0–100;
+  `/`, or repeated in one sample; `used` + `avail` above `total` × 1.01; `inodes_pct` outside 0–100;
   `disks_partial` without `disks`; `docker.state` not `ok` or `unavailable`; `docker.error` not one of the four
   texts of `S3-DOC-2` (or "" with `ok`); more than 50 containers; a container name empty, over 128 bytes or
   repeated, an image over 256 bytes, a state outside the seven of `S3-DOC-4`; `docker` or `containers` on a
   replayed sample or on any but the newest sample; `containers` without `docker.state` `ok`. Unknown fields are
-  ignored.
+  ignored. A disk with `used`, `avail` or `total` above 2^50 (1 PiB; keeps the hourly disk sums of `S3-ROL-4`
+  within SQLite's 64-bit integers at one sample per second), up to the 64 bits an agent can send, is left out of
+  its sample and the rest of the message is accepted: network and FUSE mounts report such sizes. It does not count
+  as a partial sample.
 - **S3-ING-2** Admission window: a sample is skipped (counted as `skipped`) when its `ts` is after hub now + 5 min
   or before the floor F = max(m(now − min(24 h, `retention_raw_h`)) + 60 s, `metrics_state.raw_pruned_before`),
   where m(x) = x − (x mod 60) is the minute start at or before x and now is `tx.Now()` in Unix seconds, computed
@@ -322,6 +326,11 @@ All readers take the `fs.FS` of `S3-ARCH-1`; tests run them on fixture trees cap
   from the database when the cache is full and was last read at least 1 h ago, so a mount gone for longer than
   `retention_1m_d` frees its place once prune removes its last minute row. Test: 64 mounts, a 65th skipped, then
   accepted after one mount's minute rows are gone and an hour has passed.
+- **S3-ING-11** Wrong clock: when every sample of a live message is outside the admission window (`S3-ING-2`), the
+  latest cache keeps the difference between the newest `ts` and the receipt time in seconds as `clock_skew_s`
+  (positive: the server is ahead); the next live message with a sample inside the window clears it. While the server
+  is `online`, routes 108 and 110 return it, and the server list and page name it. Test: ahead, behind, a replayed
+  message that changes nothing, and a corrected clock.
 
 ## Tiers and rollups (`hostmetrics`)
 
@@ -381,7 +390,7 @@ prune and read-route statement against a full-retention fixture.
 ## Status (`hostmetrics`)
 
 States `pending` (no live sample since enrollment or token rotation), `online`, `offline`. The deadline of a server
-is `max(90 s, 3 × send_interval_s)`.
+is `max(90 s, 3 × max(send_interval_s, sample_interval_s))`: the agent sends no more often than it samples.
 
 - **S3-ST-1** `servers.status`, `status_since_ms`, `last_sample_ms` (hub receipt time of the newest verified live
   message) and `grace_until_ms` are written only by this package.

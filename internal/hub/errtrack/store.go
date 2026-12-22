@@ -105,12 +105,14 @@ type issueRow struct {
 	resolved, ignoredUntil, ignoreUntilCount, regressed      *int64
 	resolvedInRelease                                        *string
 	regressionCount, created, updated                        int64
+	// pendingAlert is the alert kind still to be sent, "" for none (S4-ALR-7).
+	pendingAlert string
 }
 
 const issueColumns = `i.project_id, i.id, i.fingerprint, i.grouping_version, i.title, i.culprit, i.level, i.platform,
 	i.status, i.first_seen_ms, i.last_seen_ms, i.event_count, i.user_count, i.environments,
 	i.first_release, i.last_release, i.last_env, i.resolved_ms, i.resolved_in_release, i.ignored_until_ms,
-	i.ignore_until_count, i.last_received_ms, i.regressed_ms, i.regression_count, i.created, i.updated`
+	i.ignore_until_count, i.last_received_ms, i.regressed_ms, i.regression_count, i.pending_alert, i.created, i.updated`
 
 const scopedIssue = ` FROM error_issues i JOIN error_projects p ON p.id=i.project_id
 	WHERE p.workspace_id=? AND p.id=? AND p.deleted_ms IS NULL AND i.id=?`
@@ -125,7 +127,7 @@ func scanIssue(row scanner) (i issueRow, err error) {
 		&i.projectID, &i.id, &i.fingerprint, &i.groupingVersion, &i.title, &i.culprit, &i.level, &i.platform,
 		&i.status, &i.firstSeen, &i.lastSeen, &i.eventCount, &i.userCount, &envs, &i.firstRelease,
 		&i.lastRelease, &i.lastEnv, &i.resolved, &i.resolvedInRelease, &i.ignoredUntil, &i.ignoreUntilCount,
-		&i.lastReceived, &i.regressed, &i.regressionCount, &i.created, &i.updated)
+		&i.lastReceived, &i.regressed, &i.regressionCount, &i.pendingAlert, &i.created, &i.updated)
 	if err != nil {
 		return i, storeError(err)
 	}
@@ -217,10 +219,10 @@ func updateIssue(ctx context.Context, tx *db.Tx, scope projectScope, i issueRow)
 	res, err := tx.ExecContext(ctx, `UPDATE error_issues SET level=?, status=?, first_seen_ms=?, last_seen_ms=?,
 		event_count=?, user_count=?, environments=?, first_release=?, last_release=?, last_env=?,
 		resolved_ms=?, resolved_in_release=?, ignored_until_ms=?, ignore_until_count=?, last_received_ms=?,
-		regressed_ms=?, regression_count=?, updated=? WHERE id=(SELECT i.id`+scopedIssue+`)`,
+		regressed_ms=?, regression_count=?, pending_alert=?, updated=? WHERE id=(SELECT i.id`+scopedIssue+`)`,
 		i.level, i.status, i.firstSeen, i.lastSeen, i.eventCount, i.userCount, string(env), i.firstRelease,
 		i.lastRelease, i.lastEnv, i.resolved, i.resolvedInRelease, i.ignoredUntil, i.ignoreUntilCount, i.lastReceived,
-		i.regressed, i.regressionCount, tx.Now().UnixMilli(), scope.workspace, scope.project, i.id)
+		i.regressed, i.regressionCount, i.pendingAlert, tx.Now().UnixMilli(), scope.workspace, scope.project, i.id)
 	return requireChange(res, err)
 }
 

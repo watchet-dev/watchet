@@ -53,6 +53,10 @@ export default {
 	'settings.members.remove_title': 'Remove {name} from the workspace?',
 	'settings.members.remove_text':
 		'They lose access at once. To bring them back, send a new invite.',
+	'settings.members.disable_channels': 'Also turn off the channels they added',
+	'settings.members.disable_channels_hint': 'They keep sending alerts otherwise: {names}.',
+	'settings.members.channels_stay':
+		'Channels they added keep sending alerts: {names}. Someone who can manage alerts can turn them off.',
 	'settings.members.removed': '{name} removed',
 	'settings.members.access_title': 'Access of {name}',
 	'settings.members.save': 'Save',
@@ -169,6 +173,9 @@ export default {
 	'settings.security.to_account': 'Open account',
 	'settings.security.done_on': 'Two-factor sign-in is now required',
 	'settings.security.done_off': 'Two-factor sign-in is no longer required',
+	'settings.security.off_title': 'Stop requiring two-factor sign-in?',
+	'settings.security.off_text': 'A password alone will be enough to open this workspace.',
+	'settings.security.off_confirm': 'Stop requiring',
 	'settings.members.totp_on': '2FA',
 	'settings.members.totp_on_hint': 'Two-factor sign-in is on',
 	'settings.members.totp_off': 'No 2FA',

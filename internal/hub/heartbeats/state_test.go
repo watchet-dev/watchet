@@ -78,6 +78,79 @@ func TestS10_ST_2_ScheduleDeadlines(t *testing.T) {
 	}
 }
 
+func cronAt(expr, zone string) Heartbeat {
+	h := Heartbeat{Schedule: Schedule{Kind: cronSchedule, Cron: expr, TimeZone: zone, GraceS: 3600}}
+	h.Status = statusNew
+	return h
+}
+
+func at(t *testing.T, stamp string) time.Time {
+	t.Helper()
+	moment, err := time.Parse(time.RFC3339, stamp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return moment
+}
+
+// A cron daemon runs a job with a fixed hour once in the hour an autumn clock change repeats.
+func TestS10_ST_8_RepeatedHourExpectsOneRun(t *testing.T) {
+	for _, tc := range []struct{ expr, zone, ping, due string }{
+		{"30 2 * * *", "Europe/Berlin", "2026-10-25T02:30:20+02:00", "2026-10-26T02:30:00+01:00"},
+		{"0 3 * * *", "Europe/Bucharest", "2026-10-25T03:00:20+03:00", "2026-10-26T03:00:00+02:00"},
+		{"0,30 2 * * *", "Europe/Berlin", "2026-10-25T02:30:20+02:00", "2026-10-26T02:00:00+01:00"},
+		// Lord Howe Island moves its clocks by half an hour.
+		{"45 1 * * *", "Australia/Lord_Howe", "2026-04-05T01:45:20+11:00", "2026-04-06T01:45:00+10:30"},
+		// The hour after the repeated one is an ordinary run.
+		{"0 2,3 * * *", "Europe/Berlin", "2026-10-25T02:00:20+02:00", "2026-10-25T03:00:00+01:00"},
+		// Jobs of every hour run by the elapsed time, in both passes.
+		{"30 * * * *", "Europe/Berlin", "2026-10-25T02:30:20+02:00", "2026-10-25T02:30:00+01:00"},
+	} {
+		h := cronAt(tc.expr, tc.zone)
+		applyPing(&h, kindSuccess, "", at(t, tc.ping).UnixMilli())
+		if got, want := value(nextDue(h)), at(t, tc.due); got != want.UnixMilli() {
+			t.Errorf("%s in %s after %s: due %s, want %s", tc.expr, tc.zone, tc.ping, time.UnixMilli(got).UTC(), want.UTC())
+		}
+	}
+}
+
+func TestS10_ST_9_EarlyPingCountsForItsRun(t *testing.T) {
+	const daily, zone = "0 3 * * *", "UTC"
+	due := func(h Heartbeat) string { return time.UnixMilli(value(nextDue(h))).UTC().Format(time.RFC3339) }
+	early := cronAt(daily, zone)
+	applyPing(&early, kindSuccess, "", at(t, "2026-06-01T02:59:58Z").UnixMilli())
+	if got := due(early); got != "2026-06-02T03:00:00Z" {
+		t.Errorf("a ping two seconds early left the same run due: %s", got)
+	}
+	if _, expired := expire(&early, at(t, "2026-06-01T04:00:00Z").UnixMilli()); expired {
+		t.Error("the run that pinged early was reported missed")
+	}
+	sooner := cronAt(daily, zone)
+	applyPing(&sooner, kindSuccess, "", at(t, "2026-06-01T02:58:59Z").UnixMilli())
+	if got := due(sooner); got != "2026-06-01T03:00:00Z" {
+		t.Errorf("a ping over a minute early counted for the run: %s", got)
+	}
+	// A run that started long before belongs to an earlier occurrence, even when it ends just before the next one.
+	long := cronAt("0 * * * *", zone)
+	applyPing(&long, kindStart, "", at(t, "2026-06-01T02:00:01Z").UnixMilli())
+	applyPing(&long, kindSuccess, "", at(t, "2026-06-01T02:59:58Z").UnixMilli())
+	if got := due(long); got != "2026-06-01T03:00:00Z" {
+		t.Errorf("a long run took the next occurrence too: %s", got)
+	}
+	started := cronAt(daily, zone)
+	applyPing(&started, kindStart, "", at(t, "2026-06-01T02:59:58Z").UnixMilli())
+	applyPing(&started, kindSuccess, "", at(t, "2026-06-01T02:59:59Z").UnixMilli())
+	if got := due(started); got != "2026-06-02T03:00:00Z" {
+		t.Errorf("a short run that began early left the same run due: %s", got)
+	}
+	// With a run every minute a ping belongs to the run just before it.
+	minutely := cronAt("* * * * *", zone)
+	applyPing(&minutely, kindSuccess, "", at(t, "2026-06-01T03:00:05Z").UnixMilli())
+	if got := due(minutely); got != "2026-06-01T03:01:00Z" {
+		t.Errorf("a ping skipped the next minute: %s", got)
+	}
+}
+
 func TestS10_ST_3_RunMustFinishWithinGrace(t *testing.T) {
 	h := periodic(24*time.Hour, 5*time.Minute)
 	applyPing(&h, kindStart, "", ms(time.Minute))

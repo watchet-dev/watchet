@@ -175,7 +175,7 @@ Everything not listed in this table is discarded:
 | frames | `filename`, `abs_path`, `module`, `function`, `lineno`, `colno`, `in_app`, `context_line`, pre/post context ≤ 5 lines × 200 chars; ≤ 50 frames (innermost 40 + outermost 10) |
 | `message` | `logentry.formatted` → `logentry.message` → `message` (string/object), ≤ 8 KiB |
 | `logger`, `transaction`, `release`, `environment` (default `production`), `server_name`, `dist` | ≤ 200 chars |
-| `user` | id, username, email, ip_address (after scrubbing) |
+| `user` | id (a string or a number), username, email, ip_address (after scrubbing) |
 | `request` | url (query scrubbed), method, headers `User-Agent`, `Referer`, `Content-Type` only |
 | `tags` | map or pair list; ≤ 50, key ≤ 32, value ≤ 200 |
 | `contexts` | os, runtime, browser, device, app (name/version), `trace.trace_id` |
@@ -199,7 +199,9 @@ read as bytes.
   A repeated key in `extra` or breadcrumb `data` replaces the earlier value and costs only its own entry, so the
   work stays linear in the payload (test: 2000 repeats of one key in a nearly full `extra`). Numbers in
   `extra` and breadcrumb `data` keep their digits from ingest to the event detail, so integers past 2^53 are not
-  rounded; the SPA reads the event detail the same way (in browsers with JSON source text access).
+  rounded; the SPA reads the event detail the same way (in browsers with JSON source text access). `user.id` may
+  also be a JSON number, as apps with integer keys send it: its text is kept as a string, so `42` and `"42"` are the
+  same user (`S4-SCR-7`).
 - **S4-NRM-2** Missing or wrongly typed fields are treated as absent; a normalization never fails an item except
   when the payload is not a JSON object (`S4-ENV-3`).
 - **S4-NRM-3** `event_id`: 32 hex characters, or a UUID with dashes, lower-cased to 32 hex. An event without a valid
@@ -221,14 +223,18 @@ read as bytes.
   the message, else `<unlabeled event>`; at most 200 bytes. Culprit = of the outermost exception's frames, the last
   in-app one, as `"{module or filename} in {function}"` (each part omitted when empty), else `transaction`, else
   empty; at most 200 bytes.
-- **S4-NRM-8** Size: when the serialized event exceeds 64 KiB, these are removed in order until it fits:
-  breadcrumbs (oldest first), every frame's `pre_context`, `context_line`, `post_context`, `extra`, frames from the
-  middle of each stack (keeping at least the first 3 and last 7), the message beyond 1 KiB, tags. When it still does
-  not fit, the event is replaced by its minimal form: the scalar fields, title, culprit, and each exception's `type`,
-  `value` cut to 200 bytes and `mechanism`, with no frames, breadcrumbs, tags, contexts, request or extra; by the
-  byte limits of `S4-NRM-1` this form always fits the 64 KiB limit (escaped control characters can take it past 16 KiB). A test feeds the worst case of every field at its
-  limit and checks both steps. The stored `data` is the gzip of the JSON (`compress/gzip`, default level); `size` is
-  the length of the gzip bytes, at most 65 KiB (gzip adds a few bytes per 16 KiB block to incompressible input).
+- **S4-NRM-8** Size: when the serialized event exceeds 64 KiB, these are removed in order until it fits: breadcrumbs
+  (oldest first), every frame's `pre_context`, `context_line`, `post_context`, `extra`, frames from the middle of each
+  stack (keeping at least the first 3 and last 7), the message beyond 1 KiB, tags. When it still does not fit, the
+  event is replaced by its minimal form: the scalar fields, title, culprit, and each exception's `type`, `value` cut
+  to 200 bytes and `mechanism`, with no frames, breadcrumbs, tags, contexts, request or extra; by the byte limits of
+  `S4-NRM-1` this form always fits the 64 KiB limit (escaped control characters can take it past 16 KiB). A test feeds
+  the worst case of every field at its limit and checks both steps. The size after removing a breadcrumb or a frame is
+  computed from the encoded size of that part, never by encoding the whole event again, and so are the keys that
+  `extra` and breadcrumb `data` lose when scrubbing makes them longer than their limit: a small compressed request of
+  large events must not keep a CPU core busy (tests bound the allocations of both). The stored `data` is the gzip of
+  the JSON (`compress/gzip`, default level); `size` is the length of the gzip bytes, at most 65 KiB (gzip adds a few
+  bytes per 16 KiB block to incompressible input).
 
 ## Scrubbing (`errtrack`)
 
@@ -316,15 +322,15 @@ Then for each kept event, in order:
   grouping code maps a computed all-zero hash to the fallback too), title `Too many issues`, culprit empty, created
   when missing. Deleting an ordinary issue frees its place for the next new fingerprint. A created issue takes
   `first_seen_ms` = `last_seen_ms` = the event's timestamp, `last_received_ms`, title, culprit, level, platform,
-  `first_release`, and emits a new-issue alert (`S4-ALR-3`).
+  `first_release`, and a pending new-issue alert (`S4-ALR-7`).
 - **S4-ISS-4** A `resolved` issue, in order: (a) `received_ms − ts_ms` over 1 h and `ts_ms < resolved_ms` → late
   event, stays resolved; (b) `resolved_in_release` set: an event with that release or without a release stays
   resolved, an event with any other release regresses; (c) otherwise the event regresses. Regress → status
   `unresolved`, `resolved_ms` and `resolved_in_release` cleared, `regressed_ms` = now, `regression_count + 1`, and a
-  regression alert (`S4-ALR-3`).
-- **S4-ISS-5** An `ignored` issue becomes `unresolved` silently (no alert) when `ignored_until_ms ≤ now` or when
-  `ignore_until_count` is set and `event_count + 1 ≥ ignore_until_count`; both ignore fields are cleared. Otherwise
-  it stays ignored and only its aggregates change.
+  pending regression alert (`S4-ALR-7`).
+- **S4-ISS-5** An `ignored` issue becomes `unresolved` silently (no alert but one still pending, `S4-ALR-7`) when
+  `ignored_until_ms ≤ now` or when `ignore_until_count` is set and `event_count + 1 ≥ ignore_until_count`; both ignore
+  fields are cleared. Otherwise it stays ignored and only its aggregates change.
 - **S4-ISS-6** Aggregates: `event_count + 1`; `last_seen_ms` = max, `first_seen_ms` = min with the event's
   timestamp; `last_received_ms` = the event's receipt time (retention uses it, `S4-MNT-1`); `level` = the higher of stored and event level (fatal > error > warning > info > debug); `last_release`
   = the event's release when non-empty; `first_release` set when empty; `last_env` = the event's environment, added
@@ -369,7 +375,7 @@ Continuing the per-event steps of the issue transaction:
   switches are rule overrides with `target_type` `error_project` (Block A rule routes).
 - **S4-ALR-2** Filters, applied before anything is emitted: the event's level ≥ the project's `min_alert_level`,
   and `alert_envs` empty or containing the event's environment. A filtered event emits nothing and does not count
-  toward the digest.
+  toward the digest; the alert of a new or regressed issue then waits for the first event that passes (`S4-ALR-7`).
 - **S4-ALR-3** Emission: `Engine.Notify` in the envelope's transaction with `WorkspaceID`, `SourceType`
   `error_project`, `SourceID` = project id, `DetailID` = issue id, `SourceName` = project name, `Kind`, `Severity`
   = `critical` when the event level is `fatal`, else `warning`, `Reason` (`S4-ALR-5`), `Value` = the issue's
@@ -396,7 +402,13 @@ Continuing the per-event steps of the issue transaction:
   cuts the result to 500 bytes. Canaries in the exception type, the `transaction` used as culprit, the environment
   and the release (`S4-A4`) never reach an incident or a message.
 - **S4-ALR-6** The engine's workspace gate, rule match, routing and mute apply unchanged (`S1-ENG-5`…`12`); this
-  stage adds no state outside the digest columns.
+  stage adds no state outside the digest columns and `pending_alert`.
+- **S4-ALR-7** A new issue and a regression set `error_issues.pending_alert` to their kind (a regression replaces a
+  waiting new-issue alert). The first event, that one included, that passes `S4-ALR-2` while the issue is `unresolved`
+  after its lifecycle step emits the pending kind and clears it, whatever mute, the rule or the digest then do with
+  it. So an error first seen in staging, or as a warning, alerts once when it reaches production or rises to the
+  lowest level, and so does an ignored issue once its ignore ends. Issues from before migration 0028 have nothing
+  pending.
 
 ## Maintenance, delete and purge
 
@@ -418,9 +430,10 @@ Continuing the per-event steps of the issue transaction:
   alert history. Its rows go at the next hourly run (`S4-MNT-1`).
 - **S4-MNT-3** `maintenance.RegisterPurge("errors", …)`: sets `deleted_ms` on every project of the workspace in one
   write, then deletes their rows as `S4-MNT-1` does, in chunks; idempotent.
-- **S4-MNT-4** Issue delete (route 126) in one transaction: the issue row (events, counts and user hashes by
-  cascade, at most 50 + 2162 + 1000 rows by the caps, the longest retention and the prune lag of `S4-DB-5`),
-  `stored_bytes` reduced by the deleted events, audit. A later event with the same fingerprint creates a new issue and a new-issue alert.
+- **S4-MNT-4** Issue delete (route 126, and per issue route 127 with `delete`) in one transaction: the issue row
+  (events, counts and user hashes by cascade, at most 50 + 2162 + 1000 rows by the caps, the longest retention and the
+  prune lag of `S4-DB-5`), `stored_bytes` reduced by the deleted events, audit. A later event with the same
+  fingerprint creates a new issue and a new-issue alert.
 - **S4-MNT-5** Self-backup restore needs no hook: buckets, slots and drop counters are in memory and start fresh;
   nothing is cached across requests except buckets.
 

@@ -20,6 +20,7 @@
 	import ServerSettings from './ServerSettings.svelte';
 	import ThresholdsPanel from './ThresholdsPanel.svelte';
 	import OfflineBanner from './OfflineBanner.svelte';
+	import ClockBanner from './ClockBanner.svelte';
 	import {
 		attentionReasons,
 		effectiveRules,
@@ -103,6 +104,9 @@
 				lastSample={lastSample ?? null}
 				offlineAfter={srv.offline_after_s}
 			/>
+		{/if}
+		{#if latest.data?.clock_skew_s != null}
+			<ClockBanner skew={latest.data.clock_skew_s} />
 		{/if}
 		{#if neverConnected}
 			<InstallCard server={srv} {canWrite} onrotate={() => (action = 'rotate')} />

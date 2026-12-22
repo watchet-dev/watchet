@@ -35,16 +35,22 @@ type Routes struct {
 
 var alertsManage = access.Permitted(workspaces.PermAlertsManage)
 
+// The confirmed actions: without the bot, every chat linked to it goes silent (S9-BOT-5).
+const (
+	updateAction = "telegram_bot.update"
+	deleteAction = "telegram_bot.delete"
+)
+
 // Register adds the actions and mounts the routes.
 func (a *Routes) Register(r *httpx.Router) error {
-	for _, name := range []string{"telegram_bot.update", "telegram_bot.delete"} {
-		if err := a.Access.RegisterAction(access.Action{Name: name, Policy: access.Admin, Write: true}); err != nil {
+	for _, name := range []string{updateAction, deleteAction} {
+		if err := a.Access.RegisterAction(access.Action{Name: name, Policy: access.Admin, Write: true, Confirm: true, Code: true}); err != nil {
 			return err
 		}
 	}
 	r.Handle("GET "+root+"/hub/telegram-bot", access.Admin, a.getBot)
-	r.Handle("PUT "+root+"/hub/telegram-bot", access.Admin, a.putBot)
-	r.Handle("DELETE "+root+"/hub/telegram-bot", access.Admin, a.deleteBot)
+	r.Handle("PUT "+root+"/hub/telegram-bot", access.Admin, a.putBot, httpx.Confirm(updateAction))
+	r.Handle("DELETE "+root+"/hub/telegram-bot", access.Admin, a.deleteBot, httpx.Confirm(deleteAction))
 	r.Handle("GET "+root+"/telegram-bot", access.Session, a.getUsername)
 	ws := r.Workspace(root + "/w/{ws}")
 	ws.Handle("POST /telegram-links", alertsManage, a.createLink)
@@ -107,6 +113,10 @@ func (a *Routes) putBot(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	ctx := r.Context()
+	// The write burns the token; checking it first keeps an unconfirmed request away from Telegram.
+	if err := a.Access.CheckConfirm(ctx, updateAction, settingsRowID); err != nil {
+		return err
+	}
 	token := strings.TrimSpace(b.Token)
 	bot, err := a.Bot.check(ctx, token)
 	if err != nil {
@@ -120,14 +130,17 @@ func (a *Routes) putBot(w http.ResponseWriter, r *http.Request) error {
 	s.save.Lock()
 	defer s.save.Unlock()
 	err = s.db.Write(ctx, func(tx *db.Tx) error {
-		if err := a.Access.Require(ctx, tx, "telegram_bot.update", ""); err != nil {
+		if err := a.Access.Require(ctx, tx, updateAction, ""); err != nil {
+			return err
+		}
+		if err := a.Access.RequireConfirm(ctx, tx, updateAction, settingsRowID); err != nil {
 			return err
 		}
 		if err := settings.SetTelegramBot(ctx, tx, sealed, bot.Username); err != nil {
 			return err
 		}
 		return access.Audit(ctx, tx, access.Entry{
-			Action: "telegram_bot.update", TargetType: "settings", TargetID: settingsRowID, Meta: botMeta{Username: bot.Username},
+			Action: updateAction, TargetType: "settings", TargetID: settingsRowID, Meta: botMeta{Username: bot.Username},
 		})
 	})
 	if err != nil {
@@ -163,7 +176,10 @@ func (a *Routes) deleteBot(w http.ResponseWriter, r *http.Request) error {
 	s.save.Lock()
 	defer s.save.Unlock()
 	err := s.db.Write(ctx, func(tx *db.Tx) error {
-		if err := a.Access.Require(ctx, tx, "telegram_bot.delete", ""); err != nil {
+		if err := a.Access.Require(ctx, tx, deleteAction, ""); err != nil {
+			return err
+		}
+		if err := a.Access.RequireConfirm(ctx, tx, deleteAction, settingsRowID); err != nil {
 			return err
 		}
 		_, username, err := settings.TelegramBot(ctx, tx)
@@ -174,7 +190,7 @@ func (a *Routes) deleteBot(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		return access.Audit(ctx, tx, access.Entry{
-			Action: "telegram_bot.delete", TargetType: "settings", TargetID: settingsRowID, Meta: botMeta{Username: username},
+			Action: deleteAction, TargetType: "settings", TargetID: settingsRowID, Meta: botMeta{Username: username},
 		})
 	})
 	if err != nil {

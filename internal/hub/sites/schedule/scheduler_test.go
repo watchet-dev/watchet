@@ -73,7 +73,7 @@ func TestS2_SCH_3_S2_SCH_8_S2_REV_3_JoinAndRemove(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	answer := make(chan result, 1)
-	if err := s.send(ctx, func(q *runQueue) { q.runNow("site:a", answer) }); err != nil {
+	if err := s.send(ctx, func(q *runQueue) { q.runNow("ws", "site:a", answer) }); err != nil {
 		t.Fatal(err)
 	}
 	s.Remove("site:a", 3)
@@ -125,6 +125,151 @@ func TestS2_SCH_2_JitterAndS2_SCH_3_SkipSlowSlot(t *testing.T) {
 	release <- struct{}{}
 }
 
+// blockingScheduler reports every start and holds each run until release receives.
+func blockingScheduler(t *testing.T, c clock.Clock, workers int) (*Scheduler, <-chan runObservation, chan<- struct{}) {
+	t.Helper()
+	started, release := make(chan runObservation, 64), make(chan struct{}, 64)
+	s := New(c, workers, func(ctx context.Context, key Key, trigger Trigger) (any, error) {
+		started <- runObservation{key: key, trigger: trigger, at: c.Now()}
+		select {
+		case <-release:
+			return nil, nil
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}, func(n int64) int64 { return n / 2 })
+	s.Start(t.Context())
+	t.Cleanup(func() {
+		close(release)
+		_ = s.Stop(context.Background())
+	})
+	return s, started, release
+}
+
+func awaitStart(t *testing.T, started <-chan runObservation) runObservation {
+	t.Helper()
+	select {
+	case got := <-started:
+		return got
+	case <-time.After(30 * time.Second):
+		t.Fatal("no run started")
+		return runObservation{}
+	}
+}
+
+func TestS2_SCH_9_NewRevisionRunsWhenTheOldRunEnds(t *testing.T) {
+	t.Parallel()
+	c := clock.NewFake(time.Unix(7200, 0))
+	s, started, release := blockingScheduler(t, c, 2)
+	s.Upsert(Item{Key: "site:a", Rev: 1, Interval: time.Hour, Immediate: true})
+	awaitStart(t, started)
+	s.Upsert(Item{Key: "site:a", Rev: 2, Interval: time.Hour, Immediate: true})
+	answer := make(chan result, 1)
+	// The control round trips let the planner see that the new plan is due while the old run still holds the key.
+	for range 2 {
+		if err := s.send(t.Context(), func(*runQueue) {}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.send(t.Context(), func(q *runQueue) { q.runNow("ws", "site:a", answer) }); err != nil {
+		t.Fatal(err)
+	}
+	c.Advance(time.Second)
+	release <- struct{}{}
+	if got := awaitStart(t, started); got.trigger != Scheduled || !got.at.Equal(c.Now()) {
+		t.Fatalf("run of the new revision: %+v", got)
+	}
+	select {
+	case got := <-answer:
+		t.Fatalf("check-now joined the run of the old revision: %+v", got)
+	default:
+	}
+	release <- struct{}{}
+	if got := <-answer; got.err != nil {
+		t.Fatal(got.err)
+	}
+	if err := s.send(t.Context(), func(q *runQueue) {
+		if p := q.plans["site:a"]; p == nil || !p.at.Equal(c.Now().Add(-time.Second+time.Hour)) {
+			t.Errorf("the next run of the new revision: %+v", p)
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A run of the old revision that still waits for a worker is dropped; the new plan takes its place.
+func TestS2_SCH_9_NewRevisionReplacesAQueuedRun(t *testing.T) {
+	t.Parallel()
+	c := clock.NewFake(time.Unix(7200, 0))
+	s, started, release := blockingScheduler(t, c, 1)
+	s.Upsert(Item{Key: "site:busy", Rev: 1, Interval: time.Hour, Immediate: true})
+	awaitStart(t, started)
+	for rev := range int64(2) {
+		s.Upsert(Item{Key: "site:a", Rev: rev + 1, Interval: time.Hour, Immediate: true})
+		if err := s.send(t.Context(), func(*runQueue) {}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c.Advance(time.Second)
+	release <- struct{}{}
+	if got := awaitStart(t, started); got.key != "site:a" {
+		t.Fatalf("started %+v", got)
+	}
+}
+
+func TestS2_SCH_10_WorkspaceLeavesWorkersToOthers(t *testing.T) {
+	t.Parallel()
+	c := clock.NewFake(time.Unix(7200, 0))
+	s, started, release := blockingScheduler(t, c, 4)
+	keys := func(n int) map[Key]int {
+		seen := make(map[Key]int)
+		for range n {
+			c.Advance(startSpacing)
+			seen[awaitStart(t, started).key[:4]]++
+		}
+		return seen
+	}
+	s.Upsert(Item{Key: "fast", Rev: 1, Owner: "fast", Interval: time.Hour, First: c.Now().Add(time.Hour)})
+	for i := range 6 {
+		s.Upsert(Item{Key: Key(fmt.Sprintf("slow:%d", i)), Rev: 1, Owner: "slow", Interval: time.Hour, Immediate: true})
+	}
+	if got := keys(2); got["slow"] != 2 {
+		t.Fatalf("first starts: %v", got)
+	}
+	c.Advance(time.Second)
+	if err := s.send(t.Context(), func(q *runQueue) {
+		if q.running != 2 || len(q.ready) != 4 {
+			t.Errorf("%d checks of one workspace run and %d wait, want 2 and 4", q.running, len(q.ready))
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	drafted := make(chan error, 1)
+	go func() { drafted <- s.Do(t.Context(), "slow", func(context.Context) {}) }()
+	s.Upsert(Item{Key: "fast", Rev: 2, Owner: "fast", Interval: time.Hour, Immediate: true})
+	if got := keys(1); got["fast"] != 1 {
+		t.Fatalf("the other workspace waited behind the slow one: %v", got)
+	}
+	release <- struct{}{}
+	release <- struct{}{}
+	release <- struct{}{}
+	if got := keys(2); got["slow"] != 2 {
+		t.Fatalf("waiting checks did not continue: %v", got)
+	}
+	// With checks of one workspace only, it uses every worker.
+	s.Remove("fast", 3)
+	if got := keys(2); got["slow"] != 2 {
+		t.Fatalf("a single workspace is held back: %v", got)
+	}
+	for range 4 {
+		release <- struct{}{}
+	}
+	c.Advance(startSpacing)
+	if err := <-drafted; err != nil && !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal(err)
+	}
+}
+
 func TestS2_SCH_7_DrainThenCancel(t *testing.T) {
 	t.Parallel()
 	c := clock.NewFake(time.Unix(7200, 0))
@@ -138,7 +283,7 @@ func TestS2_SCH_7_DrainThenCancel(t *testing.T) {
 	s.Upsert(Item{Key: "site:a", Rev: 1, Interval: time.Minute, Immediate: true})
 	<-started
 	answer := make(chan result, 1)
-	if err := s.send(t.Context(), func(q *runQueue) { q.runNow("site:a", answer) }); err != nil {
+	if err := s.send(t.Context(), func(q *runQueue) { q.runNow("ws", "site:a", answer) }); err != nil {
 		t.Fatal(err)
 	}
 	stopCtx, cancel := clock.WithTimeout(t.Context(), c, 9*time.Second)

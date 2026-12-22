@@ -130,10 +130,15 @@ type slackAttachment struct {
 
 var slackEscape = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
 
+// slackInert escapes alert text and keeps Mattermost, which reads mentions and Markdown in an attachment, from
+// turning it into a mention (@channel), a link with words of its own or an image ("](", "][", "]:"): a zero-width
+// space follows the character each of them needs.
+var slackInert = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", "@", "@\u200b", "]", "]\u200b")
+
 // slackMessage is one attachment with the title, the body and the link (S16-SL-2). Mattermost reads it the same way.
 func slackMessage(m notify.Message) any {
-	title := notify.Icon(m) + " " + slackEscape.Replace(m.Title)
-	text := slackEscape.Replace(m.Body)
+	title := notify.Icon(m) + " " + slackInert.Replace(m.Title)
+	text := slackInert.Replace(m.Body)
 	if target, label := link(m, "|<> "); target != "" {
 		text = lines(text, "<"+target+"|"+slackEscape.Replace(label)+">")
 	}

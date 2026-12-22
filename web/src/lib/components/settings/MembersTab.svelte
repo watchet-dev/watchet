@@ -1,10 +1,12 @@
 <script lang="ts">
 	// Members of a workspace (routes 22-24, S6): access changes need members.manage, removal
 	// members.remove; the owner hands the workspace over. Nobody changes their own membership or
-	// the owner's (S0-MEM-1, S6-OWN-2).
+	// the owner's (S0-MEM-1, S6-OWN-2). A removal offers to turn off the channels the member added
+	// (S0-MEM-6).
 	import Users from '@lucide/svelte/icons/users';
 	import { all, api, ws } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
+	import type { Channel } from '#lib/api/types/notifications.js';
 	import type { Member } from '#lib/api/types/settings.js';
 	import { PERMISSIONS } from '#lib/api/types/core.js';
 	import { t } from '#lib/i18n/index.svelte.js';
@@ -13,6 +15,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
+	import CheckboxField from '#lib/components/common/CheckboxField.svelte';
 	import ConfirmDialog from '#lib/components/common/ConfirmDialog.svelte';
 	import EmptyState from '#lib/components/common/EmptyState.svelte';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
@@ -38,6 +41,9 @@
 	let editOpen = $state(false);
 	let pending = $state<{ member: Member; kind: 'remove' | 'owner' } | null>(null);
 	let open = $state(false);
+	// Working channels of the member being removed; a failed read only drops the offer.
+	let theirs = $state<Channel[]>([]);
+	let disableChannels = $state(false);
 
 	function handleEdit(m: Member) {
 		editing = m;
@@ -46,7 +52,20 @@
 
 	function handleAsk(m: Member, kind: 'remove' | 'owner') {
 		pending = { member: m, kind };
+		theirs = [];
+		disableChannels = false;
 		open = true;
+		if (kind === 'remove') void loadChannels(m.user.id);
+	}
+
+	async function loadChannels(userId: string) {
+		try {
+			const list = await all<Channel>(ws(slug, '/channels'));
+			if (pending?.member.user.id === userId)
+				theirs = list.filter((c) => c.enabled && c.created_by === userId);
+		} catch {
+			/* the removal works without the offer */
+		}
 	}
 
 	async function handleConfirm(token: string | undefined) {
@@ -57,7 +76,10 @@
 			toast.success(t('settings.members.owner_done', { name: member.user.name }));
 			await auth.load();
 		} else {
-			await api.del(ws(slug, `/members/${encodeURIComponent(member.user.id)}`), { confirm: token });
+			const query = disableChannels ? '?disable_channels=true' : '';
+			await api.del(ws(slug, `/members/${encodeURIComponent(member.user.id)}${query}`), {
+				confirm: token
+			});
 			toast.success(t('settings.members.removed', { name: member.user.name }));
 		}
 		void members.refresh();
@@ -175,5 +197,20 @@
 		}}
 		scope="settings"
 		onconfirm={handleConfirm}
-	/>
+	>
+		{#if !owner && theirs.length}
+			{@const names = theirs.map((c) => c.name).join(', ')}
+			{#if auth.can(slug, 'alerts.manage')}
+				<CheckboxField
+					bind:checked={disableChannels}
+					label={t('settings.members.disable_channels')}
+					hint={t('settings.members.disable_channels_hint', { names })}
+				/>
+			{:else}
+				<p class="text-[0.8125rem] text-text-secondary">
+					{t('settings.members.channels_stay', { names })}
+				</p>
+			{/if}
+		{/if}
+	</ConfirmDialog>
 {/if}

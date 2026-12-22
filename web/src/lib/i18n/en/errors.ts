@@ -170,6 +170,11 @@ export default {
 	'errors.table.empty_filtered': 'No issues match these filters.',
 	'errors.bulk.selected.one': '{n} selected',
 	'errors.bulk.selected.other': '{n} selected',
+	'errors.bulk.delete': 'Delete',
+	'errors.bulk.delete.title.one': 'Delete {n} issue?',
+	'errors.bulk.delete.title.other': 'Delete {n} issues?',
+	'errors.bulk.delete.text':
+		'Deletes the issues and their stored events. If an error happens again, it comes back as a new issue.',
 
 	'errors.action.link': 'Link',
 	'errors.action.resolve': 'Resolve',

@@ -160,6 +160,7 @@ INSERT INTO error_user_hashes VALUES ('i',zeroblob(16));`)
 		{"ignored_until_ms/1", `UPDATE error_issues SET ignored_until_ms=1`},
 		{"ignore_until_count/1", `UPDATE error_issues SET ignore_until_count=0`},
 		{"regression_count/1", `UPDATE error_issues SET regression_count=-1`},
+		{"pending_alert/1", `UPDATE error_issues SET pending_alert='invalid'`},
 		{"project_id/1", `UPDATE error_issues SET project_id='missing'`},
 		{"id/1", `UPDATE error_events SET id='a'`},
 		{"id/2", `UPDATE error_events SET id='AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'`},

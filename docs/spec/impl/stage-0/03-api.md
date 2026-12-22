@@ -198,7 +198,7 @@ limit (04-security.md § Throttling). Audit = action written on success (catalog
 | 11 | `PATCH /api/watchet/account` | Session | — | — | `account.update` | 200 `SelfUser` |
 | 12 | `POST /api/watchet/account/password` | Session | — | confirm | `account.password_change` | 204 |
 | 13 | `GET /api/watchet/settings` | Admin | — | — | — | 200 `Settings` |
-| 14 | `PATCH /api/watchet/settings` | Admin | `settings.urls` [`global`] when a URL field changes | — | `settings.update` | 200 `Settings` |
+| 14 | `PATCH /api/watchet/settings` | Admin | `settings.urls` [`global`] when a URL field changes; `settings.netcheck` (S1-NET-5); `settings.retention` (S0-SET-5) | — | `settings.update` | 200 `Settings` |
 | 15 | `GET /api/watchet/workspaces` | Session | — | — | — | 200 page of `Workspace` |
 | 16 | `POST /api/watchet/workspaces` | Admin | — | — | `workspace.create` | 201 `Workspace` |
 | 17 | `PATCH /api/watchet/workspaces/{id}` | Admin | — | — | `workspace.rename` | 200 `Workspace` |
@@ -208,7 +208,7 @@ limit (04-security.md § Throttling). Audit = action written on success (catalog
 | 21 | `POST /api/watchet/workspaces/{id}/restore` | Admin | `workspace.restore` [id] | — | `workspace.restore` | 200 `Workspace` |
 | 22 | `GET /api/watchet/w/{ws}/members` | MemberOrAdmin | — | — | — | 200 page of `Member` |
 | 23 | `PATCH /api/watchet/w/{ws}/members/{userId}` | DeveloperOrAdmin | `member.update` [`<wsID>:<userId>`] | — | `member.role_change` | 200 `Member` |
-| 24 | `DELETE /api/watchet/w/{ws}/members/{userId}` | DeveloperOrAdmin | `member.remove` [`<wsID>:<userId>`] | — | `member.remove` | 204 |
+| 24 | `DELETE /api/watchet/w/{ws}/members/{userId}?disable_channels=true` (S0-MEM-6) | DeveloperOrAdmin | `member.remove` [`<wsID>:<userId>`] | — | `member.remove` | 204 |
 | 25 | `POST /api/watchet/w/{ws}/members/self` | Admin | `member.self` [wsID] | — | `member.self_add` | 200 `Member` |
 | 26 | `GET /api/watchet/w/{ws}/invites` | DeveloperOrAdmin | — | — | — | 200 page of `Invite` |
 | 27 | `POST /api/watchet/w/{ws}/invites` | DeveloperOrAdmin | `invite.create` [wsID] | invite | `invite.create` | 201 `{invite, link, expires_ms}` |
@@ -255,7 +255,11 @@ Mechanics in 04-security.md (§ First admin, § Sessions, § Throttling, § Conf
   URL field whose env var is set → 409 `url_locked` (the request changes nothing).
 - **S0-SET-3** After commit a changed `self_backup_cron` reschedules job `selfbackup`; the next run time in
   `/system` changes accordingly.
-- **S0-SET-4** The audit entry lists the changed field names and, for URL fields only, `{from, to}`.
+- **S0-SET-4** The audit entry lists the changed field names and, for URL fields and `netcheck_targets`, `{from, to}`.
+- **S0-SET-5** A request that lowers `self_backup_keep` or a `retention_*` value needs confirm `settings.retention`
+  [`global`], with an authenticator code when two-factor sign-in is on (`S18-CNF-1`): what is over the new limit is
+  deleted for good. Raising one, or repeating the stored value, needs none. A request has one confirm token, so
+  `settings.urls` and `settings.netcheck` cover a limit lowered by the same request.
 
 ### Workspaces (routes 15–21)
 
@@ -317,6 +321,12 @@ type MemberEvent struct {
 - **S0-MEM-4** There is no route that adds a member by email or user id (the matrix test lists every route).
 - **S0-MEM-5** Removal and role change apply on the caller's next request: roles are read per request (04
   `S0-AUTH-6`).
+- **S0-MEM-6** A notification channel keeps the user who added it (`created_by`; for a channel added by a bot link,
+  the link's author). `DELETE …?disable_channels=true` also turns off, in the same transaction, the workspace's
+  enabled channels the removed member added, each audited as `channel.update`; it needs the permission to manage
+  channels too (else 403, nobody removed). Without the parameter the channels stay as they are, and repeating the
+  request changes nothing (404). Migration 0027 fills `created_by` from the audit log; a channel whose creation is no
+  longer there has none.
 
 ### Invites and join (routes 26–33)
 
@@ -373,7 +383,7 @@ rows through `access.RegisterAction` before start.
 | Action | Scope | Allowed | Confirm |
 |---|---|---|---|
 | `settings.read`, `settings.update` | hub | admin | — |
-| `settings.urls` | hub | admin | yes |
+| `settings.urls`, `settings.netcheck`, `settings.retention` | hub | admin | yes |
 | `workspace.list` | hub | any session | — |
 | `workspace.create`, `workspace.rename` | hub | admin | — |
 | `workspace.suspend`, `workspace.resume`, `workspace.delete`, `workspace.restore` | hub | admin | yes |
@@ -407,7 +417,7 @@ empty otherwise. Scope `ws` = `workspace_id` set; `hub` = NULL.
 | `session.revoke` | hub | session | — |
 | `account.update` | hub | user | `fields` |
 | `account.password_change` | hub | user | `sessions_revoked` |
-| `settings.update` | hub | settings `global` | `fields`, `public_url{from,to}`, `machine_url{from,to}` |
+| `settings.update` | hub | settings `global` | `fields`, `public_url{from,to}`, `machine_url{from,to}`, `netcheck_targets{from,to}` |
 | `workspace.create` | ws | workspace | `name`, `slug` |
 | `workspace.rename` | ws | workspace | `from`, `to` |
 | `workspace.suspend`, `.resume`, `.delete`, `.restore` | ws | workspace | `from_status`, `purge_at` (delete) |

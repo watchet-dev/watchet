@@ -30,10 +30,12 @@ var (
 	ErrRemoved = errors.New("check schedule removed")
 )
 
-// Item is the periodic schedule and committed revision of a target.
+// Item is the periodic schedule and committed revision of a target. Owner is the workspace whose share of the
+// workers its runs use.
 type Item struct {
 	Key       Key
 	Rev       int64
+	Owner     string
 	Interval  time.Duration
 	First     time.Time
 	Immediate bool
@@ -65,6 +67,7 @@ type control struct {
 
 type task struct {
 	key            Key
+	owner          string
 	trigger        Trigger
 	plan           *planning
 	at             time.Time
@@ -74,6 +77,11 @@ type task struct {
 	draft          func(context.Context)
 	request, queue context.Context
 	begin          chan struct{}
+	started        bool
+	rev            int64 // the key's revision when the run started
+	// next and late are the due plan and the check-now callers that wait for a run of an older revision to end.
+	next *planning
+	late []chan result
 }
 
 type event struct {
@@ -145,10 +153,10 @@ func (s *Scheduler) After(key Key, delay time.Duration, trigger Trigger, token a
 	_ = s.send(context.Background(), func(q *runQueue) { q.after(key, delay, trigger, token) })
 }
 
-// RunNow requests or joins a run. Cancelling a waiter leaves the shared run active.
-func (s *Scheduler) RunNow(ctx context.Context, key Key) (Outcome, error) {
+// RunNow requests or joins a run of the owner's key. Cancelling a waiter leaves the shared run active.
+func (s *Scheduler) RunNow(ctx context.Context, owner string, key Key) (Outcome, error) {
 	done := make(chan result, 1)
-	if err := s.send(ctx, func(q *runQueue) { q.runNow(key, done) }); err != nil {
+	if err := s.send(ctx, func(q *runQueue) { q.runNow(owner, key, done) }); err != nil {
 		return Outcome{}, err
 	}
 	select {
@@ -159,12 +167,12 @@ func (s *Scheduler) RunNow(ctx context.Context, key Key) (Outcome, error) {
 	}
 }
 
-// Do runs a draft on the pool. A draft has five seconds to acquire a slot.
-func (s *Scheduler) Do(ctx context.Context, f func(context.Context)) error {
+// Do runs a draft of the owner on the pool. A draft has five seconds to acquire a slot.
+func (s *Scheduler) Do(ctx context.Context, owner string, f func(context.Context)) error {
 	queueCtx, cancel := clock.WithTimeout(ctx, s.clock, 5*time.Second)
 	defer cancel()
 	done := make(chan result, 1)
-	t := &task{draft: f, request: ctx, queue: queueCtx, begin: make(chan struct{}), waiters: []chan result{done}}
+	t := &task{owner: owner, draft: f, request: ctx, queue: queueCtx, begin: make(chan struct{}), waiters: []chan result{done}}
 	if err := s.send(queueCtx, func(q *runQueue) { q.enqueueDraft(t) }); err != nil {
 		return err
 	}

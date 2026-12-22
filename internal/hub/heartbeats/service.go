@@ -29,6 +29,12 @@ const (
 	tokenTable   = "heartbeats"
 	tokenColumn  = "token"
 	chunk        = 5000
+
+	// restartGrace caps, in seconds, what a hub start adds to a missed deadline (S10-ST-4).
+	restartGrace = 3600
+	// maxPings bounds the ping log of one heartbeat, maxPingsLow while the hub's disk is low (S10-RET-2).
+	maxPings    = 10000
+	maxPingsLow = 100
 )
 
 // RegisterSecrets declares the sealed ping token (S10-HB-2).
@@ -84,7 +90,7 @@ func (s *Service) Register(r Registration) error {
 	)
 }
 
-// Start records the start time from which deadlines that fell while the hub was down get a full grace (S10-ST-4).
+// Start records the start time from which deadlines that fell while the hub was down get the restart grace (S10-ST-4).
 func (s *Service) Start() { s.started.Store(s.clock.Now().UnixMilli()) }
 
 // ReportLimits adds the ping rate-limit rejections to the hub's counters.
@@ -146,7 +152,7 @@ func (s *Service) commit(ctx context.Context, tx *db.Tx, h Heartbeat, c change) 
 // checkDeadlines takes overdue heartbeats down once the restart grace has passed (S10-ST-2 to S10-ST-4, S10-ST-6).
 func (s *Service) checkDeadlines(ctx context.Context) error {
 	now := s.clock.Now()
-	items, err := overdue(ctx, s.db.Reader(), now.UnixMilli(), s.started.Load())
+	items, err := overdue(ctx, s.db.Reader(), now.UnixMilli(), s.started.Load(), restartGrace)
 	if err != nil {
 		return err
 	}

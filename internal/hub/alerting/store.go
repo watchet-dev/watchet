@@ -86,17 +86,18 @@ type incident struct {
 	ID        string
 	RuleID    *string
 	StartedMS int64
+	Held      string // the event a mute held back, "" for none
 }
 
 const incidentColumns = `id, coalesce(workspace_id, ''), source_type, source_id, detail_id,
-	source_name, kind, severity, last_reason, url, coalesce(value, 0), rule_id, started_ms`
+	source_name, kind, severity, last_reason, url, coalesce(value, 0), rule_id, started_ms, held`
 
 type scanner interface{ Scan(...any) error }
 
 func scanIncident(row scanner) (incident, error) {
 	var i incident
 	err := row.Scan(&i.ID, &i.WorkspaceID, &i.SourceType, &i.SourceID, &i.DetailID,
-		&i.SourceName, &i.Kind, &i.Severity, &i.Reason, &i.URL, &i.Value, &i.RuleID, &i.StartedMS)
+		&i.SourceName, &i.Kind, &i.Severity, &i.Reason, &i.URL, &i.Value, &i.RuleID, &i.StartedMS, &i.Held)
 	return i, err
 }
 
@@ -172,15 +173,34 @@ func updateOpen(ctx context.Context, tx *db.Tx, scope *string, id string, e Even
 func updateResolved(ctx context.Context, tx *db.Tx, scope *string, i incident) error {
 	now := tx.Now().UnixMilli()
 	_, err := tx.ExecContext(ctx, `
-		UPDATE incidents SET state = 'resolved', resolved_ms = ?, last_reason = ?, updated = ?
+		UPDATE incidents SET state = 'resolved', resolved_ms = ?, last_reason = ?, held = '', updated = ?
 		WHERE workspace_id IS ? AND id = ? AND state = 'open'`, now, i.Reason, now, scope, i.ID)
 	return err
 }
 
 func markNotified(ctx context.Context, tx *db.Tx, scope *string, id string) error {
 	now := tx.Now().UnixMilli()
-	_, err := tx.ExecContext(ctx, "UPDATE incidents SET last_notified_ms = ?, updated = ? WHERE workspace_id IS ? AND id = ?", now, now, scope, id)
+	_, err := tx.ExecContext(ctx, "UPDATE incidents SET last_notified_ms = ?, held = '', updated = ? WHERE workspace_id IS ? AND id = ?", now, now, scope, id)
 	return err
+}
+
+// MarkDelivered notes on the incident of a delivery that the message reached its channel; the first one counts
+// (S1-DSH-3).
+func MarkDelivered(ctx context.Context, tx *db.Tx, deliveryID string, at time.Time) error {
+	_, err := tx.ExecContext(ctx, `UPDATE incidents SET delivered_ms = ? WHERE delivered_ms IS NULL
+		AND id = (SELECT incident_id FROM notifications_log WHERE id = ?)`, at.UnixMilli(), deliveryID)
+	return err
+}
+
+func setHeld(ctx context.Context, tx *db.Tx, scope *string, id, event string) error {
+	_, err := tx.ExecContext(ctx, "UPDATE incidents SET held = ?, updated = ? WHERE workspace_id IS ? AND id = ?",
+		event, tx.Now().UnixMilli(), scope, id)
+	return err
+}
+
+// heldIncidents is a platform-only traversal. Each incident carries its scope.
+func heldIncidents(ctx context.Context, q db.Querier) ([]incident, error) {
+	return queryIncidents(ctx, q, "SELECT "+incidentColumns+" FROM incidents WHERE state = 'open' AND held <> '' ORDER BY id")
 }
 
 func ruleChannels(ctx context.Context, q db.Querier, scope *string, ruleID string) ([]string, error) {
@@ -222,25 +242,28 @@ func insertDelivery(ctx context.Context, tx *db.Tx, scope *string, id, incidentI
 	return err
 }
 
-type recovery struct {
-	channel
-	ChannelID string
-	State     string
-	Pending   bool
+// waitingChannels are the channels with a message of the incident that is not sent yet.
+func waitingChannels(ctx context.Context, q db.Querier, scope *string, id string) ([]string, error) {
+	return queryStrings(ctx, q, `SELECT DISTINCT channel_id FROM notifications_log
+		WHERE workspace_id IS ? AND incident_id = ? AND channel_id IS NOT NULL AND state = 'pending'`, scope, id)
 }
 
+// recovery is a channel that hears about the end of an incident; Pending: it still has a message to send.
+type recovery struct {
+	channel
+	Pending bool
+}
+
+// recoveryChannels are the channels told about the incident by any of its messages, those about to be told and
+// those told by the summary their message was folded into (S1-ENG-14).
 func recoveryChannels(ctx context.Context, q db.Querier, scope *string, id string) ([]recovery, error) {
 	rows, err := q.QueryContext(ctx, `
-		SELECT opened.channel_id, c.lang, c.tz, opened.state, EXISTS (
-			SELECT 1 FROM notifications_log pending
-			WHERE pending.workspace_id IS ? AND pending.incident_id = opened.incident_id
-				AND pending.channel_id = opened.channel_id AND pending.state = 'pending'
-				AND pending.event IN ('opened', 'escalated', 'reminder')
-		)
-		FROM notifications_log opened
-		JOIN notification_channels c ON c.id = opened.channel_id AND c.workspace_id IS ?
-		WHERE opened.workspace_id IS ? AND opened.incident_id = ? AND opened.event = 'opened'
-		ORDER BY opened.channel_id`, scope, scope, scope, id)
+		SELECT c.id, c.lang, c.tz, max(n.state = 'pending')
+		FROM notifications_log n
+		JOIN notification_channels c ON c.id = n.channel_id AND c.workspace_id IS ?
+		WHERE n.workspace_id IS ? AND n.incident_id = ? AND n.event IN ('opened', 'escalated', 'reminder')
+			AND (n.state IN ('sent', 'pending') OR n.state = 'skipped' AND n.error = 'collapsed')
+		GROUP BY c.id, c.lang, c.tz ORDER BY c.id`, scope, scope, id)
 	if err != nil {
 		return nil, err
 	}
@@ -248,7 +271,7 @@ func recoveryChannels(ctx context.Context, q db.Querier, scope *string, id strin
 	var channels []recovery
 	for rows.Next() {
 		var c recovery
-		if err := rows.Scan(&c.ChannelID, &c.Lang, &c.TZ, &c.State, &c.Pending); err != nil {
+		if err := rows.Scan(&c.ID, &c.Lang, &c.TZ, &c.Pending); err != nil {
 			return nil, err
 		}
 		channels = append(channels, c)

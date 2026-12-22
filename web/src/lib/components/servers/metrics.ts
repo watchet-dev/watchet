@@ -12,6 +12,7 @@ import type {
 	Server,
 	ServerAlertKind
 } from '#lib/api/types/servers.js';
+import { duration } from './format.js';
 
 export const SERVER_KINDS: ServerAlertKind[] = [
 	'server_offline',
@@ -59,7 +60,11 @@ export function limit(eff: Record<ServerAlertKind, Effective> | null, kind: Serv
 export const over = (v: number | null | undefined, lim: number | null) =>
 	v != null && lim != null && v > lim;
 
-/** Offline, a metric over its threshold, or a container down. */
+/** Seconds without data after which a server is offline: the agent sends no more often than it samples (S3-CFG-3). */
+export const offlineAfter = (send: number, sample: number) =>
+	Math.max(90, 3 * Math.max(send, sample));
+
+/** Offline, a wrong clock, a metric over its threshold, or a container down. */
 export function needsAttention(
 	l: LiveItem | undefined,
 	eff: Record<ServerAlertKind, Effective> | null
@@ -69,6 +74,7 @@ export function needsAttention(
 	if (l.status !== 'online') return false;
 	const loadLim = limit(eff, 'load');
 	return (
+		l.clock_skew_s != null ||
 		over(l.cpu, limit(eff, 'cpu')) ||
 		over(l.mem_pct, limit(eff, 'mem')) ||
 		over(l.disk_max_pct, limit(eff, 'disk')) ||
@@ -151,6 +157,10 @@ export function attentionReasons(
 	if (!l || l.status !== 'online') return [];
 	const out: string[] = [];
 	const r = (v: number | null) => Math.round(v ?? 0);
+	if (l.clock_skew_s != null) {
+		const side = l.clock_skew_s > 0 ? 'ahead' : 'behind';
+		out.push(tr(`servers.reason.clock_${side}`, { d: duration(Math.abs(l.clock_skew_s), 1) }));
+	}
 	if (over(l.cpu, limit(eff, 'cpu'))) out.push(tr('servers.reason.cpu', { v: r(l.cpu) }));
 	if (over(l.mem_pct, limit(eff, 'mem'))) out.push(tr('servers.reason.mem', { v: r(l.mem_pct) }));
 	if (over(l.disk_max_pct, limit(eff, 'disk')))
@@ -262,6 +272,7 @@ export function liveFromLatest(l: Latest, cores: number | null): LiveItem {
 		last_sample_ms: l.last_sample_ms,
 		offline_after_s: l.offline_after_s,
 		received_ms: l.received_ms,
+		clock_skew_s: l.clock_skew_s,
 		cpu: s?.cpu ?? null,
 		mem_pct: s?.mem.pct ?? null,
 		disk_max_pct: fullest?.pct ?? null,

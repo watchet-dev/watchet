@@ -205,6 +205,53 @@ func TestS3_COL_8_StatfsTimeoutAndFailure(t *testing.T) {
 	}
 }
 
+func TestS3_COL_8_TooLargeMountIsLeftOut(t *testing.T) {
+	t.Parallel()
+	mounts := func(list ...string) *fstest.MapFile {
+		var info strings.Builder
+		for i, mount := range list {
+			fmt.Fprintf(&info, "%d 1 0:%d / %s rw - nfs4 server:/ rw\n", i+2, i+1, mount)
+		}
+		return &fstest.MapFile{Data: []byte(info.String())}
+	}
+	tree := fstest.MapFS{"proc/self/mountinfo": mounts("/", "/limit", "/efs", "/whole")}
+	c := clock.NewFake(time.Unix(100, 0))
+	var log bytes.Buffer
+	r := NewCollector(tree, c, slog.New(slog.NewTextHandler(&log, nil)), statFunc(func(p string) (DiskStats, error) {
+		switch p {
+		case "/limit":
+			return DiskStats{Blocks: 1 << 38, Free: 1 << 38, Available: 1 << 38, Fragment: 4096}, nil
+		case "/efs":
+			return DiskStats{Blocks: 8796093022207, Free: 8796093022000, Available: 8796093022000, Fragment: 1 << 20}, nil
+		case "/whole":
+			return DiskStats{Blocks: math.MaxUint64, Free: math.MaxUint64, Available: math.MaxUint64, Fragment: 4096}, nil
+		}
+		return DiskStats{Blocks: 100, Free: 5, Available: 5, Fragment: 4096}, nil
+	}))
+	read := func() {
+		t.Helper()
+		c.Advance(2 * time.Hour)
+		got := r.Read(t.Context(), c.Now().Unix(), true, Filters{})
+		if got.Disks == nil || len(*got.Disks) != 2 || (*got.Disks)[0].Mount != "/" || (*got.Disks)[1].Mount != "/limit" ||
+			(*got.Disks)[1].Total != 1<<50 || got.DisksPartial == nil || *got.DisksPartial {
+			t.Fatal(sampleValues(got))
+		}
+	}
+	warnings := func(mount string) int { return strings.Count(log.String(), "mount="+mount+" ") }
+	read()
+	read()
+	if warnings("/efs") != 1 || warnings("/whole") != 1 || warnings("/limit") != 0 {
+		t.Fatalf("one warning per mount expected:\n%s", log.String())
+	}
+	tree["proc/self/mountinfo"] = mounts("/", "/limit")
+	read()
+	tree["proc/self/mountinfo"] = mounts("/", "/limit", "/efs")
+	read()
+	if warnings("/efs") != 2 || warnings("/whole") != 1 {
+		t.Fatalf("a mount that came back is warned about again:\n%s", log.String())
+	}
+}
+
 func TestS3_COL_9_CollectorFailuresAreThrottled(t *testing.T) {
 	tree := fstest.MapFS{"proc/uptime": {Data: []byte("123.45 234.00")}}
 	c := clock.NewFake(time.Unix(100, 0))

@@ -198,8 +198,8 @@ func resolveDomain(names []string, rows map[string]lookupRow, now int64) (domain
 	return domainEval{err: domainNotFound, checked: &latest}, false, true, due
 }
 
-// applyDomains stores the changed evaluations; a fresh date opens, escalates or resolves the target's alert in
-// the same transaction (S12-ALR-1, S12-ALR-2).
+// applyDomains stores the changed evaluations; a known date opens or escalates the target's alert in the same
+// transaction, and only a fresh one resolves it (S12-ALR-1 to S12-ALR-3).
 func (s *Service) applyDomains(ctx context.Context, changes []domainChange) error {
 	if len(changes) == 0 {
 		return nil
@@ -222,10 +222,13 @@ func (s *Service) applyDomains(ctx context.Context, changes []domainChange) erro
 			if err := saveDomain(ctx, tx, t.ws, t.id, change.next); err != nil {
 				return err
 			}
-			if !change.fresh {
+			if change.next.expires == nil {
 				continue
 			}
 			action := domainAction(change.next.domain, *change.next.expires, now, cfg.DomainWarnD, cfg.DomainCritD)
+			if !change.fresh && !action.open {
+				continue
+			}
 			target := SSLTarget{ID: t.id, Host: t.host, Port: t.port}
 			if err := applyAlert(ctx, tx, s.engine, action.open, sslEvent(t.ws, t.slug, target, action)); err != nil {
 				return err

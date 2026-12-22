@@ -109,6 +109,8 @@ func TestS9_MSG_3_Reasons(t *testing.T) {
 		{"ru", "no data for 180 s", "Нет данных 3 мин"},
 		{"ru", "Hub admin Ann joined as developer", "Администратор хаба Ann добавлен в пространство: разработчик"},
 		{"ru", "Backup storage has 1610612736 bytes free; reserve is 1073741824 bytes", "Свободно 1,5 ГБ для бэкапов, резерв 1,0 ГБ"},
+		{"en", "Backup storage has 99 inodes free; reserve is 100 inodes", "99 inodes free for backups, the reserve is 100"},
+		{"ru", "Backup storage has 99 inodes free; reserve is 100 inodes", "Свободно инодов для бэкапов: 99, резерв 100"},
 		{"en", "restic: repository is locked", "restic: repository is locked"},
 	} {
 		title, body := alerttext.New(tc.lang, "UTC").Message(alerttext.Alert{Event: "point", Kind: "test", Name: "n", Reason: tc.raw, Started: opened, At: opened})
@@ -123,6 +125,33 @@ func TestS9_MSG_3_Reasons(t *testing.T) {
 	title, body := alerttext.New("ru", "UTC").Message(alerttext.Alert{Event: "resolved", Kind: "backup_check_failed", Name: "r", Reason: "Alert closed by hand by Ann", Started: opened, At: resolve})
 	if title != "r: оповещение закрыто" || !strings.HasPrefix(body, "Закрыто вручную (Ann)\n") {
 		t.Fatalf("a manual close: %q %q", title, body)
+	}
+}
+
+// TestS9_MSG_2_GoneObjectIsNoRecovery: an object that disappeared did not recover, so the title says the alert
+// closed and names the object.
+func TestS9_MSG_2_GoneObjectIsNoRecovery(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ lang, kind, detail, raw, title, body string }{
+		{"en", "container_down", "api", "removed", "api on web-1: alert closed", "Container removed\nWas open 11:05–11:12 (7 min)"},
+		{"ru", "container_down", "api", "removed", "api на web-1: оповещение закрыто", "Контейнер удалён\nБыло открыто 11:05–11:12 (7 мин)"},
+		{"en", "disk", "/data", "mount gone", "/data on web-1: alert closed", "Disk no longer mounted\nWas open 11:05–11:12 (7 min)"},
+		{"ru", "disk", "/data", "mount gone", "/data на web-1: оповещение закрыто", "Диск больше не смонтирован\nБыло открыто 11:05–11:12 (7 мин)"},
+		{"ru", "backup_failed", "", "backup succeeded", "Бэкап web-1 снова выполняется", "Длилось 11:05–11:12 (7 мин)"},
+	} {
+		title, body := alerttext.New(tc.lang, "UTC").Message(alerttext.Alert{
+			Event: "resolved", Kind: tc.kind, Name: "web-1", Detail: tc.detail, Reason: tc.raw, Started: opened, At: resolve,
+		})
+		if title != tc.title || body != tc.body {
+			t.Errorf("%s %s: %q / %q, want %q / %q", tc.lang, tc.raw, title, body, tc.title, tc.body)
+		}
+	}
+	// With alerts on removed containers the same reason opens the incident.
+	title, body := alerttext.New("en", "UTC").Message(alerttext.Alert{
+		Event: "opened", Kind: "container_down", Name: "web-1", Detail: "api", Reason: "removed", Started: opened, At: opened,
+	})
+	if title != "Container api stopped on web-1" || body != "Reason: Container removed\nSince 11:05" {
+		t.Errorf("an alert about a removed container: %q / %q", title, body)
 	}
 }
 
@@ -194,9 +223,13 @@ func TestS10_AL_1_HeartbeatTexts(t *testing.T) {
 	}
 }
 
-func TestS11_ERR_1_RawCheckReasons(t *testing.T) {
+func TestS11_ERR_1_S2_PRB_6_CheckReasons(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ lang, raw, want string }{
+		{"en", "http: response headers too large", "The response headers are too large (over 64 KB)"},
+		{"ru", "http: response headers too large", "Слишком большие заголовки ответа (больше 64 КБ)"},
+		{"en", "egress: hub addresses unknown", "The hub could not find out its own addresses"},
+		{"ru", "egress: hub addresses unknown", "Хаб не смог определить свои адреса"},
 		{"en", "connect: failed", "Connection failed"},
 		{"ru", "connect: failed", "Не удалось подключиться"},
 		{"en", "ping: no reply", "No reply to ping"},
@@ -261,6 +294,19 @@ func TestS14_ALR_1_BackupStorageTexts(t *testing.T) {
 		{
 			"ru", "backup_target_applied", "point", "New dumps now go to hub storage",
 			"Хранилище бэкапов сменилось в db", "Новые дампы теперь хранятся: хранилище хаба",
+		},
+		{
+			"ru", "backup_target_applied", "point",
+			`New dumps now go to hub storage. The old repositories of some servers could not be read; run "sudo watchet-agent backup setup" again on: app, db`,
+			"Хранилище бэкапов сменилось в db", "Новые дампы теперь хранятся: хранилище хаба. Старые репозитории части серверов прочитать не удалось; снова выполните «sudo watchet-agent backup setup» на серверах: app, db",
+		},
+		{
+			"ru", "backup_target_key_replaced", "point", "Ann replaced the access key of bucket dumps at https://s3.example.com",
+			"Заменён ключ доступа к хранилищу бэкапов в db", "Ann заменяет ключ доступа (бакет dumps на https://s3.example.com)",
+		},
+		{
+			"ru", "backup_target_failed", "point", "The change to hub storage could not be applied: the current storage refused access",
+			"Смена хранилища бэкапов не применяется в db", "Не удалось перейти на новое хранилище (хранилище хаба): текущее хранилище отказало в доступе.",
 		},
 		{"ru", "backup_check_failed", "resolved", "storage target changed", "db: оповещение закрыто", "Хранилище бэкапов сменилось"},
 	} {

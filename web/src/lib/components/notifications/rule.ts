@@ -2,7 +2,8 @@
 import { ApiError } from '#lib/api/http.js';
 import type { Rule } from '#lib/api/types/notifications.js';
 import { t } from '#lib/i18n/index.svelte.js';
-import { errorMessage } from '#lib/utils/errors.js';
+import { errorMessage, fieldMessage } from '#lib/utils/errors.js';
+import { hasThreshold, thresholdMessage, validThreshold } from './kinds.js';
 
 /** Repeat choices; the hub accepts 0 or 300–604800 s. */
 export const repeatOptions = [0, 300, 900, 1800, 3600, 10_800, 21_600, 43_200, 86_400, 604_800];
@@ -76,6 +77,20 @@ export type RuleErrors = Partial<
 		string
 	>
 >;
+
+/**
+ * Checks before sending. An empty number would go out as 0, and the hub never opens an alert whose
+ * threshold is 0 or less, or over 100 percent.
+ */
+export function validateRule(kind: string, d: RuleDraft): RuleErrors {
+	const e: RuleErrors = {};
+	if (hasThreshold(kind)) {
+		if (!d.threshold.trim()) e.threshold = fieldMessage('required');
+		else if (!validThreshold(kind, Number(d.threshold))) e.threshold = thresholdMessage(kind);
+	}
+	if (!d.duration_min.trim()) e.duration_s = fieldMessage('required');
+	return e;
+}
 
 export function ruleErrors(e: unknown): RuleErrors {
 	if (!(e instanceof ApiError)) return { form: errorMessage(e) };

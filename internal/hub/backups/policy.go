@@ -25,13 +25,20 @@ const (
 	windowLifetime     = 6 * time.Hour
 	windowGrace        = 10 * time.Minute
 	minimumBrakeBytes  = 100 << 20
+	// minimumCleanupReserve is what a maintenance window may take over the workspace's storage limit (S5-BUD-7), at
+	// least: one pack of the largest size.
+	minimumCleanupReserve = maxObjectBytes
+	// brakeRecent and brakeHistory are how far back the brake looks (S5-POL-5): a window a week before, and four weeks.
+	brakeRecent  = 8 * 24 * time.Hour
+	brakeHistory = 28 * 24 * time.Hour
 )
 
 type PolicyConfig struct {
 	MinKeepDays int
 	MinFreeGB   int64
-	// Space samples free and total bytes. Tests may supply a deterministic filesystem.
-	Space func(string) (free, total int64, err error)
+	// Space samples free and total bytes, Inodes free and total inodes (total 0: the file system has no limit).
+	// Tests may supply a deterministic filesystem.
+	Space, Inodes func(string) (free, total int64, err error)
 }
 
 type storagePolicy struct {
@@ -108,10 +115,19 @@ type maintenanceWindow struct {
 	closeMS                  *int64
 	startBytes, deletedBytes int64
 	allowed, held            bool
+	// low is the smallest start of the recent windows, high the largest one of the last weeks, this window included.
+	low, high int64
 }
 
 func (w maintenanceWindow) open(now int64) bool {
 	return w.command != "" && now < w.openMS+windowLifetime.Milliseconds() && (w.closeMS == nil || now < *w.closeMS)
+}
+
+// overBrake reports that deleting size more bytes from a repository that holds used would go past the brake
+// (S5-POL-5).
+func (w maintenanceWindow) overBrake(used, size int64) bool {
+	left := used - size
+	return w.deletedBytes+size > max(w.low/2, minimumBrakeBytes) || left < w.high/2 && w.high-left > minimumBrakeBytes
 }
 
 func (w maintenanceWindow) closing(now int64) bool {
@@ -122,6 +138,9 @@ func (w maintenanceWindow) closing(now int64) bool {
 func (s *Storage) RegisterPolicy(cfg PolicyConfig, engine *alerting.Engine, runner *jobs.Runner, restore *selfbackup.Service, opener alerting.Opener) error {
 	if cfg.Space == nil {
 		cfg.Space = filesystemSpace
+	}
+	if cfg.Inodes == nil {
+		cfg.Inodes = filesystemInodes
 	}
 	if opener == nil {
 		opener = engine
@@ -135,6 +154,9 @@ func (s *Storage) RegisterPolicy(cfg PolicyConfig, engine *alerting.Engine, runn
 		return err
 	}
 	if err := s.gateway.OnResult(maintenanceCommand, p.onResult); err != nil {
+		return err
+	}
+	if err := restore.OnRestore(p.restoreChanges); err != nil {
 		return err
 	}
 	if err := restore.OnRestore(p.restoreWindows); err != nil {
@@ -191,18 +213,11 @@ func (p *storagePolicy) scan(ctx context.Context, startup bool) error {
 			return err
 		}
 	}
-	p.mu.Lock()
-	previous := make(map[string]*repositoryState, len(p.repos))
-	for id, st := range p.repos {
-		previous[id] = st
-	}
-	p.mu.Unlock()
-	repos, err := allPolicyRepos(ctx, p.storage.db.Reader())
+	repos, err := p.knownRepos(ctx)
 	if err != nil {
 		return err
 	}
 	for _, record := range repos {
-		delete(previous, record.repo.id)
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -211,14 +226,30 @@ func (p *storagePolicy) scan(ctx context.Context, startup bool) error {
 			return err
 		}
 	}
+	return nil
+}
+
+// knownRepos reads every repository and forgets the counters of those that are gone: the hub command line purges
+// them in another process (S5-BUD-5). What is tracked is read first, so one created meanwhile stays.
+func (p *storagePolicy) knownRepos(ctx context.Context) ([]policyRecord, error) {
+	p.mu.Lock()
+	gone := maps.Clone(p.repos)
+	p.mu.Unlock()
+	repos, err := allPolicyRepos(ctx, p.storage.db.Reader())
+	if err != nil {
+		return nil, err
+	}
+	for _, record := range repos {
+		delete(gone, record.repo.id)
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	for id, st := range previous {
+	for id, st := range gone {
 		if p.repos[id] == st && st.reserved == 0 {
 			delete(p.repos, id)
 		}
 	}
-	return nil
+	return repos, nil
 }
 
 func (p *storagePolicy) scanRepository(ctx context.Context, st *repositoryState, record policyRecord, startup bool) error {
@@ -304,6 +335,9 @@ func (p *storagePolicy) flush(ctx context.Context) error {
 	return nil
 }
 
+// cleanupKinds are what restic writes to clean a repository: its locks, new indexes and repacked data.
+var cleanupKinds = map[string]bool{"locks": true, "index": true, "data": true}
+
 type reservation struct {
 	policy   *storagePolicy
 	state    *repositoryState
@@ -311,14 +345,17 @@ type reservation struct {
 	complete bool
 }
 
-func (p *storagePolicy) reserve(ctx context.Context, st *repositoryState, workspace string, bytes int64) (*reservation, error) {
+func (p *storagePolicy) reserve(ctx context.Context, st *repositoryState, workspace, kind string, bytes int64) (*reservation, error) {
 	limit, err := backupBudget(ctx, p.storage.db.Reader(), workspace)
 	if err != nil {
 		return nil, err
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	free, reserve, err := p.freeSpace()
+	if cleanupKinds[kind] && st.window.open(p.storage.clock.Now().UnixMilli()) {
+		limit += max(minimumCleanupReserve, limit/10)
+	}
+	disk, err := p.diskRoom()
 	if err != nil {
 		return nil, err
 	}
@@ -326,7 +363,7 @@ func (p *storagePolicy) reserve(ctx context.Context, st *repositoryState, worksp
 		st.refusal = storageRefusal{at: p.storage.clock.Now().UnixMilli(), code: "storage_quota"}
 		return nil, &httpx.Error{Status: http.StatusInsufficientStorage, Code: "storage_quota", Message: "workspace backup storage limit reached"}
 	}
-	if free < reserve || p.reserved > free-reserve || bytes > free-reserve-p.reserved {
+	if disk.lowInodes() || disk.lowSpace() || p.reserved > disk.free-disk.reserve || bytes > disk.free-disk.reserve-p.reserved {
 		st.refusal = storageRefusal{at: p.storage.clock.Now().UnixMilli(), code: "storage_reserve"}
 		return nil, &httpx.Error{Status: http.StatusInsufficientStorage, Code: "storage_reserve", Message: "hub backup storage reserve reached"}
 	}
@@ -362,14 +399,38 @@ func (r *reservation) finish(landed bool) {
 	}
 }
 
-func (p *storagePolicy) freeSpace() (int64, int64, error) {
-	free, _, reserve, err := p.diskSpace()
-	return free, reserve, err
+// diskRoom is the data file system's free space and inodes and what of them the hub keeps free (S5-BUD-2).
+type diskRoom struct {
+	free, total, reserve               int64
+	freeInodes, inodes, reservedInodes int64
 }
 
-func (p *storagePolicy) diskSpace() (int64, int64, int64, error) {
-	free, total, err := p.config.Space(p.storage.base)
-	return free, total, max(p.config.MinFreeGB<<30, total/10), err
+func (r diskRoom) lowSpace() bool  { return r.free < r.reserve }
+func (r diskRoom) lowInodes() bool { return r.inodes > 0 && r.freeInodes < r.reservedInodes }
+
+func (p *storagePolicy) diskRoom() (diskRoom, error) {
+	var r diskRoom
+	var err error
+	if r.free, r.total, err = p.config.Space(p.storage.base); err != nil {
+		return r, err
+	}
+	r.reserve = max(p.config.MinFreeGB<<30, r.total/10)
+	r.freeInodes, r.inodes, err = p.config.Inodes(p.storage.base)
+	r.reservedInodes = r.inodes / 10
+	return r, err
+}
+
+// filesystemInodes reports zeros for a file system without a fixed number of inodes, such as btrfs.
+func filesystemInodes(dir string) (int64, int64, error) {
+	var stat syscall.Statfs_t
+	if err := syscall.Statfs(dir, &stat); err != nil {
+		return 0, 0, err
+	}
+	free, total := stat.Ffree, stat.Files
+	if free > math.MaxInt64 || total > math.MaxInt64 {
+		return 0, 0, nil
+	}
+	return int64(free), int64(total), nil
 }
 
 func filesystemSpace(dir string) (int64, int64, error) {
@@ -390,17 +451,21 @@ func filesystemSpace(dir string) (int64, int64, error) {
 }
 
 func (p *storagePolicy) checkFreeSpace(ctx context.Context) error {
-	free, reserve, err := p.freeSpace()
+	disk, err := p.diskRoom()
 	if err != nil {
 		return err
 	}
+	reason := fmt.Sprintf("Backup storage has %d bytes free; reserve is %d bytes", disk.free, disk.reserve)
+	if disk.lowInodes() && !disk.lowSpace() {
+		reason = fmt.Sprintf("Backup storage has %d inodes free; reserve is %d inodes", disk.freeInodes, disk.reservedInodes)
+	}
 	e := alerting.Event{
 		SourceType: "hub", SourceID: "hub", SourceName: "Backup storage", Kind: "backup_storage_low",
-		Severity: alerting.Critical, URL: "/admin/settings", Reason: fmt.Sprintf("Backup storage has %d bytes free; reserve is %d bytes", free, reserve),
+		Severity: alerting.Critical, URL: "/admin/settings", Reason: reason,
 	}
 	return p.storage.db.Write(ctx, func(tx *db.Tx) error {
 		e.At = tx.Now()
-		if free < reserve {
+		if disk.lowSpace() || disk.lowInodes() {
 			return p.alerts.Open(ctx, tx, e)
 		}
 		return p.alerts.Resolve(ctx, tx, e)

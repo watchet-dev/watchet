@@ -46,13 +46,18 @@ tags and breadcrumbs, the tag distribution and a chart of events over 24 hours, 
 - **Ignore**: until you change it, for 1 or 24 hours, for the next 100 events, or a custom time or count.
 - **Delete issue**: deletes its events and counts; if the error happens again, it comes back as a new issue.
 
+Select issues in a list to resolve, ignore, reopen or delete them together. When someone fills a project with junk
+issues through a public DSN, delete them this way: every deleted issue frees a place under the project's issue limit.
+
 ## Alerts
 
 A new issue and a regression each send a notice to the workspace channels ("New error" and "Error came back").
-In the project's **Alerts** settings choose the lowest level that alerts (`error` by default) and, optionally, the
-environments that alert. A project sends at most 20 alerts in ten minutes, then one summary and nothing more until
-the ten minutes are over. Alerts leave out the error text unless **Error text in alerts** is on. Mute a project
-from the **Mute** menu on its page; see [Alerting](alerting.md) for channels and rules.
+In the project's **Alerts** settings choose the lowest level that alerts (`error` by default) and, optionally,
+the environments that alert. An issue first seen below that level or in another environment alerts once its
+first event passes both, for example when an error from staging reaches production. A project sends at most 20
+alerts in ten minutes, then one summary and nothing more until the ten minutes are over. Alerts leave out the
+error text unless **Error text in alerts** is on. Mute a project from the **Mute** menu on its page; see
+[Alerting](alerting.md) for channels and rules.
 
 ## Privacy
 
@@ -81,7 +86,8 @@ User counts use hashes that are only valid inside the project. Each privacy chan
 
 - Over the rate, the hub answers 429 with `Retry-After`, and SDKs slow down. Events over a storage budget or
   over the per-issue hour still count in the issue but are not stored.
-- Over the issue limit, new kinds of errors go into one shared "Too many issues" issue.
+- Over the issue limit, new kinds of errors go into one shared "Too many issues" issue until issues are deleted or
+  expire.
 - A request may be up to 1 MiB, 5 MiB decompressed, with gzip or deflate; anything larger gets 413, another
   encoding 415. An envelope holds at most 100 items and 10 events, 1 MiB each; the rest are dropped. A stored
   event is trimmed to 64 KiB.

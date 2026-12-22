@@ -10,9 +10,13 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/servers"
 )
 
-// RegisterRepositoryLifecycle archives repositories before servers and workspaces are purged.
+// RegisterRepositoryLifecycle archives repositories before servers and workspaces are purged, and reports new agent
+// tokens of servers with backups.
 func (s *Storage) RegisterRepositoryLifecycle(servers *servers.Service, tasks *maintenance.Service) error {
 	if err := servers.RegisterPurge("backups", s.archiveServer); err != nil {
+		return err
+	}
+	if err := servers.RegisterTokenHook(s.tokenRotated); err != nil {
 		return err
 	}
 	return tasks.RegisterPurge("backups", s.PurgeWorkspace)
@@ -145,6 +149,9 @@ func (s *Storage) PurgeRepository(ctx context.Context, ref string) error {
 	if !repo.place.ownBucket() {
 		objects, err := s.objects(ctx, repo.policyRepo())
 		if err != nil {
+			return err
+		}
+		if err := s.db.Write(ctx, func(tx *db.Tx) error { return startPurge(ctx, tx, repo.ID) }); err != nil {
 			return err
 		}
 		if err := objects.purge(ctx); err != nil {

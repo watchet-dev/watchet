@@ -3,7 +3,7 @@
 This supersedes the Stage 1 reservation of agent.update. Manual installs and upgrades use the install script of the
 release ([Stage 8](../stage-8/00-releases.md)).
 
-- **S7-API-1** Only members with servers.commands in the owning workspace may request an update. Reject caller arguments. Reuse the command ID of an active update, whatever its target, or of a completed update to the same target.
+- **S7-API-1** Only members with servers.commands in the owning workspace may request an update. Reject caller arguments. Reuse the command ID of an active update, whatever its target, or of a completed update to the same target while the agent reports that version (an agent restored from an older snapshot is updated again).
 - **S7-API-2** Persist downloading, verifying and restarting until the terminal result.
 - **S7-API-3** A hub advertises its agent release (S8-HUB-2) as the remote target. A build without one advertises none and rejects agent.update with update_disabled.
 - **S7-UPD-1** Require a strictly newer stable numeric target. A current build after a tag (`0.1.0-5-gabc123`) counts as newer than that tag; builds without a tag (`dev`, `main`) are never updated.

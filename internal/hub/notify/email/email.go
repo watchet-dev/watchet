@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 
 	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/db"
@@ -22,9 +23,13 @@ const (
 	Quota        = "emails_day"
 	defaultQuota = 100
 
-	// Skip codes of a delivery over a limit (S15-LIM-1).
+	// Skip codes of a delivery over a limit (S15-LIM-1, S15-LIM-4).
 	LimitWorkspace = "email_limit_workspace"
 	LimitHub       = "email_limit_hub"
+	LimitSource    = "email_limit_source"
+
+	// hubReserve is the part of the hub's daily limit, one in that many, only the hub's own channels use (S15-LIM-5).
+	hubReserve = 10
 )
 
 // ErrOff is the error of a send without SMTP settings (S15-MAIL-3).
@@ -103,7 +108,7 @@ func (s *Service) Send(ctx context.Context, raw json.RawMessage, m notify.Messag
 	if id, ok := notify.Workspace(ctx); ok {
 		scope = &id
 	}
-	reservation, err := s.reserve(ctx, scope, len(c.To))
+	reservation, err := s.reserve(ctx, scope, m.SourceKey(), len(c.To))
 	if err != nil {
 		return err
 	}
@@ -123,7 +128,7 @@ func (s *Service) Send(ctx context.Context, raw json.RawMessage, m notify.Messag
 
 // reserve counts an attempt against the limits before the hub connects (S15-LIM-1). The single writer makes the
 // check and the insert one step, so concurrent sends cannot pass a limit together.
-func (s *Service) reserve(ctx context.Context, workspaceID *string, recipients int) (string, error) {
+func (s *Service) reserve(ctx context.Context, workspaceID *string, source string, recipients int) (string, error) {
 	id := db.NewID(s.clock)
 	err := s.db.Write(ctx, func(tx *db.Tx) error {
 		since := tx.Now().Add(-window)
@@ -142,21 +147,47 @@ func (s *Service) reserve(ctx context.Context, workspaceID *string, recipients i
 			return &notify.Skip{Code: LimitHub}
 		}
 		if workspaceID != nil {
-			limit, err := s.quota.Limit(ctx, tx, *workspaceID, Quota)
-			if err != nil {
+			if err := s.checkWorkspace(ctx, tx, *workspaceID, source, int64(recipients), int64(stored.DailyLimit), since); err != nil {
 				return err
-			}
-			used, err := sent(ctx, tx, workspaceID, since)
-			if err != nil {
-				return err
-			}
-			if used+int64(recipients) > int64(limit) {
-				return &notify.Skip{Code: LimitWorkspace}
 			}
 		}
-		return insertSend(ctx, tx, id, workspaceID, recipients)
+		return insertSend(ctx, tx, id, workspaceID, source, recipients)
 	})
 	return id, err
+}
+
+// checkWorkspace refuses an email of a workspace that would take the hub's reserve (S15-LIM-5), pass the
+// workspace's limit, or be about an object that used up half of that limit already (S15-LIM-4).
+func (s *Service) checkWorkspace(ctx context.Context, tx *db.Tx, id, source string, recipients, hubLimit int64, since time.Time) error {
+	shared, err := sentByWorkspaces(ctx, tx, since)
+	if err != nil {
+		return err
+	}
+	if shared+recipients > hubLimit-hubLimit/hubReserve {
+		return &notify.Skip{Code: LimitHub}
+	}
+	limit, err := s.quota.Limit(ctx, tx, id, Quota)
+	if err != nil {
+		return err
+	}
+	used, err := sent(ctx, tx, &id, since)
+	if err != nil {
+		return err
+	}
+	if used+recipients > int64(limit) {
+		return &notify.Skip{Code: LimitWorkspace}
+	}
+	if source == "" {
+		return nil
+	}
+	about, err := sentAbout(ctx, tx, id, source, since)
+	if err != nil {
+		return err
+	}
+	if 2*about >= int64(limit) {
+		return &notify.Skip{Code: LimitSource}
+	}
+	return nil
 }
 
 func (s *Service) release(ctx context.Context, id string) error {

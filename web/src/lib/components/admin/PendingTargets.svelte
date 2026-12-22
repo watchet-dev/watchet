@@ -4,7 +4,7 @@
 	// list is the admin layout's poll, so the menu's count follows every action here.
 	import type { PendingTarget } from '#lib/api/types/admin.js';
 	import { explainProbe } from '#lib/components/backups/probe.js';
-	import { pendingPhase } from '#lib/components/backups/targets.js';
+	import { applyErrorKey, pendingPhase } from '#lib/components/backups/targets.js';
 	import ConfirmDialog from '#lib/components/common/ConfirmDialog.svelte';
 	import EmptyState from '#lib/components/common/EmptyState.svelte';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
@@ -121,6 +121,14 @@
 								{formatDateTime(tg.effective_ms)}
 							{:else}
 								<span class="text-text-tertiary">{t('admin.storage.after_approval')}</span>
+							{/if}
+							{#if tg.apply_error}
+								<div class="max-w-[20rem] text-xs whitespace-normal text-warning">
+									{t('backups.target.apply_failed', {
+										time: tg.apply_error_ms != null ? formatDateTime(tg.apply_error_ms) : '—',
+										reason: t(applyErrorKey(tg.apply_error))
+									})}
+								</div>
 							{/if}
 						</Table.Cell>
 						<Table.Cell>

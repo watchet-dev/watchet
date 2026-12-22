@@ -52,10 +52,9 @@
 	const sections: {
 		id: string;
 		defs: FieldDef[];
-		confirm?: boolean;
 		layout: 'stack' | 'rows';
 	}[] = [
-		{ id: 'urls', defs: URL_FIELDS, confirm: true, layout: 'stack' },
+		{ id: 'urls', defs: URL_FIELDS, layout: 'stack' },
 		{ id: 'retention', defs: RETENTION_FIELDS, layout: 'rows' },
 		{ id: 'thresholds', defs: THRESHOLD_FIELDS, layout: 'rows' },
 		{ id: 'agents', defs: AGENT_FIELDS, layout: 'rows' },
@@ -123,7 +122,6 @@
 						<SettingsSection
 							settings={data}
 							defs={s.defs}
-							needsConfirm={s.confirm}
 							layout={s.layout}
 							onsaved={handleSaved}
 						/>

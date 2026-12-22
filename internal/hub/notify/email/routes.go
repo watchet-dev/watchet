@@ -3,10 +3,12 @@ package email
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
 	"net/netip"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -26,22 +28,28 @@ const (
 	maxLimit    = 10000
 )
 
-// Routes serves the SMTP settings (S15-SMTP-1…3).
+// Routes serves the SMTP settings (S15-SMTP-1…4).
 type Routes struct {
 	Email  *Service
 	Access *access.Service
 }
 
+// The confirmed actions: they decide where every workspace's email goes, and whether it goes at all (S15-SMTP-4).
+const (
+	updateAction = "smtp.update"
+	deleteAction = "smtp.delete"
+)
+
 // Register adds the actions and mounts the routes.
 func (a *Routes) Register(r *httpx.Router) error {
-	for _, name := range []string{"smtp.update", "smtp.delete"} {
-		if err := a.Access.RegisterAction(access.Action{Name: name, Policy: access.Admin, Write: true}); err != nil {
+	for _, name := range []string{updateAction, deleteAction} {
+		if err := a.Access.RegisterAction(access.Action{Name: name, Policy: access.Admin, Write: true, Confirm: true, Code: true}); err != nil {
 			return err
 		}
 	}
 	r.Handle("GET "+root+"/hub/smtp", access.Admin, a.get)
-	r.Handle("PUT "+root+"/hub/smtp", access.Admin, a.put)
-	r.Handle("DELETE "+root+"/hub/smtp", access.Admin, a.remove)
+	r.Handle("PUT "+root+"/hub/smtp", access.Admin, a.put, httpx.Confirm(updateAction))
+	r.Handle("DELETE "+root+"/hub/smtp", access.Admin, a.remove, httpx.Confirm(deleteAction))
 	r.Handle("POST "+root+"/hub/smtp/test", access.Admin, a.test)
 	r.Handle("GET "+root+"/smtp", access.Session, a.configured)
 	return nil
@@ -133,8 +141,22 @@ func (b putBody) Validate() httpx.FieldErrors {
 	return f
 }
 
+type serverChange struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+}
+
 type changedMeta struct {
-	Fields []string `json:"fields"`
+	Fields []string     `json:"fields,omitempty"`
+	Server serverChange `json:"server"`
+}
+
+// hostPort is the server as the audit names it, "" without one.
+func hostPort(s settings.SMTP) string {
+	if s.Host == "" {
+		return ""
+	}
+	return net.JoinHostPort(s.Host, strconv.Itoa(s.Port))
 }
 
 func (a *Routes) put(w http.ResponseWriter, r *http.Request) error {
@@ -155,7 +177,7 @@ func (a *Routes) put(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	err = s.db.Write(ctx, func(tx *db.Tx) error {
-		if err := a.Access.Require(ctx, tx, "smtp.update", ""); err != nil {
+		if err := a.Access.Require(ctx, tx, updateAction, ""); err != nil {
 			return err
 		}
 		current, err := settings.GetSMTP(ctx, tx)
@@ -183,6 +205,9 @@ func (a *Routes) put(w http.ResponseWriter, r *http.Request) error {
 				Fields: httpx.FieldErrors{"password": {Code: "required", Message: "enter the password of this user"}},
 			}
 		}
+		if err := a.Access.RequireConfirm(ctx, tx, updateAction, settingsRowID); err != nil {
+			return err
+		}
 		fields := changed(current, next, sealed != "")
 		if len(fields) == 0 {
 			return nil
@@ -191,7 +216,8 @@ func (a *Routes) put(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		return access.Audit(ctx, tx, access.Entry{
-			Action: "smtp.update", TargetType: "settings", TargetID: settingsRowID, Meta: changedMeta{Fields: fields},
+			Action: updateAction, TargetType: "settings", TargetID: settingsRowID,
+			Meta: changedMeta{Fields: fields, Server: serverChange{From: hostPort(current), To: hostPort(next)}},
 		})
 	})
 	if err != nil {
@@ -200,7 +226,7 @@ func (a *Routes) put(w http.ResponseWriter, r *http.Request) error {
 	return a.get(w, r)
 }
 
-// changed names the fields a save changes, for the audit; never their values.
+// changed names the fields a save changes, for the audit; of their values it holds only the server's address.
 func changed(from, to settings.SMTP, newPassword bool) []string {
 	var fields []string
 	for _, f := range []struct {
@@ -226,7 +252,10 @@ func changed(from, to settings.SMTP, newPassword bool) []string {
 func (a *Routes) remove(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	err := a.Email.db.Write(ctx, func(tx *db.Tx) error {
-		if err := a.Access.Require(ctx, tx, "smtp.delete", ""); err != nil {
+		if err := a.Access.Require(ctx, tx, deleteAction, ""); err != nil {
+			return err
+		}
+		if err := a.Access.RequireConfirm(ctx, tx, deleteAction, settingsRowID); err != nil {
 			return err
 		}
 		current, err := settings.GetSMTP(ctx, tx)
@@ -240,7 +269,10 @@ func (a *Routes) remove(w http.ResponseWriter, r *http.Request) error {
 		if err := settings.SetSMTP(ctx, tx, cleared); err != nil {
 			return err
 		}
-		return access.Audit(ctx, tx, access.Entry{Action: "smtp.delete", TargetType: "settings", TargetID: settingsRowID})
+		return access.Audit(ctx, tx, access.Entry{
+			Action: deleteAction, TargetType: "settings", TargetID: settingsRowID,
+			Meta: changedMeta{Server: serverChange{From: hostPort(current)}},
+		})
 	})
 	if err != nil {
 		return err

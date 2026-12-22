@@ -1,6 +1,7 @@
 <script lang="ts">
 	// One section of the admin settings: its own fields; Save sends only the changed ones
-	// (PATCH /settings). URL changes need a confirm token `settings.urls` [global] (S0-SET-2).
+	// (PATCH /settings). A change of the URLs or the network check targets, and a limit
+	// that deletes history or archives, need a confirm token (S0-SET-2, S0-SET-5, S1-NET-5).
 	import { untrack, type Snippet } from 'svelte';
 	import { api } from '#lib/api/http.js';
 	import type { HubSettings } from '#lib/api/types/admin.js';
@@ -12,26 +13,25 @@
 	import { errorMessage, fieldErrors, fieldMessage } from '#lib/utils/errors.js';
 	import SettingsField from './SettingsField.svelte';
 	import { card } from '#lib/components/common/styles.js';
-	import { diff, groupFields, toDraft, type Draft, type FieldDef } from './settingsFields.js';
+	import {
+		confirmFor,
+		diff,
+		groupFields,
+		toDraft,
+		type ConfirmAction,
+		type Draft,
+		type FieldDef
+	} from './settingsFields.js';
 
 	type Props = {
 		settings: HubSettings;
 		defs: FieldDef[];
-		/** Ask for the password before saving (URL fields). */
-		needsConfirm?: boolean;
 		/** `rows`: compact rows in cards, one card per field group; `stack`: full-width fields. */
 		layout?: 'stack' | 'rows';
 		onsaved: (s: HubSettings) => void;
 		children?: Snippet;
 	};
-	let {
-		settings,
-		defs,
-		needsConfirm = false,
-		layout = 'stack',
-		onsaved,
-		children
-	}: Props = $props();
+	let { settings, defs, layout = 'stack', onsaved, children }: Props = $props();
 
 	const shown = $derived(defs.filter((f) => settings[f.key] !== undefined));
 	// The draft starts from the loaded row and is replaced by every row this section saves; a save
@@ -49,6 +49,12 @@
 	let message = $state<string>();
 	let busy = $state(false);
 	let confirmOpen = $state(false);
+	let confirmAction = $state<ConfirmAction>('settings.urls');
+	const CONFIRM_TEXTS: Record<ConfirmAction, string> = {
+		'settings.urls': 'admin.set.urls_confirm',
+		'settings.netcheck': 'admin.set.netcheck_confirm',
+		'settings.retention': 'admin.set.retention_confirm'
+	};
 
 	const changed = $derived(Object.keys(diff(settings, defs, draft).body).length > 0);
 
@@ -58,6 +64,17 @@
 		draft = toDraft(s, defs);
 		onsaved(s);
 		toast.success(t('admin.set.saved'));
+	}
+
+	// A refused field is shown on the field, so the dialog closes; any other failure stays in the dialog.
+	async function handleConfirmed(token: string | undefined) {
+		try {
+			await send(diff(settings, defs, draft).body, token);
+		} catch (err) {
+			const fields = fieldErrors(err, 'settings');
+			if (!Object.keys(fields).length) throw err;
+			hubErrors = fields;
+		}
 	}
 
 	function handleCancel() {
@@ -74,7 +91,9 @@
 		hubErrors = {};
 		message = undefined;
 		if (Object.keys(codes).length || !Object.keys(r.body).length) return;
-		if (needsConfirm) {
+		const action = confirmFor(r.body, settings);
+		if (action) {
+			confirmAction = action;
 			confirmOpen = true;
 			return;
 		}
@@ -124,15 +143,13 @@
 	{/if}
 </form>
 
-{#if needsConfirm}
-	<ConfirmDialog
-		bind:open={confirmOpen}
-		title={t('admin.set.urls_confirm_title')}
-		description={t('admin.set.urls_confirm_text')}
-		confirmLabel={t('common.save')}
-		tone="primary"
-		confirmAction={{ action: 'settings.urls', target: 'global' }}
-		scope="settings"
-		onconfirm={(token: string | undefined) => send(diff(settings, defs, draft).body, token)}
-	/>
-{/if}
+<ConfirmDialog
+	bind:open={confirmOpen}
+	title={t(`${CONFIRM_TEXTS[confirmAction]}_title`)}
+	description={t(`${CONFIRM_TEXTS[confirmAction]}_text`)}
+	confirmLabel={t('common.save')}
+	tone={confirmAction === 'settings.retention' ? 'danger' : 'primary'}
+	confirmAction={{ action: confirmAction, target: 'global' }}
+	scope="settings"
+	onconfirm={handleConfirmed}
+/>

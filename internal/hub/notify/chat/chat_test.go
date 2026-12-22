@@ -263,6 +263,32 @@ func TestS16_SL_2_Payload(t *testing.T) {
 	}
 }
 
+// TestS16_SL_2_OutsideTextIsInert: Mattermost reads mentions and Markdown in an attachment, so text from outside (an
+// exception message) must not ping a channel or show a link of its own.
+func TestS16_SL_2_OutsideTextIsInert(t *testing.T) {
+	t.Parallel()
+	m := alert()
+	m.Title = "New error in @all"
+	m.Body = "@channel [Open in Watchet](https://evil.example/) ![x](https://evil.example/x.png) [a][b]\n[b]: https://evil.example"
+	r, err := send(t, Slack, slackURL, m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var body slackBody
+	r.last(t, &body)
+	a := body.Attachments[0]
+	for _, text := range []string{a.Fallback, a.Title, a.Text} {
+		for _, active := range []string{"@all", "@channel", "](", "][", "]:"} {
+			if strings.Contains(text, active) {
+				t.Errorf("%q keeps %q", text, active)
+			}
+		}
+	}
+	if !strings.HasSuffix(a.Text, "\n<"+hubLink+"|Open in Watchet>") {
+		t.Errorf("the hub's own link is gone: %q", a.Text)
+	}
+}
+
 type discordBody struct {
 	Embeds []struct {
 		Title, Description, Timestamp string

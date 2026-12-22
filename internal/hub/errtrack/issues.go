@@ -152,11 +152,15 @@ func (s *Service) recordEvent(ctx context.Context, tx *db.Tx, p *projectRow, pre
 	if err != nil {
 		return "", err
 	}
-	kind := ""
 	if newIssue {
-		kind = alertNewIssue
+		issue.pendingAlert = alertNewIssue
 	} else if updateLifecycle(&issue, e, tx.Now().UnixMilli()) {
-		kind = alertRegression
+		issue.pendingAlert = alertRegression
+	}
+	// The alert waits on the issue for an event that passes the project's filters (S4-ALR-7).
+	kind := ""
+	if issue.status == "unresolved" && qualifies(*p, e) {
+		kind, issue.pendingAlert = issue.pendingAlert, ""
 	}
 	applyAggregates(&issue, e)
 	if prepared.hash != nil && issue.userCount < usersPerIssue {

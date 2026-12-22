@@ -100,7 +100,7 @@ export default {
 	'overview.start.site': 'Add a site',
 	'overview.start.server': 'Add a server',
 
-	'overview.notice.undelivered': 'Nobody got this notice: the workspace had no enabled channel.',
+	'overview.notice.undelivered': 'No channel has delivered this notice yet. Check the channels.',
 	'overview.notice.add': 'Set up a channel',
 	'overview.notice.collapse': 'Collapse',
 	'overview.notice.expand': 'Show',

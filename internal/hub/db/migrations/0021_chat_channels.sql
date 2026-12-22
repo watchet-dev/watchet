@@ -45,5 +45,8 @@ CREATE TABLE telegram_presses (
     created INTEGER NOT NULL
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX telegram_presses_created ON telegram_presses (created);
+-- The version row is written here too: a kill between this COMMIT and Goose's own row would otherwise leave a
+-- database on which the migration cannot run again. Goose adds a second row, which it allows (S0-MIG-7).
+INSERT INTO goose_db_version (version_id, is_applied) VALUES (21, 1);
 COMMIT;
 PRAGMA foreign_keys = ON;

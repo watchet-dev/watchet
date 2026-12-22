@@ -43,5 +43,6 @@ export default {
 	'auth.login.back': 'Back',
 	'auth.login.code_invalid':
 		'Wrong code. Enter the current code from the app or an unused recovery code.',
+	'auth.login.code_wait': 'Too many attempts, retry in {s} s or enter a recovery code.',
 	'auth.login.code_expired': 'The sign-in expired. Enter your password again.'
 };

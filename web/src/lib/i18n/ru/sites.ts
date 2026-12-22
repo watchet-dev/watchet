@@ -134,6 +134,7 @@ export default {
 	'sites.form.headers_hint': 'Значения хранятся зашифрованными и больше не показываются.',
 	'sites.form.header_name': 'Имя',
 	'sites.form.header_value': 'Значение',
+	'sites.form.header_keep': 'Пусто: оставить как есть',
 	'sites.form.header_add': 'Добавить заголовок',
 	'sites.form.header_remove': 'Удалить заголовок',
 	'sites.form.follow_redirects': 'Следовать редиректам (до 5)',

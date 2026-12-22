@@ -78,7 +78,10 @@ func TestS0_MEM_4_ExplicitMembershipRoutes(t *testing.T) {
 	}
 }
 
-const matrixAPI = "/api/watchet"
+const (
+	matrixAPI      = "/api/watchet"
+	targetKeyRoute = "POST /api/watchet/w/{ws}/backups/target/key"
+)
 
 type matrixRow struct {
 	pattern string
@@ -189,14 +192,14 @@ var matrix = []matrixRow{
 	{"GET /api/watchet/hub/incidents/{id}", adminRow, ""},
 	{"POST /api/watchet/hub/incidents/{id}/ack", adminRow, ""},
 	{"GET /api/watchet/hub/notifications", adminRow, ""},
-	// Stage 9: the hub's Telegram bot. Without a bot a link cannot be created (409); PUT without a token is 400.
+	// Stage 9: the hub's Telegram bot. Without a bot a link cannot be created (409).
 	{"GET /api/watchet/hub/telegram-bot", adminRow, ""},
-	{"PUT /api/watchet/hub/telegram-bot", hubRow(400), ""},
-	{"DELETE /api/watchet/hub/telegram-bot", hubRow(204), ""},
+	{"PUT /api/watchet/hub/telegram-bot", hubRow(200), "telegram_bot.update"},
+	{"DELETE /api/watchet/hub/telegram-bot", hubRow(204), "telegram_bot.delete"},
 	{"GET /api/watchet/telegram-bot", sessionRow, ""},
 	{"GET /api/watchet/hub/smtp", adminRow, ""},
-	{"PUT /api/watchet/hub/smtp", hubRow(400), ""},
-	{"DELETE /api/watchet/hub/smtp", hubRow(204), ""},
+	{"PUT /api/watchet/hub/smtp", hubRow(200), "smtp.update"},
+	{"DELETE /api/watchet/hub/smtp", hubRow(204), "smtp.delete"},
 	{"POST /api/watchet/hub/smtp/test", hubRow(400), ""},
 	{"GET /api/watchet/smtp", sessionRow, ""},
 	{"POST /api/watchet/w/{ws}/telegram-links", wsWriteRow(409), ""},
@@ -302,6 +305,9 @@ var matrix = []matrixRow{
 	{"GET /api/watchet/hub/backups/storage", adminRow, ""},
 	{"GET /api/watchet/w/{ws}/backups/target", wsReadRow, ""},
 	{"POST /api/watchet/w/{ws}/backups/target", wsWriteRow(201), "backup.target_propose"},
+	// The hub never connects to the loopback address of the seeded bucket: an allowed caller gets as far as the probe,
+	// and a failed probe leaves the confirm token unused.
+	{targetKeyRoute, wsWriteRow(422), "backup.target_key"},
 	{"POST /api/watchet/w/{ws}/backups/target/cancel", wsWriteRow(200), ""},
 	{"GET /api/watchet/hub/backups/targets", adminRow, ""},
 	{"POST /api/watchet/hub/backups/targets/{id}/approve", hubRow(200), "backup.target_approve"},
@@ -367,6 +373,9 @@ func newMatrixFixture(t *testing.T, pattern string) matrixFixture {
 	opts := []apptest.Option{apptest.WithAdmin(), apptest.WithAgents(), apptest.WithModules(new(matrixProbes)), apptest.WithEnv(env)}
 	if strings.Contains(pattern, "/sites") || strings.Contains(pattern, "/ssl") {
 		opts = append(opts, apptest.WithFakeNet(true))
+	}
+	if strings.Contains(pattern, "/hub/telegram-bot") {
+		opts = append(opts, apptest.WithTelegram())
 	}
 	h := apptest.New(t, opts...)
 	s := h.Seed()
@@ -467,6 +476,9 @@ VALUES ('mx-repo',?,?,'Matrix agent','restic/'||?,1,1)`, f.seed.W.ID, f.serverID
 			f.h.Exec(f.t, `INSERT INTO backup_targets(id,workspace_id,kind,endpoint,bucket,access_key_id,state,proposed_by,
 proposed_ms,approved_ms,effective_ms,applied_ms,updated)
 VALUES ('mx-bucket',?,'bucket','https://s3.example.test','mx-bucket','MXKEY','active','mx',1,1,1,1,1)`, f.seed.W.ID)
+			if row.pattern == targetKeyRoute {
+				f.h.Exec(f.t, "UPDATE backup_targets SET endpoint='https://127.0.0.1:1',region='us-east-1' WHERE id='mx-bucket'")
+			}
 			if row.pattern != "POST /api/watchet/w/{ws}/backups/target" {
 				f.h.Exec(f.t, `INSERT INTO backup_targets(id,workspace_id,kind,state,proposed_by,proposed_ms,updated)
 VALUES ('mx-target',?,'hub','proposed','mx',1,1)`, f.seed.W.ID)
@@ -565,6 +577,8 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 	switch row.pattern {
 	case "POST /api/watchet/w/{ws}/backups/target":
 		body = map[string]string{"kind": "hub"}
+	case targetKeyRoute:
+		body = map[string]string{"access_key_id": "MXKEY2", "secret_access_key": "matrix-secret"}
 	case "POST /api/watchet/w/{ws}/errors/projects", "PATCH /api/watchet/w/{ws}/errors/projects/{id}":
 		body = map[string]string{"name": "Matrix update"}
 	case "PATCH /api/watchet/w/{ws}/errors/issues/{id}":
@@ -658,6 +672,12 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 		body = map[string]bool{"totp_required": false}
 	case "PATCH /api/watchet/settings":
 		body, target = map[string]string{"machine_url": "https://machine.test.local"}, "global"
+		if row.action == "settings.netcheck" {
+			body = map[string]string{"netcheck_targets": "192.0.2.1:443"}
+		}
+		if row.action == "settings.retention" {
+			body = map[string]int{"self_backup_keep": 6}
+		}
 	case "POST /api/watchet/workspaces":
 		body = map[string]string{"name": "New Workspace", "slug": "new-workspace"}
 	case "PATCH /api/watchet/workspaces/{id}":
@@ -678,8 +698,15 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 		id = "mx-link-w"
 	case "GET /api/watchet/hub/telegram-links/{id}":
 		id = "mx-link-h"
-	case "PUT /api/watchet/hub/telegram-bot", "POST /api/watchet/w/{ws}/telegram-links", "POST /api/watchet/hub/telegram-links",
-		"PUT /api/watchet/hub/smtp", "POST /api/watchet/hub/smtp/test":
+	case "PUT /api/watchet/hub/telegram-bot":
+		body, target = map[string]string{"token": "123456:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij"}, "global"
+	case "PUT /api/watchet/hub/smtp":
+		body, target = map[string]any{
+			"host": "smtp.example.com", "port": 587, "security": "starttls", "from": "alerts@example.com", "daily_limit": 300,
+		}, "global"
+	case "DELETE /api/watchet/hub/telegram-bot", "DELETE /api/watchet/hub/smtp":
+		target = "global"
+	case "POST /api/watchet/w/{ws}/telegram-links", "POST /api/watchet/hub/telegram-links", "POST /api/watchet/hub/smtp/test":
 		body = map[string]string{}
 	case "POST /api/watchet/w/{ws}/alert-rules":
 		body = map[string]string{"name": "Override", "kind": "matrix_down", "target_type": "matrix", "target_id": "new"}
@@ -782,7 +809,7 @@ func (f matrixFixture) exercise(row matrixRow, state string) {
 				want, code = 404, "not_found"
 			case state == "deleted" && actor == 4 && req.method != "GET" && want < 300:
 				want, code = 409, "workspace_deleted"
-			case state == "suspended" && actor == 3 && req.method != "GET" && want < 300:
+			case state == "suspended" && actor == 3 && req.method != "GET" && (want < 300 || row.pattern == targetKeyRoute):
 				want, code = 409, "workspace_suspended"
 			}
 			var opts []apptest.ReqOption
@@ -904,7 +931,9 @@ func TestS0_MAT_4_LossOfAccess(t *testing.T) {
 
 func TestS0_MAT_5_ConfirmationMatrix(t *testing.T) {
 	rows := append([]matrixRow(nil), matrix...)
-	rows = append(rows, matrixRow{"PATCH /api/watchet/users/{id}", adminRow, "user.admin"})
+	rows = append(rows, matrixRow{"PATCH /api/watchet/users/{id}", adminRow, "user.admin"},
+		matrixRow{"PATCH /api/watchet/settings", adminRow, "settings.netcheck"},
+		matrixRow{"PATCH /api/watchet/settings", adminRow, "settings.retention"})
 	for _, row := range rows {
 		if row.action == "" {
 			continue
@@ -959,8 +988,17 @@ func TestS0_MAT_5_ConfirmationMatrix(t *testing.T) {
 			f.want(send(expired), 403, "confirm_invalid")
 			valid := issue(client, row.action, req.target)
 			f.want(send(valid), expected, "")
-			if row.action == "settings.urls" {
+			if row.pattern == targetKeyRoute {
+				f.want(send(valid), expected, "probe_failed")
+				return
+			}
+			switch row.action {
+			case "settings.urls":
 				req.body = map[string]string{"machine_url": "https://another-machine.test.local"}
+			case "settings.netcheck":
+				req.body = map[string]string{"netcheck_targets": "192.0.2.2:443"}
+			case "settings.retention":
+				req.body = map[string]int{"self_backup_keep": 5}
 			}
 			if row.action == "server.delete" {
 				f.want(send(valid), 404, "not_found")

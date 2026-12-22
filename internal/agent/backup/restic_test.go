@@ -416,3 +416,38 @@ exit 1
 		t.Fatal("the reload sent during startup was not reported")
 	}
 }
+
+// The database container is often still starting when the agent starts after a reboot.
+func TestS5_CONF_4_S5_AGT_3_RunRepeatsAFailedToolCheck(t *testing.T) {
+	engine, options := resticFixture(t, "0.20.0", `
+printf '{"message_type":"summary","snapshot_id":"`+testSnapshot+`","total_bytes_processed":27,"data_added":12}\n'
+`)
+	tool := filepath.Join(options.Search, "pg_dump")
+	writeExecutable(t, tool, "exit 1\n")
+	registry, sender := &module.Registry{}, &lockedSender{}
+	if err := engine.Register(registry, &cmd.Registry{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.Start(t.Context(), sender); err != nil {
+		t.Fatal(err)
+	}
+	applyRepository(registry, testRepository)
+	run := func() RunResult { return engine.run(t.Context(), json.RawMessage(runArgs), func(any) {}) }
+	if result := run(); result.OK || result.Error != "pg_dump version check failed" {
+		t.Fatalf("run without the tool: %+v", result)
+	}
+	reports := len(sender.reports)
+	writeExecutable(t, tool, "printf 'pg_dump fixture 1.0\\n'\n")
+	if result := run(); !result.OK {
+		t.Fatalf("run after the tool came back: %+v", result)
+	}
+	if len(sender.reports) != reports+1 {
+		t.Fatalf("the hub got %d new reports", len(sender.reports)-reports)
+	}
+	if source := sender.reports[reports].Sources[0]; source.Error != "" || source.ToolVersion != "pg_dump fixture 1.0" {
+		t.Fatalf("reported source: %+v", source)
+	}
+	if result := run(); !result.OK || len(sender.reports) != reports+1 {
+		t.Fatalf("next run: %+v, reports %d", result, len(sender.reports)-reports)
+	}
+}

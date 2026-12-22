@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Changes a member's role and permission keys (S6-PERM-4). The actor's own keys bound what
-	// can change; the password confirms the change (member.update).
+	// can change; the password, and the code with two-factor sign-in on, confirm the change
+	// (member.update, S18-CNF-1).
 	import { api, ws } from '#lib/api/http.js';
 	import type { Member, Permission, Role } from '#lib/api/types/core.js';
 	import { t } from '#lib/i18n/index.svelte.js';
@@ -11,8 +12,11 @@
 	import { changed } from '#lib/components/common/unsaved.js';
 	import SelectInput from '#lib/components/common/SelectInput.svelte';
 	import PasswordField from '#lib/components/common/PasswordField.svelte';
+	import CodeField from '#lib/components/common/CodeField.svelte';
 	import { withConfirm } from '#lib/components/common/confirm.js';
+	import { needsCode } from '#lib/components/common/twofactor.js';
 	import { toast } from '#lib/components/common/toast.js';
+	import { auth } from '#lib/stores/auth.svelte.js';
 	import PermissionPicker from './PermissionPicker.svelte';
 	import { inviteDefaults } from './permissions.js';
 
@@ -29,12 +33,14 @@
 	let role = $state<Role>('developer');
 	let keys = $state<Permission[]>([]);
 	let password = $state('');
+	let code = $state('');
+	const withCode = $derived(needsCode('member.update', auth.me?.user.totp ?? false));
 	let errors = $state<Record<string, string>>({});
 	let message = $state<string>();
 	let busy = $state(false);
 	let initial = $state.raw<{ role: Role; keys: Permission[] }>({ role: 'developer', keys: [] });
 	// Keys compare as a set: a key turned off and on again comes back in the picker's order. The
-	// password is cheap to retype and does not count as unsaved input.
+	// password and the code are cheap to retype and do not count as unsaved input.
 	const dirty = $derived(changed(initial, { role, keys: [...keys].sort() }));
 
 	$effect(() => {
@@ -43,7 +49,7 @@
 			const k = member.role === 'developer' ? [...member.permissions] : inviteDefaults(mine);
 			keys = k;
 			initial = { role: member.role, keys: [...k].sort() };
-			password = '';
+			password = code = '';
 			errors = {};
 			message = undefined;
 		}
@@ -70,7 +76,8 @@
 					confirm: token
 				});
 			},
-			'settings'
+			'settings',
+			withCode ? code : ''
 		);
 		busy = false;
 		if (r.ok) {
@@ -78,7 +85,11 @@
 			onsaved();
 			open = false;
 		} else {
-			errors = { ...r.fields, ...(r.password ? { password: r.password } : {}) };
+			errors = {
+				...r.fields,
+				...(r.password ? { password: r.password } : {}),
+				...(r.code ? { code: r.code } : {})
+			};
 			message = r.message;
 		}
 	}
@@ -107,13 +118,19 @@
 			<PermissionPicker bind:value={keys} allowed={mine} />
 		{/if}
 		<PasswordField bind:value={password} error={errors.password} />
+		{#if withCode}<CodeField bind:value={code} error={errors.code} />{/if}
 		{#if message}<Callout tone="danger">{message}</Callout>{/if}
 	</form>
 	{#snippet footer(close)}
 		<Button variant="ghost" disabled={busy} onclick={close}>
 			{t('common.cancel')}
 		</Button>
-		<Button type="submit" form="access-form" loading={busy} disabled={!password}>
+		<Button
+			type="submit"
+			form="access-form"
+			loading={busy}
+			disabled={!password || (withCode && !code.trim())}
+		>
 			{t('settings.members.save')}
 		</Button>
 	{/snippet}

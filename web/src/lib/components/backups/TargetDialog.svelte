@@ -195,7 +195,10 @@
 					/>
 				</Field>
 			</div>
-			<Callout tone="info">{t('backups.target.delay_note')}</Callout>
+			<Callout tone="info">
+				<p>{t('backups.target.delay_note')}</p>
+				<p class="mt-1">{t('backups.target.versioning_note')}</p>
+			</Callout>
 		{:else}
 			<Callout tone="info">{t('backups.target.delay_note')}</Callout>
 		{/if}

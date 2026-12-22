@@ -124,6 +124,8 @@ var kinds = map[string]phrases{
 	"backup_target_approved":       notice("Backup storage change approved in {name}", "Одобрена смена хранилища бэкапов в {name}"),
 	"backup_target_cancelled":      notice("Backup storage change cancelled in {name}", "Отменена смена хранилища бэкапов в {name}"),
 	"backup_target_applied":        notice("Backup storage changed in {name}", "Хранилище бэкапов сменилось в {name}"),
+	"backup_target_key_replaced":   notice("Access key of the backup storage replaced in {name}", "Заменён ключ доступа к хранилищу бэкапов в {name}"),
+	"backup_target_failed":         notice("Backup storage change does not apply in {name}", "Смена хранилища бэкапов не применяется в {name}"),
 	"backup_target_review":         notice("A backup storage change waits for approval", "Смена хранилища бэкапов ждёт одобрения"),
 	"workspace_admin_joined":       notice("Hub admin joined {name}", "Администратор хаба вошёл в {name}"),
 	"workspace_owner_changed":      notice("Owner change in {name}", "Смена владельца в {name}"),

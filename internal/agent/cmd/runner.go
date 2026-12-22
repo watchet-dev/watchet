@@ -19,6 +19,10 @@ import (
 
 var commandID = regexp.MustCompile("(?i)^[0-7][0123456789ABCDEFGHJKMNPQRSTVWXYZ]{25}$")
 
+// maxWaiting bounds one queue. The jobs of every source of a server, at most 100, can be due at one time or arrive at
+// once after an outage, and a refused backup is not retried before its next slot.
+const maxWaiting = 128
+
 type Output interface {
 	New(string, *string, any) (proto.Envelope, error)
 	Send(context.Context, proto.Envelope) error
@@ -123,7 +127,7 @@ func (r *Runner) handle(frame proto.Envelope) error {
 		return r.complete(e, nil, resultError(proto.CodeUnknownCommand, "unknown command"))
 	}
 	if spec.Queue != "" {
-		if queue := r.queues[spec.Queue]; queue != nil && len(queue.waiting) >= 10 {
+		if queue := r.queues[spec.Queue]; queue != nil && len(queue.waiting) >= maxWaiting {
 			return r.complete(e, nil, resultError(proto.CodeBusy, "agent busy"))
 		}
 		if err := r.save(e); err != nil {

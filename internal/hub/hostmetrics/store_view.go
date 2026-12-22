@@ -12,13 +12,13 @@ type serverView struct {
 	id, name                string
 	status                  string
 	statusSince, lastSample *int64
-	send                    int
+	send, sample            int
 	cores                   *int64
 	docker                  bool
 	running, down           int
 }
 
-const viewColumns = `SELECT id,name,status,status_since_ms,last_sample_ms,send_interval_s,
+const viewColumns = `SELECT id,name,status,status_since_ms,last_sample_ms,send_interval_s,sample_interval_s,
  nullif(cast(json_extract(host_info,'$.cores') as integer),0), docker_enabled,
  (SELECT count(*) FROM server_containers WHERE server_id=s.id AND state='running'),
  (SELECT count(*) FROM server_containers WHERE server_id=s.id AND down_since_ms IS NOT NULL)
@@ -26,7 +26,7 @@ const viewColumns = `SELECT id,name,status,status_since_ms,last_sample_ms,send_i
 
 func scanServerView(row interface{ Scan(...any) error }) (serverView, error) {
 	var view serverView
-	err := row.Scan(&view.id, &view.name, &view.status, &view.statusSince, &view.lastSample, &view.send, &view.cores, &view.docker, &view.running, &view.down)
+	err := row.Scan(&view.id, &view.name, &view.status, &view.statusSince, &view.lastSample, &view.send, &view.sample, &view.cores, &view.docker, &view.running, &view.down)
 	return view, err
 }
 

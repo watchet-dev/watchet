@@ -2,17 +2,20 @@ import { describe, expect, it } from 'vitest';
 import { ApiError } from '#lib/api/http.js';
 import type { Repo, Target } from '#lib/api/types/backups.js';
 import {
+	applyErrorKey,
 	awaitingApproval,
 	emptyBucketForm,
 	hubStorageOff,
 	missingFields,
+	missingKeyFields,
 	movePercent,
 	pendingPhase,
 	probeCause,
 	probeFailure,
 	proposalOf,
 	repoPlace,
-	versioningKey
+	versioningKey,
+	deletionIsFinal
 } from './targets.js';
 
 describe('proposalOf', () => {
@@ -83,6 +86,26 @@ describe('missingFields', () => {
 			secretAccessKey: '  '
 		};
 		expect(missingFields(f)).toEqual(['secret_access_key']);
+	});
+});
+
+describe('missingKeyFields', () => {
+	it.each([
+		['both when empty', '', '', ['access_key_id', 'secret_access_key']],
+		['the ID when it is only spaces', ' ', 'x', ['access_key_id']],
+		['the secret when it is only spaces', 'AKIA', ' ', ['secret_access_key']],
+		['nothing when both are given', 'AKIA', 'x', []]
+	])('S14-TGT-11 a new key misses %s', (_, accessKeyId, secretAccessKey, want) => {
+		expect(missingKeyFields({ accessKeyId, secretAccessKey })).toEqual(want);
+	});
+});
+
+describe('applyErrorKey', () => {
+	it.each([
+		['a class the hub sends', 'old_denied', 'backups.target.apply.old_denied'],
+		['an unknown class', 'constructor', 'backups.target.apply.hub_failed']
+	])('S14-TGT-12 %s has a text', (_, code, want) => {
+		expect(applyErrorKey(code)).toBe(want);
 	});
 });
 
@@ -212,6 +235,15 @@ describe('awaitingApproval', () => {
 		]
 	] as const)('S14-UI-1 the admin menu counts %s', (_, list, want) => {
 		expect(awaitingApproval(list)).toBe(want);
+	});
+});
+
+describe('deletionIsFinal', () => {
+	it('S14-UI-1 warns about every bucket that is not known to keep versions', () => {
+		expect(deletionIsFinal({ kind: 'bucket', versioning: 'Enabled' })).toBe(false);
+		for (const versioning of ['', 'Suspended', 'Unknown'])
+			expect(deletionIsFinal({ kind: 'bucket', versioning })).toBe(true);
+		expect(deletionIsFinal({ kind: 'hub', versioning: '' })).toBe(false);
 	});
 });
 

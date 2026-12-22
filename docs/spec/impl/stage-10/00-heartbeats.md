@@ -53,14 +53,22 @@ other monitored objects. The user guide is [heartbeats.md](../../../heartbeats.m
   `down` (missed).
 - **S10-ST-3** A start opens a run in any state but `paused`; a `new` or `up` heartbeat whose run has not
   finished within the grace after its start goes `down` (run did not finish).
-- **S10-ST-4** After the hub starts, no heartbeat goes `down` for a missed deadline before one full grace of
-  that heartbeat has passed since the start, even when its deadline fell while the hub was stopped.
+- **S10-ST-4** After the hub starts, no heartbeat goes `down` for a missed deadline before its grace, but at most
+  one hour, has passed since the start, even when its deadline fell while the hub was stopped. A longer wait would
+  let a hub that restarts every day never report a heartbeat with a grace of a day.
 - **S10-ST-5** Pausing resolves the heartbeat's open incidents and sets `paused`; a paused heartbeat records
   pings but changes no state and has no deadline. Resuming sets `up` when the heartbeat has had a ping before,
   `new` otherwise.
 - **S10-ST-6** Heartbeats of a workspace that is not active have no deadlines.
 - **S10-ST-7** Every status change is logged with its time. Uptime over a window is the time `up` divided by
   the time `up` or `down` in it (`null` when there is none); `new` and `paused` time does not count.
+- **S10-ST-8** A cron expression with a fixed hour (its hour field does not start with `*`) has no occurrence in
+  the second pass of an hour that a clock change repeats, because a cron daemon does not run the job again in it.
+  An expression for every hour has occurrences in both passes.
+- **S10-ST-9** A success of a run that began at most 60 seconds before a cron occurrence, with no occurrence in the
+  60 seconds before the beginning, counts as that occurrence's: the anchor is the occurrence, not the success. The
+  run begins at its start ping, or at the success when it sent none. The clock of the job's host may run ahead of
+  the hub's.
 
 ## Alerts
 
@@ -95,6 +103,9 @@ other monitored objects. The user guide is [heartbeats.md](../../../heartbeats.m
 - **S10-RET-1** Pings older than `retention_checks_d` days and status changes older than `retention_checks_1h_d`
   days are pruned by the hourly maintenance; a purged workspace loses its heartbeats with their pings and status
   log.
+- **S10-RET-2** The ping log of a heartbeat holds at most 10 000 pings: a new ping past that replaces the oldest one.
+  While the hub's free disk space is low the limit is 100 (a longer log keeps its length), so pings stop taking new
+  space but still change the heartbeat's state.
 
 ## Interface
 

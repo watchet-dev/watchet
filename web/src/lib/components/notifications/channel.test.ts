@@ -31,6 +31,7 @@ const own: Channel = {
 	last_status: '',
 	last_error: '',
 	last_sent_ms: null,
+	created_by: null,
 	created: 1,
 	updated: 1
 };
@@ -132,6 +133,7 @@ const base = {
 	last_status: '',
 	last_error: '',
 	last_sent_ms: null,
+	created_by: null,
 	created: 1,
 	updated: 1
 };

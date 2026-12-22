@@ -129,6 +129,14 @@ func insertPing(ctx context.Context, tx *db.Tx, id string, p Ping) error {
 	return err
 }
 
+// dropOldestPing removes a heartbeat's oldest ping when it holds more than limit (S10-RET-2).
+func dropOldestPing(ctx context.Context, tx *db.Tx, id string, limit int) error {
+	_, err := tx.ExecContext(ctx, `DELETE FROM heartbeat_pings
+ WHERE id=(SELECT id FROM heartbeat_pings WHERE heartbeat_id=?1 ORDER BY ts_ms, id LIMIT 1)
+ AND EXISTS(SELECT 1 FROM heartbeat_pings WHERE heartbeat_id=?1 LIMIT 1 OFFSET ?2)`, id, limit)
+	return err
+}
+
 // redelivered reports whether the heartbeat already holds this ping (S10-PING-5).
 func redelivered(ctx context.Context, q db.Querier, id, kind, rid string, now int64) (bool, error) {
 	if rid != "" {
@@ -223,13 +231,14 @@ func statusLog(ctx context.Context, q db.Querier, id string, from int64) ([]stat
 
 type overdueItem struct{ id, workspace string }
 
-// overdue lists heartbeats of active workspaces whose deadline has passed and whose restart grace has ended:
-// the grace filter runs before the limit, so heartbeats still in their grace never hide expired ones.
-func overdue(ctx context.Context, q db.Querier, now, started int64) ([]overdueItem, error) {
+// overdue lists heartbeats of active workspaces whose deadline has passed and whose restart grace, their own grace
+// but at most maxGrace seconds, has ended (S10-ST-4). The grace filter runs before the row limit, so heartbeats still
+// in their grace never hide expired ones.
+func overdue(ctx context.Context, q db.Querier, now, started, maxGrace int64) ([]overdueItem, error) {
 	rows, err := q.QueryContext(ctx, `SELECT h.id,h.workspace_id FROM heartbeats h
  JOIN workspaces w ON w.id=h.workspace_id AND w.status='active'
- WHERE h.deadline_ms IS NOT NULL AND h.deadline_ms<=? AND ?+h.grace_s*1000<=?
- ORDER BY h.deadline_ms LIMIT 1000`, now, started, now)
+ WHERE h.deadline_ms IS NOT NULL AND h.deadline_ms<=? AND ?+min(h.grace_s,?)*1000<=?
+ ORDER BY h.deadline_ms LIMIT 1000`, now, started, maxGrace, now)
 	if err != nil {
 		return nil, err
 	}

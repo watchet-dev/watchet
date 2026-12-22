@@ -241,7 +241,7 @@ func TestS1_DSH_3_PruneKeepsNotices(t *testing.T) {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO incidents (id, workspace_id, source_type, source_id, kind, severity,
-			state, point, dedupe_key, url, started_ms, resolved_ms, last_seen_ms, last_notified_ms, created, updated) VALUES
+			state, point, dedupe_key, url, started_ms, resolved_ms, last_seen_ms, delivered_ms, created, updated) VALUES
 			('notice-new', 'w', 'test', 'a', 'test', 'info', 'resolved', 1, 'a', '/', ?1, ?1, ?1, NULL, 0, 0),
 			('notice-old', 'w', 'test', 'b', 'test', 'info', 'resolved', 1, 'b', '/', ?2, ?2, ?2, NULL, 0, 0),
 			('notified', 'w', 'test', 'c', 'test', 'info', 'resolved', 1, 'c', '/', ?1, ?1, ?1, ?1, 0, 0),

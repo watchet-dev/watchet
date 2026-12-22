@@ -84,6 +84,8 @@ export type LiveItem = {
 	last_sample_ms: number | null;
 	offline_after_s: number;
 	received_ms: number | null;
+	/** Seconds the server's clock is ahead (negative: behind) while the hub discards its samples for it. */
+	clock_skew_s: number | null;
 	cpu: number | null;
 	mem_pct: number | null;
 	disk_max_pct: number | null;
@@ -136,6 +138,8 @@ export type Latest = {
 	last_sample_ms: number | null;
 	offline_after_s: number;
 	received_ms: number | null;
+	/** Seconds the server's clock is ahead (negative: behind) while the hub discards its samples for it. */
+	clock_skew_s: number | null;
 	sample: LatestSample | null;
 	disks: LatestDisk[];
 	docker: DockerState | null;

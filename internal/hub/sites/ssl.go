@@ -69,6 +69,9 @@ func failedTLS(target SSLTarget, reason string, linked, offline bool) (SSLTarget
 		return target, nil
 	}
 	target.Error = reason
+	if probe.Unavailable(reason) {
+		return target, nil
+	}
 	target.ConsecutiveConnFails++
 	if linked || target.ConsecutiveConnFails < 2 {
 		return target, nil

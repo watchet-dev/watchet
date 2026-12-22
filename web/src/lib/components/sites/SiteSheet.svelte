@@ -49,7 +49,8 @@
 		try {
 			const site = await api.get<Site>(ws(slug, `/sites/${id}`));
 			form = formFromSite(site);
-			initial = formFromSite(site);
+			// A second call would give the header rows other ids and the untouched form would look changed.
+			initial = $state.snapshot(form);
 		} catch (e) {
 			alert = e instanceof ApiError ? e : null;
 		} finally {

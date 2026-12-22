@@ -52,6 +52,10 @@ export default {
 	'settings.members.remove_title': 'Удалить {name} из пространства?',
 	'settings.members.remove_text':
 		'Доступ пропадёт сразу. Чтобы вернуть участника, отправьте новое приглашение.',
+	'settings.members.disable_channels': 'Также выключить каналы, которые добавил этот участник',
+	'settings.members.disable_channels_hint': 'Иначе они продолжат отправлять оповещения: {names}.',
+	'settings.members.channels_stay':
+		'Каналы, которые добавил этот участник, продолжат отправлять оповещения: {names}. Выключить их может тот, кто управляет оповещениями.',
 	'settings.members.removed': '{name}: удалён из пространства',
 	'settings.members.access_title': 'Доступ: {name}',
 	'settings.members.save': 'Сохранить',
@@ -171,6 +175,9 @@ export default {
 	'settings.security.to_account': 'Открыть аккаунт',
 	'settings.security.done_on': 'Двухфакторный вход теперь обязателен',
 	'settings.security.done_off': 'Двухфакторный вход больше не обязателен',
+	'settings.security.off_title': 'Больше не требовать двухфакторный вход?',
+	'settings.security.off_text': 'Чтобы открыть это пространство, хватит одного пароля.',
+	'settings.security.off_confirm': 'Не требовать',
 	'settings.members.totp_on': '2FA',
 	'settings.members.totp_on_hint': 'Двухфакторный вход включён',
 	'settings.members.totp_off': 'Без 2FA',

@@ -86,6 +86,7 @@ func pruneLinks(ctx context.Context, tx *db.Tx) error {
 type newChannel struct {
 	ID                 string
 	WorkspaceID        *string
+	CreatedBy          string
 	Name, Lang, TZ     string
 	Enabled, IsDefault bool
 	Config             string
@@ -94,9 +95,9 @@ type newChannel struct {
 func insertChannel(ctx context.Context, tx *db.Tx, c newChannel) error {
 	now := tx.Now().UnixMilli()
 	_, err := tx.ExecContext(ctx, `INSERT INTO notification_channels
-		(id, workspace_id, name, type, enabled, is_default, config, lang, tz, created, updated)
-		VALUES (?, ?, ?, 'telegram', ?, ?, ?, ?, ?, ?, ?)`,
-		c.ID, c.WorkspaceID, c.Name, c.Enabled, c.IsDefault, c.Config, c.Lang, c.TZ, now, now)
+		(id, workspace_id, name, type, enabled, is_default, config, lang, tz, created_by, created, updated)
+		VALUES (?, ?, ?, 'telegram', ?, ?, ?, ?, ?, ?, ?, ?)`,
+		c.ID, c.WorkspaceID, c.Name, c.Enabled, c.IsDefault, c.Config, c.Lang, c.TZ, c.CreatedBy, now, now)
 	return err
 }
 
@@ -139,12 +140,15 @@ func setChannelConfig(ctx context.Context, tx *db.Tx, id, sealed string) error {
 }
 
 // channelOfPress is the stored config and locale of the channel a pressed alert was sent to.
-type channelOfPress struct{ ID, Config, Lang, TZ string }
+type channelOfPress struct {
+	ID, Config, Lang, TZ string
+	Enabled              bool
+}
 
 func pressChannel(ctx context.Context, q db.Querier, id string) (channelOfPress, error) {
 	var c channelOfPress
-	err := q.QueryRowContext(ctx, "SELECT id, config, lang, tz FROM notification_channels WHERE id = ? AND type = 'telegram'", id).
-		Scan(&c.ID, &c.Config, &c.Lang, &c.TZ)
+	err := q.QueryRowContext(ctx, "SELECT id, config, lang, tz, enabled FROM notification_channels WHERE id = ? AND type = 'telegram'", id).
+		Scan(&c.ID, &c.Config, &c.Lang, &c.TZ, &c.Enabled)
 	if errors.Is(err, sql.ErrNoRows) {
 		return channelOfPress{}, db.ErrNotFound
 	}

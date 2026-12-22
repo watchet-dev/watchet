@@ -33,15 +33,21 @@ func (s *Service) ResolveWorkspace(ctx context.Context, id, host string) ([]neti
 	} else if resolved, err = s.lookupHost(ctx, host); err != nil {
 		return nil, err
 	}
+	var unknown error
 	addrs := make([]netip.Addr, 0, len(resolved))
 	for _, ip := range resolved {
 		ip = ip.Unmap().WithZone("")
-		if !s.Allows(ip, clients.policy) {
-			return nil, ErrNotAllowed
+		if err := s.check(ip, clients.policy); errors.Is(err, ErrNotAllowed) {
+			return nil, err
+		} else if err != nil {
+			unknown = err
 		}
 		if !slices.Contains(addrs, ip) {
 			addrs = append(addrs, ip)
 		}
+	}
+	if unknown != nil {
+		return nil, unknown
 	}
 	if len(addrs) == 0 {
 		return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
@@ -70,8 +76,11 @@ func (s *Service) permit(ctx context.Context, id string, addr netip.Addr) (*work
 	if err != nil {
 		return nil, err
 	}
-	if clients.retired.Load() || !s.Allows(addr, clients.policy) {
+	if clients.retired.Load() {
 		return nil, ErrNotAllowed
+	}
+	if err := s.check(addr, clients.policy); err != nil {
+		return nil, err
 	}
 	return clients, nil
 }

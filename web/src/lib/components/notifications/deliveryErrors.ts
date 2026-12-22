@@ -12,7 +12,8 @@ const SKIP_CODES = new Set([
 	'delivery_unavailable',
 	'invalid_message',
 	'email_limit_workspace',
-	'email_limit_hub'
+	'email_limit_hub',
+	'email_limit_source'
 ]);
 
 const TELEGRAM: [RegExp, string][] = [
@@ -37,6 +38,10 @@ const RECEIVER: [RegExp, string][] = [
 	[
 		/^(webhook|ntfy|slack|discord|googlechat|pushover): .*address not allowed/,
 		'address_not_allowed'
+	],
+	[
+		/^(webhook|ntfy|slack|discord|googlechat|pushover): egress: hub addresses unknown$/,
+		'hub_addresses_unknown'
 	],
 	[
 		/^(webhook|ntfy|email|slack|discord|googlechat|pushover): the channel settings cannot be read/,

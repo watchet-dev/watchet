@@ -101,10 +101,16 @@ func TestS2_SSL_3_ConnectFailures(t *testing.T) {
 			t.Fatalf("second connect failure: %+v %+v", target, actions)
 		}
 	}
+	// A check the hub could not make says so and changes nothing else (S2-RUN-7).
+	unknown := SSLTarget{Serial: "known", ConsecutiveConnFails: 1}
+	unknown, actions := evaluateTLS(unknown, probe.TLSResult{CheckedMS: now.UnixMilli(), Error: probe.AddressesUnknown}, now, 14, 3, false, false)
+	if unknown.ConsecutiveConnFails != 1 || unknown.Error != probe.AddressesUnknown || unknown.Serial != "known" || len(actions) != 0 {
+		t.Fatalf("check without hub addresses advanced: %+v %+v", unknown, actions)
+	}
 	// A target that failed while linked still alerts once its last site unlinks.
 	target := SSLTarget{ConsecutiveConnFails: 5}
 	res := probe.TLSResult{CheckedMS: now.UnixMilli(), Error: "connect: refused"}
-	_, actions := evaluateTLS(target, res, now, 14, 3, false, false)
+	_, actions = evaluateTLS(target, res, now, 14, 3, false, false)
 	if len(actions) != 1 || actions[0].kind != "ssl_unreachable" || !actions[0].open {
 		t.Fatalf("unlinked failing target did not alert: %+v", actions)
 	}

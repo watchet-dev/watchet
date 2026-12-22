@@ -39,7 +39,7 @@ Numbering continues Stage 3.
 | 124 | `GET errors/issues/{id}` | Member | — | — | — | 200 `Issue` |
 | 125 | `PATCH errors/issues/{id}` | Developer | — | — | `error_issue.update` | 200 `Issue` |
 | 126 | `DELETE errors/issues/{id}` | Developer | — | — | `error_issue.delete` | 204 |
-| 127 | `POST errors/issues/bulk` | Developer | — | — | `error_issue.update` per issue | 200 `{updated}` |
+| 127 | `POST errors/issues/bulk` | Developer | — | — | `error_issue.update` or `error_issue.delete` per issue | 200 `{updated}` |
 | 128 | `GET errors/issues/{id}/events` | Member | — | — | — | 200 page of `EventItem` |
 | 129 | `GET errors/issues/{id}/events/{eventId}` | Member | — | — | — | 200 `EventDetail` |
 | 130 | `GET errors/issues/{id}/histogram` | Member | — | — | — | 200 `Histogram` |
@@ -101,8 +101,9 @@ Writable project fields (create and PATCH): `name`, `platform`, `allowed_origins
   `ignore_count` 1–1 000 000 sets `ignore_until_count` = `event_count` + it; both may be given (the first reached
   ends the ignore); neither = until changed by hand. `unresolved` clears the resolve and ignore fields. A field
   that does not belong to the given status → 400 `validation`.
-- **S4-VAL-5** Bulk body `{ids, action}`: `ids` 1–100 distinct issue ids, `action` `resolve`, `ignore` (no end) or
-  `unresolve`. Any id not an issue of a live project of this workspace → 404 `not_found` and nothing changes.
+- **S4-VAL-5** Bulk body `{ids, action}`: `ids` 1–100 distinct issue ids, `action` `resolve`, `ignore` (no end),
+  `unresolve` or `delete`. Any id not an issue of a live project of this workspace → 404 `not_found` and nothing
+  changes.
 
 ## Route details
 
@@ -135,7 +136,10 @@ Writable project fields (create and PATCH): `name`, `platform`, `allowed_origins
   (`hours` − 1) h up to the current hour, oldest first, `n` 0 where no row exists; `step_s` 3600; `ts_ms` the
   bucket starts.
 - **S4-API-12** Bulk: one transaction; each issue changes as the PATCH with that status would (`ignore` with no
-  end) and gets its own audit row; `updated` = the number of issues whose status changed.
+  end) and gets its own audit row; `updated` = the number of issues whose status changed. `delete` removes each issue
+  as route 126 does, with its `error_issue.delete` row, and `updated` counts them; a repeated request finds none of
+  them → 404. It is the way back after a flood of junk fingerprints filled `max_issues` (`S4-ISS-3`), so the SPA sends
+  a larger selection in parts of 100.
 - **S4-API-14** Project list items are `ProjectDetail`: each carries the `usage` route 118 returns for that project
   (added 2026-12-12 so the errors list sends one request instead of one per project).
 

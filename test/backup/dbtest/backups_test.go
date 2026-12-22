@@ -105,7 +105,8 @@ func setupHub(t *testing.T, bridge ...string) (*hubtest.Hub, *http.Client, strin
 	h.StartReady(10 * time.Second)
 	admin := h.Client()
 	h.CreateAdmin(admin)
-	h.Do(admin, "PATCH", hubtest.API+"/settings", map[string]string{"netcheck_targets": ""}).Want(t, 200, "")
+	h.Do(admin, "PATCH", hubtest.API+"/settings", map[string]string{"netcheck_targets": ""},
+		"X-Watchet-Confirm", h.Confirm(admin, hubtest.Password, "settings.netcheck", "global")).Want(t, 200, "")
 	var w struct{ ID string }
 	h.Do(admin, "POST", hubtest.API+"/workspaces", map[string]string{"name": "Backup", "slug": "backups"}).Want(t, 201, "").Decode(t, &w)
 	// A new workspace may not keep dumps in hub storage until a hub admin allows it (S14-HST-1).

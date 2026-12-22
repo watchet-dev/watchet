@@ -39,6 +39,9 @@ After the password, the hub asks for a code. Enter the current code from the app
 5 minutes and takes 5 wrong codes; after that, enter the password again. Each code works once, so wait for the
 next one if the app still shows a code you have just used.
 
+An account takes 20 wrong app codes an hour from all devices together. Past that the code step asks you to wait, and
+a recovery code still signs you in. If you did not enter those codes yourself, somebody knows your password: change it.
+
 ### Recovery codes
 
 A recovery code replaces the app's code at sign-in when you have no access to your phone. Each one works once;
@@ -54,10 +57,13 @@ With two-factor sign-in on, these actions ask for a code from the app as well as
 
 - changing your password, turning two-factor sign-in off and making new recovery codes;
 - for hub admins: making someone an admin or removing admin rights, disabling or enabling a user, resetting a
-  user's two-factor sign-in, deleting a workspace, giving it a new owner or inviting one;
-- in a workspace: removing a member, and for its owner, handing the workspace over to another member;
-- backup read access (restore commands), allowing a large backup cleanup, and proposing or approving a change of
-  where a workspace's dumps are stored.
+  user's two-factor sign-in, deleting a workspace, giving it a new owner or inviting one, adding yourself to a
+  workspace, changing or removing the SMTP settings, the hub's Telegram bot or the network check targets,
+  changing the hub's addresses, and lowering how long history or how many hub backups are kept;
+- in a workspace: inviting someone, changing a member's role or permissions, removing a member, and for its owner,
+  handing the workspace over to another member and no longer requiring two-factor sign-in;
+- backup read access (restore commands), allowing a large backup cleanup, replacing the key of a workspace's bucket, and
+  proposing or approving a change of where its dumps are stored.
 
 ### Turn it off
 
@@ -83,10 +89,18 @@ Both resets are recorded in the audit log.
 ## Require two-factor sign-in in a workspace
 
 The workspace owner turns on **Settings → Security → Require two-factor sign-in**. The owner needs two-factor
-sign-in on for their own account first.
+sign-in on for their own account first. Turning the requirement off asks for the owner's password and code.
 
 While the requirement is on, the hub refuses requests to the workspace from anyone without two-factor sign-in,
 hub admins included, and a member without it sees only a screen asking them to turn it on. Their other workspaces
 work as usual. The owner, members holding `members.manage` and hub admins see a **2FA** mark next to
 each member in **Settings → Members**. A hub admin also needs two-factor sign-in to pick a new owner for such a
 workspace under **Admin → Workspaces → Transfer ownership**, because that dialog lists the workspace's members.
+
+## Remove a member
+
+**Settings → Members → Remove** ends the member's access at once. Notification channels they added keep sending
+alerts, to their own chat or mailbox too, so the dialog lists the ones that are on and offers to turn them off as
+well; this needs the permission to manage alerts. A very old channel, whose creation is no longer in the audit log, is
+missing from that list: look through **Notifications → Channels** as well. Disabling an account under
+**Admin → Users** does not touch channels.

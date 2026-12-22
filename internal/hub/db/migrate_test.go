@@ -306,6 +306,57 @@ func TestS0_MIG_2_SnapshotCutByCrashIsRetaken(t *testing.T) {
 	}
 }
 
+// Goose writes the version of a NO TRANSACTION migration in a statement of its own, after the migration's COMMIT. The
+// test puts back what a kill between the two leaves: the schema of the version, and only the version rows that the
+// migration committed itself. The next start must go on from there.
+func TestS0_MIG_7_KilledBeforeVersionRow(t *testing.T) {
+	t.Parallel()
+	source := migrationSources()
+	names, err := fs.Glob(source, "*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tested := 0
+	for _, name := range names {
+		data, err := fs.ReadFile(source, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(data), "+goose NO TRANSACTION") {
+			continue
+		}
+		tested++
+		var version int64
+		if _, err := fmt.Sscanf(name, "%d_", &version); err != nil {
+			t.Fatal(name, err)
+		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
+			ctx := t.Context()
+			if err := d.migrateTo(ctx, version); err != nil {
+				t.Fatal(err)
+			}
+			// Goose's row is always the last one.
+			if err := d.Write(ctx, func(tx *Tx) error {
+				_, err := tx.ExecContext(ctx, "DELETE FROM goose_db_version WHERE id = (SELECT max(id) FROM goose_db_version WHERE version_id = ?)", version)
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+			result, err := d.Migrate(ctx, dir, "again")
+			if err != nil || result.To != latestMigration(t) {
+				t.Fatalf("start after the kill = %+v, %v", result, err)
+			}
+			assertGoldenSchema(ctx, t, d.Reader())
+		})
+	}
+	if tested == 0 {
+		t.Fatal("no NO TRANSACTION migration found")
+	}
+}
+
 func TestS0_MIG_2_RetentionWarnsAndRetriesWithoutPendingMigrations(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

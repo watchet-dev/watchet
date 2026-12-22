@@ -20,7 +20,7 @@ type Problem struct {
 	URL        string `json:"url"`
 }
 
-// Notice is a mandatory point alert that had no channel to go to.
+// Notice is a mandatory point alert that has reached no channel.
 type Notice struct {
 	IncidentID string `json:"incident_id"`
 	Kind       string `json:"kind"`
@@ -97,11 +97,11 @@ func RecentDeliveries(ctx context.Context, q db.Querier, workspaceID string, lim
 	return items, rows.Err()
 }
 
-// NoticeWindow is how long a mandatory point that notified nobody shows on the dashboard (S1-DSH-3); pruning
+// NoticeWindow is how long a mandatory point that reached no channel shows on the dashboard (S1-DSH-3); pruning
 // keeps such incidents at least this long.
 const NoticeWindow = 30 * 24 * time.Hour
 
-// Notices returns the mandatory point incidents since since that queued no notification (S1-ENG-13).
+// Notices returns the mandatory point incidents since since of which no message was delivered (S1-ENG-13).
 func (e *Engine) Notices(ctx context.Context, q db.Querier, workspaceID string, since time.Time) ([]Notice, error) {
 	var kinds []any
 	for _, k := range e.order {
@@ -120,7 +120,7 @@ func (e *Engine) Notices(ctx context.Context, q db.Querier, workspaceID string, 
 	args := append([]any{workspaceID, since.UnixMilli()}, kinds...)
 	rows, err := q.QueryContext(ctx, `SELECT id, kind, started_ms, last_reason FROM incidents
 		WHERE workspace_id = ? AND point = 1 AND started_ms >= ? AND kind IN (`+marks+`)
-		AND last_notified_ms IS NULL
+		AND delivered_ms IS NULL
 		ORDER BY started_ms DESC, id DESC`, args...)
 	if err != nil {
 		return nil, err

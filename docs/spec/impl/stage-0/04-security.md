@@ -104,7 +104,8 @@ keeps it, and so does an attempt abandoned after the hash (`S0-AUTH-23`) or duri
 (`S0-AUTH-24`); a completed success or an error before the hash ran returns it. Every attempt also reserves one
 password check in `hash_ip` (a confirmation also in `hash_user`), which only an error or an abandon before the hash
 returns: every check counts, right password or wrong (`S0-AUTH-25`). Concurrent attempts therefore cannot pass a
-limit together, and a throttled request does no password hashing. `login_email` is charged after an attempt fails
+limit together, and a throttled request does no password hashing. An attempt that one limiter refuses is counted by
+none of the others (`S0-AUTH-27`). `login_email` is charged after an attempt fails
 and checked before the next one.
 
 | Limiter | Key | Rule | Exceeded |
@@ -115,6 +116,7 @@ and checked before the next one.
 | `login_email` | email | 10 failures / 15 min | each further attempt for that email, right or wrong, is answered after a 2 s delay; at most 32 delayed attempts at once, beyond → 429 |
 | `hash_ip` | `IPKey` | 60 password checks / 15 min (sign-in, confirm, password change) | 429 |
 | `hash_user` | user id | 60 password checks / 15 min (confirm, password change) | 429 |
+| `code_user` | user id | 20 wrong authenticator codes at sign-in / hour (`S18-LOG-5`) | 429; a recovery code passes |
 | `setup` | `IPKey` | 10 failures / 15 min | 429 |
 | `confirm_session` | session id | 5 failures / 15 min (confirm and password change) | 429 |
 | `confirm_user` | user id | 10 failures / 15 min | 429 |
@@ -148,6 +150,9 @@ and checked before the next one.
   has no per-account budget: anyone could spend it and lock the account (`S0-AUTH-15`).
 - **S0-AUTH-26** `login_net` keys IPv6 clients by /48: 100 failed sign-ins from 100 different /64s of one /56 make
   the next attempt from any address of that /48 refused; IPv4 clients have no `login_net` key.
+- **S0-AUTH-27** An attempt that any of its limiters refuses creates and charges nothing in the others: an address
+  already over its limit that goes on trying new emails evicts no other client's failures from the limiters, whose
+  number of keys is bounded.
 
 ## Confirm tokens
 

@@ -1,6 +1,8 @@
 package api
 
 import (
+	"context"
+	"errors"
 	"math"
 	"net/http"
 	"slices"
@@ -11,9 +13,11 @@ import (
 	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/access"
 	"github.com/watchet-dev/watchet/internal/hub/auth"
+	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/ratelimit"
 	"github.com/watchet-dev/watchet/internal/hub/sites"
+	"github.com/watchet-dev/watchet/internal/hub/workspaces"
 )
 
 const (
@@ -106,11 +110,26 @@ func (a Routes) listSites(w http.ResponseWriter, r *http.Request) error {
 func (a Routes) getSite(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	ws, _, _ := access.WorkspaceFrom(ctx)
-	item, err := a.Sites.GetSite(ctx, ws.ID, r.PathValue("id"))
+	manages, err := a.managesSites(ctx)
+	if err != nil {
+		return err
+	}
+	item, err := a.Sites.GetSite(ctx, ws.ID, r.PathValue("id"), manages)
 	if err != nil {
 		return found(err)
 	}
 	return httpx.JSON(w, 200, item)
+}
+
+// managesSites reports whether the caller holds sites.manage.
+func (a Routes) managesSites(ctx context.Context) (bool, error) {
+	ws, _, _ := access.WorkspaceFrom(ctx)
+	user, _ := access.UserFrom(ctx)
+	member, err := workspaces.MemberByID(ctx, a.DB.Reader(), ws.ID, user.ID)
+	if errors.Is(err, db.ErrNotFound) {
+		return false, nil
+	}
+	return err == nil && slices.Contains(member.Effective(), workspaces.PermSitesManage), err
 }
 
 func (a Routes) checks(w http.ResponseWriter, r *http.Request) error {

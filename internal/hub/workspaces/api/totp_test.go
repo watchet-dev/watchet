@@ -15,7 +15,7 @@ func TestS18_WS_1_OwnerSetsTheRequirement(t *testing.T) {
 	want(t, tm.s.Adm.Do("PATCH", settings, on), 403, "not_member")
 	want(t, tm.s.Dev.Do("PATCH", settings, map[string]any{}), 400, "validation")
 	want(t, tm.s.Dev.Do("PATCH", settings, on), 409, "totp_not_enabled")
-	tm.h.EnableTOTP(tm.s.Dev)
+	secret, _ := tm.h.EnableTOTP(tm.s.Dev)
 	r := tm.s.Dev.Do("PATCH", settings, on)
 	want(t, r, 200, "")
 	if !r.Contains(`"totp_required":true`) {
@@ -26,7 +26,14 @@ func TestS18_WS_1_OwnerSetsTheRequirement(t *testing.T) {
 	if len(rows) != 1 || rows[0]["meta"] != `{"required":true}` || rows[0]["workspace_id"] != tm.s.W.ID {
 		t.Fatalf("audit: %v", rows)
 	}
-	want(t, tm.s.Dev.Do("PATCH", settings, map[string]bool{"totp_required": false}), 200, "")
+	// Turning it off weakens the workspace, so it takes the password and the code.
+	off := map[string]bool{"totp_required": false}
+	want(t, tm.s.Dev.Do("PATCH", settings, off), 403, "confirm_required")
+	if !tm.s.Dev.Do("GET", root+"/me", nil).Contains(`"totp_required":true`) {
+		t.Fatal("the requirement was turned off without a confirmation")
+	}
+	want(t, tm.s.Dev.Do("PATCH", settings, off, apptest.ConfirmTOTP("workspace.totp_off", tm.s.W.ID, secret)), 200, "")
+	want(t, tm.s.Dev.Do("PATCH", settings, off), 200, "")
 	if len(tm.h.Read(t, "SELECT id FROM audit_log WHERE action = 'workspace.totp_required'")) != 2 {
 		t.Fatal("turning the requirement off was not audited")
 	}

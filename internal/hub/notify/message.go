@@ -32,16 +32,6 @@ type RateExempt interface {
 	RateExempt(cfg json.RawMessage, m Message) bool
 }
 
-// rateExempt tells whether n asks for the row with this body to go out over the rate limit.
-func rateExempt(n Notifier, cfg json.RawMessage, body string) bool {
-	e, ok := n.(RateExempt)
-	if !ok {
-		return false
-	}
-	var m Message
-	return json.Unmarshal([]byte(body), &m) == nil && e.RateExempt(cfg, m)
-}
-
 func truncate(s string, limit int) string {
 	s = strings.ToValidUTF8(s, "�")
 	if len(s) <= limit {

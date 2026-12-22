@@ -178,7 +178,17 @@ The containers start again with Docker after a reboot. Self-backups also run on 
 3. Change the image tag in `compose.yaml`, then run `docker compose pull` and `docker compose up -d`. The hub
    snapshots the database before it migrates it.
 
-An older hub refuses a database that a newer one has migrated. To go back, restore the backup from step 2.
+An older hub refuses a database that a newer one has migrated, and so does its `backup restore`. To go back, let the
+newer image restore the backup from step 2, and change the tag only then:
+
+1. Put the archive in `data/`. Leave the newer image tag in `compose.yaml` for now; if you have already changed it,
+   set it back.
+2. Run `docker compose stop watchet`, then
+   `docker compose run --rm --no-deps watchet backup restore /data/FILE`. Do not start the hub yet: the newer one
+   would migrate the database again.
+3. Change the image tag to the older version, then run `docker compose pull` and `docker compose up -d`.
+
+What the hub recorded after the backup is not in it. The replaced database stays in `data/` as `pre-restore-*.db`.
 
 After the upgrade, servers whose agent is older than the hub show "Update available"; update them from the
 server page ([Remote updates](agent.md#remote-updates)).
@@ -191,8 +201,9 @@ server page ([Remote updates](agent.md#remote-updates)).
   `docker compose run --rm --no-deps watchet backup restore /data/FILE` and `docker compose up -d`.
 
 A restore signs everyone out and cancels open invites. Agent tokens and DSN keys rotated after the backup work
-again, so rotate them once more if they leaked. Restoring into an empty directory moves every internal counter
-10,000 ahead, so identifiers issued after the backup are not reused.
+again, so rotate them once more if they leaked. Changes that were waiting to take effect are held: an approved move of
+backup storage needs a new approval, and a pending reduction of backup retention is dropped. Restoring into an empty
+directory moves every internal counter 10,000 ahead, so identifiers issued after the backup are not reused.
 
 ## Move the hub
 

@@ -3,6 +3,7 @@ package sites
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -234,11 +235,11 @@ func TestS12_ALR_2_S12_LKP_6_FailuresChangeNoAlert(t *testing.T) {
 	t.Parallel()
 	s, c, lookups := domainService(t)
 	seedTargets(t, s, "one", SSLTarget{ID: "apex", Host: "example.com", Enabled: true, CheckDomain: true})
-	expires := c.Now().AddDate(0, 0, 9)
+	expires := c.Now().AddDate(0, 0, 10)
 	lookups.set("example.com", registered(expires))
 	runDomains(t, s)
 
-	c.Advance(3 * 24 * time.Hour)
+	c.Advance(24 * time.Hour)
 	lookups.set("example.com", domain.Result{State: domain.Failed, Source: "rdap", Error: domain.ErrUnreachable})
 	runDomains(t, s)
 	if row := targetDomain(t, s, "apex"); row.err != "unreachable" || row.expires == nil || *row.expires != expires.UnixMilli() {
@@ -282,6 +283,37 @@ func TestS12_ALR_2_S12_LKP_6_FailuresChangeNoAlert(t *testing.T) {
 	runDomains(t, s)
 	if row := targetDomain(t, s, "fresh"); row.err != "timeout" || row.domain != "" || row.expires != nil {
 		t.Fatalf("never answered: %+v", row)
+	}
+}
+
+func TestS12_ALR_3_KnownDateWarnsWhileLookupsFail(t *testing.T) {
+	t.Parallel()
+	s, c, lookups := domainService(t)
+	seedTargets(t, s, "one", SSLTarget{ID: "apex", Host: "example.com", Enabled: true, CheckDomain: true})
+	lookups.set("example.com", registered(c.Now().AddDate(0, 0, 60)))
+	runDomains(t, s)
+	lookups.set("example.com", domain.Result{State: domain.Failed, Source: "whois", Error: domain.ErrUnreachable})
+	for _, step := range []struct {
+		days int
+		want []incidentRow
+	}{
+		{29, nil},
+		{2, []incidentRow{{"warning", "open"}}},
+		{23, []incidentRow{{"critical", "open"}}},
+		{8, []incidentRow{{"critical", "open"}}},
+	} {
+		c.Advance(time.Duration(step.days) * 24 * time.Hour)
+		runDomains(t, s)
+		if got := domainIncidents(t, s, "apex"); !slices.Equal(got, step.want) {
+			t.Fatalf("%d days later: %+v, want %+v", step.days, got, step.want)
+		}
+	}
+	// A date the registry did not confirm never resolves the alert.
+	execTest(t, s, "UPDATE domain_lookups SET expires_ms=expires_ms+?", (365 * 24 * time.Hour).Milliseconds())
+	c.Advance(24 * time.Hour)
+	runDomains(t, s)
+	if got := domainIncidents(t, s, "apex"); len(got) != 1 || got[0].state != "open" {
+		t.Fatalf("an unconfirmed date resolved the alert: %+v", got)
 	}
 }
 

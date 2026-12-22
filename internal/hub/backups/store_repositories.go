@@ -80,6 +80,18 @@ AND repo_id IN (SELECT id FROM backup_repos WHERE workspace_id=?)`, workspace)
 	return err
 }
 
+// startPurge marks an archived repository whose files are about to be deleted: a purge that stops halfway leaves one
+// that is never used again.
+func startPurge(ctx context.Context, tx *db.Tx, id string) error {
+	now := tx.Now().UnixMilli()
+	found, err := changedRows(tx.ExecContext(ctx, `UPDATE backup_repos SET purge_started_ms=coalesce(purge_started_ms,?),updated=?
+WHERE id=? AND archived_ms IS NOT NULL`, now, now, id))
+	if err == nil && !found {
+		return db.ErrNotFound
+	}
+	return err
+}
+
 func deleteArchivedRepo(ctx context.Context, tx *db.Tx, id string) error {
 	res, err := tx.ExecContext(ctx, "DELETE FROM backup_repos WHERE id=? AND archived_ms IS NOT NULL", id)
 	if err != nil {

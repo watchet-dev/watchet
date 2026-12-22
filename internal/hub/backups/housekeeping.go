@@ -2,6 +2,8 @@ package backups
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"math"
@@ -16,7 +18,45 @@ import (
 const (
 	housekeepingChunk = 5000
 	trashDayFormat    = "2006-01-02"
+	// maxSnapshotNames is what a reconcile holds of one repository. Real ones have far fewer snapshots: 100 databases
+	// with 2000 kept dumps each come to it.
+	maxSnapshotNames = 200_000
+	// ownBucketLimit bounds what one repository in a workspace's bucket may take of a reconcile: that storage is not
+	// the hub's, and may never answer.
+	ownBucketLimit = 5 * time.Minute
 )
+
+// snapshotNames are the snapshot files of a repository, by the hash that is their name.
+type snapshotNames map[[sha256.Size]byte]struct{}
+
+func snapshotName(name string) (key [sha256.Size]byte, ok bool) {
+	if len(name) != 2*len(key) {
+		return key, false
+	}
+	_, err := hex.Decode(key[:], []byte(name))
+	return key, err == nil
+}
+
+func (n snapshotNames) add(name string) error {
+	key, ok := snapshotName(name)
+	if !ok {
+		return nil
+	}
+	if _, known := n[key]; !known && len(n) == maxSnapshotNames {
+		return fmt.Errorf("more than %d snapshots", maxSnapshotNames)
+	}
+	n[key] = struct{}{}
+	return nil
+}
+
+func (n snapshotNames) has(name string) bool {
+	key, ok := snapshotName(name)
+	if !ok {
+		return false
+	}
+	_, ok = n[key]
+	return ok
+}
 
 // RegisterHousekeeping installs retention and filesystem reconciliation.
 func (s *Service) RegisterHousekeeping(tasks *maintenance.Service, runner *jobs.Runner, trashDays int) error {
@@ -48,7 +88,7 @@ func (s *Service) prune(ctx context.Context, now time.Time, trashDays int) error
 		return errors.Join(result, err)
 	}
 	for _, record := range repos {
-		if record.repo.forgotten() {
+		if record.repo.place.ownBucket() {
 			continue
 		}
 		err := s.policy.pruneTrash(ctx, record.repo, now, trashDays)
@@ -102,7 +142,9 @@ func (s *Storage) pruneChunks(ctx context.Context, query string, cutoff int64) e
 
 func (p *storagePolicy) pruneTrash(ctx context.Context, repo policyRepo, now time.Time, days int) error {
 	st := p.track(repo)
-	st.files.Lock()
+	if err := st.files.LockContext(ctx); err != nil {
+		return err
+	}
 	defer st.files.Unlock()
 	objects, err := p.storage.objects(ctx, repo)
 	if err != nil {
@@ -129,28 +171,56 @@ func expiredTrashDay(name string, now time.Time, days int) bool {
 }
 
 func (s *Service) reconcile(ctx context.Context) error {
-	repos, err := allPolicyRepos(ctx, s.db.Reader())
+	repos, err := s.policy.knownRepos(ctx)
 	if err != nil {
 		return err
 	}
+	err = reconcileInTurn(ctx, repos, ownBucketLimit, s.reconcileRepository)
+	return errors.Join(err, s.policy.flush(ctx))
+}
+
+type reconcileFunc func(context.Context, policyRecord) error
+
+// reconcileInTurn reconciles the hub's repositories, then those in workspace buckets. A bucket that let one of its
+// repositories run out of time is left alone until the next run.
+func reconcileInTurn(ctx context.Context, repos []policyRecord, limit time.Duration, reconcile reconcileFunc) error {
 	var result error
-	for _, record := range repos {
-		if err := ctx.Err(); err != nil {
-			return errors.Join(result, err)
-		}
-		if record.repo.forgotten() {
-			continue
-		}
-		if err := s.reconcileRepository(ctx, record); err != nil {
+	late := map[string]bool{}
+	for _, own := range []bool{false, true} {
+		for _, record := range repos {
+			place := record.repo.place
+			if place.ownBucket() != own || record.repo.forgotten() || late[place.target] {
+				continue
+			}
+			if err := ctx.Err(); err != nil {
+				return errors.Join(result, err)
+			}
+			err := reconcileWithin(ctx, record, limit, reconcile)
+			if err == nil {
+				continue
+			}
+			late[place.target] = own && errors.Is(err, context.DeadlineExceeded)
 			result = errors.Join(result, fmt.Errorf("reconcile backup repository %s: %w", record.repo.id, err))
 		}
 	}
-	return errors.Join(result, s.policy.flush(ctx))
+	return result
+}
+
+// reconcileWithin gives a repository in a workspace's bucket limited time.
+func reconcileWithin(ctx context.Context, record policyRecord, limit time.Duration, reconcile reconcileFunc) error {
+	if !record.repo.place.ownBucket() {
+		return reconcile(ctx, record)
+	}
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	return reconcile(ctx, record)
 }
 
 func (s *Service) reconcileRepository(ctx context.Context, record policyRecord) error {
 	st := s.policy.track(record.repo)
-	st.files.Lock()
+	if err := st.files.LockContext(ctx); err != nil {
+		return err
+	}
 	defer st.files.Unlock()
 	if err := s.policy.measureRepository(ctx, st, record, false); err != nil {
 		return err
@@ -159,11 +229,8 @@ func (s *Service) reconcileRepository(ctx context.Context, record policyRecord) 
 	if err != nil {
 		return err
 	}
-	present := map[string]bool{}
-	if err := objects.list(ctx, "snapshots", false, func(name string, _ int64) error {
-		present[name] = true
-		return nil
-	}); err != nil {
+	present := snapshotNames{}
+	if err := objects.list(ctx, "snapshots", false, func(name string, _ int64) error { return present.add(name) }); err != nil {
 		return err
 	}
 	if err := s.reconcilePresence(ctx, record.repo.id, present); err != nil {
@@ -184,7 +251,7 @@ func (s *Service) reconcileRepository(ctx context.Context, record policyRecord) 
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		candidates = append(candidates, name)
+		candidates = append(candidates, hex.EncodeToString(name[:]))
 		if len(candidates) == housekeepingChunk {
 			if err := count(); err != nil {
 				return err
@@ -199,7 +266,7 @@ func (s *Service) reconcileRepository(ctx context.Context, record policyRecord) 
 	})
 }
 
-func (s *Service) reconcilePresence(ctx context.Context, repo string, files map[string]bool) error {
+func (s *Service) reconcilePresence(ctx context.Context, repo string, files snapshotNames) error {
 	after := ""
 	for {
 		rows, err := snapshotPresenceChunk(ctx, s.db.Reader(), repo, after)
@@ -212,7 +279,7 @@ func (s *Service) reconcilePresence(ctx context.Context, repo string, files map[
 				return err
 			}
 			after = row.id
-			if present := files[row.id]; present != row.present {
+			if present := files.has(row.id); present != row.present {
 				edits = append(edits, snapshotPresence{id: row.id, present: present})
 			}
 		}

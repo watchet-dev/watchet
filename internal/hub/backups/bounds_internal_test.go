@@ -1,0 +1,99 @@
+package backups
+
+import (
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/watchet-dev/watchet/internal/clock"
+	"github.com/watchet-dev/watchet/internal/hub/s3"
+)
+
+func TestS14_STO_7_ReceiptsAreBounded(t *testing.T) {
+	var l landedSnapshots
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	found := func(repo string, n int) (count int) {
+		for i := range n {
+			if _, ok := l.get(repo, fmt.Sprint(i)); ok {
+				count++
+			}
+		}
+		return count
+	}
+	const uploads = 5000
+	l.add("quiet", "0", start)
+	l.add("quiet", "1", start.Add(time.Hour))
+	began := time.Now()
+	for i := range uploads {
+		l.add("busy", fmt.Sprint(i), start.Add(time.Hour))
+	}
+	t.Logf("%d receipts in %s", uploads, time.Since(began))
+	if got := found("busy", uploads); got != maxLandedSnapshots {
+		t.Fatalf("a busy repository keeps %d receipts, want %d", got, maxLandedSnapshots)
+	}
+	if at, ok := l.get("busy", fmt.Sprint(uploads-1)); !ok || !at.Equal(start.Add(time.Hour)) {
+		t.Fatalf("the newest receipt = %v, %t", at, ok)
+	}
+	if got := found("quiet", 2); got != 2 {
+		t.Fatalf("a busy repository left the other %d receipts of 2", got)
+	}
+	// A name stored again keeps its newer receipt when the older one expires.
+	l.add("quiet", "0", start.Add(2*time.Hour))
+	l.add("other", "0", start.Add(25*time.Hour+time.Minute))
+	if at, ok := l.get("quiet", "0"); !ok || !at.Equal(start.Add(2*time.Hour)) {
+		t.Fatalf("receipt of a name stored again = %v, %t", at, ok)
+	}
+	if _, ok := l.get("quiet", "1"); ok {
+		t.Fatal("a receipt older than a day is still there")
+	}
+	if got := found("busy", uploads); got != 0 {
+		t.Fatalf("%d expired receipts of a repository without new uploads stay", got)
+	}
+}
+
+func TestS5_HK_2_ReconcileKeepsABoundedNumberOfNames(t *testing.T) {
+	names := snapshotNames{}
+	for i := range maxSnapshotNames {
+		if err := names.add(fmt.Sprintf("%064x", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := names.add(strings.Repeat("0", 64)); err != nil {
+		t.Fatalf("a name already there: %v", err)
+	}
+	if err := names.add(strings.Repeat("f", 64)); err == nil {
+		t.Fatal("one name over the limit was accepted")
+	}
+	if !names.has(fmt.Sprintf("%064x", 7)) || names.has(strings.Repeat("e", 64)) || names.has("short") {
+		t.Fatal("wrong names are present")
+	}
+}
+
+type answerFunc func(*http.Request) string
+
+func (f answerFunc) RoundTrip(r *http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(f(r))), Request: r}, nil
+}
+
+func TestS14_STO_6_VersionsOfOneKeyAreBounded(t *testing.T) {
+	pages := 0
+	client, err := s3.New(s3.Config{Endpoint: "https://s3.test", Region: "r", Bucket: "bucket", AccessKeyID: "a", SecretAccessKey: "s"},
+		&http.Client{Transport: answerFunc(func(*http.Request) string {
+			pages++
+			next := fmt.Sprintf("<IsTruncated>true</IsTruncated><NextKeyMarker>p/config</NextKeyMarker><NextVersionIdMarker>%d</NextVersionIdMarker>", pages)
+			if pages == 100 {
+				next = ""
+			}
+			return "<r>" + next + strings.Repeat("<Version><Key>p/config</Key><VersionId>v</VersionId></Version>", 1000) + "</r>"
+		})}, clock.Real().Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &bucketObjects{client: client, prefix: "p/", versioned: true}
+	if err := b.keyVersions(t.Context(), "", func(string, []s3.Version) error { return nil }); err == nil || pages > 12 {
+		t.Fatalf("read %d pages of versions of one key: %v", pages, err)
+	}
+}

@@ -147,9 +147,10 @@ gone; `OnReport` handlers also get the report's envelope `id`.
 ### Handshake and session
 
 - **S1-GW-3** Route 87 (`GET /api/watchet/agent/ws`, `Machine("agent")`, machine host) upgrades with
-  `coder/websocket`, read limit `MaxFrame`, no compression. `httpx` gains the route option `Upgrade()` (allowed
-  only on `Machine` routes; the router panics at registration otherwise) that clears the server's read and write
-  deadlines for that connection, so the Stage 0 `ReadTimeout`/`WriteTimeout` do not cut a live session.
+  `coder/websocket`, read limit `MaxFrame` (S1-GW-14 before the hello), no compression. `httpx` gains the route
+  option `Upgrade()` (allowed only on `Machine` routes; the router panics at registration otherwise) that clears the
+  server's read and write deadlines for that connection, so the Stage 0 `ReadTimeout`/`WriteTimeout` do not cut a
+  live session.
 - **S1-GW-4** After the upgrade the workspace must be `active`, else the hub closes `4003` "workspace inactive"
   at once. The first message must be a valid `hello` (S1-PRO-6) within 10 s, else close `4002`. No common
   version → `error{code:"unsupported_version"}`, then close `4001`.
@@ -189,6 +190,10 @@ gone; `OnReport` handlers also get the report's envelope `id`.
 - **S1-GW-13** Workspace status: a `workspaces.OnStatusChange` hook registers an `AfterCommit` that revokes
   (`RevokeWorkspace`) every server of the workspace when the new status is not `active`. A suspended workspace's
   agents are refused at every reconnect (S1-GW-4) until it is resumed.
+- **S1-GW-14** Before the hello is accepted the read limit is 16 KiB (a larger frame closes `1009`), and one server
+  holds at most 4 such connections: a fifth gets 429 `rate_limited` with `Retry-After` and no upgrade. `MaxFrame`
+  applies from the accepted hello on. So a token bounds the memory its connections take before the rule of one
+  session per server (S1-GW-5) applies.
 
 ## Command framework (hub side, `internal/hub/gateway`)
 
@@ -285,6 +290,7 @@ func (s *Service) RegisterPurge(name string, f func(ctx context.Context, tx *db.
   `token_prefix` cleared, `token_gen + 1`, `connected` 0 and `session_id` NULL, a new enrollment code as in S1-SRV-1; audit; after commit
   `Revoke(id, RevokeToken)`. Response `{enroll_code, install_cmd, enroll_expires_ms}`. It also serves the
   never-connected page's "New install command" (a lost enroll response): the unused token dies, a new code works.
+  For a server with backups it also raises a notice (`S5-ALR-5`).
 - **S1-SRV-5** Delete (route 83, confirm `server.delete` [id]) in one `db.Write`: `alerting.ResolveAll("server",
   id, "server deleted")`, every `RegisterPurge` hook in registration order with the transaction, delete the row
   (`agent_commands` cascade), audit. After commit `Revoke(id, RevokeDeleted)`. A failing hook rolls everything

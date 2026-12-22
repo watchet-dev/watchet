@@ -172,7 +172,7 @@ func normalize(payload []byte, fallbackID string, received time.Time, keepExtra 
 	}
 	e.Message, e.messageTemplate = normalizeMessage(root)
 	if r := object(root["user"]); r != nil {
-		e.User = &EventUser{r.str("id"), r.str("username"), r.str("email"), r.str("ip_address")}
+		e.User = &EventUser{userID(r["id"]), r.str("username"), r.str("email"), r.str("ip_address")}
 	}
 	if r := object(root["request"]); r != nil {
 		e.Request = normalizeRequest(r)
@@ -325,6 +325,14 @@ func firstString(values ...string) string {
 		}
 	}
 	return ""
+}
+
+// userID reads a string or a number, whose digits are kept as sent: apps often send an integer key.
+func userID(raw json.RawMessage) string {
+	if len(raw) > 0 && (raw[0] == '-' || isDigit(raw[0])) {
+		return cutBytes(string(raw), shortString)
+	}
+	return cutBytes(rawString(raw), shortString)
 }
 
 func normalizeRequest(r rawObject) *EventRequest {
@@ -571,37 +579,76 @@ func firstLine(s string) string {
 	return strings.TrimSuffix(head, "\r")
 }
 
+// storedJSON encodes an event within maxStoredJSON. Each trimming step gets the number of bytes over the limit,
+// encodes only the parts it removes and reports whether the event may fit now, so an event with many parts is
+// encoded whole a fixed number of times (S4-NRM-8).
 func storedJSON(e Event) ([]byte, error) {
-	marshal := func() ([]byte, bool, error) {
-		raw, err := json.Marshal(e)
-		return raw, len(raw) <= maxStoredJSON, err
-	}
-	if raw, ok, err := marshal(); ok || err != nil {
+	raw, err := json.Marshal(e)
+	if err != nil || len(raw) <= maxStoredJSON {
 		return raw, err
 	}
 	// Preserve the full normalized event for grouping and a possible privacy recheck.
 	e.Exceptions = slices.Clone(e.Exceptions)
-	for len(e.Breadcrumbs) > 0 {
-		e.Breadcrumbs = e.Breadcrumbs[1:]
-		if raw, ok, err := marshal(); ok || err != nil {
+	for i := range e.Exceptions {
+		e.Exceptions[i].Frames = slices.Clone(e.Exceptions[i].Frames)
+	}
+	for _, trim := range []func(e *Event, excess int) (bool, error){
+		trimBreadcrumbs, dropFrameContext, dropExtra, trimFrames, trimMessage, dropTags,
+	} {
+		mayFit, err := trim(&e, len(raw)-maxStoredJSON)
+		if err != nil {
+			return nil, err
+		}
+		if !mayFit {
+			continue
+		}
+		if raw, err = json.Marshal(e); err != nil || len(raw) <= maxStoredJSON {
 			return raw, err
 		}
 	}
 	for i := range e.Exceptions {
-		e.Exceptions[i].Frames = slices.Clone(e.Exceptions[i].Frames)
+		ex := &e.Exceptions[i]
+		ex.Value = cutBytes(ex.Value, shortString)
+		ex.Module, ex.Frames = "", nil
+	}
+	e.User, e.Request, e.Contexts = nil, nil, nil
+	e.Fingerprint, e.SDK = nil, nil
+	return json.Marshal(e)
+}
+
+// trimBreadcrumbs removes the oldest breadcrumbs until excess bytes are gone.
+func trimBreadcrumbs(e *Event, excess int) (bool, error) {
+	for excess > 0 && len(e.Breadcrumbs) > 0 {
+		size, err := elementSize(e.Breadcrumbs[0])
+		if err != nil {
+			return false, err
+		}
+		excess -= size
+		e.Breadcrumbs = e.Breadcrumbs[1:]
+	}
+	// The last breadcrumb takes the field itself with it.
+	return excess <= len(`"breadcrumbs":[],`), nil
+}
+
+func dropFrameContext(e *Event, _ int) (bool, error) {
+	for i := range e.Exceptions {
 		for j := range e.Exceptions[i].Frames {
 			f := &e.Exceptions[i].Frames[j]
 			f.PreContext, f.PostContext, f.ContextLine = nil, nil, ""
 		}
 	}
-	if raw, ok, err := marshal(); ok || err != nil {
-		return raw, err
-	}
+	return true, nil
+}
+
+func dropExtra(e *Event, _ int) (bool, error) {
+	had := e.Extra != nil
 	e.Extra = nil
-	if raw, ok, err := marshal(); ok || err != nil {
-		return raw, err
-	}
-	for {
+	return had, nil
+}
+
+// trimFrames removes frames from the middle of the longest stack until excess bytes are gone, down to ten per stack.
+func trimFrames(e *Event, excess int) (bool, error) {
+	for excess > 0 {
 		longest := -1
 		for i, ex := range e.Exceptions {
 			if len(ex.Frames) > 10 && (longest < 0 || len(ex.Frames) > len(e.Exceptions[longest].Frames)) {
@@ -613,27 +660,30 @@ func storedJSON(e Event) ([]byte, error) {
 		}
 		frames := e.Exceptions[longest].Frames
 		middle := 3 + (len(frames)-10)/2
-		e.Exceptions[longest].Frames = slices.Delete(frames, middle, middle+1)
-		if raw, ok, err := marshal(); ok || err != nil {
-			return raw, err
+		size, err := elementSize(frames[middle])
+		if err != nil {
+			return false, err
 		}
+		excess -= size
+		e.Exceptions[longest].Frames = slices.Delete(frames, middle, middle+1)
 	}
+	return true, nil
+}
+
+func trimMessage(e *Event, _ int) (bool, error) {
 	e.Message = cutBytes(e.Message, 1024)
-	if raw, ok, err := marshal(); ok || err != nil {
-		return raw, err
-	}
+	return true, nil
+}
+
+func dropTags(e *Event, _ int) (bool, error) {
 	e.Tags = nil
-	if raw, ok, err := marshal(); ok || err != nil {
-		return raw, err
-	}
-	for i := range e.Exceptions {
-		ex := &e.Exceptions[i]
-		ex.Value = cutBytes(ex.Value, shortString)
-		ex.Module, ex.Frames = "", nil
-	}
-	e.User, e.Request, e.Contexts = nil, nil, nil
-	e.Fingerprint, e.SDK = nil, nil
-	return json.Marshal(e)
+	return true, nil
+}
+
+// elementSize is what an array element takes in its encoded array, its comma included.
+func elementSize(value any) (int, error) {
+	raw, err := json.Marshal(value)
+	return len(raw) + len(","), err
 }
 
 func encodeEvent(e Event) ([]byte, error) {

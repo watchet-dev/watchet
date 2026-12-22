@@ -4,6 +4,7 @@
 package heartbeats
 
 import (
+	"strings"
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
@@ -24,6 +25,10 @@ const (
 
 	sourceType = "heartbeat"
 	alertKind  = "heartbeat_down"
+
+	// earlyWindow is how long before a cron occurrence a run may report and still count as that occurrence: the
+	// job's clock may run ahead of the hub's (S10-ST-9). It is not longer than the shortest grace.
+	earlyWindow = time.Minute
 )
 
 // Schedule is when a heartbeat expects its successes and how late they may be.
@@ -48,7 +53,38 @@ func (s Schedule) next(anchor time.Time) time.Time {
 	if err != nil {
 		return time.Time{}
 	}
-	return schedule.Next(anchor)
+	due := schedule.Next(anchor)
+	if hour := strings.Fields(s.Cron)[1]; !strings.HasPrefix(hour, "*") {
+		for !due.IsZero() && repeated(due) {
+			due = schedule.Next(due)
+		}
+	}
+	return due
+}
+
+// repeated reports whether t is in the second pass of an hour that a clock change set back. A cron daemon does not
+// run a job with a fixed hour again in it (S10-ST-8).
+func repeated(t time.Time) bool {
+	start, _ := t.ZoneBounds()
+	if start.IsZero() {
+		return false
+	}
+	_, before := start.Add(-time.Second).Zone()
+	_, now := t.Zone()
+	return t.Sub(start) < time.Duration(before-now)*time.Second
+}
+
+// anchor is the point the schedule continues from after a success at now of a run that began at begun: now, or the
+// cron occurrence the run was slightly early for (S10-ST-9).
+func (s Schedule) anchor(begun, now int64) int64 {
+	if s.Kind != cronSchedule {
+		return now
+	}
+	due := s.next(time.UnixMilli(begun).Add(-earlyWindow))
+	if due.IsZero() || due.Sub(time.UnixMilli(begun)) > earlyWindow {
+		return now
+	}
+	return max(now, due.UnixMilli())
 }
 
 func (s Schedule) grace() int64 { return int64(s.GraceS) * 1000 }
@@ -156,7 +192,11 @@ func applyPing(h *Heartbeat, kind, excerpt string, now int64) (*int64, change) {
 	case kindStart:
 		h.RunStartedMS = &now
 	case kindSuccess:
-		h.RunStartedMS, h.AnchorMS = nil, now
+		begun := now
+		if h.RunStartedMS != nil {
+			begun = *h.RunStartedMS
+		}
+		h.RunStartedMS, h.AnchorMS = nil, h.anchor(begun, now)
 		c.resolve, c.reason = h.Status == statusDown, "ping received"
 		c.logged = setStatus(h, statusUp, now)
 	case kindFail:

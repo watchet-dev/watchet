@@ -366,7 +366,9 @@ form as it was. A form left as it opened closes at once, closing stays blocked
 while a request runs, and a successful submit closes without asking.
 Destructive confirmations name the object, use the danger button, and ask for
 the password when the action requires it; the confirm button stays disabled
-until the input is valid.
+until the input is valid. A dialog or drawer keeps the object it was opened
+for: a poll that reorders the list, or drops the object from it, changes
+neither what the dialog names nor what its button acts on.
 
 ### Toasts
 
@@ -427,7 +429,8 @@ Items marked **(later)** are not built.
   errors with Retry; success goes to `?next=` (same-origin path only) or `/`.
   An account with two-factor sign-in then gets a code step that also takes a
   recovery code, with "Back" to the password; an expired ticket returns to
-  the password. No sign-up.
+  the password, and while app codes are refused a recovery code can still be
+  sent. No sign-up.
 - **`/invite#<token>`**: loading; invalid or expired shows a message;
   otherwise the workspace, role, inviter and invited email, with texts per
   invite kind (name and slug fields for a new-workspace invite). Signed out:
@@ -500,7 +503,9 @@ sparklines every 60 s. SSL is a tab of Sites, not its own nav item.
   swap), load 1/5/15, network rx/tx, disk I/O; a disks list (bar, used and
   total, growth per day from the 7-day slope, sparkline); containers (name,
   image, state, CPU, memory; history drawer **(later)**). Offline: "No data
-  since HH:MM" with the history still shown. A Thresholds tab with toggles and
+  since HH:MM" with the history still shown. A clock so wrong that the hub
+  discards the samples: a warning banner with how far it is ahead or behind,
+  and the same reason in the list. A Thresholds tab with toggles and
   values per kind, saved as rule overrides. A backups card with the restic
   version, the number of sources and the password status.
 
@@ -519,7 +524,8 @@ sparklines every 60 s. SSL is a tab of Sites, not its own nav item.
 - **`/errors/[projectId]`**: tabs Issues and Settings. Issues: level badge,
   title, culprit, events, users, first and last seen, 24 h sparkline, status;
   filters for status (unresolved by default), level, environment, release and
-  search; bulk resolve and ignore; a "N new issues, show" pill while polling.
+  search; bulk resolve, ignore, unresolve and delete (asks first); a "N new
+  issues, show" pill while polling.
   Settings: DSN and snippets, allowed origins, rate limit, scrubbing toggles,
   retention, alert toggles, storage usage.
 - **`/errors/issues/[id]`**: header with level, status, events, users, first
@@ -548,7 +554,13 @@ The hub storage card is on `/admin/settings`.
   timeout). A source in `error` shows red text; one gone from the server
   shows "removed on server". An empty server shows the
   `sudo watchet-agent backup setup` command with Copy, what it does, and a
-  link to the manual `databases.yaml` fallback.
+  link to the manual `databases.yaml` fallback. Above the list the Storage
+  card: where new dumps go, a pending change, and warnings for its last failed
+  try (members who manage backups), for the servers that need setup again (with
+  the command) and for hub storage turned off. "Details" is a side sheet with
+  the bucket (with a warning that deletion is final when it has no versioning),
+  the change with Cancel, and the forms "Use own bucket", "Use hub storage" and
+  "Replace key".
 - **`/backups/[jobId]`**: Runs (status, trigger, start, duration, size, error
   with a log tail drawer) and Snapshots (time, size, short id, Restore).
   Restore asks for the account password, then shows a read token valid for
@@ -585,11 +597,13 @@ The hub storage card is on `/admin/settings`.
 
 - **`/w/[slug]/settings`**: Members (list, owner badge, role change, "Edit
   access" with permission checkboxes grouped by area, keys the actor lacks
-  disabled, "Make owner" for the owner, remove; a 2FA mark per member for the
+  disabled, "Make owner" for the owner, remove, with an offer to turn off the
+  channels the member added; a 2FA mark per member for the
   owner, managers and admins), Invites (create a link with the same checkboxes
   and restore off, pending list, revoke), the audit log (paged, filter by
   action) and, for the owner, Security (the switch that requires two-factor
-  sign-in; turning it on needs the owner's own two-factor sign-in first).
+  sign-in; turning it on needs the owner's own two-factor sign-in first,
+  turning it off opens a confirm dialog).
 - **`/account`**: profile (name, email, time zone, password change with the
   current password), two-factor sign-in (on or off with the date and the
   recovery codes left; turning on takes the password, the QR code or secret
@@ -606,7 +620,9 @@ The hub storage card is on `/admin/settings`.
   Hub alerts (hub channels, the `hub_health` rule,
   history); Settings (URLs, data retention, hub backup schedule and keep, the
   list, "Create now", the CLI command to download, network-check targets,
-  backup storage); System (system info, the network check state, version and
+  the Telegram bot, email, backup storage; changing the URLs, the targets, the
+  bot or the mail server, or keeping less history or fewer archives, opens a confirm dialog, and a refused field returns
+  to the form with the input kept); System (system info, the network check state, version and
   commit).
 
 ## Formatting

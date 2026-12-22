@@ -91,6 +91,8 @@ type reportedStatus struct {
 		PasswordConfirmedAt *int64 `json:"password_confirmed_at"`
 	} `json:"repo"`
 	Sources []reportedSource `json:"sources"`
+	// SourcesError replaces the list when the agent cannot use its source file (S5-SRC-4).
+	SourcesError string `json:"sources_error"`
 }
 
 type reportedSource struct {
@@ -110,7 +112,7 @@ func (report reportedStatus) invalidField() string {
 		return "repo"
 	case len(report.ResticVersion) > 200:
 		return "restic_version"
-	case report.Sources == nil || len(report.Sources) > 100:
+	case report.Sources == nil && report.SourcesError == "" || len(report.Sources) > 100:
 		return "sources"
 	case report.Repo.PasswordConfirmedAt != nil && !validUnixSeconds(*report.Repo.PasswordConfirmedAt):
 		return "password_confirmed_at"
@@ -140,8 +142,15 @@ func (s *Service) agentStatus(ctx context.Context, tx *db.Tx, peer gateway.Peer,
 		slog.WarnContext(ctx, "invalid backup agent status", "field", invalid, "server_id", peer.ServerID)
 		return nil
 	}
-	if err := createRepo(ctx, tx, s.clock, peer.WorkspaceID, peer.ServerID, s.hub != nil); err != nil {
+	// With hub storage off the server has no repository until its workspace has its own bucket (S14-HST-3).
+	refused, err := hubStorageRefused(ctx, tx, peer.WorkspaceID)
+	if err != nil {
 		return err
+	}
+	if !refused {
+		if err := createRepo(ctx, tx, s.clock, peer.WorkspaceID, peer.ServerID, s.hub != nil); err != nil {
+			return err
+		}
 	}
 	var confirmed *int64
 	if report.Repo.PasswordConfirmedAt != nil {
@@ -150,6 +159,9 @@ func (s *Service) agentStatus(ctx context.Context, tx *db.Tx, peer gateway.Peer,
 	}
 	if err := updateRepoStatus(ctx, tx, peer.WorkspaceID, peer.ServerID, limitedText(report.ResticVersion, 200), confirmed); err != nil {
 		return err
+	}
+	if report.SourcesError != "" {
+		return setSourcesError(ctx, tx, peer.ServerID, limitedText(report.SourcesError, 500))
 	}
 	return s.updateSources(ctx, tx, peer, report.Sources)
 }

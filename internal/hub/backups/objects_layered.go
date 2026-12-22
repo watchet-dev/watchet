@@ -191,7 +191,7 @@ func (l layeredObjects) trash(ctx context.Context, ref objectRef, info objectInf
 			}
 		}
 		if _, err := l.bucketObjects.stat(ctx, ref); notExist(err) {
-			return info.size, nil
+			return info.charge(), nil
 		}
 	}
 	return l.bucketObjects.trash(ctx, ref, info, now)
@@ -212,7 +212,7 @@ func (l layeredObjects) measure(ctx context.Context, landing map[string]bool) (i
 	}
 	err = l.disk.liveFiles(ctx, func(ref objectRef, size int64, _ time.Time) error {
 		if _, ok := current[ref.path()]; !ok {
-			used += size
+			used += diskCharge(size)
 		}
 		return nil
 	})
