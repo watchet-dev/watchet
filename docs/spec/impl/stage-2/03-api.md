@@ -103,14 +103,15 @@ without a certificate. `stale` = the target was checked and `last_ok_ms` is NULL
 - **S2-API-2** Site create: the writable fields above; quota `sites`
   in the transaction; writes the site, its state and first status row (`S2-DB-5`), the SSL link (`S2-LNK-1`);
   after commit `Upsert` the site key (and the target key of a new target).
-- **S2-API-3** Site PATCH: the same writable fields; `paused` → 400 `bad_request`. `headers` present replaces the
-  set; a value equal to `••••` keeps the stored value of that name (case-insensitive) and is `validation`
-  `invalid` when no stored value exists; `headers` omitted keeps all. When the URL's origin (scheme, host,
+- **S2-API-3** Site PATCH: the same writable fields; `paused` → 400 `bad_request`. `headers` present replaces the set;
+  a value equal to `••••` keeps the stored value of that name (case-insensitive) and is `validation` `invalid` when no
+  stored value exists; `headers` omitted keeps all. The site form sends `••••` for a stored value whose field was left
+  or emptied, so only typing a new value or removing the header changes it. When the URL's origin (scheme, host,
   effective port) changes, any kept stored value (`••••` or `headers` omitted with stored headers) → `validation`
   `invalid` on `headers`: the caller sends fresh values or an empty set (2026-12-04). A draft test with `site_id`
-  follows the same rule against that site's URL. Every PATCH bumps `config_rev`, resets
-  `consecutive_fails` and `consecutive_slow` to 0 and keeps `status`. A change of `check_ssl` or of the URL's
-  host or effective port relinks (`S2-LNK-2`). After commit `Upsert` with the new interval.
+  follows the same rule against that site's URL. Every PATCH bumps `config_rev`, resets `consecutive_fails` and
+  `consecutive_slow` to 0 and keeps `status`. A change of `check_ssl` or of the URL's host or effective port relinks
+  (`S2-LNK-2`). After commit `Upsert` with the new interval.
 - **S2-API-4** Pause / resume: idempotent (a second call → 200, no audit row, no engine call); state per
   `S2-SM-2`, one status row, `config_rev` bumped (`S2-REV-1`); after commit `Remove` / `Upsert`.
 - **S2-API-5** Check-now: a paused site → 409 `site_paused`; otherwise `S2-RUN-5`; the result counts as a check-now

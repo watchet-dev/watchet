@@ -124,10 +124,10 @@ allowed.
 - **S15-UI-1** Add channel offers Webhook, ntfy and Email next to the two Telegram choices; Email is disabled
   without SMTP settings, with an explanation, and admins get a link to Admin → Settings. The same in Admin → Hub
   alerts. `[manual]`
-- **S15-UI-2** The webhook form takes the URL, the method and headers, shows the secret once after create and
-  after **New secret**, with a copy button; the ntfy form takes the server, the topic and the token, which it can
-  also remove; the email form the recipients. The channel list shows each channel's target, a webhook and an ntfy
-  channel only by host. `[manual]`
+- **S15-UI-2** The webhook form takes the URL, the method and headers, shows the secret once after create and after
+  **New secret**, with a copy button; the ntfy form takes the server, the topic and the token, which it can also
+  remove; the email form the recipients. A stored header value whose field was left or emptied is sent masked, so the
+  hub keeps it. The channel list shows each channel's target, a webhook and an ntfy channel only by host. `[manual]`
 - **S15-UI-3** Admin → Settings has an Email section: server, port, security, user, password, sender, the daily
   limit with the emails of the last 24 hours, Save, Remove and **Send test email**. Save and Remove ask for the
   confirmation of `S15-SMTP-4`; a cancelled or failed one keeps what was typed. `[manual]`

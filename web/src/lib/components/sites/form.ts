@@ -7,7 +7,13 @@ export const SITE_TYPES: SiteType[] = ['http', 'tcp', 'ping'];
 export const INTERVALS = [30, 60, 120, 300, 600, 1800, 3600];
 export const MASK = '••••';
 
-export type HeaderRow = { id: number; name: string; value: string };
+export type HeaderRow = {
+	id: number;
+	name: string;
+	value: string;
+	/** The masked value a stored header came with. */
+	mask?: string;
+};
 
 export type SiteForm = {
 	type: SiteType;
@@ -40,7 +46,19 @@ export type SiteForm = {
 };
 
 let rowId = 0;
-export const headerRow = (name = '', value = ''): HeaderRow => ({ id: ++rowId, name, value });
+export const headerRow = (name = '', value = ''): HeaderRow => ({
+	id: ++rowId,
+	name,
+	value,
+	mask: value.startsWith(MASK) ? value : undefined
+});
+
+/** What the value field shows: a stored value's field is empty while it has focus, ready for a new one. */
+export const shownValue = (row: HeaderRow, focused: boolean): string =>
+	focused && row.value === row.mask ? '' : row.value;
+
+/** The row's value after typing: left empty, a stored value goes back masked and the hub keeps it (S2-API-3). */
+export const typedValue = (row: HeaderRow, text: string): string => text || (row.mask ?? '');
 
 export function emptyForm(): SiteForm {
 	return {

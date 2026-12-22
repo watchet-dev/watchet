@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { Site } from '#lib/api/types/sites.js';
-import { emptyForm, formFromSite, toDraft, validate, type SiteForm } from './form.js';
+import {
+	emptyForm,
+	formFromSite,
+	headerRow,
+	MASK,
+	shownValue,
+	toDraft,
+	typedValue,
+	validate,
+	type SiteForm
+} from './form.js';
 import { siteTarget } from './format.js';
 
 const form = (patch: Partial<SiteForm>): SiteForm => ({ ...emptyForm(), ...patch });
@@ -35,6 +45,38 @@ describe('toDraft', () => {
 		} as Partial<Site> as Site;
 		const f = formFromSite(site);
 		expect([f.type, f.host, f.port]).toEqual(['tcp', 'db.example.com', 5432]);
+	});
+});
+
+describe('header values', () => {
+	it('S2-API-3 a stored value left empty after a click is still sent masked', () => {
+		const row = headerRow('Authorization', MASK);
+		expect(shownValue(row, false)).toBe(MASK);
+		expect(shownValue(row, true)).toBe('');
+		expect(toDraft(form({ url: 'https://example.com', headers: [row] }))).toMatchObject({
+			headers: { Authorization: MASK }
+		});
+	});
+
+	it('S2-API-3 a stored value typed over and erased comes back masked', () => {
+		const row = headerRow('Authorization', MASK);
+		row.value = typedValue(row, 'Bearer x');
+		expect(shownValue(row, true)).toBe('Bearer x');
+		row.value = typedValue(row, '');
+		expect(row.value).toBe(MASK);
+		expect(shownValue(row, true)).toBe('');
+	});
+
+	it('S15-UI-2 keeps a stored value masked with its last characters', () => {
+		const row = headerRow('Authorization', '••••c0de');
+		expect(shownValue(row, true)).toBe('');
+		expect(typedValue(row, '')).toBe('••••c0de');
+	});
+
+	it('S2-API-3 a new header may be empty', () => {
+		const row = headerRow('X-Empty');
+		row.value = typedValue(row, 'x');
+		expect(typedValue(row, '')).toBe('');
 	});
 });
 
