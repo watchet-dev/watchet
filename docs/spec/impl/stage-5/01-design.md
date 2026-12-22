@@ -80,8 +80,9 @@ func (g *Gateway) OnSent(name string, h func(ctx context.Context, tx *db.Tx, pee
 
 - **S5-CMD-1** `Spec` gains `Queue string`. A command whose spec names a queue is deduplicated, journaled `started`
   and acked as `S1-AGT-9`, then waits in that queue, first in first out. A waiting command holds none of the 4
-  running slots; leaving the queue it takes one (waiting for it). A queue holds at most 10 waiting commands; the
-  11th gets the `busy` result. Its context, with `timeout_s`, starts when it leaves the queue. While it waits the
+  running slots; leaving the queue it takes one (waiting for it). A queue holds at most 128 waiting commands, more
+  than the 100 sources of a server (`S5-SRC-1`), whose jobs can all be due at one time; the 129th gets the `busy`
+  result. Its context, with `timeout_s`, starts when it leaves the queue. While it waits the
   framework sends `command_progress {"state":"queued","position":n}` at once and every 60 s (the 5 s throttle of
   `S1-AGT-12` still applies). Commands without a queue behave exactly as before.
 - **S5-CMD-2** Recovery on start (`S1-AGT-11`) puts `Rerun` entries of a queued command back into their queue in
@@ -124,7 +125,8 @@ Provisional values, constants in `backups`.
 | copy buffer per request | 256 KiB |
 | window closes after the maintenance command's final state | 10 min |
 | window lasts at most | 6 h |
-| large-cleanup brake | deletes in one window above max(half of the bytes at window start, 100 MiB) |
+| large-cleanup brake | deletes in one window above max(half of the smallest window start of the last 8 days, 100 MiB), or less than half of the largest window start of the last 28 days left (`S5-POL-5`) |
+| storage a maintenance window may take over the workspace's limit | max(10 % of the limit, 128 MiB) (`S5-BUD-7`) |
 | `backup_unexpected_delete` | at most one per repository per hour |
 | read token lifetime | 1 h; rows kept 30 d after expiry |
 | counters flush / rescan / free-space check | every minute / every hour / every minute |
@@ -204,7 +206,9 @@ Routes 147–153 (03-api.md), policy `Machine("restic")`, `Hosts(MachineHost)`, 
 - **S5-POL-2** Windows. `OnSent("backup.maintain")` (`S5-GW-4`) for a server opens its repository's window in that
   transaction: `window_command_id` = the command, `window_open_ms` = now, `window_close_ms` NULL,
   `window_start_bytes` = the repository's used bytes (`S5-BUD-5`), `window_deleted_bytes` 0, `window_held` 0,
-  `window_allowed` = `large_cleanup_allowed`, and `large_cleanup_allowed` = 0. One command id gets at most one
+  `window_allowed` = `large_cleanup_allowed`, and `large_cleanup_allowed` = 0. The start is also kept in
+  `backup_windows` for the brake of the next 28 days (`S5-POL-5`); a window with `window_allowed` is not kept and
+  deletes the earlier ones, since the repository is meant to shrink in it. One command id gets at most one
   window: a redelivery of the command whose id is already `window_command_id` changes nothing, whether that window
   is still open or has ended. A window is open while `window_open_ms` is set, now < `window_open_ms` + 6 h and
   (`window_close_ms` is NULL or now < `window_close_ms`); it is closing while `window_close_ms` > now. While a
@@ -219,10 +223,17 @@ Routes 147–153 (03-api.md), policy `Machine("restic")`, `Hosts(MachineHost)`, 
 - **S5-POL-4** Floor: a delete of `snapshots/<name>` whose file modification time (its receipt time,
   `S5-RST-5`) is later than now − `WATCHET_BACKUP_MIN_KEEP_DAYS` days → 403 and the same alert rule as
   `S5-POL-3`, also inside a window.
-- **S5-POL-5** Brake: inside a window, unless `window_allowed`, a delete of a file that counts `s` bytes (`S5-BUD-6`)
-  is refused when `window_held` is set or when `window_deleted_bytes + s` > max(`window_start_bytes` / 2, 100 MiB);
-  the first such refusal sets `window_held` and sends `backup_mass_delete`; every later delete of that window is
-  refused silently. An accepted delete adds `s` to `window_deleted_bytes`.
+- **S5-POL-5** Brake (over several weeks: owner, 2026-12-22): inside a window, unless `window_allowed`, a delete of a
+  file that counts `s` bytes (`S5-BUD-6`) is refused when `window_held` is set or when one of these holds:
+  - `window_deleted_bytes + s` > max(`low` / 2, 100 MiB), `low` the smallest start of the repository's windows opened
+    in the last 8 days, this one included: junk uploaded for a week does not raise what a window may delete;
+  - the used bytes that would be left < `high` / 2 and `high` − left > 100 MiB, `high` the largest start of the
+    windows opened in the last 28 days: windows that each stay under the first limit do not empty a repository week by
+    week.
+
+  A plain sum of the deleted bytes over the weeks would stop ordinary retention, which replaces about a whole
+  repository in four weeks. The first refusal sets `window_held` and sends `backup_mass_delete`; every later delete
+  of that window is refused silently. An accepted delete adds `s` to `window_deleted_bytes`.
 - **S5-POL-6** At hub start, and in its `selfbackup.OnRestore` hook (Stage 0 05-operations.md), every window that is
   still effectively open or closing (`window_open_ms` set and `window_close_ms` NULL or > now) gets
   `window_close_ms` = now (one write), so no window survives a restart or a restore.
@@ -235,15 +246,16 @@ Routes 147–153 (03-api.md), policy `Machine("restic")`, `Hosts(MachineHost)`, 
   the floor see every earlier accepted delete. Tests: each cell of the `S5-POL-1` table for both credentials; a
   window opened by `OnSent` and not by any agent message; closing after result + 10 min, on `outcome_unknown`, after
   6 h with progress still arriving, and at restart; the floor by receipt time, never by the snapshot's own
-  time; the brake at exactly the limit and one byte over; the allowance used by one window
-  only; one alert per hour.
+  time; the brake at exactly the limit and one byte over, over several weeks, and never at a repository under
+  ordinary retention; the allowance used by one window only; one alert per hour.
 
 ### Budgets and limits
 
 - **S5-BUD-1** `quota.Register("backup_gb", 20)` adds `limit_backup_gb` to the Stage 1 limits route (0–1000). A
   workspace's usage = used + trash bytes of every repository whose `workspace_id` is the workspace and
   `workspace_purged_ms` is NULL (archived ones included) + the reservations of uploads in flight. An upload of `L`
-  bytes (counted as in `S5-BUD-6`) is admitted when usage + `L` ≤ `limit_backup_gb` GiB, else 507 `storage_quota`.
+  bytes (counted as in `S5-BUD-6`) is admitted when usage + `L` ≤ `limit_backup_gb` GiB, else 507 `storage_quota`;
+  a maintenance window may go over it (`S5-BUD-7`).
 - **S5-BUD-2** Reserve: reserve = max(`WATCHET_BACKUP_MIN_FREE_GB` GiB, 10 % of the data filesystem's size). An upload
   is refused with 507 `storage_reserve` when free bytes (`statfs` at admission) − every reservation in flight − `L` <
   reserve. Job `backups_storage` (every minute) opens `backup_storage_low` when free < reserve and resolves it when
@@ -258,16 +270,24 @@ Routes 147–153 (03-api.md), policy `Machine("restic")`, `Hosts(MachineHost)`, 
 - **S5-BUD-5** Counters: at start the hub sums what the regular files count (`S5-BUD-6`) of each repository directory
   (not `.tmp/`) and of its trash directory into memory; every landed upload, accepted delete and trash expiry updates
   them. Job `backups_flush` (every minute) writes changed `used_bytes`, `trash_bytes` and `window_deleted_bytes` in
-  one `db.WriteLow`. The hourly reconcile (`S5-HK-2`) rescans and replaces them, so a CLI trash restore or purge is
-  reflected within an hour. A rescan of one repository holds its policy mutex (`S5-POL-8`) and an upload counts its
-  landed file under the same mutex, so a rescan never drops or doubles an upload or delete that completes during it;
-  reservations in flight are kept apart from the scanned numbers.
+  one `db.WriteLow`. The hourly reconcile (`S5-HK-2`) rescans and replaces them, and drops those of a repository that
+  is gone from the database, so a CLI trash restore or purge is reflected within an hour. A rescan of one repository
+  holds its policy mutex (`S5-POL-8`) and an upload counts its landed file under the same mutex, so a rescan never
+  drops or doubles an upload or delete that completes during it; reservations in flight are kept apart from the scanned
+  numbers.
 - **S5-BUD-6** An object on the hub disk, live or in the trash, counts max(its size, 4 KiB): a tiny file still takes a
   block and an inode. Reservations, landed uploads, deletes, the trash, the scan at start and the hourly reconcile
   count alike. The used and trash bytes that the pages, the API and the metrics show are these counted bytes, so they
   add up to the quota; sizes of single files (restic's listings, a snapshot's dump size, `dumps trash list`) are real.
   An object in a bucket counts its size. Packs are far larger than a block, so in an ordinary repository only the
   snapshot, index and lock files and small packs count more: about 11 KiB for each kept backup.
+- **S5-BUD-7** (owner, 2026-12-22) Cleaning a full repository needs room first: restic writes a lock, repacked data and
+  new indexes before it deletes, and the deleted files stay in the budget as trash. While a repository's window is open
+  (`S5-POL-2`), its uploads of `locks/`, `index/` and `data/` are admitted up to `limit_backup_gb` GiB + max(10 % of
+  the limit, 128 MiB), at least one largest object; `snapshots/` and everything outside a window keep the limit of
+  `S5-BUD-1`, and the disk reserve of `S5-BUD-2` holds for all. The allowance is relative to the limit, not to the
+  usage, so windows one after another cannot grow a workspace without end; a workspace whose limit was lowered far
+  below its usage has to get a higher limit for its cleanup. Tested with the real restic at exactly the limit.
 
 ### Read tokens
 
@@ -299,7 +319,8 @@ Routes 147–153 (03-api.md), policy `Machine("restic")`, `Hosts(MachineHost)`, 
 ### Repositories and archive
 
 - **S5-REPO-1** One repository per server: the row is inserted (`INSERT … ON CONFLICT (server_id) DO NOTHING`)
-  by the first of an accepted agent request to the endpoint or a `backup.agent_status` report of that server, with
+  by the first of an accepted agent request to the endpoint or a `backup.agent_status` report of that server (a report
+  inserts none while hub storage is off for the workspace, `S14-HST-3`), with
   the server's workspace, name, `location` = `restic/<server id>`. Server ids are never reused, so a server never
   gets a second repository; a new enrollment of the same host is a new server and a new repository.
 - **S5-REPO-2** Server delete (`servers.RegisterPurge("backups", …)`, in the delete transaction of `S1-SRV-5`):
@@ -324,9 +345,9 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
   prints `RESTIC_REPOSITORY`, `RESTIC_REST_USERNAME`, `RESTIC_REST_PASSWORD` lines and the expiry; audit
   `backup_repo.read_token` (meta `repo_id`, `expires_ms`). Unknown id → exit 1.
 - **S5-CLI-3** `watchet dumps repo purge <repo-id> --yes`: only an archived repository (else exit 1 "repository is
-  not archived"); removes `<dir>/restic/<server>` and `<dir>/restic-trash/<server>`, then the row (snapshots and
-  tokens by cascade); audit `backup_repo.purge` (meta `workspace_id`, `server_name`, `bytes`). Without `--yes` →
-  usage error.
+  not archived"); marks the row (`purge_started_ms`, `S14-STO-9`), removes `<dir>/restic/<server>` and
+  `<dir>/restic-trash/<server>`, then the row (snapshots and tokens by cascade); audit `backup_repo.purge` (meta
+  `workspace_id`, `server_name`, `bytes`). Without `--yes` → usage error.
 - **S5-CLI-4** `watchet dumps trash list <server-id>`: per trash day, the file count and bytes; audit
   `backup_repo.trash_list` once with the server id and day count.
 - **S5-CLI-5** `watchet dumps trash restore <server-id> [--since <YYYY-MM-DD>]`: moves the files of every trash day
@@ -342,7 +363,8 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
   `name` `^[a-z0-9_-]{1,40}$`, unique; `type` `postgres`|`mysql`|`sqlite`; `docker` ≤ 128 bytes; `database` ≤ 255;
   `error` ≤ 500 (cut); `tool_version` and `restic_version` ≤ 200; `password_confirmed_at` null or Unix seconds.
   Invalid data → the report is acked, ignored and logged at warn with the field name.
-- **S5-SRC-2** The handler, in the report's transaction: ensures the repository (`S5-REPO-1`); sets
+- **S5-SRC-2** The handler, in the report's transaction: ensures the repository (`S5-REPO-1`), unless hub storage is
+  off for the workspace (`S14-HST-3`); sets
   `restic_version`, `password_confirmed_ms`, `server_name`; upserts each source by `(server_id, name)` with
   `present` 1; sets `present` 0 (and `absent_ms` = now when it was 1) on the server's sources not listed; creates
   a job with the defaults (`enabled` 0) for each new source; `ResolveAll` for the job of each source that turned
@@ -387,9 +409,12 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
   [`s`, `s` + grace(s)] (a scheduled run that ends after its grace does not satisfy it; its success resolves the
   alert later through `S5-RES-1`). Unsatisfied → `Open` `backup_missed` (Reason "backup due at <time>
   did not complete", the time in UTC) and `missed_since_ms` = `s` when NULL. Then
-  `missed_checked_ms` = `s`. Alerts follow the deadline by at most 5 min plus the job's own run (`S5-7`).
+  `missed_checked_ms` = `s`. Alerts follow the deadline by at most 5 min plus the job's own run (`S5-7`). A suspended
+  workspace runs no backups, so its slots are not missed ones (`S5-SCH-6`).
 - **S5-SCH-6** Enabling a job sets `enabled_ms` and `schedule_from_ms` = now; a schedule change sets
   `schedule_from_ms` = now; both also set `missed_checked_ms` = now. So an edit counts from the next slot.
+  When a workspace becomes active again, `missed_checked_ms` = now on its enabled jobs, in the transaction of the
+  change; a slot still within its grace is claimed as usual.
 - **S5-SCH-7** Tests on the fake clock: one claim per slot under concurrent ticks; jitter inside 0–299 s and
   stable; hourly, daily and weekly schedules; a schedule with no slot within a year refused; a schedule edit
   between two slots; an agent offline at the slot that returns within the grace runs it once; one that stays away
@@ -420,7 +445,8 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
 
 ## Repository maintenance (`backups`)
 
-- **S5-MAI-1** Schedule: for each repository that is not archived and whose server is live, the slot is Sunday
+- **S5-MAI-1** Schedule: for each initialized repository (`initialized_ms` set; an empty one has nothing to clean, and
+  its maintenance would only fail) that is not archived and whose server is live, the slot is Sunday
   04:00 UTC (`0 4 * * 0`); the SPA shows it in the repository facts with the user's local time next to
   it. Job `backups_maintain` (every minute) claims the latest slot `s` ≤ now with now < `s` + 24 h, unless the
   repository's maintenance command is not final or its window is open or closing, by a conditional update
@@ -507,12 +533,17 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
   after the first slot the missed detector has yet to check, `S5-SCH-5`); read tokens expired more
   than 30 d ago; snapshot rows with `present` 0 and `absent_ms` older than `WATCHET_BACKUP_TRASH_DAYS`; trash day
   day directories whose day has ended at least `WATCHET_BACKUP_TRASH_DAYS` days ago (the end of UTC day `D` +
-  `TRASH_DAYS` days ≤ now; files removed under the repository's policy mutex, trash counters lowered, the count
-  logged), so every trashed file stays at least `TRASH_DAYS` full days.
+  `TRASH_DAYS` days ≤ now; files removed under the repository's policy mutex, waited for no longer than the task may
+  run, trash counters lowered, the count
+  logged), so every trashed file stays at least `TRASH_DAYS` full days. A workspace's own bucket has no hub trash
+  and is left out.
   Idempotent, resumes after a failed run.
 - **S5-HK-2** Reconcile (job `backups_reconcile`, hourly, and for one repository after a maintenance result):
   rescans the counters (`S5-BUD-5`); sets `present` from the existence of `snapshots/<id>` (`absent_ms` = now when
-  it turns 0, NULL when 1); `unknown_snapshots` = files under `snapshots/` with no row. Row updates in chunks.
+  it turns 0, NULL when 1); `unknown_snapshots` = files under `snapshots/` with no row. Row updates in chunks. The
+  hourly job takes the repositories in hub storage first. One in a workspace's own bucket gets at most 5 min; when the
+  time runs out, the others of that bucket wait for the next hour, and those of other buckets go on. The reconcile
+  after a maintenance has the same limit.
 - **S5-HK-3** Self-backup restore hook (`selfbackup.OnRestore`): closes every open or closing window in the
   restored database (`S5-POL-6`) and prints the count; counters are rescanned at the next start anyway.
 - **S5-HK-4** The same hook holds the delayed changes of the restored database, which may have been cancelled after
@@ -567,7 +598,9 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
   then result `ok` false, error `backup module not ready`).
 - **S5-CONF-4** `tool_version` per source: the output's first line of `pg_dump --version`, `mariadb-dump
   --version` or `mysqldump --version` (the first that exists; inside the container for `docker` sources), `sqlite3
-  --version`; 10 s timeout; missing tool → `error` "<tool> not found". Cached until the next reload.
+  --version`; 10 s timeout; missing tool → `error` "<tool> not found". A version is cached until the next reload; a
+  failed check is not: a run of the source checks again (the container may have been down when the agent started), and
+  a check that passes then clears the source's `error` with a new `backup.agent_status`. The file is not read again.
 - **S5-CONF-5** `password_confirmed_at` is the time stored in `/etc/watchet-agent/secrets/restic.confirmed`
   (`S5-PWD-2`); `initialized` is the result of `restic cat config` at module start and after each reload (exit 0 →
   true).
@@ -591,7 +624,8 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
   starts `nice -n 10 ionice -c3 <restic> -o rest.connections=2 --json` (`nice`/`ionice` left out when missing,
   logged once). A missing or unreadable `restic.pw` → result `failed`, error `repository password file missing`.
 - **S5-AGT-3** `backup.run {run_id, job_id, source, slot_ms}`: a source not in the file or with an `error` →
-  `ok` false, error `source not configured` or the source error. Otherwise, when the command is a `Rerun` after an
+  `ok` false, error `source not configured` or the source error (that of a tool check only when the check fails
+  again, `S5-CONF-4`). Otherwise, when the command is a `Rerun` after an
   agent restart (`S5-CMD-2`), `restic snapshots --json --tag watchet-run:<run_id>` first: a snapshot found → its
   data is the result and no new backup runs. Otherwise the backup of `S5-DMP-4`; progress `{state:"running",
   bytes}` at once and every 60 s from restic's `--json` status lines (`bytes_done`). Result (always state `done`,
@@ -640,13 +674,21 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
   | postgres, `docker` | `watchet-agent docker-exec [--env PGPASSWORD] <container> -- pg_dump -Fc --no-owner -U <user> -d "dbname='<database>'"` | `PGPASSWORD` in the environment, only with a `password_file` |
   | mysql, `host`/`socket` | `<mariadb-dump or mysqldump> --defaults-extra-file=<tmp> --single-transaction --quick --no-tablespaces --routines --triggers --events <database>` | the 0600 temp file holds `[client]` `user`, `password`, `host`/`port` or `socket` |
   | mysql, `docker` | `watchet-agent docker-exec --env MYSQL_PWD <container> -- <tool> --user=<user> --single-transaction --quick --no-tablespaces --routines --triggers --events <database>` | `MYSQL_PWD` in the environment |
-  | sqlite | `sqlite3 -bail <path> ".backup <tmp>"`, then `sqlite3 <tmp> "PRAGMA integrity_check"` must print `ok` | — |
+  | sqlite | `sqlite3 -bail <path> ".backup <tmp>"`, then `sqlite3 <tmp> "PRAGMA integrity_check"` must print `ok`; an idle WAL database as below | — |
 
   The MySQL tool is the first of `mariadb-dump`, `mysqldump` that exists (inside the container for `docker`).
   `mysqldump` is never given `--databases`, so the dump restores into any database name. The database is passed
   as one argv element: for PostgreSQL inside a connection string (`'` and `\` escaped with `\`), so a name is
   never read as an option or a connection string of its own; for MySQL as the last argument, and a name starting
   with `-` is refused at `S5-CONF-2`.
+
+  The last connection to a SQLite database in WAL mode removes its `-wal` and `-shm`, and `sqlite3` can open it again
+  only by creating them, which the agent's read access does not allow. So when the file's header says WAL and there is
+  no `-wal` next to the file (symlinks resolved), the first command reads it as
+  `file:<path, percent-encoded>?mode=ro&immutable=1`. That copy counts only when size, modification time and the
+  absence of `-wal` are the same after it. A copy during which the database changed, and a plain one that failed while
+  the database became idle, are repeated, each time as the file is then; after 3 tries the dump fails. The test dump
+  of `S5-SET-12` does the same.
 - **S5-DMP-2** `watchet-agent dump-check --type postgres|mysql|sqlite (--file <f> | -- <argv>)`: runs `argv` (or
   reads `f`), copies its stdout to its own stdout through a 256 KiB buffer, keeps the first 16 bytes and the last
   4 KiB, and passes stderr through. Marks: postgres starts with `PGDMP`; sqlite with `SQLite format 3\0`; mysql's
@@ -748,7 +790,8 @@ sudo watchet-agent backup password [--confirm]
   `host-postgres` for port 5432, `host-postgres-<port>` for other ports, `host-mysql` or `docker-<container>`),
   0640 root:watchet-agent; new sources appended to
   `databases.yaml` as text in the subset of `S5-CONF-1`, existing entries and comments kept byte for byte, a name
-  already in the file kept as it is; the file 0640 root:watchet-agent.
+  already in the file kept as it is; the file 0640 root:watchet-agent. An existing entry is tested with its own user
+  and password file (`S5-SET-12`), which the agent goes on using.
 - **S5-SET-10** Printed SQL (no admin access, old version, `--dry-run`): the exact statements of `S5-SET-5` or
   `S5-SET-7` with `<password>` in place of the password, the `pg_hba` lines where they apply, and the command
   `sudo watchet-agent backup setup --existing-user watchet_backup --password-file <f>`. A discovered server
@@ -774,7 +817,11 @@ sudo watchet-agent backup password [--confirm]
   are kept; the repository is checked, not created (`S5-PWD-3`), unless the hub has an empty one for the server
   (`S14-TGT-13`): that one is initialized with the password the server has. With sources and a repository password on
   the server this comes before the discovery, so it needs no database that setup can reach and none is selected;
-  `--dry-run` skips it. A test runs setup twice and compares users, grants, files and the repository.
+  `--dry-run` skips it. A test runs setup twice and compares users, grants, files and the repository. With `--rotate`
+  or `--existing-user` the new password also goes to the password file of every existing entry of that server with the
+  same user. An entry that names another user, no password file, `restic.pw` or a file that an entry of another server
+  or user names too is not brought up to date: when it was selected or has the same user, setup prints the `user` and
+  `password_file` lines to put into it, skips its test dump and exits 3.
 
 ### Repository password
 

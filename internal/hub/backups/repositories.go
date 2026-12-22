@@ -151,6 +151,9 @@ func (s *Storage) PurgeRepository(ctx context.Context, ref string) error {
 		if err != nil {
 			return err
 		}
+		if err := s.db.Write(ctx, func(tx *db.Tx) error { return startPurge(ctx, tx, repo.ID) }); err != nil {
+			return err
+		}
 		if err := objects.purge(ctx); err != nil {
 			return err
 		}

@@ -345,3 +345,54 @@ func fixtureMaintenanceRunner(t *testing.T, f storageFixture) func(proto.Envelop
 		return maintain
 	}
 }
+
+// A repository of a workspace at its storage limit can still clean itself: restic writes its locks, new indexes and
+// repacked data in a maintenance window before it deletes what they replace (S5-BUD-7). Backups stay refused.
+func TestS5_BUD_7_ResticCleansAFullRepository(t *testing.T) {
+	f, m, repoID := housekeepingFixtureWithFloor(t, false, 1)
+	restic := fixtureRestic(t, f)
+	run := func(args ...string) []byte { return restic(f.server, f.token, args...) }
+	run("init")
+	start := f.hub.Clock().Now().UTC().Truncate(24 * time.Hour).Add(3 * time.Hour)
+	f.hub.Exec(t, "UPDATE backup_repos SET maint_slot_ms=? WHERE id=?", start.AddDate(0, 0, 20).UnixMilli(), repoID)
+	dir := t.TempDir()
+	file, small := filepath.Join(dir, "fixture.bin"), filepath.Join(dir, "small.bin")
+	writeResticFixture(t, file, 150<<20)
+	for day := range 8 {
+		now := start.AddDate(0, 0, day)
+		f.hub.Clock().Set(now)
+		writeResticFixture(t, small, 3<<20)
+		run("backup", "--time", now.Format("2006-01-02 15:04:05"), "--host", "fixture", "--tag", "watchet-src:fixture", file, small)
+	}
+	agent := connectPolicyAgent(t, f, &m.policyModule)
+	reportSources(t, f, agent, "fixture")
+	f.hub.Exec(t, `UPDATE backup_jobs SET retention='{"last":1,"daily":0,"weekly":0,"monthly":0}'`)
+	f.hub.Exec(t, "UPDATE workspaces SET limit_backup_gb=1")
+	// Trash of an earlier cleanup fills the workspace to its limit.
+	runHousekeeping(t, f.hub, "backups_flush")
+	used := f.hub.Read(t, "SELECT used_bytes FROM backup_repos WHERE id=?", repoID)
+	trash := filepath.Join(f.root, "restic-trash", f.server, f.hub.Clock().Now().UTC().Format("2006-01-02"), "data", nameOf("deleted"))
+	if err := os.MkdirAll(filepath.Dir(trash), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeResticFixture(t, trash, 0)
+	if err := os.Truncate(trash, 1<<30-used[0]["used_bytes"].(int64)); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.storage.RescanStorage(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	f.do(t, "POST", "data/"+nameOf("dump"), strings.NewReader("dump"), 507)
+	result := fixtureMaintenanceRunner(t, f)(startFixtureMaintenance(t, f, agent, repoID), agent)
+	runHousekeeping(t, f.hub, "backups_flush")
+	if !result.OK || result.CheckOK == nil || !*result.CheckOK {
+		t.Fatalf("maintenance at the storage limit: %q, log %q", result.Error, result.LogTail)
+	}
+	row := f.hub.Read(t, "SELECT used_bytes,trash_bytes FROM backup_repos WHERE id=?", repoID)[0]
+	if over := row["used_bytes"].(int64) + row["trash_bytes"].(int64) - 1<<30; over > 128<<20 {
+		t.Fatalf("cleanup went %d bytes over the limit", over)
+	}
+	if remaining := resticFixtureSnapshots(t, run); len(remaining) != 3 {
+		t.Fatalf("expected 3 retained snapshots, got %d", len(remaining))
+	}
+}

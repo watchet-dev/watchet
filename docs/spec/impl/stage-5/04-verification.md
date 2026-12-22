@@ -47,7 +47,7 @@ to these IDs as follows; the reviewer checks the mapping (checklist item 3).
 | read tokens refused for observers, non-member admins, other workspaces, without a fresh confirm; audit and one notification; no write, delete, other repository, or use after 1 h; point-in-time view | `S5-MAT-1`, `S5-API-6`, `S5-TOK-1`…`5`, `S5-AUTH-2` |
 | endpoint policy per object type and credential; overwrite; deletes outside a window and the hourly alert; window open, close, 6 h; brake and allowance; floor by receipt time; trash path and expiry | `S5-POL-1`…`8`, `S5-RST-5`, `S5-HK-1` |
 | rotated or revoked agent token rejected and its open upload cancelled ≤ 1 s | `S5-GW-1` (with `S1-GW-12`) |
-| budgets: workspace limit with trash and archives, free-space reserve, per-server concurrency, upload deadline | `S5-BUD-1`…`5`, `S5-AUTH-3` |
+| budgets: workspace limit with trash and archives, free-space reserve, per-server concurrency, upload deadline | `S5-BUD-1`…`7`, `S5-AUTH-3` |
 | no route deletes a snapshot or repository; server delete and workspace purge only archive; lower retention pending, cancellable, notified, audited; floor in every maintenance policy; archived repos skip maintenance; CLI purge and trash restore audited | `S5-REPO-2`…`4`, `S5-RET-*`, `S5-MAI-2`, `S5-CLI-*`, `S5-MAT-1` |
 | password: `restic.pw` 0640, printed once, `--repo-password-file`, wrong password on rerun stops, canary absent everywhere | `S5-PWD-1`…`5` |
 | slot claim uniqueness; redelivery until slot + grace; progress keeps a long run from `outcome_unknown`; slot and grace maths incl. DST and edits; results and alerts in one transaction; reconcile | `S5-SCH-*`, `S5-CMD-1`, `S5-RES-*`, `S5-HK-2` |

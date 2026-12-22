@@ -446,6 +446,14 @@ func TestS5_MAI_1_S5_MAI_2_S5_MAI_3_S5_MAI_4_S5_POL_2_MaintenanceClaimAndWindow(
 	if err := m.service.ScheduleMaintenance(t.Context()); err != nil {
 		t.Fatal(err)
 	}
+	if rows := f.hub.Read(t, `SELECT maint_command_id FROM backup_repos WHERE id=?`, id); rows[0]["maint_command_id"] != *repo.MaintCommandID {
+		t.Fatalf("weekly maintenance of a repository nobody initialized: %v", rows)
+	}
+	f.do(t, "POST", "?create=true", nil, 200)
+	f.do(t, "POST", "config", strings.NewReader("config"), 200)
+	if err := m.service.ScheduleMaintenance(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	scheduled, err := backups.ReadRepo(t.Context(), m.app.DB.Reader(), workspace, id)
 	if err != nil || scheduled.MaintSlotMS == nil || *scheduled.MaintSlotMS != sunday.UnixMilli() ||
 		scheduled.MaintCommandID == nil || *scheduled.MaintCommandID == *repo.MaintCommandID {
@@ -590,5 +598,42 @@ func TestS5_MAI_5_DeletesAfterWindowExpiryFailMaintenance(t *testing.T) {
 	f.do(t, "HEAD", "snapshots/"+old, nil, 200)
 	if _, _, err := m.service.MaintainNow(t.Context(), workspace, id, nil); err != nil {
 		t.Fatalf("the next maintenance could not repeat the cleanup: %v", err)
+	}
+}
+
+// A suspended workspace runs no backups, so the slots of that time are not missed ones (S5-SCH-5). A slot missed
+// before the pause, and one after it, still are.
+func TestS5_SCH_5_S5_SCH_6_SuspensionMissesNoSlots(t *testing.T) {
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithAgents())
+	s := h.Seed()
+	expectStatus(t, s.Adm.Do("POST", "/api/watchet/w/"+s.W.Slug+"/members/self", map[string]string{"role": "developer"}, apptest.Confirm("member.self", s.W.ID)), 200, "")
+	server, _ := h.Enroll(t, s.W.Slug)
+	h.Clock().Advance(12 * time.Hour)
+	now := h.Clock().Now().UnixMilli()
+	h.Exec(t, `INSERT INTO backup_sources(id,server_id,name,type,database,created,updated) VALUES('src',?,'db','postgres','app',?,?)`, server, now, now)
+	h.Exec(t, `INSERT INTO backup_jobs(id,source_id,enabled,enabled_ms,schedule_from_ms,missed_checked_ms,created,updated) VALUES('job','src',1,?,?,?,?,?)`, now, now, now, now, now)
+	step := func(name string) {
+		t.Helper()
+		adm := h.Login(apptest.AdminEmail, apptest.Password)
+		expectStatus(t, adm.Do("POST", "/api/watchet/workspaces/"+s.W.ID+"/"+name, nil, apptest.Confirm("workspace."+name, s.W.ID)), 200, "")
+	}
+	missed := func() any {
+		t.Helper()
+		runHousekeeping(t, h, "backups_missed")
+		return h.Read(t, `SELECT missed_since_ms FROM backup_jobs`)[0]["missed_since_ms"]
+	}
+	step("suspend")
+	h.Clock().Advance(76 * time.Hour)
+	if since := missed(); since != nil {
+		t.Fatalf("missed while suspended: %v", since)
+	}
+	step("resume")
+	if since := missed(); since != nil {
+		t.Fatalf("the resume reported a slot of the pause as missed: %v", since)
+	}
+	resumed := h.Clock().Now().UnixMilli()
+	h.Clock().Advance(48 * time.Hour)
+	if since, ok := missed().(int64); !ok || since <= resumed {
+		t.Fatalf("missed after the resume = %v, want a slot after %d", since, resumed)
 	}
 }

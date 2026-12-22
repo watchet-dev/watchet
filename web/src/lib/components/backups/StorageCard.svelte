@@ -17,7 +17,7 @@
 	import TargetDialog from './TargetDialog.svelte';
 	import TargetKeyDialog from './TargetKeyDialog.svelte';
 	import TargetProblems from './TargetProblems.svelte';
-	import { hubStorageOff, pendingPhase, versioningKey } from './targets.js';
+	import { deletionIsFinal, hubStorageOff, pendingPhase, versioningKey } from './targets.js';
 
 	type Props = { slug: string; canWrite: boolean; onChanged: () => void };
 	let { slug, canWrite, onChanged }: Props = $props();
@@ -140,6 +140,9 @@
 					t(`backups.target.versioning_${versioningKey(current.versioning)}`)
 				)}
 			</dl>
+			{#if deletionIsFinal(current)}
+				<Callout tone="warning" class="mt-2">{t('backups.target.no_versioning')}</Callout>
+			{/if}
 		{:else}
 			<p class="text-sm font-medium text-text-primary">{t('backups.target.hub')}</p>
 			<p class="mt-1 text-[0.8125rem] text-text-secondary">{t('backups.target.hub_text')}</p>
@@ -153,6 +156,9 @@
 						? t('backups.target.pending_hub')
 						: t('backups.target.pending_bucket', { place: pending.name })}
 				</p>
+				{#if deletionIsFinal(pending)}
+					<p class="mt-1">{t('backups.target.no_versioning')}</p>
+				{/if}
 				<p class="mt-1">
 					{t('backups.target.proposed', {
 						by: pending.proposed_by,

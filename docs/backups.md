@@ -43,6 +43,11 @@ the database (for example an unknown root password), setup saves a generated pas
 setup with `--existing-user watchet_backup --password-file /etc/watchet-agent/secrets/<server>.pw`. If the
 `watchet_backup` account exists but its password file is gone, rerun setup with `--rotate` to set a new password.
 
+Setup never changes an entry that is already in `databases.yaml`. With `--rotate` or `--existing-user` it writes the
+new password to the password file the entry names. When it cannot do that (the entry has another user or no password
+file, or another database server uses the same file), it prints the `user` and `password_file` lines to put into the
+entry and exits with code 3.
+
 **PostgreSQL**: setup checks `pg_hba.conf`. Put these rules above any rule that allows remote access, and reload
 PostgreSQL when setup asks for it:
 
@@ -57,7 +62,9 @@ For a database with row-level security the account may get `BYPASSRLS`, so the d
 Setup accepts the primary group of the file's owner and web server groups (`www-data`, `nginx`, `apache`,
 `http`), refuses `root` and privileged groups such as `shadow`, `disk`, `adm`, `sudo` and `docker`, and asks you to
 type the name of any other group, so `--yes` refuses it. A path from a Laravel `.env` must point to a file inside
-the project. The agent copies the database with SQLite's backup command and checks the copy's integrity.
+the project. The agent copies the database with SQLite's backup command and checks the copy's integrity. A
+database in WAL mode that no application has open is copied without its log, and copied again if it changes
+meanwhile; after three tries the backup fails.
 
 The dump tools (`pg_dump`, `mysqldump` or `mariadb-dump`, `sqlite3`) come from the server's packages; a missing
 tool is reported for its database. `pg_dump` must be at least the database server's major version. For SQLite in
@@ -83,6 +90,9 @@ sources:
 Run `sudo systemctl reload watchet-agent` after an edit. If the file cannot be read or is not valid in
 this format, no database of the server is backed up until it is fixed: the Backups page shows the error at each of
 them, and scheduled backups fail and alert. Removing the file, or every entry under `sources:`, removes the databases from the page.
+
+The agent looks for each dump tool when it starts and when you reload it. If a check failed, for example because
+the database's container was still starting, the next backup checks again; no reload is needed.
 
 A PostgreSQL source with `socket` can set `port` when the socket file is named `.s.PGSQL.<port>`.
 
@@ -124,8 +134,12 @@ database. It needs at least 3 earlier successful runs.
 Every Sunday at 04:00 UTC the agent applies retention and checks part of the repository.
 Deletions are possible only during this maintenance: the hub accepts them for its duration and ten minutes
 after, six hours at most, and refuses and alerts on deletions at any other time. Deleted data stays in the hub's
-trash for 30 days. A cleanup that would delete more than half the repository waits until someone presses
-**Allow one large cleanup**.
+trash for 30 days.
+
+A cleanup waits until someone presses **Allow one large cleanup** when it would delete more than half of the
+repository, or when it and the cleanups of the last four weeks together would leave less than half of the most the
+repository held at a maintenance in that time. What was uploaded in the last eight days does not raise the first
+limit, and less than 100 MiB never counts as too much. An allowed cleanup starts the four weeks anew.
 
 **Repository**, next to each server on the Backups page, opens the repository card: size, trash, how much of the workspace budget is
 used, the last maintenance and check, and **Run maintenance now**. A failed maintenance or check opens an
@@ -135,9 +149,15 @@ closes both incidents after you enter your password.
 
 A workspace has 20 GiB for backups by default, counting live and archived repositories and trash; a hub admin
 changes it in **Admin → Workspaces → Limits and access**. On the hub's disk a file counts at least 4 KiB, the
-least it takes there; for an ordinary repository that adds about 11 KiB per kept backup. The hub also refuses uploads
-when its disk would fall below 5 GiB free or 10% of the disk, whichever is larger, and when fewer than 10% of the
-file system's inodes are free.
+least it takes there; for an ordinary repository that adds about 11 KiB per kept backup.
+
+A workspace at its limit gets no new dumps, but maintenance still works: while it runs, it may take up to 10% of the
+limit more, at least 128 MiB, because restic writes new files before it deletes old ones. What it deletes stays in
+the trash and frees the limit when the trash expires. If you lower a limit below what the workspace already holds by
+more than that, raise it again for the next maintenance.
+
+The hub also refuses uploads, those of maintenance too, when its disk would fall below 5 GiB free or 10% of the disk,
+whichever is larger, and when fewer than 10% of the file system's inodes are free.
 
 ## Where dumps are stored
 
@@ -202,11 +222,20 @@ dumps are readable only if the old storage comes back. Servers whose old reposit
 The repositories that held the dumps so far stay where they are, frozen: they get no new dumps and no maintenance,
 and their snapshots stay restorable from the Backups page. To copy old dumps into the bucket, run `restic copy`
 where the password is. **Use hub storage** switches back the same way and reuses each server's frozen hub
-repository.
+repository: its old snapshots are there again, with the keys the servers used in the bucket added. While one of
+those repositories is incomplete, for example because a `watchet dumps repo purge` of it did not finish, the change
+waits and the Storage card gives the reason.
 
 The hub does not delete old versions in a workspace's bucket and does not count it toward the workspace's backup
 budget; the bucket's own rules apply. Deletions still pass the hub's maintenance window, so a stolen server cannot
-delete dumps outside it. In a bucket without versioning, **Repository as of** cannot show deleted files.
+delete dumps outside it.
+
+**In a bucket without versioning, deletion is final.** The hub has no trash there: what a cleanup deletes, or a
+compromised server deletes during maintenance (less than half of the repository, but up to 100 MiB even of a small
+one), cannot be brought back, and **Repository as of** cannot show it. Turn versioning on if the provider has it,
+with a lifecycle rule that removes old versions after the days you want, and let the key read the versioning state
+and the versions. Storage **Details** warns while the hub does not know the bucket to have versioning; after turning
+it on, press **Replace key**, with the same key if you like, so that the hub reads the state again.
 
 ## Restore a dump
 

@@ -25,7 +25,7 @@ var applyErrorTexts = map[string]string{
 	"old_blocked":     "the network rules of the workspace do not allow the address of the current storage",
 	"old_failed":      "the current storage failed",
 	"new_denied":      "the new storage refused access",
-	"new_missing":     "the bucket is missing in the new storage",
+	"new_missing":     "the bucket or the repository is missing in the new storage",
 	"new_unreachable": "the new storage could not be reached",
 	"new_blocked":     "the network rules of the workspace do not allow the address of the new storage",
 	"new_failed":      "the new storage failed",

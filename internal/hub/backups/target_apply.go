@@ -1,6 +1,7 @@
 package backups
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/base32"
@@ -204,10 +205,6 @@ func (s *Service) planTargets(ctx context.Context, target Target, repos []policy
 	if err != nil {
 		return nil, err
 	}
-	initialized, err := initializedRepos(ctx, s.db.Reader(), target.WorkspaceID)
-	if err != nil {
-		return nil, err
-	}
 	work, cancel := context.WithTimeout(ctx, targetApplyLimit)
 	defer cancel()
 	now := s.clock.Now().UnixMilli()
@@ -218,7 +215,7 @@ func (s *Service) planTargets(ctx context.Context, target Target, repos []policy
 	for _, old := range repos {
 		id := old.repo.id
 		storage := repoPlace{storage: old.repo.place.storage, target: old.repo.place.target}
-		plan, oldErr, err := s.planTarget(work, target, old, initialized[id], unreachable[storage])
+		plan, oldErr, err := s.planTarget(work, target, old, unreachable[storage])
 		if work.Err() != nil {
 			failure = errors.Join(errors.New("the change took too long"), work.Err())
 			break
@@ -266,24 +263,24 @@ func (s *Service) planTargets(ctx context.Context, target Target, repos []policy
 	return plans, failure
 }
 
-// planTarget finds or seeds a server's repository on the new target: the frozen hub repository when there is one,
-// else a new repository holding a copy of the old one's config and keys. oldErr is what reading the old repository
+// planTarget seeds a server's repository on the new target with the old one's config and keys: the frozen hub
+// repository when there is one, else a new repository. oldErr is what reading the old repository
 // failed with; the new storage is then checked too, and err is its error. A storage known to be unreachable is not
 // tried again for each of its servers.
-func (s *Service) planTarget(ctx context.Context, target Target, old policyRecord, initialized bool, unreachable *storageError) (plan targetPlan, oldErr *storageError, err error) {
+func (s *Service) planTarget(ctx context.Context, target Target, old policyRecord, unreachable *storageError) (plan targetPlan, oldErr *storageError, err error) {
 	plan = targetPlan{old: old}
+	var frozen policyRecord
 	if target.Kind == "hub" {
-		frozen, err := frozenHubRepo(ctx, s.db.Reader(), old.repo.server)
-		if err == nil {
-			plan.next, plan.reuse = frozen.repo, true
-			return plan, nil, nil
-		}
-		if !errors.Is(err, db.ErrNotFound) {
+		frozen, err = frozenHubRepo(ctx, s.db.Reader(), old.repo.server)
+		if err != nil && !errors.Is(err, db.ErrNotFound) {
 			return plan, nil, err
 		}
+		plan.reuse = err == nil
 	}
 	plan.next = policyRepo{id: seedID(target.ID, old.repo.server), workspace: old.repo.workspace, server: old.repo.server, name: old.repo.name, slug: old.repo.slug}
 	switch {
+	case plan.reuse:
+		plan.next = frozen.repo
 	case target.Kind == "bucket":
 		plan.next.place = repoPlace{storage: "bucket", target: target.ID, location: plan.next.id}
 	case s.hub != nil:
@@ -295,12 +292,17 @@ func (s *Service) planTarget(ctx context.Context, target Target, old policyRecor
 	if err != nil {
 		return plan, nil, newStorage(err)
 	}
+	if plan.reuse {
+		if err := checkFrozen(ctx, to, frozen); err != nil {
+			return plan, nil, newStorage(err)
+		}
+	}
 	if unreachable != nil {
 		err = unreachable
 	} else if from, openErr := s.objects(ctx, old.repo); openErr != nil {
 		err = oldStorage(openErr)
 	} else {
-		err = seedRepository(ctx, from, to, initialized)
+		err = seedRepository(ctx, from, to, old.initialized)
 	}
 	var failed *storageError
 	if !errors.As(err, &failed) || !failed.old {
@@ -311,6 +313,22 @@ func (s *Service) planTarget(ctx context.Context, target Target, old policyRecor
 		return plan, failed, newStorage(err)
 	}
 	return plan, failed, nil
+}
+
+// checkFrozen refuses a frozen repository that holds dumps but cannot be opened again: its config is gone, or a purge
+// began to delete its files.
+func checkFrozen(ctx context.Context, objects repoObjects, frozen policyRecord) error {
+	if frozen.purging {
+		return errRepositoryMissing
+	}
+	if !frozen.initialized {
+		return nil
+	}
+	_, err := seedStep(ctx, func(ctx context.Context) (objectInfo, error) { return objects.stat(ctx, objectRef{name: "config"}) })
+	if notExist(err) {
+		return errRepositoryMissing
+	}
+	return err
 }
 
 // startEmpty readies the new repository of a server whose old one is gone, and reports whether it starts empty. A
@@ -376,7 +394,8 @@ func repositoryKeys(ctx context.Context, objects repoObjects) ([]objectRef, erro
 
 // seedRepository copies config and keys: encrypted files, so the server goes on with the same password. The config
 // goes last: a repository on the new storage that has one is a complete copy. An initialized repository without its
-// config or keys lost them; only one that nobody initialized has none to copy (S14-TGT-13).
+// config or keys lost them; only one that nobody initialized has none to copy (S14-TGT-13). A repository on the new
+// storage with another config is another repository, and keeps its own keys.
 func seedRepository(ctx context.Context, from, to repoObjects, initialized bool) error {
 	refs, err := repositoryKeys(ctx, from)
 	if err != nil {
@@ -393,6 +412,9 @@ func seedRepository(ctx context.Context, from, to repoObjects, initialized bool)
 	if err := to.create(ctx); err != nil {
 		return newStorage(err)
 	}
+	if other, err := otherRepository(ctx, from, to); err != nil || other {
+		return err
+	}
 	for _, ref := range append(refs, config) {
 		_, err := seedStep(ctx, func(ctx context.Context) (struct{}, error) { return struct{}{}, copyObject(ctx, from, to, ref) })
 		if notExist(err) {
@@ -406,6 +428,39 @@ func seedRepository(ctx context.Context, from, to repoObjects, initialized bool)
 		}
 	}
 	return nil
+}
+
+// otherRepository reports that both storages have a config and the two differ.
+func otherRepository(ctx context.Context, from, to repoObjects) (bool, error) {
+	there, err := readConfig(ctx, to)
+	if notExist(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, newStorage(err)
+	}
+	here, err := readConfig(ctx, from)
+	if notExist(err) {
+		return true, nil
+	}
+	if err != nil {
+		return false, oldStorage(err)
+	}
+	return !bytes.Equal(there, here), nil
+}
+
+// maxConfigBytes is far above restic's config file, a few hundred bytes.
+const maxConfigBytes = 1 << 20
+
+func readConfig(ctx context.Context, objects repoObjects) ([]byte, error) {
+	return seedStep(ctx, func(ctx context.Context) ([]byte, error) {
+		reader, _, err := objects.open(ctx, objectRef{name: "config"}, fullEnd)
+		if err != nil {
+			return nil, err
+		}
+		defer reader.Close()
+		return io.ReadAll(io.LimitReader(reader, maxConfigBytes))
+	})
 }
 
 // oldReader keeps the error of reading the old storage apart from those of writing the copy.

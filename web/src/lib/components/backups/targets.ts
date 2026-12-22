@@ -153,3 +153,8 @@ export function versioningKey(state: string): 'on' | 'suspended' | 'unknown' | '
 	if (state === 'Unknown') return 'unknown';
 	return 'off';
 }
+
+/** A bucket not known to keep deleted objects as versions: what is deleted there is gone for good. */
+export function deletionIsFinal(t: Pick<Target, 'kind' | 'versioning'>): boolean {
+	return t.kind === 'bucket' && versioningKey(t.versioning) !== 'on';
+}

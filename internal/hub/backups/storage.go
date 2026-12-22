@@ -233,12 +233,28 @@ func (s *Storage) repository(ctx context.Context) (repoStorage, error) {
 	return repo, err
 }
 
+// refuseNewRepository refuses to start a repository in hub storage while it is off for the workspace. One that was
+// initialized before stays usable (S14-HST-3).
+func (s *Storage) refuseNewRepository(ctx context.Context, repo repoStorage) error {
+	if repo.initializedMS != nil || repo.place.ownBucket() {
+		return nil
+	}
+	refused, err := hubStorageRefused(ctx, s.db.Reader(), repo.workspace)
+	if err == nil && refused {
+		return hubStorageOff
+	}
+	return err
+}
+
 func (s *Storage) create(w http.ResponseWriter, r *http.Request) error {
 	if r.URL.Query().Get("create") != "true" {
 		return storageBadRequest("create=true is required")
 	}
 	repo, err := s.repository(r.Context())
 	if err != nil {
+		return err
+	}
+	if err := s.refuseNewRepository(r.Context(), repo); err != nil {
 		return err
 	}
 	objects, err := s.objects(r.Context(), repo.policyRepo)

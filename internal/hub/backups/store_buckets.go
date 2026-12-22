@@ -285,16 +285,6 @@ func columnStrings(ctx context.Context, q db.Querier, query string, args ...any)
 	return out, rows.Err()
 }
 
-func initializedRepos(ctx context.Context, q db.Querier, workspace string) (map[string]bool, error) {
-	ids, err := columnStrings(ctx, q, `SELECT id FROM backup_repos
-WHERE workspace_id=? AND archived_ms IS NULL AND initialized_ms IS NOT NULL`, workspace)
-	out := make(map[string]bool, len(ids))
-	for _, id := range ids {
-		out[id] = true
-	}
-	return out, err
-}
-
 // markUnreadable starts the time of repositories a try could not read and forgets it for those it could.
 func markUnreadable(ctx context.Context, tx *db.Tx, started, readable []string, now int64) error {
 	for _, id := range started {
@@ -405,9 +395,11 @@ WHERE id=? AND archived_ms IS NULL`, now, now, now, now, plan.old.repo.id)
 		return err
 	}
 	if plan.reuse {
-		_, err := tx.ExecContext(ctx, `UPDATE backup_repos SET archived_ms=NULL,archived_reason=NULL,updated=?
-WHERE id=? AND archived_reason='target_changed'`, now, plan.next.id)
-		return err
+		// A purge begun since the copy keeps it frozen: the write fails and the next run plans again.
+		return changed(tx.ExecContext(ctx, `UPDATE backup_repos SET archived_ms=NULL,archived_reason=NULL,updated=?,
+initialized_ms=CASE WHEN ? THEN NULL ELSE coalesce(initialized_ms,(SELECT o.initialized_ms FROM backup_repos o WHERE o.id=?)) END,
+setup_again=(? OR setup_again) WHERE id=? AND archived_reason='target_changed' AND purge_started_ms IS NULL`,
+			now, plan.empty, plan.old.repo.id, plan.empty, plan.next.id))
 	}
 	var target any
 	if plan.next.place.target != "" {

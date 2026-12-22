@@ -25,6 +25,12 @@ const (
 	windowLifetime     = 6 * time.Hour
 	windowGrace        = 10 * time.Minute
 	minimumBrakeBytes  = 100 << 20
+	// minimumCleanupReserve is what a maintenance window may take over the workspace's storage limit (S5-BUD-7), at
+	// least: one pack of the largest size.
+	minimumCleanupReserve = maxObjectBytes
+	// brakeRecent and brakeHistory are how far back the brake looks (S5-POL-5): a window a week before, and four weeks.
+	brakeRecent  = 8 * 24 * time.Hour
+	brakeHistory = 28 * 24 * time.Hour
 )
 
 type PolicyConfig struct {
@@ -109,10 +115,19 @@ type maintenanceWindow struct {
 	closeMS                  *int64
 	startBytes, deletedBytes int64
 	allowed, held            bool
+	// low is the smallest start of the recent windows, high the largest one of the last weeks, this window included.
+	low, high int64
 }
 
 func (w maintenanceWindow) open(now int64) bool {
 	return w.command != "" && now < w.openMS+windowLifetime.Milliseconds() && (w.closeMS == nil || now < *w.closeMS)
+}
+
+// overBrake reports that deleting size more bytes from a repository that holds used would go past the brake
+// (S5-POL-5).
+func (w maintenanceWindow) overBrake(used, size int64) bool {
+	left := used - size
+	return w.deletedBytes+size > max(w.low/2, minimumBrakeBytes) || left < w.high/2 && w.high-left > minimumBrakeBytes
 }
 
 func (w maintenanceWindow) closing(now int64) bool {
@@ -198,18 +213,11 @@ func (p *storagePolicy) scan(ctx context.Context, startup bool) error {
 			return err
 		}
 	}
-	p.mu.Lock()
-	previous := make(map[string]*repositoryState, len(p.repos))
-	for id, st := range p.repos {
-		previous[id] = st
-	}
-	p.mu.Unlock()
-	repos, err := allPolicyRepos(ctx, p.storage.db.Reader())
+	repos, err := p.knownRepos(ctx)
 	if err != nil {
 		return err
 	}
 	for _, record := range repos {
-		delete(previous, record.repo.id)
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -218,14 +226,30 @@ func (p *storagePolicy) scan(ctx context.Context, startup bool) error {
 			return err
 		}
 	}
+	return nil
+}
+
+// knownRepos reads every repository and forgets the counters of those that are gone: the hub command line purges
+// them in another process (S5-BUD-5). What is tracked is read first, so one created meanwhile stays.
+func (p *storagePolicy) knownRepos(ctx context.Context) ([]policyRecord, error) {
+	p.mu.Lock()
+	gone := maps.Clone(p.repos)
+	p.mu.Unlock()
+	repos, err := allPolicyRepos(ctx, p.storage.db.Reader())
+	if err != nil {
+		return nil, err
+	}
+	for _, record := range repos {
+		delete(gone, record.repo.id)
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	for id, st := range previous {
+	for id, st := range gone {
 		if p.repos[id] == st && st.reserved == 0 {
 			delete(p.repos, id)
 		}
 	}
-	return nil
+	return repos, nil
 }
 
 func (p *storagePolicy) scanRepository(ctx context.Context, st *repositoryState, record policyRecord, startup bool) error {
@@ -311,6 +335,9 @@ func (p *storagePolicy) flush(ctx context.Context) error {
 	return nil
 }
 
+// cleanupKinds are what restic writes to clean a repository: its locks, new indexes and repacked data.
+var cleanupKinds = map[string]bool{"locks": true, "index": true, "data": true}
+
 type reservation struct {
 	policy   *storagePolicy
 	state    *repositoryState
@@ -318,13 +345,16 @@ type reservation struct {
 	complete bool
 }
 
-func (p *storagePolicy) reserve(ctx context.Context, st *repositoryState, workspace string, bytes int64) (*reservation, error) {
+func (p *storagePolicy) reserve(ctx context.Context, st *repositoryState, workspace, kind string, bytes int64) (*reservation, error) {
 	limit, err := backupBudget(ctx, p.storage.db.Reader(), workspace)
 	if err != nil {
 		return nil, err
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if cleanupKinds[kind] && st.window.open(p.storage.clock.Now().UnixMilli()) {
+		limit += max(minimumCleanupReserve, limit/10)
+	}
 	disk, err := p.diskRoom()
 	if err != nil {
 		return nil, err

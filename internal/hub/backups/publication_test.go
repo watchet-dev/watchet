@@ -34,7 +34,8 @@ INSERT INTO workspaces VALUES ('workspace', 1)`)
 		Space:  func(string) (int64, int64, error) { return 100 << 30, 100 << 30, nil },
 		Inodes: func(string) (int64, int64, error) { return 0, 0, nil },
 	}}
-	repo := repoStorage{policyRepo: policyRepo{id: "repo", server: "fixture", workspace: "workspace"}}
+	initialized := c.Now().UnixMilli()
+	repo := repoStorage{policyRepo: policyRepo{id: "repo", server: "fixture", workspace: "workspace"}, initializedMS: &initialized}
 	for _, dir := range []string{"index", ".tmp"} {
 		if err := os.MkdirAll(filepath.Join(s.root, repo.server, dir), 0o700); err != nil {
 			t.Fatal(err)
@@ -53,7 +54,7 @@ func TestS5_BUD_2_ReserveSamplesDiskWithReservationLock(t *testing.T) {
 		}
 		return 100 << 30, 100 << 30, nil
 	}
-	reservation, err := s.policy.reserve(t.Context(), state, repo.workspace, 1)
+	reservation, err := s.policy.reserve(t.Context(), state, repo.workspace, "data", 1)
 	if err != nil {
 		t.Fatal(err)
 	}

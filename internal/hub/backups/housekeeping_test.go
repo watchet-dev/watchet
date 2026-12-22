@@ -369,3 +369,32 @@ func TestS5_HK_3_S5_POL_6_RestoreReportsClosedWindows(t *testing.T) {
 		t.Fatalf("restore window close=%v, report=%q", got, report.String())
 	}
 }
+
+// A repository that "watchet dumps repo purge" removed gives its bytes back to the workspace at the next hourly
+// reconcile (S5-BUD-5): the command runs in another process.
+func TestS5_BUD_5_PurgedRepositoryLeavesTheQuota(t *testing.T) {
+	f, m, repo := housekeepingFixture(t, true)
+	f.hub.Exec(t, "UPDATE workspaces SET limit_backup_gb=1")
+	path := filepath.Join(f.root, "restic", f.server, "stored")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(path, 1<<30); err != nil {
+		t.Fatal(err)
+	}
+	runHousekeeping(t, f.hub, "backups_reconcile")
+	g := f
+	g.server, g.token = f.hub.Enroll(t, f.hub.Read(t, "SELECT slug FROM workspaces")[0]["slug"].(string))
+	g.do(t, "POST", "?create=true", nil, 200)
+	upload := func(status int) {
+		t.Helper()
+		g.do(t, "POST", "index/"+nameOf("index"), strings.NewReader("index"), status)
+	}
+	upload(507)
+	f.hub.Exec(t, "UPDATE backup_repos SET archived_ms=1,archived_reason='server_deleted' WHERE id=?", repo)
+	if err := m.storage.PurgeRepository(t.Context(), repo); err != nil {
+		t.Fatal(err)
+	}
+	runHousekeeping(t, f.hub, "backups_reconcile")
+	upload(200)
+}

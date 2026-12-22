@@ -14,7 +14,8 @@ import {
 	probeFailure,
 	proposalOf,
 	repoPlace,
-	versioningKey
+	versioningKey,
+	deletionIsFinal
 } from './targets.js';
 
 describe('proposalOf', () => {
@@ -234,6 +235,15 @@ describe('awaitingApproval', () => {
 		]
 	] as const)('S14-UI-1 the admin menu counts %s', (_, list, want) => {
 		expect(awaitingApproval(list)).toBe(want);
+	});
+});
+
+describe('deletionIsFinal', () => {
+	it('S14-UI-1 warns about every bucket that is not known to keep versions', () => {
+		expect(deletionIsFinal({ kind: 'bucket', versioning: 'Enabled' })).toBe(false);
+		for (const versioning of ['', 'Suspended', 'Unknown'])
+			expect(deletionIsFinal({ kind: 'bucket', versioning })).toBe(true);
+		expect(deletionIsFinal({ kind: 'hub', versioning: '' })).toBe(false);
 	});
 });
 

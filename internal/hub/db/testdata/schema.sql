@@ -191,7 +191,7 @@ CREATE TABLE "backup_repos" (
     move_started_ms       INTEGER,
     moved_ms              INTEGER,
     lock_extended_ms      INTEGER,
-    updated               INTEGER NOT NULL, unreadable_since_ms INTEGER, setup_again INTEGER NOT NULL DEFAULT 0 CHECK (setup_again IN (0, 1)),
+    updated               INTEGER NOT NULL, unreadable_since_ms INTEGER, setup_again INTEGER NOT NULL DEFAULT 0 CHECK (setup_again IN (0, 1)), purge_started_ms INTEGER,
     CHECK ((archived_ms IS NULL) = (archived_reason IS NULL)),
     CHECK ((window_open_ms IS NULL) = (window_command_id IS NULL)),
     CHECK (window_close_ms IS NULL OR window_open_ms IS NOT NULL),
@@ -281,6 +281,13 @@ CREATE TABLE backup_targets (
     CHECK (state NOT IN ('approved', 'active', 'retired') OR approved_ms IS NOT NULL),
     CHECK ((approved_ms IS NULL) = (effective_ms IS NULL))
 ) STRICT;
+CREATE TABLE backup_windows (
+    repo_id     TEXT NOT NULL REFERENCES backup_repos (id) ON DELETE CASCADE,
+    command_id  TEXT NOT NULL,
+    open_ms     INTEGER NOT NULL,
+    start_bytes INTEGER NOT NULL CHECK (start_bytes >= 0),
+    PRIMARY KEY (repo_id, command_id)
+) STRICT, WITHOUT ROWID;
 CREATE TABLE counters (
     name  TEXT PRIMARY KEY CHECK (length(name) BETWEEN 1 AND 64),
     value INTEGER NOT NULL CHECK (value >= 1)

@@ -7,6 +7,7 @@
 	import { allowLargeCleanup } from './data.js';
 	import Modal from '#lib/components/common/Modal.svelte';
 	import PasswordForm from './PasswordForm.svelte';
+	import { repoPlace } from './targets.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 
 	type Props = { slug: string; repo: Repo; canWrite: boolean; onChanged: () => void };
@@ -49,7 +50,9 @@
 	<Modal
 		bind:open={asking}
 		title={t('backups.cleanup.title', { server: repo.server_name })}
-		description={t('backups.cleanup.confirm')}
+		description={repoPlace(repo) === 'own_bucket'
+			? t('backups.cleanup.confirm_bucket')
+			: t('backups.cleanup.confirm')}
 	>
 		<PasswordForm
 			danger

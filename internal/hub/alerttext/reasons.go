@@ -322,7 +322,7 @@ var applyErrors = map[string]string{
 	"the network rules of the workspace do not allow the address of the current storage": "сетевые правила пространства запрещают адрес текущего хранилища",
 	"the current storage failed":                                                         "ошибка текущего хранилища",
 	"the new storage refused access":                                                     "новое хранилище отказало в доступе",
-	"the bucket is missing in the new storage":                                           "в новом хранилище нет бакета",
+	"the bucket or the repository is missing in the new storage":                         "в новом хранилище нет бакета или репозитория",
 	"the new storage could not be reached":                                               "нет связи с новым хранилищем",
 	"the network rules of the workspace do not allow the address of the new storage":     "сетевые правила пространства запрещают адрес нового хранилища",
 	"the new storage failed":                                                             "ошибка нового хранилища",

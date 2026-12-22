@@ -537,7 +537,7 @@ func (m *backupsModule) Register(a *App, r *httpx.Router) error {
 	}
 	if err := m.service.Register(backups.Registration{
 		Router: r, Access: a.Access, Alerting: a.Alerting, Jobs: a.Jobs, Restore: a.SelfBackup,
-		Servers: a.Servers, Maintenance: a.Maintenance, Dashboard: a.Dashboard, Quota: a.Quota,
+		Servers: a.Servers, Maintenance: a.Maintenance, Workspaces: a.Workspaces, Dashboard: a.Dashboard, Quota: a.Quota,
 		AddMetrics: a.RegisterMetrics, TrashDays: a.Config.BackupTrashDays,
 		Policy: backups.PolicyConfig{MinKeepDays: a.Config.BackupMinKeepDays, MinFreeGB: int64(minFree)},
 	}); err != nil {

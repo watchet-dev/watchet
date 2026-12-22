@@ -159,6 +159,9 @@ source, job or run is its server's (see the architecture conventions; children i
 is the agent's clock (display only); `received_ms` is the hub's receipt time of the snapshot file. Every time is Unix
 milliseconds.
 
+`backup_windows` (migration 0026, `S14-MIG-4`) holds the start of each repository's maintenance windows of the last 28
+days, one row per command, for the brake (`S5-POL-5`); rows go with the repository, and older ones when a window opens.
+
 ## Rules
 
 - **S5-DB-0** WP-01 moves the hard-coded newest schema version in the existing migration tests from 9 to 10, and

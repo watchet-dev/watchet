@@ -12,6 +12,9 @@ type policyRecord struct {
 	window      maintenanceWindow
 	used, trash int64
 	command     *string
+	initialized bool
+	// purging: "repo purge" began to delete its files (S14-STO-9).
+	purging bool
 }
 
 // placeColumns are where a repository's files are (repoPlace), for a query over backup_repos r.
@@ -23,7 +26,8 @@ func (p *repoPlace) fields() []any {
 
 const policyColumns = `SELECT r.id,r.workspace_id,r.server_id,r.server_name,w.slug,r.workspace_purged_ms IS NOT NULL,
  coalesce(r.window_command_id,''),coalesce(r.window_open_ms,0),r.window_close_ms,r.window_start_bytes,
- r.window_deleted_bytes,r.window_allowed,r.window_held,r.used_bytes,r.trash_bytes,r.maint_command_id,` + placeColumns + `
+ r.window_deleted_bytes,r.window_allowed,r.window_held,r.used_bytes,r.trash_bytes,r.maint_command_id,
+ r.initialized_ms IS NOT NULL,r.purge_started_ms IS NOT NULL,` + placeColumns + `
  FROM backup_repos r JOIN workspaces w ON w.id=r.workspace_id`
 
 func scanPolicyRecord(row interface{ Scan(...any) error }) (policyRecord, error) {
@@ -31,7 +35,7 @@ func scanPolicyRecord(row interface{ Scan(...any) error }) (policyRecord, error)
 	err := row.Scan(append([]any{
 		&r.repo.id, &r.repo.workspace, &r.repo.server, &r.repo.name, &r.repo.slug, &r.repo.purged,
 		&r.window.command, &r.window.openMS, &r.window.closeMS, &r.window.startBytes, &r.window.deletedBytes, &r.window.allowed,
-		&r.window.held, &r.used, &r.trash, &r.command,
+		&r.window.held, &r.used, &r.trash, &r.command, &r.initialized, &r.purging,
 	}, r.repo.place.fields()...)...)
 	return r, storeError(err)
 }
@@ -81,7 +85,33 @@ RETURNING window_allowed`, command, window.openMS, used, window.openMS, repoID, 
 	if errors.Is(err, db.ErrNotFound) {
 		return maintenanceWindow{}, false, nil
 	}
+	if err == nil {
+		err = recordWindow(ctx, tx, repoID, &window)
+	}
 	return window, err == nil, err
+}
+
+// recordWindow keeps a window's start for the brake of the next weeks and reads what this one is measured against. A
+// window with a large cleanup allowed starts the history over: the repository is meant to shrink in it.
+func recordWindow(ctx context.Context, tx *db.Tx, repoID string, window *maintenanceWindow) error {
+	oldest := window.openMS - brakeHistory.Milliseconds()
+	if window.allowed {
+		oldest = window.openMS
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM backup_windows WHERE repo_id=? AND open_ms<=?`, repoID, oldest); err != nil {
+		return err
+	}
+	window.low, window.high = window.startBytes, window.startBytes
+	if window.allowed {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO backup_windows(repo_id,command_id,open_ms,start_bytes) VALUES(?,?,?,?)
+ON CONFLICT DO NOTHING`,
+		repoID, window.command, window.openMS, window.startBytes); err != nil {
+		return err
+	}
+	return tx.QueryRowContext(ctx, `SELECT min(start_bytes) FILTER (WHERE open_ms>?),max(start_bytes) FROM backup_windows WHERE repo_id=?`,
+		window.openMS-brakeRecent.Milliseconds(), repoID).Scan(&window.low, &window.high)
 }
 
 func closeWindow(ctx context.Context, tx *db.Tx, repoID, command string, now int64) error {

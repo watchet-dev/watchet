@@ -558,8 +558,9 @@ The hub storage card is on `/admin/settings`.
   card: where new dumps go, a pending change, and warnings for its last failed
   try (members who manage backups), for the servers that need setup again (with
   the command) and for hub storage turned off. "Details" is a side sheet with
-  the bucket, the change with Cancel, and the forms "Use own bucket", "Use hub
-  storage" and "Replace key".
+  the bucket (with a warning that deletion is final when it has no versioning),
+  the change with Cancel, and the forms "Use own bucket", "Use hub storage" and
+  "Replace key".
 - **`/backups/[jobId]`**: Runs (status, trigger, start, duration, size, error
   with a log tail drawer) and Snapshots (time, size, short id, Restore).
   Restore asks for the account password, then shows a read token valid for

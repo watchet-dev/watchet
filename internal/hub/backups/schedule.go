@@ -14,6 +14,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/gateway"
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
+	"github.com/watchet-dev/watchet/internal/hub/workspaces"
 )
 
 const missedPeriod = 7 * 24 * time.Hour
@@ -266,6 +267,15 @@ func (s *Service) checkJobMissed(ctx context.Context, tx *db.Tx, key scheduleJob
 		}
 	}
 	return nil
+}
+
+// workspaceChanged keeps the missed detector from reporting the slots of a pause once the workspace is active again
+// (S5-SCH-5).
+func (s *Service) workspaceChanged(ctx context.Context, tx *db.Tx, ws workspaces.Workspace, _, to workspaces.Status) error {
+	if to != workspaces.Active {
+		return nil
+	}
+	return skipPausedSlots(ctx, tx, ws.ID)
 }
 
 // missedAfter is the instant after which the missed detector still checks slots of the job.

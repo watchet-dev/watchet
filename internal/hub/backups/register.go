@@ -12,6 +12,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/quota"
 	"github.com/watchet-dev/watchet/internal/hub/selfbackup"
 	"github.com/watchet-dev/watchet/internal/hub/servers"
+	"github.com/watchet-dev/watchet/internal/hub/workspaces"
 )
 
 type Registration struct {
@@ -22,6 +23,7 @@ type Registration struct {
 	Restore     *selfbackup.Service
 	Servers     *servers.Service
 	Maintenance *maintenance.Service
+	Workspaces  *workspaces.Service
 	Dashboard   *dashboard.Registry
 	Quota       *quota.Service
 	AddMetrics  func(func(io.Writer)) error
@@ -38,6 +40,7 @@ func (s *Service) Register(d Registration) error {
 		func() error { return d.Quota.Count("backup_gb", s.quotaBytes) },
 		func() error { return s.RegisterRepositoryLifecycle(d.Servers, d.Maintenance) },
 		func() error { return s.RegisterScheduling(d.Jobs) },
+		func() error { return d.Workspaces.OnStatusChange(s.workspaceChanged) },
 		func() error { return s.RegisterHousekeeping(d.Maintenance, d.Jobs, d.TrashDays) },
 		func() error { return s.RegisterBuckets(d.Jobs) },
 		func() error { return d.Dashboard.Register("backups", s.Dashboard) },

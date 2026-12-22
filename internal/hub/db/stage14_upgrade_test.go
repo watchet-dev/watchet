@@ -164,3 +164,41 @@ VALUES ('next','ws','bucket','Next','https://s3.example.com','next','AK','sealed
 		}
 	}
 }
+
+// TestS14_MIG_4_WindowHistoryUpgrade upgrades repositories with a maintenance window behind them: the brake compares
+// the next window with it, unless a large cleanup was allowed in it. No purge has begun.
+func TestS14_MIG_4_WindowHistoryUpgrade(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
+	ctx := t.Context()
+	const before = 24 // the last migration these tables had before 0026_backup_window_history.sql
+	if err := d.migrateTo(ctx, before); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Write(ctx, func(tx *Tx) error {
+		return execSQL(ctx, tx, `
+INSERT INTO workspaces (id, name, slug, created, updated) VALUES ('ws', 'Team', 'team', 1, 1);
+INSERT INTO backup_repos(id,workspace_id,server_id,server_name,location,created_ms,window_command_id,window_open_ms,window_close_ms,
+	window_start_bytes,window_allowed,updated)
+VALUES ('normal','ws','a','A','restic/a',1,'one',10,20,300,0,5),
+       ('allowed','ws','b','B','restic/b',1,'two',10,20,300,1,5),
+       ('fresh','ws','c','C','restic/c',1,NULL,NULL,NULL,0,0,5);`)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	result, err := d.Migrate(ctx, dir, "stage14-windows")
+	if err != nil || result.From != before || result.To != latestMigration(t) {
+		t.Fatalf("upgrade = %+v, %v", result, err)
+	}
+	for where, want := range map[string]int{
+		"backup_windows": 1,
+		"backup_windows WHERE repo_id='normal' AND command_id='one' AND open_ms=10 AND start_bytes=300": 1,
+		"backup_repos WHERE purge_started_ms IS NULL AND updated=5":                                     3,
+	} {
+		var n int
+		if err := d.Reader().QueryRowContext(ctx, "SELECT count(*) FROM "+where).Scan(&n); err != nil || n != want {
+			t.Errorf("%s: count=%d, want %d, %v", where, n, want, err)
+		}
+	}
+}

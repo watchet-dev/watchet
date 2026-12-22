@@ -142,8 +142,15 @@ func (s *Service) agentStatus(ctx context.Context, tx *db.Tx, peer gateway.Peer,
 		slog.WarnContext(ctx, "invalid backup agent status", "field", invalid, "server_id", peer.ServerID)
 		return nil
 	}
-	if err := createRepo(ctx, tx, s.clock, peer.WorkspaceID, peer.ServerID, s.hub != nil); err != nil {
+	// With hub storage off the server has no repository until its workspace has its own bucket (S14-HST-3).
+	refused, err := hubStorageRefused(ctx, tx, peer.WorkspaceID)
+	if err != nil {
 		return err
+	}
+	if !refused {
+		if err := createRepo(ctx, tx, s.clock, peer.WorkspaceID, peer.ServerID, s.hub != nil); err != nil {
+			return err
+		}
 	}
 	var confirmed *int64
 	if report.Repo.PasswordConfirmedAt != nil {
