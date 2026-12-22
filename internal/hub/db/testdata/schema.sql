@@ -381,7 +381,8 @@ CREATE TABLE error_issues (
     regressed_ms        INTEGER,
     regression_count    INTEGER NOT NULL DEFAULT 0 CHECK (regression_count >= 0),
     created             INTEGER NOT NULL,
-    updated             INTEGER NOT NULL,
+    updated             INTEGER NOT NULL, pending_alert TEXT NOT NULL DEFAULT ''
+    CHECK (pending_alert IN ('', 'error_new_issue', 'error_regression')),
     CHECK ((status = 'resolved') = (resolved_ms IS NOT NULL)),
     CHECK (status = 'resolved' OR resolved_in_release IS NULL),
     CHECK (status = 'ignored' OR (ignored_until_ms IS NULL AND ignore_until_count IS NULL)),

@@ -145,7 +145,10 @@ func (b issueBody) changes() errtrack.IssueChanges {
 	}
 }
 
-var bulkActions = map[string]string{"resolve": "resolved", "ignore": "ignored", "unresolve": "unresolved"}
+// bulkStatuses maps a bulk action to the status it sets; the one other action is bulkDelete.
+var bulkStatuses = map[string]string{"resolve": "resolved", "ignore": "ignored", "unresolve": "unresolved"}
+
+const bulkDelete = "delete"
 
 type bulkBody struct {
 	IDs    []string `json:"ids"`
@@ -157,7 +160,7 @@ func (b bulkBody) Validate() httpx.FieldErrors {
 	if !distinct(b.IDs, 1, 100, func(s string) string { return s }) {
 		invalid(f, "ids")
 	}
-	if bulkActions[b.Action] == "" {
+	if bulkStatuses[b.Action] == "" && b.Action != bulkDelete {
 		invalid(f, "action")
 	}
 	return f

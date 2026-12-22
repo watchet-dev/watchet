@@ -133,6 +133,8 @@ CREATE TABLE error_user_hashes (
 `error_issues.platform` keeps the event's platform (`S4-NRM-1`); `error_projects.platform` is the hint chosen at
 create, which also allows `laravel`. `error_events.message` is the event's title (`S4-NRM-7`) for the event list.
 `error_counts_1h.ts` is Unix seconds of the hour start; every other time is Unix milliseconds of the hub clock.
+`error_issues.pending_alert` (migration `0029_error_pending_alert.sql`: `''`, `error_new_issue` or `error_regression`,
+default `''`) is the alert an issue still waits to send (`S4-ALR-7`).
 `error_events` and `error_event_ids` have no foreign key to `error_projects`: project rows are removed by the
 maintenance task after their children (`S4-MNT-1`).
 

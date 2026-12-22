@@ -104,7 +104,8 @@ export type IssuePatch = {
 	ignore_count?: number;
 };
 
-export type BulkAction = 'resolve' | 'ignore' | 'unresolve';
+/** Bulk body action (S4-VAL-5). */
+export type BulkAction = 'resolve' | 'ignore' | 'unresolve' | 'delete';
 
 export type EventItem = {
 	id: string;

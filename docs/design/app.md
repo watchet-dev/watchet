@@ -523,7 +523,8 @@ sparklines every 60 s. SSL is a tab of Sites, not its own nav item.
 - **`/errors/[projectId]`**: tabs Issues and Settings. Issues: level badge,
   title, culprit, events, users, first and last seen, 24 h sparkline, status;
   filters for status (unresolved by default), level, environment, release and
-  search; bulk resolve and ignore; a "N new issues, show" pill while polling.
+  search; bulk resolve, ignore, unresolve and delete (asks first); a "N new
+  issues, show" pill while polling.
   Settings: DSN and snippets, allowed origins, rate limit, scrubbing toggles,
   retention, alert toggles, storage usage.
 - **`/errors/issues/[id]`**: header with level, status, events, users, first

@@ -4,6 +4,7 @@
 import { api, ApiError, type Page } from '#lib/api/http.js';
 import { poll, type Resource } from '#lib/api/poll.svelte.js';
 import type { BulkAction, Issue } from '#lib/api/types/errors.js';
+import { chunk } from '#lib/components/groups/bulk.js';
 import { issueQuery, mergeIssues, type IssueFilters } from './logic.js';
 
 export class IssueList {
@@ -67,9 +68,14 @@ export class IssueList {
 		}
 	}
 
+	/** One request takes at most 100 ids (S4-VAL-5); a failed one still shows what the earlier ones did. */
 	async bulk(ids: string[], action: BulkAction) {
-		await api.post<{ updated: number }>(`${this.base}/issues/bulk`, { ids, action });
-		this.#first = true;
-		await this.res.refresh();
+		try {
+			for (const part of chunk(ids))
+				await api.post<{ updated: number }>(`${this.base}/issues/bulk`, { ids: part, action });
+		} finally {
+			this.#first = true;
+			await this.res.refresh();
+		}
 	}
 }

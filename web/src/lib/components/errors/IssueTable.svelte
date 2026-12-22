@@ -1,6 +1,6 @@
 <script lang="ts">
-	// Issue table with filters (kept in the URL), bulk resolve/ignore, polling and "N new issues —
-	// show" (spec 4.11).
+	// Issue table with filters (kept in the URL), bulk resolve/ignore/delete, polling and the
+	// "N new issues" pill (spec 4.11).
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ws } from '#lib/api/http.js';
@@ -45,18 +45,22 @@
 	const envs = $derived(knownEnvs(list.rows, filters.environment));
 	const allOn = $derived(list.rows.length > 0 && selected.length === list.rows.length);
 
-	async function handleBulk(action: BulkAction) {
+	async function runBulk(action: BulkAction) {
 		bulkBusy = true;
 		bulkError = '';
 		try {
-			await list.bulk(selected.slice(0, 100), action);
+			await list.bulk(selected, action);
 			selected = [];
 		} catch (e) {
-			bulkError = errorMessage(e, 'errors');
+			// An issue that is gone would fail every retry of the selection.
+			selected = selected.filter((id) => list.rows.some((i) => i.id === id));
+			throw e;
 		} finally {
 			bulkBusy = false;
 		}
 	}
+	const handleBulk = (action: BulkAction) =>
+		void runBulk(action).catch((e: unknown) => (bulkError = errorMessage(e, 'errors')));
 	const toggle = (id: string, on: boolean) =>
 		(selected = on ? [...selected, id] : selected.filter((x) => x !== id));
 </script>
@@ -69,7 +73,13 @@
 	/>
 
 	{#if selected.length}
-		<BulkBar count={selected.length} busy={bulkBusy} error={bulkError} onaction={handleBulk} />
+		<BulkBar
+			count={selected.length}
+			busy={bulkBusy}
+			error={bulkError}
+			onaction={handleBulk}
+			ondelete={() => runBulk('delete')}
+		/>
 	{/if}
 
 	{#if list.newCount}

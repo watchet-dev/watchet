@@ -94,6 +94,61 @@ func TestS4_ALR_4_S4_ALR_6_OverridesAndMute(t *testing.T) {
 	}
 }
 
+func TestS4_ALR_7_FirstQualifyingEventAlerts(t *testing.T) {
+	t.Parallel()
+	f := alertFixture(t)
+	f.exec(t, `UPDATE error_projects SET alert_envs='["production"]' WHERE id='home'`)
+	n := 0
+	send := func(fingerprint, props string) {
+		t.Helper()
+		n++
+		if out := sendEvent(f, 1, n, `,"fingerprint":["`+fingerprint+`"]`+props); out.Code != 200 {
+			t.Fatalf("event %d returned %d", n, out.Code)
+		}
+	}
+	alerts := func(when string, newIssues, regressions int64) {
+		t.Helper()
+		gotNew := scalar(t, f, "SELECT count(*) FROM incidents WHERE kind='error_new_issue'")
+		gotBack := scalar(t, f, "SELECT count(*) FROM incidents WHERE kind='error_regression'")
+		if gotNew != newIssues || gotBack != regressions {
+			t.Fatalf("%s: %d new and %d regression alerts, want %d and %d", when, gotNew, gotBack, newIssues, regressions)
+		}
+	}
+	const staging, production = `,"environment":"staging"`, `,"environment":"production"`
+
+	send("env", staging)
+	alerts("seen only in staging", 0, 0)
+	send("env", production)
+	alerts("reached production", 1, 0)
+	send("env", production)
+	alerts("again in production", 1, 0)
+	if cause := scalar(t, f, "SELECT count(*) FROM incidents WHERE cause LIKE '%production%'"); cause != 1 {
+		t.Fatal("the alert does not name the environment that made it qualify")
+	}
+
+	f.exec(t, fmt.Sprintf("UPDATE error_issues SET status='resolved',resolved_ms=%d", f.clock.Now().UnixMilli()))
+	send("env", staging)
+	alerts("came back in staging", 1, 0)
+	send("env", production)
+	alerts("the regression reached production", 1, 1)
+	send("env", production)
+	alerts("the regression again", 1, 1)
+
+	send("level", production+`,"level":"warning"`)
+	alerts("below the lowest level", 1, 1)
+	send("level", production)
+	alerts("rose to error", 2, 1)
+
+	send("ignored", staging)
+	f.exec(t, "UPDATE error_issues SET status='ignored', ignore_until_count=event_count+2 WHERE last_env='staging'")
+	send("ignored", production)
+	alerts("ignored in production", 2, 1)
+	send("ignored", production)
+	alerts("the ignore ended", 3, 1)
+	send("ignored", production)
+	alerts("after the ignore", 3, 1)
+}
+
 func TestS4_ALR_5_IPLiteralURLReasonCanary(t *testing.T) {
 	t.Parallel()
 	const canary = "http://10.1.2.3/x?token=synthetic-query-canary#synthetic-fragment-canary"

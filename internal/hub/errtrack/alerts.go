@@ -56,9 +56,14 @@ func (alertProjectResolver) Exists(ctx context.Context, q db.Querier, workspace,
 	return err == nil, err
 }
 
+// qualifies reports whether an event passes the project's level and environment filters (S4-ALR-2).
+func qualifies(p projectRow, event Event) bool {
+	return levelRank(event.Level) >= levelRank(p.minAlertLevel) &&
+		(len(p.alertEnvs) == 0 || slices.Contains(p.alertEnvs, event.Environment))
+}
+
 func (s *Service) emitAlert(ctx context.Context, tx *db.Tx, p *projectRow, issue issueRow, event Event, kind string) error {
-	if s.alerts == nil || kind == "" || levelRank(event.Level) < levelRank(p.minAlertLevel) ||
-		len(p.alertEnvs) > 0 && !slices.Contains(p.alertEnvs, event.Environment) {
+	if s.alerts == nil || kind == "" {
 		return nil
 	}
 	w, err := workspaces.ByID(ctx, tx, p.workspace)

@@ -103,7 +103,7 @@ sizes after random sequences; the side-table bounds of `S4-DB-5`.
 
 **Creates:** the source and its resolver, the two kinds, the filters, the emission, the digest guard, the
 `Reason` format.
-**IDs:** S4-ALR-1…6.
+**IDs:** S4-ALR-1…7.
 **Tests first:** level and environment filters; a filtered event does not count toward the digest; the 20th, 21st
 (summary) and 22nd emission of a window, and a new window after 10 minutes; mixed kinds with one kind disabled for
 the project and a muted project (not counted); severity for `fatal`; `Reason` with and

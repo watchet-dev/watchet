@@ -270,10 +270,12 @@ func luhn(digits []byte) bool {
 	return sum%10 == 0
 }
 
+// limitObject drops the last keys of an object until its encoding fits, encoding only the entries it drops.
 func limitObject(obj map[string]any, limit int) {
 	keys := slices.Sorted(maps.Keys(obj))
-	for len(keys) > 0 && objectSize(obj) > limit {
-		delete(obj, keys[len(keys)-1])
-		keys = keys[:len(keys)-1]
+	for size := objectSize(obj); len(keys) > 0 && size > limit; keys = keys[:len(keys)-1] {
+		last := keys[len(keys)-1]
+		size -= objectSize(map[string]any{last: obj[last]}) - len("{}") + len(",")
+		delete(obj, last)
 	}
 }
