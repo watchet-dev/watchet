@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.3.1
+
 - Security: the request body of a site check is stored encrypted, like the headers. Bodies saved before are encrypted at
   the first start of this version; self-backups made earlier still hold them as plain text.
 - Security: two-factor recovery codes are stored with a key of the hub, so a copy of the database alone is not enough to
