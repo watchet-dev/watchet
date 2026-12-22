@@ -19,7 +19,8 @@ type Site struct {
 	Port               *int   `json:"port"`
 	URL                string `json:"url"`
 	Method             string `json:"method"`
-	Body               string `json:"body"`
+	Body               string `json:"body"` // plain text; a stored site has it in bodyEnvelope
+	bodyEnvelope       string
 	headerEnvelope     string
 	Tags               []string `json:"tags"`
 	IntervalS          int      `json:"interval_s"`
@@ -118,11 +119,11 @@ func insertSite(ctx context.Context, tx *db.Tx, ws string, s Site) error {
 		return err
 	}
 	now := tx.Now().UnixMilli()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO sites (id,workspace_id,type,host,port,name,url,method,body,headers,tags,
+	if _, err := tx.ExecContext(ctx, `INSERT INTO sites (id,workspace_id,type,host,port,name,url,method,body_sealed,headers,tags,
  interval_s,timeout_ms,expected_status,keyword,keyword_mode,follow_redirects,tls_skip_verify,fail_threshold,
  latency_threshold_ms,check_ssl,check_domain,muted_until_ms,group_id,created,updated)
  VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		s.ID, ws, s.Type, s.Host, s.Port, s.Name, s.URL, s.Method, s.Body, s.headerEnvelope, string(tags), s.IntervalS,
+		s.ID, ws, s.Type, s.Host, s.Port, s.Name, s.URL, s.Method, s.bodyEnvelope, s.headerEnvelope, string(tags), s.IntervalS,
 		s.TimeoutMS, s.ExpectedStatus, s.Keyword, s.KeywordMode, s.FollowRedirects, s.InsecureTLS, s.FailThreshold,
 		s.LatencyThresholdMS, s.CheckSSL, s.CheckDomain, s.MutedUntilMS, s.GroupID, now, now); err != nil {
 		return err
@@ -136,7 +137,7 @@ func insertSite(ctx context.Context, tx *db.Tx, ws string, s Site) error {
 	return err
 }
 
-const siteSelect = `SELECT s.id,s.name,s.type,s.host,s.port,s.url,s.method,s.body,s.headers,s.tags,s.interval_s,
+const siteSelect = `SELECT s.id,s.name,s.type,s.host,s.port,s.url,s.method,s.body_sealed,s.headers,s.tags,s.interval_s,
  s.timeout_ms,s.expected_status,s.keyword,s.keyword_mode,s.follow_redirects,s.tls_skip_verify,s.fail_threshold,
  s.latency_threshold_ms,s.check_ssl,s.check_domain,s.paused,s.muted_until_ms,s.group_id,l.ssl_target_id,s.config_rev,s.created,
  s.updated, st.status,st.status_since_ms,st.consecutive_fails,st.consecutive_slow,st.last_check_ms,st.last_latency_ms,
@@ -153,7 +154,7 @@ type scanner interface{ Scan(...any) error }
 
 func scanSite(row scanner) (s Site, err error) {
 	var tags string
-	err = row.Scan(&s.ID, &s.Name, &s.Type, &s.Host, &s.Port, &s.URL, &s.Method, &s.Body, &s.headerEnvelope, &tags,
+	err = row.Scan(&s.ID, &s.Name, &s.Type, &s.Host, &s.Port, &s.URL, &s.Method, &s.bodyEnvelope, &s.headerEnvelope, &tags,
 		&s.IntervalS, &s.TimeoutMS, &s.ExpectedStatus, &s.Keyword, &s.KeywordMode, &s.FollowRedirects, &s.InsecureTLS,
 		&s.FailThreshold, &s.LatencyThresholdMS, &s.CheckSSL, &s.CheckDomain, &s.Paused, &s.MutedUntilMS, &s.GroupID,
 		&s.SSLTargetID, &s.ConfigRev, &s.Created, &s.Updated, &s.Status, &s.StatusSinceMS, &s.ConsecutiveFails,

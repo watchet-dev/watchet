@@ -89,6 +89,45 @@ func replaceRecoveryCodes(ctx context.Context, tx *db.Tx, userID string, hashes 
 	return nil
 }
 
+// readRecoveryKey returns the sealed key of the recovery code hashes, "" before the first start with one.
+func readRecoveryKey(ctx context.Context, q db.Querier) (string, error) {
+	var sealed string
+	err := q.QueryRowContext(ctx, `SELECT recovery_key FROM settings WHERE id = ?`, settingsRowID).Scan(&sealed)
+	return sealed, err
+}
+
+func storeRecoveryKey(ctx context.Context, tx *db.Tx, sealed string) error {
+	_, err := tx.ExecContext(ctx, `UPDATE settings SET recovery_key = ? WHERE id = ?`, sealed, settingsRowID)
+	return err
+}
+
+type recoveryRow struct {
+	user string
+	hash []byte
+}
+
+func recoveryRows(ctx context.Context, q db.Querier) (found []recoveryRow, err error) {
+	rows, err := q.QueryContext(ctx, `SELECT user_id, hash FROM totp_recovery_codes`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	for rows.Next() {
+		var row recoveryRow
+		if err := rows.Scan(&row.user, &row.hash); err != nil {
+			return nil, err
+		}
+		found = append(found, row)
+	}
+	return found, rows.Err()
+}
+
+func replaceRecoveryHash(ctx context.Context, tx *db.Tx, row recoveryRow, hash [32]byte) error {
+	_, err := tx.ExecContext(ctx, `UPDATE totp_recovery_codes SET hash = ? WHERE user_id = ? AND hash = ?`,
+		hash[:], row.user, row.hash)
+	return err
+}
+
 // RecoveryCodesLeft counts a user's unused recovery codes.
 func RecoveryCodesLeft(ctx context.Context, q db.Querier, userID string) (int, error) {
 	var n int

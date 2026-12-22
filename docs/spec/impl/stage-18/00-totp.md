@@ -14,12 +14,16 @@ Out of scope: passkeys and WebAuthn, codes by SMS or email, mandatory TOTP for a
   step or of one step before or after it is accepted. The hub keeps the last accepted step per user and refuses
   a code of that step or an earlier one, whether it was used to sign in or to confirm an action.
 - **S18-OTP-2** Ten recovery codes, each 10 characters from a 32-character alphabet without look-alikes, shown
-  as `xxxxx-xxxxx`; input ignores case, spaces and dashes. The hub stores only their SHA-256 (with the user ID)
+  as `xxxxx-xxxxx`; input ignores case, spaces and dashes. The hub stores only their keyed hash (S18-OTP-4)
   and marks a used code; a used code is refused. Recovery codes are accepted only at sign-in and for turning TOTP
   off (S18-ENR-3) (owner, 2026-12-21).
 - **S18-OTP-3** The secret is sealed with the hub key as the keyring field `users.totp_secret`, so key rotation
   reseals it; no route returns the secret or a recovery code after enrolment, and neither appears in a log or
   an audit row.
+- **S18-OTP-4** A recovery code is stored as HMAC-SHA256 of its SHA-256 (with the user ID) under a random key, itself
+  sealed with the hub key as the keyring field `settings.recovery_key`: a code is short enough to be found by trial from
+  a plain hash, so a copy of the database without the hub key must not be enough. The transaction that creates the key
+  rewrites the hashes stored before it, so codes given out earlier still work; a second start changes nothing.
 
 ## Enrolment
 

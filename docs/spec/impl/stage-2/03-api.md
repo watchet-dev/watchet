@@ -150,6 +150,12 @@ without a certificate. `stale` = the target was checked and `last_ok_ms` is NULL
   `days` entries route 99 returns for it (`S2-API-8`).
 - **S2-API-20** `Site.body` is the request body for a caller holding `sites.manage` and `null` for every other
   member: a check of a sign-in form carries a password in it.
+- **S2-API-21** The request body is stored sealed with the hub key, as the headers are (keyring field
+  `sites.body_sealed`). At its start the hub seals the bodies that an older hub stored as plain text in `sites.body`,
+  empties that column and has SQLite overwrite the freed parts of the file; a second start changes nothing.
+- **S2-API-22** The site form warns when the query of the URL holds a filled parameter named like a secret (`key`,
+  `token`, `secret`, `password`, `auth`, `sig` and the like) and points to **Headers**: addresses are stored unencrypted
+  and every member sees them. It does not stop the save.
 
 ## Rate limits
 

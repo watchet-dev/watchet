@@ -67,7 +67,7 @@ func TestS18_OTP_1_CodesWindowAndReplay(t *testing.T) {
 
 func TestS18_OTP_2_RecoveryCodes(t *testing.T) {
 	t.Parallel()
-	codes, hashes := newRecoveryCodes("user")
+	codes, hashes := newRecoveryCodes([]byte("key"), "user")
 	format := regexp.MustCompile(`^[0-9a-hjkmnp-tv-z]{5}-[0-9a-hjkmnp-tv-z]{5}$`)
 	seen := make(map[string]bool)
 	for i, code := range codes {
@@ -75,16 +75,16 @@ func TestS18_OTP_2_RecoveryCodes(t *testing.T) {
 			t.Fatalf("code %q repeated or malformed", code)
 		}
 		seen[code] = true
-		hash, ok := recoveryHash("user", code)
+		hash, ok := recoveryHash([]byte("key"), "user", code)
 		if !ok || hash != hashes[i] {
 			t.Fatal("stored hash does not match the code")
 		}
 		typed := strings.ToUpper(strings.ReplaceAll(code, "-", " "))
 		typed = strings.NewReplacer("0", "O", "1", "l").Replace(typed)
-		if again, ok := recoveryHash("user", typed); !ok || again != hash {
+		if again, ok := recoveryHash([]byte("key"), "user", typed); !ok || again != hash {
 			t.Fatalf("typed form %q not normalized", typed)
 		}
-		if other, _ := recoveryHash("other", code); other == hash {
+		if other, _ := recoveryHash([]byte("key"), "other", code); other == hash {
 			t.Fatal("the hash does not depend on the user")
 		}
 		if strings.Contains(string(hash[:]), code) {
@@ -95,7 +95,7 @@ func TestS18_OTP_2_RecoveryCodes(t *testing.T) {
 		t.Fatalf("%d codes", len(codes))
 	}
 	for _, bad := range []string{"", "12345", "abcde-fghi!", "abcde-fghjkm"} {
-		if _, ok := recoveryHash("user", bad); ok {
+		if _, ok := recoveryHash([]byte("key"), "user", bad); ok {
 			t.Fatalf("%q accepted as a recovery code", bad)
 		}
 	}

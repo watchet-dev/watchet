@@ -99,3 +99,7 @@ project is worked on.
   daily emails. Rejected: a cool-down between a heartbeat's alerts, which would hide a real second outage.
 - 2026-12-22 Wrong authenticator codes (S18-LOG-5), owner: 20 an hour per account refuse a right code too, and only
   recovery codes pass. Only someone who knows the password can use them up.
+- 2026-12-22 Encryption gaps closed after a review: site request bodies are sealed (S2-API-21), recovery codes are hashed
+  with a sealed hub key (S18-OTP-4), PostgreSQL gets a SCRAM verifier (S5-SET-15). `sites.body` stays as an empty column:
+  its CHECK is too small for a sealed 64 KiB body, and dropping it before the hub has sealed the rows would lose them. A
+  site URL is not sealed because lists show it to every member; the form warns instead (S2-API-22).

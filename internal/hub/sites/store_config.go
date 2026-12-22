@@ -3,6 +3,7 @@ package sites
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/groups"
@@ -13,11 +14,11 @@ func updateSite(ctx context.Context, tx *db.Tx, ws string, s Site) error {
 	if err != nil {
 		return err
 	}
-	return affected(tx.ExecContext(ctx, `UPDATE sites SET name=?,host=?,port=?,url=?,method=?,body=?,headers=?,tags=?,
+	return affected(tx.ExecContext(ctx, `UPDATE sites SET name=?,host=?,port=?,url=?,method=?,body_sealed=?,headers=?,tags=?,
  interval_s=?,timeout_ms=?,expected_status=?,keyword=?,keyword_mode=?,follow_redirects=?,tls_skip_verify=?,
  fail_threshold=?,latency_threshold_ms=?,check_ssl=?,check_domain=?,muted_until_ms=?,group_id=?,updated=?,
  config_rev=config_rev+1 WHERE workspace_id=? AND id=?`,
-		s.Name, s.Host, s.Port, s.URL, s.Method, s.Body, s.headerEnvelope, string(tags), s.IntervalS, s.TimeoutMS,
+		s.Name, s.Host, s.Port, s.URL, s.Method, s.bodyEnvelope, s.headerEnvelope, string(tags), s.IntervalS, s.TimeoutMS,
 		s.ExpectedStatus, s.Keyword, s.KeywordMode, s.FollowRedirects, s.InsecureTLS, s.FailThreshold,
 		s.LatencyThresholdMS, s.CheckSSL, s.CheckDomain, s.MutedUntilMS, s.GroupID, tx.Now().UnixMilli(), ws, s.ID))
 }
@@ -105,4 +106,39 @@ func targetSites(ctx context.Context, q db.Querier, ws, id string) ([]LinkedSite
 			err = row.Scan(&item.ID, &item.Name)
 			return item, err
 		}, ws, id)
+}
+
+// plainBodies lists up to limit sites of any workspace whose body is still in the column of older hubs.
+func plainBodies(ctx context.Context, q db.Querier, limit int) (sites []Site, err error) {
+	rows, err := q.QueryContext(ctx, "SELECT id,body FROM sites WHERE body<>'' ORDER BY id LIMIT ?", limit)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, rows.Close()) }()
+	for rows.Next() {
+		var s Site
+		if err := rows.Scan(&s.ID, &s.Body); err != nil {
+			return nil, err
+		}
+		sites = append(sites, s)
+	}
+	return sites, rows.Err()
+}
+
+// clearFreed makes SQLite overwrite what a write frees, until the returned function restores the setting.
+func clearFreed(ctx context.Context, tx *db.Tx) (func() error, error) {
+	var before, now int
+	if err := tx.QueryRowContext(ctx, "PRAGMA secure_delete").Scan(&before); err != nil {
+		return nil, err
+	}
+	if err := tx.QueryRowContext(ctx, "PRAGMA secure_delete=ON").Scan(&now); err != nil {
+		return nil, err
+	}
+	return func() error {
+		return tx.QueryRowContext(ctx, "PRAGMA secure_delete="+[]string{"OFF", "ON", "FAST"}[before]).Scan(&now)
+	}, nil
+}
+
+func storeSealedBody(ctx context.Context, tx *db.Tx, id, sealed string) error {
+	return affected(tx.ExecContext(ctx, "UPDATE sites SET body='',body_sealed=? WHERE id=?", sealed, id))
 }
