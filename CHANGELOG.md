@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.3.0
+
 - Closing a dialog or drawer whose form holds unsaved input (Escape, a click outside, the close button or
   Cancel) now asks "Close the form?" first, in every form of the web interface: "Keep editing" returns to the form
   with the input intact, "Close" drops it. A form left as it opened still closes at once; passwords and
@@ -130,11 +132,10 @@
   repositories at their last maintenances; 0027 who added a channel; 0028 the alert an issue still waits to send.
 - Security: a monitored site, a webhook receiver or a bucket can no longer exhaust the hub's memory with its answer:
   response headers are read up to 64 KiB, and the answers of S3-compatible storage within strict limits.
-- Security: only members who may edit sites see the request body of a site check; alert text can no longer mention a
-  channel or hide a link in Mattermost; Telegram buttons stop working while their channel is off; agent connections that
-  have not sent their hello are limited; refused sign-in attempts no longer push other clients out of the limits.
-- Security: after a hub backup is restored, an approved move of backup storage needs a new approval, and a pending
-  retention reduction is dropped, so that neither takes effect at once.
+- Security: only members who may edit sites see the request body of a site check; agent connections that have not sent
+  their hello are limited; refused sign-in attempts no longer push other clients out of the limits.
+- Security: after a hub backup is restored, a pending retention reduction is dropped and an approved move of backup
+  storage needs a new approval, so that neither takes effect at once.
 - Fixed: a failed lookup of the hub's own name marked public sites as down for up to five minutes. The hub now keeps the
   addresses it knew, retries within seconds and does not count checks it could not make.
 - Fixed: an open delete, edit or role dialog could switch to another object when the list refreshed, and Confirm then
@@ -162,8 +163,6 @@
 - Fixed: a corrected site URL is checked as soon as the running check of the old one ends.
 - Fixed: a server that samples less often than it sends went offline after a short connection loss, and "Update agent"
   did nothing after an agent was restored to an older version.
-- Fixed: a switch back to hub storage could leave servers with a repository they cannot open, a workspace without hub
-  storage still got repositories there, and a bucket that does not answer delayed the housekeeping of all others.
 - Fixed: resuming a suspended workspace reported the backups of the pause as missed. Space freed with
   `watchet dumps repo purge` now counts within an hour, and "Create now" for a hub backup no longer fails on a large
   database.
