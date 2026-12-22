@@ -124,8 +124,8 @@ All four calls take `(ctx, tx, …)`, use `tx.Now()` for time, and write only th
   message. Else channels = the rule's `alert_rule_channels`; none → the source resolver's `Channels(sourceID)`
   when non-empty; none → every channel of the incident's workspace (hub channels for `hub`) with `is_default` 1.
   Of these, only `enabled` channels of the same workspace (or hub) are kept; an id of another workspace is
-  dropped, never used. `Mandatory` kinds with an empty result fall back to every enabled channel of the
-  workspace.
+  dropped, never used. A `Mandatory` kind goes to the default channels too, whatever channels the rule or the
+  source names, and with an empty result to every enabled channel of the workspace.
 - **S1-ENG-12** Mute: the resolver's `MutedUntil(sourceID)` later than now and the kind not `Mandatory` → no
   message now. Messages skipped by a disabled rule, a missing channel or a mute are not stored and never replayed,
   with one exception: an `opened` or `escalated` message that only the mute stopped is held on the open incident
@@ -138,20 +138,23 @@ All four calls take `(ctx, tx, …)`, use `tx.Now()` for time, and write only th
   `notifications_log` row per routed channel, `state` pending, `next_attempt_ms` now, rendered `title` and `body`
   (S1-OUT-2), and `last_notified_ms` = now on the incident. After commit (`tx.AfterCommit`) the engine wakes the
   sender.
-- **S1-ENG-13** A `Mandatory` point with no enabled channel in its workspace records the incident and adds a
-  dashboard notice (S1-DSH-3) for 30 days; the Stage 0 audit entry exists already. `alert_rules` PATCH of
+- **S1-ENG-13** A `Mandatory` point is recorded even with no enabled channel in its workspace, and until one of its
+  messages is sent it is a dashboard notice (S1-DSH-3) for 30 days; the Stage 0 audit entry exists already. `alert_rules` PATCH of
   `enabled=false` on a mandatory kind → 409 (03-api.md).
-- **S1-ENG-14** Recovery: for each channel that has an `opened` row of the incident (whatever the current routing):
-  - all of that channel's rows of the incident are `sent` or `failed`, and the `opened` row is `sent` → queue
+- **S1-ENG-14** Recovery: for each channel that has `opened`, `escalated` or `reminder` rows of the incident
+  (whatever the current routing):
+  - one of them is `sent`, or `skipped` as `collapsed` (its title went out in a summary, S1-OUT-6) → queue
     `resolved` with the duration;
-  - the `opened` row is `failed` → queue nothing for that channel;
-  - the `opened` row (or a later `escalated`/`reminder`) is still `pending` → set those pending rows `skipped`
-    with error `superseded` and queue one `resolved` row whose body is the combined message ("was down 12:03–12:41,
-    38 min, recovered", times in the hub's display zone, UTC when unset).
+  - one of them is still `pending` → set the pending rows `skipped` with error `superseded` and queue one
+    `resolved` row whose body is the combined message ("was down 12:03–12:41, 38 min, recovered", times in the
+    hub's display zone, UTC when unset);
+  - otherwise (all failed or skipped for another reason) → queue nothing for that channel: it never heard of the
+    incident.
 - **S1-ENG-15** Reminders: job `alerting_remind`, every minute, in one `db.WriteLow`: for each open incident whose
   matched rule has `repeat_s > 0` and `last_notified_ms + repeat_s·1000 ≤ now`, queue `reminder` through the same
-  routing and mute rules and set `last_notified_ms`. The same run first sends the messages a mute held back
-  (S1-ENG-12).
+  routing and mute rules and set `last_notified_ms`. A channel that still has a pending row of the incident (the
+  hub is offline, a send waits for its retry) gets no reminder on top of it. The same run first sends the messages
+  a mute held back (S1-ENG-12).
 - **S1-ENG-16** Restart: the engine keeps no state in memory between calls; every call reads the open incident
   by key inside the transaction, so a restart needs no reload step. The partial unique index
   `incidents_open` turns a concurrent duplicate insert into a constraint error, which `Open` retries once as an
@@ -164,7 +167,7 @@ All four calls take `(ctx, tx, …)`, use `tx.Now()` for time, and write only th
   `/admin/system`); all OK → `Resolve`. Runs in its own `db.Write`.
 - **S1-ENG-18** When that write fails with a DB error (not a cancelled context), the job sends directly: it reads
   the enabled hub channels through the read pool, renders `hub_health` opened with the failure, and calls each
-  notifier once, with no log row; at most once per 60 minutes. A read failure is logged and nothing else happens.
+  notifier once, with no log row and without waiting for a send slot (S1-OUT-1); at most once per 60 minutes. A read failure is logged and nothing else happens.
 
 ## Delivery (`internal/hub/notify`)
 
@@ -190,7 +193,8 @@ registers only Telegram.
 - **S1-OUT-1** Sender loop: woken by the engine, by a 1 s ticker and on start. It loads due rows (`pending`,
   `next_attempt_ms ≤ now`) ordered by `created`, `id`, at most 100 per pass, and skips a row while an earlier row
   of the same `(incident_id, channel_id)` is still `pending`. Rows of one channel are sent one at a time; channels
-  run in parallel, at most 4 at once.
+  run in parallel: at most 2 at once for one workspace and 8 for all workspaces, and 4 for the hub's channels, which
+  have slots of their own, so receivers that never answer hold up only their own workspace.
 - **S1-OUT-2** The engine renders at insert time: `title` (≤ 200 bytes) and `body` (the `Message` as JSON,
   ≤ 4096 bytes, `Body` field cut to fit); `URL` = public URL + incident `url`. The sender decodes the stored body
   and never re-renders, so an edit of the source name or rule later does not change a queued message.
@@ -202,14 +206,18 @@ registers only Telegram.
   'pending'`.
 - **S1-OUT-4** At least once: the row is marked only after `Send` returns, so a crash between the external call
   and the commit sends that row again after restart with the same row id (`delivery_id`); a crash before the call
-  sends it once. Pending rows are resumed on start without any special recovery step.
+  sends it once. Pending rows are resumed on start without any special recovery step. When the result of an attempt
+  cannot be written (a full disk, a busy writer), the sender keeps it in memory and tries only the write again, after
+  1 s and then twice as long each time up to 60 s; the row is not sent meanwhile, and `sent_ms` is the time of the
+  send.
 - **S1-OUT-5** Channel deleted, disabled, or its config undecryptable when a row comes due → the row is `skipped`
   with error `channel_unavailable`; no attempt is counted.
 - **S1-OUT-6** Rate limit per channel: 20 sends per rolling 60 s. A due row over the limit is not sent: while more
   than 20 rows of a channel are due, the rows beyond the first 20 of the window are set `skipped` with error
   `collapsed`, and one `summary` row (no incident) is queued for the start of the next window: "N more alerts:
   <title>, <title>, … (+M)" with up to 10 titles. At most one pending `summary` per channel; new collapsed rows
-  update its body.
+  update its body. Messages about one object (the incident's source) take at most 10 of the 20: the rows beyond them
+  are collapsed the same way, so an object that keeps opening and resolving leaves room for alerts about others.
 - **S1-OUT-7** While `netcheck.Online()` is false the sender attempts nothing for workspace and hub channels, and
   no attempt is counted; due rows wait. On the change back to online it runs a pass at once.
 - **S1-OUT-8** Test send (`POST channels/{id}/test`): inserts a `test` row (no incident), sends synchronously in
@@ -361,8 +369,9 @@ API: `Online() bool`, `Confirm(ctx) bool`, `OnlineFor() time.Duration`, `Status(
 - **S1-DSH-2** Summary: `problems` = open incidents of the workspace, ordered critical, warning, info, then
   `started_ms` descending, at most 50; `recent` = last 20 `notifications_log` rows; each registered key's value,
   or `null` when its function fails (the error is logged, the response still 200) or exceeds 2 s.
-- **S1-DSH-3** `notices`: mandatory point incidents of the last 30 days in this workspace that had no channel to
-  go to, `[{incident_id, kind, at, reason}]`.
+- **S1-DSH-3** `notices`: mandatory point incidents of the last 30 days in this workspace that no channel has
+  delivered yet, `[{incident_id, kind, at, reason}]`: there was no channel to go to, or every send failed, was
+  skipped or still waits. The first `sent` row of an incident sets its `delivered_ms`.
 - **S1-DSH-4** `workspace`: `{allow_private_targets, limits: {<column>: n}}` for the registered quota columns.
 - **S1-DSH-5** `usage`: `{<column>: n}`, what the workspace holds of every registered quota column, counted by the
   `quota.Count(column, counter)` that the column's create path also passes to `Check`: channels of the workspace,

@@ -112,6 +112,8 @@ export default {
 	'notifications.err.email_limit_workspace':
 		'Skipped: the workspace reached its daily email limit.',
 	'notifications.err.email_limit_hub': 'Skipped: the hub reached its daily email limit.',
+	'notifications.err.email_limit_source':
+		'Skipped: emails about this object used up half of the daily limit.',
 	'notifications.err.receiver_rate_limited':
 		'The receiver asked to slow down. The hub tries again later.',
 	'notifications.err.receiver_denied':
@@ -247,6 +249,8 @@ export default {
 	'notifications.field.repeat': 'Remind every',
 	'notifications.field.channels': 'Channels',
 	'notifications.field.channels_help': 'None selected: the default channels.',
+	'notifications.field.channels_required':
+		'A security notice: the default channels always get it, the selected ones too.',
 
 	'notifications.rule.intro':
 		'Each alert has a workspace rule. Add an override to change it for one site, server or job.',

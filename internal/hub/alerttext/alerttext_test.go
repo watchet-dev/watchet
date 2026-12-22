@@ -128,6 +128,33 @@ func TestS9_MSG_3_Reasons(t *testing.T) {
 	}
 }
 
+// TestS9_MSG_2_GoneObjectIsNoRecovery: an object that disappeared did not recover, so the title says the alert
+// closed and names the object.
+func TestS9_MSG_2_GoneObjectIsNoRecovery(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ lang, kind, detail, raw, title, body string }{
+		{"en", "container_down", "api", "removed", "api on web-1: alert closed", "Container removed\nWas open 11:05–11:12 (7 min)"},
+		{"ru", "container_down", "api", "removed", "api на web-1: оповещение закрыто", "Контейнер удалён\nБыло открыто 11:05–11:12 (7 мин)"},
+		{"en", "disk", "/data", "mount gone", "/data on web-1: alert closed", "Disk no longer mounted\nWas open 11:05–11:12 (7 min)"},
+		{"ru", "disk", "/data", "mount gone", "/data на web-1: оповещение закрыто", "Диск больше не смонтирован\nБыло открыто 11:05–11:12 (7 мин)"},
+		{"ru", "backup_failed", "", "backup succeeded", "Бэкап web-1 снова выполняется", "Длилось 11:05–11:12 (7 мин)"},
+	} {
+		title, body := alerttext.New(tc.lang, "UTC").Message(alerttext.Alert{
+			Event: "resolved", Kind: tc.kind, Name: "web-1", Detail: tc.detail, Reason: tc.raw, Started: opened, At: resolve,
+		})
+		if title != tc.title || body != tc.body {
+			t.Errorf("%s %s: %q / %q, want %q / %q", tc.lang, tc.raw, title, body, tc.title, tc.body)
+		}
+	}
+	// With alerts on removed containers the same reason opens the incident.
+	title, body := alerttext.New("en", "UTC").Message(alerttext.Alert{
+		Event: "opened", Kind: "container_down", Name: "web-1", Detail: "api", Reason: "removed", Started: opened, At: opened,
+	})
+	if title != "Container api stopped on web-1" || body != "Reason: Container removed\nSince 11:05" {
+		t.Errorf("an alert about a removed container: %q / %q", title, body)
+	}
+}
+
 func TestS12_ALR_1_DomainTexts(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ lang, event, raw, title, body string }{

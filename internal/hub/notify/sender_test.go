@@ -585,9 +585,7 @@ func TestS1_A3_SupersededWhileWaitingForSlotIsNotSent(t *testing.T) {
 		sent.Add(1)
 		return nil
 	}, Network{})
-	for range cap(s.slots) {
-		s.slots <- struct{}{}
-	}
+	release := fillSlots(s)
 	done := make(chan struct{})
 	go func() {
 		s.pass(t.Context())
@@ -599,9 +597,7 @@ func TestS1_A3_SupersededWhileWaitingForSlotIsNotSent(t *testing.T) {
 			error = 'superseded', next_attempt_ms = NULL WHERE id = 'row'`)
 		return err
 	})
-	for range cap(s.slots) {
-		<-s.slots
-	}
+	release()
 	<-done
 	if n := sent.Load(); n != 0 {
 		t.Fatalf("superseded row was sent %d times", n)
@@ -661,14 +657,14 @@ func TestS1_1_SlowChannelDoesNotDelayOthers(t *testing.T) {
 	}
 }
 
-// fillSlots holds every send slot until the returned release is called.
+// fillSlots holds every send slot of the hub's channels until the returned release is called.
 func fillSlots(s *Sender) func() {
-	for range cap(s.slots) {
-		s.slots <- struct{}{}
+	for range cap(s.hubSlots) {
+		s.hubSlots <- struct{}{}
 	}
 	return func() {
-		for range cap(s.slots) {
-			<-s.slots
+		for range cap(s.hubSlots) {
+			<-s.hubSlots
 		}
 	}
 }

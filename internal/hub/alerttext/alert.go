@@ -28,6 +28,7 @@ var (
 	lasted        = text{"Lasted {span}", "Длилось {span}"}
 	wasOpen       = text{"Was open {span}", "Было открыто {span}"}
 	closedTitle   = text{"{name}: alert closed", "{name}: оповещение закрыто"}
+	closedDetail  = text{"{detail} on {name}: alert closed", "{detail} на {name}: оповещение закрыто"}
 	severities    = map[string]text{
 		"info": {"info", "информация"}, "warning": {"warning", "предупреждение"}, "critical": {"critical", "критично"},
 	}
@@ -49,6 +50,9 @@ func (l Locale) Message(a Alert) (title, body string) {
 	case "resolved":
 		if class == closing {
 			title = fill(closedTitle)
+			if a.Detail != "" {
+				title = fill(closedDetail)
+			}
 			lines = append(lines, reason, l.t(wasOpen, "span", l.span(a.Started, a.At)))
 			break
 		}

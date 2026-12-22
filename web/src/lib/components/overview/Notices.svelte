@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Mandatory notices of the last 30 days that reached nobody: the workspace had no enabled channel.
+	// Mandatory notices of the last 30 days that no channel has delivered: there was none, or its sends failed.
 	// They cannot be dismissed (security notices), only collapsed to one line per browser; a newer
 	// notice expands them again.
 	import ShieldAlert from '@lucide/svelte/icons/shield-alert';

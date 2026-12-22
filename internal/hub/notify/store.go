@@ -7,6 +7,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/watchet-dev/watchet/internal/hub/alerting"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/secrets"
 )
@@ -51,9 +52,14 @@ type delivery struct {
 }
 
 // due lists up to 100 sendable rows. Channels in busy already have a worker; their rows are left out so a
-// backlog on one slow channel cannot fill the page and hold back the others.
-func due(ctx context.Context, q db.Querier, now time.Time, busy []string) ([]delivery, error) {
+// backlog on one slow channel cannot fill the page and hold back the others. Rows in finished were sent already and
+// only wait for their result to be written.
+func due(ctx context.Context, q db.Querier, now time.Time, busy, finished []string) ([]delivery, error) {
 	skip, err := json.Marshal(busy)
+	if err != nil {
+		return nil, err
+	}
+	sent, err := json.Marshal(finished)
 	if err != nil {
 		return nil, err
 	}
@@ -61,12 +67,13 @@ func due(ctx context.Context, q db.Querier, now time.Time, busy []string) ([]del
 		FROM notifications_log n
 		WHERE n.state = 'pending' AND n.next_attempt_ms <= ? AND n.event <> 'test'
 		AND coalesce(n.channel_id, '') NOT IN (SELECT value FROM json_each(?))
+		AND n.id NOT IN (SELECT value FROM json_each(?))
 		AND (n.incident_id IS NULL OR n.channel_id IS NULL OR NOT EXISTS (
 			SELECT 1 FROM notifications_log p
 			WHERE p.incident_id = n.incident_id AND p.channel_id = n.channel_id AND p.workspace_id IS n.workspace_id
 				AND (p.created, p.id) < (n.created, n.id) AND p.state = 'pending'
 		))
-		ORDER BY n.created, n.id LIMIT 100`, now.UnixMilli(), string(skip))
+		ORDER BY n.created, n.id LIMIT 100`, now.UnixMilli(), string(skip), string(sent))
 	if err != nil {
 		return nil, err
 	}
@@ -131,7 +138,7 @@ func recordAttempt(ctx context.Context, tx *db.Tx, d delivery, attempt attemptRe
 	switch {
 	case success:
 		state, status = "sent", "ok"
-		ms := now.UnixMilli()
+		ms := attempt.at.UnixMilli()
 		sent = &ms
 	case retry:
 		state = "pending"
@@ -149,6 +156,9 @@ func recordAttempt(ctx context.Context, tx *db.Tx, d delivery, attempt attemptRe
 	_, err = tx.ExecContext(ctx, `UPDATE notification_channels SET last_status = ?, last_error = ?,
 		last_sent_ms = coalesce(?, last_sent_ms) WHERE workspace_id IS ? AND id = ?`,
 		status, detail, sent, d.workspaceID, d.channelID)
+	if err == nil && success {
+		err = alerting.MarkDelivered(ctx, tx, d.id, attempt.at)
+	}
 	return applied, err
 }
 

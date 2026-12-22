@@ -179,7 +179,8 @@ var reasons = []reasonRule{
 	exact("docker monitoring off", closing, "Docker monitoring turned off", "Мониторинг Docker выключен"),
 	exact("rule disabled", closing, "Alert rule turned off", "Правило оповещения выключено"),
 	exact("docker unavailable", shown, "Docker is unavailable", "Docker недоступен"),
-	exact("removed", shown, "Container removed", "Контейнер удалён"),
+	exact("removed", closing, "Container removed", "Контейнер удалён"),
+	exact("mount gone", closing, "Disk no longer mounted", "Диск больше не смонтирован"),
 	exact("exited", shown, "Exited", "Завершён"),
 	exact("dead", shown, "Dead", "Не работает (dead)"),
 	exact("restarting", shown, "Keeps restarting", "Перезапускается"),
@@ -192,6 +193,7 @@ var reasons = []reasonRule{
 		"The hub refused the storage: its disk is almost full", "Хаб отказал в хранилище: на его диске мало места"),
 	exact("storage refused by hub: workspace storage limit reached", shown,
 		"The hub refused the storage: the workspace storage limit is reached", "Хаб отказал в хранилище: достигнут лимит хранилища пространства"),
+	exact("backup succeeded", quiet, "Backup succeeded", "Бэкап выполнен"),
 	exact("source removed", closing, "Backup source removed", "Источник бэкапа удалён"),
 	exact("backup job disabled", closing, "Backup job turned off", "Задание бэкапа выключено"),
 	{regexp.MustCompile(`^Alert closed by hand by (.+)$`), closing, func(l Locale, m []string) string {

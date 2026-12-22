@@ -17,7 +17,8 @@ allowed.
   `email_daily_limit` (default 300, 0 to 10000).
 - `workspaces.limit_emails_day` (default 100, 0 to 1000): the workspace quota `emails_day`.
 - `email_sends`: one row per email attempt the hub reserved: its scope (a workspace, or `NULL` for the hub), the
-  number of recipients and the time. Rows older than 24 hours are deleted.
+  number of recipients and the time, and since migration `0025_delivery_limits.sql` the object the message is about
+  (`source`, empty for a test or a summary). Rows older than 24 hours are deleted.
 
 ## Channels
 
@@ -118,6 +119,12 @@ allowed.
 - **S15-LIM-2** An attempt that fails releases its reservation; one that sent keeps it for 24 hours.
 - **S15-LIM-3** The workspace limits route (S1-API-8) and the dashboard usage (S1-DSH-5) include `emails_day`;
   its usage is the workspace's emails of the last 24 hours.
+- **S15-LIM-4** Once the emails of the last 24 hours about one object (the incident's source: a site, a server, a
+  heartbeat) reached half of the workspace's `emails_day` limit, further ones about it are skipped, without retries,
+  with `email_limit_source`; emails about other objects still go out.
+- **S15-LIM-5** A tenth of the hub's `daily_limit`, rounded down, is kept for the hub's own channels: the emails of
+  all workspaces together stay within the rest, over it a workspace's email is skipped with `email_limit_hub`. Emails
+  of hub channels count against the whole limit.
 
 ## Screens
 

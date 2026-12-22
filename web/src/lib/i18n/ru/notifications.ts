@@ -112,6 +112,8 @@ export default {
 	'notifications.err.email_limit_workspace':
 		'Пропущено: пространство исчерпало дневной лимит писем.',
 	'notifications.err.email_limit_hub': 'Пропущено: хаб исчерпал дневной лимит писем.',
+	'notifications.err.email_limit_source':
+		'Пропущено: письма об этом объекте заняли половину дневного лимита.',
 	'notifications.err.receiver_rate_limited':
 		'Получатель попросил отправлять реже. Хаб повторит позже.',
 	'notifications.err.receiver_denied': 'Получатель отклонил запрос: проверьте токен или заголовки.',
@@ -251,6 +253,8 @@ export default {
 	'notifications.field.repeat': 'Напоминать каждые',
 	'notifications.field.channels': 'Каналы',
 	'notifications.field.channels_help': 'Ничего не выбрано: каналы по умолчанию.',
+	'notifications.field.channels_required':
+		'Уведомление безопасности: каналы по умолчанию получают его всегда, выбранные тоже.',
 
 	'notifications.rule.intro':
 		'У каждого оповещения есть правило пространства. Добавьте исключение, чтобы изменить его для одного сайта, сервера или задания.',

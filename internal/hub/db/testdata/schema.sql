@@ -326,7 +326,7 @@ CREATE TABLE email_sends (
     workspace_id TEXT,
     recipients   INTEGER NOT NULL CHECK (recipients BETWEEN 1 AND 10),
     sent_ms      INTEGER NOT NULL
-) STRICT;
+, source TEXT NOT NULL DEFAULT '') STRICT;
 CREATE TABLE error_counts_1h (
     issue_id TEXT NOT NULL REFERENCES error_issues (id) ON DELETE CASCADE,
     ts       INTEGER NOT NULL CHECK (ts % 3600 = 0),
@@ -508,7 +508,7 @@ CREATE TABLE incidents (
     event_count      INTEGER NOT NULL DEFAULT 1 CHECK (event_count >= 1),
     acked            INTEGER NOT NULL DEFAULT 0 CHECK (acked IN (0, 1)),
     created          INTEGER NOT NULL,
-    updated          INTEGER NOT NULL, acked_by TEXT NOT NULL DEFAULT '' CHECK (length(acked_by) <= 200), held TEXT NOT NULL DEFAULT '' CHECK (held IN ('', 'opened', 'escalated')),
+    updated          INTEGER NOT NULL, acked_by TEXT NOT NULL DEFAULT '' CHECK (length(acked_by) <= 200), held TEXT NOT NULL DEFAULT '' CHECK (held IN ('', 'opened', 'escalated')), delivered_ms INTEGER,
     CHECK ((workspace_id IS NULL) = (source_type = 'hub')),
     CHECK ((state = 'resolved') = (resolved_ms IS NOT NULL)),
     CHECK (point = 0 OR state = 'resolved')

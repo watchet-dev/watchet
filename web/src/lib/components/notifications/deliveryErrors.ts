@@ -12,7 +12,8 @@ const SKIP_CODES = new Set([
 	'delivery_unavailable',
 	'invalid_message',
 	'email_limit_workspace',
-	'email_limit_hub'
+	'email_limit_hub',
+	'email_limit_source'
 ]);
 
 const TELEGRAM: [RegExp, string][] = [

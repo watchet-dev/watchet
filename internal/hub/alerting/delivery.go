@@ -29,6 +29,14 @@ type Message struct {
 	Incident *MessageIncident `json:"incident,omitempty"`
 }
 
+// SourceKey names the object the message is about, "" for a test, a summary and messages stored before Stage 15.
+func (m Message) SourceKey() string {
+	if m.Source == nil {
+		return ""
+	}
+	return m.Source.Type + ":" + m.Source.ID
+}
+
 // MessageSource is the object an incident is about.
 type MessageSource struct {
 	Type string `json:"type"`
@@ -135,6 +143,14 @@ func (e *Engine) queue(ctx context.Context, tx *db.Tx, scope *string, i incident
 	if err != nil || len(routed) == 0 {
 		return err
 	}
+	if event == "reminder" {
+		// A channel that still has a message of the incident to send gets no reminder on top of it (S1-ENG-15).
+		waiting, err := waitingChannels(ctx, tx, scope, i.ID)
+		if err != nil {
+			return err
+		}
+		routed = slices.DeleteFunc(routed, func(c channel) bool { return slices.Contains(waiting, c.ID) })
+	}
 	// The mute comes last: only a message that would go out without it is held.
 	if muted, err := e.muted(ctx, i, k, tx.Now()); err != nil || muted {
 		if err != nil || event != "opened" && event != "escalated" {
@@ -202,7 +218,8 @@ func (e *Engine) route(ctx context.Context, q db.Querier, scope *string, i incid
 	}
 	var routed []channel
 	for _, c := range channels {
-		if len(selected) == 0 && c.Default || slices.Contains(selected, c.ID) {
+		// The default channels get every mandatory notice, so no rule can keep one from the team (S1-ENG-11).
+		if c.Default && (mandatory || len(selected) == 0) || slices.Contains(selected, c.ID) {
 			routed = append(routed, c)
 		}
 	}
@@ -228,22 +245,17 @@ func (e *Engine) resolve(ctx context.Context, tx *db.Tx, scope *string, i incide
 	if err != nil {
 		return err
 	}
-	queued := false
 	for _, r := range routes {
 		if r.Pending {
-			if err := skipPending(ctx, tx, scope, i.ID, r.ChannelID); err != nil {
+			if err := skipPending(ctx, tx, scope, i.ID, r.ID); err != nil {
 				return err
 			}
 		}
-		if r.State != "sent" && r.State != "pending" {
-			continue
-		}
-		if err := e.enqueue(ctx, tx, scope, i.ID, r.ChannelID, d.message(r.channel)); err != nil {
+		if err := e.enqueue(ctx, tx, scope, i.ID, r.ID, d.message(r.channel)); err != nil {
 			return err
 		}
-		queued = true
 	}
-	if queued {
+	if len(routes) > 0 {
 		return e.notified(ctx, tx, scope, i.ID)
 	}
 	return nil

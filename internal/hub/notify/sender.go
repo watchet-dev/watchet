@@ -13,12 +13,6 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/secrets"
 )
 
-const (
-	maxParallel = 4
-	rateLimit   = 20
-	rateWindow  = time.Minute
-)
-
 // Network supplies online state and registers a callback for recovery.
 type Network struct {
 	Online   func() bool
@@ -35,19 +29,23 @@ type Sender struct {
 	notifiers map[string]Notifier
 	frozen    bool
 	wake      chan struct{}
-	slots     chan struct{}
+	hubSlots  chan struct{} // sends of hub channels
+	slots     chan struct{} // sends of all workspaces together
 	cancel    context.CancelFunc
 	done      chan struct{}
-	mu        sync.Mutex
-	channels  map[string]*channelState
-	busy      map[string]bool // channels with a dispatched worker; protected by mu
 	inflight  sync.WaitGroup
+
+	mu         sync.Mutex // protects the maps below
+	channels   map[string]*channelState
+	busy       map[string]bool // channels with a dispatched worker
+	workspaces map[string]*workspaceSlots
+	unrecorded map[string]*attemptRecord // finished attempts by delivery ID whose result is not written yet
 }
 
 type channelState struct {
 	gate     chan struct{}
 	users    int // protected by Sender.mu
-	attempts []time.Time
+	attempts []sentAttempt
 }
 
 // New creates a sender. Register notifiers before starting it.
@@ -58,8 +56,9 @@ func New(d *db.DB, keys *secrets.Keyring, c clock.Clock, log *slog.Logger, netwo
 	return &Sender{
 		db: d, keys: keys, clock: c, log: log, network: network,
 		notifiers: make(map[string]Notifier), wake: make(chan struct{}, 1),
-		slots: make(chan struct{}, maxParallel), channels: make(map[string]*channelState),
-		busy: make(map[string]bool),
+		hubSlots: make(chan struct{}, hubParallel), slots: make(chan struct{}, workspacesParallel),
+		channels: make(map[string]*channelState), busy: make(map[string]bool),
+		workspaces: make(map[string]*workspaceSlots), unrecorded: make(map[string]*attemptRecord),
 	}
 }
 
@@ -149,7 +148,11 @@ func (s *Sender) pass(ctx context.Context) {
 // dispatch starts one worker per channel that has due rows and no worker yet, and returns at once, so a
 // slow channel never holds back a wake for another channel. The send slots bound parallel attempts.
 func (s *Sender) dispatch(ctx context.Context) {
-	if ctx.Err() != nil || !s.online() {
+	if ctx.Err() != nil {
+		return
+	}
+	s.recordLate(ctx)
+	if !s.online() {
 		return
 	}
 	now := s.clock.Now()
@@ -159,8 +162,12 @@ func (s *Sender) dispatch(ctx context.Context) {
 	for key := range s.busy {
 		busy = append(busy, key)
 	}
+	finished := make([]string, 0, len(s.unrecorded))
+	for id := range s.unrecorded {
+		finished = append(finished, id)
+	}
 	s.mu.Unlock()
-	rows, err := due(ctx, s.db.Reader(), now, busy)
+	rows, err := due(ctx, s.db.Reader(), now, busy, finished)
 	if err != nil {
 		s.logError(ctx, err)
 		return
@@ -233,7 +240,7 @@ func (s *Sender) pruneChannels(now time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for key, state := range s.channels {
-		if state.users == 0 && (len(state.attempts) == 0 || !state.attempts[len(state.attempts)-1].Add(rateWindow).After(now)) {
+		if state.users == 0 && (len(state.attempts) == 0 || !state.attempts[len(state.attempts)-1].at.Add(rateWindow).After(now)) {
 			delete(s.channels, key)
 		}
 	}
@@ -279,17 +286,17 @@ func (s *Sender) process(ctx context.Context, channel *channelState, d delivery,
 		}
 		return TestResult{}, nil
 	}
-	if next := channel.nextAvailable(s.clock.Now()); !next.IsZero() {
-		if test {
-			return s.skip(ctx, d, "rate_limited")
-		}
-		if !rateExempt(n, cfg, body) {
-			return TestResult{}, s.collapse(ctx, d, next)
-		}
-	}
 	var m Message
 	if err := json.Unmarshal([]byte(body), &m); err != nil {
 		return s.skip(ctx, d, "invalid_message")
+	}
+	if next := channel.nextAvailable(s.clock.Now(), m.SourceKey()); !next.IsZero() {
+		if test {
+			return s.skip(ctx, d, "rate_limited")
+		}
+		if e, ok := n.(RateExempt); !ok || !e.RateExempt(cfg, m) {
+			return TestResult{}, s.collapse(ctx, d, next)
+		}
 	}
 	if m.Fields == nil {
 		m.Fields = make(map[string]string, 1)
@@ -365,6 +372,7 @@ type attemptResult struct {
 	skip      bool   // the notifier sent nothing by the hub's own rule, such as an email limit (S15-LIM-1)
 	error     string
 	delay     time.Duration
+	at        time.Time // when the attempt ended
 }
 
 var (
@@ -372,16 +380,23 @@ var (
 	errNotPending = errors.New("delivery_unavailable")
 )
 
-// send runs one attempt. resolve runs once a send slot is held and returns the notifier and the channel's
-// current config, so an edit made while waiting for the slot is honoured. workspaceID is the channel's scope, nil
-// for the hub; the notifier reads it with Workspace.
-func (s *Sender) send(ctx context.Context, state *channelState, workspaceID *string, m Message, resolve func(context.Context) (Notifier, json.RawMessage, error)) (attemptResult, error) {
-	select {
-	case s.slots <- struct{}{}:
-		defer func() { <-s.slots }()
-	case <-ctx.Done():
-		return attemptResult{}, ctx.Err()
+// resolver returns the notifier and the current config of a channel.
+type resolver func(context.Context) (Notifier, json.RawMessage, error)
+
+// send runs one attempt once a send slot is free. resolve runs with the slot held, so an edit of the channel made
+// while waiting for it is honoured.
+func (s *Sender) send(ctx context.Context, state *channelState, workspaceID *string, m Message, resolve resolver) (attemptResult, error) {
+	release, err := s.slot(ctx, workspaceID)
+	if err != nil {
+		return attemptResult{}, err
 	}
+	defer release()
+	return s.attempt(ctx, state, workspaceID, m, resolve)
+}
+
+// attempt calls the notifier once. workspaceID is the channel's scope, nil for the hub; the notifier reads it with
+// Workspace.
+func (s *Sender) attempt(ctx context.Context, state *channelState, workspaceID *string, m Message, resolve resolver) (attemptResult, error) {
 	if err := ctx.Err(); err != nil {
 		return attemptResult{}, err
 	}
@@ -393,7 +408,7 @@ func (s *Sender) send(ctx context.Context, state *channelState, workspaceID *str
 		return attemptResult{}, err
 	}
 	clean := configRedactor(cfg)
-	state.attempts = append(state.attempts, s.clock.Now())
+	state.attempts = append(state.attempts, sentAttempt{at: s.clock.Now(), source: m.SourceKey()})
 	timeout, cancel := clock.WithTimeout(withWorkspace(ctx, workspaceID), s.clock, 15*time.Second)
 	defer cancel()
 	var ref string
@@ -403,7 +418,7 @@ func (s *Sender) send(ctx context.Context, state *channelState, workspaceID *str
 		err = n.Send(timeout, cfg, m)
 	}
 	if err == nil {
-		return attemptResult{ok: true, ref: ref}, nil
+		return attemptResult{ok: true, ref: ref, at: s.clock.Now()}, nil
 	}
 	var skipped interface{ Skipped() bool }
 	if errors.As(err, &skipped) && skipped.Skipped() {
@@ -419,7 +434,9 @@ func (s *Sender) send(ctx context.Context, state *channelState, workspaceID *str
 	if detail == "" {
 		detail = "delivery failed"
 	}
-	return attemptResult{error: detail, delay: delay, permanent: errors.As(err, &permanent) && permanent.Permanent()}, nil
+	return attemptResult{
+		error: detail, delay: delay, permanent: errors.As(err, &permanent) && permanent.Permanent(), at: s.clock.Now(),
+	}, nil
 }
 
 var retryDelays = [...]time.Duration{10 * time.Second, time.Minute, 5 * time.Minute}
@@ -434,13 +451,12 @@ func (s *Sender) finish(ctx context.Context, d delivery, attempt attemptResult, 
 		// Once attempted, a test must be terminal even if the HTTP client disconnects.
 		ctx = context.WithoutCancel(ctx)
 	}
-	out := TestResult{OK: attempt.ok, Error: attempt.error}
-	err := s.db.Write(ctx, func(tx *db.Tx) error {
-		applied, err := recordAttempt(ctx, tx, d, attempt, retry, delay)
-		if err == nil && !applied {
-			out = TestResult{Error: "delivery_unavailable"}
-		}
-		return err
-	})
-	return out, err
+	r := &attemptRecord{delivery: d, attempt: attempt, retry: retry, delay: delay}
+	applied, err := s.record(ctx, r)
+	if err != nil {
+		s.remember(r)
+	} else if !applied {
+		return TestResult{Error: "delivery_unavailable"}, nil
+	}
+	return TestResult{OK: attempt.ok, Error: attempt.error}, err
 }

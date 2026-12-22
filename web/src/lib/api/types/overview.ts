@@ -18,7 +18,7 @@ export type Problem = {
 	url: string;
 };
 
-/** A mandatory notice of the last 30 days that had no channel to go to. */
+/** A mandatory notice of the last 30 days that no channel has delivered. */
 export type Notice = { incident_id: string; kind: string; at: number; reason: string };
 
 export type SiteStatus = 'up' | 'down' | 'degraded' | 'unknown' | 'paused';

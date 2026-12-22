@@ -421,3 +421,121 @@ func TestS15_LIM_3_QuotaAndUsage(t *testing.T) {
 		t.Fatalf("usage = %v", summary.Usage)
 	}
 }
+
+// TestS1_DSH_3_NoticeStaysUntilDelivered: a mandatory notice whose sends failed shows on the dashboard, also after
+// the mail server is back, and one that arrived does not.
+func TestS1_DSH_3_NoticeStaysUntilDelivered(t *testing.T) {
+	t.Parallel()
+	f := email.NewFakeSMTP(t, "starttls", "PLAIN", "LOGIN")
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithSMTP(f.Network), apptest.WithTestSource(), apptest.WithFakeNet(true))
+	s := h.Seed()
+	base := "/api/watchet/w/" + s.W.Slug
+	want(t, saveSMTP(s.Adm, smtpBody(300)), http.StatusOK, "")
+	createEmail(t, s.Dev, base+"/channels", "a@example.com")
+	notify := func(source, state string) {
+		t.Helper()
+		body := map[string]any{"source_id": source, "name": source, "kind": "test_notice", "severity": "info", "reason": source}
+		want(t, s.Dev.Do(http.MethodPost, base+"/t-alert/notify", body), http.StatusOK, "")
+		for range 600 {
+			rows := h.Read(t, `SELECT n.state FROM notifications_log n JOIN incidents i ON i.id = n.incident_id WHERE i.source_id = ?`, source)
+			if len(rows) == 1 && rows[0]["state"] == state {
+				return
+			}
+			h.Clock().Advance(time.Second)
+			time.Sleep(20 * time.Millisecond)
+		}
+		t.Fatalf("the notice about %s did not become %s", source, state)
+	}
+	notices := func() []string {
+		t.Helper()
+		var summary struct {
+			Notices []struct{ Reason string } `json:"notices"`
+		}
+		s.Obs.Do(http.MethodGet, base+"/dashboard/summary", nil).Decode(&summary)
+		var out []string
+		for _, n := range summary.Notices {
+			out = append(out, n.Reason)
+		}
+		return out
+	}
+	notify("arrived", "sent")
+	if got := notices(); len(got) != 0 {
+		t.Fatalf("notices after a delivery = %v", got)
+	}
+	want(t, s.Adm.Do(http.MethodDelete, smtpPath, nil, apptest.Confirm("smtp.delete", "global")), http.StatusNoContent, "")
+	notify("lost", "failed")
+	want(t, saveSMTP(s.Adm, smtpBody(300)), http.StatusOK, "")
+	if got := notices(); len(got) != 1 || got[0] != "lost" {
+		t.Fatalf("notices after a failed delivery = %v", got)
+	}
+}
+
+// TestS15_LIM_4_OneObjectKeepsToItsShare: the emails about one object stop at half of the workspace's limit, so an
+// object that keeps failing and recovering leaves the rest to the others.
+func TestS15_LIM_4_OneObjectKeepsToItsShare(t *testing.T) {
+	t.Parallel()
+	f := email.NewFakeSMTP(t, "starttls", "PLAIN", "LOGIN")
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithSMTP(f.Network), apptest.WithTestSource(), apptest.WithFakeNet(true))
+	s := h.Seed()
+	base := "/api/watchet/w/" + s.W.Slug
+	want(t, saveSMTP(s.Adm, smtpBody(300)), http.StatusOK, "")
+	h.Exec(t, `UPDATE workspaces SET limit_emails_day = 8 WHERE id = ?`, s.W.ID)
+	createEmail(t, s.Dev, base+"/channels", "a@example.com", "b@example.com")
+	last := func(action, source string) string {
+		t.Helper()
+		body := map[string]any{"source_id": source, "name": source, "kind": "test_down", "severity": "warning", "reason": "down"}
+		want(t, s.Dev.Do(http.MethodPost, base+"/t-alert/"+action, body), http.StatusOK, "")
+		for range 1500 {
+			rows := h.Read(t, `SELECT state, error FROM notifications_log ORDER BY created DESC, id DESC LIMIT 1`)
+			if rows[0]["state"] != "pending" {
+				h.Clock().Advance(time.Second) // the next message sorts after this one
+				return rows[0]["state"].(string) + " " + rows[0]["error"].(string)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		t.Fatal("the message was not handled")
+		return ""
+	}
+	for i, action := range []string{"open", "resolve"} {
+		if got := last(action, "flapping"); got != "sent " {
+			t.Fatalf("message %d = %s", i+1, got)
+		}
+	}
+	if got := last("open", "flapping"); got != "skipped "+email.LimitSource {
+		t.Fatalf("over the object's share = %s", got)
+	}
+	if got := last("open", "quiet"); got != "sent " {
+		t.Fatalf("another object = %s", got)
+	}
+}
+
+// TestS15_LIM_5_HubReserve: workspaces leave a tenth of the hub's daily limit to the hub's own alerts.
+func TestS15_LIM_5_HubReserve(t *testing.T) {
+	t.Parallel()
+	h, s, _ := smtpHub(t)
+	want(t, saveSMTP(s.Adm, smtpBody(20)), http.StatusOK, "")
+	h.Exec(t, `UPDATE workspaces SET limit_emails_day = 1000 WHERE id = ?`, s.W.ID)
+	path, hubPath := "/api/watchet/w/"+s.W.Slug+"/channels", "/api/watchet/hub/channels"
+	nine := createEmail(t, s.Dev, path, "a@example.com", "b@example.com", "c@example.com", "d@example.com",
+		"e@example.com", "f@example.com", "g@example.com", "h@example.com", "i@example.com")
+	one := createEmail(t, s.Dev, path, "a@example.com")
+	hub := createEmail(t, s.Adm, hubPath, "x@example.com")
+	// The hub's own emails use the reserve first.
+	if r := testSend(t, s.Adm, hubPath+"/"+hub.ID); !r.OK {
+		t.Fatalf("the first hub alert = %+v", r)
+	}
+	for range 2 {
+		if r := testSend(t, s.Dev, path+"/"+nine.ID); !r.OK {
+			t.Fatalf("within the workspaces' part = %+v", r)
+		}
+	}
+	if r := testSend(t, s.Dev, path+"/"+one.ID); r.OK || r.Error != email.LimitHub {
+		t.Fatalf("a workspace took the reserve: %+v", r)
+	}
+	if r := testSend(t, s.Adm, hubPath+"/"+hub.ID); !r.OK {
+		t.Fatalf("a hub alert from the reserve = %+v", r)
+	}
+	if r := testSend(t, s.Adm, hubPath+"/"+hub.ID); r.OK || r.Error != email.LimitHub {
+		t.Fatalf("over the whole limit = %+v", r)
+	}
+}

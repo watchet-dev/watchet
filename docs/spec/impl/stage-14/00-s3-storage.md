@@ -308,7 +308,7 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
   current bucket, 422 `probe_failed`.
 - **S14-ALR-1** Kinds, all on by default: `backup_target_proposed`, `backup_target_approved`,
   `backup_target_cancelled`, `backup_target_applied`, `backup_target_key_replaced` (source `workspace`, info, point,
-  mandatory: every member's channels get them) and `backup_target_failed` (the same, a warning);
+  mandatory: the workspace's default channels always get them, S1-ENG-11) and `backup_target_failed` (the same, a warning);
   `backup_target_review` (hub level, info, point); `backup_shrunk` (`S14-SHR-3`). Texts in English and Russian.
 
 ## Interface

@@ -24,7 +24,8 @@ describe('deliveryErrorKey (S9-UI-4)', () => {
 		['delivery_unavailable', 'delivery_unavailable'],
 		['invalid_message', 'invalid_message'],
 		['email_limit_workspace', 'email_limit_workspace'],
-		['email_limit_hub', 'email_limit_hub']
+		['email_limit_hub', 'email_limit_hub'],
+		['email_limit_source', 'email_limit_source']
 	])('%s → %s', (raw, key) => {
 		expect(deliveryErrorKey(raw)).toBe(`notifications.err.${key}`);
 	});

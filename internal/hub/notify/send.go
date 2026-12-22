@@ -74,7 +74,8 @@ func testMessage(ctx context.Context, tx *db.Tx, workspaceID *string, ch channel
 	return Message{Event: "test", Title: title, Body: body, At: tx.Now(), Lang: l.Lang()}, nil
 }
 
-// SendDirect sends one hub-only message through the read pool without writing a log row.
+// SendDirect sends one hub-only message through the read pool without writing a log row. It waits for no send slot:
+// it is the last resort when the database fails (S1-ENG-18).
 func (s *Sender) SendDirect(ctx context.Context, channelID string, m Message) error {
 	if !s.online() {
 		return errOffline
@@ -87,10 +88,10 @@ func (s *Sender) SendDirect(ctx context.Context, channelID string, m Message) er
 	if _, _, err := s.notifier(ctx, nil, channelID); err != nil {
 		return err
 	}
-	if !state.nextAvailable(s.clock.Now()).IsZero() {
+	if !state.nextAvailable(s.clock.Now(), m.SourceKey()).IsZero() {
 		return errors.New("rate_limited")
 	}
-	attempt, err := s.send(ctx, state, nil, m, func(ctx context.Context) (Notifier, json.RawMessage, error) {
+	attempt, err := s.attempt(ctx, state, nil, m, func(ctx context.Context) (Notifier, json.RawMessage, error) {
 		return s.notifier(ctx, nil, channelID)
 	})
 	if err != nil {

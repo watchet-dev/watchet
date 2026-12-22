@@ -202,7 +202,7 @@ export default {
 		'Emails come from “Watchet” at this address. The server must allow sending from it.',
 	'admin.smtp.limit': 'Emails a day, whole hub',
 	'admin.smtp.limit_help':
-		'{n} sent in the last 24 hours. Each recipient counts. 0 stops all email.',
+		'{n} sent in the last 24 hours. Each recipient counts. A tenth is kept for alerts about the hub. 0 stops all email.',
 	'admin.smtp.saved': 'Email settings saved',
 	'admin.smtp.save_title': 'Save the SMTP settings?',
 	'admin.smtp.save_text': 'Every email alert on this hub goes through this server.',

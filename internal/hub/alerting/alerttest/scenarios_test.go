@@ -140,6 +140,8 @@ func TestS1_A5_RuleHandling(t *testing.T) {
 	if n(t, h, "notifications_log WHERE channel_id = ?", other) != 1 || n(t, h, "notifications_log") != 1 {
 		t.Fatal("the override did not route to its own channel only")
 	}
+	// Without a Bot API the message would wait for its retries, and a reminder waits behind it (S1-ENG-15).
+	h.Exec(t, "UPDATE notifications_log SET state = 'sent', sent_ms = created, next_attempt_ms = NULL")
 	h.Clock().Advance(5*time.Minute + time.Second)
 	runJob(t, h, "alerting_remind")
 	if n(t, h, "notifications_log WHERE event = 'reminder' AND channel_id = ?", other) != 1 {

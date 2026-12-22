@@ -124,8 +124,7 @@ export default {
 	'overview.start.site': 'Добавить сайт',
 	'overview.start.server': 'Добавить сервер',
 
-	'overview.notice.undelivered':
-		'Это уведомление никто не получил: в пространстве не было включённого канала.',
+	'overview.notice.undelivered': 'Ни один канал ещё не доставил это уведомление. Проверьте каналы.',
 	'overview.notice.add': 'Настроить канал',
 	'overview.notice.collapse': 'Свернуть',
 	'overview.notice.expand': 'Показать',

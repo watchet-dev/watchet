@@ -184,6 +184,14 @@ func markNotified(ctx context.Context, tx *db.Tx, scope *string, id string) erro
 	return err
 }
 
+// MarkDelivered notes on the incident of a delivery that the message reached its channel; the first one counts
+// (S1-DSH-3).
+func MarkDelivered(ctx context.Context, tx *db.Tx, deliveryID string, at time.Time) error {
+	_, err := tx.ExecContext(ctx, `UPDATE incidents SET delivered_ms = ? WHERE delivered_ms IS NULL
+		AND id = (SELECT incident_id FROM notifications_log WHERE id = ?)`, at.UnixMilli(), deliveryID)
+	return err
+}
+
 func setHeld(ctx context.Context, tx *db.Tx, scope *string, id, event string) error {
 	_, err := tx.ExecContext(ctx, "UPDATE incidents SET held = ?, updated = ? WHERE workspace_id IS ? AND id = ?",
 		event, tx.Now().UnixMilli(), scope, id)
@@ -234,25 +242,28 @@ func insertDelivery(ctx context.Context, tx *db.Tx, scope *string, id, incidentI
 	return err
 }
 
-type recovery struct {
-	channel
-	ChannelID string
-	State     string
-	Pending   bool
+// waitingChannels are the channels with a message of the incident that is not sent yet.
+func waitingChannels(ctx context.Context, q db.Querier, scope *string, id string) ([]string, error) {
+	return queryStrings(ctx, q, `SELECT DISTINCT channel_id FROM notifications_log
+		WHERE workspace_id IS ? AND incident_id = ? AND channel_id IS NOT NULL AND state = 'pending'`, scope, id)
 }
 
+// recovery is a channel that hears about the end of an incident; Pending: it still has a message to send.
+type recovery struct {
+	channel
+	Pending bool
+}
+
+// recoveryChannels are the channels told about the incident by any of its messages, those about to be told and
+// those told by the summary their message was folded into (S1-ENG-14).
 func recoveryChannels(ctx context.Context, q db.Querier, scope *string, id string) ([]recovery, error) {
 	rows, err := q.QueryContext(ctx, `
-		SELECT opened.channel_id, c.lang, c.tz, opened.state, EXISTS (
-			SELECT 1 FROM notifications_log pending
-			WHERE pending.workspace_id IS ? AND pending.incident_id = opened.incident_id
-				AND pending.channel_id = opened.channel_id AND pending.state = 'pending'
-				AND pending.event IN ('opened', 'escalated', 'reminder')
-		)
-		FROM notifications_log opened
-		JOIN notification_channels c ON c.id = opened.channel_id AND c.workspace_id IS ?
-		WHERE opened.workspace_id IS ? AND opened.incident_id = ? AND opened.event = 'opened'
-		ORDER BY opened.channel_id`, scope, scope, scope, id)
+		SELECT c.id, c.lang, c.tz, max(n.state = 'pending')
+		FROM notifications_log n
+		JOIN notification_channels c ON c.id = n.channel_id AND c.workspace_id IS ?
+		WHERE n.workspace_id IS ? AND n.incident_id = ? AND n.event IN ('opened', 'escalated', 'reminder')
+			AND (n.state IN ('sent', 'pending') OR n.state = 'skipped' AND n.error = 'collapsed')
+		GROUP BY c.id, c.lang, c.tz ORDER BY c.id`, scope, scope, id)
 	if err != nil {
 		return nil, err
 	}
@@ -260,7 +271,7 @@ func recoveryChannels(ctx context.Context, q db.Querier, scope *string, id strin
 	var channels []recovery
 	for rows.Next() {
 		var c recovery
-		if err := rows.Scan(&c.ChannelID, &c.Lang, &c.TZ, &c.State, &c.Pending); err != nil {
+		if err := rows.Scan(&c.ID, &c.Lang, &c.TZ, &c.Pending); err != nil {
 			return nil, err
 		}
 		channels = append(channels, c)

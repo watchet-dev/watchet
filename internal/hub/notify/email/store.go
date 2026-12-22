@@ -23,14 +23,30 @@ func sent(ctx context.Context, q db.Querier, workspaceID *string, since time.Tim
 	return n, err
 }
 
+// sentByWorkspaces is the number of emails all workspaces reserved since a time, without the hub's own.
+func sentByWorkspaces(ctx context.Context, q db.Querier, since time.Time) (int64, error) {
+	var n int64
+	err := q.QueryRowContext(ctx, `SELECT coalesce(sum(recipients), 0) FROM email_sends
+		WHERE sent_ms > ? AND workspace_id IS NOT NULL`, since.UnixMilli()).Scan(&n)
+	return n, err
+}
+
+// sentAbout is the number of emails one workspace reserved since a time for messages about one object.
+func sentAbout(ctx context.Context, q db.Querier, workspaceID, source string, since time.Time) (int64, error) {
+	var n int64
+	err := q.QueryRowContext(ctx, `SELECT coalesce(sum(recipients), 0) FROM email_sends
+		WHERE workspace_id = ? AND sent_ms > ? AND source = ?`, workspaceID, since.UnixMilli(), source).Scan(&n)
+	return n, err
+}
+
 func pruneSends(ctx context.Context, tx *db.Tx, before time.Time) error {
 	_, err := tx.ExecContext(ctx, `DELETE FROM email_sends WHERE sent_ms <= ?`, before.UnixMilli())
 	return err
 }
 
-func insertSend(ctx context.Context, tx *db.Tx, id string, workspaceID *string, recipients int) error {
-	_, err := tx.ExecContext(ctx, `INSERT INTO email_sends (id, workspace_id, recipients, sent_ms) VALUES (?, ?, ?, ?)`,
-		id, workspaceID, recipients, tx.Now().UnixMilli())
+func insertSend(ctx context.Context, tx *db.Tx, id string, workspaceID *string, source string, recipients int) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO email_sends (id, workspace_id, source, recipients, sent_ms) VALUES (?, ?, ?, ?, ?)`,
+		id, workspaceID, source, recipients, tx.Now().UnixMilli())
 	return err
 }
 

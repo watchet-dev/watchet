@@ -107,15 +107,16 @@ need a rebuild of `notification_channels`, whose `DROP` cascades into `alert_rul
     open`;
   - resolved: the kind's recovery phrase (`example.com is up again`) and `Was down HH:MM–HH:MM (<duration>)` for
     `site_down`, `server_offline` and `container_down`, `Lasted …` for the other kinds; a resolve that is no
-    recovery (deleted, paused, checks or rules turned off, server deleted, token rotated) has the title
-    `<name>: alert closed`, the translated reason and `Was open …`;
+    recovery (deleted, paused, checks or rules turned off, server deleted, token rotated, a container removed, a disk
+    no longer mounted) has the title `<name>: alert closed`, for a container or a disk
+    `<container or mount> on <name>: alert closed`, the translated reason and `Was open …`;
   - point: the kind's notice phrase and the reason as a line;
   - a kind without phrases: `<name>: <kind>`, resolved `<name>: resolved`.
 
   Times are in the channel's time zone, 24-hour; durations read `5 min`, `2 h 10 min`, `3 d 4 h`.
 - **S9-MSG-3** The fixed reason texts of sites, certificates, servers, containers, backups and workspace notices
   are translated; an HTTP status reads `HTTP 502`. A recovery reason that only repeats the title (`recovered`,
-  `back online`, `latency normal`) is left out. Any other text (an error message, a restic error, a health
+  `back online`, `latency normal`, `backup succeeded`) is left out. Any other text (an error message, a restic error, a health
   component's detail) is shown as it came.
 - **S9-MSG-4** The test notification (`Test notification`) says that Watchet can send alerts here and
   shows the workspace, the language, and the time zone with the current time there. The summary of collapsed
