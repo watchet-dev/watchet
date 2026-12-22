@@ -357,13 +357,17 @@ func TestS18_LOG_5_WrongCodesPerAccount(t *testing.T) {
 	fx := newTOTPFixture(t)
 	n := 0
 	address := func() netip.Addr { n++; return netip.AddrFrom4([4]byte{198, 18, byte(n >> 8), byte(n)}) }
-	// The clock moves only while an attempt waits in the login_email delay.
+	// The clock moves only while an attempt waits in the login_email delay, one step for each wait: on a slow machine a
+	// step more for every millisecond would give the budget its codes back.
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
 	go func() {
 		for ctx.Err() == nil {
 			if fx.f.Waiters() > 0 {
 				fx.f.Advance(2 * time.Second)
+				for deadline := time.Now().Add(time.Second); fx.f.Waiters() > 0 && time.Now().Before(deadline); {
+					time.Sleep(time.Millisecond)
+				}
 			}
 			time.Sleep(time.Millisecond)
 		}
