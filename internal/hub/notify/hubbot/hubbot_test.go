@@ -46,6 +46,7 @@ type channelView struct {
 	Config     map[string]any `json:"config"`
 	LastStatus string         `json:"last_status"`
 	LastError  string         `json:"last_error"`
+	CreatedBy  string         `json:"created_by"`
 }
 
 func want(t *testing.T, res *apptest.Response, status int, code string) {
@@ -412,6 +413,9 @@ func TestS9_LNK_3_S9_LNK_4_PrivateChatConnectsOnce(t *testing.T) {
 		t.Fatalf("channel = %+v", ch)
 	}
 	dev := h.Read(t, `SELECT id FROM users WHERE email = 'dev@test.local'`)[0]["id"]
+	if ch.CreatedBy != dev {
+		t.Fatalf("author = %q, want the link's %v", ch.CreatedBy, dev)
+	}
 	audit := h.Read(t, `SELECT actor, workspace_id FROM audit_log WHERE action = 'channel.create'`)
 	if len(audit) != 1 || audit[0]["actor"] != dev || audit[0]["workspace_id"] != s.W.ID {
 		t.Fatalf("audit = %v", audit)

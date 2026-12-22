@@ -86,6 +86,7 @@ func pruneLinks(ctx context.Context, tx *db.Tx) error {
 type newChannel struct {
 	ID                 string
 	WorkspaceID        *string
+	CreatedBy          string
 	Name, Lang, TZ     string
 	Enabled, IsDefault bool
 	Config             string
@@ -94,9 +95,9 @@ type newChannel struct {
 func insertChannel(ctx context.Context, tx *db.Tx, c newChannel) error {
 	now := tx.Now().UnixMilli()
 	_, err := tx.ExecContext(ctx, `INSERT INTO notification_channels
-		(id, workspace_id, name, type, enabled, is_default, config, lang, tz, created, updated)
-		VALUES (?, ?, ?, 'telegram', ?, ?, ?, ?, ?, ?, ?)`,
-		c.ID, c.WorkspaceID, c.Name, c.Enabled, c.IsDefault, c.Config, c.Lang, c.TZ, now, now)
+		(id, workspace_id, name, type, enabled, is_default, config, lang, tz, created_by, created, updated)
+		VALUES (?, ?, ?, 'telegram', ?, ?, ?, ?, ?, ?, ?, ?)`,
+		c.ID, c.WorkspaceID, c.Name, c.Enabled, c.IsDefault, c.Config, c.Lang, c.TZ, c.CreatedBy, now, now)
 	return err
 }
 

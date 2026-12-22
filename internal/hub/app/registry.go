@@ -36,6 +36,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/notify/pushover"
 	"github.com/watchet-dev/watchet/internal/hub/notify/telegram"
 	"github.com/watchet-dev/watchet/internal/hub/notify/webhook"
+	"github.com/watchet-dev/watchet/internal/hub/selfbackup"
 	"github.com/watchet-dev/watchet/internal/hub/servers"
 	serversapi "github.com/watchet-dev/watchet/internal/hub/servers/api"
 	"github.com/watchet-dev/watchet/internal/hub/settings"
@@ -206,6 +207,9 @@ func (m *deliveryModule) Register(a *App, r *httpx.Router) error {
 	}
 	channels := notifyapi.Routes{DB: a.DB, Access: a.Access, Keys: a.Keys, Sender: a.Notify, Quota: a.Quota, Clock: a.Clock}
 	if err := channels.Register(r); err != nil {
+		return err
+	}
+	if err := a.Workspaces.OnMemberChange(channels.MemberChanged); err != nil {
 		return err
 	}
 	bot := hubbot.Routes{Bot: m.bot, Access: a.Access}
@@ -393,7 +397,7 @@ func (m *backupModule) Register(a *App, r *httpx.Router) error {
 		return err
 	}
 	return a.Jobs.Register(jobs.Job{
-		Name: "selfbackup", Schedule: schedule, Timeout: 10 * time.Minute,
+		Name: "selfbackup", Schedule: schedule, Timeout: selfbackup.CreateTimeout,
 		Run: func(ctx context.Context) error { _, err := a.SelfBackup.Create(ctx, "schedule"); return err },
 	})
 }

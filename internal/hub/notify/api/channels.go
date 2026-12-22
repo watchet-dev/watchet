@@ -2,6 +2,7 @@ package api
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"maps"
@@ -21,6 +22,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/notify/telegram"
 	"github.com/watchet-dev/watchet/internal/hub/notify/webhook"
 	"github.com/watchet-dev/watchet/internal/hub/secrets"
+	"github.com/watchet-dev/watchet/internal/hub/workspaces"
 )
 
 const (
@@ -41,8 +43,10 @@ type Channel struct {
 	LastStatus string         `json:"last_status"`
 	LastError  string         `json:"last_error"`
 	LastSentMS *int64         `json:"last_sent_ms"`
-	Created    int64          `json:"created"`
-	Updated    int64          `json:"updated"`
+	// CreatedBy is the user who added the channel, nil when the hub no longer knows (S0-MEM-6).
+	CreatedBy *string `json:"created_by"`
+	Created   int64   `json:"created"`
+	Updated   int64   `json:"updated"`
 }
 
 type channelRow struct {
@@ -51,12 +55,12 @@ type channelRow struct {
 }
 
 const channelColumns = `id, name, type, enabled, is_default, lang, tz, config, last_status, last_error, last_sent_ms,
-	created, updated`
+	created_by, created, updated`
 
 func scanChannel(row interface{ Scan(...any) error }) (channelRow, error) {
 	var c channelRow
 	err := row.Scan(&c.ID, &c.Name, &c.Type, &c.Enabled, &c.IsDefault, &c.Lang, &c.TZ, &c.envelope, &c.LastStatus,
-		&c.LastError, &c.LastSentMS, &c.Created, &c.Updated)
+		&c.LastError, &c.LastSentMS, &c.CreatedBy, &c.Created, &c.Updated)
 	return c, err
 }
 
@@ -275,7 +279,7 @@ func (a *Routes) createChannel(w http.ResponseWriter, r *http.Request) error {
 		}
 		if err := insertChannel(ctx, tx, s, channelRow{Channel: Channel{
 			ID: id, Name: name, Type: b.Type, Enabled: orDefault(b.Enabled), IsDefault: orDefault(b.IsDefault),
-			Lang: lang, TZ: tz,
+			Lang: lang, TZ: tz, CreatedBy: &user.ID,
 		}, envelope: envelope}); err != nil {
 			return err
 		}
@@ -448,6 +452,27 @@ func (a *Routes) mergeConfig(current channelRow, changes map[string]json.RawMess
 		return "", invalid("config", "invalid", err.Error())
 	}
 	return a.Keys.Seal(channelTable, configColumn, current.ID, merged)
+}
+
+// MemberChanged is a workspaces.OnMemberChange hook: a removal that asks for it also turns off the channels the member
+// added (S0-MEM-6). The removal itself has checked the caller's right to manage channels.
+func (a *Routes) MemberChanged(ctx context.Context, tx *db.Tx, ev workspaces.MemberEvent) error {
+	if ev.Kind != "remove" || !ev.DisableChannels {
+		return nil
+	}
+	ids, err := disableChannelsOf(ctx, tx, ev.WorkspaceID, ev.UserID)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if err := access.Audit(ctx, tx, access.Entry{
+			Action: "channel.update", WorkspaceID: &ev.WorkspaceID, TargetType: "channel", TargetID: id,
+			Meta: updateMeta{Fields: []string{"enabled"}},
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (a *Routes) deleteChannel(w http.ResponseWriter, r *http.Request) error {

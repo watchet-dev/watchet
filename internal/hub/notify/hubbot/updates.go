@@ -205,7 +205,7 @@ func (s *Service) connect(ctx context.Context, tx *db.Tx, token string, l link, 
 	}
 	c := newChannel{
 		ID: db.NewID(s.clock), WorkspaceID: l.WorkspaceID, Name: channelName(l.Name, title, m), Enabled: l.Enabled,
-		IsDefault: l.IsDefault, Lang: l.Lang, TZ: l.TZ,
+		IsDefault: l.IsDefault, Lang: l.Lang, TZ: l.TZ, CreatedBy: l.CreatedBy,
 	}
 	if c.Config, err = s.keys.Seal(channelTable, configColumn, c.ID, cfg); err != nil {
 		return err

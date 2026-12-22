@@ -86,6 +86,7 @@ func (a *Routes) changeMember(action string) httpx.Handler {
 		ctx := r.Context()
 		ws, _, _ := access.WorkspaceFrom(ctx)
 		id := r.PathValue("userId")
+		disableChannels := action == "member.remove" && r.URL.Query().Get("disable_channels") == "true"
 		var body roleBody
 		if action != "member.remove" {
 			var err error
@@ -98,6 +99,11 @@ func (a *Routes) changeMember(action string) httpx.Handler {
 		err := a.DB.Write(ctx, func(tx *db.Tx) error {
 			if err := a.Access.Require(ctx, tx, action, ws.ID); err != nil {
 				return err
+			}
+			if disableChannels {
+				if err := a.Access.Require(ctx, tx, "channel.manage", ws.ID); err != nil {
+					return err
+				}
 			}
 			user, _, err := access.RequireSession(ctx, tx)
 			if err != nil {
@@ -127,6 +133,7 @@ func (a *Routes) changeMember(action string) httpx.Handler {
 			if ev.Kind == "" {
 				return nil
 			}
+			ev.DisableChannels = disableChannels
 			if err := a.Workspaces.RunMemberChange(ctx, tx, ev); err != nil {
 				return err
 			}

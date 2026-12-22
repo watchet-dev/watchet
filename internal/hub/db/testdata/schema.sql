@@ -632,7 +632,7 @@ CREATE TABLE "notification_channels" (
     updated      INTEGER NOT NULL,
     lang         TEXT NOT NULL DEFAULT 'en' CHECK (lang IN ('en', 'ru')),
     tz           TEXT NOT NULL DEFAULT 'UTC' CHECK (length(tz) BETWEEN 1 AND 64)
-) STRICT;
+, created_by TEXT REFERENCES users (id)) STRICT;
 CREATE TABLE notifications_log (
     id              TEXT PRIMARY KEY,
     workspace_id    TEXT REFERENCES workspaces (id),

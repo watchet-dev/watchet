@@ -16,10 +16,12 @@ type (
 
 // MemberEvent identifies a transactional membership or ownership change. Kinds: self_add, remove, role_change,
 // invite_accept, create, owner_transfer, admin_owner_transfer, ownership_invite, ownership_accept, owner_disabled.
-// Email names the invitee of an ownership invite. ActorID is a user ID or ActorCLI.
+// Email names the invitee of an ownership invite. ActorID is a user ID or ActorCLI. DisableChannels on a remove asks to
+// turn off the notification channels the member added.
 type MemberEvent struct {
 	Kind, WorkspaceID, UserID, ActorID, Role, PreviousRole, Email string
 	Permissions, PreviousPermissions                              []string
+	DisableChannels                                               bool
 }
 
 // Service owns the workspace extension points for one hub.
