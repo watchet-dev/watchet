@@ -11,6 +11,8 @@ type latestObservation struct {
 	docker     *dockerState
 	containers []observedContainer
 	dockerTS   int64
+	// clockSkew is set while every sample of the newest live message is outside the admission window (S3-ING-11).
+	clockSkew *int64
 }
 
 func (l *latestObservation) apply(obs sample, receivedMS int64) {

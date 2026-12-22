@@ -24,7 +24,8 @@ func (s *Service) RegisterStatus(sv *servers.Service, ws *workspaces.Service, ne
 	return errors.Join(sv.RegisterTokenHook(s.rotateToken), ws.OnStatusChange(s.workspaceStatus))
 }
 
-func offlineAfter(send int) int { return max(90, 3*send) }
+// offlineAfter is the liveness deadline in seconds: the agent sends no more often than it samples.
+func offlineAfter(send, sample int) int { return max(90, 3*max(send, sample)) }
 
 func (s *Service) statusLoop(ctx context.Context, ticker clock.Ticker) {
 	defer close(s.statusDone)
@@ -78,7 +79,7 @@ func (s *Service) maybeOffline(ctx context.Context, tx *db.Tx, scope serverScope
 		return err
 	}
 	if row.status != "online" || row.lastSampleMS == nil ||
-		now-*row.lastSampleMS <= int64(offlineAfter(row.sendInterval))*1000 ||
+		now-*row.lastSampleMS <= int64(offlineAfter(row.sendInterval, row.sampleInterval))*1000 ||
 		row.graceUntilMS != nil && *row.graceUntilMS > now {
 		return nil
 	}

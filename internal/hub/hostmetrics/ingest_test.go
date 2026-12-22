@@ -248,3 +248,54 @@ func TestS3_ING_2_AdmissionInsideWrite(t *testing.T) {
 		t.Fatal(rows, err, s.skipped.Load(), s.duplicate.Load())
 	}
 }
+
+func TestS3_ING_11_WrongClockIsReported(t *testing.T) {
+	d, s, session, c := fixtureIngest(t, false)
+	ctx := t.Context()
+	scope := serverScope{"one", "server"}
+	send := func(replay bool, offsets ...time.Duration) {
+		t.Helper()
+		item := &ingestItem{session: session, peer: session.peer, replay: replay, receivedMS: c.Now().UnixMilli()}
+		for _, offset := range offsets {
+			item.samples = append(item.samples, sample{metricRow: metricRow{ts: c.Now().Add(offset).Unix()}})
+		}
+		if err := d.Write(t.Context(), func(tx *db.Tx) error { return s.write(tx, []*ingestItem{item}) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	skew := func(want *int64) {
+		t.Helper()
+		latest, err := s.Latest(ctx, scope.workspace, scope.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		live, err := s.Live(ctx, scope.workspace)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, got := range []*int64{latest.ClockSkew, live.Servers[scope.id].ClockSkew} {
+			if (got == nil) != (want == nil) || got != nil && *got != *want {
+				t.Fatalf("clock skew = %v, want %v", got, want)
+			}
+		}
+	}
+	skew(nil)
+	send(false, 2*time.Hour-30*time.Second, 2*time.Hour)
+	testStatus(t, d, scope, "online")
+	ahead := int64(7200)
+	skew(&ahead)
+	c.Advance(time.Minute)
+	send(true, -time.Hour)
+	skew(&ahead)
+	send(false, -48*time.Hour)
+	behind := int64(-48 * 3600)
+	skew(&behind)
+	// One sample inside the window shows a clock that was corrected.
+	send(false, -48*time.Hour, 0)
+	skew(nil)
+	send(false, time.Hour)
+	if err := d.Write(ctx, func(tx *db.Tx) error { return s.rotateToken(tx.Context(), tx, scope.id) }); err != nil {
+		t.Fatal(err)
+	}
+	skew(nil)
+}

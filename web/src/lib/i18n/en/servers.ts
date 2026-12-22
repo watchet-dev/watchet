@@ -54,6 +54,10 @@ export default {
 	'servers.offline_for': 'Offline for {d}',
 	'servers.no_data_since': 'No data since {time}',
 	'servers.offline_hint': 'A server goes offline after {s} s without data. History is still shown.',
+	'servers.clock.ahead': "The server's clock is {d} ahead of the hub's",
+	'servers.clock.behind': "The server's clock is {d} behind the hub's",
+	'servers.clock.hint':
+		'The hub cannot use its metrics: there is no new data, and CPU, memory, disk and container alerts do not fire. Correct the time on the server, for example by turning on NTP.',
 	'servers.just_now': 'just now',
 	'servers.ago': '{d} ago',
 
@@ -63,6 +67,8 @@ export default {
 	'servers.reason.load': 'Load {v}',
 	'servers.reason.swap': 'Swap {v}%',
 	'servers.reason.containers': 'Containers down: {n}',
+	'servers.reason.clock_ahead': 'Clock {d} ahead',
+	'servers.reason.clock_behind': 'Clock {d} behind',
 
 	'servers.unit.d': '{n}d',
 	'servers.unit.h': '{n}h',

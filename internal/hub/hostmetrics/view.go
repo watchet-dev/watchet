@@ -11,6 +11,9 @@ type statusView struct {
 	LastSampleMS  *int64 `json:"last_sample_ms"`
 	OfflineAfter  int    `json:"offline_after_s"`
 	ReceivedMS    *int64 `json:"received_ms"`
+	// ClockSkew is how many seconds the server's clock is ahead of the hub's (negative: behind) while the hub
+	// discards its samples for it, else nil (S3-ING-11).
+	ClockSkew *int64 `json:"clock_skew_s"`
 }
 
 type containerCounts struct {
@@ -92,9 +95,12 @@ type LatestResult struct {
 }
 
 func (v serverView) statusFor(obs latestObservation) statusView {
-	out := statusView{Status: v.status, StatusSinceMS: v.statusSince, LastSampleMS: v.lastSample, OfflineAfter: offlineAfter(v.send)}
+	out := statusView{Status: v.status, StatusSinceMS: v.statusSince, LastSampleMS: v.lastSample, OfflineAfter: offlineAfter(v.send, v.sample)}
 	if obs.sample.ts != 0 {
 		out.ReceivedMS = &obs.receivedMS
+	}
+	if v.status == "online" {
+		out.ClockSkew = obs.clockSkew
 	}
 	return out
 }

@@ -49,9 +49,15 @@ The agent's log names such a mount once.
 ## Status
 
 A new server is **Waiting for the agent** until the agent connects, then **Online**. It turns **Offline** when no
-data arrives for 90 seconds or three send intervals, whichever is longer. After a hub restart, a loss of the
+data arrives for 90 seconds or three send intervals, whichever is longer (three sample intervals when the agent
+samples less often than it sends). After a hub restart, a loss of the
 hub's internet access or the resume of a suspended workspace, the hub waits a little longer before it calls a
 server offline.
+
+The hub discards samples stamped more than 5 minutes in the future or older than it keeps raw data (at most 24
+hours). A server whose clock is that wrong stays **Online**, but has no new data and its CPU, memory, disk and
+container alerts cannot fire: its page and the list say how far its clock is ahead or behind. Correct the time on the
+server, for example by turning on NTP.
 
 While the hub is unreachable the agent keeps unsent data in memory, one hour by default
 (`WATCHET_AGENT_BUFFER`, see [Configuration](configuration.md#agent)), and sends it after reconnecting, so the

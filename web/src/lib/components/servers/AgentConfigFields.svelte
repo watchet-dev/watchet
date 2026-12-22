@@ -8,6 +8,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import type { ConfigForm } from './config.js';
+	import { offlineAfter } from './metrics.js';
 
 	type Props = { form: ConfigForm; errors: Record<string, FieldError>; dockerHint: string };
 	let { form = $bindable(), errors, dockerHint }: Props = $props();
@@ -43,7 +44,9 @@
 	</Field>
 </div>
 <p class="text-xs text-text-tertiary">
-	{t('servers.field.offline_after', { s: Math.max(90, 3 * Number(form.send_interval_s)) })}
+	{t('servers.field.offline_after', {
+		s: offlineAfter(Number(form.send_interval_s), Number(form.sample_interval_s))
+	})}
 </p>
 <Field
 	label={t('servers.field.mounts_exclude')}

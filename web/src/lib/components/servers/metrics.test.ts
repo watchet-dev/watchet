@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import type { AlertRule, LatestSample } from '#lib/api/types/servers.js';
-import { effectiveRules, matchServer, swapReason } from './metrics.js';
+import type { AlertRule, LatestSample, LiveItem } from '#lib/api/types/servers.js';
+import {
+	attentionReasons,
+	effectiveRules,
+	matchServer,
+	needsAttention,
+	offlineAfter,
+	swapReason
+} from './metrics.js';
 
 describe('matchServer', () => {
 	const s = { name: 'Web-1', tags: ['prod', 'eu-west'], host_info: { hostname: 'web1.example' } };
@@ -17,6 +24,45 @@ describe('matchServer', () => {
 	});
 	it('matches a server without host info by name and tags', () => {
 		expect(matchServer({ name: 'db', tags: ['pg'], host_info: null }, 'pg')).toBe(true);
+	});
+});
+
+describe('attentionReasons with a wrong clock', () => {
+	const tr = (key: string, p?: Record<string, string | number>) => `${key} ${p?.d ?? ''}`.trim();
+	const live = (clock_skew_s: number | null): LiveItem => ({
+		status: 'online',
+		status_since_ms: 1,
+		last_sample_ms: 1,
+		offline_after_s: 90,
+		received_ms: null,
+		clock_skew_s,
+		cpu: null,
+		mem_pct: null,
+		disk_max_pct: null,
+		load1: null,
+		cores: null,
+		uptime_s: null,
+		containers: null
+	});
+
+	it('names a clock ahead of or behind the hub', () => {
+		expect(attentionReasons(live(7200), null, tr)).toEqual(['servers.reason.clock_ahead 2h']);
+		expect(attentionReasons(live(-172_800), null, tr)).toEqual(['servers.reason.clock_behind 2d']);
+		expect(needsAttention(live(-172_800), null)).toBe(true);
+	});
+	it('says nothing when the hub accepts the samples', () => {
+		expect(attentionReasons(live(null), null, tr)).toEqual([]);
+		expect(needsAttention(live(null), null)).toBe(false);
+	});
+});
+
+describe('offlineAfter', () => {
+	it.each([
+		[30, 10, 90],
+		[120, 10, 360],
+		[30, 60, 180]
+	])('send every %d s, sample every %d s → %d s', (send, sample, want) => {
+		expect(offlineAfter(send, sample)).toBe(want);
 	});
 });
 

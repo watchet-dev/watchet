@@ -502,7 +502,9 @@ sparklines every 60 s. SSL is a tab of Sites, not its own nav item.
   swap), load 1/5/15, network rx/tx, disk I/O; a disks list (bar, used and
   total, growth per day from the 7-day slope, sparkline); containers (name,
   image, state, CPU, memory; history drawer **(later)**). Offline: "No data
-  since HH:MM" with the history still shown. A Thresholds tab with toggles and
+  since HH:MM" with the history still shown. A clock so wrong that the hub
+  discards the samples: a warning banner with how far it is ahead or behind,
+  and the same reason in the list. A Thresholds tab with toggles and
   values per kind, saved as rule overrides. A backups card with the restic
   version, the number of sources and the password status.
 

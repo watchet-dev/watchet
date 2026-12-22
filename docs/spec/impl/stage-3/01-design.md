@@ -326,6 +326,11 @@ All readers take the `fs.FS` of `S3-ARCH-1`; tests run them on fixture trees cap
   from the database when the cache is full and was last read at least 1 h ago, so a mount gone for longer than
   `retention_1m_d` frees its place once prune removes its last minute row. Test: 64 mounts, a 65th skipped, then
   accepted after one mount's minute rows are gone and an hour has passed.
+- **S3-ING-11** Wrong clock: when every sample of a live message is outside the admission window (`S3-ING-2`), the
+  latest cache keeps the difference between the newest `ts` and the receipt time in seconds as `clock_skew_s`
+  (positive: the server is ahead); the next live message with a sample inside the window clears it. While the server
+  is `online`, routes 108 and 110 return it, and the server list and page name it. Test: ahead, behind, a replayed
+  message that changes nothing, and a corrected clock.
 
 ## Tiers and rollups (`hostmetrics`)
 
@@ -385,7 +390,7 @@ prune and read-route statement against a full-retention fixture.
 ## Status (`hostmetrics`)
 
 States `pending` (no live sample since enrollment or token rotation), `online`, `offline`. The deadline of a server
-is `max(90 s, 3 × send_interval_s)`.
+is `max(90 s, 3 × max(send_interval_s, sample_interval_s))`: the agent sends no more often than it samples.
 
 - **S3-ST-1** `servers.status`, `status_since_ms`, `last_sample_ms` (hub receipt time of the newest verified live
   message) and `grace_until_ms` are written only by this package.

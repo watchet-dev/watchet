@@ -29,6 +29,14 @@ type Session interface {
 	Verify(ctx context.Context, tx *db.Tx) error
 }
 
+// A connection before its hello is bounded in time, size and number, so that one token cannot hold the hub's memory
+// (S1-GW-14). The largest valid hello is a few KiB.
+const (
+	helloTimeout = 10 * time.Second
+	helloLimit   = 16 << 10
+	maxGreeting  = 4
+)
+
 type RevokeReason = servers.RevokeReason
 
 const (
@@ -41,7 +49,10 @@ var (
 	ErrRevoked      = errors.New("agent revoked")
 	ErrBadMessage   = errors.New("bad agent message")
 	unauthenticated = &httpx.Error{Status: 401, Code: "unauthenticated", Message: "Authentication required"}
-	inactive        = &httpx.Error{Status: 403, Code: "workspace_inactive", Message: "Workspace is not active"}
+	helloBusy       = &httpx.Error{
+		Status: http.StatusTooManyRequests, Code: "rate_limited", Message: "Too many connections wait for their hello", RetryAfter: helloTimeout,
+	}
+	inactive = &httpx.Error{Status: 403, Code: "workspace_inactive", Message: "Workspace is not active"}
 )
 
 type Gateway struct {
@@ -66,6 +77,7 @@ type Gateway struct {
 	attaches     uint64 // sessions attached so far, guarded by attachMu
 	live         map[string]*session
 	sockets      map[*session]struct{}
+	greeting     map[string]int // by server id: connections whose hello is not accepted yet
 	requests     map[string]map[*httpRequest]context.CancelFunc
 	waiters      map[string]chan CommandResult
 	finalRetries map[string]finalRetry
@@ -88,7 +100,7 @@ func New(d *db.DB, c clock.Clock, logger *slog.Logger) *Gateway {
 		sent:        make(map[string]func(context.Context, *db.Tx, Peer, string) error),
 		progress:    make(map[string][]func(ProgressEvent)), waiters: make(map[string]chan CommandResult),
 		cleanups: make(map[string]pendingClear), cleanupKick: make(chan struct{}, 1),
-		live: make(map[string]*session), sockets: make(map[*session]struct{}), requests: make(map[string]map[*httpRequest]context.CancelFunc),
+		live: make(map[string]*session), sockets: make(map[*session]struct{}), greeting: make(map[string]int), requests: make(map[string]map[*httpRequest]context.CancelFunc),
 		finalRetries: make(map[string]finalRetry),
 	}
 }

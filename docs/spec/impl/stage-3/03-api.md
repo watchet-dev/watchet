@@ -21,7 +21,8 @@ admin who is not a member gets 403 `not_member`, as in Stages 1 and 2).
   `{sample_interval_s, send_interval_s, disk_interval_s, docker: <docker_enabled>, mounts_exclude, nic_exclude}`;
   its encoded size is at most 4 KiB by the column limits.
 - **S3-CFG-3** Every `Server` response (Block B routes 78–81) also carries `offline_after_s` = the deadline of
-  `S3-ST-3` (`max(90, 3 × send_interval_s)`), added by the field set's `Derived` hook (`S3-SRV-3`).
+  `S3-ST-3` (`max(90, 3 × max(send_interval_s, sample_interval_s))`), added by the field set's `Derived` hook
+  (`S3-SRV-3`).
 
 ## Route catalog
 
@@ -43,10 +44,11 @@ All five use the Block B action `server.list`; none is rate limited or audited. 
 
 ```
 Live        {servers: {<id>: LiveItem}}
-LiveItem    {status, status_since_ms, last_sample_ms, offline_after_s, received_ms, cpu, mem_pct, disk_max_pct,
-             load1, cores, uptime_s, containers: {running, down} | null}
+LiveItem    {status, status_since_ms, last_sample_ms, offline_after_s, received_ms, clock_skew_s | null,
+             cpu, mem_pct, disk_max_pct, load1, cores, uptime_s, containers: {running, down} | null}
 Sparklines  {<id>: {ts_ms:[…], cpu:[…]}}
 Latest      {status, status_since_ms, last_sample_ms, offline_after_s, received_ms,
+             clock_skew_s | null,
              sample: {ts_ms, cpu, load:[l1, l5, l15], mem:{used, total, cached, pct}, swap:{used, total, pct},
                       net:{rx, tx}, diskio:{read, write}, uptime_s} | null,
              disks: [{mount, used, total, avail, pct, inodes_pct}],

@@ -27,7 +27,8 @@ func testStatus(t *testing.T, d *db.DB, scope serverScope, want string) {
 }
 
 func TestS3_ST_3_DeadlineStartGraceAndNetworkHold(t *testing.T) {
-	for _, interval := range []int{30, 120} {
+	// The agent sends no more often than it samples, so the slower of the two intervals sets the deadline.
+	for _, tc := range []struct{ send, sample, deadline int }{{30, 10, 90}, {120, 10, 360}, {30, 60, 180}} {
 		d, s, session, c := fixtureIngest(t, false)
 		ctx := t.Context()
 		scope := serverScope{"one", "server"}
@@ -35,7 +36,7 @@ func TestS3_ST_3_DeadlineStartGraceAndNetworkHold(t *testing.T) {
 		s.network = n
 		s.started = c.Now()
 		if err := d.Write(ctx, func(tx *db.Tx) error {
-			if _, err := tx.ExecContext(tx.Context(), `UPDATE servers SET send_interval_s=? WHERE id='server'`, interval); err != nil {
+			if _, err := tx.ExecContext(tx.Context(), `UPDATE servers SET send_interval_s=?,sample_interval_s=? WHERE id='server'`, tc.send, tc.sample); err != nil {
 				return err
 			}
 			return s.write(tx, []*ingestItem{{session: session, peer: session.peer, receivedMS: c.Now().UnixMilli(), samples: []sample{{metricRow: metricRow{ts: c.Now().Add(5 * time.Minute).Unix()}}}}})
@@ -43,6 +44,12 @@ func TestS3_ST_3_DeadlineStartGraceAndNetworkHold(t *testing.T) {
 			t.Fatal(err)
 		}
 		testStatus(t, d, scope, "online")
+		if view, err := s.Latest(ctx, scope.workspace, scope.id); err != nil || view.OfflineAfter != tc.deadline {
+			t.Fatalf("offline_after_s = %d, want %d: %v", view.OfflineAfter, tc.deadline, err)
+		}
+		if got := derivedMetricsFields(map[string]any{"send_interval_s": int64(tc.send), "sample_interval_s": int64(tc.sample)}); got["offline_after_s"] != tc.deadline {
+			t.Fatalf("derived offline_after_s = %v, want %d", got["offline_after_s"], tc.deadline)
+		}
 		for _, step := range []struct {
 			delay  time.Duration
 			online bool
@@ -50,7 +57,7 @@ func TestS3_ST_3_DeadlineStartGraceAndNetworkHold(t *testing.T) {
 			status string
 		}{
 			{89 * time.Second, true, 3 * time.Minute, "online"},
-			{time.Duration(max(90, 3*interval)-89) * time.Second, true, 3 * time.Minute, "online"},
+			{time.Duration(tc.deadline-89) * time.Second, true, 3 * time.Minute, "online"},
 			{time.Second, false, 0, "online"},
 			{time.Second, true, 119 * time.Second, "online"},
 			{time.Second, true, 120 * time.Second, "offline"},

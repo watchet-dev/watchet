@@ -102,8 +102,10 @@ func (s *Service) writeItem(tx *db.Tx, item *ingestItem, working map[string]late
 	}
 	window := newAdmissionWindow(tx.Now(), opts.RetentionRawH, state.rawPrunedBefore)
 	var live []sample
+	outside := 0
 	for _, obs := range item.samples {
 		if !window.allows(obs.ts) {
+			outside++
 			tally.skipped++
 			continue
 		}
@@ -137,7 +139,7 @@ func (s *Service) writeItem(tx *db.Tx, item *ingestItem, working map[string]late
 	if item.replay {
 		return nil
 	}
-	if err := applyLiveness(tx, scope, cfg, item.receivedMS, s.alerts.Resolve); err != nil || len(live) == 0 {
+	if err := applyLiveness(tx, scope, cfg, item.receivedMS, s.alerts.Resolve); err != nil {
 		return err
 	}
 	last, ok := working[scope.id]
@@ -150,10 +152,23 @@ func (s *Service) writeItem(tx *db.Tx, item *ingestItem, working map[string]late
 	if last.tokenGen != item.peer.TokenGen {
 		last = latestObservation{tokenGen: item.peer.TokenGen}
 	}
+	newest := item.samples[len(item.samples)-1].ts
+	skewed := last.clockSkew != nil
+	last.clockSkew = nil
+	if outside == len(item.samples) {
+		skew := newest - item.receivedMS/1000
+		last.clockSkew = &skew
+	}
+	if len(live) == 0 {
+		if skewed || last.clockSkew != nil {
+			working[scope.id] = last
+		}
+		return nil
+	}
 	for _, obs := range live {
 		last.apply(obs, item.receivedMS)
 	}
-	if err := s.evaluate(ctx, tx, scope, cfg, &last, live, item.samples[len(item.samples)-1].ts, item.receivedMS); err != nil {
+	if err := s.evaluate(ctx, tx, scope, cfg, &last, live, newest, item.receivedMS); err != nil {
 		return err
 	}
 	working[scope.id] = last

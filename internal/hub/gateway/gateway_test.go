@@ -184,6 +184,49 @@ func TestS1_GW_3_S1_GW_4_S1_GW_5_Handshake(t *testing.T) {
 	})
 }
 
+// One token must not hold the hub's memory with connections that never finish their hello.
+func TestS1_GW_14_BoundedBeforeHello(t *testing.T) {
+	h, f, token := hub(t, nil)
+	other := enrolled(t, f, "ws")
+	large := json.RawMessage(`{"pad":"` + strings.Repeat("x", 20<<10) + `"}`)
+
+	a := dial(t, h, token.Token)
+	send(t, a, h, "hello", nil, string(large))
+	closeCode(t, a, int(websocket.StatusMessageTooBig))
+
+	waiting := make([]*gatewaytest.Agent, 0, 4)
+	for range 4 {
+		// The closed connection above frees its place a moment later.
+		var next *gatewaytest.Agent
+		eventually(t, func() bool {
+			next = h.WireAgent(t, token.Token)
+			return next.Connect(t.Context()) == nil
+		})
+		waiting = append(waiting, next)
+	}
+	if err := h.WireAgent(t, token.Token).Connect(t.Context()); err == nil || !strings.Contains(err.Error(), "429") {
+		t.Fatalf("a fifth connection waits for its hello: %v", err)
+	}
+	live(t, h, other.Token)
+
+	// A connection leaves the count when it closes and when its hello is accepted.
+	waiting[0].Disconnect()
+	var session *gatewaytest.Agent
+	eventually(t, func() bool {
+		session = h.WireAgent(t, token.Token)
+		return session.Connect(t.Context()) == nil
+	})
+	hello(t, session, h)
+	if e := read(t, session); e.Type != "welcome" {
+		t.Fatalf("no welcome: %+v", e)
+	}
+	dial(t, h, token.Token)
+
+	send(t, session, h, "future", nil, string(large))
+	send(t, session, h, "welcome", nil, `{}`)
+	expectError(t, session, "bad_message")
+}
+
 func TestS1_GW_6_S1_GW_7_ReplaceAndLimits(t *testing.T) {
 	h, f, token := hub(t, nil)
 	first := live(t, h, token.Token)
