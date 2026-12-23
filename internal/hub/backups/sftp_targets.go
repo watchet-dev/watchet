@@ -87,7 +87,7 @@ func (s *serverSession) usable(cfg sftp.Config) bool {
 	}
 	select {
 	case <-s.ready:
-		return s.err == nil && s.client.Alive()
+		return s.err == nil && s.client.Use()
 	default:
 		return true
 	}
