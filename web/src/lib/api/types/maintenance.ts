@@ -19,6 +19,8 @@ export type MaintenanceWindow = {
 	until: string | null;
 	all: boolean;
 	items: WindowObject[];
+	/** What visitors of status pages read about the window; '' leaves a plain default text. */
+	public_text: string;
 	next_start_ms: number | null;
 	created: number;
 	updated: number;

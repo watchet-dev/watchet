@@ -7,14 +7,16 @@
 	import Field from '#lib/components/common/Field.svelte';
 	import NumberInput from '#lib/components/common/NumberInput.svelte';
 	import Sheet from '#lib/components/common/Sheet.svelte';
+	import { requestIds } from '#lib/components/common/requestIds.js';
 	import { changed } from '#lib/components/common/unsaved.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { errorMessage, fieldErrors, fieldMessage } from '#lib/utils/errors.js';
+	import PublicTextField from './PublicTextField.svelte';
 	import ScopeField from './ScopeField.svelte';
 	import { maintenanceActions } from './api.js';
-	import { requestIds, START_MINUTES } from './form.js';
+	import { START_MINUTES } from './form.js';
 	import { lengthText } from './format.js';
 
 	type Props = { open: boolean; slug: string; onstarted: () => void };
@@ -24,7 +26,8 @@
 		name: t('maintenance.form.default_name'),
 		minutes: 30 as number | null,
 		all: true,
-		items: [] as WindowObject[]
+		items: [] as WindowObject[],
+		public_text: ''
 	});
 	let form = $state(blank());
 	let initial = $state.raw(blank());
@@ -67,7 +70,8 @@
 				name: form.name.trim(),
 				duration_min: form.minutes ?? 0,
 				all: form.all,
-				items: form.all ? [] : form.items.map(({ type, id }) => ({ type, id }))
+				items: form.all ? [] : form.items.map(({ type, id }) => ({ type, id })),
+				public_text: form.public_text.trim()
 			};
 			await maintenanceActions(slug).start(draft, ridOf(draft));
 			open = false;
@@ -117,6 +121,7 @@
 			</div>
 		</Field>
 		<ScopeField {slug} bind:all={form.all} bind:items={form.items} error={errors.items} />
+		<PublicTextField id="mws-public" error={errors.public_text} bind:value={form.public_text} />
 	</form>
 	{#snippet footer(close)}
 		<Button variant="ghost" onclick={close}>{t('common.cancel')}</Button>

@@ -10,6 +10,8 @@ import Bug from '@lucide/svelte/icons/bug';
 import Database from '@lucide/svelte/icons/database';
 import Bell from '@lucide/svelte/icons/bell';
 import CalendarClock from '@lucide/svelte/icons/calendar-clock';
+import ChartLine from '@lucide/svelte/icons/chart-line';
+import MonitorCheck from '@lucide/svelte/icons/monitor-check';
 import Siren from '@lucide/svelte/icons/siren';
 import Settings from '@lucide/svelte/icons/settings';
 import Shield from '@lucide/svelte/icons/shield';
@@ -84,6 +86,22 @@ export const nav: NavItem[] = [
 		icon: CalendarClock,
 		labelKey: 'nav.maintenance',
 		order: 60,
+		scope: 'workspace'
+	},
+	{
+		id: 'status',
+		href: '/status-pages',
+		icon: MonitorCheck,
+		labelKey: 'nav.status',
+		order: 62,
+		scope: 'workspace'
+	},
+	{
+		id: 'reports',
+		href: '/reports',
+		icon: ChartLine,
+		labelKey: 'nav.reports',
+		order: 64,
 		scope: 'workspace'
 	},
 	{

@@ -14,6 +14,7 @@ export const PERMISSIONS = [
 	'heartbeats.manage',
 	'groups.manage',
 	'maintenance.manage',
+	'status.manage',
 	'errors.projects',
 	'errors.triage',
 	'alerts.manage',

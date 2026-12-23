@@ -1,0 +1,76 @@
+// Status pages and incident messages (docs/spec/impl/stage-21/00-status-pages.md).
+import type { Lang } from './core.js';
+
+export type BlockKind = 'site' | 'heartbeat' | 'server' | 'backup_job' | 'error_project';
+export type LoadMetric = 'cpu' | 'memory' | 'disk';
+
+export type StatusItem = {
+	kind: BlockKind;
+	id: string;
+	public_name: string;
+	metrics: LoadMetric[];
+	name?: string;
+};
+
+export type StatusPage = {
+	id: string;
+	slug: string;
+	title: string;
+	intro: string;
+	lang: Lang;
+	time_zone: string;
+	enabled: boolean;
+	indexed: boolean;
+	items: StatusItem[];
+	created: number;
+	updated: number;
+};
+
+export type StatusObject = { kind: BlockKind; id: string; name: string };
+/** `limit` is how many pages the workspace may have. */
+export type StatusOverview = { items: StatusPage[]; objects: StatusObject[]; limit: number };
+
+export type IncidentMessage = { id: string; text: string; created: number };
+
+/** What a visitor of a page gets. */
+export type PublicState = 'up' | 'degraded' | 'down' | 'paused' | 'unknown' | 'maintenance';
+export type PublicDay = {
+	day: string;
+	uptime?: number;
+	maintenance_s?: number;
+	events?: number;
+	backup?: 'ok' | 'failed';
+};
+export type PublicBlock = {
+	kind: BlockKind;
+	name: string;
+	state?: PublicState;
+	maintenance?: boolean;
+	uptime?: number;
+	days?: PublicDay[];
+	load?: Partial<Record<LoadMetric, { ts_ms: number; value: number }[]>>;
+};
+export type PublicIncident = {
+	object: string;
+	state: 'down' | 'degraded';
+	start_ms: number;
+	end_ms: number | null;
+	messages: { at_ms: number; text: string }[];
+};
+export type PublicMaintenance = {
+	start_ms: number;
+	end_ms: number;
+	text: string;
+	objects: string[];
+};
+export type PublicPage = {
+	title: string;
+	intro: string;
+	lang: Lang;
+	time_zone: string;
+	state: PublicState;
+	built_ms: number;
+	blocks: PublicBlock[];
+	incidents: PublicIncident[];
+	maintenance: PublicMaintenance[];
+};

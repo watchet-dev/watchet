@@ -1,0 +1,17 @@
+// Request ids that make a repeated send harmless.
+/**
+ * Request ids of one open form: the same draft sent again keeps its id, so the hub makes one window; a changed
+ * draft gets a new one, so the hub does not answer with the window of the earlier send (S20-API-3).
+ */
+export function requestIds(): (draft: unknown) => string {
+	let sent = '';
+	let rid = '';
+	return (draft) => {
+		const body = JSON.stringify(draft);
+		if (body !== sent) {
+			sent = body;
+			rid = Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(36)).join('-');
+		}
+		return rid;
+	};
+}

@@ -10,7 +10,8 @@ export const QUOTAS = [
 	'error_projects',
 	'channels',
 	'emails_day',
-	'backup_gb'
+	'backup_gb',
+	'status_pages'
 ] as const;
 
 export type Quota = (typeof QUOTAS)[number];

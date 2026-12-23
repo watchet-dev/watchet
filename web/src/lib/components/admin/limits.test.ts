@@ -52,6 +52,12 @@ describe('workspace limits form', () => {
 		expect(invalidLimits(d)).toEqual(['backup_gb', 'channels', 'servers', 'sites']);
 	});
 
+	it('S21-PG-2 takes at most 10 status pages', () => {
+		const of = (status_pages: number) => ({ ...current, limits: { status_pages } });
+		expect(invalidLimits(draftOfLimits(of(10)))).toEqual([]);
+		expect(invalidLimits(draftOfLimits(of(11)))).toEqual(['status_pages']);
+	});
+
 	it('asks for the private-targets flag of live workspaces it does not know yet', () => {
 		const ws = (id: string, status: Workspace['status']) => ({ id, status });
 		expect(

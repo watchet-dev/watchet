@@ -2,6 +2,7 @@
 	import type { Component } from 'svelte';
 	import ArrowUp from '@lucide/svelte/icons/arrow-up';
 	import Bell from '@lucide/svelte/icons/bell';
+	import ChartLine from '@lucide/svelte/icons/chart-line';
 	import Check from '@lucide/svelte/icons/check';
 	import Info from '@lucide/svelte/icons/info';
 	import Send from '@lucide/svelte/icons/send';
@@ -22,6 +23,7 @@
 		resolved: [Check, 'success'],
 		point: [Info, 'info'],
 		summary: [Info, 'neutral'],
+		report: [ChartLine, 'info'],
 		test: [Send, 'neutral']
 	};
 	const [Icon, tone] = $derived(look[d.event] ?? [Info, 'neutral']);

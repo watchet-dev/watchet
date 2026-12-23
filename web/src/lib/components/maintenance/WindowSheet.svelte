@@ -7,12 +7,14 @@
 	import Field from '#lib/components/common/Field.svelte';
 	import SelectInput from '#lib/components/common/SelectInput.svelte';
 	import Sheet from '#lib/components/common/Sheet.svelte';
+	import { requestIds } from '#lib/components/common/requestIds.js';
 	import { changed } from '#lib/components/common/unsaved.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { errorMessage, fieldErrors, fieldMessage } from '#lib/utils/errors.js';
 	import { userTz } from '#lib/utils/time.js';
+	import PublicTextField from './PublicTextField.svelte';
 	import ScopeField from './ScopeField.svelte';
 	import WhenFields from './WhenFields.svelte';
 	import { maintenanceActions } from './api.js';
@@ -20,7 +22,6 @@
 		emptyForm,
 		formFromWindow,
 		REPEATS,
-		requestIds,
 		toDraft,
 		validate,
 		type WindowForm
@@ -103,6 +104,7 @@
 		</Field>
 		<WhenFields bind:form {errors} />
 		<ScopeField {slug} bind:all={form.all} bind:items={form.items} error={errors.items} />
+		<PublicTextField id="mw-public" error={errors.public_text} bind:value={form.public_text} />
 	</form>
 	{#snippet footer(close)}
 		<Button variant="ghost" onclick={close}>{t('common.cancel')}</Button>

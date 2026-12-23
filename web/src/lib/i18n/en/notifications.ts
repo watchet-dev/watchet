@@ -294,6 +294,7 @@ export default {
 	'notifications.event.resolved': 'Resolved',
 	'notifications.event.point': 'Notice',
 	'notifications.event.summary': 'More alerts',
+	'notifications.event.report': 'Report',
 	'notifications.event.test': 'Test',
 	'notifications.state.sent': 'Delivered',
 	'notifications.state.failed': 'Failed',

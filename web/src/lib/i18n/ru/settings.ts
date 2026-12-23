@@ -21,6 +21,7 @@ export default {
 	'settings.perm.group.servers': 'Серверы',
 	'settings.perm.group.sites': 'Сайты',
 	'settings.perm.group.maintenance': 'Обслуживание',
+	'settings.perm.group.status': 'Страницы статуса и отчёты',
 	'settings.perm.group.heartbeats': 'Cron-мониторы',
 	'settings.perm.group.groups': 'Группы',
 	'settings.perm.group.errors': 'Ошибки',
@@ -35,6 +36,8 @@ export default {
 	'settings.perm.heartbeats.manage': 'Управлять cron-мониторами и видеть их ссылки для пингов',
 	'settings.perm.groups.manage': 'Создавать, переименовывать и удалять группы',
 	'settings.perm.maintenance.manage': 'Планировать, начинать и заканчивать окна обслуживания',
+	'settings.perm.status.manage':
+		'Управлять страницами статуса, сообщениями об инцидентах и расписаниями отчётов',
 	'settings.perm.errors.projects': 'Управлять проектами ошибок',
 	'settings.perm.errors.triage': 'Закрывать, игнорировать и удалять ошибки',
 	'settings.perm.alerts.manage': 'Управлять каналами и правилами оповещений',
