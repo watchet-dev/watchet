@@ -12,10 +12,17 @@
 	import Field from '#lib/components/common/Field.svelte';
 	import { hasQuerySecret } from '#lib/utils/address.js';
 	import { INTERVALS, SITE_TYPES, type SiteForm } from './form.js';
+	import DnsFields from './DnsFields.svelte';
 	import { interval } from './format.js';
 
-	type Props = { form: SiteForm; errors: Record<string, string>; editing: boolean };
-	let { form = $bindable(), errors, editing }: Props = $props();
+	type Props = {
+		form: SiteForm;
+		errors: Record<string, string>;
+		editing: boolean;
+		slug: string;
+		onfail: (e: unknown) => void;
+	};
+	let { form = $bindable(), errors, editing, slug, onfail }: Props = $props();
 	const http = $derived(form.type === 'http');
 	const intervals = $derived(
 		INTERVALS.includes(form.interval_s)
@@ -68,6 +75,8 @@
 	{#if hasQuerySecret(form.url)}
 		<Callout tone="warning">{t('sites.form.url_secret')}</Callout>
 	{/if}
+{:else if form.type === 'dns'}
+	<DnsFields bind:form {errors} {slug} {onfail} />
 {:else}
 	<div class={['grid gap-3', form.type === 'tcp' && 'grid-cols-[1fr_8rem]']}>
 		<Field
@@ -106,7 +115,11 @@
 	label={t('sites.form.name')}
 	id="site-name"
 	optional
-	help={http ? t('sites.form.name_hint') : t('sites.form.name_hint_host')}
+	help={form.type === 'dns'
+		? t('sites.form.name_hint_dns')
+		: http
+			? t('sites.form.name_hint')
+			: t('sites.form.name_hint_host')}
 	error={errors.name}
 >
 	<Input id="site-name" aria-invalid={!!errors.name} maxlength={80} bind:value={form.name} />

@@ -1,8 +1,11 @@
 // Stage 2 site types: docs/spec/impl/stage-2/03-api.md, "Types", with the check types of
-// docs/spec/impl/stage-11/00-tcp-ping.md. Times are unix ms.
+// docs/spec/impl/stage-11/00-tcp-ping.md and docs/spec/impl/stage-22/00-dns-check.md. Times are unix ms.
 
-/** An HTTP check, a TCP connect check or an ICMP echo check (S11-API-1). */
-export type SiteType = 'http' | 'tcp' | 'ping';
+/** An HTTP check, a TCP connect check, an ICMP echo check (S11-API-1) or a DNS record check (S22-API-1). */
+export type SiteType = 'http' | 'tcp' | 'ping' | 'dns';
+export type DnsType = 'A' | 'AAAA' | 'CNAME' | 'MX' | 'TXT' | 'NS' | 'CAA';
+/** Exactly the expected records, at least them, or no record at all (S22-CMP-1). */
+export type DnsMode = 'exact' | 'contains' | 'absent';
 export type SiteStatus = 'unknown' | 'up' | 'down' | 'degraded' | 'paused';
 export type SiteMethod = 'GET' | 'HEAD' | 'POST';
 export type KeywordMode = 'contains' | 'not_contains';
@@ -12,12 +15,18 @@ export type SiteItem = {
 	id: string;
 	name: string;
 	type: SiteType;
-	/** Target of a TCP or ping check, "" for HTTP. */
+	/** Target of a TCP or ping check, the name a DNS check asks for, "" for HTTP. */
 	host: string;
-	/** Port of a TCP check, null for HTTP and ping. */
+	/** Port of a TCP check, null for the others. */
 	port: number | null;
-	/** "" for TCP and ping. */
+	/** "" for every type but HTTP. */
 	url: string;
+	/** "" for every type but DNS, like `dns_mode`. */
+	dns_type: DnsType | '';
+	dns_mode: DnsMode | '';
+	dns_records: string[];
+	/** "" for the hub's own resolver. */
+	dns_server: string;
 	method: SiteMethod;
 	interval_s: number;
 	timeout_ms: number;
@@ -68,8 +77,21 @@ type SharedDraft = {
 /** A TCP or ping check: no HTTP fields (S11-VAL-3), a port only for TCP (S11-VAL-2). */
 export type RawDraft = SharedDraft & { type: 'tcp' | 'ping'; host: string; port?: number };
 
+/** A DNS check: no port and no HTTP fields (S22-VAL-5). */
+export type DnsDraft = SharedDraft & {
+	type: 'dns';
+	host: string;
+	dns_type: DnsType;
+	dns_mode: DnsMode;
+	dns_records: string[];
+	dns_server: string;
+};
+
 /** Writable fields of create, PATCH and the draft test (S2-API-6 adds `site_id`). */
-export type SiteDraft = HttpDraft | RawDraft;
+export type SiteDraft = HttpDraft | RawDraft | DnsDraft;
+
+/** What a name has now (S22-API-2); `error` is the class of a failed lookup. */
+export type DnsRecords = { records: string[]; omitted: number; error: string };
 
 export type HttpDraft = SharedDraft & {
 	type: 'http';

@@ -19,31 +19,30 @@ features still need is in [todo.md](todo.md).
    the uptime bars and its own line in SLA reports, and status pages announce upcoming windows. "Start now for N
    minutes" and "End now" cover unplanned work; later a deploy script opens one through the public API. Today
    there is only a manual mute per object, which counts downtime as usual.
-4. **DNS record check.** Resolve a name and compare the answer with the expected records.
-5. **Temperatures.** The agent reads `/sys/class/hwmon` (CPU, disks, fans); a chart and a threshold alert. Useful
+4. **Temperatures.** The agent reads `/sys/class/hwmon` (CPU, disks, fans); a chart and a threshold alert. Useful
    on a Raspberry Pi, which throttles when hot.
-6. **`error_spike` alert.** An alert when an issue's hourly count jumps
+5. **`error_spike` alert.** An alert when an issue's hourly count jumps
    ([design](spec/impl/stage-4/00-brief.md#later)).
-7. **Issue filter by release.** `GET /issues` takes project, status, level, environment and a search; add the
+6. **Issue filter by release.** `GET /issues` takes project, status, level, environment and a search; add the
    release, which events already store. The DSN dialog shows how to set `release` in the SDK, since an app that
    sends none leaves the filter nothing to match.
-8. **Per-target SSL threshold.** Warning days set per certificate instead of per workspace.
-9. **JSON and API assertions.** The HTTP check extended with JSONPath, header and body conditions.
-10. **Setup wizard.** First-run steps "Notification channel" and "First site" after the first admin signs in;
+7. **Per-target SSL threshold.** Warning days set per certificate instead of per workspace.
+8. **JSON and API assertions.** The HTTP check extended with JSONPath, header and body conditions.
+9. **Setup wizard.** First-run steps "Notification channel" and "First site" after the first admin signs in;
     today the overview checklist stands in.
-11. **Per-container history.** CPU and memory history per Docker container
+10. **Per-container history.** CPU and memory history per Docker container
     ([design](spec/impl/stage-3/00-brief.md#later)). Off by default: a per-server setting next to Docker
     monitoring, also offered when a server is added. The agent already sends these values, so turning it on needs
     no reinstall.
-12. **Docker install of the agent.** `docker run` with `/proc` and `/sys` read-only and `--pid=host`, as the
+11. **Docker install of the agent.** `docker run` with `/proc` and `/sys` read-only and `--pid=host`, as the
     secondary way ([design](spec/impl/stage-3/00-brief.md#later)).
-13. **Hub-wide ingest counters in the UI.** Accepted, dropped, rate-limited and rejected events; today only on the
+12. **Hub-wide ingest counters in the UI.** Accepted, dropped, rate-limited and rejected events; today only on the
     Prometheus endpoint.
-14. **"browser" in the issue tag distribution.** Events store the browser context, but the tag distribution does
+13. **"browser" in the issue tag distribution.** Events store the browser context, but the tag distribution does
     not show it.
-15. **Backup maintenance settings in the UI.** The maintenance schedule (Sundays at 04:00 UTC) and the share of a
+14. **Backup maintenance settings in the UI.** The maintenance schedule (Sundays at 04:00 UTC) and the share of a
     repository each check reads (5%) are fixed in the hub; the storage reserve is `WATCHET_BACKUP_MIN_FREE_GB`.
-16. **Checks from agents.** Agents run outbound checks behind the same egress guard as the hub:
+15. **Checks from agents.** Agents run outbound checks behind the same egress guard as the hub:
     - *Second opinion.* Before a site goes down, a checkpoint in another network rechecks it, so a problem on the
     hub's own route does not page anyone. Hub checkpoints are servers the hub admin marks, each serving every
     workspace or chosen ones. A checkpoint sees the address and request headers of every site it checks, so
@@ -54,7 +53,7 @@ features still need is in [todo.md](todo.md).
     as today.
     - *Checks from inside a private network.* The agent runs HTTP or TCP checks against services the hub cannot
     reach (internal admin panels, VPN-only or Docker-network services) and reports the result.
-17. **Public API with tokens.** The UI API opened to scripts, with per-user tokens and documentation.
+16. **Public API with tokens.** The UI API opened to scripts, with per-user tokens and documentation.
 
 ## When needed
 

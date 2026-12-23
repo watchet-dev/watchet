@@ -1,13 +1,13 @@
 # Sites
 
-The hub checks HTTP and HTTPS URLs, TCP ports and hosts that answer ping on a schedule, records uptime and
-response time, and watches TLS certificates. Everyone in the workspace can see sites and their history; adding,
+The hub checks HTTP and HTTPS URLs, TCP ports, hosts that answer ping and DNS records on a schedule, records uptime
+and response time, and watches TLS certificates. Everyone in the workspace can see sites and their history; adding,
 editing, pausing and checking them needs the permission "Manage sites and SSL checks".
 
 ## Add a site
 
 Open **Sites** and press **Add site**, then choose the check type: **HTTP** (below), **TCP** or **Ping** (see
-[TCP and ping checks](#tcp-and-ping-checks)). A check keeps its type; to check the same host another way, add a
+[TCP and ping checks](#tcp-and-ping-checks)), or **DNS** (see [DNS record checks](#dns-record-checks)). A check keeps its type; to check the same host another way, add a
 second check.
 
 - **URL**: an `http://` or `https://` address the hub can reach. **Name** is optional; empty shows the host.
@@ -79,6 +79,46 @@ turn ping on, the server's administrator allows the group the hub runs as, for e
 `sysctl -w net.ipv4.ping_group_range="0 2147483647"` (kept across reboots in `/etc/sysctl.d/`), or, for a
 container runtime that does not set it, with `sysctls: net.ipv4.ping_group_range: "0 2147483647"` in the hub's
 compose service.
+
+## DNS record checks
+
+A DNS check asks for the records of one type under one name and compares them with the ones you expect, so a wrong,
+missing or changed record brings the site down like any other failed check. It shares everything else with the other
+types. The list shows a **DNS** badge and the target as `MX example.com`.
+
+- **Domain name**: the name to ask for, such as `example.com` or `_dmarc.example.com`.
+- **Record type**: A, AAAA, CNAME, MX, TXT, NS or CAA. For another type of the same name add a second check.
+- **DNS server** is optional: a name or an IP address, with a port when it is not 53. Empty asks the hub's own
+  resolver, which may answer from its cache until the record's TTL ends. A name server of your own zone, such as
+  `ns1.example.com`, shows a change at once, but it does not follow an alias (CNAME) into another zone. A server on a
+  private address needs [private targets](alerting.md#private-targets).
+- **Comparison**: **Exactly these** fails on a missing, changed or extra record. **At least these** allows others next
+  to the expected ones, for example the verification records other services keep in the TXT records of a domain.
+  **No record** passes when the name or a record of this type does not exist.
+- **Expected records**: up to 20, one per line. **Fill with current records** asks DNS and puts the present records
+  there; check them before you save.
+
+| Type | An expected record |
+|---|---|
+| A, AAAA | an address; the check follows an alias to its end |
+| CNAME, NS | a name, such as `shop.example.net` |
+| MX | `10 mail.example.com`, or `mail.example.com` for any priority |
+| TXT | the text as it is, or in quotes as in a zone file; the parts of a long value count as one |
+| CAA | `0 issue "letsencrypt.org"` |
+
+The order of the records, their TTL and the case of names do not matter; TXT values compare character by character. A
+CAA check reads only the records of the name itself, not those a parent domain adds.
+
+A failed check names both sides, such as `dns: expected A 1.1.1.1; got 9.9.9.9`, with up to three records of each and
+long ones shortened in the middle. Without an answer the reason is `timeout`, `dns: lookup failed`,
+`dns: query refused`, `dns: server not found`, `dns: alias not resolved by this server`, or a `connect:` or `egress:`
+reason of the TCP checks.
+
+While the workspace has no [private targets](alerting.md#private-targets), the hub's resolver is asked for public names
+only: `db`, `nas.local` and a public name that is an alias of one like these are refused, and an address from a private
+network that you did not expect shows as `private address`. So a check does not show what only the hub's own network
+knows. The other records of a public name are shown as the resolver gives them: when it answers for your public domain
+with an internal version of the zone, set a public DNS server for the check.
 
 ## How a check runs
 

@@ -19,7 +19,8 @@
 	import SiteFormMain from './SiteFormMain.svelte';
 	import SiteFormMore from './SiteFormMore.svelte';
 	import TestResult from './TestResult.svelte';
-	import { errorMessage, fieldErrors } from '#lib/utils/errors.js';
+	import { errorMessage } from '#lib/utils/errors.js';
+	import { siteFieldErrors } from './fields.js';
 	import { emptyForm, formFromSite, toDraft, validate, type SiteForm } from './form.js';
 
 	type Props = { open: boolean; slug: string; siteId?: string | null; onsaved: (s: Site) => void };
@@ -78,10 +79,7 @@
 			alert = e;
 			return;
 		}
-		errors = fieldErrors(e, 'sites');
-		// A refused target says why, not only "not allowed" (S11-VAL-4).
-		for (const k of ['url', 'host'])
-			if (e.fields[k]?.code === 'not_allowed') errors[k] = t('sites.field.target_not_allowed');
+		errors = siteFieldErrors(e, form.type);
 	}
 
 	async function handleTest() {
@@ -134,7 +132,7 @@
 				{#if loading}
 					<Skeleton rows={4} height={56} />
 				{:else}
-					<SiteFormMain bind:form {errors} editing={!!siteId} />
+					<SiteFormMain bind:form {errors} editing={!!siteId} {slug} onfail={fail} />
 					<GroupSelect {slug} bind:value={form.group_id} error={errors.group_id} />
 					<Separator class="my-2" />
 					<SiteFormMore bind:form {errors} />

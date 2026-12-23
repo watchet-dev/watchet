@@ -94,9 +94,12 @@ export function bareUrl(url: string): string {
 	return url.replace(HTTP_URL, '');
 }
 
-/** What a check reaches, for the mono line under a name: the bare URL, `host:port` or the host. */
-export function siteTarget(s: Pick<SiteItem, 'type' | 'url' | 'host' | 'port'>): string {
+/** What a check is about, for the mono line under a name: the bare URL, `host:port`, the host or `MX host`. */
+export function siteTarget(
+	s: Pick<SiteItem, 'type' | 'url' | 'host' | 'port' | 'dns_type'>
+): string {
 	if (s.type === 'http') return bareUrl(s.url);
+	if (s.type === 'dns') return `${s.dns_type} ${s.host}`;
 	if (s.type === 'ping' || s.port == null) return s.host;
 	return s.host.includes(':') ? `[${s.host}]:${s.port}` : `${s.host}:${s.port}`;
 }

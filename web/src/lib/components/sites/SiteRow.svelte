@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { formatStamp } from '#lib/utils/time.js';
 	// One monitor row (docs/design/app.md "Monitor row"): status, name and target (a type badge for
-	// TCP and ping), 24 h uptime,
+	// TCP, ping and DNS), 24 h uptime,
 	// latency with sparkline, SSL days, interval, last check, actions. Whole row opens the site.
 	import { page } from '$app/state';
 	import BellOff from '@lucide/svelte/icons/bell-off';

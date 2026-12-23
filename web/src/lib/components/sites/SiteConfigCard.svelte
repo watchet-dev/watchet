@@ -1,7 +1,7 @@
 <script lang="ts">
 	// What and how a site is checked (route 92), read-only for every member; writers change it in
-	// the edit sheet. Header values never leave the hub, so only their names show. TCP and ping
-	// checks show their target instead of the HTTP settings.
+	// the edit sheet. Header values never leave the hub, so only their names show. TCP, ping
+	// and DNS checks show their target instead of the HTTP settings.
 	import type { Site } from '#lib/api/types/sites.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
@@ -38,6 +38,20 @@
 						? t(`sites.config.${site.keyword_mode}`, { k: site.keyword })
 						: t('sites.config.none')
 				)}
+			{:else if site.type === 'dns'}
+				{@render fact(t('sites.dns.host'), site.host, true)}
+				{@render fact(t('sites.dns.type'), site.dns_type, true)}
+				{@render fact(t('sites.dns.server'), site.dns_server || t('sites.dns.hub_server'))}
+				<div class="col-span-4 min-w-0">
+					<dt class="text-xs text-text-tertiary">
+						{t(`sites.dns.expected.${site.dns_mode || 'exact'}`)}
+					</dt>
+					{#each site.dns_records as record (record)}
+						<dd class="mt-0.5 font-mono text-sm break-all">{record}</dd>
+					{:else}
+						<dd class="mt-0.5 text-sm">{t('sites.dns.no_record')}</dd>
+					{/each}
+				</div>
 			{:else}
 				{@render fact(t('sites.form.host'), site.host, true)}
 				{#if site.port != null}{@render fact(t('sites.form.port'), String(site.port), true)}{/if}
