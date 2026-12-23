@@ -22,10 +22,11 @@ type item struct {
 }
 
 type page struct {
-	ID      string `json:"id"`
-	Slug    string `json:"slug"`
-	Enabled bool   `json:"enabled"`
-	Items   []item `json:"items"`
+	ID            string `json:"id"`
+	Slug          string `json:"slug"`
+	Enabled       bool   `json:"enabled"`
+	HideIncidents bool   `json:"hide_incidents"`
+	Items         []item `json:"items"`
 }
 
 type day struct {
@@ -634,6 +635,37 @@ func TestS21_INC_2_S21_API_2_MessagesOfTheTeam(t *testing.T) {
 		t.Errorf("messages after a delete = %+v", left)
 	}
 	s.do(s.f.Dev, http.MethodDelete, path+"/"+list.Items[0].ID, nil, 404, "not_found")
+}
+
+func TestS21_INC_3_HiddenIncidents(t *testing.T) {
+	t.Parallel()
+	s := newScenario(t)
+	shop := s.site("shop", "Shop", "down")
+	s.incident("inc", "site", "shop", "site_down", time.Hour, -1)
+	s.do(s.f.Dev, http.MethodPost, "/incidents/inc/messages", map[string]any{"text": "We are on it"}, 201, "")
+	raw := func() string { return string(s.do(s.h.Anon(), http.MethodGet, public+"shop", nil, 200, "").Body()) }
+
+	p := s.save(http.MethodPost, "", on("shop", shop), 201)
+	if text := raw(); p.HideIncidents || !strings.Contains(text, "We are on it") {
+		t.Fatalf("a new page hides its incidents: %s", text)
+	}
+	hidden := on("shop", shop)
+	hidden["hide_incidents"] = true
+	if p = s.save(http.MethodPatch, "/"+p.ID, hidden, 200); !p.HideIncidents {
+		t.Error("the edit was not kept")
+	}
+	if text := raw(); strings.Contains(text, `"incidents"`) || strings.Contains(text, "We are on it") {
+		t.Errorf("the page still tells of its incidents: %s", text)
+	}
+	if v := s.open("shop"); v.State != "down" || len(v.Blocks) != 1 || v.Blocks[0].State != "down" {
+		t.Errorf("hiding the incidents changed the state: %+v", v)
+	}
+	// A page without incidents says so; only a page that hides them leaves them out.
+	s.h.Exec(t, "DELETE FROM incidents")
+	s.save(http.MethodPatch, "/"+p.ID, on("shop", shop), 200)
+	if text := raw(); !strings.Contains(text, `"incidents":[]`) {
+		t.Errorf("a page without incidents: %s", text)
+	}
 }
 
 func TestS21_WIN_1_MaintenanceOnThePage(t *testing.T) {

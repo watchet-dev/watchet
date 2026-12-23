@@ -52,6 +52,8 @@
   text of maintenance windows.
 - Show a day with a short downtime, up to about 7 minutes, in yellow on the uptime bars of sites and status pages.
   Orange now means 7 to 14 minutes, red still more than that. See [Sites](docs/sites.md#history).
+- A status page can hide its incidents and the messages about them; the state and the uptime of its objects stay.
+- Migration 0036 adds the switch of a status page that hides its incidents, off for the pages there are.
 
 ## v0.3.1
 

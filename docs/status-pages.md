@@ -36,6 +36,7 @@ otherwise not for visitors. The form shows the name visitors read.
 
 Below come the incidents of the last 30 days: which object, when, for how long. Only outages of the page's sites,
 heartbeats and servers count, not certificates, thresholds, backups or errors, and not downtime inside maintenance.
+Turn on **Hide incidents** to leave this list and your messages out; the state and the uptime of the objects stay.
 
 **Never on a page**, unless you put them in a name or a text yourself: addresses and host names of your sites and
 servers, request headers, DNS records, reasons and error texts, the name of the workspace or of a maintenance window.

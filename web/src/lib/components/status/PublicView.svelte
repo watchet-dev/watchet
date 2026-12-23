@@ -1,6 +1,6 @@
 <script lang="ts">
 	// What a visitor of a status page reads, top to bottom: is everything working, what is under maintenance,
-	// each object, then the incidents.
+	// each object, then the incidents unless the page hides them (S21-INC-3).
 	import CircleAlert from '@lucide/svelte/icons/circle-alert';
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
 	import CircleDashed from '@lucide/svelte/icons/circle-dashed';
@@ -57,4 +57,6 @@
 		{/each}
 	</ul>
 </section>
-<PublicIncidents items={v.incidents} {zone} />
+{#if v.incidents}
+	<PublicIncidents items={v.incidents} {zone} />
+{/if}

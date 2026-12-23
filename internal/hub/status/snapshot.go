@@ -117,7 +117,7 @@ type View struct {
 	State       string        `json:"state"`
 	BuiltMS     int64         `json:"built_ms"`
 	Blocks      []Block       `json:"blocks"`
-	Incidents   []Incident    `json:"incidents"`
+	Incidents   []Incident    `json:"incidents,omitzero"` // nil when the page hides them (S21-INC-3)
 	Maintenance []Maintenance `json:"maintenance"`
 }
 
@@ -275,8 +275,10 @@ func (s *Service) build(ctx context.Context, p Page) (*Snapshot, error) {
 	if view.Blocks, err = s.blocks(ctx, p.workspace, items, shown, covered, loc); err != nil {
 		return nil, err
 	}
-	if view.Incidents, err = s.incidents(ctx, q, p.workspace, shown); err != nil {
-		return nil, err
+	if !p.HideIncidents {
+		if view.Incidents, err = s.incidents(ctx, q, p.workspace, shown); err != nil {
+			return nil, err
+		}
 	}
 	view.State = overall(view.Blocks)
 	body, err := json.Marshal(view)

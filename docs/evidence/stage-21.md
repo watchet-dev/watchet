@@ -8,6 +8,7 @@
 | S21-PG-1 | The address is `/status/<slug>`, chosen or random, without a password; search engines are asked not to list it until the page allows them (owner, 2026-12-23). |
 | S21-BLK-1, S21-BLK-4 | A page can show sites, heartbeats, the load of servers, the history of backups and errors per day, each only when chosen; no kind is mandatory, but a page that is on shows at least one object (owner, 2026-12-23). |
 | S21-INC-1, S21-INC-2 | Incidents show the object, the times and messages written by the team, never the technical reason (owner, 2026-12-23). |
+| S21-INC-3 | A page may hide its incidents with their messages (owner, 2026-12-24). It is a switch of the page, off at first; the state and the uptime of its objects stay, so an outage still shows there. |
 | S21-PUB-3 | Pages are served from memory and may be a minute old, so that visitors do not load the hub (owner, 2026-12-23). |
 | S21-SCH-1 | A workspace has several scheduled reports, each with its own sites, period, hour, zone and channels (owner, 2026-12-23). |
 | S21-SCH-3 | Telegram gets the table and the CSV too; each schedule chooses everything or a summary with a link (owner, 2026-12-23). |

@@ -61,6 +61,9 @@ export default {
 	'status.form.intro': 'Text under the title',
 	'status.form.lang': 'Language',
 	'status.form.time_zone': 'Time zone',
+	'status.form.hide_incidents': 'Hide incidents',
+	'status.form.hide_incidents_hint':
+		'Visitors see neither the outages of the last 30 days nor your messages about them. State and uptime stay.',
 	'status.form.indexed': 'Let search engines list the page',
 	'status.form.indexed_hint': 'Off: the page asks them not to.',
 	'status.field.no_blocks': 'A page that is on shows at least one object',
@@ -71,7 +74,7 @@ export default {
 
 	'status.messages.title': 'For status pages',
 	'status.messages.help':
-		'Pages that show this object show the incident with its times. The reason above stays here; visitors read only what you write below.',
+		'Pages that show this object show the incident with its times, unless they hide incidents. The reason above stays here; visitors read only what you write below.',
 	'status.messages.label': 'Message to visitors',
 	'status.messages.example': 'We found the cause and are restoring the service.',
 	'status.messages.add': 'Publish',

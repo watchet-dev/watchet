@@ -9,7 +9,8 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/db"
 )
 
-const pageSelect = `SELECT p.id,p.workspace_id,p.slug,p.title,p.intro,p.lang,p.time_zone,p.enabled,p.indexed,p.created,p.updated
+const pageSelect = `SELECT p.id,p.workspace_id,p.slug,p.title,p.intro,p.lang,p.time_zone,p.enabled,p.indexed,p.hide_incidents,
+ p.created,p.updated
  FROM status_pages p WHERE `
 
 type scanner interface{ Scan(...any) error }
@@ -32,7 +33,8 @@ func collect[T any](rows *sql.Rows, err error, scan func(scanner) (T, error)) ([
 
 func scanPage(row scanner) (Page, error) {
 	var p Page
-	err := row.Scan(&p.ID, &p.workspace, &p.Slug, &p.Title, &p.Intro, &p.Lang, &p.TimeZone, &p.Enabled, &p.Indexed, &p.Created, &p.Updated)
+	err := row.Scan(&p.ID, &p.workspace, &p.Slug, &p.Title, &p.Intro, &p.Lang, &p.TimeZone, &p.Enabled, &p.Indexed,
+		&p.HideIncidents, &p.Created, &p.Updated)
 	return p, err
 }
 
@@ -85,11 +87,13 @@ func pageByRID(ctx context.Context, q db.Querier, ws string, rid *string) (id st
 }
 
 func putPage(ctx context.Context, tx *db.Tx, p Page) error {
-	_, err := tx.ExecContext(ctx, `INSERT INTO status_pages (id,workspace_id,slug,title,intro,lang,time_zone,enabled,indexed,rid,created,updated)
- VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (id) DO UPDATE SET slug=excluded.slug,title=excluded.title,intro=excluded.intro,
- lang=excluded.lang,time_zone=excluded.time_zone,enabled=excluded.enabled,indexed=excluded.indexed,updated=excluded.updated
+	_, err := tx.ExecContext(ctx, `INSERT INTO status_pages (id,workspace_id,slug,title,intro,lang,time_zone,enabled,indexed,
+ hide_incidents,rid,created,updated)
+ VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (id) DO UPDATE SET slug=excluded.slug,title=excluded.title,intro=excluded.intro,
+ lang=excluded.lang,time_zone=excluded.time_zone,enabled=excluded.enabled,indexed=excluded.indexed,
+ hide_incidents=excluded.hide_incidents,updated=excluded.updated
  WHERE workspace_id=excluded.workspace_id`,
-		p.ID, p.workspace, p.Slug, p.Title, p.Intro, p.Lang, p.TimeZone, p.Enabled, p.Indexed, p.rid, p.Created, p.Updated)
+		p.ID, p.workspace, p.Slug, p.Title, p.Intro, p.Lang, p.TimeZone, p.Enabled, p.Indexed, p.HideIncidents, p.rid, p.Created, p.Updated)
 	return err
 }
 

@@ -21,6 +21,7 @@ export type StatusPage = {
 	time_zone: string;
 	enabled: boolean;
 	indexed: boolean;
+	hide_incidents: boolean;
 	items: StatusItem[];
 	created: number;
 	updated: number;
@@ -71,6 +72,7 @@ export type PublicPage = {
 	state: PublicState;
 	built_ms: number;
 	blocks: PublicBlock[];
-	incidents: PublicIncident[];
+	/** Absent when the page hides them. */
+	incidents?: PublicIncident[];
 	maintenance: PublicMaintenance[];
 };

@@ -201,7 +201,7 @@ func (s *Service) save(ctx context.Context, tx *db.Tx, p Page, actor, action str
 		items[n] = item
 	}
 	p.Title, p.Intro, p.Lang, p.TimeZone = strings.TrimSpace(in.Title), strings.TrimSpace(in.Intro), in.Lang, in.TimeZone
-	p.Enabled, p.Indexed, p.Updated = in.Enabled, in.Indexed, tx.Now().UnixMilli()
+	p.Enabled, p.Indexed, p.HideIncidents, p.Updated = in.Enabled, in.Indexed, in.HideIncidents, tx.Now().UnixMilli()
 	if err := putPage(ctx, tx, p); err != nil {
 		return err
 	}
