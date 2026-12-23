@@ -135,6 +135,18 @@ create, which also allows `laravel`. `error_events.message` is the event's title
 `error_counts_1h.ts` is Unix seconds of the hour start; every other time is Unix milliseconds of the hub clock.
 `error_issues.pending_alert` (migration `0028_error_pending_alert.sql`: `''`, `error_new_issue` or `error_regression`,
 default `''`) is the alert an issue still waits to send (`S4-ALR-7`).
+`error_projects.last_event_ms` and the table below (migration `0030_error_project_activity.sql`, `S4-DB-7`) hold a
+project's activity; `last_event_ms` is NULL until the first event.
+
+```sql
+CREATE TABLE error_project_counts_1h (
+    project_id TEXT NOT NULL REFERENCES error_projects (id) ON DELETE CASCADE,
+    ts         INTEGER NOT NULL CHECK (ts % 3600 = 0),
+    n          INTEGER NOT NULL CHECK (n >= 1),
+    PRIMARY KEY (project_id, ts)
+) STRICT, WITHOUT ROWID;
+```
+
 `error_events` and `error_event_ids` have no foreign key to `error_projects`: project rows are removed by the
 maintenance task after their children (`S4-MNT-1`).
 
@@ -161,10 +173,13 @@ maintenance task after their children (`S4-MNT-1`).
   may take up to an hour more after a failed run): `error_event_ids` holds the accepted events of at most the last
   26 h, so at most 600 (burst) + 600 × 60 × 26 = 936 600 rows at the global rate; each issue holds at most 50
   events, at most `retention_d` × 24 + 2 count rows and at most 1000 user hashes; a project holds at most
-  `max_issues` + 1 issues (the largest `max_issues` within retention, `S4-STO-7`). A test drives the stores on the
+  `retention_d` × 24 + 2 rows in `error_project_counts_1h` and at most `max_issues` + 1 issues (the largest `max_issues` within retention, `S4-STO-7`). A test drives the stores on the
   fake clock at every cap up to the moment just before a prune, with the prune delayed by one run, and asserts the
   row counts never pass these bounds.
 - **S4-DB-6** `user_hash_key` is registered with the secrets keyring through `app.RegisterSecrets`
   (`Keyring.RegisterField("error_projects", "user_hash_key")`, `S4-WIRE-1`), so it is sealed with the row id as
   context, covered by the start-up key check and the backup key inventory, and re-encrypted by the key CLI's
   rotation; a test runs the key CLI's status and rotation with an error project present. It holds 32 random bytes; it never leaves the hub and is never returned by a route.
+- **S4-DB-7** Migration 0030 adds `error_project_counts_1h` and `error_projects.last_event_ms` and fills them from
+  the issues that exist: each project's hourly counts are the sums over its issues, and its last event is the latest
+  `last_received_ms` among them, NULL for a project without issues. The constraints of the table hold.

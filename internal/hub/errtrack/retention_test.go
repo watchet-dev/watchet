@@ -25,6 +25,9 @@ func TestS4_MNT_1_S4_DB_5_PruneAndReceiptTime(t *testing.T) {
 	}
 	f.exec(t, fmt.Sprintf(`WITH RECURSIVE seed(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seed WHERE n<5001)
 		INSERT INTO error_event_ids SELECT 'home',printf('old%%029d',n),%d FROM seed`, now.Add(-26*time.Hour).UnixMilli()))
+	// Hourly counts of the last 40 days: the 30 days of retention keep 720 of them.
+	f.exec(t, fmt.Sprintf(`WITH RECURSIVE seed(n) AS (SELECT 0 UNION ALL SELECT n+1 FROM seed WHERE n<959)
+		INSERT INTO error_project_counts_1h SELECT 'home',%d-n*3600,1 FROM seed WHERE true ON CONFLICT DO NOTHING`, now.Truncate(time.Hour).Unix()))
 	if err := f.service.prune(t.Context(), now, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
@@ -34,12 +37,15 @@ func TestS4_MNT_1_S4_DB_5_PruneAndReceiptTime(t *testing.T) {
 		scalar(t, f, "SELECT count(*) FROM error_events WHERE id=printf('%032x',2)") != 1 {
 		t.Fatal("retention did not prune old rows or pruned a newly received event")
 	}
+	if n := scalar(t, f, "SELECT count(*) FROM error_project_counts_1h"); n != 30*24 {
+		t.Fatalf("retention kept %d hourly project counts, want %d", n, 30*24)
+	}
 	if scalar(t, f, "SELECT stored_bytes=(SELECT sum(size) FROM error_events) FROM error_projects WHERE id='home'") != 1 {
 		t.Fatal("retention did not keep exact bytes")
 	}
 }
 
-func TestS4_MNT_1_OutOfOrderReceipts(t *testing.T) {
+func TestS4_MNT_1_S4_ISS_8_OutOfOrderReceipts(t *testing.T) {
 	t.Parallel()
 	f := ingestFixture(t)
 	ctx := t.Context()
@@ -61,6 +67,9 @@ func TestS4_MNT_1_OutOfOrderReceipts(t *testing.T) {
 	issue, err := f.service.commit(ctx, auth, []preparedEvent{older}, dropCounts{})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if n := scalar(t, f, "SELECT last_event_ms FROM error_projects WHERE id='home'"); n != f.clock.Now().UnixMilli() {
+		t.Fatalf("an older receipt moved the last event to %d", n)
 	}
 	f.clock.Advance(29 * 24 * time.Hour)
 	if err := f.service.prune(ctx, f.clock.Now(), time.Time{}); err != nil {
@@ -196,7 +205,7 @@ func TestS4_MNT_2_S4_MNT_3_S4_MNT_4_DeleteAndPurge(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, table := range []string{"error_projects", "error_issues", "error_events", "error_event_ids", "error_counts_1h", "error_user_hashes"} {
+	for _, table := range []string{"error_projects", "error_issues", "error_events", "error_event_ids", "error_counts_1h", "error_user_hashes", "error_project_counts_1h"} {
 		if scalar(t, f, "SELECT count(*) FROM "+table) != 0 {
 			t.Errorf("workspace purge left %s rows", table)
 		}

@@ -26,6 +26,7 @@ WATCHET_PROFILE_SSD_DIR=/path/on/ssd make memtest RACE=0 MEMTEST_FLAGS='-run ^Te
 | --- | --- | --- | --- | --- |
 | S4-MAN-1 | Follow the Laravel commands and checks below. | Partly passed. `/boom` and `/private` grouped into one issue with a 29-frame stack, top frame `public/index.php:17`. The `/private` event had no cookie, authorization, password or e-mail value and its IP was truncated to `127.0.0.0`. The Telegram message was not checked: no Telegram channel was configured, on the owner's word. | 2026-12-07 | a20bbbd |
 | S4-MAN-2 | Follow the browser command and checks below. | Passed in Chrome 158 on macOS. With the page origin in `allowed_origins`, the three buttons created three issues, envelopes got HTTP 200 and the console had no CORS errors. A second project allowing only another origin answered HTTP 403 and recorded no issues and no drops. | 2026-12-07 | a20bbbd |
+| S4-API-17 | Run Vitest via make webcheck. In English and Russian, on a desktop width and at 390 px: a project with events shows its sparkline, the number of events in 24 hours and the last event; one with only older events a flat line, 0 and the last event; one without events "No events yet"; many projects line up. | pending | | |
 
 ### Live SDK commands
 

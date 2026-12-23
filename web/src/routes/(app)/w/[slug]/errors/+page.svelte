@@ -1,7 +1,6 @@
 <script lang="ts">
 	// Errors (spec 4.11, "/errors"): stat tiles, the projects list and the issues of every
-	// project. An events chart and "users affected, 24 h" need a time series the API does not
-	// have yet (route 130 is per issue), so they are left out.
+	// project. "Users affected, 24 h" needs a time series the API does not have, so it is left out.
 	import Bug from '@lucide/svelte/icons/bug';
 	import Plus from '@lucide/svelte/icons/plus';
 	import type { PageProps } from './$types';
@@ -16,6 +15,7 @@
 	import NewProjectDialog from '#lib/components/errors/NewProjectDialog.svelte';
 	import ProjectRow from '#lib/components/errors/ProjectRow.svelte';
 	import { projectTotals } from '#lib/components/errors/logic.js';
+	import { ProjectSparks } from '#lib/components/errors/projectSparks.svelte.js';
 	import { t, tn } from '#lib/i18n/index.svelte.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -28,9 +28,15 @@
 	const canWrite = $derived(auth.can(slug, 'errors.projects'));
 	const canTriage = $derived(auth.can(slug, 'errors.triage'));
 
+	const sparks = $derived(new ProjectSparks(slug));
 	const projects = $derived(
-		// List items carry their usage (S4-API-14), so one request serves the tiles and rows.
-		poll(() => all<ProjectDetail>(ws(slug, '/errors/projects')), 30_000)
+		// List items carry their usage (S4-API-14), so one request serves the tiles and rows. The
+		// sparklines follow each answer and do not hold the list back.
+		poll(async (signal) => {
+			const list = await all<ProjectDetail>(ws(slug, '/errors/projects'), {}, signal);
+			void sparks.load(list, signal);
+			return list;
+		}, 30_000)
 	);
 	$effect(() => projects.start());
 	// "New in 24 h" comes from the dashboard's errors tile, which counts every project at once.
@@ -109,7 +115,14 @@
 				<span class="ml-auto text-xs text-text-muted">{t('errors.by_project_note')}</span>
 			</header>
 			{#each projects.data as p (p.id)}
-				<ProjectRow {slug} project={p} {canWrite} onchanged={projects.refresh} />
+				<ProjectRow
+					{slug}
+					project={p}
+					spark={sparks.hist[p.id]}
+					sparkFailed={sparks.failed}
+					{canWrite}
+					onchanged={projects.refresh}
+				/>
 			{/each}
 		</section>
 

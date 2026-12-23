@@ -42,7 +42,7 @@ func (s *Service) prune(ctx context.Context, now, _ time.Time) error {
 
 func (s *Service) pruneProject(ctx context.Context, scope projectScope, now time.Time) error {
 	steps := []func(context.Context, *db.Tx, projectScope, int64, bool) (int64, error){
-		pruneEventChunk, pruneCountChunk, pruneIssueChunk,
+		pruneEventChunk, pruneCountChunk, pruneProjectCounts, pruneIssueChunk,
 	}
 	for _, step := range steps {
 		if err := s.chunks(ctx, func(tx *db.Tx) (int64, error) {

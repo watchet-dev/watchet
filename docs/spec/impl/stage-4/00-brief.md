@@ -68,6 +68,7 @@ Node, Python and Go SDK fixtures; per-workspace ingest budgets.
 | 2026-12-06 | The hub that receives events from production sites is reachable over HTTPS (a reverse proxy in front of it); nothing in this stage changes the hub's network setup. |
 | 2026-12-06 | Canonical values stay: retention 30 d, the newest 50 events per issue, flood guard above 100 events per hour per issue. All limits are provisional and may be tuned after real use. |
 | 2026-12-21 | Session crash counting is not planned: crash-free rates matter for mobile and desktop apps, not for the sites Watchet serves. `session` and `sessions` items stay dropped. |
+| 2026-12-23 | Project activity: the hourly counts and the time of the last event are kept per project (`S4-DB-7`), so deleting an issue or the end of retention changes neither. In the "By project" list each sparkline has its own scale with the number of events next to it, and moves under the name on a phone (`S4-API-17`). |
 
 ## Ground rules
 

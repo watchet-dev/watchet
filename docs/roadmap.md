@@ -39,13 +39,11 @@ features still need is in [todo.md](todo.md).
     secondary way ([design](spec/impl/stage-3/00-brief.md#later)).
 13. **Hub-wide ingest counters in the UI.** Accepted, dropped, rate-limited and rejected events; today only on the
     Prometheus endpoint.
-14. **Error project cards: 24 h sparkline and last event.** Needs a per-project histogram route and a last-event
-    field.
-15. **"browser" in the issue tag distribution.** Events store the browser context, but the tag distribution does
+14. **"browser" in the issue tag distribution.** Events store the browser context, but the tag distribution does
     not show it.
-16. **Backup maintenance settings in the UI.** The maintenance schedule (Sundays at 04:00 UTC) and the share of a
+15. **Backup maintenance settings in the UI.** The maintenance schedule (Sundays at 04:00 UTC) and the share of a
     repository each check reads (5%) are fixed in the hub; the storage reserve is `WATCHET_BACKUP_MIN_FREE_GB`.
-17. **Checks from agents.** Agents run outbound checks behind the same egress guard as the hub:
+16. **Checks from agents.** Agents run outbound checks behind the same egress guard as the hub:
     - *Second opinion.* Before a site goes down, a checkpoint in another network rechecks it, so a problem on the
     hub's own route does not page anyone. Hub checkpoints are servers the hub admin marks, each serving every
     workspace or chosen ones. A checkpoint sees the address and request headers of every site it checks, so
@@ -56,7 +54,7 @@ features still need is in [todo.md](todo.md).
     as today.
     - *Checks from inside a private network.* The agent runs HTTP or TCP checks against services the hub cannot
     reach (internal admin panels, VPN-only or Docker-network services) and reports the result.
-18. **Public API with tokens.** The UI API opened to scripts, with per-user tokens and documentation.
+17. **Public API with tokens.** The UI API opened to scripts, with per-user tokens and documentation.
 
 ## When needed
 

@@ -36,7 +36,13 @@ An issue is one kind of error: reports are grouped by exception type and stack f
 there is no exception. Deploy paths, bundle hashes and line numbers can change without creating a new issue. An
 SDK can set its own `fingerprint` to group differently.
 
-The **Errors** page lists issues across projects; filter by status (Unresolved, Resolved, Ignored), project,
+On the **Errors** page, **By project** shows how busy each project is: its open issues, the events received in the
+last 24 hours as a small chart with their number, when the last event came, and the events stored. The chart
+counts whole clock hours, the current one included, and has its own scale in every row, so compare projects by the
+number. "No events yet" means that the project has never received one, or that all its issues were gone before the
+hub was upgraded to the version with this chart.
+
+Below, the page lists issues across projects; filter by status (Unresolved, Resolved, Ignored), project,
 level and environment, or search. An issue's page shows its events with the stack trace, request, user, browser,
 tags and breadcrumbs, the tag distribution and a chart of events over 24 hours, 7 or 30 days.
 
@@ -44,7 +50,8 @@ tags and breadcrumbs, the tag distribution and a chart of events over 24 hours, 
 - **Resolve in next release**: the issue stays resolved for events from the same release or without a release,
   and reopens on an event from a newer one.
 - **Ignore**: until you change it, for 1 or 24 hours, for the next 100 events, or a custom time or count.
-- **Delete issue**: deletes its events and counts; if the error happens again, it comes back as a new issue.
+- **Delete issue**: deletes its events and counts; the project's 24-hour chart and last event stay. If the error
+  happens again, it comes back as a new issue.
 
 Select issues in a list to resolve, ignore, reopen or delete them together. When someone fills a project with junk
 issues through a public DSN, delete them this way: every deleted issue frees a place under the project's issue limit.
@@ -96,8 +103,9 @@ User counts use hashes that are only valid inside the project. Each privacy chan
 - The same event ID is accepted once within 24 hours.
 - The **Storage** card of a project shows its events, issues and the events it dropped, by reason.
 
-Events older than the retention are deleted hourly; an issue keeps its counts after its events expire. Deleting a
-project stops intake at once and removes its data in the background.
+Events older than the retention are deleted hourly; an issue keeps its counts after its events expire, and
+a project keeps the time of its last event. Deleting a project stops intake at once and removes its data in the
+background.
 
 ## Supported envelope items
 

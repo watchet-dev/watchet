@@ -62,6 +62,7 @@ func (a *Routes) Register(r *httpx.Router, c clock.Clock) error {
 	ws.Handle("GET /projects", access.Member, a.listProjects)
 	ws.Handle("POST /projects", projects, a.createProject)
 	ws.Handle("GET /projects/{id}", access.Member, a.getProject)
+	ws.Handle("GET /projects/histogram", access.Member, a.projectHistograms)
 	ws.Handle("PATCH /projects/{id}", projects, a.patchProject)
 	ws.Handle("DELETE /projects/{id}", projects, a.deleteProject, httpx.Confirm(remove))
 	ws.Handle("POST /projects/{id}/rotate-key", projects, a.rotateKey, httpx.Confirm(rotate))

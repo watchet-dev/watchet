@@ -338,6 +338,13 @@ Then for each kept event, in order:
   hour start) incremented or inserted with 1; the user hash inserted into `error_user_hashes` when the issue has
   fewer than 1000, and `user_count + 1` when the insert added a row.
 
+Once for the whole envelope, after its events:
+
+- **S4-ISS-8** Project activity: when at least one event counted (`S4-ISS-6`), the project's
+  `error_project_counts_1h` row of the receipt hour grows by the number of counted events, and `last_event_ms` = the
+  later of the stored value and the receipt time. Events counted but not stored (`S4-STO-1`, `S4-STO-2`) and test
+  events count; duplicates and refused events do not.
+
 ## Storage rules (`errtrack`)
 
 Continuing the per-event steps of the issue transaction:
@@ -417,10 +424,10 @@ Continuing the per-event steps of the issue transaction:
   - `error_event_ids` with `received_ms` older than now − 24 h;
   - per project not deleted: `error_events` with `received_ms` older than now − `retention_d` days (adjusting
     `stored_bytes` in the same chunk), `error_counts_1h` rows older than the same cutoff (per issue, by primary-key
-    range), then issues with `last_received_ms` older than the cutoff (receipt time, so an event received now with
-    an old SDK timestamp keeps its issue);
+    range), `error_project_counts_1h` rows older than it, then issues with `last_received_ms` older than the cutoff
+    (receipt time, so an event received now with an old SDK timestamp keeps its issue);
   - every project with `deleted_ms` set: its events, counts, user hashes, issues and ledger rows, then the project
-    row.
+    row, which takes its `error_project_counts_1h` rows (at most 2162) by cascade.
 
   Issues are deleted in batches whose cascaded rows (events, counts, user hashes) total at most 5000, at least one
   issue per batch. The task is idempotent and resumes where a failed run stopped.
@@ -432,8 +439,9 @@ Continuing the per-event steps of the issue transaction:
   write, then deletes their rows as `S4-MNT-1` does, in chunks; idempotent.
 - **S4-MNT-4** Issue delete (route 126, and per issue route 127 with `delete`) in one transaction: the issue row
   (events, counts and user hashes by cascade, at most 50 + 2162 + 1000 rows by the caps, the longest retention and the
-  prune lag of `S4-DB-5`), `stored_bytes` reduced by the deleted events, audit. A later event with the same
-  fingerprint creates a new issue and a new-issue alert.
+  prune lag of `S4-DB-5`), `stored_bytes` reduced by the deleted events, audit. The project's hourly counts and
+  `last_event_ms` stay: they say what came in (owner, 2026-12-23). A later event with the same fingerprint creates a
+  new issue and a new-issue alert.
 - **S4-MNT-5** Self-backup restore needs no hook: buckets, slots and drop counters are in memory and start fresh;
   nothing is cached across requests except buckets.
 

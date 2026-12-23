@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- The **Errors** page shows each project's activity under **By project**: the events of the last 24 hours as a
+  sparkline with their number, and when the last event came, or "No events yet". Both stay when an issue is deleted,
+  and the time of the last event also when the events have expired.
+- Migration 0030 adds a table of hourly event counts per project and the time of its last event, and fills both from
+  the issues stored so far.
+
 ## v0.3.1
 
 - Security: the request body of a site check is stored encrypted, like the headers. Bodies saved before are encrypted at

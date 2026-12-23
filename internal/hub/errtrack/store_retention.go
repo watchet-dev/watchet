@@ -108,6 +108,13 @@ func pruneCountChunk(ctx context.Context, tx *db.Tx, scope projectScope, cutoff 
 		LIMIT ?)`, scope.workspace, scope.project, deleted, deleted, cutoff/1000, pruneLimit)
 }
 
+// pruneProjectCounts needs no limit: a project has at most 2162 hours (S4-DB-5). Those of a deleted project go with
+// its row.
+func pruneProjectCounts(ctx context.Context, tx *db.Tx, scope projectScope, cutoff int64, _ bool) (int64, error) {
+	return deleteChunk(ctx, tx, `DELETE FROM error_project_counts_1h WHERE ts<? AND project_id=(
+		SELECT id FROM error_projects WHERE workspace_id=? AND id=?)`, cutoff/1000, scope.workspace, scope.project)
+}
+
 func pruneHashChunk(ctx context.Context, tx *db.Tx, scope projectScope, _ int64, _ bool) (int64, error) {
 	return deleteChunk(ctx, tx, `DELETE FROM error_user_hashes WHERE (issue_id,h) IN (
 		SELECT h.issue_id,h.h FROM error_issues i JOIN error_projects p ON p.id=i.project_id

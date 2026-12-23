@@ -520,8 +520,9 @@ func assertErrorsPurged(t *testing.T, a alertHub, project, issue string) {
 			+(SELECT count(*) FROM error_issues WHERE project_id=?)
 			+(SELECT count(*) FROM error_events WHERE project_id=?)
 			+(SELECT count(*) FROM error_event_ids WHERE project_id=?)
+			+(SELECT count(*) FROM error_project_counts_1h WHERE project_id=?)
 			+(SELECT count(*) FROM error_counts_1h WHERE issue_id=?)
-			+(SELECT count(*) FROM error_user_hashes WHERE issue_id=?)`, project, project, project, project, issue, issue).Scan(&n)
+			+(SELECT count(*) FROM error_user_hashes WHERE issue_id=?)`, project, project, project, project, project, issue, issue).Scan(&n)
 		if n != 0 {
 			return fmt.Errorf("%d error rows survived purge", n)
 		}
