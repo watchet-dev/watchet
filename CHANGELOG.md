@@ -29,6 +29,15 @@
 - Two new alerts, on by default in every workspace: the CPU above 80 °C and a disk above 70 °C for five minutes. The
   thresholds change per workspace and per server, and a server over one is listed under "Needs attention".
 - Migration 0033 adds two tables with the minute and hourly temperatures, kept as long as the other server metrics.
+- A workspace can keep its dumps on its own SFTP server (a storage box, a NAS, another server), next to its own S3 bucket
+  and with the same steps: a member proposes it, a hub admin approves, it applies 24 hours later. The hub signs in with a
+  key it makes or with a password, and pins the server's host key: a changed key stops the connection until a member
+  accepts it. Deleted dumps go to a trash folder on the server, so restoring as of an earlier time works, and the
+  workspace is alerted when less than 10% of the server's space is free. The agents need no update. See
+  [Where dumps are stored](docs/backups.md#an-sftp-server).
+- A backup that fails because of an SFTP server says why: no space, a changed host key, a refused sign-in or no
+  connection.
+- Migration 0034 adds the settings of SFTP servers.
 
 ## v0.3.1
 

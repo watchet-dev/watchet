@@ -562,9 +562,12 @@ The hub storage card is on `/admin/settings`.
   card: where new dumps go, a pending change, and warnings for its last failed
   try (members who manage backups), for the servers that need setup again (with
   the command) and for hub storage turned off. "Details" is a side sheet with
-  the bucket (with a warning that deletion is final when it has no versioning),
-  the change with Cancel, and the forms "Use own bucket", "Use hub storage" and
-  "Replace key".
+  the bucket (with a warning that deletion is final when it has no versioning)
+  or the SFTP server (with its fingerprint and free space), the change with
+  Cancel, and the forms "Use own bucket", "Use SFTP server", "Use hub storage"
+  and "Replace key" or "Change sign-in". An SFTP server that fails or is almost
+  full has a warning under the card; a changed host key adds "Review the new
+  key", which shows the old and the new fingerprint.
 - **`/backups/[jobId]`**: Runs (status, trigger, start, duration, size, error
   with a log tail drawer) and Snapshots (time, size, short id, Restore).
   Restore asks for the account password, then shows a read token valid for

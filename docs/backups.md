@@ -16,7 +16,7 @@ Install the agent with `--backup`, or rerun its install command with `--backup` 
 Add `--docker` for databases in Docker containers; the `docker` group is root-equivalent on the host. The
 installer adds a pinned, verified restic. **Set up on a server** on the **Backups** page repeats the next steps.
 
-In a new workspace, a hub admin first allows hub storage for it, or the workspace sets up its own bucket
+In a new workspace, a hub admin first allows hub storage for it, or the workspace sets up its own storage
 ([Where dumps are stored](#where-dumps-are-stored)). Until then setup cannot create the repository and stops at the
 repository check.
 
@@ -161,9 +161,9 @@ whichever is larger, and when fewer than 10% of the file system's inodes are fre
 
 ## Where dumps are stored
 
-The **Storage** card on the Backups page shows where new dumps go: hub storage, or the workspace's own bucket by
-its name. **Details** opens the storage's settings, a pending change and the actions. Only members with "Manage
-backup jobs and repositories" see a bucket's endpoint, region, bucket, prefix and access key ID.
+The **Storage** card on the Backups page shows where new dumps go: hub storage, or the workspace's own bucket or
+SFTP server by its name. **Details** opens the storage's settings, a pending change and the actions. Only members with
+"Manage backup jobs and repositories" see where a bucket or a server is and how the hub signs in to it.
 
 **Hub storage** is the hub's disk, or an S3-compatible bucket when the hub's operator sets one
 ([Backup bucket](configuration.md#backup-bucket)). Repositories on the disk then move into the bucket in the
@@ -171,8 +171,8 @@ background; **Admin → Backup storage** shows the bucket's state and the move's
 
 A hub admin decides which workspaces may keep dumps in hub storage: **May keep dumps in hub storage** in **Admin →
 Workspaces → Limits and access**. It is off for a new workspace; workspaces that existed before this setting
-have it on. While it is off and the workspace has no own bucket, the hub starts no backup: each scheduled one
-fails with the reason and alerts, and the Storage card says to set up an own bucket. The workspace cannot switch
+have it on. While it is off and the workspace has no own storage, the hub starts no backup: each scheduled one
+fails with the reason and alerts, and the Storage card says to set up an own bucket or SFTP server. The workspace cannot switch
 back to hub storage while it is off. Dumps already in hub storage stay restorable and are cleaned by retention.
 
 **A workspace's own bucket** keeps new dumps outside the hub, for example as an off-site copy. Any S3-compatible
@@ -236,6 +236,60 @@ one), cannot be brought back, and **Repository as of** cannot show it. Turn vers
 with a lifecycle rule that removes old versions after the days you want, and let the key read the versioning state
 and the versions. Storage **Details** warns while the hub does not know the bucket to have versioning; after turning
 it on, press **Replace key**, with the same key if you like, so that the hub reads the state again.
+
+### An SFTP server
+
+**A workspace's own SFTP server** keeps new dumps on a storage box, a NAS or another server that offers SFTP. The agents
+need no access to it: they go on talking to the hub, and the hub writes the files. A server in a private network needs a
+hub admin to turn on **Allow private targets** for the workspace.
+
+1. Make a user on the server for the dumps alone, with a folder it may write to.
+2. A member with "Manage backup jobs and repositories" presses **Use SFTP server** and fills in a name, the address, the
+   port, the user and the folder.
+3. **SSH key** shows a public key the hub made for this workspace. Add it to `~/.ssh/authorized_keys` of the user, on
+   OpenSSH best with the word `restrict` and a space in front, or to the SSH keys in the settings of the storage box. The
+   private key stays on the hub, encrypted. **Password** signs in with a password instead.
+4. **Read the key** asks the server for its host key. Compare the fingerprint with the one the provider publishes, or run
+   this on the server itself, for the type of key the form shows:
+
+   ```sh
+   ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+   ```
+
+5. The hub signs in, creates a folder, and writes, reads, lists and deletes a test file. A failed step is shown with what
+   to fix, and nothing is saved.
+
+From here on the change goes as with a bucket: a hub admin approves it, it applies 24 hours later, the old repositories
+stay frozen and restorable, and **Use hub storage** switches back.
+
+**Deleted dumps go to a trash on the server**, the folder `watchet-trash` next to the repositories. The hub removes them
+there after the same number of days as on its own disk (30 unless the
+[operator changed it](configuration.md)), so **Repository as of** works, and the hub's operator can bring files back with
+`watchet dumps trash restore`. Leave space for it. The hub never empties the trash early, not even on a full disk: a
+compromised server could otherwise push the old dumps out by filling the disk.
+
+**Free space.** The hub reads it every hour, when the server tells it, shows it in **Details**, and alerts the workspace
+when less than 10% is free. It cannot see a quota the server does not count. When no space is left, backups fail and say
+so.
+
+**When the server's host key changes**, for example after a reinstallation, the hub stops connecting and backups fail
+with that reason. **Review the new key** on the Storage card shows the accepted and the new fingerprint. Accept the new
+one, with your password (and a code with two-factor sign-in on), only when you know why it changed: another machine may be
+answering in the server's place. **Change sign-in** in **Details** sets a new key or password for the same server. Both
+work at once, without an approval, also for frozen repositories in the same folder. To change the address, the user or the
+folder, propose the server again.
+
+Servers that offer only SHA-1 algorithms, such as OpenSSH before 5.9, are refused.
+
+The folder of a repository is an ordinary restic repository. With a login of the server and the repository password it can
+be read without the hub:
+
+```sh
+restic -r sftp:backup@nas.example.com:dumps/REPOSITORY_ID snapshots
+```
+
+The hub can delete what is on the server. Snapshots that the server or the storage box makes by itself protect the dumps
+from a compromised hub too.
 
 ## Restore a dump
 

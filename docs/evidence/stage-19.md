@@ -1,0 +1,8 @@
+# Dumps on an SFTP server
+
+## Manual checks
+
+| ID | Steps | Result | Date | Commit |
+| --- | --- | --- | --- | --- |
+| S19-UI-1 | In English and Russian on a hub built from this commit, with an SFTP server: propose a storage with a key and with a password, a probe that fails and what the form says, cancel, approve as a hub admin, apply; the Storage card and Details for a member with and without "Manage backup jobs and repositories"; "Change sign-in"; a changed host key with "Review the new key"; the address in Admin → Backup storage; the place on the repository cards. | Passed (agent run in a browser, English and Russian, against OpenSSH's server with a key and a test server with a password). Refused with its own text: an empty form, a port over 65535, a wrong password, a port where nothing listens, an address the workspace's network rules do not allow. On the same hub a backup and `restic check --read-data` went through the hub on both servers and a restore on the first. The changed host key was opened only in English. Fixed during the run and checked again: the message about a changed host key stayed until the next request after the key was accepted; a full disk on the server was reported as "storage refused by hub" and not in the card; the copy button lay over the public key. The free-space alert itself was not waited for (S19-SPC-2 covers it). | 2026-12-23 | 8341606 |
+| S19-A3 | With a real storage box or a NAS: install the hub's key, propose, approve, wait for the change to apply, run a backup, restore the dump with the restore commands, and read the repository with `restic -r sftp:…` and a login of the server. | Pending owner check | | |
