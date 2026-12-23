@@ -19,6 +19,8 @@ const known = new Set([
 	'swap',
 	'disk',
 	'load',
+	'cpu_temp',
+	'disk_temp',
 	'container_down',
 	'error_new_issue',
 	'error_regression',
@@ -52,10 +54,14 @@ export const kindLabel = (kind: string) =>
 
 /** Kinds whose threshold is a percentage. */
 const percent = new Set(['cpu', 'mem', 'swap', 'disk']);
-export const thresholdUnit = (kind: string) => (percent.has(kind) ? '%' : '');
+/** Kinds whose threshold is in °C (S3-THR-8). */
+const celsius = new Set(['cpu_temp', 'disk_temp']);
+export const thresholdUnit = (kind: string) =>
+	percent.has(kind) ? '%' : celsius.has(kind) ? '°C' : '';
 
 /** Kinds the hub compares with a threshold (S3-THR-1). It goes by the kind: a rule stored with 0 needs the field too. */
-export const hasThreshold = (kind: string) => percent.has(kind) || kind === 'load';
+export const hasThreshold = (kind: string) =>
+	percent.has(kind) || celsius.has(kind) || kind === 'load';
 
 /** A threshold the hub evaluates: above 0, and at most 100 for a percentage (S3-THR-1). */
 export const validThreshold = (kind: string, n: number | null | undefined) =>

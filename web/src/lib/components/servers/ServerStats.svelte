@@ -4,6 +4,7 @@
 	import { t, tn } from '#lib/i18n/index.svelte.js';
 	import { bytes, num } from './format.js';
 	import { fullestDisk, limit, over, type Effective } from './metrics.js';
+	import { hottest } from './temperature.js';
 
 	type Props = { latest: Latest; server: Server; eff: Record<ServerAlertKind, Effective> | null };
 	let { latest, server, eff }: Props = $props();
@@ -13,6 +14,12 @@
 	const loadLim = $derived(limit(eff, 'load'));
 	const tone = (bad: boolean) => (bad ? ('warning' as const) : undefined);
 	const [gib, unit] = $derived(s ? bytes(s.mem.used).split(' ') : ['—', '']);
+	const cpuTemp = $derived(hottest(latest.temps, 'cpu'));
+	const cpuNote = $derived(
+		[cores ? tn('servers.stat.cores', cores) : '', cpuTemp == null ? '' : `${num(cpuTemp)} °C`]
+			.filter(Boolean)
+			.join(' · ')
+	);
 	const swap = $derived(s && s.swap.total > 0 ? s.swap : null);
 </script>
 
@@ -22,7 +29,7 @@
 		value={num(s?.cpu)}
 		unit={s ? '%' : undefined}
 		tone={tone(over(s?.cpu, limit(eff, 'cpu')))}
-		note={cores ? tn('servers.stat.cores', cores) : '—'}
+		note={cpuNote || '—'}
 	/>
 	<StatCard
 		label={t('servers.metric.memory')}

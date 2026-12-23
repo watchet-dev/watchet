@@ -328,6 +328,8 @@ export default {
 	'alerts.kind.swap': 'Swap high',
 	'alerts.kind.disk': 'Disk full',
 	'alerts.kind.load': 'Load high',
+	'alerts.kind.cpu_temp': 'CPU temperature high',
+	'alerts.kind.disk_temp': 'Disk temperature high',
 	'alerts.kind.container_down': 'Container down',
 	'alerts.kind.error_new_issue': 'New error',
 	'alerts.kind.error_regression': 'Error came back',

@@ -332,6 +332,8 @@ export default {
 	'alerts.kind.swap': 'Высокое использование swap',
 	'alerts.kind.disk': 'Диск заполнен',
 	'alerts.kind.load': 'Высокая нагрузка',
+	'alerts.kind.cpu_temp': 'Высокая температура процессора',
+	'alerts.kind.disk_temp': 'Высокая температура диска',
 	'alerts.kind.container_down': 'Контейнер остановлен',
 	'alerts.kind.error_new_issue': 'Новая ошибка',
 	'alerts.kind.error_regression': 'Ошибка вернулась',

@@ -20,6 +20,8 @@ const KIND_SOURCE: Record<string, string> = {
 	swap: 'server',
 	disk: 'server',
 	load: 'server',
+	cpu_temp: 'server',
+	disk_temp: 'server',
 	container_down: 'server',
 	error_new_issue: 'error_project',
 	error_regression: 'error_project',
