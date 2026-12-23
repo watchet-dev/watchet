@@ -16,6 +16,7 @@ const base: MaintenanceWindow = {
 	until: null,
 	all: true,
 	items: [],
+	public_text: '',
 	next_start_ms: null,
 	created: 0,
 	updated: 0

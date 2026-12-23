@@ -51,6 +51,7 @@ type route struct {
 	observe   func(int)
 	upgrade   bool
 	rawBody   bool
+	shared    bool
 	cors      bool
 }
 
@@ -65,6 +66,9 @@ func BodyLimit(n int64) RouteOption { return func(r *route) { r.BodyLimit = n } 
 
 // RawBody accepts a body of any media type while enforcing the route's size limit.
 func RawBody() RouteOption { return func(r *route) { r.rawBody = true } }
+
+// Shared lets browsers and proxies keep a successful answer for a minute: it is the same for everyone who may ask.
+func Shared() RouteOption { return func(r *route) { r.shared = true } }
 
 // CORS enables the fixed SDK CORS policy and automatic preflight for a machine route.
 func CORS() RouteOption { return func(r *route) { r.cors = true } }
@@ -282,7 +286,7 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	response := &responseWriter{
 		ResponseWriter: w, head: req.Method == http.MethodHead,
 		id: id, api: api, secure: strings.HasPrefix(public, "https://"),
-		cors: entry != nil && entry.cors,
+		cors: entry != nil && entry.cors, shared: entry != nil && entry.shared,
 	}
 	routePattern := ""
 	defer func() {
@@ -425,6 +429,7 @@ type responseWriter struct {
 	api    bool
 	secure bool
 	cors   bool
+	shared bool
 }
 
 func (w *responseWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
@@ -461,6 +466,9 @@ func (w *responseWriter) WriteHeader(status int) {
 	}
 	if w.api {
 		apiHeaders(w.Header(), w.secure)
+	}
+	if w.shared && (status == http.StatusOK || status == http.StatusNotModified) {
+		w.Header().Set("Cache-Control", "public, max-age=60")
 	}
 	w.ResponseWriter.WriteHeader(status)
 }

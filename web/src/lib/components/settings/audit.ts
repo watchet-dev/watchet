@@ -17,6 +17,9 @@ export const ACTION_PREFIXES = [
 	'channel.',
 	'rule.',
 	'incident.',
+	'maintenance.',
+	'status.',
+	'reports.',
 	'backup_job.',
 	'backup_repo.'
 ];

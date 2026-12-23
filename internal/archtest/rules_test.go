@@ -545,7 +545,7 @@ func metricsImportAllowed(file, imported string) bool {
 			return ok && (slices.Contains(common, pkg) || pkg == "hub/hostmetrics")
 		}
 		return ok && (slices.Contains(common, pkg) ||
-			slices.Contains([]string{"hub/alerting", "hub/gateway", "hub/servers", "hub/maintenance", "hub/netcheck", "hub/dashboard"}, pkg))
+			slices.Contains([]string{"hub/alerting", "hub/gateway", "hub/servers", "hub/maintenance", "hub/netcheck", "hub/dashboard", "hub/status"}, pkg))
 	default:
 		return true
 	}

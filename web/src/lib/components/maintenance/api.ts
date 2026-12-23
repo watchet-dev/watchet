@@ -7,7 +7,10 @@ import type {
 } from '#lib/api/types/maintenance.js';
 import type { WindowDraft } from './form.js';
 
-export type StartDraft = Pick<WindowDraft, 'name' | 'duration_min' | 'all' | 'items'>;
+export type StartDraft = Pick<
+	WindowDraft,
+	'name' | 'duration_min' | 'all' | 'items' | 'public_text'
+>;
 
 export const historyPath = (slug: string) => ws(slug, '/maintenance/history');
 

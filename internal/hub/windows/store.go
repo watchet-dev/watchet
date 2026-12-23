@@ -13,8 +13,8 @@ import (
 
 const (
 	windowSelect = `SELECT w.id,w.workspace_id,w.name,w.repeat,w.start_local,w.time_zone,w.duration_min,w.weekdays,w.until_date,
- w.all_objects,w.next_start_ms,w.created,w.updated FROM maintenance_windows w WHERE `
-	runSelect = `SELECT r.id,r.window_id,r.name,r.all_objects,r.start_ms,r.end_ms FROM maintenance_runs r WHERE `
+ w.all_objects,w.next_start_ms,w.public_text,w.created,w.updated FROM maintenance_windows w WHERE `
+	runSelect = `SELECT r.id,r.window_id,r.name,r.all_objects,r.start_ms,r.end_ms,r.public_text FROM maintenance_runs r WHERE `
 
 	// unfinished keeps the windows with a run ahead or running (S20-WIN-4).
 	unfinished = `(w.next_start_ms IS NOT NULL OR EXISTS(SELECT 1 FROM maintenance_runs r WHERE r.window_id=w.id AND r.end_ms>?))`
@@ -49,7 +49,7 @@ func scanWindow(row scanner) (Window, error) {
 	var w Window
 	var weekdays string
 	err := row.Scan(&w.ID, &w.workspace, &w.Name, &w.Repeat, &w.Start, &w.TimeZone, &w.DurationMin, &weekdays, &w.Until,
-		&w.All, &w.NextStartMS, &w.Created, &w.Updated)
+		&w.All, &w.NextStartMS, &w.PublicText, &w.Created, &w.Updated)
 	if err == nil {
 		err = json.Unmarshal([]byte(weekdays), &w.Weekdays)
 	}
@@ -96,9 +96,9 @@ func insertWindow(ctx context.Context, tx *db.Tx, w Window, rid *string) error {
 		return err
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO maintenance_windows (id,workspace_id,name,repeat,start_local,time_zone,duration_min,
- weekdays,until_date,all_objects,next_start_ms,rid,created,updated) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+ weekdays,until_date,all_objects,next_start_ms,public_text,rid,created,updated) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		w.ID, w.workspace, w.Name, w.Repeat, w.Start, w.TimeZone, w.DurationMin, weekdays, w.Until, w.All,
-		w.NextStartMS, rid, w.Created, w.Updated)
+		w.NextStartMS, w.PublicText, rid, w.Created, w.Updated)
 	return err
 }
 
@@ -108,8 +108,8 @@ func updateWindow(ctx context.Context, tx *db.Tx, w Window) error {
 		return err
 	}
 	_, err = tx.ExecContext(ctx, `UPDATE maintenance_windows SET name=?,repeat=?,start_local=?,time_zone=?,duration_min=?,weekdays=?,
- until_date=?,all_objects=?,next_start_ms=?,updated=? WHERE workspace_id=? AND id=?`,
-		w.Name, w.Repeat, w.Start, w.TimeZone, w.DurationMin, weekdays, w.Until, w.All, w.NextStartMS, w.Updated,
+ until_date=?,all_objects=?,next_start_ms=?,public_text=?,updated=? WHERE workspace_id=? AND id=?`,
+		w.Name, w.Repeat, w.Start, w.TimeZone, w.DurationMin, weekdays, w.Until, w.All, w.NextStartMS, w.PublicText, w.Updated,
 		w.workspace, w.ID)
 	return err
 }
@@ -155,14 +155,14 @@ func runObjects(ctx context.Context, q db.Querier, id string) ([]Object, error) 
 
 func scanRun(row scanner) (Run, error) {
 	var r Run
-	err := row.Scan(&r.ID, &r.WindowID, &r.Name, &r.All, &r.StartMS, &r.EndMS)
+	err := row.Scan(&r.ID, &r.WindowID, &r.Name, &r.All, &r.StartMS, &r.EndMS, &r.PublicText)
 	return r, err
 }
 
 // insertRun stores a run with its objects; a run of the same window and start is already there after a repeat.
 func insertRun(ctx context.Context, tx *db.Tx, ws string, r Run, objects []Object) error {
-	result, err := tx.ExecContext(ctx, `INSERT INTO maintenance_runs (id,workspace_id,window_id,name,all_objects,start_ms,end_ms)
- VALUES (?,?,?,?,?,?,?) ON CONFLICT (window_id,start_ms) DO NOTHING`, r.ID, ws, r.WindowID, r.Name, r.All, r.StartMS, r.EndMS)
+	result, err := tx.ExecContext(ctx, `INSERT INTO maintenance_runs (id,workspace_id,window_id,name,all_objects,start_ms,end_ms,public_text)
+ VALUES (?,?,?,?,?,?,?,?) ON CONFLICT (window_id,start_ms) DO NOTHING`, r.ID, ws, r.WindowID, r.Name, r.All, r.StartMS, r.EndMS, r.PublicText)
 	if err != nil {
 		return err
 	}

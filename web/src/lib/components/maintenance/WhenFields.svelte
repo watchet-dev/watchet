@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Start, zone, length and the fields of a repeating window.
 	import Field from '#lib/components/common/Field.svelte';
+	import ZoneInput from '#lib/components/common/ZoneInput.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
@@ -8,7 +9,6 @@
 
 	type Props = { form: WindowForm; errors: Record<string, string> };
 	let { form = $bindable(), errors }: Props = $props();
-	const zones = Intl.supportedValuesOf('timeZone');
 
 	function toggleDay(day: number) {
 		form.weekdays = form.weekdays.includes(day)
@@ -32,17 +32,7 @@
 		/>
 	</Field>
 	<Field label={t('maintenance.form.time_zone')} id="mw-tz" error={errors.time_zone}>
-		<Input
-			id="mw-tz"
-			list="mw-tz-list"
-			autocomplete="off"
-			maxlength={64}
-			aria-invalid={!!errors.time_zone}
-			bind:value={form.time_zone}
-		/>
-		<datalist id="mw-tz-list">
-			{#each zones as z (z)}<option value={z}></option>{/each}
-		</datalist>
+		<ZoneInput id="mw-tz" invalid={!!errors.time_zone} bind:value={form.time_zone} />
 	</Field>
 </div>
 {#if form.repeat === 'weekly'}

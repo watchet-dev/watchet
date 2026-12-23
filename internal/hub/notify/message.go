@@ -64,6 +64,8 @@ func Icon(m Message) string {
 		return "🧪"
 	case "summary":
 		return "📋"
+	case reportEvent:
+		return "📊"
 	default:
 		return "ℹ️"
 	}

@@ -16,6 +16,8 @@ the `maintenance.manage` permission, which a workspace owner grants like the oth
 4. Set the start, the time zone and the length, from 1 minute to 7 days (at most 24 hours for a daily window). The
    zone is yours by default. A repeating window keeps its local time across clock changes, and can have a last date.
 5. Choose what it covers: the **Whole workspace**, or chosen groups, sites, servers and heartbeats.
+6. If a [status page](status-pages.md) shows some of it, write the **Text for status pages** that visitors read about
+   the work.
 
 A group stands for what it holds up to 2 minutes before the window starts, and a window of the whole workspace also
 covers what is added while it runs. A workspace holds up to 100 windows that are planned or running.

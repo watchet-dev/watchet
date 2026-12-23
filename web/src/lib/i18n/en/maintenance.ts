@@ -68,6 +68,9 @@ export default {
 	'maintenance.form.type.site': 'Sites',
 	'maintenance.form.type.server': 'Servers',
 	'maintenance.form.type.heartbeat': 'Heartbeats',
+	'maintenance.form.public_text': 'Text for status pages',
+	'maintenance.form.public_text_help':
+		'Visitors never see the name of the window. Without a text they read that work is planned.',
 	'maintenance.form.default_name': 'Maintenance',
 
 	'maintenance.edit': 'Edit',

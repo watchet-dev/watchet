@@ -225,3 +225,26 @@ func skipInterruptedTests(ctx context.Context, tx *db.Tx) error {
 		WHERE event = 'test' AND state = 'pending'`, tx.Now().UnixMilli())
 	return err
 }
+
+func linkReport(ctx context.Context, tx *db.Tx, d delivery, reportID string) error {
+	_, err := tx.ExecContext(ctx, "UPDATE notifications_log SET report_id = ? WHERE workspace_id IS ? AND id = ?", reportID, d.workspaceID, d.id)
+	return err
+}
+
+// attachment reads the full list of a report, nil when the report is a short one or is gone.
+func attachment(ctx context.Context, q db.Querier, d delivery) (*alerting.Attachment, error) {
+	var stored string
+	err := q.QueryRowContext(ctx, `SELECT r.report FROM notifications_log n JOIN report_sendings r ON r.id = n.report_id
+		WHERE n.workspace_id IS ? AND n.id = ?`, d.workspaceID, d.id).Scan(&stored)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var a alerting.Attachment
+	if err := json.Unmarshal([]byte(stored), &a); err != nil || a.CSV == "" {
+		return nil, err
+	}
+	return &a, nil
+}

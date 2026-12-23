@@ -103,7 +103,7 @@ func (f *muteFixture) pass(d time.Duration) {
 
 func (f *muteFixture) sent(step string, want ...string) {
 	f.t.Helper()
-	got, err := queryStrings(f.t.Context(), f.db.Reader(), "SELECT event FROM notifications_log ORDER BY created, id")
+	got, err := queryStrings(f.t.Context(), f.db.Reader(), "SELECT event FROM notifications_log ORDER BY created, rowid")
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -114,7 +114,7 @@ func (f *muteFixture) sent(step string, want ...string) {
 
 func (f *muteFixture) last() Message {
 	f.t.Helper()
-	bodies, err := queryStrings(f.t.Context(), f.db.Reader(), "SELECT body FROM notifications_log ORDER BY created DESC, id DESC LIMIT 1")
+	bodies, err := queryStrings(f.t.Context(), f.db.Reader(), "SELECT body FROM notifications_log ORDER BY created DESC, rowid DESC LIMIT 1")
 	if err != nil || len(bodies) != 1 {
 		f.t.Fatalf("last message: %v, %v", bodies, err)
 	}

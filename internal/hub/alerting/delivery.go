@@ -27,6 +27,15 @@ type Message struct {
 	// summary and messages stored before Stage 15.
 	Source   *MessageSource   `json:"source,omitempty"`
 	Incident *MessageIncident `json:"incident,omitempty"`
+	// Report is the full list of an uptime report. The sender reads it when it sends: a stored message is too short for it.
+	Report *Attachment `json:"-"`
+}
+
+// Attachment is the full list of an uptime report as a file and as data (S21-SCH-3).
+type Attachment struct {
+	Name string          `json:"name"`
+	CSV  string          `json:"csv"`
+	Data json.RawMessage `json:"data"`
 }
 
 // SourceKey names the object the message is about, "" for a test, a summary and messages stored before Stage 15.

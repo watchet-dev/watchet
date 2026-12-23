@@ -2,6 +2,7 @@ package quota
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/watchet-dev/watchet/internal/hub/access"
@@ -59,8 +60,10 @@ func (b *patchBody) Validate() httpx.FieldErrors {
 			fields["limits"] = httpx.FieldError{Code: "not_allowed", Message: "unregistered quota"}
 		case value == nil:
 			fields["limits."+name] = httpx.FieldError{Code: "invalid", Message: "expected an integer"}
-		case *value < 0 || *value > 1000:
-			fields["limits."+name] = httpx.FieldError{Code: "out_of_range", Message: "value must be between 0 and 1000"}
+		case *value < 0 || *value > b.service.highest(name):
+			fields["limits."+name] = httpx.FieldError{
+				Code: "out_of_range", Message: fmt.Sprintf("value must be between 0 and %d", b.service.highest(name)),
+			}
 		}
 	}
 	return fields

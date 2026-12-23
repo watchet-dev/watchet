@@ -26,7 +26,16 @@
 		onclearincident
 	}: Props = $props();
 
-	const events = ['opened', 'escalated', 'reminder', 'resolved', 'point', 'summary', 'test'];
+	const events = [
+		'opened',
+		'escalated',
+		'reminder',
+		'resolved',
+		'point',
+		'summary',
+		'report',
+		'test'
+	];
 </script>
 
 <div class="mb-4 flex flex-wrap items-center gap-3">

@@ -15,6 +15,8 @@
 	import IncidentFacts from '#lib/components/incidents/IncidentFacts.svelte';
 	import { kindLabel } from '#lib/components/notifications/kinds.js';
 	import { severityTone } from '#lib/components/overview/summary.js';
+	import IncidentMessages from '#lib/components/status/IncidentMessages.svelte';
+	import { onStatusPages } from '#lib/components/status/public.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
@@ -104,5 +106,10 @@
 			{/if}
 			<IncidentFacts {slug} {x} rule={rule?.data} {now} />
 		</section>
+		{#if onStatusPages(x.kind)}
+			{#key x.id}
+				<IncidentMessages {slug} incident={x.id} canWrite={auth.can(slug, 'status.manage')} />
+			{/key}
+		{/if}
 	{/if}
 </div>

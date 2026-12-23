@@ -148,7 +148,7 @@ export type Incident = {
 };
 
 export type DeliveryEvent =
-	'opened' | 'escalated' | 'reminder' | 'resolved' | 'point' | 'summary' | 'test';
+	'opened' | 'escalated' | 'reminder' | 'resolved' | 'point' | 'summary' | 'report' | 'test';
 export type DeliveryState = 'pending' | 'sent' | 'failed' | 'skipped';
 
 export type Delivery = {

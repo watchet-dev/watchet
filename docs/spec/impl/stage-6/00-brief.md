@@ -60,6 +60,7 @@ invites and admin membership powers, and nothing else. The screens are in
 | `heartbeats.manage` | heartbeat monitors: create, edit, delete, pause, resume, mute, see and regenerate the ping URL |
 | `groups.manage` | groups: create, rename, delete (moving items into a group needs the item type's key) |
 | `maintenance.manage` | maintenance windows: create, edit, delete, start now, end now |
+| `status.manage` | status pages, messages on incidents, report schedules: create, edit, delete, send now |
 | `errors.projects` | error projects: create, edit, delete, rotate key, test event |
 | `errors.triage` | issue status changes, bulk actions, delete |
 | `alerts.manage` | channels and alert rules, server thresholds |

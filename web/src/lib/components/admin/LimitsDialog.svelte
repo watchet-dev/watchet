@@ -14,7 +14,13 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { errorMessage } from '#lib/utils/errors.js';
 	import LimitsFields from './LimitsFields.svelte';
-	import { draftOfLimits, invalidLimits, limitsPatch, type LimitsDraft } from './limits.js';
+	import {
+		draftOfLimits,
+		invalidLimits,
+		limitMax,
+		limitsPatch,
+		type LimitsDraft
+	} from './limits.js';
 
 	type Props = {
 		open: boolean;
@@ -53,7 +59,9 @@
 	});
 
 	const errors = $derived({
-		...Object.fromEntries(invalidLimits(draft).map((n) => [n, t('admin.ws.limit_invalid')])),
+		...Object.fromEntries(
+			invalidLimits(draft).map((n) => [n, t('admin.ws.limit_invalid', { max: limitMax(n) })])
+		),
 		...serverErrors
 	});
 	const patch = $derived(current ? limitsPatch(current, draft) : {});

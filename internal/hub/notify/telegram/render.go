@@ -11,18 +11,23 @@ const markdownSpecial = "_*[]()~`>#+-=|{}.!\\"
 
 // Render formats an alert as Telegram MarkdownV2, bounded to 4096 UTF-16 units.
 func Render(m notify.Message) string {
-	const limit = 4096
+	text, _ := render(m, 4096)
+	return text
+}
+
+// render also reports whether the text or the link had to be cut.
+func render(m notify.Message, limit int) (text string, cut bool) {
 	prefix := notify.Icon(m) + " *"
 	title, titleUnits, titleCut := escape(m.Title, markdownSpecial, limit-units(prefix)-2)
 	if titleCut {
-		return prefix + title + "*…"
+		return prefix + title + "*…", true
 	}
 	heading := prefix + title + "*"
 	suffix := ""
 	if m.URL != "" {
 		label, _, _ := escape(alerttext.OpenLabel(m.Lang), markdownSpecial, limit)
-		link, _, cut := escape(m.URL, ")\\", limit)
-		if !cut {
+		link, _, linkCut := escape(m.URL, ")\\", limit)
+		if !linkCut {
 			suffix = "\n[" + label + "](" + link + ")"
 		}
 	}
@@ -31,13 +36,13 @@ func Render(m notify.Message) string {
 	if body != "" {
 		body = "\n" + body
 	}
-	escaped, _, cut := escape(body, markdownSpecial, remaining-units(suffix))
-	if !cut && (m.URL == "" || suffix != "") && remaining >= units(suffix) {
-		return heading + escaped + suffix
+	escaped, _, bodyCut := escape(body, markdownSpecial, remaining-units(suffix))
+	if !bodyCut && (m.URL == "" || suffix != "") && remaining >= units(suffix) {
+		return heading + escaped + suffix, false
 	}
 	// Keep the heading and the escape sequences intact. A partial link is invalid.
 	escaped, _, _ = escape(body, markdownSpecial, remaining-1)
-	return heading + escaped + "…"
+	return heading + escaped + "…", true
 }
 
 func units(s string) int {

@@ -13,7 +13,7 @@ import (
 // Delivery is one notifications_log row without its body.
 type Delivery = alerting.Delivery
 
-var deliveryEvents = []string{"opened", "escalated", "resolved", "reminder", "point", "test", "summary"}
+var deliveryEvents = []string{"opened", "escalated", "resolved", "reminder", "point", "test", "summary", "report"}
 
 // one returns the single value of a query parameter; repeated values are a bad request.
 func one(query url.Values, name string) (string, bool, error) {

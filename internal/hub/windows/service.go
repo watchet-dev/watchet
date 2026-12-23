@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -19,6 +18,7 @@ const (
 	// MaxWindows is the number of unfinished windows a workspace may hold (S20-WIN-4).
 	MaxWindows = 100
 	maxObjects = 200
+	maxText    = 500
 
 	// Lead is how long before its start a run is created (S20-RUN-1).
 	Lead = 2 * time.Minute
@@ -28,8 +28,6 @@ const (
 	keepFinished = 24 * time.Hour
 )
 
-var validRID = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
-
 // Window is a planned maintenance as the API returns it.
 type Window struct {
 	ID   string `json:"id"`
@@ -38,6 +36,7 @@ type Window struct {
 	All         bool     `json:"all"`
 	Objects     []Object `json:"items"`
 	NextStartMS *int64   `json:"next_start_ms"`
+	PublicText  string   `json:"public_text"` // for the visitors of status pages (S21-WIN-1)
 	Created     int64    `json:"created"`
 	Updated     int64    `json:"updated"`
 	workspace   string
@@ -52,6 +51,8 @@ type Run struct {
 	StartMS  int64    `json:"start_ms"`
 	EndMS    int64    `json:"end_ms"`
 	Objects  []Object `json:"items,omitempty"`
+
+	PublicText string `json:"public_text"`
 }
 
 // Item is an object a window may cover, with the group it is in.
@@ -104,7 +105,8 @@ type Input struct {
 	Name string `json:"name"`
 	Schedule
 	Scope
-	RID *string `json:"rid"`
+	PublicText string  `json:"public_text"`
+	RID        *string `json:"rid"`
 }
 
 // Validate checks everything that needs neither the clock nor the database.
@@ -113,7 +115,8 @@ func (i Input) Validate() httpx.FieldErrors {
 	errs.Add("name", httpx.NameError(i.Name))
 	i.Schedule.check(errs)
 	i.Scope.check(errs)
-	errs.Add("rid", ridError(i.RID))
+	errs.Add("public_text", textError(i.PublicText))
+	errs.Add("rid", httpx.RIDError(i.RID))
 	return errs
 }
 
@@ -122,7 +125,8 @@ type StartInput struct {
 	Name        string `json:"name"`
 	DurationMin int    `json:"duration_min"`
 	Scope
-	RID *string `json:"rid"`
+	PublicText string  `json:"public_text"`
+	RID        *string `json:"rid"`
 }
 
 // Validate checks everything that needs neither the clock nor the database.
@@ -131,13 +135,14 @@ func (i StartInput) Validate() httpx.FieldErrors {
 	errs.Add("name", httpx.NameError(i.Name))
 	errs.Add("duration_min", durationError(i.DurationMin, Once))
 	i.check(errs)
-	errs.Add("rid", ridError(i.RID))
+	errs.Add("public_text", textError(i.PublicText))
+	errs.Add("rid", httpx.RIDError(i.RID))
 	return errs
 }
 
-func ridError(rid *string) *httpx.FieldError {
-	if rid != nil && !validRID.MatchString(*rid) {
-		return invalid("expected 1 to 64 letters, digits, dots, dashes or underscores")
+func textError(text string) *httpx.FieldError {
+	if len([]rune(text)) > maxText {
+		return &httpx.FieldError{Code: "too_long", Message: "expected at most 500 characters"}
 	}
 	return nil
 }
@@ -285,7 +290,7 @@ func (s *Service) add(ctx context.Context, tx *db.Tx, w *Window, scope Scope, ri
 
 // Create plans a new window and returns its id.
 func (s *Service) Create(ctx context.Context, tx *db.Tx, ws, actor string, in Input) (string, error) {
-	w := Window{workspace: ws, Name: strings.TrimSpace(in.Name), Schedule: in.Schedule}
+	w := Window{workspace: ws, Name: strings.TrimSpace(in.Name), Schedule: in.Schedule, PublicText: strings.TrimSpace(in.PublicText)}
 	repeated, err := s.add(ctx, tx, &w, in.Scope, in.RID)
 	if err != nil || repeated {
 		return w.ID, err
@@ -306,7 +311,7 @@ func (s *Service) Create(ctx context.Context, tx *db.Tx, ws, actor string, in In
 // Start opens a window now for a number of minutes (S20-RUN-3).
 func (s *Service) Start(ctx context.Context, tx *db.Tx, ws, actor string, in StartInput) (string, error) {
 	now := tx.Now()
-	w := Window{workspace: ws, Name: strings.TrimSpace(in.Name), Schedule: Schedule{
+	w := Window{workspace: ws, Name: strings.TrimSpace(in.Name), PublicText: strings.TrimSpace(in.PublicText), Schedule: Schedule{
 		Repeat: Once, Start: now.UTC().Format(localLayout), TimeZone: "UTC", DurationMin: in.DurationMin, Weekdays: []int{},
 	}}
 	repeated, err := s.add(ctx, tx, &w, in.Scope, in.RID)
@@ -341,6 +346,7 @@ func (s *Service) Update(ctx context.Context, tx *db.Tx, ws, actor, id string, i
 	if err != nil {
 		return err
 	}
+	w.PublicText = strings.TrimSpace(in.PublicText)
 	w.Name, w.Schedule, w.All, w.Updated = strings.TrimSpace(in.Name), in.Schedule, in.All, now.UnixMilli()
 	if w.NextStartMS, err = firstStart(in.Schedule, now); err != nil {
 		return err
@@ -445,7 +451,7 @@ func (s *Service) insertRuns(ctx context.Context, tx *db.Tx, w Window, starts []
 	for _, start := range starts {
 		run := Run{
 			ID: db.NewID(s.clock), WindowID: w.ID, Name: w.Name, All: w.All,
-			StartMS: start.UnixMilli(), EndMS: start.Add(w.duration()).UnixMilli(),
+			StartMS: start.UnixMilli(), EndMS: start.Add(w.duration()).UnixMilli(), PublicText: w.PublicText,
 		}
 		if err := insertRun(ctx, tx, w.workspace, run, objects); err != nil {
 			return err

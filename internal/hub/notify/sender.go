@@ -294,6 +294,10 @@ func (s *Sender) process(ctx context.Context, channel *channelState, d delivery,
 		if test {
 			return s.skip(ctx, d, "rate_limited")
 		}
+		if d.event == reportEvent {
+			// A report waits for its turn: a summary of missed alerts would lose it.
+			return TestResult{}, nil
+		}
 		if e, ok := n.(RateExempt); !ok || !e.RateExempt(cfg, m) {
 			return TestResult{}, s.collapse(ctx, d, next)
 		}
@@ -302,6 +306,11 @@ func (s *Sender) process(ctx context.Context, channel *channelState, d delivery,
 		m.Fields = make(map[string]string, 1)
 	}
 	m.Fields["delivery_id"] = d.id
+	if d.event == reportEvent {
+		if m.Report, err = attachment(ctx, s.db.Reader(), d); err != nil {
+			return TestResult{}, err
+		}
+	}
 	attempt, err := s.send(ctx, channel, d.workspaceID, m, func(ctx context.Context) (Notifier, json.RawMessage, error) {
 		// The row or channel may have changed while waiting for a send slot: send with the current config.
 		if _, pending, err := readPending(ctx, s.db.Reader(), d, s.clock.Now()); err != nil {

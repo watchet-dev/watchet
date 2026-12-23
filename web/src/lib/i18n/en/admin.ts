@@ -93,7 +93,7 @@ export default {
 	'admin.ws.limits_help':
 		'A lower limit deletes nothing: the workspace only cannot add more. 0 allows none.',
 	'admin.ws.limits_saved': 'Limits of {name} saved',
-	'admin.ws.limit_invalid': 'A whole number from 0 to 1000',
+	'admin.ws.limit_invalid': 'A whole number from 0 to {max}',
 	'admin.ws.private_label': 'Allow private targets',
 	'admin.ws.private_hint':
 		'Site checks may reach LAN, Tailscale and this hub’s own addresses, and the workspace’s own backup storage may be there too: an SFTP server or a bucket at a private http:// address.',

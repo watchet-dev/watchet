@@ -9,7 +9,7 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { draftOfNum, numOfDraft } from '#lib/utils/stepper.js';
 	import { GIB_QUOTA, isQuota } from '#lib/components/common/quotas.js';
-	import { LIMIT_MAX, limitNames, type LimitsDraft } from './limits.js';
+	import { limitMax, limitNames, type LimitsDraft } from './limits.js';
 
 	type Props = {
 		current: WorkspaceLimits;
@@ -29,7 +29,7 @@
 			<NumberInput
 				id="limit-{n}"
 				min={0}
-				max={LIMIT_MAX}
+				max={limitMax(n)}
 				step={1}
 				unit={unit(n)}
 				bind:value={() => numOfDraft(draft.limits[n]), (v) => (draft.limits[n] = draftOfNum(v))}

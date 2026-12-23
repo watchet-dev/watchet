@@ -43,6 +43,8 @@ type Payload struct {
 	Incident   *Incident               `json:"incident"`
 	DeliveryID string                  `json:"delivery_id"`
 	SentAt     string                  `json:"sent_at"`
+	// Report is the full list of an uptime report (S21-SCH-3).
+	Report json.RawMessage `json:"report,omitempty"`
 }
 
 // Incident is the incident part of a payload; ResolvedAt and DurationS are null while it is open.
@@ -57,7 +59,7 @@ type Incident struct {
 // Event names a message's event in a payload.
 func Event(event string) string {
 	switch event {
-	case "test", "summary":
+	case "test", "summary", "report":
 		return event
 	default:
 		return "incident." + event
@@ -74,6 +76,9 @@ func NewPayload(m notify.Message, now time.Time) Payload {
 	}
 	if p.Severity == "" {
 		p.Severity = string(alerting.Info)
+	}
+	if m.Report != nil {
+		p.Report = m.Report.Data
 	}
 	if i := m.Incident; i != nil {
 		p.Incident = &Incident{ID: i.ID, Kind: i.Kind, StartedAt: stamp(i.StartedAt)}

@@ -298,6 +298,7 @@ export default {
 	'notifications.event.resolved': 'Решён',
 	'notifications.event.point': 'Уведомление',
 	'notifications.event.summary': 'Другие алерты',
+	'notifications.event.report': 'Отчёт',
 	'notifications.event.test': 'Тест',
 	'notifications.state.sent': 'Доставлено',
 	'notifications.state.failed': 'Ошибка',

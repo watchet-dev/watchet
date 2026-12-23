@@ -185,6 +185,9 @@ func (n *Notifier) SendRef(ctx context.Context, raw json.RawMessage, m notify.Me
 	if err != nil {
 		return "", err
 	}
+	if m.Report != nil {
+		return n.sendReport(ctx, cfg, m)
+	}
 	var keyboard *Keyboard
 	if _, hub := ParseHubConfig(raw); hub {
 		if k, ok := n.alertActions(m); ok {
@@ -340,11 +343,15 @@ func (n *Notifier) call(ctx context.Context, cfg config, method string, payload,
 	if err != nil {
 		return errors.New("telegram: could not encode request")
 	}
+	return n.post(ctx, cfg, method, "application/json", body, out)
+}
+
+func (n *Notifier) post(ctx context.Context, cfg config, method, contentType string, body []byte, out any) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, n.baseURL+"/bot"+cfg.token+"/"+method, bytes.NewReader(body))
 	if err != nil {
 		return errors.New("telegram: could not create request")
 	}
-	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Type", contentType)
 	resp, err := n.client.Do(req)
 	if err != nil {
 		return cfg.transportError(err)

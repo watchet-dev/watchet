@@ -1,14 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MaintenanceRun, MaintenanceWindow } from '#lib/api/types/maintenance.js';
-import {
-	coveredUntil,
-	durationOf,
-	emptyForm,
-	formFromWindow,
-	requestIds,
-	toDraft,
-	validate
-} from './form.js';
+import { coveredUntil, durationOf, emptyForm, formFromWindow, toDraft, validate } from './form.js';
 
 const base = () => ({ ...emptyForm('Europe/Berlin', '2026-03-05T03:00'), name: 'Nightly' });
 
@@ -56,6 +48,7 @@ describe('window form', () => {
 			time_zone: 'UTC',
 			duration_min: 95,
 			weekdays: [1, 3],
+			public_text: 'Moving',
 			until: null,
 			all: false,
 			items: [{ type: 'group', id: 'g', name: 'Client' }],
@@ -72,7 +65,8 @@ describe('window form', () => {
 			weekdays: [1, 3],
 			until: null,
 			all: false,
-			items: [{ type: 'group', id: 'g' }]
+			items: [{ type: 'group', id: 'g' }],
+			public_text: 'Moving'
 		});
 	});
 });
@@ -93,15 +87,5 @@ describe('coveredUntil', () => {
 		expect(coveredUntil(runs, 'site', 's')).toBe(20);
 		expect(coveredUntil(runs, 'site', 'other')).toBe(10);
 		expect(coveredUntil(runs.slice(1), 'server', 's')).toBeNull();
-	});
-});
-
-describe('requestIds', () => {
-	it('S20-API-3 keeps the id of a repeated send and changes it with the draft', () => {
-		const ridOf = requestIds();
-		const first = ridOf({ minutes: 30 });
-		expect(first).toMatch(/^[A-Za-z0-9._-]{1,64}$/);
-		expect(ridOf({ minutes: 30 })).toBe(first);
-		expect(ridOf({ minutes: 120 })).not.toBe(first);
 	});
 });

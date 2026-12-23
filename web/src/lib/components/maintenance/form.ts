@@ -23,11 +23,20 @@ export type WindowForm = {
 	until: string;
 	all: boolean;
 	items: WindowObject[];
+	public_text: string;
 };
 
 export type WindowDraft = Pick<
 	MaintenanceWindow,
-	'name' | 'repeat' | 'start' | 'time_zone' | 'duration_min' | 'weekdays' | 'until' | 'all'
+	| 'name'
+	| 'repeat'
+	| 'start'
+	| 'time_zone'
+	| 'duration_min'
+	| 'weekdays'
+	| 'until'
+	| 'all'
+	| 'public_text'
 > & { items: WindowObject[] };
 
 export function emptyForm(zone: string, start: string): WindowForm {
@@ -41,7 +50,8 @@ export function emptyForm(zone: string, start: string): WindowForm {
 		weekdays: [],
 		until: '',
 		all: true,
-		items: []
+		items: [],
+		public_text: ''
 	};
 }
 
@@ -56,7 +66,8 @@ export function formFromWindow(w: MaintenanceWindow): WindowForm {
 		weekdays: [...w.weekdays],
 		until: w.until ?? '',
 		all: w.all,
-		items: w.items.map((o) => ({ ...o }))
+		items: w.items.map((o) => ({ ...o })),
+		public_text: w.public_text
 	};
 }
 
@@ -77,7 +88,8 @@ export function toDraft(f: WindowForm): WindowDraft {
 		weekdays: f.repeat === 'weekly' ? [...f.weekdays].sort((a, b) => a - b) : [],
 		until: f.repeat !== 'once' && f.until ? f.until : null,
 		all: f.all,
-		items: f.all ? [] : f.items.map(({ type, id }) => ({ type, id }))
+		items: f.all ? [] : f.items.map(({ type, id }) => ({ type, id })),
+		public_text: f.public_text.trim()
 	};
 }
 
@@ -104,21 +116,4 @@ export function coveredUntil(
 		.filter((r) => r.all || r.items?.some((o) => o.type === type && o.id === id))
 		.map((r) => r.end_ms);
 	return ends.length ? Math.max(...ends) : null;
-}
-
-/**
- * Request ids of one open form: the same draft sent again keeps its id, so the hub makes one window; a changed
- * draft gets a new one, so the hub does not answer with the window of the earlier send (S20-API-3).
- */
-export function requestIds(): (draft: unknown) => string {
-	let sent = '';
-	let rid = '';
-	return (draft) => {
-		const body = JSON.stringify(draft);
-		if (body !== sent) {
-			sent = body;
-			rid = Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(36)).join('-');
-		}
-		return rid;
-	};
 }
