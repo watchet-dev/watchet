@@ -73,3 +73,6 @@
   counts are functions in sites, servers and heartbeats (`SiteGroupCounts`, `GroupCounts`), registered with
   `groups.Service.RegisterCount` in the app registry. The architecture test S2-DB-4 refused sites SQL placed in
   `internal/hub/groups` (2026-12-21).
+- A `PATCH` is decoded over a copy of the stored struct, and `json.Unmarshal` writes a list into the slice the copy
+  shares with the original: clone the slice first when the code compares old and new. `dns_records` compared equal to
+  itself and a new expected record was not checked at once (2026-12-23).

@@ -7,6 +7,15 @@
   and the time of the last event also when the events have expired.
 - Migration 0030 adds a table of hourly event counts per project and the time of its last event, and fills both from
   the issues stored so far.
+- DNS record checks, a new check type under **Sites**: the hub asks for the A, AAAA, CNAME, MX, TXT, NS or CAA records
+  of a name and compares them with the expected ones: exactly these, at least these, or no record. A wrong, missing or
+  changed record opens an incident that names the expected and the received records. A check asks the hub's resolver or
+  a DNS server you name, and **Fill with current records** takes the present ones into the form. See
+  [Sites](docs/sites.md#dns-record-checks).
+- Without private targets a DNS check cannot be used to look into the hub's own network: internal names, also
+  behind a public alias, are refused and private addresses in the answers of the hub's resolver are hidden.
+- Migration 0031 rebuilds the sites table for the new type; existing checks and their history stay as they are. New
+  dependency: `golang.org/x/net` (BSD), only its DNS message parser.
 
 ## v0.3.1
 

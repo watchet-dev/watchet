@@ -47,6 +47,7 @@ type Service struct {
 	probe         *probe.HTTP
 	tcp           *probe.TCP
 	ping          *probe.Ping
+	dns           *probe.DNS
 	tls           *probe.TLS
 	domains       DomainLookup
 	pingAvailable func() bool
@@ -76,6 +77,7 @@ func New(d *db.DB, c clock.Clock, log *slog.Logger, keys *secrets.Keyring,
 	s := &Service{
 		db: d, clock: c, log: log, keys: keys, egress: clients, engine: engine,
 		probe: probe.NewHTTP(c, clients), tcp: probe.NewTCP(c, clients), ping: probe.NewPing(c, clients),
+		dns: probe.NewDNS(c, clients),
 		tls: probe.NewTLS(c, clients), domains: domain.NewClient(c, clients), pingAvailable: egress.PingAvailable,
 		confirm: confirmation{confirm: network.Confirm},
 		scopes:  make(map[schedule.Key]checkScope),

@@ -809,7 +809,7 @@ CREATE TABLE site_status_log (
 CREATE TABLE "sites" (
     id                   TEXT PRIMARY KEY,
     workspace_id         TEXT NOT NULL REFERENCES workspaces (id),
-    type                 TEXT NOT NULL DEFAULT 'http' CHECK (type IN ('http', 'tcp', 'ping')),
+    type                 TEXT NOT NULL DEFAULT 'http' CHECK (type IN ('http', 'tcp', 'ping', 'dns')),
     name                 TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 80),
     url                  TEXT NOT NULL DEFAULT '' CHECK (length(url) <= 2048),
     host                 TEXT NOT NULL DEFAULT '' CHECK (length(host) <= 253 AND host = lower(host)),
@@ -835,7 +835,16 @@ CREATE TABLE "sites" (
     muted_until_ms       INTEGER,
     config_rev           INTEGER NOT NULL DEFAULT 1 CHECK (config_rev >= 1),
     created              INTEGER NOT NULL,
-    updated              INTEGER NOT NULL, group_id TEXT REFERENCES item_groups (id) ON DELETE SET NULL, body_sealed TEXT NOT NULL DEFAULT '',
+    updated              INTEGER NOT NULL,
+    group_id             TEXT REFERENCES item_groups (id) ON DELETE SET NULL,
+    body_sealed          TEXT NOT NULL DEFAULT '',
+    dns_type             TEXT NOT NULL DEFAULT ''
+                             CHECK (dns_type IN ('', 'A', 'AAAA', 'CNAME', 'MX', 'TXT', 'NS', 'CAA')),
+    dns_mode             TEXT NOT NULL DEFAULT '' CHECK (dns_mode IN ('', 'exact', 'contains', 'absent')),
+    dns_records          TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(dns_records)
+                             AND json_type(dns_records) = 'array' AND json_array_length(dns_records) <= 20
+                             AND length(dns_records) <= 16384),
+    dns_server           TEXT NOT NULL DEFAULT '' CHECK (length(dns_server) <= 270 AND dns_server = lower(dns_server)),
     CHECK (timeout_ms < interval_s * 1000),
     CHECK (latency_threshold_ms <= timeout_ms),
     CHECK (method = 'POST' OR body = ''),
@@ -847,7 +856,11 @@ CREATE TABLE "sites" (
         WHEN 'tcp' THEN url = '' AND host <> '' AND port IS NOT NULL
         ELSE url = '' AND host <> '' AND port IS NULL END),
     CHECK (type = 'http' OR (method = 'GET' AND body = '' AND headers = '' AND keyword = '' AND tls_skip_verify = 0
-        AND check_ssl = 0 AND check_domain = 0))
+        AND check_ssl = 0 AND check_domain = 0)),
+    -- S22-MIG-2: what a DNS check asks for and expects.
+    CHECK (CASE type
+        WHEN 'dns' THEN dns_type <> '' AND dns_mode <> '' AND (dns_mode = 'absent') = (json_array_length(dns_records) = 0)
+        ELSE dns_type = '' AND dns_mode = '' AND dns_records = '[]' AND dns_server = '' END)
 ) STRICT;
 CREATE TABLE ssl_target_sites (
     ssl_target_id TEXT NOT NULL REFERENCES ssl_targets (id) ON DELETE CASCADE,

@@ -30,9 +30,10 @@ const (
 	typeHTTP = "http"
 	typeTCP  = "tcp"
 	typePing = "ping"
+	typeDNS  = "dns"
 )
 
-// httpOnly are the fields TCP and ping checks refuse (S11-VAL-3). The domain check rides on the certificate
+// httpOnly are the fields TCP, ping and DNS checks refuse (S11-VAL-3, S22-VAL-5). The domain check rides on the certificate
 // target of an HTTPS site, so it is HTTP-only like check_ssl.
 var httpOnly = []string{
 	"url", "method", "body", "headers", "expected_status", "keyword", "keyword_mode", "follow_redirects",
@@ -44,7 +45,7 @@ type siteRules struct {
 	now    time.Time
 	allow  allowAddress
 	policy egress.Policy
-	// lookup is the resolution of a TCP or ping host made before the transaction (S11-VAL-4).
+	// lookup is the resolution of a TCP or ping host or a DNS server made before the transaction (S11-VAL-4).
 	lookup HostLookup
 	// ping reports whether the hub can open ping sockets (S11-VAL-5); nil means it cannot.
 	ping func() bool
@@ -54,6 +55,7 @@ func validSiteDefaults() Site {
 	return Site{
 		Type: typeHTTP, Method: "GET", FollowRedirects: true, IntervalS: 60, TimeoutMS: 10000,
 		ExpectedStatus: "200-399", KeywordMode: "contains", FailThreshold: 2, Tags: []string{}, CheckDomain: true,
+		DNSRecords: []string{},
 	}
 }
 
@@ -63,6 +65,8 @@ func validateSite(input Fields, site Site, savedURL string, headers map[string]s
 		site = validSiteDefaults()
 	}
 	stored := site.Type
+	// Decoding writes into the slice, which the caller's site shares.
+	site.DNSRecords = slices.Clone(site.DNSRecords)
 	var headerJSON json.RawMessage
 	errors := httpx.FieldErrors{}
 	fields, err := decodeFields(input, map[string]any{
@@ -73,6 +77,7 @@ func validateSite(input Fields, site Site, savedURL string, headers map[string]s
 		"tls_skip_verify": &site.InsecureTLS, "tags": &site.Tags, "fail_threshold": &site.FailThreshold,
 		"latency_threshold_ms": &site.LatencyThresholdMS, "check_ssl": &site.CheckSSL, "check_domain": &site.CheckDomain,
 		"muted_until_ms": &site.MutedUntilMS, "group_id": &site.GroupID,
+		"dns_type": &site.DNSType, "dns_mode": &site.DNSMode, "dns_records": &site.DNSRecords, "dns_server": &site.DNSServer,
 	}, errors)
 	if err != nil {
 		return Site{}, nil, nil, err
@@ -80,6 +85,9 @@ func validateSite(input Fields, site Site, savedURL string, headers map[string]s
 	validateType(site.Type, stored, create, rules.ping, errors)
 	var u *url.URL
 	target := ""
+	if site.Type != typeDNS {
+		refuseFields(input, dnsOnly, "only DNS checks have DNS settings", errors)
+	}
 	switch site.Type {
 	case typeHTTP:
 		if u = httpTarget(input, &site, rules, errors); u != nil {
@@ -87,6 +95,8 @@ func validateSite(input Fields, site Site, savedURL string, headers map[string]s
 		}
 	case typeTCP, typePing:
 		target = rawTarget(input, &site, rules, errors)
+	case typeDNS:
+		target = dnsTarget(input, &site, rules, errors)
 	}
 	site.Name = strings.TrimSpace(site.Name)
 	if site.Name == "" && create {
@@ -130,8 +140,8 @@ func validateType(kind, stored string, create bool, ping func() bool, fields htt
 	switch {
 	case !create && kind != stored:
 		addField(fields, "type", "not_allowed", "a check keeps its type")
-	case kind != typeHTTP && kind != typeTCP && kind != typePing:
-		addField(fields, "type", "invalid", "expected http, tcp or ping")
+	case kind != typeHTTP && kind != typeTCP && kind != typePing && kind != typeDNS:
+		addField(fields, "type", "invalid", "expected http, tcp, ping or dns")
 	case create && kind == typePing && (ping == nil || !ping()):
 		addField(fields, "type", "ping_unavailable", "ping is not available on this hub")
 	}
@@ -139,11 +149,7 @@ func validateType(kind, stored string, create bool, ping func() bool, fields htt
 
 // httpTarget canonicalizes the URL of an HTTP check, which has no host or port of its own (S11-VAL-2).
 func httpTarget(input Fields, site *Site, rules siteRules, fields httpx.FieldErrors) *url.URL {
-	for _, name := range []string{"host", "port"} {
-		if input[name] != nil {
-			addField(fields, name, "not_allowed", "HTTP checks take their target from the URL")
-		}
-	}
+	refuseFields(input, []string{"host", "port"}, "HTTP checks take their target from the URL", fields)
 	u, code := canonicalURL(site.URL, rules.allow, rules.policy)
 	if code != "" {
 		addField(fields, "url", code, "expected a permitted HTTP or HTTPS URL")
@@ -157,11 +163,7 @@ func httpTarget(input Fields, site *Site, rules siteRules, fields httpx.FieldErr
 // (S11-VAL-1 to S11-VAL-4).
 func rawTarget(input Fields, site *Site, rules siteRules, fields httpx.FieldErrors) string {
 	site.CheckDomain = false
-	for _, name := range httpOnly {
-		if input[name] != nil {
-			addField(fields, name, "not_allowed", "TCP and ping checks have no HTTP settings")
-		}
-	}
+	refuseFields(input, httpOnly, "TCP and ping checks have no HTTP settings", fields)
 	switch {
 	case site.Type == typePing && input["port"] != nil:
 		addField(fields, "port", "not_allowed", "ping checks have no port")

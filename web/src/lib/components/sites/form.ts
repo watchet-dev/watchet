@@ -1,9 +1,21 @@
 // The add/edit site form: its state, defaults and the
 // conversion to the API draft (docs/spec/impl/stage-2/03-api.md, "Writable site fields"; the check
-// types of docs/spec/impl/stage-11/00-tcp-ping.md).
-import type { KeywordMode, Site, SiteDraft, SiteMethod, SiteType } from '#lib/api/types/sites.js';
+// types of docs/spec/impl/stage-11/00-tcp-ping.md and docs/spec/impl/stage-22/00-dns-check.md).
+import type {
+	DnsMode,
+	DnsType,
+	KeywordMode,
+	Site,
+	SiteDraft,
+	SiteMethod,
+	SiteType
+} from '#lib/api/types/sites.js';
 
-export const SITE_TYPES: SiteType[] = ['http', 'tcp', 'ping'];
+export const SITE_TYPES: SiteType[] = ['http', 'tcp', 'ping', 'dns'];
+export const DNS_TYPES: DnsType[] = ['A', 'AAAA', 'CNAME', 'MX', 'TXT', 'NS', 'CAA'];
+export const DNS_MODES: DnsMode[] = ['exact', 'contains', 'absent'];
+/** S22-VAL-2 */
+const MAX_DNS_RECORDS = 20;
 export const INTERVALS = [30, 60, 120, 300, 600, 1800, 3600];
 export const MASK = '••••';
 
@@ -18,10 +30,16 @@ export type HeaderRow = {
 export type SiteForm = {
 	type: SiteType;
 	url: string;
-	/** Target of a TCP or ping check. */
+	/** Target of a TCP or ping check, or the name a DNS check asks for. */
 	host: string;
 	/** Port of a TCP check; null while the field is empty. */
 	port: number | null;
+	dns_type: DnsType;
+	dns_mode: DnsMode;
+	/** One record per line. */
+	dns_records: string;
+	/** Empty = the hub's own resolver. */
+	dns_server: string;
 	name: string;
 	method: SiteMethod;
 	body: string;
@@ -66,6 +84,10 @@ export function emptyForm(): SiteForm {
 		url: '',
 		host: '',
 		port: null,
+		dns_type: 'A',
+		dns_mode: 'exact',
+		dns_records: '',
+		dns_server: '',
 		name: '',
 		method: 'GET',
 		body: '',
@@ -93,6 +115,10 @@ export function formFromSite(s: Site, now = Date.now()): SiteForm {
 		url: s.url,
 		host: s.host,
 		port: s.port,
+		dns_type: s.dns_type || 'A',
+		dns_mode: s.dns_mode || 'exact',
+		dns_records: s.dns_records.join('\n'),
+		dns_server: s.dns_server,
 		name: s.name,
 		method: s.method,
 		body: s.body ?? '',
@@ -119,7 +145,23 @@ export const isHttps = (url: string) => HTTPS_URL.test(url.trim());
 /** check_ssl is possible only for an https URL without tls_skip_verify (S2-VAL-5). */
 export const canCheckSsl = (f: SiteForm) => isHttps(f.url) && !f.tls_skip_verify;
 
-/** The draft of the form's type: TCP and ping send no HTTP fields, ping no port (S11-VAL-2, S11-VAL-3). */
+/** The expected records of the form, one per line. */
+export const recordLines = (f: SiteForm): string[] =>
+	f.dns_mode === 'absent'
+		? []
+		: f.dns_records
+				.split('\n')
+				.map((x) => x.trim())
+				.filter(Boolean);
+
+/** What "Fill with current records" asks the hub about. */
+export const dnsQuestion = (f: SiteForm) => ({
+	host: f.host.trim(),
+	dns_type: f.dns_type,
+	dns_server: f.dns_server.trim()
+});
+
+/** The draft of the form's type: only HTTP sends the HTTP fields (S11-VAL-2, S11-VAL-3, S22-VAL-5). */
 export function toDraft(f: SiteForm): SiteDraft {
 	const shared = {
 		name: f.name.trim(),
@@ -136,6 +178,14 @@ export function toDraft(f: SiteForm): SiteDraft {
 	};
 	if (f.type === 'tcp') return { ...shared, type: 'tcp', host: f.host.trim(), port: f.port ?? 0 };
 	if (f.type === 'ping') return { ...shared, type: 'ping', host: f.host.trim() };
+	if (f.type === 'dns')
+		return {
+			...shared,
+			type: 'dns',
+			...dnsQuestion(f),
+			dns_mode: f.dns_mode,
+			dns_records: recordLines(f)
+		};
 	const headers: Record<string, string> = {};
 	for (const h of f.headers) if (h.name.trim()) headers[h.name.trim()] = h.value;
 	return {
@@ -178,10 +228,13 @@ export function validate(f: SiteForm): Record<string, string> {
 	} else {
 		const host = f.host.trim();
 		if (!host) e.host = 'required';
-		else if (!HOST.test(host)) e.host = 'host';
+		else if (!HOST.test(host)) e.host = f.type === 'dns' ? 'dns_host' : 'host';
 		const port = f.port ?? 0;
 		if (f.type === 'tcp' && !(Number.isInteger(port) && port >= 1 && port <= 65535))
 			e.port = 'port_range';
+		const records = recordLines(f).length;
+		if (f.type === 'dns' && f.dns_mode !== 'absent' && !records) e.dns_records = 'required';
+		else if (f.type === 'dns' && records > MAX_DNS_RECORDS) e.dns_records = 'dns_count';
 	}
 	if (!(f.timeout_s >= 1 && f.timeout_s <= 60)) e.timeout_ms = 'timeout_range';
 	else if (f.timeout_s * 1000 >= f.interval_s * 1000) e.timeout_ms = 'timeout_interval';

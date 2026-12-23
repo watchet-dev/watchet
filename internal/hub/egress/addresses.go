@@ -114,8 +114,7 @@ func (s *Service) check(ip netip.Addr, policy Policy) error {
 		}
 		return ErrNotAllowed
 	}
-	if !ip.IsValid() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() || ip.IsMulticast() ||
-		ip == broadcast || metadata[ip] || anyNetwork.Contains(ip) {
+	if neverAllowed(ip) {
 		return ErrNotAllowed
 	}
 	snapshot := s.addresses.Load()
@@ -127,7 +126,7 @@ func (s *Service) check(ip netip.Addr, policy Policy) error {
 	if policy.AllowPrivate {
 		return nil
 	}
-	if ip.IsPrivate() || slices.ContainsFunc(reserved, func(p netip.Prefix) bool { return p.Contains(ip) }) {
+	if restricted(ip) {
 		return ErrNotAllowed
 	}
 	public, machine := s.origins()
@@ -138,6 +137,25 @@ func (s *Service) check(ip netip.Addr, policy Policy) error {
 		return ErrNotAllowed
 	}
 	return unknown
+}
+
+// neverAllowed holds the addresses refused with any policy, besides loopback and the hub's subnet broadcasts.
+func neverAllowed(ip netip.Addr) bool {
+	return !ip.IsValid() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() || ip.IsMulticast() ||
+		ip == broadcast || metadata[ip] || anyNetwork.Contains(ip)
+}
+
+// restricted holds the ranges refused unless AllowPrivate.
+func restricted(ip netip.Addr) bool {
+	return ip.IsPrivate() || slices.ContainsFunc(reserved, func(p netip.Prefix) bool { return p.Contains(ip) })
+}
+
+// PublicAddr reports whether ip is outside every range the guard refuses without AllowPrivate. The hub's own
+// addresses do not matter here: a public one is no secret in a DNS answer (S22-SEC-1).
+func PublicAddr(ip netip.Addr) bool {
+	ip = ip.Unmap().WithZone("")
+	return !ip.IsLoopback() && !neverAllowed(ip) && !restricted(ip) &&
+		!slices.ContainsFunc(embeddedIPv4(ip), func(carried netip.Addr) bool { return !PublicAddr(carried) })
 }
 
 // embeddedIPv4 returns the IPv4 addresses a translator or tunnel would reach for ip. In the local-use NAT64

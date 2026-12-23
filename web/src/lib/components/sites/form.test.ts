@@ -38,6 +38,7 @@ describe('toDraft', () => {
 			type: 'tcp',
 			host: 'db.example.com',
 			port: 5432,
+			dns_records: [] as string[],
 			headers: {},
 			timeout_ms: 10_000,
 			tags: [],
@@ -45,6 +46,49 @@ describe('toDraft', () => {
 		} as Partial<Site> as Site;
 		const f = formFromSite(site);
 		expect([f.type, f.host, f.port]).toEqual(['tcp', 'db.example.com', 5432]);
+	});
+
+	it('S22-UI-1 sends the records of a DNS check line by line', () => {
+		const dns = form({
+			type: 'dns',
+			host: ' example.com ',
+			dns_type: 'MX',
+			dns_records: ' 10 mail.example.com \n\n20 backup.example.com\n',
+			dns_server: ' ns1.example.com '
+		});
+		const draft = toDraft(dns);
+		expect(draft).toMatchObject({
+			type: 'dns',
+			host: 'example.com',
+			dns_type: 'MX',
+			dns_mode: 'exact',
+			dns_records: ['10 mail.example.com', '20 backup.example.com'],
+			dns_server: 'ns1.example.com'
+		});
+		expect(Object.keys(draft)).not.toContain('port');
+		expect(Object.keys(draft)).not.toContain('url');
+		expect(toDraft({ ...dns, dns_mode: 'absent' })).toMatchObject({ dns_records: [] });
+	});
+
+	it('S22-UI-1 shows the records of a stored DNS check one per line', () => {
+		const site = {
+			type: 'dns',
+			host: 'example.com',
+			dns_type: 'TXT',
+			dns_mode: 'contains',
+			dns_records: ['v=spf1 -all', '" padded "'],
+			dns_server: '',
+			headers: {},
+			timeout_ms: 10_000,
+			tags: [],
+			muted_until_ms: null
+		} as Partial<Site> as Site;
+		const f = formFromSite(site);
+		expect([f.dns_type, f.dns_mode, f.dns_records]).toEqual([
+			'TXT',
+			'contains',
+			'v=spf1 -all\n" padded "'
+		]);
 	});
 });
 
@@ -111,17 +155,34 @@ describe('validate', () => {
 		const e = validate(form({ type: 'ping', host: 'router.example.com', expected_status: 'x' }));
 		expect(e).toEqual({});
 	});
+
+	it('S22-VAL-2 wants 1 to 20 expected records unless none is expected', () => {
+		const dns = form({ type: 'dns', host: '_dmarc.example.com', dns_type: 'TXT' });
+		expect(validate(dns)).toEqual({ dns_records: 'required' });
+		expect(validate({ ...dns, dns_mode: 'absent' })).toEqual({});
+		expect(validate({ ...dns, dns_records: 'v=DMARC1; p=none' })).toEqual({});
+		expect(validate({ ...dns, dns_records: 'x\n'.repeat(21) })).toEqual({
+			dns_records: 'dns_count'
+		});
+		expect(validate({ ...dns, host: 'https://example.com', dns_records: 'x' })).toEqual({
+			host: 'dns_host'
+		});
+	});
 });
 
 describe('siteTarget', () => {
 	it.each([
 		[
-			{ type: 'http', url: 'https://example.com/health', host: '', port: null },
+			{ type: 'http', url: 'https://example.com/health', host: '', port: null, dns_type: '' },
 			'example.com/health'
 		],
-		[{ type: 'tcp', url: '', host: 'db.example.com', port: 5432 }, 'db.example.com:5432'],
-		[{ type: 'tcp', url: '', host: '2001:db8::1', port: 22 }, '[2001:db8::1]:22'],
-		[{ type: 'ping', url: '', host: '192.0.2.10', port: null }, '192.0.2.10']
+		[
+			{ type: 'tcp', url: '', host: 'db.example.com', port: 5432, dns_type: '' },
+			'db.example.com:5432'
+		],
+		[{ type: 'tcp', url: '', host: '2001:db8::1', port: 22, dns_type: '' }, '[2001:db8::1]:22'],
+		[{ type: 'ping', url: '', host: '192.0.2.10', port: null, dns_type: '' }, '192.0.2.10'],
+		[{ type: 'dns', url: '', host: 'example.com', port: null, dns_type: 'MX' }, 'MX example.com']
 	] as const)('S11-UI-1 shows the target of %o', (site, want) => {
 		expect(siteTarget(site)).toBe(want);
 	});

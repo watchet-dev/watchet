@@ -99,6 +99,10 @@ export default {
 	'sites.field.ping_unavailable': 'Ping is not available on this hub.',
 	'sites.field.target_not_allowed':
 		'This address is not allowed. Private networks need the workspace setting “Allow private targets”; loopback, cloud metadata and broadcast addresses are always blocked.',
+	'sites.field.internal_name':
+		'This name is not in the public DNS. The hub’s resolver answers for it only with the workspace setting “Allow private targets”; or name a DNS server.',
+	'sites.field.dns_records': 'A record does not fit the type. Check each line.',
+	'sites.field.dns_server': 'Enter a name or an IP address, with a port if it is not 53.',
 
 	'sites.form.add_title': 'Add site',
 	'sites.form.edit_title': 'Edit site',
@@ -113,6 +117,7 @@ export default {
 		'The address looks like it holds a key or a token. Addresses are stored unencrypted and every member sees them. If the site accepts the key in a header, add it under Headers.',
 	'sites.form.name_hint': 'Empty: the host of the URL.',
 	'sites.form.name_hint_host': 'Empty: the host.',
+	'sites.form.name_hint_dns': 'Empty: the domain name.',
 	'sites.form.method': 'Method',
 	'sites.form.interval': 'Check every',
 	'sites.form.timeout': 'Timeout, s',
@@ -156,14 +161,52 @@ export default {
 	'sites.form.err.timeout_interval': 'Must be shorter than the interval.',
 	'sites.form.err.host': 'Enter a host name or an IP address, without a scheme, path or port.',
 	'sites.form.err.port_range': 'From 1 to 65535.',
+	'sites.form.err.dns_host': 'Enter a domain name, without a scheme, path or port.',
+	'sites.form.err.dns_count': 'At most 20 records.',
+
+	'sites.dns.host': 'Domain name',
+	'sites.dns.type': 'Record type',
+	'sites.dns.server': 'DNS server',
+	'sites.dns.server_hint':
+		'Empty: the resolver of the hub, which may answer from its cache. Your zone’s own server shows a change at once.',
+	'sites.dns.hub_server': 'The hub’s resolver',
+	'sites.dns.mode': 'Comparison',
+	'sites.dns.mode.exact': 'Exactly these',
+	'sites.dns.mode.contains': 'At least these',
+	'sites.dns.mode.absent': 'No record',
+	'sites.dns.mode_hint.exact': 'A missing, changed or extra record fails the check.',
+	'sites.dns.mode_hint.contains': 'Other records of the type may be there too.',
+	'sites.dns.mode_hint.absent': 'Any record of the type fails the check.',
+	'sites.dns.records': 'Expected records',
+	'sites.dns.records_hint.A': 'One IPv4 address per line.',
+	'sites.dns.records_hint.AAAA': 'One IPv6 address per line.',
+	'sites.dns.records_hint.CNAME': 'The name it points to.',
+	'sites.dns.records_hint.MX':
+		'One per line: 10 mail.example.com, or mail.example.com for any priority.',
+	'sites.dns.records_hint.TXT': 'One value per line, as it is or in quotes.',
+	'sites.dns.records_hint.NS': 'One name server per line.',
+	'sites.dns.records_hint.CAA': 'One per line: 0 issue "letsencrypt.org".',
+	'sites.dns.expected.exact': 'Expected records, exactly these',
+	'sites.dns.expected.contains': 'Expected records, at least these',
+	'sites.dns.expected.absent': 'Expected records',
+	'sites.dns.no_record': 'No record',
+	'sites.dns.fill': 'Fill with current records',
+	'sites.dns.filling': 'Looking up…',
+	'sites.dns.fill_none': 'No records found. Choose “No record” to expect that.',
+	'sites.dns.fill_omitted':
+		'Left out: {n}. Private addresses, records past 20 and very long ones are not filled in.',
+	'sites.dns.fill_failed': 'The lookup failed: {error}',
 
 	'sites.type.http': 'HTTP',
 	'sites.type.tcp': 'TCP',
 	'sites.type.ping': 'Ping',
+	'sites.type.dns': 'DNS',
 	'sites.type.http_hint': 'Requests a URL and checks the status code and, optionally, a keyword.',
 	'sites.type.tcp_hint':
 		'Opens a connection to a port and closes it at once: databases, mail, SSH.',
 	'sites.type.ping_hint': 'Sends ICMP echo requests: routers, NAS, VPN gateways.',
+	'sites.type.dns_hint':
+		'Asks for the DNS records of a name and compares them with the expected ones.',
 
 	'sites.test.now': 'Test now',
 	'sites.test.running': 'Testing…',

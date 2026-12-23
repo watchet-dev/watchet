@@ -28,6 +28,7 @@ change to an area starts in its spec.
 | 16 Chat and push channels, Telegram buttons | [stage-16/00-chat.md](stage-16/00-chat.md) | backend and SPA |
 | 17 Groups and bulk actions | [stage-17/00-groups.md](stage-17/00-groups.md) | backend and SPA |
 | 18 TOTP two-factor sign-in | [stage-18/00-totp.md](stage-18/00-totp.md) | backend and SPA |
+| 22 DNS record checks | [stage-22/00-dns-check.md](stage-22/00-dns-check.md) | backend and SPA |
 
 **The SPA of Stages 0–5 is out of these specs.** It follows the screens in
 [docs/design/app.md](../../design/app.md#screens) without a spec of this depth. What the SPA relies on (API

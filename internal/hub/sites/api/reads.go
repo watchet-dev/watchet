@@ -53,6 +53,7 @@ func (a *Routes) Register(r *httpx.Router, c clock.Clock) error {
 	ws.Handle("GET /sites/uptime", access.Member, a.uptimeDays)
 	ws.Handle("POST /sites/{id}/check-now", sitesManage, a.checkNow, httpx.Deadline(70*time.Second), httpx.LongWrite(75*time.Second))
 	ws.Handle("POST /sites/test", sitesManage, a.testDraft, httpx.Deadline(70*time.Second), httpx.LongWrite(75*time.Second), httpx.BodyLimit(160<<10))
+	ws.Handle("POST /sites/dns-records", sitesManage, a.dnsRecords, httpx.Deadline(70*time.Second), httpx.LongWrite(75*time.Second))
 	ws.Handle("GET /ssl", access.Member, a.listTargets)
 	ws.Handle("GET /ssl/{id}", access.Member, a.getTarget)
 	ws.Handle("POST /ssl/{id}/check-now", sitesManage, a.checkTarget, httpx.Deadline(20*time.Second))
@@ -293,6 +294,23 @@ func (a Routes) testDraft(w http.ResponseWriter, r *http.Request) error {
 		return found(err)
 	}
 	return httpx.JSON(w, 200, result)
+}
+
+func (a Routes) dnsRecords(w http.ResponseWriter, r *http.Request) error {
+	if err := a.limit(r, draftLimit); err != nil {
+		return err
+	}
+	fields, err := httpx.Decode[sites.Fields](r)
+	if err != nil {
+		return err
+	}
+	ctx := r.Context()
+	ws, _, _ := access.WorkspaceFrom(ctx)
+	records, err := a.Sites.DNSRecords(ctx, ws.ID, fields)
+	if err != nil {
+		return found(err)
+	}
+	return httpx.JSON(w, 200, records)
 }
 
 func (a Routes) checkTarget(w http.ResponseWriter, r *http.Request) error {

@@ -48,6 +48,14 @@ func failed(source, code string) Result { return Result{State: Failed, Source: s
 var specialTLDs = map[string]bool{
 	"localhost": true, "local": true, "localdomain": true, "test": true, "example": true, "invalid": true,
 	"onion": true, "internal": true, "alt": true, "arpa": true, "lan": true, "home": true, "corp": true,
+	"intranet": true, "private": true,
+}
+
+// Public reports whether host can belong to the public DNS: it is no single label and not under a special-use or
+// private TLD (S22-VAL-6).
+func Public(host string) bool {
+	i := strings.LastIndexByte(host, '.')
+	return i > 0 && !specialTLDs[host[i+1:]]
 }
 
 // Candidates returns the names to ask a registry for host, longest first, down to its TLD plus one label. It

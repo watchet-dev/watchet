@@ -15,7 +15,7 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { ago, latency } from './format.js';
 
-	/** `http` shows the status code column, which TCP and ping checks do not have. */
+	/** `http` shows the status code column, which the other checks do not have. */
 	type Props = { slug: string; id: string; http: boolean };
 	let { slug, id, http }: Props = $props();
 

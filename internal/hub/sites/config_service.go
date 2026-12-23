@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strconv"
 	"time"
 
@@ -27,22 +28,19 @@ type siteMeta struct {
 	URL  string `json:"url,omitempty"`
 	Host string `json:"host,omitempty"`
 	Port *int   `json:"port,omitempty"`
+	DNS  string `json:"dns_type,omitempty"`
 }
 
-// HostLookup is the resolution of the TCP or ping host a write names, made before its transaction (S11-VAL-4).
+// HostLookup is the resolution of the TCP or ping host or the DNS server a write names, made before its transaction (S11-VAL-4).
 type HostLookup struct {
 	host  string
 	addrs []netip.Addr
 }
 
-// LookupHost resolves the host named in a write, at most 5 s, before the write transaction opens. A name that
+// LookupHost resolves the target host named in a write, at most 5 s, before the write transaction opens. A name that
 // does not resolve gives no addresses: it is saved, and its checks then fail with a DNS error.
 func (s *Service) LookupHost(ctx context.Context, input Fields) HostLookup {
-	var text string
-	if input["host"] == nil || json.Unmarshal(input["host"], &text) != nil {
-		return HostLookup{}
-	}
-	host, code := rawHost(text)
+	host, code := targetHost(input)
 	if _, err := netip.ParseAddr(host); code != "" || err == nil {
 		return HostLookup{}
 	}
@@ -59,10 +57,31 @@ func (s *Service) LookupHost(ctx context.Context, input Fields) HostLookup {
 	return lookup
 }
 
-// auditSite names a site in the audit log by its redacted URL or its host and port.
+// targetHost is the host a write makes the hub connect to: a TCP or ping host, or the server of a DNS check, whose
+// own name is only asked about.
+func targetHost(input Fields) (string, string) {
+	var text, kind string
+	if input["dns_server"] != nil {
+		if json.Unmarshal(input["dns_server"], &text) != nil {
+			return "", "invalid"
+		}
+		server, code := dnsServer(text)
+		if server == "" {
+			return "", "invalid"
+		}
+		return serverHost(server), code
+	}
+	if input["type"] != nil && json.Unmarshal(input["type"], &kind) == nil && kind == typeDNS ||
+		input["host"] == nil || json.Unmarshal(input["host"], &text) != nil {
+		return "", "invalid"
+	}
+	return rawHost(text)
+}
+
+// auditSite names a site in the audit log by its redacted URL or its host, port and record type.
 func auditSite(site Site) siteMeta {
 	if site.Type != typeHTTP {
-		return siteMeta{Name: site.Name, Host: site.Host, Port: site.Port}
+		return siteMeta{Name: site.Name, Host: site.Host, Port: site.Port, DNS: site.DNSType}
 	}
 	u, _ := url.Parse(site.URL)
 	return siteMeta{Name: site.Name, URL: redact.URL(u)}
@@ -119,6 +138,13 @@ func (s *Service) CreateSite(ctx context.Context, tx *db.Tx, limits *quota.Servi
 	return s.configuredSite(ctx, tx, ws, site.ID, false)
 }
 
+// targetChanged reports whether a write changed what the check asks or expects, so that it runs at once.
+func targetChanged(previous, site Site) bool {
+	return site.URL != previous.URL || site.Host != previous.Host || !samePort(site.Port, previous.Port) ||
+		site.DNSType != previous.DNSType || site.DNSMode != previous.DNSMode || site.DNSServer != previous.DNSServer ||
+		!slices.Equal(site.DNSRecords, previous.DNSRecords)
+}
+
 // PatchSite applies a revision, updates SSL links and resets the consecutive counters. A new target runs a
 // check at once.
 func (s *Service) PatchSite(ctx context.Context, tx *db.Tx, ws, actor, id string, input Fields, lookup HostLookup) (Site, error) {
@@ -140,7 +166,6 @@ func (s *Service) PatchSite(ctx context.Context, tx *db.Tx, ws, actor, id string
 			return Site{}, err
 		}
 	}
-	targetChanged := site.URL != previous.URL || site.Host != previous.Host || !samePort(site.Port, previous.Port)
 	relink, err := tlsAddressChanged(previous, site)
 	if err != nil {
 		return Site{}, err
@@ -168,7 +193,7 @@ func (s *Service) PatchSite(ctx context.Context, tx *db.Tx, ws, actor, id string
 	if err := auditConfig(ctx, tx, ws, actor, "site.update", "site", id, fieldsMeta{Fields: fields}); err != nil {
 		return Site{}, err
 	}
-	return s.configuredSite(ctx, tx, ws, id, targetChanged)
+	return s.configuredSite(ctx, tx, ws, id, targetChanged(previous, site))
 }
 
 // PauseSite commits an idempotent pause or resume and its incident transition.

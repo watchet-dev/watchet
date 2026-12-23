@@ -8,6 +8,7 @@
 | `github.com/robfig/cron/v3` | Five-field cron parser for hub job schedules. |
 | `github.com/coder/websocket` | Agent link WebSocket transport in hub gateway and agent conn. |
 | `golang.org/x/crypto` | Argon2id password hashing in the hub auth service. |
+| `golang.org/x/net` | `dns/dnsmessage`, the DNS message parser of Go's own resolver, for DNS record checks: `net.Resolver` gives no CAA and only the end of a CNAME chain. |
 | `golang.org/x/vuln` | Pinned govulncheck for reachable dependency vulnerabilities (`make lint`). |
 | `golang.org/x/tools` | Pinned deadcode for unreachable functions (`make lint`). |
 

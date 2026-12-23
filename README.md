@@ -3,7 +3,8 @@
 Self-hosted monitoring with a small memory footprint, for a developer's own sites and servers and those of a few
 clients. Website: [watchet.dev](https://watchet.dev/).
 
-- **Sites**: uptime, status and keyword checks, response time and TLS certificate expiry.
+- **Sites**: uptime, status and keyword checks, TCP, ping and DNS record checks, response time and TLS certificate
+  expiry.
 - **Heartbeats**: cron jobs, queue workers and backup scripts ping a URL on every run; a missed or failed run
   alerts.
 - **Servers**: CPU, memory, disks, network and Docker containers, from a small agent on each Linux server.

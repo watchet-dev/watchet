@@ -14,13 +14,18 @@ func updateSite(ctx context.Context, tx *db.Tx, ws string, s Site) error {
 	if err != nil {
 		return err
 	}
+	records, err := json.Marshal(append([]string{}, s.DNSRecords...))
+	if err != nil {
+		return err
+	}
 	return affected(tx.ExecContext(ctx, `UPDATE sites SET name=?,host=?,port=?,url=?,method=?,body_sealed=?,headers=?,tags=?,
  interval_s=?,timeout_ms=?,expected_status=?,keyword=?,keyword_mode=?,follow_redirects=?,tls_skip_verify=?,
- fail_threshold=?,latency_threshold_ms=?,check_ssl=?,check_domain=?,muted_until_ms=?,group_id=?,updated=?,
- config_rev=config_rev+1 WHERE workspace_id=? AND id=?`,
+ fail_threshold=?,latency_threshold_ms=?,check_ssl=?,check_domain=?,muted_until_ms=?,group_id=?,
+ dns_type=?,dns_mode=?,dns_records=?,dns_server=?,updated=?,config_rev=config_rev+1 WHERE workspace_id=? AND id=?`,
 		s.Name, s.Host, s.Port, s.URL, s.Method, s.bodyEnvelope, s.headerEnvelope, string(tags), s.IntervalS, s.TimeoutMS,
 		s.ExpectedStatus, s.Keyword, s.KeywordMode, s.FollowRedirects, s.InsecureTLS, s.FailThreshold,
-		s.LatencyThresholdMS, s.CheckSSL, s.CheckDomain, s.MutedUntilMS, s.GroupID, tx.Now().UnixMilli(), ws, s.ID))
+		s.LatencyThresholdMS, s.CheckSSL, s.CheckDomain, s.MutedUntilMS, s.GroupID, s.DNSType, s.DNSMode, string(records),
+		s.DNSServer, tx.Now().UnixMilli(), ws, s.ID))
 }
 
 func deleteSite(ctx context.Context, tx *db.Tx, ws, id string) error {
