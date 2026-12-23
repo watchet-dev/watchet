@@ -36,26 +36,29 @@ Numbering continues Stage 2. `{ws}` = workspace slug; every path below starts wi
 | 111 | `GET servers/{id}/metrics` | Member | 200 `Series` |
 | 112 | `GET servers/{id}/metrics/disks` | Member | 200 `DiskSeries` |
 
-All five use the Block B action `server.list`; none is rate limited or audited. Server incidents come from route
-55 with `source_type=server&source_id=<id>`; per-server thresholds are Block A rule routes 50–54 with `target_type`
-`server` (the SPA's thresholds tab).
+All five and the temperatures route of `S3-API-11` use the Block B action `server.list`; none is rate limited or
+audited. Server incidents come from route 55 with `source_type=server&source_id=<id>`; per-server thresholds are Block
+A rule routes 50–54 with `target_type` `server` (the SPA's thresholds tab).
 
 ## Types
 
 ```
 Live        {servers: {<id>: LiveItem}}
 LiveItem    {status, status_since_ms, last_sample_ms, offline_after_s, received_ms, clock_skew_s | null,
-             cpu, mem_pct, disk_max_pct, load1, cores, uptime_s, containers: {running, down} | null}
+             cpu, mem_pct, disk_max_pct, load1, cores, uptime_s, cpu_temp, disk_temp_max,
+             containers: {running, down} | null}
 Sparklines  {<id>: {ts_ms:[…], cpu:[…]}}
 Latest      {status, status_since_ms, last_sample_ms, offline_after_s, received_ms,
              clock_skew_s | null,
              sample: {ts_ms, cpu, load:[l1, l5, l15], mem:{used, total, cached, pct}, swap:{used, total, pct},
                       net:{rx, tx}, diskio:{read, write}, uptime_s} | null,
              disks: [{mount, used, total, avail, pct, inodes_pct}],
+             temps: [{name, kind, c | null}],
              docker: {state, error, truncated} | null,
              containers: [{name, image, state, seen_running, down_since_ms, cpu, mem_used, mem_limit}]}
 Series      {res, step_s, ts_ms:[…], series: {<field>: […]}}
 DiskSeries  {res, step_s, ts_ms:[…], mounts: {<mount>: {used:[…], total:[…], pct:[…], pct_max:[…]}}}
+TempSeries  {res, step_s, ts_ms:[…], sensors: {<name>: {kind, avg:[…], max:[…]}}}
 ```
 
 Values come from the latest cache (`S3-LAT-*`) and the stored status columns; a value the cache does not have is
@@ -100,6 +103,9 @@ is `null` for a server without `docker_enabled`; `down` counts rows with `down_s
   value in a bucket has `null` there, and no gap points are added. Mounts: the 64 with the newest row in the range,
   ties by name, chosen before any series is built, then sorted by name. Values per bucket from the sums
   (`S3-ROL-4`). Test: staggered sparse mounts give one axis of the expected length.
+- **S3-API-11** Temperatures: `GET servers/{id}/metrics/temperatures`, policy Member, 200 `TempSeries` in °C, with the
+  query, axis and errors of `S3-API-7` and the deadline of `S3-API-9`; at most the 64 sensors with the newest row in the
+  range. A server without sensors → `sensors` `{}`. `Latest.temps` and the two `LiveItem` values come from `S3-LAT-3`.
 - **S3-API-8** Every id in a path or query that belongs to another workspace → 404 `not_found`, identical to an
   unknown id.
 - **S3-API-9** Route options: 111 and 112 take `httpx.Deadline(5 s)`; a read that runs out → 503 `busy`.
@@ -117,7 +123,7 @@ the suspended and deleted variants).
 
 | # | Route | anon | other | obs | dev | adm | mach |
 |---|---|---|---|---|---|---|---|
-| 108–112 | workspace reads | 401 | 404 | 200 | 200 | 403 | 401 |
+| 108–112, temperatures | workspace reads | 401 | 404 | 200 | 200 | 403 | 401 |
 
 - **S3-MAT-1** Every row above holds for every route it covers; route 81 with the new writable fields keeps the
   Block B row (observer 403, developer 200).

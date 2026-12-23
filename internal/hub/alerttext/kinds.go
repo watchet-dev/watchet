@@ -83,6 +83,14 @@ var kinds = map[string]phrases{
 		problem:  text{"High load on {name}", "Высокая нагрузка на {name}"},
 		recovery: text{"Load on {name} is normal again", "Нагрузка на {name} снова в норме"},
 	},
+	"cpu_temp": {
+		problem:  text{"CPU overheating on {name}", "Процессор перегревается на {name}"},
+		recovery: text{"CPU temperature on {name} is normal again", "Температура процессора на {name} снова в норме"},
+	},
+	"disk_temp": {
+		problem:  text{"Disk {detail} overheating on {name}", "Диск {detail} перегревается на {name}"},
+		recovery: text{"Temperature of disk {detail} on {name} is normal again", "Температура диска {detail} на {name} снова в норме"},
+	},
 	"container_down": {
 		problem:  text{"Container {detail} stopped on {name}", "Контейнер {detail} остановлен на {name}"},
 		recovery: text{"Container {detail} on {name} is running again", "Контейнер {detail} на {name} снова работает"},

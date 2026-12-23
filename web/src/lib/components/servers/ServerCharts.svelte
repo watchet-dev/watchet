@@ -4,13 +4,14 @@
 	import { untrack } from 'svelte';
 	import { api, ws } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
-	import type { LatestSample, MetricField, Series } from '#lib/api/types/servers.js';
+	import type { LatestSample, LatestTemp, MetricField, Series } from '#lib/api/types/servers.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import ChartPanel from './ChartPanel.svelte';
 	import MemoryChart from './MemoryChart.svelte';
 	import SwapChart from './SwapChart.svelte';
+	import TemperatureChart from './TemperatureChart.svelte';
 	import TimeChart from './TimeChart.svelte';
 	import UptimeChart from './UptimeChart.svelte';
 	import { CHART } from './chart.js';
@@ -23,9 +24,16 @@
 		id: string;
 		view: View;
 		sample: LatestSample | null;
-		limits: { cpu: number | null; load: number | null; swap: number | null };
+		temps: LatestTemp[];
+		limits: {
+			cpu: number | null;
+			load: number | null;
+			swap: number | null;
+			cpuTemp: number | null;
+			diskTemp: number | null;
+		};
 	};
-	let { slug, id, view, sample, limits }: Props = $props();
+	let { slug, id, view, sample, temps, limits }: Props = $props();
 
 	const FIELDS: MetricField[] = [
 		'cpu',
@@ -137,5 +145,13 @@
 			/>
 		</ChartPanel>
 		<UptimeChart {ts} {s} {sample} />
+		<TemperatureChart
+			{slug}
+			{id}
+			{view}
+			{temps}
+			since={ts[0]}
+			limits={{ cpu: limits.cpuTemp, disk: limits.diskTemp }}
+		/>
 	</div>
 {/if}

@@ -10,7 +10,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/db"
 )
 
-var metricKinds = []string{"cpu", "mem", "swap", "disk", "load", "container_down"}
+var metricKinds = []string{"cpu", "mem", "swap", "disk", "load", "container_down", "cpu_temp", "disk_temp"}
 
 func (s *Service) registerMetricKinds() error {
 	for _, spec := range []struct {
@@ -25,6 +25,8 @@ func (s *Service) registerMetricKinds() error {
 		{"disk", true, 90, 0},
 		{"load", true, 2, 300},
 		{"container_down", true, 0, 120},
+		{"cpu_temp", true, 80, 300},
+		{"disk_temp", true, 70, 300},
 	} {
 		if err := s.alerts.RegisterKind(alerting.KindSpec{
 			Name: spec.name, SourceType: "server", Severity: alerting.Warning,
@@ -59,7 +61,7 @@ func (s *Service) seedEvaluation(ctx context.Context, tx *db.Tx, scope serverSco
 	e := evaluation{thresholds: make(map[thresholdKey]thresholdStreak), containers: make(map[string]containerStreak)}
 	for _, item := range open {
 		switch item.Kind {
-		case "cpu", "mem", "swap", "disk", "load":
+		case "cpu", "mem", "swap", "disk", "load", "cpu_temp", "disk_temp":
 			e.thresholds[thresholdKey{item.Kind, item.DetailID}] = thresholdStreak{open: true}
 		case "container_down":
 			e.containers[item.DetailID] = containerStreak{open: true}

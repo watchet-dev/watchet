@@ -22,8 +22,17 @@ export type ChartSeries = {
 	label: string;
 	values: (number | null)[];
 	color: string;
+	/** Drawn dashed: a line after the fifth repeats a color of the palette. */
+	dashed?: boolean;
 	/** Index of the series this one is the upper band of (drawn as a fill, not a line). */
 	bandOf?: number;
+};
+
+export type Threshold = {
+	value: number;
+	label: string;
+	/** The label at the left edge, so that two close lines do not write over each other. */
+	left?: boolean;
 };
 
 export type ChartOpts = {
@@ -32,7 +41,7 @@ export type ChartOpts = {
 	series: ChartSeries[];
 	fmt: (v: number) => string;
 	yMax?: number;
-	threshold?: { value: number; label: string };
+	thresholds: Threshold[];
 	onCursor: (u: uPlot) => void;
 };
 
@@ -45,7 +54,7 @@ function areaFill(color: string) {
 	};
 }
 
-function drawThreshold(th: { value: number; label: string }) {
+function drawThreshold(th: Threshold) {
 	return (u: uPlot) => {
 		const y = u.valToPos(th.value, 'y', true);
 		if (y < u.bbox.top || y > u.bbox.top + u.bbox.height) return;
@@ -61,14 +70,14 @@ function drawThreshold(th: { value: number; label: string }) {
 		ctx.setLineDash([]);
 		ctx.fillStyle = WARNING;
 		ctx.font = chartFont(devicePixelRatio);
-		ctx.textAlign = 'right';
-		ctx.fillText(th.label, u.bbox.left + u.bbox.width, y - 4 * devicePixelRatio);
+		ctx.textAlign = th.left ? 'left' : 'right';
+		ctx.fillText(th.label, u.bbox.left + (th.left ? 0 : u.bbox.width), y - 4 * devicePixelRatio);
 		ctx.restore();
 	};
 }
 
 /** Height of the strip above the plot area where the hover label sits. */
-export const HOVER_STRIP = 30;
+const HOVER_STRIP = 30;
 
 export function chartOptions(o: ChartOpts): uPlot.Options {
 	const lines = o.series.filter((s) => s.bandOf == null).length;
@@ -84,6 +93,7 @@ export function chartOptions(o: ChartOpts): uPlot.Options {
 			label: s.label,
 			stroke: s.color,
 			width: 1.5,
+			dash: s.dashed ? [6, 4] : undefined,
 			fill: lines === 1 ? areaFill(s.color) : undefined,
 			points: { show: false },
 			spanGaps: false
@@ -122,7 +132,7 @@ export function chartOptions(o: ChartOpts): uPlot.Options {
 			}
 		],
 		hooks: {
-			draw: o.threshold ? [drawThreshold(o.threshold)] : [],
+			draw: o.thresholds.map(drawThreshold),
 			setCursor: [o.onCursor]
 		}
 	};

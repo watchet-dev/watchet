@@ -461,7 +461,7 @@ func TestS3_A7_S3_GW_3_WorkspaceAndServerLifecycle(t *testing.T) {
 
 func assertNoMetrics(t *testing.T, h *apptest.Hub, id string) {
 	t.Helper()
-	for _, table := range []string{"metrics_raw", "metrics_1m", "metrics_1h", "disk_metrics_1m", "disk_metrics_1h", "server_containers", "rollup_dirty"} {
+	for _, table := range []string{"metrics_raw", "metrics_1m", "metrics_1h", "disk_metrics_1m", "disk_metrics_1h", "temp_metrics_1m", "temp_metrics_1h", "server_containers", "rollup_dirty"} {
 		if rows := h.Read(t, "SELECT server_id FROM "+table+" WHERE server_id=? OR ?=''", id, id); len(rows) != 0 {
 			t.Fatalf("%s: %d rows left", table, len(rows))
 		}

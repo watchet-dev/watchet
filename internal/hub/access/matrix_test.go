@@ -212,6 +212,7 @@ var matrix = []matrixRow{
 	{"GET /api/watchet/w/{ws}/servers/{id}/latest", wsReadRow, ""},
 	{"GET /api/watchet/w/{ws}/servers/{id}/metrics", wsReadRow, ""},
 	{"GET /api/watchet/w/{ws}/servers/{id}/metrics/disks", wsReadRow, ""},
+	{"GET /api/watchet/w/{ws}/servers/{id}/metrics/temperatures", wsReadRow, ""},
 	{"POST /api/watchet/w/{ws}/servers", wsWriteRow(201), ""},
 	{"POST /api/watchet/w/{ws}/servers/bulk", wsWriteRow(200), ""},
 	{"GET /api/watchet/w/{ws}/servers/{id}", wsReadRow, ""},

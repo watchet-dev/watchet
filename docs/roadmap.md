@@ -13,8 +13,8 @@ features still need is in [todo.md](todo.md).
    Uptime percentage per site over a period with CSV export, something to hand a client, also sent to a channel
    on a schedule. Downtime inside [maintenance windows](maintenance.md) gets its own line in the reports, and pages
    announce upcoming windows.
-3. **Temperatures.** The agent reads `/sys/class/hwmon` (CPU, disks, fans); a chart and a threshold alert. Useful
-   on a Raspberry Pi, which throttles when hot.
+3. **Fan speeds.** The agent reads the fans in `/sys/class/hwmon`, next to the temperatures it already sends; a chart
+   without an alert, since a fan often stands still while the board is cool.
 4. **`error_spike` alert.** An alert when an issue's hourly count jumps
    ([design](spec/impl/stage-4/00-brief.md#later)).
 5. **Issue filter by release.** `GET /issues` takes project, status, level, environment and a search; add the

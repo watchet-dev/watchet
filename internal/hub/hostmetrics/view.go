@@ -29,6 +29,8 @@ type liveItem struct {
 	Load1      *float64         `json:"load1"`
 	Cores      *int64           `json:"cores"`
 	Uptime     *int64           `json:"uptime_s"`
+	CPUTemp    *float64         `json:"cpu_temp"`
+	DiskTemp   *float64         `json:"disk_temp_max"`
 	Containers *containerCounts `json:"containers"`
 }
 
@@ -90,6 +92,7 @@ type LatestResult struct {
 	statusView
 	Sample     *sampleView     `json:"sample"`
 	Disks      []diskView      `json:"disks"`
+	Temps      []observedTemp  `json:"temps"`
 	Docker     *dockerState    `json:"docker"`
 	Containers []containerView `json:"containers"`
 }
@@ -118,6 +121,7 @@ func (s *Service) Live(ctx context.Context, workspace string) (LiveResult, error
 		item := liveItem{
 			statusView: v.statusFor(obs), CPU: obs.sample.cpu, MemPct: obs.memPct(),
 			DiskMaxPct: obs.diskMaxPct(), Load1: obs.sample.load1, Cores: v.cores, Uptime: obs.sample.uptime,
+			CPUTemp: obs.maxTemp(tempCPU), DiskTemp: obs.maxTemp(tempDisk),
 		}
 		if v.docker {
 			item.Containers = &containerCounts{v.running, v.down}
@@ -143,6 +147,7 @@ func (s *Service) Latest(ctx context.Context, workspace, id string) (LatestResul
 	s.mu.RUnlock()
 	out := LatestResult{
 		statusView: view.statusFor(obs), Docker: obs.docker,
+		Temps: append([]observedTemp{}, obs.temps...),
 		Disks: make([]diskView, 0, len(obs.disks)), Containers: make([]containerView, 0, len(rows)),
 	}
 	if r := obs.sample; r.ts != 0 {

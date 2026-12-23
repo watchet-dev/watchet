@@ -50,6 +50,7 @@ type sample struct {
 	partial    bool
 	docker     *dockerState
 	containers []observedContainer
+	temps      []observedTemp
 }
 
 type metricsMessage struct {
@@ -78,6 +79,7 @@ type sampleJSONFields struct {
 	Partial    json.RawMessage `json:"disks_partial"`
 	Docker     json.RawMessage `json:"docker"`
 	Containers json.RawMessage `json:"containers"`
+	Temps      json.RawMessage `json:"temps"`
 }
 
 func decodeMetrics(raw []byte) (metricsMessage, error) {
@@ -142,6 +144,12 @@ func (input sampleJSONFields) parse(allowDocker bool) (sample, bool) {
 	if len(input.Partial) > 0 &&
 		(item.disks == nil || isNull(input.Partial) || json.Unmarshal(input.Partial, &item.partial) != nil) {
 		return sample{}, false
+	}
+	if len(input.Temps) > 0 {
+		var ok bool
+		if item.temps, ok = parseTemps(input.Temps); !ok {
+			return sample{}, false
+		}
 	}
 	if len(input.Docker) > 0 {
 		if !allowDocker || json.Unmarshal(input.Docker, &item.docker) != nil || !validDocker(item.docker) {

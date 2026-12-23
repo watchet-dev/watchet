@@ -30,17 +30,17 @@ func TestS3_API_1_S3_API_2_S3_API_3_S3_API_4_S3_API_7_S3_API_8_S3_API_9_S3_CFG_3
 		t.Fatal(issue)
 	}
 	other := "/api/watchet/w/" + f.W2.Slug + "/servers"
-	for _, path := range []string{other + "/" + id + "/latest", other + "/" + id + "/metrics", other + "/" + id + "/metrics/disks", other + "/sparklines?ids=" + id} {
+	for _, path := range []string{other + "/" + id + "/latest", other + "/" + id + "/metrics", other + "/" + id + "/metrics/disks", other + "/" + id + "/metrics/temperatures", other + "/sparklines?ids=" + id} {
 		if r := f.Other.Do(http.MethodGet, path, nil); r.Status() != 404 {
 			t.Fatal(path, r.Status(), r.Body())
 		}
 	}
-	for _, path := range []string{base + "/" + id + "/metrics?fields=unknown", base + "/" + id + "/metrics?res=bad", base + "/" + id + "/metrics/disks?res=raw", base + "/sparklines?ids=" + id + "&minutes=9"} {
+	for _, path := range []string{base + "/" + id + "/metrics?fields=unknown", base + "/" + id + "/metrics?res=bad", base + "/" + id + "/metrics/disks?res=raw", base + "/" + id + "/metrics/temperatures?res=raw", base + "/sparklines?ids=" + id + "&minutes=9"} {
 		if r := f.Obs.Do(http.MethodGet, path, nil); r.Status() != 400 {
 			t.Fatal(path, r.Status(), r.Body())
 		}
 	}
-	for _, path := range []string{base + "/live", base + "/" + id + "/latest", base + "/" + id + "/metrics", base + "/" + id + "/metrics/disks", base + "/sparklines?ids=" + id} {
+	for _, path := range []string{base + "/live", base + "/" + id + "/latest", base + "/" + id + "/metrics", base + "/" + id + "/metrics/disks", base + "/" + id + "/metrics/temperatures", base + "/sparklines?ids=" + id} {
 		if r := f.Obs.Do(http.MethodGet, path, nil); r.Status() != 200 {
 			t.Fatal(path, r.Status(), r.Body())
 		}

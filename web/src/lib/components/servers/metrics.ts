@@ -13,6 +13,7 @@ import type {
 	ServerAlertKind
 } from '#lib/api/types/servers.js';
 import { duration } from './format.js';
+import { hottest } from './temperature.js';
 
 export const SERVER_KINDS: ServerAlertKind[] = [
 	'server_offline',
@@ -21,6 +22,8 @@ export const SERVER_KINDS: ServerAlertKind[] = [
 	'swap',
 	'disk',
 	'load',
+	'cpu_temp',
+	'disk_temp',
 	'container_down'
 ];
 
@@ -32,6 +35,8 @@ export const KIND_DEFAULTS: Record<ServerAlertKind, { threshold: number; duratio
 	swap: { threshold: 50, duration_s: 600 },
 	disk: { threshold: 90, duration_s: 0 },
 	load: { threshold: 2, duration_s: 300 },
+	cpu_temp: { threshold: 80, duration_s: 300 },
+	disk_temp: { threshold: 70, duration_s: 300 },
 	container_down: { threshold: 0, duration_s: 120 }
 };
 
@@ -79,6 +84,8 @@ export function needsAttention(
 		over(l.mem_pct, limit(eff, 'mem')) ||
 		over(l.disk_max_pct, limit(eff, 'disk')) ||
 		over(l.load1, loadLim != null && l.cores ? loadLim * l.cores : null) ||
+		over(l.cpu_temp, limit(eff, 'cpu_temp')) ||
+		over(l.disk_temp_max, limit(eff, 'disk_temp')) ||
 		(l.containers?.down ?? 0) > 0
 	);
 }
@@ -168,6 +175,10 @@ export function attentionReasons(
 	const loadLim = limit(eff, 'load');
 	if (over(l.load1, loadLim != null && l.cores ? loadLim * l.cores : null))
 		out.push(tr('servers.reason.load', { v: (l.load1 ?? 0).toFixed(2) }));
+	if (over(l.cpu_temp, limit(eff, 'cpu_temp')))
+		out.push(tr('servers.reason.cpu_temp', { v: r(l.cpu_temp) }));
+	if (over(l.disk_temp_max, limit(eff, 'disk_temp')))
+		out.push(tr('servers.reason.disk_temp', { v: r(l.disk_temp_max) }));
 	if ((l.containers?.down ?? 0) > 0)
 		out.push(tr('servers.reason.containers', { n: l.containers?.down ?? 0 }));
 	return out;
@@ -279,6 +290,8 @@ export function liveFromLatest(l: Latest, cores: number | null): LiveItem {
 		load1: s?.load[0] ?? null,
 		cores,
 		uptime_s: s?.uptime_s ?? null,
+		cpu_temp: hottest(l.temps, 'cpu'),
+		disk_temp_max: hottest(l.temps, 'disk'),
 		containers: l.docker
 			? {
 					running: l.containers.filter((c) => c.state === 'running').length,

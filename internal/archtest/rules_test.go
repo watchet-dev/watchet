@@ -504,7 +504,7 @@ func sitesImportAllowed(file, imported string) bool {
 }
 
 var (
-	metricsTableWrite = regexp.MustCompile("(?i)\\b(?:DELETE\\s+FROM|UPDATE(?:\\s+OR\\s+\\w+)?|INTO|TABLE)\\s+[`\\\"\\[]?(?:metrics_raw|metrics_1m|metrics_1h|disk_metrics_1m|disk_metrics_1h|rollup_dirty|metrics_state|server_containers)\\b")
+	metricsTableWrite = regexp.MustCompile("(?i)\\b(?:DELETE\\s+FROM|UPDATE(?:\\s+OR\\s+\\w+)?|INTO|TABLE)\\s+[`\\\"\\[]?(?:metrics_raw|metrics_1m|metrics_1h|disk_metrics_1m|disk_metrics_1h|temp_metrics_1m|temp_metrics_1h|rollup_dirty|metrics_state|server_containers)\\b")
 	serverUpdate      = regexp.MustCompile("(?is)\\bUPDATE(?:\\s+OR\\s+\\w+)?\\s+[\x60\"\\[]?servers[\x60\"\\]]?\\s+SET\\s+([^;]*?)(?:\\bWHERE\\b|\\bRETURNING\\b|;|$)")
 	serverInsert      = regexp.MustCompile("(?is)\\bINTO\\s+[\x60\"\\[]?servers[\x60\"\\]]?\\s*\\(([^)]*)\\)")
 	serverMetrics     = regexp.MustCompile(`(?i)\b(?:status|status_since_ms|last_sample_ms|grace_until_ms|docker_enabled|docker_alert_removed|sample_interval_s|send_interval_s|disk_interval_s|mounts_exclude|nic_exclude)\b`)

@@ -92,6 +92,8 @@ export type LiveItem = {
 	load1: number | null;
 	cores: number | null;
 	uptime_s: number | null;
+	cpu_temp: number | null;
+	disk_temp_max: number | null;
 	containers: { running: number; down: number } | null;
 };
 
@@ -119,6 +121,11 @@ export type LatestDisk = {
 	inodes_pct: number | null;
 };
 
+export type TempKind = 'cpu' | 'disk' | 'other';
+
+/** A temperature sensor in °C; `c` is null when the agent got no usable reading. */
+export type LatestTemp = { name: string; kind: TempKind; c: number | null };
+
 export type DockerState = { state: 'ok' | 'unavailable'; error: string; truncated: boolean };
 
 export type Container = {
@@ -142,6 +149,7 @@ export type Latest = {
 	clock_skew_s: number | null;
 	sample: LatestSample | null;
 	disks: LatestDisk[];
+	temps: LatestTemp[];
 	docker: DockerState | null;
 	containers: Container[];
 };
@@ -188,9 +196,24 @@ export type DiskSeries = {
 	>;
 };
 
+export type TempSeries = {
+	res: '1m' | '1h';
+	step_s: number;
+	ts_ms: number[];
+	sensors: Record<string, { kind: TempKind; avg: (number | null)[]; max: (number | null)[] }>;
+};
+
 /** Alert kinds registered for source type `server`. */
 export type ServerAlertKind =
-	'server_offline' | 'cpu' | 'mem' | 'swap' | 'disk' | 'load' | 'container_down';
+	| 'server_offline'
+	| 'cpu'
+	| 'mem'
+	| 'swap'
+	| 'disk'
+	| 'load'
+	| 'cpu_temp'
+	| 'disk_temp'
+	| 'container_down';
 
 export type AlertRule = {
 	id: string;

@@ -1,8 +1,9 @@
 # Servers
 
-An agent on each Linux server sends CPU, load, memory, swap, network, disk I/O, uptime and filesystem usage to the
-hub, and optionally the state of its Docker containers. The hub keeps the history, shows it in charts and alerts
-when a server goes offline or crosses a threshold. Installing the agent is in the [agent guide](agent.md).
+An agent on each Linux server sends CPU, load, memory, swap, network, disk I/O, uptime, filesystem usage and
+temperatures to the hub, and optionally the state of its Docker containers. The hub keeps the history, shows it in
+charts and alerts when a server goes offline or crosses a threshold. Installing the agent is in the [agent
+guide](agent.md).
 
 Everyone in the workspace can see servers and their metrics. Adding, configuring and deleting servers needs the
 permission "Add, edit and delete servers"; running commands on an agent needs "Run commands on servers".
@@ -35,7 +36,7 @@ Set them when adding the server or later on its **Settings** tab. The agent appl
 | --- | --- | --- |
 | Sample every, s | 10 | How often the agent reads the host, 5–60 seconds |
 | Send every, s | 30 | How often it sends to the hub, 10–300 seconds |
-| Disks every, s | 60 | How often it reads filesystem space, 10–3600 seconds |
+| Disks every, s | 60 | How often it reads filesystem space and disk temperatures, 10–3600 seconds |
 | Skip mounts | `/boot`, `/boot/*`, `/snap/*` | Up to 20 patterns; `*` matches any part |
 | Skip network interfaces | `lo`, `veth*`, `docker*`, `br-*` | Up to 20 patterns |
 | Monitor Docker containers | off | Collect the state, CPU and memory of containers |
@@ -47,6 +48,22 @@ root-equivalent on the host. Container CPU and memory come from cgroup v2.
 Filesystem usage matches what `df` reports. Each filesystem is counted once, and the hub keeps at most 64 mounts
 per server. A mount that reports more than 1 PiB is left out, such as AWS EFS, which reports an artificial size.
 The agent's log names such a mount once.
+
+## Temperatures
+
+The agent reads the temperature sensors that Linux shows in `/sys/class/hwmon`. It needs no setting and no extra
+rights, and a server without sensors, as most virtual machines are, shows no temperatures and never alerts on them.
+There is one line per device:
+
+- **CPU**: the hottest sensor of the processor. The server page also shows it in the CPU tile.
+- Each disk by its name, such as `nvme0` or `sda`. NVMe disks work at once. SATA disks need the kernel module
+  `drivetemp`: load it with `modprobe drivetemp`, and add it to `/etc/modules-load.d/` to keep it after a reboot.
+- The other chips of the board by the name of the chip, such as `acpitz`. They are in the chart only and never alert,
+  because many boards report wrong values there.
+
+The chart shows the first five devices; press a name in its legend to show or hide a line. Graphics cards and fan
+speeds are not collected. Temperatures appear once the agent on the server is updated; an older agent keeps sending
+everything else.
 
 ## Status
 
@@ -67,15 +84,16 @@ history has no gap.
 
 ## Charts and history
 
-The server page has the tabs **Overview** (charts of CPU, memory, disk, load, network, disk I/O, swap and
-uptime), **Containers** (with Docker monitoring on), **Disks**, **Incidents** and **Commands**, and
+The server page has the tabs **Overview** (charts of CPU, memory, disk, load, network, disk I/O, swap,
+uptime and temperature), **Containers** (with Docker monitoring on), **Disks**, **Incidents** and **Commands**, and
 **Thresholds** and **Settings** for members who manage servers.
 
-Charts cover 1 hour to 1 year, or a **Custom** range of up to 400 days. The hub picks the resolution: raw
-samples for up to six hours, minute averages for up to seven days, hourly averages beyond. Minute data lags two
-to three minutes behind, hourly data up to an hour. Raw samples are kept for 24 hours, minute averages for 7 days
-and hourly averages for 365 days; a hub admin changes this in **Admin → Settings → Data retention**
-(keeping less asks for the password, because the older data is deleted).
+Charts cover 1 hour to 1 year, or a **Custom** range of up to 400 days. The hub picks the resolution: raw samples for
+up to six hours, minute averages for up to seven days, hourly averages beyond. Minute data lags two to three minutes
+behind, hourly data up to an hour. Disks and temperatures have no raw samples: their last hour is shown in minute
+averages too. Raw samples are kept for 24 hours, minute averages for 7 days and hourly averages for 365 days; a hub
+admin changes this in **Admin → Settings → Data retention** (keeping less asks for the password, because the older
+data is deleted).
 
 Container history is not kept yet: the **Containers** tab shows the current state.
 
@@ -88,11 +106,15 @@ Container history is not kept yet: the **Containers** tab shows the current stat
 | Swap high | no | above 50% for ten minutes |
 | Load high | yes | one-minute load above twice the core count for five minutes |
 | Disk full | yes | any mount above 90% |
+| CPU temperature high | yes | the CPU above 80 °C for five minutes |
+| Disk temperature high | yes | any disk above 70 °C for five minutes |
 | Container down | with Docker monitoring | a container that was running is down for two minutes |
 
-A percentage alert resolves after two readings at least five points below the threshold; load after two readings
-at or below it. A container that stops resolves its incident once it runs again. A short Docker outage does not
-count: containers keep their last state until Docker has been unreachable for the same two minutes.
+A percentage alert resolves after two readings at least five points below the threshold, a temperature alert after two
+readings at least 5 °C below it, and load after two readings at or below it. Each hot disk has its own incident. A
+Raspberry Pi starts to slow its processor down at 80 °C. A container that stops resolves its incident once it runs
+again. A short Docker outage does not count: containers keep their last state until Docker has been unreachable for
+the same two minutes.
 
 Change thresholds for one server on its **Thresholds** tab, or for the whole workspace on
 **Notifications → Rules** ([Alerting](alerting.md#rules)).

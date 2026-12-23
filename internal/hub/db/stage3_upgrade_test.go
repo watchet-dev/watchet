@@ -60,7 +60,7 @@ func TestS3_DB_0_S3_DB_1_Stage2Upgrade(t *testing.T) {
 	assertGoldenSchema(ctx, t, d.Reader())
 }
 
-func TestS3_DB_3_MetricsConstraints(t *testing.T) {
+func TestS3_DB_3_S3_DB_7_MetricsConstraints(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
@@ -85,6 +85,12 @@ INSERT INTO servers(id,workspace_id,name,created,updated) VALUES ('s','ws','Serv
 		{name: "disk percentage", stmt: "INSERT INTO disk_metrics_1m VALUES ('s','/',0,1,0,1,101,NULL,1)"},
 		{name: "mount length", stmt: "INSERT INTO disk_metrics_1m VALUES ('s',?,0,1,0,1,100,NULL,1)", arg: "/" + strings.Repeat("a", 128)},
 		{name: "mount byte length", stmt: "INSERT INTO disk_metrics_1m VALUES ('s',?,0,1,0,1,100,NULL,1)", arg: "/" + strings.Repeat("é", 64)},
+		{name: "temperature minute alignment", stmt: "INSERT INTO temp_metrics_1m VALUES ('s','CPU',1,'cpu',1,1,1)"},
+		{name: "temperature hour alignment", stmt: "INSERT INTO temp_metrics_1h VALUES ('s','CPU',60,'cpu',1,1,1)"},
+		{name: "sensor byte length", stmt: "INSERT INTO temp_metrics_1m VALUES ('s',?,0,'cpu',1,1,1)", arg: "a" + strings.Repeat("é", 32)},
+		{name: "sensor kind", stmt: "INSERT INTO temp_metrics_1m VALUES ('s','CPU',0,'fan',1,1,1)"},
+		{name: "temperature range", stmt: "INSERT INTO temp_metrics_1m VALUES ('s','CPU',0,'cpu',1,200001,1)"},
+		{name: "temperature sample count", stmt: "INSERT INTO temp_metrics_1h VALUES ('s','CPU',0,'cpu',1,1,0)"},
 		{name: "container byte length", stmt: "INSERT INTO server_containers (server_id,name,state,updated_ms) VALUES ('s',?,'running',1)", arg: "a" + strings.Repeat("é", 64)},
 		{name: "container state", stmt: "INSERT INTO server_containers (server_id,name,state,updated_ms) VALUES ('s','name','invalid',1)"},
 		{name: "missing unseen container", stmt: "INSERT INTO server_containers (server_id,name,state,updated_ms) VALUES ('s','name','missing',1)"},

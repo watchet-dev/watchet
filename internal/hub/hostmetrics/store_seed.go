@@ -82,9 +82,20 @@ func seedServerMetrics(ctx context.Context, tx *db.Tx, scope serverScope, rawEnd
 					return err
 				}
 			}
+			for sensor, kind := range map[string]string{"CPU": tempCPU, "nvme0": tempDisk} {
+				row := tempRow{ts: ts, sensor: sensor, kind: kind, sum: 51850 * tier.n, max: 57200, n: tier.n}
+				if _, err := tx.ExecContext(ctx, seedTemps[tier.res], scope.id, row.ts, row.sensor, row.kind, row.sum, row.max, row.n); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	return nil
+}
+
+var seedTemps = [...]string{
+	minute: "INSERT INTO temp_metrics_1m (server_id," + tempFields + ") VALUES (?,?,?,?,?,?,?)",
+	hour:   "INSERT INTO temp_metrics_1h (server_id," + tempFields + ") VALUES (?,?,?,?,?,?,?)",
 }
 
 // seedCopies give a server the first server's rows over the columns the store writes: the same volume as writing
@@ -95,6 +106,8 @@ var seedCopies = [...]string{
 	"INSERT INTO metrics_1h (server_id," + rollupFields + ") SELECT ?," + rollupFields + " FROM metrics_1h WHERE server_id=?",
 	"INSERT INTO disk_metrics_1m (server_id," + diskFields + ") SELECT ?," + diskFields + " FROM disk_metrics_1m WHERE server_id=?",
 	"INSERT INTO disk_metrics_1h (server_id," + diskFields + ") SELECT ?," + diskFields + " FROM disk_metrics_1h WHERE server_id=?",
+	"INSERT INTO temp_metrics_1m (server_id," + tempFields + ") SELECT ?," + tempFields + " FROM temp_metrics_1m WHERE server_id=?",
+	"INSERT INTO temp_metrics_1h (server_id," + tempFields + ") SELECT ?," + tempFields + " FROM temp_metrics_1h WHERE server_id=?",
 }
 
 func copySeedMetrics(ctx context.Context, tx *db.Tx, from, to string) error {

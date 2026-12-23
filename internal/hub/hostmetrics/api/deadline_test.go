@@ -29,7 +29,7 @@ func TestS3_API_9_DeadlineAndError(t *testing.T) {
 			}
 		}
 	}
-	if covered != 2 {
+	if covered != 3 {
 		t.Fatalf("covered %d series routes", covered)
 	}
 	c := clock.Real()
@@ -45,7 +45,7 @@ func TestS3_API_9_DeadlineAndError(t *testing.T) {
 	}
 	defer connection.Close()
 	routes := Routes{Metrics: hostmetrics.New(d, c, nil), Clock: c}
-	for _, read := range []httpx.Handler{routes.series, routes.disks} {
+	for _, read := range []httpx.Handler{routes.series, routes.disks, routes.temperatures} {
 		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Millisecond)
 		request := httptest.NewRequestWithContext(ctx, http.MethodGet, "/", nil)
 		err := read(httptest.NewRecorder(), request)

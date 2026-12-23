@@ -33,7 +33,7 @@ func (s *Service) prune(ctx context.Context, now, watermark time.Time) error {
 		return err
 	}
 	for scopeIndex, scope := range scopes {
-		cuts := [...]int64{cutoff.raw, cutoff.minute, cutoff.hour, cutoff.minute, cutoff.hour}
+		cuts := [...]int64{cutoff.raw, cutoff.minute, cutoff.hour, cutoff.minute, cutoff.hour, cutoff.minute, cutoff.hour}
 		for i, query := range pruneQueries {
 			if scopeIndex == 0 && i == 0 && firstRemoved < pruneLimit {
 				continue
@@ -95,6 +95,6 @@ func (s *Service) purgeServer(ctx context.Context, tx *db.Tx, id string) error {
 		return err
 	}
 	s.removeStateAfterCommit(tx, id)
-	s.forgetMountsAfterCommit(tx, id)
+	s.forgetTrackedAfterCommit(tx, id)
 	return nil
 }

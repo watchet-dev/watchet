@@ -15,6 +15,7 @@
 	import {
 		hasThreshold,
 		thresholdMessage,
+		thresholdUnit,
 		validThreshold
 	} from '#lib/components/notifications/kinds.js';
 
@@ -95,7 +96,7 @@
 		<NumberInput
 			min="0"
 			step="any"
-			unit={kind === 'load' ? t('servers.thr.per_core') : '%'}
+			unit={kind === 'load' ? t('servers.thr.per_core') : thresholdUnit(kind)}
 			bind:value={threshold}
 			aria-invalid={badThreshold || undefined}
 			aria-label={t('servers.thr.threshold')}

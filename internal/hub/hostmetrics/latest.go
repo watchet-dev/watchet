@@ -11,6 +11,8 @@ type latestObservation struct {
 	docker     *dockerState
 	containers []observedContainer
 	dockerTS   int64
+	temps      []observedTemp
+	tempTS     int64
 	// clockSkew is set while every sample of the newest live message is outside the admission window (S3-ING-11).
 	clockSkew *int64
 }
@@ -22,6 +24,9 @@ func (l *latestObservation) apply(obs sample, receivedMS int64) {
 	l.receivedMS = max(l.receivedMS, receivedMS)
 	if obs.disks != nil && obs.ts > l.diskTS {
 		l.disks, l.diskTS = obs.disks, obs.ts
+	}
+	if obs.temps != nil && obs.ts > l.tempTS {
+		l.temps, l.tempTS = mergeTemps(l.temps, obs), obs.ts
 	}
 	if obs.docker != nil && obs.ts > l.dockerTS {
 		l.docker, l.containers, l.dockerTS = obs.docker, obs.containers, obs.ts

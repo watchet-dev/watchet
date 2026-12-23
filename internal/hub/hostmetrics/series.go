@@ -175,43 +175,95 @@ func (s *Service) Series(ctx context.Context, workspace, id string, query Series
 	return result, nil
 }
 
-func (s *Service) DiskSeries(ctx context.Context, workspace, id string, query SeriesQuery) (DiskSeriesResult, error) {
-	scope := serverScope{workspace: workspace, id: id}
+// bucketAxis is the regular time axis of the tiers without raw rows: every bucket of the range (S3-API-7).
+type bucketAxis struct {
+	res            resolution
+	step           int64
+	start          int64
+	tsMS           []int64
+	fromSec, toSec int64
+}
+
+func (s *Service) bucketAxis(ctx context.Context, scope serverScope, query SeriesQuery) (bucketAxis, error) {
 	cfg, err := readServer(ctx, s.db.Reader(), scope)
 	if err != nil {
-		return DiskSeriesResult{}, err
+		return bucketAxis{}, err
 	}
 	res, err := s.selectTier(ctx, query, true)
 	if err != nil {
-		return DiskSeriesResult{}, err
+		return bucketAxis{}, err
 	}
 	step := bucketSize(query.From, query.To, tierStep(res, cfg))
 	ms := step * 1000
 	start, end := divFloor(query.From, ms), divCeil(query.To, ms)
 	if start < math.MinInt64/ms {
-		return DiskSeriesResult{}, ErrQuery
+		return bucketAxis{}, ErrQuery
 	}
-	result := DiskSeriesResult{Res: res.label(), Step: step, TSMS: make([]int64, 0, end-start), Mounts: make(map[string]MountSeries)}
+	axis := bucketAxis{res: res, step: step, start: start, tsMS: make([]int64, 0, end-start)}
 	for i := start; i < end; i++ {
-		result.TSMS = append(result.TSMS, i*ms)
+		axis.tsMS = append(axis.tsMS, i*ms)
 	}
-	from, to, err := s.seriesBounds(ctx, res, query)
+	axis.fromSec, axis.toSec, err = s.seriesBounds(ctx, res, query)
+	return axis, err
+}
+
+func (s *Service) DiskSeries(ctx context.Context, workspace, id string, query SeriesQuery) (DiskSeriesResult, error) {
+	scope := serverScope{workspace: workspace, id: id}
+	axis, err := s.bucketAxis(ctx, scope, query)
 	if err != nil {
 		return DiskSeriesResult{}, err
 	}
-	rows, err := readDiskBuckets(ctx, s.db.Reader(), scope, res, from, to, step)
+	rows, err := readDiskBuckets(ctx, s.db.Reader(), scope, axis.res, axis.fromSec, axis.toSec, axis.step)
 	if err != nil {
 		return DiskSeriesResult{}, err
 	}
+	result := DiskSeriesResult{Res: axis.res.label(), Step: axis.step, TSMS: axis.tsMS, Mounts: make(map[string]MountSeries)}
 	for _, row := range rows {
 		arr, ok := result.Mounts[row.mount]
 		if !ok {
 			n := len(result.TSMS)
 			arr = MountSeries{make([]*float64, n), make([]*float64, n), make([]*float64, n), make([]*float64, n)}
 		}
-		i := row.ts/step - start
+		i := row.ts/axis.step - axis.start
 		arr.Used[i], arr.Total[i], arr.Pct[i], arr.PctMax[i] = &row.used, &row.total, &row.pct, &row.pctMax
 		result.Mounts[row.mount] = arr
+	}
+	return result, nil
+}
+
+type TempSeriesResult struct {
+	Res     string                  `json:"res"`
+	Step    int64                   `json:"step_s"`
+	TSMS    []int64                 `json:"ts_ms"`
+	Sensors map[string]SensorSeries `json:"sensors"`
+}
+
+type SensorSeries struct {
+	Kind string     `json:"kind"`
+	Avg  []*float64 `json:"avg"`
+	Max  []*float64 `json:"max"`
+}
+
+// TempSeries returns the temperatures of a server's sensors on the axis of the disk series (S3-API-11).
+func (s *Service) TempSeries(ctx context.Context, workspace, id string, query SeriesQuery) (TempSeriesResult, error) {
+	scope := serverScope{workspace: workspace, id: id}
+	axis, err := s.bucketAxis(ctx, scope, query)
+	if err != nil {
+		return TempSeriesResult{}, err
+	}
+	rows, err := readTempBuckets(ctx, s.db.Reader(), scope, axis.res, axis.fromSec, axis.toSec, axis.step)
+	if err != nil {
+		return TempSeriesResult{}, err
+	}
+	result := TempSeriesResult{Res: axis.res.label(), Step: axis.step, TSMS: axis.tsMS, Sensors: make(map[string]SensorSeries)}
+	for _, row := range rows {
+		series, ok := result.Sensors[row.sensor]
+		if !ok {
+			series = SensorSeries{row.kind, make([]*float64, len(result.TSMS)), make([]*float64, len(result.TSMS))}
+			result.Sensors[row.sensor] = series
+		}
+		i := row.ts/axis.step - axis.start
+		series.Avg[i], series.Max[i] = &row.avg, &row.max
 	}
 	return result, nil
 }

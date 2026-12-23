@@ -66,6 +66,8 @@ export default {
 	'servers.reason.disk': 'Disk {v}%',
 	'servers.reason.load': 'Load {v}',
 	'servers.reason.swap': 'Swap {v}%',
+	'servers.reason.cpu_temp': 'CPU {v} °C',
+	'servers.reason.disk_temp': 'Disk {v} °C',
 	'servers.reason.containers': 'Containers down: {n}',
 	'servers.reason.clock_ahead': 'Clock {d} ahead',
 	'servers.reason.clock_behind': 'Clock {d} behind',
@@ -223,8 +225,14 @@ export default {
 	'servers.metric.swap': 'Swap',
 	'servers.metric.uptime': 'Uptime',
 	'servers.metric.uptime_info': 'Time since the last boot. A drop marks a reboot.',
+	'servers.metric.temperature': 'Temperature',
+	'servers.metric.temperature_info':
+		'One line per device: the CPU shows its hottest sensor, each disk and the other chips of the board their own. The value is the CPU now. History is kept in minute averages, two to three minutes behind.',
 	'servers.chart.no_data': 'No data for this period',
 	'servers.chart.alert': 'alert {v}',
+	'servers.chart.alert_cpu': 'CPU alert {v}',
+	'servers.chart.alert_disk': 'disk alert {v}',
+	'servers.chart.alert_cpu_disk': 'alert {v}',
 	'servers.chart.avg': 'Average',
 	'servers.chart.max': 'Max',
 	'servers.chart.used': 'Used',
@@ -266,6 +274,8 @@ export default {
 	'servers.kind.swap': 'Swap',
 	'servers.kind.disk': 'Disk',
 	'servers.kind.load': 'Load',
+	'servers.kind.cpu_temp': 'CPU temperature',
+	'servers.kind.disk_temp': 'Disk temperature',
 	'servers.kind.container_down': 'Container down',
 	'servers.kind_hint.server_offline': 'No data from the agent for the offline deadline',
 	'servers.kind_hint.cpu': 'Average CPU over the threshold for the duration',
@@ -273,6 +283,10 @@ export default {
 	'servers.kind_hint.swap': 'Swap used over the threshold for the duration',
 	'servers.kind_hint.disk': 'Any mount over the threshold, one incident per mount',
 	'servers.kind_hint.load': '1-minute load over the threshold × cores for the duration',
+	'servers.kind_hint.cpu_temp':
+		'CPU hotter than the threshold for the duration, on servers with a sensor',
+	'servers.kind_hint.disk_temp':
+		'Any disk hotter than the threshold for the duration, one incident per disk',
 	'servers.kind_hint.container_down': 'A container seen running stops for the duration',
 	'servers.thr.title': 'Thresholds',
 	'servers.thr.text':

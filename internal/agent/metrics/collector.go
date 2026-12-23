@@ -23,6 +23,7 @@ type Sample struct {
 	Uptime       *uint64     `json:"uptime_s"`
 	Disks        *[]Disk     `json:"disks,omitempty"`
 	DisksPartial *bool       `json:"disks_partial,omitempty"`
+	Temps        *[]Temp     `json:"temps,omitempty"`
 }
 
 type Memory struct {
@@ -75,6 +76,9 @@ type Collector struct {
 	mountMu    sync.Mutex
 	mountCalls map[string]struct{}
 	mountWake  chan struct{}
+
+	chipMu    sync.Mutex
+	chipCalls map[string]struct{}
 }
 
 func NewCollector(root fs.FS, c clock.Clock, log *slog.Logger, statFS StatFS) *Collector {
@@ -87,6 +91,7 @@ func NewCollector(root fs.FS, c clock.Clock, log *slog.Logger, statFS StatFS) *C
 	return &Collector{
 		root: root, clock: c, log: log, statFS: statFS, lastWarn: make(map[string]time.Time),
 		tooLarge: make(map[string]struct{}), mountCalls: make(map[string]struct{}), mountWake: make(chan struct{}, 1),
+		chipCalls: make(map[string]struct{}),
 	}
 }
 
@@ -94,6 +99,7 @@ func NewCollector(root fs.FS, c clock.Clock, log *slog.Logger, statFS StatFS) *C
 func (c *Collector) Read(ctx context.Context, ts int64, disks bool, filters Filters) Sample {
 	now := c.clock.Now()
 	sample := Sample{TS: ts}
+	finishTemps := c.startTemps(ctx, disks)
 	cpu, err := readCPU(c.root)
 	if err != nil {
 		c.warn("cpu", err)
@@ -134,6 +140,7 @@ func (c *Collector) Read(ctx context.Context, ts int64, disks bool, filters Filt
 	if disks {
 		c.readDisks(ctx, &sample, filters.Mounts)
 	}
+	finishTemps(&sample)
 	return sample
 }
 

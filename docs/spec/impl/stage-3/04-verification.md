@@ -48,6 +48,7 @@ to these IDs as follows; the reviewer checks the mapping (checklist item 3).
 | offline timer incl. restart grace and netcheck hold, freshness by receipt time (a sample stamped 5 min ahead does not extend liveness) | `S3-ST-1`…`7` |
 | crash after a raw ack and before the minute flush → the minute is rebuilt on start | `S3-ROL-3`, `S3-ROL-6`, `S3-A6` |
 | a replay backlog never delays live samples | `S3-ING-3`, `S3-A8` |
+| temperatures: sensors, tiers, alerts, series | `S3-COL-10`, `S3-COL-11`, `S3-MSG-5`, `S3-ING-12`, `S3-ROL-7`, `S3-LAT-3`, `S3-THR-8`, `S3-ALR-4`, `S3-API-11`, `S3-DB-7` |
 | access matrix | `S3-MAT-1` |
 | samples of a suspended workspace are ignored | `S3-GW-3`, `S3-A7` |
 

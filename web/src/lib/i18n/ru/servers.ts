@@ -71,6 +71,8 @@ export default {
 	'servers.reason.disk': 'Диск {v}%',
 	'servers.reason.load': 'Нагрузка {v}',
 	'servers.reason.swap': 'Подкачка {v}%',
+	'servers.reason.cpu_temp': 'Процессор {v} °C',
+	'servers.reason.disk_temp': 'Диск {v} °C',
 	'servers.reason.containers': 'Контейнеров не работает: {n}',
 	'servers.reason.clock_ahead': 'Часы спешат на {d}',
 	'servers.reason.clock_behind': 'Часы отстают на {d}',
@@ -230,8 +232,14 @@ export default {
 	'servers.metric.swap': 'Подкачка',
 	'servers.metric.uptime': 'Аптайм',
 	'servers.metric.uptime_info': 'Время с последней загрузки. Провал вниз означает перезагрузку.',
+	'servers.metric.temperature': 'Температура',
+	'servers.metric.temperature_info':
+		'По линии на устройство: у процессора самый горячий датчик, у каждого диска и прочих чипов платы свой. Значение справа: процессор сейчас. История хранится минутными средними и отстаёт на две-три минуты.',
 	'servers.chart.no_data': 'Нет данных за этот период',
 	'servers.chart.alert': 'порог {v}',
+	'servers.chart.alert_cpu': 'порог процессора {v}',
+	'servers.chart.alert_disk': 'порог дисков {v}',
+	'servers.chart.alert_cpu_disk': 'порог {v}',
 	'servers.chart.avg': 'Среднее',
 	'servers.chart.max': 'Максимум',
 	'servers.chart.used': 'Занято',
@@ -275,6 +283,8 @@ export default {
 	'servers.kind.swap': 'Подкачка',
 	'servers.kind.disk': 'Диск',
 	'servers.kind.load': 'Нагрузка',
+	'servers.kind.cpu_temp': 'Температура процессора',
+	'servers.kind.disk_temp': 'Температура диска',
 	'servers.kind.container_down': 'Контейнер упал',
 	'servers.kind_hint.server_offline': 'От агента нет данных дольше срока',
 	'servers.kind_hint.cpu': 'Средний CPU выше порога в течение заданного времени',
@@ -282,6 +292,10 @@ export default {
 	'servers.kind_hint.swap': 'Занятая подкачка выше порога в течение заданного времени',
 	'servers.kind_hint.disk': 'Любая точка монтирования выше порога, по инциденту на каждую',
 	'servers.kind_hint.load': 'Нагрузка за 1 минуту выше порога × ядра в течение заданного времени',
+	'servers.kind_hint.cpu_temp':
+		'Процессор горячее порога дольше заданного времени, на серверах с датчиком',
+	'servers.kind_hint.disk_temp':
+		'Любой диск горячее порога дольше заданного времени, по инциденту на диск',
 	'servers.kind_hint.container_down': 'Работавший контейнер остановлен дольше заданного времени',
 	'servers.thr.title': 'Пороги',
 	'servers.thr.text':

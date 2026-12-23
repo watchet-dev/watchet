@@ -41,7 +41,9 @@ describe('validateRule', () => {
 		['cpu', '100', true],
 		['cpu', '101', false],
 		['load', '0', false],
-		['load', '150', true]
+		['load', '150', true],
+		['cpu_temp', '0', false],
+		['disk_temp', '105', true]
 	])('S1-API-5 takes for %s the threshold %s: %s', (kind, threshold, ok) => {
 		const e = validateRule(kind, { ...draftOfRule(rule({ kind })), threshold });
 		expect(e.threshold === undefined).toBe(ok);
@@ -50,7 +52,7 @@ describe('validateRule', () => {
 
 describe('hasThreshold', () => {
 	it('S1-API-5 depends on the kind, so a stored 0 can be repaired', () => {
-		expect(['cpu', 'mem', 'swap', 'disk', 'load'].every(hasThreshold)).toBe(true);
+		expect(['cpu', 'mem', 'swap', 'disk', 'load', 'cpu_temp'].every(hasThreshold)).toBe(true);
 		expect(['server_offline', 'container_down', 'site_down'].some(hasThreshold)).toBe(false);
 	});
 });

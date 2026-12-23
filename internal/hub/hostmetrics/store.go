@@ -177,6 +177,29 @@ func putDisk(ctx context.Context, tx *db.Tx, scope serverScope, res resolution, 
 	return err
 }
 
+type tempRow struct {
+	ts           int64
+	sensor, kind string
+	// Thousandths of a degree, so that merged sums stay exact.
+	sum, max int64
+	n        int64
+}
+
+const tempFields = "ts,sensor,kind,temp_sum,temp_max,n"
+
+var tempReads = [...]string{
+	minute: "SELECT " + tempFields + " FROM temp_metrics_1m" + sampleRange + ", sensor",
+	hour:   "SELECT " + tempFields + " FROM temp_metrics_1h" + sampleRange + ", sensor",
+}
+
+func readTemps(ctx context.Context, q db.Querier, scope serverScope, res resolution, from, to int64) ([]tempRow, error) {
+	return readRows(ctx, q, tempReads[res], func(rows *sql.Rows) (tempRow, error) {
+		var row tempRow
+		err := rows.Scan(&row.ts, &row.sensor, &row.kind, &row.sum, &row.max, &row.n)
+		return row, err
+	}, scope.id, from, to, scope.id, scope.workspace)
+}
+
 const containerFields = "name,image,state,seen_running,down_since_ms,updated_ms"
 
 func readContainers(ctx context.Context, q db.Querier, scope serverScope) ([]containerRow, error) {

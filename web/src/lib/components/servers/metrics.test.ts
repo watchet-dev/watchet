@@ -39,6 +39,8 @@ describe('attentionReasons with a wrong clock', () => {
 		cpu: null,
 		mem_pct: null,
 		disk_max_pct: null,
+		cpu_temp: null,
+		disk_temp_max: null,
 		load1: null,
 		cores: null,
 		uptime_s: null,
@@ -107,5 +109,22 @@ describe('swapReason', () => {
 		expect(swapReason(sample(900, 1000, 90), eff(false, 50), tr)).toEqual([]);
 		expect(swapReason(sample(0, 0, 0), eff(true, 0), tr)).toEqual([]);
 		expect(swapReason(null, eff(true, 50), tr)).toEqual([]);
+	});
+});
+
+describe('attention for temperatures', () => {
+	const tr = (key: string, p?: Record<string, string | number>) => `${key} ${p?.v ?? ''}`.trim();
+	const live = (cpu_temp: number | null, disk_temp_max: number | null) =>
+		({ status: 'online', clock_skew_s: null, cpu_temp, disk_temp_max }) as LiveItem;
+	it('names the CPU and the disks over their default thresholds', () => {
+		expect(attentionReasons(live(84.2, 71), null, tr)).toEqual([
+			'servers.reason.cpu_temp 84',
+			'servers.reason.disk_temp 71'
+		]);
+		expect(needsAttention(live(null, 71), null)).toBe(true);
+	});
+	it('leaves out temperatures at the threshold and servers without sensors', () => {
+		expect(attentionReasons(live(80, 70), null, tr)).toEqual([]);
+		expect(needsAttention(live(null, null), null)).toBe(false);
 	});
 });

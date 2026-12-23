@@ -3,27 +3,36 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	// TimeChart: uPlot loaded on demand, a toggling legend for 2+ series (docs/design/app.md
 	// "Charts (uPlot)"). The values under the cursor show in a label in the strip above the plot area: it
-	// follows the cursor horizontally and never covers a line.
+	// follows the cursor horizontally and never covers a line. A label wider than the chart wraps and grows upward.
 	import 'uplot/dist/uPlot.min.css';
 	import type uPlot from 'uplot';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import { chartData, chartOptions, HOVER_STRIP, type ChartSeries } from './chart.js';
+	import { untrack } from 'svelte';
+	import { chartData, chartOptions, type ChartSeries, type Threshold } from './chart.js';
 
 	type Props = {
 		ts: number[];
 		series: ChartSeries[];
 		fmt: (v: number) => string;
 		yMax?: number;
-		threshold?: { value: number; label: string };
+		threshold?: Threshold | Threshold[];
 		height?: number;
+		/** How many lines show at first; the legend turns the rest on. */
+		visible?: number;
 	};
-	let { ts, series, fmt, yMax, threshold, height = 200 }: Props = $props();
+	let { ts, series, fmt, yMax, threshold, height = 200, visible = Infinity }: Props = $props();
 
 	let host = $state<HTMLDivElement>();
 	let width = $state(0);
-	let tip = $state<{ time: number; values: string[]; x: number; top: number }>();
+	let tip = $state<{ time: number; values: string[]; x: number; bottom: number }>();
 	let tipWidth = $state(0);
-	let hidden = $state<Record<number, boolean>>({});
+	let hidden = $state<Record<number, boolean>>(
+		untrack(() =>
+			Object.fromEntries(
+				series.flatMap((s, i) => (i >= visible && s.bandOf == null ? [[i, true]] : []))
+			)
+		)
+	);
 	let plot: uPlot | null = null;
 
 	const empty = $derived(!series.some((s) => s.values.some((v) => v != null)));
@@ -42,7 +51,7 @@
 			time: ts[i],
 			values: series.map((s) => fmtAt(s.values[i])),
 			x: u.over.offsetLeft + u.cursor.left,
-			top: u.over.offsetTop - HOVER_STRIP + 4
+			bottom: u.over.offsetTop - 4
 		};
 	}
 	// Right of the cursor; left of it when the label would run past the right edge.
@@ -51,8 +60,9 @@
 	);
 
 	// (Re)build when the series set changes; plain data updates go through setData.
+	const thresholds = $derived(threshold ? [threshold].flat() : []);
 	const shape = $derived(
-		`${series.map((s) => s.label).join('|')}|${yMax}|${threshold?.value}|${height}`
+		`${series.map((s) => s.label).join('|')}|${yMax}|${thresholds.map((x) => `${x.value} ${x.label}`).join()}|${height}`
 	);
 	$effect(() => {
 		void shape;
@@ -68,7 +78,7 @@
 				series,
 				fmt,
 				yMax,
-				threshold,
+				thresholds,
 				onCursor: handleCursor
 			});
 			plot = new U(opts, chartData(ts, series), el);
@@ -96,6 +106,14 @@
 	}
 </script>
 
+{#snippet swatch(s: ChartSeries)}
+	<span
+		class="size-2 rounded-[2px] border"
+		style:border-color={s.color}
+		style:background={s.dashed ? 'transparent' : s.color}
+	></span>
+{/snippet}
+
 <div class="relative" bind:clientWidth={width}>
 	{#if empty}
 		<div
@@ -109,16 +127,17 @@
 	{/if}
 	{#if tip}
 		<div
-			class="pointer-events-none absolute z-10 flex items-center gap-3 rounded-md border border-border-subtle bg-surface-raised px-2 py-0.5 text-xs whitespace-nowrap shadow-sm"
+			class="pointer-events-none absolute z-10 flex w-max -translate-y-full flex-wrap items-center gap-x-3 rounded-md border border-border-subtle bg-surface-raised px-2 py-0.5 text-xs whitespace-nowrap shadow-sm"
 			style:left="{tipLeft}px"
-			style:top="{tip.top}px"
+			style:top="{tip.bottom}px"
+			style:max-width="{width}px"
 			bind:clientWidth={tipWidth}
 		>
 			<span class="text-text-tertiary tabular-nums">{formatStamp(tip.time)}</span>
 			{#each series as s, k (s.label)}
 				{#if s.bandOf == null && !hidden[k]}
 					<span class="flex items-center gap-1.5">
-						<span class="size-2 rounded-[2px]" style:background={s.color}></span>
+						{@render swatch(s)}
 						{#if legend.length > 1}<span class="text-text-secondary">{s.label}</span>{/if}
 						<span class="text-text-primary tabular-nums">{tip.values[k]}</span>
 					</span>
@@ -137,7 +156,7 @@
 						class={hidden[k] ? 'text-text-disabled' : ''}
 						onclick={() => handleToggle(k)}
 					>
-						<span class="size-2 rounded-[2px]" style:background={s.color}></span>{s.label}
+						{@render swatch(s)}{s.label}
 					</Button>
 				{/if}
 			{/each}

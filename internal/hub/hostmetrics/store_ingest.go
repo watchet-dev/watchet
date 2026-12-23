@@ -24,6 +24,17 @@ ON CONFLICT (server_id,ts,mount) DO UPDATE SET
 	return err
 }
 
+// mergeTempMinute adds a sensor's readings to its minute row; the order of the samples does not matter (S3-ROL-7).
+func mergeTempMinute(ctx context.Context, tx *db.Tx, scope serverScope, row tempRow) error {
+	_, err := tx.ExecContext(ctx, "INSERT INTO temp_metrics_1m (server_id,"+tempFields+") SELECT ?,?,?,?,?,?,? WHERE "+serverExists+`
+ON CONFLICT (server_id,ts,sensor) DO UPDATE SET
+ temp_sum=temp_sum+excluded.temp_sum,
+ temp_max=max(temp_max,excluded.temp_max),
+ n=n+excluded.n`,
+		scope.id, row.ts, row.sensor, row.kind, row.sum, row.max, row.n, scope.id, scope.workspace)
+	return err
+}
+
 func readServerIdentity(ctx context.Context, q db.Querier, scope serverScope) (string, string, error) {
 	var name, slug string
 	err := q.QueryRowContext(ctx, `SELECT s.name,w.slug FROM servers s JOIN workspaces w ON w.id=s.workspace_id
@@ -68,10 +79,15 @@ func sampleCrowded(ctx context.Context, q db.Querier, scope serverScope, ts int6
 	return crowded, err
 }
 
-func readMountNames(ctx context.Context, q db.Querier, scope serverScope) ([]string, error) {
-	return readRows(ctx, q, "SELECT DISTINCT mount FROM disk_metrics_1m WHERE server_id=?", func(rows *sql.Rows) (string, error) {
-		var mount string
-		err := rows.Scan(&mount)
-		return mount, err
-	}, scope.id)
+var trackedNameReads = [...]string{
+	trackedMount:  "SELECT DISTINCT mount FROM disk_metrics_1m WHERE server_id=?",
+	trackedSensor: "SELECT DISTINCT sensor FROM temp_metrics_1m WHERE server_id=?",
+}
+
+func readTrackedNames(ctx context.Context, q db.Querier, kind trackedKind, id string) ([]string, error) {
+	return readRows(ctx, q, trackedNameReads[kind], func(rows *sql.Rows) (string, error) {
+		var name string
+		err := rows.Scan(&name)
+		return name, err
+	}, id)
 }

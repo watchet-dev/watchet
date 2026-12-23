@@ -17,6 +17,10 @@ var pruneQueries = [...]string{
 (SELECT ts,mount FROM disk_metrics_1m WHERE server_id=? AND ts>=? AND ts<? LIMIT ?)`,
 	`DELETE FROM disk_metrics_1h WHERE server_id=? AND (ts,mount) IN
 (SELECT ts,mount FROM disk_metrics_1h WHERE server_id=? AND ts>=? AND ts<? LIMIT ?)`,
+	`DELETE FROM temp_metrics_1m WHERE server_id=? AND (ts,sensor) IN
+(SELECT ts,sensor FROM temp_metrics_1m WHERE server_id=? AND ts>=? AND ts<? LIMIT ?)`,
+	`DELETE FROM temp_metrics_1h WHERE server_id=? AND (ts,sensor) IN
+(SELECT ts,sensor FROM temp_metrics_1h WHERE server_id=? AND ts>=? AND ts<? LIMIT ?)`,
 }
 
 func pruneChunk(ctx context.Context, tx *db.Tx, query string, scope serverScope, cutoff int64) (int64, error) {
@@ -34,6 +38,8 @@ func purgeMetricRows(ctx context.Context, tx *db.Tx, id string) error {
 		`DELETE FROM metrics_1h WHERE server_id=?`,
 		`DELETE FROM disk_metrics_1m WHERE server_id=?`,
 		`DELETE FROM disk_metrics_1h WHERE server_id=?`,
+		`DELETE FROM temp_metrics_1m WHERE server_id=?`,
+		`DELETE FROM temp_metrics_1h WHERE server_id=?`,
 		`DELETE FROM rollup_dirty WHERE server_id=?`,
 	} {
 		if _, err := tx.ExecContext(ctx, query, id); err != nil {

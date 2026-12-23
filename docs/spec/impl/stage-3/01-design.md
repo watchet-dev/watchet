@@ -148,6 +148,10 @@ func (e *Engine) EffectiveRules(ctx context.Context, q db.Querier, workspaceID, 
   `disks_partial` is true when a mount was left out because its `statfs` failed or timed out or the 64-mount cap
   was reached. `docker` and `containers` are present only on the newest sample of a live message, and only when
   the config enables Docker; `containers` only when `docker.state` is `ok`. Replayed samples carry neither.
+- **S3-MSG-5** `temps` lists the temperature sensors of a sample: `[{"name":"CPU","kind":"cpu","c":56.75}]` with
+  `kind` `cpu`, `disk` or `other` and `c` in °C, `null` when the sensor is there but gave no usable reading. It is on
+  every sample of an agent that can list the sensors, `[]` on a server without any. Sensors of kind `disk` are listed
+  only at a disk tick (`S3-AGM-2`). An older agent sends no `temps`, and an older hub ignores it.
 - **S3-MSG-4** Answers: `ack` after the commit; `busy` → the agent retries later; `bad_message` → the agent drops
   those samples (`S3-AGM-5`, `S3-AGM-6`); `internal` → the agent retries.
 
@@ -191,6 +195,27 @@ All readers take the `fs.FS` of `S3-ARCH-1`; tests run them on fixture trees cap
   collector; the sample is still taken. A test against the real host (`hostproc` build tag, `make
   test-hostproc`, run in CI on amd64 Linux) checks sane values: cpu 0–100 after two readings, memory total > 0,
   at least one mount, uptime > 0.
+
+- **S3-COL-10** Temperatures from `/sys/class/hwmon/hwmon*` (owner, 2026-12-23: one line per device, no fans, no GPU):
+  a chip with at least one `temp*_input` file gives a reading in thousandths of a degree. By the chip's `name`:
+  - `coretemp`, `k10temp`, `k8temp`, `zenpower`, `via_cputemp`, `soc_thermal` and names starting with `cpu`,
+    `bigcore` or `littlecore` are kind `cpu`, all together the one sensor `CPU` with the hottest reading. On a chip
+    with a `Tdie` label the `Tctl` reading is skipped: it carries a fixed offset on some Ryzen models.
+  - `nvme` and `drivetemp` are kind `disk`, one sensor per disk with the reading of `temp1_input`, named after the
+    NVMe controller (`nvme0`) or the block device (`sda`), taken from the chip's link and its `device/` directory,
+    never from `hwmonN`, whose number changes between boots.
+  - `amdgpu`, `radeon`, `nouveau`, `i915`, `xe` and names starting with `gpu` are skipped.
+  - every other chip is kind `other`, named after the chip; chips of one name are one sensor with the hottest reading.
+
+  A reading outside −40 to 125 °C is an unconnected input and not used. A sensor none of whose readings can be used is
+  listed with `c` `null`. Characters that do not print are dropped from a name, a name is cut to 64 bytes on a UTF-8
+  boundary, and a chip left without one is skipped. Sorted by kind (`cpu`, `disk`, `other`), then name, at most 64; a
+  name is listed once, for the first kind that has it. No `/sys/class/hwmon` → an empty list; a directory that cannot
+  be listed → no `temps`.
+- **S3-COL-11** Each chip is read on its own goroutine, started before the disks of `S3-COL-8`; a sample waits for the
+  chips at most 2 s from its start. A chip that has not answered by then is `null` in that sample and gets no new read
+  until the running one returns, so a failing disk never blocks sampling. Test: a hung chip across three ticks → one
+  blocked read, the other sensors and groups on time.
 
 ## Docker (`internal/agent/docker`)
 
@@ -332,6 +357,11 @@ All readers take the `fs.FS` of `S3-ARCH-1`; tests run them on fixture trees cap
   is `online`, routes 108 and 110 return it, and the server list and page name it. Test: ahead, behind, a replayed
   message that changes nothing, and a corrected clock.
 
+- **S3-ING-12** `temps` (`S3-MSG-5`) is refused like the groups of `S3-ING-1` when it is not an array, has more than 64
+  sensors, a name empty, over 64 bytes, not printable UTF-8 or repeated, a kind outside the three, or a value outside
+  −100 to 200. A server has at most 64 tracked sensors, the distinct names of its `temp_metrics_1m` rows, with the
+  cache, the warning and the reload of `S3-ING-10`.
+
 ## Tiers and rollups (`hostmetrics`)
 
 Fields: `cpu`, `load1`, `load5`, `load15`, `mem_used`, `mem_total`, `mem_cached`, `swap_used`, `swap_total`,
@@ -379,6 +409,11 @@ prune and read-route statement against a full-retention fixture.
   orderings of `retention_raw_h` and `retention_1m_d`, downtime longer than raw retention, and a crash after a raw
   commit and before the minute job (the restarted loop writes the minute).
 
+- **S3-ROL-7** Temperature minute rows are merged at ingest like `S3-ROL-4` for each sensor with a value: `temp_sum` +
+  the value in thousandths of a degree, `temp_max` = max, `n` + 1, so the merge is exact and order-independent. The hour
+  rows sum and take the max of the minute rows and are written, recomputed for dirty minutes, pruned and purged with
+  the disk rows (`S3-ROL-3`, `S3-ROL-5`, `S3-MNT-2`, `S3-MNT-3`). There is no raw tier.
+
 ## Latest cache (`hostmetrics`)
 
 - **S3-LAT-1** Per server, in memory: the newest inserted live sample, the disks of the newest live sample that
@@ -386,6 +421,10 @@ prune and read-route statement against a full-retention fixture.
   removed by a server delete or token rotation tombstone. Empty after a hub start until the next live message.
 - **S3-LAT-2** Derived values: `mem_pct` = 100 × used ÷ total; `disk_max_pct` = the highest `pct` of the cached
   disks; each `null` when its input is missing.
+
+- **S3-LAT-3** The newest `temps`: a live sample taken at a disk tick (it has `disks` or a disk sensor) replaces the
+  whole list, any other one replaces the sensors of kinds `cpu` and `other` and keeps the disks. `cpu_temp` = the value
+  of the `cpu` sensor; `disk_temp_max` = the highest value of the `disk` sensors; each `null` when there is none.
 
 ## Status (`hostmetrics`)
 
@@ -450,6 +489,13 @@ Values per inserted live sample: `cpu`; `mem` = 100 × `mem.used` ÷ `mem.total`
   `load 8.2 for 5 min (threshold 8.0 = 2.0 × 4 cores)`, `/ at 91.2% (threshold 90%)`; `Value` = the observed
   value.
 
+- **S3-THR-8** Kind `cpu_temp` compares the `cpu` sensor and `disk_temp` each `disk` sensor (`DetailID` = the sensor
+  name) with the rule's threshold in °C by the streaks of `S3-THR-2`, resolve level threshold − 5, interval
+  `sample_interval_s` for `cpu_temp` and the disk interval for `disk_temp`. A threshold not above 0 is not evaluated
+  (`S3-THR-1`). Sensors of kind `other` are never evaluated. A `null` value changes nothing. A sensor missing from
+  `temps` (for a disk: from a sample that also has `disks`) → its open incident resolves with reason `sensor gone` and
+  its streak is dropped. Reason: `CPU at 84.2 °C for 5 min (threshold 80 °C)`.
+
 ## Containers (`hostmetrics`)
 
 Tracked in `server_containers`, once per live message whose newest sample was inserted and carries `docker`
@@ -488,6 +534,8 @@ Tracked in `server_containers`, once per live message whose newest sample was in
   (warning, on, 90, 0 s), `load` (warning, on, 2.0, 300 s), `container_down` (warning, on, duration 120 s). None
   is `Point`, `HubLevel` or `Mandatory`. Seeding (`S1-ENG-3`) adds their global rules to existing workspaces at
   the first start after the upgrade.
+- **S3-ALR-4** `cpu_temp` (warning, on, 80, 300 s) and `disk_temp` (warning, on, 70, 300 s) for source type `server`
+  (owner, 2026-12-23). `S3-ALR-1` holds for them, seeding included.
 - **S3-ALR-2** Every event: `SourceType` `server`, `SourceID` the server id, `DetailID` the mount or container name
   (both ≤ 128 bytes by validation) or "", `WorkspaceID`, `SourceName` the server name, `URL`
   `/w/<slug>/servers/<id>`; slug and name read in the transaction.

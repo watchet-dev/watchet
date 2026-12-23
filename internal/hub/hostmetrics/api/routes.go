@@ -28,6 +28,7 @@ func (a Routes) Register(r *httpx.Router) {
 	ws.Handle("GET /servers/{id}/latest", access.Member, a.latest)
 	ws.Handle("GET /servers/{id}/metrics", access.Member, a.series, httpx.Deadline(5*time.Second))
 	ws.Handle("GET /servers/{id}/metrics/disks", access.Member, a.disks, httpx.Deadline(5*time.Second))
+	ws.Handle("GET /servers/{id}/metrics/temperatures", access.Member, a.temperatures, httpx.Deadline(5*time.Second))
 }
 
 func (a Routes) live(w http.ResponseWriter, r *http.Request) error {
@@ -75,6 +76,16 @@ func (a Routes) disks(w http.ResponseWriter, r *http.Request) error {
 		return respond(w, nil, err)
 	}
 	result, err := a.Metrics.DiskSeries(r.Context(), ws.ID, r.PathValue("id"), query)
+	return respond(w, result, err)
+}
+
+func (a Routes) temperatures(w http.ResponseWriter, r *http.Request) error {
+	ws, _, _ := access.WorkspaceFrom(r.Context())
+	query, err := a.seriesQuery(r)
+	if err != nil {
+		return respond(w, nil, err)
+	}
+	result, err := a.Metrics.TempSeries(r.Context(), ws.ID, r.PathValue("id"), query)
 	return respond(w, result, err)
 }
 

@@ -34,6 +34,9 @@ Work the existing features still need: bugs, gaps, tests, performance and cleanu
 - [ ] **The Thresholds tab of a server fails to save without `alerts.manage`**: the tab shows for members with
       `servers.manage` (`ServerPage.svelte`), but saving writes alert rules, which need `alerts.manage`. Gate the
       tab on both, or let `servers.manage` write the server's own overrides.
+- [ ] **A disk or temperature incident stays open when the agent stops sending that group**: an agent rolled back to a
+      version without temperatures, or one whose mount list always fails, sends no such group, and only a missing entry
+      inside the group resolves an incident. The last values also stay on the server page until the hub restarts.
 - [ ] **`backup_missed` never fires for long schedules**: `checkJobMissed` (`internal/hub/backups/schedule.go`)
       starts after `now - missedPeriod` (7 days), which is already past a slot whose grace ends later than that, so a
       schedule with gaps over about 14 days (monthly, quarterly) is never checked.
@@ -111,6 +114,9 @@ Work the existing features still need: bugs, gaps, tests, performance and cleanu
 - [ ] `internal/agent/cmd/runner_test.go`: `TestS1_AGT_11_RetryFailedJournalWrite` checks `running` and `slots`
       right after the result arrives, but the slot is released just after, outside the lock; wait for it as
       `TestS1_AGT_10_RetryFailedSpoolWrite` does, or the test can fail at random.
+- [ ] **The database packages run close to their test time limit in CI**: every test of `internal/hub/hostmetrics` and
+      `internal/hub/errtrack` runs all migrations on a new database, about ten seconds under the race detector, and
+      each new migration adds to it. Copy a database migrated once, as `internal/hub/apptest/template.go` does.
 
 ## Performance
 

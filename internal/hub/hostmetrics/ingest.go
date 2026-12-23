@@ -129,7 +129,10 @@ func (s *Service) writeItem(tx *db.Tx, item *ingestItem, working map[string]late
 		if obs.disks, err = s.admitDisks(tx, scope, cfg, obs.disks); err != nil {
 			return err
 		}
-		if err := recordDiskAndDirty(tx, scope, state, obs); err != nil {
+		if obs.temps, err = s.admitTemps(tx, scope, obs.temps); err != nil {
+			return err
+		}
+		if err := recordTiersAndDirty(tx, scope, state, obs); err != nil {
 			return err
 		}
 		if !item.replay {
@@ -175,7 +178,7 @@ func (s *Service) writeItem(tx *db.Tx, item *ingestItem, working map[string]late
 	return nil
 }
 
-func recordDiskAndDirty(tx *db.Tx, scope serverScope, state metricsState, obs sample) error {
+func recordTiersAndDirty(tx *db.Tx, scope serverScope, state metricsState, obs sample) error {
 	ctx := tx.Context()
 	m := time.Unix(obs.ts, 0).Truncate(time.Minute).Unix()
 	for _, disk := range obs.disks {
@@ -183,6 +186,16 @@ func recordDiskAndDirty(tx *db.Tx, scope serverScope, state metricsState, obs sa
 			ts: m, mount: disk.Mount, usedSum: *disk.Used, availSum: *disk.Avail, totalMax: *disk.Total,
 			pctMax: disk.pct(), inodesPctMax: disk.InodesPct, n: 1,
 		}); err != nil {
+			return err
+		}
+	}
+	for _, temp := range obs.temps {
+		if temp.C == nil {
+			continue
+		}
+		milli := temp.milli()
+		row := tempRow{ts: m, sensor: temp.Name, kind: temp.Kind, sum: milli, max: milli, n: 1}
+		if err := mergeTempMinute(ctx, tx, scope, row); err != nil {
 			return err
 		}
 	}

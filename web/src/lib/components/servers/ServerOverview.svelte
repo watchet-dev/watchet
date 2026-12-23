@@ -31,7 +31,9 @@
 	const limits = $derived({
 		cpu: limit(eff, 'cpu'),
 		load: loadLim != null && cores ? loadLim * cores : null,
-		swap: limit(eff, 'swap')
+		swap: limit(eff, 'swap'),
+		cpuTemp: limit(eff, 'cpu_temp'),
+		diskTemp: limit(eff, 'disk_temp')
 	});
 	const containers = $derived(latest?.containers ?? []);
 	const running = $derived(containers.filter((c) => c.state === 'running').length);
@@ -44,7 +46,14 @@
 
 <div class="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] items-start gap-4">
 	{#key view}
-		<ServerCharts {slug} id={server.id} {view} sample={latest?.sample ?? null} {limits} />
+		<ServerCharts
+			{slug}
+			id={server.id}
+			{view}
+			sample={latest?.sample ?? null}
+			temps={latest?.temps ?? []}
+			{limits}
+		/>
 	{/key}
 	<div class="space-y-4">
 		{#if server.docker_enabled}

@@ -274,13 +274,15 @@ sparkline at the bottom (32px). Tiles sit in a 4-column grid with 16px gaps,
   `chart-grid`; no vertical grid. No axis lines. Y axis on the left, 4 to 5
   ticks, `axis` font in `text-muted`; X axis ticks at natural boundaries
   (hours, days).
-- Series: 1.5px lines in `chart-1` to `chart-5` order. Single-series charts
+- Series: 1.5px lines in `chart-1` to `chart-5` order; from the sixth on the
+  colors repeat with a dashed line and a hollow square. Single-series charts
   add an area fill from the series color at 16% to 0% (top to bottom). No
   point markers except the hovered one (6px dot with a 2px `canvas` ring).
 - Gaps in data break the line; never interpolate across missing checks or
   agent downtime.
 - Thresholds: 1px dashed lines in `warning` and `danger` with a `caption`
-  label at the right end.
+  label at the right end. A second threshold in the same chart has its label
+  at the left end.
 - Incidents: full-height bands in `danger` at 8% opacity; maintenance in
   `info` at 8%.
 - Cursor: 1px vertical line in `border-hover`. Hover label (owner,
@@ -288,7 +290,8 @@ sparkline at the bottom (32px). Tiles sit in a 4-column grid with 16px gaps,
   the plot area, so it never covers a line; it follows the cursor
   horizontally (right of it, left near the right edge). Time in `caption`
   `text-tertiary`, then per visible series an 8px color square, the name
-  (2 or more series) and the value in `tnum`.
+  (2 or more series) and the value in `tnum`. A label wider than the chart
+  wraps and grows upward, over the panel header.
 - Legend under the plot for 2 or more series: `caption`, 8px squares,
   clicking a series toggles it.
 - Empty range: the plot area shows `body-sm` `text-tertiary` "No data for
@@ -500,7 +503,8 @@ sparklines every 60 s. SSL is a tab of Sites, not its own nav item.
   card. Range picker 1 h, 24 h, 7 d, 30 d, 1 y in the local time zone, auto
   refresh every 30 s, live mode on the 1 h range (samples every 5 s). Charts
   with a shared cursor: CPU (average and max band), memory (used, cached,
-  swap), load 1/5/15, network rx/tx, disk I/O; a disks list (bar, used and
+  swap), load 1/5/15, network rx/tx, disk I/O, temperature (one line per
+  device, only on a server with sensors); a disks list (bar, used and
   total, growth per day from the 7-day slope, sparkline); containers (name,
   image, state, CPU, memory; history drawer **(later)**). Offline: "No data
   since HH:MM" with the history still shown. A clock so wrong that the hub
