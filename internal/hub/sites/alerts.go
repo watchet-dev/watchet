@@ -8,6 +8,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/alerting"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/sites/schedule"
+	"github.com/watchet-dev/watchet/internal/hub/windows"
 )
 
 func registerKinds(engine *alerting.Engine) error {
@@ -46,6 +47,11 @@ type resolver struct {
 	source  string
 }
 
+var (
+	_ alerting.CoveredSource = resolver{}
+	_ alerting.Rechecker     = resolver{}
+)
+
 func (resolver) Channels(context.Context, string) ([]string, error) { return nil, nil }
 
 func (r resolver) Exists(ctx context.Context, q db.Querier, ws, id string) (bool, error) {
@@ -69,4 +75,37 @@ func (r resolver) MutedUntil(ctx context.Context, id string) (time.Time, error) 
 		return time.Time{}, err
 	}
 	return time.UnixMilli(*stamp), nil
+}
+
+// Covering names the site itself, or the sites of a certificate; a certificate host without sites stands for itself
+// (S20-ALR-2).
+func (r resolver) Covering(ctx context.Context, q db.Querier, ws, id string) ([]windows.Object, error) {
+	if r.source == "site" {
+		return []windows.Object{{Type: windows.Site, ID: id}}, nil
+	}
+	linked, err := targetSites(ctx, q, ws, id)
+	if err != nil || len(linked) == 0 {
+		return []windows.Object{{Type: windows.SSL, ID: id}}, err
+	}
+	objects := make([]windows.Object, len(linked))
+	for i, site := range linked {
+		objects[i] = windows.Object{Type: windows.Site, ID: site.ID}
+	}
+	return objects, nil
+}
+
+// Recheck reports whether a check started after the given time, and runs one when none did (S20-ALR-4). A source that
+// is no longer checked has nothing to wait for.
+func (r resolver) Recheck(ctx context.Context, tx *db.Tx, ws, id string, after time.Time) (bool, error) {
+	last, err := lastObserved(ctx, tx, ws, id, r.source)
+	if err != nil || last > after.UnixMilli() {
+		return err == nil, err
+	}
+	key := schedule.Key(r.source + ":" + id)
+	scope := r.service.scope(key)
+	if scope.workspace == "" || scope.interval == 0 {
+		return true, nil
+	}
+	tx.AfterCommit(func() { r.service.configure(ctx, key, scope, time.Time{}, true) })
+	return false, nil
 }

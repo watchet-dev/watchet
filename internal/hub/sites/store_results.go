@@ -74,3 +74,15 @@ func sourceMute(ctx context.Context, q db.Querier, ws, id, source string) (*int6
 		return nil, db.ErrNotFound
 	}
 }
+
+// lastObserved returns the start of the last check that counted, 0 for none.
+func lastObserved(ctx context.Context, q db.Querier, ws, id, source string) (int64, error) {
+	query := `SELECT coalesce(max(c.ts_ms),0) FROM site_checks c JOIN sites s ON s.id=c.site_id
+ WHERE s.workspace_id=? AND c.site_id=? AND c.trigger<3`
+	if source == "ssl" {
+		query = "SELECT coalesce(max(last_checked_ms),0) FROM ssl_targets WHERE workspace_id=? AND id=?"
+	}
+	var last int64
+	err := q.QueryRowContext(ctx, query, ws, id).Scan(&last)
+	return last, err
+}

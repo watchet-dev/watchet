@@ -32,6 +32,7 @@ CREATE INDEX heartbeat_pings_time ON heartbeat_pings (heartbeat_id, ts_ms, id);
 CREATE INDEX heartbeats_deadline ON heartbeats (deadline_ms) WHERE deadline_ms IS NOT NULL;
 CREATE INDEX heartbeats_group ON heartbeats (group_id);
 CREATE INDEX heartbeats_workspace ON heartbeats (workspace_id, name, id);
+CREATE INDEX incidents_held ON incidents (id) WHERE held <> '';
 CREATE UNIQUE INDEX incidents_open ON incidents (dedupe_key) WHERE state = 'open';
 CREATE INDEX incidents_resolved ON incidents (resolved_ms) WHERE state = 'resolved';
 CREATE INDEX incidents_source ON incidents (source_type, source_id, started_ms DESC);
@@ -39,6 +40,8 @@ CREATE INDEX incidents_workspace ON incidents (workspace_id, state, started_ms D
 CREATE UNIQUE INDEX invites_one_open ON invites (ifnull(workspace_id, ''), email)
 WHERE accepted_ms IS NULL AND revoked_ms IS NULL;
 CREATE INDEX invites_workspace ON invites (workspace_id, created_ms);
+CREATE INDEX maintenance_runs_workspace ON maintenance_runs (workspace_id, end_ms, id);
+CREATE INDEX maintenance_windows_next ON maintenance_windows (next_start_ms) WHERE next_start_ms IS NOT NULL;
 CREATE INDEX notification_channels_workspace ON notification_channels (workspace_id, created);
 CREATE INDEX notifications_log_channel ON notifications_log (channel_id, created);
 CREATE INDEX notifications_log_due ON notifications_log (next_attempt_ms) WHERE state = 'pending';
@@ -557,10 +560,50 @@ CREATE TABLE item_groups (
     updated      INTEGER NOT NULL,
     UNIQUE (workspace_id, name)
 ) STRICT;
+CREATE TABLE maintenance_run_items (
+    run_id      TEXT NOT NULL REFERENCES maintenance_runs (id) ON DELETE CASCADE,
+    object_type TEXT NOT NULL CHECK (object_type IN ('site', 'ssl', 'server', 'heartbeat')),
+    object_id   TEXT NOT NULL CHECK (length(object_id) BETWEEN 1 AND 64),
+    PRIMARY KEY (run_id, object_type, object_id)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE maintenance_runs (
+    id           TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces (id),
+    window_id    TEXT NOT NULL,
+    name         TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 80),
+    all_objects  INTEGER NOT NULL CHECK (all_objects IN (0, 1)),
+    start_ms     INTEGER NOT NULL,
+    end_ms       INTEGER NOT NULL,
+    CHECK (end_ms >= start_ms),
+    UNIQUE (window_id, start_ms)
+) STRICT;
 CREATE TABLE maintenance_state (
     task         TEXT PRIMARY KEY CHECK (length(task) BETWEEN 1 AND 64),
     watermark_ms INTEGER NOT NULL
 ) STRICT, WITHOUT ROWID;
+CREATE TABLE maintenance_window_items (
+    window_id   TEXT NOT NULL REFERENCES maintenance_windows (id) ON DELETE CASCADE,
+    object_type TEXT NOT NULL CHECK (object_type IN ('site', 'server', 'heartbeat', 'group')),
+    object_id   TEXT NOT NULL CHECK (length(object_id) BETWEEN 1 AND 64),
+    PRIMARY KEY (window_id, object_type, object_id)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE maintenance_windows (
+    id            TEXT PRIMARY KEY,
+    workspace_id  TEXT NOT NULL REFERENCES workspaces (id),
+    name          TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 80),
+    repeat        TEXT NOT NULL CHECK (repeat IN ('once', 'daily', 'weekly', 'monthly')),
+    start_local   TEXT NOT NULL CHECK (length(start_local) = 16),
+    time_zone     TEXT NOT NULL CHECK (length(time_zone) BETWEEN 1 AND 64),
+    duration_min  INTEGER NOT NULL CHECK (duration_min BETWEEN 1 AND 10080),
+    weekdays      TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(weekdays)),
+    until_date    TEXT CHECK (length(until_date) = 10),
+    all_objects   INTEGER NOT NULL CHECK (all_objects IN (0, 1)),
+    next_start_ms INTEGER,
+    rid           TEXT CHECK (length(rid) BETWEEN 1 AND 64),
+    created       INTEGER NOT NULL,
+    updated       INTEGER NOT NULL,
+    UNIQUE (workspace_id, rid)
+) STRICT;
 CREATE TABLE metrics_1h (
     server_id    TEXT NOT NULL,
     ts           INTEGER NOT NULL CHECK (ts % 3600 = 0),
@@ -782,7 +825,7 @@ CREATE TABLE site_checks_1h (
     max_ms    INTEGER NOT NULL CHECK (max_ms >= 0),
     down_s    INTEGER NOT NULL CHECK (down_s BETWEEN 0 AND 3600),
     paused_s  INTEGER NOT NULL CHECK (paused_s BETWEEN 0 AND 3600),
-    unknown_s INTEGER NOT NULL CHECK (unknown_s BETWEEN 0 AND 3600), hist BLOB,
+    unknown_s INTEGER NOT NULL CHECK (unknown_s BETWEEN 0 AND 3600), hist BLOB, maint_s INTEGER NOT NULL DEFAULT 0 CHECK (maint_s BETWEEN 0 AND 3600),
     PRIMARY KEY (site_id, ts),
     CHECK (down_s + paused_s + unknown_s <= 3600)
 ) STRICT, WITHOUT ROWID;

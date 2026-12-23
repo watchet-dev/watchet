@@ -40,6 +40,7 @@ func (f *muteFixture) start(e *Engine) {
 	for _, k := range []KindSpec{
 		{Name: "test_down", SourceType: "test", Severity: Warning, DefaultOn: true},
 		{Name: "test_notice", SourceType: "test", Severity: Info, Point: true, DefaultOn: true},
+		{Name: "test_return", SourceType: "test", Severity: Info, Point: true, DefaultOn: true},
 		{Name: "test_required", SourceType: "test", Severity: Info, Point: true, DefaultOn: true, Mandatory: true},
 	} {
 		if err := e.RegisterKind(k); err != nil {

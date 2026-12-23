@@ -21,6 +21,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/maintenance"
 	"github.com/watchet-dev/watchet/internal/hub/quota"
 	"github.com/watchet-dev/watchet/internal/hub/settings"
+	"github.com/watchet-dev/watchet/internal/hub/windows"
 	"github.com/watchet-dev/watchet/internal/installer"
 	"github.com/watchet-dev/watchet/internal/redact"
 )
@@ -392,6 +393,11 @@ func (s *Service) MutedUntil(ctx context.Context, id string) (time.Time, error) 
 		return time.Time{}, err
 	}
 	return time.UnixMilli(*stamp), nil
+}
+
+// Covering names the server for maintenance windows (S20-ALR-2).
+func (*Service) Covering(_ context.Context, _ db.Querier, _, id string) ([]windows.Object, error) {
+	return []windows.Object{{Type: windows.Server, ID: id}}, nil
 }
 
 func auditServer(ctx context.Context, tx *db.Tx, ws, id, actor, action string, meta any) error {

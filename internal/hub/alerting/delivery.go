@@ -158,6 +158,23 @@ func (e *Engine) queue(ctx context.Context, tx *db.Tx, scope *string, i incident
 		}
 		return setHeld(ctx, tx, scope, i.ID, event)
 	}
+	if covered, err := e.covered(ctx, tx, i.Event, k, tx.Now()); err != nil || covered {
+		if err != nil || event == "reminder" {
+			return err
+		}
+		if event == "point" {
+			event = "opened"
+		}
+		return setHeld(ctx, tx, scope, i.ID, event)
+	}
+	if event == "opened" || event == "escalated" {
+		// A check that began inside a window may report only after its end (S20-ALR-4).
+		if checked, err := e.rechecked(ctx, tx, i); err != nil {
+			return err
+		} else if !checked {
+			return setHeld(ctx, tx, scope, i.ID, event)
+		}
+	}
 	d, err := e.draft(ctx, tx, scope, i, event, tx.Now())
 	if err != nil {
 		return err
@@ -179,14 +196,18 @@ func (e *Engine) muted(ctx context.Context, i incident, k KindSpec, now time.Tim
 	return until.After(now), err
 }
 
-// release sends the message a mute held back once the mute is over (S1-ENG-12). The mark is cleared even when the
-// message no longer has where to go, so a rule or a channel enabled later does not announce an old incident.
+// release sends the message a mute or a maintenance window held back once it is over (S1-ENG-12, S20-ALR-1). The mark
+// is cleared even when the message no longer has where to go, so a rule or a channel enabled later does not announce
+// an old incident.
 func (e *Engine) release(ctx context.Context, tx *db.Tx, i incident) error {
 	k, active, err := e.validate(ctx, tx, &i.Event, false)
 	if err != nil || !active {
 		return err
 	}
-	if muted, err := e.muted(ctx, i, k, tx.Now()); err != nil || muted {
+	if waiting, err := e.waits(ctx, tx, i, k); err != nil || waiting {
+		return err
+	}
+	if checked, err := e.rechecked(ctx, tx, i); err != nil || !checked {
 		return err
 	}
 	scope := scopeID(i.WorkspaceID)

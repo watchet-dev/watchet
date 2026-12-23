@@ -31,7 +31,7 @@ func TestS2_MNT_1_RollupMatchesLiveAndReruns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want, err := computeHour(ctx, d.Reader(), "one", site, start, start.Add(time.Hour))
+	want, err := computeHour(ctx, d.Reader(), "one", site, start, start.Add(time.Hour), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

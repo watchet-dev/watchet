@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/windows"
 )
 
 const groupSelect = `SELECT id,name,created,updated FROM item_groups WHERE workspace_id=?`
@@ -100,4 +101,9 @@ func ScanCounts(rows Rows, err error) (map[string]int, error) {
 		out[id] = n
 	}
 	return out, rows.Err()
+}
+
+// WindowObjects lists a workspace's groups for maintenance windows (a windows.Lister).
+func WindowObjects(ctx context.Context, q db.Querier, ws string) ([]windows.Item, error) {
+	return windows.ScanItems(q.QueryContext(ctx, "SELECT id,name,NULL FROM item_groups WHERE workspace_id=?", ws))
 }

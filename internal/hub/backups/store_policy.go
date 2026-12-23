@@ -163,6 +163,20 @@ JOIN backup_sources s ON s.id=j.source_id JOIN servers v ON v.id=s.server_id WHE
 	return exists, err
 }
 
+// backupServer returns the server of a backup job or repository, "" when it is gone.
+func backupServer(ctx context.Context, q db.Querier, workspace, id string, job bool) (server string, err error) {
+	query := `SELECT v.id FROM backup_repos r JOIN servers v ON v.id=r.server_id WHERE v.workspace_id=? AND r.id=?`
+	if job {
+		query = `SELECT v.id FROM backup_jobs j JOIN backup_sources s ON s.id=j.source_id
+JOIN servers v ON v.id=s.server_id WHERE v.workspace_id=? AND j.id=?`
+	}
+	err = storeError(q.QueryRowContext(ctx, query, workspace, id).Scan(&server))
+	if errors.Is(err, db.ErrNotFound) {
+		err = nil
+	}
+	return server, err
+}
+
 func backupMutedUntil(ctx context.Context, q db.Querier, id string, job bool) (*int64, error) {
 	var muted *int64
 	query := `SELECT v.muted_until_ms FROM backup_repos r JOIN servers v ON v.id=r.server_id WHERE r.id=?`

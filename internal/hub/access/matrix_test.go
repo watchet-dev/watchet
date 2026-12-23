@@ -251,6 +251,14 @@ var matrix = []matrixRow{
 	{"POST /api/watchet/w/{ws}/groups", wsWriteRow(201), ""},
 	{"PATCH /api/watchet/w/{ws}/groups/{id}", wsWriteRow(200), ""},
 	{"DELETE /api/watchet/w/{ws}/groups/{id}", wsWriteRow(204), ""},
+	// Stage 20: windows are listed to members and managed with maintenance.manage.
+	{"GET /api/watchet/w/{ws}/maintenance", wsReadRow, ""},
+	{"GET /api/watchet/w/{ws}/maintenance/history", wsReadRow, ""},
+	{"POST /api/watchet/w/{ws}/maintenance", wsWriteRow(201), ""},
+	{"POST /api/watchet/w/{ws}/maintenance/start", wsWriteRow(201), ""},
+	{"PATCH /api/watchet/w/{ws}/maintenance/{id}", wsWriteRow(200), ""},
+	{"DELETE /api/watchet/w/{ws}/maintenance/{id}", wsWriteRow(204), ""},
+	{"POST /api/watchet/w/{ws}/maintenance/runs/{id}/end", wsWriteRow(200), ""},
 	{"GET /api/watchet/w/{ws}/heartbeats/{id}", wsReadRow, ""},
 	{"PATCH /api/watchet/w/{ws}/heartbeats/{id}", wsWriteRow(200), ""},
 	{"DELETE /api/watchet/w/{ws}/heartbeats/{id}", wsWriteRow(204), ""},
@@ -396,6 +404,12 @@ func newMatrixFixture(t *testing.T, pattern string) matrixFixture {
 	f := matrixFixture{t: t, h: h, seed: s, clients: []*apptest.Client{h.Anon(), s.Other, s.Obs, s.Dev, s.Adm, s.Mach}}
 	if strings.Contains(pattern, "/groups") {
 		h.Exec(t, `INSERT INTO item_groups (id, workspace_id, name, created, updated) VALUES ('mx-group', ?, 'Matrix group', 0, 0)`, s.W.ID)
+	}
+	if strings.Contains(pattern, "/maintenance") {
+		h.Exec(t, `INSERT INTO maintenance_windows (id, workspace_id, name, repeat, start_local, time_zone, duration_min, all_objects, created, updated)
+			VALUES ('mx-window', ?, 'Matrix window', 'daily', '2026-01-01T03:00', 'UTC', 60, 1, 0, 0)`, s.W.ID)
+		h.Exec(t, `INSERT INTO maintenance_runs (id, workspace_id, window_id, name, all_objects, start_ms, end_ms)
+			VALUES ('mx-run', ?, 'mx-window', 'Matrix window', 1, 0, 9000000000000)`, s.W.ID)
 	}
 	if strings.Contains(pattern, "/sites") {
 		r := s.Dev.Do("POST", matrixAPI+"/w/"+s.W.Slug+"/sites", map[string]string{"url": "http://localhost/"})
@@ -573,6 +587,12 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 	if strings.Contains(path, "/groups/") {
 		id = "mx-group"
 	}
+	if strings.Contains(path, "/maintenance/") {
+		id = "mx-window"
+	}
+	if strings.Contains(path, "/maintenance/runs/") {
+		id = "mx-run"
+	}
 	if strings.Contains(path, "/backups/targets/") {
 		id, target = "mx-target", "mx-target"
 	}
@@ -626,6 +646,12 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 	switch row.pattern {
 	case "POST /api/watchet/w/{ws}/groups", "PATCH /api/watchet/w/{ws}/groups/{id}":
 		body = map[string]string{"name": "New matrix group"}
+	case "POST /api/watchet/w/{ws}/maintenance", "PATCH /api/watchet/w/{ws}/maintenance/{id}":
+		body = map[string]any{
+			"name": "New matrix window", "repeat": "daily", "start": "2026-01-01T03:00", "time_zone": "UTC", "duration_min": 60, "all": true,
+		}
+	case "POST /api/watchet/w/{ws}/maintenance/start":
+		body = map[string]any{"name": "New matrix window", "duration_min": 60, "all": true}
 	case "POST /api/watchet/w/{ws}/sites/bulk":
 		body = map[string]any{"action": "pause", "ids": []string{f.siteID}}
 	case "POST /api/watchet/w/{ws}/ssl/bulk":

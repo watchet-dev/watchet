@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/windows"
 )
 
 // Severity ranks an incident: info < warning < critical.
@@ -59,4 +60,24 @@ type SourceResolver interface {
 	Channels(ctx context.Context, sourceID string) ([]string, error)
 	MutedUntil(ctx context.Context, sourceID string) (time.Time, error)
 	Exists(ctx context.Context, q db.Querier, workspaceID, sourceID string) (bool, error)
+}
+
+// CoveredSource is a SourceResolver whose sources a maintenance window can cover by their objects: a window holds a
+// source's alerts when it covers all of them. Only a window of the whole workspace covers the sources of a resolver
+// without it (S20-ALR-2).
+type CoveredSource interface {
+	Covering(ctx context.Context, q db.Querier, workspaceID, sourceID string) ([]windows.Object, error)
+}
+
+// Rechecker is a SourceResolver that looks at a source again after a maintenance window, before its held alert goes
+// out. Recheck reports whether the source was observed after that time, and asks for a check when it was not
+// (S20-ALR-4).
+type Rechecker interface {
+	Recheck(ctx context.Context, tx *db.Tx, workspaceID, sourceID string, after time.Time) (bool, error)
+}
+
+// Digester is a SourceResolver that words the single notices a window held about one source as one event
+// (S20-ALR-5).
+type Digester interface {
+	Digest(ctx context.Context, q db.Querier, held []Event) (Event, error)
 }

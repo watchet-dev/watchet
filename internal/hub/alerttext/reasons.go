@@ -296,6 +296,8 @@ var reasons = []reasonRule{
 	exact("ping received", quiet, "Ping received", "Пинг получен"),
 
 	// Errors (internal/hub/errtrack).
+	pattern(`^(\d+) new or returning errors during maintenance$`, "{1} new or returning errors during maintenance",
+		"Новых и вернувшихся ошибок за время обслуживания: {1}"),
 	exact("More than 20 new or regressed issues in 10 minutes; the rest are not notified until the window ends", shown,
 		"More than 20 new or returning errors in 10 minutes; the rest are not sent until the window ends",
 		"Больше 20 новых или вернувшихся ошибок за 10 минут; остальные не присылаются до конца окна"),

@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/hub/db"
@@ -202,6 +204,27 @@ func setHeld(ctx context.Context, tx *db.Tx, scope *string, id, event string) er
 func heldIncidents(ctx context.Context, q db.Querier) ([]incident, error) {
 	return queryIncidents(ctx, q, "SELECT "+incidentColumns+" FROM incidents WHERE state = 'open' AND held <> '' ORDER BY id")
 }
+
+// heldNotices is a platform-only traversal: of the single notices that windows held back, the first of each source and
+// kind. A mute never marks one.
+func heldNotices(ctx context.Context, q db.Querier) ([]incident, error) {
+	return queryIncidents(ctx, q, "SELECT "+incidentColumns+` FROM incidents WHERE id IN (
+			SELECT min(id) FROM incidents WHERE point = 1 AND held <> ''
+			GROUP BY workspace_id, source_type, source_id, kind
+		) ORDER BY id`)
+}
+
+// unmarkNotices takes the mark off every held notice of the event's source and kind and returns them, oldest first.
+func unmarkNotices(ctx context.Context, tx *db.Tx, scope *string, e Event) ([]incident, error) {
+	held, err := queryIncidents(ctx, tx, `
+		UPDATE incidents SET held = '', updated = ?
+		WHERE workspace_id IS ? AND source_type = ? AND source_id = ? AND kind = ? AND point = 1 AND held <> ''
+		RETURNING `+incidentColumns, tx.Now().UnixMilli(), scope, e.SourceType, e.SourceID, e.Kind)
+	slices.SortFunc(held, oldestFirst)
+	return held, err
+}
+
+func oldestFirst(a, b incident) int { return strings.Compare(a.ID, b.ID) }
 
 func ruleChannels(ctx context.Context, q db.Querier, scope *string, ruleID string) ([]string, error) {
 	return queryStrings(ctx, q, `

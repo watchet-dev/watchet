@@ -45,6 +45,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/settings"
 	"github.com/watchet-dev/watchet/internal/hub/sites"
 	"github.com/watchet-dev/watchet/internal/hub/users"
+	"github.com/watchet-dev/watchet/internal/hub/windows"
 	"github.com/watchet-dev/watchet/internal/hub/workspaces"
 	"github.com/watchet-dev/watchet/internal/version"
 )
@@ -77,6 +78,7 @@ type App struct {
 	Backups     *backups.Service
 	Heartbeats  *heartbeats.Service
 	Groups      *groups.Service
+	Windows     *windows.Service
 	Gateway     *gateway.Gateway
 	Router      *httpx.Router
 	Started     time.Time
@@ -390,6 +392,7 @@ func (a *App) initRegistries() {
 	a.Gateway = gateway.New(a.DB, a.Clock, a.Log)
 	a.Servers.SetGateway(a.Gateway, a.Gateway.PushConfig)
 	a.Groups = groups.New(a.Clock)
+	a.Windows = windows.New(a.DB, a.Clock)
 	a.Heartbeats = heartbeats.New(a.DB, a.Clock, a.Log, a.Keys, a.Alerting, func() string { _, machine := a.origins(); return machine })
 	storage := backups.NewStorage(a.Config.DataDir, a.DB, a.Clock, a.Gateway)
 	storage.UseTargets(a.Keys, a.Egress.Workspace)

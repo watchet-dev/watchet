@@ -43,7 +43,7 @@ func TestS2_UP_5_HistogramPercentilesWithinFivePercent(t *testing.T) {
 	hour := summarizeHour(start, start.Add(time.Hour), 0, nil, []Check{
 		{TSMS: start.UnixMilli(), IntervalS: 30, LatencyMS: 40},
 		{TSMS: start.UnixMilli() + 1, IntervalS: 30, LatencyMS: 999, Trigger: 1},
-	})
+	}, nil)
 	var one histogram
 	if err := one.merge(hour.Hist); err != nil || one.total != 1 || !near(one.quantile(0.5), 40) {
 		t.Fatalf("hour histogram = %+v, %v", one, err)

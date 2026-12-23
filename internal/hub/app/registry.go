@@ -19,6 +19,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/errtrack"
 	errorsapi "github.com/watchet-dev/watchet/internal/hub/errtrack/api"
 	"github.com/watchet-dev/watchet/internal/hub/gateway"
+	"github.com/watchet-dev/watchet/internal/hub/groups"
 	groupsapi "github.com/watchet-dev/watchet/internal/hub/groups/api"
 	"github.com/watchet-dev/watchet/internal/hub/heartbeat"
 	"github.com/watchet-dev/watchet/internal/hub/heartbeats"
@@ -45,13 +46,15 @@ import (
 	sitesapi "github.com/watchet-dev/watchet/internal/hub/sites/api"
 	usersapi "github.com/watchet-dev/watchet/internal/hub/users/api"
 	"github.com/watchet-dev/watchet/internal/hub/webui"
+	"github.com/watchet-dev/watchet/internal/hub/windows"
+	windowsapi "github.com/watchet-dev/watchet/internal/hub/windows/api"
 	workspacesapi "github.com/watchet-dev/watchet/internal/hub/workspaces/api"
 	"github.com/watchet-dev/watchet/web"
 )
 
 // Modules returns Stage 0 modules in registration order.
 func Modules() []Module {
-	return append([]Module{&healthModule{}, identityModule{}, workspaceModule{}, &platformModule{}, &deliveryModule{}, &serversModule{}, &gatewayModule{}, &sitesModule{}, &heartbeatsModule{}, groupsModule{}, &hostMetricsModule{}, errorsModule{}, &backupsModule{}, operationsModule{}, &backupModule{}, servingModule{}}, extraModules...)
+	return append([]Module{&healthModule{}, identityModule{}, workspaceModule{}, &platformModule{}, &deliveryModule{}, &serversModule{}, &gatewayModule{}, &sitesModule{}, &heartbeatsModule{}, groupsModule{}, &windowsModule{}, &hostMetricsModule{}, errorsModule{}, &backupsModule{}, operationsModule{}, &backupModule{}, servingModule{}}, extraModules...)
 }
 
 type serversModule struct{ service *servers.Service }
@@ -484,6 +487,37 @@ func (groupsModule) Register(a *App, r *httpx.Router) error {
 
 func (groupsModule) Start(context.Context) error { return nil }
 func (groupsModule) Stop(context.Context) error  { return nil }
+
+// windowsModule wires maintenance windows (Stage 20).
+type windowsModule struct{ service *windows.Service }
+
+func (*windowsModule) Name() string { return "windows" }
+
+func (m *windowsModule) Register(a *App, r *httpx.Router) error {
+	m.service = a.Windows
+	a.Windows.RegisterObjects(windows.Site, sites.SiteObjects)
+	a.Windows.RegisterObjects(windows.SSL, sites.TargetObjects)
+	a.Windows.RegisterObjects(windows.Server, servers.WindowObjects)
+	a.Windows.RegisterObjects(windows.Heartbeat, heartbeats.WindowObjects)
+	a.Windows.RegisterObjects(windows.Group, groups.WindowObjects)
+	prune := func(ctx context.Context, now, _ time.Time) error {
+		values, err := settings.Get(ctx, a.DB.Reader())
+		if err != nil {
+			return err
+		}
+		return a.Windows.Prune(ctx, now, now.AddDate(0, 0, -values.RetentionChecks1hD))
+	}
+	return errors.Join(windowsapi.Routes{DB: a.DB, Access: a.Access, Windows: a.Windows}.Register(r),
+		a.Jobs.Register(jobs.Job{
+			Name: "maintenance_windows", Schedule: jobs.Every(time.Minute), Timeout: 30 * time.Second, Run: a.Windows.Plan,
+		}),
+		a.Maintenance.Register(maintenance.Task{Name: "windows", Prune: prune}),
+		a.Maintenance.RegisterPurge("windows", a.Windows.Purge))
+}
+
+// Start creates the runs that fell while the hub was stopped before anything is checked or sent.
+func (m *windowsModule) Start(ctx context.Context) error { return m.service.Plan(ctx) }
+func (*windowsModule) Stop(context.Context) error        { return nil }
 
 type hostMetricsModule struct{ service *hostmetrics.Service }
 
