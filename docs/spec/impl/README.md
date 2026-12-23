@@ -30,6 +30,7 @@ change to an area starts in its spec.
 | 18 TOTP two-factor sign-in | [stage-18/00-totp.md](stage-18/00-totp.md) | backend and SPA |
 | 19 Dumps on an SFTP server | [stage-19/00-sftp-storage.md](stage-19/00-sftp-storage.md) | backend and SPA |
 | 20 Maintenance windows | [stage-20/00-maintenance-windows.md](stage-20/00-maintenance-windows.md) | backend and SPA |
+| 21 Status pages and SLA reports | [stage-21/00-status-pages.md](stage-21/00-status-pages.md) | backend and SPA |
 | 22 DNS record checks | [stage-22/00-dns-check.md](stage-22/00-dns-check.md) | backend and SPA |
 
 **The SPA of Stages 0–5 is out of these specs.** It follows the screens in
