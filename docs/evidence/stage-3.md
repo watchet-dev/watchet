@@ -130,3 +130,34 @@ gate, record the measured value, cause, and options.
 - **Restart clock.** Fixture restarts preserve fake time and advance it only by the explicitly requested
   downtime. The shutdown clock pump remains available in fixture cleanup. Under full-suite load, shutdown
   could otherwise advance the clock during an ordinary restart.
+
+## Temperatures (S3-MSG-5, S3-COL-10…11, S3-ING-12, S3-ROL-7, S3-LAT-3, S3-THR-8, S3-ALR-4, S3-DB-7, S3-API-11)
+
+Owner decisions of 2026-12-23:
+
+- One line per device: the CPU with its hottest sensor, each disk by name, other board chips by chip name.
+- No fan speeds in this change; they stay in the roadmap as an item of their own.
+- Two alerts, on by default: the CPU over 80 °C and a disk over 70 °C, both for five minutes. Other chips are only in
+  the chart.
+- The servers list shows a temperature only while it is over the threshold. The server page also shows the current CPU
+  temperature.
+
+Implementation choices:
+
+- NVMe disks use the composite reading (`temp1`). `Tctl` is skipped when the chip also reports `Tdie`, because it
+  carries a fixed offset on some CPUs.
+- Chips with the same name are one line with the hottest reading.
+- Values are stored as integer thousandths of a degree, so merging samples in any order gives the same sums.
+- There is no raw tier: the one-hour chart uses minutes and is two to three minutes behind.
+- The chart shows five lines at first, as many as the palette has colors, and the legend turns the others on. It starts
+  where the other charts of the page start.
+
+| Check | Result |
+| --- | --- |
+| Agent, host metrics, database, access, architecture, dashboard, self-backup and alert text tests, shuffled | Passed. The agent tests first failed to compile without the reader, and the test of the chart's range first failed on the missing function. The other new tests were not seen failing before the code. |
+| `make test-hostproc` cases `S3_COL_9` and `S3_COL_10` | Passed. |
+| `make test-storage RACE=0` | Passed with temperatures in the fixture. Raw and minute tables used 64,692,224 bytes (80 MB limit), hourly tables 44,478,464 bytes (50 MB limit). |
+| `make webcheck` | Passed. |
+| Live: minute averages of the hub against the sensor files read once a second for five minutes | The averages agreed within 0.4 °C and the maxima within 1.1 °C; the two readers sampled at slightly different moments. |
+| Live: servers with and without sensors | One line per device; graphics chips are left out; a server without sensors has no temperature chart and no temperature on its page. |
+| Live: a threshold set on the server page, a CPU and a disk made hot and cooled again | The threshold survived a reload; zero, negative and empty values were refused. Each incident opened after its duration with the value, the threshold and the disk's name, and resolved by itself. The list named the hot server with its temperature only while it was over the threshold. |
