@@ -38,6 +38,18 @@
 - A backup that fails because of an SFTP server says why: no space, a changed host key, a refused sign-in or no
   connection.
 - Migration 0034 adds the settings of SFTP servers.
+- Public status pages: a page at `/status/<address>` that opens without signing in and shows what you choose: sites and
+  heartbeats with 90 days of uptime, the load of servers, the history of backups, errors per day, incidents with
+  messages your team writes, and maintenance. Objects can have a public name; addresses, host names and error texts are
+  never shown. A page is off until you turn it on, and search engines are asked not to list it. A workspace has one
+  page, up to 10 when a hub admin raises the new limit. See [Status pages and reports](docs/status-pages.md).
+- Reports: uptime, downtime, outages, maintenance and response time of sites over any days up to a year, as a table and
+  as CSV, and sent to channels after each week or month, in full or as a summary. Webhook channels get the new event
+  `report`. See [Webhooks](docs/webhooks.md#reports).
+- Status pages, messages on incidents and report schedules need the new permission `status.manage`, which members other
+  than the owner get only when an owner grants it.
+- Migration 0035 adds the tables of status pages, incident messages, report schedules and sent reports, and the public
+  text of maintenance windows.
 
 ## v0.3.1
 
