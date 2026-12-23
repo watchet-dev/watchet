@@ -23,6 +23,7 @@ const (
 	PermHeartbeatsManage  = "heartbeats.manage"
 	PermGroupsManage      = "groups.manage"
 	PermMaintenanceManage = "maintenance.manage"
+	PermStatusManage      = "status.manage"
 	PermErrorsProjects    = "errors.projects"
 	PermErrorsTriage      = "errors.triage"
 	PermAlertsManage      = "alerts.manage"
@@ -34,8 +35,8 @@ const (
 // members only through its own migration.
 var AllPermissions = []string{
 	PermMembersRemove, PermMembersManage, PermInvitesManage, PermServersManage, PermServersCommands,
-	PermSitesManage, PermHeartbeatsManage, PermGroupsManage, PermMaintenanceManage, PermErrorsProjects, PermErrorsTriage,
-	PermAlertsManage, PermBackupsManage, PermBackupsRestore,
+	PermSitesManage, PermHeartbeatsManage, PermGroupsManage, PermMaintenanceManage, PermStatusManage, PermErrorsProjects,
+	PermErrorsTriage, PermAlertsManage, PermBackupsManage, PermBackupsRestore,
 }
 
 // NormalizePermissions validates keys and returns them deduplicated in registry order.

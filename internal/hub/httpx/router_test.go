@@ -515,3 +515,20 @@ func TestS0_HTTP_8_RetryAfterAndConfirmHeader(t *testing.T) {
 		t.Fatalf("retry response: %d, %s", w.Code, w.Header().Get("Retry-After"))
 	}
 }
+
+func TestS21_PUB_3_SharedAnswerLooksUpNobody(t *testing.T) {
+	r := fixtureRouter(RouterDeps{Authenticate: func(req *http.Request) (*http.Request, Identity, error) {
+		if req.Header.Get("Cookie") != "" {
+			t.Error("a session was looked up for an answer that is one for everybody")
+		}
+		return req, Identity{}, nil
+	}})
+	r.Handle("GET "+apiPath, access.Public, noContent, Shared())
+	req := httptest.NewRequest("GET", apiPath, nil)
+	req.Header.Set("Cookie", "session=made-up")
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != 204 {
+		t.Fatalf("shared answer: %d", w.Code)
+	}
+}

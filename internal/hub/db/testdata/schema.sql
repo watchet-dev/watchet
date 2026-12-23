@@ -32,6 +32,7 @@ CREATE INDEX heartbeat_pings_time ON heartbeat_pings (heartbeat_id, ts_ms, id);
 CREATE INDEX heartbeats_deadline ON heartbeats (deadline_ms) WHERE deadline_ms IS NOT NULL;
 CREATE INDEX heartbeats_group ON heartbeats (group_id);
 CREATE INDEX heartbeats_workspace ON heartbeats (workspace_id, name, id);
+CREATE INDEX incident_messages_incident ON incident_messages (incident_id, created, id);
 CREATE INDEX incidents_held ON incidents (id) WHERE held <> '';
 CREATE UNIQUE INDEX incidents_open ON incidents (dedupe_key) WHERE state = 'open';
 CREATE INDEX incidents_resolved ON incidents (resolved_ms) WHERE state = 'resolved';
@@ -46,7 +47,16 @@ CREATE INDEX notification_channels_workspace ON notification_channels (workspace
 CREATE INDEX notifications_log_channel ON notifications_log (channel_id, created);
 CREATE INDEX notifications_log_due ON notifications_log (next_attempt_ms) WHERE state = 'pending';
 CREATE INDEX notifications_log_incident ON notifications_log (incident_id, channel_id, created, id);
+CREATE INDEX notifications_log_report ON notifications_log (report_id) WHERE report_id IS NOT NULL;
 CREATE INDEX notifications_log_workspace ON notifications_log (workspace_id, created DESC, id DESC);
+CREATE INDEX report_schedule_channels_channel ON report_schedule_channels (channel_id);
+CREATE INDEX report_schedule_sites_site ON report_schedule_sites (site_id);
+CREATE INDEX report_schedules_group ON report_schedules (group_id) WHERE group_id IS NOT NULL;
+CREATE INDEX report_schedules_next ON report_schedules (next_ms);
+CREATE INDEX report_schedules_workspace ON report_schedules (workspace_id, created, id);
+CREATE INDEX report_sendings_created ON report_sendings (created);
+CREATE UNIQUE INDEX report_sendings_period ON report_sendings (schedule_id, first_day, last_day) WHERE manual = 0;
+CREATE INDEX report_sendings_workspace ON report_sendings (workspace_id, created, id);
 CREATE INDEX servers_group ON servers (group_id);
 CREATE INDEX servers_workspace ON servers (workspace_id, name, id);
 CREATE INDEX sessions_expires ON sessions (expires_ms);
@@ -56,6 +66,7 @@ CREATE INDEX sites_workspace ON sites (workspace_id, name, id);
 CREATE UNIQUE INDEX ssl_target_sites_site ON ssl_target_sites (site_id);
 CREATE INDEX ssl_targets_group ON ssl_targets (group_id);
 CREATE UNIQUE INDEX ssl_targets_key ON ssl_targets (workspace_id, host, port);
+CREATE INDEX status_pages_workspace ON status_pages (workspace_id, created, id);
 CREATE INDEX telegram_links_expiry ON telegram_links (expires_ms);
 CREATE INDEX telegram_presses_created ON telegram_presses (created);
 CREATE UNIQUE INDEX workspace_members_one_owner ON workspace_members (workspace_id) WHERE role = 'owner';
@@ -525,6 +536,15 @@ CREATE TABLE heartbeats (
     CHECK (status IN ('new', 'up') OR deadline_ms IS NULL),
     CHECK (status <> 'paused' OR run_started_ms IS NULL)
 ) STRICT;
+CREATE TABLE incident_messages (
+    id           TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces (id),
+    incident_id  TEXT NOT NULL REFERENCES incidents (id) ON DELETE CASCADE,
+    text         TEXT NOT NULL CHECK (length(text) BETWEEN 1 AND 1000),
+    rid          TEXT CHECK (length(rid) BETWEEN 1 AND 64),
+    created      INTEGER NOT NULL,
+    UNIQUE (workspace_id, rid)
+) STRICT;
 CREATE TABLE incidents (
     id               TEXT PRIMARY KEY,
     workspace_id     TEXT REFERENCES workspaces (id),
@@ -598,7 +618,7 @@ CREATE TABLE maintenance_runs (
     name         TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 80),
     all_objects  INTEGER NOT NULL CHECK (all_objects IN (0, 1)),
     start_ms     INTEGER NOT NULL,
-    end_ms       INTEGER NOT NULL,
+    end_ms       INTEGER NOT NULL, public_text TEXT NOT NULL DEFAULT '' CHECK (length(public_text) <= 500),
     CHECK (end_ms >= start_ms),
     UNIQUE (window_id, start_ms)
 ) STRICT;
@@ -626,7 +646,7 @@ CREATE TABLE maintenance_windows (
     next_start_ms INTEGER,
     rid           TEXT CHECK (length(rid) BETWEEN 1 AND 64),
     created       INTEGER NOT NULL,
-    updated       INTEGER NOT NULL,
+    updated       INTEGER NOT NULL, public_text TEXT NOT NULL DEFAULT '' CHECK (length(public_text) <= 500),
     UNIQUE (workspace_id, rid)
 ) STRICT;
 CREATE TABLE metrics_1h (
@@ -714,13 +734,13 @@ CREATE TABLE "notification_channels" (
     lang         TEXT NOT NULL DEFAULT 'en' CHECK (lang IN ('en', 'ru')),
     tz           TEXT NOT NULL DEFAULT 'UTC' CHECK (length(tz) BETWEEN 1 AND 64)
 , created_by TEXT REFERENCES users (id)) STRICT;
-CREATE TABLE notifications_log (
+CREATE TABLE "notifications_log" (
     id              TEXT PRIMARY KEY,
     workspace_id    TEXT REFERENCES workspaces (id),
     incident_id     TEXT REFERENCES incidents (id) ON DELETE SET NULL,
     channel_id      TEXT REFERENCES notification_channels (id) ON DELETE SET NULL,
     event           TEXT NOT NULL CHECK (event IN ('opened', 'escalated', 'resolved', 'reminder', 'point',
-                        'test', 'summary')),
+                        'test', 'summary', 'report')),
     state           TEXT NOT NULL CHECK (state IN ('pending', 'sent', 'failed', 'skipped')),
     error           TEXT NOT NULL DEFAULT '' CHECK (length(error) <= 500),
     attempts        INTEGER NOT NULL DEFAULT 0 CHECK (attempts BETWEEN 0 AND 4),
@@ -729,9 +749,51 @@ CREATE TABLE notifications_log (
     title           TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 200),
     body            TEXT NOT NULL CHECK (length(body) <= 4096),
     created         INTEGER NOT NULL,
-    updated         INTEGER NOT NULL, ref TEXT NOT NULL DEFAULT '' CHECK (length(ref) <= 64),
+    updated         INTEGER NOT NULL,
+    ref             TEXT NOT NULL DEFAULT '' CHECK (length(ref) <= 64),
+    report_id       TEXT REFERENCES report_sendings (id) ON DELETE SET NULL,
     CHECK ((state = 'pending') = (next_attempt_ms IS NOT NULL)),
     CHECK ((state = 'sent') = (sent_ms IS NOT NULL))
+) STRICT;
+CREATE TABLE report_schedule_channels (
+    schedule_id TEXT NOT NULL REFERENCES report_schedules (id) ON DELETE CASCADE,
+    channel_id  TEXT NOT NULL REFERENCES notification_channels (id) ON DELETE CASCADE,
+    PRIMARY KEY (schedule_id, channel_id)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE report_schedule_sites (
+    schedule_id TEXT NOT NULL REFERENCES report_schedules (id) ON DELETE CASCADE,
+    site_id     TEXT NOT NULL REFERENCES sites (id) ON DELETE CASCADE,
+    PRIMARY KEY (schedule_id, site_id)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE report_schedules (
+    id           TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces (id),
+    name         TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 80),
+    scope        TEXT NOT NULL CHECK (scope IN ('all', 'group', 'chosen')),
+    group_id     TEXT REFERENCES item_groups (id) ON DELETE SET NULL,
+    period       TEXT NOT NULL CHECK (period IN ('week', 'month')),
+    hour         INTEGER NOT NULL CHECK (hour BETWEEN 0 AND 23),
+    time_zone    TEXT NOT NULL CHECK (length(time_zone) BETWEEN 1 AND 64),
+    lang         TEXT NOT NULL CHECK (lang IN ('en', 'ru')),
+    form         TEXT NOT NULL CHECK (form IN ('full', 'summary')),
+    next_ms      INTEGER NOT NULL,
+    rid          TEXT CHECK (length(rid) BETWEEN 1 AND 64),
+    created      INTEGER NOT NULL,
+    updated      INTEGER NOT NULL,
+    UNIQUE (workspace_id, rid),
+    CHECK (scope = 'group' OR group_id IS NULL)
+) STRICT;
+CREATE TABLE report_sendings (
+    id           TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces (id),
+    schedule_id  TEXT NOT NULL,
+    first_day    TEXT NOT NULL CHECK (length(first_day) = 10),
+    last_day     TEXT NOT NULL CHECK (length(last_day) = 10),
+    manual       INTEGER NOT NULL CHECK (manual IN (0, 1)),
+    report       TEXT NOT NULL CHECK (json_valid(report)),
+    rid          TEXT CHECK (length(rid) BETWEEN 1 AND 64),
+    created      INTEGER NOT NULL,
+    UNIQUE (workspace_id, rid)
 ) STRICT;
 CREATE TABLE rollup_dirty (
     server_id TEXT NOT NULL,
@@ -960,6 +1022,30 @@ CREATE TABLE ssl_targets (
     updated                INTEGER NOT NULL, check_domain INTEGER NOT NULL DEFAULT 1 CHECK (check_domain IN (0, 1)), domain TEXT NOT NULL DEFAULT '' CHECK (length(domain) <= 253), domain_expires_ms INTEGER, domain_error TEXT NOT NULL DEFAULT '' CHECK (length(domain_error) <= 40), domain_checked_ms INTEGER, group_id TEXT REFERENCES item_groups (id) ON DELETE SET NULL,
     CHECK (auto_created = 0 OR muted_until_ms IS NULL)
 ) STRICT;
+CREATE TABLE status_page_items (
+    page_id     TEXT NOT NULL REFERENCES status_pages (id) ON DELETE CASCADE,
+    kind        TEXT NOT NULL CHECK (kind IN ('site', 'heartbeat', 'server', 'backup_job', 'error_project')),
+    object_id   TEXT NOT NULL CHECK (length(object_id) BETWEEN 1 AND 64),
+    position    INTEGER NOT NULL CHECK (position BETWEEN 0 AND 99),
+    public_name TEXT NOT NULL DEFAULT '' CHECK (length(public_name) <= 80),
+    metrics     TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(metrics) AND json_type(metrics) = 'array'),
+    PRIMARY KEY (page_id, kind, object_id)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE status_pages (
+    id           TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces (id),
+    slug         TEXT NOT NULL UNIQUE CHECK (length(slug) BETWEEN 3 AND 64 AND slug NOT GLOB '*[^a-z0-9-]*'),
+    title        TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 80),
+    intro        TEXT NOT NULL DEFAULT '' CHECK (length(intro) <= 500),
+    lang         TEXT NOT NULL CHECK (lang IN ('en', 'ru')),
+    time_zone    TEXT NOT NULL CHECK (length(time_zone) BETWEEN 1 AND 64),
+    enabled      INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0, 1)),
+    indexed      INTEGER NOT NULL DEFAULT 0 CHECK (indexed IN (0, 1)),
+    rid          TEXT CHECK (length(rid) BETWEEN 1 AND 64),
+    created      INTEGER NOT NULL,
+    updated      INTEGER NOT NULL,
+    UNIQUE (workspace_id, rid)
+) STRICT;
 CREATE TABLE telegram_links (
     id           TEXT PRIMARY KEY,
     code_hash    BLOB NOT NULL UNIQUE CHECK (length(code_hash) = 32),
@@ -1052,7 +1138,8 @@ CREATE TABLE workspaces (
     CHECK (limit_backup_gb BETWEEN 0 AND 1000), limit_heartbeats INTEGER NOT NULL DEFAULT 20
     CHECK (limit_heartbeats BETWEEN 0 AND 1000), totp_required INTEGER NOT NULL DEFAULT 0 CHECK (totp_required IN (0, 1)), limit_emails_day INTEGER NOT NULL DEFAULT 100
     CHECK (limit_emails_day BETWEEN 0 AND 1000), allow_hub_storage INTEGER NOT NULL DEFAULT 0
-    CHECK (allow_hub_storage IN (0, 1)),
+    CHECK (allow_hub_storage IN (0, 1)), limit_status_pages INTEGER NOT NULL DEFAULT 1
+    CHECK (limit_status_pages BETWEEN 0 AND 10),
     CHECK ((status = 'deleted') = (purge_at IS NOT NULL))
 ) STRICT;
 CREATE TRIGGER audit_log_keep_365d BEFORE DELETE ON audit_log

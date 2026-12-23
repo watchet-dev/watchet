@@ -263,6 +263,23 @@ var matrix = []matrixRow{
 	{"PATCH /api/watchet/w/{ws}/maintenance/{id}", wsWriteRow(200), ""},
 	{"DELETE /api/watchet/w/{ws}/maintenance/{id}", wsWriteRow(204), ""},
 	{"POST /api/watchet/w/{ws}/maintenance/runs/{id}/end", wsWriteRow(200), ""},
+	// Stage 21: pages and incident messages are listed to members and managed with status.manage; a page that is on is public.
+	// The hub reads the pages at its start, so the row the test adds is unknown to it.
+	{"GET /api/watchet/status/{slug}", [6]int{404, 404, 404, 404, 404, 404}, ""},
+	{"GET /api/watchet/w/{ws}/status-pages", wsReadRow, ""},
+	{"POST /api/watchet/w/{ws}/status-pages", wsWriteRow(201), ""},
+	{"PATCH /api/watchet/w/{ws}/status-pages/{id}", wsWriteRow(200), ""},
+	{"DELETE /api/watchet/w/{ws}/status-pages/{id}", wsWriteRow(204), ""},
+	{"GET /api/watchet/w/{ws}/reports/sla", wsReadRow, ""},
+	{"GET /api/watchet/w/{ws}/reports/sla.csv", wsReadRow, ""},
+	{"GET /api/watchet/w/{ws}/report-schedules", wsReadRow, ""},
+	{"POST /api/watchet/w/{ws}/report-schedules", wsWriteRow(201), ""},
+	{"PATCH /api/watchet/w/{ws}/report-schedules/{id}", wsWriteRow(200), ""},
+	{"DELETE /api/watchet/w/{ws}/report-schedules/{id}", wsWriteRow(204), ""},
+	{"POST /api/watchet/w/{ws}/report-schedules/{id}/send", wsWriteRow(204), ""},
+	{"GET /api/watchet/w/{ws}/incidents/{id}/messages", wsReadRow, ""},
+	{"POST /api/watchet/w/{ws}/incidents/{id}/messages", wsWriteRow(201), ""},
+	{"DELETE /api/watchet/w/{ws}/incidents/{id}/messages/{message}", wsWriteRow(200), ""},
 	{"GET /api/watchet/w/{ws}/heartbeats/{id}", wsReadRow, ""},
 	{"PATCH /api/watchet/w/{ws}/heartbeats/{id}", wsWriteRow(200), ""},
 	{"DELETE /api/watchet/w/{ws}/heartbeats/{id}", wsWriteRow(204), ""},
@@ -411,6 +428,22 @@ func newMatrixFixture(t *testing.T, pattern string) matrixFixture {
 	f := matrixFixture{t: t, h: h, seed: s, clients: []*apptest.Client{h.Anon(), s.Other, s.Obs, s.Dev, s.Adm, s.Mach}}
 	if strings.Contains(pattern, "/groups") {
 		h.Exec(t, `INSERT INTO item_groups (id, workspace_id, name, created, updated) VALUES ('mx-group', ?, 'Matrix group', 0, 0)`, s.W.ID)
+	}
+	if strings.Contains(pattern, "/report-schedules") {
+		h.Exec(t, `INSERT INTO notification_channels (id, workspace_id, name, type, config, enabled, created, updated)
+			VALUES ('mx-report-channel', ?, 'Matrix channel', 'telegram', '{}', 0, 0, 0)`, s.W.ID)
+		h.Exec(t, `INSERT INTO report_schedules (id, workspace_id, name, scope, period, hour, time_zone, lang, form, next_ms, created, updated)
+			VALUES ('mx-schedule', ?, 'Matrix report', 'all', 'week', 9, 'UTC', 'en', 'full', 9000000000000, 0, 0)`, s.W.ID)
+		h.Exec(t, `INSERT INTO sites (id, workspace_id, name, url, check_ssl, paused, created, updated)
+			VALUES ('mx-report-site', ?, 'Matrix site', 'http://shop.test/', 0, 1, 0, 0)`, s.W.ID)
+		h.Exec(t, "INSERT OR REPLACE INTO site_state (site_id, status, status_since_ms) VALUES ('mx-report-site', 'paused', 0)")
+	}
+	if strings.Contains(pattern, "/status") || strings.Contains(pattern, "/messages") {
+		h.Exec(t, `INSERT INTO status_pages (id, workspace_id, slug, title, lang, time_zone, enabled, created, updated)
+			VALUES ('mx-page', ?, 'mx-page', 'Matrix page', 'en', 'UTC', 1, 0, 0)`, s.W.ID)
+		h.Exec(t, "UPDATE workspaces SET limit_status_pages=10 WHERE id=?", s.W.ID)
+		h.Exec(t, `INSERT INTO incident_messages (id, workspace_id, incident_id, text, created)
+			VALUES ('mx-message', ?, 'mx-inc-w', 'Matrix message', 0)`, s.W.ID)
 	}
 	if strings.Contains(pattern, "/maintenance") {
 		h.Exec(t, `INSERT INTO maintenance_windows (id, workspace_id, name, repeat, start_local, time_zone, duration_min, all_objects, created, updated)
@@ -597,6 +630,12 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 	if strings.Contains(path, "/maintenance/") {
 		id = "mx-window"
 	}
+	if strings.Contains(path, "/report-schedules/") {
+		id = "mx-schedule"
+	}
+	if strings.Contains(path, "/status-pages/") {
+		id = "mx-page"
+	}
 	if strings.Contains(path, "/maintenance/runs/") {
 		id = "mx-run"
 	}
@@ -651,6 +690,9 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 	if strings.HasSuffix(path, "/backups/runs") {
 		path += "?job_ids=mx-job"
 	}
+	if strings.Contains(path, "/reports/sla") {
+		path += "?from=2025-12-01&to=2025-12-31"
+	}
 	if strings.HasSuffix(path, "/latency") {
 		path += "?range=1h"
 	}
@@ -660,6 +702,15 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 	case "POST /api/watchet/w/{ws}/maintenance", "PATCH /api/watchet/w/{ws}/maintenance/{id}":
 		body = map[string]any{
 			"name": "New matrix window", "repeat": "daily", "start": "2026-01-01T03:00", "time_zone": "UTC", "duration_min": 60, "all": true,
+		}
+	case "POST /api/watchet/w/{ws}/status-pages", "PATCH /api/watchet/w/{ws}/status-pages/{id}":
+		body = map[string]any{"title": "New matrix page", "lang": "en", "time_zone": "UTC"}
+	case "POST /api/watchet/w/{ws}/report-schedules/{id}/send":
+		body = map[string]any{}
+	case "POST /api/watchet/w/{ws}/report-schedules", "PATCH /api/watchet/w/{ws}/report-schedules/{id}":
+		body = map[string]any{
+			"name": "New matrix report", "scope": "all", "period": "week", "hour": 9, "time_zone": "UTC", "lang": "en", "form": "full",
+			"channel_ids": []string{"mx-report-channel"},
 		}
 	case "POST /api/watchet/w/{ws}/maintenance/start":
 		body = map[string]any{"name": "New matrix window", "duration_min": 60, "all": true}
@@ -762,8 +813,13 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 		id = "mx-rule-h"
 	case "PATCH /api/watchet/hub/alert-rules/{id}":
 		id, body = "mx-rule-h", map[string]int{"repeat_s": 600}
-	case "GET /api/watchet/w/{ws}/incidents/{id}", "POST /api/watchet/w/{ws}/incidents/{id}/ack":
+	case "GET /api/watchet/w/{ws}/incidents/{id}", "POST /api/watchet/w/{ws}/incidents/{id}/ack",
+		"GET /api/watchet/w/{ws}/incidents/{id}/messages", "POST /api/watchet/w/{ws}/incidents/{id}/messages",
+		"DELETE /api/watchet/w/{ws}/incidents/{id}/messages/{message}":
 		id = "mx-inc-w"
+		if row.pattern == "POST /api/watchet/w/{ws}/incidents/{id}/messages" {
+			body = map[string]any{"text": "New matrix message"}
+		}
 	case "GET /api/watchet/hub/incidents/{id}", "POST /api/watchet/hub/incidents/{id}/ack":
 		id = "mx-inc-h"
 	case "PATCH /api/watchet/workspaces/{id}/limits":
@@ -812,7 +868,7 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 			body = map[string]bool{"is_admin": true}
 		}
 	}
-	path = strings.NewReplacer("{id}", id, "{ws}", w.Slug, "{userId}", userID, "{arch}", "arm64",
+	path = strings.NewReplacer("{id}", id, "{ws}", w.Slug, "{userId}", userID, "{arch}", "arm64", "{slug}", "mx-page", "{message}", "mx-message",
 		"{path...}", "", "{pid}", "1", "{$}", "", "{eventId}", f.eventID,
 		"{server}", f.resticServerID, "{token}", f.pingToken, "{rest...}", "nope", "{type}", "snapshots", "{name}", strings.Repeat("a", 64)).Replace(path)
 	return matrixRequest{method, path, target, body}
@@ -1064,7 +1120,8 @@ func TestS1_MAT_1_AlertingRowsFollowTheSpec(t *testing.T) {
 	stage1 := []string{"/channels", "/alert-rules", "/incidents", "/notifications", "/dashboard/", "/limits", "/hub/netcheck"}
 	seen := 0
 	for _, row := range matrix {
-		if !slices.ContainsFunc(stage1, func(part string) bool { return strings.Contains(row.pattern, part) }) {
+		if !slices.ContainsFunc(stage1, func(part string) bool { return strings.Contains(row.pattern, part) }) ||
+			strings.Contains(row.pattern, "/messages") { // the messages of status pages are of Stage 21
 			continue
 		}
 		seen++

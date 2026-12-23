@@ -3,8 +3,10 @@ package email
 import (
 	"bytes"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/hex"
 	"html/template"
+	"io"
 	"mime"
 	"mime/multipart"
 	"mime/quotedprintable"
@@ -30,7 +32,7 @@ func accent(m notify.Message) string {
 	switch {
 	case m.Event == "resolved":
 		return "#16a34a"
-	case m.Event == "test" || m.Event == "summary":
+	case m.Event == "test" || m.Event == "summary" || m.Event == "report":
 		return "#64748b"
 	case m.Severity == alerting.Critical:
 		return "#dc2626"
@@ -99,6 +101,15 @@ func Compose(from string, to []string, m notify.Message, now time.Time) ([]byte,
 		return nil, err
 	}
 	_, domain, _ := strings.Cut(from, "@")
+	content := `multipart/alternative; boundary="` + body.Boundary() + `"`
+	var files bytes.Buffer
+	mixed := multipart.NewWriter(&files)
+	if m.Report != nil {
+		if _, err := mixed.CreatePart(textproto.MIMEHeader{"Content-Type": {content}}); err != nil {
+			return nil, err
+		}
+		content = `multipart/mixed; boundary="` + mixed.Boundary() + `"`
+	}
 	recipients := make([]string, len(to))
 	for i, address := range to {
 		recipients[i] = (&mail.Address{Address: address}).String()
@@ -113,7 +124,7 @@ func Compose(from string, to []string, m notify.Message, now time.Time) ([]byte,
 		{"Message-ID", "<" + id + "@" + domain + ">"},
 		{"MIME-Version", "1.0"},
 		{"Auto-Submitted", "auto-generated"},
-		{"Content-Type", `multipart/alternative; boundary="` + body.Boundary() + `"`},
+		{"Content-Type", content},
 	}
 	if delivery := m.Fields["delivery_id"]; delivery != "" {
 		headers = append(headers, [2]string{"X-Watchet-Delivery", oneLine(delivery)})
@@ -156,5 +167,33 @@ func Compose(from string, to []string, m notify.Message, now time.Time) ([]byte,
 	if err := body.Close(); err != nil {
 		return nil, err
 	}
+	if m.Report != nil {
+		files.Write(out.Bytes())
+		if err := attach(mixed, m.Report); err != nil {
+			return nil, err
+		}
+		return append(head.Bytes(), files.Bytes()...), nil
+	}
 	return append(head.Bytes(), out.Bytes()...), nil
+}
+
+// attach ends the message with a report's file (S21-SCH-3).
+func attach(mixed *multipart.Writer, file *alerting.Attachment) error {
+	w, err := mixed.CreatePart(textproto.MIMEHeader{
+		"Content-Type":              {"text/csv; charset=utf-8"},
+		"Content-Disposition":       {`attachment; filename="` + oneLine(file.Name) + `"`},
+		"Content-Transfer-Encoding": {"base64"},
+	})
+	if err != nil {
+		return err
+	}
+	encoded := base64.StdEncoding.EncodeToString([]byte(file.CSV))
+	for len(encoded) > 0 {
+		line := encoded[:min(76, len(encoded))]
+		encoded = encoded[len(line):]
+		if _, err := io.WriteString(w, line+"\r\n"); err != nil {
+			return err
+		}
+	}
+	return mixed.Close()
 }

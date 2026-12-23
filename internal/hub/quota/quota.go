@@ -28,12 +28,16 @@ type Limits struct {
 	Limits              map[string]int `json:"limits"`
 }
 
+// maxLimit is the highest value of a quota without a bound of its own.
+const maxLimit = 1000
+
 // Counter counts what a workspace holds of one quota: the number its create path passes to Check.
 type Counter func(ctx context.Context, q db.Querier, workspaceID string) (int64, error)
 
 // Service holds the startup quota registry and the shared action limiters.
 type Service struct {
 	defaults   map[string]int
+	most       map[string]int // the highest value of a quota that has one below maxLimit
 	columns    []string
 	counters   map[string]Counter
 	actions    map[string]*ratelimit.Limiter
@@ -50,7 +54,7 @@ func New(c clock.Clock, invalidate func(string)) *Service {
 	}
 	return &Service{
 		defaults: map[string]int{"channels": 10}, columns: []string{"channels"}, counters: map[string]Counter{},
-		actions: actions, invalidate: invalidate,
+		most: map[string]int{}, actions: actions, invalidate: invalidate,
 	}
 }
 
@@ -60,13 +64,32 @@ func (s *Service) Register(column string, def int) error {
 	if s.frozen {
 		return errors.New("quota: registry is frozen")
 	}
-	if _, exists := s.defaults[column]; exists || !columnName.MatchString(column) || def < 0 || def > 1000 {
+	if _, exists := s.defaults[column]; exists || !columnName.MatchString(column) || def < 0 || def > maxLimit {
 		return errors.New("quota: invalid quota registration")
 	}
 	s.defaults[column] = def
 	s.columns = append(s.columns, column)
 	slices.Sort(s.columns)
 	return nil
+}
+
+// RegisterUpTo adds a quota no admin can raise over a value, such as the status pages of a workspace (S21-PG-2).
+func (s *Service) RegisterUpTo(column string, def, most int) error {
+	if def > most || most > maxLimit {
+		return errors.New("quota: invalid quota registration")
+	}
+	if err := s.Register(column, def); err != nil {
+		return err
+	}
+	s.most[column] = most
+	return nil
+}
+
+func (s *Service) highest(column string) int {
+	if most, ok := s.most[column]; ok {
+		return most
+	}
+	return maxLimit
 }
 
 // Count registers how a quota's usage is counted; the feature's create path passes the same count to Check.

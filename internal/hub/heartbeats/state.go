@@ -274,10 +274,24 @@ type statusSpan struct {
 	Status string
 }
 
-// uptime is the share of up time in the up or down time of [from, to); log holds the last entry before from, then
-// every later one in order (S10-ST-7).
+// tally is how long a heartbeat was up, up or down outside maintenance, and down inside it, in milliseconds.
+type tally struct{ up, counted, maint int64 }
+
+func (t tally) pct() *float64 {
+	if t.counted == 0 {
+		return nil
+	}
+	pct := float64(t.up) * 100 / float64(t.counted)
+	return &pct
+}
+
+// uptime is the share of up time in the up or down time of [from, to) (S10-ST-7).
 func uptime(log []statusSpan, from, to int64, covered []windows.Span) *float64 {
-	var up, counted int64
+	return tallyLog(log, from, to, covered).pct()
+}
+
+// tallyLog adds up [from, to); log holds the last entry before from, then every later one in order.
+func tallyLog(log []statusSpan, from, to int64, covered []windows.Span) (t tally) {
 	for i, entry := range log {
 		start, end := max(entry.TSMS, from), to
 		if i+1 < len(log) {
@@ -286,17 +300,15 @@ func uptime(log []statusSpan, from, to int64, covered []windows.Span) *float64 {
 		if end <= start || entry.Status != statusUp && entry.Status != statusDown {
 			continue
 		}
-		counted += end - start
 		if entry.Status == statusUp {
-			up += end - start
-		} else {
-			// Downtime inside a maintenance window counts neither way (S20-UP-2).
-			counted -= windows.Overlap(covered, start, end)
+			t.up += end - start
+			t.counted += end - start
+			continue
 		}
+		// Downtime inside a maintenance window counts neither way (S20-UP-2).
+		maint := windows.Overlap(covered, start, end)
+		t.maint += maint
+		t.counted += end - start - maint
 	}
-	if counted == 0 {
-		return nil
-	}
-	pct := float64(up) * 100 / float64(counted)
-	return &pct
+	return t
 }

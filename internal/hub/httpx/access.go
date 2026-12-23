@@ -30,6 +30,9 @@ func (r *Router) authorize(req *http.Request, entry *route) (*http.Request, func
 		return resolved, cleanup, nil
 	}
 	req = withoutHeader(req, "Authorization")
+	if entry.shared {
+		req = withoutHeader(req, "Cookie") // the answer is one for everybody, so nobody's session is looked up
+	}
 	var identity Identity
 	if r.deps.Authenticate != nil {
 		var err error

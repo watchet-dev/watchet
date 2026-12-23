@@ -37,6 +37,8 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/notify/pushover"
 	"github.com/watchet-dev/watchet/internal/hub/notify/telegram"
 	"github.com/watchet-dev/watchet/internal/hub/notify/webhook"
+	"github.com/watchet-dev/watchet/internal/hub/reports"
+	reportsapi "github.com/watchet-dev/watchet/internal/hub/reports/api"
 	"github.com/watchet-dev/watchet/internal/hub/selfbackup"
 	"github.com/watchet-dev/watchet/internal/hub/servers"
 	serversapi "github.com/watchet-dev/watchet/internal/hub/servers/api"
@@ -44,6 +46,8 @@ import (
 	settingsapi "github.com/watchet-dev/watchet/internal/hub/settings/api"
 	"github.com/watchet-dev/watchet/internal/hub/sites"
 	sitesapi "github.com/watchet-dev/watchet/internal/hub/sites/api"
+	"github.com/watchet-dev/watchet/internal/hub/status"
+	statusapi "github.com/watchet-dev/watchet/internal/hub/status/api"
 	usersapi "github.com/watchet-dev/watchet/internal/hub/users/api"
 	"github.com/watchet-dev/watchet/internal/hub/webui"
 	"github.com/watchet-dev/watchet/internal/hub/windows"
@@ -54,7 +58,7 @@ import (
 
 // Modules returns Stage 0 modules in registration order.
 func Modules() []Module {
-	return append([]Module{&healthModule{}, identityModule{}, workspaceModule{}, &platformModule{}, &deliveryModule{}, &serversModule{}, &gatewayModule{}, &sitesModule{}, &heartbeatsModule{}, groupsModule{}, &windowsModule{}, &hostMetricsModule{}, errorsModule{}, &backupsModule{}, operationsModule{}, &backupModule{}, servingModule{}}, extraModules...)
+	return append([]Module{&healthModule{}, identityModule{}, workspaceModule{}, &platformModule{}, &deliveryModule{}, &serversModule{}, &gatewayModule{}, &sitesModule{}, &heartbeatsModule{}, groupsModule{}, &windowsModule{}, &statusModule{}, reportsModule{}, &hostMetricsModule{}, errorsModule{}, &backupsModule{}, operationsModule{}, &backupModule{}, servingModule{}}, extraModules...)
 }
 
 type serversModule struct{ service *servers.Service }
@@ -430,7 +434,7 @@ func (servingModule) Register(a *App, r *httpx.Router) error {
 	ui.Register(r, func() string {
 		public, _ := a.origins()
 		return public
-	})
+	}, a.Status.Indexed)
 	return nil
 }
 
@@ -518,6 +522,49 @@ func (m *windowsModule) Register(a *App, r *httpx.Router) error {
 // Start creates the runs that fell while the hub was stopped before anything is checked or sent.
 func (m *windowsModule) Start(ctx context.Context) error { return m.service.Plan(ctx) }
 func (*windowsModule) Stop(context.Context) error        { return nil }
+
+// statusModule wires public status pages (Stage 21).
+type statusModule struct{ a *App }
+
+func (*statusModule) Name() string { return "status" }
+
+func (m *statusModule) Register(a *App, r *httpx.Router) error {
+	m.a = a
+	a.Status.RegisterSource(status.Site, status.Source{List: sites.SiteObjects, Facts: a.Sites.PageFacts})
+	a.Status.RegisterSource(status.Heartbeat, status.Source{List: heartbeats.WindowObjects, Facts: a.Heartbeats.PageFacts})
+	a.Status.RegisterSource(status.Server, status.Source{List: servers.WindowObjects, Facts: a.HostMetrics.PageFacts})
+	a.Status.RegisterSource(status.BackupJob, status.Source{List: backups.PageObjects, Facts: a.Backups.PageFacts})
+	a.Status.RegisterSource(status.ErrorProject, status.Source{List: errtrack.PageObjects, Facts: a.Errors.PageFacts})
+	return errors.Join(a.Status.RegisterQuota(), a.Workspaces.OnStatusChange(a.Status.WorkspaceChanged),
+		statusapi.Routes{DB: a.DB, Access: a.Access, Status: a.Status}.Register(r),
+		a.Maintenance.RegisterPurge("status", a.Status.Purge))
+}
+
+func (m *statusModule) Start(ctx context.Context) error { return m.a.Status.Start(ctx) }
+func (*statusModule) Stop(context.Context) error        { return nil }
+
+// reportsModule wires uptime reports and their schedules (Stage 21).
+type reportsModule struct{}
+
+func (reportsModule) Name() string { return "reports" }
+
+func (reportsModule) Register(a *App, r *httpx.Router) error {
+	service := reports.New(a.DB, a.Clock, a.Sites, a.Notify, func() string { public, _ := a.origins(); return public })
+	prune := func(ctx context.Context, now, _ time.Time) error {
+		values, err := settings.Get(ctx, a.DB.Reader())
+		if err != nil {
+			return err
+		}
+		return service.Prune(ctx, now.AddDate(0, 0, -values.RetentionNotificationsD))
+	}
+	return errors.Join(reportsapi.Routes{DB: a.DB, Access: a.Access, Reports: service}.Register(r),
+		a.Jobs.Register(jobs.Job{Name: "reports", Schedule: jobs.Every(time.Minute), Timeout: 5 * time.Minute, Run: service.Run}),
+		a.Maintenance.Register(maintenance.Task{Name: "reports", Prune: prune}),
+		a.Maintenance.RegisterPurge("reports", service.Purge))
+}
+
+func (reportsModule) Start(context.Context) error { return nil }
+func (reportsModule) Stop(context.Context) error  { return nil }
 
 type hostMetricsModule struct{ service *hostmetrics.Service }
 
