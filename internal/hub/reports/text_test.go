@@ -29,6 +29,14 @@ func TestS21_SCH_3_TextOfAReport(t *testing.T) {
 	if _, body = r.Text("Clients", "ru", p, true); body != "Доступность всех сайтов: 99,95 %\nA: 98,5 %, простой 1 д 1 ч 2 мин, сбоев: 2\nB: 99 %, простой 1 мин\nC: 99,1 %, простой 1 мин" {
 		t.Errorf("summary: %s", body)
 	}
+	for want, quiet := range map[string]Report{
+		"Uptime of all sites: 100%\nNo site was down.": {Uptime: share(100), Sites: []sites.SLA{{Name: "E", Uptime: share(100)}}},
+		"Uptime of all sites: no data":                 {Sites: []sites.SLA{{Name: "F"}}},
+	} {
+		if _, body = quiet.Text("Clients", "en", p, true); body != want {
+			t.Errorf("summary without downtime: %q, want %q", body, want)
+		}
+	}
 	for i := range 100 {
 		r.Sites = append(r.Sites, sites.SLA{Name: fmt.Sprint("Site ", i), Uptime: share(100)})
 	}

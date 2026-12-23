@@ -81,7 +81,8 @@ gets: the page's data as of a moment, kept in memory. A **report** is the uptime
   goes out at once when its new hour has passed.
 - **S21-SCH-3** `full` sends the table and the CSV: as an attachment by email, as a file to Telegram, as fields to a
   webhook, as text to the other channels, cut with a link to the report when it is too long for them. `summary` sends
-  the overall uptime, the worst sites and a link. A delivery is retried and listed like an alert's (S1-OUT-4).
+  the overall uptime, the worst sites and a link; it says that no site was down only when there is data. A delivery is
+  retried and listed like an alert's (S1-OUT-4).
 - **S21-SCH-4** "Send now" sends the last whole period to the schedule's channels and does not count as its sending;
   409 `no_sites` when none of its sites is left.
 - **S21-SCH-5** `POST /w/{ws}/reports/send` sends the report of any sites and days S21-REP-1 allows to 1 to 10 channels

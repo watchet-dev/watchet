@@ -315,6 +315,7 @@ func TestS21_SCH_4_S21_API_2_SendNow(t *testing.T) {
 	s.do(s.f.Dev, http.MethodPost, "/report-schedules", schedule("form", "summary", "lang", "en"), 201, "").Decode(&sc)
 	s.do(s.f.Dev, http.MethodPost, "/report-schedules/"+sc.ID+"/send", map[string]any{}, 409, "no_sites")
 	s.site("shop", "Shop")
+	s.hour("shop", "2025-12-25T10", 0, 0)
 	for range 2 {
 		s.do(s.f.Dev, http.MethodPost, "/report-schedules/"+sc.ID+"/send", map[string]any{"rid": "now"}, 204, "")
 	}
