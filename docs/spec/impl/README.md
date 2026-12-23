@@ -28,6 +28,7 @@ change to an area starts in its spec.
 | 16 Chat and push channels, Telegram buttons | [stage-16/00-chat.md](stage-16/00-chat.md) | backend and SPA |
 | 17 Groups and bulk actions | [stage-17/00-groups.md](stage-17/00-groups.md) | backend and SPA |
 | 18 TOTP two-factor sign-in | [stage-18/00-totp.md](stage-18/00-totp.md) | backend and SPA |
+| 19 Dumps on an SFTP server | [stage-19/00-sftp-storage.md](stage-19/00-sftp-storage.md) | backend and SPA |
 | 20 Maintenance windows | [stage-20/00-maintenance-windows.md](stage-20/00-maintenance-windows.md) | backend and SPA |
 | 22 DNS record checks | [stage-22/00-dns-check.md](stage-22/00-dns-check.md) | backend and SPA |
 

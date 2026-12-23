@@ -30,9 +30,11 @@ import (
 const hubPrefix = "dumps/"
 
 // bucketModule is the housekeeping fixture with a hub bucket (an empty bucket keeps the dumps on the disk) and
-// workspace buckets, on an in-memory S3 server unless config and http name another.
+// workspace buckets, on an in-memory S3 server unless config and http name another. dial reaches workspaces' SFTP
+// servers.
 type bucketModule struct {
 	housekeepingModule
+	dial   backups.WorkspaceDial
 	s3     *s3test.Server
 	config func(bucket string) s3.Config
 	http   *http.Client
@@ -51,6 +53,9 @@ func (m *bucketModule) Register(a *app.App, r *httpx.Router) error {
 		m.storage.UseHubBucket(backups.HubBucket{S3: m.config(m.bucket), Prefix: hubPrefix, HTTP: m.http, TrashDays: 7})
 	}
 	m.storage.UseTargets(a.Keys, func(context.Context, string) (*http.Client, error) { return m.http, nil })
+	if m.dial != nil {
+		m.storage.UseServers(m.dial)
+	}
 	return m.service.RegisterBuckets(a.Jobs)
 }
 

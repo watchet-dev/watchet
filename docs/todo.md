@@ -16,6 +16,12 @@ Work the existing features still need: bugs, gaps, tests, performance and cleanu
 - [ ] **Some hub error texts are not translated**: known Telegram and delivery errors are translated in the SPA
       (S9-UI-4), but a Telegram description the hub does not know (a 400 other than "chat not found") and the
       hub's validation messages without a catalog code still show in English.
+- [ ] **Russian notices leave a bucket's name in English**: `target` (`internal/hub/alerttext/reasons.go`) knows
+      `bucket <name> at <endpoint>`, but `targetName` (`internal/hub/backups/targets.go`) sends `bucket "<name>"`, so a
+      reason about a workspace's own bucket reads half in English.
+- [ ] **Some hub log lines ignore `WATCHET_LOG_FORMAT`**: `internal/hub/backups` and `internal/hub/hostmetrics` log
+      through the `slog` default, which the hub never sets, so their lines come as plain text without the redaction of
+      the hub's own handler. Set the default in the hub as the agent does.
 - [ ] **A channel row keeps its old status after Send test**: the list is not reloaded, so a failed test still
       shows "Delivered" (or "Not used") until the page is reloaded; refresh the row after a test.
 - [ ] **Audit log shows raw codes**: the Action column shows `channel.create`, `workspace.limits`; Details shows

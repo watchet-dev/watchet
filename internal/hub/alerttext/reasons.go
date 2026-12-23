@@ -210,6 +210,16 @@ var reasons = []reasonRule{
 		"The hub refused the storage: its disk is almost full", "Хаб отказал в хранилище: на его диске мало места"),
 	exact("storage refused by hub: workspace storage limit reached", shown,
 		"The hub refused the storage: the workspace storage limit is reached", "Хаб отказал в хранилище: достигнут лимит хранилища пространства"),
+	exact("no space is left on the SFTP server", shown,
+		"No space is left on the SFTP server", "На SFTP-сервере закончилось место"),
+	exact("the SFTP server shows another host key: accept it in the storage settings", shown,
+		"The SFTP server shows another host key: accept it in the storage settings",
+		"У SFTP-сервера другой ключ хоста: примите его в настройках хранилища"),
+	exact("the SFTP server refused access", shown, "The SFTP server refused access", "SFTP-сервер отказал в доступе"),
+	exact("the SFTP server could not be reached", shown, "The SFTP server could not be reached", "Нет связи с SFTP-сервером"),
+	exact("the network rules of the workspace do not allow the address of the SFTP server", shown,
+		"The network rules of the workspace do not allow the address of the SFTP server",
+		"Сетевые правила пространства запрещают адрес SFTP-сервера"),
 	exact("backup succeeded", quiet, "Backup succeeded", "Бэкап выполнен"),
 	exact("source removed", closing, "Backup source removed", "Источник бэкапа удалён"),
 	exact("backup job disabled", closing, "Backup job turned off", "Задание бэкапа выключено"),
@@ -263,6 +273,18 @@ var reasons = []reasonRule{
 				"Новые дампы теперь хранятся: {1}. Старые репозитории части серверов прочитать не удалось; снова выполните «sudo watchet-agent backup setup» на серверах: {2}",
 			}, "1", l.target(m[1]), "2", m[2])
 		}),
+	custom(`^(.+) replaced the sign-in of (.+)$`, func(l Locale, m []string) string {
+		return l.t(text{"{1} replaced the sign-in of {2}", "{1} меняет вход на сервер ({2})"}, "1", m[1], "2", l.target(m[2]))
+	}),
+	custom(`^(.+) accepted a new host key of (.+)$`, func(l Locale, m []string) string {
+		return l.t(text{"{1} accepted a new host key of {2}", "{1} принимает новый ключ хоста ({2})"}, "1", m[1], "2", l.target(m[2]))
+	}),
+	custom(`^(SFTP storage ".*") has (\d+) of (\d+) bytes free$`, func(l Locale, m []string) string {
+		free, _ := strconv.ParseInt(m[2], 10, 64)
+		total, _ := strconv.ParseInt(m[3], 10, 64)
+		return l.t(text{"{1}: {free} free of {total}", "{1}: свободно {free} из {total}"},
+			"1", l.target(m[1]), "free", l.bytes(free), "total", l.bytes(total))
+	}),
 	custom(`^(.+) replaced the access key of (.+)$`, func(l Locale, m []string) string {
 		return l.t(text{"{1} replaced the access key of {2}", "{1} заменяет ключ доступа ({2})"}, "1", m[1], "2", l.target(m[2]))
 	}),
@@ -345,6 +367,10 @@ var applyErrors = map[string]string{
 	"the new storage could not be reached":                                               "нет связи с новым хранилищем",
 	"the network rules of the workspace do not allow the address of the new storage":     "сетевые правила пространства запрещают адрес нового хранилища",
 	"the new storage failed":                                                             "ошибка нового хранилища",
+	"the current storage shows another host key than the accepted one":                   "ключ хоста текущего хранилища не совпадает с принятым",
+	"no space is left in the current storage":                                            "в текущем хранилище нет места",
+	"the new storage shows another host key than the accepted one":                       "ключ хоста нового хранилища не совпадает с принятым",
+	"no space is left in the new storage":                                                "в новом хранилище нет места",
 	"the hub failed, see its log":                                                        "ошибка на хабе, подробности в его журнале",
 }
 
@@ -369,15 +395,26 @@ func (l Locale) records(list string) string {
 	return list
 }
 
-var bucketTarget = regexp.MustCompile(`^bucket (.+) at (.+)$`)
+var (
+	bucketTarget = regexp.MustCompile(`^bucket (.+) at (.+)$`)
+	serverTarget = regexp.MustCompile(`^SFTP storage "(.*)"(?: \((.+), path (.+)\))?$`)
+)
 
-// target names a backup storage target of a reason: "hub storage" or "bucket <name> at <endpoint>".
+// target names a backup storage target of a reason: "hub storage", "bucket <name> at <endpoint>" or
+// `SFTP storage "<name>"`, for hub admins with its address and path.
 func (l Locale) target(raw string) string {
 	if raw == "hub storage" {
 		return l.t(text{"hub storage", "хранилище хаба"})
 	}
 	if m := bucketTarget.FindStringSubmatch(raw); m != nil {
 		return l.t(text{"bucket {bucket} at {endpoint}", "бакет {bucket} на {endpoint}"}, "bucket", m[1], "endpoint", m[2])
+	}
+	if m := serverTarget.FindStringSubmatch(raw); m != nil {
+		name := l.t(text{"SFTP storage \"{name}\"", "SFTP-хранилище «{name}»"}, "name", m[1])
+		if m[2] == "" {
+			return name
+		}
+		return name + l.t(text{" ({address}, path {path})", " ({address}, путь {path})"}, "address", m[2], "path", m[3])
 	}
 	return raw
 }

@@ -119,8 +119,8 @@ These win over any other file on conflict.
 | Outbound | Workspace-initiated connections (checks, channel sends) go through the egress guard, without proxies: loopback, link-local, metadata, multicast and broadcast addresses always refused; private, CGNAT, reserved and documentation ranges and the hub's own addresses refused unless an admin allows them for that workspace (O-18). Lookups shared by every workspace (domain registration, Stage 12) always use the restricted policy |
 | Hub network | Network check every 30 s against 3 public targets; while the hub is offline, site and server failures do not alert and delivery pauses; `hub_health` after 2 min |
 | Quotas | Per workspace: 20 sites, 20 standalone SSL targets, 10 servers, 10 channels, 5 error projects, 20 GB of backups incl. trash (admin-adjustable); manual actions 10/min per user; backups refused below the hub's free-space reserve |
-| Recovery | Hub self-backups (`VACUUM INTO` + manifest) on the hub disk; dumps on the hub disk or in S3 (a hub bucket, a workspace's own bucket); key file kept separately by the operator; self-backups to external storage **(later)** (O-10, O-16) |
-| Dump safety | Repository password held only by the client (O-19); no deletion through the hub; deleted servers/workspaces archive their repos; final removal only by CLI on the hub server; retention runs on the agent within a floor from the hub's server config; deletes accepted only during hub-started maintenance, into a 30-day trash; outside it they are refused and alert; a hub bucket needs versioning and uses Object Lock when it has it; clients may bring their own bucket (O-13, O-14) |
+| Recovery | Hub self-backups (`VACUUM INTO` + manifest) on the hub disk; dumps on the hub disk, in S3 (a hub bucket, a workspace's own bucket) or on a workspace's own SFTP server; key file kept separately by the operator; self-backups to external storage **(later)** (O-10, O-16) |
+| Dump safety | Repository password held only by the client (O-19); no deletion through the hub; deleted servers/workspaces archive their repos; final removal only by CLI on the hub server; retention runs on the agent within a floor from the hub's server config; deletes accepted only during hub-started maintenance, into a 30-day trash; outside it they are refused and alert; a hub bucket needs versioning and uses Object Lock when it has it; clients may bring their own bucket or SFTP server (O-13, O-14) |
 | UI refresh | Polling every 15 s while the tab is visible; SSE later (O-15) |
 | Licenses | Hub, SPA and design system AGPL-3.0-only; agent and the packages it is built from MIT (O-1) |
 | Memory targets | Hub idle RSS ≤ 60 MB, agent ≤ 20 MB |
@@ -275,14 +275,14 @@ the original stage specs; their record is in the git history.
   a floor set in the server config; lowering retention takes effect after 7 days with a notification; a hub S3
   bucket with Object Lock locks every object for the trash period and extends live ones weekly (Stage 14).
 - O-14 Dump storage targets: hub storage by default (the local disk, or a hub S3 bucket from server config); a
-  workspace may connect its own S3 bucket (Stage 14; SFTP **(later)**): developer proposes, admin approves, both confirm, effective after 24 h,
+  workspace may connect its own S3 bucket (Stage 14) or SFTP server (Stage 19): developer proposes, admin approves, both confirm, effective after 24 h,
   cancellable; deleting the workspace only disconnects it, nothing in it is deleted. Only the hub holds storage
   credentials; agents never do. Design discussions treat external storage as the normal case and the local disk
   as temporary.
 - O-15 The UI refreshes by polling (15 s, visible tab only); SSE later, with authorization checks per event and
   stream closing on revocation.
 - O-16 Moving the hub: public and machine URLs use a domain from the first install, so moving the hub to another
-  host changes only DNS. Dumps can be in S3 (Stage 14); S3 for self-backups is **(later)**.
+  host changes only DNS. Dumps can be in S3 (Stage 14) or on SFTP servers (Stage 19); S3 for self-backups is **(later)**.
 - O-17 Everything shared by features is built in Stage 1 Platform (alerting, delivery, maintenance, egress,
   network check, quotas, dashboard frame, agent link) before any feature; feature stages only register with it.
 - O-18 Security defaults for a shared hub: workspace outbound connections refuse private and local addresses

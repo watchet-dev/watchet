@@ -41,6 +41,7 @@ const known = new Set([
 	'backup_target_applied',
 	'backup_target_failed',
 	'backup_target_key_replaced',
+	'backup_target_low',
 	'backup_target_review'
 ]);
 

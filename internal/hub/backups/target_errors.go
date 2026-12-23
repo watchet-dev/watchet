@@ -7,6 +7,7 @@ import (
 
 	"github.com/watchet-dev/watchet/internal/hub/egress"
 	"github.com/watchet-dev/watchet/internal/hub/s3"
+	"github.com/watchet-dev/watchet/internal/hub/sftp"
 )
 
 // errRepositoryMissing is an initialized repository whose config or keys are not in its storage.
@@ -29,6 +30,10 @@ var applyErrorTexts = map[string]string{
 	"new_unreachable": "the new storage could not be reached",
 	"new_blocked":     "the network rules of the workspace do not allow the address of the new storage",
 	"new_failed":      "the new storage failed",
+	"old_host_key":    "the current storage shows another host key than the accepted one",
+	"old_full":        "no space is left in the current storage",
+	"new_host_key":    "the new storage shows another host key than the accepted one",
+	"new_full":        "no space is left in the new storage",
 	hubApplyError:     "the hub failed, see its log",
 }
 
@@ -50,19 +55,28 @@ func (e *storageError) Error() string {
 
 func (e *storageError) Unwrap() error { return e.err }
 
-func (e *storageError) reason() string {
+func (e *storageError) reason() string { return storageReason(e.err) }
+
+// storageReason is the class of a failed storage request (S14-TGT-12, S19-TGT-8).
+func storageReason(err error) string {
 	var network net.Error
-	switch status := s3.StatusOf(e.err); {
-	case errors.Is(e.err, errRepositoryMissing) || status == http.StatusNotFound:
+	switch status := s3.StatusOf(err); {
+	case errors.Is(err, errRepositoryMissing) || errors.Is(err, sftp.ErrNotFound) || status == http.StatusNotFound:
 		return "missing"
-	case status == http.StatusUnauthorized || status == http.StatusForbidden:
+	case errors.Is(err, sftp.ErrAuth) || errors.Is(err, sftp.ErrDenied) ||
+		status == http.StatusUnauthorized || status == http.StatusForbidden:
 		return "denied"
-	case errors.Is(e.err, egress.ErrNotAllowed):
+	case errors.Is(err, sftp.ErrHostKey):
+		// The hub itself refuses to go on: a member can accept the key, so the storage is not gone.
+		return "host_key"
+	case errors.Is(err, sftp.ErrFull):
+		return "full"
+	case errors.Is(err, egress.ErrNotAllowed):
 		return "blocked"
-	case errors.Is(e.err, egress.ErrAddressesUnknown):
+	case errors.Is(err, egress.ErrAddressesUnknown):
 		// The hub does not know its own addresses. It comes wrapped like a lost connection, but nothing was contacted.
 		return "failed"
-	case errors.As(e.err, &network):
+	case errors.As(err, &network):
 		return "unreachable"
 	}
 	return "failed"

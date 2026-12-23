@@ -4,6 +4,7 @@
 	// list is the admin layout's poll, so the menu's count follows every action here.
 	import type { PendingTarget } from '#lib/api/types/admin.js';
 	import { explainProbe } from '#lib/components/backups/probe.js';
+	import { serverAddress } from '#lib/components/backups/serverForm.js';
 	import { applyErrorKey, pendingPhase } from '#lib/components/backups/targets.js';
 	import ConfirmDialog from '#lib/components/common/ConfirmDialog.svelte';
 	import EmptyState from '#lib/components/common/EmptyState.svelte';
@@ -60,7 +61,12 @@
 	}
 
 	const address = (tg: PendingTarget) =>
-		`${tg.endpoint} / ${tg.bucket}${tg.prefix ? ` / ${tg.prefix}` : ''}`;
+		(tg.kind === 'sftp'
+			? [`sftp://${tg.username}@${serverAddress(tg)}`, tg.path]
+			: [tg.endpoint, tg.bucket, tg.prefix]
+		)
+			.filter(Boolean)
+			.join(' / ');
 	const place = (tg: PendingTarget) => (tg.kind === 'hub' ? t('backups.target.hub') : address(tg));
 </script>
 
@@ -103,7 +109,7 @@
 							<div class="font-mono text-xs text-text-tertiary">{tg.workspace_slug}</div>
 						</Table.Cell>
 						<Table.Cell class="max-w-[24rem]">
-							{#if tg.kind === 'bucket' && tg.name}
+							{#if tg.kind !== 'hub' && tg.name}
 								<div class="truncate font-medium text-text-primary" title={tg.name}>{tg.name}</div>
 								<div class="truncate font-mono text-xs text-text-tertiary" title={address(tg)}>
 									{address(tg)}

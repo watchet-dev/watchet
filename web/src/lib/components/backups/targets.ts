@@ -72,20 +72,36 @@ const APPLY_ERRORS: readonly string[] = [
 	'old_unreachable',
 	'old_blocked',
 	'old_failed',
+	'old_host_key',
+	'old_full',
 	'new_denied',
 	'new_missing',
 	'new_unreachable',
 	'new_blocked',
-	'new_failed'
+	'new_failed',
+	'new_host_key',
+	'new_full'
 ];
 
 /** The catalog key of why a change could not be applied (S14-TGT-12); a class this page does not know is the hub's. */
 export const applyErrorKey = (code: string): string =>
 	`backups.target.apply.${APPLY_ERRORS.includes(code) ? code : 'hub_failed'}`;
 
-const STEPS: readonly string[] = ['put', 'read', 'list', 'delete', 'versioning', 'versions'];
+const STEPS: readonly string[] = [
+	'put',
+	'read',
+	'list',
+	'delete',
+	'versioning',
+	'versions',
+	'connect',
+	'host_key',
+	'login',
+	'sftp',
+	'folder'
+];
 
-/** The step and the S3 code of a 422 `probe_failed` (S14-API-3), else null. */
+/** The step and the code, S3's or of an SFTP server's check, of a 422 `probe_failed` (S14-API-3), else null. */
 export function probeFailure(e: unknown): { step: ProbeStep; code: string } | null {
 	if (!(e instanceof ApiError) || e.code !== 'probe_failed') return null;
 	const f = e.fields.step;
@@ -120,10 +136,11 @@ export function probeCause(code: string): ProbeCause | null {
 export const hubStorageOff = (s: Pick<TargetStatus, 'current' | 'hub_storage'>): boolean =>
 	!s.hub_storage && s.current === null;
 
-export type RepoPlace = 'hub_disk' | 'hub_bucket' | 'own_bucket';
+export type RepoPlace = 'hub_disk' | 'hub_bucket' | 'own_bucket' | 'own_server';
 
 export function repoPlace(r: Pick<Repo, 'target' | 'storage'>): RepoPlace {
 	if (r.target === 'bucket') return 'own_bucket';
+	if (r.target === 'sftp') return 'own_server';
 	return r.storage === 'bucket' ? 'hub_bucket' : 'hub_disk';
 }
 

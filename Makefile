@@ -80,10 +80,11 @@ IMPLEMENTED := $(IMPLEMENTED),S5-ALR-4,S5-ALR-5,S5-HK-1,S5-HK-2,S5-HK-3,S5-HK-4,
 IMPLEMENTED := $(IMPLEMENTED),S5-API-1,S5-API-2,S5-API-3,S5-API-4,S5-API-5,S5-API-6,S5-API-7,S5-API-8,S5-API-10,S5-VAL-1,S5-VAL-2,S5-TOK-1,S5-MAT-1,S5-DSH-1,S5-OBS-1,S5-WIRE-1,S5-WIRE-2,S5-WIRE-3,S5-ALR-3,S5-DB-5
 IMPLEMENTED := $(IMPLEMENTED),S5-INS-1,S5-INS-2,S5-INS-3,S5-INS-4
 IMPLEMENTED := $(IMPLEMENTED),S5-A6,S5-6
-# Tested only by acceptance-stage5, itest-backup and itest-s3 (restic, Docker images), which the CI job does not run.
+# Tested only by acceptance-stage5, itest-backup, itest-s3 and itest-sftp (restic, Docker images, OpenSSH's
+# sftp-server), which the CI job does not run.
 REQUIRE_BACKUP ?= 1
 ifeq ($(REQUIRE_BACKUP),1)
-IMPLEMENTED := $(IMPLEMENTED),S5-A1,S5-A2,S5-A4,S5-PWD-5,S5-3,S5-5,S14-A1,S14-A2,S14-A3
+IMPLEMENTED := $(IMPLEMENTED),S5-A1,S5-A2,S5-A4,S5-PWD-5,S5-3,S5-5,S14-A1,S14-A2,S14-A3,S19-A1,S19-A2
 endif
 IMPLEMENTED := $(IMPLEMENTED),S5-CLI-1,S5-CLI-4
 IMPLEMENTED := $(IMPLEMENTED),S5-CONF-2,S5-SET-2,S5-AGT-6,S5-A5,S5-4,S5-POL-1
@@ -96,6 +97,7 @@ IMPLEMENTED := $(IMPLEMENTED),S16-
 IMPLEMENTED := $(IMPLEMENTED),S18-
 IMPLEMENTED := $(IMPLEMENTED),S20-
 IMPLEMENTED := $(IMPLEMENTED),S22-
+IMPLEMENTED := $(IMPLEMENTED),S19-SSH-,S19-CON-,S19-STO-,S19-TGT-,S19-SPC-,S19-MIG-,S19-API-
 PREFIX ?=
 VERIFYING ?= 0
 TAGGED_RESULTS = $(sort $(wildcard dist/test-*.json))
@@ -249,6 +251,13 @@ itest-s3: export WATCHET_TEST_RESTIC = $(abspath $(RESTIC_BIN))
 itest-s3: restic-bin
 	mkdir -p dist
 	$(call tagged_test,s3test,./internal/hub/backups,-run "^TestS14_A")
+
+# The hub against OpenSSH's sftp-server (S19-A1, S19-A2).
+.PHONY: itest-sftp
+itest-sftp: export WATCHET_TEST_RESTIC = $(abspath $(RESTIC_BIN))
+itest-sftp: restic-bin
+	mkdir -p dist
+	$(call tagged_test,sftpserver,./internal/hub/backups,-run "^TestS19_A")
 
 .PHONY: installtest
 installtest: build agents

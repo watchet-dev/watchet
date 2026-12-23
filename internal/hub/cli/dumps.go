@@ -11,6 +11,8 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/access"
 	"github.com/watchet-dev/watchet/internal/hub/backups"
 	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/egress"
+	"github.com/watchet-dev/watchet/internal/hub/quota"
 	"github.com/watchet-dev/watchet/internal/hub/s3"
 	"github.com/watchet-dev/watchet/internal/hub/settings"
 )
@@ -30,6 +32,9 @@ func (c command) dumps(ctx context.Context, args []string) error {
 			}
 			if args[0] == "repo" {
 				return c.dumpRepo(ctx, d, s, args[1:])
+			}
+			if err := c.useServers(ctx, d, s); err != nil {
+				return err
 			}
 			return c.dumpTrash(ctx, s, args[1:])
 		})
@@ -156,6 +161,35 @@ func (c command) useHubBucket(ctx context.Context, s *backups.Storage, args []st
 		Prefix: b.Prefix, HTTP: &http.Client{}, TrashDays: c.cfg.BackupTrashDays,
 	})
 	if err := s.CheckHubBucket(ctx); err != nil {
+		_, werr := fmt.Fprintf(c.output, "warning: %v\n", err)
+		return werr
+	}
+	return nil
+}
+
+// useServers lets the trash commands reach the trash on workspaces' SFTP servers (S19-STO-9), through the same egress
+// rules as the hub.
+func (c command) useServers(ctx context.Context, d *db.DB, s *backups.Storage) error {
+	keys, err := c.keyring()
+	if err != nil {
+		// The trash on the hub's disk needs no key: only a repository on a server fails without it.
+		_, werr := fmt.Fprintf(c.output, "warning: %v\n", err)
+		return werr
+	}
+	origins, err := settings.Get(ctx, d.Reader())
+	if err != nil {
+		return err
+	}
+	cfg := c.cfg
+	if err := cfg.ApplySettings(origins.PublicURL, origins.MachineURL); err != nil {
+		return err
+	}
+	guard := egress.New(func(ctx context.Context, workspace string) (bool, error) {
+		return quota.AllowPrivateTargets(ctx, d.Reader(), workspace)
+	}, func() (string, string) { return cfg.PublicURL, cfg.MachineURL })
+	s.UseTargets(keys, guard.Workspace)
+	s.UseServers(guard.DialWorkspaceSession)
+	if err := guard.RefreshAddresses(ctx); err != nil {
 		_, werr := fmt.Fprintf(c.output, "warning: %v\n", err)
 		return werr
 	}

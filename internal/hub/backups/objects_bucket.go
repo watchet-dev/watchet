@@ -96,8 +96,11 @@ func (b *bucketObjects) list(ctx context.Context, kind string, _ bool, visit fun
 	return bucketFailure("list", err)
 }
 
-func (b *bucketObjects) spool(context.Context) (*spoolFile, error) {
-	f, err := os.CreateTemp(b.spoolDir, "upload-")
+func (b *bucketObjects) spool(context.Context) (*spoolFile, error) { return newSpool(b.spoolDir) }
+
+// newSpool is a local copy of an upload to storage off the hub's disk.
+func newSpool(dir string) (*spoolFile, error) {
+	f, err := os.CreateTemp(dir, "upload-")
 	if err != nil {
 		return nil, err
 	}
@@ -120,7 +123,9 @@ func (b *bucketObjects) putReader(ctx context.Context, ref objectRef, body io.Re
 	return bucketFailure("put", err)
 }
 
-func (*bucketObjects) release(file *spoolFile) error {
+func (*bucketObjects) release(file *spoolFile) error { return releaseSpool(file) }
+
+func releaseSpool(file *spoolFile) error {
 	if file == nil || file.done {
 		return nil
 	}

@@ -350,6 +350,7 @@ export default {
 	'alerts.kind.backup_target_applied': 'Backup storage changed',
 	'alerts.kind.backup_target_failed': 'Backup storage change failed',
 	'alerts.kind.backup_target_key_replaced': 'Backup storage key replaced',
+	'alerts.kind.backup_target_low': 'Backup storage of the workspace low',
 	'alerts.kind.backup_target_review': 'Backup storage change to review',
 	'incidents.intro': 'Problems the workspace monitors opened, newest first.',
 	'incidents.empty': 'No incidents match these filters.',

@@ -124,9 +124,9 @@ export type Repo = {
 	archived_reason: string | null;
 	repo_url: string | null;
 	/** Where the repository lives (S14-API-1). */
-	target: 'hub' | 'bucket';
+	target: TargetKind;
 	target_id: string | null;
-	storage: 'disk' | 'bucket';
+	storage: 'disk' | 'bucket' | 'sftp';
 	/** The directory on the hub disk, or the bucket and prefix. */
 	location: string;
 	/** Archived because the workspace's target changed. */
@@ -161,7 +161,9 @@ export type MaintainAccepted = { command_id: string };
 /** The fields of Stage 1 `Server` this area reads (servers without sources get the setup guide). */
 export type BackupServerRef = { id: string; name: string };
 
-export type TargetKind = 'hub' | 'bucket';
+export type TargetKind = 'hub' | 'bucket' | 'sftp';
+/** How the hub signs in to an SFTP server (S19-TGT-1). */
+export type ServerAuth = 'key' | 'password';
 export type TargetState = 'proposed' | 'approved';
 
 /** A workspace's storage target (S14-API-2). The secret key is never returned. */
@@ -187,6 +189,22 @@ export type Target = {
 	/** Class of the last failed apply (S14-TGT-12); empty without one and for members without backups.manage. */
 	apply_error: string;
 	apply_error_ms: number | null;
+	/** The settings of an SFTP server (S19-API-1); blank for another kind and for members without backups.manage. */
+	host: string;
+	port: number;
+	username: string;
+	path: string;
+	auth: ServerAuth | '';
+	host_key: string;
+	host_fingerprint: string;
+	public_key: string;
+	/** Null when the server does not tell its free space. */
+	free_bytes: number | null;
+	total_bytes: number | null;
+	space_ms: number | null;
+	/** Class of the last failed request to the current server, empty once one works (S19-TGT-9). */
+	error: string;
+	error_ms: number | null;
 };
 
 /** GET /backups/target: `current` is null on hub storage, `pending` null when nothing waits. */
@@ -212,10 +230,35 @@ export type TargetProposal =
 			path_style: boolean;
 			access_key_id: string;
 			secret_access_key: string;
-	  };
+	  }
+	| ({
+			kind: 'sftp';
+			name: string;
+			host: string;
+			port: number;
+			username: string;
+			path: string;
+	  } & Required<TargetLogin>);
 
 /** The body of POST /backups/target/key (S14-API-8). */
 export type TargetKey = { access_key_id: string; secret_access_key: string };
 
-/** The step a failed probe stopped at (S14-TGT-2). */
-export type ProbeStep = 'put' | 'read' | 'list' | 'delete' | 'versioning' | 'versions';
+/** The body of POST /backups/target/login (S19-API-4): what is left out stays as it is. */
+export type TargetLogin = { auth?: ServerAuth; password?: string; host_key?: string };
+
+/** An SFTP server's host key, read before anything is sent to the server (S19-API-2). */
+export type ServerKey = { host_key: string; type: string; fingerprint: string };
+
+/** The step a failed probe stopped at (S14-TGT-2, S19-TGT-4). */
+export type ProbeStep =
+	| 'put'
+	| 'read'
+	| 'list'
+	| 'delete'
+	| 'versioning'
+	| 'versions'
+	| 'connect'
+	| 'host_key'
+	| 'login'
+	| 'sftp'
+	| 'folder';

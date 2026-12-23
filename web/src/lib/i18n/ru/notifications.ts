@@ -354,6 +354,7 @@ export default {
 	'alerts.kind.backup_target_applied': 'Хранилище бэкапов сменилось',
 	'alerts.kind.backup_target_failed': 'Смена хранилища бэкапов не удалась',
 	'alerts.kind.backup_target_key_replaced': 'Ключ хранилища бэкапов заменён',
+	'alerts.kind.backup_target_low': 'Мало места в хранилище пространства',
 	'alerts.kind.backup_target_review': 'Смена хранилища бэкапов ждёт проверки',
 	'incidents.intro': 'Проблемы, которые нашёл мониторинг пространства, новые сверху.',
 	'incidents.empty': 'Нет инцидентов с такими фильтрами.',

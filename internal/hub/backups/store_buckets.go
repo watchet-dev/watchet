@@ -142,13 +142,14 @@ func hubStorageAllowed(ctx context.Context, q db.Querier, workspace string) (boo
 func hubStorageRefused(ctx context.Context, q db.Querier, workspace string) (bool, error) {
 	var refused bool
 	err := q.QueryRowContext(ctx, `SELECT NOT w.allow_hub_storage AND NOT EXISTS(SELECT 1 FROM backup_targets t
-WHERE t.workspace_id=w.id AND t.state='active' AND t.kind='bucket') FROM workspaces w WHERE w.id=?`, workspace).Scan(&refused)
+WHERE t.workspace_id=w.id AND t.state='active' AND t.kind<>'hub') FROM workspaces w WHERE w.id=?`, workspace).Scan(&refused)
 	return refused, storeError(err)
 }
 
 const targetColumns = `SELECT t.id,t.workspace_id,t.kind,t.name,t.endpoint,t.region,t.bucket,t.prefix,t.path_style,t.access_key_id,
 t.versioning,t.state,coalesce(p.name,t.proposed_by),t.proposed_ms,coalesce(a.name,t.approved_by),t.approved_ms,
-t.effective_ms,t.applied_ms,t.apply_error,t.apply_error_ms,t.secret_key
+t.effective_ms,t.applied_ms,t.apply_error,t.apply_error_ms,
+t.host,t.port,t.username,t.path,t.auth,t.host_key,t.public_key,t.free_bytes,t.total_bytes,t.space_ms,t.secret_key
 FROM backup_targets t LEFT JOIN users p ON p.id=t.proposed_by LEFT JOIN users a ON a.id=t.approved_by`
 
 func scanTarget(row interface{ Scan(...any) error }) (Target, *string, error) {
@@ -156,7 +157,9 @@ func scanTarget(row interface{ Scan(...any) error }) (Target, *string, error) {
 	var secret *string
 	err := row.Scan(&t.ID, &t.WorkspaceID, &t.Kind, &t.Name, &t.Endpoint, &t.Region, &t.Bucket, &t.Prefix, &t.PathStyle,
 		&t.AccessKeyID, &t.Versioning, &t.State, &t.ProposedBy, &t.ProposedMS, &t.ApprovedBy, &t.ApprovedMS,
-		&t.EffectiveMS, &t.AppliedMS, &t.ApplyError, &t.ApplyErrorMS, &secret)
+		&t.EffectiveMS, &t.AppliedMS, &t.ApplyError, &t.ApplyErrorMS, &t.Host, &t.Port, &t.Username, &t.Path, &t.Auth,
+		&t.HostKey, &t.PublicKey, &t.FreeBytes, &t.TotalBytes, &t.SpaceMS, &secret)
+	t.HostFingerprint = hostFingerprint(t.HostKey)
 	return t, secret, storeError(err)
 }
 
@@ -192,9 +195,11 @@ func readTarget(ctx context.Context, q db.Querier, id string) (Target, error) {
 
 func insertTarget(ctx context.Context, tx *db.Tx, t Target, secret *string) error {
 	_, err := tx.ExecContext(ctx, `INSERT INTO backup_targets(id,workspace_id,kind,name,endpoint,region,bucket,prefix,path_style,
-access_key_id,secret_key,versioning,state,proposed_by,proposed_ms,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'proposed',?,?,?)`,
+access_key_id,secret_key,versioning,host,port,username,path,auth,host_key,public_key,free_bytes,total_bytes,space_ms,
+state,proposed_by,proposed_ms,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'proposed',?,?,?)`,
 		t.ID, t.WorkspaceID, t.Kind, t.Name, t.Endpoint, t.Region, t.Bucket, t.Prefix, t.PathStyle, t.AccessKeyID, secret,
-		t.Versioning, t.ProposedBy, t.ProposedMS, t.ProposedMS)
+		t.Versioning, t.Host, t.Port, t.Username, t.Path, t.Auth, t.HostKey, t.PublicKey, t.FreeBytes, t.TotalBytes, t.SpaceMS,
+		t.ProposedBy, t.ProposedMS, t.ProposedMS)
 	return err
 }
 
@@ -313,11 +318,12 @@ func setupServers(ctx context.Context, q db.Querier, workspace string) ([]string
 WHERE r.workspace_id=? AND r.archived_ms IS NULL AND r.setup_again=1 AND r.initialized_ms IS NULL ORDER BY v.name,v.id`, workspace)
 }
 
-// targetsAtPlace are a workspace's current and retired targets in the same bucket and prefix as t that hold a key.
+// targetsAtPlace are a workspace's current and retired targets in the same place as t that hold a secret: the same
+// bucket and prefix, or the same server, user and path.
 func targetsAtPlace(ctx context.Context, q db.Querier, t Target) ([]Target, error) {
-	return targetsWhere(ctx, q, `WHERE t.workspace_id=? AND t.kind='bucket' AND t.endpoint=? AND t.region=? AND t.bucket=?
-AND t.prefix=? AND t.state IN ('active','retired') AND t.secret_key IS NOT NULL ORDER BY t.id`,
-		t.WorkspaceID, t.Endpoint, t.Region, t.Bucket, t.Prefix)
+	return targetsWhere(ctx, q, `WHERE t.workspace_id=? AND t.kind=? AND t.endpoint=? AND t.region=? AND t.bucket=?
+AND t.prefix=? AND t.host=? AND t.port=? AND t.username=? AND t.path=? AND t.state IN ('active','retired') AND t.secret_key IS NOT NULL ORDER BY t.id`,
+		t.WorkspaceID, t.Kind, t.Endpoint, t.Region, t.Bucket, t.Prefix, t.Host, t.Port, t.Username, t.Path)
 }
 
 func writeTargetKey(ctx context.Context, tx *db.Tx, id, accessKeyID, secret, versioning string) error {
@@ -434,6 +440,9 @@ WHERE workspace_id=? AND state='active'`, now, now, workspace); err != nil {
 // forgetTargetSecrets drops a purged workspace's bucket keys and cancels its pending change (S14-TGT-8).
 func forgetTargetSecrets(ctx context.Context, tx *db.Tx, workspace string) error {
 	now := tx.Now().UnixMilli()
+	if err := deleteSSHKey(ctx, tx, workspace); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `UPDATE backup_targets SET state='cancelled',cancelled_ms=?,apply_error='',
 apply_error_ms=NULL,updated=? WHERE workspace_id=? AND state IN ('proposed','approved')`, now, now, workspace); err != nil {
 		return err

@@ -59,7 +59,7 @@ func TestS5_HTTP_2_StorageErrorCodes(t *testing.T) {
 		status int
 		code   string
 	}{
-		{411, "length_required"}, {503, "agent_offline"}, {507, "storage_quota"}, {507, "storage_reserve"},
+		{411, "length_required"}, {503, "agent_offline"}, {507, "storage_quota"}, {507, "storage_reserve"}, {507, "target_full"},
 	} {
 		t.Run(test.code, func(t *testing.T) {
 			r := fixtureRouter(RouterDeps{})

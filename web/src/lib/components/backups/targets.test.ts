@@ -186,8 +186,9 @@ describe('repoPlace', () => {
 	it.each([
 		['hub', 'disk', 'hub_disk'],
 		['hub', 'bucket', 'hub_bucket'],
-		['bucket', 'bucket', 'own_bucket']
-	] as const)('S14-UI-1 %s target on %s is %s', (target, storage, want) => {
+		['bucket', 'bucket', 'own_bucket'],
+		['sftp', 'sftp', 'own_server']
+	] as const)('S14-UI-1 S19-UI-1 %s target on %s is %s', (target, storage, want) => {
 		expect(repoPlace(repo(target, storage))).toBe(want);
 	});
 });

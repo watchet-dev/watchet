@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net"
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/hub/db"
@@ -87,13 +88,18 @@ func (s *Service) prune(ctx context.Context, now time.Time, trashDays int) error
 	if err != nil {
 		return errors.Join(result, err)
 	}
+	var servers []policyRecord
 	for _, record := range repos {
 		if record.repo.place.ownBucket() {
+			if record.repo.place.sftp {
+				servers = append(servers, record)
+			}
 			continue
 		}
 		err := s.policy.pruneTrash(ctx, record.repo, now, trashDays)
 		result = errors.Join(result, err)
 	}
+	s.pruneServers(ctx, servers, now, trashDays)
 	return errors.Join(result, s.policy.flush(ctx))
 }
 
@@ -176,7 +182,7 @@ func (s *Service) reconcile(ctx context.Context) error {
 		return err
 	}
 	err = reconcileInTurn(ctx, repos, ownBucketLimit, s.reconcileRepository)
-	return errors.Join(err, s.policy.flush(ctx))
+	return errors.Join(err, s.checkTargetSpace(ctx), s.policy.flush(ctx))
 }
 
 type reconcileFunc func(context.Context, policyRecord) error
@@ -199,7 +205,8 @@ func reconcileInTurn(ctx context.Context, repos []policyRecord, limit time.Durat
 			if err == nil {
 				continue
 			}
-			late[place.target] = own && errors.Is(err, context.DeadlineExceeded)
+			var slow net.Error
+			late[place.target] = own && errors.As(err, &slow) && slow.Timeout()
 			result = errors.Join(result, fmt.Errorf("reconcile backup repository %s: %w", record.repo.id, err))
 		}
 	}

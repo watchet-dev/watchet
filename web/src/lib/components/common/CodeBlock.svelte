@@ -11,5 +11,5 @@
 <div class={cn('relative rounded-lg border border-border-subtle bg-canvas', cls)}>
 	<pre
 		class="overflow-x-auto py-2.5 pr-11 pl-3 font-mono text-[0.8125rem] leading-5 text-text-primary">{code}</pre>
-	<CopyButton text={code} class="absolute top-1 right-1" />
+	<CopyButton text={code} class="absolute top-1 right-1 bg-canvas" />
 </div>

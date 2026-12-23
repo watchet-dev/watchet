@@ -86,9 +86,11 @@ type DumpRepository struct {
 	place                                                repoPlace
 }
 
-// Place is where the repository is: disk, hub-bucket or bucket (a workspace's own bucket, S14-STO-9).
+// Place is where the repository is: disk, hub-bucket, or a workspace's own bucket or sftp (S14-STO-9, S19-STO-9).
 func (r DumpRepository) Place() string {
 	switch {
+	case r.place.sftp:
+		return "sftp"
 	case r.place.ownBucket():
 		return "bucket"
 	case r.place.storage == "bucket":
@@ -178,7 +180,8 @@ type TrashDay struct {
 
 var errOwnBucketTrash = errors.New("the repository is in its workspace's own bucket: its trash is that bucket's own versions")
 
-// trashObjects resolves the repository a trash command names; a workspace's own bucket is not the hub's to edit.
+// trashObjects resolves the repository a trash command names; the versions in a workspace's own bucket are not the
+// hub's to edit, while the trash on its SFTP server is the hub's own work (S19-STO-9).
 func (s *Storage) trashObjects(ctx context.Context, ref string) (DumpRepository, repoObjects, error) {
 	repo, err := dumpRepository(ctx, s.db.Reader(), ref)
 	if err != nil {
@@ -187,7 +190,7 @@ func (s *Storage) trashObjects(ctx context.Context, ref string) (DumpRepository,
 	if !validRepositoryServer(repo.ServerID) {
 		return repo, nil, errors.New("invalid repository server")
 	}
-	if repo.place.ownBucket() {
+	if repo.place.ownBucket() && !repo.place.sftp {
 		return repo, nil, errOwnBucketTrash
 	}
 	objects, err := s.objects(ctx, repo.policyRepo())
