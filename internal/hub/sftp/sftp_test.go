@@ -238,8 +238,8 @@ func TestS19_SSH_5_UntrustedServer(t *testing.T) {
 			}
 			s.Set(set)
 			var lost *ConnError
-			if _, err := c.Stat(t.Context(), "x"); !errors.As(err, &lost) || c.Alive() {
-				t.Fatalf("err %v, alive %v", err, c.Alive())
+			if _, err := c.Stat(t.Context(), "x"); !errors.As(err, &lost) || c.failure() == nil {
+				t.Fatalf("err %v, session %v", err, c.failure())
 			}
 			var network net.Error
 			if _, err := c.Stat(t.Context(), "x"); !errors.As(err, &network) {
@@ -253,8 +253,8 @@ func TestS19_SSH_5_UntrustedServer(t *testing.T) {
 		s.Set(func(b *sftptest.Behavior) { b.Silent = true })
 		ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
 		defer cancel()
-		if _, err := c.Stat(ctx, "x"); !errors.Is(err, context.DeadlineExceeded) || !c.Alive() {
-			t.Fatalf("err %v, alive %v", err, c.Alive())
+		if _, err := c.Stat(ctx, "x"); !errors.Is(err, context.DeadlineExceeded) || c.failure() != nil {
+			t.Fatalf("err %v, session %v", err, c.failure())
 		}
 	})
 	t.Run("packets", func(t *testing.T) {
@@ -275,7 +275,7 @@ func TestS19_CON_2_SessionClosesWhenIdle(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(s.Dir, "f"), []byte("body"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	c, err := connectWith(t.Context(), config(s), dialer(s), limits{answer: time.Minute, idle: 100 * time.Millisecond, look: 10 * time.Millisecond})
+	c, err := connectWith(t.Context(), config(s), dialer(s), quickLook)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -283,17 +283,19 @@ func TestS19_CON_2_SessionClosesWhenIdle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(300 * time.Millisecond)
-	if !c.Alive() {
+	c.forget()
+	time.Sleep(50 * quickLook.look)
+	if c.failure() != nil {
 		t.Fatal("closed with an open file")
 	}
 	if err := f.Close(); err != nil {
 		t.Fatal(err)
 	}
-	for start := time.Now(); c.Alive(); time.Sleep(10 * time.Millisecond) {
-		if time.Since(start) > 30*time.Second {
-			t.Fatal("still open")
-		}
+	c.forget()
+	select {
+	case <-c.Ended():
+	case <-time.After(30 * time.Second):
+		t.Fatal("still open")
 	}
 }
 

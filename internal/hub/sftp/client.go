@@ -157,10 +157,12 @@ func readPacket(r io.Reader) ([]byte, error) {
 	return packet, err
 }
 
-// Alive reports a session that can still take requests.
-func (c *Client) Alive() bool {
+// Use reports whether the session can still take requests and restarts its idle time, so that the caller has the whole
+// limit to send one.
+func (c *Client) Use() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.used = clock.Real().Now()
 	return c.err == nil
 }
 
@@ -172,15 +174,21 @@ func (c *Client) Close() { c.fail(&ConnError{errClosed}) }
 
 func (c *Client) fail(err error) {
 	c.mu.Lock()
-	first := c.err == nil
-	if first {
-		c.err = err
-		close(c.dead)
-	}
+	first := c.end(err)
 	c.mu.Unlock()
 	if first {
 		_ = c.conn.Close()
 	}
+}
+
+// end marks the session as ended, under the lock. The caller that ended it closes the connection after the lock.
+func (c *Client) end(err error) (first bool) {
+	if c.err != nil {
+		return false
+	}
+	c.err = err
+	close(c.dead)
+	return true
 }
 
 func (c *Client) failure() error {
@@ -252,12 +260,17 @@ func (c *Client) watch() {
 			late = late || now.Sub(r.since) > c.limits.answer
 		}
 		idle := len(c.waiting) == 0 && c.open == 0 && now.Sub(c.used) > c.limits.idle
-		c.mu.Unlock()
+		// The end is marked under the same lock, so that no request starts in between.
+		ended := false
 		switch {
 		case late:
-			c.fail(&ConnError{errNoAnswer})
+			ended = c.end(&ConnError{errNoAnswer})
 		case idle:
-			c.Close()
+			ended = c.end(&ConnError{errClosed})
+		}
+		c.mu.Unlock()
+		if ended {
+			_ = c.conn.Close()
 		}
 	}
 }
@@ -402,6 +415,7 @@ func (c *Client) closeLate(ctx context.Context, r *request) {
 func (c *Client) closeHandle(ctx context.Context, handle string) error {
 	c.mu.Lock()
 	c.open--
+	c.used = clock.Real().Now()
 	c.mu.Unlock()
 	body := (&encoder{}).text(handle).data
 	if ctx.Err() != nil {
