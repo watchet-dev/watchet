@@ -11,6 +11,8 @@ clients. Website: [watchet.dev](https://watchet.dev/).
 - **Errors**: Sentry-compatible error tracking; the official Sentry SDKs send to it unchanged.
 - **Database backups**: PostgreSQL, MySQL, MariaDB and SQLite dumps, encrypted with a password only you hold.
 - **Maintenance windows**: planned work, once or repeating, sends no alerts and does not lower uptime.
+- **Status pages and reports**: a public page with what you choose, and uptime figures as CSV or sent to a channel
+  each week or month.
 - **Alerts** to Telegram, Slack, Mattermost, Discord, Google Chat, Pushover, ntfy, email or a webhook, with incidents,
   rules and reminders. Each client gets a workspace of their own.
 
@@ -40,6 +42,7 @@ moving the hub.
 - [Sites](docs/sites.md): uptime and certificate checks
 - [Heartbeats](docs/heartbeats.md): cron jobs, queues and backup scripts that ping on every run
 - [Maintenance windows](docs/maintenance.md): planned work without alerts
+- [Status pages and reports](docs/status-pages.md): a public page, uptime as CSV and by schedule
 - [Servers](docs/servers.md) and the [agent](docs/agent.md)
 - [Error tracking](docs/errors.md): connect a Sentry SDK
 - [Database backups](docs/backups.md): setup, retention and restore

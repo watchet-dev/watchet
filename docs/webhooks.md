@@ -43,16 +43,39 @@ plus the headers set on the channel, for example `Authorization`. Redirects are 
 | Field | Meaning |
 |---|---|
 | `version` | `1`. A change that breaks a receiver gets a new version. |
-| `event` | `incident.opened`, `incident.escalated` (a worse severity), `incident.reminder`, `incident.resolved`, `incident.point` (a single notice, such as a new error issue), `test` or `summary` (alerts folded into one message when a channel gets more than 20 a minute). |
+| `event` | `incident.opened`, `incident.escalated` (a worse severity), `incident.reminder`, `incident.resolved`, `incident.point` (a single notice, such as a new error issue), `report` (an uptime report sent by [schedule](status-pages.md#send-reports-by-schedule)), `test` or `summary` (alerts folded into one message when a channel gets more than 20 a minute). |
 | `severity` | `info`, `warning` or `critical`. |
 | `title`, `body` | The message as Telegram and email show it, in the channel's language and time zone: plain text, the body's lines separated by `\n`. |
-| `url` | The page of the object in Watchet (a site, a server, an error issue); a path without the host while the hub has no public URL, empty for a test and a summary. |
-| `source` | What the alert is about: `type` (`site`, `heartbeat`, `ssl`, `server`, `error_project`, `backup_job`, `backup_repo`, `workspace`, `hub`), `id` and `name`. `null` for a test and a summary. |
-| `incident` | The incident: `id`, `kind` (such as `site_down`, `ssl_expiry`, `cpu`), `started_at`, and once resolved `resolved_at` and `duration_s` (whole seconds); both `null` while it is open. `null` for a test and a summary. |
+| `url` | The page of the object in Watchet (a site, a server, an error issue); a path without the host while the hub has no public URL, empty for a test and a summary. For a report, the report in Watchet. |
+| `source` | What the alert is about: `type` (`site`, `heartbeat`, `ssl`, `server`, `error_project`, `backup_job`, `backup_repo`, `workspace`, `hub`), `id` and `name`. `null` for a report, a test and a summary. |
+| `incident` | The incident: `id`, `kind` (such as `site_down`, `ssl_expiry`, `cpu`), `started_at`, and once resolved `resolved_at` and `duration_s` (whole seconds); both `null` while it is open. `null` for a report, a test and a summary. |
+| `report` | Only in a report that sends everything: its figures, see [below](#reports). |
 | `delivery_id` | The same as `X-Watchet-Delivery`. |
 | `sent_at` | When this attempt was sent. |
 
 Times are RFC 3339 in UTC. New fields may appear in version 1; a receiver ignores fields it does not know.
+
+### Reports
+
+A `report` event of a schedule set to send everything carries the figures of the report:
+
+```json
+"report": {
+  "from": "2026-11-01",
+  "to": "2026-11-30",
+  "time_zone": "Europe/Berlin",
+  "uptime": 99.981,
+  "sites": [
+    {
+      "id": "01JF8Q1W3E5R7T9Y2U4I6O8P0A", "name": "example.com", "uptime": 99.962,
+      "down_s": 984, "maintenance_s": 3600, "no_data_s": 0, "outages": 2, "avg_ms": 143
+    }
+  ]
+}
+```
+
+`from` and `to` are the first and the last day. `uptime` is a percentage, `null` without data; the fields ending in
+`_s` are whole seconds.
 
 ## Signature
 

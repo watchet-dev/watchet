@@ -607,6 +607,35 @@ The hub storage card is on `/admin/settings`.
 - The pages of a covered site, server and heartbeat show a "Maintenance until
   14:30" badge next to the status.
 
+### Status pages
+
+- **`/w/[slug]/status-pages`**: a card per page: title, On or Off badge,
+  address with a copy button, Open (while it is on), Edit and Delete, then
+  its objects with the names visitors read. Add a page is disabled at the
+  workspace's limit, with the reason under the list. Actions only with
+  `status.manage`. Polled every 30 s.
+- **Page form** (sheet): on, title, objects, address, text under the title,
+  language, time zone, search engines. Objects are added from a searchable
+  list; each has a public name, "Visitors read: …", move up, move down and
+  remove, and a server its values (CPU, memory, disk).
+- **`/status/[slug]`** (public, no app shell, 48rem wide): title and text,
+  one line that says whether everything works, maintenance, the objects,
+  incidents of 30 days. A bar per day in the uptime colors, blue for a day
+  down only in maintenance; errors per day are bars by height. Load is a line
+  per value on a 0 to 100% scale. In the page's language and time zone.
+  Polled every 60 s; when that fails the last data stays, with a notice from
+  when it is. An unknown address and a failed load have a message each.
+- The incident page of an outage has a card **For status pages** with the
+  messages to visitors, added and deleted with `status.manage`.
+
+### Reports
+
+- **`/w/[slug]/reports`**: sites (all, a group, chosen) and days (last month,
+  this month, last week, 30 days, other), four figures, a row per site with
+  the worst uptime first, Download CSV. Below, the schedules: name, sites,
+  period and form, next sending, channels, with Send now, Edit and Delete for
+  `status.manage`. A link from a sent report opens its days, sites and zone.
+
 ### Notifications
 
 - **`/w/[slug]/notifications`**: tabs Channels (type icon, name, masked
