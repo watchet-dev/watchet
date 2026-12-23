@@ -5,7 +5,7 @@ own bucket. It builds the "External storage targets" design that waited in the S
 ([Later](../stage-5/00-brief.md#later)), with the owner's decisions of 2026-12-21:
 
 - S3 for the hub's storage (`hub`) and for a workspace's own bucket, with the Stage 5 target-change procedure;
-  SFTP comes later. Any S3-compatible provider, Google Cloud Storage through its S3-compatible mode (HMAC keys).
+  SFTP is [Stage 19](../stage-19/00-sftp-storage.md). Any S3-compatible provider, Google Cloud Storage through its S3-compatible mode (HMAC keys).
 - The S3 client is the hub's own, on the standard library, like the restic REST protocol (`S5-RST-*`); `go.mod`
   gains no module.
 - The hub bucket is server configuration (environment variables), like the retention floor (O-13): a stolen admin
@@ -358,6 +358,6 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
 
 ## Out of scope
 
-SFTP; hub self-backups to S3; moving between buckets or back to the disk; append-only REST, Azure Blob, cold
+SFTP ([Stage 19](../stage-19/00-sftp-storage.md)); hub self-backups to S3; moving between buckets or back to the disk; append-only REST, Azure Blob, cold
 storage classes; copying old dumps between a workspace's targets in the UI; multipart uploads (objects are at
 most 128 MiB).

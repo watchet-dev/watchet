@@ -196,7 +196,7 @@ At the end of the stage: the output of `make verify`, the `[pi]` and `[manual]` 
 
 - External storage targets (O-13, O-14, O-16). Dumps are expected to live in S3-compatible storage, with the hub
   disk as the first target; everything in this spec applies to both. S3 is built in
-  [Stage 14](../stage-14/00-s3-storage.md); SFTP waits.
+  [Stage 14](../stage-14/00-s3-storage.md), SFTP in [Stage 19](../stage-19/00-sftp-storage.md).
   - `hub`: a hub S3 bucket with versioning, where a delete leaves a non-current version (the S3 form of the
     trash) and a lifecycle rule removes non-current versions after the trash period. Object Lock is decided with
     the S3 work: restic packs referenced by new snapshots outlive the lock of their creation date.

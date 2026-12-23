@@ -103,3 +103,10 @@ project is worked on.
   with a sealed hub key (S18-OTP-4), PostgreSQL gets a SCRAM verifier (S5-SET-15). `sites.body` stays as an empty column:
   its CHECK is too small for a sealed 64 KiB body, and dropping it before the hub has sealed the rows would lose them. A
   site URL is not sealed because lists show it to every member; the form warns instead (S2-API-22).
+- 2026-12-23 SFTP storage (Stage 19), owner: the hub's own client on `x/crypto/ssh`; `github.com/pkg/sftp` was rejected as
+  a new module that reads directories without a bound. The hub signs in with a key it makes or a password; a user's own
+  private key is not taken. The trash is on the same server and is never emptied early, also not on a full disk, since a
+  compromised server could push old dumps out by filling it. A member accepts a changed host key alone, with password and
+  code: the approval of a hub admin guards where dumps go, and the address does not change. SHA-1 algorithms stay off.
+- OpenSSH's `sftp-server` answers a full disk with the general failure, so the hub asks `statvfs` after a failed write to
+  tell it from another error.
