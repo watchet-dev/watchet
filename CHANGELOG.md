@@ -23,6 +23,12 @@
   windows needs the new permission `maintenance.manage`, which members other than the owner get only when an owner
   grants it. See [Maintenance windows](docs/maintenance.md).
 - Migration 0032 adds the tables of maintenance windows and the maintenance seconds of an uptime hour.
+- Server temperatures: the agent reads the sensors of the CPU, the disks and the board, and the server page shows them
+  in a chart with one line per device. A server without sensors shows nothing new. SATA disks need the kernel module
+  `drivetemp`. Update the agents to get this; older ones keep working. See [Servers](docs/servers.md#temperatures).
+- Two new alerts, on by default in every workspace: the CPU above 80 °C and a disk above 70 °C for five minutes. The
+  thresholds change per workspace and per server, and a server over one is listed under "Needs attention".
+- Migration 0033 adds two tables with the minute and hourly temperatures, kept as long as the other server metrics.
 
 ## v0.3.1
 
