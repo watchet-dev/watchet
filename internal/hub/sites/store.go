@@ -114,6 +114,7 @@ type Hour struct {
 	Checks, Fails            int
 	AvgMS, P95MS, MaxMS      int64
 	DownS, PausedS, UnknownS int64
+	MaintS                   int64 // down inside a maintenance window, not part of DownS (S20-UP-1)
 	Hist                     []byte
 }
 
@@ -224,7 +225,7 @@ func insertLink(ctx context.Context, tx *db.Tx, ws, targetID, siteID string) err
 // checkColumns and hourColumns are what insertCheck and putHour write besides site_id.
 const (
 	checkColumns = "ts_ms,trigger,interval_s,ok,status_code,latency_ms,error"
-	hourColumns  = "ts,checks,fails,avg_ms,p95_ms,max_ms,down_s,paused_s,unknown_s,hist"
+	hourColumns  = "ts,checks,fails,avg_ms,p95_ms,max_ms,down_s,paused_s,unknown_s,maint_s,hist"
 )
 
 func insertCheck(ctx context.Context, tx *db.Tx, ws, id string, row Check) error {
@@ -235,8 +236,8 @@ func insertCheck(ctx context.Context, tx *db.Tx, ws, id string, row Check) error
 
 func putHour(ctx context.Context, tx *db.Tx, ws, id string, row Hour) error {
 	return affected(tx.ExecContext(ctx, `INSERT OR REPLACE INTO site_checks_1h (site_id,`+hourColumns+`)
- SELECT id,?,?,?,?,?,?,?,?,?,? FROM sites WHERE workspace_id=? AND id=?`,
-		row.TS, row.Checks, row.Fails, row.AvgMS, row.P95MS, row.MaxMS, row.DownS, row.PausedS, row.UnknownS, row.Hist, ws, id))
+ SELECT id,?,?,?,?,?,?,?,?,?,?,? FROM sites WHERE workspace_id=? AND id=?`,
+		row.TS, row.Checks, row.Fails, row.AvgMS, row.P95MS, row.MaxMS, row.DownS, row.PausedS, row.UnknownS, row.MaintS, row.Hist, ws, id))
 }
 
 const checkSelect = `SELECT c.ts_ms,c.trigger,c.interval_s,c.ok,c.status_code,c.latency_ms,c.error

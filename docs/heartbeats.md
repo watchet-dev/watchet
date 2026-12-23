@@ -138,7 +138,8 @@ heartbeats for the bar at the bottom, which moves, pauses, resumes, mutes, unmut
 The ping log keeps pings for `retention_checks_d` days, at most the newest 10 000 of each heartbeat, and status
 changes for `retention_checks_1h_d` days (Admin → Settings). When the hub's disk is nearly full, new pings replace
 the oldest ones instead of adding to the log. Uptime is the share of time a heartbeat was up while it was up or down
-over the last 24 hours, 7 and 30 days; time waiting for a first ping or paused does not count.
+over the last 24 hours, 7 and 30 days; time waiting for a first ping, paused, or down inside a
+[maintenance window](maintenance.md) does not count.
 
 ## Proxy
 

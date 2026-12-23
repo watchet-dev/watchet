@@ -180,8 +180,9 @@ certificate check off and on instead of pausing. A certificate a site's check cr
 
 The site's page shows:
 
-- **Uptime**: daily bars over 7, 30 or 90 days. Paused time and time without checks do not count; a day
-  with too little data is shown as partial. Days are in UTC.
+- **Uptime**: daily bars over 7, 30 or 90 days. Paused time, time without checks and downtime inside a
+  [maintenance window](maintenance.md) do not count; a day with too little data is shown as partial, and one that was
+  down only during maintenance is blue. Days are in UTC.
 - **Response time**: over 1 hour, 24 hours, 7, 30 or 90 days.
 - **Incidents** and **Recent checks**, and the site's **Check settings**.
 

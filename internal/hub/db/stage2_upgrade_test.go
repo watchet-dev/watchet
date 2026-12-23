@@ -74,7 +74,7 @@ INSERT INTO ssl_target_sites VALUES ('a','s');`)
 		{"duplicate origin", "UPDATE ssl_targets SET host='example.test' WHERE id='b'", "UNIQUE"},
 		{"multiple links", "INSERT INTO ssl_target_sites VALUES ('b','s')", "UNIQUE"},
 		{"muted auto target", "UPDATE ssl_targets SET muted_until_ms=1000 WHERE id='a'", "CHECK"},
-		{"overfull rollup", "INSERT INTO site_checks_1h VALUES ('s',0,0,0,0,0,0,3600,1,0,NULL)", "CHECK"},
+		{"overfull rollup", "INSERT INTO site_checks_1h (site_id,ts,checks,fails,avg_ms,p95_ms,max_ms,down_s,paused_s,unknown_s) VALUES ('s',0,0,0,0,0,0,3600,1,0)", "CHECK"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := d.Write(ctx, func(tx *Tx) error { return execSQL(ctx, tx, tc.stmt) })

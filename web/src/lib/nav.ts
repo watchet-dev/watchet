@@ -9,6 +9,7 @@ import Server from '@lucide/svelte/icons/server';
 import Bug from '@lucide/svelte/icons/bug';
 import Database from '@lucide/svelte/icons/database';
 import Bell from '@lucide/svelte/icons/bell';
+import CalendarClock from '@lucide/svelte/icons/calendar-clock';
 import Siren from '@lucide/svelte/icons/siren';
 import Settings from '@lucide/svelte/icons/settings';
 import Shield from '@lucide/svelte/icons/shield';
@@ -75,6 +76,14 @@ export const nav: NavItem[] = [
 		icon: Database,
 		labelKey: 'nav.backups',
 		order: 50,
+		scope: 'workspace'
+	},
+	{
+		id: 'maintenance',
+		href: '/maintenance',
+		icon: CalendarClock,
+		labelKey: 'nav.maintenance',
+		order: 60,
 		scope: 'workspace'
 	},
 	{

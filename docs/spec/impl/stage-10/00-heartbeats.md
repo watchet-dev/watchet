@@ -61,7 +61,8 @@ other monitored objects. The user guide is [heartbeats.md](../../../heartbeats.m
   `new` otherwise.
 - **S10-ST-6** Heartbeats of a workspace that is not active have no deadlines.
 - **S10-ST-7** Every status change is logged with its time. Uptime over a window is the time `up` divided by
-  the time `up` or `down` in it (`null` when there is none); `new` and `paused` time does not count.
+  the time `up` or `down` in it (`null` when there is none); `new` and `paused` time does not count,
+  nor does time `down` inside a maintenance window (S20-UP-2).
 - **S10-ST-8** A cron expression with a fixed hour (its hour field does not start with `*`) has no occurrence in
   the second pass of an hour that a clock change repeats, because a cron daemon does not run the job again in it.
   An expression for every hour has occurrences in both passes.

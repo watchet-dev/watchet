@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/windows"
 )
 
 const (
@@ -15,7 +16,7 @@ const (
 	historyLookback = 48 * time.Hour
 )
 
-func summarizeHour(start, end time.Time, created int64, statuses []StatusRow, checks []Check) Hour {
+func summarizeHour(start, end time.Time, created int64, statuses []StatusRow, checks []Check, covered []windows.Span) Hour {
 	from, to := start.UnixMilli(), end.UnixMilli()
 	h := Hour{TS: start.Unix()}
 	edges := []int64{from, to}
@@ -25,6 +26,11 @@ func summarizeHour(start, end time.Time, created int64, statuses []StatusRow, ch
 	for _, status := range statuses {
 		if status.TSMS > from && status.TSMS < to {
 			edges = append(edges, status.TSMS)
+		}
+	}
+	for _, span := range covered {
+		if span.To > from && span.From < to {
+			edges = append(edges, max(span.From, from), min(span.To, to))
 		}
 	}
 	var latencies []int64
@@ -45,7 +51,7 @@ func summarizeHour(start, end time.Time, created int64, statuses []StatusRow, ch
 
 	slices.Sort(edges)
 	status := unknown
-	var coveredUntil, unknownMS, pausedMS, downMS int64
+	var coveredUntil, unknownMS, pausedMS, downMS, maintMS int64
 	i, j := 0, 0
 	for k, at := range edges[:len(edges)-1] {
 		for i < len(statuses) && statuses[i].TSMS <= at {
@@ -66,11 +72,13 @@ func summarizeHour(start, end time.Time, created int64, statuses []StatusRow, ch
 			pausedMS += ms
 		case status == unknown || coveredUntil <= at:
 			unknownMS += ms
+		case status == down && windows.Overlap(covered, at, at+1) > 0:
+			maintMS += ms
 		case status == down:
 			downMS += ms
 		}
 	}
-	h.DownS, h.PausedS, h.UnknownS = downMS/1000, pausedMS/1000, unknownMS/1000
+	h.DownS, h.PausedS, h.UnknownS, h.MaintS = downMS/1000, pausedMS/1000, unknownMS/1000, maintMS/1000
 	h.Checks = len(latencies)
 	if h.Checks > 0 {
 		slices.Sort(latencies)
@@ -86,7 +94,7 @@ func coverageEnd(check Check) int64 {
 	return check.TSMS + int64(check.IntervalS)*2000
 }
 
-func computeHour(ctx context.Context, q db.Querier, ws string, site Site, start, end time.Time) (Hour, error) {
+func computeHour(ctx context.Context, q db.Querier, ws string, site Site, start, end time.Time, covered []windows.Span) (Hour, error) {
 	status, err := statusWindow(ctx, q, ws, site.ID, start.UnixMilli(), end.UnixMilli())
 	if err != nil {
 		return Hour{}, err
@@ -95,7 +103,7 @@ func computeHour(ctx context.Context, q db.Querier, ws string, site Site, start,
 	if err != nil {
 		return Hour{}, err
 	}
-	return summarizeHour(start, end, site.Created, status, checks), nil
+	return summarizeHour(start, end, site.Created, status, checks, covered), nil
 }
 
 func hoursFor(ctx context.Context, q db.Querier, ws string, items []Site, start, now time.Time) (map[string][]Hour, error) {
@@ -123,8 +131,13 @@ func hoursFor(ctx context.Context, q db.Querier, ws string, items []Site, start,
 		}
 		saved[row.id][row.TS] = row.Hour
 	}
+	// Only the hours not rolled up yet are computed here, at most the current one and the two before it.
+	cover, err := windows.CoverOf(ctx, q, ws, windows.Site, now.Truncate(time.Hour).Add(-2*time.Hour).UnixMilli(), now.UnixMilli())
+	if err != nil {
+		return nil, err
+	}
 	for _, site := range items {
-		hours, err := fillHours(ctx, q, ws, site, start, now, mark, saved[site.ID])
+		hours, err := fillHours(ctx, q, ws, site, start, now, mark, saved[site.ID], cover.For(site.ID))
 		if err != nil {
 			return nil, err
 		}
@@ -133,7 +146,7 @@ func hoursFor(ctx context.Context, q db.Querier, ws string, items []Site, start,
 	return result, nil
 }
 
-func fillHours(ctx context.Context, q db.Querier, ws string, site Site, start, now time.Time, watermark int64, saved map[int64]Hour) ([]Hour, error) {
+func fillHours(ctx context.Context, q db.Querier, ws string, site Site, start, now time.Time, watermark int64, saved map[int64]Hour, covered []windows.Span) ([]Hour, error) {
 	var hours []Hour
 	oldestLive := now.Truncate(time.Hour).Add(-2 * time.Hour)
 	for at := start; at.Before(now); at = at.Add(time.Hour) {
@@ -143,7 +156,7 @@ func fillHours(ctx context.Context, q db.Querier, ws string, site Site, start, n
 			h = Hour{TS: at.Unix(), UnknownS: int64(end.Sub(at) / time.Second)}
 			if !at.Before(oldestLive) && at.UnixMilli() > watermark && site.Created < end.UnixMilli() {
 				var err error
-				h, err = computeHour(ctx, q, ws, site, at, end)
+				h, err = computeHour(ctx, q, ws, site, at, end, covered)
 				if err != nil {
 					return nil, err
 				}
@@ -183,15 +196,17 @@ type UptimeDay struct {
 	Pct     *float64 `json:"pct"`
 	AvgMS   *int64   `json:"avg_ms"`
 	Partial bool     `json:"partial"`
+	MaintS  int64    `json:"maintenance_s"`
 }
 
 type uptimeTotals struct {
-	known, paused, down, latency, checks int64
+	known, paused, down, maint, latency, checks int64
 }
 
 func (t *uptimeTotals) add(h Hour, now time.Time) {
 	seconds := min(int64(hourS), now.Unix()-h.TS)
-	t.known += seconds - h.PausedS - h.UnknownS
+	t.known += seconds - h.PausedS - h.UnknownS - h.MaintS
+	t.maint += h.MaintS
 	t.down += h.DownS
 	t.paused += h.PausedS
 	t.latency += h.AvgMS * int64(h.Checks)
@@ -280,7 +295,7 @@ func uptimeDays(hours []Hour, now time.Time, count int) []UptimeDay {
 		t := byDay[day.Unix()]
 		days = append(days, UptimeDay{
 			Day: day.Format(time.DateOnly), Pct: t.pct(), AvgMS: t.avg(),
-			Partial: t.paused != 86400 && t.known*2 < 86400-t.paused,
+			Partial: t.paused+t.maint < 86400 && t.known*2 < 86400-t.paused-t.maint, MaintS: t.maint,
 		})
 	}
 	return days

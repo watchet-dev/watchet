@@ -10,6 +10,7 @@ clients. Website: [watchet.dev](https://watchet.dev/).
 - **Servers**: CPU, memory, disks, network and Docker containers, from a small agent on each Linux server.
 - **Errors**: Sentry-compatible error tracking; the official Sentry SDKs send to it unchanged.
 - **Database backups**: PostgreSQL, MySQL, MariaDB and SQLite dumps, encrypted with a password only you hold.
+- **Maintenance windows**: planned work, once or repeating, sends no alerts and does not lower uptime.
 - **Alerts** to Telegram, Slack, Mattermost, Discord, Google Chat, Pushover, ntfy, email or a webhook, with incidents,
   rules and reminders. Each client gets a workspace of their own.
 
@@ -38,6 +39,7 @@ moving the hub.
 - [Alerting](docs/alerting.md): channels, incidents, rules, muting
 - [Sites](docs/sites.md): uptime and certificate checks
 - [Heartbeats](docs/heartbeats.md): cron jobs, queues and backup scripts that ping on every run
+- [Maintenance windows](docs/maintenance.md): planned work without alerts
 - [Servers](docs/servers.md) and the [agent](docs/agent.md)
 - [Error tracking](docs/errors.md): connect a Sentry SDK
 - [Database backups](docs/backups.md): setup, retention and restore

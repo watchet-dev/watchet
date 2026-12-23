@@ -16,6 +16,13 @@
   behind a public alias, are refused and private addresses in the answers of the hub's resolver are hidden.
 - Migration 0031 rebuilds the sites table for the new type; existing checks and their history stay as they are. New
   dependency: `golang.org/x/net` (BSD), only its DNS message parser.
+- Maintenance windows: plan work once or repeating daily, weekly or monthly, for the whole workspace or chosen groups,
+  sites, servers and heartbeats, or start one at once for a number of minutes. During a window checks go on and
+  incidents are recorded, but no alerts are sent; what is still broken after it alerts then, and sites are checked once
+  more first. Downtime inside a window does not count against uptime and has its own color on the uptime bars. Managing
+  windows needs the new permission `maintenance.manage`, which members other than the owner get only when an owner
+  grants it. See [Maintenance windows](docs/maintenance.md).
+- Migration 0032 adds the tables of maintenance windows and the maintenance seconds of an uptime hour.
 
 ## v0.3.1
 

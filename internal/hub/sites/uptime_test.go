@@ -17,12 +17,12 @@ func TestS2_UP_1_S2_UP_2_IntervalCoverage(t *testing.T) {
 		{TSMS: stamp + 60000, IntervalS: 30, Trigger: 1},
 		{TSMS: stamp + 90000, IntervalS: 30, Trigger: 3},
 	}
-	got := summarizeHour(start, start.Add(100*time.Second), stamp+10000, status, checks)
+	got := summarizeHour(start, start.Add(100*time.Second), stamp+10000, status, checks, nil)
 	want := Hour{TS: start.Unix(), DownS: 10, PausedS: 30, UnknownS: 20}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("hour = %+v, want %+v", got, want)
 	}
-	uncounted := summarizeHour(start, start.Add(time.Hour), stamp, status[:1], checks[2:])
+	uncounted := summarizeHour(start, start.Add(time.Hour), stamp, status[:1], checks[2:], nil)
 	if uncounted.UnknownS != 3600 || uncounted.Checks != 0 {
 		t.Fatalf("uncounted = %+v", uncounted)
 	}
@@ -36,7 +36,7 @@ func TestS2_UP_3_LatencyAndDailyCoverage(t *testing.T) {
 		{TSMS: stamp + 1000, IntervalS: 30, LatencyMS: 9},
 		{TSMS: stamp + 2000, IntervalS: 30, LatencyMS: 99, Trigger: 2},
 	}
-	h := summarizeHour(start, start.Add(time.Hour), stamp, []StatusRow{{stamp, down}}, checks)
+	h := summarizeHour(start, start.Add(time.Hour), stamp, []StatusRow{{stamp, down}}, checks, nil)
 	if h.Checks != 2 || h.Fails != 1 || h.AvgMS != 6 || h.P95MS != 9 || h.MaxMS != 9 {
 		t.Fatalf("hour statistics = %+v", h)
 	}

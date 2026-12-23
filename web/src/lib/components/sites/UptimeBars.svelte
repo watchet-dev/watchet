@@ -3,7 +3,7 @@
 	import type { UptimeDay } from '#lib/api/types/sites.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { dayTone, toneColor } from './chart.js';
-	import { latency, pct, utcDay } from './format.js';
+	import { duration, latency, pct, utcDay } from './format.js';
 
 	/** `compact`: 20px high, no day labels (the sites list). */
 	type Props = { days: UptimeDay[]; compact?: boolean };
@@ -55,6 +55,11 @@
 				{cur.pct == null ? t('sites.uptime.no_data') : t('sites.uptime.pct', { pct: pct(cur.pct) })}
 				{#if cur.avg_ms != null}· {latency(cur.avg_ms)}{/if}
 			</div>
+			{#if cur.maintenance_s > 0}
+				<div class="tabular-nums">
+					{t('sites.uptime.maintenance', { d: duration(cur.maintenance_s * 1000) })}
+				</div>
+			{/if}
 			{#if cur.partial}<div class="text-text-muted">{t('sites.uptime.partial')}</div>{/if}
 		</div>
 	{/if}

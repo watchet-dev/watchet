@@ -124,6 +124,8 @@ export type UptimeDay = {
 	pct: number | null;
 	avg_ms: number | null;
 	partial: boolean;
+	/** Seconds down inside maintenance windows, not part of `pct` (S20-UP-2). */
+	maintenance_s: number;
 };
 /** Latency of one window's scheduled checks; percentiles null when no hour has a histogram yet. */
 export type WindowLatency = {

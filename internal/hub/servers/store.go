@@ -11,6 +11,7 @@ import (
 
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/groups"
+	"github.com/watchet-dev/watchet/internal/hub/windows"
 )
 
 // Server contains the public fields of a server.
@@ -261,4 +262,9 @@ func updateFields(ctx context.Context, tx *db.Tx, ws, id string, keys []string, 
 	assignments = append(assignments, "updated=?")
 	args := append(values, tx.Now().UnixMilli(), ws, id)
 	return affected(tx.ExecContext(ctx, "UPDATE servers SET "+strings.Join(assignments, ", ")+" WHERE workspace_id=? AND id=?", args...))
+}
+
+// WindowObjects lists a workspace's servers for maintenance windows (a windows.Lister).
+func WindowObjects(ctx context.Context, q db.Querier, ws string) ([]windows.Item, error) {
+	return windows.ScanItems(q.QueryContext(ctx, "SELECT id,name,group_id FROM servers WHERE workspace_id=?", ws))
 }

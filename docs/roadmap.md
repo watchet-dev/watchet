@@ -11,38 +11,32 @@ features still need is in [todo.md](todo.md).
    holds the credentials ([design](spec/impl/stage-5/00-brief.md#later)).
 2. **Public status pages and SLA reports.** A page per workspace with site status, uptime history and incidents.
    Uptime percentage per site over a period with CSV export, something to hand a client, also sent to a channel
-   on a schedule.
-3. **Scheduled maintenance windows.** A planned window, once or repeating daily, weekly or monthly, in a time zone
-   set on the window (the user's by default), covering the whole workspace or chosen sites, servers, heartbeat
-   monitors and groups. During it checks run and incidents open as usual but send nothing; one still open when
-   the window ends alerts then. Downtime inside a window does not count against uptime: it has its own color on
-   the uptime bars and its own line in SLA reports, and status pages announce upcoming windows. "Start now for N
-   minutes" and "End now" cover unplanned work; later a deploy script opens one through the public API. Today
-   there is only a manual mute per object, which counts downtime as usual.
-4. **Temperatures.** The agent reads `/sys/class/hwmon` (CPU, disks, fans); a chart and a threshold alert. Useful
+   on a schedule. Downtime inside [maintenance windows](maintenance.md) gets its own line in the reports, and pages
+   announce upcoming windows.
+3. **Temperatures.** The agent reads `/sys/class/hwmon` (CPU, disks, fans); a chart and a threshold alert. Useful
    on a Raspberry Pi, which throttles when hot.
-5. **`error_spike` alert.** An alert when an issue's hourly count jumps
+4. **`error_spike` alert.** An alert when an issue's hourly count jumps
    ([design](spec/impl/stage-4/00-brief.md#later)).
-6. **Issue filter by release.** `GET /issues` takes project, status, level, environment and a search; add the
+5. **Issue filter by release.** `GET /issues` takes project, status, level, environment and a search; add the
    release, which events already store. The DSN dialog shows how to set `release` in the SDK, since an app that
    sends none leaves the filter nothing to match.
-7. **Per-target SSL threshold.** Warning days set per certificate instead of per workspace.
-8. **JSON and API assertions.** The HTTP check extended with JSONPath, header and body conditions.
-9. **Setup wizard.** First-run steps "Notification channel" and "First site" after the first admin signs in;
-    today the overview checklist stands in.
-10. **Per-container history.** CPU and memory history per Docker container
-    ([design](spec/impl/stage-3/00-brief.md#later)). Off by default: a per-server setting next to Docker
-    monitoring, also offered when a server is added. The agent already sends these values, so turning it on needs
-    no reinstall.
-11. **Docker install of the agent.** `docker run` with `/proc` and `/sys` read-only and `--pid=host`, as the
+6. **Per-target SSL threshold.** Warning days set per certificate instead of per workspace.
+7. **JSON and API assertions.** The HTTP check extended with JSONPath, header and body conditions.
+8. **Setup wizard.** First-run steps "Notification channel" and "First site" after the first admin signs in;
+   today the overview checklist stands in.
+9. **Per-container history.** CPU and memory history per Docker container
+   ([design](spec/impl/stage-3/00-brief.md#later)). Off by default: a per-server setting next to Docker
+   monitoring, also offered when a server is added. The agent already sends these values, so turning it on needs
+   no reinstall.
+10. **Docker install of the agent.** `docker run` with `/proc` and `/sys` read-only and `--pid=host`, as the
     secondary way ([design](spec/impl/stage-3/00-brief.md#later)).
-12. **Hub-wide ingest counters in the UI.** Accepted, dropped, rate-limited and rejected events; today only on the
+11. **Hub-wide ingest counters in the UI.** Accepted, dropped, rate-limited and rejected events; today only on the
     Prometheus endpoint.
-13. **"browser" in the issue tag distribution.** Events store the browser context, but the tag distribution does
+12. **"browser" in the issue tag distribution.** Events store the browser context, but the tag distribution does
     not show it.
-14. **Backup maintenance settings in the UI.** The maintenance schedule (Sundays at 04:00 UTC) and the share of a
+13. **Backup maintenance settings in the UI.** The maintenance schedule (Sundays at 04:00 UTC) and the share of a
     repository each check reads (5%) are fixed in the hub; the storage reserve is `WATCHET_BACKUP_MIN_FREE_GB`.
-15. **Checks from agents.** Agents run outbound checks behind the same egress guard as the hub:
+14. **Checks from agents.** Agents run outbound checks behind the same egress guard as the hub:
     - *Second opinion.* Before a site goes down, a checkpoint in another network rechecks it, so a problem on the
     hub's own route does not page anyone. Hub checkpoints are servers the hub admin marks, each serving every
     workspace or chosen ones. A checkpoint sees the address and request headers of every site it checks, so
@@ -53,7 +47,8 @@ features still need is in [todo.md](todo.md).
     as today.
     - *Checks from inside a private network.* The agent runs HTTP or TCP checks against services the hub cannot
     reach (internal admin panels, VPN-only or Docker-network services) and reports the result.
-16. **Public API with tokens.** The UI API opened to scripts, with per-user tokens and documentation.
+15. **Public API with tokens.** The UI API opened to scripts, with per-user tokens and documentation; a deploy script
+    can then open a maintenance window.
 
 ## When needed
 

@@ -6,6 +6,7 @@ import (
 
 	"github.com/watchet-dev/watchet/internal/hub/alerting"
 	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/windows"
 )
 
 type backupAlertSource struct {
@@ -21,6 +22,15 @@ func (s backupAlertSource) MutedUntil(ctx context.Context, id string) (time.Time
 		return time.Time{}, err
 	}
 	return time.UnixMilli(*value), nil
+}
+
+// Covering names the server of a backup job or repository: a window of the server holds its backup alerts (S20-ALR-2).
+func (s backupAlertSource) Covering(ctx context.Context, q db.Querier, workspace, id string) ([]windows.Object, error) {
+	server, err := backupServer(ctx, q, workspace, id, s.job)
+	if err != nil || server == "" {
+		return nil, err
+	}
+	return []windows.Object{{Type: windows.Server, ID: server}}, nil
 }
 
 func (s backupAlertSource) Exists(ctx context.Context, q db.Querier, workspace, id string) (bool, error) {

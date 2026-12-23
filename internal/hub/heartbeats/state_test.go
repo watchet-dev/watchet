@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/watchet-dev/watchet/internal/hub/windows"
 )
 
 var base = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -205,11 +207,11 @@ func TestS10_ST_7_Uptime(t *testing.T) {
 		{ms(45 * time.Minute), statusPaused},
 		{ms(50 * time.Minute), statusUp},
 	}
-	got := uptime(log, ms(-time.Hour), ms(70*time.Minute))
+	got := uptime(log, ms(-time.Hour), ms(70*time.Minute), nil)
 	if got == nil || *got != 50.0*100/65 {
 		t.Fatalf("uptime = %v", got)
 	}
-	if uptime(log[:1], ms(0), ms(time.Hour)) != nil {
+	if uptime(log[:1], ms(0), ms(time.Hour), nil) != nil {
 		t.Fatal("a window without up or down time has no uptime")
 	}
 }
@@ -224,5 +226,13 @@ func TestS10_PING_4_Excerpt(t *testing.T) {
 	}
 	if got := excerpt([]byte{0xff, 'o', 'k'}); got != "�ok" {
 		t.Fatalf("invalid UTF-8 = %q", got)
+	}
+}
+
+func TestS20_UP_2_UptimeLeavesOutDowntimeInsideAWindow(t *testing.T) {
+	t.Parallel()
+	log := []statusSpan{{TSMS: 0, Status: statusUp}, {TSMS: 60, Status: statusDown}, {TSMS: 80, Status: statusUp}}
+	if got := uptime(log, 0, 100, []windows.Span{{From: 50, To: 70}}); got == nil || *got != 80.0*100/90 {
+		t.Fatalf("uptime = %v", got)
 	}
 }

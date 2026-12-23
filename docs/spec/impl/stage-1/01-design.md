@@ -134,7 +134,7 @@ All four calls take `(ctx, tx, …)`, use `tx.Now()` for time, and write only th
   is not active, the message stays held; once the mute is over, whether it ran out or was lifted, `held` is
   cleared and the message goes through S1-ENG-11 with the incident's current severity and reason, so a rule
   disabled or a channel removed meanwhile drops it for good. An incident that resolves first clears `held` and
-  stays silent. Points are never held. A message that is not stopped is one
+  stays silent. A mute never holds points; a maintenance window holds them too (S20-ALR-1, S20-ALR-5). A message that is not stopped is one
   `notifications_log` row per routed channel, `state` pending, `next_attempt_ms` now, rendered `title` and `body`
   (S1-OUT-2), and `last_notified_ms` = now on the incident. After commit (`tx.AfterCommit`) the engine wakes the
   sender.

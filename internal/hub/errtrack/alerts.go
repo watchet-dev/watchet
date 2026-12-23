@@ -3,6 +3,7 @@ package errtrack
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 
@@ -38,6 +39,8 @@ func (s *Service) RegisterAlerts(engine *alerting.Engine) error {
 
 type alertProjectResolver struct{ db *db.DB }
 
+var _ alerting.Digester = alertProjectResolver{}
+
 func (alertProjectResolver) Channels(context.Context, string) ([]string, error) { return nil, nil }
 
 func (r alertProjectResolver) MutedUntil(ctx context.Context, id string) (time.Time, error) {
@@ -54,6 +57,30 @@ func (alertProjectResolver) Exists(ctx context.Context, q db.Querier, workspace,
 		return false, nil
 	}
 	return err == nil, err
+}
+
+// Digest words the errors a maintenance window held back as one notice about their project (S20-ALR-5).
+func (alertProjectResolver) Digest(ctx context.Context, q db.Querier, held []alerting.Event) (alerting.Event, error) {
+	last := held[len(held)-1]
+	w, err := workspaces.ByID(ctx, q, last.WorkspaceID)
+	if err != nil {
+		return alerting.Event{}, err
+	}
+	digest := last
+	digest.DetailID, digest.Value = "", 0
+	digest.URL = "/w/" + w.Slug + "/errors/" + last.SourceID
+	issues := make(map[string]bool, len(held))
+	for _, e := range held {
+		issues[e.DetailID] = true
+		if e.Kind == alertNewIssue {
+			digest.Kind = alertNewIssue
+		}
+		if e.Severity == alerting.Critical {
+			digest.Severity = alerting.Critical
+		}
+	}
+	digest.Reason = fmt.Sprintf("%d new or returning errors during maintenance", len(issues))
+	return digest, nil
 }
 
 // qualifies reports whether an event passes the project's level and environment filters (S4-ALR-2).
@@ -87,7 +114,12 @@ func (s *Service) emitAlert(ctx context.Context, tx *db.Tx, p *projectRow, issue
 	if err != nil {
 		return err
 	}
-	if !rules[kind].Enabled || p.mutedUntil != nil && *p.mutedUntil > now.UnixMilli() {
+	// Notices a window holds back are counted after it, so none may drop out over the limit here.
+	covered, err := s.alerts.Covered(ctx, tx, alert, now)
+	if err != nil {
+		return err
+	}
+	if covered || !rules[kind].Enabled || p.mutedUntil != nil && *p.mutedUntil > now.UnixMilli() {
 		return s.alerts.Notify(ctx, tx, alert)
 	}
 	stamp := now.UnixMilli()

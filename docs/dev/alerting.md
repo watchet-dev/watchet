@@ -9,7 +9,9 @@ What users see and configure is in the [alerting guide](../alerting.md); the bin
 A **source type** is a kind of object that can have problems: `site`, `server`, `job`, or the platform's own
 `hub` and `workspace`. A feature registers its source type once, with a `SourceResolver` that answers three
 questions about one object: which channels it routes to, until when it is muted, and whether it exists in a
-workspace.
+workspace. A resolver may also implement `CoveredSource` (the objects a maintenance window must cover to hold its
+alerts; without it only a window of the whole workspace does), `Rechecker` (look at the object again before an alert
+held by a window goes out) and `Digester` (word the single notices a window held as one message).
 
 A **kind** is one problem a source can have, such as `site_down`. It has a default severity (`info`, `warning`,
 `critical`), may be a **point** (a single event with no recovery, like "admin joined"), may be on by default, and
@@ -44,8 +46,9 @@ Each workspace has one global rule per kind (seeded, enabled per the kind's defa
 per-target overrides for one object. The override wins over the global rule. A rule can carry its own channel
 list; otherwise the object's resolver channels are used, and then the workspace's default channels. A mandatory
 kind goes to the default channels in every case. A muted
-object queues nothing until the mute ends. A rule with `repeat_s` sends a `reminder` while the incident stays
-open. Hub routes (`/api/watchet/hub/...`) manage the hub's own channels, rules and incidents; the source `hub`
+object queues nothing until the mute ends. A maintenance window that covers the object holds its messages the same
+way (`internal/hub/alerting/window.go`), single notices included; a mandatory kind passes both. A rule with
+`repeat_s` sends a `reminder` while the incident stays open. Hub routes (`/api/watchet/hub/...`) manage the hub's own channels, rules and incidents; the source `hub`
 has a single target, `hub`.
 
 ## Delivery

@@ -7,6 +7,7 @@ import (
 
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/groups"
+	"github.com/watchet-dev/watchet/internal/hub/windows"
 )
 
 func updateSite(ctx context.Context, tx *db.Tx, ws string, s Site) error {
@@ -65,6 +66,21 @@ func SiteGroupCounts(ctx context.Context, q db.Querier, ws string) (map[string]i
 func TargetGroupCounts(ctx context.Context, q db.Querier, ws string) (map[string]int, error) {
 	return groups.ScanCounts(q.QueryContext(ctx, `SELECT group_id,count(*) FROM ssl_targets WHERE workspace_id=?
  AND auto_created=0 AND group_id IS NOT NULL GROUP BY group_id`, ws))
+}
+
+// SiteObjects lists a workspace's sites for maintenance windows (a windows.Lister).
+func SiteObjects(ctx context.Context, q db.Querier, ws string) ([]windows.Item, error) {
+	return collect(ctx, q, "SELECT id,name,group_id FROM sites WHERE workspace_id=?", scanObject, ws)
+}
+
+// TargetObjects lists a workspace's standalone SSL targets for maintenance windows (a windows.Lister).
+func TargetObjects(ctx context.Context, q db.Querier, ws string) ([]windows.Item, error) {
+	return collect(ctx, q, "SELECT id,host,group_id FROM ssl_targets WHERE workspace_id=? AND auto_created=0", scanObject, ws)
+}
+
+func scanObject(row scanner) (item windows.Item, err error) {
+	err = row.Scan(&item.ID, &item.Name, &item.GroupID)
+	return item, err
 }
 
 // setSiteGroup moves a site to a group, or out of any for nil, without a new configuration revision (S17-BLK-3).

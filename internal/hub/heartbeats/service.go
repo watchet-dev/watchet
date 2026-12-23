@@ -19,6 +19,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/ratelimit"
 	"github.com/watchet-dev/watchet/internal/hub/secrets"
 	"github.com/watchet-dev/watchet/internal/hub/settings"
+	"github.com/watchet-dev/watchet/internal/hub/windows"
 	"github.com/watchet-dev/watchet/internal/hub/workspaces"
 )
 
@@ -116,6 +117,10 @@ func (r resolver) MutedUntil(ctx context.Context, id string) (time.Time, error) 
 
 func (resolver) Exists(ctx context.Context, q db.Querier, ws, id string) (bool, error) {
 	return exists(ctx, q, ws, id)
+}
+
+func (resolver) Covering(_ context.Context, _ db.Querier, _, id string) ([]windows.Object, error) {
+	return []windows.Object{{Type: windows.Heartbeat, ID: id}}, nil
 }
 
 func event(slug string, h Heartbeat, reason string) alerting.Event {

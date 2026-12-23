@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
+	"github.com/watchet-dev/watchet/internal/hub/windows"
 )
 
 const (
@@ -275,7 +276,7 @@ type statusSpan struct {
 
 // uptime is the share of up time in the up or down time of [from, to); log holds the last entry before from, then
 // every later one in order (S10-ST-7).
-func uptime(log []statusSpan, from, to int64) *float64 {
+func uptime(log []statusSpan, from, to int64, covered []windows.Span) *float64 {
 	var up, counted int64
 	for i, entry := range log {
 		start, end := max(entry.TSMS, from), to
@@ -288,6 +289,9 @@ func uptime(log []statusSpan, from, to int64) *float64 {
 		counted += end - start
 		if entry.Status == statusUp {
 			up += end - start
+		} else {
+			// Downtime inside a maintenance window counts neither way (S20-UP-2).
+			counted -= windows.Overlap(covered, start, end)
 		}
 	}
 	if counted == 0 {

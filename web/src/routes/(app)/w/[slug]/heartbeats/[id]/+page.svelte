@@ -22,6 +22,7 @@
 	import PingsCard from '#lib/components/heartbeats/PingsCard.svelte';
 	import PingUrlCard from '#lib/components/heartbeats/PingUrlCard.svelte';
 	import { heartbeatActions, type HeartbeatAction } from '#lib/components/heartbeats/api.js';
+	import MaintenanceChip from '#lib/components/maintenance/MaintenanceChip.svelte';
 	import { errorMessage } from '#lib/utils/errors.js';
 
 	const slug = $derived(page.params.slug ?? '');
@@ -84,6 +85,7 @@
 	</div>
 {:else}
 	<HeartbeatHeader heartbeat={hb} {back}>
+		{#snippet badge()}<MaintenanceChip {slug} type="heartbeat" {id} />{/snippet}
 		{#snippet actions()}
 			{#if canWrite && hb}
 				<HeartbeatActions

@@ -7,6 +7,7 @@ import (
 
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/groups"
+	"github.com/watchet-dev/watchet/internal/hub/windows"
 )
 
 const columns = `id,workspace_id,name,schedule_kind,period_s,cron,time_zone,grace_s,token,muted_until_ms,group_id,
@@ -347,4 +348,9 @@ func (s *Service) deleteChunks(ctx context.Context, query string, args ...any) e
 			return err
 		}
 	}
+}
+
+// WindowObjects lists a workspace's heartbeat monitors for maintenance windows (a windows.Lister).
+func WindowObjects(ctx context.Context, q db.Querier, ws string) ([]windows.Item, error) {
+	return windows.ScanItems(q.QueryContext(ctx, "SELECT id,name,group_id FROM heartbeats WHERE workspace_id=?", ws))
 }

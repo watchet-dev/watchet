@@ -12,6 +12,7 @@
 	import MuteMenu from '#lib/components/common/MuteMenu.svelte';
 	import { isMuted } from '#lib/components/common/mute.js';
 	import { toast } from '#lib/components/common/toast.js';
+	import MaintenanceChip from '#lib/components/maintenance/MaintenanceChip.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
@@ -88,6 +89,7 @@
 					</StatusBadge>{:else if server.update_available}<StatusBadge tone="info" dot={false}>
 						{t('servers.update.badge')}
 					</StatusBadge>{/if}
+				<MaintenanceChip {slug} type="server" id={server.id} />
 			</h1>
 		</div>
 		<p class="mt-1 text-[0.8125rem] text-text-secondary">

@@ -9,6 +9,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/maintenance"
 	"github.com/watchet-dev/watchet/internal/hub/settings"
+	"github.com/watchet-dev/watchet/internal/hub/windows"
 	"github.com/watchet-dev/watchet/internal/hub/workspaces"
 )
 
@@ -31,8 +32,12 @@ func (s *Service) rollup(ctx context.Context, tx *db.Tx, start time.Time) error 
 		if err != nil {
 			return err
 		}
+		cover, err := windows.CoverOf(ctx, tx, ws, windows.Site, start.UnixMilli(), end.UnixMilli())
+		if err != nil {
+			return err
+		}
 		for _, site := range sites {
-			hour, err := computeHour(ctx, tx, ws, site, start, end)
+			hour, err := computeHour(ctx, tx, ws, site, start, end, cover.For(site.ID))
 			if err != nil {
 				return err
 			}

@@ -14,6 +14,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/groups"
 	"github.com/watchet-dev/watchet/internal/hub/quota"
+	"github.com/watchet-dev/watchet/internal/hub/windows"
 )
 
 var tokenEncoding = base32.StdEncoding.WithPadding(base32.NoPadding)
@@ -53,7 +54,7 @@ type View struct {
 	Updated        int64               `json:"updated"`
 }
 
-var windows = map[string]time.Duration{"24h": 24 * time.Hour, "7d": 7 * 24 * time.Hour, "30d": 30 * 24 * time.Hour}
+var uptimeWindows = map[string]time.Duration{"24h": 24 * time.Hour, "7d": 7 * 24 * time.Hour, "30d": 30 * 24 * time.Hour}
 
 // views renders heartbeats with the uptime of the named windows; the ping URL only for showURL (S10-HB-4).
 func (s *Service) views(ctx context.Context, q db.Querier, items []Heartbeat, showURL bool, names ...string) ([]View, error) {
@@ -64,14 +65,24 @@ func (s *Service) views(ctx context.Context, q db.Querier, items []Heartbeat, sh
 		ids[i] = h.ID
 	}
 	for _, name := range names {
-		from = min(from, now-windows[name].Milliseconds())
+		from = min(from, now-uptimeWindows[name].Milliseconds())
 	}
 	logs, err := statusLogs(ctx, q, ids, from)
 	if err != nil {
 		return nil, err
 	}
+	covers := make(map[string]windows.Cover)
+	for _, h := range items {
+		if _, ok := covers[h.WorkspaceID]; ok {
+			continue
+		}
+		if covers[h.WorkspaceID], err = windows.CoverOf(ctx, q, h.WorkspaceID, windows.Heartbeat, from, now); err != nil {
+			return nil, err
+		}
+	}
 	out := make([]View, len(items))
 	for i, h := range items {
+		covered := covers[h.WorkspaceID].For(h.ID)
 		v := View{
 			ID: h.ID, Name: h.Name, Schedule: h.Schedule, Status: h.Status, StatusSinceMS: h.StatusSinceMS,
 			Paused: h.Status == statusPaused, MutedUntilMS: h.MutedUntilMS, GroupID: h.GroupID, LastPingMS: h.LastPingMS,
@@ -83,7 +94,7 @@ func (s *Service) views(ctx context.Context, q db.Querier, items []Heartbeat, sh
 			v.LastPingKind = &kind
 		}
 		for _, name := range names {
-			v.Uptime[name] = uptime(logs[h.ID], now-windows[name].Milliseconds(), now)
+			v.Uptime[name] = uptime(logs[h.ID], now-uptimeWindows[name].Milliseconds(), now, covered)
 		}
 		if showURL {
 			token, err := s.keys.Open(tokenTable, tokenColumn, h.ID, h.token)
