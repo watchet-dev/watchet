@@ -21,6 +21,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
+	import MaintenanceChip from '#lib/components/maintenance/MaintenanceChip.svelte';
 	import ChecksCard from '#lib/components/sites/ChecksCard.svelte';
 	import ConfirmDialog from '#lib/components/common/ConfirmDialog.svelte';
 	import IncidentsCard from '#lib/components/sites/IncidentsCard.svelte';
@@ -124,6 +125,7 @@
 							· {t('sites.for', { d: duration(Date.now() - site.status_since_ms) })}{/if}
 					</StatusBadge>
 				</span>
+				<MaintenanceChip {slug} type="site" {id} />
 			</div>
 			<div class="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-text-tertiary">
 				{#if site.type !== 'http'}

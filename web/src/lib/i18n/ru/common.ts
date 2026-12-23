@@ -70,6 +70,7 @@ export default {
 	'nav.overview': 'Обзор',
 	'nav.sites': 'Сайты',
 	'nav.heartbeats': 'Cron-мониторы',
+	'nav.maintenance': 'Обслуживание',
 	'nav.servers': 'Серверы',
 	'nav.errors': 'Ошибки',
 	'nav.backups': 'Бэкапы',

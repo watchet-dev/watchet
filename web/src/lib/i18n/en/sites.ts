@@ -242,6 +242,7 @@ export default {
 	'sites.uptime.d90': 'Uptime, 90 days',
 	'sites.uptime.pct': '{pct}% up',
 	'sites.uptime.no_data': 'No data',
+	'sites.uptime.maintenance': 'Down for {d} during maintenance',
 	'sites.uptime.partial': 'Partial: less than half of the day was checked',
 	'sites.uptime.days_ago': '{n} days ago',
 	'sites.uptime.today': 'Today',

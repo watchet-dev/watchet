@@ -12,8 +12,12 @@ export const toneColor: Record<Tone, string> = {
 	neutral: 'var(--color-neutral)'
 };
 
-/** Uptime bar color of a day: no data → none (track), 100 % → ok, ≥ 99 % → warning, else danger. */
+/**
+ * Uptime bar color of a day: no data → none (track), 100 % → ok, ≥ 99 % → warning, else danger; a day
+ * that was down only inside maintenance windows → info (S20-UI-2).
+ */
 export function dayTone(d: UptimeDay): Tone | null {
+	if (d.maintenance_s > 0 && (d.pct == null || d.pct >= 1)) return 'info';
 	if (d.pct == null) return null;
 	if (d.pct >= 1) return 'ok';
 	if (d.pct >= 0.99) return 'warning';

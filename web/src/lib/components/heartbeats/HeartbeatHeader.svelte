@@ -1,6 +1,6 @@
 <script lang="ts">
 	// Page header of a heartbeat: name, status badge and a meta line (schedule, grace, last ping, next
-	// ping, mute), with the page's actions on the right.
+	// ping, mute), with the page's `badge` after the status and its actions on the right.
 	import type { Snippet } from 'svelte';
 	import type { Heartbeat } from '#lib/api/types/heartbeats.js';
 	import BackLink from '#lib/components/common/BackLink.svelte';
@@ -11,8 +11,8 @@
 	import { formatStamp, timeAgo } from '#lib/utils/time.js';
 	import { heartbeatTone, scheduleText, span } from './format.js';
 
-	type Props = { heartbeat: Heartbeat; back: string; actions?: Snippet };
-	let { heartbeat: h, back, actions }: Props = $props();
+	type Props = { heartbeat: Heartbeat; back: string; badge?: Snippet; actions?: Snippet };
+	let { heartbeat: h, back, badge, actions }: Props = $props();
 </script>
 
 <header class="mb-6 flex flex-wrap items-start gap-4">
@@ -26,6 +26,7 @@
 						· {t('heartbeats.for', { d: duration(Date.now() - h.status_since_ms) })}{/if}
 				</StatusBadge>
 			</span>
+			{@render badge?.()}
 		</div>
 		<div class="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-text-tertiary">
 			<span class={h.schedule_kind === 'cron' ? 'font-mono' : ''}>{scheduleText(h)}</span>

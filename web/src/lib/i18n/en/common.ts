@@ -70,6 +70,7 @@ export default {
 	'nav.overview': 'Overview',
 	'nav.sites': 'Sites',
 	'nav.heartbeats': 'Heartbeats',
+	'nav.maintenance': 'Maintenance',
 	'nav.servers': 'Servers',
 	'nav.errors': 'Errors',
 	'nav.backups': 'Backups',

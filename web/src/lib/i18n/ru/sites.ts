@@ -251,6 +251,7 @@ export default {
 	'sites.uptime.d90': 'Доступность, 90 дней',
 	'sites.uptime.pct': 'Доступен {pct}%',
 	'sites.uptime.no_data': 'Нет данных',
+	'sites.uptime.maintenance': 'Недоступен {d} во время обслуживания',
 	'sites.uptime.partial': 'Неполные данные: проверена меньше половины дня',
 	'sites.uptime.days_ago': '{n} дн. назад',
 	'sites.uptime.today': 'Сегодня',
