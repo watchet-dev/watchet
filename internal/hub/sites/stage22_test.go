@@ -212,3 +212,22 @@ func TestS22_MIG_2_StoresDNSFields(t *testing.T) {
 	}
 	same(site)
 }
+
+func TestS22_RUN_1_ChangedTargetRunsAtOnce(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]bool{
+		`{"name":"Renamed"}`:                                  false,
+		`{"dns_records":["10 mail.example.com"]}`:             false,
+		`{"dns_records":["20 other.example.com"]}`:            true,
+		`{"dns_type":"NS","dns_records":["ns1.example.com"]}`: true,
+		`{"dns_mode":"contains"}`:                             true,
+		`{"dns_server":"1.1.1.1"}`:                            true,
+		`{"host":"example.org"}`:                              true,
+	} {
+		stored := storedDNS()
+		site, _, _, err := validateSite(testFields(t, text), stored, "", nil, false, rawRules(false))
+		if err != nil || targetChanged(stored, site) != want {
+			t.Errorf("%s: changed = %v, %v", text, targetChanged(stored, site), err)
+		}
+	}
+}

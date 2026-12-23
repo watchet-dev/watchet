@@ -138,6 +138,13 @@ func (s *Service) CreateSite(ctx context.Context, tx *db.Tx, limits *quota.Servi
 	return s.configuredSite(ctx, tx, ws, site.ID, false)
 }
 
+// targetChanged reports whether a write changed what the check asks or expects, so that it runs at once.
+func targetChanged(previous, site Site) bool {
+	return site.URL != previous.URL || site.Host != previous.Host || !samePort(site.Port, previous.Port) ||
+		site.DNSType != previous.DNSType || site.DNSMode != previous.DNSMode || site.DNSServer != previous.DNSServer ||
+		!slices.Equal(site.DNSRecords, previous.DNSRecords)
+}
+
 // PatchSite applies a revision, updates SSL links and resets the consecutive counters. A new target runs a
 // check at once.
 func (s *Service) PatchSite(ctx context.Context, tx *db.Tx, ws, actor, id string, input Fields, lookup HostLookup) (Site, error) {
@@ -159,9 +166,6 @@ func (s *Service) PatchSite(ctx context.Context, tx *db.Tx, ws, actor, id string
 			return Site{}, err
 		}
 	}
-	targetChanged := site.URL != previous.URL || site.Host != previous.Host || !samePort(site.Port, previous.Port) ||
-		site.DNSType != previous.DNSType || site.DNSMode != previous.DNSMode || site.DNSServer != previous.DNSServer ||
-		!slices.Equal(site.DNSRecords, previous.DNSRecords)
 	relink, err := tlsAddressChanged(previous, site)
 	if err != nil {
 		return Site{}, err
@@ -189,7 +193,7 @@ func (s *Service) PatchSite(ctx context.Context, tx *db.Tx, ws, actor, id string
 	if err := auditConfig(ctx, tx, ws, actor, "site.update", "site", id, fieldsMeta{Fields: fields}); err != nil {
 		return Site{}, err
 	}
-	return s.configuredSite(ctx, tx, ws, id, targetChanged)
+	return s.configuredSite(ctx, tx, ws, id, targetChanged(previous, site))
 }
 
 // PauseSite commits an idempotent pause or resume and its incident transition.

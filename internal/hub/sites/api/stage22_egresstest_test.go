@@ -130,21 +130,6 @@ func TestS22_RUN_1_S22_CMP_1_S22_CMP_2_RecordChangeOpensAnIncident(t *testing.T)
 	}
 }
 
-func TestS22_RUN_1_NewRecordsAreCheckedAtOnce(t *testing.T) {
-	f := scenario(t)
-	_, server := serveZone(t, "9.9.9.9")
-	r := f.seed.Dev.Do("POST", f.root, map[string]any{
-		"type": "dns", "host": "www.example.com", "dns_type": "A", "dns_records": []string{"1.1.1.1"}, "dns_server": server,
-		"interval_s": 3600, "fail_threshold": 1,
-	})
-	expect(t, r, 201, "")
-	var site dnsView
-	r.Decode(&site)
-	f.advance(t, 0, func() bool { return f.status(t, site.ID) == "down" })
-	expect(t, f.spaced("PATCH", f.root+"/"+site.ID, map[string]any{"dns_records": []string{"9.9.9.9"}}), 200, "")
-	f.advance(t, 0, func() bool { return f.status(t, site.ID) == "up" })
-}
-
 func TestS22_API_2_PresentRecords(t *testing.T) {
 	f := scenario(t)
 	z, server := serveZone(t, "9.9.9.9", "1.1.1.1", "9.9.9.9")
