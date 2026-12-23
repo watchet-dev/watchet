@@ -178,6 +178,23 @@ the hub clock.
   `metrics_1h` + `disk_metrics_1h`. These bounds replace the original estimate (≈ 28 MB + 13 MB/year), which
   left out the per-row cost of the 26-byte server id in every key and of SQLite page overhead (about 200 bytes per
   metrics row). The owner kept the text key (2026-12-05): an integer series id would save about 10–15 %.
+- **S3-DB-7** Migration 0033 adds the temperature tiers, two empty tables with the rules of the disk tables (`S3-DB-2`…
+  `S3-DB-4`); `temp_sum` and `temp_max` are thousandths of a degree:
+
+  ```sql
+  CREATE TABLE temp_metrics_1m (
+      server_id TEXT NOT NULL,
+      sensor    TEXT NOT NULL CHECK (length(CAST(sensor AS BLOB)) BETWEEN 1 AND 64),
+      ts        INTEGER NOT NULL CHECK (ts % 60 = 0),
+      kind      TEXT NOT NULL CHECK (kind IN ('cpu', 'disk', 'other')),
+      temp_sum  INTEGER NOT NULL,
+      temp_max  INTEGER NOT NULL CHECK (temp_max BETWEEN -100000 AND 200000),
+      n         INTEGER NOT NULL CHECK (n >= 1),
+      PRIMARY KEY (server_id, ts, sensor)
+  ) STRICT, WITHOUT ROWID;
+  ```
+
+  `temp_metrics_1h` is the same with `ts % 3600 = 0`. `S3-DB-5` counts both tables with two sensors per server.
 - **S3-DB-6** A self-backup restore needs no hook: the restored database is consistent, the minute loop resumes
   from its restored `minute_done` (`S3-ROL-3`), and latest cache and streaks start empty as after any start. Test:
   restore a backup taken while samples were arriving → the loop continues without missing or duplicate minute

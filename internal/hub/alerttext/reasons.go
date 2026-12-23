@@ -183,6 +183,10 @@ var reasons = []reasonRule{
 		return l.t(text{"{mount} at {v}% (limit {t}%)", "{mount} заполнен на {v}% (порог {t}%)"},
 			"mount", m[1], "v", l.number(m[2]), "t", l.number(m[3]))
 	}),
+	custom(`^(.+) at ([\d.]+) °C for (\d+ (?:s|min)) \(threshold ([\d.]+) °C\)$`, func(l Locale, m []string) string {
+		return l.t(text{"{sensor} at {v} °C for {d} (limit {t} °C)", "{sensor}: {v} °C в течение {d} (порог {t} °C)"},
+			"sensor", m[1], "v", l.number(m[2]), "d", l.featureDuration(m[3]), "t", l.number(m[4]))
+	}),
 	exact("back online", quiet, "Back online", "Снова на связи"),
 	exact("back to normal", quiet, "Back to normal", "Снова в норме"),
 	exact("running", quiet, "Running", "Работает"),
@@ -193,6 +197,7 @@ var reasons = []reasonRule{
 	exact("docker unavailable", shown, "Docker is unavailable", "Docker недоступен"),
 	exact("removed", closing, "Container removed", "Контейнер удалён"),
 	exact("mount gone", closing, "Disk no longer mounted", "Диск больше не смонтирован"),
+	exact("sensor gone", closing, "Sensor no longer reported", "Датчик больше не передаётся"),
 	exact("exited", shown, "Exited", "Завершён"),
 	exact("dead", shown, "Dead", "Не работает (dead)"),
 	exact("restarting", shown, "Keeps restarting", "Перезапускается"),

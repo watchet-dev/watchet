@@ -146,8 +146,8 @@ func TestS3_ING_9_HubAppliesMountsExclude(t *testing.T) {
 func TestS3_ING_10_MountCap(t *testing.T) {
 	d, s, session, c := fixtureIngest(t, false)
 	ctx := t.Context()
-	full := make([]string, 0, maxTrackedMounts)
-	for i := range maxTrackedMounts {
+	full := make([]string, 0, maxTracked)
+	for i := range maxTracked {
 		full = append(full, fmt.Sprintf("/m%02d", i))
 	}
 	send := func(ts int64, mounts ...string) {
@@ -160,7 +160,7 @@ func TestS3_ING_10_MountCap(t *testing.T) {
 	send(now-30, "/m00", "/new")
 	send(now, "/new")
 	if got := storedMounts(t, d); !slices.Equal(got, full) {
-		t.Fatalf("stored mounts %v, want only the first %d", got, maxTrackedMounts)
+		t.Fatalf("stored mounts %v, want only the first %d", got, maxTracked)
 	}
 	if disks := s.latest["server"].disks; len(disks) != 0 {
 		t.Fatalf("latest disks %v, want none", disks)

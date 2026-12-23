@@ -92,13 +92,22 @@ SELECT server_id,?,mount,sum(used_sum),sum(avail_sum),max(total_max),max(pct_max
 FROM disk_metrics_1m WHERE server_id=? AND ts>=? AND ts<? AND ` + serverExists + `
 GROUP BY mount`
 
+const tempHourRollupSQL = `INSERT OR REPLACE INTO temp_metrics_1h (server_id,` + tempFields + `)
+SELECT server_id,?,sensor,max(kind),sum(temp_sum),max(temp_max),sum(n)
+FROM temp_metrics_1m WHERE server_id=? AND ts>=? AND ts<? AND ` + serverExists + `
+GROUP BY sensor`
+
 func rollupHour(ctx context.Context, tx *db.Tx, scope serverScope, hour int64) error {
 	_, err := tx.ExecContext(ctx, hourRollupSQL, scope.id, hour, scope.id, hour, hour+3600, scope.id, scope.workspace)
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, diskHourRollupSQL, hour, scope.id, hour, hour+3600, scope.id, scope.workspace)
-	return err
+	for _, query := range [...]string{diskHourRollupSQL, tempHourRollupSQL} {
+		if _, err := tx.ExecContext(ctx, query, hour, scope.id, hour, hour+3600, scope.id, scope.workspace); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 type dirtyMinute struct {

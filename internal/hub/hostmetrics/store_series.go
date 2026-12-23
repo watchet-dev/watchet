@@ -78,6 +78,28 @@ func readDiskBuckets(ctx context.Context, q db.Querier, scope serverScope, res r
 	}, scope.id, from, to, scope.id, scope.workspace, step, step, scope.id, from, to, scope.id, scope.workspace)
 }
 
+type tempBucket struct {
+	ts           int64
+	sensor, kind string
+	avg, max     float64
+}
+
+func tempBucketQuery(table string) string {
+	return `WITH newest AS (SELECT sensor FROM ` + table + bucketWhere + ` GROUP BY sensor ORDER BY max(ts) DESC,sensor LIMIT 64)
+SELECT ts/?*? AS bucket,sensor,max(kind),1.0*sum(temp_sum)/sum(n)/1000,max(temp_max)/1000.0 FROM ` + table + bucketWhere + `
+ AND sensor IN (SELECT sensor FROM newest) GROUP BY bucket,sensor ORDER BY sensor,bucket`
+}
+
+var tempBucketQueries = [3]string{minute: tempBucketQuery("temp_metrics_1m"), hour: tempBucketQuery("temp_metrics_1h")}
+
+func readTempBuckets(ctx context.Context, q db.Querier, scope serverScope, res resolution, from, to, step int64) ([]tempBucket, error) {
+	return readRows(ctx, q, tempBucketQueries[res], func(rs *sql.Rows) (tempBucket, error) {
+		var out tempBucket
+		err := rs.Scan(&out.ts, &out.sensor, &out.kind, &out.avg, &out.max)
+		return out, err
+	}, scope.id, from, to, scope.id, scope.workspace, step, step, scope.id, from, to, scope.id, scope.workspace)
+}
+
 type sparkPoint struct {
 	ts  int64
 	cpu *float64

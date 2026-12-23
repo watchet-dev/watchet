@@ -137,6 +137,8 @@ func TestS9_MSG_2_GoneObjectIsNoRecovery(t *testing.T) {
 		{"ru", "container_down", "api", "removed", "api на web-1: оповещение закрыто", "Контейнер удалён\nБыло открыто 11:05–11:12 (7 мин)"},
 		{"en", "disk", "/data", "mount gone", "/data on web-1: alert closed", "Disk no longer mounted\nWas open 11:05–11:12 (7 min)"},
 		{"ru", "disk", "/data", "mount gone", "/data на web-1: оповещение закрыто", "Диск больше не смонтирован\nБыло открыто 11:05–11:12 (7 мин)"},
+		{"en", "disk_temp", "nvme0", "sensor gone", "nvme0 on web-1: alert closed", "Sensor no longer reported\nWas open 11:05–11:12 (7 min)"},
+		{"ru", "cpu_temp", "CPU", "back to normal", "Температура процессора на web-1 снова в норме", "Длилось 11:05–11:12 (7 мин)"},
 		{"ru", "backup_failed", "", "backup succeeded", "Бэкап web-1 снова выполняется", "Длилось 11:05–11:12 (7 мин)"},
 	} {
 		title, body := alerttext.New(tc.lang, "UTC").Message(alerttext.Alert{
@@ -337,6 +339,21 @@ func TestS14_ALR_1_BackupStorageTexts(t *testing.T) {
 		})
 		if title != tc.title || !strings.Contains(body, tc.body) {
 			t.Errorf("%s %s %q: %q\n%s\nwant %q containing %q", tc.lang, tc.kind, tc.raw, title, body, tc.title, tc.body)
+		}
+	}
+}
+
+func TestS3_THR_8_TemperatureReasons(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ lang, kind, detail, raw, title, body string }{
+		{"en", "cpu_temp", "CPU", "CPU at 84.2 °C for 5 min (threshold 80 °C)", "CPU overheating on web-1", "Reason: CPU at 84.2 °C for 5 min (limit 80 °C)"},
+		{"ru", "disk_temp", "nvme0", "nvme0 at 71.5 °C for 5 min (threshold 70 °C)", "Диск nvme0 перегревается на web-1", "Причина: nvme0: 71,5 °C в течение 5 мин (порог 70 °C)"},
+	} {
+		title, body := alerttext.New(tc.lang, "UTC").Message(alerttext.Alert{
+			Event: "opened", Kind: tc.kind, Name: "web-1", Detail: tc.detail, Reason: tc.raw, Started: opened, At: opened,
+		})
+		if title != tc.title || !strings.HasPrefix(body, tc.body) {
+			t.Errorf("%s: %q / %q, want %q / %q", tc.lang, title, body, tc.title, tc.body)
 		}
 	}
 }

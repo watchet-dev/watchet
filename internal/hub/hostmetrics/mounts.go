@@ -10,16 +10,31 @@ import (
 )
 
 const (
-	// maxTrackedMounts bounds the distinct mount names the hub stores for one server (S3-ING-10).
-	maxTrackedMounts = 64
-	// mountReload is how often a server at the cap re-reads its stored mounts, so pruned ones free their place.
-	mountReload = time.Hour
+	// maxTracked bounds the distinct mounts, and the distinct sensors, the hub stores for one server
+	// (S3-ING-10, S3-ING-12).
+	maxTracked = 64
+	// trackedReload is how often a server at the cap re-reads its stored names, so pruned ones free their place.
+	trackedReload = time.Hour
 )
 
-// trackedMounts caches the mount names that have disk minute rows for one server. Write transactions are
+type trackedKind int
+
+const (
+	trackedMount trackedKind = iota
+	trackedSensor
+)
+
+func (k trackedKind) String() string { return [...]string{"mount", "sensor"}[k] }
+
+type trackedKey struct {
+	kind trackedKind
+	id   string
+}
+
+// trackedNames caches the mounts or sensors that have minute rows for one server. Write transactions are
 // serialized and change it in place, so a later transaction sees every earlier name; a rolled-back
 // transaction may leave a name behind, which only counts against the cap until the next reload.
-type trackedMounts struct {
+type trackedNames struct {
 	names    map[string]bool
 	loadedAt time.Time
 }
@@ -38,7 +53,7 @@ func (s *Service) admitDisks(tx *db.Tx, scope serverScope, cfg serverConfig, dis
 		if excludedMount(exclude, disk.Mount) {
 			continue
 		}
-		tracked, err := s.trackMount(tx, scope, disk.Mount)
+		tracked, err := s.track(tx, trackedMount, scope, disk.Mount)
 		if err != nil {
 			return nil, err
 		}
@@ -61,37 +76,38 @@ func excludedMount(patterns []string, mount string) bool {
 	return false
 }
 
-func (s *Service) trackMount(tx *db.Tx, scope serverScope, mount string) (bool, error) {
-	s.mountMu.Lock()
-	defer s.mountMu.Unlock()
-	now := tx.Now()
-	set := s.mounts[scope.id]
-	if set == nil || !set.names[mount] && len(set.names) >= maxTrackedMounts && now.Sub(set.loadedAt) >= mountReload {
-		names, err := readMountNames(tx.Context(), tx, scope)
+func (s *Service) track(tx *db.Tx, kind trackedKind, scope serverScope, name string) (bool, error) {
+	s.trackedMu.Lock()
+	defer s.trackedMu.Unlock()
+	now, key := tx.Now(), trackedKey{kind, scope.id}
+	set := s.tracked[key]
+	if set == nil || !set.names[name] && len(set.names) >= maxTracked && now.Sub(set.loadedAt) >= trackedReload {
+		names, err := readTrackedNames(tx.Context(), tx, kind, scope.id)
 		if err != nil {
 			return false, err
 		}
-		set = &trackedMounts{names: make(map[string]bool, len(names)), loadedAt: now}
-		for _, name := range names {
-			set.names[name] = true
+		set = &trackedNames{names: make(map[string]bool, len(names)), loadedAt: now}
+		for _, stored := range names {
+			set.names[stored] = true
 		}
-		s.mounts[scope.id] = set
+		s.tracked[key] = set
 	}
-	if set.names[mount] {
+	if set.names[name] {
 		return true, nil
 	}
-	if len(set.names) >= maxTrackedMounts {
-		s.warnHourly("mounts "+scope.id, "server mount tracking limit reached", now)
+	if len(set.names) >= maxTracked {
+		s.warnHourly(kind.String()+"s "+scope.id, "server "+kind.String()+" tracking limit reached", now)
 		return false, nil
 	}
-	set.names[mount] = true
+	set.names[name] = true
 	return true, nil
 }
 
-func (s *Service) forgetMountsAfterCommit(tx *db.Tx, id string) {
+func (s *Service) forgetTrackedAfterCommit(tx *db.Tx, id string) {
 	tx.AfterCommit(func() {
-		s.mountMu.Lock()
-		defer s.mountMu.Unlock()
-		delete(s.mounts, id)
+		s.trackedMu.Lock()
+		defer s.trackedMu.Unlock()
+		delete(s.tracked, trackedKey{trackedMount, id})
+		delete(s.tracked, trackedKey{trackedSensor, id})
 	})
 }

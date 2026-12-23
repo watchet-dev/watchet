@@ -34,6 +34,9 @@ Work the existing features still need: bugs, gaps, tests, performance and cleanu
 - [ ] **The Thresholds tab of a server fails to save without `alerts.manage`**: the tab shows for members with
       `servers.manage` (`ServerPage.svelte`), but saving writes alert rules, which need `alerts.manage`. Gate the
       tab on both, or let `servers.manage` write the server's own overrides.
+- [ ] **A disk or temperature incident stays open when the agent stops sending that group**: an agent rolled back to a
+      version without temperatures, or one whose mount list always fails, sends no such group, and only a missing entry
+      inside the group resolves an incident. The last values also stay on the server page until the hub restarts.
 - [ ] **`backup_missed` never fires for long schedules**: `checkJobMissed` (`internal/hub/backups/schedule.go`)
       starts after `now - missedPeriod` (7 days), which is already past a slot whose grace ends later than that, so a
       schedule with gaps over about 14 days (monthly, quarterly) is never checked.

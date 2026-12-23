@@ -92,6 +92,12 @@ func TestS3_MNT_3_S3_MNT_4_ServerAndWorkspacePurge(t *testing.T) {
 					return err
 				}
 			}
+			if err := mergeTempMinute(ctx, tx, scope, tempRow{ts: 3600, sensor: "CPU", kind: tempCPU, sum: 50000, max: 50000, n: 1}); err != nil {
+				return err
+			}
+			if err := rollupHour(ctx, tx, scope, 3600); err != nil {
+				return err
+			}
 			if err := markDirty(ctx, tx, scope, 3600); err != nil {
 				return err
 			}
@@ -113,7 +119,7 @@ func TestS3_MNT_3_S3_MNT_4_ServerAndWorkspacePurge(t *testing.T) {
 	if len(s.latest) != 0 {
 		t.Fatal(s.latest)
 	}
-	for _, table := range []string{"metrics_raw", "metrics_1m", "metrics_1h", "disk_metrics_1m", "disk_metrics_1h", "server_containers", "rollup_dirty"} {
+	for _, table := range []string{"metrics_raw", "metrics_1m", "metrics_1h", "disk_metrics_1m", "disk_metrics_1h", "temp_metrics_1m", "temp_metrics_1h", "server_containers", "rollup_dirty"} {
 		var count int
 		if err := d.Reader().QueryRowContext(ctx, "SELECT count(*) FROM "+table).Scan(&count); err != nil || count != 0 {
 			t.Fatal(table, count, err)
@@ -235,6 +241,7 @@ func checkRangePlans(t *testing.T, q db.Querier, id string, from int64) {
 		{minuteRollupSQL, []any{id, from, to, id, "one"}},
 		{hourRollupSQL, []any{id, from, id, from, to, id, "one"}},
 		{diskHourRollupSQL, []any{from, id, from, to, id, "one"}},
+		{tempHourRollupSQL, []any{from, id, from, to, id, "one"}},
 		{sparkSQL, []any{"one", `["` + id + `"]`, from, to}},
 	} {
 		assertRangePlan(t, q, test.query, test.args...)
@@ -243,6 +250,9 @@ func checkRangePlans(t *testing.T, q db.Querier, id string, from int64) {
 		assertRangePlan(t, q, query, id, from, to, id, "one", 60, 60)
 	}
 	for _, query := range diskBucketQueries[minute:] {
+		assertRangePlan(t, q, query, id, from, to, id, "one", 60, 60, id, from, to, id, "one")
+	}
+	for _, query := range tempBucketQueries[minute:] {
 		assertRangePlan(t, q, query, id, from, to, id, "one", 60, 60, id, from, to, id, "one")
 	}
 	for _, query := range pruneQueries {

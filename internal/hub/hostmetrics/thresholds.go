@@ -97,17 +97,27 @@ func (s *Service) evaluateThresholds(ctx context.Context, tx *db.Tx, scope serve
 		}
 	}
 	if obs.disks != nil && !obs.partial {
-		for key, streak := range e.thresholds {
-			if key.kind != "disk" || seen[key.detail] {
-				continue
-			}
-			if streak.open {
-				if err := s.applyAlert(ctx, tx, scope, key, resolveAction, "mount gone", 0); err != nil {
-					return err
-				}
-			}
-			delete(e.thresholds, key)
+		if err := s.dropMissing(ctx, tx, scope, e, "disk", seen, "mount gone"); err != nil {
+			return err
 		}
+	}
+	return s.evaluateTemps(ctx, tx, scope, cfg, e, obs, rules)
+}
+
+// dropMissing ends the streaks of a kind whose details are gone and resolves their incidents.
+func (s *Service) dropMissing(ctx context.Context, tx *db.Tx, scope serverScope, e *evaluation,
+	kind string, seen map[string]bool, reason string,
+) error {
+	for key, streak := range e.thresholds {
+		if key.kind != kind || seen[key.detail] {
+			continue
+		}
+		if streak.open {
+			if err := s.applyAlert(ctx, tx, scope, key, resolveAction, reason, 0); err != nil {
+				return err
+			}
+		}
+		delete(e.thresholds, key)
 	}
 	return nil
 }
@@ -118,7 +128,7 @@ func (s *Service) evaluateThreshold(ctx context.Context, tx *db.Tx, scope server
 	if !rule.Enabled {
 		return nil
 	}
-	if rule.Threshold <= 0 || key.kind != "load" && rule.Threshold > 100 {
+	if rule.Threshold <= 0 || percentKind(key.kind) && rule.Threshold > 100 {
 		s.warnHourly("rule "+rule.ID, "invalid server metric threshold", tx.Now())
 		return nil
 	}
@@ -142,6 +152,10 @@ func (s *Service) evaluateThreshold(ctx context.Context, tx *db.Tx, scope server
 	return nil
 }
 
+func percentKind(kind string) bool {
+	return kind != "load" && kind != "cpu_temp" && kind != "disk_temp"
+}
+
 func effectiveThreshold(kind string, threshold float64, cores int) float64 {
 	if kind == "load" {
 		return threshold * float64(cores)
@@ -162,13 +176,15 @@ func thresholdReason(key thresholdKey, value, threshold float64, rule alerting.R
 	if rule.DurationS >= 60 {
 		duration = fmt.Sprintf("%d min", rule.DurationS/60)
 	}
-	pctLimit := strings.TrimSuffix(fmt.Sprintf("%.1f", threshold), ".0")
+	limit := strings.TrimSuffix(fmt.Sprintf("%.1f", threshold), ".0")
 	switch key.kind {
 	case "load":
 		return fmt.Sprintf("load %.1f for %s (threshold %.1f = %.1f × %d cores)", value, duration, threshold, rule.Threshold, cores)
 	case "disk":
-		return fmt.Sprintf("%s at %.1f%% (threshold %s%%)", key.detail, value, pctLimit)
+		return fmt.Sprintf("%s at %.1f%% (threshold %s%%)", key.detail, value, limit)
+	case "cpu_temp", "disk_temp":
+		return fmt.Sprintf("%s at %.1f °C for %s (threshold %s °C)", key.detail, value, duration, limit)
 	}
 	label := map[string]string{"cpu": "CPU", "mem": "memory", "swap": "swap"}[key.kind]
-	return fmt.Sprintf("%s %.1f%% for %s (threshold %s%%)", label, value, duration, pctLimit)
+	return fmt.Sprintf("%s %.1f%% for %s (threshold %s%%)", label, value, duration, limit)
 }
