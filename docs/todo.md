@@ -114,6 +114,9 @@ Work the existing features still need: bugs, gaps, tests, performance and cleanu
 - [ ] `internal/agent/cmd/runner_test.go`: `TestS1_AGT_11_RetryFailedJournalWrite` checks `running` and `slots`
       right after the result arrives, but the slot is released just after, outside the lock; wait for it as
       `TestS1_AGT_10_RetryFailedSpoolWrite` does, or the test can fail at random.
+- [ ] **The database packages run close to their test time limit in CI**: every test of `internal/hub/hostmetrics` and
+      `internal/hub/errtrack` runs all migrations on a new database, about ten seconds under the race detector, and
+      each new migration adds to it. Copy a database migrated once, as `internal/hub/apptest/template.go` does.
 
 ## Performance
 

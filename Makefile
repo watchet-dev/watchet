@@ -116,9 +116,10 @@ build:
 # TEST_P: packages tested at once. Go's default (one per core) starved the timing-sensitive tests on the Pi; 3 held
 # once fixtures stopped hashing at the production cost (owner, 2026-12-16).
 TEST_P ?= 3
+# -timeout: under the race detector on a slow CI runner the database packages need more than Go's 10 minutes.
 test: test-sites restic-bin
 	mkdir -p dist
-	@$(GO) test -p $(TEST_P) $(if $(filter-out 0,$(RACE)),-race) -shuffle=on -count=1 -coverpkg=./internal/... -coverprofile=dist/coverage.out -json ./... >dist/test.json || { cat dist/test.json; exit 1; }
+	@$(GO) test -p $(TEST_P) $(if $(filter-out 0,$(RACE)),-race) -timeout 20m -shuffle=on -count=1 -coverpkg=./internal/... -coverprofile=dist/coverage.out -json ./... >dist/test.json || { cat dist/test.json; exit 1; }
 	@awk '/"Action":"(pass|fail)"/ && !/"Test":/ {print}' dist/test.json
 	@sh tools/coverage.sh dist/coverage.out
 
