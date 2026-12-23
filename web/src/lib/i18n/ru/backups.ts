@@ -289,6 +289,7 @@ export default {
 	'backups.repo.place.hub_disk': 'Диск хаба',
 	'backups.repo.place.hub_bucket': 'Бакет хаба',
 	'backups.repo.place.own_bucket': 'Свой бакет',
+	'backups.repo.place.own_server': 'SFTP-сервер',
 	'backups.repo.frozen': 'Заморожен',
 	'backups.repo.frozen_text':
 		'Заморожен после смены хранилища. Новые дампы не принимает; снимки остаются доступны.',
@@ -298,19 +299,22 @@ export default {
 	'backups.target.hub': 'Хранилище хаба',
 	'backups.target.hub_text': 'Дампы хранит хаб.',
 	'backups.target.own': 'Свой бакет',
+	'backups.target.own_server': 'SFTP-сервер',
 	'backups.target.name': 'Название',
 	'backups.target.name_help': 'Пространство видит это название вместо адреса.',
 	'backups.target.name_placeholder': 'Копия вне площадки',
 	'backups.target.line_hub': 'Хранилище: хаб',
 	'backups.target.line_own': 'Хранилище: свой бакет «{name}»',
+	'backups.target.line_server': 'Хранилище: SFTP-сервер «{name}»',
 	'backups.target.details': 'Подробности',
 	'backups.target.what_hub': 'хранилище хаба',
 	'backups.target.what_bucket': 'свой бакет «{name}»',
+	'backups.target.what_server': 'SFTP-сервер «{name}»',
 	'backups.target.line_waits': 'Переход на {what} ждёт админа хаба',
 	'backups.target.line_effective': 'Переход на {what} вступит в силу {time}',
 	'backups.target.line_due': 'Переход на {what} вступит в силу, когда не будет запущенных бэкапов',
 	'backups.target.hub_off':
-		'Хранилище хаба выключено для этого пространства, поэтому бэкапы не запускаются, пока не задан свой бакет. Дампы, уже лежащие на хабе, можно восстановить.',
+		'Хранилище хаба выключено для этого пространства, поэтому бэкапы не запускаются, пока не задано своё хранилище: бакет или SFTP-сервер. Дампы, уже лежащие на хабе, можно восстановить.',
 	'backups.target.endpoint': 'Адрес (endpoint)',
 	'backups.target.endpoint_help': 'Адрес S3, например https://s3.example.com.',
 	'backups.target.bucket': 'Бакет',
@@ -333,10 +337,12 @@ export default {
 	'backups.target.versioning_note':
 		'Если в вашем хранилище есть версионирование, сначала включите его для этого бакета. Без него то, что удалит очистка или взломанный сервер, вернуть нельзя.',
 	'backups.target.use_bucket': 'Использовать свой бакет',
+	'backups.target.use_server': 'Использовать SFTP-сервер',
 	'backups.target.use_hub': 'Использовать хранилище хаба',
 	'backups.target.bucket_intro':
 		'Хаб сначала проверит бакет: запишет, прочитает, найдёт в списке и удалит тестовый объект.',
-	'backups.target.hub_intro': 'Новые дампы снова пойдут на хаб. Бакет останется как есть.',
+	'backups.target.hub_intro':
+		'Новые дампы снова пойдут на хаб. Всё, что лежит в текущем хранилище, там и останется.',
 	'backups.target.delay_note':
 		'Смену должен одобрить админ хаба. После одобрения она вступит в силу через 24 часа.',
 	'backups.target.propose': 'Предложить смену',
@@ -355,16 +361,21 @@ export default {
 	'backups.target.apply.old_blocked':
 		'сетевые правила пространства запрещают адрес текущего хранилища',
 	'backups.target.apply.old_failed': 'ошибка текущего хранилища',
+	'backups.target.apply.old_host_key': 'ключ хоста текущего хранилища не совпадает с принятым',
+	'backups.target.apply.old_full': 'в текущем хранилище нет места',
 	'backups.target.apply.new_denied': 'новое хранилище отказало в доступе',
 	'backups.target.apply.new_missing': 'в новом хранилище нет бакета или репозитория',
 	'backups.target.apply.new_unreachable': 'нет связи с новым хранилищем',
 	'backups.target.apply.new_blocked':
 		'сетевые правила пространства запрещают адрес нового хранилища',
 	'backups.target.apply.new_failed': 'ошибка нового хранилища',
+	'backups.target.apply.new_host_key': 'ключ хоста нового хранилища не совпадает с принятым',
+	'backups.target.apply.new_full': 'в новом хранилище нет места',
 	'backups.target.apply.hub_failed': 'ошибка на хабе, подробности в его журнале',
 	'backups.target.cancelled': 'Смена хранилища отменена',
 	'backups.target.pending_hub': 'Переход на хранилище хаба',
 	'backups.target.pending_bucket': 'Переход на свой бакет «{place}»',
+	'backups.target.pending_server': 'Переход на SFTP-сервер «{place}»',
 	'backups.target.proposed': 'Предложено: {by}, {time}.',
 	'backups.target.awaits': 'Ждёт одобрения админа хаба.',
 	'backups.target.approved': 'Одобрено: {by}, {time}.',
@@ -377,6 +388,11 @@ export default {
 	'backups.target.step.delete': 'удаление',
 	'backups.target.step.versioning': 'чтение версионирования',
 	'backups.target.step.versions': 'чтение версий объектов',
+	'backups.target.step.connect': 'подключение',
+	'backups.target.step.host_key': 'проверка ключа хоста',
+	'backups.target.step.login': 'вход',
+	'backups.target.step.sftp': 'запуск SFTP',
+	'backups.target.step.folder': 'создание папки',
 	'backups.target.action.put': 'записывать объекты',
 	'backups.target.action.read': 'читать объекты',
 	'backups.target.action.list': 'получать список объектов',
@@ -395,5 +411,78 @@ export default {
 		'Бакета с таким именем нет по этому адресу. Проверьте имя бакета и адрес ({code}).',
 	'backups.target.cause.network':
 		'Хаб не смог подключиться к адресу. Проверьте адрес и доступно ли хранилище с сервера хаба.',
-	'backups.target.cause.unsupported': 'Хранилище не поддерживает шаг проверки «{step}» ({code}).'
+	'backups.target.cause.unsupported': 'Хранилище не поддерживает шаг проверки «{step}» ({code}).',
+	'backups.server.intro':
+		'Сначала хаб войдёт на сервер и проверит его: создаст папку, запишет, прочитает, найдёт в списке и удалит тестовый файл.',
+	'backups.server.name': 'Название',
+	'backups.server.host': 'Адрес сервера',
+	'backups.server.port': 'Порт',
+	'backups.server.port_invalid': 'От 1 до 65535.',
+	'backups.server.username': 'Пользователь',
+	'backups.server.path': 'Папка',
+	'backups.server.path_help':
+		'Относительно домашней папки, если не начинается с /. Пусто: сама домашняя папка.',
+	'backups.server.address': 'Адрес',
+	'backups.server.auth': 'Вход',
+	'backups.server.auth_key': 'SSH-ключ',
+	'backups.server.auth_password': 'Пароль',
+	'backups.server.password': 'Пароль на сервере',
+	'backups.server.public_key': 'Публичный ключ',
+	'backups.server.public_key_help':
+		'Сначала добавьте этот публичный ключ на сервер: в ~/.ssh/authorized_keys пользователя или в SSH-ключи в настройках хранилища. Приватный ключ остаётся на хабе.',
+	'backups.server.host_key': 'Ключ хоста сервера',
+	'backups.server.read_key': 'Получить ключ',
+	'backups.server.read_again': 'Получить снова',
+	'backups.server.key_help':
+		'Получите ключ и сравните его отпечаток с тем, который показывает сервер или провайдер хранилища.',
+	'backups.server.fingerprint': 'Отпечаток',
+	'backups.server.key_old': 'Принят сейчас',
+	'backups.server.key_new': 'Показывает сервер',
+	'backups.server.key_same': 'Этот ключ уже принят, менять ничего не нужно.',
+	'backups.server.key_confirm': 'Это ключ моего сервера',
+	'backups.server.key_confirm_help': 'Хаб будет подключаться только к серверу с этим ключом.',
+	'backups.server.key_required': 'Получите ключ и подтвердите его.',
+	'backups.server.trash_note':
+		'Удалённые дампы сначала попадают в папку watchet-trash на сервере. Хаб удаляет их оттуда позже, поэтому оставьте запас места.',
+	'backups.server.space': 'Свободно',
+	'backups.server.space_value': '{free} из {total}',
+	'backups.server.space_unknown': 'Сервер не сообщает',
+	'backups.server.low':
+		'На SFTP-сервере свободно только {free} из {total}. Освободите место, иначе бэкапы остановятся.',
+	'backups.server.change_login': 'Сменить вход',
+	'backups.server.login_intro':
+		'Выберите другой ключ или пароль для того же сервера. Сначала хаб проверит вход, затем бэкапы сразу продолжатся с ним.',
+	'backups.server.login_changed': 'Вход изменён',
+	'backups.server.review_key': 'Проверить новый ключ',
+	'backups.server.review_intro':
+		'Сервер показывает не тот ключ хоста, который был принят. Так бывает после переустановки. Если вы этого не ждали, сначала спросите того, кто обслуживает сервер: возможно, отвечает другая машина.',
+	'backups.server.accept_key': 'Принять ключ',
+	'backups.server.key_accepted': 'Новый ключ хоста принят',
+	'backups.server.error.denied':
+		'SFTP-сервер отказал в доступе ({time}). Проверьте вход и права на папку.',
+	'backups.server.error.missing': 'На SFTP-сервере не хватает файлов репозитория ({time}).',
+	'backups.server.error.unreachable': 'Хаб не смог связаться с SFTP-сервером ({time}).',
+	'backups.server.error.blocked':
+		'Сетевые правила пространства запрещают адрес SFTP-сервера ({time}). Разрешить приватные адреса может только админ хаба.',
+	'backups.server.error.host_key':
+		'SFTP-сервер показывает другой ключ хоста ({time}). Бэкапы не идут, пока вы его не примете.',
+	'backups.server.error.full':
+		'На SFTP-сервере закончилось место ({time}). Бэкапы не идут, пока оно не освободится.',
+	'backups.server.error.failed': 'Последний запрос к SFTP-серверу не удался ({time}).',
+	'backups.server.cause.unreachable':
+		'Хаб не смог подключиться к серверу. Проверьте адрес, порт и доступен ли сервер с хаба.',
+	'backups.server.cause.blocked':
+		'Сетевые правила запрещают этот адрес. Разрешить приватные адреса пространству может только админ хаба.',
+	'backups.server.cause.algorithms':
+		'Сервер поддерживает только устаревшие алгоритмы SSH (SHA-1). Обновите на нём SSH-сервер.',
+	'backups.server.cause.host_key':
+		'Сервер теперь показывает другой ключ хоста. Получите ключ снова и сравните отпечаток.',
+	'backups.server.cause.login':
+		'Сервер отказал во входе. Проверьте пользователя и то, что публичный ключ установлен или пароль верный.',
+	'backups.server.cause.no_sftp':
+		'Вход удался, но SFTP на сервере нет. Включите SFTP для этого пользователя.',
+	'backups.server.cause.denied':
+		'Пользователь не может писать в эту папку. Проверьте папку и её владельца на сервере.',
+	'backups.server.cause.missing': 'Сервер не находит папку. Проверьте путь.',
+	'backups.server.cause.full': 'На сервере закончилось место.'
 };

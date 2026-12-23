@@ -11,7 +11,9 @@ import type {
 	Run,
 	RunAccepted,
 	Storage,
+	ServerKey,
 	Target,
+	TargetLogin,
 	TargetProposal,
 	TargetStatus
 } from '#lib/api/types/backups.js';
@@ -170,6 +172,26 @@ export async function replaceTargetKey(
 ) {
 	const token = await confirm(password, 'backup.target_key', workspaceId, code);
 	return api.post<Target>(path(slug, '/target/key'), keyOf(form), { confirm: token });
+}
+
+/** Reads an SFTP server's host key to compare; nothing else is sent to the server (S19-API-2). */
+export const readHostKey = (slug: string, host: string, port: number) =>
+	api.post<ServerKey>(path(slug, '/target/host-key'), { host, port });
+
+/** The public key to install on an SFTP server; the same one until a storage uses it (S19-API-3). */
+export const getSshKey = async (slug: string) =>
+	(await api.post<{ public_key: string }>(path(slug, '/target/ssh-key'), {})).public_key;
+
+/** Replaces the sign-in or the host key of the current SFTP server behind the password (S19-API-4). */
+export async function replaceTargetLogin(
+	slug: string,
+	workspaceId: string,
+	body: TargetLogin,
+	password: string,
+	code = ''
+) {
+	const token = await confirm(password, 'backup.target_key', workspaceId, code);
+	return api.post<Target>(path(slug, '/target/login'), body, { confirm: token });
 }
 
 export const cancelTarget = (slug: string) => api.post<Target>(path(slug, '/target/cancel'), {});

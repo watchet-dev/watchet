@@ -1,10 +1,10 @@
 <script lang="ts">
 	// Where the workspace's dumps are stored (S14-UI-1): one line with the current target and a pending
-	// change; the details, Cancel and the forms to switch to an own bucket or back to hub storage and to
-	// replace the bucket's key are in a side sheet. A workspace with hub storage turned off by a hub
-	// admin gets a warning instead.
+	// change; the details, Cancel and the forms to switch to an own bucket, an SFTP server (S19-UI-1) or back to
+	// hub storage and to replace the bucket's key or the server's sign-in are in a side sheet. A workspace with hub
+	// storage turned off by a hub admin gets a warning instead.
 	import { poll } from '#lib/api/poll.svelte.js';
-	import type { Target } from '#lib/api/types/backups.js';
+	import type { Target, TargetKind } from '#lib/api/types/backups.js';
 	import Callout from '#lib/components/common/Callout.svelte';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
 	import { toast } from '#lib/components/common/toast.js';
@@ -14,10 +14,14 @@
 	import { errorMessage } from '#lib/utils/errors.js';
 	import { formatDateTime } from '#lib/utils/time.js';
 	import { cancelTarget, getTarget } from './data.js';
+	import ServerDialog from './ServerDialog.svelte';
+	import ServerLoginDialog from './ServerLoginDialog.svelte';
+	import ServerProblems from './ServerProblems.svelte';
+	import TargetDetails from './TargetDetails.svelte';
 	import TargetDialog from './TargetDialog.svelte';
 	import TargetKeyDialog from './TargetKeyDialog.svelte';
 	import TargetProblems from './TargetProblems.svelte';
-	import { deletionIsFinal, hubStorageOff, pendingPhase, versioningKey } from './targets.js';
+	import { deletionIsFinal, hubStorageOff, pendingPhase } from './targets.js';
 
 	type Props = { slug: string; canWrite: boolean; onChanged: () => void };
 	let { slug, canWrite, onChanged }: Props = $props();
@@ -25,8 +29,8 @@
 	const res = poll((signal) => getTarget(slug, signal), 30_000);
 	$effect(() => res.start());
 
-	let asking = $state<'hub' | 'bucket' | null>(null);
-	let replacingKey = $state(false);
+	let asking = $state<TargetKind | null>(null);
+	let replacing = $state<'key' | 'login' | 'host_key' | null>(null);
 	let details = $state(false);
 	let cancelling = $state(false);
 
@@ -52,20 +56,22 @@
 		onChanged();
 	}
 
-	function handleAsk(kind: 'hub' | 'bucket') {
+	function handleAsk(kind: TargetKind) {
 		details = false;
 		asking = kind;
 	}
 
-	function handleReplaceKey() {
+	function handleReplace(part: 'key' | 'login' | 'host_key') {
 		details = false;
-		replacingKey = true;
+		replacing = part;
 	}
 
 	const what = (tg: Target) =>
 		tg.kind === 'hub'
 			? t('backups.target.what_hub')
-			: t('backups.target.what_bucket', { name: tg.name });
+			: t(tg.kind === 'sftp' ? 'backups.target.what_server' : 'backups.target.what_bucket', {
+					name: tg.name
+				});
 
 	/** The one-line state of a pending change; its full text is in the sheet. */
 	function pendingLine(tg: Target): string {
@@ -79,17 +85,12 @@
 	}
 
 	const line = (cur: Target | null) =>
-		cur ? t('backups.target.line_own', { name: cur.name }) : t('backups.target.line_hub');
+		cur
+			? t(cur.kind === 'sftp' ? 'backups.target.line_server' : 'backups.target.line_own', {
+					name: cur.name
+				})
+			: t('backups.target.line_hub');
 </script>
-
-{#snippet row(name: string, value: string, mono = false)}
-	<div class="flex items-baseline gap-4 py-1">
-		<dt class="w-28 shrink-0 text-[0.8125rem] text-text-tertiary">{name}</dt>
-		<dd class="min-w-0 flex-1 text-[0.8125rem] break-all {mono ? 'font-mono text-xs' : ''}">
-			{value}
-		</dd>
-	</div>
-{/snippet}
 
 {#if res.error && !res.data}
 	<div class="mb-6"><ErrorState scope="backups" error={res.error} onretry={res.refresh} /></div>
@@ -108,13 +109,21 @@
 		{/if}
 	</div>
 	<TargetProblems status={res.data} />
+	{#if current?.kind === 'sftp'}
+		<ServerProblems target={current} {canWrite} onReview={() => handleReplace('host_key')} />
+	{/if}
 	{#if hubStorageOff(res.data)}
 		<Callout tone="warning" class="-mt-2 mb-6">
 			{#snippet action()}
 				{#if canWrite && !pending}
-					<Button variant="outline" size="sm" onclick={() => handleAsk('bucket')}>
-						{t('backups.target.use_bucket')}
-					</Button>
+					<div class="flex flex-wrap gap-2">
+						<Button variant="outline" size="sm" onclick={() => handleAsk('bucket')}>
+							{t('backups.target.use_bucket')}
+						</Button>
+						<Button variant="outline" size="sm" onclick={() => handleAsk('sftp')}>
+							{t('backups.target.use_server')}
+						</Button>
+					</div>
 				{/if}
 			{/snippet}
 			{t('backups.target.hub_off')}
@@ -123,26 +132,7 @@
 
 	<Sheet bind:open={details} title={t('backups.target.title')}>
 		{#if current}
-			<p class="text-sm font-medium text-text-primary">{t('backups.target.own')}</p>
-			<dl class="mt-1">
-				{@render row(t('backups.target.name'), current.name)}
-				<!-- The hub blanks the address and the key for members without backups.manage. -->
-				{#if current.endpoint}
-					{@render row(t('backups.target.endpoint'), current.endpoint, true)}
-					{@render row(t('backups.target.bucket'), current.bucket, true)}
-					{@render row(t('backups.target.prefix'), current.prefix || '—', true)}
-					{@render row(t('backups.target.region'), current.region, true)}
-					{@render row(t('backups.target.path_style'), current.path_style ? '✓' : '—')}
-					{@render row(t('backups.target.access_key'), current.access_key_id, true)}
-				{/if}
-				{@render row(
-					t('backups.target.versioning'),
-					t(`backups.target.versioning_${versioningKey(current.versioning)}`)
-				)}
-			</dl>
-			{#if deletionIsFinal(current)}
-				<Callout tone="warning" class="mt-2">{t('backups.target.no_versioning')}</Callout>
-			{/if}
+			<TargetDetails target={current} />
 		{:else}
 			<p class="text-sm font-medium text-text-primary">{t('backups.target.hub')}</p>
 			<p class="mt-1 text-[0.8125rem] text-text-secondary">{t('backups.target.hub_text')}</p>
@@ -154,7 +144,12 @@
 				<p class="font-medium text-text-primary">
 					{pending.kind === 'hub'
 						? t('backups.target.pending_hub')
-						: t('backups.target.pending_bucket', { place: pending.name })}
+						: t(
+								pending.kind === 'sftp'
+									? 'backups.target.pending_server'
+									: 'backups.target.pending_bucket',
+								{ place: pending.name }
+							)}
 				</p>
 				{#if deletionIsFinal(pending)}
 					<p class="mt-1">{t('backups.target.no_versioning')}</p>
@@ -194,6 +189,9 @@
 					<Button variant="outline" size="sm" onclick={() => handleAsk('bucket')}>
 						{t('backups.target.use_bucket')}
 					</Button>
+					<Button variant="outline" size="sm" onclick={() => handleAsk('sftp')}>
+						{t('backups.target.use_server')}
+					</Button>
 					{#if current && res.data.hub_storage}
 						<Button variant="outline" size="sm" onclick={() => handleAsk('hub')}>
 							{t('backups.target.use_hub')}
@@ -201,8 +199,13 @@
 					{/if}
 				{/if}
 				{#if current}
-					<Button variant="outline" size="sm" onclick={handleReplaceKey}>
-						{t('backups.target.replace_key')}
+					{@const server = current.kind === 'sftp'}
+					<Button
+						variant="outline"
+						size="sm"
+						onclick={() => handleReplace(server ? 'login' : 'key')}
+					>
+						{t(server ? 'backups.server.change_login' : 'backups.target.replace_key')}
 					</Button>
 				{/if}
 			</div>
@@ -210,15 +213,20 @@
 	</Sheet>
 {/if}
 
-{#if asking}
+{#if asking === 'sftp'}
+	<ServerDialog {slug} onClose={() => (asking = null)} onDone={handleDone} />
+{:else if asking}
 	<TargetDialog {slug} kind={asking} onClose={() => (asking = null)} onDone={handleDone} />
 {/if}
 
-{#if replacingKey && current}
-	<TargetKeyDialog
+{#if replacing && current?.kind === 'sftp'}
+	<ServerLoginDialog
 		{slug}
 		target={current}
-		onClose={() => (replacingKey = false)}
+		change={replacing === 'host_key' ? 'host_key' : 'login'}
+		onClose={() => (replacing = null)}
 		onDone={handleDone}
 	/>
+{:else if replacing && current}
+	<TargetKeyDialog {slug} target={current} onClose={() => (replacing = null)} onDone={handleDone} />
 {/if}

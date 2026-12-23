@@ -277,6 +277,7 @@ export default {
 	'backups.repo.place.hub_disk': 'Hub disk',
 	'backups.repo.place.hub_bucket': 'Hub bucket',
 	'backups.repo.place.own_bucket': 'Own bucket',
+	'backups.repo.place.own_server': 'SFTP server',
 	'backups.repo.frozen': 'Frozen',
 	'backups.repo.frozen_text':
 		'Frozen after the storage changed. It takes no new dumps; its snapshots stay readable.',
@@ -286,19 +287,22 @@ export default {
 	'backups.target.hub': 'Hub storage',
 	'backups.target.hub_text': 'Dumps are kept by the hub.',
 	'backups.target.own': 'Own bucket',
+	'backups.target.own_server': 'SFTP server',
 	'backups.target.name': 'Name',
 	'backups.target.name_help': 'Shown to the workspace instead of the address.',
 	'backups.target.name_placeholder': 'Off-site copy',
 	'backups.target.line_hub': 'Storage: hub storage',
 	'backups.target.line_own': 'Storage: own bucket “{name}”',
+	'backups.target.line_server': 'Storage: SFTP server “{name}”',
 	'backups.target.details': 'Details',
 	'backups.target.what_hub': 'hub storage',
 	'backups.target.what_bucket': 'own bucket “{name}”',
+	'backups.target.what_server': 'SFTP server “{name}”',
 	'backups.target.line_waits': 'Change to {what} waits for a hub admin',
 	'backups.target.line_effective': 'Change to {what} takes effect {time}',
 	'backups.target.line_due': 'Change to {what} takes effect when no backup is running',
 	'backups.target.hub_off':
-		'Hub storage is off for this workspace, so backups do not run until it has its own bucket. Dumps already in hub storage can still be restored.',
+		'Hub storage is off for this workspace, so backups do not run until it has its own storage: a bucket or an SFTP server. Dumps already in hub storage can still be restored.',
 	'backups.target.endpoint': 'Endpoint',
 	'backups.target.endpoint_help': 'The S3 address, for example https://s3.example.com.',
 	'backups.target.bucket': 'Bucket',
@@ -321,10 +325,12 @@ export default {
 	'backups.target.versioning_note':
 		'If your storage has versioning, turn it on for this bucket first. Without it, what a cleanup or a compromised server removes cannot be brought back.',
 	'backups.target.use_bucket': 'Use own bucket',
+	'backups.target.use_server': 'Use SFTP server',
 	'backups.target.use_hub': 'Use hub storage',
 	'backups.target.bucket_intro':
 		'The hub checks the bucket first: it writes, reads, lists and deletes a test object.',
-	'backups.target.hub_intro': 'New dumps go back to the hub. The bucket stays as it is.',
+	'backups.target.hub_intro':
+		'New dumps go back to the hub. What is in the current storage stays there.',
 	'backups.target.delay_note':
 		'A hub admin must approve the change. After the approval it takes effect in 24 hours.',
 	'backups.target.propose': 'Propose change',
@@ -343,16 +349,23 @@ export default {
 	'backups.target.apply.old_blocked':
 		'the network rules of the workspace do not allow the address of the current storage',
 	'backups.target.apply.old_failed': 'the current storage failed',
+	'backups.target.apply.old_host_key':
+		'the current storage shows another host key than the accepted one',
+	'backups.target.apply.old_full': 'no space is left in the current storage',
 	'backups.target.apply.new_denied': 'the new storage refused access',
 	'backups.target.apply.new_missing': 'the bucket or the repository is missing in the new storage',
 	'backups.target.apply.new_unreachable': 'the new storage could not be reached',
 	'backups.target.apply.new_blocked':
 		'the network rules of the workspace do not allow the address of the new storage',
 	'backups.target.apply.new_failed': 'the new storage failed',
+	'backups.target.apply.new_host_key':
+		'the new storage shows another host key than the accepted one',
+	'backups.target.apply.new_full': 'no space is left in the new storage',
 	'backups.target.apply.hub_failed': 'the hub failed, see its log',
 	'backups.target.cancelled': 'The storage change was cancelled',
 	'backups.target.pending_hub': 'Change to hub storage',
 	'backups.target.pending_bucket': 'Change to own bucket “{place}”',
+	'backups.target.pending_server': 'Change to SFTP server “{place}”',
 	'backups.target.proposed': 'Proposed by {by}, {time}.',
 	'backups.target.awaits': 'Waiting for a hub admin to approve it.',
 	'backups.target.approved': 'Approved by {by}, {time}.',
@@ -365,6 +378,11 @@ export default {
 	'backups.target.step.delete': 'deleting',
 	'backups.target.step.versioning': 'reading versioning',
 	'backups.target.step.versions': 'reading object versions',
+	'backups.target.step.connect': 'connecting',
+	'backups.target.step.host_key': 'checking the host key',
+	'backups.target.step.login': 'signing in',
+	'backups.target.step.sftp': 'starting SFTP',
+	'backups.target.step.folder': 'creating a folder',
 	'backups.target.action.put': 'write objects',
 	'backups.target.action.read': 'read objects',
 	'backups.target.action.list': 'list objects',
@@ -384,5 +402,79 @@ export default {
 	'backups.target.cause.network':
 		'The hub could not connect to the endpoint. Check the address and that the storage is reachable from the hub.',
 	'backups.target.cause.unsupported':
-		'The storage does not support the "{step}" step of the check ({code}).'
+		'The storage does not support the "{step}" step of the check ({code}).',
+	'backups.server.intro':
+		'The hub signs in to the server and checks it first: it creates a folder and writes, reads, lists and deletes a test file.',
+	'backups.server.name': 'Name',
+	'backups.server.host': 'Server address',
+	'backups.server.port': 'Port',
+	'backups.server.port_invalid': '1 to 65535.',
+	'backups.server.username': 'User',
+	'backups.server.path': 'Folder',
+	'backups.server.path_help':
+		'Relative to the login folder unless it starts with /. Empty means the login folder.',
+	'backups.server.address': 'Address',
+	'backups.server.auth': 'Sign-in',
+	'backups.server.auth_key': 'SSH key',
+	'backups.server.auth_password': 'Password',
+	'backups.server.password': 'Password on the server',
+	'backups.server.public_key': 'Public key',
+	'backups.server.public_key_help':
+		'Add this public key on the server first: to ~/.ssh/authorized_keys of the user, or to the SSH keys in the settings of your storage. The hub keeps the private key.',
+	'backups.server.host_key': 'Host key of the server',
+	'backups.server.read_key': 'Read the key',
+	'backups.server.read_again': 'Read again',
+	'backups.server.key_help':
+		'Read the key and compare its fingerprint with the one your server or storage provider shows.',
+	'backups.server.fingerprint': 'Fingerprint',
+	'backups.server.key_old': 'Accepted now',
+	'backups.server.key_new': 'The server shows',
+	'backups.server.key_same': 'This is the key you already accepted, there is nothing to change.',
+	'backups.server.key_confirm': 'This is the key of my server',
+	'backups.server.key_confirm_help': 'The hub will connect only to a server with this key.',
+	'backups.server.key_required': 'Read the key and confirm it.',
+	'backups.server.trash_note':
+		'Deleted dumps first go to the watchet-trash folder on the server. The hub removes them there later, so leave some free space.',
+	'backups.server.space': 'Free space',
+	'backups.server.space_value': '{free} of {total}',
+	'backups.server.space_unknown': 'The server does not tell',
+	'backups.server.low':
+		'Only {free} of {total} are free on the SFTP server. Free some space, or backups will stop.',
+	'backups.server.change_login': 'Change sign-in',
+	'backups.server.login_intro':
+		'Choose another key or password for the same server. The hub checks it first; backups then go on with it at once.',
+	'backups.server.login_changed': 'The sign-in was changed',
+	'backups.server.review_key': 'Review the new key',
+	'backups.server.review_intro':
+		'The server shows another host key than the accepted one. That is normal after a reinstallation. If you did not expect it, ask whoever runs the server first: another machine may be answering.',
+	'backups.server.accept_key': 'Accept the key',
+	'backups.server.key_accepted': 'The new host key was accepted',
+	'backups.server.error.denied':
+		'The SFTP server refused access ({time}). Check the sign-in and the rights on the folder.',
+	'backups.server.error.missing':
+		'Files of the repository are missing on the SFTP server ({time}).',
+	'backups.server.error.unreachable': 'The hub could not reach the SFTP server ({time}).',
+	'backups.server.error.blocked':
+		'The network rules of the workspace do not allow the address of the SFTP server ({time}). Only a hub admin can allow private addresses.',
+	'backups.server.error.host_key':
+		'The SFTP server shows another host key ({time}). Backups do not run until you accept it.',
+	'backups.server.error.full':
+		'No space is left on the SFTP server ({time}). Backups do not run until some is freed.',
+	'backups.server.error.failed': 'The last request to the SFTP server failed ({time}).',
+	'backups.server.cause.unreachable':
+		'The hub could not connect to the server. Check the address and the port, and that the server is reachable from the hub.',
+	'backups.server.cause.blocked':
+		'The network rules do not allow this address. Only a hub admin can allow private addresses for this workspace.',
+	'backups.server.cause.algorithms':
+		'The server supports only outdated SSH algorithms (SHA-1). Update its SSH server.',
+	'backups.server.cause.host_key':
+		'The server now shows another host key. Read the key again and compare the fingerprint.',
+	'backups.server.cause.login':
+		'The server refused the sign-in. Check the user, and that the public key is installed or the password is right.',
+	'backups.server.cause.no_sftp':
+		'The sign-in worked, but the server offers no SFTP. Turn SFTP on for this user.',
+	'backups.server.cause.denied':
+		'The user may not write to this folder. Check the folder and its owner on the server.',
+	'backups.server.cause.missing': 'The server does not find the folder. Check its path.',
+	'backups.server.cause.full': 'No space is left on the server.'
 };

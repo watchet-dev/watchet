@@ -96,10 +96,10 @@ export default {
 	'admin.ws.limit_invalid': 'A whole number from 0 to 1000',
 	'admin.ws.private_label': 'Allow private targets',
 	'admin.ws.private_hint':
-		'Site checks may reach LAN, Tailscale and this hub’s own addresses, and the workspace’s own backup bucket may use a private http:// address.',
+		'Site checks may reach LAN, Tailscale and this hub’s own addresses, and the workspace’s own backup storage may be there too: an SFTP server or a bucket at a private http:// address.',
 	'admin.ws.hub_storage_label': 'May keep dumps in hub storage',
 	'admin.ws.hub_storage_hint':
-		'Off: backups of this workspace run only into its own bucket; dumps already in hub storage stay restorable.',
+		'Off: backups of this workspace run only into its own storage; dumps already in hub storage stay restorable.',
 	'admin.ws.confirm.private_on_text':
 		"Site checks of this workspace may reach private networks (LAN, Tailscale) and this hub's own addresses, for example a site on the same server. Loopback and cloud metadata stay blocked. Allow it only for a workspace you trust.",
 	'admin.ws.confirm.private_off_text':
@@ -373,7 +373,7 @@ export default {
 	'admin.storage.waiting.other': '{n} storage changes wait for approval',
 	'admin.storage.empty_title': 'No storage changes',
 	'admin.storage.empty_text':
-		'When a workspace proposes its own bucket or a return to hub storage, the change waits here for approval.',
+		'When a workspace proposes its own storage or a return to hub storage, the change waits here for approval.',
 	'admin.storage.col_status': 'Status',
 	'admin.storage.col_workspace': 'Workspace',
 	'admin.storage.col_storage': 'New storage',
