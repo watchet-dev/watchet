@@ -110,3 +110,5 @@ project is worked on.
   code: the approval of a hub admin guards where dumps go, and the address does not change. SHA-1 algorithms stay off.
 - OpenSSH's `sftp-server` answers a full disk with the general failure, so the hub asks `statvfs` after a failed write to
   tell it from another error.
+- 2026-12-24 Colors of a day on uptime bars, owner: from 99.5% yellow (`caution`), from 99% orange, below red, the same on
+  status pages. With orange from 99% up, one short outage looked like a bad day. Yellow is used nowhere else so far.

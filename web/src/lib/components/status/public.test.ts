@@ -16,10 +16,19 @@ describe('barsOf', () => {
 				{ day: '2026-01-03', uptime: 99.5 },
 				{ day: '2026-01-04', uptime: 80 },
 				{ day: '2026-01-05', uptime: 100, maintenance_s: 3600 },
-				{ day: '2026-01-06', maintenance_s: 86400 }
+				{ day: '2026-01-06', maintenance_s: 86400 },
+				{ day: '2026-01-07', uptime: 99.49 }
 			]
 		});
-		expect(bars.map((b) => b.tone)).toEqual([null, 'success', 'warning', 'danger', 'info', 'info']);
+		expect(bars.map((b) => b.tone)).toEqual([
+			null,
+			'success',
+			'caution',
+			'danger',
+			'info',
+			'info',
+			'warning'
+		]);
 		expect(bars[3]).toMatchObject({ day: 'Jan 4', text: 'Uptime 80.00%' });
 		expect(bars[4].text).toBe('Uptime 100.00%, maintenance 1h');
 	});

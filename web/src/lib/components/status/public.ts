@@ -1,6 +1,7 @@
 // How the public page reads what the hub gives it. Texts are in the page's own language, times in its zone.
 import type { PublicBlock, PublicDay, PublicState } from '#lib/api/types/status.js';
 import type { Tone } from '#lib/components/common/styles.js';
+import { downtimeTone, type DayTone } from '#lib/components/sites/chart.js';
 import { i18n, t, tn } from '#lib/i18n/index.svelte.js';
 import { formatDurationShort, formatUptime } from '#lib/utils/format.js';
 
@@ -21,7 +22,7 @@ export const blockState = (b: Pick<PublicBlock, 'state' | 'maintenance'>): Publi
 export const onStatusPages = (kind: string) =>
 	['site_down', 'site_degraded', 'heartbeat_down', 'server_offline'].includes(kind);
 
-export type Bar = { key: string; tone: Tone | null; height: number; day: string; text: string };
+export type Bar = { key: string; tone: DayTone | null; height: number; day: string; text: string };
 
 /** "Dec 6" of a day that already is in the page's zone. */
 export function dayLabel(day: string): string {
@@ -46,8 +47,7 @@ function uptimeBar(d: PublicDay): Omit<Bar, 'key' | 'day'> {
 			text: maintenance || t('status.day.no_data')
 		};
 	const text = t('status.day.uptime', { p: uptimeText(d.uptime) });
-	const tone =
-		d.uptime >= 100 ? (maintenance ? 'info' : 'success') : d.uptime >= 99 ? 'warning' : 'danger';
+	const tone = d.uptime < 100 ? downtimeTone(d.uptime / 100) : maintenance ? 'info' : 'success';
 	return { tone, height: 1, text: maintenance ? `${text}, ${maintenance}` : text };
 }
 
