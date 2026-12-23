@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"time"
 
@@ -146,4 +147,39 @@ func (s *Service) TestDraft(ctx context.Context, ws string, input Fields) (Check
 		TSMS: result.StartMS, OK: result.OK, StatusCode: result.StatusCode,
 		LatencyMS: result.LatencyMS, Error: result.Error,
 	}), nil
+}
+
+// DNSRecords asks for the present records of a name, for the form of a DNS check (S22-API-2). It changes nothing.
+func (s *Service) DNSRecords(ctx context.Context, ws string, input Fields) (probe.DNSRecords, error) {
+	for name := range input {
+		if name != "host" && name != "dns_type" && name != "dns_server" {
+			return probe.DNSRecords{}, &httpx.Error{Status: 400, Code: "bad_request", Message: "unknown request field"}
+		}
+	}
+	draft := maps.Clone(input)
+	if draft == nil {
+		draft = Fields{}
+	}
+	draft["type"], draft["dns_mode"] = json.RawMessage(`"dns"`), json.RawMessage(`"absent"`)
+	private, err := quota.AllowPrivateTargets(ctx, s.db.Reader(), ws)
+	if err != nil {
+		return probe.DNSRecords{}, err
+	}
+	site, _, _, err := validateSite(draft, Site{}, "", nil, true, siteRules{
+		now: s.clock.Now(), allow: s.egress.Allows, policy: egress.Policy{AllowPrivate: private}, lookup: s.LookupHost(ctx, draft),
+	})
+	if err != nil {
+		return probe.DNSRecords{}, err
+	}
+	var found probe.DNSRecords
+	err = s.scheduler.Do(ctx, ws, func(ctx context.Context) {
+		found = s.dns.Records(ctx, dnsProbe(ws, site), func(record string) bool {
+			same, ok := probe.ParseRecord(site.DNSType, record, recordHost)
+			return ok && same == record
+		})
+	})
+	if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+		err = db.ErrBusy
+	}
+	return found, err
 }

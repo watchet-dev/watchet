@@ -28,8 +28,8 @@ alert has source `ssl`, one incident per target (owner, 2026-12-16). A site with
 - **S12-LKP-1** The registered domain of a target is found by asking for its host, then for the host with its
   leftmost label removed, down to the TLD plus one label; the first name the registry knows is the domain. IP
   literals, single-label names and the special-use TLDs `localhost`, `local`, `localdomain`, `test`, `example`,
-  `invalid`, `onion`, `internal`, `alt`, `arpa`, `lan`, `home` and `corp` are skipped without a request, as is a
-  TLD that IANA does not list (`not_public`). No public suffix list is used.
+  `invalid`, `onion`, `internal`, `intranet`, `private`, `alt`, `arpa`, `lan`, `home` and `corp` are skipped without a
+  request, as is a TLD that IANA does not list (`not_public`). No public suffix list is used.
 - **S12-LKP-2** RDAP: a TLD with an HTTPS base URL in the IANA bootstrap (`https://data.iana.org/rdap/dns.json`,
   cached 7 days, a failed fetch retried after 10 minutes at the earliest) is asked `GET <base>domain/<name>`. The
   `expiration` event of the domain object is the expiry. 404, 400 and 422 mean the name is not registered; a

@@ -704,6 +704,7 @@ SOFTWARE.
 ================================================================================
 Go: LICENSE
 golang.org/x/crypto: LICENSE
+golang.org/x/net: LICENSE
 golang.org/x/sync: LICENSE
 golang.org/x/sys: LICENSE
 ================================================================================
@@ -739,6 +740,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ================================================================================
 Go: PATENTS
 golang.org/x/crypto: PATENTS
+golang.org/x/net: PATENTS
 golang.org/x/sync: PATENTS
 golang.org/x/sys: PATENTS
 ================================================================================

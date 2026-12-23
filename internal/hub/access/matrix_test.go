@@ -230,6 +230,7 @@ var matrix = []matrixRow{
 	{"POST /api/watchet/w/{ws}/sites/{id}/resume", wsWriteRow(200), ""},
 	{"POST /api/watchet/w/{ws}/sites/{id}/check-now", wsWriteRow(200), ""},
 	{"POST /api/watchet/w/{ws}/sites/test", wsWriteRow(200), ""},
+	{"POST /api/watchet/w/{ws}/sites/dns-records", wsWriteRow(200), ""},
 	{"GET /api/watchet/w/{ws}/sites/{id}/checks", wsReadRow, ""},
 	{"GET /api/watchet/w/{ws}/sites/{id}/uptime", wsReadRow, ""},
 	{"GET /api/watchet/w/{ws}/sites/uptime", wsReadRow, ""},
@@ -588,6 +589,9 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 		body = map[string]any{"ids": []string{f.issueID}, "action": "resolve"}
 	case "POST /api/watchet/w/{ws}/sites", "POST /api/watchet/w/{ws}/sites/test":
 		body = map[string]string{"url": "http://localhost/"}
+	case "POST /api/watchet/w/{ws}/sites/dns-records":
+		// A server name that never resolves (RFC 6761): the answer is 200 with the class of the failure.
+		body = map[string]string{"host": "example.com", "dns_type": "A", "dns_server": "ns.invalid"}
 	case "POST /api/watchet/w/{ws}/ssl":
 		body = map[string]string{"host": "another.test"}
 	case "PATCH /api/watchet/w/{ws}/sites/{id}":
@@ -843,7 +847,8 @@ func (f matrixFixture) machineCredentials(row matrixRow) apptest.ReqOption {
 }
 
 func (f matrixFixture) call(client *apptest.Client, req matrixRequest, opts ...apptest.ReqOption) *apptest.Response {
-	if !strings.HasSuffix(req.path, "/check-now") && !strings.HasSuffix(req.path, "/sites/test") {
+	if !strings.HasSuffix(req.path, "/check-now") && !strings.HasSuffix(req.path, "/sites/test") &&
+		!strings.HasSuffix(req.path, "/sites/dns-records") {
 		return client.Do(req.method, req.path, req.body, opts...)
 	}
 	stop, done := make(chan struct{}), make(chan struct{})

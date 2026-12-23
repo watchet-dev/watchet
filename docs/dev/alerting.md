@@ -134,3 +134,9 @@ multicast or a broadcast address, including the broadcast address of each of the
 TCP and ping checks resolve their host once with `egress.ResolveWorkspace`, which refuses the target when any
 address is refused, then connect or send only to those addresses: TCP through `egress.DialWorkspaceAddr`, ping
 through `egress.DialPing`, an unprivileged ICMP datagram socket that is checked again right before `connect`.
+
+DNS checks (`internal/hub/sites/probe/dns.go`) send their own queries, built and read with `dnsmessage`. A server the
+user named is a target like a TCP one: `egress.ResolveWorkspace`, then `egress.DialWorkspace`. The hub's name servers
+(`egress.Resolvers`, from `/etc/resolv.conf`) are the hub's configuration and are reached through the hub dialer, so
+what they alone know is kept from a workspace without private targets: internal names are refused, also as the target
+of an alias in an answer, and private addresses in an answer are hidden.

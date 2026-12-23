@@ -248,6 +248,28 @@ func TestS11_ERR_1_S2_PRB_6_CheckReasons(t *testing.T) {
 	}
 }
 
+func TestS22_ERR_1_DNSReasons(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ lang, raw, want string }{
+		{"en", "dns: query refused", "The DNS server refused the query"},
+		{"ru", "dns: query refused", "DNS-сервер отклонил запрос"},
+		{"en", "dns: server not found", "The name of the DNS server does not resolve"},
+		{"ru", "dns: server not found", "Имя DNS-сервера не найдено"},
+		{"en", "dns: alias not resolved by this server", "The name is an alias this DNS server does not resolve"},
+		{"ru", "dns: alias not resolved by this server", "Имя указывает на другое (CNAME), а этот DNS-сервер его не разрешает"},
+		{"en", "dns: expected A 1.1.1.1; got no record", "Expected A 1.1.1.1, got no record"},
+		{"ru", "dns: expected A 1.1.1.1; got no record", "Ожидалось A: 1.1.1.1, получено: записи нет"},
+		{"ru", "dns: expected A 1.1.1.1, 9.9.9.9 +2 more; got private address, 8.8.8.8", "Ожидалось A: 1.1.1.1, 9.9.9.9 и ещё 2, получено: приватный адрес, 8.8.8.8"},
+		{"en", "dns: expected no TXT record; got v=spf1 -all", "Expected no TXT record, got v=spf1 -all"},
+		{"ru", "dns: expected no TXT record; got v=spf1 -all", "Записи TXT быть не должно, получено: v=spf1 -all"},
+	} {
+		_, body := alerttext.New(tc.lang, "UTC").Message(alerttext.Alert{Event: "point", Kind: "test", Name: "n", Reason: tc.raw, Started: opened, At: opened})
+		if body != tc.want {
+			t.Errorf("%s %q: %q, want %q", tc.lang, tc.raw, body, tc.want)
+		}
+	}
+}
+
 func TestS2_SSL_4_S9_MSG_2_S9_MSG_3_LinkedClosesTheAlert(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ lang, title, reason string }{

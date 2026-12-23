@@ -93,6 +93,18 @@ var reasons = []reasonRule{
 	exact("timeout", shown, "Timed out", "Превышено время ожидания"),
 	exact("dns: no such host", shown, "Domain not found", "Домен не найден"),
 	exact("dns: lookup failed", shown, "DNS lookup failed", "Ошибка DNS"),
+	exact("dns: query refused", shown, "The DNS server refused the query", "DNS-сервер отклонил запрос"),
+	exact("dns: server not found", shown, "The name of the DNS server does not resolve", "Имя DNS-сервера не найдено"),
+	exact("dns: alias not resolved by this server", shown, "The name is an alias this DNS server does not resolve",
+		"Имя указывает на другое (CNAME), а этот DNS-сервер его не разрешает"),
+	custom(`(?s)^dns: expected no ([A-Z]+) record; got (.+)$`, func(l Locale, m []string) string {
+		return l.t(text{"Expected no {type} record, got {got}", "Записи {type} быть не должно, получено: {got}"},
+			"type", m[1], "got", l.records(m[2]))
+	}),
+	custom(`(?s)^dns: expected ([A-Z]+) (.+?); got (.+)$`, func(l Locale, m []string) string {
+		return l.t(text{"Expected {type} {want}, got {got}", "Ожидалось {type}: {want}, получено: {got}"},
+			"type", m[1], "want", l.records(m[2]), "got", l.records(m[3]))
+	}),
 	exact("tls: unknown authority", shown, "Certificate from an unknown authority", "Сертификат неизвестного центра"),
 	exact("tls: certificate expired or not yet valid", shown, "Certificate expired or not yet valid", "Сертификат истёк или ещё не действует"),
 	exact("tls: hostname mismatch", shown, "Certificate does not match the host name", "Сертификат не соответствует имени хоста"),
@@ -327,6 +339,27 @@ var applyErrors = map[string]string{
 	"the network rules of the workspace do not allow the address of the new storage":     "сетевые правила пространства запрещают адрес нового хранилища",
 	"the new storage failed":                                                             "ошибка нового хранилища",
 	"the hub failed, see its log":                                                        "ошибка на хабе, подробности в его журнале",
+}
+
+var moreRecords = regexp.MustCompile(` \+(\d+) more$`)
+
+// records translates the words of a list of DNS records (S22-CMP-2); the records themselves stay as they are.
+func (l Locale) records(list string) string {
+	if list == "no record" {
+		return l.t(text{"no record", "записи нет"})
+	}
+	more := moreRecords.FindStringSubmatch(list)
+	parts := strings.Split(moreRecords.ReplaceAllString(list, ""), ", ")
+	for i, part := range parts {
+		if part == "private address" {
+			parts[i] = l.t(text{"a private address", "приватный адрес"})
+		}
+	}
+	list = strings.Join(parts, ", ")
+	if more != nil {
+		list += l.t(text{" and {n} more", " и ещё {n}"}, "n", more[1])
+	}
+	return list
 }
 
 var bucketTarget = regexp.MustCompile(`^bucket (.+) at (.+)$`)

@@ -203,6 +203,7 @@ func TestS2_API_0_RouteBounds(t *testing.T) {
 		"POST /sites":                {160 << 10, 0, 0},
 		"PATCH /sites/{id}":          {160 << 10, 0, 0},
 		"POST /sites/test":           {160 << 10, 70 * time.Second, 75 * time.Second},
+		"POST /sites/dns-records":    {64 << 10, 70 * time.Second, 75 * time.Second},
 		"POST /sites/{id}/check-now": {64 << 10, 70 * time.Second, 75 * time.Second},
 		"POST /ssl/{id}/check-now":   {64 << 10, 20 * time.Second, 0},
 	}

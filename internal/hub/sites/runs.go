@@ -10,6 +10,7 @@ import (
 
 	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/sites/domain"
 	"github.com/watchet-dev/watchet/internal/hub/sites/probe"
 	"github.com/watchet-dev/watchet/internal/hub/sites/schedule"
 )
@@ -171,8 +172,11 @@ func (s *Service) checkSite(ctx context.Context, workspace string, site Site) (p
 	return s.probe.Check(ctx, r), nil
 }
 
-// rawCheck runs a TCP or ping check.
+// rawCheck runs a TCP, ping or DNS check.
 func (s *Service) rawCheck(ctx context.Context, workspace string, site Site) probe.Result {
+	if site.Type == typeDNS {
+		return s.dns.Check(ctx, dnsProbe(workspace, site))
+	}
 	target := probe.Target{WorkspaceID: workspace, Host: site.Host, Timeout: time.Duration(site.TimeoutMS) * time.Millisecond}
 	if site.Type == typePing {
 		return s.ping.Check(ctx, target)
@@ -181,6 +185,14 @@ func (s *Service) rawCheck(ctx context.Context, workspace string, site Site) pro
 		target.Port = uint16(*site.Port)
 	}
 	return s.tcp.Check(ctx, target)
+}
+
+func dnsProbe(workspace string, site Site) probe.DNSTarget {
+	return probe.DNSTarget{
+		WorkspaceID: workspace, Name: site.Host, Type: site.DNSType, Mode: site.DNSMode, Records: site.DNSRecords,
+		Server: serverHost(site.DNSServer), Port: serverPort(site.DNSServer), Public: domain.Public,
+		Timeout: time.Duration(site.TimeoutMS) * time.Millisecond,
+	}
 }
 
 func (s *Service) probeRequest(workspace string, site Site) (probe.Request, error) {
