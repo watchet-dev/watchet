@@ -43,6 +43,7 @@ Numbering continues Stage 3.
 | 128 | `GET errors/issues/{id}/events` | Member | — | — | — | 200 page of `EventItem` |
 | 129 | `GET errors/issues/{id}/events/{eventId}` | Member | — | — | — | 200 `EventDetail` |
 | 130 | `GET errors/issues/{id}/histogram` | Member | — | — | — | 200 `Histogram` |
+| 157 | `GET errors/projects/histogram` | Member | — | — | — | 200 `{project_id: Histogram}` |
 
 ## Types
 
@@ -50,7 +51,7 @@ Numbering continues Stage 3.
 Project       {id, int_id, name, platform, dsn, public_key, allowed_origins:[…], rate_limit_per_min, retention_d,
                storage_budget_mb, max_issues, paused, muted_until_ms, scrub_enabled, ip_mode, keep_email, keep_extra,
                alert_include_message, min_alert_level, alert_envs:[…], stored_bytes,
-               dropped:{rate, size, invalid, flood, budget}, created, updated}
+               dropped:{rate, size, invalid, flood, budget}, last_event_ms, created, updated}
 ProjectDetail Project + usage:{events, issues, unresolved}
 Issue         {id, project_id, title, culprit, level, platform, status, first_seen_ms, last_seen_ms, event_count,
                user_count, environments:[…], first_release, last_release, last_env, last_received_ms, resolved_ms,
@@ -142,6 +143,18 @@ Writable project fields (create and PATCH): `name`, `platform`, `allowed_origins
   a larger selection in parts of 100.
 - **S4-API-14** Project list items are `ProjectDetail`: each carries the `usage` route 118 returns for that project
   (added 2026-12-12 so the errors list sends one request instead of one per project).
+- **S4-API-15** `last_event_ms` is the receipt time of the project's last counted event (`S4-ISS-8`), `null` when it
+  never had one, or had no issue left when migration 0030 ran (`S4-DB-7`). It outlives the event, its issue and the
+  retention.
+- **S4-API-16** Histograms of many projects (route 157): `ids` (comma-separated, 1–50 project ids of this workspace;
+  an empty id or more than 50 → 400 `bad_request`; another workspace's, a deleted or an unknown id → 404); each
+  project maps to the `Histogram` of its last 24 hours, with the buckets of `S4-API-11`, from
+  `error_project_counts_1h`.
+- **S4-API-17** The "By project" list shows, per project, a sparkline of route 157 on its own scale from zero, the
+  number of events in those 24 hours and the time of the last event. A project without a last event says "No events
+  yet" instead; one without events in 24 hours shows a flat line, 0 and its last event. The list loads the sparklines
+  of all its projects after each of its own polls, without a second timer, and stays usable when that request fails.
+  Below 1024 px the activity moves under the name. `[manual]`
 
 ## Rate limits
 
@@ -178,7 +191,7 @@ including the suspended and deleted variants).
 | # | Route | anon | other | obs | dev | adm | mach |
 |---|---|---|---|---|---|---|---|
 | 113–115 | ingest without a Sentry key | 401 | 401 | 401 | 401 | 401 | 401 |
-| 116, 118, 123, 124, 128–130 | workspace reads | 401 | 404 | 200 | 200 | 403 | 401 |
+| 116, 118, 123, 124, 128–130, 157 | workspace reads | 401 | 404 | 200 | 200 | 403 | 401 |
 | 117, 119–122, 125–127 | workspace writes | 401 | 404 | 403 | 2xx | 403 | 401 |
 
 - **S4-MAT-1** Every row above holds for every route it covers; the ingest row also holds with a session cookie

@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"net/http"
+	"slices"
+	"strings"
 
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/errtrack"
@@ -43,6 +45,19 @@ func (a Routes) getProject(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	p, err := a.projectDetail(ctx, nil, workspace(ctx), r.PathValue("id"))
 	return respond(w, 200, p, err)
+}
+
+// maxBatchIDs caps the ids of one batch read, as in the sites routes.
+const maxBatchIDs = 50
+
+func (a Routes) projectHistograms(w http.ResponseWriter, r *http.Request) error {
+	ids := strings.Split(r.URL.Query().Get("ids"), ",")
+	if len(ids) > maxBatchIDs || slices.Contains(ids, "") {
+		return badQuery()
+	}
+	ctx := r.Context()
+	out, err := a.Errors.ProjectHistograms(ctx, workspace(ctx), ids)
+	return respond(w, 200, out, err)
 }
 
 func (a Routes) createProject(w http.ResponseWriter, r *http.Request) error {

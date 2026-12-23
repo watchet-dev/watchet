@@ -2,6 +2,7 @@ package errtrack
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/hub/db"
@@ -58,7 +59,8 @@ func listEvents(ctx context.Context, q db.Querier, scope projectScope, id string
 	return list, rows.Err()
 }
 
-func fillHistogram(ctx context.Context, q db.Querier, scope projectScope, id string, start, end int64, counts []int64) error {
+func fillHistogram(ctx context.Context, q db.Querier, scope projectScope, id string, h Histogram) error {
+	start, end := h.span()
 	rows, err := q.QueryContext(ctx, `SELECT c.ts,c.n FROM error_counts_1h c
 		WHERE c.issue_id=(SELECT i.id`+scopedIssue+`) AND c.ts BETWEEN ? AND ?`,
 		scope.workspace, scope.project, id, start, end)
@@ -71,9 +73,39 @@ func fillHistogram(ctx context.Context, q db.Querier, scope projectScope, id str
 		if err := rows.Scan(&timestamp, &count); err != nil {
 			return err
 		}
-		counts[(timestamp-start)/3600] = count
+		h.N[(timestamp-start)/3600] = count
 	}
 	return rows.Err()
+}
+
+// fillProjectHistograms adds the hourly counts of the live projects among ids and returns how many projects it found.
+func fillProjectHistograms(ctx context.Context, q db.Querier, workspace string, ids []string, out map[string]Histogram) (int, error) {
+	list, err := json.Marshal(ids)
+	if err != nil {
+		return 0, err
+	}
+	start, end := out[ids[0]].span()
+	rows, err := q.QueryContext(ctx, `SELECT p.id,c.ts,c.n FROM error_projects p
+		LEFT JOIN error_project_counts_1h c ON c.project_id=p.id AND c.ts BETWEEN ? AND ?
+		WHERE p.workspace_id=? AND p.deleted_ms IS NULL AND p.id IN (SELECT value FROM json_each(?))`,
+		start, end, workspace, string(list))
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	found := map[string]bool{}
+	for rows.Next() {
+		var id string
+		var timestamp, count *int64
+		if err := rows.Scan(&id, &timestamp, &count); err != nil {
+			return 0, err
+		}
+		found[id] = true
+		if timestamp != nil {
+			out[id].N[(*timestamp-start)/3600] = *count
+		}
+	}
+	return len(found), rows.Err()
 }
 
 func dashboard(ctx context.Context, q db.Querier, workspace string, now time.Time) (dashboardSummary, error) {

@@ -36,7 +36,7 @@ type projectRow struct {
 	rateLimit, retentionDays, budgetMiB, maxIssues                                     int
 	paused, scrubEnabled, keepEmail, keepExtra, alertIncludeMessage                    bool
 	ipMode, minAlertLevel                                                              string
-	mutedUntil, deleted                                                                *int64
+	mutedUntil, deleted, lastEvent                                                     *int64
 	storedBytes, droppedRate, droppedSize, droppedInvalid, droppedFlood, droppedBudget int64
 	digestWindow, digestCount                                                          int64
 	created, updated                                                                   int64
@@ -46,7 +46,7 @@ const projectColumns = `p.id, p.workspace_id, p.int_id, p.name, p.platform, p.pu
 	p.allowed_origins, p.rate_limit_per_min, p.retention_d, p.storage_budget_mb, p.max_issues, p.paused,
 	p.muted_until_ms, p.scrub_enabled, p.ip_mode, p.keep_email, p.keep_extra, p.alert_include_message,
 	p.min_alert_level, p.alert_envs, p.stored_bytes, p.dropped_rate, p.dropped_size, p.dropped_invalid,
-	p.dropped_flood, p.dropped_budget, p.digest_window_ms, p.digest_count, p.deleted_ms, p.created, p.updated`
+	p.dropped_flood, p.dropped_budget, p.digest_window_ms, p.digest_count, p.deleted_ms, p.last_event_ms, p.created, p.updated`
 
 type scanner interface{ Scan(...any) error }
 
@@ -56,7 +56,7 @@ func scanProject(row scanner) (p projectRow, err error) {
 		&origins, &p.rateLimit, &p.retentionDays, &p.budgetMiB, &p.maxIssues, &p.paused, &p.mutedUntil,
 		&p.scrubEnabled, &p.ipMode, &p.keepEmail, &p.keepExtra, &p.alertIncludeMessage, &p.minAlertLevel,
 		&envs, &p.storedBytes, &p.droppedRate, &p.droppedSize, &p.droppedInvalid, &p.droppedFlood, &p.droppedBudget,
-		&p.digestWindow, &p.digestCount, &p.deleted, &p.created, &p.updated)
+		&p.digestWindow, &p.digestCount, &p.deleted, &p.lastEvent, &p.created, &p.updated)
 	if err != nil {
 		return p, storeError(err)
 	}
@@ -185,6 +185,18 @@ func incrementHour(ctx context.Context, tx *db.Tx, scope projectScope, issueID s
 		ON CONFLICT (issue_id, ts) DO UPDATE SET n=n+1 RETURNING n`,
 		hour, scope.workspace, scope.project, issueID).Scan(&count)
 	return count, storeError(err)
+}
+
+// recordActivity adds an envelope's counted events to the project's hour and moves its last event (S4-ISS-8).
+func recordActivity(ctx context.Context, tx *db.Tx, scope projectScope, received, events int64) error {
+	res, err := tx.ExecContext(ctx, `UPDATE error_projects SET last_event_ms=max(COALESCE(last_event_ms,0),?)
+		WHERE workspace_id=? AND id=? AND deleted_ms IS NULL`, received, scope.workspace, scope.project)
+	if err := requireChange(res, err); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO error_project_counts_1h (project_id, ts, n) VALUES (?,?,?)
+		ON CONFLICT (project_id, ts) DO UPDATE SET n=n+excluded.n`, scope.project, receiptHour(received), events)
+	return err
 }
 
 func insertUserHash(ctx context.Context, tx *db.Tx, scope projectScope, issueID string, hash [16]byte) (bool, error) {

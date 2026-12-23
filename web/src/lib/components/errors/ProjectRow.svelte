@@ -1,24 +1,33 @@
 <script lang="ts">
-	// One project in the Errors page's "By project" list: name, platform, open issues, stored events
-	// and size; menu with settings, DSN, rotate key and delete (the last two behind a password confirm).
+	// One project in the Errors page's "By project" list: name, platform, open issues, activity, stored
+	// events and size; menu with settings, DSN, rotate key and delete (the last two behind a password confirm).
 	import BellOff from '@lucide/svelte/icons/bell-off';
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import { isMuted } from '#lib/components/common/mute.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { goto } from '$app/navigation';
 	import { api, ws } from '#lib/api/http.js';
-	import type { ProjectDetail } from '#lib/api/types/errors.js';
+	import type { Histogram, ProjectDetail } from '#lib/api/types/errors.js';
 	import { t, tn } from '#lib/i18n/index.svelte.js';
 	import Badge from '#lib/components/common/StatusBadge.svelte';
 	import ConfirmPassword from '#lib/components/common/ConfirmPassword.svelte';
 	import { formatBytes } from '#lib/utils/bytes.js';
 	import { formatNumber } from '#lib/utils/format.js';
 	import Modal from '#lib/components/common/Modal.svelte';
+	import ProjectActivity from './ProjectActivity.svelte';
 	import SetupGuide from './SetupGuide.svelte';
 	import { buttonVariants } from '#lib/components/ui/button/index.js';
 
-	type Props = { slug: string; project: ProjectDetail; canWrite: boolean; onchanged: () => void };
-	let { slug, project, canWrite, onchanged }: Props = $props();
+	type Props = {
+		slug: string;
+		project: ProjectDetail;
+		spark?: Histogram;
+		/** The sparklines could not be loaded. */
+		sparkFailed: boolean;
+		canWrite: boolean;
+		onchanged: () => void;
+	};
+	let { slug, project, spark, sparkFailed, canWrite, onchanged }: Props = $props();
 
 	let showDsn = $state(false);
 	let rotating = $state(false);
@@ -36,7 +45,9 @@
 	}
 </script>
 
-<div class="flex items-center gap-3 border-t border-border-subtle px-5 py-3 hover:bg-fill-hover">
+<div
+	class="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border-subtle px-5 py-3 hover:bg-fill-hover lg:flex-nowrap"
+>
 	<a href={ws(slug, `/errors/${project.id}`)} class="min-w-0 flex-1">
 		<span class="flex items-center gap-2">
 			<span class="truncate font-semibold">{project.name}</span>
@@ -55,7 +66,8 @@
 			</span>
 		</span>
 	</a>
-	<span class="text-right">
+	<ProjectActivity last={project.last_event_ms} {spark} failed={sparkFailed} />
+	<span class="text-right lg:min-w-20">
 		<span class="block font-mono text-[0.8125rem] font-medium tabular-nums">
 			{formatNumber(project.usage.events)}
 		</span>

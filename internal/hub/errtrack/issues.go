@@ -85,7 +85,7 @@ func (s *Service) commitWithCheck(ctx context.Context, auth authenticatedProject
 				return err
 			}
 		}
-		before := p.storedBytes
+		before, counted := p.storedBytes, int64(0)
 		for _, event := range events {
 			if !samePrivacy(auth.project, p) {
 				if err := event.applyPrivacy(p, netip.Addr{}); err != nil {
@@ -96,8 +96,16 @@ func (s *Service) commitWithCheck(ctx context.Context, auth authenticatedProject
 			if err != nil {
 				return err
 			}
+			if id != "" {
+				counted++
+			}
 			if issueID == "" {
 				issueID = id
+			}
+		}
+		if counted > 0 {
+			if err := recordActivity(ctx, tx, p.scope(), auth.received.UnixMilli(), counted); err != nil {
+				return err
 			}
 		}
 		if p.storedBytes != before {
@@ -175,8 +183,7 @@ func (s *Service) recordEvent(ctx context.Context, tx *db.Tx, p *projectRow, pre
 	if err := updateIssue(ctx, tx, scope, issue); err != nil {
 		return "", err
 	}
-	hour := time.UnixMilli(e.Received).Truncate(time.Hour).Unix()
-	count, err := incrementHour(ctx, tx, scope, issue.id, hour)
+	count, err := incrementHour(ctx, tx, scope, issue.id, receiptHour(e.Received))
 	if err != nil {
 		return "", err
 	}
@@ -201,6 +208,11 @@ func (s *Service) recordEvent(ctx context.Context, tx *db.Tx, p *projectRow, pre
 		*hubBytes += size - trimmed
 	}
 	return issue.id, s.emitAlert(ctx, tx, p, issue, e, kind)
+}
+
+// receiptHour is the start of the hour, in Unix seconds, that counts an event received at ms.
+func receiptHour(ms int64) int64 {
+	return time.UnixMilli(ms).Truncate(time.Hour).Unix()
 }
 
 func (s *Service) eventIssue(ctx context.Context, tx *db.Tx, p projectRow, prepared preparedEvent) (issueRow, bool, error) {

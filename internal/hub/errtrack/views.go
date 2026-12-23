@@ -213,13 +213,37 @@ func (s *Service) Histogram(ctx context.Context, workspace, id string, hours int
 	if err != nil {
 		return Histogram{}, err
 	}
-	current := s.clock.Now().Truncate(time.Hour).Unix()
-	start := current - int64(hours-1)*3600
+	out := emptyHistogram(s.clock.Now(), hours)
+	err = fillHistogram(ctx, q, projectScope{workspace, i.projectID}, id, out)
+	return out, err
+}
+
+// emptyHistogram returns the zero buckets of the last hours, the current one last.
+func emptyHistogram(now time.Time, hours int) Histogram {
+	start := now.Truncate(time.Hour).Unix() - int64(hours-1)*3600
 	out := Histogram{Step: 3600, TS: make([]int64, hours), N: make([]int64, hours)}
 	for n := range hours {
 		out.TS[n] = (start + int64(n)*3600) * 1000
 	}
-	err = fillHistogram(ctx, q, projectScope{workspace, i.projectID}, id, start, current, out.N)
+	return out
+}
+
+// span returns the first and the last bucket in Unix seconds, as the count tables store them.
+func (h Histogram) span() (start, end int64) {
+	return h.TS[0] / 1000, h.TS[len(h.TS)-1] / 1000
+}
+
+// ProjectHistograms returns the last 24 hours of the requested projects by ID (S4-API-16).
+func (s *Service) ProjectHistograms(ctx context.Context, workspace string, ids []string) (map[string]Histogram, error) {
+	now := s.clock.Now()
+	out := make(map[string]Histogram, len(ids))
+	for _, id := range ids {
+		out[id] = emptyHistogram(now, 24)
+	}
+	found, err := fillProjectHistograms(ctx, s.db.Reader(), workspace, ids, out)
+	if err == nil && found != len(out) {
+		err = db.ErrNotFound
+	}
 	return out, err
 }
 

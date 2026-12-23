@@ -274,6 +274,7 @@ var matrix = []matrixRow{
 	{"GET /api/watchet/w/{ws}/errors/projects", wsReadRow, ""},
 	{"POST /api/watchet/w/{ws}/errors/projects", wsWriteRow(201), ""},
 	{"GET /api/watchet/w/{ws}/errors/projects/{id}", wsReadRow, ""},
+	{"GET /api/watchet/w/{ws}/errors/projects/histogram", wsReadRow, ""},
 	{"PATCH /api/watchet/w/{ws}/errors/projects/{id}", wsWriteRow(200), ""},
 	{"DELETE /api/watchet/w/{ws}/errors/projects/{id}", wsWriteRow(204), "errors.delete"},
 	{"POST /api/watchet/w/{ws}/errors/projects/{id}/rotate-key", wsWriteRow(200), "errors.rotate_key"},
@@ -609,7 +610,7 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 			body = nil
 		}
 	}
-	if strings.HasSuffix(path, "/sparklines") || strings.HasSuffix(path, "/sites/uptime") {
+	if strings.HasSuffix(path, "/sparklines") || strings.HasSuffix(path, "/sites/uptime") || strings.HasSuffix(path, "/projects/histogram") {
 		path += "?ids=" + id
 	}
 	if strings.HasSuffix(path, "/backups/runs") {

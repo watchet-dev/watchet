@@ -254,7 +254,7 @@ func insecureTLSExceptions(file string, source *ast.File) map[token.Pos]bool {
 }
 
 var (
-	errorTableWrite     = regexp.MustCompile("(?i)\\b(?:DELETE\\s+FROM|UPDATE(?:\\s+OR\\s+\\w+)?|INTO|TABLE)\\s+[`\\\"\\[]?(?:error_projects|error_issues|error_events|error_event_ids|error_counts_1h|error_user_hashes)\\b")
+	errorTableWrite     = regexp.MustCompile("(?i)\\b(?:DELETE\\s+FROM|UPDATE(?:\\s+OR\\s+\\w+)?|INTO|TABLE)\\s+[`\\\"\\[]?(?:error_projects|error_issues|error_events|error_event_ids|error_counts_1h|error_user_hashes|error_project_counts_1h)\\b")
 	errorQuotaWrite     = regexp.MustCompile(`(?is)\bUPDATE\s+workspaces\s+SET\s+[^;]*?\blimit_error_projects\s*=`)
 	backupTableWrite    = regexp.MustCompile("(?i)\\b(?:DELETE\\s+FROM|UPDATE(?:\\s+OR\\s+\\w+)?|INTO|TABLE)\\s+[`\\\"\\[]?(?:backup_repos|backup_sources|backup_jobs|backup_runs|backup_snapshots|backup_read_tokens)\\b")
 	backupQuotaWrite    = regexp.MustCompile(`(?is)\bUPDATE\s+workspaces\s+SET\s+[^;]*?\blimit_backup_gb\s*=`)

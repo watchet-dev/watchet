@@ -46,6 +46,7 @@ type Project struct {
 	AlertEnvs           []string `json:"alert_envs"`
 	StoredBytes         int64    `json:"stored_bytes"`
 	Dropped             Drops    `json:"dropped"`
+	LastEvent           *int64   `json:"last_event_ms"`
 	Created             int64    `json:"created"`
 	Updated             int64    `json:"updated"`
 }
@@ -80,7 +81,7 @@ func (p projectRow) view() Project {
 		ScrubEnabled: p.scrubEnabled, IPMode: p.ipMode, KeepEmail: p.keepEmail, KeepExtra: p.keepExtra,
 		AlertIncludeMessage: p.alertIncludeMessage, MinAlertLevel: p.minAlertLevel, AlertEnvs: p.alertEnvs,
 		StoredBytes: p.storedBytes, Dropped: Drops{p.droppedRate, p.droppedSize, p.droppedInvalid, p.droppedFlood, p.droppedBudget},
-		Created: p.created, Updated: p.updated,
+		LastEvent: p.lastEvent, Created: p.created, Updated: p.updated,
 	}
 }
 

@@ -395,6 +395,12 @@ CREATE TABLE error_issues (
     CHECK (status = 'ignored' OR (ignored_until_ms IS NULL AND ignore_until_count IS NULL)),
     CHECK (first_seen_ms <= last_seen_ms)
 ) STRICT;
+CREATE TABLE error_project_counts_1h (
+    project_id TEXT NOT NULL REFERENCES error_projects (id) ON DELETE CASCADE,
+    ts         INTEGER NOT NULL CHECK (ts % 3600 = 0),
+    n          INTEGER NOT NULL CHECK (n >= 1),
+    PRIMARY KEY (project_id, ts)
+) STRICT, WITHOUT ROWID;
 CREATE TABLE error_projects (
     id                    TEXT PRIMARY KEY,
     workspace_id          TEXT NOT NULL REFERENCES workspaces (id),
@@ -434,7 +440,7 @@ CREATE TABLE error_projects (
     deleted_ms            INTEGER,
     created               INTEGER NOT NULL,
     updated               INTEGER NOT NULL
-) STRICT;
+, last_event_ms INTEGER) STRICT;
 CREATE TABLE error_user_hashes (
     issue_id TEXT NOT NULL REFERENCES error_issues (id) ON DELETE CASCADE,
     h        BLOB NOT NULL CHECK (length(h) = 16),

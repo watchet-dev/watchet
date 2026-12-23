@@ -512,9 +512,9 @@ sparklines every 60 s. SSL is a tab of Sites, not its own nav item.
 ### Errors
 
 - **`/errors`**: project cards with name, platform icon, open issues, 24 h
-  sparkline and last event; actions add, edit, show DSN, rotate key
-  (confirm), delete (confirm). The empty state links to "Create an error
-  project".
+  sparkline with the number of events, and last event; actions add, edit,
+  show DSN, rotate key (confirm), delete (confirm). The empty state links to
+  "Create an error project".
 - **Add project**: name, platform (Laravel/PHP, JS browser, Node, Python, Go,
   other), allowed origins, rate limit. After saving: the DSN with Copy, tabbed
   snippets with the platform preselected, and "Send test event" confirmed by

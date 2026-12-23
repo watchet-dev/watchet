@@ -40,6 +40,8 @@ export type Project = {
 	alert_envs: string[];
 	stored_bytes: number;
 	dropped: { rate: number; size: number; invalid: number; flood: number; budget: number };
+	/** Receipt time of the last event, kept after the event is deleted; null before the first (S4-API-15). */
+	last_event_ms: number | null;
 	created: number;
 	updated: number;
 };
