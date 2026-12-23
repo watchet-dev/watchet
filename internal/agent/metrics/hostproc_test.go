@@ -23,3 +23,15 @@ func TestS3_COL_9_HostProc(t *testing.T) {
 		t.Fatal(sampleValues(got))
 	}
 }
+
+func TestS3_COL_10_HostSensors(t *testing.T) {
+	got := NewCollector(os.DirFS("/"), clock.Real(), nil, nil).Read(t.Context(), 100, true, Filters{}).Temps
+	if got == nil {
+		t.Fatal("the sensors were not listed")
+	}
+	for _, sensor := range *got {
+		if sensor.Name == "" || sensor.C != nil && (*sensor.C < -40 || *sensor.C > 125) {
+			t.Error(sensor)
+		}
+	}
+}
