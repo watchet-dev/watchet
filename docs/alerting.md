@@ -192,6 +192,9 @@ open, with the time it began ("Since 14:05 (3 h)"), and the alert of one whose s
 incident that began and resolved during the mute sends nothing, and single notices such as a new error are not
 sent later.
 
+For planned work, a [maintenance window](maintenance.md) silences several objects or the whole workspace at a set
+time, and downtime inside it does not count against uptime.
+
 ## Buttons in Telegram
 
 A Telegram alert about an open incident carries the button **Acknowledge** and, for a site, a certificate host, a

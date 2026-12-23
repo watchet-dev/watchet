@@ -584,6 +584,22 @@ The hub storage card is on `/admin/settings`.
   restic --no-lock dump <short_id> /<file> --target <file>   # writes the file directly, no byte-changing redirect
   ```
 
+### Maintenance
+
+- **`/w/[slug]/maintenance`**: "Running now" (name, what it covers, "until
+  14:30" badge, End now with a confirmation), "Planned" (name, schedule in
+  words with its time zone, next start, length, what it covers, Edit and
+  Delete) and "Past" (name, start, end, length; 20 at a time). Actions Start
+  now and Plan a window, only with `maintenance.manage`. Polled every 15 s.
+- **Plan or edit a window** (sheet): name, repeat, start and time zone (the
+  user's by default), weekdays for a weekly one, length in hours and minutes,
+  last date, and what it covers: the whole workspace, or groups, sites,
+  servers and heartbeats picked from a searchable list. **Start now** (sheet)
+  asks only for the name, the minutes (15 min to 4 h as buttons) and what it
+  covers.
+- The pages of a covered site, server and heartbeat show a "Maintenance until
+  14:30" badge next to the status.
+
 ### Notifications
 
 - **`/w/[slug]/notifications`**: tabs Channels (type icon, name, masked

@@ -369,10 +369,11 @@ read routes share it.
   over those checks' latency (0 when none). For the current hour the end is now, and the unseen rest of the hour
   counts as neither known nor unknown (it is left out of every sum).
 - **S2-UP-3** Uptime over a set of hours = `1 − Σdown_s / Σknown_s` with `known_s = hour seconds − paused_s −
-  unknown_s`, rounded to 4 decimals; `null` when `Σknown_s` is 0. Windows are hour-aligned: `h24` = the current
+  unknown_s − maint_s` (downtime inside maintenance windows, S20-UP-1), rounded to 4 decimals; `null` when `Σknown_s` is 0. Windows are hour-aligned: `h24` = the current
   hour plus the 23 before it, `d7`, `d30`, `d90` the same with 168, 720, 2160 hours. A UTC day's `pct` uses its
   hours the same way; `avg_ms` = the checks-weighted mean of its hours (`null` without checks); `partial` =
-  `Σknown_s / (day seconds − Σpaused_s) < 0.5`, false when the whole day was paused (then `pct` is `null`).
+  `Σknown_s / (day seconds − Σpaused_s − Σmaint_s) < 0.5`, false when the whole day was paused or in maintenance
+  (then `pct` is `null`).
 - **S2-UP-4** Reads use `site_checks_1h` for hours that have a row; the current hour and closed hours newer than the
   maintenance watermark are computed live with the same function, at most the current hour and the 2 newest
   closed hours per site per request; any other hour without a row counts as fully unknown (never an error).
