@@ -50,6 +50,8 @@
   than the owner get only when an owner grants it.
 - Migration 0035 adds the tables of status pages, incident messages, report schedules and sent reports, and the public
   text of maintenance windows.
+- Show a day with a short downtime, up to about 7 minutes, in yellow on the uptime bars of sites and status pages.
+  Orange now means 7 to 14 minutes, red still more than that. See [Sites](docs/sites.md#history).
 
 ## v0.3.1
 

@@ -182,7 +182,9 @@ The site's page shows:
 
 - **Uptime**: daily bars over 7, 30 or 90 days. Paused time, time without checks and downtime inside a
   [maintenance window](maintenance.md) do not count; a day with too little data is shown as partial, and one that was
-  down only during maintenance is blue. Days are in UTC.
+  down only during maintenance is blue. A day without downtime is green, from 99.5% (up to about 7 minutes down) yellow,
+  from 99% (about 14 minutes) orange, below that red; [status pages](status-pages.md) use the same colors. Days are in
+  UTC.
 - **Response time**: over 1 hour, 24 hours, 7, 30 or 90 days.
 - **Incidents** and **Recent checks**, and the site's **Check settings**.
 

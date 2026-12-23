@@ -31,6 +31,7 @@ colors:
   success: "#29ea9e"
   danger: "#ff5a5f"
   warning: "#f08a3c"
+  caution: "#e3ba00"
   info: "#3a93e6"
   neutral: "#686968"
   success-tint: "#29ea9e14"
@@ -345,7 +346,7 @@ is white on dark, the brightest object on any screen, so the next action is
 always obvious. With nothing broken, a screen is nearly colorless, and a
 problem is the first thing the eye finds.
 
-Color carries information. Status colors (green, red, orange, blue) appear
+Color carries information. Status colors (green, red, orange, yellow, blue) appear
 only where they mean a state. Brand green is the signature and is used
 sparingly: the logo, the hero accent on the site, text selection, a few brand
 moments. Brand blue marks what you can interact with: links, focus, the
@@ -415,13 +416,14 @@ content that scrolls under it.
 | `success` | `#29ea9e` | 0.83 0.18 160 | Up, resolved, valid, backup succeeded |
 | `danger` | `#ff5a5f` | 0.69 0.20 22 | Down, failed, expired, unresolved error, destructive actions |
 | `warning` | `#f08a3c` | 0.73 0.15 54 | Degraded, expiring soon, threshold reached, slow |
+| `caution` | `#e3ba00` | 0.80 0.16 93 | A day with a short downtime, only in uptime bars |
 | `info` | `#3a93e6` | 0.65 0.15 250 | Maintenance, informational notices |
 | `neutral` | `#686968` | 0.52 0.003 145 | Paused, pending, unknown, no data |
 
 Each status color has a `-tint` (8 to 9% alpha, badge and callout fill) and an
 `-edge` (25 to 31% alpha, badge and callout border). The neutral status uses `neutral-tint` and
 `neutral-edge`, and its text is `text-tertiary`, because `neutral` itself is
-too dark for text.
+too dark for text. `caution` has neither: no badge or callout uses it.
 
 ### Data visualization
 
@@ -459,7 +461,7 @@ Checked against `canvas`, `surface`, `surface-raised` and `surface-selected`:
 
 - `text-primary`, `text-secondary`, `text-tertiary` pass AA everywhere;
   `text-muted` is 4.58:1 at worst (on `surface-selected`).
-- `success`, `danger`, `warning`, `info`, `brand-blue`, `chart-3`, `chart-4`
+- `success`, `danger`, `warning`, `caution`, `info`, `brand-blue`, `chart-3`, `chart-4`
   are 4.7:1 or better on every surface, so they work as text.
 - Status text on its own `-tint` passes AA on `canvas`, `surface` and
   `surface-raised` (4.5:1 or better). On `surface-selected` it drops to
@@ -682,8 +684,8 @@ width stays the same.
 - **Uptime bar**: a row of equal vertical segments, 2px gap (1px past 30
   segments, so 90 days fit a table column; segments shrink, never overflow),
   28px high, `rounded.xs`. One segment per day (or per bucket); color is the worst state
-  in that bucket: `success`, `warning`, `danger`, `info` for maintenance,
-  `track` for no data. Hover: the segment brightens (`filter: brightness(1.25)`)
+  in that bucket: `success`, `caution`, `warning`, `danger`, `info` for
+  maintenance, `track` for no data. Hover: the segment brightens (`filter: brightness(1.25)`)
   and shows a tooltip with date, uptime %, incident count, downtime.
   Thresholds that decide degraded versus down belong to the feature spec, not
   to the design.
@@ -817,8 +819,8 @@ shadcn variants against this system:
 - Text `#f4f5f4` / `#bcbebc` / `#9d9f9d` / `#858785`.
 - Borders white 7% / 10% / 15%; hover fill white 5%.
 - Primary button: `#f4f5f4` fill, `#080908` text, 4px radius, 32px high.
-- Up `#29ea9e`, down `#ff5a5f`, degraded `#f08a3c`, maintenance `#3a93e6`,
-  paused `#686968`.
+- Up `#29ea9e`, down `#ff5a5f`, degraded `#f08a3c`, short downtime `#e3ba00`,
+  maintenance `#3a93e6`, paused `#686968`.
 - Interactive and focus `#0091ff`; brand signature `#29ea9e`.
 - Manrope 14/22 body, 600 headings in the app; JetBrains Mono for code.
 - Corner radius 4px on controls, 10px on cards; no card shadows.

@@ -12,9 +12,12 @@ const day = (pct: number | null, maintenance_s = 0): UptimeDay => ({
 
 describe('dayTone', () => {
 	it('colors a day by its uptime', () => {
-		expect([null, 1, 0.995, 0.5].map((p) => dayTone(day(p)))).toEqual([
+		expect([null, 1, 0.9999, 0.995, 0.9949, 0.99, 0.9899].map((p) => dayTone(day(p)))).toEqual([
 			null,
 			'ok',
+			'caution',
+			'caution',
+			'warning',
 			'warning',
 			'danger'
 		]);
@@ -24,6 +27,6 @@ describe('dayTone', () => {
 		expect(dayTone(day(1, 600))).toBe('info');
 		expect(dayTone(day(null, 86_400))).toBe('info');
 		// Downtime outside the window still decides the color.
-		expect(dayTone(day(0.995, 600))).toBe('warning');
+		expect(dayTone(day(0.992, 600))).toBe('warning');
 	});
 });
