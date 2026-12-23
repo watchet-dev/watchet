@@ -7,9 +7,11 @@ clients. Website: [watchet.dev](https://watchet.dev/).
   expiry.
 - **Heartbeats**: cron jobs, queue workers and backup scripts ping a URL on every run; a missed or failed run
   alerts.
-- **Servers**: CPU, memory, disks, network and Docker containers, from a small agent on each Linux server.
+- **Servers**: CPU, memory, disks, temperatures, network and Docker containers, from a small agent on each Linux
+  server.
 - **Errors**: Sentry-compatible error tracking; the official Sentry SDKs send to it unchanged.
-- **Database backups**: PostgreSQL, MySQL, MariaDB and SQLite dumps, encrypted with a password only you hold.
+- **Database backups**: PostgreSQL, MySQL, MariaDB and SQLite dumps, encrypted with a password only you hold
+  and kept on the hub, in your S3 bucket or on your SFTP server.
 - **Maintenance windows**: planned work, once or repeating, sends no alerts and does not lower uptime.
 - **Status pages and reports**: a public page with what you choose, and uptime figures as CSV or sent to a channel
   each week or month.
