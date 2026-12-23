@@ -69,6 +69,9 @@ export default {
 	'reports.error.no_sites': 'No site is left in this schedule. Choose others in it.',
 	'reports.error.schedule_limit': 'The workspace has the most schedules it allows (20).',
 
+	'reports.once.title': 'Send this report',
+	'reports.once.text': 'From {from} to {to}, sites: {n}. It goes out once and changes no schedule.',
+	'reports.once.no_sites': 'None of these sites is left. Choose others on the page.',
 	'reports.send.title': 'Send this report now?',
 	'reports.send.text':
 		'The channels get the report for the last whole period. The next sending stays as planned.',

@@ -43,7 +43,7 @@ plus the headers set on the channel, for example `Authorization`. Redirects are 
 | Field | Meaning |
 |---|---|
 | `version` | `1`. A change that breaks a receiver gets a new version. |
-| `event` | `incident.opened`, `incident.escalated` (a worse severity), `incident.reminder`, `incident.resolved`, `incident.point` (a single notice, such as a new error issue), `report` (an uptime report sent by [schedule](status-pages.md#send-reports-by-schedule)), `test` or `summary` (alerts folded into one message when a channel gets more than 20 a minute). |
+| `event` | `incident.opened`, `incident.escalated` (a worse severity), `incident.reminder`, `incident.resolved`, `incident.point` (a single notice, such as a new error issue), `report` (an uptime report, sent by [schedule](status-pages.md#send-reports-by-schedule) or [once](status-pages.md#reports)), `test` or `summary` (alerts folded into one message when a channel gets more than 20 a minute). |
 | `severity` | `info`, `warning` or `critical`. |
 | `title`, `body` | The message as Telegram and email show it, in the channel's language and time zone: plain text, the body's lines separated by `\n`. |
 | `url` | The page of the object in Watchet (a site, a server, an error issue); a path without the host while the hub has no public URL, empty for a test and a summary. For a report, the report in Watchet. |
@@ -57,7 +57,7 @@ Times are RFC 3339 in UTC. New fields may appear in version 1; a receiver ignore
 
 ### Reports
 
-A `report` event of a schedule set to send everything carries the figures of the report:
+A `report` event that sends everything, not a summary, carries the figures of the report:
 
 ```json
 "report": {

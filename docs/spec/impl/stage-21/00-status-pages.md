@@ -84,14 +84,18 @@ gets: the page's data as of a moment, kept in memory. A **report** is the uptime
   the overall uptime, the worst sites and a link. A delivery is retried and listed like an alert's (S1-OUT-4).
 - **S21-SCH-4** "Send now" sends the last whole period to the schedule's channels and does not count as its sending;
   409 `no_sites` when none of its sites is left.
+- **S21-SCH-5** `POST /w/{ws}/reports/send` sends the report of any sites and days S21-REP-1 allows to 1 to 10 channels
+  of the workspace one time, in the chosen language and form, without a schedule; its title is the workspace's name.
+  The link of the message opens the same report; one of more than 30 chosen sites opens with all sites. 409 `no_sites`
+  when the report has none.
 
 ## API and data
 
 - **S21-API-1** Pages, incident messages and schedules are changed with the permission key `status.manage`, placed after
   `maintenance.manage`; no migration grants it. Every member reads them and the reports. Each change is audited
   (`status.*`, `reports.*`). A row of another workspace is 404 `not_found`.
-- **S21-API-2** A create of a page, a message or a schedule and "Send now" take a request id `rid` (S20-API-3); the same
-  one again makes and sends nothing more.
+- **S21-API-2** A create of a page, a message or a schedule, "Send now" and a report sent once take a request id
+  `rid` (S20-API-3); the same one again makes and sends nothing more.
 - **S21-MIG-1** One migration adds the tables of pages, blocks, incident messages, schedules and sent periods, and the
   public text of windows and runs; stored rows keep their values.
 - **S21-RET-1** Sent periods are pruned with the delivery log; messages go with their incident; a purged workspace
@@ -103,5 +107,5 @@ gets: the page's data as of a moment, kept in memory. A **report** is the uptime
   creates, edits, orders blocks, turns a page on and off and deletes it. `[manual]`
 - **S21-UI-2** The public page works signed out, on a phone and in both languages, without the menu of the hub, and
   shows an honest message when it cannot load. `[manual]`
-- **S21-UI-3** The Reports section shows a report for the chosen sites and period, downloads it as CSV, and lists the
-  schedules with their next sending. `[manual]`
+- **S21-UI-3** The Reports section shows a report for the chosen sites and period, downloads it as CSV, sends
+  it to channels once, and lists the schedules with their next sending. `[manual]`

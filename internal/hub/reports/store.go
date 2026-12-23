@@ -134,9 +134,9 @@ func insertSending(ctx context.Context, tx *db.Tx, s Schedule, id string, r Repo
 	return n > 0, err
 }
 
-func workspaceSlug(ctx context.Context, q db.Querier, ws string) (slug string, err error) {
-	err = q.QueryRowContext(ctx, "SELECT slug FROM workspaces WHERE id=?", ws).Scan(&slug)
-	return slug, err
+func workspaceNames(ctx context.Context, q db.Querier, ws string) (slug, name string, err error) {
+	err = q.QueryRowContext(ctx, "SELECT slug,name FROM workspaces WHERE id=?", ws).Scan(&slug, &name)
+	return slug, name, err
 }
 
 const (

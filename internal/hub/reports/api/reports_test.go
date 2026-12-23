@@ -3,6 +3,7 @@ package api_test
 import (
 	"encoding/csv"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -329,6 +330,69 @@ func TestS21_SCH_4_S21_API_2_SendNow(t *testing.T) {
 	s.run()
 	if n := len(s.queued()); n != 2 {
 		t.Errorf("%d reports, want the own sending of the period next to the manual one", n)
+	}
+}
+
+func TestS21_SCH_5_S21_API_2_SendOnce(t *testing.T) {
+	t.Parallel()
+	s := newScenario(t)
+	once := func(more ...any) map[string]any {
+		out := map[string]any{
+			"scope": "chosen", "site_ids": []string{"shop"}, "from": "2025-12-03", "to": "2025-12-09", "time_zone": "Europe/Moscow",
+			"lang": "en", "form": "full", "channel_ids": []string{"channel"}, "rid": "once",
+		}
+		for i := 0; i < len(more); i += 2 {
+			out[more[i].(string)] = more[i+1]
+		}
+		return out
+	}
+	const path = "/reports/send"
+	s.do(s.f.Dev, http.MethodPost, path, once("scope", "all"), 409, "no_sites")
+	s.site("shop", "Shop")
+	s.site("blog", "Blog")
+	s.do(s.f.Obs, http.MethodPost, path, once(), 403, "forbidden")
+	for field, value := range map[string]any{
+		"channel_ids": []string{}, "site_ids": []string{"none"}, "to": "2025-12-02", "from": "soon", "time_zone": "Mars/Base",
+		"form": "long", "lang": "de", "scope": "some",
+	} {
+		if r := s.do(s.f.Dev, http.MethodPost, path, once(field, value), 400, "validation"); !r.Contains(`"` + field + `"`) {
+			t.Errorf("%s = %v: %s", field, value, r.Body())
+		}
+	}
+	for range 2 {
+		s.do(s.f.Dev, http.MethodPost, path, once(), 204, "")
+	}
+	got := s.queued()
+	if len(got) != 1 || got[0]["report_id"] == nil {
+		t.Fatalf("queued = %v, want one report", got)
+	}
+	title, body := got[0]["title"].(string), got[0]["body"].(string)
+	if !strings.Contains(title, s.f.W.Name) || !strings.Contains(body, "Shop") || strings.Contains(body, "Blog") {
+		t.Errorf("%s: %s", title, body)
+	}
+	for _, part := range []string{"/reports?", "from=2025-12-03", "to=2025-12-09", "sites=shop", "time_zone=Europe%2FMoscow"} {
+		if !strings.Contains(body, part) {
+			t.Errorf("no %s in the link of %s", part, body)
+		}
+	}
+	if n := len(s.h.Read(t, "SELECT id FROM audit_log WHERE action='reports.send'")); n != 1 {
+		t.Errorf("%d audit rows, want 1", n)
+	}
+
+	many := make([]string, 31)
+	for i := range many {
+		many[i] = fmt.Sprintf("many%d", i)
+		s.site(many[i], many[i])
+	}
+	s.do(s.f.Dev, http.MethodPost, path, once("site_ids", many, "rid", "many", "form", "summary"), 204, "")
+	withSites := 0
+	for _, m := range s.queued() {
+		if strings.Contains(m["body"].(string), "sites=") {
+			withSites++
+		}
+	}
+	if n := len(s.queued()); n != 2 || withSites != 1 {
+		t.Errorf("%d reports queued, %d with sites in the link, want 2 and 1", n, withSites)
 	}
 }
 

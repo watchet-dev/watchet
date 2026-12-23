@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -31,6 +32,7 @@ const (
 	maxSchedules = 20
 	maxChannels  = 10
 	maxSites     = 200
+	maxLinkSites = 30 // a message holds 4096 characters, its link included
 	pruneChunk   = 1000
 )
 
@@ -130,21 +132,34 @@ func fieldError(field string) error {
 	}
 }
 
-// save checks a schedule against the workspace and stores it.
-func (s *Service) save(ctx context.Context, tx *db.Tx, out Schedule, actor, action string, in Input) error {
-	in.Name, in.RID = strings.TrimSpace(in.Name), out.RID
-	if in.Scope.Scope != Group {
-		in.GroupID = nil
+// only drops the ids another scope left behind.
+func (s Scope) only() Scope {
+	if s.Scope != Group {
+		s.GroupID = nil
 	}
-	if in.Scope.Scope != Chosen {
-		in.SiteIDs = nil
+	if s.Scope != Chosen {
+		s.SiteIDs = nil
 	}
-	for field, ids := range map[string][]string{"group_id": groupIDs(in.GroupID), "site_ids": in.SiteIDs, "channel_ids": in.ChannelIDs} {
-		if known, err := allKnown(ctx, tx, out.workspace, field, ids); err != nil {
+	return s
+}
+
+// checkKnown refuses a group, a site or a channel of another workspace.
+func checkKnown(ctx context.Context, tx *db.Tx, ws string, scope Scope, channels []string) error {
+	for field, ids := range map[string][]string{"group_id": groupIDs(scope.GroupID), "site_ids": scope.SiteIDs, "channel_ids": channels} {
+		if known, err := allKnown(ctx, tx, ws, field, ids); err != nil {
 			return err
 		} else if !known {
 			return fieldError(field)
 		}
+	}
+	return nil
+}
+
+// save checks a schedule against the workspace and stores it.
+func (s *Service) save(ctx context.Context, tx *db.Tx, out Schedule, actor, action string, in Input) error {
+	in.Name, in.RID, in.Scope = strings.TrimSpace(in.Name), out.RID, in.only()
+	if err := checkKnown(ctx, tx, out.workspace, in.Scope, in.ChannelIDs); err != nil {
+		return err
 	}
 	loc, err := time.LoadLocation(in.TimeZone)
 	if err != nil {
@@ -241,6 +256,61 @@ func (s *Service) SendNow(ctx context.Context, tx *db.Tx, ws, actor, id string, 
 	return audit(ctx, tx, sc, actor, "send")
 }
 
+// Once is a report sent one time without a schedule (S21-SCH-5).
+type Once struct {
+	Scope
+	From       string   `json:"from"`
+	To         string   `json:"to"`
+	TimeZone   string   `json:"time_zone"`
+	Lang       string   `json:"lang"`
+	Form       string   `json:"form"`
+	ChannelIDs []string `json:"channel_ids"`
+	RID        *string  `json:"rid"`
+}
+
+// Validate checks everything but the days, which the route reads as those of the shown report.
+func (o Once) Validate() httpx.FieldErrors {
+	errs := httpx.FieldErrors{}
+	o.Check(errs)
+	errs.Add("lang", oneOf(o.Lang, "en", "ru"))
+	errs.Add("form", oneOf(o.Form, Full, Summary))
+	errs.Add("channel_ids", listError(o.ChannelIDs, maxChannels))
+	errs.Add("rid", httpx.RIDError(o.RID))
+	return errs
+}
+
+// SendOnce sends the report of a period to channels under the workspace's name; a repeated request sends nothing more.
+func (s *Service) SendOnce(ctx context.Context, tx *db.Tx, ws, actor string, o Once, p Period) error {
+	scope := o.only()
+	if err := checkKnown(ctx, tx, ws, scope, o.ChannelIDs); err != nil {
+		return err
+	}
+	_, name, err := workspaceNames(ctx, tx, ws)
+	if err != nil {
+		return err
+	}
+	sc := Schedule{workspace: ws, Input: Input{Name: name, Scope: scope, TimeZone: o.TimeZone, Lang: o.Lang, Form: o.Form, ChannelIDs: o.ChannelIDs}}
+	if sent, err := s.deliver(ctx, tx, sc, p, true, o.RID); err != nil || !sent {
+		return err
+	}
+	return audit(ctx, tx, sc, actor, "send")
+}
+
+// link opens the report in the hub. Without a schedule it carries the sites, unless they are too many for a message.
+func (s Schedule) link(r Report) string {
+	query := url.Values{"from": {r.From}, "to": {r.To}}
+	if s.ID != "" {
+		return "schedule=" + s.ID + "&" + query.Encode()
+	}
+	query.Set("time_zone", s.TimeZone)
+	if s.GroupID != nil {
+		query.Set("group", *s.GroupID)
+	} else if n := len(s.SiteIDs); n > 0 && n <= maxLinkSites {
+		query.Set("sites", strings.Join(s.SiteIDs, ","))
+	}
+	return query.Encode()
+}
+
 // Run sends the reports that are due (the job of schedules, S21-SCH-2). One that fails does not hold the others.
 func (s *Service) Run(ctx context.Context) error {
 	due, err := dueSchedules(ctx, s.db.Reader(), s.clock.Now().UnixMilli())
@@ -282,14 +352,18 @@ func (s *Service) send(ctx context.Context, tx *db.Tx, sc Schedule, manual bool,
 	if err != nil {
 		return false, err
 	}
-	period := LastPeriod(sc.Period, tx.Now().In(loc))
+	return s.deliver(ctx, tx, sc, LastPeriod(sc.Period, tx.Now().In(loc)), manual, rid)
+}
+
+// deliver queues the report of a period to the channels.
+func (s *Service) deliver(ctx context.Context, tx *db.Tx, sc Schedule, period Period, manual bool, rid *string) (bool, error) {
 	report, err := s.Build(ctx, tx, sc.workspace, sc.Scope, period)
 	if err != nil {
 		return false, err
 	}
 	if len(report.Sites) == 0 {
 		if manual {
-			return false, &httpx.Error{Status: http.StatusConflict, Code: "no_sites", Message: "the schedule has no sites left"}
+			return false, &httpx.Error{Status: http.StatusConflict, Code: "no_sites", Message: "the report has no sites"}
 		}
 		return false, nil
 	}
@@ -310,14 +384,14 @@ func (s *Service) send(ctx context.Context, tx *db.Tx, sc Schedule, manual bool,
 	if err != nil || !added {
 		return false, err
 	}
-	slug, err := workspaceSlug(ctx, tx, sc.workspace)
+	slug, _, err := workspaceNames(ctx, tx, sc.workspace)
 	if err != nil {
 		return false, err
 	}
 	title, body := report.Text(sc.Name, sc.Lang, period, sc.Form == Summary)
 	message := notify.Message{
 		Severity: alerting.Info, Title: title, Body: body, At: tx.Now(), Lang: sc.Lang,
-		URL: strings.TrimRight(s.origin(), "/") + "/w/" + slug + "/reports?schedule=" + sc.ID + "&from=" + report.From + "&to=" + report.To,
+		URL: strings.TrimRight(s.origin(), "/") + "/w/" + slug + "/reports?" + sc.link(report),
 	}
 	for _, channel := range sc.ChannelIDs {
 		if err := s.sender.QueueReport(ctx, tx, sc.workspace, channel, id, message); err != nil {

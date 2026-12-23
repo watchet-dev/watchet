@@ -272,6 +272,7 @@ var matrix = []matrixRow{
 	{"DELETE /api/watchet/w/{ws}/status-pages/{id}", wsWriteRow(204), ""},
 	{"GET /api/watchet/w/{ws}/reports/sla", wsReadRow, ""},
 	{"GET /api/watchet/w/{ws}/reports/sla.csv", wsReadRow, ""},
+	{"POST /api/watchet/w/{ws}/reports/send", wsWriteRow(204), ""},
 	{"GET /api/watchet/w/{ws}/report-schedules", wsReadRow, ""},
 	{"POST /api/watchet/w/{ws}/report-schedules", wsWriteRow(201), ""},
 	{"PATCH /api/watchet/w/{ws}/report-schedules/{id}", wsWriteRow(200), ""},
@@ -429,7 +430,7 @@ func newMatrixFixture(t *testing.T, pattern string) matrixFixture {
 	if strings.Contains(pattern, "/groups") {
 		h.Exec(t, `INSERT INTO item_groups (id, workspace_id, name, created, updated) VALUES ('mx-group', ?, 'Matrix group', 0, 0)`, s.W.ID)
 	}
-	if strings.Contains(pattern, "/report-schedules") {
+	if strings.Contains(pattern, "/report-schedules") || strings.HasSuffix(pattern, "/reports/send") {
 		h.Exec(t, `INSERT INTO notification_channels (id, workspace_id, name, type, config, enabled, created, updated)
 			VALUES ('mx-report-channel', ?, 'Matrix channel', 'telegram', '{}', 0, 0, 0)`, s.W.ID)
 		h.Exec(t, `INSERT INTO report_schedules (id, workspace_id, name, scope, period, hour, time_zone, lang, form, next_ms, created, updated)
@@ -705,6 +706,11 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 		}
 	case "POST /api/watchet/w/{ws}/status-pages", "PATCH /api/watchet/w/{ws}/status-pages/{id}":
 		body = map[string]any{"title": "New matrix page", "lang": "en", "time_zone": "UTC"}
+	case "POST /api/watchet/w/{ws}/reports/send":
+		body = map[string]any{
+			"scope": "all", "from": "2025-12-01", "to": "2025-12-31", "time_zone": "UTC", "lang": "en", "form": "full",
+			"channel_ids": []string{"mx-report-channel"},
+		}
 	case "POST /api/watchet/w/{ws}/report-schedules/{id}/send":
 		body = map[string]any{}
 	case "POST /api/watchet/w/{ws}/report-schedules", "PATCH /api/watchet/w/{ws}/report-schedules/{id}":

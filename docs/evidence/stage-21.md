@@ -12,6 +12,7 @@
 | S21-PUB-3 | Pages are served from memory and may be a minute old, so that visitors do not load the hub (owner, 2026-12-23). |
 | S21-SCH-1 | A workspace has several scheduled reports, each with its own sites, period, hour, zone and channels (owner, 2026-12-23). |
 | S21-SCH-3 | Telegram gets the table and the CSV too; each schedule chooses everything or a summary with a link (owner, 2026-12-23). |
+| S21-SCH-5 | The Reports page sends the report it shows to chosen channels once, without a schedule (owner, 2026-12-24). |
 | S21-API-1 | Pages, incident messages and schedules share one permission key, `status.manage`; every member sees the reports (owner, 2026-12-23). |
 | S21-PUB-1 | A page that is off answers like one that never existed, so nobody learns that it is there. |
 | S21-BLK-3 | The days of a site are UTC days, because its uptime is kept per UTC day; the other blocks use the page's zone. |
