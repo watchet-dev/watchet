@@ -112,6 +112,10 @@ var kinds = map[string]phrases{
 		problem:  text{"Backup maintenance of {name} failed", "Обслуживание бэкапов {name} не удалось"},
 		recovery: text{"Backup maintenance of {name} works again", "Обслуживание бэкапов {name} снова проходит"},
 	},
+	"backup_target_low": {
+		problem:  text{"Backup storage of {name} is running low", "Заканчивается место в хранилище бэкапов {name}"},
+		recovery: text{"Backup storage of {name} has room again", "В хранилище бэкапов {name} снова достаточно места"},
+	},
 	"backup_storage_low": {
 		problem:  text{"Backup storage is running low", "Заканчивается место для бэкапов"},
 		recovery: text{"Backup storage has room again", "Места для бэкапов снова достаточно"},

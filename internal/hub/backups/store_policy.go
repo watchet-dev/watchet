@@ -18,10 +18,11 @@ type policyRecord struct {
 }
 
 // placeColumns are where a repository's files are (repoPlace), for a query over backup_repos r.
-const placeColumns = `r.storage,coalesce(r.target_id,''),r.location,r.move_state IS NOT NULL,r.move_started_ms,r.moved_ms`
+const placeColumns = `r.storage,coalesce(r.target_id,''),r.location,r.move_state IS NOT NULL,r.move_started_ms,r.moved_ms,
+ EXISTS(SELECT 1 FROM backup_targets pt WHERE pt.id=r.target_id AND pt.kind='sftp')`
 
 func (p *repoPlace) fields() []any {
-	return []any{&p.storage, &p.target, &p.location, &p.moving, &p.moveStartedMS, &p.movedMS}
+	return []any{&p.storage, &p.target, &p.location, &p.moving, &p.moveStartedMS, &p.movedMS, &p.sftp}
 }
 
 const policyColumns = `SELECT r.id,r.workspace_id,r.server_id,r.server_name,w.slug,r.workspace_purged_ms IS NOT NULL,

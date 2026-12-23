@@ -167,6 +167,9 @@ func (p *storagePolicy) lastRefusal(server string, start int64, now time.Time) s
 		if state.repo.server != server || state.refusal.code == "" || state.refusal.at < start || state.refusal.at > now.UnixMilli() {
 			continue
 		}
+		if text, ok := targetRefusals[state.refusal.code]; ok {
+			return text
+		}
 		reason := "hub disk space low"
 		if state.refusal.code == "storage_quota" {
 			reason = "workspace storage limit reached"

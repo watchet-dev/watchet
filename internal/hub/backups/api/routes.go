@@ -72,13 +72,18 @@ func (a *Routes) Register(r *httpx.Router, c clock.Clock) error {
 	ws.Handle("POST /repos/{id}/read-token", access.Permitted(workspaces.PermBackupsRestore), a.readToken, httpx.Confirm(readAction))
 	ws.Handle("GET /repos/{id}/snapshots", access.Member, a.repoSnapshots)
 	ws.Handle("GET /storage", access.Member, a.workspaceStorage)
+	// A probe may wait for the disks of a NAS to wake.
+	probing := httpx.Deadline(55 * time.Second)
 	ws.Handle("GET /target", access.Member, a.target)
-	ws.Handle("POST /target", access.Permitted(workspaces.PermBackupsManage), a.proposeTarget, httpx.Confirm(proposeAction))
-	ws.Handle("POST /target/key", access.Permitted(workspaces.PermBackupsManage), a.replaceTargetKey, httpx.Confirm(replaceKeyAction))
+	ws.Handle("POST /target", access.Permitted(workspaces.PermBackupsManage), a.proposeTarget, httpx.Confirm(proposeAction), probing)
+	ws.Handle("POST /target/key", access.Permitted(workspaces.PermBackupsManage), a.replaceTargetKey, httpx.Confirm(replaceKeyAction), probing)
+	ws.Handle("POST /target/login", access.Permitted(workspaces.PermBackupsManage), a.replaceTargetLogin, httpx.Confirm(replaceKeyAction), probing)
+	ws.Handle("POST /target/host-key", access.Permitted(workspaces.PermBackupsManage), a.targetHostKey, probing)
+	ws.Handle("POST /target/ssh-key", access.Permitted(workspaces.PermBackupsManage), a.targetSSHKey)
 	ws.Handle("POST /target/cancel", access.Permitted(workspaces.PermBackupsManage), a.cancelTarget)
 	r.Handle("GET /api/watchet/hub/backups/storage", access.Admin, a.hubStorage)
 	r.Handle("GET /api/watchet/hub/backups/targets", access.Admin, a.pendingTargets)
-	r.Handle("POST /api/watchet/hub/backups/targets/{id}/approve", access.Admin, a.approveTarget, httpx.Confirm(approveAction))
+	r.Handle("POST /api/watchet/hub/backups/targets/{id}/approve", access.Admin, a.approveTarget, httpx.Confirm(approveAction), probing)
 	r.Handle("POST /api/watchet/hub/backups/targets/{id}/cancel", access.Admin, a.adminCancelTarget)
 	return nil
 }

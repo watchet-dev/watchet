@@ -93,6 +93,7 @@ step test-hostproc test-hostproc VERIFYING=1
 step acceptance-stage5 acceptance-stage5 VERIFYING=1
 step itest-backup itest-backup VERIFYING=1
 step itest-s3 itest-s3 VERIFYING=1
+step itest-sftp itest-sftp VERIFYING=1
 step itest itest VERIFYING=1
 step memtest memtest VERIFYING=1
 step size size VERIFYING=1

@@ -85,10 +85,13 @@ func (a *Routes) proposeTarget(w http.ResponseWriter, r *http.Request) error {
 	if allowed, retry := a.targetLimit.Allow(user.ID); !allowed {
 		return auth.RateLimited{RetryAfter: retry}
 	}
-	versioning := ""
-	if in.Kind == "bucket" {
+	if err := a.Backups.UseWaitingKey(ctx, a.DB.Reader(), ws, &in); err != nil {
+		return err
+	}
+	var probe backups.Probe
+	if in.Kind != "hub" {
 		var err error
-		if versioning, err = a.Backups.ProbeTarget(ctx, ws, in); err != nil {
+		if probe, err = a.Backups.ProbeTarget(ctx, ws, in); err != nil {
 			return probeFailed(err)
 		}
 	}
@@ -101,7 +104,7 @@ func (a *Routes) proposeTarget(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		var err error
-		value, err = a.Backups.ProposeTargetTx(ctx, tx, ws, in, versioning)
+		value, err = a.Backups.ProposeTargetTx(ctx, tx, ws, in, probe)
 		return err
 	})
 	return respond(w, http.StatusCreated, value, err)
@@ -127,7 +130,7 @@ func (a *Routes) replaceTargetKey(w http.ResponseWriter, r *http.Request) error 
 	if allowed, retry := a.targetLimit.Allow(user.ID); !allowed {
 		return auth.RateLimited{RetryAfter: retry}
 	}
-	versioning, err := a.Backups.ProbeTarget(ctx, ws, probe)
+	result, err := a.Backups.ProbeTarget(ctx, ws, probe)
 	if err != nil {
 		return probeFailed(err)
 	}
@@ -140,7 +143,81 @@ func (a *Routes) replaceTargetKey(w http.ResponseWriter, r *http.Request) error 
 			return err
 		}
 		var err error
-		value, err = a.Backups.ReplaceTargetKeyTx(ctx, tx, ws, current.ID, key, versioning)
+		value, err = a.Backups.ReplaceTargetKeyTx(ctx, tx, ws, current.ID, key, result.Versioning)
+		return err
+	})
+	return respond(w, http.StatusOK, value, err)
+}
+
+// limitedProbe takes one of the caller's 10 tries a minute at storage outside the hub (S14-API-3).
+func (a *Routes) limitedProbe(ctx context.Context) error {
+	user, _ := access.UserFrom(ctx)
+	if allowed, retry := a.targetLimit.Allow(user.ID); !allowed {
+		return auth.RateLimited{RetryAfter: retry}
+	}
+	return nil
+}
+
+// targetHostKey reads a server's host key for the user to compare (S19-API-2).
+func (a *Routes) targetHostKey(w http.ResponseWriter, r *http.Request) error {
+	ctx := r.Context()
+	var at backups.ServerAddress
+	if err := httpx.DecodeInto(r, &at); err != nil {
+		return err
+	}
+	if err := a.limitedProbe(ctx); err != nil {
+		return err
+	}
+	value, err := a.Backups.ReadHostKey(ctx, workspace(ctx), at)
+	if err != nil {
+		return probeFailed(err)
+	}
+	return respond(w, http.StatusOK, value, nil)
+}
+
+// targetSSHKey returns the public key to install on a server (S19-API-3).
+func (a *Routes) targetSSHKey(w http.ResponseWriter, r *http.Request) error {
+	return a.write(w, r, manageAction, http.StatusOK, nil, func(ctx context.Context, tx *db.Tx, ws, _ string) (any, error) {
+		public, err := a.Backups.SSHKey(ctx, tx, ws)
+		return struct {
+			PublicKey string `json:"public_key"`
+		}{public}, err
+	})
+}
+
+// replaceTargetLogin probes the current server with another sign-in or host key before the write that burns the
+// confirm token, which is checked first (S19-API-4).
+func (a *Routes) replaceTargetLogin(w http.ResponseWriter, r *http.Request) error {
+	ctx := r.Context()
+	ws := workspace(ctx)
+	if err := a.Access.CheckConfirm(ctx, replaceKeyAction, ws); err != nil {
+		return err
+	}
+	var login backups.TargetLogin
+	if err := httpx.DecodeInto(r, &login); err != nil {
+		return err
+	}
+	current, in, err := a.Backups.LoginChange(ctx, a.DB.Reader(), ws, login)
+	if err != nil {
+		return respond(w, 0, nil, err)
+	}
+	if err := a.limitedProbe(ctx); err != nil {
+		return err
+	}
+	probe, err := a.Backups.ProbeTarget(ctx, ws, in)
+	if err != nil {
+		return probeFailed(err)
+	}
+	var value backups.Target
+	err = a.DB.Write(ctx, func(tx *db.Tx) error {
+		if err := a.Access.Require(ctx, tx, replaceKeyAction, ws); err != nil {
+			return err
+		}
+		if err := a.Access.RequireConfirm(ctx, tx, replaceKeyAction, ws); err != nil {
+			return err
+		}
+		var err error
+		value, err = a.Backups.ReplaceTargetLoginTx(ctx, tx, ws, current.ID, login, in, probe)
 		return err
 	})
 	return respond(w, http.StatusOK, value, err)
@@ -173,9 +250,9 @@ func (a *Routes) approveTarget(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return respond(w, 0, nil, err)
 	}
-	versioning := target.Versioning
-	if target.Kind == "bucket" {
-		if versioning, err = a.Backups.ProbeTarget(ctx, target.WorkspaceID, in); err != nil {
+	probe := backups.Probe{Versioning: target.Versioning}
+	if target.Kind != "hub" {
+		if probe, err = a.Backups.ProbeTarget(ctx, target.WorkspaceID, in); err != nil {
 			return probeFailed(err)
 		}
 	}
@@ -188,7 +265,7 @@ func (a *Routes) approveTarget(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		var err error
-		value, err = a.Backups.ApproveTargetTx(ctx, tx, id, versioning)
+		value, err = a.Backups.ApproveTargetTx(ctx, tx, id, probe)
 		return err
 	})
 	return respond(w, http.StatusOK, value, err)

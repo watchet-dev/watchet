@@ -133,6 +133,43 @@ func (s *Service) DialWorkspace(ctx context.Context, id, network, address string
 	return s.dialCurrent(ctx, clients, s.workspaceDialer(clients), network, address)
 }
 
+// DialWorkspaceSession opens a connection that is kept between requests (S19-CON-1): once the workspace's policy
+// changes, it sends and reads nothing more.
+func (s *Service) DialWorkspaceSession(ctx context.Context, id, network, address string) (net.Conn, error) {
+	clients, err := s.clients(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	conn, err := s.dialCurrent(ctx, clients, s.workspaceDialer(clients), network, address)
+	if err != nil {
+		return nil, err
+	}
+	return &sessionConn{Conn: conn, retired: &clients.retired}, nil
+}
+
+// sessionConn refuses to go on under a policy that is no longer the workspace's.
+type sessionConn struct {
+	net.Conn
+	retired *atomic.Bool
+}
+
+func (c *sessionConn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	if c.retired.Load() {
+		_ = c.Close()
+		return 0, ErrNotAllowed
+	}
+	return n, err
+}
+
+func (c *sessionConn) Write(p []byte) (int, error) {
+	if c.retired.Load() {
+		_ = c.Close()
+		return 0, ErrNotAllowed
+	}
+	return c.Conn.Write(p)
+}
+
 func (s *Service) workspaceDialer(clients *workspaceClients) *net.Dialer {
 	dial := s.Dialer(clients.policy)
 	control := dial.Control

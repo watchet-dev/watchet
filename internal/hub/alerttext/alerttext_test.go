@@ -357,3 +357,63 @@ func TestS3_THR_8_TemperatureReasons(t *testing.T) {
 		}
 	}
 }
+
+// Storage on an SFTP server is named by its name, for hub admins with its address; a failed run says what is wrong
+// with the server.
+func TestS19_TGT_6_S19_TGT_8_S19_STO_8_S19_SPC_2_SFTPStorageTexts(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ lang, kind, event, raw, title, body string }{
+		{
+			"ru", "backup_target_proposed", "point", `Ann proposed to keep new dumps in SFTP storage "NAS"`,
+			"Предложена смена хранилища бэкапов в db", "Ann предлагает хранить новые дампы: SFTP-хранилище «NAS»",
+		},
+		{
+			"ru", "backup_target_review", "point",
+			`Workspace Team proposed to keep new dumps in SFTP storage "NAS" (nas.example.com:22, path backups/client)`,
+			"Смена хранилища бэкапов ждёт одобрения",
+			"Пространство Team предлагает хранить новые дампы: SFTP-хранилище «NAS» (nas.example.com:22, путь backups/client)",
+		},
+		{
+			"en", "backup_target_applied", "point", `New dumps now go to SFTP storage "NAS"`,
+			"Backup storage changed in db", `New dumps now go to SFTP storage "NAS"`,
+		},
+		{
+			"ru", "backup_target_key_replaced", "point", `Ann replaced the sign-in of SFTP storage "NAS"`,
+			"Заменён ключ доступа к хранилищу бэкапов в db", "Ann меняет вход на сервер (SFTP-хранилище «NAS»)",
+		},
+		{
+			"ru", "backup_target_key_replaced", "point", `Ann accepted a new host key of SFTP storage "NAS"`,
+			"Заменён ключ доступа к хранилищу бэкапов в db", "Ann принимает новый ключ хоста (SFTP-хранилище «NAS»)",
+		},
+		{
+			"ru", "backup_target_failed", "point",
+			`The change to hub storage could not be applied: the current storage shows another host key than the accepted one`,
+			"Смена хранилища бэкапов не применяется в db", "ключ хоста текущего хранилища не совпадает с принятым",
+		},
+		{
+			"ru", "backup_target_low", "opened", `SFTP storage "NAS" has 3072 of 102400 bytes free`,
+			"Заканчивается место в хранилище бэкапов db", "SFTP-хранилище «NAS»: свободно 3,0 КБ из 100,0 КБ",
+		},
+		{
+			"ru", "backup_failed", "opened", "no space is left on the SFTP server",
+			"", "На SFTP-сервере закончилось место",
+		},
+		{
+			"ru", "backup_failed", "opened", "the SFTP server shows another host key: accept it in the storage settings",
+			"", "У SFTP-сервера другой ключ хоста: примите его в настройках хранилища",
+		},
+		{"ru", "backup_failed", "opened", "the SFTP server refused access", "", "SFTP-сервер отказал в доступе"},
+		{"ru", "backup_failed", "opened", "the SFTP server could not be reached", "", "Нет связи с SFTP-сервером"},
+		{
+			"ru", "backup_failed", "opened", "the network rules of the workspace do not allow the address of the SFTP server",
+			"", "Сетевые правила пространства запрещают адрес SFTP-сервера",
+		},
+	} {
+		title, body := alerttext.New(tc.lang, "Europe/Moscow").Message(alerttext.Alert{
+			Event: tc.event, Kind: tc.kind, Name: "db", Reason: tc.raw, Started: opened, At: resolve,
+		})
+		if tc.title != "" && title != tc.title || !strings.Contains(body, tc.body) {
+			t.Errorf("%s %s %q: %q\n%s\nwant %q containing %q", tc.lang, tc.kind, tc.raw, title, body, tc.title, tc.body)
+		}
+	}
+}

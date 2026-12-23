@@ -81,6 +81,9 @@ func TestS0_MEM_4_ExplicitMembershipRoutes(t *testing.T) {
 const (
 	matrixAPI      = "/api/watchet"
 	targetKeyRoute = "POST /api/watchet/w/{ws}/backups/target/key"
+	// The current storage of the fixture is a bucket, and its address is refused.
+	targetLoginRoute   = "POST /api/watchet/w/{ws}/backups/target/login"
+	targetHostKeyRoute = "POST /api/watchet/w/{ws}/backups/target/host-key"
 )
 
 type matrixRow struct {
@@ -319,6 +322,9 @@ var matrix = []matrixRow{
 	// The hub never connects to the loopback address of the seeded bucket: an allowed caller gets as far as the probe,
 	// and a failed probe leaves the confirm token unused.
 	{targetKeyRoute, wsWriteRow(422), "backup.target_key"},
+	{targetLoginRoute, wsWriteRow(409), "backup.target_key"},
+	{targetHostKeyRoute, wsWriteRow(422), ""},
+	{"POST /api/watchet/w/{ws}/backups/target/ssh-key", wsWriteRow(200), ""},
 	{"POST /api/watchet/w/{ws}/backups/target/cancel", wsWriteRow(200), ""},
 	{"GET /api/watchet/hub/backups/targets", adminRow, ""},
 	{"POST /api/watchet/hub/backups/targets/{id}/approve", hubRow(200), "backup.target_approve"},
@@ -600,6 +606,10 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 	switch row.pattern {
 	case "POST /api/watchet/w/{ws}/backups/target":
 		body = map[string]string{"kind": "hub"}
+	case targetLoginRoute:
+		body = map[string]string{"auth": "password", "password": "matrix-password"}
+	case targetHostKeyRoute:
+		body = map[string]any{"host": "127.0.0.1", "port": 1}
 	case targetKeyRoute:
 		body = map[string]string{"access_key_id": "MXKEY2", "secret_access_key": "matrix-secret"}
 	case "POST /api/watchet/w/{ws}/errors/projects", "PATCH /api/watchet/w/{ws}/errors/projects/{id}":
@@ -841,7 +851,7 @@ func (f matrixFixture) exercise(row matrixRow, state string) {
 				want, code = 404, "not_found"
 			case state == "deleted" && actor == 4 && req.method != "GET" && want < 300:
 				want, code = 409, "workspace_deleted"
-			case state == "suspended" && actor == 3 && req.method != "GET" && (want < 300 || row.pattern == targetKeyRoute):
+			case state == "suspended" && actor == 3 && req.method != "GET" && (want < 300 || row.pattern == targetKeyRoute || row.pattern == targetLoginRoute || row.pattern == targetHostKeyRoute):
 				want, code = 409, "workspace_suspended"
 			}
 			var opts []apptest.ReqOption
@@ -1023,6 +1033,11 @@ func TestS0_MAT_5_ConfirmationMatrix(t *testing.T) {
 			f.want(send(valid), expected, "")
 			if row.pattern == targetKeyRoute {
 				f.want(send(valid), expected, "probe_failed")
+				return
+			}
+			if row.pattern == targetLoginRoute {
+				// The workspace has no SFTP storage: nothing was written, so the token is still good.
+				f.want(send(valid), expected, "invalid_state")
 				return
 			}
 			switch row.action {

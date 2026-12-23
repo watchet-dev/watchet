@@ -188,7 +188,7 @@ WHERE r.workspace_id=? AND r.server_id=? AND r.archived_ms IS NULL`, workspaceID
 	return out, storeError(err)
 }
 
-// createRepo creates a server's repository on the workspace's current target (S14-TGT-7): its own bucket when
+// createRepo creates a server's repository on the workspace's current target (S14-TGT-7): its own storage when
 // one is active, else the hub bucket when configured, else the disk (S14-HUB-3).
 func createRepo(ctx context.Context, tx *db.Tx, c clock.Clock, workspaceID, serverID string, hubBucket bool) error {
 	now := tx.Now().UnixMilli()
@@ -198,7 +198,7 @@ INSERT INTO backup_repos(id, workspace_id, server_id, server_name, target_id, st
 SELECT ?, v.workspace_id, v.id, v.name, t.id,
        CASE WHEN t.id IS NOT NULL OR ? THEN 'bucket' ELSE 'disk' END,
        CASE WHEN t.id IS NOT NULL THEN ? WHEN ? THEN v.id ELSE 'restic/' || v.id END, ?, ?
-FROM servers v LEFT JOIN backup_targets t ON t.workspace_id=v.workspace_id AND t.state='active' AND t.kind='bucket'
+FROM servers v LEFT JOIN backup_targets t ON t.workspace_id=v.workspace_id AND t.state='active' AND t.kind<>'hub'
 WHERE v.workspace_id=? AND v.id=?
 ON CONFLICT DO NOTHING`, id, hubBucket, id, hubBucket, now, now, workspaceID, serverID)
 	return err

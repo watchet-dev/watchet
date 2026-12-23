@@ -48,6 +48,7 @@ type Storage struct {
 	inFlight                    map[string]int
 	hub                         *hubBucket
 	targets                     *targetBuckets
+	servers                     *serverSessions
 	landed                      landedSnapshots
 	move                        moveProgress
 }
@@ -287,6 +288,8 @@ func (s *Storage) object(r *http.Request) (objectRef, error) {
 func (s *Storage) objects(ctx context.Context, repo policyRepo) (repoObjects, error) {
 	disk := diskObjects{base: s.base, server: repo.server}
 	switch {
+	case repo.place.sftp:
+		return s.sftpRepository(ctx, repo)
 	case repo.place.ownBucket():
 		return s.targetObjects(ctx, repo)
 	case repo.place.onDisk():
@@ -305,6 +308,10 @@ func storageUnavailable(retry time.Duration) *httpx.Error {
 
 // failure turns a failed bucket request into 503 for restic to retry, with a log line (S14-STO-8).
 func (s *Storage) failure(ctx context.Context, repo policyRepo, err error) error {
+	var server *errSFTP
+	if errors.As(err, &server) {
+		return s.sftpFailure(ctx, repo, server)
+	}
 	var bucket *errBucket
 	if !errors.As(err, &bucket) {
 		return err

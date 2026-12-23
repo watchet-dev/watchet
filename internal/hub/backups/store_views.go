@@ -126,9 +126,9 @@ r.last_maintenance_ms,r.last_maintenance_ok,r.last_check_ms,r.last_check_ok,
 r.maint_command_id,
 coalesce(r.window_open_ms,0),coalesce(r.window_command_id,''),r.window_close_ms,r.window_held,r.window_allowed,
 r.large_cleanup_allowed,r.archived_ms,r.archived_reason,
-CASE WHEN r.target_id IS NULL THEN 'hub' ELSE 'bucket' END,r.target_id,r.storage,r.location,
+coalesce(t.kind,'hub'),r.target_id,CASE WHEN t.kind='sftp' THEN 'sftp' ELSE r.storage END,r.location,
 coalesce(r.archived_reason,'')='target_changed',r.move_state IS NOT NULL
-FROM backup_repos r LEFT JOIN servers v ON v.id=r.server_id`
+FROM backup_repos r LEFT JOIN servers v ON v.id=r.server_id LEFT JOIN backup_targets t ON t.id=r.target_id`
 
 func scanRepoView(row backupRow, now time.Time, repoURL func(string) *string) (RepoView, error) {
 	var v RepoView

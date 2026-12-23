@@ -63,6 +63,7 @@ func registerBackupAlerts(e *alerting.Engine, d *db.DB) error {
 		{Name: "backup_target_approved", SourceType: "workspace", Severity: alerting.Info, Point: true, Mandatory: true},
 		{Name: "backup_target_cancelled", SourceType: "workspace", Severity: alerting.Info, Point: true, Mandatory: true},
 		{Name: "backup_target_applied", SourceType: "workspace", Severity: alerting.Info, Point: true, Mandatory: true},
+		{Name: targetLowAlert, SourceType: "workspace", Severity: alerting.Warning},
 		{Name: "backup_target_key_replaced", SourceType: "workspace", Severity: alerting.Info, Point: true, Mandatory: true},
 		{Name: targetFailedAlert, SourceType: "workspace", Severity: alerting.Warning, Point: true, Mandatory: true},
 		{Name: "backup_target_review", SourceType: "hub", Severity: alerting.Info, Point: true, HubLevel: true},

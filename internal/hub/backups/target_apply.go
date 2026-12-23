@@ -152,6 +152,9 @@ func (s *Service) applyTarget(ctx context.Context, target Target) error {
 				return err
 			}
 		}
+		if err := errors.Join(deleteUsedSSHKey(ctx, tx, target.WorkspaceID, target.PublicKey), s.alertTargetSpace(ctx, tx, target)); err != nil {
+			return err
+		}
 		applied = true
 		notice, err := appliedNotice(ctx, tx, target)
 		if err != nil {
@@ -285,8 +288,8 @@ func (s *Service) planTarget(ctx context.Context, target Target, old policyRecor
 	switch {
 	case plan.reuse:
 		plan.next = frozen.repo
-	case target.Kind == "bucket":
-		plan.next.place = repoPlace{storage: "bucket", target: target.ID, location: plan.next.id}
+	case target.Kind != "hub":
+		plan.next.place = repoPlace{storage: "bucket", target: target.ID, location: plan.next.id, sftp: target.Kind == kindSFTP}
 	case s.hub != nil:
 		plan.next.place = repoPlace{storage: "bucket", location: old.repo.server}
 	default:

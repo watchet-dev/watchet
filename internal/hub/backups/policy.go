@@ -85,6 +85,8 @@ func (l repositoryLock) Unlock() { <-l }
 type storageRefusal struct {
 	at   int64
 	code string
+	// op is the request that a workspace's SFTP server failed.
+	op string
 }
 
 type policyRepo struct {
@@ -95,15 +97,18 @@ type policyRepo struct {
 
 // repoPlace is where a repository's files are (S14-MIG-1).
 type repoPlace struct {
-	storage  string // disk or bucket
-	target   string // the workspace bucket's target id; empty for the hub target
+	storage  string // disk or bucket, which also stands for an SFTP server (S19-MIG-1)
+	target   string // the target id of the workspace's own storage; empty for the hub target
 	location string
+	// sftp is set for a repository on a workspace's SFTP server.
+	sftp bool
 	// moving is set while a disk repository moves to the hub bucket (S14-MOV-2).
 	moving                 bool
 	moveStartedMS, movedMS *int64
 }
 
-// ownBucket reports a repository in a workspace's own bucket: outside the budget (S14-TGT-6).
+// ownBucket reports a repository in a workspace's own storage, a bucket or an SFTP server: outside the budget
+// (S14-TGT-6, S19-STO-7).
 func (p repoPlace) ownBucket() bool { return p.target != "" }
 
 // onDisk reports a repository whose files are only on the hub disk.

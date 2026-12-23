@@ -396,6 +396,7 @@ func (a *App) initRegistries() {
 	a.Heartbeats = heartbeats.New(a.DB, a.Clock, a.Log, a.Keys, a.Alerting, func() string { _, machine := a.origins(); return machine })
 	storage := backups.NewStorage(a.Config.DataDir, a.DB, a.Clock, a.Gateway)
 	storage.UseTargets(a.Keys, a.Egress.Workspace)
+	storage.UseServers(a.Egress.DialWorkspaceSession)
 	if b := a.Config.BackupS3; b != nil {
 		storage.UseHubBucket(backups.HubBucket{
 			S3: s3.Config{

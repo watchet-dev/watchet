@@ -10,7 +10,9 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -55,6 +57,21 @@ type Target struct {
 	// ApplyError is the class of the last failed try to apply the change, empty when none failed (S14-TGT-12).
 	ApplyError   string `json:"apply_error"`
 	ApplyErrorMS *int64 `json:"apply_error_ms"`
+	// The settings of an SFTP server (S19-API-1).
+	Host            string `json:"host"`
+	Port            int    `json:"port"`
+	Username        string `json:"username"`
+	Path            string `json:"path"`
+	Auth            string `json:"auth"`
+	HostKey         string `json:"host_key"`
+	HostFingerprint string `json:"host_fingerprint"`
+	PublicKey       string `json:"public_key"`
+	FreeBytes       *int64 `json:"free_bytes"`
+	TotalBytes      *int64 `json:"total_bytes"`
+	SpaceMS         *int64 `json:"space_ms"`
+	// Error is the class of the last failed request to a current server, empty when the last one worked (S19-TGT-9).
+	Error   string `json:"error"`
+	ErrorMS *int64 `json:"error_ms"`
 }
 
 // PendingTarget is a pending change on the admin list (S14-API-5).
@@ -74,13 +91,15 @@ type WorkspaceTargets struct {
 	SetupServers []string `json:"setup_servers"`
 }
 
-// HideBucketDetails blanks where a bucket is, with which key and why a change fails, for members who do not manage
-// backups (S14-TGT-10, S14-TGT-12).
+// HideBucketDetails blanks where a bucket or a server is, with which key and why a change fails, for members who do not
+// manage backups (S14-TGT-10, S14-TGT-12, S19-TGT-6).
 func (v *WorkspaceTargets) HideBucketDetails() {
 	for _, t := range []*Target{v.Current, v.Pending} {
 		if t != nil {
 			t.Endpoint, t.Region, t.Bucket, t.Prefix, t.AccessKeyID, t.PathStyle = "", "", "", "", "", false
 			t.ApplyError, t.ApplyErrorMS = "", nil
+			t.Host, t.Port, t.Username, t.Path, t.Auth = "", 0, "", "", ""
+			t.HostKey, t.HostFingerprint, t.PublicKey, t.Error, t.ErrorMS = "", "", "", "", nil
 		}
 	}
 }
@@ -96,27 +115,60 @@ type TargetInput struct {
 	PathStyle       *bool  `json:"path_style"`
 	AccessKeyID     string `json:"access_key_id"`
 	SecretAccessKey string `json:"secret_access_key"`
+	Host            string `json:"host"`
+	Port            int    `json:"port"`
+	Username        string `json:"username"`
+	Path            string `json:"path"`
+	Auth            string `json:"auth"`
+	Password        string `json:"password"`
+	HostKey         string `json:"host_key"`
+	// The key pair of a sign-in with a key: the hub's own, never the caller's (S19-TGT-3).
+	privateKey, publicKey string
 }
 
-// Validate checks the rules of S14-TGT-1; an http endpoint is checked by the route, which knows the workspace.
+// noServer reports that no field of an SFTP server is set.
+func (in *TargetInput) noServer() bool {
+	return in.Host == "" && in.Port == 0 && in.Username == "" && in.Path == "" && in.Auth == "" && in.Password == "" && in.HostKey == ""
+}
+
+// secret is what the hub seals of a target.
+func (in *TargetInput) secret() string {
+	switch {
+	case in.Kind != kindSFTP:
+		return in.SecretAccessKey
+	case in.Auth == authKey:
+		return in.privateKey
+	}
+	return in.Password
+}
+
+// Validate checks the rules of S14-TGT-1 and S19-TGT-1; an http endpoint is checked by the route, which knows the
+// workspace.
 func (in *TargetInput) Validate() httpx.FieldErrors {
 	fields := httpx.FieldErrors{}
 	invalid := func(field, message string) { fields[field] = httpx.FieldError{Code: "invalid", Message: message} }
 	switch in.Kind {
 	case "hub":
 		if in.Name != "" || in.Endpoint != "" || in.Bucket != "" || in.Region != "" || in.Prefix != "" || in.AccessKeyID != "" ||
-			in.SecretAccessKey != "" || in.PathStyle != nil {
-			invalid("kind", "the hub target takes no bucket settings")
+			in.SecretAccessKey != "" || in.PathStyle != nil || !in.noServer() {
+			invalid("kind", "the hub target takes no settings")
 		}
 		return fields
-	case "bucket":
+	case "bucket", kindSFTP:
 	default:
-		invalid("kind", "expected hub or bucket")
+		invalid("kind", "expected hub, bucket or sftp")
 		return fields
 	}
 	in.Name = strings.TrimSpace(in.Name)
 	if n := utf8.RuneCountInString(in.Name); n < 1 || n > 60 || strings.IndexFunc(in.Name, hiddenRune) >= 0 {
 		invalid("name", "expected 1 to 60 characters")
+	}
+	if in.Kind == kindSFTP {
+		in.validateServer(invalid)
+		return fields
+	}
+	if !in.noServer() {
+		invalid("kind", "a bucket takes no server settings")
 	}
 	if len(in.Endpoint) > 300 || !s3.ValidEndpoint(in.Endpoint, true) {
 		invalid("endpoint", "expected an https:// URL of up to 300 characters with a host and nothing else")
@@ -177,6 +229,9 @@ type ProbeError struct {
 }
 
 func (e *ProbeError) Error() string {
+	if e.Status == 0 {
+		return fmt.Sprintf("probe step %s failed: %s", e.Step, e.Code)
+	}
 	return fmt.Sprintf("probe step %s failed: HTTP %d %s", e.Step, e.Status, e.Code)
 }
 
@@ -186,8 +241,11 @@ type targetBuckets struct {
 	http func(ctx context.Context, workspace string) (*http.Client, error)
 }
 
-// RegisterTargetSecrets declares the sealed secret key of workspace buckets.
+// RegisterTargetSecrets declares the sealed secrets of workspace storage.
 func RegisterTargetSecrets(keys *secrets.Keyring) error {
+	if err := keys.RegisterField(sshKeyTable, sshKeyCol); err != nil {
+		return err
+	}
 	return keys.RegisterField(targetTable, targetSecretCol)
 }
 
@@ -236,6 +294,18 @@ func (s *Storage) targetObjects(ctx context.Context, repo policyRepo) (repoObjec
 
 func targetInput(t Target, secret string) TargetInput {
 	pathStyle := t.PathStyle
+	if t.Kind == kindSFTP {
+		in := TargetInput{
+			Kind: t.Kind, Host: t.Host, Port: t.Port, Username: t.Username, Path: t.Path, Auth: t.Auth, HostKey: t.HostKey,
+			publicKey: t.PublicKey,
+		}
+		if t.Auth == authKey {
+			in.privateKey = secret
+		} else {
+			in.Password = secret
+		}
+		return in
+	}
 	return TargetInput{
 		Kind: t.Kind, Endpoint: t.Endpoint, Region: t.Region, Bucket: t.Bucket, Prefix: t.Prefix, PathStyle: &pathStyle,
 		AccessKeyID: t.AccessKeyID, SecretAccessKey: secret,
@@ -258,7 +328,8 @@ func (s *Storage) WorkspaceTargets(ctx context.Context, q db.Querier, workspace 
 	for i := range targets {
 		switch targets[i].State {
 		case "active":
-			if targets[i].Kind == "bucket" {
+			if targets[i].Kind != "hub" {
+				targets[i].Error, targets[i].ErrorMS = s.servers.lastError(targets[i].ID)
 				out.Current = &targets[i]
 			}
 		case "proposed", "approved":
@@ -286,9 +357,24 @@ func (s *Storage) CheckProposal(ctx context.Context, q db.Querier, workspace, ki
 // probePages is enough to list the probe object, alone under its own prefix (S14-TGT-2).
 const probePages = 3
 
-// ProbeTarget puts, reads, lists and deletes a probe object and reads versioning, through the workspace's egress
-// (S14-TGT-2). It returns the versioning state, or a *ProbeError.
-func (s *Storage) ProbeTarget(ctx context.Context, workspace string, in TargetInput) (string, error) {
+// Probe is what a passed probe learned: a bucket's versioning state, or a server's disk when it tells (S19-SPC-1).
+type Probe struct {
+	Versioning  string
+	Free, Total *int64
+}
+
+// ProbeTarget tries everything a repository needs of a workspace's storage through the workspace's egress (S14-TGT-2,
+// S19-TGT-4). A failed step is a *ProbeError.
+func (s *Storage) ProbeTarget(ctx context.Context, workspace string, in TargetInput) (Probe, error) {
+	if in.Kind == kindSFTP {
+		return s.probeServer(ctx, workspace, in)
+	}
+	versioning, err := s.probeBucket(ctx, workspace, in)
+	return Probe{Versioning: versioning}, err
+}
+
+// probeBucket puts, reads, lists and deletes a probe object and reads versioning.
+func (s *Storage) probeBucket(ctx context.Context, workspace string, in TargetInput) (string, error) {
 	client, err := s.targetClient(ctx, workspace, in.config())
 	if err != nil {
 		return "", err
@@ -384,7 +470,7 @@ func probeVersioning(ctx context.Context, client *s3.Client, key, version string
 }
 
 // ProposeTargetTx stores a probed proposal, notifies and audits it (S14-TGT-2).
-func (s *Service) ProposeTargetTx(ctx context.Context, tx *db.Tx, workspace string, in TargetInput, versioning string) (Target, error) {
+func (s *Service) ProposeTargetTx(ctx context.Context, tx *db.Tx, workspace string, in TargetInput, probe Probe) (Target, error) {
 	if err := s.CheckProposal(ctx, tx, workspace, in.Kind); err != nil {
 		return Target{}, err
 	}
@@ -393,11 +479,16 @@ func (s *Service) ProposeTargetTx(ctx context.Context, tx *db.Tx, workspace stri
 	target := Target{
 		ID: db.NewID(s.clock), WorkspaceID: workspace, Kind: in.Kind, Name: in.Name, Endpoint: in.Endpoint, Region: in.Region,
 		Bucket: in.Bucket, Prefix: in.Prefix, PathStyle: in.PathStyle != nil && *in.PathStyle, AccessKeyID: in.AccessKeyID,
-		Versioning: versioning, State: "proposed", ProposedBy: user.ID, ProposedMS: now,
+		Versioning: probe.Versioning, State: "proposed", ProposedBy: user.ID, ProposedMS: now,
+		Host: in.Host, Port: in.Port, Username: in.Username, Path: in.Path, Auth: in.Auth, HostKey: in.HostKey,
+		PublicKey: in.publicKey, FreeBytes: probe.Free, TotalBytes: probe.Total,
+	}
+	if probe.Free != nil {
+		target.SpaceMS = &now
 	}
 	var sealed *string
-	if in.Kind == "bucket" {
-		value, err := s.targets.keys.Seal(targetTable, targetSecretCol, target.ID, []byte(in.SecretAccessKey))
+	if in.Kind != "hub" {
+		value, err := s.targets.keys.Seal(targetTable, targetSecretCol, target.ID, []byte(in.secret()))
 		if err != nil {
 			return Target{}, err
 		}
@@ -434,7 +525,7 @@ func (s *Storage) KeyChange(ctx context.Context, q db.Querier, workspace string,
 	if err != nil {
 		return Target{}, TargetInput{}, err
 	}
-	if targets.Current == nil {
+	if targets.Current == nil || targets.Current.Kind != "bucket" {
 		return Target{}, TargetInput{}, ErrInvalidState
 	}
 	probe := *targets.Current
@@ -499,7 +590,7 @@ func (s *Storage) TargetSettings(ctx context.Context, q db.Querier, id string) (
 }
 
 // ApproveTargetTx approves a proposed change, effective in 24 hours (S14-TGT-3).
-func (s *Service) ApproveTargetTx(ctx context.Context, tx *db.Tx, id, versioning string) (Target, error) {
+func (s *Service) ApproveTargetTx(ctx context.Context, tx *db.Tx, id string, probe Probe) (Target, error) {
 	proposed, err := readTarget(ctx, tx, id)
 	if err != nil {
 		return Target{}, err
@@ -511,9 +602,14 @@ func (s *Service) ApproveTargetTx(ctx context.Context, tx *db.Tx, id, versioning
 	}
 	user, _ := access.UserFrom(ctx)
 	effective := tx.Now().Add(targetDelay).UnixMilli()
-	target, err := approveTarget(ctx, tx, id, user.ID, versioning, tx.Now().UnixMilli(), effective)
+	target, err := approveTarget(ctx, tx, id, user.ID, probe.Versioning, tx.Now().UnixMilli(), effective)
 	if err != nil {
 		return Target{}, err
+	}
+	if target.Kind == kindSFTP {
+		if err := writeTargetSpace(ctx, tx, id, probe.Free, probe.Total); err != nil {
+			return Target{}, err
+		}
 	}
 	if err := s.notifyTarget(ctx, tx, target, "backup_target_approved", fmt.Sprintf("%s approved keeping new dumps in %s from %s",
 		userName(ctx), targetName(target), utcTokenTime(effective))); err != nil {
@@ -560,8 +656,11 @@ func (s *Storage) PendingTargets(ctx context.Context) ([]PendingTarget, error) {
 
 // targetName names a target to the workspace: an own bucket by its name, not its address (S14-TGT-9).
 func targetName(t Target) string {
-	if t.Kind == "hub" {
+	switch t.Kind {
+	case "hub":
 		return "hub storage"
+	case kindSFTP:
+		return fmt.Sprintf("SFTP storage %q", t.Name)
 	}
 	return fmt.Sprintf("bucket %q", t.Name)
 }
@@ -570,6 +669,9 @@ func targetName(t Target) string {
 func targetPlace(t Target) string {
 	if t.Kind == "hub" {
 		return targetName(t)
+	}
+	if t.Kind == kindSFTP {
+		return fmt.Sprintf("%s (%s, path %s)", targetName(t), net.JoinHostPort(t.Host, strconv.Itoa(t.Port)), folderOf(t.Path))
 	}
 	return fmt.Sprintf("%s (%s at %s)", targetName(t), t.Bucket, t.Endpoint)
 }
