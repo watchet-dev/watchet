@@ -123,9 +123,9 @@ Routes 113–115 (03-api.md) use policy `Machine("sentry")`, `Hosts(AnyHost)`, `
   token is dropped as `rate_limited` and the request still answers 200. Other item types take none. The `store`
   endpoint, whose body is one event, answers 429 as in `S4-ING-6` when there is no token.
 - **S4-ING-10** Processing: parse the whole body (`S4-ENV-*`), then normalize, scrub and group each kept event
-  (`S4-NRM-*`, `S4-SCR-*`, `S4-GRP-*`); then, when at least one event or one item drop is left to record, one
+  (`S4-NRM-*`, `S4-SCR-*`, `S4-GRP-*`); then, when at least one event is left to record, one
   `db.WriteLow` transaction (`S4-ISS-*`, `S4-STO-*`, `S4-ALR-*`); then the response. The SDK gets its answer only
-  after that commit.
+  after that commit. The item drops of a request without a kept event are flushed with the refusals (`S4-STO-6`).
 - **S4-ING-11** Responses: 200 `{"id":"<32 hex>"}` (the envelope header's `event_id`, else the first event item's,
   else a new random id) even when items were dropped or the event was a duplicate. A write failing with
   `db.ErrBusy`, or with `context.DeadlineExceeded` (the writer's queue timeout or the request deadline running out

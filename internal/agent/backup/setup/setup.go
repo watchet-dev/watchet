@@ -322,15 +322,18 @@ func (o Options) dropForeignCache() error {
 	}
 	account, err := userCredentials("watchet-agent")
 	if err != nil {
-		return nil
+		return errors.New("watchet-agent user is unavailable")
 	}
 	return dropCacheUnlessOwned(filepath.Join(o.Cache, "restic"), account.Uid)
 }
 
 func dropCacheUnlessOwned(cache string, uid uint32) error {
 	entries, err := os.ReadDir(cache)
-	if err != nil {
+	if errors.Is(err, os.ErrNotExist) {
 		return nil
+	}
+	if err != nil {
+		return errors.New("cannot read the backup cache left by an earlier setup")
 	}
 	paths := []string{cache}
 	for _, entry := range entries {

@@ -288,10 +288,13 @@ func (e *Engine) environment() []string {
 func SetupRepositoryCommand(options Options, server, repository string, args ...string) LocalCommand {
 	e := New(options)
 	e.server, e.repoURL = server, repository
-	return LocalCommand{
-		Argv: e.resticArgs(append([]string{"--no-cache"}, args...)...), Search: options.Search,
-		Env: append(e.environment(), "HOME="+NoHome),
+	env := e.environment()
+	for i, assignment := range env {
+		if strings.HasPrefix(assignment, "HOME=") {
+			env[i] = "HOME=" + NoHome
+		}
 	}
+	return LocalCommand{Argv: e.resticArgs(append([]string{"--no-cache"}, args...)...), Search: options.Search, Env: env}
 }
 
 // NoHome is the home directory of the commands setup runs as root: none, so that no client reads its settings there.

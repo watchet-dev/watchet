@@ -246,8 +246,16 @@ func (s *Service) verifyFiles(ctx context.Context, root *os.Root, disk diskObjec
 		path := disk.livePath(file.ref)
 		good, known := verified[file.ref.path()]
 		if known && !good {
-			damaged = append(damaged, file.ref.path())
-			continue
+			local, err := hashFile(root, path)
+			if err != nil || hex.EncodeToString(local) != file.ref.name {
+				damaged = append(damaged, file.ref.path())
+				continue
+			}
+			// Someone put a good copy in its place on the disk.
+			s.move.mu.Lock()
+			delete(verified, file.ref.path())
+			s.move.mu.Unlock()
+			known = false
 		}
 		if !known {
 			ok, err := s.verifyFile(ctx, root, bucket, file, path)

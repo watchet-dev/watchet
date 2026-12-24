@@ -455,8 +455,13 @@ func (s *Service) ingest(w http.ResponseWriter, r *http.Request, endpoint string
 	if prepareErr != nil {
 		return ingestInternal()
 	}
-	if _, err := s.commit(r.Context(), auth, events, result.drops); err != nil {
-		return s.commitError(auth.project.scope(), err)
+	if len(events) != 0 {
+		if _, err := s.commit(r.Context(), auth, events, result.drops); err != nil {
+			return s.commitError(auth.project.scope(), err)
+		}
+	} else if result.drops != (dropCounts{}) {
+		// A request that costs no token must not cost a write.
+		s.recordDrop(auth.project.scope(), result.drops)
 	}
 	s.counts[accepted].Add(result.accepted)
 	s.counts[dropped].Add(result.skipped + result.drops.invalid + result.drops.size)

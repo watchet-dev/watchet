@@ -37,26 +37,37 @@ func (b *bucketObjects) copied(modified time.Time) bool {
 	return !modified.Before(time.UnixMilli(b.moveFrom).Add(-moveClockSlack)) && !modified.After(to.Add(moveClockSlack))
 }
 
-// pick returns the entry a key shows as of the view's time, or -1.
-func (v *bucketView) pick(ctx context.Context, entries []s3.Version) (int, error) {
-	for i, entry := range entries {
+// each visits the version every key under prefix shows as of the view's time. It holds no versions, so a key with many
+// of them hides nothing.
+func (v *bucketView) each(ctx context.Context, prefix string, visit func(path string, entry s3.Version) error) error {
+	key, done := "", false
+	return bucketFailure("list", v.b.client.ListVersions(ctx, v.b.prefix+prefix, func(entry s3.Version) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if entry.Key != key {
+			key, done = entry.Key, false
+		}
+		if done {
+			return nil
+		}
 		at := entry.LastModified
 		if !entry.DeleteMarker && at.After(v.asOf) && v.b.copied(at) {
 			object, err := v.b.client.Head(ctx, entry.Key, entry.VersionID)
 			if err != nil && !errors.Is(err, s3.ErrNotFound) {
-				return -1, bucketFailure("head", err)
+				return bucketFailure("head", err)
 			}
 			at = receivedAt(object)
 		}
 		if at.After(v.asOf) {
-			continue
+			return nil
 		}
+		done = true
 		if entry.DeleteMarker {
-			return -1, nil
+			return nil
 		}
-		return i, nil
-	}
-	return -1, nil
+		return visit(strings.TrimPrefix(entry.Key, v.b.prefix), entry)
+	}))
 }
 
 func (v *bucketView) open(ctx context.Context, ref objectRef, end func(int64) int64) (io.ReadSeekCloser, objectInfo, error) {
@@ -73,15 +84,11 @@ func (v *bucketView) open(ctx context.Context, ref objectRef, end func(int64) in
 	}
 	var version string
 	found := false
-	err := v.b.keyVersions(ctx, ref.path(), func(path string, entries []s3.Version, _ bool) error {
-		if path != ref.path() {
-			return nil
+	err := v.each(ctx, ref.path(), func(path string, entry s3.Version) error {
+		if path == ref.path() {
+			version, found = entry.VersionID, true
 		}
-		i, err := v.pick(ctx, entries)
-		if i >= 0 {
-			version, found = entries[i].VersionID, true
-		}
-		return err
+		return nil
 	})
 	if err != nil {
 		return nil, objectInfo{}, err
@@ -106,16 +113,12 @@ func (v *bucketView) list(ctx context.Context, kind string, _ bool, visit func(s
 		})
 		return bucketFailure("list", err)
 	}
-	return v.b.keyVersions(ctx, kind+"/", func(path string, entries []s3.Version, _ bool) error {
+	return v.each(ctx, kind+"/", func(path string, entry s3.Version) error {
 		ref, ok := refOf(path)
 		if !ok || ref.kind != kind {
 			return nil
 		}
-		i, err := v.pick(ctx, entries)
-		if err != nil || i < 0 {
-			return err
-		}
-		return visit(ref.name, entries[i].Size)
+		return visit(ref.name, entry.Size)
 	})
 }
 

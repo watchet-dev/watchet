@@ -18,8 +18,8 @@ import (
 const (
 	receivedMeta = "watchet-received"
 	// maxKeyVersions is what keyVersions holds of one key. A repository writes a file once under its hash; only a key
-	// deleted and uploaded again gets a few more versions. A server that repeats this on purpose loses the oldest
-	// versions of that one key from the view; the rest of its repository must stay readable and cleanable.
+	// deleted and uploaded again gets a few more versions. A server that repeats this on purpose has the trash of that
+	// one key cleaned in parts; the rest of its repository must stay restorable and cleanable.
 	maxKeyVersions = 10_000
 )
 
@@ -249,8 +249,10 @@ func (b *bucketObjects) pruneTrash(ctx context.Context, now time.Time, days int)
 	}
 	var trash int64
 	removed, locked := 0, 0
+	partial := false
 	err := b.keyVersions(ctx, "", func(path string, entries []s3.Version, cut bool) error {
 		if cut {
+			partial = true
 			slog.WarnContext(ctx, "backup bucket key has too many versions, cleaning it in parts", "prefix", b.prefix, "path", path)
 		}
 		kept := make([]bool, len(entries))
@@ -298,7 +300,8 @@ func (b *bucketObjects) pruneTrash(ctx context.Context, now time.Time, days int)
 	if removed != 0 || locked != 0 {
 		slog.InfoContext(ctx, "pruned backup bucket trash", "prefix", b.prefix, "removed", removed, "locked", locked)
 	}
-	return trash, err == nil, err
+	// Of a key read in part the sum is too small: the measured one stays until the next reconcile.
+	return trash, err == nil && !partial, err
 }
 
 func (b *bucketObjects) trashDays(ctx context.Context) ([]TrashDay, error) {

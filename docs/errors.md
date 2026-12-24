@@ -85,6 +85,7 @@ User counts use hashes that are only valid inside the project. Each privacy chan
 | --- | --- | --- |
 | Events per minute per project | 60, bursts up to twice that | 1–600 |
 | Events per minute for the whole hub | 600 | no |
+| Requests per minute per project, page views reported by browser SDKs included | ten times its events, bursts up to twice that | no |
 | Keep events, days | 30 | 1–90 |
 | Storage budget per project | 200 MiB | 10–1024 MiB; 1 GiB for the whole hub |
 | Most open issues per project | 1000 | 10–10,000 |

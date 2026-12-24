@@ -51,12 +51,9 @@ type delivery struct {
 	attempts    int
 }
 
-// channelPage is how many rows of one channel a page of due rows holds.
-const channelPage = 20
-
-// due lists up to 100 sendable rows, at most channelPage of a channel. Channels in busy already have a worker; their
-// rows are left out. Both keep a backlog on one channel from filling the page and holding back the others. Rows in
-// finished were sent already and only wait for their result to be written.
+// due lists up to 100 sendable rows, alerts before reports. Channels in busy already have a worker; their rows are left
+// out so a backlog on one slow channel cannot fill the page and hold back the others. Rows in finished were sent
+// already and only wait for their result to be written.
 func due(ctx context.Context, q db.Querier, now time.Time, busy, finished []string) ([]delivery, error) {
 	skip, err := json.Marshal(busy)
 	if err != nil {
@@ -66,9 +63,7 @@ func due(ctx context.Context, q db.Querier, now time.Time, busy, finished []stri
 	if err != nil {
 		return nil, err
 	}
-	rows, err := q.QueryContext(ctx, `SELECT id, workspace_id, channel_id, event, title, attempts FROM (
-		SELECT n.id, n.workspace_id, n.channel_id, n.event, n.title, n.attempts, n.created,
-			row_number() OVER (PARTITION BY n.channel_id ORDER BY n.created, n.id) AS turn
+	rows, err := q.QueryContext(ctx, `SELECT n.id, n.workspace_id, n.channel_id, n.event, n.title, n.attempts
 		FROM notifications_log n
 		WHERE n.state = 'pending' AND n.next_attempt_ms <= ? AND n.event <> 'test'
 		AND coalesce(n.channel_id, '') NOT IN (SELECT value FROM json_each(?))
@@ -77,7 +72,8 @@ func due(ctx context.Context, q db.Querier, now time.Time, busy, finished []stri
 			SELECT 1 FROM notifications_log p
 			WHERE p.incident_id = n.incident_id AND p.channel_id = n.channel_id AND p.workspace_id IS n.workspace_id
 				AND (p.created, p.id) < (n.created, n.id) AND p.state = 'pending'
-		))) WHERE turn <= ? ORDER BY created, id LIMIT 100`, now.UnixMilli(), string(skip), string(sent), channelPage)
+		))
+		ORDER BY n.event = 'report', n.created, n.id LIMIT 100`, now.UnixMilli(), string(skip), string(sent))
 	if err != nil {
 		return nil, err
 	}
@@ -220,6 +216,15 @@ func delaySummary(ctx context.Context, tx *db.Tx, d delivery, next time.Time) er
 	_, err := tx.ExecContext(ctx, `UPDATE notifications_log SET next_attempt_ms = ?, updated = ?
 		WHERE workspace_id IS ? AND id = ? AND state = 'pending' AND attempts = ?`,
 		next.UnixMilli(), tx.Now().UnixMilli(), d.workspaceID, d.id, d.attempts)
+	return err
+}
+
+// delayReports moves every due report of a channel to next, when the channel may send again.
+func delayReports(ctx context.Context, tx *db.Tx, d delivery, next time.Time) error {
+	now := tx.Now().UnixMilli()
+	_, err := tx.ExecContext(ctx, `UPDATE notifications_log SET next_attempt_ms = ?, updated = ?
+		WHERE workspace_id IS ? AND channel_id = ? AND event = 'report' AND state = 'pending' AND next_attempt_ms <= ?`,
+		next.UnixMilli(), now, d.workspaceID, d.channelID, now)
 	return err
 }
 

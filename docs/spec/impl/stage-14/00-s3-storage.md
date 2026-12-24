@@ -112,8 +112,8 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
   (`S5-HK-1`) deletes non-current versions whose trash day ended `WATCHET_BACKUP_TRASH_DAYS` days ago, then delete
   markers with no older version left; a version still under Object Lock is left for a later run. A workspace's
   bucket keeps its versions under its own rules: the hub deletes none. Of a key with more than 10 000 versions and
-  markers only the newest 10 000 are read; its expired ones are deleted in such parts, run by run, and the other keys
-  are not affected.
+  markers the trash (list, restore, cleaning) reads only the newest 10 000; its expired ones are deleted in such parts,
+  run by run, and the other keys are not affected.
 - **S14-STO-6** Point-in-time view (`S5-TOK-5`) in a bucket: as of `T`, a key shows the newest of its versions and
   delete markers whose time is at most `T`, when that is a version; a version's time is its receipt time (the
   `watchet-received` metadata of an object the move wrote, else Last-Modified), a delete marker's its
@@ -153,7 +153,8 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
 ## Moving the hub disk to the hub bucket
 
 - **S14-MOV-1** With the hub bucket checked (`S14-HUB-1`), job `backups_move` (every minute, at most 10 minutes of
-  work a run) moves the hub-target repositories still on the disk, one at a time, archived ones included. It does
+  work a run) moves the hub-target repositories still on the disk, one at a time, archived ones included; one with a
+  damaged or unreadable file stays unfinished while the next ones move (`S14-MOV-4`). It does
   not start a repository whose maintenance window is open or closing or whose maintenance command is not final.
 - **S14-MOV-2** While a repository moves (`move_state` set), uploads go to the bucket; downloads, lists and
   config read the bucket first and the disk second; a lock is deleted from both; no maintenance is claimed or

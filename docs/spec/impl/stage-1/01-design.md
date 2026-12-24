@@ -191,7 +191,7 @@ type Notifier interface {
 registers only Telegram.
 
 - **S1-OUT-1** Sender loop: woken by the engine, by a 1 s ticker and on start. It loads due rows (`pending`,
-  `next_attempt_ms ≤ now`) ordered by `created`, `id`, at most 100 per pass and 20 of one channel, and skips a row while an earlier row
+  `next_attempt_ms ≤ now`) ordered by `created`, `id`, reports (Stage 21) after everything else, at most 100 per pass, and skips a row while an earlier row
   of the same `(incident_id, channel_id)` is still `pending`. Rows of one channel are sent one at a time; channels
   run in parallel: at most 2 at once for one workspace and 8 for all workspaces, and 4 for the hub's channels, which
   have slots of their own, so receivers that never answer hold up only their own workspace.
@@ -218,7 +218,7 @@ registers only Telegram.
   <title>, <title>, … (+M)" with up to 10 titles. At most one pending `summary` per channel; new collapsed rows
   update its body. Messages about one object (the incident's source) take at most 10 of the 20: the rows beyond them
   are collapsed the same way, so an object that keeps opening and resolving leaves room for alerts about others.
-  A report (Stage 21) over the limit is not collapsed: its `next_attempt_ms` moves to the start of the next window.
+  A report (Stage 21) over the limit is not collapsed: all due reports of the channel move to the time it may send again.
 - **S1-OUT-7** While `netcheck.Online()` is false the sender attempts nothing for workspace and hub channels, and
   no attempt is counted; due rows wait. On the change back to online it runs a pass at once.
 - **S1-OUT-8** Test send (`POST channels/{id}/test`): inserts a `test` row (no incident), sends synchronously in

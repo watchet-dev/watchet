@@ -119,7 +119,7 @@ func TestS4_ING_10_S4_ING_11_S4_ISS_2_DedupeTransaction(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if out := f.req("POST", validPath, strings.NewReader("{}"), nil); out.Code != 200 {
+	if out := f.req("POST", validPath, strings.NewReader("{}\n"+item("event", "[]", false)), nil); out.Code != 200 {
 		t.Fatal("could not spend initial token")
 	}
 	out = f.req("POST", validPath, strings.NewReader("{}\n"+
