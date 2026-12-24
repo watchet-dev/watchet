@@ -58,6 +58,9 @@ type Runner struct {
 
 // NewRunner creates an idle scheduler.
 func NewRunner(c clock.Clock, log *slog.Logger) *Runner {
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
 	return &Runner{clock: c, log: log, byName: make(map[string]*entry), wake: make(chan struct{}, 1)}
 }
 
