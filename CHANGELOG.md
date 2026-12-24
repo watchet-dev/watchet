@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- Error tracking: the rate limit counts errors, not requests. Browser SDKs report every page view, and on a busy site
+  these reports used up the limit, so real errors were refused. A small request with deeply nested data can no longer
+  make the hub run out of memory.
+- Many queued uptime reports on one channel no longer hold back the alerts of other channels.
+- `backup setup` no longer leaves a cache of root, with which every later backup failed; rerun it on a server where
+  backups fail with "restic exited with code 1". It also no longer lets database clients that run as root read
+  settings from the agent's directory.
+- Moving dumps to the hub's bucket: a file already damaged on the disk is named on the storage page and no longer
+  uploaded again and again, and the other servers' dumps move on.
+- A server that uploads and deletes one file over and over in a hub bucket can no longer block the trash, its cleaning and
+  "Repository as of".
+- The overview names channels whose last message did not arrive, and counts an enabled backup whose database is gone
+  from the agent's list as missed. The hub's own backups show why the last scheduled one failed.
+- Heartbeats keep the newest 10 000 status changes each.
+
 ## v0.4.0
 
 - The **Errors** page shows each project's activity under **By project**: the events of the last 24 hours as a
