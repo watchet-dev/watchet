@@ -18,6 +18,7 @@
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { errorMessage } from '#lib/utils/errors.js';
+	import AgentBadge from './AgentBadge.svelte';
 	import { ago, bytes, duration } from './format.js';
 	import UpdateAgent from './UpdateAgent.svelte';
 
@@ -84,11 +85,7 @@
 				{:else}
 					<StatusBadge {tone}>{t(`servers.status.${status}`)}</StatusBadge>
 				{/if}
-				{#if server.outdated}<StatusBadge tone="info" dot={false}>
-						{t('servers.outdated')}
-					</StatusBadge>{:else if server.update_available}<StatusBadge tone="info" dot={false}>
-						{t('servers.update.badge')}
-					</StatusBadge>{/if}
+				<AgentBadge {slug} {server} />
 				<MaintenanceChip {slug} type="server" id={server.id} />
 			</h1>
 		</div>

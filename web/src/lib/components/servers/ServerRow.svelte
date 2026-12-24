@@ -1,13 +1,14 @@
 <script lang="ts" module>
 	/**
-	 * Columns of the server list: dot, server, CPU, memory, disk, load, CPU sparkline, up, agent. A narrow page
-	 * scrolls the list inside its card rather than squeezing the server column.
+	 * Columns of the server list: dot, server, CPU, memory, disk, load, CPU sparkline, up, agent. They fit the
+	 * content of a 1280 px window (59 rem) with the checkbox column; a narrower page scrolls the list inside its
+	 * card rather than squeezing the server column. A wider column needs its room taken from another one.
 	 */
 	export const rowGrid =
-		'min-w-[68rem] grid-cols-[0.5rem_minmax(11rem,1fr)_7rem_7rem_7rem_4.5rem_7.5rem_4.5rem_9rem] gap-x-4';
+		'min-w-[53rem] grid-cols-[0.5rem_minmax(11rem,1fr)_repeat(3,minmax(5rem,0.3fr))_3.5rem_5.5rem_3rem_7.25rem] gap-x-3';
 	/** The same with a leading column for the row's checkbox (S17-UI-3). */
 	export const rowGridSelect =
-		'min-w-[72rem] grid-cols-[1.5rem_0.5rem_minmax(11rem,1fr)_7rem_7rem_7rem_4.5rem_7.5rem_4.5rem_9rem] gap-x-4';
+		'min-w-[55rem] grid-cols-[1rem_0.5rem_minmax(11rem,1fr)_repeat(3,minmax(5rem,0.3fr))_3.5rem_5.5rem_3rem_7.25rem] gap-x-3';
 </script>
 
 <script lang="ts">
@@ -19,9 +20,9 @@
 	import { t, tn } from '#lib/i18n/index.svelte.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import Meter from '#lib/components/common/Meter.svelte';
-	import StatusBadge from '#lib/components/common/StatusBadge.svelte';
 	import StatusDot from '#lib/components/common/StatusDot.svelte';
 	import Sparkline from '#lib/components/common/Sparkline.svelte';
+	import AgentBadge from './AgentBadge.svelte';
 	import { ago, clock, duration, num, pct } from './format.js';
 	import { attentionReasons, limit, over, type Effective } from './metrics.js';
 
@@ -64,8 +65,10 @@
 				]
 			: []
 	);
+	// A hostname equal to the name says nothing new and takes the room of the rest.
+	const hostname = $derived(server.host_info?.hostname);
 	const meta = $derived(
-		[server.host_info?.hostname, server.host_info?.os].filter(Boolean).join(' · ')
+		[hostname === server.name ? '' : hostname, server.host_info?.os].filter(Boolean).join(' · ')
 	);
 	const offlineSince = $derived(live?.status_since_ms ?? server.status_since_ms);
 	const containers = $derived(
@@ -99,9 +102,9 @@
 						class="mr-1 px-1.5 py-0 text-[0.6875rem]"
 					>
 						{tag}
-					</Badge>{/each}<span class="font-mono">{meta}</span>{#if meta && containers}
-					·
-				{/if}{containers}
+					</Badge>{/each}<span class="font-mono">{meta}</span>{meta && containers
+					? ' · '
+					: ''}{containers}
 			</div>
 		{/if}
 		{#if status === 'offline' && since}
@@ -122,7 +125,7 @@
 			</div>
 		{/each}
 		<span class="text-right text-sm tabular-nums">{num(live.load1, 2)}</span>
-		<Sparkline values={spark} max={100} fill={false} />
+		<Sparkline values={spark} width={88} max={100} fill={false} />
 		<span class="text-right text-sm text-text-tertiary tabular-nums">
 			{duration(live.uptime_s, 1)}
 		</span>
@@ -141,17 +144,20 @@
 			{/if}
 		</span>
 	{/if}
-	<span class="flex justify-end text-sm text-text-tertiary tabular-nums">
-		{#if server.outdated}
-			<span title={server.agent_version}>
-				<StatusBadge tone="info" dot={false}>{t('servers.outdated')}</StatusBadge>
-			</span>
-		{:else if server.update_available}
-			<span title={server.agent_version}>
-				<StatusBadge tone="info" dot={false}>{t('servers.update.badge')}</StatusBadge>
-			</span>
-		{:else}
+	{#if server.update_available}
+		<span></span>
+	{:else if server.outdated}
+		<span class="flex justify-end"><AgentBadge {slug} {server} /></span>
+	{:else}
+		<span
+			class="truncate text-right text-sm text-text-tertiary tabular-nums"
+			title={server.agent_version}
+		>
 			{server.agent_version || '—'}
-		{/if}
-	</span>
+		</span>
+	{/if}
 </a>
+<!-- A link of its own over the last column: a link cannot sit inside the row's link. -->
+{#if server.update_available}
+	<span class="absolute top-1/2 right-4 flex -translate-y-1/2"><AgentBadge {slug} {server} /></span>
+{/if}

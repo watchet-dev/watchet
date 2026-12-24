@@ -6,7 +6,9 @@ import {
 	matchServer,
 	needsAttention,
 	offlineAfter,
-	swapReason
+	swapReason,
+	tabFrom,
+	tabsOf
 } from './metrics.js';
 
 describe('matchServer', () => {
@@ -126,5 +128,19 @@ describe('attention for temperatures', () => {
 	it('leaves out temperatures at the threshold and servers without sensors', () => {
 		expect(attentionReasons(live(80, 70), null, tr)).toEqual([]);
 		expect(needsAttention(live(null, null), null)).toBe(false);
+	});
+});
+
+describe('tabFrom', () => {
+	it('opens the tab a link asks for', () => {
+		expect(tabFrom('commands', tabsOf(false, false))).toBe('commands');
+	});
+
+	it('falls back to the overview for a missing, unknown or hidden tab', () => {
+		const observer = tabsOf(false, false);
+		for (const asked of [null, 'nope', 'settings', 'thresholds', 'containers'])
+			expect(tabFrom(asked, observer)).toBe('overview');
+		expect(tabFrom('settings', tabsOf(false, true))).toBe('settings');
+		expect(tabFrom('containers', tabsOf(true, false))).toBe('containers');
 	});
 });
