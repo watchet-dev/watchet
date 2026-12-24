@@ -13,6 +13,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/gateway"
 	"github.com/watchet-dev/watchet/internal/hub/gateway/gatewaytest"
+	"github.com/watchet-dev/watchet/internal/hub/servers"
 	"github.com/watchet-dev/watchet/internal/proto"
 )
 
@@ -298,6 +299,23 @@ func TestS1_DB_11_S1_A16_CommandResultRedactsEscapedCredential(t *testing.T) {
 	raw, ok := command(t, h, id)["result"].(string)
 	if !ok || json.Unmarshal([]byte(raw), &result) != nil || result["literal"] != "wta_***" || result["escaped"] != "wta_***" {
 		t.Fatal("stored result did not redact both credential spellings")
+	}
+}
+
+func TestListCommandsOmitsLargeResults(t *testing.T) {
+	h, f, token := hub(t, nil)
+	small, large := `{"text":"`+strings.Repeat("a", 4085)+`"}`, `{"text":"`+strings.Repeat("a", 4086)+`"}`
+	for i, result := range []string{small, large} {
+		h.Exec(t, "INSERT INTO agent_commands(id,server_id,name,state,timeout_s,created,finished_ms,result) VALUES (?,?,'agent.info','done',30,?,1,?)",
+			db.NewID(h.Clock()), token.ServerID, i, result)
+	}
+	workspace := h.Read(t, "SELECT workspace_id FROM servers WHERE id=?", token.ServerID)[0]["workspace_id"].(string)
+	page, err := f.a.Gateway.ListCommands(t.Context(), workspace, token.ServerID, servers.CommandFilter{}, 0, "", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page) != 2 || string(page[0].Result) != `{"omitted_bytes":4097}` || string(page[1].Result) != small {
+		t.Fatalf("list: %v", page)
 	}
 }
 

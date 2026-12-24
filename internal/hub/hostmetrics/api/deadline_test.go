@@ -56,3 +56,25 @@ func TestS3_API_9_DeadlineAndError(t *testing.T) {
 		}
 	}
 }
+
+func TestSeriesWaitForAFreeSlot(t *testing.T) {
+	slots, runs := make(chan struct{}, 1), 0
+	read := inTurn(slots, func(http.ResponseWriter, *http.Request) error { runs++; return nil })
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Millisecond)
+	defer cancel()
+	slots <- struct{}{}
+	err := read(httptest.NewRecorder(), httptest.NewRequestWithContext(ctx, http.MethodGet, "/", nil))
+	var apiErr *httpx.Error
+	if !errors.As(err, &apiErr) || apiErr.Status != http.StatusTooManyRequests || runs != 0 {
+		t.Fatalf("busy: %v, runs %d", err, runs)
+	}
+	<-slots
+	for range 2 {
+		if err := read(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if runs != 2 {
+		t.Fatalf("runs = %d", runs)
+	}
+}

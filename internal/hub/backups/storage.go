@@ -3,6 +3,7 @@ package backups
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
@@ -120,6 +121,11 @@ func (s *Storage) Start(ctx context.Context) error {
 	if s.hub != nil {
 		s.hub.check(ctx, s.clock)
 	}
+	files, err := os.OpenRoot(s.root)
+	if err != nil {
+		return err
+	}
+	defer files.Close()
 	repos, err := os.ReadDir(s.root)
 	if err != nil {
 		return err
@@ -131,7 +137,7 @@ func (s *Storage) Start(ctx context.Context) error {
 		if !repo.IsDir() {
 			continue
 		}
-		if err := clearUploads(filepath.Join(s.root, repo.Name(), ".tmp")); err != nil {
+		if err := clearUploads(files, filepath.Join(repo.Name(), ".tmp")); err != nil {
 			slog.WarnContext(ctx, "unfinished uploads of a backup repository were not removed", "repository", repo.Name(), "error", err)
 		}
 	}
@@ -142,8 +148,8 @@ func (s *Storage) Start(ctx context.Context) error {
 }
 
 // clearUploads removes what unfinished uploads left in a repository's upload directory.
-func clearUploads(tmp string) error {
-	info, err := os.Lstat(tmp)
+func clearUploads(files *os.Root, tmp string) error {
+	info, err := files.Lstat(tmp)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
@@ -153,12 +159,12 @@ func clearUploads(tmp string) error {
 	if !info.IsDir() {
 		return errors.New("repository upload directory is not a directory")
 	}
-	items, err := os.ReadDir(tmp)
+	items, err := fs.ReadDir(files.FS(), tmp)
 	if err != nil {
 		return err
 	}
 	for _, item := range items {
-		if err := os.RemoveAll(filepath.Join(tmp, item.Name())); err != nil {
+		if err := files.RemoveAll(filepath.Join(tmp, item.Name())); err != nil {
 			return err
 		}
 	}

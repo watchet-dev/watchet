@@ -104,7 +104,7 @@ func decodeMetrics(raw []byte) (metricsMessage, error) {
 		if fields.TS <= previous || fields.TS > maxNumber {
 			return metricsMessage{}, gateway.ErrBadMessage
 		}
-		item, ok := fields.parse(!message.replay && i == len(input.Samples)-1)
+		item, ok := fields.parse(!message.replay && i == len(samples)-1)
 		if !ok {
 			return metricsMessage{}, gateway.ErrBadMessage
 		}

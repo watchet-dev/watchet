@@ -81,9 +81,9 @@ WHERE s.workspace_id=? AND c.state IN ('pending','sent','acked') AND c.id IN (SE
 	return active, rows.Err()
 }
 
-// ListCommands reads the newest commands for a server, optionally filtered by state and name.
-// ListCommands gives a page of a server's commands. A result over 4 KiB is replaced by its size: 200 full ones, up to
-// 64 KiB each, would not fit the hub's memory. Reading one command gives its whole result.
+// ListCommands reads the newest commands for a server, optionally filtered by state and name. A result over 4 KiB is
+// replaced by its size: 200 full ones, up to 64 KiB each, would not fit the hub's memory. Reading one command gives its
+// whole result.
 func (g *Gateway) ListCommands(ctx context.Context, workspace, server string, filter servers.CommandFilter, before int64, beforeID string, limit int) ([]servers.Command, error) {
 	query := strings.Replace(commandColumns, "c.result,",
 		`iif(length(c.result)>4096, json_object('omitted_bytes', length(c.result)), c.result),`, 1)
