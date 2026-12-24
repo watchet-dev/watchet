@@ -40,10 +40,11 @@ export function dbCommand(shell: Shell, kind: DbKind, fileName: string): string 
 		return shell === 'bash'
 			? `mysql <newdb> < ${fileName}`
 			: `cmd.exe /c 'mysql <newdb> < ${fileName}'`;
-	// A write-ahead log left by the app would be replayed over the restored file.
+	// A write-ahead log left by the app would be replayed over the restored file. The PowerShell pattern is silent about
+	// files that do not exist and shows an error for one that cannot be removed, as `rm -f` does.
 	return shell === 'bash'
 		? `rm -f <path>-wal <path>-shm <path>-journal\ncp ${fileName} <path>`
-		: `Remove-Item <path>-wal, <path>-shm, <path>-journal -ErrorAction SilentlyContinue\nCopy-Item ${fileName} <path>`;
+		: `Remove-Item <path>-* -Include *-wal, *-shm, *-journal\nCopy-Item ${fileName} <path>`;
 }
 
 /**

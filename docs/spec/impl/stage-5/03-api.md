@@ -94,7 +94,8 @@ Job PATCH writable fields: `enabled`, `schedule`, `retention`, `timeout_s`, `lab
   characters; an empty string (after trimming) clears it to `null`; `null` is rejected. A changed label is audited
   like the other fields. Job alerts and the UI name the job by its label when it has one, else by the source name.
 - **S5-VAL-2** List queries: `server` (a server id of the workspace; another → 404), jobs `status` `all`
-  (default), `enabled`, `disabled`, `failed`, `missed`; unknown values → 400 `bad_request`. Stage 0 paging.
+  (default), `enabled`, `disabled`, `failed`, `missed` (a missed slot, or an enabled job whose source is no longer in
+  the agent's report); unknown values → 400 `bad_request`. Stage 0 paging.
 
 ## Route details
 

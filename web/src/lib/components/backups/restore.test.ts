@@ -20,7 +20,7 @@ describe('dbCommand', () => {
 		'removes the old side files of a SQLite database before the copy (%s)',
 		(shell) => {
 			const [remove, copy, ...rest] = dbCommand(shell, 'sqlite', 'app.sqlite').split('\n');
-			for (const suffix of ['-wal', '-shm', '-journal']) expect(remove).toContain(`<path>${suffix}`);
+			for (const suffix of ['-wal', '-shm', '-journal']) expect(remove).toContain(suffix);
 			expect(copy).toContain('app.sqlite <path>');
 			expect(rest).toEqual([]);
 		}

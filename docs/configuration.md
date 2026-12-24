@@ -29,7 +29,7 @@ there is one, overrides its variable.
 | `WATCHET_MIN_FREE_MB` | | `512` | Free space the hub keeps on the data disk, in MiB. Below it the disk check fails, error ingest is refused and self-backups stop |
 | `WATCHET_BACKUP_MIN_FREE_GB` | | `5` | Free space, in GiB, below which the hub refuses database backup uploads (or 10% of the disk, whichever is larger; it also refuses them with fewer than 10% of the inodes free); must be above `WATCHET_MIN_FREE_MB` |
 | `WATCHET_BACKUP_MIN_KEEP_DAYS` | | `14` | Snapshots younger than this many days, by the time the hub received them, cannot be deleted, 1–365 |
-| `WATCHET_BACKUP_MIN_KEEP_LAST` | | `3` | The newest snapshots of a backup that are never deleted, 1–100 |
+| `WATCHET_BACKUP_MIN_KEEP_LAST` | | `3` | The newest snapshots of a backup the hub tells the agent to keep, whatever the retention, 1–100 |
 | `WATCHET_BACKUP_TRASH_DAYS` | | `30` | Days deleted backup data stays in the hub's trash, and in the trash on workspaces' SFTP servers, before it is removed, 1–365 |
 | `WATCHET_BACKUP_S3_ENDPOINT` | | unset: repositories on the hub's disk | Endpoint of the hub's backup bucket, `https://host[:port]` (or `http://`), see [Backup bucket](#backup-bucket) |
 | `WATCHET_BACKUP_S3_REGION` | | `us-east-1` | Region of the bucket as the provider names it in its S3 settings, up to 64 characters without spaces or `/` |

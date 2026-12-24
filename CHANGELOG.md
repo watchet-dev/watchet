@@ -19,7 +19,15 @@
 - Restoring a SQLite dump: the commands now remove the old `-wal`, `-shm` and `-journal` files first. Without that SQLite
   could replay the app's old write-ahead log over the restored data, without an error.
 - The hub starts also when the folder of one backup repository cannot be read; the log names the repository.
-- Unfinished sign-in requests can no longer fill the hub's memory: their number per address and their size are limited.
+- Unfinished sign-in and invite requests can no longer fill the hub's memory: their number per address and their size are
+  limited, and a refused one is closed after a second.
+- `backup setup`: the owner of a PostgreSQL database can no longer plant functions that setup runs as the superuser. A
+  MySQL server on another port, for example named in a site's dotenv file, is a server of its own and no longer gets the
+  password of the main one. If `databases.yaml` lists a MySQL source with another port and `host-mysql.pw`, remove it and
+  run `backup setup --rotate`.
+- An error project that reached its issue limit says so in an alert, once a day while new kinds of errors come. Before,
+  it stopped alerting without a word.
+- An object that changes state all the time can no longer use up the workspace's daily emails through summaries.
 
 ## v0.4.0
 
