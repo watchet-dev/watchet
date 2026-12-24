@@ -29,6 +29,9 @@
 - An error project that reached its issue limit says so in an alert, once a day while new kinds of errors come. Before,
   it stopped alerting without a word.
 - An object that changes state all the time can no longer use up the workspace's daily emails through summaries.
+- One member or server can no longer take the hub's memory or all of its database connections: chart requests wait for one of
+  two places, a list of agent commands leaves out results over 4 KiB, and long lists from an agent are refused while they
+  are read.
 
 ## v0.4.0
 

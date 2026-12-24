@@ -26,9 +26,26 @@ func (a Routes) Register(r *httpx.Router) {
 	ws.Handle("GET /servers/live", access.Member, a.live)
 	ws.Handle("GET /servers/sparklines", access.Member, a.sparklines)
 	ws.Handle("GET /servers/{id}/latest", access.Member, a.latest)
-	ws.Handle("GET /servers/{id}/metrics", access.Member, a.series, httpx.Deadline(5*time.Second))
-	ws.Handle("GET /servers/{id}/metrics/disks", access.Member, a.disks, httpx.Deadline(5*time.Second))
-	ws.Handle("GET /servers/{id}/metrics/temperatures", access.Member, a.temperatures, httpx.Deadline(5*time.Second))
+	slots := make(chan struct{}, seriesInWork)
+	ws.Handle("GET /servers/{id}/metrics", access.Member, inTurn(slots, a.series), httpx.Deadline(5*time.Second))
+	ws.Handle("GET /servers/{id}/metrics/disks", access.Member, inTurn(slots, a.disks), httpx.Deadline(5*time.Second))
+	ws.Handle("GET /servers/{id}/metrics/temperatures", access.Member, inTurn(slots, a.temperatures), httpx.Deadline(5*time.Second))
+}
+
+// seriesInWork is half of the database's reader connections: long chart queries must leave the rest to other reads.
+const seriesInWork = 2
+
+// inTurn runs h when a slot is free and answers 429 when none is until the request's deadline.
+func inTurn(slots chan struct{}, h httpx.Handler) httpx.Handler {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		select {
+		case slots <- struct{}{}:
+			defer func() { <-slots }()
+			return h(w, r)
+		case <-r.Context().Done():
+			return &httpx.Error{Status: http.StatusTooManyRequests, Code: "rate_limited", Message: "too many requests", RetryAfter: time.Second}
+		}
+	}
 }
 
 func (a Routes) live(w http.ResponseWriter, r *http.Request) error {
