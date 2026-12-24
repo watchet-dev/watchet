@@ -7,6 +7,7 @@
 	import Section from './Section.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import Field from '#lib/components/common/Field.svelte';
+	import ZoneInput from '#lib/components/common/ZoneInput.svelte';
 	import { Input } from '#lib/components/ui/input/index.js';
 
 	const user = $derived(auth.me!.user);
@@ -17,7 +18,6 @@
 	let fields = $state<Record<string, string>>({});
 	let error = $state<unknown>(null);
 
-	const zones = Intl.supportedValuesOf('timeZone');
 	const dirty = $derived(name.trim() !== user.name || tz !== user.tz);
 
 	async function submit(e: SubmitEvent) {
@@ -55,16 +55,7 @@
 				<Input id="acc-email" value={user.email} readonly disabled />
 			</Field>
 			<Field id="acc-tz" label={t('account.profile.tz')} error={fields.tz}>
-				<Input
-					id="acc-tz"
-					bind:value={tz}
-					list="acc-tz-list"
-					required
-					aria-invalid={fields.tz ? 'true' : undefined}
-				/>
-				<datalist id="acc-tz-list">
-					{#each zones as z (z)}<option value={z}></option>{/each}
-				</datalist>
+				<ZoneInput id="acc-tz" invalid={!!fields.tz} bind:value={tz} />
 			</Field>
 		</div>
 		{#if error}<ErrorState {error} compact />{/if}
