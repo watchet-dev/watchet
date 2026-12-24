@@ -172,7 +172,8 @@ type families, base components and all shared tokens are there.
 ### Page header
 
 Title in `page-title`, optional description in `body-sm` `text-secondary`
-below (4px gap), actions right-aligned on the title line (primary last).
+below (4px gap), actions right-aligned on the title line (primary last). A
+description that waits for data ("5 sites") keeps its line empty until then.
 24px below the header before content. Detail pages put the object's status
 badge right after the title and its key facts (URL, interval, last check) in
 a `caption` meta line.
@@ -408,7 +409,7 @@ the hub. Dismissable only when the state is informational.
   checking it every minute").
 - **Loading**: skeleton blocks in `fill-hover` with `rounded.sm`, shaped like
   the content; a 1.5s shimmer that turns off under reduced motion. Show
-  skeletons after 300ms, not before.
+  skeletons after 100ms, not before.
 - **Error**: inline callout in the failed area with a "Retry" secondary
   button; the rest of the page keeps working.
 
@@ -421,7 +422,7 @@ and show that workspace only. Observers see them read-only: no add, edit,
 delete, pause, check-now, test, restore or command controls. Every write
 control checks the member's permission keys from `/me`.
 
-Common rules: skeletons after 150 ms; an error alert with Retry; 401 goes to
+Common rules: skeletons after 100 ms; an error alert with Retry; 401 goes to
 `/login?next=`; an unknown route shows a "Not found" card. A dangerous action
 opens the confirm-password dialog and retries with the token. Lists poll
 every 15 s while the tab is visible, at once on focus and after a write.

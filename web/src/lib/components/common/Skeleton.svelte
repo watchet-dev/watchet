@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Loading placeholder rows (docs/design/app.md "Loading"), shown only after 300 ms so fast
+	// Loading placeholder rows (docs/design/app.md "Loading"), shown only after 100 ms so fast
 	// answers do not flash.
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';

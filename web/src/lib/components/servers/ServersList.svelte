@@ -80,7 +80,7 @@
 <div class="mx-auto max-w-[90rem] space-y-6">
 	<PageHeader
 		title={t('servers.title')}
-		subtitle={servers.data ? tn('servers.subtitle', list.length) : undefined}
+		subtitle={servers.data ? tn('servers.subtitle', list.length) : null}
 	>
 		{#snippet actions()}
 			{#if canWrite}
