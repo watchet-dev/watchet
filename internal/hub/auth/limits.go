@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/netip"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/clock"
@@ -39,6 +40,52 @@ type limits struct {
 	hashIP, hashUser            *ratelimit.Limiter
 	codeUser                    *ratelimit.Limiter
 	delayed                     chan struct{}
+	entered                     *signInRequests
+}
+
+const (
+	signInsPerAddress = 20
+	signInsPerNet     = 100
+	signInsTotal      = 1000
+)
+
+// signInRequests counts the sign-in requests in work. Each holds memory for its body before any limiter is asked.
+type signInRequests struct {
+	mu    sync.Mutex
+	total int
+	keys  map[string]int
+}
+
+// enter counts one more request of an address; it refuses one over the address's, its network's or the hub's share.
+func (s *signInRequests) enter(ip netip.Addr) (func(), bool) {
+	shares := map[string]int{ratelimit.IPKey(ip): signInsPerAddress}
+	if key, ok := ratelimit.NetKey(ip); ok {
+		shares[key] = signInsPerNet
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.total >= signInsTotal {
+		return nil, false
+	}
+	for key, share := range shares {
+		if s.keys[key] >= share {
+			return nil, false
+		}
+	}
+	s.total++
+	for key := range shares {
+		s.keys[key]++
+	}
+	return sync.OnceFunc(func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.total--
+		for key := range shares {
+			if s.keys[key]--; s.keys[key] == 0 {
+				delete(s.keys, key)
+			}
+		}
+	}), true
 }
 
 func newLimits(c clock.Clock) limits {
@@ -51,7 +98,28 @@ func newLimits(c clock.Clock) limits {
 		confirmSession: newLimit("confirm_session", 5), confirmUser: newLimit("confirm_user", 10),
 		hashIP: newLimit("hash_ip", 60), hashUser: newLimit("hash_user", 60),
 		codeUser: ratelimit.New(c, ratelimit.Rule{Name: "code_user", Events: 20, Per: time.Hour}, 4096),
+		entered:  &signInRequests{keys: map[string]int{}},
 	}
+}
+
+// EnterSignIn admits a sign-in request before its body is read, so that unfinished requests cannot fill the memory
+// (S0-AUTH-28). It refuses an address without failures left and one with too many requests in work, and charges
+// nothing. The caller runs the returned function when the request is done.
+func (s *Service) EnterSignIn(ip netip.Addr) (func(), error) {
+	gates := []gate{{s.limits.ip, ratelimit.IPKey(ip)}}
+	if key, ok := ratelimit.NetKey(ip); ok {
+		gates = append(gates, gate{s.limits.net, key})
+	}
+	for _, g := range gates {
+		if ok, wait := g.limiter.Check(g.key); !ok {
+			return nil, RateLimited{wait}
+		}
+	}
+	leave, ok := s.limits.entered.enter(ip)
+	if !ok {
+		return nil, RateLimited{time.Second}
+	}
+	return leave, nil
 }
 
 func (l *limits) all() []*ratelimit.Limiter {

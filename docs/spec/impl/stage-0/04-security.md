@@ -12,7 +12,7 @@ trail; the hub's availability.
 
 | Attacker | Can | Must not be able to | Covered by |
 |---|---|---|---|
-| Internet, no account | reach the public UI and machine URLs | create the first admin, guess passwords at speed, lock the owner out, learn which emails have accounts, exhaust memory | `S0-SETUP-*`, `S0-AUTH-1…5`, `S0-AUTH-14…16`, `S0-AUTH-23…26`, `S0-HTTP-5/14`, `S0-RL-2` |
+| Internet, no account | reach the public UI and machine URLs | create the first admin, guess passwords at speed, lock the owner out, learn which emails have accounts, exhaust memory | `S0-SETUP-*`, `S0-AUTH-1…5`, `S0-AUTH-14…16`, `S0-AUTH-23…28`, `S0-HTTP-5/14`, `S0-RL-2` |
 | Malicious site in the victim's browser | make the browser send requests with cookies | perform any unsafe action, read responses | `S0-HTTP-3/4/9`, `S0-AUTH-9` (SameSite, `__Host-`) |
 | DNS rebinding / foreign Host | send requests with an attacker-chosen `Host` | be served, or poison links | `S0-HTTP-11`, links only from the public URL (`S0-INV-1`) |
 | Spoofed proxy headers | send `X-Forwarded-For` | change its throttling key or audited IP | `S0-HTTP-13` |
@@ -153,6 +153,11 @@ and checked before the next one.
 - **S0-AUTH-27** An attempt that any of its limiters refuses creates and charges nothing in the others: an address
   already over its limit that goes on trying new emails evicts no other client's failures from the limiters, whose
   number of keys is bounded.
+
+- **S0-AUTH-28** The two sign-in routes read at most 8 KiB, and only after the address passed a check that charges
+  nothing: one without a failure left in `login_ip` or `login_net` gets 429, and so does the 21st sign-in request in work
+  of one `IPKey`, the 101st of one IPv6 /48 and the 1001st of the hub. A request is in work from its headers until its
+  answer, so requests whose body never arrives cannot fill the hub's memory.
 
 ## Confirm tokens
 

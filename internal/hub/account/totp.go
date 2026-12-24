@@ -61,11 +61,16 @@ type loginCodeBody struct {
 func (loginCodeBody) Validate() httpx.FieldErrors { return nil }
 
 func (a Routes) loginCode(w http.ResponseWriter, r *http.Request) error {
+	ctx := r.Context()
+	leave, err := a.Auth.EnterSignIn(httpx.ClientIP(ctx))
+	if err != nil {
+		return err
+	}
+	defer leave()
 	req, err := httpx.Decode[loginCodeBody](r)
 	if err != nil {
 		return err
 	}
-	ctx := r.Context()
 	public, machine := a.Origins()
 	var view Me
 	_, session, token, err := a.Auth.SignInCode(ctx, req.Ticket, req.Code, httpx.ClientIP(ctx), r.UserAgent(),

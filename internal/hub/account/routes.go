@@ -17,6 +17,9 @@ import (
 
 const prefix = "/api/watchet"
 
+// maxSignInBody fits the longest email and password, also when every character is escaped.
+const maxSignInBody = 8 << 10
+
 // Routes holds the dependencies for account handlers.
 type Routes struct {
 	Auth    *auth.Service
@@ -28,7 +31,7 @@ type Routes struct {
 
 // Register adds the Stage 0 account and authentication routes.
 func (a Routes) Register(r *httpx.Router) {
-	r.Handle("POST "+prefix+"/auth/login", access.Public, a.login)
+	r.Handle("POST "+prefix+"/auth/login", access.Public, a.login, httpx.BodyLimit(maxSignInBody))
 	r.Handle("POST "+prefix+"/auth/logout", access.Session, a.logout)
 	r.Handle("POST "+prefix+"/auth/logout-all", access.Session, a.logoutAll)
 	r.Handle("GET "+prefix+"/auth/sessions", access.Session, a.sessions)
@@ -37,7 +40,7 @@ func (a Routes) Register(r *httpx.Router) {
 	r.Handle("GET "+prefix+"/me", access.Session, a.me)
 	r.Handle("PATCH "+prefix+"/account", access.Session, a.update)
 	r.Handle("POST "+prefix+"/account/password", access.Session, a.password)
-	r.Handle("POST "+prefix+"/auth/login/totp", access.Public, a.loginCode)
+	r.Handle("POST "+prefix+"/auth/login/totp", access.Public, a.loginCode, httpx.BodyLimit(maxSignInBody))
 	r.Handle("GET "+prefix+"/account/totp", access.Session, a.totpStatus)
 	r.Handle("POST "+prefix+"/account/totp/setup", access.Session, a.totpSetup)
 	r.Handle("POST "+prefix+"/account/totp/enable", access.Session, a.totpEnable)
@@ -53,11 +56,16 @@ type loginBody struct {
 func (loginBody) Validate() httpx.FieldErrors { return nil }
 
 func (a Routes) login(w http.ResponseWriter, r *http.Request) error {
+	ctx := r.Context()
+	leave, err := a.Auth.EnterSignIn(httpx.ClientIP(ctx))
+	if err != nil {
+		return err
+	}
+	defer leave()
 	req, err := httpx.Decode[loginBody](r)
 	if err != nil {
 		return err
 	}
-	ctx := r.Context()
 	public, machine := a.Origins()
 	var view Me
 	_, session, token, err := a.Auth.SignIn(ctx, req.Email, req.Password, httpx.ClientIP(ctx), r.UserAgent(),

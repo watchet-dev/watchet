@@ -28,6 +28,54 @@ func waitSleepers(t *testing.T, f *clock.Fake, n int) {
 	}
 }
 
+func TestS0_AUTH_28_SignInRequestsInWork(t *testing.T) {
+	t.Parallel()
+	f := clock.NewFake(time.Unix(0, 0))
+	s := &Service{limits: newLimits(f)}
+	enter := func(ip netip.Addr, want bool) func() {
+		t.Helper()
+		leave, err := s.EnterSignIn(ip)
+		if limited := errors.As(err, new(RateLimited)); limited == want || err != nil && !limited {
+			t.Fatalf("%s: %v, want admitted %v", ip, err, want)
+		}
+		return leave
+	}
+	var leaves []func()
+	for range signInsPerAddress {
+		leaves = append(leaves, enter(testAddr, true))
+	}
+	enter(testAddr, false)
+	other := netip.MustParseAddr("198.51.100.7")
+	enter(other, true)()
+	leaves[0]()
+	leaves[0]()
+	leaves = append(leaves[1:], enter(testAddr, true))
+	enter(testAddr, false)
+	for _, leave := range leaves {
+		leave()
+	}
+	// The /64s of one IPv6 customer share a budget.
+	v6 := func(i int) netip.Addr { return netip.MustParseAddr(fmt.Sprintf("2001:db8:1:%x::1", i)) }
+	leaves = nil
+	for i := range signInsPerNet {
+		leaves = append(leaves, enter(v6(i), true))
+	}
+	enter(v6(signInsPerNet), false)
+	for _, leave := range leaves {
+		leave()
+	}
+	if s.limits.entered.total != 0 || len(s.limits.entered.keys) != 0 {
+		t.Fatalf("%d requests and %d keys left", s.limits.entered.total, len(s.limits.entered.keys))
+	}
+	// An address without failures left is refused before its body is read; the check itself costs nothing.
+	for i := range 20 {
+		enter(testAddr, true)()
+		settleLogin(t, &s.limits, fmt.Sprintf("user%d@test.local", i), testAddr, failed)
+	}
+	enter(testAddr, false)
+	enter(other, true)()
+}
+
 func TestS0_AUTH_24_AbandonedDelayKeepsFailure(t *testing.T) {
 	t.Parallel()
 	f := clock.NewFake(time.Unix(0, 0))
