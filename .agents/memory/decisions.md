@@ -112,3 +112,4 @@ project is worked on.
   tell it from another error.
 - 2026-12-24 Colors of a day on uptime bars, owner: from 99.5% yellow (`caution`), from 99% orange, below red, the same on
   status pages. With orange from 99% up, one short outage looked like a bad day. Yellow is used nowhere else so far.
+- 2026-12-24 Skeletons appear after 100 ms, owner (300 ms before).

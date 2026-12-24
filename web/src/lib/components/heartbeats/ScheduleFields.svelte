@@ -3,6 +3,7 @@
 	// with its next runs, and the grace.
 	import Field from '#lib/components/common/Field.svelte';
 	import Segmented from '#lib/components/common/Segmented.svelte';
+	import ZoneInput from '#lib/components/common/ZoneInput.svelte';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { formatDateTime } from '#lib/utils/time.js';
@@ -12,7 +13,6 @@
 	type Props = { form: HeartbeatForm; errors: Record<string, string> };
 	let { form = $bindable(), errors }: Props = $props();
 
-	const zones = Intl.supportedValuesOf('timeZone');
 	const kinds = $derived([
 		{ id: 'period', label: t('heartbeats.form.kind_period') },
 		{ id: 'cron', label: t('heartbeats.form.kind_cron') }
@@ -60,17 +60,7 @@
 		/>
 	</Field>
 	<Field label={t('heartbeats.form.time_zone')} id="hb-tz" error={errors.time_zone}>
-		<Input
-			id="hb-tz"
-			list="hb-tz-list"
-			autocomplete="off"
-			maxlength={64}
-			aria-invalid={!!errors.time_zone}
-			bind:value={form.tz}
-		/>
-		<datalist id="hb-tz-list">
-			{#each zones as z (z)}<option value={z}></option>{/each}
-		</datalist>
+		<ZoneInput id="hb-tz" invalid={!!errors.time_zone} bind:value={form.tz} />
 	</Field>
 	{#if preview.length}
 		<div>

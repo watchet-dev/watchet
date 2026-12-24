@@ -27,10 +27,15 @@ export default defineConfig(
 			'no-undef': 'off',
 			// Paths are built from workspace slugs and query strings; resolve() adds nothing here.
 			'svelte/no-navigation-without-resolve': 'off',
-			// The native <select> looks out of place in the design (DESIGN.md "Select").
+			// The browser draws the lists of <select> and <datalist>: they ignore the design and its height
+			// limit (DESIGN.md "Select").
 			'svelte/no-restricted-html-elements': [
 				'error',
-				{ elements: ['select'], message: 'Use common/SelectInput.svelte, not a native <select>.' }
+				{ elements: ['select'], message: 'Use common/SelectInput.svelte, not a native <select>.' },
+				{
+					elements: ['datalist'],
+					message: 'Use ui/command in a popover, as common/ZoneInput.svelte.'
+				}
 			]
 		}
 	},

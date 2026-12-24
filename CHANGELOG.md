@@ -55,6 +55,13 @@
 - A status page can hide its incidents and the messages about them; the state and the uptime of its objects stay.
 - Migration 0036 adds the switch of a status page that hides its incidents, off for the pages there are.
 - **Send now** on the Reports page sends the report you see to the channels you choose one time, without a schedule.
+- Every time zone field is a list with a search now. Before, the browser's own list covered the window, and the zone
+  already in the field had to be erased first.
+- The server list fits a window 1280 px wide without scrolling sideways, and its "Update available" badge opens the
+  server's **Commands** tab, where the agent is updated. The open tab of a server stays after a reload.
+- Fix pages that jumped when the count under their title loaded. Loading placeholders appear after 100 ms, not 300.
+- Fix table rows of three lines or more that touched their borders, and the workspace switcher that a long menu squeezed
+  on a low screen.
 
 ## v0.3.1
 

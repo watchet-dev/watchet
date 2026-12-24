@@ -27,7 +27,8 @@
 	<Pager items={servers}>
 		{#snippet children(pageItems: typeof servers)}
 			{#each pageItems as s (s.id)}
-				<div class="relative">
+				<!-- As wide as a row that scrolls, so the badge and the checkbox stay on their columns. -->
+				<div class="relative min-w-fit">
 					<ServerRow
 						server={s}
 						live={live[s.id]}

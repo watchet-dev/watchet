@@ -34,7 +34,7 @@
 
 <PageHeader
 	title={t('heartbeats.title')}
-	subtitle={res.data ? tn('heartbeats.count', items.length) : undefined}
+	subtitle={res.data ? tn('heartbeats.count', items.length) : null}
 >
 	{#snippet actions()}
 		{#if canWrite}

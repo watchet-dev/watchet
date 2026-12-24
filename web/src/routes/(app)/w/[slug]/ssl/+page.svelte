@@ -109,7 +109,7 @@
 		? attention
 			? tn('ssl.attention', attention)
 			: tn('ssl.count', items.length)
-		: undefined}
+		: null}
 >
 	{#snippet actions()}
 		{#if canWrite}

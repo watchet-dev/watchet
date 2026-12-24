@@ -79,7 +79,7 @@
 
 	<WorkspaceSwitcher {slug} {collapsed} />
 
-	<nav aria-label={t('shell.nav')} class="flex flex-col gap-0.5">
+	<nav aria-label={t('shell.nav')} class="flex flex-col gap-0.5 pb-4">
 		{#each items as it, i (it.id)}
 			{@const on = isActive(page.url.pathname, it)}
 			{#if i > 0 && it.order >= SECONDARY && items[i - 1].order < SECONDARY}

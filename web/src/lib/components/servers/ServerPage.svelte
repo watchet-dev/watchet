@@ -1,6 +1,8 @@
 <script lang="ts">
 	// /w/[slug]/servers/[id]: header, stat tiles, tabs with charts,
 	// containers, disks, incidents, thresholds and settings.
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import { all, api, ApiError, ws } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { AlertRule, Latest, Server } from '#lib/api/types/servers.js';
@@ -26,6 +28,8 @@
 		effectiveRules,
 		liveFromLatest,
 		swapReason,
+		tabFrom,
+		tabsOf,
 		type Tab
 	} from './metrics.js';
 	import { DEFAULT_VIEW, type View } from './range.js';
@@ -43,10 +47,12 @@
 	$effect(() => latest.start());
 	$effect(() => rules.start());
 
-	let tab = $state<Tab>('overview');
 	let view = $state<View>(DEFAULT_VIEW);
 	let action = $state<'rotate' | 'delete' | null>(null);
 	const canWrite = $derived(auth.can(slug, 'servers.manage'));
+	// The tab lives in `?tab=`, so a link such as the update badge opens it.
+	const tabs = $derived(tabsOf(server.data?.docker_enabled ?? false, canWrite));
+	const tab = $derived(tabFrom(page.url.searchParams.get('tab'), tabs));
 	const eff = $derived(rules.data ? effectiveRules(rules.data, id) : null);
 	const cores = $derived(server.data?.host_info?.cores ?? null);
 	const reasons = $derived(
@@ -63,6 +69,12 @@
 		server.data != null && !server.data.connected_ms && !server.data.last_seen_ms
 	);
 
+	function openTab(next: Tab) {
+		const url = new URL(page.url.href);
+		if (next === 'overview') url.searchParams.delete('tab');
+		else url.searchParams.set('tab', next);
+		void goto(url, { replace: true, reset: false });
+	}
 	function handleAction(a: 'rotate' | 'delete') {
 		action = a;
 	}
@@ -116,7 +128,7 @@
 		{/if}
 		{#if latest.data}<ServerStats latest={latest.data} server={srv} {eff} />{/if}
 
-		<ServerTabs bind:tab bind:view server={srv} latest={latest.data} {canWrite} />
+		<ServerTabs {tab} {tabs} bind:view latest={latest.data} onselect={openTab} />
 
 		{#if tab === 'overview'}
 			<ServerOverview
@@ -125,7 +137,7 @@
 				latest={latest.data}
 				{view}
 				{eff}
-				onallcontainers={() => (tab = 'containers')}
+				onallcontainers={() => openTab('containers')}
 			/>
 		{:else if tab === 'containers' || tab === 'disks' || tab === 'incidents' || tab === 'commands'}
 			<ServerPanel {tab} {slug} server={srv} latest={latest.data} {view} {eff} />

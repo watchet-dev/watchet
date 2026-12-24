@@ -306,3 +306,17 @@ export const fullestDisk = (disks: LatestDisk[]) =>
 
 export type Tab =
 	'overview' | 'containers' | 'disks' | 'incidents' | 'commands' | 'thresholds' | 'settings';
+
+/** The tabs of the server page for a server with or without Docker and a member who may edit it or not. */
+export const tabsOf = (docker: boolean, canWrite: boolean): Tab[] => [
+	'overview',
+	...(docker ? (['containers'] as const) : []),
+	'disks',
+	'incidents',
+	'commands',
+	...(canWrite ? (['thresholds', 'settings'] as const) : [])
+];
+
+/** The tab `?tab=` asks for, or the overview when it is missing or not among `tabs`. */
+export const tabFrom = (asked: string | null, tabs: Tab[]): Tab =>
+	tabs.find((x) => x === asked) ?? 'overview';

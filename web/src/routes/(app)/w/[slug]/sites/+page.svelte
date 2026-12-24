@@ -145,10 +145,7 @@
 	}
 </script>
 
-<PageHeader
-	title={t('sites.title')}
-	subtitle={sites.data ? tn('sites.count', items.length) : undefined}
->
+<PageHeader title={t('sites.title')} subtitle={sites.data ? tn('sites.count', items.length) : null}>
 	{#snippet actions()}
 		{#if canWrite}
 			<Button onclick={() => openSheet(null)}><Plus />{t('sites.add')}</Button>

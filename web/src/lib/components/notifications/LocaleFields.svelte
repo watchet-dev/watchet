@@ -3,14 +3,13 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import Field from '#lib/components/common/Field.svelte';
 	import SelectInput from '#lib/components/common/SelectInput.svelte';
-	import { Input } from '#lib/components/ui/input/index.js';
+	import ZoneInput from '#lib/components/common/ZoneInput.svelte';
 	import type { Lang } from '#lib/api/types/core.js';
 	import type { ChannelDraft, ChannelErrors } from './channel.js';
 
 	type Props = { draft: ChannelDraft; errors: ChannelErrors };
 	let { draft = $bindable(), errors }: Props = $props();
 
-	const zones = Intl.supportedValuesOf('timeZone');
 	const langs: Lang[] = ['en', 'ru'];
 </script>
 
@@ -25,16 +24,7 @@
 			/>
 		</Field>
 		<Field id="ch-tz" label={t('notifications.field.tz')} error={errors.tz}>
-			<Input
-				id="ch-tz"
-				bind:value={draft.tz}
-				list="ch-tz-list"
-				required
-				aria-invalid={!!errors.tz}
-			/>
-			<datalist id="ch-tz-list">
-				{#each zones as z (z)}<option value={z}></option>{/each}
-			</datalist>
+			<ZoneInput id="ch-tz" invalid={!!errors.tz} bind:value={draft.tz} />
 		</Field>
 	</div>
 	<p class="text-xs text-text-tertiary">{t('notifications.field.locale_help')}</p>

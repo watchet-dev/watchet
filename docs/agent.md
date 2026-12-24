@@ -62,8 +62,8 @@ turns those on.
 
 ### Remote updates
 
-When the hub has a newer release than the agent, the server shows "Update available". On the server's
-**Commands** tab, members with the permission "Run commands on servers" press **Update agent** and confirm. The
+When the hub has a newer release than the agent, the server shows "Update available"; the badge opens the server's
+**Commands** tab. There, members with the permission "Run commands on servers" press **Update agent** and confirm. The
 hub sends the update for up to 15 minutes, and the tab shows downloading, checksum verification, restart and the
 result.
 
