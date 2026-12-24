@@ -14,6 +14,8 @@ export type StatusItem = {
 
 export type StatusPage = {
 	id: string;
+	/** Made by the hub; another `slug` brings another code. The address is /status/<code>/<slug>. */
+	code: string;
 	slug: string;
 	title: string;
 	intro: string;
@@ -65,6 +67,7 @@ export type PublicMaintenance = {
 	objects: string[];
 };
 export type PublicPage = {
+	slug: string;
 	title: string;
 	intro: string;
 	lang: Lang;

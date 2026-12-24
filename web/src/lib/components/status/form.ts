@@ -39,6 +39,9 @@ export const formFromPage = (p: StatusPage): PageForm => ({
 	items: p.items.map((i) => ({ ...i, metrics: [...i.metrics] }))
 });
 
+/** The address of a page: the code finds it, the name is for people (S21-PG-1). */
+export const pagePath = (p: Pick<StatusPage, 'code' | 'slug'>) => `/status/${p.code}/${p.slug}`;
+
 export const itemKey = (o: Pick<StatusItem, 'kind' | 'id'>) => `${o.kind}:${o.id}`;
 
 /** What visitors read: the public name, else the object's own one. */
@@ -79,7 +82,8 @@ export function validate(f: PageForm): Record<string, string> {
 	const errors: Record<string, string> = {};
 	const slug = f.slug.trim();
 	if (!f.title.trim()) errors.title = 'required';
-	if (slug && !SLUG.test(slug)) errors.slug = 'slug';
+	if (!slug) errors.slug = 'required';
+	else if (!SLUG.test(slug)) errors.slug = 'slug';
 	if (f.enabled && !f.items.length) errors.items = 'no_blocks';
 	else if (f.items.some((i) => i.kind === 'server' && !i.metrics.length))
 		errors.items = 'no_metrics';

@@ -31,7 +31,7 @@ type Service struct {
 	building chan struct{} // at most two snapshots are built at once in the hub
 
 	mu      sync.RWMutex
-	public  map[string]*entry // the pages visitors may open, by slug
+	public  map[string]*entry // the pages visitors may open, by code
 	changes int64
 	applied map[string]int64 // the last change of a workspace's pages that took effect
 }
@@ -165,7 +165,7 @@ func (s *Service) Create(ctx context.Context, tx *db.Tx, ws, actor string, in In
 	return p.ID, s.save(ctx, tx, p, actor, "create", in)
 }
 
-// Update replaces a page's settings and blocks; without a slug it keeps the one it has.
+// Update replaces a page's settings and blocks. Another slug brings another code, so the old address stops opening.
 func (s *Service) Update(ctx context.Context, tx *db.Tx, ws, actor, id string, in Input) error {
 	p, err := readPage(ctx, tx, ws, id)
 	if err != nil {
@@ -175,15 +175,12 @@ func (s *Service) Update(ctx context.Context, tx *db.Tx, ws, actor, id string, i
 }
 
 func (s *Service) save(ctx context.Context, tx *db.Tx, p Page, actor, action string, in Input) error {
-	if in.Slug != "" {
-		p.Slug = in.Slug
-	} else if p.Slug == "" {
-		p.Slug = randomSlug()
-	}
-	if taken, err := slugTaken(ctx, tx, p.Slug, p.ID); err != nil {
-		return err
-	} else if taken {
-		return &httpx.Error{Status: http.StatusConflict, Code: "slug_taken", Message: "another page has this address"}
+	if in.Slug != p.Slug {
+		code, err := freeCode(randomCode, func(code string) (bool, error) { return codeTaken(ctx, tx, code) })
+		if err != nil {
+			return err
+		}
+		p.Code, p.Slug = code, in.Slug
 	}
 	names, err := s.names(ctx, tx, p.workspace)
 	if err != nil {
@@ -214,7 +211,7 @@ func (s *Service) save(ctx context.Context, tx *db.Tx, p Page, actor, action str
 	return audit(ctx, tx, p, actor, action)
 }
 
-// Delete removes a page; its address is free again.
+// Delete removes a page.
 func (s *Service) Delete(ctx context.Context, tx *db.Tx, ws, actor, id string) error {
 	p, err := readPage(ctx, tx, ws, id)
 	if err != nil {
@@ -231,12 +228,13 @@ func (s *Service) Delete(ctx context.Context, tx *db.Tx, ws, actor, id string) e
 
 type auditMeta struct {
 	Title string `json:"title"`
+	Code  string `json:"code"`
 	Slug  string `json:"slug"`
 }
 
 func audit(ctx context.Context, tx *db.Tx, p Page, actor, action string) error {
 	return access.Audit(ctx, tx, access.Entry{
 		Actor: actor, Action: "status." + action, WorkspaceID: &p.workspace, TargetType: "status_page", TargetID: p.ID,
-		Meta: auditMeta{Title: p.Title, Slug: p.Slug},
+		Meta: auditMeta{Title: p.Title, Code: p.Code, Slug: p.Slug},
 	})
 }

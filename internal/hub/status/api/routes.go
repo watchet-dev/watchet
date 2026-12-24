@@ -38,7 +38,7 @@ func (a Routes) Register(r *httpx.Router) error {
 			return err
 		}
 	}
-	r.Handle("GET /api/watchet/status/{slug}", access.Public, a.public, httpx.Shared())
+	r.Handle("GET /api/watchet/status/{code}", access.Public, a.public, httpx.Shared())
 	ws := r.Workspace("/api/watchet/w/{ws}")
 	ws.Handle("GET /status-pages", access.Member, a.list)
 	ws.Handle("POST /status-pages", manage, a.create)
@@ -52,11 +52,11 @@ func (a Routes) Register(r *httpx.Router) error {
 
 // public answers a visitor from memory (S21-PUB-1, S21-PUB-3, S21-PUB-4).
 func (a Routes) public(w http.ResponseWriter, r *http.Request) error {
-	slug, headers := r.PathValue("slug"), w.Header()
-	if !a.Status.Indexed(slug) {
+	code, headers := r.PathValue("code"), w.Header()
+	if !a.Status.Indexed(code) {
 		headers.Set("X-Robots-Tag", "noindex")
 	}
-	snapshot, err := a.Status.Snapshot(r.Context(), slug)
+	snapshot, err := a.Status.Snapshot(r.Context(), code)
 	if err != nil {
 		return found(err)
 	}

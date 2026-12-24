@@ -10,12 +10,14 @@ report schedules needs the `status.manage` permission, which a workspace owner g
 ## Make a page
 
 1. Open **Status pages** and choose **Add a page**.
-2. Give it a title and add what it shows. Nothing is on a page that you did not add, and a page that is on shows at
-   least one object.
-3. Choose the address, `/status/` and 3 to 64 letters, digits or dashes. Left empty, it is random and cannot be
-   guessed. A page has no password: whoever has the address can open it.
+2. Give it a title and a name in the address: 3 to 64 lower case letters, digits or dashes. The hub puts a random code
+   before the name, for example `/status/7k2mxq4wdn/shop`, so the name need not be unique and nobody guesses the address.
+   A page has no password: whoever has the address can open it.
+3. Add what it shows. Nothing is on a page that you did not add, and a page that is on shows at least one object.
 4. Set the language and the time zone of the page. They do not depend on the visitor.
 5. Turn on **The page is on** and save. While it is off, the address answers as if there were no such page.
+
+To take back an address you gave out, change the name: the code changes with it, and the old address stops opening.
 
 A workspace has one page. A hub admin can allow up to 10 in **Admin → Workspaces → Limits and access**.
 

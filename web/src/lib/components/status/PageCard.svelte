@@ -9,7 +9,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import { itemKey, shownName } from './form.js';
+	import { itemKey, pagePath, shownName } from './form.js';
 	import { kindIcon } from './kinds.js';
 
 	type Props = {
@@ -19,7 +19,7 @@
 		ondelete: (p: StatusPage) => void;
 	};
 	let { page: p, canWrite, onedit, ondelete }: Props = $props();
-	const address = $derived(`${location.origin}/status/${p.slug}`);
+	const address = $derived(`${location.origin}${pagePath(p)}`);
 </script>
 
 <Card.Root class="gap-0 py-0">
@@ -41,13 +41,7 @@
 		</div>
 		<div class="flex flex-wrap items-center gap-2">
 			{#if p.enabled}
-				<Button
-					variant="outline"
-					size="sm"
-					href="/status/{p.slug}"
-					target="_blank"
-					rel="noreferrer"
-				>
+				<Button variant="outline" size="sm" href={pagePath(p)} target="_blank" rel="noreferrer">
 					<ExternalLink />{t('status.open')}
 				</Button>
 			{/if}

@@ -5,7 +5,8 @@
 | IDs | Decision |
 | --- | --- |
 | S21-PG-2 | One page per workspace, up to 10 when a hub admin raises the limit of a workspace (owner, 2026-12-23). |
-| S21-PG-1 | The address is `/status/<slug>`, chosen or random, without a password; search engines are asked not to list it until the page allows them (owner, 2026-12-23). |
+| S21-PG-1 | A page has no password; search engines are asked not to list it until the page allows them (owner, 2026-12-23). |
+| S21-PG-1 | The address is `/status/<code>/<slug>` with a required name, and a new name brings a new code (owner, 2026-12-24). It replaces `/status/<slug>`, unique in the hub, where whoever came first got a common name. |
 | S21-BLK-1, S21-BLK-4 | A page can show sites, heartbeats, the load of servers, the history of backups and errors per day, each only when chosen; no kind is mandatory, but a page that is on shows at least one object (owner, 2026-12-23). |
 | S21-INC-1, S21-INC-2 | Incidents show the object, the times and messages written by the team, never the technical reason (owner, 2026-12-23). |
 | S21-INC-3 | A page may hide its incidents with their messages (owner, 2026-12-24). It is a switch of the page, off at first; the state and the uptime of its objects stay, so an outage still shows there. |
