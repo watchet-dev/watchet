@@ -245,7 +245,8 @@ export default {
 	'backups.restore.step_fetch': '1. Download the dump. restic asks for the repository password.',
 	'backups.restore.step_postgres': '2. Restore into an empty database:',
 	'backups.restore.step_mysql': '2. Restore into an empty database:',
-	'backups.restore.step_sqlite': '2. Stop the app, then put the file in place:',
+	'backups.restore.step_sqlite':
+		'2. Stop the app, keep a copy of its database files, remove the old side files and put the dump in place:',
 	'backups.restore.no_password':
 		'Watchet does not have your repository password; if it is lost, these backups cannot be read.',
 	'backups.restore.as_of': 'Repository as of',

@@ -119,8 +119,8 @@ Then turn the job on. **Run now** starts a backup at once while the agent is onl
 of each run, the **Snapshots** tab what is stored.
 
 Lowering retention takes effect after 7 days and can be cancelled until then, so a mistake or a stolen account
-cannot delete backups at once. On top of any retention, the hub never deletes snapshots younger than 14 days or
-the 3 newest ones ([Configuration](configuration.md#hub)).
+cannot delete backups at once. On top of any retention, the hub refuses to delete a snapshot younger than 14 days, and
+tells the agent to keep the 3 newest ones ([Configuration](configuration.md#hub)).
 
 "Backup failed" opens when a run fails; "Backup missed" when a scheduled run did not happen within half the
 interval or two hours after its time, whichever is longer.
@@ -135,6 +135,11 @@ Every Sunday at 04:00 UTC the agent applies retention and checks part of the rep
 Deletions are possible only during this maintenance: the hub accepts them for its duration and ten minutes
 after, six hours at most, and refuses and alerts on deletions at any other time. Deleted data stays in the hub's
 trash for 30 days.
+
+The hub cannot look into a repository, so it cannot tell whether a snapshot still has all its data. The agent checks
+that, but an agent on a server that was taken over can report a good check. For dumps that must survive that, run
+`restic check` with a read token from another machine at least once within the days the trash keeps. After a takeover
+restore with **Repository as of** set to a time before it.
 
 A cleanup waits until someone presses **Allow one large cleanup** when it would delete more than half of the
 repository, or when it and the cleanups of the last four weeks together would leave less than half of the most the
@@ -318,7 +323,9 @@ You need restic 0.17 or later, the repository password and HTTPS access to the h
 
 4. Load the dump into an empty database: `pg_restore -d NEWDB app.dump` for PostgreSQL,
    `mysql NEWDB < app.sql` for MySQL and MariaDB (in PowerShell `cmd.exe /c 'mysql NEWDB < app.sql'`). For
-   SQLite, stop the app and put the file in place after `sqlite3 FILE 'PRAGMA integrity_check'`.
+   SQLite, check the file with `sqlite3 FILE 'PRAGMA integrity_check'`, stop the app, keep a copy of its database files,
+   remove `DATABASE-wal`, `DATABASE-shm` and `DATABASE-journal`, then put the file in place. SQLite would replay an old
+   `-wal` file over the restored data without an error. The new file needs the owner the old one had.
 
 Every read token sends a "Backup read access" notice to the workspace, and so does **Rotate token** on a server with
 backups.
