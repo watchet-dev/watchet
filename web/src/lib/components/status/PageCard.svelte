@@ -33,9 +33,7 @@
 				{#if p.indexed}<StatusBadge tone="info" dot={false}>{t('status.indexed')}</StatusBadge>{/if}
 			</div>
 			<div class="mt-1 flex items-center gap-1">
-				<span class="min-w-0 truncate font-mono text-xs text-text-tertiary" title={address}>
-					{address}
-				</span>
+				<span class="min-w-0 font-mono text-xs break-all text-text-tertiary">{address}</span>
 				<CopyButton text={address} />
 			</div>
 		</div>
