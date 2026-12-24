@@ -16,6 +16,10 @@
 - The overview names channels whose last message did not arrive, and counts an enabled backup whose database is gone
   from the agent's list as missed. The hub's own backups show why the last scheduled one failed.
 - Heartbeats keep the newest 10 000 status changes each.
+- Restoring a SQLite dump: the commands now remove the old `-wal`, `-shm` and `-journal` files first. Without that SQLite
+  could replay the app's old write-ahead log over the restored data, without an error.
+- The hub starts also when the folder of one backup repository cannot be read; the log names the repository.
+- Unfinished sign-in requests can no longer fill the hub's memory: their number per address and their size are limited.
 
 ## v0.4.0
 
