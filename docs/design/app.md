@@ -621,15 +621,17 @@ The hub storage card is on `/admin/settings`.
   workspace's limit, with the reason under the list. Actions only with
   `status.manage`. Polled every 30 s.
 - **Page form** (sheet): on, title, name in the address after the page's code
-  (`…` until the hub makes one), objects, text under the title, language,
-  time zone, incidents, search engines. Objects are added from a searchable
+  (`…` until the hub makes one), objects, text under the title, language
+  (at first the one of the visitor's browser), time zone, incidents, search
+  engines. Objects are added from a searchable
   list; each has a public name, "Visitors read: …", move up, move down and
   remove, and a server its values (CPU, memory, disk).
 - **`/status/[code]/[[name]]`** (public, no app shell, 48rem wide): title and text,
   one line that says whether everything works, maintenance, the objects,
   incidents of 30 days. A bar per day in the uptime colors, blue for a day
   down only in maintenance; errors per day are bars by height. Load is a line
-  per value on a 0 to 100% scale. In the page's language and time zone.
+  per value on a 0 to 100% scale. In the page's time zone and its language,
+  or the browser's when the page leaves it to the visitor.
   Polled every 60 s; when that fails the last data stays, with a notice from
   when it is. An unknown address and a failed load have a message each.
 - The incident page of an outage has a card **For status pages** with the

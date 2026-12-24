@@ -14,7 +14,10 @@ report schedules needs the `status.manage` permission, which a workspace owner g
    before the name, for example `/status/7k2mxq4wdn/shop`, so the name need not be unique and nobody guesses the address.
    A page has no password: whoever has the address can open it.
 3. Add what it shows. Nothing is on a page that you did not add, and a page that is on shows at least one object.
-4. Set the language and the time zone of the page. They do not depend on the visitor.
+4. Set the language and the time zone of the page. **As in the visitor's browser** shows the page in English or
+   Russian, whichever comes first in the browser's settings, and in English when neither does. Choose one language to
+   show it to everybody. The title, the public names and the messages you write are not translated. The time zone does
+   not depend on the visitor.
 5. Turn on **The page is on** and save. While it is off, the address answers as if there were no such page.
 
 To take back an address you gave out, change the name: the code changes with it, and the old address stops opening.

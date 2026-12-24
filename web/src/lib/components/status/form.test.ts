@@ -4,7 +4,7 @@ import { blockOf, emptyPage, moved, pagePath, shownName, toDraft, validate } fro
 
 const site: StatusItem = { kind: 'site', id: 's', name: 'api', public_name: '', metrics: [] };
 const page = (extra: object) => ({
-	...emptyPage('UTC', 'en'),
+	...emptyPage('UTC'),
 	title: 'Status',
 	slug: 'status',
 	...extra

@@ -1,6 +1,6 @@
 <script lang="ts">
 	// /status/[code]/[[name]] (S21-UI-2): a status page for visitors, signed out, read again every minute. It speaks
-	// the page's language, which does not become the visitor's choice for the rest of the app.
+	// the language the page sets or the visitor's browser has, which does not become the choice for the rest of the app.
 	import { onDestroy } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -10,7 +10,7 @@
 	import Callout from '#lib/components/common/Callout.svelte';
 	import EmptyState from '#lib/components/common/EmptyState.svelte';
 	import { pagePath } from '#lib/components/status/form.js';
-	import { pageTime } from '#lib/components/status/public.js';
+	import { pageLang, pageTime } from '#lib/components/status/public.js';
 	import PublicView from '#lib/components/status/PublicView.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
@@ -31,7 +31,7 @@
 		document.documentElement.lang = lang;
 	}
 	$effect(() => {
-		if (res.data) speak(res.data.lang);
+		speak(pageLang(res.data?.lang ?? 'auto', navigator.languages));
 	});
 	onDestroy(() => speak(own));
 
