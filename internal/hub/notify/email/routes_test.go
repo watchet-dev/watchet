@@ -524,11 +524,14 @@ func TestS15_LIM_4_SummariesKeepToTheShare(t *testing.T) {
 		t.Helper()
 		body := map[string]any{"source_id": source, "name": source, "kind": "test_down", "severity": "warning", "reason": "down"}
 		want(t, s.Dev.Do(http.MethodPost, base+"/t-alert/"+action, body), http.StatusOK, "")
-		for range 1500 {
+		for try := range 1500 {
 			due := h.Read(t, `SELECT count(*) AS n FROM notifications_log WHERE state = 'pending' AND next_attempt_ms <= ?`,
 				h.Clock().Now().UnixMilli())
 			if due[0]["n"] == int64(0) {
 				return
+			}
+			if try%50 == 49 {
+				h.Clock().Advance(time.Second) // the sender was busy when the row came: only its next tick finds it
 			}
 			time.Sleep(10 * time.Millisecond)
 		}

@@ -330,7 +330,7 @@ Then for each kept event, in order:
   event, stays resolved; (b) `resolved_in_release` set: an event with that release or without a release stays
   resolved, an event with any other release regresses; (c) otherwise the event regresses. Regress → status
   `unresolved`, `resolved_ms` and `resolved_in_release` cleared, `regressed_ms` = now, `regression_count + 1`, and a
-  pending regression alert (`S4-ALR-7`).
+  pending regression alert (`S4-ALR-7`). (a) and (b) do not apply to the fallback issue.
 - **S4-ISS-5** An `ignored` issue becomes `unresolved` silently (no alert but one still pending, `S4-ALR-7`) when
   `ignored_until_ms ≤ now` or when `ignore_until_count` is set and `event_count + 1 ≥ ignore_until_count`; both ignore
   fields are cleared. Otherwise it stays ignored and only its aggregates change.

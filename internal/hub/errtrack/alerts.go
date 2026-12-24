@@ -69,9 +69,13 @@ func (alertProjectResolver) Digest(ctx context.Context, q db.Querier, held []ale
 	digest := last
 	digest.DetailID, digest.Value = "", 0
 	digest.URL = "/w/" + w.Slug + "/errors/" + last.SourceID
-	issues := make(map[string]bool, len(held))
+	issues, limit := make(map[string]bool, len(held)), ""
 	for _, e := range held {
-		issues[e.DetailID] = true
+		if e.DetailID == "" { // the notice about the issue limit (S4-ALR-8); the 10-minute summary is never held
+			limit = "; " + e.Reason
+		} else {
+			issues[e.DetailID] = true
+		}
 		if e.Kind == alertNewIssue {
 			digest.Kind = alertNewIssue
 		}
@@ -79,7 +83,7 @@ func (alertProjectResolver) Digest(ctx context.Context, q db.Querier, held []ale
 			digest.Severity = alerting.Critical
 		}
 	}
-	digest.Reason = fmt.Sprintf("%d new or returning errors during maintenance", len(issues))
+	digest.Reason = fmt.Sprintf("%d new or returning errors during maintenance", len(issues)) + limit
 	return digest, nil
 }
 

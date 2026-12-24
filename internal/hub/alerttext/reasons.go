@@ -325,6 +325,9 @@ var reasons = []reasonRule{
 	// Errors (internal/hub/errtrack).
 	pattern(`^(\d+) new or returning errors during maintenance$`, "{1} new or returning errors during maintenance",
 		"Новых и вернувшихся ошибок за время обслуживания: {1}"),
+	pattern(`^(\d+) new or returning errors during maintenance; The project reached its limit of (\d+) issues; new kinds of errors are not reported until issues are deleted$`,
+		"{1} new or returning errors during maintenance. The project reached its limit of {2} issues. New kinds of errors are not reported until you delete some issues",
+		"Новых и вернувшихся ошибок за время обслуживания: {1}. В проекте достигнут предел ошибок: {2}. О новых видах ошибок уведомлений не будет, пока вы не удалите часть старых"),
 	pattern(`^The project reached its limit of (\d+) issues; new kinds of errors are not reported until issues are deleted$`,
 		"The project reached its limit of {1} issues. New kinds of errors are not reported until you delete some issues",
 		"В проекте достигнут предел ошибок: {1}. О новых видах ошибок уведомлений не будет, пока вы не удалите часть старых"),

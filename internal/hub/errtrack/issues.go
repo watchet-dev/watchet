@@ -260,10 +260,12 @@ func (s *Service) eventIssue(ctx context.Context, tx *db.Tx, p projectRow, prepa
 func updateLifecycle(issue *issueRow, e Event, now int64) bool {
 	switch issue.status {
 	case "resolved":
-		if e.Received-e.TS > time.Hour.Milliseconds() && e.TS < *issue.resolved {
+		// The fallback issue holds many kinds of errors, so no event of it belongs to what was resolved.
+		ordinary := issue.fingerprint != fallbackFingerprint
+		if ordinary && e.Received-e.TS > time.Hour.Milliseconds() && e.TS < *issue.resolved {
 			return false
 		}
-		if issue.resolvedInRelease != nil && (e.Release == "" || e.Release == *issue.resolvedInRelease) {
+		if ordinary && issue.resolvedInRelease != nil && (e.Release == "" || e.Release == *issue.resolvedInRelease) {
 			return false
 		}
 		issue.status = "unresolved"
