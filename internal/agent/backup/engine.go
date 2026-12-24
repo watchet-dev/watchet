@@ -282,12 +282,20 @@ func (e *Engine) environment() []string {
 	return variables
 }
 
-// SetupRepositoryCommand prepares the same isolated restic invocation used by the module.
+// SetupRepositoryCommand prepares the module's restic invocation for setup, which runs as root: it must not leave
+// root's files in the service's cache, where restic would then fail on every backup, nor read anything as root from a
+// directory the service can write.
 func SetupRepositoryCommand(options Options, server, repository string, args ...string) LocalCommand {
 	e := New(options)
 	e.server, e.repoURL = server, repository
-	return LocalCommand{Argv: e.resticArgs(args...), Search: options.Search, Env: e.environment()}
+	return LocalCommand{
+		Argv: e.resticArgs(append([]string{"--no-cache"}, args...)...), Search: options.Search,
+		Env: append(e.environment(), "HOME="+NoHome),
+	}
 }
+
+// NoHome is the home directory of the commands setup runs as root: none, so that no client reads its settings there.
+const NoHome = "/nonexistent"
 
 func (e *Engine) resticArgs(args ...string) []string {
 	e.utilityOnce.Do(func() {

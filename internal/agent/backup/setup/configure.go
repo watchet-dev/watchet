@@ -475,7 +475,8 @@ func (o Options) testDump(ctx context.Context, source backup.Source) bool {
 	}
 	var diagnostics limitedOutput
 	var size countOutput
-	env := append(o.localEnv(), plan.Env...)
+	// The test dump runs as the service account, so it gets that account's own home, as every nightly dump does.
+	env := append(append(o.localEnv(), "HOME="+o.Cache), plan.Env...)
 	argv := []string{o.Self, "dump-check", "--type", source.Type}
 	if source.Type == "sqlite" {
 		if err := plan.PrepareSQLiteAs(ctx, o.Search, env, &diagnostics, credential); err != nil {

@@ -161,6 +161,9 @@ printf '{"message_type":"summary","snapshot_id":"`+testSnapshot+`","total_bytes_
 	if !slices.Contains(setup.Env, "RESTIC_CACERT="+options.CAFile) {
 		t.Fatal("setup restic command does not trust the CA file")
 	}
+	if !slices.Contains(setup.Argv, "--no-cache") || setup.Env[len(setup.Env)-1] != "HOME="+NoHome {
+		t.Fatalf("setup runs restic as root with the service's cache or home: %q %q", setup.Argv, setup.Env)
+	}
 	options.CAFile = ""
 	setup = SetupRepositoryCommand(options, testServer, testRepository, "cat", "config")
 	if slices.ContainsFunc(setup.Env, func(s string) bool { return strings.HasPrefix(s, "RESTIC_CACERT=") }) {

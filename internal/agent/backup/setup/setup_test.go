@@ -619,6 +619,45 @@ func TestS5_SET_2_S5_SET_4_S5_SET_9_PostgresSocketPorts(t *testing.T) {
 	}
 }
 
+func TestS5_SET_16_RootReadsAndLeavesNothingInTheAgentCache(t *testing.T) {
+	cache := t.TempDir()
+	o := Options{Options: backup.Options{Cache: cache}, TestMode: true}
+	o.RunLocal = func(_ context.Context, command backup.LocalCommand) (int, error) {
+		for _, assignment := range command.Env {
+			if strings.HasPrefix(assignment, "HOME=") && assignment != "HOME="+backup.NoHome {
+				t.Errorf("%q runs with %s", command.Argv, assignment)
+			}
+		}
+		return 0, nil
+	}
+	for _, kind := range []string{"mysql", "postgres"} {
+		if _, err := o.query(t.Context(), databaseServer{Kind: kind}, "", "SELECT 1;"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	restic := filepath.Join(cache, "restic")
+	if err := os.MkdirAll(filepath.Join(restic, "repository"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(restic)
+	if err != nil {
+		t.Fatal(err)
+	}
+	uid := info.Sys().(*syscall.Stat_t).Uid
+	if err := dropCacheUnlessOwned(restic, uid); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(restic); err != nil {
+		t.Fatalf("the service's own cache was removed: %v", err)
+	}
+	if err := dropCacheUnlessOwned(restic, uid+1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(restic); !os.IsNotExist(err) {
+		t.Fatalf("a cache of another user was kept: %v", err)
+	}
+}
+
 func TestS8_BAK_1_SetupStopsBeforeQuestionsWhenResticIsMissing(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		const id = "01J00000000000000000000000"
