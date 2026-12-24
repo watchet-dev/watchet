@@ -60,7 +60,8 @@ Provisional values, constants in `errtrack` (change list #7). Every rule below n
 | items per envelope | 100 |
 | event items per envelope | 10 |
 | stored event, serialized | 64 KiB before compression |
-| item header and envelope header line | 64 KiB |
+| envelope header line | 64 KiB |
+| item header line | 8 KiB |
 | requests in work | 4 hub-wide, 1 per project |
 | slot wait | 2 s; at most 16 waiting requests per project |
 | body read deadline | 10 s from the slot |
@@ -138,7 +139,7 @@ Routes 113–115 (03-api.md) use policy `Machine("sentry")`, `Hosts(AnyHost)`, `
 - **S4-ENV-1** Envelope header: the first line, at most 64 KiB, must be a JSON object, else 400 `bad_request`; an
   empty body → 400. Fields read: `event_id` (normalized as `S4-NRM-3`; invalid → ignored), `sent_at`, `sdk`; any
   other field (`dsn`, `trace`) is ignored.
-- **S4-ENV-2** Items: empty lines before an item header are skipped. The item header is one line of at most 64 KiB,
+- **S4-ENV-2** Items: empty lines before an item header are skipped. The item header is one line of at most 8 KiB,
   a JSON object with a string `type` and an optional non-negative integer `length`. With `length`, the payload is
   exactly that many bytes, and the byte after it must be `\n` or the end of the body. Without `length`, the payload
   runs to the next `\n` or the end.

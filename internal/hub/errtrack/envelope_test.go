@@ -35,6 +35,8 @@ func TestS4_ENV_1_S4_ENV_2_S4_ENV_3_S4_ENV_4_S4_ENV_5_EnvelopeItems(t *testing.T
 		{name: "not JSON", body: "bad", bad: true},
 		{name: "non-object", body: "[]\n", bad: true},
 		{name: "large header", body: `{"ignored":"` + strings.Repeat("a", 64<<10) + `"}`, bad: true},
+		{name: "large item header stops", body: "{}\n" + ok + `{"type":"x","length":0,"a":"` + strings.Repeat("a", 8<<10) + "\"}\n\n" + ok, events: 1, invalid: 1},
+		{name: "item header after a large envelope header", body: `{"a":"` + strings.Repeat("a", 60<<10) + "\"}\n" + ok, events: 1},
 		{name: "mixed framing", body: "{}\n\n" + ok + item("event", "{}", false) + "\n", events: 2},
 		{name: "EOF separator", body: "{}\n" + strings.TrimSuffix(ok, "\n"), events: 1},
 		{name: "invalid separator stops", body: "{}\n" + ok + `{"type":"event","length":2}` + "\n{}!" + ok, events: 1, invalid: 1},

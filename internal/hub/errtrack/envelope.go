@@ -13,6 +13,8 @@ import (
 
 const (
 	headerLimit    = 64 << 10
+	// itemHeaderLimit is far above what SDKs send: a request may hold 100 item headers, and parsing them costs no event.
+	itemHeaderLimit = 8 << 10
 	itemLimit      = 1 << 20
 	envelopeItems  = 100
 	envelopeEvents = 10
@@ -41,7 +43,7 @@ func parseEnvelope(body io.Reader, allowEvent func() bool, process func([]byte, 
 
 	itemCount, eventCount := 0, 0
 	for itemCount < envelopeItems {
-		line, large, err = limitedLine(b, &headerBuffer, headerLimit, true)
+		line, large, err = limitedLine(b, &headerBuffer, itemHeaderLimit, true)
 		if err != nil {
 			return result, err
 		}
