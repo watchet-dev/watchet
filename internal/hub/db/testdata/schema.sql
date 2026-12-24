@@ -1107,7 +1107,8 @@ CREATE TABLE users (
     disabled      INTEGER NOT NULL DEFAULT 0 CHECK (disabled IN (0, 1)),
     created       INTEGER NOT NULL,
     updated       INTEGER NOT NULL
-, totp_secret TEXT NOT NULL DEFAULT '', totp_since INTEGER, totp_step INTEGER NOT NULL DEFAULT 0 CHECK (totp_step >= 0)) STRICT;
+, totp_secret TEXT NOT NULL DEFAULT '', totp_since INTEGER, totp_step INTEGER NOT NULL DEFAULT 0 CHECK (totp_step >= 0), nav TEXT NOT NULL DEFAULT '{}'
+    CHECK (json_valid(nav) AND json_type(nav) = 'object' AND length(nav) <= 4096)) STRICT;
 CREATE TABLE workspace_members (
     workspace_id TEXT NOT NULL REFERENCES workspaces (id),
     user_id      TEXT NOT NULL REFERENCES users (id),

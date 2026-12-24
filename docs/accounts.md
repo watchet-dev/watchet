@@ -20,6 +20,19 @@ Open the menu with your name and choose **Account**:
 
 Repeated wrong passwords slow sign-in down for that email and address, but never lock the account.
 
+## The sidebar menu
+
+Choose **Customize menu** under the sections to arrange them for yourself:
+
+- drag a section to its place, or move it with the arrow keys on its handle;
+- click the eye to hide a section you do not need. It stays one click away under **More**, which also shows the number
+  of problems in the hidden sections;
+- **Reset** brings the standard menu back.
+
+A right click on a section hides it without opening this mode. The menu is saved in your account: it is the same in all
+your workspaces and on every device, and nobody else's menu changes. **Overview** can be moved but not hidden, and
+**Notifications**, **Settings** and **Admin** stay a group of their own at the end.
+
 ## Two-factor sign-in
 
 Any app that shows TOTP codes works: a phone authenticator app or a password manager.

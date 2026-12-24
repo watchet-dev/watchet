@@ -22,10 +22,15 @@ type SelfUser struct {
 	Created int64  `json:"created"`
 	// TOTP is whether two-factor sign-in is on (S18-ENR-5).
 	TOTP bool `json:"totp"`
+	// Nav is the user's sidebar menu (S0-NAV-1).
+	Nav users.Nav `json:"nav"`
 }
 
 func selfUser(u users.User) SelfUser {
-	return SelfUser{ID: u.ID, Email: u.Email, Name: u.Name, TZ: u.TZ, Lang: u.Lang, IsAdmin: u.IsAdmin, Created: u.Created, TOTP: u.TOTP()}
+	return SelfUser{
+		ID: u.ID, Email: u.Email, Name: u.Name, TZ: u.TZ, Lang: u.Lang, IsAdmin: u.IsAdmin, Created: u.Created,
+		TOTP: u.TOTP(), Nav: u.Nav.Lists(),
+	}
 }
 
 type workspaceRef struct {

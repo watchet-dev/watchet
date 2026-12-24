@@ -1,22 +1,24 @@
 <script lang="ts">
-	import { Button } from '#lib/components/ui/button/index.js';
 	// Left sidebar: wordmark, workspace block, nav, then hub status, language
 	// and the user menu at the bottom. Collapses to icons.
-	import { page } from '$app/state';
+	import { tick } from 'svelte';
 	import PanelLeftClose from '@lucide/svelte/icons/panel-left-close';
 	import PanelLeftOpen from '@lucide/svelte/icons/panel-left-open';
 	import { nav } from '#lib/nav.js';
-	import { t, tn } from '#lib/i18n/index.svelte.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { t } from '#lib/i18n/index.svelte.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
 	import { connection } from '#lib/stores/connection.svelte.js';
+	import { navMenu } from '#lib/stores/nav-menu.svelte.js';
 	import { prefs } from '#lib/stores/prefs.svelte.js';
 	import { status } from '#lib/stores/status.svelte.js';
 	import StatusDot from '#lib/components/common/StatusDot.svelte';
-	import { tones } from '#lib/components/common/styles.js';
 	import { errorMessage } from '#lib/utils/errors.js';
-	import { compactCount } from './badges.js';
-	import { isActive, shownNav } from './nav-items.js';
+	import { shownNav } from './nav-items.js';
+	import { arrange } from './nav-layout.js';
 	import LangSwitch from './LangSwitch.svelte';
+	import NavEditor from './NavEditor.svelte';
+	import NavList from './NavList.svelte';
 	import UserMenu from './UserMenu.svelte';
 	import WorkspaceSwitcher from './WorkspaceSwitcher.svelte';
 	import { LICENSE_URL, SOURCE_URL } from './source.js';
@@ -26,7 +28,20 @@
 	type Props = { slug: string | null; drawer?: boolean };
 	let { slug, drawer = false }: Props = $props();
 
-	const collapsed = $derived(!drawer && prefs.sidebarCollapsed);
+	// The menu is customized at full width (S0-NAV-5).
+	let editing = $state(false);
+	let customize = $state<HTMLButtonElement | null>(null);
+	const collapsed = $derived(!drawer && prefs.sidebarCollapsed && !editing);
+	function toggle() {
+		const collapse = !collapsed;
+		editing = false;
+		if (prefs.sidebarCollapsed !== collapse) prefs.toggleSidebar();
+	}
+	async function closeEditor() {
+		editing = false;
+		await tick();
+		customize?.focus({ preventScroll: true });
+	}
 	let langError = $state('');
 	$effect(() => {
 		if (!langError) return;
@@ -34,13 +49,15 @@
 		return () => clearTimeout(id);
 	});
 	const items = $derived(
-		shownNav(nav, { slug, role: slug ? auth.role(slug) : null, isAdmin: auth.isAdmin })
+		shownNav(arrange(nav, navMenu.layout), {
+			slug,
+			role: slug ? auth.role(slug) : null,
+			isAdmin: auth.isAdmin
+		})
 	);
 	$effect(() => {
 		if (slug) return status.watch(slug);
 	});
-	// The secondary items (notifications, settings, admin) stand apart with a gap.
-	const SECONDARY = 80;
 	const conn = $derived(
 		{
 			ok: { tone: 'ok', key: 'shell.conn.ok' },
@@ -52,7 +69,7 @@
 
 <aside
 	class={[
-		'flex flex-col gap-0.5 overflow-y-auto bg-canvas px-3 py-[1.125rem]',
+		'flex flex-col gap-0.5 overflow-y-auto bg-canvas px-3 py-[1.125rem] *:shrink-0',
 		drawer ? 'h-full w-full' : 'sticky top-0 h-screen border-r border-line',
 		!drawer && (collapsed ? 'w-16' : 'w-60')
 	]}
@@ -71,7 +88,7 @@
 				aria-label={collapsed ? t('shell.expand') : t('shell.collapse')}
 				title={collapsed ? t('shell.expand') : t('shell.collapse')}
 				aria-expanded={!collapsed}
-				onclick={() => prefs.toggleSidebar()}
+				onclick={toggle}
 			>
 				{#if collapsed}<PanelLeftOpen class="size-4" />{:else}<PanelLeftClose class="size-4" />{/if}
 			</Button>{/if}
@@ -79,48 +96,11 @@
 
 	<WorkspaceSwitcher {slug} {collapsed} />
 
-	<nav aria-label={t('shell.nav')} class="flex flex-col gap-0.5 pb-4">
-		{#each items as it, i (it.id)}
-			{@const on = isActive(page.url.pathname, it)}
-			{#if i > 0 && it.order >= SECONDARY && items[i - 1].order < SECONDARY}
-				<div class="h-4" aria-hidden="true"></div>
-			{/if}
-			{@const badge = status.badges[it.id]}
-			<a
-				href={it.to}
-				aria-current={on ? 'page' : undefined}
-				title={collapsed ? t(it.labelKey) : undefined}
-				class={[
-					'group relative flex h-[2.375rem] items-center gap-[0.6875rem] rounded-lg px-2.5 font-medium transition-colors',
-					collapsed && 'justify-center px-0',
-					on
-						? 'bg-surface-selected text-text-primary'
-						: 'text-text-tertiary hover:bg-fill-hover hover:text-text-primary'
-				]}
-			>
-				<it.icon class={['size-4.25', on && 'text-brand-blue']} aria-hidden="true" />
-				{#if !collapsed}{t(it.labelKey)}{:else}<span class="sr-only">{t(it.labelKey)}</span>{/if}
-				{#if badge}
-					<span class="sr-only">, {tn('shell.badge', badge.count)}</span>
-					{#if collapsed}
-						<span
-							class="absolute top-1.5 right-2 size-1.5 rounded-full {tones[badge.tone].fill}"
-							aria-hidden="true"
-						></span>
-					{:else}
-						<span
-							class="ml-auto rounded-full px-1.5 text-[0.6875rem] leading-[1.125rem] font-semibold tabular-nums {tones[
-								badge.tone
-							].tint} {tones[badge.tone].text}"
-							aria-hidden="true"
-						>
-							{compactCount(badge.count)}
-						</span>
-					{/if}
-				{/if}
-			</a>
-		{/each}
-	</nav>
+	{#if editing}
+		<NavEditor {items} onclose={closeEditor} />
+	{:else}
+		<NavList {items} {collapsed} {drawer} bind:customize oncustomize={() => (editing = true)} />
+	{/if}
 
 	<div
 		class="mt-auto grid gap-2.5 border-t border-line px-1 pt-3.5 pb-1 text-xs text-text-muted"

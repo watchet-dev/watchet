@@ -113,3 +113,8 @@ project is worked on.
 - 2026-12-24 Colors of a day on uptime bars, owner: from 99.5% yellow (`caution`), from 99% orange, below red, the same on
   status pages. With orange from 99% up, one short outage looked like a bad day. Yellow is used nowhere else so far.
 - 2026-12-24 Skeletons appear after 100 ms, owner (300 ms before).
+- 2026-12-24 Sidebar menu (S0-NAV-1…6), owner: every user orders and hides sections for themselves in a customizing mode
+  of the sidebar. One layout per account serves all workspaces and devices. Hidden sections stay under "More", which
+  carries their problem counts, because a section that vanishes would hide an outage. Rejected: dragging without a mode
+  (hard to discover, easy to do by accident, fights scrolling on a phone), a list of switches in Account (far from the
+  menu it changes), storing it per browser or per workspace. A menu change writes no audit entry: each drag would add one.

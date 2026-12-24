@@ -13,9 +13,10 @@ import (
 )
 
 type updateBody struct {
-	Name *string `json:"name"`
-	TZ   *string `json:"tz"`
-	Lang *string `json:"lang"`
+	Name *string    `json:"name"`
+	TZ   *string    `json:"tz"`
+	Lang *string    `json:"lang"`
+	Nav  *users.Nav `json:"nav"`
 }
 
 func (req updateBody) Validate() httpx.FieldErrors {
@@ -29,6 +30,9 @@ func (req updateBody) Validate() httpx.FieldErrors {
 	if req.Lang != nil {
 		fields.Add("lang", httpx.LanguageError(*req.Lang))
 	}
+	if req.Nav != nil {
+		fields.Add("nav", navError(*req.Nav))
+	}
 	return fields
 }
 
@@ -37,7 +41,7 @@ func (a Routes) update(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if req.Name == nil && req.TZ == nil && req.Lang == nil {
+	if req.Name == nil && req.TZ == nil && req.Lang == nil && req.Nav == nil {
 		return &httpx.Error{Status: 400, Code: "bad_request", Message: "expected at least one account field"}
 	}
 	ctx := r.Context()
@@ -46,6 +50,12 @@ func (a Routes) update(w http.ResponseWriter, r *http.Request) error {
 		u, _, err := access.RequireSession(ctx, tx)
 		if err != nil {
 			return err
+		}
+		if req.Nav != nil {
+			u.Nav = *req.Nav
+			if err := users.SetNav(ctx, tx, u.ID, u.Nav); err != nil {
+				return err
+			}
 		}
 		fields := make([]string, 0, 3)
 		if req.Name != nil {
@@ -60,10 +70,13 @@ func (a Routes) update(w http.ResponseWriter, r *http.Request) error {
 			u.Lang = *req.Lang
 			fields = append(fields, "lang")
 		}
+		view = selfUser(u)
+		if len(fields) == 0 {
+			return nil // only the menu, which the audit log leaves out (S0-NAV-1)
+		}
 		if err := users.SetProfile(ctx, tx, u.ID, u.Name, u.TZ, u.Lang); err != nil {
 			return err
 		}
-		view = selfUser(u)
 		return access.Audit(ctx, tx, access.Entry{Action: "account.update", TargetType: "user", TargetID: u.ID, Meta: struct {
 			Fields []string `json:"fields"`
 		}{fields}})

@@ -4,6 +4,7 @@ package users
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 
 	"github.com/watchet-dev/watchet/internal/hub/db"
@@ -22,6 +23,7 @@ type User struct {
 	Disabled         bool
 	Created, Updated int64
 	TOTPSince        int64
+	Nav              Nav
 }
 
 // TOTP reports whether the account has two-factor sign-in on.
@@ -37,7 +39,7 @@ func Create(ctx context.Context, tx *db.Tx, u NewUser) error {
 	return err
 }
 
-const selectUser = "SELECT id, email, password_hash, name, tz, lang, is_admin, disabled, created, updated, ifnull(totp_since, 0) FROM users"
+const selectUser = "SELECT id, email, password_hash, name, tz, lang, is_admin, disabled, created, updated, ifnull(totp_since, 0), nav FROM users"
 
 // ByID finds a user by ID.
 func ByID(ctx context.Context, q db.Querier, id string) (User, error) {
@@ -51,7 +53,7 @@ func ByEmail(ctx context.Context, q db.Querier, email string) (User, error) {
 
 func scan(row *sql.Row) (User, error) {
 	var u User
-	err := row.Scan(&u.ID, &u.Email, &u.PasswordHash, &u.Name, &u.TZ, &u.Lang, &u.IsAdmin, &u.Disabled, &u.Created, &u.Updated, &u.TOTPSince)
+	err := row.Scan(&u.ID, &u.Email, &u.PasswordHash, &u.Name, &u.TZ, &u.Lang, &u.IsAdmin, &u.Disabled, &u.Created, &u.Updated, &u.TOTPSince, &u.Nav)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = db.ErrNotFound
 	}
@@ -63,6 +65,16 @@ func SetProfile(ctx context.Context, tx *db.Tx, id, name, tz, lang string) error
 	return changed(tx.QueryRowContext(ctx, `
 		UPDATE users SET name = ?, tz = ?, lang = ?, updated = ? WHERE id = ? RETURNING id`,
 		name, tz, lang, tx.Now().UnixMilli(), id))
+}
+
+// SetNav replaces the user's sidebar menu.
+func SetNav(ctx context.Context, tx *db.Tx, id string, nav Nav) error {
+	body, err := json.Marshal(nav.Lists())
+	if err != nil {
+		return err
+	}
+	return changed(tx.QueryRowContext(ctx, `
+		UPDATE users SET nav = ?, updated = ? WHERE id = ? RETURNING id`, string(body), tx.Now().UnixMilli(), id))
 }
 
 // SetPassword stores a password hash supplied by the auth service.

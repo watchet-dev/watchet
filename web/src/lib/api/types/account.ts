@@ -1,6 +1,6 @@
 // Account and sign-in request/response types: docs/spec/impl/stage-0/03-api.md, routes 4–12, and
 // two-factor sign-in (docs/spec/impl/stage-18/00-totp.md).
-import type { Lang, Session } from './core.js';
+import type { Lang, NavLayout, Session } from './core.js';
 
 /** POST /auth/login → 200 Me, or a LoginChallenge for an account with TOTP on. */
 export type LoginBody = { email: string; password: string };
@@ -9,7 +9,7 @@ export type LoginBody = { email: string; password: string };
 export type LoginChallenge = { totp_required: true; ticket: string; expires_ms: number };
 
 /** PATCH /account → 200 SelfUser; at least one field. */
-export type AccountPatch = { name?: string; tz?: string; lang?: Lang };
+export type AccountPatch = { name?: string; tz?: string; lang?: Lang; nav?: NavLayout };
 
 /** POST /account/password → 204; revokes every other session. `code` when TOTP is on (S18-CNF-2). */
 export type PasswordChange = { current: string; new: string; code?: string };

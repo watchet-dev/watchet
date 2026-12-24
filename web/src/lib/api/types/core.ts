@@ -25,6 +25,9 @@ export type Permission = (typeof PERMISSIONS)[number];
 export type Lang = 'en' | 'ru';
 export type WorkspaceStatus = 'active' | 'suspended' | 'deleted';
 
+/** The user's sidebar menu: section ids in order and the ones under "More"; both empty is the standard one (S0-NAV-1). */
+export type NavLayout = { order: string[]; hidden: string[] };
+
 export type SelfUser = {
 	id: string;
 	email: string;
@@ -34,6 +37,7 @@ export type SelfUser = {
 	is_admin: boolean;
 	/** Two-factor sign-in is on (S18-ENR-5). */
 	totp: boolean;
+	nav: NavLayout;
 	created: number;
 };
 
