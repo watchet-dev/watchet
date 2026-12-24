@@ -5,10 +5,12 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/clock"
@@ -17,10 +19,15 @@ import (
 
 const moveRunLimit = 10 * time.Minute
 
+// errDamagedFile is a file whose content on the hub disk no longer matches its name: another copy cannot verify.
+var errDamagedFile = errors.New("damaged on the hub disk")
+
 // moveProgress is the move of the hub disk to the hub bucket, kept in memory (S14-MOV-6).
 type moveProgress struct {
-	mu       sync.Mutex
-	current  *MoveCurrent
+	mu      sync.Mutex
+	current *MoveCurrent
+	// verified holds the files of each repository read back: true for a good copy, false for a file already damaged on
+	// the disk.
 	verified map[string]map[string]bool
 	err      string
 	errMS    int64
@@ -111,6 +118,10 @@ func (s *Service) moveRepositories(ctx context.Context) error {
 		if err != nil {
 			if ctx.Err() == nil {
 				s.move.fail(fmt.Errorf("%s: %w", repo.name, err), s.clock.Now())
+			}
+			if errors.Is(err, errDamagedFile) || errors.Is(err, syscall.EIO) {
+				// The fault is in this repository's files: it must not hold up the others.
+				continue
 			}
 			return nil
 		}
@@ -213,8 +224,8 @@ func (s *Service) copyFiles(ctx context.Context, root *os.Root, disk diskObjects
 	return nil
 }
 
-// verifyFiles reads every disk file back from the bucket; a mismatch is put again and checked at the next run
-// (S14-MOV-4).
+// verifyFiles reads every disk file back from the bucket; a mismatch is put again and checked at the next run, unless
+// the disk file itself is damaged (S14-MOV-4).
 func (s *Service) verifyFiles(ctx context.Context, root *os.Root, disk diskObjects, bucket *bucketObjects, id string, files []moveFile) (bool, error) {
 	s.move.mu.Lock()
 	if s.move.verified == nil {
@@ -227,14 +238,27 @@ func (s *Service) verifyFiles(ctx context.Context, root *os.Root, disk diskObjec
 	}
 	s.move.mu.Unlock()
 	done := true
+	var damaged []string
 	for _, file := range files {
 		if err := ctx.Err(); err != nil {
 			return false, err
 		}
 		path := disk.livePath(file.ref)
-		if !verified[file.ref.path()] {
+		good, known := verified[file.ref.path()]
+		if known && !good {
+			damaged = append(damaged, file.ref.path())
+			continue
+		}
+		if !known {
 			ok, err := s.verifyFile(ctx, root, bucket, file, path)
 			if notExist(err) {
+				continue
+			}
+			if errors.Is(err, errDamagedFile) {
+				s.move.mu.Lock()
+				verified[file.ref.path()] = false
+				s.move.mu.Unlock()
+				damaged = append(damaged, file.ref.path())
 				continue
 			}
 			if err != nil {
@@ -252,6 +276,9 @@ func (s *Service) verifyFiles(ctx context.Context, root *os.Root, disk diskObjec
 			s.move.mu.Unlock()
 		}
 		s.move.set(func(c *MoveCurrent) { c.FilesDone++; c.BytesDone += file.size })
+	}
+	if len(damaged) != 0 {
+		return false, fmt.Errorf("%d files, the first is %s: %w", len(damaged), damaged[0], errDamagedFile)
 	}
 	return done, nil
 }
@@ -273,7 +300,17 @@ func (s *Service) verifyFile(ctx context.Context, root *os.Root, bucket *bucketO
 	if err != nil {
 		return false, err
 	}
-	return size == file.size && bytes.Equal(got, want), nil
+	if size == file.size && bytes.Equal(got, want) {
+		return true, nil
+	}
+	local, err := hashFile(root, path)
+	if err != nil {
+		return false, err
+	}
+	if bytes.Equal(got, local) {
+		return false, errDamagedFile
+	}
+	return false, nil
 }
 
 func hashFile(root *os.Root, path string) ([]byte, error) {

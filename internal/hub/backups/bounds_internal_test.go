@@ -79,21 +79,38 @@ func (f answerFunc) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 func TestS14_STO_6_VersionsOfOneKeyAreBounded(t *testing.T) {
-	pages := 0
+	const version = "<LastModified>2020-01-01T00:00:00Z</LastModified>"
+	pages, deleted := 0, 0
 	client, err := s3.New(s3.Config{Endpoint: "https://s3.test", Region: "r", Bucket: "bucket", AccessKeyID: "a", SecretAccessKey: "s"},
-		&http.Client{Transport: answerFunc(func(*http.Request) string {
+		&http.Client{Transport: answerFunc(func(r *http.Request) string {
+			if r.Method == http.MethodDelete {
+				deleted++
+				return ""
+			}
 			pages++
 			next := fmt.Sprintf("<IsTruncated>true</IsTruncated><NextKeyMarker>p/config</NextKeyMarker><NextVersionIdMarker>%d</NextVersionIdMarker>", pages)
-			if pages == 100 {
-				next = ""
+			last := ""
+			if pages%20 == 0 {
+				next, last = "", "<Version><Key>p/index</Key><VersionId>v</VersionId>"+version+"</Version>"
 			}
-			return "<r>" + next + strings.Repeat("<Version><Key>p/config</Key><VersionId>v</VersionId></Version>", 1000) + "</r>"
+			return "<r>" + next + strings.Repeat("<Version><Key>p/config</Key><VersionId>v</VersionId>"+version+"</Version>"+
+				"<DeleteMarker><Key>p/config</Key><VersionId>m</VersionId>"+version+"</DeleteMarker>", 500) + last + "</r>"
 		})}, clock.Real().Now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := &bucketObjects{client: client, prefix: "p/", versioned: true}
-	if err := b.keyVersions(t.Context(), "", func(string, []s3.Version) error { return nil }); err == nil || pages > 12 {
-		t.Fatalf("read %d pages of versions of one key: %v", pages, err)
+	b := &bucketObjects{client: client, prefix: "p/", versioned: true, hub: true}
+	seen := map[string]int{}
+	if err := b.keyVersions(t.Context(), "", func(path string, entries []s3.Version, cut bool) error {
+		seen[path] = len(entries)
+		if cut != (path == "config") {
+			t.Errorf("%s: cut = %t", path, cut)
+		}
+		return nil
+	}); err != nil || seen["config"] != maxKeyVersions || seen["index"] != 1 {
+		t.Fatalf("one key with too many versions hid the rest: %v, %v", seen, err)
+	}
+	if _, _, err := b.pruneTrash(t.Context(), time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), 30); err != nil || deleted != maxKeyVersions-1 {
+		t.Fatalf("cleaning deleted %d expired entries: %v", deleted, err)
 	}
 }

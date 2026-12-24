@@ -73,7 +73,7 @@ func (v *bucketView) open(ctx context.Context, ref objectRef, end func(int64) in
 	}
 	var version string
 	found := false
-	err := v.b.keyVersions(ctx, ref.path(), func(path string, entries []s3.Version) error {
+	err := v.b.keyVersions(ctx, ref.path(), func(path string, entries []s3.Version, _ bool) error {
 		if path != ref.path() {
 			return nil
 		}
@@ -106,7 +106,7 @@ func (v *bucketView) list(ctx context.Context, kind string, _ bool, visit func(s
 		})
 		return bucketFailure("list", err)
 	}
-	return v.b.keyVersions(ctx, kind+"/", func(path string, entries []s3.Version) error {
+	return v.b.keyVersions(ctx, kind+"/", func(path string, entries []s3.Version, _ bool) error {
 		ref, ok := refOf(path)
 		if !ok || ref.kind != kind {
 			return nil
