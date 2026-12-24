@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -23,6 +24,7 @@ type item struct {
 
 type page struct {
 	ID            string `json:"id"`
+	Code          string `json:"code"`
 	Slug          string `json:"slug"`
 	Enabled       bool   `json:"enabled"`
 	HideIncidents bool   `json:"hide_incidents"`
@@ -59,6 +61,7 @@ func (b block) on(date string) day {
 }
 
 type view struct {
+	Slug      string  `json:"slug"`
 	State     string  `json:"state"`
 	Blocks    []block `json:"blocks"`
 	Incidents []struct {
@@ -104,8 +107,9 @@ func (s scenario) do(c *apptest.Client, method, path string, body any, status in
 		path = s.base + path
 	}
 	r := c.Do(method, path, body)
-	if r.Status() != status || r.Code() != code {
-		s.t.Fatalf("%s %s: HTTP %d %s, want %d %s: %s", method, path, r.Status(), r.Code(), status, code, r.Body())
+	// The code of a good answer is the page's, not an error's.
+	if r.Status() != status || status >= 400 && r.Code() != code {
+		s.t.Fatalf("%s %s: HTTP %d, want %d %s: %s", method, path, r.Status(), status, code, r.Body())
 	}
 	return r
 }
@@ -128,10 +132,20 @@ func (s scenario) refused(method, path, field, code string, body map[string]any)
 	}
 }
 
+// at returns the public route of the page with a name.
+func (s scenario) at(slug string) string {
+	s.t.Helper()
+	pages := s.h.Read(s.t, "SELECT code FROM status_pages WHERE slug=?", slug)
+	if len(pages) != 1 {
+		s.t.Fatalf("%d pages are named %s, want one", len(pages), slug)
+	}
+	return public + pages[0]["code"].(string)
+}
+
 func (s scenario) open(slug string) view {
 	s.t.Helper()
 	var v view
-	s.do(s.h.Anon(), http.MethodGet, public+slug, nil, 200, "").Decode(&v)
+	s.do(s.h.Anon(), http.MethodGet, s.at(slug), nil, 200, "").Decode(&v)
 	return v
 }
 
@@ -160,7 +174,7 @@ func (s scenario) incident(id, typ, source, kind string, start, end time.Duratio
 }
 
 func body(more ...any) map[string]any {
-	out := map[string]any{"title": "Status", "lang": "en", "time_zone": "UTC"}
+	out := map[string]any{"title": "Status", "slug": "status", "lang": "en", "time_zone": "UTC"}
 	for i := 0; i < len(more); i += 2 {
 		out[more[i].(string)] = more[i+1]
 	}
@@ -181,6 +195,7 @@ func TestS21_PG_1_S21_API_2_SettingsOfAPage(t *testing.T) {
 		{"title", "required", body("title", " ")},
 		{"title", "too_long", body("title", strings.Repeat("я", 81))},
 		{"intro", "too_long", body("intro", strings.Repeat("я", 501))},
+		{"slug", "required", body("slug", "")},
 		{"slug", "invalid", body("slug", "ab")},
 		{"slug", "invalid", body("slug", "-shop")},
 		{"slug", "invalid", body("slug", "Shop")},
@@ -192,18 +207,25 @@ func TestS21_PG_1_S21_API_2_SettingsOfAPage(t *testing.T) {
 		s.refused(http.MethodPost, "", tc.field, tc.code, tc.body)
 	}
 	first := s.save(http.MethodPost, "", body("rid", "once"), 201)
-	if len(first.Slug) != 26 || first.Enabled {
-		t.Fatalf("a new page = %+v, want a random slug of 26 characters and off", first)
+	if !regexp.MustCompile(`^[a-z2-7]{10}$`).MatchString(first.Code) || first.Slug != "status" || first.Enabled {
+		t.Fatalf("a new page = %+v, want a code of 10 characters, its name and off", first)
 	}
-	if again := s.save(http.MethodPost, "", body("rid", "once"), 201); again.ID != first.ID {
-		t.Fatal("a repeated create made a second page")
+	if again := s.save(http.MethodPost, "", body("rid", "once"), 201); again.ID != first.ID || again.Code != first.Code {
+		t.Fatal("a repeated create made a second page or another code")
 	}
-	if kept := s.save(http.MethodPatch, "/"+first.ID, body("title", "New"), 200); kept.Slug != first.Slug {
-		t.Fatal("an edit without a slug changed the address")
+	if kept := s.save(http.MethodPatch, "/"+first.ID, body("title", "New"), 200); kept.Code != first.Code {
+		t.Fatal("an edit that keeps the name changed the code")
 	}
-	s.h.Exec(t, `INSERT INTO status_pages (id, workspace_id, slug, title, lang, time_zone, created, updated)
-		VALUES ('other', ?, 'taken', 'Other', 'en', 'UTC', 1, 1)`, s.f.W2.ID)
-	s.do(s.f.Dev, http.MethodPatch, "/status-pages/"+first.ID, body("slug", "taken"), 409, "slug_taken")
+	// Another workspace has a page of the same name.
+	s.h.Exec(t, `INSERT INTO status_pages (id, workspace_id, code, slug, title, lang, time_zone, created, updated)
+		VALUES ('other', ?, 'other', 'shop', 'Other', 'en', 'UTC', 1, 1)`, s.f.W2.ID)
+	renamed := s.save(http.MethodPatch, "/"+first.ID, body("slug", "shop"), 200)
+	if renamed.Slug != "shop" || renamed.Code == first.Code || len(renamed.Code) != 10 {
+		t.Fatalf("a renamed page = %+v, want the name shop and a new code", renamed)
+	}
+	if again := s.save(http.MethodPatch, "/"+first.ID, body("slug", "shop"), 200); again.Code != renamed.Code {
+		t.Fatal("a repeated rename changed the code again")
+	}
 	s.do(s.f.Dev, http.MethodPatch, "/status-pages/other", body(), 404, "not_found")
 	s.do(s.f.Dev, http.MethodDelete, "/status-pages/other", nil, 404, "not_found")
 }
@@ -299,7 +321,7 @@ func TestS21_BLK_2_PublicName(t *testing.T) {
 	site := s.site("a", "internal-7", "up")
 	site.PublicName = "Shop"
 	s.save(http.MethodPost, "", on("shop", site), 201)
-	if r := s.do(s.h.Anon(), http.MethodGet, public+"shop", nil, 200, ""); r.Contains("internal-7") || !r.Contains(`"Shop"`) {
+	if r := s.do(s.h.Anon(), http.MethodGet, s.at("shop"), nil, 200, ""); r.Contains("internal-7") || !r.Contains(`"Shop"`) {
 		t.Errorf("the public name does not hide the own one: %s", r.Body())
 	}
 }
@@ -425,22 +447,28 @@ func TestS21_PUB_1_OnlyPagesThatAreOn(t *testing.T) {
 	s := newScenario(t)
 	site := s.site("shop", "Shop", "up")
 	p := s.save(http.MethodPost, "", body("slug", "shop", "items", []item{site}), 201)
-	closed := func(slug, why string) {
+	closed := func(code, why string) {
 		t.Helper()
-		r := s.h.Anon().Do(http.MethodGet, public+slug, nil)
+		r := s.h.Anon().Do(http.MethodGet, public+code, nil)
 		if r.Status() != 404 || r.Code() != "not_found" || !r.Contains(`"message":"not found"`) {
 			t.Errorf("%s: HTTP %d %s", why, r.Status(), r.Body())
 		}
 	}
-	closed("shop", "a new page")
-	s.save(http.MethodPatch, "/"+p.ID, on("store", site), 200)
+	closed(p.Code, "a new page")
+	s.save(http.MethodPatch, "/"+p.ID, on("shop", site), 200)
+	if v := s.open("shop"); v.Slug != "shop" {
+		t.Errorf("the page tells the name %q", v.Slug)
+	}
+	closed("shop", "a name without the code")
+	old := p.Code
+	p = s.save(http.MethodPatch, "/"+p.ID, on("store", site), 200)
 	s.open("store")
-	closed("shop", "the old address")
+	closed(old, "the address before a rename")
 	confirm := apptest.Confirm("workspace.suspend", s.f.W.ID)
 	if r := s.f.Adm.Do(http.MethodPost, "/api/watchet/workspaces/"+s.f.W.ID+"/suspend", nil, confirm); r.Status() >= 300 {
 		t.Fatalf("suspend: %d %s", r.Status(), r.Body())
 	}
-	closed("store", "a suspended workspace")
+	closed(p.Code, "a suspended workspace")
 	confirm = apptest.Confirm("workspace.resume", s.f.W.ID)
 	if r := s.f.Adm.Do(http.MethodPost, "/api/watchet/workspaces/"+s.f.W.ID+"/resume", nil, confirm); r.Status() >= 300 {
 		t.Fatalf("resume: %d %s", r.Status(), r.Body())
@@ -449,10 +477,10 @@ func TestS21_PUB_1_OnlyPagesThatAreOn(t *testing.T) {
 	s.h.Restart()
 	s.open("store")
 	s.save(http.MethodPatch, "/"+p.ID, body("slug", "store", "items", []item{site}), 200)
-	closed("store", "a page turned off")
+	closed(p.Code, "a page turned off")
 	s.save(http.MethodPatch, "/"+p.ID, on("store", site), 200)
 	s.do(s.f.Dev, http.MethodDelete, "/status-pages/"+p.ID, nil, 204, "")
-	closed("store", "a deleted page")
+	closed(p.Code, "a deleted page")
 }
 
 // keysOf lists every key of a JSON value with its path.
@@ -488,7 +516,7 @@ func TestS21_PUB_2_NothingButTheChosen(t *testing.T) {
 	s.h.Exec(t, "UPDATE workspaces SET name='hidden workspace' WHERE id=?", s.f.W.ID)
 	s.save(http.MethodPost, "", on("shop", shop, item{Kind: "server", ID: "server", Metrics: []string{"cpu"}},
 		item{Kind: "backup_job", ID: "job"}, item{Kind: "error_project", ID: "project"}), 201)
-	r := s.do(s.h.Anon(), http.MethodGet, public+"shop", nil, 200, "")
+	r := s.do(s.h.Anon(), http.MethodGet, s.at("shop"), nil, 200, "")
 	if text := string(r.Body()); strings.Contains(text, "hidden") || strings.Contains(text, s.f.W.ID) || strings.Contains(text, s.f.W.Slug+`"`) {
 		t.Errorf("the page tells what nobody chose: %s", text)
 	}
@@ -502,7 +530,7 @@ func TestS21_PUB_2_NothingButTheChosen(t *testing.T) {
 		blocks.load.cpu blocks.load.cpu.ts_ms blocks.load.cpu.value blocks.maintenance blocks.name blocks.state built_ms incidents
 		incidents.end_ms incidents.messages incidents.messages.at_ms incidents.messages.text incidents.object incidents.start_ms
 		incidents.state intro lang maintenance maintenance.end_ms maintenance.objects maintenance.start_ms maintenance.text
-		state time_zone title`)
+		slug state time_zone title`)
 	got := make([]string, 0, len(found))
 	for key := range found {
 		got = append(got, key)
@@ -518,7 +546,7 @@ func TestS21_PUB_3_SnapshotOfAMinute(t *testing.T) {
 	s := newScenario(t)
 	a, b := s.site("a", "Alpha", "up"), s.site("b", "Beta", "up")
 	p := s.save(http.MethodPost, "", on("shop", a, b), 201)
-	first := s.do(s.h.Anon(), http.MethodGet, public+"shop", nil, 200, "")
+	first := s.do(s.h.Anon(), http.MethodGet, s.at("shop"), nil, 200, "")
 	if got := first.Header("Cache-Control"); got != "public, max-age=60" {
 		t.Errorf("Cache-Control = %q", got)
 	}
@@ -526,27 +554,27 @@ func TestS21_PUB_3_SnapshotOfAMinute(t *testing.T) {
 	var visitors sync.WaitGroup
 	for range 20 {
 		visitors.Go(func() {
-			if r := s.h.Anon().Do(http.MethodGet, public+"shop", nil); r.Status() != 200 || r.Header("ETag") != first.Header("ETag") {
+			if r := s.h.Anon().Do(http.MethodGet, s.at("shop"), nil); r.Status() != 200 || r.Header("ETag") != first.Header("ETag") {
 				t.Errorf("a visitor within the minute: HTTP %d, ETag %s", r.Status(), r.Header("ETag"))
 			}
 		})
 	}
 	visitors.Wait()
 	s.h.Clock().Advance(50 * time.Second)
-	if r := s.do(s.h.Anon(), http.MethodGet, public+"shop", nil, 200, ""); r.Header("ETag") != first.Header("ETag") {
+	if r := s.do(s.h.Anon(), http.MethodGet, s.at("shop"), nil, 200, ""); r.Header("ETag") != first.Header("ETag") {
 		t.Errorf("a new snapshot after 50 seconds: %s", r.Body())
 	}
 	s.h.Clock().Advance(11 * time.Second)
-	second := s.do(s.h.Anon(), http.MethodGet, public+"shop", nil, 200, "")
+	second := s.do(s.h.Anon(), http.MethodGet, s.at("shop"), nil, 200, "")
 	if !second.Contains(`"down"`) || second.Header("ETag") == first.Header("ETag") {
 		t.Errorf("after a minute: %s", second.Body())
 	}
-	known := s.h.Anon().Do(http.MethodGet, public+"shop", nil, apptest.Header("If-None-Match", second.Header("ETag")))
+	known := s.h.Anon().Do(http.MethodGet, s.at("shop"), nil, apptest.Header("If-None-Match", second.Header("ETag")))
 	if known.Status() != 304 || len(known.Body()) != 0 {
 		t.Errorf("a repeat with the ETag: HTTP %d, %d bytes", known.Status(), len(known.Body()))
 	}
 	s.save(http.MethodPatch, "/"+p.ID, on("shop", b), 200)
-	if r := s.do(s.h.Anon(), http.MethodGet, public+"shop", nil, 200, ""); r.Contains("Alpha") {
+	if r := s.do(s.h.Anon(), http.MethodGet, s.at("shop"), nil, 200, ""); r.Contains("Alpha") {
 		t.Error("a block taken away still shows")
 	}
 }
@@ -556,19 +584,24 @@ func TestS21_PUB_4_SearchEngines(t *testing.T) {
 	s := newScenario(t)
 	in := on("shop", s.site("shop", "Shop", "up"))
 	p := s.save(http.MethodPost, "", in, 201)
-	robots := func(slug, want string) {
+	robots := func(path, want string) {
 		t.Helper()
-		for _, path := range []string{public + slug, "/status/" + slug} {
-			if got := s.h.Anon().Do(http.MethodGet, path, nil).Header("X-Robots-Tag"); got != want {
-				t.Errorf("%s: X-Robots-Tag %q, want %q", path, got, want)
-			}
+		if got := s.h.Anon().Do(http.MethodGet, path, nil).Header("X-Robots-Tag"); got != want {
+			t.Errorf("%s: X-Robots-Tag %q, want %q", path, got, want)
 		}
 	}
-	robots("shop", "noindex")
-	robots("unknown", "noindex")
+	robots(public+p.Code, "noindex")
+	robots("/status/"+p.Code+"/shop", "noindex")
 	in["indexed"] = true
 	s.save(http.MethodPatch, "/"+p.ID, in, 200)
-	robots("shop", "")
+	robots(public+p.Code, "")
+	robots("/status/"+p.Code+"/shop", "")
+	robots("/status/"+p.Code+"/shop/", "")
+	// Only the page's own address may be listed, not one with a name somebody made up.
+	robots("/status/"+p.Code+"/other", "noindex")
+	robots("/status/"+p.Code, "noindex")
+	robots(public+"unknown", "noindex")
+	robots("/status/unknown/shop", "noindex")
 }
 
 func TestS21_INC_1_OutagesOfThePage(t *testing.T) {
@@ -643,7 +676,7 @@ func TestS21_INC_3_HiddenIncidents(t *testing.T) {
 	shop := s.site("shop", "Shop", "down")
 	s.incident("inc", "site", "shop", "site_down", time.Hour, -1)
 	s.do(s.f.Dev, http.MethodPost, "/incidents/inc/messages", map[string]any{"text": "We are on it"}, 201, "")
-	raw := func() string { return string(s.do(s.h.Anon(), http.MethodGet, public+"shop", nil, 200, "").Body()) }
+	raw := func() string { return string(s.do(s.h.Anon(), http.MethodGet, s.at("shop"), nil, 200, "").Body()) }
 
 	p := s.save(http.MethodPost, "", on("shop", shop), 201)
 	if text := raw(); p.HideIncidents || !strings.Contains(text, "We are on it") {

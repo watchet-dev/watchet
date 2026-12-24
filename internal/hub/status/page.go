@@ -44,9 +44,11 @@ type Item struct {
 	Name       string   `json:"name,omitempty"`
 }
 
-// Page is a status page as the team edits it.
+// Page is a status page as the team edits it. Its address is /status/<code>/<slug>: the code finds the page, the slug
+// names it (S21-PG-1).
 type Page struct {
 	ID            string `json:"id"`
+	Code          string `json:"code"`
 	Slug          string `json:"slug"`
 	Title         string `json:"title"`
 	Intro         string `json:"intro"`
@@ -63,7 +65,7 @@ type Page struct {
 	rid       *string
 }
 
-// Input is the body of a create or an edit; an empty slug asks for a random one.
+// Input is the body of a create or an edit.
 type Input struct {
 	Slug          string `json:"slug"`
 	Title         string `json:"title"`
@@ -87,7 +89,9 @@ func (i Input) Validate() httpx.FieldErrors {
 	errs := httpx.FieldErrors{}
 	errs.Add("title", httpx.NameError(i.Title))
 	errs.Add("time_zone", httpx.TimeZoneError(i.TimeZone))
-	if i.Slug != "" && !validSlug.MatchString(i.Slug) {
+	if i.Slug == "" {
+		errs.Add("slug", problem("required", "a page has a name in its address"))
+	} else if !validSlug.MatchString(i.Slug) {
 		errs.Add("slug", problem("invalid", "expected 3 to 64 lower case letters, digits or dashes"))
 	}
 	if len([]rune(i.Intro)) > maxIntro {
@@ -135,9 +139,19 @@ func validMetrics(item Item) bool {
 		!slices.ContainsFunc(unique, func(m string) bool { return !slices.Contains(Metrics, m) })
 }
 
-// randomSlug has 130 random bits, so nobody finds a page by guessing (S21-PG-1).
-func randomSlug() string {
-	var raw [17]byte
+// randomCode has 50 random bits, so nobody finds a page by guessing (S21-PG-1).
+func randomCode() string {
+	var raw [7]byte
 	_, _ = rand.Read(raw[:])
-	return strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(raw[:]))[:26]
+	return strings.ToLower(base32.StdEncoding.EncodeToString(raw[:]))[:10]
+}
+
+// freeCode makes codes until one is not taken.
+func freeCode(random func() string, taken func(code string) (bool, error)) (string, error) {
+	for {
+		code := random()
+		if used, err := taken(code); err != nil || !used {
+			return code, err
+		}
+	}
 }

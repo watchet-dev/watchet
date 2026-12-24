@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -110,6 +111,7 @@ type Maintenance struct {
 
 // View is the whole answer a visitor gets.
 type View struct {
+	Slug        string        `json:"slug"` // so that an address with another name can be corrected
 	Title       string        `json:"title"`
 	Intro       string        `json:"intro"`
 	Lang        string        `json:"lang"`
@@ -188,31 +190,39 @@ func (s *Service) install(ws string, change int64, pages []Page) {
 		return
 	}
 	s.applied[ws] = change
-	for slug, e := range s.public {
+	for code, e := range s.public {
 		if e.page.workspace == ws {
-			delete(s.public, slug)
+			delete(s.public, code)
 		}
 	}
 	for _, p := range pages {
-		s.public[p.Slug] = &entry{page: p}
+		s.public[p.Code] = &entry{page: p}
 	}
 }
 
-func (s *Service) find(slug string) *entry {
+func (s *Service) find(code string) *entry {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.public[slug]
+	return s.public[code]
 }
 
 // Indexed reports whether search engines may list the page; false for an unknown one (S21-PUB-4).
-func (s *Service) Indexed(slug string) bool {
-	e := s.find(slug)
+func (s *Service) Indexed(code string) bool {
+	e := s.find(code)
 	return e != nil && e.page.Indexed
 }
 
-// Snapshot returns what a visitor of the slug gets, built at most once a minute (S21-PUB-3).
-func (s *Service) Snapshot(ctx context.Context, slug string) (*Snapshot, error) {
-	e := s.find(slug)
+// IndexedAt is Indexed for the page's own address, <code>/<slug>: a page opens under any name, and search engines must
+// not list it under one somebody made up.
+func (s *Service) IndexedAt(address string) bool {
+	code, slug, _ := strings.Cut(strings.TrimSuffix(address, "/"), "/")
+	e := s.find(code)
+	return e != nil && e.page.Indexed && e.page.Slug == slug
+}
+
+// Snapshot returns what a visitor of the code gets, built at most once a minute (S21-PUB-3).
+func (s *Service) Snapshot(ctx context.Context, code string) (*Snapshot, error) {
+	e := s.find(code)
 	if e == nil {
 		return nil, db.ErrNotFound
 	}
@@ -267,7 +277,7 @@ func (s *Service) build(ctx context.Context, p Page) (*Snapshot, error) {
 	for _, item := range items {
 		shown[windows.Object{Type: item.Kind, ID: item.ID}] = cmp.Or(item.PublicName, item.Name)
 	}
-	view := View{Title: p.Title, Intro: p.Intro, Lang: p.Lang, TimeZone: p.TimeZone, BuiltMS: s.clock.Now().UnixMilli()}
+	view := View{Slug: p.Slug, Title: p.Title, Intro: p.Intro, Lang: p.Lang, TimeZone: p.TimeZone, BuiltMS: s.clock.Now().UnixMilli()}
 	var covered map[windows.Object]bool
 	if view.Maintenance, covered, err = s.maintenance(ctx, q, p.workspace, shown); err != nil {
 		return nil, err

@@ -265,7 +265,7 @@ var matrix = []matrixRow{
 	{"POST /api/watchet/w/{ws}/maintenance/runs/{id}/end", wsWriteRow(200), ""},
 	// Stage 21: pages and incident messages are listed to members and managed with status.manage; a page that is on is public.
 	// The hub reads the pages at its start, so the row the test adds is unknown to it.
-	{"GET /api/watchet/status/{slug}", [6]int{404, 404, 404, 404, 404, 404}, ""},
+	{"GET /api/watchet/status/{code}", [6]int{404, 404, 404, 404, 404, 404}, ""},
 	{"GET /api/watchet/w/{ws}/status-pages", wsReadRow, ""},
 	{"POST /api/watchet/w/{ws}/status-pages", wsWriteRow(201), ""},
 	{"PATCH /api/watchet/w/{ws}/status-pages/{id}", wsWriteRow(200), ""},
@@ -440,8 +440,8 @@ func newMatrixFixture(t *testing.T, pattern string) matrixFixture {
 		h.Exec(t, "INSERT OR REPLACE INTO site_state (site_id, status, status_since_ms) VALUES ('mx-report-site', 'paused', 0)")
 	}
 	if strings.Contains(pattern, "/status") || strings.Contains(pattern, "/messages") {
-		h.Exec(t, `INSERT INTO status_pages (id, workspace_id, slug, title, lang, time_zone, enabled, created, updated)
-			VALUES ('mx-page', ?, 'mx-page', 'Matrix page', 'en', 'UTC', 1, 0, 0)`, s.W.ID)
+		h.Exec(t, `INSERT INTO status_pages (id, workspace_id, code, slug, title, lang, time_zone, enabled, created, updated)
+			VALUES ('mx-page', ?, 'mx-page', 'matrix', 'Matrix page', 'en', 'UTC', 1, 0, 0)`, s.W.ID)
 		h.Exec(t, "UPDATE workspaces SET limit_status_pages=10 WHERE id=?", s.W.ID)
 		h.Exec(t, `INSERT INTO incident_messages (id, workspace_id, incident_id, text, created)
 			VALUES ('mx-message', ?, 'mx-inc-w', 'Matrix message', 0)`, s.W.ID)
@@ -705,7 +705,7 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 			"name": "New matrix window", "repeat": "daily", "start": "2026-01-01T03:00", "time_zone": "UTC", "duration_min": 60, "all": true,
 		}
 	case "POST /api/watchet/w/{ws}/status-pages", "PATCH /api/watchet/w/{ws}/status-pages/{id}":
-		body = map[string]any{"title": "New matrix page", "lang": "en", "time_zone": "UTC"}
+		body = map[string]any{"title": "New matrix page", "slug": "matrix", "lang": "en", "time_zone": "UTC"}
 	case "POST /api/watchet/w/{ws}/reports/send":
 		body = map[string]any{
 			"scope": "all", "from": "2025-12-01", "to": "2025-12-31", "time_zone": "UTC", "lang": "en", "form": "full",

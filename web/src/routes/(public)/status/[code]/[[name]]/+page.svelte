@@ -1,13 +1,15 @@
 <script lang="ts">
-	// /status/[slug] (S21-UI-2): a status page for visitors, signed out, read again every minute. It speaks the
-	// page's language, which does not become the visitor's choice for the rest of the app.
+	// /status/[code]/[[name]] (S21-UI-2): a status page for visitors, signed out, read again every minute. It speaks
+	// the page's language, which does not become the visitor's choice for the rest of the app.
 	import { onDestroy } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api, ApiError } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { PublicPage } from '#lib/api/types/status.js';
 	import Callout from '#lib/components/common/Callout.svelte';
 	import EmptyState from '#lib/components/common/EmptyState.svelte';
+	import { pagePath } from '#lib/components/status/form.js';
 	import { pageTime } from '#lib/components/status/public.js';
 	import PublicView from '#lib/components/status/PublicView.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -15,9 +17,9 @@
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { i18n, t } from '#lib/i18n/index.svelte.js';
 
-	const slug = $derived(page.params.slug ?? '');
+	const code = $derived(page.params.code ?? '');
 	const res = poll(
-		(signal) => api.get<PublicPage>(`/status/${encodeURIComponent(slug)}`, { signal }),
+		(signal) => api.get<PublicPage>(`/status/${encodeURIComponent(code)}`, { signal }),
 		60_000
 	);
 	$effect(() => res.start());
@@ -32,6 +34,13 @@
 		if (res.data) speak(res.data.lang);
 	});
 	onDestroy(() => speak(own));
+
+	// The code finds the page, so an address with no name or a wrong one opens it too: show the right one (S21-PG-1).
+	$effect(() => {
+		if (!res.data) return;
+		const path = pagePath({ code, slug: res.data.slug });
+		if (location.pathname !== path) void goto(path, { replace: true, shallow: true });
+	});
 </script>
 
 <svelte:head>

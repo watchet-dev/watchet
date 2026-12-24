@@ -11,9 +11,11 @@ gets: the page's data as of a moment, kept in memory. A **report** is the uptime
 
 - **S21-PG-1** A page has a title (1 to 80 characters), an optional intro (up to 500), a slug, a language (`en`, `ru`),
   an IANA time zone, and three switches, all off at first: on (`enabled`), open to search engines (`indexed`) and
-  without incidents (`hide_incidents`, S21-INC-3). The slug is 3 to 64 characters `[a-z0-9-]`, begins and ends with a
-  letter or a digit, and is unique in the hub (409 `slug_taken`); without one the hub makes a random slug of at least
-  100 bits, and an edit without one keeps the slug.
+  without incidents (`hide_incidents`, S21-INC-3). Its address is `/status/<code>/<slug>`. The code finds the page: the
+  hub makes it, 10 random characters (50 bits), unique in the hub. The slug names the page and is required: 3 to 64
+  characters `[a-z0-9-]`, a letter or a digit at both ends; pages may share one. An edit that changes the slug brings a
+  new code, so the old address stops opening; any other edit, and the same one repeated, keeps the code. An address with
+  the right code and another slug, or none, opens the page and is corrected in the browser.
 - **S21-PG-2** A workspace holds as many pages as its limit `status_pages` allows: 1 by default, up to 10 when a hub
   admin raises it. One more is refused like the other limits. A lowered limit removes no page. The list of pages names
   the limit.
@@ -35,18 +37,18 @@ gets: the page's data as of a moment, kept in memory. A **report** is the uptime
 
 ## What the public sees
 
-- **S21-PUB-1** `GET /api/watchet/status/{slug}` answers without a session. A page that is off, whose workspace is not
+- **S21-PUB-1** `GET /api/watchet/status/{code}` answers without a session. A page that is off, whose workspace is not
   active, or that does not exist answers with the same 404 `not_found`.
 - **S21-PUB-2** The answer holds only what the page's settings chose: never an address, a host, a header, a DNS record,
   the text of an error or an alert, an id of the hub, the name of the workspace or the name of a window. A test lists
   every key of the answer.
 - **S21-PUB-3** Visitors cause no database work of their own. A snapshot is built at most once a minute for a page,
-  one at a time, and served from memory with an ETag and `Cache-Control: public, max-age=60`; an unknown slug costs no
+  one at a time, and served from memory with an ETag and `Cache-Control: public, max-age=60`; an unknown code costs no
   query. A change the team makes to a page shows at once, so a page that is turned off or loses a block stops showing
   it; a changed state of an object shows with the next snapshot. A build that fails is tried again after a minute, and
   until then the last snapshot is served, or 503 `unavailable` when there is none.
 - **S21-PUB-4** The page and its data carry `X-Robots-Tag: noindex` unless the page is open to search engines. An
-  unknown slug carries it too.
+  unknown code carries it too, and so does the address of a page with a slug that is not its own.
 
 ## Incidents and maintenance
 
@@ -98,9 +100,10 @@ gets: the page's data as of a moment, kept in memory. A **report** is the uptime
 - **S21-API-2** A create of a page, a message or a schedule, "Send now" and a report sent once take a request id
   `rid` (S20-API-3); the same one again makes and sends nothing more.
 - **S21-MIG-1** One migration adds the tables of pages, blocks, incident messages, schedules and sent periods, and the
-  public text of windows and runs; stored rows keep their values.
+  public text of windows and runs; stored rows keep their values. A later one gives the pages there are a code; the
+  address they had becomes their slug.
 - **S21-RET-1** Sent periods are pruned with the delivery log; messages go with their incident; a purged workspace
-  loses its pages, messages and schedules, and its slugs are free again.
+  loses its pages, messages and schedules.
 
 ## Interface
 

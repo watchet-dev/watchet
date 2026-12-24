@@ -118,3 +118,10 @@ project is worked on.
   carries their problem counts, because a section that vanishes would hide an outage. Rejected: dragging without a mode
   (hard to discover, easy to do by accident, fights scrolling on a phone), a list of switches in Account (far from the
   menu it changes), storing it per browser or per workspace. A menu change writes no audit entry: each drag would add one.
+- 2026-12-24 Address of a status page (S21-PG-1), owner: `/status/<code>/<slug>`, the code alone finds the page. Rejected: a
+  slug unique in the hub (whoever comes first gets a common name), the workspace in the address (visitors would learn it,
+  S21-PUB-2), looking up by code and name together (adds nothing to a unique code). A new name brings a new code on
+  purpose: that is how a link that was given out is taken back. A client's own domain is in `docs/todo.md`.
+- 2026-12-24 Russian wording, owner: the section is "Статус-страницы". Visitors of a status page read plain words
+  (`status.page.*`, `status.day.*`: "технические работы", "доступность", "сбой", "резервная копия"); the app itself keeps
+  its terms ("обслуживание", "аптайм", "инцидент", "бэкап").

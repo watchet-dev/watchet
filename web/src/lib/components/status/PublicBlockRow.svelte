@@ -27,7 +27,14 @@
 <li class="flex flex-col gap-3 border-b border-border-subtle px-4 py-4 last:border-b-0 sm:px-5">
 	<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
 		<h3 class="min-w-0 flex-1 text-sm font-semibold break-words">{b.name}</h3>
-		{#if note}<span class="text-xs text-text-tertiary tabular-nums">{note}</span>{/if}
+		{#if note}
+			<!-- Under the name on a phone: next to the badge it left the name no room. -->
+			<span
+				class="order-last basis-full text-xs text-text-tertiary tabular-nums sm:order-none sm:basis-auto"
+			>
+				{note}
+			</span>
+		{/if}
 		{#if state}
 			<StatusBadge tone={stateTone[state]}>{t(`status.page.state.${state}`)}</StatusBadge>
 		{/if}

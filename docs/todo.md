@@ -115,6 +115,11 @@ Work the existing features still need: bugs, gaps, tests, performance and cleanu
 - [ ] **A picture in uptime reports**: send the table or the uptime bars as an image, so a report reads at a glance.
       Only Telegram and email can show one; the other channels keep the text. It needs drawing code in the hub, a font
       with Cyrillic and probably a new dependency (`golang.org/x/image`), which the owner has to approve first.
+- [ ] **A status page on the client's own domain**: `status.shop.example` opens a page of the workspace instead of
+      `/status/…` on the hub's address. The workspace proves the domain with a DNS record; the hub picks the page by the
+      `Host` header and serves nothing else there, no sign-in and no API of the app. The open part is TLS: the proxy in
+      front of the hub needs a certificate for each such name (with Caddy, on-demand TLS that asks the hub whether it
+      knows the name), so [install.md](install.md) and the installer change too.
 
 ## Tests
 

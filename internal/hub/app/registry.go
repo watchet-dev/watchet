@@ -434,7 +434,7 @@ func (servingModule) Register(a *App, r *httpx.Router) error {
 	ui.Register(r, func() string {
 		public, _ := a.origins()
 		return public
-	}, a.Status.Indexed)
+	}, a.Status.IndexedAt)
 	return nil
 }
 

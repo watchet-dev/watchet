@@ -52,7 +52,8 @@ func newScenario(t *testing.T) scenario {
 func (s scenario) do(c *apptest.Client, method, path string, body any, status int, code string) *apptest.Response {
 	s.t.Helper()
 	r := c.Do(method, s.base+path, body)
-	if r.Status() != status || r.Code() != code {
+	// The code of a good answer is its own, such as a status page's, not an error's.
+	if r.Status() != status || status >= 400 && r.Code() != code {
 		s.t.Fatalf("%s %s: HTTP %d %s, want %d %s: %s", method, path, r.Status(), r.Code(), status, code, r.Body())
 	}
 	return r

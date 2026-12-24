@@ -83,9 +83,9 @@ func describe(name string, data []byte) asset {
 
 // Register installs the SPA catch-all on the UI host. Search engines are kept from a status page unless it is indexed
 // (S21-PUB-4).
-func (h *Handler) Register(r *httpx.Router, publicURL func() string, indexed func(slug string) bool) {
+func (h *Handler) Register(r *httpx.Router, publicURL func() string, indexed func(address string) bool) {
 	r.Handle("GET /{path...}", access.Public, func(w http.ResponseWriter, req *http.Request) error {
-		if slug, ok := strings.CutPrefix(req.URL.Path, "/status/"); ok && !indexed(strings.TrimSuffix(slug, "/")) {
+		if address, ok := strings.CutPrefix(req.URL.Path, "/status/"); ok && !indexed(address) {
 			w.Header().Set("X-Robots-Tag", "noindex")
 		}
 		h.Serve(w, req, strings.HasPrefix(publicURL(), "https://"))

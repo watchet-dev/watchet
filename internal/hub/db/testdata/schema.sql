@@ -1034,7 +1034,7 @@ CREATE TABLE status_page_items (
 CREATE TABLE status_pages (
     id           TEXT PRIMARY KEY,
     workspace_id TEXT NOT NULL REFERENCES workspaces (id),
-    slug         TEXT NOT NULL UNIQUE CHECK (length(slug) BETWEEN 3 AND 64 AND slug NOT GLOB '*[^a-z0-9-]*'),
+    code         TEXT NOT NULL UNIQUE CHECK (length(code) BETWEEN 3 AND 64 AND code NOT GLOB '*[^a-z0-9-]*'),
     title        TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 80),
     intro        TEXT NOT NULL DEFAULT '' CHECK (length(intro) <= 500),
     lang         TEXT NOT NULL CHECK (lang IN ('en', 'ru')),
@@ -1043,7 +1043,8 @@ CREATE TABLE status_pages (
     indexed      INTEGER NOT NULL DEFAULT 0 CHECK (indexed IN (0, 1)),
     rid          TEXT CHECK (length(rid) BETWEEN 1 AND 64),
     created      INTEGER NOT NULL,
-    updated      INTEGER NOT NULL, hide_incidents INTEGER NOT NULL DEFAULT 0 CHECK (hide_incidents IN (0, 1)),
+    updated      INTEGER NOT NULL, hide_incidents INTEGER NOT NULL DEFAULT 0 CHECK (hide_incidents IN (0, 1)), slug TEXT NOT NULL DEFAULT 'status'
+    CHECK (length(slug) BETWEEN 3 AND 64 AND slug NOT GLOB '*[^a-z0-9-]*'),
     UNIQUE (workspace_id, rid)
 ) STRICT;
 CREATE TABLE telegram_links (

@@ -1,13 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import type { StatusItem } from '#lib/api/types/status.js';
-import { blockOf, emptyPage, moved, shownName, toDraft, validate } from './form.js';
+import { blockOf, emptyPage, moved, pagePath, shownName, toDraft, validate } from './form.js';
 
 const site: StatusItem = { kind: 'site', id: 's', name: 'api', public_name: '', metrics: [] };
-const page = (extra: object) => ({ ...emptyPage('UTC', 'en'), title: 'Status', ...extra });
+const page = (extra: object) => ({
+	...emptyPage('UTC', 'en'),
+	title: 'Status',
+	slug: 'status',
+	...extra
+});
 
 describe('validate', () => {
-	it('S21-PG-1 takes an empty address for a random one and refuses a wrong one', () => {
+	it('S21-PG-1 wants a name in the address and refuses a wrong one', () => {
 		expect(validate(page({}))).toEqual({});
+		expect(validate(page({ slug: ' ' }))).toEqual({ slug: 'required' });
 		expect(validate(page({ slug: ' acme-status ' }))).toEqual({});
 		for (const slug of ['ab', 'Acme', '-acme', 'a b c'])
 			expect(validate(page({ slug }))).toEqual({ slug: 'slug' });
@@ -26,6 +32,12 @@ describe('validate', () => {
 		expect(validate(page({ items: [{ ...server, metrics: [] }] }))).toEqual({
 			items: 'no_metrics'
 		});
+	});
+});
+
+describe('pagePath', () => {
+	it('S21-PG-1 puts the code before the name', () => {
+		expect(pagePath({ code: '7k2mxq4wdn', slug: 'shop' })).toBe('/status/7k2mxq4wdn/shop');
 	});
 });
 

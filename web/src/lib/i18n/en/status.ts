@@ -55,9 +55,11 @@ export default {
 	'status.form.up': 'Move up',
 	'status.form.down': 'Move down',
 	'status.form.remove': 'Remove',
-	'status.form.slug': 'Address',
-	'status.form.slug_help': 'Leave it empty for a random address nobody can guess.',
-	'status.form.slug_edit_help': 'After a change the old address stops opening.',
+	'status.form.slug': 'Name in the address',
+	'status.form.slug_help':
+		'It need not be unique: the hub puts a random code before it, so nobody guesses the address.',
+	'status.form.slug_edit_help':
+		'Another name brings another code too: the links you gave out stop opening.',
 	'status.form.intro': 'Text under the title',
 	'status.form.lang': 'Language',
 	'status.form.time_zone': 'Time zone',
@@ -70,7 +72,6 @@ export default {
 	'status.field.no_metrics': 'Choose what to show of each server',
 	'status.field.slug': '3 to 64 lower case letters, digits or dashes',
 	'status.field.not_found': 'One of the objects no longer exists',
-	'status.error.slug_taken': 'Another page has this address',
 
 	'status.messages.title': 'For status pages',
 	'status.messages.help':

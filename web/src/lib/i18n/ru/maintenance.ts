@@ -68,9 +68,9 @@ export default {
 	'maintenance.form.type.site': 'Сайты',
 	'maintenance.form.type.server': 'Серверы',
 	'maintenance.form.type.heartbeat': 'Cron-мониторы',
-	'maintenance.form.public_text': 'Текст для страниц статуса',
+	'maintenance.form.public_text': 'Текст для статус-страниц',
 	'maintenance.form.public_text_help':
-		'Название окна посетители не видят. Без текста они прочтут, что идут плановые работы.',
+		'Название окна посетители не видят. Если текст не задан, им покажется: «Плановые работы. Возможны кратковременные перебои.»',
 	'maintenance.form.default_name': 'Обслуживание',
 
 	'maintenance.edit': 'Изменить',

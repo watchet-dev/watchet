@@ -4,7 +4,7 @@ Rules for anyone working in this repository — a person or an AI agent. The
 general part is shared between projects; what is specific to this one is in
 "This project" at the end.
 
-<!-- workflow v5: shared rules, updated from the owner's template; project specifics go below the closing marker -->
+<!-- workflow v7: shared rules, updated from the owner's template; project specifics go below the closing marker -->
 
 ## Where things are
 
@@ -58,13 +58,15 @@ Scale the cycle to the task; unsure of the size — ask.
 3. **Test first** where the Tests section requires it; see the test fail.
 4. **Implement** the smallest change that does the task. No unrelated
    refactoring, no speculative options or abstractions.
-5. **Check** once, when the whole task is implemented (see Checks).
+5. **Check** when the whole task is implemented, in a large task also after
+   each subtask (see Checks).
 6. **Review once**, after the checks are green: reread the final diff
    against the task's criteria — each one holds, nothing beyond them; a
    large task gets a separate review. No review after each step.
 7. **Record**: memory and docs (see Memory and docs).
 8. **Report**: what changed, check results, what was not verified, and
-   memory changes — one short line each.
+   memory changes: briefly, in full sentences. Other work you noticed and think
+   worth doing is listed at the end, not done.
 
 ## Definition of done
 
@@ -102,10 +104,16 @@ Scale the cycle to the task; unsure of the size — ask.
 ## Checks
 
 - Commands, and what may run in Docker: `<memory>/checks.md`.
-- **Checks run only at the end of the task**, once: format the changed files,
-  then the full run. No formatter, static analysis, or suite runs between
-  edits or steps. Several small tasks given together are one batch.
-- The only run allowed while working is the test being written test-first.
+- **The full run happens once, at the end of the task**: format the changed
+  files, then the full run. No formatter, static analysis, or suite runs
+  between edits. Several small tasks given together are one batch.
+- **A large task** also gets the targeted checks of the changed files after
+  each subtask, before its commit.
+- While working, run only the test being written test-first. The exception is
+  a bug that is hard to reproduce or a migration of existing data: check as
+  much as it needs, at any point.
+- No benchmarks, old-versus-new comparisons, or reruns of passing checks
+  unless the owner asks.
 - A check failed: fix, then rerun only the failed step, not the full run.
   Never rerun a check whose inputs did not change.
 - Never format the whole project; format only your own files.

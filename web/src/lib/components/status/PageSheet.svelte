@@ -39,6 +39,8 @@
 	let failure = $state<ApiError | null>(null);
 	let busy = $state(false);
 	let ridOf = requestIds();
+	// A new name brings a new code, which only the hub knows.
+	const code = $derived(edited && form.slug.trim() === edited.slug ? edited.code : '…');
 
 	// Fills the form when the sheet opens; the polled list must not reset it while it is open.
 	$effect(() => {
@@ -55,7 +57,6 @@
 	function handleFailure(e: unknown) {
 		if (!(e instanceof ApiError)) throw e;
 		if (e.code === 'validation') errors = fieldErrors(e, 'status');
-		else if (e.code === 'slug_taken') errors = { slug: errorMessage(e, 'status') };
 		else failure = e;
 	}
 
@@ -103,7 +104,6 @@
 				bind:value={form.title}
 			/>
 		</Field>
-		<BlocksField bind:items={form.items} {objects} error={errors.items} />
 		<Field
 			label={t('status.form.slug')}
 			id="sp-slug"
@@ -111,7 +111,7 @@
 			help={edited ? t('status.form.slug_edit_help') : t('status.form.slug_help')}
 		>
 			<div class="flex items-center gap-1.5">
-				<span class="shrink-0 font-mono text-xs text-text-tertiary">/status/</span>
+				<span class="shrink-0 font-mono text-xs text-text-tertiary">/status/{code}/</span>
 				<Input
 					id="sp-slug"
 					maxlength={64}
@@ -124,6 +124,7 @@
 				/>
 			</div>
 		</Field>
+		<BlocksField bind:items={form.items} {objects} error={errors.items} />
 		<Field label={t('status.form.intro')} id="sp-intro" optional error={errors.intro}>
 			<Textarea
 				id="sp-intro"

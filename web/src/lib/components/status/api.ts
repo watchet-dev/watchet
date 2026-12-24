@@ -2,7 +2,7 @@
 import { api, ws } from '#lib/api/http.js';
 import type { IncidentMessage, StatusOverview, StatusPage } from '#lib/api/types/status.js';
 
-export type PageDraft = Omit<StatusPage, 'id' | 'created' | 'updated'>;
+export type PageDraft = Omit<StatusPage, 'id' | 'code' | 'created' | 'updated'>;
 type Messages = { items: IncidentMessage[] };
 
 export const statusActions = (slug: string) => {

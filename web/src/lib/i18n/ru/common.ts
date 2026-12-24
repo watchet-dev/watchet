@@ -67,7 +67,7 @@ export default {
 	'common.quota.error_projects': 'Проекты ошибок',
 	'common.quota.channels': 'Каналы уведомлений',
 	'common.quota.backup_gb': 'Хранилище бэкапов',
-	'common.quota.status_pages': 'Страницы статуса',
+	'common.quota.status_pages': 'Статус-страницы',
 	'common.quota.emails_day': 'Писем в сутки',
 	'common.quota.gib': 'ГиБ',
 
@@ -75,7 +75,7 @@ export default {
 	'nav.sites': 'Сайты',
 	'nav.heartbeats': 'Cron-мониторы',
 	'nav.maintenance': 'Обслуживание',
-	'nav.status': 'Страницы статуса',
+	'nav.status': 'Статус-страницы',
 	'nav.reports': 'Отчёты',
 	'nav.servers': 'Серверы',
 	'nav.errors': 'Ошибки',
