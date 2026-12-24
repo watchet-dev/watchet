@@ -122,6 +122,7 @@ and checked before the next one.
 | `confirm_user` | user id | 10 failures / 15 min | 429 |
 | `join_view` | `IPKey` | 30 requests / 15 min | 429 |
 | `join_accept` | `IPKey` | 10 requests / 15 min | 429 |
+| `join_net` | `NetKey`: IPv6 /48, none for IPv4 | 200 requests to both join routes / 15 min | 429 |
 | `invite_create` | user id | 20 requests / hour | 429 |
 | `download` | — | 4 concurrent agent downloads (semaphore) | 503 `busy` |
 
@@ -157,7 +158,8 @@ and checked before the next one.
 - **S0-AUTH-28** The two sign-in routes read at most 8 KiB, and only after the address passed a check that charges
   nothing: one without a failure left in `login_ip` or `login_net` gets 429, and so does the 21st sign-in request in work
   of one `IPKey`, the 101st of one IPv6 /48 and the 1001st of the hub. A request is in work from its headers until its
-  answer. One without a usable body costs its address a failure in `login_ip` and `login_net`, and a refused one gets
+  answer. One without a usable body within the request's deadline, and one with an invalid sign-in ticket, costs its
+  address a failure in `login_ip` and `login_net`, and a refused one gets
   its answer within a second also when its body never arrives, so unfinished requests cannot fill the hub's memory or
   hold the places for free. The two join routes have the same body limit and the same numbers of places, counted apart.
 

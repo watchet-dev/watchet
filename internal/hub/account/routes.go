@@ -64,6 +64,19 @@ func (a Routes) enterSignIn(w http.ResponseWriter, r *http.Request) (func(), err
 	return leave, err
 }
 
+// signInBody reads the body of an admitted sign-in request. One that brings no usable body before the request's deadline
+// costs its address a failure, so that holding a place is not free (S0-AUTH-28).
+func signInBody[T interface{ Validate() httpx.FieldErrors }](a Routes, r *http.Request) (T, error) {
+	req, err := httpx.Decode[T](r)
+	if err == nil {
+		err = r.Context().Err()
+	}
+	if err != nil {
+		a.Auth.ChargeSignIn(httpx.ClientIP(r.Context()))
+	}
+	return req, err
+}
+
 func (a Routes) login(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	leave, err := a.enterSignIn(w, r)
@@ -71,9 +84,8 @@ func (a Routes) login(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	defer leave()
-	req, err := httpx.Decode[loginBody](r)
+	req, err := signInBody[loginBody](a, r)
 	if err != nil {
-		a.Auth.ChargeSignIn(httpx.ClientIP(ctx))
 		return err
 	}
 	public, machine := a.Origins()

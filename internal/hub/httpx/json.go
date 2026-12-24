@@ -101,7 +101,7 @@ func unsafe(method string) bool {
 	}
 }
 
-func limitBody(w http.ResponseWriter, r *http.Request, limit int64, raw bool) error {
+func limitBody(w http.ResponseWriter, r *http.Request, limit int64, raw bool, now time.Time) error {
 	if r.Body == nil || r.Body == http.NoBody {
 		return nil
 	}
@@ -111,8 +111,12 @@ func limitBody(w http.ResponseWriter, r *http.Request, limit int64, raw bool) er
 			if r.ContentLength > 0 {
 				return unsupportedMedia()
 			}
+			// Whether a body of unknown length is empty shows only when it ends, and no limit on requests in work
+			// applies yet.
+			DropBody(w, now)
 			var probe [1]byte
 			n, err := io.ReadFull(r.Body, probe[:])
+			_ = http.NewResponseController(w).SetReadDeadline(now.Add(readTimeout))
 			if n > 0 {
 				return unsupportedMedia()
 			}

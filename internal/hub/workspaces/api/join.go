@@ -152,6 +152,9 @@ func (a *Routes) resolveInvite(ctx context.Context, q db.Querier, hash [32]byte,
 func (a *Routes) enterJoin(w http.ResponseWriter, r *http.Request, limit *ratelimit.Limiter) (func(), error) {
 	ip := httpx.ClientIP(r.Context())
 	err := charge(limit, ratelimit.IPKey(ip))
+	if key, ok := ratelimit.NetKey(ip); ok && err == nil {
+		err = charge(a.joinNet, key)
+	}
 	if err == nil {
 		leave, ok := a.joins.Enter(ip)
 		if ok {

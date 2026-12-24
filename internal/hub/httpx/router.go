@@ -32,7 +32,11 @@ const (
 	AnyHost
 )
 
-const defaultBodyLimit = 64 << 10
+const (
+	defaultBodyLimit = 64 << 10
+	// readTimeout is how long a request may take to arrive, its body included.
+	readTimeout = 30 * time.Second
+)
 
 // RouteInfo describes a registered route.
 type RouteInfo struct {
@@ -379,7 +383,8 @@ func (r *Router) serveRoute(w http.ResponseWriter, req *http.Request, entry *rou
 			return err
 		}
 	}
-	if err := limitBody(w, req, entry.BodyLimit, entry.rawBody); err != nil {
+	if err := limitBody(w, req, entry.BodyLimit, entry.rawBody, r.deps.Clock.Now()); err != nil {
+		DropBody(w, r.deps.Clock.Now())
 		return err
 	}
 	req, cleanup, err := r.authorize(req, entry)
@@ -416,7 +421,7 @@ func (r *Router) serveRoute(w http.ResponseWriter, req *http.Request, entry *rou
 // NewServer applies the hub's HTTP limits.
 func NewServer(addr string, h http.Handler) *http.Server {
 	return &http.Server{
-		Addr: addr, Handler: h, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second,
+		Addr: addr, Handler: h, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: readTimeout,
 		WriteTimeout: 60 * time.Second, IdleTimeout: 120 * time.Second, MaxHeaderBytes: 16 << 10,
 	}
 }

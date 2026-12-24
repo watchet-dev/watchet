@@ -67,9 +67,8 @@ func (a Routes) loginCode(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	defer leave()
-	req, err := httpx.Decode[loginCodeBody](r)
+	req, err := signInBody[loginCodeBody](a, r)
 	if err != nil {
-		a.Auth.ChargeSignIn(httpx.ClientIP(ctx))
 		return err
 	}
 	public, machine := a.Origins()
@@ -89,6 +88,8 @@ func (a Routes) loginCode(w http.ResponseWriter, r *http.Request) error {
 			})
 		})
 	if errors.Is(err, auth.ErrTicketInvalid) {
+		// No sign-in limiter saw this attempt, and a made-up ticket must not hold a place for free.
+		a.Auth.ChargeSignIn(httpx.ClientIP(ctx))
 		return &httpx.Error{Status: 400, Code: "totp_ticket_invalid", Message: "sign-in expired, enter the password again"}
 	}
 	if err != nil {

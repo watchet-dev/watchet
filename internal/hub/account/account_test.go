@@ -195,7 +195,7 @@ func TestS0_AUTH_5_S0_AUTH_12_S0_AUTH_13_LoginErrorsAndCSRF(t *testing.T) {
 }
 
 // stalled sends a request whose body never arrives and expects a refusal all the same.
-func stalled(t *testing.T, h *apptest.Hub, path, ip string) {
+func stalled(t *testing.T, h *apptest.Hub, path, ip string, announced int64, status int) {
 	t.Helper()
 	body, unsent := io.Pipe()
 	defer unsent.Close()
@@ -203,7 +203,7 @@ func stalled(t *testing.T, h *apptest.Hub, path, ip string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	req.ContentLength = 60
+	req.ContentLength = announced
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Forwarded-For", ip)
 	started := time.Now()
@@ -212,8 +212,8 @@ func stalled(t *testing.T, h *apptest.Hub, path, ip string) {
 		t.Fatal(err)
 	}
 	defer res.Body.Close()
-	if waited := time.Since(started); res.StatusCode != http.StatusTooManyRequests || waited > 10*time.Second {
-		t.Fatalf("%s: answer %d after %v, want 429 before the body", path, res.StatusCode, waited)
+	if waited := time.Since(started); res.StatusCode != status || waited > 10*time.Second {
+		t.Fatalf("%s: answer %d after %v, want %d before the body", path, res.StatusCode, waited, status)
 	}
 }
 
@@ -225,12 +225,18 @@ func TestS0_AUTH_28_RefusedBeforeItsBody(t *testing.T) {
 	for range 20 {
 		want(t, anon.Do("POST", root+"auth/login", []string{}, apptest.FromIP(ip)), 400, "bad_request")
 	}
-	stalled(t, h, "auth/login", ip)
-	stalled(t, h, "auth/login/totp", ip)
+	stalled(t, h, "auth/login", ip, 60, 429)
+	stalled(t, h, "auth/login/totp", ip, 60, 429)
+	stalled(t, h, "auth/login", "192.0.2.41", 9000, 413)
+	ticket := map[string]string{"ticket": "unknown", "code": "1"}
+	for range 20 {
+		want(t, anon.Do("POST", root+"auth/login/totp", ticket, apptest.FromIP("192.0.2.42")), 400, "totp_ticket_invalid")
+	}
+	want(t, anon.Do("POST", root+"auth/login/totp", ticket, apptest.FromIP("192.0.2.42")), 429, "rate_limited")
 	for range 30 {
 		want(t, anon.Do("POST", root+"join/view", map[string]string{"token": "unknown"}, apptest.FromIP(ip)), 404, "not_found")
 	}
-	stalled(t, h, "join/view", ip)
+	stalled(t, h, "join/view", ip, 60, 429)
 }
 
 func TestS0_AUTH_14_S0_AUTH_15_S0_AUTH_16_LoginThrottles(t *testing.T) {
