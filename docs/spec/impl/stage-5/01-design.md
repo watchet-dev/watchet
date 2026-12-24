@@ -740,6 +740,10 @@ sudo watchet-agent backup password [--confirm]
   `all`, `none` or a comma list of numbers; `--yes` takes all; no terminal and no `--yes` → exit 1 "use --yes".
   Source names: the database name lower-cased, other characters → `-`, cut to 40, `-2`, `-3`… on collision with
   the file or each other.
+- **S5-SET-16** Commands that setup runs as root or as a database's administrator have no home directory
+  (`HOME=/nonexistent`), and its restic runs use no cache: the agent's cache belongs to the service account, which must
+  neither pass settings to a client that runs as root nor find files of root there. A restic cache with another owner,
+  left by a setup before this rule, is removed before the repository is opened.
 - **S5-SET-4** Admin access, per DB server: host PostgreSQL → `psql` run as OS user `postgres` (process
   credentials, not `sudo`) over the selected socket directory and port; host MySQL/MariaDB → `mariadb` or `mysql` as root over the
   socket without a password; Docker PostgreSQL → `psql -U <POSTGRES_USER or postgres>` through `Exec`; Docker
@@ -883,7 +887,8 @@ sudo watchet-agent backup password [--confirm]
   (`S0-OBS-2`).
 - **S5-DSH-1** Dashboard key `backups`: `{jobs, ok, failed, missed, running, latest}` over the enabled jobs of live
   servers of the workspace: `jobs` their count, `ok` with `last_status` `success`, `failed` with `failed` or
-  `outcome_unknown`, `missed` with `missed_since_ms` set, `running` with a run `queued` or `running`; `latest` = at
+  `outcome_unknown`, `missed` with `missed_since_ms` set, `running` with a run `queued` or `running`; a job whose
+  source is no longer in the agent's report (`present` 0) counts as `missed`, never as `ok`; `latest` = at
   most 5 runs of those jobs by `created_ms` descending (ties by id descending), each
   `{run_id, job_id, name, server, status, at_ms}`, `name` the job's label or its source name, `at_ms` the first set
   of `finished_ms`, `started_ms`, `created_ms` (owner, 2026-12-12: the card lists the latest runs).

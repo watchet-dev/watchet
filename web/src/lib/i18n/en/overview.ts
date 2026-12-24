@@ -100,6 +100,10 @@ export default {
 	'overview.start.site': 'Add a site',
 	'overview.start.server': 'Add a server',
 
+	'overview.channels.failing':
+		'The last message did not arrive: {names}. Until this is fixed, alerts sent there are lost.',
+	'overview.channels.check': 'Check the channels',
+
 	'overview.notice.undelivered': 'No channel has delivered this notice yet. Check the channels.',
 	'overview.notice.add': 'Set up a channel',
 	'overview.notice.collapse': 'Collapse',

@@ -184,9 +184,9 @@ WHERE r.workspace_id=? AND r.workspace_purged_ms IS NULL ORDER BY coalesce(v.nam
 func dashboardBackups(ctx context.Context, q db.Querier, workspace string) (BackupSummary, error) {
 	var v BackupSummary
 	err := q.QueryRowContext(ctx, `SELECT count(*),
-count(*) FILTER (WHERE j.last_status='success'),
+count(*) FILTER (WHERE j.last_status='success' AND s.present=1),
 count(*) FILTER (WHERE j.last_status IN ('failed','outcome_unknown')),
-count(*) FILTER (WHERE j.missed_since_ms IS NOT NULL),
+count(*) FILTER (WHERE j.missed_since_ms IS NOT NULL OR s.present=0),
 count(*) FILTER (WHERE (`+activeRunSQL+`) IS NOT NULL)`+scheduleJobsJoin+`
 WHERE w.id=? AND j.enabled=1`, workspace).Scan(&v.Jobs, &v.OK, &v.Failed, &v.Missed, &v.Running)
 	if err != nil {

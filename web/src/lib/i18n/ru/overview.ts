@@ -124,6 +124,10 @@ export default {
 	'overview.start.site': 'Добавить сайт',
 	'overview.start.server': 'Добавить сервер',
 
+	'overview.channels.failing':
+		'Последнее сообщение не доставлено: {names}. Пока это не исправлено, оповещения туда теряются.',
+	'overview.channels.check': 'Проверить каналы',
+
 	'overview.notice.undelivered': 'Ни один канал ещё не доставил это уведомление. Проверьте каналы.',
 	'overview.notice.add': 'Настроить канал',
 	'overview.notice.collapse': 'Свернуть',

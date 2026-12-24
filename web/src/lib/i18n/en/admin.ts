@@ -299,6 +299,7 @@ export default {
 	'admin.backup.create': 'Create now',
 	'admin.backup.created': 'Backup {name} created',
 	'admin.backup.failed': 'Backup failed',
+	'admin.backup.last_failed': 'The last scheduled backup failed: {error}',
 	'admin.backup.empty': 'No backups yet',
 	'admin.backup.col_name': 'Name',
 	'admin.backup.col_size': 'Size',
