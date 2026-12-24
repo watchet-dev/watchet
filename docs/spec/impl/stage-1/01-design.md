@@ -317,6 +317,8 @@ func (s *Service) Invalidate(workspaceID string)                        // after
   notifier, the Stage 0 heartbeat when it is next touched, and nothing user-addressable.
 - **S1-EGR-7** Tests inject the resolver and the interface lister through an unexported constructor option; the
   production constructor takes neither.
+- **S1-EGR-10** Health component `egress_addresses` fails after 10 failed refreshes in a row (about two minutes) while
+  the set is unknown (`S1-EGR-8`), so the hub alerts and the outside dead-man's switch is not pinged.
 - **S1-EGR-8** A failed refresh (an interface list that cannot be read, a hub name that does not resolve) keeps
   what it could not read from the last good set while the public and machine URLs are the same; what it could read
   is updated. When the URLs changed, or there never was a good set, the set is unknown and every address that

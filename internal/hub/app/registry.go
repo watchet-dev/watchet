@@ -280,6 +280,9 @@ func (m *healthModule) Register(a *App, r *httpx.Router) error {
 	if err := a.Health.Register("disk", m.diskStatus); err != nil {
 		return err
 	}
+	if err := a.Health.Register("egress_addresses", a.Egress.AddressesHealth); err != nil {
+		return err
+	}
 	if err := a.Jobs.Register(jobs.Job{Name: "health_probe", Schedule: jobs.Every(10 * time.Second), Timeout: 8 * time.Second, Run: a.Health.Probe}); err != nil {
 		return err
 	}
