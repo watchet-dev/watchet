@@ -36,6 +36,8 @@ const (
 	slotRetry       = 5 * time.Second
 	pauseRetry      = time.Minute
 	readWindow      = 10 * time.Second
+	// requestsPerEvent is how many requests a project may send for each event of its rate (S4-ING-6).
+	requestsPerEvent = 10
 )
 
 type ingestStatus uint8
@@ -71,10 +73,13 @@ type projectSlot struct {
 	refs int
 }
 
+// projectBucket holds a project's allowance of events and, apart from it, of requests: browser SDKs send a session
+// envelope with every page view, which must not cost the project its errors.
 type projectBucket struct {
 	rate     int
 	lastUsed time.Time
-	limiter  *ratelimit.Limiter
+	events   *ratelimit.Limiter
+	requests *ratelimit.Limiter
 }
 
 type dropCounts struct {
@@ -169,7 +174,7 @@ func (s *Service) authenticate(r *http.Request) (access.Principal, func(), error
 	if !ok {
 		return s.deny(scope, limitedIngest(slotRetry))
 	}
-	if ok, retry := s.takeToken(p); !ok {
+	if ok, retry := s.admitRequest(p); !ok {
 		admitted.release()
 		return s.deny(scope, limitedIngest(retry))
 	}
@@ -319,9 +324,40 @@ func (s *Service) waitSlot(ctx context.Context, slot chan struct{}) bool {
 	return true
 }
 
+// admitRequest charges a request, not an event, and refuses it early while no event of the project could pass.
+func (s *Service) admitRequest(p projectRow) (bool, time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	bucket := s.bucket(p)
+	ok, retry := bucket.requests.Allow("")
+	if ok {
+		ok, retry = bucket.events.Check("")
+	}
+	if !ok {
+		s.projectRejected.Add(1)
+		return false, retry
+	}
+	return s.globalRate.Check("")
+}
+
+// takeToken charges one event to the project and to the hub.
 func (s *Service) takeToken(p projectRow) (bool, time.Duration) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	bucket := s.bucket(p)
+	if ok, retry := bucket.events.Check(""); !ok {
+		s.projectRejected.Add(1)
+		return false, retry
+	}
+	if ok, retry := s.globalRate.Allow(""); !ok {
+		return false, retry
+	}
+	bucket.events.Charge("")
+	return true, 0
+}
+
+// bucket returns the project's allowances for its current rate. The caller holds s.mu.
+func (s *Service) bucket(p projectRow) projectBucket {
 	now := s.clock.Now()
 	if now.Sub(s.lastSweep) >= 2*time.Minute {
 		s.lastSweep = now
@@ -333,21 +369,19 @@ func (s *Service) takeToken(p projectRow) (bool, time.Duration) {
 	}
 	scope := p.scope()
 	bucket := s.buckets[scope]
-	if bucket.limiter == nil || bucket.rate != p.rateLimit {
+	if bucket.events == nil || bucket.rate != p.rateLimit {
 		rule := ratelimit.Rule{Name: "errors_project", Events: p.rateLimit, Burst: 2 * p.rateLimit, Per: time.Minute}
-		bucket = projectBucket{rate: p.rateLimit, limiter: ratelimit.New(s.clock, rule, 1)}
+		requests := ratelimit.Rule{
+			Name: "errors_project_requests", Events: requestsPerEvent * p.rateLimit, Burst: 2 * requestsPerEvent * p.rateLimit,
+			Per: time.Minute,
+		}
+		bucket = projectBucket{
+			rate: p.rateLimit, events: ratelimit.New(s.clock, rule, 1), requests: ratelimit.New(s.clock, requests, 1),
+		}
 	}
 	bucket.lastUsed = now
 	s.buckets[scope] = bucket
-	if ok, retry := bucket.limiter.Check(""); !ok {
-		s.projectRejected.Add(1)
-		return false, retry
-	}
-	if ok, retry := s.globalRate.Allow(""); !ok {
-		return false, retry
-	}
-	bucket.limiter.Charge("")
-	return true, 0
+	return bucket
 }
 
 func (s *Service) ingest(w http.ResponseWriter, r *http.Request, endpoint string) error {
@@ -399,6 +433,10 @@ func (s *Service) ingest(w http.ResponseWriter, r *http.Request, endpoint string
 	}
 	var result parsedEnvelope
 	if endpoint == "store" {
+		if ok, retry := s.takeToken(auth.project); !ok {
+			_, _, err := s.deny(auth.project.scope(), limitedIngest(retry))
+			return err
+		}
 		result, err = parseStore(bounded, prepare)
 	} else {
 		result, err = parseEnvelope(bounded, func() bool {

@@ -214,6 +214,22 @@ func TestS4_NRM_8_TrimmingBoundedWork(t *testing.T) {
 	}
 }
 
+func TestS4_NRM_6_NestedDataIsNotDecodedWhenItCannotFit(t *testing.T) {
+	// TotalAlloc is process-wide, so this test runs before parallel tests.
+	nested := strings.Repeat(`{"":`, 900) + "1" + strings.Repeat("}", 900)
+	raw := json.RawMessage(`{"kept":"yes","deep":[` + strings.Repeat(nested+",", 220) + `1],"after":1}`)
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	values, _ := boundedObject(raw, 1024, 500)
+	runtime.ReadMemStats(&after)
+	if len(values) != 1 || values["kept"] != "yes" {
+		t.Fatalf("kept %v", values)
+	}
+	if spent := after.TotalAlloc - before.TotalAlloc; spent > 10<<20 {
+		t.Fatalf("%d bytes of nested data allocated %d", len(raw), spent)
+	}
+}
+
 func TestS4_NRM_8_TrimmingRemovesNoMoreThanNeeded(t *testing.T) {
 	t.Parallel()
 	crumbs := Event{ID: testEventID, Message: strings.Repeat("m", 8<<10), Contexts: map[string]any{"trace_id": "t"}}

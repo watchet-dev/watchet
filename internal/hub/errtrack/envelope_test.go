@@ -95,8 +95,19 @@ func TestS4_ING_9_ExtraEventToken(t *testing.T) {
 		admitted++
 		return testEventID
 	})
-	if err != nil || res.id != testEventID || res.drops.rate != 1 || admitted != 1 {
+	if err != nil || res.drops.rate != 2 || admitted != 0 {
 		t.Fatalf("parse result = %+v, admitted = %d, err = %v", res, admitted, err)
+	}
+	tokens := 1
+	res, err = parseEnvelope(strings.NewReader("{}\n"+item("session", "{}", false)+event+event), func() bool {
+		tokens--
+		return tokens >= 0
+	}, func([]byte, string) string {
+		admitted++
+		return testEventID
+	})
+	if err != nil || res.id != testEventID || res.skipped != 1 || res.drops.rate != 1 || admitted != 1 {
+		t.Fatalf("one token: parse result = %+v, admitted = %d, err = %v", res, admitted, err)
 	}
 }
 

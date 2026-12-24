@@ -98,10 +98,12 @@ Routes 113–115 (03-api.md) use policy `Machine("sentry")`, `Hosts(AnyHost)`, `
   waiting at most 2 s, a timeout → the same 429; so requests waiting on one project, or sending their body slowly,
   never hold hub-wide slots (test: four projects with stalled bodies, a fifth project still answers 200). Slots are
   released by the authenticator's cleanup when the request ends, whatever the outcome.
-- **S4-ING-6** Rate: one token from the project's bucket (rule: `rate_limit_per_min` per minute, burst twice that)
-  and one from the global bucket (`Allow`). Either empty → 429 `rate_limited` with `Retry-After` = that bucket's
-  wait, rounded up to whole seconds. A project's bucket is rebuilt with a full allowance when its
-  `rate_limit_per_min` changes; buckets are in memory and start full after a restart.
+- **S4-ING-6** Rate: events are charged, not requests, because browser SDKs send a `session` envelope with every page
+  view. The authenticator takes one token from the project's request bucket (ten times `rate_limit_per_min` per
+  minute, burst twice that) and looks, without taking a token, at the project's event bucket (rule:
+  `rate_limit_per_min` per minute, burst twice that) and the global one. Any of them empty → 429 `rate_limited` with
+  `Retry-After` = that bucket's wait, rounded up to whole seconds. A project's buckets are rebuilt with a full
+  allowance when its `rate_limit_per_min` changes; buckets are in memory and start full after a restart.
 - **S4-ING-7** Order: the checks run in the order `S4-ING-1` … `S4-ING-6`, after the router's host check, CORS
   headers and early body-size check; each failure answers at once and counts the request in
   `watchet_ingest_events_total` (`S4-OBS-1`). A refused request of a known project adds 1 to that project's
@@ -117,9 +119,9 @@ Routes 113–115 (03-api.md) use policy `Machine("sentry")`, `Hosts(AnyHost)`, `
   chunked body without `Content-Length`) → 413 `payload_too_large`. Another decoding error (a corrupt gzip stream,
   a bad checksum) or read error → 400 `bad_request`. In every one of these cases nothing of the request is written, also
   when items before the error were already parsed (`S4-ENV-7`).
-- **S4-ING-9** Each `event` item after the first takes one more token from the project and the global bucket (the
-  first uses the token of `S4-ING-6`); an item without a token is dropped as `rate_limited`. The first event item
-  always has its token, so a request is never refused for rate after the authenticator; its other items may be.
+- **S4-ING-9** Each `event` item takes one token from the project's event bucket and the global one; an item without a
+  token is dropped as `rate_limited` and the request still answers 200. Other item types take none. The `store`
+  endpoint, whose body is one event, answers 429 as in `S4-ING-6` when there is no token.
 - **S4-ING-10** Processing: parse the whole body (`S4-ENV-*`), then normalize, scrub and group each kept event
   (`S4-NRM-*`, `S4-SCR-*`, `S4-GRP-*`); then, when at least one event or one item drop is left to record, one
   `db.WriteLow` transaction (`S4-ISS-*`, `S4-STO-*`, `S4-ALR-*`); then the response. The SDK gets its answer only

@@ -82,7 +82,7 @@ func parseEnvelope(body io.Reader, allowEvent func() bool, process func([]byte, 
 			result.skipped++
 		case eventCount > envelopeEvents:
 			result.drops.invalid++
-		case eventCount > 1 && !allowEvent():
+		case !allowEvent():
 			result.drops.rate++
 		case tooBig:
 			result.drops.size++
