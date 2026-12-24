@@ -161,7 +161,10 @@ type families, base components and all shared tokens are there.
 - **Sidebar** (240px, `canvas`, `line` on the right): workspace switcher on
   top, nav groups with `overline` labels, hub admin group for admins, user
   menu at the bottom. Collapsible to a 56px icon rail; the collapsed state
-  shows tooltips.
+  shows tooltips. "Customize menu" under the sections turns them into rows
+  with a drag handle and an eye; hidden sections open from "More", the last
+  row, which shows their problem count while it is closed. A right click on a
+  section hides or shows it.
 - **Topbar** (48px, `canvas`, `line` below, sticky): breadcrumbs in
   `label-sm`, search button showing `⌘K`, the hub's own network state (a dot
   that turns `warning` while the network check fails), page-level actions.

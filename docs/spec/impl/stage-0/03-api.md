@@ -160,7 +160,7 @@ All times are integers in unix ms. IDs are ULID strings, except `AuditEntry.id`,
 Me          { user: SelfUser, memberships: [ {workspace: WorkspaceRef, role} ], public_url, machine_url,
               thresholds: {ssl_warn_d, ssl_crit_d, domain_warn_d, domain_crit_d},
               session: {id, expires_ms, idle_expires_ms} }
-SelfUser    { id, email, name, tz, lang, is_admin, created }
+SelfUser    { id, email, name, tz, lang, is_admin, created, nav: {order: [id, …], hidden: [id, …]} }   // nav: S0-NAV-1
 WorkspaceRef{ id, slug, name, status }
 Workspace   { id, slug, name, status, purge_at|null, created, role: "developer"|"observer"|null,
               counts: {<name>: n, …} }            // counts only for admins: members, invites_open + registered counters
@@ -238,12 +238,36 @@ Mechanics in 04-security.md (§ First admin, § Sessions, § Throttling, § Conf
   user or an unknown email → 400 `invalid_credentials` with one fixed message.
 - `POST /api/watchet/auth/confirm` body `{password, action, target}`; `action` must be an action with
   confirmation in the action table (else 400 `validation` `action: not_allowed`), `target` 1–128 bytes.
-- `PATCH /api/watchet/account` body `{name?, tz?, lang?}`, at least one (else 400 `bad_request`).
+- `PATCH /api/watchet/account` body `{name?, tz?, lang?, nav?}`, at least one (else 400 `bad_request`).
 - `POST /api/watchet/account/password` body `{current, new}`; wrong `current` → 403 `password_invalid` (counts
   as a confirm failure); `new` equal to `current` → 400 `validation` `new: invalid`; success revokes every other
   session of the user, keeps the current one.
 - `DELETE /api/watchet/auth/sessions/{id}`: only an active session of the caller (else 404); revoking the current
   session also clears the cookie.
+
+### Sidebar menu (route 11)
+
+Every user arranges the sidebar for themselves: the order of the sections and which of them are put away under "More".
+One layout serves all workspaces and devices of the account. The hub only keeps it; the sections are the SPA's.
+
+- **S0-NAV-1** `nav` in `SelfUser` holds `order`, the section ids in the user's order, and `hidden`, the ids under
+  "More"; both empty is the standard menu, which every account starts with. `PATCH /account` `{nav: {order, hidden}}`
+  replaces both lists, so a repeated request changes nothing; an omitted list is empty. It changes the caller's menu
+  only, and `nav` alone writes no audit entry.
+- **S0-NAV-2** A list has at most 50 ids of 1 to 32 characters `[a-z0-9_-]`, each once: more → `too_long`, a bad or
+  repeated one → `invalid`, both on `nav`. The hub does not check that a section exists.
+- **S0-NAV-3** Migration 0037 adds `users.nav`; existing accounts get the standard menu and keep everything else.
+- **S0-NAV-4** The SPA leaves out ids it does not know and shows a section the stored order does not name, one that came
+  with an update, at its standard place and visible. Notifications, Settings and Admin stay a group of their own at
+  the end; a section moves within its group. Overview moves but is never hidden. `[manual]`
+- **S0-NAV-5** "Customize menu" under the sections turns them into rows with a handle and an eye: a row is dragged by
+  mouse or touch, or moved with the arrow keys on its handle; the eye or a drag to "Hidden" puts it away, the eye or a
+  drag back returns it. Every change is saved at once and rolled back with a message when the save fails; "Reset"
+  brings the standard menu back, "Done" and Esc close the mode. A collapsed sidebar expands meanwhile; the mobile
+  drawer works the same. `[manual]`
+- **S0-NAV-6** Hidden sections open from "More" at the end of the menu, which carries the sum of their problem counts
+  while it is closed and opens by itself on the page of a hidden section. A right click on a section offers a new
+  tab, hiding it (with an undo in the message) or showing it, and the customizing mode. `[manual]`
 
 ### Settings (routes 13–14)
 

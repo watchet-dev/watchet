@@ -62,6 +62,12 @@
 - Fix pages that jumped when the count under their title loaded. Loading placeholders appear after 100 ms, not 300.
 - Fix table rows of three lines or more that touched their borders, and the workspace switcher that a long menu squeezed
   on a low screen.
+- Arrange the sidebar for yourself: **Customize menu** under the sections lets you drag them into another order and hide
+  the ones you do not need. Hidden sections stay under **More**, which shows the number of problems in them. The menu is
+  saved in your account and is the same in every workspace and on every device. See
+  [Accounts](docs/accounts.md#the-sidebar-menu).
+- A right click on a sidebar section opens it in a new tab or hides it.
+- Migration 0037 adds the menu of an account; everybody starts with the standard one.
 
 ## v0.3.1
 

@@ -10,7 +10,7 @@ export type ShownItem = NavItem & { to: string; exact: boolean; alsoTo: string[]
 /**
  * Workspace items need a workspace; items above the caller's role are hidden (the hub enforces it
  * anyway); admin items only for hub admins. A hub admin who is not a member (role null) sees the
- * items without `minRole`.
+ * items without `minRole`. The order of `items` stays (nav-layout.ts arranges them).
  */
 export function shownNav(
 	items: NavItem[],
@@ -23,7 +23,6 @@ export function shownNav(
 			if (!it.minRole) return true;
 			return ctx.role !== null && rank[ctx.role] >= rank[it.minRole];
 		})
-		.sort((a, b) => a.order - b.order)
 		.map((it) => ({
 			...it,
 			to: it.scope === 'admin' ? it.href : ws(ctx.slug ?? '', it.href),

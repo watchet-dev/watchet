@@ -1,7 +1,15 @@
 import { goto } from '$app/navigation';
 import { api, setTotpRequiredHandler, setUnauthenticatedHandler } from '#lib/api/http.js';
 import type { AccountPatch, LoginChallenge } from '#lib/api/types/account.js';
-import type { JoinAccept, Lang, Me, Permission, Role, SelfUser } from '#lib/api/types/core.js';
+import type {
+	JoinAccept,
+	Lang,
+	Me,
+	NavLayout,
+	Permission,
+	Role,
+	SelfUser
+} from '#lib/api/types/core.js';
 import { i18n } from '#lib/i18n/index.svelte.js';
 
 class Auth {
@@ -66,6 +74,12 @@ class Auth {
 			i18n.set(before);
 			throw e;
 		}
+	}
+
+	/** Saves the sidebar menu. Only that field of `me` changes, so a half-filled profile form keeps its text. */
+	async setNav(nav: NavLayout) {
+		const user = await api.patch<SelfUser>('/account', { nav } satisfies AccountPatch);
+		if (this.me) this.me.user.nav = user.nav;
 	}
 
 	get isAdmin() {

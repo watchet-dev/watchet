@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Summary } from '#lib/api/types/overview.js';
-import { compactCount, navBadges } from './badges.js';
+import { compactCount, navBadges, sumBadges } from './badges.js';
 
 const base: Summary = {
 	problems: [],
@@ -93,5 +93,18 @@ describe('compactCount', () => {
 		[12_399, '12.3k']
 	])('%i reads %s', (n, text) => {
 		expect(compactCount(n)).toBe(text);
+	});
+});
+
+describe('sumBadges', () => {
+	it('S0-NAV-6 adds up the problems of the hidden sections', () => {
+		const badges = {
+			sites: { count: 2, tone: 'danger' as const },
+			servers: { count: 3, tone: 'danger' as const },
+			backups: { count: 1, tone: 'danger' as const }
+		};
+		expect(sumBadges(badges, ['sites', 'servers', 'errors'])).toEqual({ count: 5, tone: 'danger' });
+		expect(sumBadges(badges, ['errors'])).toBeUndefined();
+		expect(sumBadges(badges, [])).toBeUndefined();
 	});
 });

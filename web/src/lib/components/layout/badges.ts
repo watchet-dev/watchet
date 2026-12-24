@@ -20,6 +20,13 @@ export function navBadges(s: Summary): Record<string, NavBadge> {
 	return out;
 }
 
+/** One badge for several items, those hidden under "More" (S0-NAV-6). */
+export function sumBadges(badges: Record<string, NavBadge>, ids: string[]): NavBadge | undefined {
+	const found = ids.flatMap((id) => badges[id] ?? []);
+	if (!found.length) return undefined;
+	return { count: found.reduce((n, b) => n + b.count, 0), tone: found[0].tone };
+}
+
 /** Nav counts (docs/design/app.md "Formatting"): "7", "999", then "1.2k", rounded down. */
 export const compactCount = (n: number): string =>
 	n < 1000 ? String(n) : `${Math.floor(n / 100) / 10}k`;
