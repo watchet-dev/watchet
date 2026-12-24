@@ -38,11 +38,13 @@
 - A backup that fails because of an SFTP server says why: no space, a changed host key, a refused sign-in or no
   connection.
 - Migration 0034 adds the settings of SFTP servers.
-- Public status pages: a page at `/status/<code>/<name>` that opens without signing in and shows what you choose: sites and
-  heartbeats with 90 days of uptime, the load of servers, the history of backups, errors per day, incidents with
+- Public status pages: a page at `/status/<code>/<name>` that opens without signing in and shows what you choose: sites
+  and heartbeats with 90 days of uptime, the load of servers, the history of backups, errors per day, incidents with
   messages your team writes, and maintenance. Objects can have a public name; addresses, host names and error texts are
-  never shown. A page is off until you turn it on, and search engines are asked not to list it. A workspace has one
-  page, up to 10 when a hub admin raises the new limit. See [Status pages and reports](docs/status-pages.md).
+  never shown. The hub puts a random code before the name you choose, so nobody guesses the address; a new name brings a
+  new code, and the old address stops opening. A page is off until you turn it on, and search engines are asked not to
+  list it. A workspace has one page, up to 10 when a hub admin raises the new limit. See [Status pages and
+  reports](docs/status-pages.md).
 - Reports: uptime, downtime, outages, maintenance and response time of sites over any days up to a year, as a table and
   as CSV, and sent to channels after each week or month, in full or as a summary. Webhook channels get the new event
   `report`. See [Webhooks](docs/webhooks.md#reports).
@@ -54,9 +56,7 @@
   Orange now means 7 to 14 minutes, red still more than that. See [Sites](docs/sites.md#history).
 - A status page can hide its incidents and the messages about them; the state and the uptime of its objects stay.
 - Migration 0036 adds the switch of a status page that hides its incidents, off for the pages there are.
-- The address of a status page has a random code from the hub before the name you choose, so pages may share a name. A new
-  name brings a new code, and the old address stops opening. Migration 0038 adds the code.
-- Clearer Russian texts of status pages, with plain words instead of terms on the page visitors read.
+- Migration 0038 adds the code in the address of a status page.
 - **Send now** on the Reports page sends the report you see to the channels you choose one time, without a schedule.
 - Every time zone field is a list with a search now. Before, the browser's own list covered the window, and the zone
   already in the field had to be erased first.
