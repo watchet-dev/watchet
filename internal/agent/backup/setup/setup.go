@@ -380,6 +380,9 @@ func (s databaseServer) label() string {
 	if s.Kind == "postgres" && s.Socket != "" && s.port() != 5432 {
 		return filepath.Join(s.Socket, ".s.PGSQL."+strconv.Itoa(s.port()))
 	}
+	if s.Container == "" && s.Socket == "" && s.port() != defaultPort(s.Kind) {
+		return s.Kind + " on port " + strconv.Itoa(s.port())
+	}
 	return firstNonEmpty(s.Container, s.Socket, s.Kind)
 }
 
@@ -390,12 +393,14 @@ func (s databaseServer) port() int {
 	return defaultPort(s.Kind)
 }
 
+// key names a server's password file. A port is a server of its own: a project's dotenv file may name any port, and what
+// listens there must not get the password of another server.
 func (s databaseServer) key() string {
 	if s.Container != "" {
 		return "docker-" + s.Container
 	}
-	if s.Kind == "postgres" && s.port() != 5432 {
-		return "host-postgres-" + strconv.Itoa(s.port())
+	if s.port() != defaultPort(s.Kind) {
+		return "host-" + s.Kind + "-" + strconv.Itoa(s.port())
 	}
 	return "host-" + s.Kind
 }

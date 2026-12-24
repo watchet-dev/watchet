@@ -142,7 +142,14 @@ func (o Options) discoverServers(ctx context.Context) ([]databaseServer, map[str
 	}
 	mysql := databaseServer{Kind: "mysql", Socket: "/var/run/mysqld/mysqld.sock"}
 	if info, err := os.Stat(mysql.Socket); err == nil && info.Mode()&os.ModeSocket != 0 {
-		aliases["mysql/3306"] = mysql
+		// The server itself names its port, so a project that uses another one is not taken for this server.
+		port := 3306
+		if value, err := o.query(ctx, mysql, "", "SELECT @@port;"); err == nil {
+			if n, err := strconv.Atoi(value); err == nil && n > 0 {
+				port = n
+			}
+		}
+		aliases["mysql/"+strconv.Itoa(port)] = mysql
 		result = append(result, mysql)
 	}
 	return result, aliases

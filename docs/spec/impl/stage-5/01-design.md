@@ -751,7 +751,8 @@ sudo watchet-agent backup password [--confirm]
   socket without a password; Docker PostgreSQL → `psql -U <POSTGRES_USER or postgres>` through `Exec`; Docker
   MySQL/MariaDB → `mariadb`/`mysql -uroot` through `Exec` with `MYSQL_PWD` = `MYSQL_ROOT_PASSWORD` or
   `MARIADB_ROOT_PASSWORD` from the container's environment (container inspect). Failure, or a version below
-  PostgreSQL 14, MySQL 8.0.20 or MariaDB 11.4 → the printed SQL of `S5-SET-10` for that server.
+  PostgreSQL 14, MySQL 8.0.20 or MariaDB 11.4 → the printed SQL of `S5-SET-10` for that server. `psql` runs with
+  `search_path=pg_catalog`, so nothing that a database's owner created in it runs with the superuser's rights.
 - **S5-SET-5** PostgreSQL: the `pg_hba` check runs first. Docker PostgreSQL whose first `local` rule matching
   `watchet_backup` and the selected databases has method `trust` → the role gets no password and dumps run over the
   container's socket. Otherwise the role gets a 32-character random password (`[A-Za-z0-9]`). SQL: `CREATE ROLE
@@ -793,7 +794,9 @@ sudo watchet-agent backup password [--confirm]
   link is refused. The changes are printed and asked (y/N, or the typed group name) unless `--yes`. A changed group
   membership makes setup restart the agent instead of reloading it.
 - **S5-SET-9** Writes, atomic (temp, fsync, rename): DB passwords to `/etc/watchet-agent/secrets/<key>.pw` (`key` =
-  `host-postgres` for port 5432, `host-postgres-<port>` for other ports, `host-mysql` or `docker-<container>`),
+  `host-postgres` for port 5432, `host-mysql` for 3306 and for the server behind the MySQL socket, whatever its port,
+  `host-postgres-<port>` and `host-mysql-<port>` for other ports, or `docker-<container>`; a server found only through a
+  project's dotenv file never gets the password of another one),
   0640 root:watchet-agent; new sources appended to
   `databases.yaml` as text in the subset of `S5-CONF-1`, existing entries and comments kept byte for byte, a name
   already in the file kept as it is; the file 0640 root:watchet-agent. An existing entry is tested with its own user
