@@ -108,7 +108,7 @@ func (s *Service) Send(ctx context.Context, raw json.RawMessage, m notify.Messag
 	if id, ok := notify.Workspace(ctx); ok {
 		scope = &id
 	}
-	reservation, err := s.reserve(ctx, scope, m.SourceKey(), len(c.To))
+	reservation, err := s.reserve(ctx, scope, m.ShareKey(), len(c.To))
 	if err != nil {
 		return err
 	}

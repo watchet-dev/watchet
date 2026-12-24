@@ -509,6 +509,46 @@ func TestS15_LIM_4_OneObjectKeepsToItsShare(t *testing.T) {
 	}
 }
 
+// TestS15_LIM_4_SummariesKeepToTheShare: an object that changes state so often that its alerts are folded into
+// summaries must not take the rest of the workspace's limit with them.
+func TestS15_LIM_4_SummariesKeepToTheShare(t *testing.T) {
+	t.Parallel()
+	f := email.NewFakeSMTP(t, "starttls", "PLAIN", "LOGIN")
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithSMTP(f.Network), apptest.WithTestSource(), apptest.WithFakeNet(true))
+	s := h.Seed()
+	base := "/api/watchet/w/" + s.W.Slug
+	want(t, saveSMTP(s.Adm, smtpBody(300)), http.StatusOK, "")
+	h.Exec(t, `UPDATE workspaces SET limit_emails_day = 24 WHERE id = ?`, s.W.ID)
+	createEmail(t, s.Dev, base+"/channels", "a@example.com")
+	alert := func(action, source string) {
+		t.Helper()
+		body := map[string]any{"source_id": source, "name": source, "kind": "test_down", "severity": "warning", "reason": "down"}
+		want(t, s.Dev.Do(http.MethodPost, base+"/t-alert/"+action, body), http.StatusOK, "")
+		for range 1500 {
+			due := h.Read(t, `SELECT count(*) AS n FROM notifications_log WHERE state = 'pending' AND next_attempt_ms <= ?`,
+				h.Clock().Now().UnixMilli())
+			if due[0]["n"] == int64(0) {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Fatal("the messages were not handled")
+	}
+	// 24 changes a minute for six minutes: 10 emails a minute may be about the object, the rest becomes summaries.
+	for i := range 144 {
+		alert([]string{"open", "resolve"}[i%2], "flapping")
+		h.Clock().Advance(2500 * time.Millisecond)
+	}
+	if rows := h.Read(t, `SELECT count(*) AS n FROM notifications_log WHERE event = 'summary' AND error = ?`, email.LimitSource); rows[0]["n"] == int64(0) {
+		t.Fatal("no summary was held to the object's share")
+	}
+	alert("open", "quiet")
+	rows := h.Read(t, `SELECT state, error FROM notifications_log WHERE title LIKE '%quiet%' ORDER BY id DESC LIMIT 1`)
+	if len(rows) != 1 || rows[0]["state"] != "sent" {
+		t.Fatalf("the alert about another object = %v", rows)
+	}
+}
+
 // TestS15_LIM_5_HubReserve: workspaces leave a tenth of the hub's daily limit to the hub's own alerts.
 func TestS15_LIM_5_HubReserve(t *testing.T) {
 	t.Parallel()

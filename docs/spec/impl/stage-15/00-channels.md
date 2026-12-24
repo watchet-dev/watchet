@@ -124,7 +124,8 @@ allowed.
   its usage is the workspace's emails of the last 24 hours.
 - **S15-LIM-4** Once the emails of the last 24 hours about one object (the incident's source: a site, a server, a
   heartbeat) reached half of the workspace's `emails_day` limit, further ones about it are skipped, without retries,
-  with `email_limit_source`; emails about other objects still go out.
+  with `email_limit_source`; emails about other objects still go out. A summary (S1-OUT-6) whose alerts are all about one
+  object counts as an email about it; one about several objects counts only against the workspace's limit.
 - **S15-LIM-5** A tenth of the hub's `daily_limit`, rounded down, is kept for the hub's own channels: the emails of
   all workspaces together stay within the rest, over it a workspace's email is skipped with `email_limit_hub`. Emails
   of hub channels count against the whole limit.

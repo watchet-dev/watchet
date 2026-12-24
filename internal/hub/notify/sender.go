@@ -300,7 +300,7 @@ func (s *Sender) process(ctx context.Context, channel *channelState, d delivery,
 			return TestResult{}, s.db.Write(ctx, func(tx *db.Tx) error { return delayReports(ctx, tx, d, next) })
 		}
 		if e, ok := n.(RateExempt); !ok || !e.RateExempt(cfg, m) {
-			return TestResult{}, s.collapse(ctx, d, next)
+			return TestResult{}, s.collapse(ctx, d, m.SourceKey(), next)
 		}
 	}
 	if m.Fields == nil {

@@ -224,11 +224,12 @@ func delaySummary(ctx context.Context, tx *db.Tx, d delivery, next time.Time) er
 	return err
 }
 
-// delayReports moves every due report of a channel to next, when the channel may send again.
+// delayReports moves every due report of a channel to next, when the channel may send again. The unary pluses leave only
+// the index of pending rows, as in readSummary.
 func delayReports(ctx context.Context, tx *db.Tx, d delivery, next time.Time) error {
 	now := tx.Now().UnixMilli()
 	_, err := tx.ExecContext(ctx, `UPDATE notifications_log SET next_attempt_ms = ?, updated = ?
-		WHERE workspace_id IS ? AND channel_id = ? AND event = 'report' AND state = 'pending' AND next_attempt_ms <= ?`,
+		WHERE +workspace_id IS ? AND +channel_id = ? AND event = 'report' AND state = 'pending' AND next_attempt_ms <= ?`,
 		next.UnixMilli(), now, d.workspaceID, d.channelID, now)
 	return err
 }

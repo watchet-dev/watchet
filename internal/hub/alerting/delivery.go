@@ -27,6 +27,8 @@ type Message struct {
 	// summary and messages stored before Stage 15.
 	Source   *MessageSource   `json:"source,omitempty"`
 	Incident *MessageIncident `json:"incident,omitempty"`
+	// About is the SourceKey that every alert folded into a summary shares, "" when they are about several objects.
+	About string `json:"about,omitempty"`
 	// Report is the full list of an uptime report. The sender reads it when it sends: a stored message is too short for it.
 	Report *Attachment `json:"-"`
 }
@@ -44,6 +46,15 @@ func (m Message) SourceKey() string {
 		return ""
 	}
 	return m.Source.Type + ":" + m.Source.ID
+}
+
+// ShareKey names the object whose share of a limit the message uses (S15-LIM-4): a summary about one object uses that
+// object's, or folding its alerts would lift them out of the share.
+func (m Message) ShareKey() string {
+	if m.About != "" {
+		return m.About
+	}
+	return m.SourceKey()
 }
 
 // MessageSource is the object an incident is about.
