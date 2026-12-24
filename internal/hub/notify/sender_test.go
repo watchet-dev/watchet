@@ -136,6 +136,31 @@ func (f fixture) status(id string) deliveryState {
 	return r
 }
 
+func TestS1_OUT_1_BacklogOfReportsHoldsBackNoAlert(t *testing.T) {
+	t.Parallel()
+	f := setup(t)
+	f.channel("reports", true, `{}`)
+	f.channel("hub", true, `{}`)
+	for i := range 160 {
+		f.queue(fmt.Sprintf("report-%03d", i), nil, "reports", reportEvent, 0)
+	}
+	s := f.sender(func(context.Context, json.RawMessage, Message) error { return nil }, Network{})
+	for range 3 {
+		s.pass(t.Context())
+		f.clock.Advance(time.Second)
+	}
+	f.queue("critical", nil, "hub", "opened", 0)
+	s.pass(t.Context())
+	if got := f.status("critical"); got.state != "sent" {
+		t.Fatalf("an alert behind a backlog of reports: %+v", got)
+	}
+	f.clock.Advance(time.Minute)
+	s.pass(t.Context())
+	if got := f.status("report-020"); got.state != "sent" {
+		t.Fatalf("a report over the limit after its wait: %+v", got)
+	}
+}
+
 func TestS1_OUT_1_OrderAndParallelChannels(t *testing.T) {
 	t.Parallel()
 	f := setup(t)
