@@ -678,6 +678,46 @@ func TestS5_SET_9_AnotherMySQLPortIsAnotherServer(t *testing.T) {
 	}
 }
 
+func TestS5_SET_9_S5_SET_14_RotateLeavesTheOtherServersFile(t *testing.T) {
+	o := Options{TestMode: true, Out: io.Discard, Etc: t.TempDir(), UID: os.Getuid(), GID: os.Getgid()}
+	if o.writeSecret("host-mysql.pw", "new\n") != nil || o.writeSecret("host-mysql-3306.pw", "other\n") != nil {
+		t.Fatal("cannot write")
+	}
+	entry := func(name, host, file string) backup.Source {
+		return backup.Source{
+			Name: name, Type: "mysql", Database: name, Host: host, Port: 3306, User: backupUser,
+			PasswordFile: filepath.Join(o.secretDir(), file),
+		}
+	}
+	shop := entry("shop", "", "host-mysql.pw")
+	_, status := o.keepEntries([]backup.Source{shop}, flags{rotate: true, previous: []backup.Source{shop, entry("blog", "127.0.0.1", "host-mysql-3306.pw")}})
+	value, _ := os.ReadFile(filepath.Join(o.secretDir(), "host-mysql-3306.pw"))
+	if status != 0 || string(value) != "other\n" {
+		t.Fatalf("status %d, the other server's file holds %q", status, value)
+	}
+}
+
+func TestS5_SET_11_SuppliedPasswordStaysWithItsServer(t *testing.T) {
+	o := Options{Etc: "/etc/fixture"}
+	own, foreign := databaseServer{Kind: "mysql", Socket: "/fixture.sock"}, databaseServer{Kind: "mysql", Port: 3307}
+	for _, tc := range []struct {
+		server databaseServer
+		file   string
+		manual int
+		want   bool
+	}{
+		{own, "/etc/fixture/secrets/host-mysql.pw", 2, true},
+		{foreign, "/etc/fixture/secrets/host-mysql.pw", 1, false},
+		{foreign, "/etc/fixture/secrets/host-mysql-3307.pw", 2, true},
+		{foreign, "/root/password", 2, false},
+		{foreign, "/root/password", 1, true},
+	} {
+		if got := o.accepts(tc.server, tc.file, tc.manual); got != tc.want {
+			t.Errorf("%s gets %s = %v, want %v", tc.server.key(), tc.file, got, tc.want)
+		}
+	}
+}
+
 func TestS5_SET_16_RootReadsAndLeavesNothingInTheAgentCache(t *testing.T) {
 	cache := t.TempDir()
 	o := Options{Options: backup.Options{Cache: cache}, TestMode: true}

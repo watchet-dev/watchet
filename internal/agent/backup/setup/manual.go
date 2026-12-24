@@ -34,7 +34,8 @@ func manualSteps(server databaseServer, sources []backup.Source, sqlPath, passwo
 		// Without a host the client would use the default socket, which belongs to another server.
 		port := strconv.Itoa(server.port())
 		steps = append(steps, step{
-			"Create the backup user. Only if you run a MySQL server on port " + port + " yourself: the command sends its root password there",
+			"Create the backup user. Only for another MySQL server that you run on port " + port +
+				" yourself, not for one listed above: the command sends its root password there",
 			"sudo sh -c " + shellQuote("mysql -h 127.0.0.1 -P "+port+" -uroot -p < "+shellQuote(sqlPath)),
 		})
 	case server.Kind == "mysql":

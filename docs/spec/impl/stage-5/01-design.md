@@ -795,7 +795,8 @@ sudo watchet-agent backup password [--confirm]
   membership makes setup restart the agent instead of reloading it.
 - **S5-SET-9** Writes, atomic (temp, fsync, rename): DB passwords to `/etc/watchet-agent/secrets/<key>.pw` (`key` =
   `host-postgres` for port 5432, `host-mysql` for 3306 and for the server behind the MySQL socket, whatever its port,
-  `host-postgres-<port>` and `host-mysql-<port>` for other ports, or `docker-<container>`; a server found only through a
+  `host-postgres-<port>` and `host-mysql-<port>` for other ports, and for 3306 when the server behind the socket does not
+  use it, or `docker-<container>`; a server found only through a
   project's dotenv file never gets the password of another one),
   0640 root:watchet-agent; new sources appended to
   `databases.yaml` as text in the subset of `S5-CONF-1`, existing entries and comments kept byte for byte, a name
@@ -811,7 +812,9 @@ sudo watchet-agent backup password [--confirm]
   Setup exits 3 when any selected server needs such manual steps, 0 otherwise.
 - **S5-SET-11** `--existing-user <name> --password-file <f>`: for the servers without admin access, the sources
   use that user and a copy of that password (one trailing newline removed; at least 8 bytes, else exit 1, so the
-  masker of `S5-AGT-5` always applies). Repeat `--database <name>` to name each database on a selected server
+  masker of `S5-AGT-5` always applies). A server found only through a project's dotenv file gets it only from its own
+  `<key>.pw`, or from a file outside the secrets directory when it is the only selected server without admin access.
+  Repeat `--database <name>` to name each database on a selected server
   whose admin listing failed. The test dump decides. Everything setup prints passes the same masker
   with every password it read or generated, except the one deliberate print of a generated repository password
   (`S5-PWD-2`).

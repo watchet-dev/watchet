@@ -23,8 +23,9 @@
   limited, and a refused one is closed after a second.
 - `backup setup`: the owner of a PostgreSQL database can no longer plant functions that setup runs as the superuser. A
   MySQL server on another port, for example named in a site's dotenv file, is a server of its own and no longer gets the
-  password of the main one. If `databases.yaml` lists a MySQL source with another port and `host-mysql.pw`, remove it and
-  run `backup setup --rotate`.
+  password of the main one. If `databases.yaml` lists a MySQL source with `host-mysql.pw` and a port that is not the one of
+  your main MySQL server, that port got the main server's password: remove the source first, then run
+  `backup setup --rotate`.
 - An error project that reached its issue limit says so in an alert, once a day while new kinds of errors come. Before,
   it stopped alerting without a word.
 - An object that changes state all the time can no longer use up the workspace's daily emails through summaries.

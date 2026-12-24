@@ -380,7 +380,7 @@ func (s databaseServer) label() string {
 	if s.Kind == "postgres" && s.Socket != "" && s.port() != 5432 {
 		return filepath.Join(s.Socket, ".s.PGSQL."+strconv.Itoa(s.port()))
 	}
-	if s.Container == "" && s.Socket == "" && s.port() != defaultPort(s.Kind) {
+	if s.Container == "" && s.Socket == "" && (s.Beside || s.port() != defaultPort(s.Kind)) {
 		return s.Kind + " on port " + strconv.Itoa(s.port())
 	}
 	return firstNonEmpty(s.Container, s.Socket, s.Kind)
@@ -399,7 +399,7 @@ func (s databaseServer) key() string {
 	if s.Container != "" {
 		return "docker-" + s.Container
 	}
-	if s.port() != defaultPort(s.Kind) {
+	if s.Beside || s.port() != defaultPort(s.Kind) {
 		return "host-" + s.Kind + "-" + strconv.Itoa(s.port())
 	}
 	return "host-" + s.Kind
