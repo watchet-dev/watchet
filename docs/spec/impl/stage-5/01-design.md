@@ -271,7 +271,9 @@ Routes 147–153 (03-api.md), policy `Machine("restic")`, `Hosts(MachineHost)`, 
   (not `.tmp/`) and of its trash directory into memory; every landed upload, accepted delete and trash expiry updates
   them. Job `backups_flush` (every minute) writes changed `used_bytes`, `trash_bytes` and `window_deleted_bytes` in
   one `db.WriteLow`. The hourly reconcile (`S5-HK-2`) rescans and replaces them, and drops those of a repository that
-  is gone from the database, so a CLI trash restore or purge is reflected within an hour. A rescan of one repository
+  is gone from the database, so a CLI trash restore or purge is reflected within an hour. A repository that cannot be read
+  at start does not stop the hub: it is logged and keeps the counters of the database until the reconcile; the same goes
+  for its `.tmp/` directory, which is left as it is. A rescan of one repository
   holds its policy mutex (`S5-POL-8`) and an upload counts its landed file under the same mutex, so a rescan never
   drops or doubles an upload or delete that completes during it; reservations in flight are kept apart from the scanned
   numbers.

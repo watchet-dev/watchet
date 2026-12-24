@@ -131,29 +131,36 @@ func (s *Storage) Start(ctx context.Context) error {
 		if !repo.IsDir() {
 			continue
 		}
-		tmp := filepath.Join(s.root, repo.Name(), ".tmp")
-		info, err := os.Lstat(tmp)
-		if errors.Is(err, os.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		if !info.IsDir() {
-			return errors.New("repository upload directory is not a directory")
-		}
-		items, err := os.ReadDir(tmp)
-		if err != nil {
-			return err
-		}
-		for _, item := range items {
-			if err := os.RemoveAll(filepath.Join(tmp, item.Name())); err != nil {
-				return err
-			}
+		if err := clearUploads(filepath.Join(s.root, repo.Name(), ".tmp")); err != nil {
+			slog.WarnContext(ctx, "unfinished uploads of a backup repository were not removed", "repository", repo.Name(), "error", err)
 		}
 	}
 	if s.policy != nil {
 		return s.policy.start(ctx)
+	}
+	return nil
+}
+
+// clearUploads removes what unfinished uploads left in a repository's upload directory.
+func clearUploads(tmp string) error {
+	info, err := os.Lstat(tmp)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return errors.New("repository upload directory is not a directory")
+	}
+	items, err := os.ReadDir(tmp)
+	if err != nil {
+		return err
+	}
+	for _, item := range items {
+		if err := os.RemoveAll(filepath.Join(tmp, item.Name())); err != nil {
+			return err
+		}
 	}
 	return nil
 }

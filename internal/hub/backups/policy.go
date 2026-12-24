@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"maps"
 	"math"
 	"net/http"
@@ -268,7 +269,17 @@ func (p *storagePolicy) scanRepository(ctx context.Context, st *repositoryState,
 		st.repo, st.used, st.trash, st.window = record.repo, record.used, record.trash, record.window
 		return nil
 	}
-	return p.measureRepository(ctx, st, record, startup)
+	err := p.measureRepository(ctx, st, record, startup)
+	if err == nil || !startup || ctx.Err() != nil {
+		return err
+	}
+	// One unreadable repository must not keep the hub from starting: its counters come from the database until the
+	// hourly reconcile measures it or reports the failure.
+	slog.WarnContext(ctx, "backup repository was not measured at start", "repo_id", record.repo.id, "error", err)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	st.repo, st.used, st.trash, st.window = record.repo, record.used, record.trash, record.window
+	return nil
 }
 
 // measureRepository rescans a repository's counters; the caller holds its lock.
