@@ -1043,7 +1043,7 @@ CREATE TABLE status_pages (
     indexed      INTEGER NOT NULL DEFAULT 0 CHECK (indexed IN (0, 1)),
     rid          TEXT CHECK (length(rid) BETWEEN 1 AND 64),
     created      INTEGER NOT NULL,
-    updated      INTEGER NOT NULL,
+    updated      INTEGER NOT NULL, hide_incidents INTEGER NOT NULL DEFAULT 0 CHECK (hide_incidents IN (0, 1)),
     UNIQUE (workspace_id, rid)
 ) STRICT;
 CREATE TABLE telegram_links (

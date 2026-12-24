@@ -112,6 +112,9 @@ Work the existing features still need: bugs, gaps, tests, performance and cleanu
       but browser back, a reload or closing the tab drop it without a word, and so do the forms on pages (Admin →
       Settings, workspace settings) when a link leads elsewhere. Ask there too (`beforeNavigate` and
       `beforeunload`).
+- [ ] **A picture in uptime reports**: send the table or the uptime bars as an image, so a report reads at a glance.
+      Only Telegram and email can show one; the other channels keep the text. It needs drawing code in the hub, a font
+      with Cyrillic and probably a new dependency (`golang.org/x/image`), which the owner has to approve first.
 
 ## Tests
 

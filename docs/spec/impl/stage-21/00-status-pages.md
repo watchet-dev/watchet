@@ -10,9 +10,10 @@ gets: the page's data as of a moment, kept in memory. A **report** is the uptime
 ## Pages
 
 - **S21-PG-1** A page has a title (1 to 80 characters), an optional intro (up to 500), a slug, a language (`en`, `ru`),
-  an IANA time zone, and two switches, both off at first: on (`enabled`) and open to search engines (`indexed`). The
-  slug is 3 to 64 characters `[a-z0-9-]`, begins and ends with a letter or a digit, and is unique in the hub (409
-  `slug_taken`); without one the hub makes a random slug of at least 100 bits, and an edit without one keeps the slug.
+  an IANA time zone, and three switches, all off at first: on (`enabled`), open to search engines (`indexed`) and
+  without incidents (`hide_incidents`, S21-INC-3). The slug is 3 to 64 characters `[a-z0-9-]`, begins and ends with a
+  letter or a digit, and is unique in the hub (409 `slug_taken`); without one the hub makes a random slug of at least
+  100 bits, and an edit without one keeps the slug.
 - **S21-PG-2** A workspace holds as many pages as its limit `status_pages` allows: 1 by default, up to 10 when a hub
   admin raises it. One more is refused like the other limits. A lowered limit removes no page. The list of pages names
   the limit.
@@ -55,6 +56,9 @@ gets: the page's data as of a moment, kept in memory. A **report** is the uptime
 - **S21-INC-2** With `status.manage` a member adds messages of 1 to 1000 characters to an incident and deletes them.
   They show with their time under the incident on every page that shows its object, as plain text. The messages of an
   incident are read by every member.
+- **S21-INC-3** A page with `hide_incidents` shows neither incidents nor their messages, and its answer has no
+  `incidents`; the state, the uptime and the day bars of its objects stay as they are. Pages made before the switch
+  go on showing incidents.
 - **S21-WIN-1** A window may have a public text of up to 500 characters. The page shows the running windows, and the next
   start of each window planned for the next 14 days, that cover an object of the page: start, end, the public text and
   the covered objects of the page. A run keeps the text it started with. A block covered by a running window is marked
@@ -77,17 +81,22 @@ gets: the page's data as of a moment, kept in memory. A **report** is the uptime
   goes out at once when its new hour has passed.
 - **S21-SCH-3** `full` sends the table and the CSV: as an attachment by email, as a file to Telegram, as fields to a
   webhook, as text to the other channels, cut with a link to the report when it is too long for them. `summary` sends
-  the overall uptime, the worst sites and a link. A delivery is retried and listed like an alert's (S1-OUT-4).
+  the overall uptime, the worst sites and a link; it says that no site was down only when there is data. A delivery is
+  retried and listed like an alert's (S1-OUT-4).
 - **S21-SCH-4** "Send now" sends the last whole period to the schedule's channels and does not count as its sending;
   409 `no_sites` when none of its sites is left.
+- **S21-SCH-5** `POST /w/{ws}/reports/send` sends the report of any sites and days S21-REP-1 allows to 1 to 10 channels
+  of the workspace one time, in the chosen language and form, without a schedule; its title is the workspace's name.
+  The link of the message opens the same report; one of more than 30 chosen sites opens with all sites. 409 `no_sites`
+  when the report has none.
 
 ## API and data
 
 - **S21-API-1** Pages, incident messages and schedules are changed with the permission key `status.manage`, placed after
   `maintenance.manage`; no migration grants it. Every member reads them and the reports. Each change is audited
   (`status.*`, `reports.*`). A row of another workspace is 404 `not_found`.
-- **S21-API-2** A create of a page, a message or a schedule and "Send now" take a request id `rid` (S20-API-3); the same
-  one again makes and sends nothing more.
+- **S21-API-2** A create of a page, a message or a schedule, "Send now" and a report sent once take a request id
+  `rid` (S20-API-3); the same one again makes and sends nothing more.
 - **S21-MIG-1** One migration adds the tables of pages, blocks, incident messages, schedules and sent periods, and the
   public text of windows and runs; stored rows keep their values.
 - **S21-RET-1** Sent periods are pruned with the delivery log; messages go with their incident; a purged workspace
@@ -99,5 +108,5 @@ gets: the page's data as of a moment, kept in memory. A **report** is the uptime
   creates, edits, orders blocks, turns a page on and off and deletes it. `[manual]`
 - **S21-UI-2** The public page works signed out, on a phone and in both languages, without the menu of the hub, and
   shows an honest message when it cannot load. `[manual]`
-- **S21-UI-3** The Reports section shows a report for the chosen sites and period, downloads it as CSV, and lists the
-  schedules with their next sending. `[manual]`
+- **S21-UI-3** The Reports section shows a report for the chosen sites and period, downloads it as CSV, sends
+  it to channels once, and lists the schedules with their next sending. `[manual]`

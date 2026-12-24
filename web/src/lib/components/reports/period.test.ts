@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { daysOf, presetOf, today, validDays } from './period.js';
+import { daysOf, presetOf, today, validDays, zoneOr } from './period.js';
 
 describe('days of a report', () => {
 	it('S21-REP-1 counts the presets from today', () => {
@@ -33,5 +33,13 @@ describe('days of a report', () => {
 		expect(today('UTC', now)).toBe('2026-01-01');
 		expect(today('Europe/Berlin', now)).toBe('2026-01-01');
 		expect(today('Asia/Tokyo', now)).toBe('2026-01-02');
+	});
+});
+
+describe('zoneOr', () => {
+	it('takes the zone of a link only when the browser knows it', () => {
+		expect(zoneOr('Asia/Tokyo', 'UTC')).toBe('Asia/Tokyo');
+		expect(zoneOr('Nowhere/Town', 'UTC')).toBe('UTC');
+		expect(zoneOr(null, 'UTC')).toBe('UTC');
 	});
 });

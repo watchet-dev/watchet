@@ -3,6 +3,8 @@ import type { Lang } from '#lib/api/types/core.js';
 import type { ReportSchedule, ReportScope } from '#lib/api/types/reports.js';
 import type { ScheduleDraft } from './api.js';
 
+/** How a report goes out, by a schedule or once. */
+export type Delivery = Pick<ScheduleDraft, 'form' | 'lang' | 'channel_ids'>;
 export type ScopeForm = { scope: ReportScope; group_id: string; site_ids: string[] };
 export type ScheduleForm = Omit<ScheduleDraft, 'group_id' | 'site_ids' | 'hour'> &
 	ScopeForm & { hour: string };
@@ -53,11 +55,14 @@ export function scopeErrors(f: ScopeForm): Record<string, string> {
 	return {};
 }
 
+export function channelErrors(ids: string[]): Record<string, string> {
+	if (!ids.length) return { channel_ids: 'required' };
+	return ids.length > 10 ? { channel_ids: 'too_many' } : {};
+}
+
 export function validate(f: ScheduleForm): Record<string, string> {
-	const errors = scopeErrors(f);
+	const errors = { ...scopeErrors(f), ...channelErrors(f.channel_ids) };
 	if (!f.name.trim()) errors.name = 'required';
-	if (!f.channel_ids.length) errors.channel_ids = 'required';
-	else if (f.channel_ids.length > 10) errors.channel_ids = 'too_many';
 	return errors;
 }
 
@@ -66,3 +71,11 @@ export const scopeQuery = (f: ScopeForm) => ({
 	group: f.scope === 'group' ? f.group_id : undefined,
 	sites: f.scope === 'chosen' ? f.site_ids : undefined
 });
+
+/** The sites of a report that was sent once, from the link in its message. */
+export function scopeFromLink(asked: Pick<URLSearchParams, 'get'>): ScopeForm {
+	const group_id = asked.get('group') ?? '';
+	const site_ids = (asked.get('sites') ?? '').split(',').filter(Boolean);
+	if (group_id) return { scope: 'group', group_id, site_ids: [] };
+	return site_ids.length ? { scope: 'chosen', group_id: '', site_ids } : allSites();
+}

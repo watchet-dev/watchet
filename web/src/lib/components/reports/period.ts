@@ -8,6 +8,17 @@ const parse = (day: string) => new Date(`${day}T00:00:00Z`);
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const add = (d: Date, days: number) => new Date(d.getTime() + days * DAY);
 
+/** The zone a link asks for, else the user's own: a browser throws on a name it does not know. */
+export function zoneOr(asked: string | null, own: string): string {
+	if (!asked) return own;
+	try {
+		today(asked);
+		return asked;
+	} catch {
+		return own;
+	}
+}
+
 /** Today in a zone. */
 export function today(zone: string, now = Date.now()): string {
 	return new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(now);

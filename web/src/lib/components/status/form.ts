@@ -23,6 +23,7 @@ export const emptyPage = (time_zone: string, lang: Lang): PageForm => ({
 	time_zone,
 	enabled: false,
 	indexed: false,
+	hide_incidents: false,
 	items: []
 });
 
@@ -34,6 +35,7 @@ export const formFromPage = (p: StatusPage): PageForm => ({
 	time_zone: p.time_zone,
 	enabled: p.enabled,
 	indexed: p.indexed,
+	hide_incidents: p.hide_incidents,
 	items: p.items.map((i) => ({ ...i, metrics: [...i.metrics] }))
 });
 

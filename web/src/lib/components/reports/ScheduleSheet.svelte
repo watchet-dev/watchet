@@ -16,7 +16,7 @@
 	import { i18n, t } from '#lib/i18n/index.svelte.js';
 	import { errorMessage, fieldErrors, fieldMessage } from '#lib/utils/errors.js';
 	import { reportActions } from './api.js';
-	import CheckList from './CheckList.svelte';
+	import DeliveryFields from './DeliveryFields.svelte';
 	import { emptySchedule, formFromSchedule, toDraft, validate, type ScheduleForm } from './form.js';
 	import type { ReportOptions } from './options.svelte.js';
 	import ScopeFields from './ScopeFields.svelte';
@@ -117,34 +117,7 @@
 				<ZoneInput id="rs-tz" invalid={!!errors.time_zone} bind:value={form.time_zone} />
 			</Field>
 		</div>
-		<Field label={t('reports.form.form')} help={t(`reports.form.form_help.${form.form}`)}>
-			<Segmented
-				label={t('reports.form.form')}
-				items={[
-					{ id: 'full', label: t('reports.form.full') },
-					{ id: 'summary', label: t('reports.form.summary') }
-				]}
-				bind:value={() => form.form, (v) => (form.form = v === 'summary' ? 'summary' : 'full')}
-			/>
-		</Field>
-		<Field label={t('reports.form.lang')} error={errors.lang}>
-			<Segmented
-				label={t('reports.form.lang')}
-				items={[
-					{ id: 'en', label: 'English' },
-					{ id: 'ru', label: 'Русский' }
-				]}
-				bind:value={() => form.lang, (v) => (form.lang = v === 'ru' ? 'ru' : 'en')}
-			/>
-		</Field>
-		<Field label={t('reports.form.channels')} error={errors.channel_ids}>
-			<CheckList
-				items={options.channels}
-				label={t('reports.form.channels')}
-				empty={t('reports.form.no_channels')}
-				bind:picked={form.channel_ids}
-			/>
-		</Field>
+		<DeliveryFields bind:value={form} {options} {errors} />
 	</form>
 	{#snippet footer(close)}
 		<Button variant="ghost" onclick={close}>{t('common.cancel')}</Button>

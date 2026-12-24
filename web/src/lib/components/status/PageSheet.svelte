@@ -149,6 +149,11 @@
 			</Field>
 		</div>
 		<SwitchField
+			label={t('status.form.hide_incidents')}
+			hint={t('status.form.hide_incidents_hint')}
+			bind:checked={form.hide_incidents}
+		/>
+		<SwitchField
 			label={t('status.form.indexed')}
 			hint={t('status.form.indexed_hint')}
 			bind:checked={form.indexed}

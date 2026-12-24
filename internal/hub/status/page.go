@@ -46,17 +46,18 @@ type Item struct {
 
 // Page is a status page as the team edits it.
 type Page struct {
-	ID       string `json:"id"`
-	Slug     string `json:"slug"`
-	Title    string `json:"title"`
-	Intro    string `json:"intro"`
-	Lang     string `json:"lang"`
-	TimeZone string `json:"time_zone"`
-	Enabled  bool   `json:"enabled"`
-	Indexed  bool   `json:"indexed"`
-	Items    []Item `json:"items"`
-	Created  int64  `json:"created"`
-	Updated  int64  `json:"updated"`
+	ID            string `json:"id"`
+	Slug          string `json:"slug"`
+	Title         string `json:"title"`
+	Intro         string `json:"intro"`
+	Lang          string `json:"lang"`
+	TimeZone      string `json:"time_zone"`
+	Enabled       bool   `json:"enabled"`
+	Indexed       bool   `json:"indexed"`
+	HideIncidents bool   `json:"hide_incidents"`
+	Items         []Item `json:"items"`
+	Created       int64  `json:"created"`
+	Updated       int64  `json:"updated"`
 
 	workspace string
 	rid       *string
@@ -64,14 +65,15 @@ type Page struct {
 
 // Input is the body of a create or an edit; an empty slug asks for a random one.
 type Input struct {
-	Slug     string `json:"slug"`
-	Title    string `json:"title"`
-	Intro    string `json:"intro"`
-	Lang     string `json:"lang"`
-	TimeZone string `json:"time_zone"`
-	Enabled  bool   `json:"enabled"`
-	Indexed  bool   `json:"indexed"`
-	Items    []Item `json:"items"`
+	Slug          string `json:"slug"`
+	Title         string `json:"title"`
+	Intro         string `json:"intro"`
+	Lang          string `json:"lang"`
+	TimeZone      string `json:"time_zone"`
+	Enabled       bool   `json:"enabled"`
+	Indexed       bool   `json:"indexed"`
+	HideIncidents bool   `json:"hide_incidents"`
+	Items         []Item `json:"items"`
 
 	RID *string `json:"rid"` // of a create: a repeated request makes no second page
 }

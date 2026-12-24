@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { slaPath } from './api.js';
-import { emptySchedule, scopeQuery, toDraft, validate } from './form.js';
+import { onceBody, slaPath } from './api.js';
+import { allSites, emptySchedule, scopeFromLink, scopeQuery, toDraft, validate } from './form.js';
 
 const base = () => ({ ...emptySchedule('UTC', 'en'), name: 'Monthly', channel_ids: ['c'] });
 
@@ -38,5 +38,28 @@ describe('slaPath', () => {
 		expect(slaPath('acme', { ...query, ...scopeQuery({ ...f, scope: 'all' }) })).not.toMatch(
 			/group|sites/
 		);
+	});
+});
+
+describe('a report sent once', () => {
+	it('S21-SCH-5 sends the sites and days the page shows', () => {
+		const days = { from: '2025-12-01', to: '2025-12-31', time_zone: 'UTC' };
+		const delivery = { form: 'full' as const, lang: 'en' as const, channel_ids: ['c'] };
+		expect(onceBody(days, delivery)).toMatchObject({ ...days, ...delivery, scope: 'all' });
+		expect(onceBody({ ...days, group: 'g' }, delivery)).toMatchObject({
+			scope: 'group',
+			group_id: 'g'
+		});
+		expect(onceBody({ ...days, sites: ['a'] }, delivery)).toMatchObject({
+			scope: 'chosen',
+			site_ids: ['a']
+		});
+	});
+
+	it('S21-SCH-5 opens the same sites from the link of its message', () => {
+		const of = (query: string) => scopeFromLink(new URLSearchParams(query));
+		expect(of('sites=a,b')).toEqual({ scope: 'chosen', group_id: '', site_ids: ['a', 'b'] });
+		expect(of('group=g')).toEqual({ scope: 'group', group_id: 'g', site_ids: [] });
+		expect(of('')).toEqual(allSites());
 	});
 });

@@ -36,6 +36,7 @@ otherwise not for visitors. The form shows the name visitors read.
 
 Below come the incidents of the last 30 days: which object, when, for how long. Only outages of the page's sites,
 heartbeats and servers count, not certificates, thresholds, backups or errors, and not downtime inside maintenance.
+Turn on **Hide incidents** to leave this list and your messages out; the state and the uptime of the objects stay.
 
 **Never on a page**, unless you put them in a name or a text yourself: addresses and host names of your sites and
 servers, request headers, DNS records, reasons and error texts, the name of the workspace or of a maintenance window.
@@ -74,6 +75,11 @@ Days begin at midnight in your time zone, and an hour belongs to the day it star
 rows as a file for a spreadsheet. Figures go back as far as hourly check summaries are kept, 365 days unless a hub
 admin changed it.
 
+**Send now** at the top of the page sends the report you see, with its sites and days, to 1 to 10 channels one time.
+You choose the channels, the language and whether to send [everything or a summary](#send-reports-by-schedule). No
+schedule is made or changed. The link in the message opens the same report, except that a report of more than 30 chosen
+sites opens with all sites.
+
 ## Send reports by schedule
 
 **Add a schedule** sends a report to 1 to 10 of the workspace's channels after each month (on the 1st) or week (on
@@ -84,9 +90,10 @@ Monday), at the hour and in the time zone you choose. A workspace holds up to 20
   as text, cut with a link to the report when it is too long.
 - **A summary**: the overall uptime, the worst sites and a link.
 
-The link opens the report in Watchet and needs signing in. **Send now** sends the report of the last whole period at
-once, for example to try the channel; the next sending stays as planned. Each period is sent once: if the hub was
-stopped at that hour, the report goes out within about an hour after it starts, and of several missed ones only the
-last. When you move the hour of a report that is still to come today to one that has passed, it goes out at once.
+The link opens the report in Watchet and needs signing in. **Send now** in a schedule's row sends the report of the last
+whole period at once, for example to try the channel; the next sending stays as planned. Each period is sent once: if
+the hub was stopped at that hour, the report goes out within about an hour after it starts, and of several missed ones
+only the last. When you move the hour of a report that is still to come today to one that has passed, it goes out at
+once.
 
 Deliveries are listed under **Notifications → History** with the event **Report** and are retried like alerts.

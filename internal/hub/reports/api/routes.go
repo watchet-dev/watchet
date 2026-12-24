@@ -3,6 +3,7 @@ package api
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -45,6 +46,7 @@ func (a Routes) Register(r *httpx.Router) error {
 	ws := r.Workspace("/api/watchet/w/{ws}")
 	ws.Handle("GET /reports/sla", access.Member, a.sla)
 	ws.Handle("GET /reports/sla.csv", access.Member, a.csv)
+	ws.Handle("POST /reports/send", manage, a.sendOnce)
 	ws.Handle("GET /report-schedules", access.Member, a.list)
 	ws.Handle("POST /report-schedules", manage, a.create)
 	ws.Handle("PATCH /report-schedules/{id}", manage, a.update)
@@ -60,29 +62,31 @@ func invalid(field string) *httpx.Error {
 	}
 }
 
-// parse reads the sites and the days of a report from the query.
-func parse(query url.Values) (scope reports.Scope, p reports.Period, err error) {
-	zone := query.Get("time_zone")
-	if zone == "" {
-		zone = "UTC"
-	}
+// daysOf reads the whole days of a report in a time zone.
+func daysOf(from, to, zone string) (p reports.Period, err error) {
 	if httpx.TimeZoneError(zone) != nil {
-		return scope, p, invalid("time_zone")
+		return p, invalid("time_zone")
 	}
 	loc, err := time.LoadLocation(zone)
 	if err != nil {
-		return scope, p, invalid("time_zone")
+		return p, invalid("time_zone")
 	}
-	var first, last time.Time
-	for field, day := range map[string]*time.Time{"from": &first, "to": &last} {
-		if *day, err = time.Parse(time.DateOnly, query.Get(field)); err != nil {
-			return scope, p, invalid(field)
-		}
+	first, err := time.Parse(time.DateOnly, from)
+	if err != nil {
+		return p, invalid("from")
 	}
-	if last.Before(first) || !last.Before(first.AddDate(0, 0, maxDays)) {
-		return scope, p, invalid("to")
+	last, err := time.Parse(time.DateOnly, to)
+	if err != nil || last.Before(first) || !last.Before(first.AddDate(0, 0, maxDays)) {
+		return p, invalid("to")
 	}
-	p = reports.Days(first, last, loc)
+	return reports.Days(first, last, loc), nil
+}
+
+// parse reads the sites and the days of a report from the query.
+func parse(query url.Values) (scope reports.Scope, p reports.Period, err error) {
+	if p, err = daysOf(query.Get("from"), query.Get("to"), cmp.Or(query.Get("time_zone"), "UTC")); err != nil {
+		return scope, p, err
+	}
 	scope.Scope = reports.All
 	if group := query.Get("group"); group != "" {
 		scope.Scope, scope.GroupID = reports.Group, &group
@@ -206,6 +210,20 @@ func (a Routes) send(w http.ResponseWriter, r *http.Request) error {
 	}
 	return a.quiet(w, r, func(ctx context.Context, tx *db.Tx, ws, actor string) error {
 		return a.Reports.SendNow(ctx, tx, ws, actor, r.PathValue("id"), in.RID)
+	})
+}
+
+func (a Routes) sendOnce(w http.ResponseWriter, r *http.Request) error {
+	in, err := httpx.Decode[reports.Once](r)
+	if err != nil {
+		return err
+	}
+	period, err := daysOf(in.From, in.To, in.TimeZone)
+	if err != nil {
+		return err
+	}
+	return a.quiet(w, r, func(ctx context.Context, tx *db.Tx, ws, actor string) error {
+		return a.Reports.SendOnce(ctx, tx, ws, actor, in, period)
 	})
 }
 

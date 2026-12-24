@@ -84,8 +84,8 @@ func (r Report) Text(name, lang string, p Period, summary bool) (title, body str
 				shown = append(shown, s)
 			}
 		}
-		if len(shown) == 0 {
-			return title, body + "\n" + w.none
+		if len(shown) == 0 && r.Uptime != nil {
+			body += "\n" + w.none
 		}
 	}
 	for i, s := range shown {

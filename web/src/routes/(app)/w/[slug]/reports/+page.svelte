@@ -4,6 +4,7 @@
 	import { untrack } from 'svelte';
 	import { page } from '$app/state';
 	import Download from '@lucide/svelte/icons/download';
+	import Send from '@lucide/svelte/icons/send';
 	import { API } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { ReportSchedule, SlaReport } from '#lib/api/types/reports.js';
@@ -14,11 +15,12 @@
 	import { requestIds } from '#lib/components/common/requestIds.js';
 	import { toast } from '#lib/components/common/toast.js';
 	import { reportActions, slaPath } from '#lib/components/reports/api.js';
-	import { allSites, scopeErrors, scopeOf, scopeQuery } from '#lib/components/reports/form.js';
+	import { scopeErrors, scopeFromLink, scopeOf, scopeQuery } from '#lib/components/reports/form.js';
 	import { ReportOptions } from '#lib/components/reports/options.svelte.js';
-	import { daysOf, today, validDays } from '#lib/components/reports/period.js';
+	import { daysOf, today, validDays, zoneOr } from '#lib/components/reports/period.js';
 	import ReportPicker from '#lib/components/reports/ReportPicker.svelte';
 	import SchedulesCard from '#lib/components/reports/SchedulesCard.svelte';
+	import SendSheet from '#lib/components/reports/SendSheet.svelte';
 	import ScheduleSheet from '#lib/components/reports/ScheduleSheet.svelte';
 	import SlaTable from '#lib/components/reports/SlaTable.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -39,8 +41,8 @@
 
 	const asked = page.url.searchParams;
 	const linked = asked.get('schedule');
-	let zone = $state(own);
-	let scope = $state(allSites());
+	let zone = $state(zoneOr(asked.get('time_zone'), own));
+	let scope = $state(scopeFromLink(asked));
 	let days = $state({
 		...daysOf('last_month', today(own)),
 		...(asked.get('from') && asked.get('to')
@@ -85,6 +87,7 @@
 		return () => ctrl.abort();
 	});
 
+	let onceOpen = $state(false);
 	let formOpen = $state(false);
 	let edited = $state.raw<ReportSchedule | null>(null);
 	let deleting = $state.raw<ReportSchedule | null>(null);
@@ -116,15 +119,18 @@
 	}
 </script>
 
-{#snippet csv()}
+{#snippet actions()}
 	{#if query && report?.sites.length}
 		<Button variant="outline" href="{API}{slaPath(slug, query, '.csv')}" download>
 			<Download />{t('reports.csv')}
 		</Button>
+		{#if canWrite}
+			<Button onclick={() => (onceOpen = true)}><Send />{t('reports.schedule.send')}</Button>
+		{/if}
 	{/if}
 {/snippet}
 
-<PageHeader title={t('nav.reports')} subtitle={t('reports.subtitle')} actions={csv} />
+<PageHeader title={t('nav.reports')} subtitle={t('reports.subtitle')} {actions} />
 
 <div class="flex flex-col gap-5">
 	<ReportPicker bind:scope bind:days now={today(zone)} {options} />
@@ -159,6 +165,16 @@
 </div>
 
 {#if canWrite}
+	{#if query}
+		<SendSheet
+			bind:open={onceOpen}
+			{slug}
+			{query}
+			count={report?.sites.length ?? 0}
+			{options}
+			onsent={() => toast.success(t('reports.toast.sent'))}
+		/>
+	{/if}
 	<ScheduleSheet
 		bind:open={formOpen}
 		{slug}
