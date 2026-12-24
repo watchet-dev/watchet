@@ -6,6 +6,8 @@
   before keep their language until you choose **As in the visitor's browser** in the form. See [Status
   pages](docs/status-pages.md#make-a-page).
 - Migration 0039 allows this choice; the pages there are stay as they are.
+- Fix the sign-in page declaring itself English while it was shown in Russian: browsers offered to translate it, and
+  screen readers read it with an English voice.
 
 ## v0.4.0
 

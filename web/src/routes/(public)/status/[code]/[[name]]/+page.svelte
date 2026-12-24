@@ -26,14 +26,12 @@
 	const missing = $derived(res.error instanceof ApiError && res.error.status === 404);
 
 	const own = i18n.lang;
-	function speak(lang: typeof own) {
-		i18n.lang = lang;
-		document.documentElement.lang = lang;
-	}
 	$effect(() => {
-		speak(pageLang(res.data?.lang ?? 'auto', navigator.languages));
+		i18n.lang = pageLang(res.data?.lang ?? 'auto', navigator.languages);
 	});
-	onDestroy(() => speak(own));
+	onDestroy(() => {
+		i18n.lang = own;
+	});
 
 	// The code finds the page, so an address with no name or a wrong one opens it too: show the right one (S21-PG-1).
 	$effect(() => {
