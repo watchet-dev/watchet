@@ -18,7 +18,7 @@
 	const current = $derived(list.find((m) => m.workspace.slug === slug)?.workspace ?? null);
 	const label = $derived(current?.name ?? slug ?? t('shell.ws.choose'));
 	const box = $derived(
-		`mb-4 flex h-10 w-full min-w-0 items-center gap-2.5 rounded-[0.5625rem] border border-border-default bg-surface text-left font-semibold ${collapsed ? 'justify-center px-0' : 'px-2.5'}`
+		`mb-4 flex h-10 w-full min-w-0 shrink-0 items-center gap-2.5 rounded-[0.5625rem] border border-border-default bg-surface text-left font-semibold ${collapsed ? 'justify-center px-0' : 'px-2.5'}`
 	);
 </script>
 

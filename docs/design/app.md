@@ -237,8 +237,10 @@ Metric units ("ms", "%", "GiB") use the same size at weight 500 in
 - Header: 38px, `caption`, `text-tertiary`, sticky, `surface` background,
   `border-subtle` below. Sortable headers show a 12px arrow on hover and when
   active.
-- Rows: 54px (46px in compact density), 14px side padding (20px at the table edges), `table-cell`, `border-subtle` between
-  rows, none after the last. Hover `fill-hover`. Selected
+- Rows: 54px (46px in compact density), taller when a cell holds three lines
+  or more, then with 6px (2px) above and below; 14px side padding (20px at
+  the table edges), `table-cell`, `border-subtle` between rows, none after
+  the last. Hover `fill-hover`. Selected
   `surface-selected` with a 2px `brand-blue` inset on the left; badges in a
   selected row drop their fill.
 - Columns: status first (dot or badge), then the name in `label-sm`
