@@ -673,6 +673,21 @@ func (s scenario) fillPings(id string, n int) int64 {
 	return oldest
 }
 
+func TestS10_ST_7_StatusLogKeepsTheNewest(t *testing.T) {
+	s := newScenario(t)
+	v := s.create(minute)
+	now := s.h.Clock().Now().UnixMilli()
+	s.h.Exec(t, `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<10050)
+ INSERT INTO heartbeat_status_log (heartbeat_id,ts_ms,status) SELECT ?,?-i*1000,'up' FROM n`, v.ID, now)
+	s.okPing(http.MethodGet, path(v)+"/fail", "")
+	if n := s.count(`SELECT 1 FROM heartbeat_status_log WHERE heartbeat_id=?`, v.ID); n != 10_000 {
+		t.Fatalf("status log holds %d changes", n)
+	}
+	if n := s.count(`SELECT 1 FROM heartbeat_status_log WHERE heartbeat_id=? AND status='down'`, v.ID); n != 1 {
+		t.Fatalf("the newest change is missing from the log (%d)", n)
+	}
+}
+
 func TestS10_RET_2_PingLogKeepsTheNewest(t *testing.T) {
 	s := newScenario(t)
 	v := s.create(map[string]any{"name": "Busy"})

@@ -60,7 +60,8 @@ other monitored objects. The user guide is [heartbeats.md](../../../heartbeats.m
   pings but changes no state and has no deadline. Resuming sets `up` when the heartbeat has had a ping before,
   `new` otherwise.
 - **S10-ST-6** Heartbeats of a workspace that is not active have no deadlines.
-- **S10-ST-7** Every status change is logged with its time. Uptime over a window is the time `up` divided by
+- **S10-ST-7** Every status change is logged with its time, the newest 10 000 of each heartbeat (whoever has the ping
+  URL can change the status with every ping). Uptime over a window is the time `up` divided by
   the time `up` or `down` in it (`null` when there is none); `new` and `paused` time does not count,
   nor does time `down` inside a maintenance window (S20-UP-2).
 - **S10-ST-8** A cron expression with a fixed hour (its hour field does not start with `*`) has no occurrence in

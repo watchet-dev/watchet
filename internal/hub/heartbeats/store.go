@@ -88,9 +88,17 @@ func countHeartbeats(ctx context.Context, q db.Querier, ws string) (int64, error
 	return n, err
 }
 
+// maxStatusLog is how many status changes of one heartbeat are kept (S10-ST-7). Whoever has the ping URL can change the
+// status with every ping, and lists and status pages read the log whole.
+const maxStatusLog = 10_000
+
 func appendStatus(ctx context.Context, tx *db.Tx, id, status string, now int64) error {
-	_, err := tx.ExecContext(ctx, `INSERT INTO heartbeat_status_log (heartbeat_id,ts_ms,status) VALUES (?,?,?)
- ON CONFLICT (heartbeat_id,ts_ms) DO UPDATE SET status=excluded.status`, id, now, status)
+	if _, err := tx.ExecContext(ctx, `INSERT INTO heartbeat_status_log (heartbeat_id,ts_ms,status) VALUES (?,?,?)
+ ON CONFLICT (heartbeat_id,ts_ms) DO UPDATE SET status=excluded.status`, id, now, status); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `DELETE FROM heartbeat_status_log WHERE heartbeat_id=?1 AND ts_ms<(
+ SELECT ts_ms FROM heartbeat_status_log WHERE heartbeat_id=?1 ORDER BY ts_ms DESC LIMIT 1 OFFSET ?2)`, id, maxStatusLog-1)
 	return err
 }
 
