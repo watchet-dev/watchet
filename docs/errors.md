@@ -95,7 +95,7 @@ User counts use hashes that are only valid inside the project. Each privacy chan
 - Over the rate, the hub answers 429 with `Retry-After`, and SDKs slow down. Events over a storage budget or
   over the per-issue hour still count in the issue but are not stored.
 - Over the issue limit, new kinds of errors go into one shared "Too many issues" issue until issues are deleted or
-  expire.
+  expire. They send no alerts of their own then; one notice a day says that the limit is reached.
 - A request may be up to 1 MiB, 5 MiB decompressed, with gzip or deflate; anything larger gets 413, another
   encoding 415. An envelope holds at most 100 items and 10 events, 1 MiB each; the rest are dropped. A stored
   event is trimmed to 64 KiB.

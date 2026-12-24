@@ -187,6 +187,15 @@ func incrementHour(ctx context.Context, tx *db.Tx, scope projectScope, issueID s
 	return count, storeError(err)
 }
 
+// firstOfDay reports that the issue has no event yet on the UTC day of received; ask before incrementHour.
+func firstOfDay(ctx context.Context, tx *db.Tx, scope projectScope, issueID string, received int64) (bool, error) {
+	var first bool
+	day := time.UnixMilli(received).Truncate(24 * time.Hour).Unix()
+	err := tx.QueryRowContext(ctx, `SELECT NOT EXISTS (SELECT 1 FROM error_counts_1h c WHERE c.issue_id=i.id AND c.ts>=?)`+scopedIssue,
+		day, scope.workspace, scope.project, issueID).Scan(&first)
+	return first, storeError(err)
+}
+
 // recordActivity adds an envelope's counted events to the project's hour and moves its last event (S4-ISS-8).
 func recordActivity(ctx context.Context, tx *db.Tx, scope projectScope, received, events int64) error {
 	res, err := tx.ExecContext(ctx, `UPDATE error_projects SET last_event_ms=max(COALESCE(last_event_ms,0),?)

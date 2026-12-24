@@ -420,6 +420,12 @@ Continuing the per-event steps of the issue transaction:
   lowest level, and so does an ignored issue once its ignore ends. Issues from before migration 0028 have nothing
   pending.
 
+- **S4-ALR-8** The fallback issue (`S4-ISS-3`) takes a pending new-issue alert with its first event of each UTC day,
+  besides those of `S4-ALR-7`. Whatever kind it emits says that the project reached its issue limit: `Reason` "The
+  project reached its limit of {max_issues} issues; new kinds of errors are not reported until issues are deleted",
+  `DetailID` empty, `URL` `/w/<slug>/errors/<project id>`. It neither counts in the digest (`S4-ALR-4`) nor is dropped by
+  it. Ignoring the fallback issue stops the notices.
+
 ## Maintenance, delete and purge
 
 - **S4-MNT-1** `maintenance.Register(Task{Name: "errors", Prune})` (no `Rollup`). `Prune` deletes in chunks of at

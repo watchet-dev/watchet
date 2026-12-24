@@ -165,6 +165,16 @@ func (s *Service) recordEvent(ctx context.Context, tx *db.Tx, p *projectRow, pre
 	} else if updateLifecycle(&issue, e, tx.Now().UnixMilli()) {
 		issue.pendingAlert = alertRegression
 	}
+	if issue.fingerprint == fallbackFingerprint {
+		// New errors get no issue of their own now, so no alert either: say so once a day while they come (S4-ALR-8).
+		first, err := firstOfDay(ctx, tx, scope, issue.id, e.Received)
+		if err != nil {
+			return "", err
+		}
+		if first {
+			issue.pendingAlert = alertNewIssue
+		}
+	}
 	// The alert waits on the issue for an event that passes the project's filters (S4-ALR-7).
 	kind := ""
 	if issue.status == "unresolved" && qualifies(*p, e) {
