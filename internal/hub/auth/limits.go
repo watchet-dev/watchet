@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/netip"
 	"slices"
-	"sync"
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/clock"
@@ -40,52 +39,7 @@ type limits struct {
 	hashIP, hashUser            *ratelimit.Limiter
 	codeUser                    *ratelimit.Limiter
 	delayed                     chan struct{}
-	entered                     *signInRequests
-}
-
-const (
-	signInsPerAddress = 20
-	signInsPerNet     = 100
-	signInsTotal      = 1000
-)
-
-// signInRequests counts the sign-in requests in work. Each holds memory for its body before any limiter is asked.
-type signInRequests struct {
-	mu    sync.Mutex
-	total int
-	keys  map[string]int
-}
-
-// enter counts one more request of an address; it refuses one over the address's, its network's or the hub's share.
-func (s *signInRequests) enter(ip netip.Addr) (func(), bool) {
-	shares := map[string]int{ratelimit.IPKey(ip): signInsPerAddress}
-	if key, ok := ratelimit.NetKey(ip); ok {
-		shares[key] = signInsPerNet
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.total >= signInsTotal {
-		return nil, false
-	}
-	for key, share := range shares {
-		if s.keys[key] >= share {
-			return nil, false
-		}
-	}
-	s.total++
-	for key := range shares {
-		s.keys[key]++
-	}
-	return sync.OnceFunc(func() {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		s.total--
-		for key := range shares {
-			if s.keys[key]--; s.keys[key] == 0 {
-				delete(s.keys, key)
-			}
-		}
-	}), true
+	signIns                     *ratelimit.InWork
 }
 
 func newLimits(c clock.Clock) limits {
@@ -98,7 +52,7 @@ func newLimits(c clock.Clock) limits {
 		confirmSession: newLimit("confirm_session", 5), confirmUser: newLimit("confirm_user", 10),
 		hashIP: newLimit("hash_ip", 60), hashUser: newLimit("hash_user", 60),
 		codeUser: ratelimit.New(c, ratelimit.Rule{Name: "code_user", Events: 20, Per: time.Hour}, 4096),
-		entered:  &signInRequests{keys: map[string]int{}},
+		signIns:  ratelimit.NewInWork(20, 100, 1000),
 	}
 }
 
@@ -115,11 +69,20 @@ func (s *Service) EnterSignIn(ip netip.Addr) (func(), error) {
 			return nil, RateLimited{wait}
 		}
 	}
-	leave, ok := s.limits.entered.enter(ip)
+	leave, ok := s.limits.signIns.Enter(ip)
 	if !ok {
 		return nil, RateLimited{time.Second}
 	}
 	return leave, nil
+}
+
+// ChargeSignIn takes a failure from an address whose sign-in request brought no usable body, so that holding places
+// with unfinished requests is not free (S0-AUTH-28).
+func (s *Service) ChargeSignIn(ip netip.Addr) {
+	s.limits.ip.Charge(ratelimit.IPKey(ip))
+	if key, ok := ratelimit.NetKey(ip); ok {
+		s.limits.net.Charge(key)
+	}
 }
 
 func (l *limits) all() []*ratelimit.Limiter {

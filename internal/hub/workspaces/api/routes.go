@@ -29,13 +29,18 @@ type Routes struct {
 	Clock                               clock.Clock
 	Origins                             func() (string, string)
 	inviteLimit, viewLimit, acceptLimit *ratelimit.Limiter
+	joins                               *ratelimit.InWork
 }
+
+// maxJoinBody fits the longest names and password, also when every character is escaped.
+const maxJoinBody = 8 << 10
 
 // Register mounts the workspace routes and their policies.
 func (a *Routes) Register(r *httpx.Router) {
 	a.inviteLimit = ratelimit.New(a.Clock, ratelimit.Rule{Name: "invite_create", Events: 20, Per: time.Hour}, 4096)
 	a.viewLimit = ratelimit.New(a.Clock, ratelimit.Rule{Name: "join_view", Events: 30, Per: 15 * time.Minute}, 4096)
 	a.acceptLimit = ratelimit.New(a.Clock, ratelimit.Rule{Name: "join_accept", Events: 10, Per: 15 * time.Minute}, 4096)
+	a.joins = ratelimit.NewInWork(20, 100, 1000)
 	r.Handle("GET "+root+"/workspaces", access.Session, a.list)
 	r.Handle("POST "+root+"/workspaces", access.Admin, a.create)
 	r.Handle("PATCH "+root+"/workspaces/{id}", access.Admin, a.rename)
@@ -59,8 +64,8 @@ func (a *Routes) Register(r *httpx.Router) {
 	r.Handle("GET "+root+"/workspace-invites", access.Admin, a.listInvites)
 	r.Handle("POST "+root+"/workspace-invites", access.Admin, a.createWorkspaceInvite)
 	r.Handle("DELETE "+root+"/workspace-invites/{id}", access.Admin, a.revokeInvite)
-	r.Handle("POST "+root+"/join/view", access.Public, a.joinView)
-	r.Handle("POST "+root+"/join/accept", access.Public, a.joinAccept)
+	r.Handle("POST "+root+"/join/view", access.Public, a.joinView, httpx.BodyLimit(maxJoinBody))
+	r.Handle("POST "+root+"/join/accept", access.Public, a.joinAccept, httpx.BodyLimit(maxJoinBody))
 }
 
 func fault(status int, code, message string) error {

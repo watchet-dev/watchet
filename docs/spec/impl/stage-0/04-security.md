@@ -157,7 +157,9 @@ and checked before the next one.
 - **S0-AUTH-28** The two sign-in routes read at most 8 KiB, and only after the address passed a check that charges
   nothing: one without a failure left in `login_ip` or `login_net` gets 429, and so does the 21st sign-in request in work
   of one `IPKey`, the 101st of one IPv6 /48 and the 1001st of the hub. A request is in work from its headers until its
-  answer, so requests whose body never arrives cannot fill the hub's memory.
+  answer. One without a usable body costs its address a failure in `login_ip` and `login_net`, and a refused one gets
+  its answer within a second also when its body never arrives, so unfinished requests cannot fill the hub's memory or
+  hold the places for free. The two join routes have the same body limit and the same numbers of places, counted apart.
 
 ## Confirm tokens
 

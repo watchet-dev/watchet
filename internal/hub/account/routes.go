@@ -55,15 +55,25 @@ type loginBody struct {
 
 func (loginBody) Validate() httpx.FieldErrors { return nil }
 
+// enterSignIn admits a sign-in request before its body is read.
+func (a Routes) enterSignIn(w http.ResponseWriter, r *http.Request) (func(), error) {
+	leave, err := a.Auth.EnterSignIn(httpx.ClientIP(r.Context()))
+	if err != nil {
+		httpx.DropBody(w, a.Clock.Now())
+	}
+	return leave, err
+}
+
 func (a Routes) login(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
-	leave, err := a.Auth.EnterSignIn(httpx.ClientIP(ctx))
+	leave, err := a.enterSignIn(w, r)
 	if err != nil {
 		return err
 	}
 	defer leave()
 	req, err := httpx.Decode[loginBody](r)
 	if err != nil {
+		a.Auth.ChargeSignIn(httpx.ClientIP(ctx))
 		return err
 	}
 	public, machine := a.Origins()

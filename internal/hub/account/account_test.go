@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"runtime"
 	"strings"
 	"testing"
@@ -190,6 +192,45 @@ func TestS0_AUTH_5_S0_AUTH_12_S0_AUTH_13_LoginErrorsAndCSRF(t *testing.T) {
 	if login.Contains("wts_") || !strings.Contains(login.Header("Set-Cookie"), "wts_") {
 		t.Fatal("session token location")
 	}
+}
+
+// stalled sends a request whose body never arrives and expects a refusal all the same.
+func stalled(t *testing.T, h *apptest.Hub, path, ip string) {
+	t.Helper()
+	body, unsent := io.Pipe()
+	defer unsent.Close()
+	req, err := http.NewRequestWithContext(t.Context(), "POST", h.URL()+root+path, io.MultiReader(strings.NewReader("{"), body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.ContentLength = 60
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Forwarded-For", ip)
+	started := time.Now()
+	res, err := h.HTTPClient().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if waited := time.Since(started); res.StatusCode != http.StatusTooManyRequests || waited > 10*time.Second {
+		t.Fatalf("%s: answer %d after %v, want 429 before the body", path, res.StatusCode, waited)
+	}
+}
+
+func TestS0_AUTH_28_RefusedBeforeItsBody(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t, apptest.WithAdmin())
+	anon := h.Anon()
+	const ip = "192.0.2.40"
+	for range 20 {
+		want(t, anon.Do("POST", root+"auth/login", []string{}, apptest.FromIP(ip)), 400, "bad_request")
+	}
+	stalled(t, h, "auth/login", ip)
+	stalled(t, h, "auth/login/totp", ip)
+	for range 30 {
+		want(t, anon.Do("POST", root+"join/view", map[string]string{"token": "unknown"}, apptest.FromIP(ip)), 404, "not_found")
+	}
+	stalled(t, h, "join/view", ip)
 }
 
 func TestS0_AUTH_14_S0_AUTH_15_S0_AUTH_16_LoginThrottles(t *testing.T) {

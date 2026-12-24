@@ -62,13 +62,14 @@ func (loginCodeBody) Validate() httpx.FieldErrors { return nil }
 
 func (a Routes) loginCode(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
-	leave, err := a.Auth.EnterSignIn(httpx.ClientIP(ctx))
+	leave, err := a.enterSignIn(w, r)
 	if err != nil {
 		return err
 	}
 	defer leave()
 	req, err := httpx.Decode[loginCodeBody](r)
 	if err != nil {
+		a.Auth.ChargeSignIn(httpx.ClientIP(ctx))
 		return err
 	}
 	public, machine := a.Origins()
