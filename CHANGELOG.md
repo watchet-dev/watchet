@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.4.0
+
 - The **Errors** page shows each project's activity under **By project**: the events of the last 24 hours as a
   sparkline with their number, and when the last event came, or "No events yet". Both stay when an issue is deleted,
   and the time of the last event also when the events have expired.
@@ -42,22 +44,18 @@
   and heartbeats with 90 days of uptime, the load of servers, the history of backups, errors per day, incidents with
   messages your team writes, and maintenance. Objects can have a public name; addresses, host names and error texts are
   never shown. The hub puts a random code before the name you choose, so nobody guesses the address; a new name brings a
-  new code, and the old address stops opening. A page is off until you turn it on, and search engines are asked not to
-  list it. A workspace has one page, up to 10 when a hub admin raises the new limit. See [Status pages and
-  reports](docs/status-pages.md).
+  new code, and the old address stops opening. A page is off until you turn it on, can hide its incidents, and asks
+  search engines not to list it. A workspace has one page, up to 10 when a hub admin raises the new limit. See [Status
+  pages and reports](docs/status-pages.md).
 - Reports: uptime, downtime, outages, maintenance and response time of sites over any days up to a year, as a table and
-  as CSV, and sent to channels after each week or month, in full or as a summary. Webhook channels get the new event
-  `report`. See [Webhooks](docs/webhooks.md#reports).
+  as CSV. They go to channels after each week or month, in full or as a summary, or one time with **Send now**. Webhook
+  channels get the new event `report`. See [Webhooks](docs/webhooks.md#reports).
 - Status pages, messages on incidents and report schedules need the new permission `status.manage`, which members other
   than the owner get only when an owner grants it.
-- Migration 0035 adds the tables of status pages, incident messages, report schedules and sent reports, and the public
-  text of maintenance windows.
+- Migrations 0035, 0036 and 0038 add the tables of status pages, incident messages, report schedules and sent reports,
+  and the public text of maintenance windows.
 - Show a day with a short downtime, up to about 7 minutes, in yellow on the uptime bars of sites and status pages.
   Orange now means 7 to 14 minutes, red still more than that. See [Sites](docs/sites.md#history).
-- A status page can hide its incidents and the messages about them; the state and the uptime of its objects stay.
-- Migration 0036 adds the switch of a status page that hides its incidents, off for the pages there are.
-- Migration 0038 adds the code in the address of a status page.
-- **Send now** on the Reports page sends the report you see to the channels you choose one time, without a schedule.
 - Every time zone field is a list with a search now. Before, the browser's own list covered the window, and the zone
   already in the field had to be erased first.
 - The server list fits a window 1280 px wide without scrolling sideways, and its "Update available" badge opens the
