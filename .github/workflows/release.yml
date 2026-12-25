@@ -19,7 +19,6 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       date: ${{ steps.version.outputs.date }}
-      latest: ${{ steps.version.outputs.latest }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -28,16 +27,14 @@ jobs:
         with:
           go-version: '1.27.5'
       # The filter above also takes leading zeros; S8-REL-1 does not. The build date is the commit's, so a rerun
-      # builds the same bytes. :latest and the release's "Latest" mark go only to the highest version.
+      # builds the same bytes.
       - id: version
         run: |
           stable='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
           printf '%s\n' "$GITHUB_REF_NAME" | grep -Eq "$stable" || { echo "not a release tag: $GITHUB_REF_NAME"; exit 1; }
-          highest=$(git tag --list 'v*' --sort=-v:refname | grep -E "$stable" | head -n 1)
           {
             echo "version=${GITHUB_REF_NAME#v}"
             echo "date=$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y-%m-%dT%H:%M:%SZ)"
-            if [ "$highest" = "$GITHUB_REF_NAME" ]; then echo latest=true; else echo latest=false; fi
           } >> "$GITHUB_OUTPUT"
       - run: go run ./tools/release notes "${{ steps.version.outputs.version }}" > "$RUNNER_TEMP/notes.md"
       - run: make agents VERSION="${{ steps.version.outputs.version }}" DATE="${{ steps.version.outputs.date }}"
@@ -94,19 +91,25 @@ jobs:
       contents: write
       packages: write
     steps:
-      # :latest moves last: a hub from it downloads its agents from the published release.
+      # :latest and the release's "Latest" mark go only to the highest version. It is looked up here, so a rerun of this
+      # job alone after a newer release moves neither back. :latest moves last: a hub from it downloads its agents from
+      # the published release.
       - name: Publish the release and move the latest tag
         env:
           IMAGE: ghcr.io/watchet-dev/watchet-hub
           VERSION: ${{ needs.release.outputs.version }}
-          LATEST: ${{ needs.release.outputs.latest }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
+          highest=$(git ls-remote --tags --refs "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" 'v*' | sed 's|.*/||' |
+            grep -E '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' | sort -V | tail -n 1)
+          test -n "$highest"
+          latest=false
+          if [ "$highest" = "$GITHUB_REF_NAME" ]; then latest=true; fi
           if [ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = true ]; then
-            gh release edit "$GITHUB_REF_NAME" --draft=false --latest="$LATEST"
+            gh release edit "$GITHUB_REF_NAME" --draft=false --latest="$latest"
           fi
-          if [ "$LATEST" = true ]; then
+          if [ "$latest" = true ]; then
             printf '%s\n' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
             docker buildx imagetools create --tag "$IMAGE:latest" "$IMAGE:$VERSION"
           fi
