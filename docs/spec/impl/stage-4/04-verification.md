@@ -51,7 +51,9 @@ to these IDs as follows; the reviewer checks the mapping (checklist item 3).
 | normalization limits and trimming | `S4-NRM-1`…`8` |
 | scrubbing (keys, Luhn, bearer, IP modes) | `S4-SCR-1`…`7` |
 | frame and message normalization; same error from other paths/lines → same hash; other type → other hash | `S4-GRP-1`…`4` |
+| framework errors, bundle names, minified functions and inline scripts: one error one issue, two errors two issues | `S4-GRP-5`…`8` |
 | lifecycle incl. resolved-in-release and ignore-until | `S4-ISS-3`…`6`, `S4-VAL-4` |
+| a full project deletes its oldest closed issue for a new one | `S4-ISS-9` |
 | flood guard; trim to 50 inside the insert transaction | `S4-STO-1`, `S4-STO-3` |
 | retention batches | `S4-MNT-1` |
 | spike formula, throttle | not built (change list #3, #10); digest guard `S4-ALR-4` |

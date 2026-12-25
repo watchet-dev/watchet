@@ -117,7 +117,7 @@ func (s *Service) emitAlert(ctx context.Context, tx *db.Tx, p *projectRow, issue
 	full := issue.fingerprint == fallbackFingerprint
 	if full {
 		alert.DetailID, alert.URL = "", "/w/"+w.Slug+"/errors/"+p.id
-		alert.Reason = fmt.Sprintf("The project reached its limit of %d issues; new kinds of errors are not reported until issues are deleted", p.maxIssues)
+		alert.Reason = fmt.Sprintf("The project reached its limit of %d issues; new kinds of errors are not reported until some are resolved, ignored or deleted", p.maxIssues)
 	}
 	rules, err := s.alerts.EffectiveRules(ctx, tx, p.workspace, alertSource, p.id, []string{kind})
 	if err != nil {

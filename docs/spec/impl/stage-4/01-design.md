@@ -276,8 +276,8 @@ line.
     the default components below;
   - default, with exceptions: for each kept exception in stored order, its type (`Error` when empty), then up to 5
     frames taken from the crashing end and listed crashing frame first: the in-app frames, or all frames when none
-    is in-app, each as `"{M}:{F}"` (`S4-GRP-2`); an exception with no frame adds `normalize(value)` (`S4-GRP-3`)
-    instead;
+    is in-app, each as `"{M}:{F}"` (`S4-GRP-2`), and after them the place message when the frames do not name the
+    place (`S4-GRP-5`…`8`); an exception with no frame adds `normalize(value)` (`S4-GRP-3`) instead;
   - default, with a message and no exception: `normalize(template)` (`S4-NRM-6`);
   - otherwise: `watchet:fallback:` + culprit, or `watchet:fallback:unknown`.
 
@@ -287,14 +287,36 @@ line.
   fragment removed, `\` → `/`, every `releases/<segment>/` removed, a leading `/var/www/<segment>/`,
   `/srv/<segment>/`, `/home/<segment>/` or `/app/` removed, `@<version>` removed from path segments
   (`.pnpm/react@18.3.1/` → `.pnpm/react/`), and in the last segment a bundle hash before the extension removed: a
-  `.` or `-` followed by 6 or more hex digits, or by exactly 8 characters of `[A-Za-z0-9_]` that contain a digit or
-  both cases (`main.3f9a1c.js` → `main.js`, `index-DiwrgTda.js` → `index.js`, `app-settings.js` kept). `F` = the
+  `.` or `-` followed by 6 or more hex digits with at least one of `0-9`, or by exactly 8 characters of `[A-Za-z0-9_]`
+  that contain a digit or both cases and are not one capitalized word (`main.3f9a1c.js` → `main.js`,
+  `index-DiwrgTda.js` → `index.js`, `app-settings.js` and `page-Settings.js` kept); more forms in `S4-GRP-6`. `F` = the
   function with `{closure:…}` → `{closure}`, `Object.<anonymous>` → `<anonymous>`, a trailing Go `.funcN` (and
   `.N` parts after it) removed. Line and column numbers are never used.
 - **S4-GRP-3** `normalize(text)`, in order: UUIDs → `<uuid>`; runs of 8 or more hex digits → `<hex>`; e-mail
   addresses → `<email>`; IPv4 and IPv6 addresses → `<ip>`; URL queries removed; ISO 8601 dates and times →
   `<ts>`; remaining runs of digits → `<n>`; quoted strings longer than 32 characters → `<str>`; whitespace
   collapsed to single spaces and trimmed; cut to 512 bytes.
+- **S4-GRP-5** Framework errors of PHP (platform `php`). An in-app frame without a function is the script that started
+  the request or command (`public/index.php`, `artisan`). It counts as in-app only when another in-app frame has a
+  function or when it is the crashing frame. Without an in-app frame the exception takes its last 5 frames and the
+  place message, so two framework errors of one type are two issues. The place message is the first line of the value
+  with a query (`(SQL: …)`, `(Connection: …, SQL: …)`) and the value of `Duplicate entry '…' for key` removed, the
+  path of a URL and an absolute file path → `<path>`, runs of 20 or more letters and digits with two or more numbers
+  → `<token>`, then `normalize` (`S4-GRP-3`): one error with changing ids, keys or paths stays one issue.
+- **S4-GRP-6** More bundle names. A second extension `.chunk`, `.min` or `.bundle` stays and the hash before it is
+  removed (`main.8f3a2b1c.chunk.js` → `main.chunk.js`). A hash is also exactly 8 characters of `[A-Z2-7]`
+  (`main-QLTKTTBU.js`), and 8 characters of `[A-Za-z0-9_-]` with a dash and both cases, unless every part between
+  dashes and underscores reads as a name (`app-B-x3k9Qa.js` → `app.js`, `User-Card-Row.js` kept). A script name that
+  is only a hash becomes `<hash>` (`S0rvKe2V.js` → `<hash>.js`): hex digits or 8 characters as above that do not read
+  as a name (`AppShell.js`, `s3Upload.js`, `my_app_2.js` kept); under `_app/immutable/` and `_nuxt/`, where the build
+  names every file, any bundle hash. A frame with `<hash>` in `M` adds the place message (`S4-GRP-5`).
+- **S4-GRP-7** Minified functions (platform `javascript`): in `F`, every name of 1 or 2 characters becomes `<v>`
+  (`e`, `t.value`, `new t`), because each build picks new ones. An exception with such a frame adds the place message
+  with the same replacement (`t.map is not a function` and `n.map is not a function` are one error). Other platforms
+  keep short names.
+- **S4-GRP-8** Inline scripts: a frame without a `module` whose file is an http or https address without a script
+  extension (`.js`, `.mjs`, `.cjs`, `.ts`, `.mts`, `.cts`, `.jsx`, `.tsx`, `.vue`, `.svelte`) has `M` = `<page>`, and
+  its exception adds the place message. One error on `/orders/123` and `/orders/124` is one issue.
 - **S4-GRP-4** Golden tests: each fixture of `internal/hub/errtrack/testdata/sentry/` (04-verification.md) has its
   expected normalized JSON and fingerprint. The same Laravel exception thrown from two deploy paths and on another
   line groups together; a different exception type does not; the browser fixture with a bundle hash changed groups
@@ -320,10 +342,11 @@ Then for each kept event, in order:
   `error_events` row with that `(project_id, id)` exists, the event is a duplicate: nothing else changes for it
   (`watchet_ingest_events_total{status="accepted"}` still counts it).
 - **S4-ISS-3** Issue: the row with `(project_id, fingerprint)`. When missing and the project already has
-  `max_issues` ordinary issues (all statuses, the fallback issue not counted), the event goes to the project's
-  fallback issue instead: fingerprint = 64 zeros (reserved; a SHA-256 result never equals it in practice, and the
-  grouping code maps a computed all-zero hash to the fallback too), title `Too many issues`, culprit empty, created
-  when missing. Deleting an ordinary issue frees its place for the next new fingerprint. A created issue takes
+  `max_issues` ordinary issues (all statuses, the fallback issue not counted) and cannot make room (`S4-ISS-9`), the
+  event goes to the project's fallback issue instead: fingerprint = 64 zeros (reserved; a SHA-256 result never
+  equals it in practice, and the grouping code maps a computed all-zero hash to the fallback too), title
+  `Too many issues`, culprit empty, created when missing. Deleting an ordinary issue frees its place for the next new
+  fingerprint. A created issue takes
   `first_seen_ms` = `last_seen_ms` = the event's timestamp, `last_received_ms`, title, culprit, level, platform,
   `first_release`, and a pending new-issue alert (`S4-ALR-7`).
 - **S4-ISS-4** A `resolved` issue, in order: (a) `received_ms − ts_ms` over 1 h and `ts_ms < resolved_ms` → late
@@ -340,6 +363,15 @@ Then for each kept event, in order:
   to `environments` when fewer than 10 are listed; `error_counts_1h` row of the receipt hour (Unix seconds of the
   hour start) incremented or inserted with 1; the user hash inserted into `error_user_hashes` when the issue has
   fewer than 1000, and `user_count + 1` when the insert added a row.
+
+- **S4-ISS-9** Making room: a new fingerprint in a project at or over `max_issues` deletes one closed issue with its
+  events, counts and user hashes, and gets an issue of its own with the usual new-issue alert. The `resolved` issue
+  with the oldest `last_seen_ms` goes first; without one, the `ignored` issue with the oldest `last_seen_ms`. Never
+  deleted: an `unresolved` issue, an ignored one whose `ignored_until_ms` has passed (it is open again), the fallback
+  issue, and an issue that received an event at or after this envelope's receipt time. `stored_bytes` shrinks by the
+  deleted events. A duplicate (`S4-ISS-2`) deletes nothing. One issue has at most 3213 rows (`S4-DB-5`); one envelope
+  deletes at most 5000, the chunk of `S4-MNT-1`, and its further new fingerprints go to the fallback issue. No audit
+  entry is written, as with retention.
 
 Once for the whole envelope, after its events:
 
@@ -359,9 +391,10 @@ Continuing the per-event steps of the issue transaction:
   (`dropped_budget + 1`).
 - **S4-STO-7** Lowering `storage_budget_mb` or `max_issues` (route 119) below current usage is allowed and deletes
   nothing: existing events and issues stay until retention or a delete removes them, while new events are not
-  stored (`S4-STO-2`) and new fingerprints go to the fallback issue (`S4-ISS-3`) as long as usage is at or over the
-  new value. The bounds of `S4-3` and `S4-DB-5` are therefore those of the largest value the project had within its
-  retention. Test: lower both below usage → nothing deleted, new data refused, accepted again once usage falls.
+  stored (`S4-STO-2`) and a new fingerprint takes the place of a closed issue (`S4-ISS-9`) or goes to the fallback issue
+  (`S4-ISS-3`) as long as usage is at or over the new value, so the number of issues does not grow. The bounds of
+  `S4-3` and `S4-DB-5` are therefore those of the largest value the project had within its retention. Test: lower
+  both below usage → nothing deleted, new data refused, accepted again once usage falls.
 - **S4-STO-3** Otherwise the event row is inserted and `stored_bytes` grows by `size`; then the issue's events
   beyond the newest 50 by `(ts_ms, id)` are deleted in the same transaction and `stored_bytes` shrinks by their
   sizes. After any commit no issue holds more than 50 events, and `stored_bytes` equals the sum of the project's
@@ -422,7 +455,8 @@ Continuing the per-event steps of the issue transaction:
 
 - **S4-ALR-8** The fallback issue (`S4-ISS-3`) takes a pending new-issue alert with its first event of each UTC day,
   besides those of `S4-ALR-7`. Whatever kind it emits says that the project reached its issue limit: `Reason` "The
-  project reached its limit of {max_issues} issues; new kinds of errors are not reported until issues are deleted",
+  project reached its limit of {max_issues} issues; new kinds of errors are not reported until some are resolved, ignored
+  or deleted",
   `DetailID` empty, `URL` `/w/<slug>/errors/<project id>`. It neither counts in the digest (`S4-ALR-4`) nor is dropped by
   it. Ignoring the fallback issue stops the notices.
 

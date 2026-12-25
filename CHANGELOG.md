@@ -34,6 +34,11 @@
 - One member or server can no longer take the hub's memory or all of its database connections: chart requests wait for one of
   two places, a list of agent commands leaves out results over 4 KiB, and long lists from an agent are refused while they
   are read.
+- Error grouping: different Laravel and PHP framework errors no longer share one issue, and frontend deploys or page
+  addresses no longer split one error into many. The affected issues regroup once after the upgrade: each comes back as a
+  new issue with an alert.
+- A project at its issue limit makes room for a new error by deleting its oldest resolved issue, or its oldest ignored one
+  when none is resolved. Open issues are never deleted.
 
 ## v0.4.0
 
