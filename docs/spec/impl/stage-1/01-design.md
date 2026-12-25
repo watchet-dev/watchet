@@ -165,10 +165,13 @@ All four calls take `(ctx, tx, …)`, use `tx.Now()` for time, and write only th
 - **S1-ENG-19** One condition (dedupe key) that opened 20 times within the last hour opens no new incident: its last one
   opens again (`state` open, `resolved_ms` NULL, `event_count + 1`, the ack cleared) with its `opened` message held
   (`held`). The next `alerting_remind` run sends it when the incident is still open; an incident that resolves first
-  stays silent, so a condition that flips for hours leaves at most 20 incidents an hour and one message a minute.
+  stays silent, so a condition that flips for hours leaves at most 20 incidents an hour and one message a minute. The
+  incident keeps its start, so its duration then counts the working minutes between the openings too.
 - **S1-ENG-20** One object leaves at most 200 incidents of one kind within an hour. Further ones are not recorded, and the
-  workspace gets the point `alert_flood` (source `workspace`, warning, `DefaultOn`), once an hour for each object.
-  Other kinds of the object, `Mandatory` kinds and hub events do not count and are not cut off.
+  workspace gets the point `alert_flood` (source `workspace`, warning, `DefaultOn`), once an hour for each object, unless
+  the object is muted, its rule is off or a maintenance window covers it. A condition that opens first over the limit
+  is not announced later either. Other kinds of the object, `Mandatory` kinds, hub events and the single notices a
+  window holds (`S20-ALR-5` counts them) are not cut off.
 
 ### hub_health
 

@@ -28,6 +28,13 @@ func (e *Engine) flooded(ctx context.Context, tx *db.Tx, event Event, k KindSpec
 	if k.Name == floodKind {
 		return true, nil
 	}
+	if covered, err := e.covered(ctx, tx, event, k, tx.Now()); err != nil || covered {
+		// The message after the window tells how many single notices it held (S20-ALR-5).
+		return !k.Point, err
+	}
+	if silenced, err := e.silenced(ctx, tx, event, k); err != nil || silenced {
+		return true, err
+	}
 	notice := Event{
 		WorkspaceID: event.WorkspaceID, SourceType: "workspace", SourceID: event.WorkspaceID, DetailID: event.SourceID,
 		SourceName: event.SourceName, Kind: floodKind, Severity: Warning, URL: event.URL,
@@ -38,4 +45,13 @@ func (e *Engine) flooded(ctx context.Context, tx *db.Tx, event Event, k KindSpec
 		return true, err
 	}
 	return true, e.Notify(ctx, tx, notice)
+}
+
+// silenced reports whether nobody wants to hear of the event: its rule is off or its object is muted.
+func (e *Engine) silenced(ctx context.Context, tx *db.Tx, event Event, k KindSpec) (bool, error) {
+	r, err := matchRule(ctx, tx, scopeID(event.WorkspaceID), event)
+	if err != nil || !r.Enabled {
+		return true, err
+	}
+	return e.muted(ctx, incident{Event: event}, k, tx.Now())
 }

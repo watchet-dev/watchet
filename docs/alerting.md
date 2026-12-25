@@ -164,7 +164,8 @@ are single notices with nothing to resolve.
 
 A problem that comes and goes more than 20 times an hour does not fill the list: its last incident opens again, and
 you get a message when it stays open for about a minute. When one object causes more than 200 incidents of one kind
-within an hour, the hub stops recording them and says so with "Too many alerts".
+within an hour, the hub stops recording them and says so with "Too many alerts": look at the object itself then, a new
+problem of this kind may be among those left out.
 
 When the object of an incident disappears (a site is deleted, a container removed, a disk unmounted), the incident
 closes with "alert closed" instead of a recovery.

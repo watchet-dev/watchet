@@ -96,6 +96,47 @@ func TestS1_ENG_20_ManyIncidentsOfOneObjectAreCutOff(t *testing.T) {
 	}
 }
 
+func TestS1_ENG_20_FloodOfASilencedObjectIsNotTold(t *testing.T) {
+	t.Parallel()
+	for name, silence := range map[string]func(f *muteFixture){
+		"mute":   func(f *muteFixture) { f.muteFor(24 * time.Hour) },
+		"rule":   func(f *muteFixture) { f.sql("UPDATE alert_rules SET enabled = 0 WHERE kind = 'test_down'") },
+		"window": func(f *muteFixture) { f.window("run", "s", time.Hour) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f, _ := newWindowFixture(t)
+			silence(f)
+			for n := range maxIncidents + 5 {
+				f.write(func(ctx context.Context, tx *db.Tx) error {
+					event := f.event("test_down", Warning, "down")
+					event.DetailID = fmt.Sprintf("mount-%d", n)
+					return f.engine.Open(ctx, tx, event)
+				})
+			}
+			if got := f.count("kind = 'test_down'"); got != maxIncidents {
+				t.Errorf("%d incidents, want %d", got, maxIncidents)
+			}
+			if got := f.count("kind = 'alert_flood'"); got != 0 {
+				t.Errorf("%d flood notices, want none", got)
+			}
+		})
+	}
+}
+
+// The message after a window tells how many notices it held (S20-ALR-5).
+func TestS1_ENG_20_NoticesInAWindowAreAllRecorded(t *testing.T) {
+	t.Parallel()
+	f, _ := newWindowFixture(t)
+	f.window("run", "", time.Hour)
+	for n := range maxIncidents + 5 {
+		f.notice("test_notice", fmt.Sprintf("issue-%d", n))
+	}
+	if got := f.count("kind = 'test_notice'"); got != maxIncidents+5 {
+		t.Fatalf("%d notices, want %d", got, maxIncidents+5)
+	}
+}
+
 func TestS1_OUT_10_OneOtherChannelTellsAboutAFailingOne(t *testing.T) {
 	t.Parallel()
 	f := newMuteFixture(t)
