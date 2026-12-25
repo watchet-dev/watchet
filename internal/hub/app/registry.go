@@ -425,8 +425,8 @@ func (m *backupModule) Register(a *App, r *httpx.Router) error {
 
 // report opens an alert when the scheduled backup of the hub failed and closes it when one is made again (S0-BAK-12).
 func (m *backupModule) report(ctx context.Context, failure error) error {
-	if errors.Is(failure, context.Canceled) {
-		return nil // the hub stops
+	if errors.Is(failure, context.Canceled) || errors.Is(failure, selfbackup.ErrRunning) {
+		return nil // the hub stops, or somebody makes a backup right now
 	}
 	event := alerting.Event{
 		SourceType: "hub", SourceID: "hub", SourceName: "Hub backup", Kind: selfBackupAlert, Severity: alerting.Warning,
