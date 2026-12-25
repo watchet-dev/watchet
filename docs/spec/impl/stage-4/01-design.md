@@ -246,13 +246,23 @@ line.
 
 - **S4-SCR-1** Sensitive keys: a key matching, case-insensitively and anywhere in the key,
   `password|passwd|secret|token|api[_-]?key|auth|authorization|cookie|session|csrf|xsrf|credit|card|cvv|ssn|private[_-]?key`
-  has its value replaced by `[Filtered]`. Applied to tag keys, breadcrumb `data` keys and `extra` keys at every
-  depth.
+  has its value replaced by `[Filtered]`; so have the keys `http.query`, `http.fragment`, `url.query`,
+  `url.fragment` and `query_string`. Applied to tag keys, breadcrumb `data` keys and `extra` keys at every depth.
 - **S4-SCR-2** Sensitive values, in every kept string (exception values, messages, breadcrumb messages and data,
   tag values, `extra`, context lines, `user.id`, `user.username`, `transaction`): a run of 13–19 digits, optionally
   split by single spaces or dashes, that passes the Luhn check → `[Filtered]`; `Bearer ` (case-insensitive)
   followed by a token → `Bearer [Filtered]`; a URL's query and fragment are removed (`https://x/y?a=b#c` →
-  `https://x/y`).
+  `https://x/y`). In the strings a running program wrote (exception values, messages, `transaction`, tag values,
+  fingerprints, contexts, `extra`, breadcrumb messages and data, `user.id`, `user.username`), not in lines of code
+  and frame names, also:
+  - an address without a host at the start of the string or after a space, quote, bracket, `=` or comma loses its
+    query and fragment too (`/reset?token=x` → `/reset`);
+  - the value of a sensitive key (`S4-SCR-1`) in `key=value`, `"key": value` and `'key' => value` → `[Filtered]`;
+    `key: value` without quotes stays, as `token: unexpected end` is ordinary text;
+  - a statement after `SQL: ` ends at its first `VALUES`, `SET`, `WHERE` or `HAVING` with `[Filtered]`, with all that
+    follows it: Laravel writes the values into it without quotes;
+  - the values in `Duplicate entry '…' for key`, `Key (…)=(…)` and `Failing row contains (…` → `[Filtered]`;
+  - an email address → `<email>`, unless `keep_email`.
 - **S4-SCR-3** Never stored, whatever the toggles: request cookies, `request.data`, `request.query_string`,
   `request.env`, and every request header except `User-Agent`, `Referer` and `Content-Type` (so `Cookie`,
   `Set-Cookie` and `Authorization` never pass). `request.url` and `Referer` keep scheme, host and path only.

@@ -230,7 +230,7 @@ func TestS4_ALR_5_AlertReason(t *testing.T) {
 			t.Fatal("message was included with the wrong toggle")
 		}
 	}
-	scrubValues(&event)
+	scrubValues(&event, false)
 	if got := alertReason(event, true); strings.Count(got, "<ip>") != 4 || strings.Contains(got, "192.0.2.") {
 		t.Fatal("stored value scrubbing prevented outbound IP masking")
 	}

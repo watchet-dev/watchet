@@ -388,6 +388,70 @@ func TestS4_SCR_1_SensitiveKeysBeforeTruncation(t *testing.T) {
 	}
 }
 
+func TestS4_SCR_1_S4_SCR_2_SecretsInsideTexts(t *testing.T) {
+	t.Parallel()
+	const insert = `SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry '+79990001122' for key 'users.phone' ` +
+		`(Connection: mysql, SQL: insert into ` + "`users` (`phone`, `password`)" + ` values (+79990001122, $2y$12$canary)`
+	for _, tc := range []struct{ name, in, want string }{
+		{"page of the same site", "/reset-password?token=canary&email=x#frag", "/reset-password"},
+		{"page inside a text", `GET /reset/a?code=canary failed, see "/help#canary"`, `GET /reset/a failed, see "/help"`},
+		{"question", "Is /tmp full? Yes / no? #1", "Is /tmp full? Yes / no? #1"},
+		{"email", "No user 'jane.doe+x@mail.example.com' in app@1.2.3", "No user '<email>' in app@1.2.3"},
+		{"pairs", "host=db;password=canary; api_key='two words' user=app", "host=db;password=[Filtered]; api_key=[Filtered] user=app"},
+		{"JSON", `body {"password":"ca\"nary x","n":1,"token": 42}`, `body {"password":[Filtered],"n":1,"token": [Filtered]}`},
+		{"escaped JSON", `{\"secret\":\"canary two\",\"n\":1}`, `{\"secret\":[Filtered],\"n\":1}`},
+		{"cut JSON", `{"api_key":"canary two`, `{"api_key":[Filtered]`},
+		{"PHP array", `['password' => 'canary']`, `['password' => [Filtered]]`},
+		{"words", "Unexpected token: }, session: not found", "Unexpected token: }, session: not found"},
+		{"Laravel insert", insert, `SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry '[Filtered]' for key 'users.phone' ` +
+			`(Connection: mysql, SQL: insert into ` + "`users` (`phone`, `password`)" + ` values [Filtered]`},
+		{"Laravel select", "x (SQL: select * from `t` where `name` = Jane Doe limit 1)", "x (SQL: select * from `t` where [Filtered]"},
+		{"Laravel update", "x (SQL: update `t` set `name` = Jane)", "x (SQL: update `t` set [Filtered]"},
+		{"SQLAlchemy", "boom\n[SQL: INSERT INTO t (a) VALUES (%(a)s)]\n[parameters: {'a': 'canary'}]", "boom\n[SQL: INSERT INTO t (a) VALUES [Filtered]"},
+		{"PostgreSQL key", "DETAIL:  Key (lower(phone))=(+7 (999) 1) already exists.\nnext", "DETAIL:  Key (lower(phone))=([Filtered]) already exists.\nnext"},
+		{"PostgreSQL row", "DETAIL:  Failing row contains (1, Jane, null).\nnext", "DETAIL:  Failing row contains ([Filtered]\nnext"},
+	} {
+		got := maskText(tc.in, false)
+		if got != tc.want {
+			t.Errorf("%s:\n got %s\nwant %s", tc.name, got, tc.want)
+		}
+		if again := maskText(got, false); again != got {
+			t.Errorf("%s: a second pass changed it to %s", tc.name, again)
+		}
+	}
+	if got := maskText("jane@mail.example.com", true); got != "jane@mail.example.com" {
+		t.Errorf("a project that keeps emails stored %s", got)
+	}
+
+	const body = `{
+		"transaction":"/reset?token=canary",
+		"user":{"id":"canary@example.test","username":"canary@example.test"},
+		"tags":{"page":"/reset?token=canary","http.query":"canary"},
+		"exception":{"type":"QueryException","value":"x (SQL: update users set remember_token = canary)",
+			"stacktrace":{"frames":[{"filename":"a.js","function":"f","context_line":"const re = /a?b/, token=read()"}]}},
+		"breadcrumbs":[{"message":"to /reset?token=canary","data":{"to":"/reset?token=canary","url":"/api?key=canary","http.query":"canary","http.fragment":"canary"}}],
+		"extra":{"next":{"url.query":"canary","query_string":"canary","from":"/reset?token=canary"}}
+	}`
+	cfg := testProjectPrivacy()
+	cfg.keepExtra = true
+	e := normalize([]byte(body), "", fixtureReceived, true)
+	scrub(&e, cfg, netip.Addr{})
+	deriveLabels(&e)
+	data, err := json.Marshal(e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(data, []byte("canary")) {
+		t.Errorf("scrubbed event kept a value: %s", data)
+	}
+	if line := e.Exceptions[0].Frames[0].ContextLine; line != "const re = /a?b/, token=read()" {
+		t.Errorf("a line of code became %s", line)
+	}
+	if e.Title != "QueryException: x (SQL: update users set [Filtered]" {
+		t.Errorf("title = %s", e.Title)
+	}
+}
+
 // Not parallel: testing.AllocsPerRun counts the allocations of the whole process.
 func TestS4_NRM_1_RepeatedKeysBoundedWork(t *testing.T) {
 	const keys, repeats = 400, 2000

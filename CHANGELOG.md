@@ -52,6 +52,10 @@
   new issue with an alert.
 - A project at its issue limit makes room for a new error by deleting its oldest resolved issue, or its oldest ignored one
   when none is resolved. Open issues are never deleted.
+- **Scrub sensitive data** now also covers addresses without a host (`/reset-password?token=…`), `password=…` and
+  `"password": "…"` inside texts, the values in database error messages, and email addresses unless **Keep user email** is
+  on. It applies to new events: events and issue titles stored before stay as they are until they expire or you delete
+  the issue.
 
 ## v0.4.0
 

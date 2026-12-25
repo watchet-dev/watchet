@@ -158,7 +158,7 @@ func alertReason(event Event, includeMessage bool) string {
 	} else if len(event.Exceptions) > 0 {
 		typ = firstString(event.Exceptions[len(event.Exceptions)-1].Type, "Error")
 	}
-	filter := func(value string) string { return cutBytes(maskContact(maskValue(value)), 100) }
+	filter := func(value string) string { return cutBytes(maskContact(maskText(value, true)), 100) }
 	reason := filter(typ)
 	if event.Culprit != "" {
 		reason += " at " + filter(event.Culprit)

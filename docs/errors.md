@@ -76,8 +76,9 @@ error text unless **Error text in alerts** is on. Mute a project from the **Mute
 The hub drops cookies, request bodies and every request header except User-Agent, Referer and Content-Type.
 In the project's **Privacy** settings:
 
-- **Scrub sensitive data** (on by default) replaces values under sensitive keys, card numbers, bearer tokens and
-  URL query strings with `[Filtered]`;
+- **Scrub sensitive data** (on by default) removes query strings from addresses and replaces values under sensitive
+  keys, card numbers, bearer tokens and the values in database error messages with `[Filtered]`. Email addresses in
+  texts become `<email>` unless **Keep user email** is on;
 - **User IP address**: shorten (default: IPv4 to /24, IPv6 to /48), keep full or drop;
 - **Keep user email** and **Keep extra data**: off by default.
 
