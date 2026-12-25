@@ -1,5 +1,4 @@
 // The form of a status page: its state, what it sends and what it refuses before sending (S21-PG-1, S21-BLK-1).
-import type { Lang } from '#lib/api/types/core.js';
 import type {
 	BlockKind,
 	LoadMetric,
@@ -15,11 +14,11 @@ const SLUG = /^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$/;
 
 export type PageForm = PageDraft;
 
-export const emptyPage = (time_zone: string, lang: Lang): PageForm => ({
+export const emptyPage = (time_zone: string): PageForm => ({
 	slug: '',
 	title: '',
 	intro: '',
-	lang,
+	lang: 'auto',
 	time_zone,
 	enabled: false,
 	indexed: false,

@@ -62,6 +62,9 @@ export default {
 		'Another name brings another code too: the links you gave out stop opening.',
 	'status.form.intro': 'Text under the title',
 	'status.form.lang': 'Language',
+	'status.form.lang_auto': "As in the visitor's browser",
+	'status.form.lang_auto_help':
+		'English when the browser has neither English nor Russian. Your own texts are not translated.',
 	'status.form.time_zone': 'Time zone',
 	'status.form.hide_incidents': 'Hide incidents',
 	'status.form.hide_incidents_hint':

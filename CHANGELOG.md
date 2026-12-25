@@ -62,6 +62,12 @@
 - Enter in the object search of a maintenance form or a report form no longer starts the maintenance or sends the report.
 - A hub that migrates a large database for minutes is no longer reported as unhealthy meanwhile.
 - A new release is published only when its hub image is ready.
+- A status page speaks the language of the visitor's browser, English or Russian. New pages start with this; pages made
+  before keep their language until you choose **As in the visitor's browser** in the form. See [Status
+  pages](docs/status-pages.md#make-a-page).
+- Migration 0039 allows this choice; the pages there are stay as they are.
+- Fix the sign-in page declaring itself English while it was shown in Russian: browsers offered to translate it, and
+  screen readers read it with an English voice.
 
 ## v0.4.0
 

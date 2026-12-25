@@ -31,6 +31,8 @@ var (
 	kinds = []string{Site, Heartbeat, Server, BackupJob, ErrorProject}
 	// Metrics are the values a server's block may show, in percent (S21-BLK-4).
 	Metrics = []string{"cpu", "memory", "disk"}
+	// languages of a page; auto is the one of the visitor's browser, which only the browser knows (S21-UI-2).
+	languages = []string{"auto", "en", "ru"}
 
 	validSlug = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$`)
 )
@@ -97,8 +99,8 @@ func (i Input) Validate() httpx.FieldErrors {
 	if len([]rune(i.Intro)) > maxIntro {
 		errs.Add("intro", problem("too_long", "expected at most 500 characters"))
 	}
-	if i.Lang != "en" && i.Lang != "ru" {
-		errs.Add("lang", problem("invalid", "expected en or ru"))
+	if !slices.Contains(languages, i.Lang) {
+		errs.Add("lang", problem("invalid", "expected auto, en or ru"))
 	}
 	errs.Add("items", itemsError(i.Items, i.Enabled))
 	errs.Add("rid", httpx.RIDError(i.RID))

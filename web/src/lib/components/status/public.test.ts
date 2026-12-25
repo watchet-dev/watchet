@@ -1,9 +1,24 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { i18n } from '#lib/i18n/index.svelte.js';
-import { barsOf, blockState, loadSlots, newest, uptimeText } from './public.js';
+import { barsOf, blockState, loadSlots, newest, pageLang, uptimeText } from './public.js';
 
 beforeEach(() => {
 	i18n.lang = 'en';
+});
+
+describe('pageLang', () => {
+	it('S21-UI-2 keeps the language the team set', () => {
+		expect(pageLang('ru', ['en-US'])).toBe('ru');
+		expect(pageLang('en', ['ru'])).toBe('en');
+	});
+
+	it("S21-UI-2 takes the first of the visitor's languages it has, else English", () => {
+		expect(pageLang('auto', ['ru-RU', 'en'])).toBe('ru');
+		expect(pageLang('auto', ['en-GB', 'ru'])).toBe('en');
+		expect(pageLang('auto', ['kk', 'RU', 'en'])).toBe('ru');
+		expect(pageLang('auto', ['de-DE', 'fr'])).toBe('en');
+		expect(pageLang('auto', [])).toBe('en');
+	});
 });
 
 describe('barsOf', () => {

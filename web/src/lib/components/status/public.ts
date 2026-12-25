@@ -1,9 +1,17 @@
 // How the public page reads what the hub gives it. Texts are in the page's own language, times in its zone.
-import type { PublicBlock, PublicDay, PublicState } from '#lib/api/types/status.js';
+import type { Lang } from '#lib/api/types/core.js';
+import type { PageLang, PublicBlock, PublicDay, PublicState } from '#lib/api/types/status.js';
 import type { Tone } from '#lib/components/common/styles.js';
 import { downtimeTone, type DayTone } from '#lib/components/sites/chart.js';
 import { i18n, t, tn } from '#lib/i18n/index.svelte.js';
 import { formatDurationShort, formatUptime } from '#lib/utils/format.js';
+
+/** The language a page speaks: the one set, or the first of the visitor's languages Watchet has (S21-UI-2). */
+export function pageLang(set: PageLang, visitor: readonly string[]): Lang {
+	if (set !== 'auto') return set;
+	const known = visitor.map((tag) => tag.toLowerCase().split('-')[0]);
+	return known.find((lang) => lang === 'en' || lang === 'ru') ?? 'en';
+}
 
 export const stateTone: Record<PublicState, Tone> = {
 	up: 'success',
