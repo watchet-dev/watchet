@@ -760,3 +760,34 @@ func TestS2_DB_0_S2_DB_2_S2_6_RestoreSiteHeaders(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestS0_BAK_12_FailedScheduledBackupAlerts(t *testing.T) {
+	h, a := fixture(t)
+	dir := filepath.Join(a.Config.DataDir, "backups")
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	states := func() []map[string]any {
+		return h.Read(t, "SELECT state FROM incidents WHERE kind = 'selfbackup_failed'")
+	}
+	for range 2 {
+		if err := h.RunJob("selfbackup"); err == nil {
+			t.Fatal("the backup did not fail")
+		}
+	}
+	if got := states(); len(got) != 1 || got[0]["state"] != "open" {
+		t.Fatalf("incidents after two failures: %v", got)
+	}
+	if err := os.Remove(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.RunJob("selfbackup"); err != nil {
+		t.Fatal(err)
+	}
+	if got := states(); len(got) != 1 || got[0]["state"] != "resolved" {
+		t.Fatalf("incidents after a good backup: %v", got)
+	}
+}

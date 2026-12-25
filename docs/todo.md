@@ -121,6 +121,10 @@ Work the existing features still need: bugs, gaps, tests, performance and cleanu
       front of the hub needs a certificate for each such name (with Caddy, on-demand TLS that asks the hub whether it
       knows the name), so [install.md](install.md) and the installer change too.
 
+- [ ] **Later: dumps checked from outside the server.** Only the agent of a server checks its repository, so nobody
+      notices when a server that was taken over reports good checks of spoiled dumps. The docs name `restic check` from
+      another machine; few people will run it, so find a way that needs no work from them, or drop the item.
+
 ## Tests
 
 - [ ] `internal/hub/sites/api/read_test.go`: the read-route test for `S2-API-7`…`11` checks only status 200; seed

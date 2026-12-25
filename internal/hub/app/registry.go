@@ -11,6 +11,7 @@ import (
 
 	"github.com/watchet-dev/watchet/internal/hub/access"
 	"github.com/watchet-dev/watchet/internal/hub/account"
+	"github.com/watchet-dev/watchet/internal/hub/alerting"
 	alertingapi "github.com/watchet-dev/watchet/internal/hub/alerting/api"
 	"github.com/watchet-dev/watchet/internal/hub/auth"
 	"github.com/watchet-dev/watchet/internal/hub/backups"
@@ -395,6 +396,8 @@ func (operationsModule) Register(a *App, r *httpx.Router) error {
 func (operationsModule) Start(context.Context) error { return nil }
 func (operationsModule) Stop(context.Context) error  { return nil }
 
+const selfBackupAlert = "selfbackup_failed"
+
 type backupModule struct{ a *App }
 
 func (*backupModule) Name() string { return "selfbackup" }
@@ -402,13 +405,42 @@ func (*backupModule) Name() string { return "selfbackup" }
 func (m *backupModule) Register(a *App, r *httpx.Router) error {
 	m.a = a
 	a.SelfBackup.Register(r)
+	if err := a.Alerting.RegisterKind(alerting.KindSpec{
+		Name: selfBackupAlert, SourceType: "hub", Severity: alerting.Warning, DefaultOn: true, HubLevel: true,
+	}); err != nil {
+		return err
+	}
 	schedule, err := jobs.Cron("30 3 * * *", time.UTC)
 	if err != nil {
 		return err
 	}
 	return a.Jobs.Register(jobs.Job{
 		Name: "selfbackup", Schedule: schedule, Timeout: selfbackup.CreateTimeout,
-		Run: func(ctx context.Context) error { _, err := a.SelfBackup.Create(ctx, "schedule"); return err },
+		Run: func(ctx context.Context) error {
+			_, err := a.SelfBackup.Create(ctx, "schedule")
+			return errors.Join(err, m.report(ctx, err))
+		},
+	})
+}
+
+// report opens an alert when the scheduled backup of the hub failed and closes it when one is made again (S0-BAK-12).
+func (m *backupModule) report(ctx context.Context, failure error) error {
+	if errors.Is(failure, context.Canceled) {
+		return nil // the hub stops
+	}
+	event := alerting.Event{
+		SourceType: "hub", SourceID: "hub", SourceName: "Hub backup", Kind: selfBackupAlert, Severity: alerting.Warning,
+		Reason: "backup succeeded", URL: "/admin/backups",
+	}
+	return m.a.DB.Write(context.WithoutCancel(ctx), func(tx *db.Tx) error {
+		if failure == nil {
+			return m.a.Alerting.Resolve(ctx, tx, event)
+		}
+		event.Reason = failure.Error()
+		if errors.Is(failure, db.ErrDiskLow) {
+			event.Reason = "no room on the disk"
+		}
+		return m.a.Alerting.Open(ctx, tx, event)
 	})
 }
 

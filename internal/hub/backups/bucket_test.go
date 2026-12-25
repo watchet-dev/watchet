@@ -393,14 +393,14 @@ func TestS14_MOV_1_S14_MOV_4_DamagedDiskFileHoldsUpNothingElse(t *testing.T) {
 	if versions := m.s3.Versions("hub", m.key(f, dataPath(name))); len(versions) != 1 {
 		t.Fatalf("the damaged file was stored %d times", len(versions))
 	}
-	status, err := m.storage.MoveStatus(t.Context())
-	if err != nil || status == nil || status.ReposLeft != 1 || !strings.Contains(status.Error, "damaged on the hub disk") {
-		t.Fatalf("move status = %+v, %v", status, err)
-	}
-	for id, storage := range map[string]string{first: "disk", second: "bucket"} {
-		if rows := h.Read(t, "SELECT storage FROM backup_repos WHERE id=?", id); rows[0]["storage"] != storage {
-			t.Fatalf("repository %s is in %v, want %s", id, rows[0]["storage"], storage)
+	for _, id := range []string{first, second} {
+		if rows := h.Read(t, "SELECT storage FROM backup_repos WHERE id=?", id); rows[0]["storage"] != "bucket" {
+			t.Fatalf("repository %s is in %v", id, rows[0]["storage"])
 		}
+	}
+	const kind = "backup_files_damaged"
+	if n, reason := m.spy.count(kind), m.spy.reason(kind); n != 1 || !strings.Contains(reason, dataPath(name)) {
+		t.Fatalf("%d notices about the damaged file, the last: %s", n, reason)
 	}
 }
 

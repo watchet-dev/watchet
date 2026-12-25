@@ -163,6 +163,9 @@ this order: `manifest.json`, `watchet.db`.
   `selfbackup.download`.
 - **S0-BAK-11** `POST /api/watchet/self-backups` has 10 minutes, as the scheduled job does, instead of the general
   request deadline, so a database that takes longer to copy than an ordinary request is still backed up.
+- **S0-BAK-12** A scheduled self-backup that fails opens the hub-level alert `selfbackup_failed` (warning, URL
+  `/admin/backups`) with the error as its reason; the next one that succeeds resolves it. It is no health component: the
+  hub itself works, and its public health stays green.
 
 ## CLI (`cmd/hub`, `internal/hub/cli`)
 

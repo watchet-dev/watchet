@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/watchet-dev/watchet/internal/hub/alerting"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/gateway"
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
@@ -187,6 +188,17 @@ func decodeAgentStatus(data json.RawMessage) (reportedStatus, string) {
 	return status, status.invalidField()
 }
 
+// noteSourceRemoved tells once that an enabled job makes no backups any more (S5-ALR-6).
+func (s *Service) noteSourceRemoved(ctx context.Context, tx *db.Tx, workspace, id string) error {
+	job, err := scheduleJobByID(ctx, tx, workspace, id)
+	if err != nil {
+		return err
+	}
+	event := jobEvent(job, "backup_source_removed", "the agent no longer reports it")
+	event.Severity = alerting.Warning
+	return s.policy.alerts.Notify(ctx, tx, event)
+}
+
 func (s *Service) updateSources(ctx context.Context, tx *db.Tx, peer gateway.Peer, sources []reportedSource) error {
 	existing, err := reportedSourceRows(ctx, tx, peer.ServerID)
 	if err != nil {
@@ -205,6 +217,11 @@ func (s *Service) updateSources(ctx context.Context, tx *db.Tx, peer gateway.Pee
 			}
 			if old.jobID != "" {
 				if err := s.policy.alerts.ResolveAll(ctx, tx, "backup_job", old.jobID, "source removed"); err != nil {
+					return err
+				}
+			}
+			if old.enabled {
+				if err := s.noteSourceRemoved(ctx, tx, peer.WorkspaceID, old.jobID); err != nil {
 					return err
 				}
 			}

@@ -107,6 +107,18 @@ func TestS5_SRC_1_S5_SRC_2_S5_SRC_3_ReportsUpsertAndCapSources(t *testing.T) {
 	}
 }
 
+func TestS5_ALR_6_RemovedSourceOfAnEnabledJobIsToldOnce(t *testing.T) {
+	f, m := schedulerFixture(t)
+	agent := connectPolicyAgent(t, f, &m.policyModule)
+	reportSources(t, f, agent, "on", "off", "stays")
+	f.hub.Exec(t, `UPDATE backup_jobs SET enabled=1, enabled_ms=1 WHERE source_id IN (SELECT id FROM backup_sources WHERE name='on')`)
+	reportSources(t, f, agent, "stays")
+	reportSources(t, f, agent, "stays")
+	if got := m.spy.count("backup_source_removed"); got != 1 {
+		t.Fatalf("%d notices, want 1", got)
+	}
+}
+
 func TestS5_SRC_4_FileErrorKeepsSourcesAndJobs(t *testing.T) {
 	f, m := schedulerFixture(t)
 	agent := connectPolicyAgent(t, f, &m.policyModule)

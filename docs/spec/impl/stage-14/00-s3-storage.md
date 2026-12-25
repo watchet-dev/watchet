@@ -154,7 +154,7 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
 
 - **S14-MOV-1** With the hub bucket checked (`S14-HUB-1`), job `backups_move` (every minute, at most 10 minutes of
   work a run) moves the hub-target repositories still on the disk, one at a time, archived ones included; one with a
-  damaged or unreadable file stays unfinished while the next ones move (`S14-MOV-4`). It does
+  file the disk cannot read stays unfinished while the next ones move. It does
   not start a repository whose maintenance window is open or closing or whose maintenance command is not final.
 - **S14-MOV-2** While a repository moves (`move_state` set), uploads go to the bucket; downloads, lists and
   config read the bucket first and the disk second; a lock is deleted from both; no maintenance is claimed or
@@ -165,7 +165,8 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
 - **S14-MOV-4** Verify: every disk file is read back from the bucket; its size and SHA-256 must match (the name,
   or the disk file's hash for `config`). A mismatch puts that file again and verification goes on at the next run. When
   the bucket holds exactly what the disk holds, the file was damaged on the disk before the move: it is not put again,
-  the repository stays unfinished with that error, and the other repositories move on.
+  the move finishes with it, and its last transaction sends `backup_files_damaged` (source `backup_repo`, critical,
+  point, mandatory) with the number of such files and the first one.
 - **S14-MOV-5** When every file verified, one write sets the repository's storage to the bucket and records the
   move's start and end; then the disk repository directory is removed. Its trash on the disk stays until it
   expires (`S5-HK-1`) and is still read by the point-in-time view, `trash list` and `trash restore` (which puts a

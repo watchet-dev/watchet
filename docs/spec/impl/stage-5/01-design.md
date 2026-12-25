@@ -516,6 +516,7 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
   | `backup_retention_lowered` | `backup_job` | info | point, mandatory; `S5-RET-2` |
   | `backup_read_access` | `backup_repo` | info | point, mandatory; route 142 (a CLI token, `S5-CLI-2`, sends none: its audit row records it); `S5-ALR-5` |
   | `backup_storage_low` | `hub` | critical | state, hub level; `S5-BUD-2` |
+  | `backup_source_removed` | `backup_job` | warning | point; `S5-ALR-6` |
 
 - **S5-ALR-3** Event fields: `SourceName` = `<source> @ <server name>` (job) or the server name (repository);
   `URL` = `/w/<slug>/backups/<job id>` or `/w/<slug>/backups?repo=<repo id>`, `/admin/settings` for the hub kind;
@@ -526,6 +527,9 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
 - **S5-ALR-5** Rotating the agent token of a server (`S1-SRV-4`) whose repository holds an initialized restic
   repository raises `backup_read_access`, in the rotation's transaction, naming the user: the agent that takes the new
   token can read the backups as a read token can. A server without backups raises nothing.
+- **S5-ALR-6** An agent report without a source whose job is enabled sends `backup_source_removed` for the job in the
+  report's transaction, after its open alerts are closed (`S5-ALR-4`): the job makes no backups from then on. The next
+  reports without the source send nothing; a disabled job sends nothing.
 
 ## Housekeeping (`backups`)
 

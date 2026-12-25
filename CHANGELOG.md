@@ -41,6 +41,10 @@
 - An object that opens and closes the same alert more than 20 times an hour keeps one incident that opens again, and is
   announced when it stays open for a minute. More than 200 incidents of one kind about one object within an hour are cut
   off with the notice "Too many alerts".
+- An enabled backup whose source disappears from the agent's list sends an alert once.
+- The hub alerts when its own scheduled backup fails.
+- A move to the hub's bucket finishes also when a file was already damaged on the disk, with a critical alert that
+  names it.
 - A tenth of a workspace's daily emails is kept for objects that had no email that day, so a few noisy ones cannot silence
   the rest.
 - Error grouping: different Laravel and PHP framework errors no longer share one issue, and frontend deploys or page

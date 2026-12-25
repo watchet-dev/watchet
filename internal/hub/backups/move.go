@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"sync"
 	"syscall"
 	"time"
@@ -119,7 +120,7 @@ func (s *Service) moveRepositories(ctx context.Context) error {
 			if ctx.Err() == nil {
 				s.move.fail(fmt.Errorf("%s: %w", repo.name, err), s.clock.Now())
 			}
-			if errors.Is(err, errDamagedFile) || errors.Is(err, syscall.EIO) {
+			if errors.Is(err, syscall.EIO) {
 				// The fault is in this repository's files: it must not hold up the others.
 				continue
 			}
@@ -225,7 +226,7 @@ func (s *Service) copyFiles(ctx context.Context, root *os.Root, disk diskObjects
 }
 
 // verifyFiles reads every disk file back from the bucket; a mismatch is put again and checked at the next run, unless
-// the disk file itself is damaged (S14-MOV-4).
+// the disk file itself is damaged: another copy cannot verify, so it moves as it is and is noted as not good (S14-MOV-4).
 func (s *Service) verifyFiles(ctx context.Context, root *os.Root, disk diskObjects, bucket *bucketObjects, id string, files []moveFile) (bool, error) {
 	s.move.mu.Lock()
 	if s.move.verified == nil {
@@ -238,41 +239,21 @@ func (s *Service) verifyFiles(ctx context.Context, root *os.Root, disk diskObjec
 	}
 	s.move.mu.Unlock()
 	done := true
-	var damaged []string
 	for _, file := range files {
 		if err := ctx.Err(); err != nil {
 			return false, err
 		}
 		path := disk.livePath(file.ref)
-		good, known := verified[file.ref.path()]
-		if known && !good {
-			local, err := hashFile(root, path)
-			if err != nil || hex.EncodeToString(local) != file.ref.name {
-				damaged = append(damaged, file.ref.path())
-				continue
-			}
-			// Someone put a good copy in its place on the disk.
-			s.move.mu.Lock()
-			delete(verified, file.ref.path())
-			s.move.mu.Unlock()
-			known = false
-		}
-		if !known {
+		if _, known := verified[file.ref.path()]; !known {
 			ok, err := s.verifyFile(ctx, root, bucket, file, path)
 			if notExist(err) {
 				continue
 			}
-			if errors.Is(err, errDamagedFile) {
-				s.move.mu.Lock()
-				verified[file.ref.path()] = false
-				s.move.mu.Unlock()
-				damaged = append(damaged, file.ref.path())
-				continue
-			}
-			if err != nil {
+			damaged := errors.Is(err, errDamagedFile)
+			if err != nil && !damaged {
 				return false, err
 			}
-			if !ok {
+			if !ok && !damaged {
 				done = false
 				if err := bucket.putLocal(ctx, root, file.ref, path); err != nil && !notExist(err) {
 					return false, err
@@ -280,13 +261,10 @@ func (s *Service) verifyFiles(ctx context.Context, root *os.Root, disk diskObjec
 				continue
 			}
 			s.move.mu.Lock()
-			verified[file.ref.path()] = true
+			verified[file.ref.path()] = !damaged
 			s.move.mu.Unlock()
 		}
 		s.move.set(func(c *MoveCurrent) { c.FilesDone++; c.BytesDone += file.size })
-	}
-	if len(damaged) != 0 {
-		return false, fmt.Errorf("%d files, the first is %s: %w", len(damaged), damaged[0], errDamagedFile)
 	}
 	return done, nil
 }
@@ -347,13 +325,25 @@ func (s *Service) finishMove(ctx context.Context, repo policyRepo, disk diskObje
 	verified := s.move.verified[repo.id]
 	s.move.mu.Unlock()
 	late := false
+	var damaged []string
 	if err := disk.liveFiles(ctx, func(ref objectRef, _ int64, _ time.Time) error {
-		late = late || !verified[ref.path()]
+		good, known := verified[ref.path()]
+		late = late || !known
+		if known && !good {
+			damaged = append(damaged, ref.path())
+		}
 		return nil
 	}); err != nil || late {
 		return false, err
 	}
-	if err := s.db.Write(ctx, func(tx *db.Tx) error { return endMove(ctx, tx, repo.id, tx.Now().UnixMilli()) }); err != nil {
+	slices.Sort(damaged)
+	if err := s.db.Write(ctx, func(tx *db.Tx) error {
+		if err := endMove(ctx, tx, repo.id, tx.Now().UnixMilli()); err != nil || len(damaged) == 0 {
+			return err
+		}
+		reason := fmt.Sprintf("%d files on the hub's disk were damaged before the move to the hub bucket, the first is %s", len(damaged), damaged[0])
+		return s.policy.alerts.Notify(ctx, tx, repoAlert(repo, "backup_files_damaged", reason, tx.Now()))
+	}); err != nil {
 		return false, err
 	}
 	s.move.mu.Lock()
