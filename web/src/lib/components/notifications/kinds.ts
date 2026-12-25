@@ -4,6 +4,10 @@ import { t } from '#lib/i18n/index.svelte.js';
 
 const known = new Set([
 	'hub_health',
+	'selfbackup_failed',
+	'hub_channel_failing',
+	'channel_failing',
+	'alert_flood',
 	'workspace_admin_joined',
 	'workspace_owner_changed',
 	'site_down',
@@ -35,6 +39,8 @@ const known = new Set([
 	'backup_read_access',
 	'backup_storage_low',
 	'backup_shrunk',
+	'backup_source_removed',
+	'backup_files_damaged',
 	'backup_target_proposed',
 	'backup_target_approved',
 	'backup_target_cancelled',
@@ -80,6 +86,7 @@ const sources = new Set([
 	'error_project',
 	'backup_job',
 	'backup_repo',
+	'channel',
 	'workspace',
 	'hub'
 ]);

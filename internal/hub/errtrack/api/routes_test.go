@@ -363,6 +363,7 @@ func TestS4_OBS_1_S4_6_Metrics(t *testing.T) {
 	expect(t, h.Anon().Do("POST", path+"envelope/"+key, nil, func(_ *apptest.Client, r *http.Request) {
 		putBody(r, "{}\n{\"type\":\"attachment\"}\nexample")
 	}), 200, "")
+	expect(t, h.Anon().Do("POST", path+"store/"+key, map[string]string{"message": "accepted too"}), 200, "")
 	expect(t, h.Anon().Do("POST", path+"store/"+key, map[string]string{"message": "limited"}), 429, "rate_limited")
 	expect(t, h.Anon().Do("POST", path+"store/", nil), 401, "unauthenticated")
 	for range 10 {
@@ -373,7 +374,7 @@ func TestS4_OBS_1_S4_6_Metrics(t *testing.T) {
 	}
 	metrics := expect(t, s.Mach.Do("GET", "/api/watchet/self/metrics", nil), 200, "")
 	for _, line := range []string{
-		`watchet_ingest_events_total{status="accepted"} 1`, `watchet_ingest_events_total{status="dropped"} 1`,
+		`watchet_ingest_events_total{status="accepted"} 2`, `watchet_ingest_events_total{status="dropped"} 1`,
 		`watchet_ingest_events_total{status="rate_limited"} 1`, `watchet_ingest_events_total{status="rejected"} 1`,
 		`watchet_ingest_requests_in_flight 0`, `watchet_error_stored_bytes `,
 		`watchet_ratelimit_rejected_total{limiter="errors_project"} 1`,

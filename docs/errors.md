@@ -36,6 +36,10 @@ An issue is one kind of error: reports are grouped by exception type and stack f
 there is no exception. Deploy paths, bundle hashes and line numbers can change without creating a new issue. An
 SDK can set its own `fingerprint` to group differently.
 
+The message also counts when the frames do not say where the error comes from: a PHP error with no frame of your own
+code, minified JavaScript functions with names of one or two letters, script files named only by a hash, and scripts
+inside a page, whose address is left out. Numbers, IDs, paths and SQL queries in that message are ignored.
+
 On the **Errors** page, **By project** shows how busy each project is: its open issues, the events received in the
 last 24 hours as a small chart with their number, when the last event came, and the events stored. The chart
 counts whole clock hours, the current one included, and has its own scale in every row, so compare projects by the
@@ -55,6 +59,7 @@ tags and breadcrumbs, the tag distribution and a chart of events over 24 hours, 
 
 Select issues in a list to resolve, ignore, reopen or delete them together. When someone fills a project with junk
 issues through a public DSN, delete them this way: every deleted issue frees a place under the project's issue limit.
+A project at its limit also makes room by itself, see [Limits](#limits).
 
 ## Alerts
 
@@ -71,8 +76,10 @@ error text unless **Error text in alerts** is on. Mute a project from the **Mute
 The hub drops cookies, request bodies and every request header except User-Agent, Referer and Content-Type.
 In the project's **Privacy** settings:
 
-- **Scrub sensitive data** (on by default) replaces values under sensitive keys, card numbers, bearer tokens and
-  URL query strings with `[Filtered]`;
+- **Scrub sensitive data** (on by default) removes query strings from addresses and replaces values under sensitive
+  keys, card numbers and bearer tokens with `[Filtered]`. In database errors it hides an SQL statement from its first
+  `VALUES`, `SET` or `WHERE` on, and the values of a duplicate or refused row. Email addresses in texts become `<email>`
+  unless **Keep user email** is on;
 - **User IP address**: shorten (default: IPv4 to /24, IPv6 to /48), keep full or drop;
 - **Keep user email** and **Keep extra data**: off by default.
 
@@ -85,16 +92,20 @@ User counts use hashes that are only valid inside the project. Each privacy chan
 | --- | --- | --- |
 | Events per minute per project | 60, bursts up to twice that | 1–600 |
 | Events per minute for the whole hub | 600 | no |
+| Requests per minute per project, page views reported by browser SDKs included | ten times its events, bursts up to twice that | no |
 | Keep events, days | 30 | 1–90 |
 | Storage budget per project | 200 MiB | 10–1024 MiB; 1 GiB for the whole hub |
-| Most open issues per project | 1000 | 10–10,000 |
+| Most issues per project, in any status | 1000 | 10–10,000 |
 | Stored events per issue | the 50 newest, at most 100 an hour | no |
 | Error projects per workspace | 5 | by a hub admin |
 
 - Over the rate, the hub answers 429 with `Retry-After`, and SDKs slow down. Events over a storage budget or
   over the per-issue hour still count in the issue but are not stored.
-- Over the issue limit, new kinds of errors go into one shared "Too many issues" issue until issues are deleted or
-  expire.
+- At the issue limit, a new kind of error replaces the resolved issue that was seen the longest ago, or, when none is
+  resolved, the ignored one. The replaced issue is deleted with its events; if its error happens again, it comes back
+  as a new issue with an alert. Open issues are never deleted for this.
+- When all issues are open, new kinds of errors go into one shared "Too many issues" issue until issues are resolved,
+  ignored, deleted or expire. They send no alerts of their own then; one notice a day says that the limit is reached.
 - A request may be up to 1 MiB, 5 MiB decompressed, with gzip or deflate; anything larger gets 413, another
   encoding 415. An envelope holds at most 100 items and 10 events, 1 MiB each; the rest are dropped. A stored
   event is trimmed to 64 KiB.

@@ -27,6 +27,8 @@ type Message struct {
 	// summary and messages stored before Stage 15.
 	Source   *MessageSource   `json:"source,omitempty"`
 	Incident *MessageIncident `json:"incident,omitempty"`
+	// About is the SourceKey that every alert folded into a summary shares, "" when they are about several objects.
+	About string `json:"about,omitempty"`
 	// Report is the full list of an uptime report. The sender reads it when it sends: a stored message is too short for it.
 	Report *Attachment `json:"-"`
 }
@@ -44,6 +46,15 @@ func (m Message) SourceKey() string {
 		return ""
 	}
 	return m.Source.Type + ":" + m.Source.ID
+}
+
+// ShareKey names the object whose share of a limit the message uses (S15-LIM-4): a summary about one object uses that
+// object's, or folding its alerts would lift them out of the share.
+func (m Message) ShareKey() string {
+	if m.About != "" {
+		return m.About
+	}
+	return m.SourceKey()
 }
 
 // MessageSource is the object an incident is about.
@@ -148,7 +159,7 @@ func (e *Engine) queue(ctx context.Context, tx *db.Tx, scope *string, i incident
 	if err != nil || !r.Enabled && !k.Mandatory {
 		return err
 	}
-	routed, err := e.route(ctx, tx, scope, i, r, e.sources[i.SourceType], k.Mandatory)
+	routed, err := e.route(ctx, tx, scope, i, r, k)
 	if err != nil || len(routed) == 0 {
 		return err
 	}
@@ -226,7 +237,7 @@ func (e *Engine) release(ctx context.Context, tx *db.Tx, i incident) error {
 	return e.queue(ctx, tx, scope, i, k, i.Held)
 }
 
-func (e *Engine) route(ctx context.Context, q db.Querier, scope *string, i incident, r rule, resolver SourceResolver, mandatory bool) ([]channel, error) {
+func (e *Engine) route(ctx context.Context, q db.Querier, scope *string, i incident, r rule, k KindSpec) ([]channel, error) {
 	var selected []string
 	if r.ID != "" {
 		ids, err := ruleChannels(ctx, q, scope, r.ID)
@@ -235,7 +246,7 @@ func (e *Engine) route(ctx context.Context, q db.Querier, scope *string, i incid
 		}
 		selected = ids
 	}
-	if len(selected) == 0 && resolver != nil {
+	if resolver := e.sources[i.SourceType]; len(selected) == 0 && resolver != nil {
 		ids, err := resolver.Channels(ctx, i.SourceID)
 		if err != nil {
 			return nil, err
@@ -246,15 +257,25 @@ func (e *Engine) route(ctx context.Context, q db.Querier, scope *string, i incid
 	if err != nil {
 		return nil, err
 	}
-	var routed []channel
+	var routed, defaults []channel
 	for _, c := range channels {
+		if c.Default {
+			defaults = append(defaults, c)
+		}
 		// The default channels get every mandatory notice, so no rule can keep one from the team (S1-ENG-11).
-		if c.Default && (mandatory || len(selected) == 0) || slices.Contains(selected, c.ID) {
+		if c.Default && k.Mandatory || slices.Contains(selected, c.ID) {
 			routed = append(routed, c)
 		}
 	}
-	if len(routed) == 0 && mandatory {
-		routed = channels
+	if len(routed) == 0 {
+		// Nobody chose silence by turning off a channel: that is what turning off the rule is for.
+		routed = defaults
+	}
+	switch {
+	case k.Relay:
+		return relay(channels, routed, i.SourceID), nil
+	case len(routed) == 0 && k.Mandatory:
+		return channels, nil
 	}
 	return routed, nil
 }
@@ -266,6 +287,10 @@ func (e *Engine) resolve(ctx context.Context, tx *db.Tx, scope *string, i incide
 	}
 	if silent {
 		return skipAllPending(ctx, tx, scope, i.ID)
+	}
+	if i.Held == "opened" {
+		// Nobody has heard that it opened, or opened again (S1-ENG-12, S1-ENG-19).
+		return nil
 	}
 	routes, err := recoveryChannels(ctx, tx, scope, i.ID)
 	if err != nil {

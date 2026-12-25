@@ -27,6 +27,7 @@ type Sender struct {
 	log       *slog.Logger
 	network   Network
 	notifiers map[string]Notifier
+	health    ChannelHealth
 	frozen    bool
 	wake      chan struct{}
 	hubSlots  chan struct{} // sends of hub channels
@@ -295,11 +296,12 @@ func (s *Sender) process(ctx context.Context, channel *channelState, d delivery,
 			return s.skip(ctx, d, "rate_limited")
 		}
 		if d.event == reportEvent {
-			// A report waits for its turn: a summary of missed alerts would lose it.
-			return TestResult{}, nil
+			// A report waits for its turn: a summary of missed alerts would lose it. It leaves the due rows until then,
+			// or a queue of reports would fill every page of them and hold back the alerts of all other channels.
+			return TestResult{}, s.db.Write(ctx, func(tx *db.Tx) error { return delayReports(ctx, tx, d, next) })
 		}
 		if e, ok := n.(RateExempt); !ok || !e.RateExempt(cfg, m) {
-			return TestResult{}, s.collapse(ctx, d, next)
+			return TestResult{}, s.collapse(ctx, d, m.SourceKey(), next)
 		}
 	}
 	if m.Fields == nil {

@@ -54,7 +54,8 @@ downtime.
   sent only when a check that started after the end of the run still finds the problem, or when no such check came
   within 3 minutes. Servers and heartbeat monitors are announced as they are.
 - **S20-ALR-5** New and returning errors held by a run of the whole workspace become one message per project after it,
-  with their number; when the two kinds go to different channels, each gets a message of its own. A kind whose rule is
+  with their number and, when it was held too, the notice of `S4-ALR-8`; when the two kinds go to different channels, each
+  gets a message of its own. A kind whose rule is
   off by then and a project deleted meanwhile send nothing. Each other single notice the run held is sent as it was. A
   notice held by a mute is not sent, as before.
 

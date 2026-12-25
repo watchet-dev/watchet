@@ -53,6 +53,7 @@ type KindSpec struct {
 	DurationS  int
 	HubLevel   bool
 	Mandatory  bool
+	Relay      bool // about a channel: sent by one other channel that works (S1-OUT-10)
 }
 
 // SourceResolver gives routing, mute and existence data for the sources of one type.

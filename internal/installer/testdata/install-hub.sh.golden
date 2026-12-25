@@ -510,6 +510,7 @@ services:
     tmpfs: [/tmp]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
     environment:
       WATCHET_PUBLIC_URL: $url
 EOF
@@ -529,6 +530,7 @@ EOF
   caddy:
     image: caddy:2
     restart: unless-stopped
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
     ports: ["80:80", "443:443"]
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro

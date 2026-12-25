@@ -202,6 +202,22 @@ func (s *Service) RefreshAddresses(ctx context.Context) error {
 	return err
 }
 
+// unknownFailures failed refreshes in a row take about two minutes: a restart or a changed URL settles sooner.
+const unknownFailures = 10
+
+// AddressesHealth fails when the hub cannot find out its own addresses. Until it can, every check and message of a
+// workspace without private targets is refused and not counted, so nothing else would say that monitoring stopped.
+func (s *Service) AddressesHealth(context.Context) error {
+	if s.failures.Load() < unknownFailures {
+		return nil
+	}
+	public, machine := s.origins()
+	if known := s.addresses.Load(); known != nil && known.public == public && known.machine == machine {
+		return nil
+	}
+	return errors.New("the public or machine URL of the hub does not resolve, so checks and messages are refused")
+}
+
 func (s *Service) storeAddresses(next *addressSnapshot) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

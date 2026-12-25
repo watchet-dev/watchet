@@ -352,7 +352,9 @@ func TestS4_ING_6_S4_STO_6_RateAndDropFlush(t *testing.T) {
 	t.Parallel()
 	f := ingestFixture(t)
 	f.exec(t, "UPDATE error_projects SET rate_limit_per_min=1 WHERE id='home'")
-	call := func() *httptest.ResponseRecorder { return f.req("POST", validPath, strings.NewReader("{}"), nil) }
+	call := func() *httptest.ResponseRecorder {
+		return f.req("POST", validPath, strings.NewReader("{}\n"+item("event", "{}", false)), nil)
+	}
 	for range 2 {
 		if call().Code != 200 {
 			t.Fatal("initial burst failed")
@@ -415,8 +417,8 @@ func TestS4_ING_6_GlobalRate(t *testing.T) {
 	t.Parallel()
 	f := ingestFixture(t)
 	f.exec(t, "UPDATE error_projects SET rate_limit_per_min=600 WHERE id='home'")
-	for range 600 {
-		if got := f.req("POST", validPath, strings.NewReader("{}"), nil).Code; got != 200 {
+	for i := range 600 {
+		if got := sendEvent(f, 1, i+1, "").Code; got != 200 {
 			t.Fatalf("global burst rejected a request (%d)", got)
 		}
 	}
@@ -427,6 +429,24 @@ func TestS4_ING_6_GlobalRate(t *testing.T) {
 	f.clock.Advance(100 * time.Millisecond)
 	if got := f.req("POST", other, strings.NewReader("{}"), nil).Code; got != 200 {
 		t.Fatalf("global refill rejected a request (%d)", got)
+	}
+}
+
+func TestS4_ING_6_SessionsDoNotCostErrors(t *testing.T) {
+	t.Parallel()
+	f := ingestFixture(t)
+	f.exec(t, "UPDATE error_projects SET rate_limit_per_min=2 WHERE id='home'")
+	session := "{}\n" + item("session", "{}", false)
+	for range 39 {
+		if got := f.req("POST", validPath, strings.NewReader(session), nil).Code; got != 200 {
+			t.Fatalf("session envelope = %d", got)
+		}
+	}
+	if got := sendEvent(f, 1, 1, "").Code; got != 200 {
+		t.Fatalf("event after a burst of sessions = %d", got)
+	}
+	if got := f.req("POST", validPath, strings.NewReader(session), nil); got.Code != 429 {
+		t.Fatalf("request over the project's request allowance = %d", got.Code)
 	}
 }
 

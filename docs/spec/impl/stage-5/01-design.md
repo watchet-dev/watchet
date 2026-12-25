@@ -271,7 +271,9 @@ Routes 147–153 (03-api.md), policy `Machine("restic")`, `Hosts(MachineHost)`, 
   (not `.tmp/`) and of its trash directory into memory; every landed upload, accepted delete and trash expiry updates
   them. Job `backups_flush` (every minute) writes changed `used_bytes`, `trash_bytes` and `window_deleted_bytes` in
   one `db.WriteLow`. The hourly reconcile (`S5-HK-2`) rescans and replaces them, and drops those of a repository that
-  is gone from the database, so a CLI trash restore or purge is reflected within an hour. A rescan of one repository
+  is gone from the database, so a CLI trash restore or purge is reflected within an hour. A repository that cannot be read
+  at start does not stop the hub: it is logged and keeps the counters of the database until the reconcile; the same goes
+  for its `.tmp/` directory, which is left as it is. A rescan of one repository
   holds its policy mutex (`S5-POL-8`) and an upload counts its landed file under the same mutex, so a rescan never
   drops or doubles an upload or delete that completes during it; reservations in flight are kept apart from the scanned
   numbers.
@@ -514,6 +516,7 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
   | `backup_retention_lowered` | `backup_job` | info | point, mandatory; `S5-RET-2` |
   | `backup_read_access` | `backup_repo` | info | point, mandatory; route 142 (a CLI token, `S5-CLI-2`, sends none: its audit row records it); `S5-ALR-5` |
   | `backup_storage_low` | `hub` | critical | state, hub level; `S5-BUD-2` |
+  | `backup_source_removed` | `backup_job` | warning | point; `S5-ALR-6` |
 
 - **S5-ALR-3** Event fields: `SourceName` = `<source> @ <server name>` (job) or the server name (repository);
   `URL` = `/w/<slug>/backups/<job id>` or `/w/<slug>/backups?repo=<repo id>`, `/admin/settings` for the hub kind;
@@ -524,6 +527,9 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
 - **S5-ALR-5** Rotating the agent token of a server (`S1-SRV-4`) whose repository holds an initialized restic
   repository raises `backup_read_access`, in the rotation's transaction, naming the user: the agent that takes the new
   token can read the backups as a read token can. A server without backups raises nothing.
+- **S5-ALR-6** An agent report without a source whose job is enabled sends `backup_source_removed` for the job in the
+  report's transaction, after its open alerts are closed (`S5-ALR-4`): the job makes no backups from then on. The next
+  reports without the source send nothing; a disabled job sends nothing.
 
 ## Housekeeping (`backups`)
 
@@ -740,12 +746,17 @@ sudo watchet-agent backup password [--confirm]
   `all`, `none` or a comma list of numbers; `--yes` takes all; no terminal and no `--yes` → exit 1 "use --yes".
   Source names: the database name lower-cased, other characters → `-`, cut to 40, `-2`, `-3`… on collision with
   the file or each other.
+- **S5-SET-16** Commands that setup runs as root or as a database's administrator have no home directory
+  (`HOME=/nonexistent`), and its restic runs use no cache: the agent's cache belongs to the service account, which must
+  neither pass settings to a client that runs as root nor find files of root there. A restic cache with another owner,
+  left by a setup before this rule, is removed before the repository is opened.
 - **S5-SET-4** Admin access, per DB server: host PostgreSQL → `psql` run as OS user `postgres` (process
   credentials, not `sudo`) over the selected socket directory and port; host MySQL/MariaDB → `mariadb` or `mysql` as root over the
   socket without a password; Docker PostgreSQL → `psql -U <POSTGRES_USER or postgres>` through `Exec`; Docker
   MySQL/MariaDB → `mariadb`/`mysql -uroot` through `Exec` with `MYSQL_PWD` = `MYSQL_ROOT_PASSWORD` or
   `MARIADB_ROOT_PASSWORD` from the container's environment (container inspect). Failure, or a version below
-  PostgreSQL 14, MySQL 8.0.20 or MariaDB 11.4 → the printed SQL of `S5-SET-10` for that server.
+  PostgreSQL 14, MySQL 8.0.20 or MariaDB 11.4 → the printed SQL of `S5-SET-10` for that server. `psql` runs with
+  `search_path=pg_catalog`, so nothing that a database's owner created in it runs with the superuser's rights.
 - **S5-SET-5** PostgreSQL: the `pg_hba` check runs first. Docker PostgreSQL whose first `local` rule matching
   `watchet_backup` and the selected databases has method `trust` → the role gets no password and dumps run over the
   container's socket. Otherwise the role gets a 32-character random password (`[A-Za-z0-9]`). SQL: `CREATE ROLE
@@ -787,7 +798,10 @@ sudo watchet-agent backup password [--confirm]
   link is refused. The changes are printed and asked (y/N, or the typed group name) unless `--yes`. A changed group
   membership makes setup restart the agent instead of reloading it.
 - **S5-SET-9** Writes, atomic (temp, fsync, rename): DB passwords to `/etc/watchet-agent/secrets/<key>.pw` (`key` =
-  `host-postgres` for port 5432, `host-postgres-<port>` for other ports, `host-mysql` or `docker-<container>`),
+  `host-postgres` for port 5432, `host-mysql` for 3306 and for the server behind the MySQL socket, whatever its port,
+  `host-postgres-<port>` and `host-mysql-<port>` for other ports, and for 3306 when the server behind the socket does not
+  use it, or `docker-<container>`; a server found only through a
+  project's dotenv file never gets the password of another one),
   0640 root:watchet-agent; new sources appended to
   `databases.yaml` as text in the subset of `S5-CONF-1`, existing entries and comments kept byte for byte, a name
   already in the file kept as it is; the file 0640 root:watchet-agent. An existing entry is tested with its own user
@@ -802,7 +816,9 @@ sudo watchet-agent backup password [--confirm]
   Setup exits 3 when any selected server needs such manual steps, 0 otherwise.
 - **S5-SET-11** `--existing-user <name> --password-file <f>`: for the servers without admin access, the sources
   use that user and a copy of that password (one trailing newline removed; at least 8 bytes, else exit 1, so the
-  masker of `S5-AGT-5` always applies). Repeat `--database <name>` to name each database on a selected server
+  masker of `S5-AGT-5` always applies). A server found only through a project's dotenv file gets it only from its own
+  `<key>.pw`, or from a file outside the secrets directory when it is the only selected server without admin access.
+  Repeat `--database <name>` to name each database on a selected server
   whose admin listing failed. The test dump decides. Everything setup prints passes the same masker
   with every password it read or generated, except the one deliberate print of a generated repository password
   (`S5-PWD-2`).
@@ -883,7 +899,8 @@ sudo watchet-agent backup password [--confirm]
   (`S0-OBS-2`).
 - **S5-DSH-1** Dashboard key `backups`: `{jobs, ok, failed, missed, running, latest}` over the enabled jobs of live
   servers of the workspace: `jobs` their count, `ok` with `last_status` `success`, `failed` with `failed` or
-  `outcome_unknown`, `missed` with `missed_since_ms` set, `running` with a run `queued` or `running`; `latest` = at
+  `outcome_unknown`, `missed` with `missed_since_ms` set, `running` with a run `queued` or `running`; a job whose
+  source is no longer in the agent's report (`present` 0) counts as `missed`, never as `ok`; `latest` = at
   most 5 runs of those jobs by `created_ms` descending (ties by id descending), each
   `{run_id, job_id, name, server, status, at_ms}`, `name` the job's label or its source name, `at_ms` the first set
   of `finished_ms`, `started_ms`, `created_ms` (owner, 2026-12-12: the card lists the latest runs).

@@ -11,14 +11,33 @@ import (
 	"unicode"
 )
 
-const fallbackFingerprint = "0000000000000000000000000000000000000000000000000000000000000000"
+const (
+	fallbackFingerprint = "0000000000000000000000000000000000000000000000000000000000000000"
+	// inlinePage and onlyHash stand for a file whose name says nothing about the code in it.
+	inlinePage = "<page>"
+	onlyHash   = "<hash>"
+)
 
 var (
 	deployPath    = regexp.MustCompile(`(^|/)releases/[^/]+/`)
 	projectRoot   = regexp.MustCompile(`^/(?:var/www/[^/]+|srv/[^/]+|home/[^/]+|app)/`)
 	moduleVersion = regexp.MustCompile(`@v?[0-9]+(?:\.[0-9]+)*(?:[-+][^/]*)?(?:/|$)`)
-	hexBundle     = regexp.MustCompile(`^[0-9a-fA-F]{6,}$`)
+	hexBundle     = regexp.MustCompile(`^[0-9a-fA-F]*[0-9][0-9a-fA-F]*$`)
 	namedBundle   = regexp.MustCompile(`^[A-Za-z0-9_]{8}$`)
+	capitalBundle = regexp.MustCompile(`^[A-Z2-7]{8}$`)
+	dashedBundle  = regexp.MustCompile(`^[A-Za-z0-9_-]{8}$`)
+	capitalWord   = regexp.MustCompile(`^[A-Z][a-z]+$`)
+	// nameWord is a part of a name a person would write: settings, AppShell, s3Upload, v2, 3D.
+	nameWord = regexp.MustCompile(`^[0-9]*(?:i18n|l10n|a11y|e2e|k8s|[A-Z]|[A-Z]?[a-z]+)?[0-9]*(?:(?:[A-Z][a-z]+|[A-Z]{2,})[0-9]*)*$`)
+	// builtDir is a folder in which a build tool names every file.
+	builtDir      = regexp.MustCompile(`(?:^|/)(?:_app/immutable|_nuxt)/`)
+	scriptFile    = regexp.MustCompile(`(?i)\.(?:[mc]?[jt]s|[jt]sx|vue|svelte)$`)
+	shortName     = regexp.MustCompile(`[A-Za-z0-9_$]+`)
+	queryText     = regexp.MustCompile(`\s*\((?:Connection: [^()]*, )?SQL: .*`)
+	duplicateText = regexp.MustCompile(`Duplicate entry '.*' for key`)
+	urlPath       = regexp.MustCompile(`(?i)(\b[a-z][a-z0-9+.-]*://[^\s"'/]+)/[^\s"']*`)
+	filePath      = regexp.MustCompile(`(^|[\s"'(=\[])/[^\s"'()\[\],:]+`)
+	longWord      = regexp.MustCompile(`[A-Za-z0-9]{20,}`)
 	goAnonymous   = regexp.MustCompile(`\.func[0-9]+(?:\.[0-9]+)*$`)
 	uuidText      = regexp.MustCompile(`(?i)[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}`)
 	hexText       = regexp.MustCompile(`(?i)[0-9a-f]{8,}`)
@@ -61,24 +80,7 @@ func defaultEntry(s string) bool {
 func defaultComponents(event Event) []string {
 	var components []string
 	for _, exception := range event.Exceptions {
-		components = append(components, firstString(exception.Type, "Error"))
-		if len(exception.Frames) == 0 {
-			components = append(components, groupMessage(exception.Value))
-			continue
-		}
-		inApp := false
-		for _, frame := range exception.Frames {
-			inApp = inApp || frame.InApp
-		}
-		count := 0
-		for i := len(exception.Frames) - 1; i >= 0 && count < 5; i-- {
-			f := exception.Frames[i]
-			if inApp && !f.InApp {
-				continue
-			}
-			components = append(components, frameModule(firstString(f.Module, f.Filename, f.AbsPath))+":"+frameFunction(f.Function))
-			count++
-		}
+		components = append(components, exceptionComponents(event.Platform, exception)...)
 	}
 	if len(components) > 0 {
 		return components
@@ -87,6 +89,94 @@ func defaultComponents(event Event) []string {
 		return []string{groupMessage(firstString(event.messageTemplate, event.Message))}
 	}
 	return []string{"watchet:fallback:" + firstString(event.Culprit, "unknown")}
+}
+
+func exceptionComponents(platform string, exception Exception) []string {
+	components := []string{firstString(exception.Type, "Error")}
+	if len(exception.Frames) == 0 {
+		return append(components, groupMessage(exception.Value))
+	}
+	inApp := hasAppFrame(platform, exception.Frames)
+	// Frames of the framework alone are the same for many errors, so the message has to tell them apart.
+	unplaced := platform == "php" && !inApp
+	count := 0
+	for i := len(exception.Frames) - 1; i >= 0 && count < 5; i-- {
+		f := exception.Frames[i]
+		if inApp && !f.InApp {
+			continue
+		}
+		component, unnamed := frameComponent(platform, f)
+		components = append(components, component)
+		unplaced = unplaced || unnamed
+		count++
+	}
+	if unplaced {
+		components = append(components, placeMessage(platform, exception.Value))
+	}
+	return components
+}
+
+// hasAppFrame reports whether the stack names a place in the app. The PHP frame without a function is the script that
+// started the request or command, such as public/index.php: it says something only when it failed itself.
+func hasAppFrame(platform string, frames []Frame) bool {
+	for _, f := range frames {
+		if f.InApp && (platform != "php" || f.Function != "") {
+			return true
+		}
+	}
+	return frames[len(frames)-1].InApp
+}
+
+// frameComponent also reports whether the frame lost its file or function name to a constant.
+func frameComponent(platform string, f Frame) (string, bool) {
+	module := inlinePage
+	if f.Module != "" || !pageAddress(firstString(f.Filename, f.AbsPath)) {
+		module = frameModule(firstString(f.Module, f.Filename, f.AbsPath))
+	}
+	unnamed := module == inlinePage || strings.Contains(module, onlyHash)
+	function := frameFunction(f.Function)
+	if platform == "javascript" {
+		stable := maskShortNames(function)
+		unnamed = unnamed || stable != function
+		function = stable
+	}
+	return module + ":" + function, unnamed
+}
+
+// pageAddress reports a frame of an inline script: browsers name the page's own address as its file.
+func pageAddress(file string) bool {
+	u, err := url.Parse(file)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && !scriptFile.MatchString(u.Path)
+}
+
+// maskShortNames replaces the names a minifier picks, which change with every build.
+func maskShortNames(s string) string {
+	return shortName.ReplaceAllStringFunc(s, func(name string) string {
+		if len(name) > 2 || isDigit(name[0]) {
+			return name
+		}
+		return "<v>"
+	})
+}
+
+// placeMessage is the message of an error whose frames do not name its place. Such messages often carry a query, a
+// path or a random key, and each of those would open an issue of its own.
+func placeMessage(platform, s string) string {
+	s = queryText.ReplaceAllString(firstLine(s), "")
+	s = duplicateText.ReplaceAllString(s, "Duplicate entry for key")
+	s = urlPath.ReplaceAllString(s, "${1}/<path>")
+	s = filePath.ReplaceAllString(s, "${1}<path>")
+	s = longWord.ReplaceAllStringFunc(s, func(word string) string {
+		if len(numberText.FindAllString(word, 2)) < 2 {
+			return word
+		}
+		return "<token>"
+	})
+	s = groupMessage(s)
+	if platform == "javascript" {
+		return maskShortNames(s)
+	}
+	return s
 }
 
 func frameModule(s string) string {
@@ -111,30 +201,59 @@ func frameModule(s string) string {
 func stripBundleHash(s string) string {
 	dir, filename := path.Split(s)
 	ext := path.Ext(filename)
+	if ext == "" {
+		return s
+	}
 	stem := strings.TrimSuffix(filename, ext)
-	sep := strings.LastIndexAny(stem, ".-")
-	if ext != "" && sep > 0 && bundleHash(stem[sep+1:]) {
+	switch second := path.Ext(stem); second {
+	case ".chunk", ".min", ".bundle":
+		stem, ext = strings.TrimSuffix(stem, second), second+ext
+	}
+	if sep := strings.LastIndexAny(stem, ".-"); sep > 0 && bundleHash(stem[sep+1:]) {
 		return dir + stem[:sep] + ext
+	}
+	// Eight characters of a hash can hold a dash themselves.
+	if sep := len(stem) - 9; sep > 0 && strings.IndexByte(".-", stem[sep]) >= 0 && dashedHash(stem[sep+1:]) {
+		return dir + stem[:sep] + ext
+	}
+	if scriptFile.MatchString(ext) && wholeHash(dir, stem) {
+		return dir + onlyHash + ext
 	}
 	return s
 }
 
 func bundleHash(s string) bool {
-	if hexBundle.MatchString(s) {
+	if len(s) >= 6 && hexBundle.MatchString(s) || capitalBundle.MatchString(s) {
 		return true
 	}
-	if !namedBundle.MatchString(s) {
-		return false
+	return namedBundle.MatchString(s) && !capitalWord.MatchString(s) &&
+		(strings.ContainsFunc(s, unicode.IsDigit) || bothCases(s))
+}
+
+func dashedHash(s string) bool {
+	return dashedBundle.MatchString(s) && bothCases(s) && !ordinaryName(s)
+}
+
+// wholeHash reports a name that is nothing but a hash. Without a readable part before it, an ordinary name of the same
+// length is told apart by its words, except where a build tool names every file.
+func wholeHash(dir, stem string) bool {
+	if builtDir.MatchString(dir) && bundleHash(stem) {
+		return true
 	}
-	var upper, lower bool
-	for _, r := range s {
-		if unicode.IsDigit(r) {
-			return true
+	return dashedHash(stem) || len(stem) >= 6 && hexBundle.MatchString(stem) && !ordinaryName(stem)
+}
+
+func bothCases(s string) bool {
+	return strings.ContainsFunc(s, unicode.IsUpper) && strings.ContainsFunc(s, unicode.IsLower)
+}
+
+func ordinaryName(s string) bool {
+	for part := range strings.FieldsFuncSeq(s, func(r rune) bool { return r == '-' || r == '_' }) {
+		if !nameWord.MatchString(part) {
+			return false
 		}
-		upper = upper || unicode.IsUpper(r)
-		lower = lower || unicode.IsLower(r)
 	}
-	return upper && lower
+	return true
 }
 
 func frameFunction(s string) string {

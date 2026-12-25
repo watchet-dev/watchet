@@ -28,6 +28,37 @@ func waitSleepers(t *testing.T, f *clock.Fake, n int) {
 	}
 }
 
+func TestS0_AUTH_28_EnterSignIn(t *testing.T) {
+	t.Parallel()
+	s := &Service{limits: newLimits(clock.NewFake(time.Unix(0, 0)))}
+	enter := func(ip netip.Addr, want bool) func() {
+		t.Helper()
+		leave, err := s.EnterSignIn(ip)
+		if limited := errors.As(err, new(RateLimited)); limited == want || err != nil && !limited {
+			t.Fatalf("%s: %v, want admitted %v", ip, err, want)
+		}
+		return leave
+	}
+	other := netip.MustParseAddr("198.51.100.7")
+	var leaves []func()
+	for range 20 {
+		leaves = append(leaves, enter(testAddr, true))
+	}
+	enter(testAddr, false)
+	enter(other, true)()
+	for _, leave := range leaves {
+		leave()
+	}
+	// Entering costs nothing; a request without a usable body costs a failure, and an address without one left is
+	// refused before its body is read.
+	for range 20 {
+		enter(testAddr, true)()
+		s.ChargeSignIn(testAddr)
+	}
+	enter(testAddr, false)
+	enter(other, true)()
+}
+
 func TestS0_AUTH_24_AbandonedDelayKeepsFailure(t *testing.T) {
 	t.Parallel()
 	f := clock.NewFake(time.Unix(0, 0))

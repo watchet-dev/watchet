@@ -301,6 +301,7 @@ export default {
 	'admin.backup.create': 'Создать сейчас',
 	'admin.backup.created': 'Резервная копия {name} создана',
 	'admin.backup.failed': 'Не удалось создать резервную копию',
+	'admin.backup.last_failed': 'Последняя резервная копия по расписанию не создана: {error}',
 	'admin.backup.empty': 'Резервных копий пока нет',
 	'admin.backup.col_name': 'Имя',
 	'admin.backup.col_size': 'Размер',

@@ -16,11 +16,13 @@
 </script>
 
 {#if items.length > 8}
+	<!-- Enter in a search must not send the form around it. -->
 	<Input
 		type="search"
 		aria-label="{t('reports.search')}: {label}"
 		placeholder={t('reports.search')}
 		bind:value={query}
+		onkeydown={(e: KeyboardEvent) => e.key === 'Enter' && e.preventDefault()}
 	/>
 {/if}
 <div

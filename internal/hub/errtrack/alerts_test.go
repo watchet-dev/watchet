@@ -60,6 +60,42 @@ func TestS4_ALR_1_S4_ALR_2_S4_ALR_3_S4_ALR_4_Digest(t *testing.T) {
 	}
 }
 
+func TestS4_ALR_8_IssueLimitIsReported(t *testing.T) {
+	t.Parallel()
+	f := alertFixture(t)
+	f.exec(t, "UPDATE error_projects SET max_issues=25 WHERE id='home'")
+	sent := 0
+	send := func(n int) {
+		t.Helper()
+		for range n {
+			sent++
+			if out := sendEvent(f, 1, sent, fmt.Sprintf(`,"fingerprint":["kind%d"]`, sent)); out.Code != 200 {
+				t.Fatalf("event %d returned %d", sent, out.Code)
+			}
+		}
+	}
+	notices := func(want int64) {
+		t.Helper()
+		got := scalar(t, f, `SELECT count(*) FROM incidents WHERE kind='error_new_issue' AND detail_id='' AND url='/w/home/errors/home'
+			AND cause LIKE 'The project reached its limit of 25 issues%'`)
+		if got != want {
+			t.Fatalf("%d notices about the issue limit, want %d", got, want)
+		}
+	}
+	// The burst is over the digest's 20 alerts when it reaches the limit.
+	send(25)
+	notices(0)
+	send(5)
+	notices(1)
+	f.clock.Advance(24 * time.Hour)
+	send(3)
+	notices(2)
+	f.exec(t, "UPDATE error_issues SET status='ignored' WHERE title='Too many issues'")
+	f.clock.Advance(24 * time.Hour)
+	send(1)
+	notices(2)
+}
+
 func TestS4_ALR_4_S4_ALR_6_OverridesAndMute(t *testing.T) {
 	t.Parallel()
 	f := alertFixture(t)
@@ -194,7 +230,7 @@ func TestS4_ALR_5_AlertReason(t *testing.T) {
 			t.Fatal("message was included with the wrong toggle")
 		}
 	}
-	scrubValues(&event)
+	scrubValues(&event, false)
 	if got := alertReason(event, true); strings.Count(got, "<ip>") != 4 || strings.Contains(got, "192.0.2.") {
 		t.Fatal("stored value scrubbing prevented outbound IP masking")
 	}

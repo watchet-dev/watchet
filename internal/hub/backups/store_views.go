@@ -79,11 +79,14 @@ func readJobView(ctx context.Context, q db.Querier, workspace, id string, now ti
 	return scanJobView(q.QueryRowContext(ctx, selectJobView+" WHERE w.id=? AND j.id=?", workspace, id), now)
 }
 
+// missedSQL is a job without its scheduled backup: a slot passed, or the agent no longer lists the database.
+const missedSQL = `(j.missed_since_ms IS NOT NULL OR (j.enabled=1 AND s.present=0))`
+
 func listJobs(ctx context.Context, q db.Querier, workspace string, f ListFilter, now time.Time) ([]JobView, error) {
 	rows, err := q.QueryContext(ctx, selectJobView+`
 WHERE w.id=? AND (?='' OR v.id=?) AND (?='' OR (v.name,s.name,j.id)>(?,?,?))
 AND CASE ? WHEN 'enabled' THEN j.enabled=1 WHEN 'disabled' THEN j.enabled=0
-WHEN 'failed' THEN j.last_status IN ('failed','outcome_unknown') WHEN 'missed' THEN j.missed_since_ms IS NOT NULL ELSE true END
+WHEN 'failed' THEN j.last_status IN ('failed','outcome_unknown') WHEN 'missed' THEN `+missedSQL+` ELSE true END
 ORDER BY v.name,s.name,j.id LIMIT ?`, workspace, f.Server, f.Server, f.AfterID, f.AfterServer, f.AfterSource, f.AfterID, f.Status, f.Limit)
 	return backupRows(rows, err, func(row backupRow) (JobView, error) { return scanJobView(row, now) })
 }
@@ -184,9 +187,9 @@ WHERE r.workspace_id=? AND r.workspace_purged_ms IS NULL ORDER BY coalesce(v.nam
 func dashboardBackups(ctx context.Context, q db.Querier, workspace string) (BackupSummary, error) {
 	var v BackupSummary
 	err := q.QueryRowContext(ctx, `SELECT count(*),
-count(*) FILTER (WHERE j.last_status='success'),
+count(*) FILTER (WHERE j.last_status='success' AND s.present=1),
 count(*) FILTER (WHERE j.last_status IN ('failed','outcome_unknown')),
-count(*) FILTER (WHERE j.missed_since_ms IS NOT NULL),
+count(*) FILTER (WHERE `+missedSQL+`),
 count(*) FILTER (WHERE (`+activeRunSQL+`) IS NOT NULL)`+scheduleJobsJoin+`
 WHERE w.id=? AND j.enabled=1`, workspace).Scan(&v.Jobs, &v.OK, &v.Failed, &v.Missed, &v.Running)
 	if err != nil {

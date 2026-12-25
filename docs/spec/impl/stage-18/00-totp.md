@@ -66,7 +66,7 @@ password change does (`S0-AUTH-23`).
 - **S18-LOG-4** The code step is throttled with the sign-in rules (`S0-AUTH-*`): a wrong code counts as a failed
   sign-in for the email and address pair, the address, its network and the email delay, and a right one clears
   them as a sign-in does; nothing locks the account. The password step of an account with TOTP on counts no
-  failure and clears none.
+  failure and clears none. An invalid ticket counts as a failure of the address and its network.
 - **S18-LOG-5** An account takes at most 20 wrong authenticator codes at sign-in per hour, from all addresses and
   tickets together; past that a code step answers `429 rate_limited` with `Retry-After`, a right code included. Only
   someone who knows the password gets this far, and a recovery code is neither counted nor refused by this limit, so

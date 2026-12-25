@@ -58,6 +58,9 @@ type Runner struct {
 
 // NewRunner creates an idle scheduler.
 func NewRunner(c clock.Clock, log *slog.Logger) *Runner {
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
 	return &Runner{clock: c, log: log, byName: make(map[string]*entry), wake: make(chan struct{}, 1)}
 }
 
@@ -265,12 +268,17 @@ func (r *Runner) run(parent context.Context, e *entry) (err error) {
 		defer r.mu.Unlock()
 		e.status.Running = false
 		e.status.LastFinish = r.clock.Now()
+		previous := e.status.LastErr
 		e.status.LastErr = ""
 		if err == nil {
 			e.status.LastSuccess = e.status.LastFinish
 		} else {
 			e.status.LastErr = redact.String(err.Error())
 			e.status.Failures++
+			// A job that fails the same way at every run is logged once.
+			if e.status.LastErr != previous && parent.Err() == nil {
+				r.log.ErrorContext(ctx, "job failed", "job", e.job.Name, "error", e.status.LastErr)
+			}
 		}
 	}()
 	err = e.job.Run(ctx)

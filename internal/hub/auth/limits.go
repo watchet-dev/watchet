@@ -39,6 +39,7 @@ type limits struct {
 	hashIP, hashUser            *ratelimit.Limiter
 	codeUser                    *ratelimit.Limiter
 	delayed                     chan struct{}
+	signIns                     *ratelimit.InWork
 }
 
 func newLimits(c clock.Clock) limits {
@@ -51,6 +52,36 @@ func newLimits(c clock.Clock) limits {
 		confirmSession: newLimit("confirm_session", 5), confirmUser: newLimit("confirm_user", 10),
 		hashIP: newLimit("hash_ip", 60), hashUser: newLimit("hash_user", 60),
 		codeUser: ratelimit.New(c, ratelimit.Rule{Name: "code_user", Events: 20, Per: time.Hour}, 4096),
+		signIns:  ratelimit.NewInWork(20, 100, 1000),
+	}
+}
+
+// EnterSignIn admits a sign-in request before its body is read, so that unfinished requests cannot fill the memory
+// (S0-AUTH-28). It refuses an address without failures left and one with too many requests in work, and charges
+// nothing. The caller runs the returned function when the request is done.
+func (s *Service) EnterSignIn(ip netip.Addr) (func(), error) {
+	gates := []gate{{s.limits.ip, ratelimit.IPKey(ip)}}
+	if key, ok := ratelimit.NetKey(ip); ok {
+		gates = append(gates, gate{s.limits.net, key})
+	}
+	for _, g := range gates {
+		if ok, wait := g.limiter.Check(g.key); !ok {
+			return nil, RateLimited{wait}
+		}
+	}
+	leave, ok := s.limits.signIns.Enter(ip)
+	if !ok {
+		return nil, RateLimited{time.Second}
+	}
+	return leave, nil
+}
+
+// ChargeSignIn takes a failure from an address whose sign-in request brought no usable body, so that holding places
+// with unfinished requests is not free (S0-AUTH-28).
+func (s *Service) ChargeSignIn(ip netip.Addr) {
+	s.limits.ip.Charge(ratelimit.IPKey(ip))
+	if key, ok := ratelimit.NetKey(ip); ok {
+		s.limits.net.Charge(key)
 	}
 }
 

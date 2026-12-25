@@ -110,7 +110,8 @@ Maintainers only.
    git push origin v<version>
    ```
 
-4. Watch the Release workflow in Actions. It publishes the GitHub release (agents, `install-agent.sh`,
-   `install-hub.sh`, `SHA256SUMS`), then the image `ghcr.io/watchet-dev/watchet-hub:<version>`. A job that failed for a reason
+4. Watch the Release workflow in Actions. It uploads the files (agents, `install-agent.sh`, `install-hub.sh`,
+   `SHA256SUMS`) to a draft release, pushes the image `ghcr.io/watchet-dev/watchet-hub:<version>`, then publishes the
+   release and moves `:latest`. A job that failed for a reason
    outside the code (a permission, the network) can be rerun: a rerun uploads only what is missing. When the
    code is at fault, never move or reuse the tag: fix it and release the next patch version.

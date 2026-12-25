@@ -128,11 +128,13 @@ func pruneProjectLedger(ctx context.Context, tx *db.Tx, scope projectScope, _ in
 		WHERE p.workspace_id=? AND p.id=? AND p.deleted_ms IS NOT NULL LIMIT ?)`, scope.workspace, scope.project, pruneLimit)
 }
 
-func pruneIssueChunk(ctx context.Context, tx *db.Tx, scope projectScope, cutoff int64, deleted bool) (int64, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT i.id,
-		1+(SELECT count(*) FROM error_events e WHERE e.issue_id=i.id)
+// issueRows counts the rows that go with issue i, itself included.
+const issueRows = `1+(SELECT count(*) FROM error_events e WHERE e.issue_id=i.id)
 		+(SELECT count(*) FROM error_counts_1h c WHERE c.issue_id=i.id)
-		+(SELECT count(*) FROM error_user_hashes h WHERE h.issue_id=i.id)
+		+(SELECT count(*) FROM error_user_hashes h WHERE h.issue_id=i.id)`
+
+func pruneIssueChunk(ctx context.Context, tx *db.Tx, scope projectScope, cutoff int64, deleted bool) (int64, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT i.id,`+issueRows+`
 		FROM error_issues i JOIN error_projects p ON p.id=i.project_id
 		WHERE p.workspace_id=? AND p.id=? AND ((? AND p.deleted_ms IS NOT NULL) OR
 			(NOT ? AND p.deleted_ms IS NULL AND i.last_received_ms<?))
@@ -169,19 +171,38 @@ func pruneIssueChunk(ctx context.Context, tx *db.Tx, scope projectScope, cutoff 
 	return int64(len(ids)), nil
 }
 
+// oldestIssue finds the issue of a closed status that was seen the longest ago, and the rows that go with it. An
+// issue that got an event at received or later is in use, perhaps by the same envelope; an ignore that has ended
+// leaves the issue open.
+func oldestIssue(ctx context.Context, tx *db.Tx, scope projectScope, status string, received int64) (id string, rows int64, err error) {
+	err = tx.QueryRowContext(ctx, `SELECT i.id,`+issueRows+`
+		FROM error_issues i JOIN error_projects p ON p.id=i.project_id
+		WHERE p.workspace_id=? AND p.id=? AND p.deleted_ms IS NULL AND i.status=? AND i.fingerprint<>?
+			AND i.last_received_ms<? AND (i.ignored_until_ms IS NULL OR i.ignored_until_ms>?)
+		ORDER BY i.last_seen_ms,i.id DESC LIMIT 1`,
+		scope.workspace, scope.project, status, fallbackFingerprint, received, tx.Now().UnixMilli()).Scan(&id, &rows)
+	return id, rows, storeError(err)
+}
+
 func removeIssue(ctx context.Context, tx *db.Tx, scope projectScope, id string) error {
+	bytes, err := deleteIssue(ctx, tx, scope, id)
+	if err != nil {
+		return err
+	}
+	return subtractBytes(ctx, tx, scope, bytes)
+}
+
+// deleteIssue deletes an issue with its rows and returns the event bytes the caller takes off the project.
+func deleteIssue(ctx context.Context, tx *db.Tx, scope projectScope, id string) (int64, error) {
 	var bytes int64
 	err := tx.QueryRowContext(ctx, `SELECT COALESCE(sum(e.size),0) FROM error_events e
 		JOIN error_issues i ON i.id=e.issue_id AND i.project_id=e.project_id
 		JOIN error_projects p ON p.id=i.project_id WHERE p.workspace_id=? AND p.id=? AND i.id=?`,
 		scope.workspace, scope.project, id).Scan(&bytes)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	res, err := tx.ExecContext(ctx, `DELETE FROM error_issues WHERE id=? AND project_id=(
 		SELECT id FROM error_projects WHERE workspace_id=? AND id=?)`, id, scope.workspace, scope.project)
-	if err := requireChange(res, err); err != nil {
-		return err
-	}
-	return subtractBytes(ctx, tx, scope, bytes)
+	return bytes, requireChange(res, err)
 }

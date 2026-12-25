@@ -43,6 +43,32 @@ func (f fixture) workspaceChannel(workspace, id string) {
 	})
 }
 
+// The outbox is read every second: its plan must not depend on statistics, which a new hub does not have.
+func TestS1_OUT_1_DueReadsOnlyTheIncidentsHistory(t *testing.T) {
+	t.Parallel()
+	f := setup(t)
+	rows, err := f.db.Reader().QueryContext(t.Context(), "EXPLAIN QUERY PLAN "+dueQuery, 0, "[]", "[]")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var plan strings.Builder
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		plan.WriteString(detail + "\n")
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if got := plan.String(); !strings.Contains(got, "notifications_log_incident") || strings.Contains(got, "notifications_log_workspace") {
+		t.Fatalf("plan of the outbox query:\n%s", got)
+	}
+}
+
 // TestS1_OUT_1_OneWorkspaceCannotHoldTheSends: receivers of one workspace that never answer take two sends at most,
 // so the alerts of other workspaces and of the hub go out meanwhile.
 func TestS1_OUT_1_OneWorkspaceCannotHoldTheSends(t *testing.T) {

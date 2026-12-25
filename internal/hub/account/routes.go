@@ -17,6 +17,9 @@ import (
 
 const prefix = "/api/watchet"
 
+// maxSignInBody fits the longest email and password, also when every character is escaped.
+const maxSignInBody = 8 << 10
+
 // Routes holds the dependencies for account handlers.
 type Routes struct {
 	Auth    *auth.Service
@@ -28,7 +31,7 @@ type Routes struct {
 
 // Register adds the Stage 0 account and authentication routes.
 func (a Routes) Register(r *httpx.Router) {
-	r.Handle("POST "+prefix+"/auth/login", access.Public, a.login)
+	r.Handle("POST "+prefix+"/auth/login", access.Public, a.login, httpx.BodyLimit(maxSignInBody))
 	r.Handle("POST "+prefix+"/auth/logout", access.Session, a.logout)
 	r.Handle("POST "+prefix+"/auth/logout-all", access.Session, a.logoutAll)
 	r.Handle("GET "+prefix+"/auth/sessions", access.Session, a.sessions)
@@ -37,7 +40,7 @@ func (a Routes) Register(r *httpx.Router) {
 	r.Handle("GET "+prefix+"/me", access.Session, a.me)
 	r.Handle("PATCH "+prefix+"/account", access.Session, a.update)
 	r.Handle("POST "+prefix+"/account/password", access.Session, a.password)
-	r.Handle("POST "+prefix+"/auth/login/totp", access.Public, a.loginCode)
+	r.Handle("POST "+prefix+"/auth/login/totp", access.Public, a.loginCode, httpx.BodyLimit(maxSignInBody))
 	r.Handle("GET "+prefix+"/account/totp", access.Session, a.totpStatus)
 	r.Handle("POST "+prefix+"/account/totp/setup", access.Session, a.totpSetup)
 	r.Handle("POST "+prefix+"/account/totp/enable", access.Session, a.totpEnable)
@@ -52,12 +55,39 @@ type loginBody struct {
 
 func (loginBody) Validate() httpx.FieldErrors { return nil }
 
+// enterSignIn admits a sign-in request before its body is read.
+func (a Routes) enterSignIn(w http.ResponseWriter, r *http.Request) (func(), error) {
+	leave, err := a.Auth.EnterSignIn(httpx.ClientIP(r.Context()))
+	if err != nil {
+		httpx.DropBody(w, a.Clock.Now())
+	}
+	return leave, err
+}
+
+// signInBody reads the body of an admitted sign-in request. One that brings no usable body before the request's deadline
+// costs its address a failure, so that holding a place is not free (S0-AUTH-28).
+func signInBody[T interface{ Validate() httpx.FieldErrors }](a Routes, r *http.Request) (T, error) {
+	req, err := httpx.Decode[T](r)
+	if err == nil {
+		err = r.Context().Err()
+	}
+	if err != nil {
+		a.Auth.ChargeSignIn(httpx.ClientIP(r.Context()))
+	}
+	return req, err
+}
+
 func (a Routes) login(w http.ResponseWriter, r *http.Request) error {
-	req, err := httpx.Decode[loginBody](r)
+	ctx := r.Context()
+	leave, err := a.enterSignIn(w, r)
 	if err != nil {
 		return err
 	}
-	ctx := r.Context()
+	defer leave()
+	req, err := signInBody[loginBody](a, r)
+	if err != nil {
+		return err
+	}
 	public, machine := a.Origins()
 	var view Me
 	_, session, token, err := a.Auth.SignIn(ctx, req.Email, req.Password, httpx.ClientIP(ctx), r.UserAgent(),

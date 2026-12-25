@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -136,6 +137,31 @@ func (f fixture) status(id string) deliveryState {
 	return r
 }
 
+func TestS1_OUT_1_BacklogOfReportsHoldsBackNoAlert(t *testing.T) {
+	t.Parallel()
+	f := setup(t)
+	f.channel("reports", true, `{}`)
+	f.channel("hub", true, `{}`)
+	for i := range 160 {
+		f.queue(fmt.Sprintf("report-%03d", i), nil, "reports", reportEvent, 0)
+	}
+	s := f.sender(func(context.Context, json.RawMessage, Message) error { return nil }, Network{})
+	for range 3 {
+		s.pass(t.Context())
+		f.clock.Advance(time.Second)
+	}
+	f.queue("critical", nil, "hub", "opened", 0)
+	s.pass(t.Context())
+	if got := f.status("critical"); got.state != "sent" {
+		t.Fatalf("an alert behind a backlog of reports: %+v", got)
+	}
+	f.clock.Advance(time.Minute)
+	s.pass(t.Context())
+	if got := f.status("report-020"); got.state != "sent" {
+		t.Fatalf("a report over the limit after its wait: %+v", got)
+	}
+}
+
 func TestS1_OUT_1_OrderAndParallelChannels(t *testing.T) {
 	t.Parallel()
 	f := setup(t)
@@ -241,6 +267,42 @@ func TestS1_OUT_3_RetryAndChannelStatus(t *testing.T) {
 	err := f.db.Reader().QueryRowContext(t.Context(), "SELECT last_status, last_error FROM notification_channels WHERE id = 'a'").Scan(&status, &detail)
 	if err != nil || status != "failed" || detail != "remote error" {
 		t.Fatalf("channel result: %s %s %v", status, detail, err)
+	}
+}
+
+type channelHealth []string
+
+func (h *channelHealth) ChannelFailed(_ context.Context, _ *db.Tx, _ *string, id, reason string) error {
+	*h = append(*h, id+" failed: "+reason)
+	return nil
+}
+
+func (h *channelHealth) ChannelWorks(_ context.Context, _ *db.Tx, _ *string, id string) error {
+	*h = append(*h, id+" works")
+	return nil
+}
+
+func TestS1_OUT_10_ResultsReportTheChannel(t *testing.T) {
+	t.Parallel()
+	f := setup(t)
+	f.channel("a", true, `{}`)
+	var health channelHealth
+	answer := errors.New("remote error")
+	s := f.sender(func(context.Context, json.RawMessage, Message) error { return answer }, Network{})
+	s.SetChannelHealth(&health)
+	f.queue("lost", nil, "a", "opened", 0)
+	for _, delay := range append(slices.Clone(retryDelays[:]), 0) {
+		if len(health) != 0 {
+			t.Fatalf("reported before the last attempt: %v", health)
+		}
+		s.pass(t.Context())
+		f.clock.Advance(delay)
+	}
+	answer = nil
+	f.queue("sent", nil, "a", "opened", 0)
+	s.pass(t.Context())
+	if want := []string{"a failed: remote error", "a works"}; !slices.Equal(health, want) {
+		t.Fatalf("reported %v, want %v", health, want)
 	}
 }
 

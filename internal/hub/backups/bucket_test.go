@@ -368,6 +368,42 @@ func TestS14_HUB_2_RecordedBucketRefusesAnother(t *testing.T) {
 	}
 }
 
+func TestS14_MOV_1_S14_MOV_4_DamagedDiskFileHoldsUpNothingElse(t *testing.T) {
+	f, m := newBucketFixture(t, "", "Enabled", nil)
+	h := f.hub
+	f.do(t, "POST", "?create=true", nil, 200)
+	f.do(t, "POST", "config", strings.NewReader("config"), 200)
+	name := nameOf("disk-data")
+	f.do(t, "POST", "data/"+name, strings.NewReader("disk-data"), 200)
+	first := fixtureRepo(t, f)
+	h.Clock().Advance(time.Second)
+	g := f
+	g.server, g.token = h.Enroll(t, f.seed.W.Slug)
+	g.do(t, "POST", "?create=true", nil, 200)
+	g.do(t, "POST", "config", strings.NewReader("second config"), 200)
+	second := fixtureRepo(t, g)
+	if err := os.WriteFile(filepath.Join(f.root, "restic", f.server, dataPath(name)), []byte("disk-rots"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m.bucket = "hub"
+	h.Restart()
+	for range 3 {
+		runHousekeeping(t, h, "backups_move")
+	}
+	if versions := m.s3.Versions("hub", m.key(f, dataPath(name))); len(versions) != 1 {
+		t.Fatalf("the damaged file was stored %d times", len(versions))
+	}
+	for _, id := range []string{first, second} {
+		if rows := h.Read(t, "SELECT storage FROM backup_repos WHERE id=?", id); rows[0]["storage"] != "bucket" {
+			t.Fatalf("repository %s is in %v", id, rows[0]["storage"])
+		}
+	}
+	const kind = "backup_files_damaged"
+	if n, reason := m.spy.count(kind), m.spy.reason(kind); n != 1 || !strings.Contains(reason, dataPath(name)) {
+		t.Fatalf("%d notices about the damaged file, the last: %s", n, reason)
+	}
+}
+
 func TestS14_MOV_1_S14_MOV_2_S14_MOV_3_S14_MOV_4_S14_MOV_5_S14_MOV_6_DiskMovesToHubBucket(t *testing.T) {
 	f, m := newBucketFixture(t, "", "Enabled", nil)
 	h := f.hub

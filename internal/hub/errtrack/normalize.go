@@ -495,6 +495,11 @@ func boundedObject(raw json.RawMessage, maxSize, stringSize int) (map[string]any
 	size := len("{}")
 	var sensitiveKeys map[string]bool
 	eachObjectEntry(raw, func(k string, raw json.RawMessage) bool {
+		// A nested value takes many times its own size once decoded, so one that cannot fit is not decoded at all.
+		// The allowance leaves room for long strings inside it, which are cut below.
+		if raw[0] != '"' && len(raw) > 16*maxSize {
+			return false
+		}
 		dec := json.NewDecoder(bytes.NewReader(raw))
 		dec.UseNumber()
 		var value any

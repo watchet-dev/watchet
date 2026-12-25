@@ -7,7 +7,7 @@ What users see and configure is in the [alerting guide](../alerting.md); the bin
 ## Sources, kinds, incidents
 
 A **source type** is a kind of object that can have problems: `site`, `server`, `job`, or the platform's own
-`hub` and `workspace`. A feature registers its source type once, with a `SourceResolver` that answers three
+`hub`, `workspace` and `channel`. A feature registers its source type once, with a `SourceResolver` that answers three
 questions about one object: which channels it routes to, until when it is muted, and whether it exists in a
 workspace. A resolver may also implement `CoveredSource` (the objects a maintenance window must cover to hold its
 alerts; without it only a window of the whole workspace does), `Rechecker` (look at the object again before an alert
@@ -21,9 +21,15 @@ An **incident** is one open problem: "site X is down". The hub keeps at most one
 `source_type:source_id:detail_id:kind`. Another report of the same problem bumps its count; a higher severity
 sends an `escalated` message; a resolve closes it and sends `resolved` with the duration.
 
-The platform registers `hub_health` (critical, about the hub itself, opened when a health component fails) and
+The platform registers `hub_health` (critical, about the hub itself, opened when a health component fails),
 `workspace_admin_joined` (a mandatory point raised when a hub admin adds themselves to a workspace or changes
-their own role there).
+their own role there), `channel_failing` and `hub_channel_failing` (a channel gave up on a message; told by one other
+channel that works) and `alert_flood` (below).
+
+Two limits keep an object from filling the database (`internal/hub/alerting/flood.go`). A condition that opened 20
+times in an hour opens its last incident again, with the message held for the next minute job. After 200 incidents of
+one kind about one object in an hour the next ones are not recorded: `Open` and `Notify` return nil, and the workspace
+gets one `alert_flood` point.
 
 ## Engine calls and the transaction rule
 
@@ -31,7 +37,7 @@ Feature code calls the engine through `alerting.Opener`:
 
 | Call | Effect |
 |---|---|
-| `Open(ctx, tx, event)` | open or bump an incident, queue `opened` or `escalated` |
+| `Open(ctx, tx, event)` | open, open again or bump an incident, queue `opened` or `escalated` |
 | `Resolve(ctx, tx, event)` | close the incident, queue `resolved` |
 | `ResolveAll(ctx, tx, sourceType, sourceID, reason)` | close every open incident of a deleted object |
 | `Notify(ctx, tx, event)` | record a point incident and queue `point` |
@@ -100,7 +106,8 @@ The notifiers are Telegram, webhook, ntfy, email, Slack (also Mattermost), Disco
 `WATCHET_TELEGRAM_API_URL`. Email goes through the hub's dialer to the SMTP server in the settings, and reserves
 its recipients in `email_sends` in one write transaction before it connects, so concurrent sends never pass the
 workspace's or the hub's limit for the last 24 hours together; a failed attempt gives its reservation back. One
-object gets at most half of the workspace's limit, and a tenth of the hub's is reserved for hub channels.
+object gets at most half of the workspace's limit, a tenth of the workspace's is kept for objects without an email in
+that time, and a tenth of the hub's is reserved for hub channels.
 
 ## The hub's Telegram bot
 

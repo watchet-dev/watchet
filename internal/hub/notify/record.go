@@ -23,11 +23,36 @@ type attemptRecord struct {
 	writing bool
 }
 
+// ChannelHealth hears in the transaction of a result whether a channel delivers (S1-OUT-10).
+type ChannelHealth interface {
+	ChannelFailed(ctx context.Context, tx *db.Tx, workspaceID *string, channelID, reason string) error
+	ChannelWorks(ctx context.Context, tx *db.Tx, workspaceID *string, channelID string) error
+}
+
+// SetChannelHealth is called once during wiring.
+func (s *Sender) SetChannelHealth(h ChannelHealth) { s.health = h }
+
+func (s *Sender) reportHealth(ctx context.Context, tx *db.Tx, r *attemptRecord) error {
+	d := r.delivery
+	switch {
+	case s.health == nil || r.retry || d.channelID == nil:
+		return nil
+	case r.attempt.ok:
+		return s.health.ChannelWorks(ctx, tx, d.workspaceID, *d.channelID)
+	case d.event == "test":
+		return nil // whoever pressed the button sees the answer
+	}
+	return s.health.ChannelFailed(ctx, tx, d.workspaceID, *d.channelID, r.attempt.error)
+}
+
 // record writes a result; applied is false when the row changed meanwhile and keeps its new state.
 func (s *Sender) record(ctx context.Context, r *attemptRecord) (applied bool, err error) {
 	err = s.db.Write(ctx, func(tx *db.Tx) error {
 		applied, err = recordAttempt(ctx, tx, r.delivery, r.attempt, r.retry, r.delay)
-		return err
+		if err != nil || !applied {
+			return err
+		}
+		return s.reportHealth(ctx, tx, r)
 	})
 	return applied, err
 }

@@ -124,8 +124,10 @@ All four calls take `(ctx, tx, …)`, use `tx.Now()` for time, and write only th
   message. Else channels = the rule's `alert_rule_channels`; none → the source resolver's `Channels(sourceID)`
   when non-empty; none → every channel of the incident's workspace (hub channels for `hub`) with `is_default` 1.
   Of these, only `enabled` channels of the same workspace (or hub) are kept; an id of another workspace is
-  dropped, never used. A `Mandatory` kind goes to the default channels too, whatever channels the rule or the
-  source names, and with an empty result to every enabled channel of the workspace.
+  dropped, never used. When a rule or a source names channels and all of them are disabled, the message goes to the
+  `is_default` channels: turning off the rule is the way to silence it. A `Mandatory` kind goes to the default
+  channels too, whatever channels the rule or the source names, and with an empty result to every enabled channel
+  of the workspace.
 - **S1-ENG-12** Mute: the resolver's `MutedUntil(sourceID)` later than now and the kind not `Mandatory` → no
   message now. Messages skipped by a disabled rule, a missing channel or a mute are not stored and never replayed,
   with one exception: an `opened` or `escalated` message that only the mute stopped is held on the open incident
@@ -160,6 +162,17 @@ All four calls take `(ctx, tx, …)`, use `tx.Now()` for time, and write only th
   `incidents_open` turns a concurrent duplicate insert into a constraint error, which `Open` retries once as an
   update.
 
+- **S1-ENG-19** One condition (dedupe key) that opened 20 times within the last hour opens no new incident: its last one
+  opens again (`state` open, `resolved_ms` NULL, `event_count + 1`, the ack cleared) with its `opened` message held
+  (`held`). The next `alerting_remind` run sends it when the incident is still open; an incident that resolves first
+  stays silent, so a condition that flips for hours leaves at most 20 incidents an hour and one message a minute. The
+  incident keeps its start, so its duration then counts the working minutes between the openings too.
+- **S1-ENG-20** One object leaves at most 200 incidents of one kind within an hour. Further ones are not recorded, and the
+  workspace gets the point `alert_flood` (source `workspace`, warning, `DefaultOn`), once an hour for each object, unless
+  the object is muted, its rule is off or a maintenance window covers it. A condition that opens first over the limit
+  is not announced later either. Other kinds of the object, `Mandatory` kinds, hub events and the single notices a
+  window holds (`S20-ALR-5` counts them) are not cut off.
+
 ### hub_health
 
 - **S1-ENG-17** Job `alerting_hub_health`, every minute: reads the Stage 0 health snapshot; any component not OK
@@ -191,7 +204,7 @@ type Notifier interface {
 registers only Telegram.
 
 - **S1-OUT-1** Sender loop: woken by the engine, by a 1 s ticker and on start. It loads due rows (`pending`,
-  `next_attempt_ms ≤ now`) ordered by `created`, `id`, at most 100 per pass, and skips a row while an earlier row
+  `next_attempt_ms ≤ now`) ordered by `created`, `id`, reports (Stage 21) after everything else, at most 100 per pass, and skips a row while an earlier row
   of the same `(incident_id, channel_id)` is still `pending`. Rows of one channel are sent one at a time; channels
   run in parallel: at most 2 at once for one workspace and 8 for all workspaces, and 4 for the hub's channels, which
   have slots of their own, so receivers that never answer hold up only their own workspace.
@@ -218,6 +231,7 @@ registers only Telegram.
   <title>, <title>, … (+M)" with up to 10 titles. At most one pending `summary` per channel; new collapsed rows
   update its body. Messages about one object (the incident's source) take at most 10 of the 20: the rows beyond them
   are collapsed the same way, so an object that keeps opening and resolving leaves room for alerts about others.
+  A report (Stage 21) over the limit is not collapsed: all due reports of the channel move to the time it may send again.
 - **S1-OUT-7** While `netcheck.Online()` is false the sender attempts nothing for workspace and hub channels, and
   no attempt is counted; due rows wait. On the change back to online it runs a pass at once.
 - **S1-OUT-8** Test send (`POST channels/{id}/test`): inserts a `test` row (no incident), sends synchronously in
@@ -228,6 +242,12 @@ registers only Telegram.
   registry (a member chooses these values, and the registry masks every log, audit row and response), and the
   Telegram notifier never returns a `url.Error` (whose text includes the request URL with the bot token) — it
   unwraps it to the operation and cause.
+
+- **S1-OUT-10** A message that a channel gave up on (S1-OUT-3, not a test) opens `channel_failing` (source `channel`,
+  critical, `DefaultOn`; for a hub channel `hub_channel_failing`, source `hub`) in the transaction of the result. It goes
+  to one channel only: the first of its usual route (S1-ENG-11) that works, else any other enabled one that works; a
+  channel works when it is not the failing one and its `last_status` is not `failed`. The next delivered message (a
+  test included) resolves it; so do deleting the channel, turning it off and changing its settings.
 
 ### Telegram
 
@@ -316,6 +336,8 @@ func (s *Service) Invalidate(workspaceID string)                        // after
   notifier, the Stage 0 heartbeat when it is next touched, and nothing user-addressable.
 - **S1-EGR-7** Tests inject the resolver and the interface lister through an unexported constructor option; the
   production constructor takes neither.
+- **S1-EGR-10** Health component `egress_addresses` fails after 10 failed refreshes in a row (about two minutes) while
+  the set is unknown (`S1-EGR-8`), so the hub alerts and the outside dead-man's switch is not pinged.
 - **S1-EGR-8** A failed refresh (an interface list that cannot be read, a hub name that does not resolve) keeps
   what it could not read from the last good set while the public and machine URLs are the same; what it could read
   is updated. When the URLs changed, or there never was a good set, the set is unknown and every address that

@@ -332,6 +332,17 @@ type updateMeta struct {
 	Fields []string `json:"fields"`
 }
 
+// closes says why an edit ends the alert that the channel does not deliver, "" when it does not (S1-OUT-10).
+func closes(b patchBody) string {
+	switch {
+	case b.Enabled != nil && !*b.Enabled:
+		return "channel turned off"
+	case len(b.Config) > 0 || b.NewSecret:
+		return "channel settings changed"
+	}
+	return ""
+}
+
 func (a *Routes) patchChannel(w http.ResponseWriter, r *http.Request) error {
 	b, err := httpx.Decode[patchBody](r)
 	if err != nil {
@@ -396,6 +407,11 @@ func (a *Routes) patchChannel(w http.ResponseWriter, r *http.Request) error {
 		}
 		if len(fields) > 0 {
 			if err := updateChannel(ctx, tx, id, "updated", tx.Now().UnixMilli()); err != nil {
+				return err
+			}
+		}
+		if reason := closes(b); reason != "" {
+			if err := a.Alerts.ChannelClosed(ctx, tx, s.id, id, reason); err != nil {
 				return err
 			}
 		}
@@ -465,6 +481,9 @@ func (a *Routes) MemberChanged(ctx context.Context, tx *db.Tx, ev workspaces.Mem
 		return err
 	}
 	for _, id := range ids {
+		if err := a.Alerts.ChannelClosed(ctx, tx, &ev.WorkspaceID, id, "channel turned off"); err != nil {
+			return err
+		}
 		if err := access.Audit(ctx, tx, access.Entry{
 			Action: "channel.update", WorkspaceID: &ev.WorkspaceID, TargetType: "channel", TargetID: id,
 			Meta: updateMeta{Fields: []string{"enabled"}},
@@ -485,6 +504,9 @@ func (a *Routes) deleteChannel(w http.ResponseWriter, r *http.Request) error {
 		}
 		c, err := readChannel(ctx, tx, s, id)
 		if err != nil {
+			return err
+		}
+		if err := a.Alerts.ChannelClosed(ctx, tx, s.id, id, "channel deleted"); err != nil {
 			return err
 		}
 		if ok, err := notify.DeleteChannel(ctx, tx, s.id, id); err != nil {

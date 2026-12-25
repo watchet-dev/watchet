@@ -51,7 +51,8 @@ func (s *channelState) nextAvailable(now time.Time, source string) time.Time {
 	return same[len(same)-sourceLimit].Add(rateWindow)
 }
 
-func (s *Sender) collapse(ctx context.Context, d delivery, next time.Time) error {
+// collapse folds a message about source into the channel's waiting summary, which goes out at next.
+func (s *Sender) collapse(ctx context.Context, d delivery, source string, next time.Time) error {
 	return s.db.Write(ctx, func(tx *db.Tx) error {
 		if d.event == "summary" {
 			return delaySummary(ctx, tx, d, next)
@@ -72,8 +73,10 @@ func (s *Sender) collapse(ctx context.Context, d delivery, next time.Time) error
 			l := alerttext.New(ch.lang, ch.tz)
 			m = Message{
 				Title: l.SummaryTitle(), Event: "summary", At: tx.Now(), Lang: l.Lang(),
-				Fields: make(map[string]string, 2),
+				Fields: make(map[string]string, 2), About: source,
 			}
+		} else if m.About != source {
+			m.About = ""
 		}
 		body, err := addSummaryTitle(m, d.title)
 		if err != nil {

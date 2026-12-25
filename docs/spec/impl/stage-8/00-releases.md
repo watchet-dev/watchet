@@ -11,14 +11,16 @@ release checklist.
 
 - **S8-REL-1** The workflow starts only on a pushed tag `v<MAJOR>.<MINOR>.<PATCH>` (numbers without leading zeros);
   a branch, a pull request or any other tag publishes nothing.
-- **S8-REL-2** It runs `make agents` with the tag's version (S8-BLD-1) and publishes the files of `dist/release/`
-  as the GitHub release `v<version>`, with the notes of S8-REL-5. The image job starts only after the release
-  exists, so every published image finds its agents. `[manual]`
+- **S8-REL-2** It runs `make agents` with the tag's version (S8-BLD-1) and uploads the files of `dist/release/`
+  to a draft of the GitHub release `v<version>`, with the notes of S8-REL-5. Then it pushes the image `<version>`,
+  and only then publishes the release. A visitor never gets an installer whose image does not exist, and a failed
+  build leaves the previous release the latest one. `[manual]`
 - **S8-REL-3** The image job builds `deploy/Dockerfile` for `linux/amd64` and `linux/arm64` and pushes
-  `ghcr.io/watchet-dev/watchet-hub:<version>`; it moves `:latest` only when no released tag is a higher version.
+  `ghcr.io/watchet-dev/watchet-hub:<version>`. After the release is published, `:latest` moves to it, only when no
+  released tag is a higher version: a hub from `:latest` always finds its agents. `[manual]`
+- **S8-REL-4** A rerun for the same tag uploads only the files the release lacks (one whose upload broke off counts as
+  lacking) and skips the image when `<version>` already exists in the registry: published bytes never change.
   `[manual]`
-- **S8-REL-4** A rerun for the same tag uploads only the files the release lacks and skips the image when
-  `<version>` already exists in the registry: published bytes never change. `[manual]`
 - **S8-REL-5** `go run ./tools/release notes <version>` prints the body of the `## v<version>` section of
   `CHANGELOG.md` without its heading. A missing or empty section exits 1, so a release without notes stops
   before anything is published.

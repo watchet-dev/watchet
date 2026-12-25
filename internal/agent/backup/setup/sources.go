@@ -79,11 +79,17 @@ func (o Options) discover(ctx context.Context, opts flags, existing []backup.Sou
 			continue
 		}
 		server := databaseServer{Kind: source.Type, Port: source.Port}
-		if current, ok := aliases[applicationServerKey(source)]; ok {
+		current, ok := aliases[applicationServerKey(source)]
+		if !ok && source.Type == "mysql" && source.Host == "localhost" {
+			// MySQL clients take the socket for this host, so the project uses the server behind it.
+			current, ok = aliases["mysql/socket"]
+		}
+		if ok {
 			server = current
 			server.Manual = manual[server.key()]
 		} else if source.Docker == "" && source.Type != "sqlite" {
 			server.Manual = true
+			server.Beside = slices.ContainsFunc(servers, func(other databaseServer) bool { return other.key() == server.key() })
 		}
 		candidates = append(candidates, candidate{source: source, server: server, project: root, relative: relative})
 	}
@@ -142,7 +148,13 @@ func (o Options) discoverServers(ctx context.Context) ([]databaseServer, map[str
 	}
 	mysql := databaseServer{Kind: "mysql", Socket: "/var/run/mysqld/mysqld.sock"}
 	if info, err := os.Stat(mysql.Socket); err == nil && info.Mode()&os.ModeSocket != 0 {
-		aliases["mysql/3306"] = mysql
+		// The server itself names its port, so a project that uses another one is not taken for this server. Port 0 means
+		// that it has none (skip_networking): whatever listens on 3306 is then not this server.
+		port := "3306"
+		if value, err := o.query(ctx, mysql, "", "SELECT @@port;"); err == nil && value != "" {
+			port = value
+		}
+		aliases["mysql/"+port], aliases["mysql/socket"] = mysql, mysql
 		result = append(result, mysql)
 	}
 	return result, aliases

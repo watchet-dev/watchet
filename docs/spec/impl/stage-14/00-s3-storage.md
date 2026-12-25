@@ -111,7 +111,9 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
   non-current ones (`S5-BUD-5`, rescanned with ListObjectVersions). In the hub bucket only, the maintenance task
   (`S5-HK-1`) deletes non-current versions whose trash day ended `WATCHET_BACKUP_TRASH_DAYS` days ago, then delete
   markers with no older version left; a version still under Object Lock is left for a later run. A workspace's
-  bucket keeps its versions under its own rules: the hub deletes none.
+  bucket keeps its versions under its own rules: the hub deletes none. Of a key with more than 10 000 versions and
+  markers the trash (list, restore, cleaning) reads only the newest 10 000; its expired ones are deleted in such parts,
+  run by run, and the other keys are not affected.
 - **S14-STO-6** Point-in-time view (`S5-TOK-5`) in a bucket: as of `T`, a key shows the newest of its versions and
   delete markers whose time is at most `T`, when that is a version; a version's time is its receipt time (the
   `watchet-received` metadata of an object the move wrote, else Last-Modified), a delete marker's its
@@ -151,7 +153,8 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
 ## Moving the hub disk to the hub bucket
 
 - **S14-MOV-1** With the hub bucket checked (`S14-HUB-1`), job `backups_move` (every minute, at most 10 minutes of
-  work a run) moves the hub-target repositories still on the disk, one at a time, archived ones included. It does
+  work a run) moves the hub-target repositories still on the disk, one at a time, archived ones included; one with a
+  file the disk cannot read stays unfinished while the next ones move. It does
   not start a repository whose maintenance window is open or closing or whose maintenance command is not final.
 - **S14-MOV-2** While a repository moves (`move_state` set), uploads go to the bucket; downloads, lists and
   config read the bucket first and the disk second; a lock is deleted from both; no maintenance is claimed or
@@ -160,7 +163,10 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
   the bucket or there with another size is put with its modification time as `watchet-received`, with the
   checksums of `S14-STO-2` and the Object Lock headers. A run resumes where the bucket stands.
 - **S14-MOV-4** Verify: every disk file is read back from the bucket; its size and SHA-256 must match (the name,
-  or the disk file's hash for `config`). A mismatch puts that file again and verification goes on at the next run.
+  or the disk file's hash for `config`). A mismatch puts that file again and verification goes on at the next run. When
+  the bucket holds exactly what the disk holds, the file was damaged on the disk before the move: it is not put again,
+  the move finishes with it, and its last transaction sends `backup_files_damaged` (source `backup_repo`, critical,
+  point, mandatory) with the number of such files and the first one.
 - **S14-MOV-5** When every file verified, one write sets the repository's storage to the bucket and records the
   move's start and end; then the disk repository directory is removed. Its trash on the disk stays until it
   expires (`S5-HK-1`) and is still read by the point-in-time view, `trash list` and `trash restore` (which puts a

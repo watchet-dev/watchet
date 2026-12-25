@@ -19,6 +19,8 @@ type databaseServer struct {
 	Env                     map[string]string
 	Port                    int
 	Manual, Maria           bool
+	// Beside is a server on the default port next to the one behind the MySQL socket, which has another port or none.
+	Beside bool
 }
 
 func imageName(image string) string {

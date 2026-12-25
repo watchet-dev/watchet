@@ -36,19 +36,22 @@ type Engine struct {
 	fallback  fallbackState
 }
 
-// New registers the platform's two sources and kinds.
+// New registers the platform's sources and kinds.
 func New(d *db.DB, c clock.Clock, log *slog.Logger, publicURL func() string) *Engine {
 	if log == nil {
 		log = slog.Default()
 	}
 	e := &Engine{
 		db: d, clock: c, log: log, publicURL: publicURL,
-		sources: map[string]SourceResolver{"hub": nil, "workspace": nil},
+		sources: map[string]SourceResolver{"hub": nil, "workspace": nil, "channel": nil},
 		kinds:   make(map[string]KindSpec),
 	}
 	e.addKind(KindSpec{Name: "hub_health", SourceType: "hub", Severity: Critical, DefaultOn: true, HubLevel: true})
 	e.addKind(KindSpec{Name: "workspace_admin_joined", SourceType: "workspace", Severity: Info, Point: true, DefaultOn: true, Mandatory: true})
 	e.addKind(KindSpec{Name: "workspace_owner_changed", SourceType: "workspace", Severity: Info, Point: true, DefaultOn: true, Mandatory: true})
+	e.addKind(KindSpec{Name: floodKind, SourceType: "workspace", Severity: Warning, Point: true, DefaultOn: true})
+	e.addKind(KindSpec{Name: "channel_failing", SourceType: "channel", Severity: Critical, DefaultOn: true, Relay: true})
+	e.addKind(KindSpec{Name: "hub_channel_failing", SourceType: "hub", Severity: Critical, DefaultOn: true, HubLevel: true, Relay: true})
 	return e
 }
 
@@ -203,6 +206,16 @@ func (e *Engine) Open(ctx context.Context, tx *db.Tx, event Event) error {
 	if i.ID != "" {
 		return e.observe(ctx, tx, scope, i, event, k)
 	}
+	before, err := recentIncidents(ctx, tx, event, key, tx.Now().Add(-floodWindow))
+	if err != nil {
+		return err
+	}
+	if before.same >= maxOpenings {
+		return reopenIncident(ctx, tx, scope, before.last, event)
+	}
+	if flooded, err := e.flooded(ctx, tx, event, k, before.kind); err != nil || flooded {
+		return err
+	}
 	i, inserted, err := e.insert(ctx, tx, scope, event, key, false)
 	if err != nil {
 		return err
@@ -310,8 +323,15 @@ func (e *Engine) Notify(ctx context.Context, tx *db.Tx, event Event) error {
 	if err != nil || !active {
 		return err
 	}
-	scope := scopeID(event.WorkspaceID)
-	i, _, err := e.insert(ctx, tx, scope, event, dedupeKey(event), true)
+	scope, key := scopeID(event.WorkspaceID), dedupeKey(event)
+	before, err := recentIncidents(ctx, tx, event, key, tx.Now().Add(-floodWindow))
+	if err != nil {
+		return err
+	}
+	if flooded, err := e.flooded(ctx, tx, event, k, before.kind); err != nil || flooded {
+		return err
+	}
+	i, _, err := e.insert(ctx, tx, scope, event, key, true)
 	if err != nil {
 		return err
 	}

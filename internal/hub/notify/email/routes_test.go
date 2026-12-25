@@ -472,6 +472,35 @@ func TestS1_DSH_3_NoticeStaysUntilDelivered(t *testing.T) {
 
 // TestS15_LIM_4_OneObjectKeepsToItsShare: the emails about one object stop at half of the workspace's limit, so an
 // object that keeps failing and recovering leaves the rest to the others.
+func TestS15_LIM_6_QuietObjectsHaveARest(t *testing.T) {
+	t.Parallel()
+	f := email.NewFakeSMTP(t, "starttls", "PLAIN", "LOGIN")
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithSMTP(f.Network), apptest.WithTestSource(), apptest.WithFakeNet(true))
+	s := h.Seed()
+	base := "/api/watchet/w/" + s.W.Slug
+	want(t, saveSMTP(s.Adm, smtpBody(300)), http.StatusOK, "")
+	h.Exec(t, `UPDATE workspaces SET limit_emails_day = 10 WHERE id = ?`, s.W.ID)
+	createEmail(t, s.Dev, base+"/channels", "a@example.com")
+	h.Exec(t, `INSERT INTO email_sends (id, workspace_id, source, recipients, sent_ms) VALUES ('a', ?1, 'test:noisy', 4, ?2), ('b', ?1, 'test:other', 5, ?2)`,
+		s.W.ID, h.Clock().Now().UnixMilli())
+	for source, result := range map[string]string{"noisy": "skipped " + email.LimitWorkspace, "quiet": "sent "} {
+		body := map[string]any{"source_id": source, "name": source, "kind": "test_down", "severity": "warning", "reason": "down"}
+		want(t, s.Dev.Do(http.MethodPost, base+"/t-alert/open", body), http.StatusOK, "")
+		got := ""
+		for range 1500 {
+			rows := h.Read(t, `SELECT n.state, n.error FROM notifications_log n JOIN incidents i ON i.id = n.incident_id WHERE i.source_id = ?`, source)
+			if rows[0]["state"] != "pending" {
+				got = rows[0]["state"].(string) + " " + rows[0]["error"].(string)
+				break
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		if got != result {
+			t.Fatalf("%s = %q, want %q", source, got, result)
+		}
+	}
+}
+
 func TestS15_LIM_4_OneObjectKeepsToItsShare(t *testing.T) {
 	t.Parallel()
 	f := email.NewFakeSMTP(t, "starttls", "PLAIN", "LOGIN")
@@ -506,6 +535,49 @@ func TestS15_LIM_4_OneObjectKeepsToItsShare(t *testing.T) {
 	}
 	if got := last("open", "quiet"); got != "sent " {
 		t.Fatalf("another object = %s", got)
+	}
+}
+
+// TestS15_LIM_4_SummariesKeepToTheShare: an object that changes state so often that its alerts are folded into
+// summaries must not take the rest of the workspace's limit with them.
+func TestS15_LIM_4_SummariesKeepToTheShare(t *testing.T) {
+	t.Parallel()
+	f := email.NewFakeSMTP(t, "starttls", "PLAIN", "LOGIN")
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithSMTP(f.Network), apptest.WithTestSource(), apptest.WithFakeNet(true))
+	s := h.Seed()
+	base := "/api/watchet/w/" + s.W.Slug
+	want(t, saveSMTP(s.Adm, smtpBody(300)), http.StatusOK, "")
+	h.Exec(t, `UPDATE workspaces SET limit_emails_day = 20 WHERE id = ?`, s.W.ID)
+	createEmail(t, s.Dev, base+"/channels", "a@example.com")
+	alert := func(action, source string) {
+		t.Helper()
+		body := map[string]any{"source_id": source, "name": source, "kind": "test_down", "severity": "warning", "reason": "down"}
+		want(t, s.Dev.Do(http.MethodPost, base+"/t-alert/"+action, body), http.StatusOK, "")
+		for try := range 1500 {
+			due := h.Read(t, `SELECT count(*) AS n FROM notifications_log WHERE state = 'pending' AND next_attempt_ms <= ?`,
+				h.Clock().Now().UnixMilli())
+			if due[0]["n"] == int64(0) {
+				return
+			}
+			if try%50 == 49 {
+				h.Clock().Advance(time.Second) // the sender was busy when the row came: only its next tick finds it
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Fatal("the messages were not handled")
+	}
+	// 24 changes a minute for two minutes: 10 emails a minute may be about the object, the rest becomes summaries.
+	for i := range 48 {
+		alert([]string{"open", "resolve"}[i%2], "flapping")
+		h.Clock().Advance(2500 * time.Millisecond)
+	}
+	if rows := h.Read(t, `SELECT count(*) AS n FROM notifications_log WHERE event = 'summary' AND error = ?`, email.LimitSource); rows[0]["n"] == int64(0) {
+		t.Fatal("no summary was held to the object's share")
+	}
+	alert("open", "quiet")
+	rows := h.Read(t, `SELECT state, error FROM notifications_log WHERE title LIKE '%quiet%' ORDER BY id DESC LIMIT 1`)
+	if len(rows) != 1 || rows[0]["state"] != "sent" {
+		t.Fatalf("the alert about another object = %v", rows)
 	}
 }
 

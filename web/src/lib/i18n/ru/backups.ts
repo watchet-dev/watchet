@@ -259,7 +259,8 @@ export default {
 	'backups.restore.step_fetch': '1. Скачайте дамп. restic спросит пароль репозитория.',
 	'backups.restore.step_postgres': '2. Восстановите в пустую базу:',
 	'backups.restore.step_mysql': '2. Восстановите в пустую базу:',
-	'backups.restore.step_sqlite': '2. Остановите приложение и положите файл на место:',
+	'backups.restore.step_sqlite':
+		'2. Остановите приложение, сохраните копию файлов его базы, удалите старые служебные файлы и положите дамп на место:',
 	'backups.restore.no_password':
 		'У Watchet нет пароля вашего репозитория; если он потерян, эти бэкапы прочитать нельзя.',
 	'backups.restore.as_of': 'Состояние репозитория на',

@@ -61,11 +61,16 @@ type loginCodeBody struct {
 func (loginCodeBody) Validate() httpx.FieldErrors { return nil }
 
 func (a Routes) loginCode(w http.ResponseWriter, r *http.Request) error {
-	req, err := httpx.Decode[loginCodeBody](r)
+	ctx := r.Context()
+	leave, err := a.enterSignIn(w, r)
 	if err != nil {
 		return err
 	}
-	ctx := r.Context()
+	defer leave()
+	req, err := signInBody[loginCodeBody](a, r)
+	if err != nil {
+		return err
+	}
 	public, machine := a.Origins()
 	var view Me
 	_, session, token, err := a.Auth.SignInCode(ctx, req.Ticket, req.Code, httpx.ClientIP(ctx), r.UserAgent(),
@@ -83,6 +88,8 @@ func (a Routes) loginCode(w http.ResponseWriter, r *http.Request) error {
 			})
 		})
 	if errors.Is(err, auth.ErrTicketInvalid) {
+		// No sign-in limiter saw this attempt, and a made-up ticket must not hold a place for free.
+		a.Auth.ChargeSignIn(httpx.ClientIP(ctx))
 		return &httpx.Error{Status: 400, Code: "totp_ticket_invalid", Message: "sign-in expired, enter the password again"}
 	}
 	if err != nil {

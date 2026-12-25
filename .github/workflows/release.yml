@@ -1,6 +1,6 @@
-# Publish a pushed version tag (docs/spec/impl/stage-8): the agents, their install script and SHA256SUMS as the
-# GitHub release, then the hub image. A rerun keeps everything already published (S8-REL-4). The release checklist
-# is in CONTRIBUTING.md.
+# Publish a pushed version tag (docs/spec/impl/stage-8): the agents, their install script and SHA256SUMS as a draft of
+# the GitHub release, then the hub image, and only then the release itself, so nobody gets an installer without its
+# image (S8-REL-2). A rerun keeps everything already published (S8-REL-4). The release checklist is in CONTRIBUTING.md.
 name: release
 
 on:
@@ -19,7 +19,6 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       date: ${{ steps.version.outputs.date }}
-      latest: ${{ steps.version.outputs.latest }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -28,35 +27,33 @@ jobs:
         with:
           go-version: '1.27.5'
       # The filter above also takes leading zeros; S8-REL-1 does not. The build date is the commit's, so a rerun
-      # builds the same bytes. :latest and the release's "Latest" mark go only to the highest version.
+      # builds the same bytes.
       - id: version
         run: |
           stable='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
           printf '%s\n' "$GITHUB_REF_NAME" | grep -Eq "$stable" || { echo "not a release tag: $GITHUB_REF_NAME"; exit 1; }
-          highest=$(git tag --list 'v*' --sort=-v:refname | grep -E "$stable" | head -n 1)
           {
             echo "version=${GITHUB_REF_NAME#v}"
             echo "date=$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y-%m-%dT%H:%M:%SZ)"
-            if [ "$highest" = "$GITHUB_REF_NAME" ]; then echo latest=true; else echo latest=false; fi
           } >> "$GITHUB_OUTPUT"
       - run: go run ./tools/release notes "${{ steps.version.outputs.version }}" > "$RUNNER_TEMP/notes.md"
       - run: make agents VERSION="${{ steps.version.outputs.version }}" DATE="${{ steps.version.outputs.date }}"
       # SHA256SUMS goes last, so it never names a file the release lacks.
-      - name: Publish the release
+      - name: Upload the files to a draft release
         env:
           GH_TOKEN: ${{ github.token }}
-          LATEST: ${{ steps.version.outputs.latest }}
         run: |
           if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" \
-              --notes-file "$RUNNER_TEMP/notes.md" --latest="$LATEST"
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" \
+              --notes-file "$RUNNER_TEMP/notes.md"
           fi
-          existing=$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name')
+          # A broken upload leaves its name behind in another state: such a file is uploaded over.
+          existing=$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[] | select(.state == "uploaded") | .name')
           for name in install-agent.sh install-hub.sh watchet-agent-amd64 watchet-agent-arm64 watchet-agent-armv7 SHA256SUMS; do
             if printf '%s\n' "$existing" | grep -qx "$name"; then
               echo "kept: $name"
             else
-              gh release upload "$GITHUB_REF_NAME" "dist/release/$name"
+              gh release upload "$GITHUB_REF_NAME" "dist/release/$name" --clobber
             fi
           done
 
@@ -74,7 +71,6 @@ jobs:
           IMAGE: ghcr.io/watchet-dev/watchet-hub
           VERSION: ${{ needs.release.outputs.version }}
           DATE: ${{ needs.release.outputs.date }}
-          LATEST: ${{ needs.release.outputs.latest }}
           GH_TOKEN: ${{ github.token }}
         run: |
           printf '%s\n' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
@@ -83,8 +79,37 @@ jobs:
             exit 0
           fi
           docker buildx create --use
-          set -- --tag "$IMAGE:$VERSION"
-          if [ "$LATEST" = true ]; then set -- "$@" --tag "$IMAGE:latest"; fi
           docker buildx build --platform linux/amd64,linux/arm64 --file deploy/Dockerfile --push \
             --build-arg VERSION="$VERSION" --build-arg COMMIT="$(git rev-parse --short HEAD)" --build-arg DATE="$DATE" \
-            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" "$@" .
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" --tag "$IMAGE:$VERSION" .
+
+  publish:
+    needs: [release, image]
+    if: github.repository == 'watchet-dev/watchet'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      # :latest and the release's "Latest" mark go only to the highest version. It is looked up here, so a rerun of this
+      # job alone after a newer release moves neither back. :latest moves last: a hub from it downloads its agents from
+      # the published release.
+      - name: Publish the release and move the latest tag
+        env:
+          IMAGE: ghcr.io/watchet-dev/watchet-hub
+          VERSION: ${{ needs.release.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          highest=$(git ls-remote --tags --refs "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" 'v*' | sed 's|.*/||' |
+            grep -E '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' | sort -V | tail -n 1)
+          test -n "$highest"
+          latest=false
+          if [ "$highest" = "$GITHUB_REF_NAME" ]; then latest=true; fi
+          if [ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = true ]; then
+            gh release edit "$GITHUB_REF_NAME" --draft=false --latest="$latest"
+          fi
+          if [ "$latest" = true ]; then
+            printf '%s\n' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+            docker buildx imagetools create --tag "$IMAGE:latest" "$IMAGE:$VERSION"
+          fi

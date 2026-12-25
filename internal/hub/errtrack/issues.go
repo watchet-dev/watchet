@@ -28,6 +28,14 @@ type preparedEvent struct {
 	data        []byte
 }
 
+// envelopeState is what the events of one envelope share inside its transaction.
+type envelopeState struct {
+	hubBytes int64
+	drops    dropCounts
+	// deletable is how many rows the envelope may still delete to make room for new issues (S4-ISS-9).
+	deletable int64
+}
+
 func (s *Service) prepare(payload []byte, fallbackID string, auth authenticatedProject, client netip.Addr) (preparedEvent, error) {
 	e := normalize(payload, fallbackID, auth.received, auth.project.keepExtra)
 	p := preparedEvent{event: e}
@@ -78,9 +86,9 @@ func (s *Service) commitWithCheck(ctx context.Context, auth authenticatedProject
 		if err != nil {
 			return err
 		}
-		hubBytes := int64(0)
+		state := envelopeState{drops: drops, deletable: pruneLimit}
 		if len(events) > 0 {
-			hubBytes, err = totalStored(ctx, tx)
+			state.hubBytes, err = totalStored(ctx, tx)
 			if err != nil {
 				return err
 			}
@@ -92,7 +100,7 @@ func (s *Service) commitWithCheck(ctx context.Context, auth authenticatedProject
 					return err
 				}
 			}
-			id, err := s.recordEvent(ctx, tx, &p, event, &hubBytes, &drops)
+			id, err := s.recordEvent(ctx, tx, &p, event, &state)
 			if err != nil {
 				return err
 			}
@@ -113,8 +121,8 @@ func (s *Service) commitWithCheck(ctx context.Context, auth authenticatedProject
 				return err
 			}
 		}
-		if drops != (dropCounts{}) {
-			return addDrops(ctx, tx, p.scope(), drops)
+		if state.drops != (dropCounts{}) {
+			return addDrops(ctx, tx, p.scope(), state.drops)
 		}
 		return nil
 	})
@@ -145,7 +153,7 @@ func (s *Service) recheck(ctx context.Context, tx *db.Tx, snapshot projectRow) (
 	return p, nil
 }
 
-func (s *Service) recordEvent(ctx context.Context, tx *db.Tx, p *projectRow, prepared preparedEvent, hubBytes *int64, drops *dropCounts) (string, error) {
+func (s *Service) recordEvent(ctx context.Context, tx *db.Tx, p *projectRow, prepared preparedEvent, state *envelopeState) (string, error) {
 	e := prepared.event
 	scope := p.scope()
 	added, err := rememberEvent(ctx, tx, scope, e.ID, e.Received)
@@ -156,7 +164,7 @@ func (s *Service) recordEvent(ctx context.Context, tx *db.Tx, p *projectRow, pre
 	if err != nil || exists {
 		return "", err
 	}
-	issue, newIssue, err := s.eventIssue(ctx, tx, *p, prepared)
+	issue, newIssue, err := s.eventIssue(ctx, tx, p, prepared, state)
 	if err != nil {
 		return "", err
 	}
@@ -164,6 +172,16 @@ func (s *Service) recordEvent(ctx context.Context, tx *db.Tx, p *projectRow, pre
 		issue.pendingAlert = alertNewIssue
 	} else if updateLifecycle(&issue, e, tx.Now().UnixMilli()) {
 		issue.pendingAlert = alertRegression
+	}
+	if issue.fingerprint == fallbackFingerprint {
+		// New errors get no issue of their own now, so no alert either: say so once a day while they come (S4-ALR-8).
+		first, err := firstOfDay(ctx, tx, scope, issue.id, e.Received)
+		if err != nil {
+			return "", err
+		}
+		if first {
+			issue.pendingAlert = alertNewIssue
+		}
 	}
 	// The alert waits on the issue for an event that passes the project's filters (S4-ALR-7).
 	kind := ""
@@ -190,9 +208,9 @@ func (s *Service) recordEvent(ctx context.Context, tx *db.Tx, p *projectRow, pre
 	size := int64(len(prepared.data))
 	switch {
 	case count > floodThreshold:
-		drops.flood++
-	case p.storedBytes+size > int64(p.budgetMiB)<<20 || *hubBytes+size > hubBudget:
-		drops.budget++
+		state.drops.flood++
+	case p.storedBytes+size > int64(p.budgetMiB)<<20 || state.hubBytes+size > hubBudget:
+		state.drops.budget++
 	default:
 		if err := insertEvent(ctx, tx, scope, issue.id, eventRow{
 			id: e.ID, level: e.Level, release: e.Release,
@@ -205,7 +223,7 @@ func (s *Service) recordEvent(ctx context.Context, tx *db.Tx, p *projectRow, pre
 			return "", err
 		}
 		p.storedBytes += size - trimmed
-		*hubBytes += size - trimmed
+		state.hubBytes += size - trimmed
 	}
 	return issue.id, s.emitAlert(ctx, tx, p, issue, e, kind)
 }
@@ -215,7 +233,7 @@ func receiptHour(ms int64) int64 {
 	return time.UnixMilli(ms).Truncate(time.Hour).Unix()
 }
 
-func (s *Service) eventIssue(ctx context.Context, tx *db.Tx, p projectRow, prepared preparedEvent) (issueRow, bool, error) {
+func (s *Service) eventIssue(ctx context.Context, tx *db.Tx, p *projectRow, prepared preparedEvent, state *envelopeState) (issueRow, bool, error) {
 	scope := p.scope()
 	issue, err := readIssueFingerprint(ctx, tx, scope, prepared.fingerprint)
 	if !errors.Is(err, db.ErrNotFound) {
@@ -225,11 +243,11 @@ func (s *Service) eventIssue(ctx context.Context, tx *db.Tx, p projectRow, prepa
 	e := prepared.event
 	title, culprit := e.Title, e.Culprit
 	if fp != fallbackFingerprint {
-		count, err := ordinaryIssues(ctx, tx, scope)
+		room, err := makeRoom(ctx, tx, p, e.Received, state)
 		if err != nil {
 			return issue, false, err
 		}
-		if count >= int64(p.maxIssues) {
+		if !room {
 			fp = fallbackFingerprint
 			issue, err = readIssueFingerprint(ctx, tx, scope, fp)
 			if !errors.Is(err, db.ErrNotFound) {
@@ -247,13 +265,43 @@ func (s *Service) eventIssue(ctx context.Context, tx *db.Tx, p projectRow, prepa
 	return issue, true, insertIssue(ctx, tx, scope, issue)
 }
 
+// makeRoom reports whether the project may have one more issue. At the limit it deletes the resolved issue seen the
+// longest ago, or else such an ignored one, never an open one (S4-ISS-9).
+func makeRoom(ctx context.Context, tx *db.Tx, p *projectRow, received int64, state *envelopeState) (bool, error) {
+	count, err := ordinaryIssues(ctx, tx, p.scope())
+	if err != nil || count < int64(p.maxIssues) {
+		return err == nil, err
+	}
+	for _, status := range []string{"resolved", "ignored"} {
+		id, rows, err := oldestIssue(ctx, tx, p.scope(), status, received)
+		if errors.Is(err, db.ErrNotFound) {
+			continue
+		}
+		if err != nil || rows > state.deletable {
+			return false, err
+		}
+		// The envelope writes the project's stored bytes once, after its events.
+		bytes, err := deleteIssue(ctx, tx, p.scope(), id)
+		if err != nil {
+			return false, err
+		}
+		state.deletable -= rows
+		p.storedBytes -= bytes
+		state.hubBytes -= bytes
+		return true, nil
+	}
+	return false, nil
+}
+
 func updateLifecycle(issue *issueRow, e Event, now int64) bool {
 	switch issue.status {
 	case "resolved":
-		if e.Received-e.TS > time.Hour.Milliseconds() && e.TS < *issue.resolved {
+		// The fallback issue holds many kinds of errors, so no event of it belongs to what was resolved.
+		ordinary := issue.fingerprint != fallbackFingerprint
+		if ordinary && e.Received-e.TS > time.Hour.Milliseconds() && e.TS < *issue.resolved {
 			return false
 		}
-		if issue.resolvedInRelease != nil && (e.Release == "" || e.Release == *issue.resolvedInRelease) {
+		if ordinary && issue.resolvedInRelease != nil && (e.Release == "" || e.Release == *issue.resolvedInRelease) {
 			return false
 		}
 		issue.status = "unresolved"

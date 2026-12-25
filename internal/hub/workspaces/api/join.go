@@ -148,11 +148,31 @@ func (a *Routes) resolveInvite(ctx context.Context, q db.Querier, hash [32]byte,
 	return i, view, nil
 }
 
+// enterJoin admits a request with an invite's token before its body is read (S0-AUTH-28).
+func (a *Routes) enterJoin(w http.ResponseWriter, r *http.Request, limit *ratelimit.Limiter) (func(), error) {
+	ip := httpx.ClientIP(r.Context())
+	err := charge(limit, ratelimit.IPKey(ip))
+	if key, ok := ratelimit.NetKey(ip); ok && err == nil {
+		err = charge(a.joinNet, key)
+	}
+	if err == nil {
+		leave, ok := a.joins.Enter(ip)
+		if ok {
+			return leave, nil
+		}
+		err = auth.RateLimited{RetryAfter: time.Second}
+	}
+	httpx.DropBody(w, a.Clock.Now())
+	return nil, err
+}
+
 func (a *Routes) joinView(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
-	if err := charge(a.viewLimit, ratelimit.IPKey(httpx.ClientIP(ctx))); err != nil {
+	leave, err := a.enterJoin(w, r, a.viewLimit)
+	if err != nil {
 		return err
 	}
+	defer leave()
 	body, err := httpx.Decode[tokenBody](r)
 	if err != nil {
 		return err
@@ -167,9 +187,11 @@ func (a *Routes) joinView(w http.ResponseWriter, r *http.Request) error {
 func (a *Routes) joinAccept(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	ip := httpx.ClientIP(ctx)
-	if err := charge(a.acceptLimit, ratelimit.IPKey(ip)); err != nil {
+	leave, err := a.enterJoin(w, r, a.acceptLimit)
+	if err != nil {
 		return err
 	}
+	defer leave()
 	_, signedIn := access.UserFrom(ctx)
 	body := joinBody{signedIn: signedIn}
 	if err := httpx.DecodeInto(r, &body); err != nil {
@@ -191,7 +213,7 @@ func (a *Routes) joinAccept(w http.ResponseWriter, r *http.Request) error {
 	var view account.Me
 	var session auth.Session
 	var token string
-	err := a.DB.Write(ctx, func(tx *db.Tx) error {
+	err = a.DB.Write(ctx, func(tx *db.Tx) error {
 		i, _, err := a.resolveInvite(ctx, tx, hash, tx.Now().UnixMilli())
 		if signedIn && isInvalidInvite(err) {
 			// A retry after a lost response finds its invite accepted by this account: answer as the first call

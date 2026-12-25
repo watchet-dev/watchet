@@ -507,6 +507,42 @@ func TestS5_BUD_2_S5_BUD_3_DeadlineReleasesReservation(t *testing.T) {
 	f.do(t, "POST", path, strings.NewReader("a"), 200)
 }
 
+func TestS5_BUD_5_UnreadableRepositoryDoesNotStopTheStart(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads every folder")
+	}
+	f, _ := newPolicyFixture(t)
+	f.do(t, "POST", "index/"+nameOf("kept"), strings.NewReader("kept"), 200)
+	if err := f.hub.RunJob("backups_flush"); err != nil {
+		t.Fatal(err)
+	}
+	used := func() any {
+		return f.hub.Read(t, "SELECT used_bytes FROM backup_repos WHERE server_id=?", f.server)[0]["used_bytes"]
+	}
+	before := used()
+	for _, name := range []string{"index", ".tmp"} {
+		folder := filepath.Join(f.root, "restic", f.server, name)
+		if err := os.MkdirAll(folder, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(folder, 0); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(folder, 0o700) })
+	}
+	f.hub.Restart()
+	g := f
+	g.server, g.token = f.hub.Enroll(t, f.hub.Read(t, "SELECT slug FROM workspaces")[0]["slug"].(string))
+	g.do(t, "POST", "?create=true", nil, 200)
+	g.do(t, "POST", "index/"+nameOf("other"), strings.NewReader("other"), 200)
+	if err := f.hub.RunJob("backups_flush"); err != nil {
+		t.Fatal(err)
+	}
+	if after := used(); after != before || before == int64(0) {
+		t.Fatalf("used bytes of the unreadable repository = %v, want the stored %v", after, before)
+	}
+}
+
 func TestS5_BUD_5_RescanAndTrashReplacement(t *testing.T) {
 	f, m := newPolicyFixture(t)
 	agent := connectPolicyAgent(t, f, m)

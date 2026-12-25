@@ -10,6 +10,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
+	import Callout from '#lib/components/common/Callout.svelte';
 	import CodeBlock from '#lib/components/common/CodeBlock.svelte';
 	import EmptyState from '#lib/components/common/EmptyState.svelte';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
@@ -28,13 +29,16 @@
 
 	// The schedule's next run comes from the job runner (S0-SET-3); optional, so failures are quiet.
 	let nextRun = $state<number | null>(null);
+	let lastError = $state('');
 	async function loadNext() {
 		try {
 			const s = await api.get<SystemInfo>('/system');
 			const job = s.jobs.find((j) => j.Name === 'selfbackup');
 			nextRun = job ? goTime(job.NextRun) : null;
+			lastError = job?.LastErr ?? '';
 		} catch {
 			nextRun = null;
+			lastError = '';
 		}
 	}
 	$effect(() => {
@@ -73,6 +77,10 @@
 			{t('admin.backup.create')}
 		</Button>
 	</div>
+
+	{#if lastError}
+		<Callout tone="danger">{t('admin.backup.last_failed', { error: lastError })}</Callout>
+	{/if}
 
 	{#if backups.loading && !backups.data}
 		<Skeleton rows={3} height={36} />

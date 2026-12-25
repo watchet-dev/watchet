@@ -69,9 +69,13 @@ func (alertProjectResolver) Digest(ctx context.Context, q db.Querier, held []ale
 	digest := last
 	digest.DetailID, digest.Value = "", 0
 	digest.URL = "/w/" + w.Slug + "/errors/" + last.SourceID
-	issues := make(map[string]bool, len(held))
+	issues, limit := make(map[string]bool, len(held)), ""
 	for _, e := range held {
-		issues[e.DetailID] = true
+		if e.DetailID == "" { // the notice about the issue limit (S4-ALR-8); the 10-minute summary is never held
+			limit = "; " + e.Reason
+		} else {
+			issues[e.DetailID] = true
+		}
 		if e.Kind == alertNewIssue {
 			digest.Kind = alertNewIssue
 		}
@@ -79,7 +83,7 @@ func (alertProjectResolver) Digest(ctx context.Context, q db.Querier, held []ale
 			digest.Severity = alerting.Critical
 		}
 	}
-	digest.Reason = fmt.Sprintf("%d new or returning errors during maintenance", len(issues))
+	digest.Reason = fmt.Sprintf("%d new or returning errors during maintenance", len(issues)) + limit
 	return digest, nil
 }
 
@@ -110,6 +114,11 @@ func (s *Service) emitAlert(ctx context.Context, tx *db.Tx, p *projectRow, issue
 		SourceName: p.name, Kind: kind, Severity: severity, Reason: alertReason(event, p.alertIncludeMessage),
 		Value: float64(issue.eventCount), URL: "/w/" + w.Slug + "/errors/issues/" + issue.id, At: now,
 	}
+	full := issue.fingerprint == fallbackFingerprint
+	if full {
+		alert.DetailID, alert.URL = "", "/w/"+w.Slug+"/errors/"+p.id
+		alert.Reason = fmt.Sprintf("The project reached its limit of %d issues; new kinds of errors are not reported until some are resolved, ignored or deleted", p.maxIssues)
+	}
 	rules, err := s.alerts.EffectiveRules(ctx, tx, p.workspace, alertSource, p.id, []string{kind})
 	if err != nil {
 		return err
@@ -119,7 +128,8 @@ func (s *Service) emitAlert(ctx context.Context, tx *db.Tx, p *projectRow, issue
 	if err != nil {
 		return err
 	}
-	if covered || !rules[kind].Enabled || p.mutedUntil != nil && *p.mutedUntil > now.UnixMilli() {
+	// The notice about the issue limit stays out of the digest too: a burst that fills the project would drop it.
+	if full || covered || !rules[kind].Enabled || p.mutedUntil != nil && *p.mutedUntil > now.UnixMilli() {
 		return s.alerts.Notify(ctx, tx, alert)
 	}
 	stamp := now.UnixMilli()
@@ -148,7 +158,7 @@ func alertReason(event Event, includeMessage bool) string {
 	} else if len(event.Exceptions) > 0 {
 		typ = firstString(event.Exceptions[len(event.Exceptions)-1].Type, "Error")
 	}
-	filter := func(value string) string { return cutBytes(maskContact(maskValue(value)), 100) }
+	filter := func(value string) string { return cutBytes(maskContact(maskText(value, true)), 100) }
 	reason := filter(typ)
 	if event.Culprit != "" {
 		reason += " at " + filter(event.Culprit)

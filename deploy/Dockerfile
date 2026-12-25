@@ -31,6 +31,7 @@ WORKDIR /data
 ENV WATCHET_HTTP=0.0.0.0:8090 WATCHET_DATA_DIR=/data
 VOLUME /data
 EXPOSE 8090
-HEALTHCHECK --interval=10s --timeout=4s CMD ["/watchet", "healthcheck"]
+# The start period covers the migration of a large database, which runs before the port opens.
+HEALTHCHECK --start-period=5m --interval=10s --timeout=4s CMD ["/watchet", "healthcheck"]
 ENTRYPOINT ["/watchet"]
 CMD ["serve"]

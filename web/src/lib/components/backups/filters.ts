@@ -8,12 +8,12 @@ export const JOB_FILTERS: JobFilter[] = ['all', 'enabled', 'disabled', 'failed',
 export const isJobFilter = (v: string | null): v is JobFilter =>
 	v != null && (JOB_FILTERS as string[]).includes(v);
 
-/** The jobs route's `status` rule: failed counts an unknown outcome too. */
+/** The jobs route's `status` rule: failed counts an unknown outcome too, missed a database the agent no longer lists. */
 function matches(j: Job, f: JobFilter): boolean {
 	if (f === 'enabled') return j.enabled;
 	if (f === 'disabled') return !j.enabled;
 	if (f === 'failed') return j.last_status === 'failed' || j.last_status === 'outcome_unknown';
-	if (f === 'missed') return j.missed_since_ms != null;
+	if (f === 'missed') return j.missed_since_ms != null || (j.enabled && !j.source.present);
 	return true;
 }
 

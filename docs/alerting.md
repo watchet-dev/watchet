@@ -92,7 +92,8 @@ admin changes in **Admin → Workspaces → Limits and access** ("Emails a day")
 next to the SMTP settings, where the hub's count of the last 24 hours is shown too. An alert over a limit is not
 sent: **Notifications → History** shows it as skipped because of the workspace's or the hub's daily email limit.
 Emails about one object (a site, a server, a heartbeat) stop at half of the workspace's limit, so one that keeps
-failing and recovering cannot use up the emails of the rest. A tenth of the hub's limit is kept for
+failing and recovering cannot use up the emails of the rest. A tenth of the workspace's limit is kept for objects
+without an email in the last 24 hours, so several noisy ones cannot either. A tenth of the hub's limit is kept for
 [alerts about the hub](#alerts-about-the-hub).
 
 ## Slack and Mattermost
@@ -146,18 +147,25 @@ Open in Watchet
 ```
 
 When a Telegram bot is blocked or removed from the chat, deliveries fail at once and the channel shows as failed until a
-delivery succeeds again, for example after the bot is unblocked or added back. Nothing is deleted.
+delivery succeeds again, for example after the bot is unblocked or added back. Nothing is deleted. One of the other
+channels, a default one first, gets the alert "Channel does not deliver" and hears when it works again; with no other
+working channel the overview still names it.
 
 ## Incidents
 
 The **Incidents** page lists open incidents by default; filter by state, source (sites, certificates, servers,
-error projects, backup jobs, backup storage, workspace), object and kind. An incident's page shows the reason,
+error projects, backup jobs, backup storage, channels, workspace), object and kind. An incident's page shows the reason,
 the facts the check recorded and the notifications sent for it. A developer can **acknowledge** an open incident
 so the team sees someone is on it; acknowledging does not stop reminders.
 
 The hub keeps one open incident per problem: a repeat of the same problem adds to its count, and a worse
 severity sends an "escalated" message. New error issues and a few events such as an admin joining the workspace
 are single notices with nothing to resolve.
+
+A problem that comes and goes more than 20 times an hour does not fill the list: its last incident opens again, and
+you get a message when it stays open for about a minute. When one object causes more than 200 incidents of one kind
+within an hour, the hub stops recording them and says so with "Too many alerts": look at the object itself then, a new
+problem of this kind may be among those left out.
 
 When the object of an incident disappears (a site is deleted, a container removed, a disk unmounted), the incident
 closes with "alert closed" instead of a recovery.
@@ -171,8 +179,8 @@ until a channel has delivered it.
 
 - **Threshold** and **For, minutes**, for alerts that have them: CPU above 90% for 5 minutes, for example;
 - **Remind every**: repeat the message while the incident stays open, from 5 minutes to 7 days, or never;
-- **Channels**: where it goes; none selected means the default channels. Rules marked "Required" always go to the
-  default channels too;
+- **Channels**: where it goes; none selected means the default channels, and so does a rule whose selected channels are
+  all turned off. Rules marked "Required" always go to the default channels too;
 - **Enabled**: rules marked "Required" cannot be turned off.
 
 **Add override** changes a rule for one site, server or backup job; the rest keep the workspace rule. Server

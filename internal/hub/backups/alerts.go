@@ -57,6 +57,8 @@ func registerBackupAlerts(e *alerting.Engine, d *db.DB) error {
 		{Name: "backup_large_cleanup_allowed", SourceType: "backup_repo", Severity: alerting.Info, Point: true, Mandatory: true},
 		{Name: "backup_retention_lowered", SourceType: "backup_job", Severity: alerting.Info, Point: true, Mandatory: true},
 		{Name: "backup_read_access", SourceType: "backup_repo", Severity: alerting.Info, Point: true, Mandatory: true},
+		{Name: "backup_files_damaged", SourceType: "backup_repo", Severity: alerting.Critical, Point: true, Mandatory: true},
+		{Name: "backup_source_removed", SourceType: "backup_job", Severity: alerting.Warning, Point: true},
 		{Name: "backup_storage_low", SourceType: "hub", Severity: alerting.Critical, HubLevel: true},
 		{Name: shrinkAlertKey, SourceType: "backup_job", Severity: alerting.Warning, Point: true},
 		{Name: "backup_target_proposed", SourceType: "workspace", Severity: alerting.Info, Point: true, Mandatory: true},

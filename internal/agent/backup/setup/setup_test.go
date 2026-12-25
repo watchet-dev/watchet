@@ -619,6 +619,144 @@ func TestS5_SET_2_S5_SET_4_S5_SET_9_PostgresSocketPorts(t *testing.T) {
 	}
 }
 
+func TestS5_SET_4_NoForeignSearchPathForTheSuperuser(t *testing.T) {
+	var env []string
+	o := Options{TestMode: true, RunLocal: func(_ context.Context, command backup.LocalCommand) (int, error) {
+		env = command.Env
+		return 0, nil
+	}}
+	for _, sql := range []string{postgresRLS, postgresGrant([]string{"shop"}, true, false, false, "secret")} {
+		if _, err := o.query(t.Context(), databaseServer{Kind: "postgres"}, "shop", sql); err != nil || !slices.Contains(env, "PGOPTIONS=-c search_path=pg_catalog") {
+			t.Fatalf("psql runs as the superuser on the database's own search path: %v (%v)", env, err)
+		}
+	}
+}
+
+// A site's dotenv file may name any port; what listens there must not get the password of the real server.
+func TestS5_SET_9_AnotherMySQLPortIsAnotherServer(t *testing.T) {
+	var out bytes.Buffer
+	o := Options{TestMode: true, Out: &out, Etc: t.TempDir(), UID: os.Getuid(), GID: os.Getgid()}
+	o.RunLocal = func(_ context.Context, command backup.LocalCommand) (int, error) {
+		if !slices.Contains(command.Argv, "--socket=/fixture.sock") {
+			t.Errorf("setup used its admin access elsewhere: %v", command.Argv)
+		}
+		sql, err := io.ReadAll(command.Stdin)
+		if err == nil && strings.Contains(string(sql), "VERSION()") {
+			_, err = io.WriteString(command.Stdout, "8.4.0\n")
+		}
+		return 0, err
+	}
+	if err := os.MkdirAll(o.secretDir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	source, issue := applicationSource(map[string]string{
+		"DB_CONNECTION": "mysql", "DB_HOST": "127.0.0.1", "DB_PORT": "3307", "DB_DATABASE": "blog",
+	}, "/srv/blog", nil)
+	if issue != "" {
+		t.Fatal(issue)
+	}
+	source.Name = "blog"
+	owned := backup.Source{Name: "shop", Type: "mysql", Database: "shop", Socket: "/fixture.sock", Port: 3306}
+	completed, _, status := o.configure(t.Context(), bufio.NewReader(strings.NewReader("")), []candidate{
+		{source: owned, server: databaseServer{Kind: "mysql", Socket: "/fixture.sock"}},
+		{source: source, server: databaseServer{Kind: "mysql", Port: source.Port, Manual: true}},
+	}, []int{0, 1}, flags{yes: true}, "")
+	path := filepath.Join(o.secretDir(), "host-mysql.pw")
+	if status != 3 || len(completed) != 1 || completed[0].Name != "shop" || completed[0].PasswordFile != path {
+		t.Fatalf("status %d, configured %+v\n%s", status, completed, out.String())
+	}
+	first, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := os.ReadFile(filepath.Join(o.secretDir(), "host-mysql-3307.pw"))
+	if err != nil || bytes.Equal(first, second) {
+		t.Fatalf("the other port got the same password (%v)", err)
+	}
+	if text := out.String(); strings.Contains(text, "--socket") || !strings.Contains(text, "-P 3307") {
+		t.Fatalf("the printed steps change another server:\n%s", text)
+	}
+}
+
+func TestS5_SET_9_S5_SET_14_RotateLeavesTheOtherServersFile(t *testing.T) {
+	o := Options{TestMode: true, Out: io.Discard, Etc: t.TempDir(), UID: os.Getuid(), GID: os.Getgid()}
+	if o.writeSecret("host-mysql.pw", "new\n") != nil || o.writeSecret("host-mysql-3306.pw", "other\n") != nil {
+		t.Fatal("cannot write")
+	}
+	entry := func(name, host, file string) backup.Source {
+		return backup.Source{
+			Name: name, Type: "mysql", Database: name, Host: host, Port: 3306, User: backupUser,
+			PasswordFile: filepath.Join(o.secretDir(), file),
+		}
+	}
+	shop := entry("shop", "", "host-mysql.pw")
+	_, status := o.keepEntries([]backup.Source{shop}, flags{rotate: true, previous: []backup.Source{shop, entry("blog", "127.0.0.1", "host-mysql-3306.pw")}})
+	value, _ := os.ReadFile(filepath.Join(o.secretDir(), "host-mysql-3306.pw"))
+	if status != 0 || string(value) != "other\n" {
+		t.Fatalf("status %d, the other server's file holds %q", status, value)
+	}
+}
+
+func TestS5_SET_11_SuppliedPasswordStaysWithItsServer(t *testing.T) {
+	o := Options{Etc: "/etc/fixture"}
+	own, foreign := databaseServer{Kind: "mysql", Socket: "/fixture.sock"}, databaseServer{Kind: "mysql", Port: 3307}
+	for _, tc := range []struct {
+		server databaseServer
+		file   string
+		manual int
+		want   bool
+	}{
+		{own, "/etc/fixture/secrets/host-mysql.pw", 2, true},
+		{foreign, "/etc/fixture/secrets/host-mysql.pw", 1, false},
+		{foreign, "/etc/fixture/secrets/host-mysql-3307.pw", 2, true},
+		{foreign, "/root/password", 2, false},
+		{foreign, "/root/password", 1, true},
+	} {
+		if got := o.accepts(tc.server, tc.file, tc.manual); got != tc.want {
+			t.Errorf("%s gets %s = %v, want %v", tc.server.key(), tc.file, got, tc.want)
+		}
+	}
+}
+
+func TestS5_SET_16_RootReadsAndLeavesNothingInTheAgentCache(t *testing.T) {
+	cache := t.TempDir()
+	o := Options{Options: backup.Options{Cache: cache}, TestMode: true}
+	o.RunLocal = func(_ context.Context, command backup.LocalCommand) (int, error) {
+		for _, assignment := range command.Env {
+			if strings.HasPrefix(assignment, "HOME=") && assignment != "HOME="+backup.NoHome {
+				t.Errorf("%q runs with %s", command.Argv, assignment)
+			}
+		}
+		return 0, nil
+	}
+	for _, kind := range []string{"mysql", "postgres"} {
+		if _, err := o.query(t.Context(), databaseServer{Kind: kind}, "", "SELECT 1;"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	restic := filepath.Join(cache, "restic")
+	if err := os.MkdirAll(filepath.Join(restic, "repository"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(restic)
+	if err != nil {
+		t.Fatal(err)
+	}
+	uid := info.Sys().(*syscall.Stat_t).Uid
+	if err := dropCacheUnlessOwned(restic, uid); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(restic); err != nil {
+		t.Fatalf("the service's own cache was removed: %v", err)
+	}
+	if err := dropCacheUnlessOwned(restic, uid+1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(restic); !os.IsNotExist(err) {
+		t.Fatalf("a cache of another user was kept: %v", err)
+	}
+}
+
 func TestS8_BAK_1_SetupStopsBeforeQuestionsWhenResticIsMissing(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		const id = "01J00000000000000000000000"

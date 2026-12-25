@@ -76,7 +76,7 @@ fixture.
 ## WP-06 Grouping
 
 **Creates:** frame and message normalization, components, the fingerprint; `fingerprint.txt` for every fixture.
-**IDs:** S4-GRP-1…4.
+**IDs:** S4-GRP-1…4 (S4-GRP-5…8 came later, 2026-12-25).
 **Tests first:** each frame rule (URL, `webpack://`, `app:///`, `releases/…`, the roots, `@version`, the bundle
 hash cases including `app-settings.js`, Windows separators); each function rule; each message rule in order; a
 custom fingerprint with and without `{{ default }}`; no in-app frames; no frames; message only; nothing; the
@@ -87,7 +87,7 @@ derived variants of `S4-GRP-4`.
 
 **Creates:** the envelope transaction: project re-check, dedupe, issue upsert with the fallback issue, lifecycle,
 aggregates, flood guard, budgets, insert and trim, drop counters; the processing step of WP-03 wired to it.
-**IDs:** S4-ING-10, S4-ING-11, S4-ISS-1…7, S4-STO-1…5, S4-STO-7, S4-DB-5, S4-3.
+**IDs:** S4-ING-10, S4-ING-11, S4-ISS-1…7 (S4-ISS-9 came later, 2026-12-25), S4-STO-1…5, S4-STO-7, S4-DB-5, S4-3.
 **Tests first (fake clock):** a busy and a disk-low writer and a write timing out in the queue → 429 with their
 `Retry-After`; a privacy PATCH between normalization and the transaction (`S4-ISS-7`); caps lowered below usage
 (`S4-STO-7`); the fallback issue not counted toward `max_issues`, and a deleted ordinary issue freeing its place; rotation and pause

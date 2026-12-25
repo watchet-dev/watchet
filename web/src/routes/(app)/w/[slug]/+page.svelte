@@ -1,6 +1,6 @@
 <script lang="ts">
 	// Workspace overview (the dashboard frame and the tiles of each area). Polled every 15 s;
-	// the channel list is read only for the channel names of the activity feed.
+	// the channel list gives the channel names of the activity feed and the channels that stopped delivering.
 	import { page } from '$app/state';
 	import { all, api, ws } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
@@ -8,6 +8,8 @@
 	import type { Summary } from '#lib/api/types/overview.js';
 	import Activity from '#lib/components/overview/Activity.svelte';
 	import BackupsCard from '#lib/components/overview/BackupsCard.svelte';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import Callout from '#lib/components/common/Callout.svelte';
 	import Checklist from '#lib/components/overview/Checklist.svelte';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
 	import ErrorsCard from '#lib/components/overview/ErrorsCard.svelte';
@@ -39,6 +41,9 @@
 	$effect(() => channels.start());
 
 	const channelNames = $derived(new Map((channels.data ?? []).map((c) => [c.id, c.name])));
+	const failingChannels = $derived(
+		(channels.data ?? []).filter((c) => c.enabled && c.last_status === 'failed').map((c) => c.name)
+	);
 
 	// Durations of open problems tick every second.
 	let now = $state(Date.now());
@@ -64,6 +69,16 @@
 		<div class="grid grid-cols-[minmax(0,1fr)_21.25rem] items-start gap-6">
 			<div class="space-y-6">
 				{#if s.notices.length}<Notices notices={s.notices} {slug} />{/if}
+				{#if failingChannels.length}
+					<Callout tone="danger">
+						{t('overview.channels.failing', { names: failingChannels.join(', ') })}
+						{#snippet action()}
+							<Button variant="link" href={ws(slug, '/notifications')}>
+								{t('overview.channels.check')}
+							</Button>
+						{/snippet}
+					</Callout>
+				{/if}
 				{#if isEmptyWorkspace(s)}
 					<Checklist
 						summary={s}

@@ -100,6 +100,27 @@ func TestS1_EGR_8_FailedRefreshKeepsTheLastSet(t *testing.T) {
 	expect("new origin unresolved", map[string]error{"1.1.1.1": ErrAddressesUnknown, "10.0.0.5": ErrNotAllowed})
 }
 
+func TestS1_EGR_10_UnknownSetFailsTheHealth(t *testing.T) {
+	t.Parallel()
+	n, s := newHubNetwork()
+	n.dnsDown.Store(true)
+	for i := range unknownFailures {
+		if err := s.AddressesHealth(t.Context()); err != nil {
+			t.Fatalf("health failed after %d refreshes: %v", i, err)
+		}
+		if err := s.RefreshAddresses(t.Context()); err == nil {
+			t.Fatal("a refresh without DNS succeeded")
+		}
+	}
+	if err := s.AddressesHealth(t.Context()); err == nil {
+		t.Fatal("the health hides that every restricted dial is refused")
+	}
+	n.dnsDown.Store(false)
+	if err := errors.Join(s.RefreshAddresses(t.Context()), s.AddressesHealth(t.Context())); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestS1_EGR_8_UnknownSetIsItsOwnError(t *testing.T) {
 	t.Parallel()
 	n, s := newHubNetwork()

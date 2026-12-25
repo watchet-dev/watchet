@@ -32,7 +32,7 @@
 	const sorted = $derived(sortRules(rules.data ?? []));
 	const globals = $derived(sorted.filter((r) => r.global));
 	const canOverride = $derived(globals.some((g) => canTarget(g.target_type)));
-	const names = $derived(new Map((channels.data ?? []).map((c) => [c.id, c.name])));
+	const byId = $derived(new Map((channels.data ?? []).map((c) => [c.id, c])));
 
 	$effect(() => {
 		for (const type of new Set(sorted.filter((r) => !r.global).map((r) => r.target_type)))
@@ -108,7 +108,7 @@
 					<RuleRow
 						rule={r}
 						target={targets.label(r.target_type, r.target_id)}
-						channels={names}
+						channels={byId}
 						{canWrite}
 						onedit={() => openDialog(r)}
 						ondelete={() => {

@@ -143,7 +143,8 @@ func (s *Service) makeClient(dialer *net.Dialer) *http.Client {
 		// A peer can go silent without a reset (a dropped NAT entry). Without a health
 		// check the pooled HTTP/2 connection is never closed: cancelled streams keep it
 		// busy, so every later request to that host times out on it.
-		HTTP2: &http.HTTP2Config{SendPingTimeout: h2PingAfter, PingTimeout: h2PingTimeout},
+		// The default receive buffer of 4 MiB per stream fills when the hub's own client reads slowly.
+		HTTP2: &http.HTTP2Config{SendPingTimeout: h2PingAfter, PingTimeout: h2PingTimeout, MaxReceiveBufferPerStream: 256 << 10},
 	}
 	return &http.Client{Transport: transport, CheckRedirect: func(_ *http.Request, via []*http.Request) error {
 		if len(via) > 10 {

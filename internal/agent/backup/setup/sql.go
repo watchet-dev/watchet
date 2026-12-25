@@ -35,6 +35,8 @@ func (o Options) query(ctx context.Context, server databaseServer, database, sql
 			database = "postgres"
 		}
 		argv = []string{"psql", "-X", "-Aqt", "-v", "ON_ERROR_STOP=1", "-U", user, "-d", "dbname=" + postgresConnString(database)}
+		// A database's owner can put own functions and operators on its search path; none may run as the superuser.
+		env = []string{"PGOPTIONS=-c search_path=pg_catalog"}
 		if server.Container == "" {
 			argv = append(argv, "-h", server.Socket, "-p", strconv.Itoa(server.port()))
 		}

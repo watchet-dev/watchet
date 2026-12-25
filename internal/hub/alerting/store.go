@@ -236,11 +236,13 @@ func ruleChannels(ctx context.Context, q db.Querier, scope *string, ruleID strin
 type channel struct {
 	ID       string
 	Default  bool
+	Failed   bool // the last message did not arrive
 	Lang, TZ string
 }
 
 func enabledChannels(ctx context.Context, q db.Querier, scope *string) ([]channel, error) {
-	rows, err := q.QueryContext(ctx, "SELECT id, is_default, lang, tz FROM notification_channels WHERE workspace_id IS ? AND enabled = 1 ORDER BY id", scope)
+	rows, err := q.QueryContext(ctx, `SELECT id, is_default, last_status = 'failed', lang, tz FROM notification_channels
+		WHERE workspace_id IS ? AND enabled = 1 ORDER BY id`, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -248,7 +250,7 @@ func enabledChannels(ctx context.Context, q db.Querier, scope *string) ([]channe
 	var channels []channel
 	for rows.Next() {
 		var c channel
-		if err := rows.Scan(&c.ID, &c.Default, &c.Lang, &c.TZ); err != nil {
+		if err := rows.Scan(&c.ID, &c.Default, &c.Failed, &c.Lang, &c.TZ); err != nil {
 			return nil, err
 		}
 		channels = append(channels, c)
@@ -265,10 +267,13 @@ func insertDelivery(ctx context.Context, tx *db.Tx, scope *string, id, incidentI
 	return err
 }
 
+// The unary plus before workspace_id in the queries below keeps it out of the planner's sight: without fresh
+// statistics SQLite would read the whole delivery history of the workspace instead of the incident's.
+
 // waitingChannels are the channels with a message of the incident that is not sent yet.
 func waitingChannels(ctx context.Context, q db.Querier, scope *string, id string) ([]string, error) {
 	return queryStrings(ctx, q, `SELECT DISTINCT channel_id FROM notifications_log
-		WHERE workspace_id IS ? AND incident_id = ? AND channel_id IS NOT NULL AND state = 'pending'`, scope, id)
+		WHERE +workspace_id IS ? AND incident_id = ? AND channel_id IS NOT NULL AND state = 'pending'`, scope, id)
 }
 
 // recovery is a channel that hears about the end of an incident; Pending: it still has a message to send.
@@ -283,8 +288,8 @@ func recoveryChannels(ctx context.Context, q db.Querier, scope *string, id strin
 	rows, err := q.QueryContext(ctx, `
 		SELECT c.id, c.lang, c.tz, max(n.state = 'pending')
 		FROM notifications_log n
-		JOIN notification_channels c ON c.id = n.channel_id AND c.workspace_id IS ?
-		WHERE n.workspace_id IS ? AND n.incident_id = ? AND n.event IN ('opened', 'escalated', 'reminder')
+		JOIN notification_channels c ON c.id = n.channel_id AND +c.workspace_id IS ?
+		WHERE +n.workspace_id IS ? AND n.incident_id = ? AND n.event IN ('opened', 'escalated', 'reminder')
 			AND (n.state IN ('sent', 'pending') OR n.state = 'skipped' AND n.error = 'collapsed')
 		GROUP BY c.id, c.lang, c.tz ORDER BY c.id`, scope, scope, id)
 	if err != nil {
@@ -314,7 +319,7 @@ func skipPending(ctx context.Context, tx *db.Tx, scope *string, id, channelID st
 func skipAllPending(ctx context.Context, tx *db.Tx, scope *string, id string) error {
 	_, err := tx.ExecContext(ctx, `
 		UPDATE notifications_log SET state = 'skipped', error = 'superseded', next_attempt_ms = NULL, updated = ?
-		WHERE workspace_id IS ? AND incident_id = ? AND state = 'pending'`, tx.Now().UnixMilli(), scope, id)
+		WHERE +workspace_id IS ? AND incident_id = ? AND state = 'pending'`, tx.Now().UnixMilli(), scope, id)
 	return err
 }
 

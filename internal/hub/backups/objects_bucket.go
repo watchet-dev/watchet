@@ -18,7 +18,8 @@ import (
 const (
 	receivedMeta = "watchet-received"
 	// maxKeyVersions is what keyVersions holds of one key. A repository writes a file once under its hash; only a key
-	// deleted and uploaded again gets a few more versions.
+	// deleted and uploaded again gets a few more versions. A server that repeats this on purpose has the trash of that
+	// one key cleaned in parts; the rest of its repository must stay restorable and cleanable.
 	maxKeyVersions = 10_000
 )
 
@@ -198,15 +199,17 @@ func (b *bucketObjects) currentFiles(ctx context.Context) (map[string]int64, err
 	return files, bucketFailure("list", err)
 }
 
-// keyVersions visits every key of the repository with its versions and delete markers, newest first.
-func (b *bucketObjects) keyVersions(ctx context.Context, prefix string, visit func(path string, entries []s3.Version) error) error {
+// keyVersions visits every key of the repository with its versions and delete markers, newest first. cut says that the
+// key has more of them, older than the maxKeyVersions given.
+func (b *bucketObjects) keyVersions(ctx context.Context, prefix string, visit func(path string, entries []s3.Version, cut bool) error) error {
 	var key string
 	var entries []s3.Version
+	cut := false
 	flush := func() error {
 		if len(entries) == 0 {
 			return nil
 		}
-		return visit(strings.TrimPrefix(key, b.prefix), entries)
+		return visit(strings.TrimPrefix(key, b.prefix), entries, cut)
 	}
 	err := b.client.ListVersions(ctx, b.prefix+prefix, func(v s3.Version) error {
 		if err := ctx.Err(); err != nil {
@@ -216,10 +219,11 @@ func (b *bucketObjects) keyVersions(ctx context.Context, prefix string, visit fu
 			if err := flush(); err != nil {
 				return err
 			}
-			key, entries = v.Key, entries[:0]
+			key, entries, cut = v.Key, entries[:0], false
 		}
 		if len(entries) == maxKeyVersions {
-			return fmt.Errorf("more than %d versions of one key", maxKeyVersions)
+			cut = true
+			return nil
 		}
 		entries = append(entries, v)
 		return nil
@@ -245,13 +249,19 @@ func (b *bucketObjects) pruneTrash(ctx context.Context, now time.Time, days int)
 	}
 	var trash int64
 	removed, locked := 0, 0
-	err := b.keyVersions(ctx, "", func(_ string, entries []s3.Version) error {
+	partial := false
+	err := b.keyVersions(ctx, "", func(path string, entries []s3.Version, cut bool) error {
+		if cut {
+			partial = true
+			slog.WarnContext(ctx, "backup bucket key has too many versions, cleaning it in parts", "prefix", b.prefix, "path", path)
+		}
 		kept := make([]bool, len(entries))
 		kept[0] = true
 		for i := 1; i < len(entries); i++ {
 			v := entries[i]
 			kept[i] = true
-			if v.DeleteMarker || !expiredTrashDay(trashDay(entries, i), now, days) {
+			// The expired markers of a key read in parts go too, or they would fill the part the next run reads.
+			if v.DeleteMarker && !cut || !expiredTrashDay(trashDay(entries, i), now, days) {
 				continue
 			}
 			err := b.client.Delete(ctx, v.Key, v.VersionID)
@@ -265,7 +275,7 @@ func (b *bucketObjects) pruneTrash(ctx context.Context, now time.Time, days int)
 				return bucketFailure("delete", err)
 			}
 		}
-		older := false
+		older := cut
 		for i := len(entries) - 1; i >= 0; i-- {
 			v := entries[i]
 			if !v.DeleteMarker {
@@ -290,7 +300,8 @@ func (b *bucketObjects) pruneTrash(ctx context.Context, now time.Time, days int)
 	if removed != 0 || locked != 0 {
 		slog.InfoContext(ctx, "pruned backup bucket trash", "prefix", b.prefix, "removed", removed, "locked", locked)
 	}
-	return trash, err == nil, err
+	// Of a key read in part the sum is too small: the measured one stays until the next reconcile.
+	return trash, err == nil && !partial, err
 }
 
 func (b *bucketObjects) trashDays(ctx context.Context) ([]TrashDay, error) {
@@ -298,7 +309,7 @@ func (b *bucketObjects) trashDays(ctx context.Context) ([]TrashDay, error) {
 		return nil, nil
 	}
 	var days []TrashDay
-	err := b.keyVersions(ctx, "", func(_ string, entries []s3.Version) error {
+	err := b.keyVersions(ctx, "", func(_ string, entries []s3.Version, _ bool) error {
 		for i := 1; i < len(entries); i++ {
 			if !entries[i].DeleteMarker {
 				days = append(days, TrashDay{Day: trashDay(entries, i), Files: 1, Bytes: entries[i].Size})
@@ -315,7 +326,7 @@ func (b *bucketObjects) restoreTrash(ctx context.Context, since string) (TrashRe
 		return result, nil
 	}
 	for _, kind := range []string{"data", "index", "snapshots"} {
-		err := b.keyVersions(ctx, kind+"/", func(_ string, entries []s3.Version) error {
+		err := b.keyVersions(ctx, kind+"/", func(_ string, entries []s3.Version, _ bool) error {
 			markers := 0
 			for markers < len(entries) && entries[markers].DeleteMarker {
 				markers++

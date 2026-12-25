@@ -51,9 +51,23 @@ type delivery struct {
 	attempts    int
 }
 
-// due lists up to 100 sendable rows. Channels in busy already have a worker; their rows are left out so a
-// backlog on one slow channel cannot fill the page and hold back the others. Rows in finished were sent already and
-// only wait for their result to be written.
+// dueQuery keeps the workspace of the subquery out of the planner's sight (the unary plus): without fresh statistics
+// SQLite would read the whole delivery history of the workspace for every pending row instead of the incident's.
+const dueQuery = `SELECT n.id, n.workspace_id, n.channel_id, n.event, n.title, n.attempts
+	FROM notifications_log n
+	WHERE n.state = 'pending' AND n.next_attempt_ms <= ? AND n.event <> 'test'
+	AND coalesce(n.channel_id, '') NOT IN (SELECT value FROM json_each(?))
+	AND n.id NOT IN (SELECT value FROM json_each(?))
+	AND (n.incident_id IS NULL OR n.channel_id IS NULL OR NOT EXISTS (
+		SELECT 1 FROM notifications_log p
+		WHERE p.incident_id = n.incident_id AND p.channel_id = n.channel_id AND +p.workspace_id IS n.workspace_id
+			AND (p.created, p.id) < (n.created, n.id) AND p.state = 'pending'
+	))
+	ORDER BY n.event = 'report', n.created, n.id LIMIT 100`
+
+// due lists up to 100 sendable rows, alerts before reports. Channels in busy already have a worker; their rows are left
+// out so a backlog on one slow channel cannot fill the page and hold back the others. Rows in finished were sent
+// already and only wait for their result to be written.
 func due(ctx context.Context, q db.Querier, now time.Time, busy, finished []string) ([]delivery, error) {
 	skip, err := json.Marshal(busy)
 	if err != nil {
@@ -63,17 +77,7 @@ func due(ctx context.Context, q db.Querier, now time.Time, busy, finished []stri
 	if err != nil {
 		return nil, err
 	}
-	rows, err := q.QueryContext(ctx, `SELECT n.id, n.workspace_id, n.channel_id, n.event, n.title, n.attempts
-		FROM notifications_log n
-		WHERE n.state = 'pending' AND n.next_attempt_ms <= ? AND n.event <> 'test'
-		AND coalesce(n.channel_id, '') NOT IN (SELECT value FROM json_each(?))
-		AND n.id NOT IN (SELECT value FROM json_each(?))
-		AND (n.incident_id IS NULL OR n.channel_id IS NULL OR NOT EXISTS (
-			SELECT 1 FROM notifications_log p
-			WHERE p.incident_id = n.incident_id AND p.channel_id = n.channel_id AND p.workspace_id IS n.workspace_id
-				AND (p.created, p.id) < (n.created, n.id) AND p.state = 'pending'
-		))
-		ORDER BY n.created, n.id LIMIT 100`, now.UnixMilli(), string(skip), string(sent))
+	rows, err := q.QueryContext(ctx, dueQuery, now.UnixMilli(), string(skip), string(sent))
 	if err != nil {
 		return nil, err
 	}
@@ -192,8 +196,9 @@ func insertStandalone(ctx context.Context, tx *db.Tx, d delivery, next time.Time
 
 func readSummary(ctx context.Context, tx *db.Tx, d delivery) (id string, m Message, err error) {
 	var body string
+	// The unary pluses leave only the index of pending rows, so the delivery history is not read.
 	err = tx.QueryRowContext(ctx, `SELECT id, body FROM notifications_log
-		WHERE workspace_id IS ? AND channel_id = ? AND event = 'summary' AND state = 'pending'
+		WHERE +workspace_id IS ? AND +channel_id = ? AND event = 'summary' AND state = 'pending'
 		ORDER BY created, id LIMIT 1`, d.workspaceID, d.channelID).Scan(&id, &body)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", Message{}, nil
@@ -216,6 +221,16 @@ func delaySummary(ctx context.Context, tx *db.Tx, d delivery, next time.Time) er
 	_, err := tx.ExecContext(ctx, `UPDATE notifications_log SET next_attempt_ms = ?, updated = ?
 		WHERE workspace_id IS ? AND id = ? AND state = 'pending' AND attempts = ?`,
 		next.UnixMilli(), tx.Now().UnixMilli(), d.workspaceID, d.id, d.attempts)
+	return err
+}
+
+// delayReports moves every due report of a channel to next, when the channel may send again. The unary pluses leave only
+// the index of pending rows, as in readSummary.
+func delayReports(ctx context.Context, tx *db.Tx, d delivery, next time.Time) error {
+	now := tx.Now().UnixMilli()
+	_, err := tx.ExecContext(ctx, `UPDATE notifications_log SET next_attempt_ms = ?, updated = ?
+		WHERE +workspace_id IS ? AND +channel_id = ? AND event = 'report' AND state = 'pending' AND next_attempt_ms <= ?`,
+		next.UnixMilli(), now, d.workspaceID, d.channelID, now)
 	return err
 }
 

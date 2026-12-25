@@ -68,6 +68,7 @@ the TLS certificate and passes the client address on.
        tmpfs: [/tmp]
        cap_drop: [ALL]
        security_opt: [no-new-privileges:true]
+       logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
        environment:
          WATCHET_PUBLIC_URL: https://watchet.example.com
          WATCHET_TRUSTED_PROXIES: 172.30.89.2
@@ -77,6 +78,7 @@ the TLS certificate and passes the client address on.
      caddy:
        image: caddy:2
        restart: unless-stopped
+       logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
        ports: ["80:80", "443:443"]
        volumes:
          - ./Caddyfile:/etc/caddy/Caddyfile:ro

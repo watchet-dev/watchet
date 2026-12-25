@@ -163,6 +163,9 @@ this order: `manifest.json`, `watchet.db`.
   `selfbackup.download`.
 - **S0-BAK-11** `POST /api/watchet/self-backups` has 10 minutes, as the scheduled job does, instead of the general
   request deadline, so a database that takes longer to copy than an ordinary request is still backed up.
+- **S0-BAK-12** A scheduled self-backup that fails opens the hub-level alert `selfbackup_failed` (warning, URL
+  `/admin/backups`) with the error as its reason; the next one that succeeds resolves it. It is no health component: the
+  hub itself works, and its public health stays green.
 
 ## CLI (`cmd/hub`, `internal/hub/cli`)
 
@@ -237,13 +240,14 @@ TLS and a reverse proxy are the operator's, with reference configs in `test/prox
   checkout (`make web`, then the hub with the `VERSION`/`COMMIT`/`DATE` build args); the
   final stage is `gcr.io/distroless/static-debian12:nonroot` (UID 65532) holding only `/watchet`; `ENV
   WATCHET_HTTP=0.0.0.0:8090 WATCHET_DATA_DIR=/data`; `VOLUME /data`; `EXPOSE 8090`; `HEALTHCHECK CMD
-  ["/watchet","healthcheck"]`; `ENTRYPOINT ["/watchet"]`, `CMD ["serve"]`. `test/proxy` checks with `docker
+  ["/watchet","healthcheck"]` with a start period of 5 minutes, the hub's own limit for its start with migrations;
+  `ENTRYPOINT ["/watchet"]`, `CMD ["serve"]`. `test/proxy` checks with `docker
   inspect` that the image's user is 65532 and that the container turns healthy.
 - **S0-DEP-2** `compose.yaml` in the repo root: one service `watchet` built from `deploy/Dockerfile` (image
   `watchet:local` unless `WATCHET_IMAGE` names another) with `user: ${WATCHET_UID}:${WATCHET_GID}` (the Makefile
   passes the caller's ids, so the files in the data dir belong to the person who runs it),
   `restart: unless-stopped`, `mem_limit: 200m`, `read_only: true`, `tmpfs: /tmp`, `cap_drop: [ALL]`,
-  `security_opt: [no-new-privileges:true]`, the bind mount
+  `security_opt: [no-new-privileges:true]`, a log of at most three files of 10 MB, the bind mount
   `${WATCHET_DATA:-./data}:/data`, the port `${WATCHET_PORT:-9090}:8090`, `WATCHET_PUBLIC_URL` defaulting to
   `http://localhost:${WATCHET_PORT:-9090}`, and an optional `.env`. `test/proxy` starts it on a temp data dir and
   checks these settings with `docker inspect`, that the data files belong to the given UID, and that an admin

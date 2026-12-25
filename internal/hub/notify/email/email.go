@@ -30,6 +30,8 @@ const (
 
 	// hubReserve is the part of the hub's daily limit, one in that many, only the hub's own channels use (S15-LIM-5).
 	hubReserve = 10
+	// quietReserve is the part of a workspace's daily limit, one in that many, for objects with no email in that day.
+	quietReserve = 10
 )
 
 // ErrOff is the error of a send without SMTP settings (S15-MAIL-3).
@@ -108,7 +110,7 @@ func (s *Service) Send(ctx context.Context, raw json.RawMessage, m notify.Messag
 	if id, ok := notify.Workspace(ctx); ok {
 		scope = &id
 	}
-	reservation, err := s.reserve(ctx, scope, m.SourceKey(), len(c.To))
+	reservation, err := s.reserve(ctx, scope, m.ShareKey(), len(c.To))
 	if err != nil {
 		return err
 	}
@@ -174,17 +176,21 @@ func (s *Service) checkWorkspace(ctx context.Context, tx *db.Tx, id, source stri
 	if err != nil {
 		return err
 	}
-	if used+recipients > int64(limit) {
+	var about int64
+	if source != "" {
+		if about, err = sentAbout(ctx, tx, id, source, since); err != nil {
+			return err
+		}
+	}
+	room := int64(limit)
+	if source == "" || about > 0 {
+		// The rest is for objects without an email yet, or a few noisy ones would silence them (S15-LIM-6).
+		room -= room / quietReserve
+	}
+	switch {
+	case used+recipients > room:
 		return &notify.Skip{Code: LimitWorkspace}
-	}
-	if source == "" {
-		return nil
-	}
-	about, err := sentAbout(ctx, tx, id, source, since)
-	if err != nil {
-		return err
-	}
-	if 2*about >= int64(limit) {
+	case 2*about >= int64(limit) && about > 0:
 		return &notify.Skip{Code: LimitSource}
 	}
 	return nil

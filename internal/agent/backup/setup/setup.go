@@ -270,6 +270,9 @@ func (o Options) hubIdentity(ctx context.Context) (identity, error) {
 }
 
 func (o Options) initRepository(ctx context.Context, id identity, supplied string) error {
+	if err := o.dropForeignCache(); err != nil {
+		return err
+	}
 	options := o.Options
 	options.Etc, options.AgentToken, options.CAFile = o.Etc, id.token, id.caFile
 	err := initializeRepository(ctx, func(ctx context.Context, args ...string) (int, error) {
@@ -305,8 +308,50 @@ func (o Options) run(ctx context.Context, command backup.LocalCommand) (int, err
 	return command.Run(ctx)
 }
 
+// localEnv is the environment of commands that run as root or as a database's administrator. Their home is never the
+// cache: the service account owns it, and database clients run what the option files in their home tell them.
 func (o Options) localEnv() []string {
-	return []string{"PATH=" + o.Search, "HOME=" + o.Cache, "GOGC=50"}
+	return []string{"PATH=" + o.Search, "HOME=" + backup.NoHome, "GOGC=50"}
+}
+
+// dropForeignCache removes a restic cache that belongs to another user than the service. Setup used to create one as
+// root, and restic does not run with a cache it cannot open.
+func (o Options) dropForeignCache() error {
+	if o.TestMode {
+		return nil
+	}
+	account, err := userCredentials("watchet-agent")
+	if err != nil {
+		return errors.New("watchet-agent user is unavailable")
+	}
+	return dropCacheUnlessOwned(filepath.Join(o.Cache, "restic"), account.Uid)
+}
+
+func dropCacheUnlessOwned(cache string, uid uint32) error {
+	entries, err := os.ReadDir(cache)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return errors.New("cannot read the backup cache left by an earlier setup")
+	}
+	paths := []string{cache}
+	for _, entry := range entries {
+		paths = append(paths, filepath.Join(cache, entry.Name()))
+	}
+	for _, path := range paths {
+		info, err := os.Lstat(path)
+		if err != nil {
+			continue
+		}
+		if owner, ok := info.Sys().(*syscall.Stat_t); ok && owner.Uid != uid {
+			if err := os.RemoveAll(cache); err != nil {
+				return errors.New("cannot remove the backup cache left by an earlier setup")
+			}
+			return nil
+		}
+	}
+	return nil
 }
 
 func userCredentials(name string) (*syscall.Credential, error) {
@@ -335,6 +380,9 @@ func (s databaseServer) label() string {
 	if s.Kind == "postgres" && s.Socket != "" && s.port() != 5432 {
 		return filepath.Join(s.Socket, ".s.PGSQL."+strconv.Itoa(s.port()))
 	}
+	if s.Container == "" && s.Socket == "" && (s.Beside || s.port() != defaultPort(s.Kind)) {
+		return s.Kind + " on port " + strconv.Itoa(s.port())
+	}
 	return firstNonEmpty(s.Container, s.Socket, s.Kind)
 }
 
@@ -345,12 +393,14 @@ func (s databaseServer) port() int {
 	return defaultPort(s.Kind)
 }
 
+// key names a server's password file. A port is a server of its own: a project's dotenv file may name any port, and what
+// listens there must not get the password of another server.
 func (s databaseServer) key() string {
 	if s.Container != "" {
 		return "docker-" + s.Container
 	}
-	if s.Kind == "postgres" && s.port() != 5432 {
-		return "host-postgres-" + strconv.Itoa(s.port())
+	if s.Beside || s.port() != defaultPort(s.Kind) {
+		return "host-" + s.Kind + "-" + strconv.Itoa(s.port())
 	}
 	return "host-" + s.Kind
 }

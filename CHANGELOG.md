@@ -2,6 +2,66 @@
 
 ## Unreleased
 
+- Error tracking: the rate limit counts errors, not requests. Browser SDKs report every page view, and on a busy site
+  these reports used up the limit, so real errors were refused. A small request with deeply nested data can no longer
+  make the hub run out of memory.
+- Many queued uptime reports on one channel no longer hold back the alerts of other channels.
+- `backup setup` no longer leaves a cache of root, with which every later backup failed; rerun it on a server where
+  backups fail with "restic exited with code 1". It also no longer lets database clients that run as root read
+  settings from the agent's directory.
+- Moving dumps to the hub's bucket: a file already damaged on the disk is named on the storage page and no longer
+  uploaded again and again, and the other servers' dumps move on.
+- A server that uploads and deletes one file over and over in a hub bucket can no longer block the trash, its cleaning and
+  "Repository as of".
+- The overview names channels whose last message did not arrive, and counts an enabled backup whose database is gone
+  from the agent's list as missed. The hub's own backups show why the last scheduled one failed.
+- Heartbeats keep the newest 10 000 status changes each.
+- Restoring a SQLite dump: the commands now remove the old `-wal`, `-shm` and `-journal` files first. Without that SQLite
+  could replay the app's old write-ahead log over the restored data, without an error.
+- The hub starts also when the folder of one backup repository cannot be read; the log names the repository.
+- Unfinished sign-in and invite requests can no longer fill the hub's memory: their number per address and their size are
+  limited, and a refused one is closed after a second.
+- `backup setup`: the owner of a PostgreSQL database can no longer plant functions that setup runs as the superuser. A
+  MySQL server on another port, for example named in a site's dotenv file, is a server of its own and no longer gets the
+  password of the main one. If `databases.yaml` lists a MySQL source with `host-mysql.pw` and a port that is not the one of
+  your main MySQL server, that port got the main server's password: remove the source first, then run
+  `backup setup --rotate`.
+- An error project that reached its issue limit says so in an alert, once a day while new kinds of errors come. Before,
+  it stopped alerting without a word.
+- An object that changes state all the time can no longer use up the workspace's daily emails through summaries.
+- When the hub's public or machine URL does not resolve on the hub, checks and messages of most workspaces are refused. The
+  hub's health now fails then, so the hub's own channels and the outside dead-man's switch report it.
+- One member or server can no longer take the hub's memory or all of its database connections: chart requests wait for one of
+  two places, a list of agent commands leaves out results over 4 KiB, and long lists from an agent are refused while they
+  are read.
+- A rule whose own channels are all turned off now sends to the default channels; before, its alerts were lost. The rules
+  table marks such a rule.
+- When a channel stops delivering, one of the other channels says so, and says when it works again. New alerts: "Channel
+  does not deliver" for workspaces and for the hub.
+- An object that opens and closes the same alert more than 20 times an hour keeps one incident that opens again, and is
+  announced when it stays open for a minute. More than 200 incidents of one kind about one object within an hour are cut
+  off with the notice "Too many alerts".
+- An enabled backup whose source disappears from the agent's list sends an alert once.
+- The hub alerts when its own scheduled backup fails.
+- A move to the hub's bucket finishes also when a file was already damaged on the disk, with a critical alert that
+  names it.
+- A tenth of a workspace's daily emails is kept for objects that had no email that day, so a few noisy ones cannot silence
+  the rest.
+- Error grouping: different Laravel and PHP framework errors no longer share one issue, and frontend deploys or page
+  addresses no longer split one error into many. The affected issues regroup once after the upgrade: each comes back as a
+  new issue with an alert.
+- A project at its issue limit makes room for a new error by deleting its oldest resolved issue, or its oldest ignored one
+  when none is resolved. Open issues are never deleted.
+- **Scrub sensitive data** now also covers addresses without a host (`/reset-password?token=…`), `password=…` and
+  `"password": "…"` inside texts, SQL statements from their first `VALUES`, `SET` or `WHERE` on, the values of a duplicate
+  or refused row, and email addresses unless **Keep user email** is on. It applies to new events: events and issue titles
+  stored before stay as they are until they expire or you delete the issue.
+- The hub's log no longer grows without a limit in new installs. In an existing `compose.yaml` add this line to every
+  service and run `docker compose up -d`:
+  `logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }`.
+- Enter in the object search of a maintenance form or a report form no longer starts the maintenance or sends the report.
+- A hub that migrates a large database for minutes is no longer reported as unhealthy meanwhile.
+- A new release is published only when its hub image is ready.
 - A status page speaks the language of the visitor's browser, English or Russian. New pages start with this; pages made
   before keep their language until you choose **As in the visitor's browser** in the form. See [Status
   pages](docs/status-pages.md#make-a-page).

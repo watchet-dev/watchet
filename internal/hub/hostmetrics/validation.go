@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/watchet-dev/watchet/internal/hub/gateway"
+	"github.com/watchet-dev/watchet/internal/proto"
 )
 
 const (
@@ -82,22 +83,28 @@ type sampleJSONFields struct {
 	Temps      json.RawMessage `json:"temps"`
 }
 
+// maxSamples is the most samples of one metrics message.
+const maxSamples = 100
+
 func decodeMetrics(raw []byte) (metricsMessage, error) {
 	var input struct {
 		Replay  *bool
-		Samples []sampleJSONFields
+		Samples json.RawMessage
 	}
-	if len(raw) > 256<<10 || json.Unmarshal(raw, &input) != nil || input.Replay == nil ||
-		len(input.Samples) == 0 || len(input.Samples) > 100 {
+	if len(raw) > 256<<10 || json.Unmarshal(raw, &input) != nil || input.Replay == nil || len(input.Samples) == 0 {
 		return metricsMessage{}, gateway.ErrBadMessage
 	}
-	message := metricsMessage{replay: *input.Replay, samples: make([]sample, 0, len(input.Samples))}
+	samples, err := proto.DecodeList[sampleJSONFields](input.Samples, maxSamples)
+	if err != nil || len(samples) == 0 || len(samples) > maxSamples {
+		return metricsMessage{}, gateway.ErrBadMessage
+	}
+	message := metricsMessage{replay: *input.Replay, samples: make([]sample, 0, len(samples))}
 	var previous int64
-	for i, fields := range input.Samples {
+	for i, fields := range samples {
 		if fields.TS <= previous || fields.TS > maxNumber {
 			return metricsMessage{}, gateway.ErrBadMessage
 		}
-		item, ok := fields.parse(!message.replay && i == len(input.Samples)-1)
+		item, ok := fields.parse(!message.replay && i == len(samples)-1)
 		if !ok {
 			return metricsMessage{}, gateway.ErrBadMessage
 		}

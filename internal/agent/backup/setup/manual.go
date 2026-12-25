@@ -30,6 +30,14 @@ func manualSteps(server databaseServer, sources []backup.Source, sqlPath, passwo
 			step{"Copy the prepared SQL into the container", "sudo docker cp " + shellQuote(sqlPath) + " " + shellQuote(server.Container+":"+grantInside)},
 			step{"Create the backup user, entering the root password when asked", "sudo docker exec -it " + container + " sh -c " + shellQuote(client+" -uroot -p < "+grantInside+" && rm "+grantInside)},
 		)
+	case server.Kind == "mysql" && server.Socket == "":
+		// Without a host the client would use the default socket, which belongs to another server.
+		port := strconv.Itoa(server.port())
+		steps = append(steps, step{
+			"Create the backup user. Only for another MySQL server that you run on port " + port +
+				" yourself, not for one listed above: the command sends its root password there",
+			"sudo sh -c " + shellQuote("mysql -h 127.0.0.1 -P "+port+" -uroot -p < "+shellQuote(sqlPath)),
+		})
 	case server.Kind == "mysql":
 		steps = append(steps, step{"Create the backup user", "sudo sh -c " + shellQuote("mysql --socket="+shellQuote(server.Socket)+" < "+shellQuote(sqlPath))})
 	default:

@@ -24,6 +24,11 @@ const (
 	HubManage = "hub_alerts.manage"
 )
 
+// ChannelAlerts ends the alert about a channel that does not deliver (S1-OUT-10).
+type ChannelAlerts interface {
+	ChannelClosed(ctx context.Context, tx *db.Tx, workspaceID *string, channelID, reason string) error
+}
+
 // Routes serves routes 44–49, 58 and their hub variants 60–65, 74.
 type Routes struct {
 	DB     *db.DB
@@ -32,6 +37,7 @@ type Routes struct {
 	Sender *notify.Sender
 	Quota  *quota.Service
 	Clock  clock.Clock
+	Alerts ChannelAlerts
 }
 
 var alertsManage = access.Permitted(workspaces.PermAlertsManage)

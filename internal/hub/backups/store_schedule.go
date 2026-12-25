@@ -150,10 +150,11 @@ JOIN servers v ON v.id=s.server_id WHERE j.retention_effective_ms<=? ORDER BY j.
 type existingSource struct {
 	id, name, jobID string
 	present         bool
+	enabled         bool // its job is on
 }
 
 func reportedSourceRows(ctx context.Context, q db.Querier, server string) ([]existingSource, error) {
-	rows, err := q.QueryContext(ctx, `SELECT s.id,s.name,coalesce(j.id,''),s.present FROM backup_sources s
+	rows, err := q.QueryContext(ctx, `SELECT s.id,s.name,coalesce(j.id,''),s.present,coalesce(j.enabled,0) FROM backup_sources s
 LEFT JOIN backup_jobs j ON j.source_id=s.id WHERE s.server_id=?`, server)
 	if err != nil {
 		return nil, err
@@ -162,7 +163,7 @@ LEFT JOIN backup_jobs j ON j.source_id=s.id WHERE s.server_id=?`, server)
 	var sources []existingSource
 	for rows.Next() {
 		var s existingSource
-		if err := rows.Scan(&s.id, &s.name, &s.jobID, &s.present); err != nil {
+		if err := rows.Scan(&s.id, &s.name, &s.jobID, &s.present, &s.enabled); err != nil {
 			return nil, err
 		}
 		sources = append(sources, s)

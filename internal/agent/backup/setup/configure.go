@@ -44,9 +44,19 @@ func (o Options) configure(ctx context.Context, in *bufio.Reader, candidates []c
 		}
 		groups[key] = append(groups[key], item)
 	}
+	manual := 0
+	for _, key := range order {
+		if groups[key][0].server.Manual {
+			manual++
+		}
+	}
 	for _, key := range order {
 		items := groups[key]
 		server := items[0].server
+		opts := opts
+		if opts.existing != "" && !o.accepts(server, opts.file, manual) {
+			opts.existing = ""
+		}
 		sources := make([]backup.Source, 0, len(items))
 		for _, item := range items {
 			sources = append(sources, item.source)
@@ -60,6 +70,22 @@ func (o Options) configure(ctx context.Context, in *bufio.Reader, candidates []c
 		completed = append(completed, finished...)
 	}
 	return completed, restart, status
+}
+
+// accepts reports whether a server may get the password given with --existing-user. A server found only through a
+// project's dotenv file may be anybody's program: it gets the password saved for itself, or one from outside the secrets
+// directory when no other server without admin access was selected.
+func (o Options) accepts(server databaseServer, file string, manual int) bool {
+	if server.Container != "" || server.Socket != "" {
+		return true
+	}
+	if absolute, err := filepath.Abs(file); err == nil {
+		file = absolute
+	}
+	if filepath.Dir(file) == filepath.Clean(o.secretDir()) {
+		return filepath.Base(file) == server.key()+".pw"
+	}
+	return manual == 1
 }
 
 func (o Options) configureDatabase(ctx context.Context, server databaseServer, sources []backup.Source, opts flags, existingPassword string) ([]backup.Source, int) {
@@ -134,7 +160,7 @@ func (o Options) keepEntries(configured []backup.Source, opts flags) ([]backup.S
 	}
 	status := 0
 	for _, entry := range opts.previous {
-		if applicationServerKey(entry) != server {
+		if applicationServerKey(entry) != server || o.ofItsOwn(entry) && filepath.Clean(entry.PasswordFile) != path {
 			continue
 		}
 		i := slices.IndexFunc(configured, func(source backup.Source) bool { return source.Name == entry.Name })
@@ -159,6 +185,13 @@ func (o Options) keepEntries(configured []backup.Source, opts flags) ([]backup.S
 		}
 	}
 	return configured, status
+}
+
+// ofItsOwn reports that an entry names the password file of a server found by its port (S5-SET-9). It may have the
+// default port beside a MySQL socket, so its applicationServerKey is the same as that of the socket's server.
+func (o Options) ofItsOwn(entry backup.Source) bool {
+	return entry.Host != "" && filepath.Clean(entry.PasswordFile) ==
+		filepath.Join(o.secretDir(), "host-"+entry.Type+"-"+strconv.Itoa(entry.Port)+".pw")
 }
 
 // sharedSecret reports that an entry's password file also holds another account's password or the repository's.
@@ -475,7 +508,8 @@ func (o Options) testDump(ctx context.Context, source backup.Source) bool {
 	}
 	var diagnostics limitedOutput
 	var size countOutput
-	env := append(o.localEnv(), plan.Env...)
+	// The test dump runs as the service account, so it gets that account's own home, as every nightly dump does.
+	env := append([]string{"PATH=" + o.Search, "HOME=" + o.Cache, "GOGC=50"}, plan.Env...)
 	argv := []string{o.Self, "dump-check", "--type", source.Type}
 	if source.Type == "sqlite" {
 		if err := plan.PrepareSQLiteAs(ctx, o.Search, env, &diagnostics, credential); err != nil {
