@@ -20,16 +20,20 @@ const (
 var (
 	sensitiveKey = regexp.MustCompile(`(?i)` + sensitiveName + `|^(?:(?:http|url)\.(?:query|fragment)|query_string)$`)
 	bearerValue  = regexp.MustCompile(`(?i)\bBearer +[^\s,;]+`)
-	urlValue     = regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://[^\s<>"']+`)
-	cardRun      = regexp.MustCompile(`[0-9]+(?:[ -][0-9]+)*`)
+	// Slashes may be escaped, as PHP writes them in JSON.
+	urlValue = regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*:(?:\\?/){2}[^\s<>"']+`)
+	cardRun  = regexp.MustCompile(`[0-9]+(?:[ -][0-9]+)*`)
 	// pathQuery is an address without a host: browsers record the pages of their own site so.
-	pathQuery  = regexp.MustCompile(`(^|[\s"'(\[=,])(/[^\s<>"'()?#]*)[?#][^\s<>"')\]]*`)
+	pathQuery  = regexp.MustCompile(`(^|[\s"'(\[=,])(\\?/[^\s<>"'()?#]*)[?#][^\s<>"')\]]*`)
 	emailValue = regexp.MustCompile(`(?i)[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}`)
-	// equalsPair and quotedPair are a sensitive key with its value inside a text: password=x, "password": "x".
+	// scaledImage is the name of a picture for dense screens, logo@2x.png, which reads as an address.
+	scaledImage = regexp.MustCompile(`@[0-9]+x\.[a-z]+$`)
+	// equalsPair and quotedPair are a sensitive key with its value inside a text: password=x, "password": "x". The end
+	// of a list or an object cannot be found with a pattern, so it hides the rest of the text.
 	equalsPair = regexp.MustCompile(`(?i)([a-z0-9_.-]*(?:` + sensitiveName + `)[a-z0-9_.-]*=)` +
 		`(?:\[Filtered\]|"[^"]*(?:"|$)|'[^']*(?:'|$)|[^\s&;,"'<>)]+)`)
 	quotedPair = regexp.MustCompile(`(?i)(\\?["'][a-z0-9_.-]*(?:` + sensitiveName + `)[a-z0-9_.-]*\\?["']\s*(?::|=>)\s*)` +
-		`(?:\[Filtered\]|\\"[^"]*(?:"|$)|"(?:[^"\\]|\\.)*(?:"|$)|'(?:[^'\\]|\\.)*(?:'|$)|[^\s,}\]]+)`)
+		`(?:\[Filtered\]|[\[{](?s:.*)|\\"[^"]*(?:"|$)|"(?:[^"\\]|\\.)*(?:"|$)|'(?:[^'\\]|\\.)*(?:'|$)|[^\s,}\]]+)`)
 	// sqlStatement ends at its first value. Laravel puts the values in without quotes, so what follows one of them
 	// cannot be told from it.
 	sqlStatement = regexp.MustCompile(`(?s)(\bSQL: .*?\b(?i:VALUES|SET|WHERE|HAVING)\b).*`)
@@ -202,14 +206,21 @@ func maskText(s string, keepEmail bool) string {
 	s = quotedPair.ReplaceAllString(s, "${1}"+filtered)
 	s = equalsPair.ReplaceAllString(s, "${1}"+filtered)
 	if !keepEmail {
-		s = emailValue.ReplaceAllString(s, "<email>")
+		s = emailValue.ReplaceAllStringFunc(s, func(address string) string {
+			if scaledImage.MatchString(address) {
+				return address
+			}
+			return "<email>"
+		})
 	}
 	return s
 }
 
 func maskValue(s string) string {
 	s = bearerValue.ReplaceAllString(s, "Bearer "+filtered)
-	s = urlValue.ReplaceAllStringFunc(s, stripURL)
+	s = urlValue.ReplaceAllStringFunc(s, func(address string) string {
+		return stripURL(strings.ReplaceAll(address, `\/`, "/"))
+	})
 	var out strings.Builder
 	consumed := 0
 	for _, match := range cardRun.FindAllStringIndex(s, -1) {

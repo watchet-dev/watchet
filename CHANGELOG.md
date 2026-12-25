@@ -53,11 +53,11 @@
 - A project at its issue limit makes room for a new error by deleting its oldest resolved issue, or its oldest ignored one
   when none is resolved. Open issues are never deleted.
 - **Scrub sensitive data** now also covers addresses without a host (`/reset-password?token=…`), `password=…` and
-  `"password": "…"` inside texts, the values in database error messages, and email addresses unless **Keep user email** is
-  on. It applies to new events: events and issue titles stored before stay as they are until they expire or you delete
-  the issue.
-- The hub's log no longer grows without a limit in new installs. In an existing `compose.yaml` add this line to both
-  services and run `docker compose up -d`:
+  `"password": "…"` inside texts, SQL statements from their first `VALUES`, `SET` or `WHERE` on, the values of a duplicate
+  or refused row, and email addresses unless **Keep user email** is on. It applies to new events: events and issue titles
+  stored before stay as they are until they expire or you delete the issue.
+- The hub's log no longer grows without a limit in new installs. In an existing `compose.yaml` add this line to every
+  service and run `docker compose up -d`:
   `logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }`.
 - Enter in the object search of a maintenance form or a report form no longer starts the maintenance or sends the report.
 - A hub that migrates a large database for minutes is no longer reported as unhealthy meanwhile.

@@ -402,6 +402,10 @@ func TestS4_SCR_1_S4_SCR_2_SecretsInsideTexts(t *testing.T) {
 		{"escaped JSON", `{\"secret\":\"canary two\",\"n\":1}`, `{\"secret\":[Filtered],\"n\":1}`},
 		{"cut JSON", `{"api_key":"canary two`, `{"api_key":[Filtered]`},
 		{"PHP array", `['password' => 'canary']`, `['password' => [Filtered]]`},
+		{"list", `{"n":1,"tokens":["canary","canary"]}`, `{"n":1,"tokens":[Filtered]`},
+		{"object", `{"password":{"old":"canary","new":"canary"},"n":1}`, `{"password":[Filtered]`},
+		{"escaped slashes", `{"a":"\/cb?code=canary","b":"https:\/\/x.test\/cb?code=canary"}`, `{"a":"\/cb","b":"https://x.test/cb"}`},
+		{"image", "/img/logo@2x.png", "/img/logo@2x.png"},
 		{"words", "Unexpected token: }, session: not found", "Unexpected token: }, session: not found"},
 		{"Laravel insert", insert, `SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry '[Filtered]' for key 'users.phone' ` +
 			`(Connection: mysql, SQL: insert into ` + "`users` (`phone`, `password`)" + ` values [Filtered]`},

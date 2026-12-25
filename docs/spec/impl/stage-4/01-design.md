@@ -258,7 +258,8 @@ line.
   - an address without a host at the start of the string or after a space, quote, bracket, `=` or comma loses its
     query and fragment too (`/reset?token=x` → `/reset`);
   - the value of a sensitive key (`S4-SCR-1`) in `key=value`, `"key": value` and `'key' => value` → `[Filtered]`;
-    `key: value` without quotes stays, as `token: unexpected end` is ordinary text;
+    `key: value` without quotes stays, as `token: unexpected end` is ordinary text. A value that is a list or an object
+    hides the rest of the string;
   - a statement after `SQL: ` ends at its first `VALUES`, `SET`, `WHERE` or `HAVING` with `[Filtered]`, with all that
     follows it: Laravel writes the values into it without quotes;
   - the values in `Duplicate entry '…' for key`, `Key (…)=(…)` and `Failing row contains (…` → `[Filtered]`;
