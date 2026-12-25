@@ -70,11 +70,13 @@
 	{:else if !options}
 		<Skeleton class="h-40" />
 	{:else}
+		<!-- Enter in a search must not send the form around it. -->
 		<Input
 			type="search"
 			aria-label={t('maintenance.form.search')}
 			placeholder={t('maintenance.form.search')}
 			bind:value={query}
+			onkeydown={(e: KeyboardEvent) => e.key === 'Enter' && e.preventDefault()}
 		/>
 		<div class="max-h-72 overflow-y-auto rounded-md border border-border px-3 py-2">
 			{#each TYPES as type (type)}

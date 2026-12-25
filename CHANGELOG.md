@@ -56,6 +56,7 @@
   `"password": "…"` inside texts, the values in database error messages, and email addresses unless **Keep user email** is
   on. It applies to new events: events and issue titles stored before stay as they are until they expire or you delete
   the issue.
+- Enter in the object search of a maintenance form or a report form no longer starts the maintenance or sends the report.
 - A new release is published only when its hub image is ready.
 
 ## v0.4.0
