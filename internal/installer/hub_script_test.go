@@ -620,6 +620,7 @@ services:
     tmpfs: [/tmp]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
     environment:
       WATCHET_PUBLIC_URL: http://192.168.1.10:8090
     ports: ["192.168.1.10:8090:8090"]

@@ -85,7 +85,8 @@ Caddy's ports 80 and 443 are published.
 
 - **S13-INS-2** The script writes `compose.yaml`, whose first line names the installer and its version, with the
   release image, the settings of `docs/install.md` (read-only root, no capabilities, 200 MB memory, restart unless
-  stopped), the project name `watchet-hub`, and `user` set to the caller's ids: `SUDO_UID`/`SUDO_GID` when root
+  stopped, a log of at most three files of 10 MB for each service), the project name `watchet-hub`, and `user` set to
+  the caller's ids: `SUDO_UID`/`SUDO_GID` when root
   runs it through sudo, and the whole directory then belongs to them (the one a symbolic link points to, when
   the path is a link); the image's `65532:65532` for root
   otherwise, and `data/` then belongs to them. It creates `data/` with mode 700: the hub refuses a data directory
