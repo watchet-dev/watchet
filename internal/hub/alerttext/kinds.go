@@ -29,6 +29,11 @@ func phrasesOf(kind string) phrases {
 
 func notice(en, ru string) phrases { return phrases{notice: text{en, ru}} }
 
+var channelFailing = phrases{
+	problem:  text{"Channel {name} does not deliver messages", "Канал {name} не доставляет сообщения"},
+	recovery: text{"Channel {name} delivers again", "Канал {name} снова доставляет сообщения"},
+}
+
 var kinds = map[string]phrases{
 	"site_down": {
 		problem: text{"{name} is down", "{name} не отвечает"}, recovery: text{"{name} is up again", "{name} снова работает"},
@@ -120,6 +125,12 @@ var kinds = map[string]phrases{
 		problem:  text{"Backup storage is running low", "Заканчивается место для бэкапов"},
 		recovery: text{"Backup storage has room again", "Места для бэкапов снова достаточно"},
 	},
+	"channel_failing":     channelFailing,
+	"hub_channel_failing": channelFailing,
+	"selfbackup_failed": {
+		problem:  text{"The hub's own backup failed", "Бэкап самого хаба не удался"},
+		recovery: text{"The hub's own backup works again", "Бэкап самого хаба снова выполняется"},
+	},
 	"hub_health": {
 		problem:  text{"The hub has a problem", "Проблема в работе хаба"},
 		recovery: text{"The hub works normally again", "Хаб снова работает нормально"},
@@ -132,6 +143,9 @@ var kinds = map[string]phrases{
 	"backup_retention_lowered":     notice("Retention of {name} lowered", "Срок хранения {name} уменьшен"),
 	"backup_read_access":           notice("Read access to the backups of {name}", "Доступ на чтение бэкапов {name}"),
 	"backup_shrunk":                notice("Dump of {name} shrank", "Дамп {name} уменьшился"),
+	"backup_source_removed":        notice("Backup {name} stopped: its source is gone", "Бэкап {name} остановился: источник пропал"),
+	"backup_files_damaged":         notice("Damaged backup files of {name}", "Повреждены файлы бэкапов {name}"),
+	"alert_flood":                  notice("Too many alerts about {name}", "Слишком много оповещений о {name}"),
 	"backup_target_proposed":       notice("Backup storage change proposed in {name}", "Предложена смена хранилища бэкапов в {name}"),
 	"backup_target_approved":       notice("Backup storage change approved in {name}", "Одобрена смена хранилища бэкапов в {name}"),
 	"backup_target_cancelled":      notice("Backup storage change cancelled in {name}", "Отменена смена хранилища бэкапов в {name}"),

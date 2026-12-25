@@ -472,6 +472,35 @@ func TestS1_DSH_3_NoticeStaysUntilDelivered(t *testing.T) {
 
 // TestS15_LIM_4_OneObjectKeepsToItsShare: the emails about one object stop at half of the workspace's limit, so an
 // object that keeps failing and recovering leaves the rest to the others.
+func TestS15_LIM_6_QuietObjectsHaveARest(t *testing.T) {
+	t.Parallel()
+	f := email.NewFakeSMTP(t, "starttls", "PLAIN", "LOGIN")
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithSMTP(f.Network), apptest.WithTestSource(), apptest.WithFakeNet(true))
+	s := h.Seed()
+	base := "/api/watchet/w/" + s.W.Slug
+	want(t, saveSMTP(s.Adm, smtpBody(300)), http.StatusOK, "")
+	h.Exec(t, `UPDATE workspaces SET limit_emails_day = 10 WHERE id = ?`, s.W.ID)
+	createEmail(t, s.Dev, base+"/channels", "a@example.com")
+	h.Exec(t, `INSERT INTO email_sends (id, workspace_id, source, recipients, sent_ms) VALUES ('a', ?1, 'test:noisy', 4, ?2), ('b', ?1, 'test:other', 5, ?2)`,
+		s.W.ID, h.Clock().Now().UnixMilli())
+	for source, result := range map[string]string{"noisy": "skipped " + email.LimitWorkspace, "quiet": "sent "} {
+		body := map[string]any{"source_id": source, "name": source, "kind": "test_down", "severity": "warning", "reason": "down"}
+		want(t, s.Dev.Do(http.MethodPost, base+"/t-alert/open", body), http.StatusOK, "")
+		got := ""
+		for range 1500 {
+			rows := h.Read(t, `SELECT n.state, n.error FROM notifications_log n JOIN incidents i ON i.id = n.incident_id WHERE i.source_id = ?`, source)
+			if rows[0]["state"] != "pending" {
+				got = rows[0]["state"].(string) + " " + rows[0]["error"].(string)
+				break
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		if got != result {
+			t.Fatalf("%s = %q, want %q", source, got, result)
+		}
+	}
+}
+
 func TestS15_LIM_4_OneObjectKeepsToItsShare(t *testing.T) {
 	t.Parallel()
 	f := email.NewFakeSMTP(t, "starttls", "PLAIN", "LOGIN")
@@ -518,7 +547,7 @@ func TestS15_LIM_4_SummariesKeepToTheShare(t *testing.T) {
 	s := h.Seed()
 	base := "/api/watchet/w/" + s.W.Slug
 	want(t, saveSMTP(s.Adm, smtpBody(300)), http.StatusOK, "")
-	h.Exec(t, `UPDATE workspaces SET limit_emails_day = 24 WHERE id = ?`, s.W.ID)
+	h.Exec(t, `UPDATE workspaces SET limit_emails_day = 20 WHERE id = ?`, s.W.ID)
 	createEmail(t, s.Dev, base+"/channels", "a@example.com")
 	alert := func(action, source string) {
 		t.Helper()
@@ -537,8 +566,8 @@ func TestS15_LIM_4_SummariesKeepToTheShare(t *testing.T) {
 		}
 		t.Fatal("the messages were not handled")
 	}
-	// 24 changes a minute for six minutes: 10 emails a minute may be about the object, the rest becomes summaries.
-	for i := range 144 {
+	// 24 changes a minute for two minutes: 10 emails a minute may be about the object, the rest becomes summaries.
+	for i := range 48 {
 		alert([]string{"open", "resolve"}[i%2], "flapping")
 		h.Clock().Advance(2500 * time.Millisecond)
 	}

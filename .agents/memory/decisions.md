@@ -103,6 +103,10 @@ project is worked on.
   with a sealed hub key (S18-OTP-4), PostgreSQL gets a SCRAM verifier (S5-SET-15). `sites.body` stays as an empty column:
   its CHECK is too small for a sealed 64 KiB body, and dropping it before the hub has sealed the rows would lose them. A
   site URL is not sealed because lists show it to every member; the form warns instead (S2-API-22).
+- 2026-12-25 A channel that does not deliver (S1-OUT-10), owner: told through one other channel only; a message on every
+  other channel would be spam. Limits on incidents (S1-ENG-19, S1-ENG-20) hold back repeats, never the first message of
+  an outage that lasts, which is why they differ from the rejected cool-down.
+- 2026-12-25 Reminding people to check a backup repository from outside its server, owner: not now, nobody would do it.
 - 2026-12-23 SFTP storage (Stage 19), owner: the hub's own client on `x/crypto/ssh`; `github.com/pkg/sftp` was rejected as
   a new module that reads directories without a bound. The hub signs in with a key it makes or a password; a user's own
   private key is not taken. The trash is on the same server and is never emptied early, also not on a full disk, since a

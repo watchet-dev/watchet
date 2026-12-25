@@ -7,6 +7,8 @@ import { ws } from '#lib/api/http.js';
 const KIND_SOURCE: Record<string, string> = {
 	workspace_admin_joined: 'workspace',
 	workspace_owner_changed: 'workspace',
+	alert_flood: 'workspace',
+	channel_failing: 'channel',
 	site_down: 'site',
 	site_degraded: 'site',
 	heartbeat_down: 'heartbeat',
@@ -29,6 +31,8 @@ const KIND_SOURCE: Record<string, string> = {
 	backup_missed: 'backup_job',
 	backup_retention_lowered: 'backup_job',
 	backup_shrunk: 'backup_job',
+	backup_source_removed: 'backup_job',
+	backup_files_damaged: 'backup_repo',
 	backup_target_proposed: 'workspace',
 	backup_target_approved: 'workspace',
 	backup_target_cancelled: 'workspace',
@@ -52,6 +56,7 @@ export const INCIDENT_SOURCES = [
 	'error_project',
 	'backup_job',
 	'backup_repo',
+	'channel',
 	'workspace'
 ];
 

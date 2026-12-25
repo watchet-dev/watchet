@@ -236,11 +236,13 @@ func ruleChannels(ctx context.Context, q db.Querier, scope *string, ruleID strin
 type channel struct {
 	ID       string
 	Default  bool
+	Failed   bool // the last message did not arrive
 	Lang, TZ string
 }
 
 func enabledChannels(ctx context.Context, q db.Querier, scope *string) ([]channel, error) {
-	rows, err := q.QueryContext(ctx, "SELECT id, is_default, lang, tz FROM notification_channels WHERE workspace_id IS ? AND enabled = 1 ORDER BY id", scope)
+	rows, err := q.QueryContext(ctx, `SELECT id, is_default, last_status = 'failed', lang, tz FROM notification_channels
+		WHERE workspace_id IS ? AND enabled = 1 ORDER BY id`, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -248,7 +250,7 @@ func enabledChannels(ctx context.Context, q db.Querier, scope *string) ([]channe
 	var channels []channel
 	for rows.Next() {
 		var c channel
-		if err := rows.Scan(&c.ID, &c.Default, &c.Lang, &c.TZ); err != nil {
+		if err := rows.Scan(&c.ID, &c.Default, &c.Failed, &c.Lang, &c.TZ); err != nil {
 			return nil, err
 		}
 		channels = append(channels, c)

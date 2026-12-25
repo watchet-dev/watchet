@@ -120,8 +120,7 @@ func (e *Engine) takeNotices(ctx context.Context, tx *db.Tx, first incident) ([]
 	if err != nil {
 		return nil, "", err
 	}
-	source := e.sources[first.SourceType]
-	if source != nil {
+	if source := e.sources[first.SourceType]; source != nil {
 		if exists, err := source.Exists(ctx, tx, first.WorkspaceID, first.SourceID); err != nil || !exists {
 			return nil, "", err
 		}
@@ -130,7 +129,7 @@ func (e *Engine) takeNotices(ctx context.Context, tx *db.Tx, first incident) ([]
 	if err != nil || !r.Enabled && !k.Mandatory {
 		return nil, "", err
 	}
-	routed, err := e.route(ctx, tx, scope, first, r, source, k.Mandatory)
+	routed, err := e.route(ctx, tx, scope, first, r, k)
 	if err != nil || len(routed) == 0 {
 		return nil, "", err
 	}

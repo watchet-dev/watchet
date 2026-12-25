@@ -124,8 +124,10 @@ All four calls take `(ctx, tx, …)`, use `tx.Now()` for time, and write only th
   message. Else channels = the rule's `alert_rule_channels`; none → the source resolver's `Channels(sourceID)`
   when non-empty; none → every channel of the incident's workspace (hub channels for `hub`) with `is_default` 1.
   Of these, only `enabled` channels of the same workspace (or hub) are kept; an id of another workspace is
-  dropped, never used. A `Mandatory` kind goes to the default channels too, whatever channels the rule or the
-  source names, and with an empty result to every enabled channel of the workspace.
+  dropped, never used. When a rule or a source names channels and all of them are disabled, the message goes to the
+  `is_default` channels: turning off the rule is the way to silence it. A `Mandatory` kind goes to the default
+  channels too, whatever channels the rule or the source names, and with an empty result to every enabled channel
+  of the workspace.
 - **S1-ENG-12** Mute: the resolver's `MutedUntil(sourceID)` later than now and the kind not `Mandatory` → no
   message now. Messages skipped by a disabled rule, a missing channel or a mute are not stored and never replayed,
   with one exception: an `opened` or `escalated` message that only the mute stopped is held on the open incident
@@ -159,6 +161,14 @@ All four calls take `(ctx, tx, …)`, use `tx.Now()` for time, and write only th
   by key inside the transaction, so a restart needs no reload step. The partial unique index
   `incidents_open` turns a concurrent duplicate insert into a constraint error, which `Open` retries once as an
   update.
+
+- **S1-ENG-19** One condition (dedupe key) that opened 20 times within the last hour opens no new incident: its last one
+  opens again (`state` open, `resolved_ms` NULL, `event_count + 1`, the ack cleared) with its `opened` message held
+  (`held`). The next `alerting_remind` run sends it when the incident is still open; an incident that resolves first
+  stays silent, so a condition that flips for hours leaves at most 20 incidents an hour and one message a minute.
+- **S1-ENG-20** One object leaves at most 200 incidents of one kind within an hour. Further ones are not recorded, and the
+  workspace gets the point `alert_flood` (source `workspace`, warning, `DefaultOn`), once an hour for each object.
+  Other kinds of the object, `Mandatory` kinds and hub events do not count and are not cut off.
 
 ### hub_health
 
@@ -229,6 +239,12 @@ registers only Telegram.
   registry (a member chooses these values, and the registry masks every log, audit row and response), and the
   Telegram notifier never returns a `url.Error` (whose text includes the request URL with the bot token) — it
   unwraps it to the operation and cause.
+
+- **S1-OUT-10** A message that a channel gave up on (S1-OUT-3, not a test) opens `channel_failing` (source `channel`,
+  critical, `DefaultOn`; for a hub channel `hub_channel_failing`, source `hub`) in the transaction of the result. It goes
+  to one channel only: the first of its usual route (S1-ENG-11) that works, else any other enabled one that works; a
+  channel works when it is not the failing one and its `last_status` is not `failed`. The next delivered message (a
+  test included) resolves it; so do deleting the channel, turning it off and changing its settings.
 
 ### Telegram
 

@@ -2,7 +2,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
-	import type { Rule } from '#lib/api/types/notifications.js';
+	import type { Channel, Rule } from '#lib/api/types/notifications.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import Badge from '#lib/components/common/StatusBadge.svelte';
 	import { formatDurationShort } from '#lib/utils/format.js';
@@ -13,7 +13,7 @@
 	type Props = {
 		rule: Rule;
 		target: string | undefined;
-		channels: Map<string, string>;
+		channels: Map<string, Channel>;
 		canWrite: boolean;
 		onedit: () => void;
 		ondelete: () => void;
@@ -31,10 +31,15 @@
 			.filter(Boolean)
 			.join(' ') || t('notifications.rule.at_once')
 	);
+	const names = $derived(r.channel_ids.map((id) => channels.get(id)?.name ?? '?').join(', '));
+	// The hub sends to the default channels while every channel of the rule is off (S1-ENG-11).
+	const allOff = $derived(
+		r.channel_ids.length > 0 && r.channel_ids.every((id) => channels.get(id)?.enabled === false)
+	);
 	const routed = $derived(
-		r.channel_ids.length
-			? r.channel_ids.map((id) => channels.get(id) ?? '?').join(', ')
-			: t('notifications.rule.default_channels')
+		allOff
+			? t('notifications.rule.channels_off', { names })
+			: names || t('notifications.rule.default_channels')
 	);
 </script>
 
@@ -57,7 +62,10 @@
 			? t('notifications.rule.every', { d: formatDurationShort(r.repeat_s * 1000) })
 			: '—'}
 	</Table.Cell>
-	<Table.Cell class="max-w-[12.5rem] truncate text-text-secondary" title={routed}>
+	<Table.Cell
+		class="max-w-[12.5rem] truncate {allOff ? 'text-warning' : 'text-text-secondary'}"
+		title={routed}
+	>
 		{routed}
 	</Table.Cell>
 	<Table.Cell>

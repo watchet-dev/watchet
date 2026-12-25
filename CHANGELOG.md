@@ -34,6 +34,15 @@
 - One member or server can no longer take the hub's memory or all of its database connections: chart requests wait for one of
   two places, a list of agent commands leaves out results over 4 KiB, and long lists from an agent are refused while they
   are read.
+- A rule whose own channels are all turned off now sends to the default channels; before, its alerts were lost. The rules
+  table marks such a rule.
+- When a channel stops delivering, one of the other channels says so, and says when it works again. New alerts: "Channel
+  does not deliver" for workspaces and for the hub.
+- An object that opens and closes the same alert more than 20 times an hour keeps one incident that opens again, and is
+  announced when it stays open for a minute. More than 200 incidents of one kind about one object within an hour are cut
+  off with the notice "Too many alerts".
+- A tenth of a workspace's daily emails is kept for objects that had no email that day, so a few noisy ones cannot silence
+  the rest.
 - Error grouping: different Laravel and PHP framework errors no longer share one issue, and frontend deploys or page
   addresses no longer split one error into many. The affected issues regroup once after the upgrade: each comes back as a
   new issue with an alert.

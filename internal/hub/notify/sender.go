@@ -27,6 +27,7 @@ type Sender struct {
 	log       *slog.Logger
 	network   Network
 	notifiers map[string]Notifier
+	health    ChannelHealth
 	frozen    bool
 	wake      chan struct{}
 	hubSlots  chan struct{} // sends of hub channels

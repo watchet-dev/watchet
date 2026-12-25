@@ -129,6 +129,9 @@ allowed.
 - **S15-LIM-5** A tenth of the hub's `daily_limit`, rounded down, is kept for the hub's own channels: the emails of
   all workspaces together stay within the rest, over it a workspace's email is skipped with `email_limit_hub`. Emails
   of hub channels count against the whole limit.
+- **S15-LIM-6** A tenth of a workspace's `emails_day`, rounded down, is kept for objects without an email in the last 24
+  hours: emails about others, and those about no single object (a test, a mixed summary), stay within the rest and are
+  skipped over it with `email_limit_workspace`.
 
 ## Screens
 
