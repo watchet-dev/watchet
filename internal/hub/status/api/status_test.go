@@ -26,6 +26,7 @@ type page struct {
 	ID            string `json:"id"`
 	Code          string `json:"code"`
 	Slug          string `json:"slug"`
+	Lang          string `json:"lang"`
 	Enabled       bool   `json:"enabled"`
 	HideIncidents bool   `json:"hide_incidents"`
 	Items         []item `json:"items"`
@@ -62,6 +63,7 @@ func (b block) on(date string) day {
 
 type view struct {
 	Slug      string  `json:"slug"`
+	Lang      string  `json:"lang"`
 	State     string  `json:"state"`
 	Blocks    []block `json:"blocks"`
 	Incidents []struct {
@@ -215,6 +217,9 @@ func TestS21_PG_1_S21_API_2_SettingsOfAPage(t *testing.T) {
 	}
 	if kept := s.save(http.MethodPatch, "/"+first.ID, body("title", "New"), 200); kept.Code != first.Code {
 		t.Fatal("an edit that keeps the name changed the code")
+	}
+	if auto := s.save(http.MethodPatch, "/"+first.ID, body("lang", "auto"), 200); auto.Lang != "auto" {
+		t.Fatalf("a page in the visitor's language is saved as %q", auto.Lang)
 	}
 	// Another workspace has a page of the same name.
 	s.h.Exec(t, `INSERT INTO status_pages (id, workspace_id, code, slug, title, lang, time_zone, created, updated)
@@ -455,9 +460,11 @@ func TestS21_PUB_1_OnlyPagesThatAreOn(t *testing.T) {
 		}
 	}
 	closed(p.Code, "a new page")
-	s.save(http.MethodPatch, "/"+p.ID, on("shop", site), 200)
-	if v := s.open("shop"); v.Slug != "shop" {
-		t.Errorf("the page tells the name %q", v.Slug)
+	shop := on("shop", site)
+	shop["lang"] = "auto"
+	s.save(http.MethodPatch, "/"+p.ID, shop, 200)
+	if v := s.open("shop"); v.Slug != "shop" || v.Lang != "auto" {
+		t.Errorf("the page tells the name %q and the language %q", v.Slug, v.Lang)
 	}
 	closed("shop", "a name without the code")
 	old := p.Code

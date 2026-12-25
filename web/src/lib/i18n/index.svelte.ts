@@ -28,7 +28,6 @@ class I18n {
 		} catch {
 			/* private mode */
 		}
-		document.documentElement.lang = lang;
 	}
 }
 

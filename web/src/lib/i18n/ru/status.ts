@@ -62,6 +62,9 @@ export default {
 		'Вместе с именем сменится и код: ссылки, которые вы уже отправили, перестанут открываться.',
 	'status.form.intro': 'Текст под заголовком',
 	'status.form.lang': 'Язык страницы',
+	'status.form.lang_auto': 'Как в браузере посетителя',
+	'status.form.lang_auto_help':
+		'Английский, если в браузере нет ни русского, ни английского. Ваши тексты не переводятся.',
 	'status.form.time_zone': 'Часовой пояс',
 	'status.form.hide_incidents': 'Скрыть инциденты',
 	'status.form.hide_incidents_hint':

@@ -94,3 +94,44 @@ INSERT INTO status_page_items (page_id, kind, object_id, position) VALUES ('p', 
 		t.Errorf("%d names, %d codes, %d items, %v, want 2, 2 and 1", names, codes, items, err)
 	}
 }
+
+// TestS21_MIG_1_APageKeepsItsLanguage upgrades a page made before the visitor's browser could choose the language.
+func TestS21_MIG_1_APageKeepsItsLanguage(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
+	ctx := t.Context()
+	const before = 38 // the last migration before 0039_status_page_auto_language.sql
+	if err := d.migrateTo(ctx, before); err != nil {
+		t.Fatal(err)
+	}
+	insert := func(id, lang string) error {
+		return d.Write(ctx, func(tx *Tx) error {
+			return execSQL(ctx, tx, `INSERT INTO status_pages (id, workspace_id, code, slug, title, lang, time_zone, created, updated)
+ VALUES ('`+id+`', 'team', 'code-`+id+`', 'shop', 'Shop', '`+lang+`', 'UTC', 1, 1);`)
+		})
+	}
+	if err := d.Write(ctx, func(tx *Tx) error {
+		return execSQL(ctx, tx, `INSERT INTO workspaces (id, name, slug, created, updated) VALUES ('team', 'Team', 'team', 1, 1);`)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, lang := range []string{"en", "ru"} {
+		if err := insert(lang, lang); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if result, err := d.Migrate(ctx, dir, "stage21"); err != nil || result.From != before {
+		t.Fatalf("upgrade = %+v, %v", result, err)
+	}
+	var kept int
+	if err := d.Reader().QueryRowContext(ctx, `SELECT count(*) FROM status_pages WHERE lang = id`).Scan(&kept); err != nil || kept != 2 {
+		t.Errorf("%d pages kept their language, %v, want 2", kept, err)
+	}
+	if err := insert("auto", "auto"); err != nil {
+		t.Errorf("a page in the visitor's language: %v", err)
+	}
+	if err := insert("de", "de"); err == nil {
+		t.Error("a page in a language Watchet does not have was stored")
+	}
+}

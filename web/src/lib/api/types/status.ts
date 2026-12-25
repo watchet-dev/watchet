@@ -12,6 +12,9 @@ export type StatusItem = {
 	name?: string;
 };
 
+/** `auto`: the language of the visitor's browser. */
+export type PageLang = Lang | 'auto';
+
 export type StatusPage = {
 	id: string;
 	/** Made by the hub; another `slug` brings another code. The address is /status/<code>/<slug>. */
@@ -19,7 +22,7 @@ export type StatusPage = {
 	slug: string;
 	title: string;
 	intro: string;
-	lang: Lang;
+	lang: PageLang;
 	time_zone: string;
 	enabled: boolean;
 	indexed: boolean;
@@ -70,7 +73,7 @@ export type PublicPage = {
 	slug: string;
 	title: string;
 	intro: string;
-	lang: Lang;
+	lang: PageLang;
 	time_zone: string;
 	state: PublicState;
 	built_ms: number;

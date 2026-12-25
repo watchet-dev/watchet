@@ -2,11 +2,11 @@
 	// Make or edit a status page. Field errors of the hub come back inline, any other error as an alert.
 	import { untrack } from 'svelte';
 	import { ApiError } from '#lib/api/http.js';
-	import type { StatusObject, StatusPage } from '#lib/api/types/status.js';
+	import type { PageLang, StatusObject, StatusPage } from '#lib/api/types/status.js';
 	import Callout from '#lib/components/common/Callout.svelte';
 	import Field from '#lib/components/common/Field.svelte';
 	import { requestIds } from '#lib/components/common/requestIds.js';
-	import Segmented from '#lib/components/common/Segmented.svelte';
+	import SelectInput from '#lib/components/common/SelectInput.svelte';
 	import Sheet from '#lib/components/common/Sheet.svelte';
 	import SwitchField from '#lib/components/common/SwitchField.svelte';
 	import { changed } from '#lib/components/common/unsaved.js';
@@ -14,7 +14,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
-	import { i18n, t } from '#lib/i18n/index.svelte.js';
+	import { t } from '#lib/i18n/index.svelte.js';
 	import { errorMessage, fieldErrors, fieldMessage } from '#lib/utils/errors.js';
 	import { userTz } from '#lib/utils/time.js';
 	import { statusActions } from './api.js';
@@ -32,7 +32,7 @@
 
 	const act = $derived(statusActions(slug));
 	const blank = () =>
-		emptyPage(userTz() || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', i18n.lang);
+		emptyPage(userTz() || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
 	let form = $state<PageForm>(blank());
 	let initial = $state.raw<PageForm>(blank());
 	let errors = $state<Record<string, string>>({});
@@ -135,14 +135,21 @@
 			/>
 		</Field>
 		<div class="grid gap-4 sm:grid-cols-2">
-			<Field label={t('status.form.lang')} error={errors.lang}>
-				<Segmented
-					label={t('status.form.lang')}
-					items={[
-						{ id: 'en', label: 'English' },
-						{ id: 'ru', label: 'Русский' }
+			<Field
+				label={t('status.form.lang')}
+				id="sp-lang"
+				help={form.lang === 'auto' ? t('status.form.lang_auto_help') : undefined}
+				error={errors.lang}
+			>
+				<SelectInput
+					id="sp-lang"
+					bind:value={() => form.lang, (v: string) => (form.lang = v as PageLang)}
+					options={[
+						{ value: 'auto', label: t('status.form.lang_auto') },
+						{ value: 'en', label: 'English' },
+						{ value: 'ru', label: 'Русский' }
 					]}
-					bind:value={() => form.lang, (v) => (form.lang = v === 'ru' ? 'ru' : 'en')}
+					invalid={!!errors.lang}
 				/>
 			</Field>
 			<Field label={t('status.form.time_zone')} id="sp-tz" error={errors.time_zone}>

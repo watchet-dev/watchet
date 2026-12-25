@@ -9,8 +9,8 @@ gets: the page's data as of a moment, kept in memory. A **report** is the uptime
 
 ## Pages
 
-- **S21-PG-1** A page has a title (1 to 80 characters), an optional intro (up to 500), a slug, a language (`en`, `ru`),
-  an IANA time zone, and three switches, all off at first: on (`enabled`), open to search engines (`indexed`) and
+- **S21-PG-1** A page has a title (1 to 80 characters), an optional intro (up to 500), a slug, a language (`en`, `ru`,
+  or `auto` for the one of the visitor's browser), an IANA time zone, and three switches, all off at first: on (`enabled`), open to search engines (`indexed`) and
   without incidents (`hide_incidents`, S21-INC-3). Its address is `/status/<code>/<slug>`. The code finds the page: the
   hub makes it, 10 random characters (50 bits), unique in the hub. The slug names the page and is required: 3 to 64
   characters `[a-z0-9-]`, a letter or a digit at both ends; pages may share one. An edit that changes the slug brings a
@@ -101,7 +101,7 @@ gets: the page's data as of a moment, kept in memory. A **report** is the uptime
   `rid` (S20-API-3); the same one again makes and sends nothing more.
 - **S21-MIG-1** One migration adds the tables of pages, blocks, incident messages, schedules and sent periods, and the
   public text of windows and runs; stored rows keep their values. A later one gives the pages there are a code; the
-  address they had becomes their slug.
+  address they had becomes their slug. Another allows the language `auto`; the pages there are keep theirs.
 - **S21-RET-1** Sent periods are pruned with the delivery log; messages go with their incident; a purged workspace
   loses its pages, messages and schedules.
 
@@ -110,6 +110,7 @@ gets: the page's data as of a moment, kept in memory. A **report** is the uptime
 - **S21-UI-1** The Status pages section lists the pages with their address and state. With `status.manage` a member
   creates, edits, orders blocks, turns a page on and off and deletes it. `[manual]`
 - **S21-UI-2** The public page works signed out, on a phone and in both languages, without the menu of the hub, and
-  shows an honest message when it cannot load. `[manual]`
+  shows an honest message when it cannot load. With the language `auto`, which a new page has, it speaks the first of
+  the browser's languages that is English or Russian, else English. What the team wrote is not translated. `[manual]`
 - **S21-UI-3** The Reports section shows a report for the chosen sites and period, downloads it as CSV, sends
   it to channels once, and lists the schedules with their next sending. `[manual]`

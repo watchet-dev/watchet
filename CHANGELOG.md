@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- A status page speaks the language of the visitor's browser, English or Russian. New pages start with this; pages made
+  before keep their language until you choose **As in the visitor's browser** in the form. See [Status
+  pages](docs/status-pages.md#make-a-page).
+- Migration 0039 allows this choice; the pages there are stay as they are.
+- Fix the sign-in page declaring itself English while it was shown in Russian: browsers offered to translate it, and
+  screen readers read it with an English voice.
+
 ## v0.4.0
 
 - The **Errors** page shows each project's activity under **By project**: the events of the last 24 hours as a
