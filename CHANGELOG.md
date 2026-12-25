@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.4.1
+
 - Error tracking: the rate limit counts errors, not requests. Browser SDKs report every page view, and on a busy site
   these reports used up the limit, so real errors were refused. A small request with deeply nested data can no longer
   make the hub run out of memory.
@@ -9,12 +11,11 @@
 - `backup setup` no longer leaves a cache of root, with which every later backup failed; rerun it on a server where
   backups fail with "restic exited with code 1". It also no longer lets database clients that run as root read
   settings from the agent's directory.
-- Moving dumps to the hub's bucket: a file already damaged on the disk is named on the storage page and no longer
-  uploaded again and again, and the other servers' dumps move on.
+- Moving dumps to the hub's bucket finishes also when a file was already damaged on the disk: the storage page and a
+  critical alert name the file, it is no longer uploaded again and again, and the other servers' dumps move on.
 - A server that uploads and deletes one file over and over in a hub bucket can no longer block the trash, its cleaning and
   "Repository as of".
-- The overview names channels whose last message did not arrive, and counts an enabled backup whose database is gone
-  from the agent's list as missed. The hub's own backups show why the last scheduled one failed.
+- The overview names channels whose last message did not arrive.
 - Heartbeats keep the newest 10 000 status changes each.
 - Restoring a SQLite dump: the commands now remove the old `-wal`, `-shm` and `-journal` files first. Without that SQLite
   could replay the app's old write-ahead log over the restored data, without an error.
@@ -41,10 +42,9 @@
 - An object that opens and closes the same alert more than 20 times an hour keeps one incident that opens again, and is
   announced when it stays open for a minute. More than 200 incidents of one kind about one object within an hour are cut
   off with the notice "Too many alerts".
-- An enabled backup whose source disappears from the agent's list sends an alert once.
-- The hub alerts when its own scheduled backup fails.
-- A move to the hub's bucket finishes also when a file was already damaged on the disk, with a critical alert that
-  names it.
+- An enabled backup whose database is gone from the agent's list sends an alert once and counts as missed on the
+  overview.
+- The hub alerts when its own scheduled backup fails, and the list of its backups shows why.
 - A tenth of a workspace's daily emails is kept for objects that had no email that day, so a few noisy ones cannot silence
   the rest.
 - Error grouping: different Laravel and PHP framework errors no longer share one issue, and frontend deploys or page
