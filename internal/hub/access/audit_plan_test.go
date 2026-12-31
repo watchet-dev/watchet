@@ -1,7 +1,6 @@
 package access
 
 import (
-	"context"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -9,24 +8,13 @@ import (
 
 	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/test/migrated"
 )
 
 // TestS0_DB_22_WorkspaceAuditUsesItsIndex: the page of a quiet workspace must not read the log of the whole hub.
 func TestS0_DB_22_WorkspaceAuditUsesItsIndex(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
-	d, err := db.Open(t.Context(), db.Options{Path: filepath.Join(dir, "watchet.db"), Clock: clock.NewFake(time.Unix(100, 0))})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := d.Close(context.WithoutCancel(t.Context())); err != nil {
-			t.Error(err)
-		}
-	})
-	if _, err := d.Migrate(t.Context(), dir, "test"); err != nil {
-		t.Fatal(err)
-	}
+	d := migrated.Open(t, db.Options{Path: filepath.Join(t.TempDir(), "watchet.db"), Clock: clock.NewFake(time.Unix(100, 0))})
 	id := "one"
 	for _, f := range []AuditFilter{{WorkspaceID: &id, Limit: 50}, {WorkspaceSlug: "one", Limit: 50}} {
 		query, args := auditQuery(f)

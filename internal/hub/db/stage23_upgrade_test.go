@@ -8,11 +8,8 @@ import (
 func TestS23_MIG_1_ConditionsUpgrade(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
+	d := migratedDB(t, filepath.Join(dir, "watchet.db"), 39)
 	ctx := t.Context()
-	if err := d.migrateTo(ctx, 39); err != nil {
-		t.Fatal(err)
-	}
 	insert := func(columns, values string) error {
 		return d.Write(ctx, func(tx *Tx) error {
 			return execSQL(ctx, tx, "INSERT INTO sites (id,workspace_id,name,check_ssl,created,updated,"+columns+") VALUES ("+values+")")

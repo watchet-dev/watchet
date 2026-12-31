@@ -15,6 +15,7 @@ import (
 
 	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/test/migrated"
 )
 
 // growingTables grow with time or with traffic, so a statement that reads one whole gets slower for the life of a hub.
@@ -70,19 +71,7 @@ func scannedTables(query string, plan []string, partial map[string]bool) []strin
 // together at run time are not seen.
 func TestS0_DB_22_NoScanOfAGrowingTable(t *testing.T) {
 	ctx := t.Context()
-	dir := t.TempDir()
-	d, err := db.Open(ctx, db.Options{Path: filepath.Join(dir, "watchet.db"), Clock: clock.Real()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		if err := d.Close(ctx); err != nil {
-			t.Error(err)
-		}
-	}()
-	if _, err := d.Migrate(ctx, dir, "test"); err != nil {
-		t.Fatal(err)
-	}
+	d := migrated.Open(t, db.Options{Path: filepath.Join(t.TempDir(), "watchet.db"), Clock: clock.Real()})
 	column := func(query string, args ...any) ([]string, error) {
 		rows, err := d.Reader().QueryContext(ctx, query, args...)
 		if err != nil {
