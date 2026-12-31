@@ -1,7 +1,7 @@
 # Servers
 
-An agent on each Linux server sends CPU, load, memory, swap, network, disk I/O, uptime, filesystem usage and
-temperatures to the hub, and optionally the state of its Docker containers. The hub keeps the history, shows it in
+An agent on each Linux server sends CPU, load, memory, swap, network, disk I/O, uptime, filesystem usage,
+temperatures and fan speeds to the hub, and optionally the state of its Docker containers. The hub keeps the history, shows it in
 charts and alerts when a server goes offline or crosses a threshold. Installing the agent is in the [agent
 guide](agent.md).
 
@@ -41,6 +41,7 @@ Set them when adding the server or later on its **Settings** tab. The agent appl
 | Skip network interfaces | `lo`, `veth*`, `docker*`, `br-*` | Up to 20 patterns |
 | Monitor Docker containers | off | Collect the state, CPU and memory of containers |
 | Alert when a container is removed | off | Treat a removed container as down instead of forgetting it |
+| Keep the history of containers | off | Store their CPU and memory, see [Container history](#container-history) |
 
 At most 50 containers per server are watched, the running ones first. On a server with more, those that just stopped
 or started come before the others, so a stopped one still alerts.
@@ -68,9 +69,18 @@ There is one line per device:
 - The other chips of the board by the name of the chip, such as `acpitz`. They are in the chart only and never alert,
   because many boards report wrong values there.
 
-The chart shows the first five devices; press a name in its legend to show or hide a line. Graphics cards and fan
-speeds are not collected. Temperatures appear once the agent on the server is updated; an older agent keeps sending
-everything else.
+The chart shows the first five devices; press a name in its legend to show or hide a line. Graphics cards are not
+collected. Temperatures and fans appear once the agent on the server is updated; an older agent keeps sending everything
+else.
+
+## Fans
+
+The agent also reads the speed of the fans in `/sys/class/hwmon`, in revolutions per minute. A server that has any shows
+the chart **Fan speed** under the temperatures; there is no alert, because a fan often stands still while the server is
+cool. A fan is named after its chip and its label or number, such as `nct6798 fan2`. Boards list their fan headers even
+when no fan is connected, and such a header reads 0 like a fan that stands still: the chart hides the lines that stayed at
+0, and a press on the name in the legend shows them. Many boards need their sensor module first (`sensors-detect` from
+the package `lm-sensors` finds it).
 
 ## Status
 
@@ -92,7 +102,7 @@ history has no gap.
 ## Charts and history
 
 The server page has the tabs **Overview** (charts of CPU, memory, disk, load, network, disk I/O, swap,
-uptime and temperature), **Containers** (with Docker monitoring on), **Disks**, **Incidents** and **Commands**,
+uptime, temperature and fan speed), **Containers** (with Docker monitoring on), **Disks**, **Incidents** and **Commands**,
 **Thresholds** for members who manage alerts and **Settings** for members who manage servers.
 
 Network traffic is that of the network cards: bonds, VLANs, bridges and VPN tunnels run over them and would count
@@ -102,12 +112,22 @@ after three days.
 
 Charts cover 1 hour to 1 year, or a **Custom** range of up to 400 days. The hub picks the resolution: raw samples for
 up to six hours, minute averages for up to seven days, hourly averages beyond. Minute data lags two to three minutes
-behind, hourly data up to an hour. Disks and temperatures have no raw samples: their last hour is shown in minute
-averages too. Raw samples are kept for 24 hours, minute averages for 7 days and hourly averages for 365 days; a hub
+behind, hourly data up to an hour. Disks, temperatures and fans have no raw samples: their last hour is shown in
+minute averages too. Raw samples are kept for 24 hours, minute averages for 7 days and hourly averages for 365 days; a hub
 admin changes this in **Admin → Settings → Data retention** (keeping less asks for the password, because the older
 data is deleted).
 
-Container history is not kept yet: the **Containers** tab shows the current state.
+### Container history
+
+The **Containers** tab shows the last sample. To also keep the CPU and memory history of containers, turn on **Keep the
+history of containers** in the server's **Settings**, or when you add the server. The agent needs no reinstall. Then
+**History** next to a container shows its CPU, as a share of all cores of the server, and its memory, with the highest
+value of each period as a band. The first values appear after about three minutes.
+
+Minute averages are kept as long as those of the server (7 days), hourly averages for 30 days, which a hub admin changes
+in **Admin → Settings → Data retention**. With 50 containers, the most the agent reports, a server adds about half a
+million rows of minute averages, some 50 MB, to the hub's database. The history has a gap where the hub could not be
+reached, unlike the charts of the server. A container that is created again under the same name continues its history.
 
 ## Alerts
 

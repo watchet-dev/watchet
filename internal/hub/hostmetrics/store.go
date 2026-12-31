@@ -21,6 +21,7 @@ type serverConfig struct {
 	graceUntilMS   *int64
 	dockerEnabled  bool
 	dockerRemoved  bool
+	dockerHistory  bool
 	sampleInterval int
 	sendInterval   int
 	diskInterval   int
@@ -77,9 +78,9 @@ const serverExists = "EXISTS (SELECT 1 FROM servers WHERE id=? AND workspace_id=
 func readServer(ctx context.Context, q db.Querier, scope serverScope) (serverConfig, error) {
 	var row serverConfig
 	err := q.QueryRowContext(ctx, `SELECT status,status_since_ms,last_sample_ms,grace_until_ms,
- docker_enabled,docker_alert_removed,sample_interval_s,send_interval_s,disk_interval_s,mounts_exclude,nic_exclude
+ docker_enabled,docker_alert_removed,docker_history,sample_interval_s,send_interval_s,disk_interval_s,mounts_exclude,nic_exclude
  FROM servers WHERE id=? AND workspace_id=?`, scope.id, scope.workspace).Scan(
-		&row.status, &row.statusSinceMS, &row.lastSampleMS, &row.graceUntilMS, &row.dockerEnabled, &row.dockerRemoved,
+		&row.status, &row.statusSinceMS, &row.lastSampleMS, &row.graceUntilMS, &row.dockerEnabled, &row.dockerRemoved, &row.dockerHistory,
 		&row.sampleInterval, &row.sendInterval, &row.diskInterval, &row.mountsExclude, &row.nicExclude)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = db.ErrNotFound

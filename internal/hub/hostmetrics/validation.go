@@ -57,6 +57,7 @@ type sample struct {
 	docker     *dockerState
 	containers []observedContainer
 	temps      []observedTemp
+	fans       []observedFan
 }
 
 type metricsMessage struct {
@@ -81,6 +82,7 @@ type sampleJSONFields struct {
 	Docker     json.RawMessage `json:"docker"`
 	Containers json.RawMessage `json:"containers"`
 	Temps      json.RawMessage `json:"temps"`
+	Fans       json.RawMessage `json:"fans"`
 }
 
 // maxSamples is the most samples of one metrics message.
@@ -142,7 +144,7 @@ func (input sampleJSONFields) parse(allowDocker bool, odd map[string]bool) sampl
 	}
 	r.uptime = part(input.Uptime, "uptime_s", odd, func(v int64) bool { return bounded(maxNumber, &v) })
 
-	item := sample{metricRow: r, temps: parseTemps(input.Temps, odd)}
+	item := sample{metricRow: r, temps: parseTemps(input.Temps, odd), fans: parseFans(input.Fans, odd)}
 	item.disks, item.partial = parseDisks(input.Disks, odd)
 	partial := part(input.Partial, "disks_partial", odd, func(bool) bool { return true })
 	item.partial = item.disks != nil && (item.partial || partial != nil && *partial)
@@ -276,7 +278,7 @@ func parseDocker(raw []byte, odd map[string]bool) *dockerState {
 func parseContainers(raw []byte, odd map[string]bool) (containers []observedContainer, incomplete bool) {
 	containers = []observedContainer{}
 	seen := make(map[string]bool)
-	ok, incomplete := list(raw, "containers", 50, odd, func(c observedContainer) bool {
+	ok, incomplete := list(raw, "containers", maxContainers, odd, func(c observedContainer) bool {
 		if len(c.Name) == 0 || len(c.Name) > 128 || seen[c.Name] {
 			return false
 		}

@@ -66,7 +66,7 @@ func TestS3_MNT_2_PruneKeepsRecoverableMinutes(t *testing.T) {
 	}
 }
 
-func TestS3_MNT_3_S3_MNT_4_ServerAndWorkspacePurge(t *testing.T) {
+func TestS3_MNT_3_S3_MNT_4_S25_CH_3_S25_FAN_3_ServerAndWorkspacePurge(t *testing.T) {
 	d, s, _, c := fixtureIngest(t, false)
 	sv := servers.New(d, c, s.alerts, nil, func() string { return "" }, "")
 	if err := sv.RegisterPurge("metrics", s.purgeServer); err != nil {
@@ -95,6 +95,12 @@ func TestS3_MNT_3_S3_MNT_4_ServerAndWorkspacePurge(t *testing.T) {
 			if err := mergeTempMinute(ctx, tx, scope, tempRow{ts: 3600, sensor: "CPU", kind: tempCPU, sum: 50000, max: 50000, n: 1}); err != nil {
 				return err
 			}
+			if err := mergeContainerMinute(ctx, tx, scope, containerSums{ts: 3600, container: "web", cpuSum: 1, cpuMax: 1, cpuN: 1}); err != nil {
+				return err
+			}
+			if err := mergeFanMinute(ctx, tx, scope, fanRow{ts: 3600, fan: "pwmfan", n: 1}); err != nil {
+				return err
+			}
 			if err := rollupHour(ctx, tx, scope, 3600); err != nil {
 				return err
 			}
@@ -119,7 +125,7 @@ func TestS3_MNT_3_S3_MNT_4_ServerAndWorkspacePurge(t *testing.T) {
 	if len(s.latest) != 0 {
 		t.Fatal(s.latest)
 	}
-	for _, table := range []string{"metrics_raw", "metrics_1m", "metrics_1h", "disk_metrics_1m", "disk_metrics_1h", "temp_metrics_1m", "temp_metrics_1h", "server_containers", "rollup_dirty"} {
+	for _, table := range []string{"metrics_raw", "metrics_1m", "metrics_1h", "disk_metrics_1m", "disk_metrics_1h", "temp_metrics_1m", "temp_metrics_1h", "container_metrics_1m", "container_metrics_1h", "fan_metrics_1m", "fan_metrics_1h", "server_containers", "rollup_dirty"} {
 		var count int
 		if err := d.Reader().QueryRowContext(ctx, "SELECT count(*) FROM "+table).Scan(&count); err != nil || count != 0 {
 			t.Fatal(table, count, err)
@@ -242,6 +248,8 @@ func checkRangePlans(t *testing.T, q db.Querier, id string, from int64) {
 		{hourRollupSQL, []any{id, from, id, from, to, id, "one"}},
 		{diskHourRollupSQL, []any{from, id, from, to, id, "one"}},
 		{tempHourRollupSQL, []any{from, id, from, to, id, "one"}},
+		{containerHourRollupSQL, []any{from, id, from, to, id, "one"}},
+		{fanHourRollupSQL, []any{from, id, from, to, id, "one"}},
 		{sparkSQL, []any{"one", `["` + id + `"]`, from, to}},
 	} {
 		assertRangePlan(t, q, test.query, test.args...)
@@ -254,6 +262,12 @@ func checkRangePlans(t *testing.T, q db.Querier, id string, from int64) {
 	}
 	for _, query := range tempBucketQueries[minute:] {
 		assertRangePlan(t, q, query, id, from, to, id, "one", 60, 60, id, from, to, id, "one")
+	}
+	for _, query := range fanBucketQueries[minute:] {
+		assertRangePlan(t, q, query, id, from, to, id, "one", 60, id, from, to, id, "one")
+	}
+	for _, query := range containerBucketQueries[minute:] {
+		assertRangePlan(t, q, query, 60, id, from, to, id, "one", "web")
 	}
 	for _, query := range pruneQueries {
 		assertRangePlan(t, q, query, id, id, from, to, pruneLimit)

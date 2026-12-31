@@ -5,6 +5,7 @@ import { DEFAULT_MOUNTS_EXCLUDE, listText, parseList } from './metrics.js';
 type ConfigKey =
 	| 'docker_enabled'
 	| 'docker_alert_removed'
+	| 'docker_history'
 	| 'sample_interval_s'
 	| 'send_interval_s'
 	| 'disk_interval_s'
@@ -21,6 +22,7 @@ export type ConfigForm = Omit<Pick<Server, ConfigKey>, 'mounts_exclude' | 'nic_e
 export const DEFAULT_CONFIG: ConfigForm = {
 	docker_enabled: false,
 	docker_alert_removed: false,
+	docker_history: false,
 	sample_interval_s: 10,
 	send_interval_s: 30,
 	disk_interval_s: 60,
@@ -32,6 +34,7 @@ export function configForm(s: Pick<Server, ConfigKey>): ConfigForm {
 	return {
 		docker_enabled: s.docker_enabled,
 		docker_alert_removed: s.docker_alert_removed,
+		docker_history: s.docker_history,
 		sample_interval_s: s.sample_interval_s,
 		send_interval_s: s.send_interval_s,
 		disk_interval_s: s.disk_interval_s,
@@ -46,6 +49,7 @@ export function configPatch(a: ConfigForm, b: ConfigForm): ServerPatch {
 	if (a.docker_enabled !== b.docker_enabled) p.docker_enabled = b.docker_enabled;
 	if (a.docker_alert_removed !== b.docker_alert_removed)
 		p.docker_alert_removed = b.docker_alert_removed;
+	if (a.docker_history !== b.docker_history) p.docker_history = b.docker_history;
 	for (const k of ['sample_interval_s', 'send_interval_s', 'disk_interval_s'] as const)
 		if (a[k] !== b[k]) p[k] = Number(b[k]);
 	if (a.mounts_exclude !== b.mounts_exclude) p.mounts_exclude = parseList(b.mounts_exclude);

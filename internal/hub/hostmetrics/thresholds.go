@@ -111,6 +111,7 @@ func (s *Service) evaluateThresholds(ctx context.Context, tx *db.Tx, scope serve
 	}{
 		{"disk", "disk data gone", obs.disks != nil},
 		{"cpu_temp", "sensor gone", obs.temps != nil},
+		{"fans", "", obs.fans != nil}, // no alert, only the latest values (S25-FAN-2)
 		{"disk_temp", "sensor gone", obs.temps != nil && obs.disks != nil || slices.ContainsFunc(obs.temps, func(t observedTemp) bool { return t.Kind == tempDisk })},
 	} {
 		if last := e.reported[group.kind]; last == 0 || group.listed {

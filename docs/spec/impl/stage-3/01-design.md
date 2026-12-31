@@ -206,7 +206,7 @@ All readers take the `fs.FS` of `S3-ARCH-1`; tests run them on fixture trees cap
   test-hostproc`, run in CI on amd64 Linux) checks sane values: cpu 0–100 after two readings, memory total > 0,
   at least one mount, uptime > 0.
 
-- **S3-COL-10** Temperatures from `/sys/class/hwmon/hwmon*` (owner, 2026-12-23: one line per device, no fans, no GPU):
+- **S3-COL-10** Temperatures from `/sys/class/hwmon/hwmon*` (owner, 2026-12-23: one line per device, no GPU; the fans are S25-FAN-1):
   a chip with at least one `temp*_input` file gives a reading in thousandths of a degree. By the chip's `name`:
   - `coretemp`, `k10temp`, `k8temp`, `zenpower`, `via_cputemp`, `soc_thermal` and names starting with `cpu`,
     `bigcore` or `littlecore` are kind `cpu`, all together the one sensor `CPU` with the hottest reading. On a chip
@@ -607,7 +607,8 @@ delay is the `container_down` rule's `duration_s` (default 120).
   is low (`S0-DB-18`).
 - **S3-MNT-3** Server delete: purge hook `servers.RegisterPurge("metrics", …)` deletes, inside the delete
   transaction, the server's rows of every metric table and of `rollup_dirty` (by primary-key range; about 65 000
-  rows for a server with 2 mounts at full retention) and removes its live state through `tx.AfterCommit`.
+  rows for a server with 2 mounts at full retention, and 540 000 more with the history of 50 containers, S25-CH-3)
+  and removes its live state through `tx.AfterCommit`.
   `server_containers` goes by cascade.
 - **S3-MNT-4** Workspace purge needs no hook of its own: Block B's purge deletes the workspace's servers one
   transaction each, which runs `S3-MNT-3` for every server. Test: purge a workspace with two servers → no metric

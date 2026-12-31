@@ -278,14 +278,15 @@ sparkline at the bottom (32px). Tiles sit in a 4-column grid with 16px gaps,
   page).
 - Canvas background transparent. Horizontal grid lines only, 1px
   `chart-grid`; no vertical grid. No axis lines. Y axis on the left, 4 to 5
-  ticks, `axis` font in `text-muted`; X axis ticks at natural boundaries
-  (hours, days).
+  ticks, `axis` font in `text-muted`, as wide as its longest label needs; X
+  axis ticks at natural boundaries (hours, days).
 - Series: 1.5px lines in `chart-1` to `chart-5` order; from the sixth on the
   colors repeat with a dashed line and a hollow square. Single-series charts
   add an area fill from the series color at 16% to 0% (top to bottom). No
   point markers except the hovered one (6px dot with a 2px `canvas` ring).
 - Gaps in data break the line; never interpolate across missing checks or
-  agent downtime.
+  agent downtime. A value with a gap on both sides is a 4px dot in the series
+  color.
 - Thresholds: 1px dashed lines in `warning` and `danger` with a `caption`
   label at the right end. A second threshold in the same chart has its label
   at the left end.
@@ -513,9 +514,9 @@ sparklines every 60 s. SSL is a tab of Sites, not its own nav item.
   refresh every 30 s, live mode on the 1 h range (samples every 5 s). Charts
   with a shared cursor: CPU (average and max band), memory (used, cached,
   swap), load 1/5/15, network rx/tx, disk I/O, temperature (one line per
-  device, only on a server with sensors); a disks list (bar, used and
+  device, only on a server with sensors), fan speed (likewise); a disks list (bar, used and
   total, growth per day from the 7-day slope, sparkline); containers (name,
-  image, state, CPU, memory; history drawer **(later)**). Offline: "No data
+  image, state, CPU, memory; a drawer with the history of one). Offline: "No data
   since HH:MM" with the history still shown. A clock so wrong that the hub
   discards the samples: a warning banner with how far it is ahead or behind,
   and the same reason in the list. A Thresholds tab with toggles and

@@ -73,3 +73,9 @@
 	label={t('servers.field.docker_alert_removed')}
 	hint={t('servers.field.docker_alert_removed_hint')}
 />
+<CheckboxField
+	bind:checked={form.docker_history}
+	disabled={!form.docker_enabled}
+	label={t('servers.field.docker_history')}
+	hint={t('servers.field.docker_history_hint')}
+/>

@@ -102,7 +102,7 @@ func rollupHour(ctx context.Context, tx *db.Tx, scope serverScope, hour int64) e
 	if err != nil {
 		return err
 	}
-	for _, query := range [...]string{diskHourRollupSQL, tempHourRollupSQL} {
+	for _, query := range [...]string{diskHourRollupSQL, tempHourRollupSQL, containerHourRollupSQL, fanHourRollupSQL} {
 		if _, err := tx.ExecContext(ctx, query, hour, scope.id, hour, hour+3600, scope.id, scope.workspace); err != nil {
 			return err
 		}

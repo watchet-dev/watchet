@@ -47,6 +47,7 @@ export type Server = {
 	last_sample_ms: number | null;
 	docker_enabled: boolean;
 	docker_alert_removed: boolean;
+	docker_history: boolean;
 	sample_interval_s: number;
 	send_interval_s: number;
 	disk_interval_s: number;
@@ -65,6 +66,7 @@ export type ServerPatch = Partial<
 		| 'group_id'
 		| 'docker_enabled'
 		| 'docker_alert_removed'
+		| 'docker_history'
 		| 'sample_interval_s'
 		| 'send_interval_s'
 		| 'disk_interval_s'
@@ -128,6 +130,9 @@ export type TempKind = 'cpu' | 'disk' | 'other';
 /** A temperature sensor in °C; `c` is null when the agent got no usable reading. */
 export type LatestTemp = { name: string; kind: TempKind; c: number | null };
 
+/** A fan in revolutions per minute: 0 stands still, null could not be read. */
+export type LatestFan = { name: string; rpm: number | null };
+
 export type DockerState = { state: 'ok' | 'unavailable'; error: string; truncated: boolean };
 
 export type Container = {
@@ -154,6 +159,7 @@ export type Latest = {
 	/** The newest disk list misses a mount that did not answer or could not be read. */
 	disks_partial: boolean;
 	temps: LatestTemp[];
+	fans: LatestFan[];
 	docker: DockerState | null;
 	containers: Container[];
 };
@@ -205,6 +211,25 @@ export type TempSeries = {
 	step_s: number;
 	ts_ms: number[];
 	sensors: Record<string, { kind: TempKind; avg: (number | null)[]; max: (number | null)[] }>;
+};
+
+/** Fan speeds in revolutions per minute. */
+export type FanSeries = {
+	res: '1m' | '1h';
+	step_s: number;
+	ts_ms: number[];
+	fans: Record<string, { avg: (number | null)[]; max: (number | null)[] }>;
+};
+
+/** History of one container: CPU in percent of the whole host, memory in bytes (S25-CH-4). */
+export type ContainerSeries = {
+	res: '1m' | '1h';
+	step_s: number;
+	ts_ms: number[];
+	cpu: (number | null)[];
+	cpu_max: (number | null)[];
+	mem: (number | null)[];
+	mem_max: (number | null)[];
 };
 
 /** Alert kinds registered for source type `server`. */

@@ -28,7 +28,7 @@ func (row serverConfig) agentConfig() metricsConfig {
 
 func metricsFieldSet() servers.FieldSet {
 	writable := []string{
-		"docker_enabled", "docker_alert_removed", "sample_interval_s", "send_interval_s",
+		"docker_enabled", "docker_alert_removed", "docker_history", "sample_interval_s", "send_interval_s",
 		"disk_interval_s", "mounts_exclude", "nic_exclude",
 	}
 	return servers.FieldSet{
@@ -43,7 +43,7 @@ func derivedMetricsFields(row map[string]any) map[string]any {
 	send, _ := row["send_interval_s"].(int64)
 	sample, _ := row["sample_interval_s"].(int64)
 	out := map[string]any{"offline_after_s": offlineAfter(int(send), int(sample))}
-	for _, column := range []string{"docker_enabled", "docker_alert_removed"} {
+	for _, column := range []string{"docker_enabled", "docker_alert_removed", "docker_history"} {
 		if flag, ok := row[column].(int64); ok {
 			out[column] = flag != 0
 		}
@@ -60,7 +60,7 @@ var nicPattern = regexp.MustCompile(`^[A-Za-z0-9_.:*?-]+$`)
 
 func validateField(column string, raw json.RawMessage) (any, error) {
 	switch column {
-	case "docker_enabled", "docker_alert_removed":
+	case "docker_enabled", "docker_alert_removed", "docker_history":
 		var value *bool
 		if json.Unmarshal(raw, &value) == nil && value != nil {
 			return *value, nil

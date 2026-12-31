@@ -24,6 +24,7 @@ type Sample struct {
 	Disks        *[]Disk     `json:"disks,omitempty"`
 	DisksPartial *bool       `json:"disks_partial,omitempty"`
 	Temps        *[]Temp     `json:"temps,omitempty"`
+	Fans         *[]Fan      `json:"fans,omitempty"`
 }
 
 type Memory struct {
@@ -97,7 +98,7 @@ func NewCollector(root fs.FS, c clock.Clock, log *slog.Logger, statFS StatFS) *C
 func (c *Collector) Read(ctx context.Context, ts int64, disks bool, filters Filters) Sample {
 	now := c.clock.Now()
 	sample := Sample{TS: ts}
-	finishTemps := c.startTemps(ctx, disks)
+	finishSensors := c.startSensors(ctx, disks)
 	cpu, err := readCPU(c.root)
 	if err != nil {
 		c.warn("cpu", err)
@@ -138,7 +139,7 @@ func (c *Collector) Read(ctx context.Context, ts int64, disks bool, filters Filt
 	if disks {
 		c.readDisks(ctx, &sample, filters.Mounts)
 	}
-	finishTemps(&sample)
+	finishSensors(&sample)
 	return sample
 }
 

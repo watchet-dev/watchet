@@ -52,6 +52,7 @@
 			{view}
 			sample={latest?.sample ?? null}
 			temps={latest?.temps ?? []}
+			fans={latest?.fans ?? []}
 			{limits}
 		/>
 	{/key}

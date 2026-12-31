@@ -13,8 +13,12 @@ type latestObservation struct {
 	docker       *dockerState
 	containers   []observedContainer
 	dockerTS     int64
-	temps        []observedTemp
-	tempTS       int64
+	// history is the newest minute of the container history (S25-CH-2).
+	history containerMinute
+	temps   []observedTemp
+	tempTS  int64
+	fans    []observedFan
+	fanTS   int64
 	// clockSkew is set while every sample of the newest live message is outside the admission window (S3-ING-11).
 	clockSkew *int64
 }
@@ -30,6 +34,9 @@ func (l *latestObservation) apply(obs sample, receivedMS int64) {
 	if obs.temps != nil && obs.ts > l.tempTS {
 		l.temps, l.tempTS = mergeTemps(l.temps, obs), obs.ts
 	}
+	if obs.fans != nil && obs.ts > l.fanTS {
+		l.fans, l.fanTS = obs.fans, obs.ts
+	}
 	if obs.docker != nil && obs.ts > l.dockerTS {
 		l.docker, l.containers, l.dockerTS = obs.docker, obs.containers, obs.ts
 	}
@@ -42,6 +49,9 @@ func (l *latestObservation) dropUnreported(after int64) {
 	}
 	if l.evaluation.unreported("cpu_temp", after) {
 		l.temps, l.tempTS = nil, 0
+	}
+	if l.evaluation.unreported("fans", after) {
+		l.fans, l.fanTS = nil, 0
 	}
 }
 

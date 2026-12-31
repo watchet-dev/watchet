@@ -46,37 +46,57 @@ type Temp struct {
 	C    *float64 `json:"c"`
 }
 
-// tempChip is one hwmon device with its temperature inputs; several chips can feed one sensor.
-type tempChip struct {
+// hwmonChip is one hwmon device with its temperature and fan inputs; several chips can feed one temperature sensor.
+type hwmonChip struct {
 	dir, name, kind string
 	inputs          []string
+	fanName         string
+	fans            []string
 }
 
 type chipReading struct {
-	chip  tempChip
+	chip  hwmonChip
 	milli int64
 	err   error
+	fans  []Fan
 }
 
-// startTemps begins reading the sensors and returns a function that waits for them and completes the sample, so that
-// slow chips and slow disks share the time of one tick (S3-COL-11).
-func (c *Collector) startTemps(ctx context.Context, disks bool) func(*Sample) {
-	chips, err := listTempChips(c.root, disks)
+// startSensors begins reading the temperatures and the fans and returns a function that waits for them and completes
+// the sample, so that slow chips and slow disks share the time of one tick (S3-COL-11).
+func (c *Collector) startSensors(ctx context.Context, disks bool) func(*Sample) {
+	chips, err := listChips(c.root, disks)
 	if err != nil {
 		c.warn("temperatures", err)
 		return func(*Sample) {}
 	}
 	sensors := make(map[Temp]*float64, len(chips))
-	results := make(chan chipReading, len(chips))
+	fans := []Fan{}
+	results := make(chan chipReading, 2*len(chips))
 	waiting := 0
-	for _, chip := range chips {
-		sensors[Temp{Name: chip.name, Kind: chip.kind}] = nil
-		if c.tryChip(chip, results) {
+	try := func(key string, read func() chipReading) {
+		if c.tryChip(key, results, read) {
 			waiting++
+		}
+	}
+	for _, chip := range chips {
+		if len(chip.inputs) > 0 {
+			sensors[Temp{Name: chip.name, Kind: chip.kind}] = nil
+			try(chip.dir, func() chipReading {
+				milli, err := chip.readTemp(c.root)
+				return chipReading{chip: chip, milli: milli, err: err}
+			})
+		}
+		// On its own goroutine: a fan that hangs must not take the temperature with it.
+		if len(chip.fans) > 0 {
+			try(chip.dir+" fans", func() chipReading { return chipReading{chip: chip, fans: chip.readFans(c.root)} })
 		}
 	}
 	tick, cancel := clock.WithTimeout(ctx, c.clock, tempBudget)
 	record := func(result chipReading) {
+		if result.fans != nil {
+			fans = append(fans, result.fans...)
+			return
+		}
 		if result.err != nil {
 			// An unconnected input is a normal state, sent as null.
 			if !errors.Is(result.err, errNoReading) {
@@ -104,28 +124,28 @@ func (c *Collector) startTemps(ctx context.Context, disks bool) func(*Sample) {
 				record(result)
 				waiting--
 			case <-tick.Done():
-				c.warn("temperatures", tick.Err())
+				c.warn("sensors", tick.Err())
 				expired = len(results) == 0
 			}
 		}
-		sample.Temps = sortedTemps(sensors)
+		sample.Temps, sample.Fans = sortedTemps(sensors), sortedFans(fans)
 	}
 }
 
-// tryChip reads a chip on its own goroutine, unless the previous read of it is still running.
-func (c *Collector) tryChip(chip tempChip, results chan<- chipReading) bool {
+// tryChip reads a chip on its own goroutine, unless the previous read under this key is still running.
+func (c *Collector) tryChip(key string, results chan<- chipReading, read func() chipReading) bool {
 	c.chipMu.Lock()
 	defer c.chipMu.Unlock()
-	if _, running := c.chipCalls[chip.dir]; running {
+	if _, running := c.chipCalls[key]; running {
 		return false
 	}
-	c.chipCalls[chip.dir] = struct{}{}
+	c.chipCalls[key] = struct{}{}
 	go func() {
-		milli, err := chip.read(c.root)
+		reading := read()
 		c.chipMu.Lock()
-		delete(c.chipCalls, chip.dir)
+		delete(c.chipCalls, key)
 		c.chipMu.Unlock()
-		results <- chipReading{chip, milli, err}
+		results <- reading
 	}()
 	return true
 }
@@ -150,7 +170,7 @@ func sortedTemps(sensors map[Temp]*float64) *[]Temp {
 	return &temps
 }
 
-func listTempChips(root fs.FS, disks bool) ([]tempChip, error) {
+func listChips(root fs.FS, disks bool) ([]hwmonChip, error) {
 	entries, err := fs.ReadDir(root, hwmonDir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -158,7 +178,7 @@ func listTempChips(root fs.FS, disks bool) ([]tempChip, error) {
 	if err != nil {
 		return nil, err
 	}
-	var chips []tempChip
+	var chips []hwmonChip
 	for _, entry := range entries {
 		dir := path.Join(hwmonDir, entry.Name())
 		raw, err := fs.ReadFile(root, dir+"/name")
@@ -171,13 +191,16 @@ func listTempChips(root fs.FS, disks bool) ([]tempChip, error) {
 		if err != nil {
 			continue
 		}
-		chip := tempChip{dir: dir, name: name, kind: kind}
+		chip := hwmonChip{dir: dir, name: name, kind: kind, fanName: name}
 		for _, file := range files {
+			if fanInput.MatchString(file.Name()) {
+				chip.fans = append(chip.fans, file.Name())
+			}
 			if tempInput.MatchString(file.Name()) && (kind != kindDisk || file.Name() == "temp1_input") {
 				chip.inputs = append(chip.inputs, file.Name())
 			}
 		}
-		if len(chip.inputs) == 0 {
+		if len(chip.inputs)+len(chip.fans) == 0 {
 			continue
 		}
 		switch kind {
@@ -186,10 +209,11 @@ func listTempChips(root fs.FS, disks bool) ([]tempChip, error) {
 		case kindDisk:
 			chip.name = diskSensor(root, dir, name)
 		}
-		if chip.name = cleanName(chip.name); chip.name != "" {
+		if chip.name = cleanName(chip.name, maxTempName); chip.name != "" {
 			chips = append(chips, chip)
 		}
 	}
+	numberTwins(root, chips)
 	return chips, nil
 }
 
@@ -229,25 +253,25 @@ func diskSensor(root fs.FS, dir, chip string) string {
 }
 
 // cleanName makes a name the hub accepts (S3-ING-12), or "" when nothing is left of it.
-func cleanName(name string) string {
+func cleanName(name string, limit int) string {
 	name = strings.Map(func(r rune) rune {
 		if !unicode.IsPrint(r) {
 			return -1
 		}
 		return r
 	}, strings.ToValidUTF8(name, ""))
-	if len(name) <= maxTempName {
+	if len(name) <= limit {
 		return name
 	}
-	end := maxTempName
+	end := limit
 	for !utf8.RuneStart(name[end]) {
 		end--
 	}
 	return name[:end]
 }
 
-// read returns the hottest usable input in thousandths of a degree.
-func (chip tempChip) read(root fs.FS) (int64, error) {
+// readTemp returns the hottest usable input in thousandths of a degree.
+func (chip hwmonChip) readTemp(root fs.FS) (int64, error) {
 	offset := chip.offsetInput(root)
 	hottest, found, failure := int64(0), false, errNoReading
 	for _, input := range chip.inputs {
@@ -274,7 +298,7 @@ func (chip tempChip) read(root fs.FS) (int64, error) {
 }
 
 // offsetInput is the Tctl input of a chip that also has Tdie: Tctl carries a fixed offset on some Ryzen models.
-func (chip tempChip) offsetInput(root fs.FS) string {
+func (chip hwmonChip) offsetInput(root fs.FS) string {
 	if chip.kind != kindCPU {
 		return ""
 	}

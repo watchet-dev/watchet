@@ -151,6 +151,7 @@ export type Settings = {
 	retention_raw_h: number;
 	retention_1m_d: number;
 	retention_1h_d: number;
+	retention_containers_1h_d: number;
 	retention_checks_d: number;
 	retention_checks_1h_d: number;
 	retention_incidents_d: number;

@@ -39,6 +39,14 @@ export const RETENTION_FIELDS: FieldDef[] = [
 	{ key: 'retention_raw_h', kind: 'number', unit: 'h', min: 1, max: 720, group: 'metrics' },
 	{ key: 'retention_1m_d', kind: 'number', unit: 'd', min: 1, max: 90, group: 'metrics' },
 	{ key: 'retention_1h_d', kind: 'number', unit: 'd', min: 1, max: 3650, group: 'metrics' },
+	{
+		key: 'retention_containers_1h_d',
+		kind: 'number',
+		unit: 'd',
+		min: 1,
+		max: 3650,
+		group: 'metrics'
+	},
 	{ key: 'retention_checks_d', kind: 'number', unit: 'd', min: 1, max: 90, group: 'checks' },
 	{ key: 'retention_checks_1h_d', kind: 'number', unit: 'd', min: 1, max: 3650, group: 'checks' },
 	{ key: 'retention_incidents_d', kind: 'number', unit: 'd', min: 1, max: 3650, group: 'history' },
