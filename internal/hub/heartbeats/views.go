@@ -13,6 +13,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/access"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/groups"
+	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/quota"
 	"github.com/watchet-dev/watchet/internal/hub/windows"
 )
@@ -160,8 +161,18 @@ func audit(ctx context.Context, tx *db.Tx, ws, actor, action string, h Heartbeat
 	})
 }
 
-// Create validates and stores a heartbeat within the workspace quota (S10-HB-1, S10-API-3).
+// Create validates and stores a heartbeat within the workspace quota (S10-HB-1, S10-API-3). A repeated request
+// returns the heartbeat it already made (S0-HTTP-20).
 func (s *Service) Create(ctx context.Context, tx *db.Tx, limits *quota.Service, ws, actor string, input Fields) (string, error) {
+	rid, err := httpx.TakeRID(input)
+	if err != nil {
+		return "", err
+	}
+	if rid != nil {
+		if id, err := heartbeatByRID(ctx, tx, ws, *rid); !errors.Is(err, db.ErrNotFound) {
+			return id, err
+		}
+	}
 	now := tx.Now()
 	h, _, err := validate(input, Heartbeat{}, true, now)
 	if err != nil {
@@ -177,7 +188,7 @@ func (s *Service) Create(ctx context.Context, tx *db.Tx, limits *quota.Service, 
 	if err := limits.Check(ctx, tx, ws, QuotaColumn, count); err != nil {
 		return "", err
 	}
-	h.ID, h.WorkspaceID = db.NewID(s.clock), ws
+	h.ID, h.WorkspaceID, h.rid = db.NewID(s.clock), ws, rid
 	_, hash, sealed, err := s.newToken(h.ID)
 	if err != nil {
 		return "", err

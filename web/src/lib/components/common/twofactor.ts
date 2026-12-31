@@ -7,6 +7,8 @@ const CODE_ACTIONS = new Set([
 	'user.status',
 	'workspace.delete',
 	'workspace.owner',
+	'workspace.limits',
+	'workspace_invite.create',
 	'ownership_invite.create',
 	'owner.transfer',
 	'backup.read_access',

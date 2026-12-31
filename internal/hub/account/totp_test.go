@@ -233,6 +233,7 @@ func TestS18_CNF_1_ConfirmationsAskForTheCode(t *testing.T) {
 		"backup.read_access", "backup.allow_large_cleanup", "user.totp_reset", "member.remove",
 		"invite.create", "member.update", "member.self", "smtp.update", "smtp.delete", "telegram_bot.update",
 		"telegram_bot.delete", "settings.netcheck", "settings.urls", "settings.retention", "workspace.totp_off",
+		"workspace.limits", "workspace_invite.create",
 	} {
 		if !fixture.app.Access.NeedsCode(action) || !fixture.app.Access.NeedsConfirm(action) {
 			t.Errorf("%s does not ask for the code", action)
@@ -254,7 +255,7 @@ func TestS18_CNF_1_ConfirmationsAskForTheCode(t *testing.T) {
 	want(t, confirm("workspace.delete", ""), 403, "totp_code_required")
 	want(t, confirm("workspace.delete", "000000"), 403, "totp_code_invalid")
 	want(t, confirm("workspace.delete", codes[0]), 403, "totp_code_invalid")
-	for _, action := range []string{"member.remove", "invite.create", "member.update", "member.self"} {
+	for _, action := range []string{"member.remove", "invite.create", "member.update", "member.self", "workspace.limits", "workspace_invite.create"} {
 		want(t, confirm(action, ""), 403, "totp_code_required")
 	}
 	want(t, s.Adm.Do("POST", root+"workspaces/"+s.W.ID+"/delete", nil, apptest.ConfirmTOTP("workspace.delete", s.W.ID, secret)), 200, "")

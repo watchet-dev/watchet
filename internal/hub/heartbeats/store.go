@@ -41,11 +41,19 @@ func nullKind(kind string) any {
 
 func insertHeartbeat(ctx context.Context, tx *db.Tx, h Heartbeat, hash []byte) error {
 	_, err := tx.ExecContext(ctx, `INSERT INTO heartbeats (id,workspace_id,name,schedule_kind,period_s,cron,time_zone,
- grace_s,token_hash,token,muted_until_ms,group_id,status,status_since_ms,anchor_ms,created,updated)
- VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+ grace_s,token_hash,token,muted_until_ms,group_id,status,status_since_ms,anchor_ms,rid,created,updated)
+ VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		h.ID, h.WorkspaceID, h.Name, h.Kind, h.PeriodS, h.Cron, h.TimeZone, h.GraceS, hash, h.token, h.MutedUntilMS,
-		h.GroupID, h.Status, h.StatusSinceMS, h.AnchorMS, h.Created, h.Updated)
+		h.GroupID, h.Status, h.StatusSinceMS, h.AnchorMS, h.rid, h.Created, h.Updated)
 	return err
+}
+
+func heartbeatByRID(ctx context.Context, q db.Querier, ws, rid string) (id string, err error) {
+	err = q.QueryRowContext(ctx, "SELECT id FROM heartbeats WHERE workspace_id=? AND rid=?", ws, rid).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", db.ErrNotFound
+	}
+	return id, err
 }
 
 // saveHeartbeat writes the configuration and the state of a heartbeat read in the same transaction.

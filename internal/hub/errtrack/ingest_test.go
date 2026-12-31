@@ -71,7 +71,7 @@ func ingestFixtureOptions(t *testing.T, amend func(*db.Options)) ingestTest {
 			if err != nil {
 				return err
 			}
-			if err := insertProject(t.Context(), tx, projectScope{workspace: ws, project: ws}, int64(i+1), ws, "php", []string{testKey, testKey2}[i], sealed); err != nil {
+			if err := insertProject(t.Context(), tx, projectScope{workspace: ws, project: ws}, int64(i+1), ws, "php", []string{testKey, testKey2}[i], sealed, nil); err != nil {
 				return err
 			}
 		}
@@ -358,7 +358,7 @@ func TestS4_ING_5_SlowBodiesHoldNoHubWideSlot(t *testing.T) {
 				return err
 			}
 			key := fmt.Sprintf("%032x", i)
-			if err := insertProject(t.Context(), tx, projectScope{workspace: "home", project: id}, i, id, "php", key, sealed); err != nil {
+			if err := insertProject(t.Context(), tx, projectScope{workspace: "home", project: id}, i, id, "php", key, sealed, nil); err != nil {
 				return err
 			}
 			paths = append(paths, fmt.Sprintf("/api/%d/envelope/?sentry_key=%s", i, key))

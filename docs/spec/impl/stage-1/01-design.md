@@ -305,7 +305,8 @@ advances the watermark.
 - **S1-MNT-2** Prune deletes in chunks of at most 5000 rows, each chunk its own `db.WriteLow`, and never deletes a
   row with a time at or after the task's watermark. Platform task `platform`: resolved `incidents` with
   `resolved_ms` older than `retention_incidents_d` (open ones never), `notifications_log` rows not `pending` with
-  `created` older than `retention_notifications_d`, `audit_log` rows older than `retention_audit_d`.
+  `created` older than `retention_notifications_d`, `audit_log` rows older than `retention_audit_d`, `invites`
+  (S1-MNT-7).
 - **S1-MNT-3** Job `maintenance_daily` at 04:15 UTC: `PRAGMA optimize`; job `maintenance_weekly` Sunday 04:30 UTC: `PRAGMA quick_check` through the read
   pool, its result kept for the `db_integrity` health component.
 - **S1-MNT-4** Purge: every workspace with `status` deleted, `purge_at ≤ now` and `purged_ms` NULL: each
@@ -319,6 +320,13 @@ advances the watermark.
   one passes.
 - **S1-MNT-6** Restore hook (`selfbackup.OnRestore`): sets every `pending` `notifications_log` row of the
   restored DB to `skipped` with error `restored` and prints the count to the report writer.
+- **S1-MNT-7** An invite is deleted 30 days after it was accepted or expired, a revoked one 30 days after it would have
+  expired: it holds the email address of someone who may never have joined. An open invite stays. The audit log keeps
+  who invited whom for its own retention.
+- **S1-MNT-8** Every table of the schema has a named owner package, and the purge of a workspace empties every table
+  that holds something of it: its own rows by the owner's hook or as platform rows, their children by cascade. What
+  stays is named with its reason, such as the workspace's own row, its audit entries until they age out, and its
+  archived backup repositories (S5-REPO-3). Test: one row of the workspace in every table, then the purge.
 
 ## Outbound HTTP guard (`internal/hub/egress`)
 

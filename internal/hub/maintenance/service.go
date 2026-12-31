@@ -201,6 +201,9 @@ func (s *Service) rollup(ctx context.Context, task Task, previous time.Time) (ti
 	return mark, nil
 }
 
+// inviteRetentionD is how long an invite stays after it was accepted or expired, in days (S1-MNT-7).
+const inviteRetentionD = 30
+
 func (s *Service) prune(ctx context.Context, now, mark time.Time) error {
 	cfg, err := settings.Get(ctx, s.db.Reader())
 	if err != nil {
@@ -215,6 +218,7 @@ func (s *Service) prune(ctx context.Context, now, mark time.Time) error {
 		{"incidents", pruneIncidents, cfg.RetentionIncidentsD, []any{now.Add(-alerting.NoticeWindow).UnixMilli()}},
 		{"notifications", pruneNotifications, cfg.RetentionNotificationsD, nil},
 		{"audit", pruneAudit, cfg.RetentionAuditD, nil},
+		{"invites", pruneInvites, inviteRetentionD, nil},
 	} {
 		cutoff := now.AddDate(0, 0, -p.days)
 		if mark.Before(cutoff) {

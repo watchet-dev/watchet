@@ -521,6 +521,11 @@ func (groupsModule) Register(a *App, r *httpx.Router) error {
 	a.Groups.RegisterCount("ssl", sites.TargetGroupCounts)
 	a.Groups.RegisterCount("servers", servers.GroupCounts)
 	a.Groups.RegisterCount("heartbeats", heartbeats.GroupCounts)
+	if err := a.Maintenance.RegisterPurge("groups", func(ctx context.Context, ws string) error {
+		return a.DB.WriteLow(ctx, func(tx *db.Tx) error { return groups.Purge(ctx, tx, ws) })
+	}); err != nil {
+		return err
+	}
 	return groupsapi.Routes{DB: a.DB, Access: a.Access, Groups: a.Groups}.Register(r)
 }
 

@@ -304,3 +304,56 @@ func TestS1_DSH_3_PruneKeepsNotices(t *testing.T) {
 		t.Fatalf("kept %v, want %v", kept, want)
 	}
 }
+
+// TestS1_MNT_7_OldInvitesGo checks both ends of the 30 days: an open invite stays however old it is.
+func TestS1_MNT_7_OldInvitesGo(t *testing.T) {
+	t.Parallel()
+	s, d, c := setup(t)
+	ctx := t.Context()
+	cutoff := c.Now().Truncate(time.Hour).Add(-time.Hour).AddDate(0, 0, -40)
+	old, recent, future := cutoff.UnixMilli(), c.Now().AddDate(0, 0, -29).UnixMilli(), c.Now().AddDate(0, 0, 1).UnixMilli()
+	if err := d.Write(ctx, func(tx *db.Tx) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO users (id, email, name, password_hash, created, updated)
+			VALUES ('u', 'admin@example.com', 'Admin', '$argon2id$x', 0, 0)`); err != nil {
+			return err
+		}
+		for i, invite := range []struct {
+			id                string
+			expires           int64
+			accepted, revoked any
+		}{
+			{"open", future, nil, nil},
+			{"expired-old", old, nil, nil},
+			{"expired-recent", recent, nil, nil},
+			{"accepted-old", future, old, nil},
+			{"accepted-recent", old, recent, nil},
+			{"revoked-old", old, nil, old},
+			{"revoked-not-expired", future, nil, old},
+		} {
+			var by any
+			if invite.accepted != nil {
+				by = "u"
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO invites (id, kind, email, role, token_hash, created_by, created_ms, expires_ms, accepted_ms, accepted_by, revoked_ms)
+				VALUES (?, 'new_workspace', ?, 'owner', ?, 'u', 0, ?, ?, ?, ?)`,
+				invite.id, invite.id+"@example.com", bytes.Repeat([]byte{byte(i + 1)}, 32), invite.expires, invite.accepted, by, invite.revoked); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := s.hourly(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var left string
+	if err := d.Reader().QueryRowContext(ctx, "SELECT group_concat(id, ' ') FROM (SELECT id FROM invites ORDER BY id)").Scan(&left); err != nil {
+		t.Fatal(err)
+	}
+	if want := "accepted-recent expired-recent open revoked-not-expired"; left != want {
+		t.Fatalf("invites left: %q, want %q", left, want)
+	}
+}

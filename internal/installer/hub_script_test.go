@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 	"testing"
@@ -37,6 +38,8 @@ const (
 	hubListening = "LISTEN 0 4096 0.0.0.0:22 0.0.0.0:*\nLISTEN 0 4096 [::]:22 [::]:*\nLISTEN 0 4096 127.0.0.53%lo:53 0.0.0.0:*\n"
 	hubHosts     = "watchet.example.com 198.51.100.4\nelsewhere.example.com 203.0.113.7\npi.tail1234.ts.net 100.101.102.103\nvps.example.com 127.0.1.1\n"
 	hubPassword  = "Gen3rated-Passw0rd"
+	// hubForwarding is what `ip -6 netconf` prints on a machine that forwards IPv6 already.
+	hubForwarding = "inet6 eth0 forwarding on mc_forwarding off\ninet6 all forwarding on mc_forwarding off\ninet6 default forwarding on mc_forwarding off\n"
 )
 
 func newHubFixture(t *testing.T) *hubFixture {
@@ -54,7 +57,7 @@ func newHubFixture(t *testing.T) *hubFixture {
 			t.Fatal(err)
 		}
 	}
-	for _, tool := range []string{"sed", "awk", "tr", "head", "tail", "cat", "ls", "mkdir", "chmod", "mv", "dirname", "mktemp", "rm", "sort", "grep"} {
+	for _, tool := range []string{"sed", "awk", "tr", "head", "tail", "cat", "ls", "mkdir", "chmod", "cp", "mv", "dirname", "mktemp", "rm", "sort", "grep"} {
 		path, err := exec.LookPath(tool)
 		if err != nil {
 			t.Fatal(err)
@@ -67,7 +70,7 @@ func newHubFixture(t *testing.T) *hubFixture {
 	stubs := map[string]string{
 		"uname": `case "$1" in -s) echo Linux ;; -m) cat ` + fx + `/arch 2>/dev/null || echo x86_64 ;; esac`,
 		"id":    `case "$1" in -u) cat ` + fx + `/uid 2>/dev/null || echo 1000 ;; -g) cat ` + fx + `/uid 2>/dev/null || echo 1000 ;; -un) echo tester ;; esac`,
-		"ip":    `case "$*" in "-o addr show") cat ` + fx + `/addr ;; "-4 route show table all") [ ! -e ` + fx + `/routes-fail ] && cat ` + fx + `/routes ;; *) exit 1 ;; esac`,
+		"ip":    `case "$*" in "-o addr show") cat ` + fx + `/addr ;; "-4 route show table all") [ ! -e ` + fx + `/routes-fail ] && cat ` + fx + `/routes ;; "-6 netconf") cat ` + fx + `/netconf ;; *) exit 1 ;; esac`,
 		"ss":    `[ ! -e ` + fx + `/ss-fails ] && cat ` + fx + `/listen`,
 		"getent": `if [ "$1" = passwd ]; then
     awk -F: -v name="$2" '$1 == name { print; found = 1 } END { exit found ? 0 : 2 }' ` + fx + `/passwd
@@ -834,5 +837,120 @@ func TestS13_RE_2_InterruptedInstallIsFinished(t *testing.T) {
 	wantText(t, f.mustRun(""), "The hub is already installed")
 	if f.installState() != state || strings.Count(f.users(), "\n") != 1 {
 		t.Fatalf("the second run changed the install: %q", f.users())
+	}
+}
+
+func TestS13_INS_5_ProxyNetworkGetsIPv6WhereTheMachineForwardsIt(t *testing.T) {
+	const note = "Visitors over IPv6:"
+	domain := []string{"", "1", "watchet.example.com", "you@example.com", "Your Name", ""}
+	compose := func(f *hubFixture) string { return f.read(filepath.Join(f.dir(), "compose.yaml")) }
+
+	f := newHubFixture(t)
+	f.set("netconf", hubForwarding)
+	f.set("hosts", hubHosts+"watchet.example.com 2001:db8::4\n")
+	if out := f.mustRun(domain...); strings.Contains(out, note) {
+		t.Fatalf("the hub tells its visitors apart, and the installer says otherwise:\n%s", out)
+	}
+	written := compose(f)
+	network := regexp.MustCompile(`TRUSTED_PROXIES: 172\.30\.89\.2,(fd[0-9a-f]{2}:[0-9a-f]{4}:[0-9a-f]{4})::2\n`).FindStringSubmatch(written)
+	if network == nil {
+		t.Fatalf("no trusted IPv6 address of Caddy:\n%s", written)
+	}
+	wantText(t, written, "ipv4_address: 172.30.89.2\n        ipv6_address: "+network[1]+"::2\n\nnetworks:\n  hub:\n    enable_ipv6: true\n    ipam:\n"+
+		"      config:\n        - subnet: 172.30.89.0/24\n          ip_range: 172.30.89.128/25\n"+
+		"        - subnet: "+network[1]+"::/64\n          ip_range: "+network[1]+"::1:0/112\n\nvolumes:\n")
+
+	// Docker would turn forwarding on for the whole machine: the network stays as it is and the installer says so.
+	for name, netconf := range map[string]string{
+		"off":             strings.ReplaceAll(hubForwarding, "forwarding on", "forwarding off"),
+		"on for new only": strings.Replace(hubForwarding, "all forwarding on", "all forwarding off", 1),
+		"unknown":         "",
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newHubFixture(t)
+			f.set("netconf", netconf)
+			f.set("hosts", hubHosts+"watchet.example.com 2001:db8::4\n")
+			wantText(t, f.mustRun(domain...), note, "docs/install.md#visitors-over-ipv6")
+			if got := compose(f); strings.Contains(got, "ipv6") || !strings.Contains(got, "WATCHET_TRUSTED_PROXIES: 172.30.89.2\n") {
+				t.Fatalf("compose.yaml changes how the machine forwards IPv6:\n%s", got)
+			}
+		})
+	}
+
+	// An install that stopped halfway says it when it is finished.
+	f = newHubFixture(t)
+	f.set("hosts", hubHosts+"watchet.example.com 2001:db8::4\n")
+	f.set("pull-fails", "")
+	if out, err := f.run(domain...); err == nil {
+		t.Fatalf("install succeeded:\n%s", out)
+	}
+	f.unset("pull-fails")
+	wantText(t, f.mustRun("", "you@example.com", "Your Name", ""), note)
+
+	// Without an IPv6 address of the domain nobody comes over IPv6.
+	f = newHubFixture(t)
+	if out := f.mustRun(domain...); strings.Contains(out, note) {
+		t.Fatalf("a domain without IPv6 got the note:\n%s", out)
+	}
+}
+
+func TestS13_RE_3_InstallThatNeverStartedTakesTheVersionOfTheScript(t *testing.T) {
+	older := func(f *hubFixture, from string) string {
+		path := filepath.Join(f.dir(), "compose.yaml")
+		content := strings.ReplaceAll(strings.ReplaceAll(f.read(path), HubImage+":1.2.3", from), "installer 1.2.3.", "installer 1.1.0.")
+		putInstallFixture(t, path, content, 0o640)
+		if err := os.Chmod(path, 0o640); err != nil {
+			t.Fatal(err)
+		}
+		return content
+	}
+	stopped := func() *hubFixture {
+		f := newHubFixture(t)
+		f.set("pull-fails", "")
+		if out, err := f.run(privateAnswers()...); err == nil {
+			t.Fatalf("install succeeded:\n%s", out)
+		}
+		f.unset("pull-fails")
+		return f
+	}
+	finish := []string{"", "you@example.com", "Your Name", ""}
+
+	f := stopped()
+	want := f.read(filepath.Join(f.dir(), "compose.yaml"))
+	before := older(f, HubImage+":1.1.0")
+	wantText(t, f.mustRun("", "you@example.com", "Your Name", "n"), "Nothing was written.")
+	if got := f.read(filepath.Join(f.dir(), "compose.yaml")); got != before {
+		t.Fatalf("a refused install changed compose.yaml:\n%s", got)
+	}
+	wantText(t, f.mustRun(finish...), "Image      "+HubImage+":1.2.3", "Password  "+hubPassword)
+	if got := f.read(filepath.Join(f.dir(), "compose.yaml")); got != want {
+		t.Fatalf("compose.yaml of the finished install:\n%s\nwant:\n%s", got, want)
+	}
+	info, err := os.Stat(filepath.Join(f.dir(), "compose.yaml"))
+	if err != nil || info.Mode().Perm() != 0o640 {
+		t.Fatalf("compose.yaml: %v, %v", info.Mode(), err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(f.dir(), "*.tmp")); len(left) != 0 {
+		t.Fatalf("left behind: %v", left)
+	}
+
+	for name, keep := range map[string]struct {
+		image string
+		setup func(data string)
+	}{
+		"a hub that has started": {HubImage + ":1.1.0", func(data string) {
+			putInstallFixture(t, filepath.Join(data, "watchet.db"), "", 0o600)
+		}},
+		"an image from elsewhere": {"registry.example.com/hub:1.1.0", func(string) {}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := stopped()
+			before := older(f, keep.image)
+			keep.setup(filepath.Join(f.dir(), "data"))
+			wantText(t, f.mustRun(finish...), "Image      "+keep.image)
+			if got := f.read(filepath.Join(f.dir(), "compose.yaml")); got != before {
+				t.Fatalf("compose.yaml was rewritten:\n%s", got)
+			}
+		})
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"slices"
 
 	"github.com/watchet-dev/watchet/internal/hub/access"
@@ -172,8 +173,14 @@ func sameMute(before, after *int64) bool {
 	return *before == *after
 }
 
-// CreateProject applies quota, allocates the immutable SDK ID and stores its keys.
-func (s *Service) CreateProject(ctx context.Context, tx *db.Tx, q *quota.Service, workspace string, x ProjectChanges) (string, error) {
+// CreateProject applies quota, allocates the immutable SDK ID and stores its keys. A repeated request returns the
+// project it already made (S0-HTTP-20).
+func (s *Service) CreateProject(ctx context.Context, tx *db.Tx, q *quota.Service, workspace string, x ProjectChanges, rid *string) (string, error) {
+	if rid != nil {
+		if id, err := projectByRID(ctx, tx, workspace, *rid); !errors.Is(err, db.ErrNotFound) {
+			return id, err
+		}
+	}
 	current, err := CountProjects(ctx, tx, workspace)
 	if err != nil {
 		return "", err
@@ -193,7 +200,7 @@ func (s *Service) CreateProject(ctx context.Context, tx *db.Tx, q *quota.Service
 	if err != nil {
 		return "", err
 	}
-	if err := insertProject(ctx, tx, scope, n, *x.Name, "other", makePublicKey(), sealed); err != nil {
+	if err := insertProject(ctx, tx, scope, n, *x.Name, "other", makePublicKey(), sealed, rid); err != nil {
 		return "", err
 	}
 	p, err := readProject(ctx, tx, scope)

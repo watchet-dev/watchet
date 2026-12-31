@@ -42,9 +42,9 @@ func workspaceChannels(ctx context.Context, q db.Querier, workspaceID string) (i
 func insertChannel(ctx context.Context, tx *db.Tx, s scope, c channelRow) error {
 	now := tx.Now().UnixMilli()
 	_, err := tx.ExecContext(ctx, `INSERT INTO notification_channels
-		(id, workspace_id, name, type, enabled, is_default, lang, tz, config, created_by, created, updated)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		c.ID, s.id, c.Name, c.Type, c.Enabled, c.IsDefault, c.Lang, c.TZ, c.envelope, c.CreatedBy, now, now)
+		(id, workspace_id, name, type, enabled, is_default, lang, tz, config, created_by, rid, created, updated)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		c.ID, s.id, c.Name, c.Type, c.Enabled, c.IsDefault, c.Lang, c.TZ, c.envelope, c.CreatedBy, c.rid, now, now)
 	return err
 }
 
@@ -100,8 +100,15 @@ func queryDeliveries(ctx context.Context, q db.Querier, where string, args ...an
 }
 
 func readChannel(ctx context.Context, q db.Querier, s scope, id string) (channelRow, error) {
-	c, err := scanChannel(q.QueryRowContext(ctx, `SELECT `+channelColumns+` FROM notification_channels
-		WHERE workspace_id IS ? AND id = ?`, s.id, id))
+	return oneChannel(ctx, q, "workspace_id IS ? AND id = ?", s.id, id)
+}
+
+func channelByRID(ctx context.Context, q db.Querier, s scope, rid string) (channelRow, error) {
+	return oneChannel(ctx, q, "workspace_id IS ? AND rid = ?", s.id, rid)
+}
+
+func oneChannel(ctx context.Context, q db.Querier, where string, args ...any) (channelRow, error) {
+	c, err := scanChannel(q.QueryRowContext(ctx, `SELECT `+channelColumns+` FROM notification_channels WHERE `+where, args...))
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, db.ErrNotFound
 	}

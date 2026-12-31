@@ -87,12 +87,18 @@ func readProject(ctx context.Context, q db.Querier, scope projectScope) (project
 		WHERE p.workspace_id=? AND p.id=? AND p.deleted_ms IS NULL`, scope.workspace, scope.project))
 }
 
-func insertProject(ctx context.Context, tx *db.Tx, scope projectScope, intID int64, name, platform, publicKey, hashEnvelope string) error {
+func insertProject(ctx context.Context, tx *db.Tx, scope projectScope, intID int64, name, platform, publicKey, hashEnvelope string, rid *string) error {
 	now := tx.Now().UnixMilli()
 	_, err := tx.ExecContext(ctx, `INSERT INTO error_projects
-		(id, workspace_id, int_id, name, platform, public_key, user_hash_key, created, updated)
-		VALUES (?,?,?,?,?,?,?,?,?)`, scope.project, scope.workspace, intID, name, platform, publicKey, hashEnvelope, now, now)
+		(id, workspace_id, int_id, name, platform, public_key, user_hash_key, rid, created, updated)
+		VALUES (?,?,?,?,?,?,?,?,?,?)`, scope.project, scope.workspace, intID, name, platform, publicKey, hashEnvelope, rid, now, now)
 	return err
+}
+
+func projectByRID(ctx context.Context, q db.Querier, workspace, rid string) (id string, err error) {
+	err = q.QueryRowContext(ctx, "SELECT id FROM error_projects WHERE workspace_id=? AND rid=? AND deleted_ms IS NULL",
+		workspace, rid).Scan(&id)
+	return id, storeError(err)
 }
 
 type issueRow struct {

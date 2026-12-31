@@ -106,6 +106,12 @@ func WorkspaceFrom(ctx context.Context) (Workspace, Role, bool) // Role = RoleNo
 - **S0-HTTP-19** A write handler runs one `db.Write`: `access.Require` (and `RequireConfirm` when the action needs
   it) inside the transaction, the change, then `access.Audit` — all or nothing. Test: a test-only route whose
   function fails after the audit insert leaves neither the change nor the audit row.
+- **S0-HTTP-20** The create of a site, a channel (of a workspace or the hub), a heartbeat, a server or an error project
+  may carry `rid` (1 to 64 characters `[A-Za-z0-9._-]`), which the form makes once per draft: a repeat with a `rid`
+  that already made an object there answers 201 with that object, checks no quota and creates, changes and audits
+  nothing, as long as the object exists. A repeated channel shows a webhook secret as the first answer did. A
+  repeated server gets a new enrollment code, because only the hash of the first one is stored; once an agent has
+  enrolled or the token was rotated it keeps its token, and the answer carries no code.
 
 ### Error codes
 

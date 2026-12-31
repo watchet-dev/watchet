@@ -15,7 +15,9 @@ export const heartbeatActions = (slug: string) => {
 	const path = (id: string, rest = '') => ws(slug, `/heartbeats/${id}${rest}`);
 	return {
 		get: (id: string, signal?: AbortSignal) => api.get<Heartbeat>(path(id), { signal }),
-		create: (draft: HeartbeatDraft) => api.post<Heartbeat>(ws(slug, '/heartbeats'), draft),
+		/** `rid` stays the same while a form is open, so a repeated send makes one heartbeat (S0-HTTP-20). */
+		create: (draft: HeartbeatDraft, rid: string) =>
+			api.post<Heartbeat>(ws(slug, '/heartbeats'), { ...draft, rid }),
 		update: (id: string, draft: HeartbeatDraft) => api.patch<Heartbeat>(path(id), draft),
 		pause: (id: string) => api.post<Heartbeat>(path(id, '/pause')),
 		resume: (id: string) => api.post<Heartbeat>(path(id, '/resume')),

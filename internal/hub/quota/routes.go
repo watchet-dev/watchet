@@ -27,7 +27,7 @@ func (s *Service) RegisterRoutes(r *httpx.Router, authz *access.Service, d *db.D
 		return err
 	}
 	if err := authz.RegisterAction(access.Action{
-		Name: limitsAction, Policy: access.Admin, Write: true, Confirm: true,
+		Name: limitsAction, Policy: access.Admin, Write: true, Confirm: true, Code: true,
 	}); err != nil {
 		return err
 	}

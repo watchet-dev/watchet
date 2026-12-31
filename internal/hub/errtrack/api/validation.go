@@ -48,13 +48,17 @@ type projectBody struct {
 	AlertEnvs           field[[]string] `json:"alert_envs"`
 }
 
-type createBody struct{ projectBody }
+type createBody struct {
+	projectBody
+	RID *string `json:"rid"` // a repeated request makes no second project (S0-HTTP-20)
+}
 
 func (b createBody) Validate() httpx.FieldErrors {
 	f := b.projectBody.Validate()
 	if !b.Name.set {
 		f.Add("name", httpx.NameError(""))
 	}
+	f.Add("rid", httpx.RIDError(b.RID))
 	return f
 }
 

@@ -10,6 +10,7 @@
 	import { errorMessage } from '#lib/utils/errors.js';
 	import { lines } from './logic.js';
 	import Modal from '#lib/components/common/Modal.svelte';
+	import { requestIds } from '#lib/components/common/requestIds.js';
 	import { changed } from '#lib/components/common/unsaved.js';
 	import PlatformPicker from './PlatformPicker.svelte';
 	import SetupGuide from './SetupGuide.svelte';
@@ -28,6 +29,7 @@
 	let busy = $state(false);
 	let err = $state<unknown>(null);
 	let created = $state<ProjectDetail | null>(null);
+	let ridOf = requestIds();
 	const opened = { name: '', platform: 'laravel', origins: '', rate: 60 };
 	const dirty = $derived(!created && changed(opened, { name, platform, origins, rate }));
 
@@ -39,6 +41,7 @@
 			rate = 60;
 			err = null;
 			created = null;
+			ridOf = requestIds();
 		}
 	});
 
@@ -47,11 +50,15 @@
 		busy = true;
 		err = null;
 		try {
-			created = await api.post<ProjectDetail>(ws(slug, '/errors/projects'), {
+			const draft = {
 				name: name.trim(),
 				platform,
 				allowed_origins: lines(origins),
 				rate_limit_per_min: rate
+			};
+			created = await api.post<ProjectDetail>(ws(slug, '/errors/projects'), {
+				...draft,
+				rid: ridOf(draft)
 			});
 			oncreated();
 		} catch (e) {

@@ -125,6 +125,47 @@ same address unless you set a separate machine URL. Every setting is in [Configu
 give agent traffic a host of its own, [`test/proxy/Caddyfile.split`](../test/proxy/Caddyfile.split) shows a
 Caddyfile that passes only the agent, backup, error-ingest and [heartbeat ping](heartbeats.md) routes there.
 
+### Visitors over IPv6
+
+The network above has IPv4 only. When your domain has an AAAA record, Docker accepts IPv6 visitors too, but passes them
+on under one address of its own. The hub then counts them as one visitor: wrong passwords of one of them can block
+sign-in for the others, and sessions and the audit log show that address. The network needs IPv6 as well.
+
+Docker then **turns on IPv6 forwarding for the whole machine**, and a kernel that forwards stops taking its IPv6 route
+from router advertisements. Before you start, look at `cat /proc/sys/net/ipv6/conf/eth0/accept_ra`, with your network
+interface in place of `eth0`. `0` or `2` is fine. With `1`, tell the kernel to keep accepting them:
+
+```sh
+echo 'net.ipv6.conf.eth0.accept_ra = 2' | sudo tee /etc/sysctl.d/90-accept-ra.conf
+sudo sysctl -p /etc/sysctl.d/90-accept-ra.conf
+```
+
+Then change `compose.yaml` (Docker 27 or newer) and run `docker compose down` and `docker compose up -d`. Take a prefix
+of your own instead of `fd12:3456:789a`: `fd` and ten random hex digits.
+
+```yaml
+# services → watchet → environment: both addresses of Caddy
+      WATCHET_TRUSTED_PROXIES: 172.30.89.2,fd12:3456:789a::2
+
+# services → caddy → networks
+      hub:
+        ipv4_address: 172.30.89.2
+        ipv6_address: fd12:3456:789a::2
+
+networks:
+  hub:
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: 172.30.89.0/24
+          ip_range: 172.30.89.128/25
+        - subnet: fd12:3456:789a::/64
+          ip_range: fd12:3456:789a::1:0/112
+```
+
+To check it, sign in over IPv6 and look at the address of your session under **Account**. The installer writes these
+lines by itself on a machine that forwards IPv6 already.
+
 ### Inside a private network
 
 Without a domain, leave out the `caddy` service, its volumes and `WATCHET_TRUSTED_PROXIES`, publish the hub's
@@ -285,6 +326,8 @@ applications.
 - **The hub does not start**: `docker compose logs watchet` names the setting that is wrong. An unreadable or
   wrong encryption key also stops the start, on purpose.
 - **The hub sees every visitor as Caddy's address**: `WATCHET_TRUSTED_PROXIES` must match the proxy's address.
+- **The hub sees all IPv6 visitors as one address** that starts with `172.30.89.`: see
+  [Visitors over IPv6](#visitors-over-ipv6).
 - **"Disk space is low"** under **Admin → System**: free space on the data disk. Below the
   `WATCHET_MIN_FREE_MB` floor the hub refuses error events and self-backups and stores no server metrics, so
   charts get a gap. Checks, alerts and the hourly cleanup go on: shorter retention under **Admin → Settings** frees

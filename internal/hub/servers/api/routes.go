@@ -113,9 +113,14 @@ type createBody struct {
 	Name    string   `json:"name"`
 	Tags    []string `json:"tags"`
 	GroupID *string  `json:"group_id"`
+	RID     *string  `json:"rid"` // a repeated request makes no second server (S0-HTTP-20)
 }
 
-func (createBody) Validate() httpx.FieldErrors { return nil }
+func (b createBody) Validate() httpx.FieldErrors {
+	f := httpx.FieldErrors{}
+	f.Add("rid", httpx.RIDError(b.RID))
+	return f
+}
 
 type patchBody map[string]json.RawMessage
 
@@ -149,7 +154,7 @@ func (a *Routes) create(w http.ResponseWriter, r *http.Request) error {
 	}
 	ctx := r.Context()
 	return write(a, w, r, manage, http.StatusCreated, func(tx *db.Tx, ws, actor string) (servers.Enrollment, error) {
-		return a.Servers.Create(ctx, tx, ws, actor, body.Name, body.Tags, body.GroupID)
+		return a.Servers.Create(ctx, tx, ws, actor, body.Name, body.Tags, body.GroupID, body.RID)
 	})
 }
 

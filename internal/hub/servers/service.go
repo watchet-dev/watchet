@@ -137,10 +137,36 @@ func (s *Service) updateCmd() string {
 	return "curl -fsSL '" + release.Repository + "/releases/download/v" + s.release + "/install-agent.sh' | sudo sh"
 }
 
+// repeated answers a create whose request already made a server (S0-HTTP-20). The hub keeps only the hash of the first
+// code, so the server gets a new one, or none once an agent has used the first.
+func (s *Service) repeated(ctx context.Context, tx *db.Tx, ws, rid string) (Enrollment, error) {
+	id, err := serverByRID(ctx, tx, ws, rid)
+	if err != nil {
+		return Enrollment{}, err
+	}
+	issue, hash, err := s.issue(tx.Now())
+	if err != nil {
+		return Enrollment{}, err
+	}
+	if renewed, err := renewCode(ctx, tx, ws, id, hash, issue.ExpiresMS); err != nil {
+		return Enrollment{}, err
+	} else if !renewed {
+		issue = Enrollment{}
+	}
+	item, err := s.Get(ctx, tx, ws, id)
+	issue.Server = &item
+	return issue, err
+}
+
 // Create stores a server and its one-time enrollment code in the caller's transaction.
-func (s *Service) Create(ctx context.Context, tx *db.Tx, ws, actor, name string, tags []string, group *string) (Enrollment, error) {
+func (s *Service) Create(ctx context.Context, tx *db.Tx, ws, actor, name string, tags []string, group, rid *string) (Enrollment, error) {
 	if !validName(name) || !validTags(tags) {
 		return Enrollment{}, badFields()
+	}
+	if rid != nil {
+		if first, err := s.repeated(ctx, tx, ws, *rid); !errors.Is(err, db.ErrNotFound) {
+			return first, err
+		}
 	}
 	if err := groups.Require(ctx, tx, ws, group); err != nil {
 		return Enrollment{}, err
@@ -161,7 +187,7 @@ func (s *Service) Create(ctx context.Context, tx *db.Tx, ws, actor, name string,
 	if err != nil {
 		return Enrollment{}, err
 	}
-	if err := insertServer(ctx, tx, ws, id, name, encoded, group, hash, issue.ExpiresMS); err != nil {
+	if err := insertServer(ctx, tx, ws, id, name, encoded, group, rid, hash, issue.ExpiresMS); err != nil {
 		return Enrollment{}, err
 	}
 	item, err := s.Get(ctx, tx, ws, id)

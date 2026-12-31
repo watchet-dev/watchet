@@ -26,6 +26,12 @@ func readGroup(ctx context.Context, q db.Querier, ws, id string) (Group, error) 
 	return scanGroup(q.QueryRowContext(ctx, groupSelect+" AND id=?", ws, id))
 }
 
+// Purge deletes every group of a deleted workspace.
+func Purge(ctx context.Context, tx *db.Tx, ws string) error {
+	_, err := tx.ExecContext(ctx, "DELETE FROM item_groups WHERE workspace_id=?", ws)
+	return err
+}
+
 func listGroups(ctx context.Context, q db.Querier, ws string) ([]Group, error) {
 	rows, err := q.QueryContext(ctx, groupSelect, ws)
 	if err != nil {

@@ -45,7 +45,7 @@ func stageActions() map[string]Action {
 	for _, name := range []string{
 		"user.admin", "user.status", "workspace.delete", "workspace.owner", "ownership_invite.create", "owner.transfer",
 		"user.totp_reset", "member.remove", "member.update", "member.self", "invite.create", "settings.netcheck",
-		"settings.urls", "settings.retention", "workspace.totp_off",
+		"settings.urls", "settings.retention", "workspace.totp_off", "workspace_invite.create",
 	} {
 		a := actions[name]
 		a.Code = true

@@ -24,7 +24,7 @@
 	$effect(() => res.start());
 	const items = $derived(res.data?.items ?? []);
 
-	const ridOf = requestIds();
+	let ridOf = requestIds();
 	let text = $state('');
 	let error = $state('');
 	let busy = $state(false);
@@ -37,7 +37,8 @@
 		busy = true;
 		error = '';
 		try {
-			await act.addMessage(incident, body, ridOf([body, items.length]));
+			await act.addMessage(incident, body, ridOf(body));
+			ridOf = requestIds();
 			text = '';
 			toast.success(t('status.toast.message'));
 			void res.refresh();

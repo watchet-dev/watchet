@@ -14,6 +14,7 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import CloseConfirm from '#lib/components/common/CloseConfirm.svelte';
 	import { CloseGuard } from '#lib/components/common/closeGuard.svelte.js';
+	import { requestIds } from '#lib/components/common/requestIds.js';
 	import { changed } from '#lib/components/common/unsaved.js';
 	import GroupSelect from '#lib/components/groups/GroupSelect.svelte';
 	import SiteFormMain from './SiteFormMain.svelte';
@@ -40,6 +41,7 @@
 	let muteInput = $state<HTMLInputElement | null>(null);
 	/** Ends with this opening: the sheet can close and open on another site before an answer comes. */
 	let opening = new AbortController();
+	let ridOf = requestIds();
 
 	$effect(() => {
 		if (!open) return;
@@ -48,6 +50,7 @@
 		alert = null;
 		tested = null;
 		loading = testing = false;
+		ridOf = requestIds();
 		form = emptyForm();
 		initial = emptyForm();
 		unread = !!siteId;
@@ -119,9 +122,10 @@
 		saving = true;
 		alert = null;
 		try {
+			const draft = toDraft(form);
 			const s = siteId
-				? await api.patch<Site>(ws(slug, `/sites/${siteId}`), toDraft(form))
-				: await api.post<Site>(ws(slug, '/sites'), toDraft(form));
+				? await api.patch<Site>(ws(slug, `/sites/${siteId}`), draft)
+				: await api.post<Site>(ws(slug, '/sites'), { ...draft, rid: ridOf(draft) });
 			open = false;
 			onsaved(s);
 		} catch (e) {

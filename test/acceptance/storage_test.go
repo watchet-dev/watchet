@@ -298,7 +298,7 @@ func TestS0_A10_S0_MIG_6_S0_RUN_3_Upgrade(t *testing.T) {
 		h.StartReady(3 * time.Second)
 		verifyUpgrade(t, h.Dir, latestMigration(t))
 		h.Stop()
-		files, err := filepath.Glob(filepath.Join(h.Dir, "pre-*-from-v3.db"))
+		files, err := filepath.Glob(filepath.Join(h.Dir, "pre-*-from-v3-*.db"))
 		if err != nil || len(files) != 1 {
 			t.Fatal("pre-migration snapshot missing")
 		}

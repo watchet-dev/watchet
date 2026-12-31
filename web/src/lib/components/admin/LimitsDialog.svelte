@@ -1,17 +1,21 @@
 <script lang="ts">
 	// Limits of a workspace (GET/PATCH /workspaces/{id}/limits, S1-API-8): its quotas and whether its
-	// checks may reach private targets. The PATCH needs a confirm token, so the password is asked here.
+	// checks may reach private targets. The PATCH needs a confirm token, so the password is asked here,
+	// with a code when two-factor sign-in is on (S18-CNF-1).
 	import { api } from '#lib/api/http.js';
 	import type { Workspace, WorkspaceLimits } from '#lib/api/types/admin.js';
 	import Callout from '#lib/components/common/Callout.svelte';
+	import CodeField from '#lib/components/common/CodeField.svelte';
 	import Modal from '#lib/components/common/Modal.svelte';
 	import { changed } from '#lib/components/common/unsaved.js';
 	import PasswordField from '#lib/components/common/PasswordField.svelte';
 	import Skeleton from '#lib/components/common/Skeleton.svelte';
 	import { withConfirm } from '#lib/components/common/confirm.js';
 	import { toast } from '#lib/components/common/toast.js';
+	import { needsCode } from '#lib/components/common/twofactor.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import { auth } from '#lib/stores/auth.svelte.js';
 	import { errorMessage } from '#lib/utils/errors.js';
 	import LimitsFields from './LimitsFields.svelte';
 	import {
@@ -37,17 +41,20 @@
 	});
 	let password = $state('');
 	let pwError = $state<string>();
+	let code = $state('');
+	let codeError = $state<string>();
 	let serverErrors = $state<Record<string, string>>({});
 	let message = $state<string>();
 	let busy = $state(false);
 
+	const withCode = $derived(needsCode('workspace.limits', auth.me?.user.totp ?? false));
 	const path = $derived(`/workspaces/${encodeURIComponent(workspace.id)}/limits`);
 
 	$effect(() => {
 		if (!open) return;
 		current = null;
-		password = '';
-		pwError = message = undefined;
+		password = code = '';
+		pwError = codeError = message = undefined;
 		serverErrors = {};
 		api.get<WorkspaceLimits>(path).then(
 			(l) => {
@@ -68,14 +75,17 @@
 	// The password is cheap to retype and does not count as unsaved input.
 	const dirty = $derived(current !== null && changed(draftOfLimits(current), draft));
 	const ready = $derived(
-		Object.keys(patch).length > 0 && invalidLimits(draft).length === 0 && password.length > 0
+		Object.keys(patch).length > 0 &&
+			invalidLimits(draft).length === 0 &&
+			password.length > 0 &&
+			(!withCode || code.trim().length > 0)
 	);
 
 	async function handleSubmit(e: SubmitEvent) {
 		e.preventDefault();
 		if (!ready || busy) return;
 		busy = true;
-		pwError = message = undefined;
+		pwError = codeError = message = undefined;
 		serverErrors = {};
 		const r = await withConfirm(
 			password,
@@ -84,7 +94,8 @@
 			async (token) => {
 				onsaved?.(await api.patch<WorkspaceLimits>(path, patch, { confirm: token }));
 			},
-			'settings'
+			'settings',
+			withCode ? code : ''
 		);
 		busy = false;
 		if (r.ok) {
@@ -93,6 +104,7 @@
 			return;
 		}
 		pwError = r.password;
+		codeError = r.code;
 		// Field errors come as "limits.<name>"; an unknown quota is reported on "limits" itself.
 		serverErrors = Object.fromEntries(
 			Object.entries(r.fields).map(([k, v]) => [k.replace('limits.', ''), v])
@@ -113,6 +125,7 @@
 		{#if current}
 			<LimitsFields {current} bind:draft {errors} />
 			<PasswordField bind:value={password} error={pwError} />
+			{#if withCode}<CodeField bind:value={code} error={codeError} />{/if}
 		{:else if !message}
 			<Skeleton rows={3} height={56} />
 		{/if}

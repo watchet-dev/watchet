@@ -41,11 +41,28 @@ type Server struct {
 	Fields          map[string]any  `json:"-"`
 }
 
-func insertServer(ctx context.Context, tx *db.Tx, ws, id, name, tags string, group *string, code [32]byte, expiry int64) error {
+func insertServer(ctx context.Context, tx *db.Tx, ws, id, name, tags string, group, rid *string, code [32]byte, expiry int64) error {
 	now := tx.Now().UnixMilli()
-	_, err := tx.ExecContext(ctx, `INSERT INTO servers(id,workspace_id,name,tags,group_id,enroll_code_hash,enroll_expires_ms,created,updated)
- VALUES (?,?,?,?,?,?,?,?,?)`, id, ws, name, tags, group, code[:], expiry, now, now)
+	_, err := tx.ExecContext(ctx, `INSERT INTO servers(id,workspace_id,name,tags,group_id,rid,enroll_code_hash,enroll_expires_ms,created,updated)
+ VALUES (?,?,?,?,?,?,?,?,?,?)`, id, ws, name, tags, group, rid, code[:], expiry, now, now)
 	return err
+}
+
+func serverByRID(ctx context.Context, q db.Querier, ws, rid string) (id string, err error) {
+	err = q.QueryRowContext(ctx, "SELECT id FROM servers WHERE workspace_id=? AND rid=?", ws, rid).Scan(&id)
+	return id, notFound(err)
+}
+
+// renewCode gives a server that never had an agent another enrollment code; false when one has enrolled or its token
+// was rotated since.
+func renewCode(ctx context.Context, tx *db.Tx, ws, id string, code [32]byte, expiry int64) (bool, error) {
+	result, err := tx.ExecContext(ctx, `UPDATE servers SET enroll_code_hash=?,enroll_expires_ms=?,updated=?
+ WHERE workspace_id=? AND id=? AND token_gen=0`, code[:], expiry, tx.Now().UnixMilli(), ws, id)
+	if err != nil {
+		return false, err
+	}
+	n, err := result.RowsAffected()
+	return n == 1, err
 }
 
 // GroupCounts counts a workspace's servers per group (a groups.Counter).

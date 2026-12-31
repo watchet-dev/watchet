@@ -26,6 +26,7 @@
 	import ChannelTypes from './ChannelTypes.svelte';
 	import HubBotConnect from './HubBotConnect.svelte';
 	import Modal from '#lib/components/common/Modal.svelte';
+	import { requestIds } from '#lib/components/common/requestIds.js';
 	import { changed } from '#lib/components/common/unsaved.js';
 	import { alertsPath } from './scope.js';
 	import TestSend from './TestSend.svelte';
@@ -55,6 +56,7 @@
 	let saved = $state<'' | 'saved' | 'connected'>('');
 	let bot = $state('');
 	let secret = $state('');
+	let ridOf = requestIds();
 
 	$effect(() => {
 		if (!open) return;
@@ -67,6 +69,7 @@
 			errors = {};
 			saved = '';
 			secret = '';
+			ridOf = requestIds();
 		});
 	});
 
@@ -96,12 +99,13 @@
 		errors = {};
 		saved = '';
 		try {
+			const body = createBody(draft);
 			const c = current
 				? await api.patch<Channel>(
 						alertsPath(slug, `/channels/${current.id}`),
 						patchBody(current, draft)
 					)
-				: await api.post<Channel>(alertsPath(slug, '/channels'), createBody(draft));
+				: await api.post<Channel>(alertsPath(slug, '/channels'), { ...body, rid: ridOf(body) });
 			show(c, 'saved');
 		} catch (err) {
 			errors = channelErrors(err, draft.type);
