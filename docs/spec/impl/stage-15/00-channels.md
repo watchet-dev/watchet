@@ -114,7 +114,7 @@ allowed.
 
 ## Limits
 
-- **S15-LIM-1** Every email attempt, alerts and channel tests alike, first reserves one email per recipient in a
+- **S15-LIM-1** Every email attempt, alerts and channel tests alike (one exception: `S1-ENG-18`), first reserves one email per recipient in a
   write transaction, only while the emails of the last 24 hours plus these stay within the hub's
   `daily_limit` and, for a workspace channel, the workspace's `emails_day` limit. Over a limit no connection is
   made and the delivery is skipped, without retries, with `email_limit_workspace` or `email_limit_hub`; a test

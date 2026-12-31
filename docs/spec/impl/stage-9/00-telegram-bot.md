@@ -115,9 +115,9 @@ need a rebuild of `notification_channels`, whose `DROP` cascades into `alert_rul
 
   Times are in the channel's time zone, 24-hour; durations read `5 min`, `2 h 10 min`, `3 d 4 h`.
 - **S9-MSG-3** The fixed reason texts of sites, certificates, servers, containers, backups and workspace notices
-  are translated; an HTTP status reads `HTTP 502`. A recovery reason that only repeats the title (`recovered`,
-  `back online`, `latency normal`, `backup succeeded`) is left out. Any other text (an error message, a restic error, a health
-  component's detail) is shown as it came.
+  are translated, and so are the details of the hub's health components; an HTTP status reads `HTTP 502`. A recovery reason that only repeats the title (`recovered`,
+  `back online`, `latency normal`, `backup succeeded`) is left out. Any other text (an error message, a restic error) is shown as it
+  came.
 - **S9-MSG-4** The test notification (`Test notification`) says that Watchet can send alerts here and
   shows the workspace, the language, and the time zone with the current time there. The summary of collapsed
   alerts (`N more alerts: …`) and the direct `hub_health` message are in the channel's language too.

@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 // class says how a reason shows in a message.
@@ -26,6 +28,9 @@ type reasonRule struct {
 func (l Locale) reason(raw string) (string, class) {
 	if raw == "" {
 		return "", quiet
+	}
+	if list, ok := strings.CutPrefix(raw, "Could not record hub health in the database. "); ok {
+		return l.unrecordedHealth(list), shown
 	}
 	for _, r := range reasons {
 		if m := r.re.FindStringSubmatch(raw); m != nil {
@@ -371,9 +376,21 @@ var reasons = []reasonRule{
 		"The account of the owner {1} was disabled from the command line", "Учётная запись владельца {1} отключена из командной строки"),
 
 	// Hub health (internal/hub/alerting/jobs.go).
+	exact("component healthy", quiet, "The component works", "Компонент работает"),
 	exact("All components healthy", quiet, "All components healthy", "Все компоненты в порядке"),
-	pattern(`^Could not record hub health in the database\. (.*)$`, "Could not record hub health in the database. {1}",
-		"Не удалось записать состояние хаба в базу данных. {1}"),
+	pattern(`^free (\d+) MB < (\d+) MB$`, "{1} MB free, the hub needs {2} MB", "Свободно {1} МБ, хабу нужно {2} МБ"),
+	exact("the check does not answer", shown, "The check does not answer", "Проверка не отвечает"),
+	exact("not healthy", shown, "The component does not work", "Компонент не работает"),
+	exact("network offline", shown, "No connection to the internet", "Нет подключения к интернету"),
+	exact("no recent scheduled site checks", shown, "No scheduled site checks lately", "Давно не было плановых проверок сайтов"),
+	exact("metrics minute rollup is more than 10 minutes behind", shown,
+		"Server metrics are processed more than 10 minutes late", "Метрики серверов обрабатываются с опозданием больше 10 минут"),
+	exact("no successful hourly maintenance run in the past two hours", shown,
+		"The hourly cleanup has not succeeded for two hours", "Ежечасная очистка не выполняется уже два часа"),
+	exact("the public or machine URL of the hub does not resolve, so checks and messages are refused", shown,
+		"The public or machine URL of the hub does not resolve, so checks and messages are refused",
+		"Публичный или машинный URL хаба не разрешается в DNS, поэтому проверки и сообщения не выполняются"),
+	exact("the database does not take writes", shown, "The database does not take writes", "База данных не принимает записи"),
 }
 
 // applyErrors are the Russian texts of a failed storage change's causes (applyErrorTexts in internal/hub/backups).
@@ -420,6 +437,31 @@ var (
 	bucketTarget = regexp.MustCompile(`^bucket (.+) at (.+)$`)
 	serverTarget = regexp.MustCompile(`^SFTP storage "(.*)"(?: \((.+), path (.+)\))?$`)
 )
+
+// unrecordedHealth words the components of the message sent past the database, one a line (S1-ENG-18).
+func (l Locale) unrecordedHealth(list string) string {
+	lines := []string{l.t(text{"Could not record hub health in the database.", "Не удалось записать состояние хаба в базу данных."})}
+	for part := range strings.SplitSeq(list, "; ") {
+		if part != "" {
+			lines = append(lines, l.component(part))
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// component words "<component>: <detail>" of the message sent past the database (S1-ENG-18).
+func (l Locale) component(raw string) string {
+	name, detail, found := strings.Cut(raw, ": ")
+	if !found {
+		return raw
+	}
+	if known, ok := components[name]; ok {
+		name = l.t(known)
+		detail, _ = l.reason(detail)
+	}
+	first, size := utf8.DecodeRuneInString(name)
+	return string(unicode.ToUpper(first)) + name[size:] + ": " + detail
+}
 
 // target names a backup storage target of a reason: "hub storage", "bucket <name> at <endpoint>" or
 // `SFTP storage "<name>"`, for hub admins with its address and path.

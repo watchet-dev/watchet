@@ -2,12 +2,14 @@
 package health
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"regexp"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -55,9 +57,10 @@ func (s *status) record(err error) {
 }
 
 type registered struct {
-	name   string
-	check  Check
-	result status
+	name    string
+	check   Check
+	result  status
+	running atomic.Bool
 }
 
 // Registry owns cached health and its pre-start component registrations.
@@ -67,13 +70,16 @@ type Registry struct {
 	version    string
 	mu         sync.RWMutex
 	frozen     bool
-	database   status
+	database   registered
 	components []*registered
 }
 
 // New makes a registry with optimistic health before the first probe.
 func New(c clock.Clock, d *db.DB, version string) *Registry {
-	return &Registry{clock: c, db: d, version: version, database: status{Component: Component{OK: true}}}
+	r := &Registry{clock: c, db: d, version: version}
+	r.database.check = func(ctx context.Context) error { return d.Write(ctx, func(*db.Tx) error { return nil }) }
+	r.database.result.OK = true
+	return r
 }
 
 var validName = regexp.MustCompile(`^[a-z_]{2,32}$`)
@@ -104,7 +110,7 @@ func (r *Registry) Freeze() { r.mu.Lock(); defer r.mu.Unlock(); r.frozen = true 
 func (r *Registry) Snapshot() Snapshot {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	out := Snapshot{OK: r.database.OK, DBOK: r.database.OK, Version: r.version, Components: make(map[string]Component, len(r.components))}
+	out := Snapshot{OK: r.database.result.OK, DBOK: r.database.result.OK, Version: r.version, Components: make(map[string]Component, len(r.components))}
 	for _, c := range r.components {
 		out.Components[c.name] = c.result.Component
 		out.OK = out.OK && c.result.OK
@@ -112,7 +118,8 @@ func (r *Registry) Snapshot() Snapshot {
 	return out
 }
 
-// Probe runs one evaluation of the database and every component.
+// Probe runs one evaluation of the database and every component. It always ends: a check that does not return in time
+// counts as failed.
 func (r *Registry) Probe(ctx context.Context) error {
 	r.mu.RLock()
 	components := append([]*registered(nil), r.components...)
@@ -121,25 +128,53 @@ func (r *Registry) Probe(ctx context.Context) error {
 	componentErrors := make([]error, len(components))
 	for i, c := range components {
 		checks.Go(func() {
-			checkCtx, cancel := clock.WithTimeout(ctx, r.clock, 2*time.Second)
-			defer cancel()
-			componentErrors[i] = c.check(checkCtx)
-			if componentErrors[i] == nil && checkCtx.Err() != nil {
-				componentErrors[i] = checkCtx.Err()
-			}
+			componentErrors[i] = r.ask(ctx, c, 2*time.Second)
 		})
 	}
-	dbCtx, cancel := clock.WithTimeout(ctx, r.clock, 5*time.Second)
-	databaseErr := r.db.Write(dbCtx, func(*db.Tx) error { return nil })
-	cancel()
+	databaseErr := r.ask(ctx, &r.database, 5*time.Second)
 	checks.Wait()
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.database.record(databaseErr)
+	r.database.result.record(databaseErr)
 	for i, c := range components {
 		c.result.record(componentErrors[i])
 	}
 	return nil
+}
+
+// answerGrace is how long a check may take to return after its context ended, in real time.
+const answerGrace = time.Second
+
+var errNoAnswer = errors.New("the check does not answer")
+
+// ask runs a check and waits for it no longer than the limit: a call on a stalled disk ignores its context. Such a
+// check is not started again until it returns.
+func (r *Registry) ask(ctx context.Context, c *registered, limit time.Duration) error {
+	if !c.running.CompareAndSwap(false, true) {
+		return errNoAnswer
+	}
+	ctx, cancel := clock.WithTimeout(ctx, r.clock, limit)
+	defer cancel()
+	answer := make(chan error, 1)
+	go func() {
+		err := c.check(ctx)
+		c.running.Store(false)
+		answer <- err
+	}()
+	var err error
+	select {
+	case err = <-answer:
+	case <-ctx.Done():
+		// A check that heeds its context returns now, with an error of its own.
+		grace := clock.Real().NewTimer(answerGrace)
+		defer grace.Stop()
+		select {
+		case err = <-answer:
+		case <-grace.C():
+			return errNoAnswer
+		}
+	}
+	return cmp.Or(err, ctx.Err())
 }
 
 // Handler writes the cached health snapshot without making a database call. Callers that detail approves get

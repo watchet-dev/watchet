@@ -110,7 +110,7 @@ func (s *Service) Send(ctx context.Context, raw json.RawMessage, m notify.Messag
 	if id, ok := notify.Workspace(ctx); ok {
 		scope = &id
 	}
-	reservation, err := s.reserve(ctx, scope, m.ShareKey(), len(c.To))
+	reservation, err := s.reserveFor(ctx, scope, m, len(c.To))
 	if err != nil {
 		return err
 	}
@@ -118,14 +118,30 @@ func (s *Service) Send(ctx context.Context, raw json.RawMessage, m notify.Messag
 	if err == nil {
 		_, err = server.deliver(ctx, s.network, c.To, msg)
 	}
-	if err != nil {
+	if err != nil && reservation != "" {
 		// Nothing was accepted: the attempt does not count (S15-LIM-2).
-		if releaseErr := s.release(context.WithoutCancel(ctx), reservation); releaseErr != nil {
-			return errors.Join(err, releaseErr)
-		}
-		return err
+		return errors.Join(err, s.release(context.WithoutCancel(ctx), reservation))
 	}
-	return nil
+	return err
+}
+
+// directReserveWait bounds how long the message about a failing database waits for that database.
+const directReserveWait = 3 * time.Second
+
+// reserveFor is reserve, except that the message about a failing database goes out without a reservation when the
+// database takes none: at most one an hour does (S1-ENG-18). Limits still hold when they can be read.
+func (s *Service) reserveFor(ctx context.Context, workspaceID *string, m notify.Message, recipients int) (string, error) {
+	if !notify.Direct(ctx) {
+		return s.reserve(ctx, workspaceID, m.ShareKey(), recipients)
+	}
+	waitCtx, cancel := clock.WithTimeout(ctx, clock.Real(), directReserveWait)
+	defer cancel()
+	id, err := s.reserve(waitCtx, workspaceID, m.ShareKey(), recipients)
+	var skip *notify.Skip
+	if err != nil && !errors.As(err, &skip) {
+		return "", ctx.Err()
+	}
+	return id, err
 }
 
 // reserve counts an attempt against the limits before the hub connects (S15-LIM-1). The single writer makes the

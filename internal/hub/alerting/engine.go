@@ -9,6 +9,8 @@ import (
 	"path"
 	"regexp"
 	"strings"
+	"sync/atomic"
+	"time"
 
 	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/db"
@@ -34,6 +36,9 @@ type Engine struct {
 	wake      func()
 	direct    NotifierLookup
 	fallback  fallbackState
+
+	healthWait    time.Duration
+	healthWriting atomic.Bool
 }
 
 // New registers the platform's sources and kinds.
@@ -44,9 +49,9 @@ func New(d *db.DB, c clock.Clock, log *slog.Logger, publicURL func() string) *En
 	e := &Engine{
 		db: d, clock: c, log: log, publicURL: publicURL,
 		sources: map[string]SourceResolver{"hub": nil, "workspace": nil, "channel": nil},
-		kinds:   make(map[string]KindSpec),
+		kinds:   make(map[string]KindSpec), healthWait: healthWriteWait,
 	}
-	e.addKind(KindSpec{Name: "hub_health", SourceType: "hub", Severity: Critical, DefaultOn: true, HubLevel: true})
+	e.addKind(KindSpec{Name: hubHealth, SourceType: "hub", Severity: Critical, DefaultOn: true, HubLevel: true})
 	e.addKind(KindSpec{Name: "workspace_admin_joined", SourceType: "workspace", Severity: Info, Point: true, DefaultOn: true, Mandatory: true})
 	e.addKind(KindSpec{Name: "workspace_owner_changed", SourceType: "workspace", Severity: Info, Point: true, DefaultOn: true, Mandatory: true})
 	e.addKind(KindSpec{Name: floodKind, SourceType: "workspace", Severity: Warning, Point: true, DefaultOn: true})

@@ -40,6 +40,12 @@ func (l Locale) Message(a Alert) (title, body string) {
 		a.Name = a.Kind
 	}
 	k := phrasesOf(a.Kind)
+	if a.Kind == hubHealth && a.Detail != "" {
+		k = componentHealth
+		if name, ok := components[a.Detail]; ok {
+			a.Detail = l.t(name)
+		}
+	}
 	fill := func(s text) string { return l.t(s, "name", a.Name, "detail", a.Detail, "kind", a.Kind) }
 	reason, class := l.reason(a.Reason)
 	var lines []string

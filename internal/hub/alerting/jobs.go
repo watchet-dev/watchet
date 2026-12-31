@@ -1,8 +1,10 @@
 package alerting
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -22,15 +24,25 @@ type fallbackState struct {
 	last time.Time
 }
 
-func (s *fallbackState) allow(now time.Time) bool {
+func (s *fallbackState) due(now time.Time) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !s.last.IsZero() && now.Sub(s.last) < time.Hour {
-		return false
-	}
-	s.last = now
-	return true
+	return s.last.IsZero() || now.Sub(s.last) >= time.Hour
 }
+
+func (s *fallbackState) sent(now time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.last = now
+}
+
+const (
+	hubHealth = "hub_health"
+	// healthWriteWait bounds in real time how long the hub health job waits for the database writer.
+	healthWriteWait = 20 * time.Second
+)
+
+var errWriterStuck = errors.New("the database writer does not answer")
 
 // SetNotifierLookup wires direct hub health delivery outside the writer.
 func (e *Engine) SetNotifierLookup(lookup NotifierLookup) { e.direct = lookup }
@@ -81,35 +93,111 @@ func (e *Engine) remindIncidents(ctx context.Context) error {
 	})
 }
 
+// hubHealth keeps one incident per failing component of the hub (S1-ENG-17).
 func (e *Engine) hubHealth(ctx context.Context, snapshot health.Snapshot) error {
-	failed := make([]string, 0, len(snapshot.Components)+1)
+	failed := make(map[string]string, len(snapshot.Components)+1)
 	if !snapshot.DBOK {
-		failed = append(failed, "database")
+		failed["database"] = "the database does not take writes"
 	}
 	for name, status := range snapshot.Components {
 		if !status.OK {
-			failed = append(failed, strings.TrimSuffix(name+": "+status.Detail, ": "))
+			failed[name] = cmp.Or(status.Detail, "not healthy")
 		}
 	}
-	slices.Sort(failed)
-	event := Event{SourceType: "hub", SourceID: "hub", SourceName: "Hub health", Kind: "hub_health", Severity: Critical, URL: "/admin/system"}
-	event.Reason = truncate(strings.Join(failed, "; "), 500)
-	err := e.db.Write(ctx, func(tx *db.Tx) error {
-		if len(failed) > 0 {
-			return e.Open(ctx, tx, event)
-		}
-		event.Reason = "All components healthy"
-		return e.Resolve(ctx, tx, event)
-	})
-	if err != nil && ctx.Err() == nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, ErrInvalidEvent) {
-		e.sendHealthDirect(ctx, event)
+	err := e.writeBounded(ctx, func(ctx context.Context, tx *db.Tx) error { return e.recordHealth(ctx, tx, failed) })
+	switch {
+	case err == nil || ctx.Err() != nil || errors.Is(err, ErrInvalidEvent):
+		return err
+	case errors.Is(err, errWriterStuck) && snapshot.DBOK:
+		// One long transaction is not a failure yet: the health probe has to see it several times.
+		return err
 	}
+	lines := make([]string, 0, len(failed))
+	for _, name := range slices.Sorted(maps.Keys(failed)) {
+		lines = append(lines, name+": "+failed[name])
+	}
+	event := healthEvent("", truncate(strings.Join(lines, "; "), 500))
+	e.sendHealthDirect(ctx, event)
 	return err
 }
 
+func healthEvent(component, reason string) Event {
+	return Event{
+		SourceType: "hub", SourceID: "hub", DetailID: component, SourceName: "Hub health", Kind: hubHealth,
+		Severity: Critical, Reason: reason, URL: "/admin/system",
+	}
+}
+
+func (e *Engine) recordHealth(ctx context.Context, tx *db.Tx, failed map[string]string) error {
+	open, err := OpenDetails(ctx, tx, "", "hub", "hub")
+	if err != nil {
+		return err
+	}
+	for _, i := range open {
+		if _, failing := failed[i.DetailID]; i.Kind != hubHealth || failing {
+			continue
+		}
+		event := healthEvent(i.DetailID, "component healthy")
+		if i.DetailID != "" || len(failed) == 0 {
+			err = e.Resolve(ctx, tx, event)
+		} else {
+			// One incident for the whole hub, as earlier versions kept it, gives way to those of its components.
+			err = e.closeSilently(ctx, tx, event)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(failed)) {
+		if err := e.Open(ctx, tx, healthEvent(name, truncate(failed[name], 500))); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (e *Engine) closeSilently(ctx context.Context, tx *db.Tx, event Event) error {
+	i, err := openIncident(ctx, tx, nil, dedupeKey(event))
+	if err != nil || i.ID == "" {
+		return err
+	}
+	i.Reason = event.Reason
+	return e.resolve(ctx, tx, nil, i, true)
+}
+
+// writeBounded runs a write that must not wait for a stuck writer. A write left behind ends with its context, and the
+// next one is not started before that.
+func (e *Engine) writeBounded(ctx context.Context, fn func(context.Context, *db.Tx) error) error {
+	if !e.healthWriting.CompareAndSwap(false, true) {
+		return errWriterStuck
+	}
+	writeCtx, cancel := clock.WithTimeout(ctx, clock.Real(), e.healthWait)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		err := e.db.Write(writeCtx, func(tx *db.Tx) error { return fn(writeCtx, tx) })
+		e.healthWriting.Store(false)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+			return errWriterStuck
+		}
+		return err
+	case <-writeCtx.Done():
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return errWriterStuck
+	}
+}
+
+// sendHealthDirect tells the hub channels without the database, once an hour. The hour starts when a channel accepted
+// the message; until then every run tries again.
 func (e *Engine) sendHealthDirect(ctx context.Context, event Event) {
 	now := e.clock.Now()
-	if e.direct == nil || !e.fallback.allow(now) {
+	if e.direct == nil || !e.fallback.due(now) {
 		return
 	}
 	channels, err := enabledChannels(ctx, e.db.Reader(), nil)
@@ -129,7 +217,9 @@ func (e *Engine) sendHealthDirect(ctx context.Context, event Event) {
 			defer cancel()
 			if err := e.direct(sendCtx, c.ID, d.message(c)); err != nil {
 				e.log.WarnContext(ctx, "direct hub health delivery failed", "channel_id", c.ID)
+				return
 			}
+			e.fallback.sent(now)
 		})
 	}
 	attempts.Wait()

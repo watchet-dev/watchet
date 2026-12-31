@@ -178,7 +178,7 @@ func TestS1_ENG_17_S1_ENG_18_HubHealth(t *testing.T) {
 			t.Fatal("write failure hidden")
 		}
 	}
-	if len(direct) != 1 || !strings.Contains((<-direct).Body, "disk: full; network: offline") {
+	if len(direct) != 1 || !strings.Contains((<-direct).Body, "Disk space: full\nInternet connection: offline") {
 		t.Fatal("direct fallback missing ordered reasons or ignored rate limit")
 	}
 	setup("DROP TRIGGER refuse_health")
@@ -190,7 +190,8 @@ func TestS1_ENG_17_S1_ENG_18_HubHealth(t *testing.T) {
 		t.Fatal(err)
 	}
 	var state string
-	if err := d.Reader().QueryRowContext(ctx, "SELECT state FROM incidents WHERE kind = 'hub_health'").Scan(&state); err != nil || state != "resolved" {
+	if err := d.Reader().QueryRowContext(ctx, `SELECT group_concat(detail_id || ' ' || state) FROM
+		(SELECT detail_id, state FROM incidents WHERE kind = 'hub_health' ORDER BY detail_id)`).Scan(&state); err != nil || state != "disk resolved,network resolved" {
 		t.Fatalf("hub incident = %q, %v", state, err)
 	}
 }

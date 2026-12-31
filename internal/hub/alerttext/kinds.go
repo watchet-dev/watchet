@@ -131,7 +131,7 @@ var kinds = map[string]phrases{
 		problem:  text{"The hub's own backup failed", "Бэкап самого хаба не удался"},
 		recovery: text{"The hub's own backup works again", "Бэкап самого хаба снова выполняется"},
 	},
-	"hub_health": {
+	hubHealth: {
 		problem:  text{"The hub has a problem", "Проблема в работе хаба"},
 		recovery: text{"The hub works normally again", "Хаб снова работает нормально"},
 	},
@@ -155,4 +155,23 @@ var kinds = map[string]phrases{
 	"backup_target_review":         notice("A backup storage change waits for approval", "Смена хранилища бэкапов ждёт одобрения"),
 	"workspace_admin_joined":       notice("Hub admin joined {name}", "Администратор хаба вошёл в {name}"),
 	"workspace_owner_changed":      notice("Owner change in {name}", "Смена владельца в {name}"),
+}
+
+const hubHealth = "hub_health"
+
+// componentHealth words hub_health about one component of the hub, components names those.
+var componentHealth = phrases{
+	problem:  text{"The hub has a problem: {detail}", "Проблема в работе хаба: {detail}"},
+	recovery: text{"The hub's problem is over: {detail}", "Проблема в работе хаба устранена: {detail}"},
+}
+
+var components = map[string]text{
+	"checks":           {"site checks", "проверки сайтов"},
+	"database":         {"database writes", "запись в базу данных"},
+	"db_integrity":     {"database integrity", "целостность базы данных"},
+	"disk":             {"disk space", "место на диске"},
+	"egress_addresses": {"list of the hub's own addresses", "список собственных адресов хаба"},
+	"maintenance":      {"hourly cleanup", "ежечасная очистка"},
+	"metrics_rollup":   {"processing of server metrics", "обработка метрик серверов"},
+	"network":          {"internet connection", "подключение к интернету"},
 }

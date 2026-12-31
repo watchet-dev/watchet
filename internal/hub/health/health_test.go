@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -102,4 +103,42 @@ func TestS0_HLT_1_S0_HLT_2_S0_HLT_3_S0_HTTP_8_CachedHealth(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkHTTP(200)
+}
+
+func TestS0_HLT_2_CheckThatNeverReturns(t *testing.T) {
+	t.Parallel()
+	d, err := db.Open(t.Context(), db.Options{Path: filepath.Join(t.TempDir(), "watchet.db"), Clock: clock.Real()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := d.Close(context.WithoutCancel(t.Context())); err != nil {
+			t.Error(err)
+		}
+	}()
+	r := New(clock.Real(), d, "test")
+	block := make(chan struct{})
+	var calls atomic.Int32
+	if err := r.Register("stalled", func(context.Context) error { calls.Add(1); <-block; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	r.Freeze()
+	for range 3 {
+		if err := r.Probe(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := r.Snapshot()
+	if got.OK || !got.DBOK || got.Components["stalled"].OK || calls.Load() != 1 {
+		t.Fatalf("snapshot behind a stalled check = %+v after %d calls", got, calls.Load())
+	}
+	close(block)
+	for deadline := time.Now().Add(30 * time.Second); !r.Snapshot().OK; {
+		if time.Now().After(deadline) {
+			t.Fatal("the component did not recover")
+		}
+		if err := r.Probe(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
