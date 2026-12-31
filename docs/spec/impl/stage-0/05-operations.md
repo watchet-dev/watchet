@@ -297,13 +297,14 @@ test, coverage gates, trace, itest, size; no fuzz, owner 2026-12-16).
 
 - **S0-CI-1** On pull requests to `main` and pushes to `main`, and only in `watchet-dev/watchet` (owner, 2026-12-15),
   `ci.yml` runs in parallel jobs: `test` (`make test-shard`: the packages of `make test` in `SHARDS` parts, with
-  `-race`), `acceptance` (`test-sites`, `test-hostproc`, `itest`, `memtest`) and, after both, `trace` (`make
-  merge-shards`: the results of the parts together, which fails when a package finished in no part, and the coverage
-  gates; `make trace` over all results). `tools/shard.sh` puts every package into exactly one part. A new push to a pull
-  request cancels the run of its previous one; a run of `main` is never cancelled. `fuzz` with 60 s per target runs
-  nightly and when started by hand (owner, 2026-12-16). No job
-  runs `lint`, `webcheck`, `size`, `notices`, `test-storage`, `acceptance-stage5`, `itest-backup`, `itest-s3`,
-  `itest-sftp`, `proxytest` and `installtest`: they are steps of `make verify` only.
+  `-race`), `acceptance` (`test-sites`, `test-hostproc`, `itest`, `memtest`), `lint`, `web` (`webcheck`, `web`,
+  `notices` and a build of the hub image, which is started once and published nowhere) and, after the first two,
+  `trace` (`make merge-shards`: the results of the parts together, which fails when a package finished in no part, and
+  the coverage gates; `make trace` over all results). `tools/shard.sh` puts every package into exactly one part. A new
+  push to a pull request cancels the run of its previous one; a run of `main` is never cancelled. `fuzz` with 60 s per
+  target runs nightly and when started by hand (owner, 2026-12-16), and so does `lint`, whose `govulncheck` can fail
+  without a change. Only runs of `main` save build caches. No job runs `size`, `test-storage`, `acceptance-stage5`,
+  `itest-backup`, `itest-s3`, `itest-sftp`, `proxytest` and `installtest`: they are steps of `make verify` only.
 - **S0-CI-2** Every third-party action is pinned by commit SHA; the default token permission is `contents: read`;
   `ci.yml` and `release.yml` are the only workflows, and only `release.yml` gets write permissions: `contents:
   write` for the release and `packages: write` for the image (checked by a test in `internal/archtest` that reads the

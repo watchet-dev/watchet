@@ -1,6 +1,7 @@
 name: CI
 # The whole suite under the race detector, which the reference Pi cannot run (39-bit address space), in parallel jobs
-# (S0-CI-1). `trace` puts their results together: the coverage gates and the requirement IDs need all of them.
+# (S0-CI-1). `trace` puts their results together: the coverage gates and the requirement IDs need all of them. `lint`
+# and `web` check and build what a release ships.
 # Only the public repository runs the jobs (owner, 2026-12-15); fuzz runs nightly and when started by hand
 # (owner, 2026-12-16). A crasher fails the job, and its input is printed in the log for testdata/fuzz.
 # A change only to project memory or to these notes starts no run (owner, 2026-12-16). Specs and evidence still
@@ -41,15 +42,29 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+      - &checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - &go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
         with:
           go-version: '1.27.5'
+          cache: false
+      # Each job has a build cache of its own: they compile with different flags. Only runs of main save one, and every
+      # run starts from the newest.
+      - &go-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-${{ github.job }}${{ matrix.shard }}-${{ github.run_id }}
+          restore-keys: go-${{ github.job }}${{ matrix.shard }}-
       # The ping tests (S11-EGR-4, S11-PNG-1) need unprivileged ICMP sockets, which the runner leaves off.
-      - run: sudo sysctl -w net.ipv4.ping_group_range='0 2147483647'
+      - &ping
+        run: sudo sysctl -w net.ipv4.ping_group_range='0 2147483647'
       - run: make test-shard SHARD=${{ matrix.shard }}
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -57,16 +72,22 @@ jobs:
           name: results-shard-${{ matrix.shard }}
           path: dist/shard-*
           overwrite: true
+      - &save-go-cache
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-${{ github.job }}${{ matrix.shard }}-${{ github.run_id }}
   acceptance:
     if: github.repository == 'watchet-dev/watchet' && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
-        with:
-          go-version: '1.27.5'
-      # The ping tests (S11-EGR-4, S11-PNG-1) need unprivileged ICMP sockets, which the runner leaves off.
-      - run: sudo sysctl -w net.ipv4.ping_group_range='0 2147483647'
+      - *checkout
+      - *go
+      - *go-cache
+      - *ping
       - run: make test-sites test-hostproc itest memtest
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -74,29 +95,84 @@ jobs:
           name: results-acceptance
           path: dist/test-*.json
           overwrite: true
+      - *save-go-cache
   trace:
     needs: [test, acceptance]
     if: github.repository == 'watchet-dev/watchet' && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
-        with:
-          go-version: '1.27.5'
+      - *checkout
+      - *go
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           pattern: results-*
           path: dist
           merge-multiple: true
       - run: make merge-shards trace REQUIRE_STORAGE=0 REQUIRE_BACKUP=0
+  # Nightly as well: govulncheck then tells of a vulnerability that became known after the last change.
+  lint:
+    if: github.repository == 'watchet-dev/watchet'
+    runs-on: ubuntu-latest
+    env:
+      GOLANGCI_LINT_VERSION: 2.15.0
+      GOLANGCI_LINT_SHA256: 9b7fe6a6bf6334b98decf8d86b11415ea7889afdabdd1959fdce23af2a9ebcea
+    steps:
+      - *checkout
+      - *go
+      - *go-cache
+      - &lint-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/.cache/golangci-lint
+          key: golangci-lint-${{ github.run_id }}
+          restore-keys: golangci-lint-
+      - name: Install golangci-lint
+        run: |
+          name="golangci-lint-$GOLANGCI_LINT_VERSION-linux-amd64"
+          curl -fsSL --proto '=https' --proto-redir '=https' -o "$RUNNER_TEMP/lint.tar.gz" \
+            "https://github.com/golangci/golangci-lint/releases/download/v$GOLANGCI_LINT_VERSION/$name.tar.gz"
+          echo "$GOLANGCI_LINT_SHA256  $RUNNER_TEMP/lint.tar.gz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/lint"
+          tar -xzf "$RUNNER_TEMP/lint.tar.gz" -C "$RUNNER_TEMP/lint" --strip-components=1 "$name/golangci-lint"
+          echo "$RUNNER_TEMP/lint" >> "$GITHUB_PATH"
+      - run: make lint
+      - *save-go-cache
+      - if: github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/.cache/golangci-lint
+          key: golangci-lint-${{ github.run_id }}
+  # The SPA and the hub image, built as the release builds them and published nowhere.
+  web:
+    if: github.repository == 'watchet-dev/watchet' && github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - *checkout
+      - *go
+      - *go-cache
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/.local/share/pnpm/store
+          key: pnpm-${{ hashFiles('web/pnpm-lock.yaml') }}
+      - run: corepack enable && pnpm install --frozen-lockfile
+        working-directory: web
+      - run: make webcheck web notices
+      - name: Build the hub image
+        run: |
+          docker build --file deploy/Dockerfile --tag watchet:ci .
+          docker run --rm watchet:ci version
+      - *save-go-cache
   fuzz:
     if: github.repository == 'watchet-dev/watchet' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
-        with:
-          go-version: '1.27.5'
+      - *checkout
+      - *go
+      - *go-cache
       - run: make fuzz FUZZTIME=60s
       - if: failure()
         run: |
@@ -104,3 +180,5 @@ jobs:
             echo "=== $file"
             cat "$file"
           done
+      # The inputs found so far are part of the build cache, so the next night goes on from them.
+      - *save-go-cache
