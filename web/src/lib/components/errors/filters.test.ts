@@ -3,12 +3,15 @@ import { filtersFromQuery, filtersUrl } from './filters.js';
 
 describe('filtersFromQuery', () => {
 	it('reads every filter of the issue table from the URL', () => {
-		const q = new URLSearchParams('status=all&project=p1&level=fatal&environment=prod&q=boom');
+		const q = new URLSearchParams(
+			'status=all&project=p1&level=fatal&environment=prod&release=shop%401.2&q=boom'
+		);
 		expect(filtersFromQuery(q)).toEqual({
 			status: 'all',
 			project: 'p1',
 			level: 'fatal',
 			environment: 'prod',
+			release: 'shop@1.2',
 			q: 'boom'
 		});
 	});
@@ -20,6 +23,7 @@ describe('filtersFromQuery', () => {
 			project: undefined,
 			level: undefined,
 			environment: undefined,
+			release: undefined,
 			q: undefined
 		});
 	});
@@ -49,6 +53,7 @@ describe('filtersUrl', () => {
 			project: 'p2',
 			level: 'warning',
 			environment: 'prod',
+			release: 'shop@1.2+build 7\n',
 			q: 'x'
 		};
 		const url = filtersUrl(new URL('https://hub.test/w/acme/errors'), f);

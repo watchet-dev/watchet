@@ -87,6 +87,10 @@ export default {
 	'errors.field.min_level': 'Оповещать с уровня',
 	'errors.field.alert_envs': 'Окружения для оповещений',
 	'errors.field.alert_envs.help': 'По одному на строку, например production. Пусто: все окружения.',
+	'errors.field.spikes': 'Оповещать о всплесках',
+	'errors.field.spikes.help':
+		'Когда у проблемы за час не меньше 50 событий и в 10 раз больше, чем в среднем за час в предыдущие 24 часа. Не больше одного оповещения о проблеме за 6 часов.',
+	'errors.field.spikes.denied': 'Ваша роль не позволяет менять правила оповещений.',
 
 	'errors.dsn': 'DSN',
 	'errors.dsn.help':
@@ -98,6 +102,9 @@ export default {
 	'errors.snippet.node': 'Node.js',
 	'errors.snippet.python': 'Python',
 	'errors.snippet.go': 'Go',
+	'errors.snippet.release': 'Релиз (необязательно)',
+	'errors.snippet.release.help':
+		'Версию подставляет сборка или деплой. Тогда у проблем видно, из какого они релиза, и список можно отфильтровать по нему.',
 	'errors.snippet.untested': 'С Watchet ещё не проверено. Должно работать: протокол тот же.',
 	'errors.test.send': 'Отправить тестовое событие',
 	'errors.test.waiting': 'Ждём событие…',
@@ -167,6 +174,12 @@ export default {
 	'errors.filter.all_projects': 'Все проекты',
 	'errors.filter.all_levels': 'Все уровни',
 	'errors.filter.all_envs': 'Все окружения',
+	'errors.filter.all_releases': 'Все релизы',
+	'errors.filter.search_releases': 'Поиск релизов',
+	'errors.filter.no_releases':
+		'Релизов пока нет. Укажите релиз в SDK: как это сделать, показано в разделе «Подключение» в настройках проекта.',
+	'errors.filter.no_release_found': 'Такого релиза нет.',
+	'errors.filter.more_releases': 'Показаны последние: {n}. Более старые найдёт поиск.',
 	'errors.filter.search': 'Поиск проблем',
 
 	'errors.table.issue': 'Проблема',

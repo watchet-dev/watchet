@@ -1,15 +1,23 @@
 <script lang="ts">
 	import Segmented from '#lib/components/common/Segmented.svelte';
-	// Issue filters (spec 4.11): status, project (on the all-projects list), level, environment, search.
+	// Issue filters (spec 4.11): status, project (on the all-projects list), level, environment,
+	// release, search.
 	import Search from '@lucide/svelte/icons/search';
 	import { LEVELS, type Project } from '#lib/api/types/errors.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import FilterMenu from './FilterMenu.svelte';
+	import ReleaseMenu from './ReleaseMenu.svelte';
 	import type { IssueFilters } from './logic.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 
-	type Props = { filters: IssueFilters; projects?: Project[]; envs: string[] };
-	let { filters = $bindable(), projects, envs }: Props = $props();
+	type Props = {
+		filters: IssueFilters;
+		base: string;
+		projectId?: string;
+		projects?: Project[];
+		envs: string[];
+	};
+	let { filters = $bindable(), base, projectId, projects, envs }: Props = $props();
 
 	const STATUSES = ['unresolved', 'resolved', 'ignored', 'all'] as const;
 	let q = $state(filters.q ?? '');
@@ -55,6 +63,13 @@
 		}
 		allLabel={t('errors.filter.all_envs')}
 		options={envs.map((e) => ({ value: e, label: e }))}
+	/>
+	<ReleaseMenu
+		bind:value={
+			() => filters.release, (v: string | undefined) => (filters = { ...filters, release: v })
+		}
+		{base}
+		projectId={projectId ?? filters.project}
 	/>
 	<div class="relative ml-auto w-72">
 		<Search class="absolute top-2 left-2.5 size-4 text-text-muted" />
