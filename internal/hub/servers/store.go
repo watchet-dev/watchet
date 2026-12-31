@@ -32,6 +32,7 @@ type Server struct {
 	HostInfo        json.RawMessage `json:"host_info"`
 	Capabilities    []string        `json:"capabilities"`
 	TokenPrefix     string          `json:"token_prefix"`
+	TokenShared     bool            `json:"token_shared"`
 	Enrolled        bool            `json:"enrolled"`
 	EnrollPending   bool            `json:"enroll_pending"`
 	EnrollExpiresMS *int64          `json:"enroll_expires_ms"`

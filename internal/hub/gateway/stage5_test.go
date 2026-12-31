@@ -237,6 +237,6 @@ func TestS1_CMD_6_FailedRedeliveryDoesNotBlockLaterCommands(t *testing.T) {
 		t.Fatalf("delivered %s, want %s", frame.ID, later)
 	}
 	if state := command(t, h, blocked)["state"]; state != "pending" {
-		t.Fatalf("the failed command is %v, want pending until the next connect", state)
+		t.Fatalf("the failed command is %v, want pending until the next try", state)
 	}
 }

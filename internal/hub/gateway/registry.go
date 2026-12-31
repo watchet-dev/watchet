@@ -113,13 +113,20 @@ func (s *session) configError(ctx context.Context, err error, sizes map[string]i
 	}
 }
 
+// PushConfig sends the current config to the server's live session. Two edits close together push at once: the snapshot
+// is taken and sent under one lock, so the last config an agent gets is the newest (S1-GW-11).
 func (g *Gateway) PushConfig(ctx context.Context, serverID string) error {
-	// An attached session still building its welcome counts too: sendLive waits for the welcome under welcomeMu,
-	// or finds the session not ready because the welcome was built after this edit (S1-GW-11).
 	g.mu.Lock()
 	s := g.live[serverID]
 	g.mu.Unlock()
 	if s == nil {
+		return nil
+	}
+	s.pushMu.Lock()
+	defer s.pushMu.Unlock()
+	// An attached session still building its welcome counts too: this waits for the welcome, or finds the session not
+	// ready, whose welcome is built after this edit.
+	if !s.welcomed() {
 		return nil
 	}
 	data, sizes, err := g.config(ctx, serverID)

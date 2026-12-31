@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -63,21 +64,11 @@ func Open(ctx context.Context, dir string, c clock.Clock, registry *Registry, ou
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, e := range entries {
-		if e.Result != nil {
-			if err := r.publish(e); err != nil {
-				return nil, err
-			}
-			continue
-		}
 		spec := registry.specs[e.Name]
-		if spec.Recovery != Rerun || spec.Queue == "" && len(r.slots) == cap(r.slots) {
-			if err := r.complete(e, nil, resultError(proto.CodeInternal, "interrupted by agent restart")); err != nil {
-				return nil, err
-			}
+		if e.Result != nil || spec.Recovery != Rerun || spec.Queue == "" && len(r.slots) == cap(r.slots) ||
+			e.TimeoutS < 1 || !proto.IsObject(e.Args) {
+			r.settle(e)
 			continue
-		}
-		if e.TimeoutS < 1 || !proto.IsObject(e.Args) {
-			return nil, errors.New("missing recovery arguments in command journal")
 		}
 		e.recovered = true
 		if spec.Queue != "" {
@@ -88,6 +79,18 @@ func Open(ctx context.Context, dir string, c clock.Clock, registry *Registry, ou
 		}
 	}
 	return r, nil
+}
+
+// settle reports a command that does not run again after a restart: its journaled result, else that it was interrupted.
+// A failed write (a full disk) is tried again in the background and does not keep the agent from starting (S1-AGT-11).
+func (r *Runner) settle(e *entry) {
+	interrupted := resultError(proto.CodeInternal, "interrupted by agent restart")
+	r.running[e.ID] = true
+	if e.Result != nil && r.publish(e) == nil || e.Result == nil && r.complete(e, nil, interrupted) == nil {
+		delete(r.running, e.ID)
+		return
+	}
+	go r.finish(e, nil, interrupted, func() {})
 }
 
 func (r *Runner) Handle(frame proto.Envelope) {
@@ -124,14 +127,14 @@ func (r *Runner) handle(frame proto.Envelope) error {
 		Args: request.Args, TimeoutS: request.TimeoutS,
 	}
 	if !known {
-		return r.complete(e, nil, resultError(proto.CodeUnknownCommand, "unknown command"))
+		return r.reject(e, resultError(proto.CodeUnknownCommand, "unknown command"))
 	}
 	if spec.Queue != "" {
 		if queue := r.queues[spec.Queue]; queue != nil && len(queue.waiting) >= maxWaiting {
-			return r.complete(e, nil, resultError(proto.CodeBusy, "agent busy"))
+			return r.reject(e, resultError(proto.CodeBusy, "agent busy"))
 		}
 		if err := r.save(e); err != nil {
-			return err
+			return r.refuse(e, unwritable(err), err)
 		}
 		r.enqueue(e, spec)
 		return nil
@@ -139,16 +142,45 @@ func (r *Runner) handle(frame proto.Envelope) error {
 	select {
 	case r.slots <- struct{}{}:
 	default:
-		return r.complete(e, nil, resultError(proto.CodeBusy, "agent busy"))
+		return r.reject(e, resultError(proto.CodeBusy, "agent busy"))
 	}
 	if err := r.save(e); err != nil {
-		if r.entries[e.ID] == nil {
-			<-r.slots
-		}
-		return err
+		<-r.slots
+		return r.refuse(e, unwritable(err), err)
 	}
 	r.launch(r.ctx, e, spec, time.Time{})
 	return nil
+}
+
+// reject ends a command that never runs. A failed write does not leave the hub without an answer: a journaled result is
+// published in the background, one that could not be journaled goes out at once.
+func (r *Runner) reject(e *entry, failure *proto.ResultError) error {
+	err := r.complete(e, nil, failure)
+	if err == nil {
+		return nil
+	}
+	if r.entries[e.ID] == nil {
+		return r.refuse(e, failure, err)
+	}
+	r.running[e.ID] = true
+	go r.finish(e, nil, failure, func() {})
+	return err
+}
+
+func unwritable(err error) *proto.ResultError {
+	return resultError(proto.CodeInternal, "cannot write the command journal: "+err.Error())
+}
+
+// refuse answers a command whose journal entry could not be written, so nothing ran. The answer skips the spool, which
+// lies on the same disk (S1-AGT-9).
+func (r *Runner) refuse(e *entry, failure *proto.ResultError, cause error) error {
+	// A write that failed after its rename left the file: after a restart the refused command would run.
+	_ = os.Remove(filepath.Join(r.dir, e.ID+".json"))
+	frame, err := r.resultFrame(e, nil, failure)
+	if err == nil {
+		err = r.output.Send(r.ctx, frame)
+	}
+	return errors.Join(cause, err)
 }
 
 func (r *Runner) ack(e *entry) {
@@ -193,6 +225,7 @@ func (r *Runner) launch(parent context.Context, e *entry, spec Spec, lastProgres
 // command_ack) and keeps its slot until the result is spooled or the agent stops.
 func (r *Runner) finish(e *entry, result any, failure *proto.ResultError, release func()) {
 	delay := 100 * time.Millisecond
+	var logged time.Time
 	for {
 		r.mu.Lock()
 		if r.ctx.Err() != nil {
@@ -218,7 +251,11 @@ func (r *Runner) finish(e *entry, result any, failure *proto.ResultError, releas
 			return
 		}
 		r.mu.Unlock()
-		slog.Error("journal or spool command result, will retry", "error", err)
+		// Once an hour: a disk can stay full for days, and the log often lies on it.
+		if now := r.clock.Now(); logged.IsZero() || now.Sub(logged) >= time.Hour {
+			logged = now
+			slog.Error("journal or spool command result, will retry", "error", err)
+		}
 		if r.clock.Sleep(r.ctx, delay) != nil {
 			continue // the next pass sees the stopped context and releases
 		}
@@ -331,7 +368,7 @@ func (r *Runner) live(typ, id string, data any) error {
 	return r.output.Send(r.ctx, frame)
 }
 
-func (r *Runner) complete(e *entry, value any, failure *proto.ResultError) error {
+func (r *Runner) resultFrame(e *entry, value any, failure *proto.ResultError) (proto.Envelope, error) {
 	data, err := json.Marshal(value)
 	if err != nil || len(data) > 64<<10 {
 		data = nil
@@ -343,9 +380,14 @@ func (r *Runner) complete(e *entry, value any, failure *proto.ResultError) error
 	}
 	frame, err := r.output.New("command_result", &e.ID, result)
 	if err != nil {
-		return err
+		return proto.Envelope{}, err
 	}
 	frame.Data, err = redact.JSON(frame.Data)
+	return frame, err
+}
+
+func (r *Runner) complete(e *entry, value any, failure *proto.ResultError) error {
+	frame, err := r.resultFrame(e, value, failure)
 	if err != nil {
 		return err
 	}

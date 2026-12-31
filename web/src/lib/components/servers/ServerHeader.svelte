@@ -109,7 +109,7 @@
 	</div>
 	{#if canWrite}
 		<div class="ml-auto flex flex-wrap items-center justify-end gap-2">
-			{#if server.update_cmd}<UpdateAgent {server} />{/if}
+			{#if server.update_cmd}<UpdateAgent {slug} {server} />{/if}
 			<MuteMenu mutedUntil={server.muted_until_ms} disabled={muting} onmute={handleMute} />
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger>

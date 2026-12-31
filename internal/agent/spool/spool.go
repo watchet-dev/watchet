@@ -51,12 +51,11 @@ func Open(root string, c clock.Clock) (*Spool, error) {
 		if !strings.HasSuffix(file.Name(), ".json") {
 			continue
 		}
-		if !file.Type().IsRegular() {
-			return nil, errors.New("invalid spool file")
-		}
 		info, err := file.Info()
-		if err != nil {
-			return nil, err
+		if err != nil || !info.Mode().IsRegular() {
+			SetAside(filepath.Join(dir, file.Name()), errors.New("not a regular file"))
+			s.dropped++
+			continue
 		}
 		id := strings.TrimSuffix(file.Name(), ".json")
 		s.items = append(s.items, item{id, info.Size(), info.ModTime()})
@@ -71,12 +70,12 @@ func Open(root string, c clock.Clock) (*Spool, error) {
 		}
 		return strings.Compare(a.id, b.id)
 	})
-	if err := s.trim(); err != nil {
-		return nil, err
-	}
+	s.trim()
 	return s, nil
 }
 
+// Put stores a frame once. A limit it cannot enforce, because an old file does not go away, is logged and does not make
+// the stored frame a failure.
 func (s *Spool) Put(e proto.Envelope) error {
 	raw, err := proto.Encode(e)
 	if err != nil {
@@ -92,7 +91,8 @@ func (s *Spool) Put(e proto.Envelope) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if slices.ContainsFunc(s.items, func(i item) bool { return i.id == e.ID }) {
-		return s.trim()
+		s.trim()
+		return nil
 	}
 	order := s.clock.Now()
 	if !order.After(s.last) {
@@ -104,25 +104,70 @@ func (s *Spool) Put(e proto.Envelope) error {
 	s.items = append(s.items, item{e.ID, int64(len(clean)), order})
 	s.bytes += int64(len(clean))
 	s.last = order
-	return s.trim()
+	s.trim()
+	return nil
 }
 
-func (s *Spool) Pending() ([]proto.Envelope, error) {
+// Pending reads the queue, oldest first. One bad file never holds back the others: a damaged one leaves the queue, one
+// that cannot be read now stays for the next time (S1-AGT-14).
+func (s *Spool) Pending() []proto.Envelope {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := make([]proto.Envelope, 0, len(s.items))
-	for _, i := range s.items {
-		raw, err := os.ReadFile(s.path(i.id))
-		if err != nil {
-			return nil, err
+	for _, i := range slices.Clone(s.items) {
+		if e, ok := s.read(i.id); ok {
+			out = append(out, e)
 		}
-		e, err := proto.Decode(raw)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, e)
 	}
-	return out, nil
+	return out
+}
+
+// Get reads one queued frame.
+func (s *Spool) Get(id string) (proto.Envelope, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !slices.ContainsFunc(s.items, func(i item) bool { return i.id == id }) {
+		return proto.Envelope{}, false
+	}
+	return s.read(id)
+}
+
+func (s *Spool) read(id string) (proto.Envelope, bool) {
+	raw, err := os.ReadFile(s.path(id))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		slog.Warn("cannot read a spool file", "id", id, "error", err)
+		return proto.Envelope{}, false
+	}
+	var e proto.Envelope
+	if err == nil {
+		e, err = proto.Decode(raw)
+	}
+	if err == nil && e.ID != id {
+		err = errors.New("the file holds another message")
+	}
+	if err == nil {
+		return e, true
+	}
+	SetAside(s.path(id), err)
+	s.forget(slices.IndexFunc(s.items, func(i item) bool { return i.id == id }))
+	s.dropped++
+	return proto.Envelope{}, false
+}
+
+// Drop removes a frame the hub will never take and reports whether it was queued.
+func (s *Spool) Drop(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	index := slices.IndexFunc(s.items, func(i item) bool { return i.id == id })
+	if index < 0 {
+		return false
+	}
+	if err := s.remove(index); err != nil {
+		slog.Warn("cannot remove a spool file", "id", id, "error", err)
+		return false
+	}
+	s.dropped++
+	return true
 }
 
 func (s *Spool) Ack(id string) error {
@@ -149,12 +194,16 @@ func (s *Spool) remove(index int) error {
 	if err := os.Remove(s.path(i.id)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	s.items = slices.Delete(s.items, index, index+1)
-	s.bytes -= i.size
+	s.forget(index)
 	return SyncDir(s.dir)
 }
 
-func (s *Spool) trim() error {
+func (s *Spool) forget(index int) {
+	s.bytes -= s.items[index].size
+	s.items = slices.Delete(s.items, index, index+1)
+}
+
+func (s *Spool) trim() {
 	before := s.dropped
 	defer func() {
 		if n := s.dropped - before; n > 0 {
@@ -162,11 +211,10 @@ func (s *Spool) trim() error {
 		}
 	}()
 	for len(s.items) > maxEntries || s.bytes > maxBytes {
-		err := s.remove(0)
-		if err != nil {
-			return err
+		if err := s.remove(0); err != nil {
+			slog.Warn("cannot remove an old spool file", "error", err)
+			return
 		}
 		s.dropped++
 	}
-	return nil
 }

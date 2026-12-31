@@ -23,6 +23,7 @@
 	import ThresholdsPanel from './ThresholdsPanel.svelte';
 	import OfflineBanner from './OfflineBanner.svelte';
 	import ClockBanner from './ClockBanner.svelte';
+	import SharedTokenBanner from './SharedTokenBanner.svelte';
 	import {
 		attentionReasons,
 		effectiveRules,
@@ -117,6 +118,7 @@
 				offlineAfter={srv.offline_after_s}
 			/>
 		{/if}
+		{#if srv.token_shared}<SharedTokenBanner />{/if}
 		{#if latest.data?.clock_skew_s != null}
 			<ClockBanner skew={latest.data.clock_skew_s} />
 		{/if}

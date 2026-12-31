@@ -38,6 +38,8 @@ const (
 
 type Revoker interface {
 	Revoke(serverID string, why RevokeReason)
+	// TokenShared reports whether two agents use the server's token at the same time.
+	TokenShared(serverID string) bool
 }
 
 type Service struct {
@@ -338,6 +340,7 @@ func (s *Service) Get(ctx context.Context, q db.Querier, ws, id string) (Server,
 		return Server{}, err
 	}
 	setServerStatus(&item, cfg.AgentMinVersion, s.release, s.updateCmd(), s.clock.Now().UnixMilli())
+	item.TokenShared = s.tokenShared(id)
 	s.applyDerived(&item)
 	return item, nil
 }
@@ -356,10 +359,13 @@ func (s *Service) List(ctx context.Context, ws, search, name, id string, limit i
 	now, cmd := s.clock.Now().UnixMilli(), s.updateCmd()
 	for i := range items {
 		setServerStatus(&items[i], cfg.AgentMinVersion, s.release, cmd, now)
+		items[i].TokenShared = s.tokenShared(items[i].ID)
 		s.applyDerived(&items[i])
 	}
 	return items, nil
 }
+
+func (s *Service) tokenShared(id string) bool { return s.revoker != nil && s.revoker.TokenShared(id) }
 
 func setServerStatus(item *Server, minimum, agentRelease, updateCmd string, now int64) {
 	item.Outdated = outdated(item.AgentVersion, minimum)

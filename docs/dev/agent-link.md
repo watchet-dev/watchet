@@ -29,7 +29,8 @@ within its current and previous versions, with a minimum of 1. Both use the chos
 | `error` | Both | Report a protocol or handler error. |
 
 The hub acknowledges durable messages after the writer transaction commits. The agent keeps each spooled
-envelope until it receives that acknowledgement and replays the spool oldest first after `welcome`. A
+envelope until it receives that acknowledgement and replays the spool oldest first after `welcome`. When the hub
+answers `internal` or `busy`, the agent sends the same envelope again after 10 seconds, then less often. A
 handler must tolerate repeated delivery of the same envelope ID. The agent journals commands by ID and
 replays stored results when a command is redelivered.
 
@@ -42,7 +43,7 @@ sends new samples and replays the backlog separately. Docker observations travel
 | 4002 | Missing, invalid or late `hello`. |
 | 4003 | Revoked credential or inactive workspace. |
 | 4005 | Deleted server. |
-| 4009 | Replaced by a new session for the same server. |
+| 4009 | Replaced by a new session for the same server. Again and again: two machines share the token. |
 | 1001 | Hub shutdown. |
 | 1008 | Message rate limit. |
 | 1009 | Frame exceeds the read limit. |

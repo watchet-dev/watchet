@@ -13,4 +13,5 @@ release ([Stage 8](../stage-8/00-releases.md)).
 - **S7-UPD-3** Replace atomically. Confirm only after reconnect. Restore the previous binary on the next start after timeout.
 - **S7-UPD-4** Redelivery preserves command and result IDs without repeating the operation.
 - **S7-UI-1** Offer remote updates only for an advertised newer release. Require permission to act. Show progress and terminal states in Commands. [manual]
+- **S7-UI-2** The dialogs "Update agent" (the remote update and the command to run) warn while a `backup.run` of the server is acked: the restart stops the backup, and it starts again from the beginning. The update does not wait for it. [manual]
 - **S7-A1** Exercise the installed systemd timeout and rollback hooks in Docker. [manual]

@@ -34,6 +34,8 @@ export type Server = {
 	host_info: HostInfo | null;
 	capabilities: string[];
 	token_prefix: string;
+	/** Two running agents use this server's token (S1-GW-15). */
+	token_shared: boolean;
 	enrolled: boolean;
 	enroll_pending: boolean;
 	enroll_expires_ms: number | null;
