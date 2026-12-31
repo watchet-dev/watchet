@@ -23,20 +23,18 @@
 <Card.Root class="gap-0 py-0">
 	<Pager {items}>
 		{#snippet children(pageItems: typeof items)}
-			<Table.Root class="{select ? 'min-w-[72.5rem]' : 'min-w-[70rem]'} table-fixed">
+			<Table.Root class="{select ? 'min-w-[56rem]' : 'min-w-[53.5rem]'} table-fixed">
 				<Table.Header>
 					<Table.Row>
 						{#if select}<Table.Head class="w-10"></Table.Head>{/if}
-						<Table.Head class="w-12"><span class="sr-only">{t('ssl.col.state')}</span></Table.Head>
+						<Table.Head class="w-10"><span class="sr-only">{t('ssl.col.state')}</span></Table.Head>
 						<Table.Head>{t('ssl.col.host')}</Table.Head>
-						<Table.Head class="w-36">{t('ssl.col.issuer')}</Table.Head>
-						<Table.Head class="w-28 text-right">{t('ssl.col.valid_to')}</Table.Head>
-						<Table.Head class="w-24 text-right">{t('ssl.col.days_left')}</Table.Head>
+						<Table.Head class="w-24">{t('ssl.col.issuer')}</Table.Head>
+						<Table.Head class="w-28 text-right">{t('ssl.col.days_left')}</Table.Head>
 						<Table.Head class="w-28 text-center">{t('ssl.col.chain_host')}</Table.Head>
 						<Table.Head class="w-36">{t('ssl.col.domain')}</Table.Head>
 						<Table.Head class="w-28 text-right">{t('ssl.col.checked')}</Table.Head>
-						<Table.Head class="w-36">{t('ssl.col.error')}</Table.Head>
-						{#if canWrite}<Table.Head class="w-24">
+						{#if canWrite}<Table.Head class="w-20">
 								<span class="sr-only">{t('sites.col.actions')}</span>
 							</Table.Head>{/if}
 					</Table.Row>

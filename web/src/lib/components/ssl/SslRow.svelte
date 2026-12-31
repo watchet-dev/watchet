@@ -75,14 +75,25 @@
 					{s.name}
 				</a>{/each}
 		</div>
+		{#if x.error}
+			<div
+				class={cn('truncate text-xs', hubSide(x) ? 'text-text-tertiary' : 'text-danger')}
+				title={x.error}
+			>
+				<span class="sr-only">{t('ssl.col.error')}:</span>
+				{x.error}
+			</div>
+		{/if}
 	</Table.Cell>
 	<Table.Cell class="max-w-0 truncate text-text-secondary" title={x.issuer ?? ''}>
 		{x.issuer ?? '—'}
 	</Table.Cell>
 	<Table.Cell class="text-right" title={formatStamp(x.not_after_ms)}>
-		{x.not_after_ms ? formatDate(x.not_after_ms) : '—'}
+		<DaysLeft target={x} />
+		{#if x.not_after_ms}
+			<div class="text-[0.6875rem] leading-4 text-text-muted">{formatDate(x.not_after_ms)}</div>
+		{/if}
 	</Table.Cell>
-	<Table.Cell class="text-right"><DaysLeft target={x} /></Table.Cell>
 	<Table.Cell class="text-center">
 		{#if x.chain_valid == null}<span class="text-text-muted">—</span>
 		{:else}
@@ -112,20 +123,9 @@
 				{t('ssl.stale', { ago: ago(x.last_ok_ms) })}
 			</div>{/if}
 	</Table.Cell>
-	<Table.Cell
-		class={cn(
-			'max-w-0 truncate font-mono text-xs',
-			hubSide(x) ? 'text-text-tertiary' : 'text-danger'
-		)}
-		title={x.error ?? ''}
-	>
-		{x.error ?? ''}
-	</Table.Cell>
 	{#if canWrite}
 		<Table.Cell class="w-20">
-			<div class="opacity-0 group-focus-within:opacity-100 group-hover:opacity-100">
-				<SslRowMenu {x} {busy} {onaction} />
-			</div>
+			<SslRowMenu {x} {busy} {onaction} />
 		</Table.Cell>
 	{/if}
 </Table.Row>
