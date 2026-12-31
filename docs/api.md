@@ -59,7 +59,7 @@ An error has a `code` for the script and a `message` for a person:
 | 403 | `token_delete` | The token may not delete |
 | 403 | `token_not_allowed` | This route is only for the interface |
 | 404 | `not_found` | There is no such object, or the token belongs to another workspace |
-| 429 | `rate_limited` | More than 120 requests a minute with one token, or a limit of the route; wait as `Retry-After` says |
+| 429 | `rate_limited` | A token has 120 requests at once and gets two more every second, and some routes have limits of their own; wait as `Retry-After` says |
 | 503 | `busy` | Try again shortly |
 
 ## What tokens cannot do

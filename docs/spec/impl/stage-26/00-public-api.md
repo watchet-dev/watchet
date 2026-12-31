@@ -54,7 +54,8 @@ permission keys name, as long as the member holds them too.
   data later, answer 403 `token_delete`.
 - **S26-ACC-6** The token of a hub admin carries no admin rights. A workspace that requires two-factor sign-in refuses the
   token of an account without it, as it refuses the account.
-- **S26-ACC-7** A token makes at most 120 requests a minute; more are refused with 429 `rate_limited` and `Retry-After`.
+- **S26-ACC-7** A token makes 120 requests at once and two more every second, as the hub's other limits count; the rest are
+  refused with 429 `rate_limited` and `Retry-After`.
   The limits of single routes apply as well.
 
 ## Audit
