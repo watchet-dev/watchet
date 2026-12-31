@@ -58,6 +58,9 @@ export default {
 	'servers.clock.behind': "The server's clock is {d} behind the hub's",
 	'servers.clock.hint':
 		'The hub cannot use its metrics: there is no new data, and CPU, memory, disk and container alerts do not fire. Correct the time on the server, for example by turning on NTP.',
+	'servers.shared_token.title': "Two machines use this server's token",
+	'servers.shared_token.hint':
+		'They take over the connection from each other, and their data mixes here. This happens when a machine is cloned together with the agent. Rotate the token, run the new install command on the machine this server stands for, and add the other one as a new server.',
 	'servers.just_now': 'just now',
 	'servers.ago': '{d} ago',
 

@@ -146,3 +146,50 @@ func TestS1_GW_11_PushesArriveInOrder(t *testing.T) {
 		t.Fatalf("the last config holds %d, want the newest edit 2", last.Test)
 	}
 }
+
+func TestS1_GW_15_TwoAgentsWithOneToken(t *testing.T) {
+	h, f, token := hub(t, nil)
+	shared := func() bool {
+		t.Helper()
+		item, err := f.a.Servers.Get(t.Context(), f.a.DB.Reader(), "ws", token.ServerID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return item.TokenShared
+	}
+	// An agent that lost its network does not answer the close of its old connection.
+	for range 4 {
+		live(t, h, token.Token)
+	}
+	if shared() {
+		t.Fatal("a server that reconnects is taken for two")
+	}
+	answering := func() *gatewaytest.Agent {
+		a := live(t, h, token.Token)
+		go func() {
+			for {
+				if _, err := a.Receive(t.Context()); err != nil {
+					return
+				}
+			}
+		}()
+		return a
+	}
+	answering()
+	for range 2 {
+		answering()
+	}
+	time.Sleep(100 * time.Millisecond)
+	if shared() {
+		t.Fatal("two replacements are enough, a moved server would be flagged")
+	}
+	answering()
+	eventually(t, shared)
+	if !f.a.Gateway.Connected(token.ServerID) {
+		t.Fatal("the second machine is refused")
+	}
+	h.Clock().Advance(11 * time.Minute)
+	if shared() {
+		t.Fatal("the warning stays after the second machine is gone")
+	}
+}

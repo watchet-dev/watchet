@@ -397,6 +397,10 @@ func (s *session) receive(ctx context.Context) {
 	for {
 		kind, frame, err := s.conn.Read(ctx)
 		if err != nil {
+			// The agent answers the close frame only when it is alive and well: two of them share the token.
+			if websocket.CloseStatus(err) == proto.CloseReplaced {
+				s.g.noteReplaced(ctx, s.peer.ServerID)
+			}
 			return
 		}
 		now := s.g.clock.Now()

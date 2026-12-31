@@ -81,6 +81,7 @@ type Gateway struct {
 	requests     map[string]map[*httpRequest]context.CancelFunc
 	waiters      map[string]chan CommandResult
 	finalRetries map[string]finalRetry
+	replaced     map[string]*replacements // by server id, see shared.go
 	cleanupMu    sync.Mutex
 	cleanups     map[string]pendingClear // by server id: one entry per server, the session attached last wins
 	cleanupKick  chan struct{}
@@ -101,7 +102,7 @@ func New(d *db.DB, c clock.Clock, logger *slog.Logger) *Gateway {
 		progress:    make(map[string][]func(ProgressEvent)), waiters: make(map[string]chan CommandResult),
 		cleanups: make(map[string]pendingClear), cleanupKick: make(chan struct{}, 1),
 		live: make(map[string]*session), sockets: make(map[*session]struct{}), greeting: make(map[string]int), requests: make(map[string]map[*httpRequest]context.CancelFunc),
-		finalRetries: make(map[string]finalRetry),
+		finalRetries: make(map[string]finalRetry), replaced: make(map[string]*replacements),
 	}
 }
 
@@ -299,6 +300,7 @@ func (g *Gateway) Revoke(serverID string, why RevokeReason) {
 		}
 	}
 	delete(g.live, serverID)
+	delete(g.replaced, serverID)
 	requests := g.requests[serverID]
 	delete(g.requests, serverID)
 	g.mu.Unlock()

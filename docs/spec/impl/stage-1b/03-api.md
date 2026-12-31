@@ -32,14 +32,14 @@ column `servers` through `quota.Register("servers", 10)`.
 Server     {id, name, tags:[…], muted_until_ms, connected, connected_ms, last_seen_ms, agent_version, outdated,
             update_available, update_cmd,
             host_info:{hostname, os, platform, kernel, arch, cpu_model, cores, mem_total, tz}, capabilities:[…],
-            token_prefix, enrolled, enroll_pending, enroll_expires_ms, created, updated, <registered fields>}
+            token_prefix, token_shared, enrolled, enroll_pending, enroll_expires_ms, created, updated, <registered fields>}
 Enrollment {server?: Server, enroll_code, install_cmd, enroll_expires_ms}
 Command    {id, name, args, state, timeout_s, redeliver, until_ms, result, error, created, sent_ms, acked_ms,
             last_progress_ms, finished_ms}
 ```
 
 `enrolled` = a token exists; `enroll_pending` = an unexpired code exists. `token_prefix` is shown to members
-(it identifies, it does not authenticate).
+(it identifies, it does not authenticate). `token_shared` = two running agents use the token (S1-GW-15).
 
 ## Route details
 

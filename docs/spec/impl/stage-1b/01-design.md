@@ -198,6 +198,11 @@ gone; `OnReport` handlers also get the report's envelope `id`.
   holds at most 4 such connections: a fifth gets 429 `rate_limited` with `Retry-After` and no upgrade. `MaxFrame`
   applies from the accepted hello on. So a token bounds the memory its connections take before the rule of one
   session per server (S1-GW-5) applies.
+- **S1-GW-15** Two agents with one token (a cloned machine): neither is refused, because a server moved to new hardware
+  looks the same at first. The gateway counts the sessions closed `4009` whose agent answered the close frame (a server
+  that only lost its network does not answer on the old connection). Three within 10 minutes → `token_shared` true in
+  the `Server` response until the third newest is older than 10 minutes, and one warning in the hub's log per hour.
+  Rotating the token clears it. The server page shows a warning that says to rotate the token.
 
 ## Command framework (hub side, `internal/hub/gateway`)
 
