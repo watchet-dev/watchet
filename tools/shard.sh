@@ -14,18 +14,20 @@ if [ "$part" -lt 1 ] || [ "$part" -gt "$parts" ]; then
 fi
 
 slow='
-260 internal/hub/access
-240 internal/hub/backups
-230 internal/hub/db
-210 internal/hub/errtrack
-140 internal/hub/hostmetrics
-80 internal/hub/selfbackup
-80 internal/hub/sites
-50 internal/archtest
-40 internal/hub/alerting
-40 internal/hub/auth
-40 internal/hub/gateway
-40 internal/hub/heartbeats/api
+210 internal/hub/backups
+170 internal/hub/access
+140 internal/hub/db
+120 internal/hub/errtrack
+110 internal/hub/hostmetrics
+80 internal/archtest
+50 internal/hub/selfbackup
+50 internal/hub/sites
+40 internal/hub/app
+30 internal/hub/gateway
+30 internal/hub/s3
+20 internal/hub/alerting
+20 internal/hub/auth
+20 internal/hub/heartbeats/api
 '
 
 {
@@ -39,7 +41,7 @@ slow='
 		print (name in seconds ? seconds[name] : 10), $1
 	}
 ' | sort -k1,1nr -k2,2 | awk -v part="$part" -v parts="$parts" '
-	BEGIN { load[1] = 150 } # the tagged suites that ci.yml runs in the job of part 1
+	BEGIN { load[1] = 120 } # the tagged suites that ci.yml runs in the job of part 1
 	{
 		least = 1
 		for (i = 2; i <= parts; i++) if (load[i] < load[least]) least = i
