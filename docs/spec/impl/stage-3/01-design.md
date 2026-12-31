@@ -607,7 +607,8 @@ delay is the `container_down` rule's `duration_s` (default 120).
   is low (`S0-DB-18`).
 - **S3-MNT-3** Server delete: purge hook `servers.RegisterPurge("metrics", …)` deletes, inside the delete
   transaction, the server's rows of every metric table and of `rollup_dirty` (by primary-key range; about 65 000
-  rows for a server with 2 mounts at full retention) and removes its live state through `tx.AfterCommit`.
+  rows for a server with 2 mounts at full retention, and 540 000 more with the history of 50 containers, S25-CH-3)
+  and removes its live state through `tx.AfterCommit`.
   `server_containers` goes by cascade.
 - **S3-MNT-4** Workspace purge needs no hook of its own: Block B's purge deletes the workspace's servers one
   transaction each, which runs `S3-MNT-3` for every server. Test: purge a workspace with two servers → no metric
