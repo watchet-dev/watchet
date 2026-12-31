@@ -66,7 +66,8 @@ func sendAgentStatus(t *testing.T, f storageFixture, agent *gatewaytest.Agent, f
 	maps.Copy(data, fields)
 	message, _ := json.Marshal(map[string]any{"name": "backup.agent_status", "data": data})
 	id := db.NewID(f.hub.Clock())
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	// A guard against hangs, not a speed limit: tests with restic run side by side.
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	if err := agent.Send(ctx, proto.Envelope{V: 1, ID: id, Type: "report", TS: f.hub.Clock().Now().Unix(), Data: message}); err != nil {
 		t.Fatal(err)

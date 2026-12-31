@@ -279,7 +279,7 @@ func startFixtureMaintenance(t *testing.T, f storageFixture, agent *gatewaytest.
 		ID string `json:"command_id"`
 	}
 	res.Decode(&reply)
-	// A guard against hangs, not a speed limit: the restic tests run side by side.
+	// A guard against hangs, not a speed limit: tests with restic run side by side.
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	frame, err := agent.Receive(ctx)
