@@ -95,7 +95,7 @@ generated and committed, so a changed license shows up in review and the release
   or a missing Vite inventory, fails the run with its name. Names carry no version, so a version bump changes
   nothing unless a text changes; a text shared by several files appears once under all their names; the order
   is fixed, so the same inputs give the same bytes.
-- **S8-LIC-4** `go run ./tools/notices -check` (a `make verify` step, after the web build) regenerates both
-  files and names each committed one, and `web/build/licenses.txt`, that differs from the regeneration.
-  The tests of S8-LIC-1 and S8-LIC-2 also compare the agent file and the Go part of the hub file on CI, which
-  builds no SPA.
+- **S8-LIC-4** `go run ./tools/notices -check` (after the web build, in `make verify` and in the `web` job of CI)
+  regenerates both files and names each committed one, and `web/build/licenses.txt`, that differs from the
+  regeneration. The tests of S8-LIC-1 and S8-LIC-2 also compare the agent file and the Go part of the hub file, without
+  a web build.
