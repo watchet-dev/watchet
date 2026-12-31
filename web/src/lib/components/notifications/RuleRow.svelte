@@ -6,7 +6,7 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import Badge from '#lib/components/common/StatusBadge.svelte';
 	import { formatDurationShort } from '#lib/utils/format.js';
-	import { kindLabel, thresholdUnit } from './kinds.js';
+	import { hasWarnDays, kindLabel, thresholdUnit } from './kinds.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 
@@ -23,7 +23,13 @@
 
 	const condition = $derived(
 		[
-			r.threshold ? `≥ ${r.threshold}${thresholdUnit(r.kind)}` : '',
+			hasWarnDays(r.kind)
+				? r.threshold && !r.global
+					? t('notifications.rule.warn_days', { n: r.threshold })
+					: ''
+				: r.threshold
+					? `≥ ${r.threshold}${thresholdUnit(r.kind)}`
+					: '',
 			r.duration_s
 				? t('notifications.rule.for', { d: formatDurationShort(r.duration_s * 1000) })
 				: ''

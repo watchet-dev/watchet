@@ -64,7 +64,7 @@ func rollupWatermark(ctx context.Context, q db.Querier, fallback int64) (int64, 
 }
 
 func siteRows(ctx context.Context, q db.Querier, ws string) ([]Site, error) {
-	selection := strings.Replace(siteSelect, "s.body,s.headers", "'',''", 1)
+	selection := strings.Replace(siteSelect, "s.body_sealed,s.headers", "'',''", 1)
 	return collect(ctx, q, selection+" ORDER BY s.name,s.id", scanSite, ws)
 }
 
@@ -88,11 +88,20 @@ func readLatencyPoints(ctx context.Context, q db.Querier, ws, id string, start, 
 	}, ws, id, start.UnixMilli(), now.UnixMilli())
 }
 
+// collectTargets reads targets with their warning days.
+func collectTargets(ctx context.Context, q db.Querier, where, ws string, args ...any) ([]SSLTarget, error) {
+	items, err := collect(ctx, q, targetSelect+where, scanTarget, append([]any{ws}, args...)...)
+	if err != nil {
+		return nil, err
+	}
+	return items, readWarnDays(ctx, q, ws, items)
+}
+
 func targetPageRows(ctx context.Context, q db.Querier, ws string, filter TargetFilter) ([]SSLTarget, error) {
-	return collect(ctx, q, targetSelect+` AND (COALESCE(not_after_ms,9223372036854775807),host,port)>(?,?,?)
- ORDER BY not_after_ms IS NULL,not_after_ms,host,port`, scanTarget, ws, filter.AfterExpiry, filter.AfterHost, filter.AfterPort)
+	return collectTargets(ctx, q, ` AND (COALESCE(not_after_ms,9223372036854775807),host,port)>(?,?,?)
+ ORDER BY not_after_ms IS NULL,not_after_ms,host,port`, ws, filter.AfterExpiry, filter.AfterHost, filter.AfterPort)
 }
 
 func enabledTargets(ctx context.Context, q db.Querier, ws string) ([]SSLTarget, error) {
-	return collect(ctx, q, targetSelect+" AND enabled=1", scanTarget, ws)
+	return collectTargets(ctx, q, " AND enabled=1", ws)
 }

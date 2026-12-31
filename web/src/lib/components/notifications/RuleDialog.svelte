@@ -9,7 +9,7 @@
 	import Modal from '#lib/components/common/Modal.svelte';
 	import { changed } from '#lib/components/common/unsaved.js';
 	import Field from '#lib/components/common/Field.svelte';
-	import { hasThreshold, kindLabel, sourceLabel } from './kinds.js';
+	import { hasThreshold, hasWarnDays, kindLabel, sourceLabel } from './kinds.js';
 	import {
 		createRuleBody,
 		draftOfRule,
@@ -160,6 +160,7 @@
 				{errors}
 				kind={base.kind}
 				hasThreshold={hasThreshold(base.kind)}
+				warnDays={hasWarnDays(base.kind) && !rule?.global}
 				mandatory={base.mandatory}
 				{channels}
 			/>

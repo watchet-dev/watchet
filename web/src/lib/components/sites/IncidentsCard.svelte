@@ -15,6 +15,7 @@
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import { reasonText } from './conditions.js';
 	import { duration, shortTime } from './format.js';
 
 	type Props = { slug: string; id: string; canWrite: boolean; source?: 'site' | 'heartbeat' };
@@ -55,7 +56,7 @@
 					<Table.Head>{t('sites.incidents.start')}</Table.Head>
 					<Table.Head>{t('sites.incidents.end')}</Table.Head>
 					<Table.Head class="text-right">{t('sites.incidents.duration')}</Table.Head>
-					<Table.Head>{t('sites.incidents.reason')}</Table.Head>
+					<Table.Head class="w-2/5 min-w-56">{t('sites.incidents.reason')}</Table.Head>
 					<Table.Head class="text-right">{t('sites.incidents.ack')}</Table.Head>
 				</Table.Row>
 			</Table.Header>
@@ -74,9 +75,9 @@
 						</Table.Cell>
 						<Table.Cell
 							class="max-w-0 truncate text-text-secondary"
-							title={x.last_reason || x.cause}
+							title={reasonText(x.last_reason || x.cause)}
 						>
-							{x.last_reason || x.cause || label(x.kind)}
+							{reasonText(x.last_reason || x.cause) || label(x.kind)}
 						</Table.Cell>
 						<Table.Cell class="text-right text-text-tertiary">
 							{#if x.acked}{t('sites.incidents.acked')}

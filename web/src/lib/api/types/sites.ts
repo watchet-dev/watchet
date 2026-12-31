@@ -9,6 +9,18 @@ export type DnsMode = 'exact' | 'contains' | 'absent';
 export type SiteStatus = 'unknown' | 'up' | 'down' | 'degraded' | 'paused';
 export type SiteMethod = 'GET' | 'HEAD' | 'POST';
 export type KeywordMode = 'contains' | 'not_contains';
+export type ConditionSource = 'json' | 'header' | 'body';
+export type ConditionOp =
+	| 'equals'
+	| 'not_equals'
+	| 'contains'
+	| 'not_contains'
+	| 'exists'
+	| 'not_exists'
+	| 'greater'
+	| 'less';
+/** A rule for the response; `name` is a path in the JSON answer or a header, empty for the body. */
+export type Condition = { source: ConditionSource; name: string; op: ConditionOp; value: string };
 
 /** List item: a `Site` without `body` and `headers`. */
 export type SiteItem = {
@@ -33,6 +45,8 @@ export type SiteItem = {
 	expected_status: string;
 	keyword: string;
 	keyword_mode: KeywordMode;
+	/** In the order they are checked; all must hold (S23-VAL-1). */
+	conditions: Condition[];
 	follow_redirects: boolean;
 	tls_skip_verify: boolean;
 	tags: string[];
@@ -102,6 +116,8 @@ export type HttpDraft = SharedDraft & {
 	expected_status: string;
 	keyword: string;
 	keyword_mode: KeywordMode;
+	/** In the order they are checked; all must hold (S23-VAL-1). */
+	conditions: Condition[];
 	follow_redirects: boolean;
 	tls_skip_verify: boolean;
 	check_ssl: boolean;

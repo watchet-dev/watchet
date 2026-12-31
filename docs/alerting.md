@@ -188,7 +188,10 @@ until a channel has delivered it.
 - **Enabled**: rules marked "Required" cannot be turned off.
 
 **Add override** changes a rule for one site, server or backup job; the rest keep the workspace rule. Server
-thresholds can also be changed on the server's **Thresholds** tab. The defaults of each area are in its guide:
+thresholds can also be changed on the server's **Thresholds** tab, and the warning days of a certificate in its edit
+form, which also checks it at once; days changed here count for alerts from the next check, within 12 hours, or after
+**Recheck**. Both make an override: a copy of the workspace rule, with its channels at that moment, that later changes of the
+workspace rule do not reach. The defaults of each area are in its guide:
 [sites](sites.md), [servers](servers.md), [errors](errors.md), [backups](backups.md).
 
 ## Mute

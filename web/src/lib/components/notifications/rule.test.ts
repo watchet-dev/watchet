@@ -50,6 +50,23 @@ describe('validateRule', () => {
 	});
 });
 
+describe('warning days of a certificate', () => {
+	it.each([
+		['0', true],
+		['30', true],
+		['365', true],
+		['366', false],
+		['1.5', false],
+		['-1', false]
+	])('S23-WRN-2 an override takes %s: %s', (threshold, ok) => {
+		const e = validateRule('ssl_expiry', {
+			...draftOfRule(rule({ kind: 'ssl_expiry' })),
+			threshold
+		});
+		expect(e.threshold === undefined).toBe(ok);
+	});
+});
+
 describe('hasThreshold', () => {
 	it('S1-API-5 depends on the kind, so a stored 0 can be repaired', () => {
 		expect(['cpu', 'mem', 'swap', 'disk', 'load', 'cpu_temp'].every(hasThreshold)).toBe(true);

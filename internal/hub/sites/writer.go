@@ -205,7 +205,7 @@ func (w *resultWriter) applyTLS(ctx context.Context, tx *db.Tx, ws workspaces.Wo
 	if err != nil {
 		return resultOutcome{}, err
 	}
-	target, actions := evaluateTLS(t, *row.tls, tx.Now(), cfg.SSLWarnD, cfg.SSLCritD, linked, row.offline)
+	target, actions := evaluateTLS(t, *row.tls, tx.Now(), warnDays(t, cfg), cfg.SSLCritD, linked, row.offline)
 	if err := saveTLSResult(ctx, tx, ws.ID, target); err != nil {
 		return resultOutcome{}, err
 	}

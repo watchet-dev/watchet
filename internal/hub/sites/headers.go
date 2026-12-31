@@ -62,10 +62,12 @@ func validHeaderName(name string) bool {
 	case "host", "content-length", "transfer-encoding", "connection", "upgrade", "te", "trailer", "keep-alive":
 		return false
 	}
-	if strings.HasPrefix(name, "proxy-") {
-		return false
-	}
-	for _, c := range name {
+	return !strings.HasPrefix(name, "proxy-") && headerName(name)
+}
+
+// headerName reports whether name can be the name of a header.
+func headerName(name string) bool {
+	for _, c := range strings.ToLower(name) {
 		token := c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || strings.ContainsRune("!#$%&'*+-.^`_|~", c)
 		if !token {
 			return false

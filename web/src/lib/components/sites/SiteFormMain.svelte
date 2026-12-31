@@ -12,6 +12,7 @@
 	import Field from '#lib/components/common/Field.svelte';
 	import { hasQuerySecret } from '#lib/utils/address.js';
 	import { INTERVALS, SITE_TYPES, type SiteForm } from './form.js';
+	import ConditionsEditor from './ConditionsEditor.svelte';
 	import DnsFields from './DnsFields.svelte';
 	import { interval } from './format.js';
 
@@ -22,7 +23,7 @@
 		slug: string;
 		onfail: (e: unknown) => void;
 	};
-	let { form = $bindable(), errors, editing, slug, onfail }: Props = $props();
+	let { form = $bindable(), errors = $bindable(), editing, slug, onfail }: Props = $props();
 	const http = $derived(form.type === 'http');
 	const intervals = $derived(
 		INTERVALS.includes(form.interval_s)
@@ -219,6 +220,10 @@
 			</Select.Root>
 		</Field>
 	</div>
+{/if}
+
+{#if http}
+	<ConditionsEditor bind:rows={form.conditions} head={form.method === 'HEAD'} bind:errors />
 {/if}
 
 {#if http && form.method === 'POST'}

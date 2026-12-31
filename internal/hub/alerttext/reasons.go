@@ -130,6 +130,12 @@ var reasons = []reasonRule{
 	exact("redirect: body not resent", shown, "A redirect needs the request body sent again", "Перенаправление требует снова отправить тело запроса"),
 	exact("egress: address not allowed", shown, "The address is not allowed for this workspace", "Адрес запрещён для этого пространства"),
 	exact("egress: hub addresses unknown", shown, "The hub could not find out its own addresses", "Хаб не смог определить свои адреса"),
+	exact("http: response is not JSON", shown, "The response is not JSON", "Ответ не в формате JSON"),
+	exact("http: response over 1 MiB", shown, "The response is larger than 1 MB, conditions check only smaller ones",
+		"Ответ больше 1 МБ, условия проверяют только меньшие"),
+	custom(`^condition (\d+) not met: (?:(json|header) (.+)|body) (\w+)$`, func(l Locale, m []string) string {
+		return l.t(text{"Condition {n} is not met: {what}", "Условие {n} не выполнено: {what}"}, "n", m[1], "what", l.condition(m[2], m[3], m[4]))
+	}),
 	exact("keyword missing", shown, "The expected text is missing from the page", "На странице нет ожидаемого текста"),
 	exact("keyword present", shown, "The page contains the unwanted text", "На странице есть нежелательный текст"),
 	exact("hub offline", shown, "The hub is offline", "Хаб без сети"),
@@ -415,6 +421,32 @@ var reasons = []reasonRule{
 	exact("the database does not take writes", shown, "The database does not take writes", "База данных не принимает записи"),
 	exact("a run of the job does not end", shown, "A run of the job does not end", "Запуск задачи не завершается"),
 	pattern(`^every run of the job fails: (.*)$`, "Every run fails: {1}", "Каждый запуск завершается ошибкой: {1}"),
+}
+
+// conditionTexts word what a condition of an HTTP check asks for, without the value (S23-ERR-1).
+var conditionTexts = map[string]text{
+	"equals":       {"{what} equals the set value", "{what} совпадает с заданным значением"},
+	"not_equals":   {"{what} does not equal the set value", "{what} не совпадает с заданным значением"},
+	"contains":     {"{what} contains the set text", "{what} содержит заданный текст"},
+	"not_contains": {"{what} does not contain the set text", "{what} не содержит заданный текст"},
+	"exists":       {"{what} exists", "{what} есть в ответе"},
+	"not_exists":   {"{what} does not exist", "{what} отсутствует в ответе"},
+	"greater":      {"{what} is greater than the set value", "{what} больше заданного значения"},
+	"less":         {"{what} is less than the set value", "{what} меньше заданного значения"},
+}
+
+func (l Locale) condition(source, name, op string) string {
+	what := l.t(text{"the body", "тело ответа"})
+	switch source {
+	case "json":
+		what = l.t(text{"the JSON field {1}", "поле JSON {1}"}, "1", name)
+	case "header":
+		what = l.t(text{"the header {1}", "заголовок {1}"}, "1", name)
+	}
+	if words, ok := conditionTexts[op]; ok {
+		return l.t(words, "what", what)
+	}
+	return what
 }
 
 // applyErrors are the Russian texts of a failed storage change's causes (applyErrorTexts in internal/hub/backups).

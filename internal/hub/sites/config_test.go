@@ -142,11 +142,11 @@ func TestS2_API_3_StoredHeadersStayOnOrigin(t *testing.T) {
 func TestS2_VAL_7_SSLCanonicalHost(t *testing.T) {
 	t.Parallel()
 	allow := egress.New(nil, nil).Allows
-	ssl, _, err := validateTarget(testFields(t, `{"host":"EXAMPLE.test.","port":4443}`), SSLTarget{}, true, time.Unix(1, 0), allow, egress.Policy{})
+	ssl, _, err := validateTarget(testFields(t, `{"host":"EXAMPLE.test.","port":4443}`), SSLTarget{}, true, time.Unix(1, 0), 3, allow, egress.Policy{})
 	if err != nil || ssl.Host != "example.test" || ssl.Port != 4443 || !ssl.Enabled {
 		t.Fatalf("SSL config: %+v, %v", ssl, err)
 	}
-	_, _, err = validateTarget(testFields(t, `{"host":"169.254.169.254","port":0}`), SSLTarget{}, true, time.Unix(1, 0), allow, egress.Policy{AllowPrivate: true})
+	_, _, err = validateTarget(testFields(t, `{"host":"169.254.169.254","port":0}`), SSLTarget{}, true, time.Unix(1, 0), 3, allow, egress.Policy{AllowPrivate: true})
 	var invalid *httpx.Error
 	if !errors.As(err, &invalid) || invalid.Fields["host"].Code != "not_allowed" || invalid.Fields["port"].Code != "out_of_range" {
 		t.Fatalf("SSL validation: %v", err)

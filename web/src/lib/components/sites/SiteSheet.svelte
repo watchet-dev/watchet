@@ -156,7 +156,7 @@
 				{#if loading}
 					<Skeleton rows={4} height={56} />
 				{:else if !unread}
-					<SiteFormMain bind:form {errors} editing={!!siteId} {slug} onfail={fail} />
+					<SiteFormMain bind:form bind:errors editing={!!siteId} {slug} onfail={fail} />
 					<GroupSelect {slug} bind:value={form.group_id} error={errors.group_id} />
 					<Separator class="my-2" />
 					<SiteFormMore bind:form bind:muteInput {errors} />

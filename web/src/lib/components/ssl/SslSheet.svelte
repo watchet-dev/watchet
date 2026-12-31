@@ -20,6 +20,8 @@
 	import SwitchField from '#lib/components/common/SwitchField.svelte';
 	import { errorMessage, fieldErrors } from '#lib/utils/errors.js';
 	import { fromLocalInput, isHalfTyped, toLocalInput, zoneName } from '#lib/utils/time.js';
+	import { auth } from '#lib/stores/auth.svelte.js';
+	import { validWarnDays } from './state.js';
 
 	type Props = { open: boolean; slug: string; target: SSLTarget | null; onsaved: () => void };
 	let { open = $bindable(), slug, target, onsaved }: Props = $props();
@@ -30,12 +32,15 @@
 	let checkDomain = $state(true);
 	let muted = $state('');
 	let muteInput = $state<HTMLInputElement | null>(null);
+	/** null: the common threshold. */
+	let warnDays = $state<number | null>(null);
 	let group = $state('');
 	let errors = $state<Record<string, string>>({});
 	let alert = $state<ApiError | null>(null);
 	let saving = $state(false);
 	const canMute = $derived(!target || !target.auto_created);
-	const values = () => ({ host, port, enabled, checkDomain, muted, group });
+	const th = $derived(auth.me?.thresholds ?? { ssl_warn_d: 14, ssl_crit_d: 3 });
+	const values = () => ({ host, port, enabled, checkDomain, muted, group, warnDays });
 	let initial = $state.raw(values());
 	const dirty = $derived(changed(initial, values()));
 	const guard = new CloseGuard(
@@ -54,6 +59,7 @@
 			const m = target?.muted_until_ms;
 			muted = m && m > Date.now() ? toLocalInput(m) : '';
 			group = target?.group_id ?? '';
+			warnDays = target?.warn_days ?? null;
 			initial = values();
 			errors = {};
 			alert = null;
@@ -70,20 +76,37 @@
 			errors = { muted_until_ms: t('common.date_incomplete') };
 			return;
 		}
+		// A value kept from before the common critical threshold rose can stay.
+		if (
+			warnDays != null &&
+			warnDays !== target?.warn_days &&
+			!validWarnDays(warnDays, th.ssl_crit_d)
+		) {
+			errors = { warn_days: t('ssl.form.warn_days_range', { min: th.ssl_crit_d + 1 }) };
+			return;
+		}
+		errors = {};
 		saving = true;
 		alert = null;
 		const until = fromLocalInput(muted, target?.muted_until_ms);
 		try {
 			if (target) {
 				const body = canMute
-					? { enabled, muted_until_ms: until, check_domain: checkDomain, group_id: group || null }
-					: { enabled };
+					? {
+							enabled,
+							warn_days: warnDays,
+							muted_until_ms: until,
+							check_domain: checkDomain,
+							group_id: group || null
+						}
+					: { enabled, warn_days: warnDays };
 				await api.patch(ws(slug, `/ssl/${target.id}`), body);
 			} else {
 				await api.post(ws(slug, '/ssl'), {
 					host: host.trim(),
 					port,
 					enabled,
+					warn_days: warnDays,
 					muted_until_ms: until,
 					check_domain: checkDomain,
 					group_id: group || null
@@ -93,8 +116,11 @@
 			onsaved();
 		} catch (e) {
 			if (!(e instanceof ApiError)) throw e;
-			if (e.code === 'validation') errors = fieldErrors(e, 'sites');
-			else alert = e;
+			if (e.code === 'validation') {
+				errors = fieldErrors(e, 'sites');
+				if (errors.warn_days)
+					errors.warn_days = t('ssl.form.warn_days_range', { min: th.ssl_crit_d + 1 });
+			} else alert = e;
 		} finally {
 			saving = false;
 		}
@@ -152,6 +178,24 @@
 					label={t('ssl.form.enabled')}
 					hint={t('ssl.form.enabled_hint')}
 				/>
+				<Field
+					label={t('ssl.form.warn_days')}
+					id="ssl-warn"
+					optional
+					help={t('ssl.form.warn_days_hint', { warn: th.ssl_warn_d, crit: th.ssl_crit_d })}
+					error={errors.warn_days}
+				>
+					<NumberInput
+						id="ssl-warn"
+						aria-invalid={!!errors.warn_days}
+						min="1"
+						max="365"
+						step="1"
+						unit={t('ssl.form.warn_days_unit')}
+						placeholder={String(th.ssl_warn_d)}
+						bind:value={warnDays}
+					/>
+				</Field>
 				<SwitchField
 					bind:checked={checkDomain}
 					disabled={!canMute}

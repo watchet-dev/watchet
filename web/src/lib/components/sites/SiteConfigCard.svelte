@@ -6,6 +6,7 @@
 	import * as Card from '#lib/components/ui/card/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { formatDateTime } from '#lib/utils/time.js';
+	import { conditionText } from './conditions.js';
 	import { interval, latency } from './format.js';
 
 	type Props = { site: Site };
@@ -38,6 +39,14 @@
 						? t(`sites.config.${site.keyword_mode}`, { k: site.keyword })
 						: t('sites.config.none')
 				)}
+				{#if site.conditions.length}
+					<div class="col-span-4 min-w-0">
+						<dt class="text-xs text-text-tertiary">{t('sites.form.conditions')}</dt>
+						{#each site.conditions as condition, i (i)}
+							<dd class="mt-0.5 text-sm break-words">{i + 1}. {conditionText(condition)}</dd>
+						{/each}
+					</div>
+				{/if}
 			{:else if site.type === 'dns'}
 				{@render fact(t('sites.dns.host'), site.host, true)}
 				{@render fact(t('sites.dns.type'), site.dns_type, true)}

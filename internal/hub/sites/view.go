@@ -60,7 +60,7 @@ func (s *Service) ViewTarget(ctx context.Context, q db.Querier, ws string, targe
 	if err != nil {
 		return TargetView{}, err
 	}
-	return certificateView(target, linked, s.clock.Now(), cfg.SSLWarnD, cfg.DomainWarnD), nil
+	return certificateView(target, linked, s.clock.Now(), warnDays(target, cfg), cfg.DomainWarnD), nil
 }
 
 func certificateView(target SSLTarget, linked []LinkedSite, now time.Time, warn, domainWarn int) TargetView {

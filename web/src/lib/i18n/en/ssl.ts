@@ -53,6 +53,11 @@ export default {
 	'ssl.form.enabled_hint': 'Checked every 12 hours.',
 	'ssl.form.mute_attached':
 		'This certificate belongs to a site: it is muted while all its sites are.',
+	'ssl.form.warn_days': 'Warn, days before expiry',
+	'ssl.form.warn_days_unit': 'd',
+	'ssl.form.warn_days_hint':
+		'Empty: the common {warn} days. The critical alert comes at {crit} days for every certificate.',
+	'ssl.form.warn_days_range': 'From {min} to 365 days.',
 	'ssl.form.check_domain': 'Check domain expiry',
 	'ssl.form.check_domain_hint': 'Alerts before the domain registration lapses. Looked up daily.',
 	'ssl.form.check_domain_auto': 'Follows the sites of this certificate: set it in their settings.',

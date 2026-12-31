@@ -7,7 +7,9 @@ import (
 	"encoding/json"
 	"errors"
 
+	"github.com/watchet-dev/watchet/internal/hub/alerting"
 	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/sites/probe"
 )
 
 // Site combines monitor configuration with its persisted check state.
@@ -22,30 +24,31 @@ type Site struct {
 	Body               string `json:"body"` // plain text; a stored site has it in bodyEnvelope
 	bodyEnvelope       string
 	headerEnvelope     string
-	rid                *string  // of the request that creates the site, not read back
-	DNSType            string   `json:"dns_type"`
-	DNSMode            string   `json:"dns_mode"`
-	DNSRecords         []string `json:"dns_records"`
-	DNSServer          string   `json:"dns_server"`
-	Tags               []string `json:"tags"`
-	IntervalS          int      `json:"interval_s"`
-	TimeoutMS          int      `json:"timeout_ms"`
-	ExpectedStatus     string   `json:"expected_status"`
-	Keyword            string   `json:"keyword"`
-	KeywordMode        string   `json:"keyword_mode"`
-	FollowRedirects    bool     `json:"follow_redirects"`
-	InsecureTLS        bool     `json:"tls_skip_verify"`
-	FailThreshold      int      `json:"fail_threshold"`
-	LatencyThresholdMS int      `json:"latency_threshold_ms"`
-	CheckSSL           bool     `json:"check_ssl"`
-	CheckDomain        bool     `json:"check_domain"`
-	Paused             bool     `json:"paused"`
-	MutedUntilMS       *int64   `json:"muted_until_ms"`
-	GroupID            *string  `json:"group_id"`
-	SSLTargetID        *string  `json:"ssl_target_id"`
-	ConfigRev          int64    `json:"-"`
-	Created            int64    `json:"created"`
-	Updated            int64    `json:"updated"`
+	rid                *string           // of the request that creates the site, not read back
+	DNSType            string            `json:"dns_type"`
+	DNSMode            string            `json:"dns_mode"`
+	DNSRecords         []string          `json:"dns_records"`
+	DNSServer          string            `json:"dns_server"`
+	Tags               []string          `json:"tags"`
+	IntervalS          int               `json:"interval_s"`
+	TimeoutMS          int               `json:"timeout_ms"`
+	ExpectedStatus     string            `json:"expected_status"`
+	Keyword            string            `json:"keyword"`
+	KeywordMode        string            `json:"keyword_mode"`
+	Conditions         []probe.Condition `json:"conditions"`
+	FollowRedirects    bool              `json:"follow_redirects"`
+	InsecureTLS        bool              `json:"tls_skip_verify"`
+	FailThreshold      int               `json:"fail_threshold"`
+	LatencyThresholdMS int               `json:"latency_threshold_ms"`
+	CheckSSL           bool              `json:"check_ssl"`
+	CheckDomain        bool              `json:"check_domain"`
+	Paused             bool              `json:"paused"`
+	MutedUntilMS       *int64            `json:"muted_until_ms"`
+	GroupID            *string           `json:"group_id"`
+	SSLTargetID        *string           `json:"ssl_target_id"`
+	ConfigRev          int64             `json:"-"`
+	Created            int64             `json:"created"`
+	Updated            int64             `json:"updated"`
 	State
 }
 
@@ -87,6 +90,7 @@ type SSLTarget struct {
 	HostnameOK           *bool    `json:"hostname_ok"`
 	LastCheckedMS        *int64   `json:"last_checked_ms"`
 	LastOKMS             *int64   `json:"last_ok_ms"`
+	WarnDays             *int     `json:"warn_days"` // its own expiry threshold, nil for the common one (S23-WRN-1)
 	CheckDomain          bool     `json:"check_domain"`
 	DomainOn             bool     `json:"domain_on"`
 	Domain               string   `json:"domain"`
@@ -128,15 +132,19 @@ func insertSite(ctx context.Context, tx *db.Tx, ws string, s Site) error {
 	if err != nil {
 		return err
 	}
+	conditions, err := encodeConditions(s.Conditions)
+	if err != nil {
+		return err
+	}
 	now := tx.Now().UnixMilli()
 	if _, err := tx.ExecContext(ctx, `INSERT INTO sites (id,workspace_id,type,host,port,name,url,method,body_sealed,headers,tags,
  interval_s,timeout_ms,expected_status,keyword,keyword_mode,follow_redirects,tls_skip_verify,fail_threshold,
- latency_threshold_ms,check_ssl,check_domain,muted_until_ms,group_id,dns_type,dns_mode,dns_records,dns_server,rid,created,updated)
- VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+ latency_threshold_ms,check_ssl,check_domain,muted_until_ms,group_id,dns_type,dns_mode,dns_records,dns_server,conditions,rid,created,updated)
+ VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		s.ID, ws, s.Type, s.Host, s.Port, s.Name, s.URL, s.Method, s.bodyEnvelope, s.headerEnvelope, string(tags), s.IntervalS,
 		s.TimeoutMS, s.ExpectedStatus, s.Keyword, s.KeywordMode, s.FollowRedirects, s.InsecureTLS, s.FailThreshold,
 		s.LatencyThresholdMS, s.CheckSSL, s.CheckDomain, s.MutedUntilMS, s.GroupID, s.DNSType, s.DNSMode, string(records),
-		s.DNSServer, s.rid, now, now); err != nil {
+		s.DNSServer, conditions, s.rid, now, now); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO site_state (site_id,status,status_since_ms)
@@ -151,7 +159,8 @@ func insertSite(ctx context.Context, tx *db.Tx, ws string, s Site) error {
 const siteSelect = `SELECT s.id,s.name,s.type,s.host,s.port,s.url,s.method,s.body_sealed,s.headers,s.tags,s.interval_s,
  s.timeout_ms,s.expected_status,s.keyword,s.keyword_mode,s.follow_redirects,s.tls_skip_verify,s.fail_threshold,
  s.latency_threshold_ms,s.check_ssl,s.check_domain,s.paused,s.muted_until_ms,s.group_id,l.ssl_target_id,s.config_rev,s.created,
- s.updated,s.dns_type,s.dns_mode,s.dns_records,s.dns_server, st.status,st.status_since_ms,st.consecutive_fails,st.consecutive_slow,st.last_check_ms,st.last_latency_ms,
+ s.updated,s.dns_type,s.dns_mode,s.dns_records,s.dns_server,s.conditions,
+ st.status,st.status_since_ms,st.consecutive_fails,st.consecutive_slow,st.last_check_ms,st.last_latency_ms,
  st.last_ok,st.last_status_code,st.last_error,st.last_counted_ms
  FROM sites s JOIN site_state st ON st.site_id=s.id
  LEFT JOIN ssl_target_sites l ON l.site_id=s.id
@@ -168,16 +177,17 @@ func siteByRID(ctx context.Context, q db.Querier, ws, rid string) (Site, error) 
 type scanner interface{ Scan(...any) error }
 
 func scanSite(row scanner) (s Site, err error) {
-	var tags, records string
+	var tags, records, conditions string
 	err = row.Scan(&s.ID, &s.Name, &s.Type, &s.Host, &s.Port, &s.URL, &s.Method, &s.bodyEnvelope, &s.headerEnvelope, &tags,
 		&s.IntervalS, &s.TimeoutMS, &s.ExpectedStatus, &s.Keyword, &s.KeywordMode, &s.FollowRedirects, &s.InsecureTLS,
 		&s.FailThreshold, &s.LatencyThresholdMS, &s.CheckSSL, &s.CheckDomain, &s.Paused, &s.MutedUntilMS, &s.GroupID,
-		&s.SSLTargetID, &s.ConfigRev, &s.Created, &s.Updated, &s.DNSType, &s.DNSMode, &records, &s.DNSServer, &s.Status, &s.StatusSinceMS, &s.ConsecutiveFails,
-		&s.ConsecutiveSlow, &s.LastCheckMS, &s.LastLatencyMS, &s.LastOK, &s.LastStatusCode, &s.LastError, &s.LastCountedMS)
+		&s.SSLTargetID, &s.ConfigRev, &s.Created, &s.Updated, &s.DNSType, &s.DNSMode, &records, &s.DNSServer,
+		&conditions, &s.Status, &s.StatusSinceMS, &s.ConsecutiveFails, &s.ConsecutiveSlow, &s.LastCheckMS, &s.LastLatencyMS, &s.LastOK, &s.LastStatusCode, &s.LastError, &s.LastCountedMS)
 	if err != nil {
 		return Site{}, notFound(err)
 	}
-	return s, errors.Join(json.Unmarshal([]byte(tags), &s.Tags), json.Unmarshal([]byte(records), &s.DNSRecords))
+	return s, errors.Join(json.Unmarshal([]byte(tags), &s.Tags), json.Unmarshal([]byte(records), &s.DNSRecords),
+		json.Unmarshal([]byte(conditions), &s.Conditions))
 }
 
 func insertTarget(ctx context.Context, tx *db.Tx, ws string, t SSLTarget) error {
@@ -205,7 +215,25 @@ const targetSelect = `SELECT id,host,port,enabled,auto_created,rev,created,updat
  domain_checked_ms FROM ssl_targets WHERE workspace_id=?`
 
 func readTarget(ctx context.Context, q db.Querier, ws, id string) (SSLTarget, error) {
-	return scanTarget(q.QueryRowContext(ctx, targetSelect+" AND id=?", ws, id))
+	t, err := scanTarget(q.QueryRowContext(ctx, targetSelect+" AND id=?", ws, id))
+	if err != nil {
+		return SSLTarget{}, err
+	}
+	targets := []SSLTarget{t}
+	err = readWarnDays(ctx, q, ws, targets)
+	return targets[0], err
+}
+
+// readWarnDays fills the warning days of targets from the overrides of the ssl_expiry rule (S23-WRN-2). The rules API
+// takes any number there: one below a day means none, a longer time than the setting allows counts as its maximum.
+func readWarnDays(ctx context.Context, q db.Querier, ws string, targets []SSLTarget) error {
+	own, err := alerting.Thresholds(ctx, q, ws, sslExpiry)
+	for i := range targets {
+		if days := int(min(own[targets[i].ID], maxWarnDays)); days > 0 {
+			targets[i].WarnDays = &days
+		}
+	}
+	return err
 }
 
 func scanTarget(row scanner) (t SSLTarget, err error) {

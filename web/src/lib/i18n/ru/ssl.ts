@@ -59,6 +59,11 @@ export default {
 	'ssl.form.enabled_hint': 'Проверяется каждые 12 часов.',
 	'ssl.form.mute_attached':
 		'Сертификат принадлежит сайту: уведомления выключены, пока заглушены все его сайты.',
+	'ssl.form.warn_days': 'Предупреждать за, дней',
+	'ssl.form.warn_days_unit': 'д',
+	'ssl.form.warn_days_hint':
+		'Пусто: общий порог, {warn} дн. Критичное оповещение для всех сертификатов приходит за {crit} дн.',
+	'ssl.form.warn_days_range': 'От {min} до 365 дней.',
 	'ssl.form.check_domain': 'Следить за сроком регистрации домена',
 	'ssl.form.check_domain_hint':
 		'Уведомит до окончания регистрации домена. Проверяется раз в сутки.',

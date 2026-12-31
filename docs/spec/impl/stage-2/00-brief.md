@@ -90,7 +90,7 @@ knows they are deliberate.
 | 1 | The hub-written display fields (`status`, `status_since`, `last_check_at`, `last_latency_ms`, `last_status_code`, `last_error`) live in `site_state`, written with every result; `sites` holds configuration only, and the API joins the two | one source of truth, no "every 10th check" copy that lags the list |
 | 2 | `config_rev` lives on `sites` (bumped by every PATCH) and each result carries the rev it ran with | the edit and the rev bump are one write |
 | 3 | `check_domain`, `domain_expires_at`, `domain_error` and the `domain_expiry` kind are not in migration 0007; Stage 12 adds them | thin slice: no column without a writer |
-| 4 | Per-target SSL threshold overrides through `alert_rules.threshold` are **(later)**; thresholds are `settings.ssl_warn_d` / `ssl_crit_d` only | the engine has no rule-threshold read API, and one source of truth |
+| 4 | Thresholds are `settings.ssl_warn_d` / `ssl_crit_d`; warning days of one certificate, in `alert_rules.threshold`, came with [Stage 23](../stage-23/00-response-conditions.md) | the engine had no rule-threshold read API |
 | 5 | `notified_level` is not stored: one message per level comes from the engine's dedupe (`S1-ENG-6`, `S1-ENG-7`) | the engine already guarantees it |
 | 6 | Times are `*_ms` Unix milliseconds (`muted_until_ms`, `status_since_ms`, …); `site_checks_1h.ts` stays the hour start in Unix seconds | Stage 0 convention |
 | 7 | `paused` is changed only by the pause and resume routes, never by PATCH | pause has its own transition and engine call |
@@ -140,5 +140,5 @@ At the end of the stage: the output of `make verify`, the `[pi]` and `[manual]` 
 
 ## Later
 
-- A per-target SSL threshold: an `alert_rules` row with `target_id` and `threshold` = warning days.
+- A per-target SSL threshold: built in [Stage 23](../stage-23/00-response-conditions.md#warning-days-of-a-certificate).
 - Bulk actions on the sites list.

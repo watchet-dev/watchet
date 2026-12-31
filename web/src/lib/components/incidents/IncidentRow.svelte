@@ -17,6 +17,7 @@
 	import { kindLabel } from '../notifications/kinds.js';
 	import { sourceIcon } from '../overview/source.js';
 	import { severityTone } from '../overview/summary.js';
+	import { reasonText } from '../sites/conditions.js';
 
 	type Props = {
 		slug: string | null;
@@ -27,6 +28,7 @@
 	};
 	let { slug, incident: x, canWrite, now, onacked }: Props = $props();
 
+	const reason = $derived(reasonText(x.last_reason || x.cause));
 	const open = $derived(x.state === 'open');
 	const Icon = $derived(sourceIcon(x.source_type));
 	const href = $derived(x.url.startsWith('/') && !x.url.startsWith('//') ? x.url : undefined);
@@ -75,8 +77,8 @@
 			</IssueTip>
 		</Table.Cell>
 	{:else}
-		<Table.Cell class="max-w-0 truncate text-text-secondary" title={x.last_reason || x.cause}>
-			{x.last_reason || x.cause || '—'}
+		<Table.Cell class="max-w-0 truncate text-text-secondary" title={reason}>
+			{reason || '—'}
 		</Table.Cell>
 	{/if}
 	<Table.Cell class="text-text-tertiary tabular-nums" title={formatStamp(x.started_ms)}>

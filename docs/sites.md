@@ -122,14 +122,40 @@ with an internal version of the zone, set a public DNS server for the check.
 
 ## How a check runs
 
-The check looks at the connection first, then the status code, then the keyword. A failure is shown with a short
-reason such as `timeout`, `status 503` or `keyword missing`. An answer with more than 64 KB of headers fails with
-`http: response headers too large`.
+The check looks at the connection first, then the status code, then the keyword, then the
+[conditions](#conditions-on-the-response). A failure is shown with a short reason such as `timeout`, `status 503`
+or `keyword missing`. An answer with more than 64 KB of headers fails with `http: response headers too large`.
 
 With redirects on, a check follows up to five within the same timeout. A 303 turns the request into a GET, and so
 does a 301 or 302 after a POST; 307 and 308 keep the method and body. A redirect to another origin drops the
 custom headers and never resends a body, and a redirect from HTTPS to HTTP fails the check. With redirects off,
 the 3xx status itself is compared with the expected status.
+
+### Conditions on the response
+
+Under the keyword, **Add condition** puts up to 10 conditions on the answer; all must hold.
+
+| Part of the response | What it names | Comparisons |
+|---|---|---|
+| JSON field | a path, such as `data.items[0].status` or `[0].id` | equals, does not equal, contains, exists, does not exist, is greater than, is less than |
+| Header | a header name, in any case | equals, contains, exists, does not exist |
+| Response body | nothing: the whole text | contains, does not contain |
+
+- A name with a dot or a space goes in brackets and quotes: `data["first.name"]`. A path has no wildcards or filters.
+- A JSON field is compared as text, letter case included; numbers of the same value are equal, so `1` equals `1.0`.
+  "Contains" in an array looks for an element. A field that holds `null` exists. A missing field meets only "does not
+  exist": "does not equal" fails too, since the answer no longer has what you watch.
+- JSON conditions need an answer that is valid JSON and at most 1 MB; otherwise the check fails with "The response is not
+  JSON" or "The response is larger than 1 MB". A body condition looks at the first 1 MB and fails the same way when the
+  text is not there and the answer is longer.
+- A `HEAD` check has headers only. When the server packs its answer, the hub unpacks it and no longer sees
+  `Content-Encoding` and `Content-Length`.
+- Conditions are checked in their order, on the last answer after redirects. **Test now** checks those of the open form.
+
+A failed check says which condition was not met, such as "Condition 2 is not met: the JSON field
+data.status equals the set value". It
+never shows the value the server sent, nor stores or logs it, since it may be a secret. The conditions themselves,
+with the values you expect, are visible to every member of the workspace, like the keyword.
 
 ## Status and incidents
 
@@ -207,7 +233,8 @@ Certificates are checked every 12 hours. **Recheck** runs a check at once. A che
 and the host name, and opens:
 
 - "Certificate expires" at 14 days left and again, as critical, at 3 days. A hub admin sets both in
-  **Admin → Settings → Expiry thresholds**;
+  **Admin → Settings → Expiry thresholds**. A certificate that takes longer to renew can warn earlier: set **Warn, days
+  before expiry** in its edit form. The critical threshold is the same for all;
 - "Certificate invalid" when verification fails;
 - "Certificate host unreachable" after two failed connections in a row, for hosts added with **Add host**.
 
