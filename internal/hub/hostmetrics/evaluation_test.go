@@ -258,24 +258,48 @@ func TestS3_THR_9_GroupNoLongerSent(t *testing.T) {
 		disks: []observedDisk{{Mount: "/", Used: ptr(int64(95)), Avail: ptr(int64(5)), Total: ptr(int64(100))}},
 		temps: []observedTemp{{"CPU", tempCPU, ptr(90.0)}, {"nvme0", tempDisk, ptr(90.0)}},
 	}
-	for range 11 {
-		send(30*time.Second, full)
+	fill := func() {
+		t.Helper()
+		for range 31 {
+			send(10*time.Second, full)
+		}
+		want("cpu_temp,disk,disk_temp", 1, 2)
 	}
+	// quiet sends samples without either group for ten minutes, the longest time that changes nothing.
+	quiet := func() {
+		t.Helper()
+		for range 20 {
+			send(30*time.Second, sample{})
+		}
+	}
+	fill()
+	quiet()
 	want("cpu_temp,disk,disk_temp", 1, 2)
-	send(10*time.Minute, sample{})
-	want("cpu_temp,disk,disk_temp", 1, 2)
+	send(30*time.Second, sample{})
+	want("", 0, 0)
+
 	// Without in-memory state the ten minutes start again.
+	fill()
 	s.latest = map[string]latestObservation{}
 	send(30*time.Second, sample{})
-	send(10*time.Minute, sample{})
+	quiet()
 	want("cpu_temp,disk,disk_temp", 0, 0)
 	send(30*time.Second, sample{})
 	want("", 0, 0)
 
-	for range 11 {
-		send(30*time.Second, full)
+	// So they do after a pause: its first sample may lie between two disk ticks.
+	fill()
+	if err := d.Write(ctx, func(tx *db.Tx) error {
+		_, err := tx.ExecContext(tx.Context(), `UPDATE servers SET send_interval_s=300 WHERE id='server'`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
 	}
-	send(10*time.Minute+time.Second, sample{})
+	send(11*time.Minute, sample{})
+	want("cpu_temp,disk,disk_temp", 1, 2)
+	quiet()
+	want("cpu_temp,disk,disk_temp", 1, 2)
+	send(30*time.Second, sample{})
 	want("", 0, 0)
 }
 
@@ -346,6 +370,33 @@ func TestS3_CTR_2_CutListKeepsTheDelay(t *testing.T) {
 	send(30*time.Second, cut, web, other)
 	send(30*time.Second, cut, web, other)
 	wantContainers(t, state, "", "db running", "web running")
+	// Docker did not answer for longer than the delay: a running container behind the limit is up again with it.
+	lost := &dockerState{State: "unavailable"}
+	send(30*time.Second, lost)
+	send(3*time.Minute, lost)
+	wantContainers(t, state, "db docker unavailable,web docker unavailable", "db running", "web running")
+	send(30*time.Second, cut, web)
+	send(30*time.Second, cut, web)
+	wantContainers(t, state, "", "db running", "web running")
+	// Listed once after such an outage, then behind the limit again.
+	send(30*time.Second, lost)
+	send(3*time.Minute, lost)
+	send(30*time.Second, cut, web, other)
+	send(30*time.Second, cut, web)
+	send(30*time.Second, cut, web)
+	wantContainers(t, state, "", "db running", "web running")
+	// The hub first hears of a container when it stops: the agent saw it running.
+	send(30*time.Second, cut, web, other, observedContainer{Name: "late", State: "exited", Ran: true}, observedContainer{Name: "job", State: "exited"})
+	send(3*time.Minute, cut, web, other)
+	wantContainers(t, state, "late exited", "db running", "web running", "job exited", "late exited")
+	send(30*time.Second, &dockerState{State: "ok", Truncated: true, gone: []string{"late", "job"}}, web, other)
+	wantContainers(t, state, "", "db running", "web running")
+	// The agent names what was removed, which a cut list does not show.
+	send(30*time.Second, cut, stopped, other)
+	send(30*time.Second, &dockerState{State: "ok", Truncated: true, gone: []string{"web"}}, other)
+	send(3*time.Minute, cut, other)
+	wantContainers(t, state, "", "db running")
+	send(30*time.Second, cut, web, other)
 	// A container the hub had to leave out of an unreadable list is not gone.
 	send(30*time.Second, &dockerState{State: "ok", incomplete: true}, other)
 	wantContainers(t, state, "", "db running", "web running")

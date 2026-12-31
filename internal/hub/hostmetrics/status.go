@@ -103,8 +103,14 @@ func (s *Service) maybeOffline(ctx context.Context, tx *db.Tx, scope serverScope
 	if err != nil {
 		return err
 	}
+	if row.status == "online" && row.lastSampleMS != nil && *row.lastSampleMS > now {
+		// A stamp from before the clock stepped back would hide a silent server until that time comes again.
+		row.lastSampleMS = &now
+		return setServerStatus(ctx, tx, scope, row)
+	}
+	deadline := int64(offlineAfter(row.sendInterval, row.sampleInterval)) * 1000
 	if row.status != "online" || row.lastSampleMS == nil ||
-		now-*row.lastSampleMS <= int64(offlineAfter(row.sendInterval, row.sampleInterval))*1000 ||
+		now-*row.lastSampleMS <= deadline || now-s.started.UnixMilli() <= deadline ||
 		row.graceUntilMS != nil && *row.graceUntilMS > now {
 		return nil
 	}

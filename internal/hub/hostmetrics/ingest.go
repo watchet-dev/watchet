@@ -37,7 +37,7 @@ func (s *Service) handleMetrics(_ context.Context, session gateway.Session, enve
 	now, peer := s.clock.Now(), session.Peer()
 	msg, err := decodeMetrics(envelope.Data)
 	if err != nil {
-		s.warnHourly("server "+peer.ServerID, "metrics message refused", now)
+		s.warnHourly("message of server "+peer.ServerID, "metrics message refused", now)
 		return err
 	}
 	for name := range msg.odd {
@@ -182,11 +182,12 @@ func (s *Service) writeItem(tx *db.Tx, item *ingestItem, working map[string]late
 		return nil
 	}
 	for _, obs := range live {
-		last.apply(obs, item.receivedMS, staleAfter(cfg))
+		last.apply(obs, item.receivedMS)
 	}
 	if err := s.evaluate(ctx, tx, scope, cfg, &last, live, newest, item.receivedMS); err != nil {
 		return err
 	}
+	last.dropUnreported(staleAfter(cfg))
 	working[scope.id] = last
 	return nil
 }

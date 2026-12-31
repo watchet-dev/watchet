@@ -194,6 +194,7 @@ All readers take the `fs.FS` of `S3-ARCH-1`; tests run them on fixture trees cap
   runs at most 4 calls at a time and waits at most 3 s for them. A mount
   whose call fails or is still running at the end of the tick is left out of that sample (`disks_partial` true).
   A mount without any blocks is left out without `disks_partial`: the kernel answers so for a FUSE mount of another user.
+  So is one the agent has no permission for, such as a mount in a folder of another user, which is logged at warn.
   A mount whose `total` is above 2^50 bytes, the most the hub stores (`S3-ING-1`), is left out too, without
   `disks_partial`, and logged at warn once until it is unmounted.
   A mount with a call still in flight gets no new call until that call returns, so a hung network share holds at
@@ -243,8 +244,12 @@ All readers take the `fs.FS` of `S3-ARCH-1`; tests run them on fixture trees cap
 - **S3-DOC-4** At most 50 containers per sample: first the ones that stopped or started since the agent began to watch,
   at most the 10 newest changes, for as long as they exist; then the running ones, then the rest, each group by name; more →
   `truncated` true. So a container that stops on a server with more than 50 is still listed. Test: 52 running, one stops
-  → it is in every later sample with its new state. Names are cut to 128 bytes and images to 256 bytes on a UTF-8 boundary. States other than
-  `created`, `running`, `paused`, `restarting`, `removing`, `exited`, `dead` are left out with a debug log.
+  → it is in every later sample with its new state. A stopped container that was not in the last list counts as a change,
+  also at the start of the agent: one that did not come back up after an update or a reboot. With a cut list `docker.gone`
+  names the containers removed last, at most 50 and until the name exists again; an older hub ignores it. `ran` is true
+  on a container the agent saw running, so that one the hub hears of only when it stops counts as `seen_running`.
+  Names are cut to 128 bytes and images to 256 bytes on a UTF-8 boundary. States other than `created`, `running`,
+  `paused`, `restarting`, `removing`, `exited`, `dead` are left out with a debug log.
 - **S3-DOC-5** Tested against a fake unix-socket server (scripted responses, delays, wrong status, 5 MiB body,
   socket mode 0600 for the permission case) and a fixture cgroup tree.
 
@@ -471,7 +476,8 @@ is `max(90 s, 3 × max(send_interval_s, sample_interval_s))`: the agent sends no
   re-reads each candidate and, when still stale and still `online`, sets `offline`, `status_since_ms` = now and
   calls `Open(server_offline, critical)` with reason `no data for <N> s` and value N. When more than 40 s of wall time
   passed since the last tick, or less than none, the hub stood still (a suspended host, a paused container) or its clock
-  was set: the 90 s start again. Test: a pause of 10 minutes and a step back of 10 minutes open nothing; a server silent
+  was set: the 90 s start again, and no server turns offline before its own deadline has passed since then. A
+  `last_sample_ms` later than now, from before the clock was set back, becomes now. Test: a pause of 10 minutes and a step back of 10 minutes open nothing; a server silent
   after either turns offline at its normal deadline.
 - **S3-ST-4** Token hook (`S3-SRV-1`), in the rotation transaction: `status` `pending`, `status_since_ms` = now,
   `last_sample_ms` NULL, `Resolve(server_offline)` with reason `token rotated`, and a `tx.AfterCommit` that
@@ -529,8 +535,9 @@ Values per inserted live sample: `cpu`; `mem` = 100 × `mem.used` ÷ `mem.total`
 - **S3-THR-9** A group a server no longer sends (an agent rolled back to a version without temperatures, a mount list
   that always fails): once its samples have come without `disks` for more than max(10 min, 3 × the disk interval), the open
   `disk` incidents resolve with reason `disk data gone` and their streaks are dropped; the same for `cpu_temp` without
-  `temps` and `disk_temp` without disk sensors, with reason `sensor gone`. The time is taken from the samples and, without
-  in-memory state, starts at the first one. The latest cache drops the disks and `temps` after the same time.
+  `temps` and `disk_temp` without disk sensors, with reason `sensor gone`. The time is taken from the samples. It starts again
+  at the first one without in-memory state, after a pause of more than max(90 s, 3 sample intervals) and after a change of the
+  disk interval: that sample may lie between two disk ticks. The latest cache drops the disks and `temps` after the same time.
 
 ## Containers (`hostmetrics`)
 
@@ -548,8 +555,9 @@ delay is the `container_down` rule's `duration_s` (default 120).
   incident resolves with reason `removed` and the row is deleted; with it on and `seen_running` 1, `state`
   `missing`, `down_since_ms` set when NULL, and after the delay `Open` with reason `removed`; with it on and
   `seen_running` 0, the row is deleted. A deleted row of a container that ran is remembered (`S3-CTR-7`). A truncated
-  list, or one with a container left out (`S3-ING-1`), changes no missing row, but one with `down_since_ms` set keeps
-  counting toward its delay.
+  list, or one with a container left out (`S3-ING-1`), changes no missing row, except those named in `docker.gone`, but
+  one with `down_since_ms` set keeps counting toward its delay, unless its `state` is `running`: it was down only because
+  Docker did not answer (`S3-CTR-3`), so it is cleared and its incident resolves with reason `running`.
 - **S3-CTR-3** `docker.state` `unavailable`: a row with `down_since_ms` set keeps counting toward its delay; a row
   with `seen_running` 1 and no `down_since_ms` is left as it is until Docker has been unavailable for the delay,
   timed in memory from the first unavailable observation of the run (an `ok` one ends the run; a hub restart starts

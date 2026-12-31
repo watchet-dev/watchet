@@ -2,6 +2,7 @@ package hostmetrics
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/hub/alerting"
@@ -67,9 +68,21 @@ func (s *Service) evaluateContainers(ctx context.Context, tx *db.Tx, scope serve
 	}
 	known := make(map[string]containerRow, len(rows))
 	for _, row := range rows {
-		if _, listed := present[row.name]; listed || obs.docker.Truncated || obs.docker.incomplete {
+		if _, listed := present[row.name]; listed || (obs.docker.Truncated || obs.docker.incomplete) && !slices.Contains(obs.docker.gone, row.name) {
 			// The list may leave out a container that is down: its delay goes on (S3-CTR-2).
-			if !listed && row.downSinceMS != nil {
+			if !listed && row.state == "running" && (row.downSinceMS != nil || e.containers[row.name].open) {
+				// Down only because Docker did not answer, and now it does.
+				if e.containers[row.name].open {
+					if err := s.applyAlert(ctx, tx, scope, thresholdKey{"container_down", row.name}, resolveAction, "running", 0); err != nil {
+						return err
+					}
+				}
+				delete(e.containers, row.name)
+				row.downSinceMS = nil
+				if err := putContainer(ctx, tx, scope, row); err != nil {
+					return err
+				}
+			} else if !listed && row.downSinceMS != nil {
 				reason := row.state
 				if reason == "missing" {
 					reason = "removed"
@@ -112,6 +125,7 @@ func (s *Service) evaluateContainers(ctx context.Context, tx *db.Tx, scope serve
 			if row.seenRunning, err = ranBefore(ctx, tx, scope, obs.Name, receivedMS); err != nil {
 				return err
 			}
+			row.seenRunning = row.seenRunning || obs.Ran
 		}
 		row.name, row.image, row.state, row.updatedMS = obs.Name, obs.Image, obs.State, receivedMS
 		switch row.state {

@@ -36,6 +36,8 @@ type dockerState struct {
 	Truncated bool   `json:"truncated"`
 	// incomplete is set when the hub left out a listed container, so that it does not count as removed.
 	incomplete bool
+	// gone names containers that were removed, for a list that is cut and cannot show it.
+	gone []string
 }
 
 type observedContainer struct {
@@ -45,6 +47,7 @@ type observedContainer struct {
 	CPU      *float64 `json:"cpu"`
 	MemUsed  *int64   `json:"mem_used"`
 	MemLimit *int64   `json:"mem_limit"`
+	Ran      bool     `json:"ran"`
 }
 
 type sample struct {
@@ -257,6 +260,9 @@ func parseDocker(raw []byte, odd map[string]bool) *dockerState {
 	}
 	if docker.State == "ok" {
 		docker.Error = ""
+		if removed := part(raw, "docker", odd, func(d struct{ Gone []string }) bool { return len(d.Gone) <= 50 }); removed != nil {
+			docker.gone = removed.Gone
+		}
 		return docker
 	}
 	switch docker.Error {

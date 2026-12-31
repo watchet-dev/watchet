@@ -44,6 +44,8 @@ type evaluation struct {
 	containers map[string]containerStreak
 	// reported is the ts of the last sample that listed the details of a kind (S3-THR-9).
 	reported map[string]int64
+	// diskInterval is the setting the reported times belong to.
+	diskInterval int
 	// dockerLostMS is the first of the current run of Docker-unavailable observations, 0 outside one.
 	dockerLostMS int64
 }
@@ -51,7 +53,7 @@ type evaluation struct {
 func (e evaluation) clone() evaluation {
 	return evaluation{
 		lastTS: e.lastTS, thresholds: maps.Clone(e.thresholds), containers: maps.Clone(e.containers),
-		reported: maps.Clone(e.reported), dockerLostMS: e.dockerLostMS,
+		reported: maps.Clone(e.reported), diskInterval: e.diskInterval, dockerLostMS: e.dockerLostMS,
 	}
 }
 
@@ -70,6 +72,11 @@ func (s *Service) seedEvaluation(ctx context.Context, tx *db.Tx, scope serverSco
 		}
 	}
 	return e, nil
+}
+
+// unreported tells whether the samples have come without a group for more than after seconds.
+func (e evaluation) unreported(kind string, after int64) bool {
+	return e.lastTS-e.reported[kind] > after
 }
 
 func (s *Service) evaluate(ctx context.Context, tx *db.Tx, scope serverScope, cfg serverConfig,
@@ -97,6 +104,12 @@ func (s *Service) evaluate(ctx context.Context, tx *db.Tx, scope serverScope, cf
 	for _, obs := range inserted {
 		if obs.ts <= e.lastTS {
 			continue
+		}
+		// The first sample after a pause, or after a change of the interval, may be taken between two disk ticks: the
+		// server gets the whole time again to send its disks.
+		if obs.ts-e.lastTS > int64(offlineAfter(cfg.sampleInterval, cfg.sampleInterval)) || e.diskInterval != cfg.diskInterval {
+			clear(e.reported)
+			e.diskInterval = cfg.diskInterval
 		}
 		if err := s.evaluateThresholds(ctx, tx, scope, cfg, e, obs, cores, rules); err != nil {
 			return err
