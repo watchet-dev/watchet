@@ -325,7 +325,8 @@ func TestS2_SSL_7_LowerThresholdIsNoDomainRenewal(t *testing.T) {
 	runDomains(t, s)
 	reason := func() string {
 		t.Helper()
-		found, err := collect(t.Context(), s.db.Reader(), "SELECT last_reason FROM incidents WHERE state='resolved' ORDER BY id DESC",
+		// Both incidents open in one millisecond of the fake clock, where a parallel test can put their IDs out of order.
+		found, err := collect(t.Context(), s.db.Reader(), "SELECT last_reason FROM incidents WHERE state='resolved' ORDER BY rowid DESC",
 			func(row scanner) (text string, err error) { return text, row.Scan(&text) })
 		if err != nil || len(found) == 0 {
 			t.Fatalf("no resolved incident: %v", err)
