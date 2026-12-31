@@ -183,7 +183,7 @@ func readNet(root fs.FS, exclude []string) (map[string]pair, error) {
 	if err != nil {
 		return nil, err
 	}
-	values := make(map[string]pair)
+	values, physical := make(map[string]pair), make(map[string]pair)
 	for line := range strings.SplitSeq(string(raw), "\n") {
 		name, counters, found := strings.Cut(line, ":")
 		if !found {
@@ -206,6 +206,14 @@ func readNet(root fs.FS, exclude []string) (map[string]pair, error) {
 			return nil, err
 		}
 		values[name] = pair{read, write}
+		if _, err := fs.Stat(root, "sys/class/net/"+name+"/device"); err == nil {
+			physical[name] = pair{read, write}
+		}
+	}
+	// The traffic of a bond, VLAN, bridge or tunnel passes a network card too and would count twice. A container or a
+	// small virtual server may have no card at all.
+	if len(physical) != 0 {
+		return physical, nil
 	}
 	return values, nil
 }
@@ -218,7 +226,8 @@ func readDiskIO(root fs.FS) (map[string]pair, error) {
 	disks := make(map[string]bool, len(blocks))
 	for _, block := range blocks {
 		name := block.Name()
-		if strings.HasPrefix(name, "loop") || strings.HasPrefix(name, "ram") || strings.HasPrefix(name, "zram") {
+		if strings.HasPrefix(name, "loop") || strings.HasPrefix(name, "ram") || strings.HasPrefix(name, "zram") ||
+			strings.HasPrefix(name, "zd") { // a ZFS volume lies on the disks of its pool
 			continue
 		}
 		slaves, err := fs.ReadDir(root, "sys/block/"+name+"/slaves")

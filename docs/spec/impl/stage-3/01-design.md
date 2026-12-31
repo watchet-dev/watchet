@@ -169,9 +169,11 @@ All readers take the `fs.FS` of `S3-ARCH-1`; tests run them on fixture trees cap
   SwapTotal, `used` = SwapTotal − SwapFree.
 - **S3-COL-4** Network from `/proc/net/dev`: per interface not matching `nic_exclude` (`path.Match` on the name),
   received and sent bytes; `rx`/`tx` = Σ Δbytes ÷ Δt over interfaces present in both readings, with Δt from the
-  monotonic clock. An interface whose counter went backwards contributes 0 for that interval.
+  monotonic clock. Of these only network cards count, the names with `/sys/class/net/<name>/device`: the bytes of a bond,
+  VLAN, bridge or tunnel pass a card as well (owner, 2026-12-31). Without any such name (containers, some virtual
+  servers) all count. An interface whose counter went backwards contributes 0 for that interval.
 - **S3-COL-5** Disk I/O from `/proc/diskstats`: sectors read (field 6) and written (field 10) × 512, summed over
-  whole disks: names present in `/sys/block`, not `loop*`, `ram*` or `zram*`, whose `/sys/block/<name>/slaves` is
+  whole disks: names present in `/sys/block`, not `loop*`, `ram*`, `zram*` or `zd*` (ZFS volumes), whose `/sys/block/<name>/slaves` is
   missing or empty (so `dm-*` and `md*` built on other disks are not counted twice). Rates as in `S3-COL-4`.
 - **S3-COL-6** `uptime_s` = the first field of `/proc/uptime`, rounded down.
 - **S3-COL-7** Mounts from `/proc/self/mountinfo` (octal escapes decoded): skip the file system types `proc`,
@@ -524,17 +526,17 @@ Values per inserted live sample: `cpu`; `mem` = 100 × `mem.used` ÷ `mem.total`
   (`S3-THR-1`). Sensors of kind `other` are never evaluated. A `null` value changes nothing. A sensor missing from
   `temps` (for a disk: from a sample that also has `disks`) → its open incident resolves with reason `sensor gone` and
   its streak is dropped. Reason: `CPU at 84.2 °C for 5 min (threshold 80 °C)`.
-
-## Containers (`hostmetrics`)
 - **S3-THR-9** A group a server no longer sends (an agent rolled back to a version without temperatures, a mount list
   that always fails): once its samples have come without `disks` for more than max(10 min, 3 × the disk interval), the open
   `disk` incidents resolve with reason `disk data gone` and their streaks are dropped; the same for `cpu_temp` without
   `temps` and `disk_temp` without disk sensors, with reason `sensor gone`. The time is taken from the samples and, without
   in-memory state, starts at the first one. The latest cache drops the disks and `temps` after the same time.
 
+## Containers (`hostmetrics`)
+
 Tracked in `server_containers`, once per live message whose newest sample was inserted, or evaluated with a low disk,
-and carries `docker` (`S3-ING-5`), on servers with `docker_enabled`. Times are the item's `received_ms`; the down delay is the
-`container_down` rule's `duration_s` (default 120).
+and carries `docker` (`S3-ING-5`), on servers with `docker_enabled`. Times are the item's `received_ms`; the down
+delay is the `container_down` rule's `duration_s` (default 120).
 
 - **S3-CTR-1** `docker.state` `ok`: each listed container is upserted (written only when `image`, `state`,
   `seen_running` or `down_since_ms` changes). `running` → `seen_running` 1, `down_since_ms` NULL, running streak

@@ -126,6 +126,37 @@ func TestS3_COL_1_S3_COL_3_S3_COL_4_CounterResetAndMissingAvailable(t *testing.T
 	}
 }
 
+func TestS3_COL_4_S3_COL_5_TrafficCountsOnce(t *testing.T) {
+	t.Parallel()
+	const header = "Inter-|   Receive |  Transmit\n face |bytes |bytes\n"
+	line := func(name string, bytes int) string {
+		return fmt.Sprintf("%6s: %d 0 0 0 0 0 0 0 %d 0 0 0 0 0 0 0\n", name, bytes, 2*bytes)
+	}
+	tree := fstest.MapFS{
+		"proc/net/dev":              {Data: []byte(header + line("eth0", 100) + line("eth1", 10) + line("bond0", 110) + line("bond0.5", 110) + line("wg0", 7))},
+		"sys/class/net/eth0/device": {Mode: fs.ModeDir},
+		"sys/class/net/eth1/device": {Mode: fs.ModeDir},
+		"proc/diskstats":            {Data: []byte("8 0 sda 1 0 100 0 1 0 200 0\n230 0 zd0 1 0 90 0 1 0 190 0\n")},
+		"sys/block/sda/size":        {},
+		"sys/block/zd0/size":        {},
+	}
+	for _, tt := range []struct {
+		exclude []string
+		want    map[string]pair
+	}{
+		{nil, map[string]pair{"eth0": {100, 200}, "eth1": {10, 20}}},
+		{[]string{"eth1"}, map[string]pair{"eth0": {100, 200}}},
+		{[]string{"eth*", "bond*"}, map[string]pair{"wg0": {7, 14}}},
+	} {
+		if got, err := readNet(tree, tt.exclude); err != nil || !reflect.DeepEqual(got, tt.want) {
+			t.Errorf("without %v: %v, %v", tt.exclude, got, err)
+		}
+	}
+	if got, err := readDiskIO(tree); err != nil || !reflect.DeepEqual(got, map[string]pair{"sda": {100, 200}}) {
+		t.Errorf("disk I/O: %v, %v", got, err)
+	}
+}
+
 func TestS3_COL_7_MountFilterAndCap(t *testing.T) {
 	var input strings.Builder
 	fmt.Fprintf(&input, "9 1 1:1 / /%s rw - ext4 /dev/sda rw\n", strings.Repeat("a", 128))
