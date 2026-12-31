@@ -55,6 +55,8 @@
 	});
 </script>
 
+<svelte:head><title>{t('nav.overview')} · {workspace} · Watchet</title></svelte:head>
+
 <div class="mx-auto max-w-[90rem]">
 	<header class="mb-6">
 		<h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.02em]">
@@ -81,8 +83,6 @@
 						{/snippet}
 					</Callout>
 				{/if}
-				{#if isEmptyWorkspace(s)}
-					<Checklist
 				{#if unread.length}
 					<Callout tone="warning">
 						{t('overview.unread', {
@@ -90,6 +90,8 @@
 						})}
 					</Callout>
 				{/if}
+				{#if isEmptyWorkspace(s)}
+					<Checklist
 						summary={s}
 						hasChannel={channelNames.size > 0}
 						{slug}
