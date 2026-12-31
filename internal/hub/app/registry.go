@@ -59,7 +59,7 @@ import (
 
 // Modules returns Stage 0 modules in registration order.
 func Modules() []Module {
-	return append([]Module{&healthModule{}, identityModule{}, workspaceModule{}, &platformModule{}, &deliveryModule{}, &serversModule{}, &gatewayModule{}, &sitesModule{}, &heartbeatsModule{}, groupsModule{}, &windowsModule{}, &statusModule{}, reportsModule{}, &hostMetricsModule{}, errorsModule{}, &backupsModule{}, operationsModule{}, &backupModule{}, servingModule{}}, extraModules...)
+	return append([]Module{&healthModule{}, identityModule{}, workspaceModule{}, &platformModule{}, &deliveryModule{}, &serversModule{}, &gatewayModule{}, &sitesModule{}, &heartbeatsModule{}, groupsModule{}, &windowsModule{}, &statusModule{}, reportsModule{}, &hostMetricsModule{}, errorsModule{}, &backupsModule{}, mcpModule{}, operationsModule{}, &backupModule{}, servingModule{}}, extraModules...)
 }
 
 type serversModule struct{ service *servers.Service }

@@ -77,7 +77,7 @@ The operator is the hub admin and does not see inside a client's workspace witho
 
 ```
                  Browser (SPA: Svelte 5, embedded in the hub)
-                         │  HTTPS: REST (cookie session), polling   Scripts: REST (API token)
+                         │  HTTPS: REST (cookie session), polling   Scripts: REST, assistants: MCP (API token)
                          ▼
  ┌───────────────────────── hub (single Go binary) ─────────────────────────┐
  │ HTTP router (net/http ServeMux) + auth/sessions + access + audit         │

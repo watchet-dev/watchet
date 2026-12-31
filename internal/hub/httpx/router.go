@@ -48,6 +48,8 @@ type RouteInfo struct {
 	ConfirmAction                              string
 	// Doc describes a route that is open to API tokens, nil for every other route.
 	Doc *Doc
+	// TokenOnly marks a route that nothing but an API token enters, see TokenOnly.
+	TokenOnly bool
 }
 
 type route struct {
@@ -122,6 +124,10 @@ func Open(summary string, query ...string) RouteOption {
 func Takes(known func() []string, more ...string) RouteOption {
 	return func(r *route) { r.Doc.Fields = func() []string { return append(known(), more...) } }
 }
+
+// TokenOnly makes a route that takes an API token and no session. Its handler gets the Authorization header, which it needs
+// to call open routes for the token's owner.
+func TokenOnly() RouteOption { return func(r *route) { r.TokenOnly = true } }
 
 // Confirm records the action whose confirmation a write handler verifies.
 func Confirm(action string) RouteOption { return func(r *route) { r.ConfirmAction = action } }

@@ -9,6 +9,7 @@
 | `github.com/coder/websocket` | Agent link WebSocket transport in hub gateway and agent conn. |
 | `golang.org/x/crypto` | Argon2id password hashing in the hub auth service. |
 | `golang.org/x/net` | `dns/dnsmessage`, the DNS message parser of Go's own resolver, for DNS record checks: `net.Resolver` gives no CAA and only the end of a CNAME chain. |
+| `github.com/modelcontextprotocol/go-sdk` | The protocol of the MCP server (`internal/hub/mcpserver`): several revisions of it are in use at once. Adds about 2 MB to the hub and 5 MB of memory. |
 | `golang.org/x/vuln` | Pinned govulncheck for reachable dependency vulnerabilities (`make lint`). |
 | `golang.org/x/tools` | Pinned deadcode for unreachable functions (`make lint`). |
 

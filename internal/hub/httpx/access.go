@@ -32,7 +32,11 @@ func (r *Router) authorize(req *http.Request, entry *route) (*http.Request, func
 		return resolved, cleanup, nil
 	}
 	secret := apiToken(req)
-	req = withoutHeader(req, "Authorization")
+	if !entry.TokenOnly {
+		req = withoutHeader(req, "Authorization")
+	} else if secret == "" {
+		return req, nil, unauthenticated()
+	}
 	if secret != "" && policy != access.Public {
 		return r.authorizeToken(req, entry, secret)
 	}
@@ -91,7 +95,7 @@ func (r *Router) authorizeToken(req *http.Request, entry *route, secret string) 
 	if err != nil {
 		return req, nil, err
 	}
-	if entry.Doc == nil {
+	if entry.Doc == nil && !entry.TokenOnly {
 		return req, nil, &Error{Status: 403, Code: "token_not_allowed", Message: "this route is not open to API tokens"}
 	}
 	req, cleanup, err := r.evaluate(req, entry, identity)
