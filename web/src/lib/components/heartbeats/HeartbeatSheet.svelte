@@ -79,7 +79,11 @@
 </script>
 
 <Sheet.Root bind:open={() => open, guard.set}>
-	<Sheet.Content class="w-[35rem] gap-0 sm:max-w-[35rem]">
+	<Sheet.Content
+		class="w-[35rem] gap-0 sm:max-w-[35rem]"
+		interactOutsideBehavior={saving ? 'ignore' : 'close'}
+		escapeKeydownBehavior={saving ? 'ignore' : 'close'}
+	>
 		<Sheet.Header class="border-b border-line px-6 py-4">
 			<Sheet.Title>
 				{heartbeat ? t('heartbeats.form.edit_title') : t('heartbeats.form.add_title')}
@@ -105,7 +109,9 @@
 				<ScheduleFields bind:form {errors} />
 			</div>
 			<Sheet.Footer class="flex-row items-center justify-end border-t border-line px-6 py-4">
-				<Button variant="ghost" onclick={guard.request}>{t('common.cancel')}</Button>
+				<Button variant="ghost" disabled={saving} onclick={guard.request}>
+					{t('common.cancel')}
+				</Button>
 				<Button type="submit" disabled={saving}>
 					{heartbeat ? t('common.save') : t('heartbeats.add')}
 				</Button>

@@ -1,6 +1,7 @@
 // Formatting for the servers screens (docs/design/app.md, "Formatting"): IEC sizes with one decimal,
-// durations in the largest two units, relative times for the last 24 h, local time zone.
+// durations in the largest two units, relative times for the last 24 h, the user's time zone.
 import { i18n, t } from '#lib/i18n/index.svelte.js';
+import { formatDateTime, userTz } from '#lib/utils/time.js';
 
 const IEC = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];
 
@@ -53,9 +54,13 @@ export function duration(s: number | null | undefined, parts = 2): string {
 	return out.join(' ');
 }
 
-/** "HH:MM" in the browser's time zone. */
+/** "HH:MM" in the user's time zone. */
 export const clock = (ms: number) =>
-	new Date(ms).toLocaleTimeString(i18n.lang, { hour: '2-digit', minute: '2-digit' });
+	new Date(ms).toLocaleTimeString(i18n.lang, {
+		hour: '2-digit',
+		minute: '2-digit',
+		timeZone: userTz()
+	});
 
 /** Relative for the last 24 h ("3m ago"), then the date and time. */
 export function ago(ms: number | null | undefined, now = Date.now()): string {
@@ -63,5 +68,5 @@ export function ago(ms: number | null | undefined, now = Date.now()): string {
 	const s = Math.max(0, (now - ms) / 1000);
 	if (s < 10) return t('servers.just_now');
 	if (s < 86400) return t('servers.ago', { d: duration(s, 1) });
-	return new Intl.DateTimeFormat(i18n.lang, { dateStyle: 'medium', timeStyle: 'short' }).format(ms);
+	return formatDateTime(ms);
 }

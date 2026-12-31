@@ -54,10 +54,12 @@
 		busy = true;
 		error = null;
 		saved = false;
+		const sent = $state.snapshot({ f, cfg });
 		try {
 			const s = await api.patch<Server>(ws(slug, `/servers/${server.id}`), patch);
-			f = form(s);
-			cfg = configForm(s);
+			// What was typed since then stays.
+			f = follow(f, sent.f, form(s));
+			cfg = follow(cfg, sent.cfg, configForm(s));
 			saved = true;
 			onsaved(s);
 		} catch (x) {

@@ -20,6 +20,7 @@
 	import SiteFormMore from './SiteFormMore.svelte';
 	import TestResult from './TestResult.svelte';
 	import { errorMessage } from '#lib/utils/errors.js';
+	import { isHalfTyped } from '#lib/utils/time.js';
 	import { siteFieldErrors } from './fields.js';
 	import { emptyForm, formFromSite, toDraft, validate, type SiteForm } from './form.js';
 
@@ -36,20 +37,21 @@
 	let saving = $state(false);
 	let testing = $state(false);
 	let tested = $state<CheckResult | null>(null);
+	let muteInput = $state<HTMLInputElement | null>(null);
+	/** Ends with this opening: the sheet can close and open on another site before an answer comes. */
+	let opening = new AbortController();
 
 	$effect(() => {
 		if (!open) return;
+		const ctrl = (opening = new AbortController());
 		errors = {};
 		alert = null;
 		tested = null;
-		loading = false;
+		loading = testing = false;
 		form = emptyForm();
 		initial = emptyForm();
 		unread = !!siteId;
-		if (!siteId) return;
-		// The sheet can close and open on another site before the answer comes.
-		const ctrl = new AbortController();
-		void load(siteId, ctrl.signal);
+		if (siteId) void load(siteId, ctrl.signal);
 		return () => ctrl.abort();
 	});
 
@@ -80,7 +82,9 @@
 		errors = Object.fromEntries(
 			Object.entries(local).map(([k, v]) => [k, t(`sites.form.err.${v}`)])
 		);
-		return Object.keys(local).length === 0;
+		if (isHalfTyped(muteInput, form.muted_until))
+			errors.muted_until_ms = t('common.date_incomplete');
+		return Object.keys(errors).length === 0;
 	}
 
 	function fail(e: unknown) {
@@ -94,16 +98,18 @@
 
 	async function handleTest() {
 		if (!check()) return;
+		const { signal } = opening;
 		testing = true;
 		alert = null;
 		tested = null;
 		try {
 			const body = siteId ? { ...toDraft(form), site_id: siteId } : toDraft(form);
-			tested = await api.post<CheckResult>(ws(slug, '/sites/test'), body);
+			const result = await api.post<CheckResult>(ws(slug, '/sites/test'), body, { signal });
+			if (!signal.aborted) tested = result;
 		} catch (e) {
-			fail(e);
+			if (!signal.aborted) fail(e);
 		} finally {
-			testing = false;
+			if (!signal.aborted) testing = false;
 		}
 	}
 
@@ -127,7 +133,11 @@
 </script>
 
 <Sheet.Root bind:open={() => open, guard.set}>
-	<Sheet.Content class="w-[35rem] gap-0 sm:max-w-[35rem]">
+	<Sheet.Content
+		class="w-[35rem] gap-0 sm:max-w-[35rem]"
+		interactOutsideBehavior={saving ? 'ignore' : 'close'}
+		escapeKeydownBehavior={saving ? 'ignore' : 'close'}
+	>
 		<Sheet.Header class="border-b border-line px-6 py-4">
 			<Sheet.Title>{siteId ? t('sites.form.edit_title') : t('sites.form.add_title')}</Sheet.Title>
 		</Sheet.Header>
@@ -145,7 +155,7 @@
 					<SiteFormMain bind:form {errors} editing={!!siteId} {slug} onfail={fail} />
 					<GroupSelect {slug} bind:value={form.group_id} error={errors.group_id} />
 					<Separator class="my-2" />
-					<SiteFormMore bind:form {errors} />
+					<SiteFormMore bind:form bind:muteInput {errors} />
 				{/if}
 				{#if tested}<TestResult result={tested} />{/if}
 			</div>
@@ -153,7 +163,7 @@
 				<Button variant="outline" disabled={testing || unread} onclick={handleTest}>
 					<Play />{testing ? t('sites.test.running') : t('sites.test.now')}
 				</Button>
-				<Button variant="ghost" class="ml-auto" onclick={guard.request}>
+				<Button variant="ghost" class="ml-auto" disabled={saving} onclick={guard.request}>
 					{t('common.cancel')}
 				</Button>
 				<Button type="submit" disabled={saving || unread}>

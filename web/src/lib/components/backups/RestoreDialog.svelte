@@ -13,7 +13,13 @@
 	import { changed } from '#lib/components/common/unsaved.js';
 	import { issueReadToken } from './data.js';
 	import { when } from './format.js';
-	import { formatDateTime, formatStamp, fromLocalInput, toLocalInput } from '#lib/utils/time.js';
+	import {
+		formatDateTime,
+		formatStamp,
+		fromLocalInput,
+		isHalfTyped,
+		toLocalInput
+	} from '#lib/utils/time.js';
 	import Modal from '#lib/components/common/Modal.svelte';
 	import PasswordForm from './PasswordForm.svelte';
 	import {
@@ -36,6 +42,8 @@
 	let asOf = $state(initialAsOf);
 	let asOfError = $state('');
 	let asOfInput = $state<HTMLInputElement | null>(null);
+	/** The token is on its way; it is shown only once. */
+	let issuing = $state(false);
 
 	$effect(() => {
 		if (!open) onClose();
@@ -51,8 +59,7 @@
 	async function handleToken(password: string, code: string) {
 		const at = fromLocalInput(asOf, start);
 		// Without this a half-typed time would read as none, and the token as "the repository as it is now".
-		const incomplete = asOfInput?.validity.badInput || (asOf && at == null);
-		if (incomplete) asOfError = t('backups.restore.as_of_incomplete');
+		if (isHalfTyped(asOfInput, asOf)) asOfError = t('common.date_incomplete');
 		else if (at == null && !snapshot.present) asOfError = t('backups.restore.as_of_required');
 		else if (at != null && at > Date.now()) asOfError = t('backups.restore.as_of_future');
 		else asOfError = '';
@@ -74,6 +81,7 @@
 	{title}
 	size={token ? 'xl' : 'md'}
 	{dirty}
+	busy={issuing}
 	held={!!token}
 	description={token ? undefined : t('backups.restore.intro')}
 >
@@ -86,6 +94,7 @@
 				error={asOfError}
 			/>
 			<PasswordForm
+				bind:busy={issuing}
 				action="backup.read_access"
 				submitLabel={t('backups.restore.get')}
 				onSubmit={handleToken}

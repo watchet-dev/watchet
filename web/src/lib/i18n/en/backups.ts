@@ -255,7 +255,6 @@ export default {
 	'backups.restore.as_of_missing':
 		'This snapshot is no longer in the repository. The hub can still read it from its trash as the repository was at a time the snapshot existed.',
 	'backups.restore.as_of_required': 'Choose a time when the snapshot still existed.',
-	'backups.restore.as_of_incomplete': 'Complete the date and the time, or clear the field.',
 	'backups.restore.as_of_future': 'Choose a time in the past.',
 	'backups.restore.as_of_range':
 		'The hub keeps deleted files for a limited time, 30 days by default. Choose a later time.',

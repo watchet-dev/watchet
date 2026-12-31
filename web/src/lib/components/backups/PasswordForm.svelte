@@ -14,14 +14,22 @@
 		danger?: boolean;
 		/** The confirm action, to know whether it needs a code. */
 		action?: string;
+		/** The request runs, so the dialog must not close. */
+		busy?: boolean;
 		onSubmit: (password: string, code: string) => Promise<void>;
 		onCancel: () => void;
 	};
-	let { submitLabel, danger = false, action, onSubmit, onCancel }: Props = $props();
+	let {
+		submitLabel,
+		danger = false,
+		action,
+		busy = $bindable(false),
+		onSubmit,
+		onCancel
+	}: Props = $props();
 
 	let password = $state('');
 	let code = $state('');
-	let busy = $state(false);
 	let error = $state('');
 	let codeError = $state('');
 	const withCode = $derived(needsCode(action, auth.me?.user.totp ?? false));
@@ -51,7 +59,7 @@
 		<CodeField id="backups-code" bind:value={code} error={codeError || undefined} />
 	{/if}
 	<div class="mt-1 flex justify-end gap-2">
-		<Button variant="ghost" onclick={onCancel}>{t('common.cancel')}</Button>
+		<Button variant="ghost" disabled={busy} onclick={onCancel}>{t('common.cancel')}</Button>
 		<Button
 			variant={danger ? 'destructive' : 'default'}
 			type="submit"

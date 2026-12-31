@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Me } from '#lib/api/types/core.js';
 import { auth } from '#lib/stores/auth.svelte.js';
-import { fromLocalInput, toLocalInput } from './time.js';
+import { fromLocalInput, isHalfTyped, toLocalInput } from './time.js';
 
 const utc = (iso: string) => Date.parse(`${iso}Z`);
 
@@ -48,6 +48,20 @@ describe('fromLocalInput and toLocalInput', () => {
 
 	it.each(['', 'x', '12026-12-06T14:00'])('S0-APP-6 reads %j as no time', (value) => {
 		expect(fromLocalInput(value, null, 'Europe/Berlin')).toBeNull();
+	});
+});
+
+describe('isHalfTyped', () => {
+	const input = (badInput: boolean) => ({ validity: { badInput } }) as HTMLInputElement;
+
+	it.each([
+		['an empty input', input(false), '', false],
+		['a whole time', input(false), '2026-12-06T14:00', false],
+		['no input on the page', null, '', false],
+		['a part of a time', input(true), '', true],
+		['a year of five digits', input(false), '12026-12-06T14:00', true]
+	])('S0-APP-6 tells %s', (_name, el, value, half) => {
+		expect(isHalfTyped(el, value)).toBe(half);
 	});
 });
 

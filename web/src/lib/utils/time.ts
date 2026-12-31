@@ -54,6 +54,13 @@ export function fromLocalInput(
 	return real ?? before;
 }
 
+/**
+ * Whether a `datetime-local` input holds only a part of a date and time: its value is then empty, as if nobody
+ * had typed there, and only `validity` tells.
+ */
+export const isHalfTyped = (input: HTMLInputElement | null, value: string): boolean =>
+	!!input?.validity.badInput || (value !== '' && fromLocalInput(value) == null);
+
 const steps: [Intl.RelativeTimeFormatUnit, number][] = [
 	['second', 60],
 	['minute', 60],

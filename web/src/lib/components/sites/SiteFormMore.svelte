@@ -10,8 +10,13 @@
 	import SwitchField from '#lib/components/common/SwitchField.svelte';
 	import { canCheckSsl, type SiteForm } from './form.js';
 
-	type Props = { form: SiteForm; errors: Record<string, string> };
-	let { form = $bindable(), errors }: Props = $props();
+	type Props = {
+		form: SiteForm;
+		errors: Record<string, string>;
+		/** The "Mute until" input: a half-typed date shows only in its `validity`. */
+		muteInput?: HTMLInputElement | null;
+	};
+	let { form = $bindable(), errors, muteInput = $bindable(null) }: Props = $props();
 	const sslPossible = $derived(canCheckSsl(form));
 	// The domain is checked through the certificate target (S12-CFG-1).
 	const domainPossible = $derived(sslPossible && form.check_ssl);
@@ -98,5 +103,6 @@
 		aria-invalid={!!errors.muted_until_ms}
 		type="datetime-local"
 		bind:value={form.muted_until}
+		bind:ref={() => muteInput, (el) => (muteInput = el)}
 	/>
 </Field>

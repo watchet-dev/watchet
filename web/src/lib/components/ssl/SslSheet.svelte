@@ -19,7 +19,7 @@
 	import GroupSelect from '#lib/components/groups/GroupSelect.svelte';
 	import SwitchField from '#lib/components/common/SwitchField.svelte';
 	import { errorMessage, fieldErrors } from '#lib/utils/errors.js';
-	import { fromLocalInput, toLocalInput, zoneName } from '#lib/utils/time.js';
+	import { fromLocalInput, isHalfTyped, toLocalInput, zoneName } from '#lib/utils/time.js';
 
 	type Props = { open: boolean; slug: string; target: SSLTarget | null; onsaved: () => void };
 	let { open = $bindable(), slug, target, onsaved }: Props = $props();
@@ -29,6 +29,7 @@
 	let enabled = $state(true);
 	let checkDomain = $state(true);
 	let muted = $state('');
+	let muteInput = $state<HTMLInputElement | null>(null);
 	let group = $state('');
 	let errors = $state<Record<string, string>>({});
 	let alert = $state<ApiError | null>(null);
@@ -65,6 +66,10 @@
 			errors = { host: t('sites.form.err.required') };
 			return;
 		}
+		if (isHalfTyped(muteInput, muted)) {
+			errors = { muted_until_ms: t('common.date_incomplete') };
+			return;
+		}
 		saving = true;
 		alert = null;
 		const until = fromLocalInput(muted, target?.muted_until_ms);
@@ -97,7 +102,11 @@
 </script>
 
 <Sheet.Root bind:open={() => open, guard.set}>
-	<Sheet.Content class="w-[30rem] gap-0 sm:max-w-[30rem]">
+	<Sheet.Content
+		class="w-[30rem] gap-0 sm:max-w-[30rem]"
+		interactOutsideBehavior={saving ? 'ignore' : 'close'}
+		escapeKeydownBehavior={saving ? 'ignore' : 'close'}
+	>
 		<Sheet.Header class="border-b border-line px-6 py-4">
 			<Sheet.Title>
 				{target ? t('ssl.form.edit_title', { host: target.host }) : t('ssl.form.add_title')}
@@ -164,6 +173,7 @@
 							aria-invalid={!!errors.muted_until_ms}
 							type="datetime-local"
 							bind:value={muted}
+							bind:ref={() => muteInput, (el) => (muteInput = el)}
 						/>
 					</Field>
 				{:else}
@@ -171,7 +181,9 @@
 				{/if}
 			</div>
 			<Sheet.Footer class="flex-row items-center justify-end border-t border-line px-6 py-4">
-				<Button variant="ghost" onclick={guard.request}>{t('common.cancel')}</Button>
+				<Button variant="ghost" disabled={saving} onclick={guard.request}>
+					{t('common.cancel')}
+				</Button>
 				<Button type="submit" disabled={saving}>
 					{target ? t('common.save') : t('ssl.add')}
 				</Button>
