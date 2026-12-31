@@ -19,7 +19,8 @@ type latestObservation struct {
 	clockSkew *int64
 }
 
-func (l *latestObservation) apply(obs sample, receivedMS int64) {
+// apply takes a new sample over; disks and temps the server has not sent for staleAfter seconds are dropped.
+func (l *latestObservation) apply(obs sample, receivedMS, staleAfter int64) {
 	if obs.ts > l.sample.ts {
 		l.sample = obs.metricRow
 	}
@@ -29,6 +30,12 @@ func (l *latestObservation) apply(obs sample, receivedMS int64) {
 	}
 	if obs.temps != nil && obs.ts > l.tempTS {
 		l.temps, l.tempTS = mergeTemps(l.temps, obs), obs.ts
+	}
+	if l.diskTS != 0 && obs.ts-l.diskTS > staleAfter {
+		l.disks, l.diskTS, l.disksPartial = nil, 0, false
+	}
+	if l.tempTS != 0 && obs.ts-l.tempTS > staleAfter {
+		l.temps, l.tempTS = nil, 0
 	}
 	if obs.docker != nil && obs.ts > l.dockerTS {
 		l.docker, l.containers, l.dockerTS = obs.docker, obs.containers, obs.ts

@@ -42,6 +42,8 @@ type evaluation struct {
 	lastTS     int64
 	thresholds map[thresholdKey]thresholdStreak
 	containers map[string]containerStreak
+	// reported is the ts of the last sample that listed the details of a kind (S3-THR-9).
+	reported map[string]int64
 	// dockerLostMS is the first of the current run of Docker-unavailable observations, 0 outside one.
 	dockerLostMS int64
 }
@@ -49,7 +51,7 @@ type evaluation struct {
 func (e evaluation) clone() evaluation {
 	return evaluation{
 		lastTS: e.lastTS, thresholds: maps.Clone(e.thresholds), containers: maps.Clone(e.containers),
-		dockerLostMS: e.dockerLostMS,
+		reported: maps.Clone(e.reported), dockerLostMS: e.dockerLostMS,
 	}
 }
 
@@ -58,7 +60,7 @@ func (s *Service) seedEvaluation(ctx context.Context, tx *db.Tx, scope serverSco
 	if err != nil {
 		return evaluation{}, err
 	}
-	e := evaluation{thresholds: make(map[thresholdKey]thresholdStreak), containers: make(map[string]containerStreak)}
+	e := evaluation{thresholds: make(map[thresholdKey]thresholdStreak), containers: make(map[string]containerStreak), reported: make(map[string]int64)}
 	for _, item := range open {
 		switch item.Kind {
 		case "cpu", "mem", "swap", "disk", "load", "cpu_temp", "disk_temp":

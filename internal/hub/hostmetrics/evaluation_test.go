@@ -230,6 +230,55 @@ func TestS3_CTR_3_DockerBlipKeepsContainersUp(t *testing.T) {
 	}
 }
 
+// An agent rolled back to an older version, or one that cannot list its mounts, sends samples without these groups.
+func TestS3_THR_9_GroupNoLongerSent(t *testing.T) {
+	d, s, session, c := fixtureIngest(t, false)
+	ctx := t.Context()
+	if err := s.alerts.Seed(ctx); err != nil {
+		t.Fatal(err)
+	}
+	send := func(after time.Duration, obs sample) {
+		t.Helper()
+		c.Advance(after)
+		obs.ts, obs.cpu = c.Now().Unix(), ptr(5.0)
+		writeEvaluationFixture(t, d, s, &ingestItem{session: session, peer: session.peer, receivedMS: c.Now().UnixMilli(), samples: []sample{obs}})
+	}
+	want := func(open string, disks, temps int) {
+		t.Helper()
+		var got string
+		if err := d.Reader().QueryRowContext(ctx, `SELECT coalesce(group_concat(kind),'') FROM (SELECT kind FROM incidents WHERE state='open' ORDER BY kind)`).Scan(&got); err != nil || got != open {
+			t.Fatalf("open incidents %q, want %q: %v", got, open, err)
+		}
+		latest, err := s.Latest(ctx, "one", "server")
+		if err != nil || len(latest.Disks) != disks || len(latest.Temps) != temps {
+			t.Fatalf("latest = %d disks, %d sensors, want %d and %d: %v", len(latest.Disks), len(latest.Temps), disks, temps, err)
+		}
+	}
+	full := sample{
+		disks: []observedDisk{{Mount: "/", Used: ptr(int64(95)), Avail: ptr(int64(5)), Total: ptr(int64(100))}},
+		temps: []observedTemp{{"CPU", tempCPU, ptr(90.0)}, {"nvme0", tempDisk, ptr(90.0)}},
+	}
+	for range 11 {
+		send(30*time.Second, full)
+	}
+	want("cpu_temp,disk,disk_temp", 1, 2)
+	send(10*time.Minute, sample{})
+	want("cpu_temp,disk,disk_temp", 1, 2)
+	// Without in-memory state the ten minutes start again.
+	s.latest = map[string]latestObservation{}
+	send(30*time.Second, sample{})
+	send(10*time.Minute, sample{})
+	want("cpu_temp,disk,disk_temp", 0, 0)
+	send(30*time.Second, sample{})
+	want("", 0, 0)
+
+	for range 11 {
+		send(30*time.Second, full)
+	}
+	send(10*time.Minute+time.Second, sample{})
+	want("", 0, 0)
+}
+
 // containerFixture is a server with Docker monitoring; send stores one live message with its containers after a pause.
 func containerFixture(t *testing.T) (*db.DB, func(time.Duration, *dockerState, ...observedContainer), func() (names []string, open string)) {
 	t.Helper()

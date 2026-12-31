@@ -182,7 +182,7 @@ func (s *Service) writeItem(tx *db.Tx, item *ingestItem, working map[string]late
 		return nil
 	}
 	for _, obs := range live {
-		last.apply(obs, item.receivedMS)
+		last.apply(obs, item.receivedMS, staleAfter(cfg))
 	}
 	if err := s.evaluate(ctx, tx, scope, cfg, &last, live, newest, item.receivedMS); err != nil {
 		return err

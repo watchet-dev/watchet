@@ -118,7 +118,8 @@ Container history is not kept yet: the **Containers** tab shows the current stat
 | Container down | with Docker monitoring | a container that was running is down for two minutes |
 
 A percentage alert resolves after two readings at least five points below the threshold, a temperature alert after two
-readings at least 5 °C below it, and load after two readings at or below it. Each hot disk has its own incident. A
+readings at least 5 °C below it, and load after two readings at or below it. When a server stops sending its disks or
+temperatures at all, their alerts resolve after 10 minutes, or three disk intervals when that is longer. Each hot disk has its own incident. A
 Raspberry Pi starts to slow its processor down at 80 °C. A container that stops resolves its incident once it runs
 again. A container that is removed and comes back under the same name within a day, as in an update, alerts too when it
 does not start. A short Docker outage does not count: containers keep their last state until Docker has been unreachable for

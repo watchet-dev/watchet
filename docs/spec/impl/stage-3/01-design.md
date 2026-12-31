@@ -526,6 +526,11 @@ Values per inserted live sample: `cpu`; `mem` = 100 × `mem.used` ÷ `mem.total`
   its streak is dropped. Reason: `CPU at 84.2 °C for 5 min (threshold 80 °C)`.
 
 ## Containers (`hostmetrics`)
+- **S3-THR-9** A group a server no longer sends (an agent rolled back to a version without temperatures, a mount list
+  that always fails): once its samples have come without `disks` for more than max(10 min, 3 × the disk interval), the open
+  `disk` incidents resolve with reason `disk data gone` and their streaks are dropped; the same for `cpu_temp` without
+  `temps` and `disk_temp` without disk sensors, with reason `sensor gone`. The time is taken from the samples and, without
+  in-memory state, starts at the first one. The latest cache drops the disks and `temps` after the same time.
 
 Tracked in `server_containers`, once per live message whose newest sample was inserted, or evaluated with a low disk,
 and carries `docker` (`S3-ING-5`), on servers with `docker_enabled`. Times are the item's `received_ms`; the down delay is the

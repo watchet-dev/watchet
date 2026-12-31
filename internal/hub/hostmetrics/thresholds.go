@@ -3,6 +3,7 @@ package hostmetrics
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/watchet-dev/watchet/internal/hub/alerting"
@@ -101,7 +102,32 @@ func (s *Service) evaluateThresholds(ctx context.Context, tx *db.Tx, scope serve
 			return err
 		}
 	}
-	return s.evaluateTemps(ctx, tx, scope, cfg, e, obs, rules)
+	if err := s.evaluateTemps(ctx, tx, scope, cfg, e, obs, rules); err != nil {
+		return err
+	}
+	for _, group := range []struct {
+		kind, reason string
+		listed       bool
+	}{
+		{"disk", "disk data gone", obs.disks != nil},
+		{"cpu_temp", "sensor gone", obs.temps != nil},
+		{"disk_temp", "sensor gone", obs.temps != nil && obs.disks != nil || slices.ContainsFunc(obs.temps, func(t observedTemp) bool { return t.Kind == tempDisk })},
+	} {
+		if last := e.reported[group.kind]; last == 0 || group.listed {
+			e.reported[group.kind] = obs.ts
+		} else if obs.ts-last > staleAfter(cfg) {
+			if err := s.dropMissing(ctx, tx, scope, e, group.kind, nil, group.reason); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// staleAfter is how many seconds a server may send samples without its disks or sensors before their last values stop
+// to count (S3-THR-9): an agent rolled back to an older version does not send them at all.
+func staleAfter(cfg serverConfig) int64 {
+	return int64(max(600, 3*max(cfg.diskInterval, cfg.sampleInterval)))
 }
 
 // dropMissing ends the streaks of a kind whose details are gone and resolves their incidents.
