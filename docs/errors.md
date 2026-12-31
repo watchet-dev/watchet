@@ -116,7 +116,10 @@ User counts use hashes that are only valid inside the project. Each privacy chan
   does not hold up the others. A project may have 17 requests in work, two of them over 64 KiB compressed. A request
   over these limits, or one that cannot start within two seconds, gets 429 with `Retry-After: 5`.
 - The same event ID is accepted once within 24 hours.
-- The **Storage** card of a project shows its events, issues and the events it dropped, by reason.
+- The **Storage** card of a project shows its events, issues and the events it dropped, by reason. "Invalid" also
+  counts requests in an encoding the hub does not take.
+- The Python SDK compresses with Brotli when the `brotli` package is installed, perhaps by another package, and the hub
+  does not take it. Turn gzip on as in the DSN dialog: `_experiments={"transport_compression_algo": "gzip"}`.
 
 Events older than the retention are deleted hourly; an issue keeps its counts after its events expire, and
 a project keeps the time of its last event. Deleting a project stops intake at once and removes its data in the

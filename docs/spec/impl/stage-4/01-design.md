@@ -421,9 +421,9 @@ Continuing the per-event steps of the issue transaction:
   to the project's drop counters in the same transaction.
 - **S4-STO-5** Drop counters on `error_projects`: `dropped_rate` (requests and items refused for rate, slots,
   `paused` or a busy writer), `dropped_size` (`too_large` items and 413 requests), `dropped_invalid` (`invalid` and
-  `too_many` items, 400 requests), `dropped_flood`, `dropped_budget`. They only grow; the API shows them.
-- **S4-STO-6** Refusals that write nothing (`S4-ING-3`, `5`, `6`, `8`, `11` busy or timed out, and 400/413
-  requests of a known project) add to an in-memory counter per project and reason; job `errors_drop_flush` (every minute) adds
+  `too_many` items, 400 requests and requests in an encoding the hub does not take, 415), `dropped_flood`, `dropped_budget`. They only grow; the API shows them.
+- **S4-STO-6** Refusals that write nothing (`S4-ING-3`, `5`, `6`, `8`, `11` busy or timed out, and 400, 413
+  and 415 requests of a known project) add to an in-memory counter per project and reason; job `errors_drop_flush` (every minute) adds
   them to the columns in one `db.WriteLow` and clears what it wrote. Counts not yet flushed are lost on a crash
   (accepted). An abusive client therefore causes at most one write per minute for its refusals.
 

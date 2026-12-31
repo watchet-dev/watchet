@@ -532,6 +532,7 @@ func (s *Service) transportError(scope projectScope, err error) error {
 		s.recordDrop(scope, dropCounts{size: 1})
 		return &httpx.Error{Status: 413, Code: "payload_too_large", Message: "request body too large"}
 	case errors.Is(err, errEncoding):
+		s.recordDrop(scope, dropCounts{invalid: 1})
 		return &httpx.Error{Status: 415, Code: "unsupported_media_type", Message: "unsupported content encoding"}
 	default:
 		s.recordDrop(scope, dropCounts{invalid: 1})

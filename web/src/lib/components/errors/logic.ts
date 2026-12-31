@@ -126,7 +126,8 @@ export function snippet(tab: SnippetTab, dsn: string): { install: string; config
 		case 'python':
 			return {
 				install: 'pip install sentry-sdk',
-				config: `import sentry_sdk\n\nsentry_sdk.init(dsn="${dsn}")`
+				// With the brotli package installed the SDK sends Brotli, which the hub refuses (S4-ING-8).
+				config: `import sentry_sdk\n\nsentry_sdk.init(\n    dsn="${dsn}",\n    _experiments={"transport_compression_algo": "gzip"},\n)`
 			};
 		case 'go':
 			return {

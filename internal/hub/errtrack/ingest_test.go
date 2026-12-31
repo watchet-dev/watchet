@@ -557,6 +557,14 @@ func TestS4_ING_8_S4_API_1_Transport(t *testing.T) {
 	if err := f.db.Reader().QueryRowContext(t.Context(), "SELECT count(*) FROM error_events").Scan(&n); err != nil || n != 0 {
 		t.Fatalf("ingest failure wrote events: %d, %v", n, err)
 	}
+	if err := f.service.flushDrops(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	// Two refused encodings and the corrupt body; the oversized one has its own counter.
+	if invalid, size := scalar(t, f, "SELECT dropped_invalid FROM error_projects WHERE id='home'"),
+		scalar(t, f, "SELECT dropped_size FROM error_projects WHERE id='home'"); invalid != 3 || size != 1 {
+		t.Fatalf("counted %d invalid and %d oversized requests, want 3 and 1", invalid, size)
+	}
 	for _, path := range []string{"/api/1/envelope", "/api/1/envelope/", "/api/1/store", "/api/1/store/", "/api/1/security", "/api/1/security/"} {
 		if resp := f.req("OPTIONS", path, nil, nil); resp.Code != 204 {
 			t.Errorf("preflight %s: %d", path, resp.Code)
