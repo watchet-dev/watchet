@@ -152,6 +152,10 @@ repository, or when it and the cleanups of the last four weeks together would le
 repository held at a maintenance in that time. What was uploaded in the last eight days does not raise the first
 limit, and less than 100 MiB never counts as too much. An allowed cleanup starts the four weeks anew.
 
+This stops a sudden loss, not a patient one: who controls a server for about two weeks can first fill its repository with
+junk and then have the old dumps go within the allowed share. What is deleted stays in the trash for its days, so look at
+the dumps of a server that was taken over within that time.
+
 **Repository**, next to each server on the Backups page, opens the repository card: size, trash, how much of the workspace budget is
 used, the last maintenance and check, and **Run maintenance now**. A failed maintenance or check opens an
 incident that the next successful maintenance resolves; the card shows the agent's error and the end of the
