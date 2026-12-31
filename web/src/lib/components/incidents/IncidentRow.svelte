@@ -13,6 +13,7 @@
 	import { t, tn } from '#lib/i18n/index.svelte.js';
 	import { formatDurationShort } from '#lib/utils/format.js';
 	import { formatStamp, recentTime } from '#lib/utils/time.js';
+	import { componentLabel } from '../admin/health.js';
 	import { kindLabel } from '../notifications/kinds.js';
 	import { sourceIcon } from '../overview/source.js';
 	import { severityTone } from '../overview/summary.js';
@@ -55,7 +56,9 @@
 		<div class="truncate text-xs text-text-tertiary">
 			{#if own}<a href={own} class="hover:text-text-primary hover:underline">
 					{kindLabel(x.kind)}
-				</a>{:else}{kindLabel(x.kind)}{/if}{#if x.detail_id}<span class="font-mono">
+				</a>{:else}{kindLabel(x.kind)}{/if}{#if x.kind === 'hub_health' && x.detail_id}
+				· {componentLabel(x.detail_id)}
+			{:else if x.detail_id}<span class="font-mono">
 					· {x.detail_id}
 				</span>{/if}
 		</div>

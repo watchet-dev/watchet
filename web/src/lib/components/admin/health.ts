@@ -3,8 +3,26 @@
 // the API module, which drops the body of a non-2xx answer.
 import { API, ApiError } from '#lib/api/http.js';
 import type { HubHealth } from '#lib/api/types/admin.js';
+import { t } from '#lib/i18n/index.svelte.js';
 
 export type HealthRow = { name: string; ok: boolean; detail: string };
+
+const KNOWN = new Set([
+	'database',
+	'disk',
+	'network',
+	'egress_addresses',
+	'checks',
+	'maintenance',
+	'db_integrity',
+	'metrics_rollup'
+]);
+
+/** A component of the hub, or a background job as its health incidents name it: "job:<name>" (S1-ENG-21). */
+export function componentLabel(name: string): string {
+	if (name.startsWith('job:')) return t('admin.sys.health.job', { name: name.slice(4) });
+	return KNOWN.has(name) ? t(`admin.sys.health.${name}`) : name;
+}
 
 /** The database first, then failing components, then the rest, each group by name. */
 export function healthRows(h: HubHealth): HealthRow[] {
