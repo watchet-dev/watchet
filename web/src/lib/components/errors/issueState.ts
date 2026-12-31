@@ -35,6 +35,20 @@ export type IgnoreInput = {
 export const IGNORE_MAX = { h: 720, d: 30, count: 1_000_000 } as const;
 const UNIT_S: Record<IgnoreUnit, number> = { h: 3600, d: 86400 };
 
+/**
+ * The custom form for what is left of an issue's ignore; empty when it has no end. It counts in hours, or a save would
+ * move the end by up to a day; three and more whole days read as days.
+ */
+export function ignoreInput(i: Issue, now: number): IgnoreInput {
+	const note = issueNotes(i).find((n) => n.kind === 'ignored');
+	const left = note?.until == null ? 0 : Math.ceil((note.until - now) / 3_600_000);
+	// The clock of the browser may be behind the hub's.
+	const hours = Math.min(left, IGNORE_MAX.h);
+	const unit: IgnoreUnit = hours > 48 && hours % 24 === 0 ? 'd' : 'h';
+	const duration = unit === 'd' ? hours / 24 : hours;
+	return { duration: duration > 0 ? duration : undefined, unit, count: note?.left || undefined };
+}
+
 const whole = (n: number, max: number) => Number.isInteger(n) && n >= 1 && n <= max;
 
 /** The PATCH body of a custom ignore, or null while the form is empty or out of limits. */

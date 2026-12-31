@@ -51,7 +51,7 @@
 					{t('errors.action.unresolve')}
 				</Button>
 			{/if}
-			<IgnoreMenu ignored={issue.status === 'ignored'} {busy} onignore={handlePatch} />
+			<IgnoreMenu {issue} {busy} onignore={handlePatch} />
 			<ResolveMenu {issue} {busy} onresolve={handlePatch} />
 			<Button
 				variant="ghost"

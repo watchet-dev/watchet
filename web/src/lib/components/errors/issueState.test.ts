@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Issue } from '#lib/api/types/errors.js';
-import { ignoreBody, issueNotes } from './issueState.js';
+import { ignoreBody, ignoreInput, issueNotes } from './issueState.js';
 
 const base: Issue = {
 	id: 'i1',
@@ -89,5 +89,57 @@ describe('ignoreBody', () => {
 		expect(ignoreBody({ duration: 1.5, unit: 'h', count: null })).toBeNull();
 		expect(ignoreBody({ duration: null, unit: 'h', count: 0 })).toBeNull();
 		expect(ignoreBody({ duration: null, unit: 'h', count: 1_000_001 })).toBeNull();
+	});
+});
+
+describe('ignoreInput', () => {
+	const hour = 3_600_000;
+	const ignored = (x: Partial<Issue>): Issue => ({ ...base, status: 'ignored', ...x });
+
+	it.each([
+		['an open issue', base, { duration: undefined, unit: 'h', count: undefined }],
+		['no end', ignored({}), { duration: undefined, unit: 'h', count: undefined }],
+		[
+			'a part of an hour',
+			ignored({ ignored_until_ms: 1.2 * hour }),
+			{ duration: 2, unit: 'h', count: undefined }
+		],
+		[
+			'two days',
+			ignored({ ignored_until_ms: 48 * hour }),
+			{ duration: 48, unit: 'h', count: undefined }
+		],
+		[
+			'days and a part of one',
+			ignored({ ignored_until_ms: 145 * hour }),
+			{ duration: 145, unit: 'h', count: undefined }
+		],
+		[
+			'a week just begun',
+			ignored({ ignored_until_ms: 7 * 24 * hour - 60_000 }),
+			{ duration: 7, unit: 'd', count: undefined }
+		],
+		[
+			'30 days on a clock that is behind',
+			ignored({ ignored_until_ms: 30 * 24 * hour + 5000 }),
+			{ duration: 30, unit: 'd', count: undefined }
+		],
+		[
+			'events',
+			ignored({ ignore_until_count: 140 }),
+			{ duration: undefined, unit: 'h', count: 100 }
+		],
+		[
+			'both',
+			ignored({ ignored_until_ms: hour, ignore_until_count: 41 }),
+			{ duration: 1, unit: 'h', count: 1 }
+		],
+		[
+			'a time that has passed',
+			ignored({ ignored_until_ms: -hour }),
+			{ duration: undefined, unit: 'h', count: undefined }
+		]
+	] as const)('fills the form with what is left: %s', (_, issue, want) => {
+		expect(ignoreInput(issue, 0)).toEqual(want);
 	});
 });
