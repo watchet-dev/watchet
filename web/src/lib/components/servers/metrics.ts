@@ -101,14 +101,25 @@ export function sortServers(
 	return [...list].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
 }
 
-/** Bytes per day from a least-squares slope of `used` over time; null with fewer than 2 points. */
-export function growthPerDay(ts: number[], used: (number | null)[]): number | null {
+/** Days of history a disk needs for its growth, and for the day it is full: a new server fills in its first hours. */
+const GROWTH_DAYS = 1;
+const FULL_DAYS = 3;
+
+/**
+ * Bytes per day from a least-squares slope of `used` over time, and the days between its first and last point; null
+ * with less than a day of history.
+ */
+export function growth(
+	ts: number[],
+	used: (number | null)[]
+): { perDay: number; days: number } | null {
 	const pts: [number, number][] = [];
 	ts.forEach((x, i) => {
 		const y = used[i];
 		if (y != null) pts.push([x / 86_400_000, y]);
 	});
-	if (pts.length < 2) return null;
+	const days = pts.length ? pts[pts.length - 1][0] - pts[0][0] : 0;
+	if (days < GROWTH_DAYS) return null;
 	const mx = pts.reduce((a, p) => a + p[0], 0) / pts.length;
 	const my = pts.reduce((a, p) => a + p[1], 0) / pts.length;
 	let num = 0;
@@ -117,12 +128,12 @@ export function growthPerDay(ts: number[], used: (number | null)[]): number | nu
 		num += (x - mx) * (y - my);
 		den += (x - mx) ** 2;
 	}
-	return den === 0 ? null : num / den;
+	return { perDay: num / den, days };
 }
 
-/** Whole days until a disk is full at the given growth, or null when it is not growing. */
-export const daysToFull = (avail: number, perDay: number | null) =>
-	perDay != null && perDay > 0 ? Math.floor(avail / perDay) : null;
+/** Whole days until a disk is full, or null when it is not growing or has less than 3 days of history. */
+export const daysToFull = (avail: number, g: { perDay: number; days: number } | null) =>
+	g && g.perDay > 0 && g.days >= FULL_DAYS ? Math.floor(avail / g.perDay) : null;
 
 /**
  * Live mode: appends the points of `next` newer than `prev`'s last point, inserts a null point
@@ -308,10 +319,7 @@ export type Tab =
 	'overview' | 'containers' | 'disks' | 'incidents' | 'commands' | 'thresholds' | 'settings';
 
 /** The tabs of the server page: thresholds are alert rules (`alerts.manage`), settings belong to `servers.manage`. */
-export const tabsOf = (
-	docker: boolean,
-	can: { thresholds: boolean; settings: boolean }
-): Tab[] => [
+export const tabsOf = (docker: boolean, can: { thresholds: boolean; settings: boolean }): Tab[] => [
 	'overview',
 	...(docker ? (['containers'] as const) : []),
 	'disks',

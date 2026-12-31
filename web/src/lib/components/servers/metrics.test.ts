@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { AlertRule, LatestSample, LiveItem } from '#lib/api/types/servers.js';
 import {
 	attentionReasons,
+	daysToFull,
 	effectiveRules,
+	growth,
 	matchServer,
 	needsAttention,
 	offlineAfter,
@@ -131,16 +133,58 @@ describe('attention for temperatures', () => {
 	});
 });
 
+describe('disk forecast', () => {
+	const hours = (n: number, perHour: number) => ({
+		ts: Array.from({ length: n + 1 }, (_, i) => i * 3_600_000),
+		used: Array.from({ length: n + 1 }, (_, i) => 1000 + i * perHour)
+	});
+	it.each([
+		['two points of a new server', 1, null, null],
+		['almost a day', 23, null, null],
+		['a day', 24, 240, null],
+		['almost three days', 71, 240, null],
+		['three days', 72, 240, 4]
+	])('%s', (_, n, perDay, full) => {
+		const h = hours(n, 10);
+		const g = growth(h.ts, h.used);
+		expect(g && Math.round(g.perDay)).toBe(perDay);
+		expect(daysToFull(1000, g)).toBe(full);
+	});
+	it('counts the days between the points that have a value', () => {
+		const h = hours(72, 10);
+		const late = h.used.map((v, i) => (i < 60 ? null : v));
+		expect(growth(h.ts, late)).toBeNull();
+		expect(growth([], [])).toBeNull();
+	});
+	it('never fills a disk that shrinks', () => {
+		const h = hours(72, -10);
+		expect(daysToFull(1000, growth(h.ts, h.used))).toBeNull();
+	});
+});
+
+const none = { thresholds: false, settings: false };
+
+describe('tabsOf', () => {
+	it('shows thresholds to members who manage alerts and settings to those who manage servers', () => {
+		expect(tabsOf(false, { thresholds: true, settings: false })).toContain('thresholds');
+		expect(tabsOf(false, { thresholds: true, settings: false })).not.toContain('settings');
+		expect(tabsOf(false, { thresholds: false, settings: true })).toContain('settings');
+		expect(tabsOf(false, { thresholds: false, settings: true })).not.toContain('thresholds');
+	});
+});
+
 describe('tabFrom', () => {
 	it('opens the tab a link asks for', () => {
-		expect(tabFrom('commands', tabsOf(false, false))).toBe('commands');
+		expect(tabFrom('commands', tabsOf(false, none))).toBe('commands');
 	});
 
 	it('falls back to the overview for a missing, unknown or hidden tab', () => {
-		const observer = tabsOf(false, false);
+		const observer = tabsOf(false, none);
 		for (const asked of [null, 'nope', 'settings', 'thresholds', 'containers'])
 			expect(tabFrom(asked, observer)).toBe('overview');
-		expect(tabFrom('settings', tabsOf(false, true))).toBe('settings');
-		expect(tabFrom('containers', tabsOf(true, false))).toBe('containers');
+		expect(tabFrom('settings', tabsOf(false, { thresholds: true, settings: true }))).toBe(
+			'settings'
+		);
+		expect(tabFrom('containers', tabsOf(true, none))).toBe('containers');
 	});
 });
