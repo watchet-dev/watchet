@@ -77,6 +77,11 @@ jobs:
             dist/shard-*
             dist/test-*.json
           overwrite: true
+      # What this run did not use: Go marks an entry it uses, unless it did so within the last hour. Without this every
+      # save carries all the builds before it. The fuzzing inputs are in a folder of their own and stay.
+      - &trim-go-cache
+        if: github.ref == 'refs/heads/main'
+        run: find ~/.cache/go-build/[0-9a-f][0-9a-f] -type f -mmin +90 -delete
       - &save-go-cache
         if: github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -100,6 +105,7 @@ jobs:
           name: results-acceptance
           path: dist/test-*.json
           overwrite: true
+      - *trim-go-cache
       - *save-go-cache
   trace:
     needs: [test, acceptance]
@@ -141,6 +147,7 @@ jobs:
           tar -xzf "$RUNNER_TEMP/lint.tar.gz" -C "$RUNNER_TEMP/lint" --strip-components=1 "$name/golangci-lint"
           echo "$RUNNER_TEMP/lint" >> "$GITHUB_PATH"
       - run: make lint
+      - *trim-go-cache
       - *save-go-cache
       - if: github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -170,6 +177,7 @@ jobs:
         run: |
           docker build --file deploy/Dockerfile --tag watchet:ci .
           docker run --rm watchet:ci version
+      - *trim-go-cache
       - *save-go-cache
   fuzz:
     if: github.repository == 'watchet-dev/watchet' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
@@ -186,4 +194,5 @@ jobs:
             cat "$file"
           done
       # The inputs found so far are part of the build cache, so the next night goes on from them.
+      - *trim-go-cache
       - *save-go-cache
