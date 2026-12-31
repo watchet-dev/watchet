@@ -111,6 +111,15 @@ Caddy's ports 80 and 443 are published.
   `COMPOSE_PATH_SEPARATOR` are ignored from the start, so every Compose command acts on this directory's
   `compose.yaml` and the project `watchet-hub`.
 
+- **S13-INS-5** In the domain case the network also gets IPv6 when the machine forwards IPv6 already (`ip -6 netconf`:
+  on for `all` and `default`): a random `fd…::/64`, `::2` for Caddy, both of Caddy's addresses in
+  `WATCHET_TRUSTED_PROXIES`.
+  Without it Docker passes every IPv6 visitor on under one address, which the limits on sign-in then count as one
+  visitor. Elsewhere the network stays IPv4 only, because Docker would turn on IPv6 forwarding for the whole machine,
+  and one that takes its IPv6 route from router advertisements can lose it. When the domain has an IPv6 address, the
+  last screen then says so and links "Visitors over IPv6" of `docs/install.md`. On a machine that forwards IPv6 but has
+  a Docker older than 27, which still passes on one address, it says nothing.
+
 ## Rerun
 
 - **S13-RE-1** A directory with the installer's `compose.yaml` whose hub has a user prints "already installed"
@@ -120,8 +129,12 @@ Caddy's ports 80 and 443 are published.
   users. A listing that fails, the check whether the hub runs included, stops the script with exit 1 and
   changes nothing.
 - **S13-RE-2** Such a directory whose hub has no user (a first run that stopped after writing) asks only for the
-  admin and the confirmation, then runs S13-INS-3 and S13-INS-4 without rewriting a file. Running the install
-  twice leaves the files, the key and the single admin as the first run left them.
+  admin and the confirmation, then runs S13-INS-3 and S13-INS-4 without rewriting a file, S13-RE-3 aside. Running
+  the install twice leaves the files, the key and the single admin as the first run left them.
+- **S13-RE-3** When such a hub has never started (no `data/watchet.db`; a `data/` this user cannot search may have
+  one), its `compose.yaml` takes the version of the script that finishes it, after the confirmation: the first line
+  and the hub's release image, nothing else. The first try may have named an image that was never published. An
+  image from another registry stays.
 
 ## Acceptance
 

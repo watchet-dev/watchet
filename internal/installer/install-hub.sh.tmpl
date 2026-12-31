@@ -485,6 +485,16 @@ choose_subnet() {
     fail 'Every network the installer can use for the HTTPS proxy overlaps a Docker network or a route of this machine.'
 }
 
+# choose_ipv6 gives the proxy's network IPv6 as well (S13-INS-5): over an IPv4 network alone Docker passes on every
+# IPv6 visitor under one address, the network's own. With such a network Docker turns on IPv6 forwarding for the whole
+# machine, and a machine that takes its IPv6 route from router advertisements can lose it, so the installer does it
+# only where forwarding is on already. An older Docker than 27 keeps the one address: no worse than without.
+choose_ipv6() {
+    if [ "$(ip -6 netconf 2>/dev/null | grep -cE '^inet6 (all|default) forwarding on ')" = 2 ]; then
+        subnet6=$(LC_ALL=C tr -dc '0-9a-f' </dev/urandom | head -c 10 | sed 's/^\(..\)\(....\)\(....\)$/fd\1:\2:\3:/')
+    fi
+}
+
 owner_ids() {
     uid=$(id -u)
     gid=$(id -g)
@@ -523,7 +533,7 @@ EOF
         return
     fi
     cat <<EOF
-      WATCHET_TRUSTED_PROXIES: $subnet.2
+      WATCHET_TRUSTED_PROXIES: $subnet.2${subnet6:+,$subnet6:2}
     volumes:
       - ./data:/data
     networks: [hub]
@@ -539,13 +549,24 @@ EOF
     networks:
       hub:
         ipv4_address: $subnet.2
-
-networks:
-  hub:
+EOF
+    if [ -n "$subnet6" ]; then
+        printf '        ipv6_address: %s:2\n' "$subnet6"
+    fi
+    printf '\nnetworks:\n  hub:\n'
+    if [ -n "$subnet6" ]; then
+        printf '    enable_ipv6: true\n'
+    fi
+    cat <<EOF
     ipam:
       config:
         - subnet: $subnet.0/24
           ip_range: $subnet.128/25
+EOF
+    if [ -n "$subnet6" ]; then
+        printf '        - subnet: %s:/64\n          ip_range: %s:1:0/112\n' "$subnet6" "$subnet6"
+    fi
+    cat <<EOF
 
 volumes:
   caddy_data:
@@ -580,10 +601,26 @@ read_install() {
     if grep -q '^  caddy:' compose.yaml; then
         mode=domain
         domain=${url#https://}
+        addresses=$(getent ahosts "$domain" | awk '{ print $1 }' | sort -u)
+        subnet6=$(sed -n 's/^ *ipv6_address: \(.*\):2$/\1/p' compose.yaml)
     else
         mode=private
         bind=$(sed -n 's/^ *ports: \["\([0-9.]*\):.*/\1/p' compose.yaml)
     fi
+}
+
+# never_started holds when the hub of this directory has no database yet. A data directory this user cannot search may
+# have one.
+never_started() {
+    [ ! -d data ] || { [ -x data ] && [ ! -e data/watchet.db ]; }
+}
+
+# use_this_version puts the installer's version in compose.yaml (S13-RE-3), whose owner and mode stay.
+use_this_version() {
+    cp -p compose.yaml compose.yaml.tmp
+    sed -e "1s|.*|$marker $version. Settings: $docs/configuration.md|" -e "s|^    image: $image:.*|    image: $hub_image|" \
+        compose.yaml >compose.yaml.tmp
+    mv compose.yaml.tmp compose.yaml
 }
 
 # hub_users lists the hub's users; nothing when its database does not exist yet. A data directory this user cannot
@@ -663,6 +700,13 @@ finish() {
         heading "Reserve the address $bind for this machine:"
         say '  set a DHCP reservation in your router, so that the address does not change.'
     fi
+    case "$subnet6 $addresses" in
+        ' '*:*)
+            say ''
+            heading 'Visitors over IPv6:'
+            say '  the hub sees all of them under one address, so its sign-in limits count them together. To change that:'
+            say "  $docs/install.md#visitors-over-ipv6" ;;
+    esac
     say ''
     heading "Everyday commands, run in $dir:"
     say "  $docs/install.md#everyday-commands"
@@ -714,6 +758,7 @@ main() {
     trap 'rm -rf -- "$tmp"' EXIT
     heading "Watchet hub $version installer"
     hub_image=$image:$version
+    addresses='' subnet6='' older=0
     unset COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES COMPOSE_PATH_SEPARATOR
     # The answers come only from descriptor 3: no command the script runs can read them.
     open_answers
@@ -732,13 +777,24 @@ main() {
             return 0
         fi
         say "The hub in $dir has no admin yet: finishing the install."
+        case "$hub_image" in
+            "$image:$version") ;;
+            "$image:"*)
+                if never_started; then
+                    hub_image=$image:$version older=1
+                fi ;;
+        esac
         choose_admin
         summary
+        if [ "$older" -eq 1 ]; then
+            use_this_version
+        fi
     else
         choose_mode
         if [ "$mode" = domain ]; then
             choose_domain
             choose_subnet
+            choose_ipv6
         else
             choose_private
         fi
