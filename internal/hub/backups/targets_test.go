@@ -424,6 +424,27 @@ func TestS14_TGT_8_S14_STO_9_WorkspacePurgeForgetsBucketKeys(t *testing.T) {
 
 // approveDue approves a change and makes it due without moving the clock: an advance would let the scheduler start an
 // apply of its own, racing the test's run for the copy hook.
+// The change is the proposer's: without them, or without their right to it, nobody stands behind the new storage.
+func TestS14_TGT_3_ProposerMustStillManageBackups(t *testing.T) {
+	f := newTargetFixture(t)
+	f.hub.Exec(t, "UPDATE workspaces SET allow_private_targets=1 WHERE id=?", f.seed.W.ID)
+	var change targetView
+	f.propose(t, f.ownBucket(s3test.SecretKey), 201, "").Decode(&change)
+	approve := func(status int, code string) {
+		t.Helper()
+		expectStatus(t, f.seed.Adm.Do("POST", "/api/watchet/hub/backups/targets/"+change.ID+"/approve", nil,
+			apptest.Confirm("backup.target_approve", change.ID)), status, code)
+	}
+	const member = " WHERE workspace_id=? AND user_id=(SELECT id FROM users WHERE email='dev@test.local')"
+	f.hub.Exec(t, "UPDATE users SET disabled=1 WHERE email='dev@test.local'")
+	approve(409, "proposer_left")
+	f.hub.Exec(t, "UPDATE users SET disabled=0 WHERE email='dev@test.local'")
+	f.hub.Exec(t, `UPDATE workspace_members SET permissions='["backups.restore"]'`+member, f.seed.W.ID)
+	approve(409, "proposer_left")
+	f.hub.Exec(t, `UPDATE workspace_members SET permissions='["backups.manage"]'`+member, f.seed.W.ID)
+	approve(200, "")
+}
+
 func (f targetFixture) approveDue(t *testing.T, id string) {
 	t.Helper()
 	expectStatus(t, f.seed.Adm.Do("POST", "/api/watchet/hub/backups/targets/"+id+"/approve", nil,

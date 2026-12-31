@@ -206,7 +206,8 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
   (`backup_target_proposed`) and the hub admins (`backup_target_review`, linking to Admin → Backup storage), and
   is audited.
 - **S14-TGT-3** Approve (route `S14-API-5`, hub admin, confirm token checked first, with an authenticator code as
-  in `S14-TGT-2`): a proposed change is probed again (a failure → 422 `probe_failed`, the proposal stays), becomes
+  in `S14-TGT-2`): a change whose proposer is no longer an enabled member with `backups.manage` → 409 `proposer_left`, it
+  stays for someone to cancel or propose again; a proposed change is probed again (a failure → 422 `probe_failed`, the proposal stays), becomes
   approved with `effective_ms` = now + 24 h, notifies the workspace (`backup_target_approved`) and is audited.
   Restoring a self-backup withdraws the approval (`S5-HK-4`).
 - **S14-TGT-4** Cancel (`S14-API-4` by a member with the manage permission, `S14-API-5` by a hub admin): a proposed

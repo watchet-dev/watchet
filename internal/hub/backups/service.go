@@ -27,6 +27,8 @@ var (
 	ErrAgentOffline  = gateway.ErrAgentOffline
 	// ErrHubStorageOff refuses new dumps in hub storage for a workspace whose hub admin turned it off (S14-HST-2).
 	ErrHubStorageOff = errors.New("hub storage is off for this workspace: set up its own bucket")
+	// ErrProposerLeft refuses a storage change whose proposer may no longer make one (S14-TGT-3).
+	ErrProposerLeft = errors.New("the member who proposed the change may no longer manage backups: propose it again")
 )
 
 // Service owns scheduling, results and the metadata for repositories served by Storage.

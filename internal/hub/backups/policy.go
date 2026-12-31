@@ -213,10 +213,7 @@ func (s *Storage) RescanStorage(ctx context.Context) error {
 
 func (p *storagePolicy) scan(ctx context.Context, startup bool) error {
 	if startup {
-		if err := p.storage.db.Write(ctx, func(tx *db.Tx) error {
-			_, err := closeEveryWindow(ctx, tx)
-			return err
-		}); err != nil {
+		if err := p.storage.db.Write(ctx, func(tx *db.Tx) error { return closeEndedWindows(ctx, tx) }); err != nil {
 			return err
 		}
 	}

@@ -209,6 +209,15 @@ state,proposed_by,proposed_ms,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,
 	return err
 }
 
+// proposerStands tells whether who proposed a change may still do so: an enabled member who manages backups.
+func proposerStands(ctx context.Context, q db.Querier, target Target) (bool, error) {
+	var stands bool
+	err := q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM users u JOIN workspace_members m ON m.user_id=u.id
+WHERE u.id=? AND u.disabled=0 AND m.workspace_id=? AND (m.role='owner' OR m.role='developer' AND EXISTS(
+    SELECT 1 FROM json_each(m.permissions) WHERE value='backups.manage')))`, target.ProposedBy, target.WorkspaceID).Scan(&stands)
+	return stands, err
+}
+
 func approveTarget(ctx context.Context, tx *db.Tx, id, user, versioning string, now, effective int64) (Target, error) {
 	res, err := tx.ExecContext(ctx, `UPDATE backup_targets SET state='approved',approved_by=?,approved_ms=?,effective_ms=?,
 versioning=?,updated=? WHERE id=? AND state='proposed'`, user, now, effective, versioning, now, id)

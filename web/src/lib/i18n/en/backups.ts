@@ -267,6 +267,8 @@ export default {
 		'Not possible in the current state, for example the database was removed on the server.',
 	'backups.error.hub_storage_off':
 		'Hub storage is off for this workspace. Set up its own bucket to keep backups.',
+	'backups.error.proposer_left':
+		'The member who proposed this change has left or may no longer manage backups. Cancel it and have it proposed again.',
 	'backups.error.password_invalid': 'Wrong password.',
 	'backups.error.confirm_invalid': 'The confirmation expired. Enter the password again.',
 	'backups.error.confirm_required': 'Enter your password to confirm.',

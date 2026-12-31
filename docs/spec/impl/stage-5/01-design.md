@@ -238,9 +238,11 @@ Routes 147–153 (03-api.md), policy `Machine("restic")`, `Hosts(MachineHost)`, 
   A plain sum of the deleted bytes over the weeks would stop ordinary retention, which replaces about a whole
   repository in four weeks. The first refusal sets `window_held` and sends `backup_mass_delete`; every later delete
   of that window is refused silently. An accepted delete adds `s` to `window_deleted_bytes`.
-- **S5-POL-6** At hub start, and in its `selfbackup.OnRestore` hook (Stage 0 05-operations.md), every window that is
-  still effectively open or closing (`window_open_ms` set and `window_close_ms` NULL or > now) gets
-  `window_close_ms` = now (one write), so no window survives a restart or a restore.
+- **S5-POL-6** In its `selfbackup.OnRestore` hook (Stage 0 05-operations.md) the hub gives every window that is still
+  effectively open or closing (`window_open_ms` set and `window_close_ms` NULL or > now) `window_close_ms` = now (one
+  write), so no window survives a restore. The start of the hub does so only for a window whose command is final or gone
+  (owner, 2026-12-31): a maintenance that runs through a restart goes on, within the 6 h, the brake and the floor, which
+  are all kept in the database.
 - **S5-POL-7** Trash: an accepted delete renames the file to
   `<dir>/restic-trash/<server>/<YYYY-MM-DD>/<type>/<name>` (UTC date of the delete; `data` without its
   subdirectory; directories 0700). If the name already exists there, keep the copy with the earlier modification
@@ -249,7 +251,7 @@ Routes 147–153 (03-api.md), policy `Machine("restic")`, `Hosts(MachineHost)`, 
 - **S5-POL-8** The policy decisions of one repository are serialized by a context-aware lock, so the brake and
   the floor see every earlier accepted delete. Tests: each cell of the `S5-POL-1` table for both credentials; a
   window opened by `OnSent` and not by any agent message; closing after result + 10 min, on `outcome_unknown`, after
-  6 h with progress still arriving, and at restart; the floor by receipt time, never by the snapshot's own
+  6 h with progress still arriving, and at the restart after its command ended; the floor by receipt time, never by the snapshot's own
   time; the brake at exactly the limit and one byte over, over several weeks, and never at a repository under
   ordinary retention; the allowance used by one window only; one alert per hour.
 

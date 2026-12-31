@@ -600,6 +600,11 @@ func (s *Service) ApproveTargetTx(ctx context.Context, tx *db.Tx, id string, pro
 			return Target{}, cmp.Or(err, ErrHubStorageOff)
 		}
 	}
+	if proposed.State == "proposed" {
+		if stands, err := proposerStands(ctx, tx, proposed); err != nil || !stands {
+			return Target{}, cmp.Or(err, ErrProposerLeft)
+		}
+	}
 	user, _ := access.UserFrom(ctx)
 	effective := tx.Now().Add(targetDelay).UnixMilli()
 	target, err := approveTarget(ctx, tx, id, user.ID, probe.Versioning, tx.Now().UnixMilli(), effective)

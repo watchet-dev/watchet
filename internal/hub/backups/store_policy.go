@@ -133,6 +133,15 @@ WHERE window_open_ms IS NOT NULL AND (window_close_ms IS NULL OR window_close_ms
 	return result.RowsAffected()
 }
 
+// closeEndedWindows leaves the window of a command that still runs open (S5-POL-6).
+func closeEndedWindows(ctx context.Context, tx *db.Tx) error {
+	now := tx.Now().UnixMilli()
+	_, err := tx.ExecContext(ctx, `UPDATE backup_repos SET window_close_ms=?,updated=?
+WHERE window_open_ms IS NOT NULL AND (window_close_ms IS NULL OR window_close_ms>?) AND NOT EXISTS(
+    SELECT 1 FROM agent_commands WHERE id=window_command_id AND state IN ('pending','sent','acked'))`, now, now, now)
+	return err
+}
+
 func recordUnexpectedDelete(ctx context.Context, tx *db.Tx, id string, now, cutoff int64) (bool, error) {
 	updated, err := tx.ExecContext(ctx, `UPDATE backup_repos SET last_unexpected_ms=?,updated=?
 WHERE id=? AND (last_unexpected_ms IS NULL OR last_unexpected_ms<=?)`, now, now, id, cutoff)
