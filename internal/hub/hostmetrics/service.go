@@ -49,7 +49,7 @@ func New(d *db.DB, c clock.Clock, alerts *alerting.Engine) *Service {
 		tracked: make(map[trackedKey]*trackedNames),
 	}
 	s.live = db.NewBatcher(d, db.BatcherOptions{Name: "metrics_live", FlushEvery: 5 * time.Second, MaxRows: 20, QueueCap: 100}, s.write)
-	s.replay = db.NewBatcher(d, db.BatcherOptions{Name: "metrics_replay", FlushEvery: 5 * time.Second, MaxRows: 5, QueueCap: 20, Low: true}, s.write)
+	s.replay = db.NewBatcher(d, db.BatcherOptions{Name: "metrics_replay", FlushEvery: 5 * time.Second, MaxRows: 5, QueueCap: 20, Growth: true}, s.write)
 	return s
 }
 

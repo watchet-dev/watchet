@@ -64,6 +64,30 @@ func runJob(t *testing.T, h *apptest.Hub, name string) {
 	}
 }
 
+func TestS0_DB_18_S1_ENG_15_S1_MNT_2_LowDiskKeepsAlertingAndFreeing(t *testing.T) {
+	t.Parallel()
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithTestSource(), apptest.WithTelegram(), apptest.WithFakeNet(true),
+		apptest.WithEnv(map[string]string{"WATCHET_MIN_FREE_MB": "1048576", "WATCHET_BACKUP_MIN_FREE_GB": "2000"}))
+	s := h.Seed()
+	base := "/api/watchet/w/" + s.W.Slug
+	newChannel(t, s.Dev, base, true)
+	call(t, s.Dev, base, "open", "old", "test_down", "warning")
+	h.Exec(t, `UPDATE incidents SET state='resolved', started_ms=1, resolved_ms=1 WHERE source_id='old'`)
+	call(t, s.Dev, base, "open", "held", "test_down", "warning")
+	h.Exec(t, `UPDATE incidents SET held='opened' WHERE source_id='held'`)
+	h.Exec(t, `DELETE FROM notifications_log`)
+
+	runJob(t, h, "alerting_remind")
+	if got := n(t, h, "notifications_log WHERE event = 'opened' AND workspace_id = ?", s.W.ID); got != 1 {
+		t.Fatalf("held alerts sent with a low disk = %d", got)
+	}
+	h.AwaitHourlyMetrics(t)
+	runJob(t, h, "maintenance_hourly")
+	if got := n(t, h, "incidents WHERE source_id = 'old'"); got != 0 {
+		t.Fatal("the hourly maintenance freed nothing on a low disk")
+	}
+}
+
 func TestS1_A4_NetworkLoss(t *testing.T) {
 	t.Parallel()
 	h := apptest.New(t, apptest.WithAdmin(), apptest.WithTestSource(), apptest.WithTelegram(), apptest.WithFakeNet(true))

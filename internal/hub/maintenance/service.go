@@ -146,7 +146,7 @@ func (s *Service) hourly(ctx context.Context) error {
 	if err := s.purge(ctx, now); err != nil {
 		result = errors.Join(result, err)
 	}
-	if err := s.db.WriteLow(ctx, func(tx *db.Tx) error { return vacuum(ctx, tx) }); err != nil {
+	if err := s.vacuum(ctx); err != nil {
 		result = s.failure(ctx, result, "incremental vacuum", err)
 	}
 	if result == nil {
@@ -155,6 +155,20 @@ func (s *Service) hourly(ctx context.Context) error {
 		s.mu.Unlock()
 	}
 	return result
+}
+
+// vacuum returns a bounded number of free pages an hour; with little free disk space it returns all of them.
+func (s *Service) vacuum(ctx context.Context) error {
+	for {
+		var more bool
+		err := s.db.WriteLow(ctx, func(tx *db.Tx) (err error) {
+			more, err = vacuum(ctx, tx)
+			return err
+		})
+		if err != nil || !more || !s.db.DiskLow() {
+			return err
+		}
+	}
 }
 
 func (s *Service) rollup(ctx context.Context, task Task, previous time.Time) (time.Time, error) {

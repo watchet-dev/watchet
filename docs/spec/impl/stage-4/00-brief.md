@@ -87,7 +87,7 @@ Additions for this stage:
    type and the reason. The canary test (`S4-A4`) checks it.
 2. **Nothing is buffered beyond the limits.** Request bodies are read as streams through size-limited readers; an
    item is decoded only after its size is known to be within the limit (`S4-ENV-*`).
-3. **One write transaction per envelope**, at low priority (`db.WriteLow`). Parsing, normalization, scrubbing and
+3. **One write transaction per envelope**, at low priority (`db.WriteGrowth`). Parsing, normalization, scrubbing and
    grouping happen before it; no network I/O inside it.
 4. **Registries freeze at start**: the errors module registers its machine authenticator, source, kinds, quota
    column, maintenance task, purge hook, jobs, dashboard key, actions, rate limits and metrics in `Register`; the

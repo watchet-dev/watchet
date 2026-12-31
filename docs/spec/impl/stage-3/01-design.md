@@ -302,12 +302,13 @@ All readers take the `fs.FS` of `S3-ARCH-1`; tests run them on fixture trees cap
   and its minute's other raw rows are still stored, also after `retention_raw_h` was raised. The rest of the
   message is ingested and acked.
 - **S3-ING-3** Batchers (Stage 0 `db.Batcher`, items = messages): `metrics_live` (normal priority, `FlushEvery`
-  5 s, `MaxRows` 20, `QueueCap` 100) and `metrics_replay` (`Low`, `FlushEvery` 5 s, `MaxRows` 5, `QueueCap` 20).
+  5 s, `MaxRows` 20, `QueueCap` 100) and `metrics_replay` (`Growth`, `FlushEvery` 5 s, `MaxRows` 5, `QueueCap` 20).
   The item holds the session, the peer, the samples, the replay flag and `received_ms` (hub clock in the handler).
   `Add` → `ErrBusy` → `done(ErrBusy)` (`busy`); `ErrClosed` → `done` with an internal error. While the Stage 0
   disk guard reports low space (`S0-DB-18`), replayed items fail with `ErrDiskLow` → `busy`, and live items store
-  no sample (counted as `skipped`) but still run `S3-ST-2`, so status stays correct while the hub protects its
-  disk.
+  no sample (counted as `skipped`) but still run `S3-ST-2`, the live values, thresholds and containers with the
+  admitted samples newer than the last evaluated one, so status and alerts stay correct while the hub protects its
+  disk (owner, 2026-12-31).
 - **S3-ING-4** Per-server limits on top of the per-message limits of `S3-ING-1`: sample spacing (`S3-ING-8`),
   the hub's own mount filter (`S3-ING-9`) and the mount cap (`S3-ING-10`) (owner, 2026-12-16, replacing the
   2026-12-05 decision of no per-server caps: one compromised server could backfill 24 h at one sample per second
@@ -331,7 +332,7 @@ All readers take the `fs.FS` of `S3-ARCH-1`; tests run them on fixture trees cap
   rows' state; a rotation followed by an ingest of the re-enrolled server.
 - **S3-ING-7** Idempotency: a sample whose `(server_id, ts)` exists is a duplicate (the first stored values win)
   and changes nothing but the counters. Cache, streaks and containers change only through newly inserted live
-  samples; liveness follows `S3-ST-2` (a resent live message proves the agent is connected, so it counts). Test:
+  samples (with a low disk, `S3-ING-3`, through live samples newer than the last evaluated one); liveness follows `S3-ST-2` (a resent live message proves the agent is connected, so it counts). Test:
   the same live message three times, the third after the server went offline in between → rows, `metrics_1m`,
   disk rows, threshold and container incidents unchanged after the first, and the server is `online` again; the
   same with the disk guard low; a message whose samples are all outside the window stores nothing.
@@ -553,8 +554,8 @@ Tracked in `server_containers`, once per live message whose newest sample was in
   the hour start at or before `raw_pruned_before`, the hour start of the oldest `rollup_dirty` minute, the task
   watermark), so a late admitted sample and every pending dirty minute always find every minute row of their
   hour; `metrics_1h` and `disk_metrics_1h` before now − `retention_1h_d`. Per server by
-  primary-key range, chunks of at most 5000 rows, each its own `db.WriteLow` (`S1-MNT-2`). While the disk guard
-  is low, `WriteLow` refuses and prune waits for the next run (Stage 0 rule).
+  primary-key range, chunks of at most 5000 rows, each its own `db.WriteLow` (`S1-MNT-2`), also while the disk guard
+  is low (`S0-DB-18`).
 - **S3-MNT-3** Server delete: purge hook `servers.RegisterPurge("metrics", …)` deletes, inside the delete
   transaction, the server's rows of every metric table and of `rollup_dirty` (by primary-key range; about 65 000
   rows for a server with 2 mounts at full retention) and removes its live state through `tx.AfterCommit`.

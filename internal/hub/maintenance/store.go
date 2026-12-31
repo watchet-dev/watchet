@@ -111,9 +111,17 @@ func markPurged(ctx context.Context, tx *db.Tx, workspaceID string) (bool, error
 	return n == 1, err
 }
 
-func vacuum(ctx context.Context, tx *db.Tx) error {
-	_, err := tx.ExecContext(ctx, "PRAGMA incremental_vacuum(2000)")
-	return err
+// vacuum gives up to 2000 free pages back to the filesystem and reports whether another call can free more.
+func vacuum(ctx context.Context, tx *db.Tx) (bool, error) {
+	var before, after int64
+	if err := tx.QueryRowContext(ctx, "PRAGMA freelist_count").Scan(&before); err != nil {
+		return false, err
+	}
+	if _, err := tx.ExecContext(ctx, "PRAGMA incremental_vacuum(2000)"); err != nil {
+		return false, err
+	}
+	err := tx.QueryRowContext(ctx, "PRAGMA freelist_count").Scan(&after)
+	return after > 0 && after < before, err
 }
 
 func optimize(ctx context.Context, tx *db.Tx) error {

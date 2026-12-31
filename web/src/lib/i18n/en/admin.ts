@@ -331,7 +331,7 @@ export default {
 	'admin.sys.wal': 'Write-ahead log',
 	'admin.sys.disk_free': 'Free disk',
 	'admin.sys.disk_low':
-		'Disk space is low: hub backups are refused. Free some space on the server.',
+		'Disk space is low: hub backups and application errors are refused, server metrics are not stored. Checks and alerts go on. Free some space on the server.',
 	'admin.sys.low': 'Low',
 	'admin.sys.ok': 'OK',
 	'admin.sys.keys': 'Keys and locks',

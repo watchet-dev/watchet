@@ -122,7 +122,7 @@ func TestS3_ING_3_S3_ING_7_S3_LAT_1_S3_LAT_2_IngestAndDedupe(t *testing.T) {
 		}
 		cache := s.latest[scope.id]
 		if low {
-			if len(rows) != 0 || cache.sample.ts != 0 || s.skipped.Load() != 180 {
+			if len(rows) != 0 || cache.sample.ts != now || *cache.diskMaxPct() != 75 || s.skipped.Load() != 180 {
 				t.Fatal(len(rows), cache, s.skipped.Load())
 			}
 		} else if len(rows) != 61 || s.duplicate.Load() != 120 || cache.sample.ts != now || *cache.memPct() != 50 || *cache.diskMaxPct() != 75 {

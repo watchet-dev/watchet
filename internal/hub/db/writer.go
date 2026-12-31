@@ -75,9 +75,18 @@ func (d *DB) Write(ctx context.Context, fn func(tx *Tx) error) error {
 	return d.submit(ctx, fn, false)
 }
 
-// WriteLow queues a transaction behind normal-priority work.
+// WriteLow queues a transaction behind normal-priority work. It also runs while free disk space is low: deletes,
+// repairs, detection and alerts must go on then (S0-DB-18).
 func (d *DB) WriteLow(ctx context.Context, fn func(tx *Tx) error) error {
 	return d.submit(ctx, fn, true)
+}
+
+// WriteGrowth is WriteLow for new data the hub can do without: it returns ErrDiskLow while free disk space is low.
+func (d *DB) WriteGrowth(ctx context.Context, fn func(tx *Tx) error) error {
+	if d.DiskLow() {
+		return ErrDiskLow
+	}
+	return d.WriteLow(ctx, fn)
 }
 
 func (d *DB) submit(ctx context.Context, fn func(*Tx) error, low bool) error {
@@ -115,9 +124,6 @@ func (d *DB) enqueue(ctx context.Context, req *writeRequest, low bool) (timer cl
 	defer d.mu.Unlock()
 	if d.closing {
 		return nil, ErrClosed
-	}
-	if low && d.stats.DiskLow {
-		return nil, ErrDiskLow
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err

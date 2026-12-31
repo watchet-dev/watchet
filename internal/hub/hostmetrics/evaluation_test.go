@@ -277,6 +277,52 @@ VALUES ('cpu-override','one','CPU','cpu','server','server',90,0,1,1,1)`)
 	}
 }
 
+func TestS3_ING_3_LowDiskStillEvaluatesAlerts(t *testing.T) {
+	d, s, session, c := fixtureIngest(t, true)
+	ctx := t.Context()
+	if err := s.alerts.Seed(ctx); err != nil {
+		t.Fatal(err)
+	}
+	disk := []observedDisk{{Mount: "/", Used: ptr(int64(95)), Avail: ptr(int64(5)), Total: ptr(int64(100))}}
+	observe := func(cpu float64, disks []observedDisk, state string) {
+		t.Helper()
+		c.Advance(10 * time.Second)
+		in := &ingestItem{session: session, peer: session.peer, receivedMS: c.Now().UnixMilli(), samples: []sample{{
+			metricRow: metricRow{ts: c.Now().Unix(), cpu: &cpu}, disks: disks,
+			docker: &dockerState{State: "ok"}, containers: []observedContainer{{Name: "app", State: state}},
+		}}}
+		// The agent sends a message again when it got no answer: the second copy changes nothing.
+		writeEvaluationFixture(t, d, s, in)
+		writeEvaluationFixture(t, d, s, in)
+	}
+	open := func() (kinds string) {
+		t.Helper()
+		if err := d.Reader().QueryRowContext(ctx, `SELECT coalesce(group_concat(kind), '') FROM
+			(SELECT kind FROM incidents WHERE state='open' ORDER BY kind)`).Scan(&kinds); err != nil {
+			t.Fatal(err)
+		}
+		return kinds
+	}
+	observe(95, disk, "running")
+	for range 31 {
+		observe(95, disk, "exited")
+	}
+	if got := open(); got != "container_down,cpu,disk" {
+		t.Fatalf("open incidents with a low disk = %q", got)
+	}
+	disk = []observedDisk{{Mount: "/", Used: ptr(int64(10)), Avail: ptr(int64(90)), Total: ptr(int64(100))}}
+	for range 3 {
+		observe(5, disk, "running")
+	}
+	if got := open(); got != "" {
+		t.Fatalf("incidents after the recovery = %q", got)
+	}
+	rows := 0
+	if err := d.Reader().QueryRowContext(ctx, `SELECT (SELECT count(*) FROM metrics_raw)+(SELECT count(*) FROM disk_metrics_1m)`).Scan(&rows); err != nil || rows != 0 {
+		t.Fatalf("stored %d metric rows with a low disk: %v", rows, err)
+	}
+}
+
 func writeEvaluationFixture(t *testing.T, d *db.DB, s *Service, in *ingestItem) {
 	t.Helper()
 	if err := d.Write(t.Context(), func(tx *db.Tx) error { return s.write(tx, []*ingestItem{in}) }); err != nil {
