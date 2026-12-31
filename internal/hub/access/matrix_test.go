@@ -435,6 +435,7 @@ func newMatrixFixture(t *testing.T, pattern string) matrixFixture {
 			VALUES ('mx-report-channel', ?, 'Matrix channel', 'telegram', '{}', 0, 0, 0)`, s.W.ID)
 		h.Exec(t, `INSERT INTO report_schedules (id, workspace_id, name, scope, period, hour, time_zone, lang, form, next_ms, created, updated)
 			VALUES ('mx-schedule', ?, 'Matrix report', 'all', 'week', 9, 'UTC', 'en', 'full', 9000000000000, 0, 0)`, s.W.ID)
+		h.Exec(t, "INSERT INTO report_schedule_channels (schedule_id, channel_id) VALUES ('mx-schedule', 'mx-report-channel')")
 		h.Exec(t, `INSERT INTO sites (id, workspace_id, name, url, check_ssl, paused, created, updated)
 			VALUES ('mx-report-site', ?, 'Matrix site', 'http://shop.test/', 0, 1, 0, 0)`, s.W.ID)
 		h.Exec(t, "INSERT OR REPLACE INTO site_state (site_id, status, status_since_ms) VALUES ('mx-report-site', 'paused', 0)")

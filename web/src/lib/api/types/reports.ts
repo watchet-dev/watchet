@@ -35,6 +35,8 @@ export type ReportSchedule = {
 	form: 'full' | 'summary';
 	channel_ids: string[];
 	next_ms: number;
+	/** What keeps the schedule from sending since its channels or sites were deleted. */
+	problem: '' | 'no_channels' | 'no_sites';
 	created: number;
 	updated: number;
 };

@@ -18,6 +18,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/notify"
 	"github.com/watchet-dev/watchet/internal/hub/sites"
+	"github.com/watchet-dev/watchet/internal/hub/windows"
 )
 
 // The periods and forms of a schedule.
@@ -67,11 +68,19 @@ type Input struct {
 type Schedule struct {
 	ID string `json:"id"`
 	Input
-	NextMS    int64 `json:"next_ms"`
-	Created   int64 `json:"created"`
-	Updated   int64 `json:"updated"`
+	NextMS  int64 `json:"next_ms"`
+	Created int64 `json:"created"`
+	Updated int64 `json:"updated"`
+	// Problem is what keeps the schedule from sending: no_channels, no_sites or nothing (S21-SCH-6).
+	Problem   string `json:"problem"`
 	workspace string
 }
+
+// The problems of a schedule whose channels or sites were deleted, also the refusals of a manual sending.
+var (
+	errNoChannels = &httpx.Error{Status: http.StatusConflict, Code: "no_channels", Message: "the report has no channels"}
+	errNoSites    = &httpx.Error{Status: http.StatusConflict, Code: "no_sites", Message: "the report has no sites"}
+)
 
 func problem(code, message string) *httpx.FieldError {
 	return &httpx.FieldError{Code: code, Message: message}
@@ -144,9 +153,9 @@ func (s Scope) only() Scope {
 }
 
 // checkKnown refuses a group, a site or a channel of another workspace.
-func checkKnown(ctx context.Context, tx *db.Tx, ws string, scope Scope, channels []string) error {
+func checkKnown(ctx context.Context, q db.Querier, ws string, scope Scope, channels []string) error {
 	for field, ids := range map[string][]string{"group_id": groupIDs(scope.GroupID), "site_ids": scope.SiteIDs, "channel_ids": channels} {
-		if known, err := allKnown(ctx, tx, ws, field, ids); err != nil {
+		if known, err := allKnown(ctx, q, ws, field, ids); err != nil {
 			return err
 		} else if !known {
 			return fieldError(field)
@@ -236,24 +245,88 @@ func (s *Service) Delete(ctx context.Context, tx *db.Tx, ws, actor, id string) e
 // List returns the workspace's schedules.
 func (*Service) List(ctx context.Context, q db.Querier, ws string) ([]Schedule, error) {
 	found, err := listSchedules(ctx, q, ws)
-	return append([]Schedule{}, found...), err
+	if err != nil {
+		return nil, err
+	}
+	if err := mark(ctx, q, ws, found); err != nil {
+		return nil, err
+	}
+	return append([]Schedule{}, found...), nil
 }
 
 // Get returns one schedule.
 func (*Service) Get(ctx context.Context, q db.Querier, ws, id string) (Schedule, error) {
-	return readSchedule(ctx, q, ws, id)
+	found, err := readSchedule(ctx, q, ws, id)
+	if err != nil {
+		return Schedule{}, err
+	}
+	one := []Schedule{found}
+	err = mark(ctx, q, ws, one)
+	return one[0], err
 }
 
-// SendNow sends the last whole period to the schedule's channels and leaves its own sending alone (S21-SCH-4).
-func (s *Service) SendNow(ctx context.Context, tx *db.Tx, ws, actor, id string, rid *string) error {
-	sc, err := readSchedule(ctx, tx, ws, id)
+// mark names what keeps each schedule from sending.
+func mark(ctx context.Context, q db.Querier, ws string, schedules []Schedule) error {
+	if len(schedules) == 0 {
+		return nil
+	}
+	objects, err := sites.SiteObjects(ctx, q, ws)
 	if err != nil {
 		return err
 	}
-	if sent, err := s.send(ctx, tx, sc, true, rid); err != nil || !sent {
+	for i, sc := range schedules {
+		switch {
+		case len(sc.ChannelIDs) == 0:
+			schedules[i].Problem = errNoChannels.Code
+		case !slices.ContainsFunc(objects, func(o windows.Item) bool { return sc.keeps(sites.Site{ID: o.ID, GroupID: o.GroupID}) }):
+			schedules[i].Problem = errNoSites.Code
+		}
+	}
+	return nil
+}
+
+// Sending is a computed report that waits to be queued. Computing one reads up to a year of hours of every site, so it
+// happens before the write: the hub has a single writer (S21-SCH-7).
+type Sending struct {
+	schedule Schedule
+	report   Report
+	stored   alerting.Attachment
+	message  notify.Message
+}
+
+// Prepare computes the last whole period of a schedule for "Send now".
+func (s *Service) Prepare(ctx context.Context, ws, id string) (Sending, error) {
+	sc, err := readSchedule(ctx, s.db.Reader(), ws, id)
+	if err != nil {
+		return Sending{}, err
+	}
+	loc, err := time.LoadLocation(sc.TimeZone)
+	if err != nil {
+		return Sending{}, err
+	}
+	return s.compute(ctx, sc, LastPeriod(sc.Period, s.clock.Now().In(loc)))
+}
+
+// Send queues a computed report to its channels; a repeated request sends nothing more. A schedule's own sending of the
+// period stays as it is (S21-SCH-4).
+func (s *Service) Send(ctx context.Context, tx *db.Tx, actor string, d Sending, rid *string) error {
+	sc := &d.schedule
+	if sc.ID != "" {
+		now, err := readSchedule(ctx, tx, sc.workspace, sc.ID)
+		if err != nil {
+			return err
+		}
+		sc.ChannelIDs = now.ChannelIDs
+	} else if err := checkKnown(ctx, tx, sc.workspace, Scope{}, sc.ChannelIDs); err != nil {
 		return err
 	}
-	return audit(ctx, tx, sc, actor, "send")
+	if len(sc.ChannelIDs) == 0 {
+		return errNoChannels
+	}
+	if sent, err := s.queue(ctx, tx, d, true, rid); err != nil || !sent {
+		return err
+	}
+	return audit(ctx, tx, *sc, actor, "send")
 }
 
 // Once is a report sent one time without a schedule (S21-SCH-5).
@@ -279,21 +352,19 @@ func (o Once) Validate() httpx.FieldErrors {
 	return errs
 }
 
-// SendOnce sends the report of a period to channels under the workspace's name; a repeated request sends nothing more.
-func (s *Service) SendOnce(ctx context.Context, tx *db.Tx, ws, actor string, o Once, p Period) error {
-	scope := o.only()
-	if err := checkKnown(ctx, tx, ws, scope, o.ChannelIDs); err != nil {
-		return err
+// PrepareOnce computes the report of a period under the workspace's name.
+func (s *Service) PrepareOnce(ctx context.Context, ws string, o Once, p Period) (Sending, error) {
+	q, scope := s.db.Reader(), o.only()
+	if err := checkKnown(ctx, q, ws, scope, o.ChannelIDs); err != nil {
+		return Sending{}, err
 	}
-	_, name, err := workspaceNames(ctx, tx, ws)
+	_, name, err := workspaceNames(ctx, q, ws)
 	if err != nil {
-		return err
+		return Sending{}, err
 	}
-	sc := Schedule{workspace: ws, Input: Input{Name: name, Scope: scope, TimeZone: o.TimeZone, Lang: o.Lang, Form: o.Form, ChannelIDs: o.ChannelIDs}}
-	if sent, err := s.deliver(ctx, tx, sc, p, true, o.RID); err != nil || !sent {
-		return err
-	}
-	return audit(ctx, tx, sc, actor, "send")
+	return s.compute(ctx, Schedule{workspace: ws, Input: Input{
+		Name: name, Scope: scope, TimeZone: o.TimeZone, Lang: o.Lang, Form: o.Form, ChannelIDs: o.ChannelIDs,
+	}}, p)
 }
 
 // link opens the report in the hub. Without a schedule it carries the sites, unless they are too many for a message.
@@ -316,7 +387,7 @@ func (s *Service) Run(ctx context.Context) error {
 	due, err := dueSchedules(ctx, s.db.Reader(), s.clock.Now().UnixMilli())
 	var failed []error
 	for _, sc := range due {
-		if err := s.db.Write(ctx, func(tx *db.Tx) error { return s.runOne(ctx, tx, sc) }); err != nil {
+		if err := s.runOne(ctx, sc); err != nil {
 			slog.WarnContext(ctx, "report was not sent", "schedule", sc.ID, "error", err)
 			failed = append(failed, err)
 		}
@@ -324,77 +395,89 @@ func (s *Service) Run(ctx context.Context) error {
 	return errors.Join(append(failed, err)...)
 }
 
-func (s *Service) runOne(ctx context.Context, tx *db.Tx, due Schedule) error {
-	sc, err := readSchedule(ctx, tx, due.workspace, due.ID)
-	if errors.Is(err, db.ErrNotFound) || err == nil && sc.NextMS > tx.Now().UnixMilli() {
-		return nil // deleted, changed or sent since
-	}
+func (s *Service) runOne(ctx context.Context, due Schedule) error {
+	loc, err := time.LoadLocation(due.TimeZone)
 	if err != nil {
 		return err
 	}
-	loc, err := time.LoadLocation(sc.TimeZone)
-	if err != nil {
-		return err
-	}
+	period := LastPeriod(due.Period, s.clock.Now().In(loc))
 	// After a stop the last hours before it are summed up by the hourly maintenance; the report waits for them.
-	if whole, err := s.sites.Summed(ctx, tx, LastPeriod(sc.Period, tx.Now().In(loc)).To); err != nil || !whole {
+	if whole, err := s.sites.Summed(ctx, s.db.Reader(), period.To); err != nil || !whole {
 		return err
 	}
-	if _, err := s.send(ctx, tx, sc, false, nil); err != nil {
+	d, err := s.compute(ctx, due, period)
+	empty := errors.Is(err, errNoChannels) || errors.Is(err, errNoSites)
+	if err != nil && !empty {
 		return err
 	}
-	return setNext(ctx, tx, sc.ID, nextSending(sc.Period, sc.Hour, tx.Now().In(loc)).UnixMilli())
-}
-
-// send queues the last whole period to the channels; false when it was sent before or no site is left to report on.
-func (s *Service) send(ctx context.Context, tx *db.Tx, sc Schedule, manual bool, rid *string) (bool, error) {
-	loc, err := time.LoadLocation(sc.TimeZone)
-	if err != nil {
-		return false, err
+	if empty {
+		slog.WarnContext(ctx, "report skipped", "schedule", due.ID, "reason", err)
 	}
-	return s.deliver(ctx, tx, sc, LastPeriod(sc.Period, tx.Now().In(loc)), manual, rid)
+	return s.db.Write(ctx, func(tx *db.Tx) error {
+		sc, err := readSchedule(ctx, tx, due.workspace, due.ID)
+		if errors.Is(err, db.ErrNotFound) || err == nil && (sc.NextMS != due.NextMS || sc.Updated != due.Updated) {
+			return nil // deleted, changed or sent since; the next run looks at it again
+		}
+		if err != nil {
+			return err
+		}
+		d.schedule.ChannelIDs = sc.ChannelIDs
+		if !empty && len(sc.ChannelIDs) > 0 {
+			if _, err := s.queue(ctx, tx, d, false, nil); err != nil {
+				return err
+			}
+		}
+		return setNext(ctx, tx, sc.ID, nextSending(sc.Period, sc.Hour, tx.Now().In(loc)).UnixMilli())
+	})
 }
 
-// deliver queues the report of a period to the channels.
-func (s *Service) deliver(ctx context.Context, tx *db.Tx, sc Schedule, period Period, manual bool, rid *string) (bool, error) {
-	report, err := s.Build(ctx, tx, sc.workspace, sc.Scope, period)
+// compute builds the report of a period and its message; errNoChannels or errNoSites when there is nothing to send.
+func (s *Service) compute(ctx context.Context, sc Schedule, period Period) (Sending, error) {
+	if len(sc.ChannelIDs) == 0 {
+		return Sending{}, errNoChannels
+	}
+	q := s.db.Reader()
+	report, err := s.Build(ctx, q, sc.workspace, sc.Scope, period)
 	if err != nil {
-		return false, err
+		return Sending{}, err
 	}
 	if len(report.Sites) == 0 {
-		if manual {
-			return false, &httpx.Error{Status: http.StatusConflict, Code: "no_sites", Message: "the report has no sites"}
-		}
-		return false, nil
+		return Sending{}, errNoSites
 	}
 	stored := alerting.Attachment{Data: json.RawMessage("null")}
 	if sc.Form == Full {
 		data, err := json.Marshal(report)
 		if err != nil {
-			return false, err
+			return Sending{}, err
 		}
 		file, err := report.CSV()
 		if err != nil {
-			return false, err
+			return Sending{}, err
 		}
 		stored = alerting.Attachment{Name: report.FileName(), CSV: string(file), Data: data}
 	}
+	slug, _, err := workspaceNames(ctx, q, sc.workspace)
+	if err != nil {
+		return Sending{}, err
+	}
+	title, body := report.Text(sc.Name, sc.Lang, period, sc.Form == Summary)
+	return Sending{schedule: sc, report: report, stored: stored, message: notify.Message{
+		Severity: alerting.Info, Title: title, Body: body, Lang: sc.Lang,
+		URL: strings.TrimRight(s.origin(), "/") + "/w/" + slug + "/reports?" + sc.link(report),
+	}}, nil
+}
+
+// queue claims the period and hands the report to the channels; false when it was sent before.
+func (s *Service) queue(ctx context.Context, tx *db.Tx, d Sending, manual bool, rid *string) (bool, error) {
+	sc := d.schedule
 	id := db.NewID(s.clock)
-	added, err := insertSending(ctx, tx, sc, id, report, manual, stored, rid)
+	added, err := insertSending(ctx, tx, sc, id, d.report, manual, d.stored, rid)
 	if err != nil || !added {
 		return false, err
 	}
-	slug, _, err := workspaceNames(ctx, tx, sc.workspace)
-	if err != nil {
-		return false, err
-	}
-	title, body := report.Text(sc.Name, sc.Lang, period, sc.Form == Summary)
-	message := notify.Message{
-		Severity: alerting.Info, Title: title, Body: body, At: tx.Now(), Lang: sc.Lang,
-		URL: strings.TrimRight(s.origin(), "/") + "/w/" + slug + "/reports?" + sc.link(report),
-	}
+	d.message.At = tx.Now()
 	for _, channel := range sc.ChannelIDs {
-		if err := s.sender.QueueReport(ctx, tx, sc.workspace, channel, id, message); err != nil {
+		if err := s.sender.QueueReport(ctx, tx, sc.workspace, channel, id, d.message); err != nil {
 			return false, err
 		}
 	}

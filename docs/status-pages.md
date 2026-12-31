@@ -102,3 +102,11 @@ only the last. When you move the hour of a report that is still to come today to
 once.
 
 Deliveries are listed under **Notifications → History** with the event **Report** and are retried like alerts.
+
+A schedule whose last channel was deleted, or that has no site left, sends nothing: its row says **Not sent** and why. The
+dialogs that delete a channel, a group or a site name the schedules this would stop. Edit such a schedule to choose
+another channel or other sites; a period it missed goes out with **Send now**. Each workspace can send 10 reports a
+minute by hand.
+
+After the hub is restored from a backup, reports that were already due are not sent, since the hub may have sent them
+before the restore. The restore command lists them, and **Send now** sends one again.

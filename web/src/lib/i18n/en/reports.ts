@@ -41,6 +41,10 @@ export default {
 	'reports.schedule.add': 'Add a schedule',
 	'reports.schedule.next': 'Next',
 	'reports.schedule.send': 'Send now',
+	'reports.schedule.not_sent': 'Not sent',
+	'reports.problem.no_channels': 'No channel left',
+	'reports.problem.no_sites': 'No sites to report on',
+	'reports.stopped': 'Report schedules that will send nothing after this: {names}.',
 	'reports.schedule.empty':
 		'No schedules yet. A report can go to your channels after each week or month.',
 
@@ -66,6 +70,7 @@ export default {
 	'reports.field.not_found': 'It no longer exists, choose again',
 	'reports.link.gone':
 		'The schedule of this link was deleted, so the report shows all sites in your time zone.',
+	'reports.error.no_channels': 'No channel is left in this schedule. Choose another one in it.',
 	'reports.error.no_sites': 'No site is left in this schedule. Choose others in it.',
 	'reports.error.schedule_limit': 'The workspace has the most schedules it allows (20).',
 

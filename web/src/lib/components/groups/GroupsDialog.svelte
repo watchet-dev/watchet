@@ -4,6 +4,7 @@
 	import { SvelteSet } from 'svelte/reactivity';
 	import type { Group } from '#lib/api/types/groups.js';
 	import ConfirmDialog from '#lib/components/common/ConfirmDialog.svelte';
+	import StoppedReports from '#lib/components/reports/StoppedReports.svelte';
 	import Field from '#lib/components/common/Field.svelte';
 	import Modal from '#lib/components/common/Modal.svelte';
 	import { changed } from '#lib/components/common/unsaved.js';
@@ -103,4 +104,6 @@
 	description={left ? tn('groups.delete.text', left) : t('groups.delete.none')}
 	confirmLabel={t('groups.delete.confirm')}
 	onconfirm={remove}
-/>
+>
+	<StoppedReports {slug} group={del?.id} />
+</ConfirmDialog>

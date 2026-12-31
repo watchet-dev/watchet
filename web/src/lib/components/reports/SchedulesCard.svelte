@@ -25,12 +25,14 @@
 
 	const sitesText = (s: ReportSchedule) =>
 		s.scope === 'group'
-			? nameOf(options.groups, s.group_id ?? '')
+			? s.group_id
+				? nameOf(options.groups, s.group_id)
+				: '—'
 			: s.scope === 'chosen'
 				? t('reports.scope.count', { n: s.site_ids?.length ?? 0 })
 				: t('reports.scope.all');
 	const channels = (s: ReportSchedule) =>
-		s.channel_ids.map((id) => nameOf(options.channels, id)).join(', ');
+		s.channel_ids.map((id) => nameOf(options.channels, id)).join(', ') || '—';
 </script>
 
 {#snippet act(
@@ -82,9 +84,20 @@
 								{t(`reports.form.${s.form}`)}
 							</span>
 						</Table.Cell>
-						<Table.Cell title={formatStamp(s.next_ms, s.time_zone)}>
-							{formatDateTime(s.next_ms)}
-						</Table.Cell>
+						{#if s.problem}
+							<Table.Cell>
+								<span class="block truncate font-semibold text-danger">
+									{t('reports.schedule.not_sent')}
+								</span>
+								<span class="block truncate text-xs text-text-tertiary">
+									{t(`reports.problem.${s.problem}`)}
+								</span>
+							</Table.Cell>
+						{:else}
+							<Table.Cell title={formatStamp(s.next_ms, s.time_zone)}>
+								{formatDateTime(s.next_ms)}
+							</Table.Cell>
+						{/if}
 						<Table.Cell class="truncate" title={channels(s)}>{channels(s)}</Table.Cell>
 						{#if canWrite}
 							<Table.Cell>

@@ -11,9 +11,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/access"
+	"github.com/watchet-dev/watchet/internal/hub/auth"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
+	"github.com/watchet-dev/watchet/internal/hub/ratelimit"
 	"github.com/watchet-dev/watchet/internal/hub/reports"
 	"github.com/watchet-dev/watchet/internal/hub/workspaces"
 )
@@ -29,8 +32,11 @@ var manage = access.Permitted(workspaces.PermStatusManage)
 // Routes holds the services of the report routes.
 type Routes struct {
 	DB      *db.DB
+	Clock   clock.Clock
 	Access  *access.Service
 	Reports *reports.Service
+
+	sendLimit *ratelimit.Limiter
 }
 
 // Register installs the actions and routes.
@@ -43,6 +49,7 @@ func (a Routes) Register(r *httpx.Router) error {
 			return err
 		}
 	}
+	a.sendLimit = ratelimit.New(a.Clock, ratelimit.Rule{Name: "reports.send", Events: 10, Burst: 10, Per: time.Minute}, 4096)
 	ws := r.Workspace("/api/watchet/w/{ws}")
 	ws.Handle("GET /reports/sla", access.Member, a.sla)
 	ws.Handle("GET /reports/sla.csv", access.Member, a.csv)
@@ -208,8 +215,8 @@ func (a Routes) send(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	return a.quiet(w, r, func(ctx context.Context, tx *db.Tx, ws, actor string) error {
-		return a.Reports.SendNow(ctx, tx, ws, actor, r.PathValue("id"), in.RID)
+	return a.deliver(w, r, in.RID, func(ctx context.Context, ws string) (reports.Sending, error) {
+		return a.Reports.Prepare(ctx, ws, r.PathValue("id"))
 	})
 }
 
@@ -222,8 +229,25 @@ func (a Routes) sendOnce(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	return a.quiet(w, r, func(ctx context.Context, tx *db.Tx, ws, actor string) error {
-		return a.Reports.SendOnce(ctx, tx, ws, actor, in, period)
+	return a.deliver(w, r, in.RID, func(ctx context.Context, ws string) (reports.Sending, error) {
+		return a.Reports.PrepareOnce(ctx, ws, in, period)
+	})
+}
+
+// deliver computes a report outside the write and queues it. A workspace may do so ten times a minute (S21-SCH-7).
+func (a Routes) deliver(w http.ResponseWriter, r *http.Request, rid *string,
+	prepare func(ctx context.Context, ws string) (reports.Sending, error),
+) error {
+	ws, _, _ := access.WorkspaceFrom(r.Context())
+	if allowed, retry := a.sendLimit.Allow(ws.ID); !allowed {
+		return auth.RateLimited{RetryAfter: retry}
+	}
+	sending, err := prepare(r.Context(), ws.ID)
+	if err != nil {
+		return found(err)
+	}
+	return a.quiet(w, r, func(ctx context.Context, tx *db.Tx, _, actor string) error {
+		return a.Reports.Send(ctx, tx, actor, sending, rid)
 	})
 }
 
@@ -239,12 +263,15 @@ func (a Routes) write(r *http.Request, fn func(ctx context.Context, tx *db.Tx, w
 	ctx := r.Context()
 	ws, _, _ := access.WorkspaceFrom(ctx)
 	user, _ := access.UserFrom(ctx)
-	err := a.DB.Write(ctx, func(tx *db.Tx) error {
+	return found(a.DB.Write(ctx, func(tx *db.Tx) error {
 		if err := a.Access.Require(ctx, tx, manageAction, ws.ID); err != nil {
 			return err
 		}
 		return fn(ctx, tx, ws.ID, user.ID)
-	})
+	}))
+}
+
+func found(err error) error {
 	if errors.Is(err, db.ErrNotFound) {
 		return &httpx.Error{Status: http.StatusNotFound, Code: "not_found", Message: "not found"}
 	}

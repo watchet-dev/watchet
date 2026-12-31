@@ -42,6 +42,10 @@ export default {
 	'reports.schedule.add': 'Добавить расписание',
 	'reports.schedule.next': 'Ближайшая отправка',
 	'reports.schedule.send': 'Отправить сейчас',
+	'reports.schedule.not_sent': 'Не отправляется',
+	'reports.problem.no_channels': 'Не осталось каналов',
+	'reports.problem.no_sites': 'Нет сайтов для отчёта',
+	'reports.stopped': 'После этого перестанут отправляться отчёты по расписаниям: {names}.',
 	'reports.schedule.empty':
 		'Расписаний пока нет. Отчёт может приходить в ваши каналы после каждой недели или месяца.',
 
@@ -68,6 +72,7 @@ export default {
 	'reports.field.not_found': 'Этого больше нет, выберите заново',
 	'reports.link.gone':
 		'Расписание из этой ссылки удалено, поэтому отчёт показывает все сайты в вашем часовом поясе.',
+	'reports.error.no_channels': 'В расписании не осталось каналов. Выберите в нём другой.',
 	'reports.error.no_sites': 'В расписании не осталось сайтов. Выберите в нём другие.',
 	'reports.error.schedule_limit': 'В пространстве уже наибольшее число расписаний (20).',
 
