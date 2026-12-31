@@ -1,6 +1,6 @@
 // uPlot options for TimeChart, styled per docs/design/app.md "Charts (uPlot)": transparent canvas,
 // horizontal grid only, no axis lines, 1.5 px series, area fill for a single series, dashed
-// threshold line, gaps break the line.
+// threshold line, gaps break the line and a value between two gaps is a dot.
 import type uPlot from 'uplot';
 
 export const CHART = ['#0091ff', '#29ea9e', '#9e77dc', '#d1649c', '#9d9f9d'];
@@ -76,6 +76,21 @@ function drawThreshold(th: Threshold) {
 	};
 }
 
+/** Width of the value axis for its labels, before the UI scale: a character of the 11px font is 6.6px wide. */
+export function axisWidth(labels: string[] | null): number {
+	const longest = Math.max(0, ...(labels ?? []).map((l) => l.length));
+	return Math.max(56, Math.ceil(longest * 6.6) + 8);
+}
+
+/** Indexes of the values with a gap on both sides: a line needs two points, so these are drawn as dots. */
+export function lonePoints(values: ArrayLike<number | null | undefined>): number[] | null {
+	const out: number[] = [];
+	for (let i = 0; i < values.length; i++) {
+		if (values[i] != null && values[i - 1] == null && values[i + 1] == null) out.push(i);
+	}
+	return out.length ? out : null;
+}
+
 /** Height of the strip above the plot area where the hover label sits. */
 const HOVER_STRIP = 30;
 
@@ -95,7 +110,12 @@ export function chartOptions(o: ChartOpts): uPlot.Options {
 			width: 1.5,
 			dash: s.dashed ? [6, 4] : undefined,
 			fill: lines === 1 ? areaFill(s.color) : undefined,
-			points: { show: false },
+			points: {
+				show: false,
+				filter: (u, si) => lonePoints(u.data[si]),
+				size: 4,
+				fill: s.color
+			},
 			spanGaps: false
 		});
 	});
@@ -125,7 +145,7 @@ export function chartOptions(o: ChartOpts): uPlot.Options {
 			{ ...axis, grid: { show: false } },
 			{
 				...axis,
-				size: 56 * uiScale(),
+				size: (_u, labels: string[] | null) => axisWidth(labels) * uiScale(),
 				grid: { stroke: GRID, width: 1 },
 				values: (_u, splits) => splits.map((v) => o.fmt(v)),
 				splits: (_u, _ax, min, max) => [0, 1, 2, 3, 4].map((i) => min + ((max - min) * i) / 4)

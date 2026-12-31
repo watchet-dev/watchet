@@ -278,14 +278,15 @@ sparkline at the bottom (32px). Tiles sit in a 4-column grid with 16px gaps,
   page).
 - Canvas background transparent. Horizontal grid lines only, 1px
   `chart-grid`; no vertical grid. No axis lines. Y axis on the left, 4 to 5
-  ticks, `axis` font in `text-muted`; X axis ticks at natural boundaries
-  (hours, days).
+  ticks, `axis` font in `text-muted`, as wide as its longest label needs; X
+  axis ticks at natural boundaries (hours, days).
 - Series: 1.5px lines in `chart-1` to `chart-5` order; from the sixth on the
   colors repeat with a dashed line and a hollow square. Single-series charts
   add an area fill from the series color at 16% to 0% (top to bottom). No
   point markers except the hovered one (6px dot with a 2px `canvas` ring).
 - Gaps in data break the line; never interpolate across missing checks or
-  agent downtime.
+  agent downtime. A value with a gap on both sides is a 4px dot in the series
+  color.
 - Thresholds: 1px dashed lines in `warning` and `danger` with a `caption`
   label at the right end. A second threshold in the same chart has its label
   at the left end.

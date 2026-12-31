@@ -6,7 +6,7 @@
 	// follows the cursor horizontally and never covers a line. A label wider than the chart wraps and grows upward.
 	import 'uplot/dist/uPlot.min.css';
 	import type uPlot from 'uplot';
-	import { t } from '#lib/i18n/index.svelte.js';
+	import { i18n, t } from '#lib/i18n/index.svelte.js';
 	import { untrack } from 'svelte';
 	import { chartData, chartOptions, type ChartSeries, type Threshold } from './chart.js';
 
@@ -59,10 +59,10 @@
 		tip ? (tip.x + 10 + tipWidth > width ? Math.max(0, tip.x - 10 - tipWidth) : tip.x + 10) : 0
 	);
 
-	// (Re)build when the series set changes; plain data updates go through setData.
+	// (Re)build when the series set or the language of the axis changes; plain data updates go through setData.
 	const thresholds = $derived(threshold ? [threshold].flat() : []);
 	const shape = $derived(
-		`${series.map((s) => s.label).join('|')}|${yMax}|${thresholds.map((x) => `${x.value} ${x.label}`).join()}|${height}`
+		`${i18n.lang}|${series.map((s) => s.label).join('|')}|${yMax}|${thresholds.map((x) => `${x.value} ${x.label}`).join()}|${height}`
 	);
 	$effect(() => {
 		void shape;
