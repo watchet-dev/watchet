@@ -72,10 +72,14 @@ export default {
 	'account.tokens.empty': 'No tokens yet.',
 	'account.tokens.no_workspace':
 		'You are not a member of any workspace, so there is nothing a token could open.',
-	'account.tokens.kept.one':
-		'{n} API token keeps working after that. Revoke it below if you no longer trust it.',
-	'account.tokens.kept.other':
-		'{n} API tokens keep working after that. Revoke below the ones you no longer trust.',
+	'account.tokens.kept.password.one':
+		'A new password does not revoke your {n} API token. Revoke it below if you no longer trust it.',
+	'account.tokens.kept.password.other':
+		'A new password does not revoke your {n} API tokens. Revoke below the ones you no longer trust.',
+	'account.tokens.kept.sessions.one': 'Signing out everywhere does not revoke your {n} API token.',
+	'account.tokens.kept.sessions.other':
+		'Signing out everywhere does not revoke your {n} API tokens.',
+	'account.tokens.copy': 'Copy token',
 	'account.tokens.create_title': 'New API token',
 	'account.tokens.create_text': 'You see the token once, right after it is created.',
 	'account.tokens.name': 'Name',
@@ -87,7 +91,7 @@ export default {
 	'account.tokens.forever': 'No end date',
 	'account.tokens.rights': 'What it may change',
 	'account.tokens.rights_text':
-		'The token reads everything you see in the workspace. It changes only what you tick here.',
+		'The token reads everything you see in the workspace. It changes only what you tick here; the ping URLs of heartbeats and the addresses of channels show only with their right.',
 	'account.tokens.reads_only':
 		'The token only reads: you have no rights to change anything in this workspace.',
 	'account.tokens.perm.sites.manage': 'Add, edit, pause and check sites and certificates',
@@ -101,7 +105,7 @@ export default {
 	'account.tokens.perm.errors.triage': 'Resolve, ignore and reopen issues',
 	'account.tokens.perm.alerts.manage': 'Edit alert rules and acknowledge incidents',
 	'account.tokens.perm.backups.manage': 'Run backup jobs and change their settings',
-	'account.tokens.delete': 'May also delete',
+	'account.tokens.delete': 'May also delete in these areas',
 	'account.tokens.delete_hint':
 		'Without this, the token cannot delete anything, even in the areas ticked above.',
 	'account.tokens.created_title': 'Token created',

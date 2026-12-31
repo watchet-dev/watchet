@@ -93,7 +93,9 @@ func scopeOf(ctx context.Context) scope {
 	if !ok {
 		return scope{manage: HubManage, test: HubManage}
 	}
-	return scope{id: &ws.ID, target: ws.ID, observer: role == "observer", manage: "channel.manage", test: "channel.test"}
+	// An API token without the right to manage alerts sees the addresses of channels masked, as an observer does.
+	masked := role == "observer" || access.TokenFrom(ctx) != nil && !access.Allowed(ctx, workspaces.PermAlertsManage)
+	return scope{id: &ws.ID, target: ws.ID, observer: masked, manage: "channel.manage", test: "channel.test"}
 }
 
 func (s scope) workspaceID() string {

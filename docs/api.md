@@ -11,8 +11,8 @@ not know. A change that breaks scripts comes only with a minor release, and the 
 
 1. Open **Account → API tokens** and choose **Create token**.
 2. Choose the workspace, a name that says what uses it, and when it ends: after 30, 90 or 365 days, or never.
-3. Tick what the token may change. Without a tick it only reads. **May also delete** is separate: without it the token
-   deletes nothing, whatever else it may do.
+3. Tick what the token may change. Without a tick it only reads. **May also delete in these areas** is separate: without it the token
+   deletes nothing, whatever else it may do, and cannot shorten how long errors and dumps are kept.
 4. Enter your password, and a code if you use two-factor sign-in.
 5. Copy the token. It is shown only once; the hub stores no copy it could show again.
 

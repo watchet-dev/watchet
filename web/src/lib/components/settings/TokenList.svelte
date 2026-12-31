@@ -65,11 +65,13 @@
 								{t('settings.tokens.unused')}
 							{/if}
 							·
-							{token.expires_ms
-								? t(isExpired(token) ? 'settings.tokens.ended' : 'settings.tokens.until', {
-										date: formatDate(token.expires_ms)
-									})
-								: t('settings.tokens.no_end')}
+							<span class="whitespace-nowrap">
+								{token.expires_ms
+									? t(isExpired(token) ? 'settings.tokens.ended' : 'settings.tokens.until', {
+											date: formatDate(token.expires_ms)
+										})
+									: t('settings.tokens.no_end')}
+							</span>
 						</div>
 					</div>
 					<Button variant="outline" size="sm" onclick={() => handleRevoke(token)}>

@@ -23,7 +23,7 @@ describe('S26-UI-1 API tokens', () => {
 
 	it('come with a command that tries them', () => {
 		expect(tryCommand('https://hub.example.com', 'shop', 'wtp_x')).toBe(
-			'curl -H "Authorization: Bearer wtp_x" https://hub.example.com/api/watchet/w/shop/sites'
+			'TOKEN=wtp_x\ncurl -H "Authorization: Bearer $TOKEN" \\\n  https://hub.example.com/api/watchet/w/shop/sites'
 		);
 	});
 });

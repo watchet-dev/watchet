@@ -109,6 +109,6 @@
 				</ul>
 			{/snippet}
 		</Pager>
-		<div class="mt-3"><TokensKept count={tokens} /></div>
+		<div class="mt-3"><TokensKept count={tokens} after="sessions" /></div>
 	{/if}
 </Section>

@@ -67,7 +67,9 @@ func (a *Routes) Register(r *httpx.Router) error {
 	ws.Handle("GET /servers/{id}", access.Member, a.get,
 		httpx.Open("Read a server"))
 	ws.Handle("PATCH /servers/{id}", access.Permitted(workspaces.PermServersManage), a.patch,
-		httpx.Open("Change a server, or mute it with muted_until_ms"))
+		httpx.Open("Change a server, or mute it with muted_until_ms"),
+		httpx.Takes("name", "tags", "muted_until_ms", "docker_enabled", "docker_alert_removed", "sample_interval_s",
+			"send_interval_s", "disk_interval_s", "mounts_exclude", "nic_exclude"))
 	ws.Handle("POST /servers/{id}/rotate-token", access.Permitted(workspaces.PermServersManage), a.rotate, httpx.Confirm(rotate))
 	ws.Handle("DELETE /servers/{id}", access.Permitted(workspaces.PermServersManage), a.delete, httpx.Confirm(remove))
 	ws.Handle("GET /servers/{id}/commands", access.Member, a.listCommands,

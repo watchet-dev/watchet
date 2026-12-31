@@ -88,7 +88,11 @@ func TestS26_ACC_2_S26_ACC_4_S26_ACC_5_S26_DOC_1_OpenRoutes(t *testing.T) {
 					}
 					req = f.request(row, 3)
 					req.body = body
-					f.want(f.call(f.h.Anon(), req, full), 400, "validation")
+					refusal := "validation"
+					if strings.Contains(row.pattern, "/servers/") || strings.Contains(row.pattern, "/backups/") {
+						refusal = "bad_request" // These two answer a wrong type and an unknown field alike.
+					}
+					f.want(f.call(f.h.Anon(), req, full), 400, refusal)
 					body["no_such_field"] = true
 					f.want(f.call(f.h.Anon(), req, full), 400, "bad_request")
 				}
@@ -183,8 +187,10 @@ func TestS26_ACC_3_RecheckInsideWrite(t *testing.T) {
 		"account disabled": {"UPDATE users SET disabled = 1", 401},
 		"permission lost":  {"UPDATE workspace_members SET permissions = '[]'", 403},
 		"member removed":   {"DELETE FROM workspace_members", 401},
+		"2FA now required": {"UPDATE workspaces SET totp_required = 1", 403},
 	} {
 		h.Exec(t, "UPDATE users SET disabled = 0")
+		h.Exec(t, "UPDATE workspaces SET totp_required = 0")
 		h.Exec(t, `INSERT INTO workspace_members (workspace_id, user_id, role, permissions, created, updated)
 			SELECT ?, id, 'developer', '["groups.manage"]', 0, 0 FROM users WHERE email = 'dev@test.local'
 			ON CONFLICT DO UPDATE SET permissions = excluded.permissions`, s.W.ID)
@@ -214,5 +220,57 @@ func TestS26_ACC_3_RecheckInsideWrite(t *testing.T) {
 		if out.Code != tc.status {
 			t.Errorf("%s: %d %s, want %d", name, out.Code, out.Body, tc.status)
 		}
+	}
+}
+
+// A token shows and changes no more than its own keys allow, whatever its owner may do (S26-ACC-4 to S26-ACC-6).
+func TestS26_ACC_4_S26_ACC_5_S26_ACC_6_LessThanTheOwner(t *testing.T) {
+	h := apptest.New(t, apptest.WithAdmin())
+	s := h.Seed()
+	base := matrixAPI + "/w/" + s.W.Slug
+	keys := []string{workspaces.PermSitesManage, workspaces.PermHeartbeatsManage, workspaces.PermAlertsManage, workspaces.PermErrorsProjects}
+	reader := apiToken(t, h, s.W.ID, "reader", []string{}, true)
+	keeper := apiToken(t, h, s.W.ID, "keeper", keys, false)
+	full := apiToken(t, h, s.W.ID, "full", keys, true)
+	create := func(path string, body any) string {
+		t.Helper()
+		r := s.Dev.Do("POST", base+path, body)
+		var out struct{ ID string }
+		if r.Decode(&out); r.Status() != 201 || out.ID == "" {
+			t.Fatalf("POST %s: %d %s", path, r.Status(), r.Body())
+		}
+		return path + "/" + out.ID
+	}
+	for _, tc := range []struct{ path, secret string }{
+		{create("/heartbeats", map[string]string{"name": "Nightly"}), "/ping/"},
+		{create("/sites", map[string]string{"url": "http://localhost/", "method": "POST", "body": "canary-body"}), "canary-body"},
+		{create("/channels", map[string]any{"name": "Hook", "type": "webhook", "config": map[string]string{"url": "https://hooks.example.com/canary-path"}}), "canary-path"},
+	} {
+		if r := h.Anon().Do("GET", base+tc.path, nil, full); r.Status() != 200 || !r.Contains(tc.secret) {
+			t.Errorf("%s with the key: %d, %s is missing in %s", tc.path, r.Status(), tc.secret, r.Body())
+		}
+		if r := h.Anon().Do("GET", base+tc.path, nil, reader); r.Status() != 200 || r.Contains(tc.secret) {
+			t.Errorf("%s without the key: %d, shows %s", tc.path, r.Status(), tc.secret)
+		}
+	}
+	project := base + create("/errors/projects", map[string]any{"name": "App", "retention_d": 30})
+	shorter := map[string]int{"retention_d": 1}
+	if r := h.Anon().Do("PATCH", project, shorter, keeper); r.Status() != 403 || r.Code() != "token_delete" {
+		t.Errorf("a shorter retention without the switch: %d %s", r.Status(), r.Code())
+	}
+	if r := h.Anon().Do("PATCH", project, map[string]int{"retention_d": 60}, keeper); r.Status() != 200 {
+		t.Errorf("a longer retention: %d %s", r.Status(), r.Code())
+	}
+	if r := h.Anon().Do("PATCH", project, shorter, full); r.Status() != 200 {
+		t.Errorf("a shorter retention with the switch: %d %s", r.Status(), r.Code())
+	}
+	// The owner of the token becomes a hub admin: another workspace stays closed, a suspended one refuses writes.
+	h.Exec(t, "UPDATE users SET is_admin = 1 WHERE email = 'dev@test.local'")
+	if r := h.Anon().Do("GET", matrixAPI+"/w/"+s.W2.Slug+"/sites", nil, full); r.Status() != 404 {
+		t.Errorf("a workspace the admin is no member of: %d %s", r.Status(), r.Code())
+	}
+	h.Exec(t, "UPDATE workspaces SET status = 'suspended' WHERE id = ?", s.W.ID)
+	if r := h.Anon().Do("PATCH", project, map[string]string{"name": "New"}, full); r.Status() != 409 {
+		t.Errorf("a write in a suspended workspace: %d %s", r.Status(), r.Code())
 	}
 }

@@ -26,4 +26,8 @@ export const tokenAreas = (keys: Permission[]): string[] => [
 
 /** A command that tries the token: it lists the sites of the workspace. */
 export const tryCommand = (origin: string, slug: string, secret: string): string =>
-	`curl -H "Authorization: Bearer ${secret}" ${origin}/api/watchet/w/${slug}/sites`;
+	[
+		`TOKEN=${secret}`,
+		'curl -H "Authorization: Bearer $TOKEN" \\',
+		`  ${origin}/api/watchet/w/${slug}/sites`
+	].join('\n');

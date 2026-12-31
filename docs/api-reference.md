@@ -83,7 +83,12 @@ Read a backup job.
 Change the schedule or retention of a backup job.
 
 - Needs: `backups.manage`
-- Body: object of any JSON by name or ID
+- Body, any of:
+  - `enabled`: boolean
+  - `schedule`: string
+  - `timeout_s`: integer
+  - `label`: string or null
+  - `retention`: [backups.Retention](#backupsretention)
 - Answer: [backups.JobView](#backupsjobview)
 
 ### POST /backups/jobs/{id}/cancel-pending
@@ -95,9 +100,11 @@ Withdraw a retention change that waits.
 
 ### POST /backups/jobs/{id}/run
 
-Start a backup now.
+Start a backup now; a repeated request_id starts no second one.
 
 - Needs: `backups.manage`
+- Body, any of:
+  - `request_id`
 - Answer:
   - `run_id`: string
 
@@ -226,9 +233,9 @@ Resolve, ignore or reopen an issue.
 - Needs: `errors.triage`
 - Body:
   - `status`: string
-  - `in_next_release`: boolean
-  - `ignore_for_s`: integer
-  - `ignore_count`: integer
+  - `in_next_release`: boolean or null
+  - `ignore_for_s`: integer or null
+  - `ignore_count`: integer or null
 - Answer: [errtrack.Issue](#errtrackissue)
 
 ### GET /errors/issues/{id}/events
@@ -268,22 +275,22 @@ Create an error project.
 
 - Needs: `errors.projects`
 - Body:
-  - `name`: string
-  - `platform`: string
-  - `allowed_origins`: string
-  - `rate_limit_per_min`: integer
-  - `retention_d`: integer
-  - `storage_budget_mb`: integer
-  - `max_issues`: integer
-  - `paused`: boolean
-  - `muted_until_ms`: integer
-  - `scrub_enabled`: boolean
-  - `ip_mode`: string
-  - `keep_email`: boolean
-  - `keep_extra`: boolean
-  - `alert_include_message`: boolean
-  - `min_alert_level`: string
-  - `alert_envs`: string
+  - `name`: string or null
+  - `platform`: string or null
+  - `allowed_origins`: list of string or null
+  - `rate_limit_per_min`: integer or null
+  - `retention_d`: integer or null
+  - `storage_budget_mb`: integer or null
+  - `max_issues`: integer or null
+  - `paused`: boolean or null
+  - `muted_until_ms`: integer or null
+  - `scrub_enabled`: boolean or null
+  - `ip_mode`: string or null
+  - `keep_email`: boolean or null
+  - `keep_extra`: boolean or null
+  - `alert_include_message`: boolean or null
+  - `min_alert_level`: string or null
+  - `alert_envs`: list of string or null
 - Answer: [errtrack.ProjectDetail](#errtrackprojectdetail)
 
 ### GET /errors/projects/histogram
@@ -305,22 +312,22 @@ Change an error project, or mute it with muted_until_ms.
 
 - Needs: `errors.projects`
 - Body:
-  - `name`: string
-  - `platform`: string
-  - `allowed_origins`: string
-  - `rate_limit_per_min`: integer
-  - `retention_d`: integer
-  - `storage_budget_mb`: integer
-  - `max_issues`: integer
-  - `paused`: boolean
-  - `muted_until_ms`: integer
-  - `scrub_enabled`: boolean
-  - `ip_mode`: string
-  - `keep_email`: boolean
-  - `keep_extra`: boolean
-  - `alert_include_message`: boolean
-  - `min_alert_level`: string
-  - `alert_envs`: string
+  - `name`: string or null
+  - `platform`: string or null
+  - `allowed_origins`: list of string or null
+  - `rate_limit_per_min`: integer or null
+  - `retention_d`: integer or null
+  - `storage_budget_mb`: integer or null
+  - `max_issues`: integer or null
+  - `paused`: boolean or null
+  - `muted_until_ms`: integer or null
+  - `scrub_enabled`: boolean or null
+  - `ip_mode`: string or null
+  - `keep_email`: boolean or null
+  - `keep_extra`: boolean or null
+  - `alert_include_message`: boolean or null
+  - `min_alert_level`: string or null
+  - `alert_envs`: list of string or null
 - Answer: [errtrack.ProjectDetail](#errtrackprojectdetail)
 
 ## groups
@@ -593,7 +600,7 @@ List servers.
 
 - Query: `q`, `limit`, `cursor`
 - Answer:
-  - `items`: list of any JSON
+  - `items`: list of [servers.Server](#serversserver)
   - `next_cursor`: string or null
 
 ### POST /servers
@@ -626,15 +633,25 @@ Current load of every server.
 
 Read a server.
 
-- Answer: any JSON
+- Answer: [servers.Server](#serversserver)
 
 ### PATCH /servers/{id}
 
 Change a server, or mute it with muted_until_ms.
 
 - Needs: `servers.manage`
-- Body: object of any JSON by name or ID
-- Answer: any JSON
+- Body, any of:
+  - `name`: string
+  - `tags`: list of string
+  - `muted_until_ms`: integer or null
+  - `docker_enabled`
+  - `docker_alert_removed`
+  - `sample_interval_s`
+  - `send_interval_s`
+  - `disk_interval_s`
+  - `mounts_exclude`
+  - `nic_exclude`
+- Answer: [servers.Server](#serversserver)
 
 ### GET /servers/{id}/commands
 
@@ -963,6 +980,13 @@ Change a status page.
 - `missed_since_ms`: integer or null
 - `snapshot_count`: integer
 - `active_run_id`: string or null
+
+### backups.Retention
+
+- `last`: integer
+- `daily`: integer
+- `weekly`: integer
+- `monthly`: integer
 
 ### backups.Run
 
@@ -1351,9 +1375,34 @@ Change a status page.
 - `uptime`: number or null
 - `sites`: list of [sites.SLA](#sitessla)
 
+### servers.Server
+
+- `id`: string
+- `name`: string
+- `tags`: list of string
+- `muted_until_ms`: integer or null
+- `group_id`: string or null
+- `connected`: boolean
+- `connected_ms`: integer or null
+- `last_seen_ms`: integer or null
+- `release_version`: string
+- `agent_version`: string
+- `outdated`: boolean
+- `update_available`: boolean
+- `update_cmd`: string
+- `host_info`: any JSON
+- `capabilities`: list of string
+- `token_prefix`: string
+- `token_shared`: boolean
+- `enrolled`: boolean
+- `enroll_pending`: boolean
+- `enroll_expires_ms`: integer or null
+- `created`: integer
+- `updated`: integer
+
 ### servers.Enrollment
 
-- `server`: any JSON or null, optional
+- `server`: [servers.Server](#serversserver) or null, optional
 - `enroll_code`: string
 - `install_cmd`: string
 - `enroll_expires_ms`: integer
@@ -1674,13 +1723,6 @@ Change a status page.
 - `database`: string
 - `present`: boolean
 - `error`: string
-
-### backups.Retention
-
-- `last`: integer
-- `daily`: integer
-- `weekly`: integer
-- `monthly`: integer
 
 ### backups.WindowView
 

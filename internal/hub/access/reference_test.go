@@ -98,7 +98,11 @@ func (ref *reference) route(w *strings.Builder, title string, info httpx.RouteIn
 	if info.Doc.Fields != nil {
 		w.WriteString("- Body, any of:\n")
 		for _, name := range info.Doc.Fields {
-			fmt.Fprintf(w, "  - `%s`: %s\n", name, ref.name(field(out, name)))
+			if t := field(out, name); t != nil {
+				fmt.Fprintf(w, "  - `%s`: %s\n", name, ref.name(t))
+			} else {
+				fmt.Fprintf(w, "  - `%s`\n", name)
+			}
 		}
 	} else {
 		ref.shape(w, "Body", in)
@@ -125,7 +129,7 @@ func (ref *reference) shape(w *strings.Builder, label string, t reflect.Type) {
 	ref.fields(w, t, "  ")
 }
 
-// field returns the type of a field of an answer: a body that is a map sets the fields its answer shows.
+// field returns the type of a field of an answer, nil without it: a body that is a map sets the fields its answer shows.
 func field(t reflect.Type, name string) reflect.Type {
 	t = element(t)
 	for _, f := range reflect.VisibleFields(t) {
@@ -133,7 +137,7 @@ func field(t reflect.Type, name string) reflect.Type {
 			return f.Type
 		}
 	}
-	panic(fmt.Sprintf("%s has no field %s", t, name))
+	return nil
 }
 
 // named reports whether a struct gets a section of its own under "Types".
@@ -173,7 +177,11 @@ func element(t reflect.Type) reflect.Type {
 	return t
 }
 
+// opaque reports whether a type writes its JSON by itself. One that has tagged fields only adds to them.
 func opaque(t reflect.Type) bool {
+	if t.Kind() == reflect.Struct && slices.ContainsFunc(reflect.VisibleFields(t), func(f reflect.StructField) bool { return f.Tag.Get("json") != "" }) {
+		return false
+	}
 	marshaler := reflect.TypeFor[json.Marshaler]()
 	return t.Implements(marshaler) || reflect.PointerTo(t).Implements(marshaler)
 }
@@ -184,7 +192,7 @@ func wrapped(t reflect.Type) reflect.Type {
 		return nil
 	}
 	if f, ok := t.FieldByName("value"); ok {
-		return element(f.Type)
+		return f.Type
 	}
 	return nil
 }

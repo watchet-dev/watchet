@@ -209,7 +209,7 @@ export default {
 	'settings.tokens.empty_text':
 		'Участники создают их в своём аккаунте, чтобы работать с Watchet из скриптов.',
 	'settings.tokens.reads': 'только чтение',
-	'settings.tokens.changes': 'меняет: {areas}',
+	'settings.tokens.changes': 'может менять: {areas}',
 	'settings.tokens.deletes': 'может удалять',
 	'settings.tokens.expired': 'Истёк',
 	'settings.tokens.used': 'использован',

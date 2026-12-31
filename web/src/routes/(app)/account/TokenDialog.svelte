@@ -10,6 +10,7 @@
 	import Callout from '#lib/components/common/Callout.svelte';
 	import CheckboxField from '#lib/components/common/CheckboxField.svelte';
 	import CodeBlock from '#lib/components/common/CodeBlock.svelte';
+	import CopyButton from '#lib/components/common/CopyButton.svelte';
 	import CodeField from '#lib/components/common/CodeField.svelte';
 	import Field from '#lib/components/common/Field.svelte';
 	import Modal from '#lib/components/common/Modal.svelte';
@@ -111,11 +112,15 @@
 	{busy}
 	{dirty}
 	held={!!created}
+	size={created ? 'lg' : 'md'}
 >
 	{#if created}
 		<div class="flex flex-col gap-4">
 			<Callout tone="warning">{t('account.tokens.once')}</Callout>
-			<CodeBlock code={created.secret} />
+			<div class="flex flex-col items-start gap-2">
+				<CodeBlock class="w-full" code={created.secret} />
+				<CopyButton text={created.secret} label={t('account.tokens.copy')} />
+			</div>
 			<div class="flex flex-col gap-1.5">
 				<p class="text-[0.8125rem] text-text-secondary">{t('account.tokens.try')}</p>
 				<CodeBlock
@@ -192,7 +197,7 @@
 	{/if}
 	{#snippet footer(close)}
 		{#if created}
-			<Button onclick={() => (open = false)}>{t('common.done')}</Button>
+			<Button variant="outline" onclick={() => (open = false)}>{t('common.done')}</Button>
 		{:else}
 			<Button variant="ghost" disabled={busy} onclick={close}>{t('common.cancel')}</Button>
 			<Button

@@ -96,7 +96,7 @@
 				<CodeField id="pw-code" bind:value={code} error={fields.code} />
 			</div>
 		{/if}
-		<TokensKept count={tokens} />
+		<TokensKept count={tokens} after="password" />
 		{#if error}<ErrorState {error} compact />{/if}
 		<div class="flex items-center gap-3">
 			<Button

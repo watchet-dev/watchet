@@ -74,14 +74,19 @@ export default {
 	'account.tokens.empty': 'Токенов пока нет.',
 	'account.tokens.no_workspace':
 		'Вы не состоите ни в одном пространстве, поэтому токену нечего открывать.',
-	'account.tokens.kept.one':
-		'{n} API-токен продолжит работать и после этого. Отзовите его ниже, если больше ему не доверяете.',
-	'account.tokens.kept.few':
-		'{n} API-токена продолжат работать и после этого. Отзовите ниже те, которым больше не доверяете.',
-	'account.tokens.kept.many':
-		'{n} API-токенов продолжат работать и после этого. Отзовите ниже те, которым больше не доверяете.',
-	'account.tokens.kept.other':
-		'{n} API-токена продолжат работать и после этого. Отзовите ниже те, которым больше не доверяете.',
+	'account.tokens.kept.password.one':
+		'Новый пароль не отзовёт ваш {n} API-токен. Отзовите его ниже, если больше ему не доверяете.',
+	'account.tokens.kept.password.few':
+		'Новый пароль не отзовёт ваши {n} API-токена. Отзовите ниже те, которым больше не доверяете.',
+	'account.tokens.kept.password.many':
+		'Новый пароль не отзовёт ваши {n} API-токенов. Отзовите ниже те, которым больше не доверяете.',
+	'account.tokens.kept.password.other':
+		'Новый пароль не отзовёт ваши {n} API-токена. Отзовите ниже те, которым больше не доверяете.',
+	'account.tokens.kept.sessions.one': '«Выйти везде» не отзывает ваш {n} API-токен.',
+	'account.tokens.kept.sessions.few': '«Выйти везде» не отзывает ваши {n} API-токена.',
+	'account.tokens.kept.sessions.many': '«Выйти везде» не отзывает ваши {n} API-токенов.',
+	'account.tokens.kept.sessions.other': '«Выйти везде» не отзывает ваши {n} API-токена.',
+	'account.tokens.copy': 'Скопировать токен',
 	'account.tokens.create_title': 'Новый API-токен',
 	'account.tokens.create_text': 'Токен показывается один раз, сразу после создания.',
 	'account.tokens.name': 'Название',
@@ -93,7 +98,7 @@ export default {
 	'account.tokens.forever': 'Без срока',
 	'account.tokens.rights': 'Что он может менять',
 	'account.tokens.rights_text':
-		'Токен читает всё, что вы видите в этом пространстве. Меняет он только отмеченное здесь.',
+		'Токен читает всё, что вы видите в этом пространстве. Меняет он только отмеченное здесь; ссылки для пингов и адреса каналов видны только с соответствующим правом.',
 	'account.tokens.reads_only':
 		'Токен сможет только читать: у вас нет прав что-либо менять в этом пространстве.',
 	'account.tokens.perm.sites.manage':
@@ -108,7 +113,7 @@ export default {
 	'account.tokens.perm.errors.triage': 'Закрывать, игнорировать и открывать ошибки заново',
 	'account.tokens.perm.alerts.manage': 'Менять правила оповещений и подтверждать инциденты',
 	'account.tokens.perm.backups.manage': 'Запускать задания бэкапов и менять их настройки',
-	'account.tokens.delete': 'Может ещё и удалять',
+	'account.tokens.delete': 'Может ещё и удалять в этих разделах',
 	'account.tokens.delete_hint':
 		'Без этого токен ничего не удалит, даже в отмеченных выше разделах.',
 	'account.tokens.created_title': 'Токен создан',

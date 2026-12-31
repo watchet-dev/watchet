@@ -32,7 +32,8 @@ permission keys name, as long as the member holds them too.
 ## Owner of the workspace
 
 - **S26-OWN-1** `GET /w/{ws}/tokens` shows the workspace owner the tokens of all members: whose, their keys, end and last
-  use, never the secret. `DELETE /w/{ws}/tokens/{id}` revokes any of them. Everyone else gets 403.
+  use, never the secret. `DELETE /w/{ws}/tokens/{id}` revokes any of them, except while the workspace is suspended: then
+  only the member revokes the own token. Everyone else gets 403.
 
 ## Access
 
@@ -42,12 +43,15 @@ permission keys name, as long as the member holds them too.
   are the routes that ask for a password, commands to servers, the storage of backups, members, invites and tokens,
   changes of notification channels, the account and everything of the hub admin.
 - **S26-ACC-3** A token works in its own workspace; another one is 404 `not_found`, also when its owner is a member there.
-  Every write checks the token, the account and the membership again in its transaction.
+  Every write checks the token, the account and the membership again in its transaction; checking a site or a certificate
+  now changes no settings and is checked only when the request comes in.
 - **S26-ACC-4** A route that needs a permission key needs it from the member and from the token. Acknowledging an
   incident, which the interface lets every developer do, needs `alerts.manage` from a token. An answer hides from a token
-  without the key what it hides from such a member: the ping address of a heartbeat, the secrets of a site's request.
-- **S26-ACC-5** Deleting is a switch of the token, off unless it was turned on: without it every `DELETE` and the bulk
-  action `delete` answer 403 `token_delete`.
+  without the key what it hides from such a member: the ping address of a heartbeat, the secrets of a site's request. The addresses of
+  notification channels are masked from a token without `alerts.manage` as they are from an observer.
+- **S26-ACC-5** Deleting is a switch of the token, off unless it was turned on: without it every `DELETE`, the bulk
+  action `delete`, and a shorter retention or smaller storage limit of an error project or a backup job, which delete
+  data later, answer 403 `token_delete`.
 - **S26-ACC-6** The token of a hub admin carries no admin rights. A workspace that requires two-factor sign-in refuses the
   token of an account without it, as it refuses the account.
 - **S26-ACC-7** A token makes at most 120 requests a minute; more are refused with 429 `rate_limited` and `Retry-After`.
