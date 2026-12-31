@@ -221,6 +221,7 @@ func TestS4_ISS_4_S4_ISS_5_S4_ISS_6_Lifecycle(t *testing.T) {
 	}
 	now := f.clock.Now().UnixMilli()
 	f.exec(t, fmt.Sprintf("UPDATE error_issues SET status='resolved', resolved_ms=%d, resolved_in_release='r1'", now))
+	f.clock.Advance(time.Millisecond)
 	for i, props := range []string{`,"release":"r1"`, "", fmt.Sprintf(`,"release":"r2","timestamp":%d`, f.clock.Now().Add(-2*time.Hour).Unix())} {
 		if out := sendEvent(f, 1, 2+i, `,"fingerprint":["issue"]`+props); out.Code != 200 {
 			t.Fatal(out.Code)

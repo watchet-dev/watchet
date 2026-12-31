@@ -368,8 +368,8 @@ Then for each kept event, in order:
   `first_seen_ms` = `last_seen_ms` = the event's timestamp, `last_received_ms`, title, culprit, level, platform,
   `first_release`, and a pending new-issue alert (`S4-ALR-7`).
 - **S4-ISS-4** A `resolved` issue, in order: (a) `received_ms − ts_ms` over 1 h and `ts_ms < resolved_ms` → late
-  event, stays resolved; (b) `resolved_in_release` set: an event with that release or without a release stays
-  resolved, an event with any other release regresses; (c) otherwise the event regresses. Regress → status
+  event, stays resolved; (b) `resolved_in_release` set: an event without a release, or with one the project had already
+  seen at the resolve, stays resolved; an event with a release first seen after it regresses (`S24-REL-6`); (c) otherwise the event regresses. Regress → status
   `unresolved`, `resolved_ms` and `resolved_in_release` cleared, `regressed_ms` = now, `regression_count + 1`, and a
   pending regression alert (`S4-ALR-7`). (a) and (b) do not apply to the fallback issue.
 - **S4-ISS-5** An `ignored` issue becomes `unresolved` silently (no alert but one still pending, `S4-ALR-7`) when
@@ -383,11 +383,11 @@ Then for each kept event, in order:
   fewer than 1000, and `user_count + 1` when the insert added a row.
 
 - **S4-ISS-9** Making room: a new fingerprint in a project at or over `max_issues` deletes one closed issue with its
-  events, counts and user hashes, and gets an issue of its own with the usual new-issue alert. The `resolved` issue
+  events, counts, user hashes and releases, and gets an issue of its own with the usual new-issue alert. The `resolved` issue
   with the oldest `last_seen_ms` goes first; without one, the `ignored` issue with the oldest `last_seen_ms`. Never
   deleted: an `unresolved` issue, an ignored one whose `ignored_until_ms` has passed (it is open again), the fallback
   issue, and an issue that received an event at or after this envelope's receipt time. `stored_bytes` shrinks by the
-  deleted events. A duplicate (`S4-ISS-2`) deletes nothing. One issue has at most 3213 rows (`S4-DB-5`); one envelope
+  deleted events. A duplicate (`S4-ISS-2`) deletes nothing. One issue has at most 3313 rows (`S4-DB-5`); one envelope
   deletes at most 5000, the chunk of `S4-MNT-1`, and its further new fingerprints go to the fallback issue. No audit
   entry is written, as with retention.
 
@@ -437,7 +437,8 @@ Continuing the per-event steps of the issue transaction:
   `MutedUntil` → `muted_until_ms` (zero time when NULL); `Exists` → a project with that id in that workspace and
   `deleted_ms` NULL; reads through the read pool. Kinds `error_new_issue` and `error_regression`: source
   `error_project`, severity `warning`, `Point`, `DefaultOn`; neither `HubLevel` nor `Mandatory`. Per-project
-  switches are rule overrides with `target_type` `error_project` (Block A rule routes).
+  switches are rule overrides with `target_type` `error_project` (Block A rule routes). A third kind, `error_spike`,
+  is a state and off by default: `S24-SPK-1`.
 - **S4-ALR-2** Filters, applied before anything is emitted: the event's level ≥ the project's `min_alert_level`,
   and `alert_envs` empty or containing the event's environment. A filtered event emits nothing and does not count
   toward the digest; the alert of a new or regressed issue then waits for the first event that passes (`S4-ALR-7`).
@@ -489,17 +490,18 @@ Continuing the per-event steps of the issue transaction:
   - `error_event_ids` with `received_ms` older than now − 24 h;
   - per project not deleted: `error_events` with `received_ms` older than now − `retention_d` days (adjusting
     `stored_bytes` in the same chunk), `error_counts_1h` rows older than the same cutoff (per issue, by primary-key
-    range), `error_project_counts_1h` rows older than it, then issues with `last_received_ms` older than the cutoff
+    range), `error_project_counts_1h` rows older than it, `error_releases` rows last seen before it, then issues with `last_received_ms` older than the cutoff
     (receipt time, so an event received now with an old SDK timestamp keeps its issue);
   - every project with `deleted_ms` set: its events, counts, user hashes, issues and ledger rows, then the project
-    row, which takes its `error_project_counts_1h` rows (at most 2162) by cascade.
+    row, which takes its `error_project_counts_1h` rows (at most 2162) and `error_releases` rows (at most 1000) by
+    cascade.
 
-  Issues are deleted in batches whose cascaded rows (events, counts, user hashes) total at most 5000, at least one
+  Issues are deleted in batches whose cascaded rows (events, counts, user hashes, releases) total at most 5000, at least one
   issue per batch. The task is idempotent and resumes where a failed run stopped.
 - **S4-MNT-2** Project delete (route 120) in one transaction: `deleted_ms` = now, audit. From that commit the
   authenticator refuses the key (`S4-ING-2`), every session route answers 404 for the project and its issues, the
-  dashboard key and quota count leave it out, and the resolver's `Exists` is false. Its point incidents stay in the
-  alert history. Its rows go at the next hourly run (`S4-MNT-1`).
+  dashboard key and quota count leave it out, and the resolver's `Exists` is false. Its open spike alerts close
+  (`S24-SPK-3`); its incidents stay in the alert history. Its rows go at the next hourly run (`S4-MNT-1`).
 - **S4-MNT-3** `maintenance.RegisterPurge("errors", …)`: sets `deleted_ms` on every project of the workspace in one
   write, then deletes their rows as `S4-MNT-1` does, in chunks; idempotent.
 - **S4-MNT-4** Issue delete (route 126, and per issue route 127 with `delete`) in one transaction: the issue row

@@ -179,11 +179,6 @@ At the end of the stage: the output of `make verify`, the `[pi]` and `[manual]` 
 
 ## Later
 
-- `error_spike` (off by default): the last-hour count of an issue ≥ max(`spike_threshold` 50, `spike_factor` 10 ×
-  the average hourly count of the previous 24 h). It is a state: opened when a 5-minute job detects a spike,
-  resolved when the last-hour count falls below the threshold; at most one alert per issue per 6 h; Value = the
-  last-hour count. Project fields `alert_spike`, `spike_threshold`, `spike_factor`; issue field
-  `last_spike_alert_at`.
 - Authentication by the envelope header `dsn` (SDK tunnels).
 - Python, Go and Node snippets and SDK fixtures (`@sentry/node` 8.x, `sentry-sdk` 2.x, `sentry-go`).
 - zstd for stored events.

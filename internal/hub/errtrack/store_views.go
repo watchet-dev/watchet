@@ -19,10 +19,11 @@ func listIssues(ctx context.Context, q db.Querier, workspace string, f IssueFilt
 	rows, err := q.QueryContext(ctx, `SELECT `+issueColumns+workspaceIssues+`
 		AND (?='' OR i.project_id=?) AND (?='all' OR i.status=?) AND (?='' OR i.level=?)
 		AND (?='' OR EXISTS(SELECT 1 FROM json_each(i.environments) WHERE value=?))
+		AND (?='' OR EXISTS(SELECT 1 FROM error_issue_releases r WHERE r.issue_id=i.id AND r.release=?))
 		AND (?='' OR instr(lower(i.title),lower(?))>0 OR instr(lower(i.culprit),lower(?))>0)
 		AND (?='' OR (i.last_seen_ms,i.id)<(?,?))
 		ORDER BY i.last_seen_ms DESC,i.id DESC LIMIT ?`, workspace, f.Project, f.Project, f.Status, f.Status,
-		f.Level, f.Level, f.Environment, f.Environment, f.Query, f.Query, f.Query,
+		f.Level, f.Level, f.Environment, f.Environment, f.Release, f.Release, f.Query, f.Query, f.Query,
 		f.BeforeID, f.BeforeTime, f.BeforeID, f.Limit)
 	if err != nil {
 		return nil, err
