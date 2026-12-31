@@ -68,7 +68,7 @@
 	</dl>
 	<div>
 		<h3 class="mb-1.5 text-xs font-medium text-text-secondary">{t('errors.usage.dropped')}</h3>
-		<dl class="grid grid-cols-5 gap-2 text-sm">
+		<dl class="flex flex-wrap justify-between gap-x-3 gap-y-2 text-sm">
 			{#each drops as d (d.k)}
 				<div>
 					<dt class="text-xs text-text-tertiary">{t(`errors.usage.dropped.${d.k}`)}</dt>
