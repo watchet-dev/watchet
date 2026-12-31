@@ -475,8 +475,8 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
   `last_check_ms`, `last_check_ok`; the window closes (`S5-POL-2`); `Open`/`Resolve` `backup_maintenance_failed`
   and, when the check ran, `backup_check_failed`. A failure's reason ends with ": <detail>": the agent's `error`
   (`check_error` for the check), or the command's hub error when no result decodes (owner, 2026-12-16: a reason with
-  only the time gave nothing to act on). After commit the snapshot presence of that repository is
-  reconciled (`S5-HK-2`).
+  only the time gave nothing to act on). After commit job `backups_maintained` reconciles that
+  repository (`S5-HK-2`); the result is acknowledged and other commands go on without waiting for its storage.
 - **S5-MAI-5** A maintenance command can wait in the agent's queue behind a backup (`S5-CMD-1`) while its window
   runs; when the window ends before the deletes, they are refused and the maintenance fails with an alert; the next
   week's run repeats it.
@@ -560,7 +560,7 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
   it turns 0, NULL when 1); `unknown_snapshots` = files under `snapshots/` with no row. Row updates in chunks. The
   hourly job takes the repositories in hub storage first. One in a workspace's own bucket gets at most 5 min; when the
   time runs out, the others of that bucket wait for the next hour, and those of other buckets go on. The reconcile
-  after a maintenance has the same limit.
+  after a maintenance has the same limit; one that a restart of the hub cuts off is left to the hourly job.
 - **S5-HK-3** Self-backup restore hook (`selfbackup.OnRestore`): closes every open or closing window in the
   restored database (`S5-POL-6`) and prints the count; counters are rescanned at the next start anyway.
 - **S5-HK-4** The same hook holds the delayed changes of the restored database, which may have been cancelled after

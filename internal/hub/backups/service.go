@@ -34,6 +34,9 @@ type Service struct {
 	*Storage
 	minKeepLast int
 	machineURL  func() string
+	maintained  maintainedRepos
+	// reconcileSoon reconciles a repository apart from its caller.
+	reconcileSoon func(ctx context.Context, repo string)
 }
 
 func NewService(storage *Storage, minKeepLast int, machineURL func() string) *Service {
@@ -56,6 +59,9 @@ func (s *Service) RegisterScheduling(runner *jobs.Runner) error {
 		return err
 	}
 	if err := s.gateway.OnProgress(runCommand, s.onRunProgress); err != nil {
+		return err
+	}
+	if err := s.registerMaintained(runner); err != nil {
 		return err
 	}
 	s.policy.maintenanceResult = s.onMaintenanceResult

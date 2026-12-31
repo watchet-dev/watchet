@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"strings"
 	"time"
 
@@ -223,11 +222,7 @@ func (s *Service) onMaintenanceResult(ctx context.Context, tx *db.Tx, peer gatew
 			return err
 		}
 	}
-	tx.AfterCommitContext(func(ctx context.Context) {
-		if err := errors.Join(reconcileWithin(ctx, record, ownBucketLimit, s.reconcileRepository), s.policy.flush(ctx)); err != nil {
-			slog.WarnContext(ctx, "backup maintenance reconciliation failed", "repo_id", record.repo.id, "error", err)
-		}
-	})
+	tx.AfterCommitContext(func(ctx context.Context) { s.reconcileSoon(ctx, record.repo.id) })
 	return nil
 }
 

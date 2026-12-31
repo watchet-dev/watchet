@@ -5,9 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -226,6 +228,49 @@ VALUES (?,?,?,'db','db.sqlite',1,1,8,0,2),(?,?,?,'db','db.sqlite',1,1,4,1,NULL)`
 	sendBackupResult(t, f, agent, command, "backup.maintain", map[string]any{"ok": true, "check_ok": true})
 	waitPolicy(t, func() bool {
 		return h.Read(t, "SELECT present FROM backup_snapshots WHERE snapshot_id=?", lost)[0]["present"] == int64(1)
+	})
+}
+
+// The agent's session is read by whoever takes the result: a storage that is slow to list must not hold it.
+func TestS5_MAI_4_SlowStorageHoldsUpNoResult(t *testing.T) {
+	f, m := newBucketFixture(t, "hub", "Enabled", nil)
+	f.do(t, "POST", "?create=true", nil, 200)
+	f.do(t, "POST", "config", strings.NewReader("config"), 200)
+	repo, snapshot := fixtureRepo(t, f), nameOf("snapshot")
+	f.do(t, "POST", "snapshots/"+snapshot, strings.NewReader("snapshot"), 200)
+	f.hub.Exec(t, `INSERT INTO backup_snapshots(repo_id,snapshot_id,short_id,source_name,file_name,time_ms,received_ms,size_bytes,present,absent_ms)
+VALUES (?,?,?,'db','db.sqlite',1,1,8,0,2)`, repo, snapshot, snapshot[:8])
+	agent := connectPolicyAgent(t, f, &m.policyModule)
+	maintaining, _, err := m.service.MaintainNow(t.Context(), schedulerWorkspace(t, f), repo, nil)
+	if err != nil || maintaining.MaintCommandID == nil {
+		t.Fatalf("start maintenance: %v %+v", err, maintaining)
+	}
+	command := *maintaining.MaintCommandID
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	if frame, err := agent.Receive(ctx); err != nil || frame.ID != command {
+		t.Fatalf("maintenance delivery: %+v %v", frame, err)
+	}
+	listed, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	answer := sync.OnceFunc(func() { close(release) })
+	defer answer()
+	m.s3.SetFail(func(r *http.Request) int {
+		if r.Method == http.MethodGet && r.URL.Query().Has("prefix") {
+			once.Do(func() { close(listed) })
+			<-release
+		}
+		return 0
+	})
+	sendBackupResult(t, f, agent, command, "backup.maintain", map[string]any{"ok": true, "check_ok": true})
+	select {
+	case <-listed:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the repository is not listed after its maintenance")
+	}
+	answer()
+	waitPolicy(t, func() bool {
+		return f.hub.Read(t, "SELECT present FROM backup_snapshots WHERE snapshot_id=?", snapshot)[0]["present"] == int64(1)
 	})
 }
 
