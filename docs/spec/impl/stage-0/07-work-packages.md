@@ -34,6 +34,9 @@ package but proven end to end later (L3/L4) are listed under "Proven in".
 - **S0-TRC-2** References in `docs/spec/impl/**`, test names and the evidence file to an undefined ID fail.
 - **S0-TRC-3** Every untagged ID needs at least one passing test naming it in the `go test -json` files given
   (`-results a.json,b.json`); a failed or skipped test naming an ID fails that ID.
+  `-except S0-2,S0-A14` names the IDs whose tests these results leave out: one without a test passes, one with a
+  passing test fails, so that the list stays true. It replaced `IMPLEMENTED` and `VERIFY_REQUIRED`, the lists of required
+  IDs that the plans of the first stages mention.
 - **S0-TRC-4** `[pi]` and `[manual]` IDs need an evidence row with result, date and commit: missing → "pending"
   (exit 0), or a failure with `-release`; `[review]` IDs are printed for the reviewer; `[out]` IDs are ignored.
 - **S0-TRC-5** Relative Markdown links in `README.md` and `docs/**/*.md` must resolve to an existing file and, when

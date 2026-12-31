@@ -85,7 +85,8 @@ Test names carry the ID with `-` or `_` as separators: `t.Run("S0-AUTH-3 new ses
 evidence files and the JSON output of the test run, and fails when:
 
 - an ID is defined twice, or referenced (in docs, tests or evidence) but never defined;
-- an untagged ID has no passing test naming it, or a test naming it failed or was skipped;
+- an untagged ID has no passing test naming it, or a test naming it failed or was skipped (CI excepts the IDs of
+  `CI_UNTESTED` in the `Makefile`, whose tests only `make verify` runs);
 - a `[pi]` or `[manual]` ID has no entry in the evidence file (reported as pending before the stage is accepted,
   as a failure in `make verify RELEASE=1`);
 - a relative Markdown link anywhere under `docs/` points to a missing file or heading.
