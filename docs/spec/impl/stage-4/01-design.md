@@ -397,15 +397,19 @@ Continuing the per-event steps of the issue transaction:
 
 - **S4-STO-1** Flood guard: when the issue's `error_counts_1h` row of the receipt hour was already at 100 or more
   before this event's increment, the event is counted (`S4-ISS-6`) and not stored (`dropped_flood + 1`).
-- **S4-STO-2** Budgets: when the project's `stored_bytes` + the event's `size` exceeds `storage_budget_mb` MiB, or
-  the sum of `stored_bytes` over every project + `size` exceeds 1 GiB, the event is counted and not stored
-  (`dropped_budget + 1`).
+- **S4-STO-2** Budgets: the project's `stored_bytes` may not grow past `storage_budget_mb` MiB, nor the sum of
+  `stored_bytes` over every project past 1 GiB. An event that would do so first replaces what `S4-STO-3` trims from its
+  own issue; then the project's oldest events by `(received_ms, id)`, those of this envelope excepted, are deleted
+  until it fits. Issues, their counts and the events of other projects stay. One event deletes at most 1 MiB beyond the
+  need, one envelope at most 5000 rows together with `S4-ISS-9`. When the project's older events cannot free the event's
+  size, none of them is deleted and the event is counted and not stored (`dropped_budget + 1`).
 - **S4-STO-7** Lowering `storage_budget_mb` or `max_issues` (route 119) below current usage is allowed and deletes
-  nothing: existing events and issues stay until retention or a delete removes them, while new events are not
-  stored (`S4-STO-2`) and a new fingerprint takes the place of a closed issue (`S4-ISS-9`) or goes to the fallback issue
+  nothing by itself. Over a lowered budget every new event pushes out up to 1 MiB of the oldest ones (`S4-STO-2`), so
+  the usage never grows and reaches the budget after a few events. Existing issues stay until retention or a delete
+  removes them, and a new fingerprint takes the place of a closed issue (`S4-ISS-9`) or goes to the fallback issue
   (`S4-ISS-3`) as long as usage is at or over the new value, so the number of issues does not grow. The bounds of
   `S4-3` and `S4-DB-5` are therefore those of the largest value the project had within its retention. Test: lower
-  both below usage → nothing deleted, new data refused, accepted again once usage falls.
+  both below usage → nothing deleted at once, new events stored while the usage shrinks to the budget.
 - **S4-STO-3** Otherwise the event row is inserted and `stored_bytes` grows by `size`; then the issue's events
   beyond the newest 50 by `(ts_ms, id)` are deleted in the same transaction and `stored_bytes` shrinks by their
   sizes. After any commit no issue holds more than 50 events, and `stored_bytes` equals the sum of the project's

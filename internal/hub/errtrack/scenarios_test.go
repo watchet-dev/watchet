@@ -60,10 +60,10 @@ func TestS4_A3_FloodAndCaps(t *testing.T) {
 		t.Fatalf("full project ingest returned %d", out.Code)
 	}
 	if scalar(t, f, "SELECT sum(event_count) FROM error_issues WHERE project_id='separate'") != 12 ||
-		scalar(t, f, "SELECT dropped_budget FROM error_projects WHERE id='separate'") != 1 ||
-		scalar(t, f, "SELECT count(*) FROM error_events WHERE project_id='separate' AND id=printf('%032x',2500)") != 0 ||
-		scalar(t, f, `SELECT stored_bytes=(SELECT sum(size) FROM error_events WHERE project_id='separate')
+		scalar(t, f, "SELECT dropped_budget FROM error_projects WHERE id='separate'") != 0 ||
+		scalar(t, f, "SELECT count(*) FROM error_events WHERE project_id='separate' AND id=printf('%032x',2500)") != 1 ||
+		scalar(t, f, `SELECT stored_bytes=(SELECT sum(size) FROM error_events WHERE project_id='separate') AND stored_bytes<=10<<20
 			FROM error_projects WHERE id='separate'`) != 1 {
-		t.Fatal("project at budget did not count and drop the event with consistent byte accounting")
+		t.Fatal("a project at its budget did not replace old events by the new one with consistent byte accounting")
 	}
 }

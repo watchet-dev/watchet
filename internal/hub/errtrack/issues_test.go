@@ -291,28 +291,109 @@ func TestS4_STO_1_S4_STO_2_S4_STO_3_S4_STO_4_S4_STO_5_S4_3_FloodTrimAndBudgets(t
 		scalar(t, f, "SELECT stored_bytes=(SELECT sum(size) FROM error_events) FROM error_projects WHERE id='home'") != 1 {
 		t.Fatal("flood or trim broke event count, byte accounting, or the storage limit")
 	}
-	f.clock.Advance(time.Hour)
-	p := scalar(t, f, "SELECT stored_bytes FROM error_projects WHERE id='home'")
-	f.exec(t, "UPDATE error_projects SET stored_bytes=11*1024*1024, storage_budget_mb=10 WHERE id='home'")
-	if out := sendEvent(f, 1, 102, `,"fingerprint":["flood"]`); out.Code != 200 {
-		t.Fatal(out.Code)
+	p, err := f.service.ProjectDetail(t.Context(), nil, "home", "home")
+	if err != nil || p.Usage.HubFull {
+		t.Fatalf("usage below the hub's budget = %+v, %v", p.Usage, err)
 	}
-	f.exec(t, fmt.Sprintf("UPDATE error_projects SET stored_bytes=%d WHERE id='home'", p))
+}
+
+// fillProject stores n events of 64 KiB, received one second apart before the present, in two issues of the project.
+func fillProject(t *testing.T, f ingestTest, n int) {
+	t.Helper()
+	for i := 1; i <= 2; i++ {
+		if out := sendEvent(f, 1, i, fmt.Sprintf(`,"fingerprint":["full-%d"]`, i)); out.Code != 200 {
+			t.Fatal(out.Code)
+		}
+	}
+	f.exec(t, fmt.Sprintf(`WITH RECURSIVE seq(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM seq WHERE i<%d)
+		INSERT INTO error_events(project_id,id,issue_id,ts_ms,received_ms,level,size,data)
+		SELECT 'home',printf('%%032x',1000+i),(SELECT issue_id FROM error_events WHERE id=printf('%%032x',1+i%%2)),
+			%d+i*1000,%[2]d+i*1000,'error',65536,zeroblob(65536) FROM seq`, n, f.clock.Now().UnixMilli()-int64(n+1)*1000))
+	f.exec(t, `UPDATE error_projects SET stored_bytes=(SELECT sum(size) FROM error_events WHERE project_id='home') WHERE id='home'`)
+	f.clock.Advance(time.Second)
+}
+
+func stored(t *testing.T, f ingestTest, n int) bool {
+	t.Helper()
+	return scalar(t, f, "SELECT count(*) FROM error_events WHERE id=printf('%032x',?)", n) == 1
+}
+
+func wantBytes(t *testing.T, f ingestTest, limit int64) {
+	t.Helper()
+	bytes := scalar(t, f, "SELECT stored_bytes FROM error_projects WHERE id='home'")
+	if bytes > limit || bytes != scalar(t, f, "SELECT COALESCE(sum(size),0) FROM error_events WHERE project_id='home'") {
+		t.Fatalf("%d stored bytes: over %d, or not what the events hold", bytes, limit)
+	}
+}
+
+func TestS4_STO_2_FullBudgetReplacesOldestEvents(t *testing.T) {
+	t.Parallel()
+	f := ingestFixture(t)
+	fillProject(t, f, 160)
+	f.exec(t, "UPDATE error_projects SET storage_budget_mb=10 WHERE id='home'")
+	issues, counted := scalar(t, f, "SELECT count(*) FROM error_issues"), scalar(t, f, "SELECT sum(event_count) FROM error_issues")
+	for i := 10; i < 13; i++ {
+		if out := sendEvent(f, 1, i, `,"fingerprint":["another"]`); out.Code != 200 || !stored(t, f, i) {
+			t.Fatalf("event %d at a full budget = %d, stored %v", i, out.Code, stored(t, f, i))
+		}
+		wantBytes(t, f, 10<<20)
+	}
+	if stored(t, f, 1001) || !stored(t, f, 1003) {
+		t.Fatal("the room did not come from the oldest events alone")
+	}
+	if scalar(t, f, "SELECT dropped_budget FROM error_projects WHERE id='home'") != 0 ||
+		scalar(t, f, "SELECT count(*) FROM error_issues") != issues+1 ||
+		scalar(t, f, "SELECT sum(event_count) FROM error_issues") != counted+3 {
+		t.Fatal("making room dropped an event, an issue or a count")
+	}
+}
+
+func TestS4_STO_2_FullHubReplacesTheProjectsOwnEvents(t *testing.T) {
+	t.Parallel()
+	f := ingestFixture(t)
+	fillProject(t, f, 3)
+	home := scalar(t, f, "SELECT stored_bytes FROM error_projects WHERE id='home'")
+	f.exec(t, fmt.Sprintf("UPDATE error_projects SET stored_bytes=1024*1024*1024-%d WHERE id='separate'", home))
+	if out := sendEvent(f, 1, 10, `,"fingerprint":["full-1"]`); out.Code != 200 || !stored(t, f, 10) {
+		t.Fatalf("event at the hub's full budget = %d, stored %v", out.Code, stored(t, f, 10))
+	}
+	wantBytes(t, f, home)
+	p, err := f.service.ProjectDetail(t.Context(), nil, "home", "home")
+	if err != nil || !p.Usage.HubFull {
+		t.Fatalf("usage at the hub's budget = %+v, %v", p.Usage, err)
+	}
+	// Without an older event of its own the project has nothing to give, and other projects keep theirs.
+	f.exec(t, "DELETE FROM error_events WHERE project_id='home'")
+	f.exec(t, "UPDATE error_projects SET stored_bytes=0 WHERE id='home'")
 	f.exec(t, "UPDATE error_projects SET stored_bytes=1024*1024*1024 WHERE id='separate'")
-	if out := sendEvent(f, 1, 103, `,"fingerprint":["flood"]`); out.Code != 200 {
-		t.Fatal(out.Code)
+	if out := sendEvent(f, 1, 11, `,"fingerprint":["full-1"]`); out.Code != 200 || stored(t, f, 11) ||
+		scalar(t, f, "SELECT dropped_budget FROM error_projects WHERE id='home'") != 1 ||
+		scalar(t, f, "SELECT stored_bytes FROM error_projects WHERE id='separate'") != 1<<30 {
+		t.Fatalf("event of an empty project on a full hub = %d, stored %v", out.Code, stored(t, f, 11))
 	}
-	if scalar(t, f, "SELECT dropped_budget FROM error_projects WHERE id='home'") != 2 ||
-		scalar(t, f, "SELECT count(*) FROM error_events WHERE id IN (printf('%032x',102),printf('%032x',103))") != 0 {
-		t.Fatal("budget dropped event was stored")
+	wantBytes(t, f, 0)
+}
+
+func TestS4_STO_7_LoweredBudgetShrinksWithNewEvents(t *testing.T) {
+	t.Parallel()
+	f := ingestFixture(t)
+	fillProject(t, f, 200)
+	f.exec(t, "UPDATE error_projects SET storage_budget_mb=10 WHERE id='home'")
+	if n := scalar(t, f, "SELECT count(*) FROM error_events"); n != 202 {
+		t.Fatalf("the lower budget itself left %d events", n)
 	}
-	f.exec(t, "UPDATE error_projects SET stored_bytes=0 WHERE id='separate'")
-	if out := sendEvent(f, 1, 104, `,"fingerprint":["flood"]`); out.Code != 200 {
-		t.Fatal(out.Code)
+	before := scalar(t, f, "SELECT stored_bytes FROM error_projects WHERE id='home'")
+	for i := 10; i < 14; i++ {
+		if out := sendEvent(f, 1, i, `,"fingerprint":["another"]`); out.Code != 200 || !stored(t, f, i) {
+			t.Fatalf("event %d over a lowered budget = %d, stored %v", i, out.Code, stored(t, f, i))
+		}
+		bytes := scalar(t, f, "SELECT stored_bytes FROM error_projects WHERE id='home'")
+		if before-bytes > 1<<20+65536 {
+			t.Fatalf("event %d pushed out %d bytes at once", i, before-bytes)
+		}
+		before = bytes
 	}
-	if scalar(t, f, "SELECT count(*) FROM error_events WHERE id=printf('%032x',104)") != 1 {
-		t.Fatal("storage remained blocked after usage dropped")
-	}
+	wantBytes(t, f, 10<<20)
 }
 
 func TestS4_ING_11_WriterBackpressure(t *testing.T) {

@@ -99,8 +99,11 @@ User counts use hashes that are only valid inside the project. Each privacy chan
 | Stored events per issue | the 50 newest, at most 100 an hour | no |
 | Error projects per workspace | 5 | by a hub admin |
 
-- Over the rate, the hub answers 429 with `Retry-After`, and SDKs slow down. Events over a storage budget or
-  over the per-issue hour still count in the issue but are not stored.
+- Over the rate, the hub answers 429 with `Retry-After`, and SDKs slow down. Events over the per-issue hour still
+  count in the issue but are not stored.
+- At a full storage budget, new events replace the oldest stored events of their project; issues and their counts
+  stay. When the whole hub is full, each project replaces its own oldest events, and an event of a project without
+  older ones is counted but not stored. The **Storage** card says when either budget is full.
 - At the issue limit, a new kind of error replaces the resolved issue that was seen the longest ago, or, when none is
   resolved, the ignored one. The replaced issue is deleted with its events; if its error happens again, it comes back
   as a new issue with an alert. Open issues are never deleted for this.

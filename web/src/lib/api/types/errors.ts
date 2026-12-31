@@ -47,7 +47,13 @@ export type Project = {
 };
 
 export type ProjectDetail = Project & {
-	usage: { events: number; issues: number; unresolved: number };
+	usage: {
+		events: number;
+		issues: number;
+		unresolved: number;
+		/** The events of all the hub's projects together reached its limit (S4-STO-2). */
+		hub_full: boolean;
+	};
 };
 
 /** Writable project fields (create and PATCH, "Validation"). */

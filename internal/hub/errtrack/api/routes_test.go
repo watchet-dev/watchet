@@ -41,7 +41,7 @@ func TestS4_API_3_S4_API_4_S4_API_5_S4_API_6_S4_API_7_S4_API_13_Projects(t *test
 		t.Fatalf("project order %s", list.Body())
 	}
 	path := base + "/" + first.ID
-	if !expect(t, s.Obs.Do("GET", path, nil), 200, "").Contains(`"usage":{"events":0,"issues":0,"unresolved":0}`) {
+	if !expect(t, s.Obs.Do("GET", path, nil), 200, "").Contains(`"usage":{"events":0,"issues":0,"unresolved":0,"hub_full":false}`) {
 		t.Fatal("missing usage")
 	}
 	expect(t, s.Dev.Do("PATCH", path, map[string]any{"keep_email": true, "rate_limit_per_min": 20}), 200, "")

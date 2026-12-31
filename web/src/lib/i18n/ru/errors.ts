@@ -79,7 +79,7 @@ export default {
 	'errors.field.retention': 'Хранить события, дней',
 	'errors.field.retention.help': 'От 1 до 90',
 	'errors.field.budget': 'Лимит хранилища, МБ',
-	'errors.field.budget.help': 'От 10 до 1024. Сверх него новые события отбрасываются.',
+	'errors.field.budget.help': 'От 10 до 1024. Сверх него новые события вытесняют самые старые.',
 	'errors.field.max_issues': 'Максимум открытых проблем',
 	'errors.field.max_issues.help': 'От 10 до 10000',
 	'errors.field.paused': 'На паузе',
@@ -140,6 +140,9 @@ export default {
 
 	'errors.usage.title': 'Хранилище',
 	'errors.usage.of': 'из {budget} · {pct}%',
+	'errors.usage.full': 'Лимит исчерпан: новые события вытесняют самые старые.',
+	'errors.usage.hub_full':
+		'Исчерпан общий лимит хаба, 1 ГБ на все проекты: новые события вытесняют самые старые события этого проекта.',
 	'errors.usage.events': 'События',
 	'errors.usage.issues': 'Проблемы',
 	'errors.usage.unresolved': 'Открытые',

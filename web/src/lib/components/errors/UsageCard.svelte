@@ -12,6 +12,8 @@
 	let { project }: Props = $props();
 
 	const budget = $derived(project.storage_budget_mb * 1024 * 1024);
+	// A stored event has at most 64 KiB (S4-NRM-8): above this the next one may push others out.
+	const full = $derived(project.stored_bytes > budget - 64 * 1024);
 	const pct = $derived(Math.min(100, Math.round((project.stored_bytes / budget) * 100)));
 	// Past the cap new kinds of error go to the project's fallback issue (S4-ISS-3).
 	const issuePct = $derived(Math.round((project.usage.issues / project.max_issues) * 100));
@@ -42,6 +44,11 @@
 				style:width="{pct}%"
 			></div>
 		</div>
+		{#if full || project.usage.hub_full}
+			<p class="mt-1.5 text-xs text-text-secondary">
+				{t(full ? 'errors.usage.full' : 'errors.usage.hub_full')}
+			</p>
+		{/if}
 	</div>
 	<Meter
 		label={t('errors.usage.issue_cap')}
