@@ -152,10 +152,9 @@ Under the keyword, **Add condition** puts up to 10 conditions on the answer; all
   `Content-Encoding` and `Content-Length`.
 - Conditions are checked in their order, on the last answer after redirects. **Test now** checks those of the open form.
 
-A failed check says which condition was not met, such as "Condition 2 is not met: the JSON field
-data.status equals the set value". It
-never shows the value the server sent, nor stores or logs it, since it may be a secret. The conditions themselves,
-with the values you expect, are visible to every member of the workspace, like the keyword.
+A failed check says which condition was not met, such as "Condition 2 is not met: expected that the JSON field data.status
+equals the set value". It never shows the value the server sent, nor stores or logs it, since it may be a secret. The
+conditions themselves, with the values you expect, are visible to every member of the workspace, like the keyword.
 
 ## Status and incidents
 

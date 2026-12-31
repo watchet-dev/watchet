@@ -49,7 +49,7 @@
 </script>
 
 <!-- The name link stretches over the row (whole-row click, docs/design/app.md "Data table"). -->
-<Table.Row class="group relative tabular-nums">
+<Table.Row class="relative tabular-nums">
 	{#if select}
 		<Table.Cell class="w-10 {edge}">
 			<RowCheck ctx={select} id={site.id} name={site.name} />
@@ -120,7 +120,7 @@
 	</Table.Cell>
 	{#if canWrite}
 		<Table.Cell class="w-20">
-			<div class="relative z-10 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100">
+			<div class="relative z-10">
 				<SiteRowMenu {site} {busy} {onaction} />
 			</div>
 		</Table.Cell>

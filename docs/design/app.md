@@ -489,10 +489,11 @@ sparklines every 60 s. SSL is a tab of Sites, not its own nav item.
   90 d and down periods as red bands; incidents (start, end, duration,
   reason, ack); the last 50 checks. States: loading skeleton, "waiting for
   first check", paused banner.
-- **`/ssl`**: host, site link, issuer, valid to, days left (red at the
-  critical threshold, amber at the warning one), chain and hostname OK,
-  domain expiry (days left, or unknown, skipped, error with the reason in a
-  tooltip), last checked, error; sorted by days left.
+- **`/ssl`**: host with its sites and, when there is one, the error below;
+  issuer; days left (red at the critical threshold, amber at the warning one)
+  with the date below; chain and hostname OK; domain expiry (days left, or
+  unknown, skipped, error with the reason in a tooltip); last checked; the row
+  actions, always visible. The table fits a 1280 px window; sorted by days left.
   Actions: Recheck, Add host (host:port, enabled, domain check, mute), edit,
   delete (standalone targets only).
 

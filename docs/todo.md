@@ -25,9 +25,8 @@ Work the existing features still need: bugs, gaps, tests, performance and cleanu
 - [ ] **The Target column of the audit log shows `type:id`**: name the object where the hub still knows it.
 - [ ] **The browser tab keeps an old title**: only a few pages set their own `<title>`, so after signing in the tab
       reads "Sign in · Watchet", and other pages keep the title of the page before.
-- [ ] **Cut-off parts at 1280 px**: the Error column of `/ssl` lies outside the visible part of the table (its fixed
-      widths add up to more than the card), the buttons of a pending storage change are cut, and in Russian the search
-      box of the sites list shrinks to one letter (`sites/SitesToolbar.svelte`).
+- [ ] **Cut-off parts at 1280 px**: the buttons of a pending storage change are cut, and in Russian the search box of the
+      sites list shrinks to one letter (`sites/SitesToolbar.svelte`).
 
 ## Mobile layout
 

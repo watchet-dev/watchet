@@ -295,12 +295,12 @@ func TestS11_ERR_1_S2_PRB_6_CheckReasons(t *testing.T) {
 func TestS23_ERR_1_ConditionReasons(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ lang, raw, want string }{
-		{"en", "condition 2 not met: json data.items[0].status equals", "Condition 2 is not met: the JSON field data.items[0].status equals the set value"},
-		{"ru", "condition 2 not met: json data.items[0].status equals", "Условие 2 не выполнено: поле JSON data.items[0].status совпадает с заданным значением"},
-		{"en", `condition 1 not met: json ["a b"].c not_exists`, `Condition 1 is not met: the JSON field ["a b"].c does not exist`},
-		{"ru", "condition 10 not met: header Cache-Control contains", "Условие 10 не выполнено: заголовок Cache-Control содержит заданный текст"},
-		{"en", "condition 3 not met: body not_contains", "Condition 3 is not met: the body does not contain the set text"},
-		{"ru", "condition 3 not met: body not_contains", "Условие 3 не выполнено: тело ответа не содержит заданный текст"},
+		{"en", "condition 2 not met: json data.items[0].status equals", "Condition 2 is not met: expected that the JSON field data.items[0].status equals the set value"},
+		{"ru", "condition 2 not met: json data.items[0].status equals", "Условие 2 не выполнено: ожидалось, что поле JSON data.items[0].status совпадает с заданным значением"},
+		{"en", `condition 1 not met: json ["a b"].c not_exists`, `Condition 1 is not met: expected that the JSON field ["a b"].c does not exist`},
+		{"ru", "condition 10 not met: header Cache-Control contains", "Условие 10 не выполнено: ожидалось, что заголовок Cache-Control содержит заданный текст"},
+		{"en", "condition 3 not met: body not_contains", "Condition 3 is not met: expected that the body does not contain the set text"},
+		{"ru", "condition 3 not met: body not_contains", "Условие 3 не выполнено: ожидалось, что тело ответа не содержит заданный текст"},
 		{"en", "http: response is not JSON", "The response is not JSON"},
 		{"ru", "http: response over 1 MiB", "Ответ больше 1 МБ, условия проверяют только меньшие"},
 	} {
