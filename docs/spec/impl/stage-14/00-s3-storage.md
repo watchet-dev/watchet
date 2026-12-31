@@ -80,6 +80,11 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
   variables name another endpoint (compared by scheme and host), bucket or prefix, or none, while repositories are
   in the recorded one, refuses to start ("backup repositories are in bucket <bucket> at <endpoint>;
   WATCHET_BACKUP_S3_* must name it"). Moving from one bucket to another, or back to the disk, is not built.
+- **S14-HUB-4** (owner, 2026-12-31) A bucket that passed is read again every hour; one that does not answer keeps its
+  state. When versioning is off while repositories are in the bucket, also at a start, a delete would be final: the hub
+  refuses deletes of anything but locks and starts no move, takes uploads and serves reads as before, opens
+  `backup_bucket_unversioned` and shows the error on the admin storage route. Versioning on again ends all of it within a
+  minute. The versioning of a workspace's own bucket is read again at every reconcile.
 - **S14-HUB-3** A new repository of the hub target goes to the hub bucket when one is configured, else to the
   disk; requests to it, its budget and its trash follow where it is.
 

@@ -125,7 +125,7 @@ func (m *moveProgress) fail(err error, at time.Time) {
 
 // moveRepositories moves hub repositories from the disk to the hub bucket, one at a time (S14-MOV-1).
 func (s *Service) moveRepositories(ctx context.Context) error {
-	if s.hub == nil || !s.hub.current().ok {
+	if s.hub == nil || !s.hub.current().ok || s.hub.current().unversioned {
 		return nil
 	}
 	ctx, cancel := clock.WithTimeout(ctx, s.clock, moveRunLimit)

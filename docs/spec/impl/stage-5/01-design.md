@@ -533,6 +533,7 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
   | `backup_retention_lowered` | `backup_job` | info | point, mandatory; `S5-RET-2` |
   | `backup_read_access` | `backup_repo` | info | point, mandatory; route 142 (a CLI token, `S5-CLI-2`, sends none: its audit row records it); `S5-ALR-5` |
   | `backup_storage_low` | `hub` | critical | state, hub level; `S5-BUD-2` |
+  | `backup_bucket_unversioned` | `hub` | critical | state, hub level; `S14-HUB-4` |
   | `backup_source_removed` | `backup_job` | warning | point; `S5-ALR-6` |
 
 - **S5-ALR-3** Event fields: `SourceName` = `<source> @ <server name>` (job) or the server name (repository);

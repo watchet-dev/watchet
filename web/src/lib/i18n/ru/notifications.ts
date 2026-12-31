@@ -359,6 +359,7 @@ export default {
 	'alerts.kind.backup_retention_lowered': 'Срок хранения уменьшен',
 	'alerts.kind.backup_read_access': 'Доступ к чтению бэкапов',
 	'alerts.kind.backup_storage_low': 'Мало места для бэкапов',
+	'alerts.kind.backup_bucket_unversioned': 'Бакет бэкапов без версионирования',
 	'alerts.kind.backup_shrunk': 'Бэкап стал намного меньше',
 	'alerts.kind.backup_source_removed': 'Источник бэкапа пропал',
 	'alerts.kind.backup_files_damaged': 'Файлы бэкапов повреждены',

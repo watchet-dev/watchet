@@ -133,7 +133,7 @@ func repoReadToken(t *testing.T, f storageFixture, repo string, asOf *int64) str
 func openWindow(t *testing.T, f storageFixture, m *bucketModule) {
 	t.Helper()
 	connectPolicyAgent(t, f, &m.policyModule)
-	if _, err := m.app.Gateway.Send(t.Context(), f.server, maintenanceCommand, struct{}{}, gateway.SendOpts{Redeliver: true}); err != nil {
+	if _, err := m.app.Gateway.Send(t.Context(), f.server, maintenanceCommand, struct{}{}, gateway.SendOpts{TimeoutS: 14400, Redeliver: true}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -316,6 +316,49 @@ func TestS14_STO_5_S14_STO_6_S14_STO_9_S14_LCK_1_S14_LCK_2_S14_LCK_3_S14_LCK_4_T
 	if versions := m.s3.Versions("hub", hubPrefix+f.server+"/"); len(versions) != 0 {
 		t.Fatalf("purge left %d versions", len(versions))
 	}
+}
+
+func TestS14_HUB_4_BucketThatLosesVersioningKeepsItsDumps(t *testing.T) {
+	const kind = "backup_bucket_unversioned"
+	f, m := newBucketFixture(t, "hub", "Enabled", nil)
+	f.do(t, "POST", "?create=true", nil, 200)
+	f.do(t, "POST", "config", strings.NewReader("config"), 200)
+	index, lock := nameOf("index"), nameOf("lock")
+	f.do(t, "POST", "index/"+index, strings.NewReader("index"), 200)
+	openWindow(t, f, m)
+	m.s3.SetVersioning("hub", "Suspended")
+	check := func(advance time.Duration) {
+		t.Helper()
+		f.hub.Clock().Advance(advance)
+		runHousekeeping(t, f.hub, "backups_hub_bucket")
+	}
+	m.s3.SetFail(func(*http.Request) int { return http.StatusInternalServerError })
+	check(time.Hour)
+	if status := m.storage.HubBucketStatus(); !status.OK || status.Error != "" {
+		t.Fatalf("a bucket that does not answer = %+v", status)
+	}
+	m.s3.SetFail(nil)
+	check(time.Minute)
+	for range 2 { // a restart changes nothing
+		if status := m.storage.HubBucketStatus(); !status.OK || status.Error == "" {
+			t.Fatalf("status without versioning = %+v", status)
+		}
+		f.do(t, "DELETE", "index/"+index, nil, 403)
+		f.do(t, "POST", "locks/"+lock, strings.NewReader("lock"), 200)
+		f.do(t, "DELETE", "locks/"+lock, nil, 200)
+		f.do(t, "GET", "index/"+index, nil, 200)
+		f.hub.Restart()
+	}
+	check(time.Minute)
+	if n := m.spy.count(kind); n == 0 || m.spy.count("backup_unexpected_delete") != 0 {
+		t.Fatalf("%d alerts about versioning, %d about deletes", n, m.spy.count("backup_unexpected_delete"))
+	}
+	m.s3.SetVersioning("hub", "Enabled")
+	check(time.Minute)
+	if status := m.storage.HubBucketStatus(); !status.OK || status.Error != "" {
+		t.Fatalf("status with versioning again = %+v", status)
+	}
+	f.do(t, "DELETE", "index/"+index, nil, 200)
 }
 
 func TestS14_HUB_1_S14_LCK_1_S14_API_6_HubBucketCheck(t *testing.T) {

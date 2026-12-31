@@ -58,6 +58,9 @@ func (p *storagePolicy) remove(ctx context.Context, repo policyRepo, objects rep
 	if ref.kind == "snapshots" && info.received.After(now.AddDate(0, 0, -p.config.MinKeepDays)) {
 		return p.unexpected(ctx, repo, "Backup snapshot deletion refused before the minimum retention age")
 	}
+	if p.storage.deletesFinal(repo.place) {
+		return forbiddenStorage // told by backup_bucket_unversioned
+	}
 	if ref.kind == "snapshots" {
 		outdated, err := p.outdatedMaintenance(ctx, p.storage.db.Reader(), repo, window.command)
 		if err != nil {

@@ -92,6 +92,13 @@ func (s *Server) AddBucket(name, versioning string, lock *s3.LockConfig) {
 	s.buckets[name] = &Bucket{Versioning: versioning, Lock: lock, keys: make(map[string][]*entry)}
 }
 
+// SetVersioning changes the versioning of a bucket that has objects.
+func (s *Server) SetVersioning(name, versioning string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.buckets[name].Versioning = versioning
+}
+
 // AddUnversionedBucket creates an empty bucket without versioning that still names a version id for every object,
 // as Cloudflare R2 does: the versioning state, version listings and any versionId parameter answer NotImplemented.
 func (s *Server) AddUnversionedBucket(name string) {

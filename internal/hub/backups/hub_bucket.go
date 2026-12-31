@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/clock"
+	"github.com/watchet-dev/watchet/internal/hub/alerting"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
 	"github.com/watchet-dev/watchet/internal/hub/s3"
@@ -22,6 +23,9 @@ const (
 	lockExtraDays   = 7
 	hubRetryAfter   = 60 * time.Second
 	checkTimeout    = 10 * time.Second
+	// hubCheckEvery is how often a bucket that passed is read again: its settings can change at the provider.
+	hubCheckEvery = time.Hour
+	noVersioning  = "versioning must be enabled on the hub backup bucket"
 )
 
 // HubBucket is the hub's own bucket from WATCHET_BACKUP_S3_* (S14-CFG-1).
@@ -42,10 +46,14 @@ type hubBucket struct {
 }
 
 type hubBucketState struct {
-	ok         bool
-	err        string
-	versioning string
-	lock       s3.LockConfig
+	ok bool
+	// unversioned is a bucket in use that lost its versioning: a delete would be final, so none is accepted, while dumps
+	// go on (S14-HUB-4).
+	unversioned bool
+	checked     time.Time
+	err         string
+	versioning  string
+	lock        s3.LockConfig
 }
 
 // UseHubBucket keeps new hub repositories, and moves the disk ones, in a bucket (S14-HUB-3, S14-MOV-1). Settings
@@ -63,21 +71,32 @@ func (s *Storage) CheckHubBucket(ctx context.Context) error {
 	if s.hub == nil {
 		return nil
 	}
-	s.hub.check(ctx, s.clock)
+	if err := s.readHubBucket(ctx); err != nil {
+		return err
+	}
 	if state := s.hub.current(); !state.ok {
 		return errors.New("hub backup bucket: " + state.err)
 	}
 	return nil
 }
 
-// check reads versioning and Object Lock (S14-HUB-1, S14-LCK-1).
-func (h *hubBucket) check(ctx context.Context, c clock.Clock) {
+func (s *Storage) readHubBucket(ctx context.Context) error {
+	used, err := hubBucketInUse(ctx, s.db.Reader())
+	if err == nil {
+		s.hub.check(ctx, s.clock, used)
+	}
+	return err
+}
+
+// check reads versioning and Object Lock (S14-HUB-1, S14-LCK-1). A bucket that passed before and does not answer now
+// keeps its state.
+func (h *hubBucket) check(ctx context.Context, c clock.Clock, used bool) {
 	if h.client == nil {
 		return
 	}
 	ctx, cancel := clock.WithTimeout(ctx, c, checkTimeout)
 	defer cancel()
-	state := hubBucketState{}
+	state := hubBucketState{checked: c.Now()}
 	versioning, err := h.client.Versioning(ctx)
 	if err == nil {
 		state.versioning = versioning
@@ -86,10 +105,13 @@ func (h *hubBucket) check(ctx context.Context, c clock.Clock) {
 	switch {
 	case err != nil:
 		state.err = err.Error()
-	case versioning != "Enabled":
-		state.err = "versioning must be enabled on the hub backup bucket"
+	case versioning != "Enabled" && !used:
+		state.err = noVersioning
 	default:
 		state.ok = true
+		if state.unversioned = versioning != "Enabled"; state.unversioned {
+			state.err = noVersioning
+		}
 		if state.lock.Enabled {
 			if state.lock.Mode == "" {
 				state.lock.Mode = "GOVERNANCE"
@@ -98,9 +120,11 @@ func (h *hubBucket) check(ctx context.Context, c clock.Clock) {
 		}
 	}
 	h.mu.Lock()
-	h.state = state
+	if state.ok || !h.state.ok {
+		h.state = state
+	}
 	h.mu.Unlock()
-	if !state.ok {
+	if state.err != "" {
 		slog.WarnContext(ctx, "hub backup bucket check failed", "bucket", h.config.Bucket, "error", state.err)
 	}
 }
@@ -197,11 +221,49 @@ func (s *Service) RegisterBuckets(runner *jobs.Runner) error {
 }
 
 func (s *Service) checkHubBucket(ctx context.Context) error {
-	if s.hub == nil || s.hub.current().ok {
+	if s.hub == nil {
 		return nil
 	}
-	s.hub.check(ctx, s.clock)
-	return nil
+	if before := s.hub.current(); before.ok && !before.unversioned && s.clock.Now().Before(before.checked.Add(hubCheckEvery)) {
+		return nil
+	}
+	if err := s.readHubBucket(ctx); err != nil {
+		return err
+	}
+	state := s.hub.current()
+	if !state.ok {
+		return nil
+	}
+	return s.db.WriteLow(ctx, func(tx *db.Tx) error {
+		e := alerting.Event{
+			SourceType: "hub", SourceID: "hub", SourceName: "Backup storage", Kind: "backup_bucket_unversioned",
+			Severity: alerting.Critical, URL: "/admin/backups", At: tx.Now(),
+			Reason: "Versioning is off on the hub backup bucket: deletes are refused until it is on again",
+		}
+		if state.unversioned {
+			return s.policy.alerts.Open(ctx, tx, e)
+		}
+		return s.policy.alerts.Resolve(ctx, tx, e)
+	})
+}
+
+// deletesFinal reports a repository whose storage would not keep a deleted file (S14-HUB-4).
+func (s *Storage) deletesFinal(place repoPlace) bool {
+	return s.hub != nil && !place.ownBucket() && !place.onDisk() && s.hub.current().unversioned
+}
+
+// refreshVersioning follows what a workspace did to the versioning of its own bucket since the last probe.
+func (s *Service) refreshVersioning(ctx context.Context, repo policyRepo, objects repoObjects) error {
+	bucket, ok := objects.(*bucketObjects)
+	if !ok || bucket.hub {
+		return nil
+	}
+	versioning, err := bucket.client.Versioning(ctx)
+	if err != nil || (versioning == "Enabled") == bucket.versioned {
+		return nil //nolint:nilerr // a bucket that does not tell keeps what the probe read
+	}
+	bucket.versioned = versioning == "Enabled"
+	return s.db.WriteLow(ctx, func(tx *db.Tx) error { return writeTargetVersioning(ctx, tx, repo.place.target, versioning) })
 }
 
 // extendLocks keeps current objects of hub-bucket repositories locked for the trash period (S14-LCK-3).

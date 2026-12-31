@@ -123,7 +123,9 @@ func (s *Storage) Start(ctx context.Context) error {
 		return err
 	}
 	if s.hub != nil {
-		s.hub.check(ctx, s.clock)
+		if err := s.readHubBucket(ctx); err != nil {
+			return err
+		}
 	}
 	files, err := os.OpenRoot(s.root)
 	if err != nil {

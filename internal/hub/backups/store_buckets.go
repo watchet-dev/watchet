@@ -341,6 +341,11 @@ AND t.prefix=? AND t.host=? AND t.port=? AND t.username=? AND t.path=? AND t.sta
 		t.WorkspaceID, t.Kind, t.Endpoint, t.Region, t.Bucket, t.Prefix, t.Host, t.Port, t.Username, t.Path)
 }
 
+func writeTargetVersioning(ctx context.Context, tx *db.Tx, id, versioning string) error {
+	_, err := tx.ExecContext(ctx, `UPDATE backup_targets SET versioning=?,updated=? WHERE id=?`, versioning, tx.Now().UnixMilli(), id)
+	return err
+}
+
 func writeTargetKey(ctx context.Context, tx *db.Tx, id, accessKeyID, secret, versioning string) error {
 	res, err := tx.ExecContext(ctx, `UPDATE backup_targets SET access_key_id=?,secret_key=?,versioning=?,updated=?
 WHERE id=? AND state IN ('active','retired')`, accessKeyID, secret, versioning, tx.Now().UnixMilli(), id)

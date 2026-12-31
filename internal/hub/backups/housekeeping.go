@@ -262,6 +262,9 @@ func (s *Service) reconcileRepository(ctx context.Context, record policyRecord) 
 	if !found {
 		return errRepositoryMissing
 	}
+	if err := s.refreshVersioning(ctx, record.repo, objects); err != nil {
+		return err
+	}
 	if err := s.policy.measureRepository(ctx, st, record, false); err != nil {
 		return err
 	}
