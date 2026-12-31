@@ -239,7 +239,12 @@ func latestMigration(t *testing.T) int64 {
 	if err != nil || len(migrations) == 0 {
 		t.Fatal("migration fixtures missing")
 	}
-	return int64(len(migrations))
+	// The numbers may have gaps, so the count of the files says nothing. Glob sorts by name.
+	var version int64
+	if _, err := fmt.Sscanf(filepath.Base(migrations[len(migrations)-1]), "%d_", &version); err != nil {
+		t.Fatal(err)
+	}
+	return version
 }
 
 func prepareVersion(t *testing.T, dir string, latest int) {
