@@ -382,6 +382,10 @@ var reasons = []reasonRule{
 	exact("More than 20 new or regressed issues in 10 minutes; the rest are not notified until the window ends", shown,
 		"More than 20 new or returning errors in 10 minutes; the rest are not sent until the window ends",
 		"Больше 20 новых или вернувшихся ошибок за 10 минут; остальные не присылаются до конца окна"),
+	pattern(`(?s)^(\d+) events in the last hour, about (\d+) an hour before(.*)$`,
+		"{1} events in the last hour, about {2} an hour before{3}",
+		"Событий за последний час: {1}, до этого в среднем {2} в час{3}"),
+	exact("issue closed", closing, "The error was resolved, ignored or deleted", "Ошибка решена, игнорируется или удалена"),
 
 	// Workspace notices (internal/hub/alerting/admin.go).
 	custom(`^Hub admin (.+) joined as (\w+)$`, func(l Locale, m []string) string {

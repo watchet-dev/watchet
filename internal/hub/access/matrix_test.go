@@ -313,6 +313,7 @@ var matrix = []matrixRow{
 	{"POST /api/watchet/w/{ws}/errors/projects/{id}/rotate-key", wsWriteRow(200), "errors.rotate_key"},
 	{"POST /api/watchet/w/{ws}/errors/projects/{id}/test-event", wsWriteRow(200), ""},
 	{"GET /api/watchet/w/{ws}/errors/issues", wsReadRow, ""},
+	{"GET /api/watchet/w/{ws}/errors/releases", wsReadRow, ""},
 	{"GET /api/watchet/w/{ws}/errors/issues/{id}", wsReadRow, ""},
 	{"PATCH /api/watchet/w/{ws}/errors/issues/{id}", wsWriteRow(200), ""},
 	{"DELETE /api/watchet/w/{ws}/errors/issues/{id}", wsWriteRow(204), ""},

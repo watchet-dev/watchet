@@ -4,14 +4,16 @@
 	import NumberInput from '#lib/components/common/NumberInput.svelte';
 	import { untrack } from 'svelte';
 	import { api, ws } from '#lib/api/http.js';
-	import { LEVELS, type ProjectDetail } from '#lib/api/types/errors.js';
+	import type { ProjectDetail } from '#lib/api/types/errors.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import Segmented from '#lib/components/common/Segmented.svelte';
+	import AlertFields from './AlertFields.svelte';
 	import { fieldErr } from './format.js';
+	import { auth } from '#lib/stores/auth.svelte.js';
 	import { errorMessage } from '#lib/utils/errors.js';
 	import { lines, projectChanges, rebaseDraft } from './logic.js';
 	import PlatformPicker from './PlatformPicker.svelte';
 	import PrivacyFields from './PrivacyFields.svelte';
+	import { SpikeAlert } from './spikeAlert.svelte.js';
 	import SwitchField from '#lib/components/common/SwitchField.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -49,7 +51,15 @@
 			alert_envs: lines(draft.envs)
 		})
 	);
-	const dirty = $derived(Object.keys(body).length > 0);
+	const edited = $derived(Object.keys(body).length > 0);
+	const spikes = untrack(() => new SpikeAlert(slug, project.id));
+	$effect(() => {
+		const ctrl = new AbortController();
+		void spikes.load(ctrl.signal);
+		return () => ctrl.abort();
+	});
+	const canAlert = $derived(auth.can(slug, 'alerts.manage'));
+	const dirty = $derived(edited || spikes.dirty);
 
 	async function handleSubmit(e: SubmitEvent) {
 		e.preventDefault();
@@ -58,10 +68,13 @@
 		saved = false;
 		const sent = $state.snapshot(draft);
 		try {
-			const p = await api.patch<ProjectDetail>(ws(slug, `/errors/projects/${project.id}`), body);
-			// The hub may have tidied what was sent; only input since then stays.
-			rebase(sent, fromProject(p));
-			onsaved(p);
+			if (edited) {
+				const p = await api.patch<ProjectDetail>(ws(slug, `/errors/projects/${project.id}`), body);
+				// The hub may have tidied what was sent; only input since then stays.
+				rebase(sent, fromProject(p));
+				onsaved(p);
+			}
+			await spikes.save(sent.name.trim());
 			saved = true;
 		} catch (x) {
 			err = x;
@@ -130,27 +143,7 @@
 	</div>
 	<div class="space-y-4 p-5">
 		<h2 class="font-semibold">{t('errors.settings.alerts')}</h2>
-		<div>
-			<span class={label}>{t('errors.field.min_level')}</span>
-			<Segmented
-				items={LEVELS.map((l) => ({ id: l, label: t(`errors.level.${l}`) }))}
-				bind:value={
-					() => draft.min_alert_level,
-					(x: string) =>
-						(draft.min_alert_level = LEVELS.find((l) => l === x) ?? draft.min_alert_level)
-				}
-				label={t('errors.field.min_level')}
-			/>
-		</div>
-		<div>
-			{@render field(
-				'ps-envs',
-				t('errors.field.alert_envs'),
-				t('errors.field.alert_envs.help'),
-				'alert_envs'
-			)}
-			<Textarea id="ps-envs" class="font-mono text-xs" bind:value={draft.envs}></Textarea>
-		</div>
+		<AlertFields bind:value={draft} {spikes} {canAlert} {err} />
 	</div>
 	<div class="flex items-center justify-end gap-3 px-5 py-3">
 		{#if err}<span class="text-sm text-danger">{errorMessage(err, 'errors')}</span>{/if}

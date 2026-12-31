@@ -54,10 +54,11 @@ func (i issueRow) view() Issue {
 
 // IssueFilter selects one page of workspace issues.
 type IssueFilter struct {
-	Project, Status, Level, Environment, Query string
-	BeforeTime                                 int64
-	BeforeID                                   string
-	Limit                                      int
+	Project, Status, Level, Environment string
+	Release, Query                      string
+	BeforeTime                          int64
+	BeforeID                            string
+	Limit                               int
 }
 
 // ListIssues validates the optional project scope before selecting its issues.

@@ -640,6 +640,7 @@ func (errorsModule) Register(a *App, r *httpx.Router) error {
 	}
 	return errors.Join(a.Quota.Register(errtrack.QuotaColumn, 5),
 		a.Quota.Count(errtrack.QuotaColumn, errtrack.CountProjects), service.RegisterIngest(a.Access, a.Jobs, r),
+		service.RegisterSpikes(a.Jobs),
 		service.RegisterAlerts(a.Alerting), service.RegisterMaintenance(a.Maintenance), routes.Register(r, a.Clock),
 		a.Dashboard.Register("errors", service.Dashboard), a.RegisterMetrics(service.WriteMetrics))
 }

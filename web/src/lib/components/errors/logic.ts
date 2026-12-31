@@ -14,6 +14,7 @@ export type IssueFilters = {
 	status: 'unresolved' | 'resolved' | 'ignored' | 'all';
 	level?: string;
 	environment?: string;
+	release?: string;
 	q?: string;
 };
 
@@ -23,6 +24,7 @@ export const issueQuery = (f: IssueFilters) => ({
 	status: f.status,
 	level: f.level || undefined,
 	environment: f.environment || undefined,
+	release: f.release || undefined,
 	q: f.q?.trim() ? f.q.trim().slice(0, 100) : undefined
 });
 
@@ -105,34 +107,46 @@ export const UNTESTED: SnippetTab[] = ['node', 'python', 'go'];
 
 export const tabFor = (p: Platform): SnippetTab => (p === 'php' || p === 'other' ? 'laravel' : p);
 
+type Snippet = {
+	install: string;
+	config: string;
+	/** How to name the running release (S24-UI-3); not in `config`, or a copy would send the example forever. */
+	release: string;
+};
+
 /** SDK setup per platform, spec 4.11 "Add project form". */
-export function snippet(tab: SnippetTab, dsn: string): { install: string; config: string } {
+export function snippet(tab: SnippetTab, dsn: string): Snippet {
 	switch (tab) {
 		case 'laravel':
 			return {
 				install: 'composer require sentry/sentry-laravel',
-				config: `# .env\nSENTRY_LARAVEL_DSN=${dsn}`
+				config: `# .env\nSENTRY_LARAVEL_DSN=${dsn}`,
+				release: '# .env\nSENTRY_RELEASE="shop@1.4.0"'
 			};
 		case 'javascript':
 			return {
 				install: 'npm i @sentry/browser',
-				config: `import * as Sentry from '@sentry/browser';\n\nSentry.init({ dsn: "${dsn}" });`
+				config: `import * as Sentry from '@sentry/browser';\n\nSentry.init({ dsn: "${dsn}" });`,
+				release: 'Sentry.init({ …, release: "shop@1.4.0" });'
 			};
 		case 'node':
 			return {
 				install: 'npm i @sentry/node',
-				config: `const Sentry = require('@sentry/node');\n\nSentry.init({ dsn: "${dsn}" });`
+				config: `const Sentry = require('@sentry/node');\n\nSentry.init({ dsn: "${dsn}" });`,
+				release: 'Sentry.init({ …, release: "shop@1.4.0" });'
 			};
 		case 'python':
 			return {
 				install: 'pip install sentry-sdk',
 				// With the brotli package installed the SDK sends Brotli, which the hub refuses (S4-ING-8).
-				config: `import sentry_sdk\n\nsentry_sdk.init(\n    dsn="${dsn}",\n    _experiments={"transport_compression_algo": "gzip"},\n)`
+				config: `import sentry_sdk\n\nsentry_sdk.init(\n    dsn="${dsn}",\n    _experiments={"transport_compression_algo": "gzip"},\n)`,
+				release: 'sentry_sdk.init(…, release="shop@1.4.0")'
 			};
 		case 'go':
 			return {
 				install: 'go get github.com/getsentry/sentry-go',
-				config: `sentry.Init(sentry.ClientOptions{Dsn: "${dsn}"})`
+				config: `sentry.Init(sentry.ClientOptions{Dsn: "${dsn}"})`,
+				release: 'sentry.Init(sentry.ClientOptions{…, Release: "shop@1.4.0"})'
 			};
 	}
 }

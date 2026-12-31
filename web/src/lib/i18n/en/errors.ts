@@ -78,6 +78,10 @@ export default {
 	'errors.field.min_level': 'Alert from level',
 	'errors.field.alert_envs': 'Alert environments',
 	'errors.field.alert_envs.help': 'One per line, like production. Empty: all environments.',
+	'errors.field.spikes': 'Alert on spikes',
+	'errors.field.spikes.help':
+		'When one issue gets at least 50 events in an hour and 10 times its hourly average of the 24 hours before. At most one alert per issue in 6 hours.',
+	'errors.field.spikes.denied': 'Your role cannot change alert rules.',
 
 	'errors.dsn': 'DSN',
 	'errors.dsn.help':
@@ -89,6 +93,9 @@ export default {
 	'errors.snippet.node': 'Node.js',
 	'errors.snippet.python': 'Python',
 	'errors.snippet.go': 'Go',
+	'errors.snippet.release': 'Release (optional)',
+	'errors.snippet.release.help':
+		'Let your build or deploy fill in the version. Issues then show which release they came from, and the list can be filtered by it.',
 	'errors.snippet.untested':
 		'Not tested with Watchet yet. It should work, as it uses the same protocol.',
 	'errors.test.send': 'Send test event',
@@ -159,6 +166,12 @@ export default {
 	'errors.filter.all_projects': 'All projects',
 	'errors.filter.all_levels': 'All levels',
 	'errors.filter.all_envs': 'All environments',
+	'errors.filter.all_releases': 'All releases',
+	'errors.filter.search_releases': 'Search releases',
+	'errors.filter.no_releases':
+		'No releases yet. Set the release in your SDK: the setup guide in the project settings shows how.',
+	'errors.filter.no_release_found': 'No release matches.',
+	'errors.filter.more_releases': 'The {n} newest. Search to find older ones.',
 	'errors.filter.search': 'Search issues',
 
 	'errors.table.issue': 'Issue',

@@ -193,3 +193,6 @@ export type EventDetail = {
 };
 
 export type Histogram = { step_s: number; ts_ms: number[]; n: number[] };
+
+/** A release the errors of a project, or of the workspace's projects, came from (S24-REL-4). */
+export type Release = { release: string; first_seen_ms: number; last_seen_ms: number };

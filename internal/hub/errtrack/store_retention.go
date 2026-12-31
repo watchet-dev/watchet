@@ -128,10 +128,21 @@ func pruneProjectLedger(ctx context.Context, tx *db.Tx, scope projectScope, _ in
 		WHERE p.workspace_id=? AND p.id=? AND p.deleted_ms IS NOT NULL LIMIT ?)`, scope.workspace, scope.project, pruneLimit)
 }
 
+// pruneReleases needs no limit: a project has at most releasesPerProject of them. Those of a deleted project go with
+// its row. A release seen before an issue was resolved in the next one stays: gone and back, it would count as next.
+func pruneReleases(ctx context.Context, tx *db.Tx, scope projectScope, cutoff int64, _ bool) (int64, error) {
+	return deleteChunk(ctx, tx, `DELETE FROM error_releases WHERE last_seen_ms<? AND project_id=(
+		SELECT id FROM error_projects WHERE workspace_id=? AND id=?) AND first_seen_ms>COALESCE((
+		SELECT max(i.resolved_ms) FROM error_issues i
+		WHERE i.project_id=error_releases.project_id AND i.resolved_in_release IS NOT NULL),0)`,
+		cutoff, scope.workspace, scope.project)
+}
+
 // issueRows counts the rows that go with issue i, itself included.
 const issueRows = `1+(SELECT count(*) FROM error_events e WHERE e.issue_id=i.id)
 		+(SELECT count(*) FROM error_counts_1h c WHERE c.issue_id=i.id)
-		+(SELECT count(*) FROM error_user_hashes h WHERE h.issue_id=i.id)`
+		+(SELECT count(*) FROM error_user_hashes h WHERE h.issue_id=i.id)
+		+(SELECT count(*) FROM error_issue_releases r WHERE r.issue_id=i.id)`
 
 func pruneIssueChunk(ctx context.Context, tx *db.Tx, scope projectScope, cutoff int64, deleted bool) (int64, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT i.id,`+issueRows+`

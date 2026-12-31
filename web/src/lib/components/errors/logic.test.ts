@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rebaseDraft, snippet } from './logic.js';
+import { rebaseDraft, snippet, SNIPPET_TABS } from './logic.js';
 
 describe('rebaseDraft', () => {
 	const base = { name: 'Shop', muted: null as number | null, origins: '', max: 1000 };
@@ -35,6 +35,14 @@ describe('rebaseDraft', () => {
 });
 
 describe('snippet', () => {
+	it('shows for every SDK how to set the release, outside the code to copy', () => {
+		for (const tab of SNIPPET_TABS) {
+			const code = snippet(tab, 'https://k@hub.example.com/1');
+			expect(code.release).toMatch(/release/i);
+			expect(code.config).not.toMatch(/release/i);
+		}
+	});
+
 	it('turns gzip on for Python, whose SDK may send Brotli', () => {
 		expect(snippet('python', 'https://k@hub.example.com/1').config).toBe(
 			`import sentry_sdk

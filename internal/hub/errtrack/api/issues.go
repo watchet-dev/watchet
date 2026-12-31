@@ -20,12 +20,12 @@ func (a Routes) listIssues(w http.ResponseWriter, r *http.Request) error {
 	query := r.URL.Query()
 	f := errtrack.IssueFilter{
 		Project: query.Get("project"), Status: query.Get("status"), Level: query.Get("level"),
-		Environment: query.Get("environment"), Query: query.Get("q"), Limit: page.Limit + 1,
+		Environment: query.Get("environment"), Release: query.Get("release"), Query: query.Get("q"), Limit: page.Limit + 1,
 	}
-	if !validQuery(query, "project", "status", "level", "environment", "q") ||
+	if !validQuery(query, "project", "status", "level", "environment", "release", "q") ||
 		query.Has("status") && !oneOf("unresolved", "resolved", "ignored", "all")(f.Status) ||
 		query.Has("level") && !oneOf(levels...)(f.Level) || len(f.Query) > 100 ||
-		len(f.Environment) > 200 {
+		len(f.Environment) > 200 || len(f.Release) > 200 {
 		return badQuery()
 	}
 	if f.Status == "" {
@@ -48,6 +48,17 @@ func (a Routes) listIssues(w http.ResponseWriter, r *http.Request) error {
 		return respond(w, 200, nil, err)
 	}
 	return httpx.WritePage(w, page, rows, func(i errtrack.Issue) []any { return []any{i.LastSeen, i.ID} })
+}
+
+// listReleases answers without paging: the search narrows the list (S24-REL-4).
+func (a Routes) listReleases(w http.ResponseWriter, r *http.Request) error {
+	query := r.URL.Query()
+	if !validQuery(query, "project", "q") || len(query.Get("q")) > 200 {
+		return badQuery()
+	}
+	ctx := r.Context()
+	list, err := a.Errors.ListReleases(ctx, workspace(ctx), query.Get("project"), query.Get("q"), 50)
+	return respond(w, 200, map[string]any{"items": list}, err)
 }
 
 func validQuery(query url.Values, allowed ...string) bool {

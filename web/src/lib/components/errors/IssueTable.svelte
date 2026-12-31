@@ -68,6 +68,8 @@
 <section class="space-y-3">
 	<IssueFilterBar
 		bind:filters={() => filters, setFilters}
+		{base}
+		{projectId}
 		projects={projectId ? undefined : projects}
 		{envs}
 	/>
@@ -98,7 +100,7 @@
 		</div>
 	{:else if !list.rows.length}
 		<div class="{card} px-6 py-12 text-center text-sm text-text-secondary">
-			{filters.q || filters.level || filters.environment
+			{filters.q || filters.level || filters.environment || filters.release
 				? t('errors.table.empty_filtered')
 				: t(`errors.table.empty.${filters.status}`)}
 		</div>

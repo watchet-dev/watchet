@@ -348,6 +348,7 @@ export default {
 	'alerts.kind.container_down': 'Container down',
 	'alerts.kind.error_new_issue': 'New error',
 	'alerts.kind.error_regression': 'Error came back',
+	'alerts.kind.error_spike': 'Error spike',
 	'alerts.kind.backup_failed': 'Backup failed',
 	'alerts.kind.backup_missed': 'Backup missed',
 	'alerts.kind.backup_check_failed': 'Backup check failed',

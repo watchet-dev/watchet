@@ -352,6 +352,7 @@ export default {
 	'alerts.kind.container_down': 'Контейнер остановлен',
 	'alerts.kind.error_new_issue': 'Новая ошибка',
 	'alerts.kind.error_regression': 'Ошибка вернулась',
+	'alerts.kind.error_spike': 'Всплеск ошибки',
 	'alerts.kind.backup_failed': 'Бэкап не удался',
 	'alerts.kind.backup_missed': 'Бэкап пропущен',
 	'alerts.kind.backup_check_failed': 'Проверка бэкапа не прошла',

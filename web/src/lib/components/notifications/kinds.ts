@@ -28,6 +28,7 @@ const known = new Set([
 	'container_down',
 	'error_new_issue',
 	'error_regression',
+	'error_spike',
 	'backup_failed',
 	'backup_missed',
 	'backup_check_failed',

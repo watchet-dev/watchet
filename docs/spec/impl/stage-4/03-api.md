@@ -125,7 +125,7 @@ Writable project fields (create and PATCH): `name`, `platform`, `allowed_origins
   transaction writes nothing (`S4-ISS-1`).
 - **S4-API-8** Issue list: query `project` (an id; optional, default all live projects of the workspace), `status`
   (`unresolved` default, `resolved`, `ignored`, `all`), `level`, `environment` (an issue whose `environments`
-  contains it), `q` (1–100 bytes; case-insensitive for ASCII, a substring of `title` or `culprit`, with `%` and `_`
+  contains it), `release` (`S24-REL-5`), `q` (1–100 bytes; case-insensitive for ASCII, a substring of `title` or `culprit`, with `%` and `_`
   matched literally); order `last_seen_ms` descending, then `id` descending; Stage 0 paging. Unknown parameter
   values → 400 `bad_request`; a project of another workspace → 404. Route option `httpx.Deadline(5 s)`, 503 `busy`
   when it runs out.

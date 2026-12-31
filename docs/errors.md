@@ -17,6 +17,8 @@ Everyone in the workspace can read issues and events. Creating and configuring p
    - **Laravel**: install `sentry/sentry-laravel` 4.x and set `SENTRY_LARAVEL_DSN` in the app's environment.
    - **Browser JavaScript**: call `Sentry.init({ dsn: "…" })`, and list the app's origins in the project's
      **Allowed origins**.
+   - To see which release an error came from, set the SDK's `release` option, or `SENTRY_RELEASE` in Laravel. The
+     dialog shows how for each SDK; let the build or deploy fill in the version.
 4. Press **Send test event**, or trigger an unhandled exception in the app, and open the issue.
 
 The DSN dialog shows no DSN while the hub has no machine URL, or when the machine URL is an IPv6 address, which
@@ -47,12 +49,16 @@ number. "No events yet" means that the project has never received one, or that a
 hub was upgraded to the version with this chart.
 
 Below, the page lists issues across projects; filter by status (Unresolved, Resolved, Ignored), project,
-level and environment, or search. An issue's page shows its events with the stack trace, request, user, browser,
+level, environment and release, or search. The **All releases** menu lists the releases the errors came from, the newest
+first, with a search. The hub keeps the last 1000 releases of a project within its retention and the last 100 of an
+issue; for issues from before the upgrade to the version with this filter it knows the first and last release and those
+of the stored events. An issue's page shows its events with the stack trace, request, user, browser,
 tags and breadcrumbs, the tag distribution and a chart of events over 24 hours, 7 or 30 days.
 
 - **Resolve now**: the next event reopens the issue as a regression.
-- **Resolve in next release**: the issue stays resolved for events from the same release or without a release,
-  and reopens on an event from a newer one.
+- **Resolve in next release**: the issue stays resolved for events without a release and from every release the
+  project had already sent errors from, so an older one that still runs somewhere does not reopen it. It reopens on an
+  event from a release first seen after that.
 - **Ignore**: until you change it, for 1 or 24 hours, for the next 100 events, or a custom time or count.
 - **Delete issue**: deletes its events and counts; the project's 24-hour chart and last event stay. If the error
   happens again, it comes back as a new issue.
@@ -68,7 +74,15 @@ In the project's **Alerts** settings choose the lowest level that alerts (`error
 the environments that alert. An issue first seen below that level or in another environment alerts once its
 first event passes both, for example when an error from staging reaches production. A project sends at most 20
 alerts in ten minutes, then one summary and nothing more until the ten minutes are over. Alerts leave out the
-error text unless **Error text in alerts** is on. Mute a project from the **Mute** menu on its page; see
+error text unless **Error text in alerts** is on.
+
+**Alert on spikes**, off by default, sends "Spike of an error" when one issue gets at least 50 events in an hour and 10
+times its hourly average of the 24 hours before. The hub checks every 5 minutes, counting events it did not store too.
+The alert resolves when the count falls below that or the issue is resolved, ignored or deleted. An issue sends at most
+one such alert in 6 hours, and a project has at most 20 of them open. The level and environments above apply to the issue
+as a whole. To turn spikes on for every project, use the **Error spike** rule in **Notifications → Rules**.
+
+Mute a project from the **Mute** menu on its page; see
 [Alerting](alerting.md) for channels and rules.
 
 ## Privacy

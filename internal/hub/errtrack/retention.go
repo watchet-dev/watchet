@@ -42,7 +42,7 @@ func (s *Service) prune(ctx context.Context, now, _ time.Time) error {
 
 func (s *Service) pruneProject(ctx context.Context, scope projectScope, now time.Time) error {
 	steps := []func(context.Context, *db.Tx, projectScope, int64, bool) (int64, error){
-		pruneEventChunk, pruneCountChunk, pruneProjectCounts, pruneIssueChunk,
+		pruneEventChunk, pruneCountChunk, pruneProjectCounts, pruneReleases, pruneIssueChunk,
 	}
 	for _, step := range steps {
 		if err := s.chunks(ctx, func(tx *db.Tx) (int64, error) {
@@ -119,7 +119,16 @@ func (s *Service) chunks(ctx context.Context, step func(*db.Tx) (int64, error)) 
 
 // DeleteProject marks a live project for asynchronous deletion inside the caller's audited transaction.
 func (s *Service) DeleteProject(ctx context.Context, tx *db.Tx, workspace, id string) error {
-	return markProject(ctx, tx, projectScope{workspace, id})
+	scope := projectScope{workspace, id}
+	if s.alerts != nil {
+		if _, err := readProject(ctx, tx, scope); err != nil {
+			return err
+		}
+		if err := s.alerts.ResolveAll(ctx, tx, alertSource, id, "deleted"); err != nil {
+			return err
+		}
+	}
+	return markProject(ctx, tx, scope)
 }
 
 // DeleteIssue deletes an issue and its dependent rows inside the caller's audited transaction.

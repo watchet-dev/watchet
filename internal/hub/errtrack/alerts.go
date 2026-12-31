@@ -33,6 +33,12 @@ func (s *Service) RegisterAlerts(engine *alerting.Engine) error {
 			return err
 		}
 	}
+	// A spike lasts and ends, so it is a state, and it is off until a project turns it on.
+	if err := engine.RegisterKind(alerting.KindSpec{
+		Name: alertSpike, SourceType: alertSource, Severity: alerting.Warning,
+	}); err != nil {
+		return err
+	}
 	s.alerts = engine
 	return nil
 }
@@ -151,6 +157,9 @@ func (s *Service) emitAlert(ctx context.Context, tx *db.Tx, p *projectRow, issue
 	return s.alerts.Notify(ctx, tx, alert)
 }
 
+// alertPart filters client data that leaves the hub in a message (S4-ALR-5).
+func alertPart(value string) string { return cutBytes(maskContact(maskText(value, true)), 100) }
+
 func alertReason(event Event, includeMessage bool) string {
 	typ := "Message"
 	if includeMessage {
@@ -158,16 +167,15 @@ func alertReason(event Event, includeMessage bool) string {
 	} else if len(event.Exceptions) > 0 {
 		typ = firstString(event.Exceptions[len(event.Exceptions)-1].Type, "Error")
 	}
-	filter := func(value string) string { return cutBytes(maskContact(maskText(value, true)), 100) }
-	reason := filter(typ)
+	reason := alertPart(typ)
 	if event.Culprit != "" {
-		reason += " at " + filter(event.Culprit)
+		reason += " at " + alertPart(event.Culprit)
 	}
 	if event.Environment != "" {
-		reason += " · " + filter(event.Environment)
+		reason += " · " + alertPart(event.Environment)
 	}
 	if event.Release != "" {
-		reason += " · " + filter(event.Release)
+		reason += " · " + alertPart(event.Release)
 	}
 	return reason
 }

@@ -174,9 +174,15 @@ func (s *Service) recordEvent(ctx context.Context, tx *db.Tx, p *projectRow, pre
 	if err != nil {
 		return "", err
 	}
+	releaseSeen := int64(0)
+	if e.Release != "" {
+		if releaseSeen, err = rememberRelease(ctx, tx, scope, issue.id, e.Release, e.Received); err != nil {
+			return "", err
+		}
+	}
 	if newIssue {
 		issue.pendingAlert = alertNewIssue
-	} else if updateLifecycle(&issue, e, tx.Now().UnixMilli()) {
+	} else if updateLifecycle(&issue, e, releaseSeen, tx.Now().UnixMilli()) {
 		issue.pendingAlert = alertRegression
 	}
 	if issue.fingerprint == fallbackFingerprint {
@@ -320,7 +326,8 @@ func makeRoom(ctx context.Context, tx *db.Tx, p *projectRow, received int64, sta
 	return false, nil
 }
 
-func updateLifecycle(issue *issueRow, e Event, now int64) bool {
+// updateLifecycle reports whether the event regressed the issue. releaseSeen is when its release was first seen.
+func updateLifecycle(issue *issueRow, e Event, releaseSeen, now int64) bool {
 	switch issue.status {
 	case "resolved":
 		// The fallback issue holds many kinds of errors, so no event of it belongs to what was resolved.
@@ -328,7 +335,9 @@ func updateLifecycle(issue *issueRow, e Event, now int64) bool {
 		if ordinary && e.Received-e.TS > time.Hour.Milliseconds() && e.TS < *issue.resolved {
 			return false
 		}
-		if ordinary && issue.resolvedInRelease != nil && (e.Release == "" || e.Release == *issue.resolvedInRelease) {
+		// Only a release first seen after the resolve is a next one: others may still run beside each other.
+		if ordinary && issue.resolvedInRelease != nil &&
+			(e.Release == "" || e.Release == *issue.resolvedInRelease || releaseSeen <= *issue.resolved) {
 			return false
 		}
 		issue.status = "unresolved"

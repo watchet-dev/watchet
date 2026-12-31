@@ -431,6 +431,12 @@ CREATE TABLE error_events (
     data        BLOB NOT NULL CHECK (length(data) = size),
     PRIMARY KEY (project_id, id)
 ) STRICT;
+CREATE TABLE error_issue_releases (
+    issue_id     TEXT NOT NULL REFERENCES error_issues (id) ON DELETE CASCADE,
+    release      TEXT NOT NULL CHECK (length(CAST(release AS BLOB)) BETWEEN 1 AND 200),
+    last_seen_ms INTEGER NOT NULL,
+    PRIMARY KEY (issue_id, release)
+) STRICT, WITHOUT ROWID;
 CREATE TABLE error_issues (
     id                  TEXT PRIMARY KEY,
     project_id          TEXT NOT NULL REFERENCES error_projects (id),
@@ -460,7 +466,7 @@ CREATE TABLE error_issues (
     regression_count    INTEGER NOT NULL DEFAULT 0 CHECK (regression_count >= 0),
     created             INTEGER NOT NULL,
     updated             INTEGER NOT NULL, pending_alert TEXT NOT NULL DEFAULT ''
-    CHECK (pending_alert IN ('', 'error_new_issue', 'error_regression')),
+    CHECK (pending_alert IN ('', 'error_new_issue', 'error_regression')), last_spike_alert_ms INTEGER,
     CHECK ((status = 'resolved') = (resolved_ms IS NOT NULL)),
     CHECK (status = 'resolved' OR resolved_in_release IS NULL),
     CHECK (status = 'ignored' OR (ignored_until_ms IS NULL AND ignore_until_count IS NULL)),
@@ -512,6 +518,14 @@ CREATE TABLE error_projects (
     created               INTEGER NOT NULL,
     updated               INTEGER NOT NULL
 , last_event_ms INTEGER, rid TEXT CHECK (length(rid) BETWEEN 1 AND 64)) STRICT;
+CREATE TABLE error_releases (
+    project_id    TEXT NOT NULL REFERENCES error_projects (id) ON DELETE CASCADE,
+    release       TEXT NOT NULL CHECK (length(CAST(release AS BLOB)) BETWEEN 1 AND 200),
+    first_seen_ms INTEGER NOT NULL,
+    last_seen_ms  INTEGER NOT NULL,
+    PRIMARY KEY (project_id, release),
+    CHECK (first_seen_ms <= last_seen_ms)
+) STRICT, WITHOUT ROWID;
 CREATE TABLE error_user_hashes (
     issue_id TEXT NOT NULL REFERENCES error_issues (id) ON DELETE CASCADE,
     h        BLOB NOT NULL CHECK (length(h) = 16),

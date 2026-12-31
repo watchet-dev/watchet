@@ -47,6 +47,11 @@
 				<CodeBlock code={code.install} />
 				<CodeBlock code={code.config} />
 			</div>
+			<div class="mt-4 mb-1 text-xs font-medium text-text-secondary">
+				{t('errors.snippet.release')}
+			</div>
+			<p class="mb-2 text-xs text-text-tertiary">{t('errors.snippet.release.help')}</p>
+			<CodeBlock code={code.release} />
 		</div>
 		{#if canWrite}
 			<TestSend {slug} projectId={project.id} />

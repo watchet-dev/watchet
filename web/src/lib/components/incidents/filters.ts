@@ -27,6 +27,7 @@ const KIND_SOURCE: Record<string, string> = {
 	container_down: 'server',
 	error_new_issue: 'error_project',
 	error_regression: 'error_project',
+	error_spike: 'error_project',
 	backup_failed: 'backup_job',
 	backup_missed: 'backup_job',
 	backup_retention_lowered: 'backup_job',

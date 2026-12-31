@@ -172,7 +172,8 @@ maintenance task after their children (`S4-MNT-1`).
 - **S4-DB-5** Size bounds by construction, counting the burst and the prune lag (the hourly task runs at :05 and
   may take up to an hour more after a failed run): `error_event_ids` holds the accepted events of at most the last
   26 h, so at most 600 (burst) + 600 × 60 × 26 = 936 600 rows at the global rate; each issue holds at most 50
-  events, at most `retention_d` × 24 + 2 count rows and at most 1000 user hashes; a project holds at most
+  events, at most `retention_d` × 24 + 2 count rows, at most 1000 user hashes and at most 100 releases (`S24-REL-2`); a
+  project holds at most 1000 releases, at most
   `retention_d` × 24 + 2 rows in `error_project_counts_1h` and at most `max_issues` + 1 issues (the largest `max_issues` within retention, `S4-STO-7`). A test drives the stores on the
   fake clock at every cap up to the moment just before a prune, with the prune delayed by one run, and asserts the
   row counts never pass these bounds.
