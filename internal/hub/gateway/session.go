@@ -38,6 +38,8 @@ type session struct {
 	ready         atomic.Bool
 	outstanding   atomic.Int32
 	welcomeMu     sync.Mutex
+	pushMu        sync.Mutex    // held while a config is built and sent, taken before welcomeMu
+	undelivered   chan struct{} // a delivery failed on the hub's side, see deliverPending
 	seenMu        sync.Mutex
 	lastSeen      time.Time
 	pong          <-chan struct{}
@@ -90,6 +92,7 @@ func (g *Gateway) serve(w http.ResponseWriter, r *http.Request) error {
 		g: g, peer: Peer(agent), id: db.NewID(g.clock), conn: c, raw: rw.raw,
 		ctx: ctx, cancel: cancel, done: make(chan struct{}), version: 1,
 		pong: pong, pending: make(map[string]chan struct{}), greeted: greeted,
+		undelivered: make(chan struct{}, 1),
 	}
 	g.mu.Lock()
 	if g.stopping {
@@ -179,7 +182,7 @@ func (s *session) run(ctx context.Context, helloDeadline clock.Timer) {
 		h(ctx, s.peer, hello)
 	}
 	deliveryDone := make(chan struct{})
-	go func() { defer close(deliveryDone); s.redeliver(ctx) }()
+	go func() { defer close(deliveryDone); s.deliverPending(ctx) }()
 	defer func() { s.cancel(); <-deliveryDone }()
 	s.receive(ctx)
 }
@@ -363,13 +366,17 @@ func (s *session) sendError(ctx context.Context, re *string, code string) error 
 }
 
 func (s *session) sendLive(ctx context.Context, m proto.Envelope) error {
-	s.welcomeMu.Lock()
-	ready := s.ready.Load()
-	s.welcomeMu.Unlock()
-	if !ready {
+	if !s.welcomed() {
 		return ErrAgentOffline
 	}
 	return s.send(ctx, m)
+}
+
+// welcomed waits for a welcome under way and reports whether the session takes messages.
+func (s *session) welcomed() bool {
+	s.welcomeMu.Lock()
+	defer s.welcomeMu.Unlock()
+	return s.ready.Load()
 }
 
 func stringsForCode(code string) string {

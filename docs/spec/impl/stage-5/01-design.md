@@ -74,7 +74,7 @@ func (g *Gateway) OnSent(name string, h func(ctx context.Context, tx *db.Tx, pee
 - **S5-GW-4** `OnSent(name, h)`: `h` runs in the write that sets a command of that name to `sent` (`S1-CMD-2`) and
   in a write the redelivery of `S1-CMD-6` now makes for every row it resends (setting `state` sent and `sent_ms`
   = now), before the frame is written. A handler error → the frame is not written and the row keeps its previous
-  state; it is retried at the next reconnect.
+  state; it is retried as `S1-CMD-6` says.
 
 ### Agent commands (`internal/agent/cmd`)
 

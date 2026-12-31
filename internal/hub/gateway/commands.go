@@ -239,7 +239,8 @@ func (s *session) deliver(ctx context.Context, c commandRow, redelivery bool) er
 	}
 	var sent bool
 	var stamp int64
-	err = s.write(ctx, true, func(tx *db.Tx) error {
+	// Not a low-priority write: the row was inserted with a normal one, and it would wait out a low disk unsent.
+	err = s.Write(ctx, func(tx *db.Tx) error {
 		var err error
 		stamp = tx.Now().UnixMilli()
 		sent, err = markSent(ctx, tx, s.peer, s.id, c.ID, stamp, redelivery)
@@ -261,6 +262,9 @@ func (s *session) deliver(ctx context.Context, c commandRow, redelivery bool) er
 		if errors.Is(err, ErrRevoked) || errors.Is(err, db.ErrNotFound) {
 			return errors.Join(ErrAgentOffline, err)
 		}
+		if !errors.Is(err, ErrAgentOffline) {
+			s.deliverLater(c)
+		}
 		return err
 	}
 	if !sent {
@@ -271,6 +275,7 @@ func (s *session) deliver(ctx context.Context, c commandRow, redelivery bool) er
 	if err := s.sendLive(ctx, m); err == nil {
 		return nil
 	}
+	defer s.deliverLater(c) // the connection can outlive a send that ran out of time
 	repair, cancel := clock.WithTimeout(context.WithoutCancel(ctx), clock.Real(), time.Second)
 	defer cancel()
 	if c.Redeliver {
@@ -285,25 +290,87 @@ func (s *session) deliver(ctx context.Context, c commandRow, redelivery bool) er
 	return errors.Join(ErrAgentOffline, err)
 }
 
-func (s *session) redeliver(ctx context.Context) {
+const (
+	firstRedelivery = 5 * time.Second
+	maxRedelivery   = time.Minute
+)
+
+// deliverLater wakes deliverPending for a command that did not go out.
+func (s *session) deliverLater(c commandRow) {
+	if !c.Redeliver {
+		return
+	}
+	select {
+	case s.undelivered <- struct{}{}:
+	default:
+	}
+}
+
+// deliverPending sends what waited for this connect, then lives as long as the session: a command the hub failed to
+// mark as sent (a busy database, a sent hook) goes out a few seconds later, not at the next connect, which can be
+// weeks away (S1-CMD-6).
+func (s *session) deliverPending(ctx context.Context) {
+	var earlier map[string]bool
+	earlier, failed := s.redeliver(ctx, earlier)
+	delay := firstRedelivery
+	for {
+		if !failed {
+			delay = firstRedelivery
+			select {
+			case <-ctx.Done():
+				return
+			case <-s.undelivered:
+			}
+		}
+		if s.g.clock.Sleep(ctx, delay) != nil {
+			return
+		}
+		delay = min(2*delay, maxRedelivery)
+		select {
+		case <-s.undelivered: // this round covers it
+		default:
+		}
+		earlier, failed = s.redeliver(ctx, earlier)
+	}
+}
+
+// redeliver sends the waiting commands, oldest first, and reports whether one is left that this session should try
+// again. earlier holds the commands sent on an earlier connection that this one still has to repeat, nil until the first
+// round has read them: what this connection sent itself is never sent on it twice.
+func (s *session) redeliver(ctx context.Context, earlier map[string]bool) (left map[string]bool, failed bool) {
 	commands, err := deliverableCommands(ctx, s.g.db.Reader(), s.peer, s.g.clock.Now().UnixMilli())
 	if err != nil {
 		if ctx.Err() == nil {
 			s.g.log.WarnContext(ctx, "could not load pending agent commands", "server_id", s.peer.ServerID, "error", err)
 		}
-		return
+		return earlier, true
+	}
+	first := earlier == nil
+	if first {
+		earlier = make(map[string]bool)
+		for _, c := range commands {
+			if c.State == "sent" {
+				earlier[c.ID] = true
+			}
+		}
 	}
 	for _, c := range commands {
+		if !first && (!c.Redeliver || c.State == "sent" && !earlier[c.ID]) {
+			continue
+		}
 		err := s.deliver(ctx, c, c.State == "sent")
 		if err == nil {
+			delete(earlier, c.ID)
 			continue
 		}
 		if ctx.Err() != nil || errors.Is(err, ErrAgentOffline) {
-			return
+			return earlier, false
 		}
-		// One command that failed (a write, a sent hook) stays pending for the next connect; the rest still go (S1-CMD-6).
+		// One command that failed (a write, a sent hook) stays pending for the next try; the rest still go (S1-CMD-6).
 		s.g.log.WarnContext(ctx, "could not deliver agent command", "server_id", s.peer.ServerID, "command_id", c.ID, "error", err)
+		failed = true
 	}
+	return earlier, failed
 }
 
 func (s *session) commandAck(ctx context.Context, id string) error {

@@ -183,7 +183,8 @@ gone; `OnReport` handlers also get the report's envelope `id`.
   Registered → the handler runs inside `Session.Write`; handlers must be idempotent by the report's envelope
   `id` (the agent may resend after a lost ack).
 - **S1-GW-11** Config: `PushConfig(serverID)` builds the same `config` object as `welcome` and sends it to the live
-  session (no session → nil, nothing sent; the next `welcome` carries it). The agent answers `ack{re}`; a missing
+  session (no session → nil, nothing sent; the next `welcome` carries it). The snapshot is taken and sent under one
+  lock per session, so of two pushes at the same time the last one sent is the newest. The agent answers `ack{re}`; a missing
   ack is logged at warn after 30 s, nothing retries. A `welcome` or `config` over `MaxMessage` → error log naming
   each section and its size, session closed `1011` (features prevent it when the config is saved, R-26).
 - **S1-GW-12** `Revoke(serverID, why)`: closes the live session with `4003` (token, workspace) or `4005`
@@ -225,7 +226,8 @@ var ErrAgentOffline = errors.New("agent offline")
   `Redeliver` and later than now. Invalid → an error wrapping `ErrInvalidCommand`, nothing written.
 - **S1-CMD-2** Agent not connected and not `Redeliver` → `ErrAgentOffline`, nothing written. Otherwise one
   `db.Write` inserts the row (`id` = a new ULID, also the envelope id; `state` pending; every `SendOpts` field
-  persisted). After commit, when a session is live: `state` sent, `sent_ms` (one `db.WriteLow`), then the
+  persisted). After commit, when a session is live: `state` sent, `sent_ms` (one `db.Write`, so a low disk does not hold
+  back a command it let in), then the
   `command` frame. A frame write failure turns the row back to `pending` when `Redeliver`, else `failed` with
   error `agent offline`, and `Send` returns `ErrAgentOffline`.
 - **S1-CMD-3** Agent messages, all matched by `(id, peer.ServerID)`: an id that is not a command of this server →
@@ -244,7 +246,9 @@ var ErrAgentOffline = errors.New("agent offline")
 - **S1-CMD-6** Redelivery: after `welcome` and the `OnConnect` handlers, the gateway sends, oldest first, every row
   of that server that is `pending`, or `sent` with `redeliver` 1, and whose `until_ms` is NULL or in the future
   (the agent deduplicates by id, S1-AGT-9). A row the hub fails to send (a database or sent-hook error) keeps its
-  previous state for the next connect, and the later rows are still sent.
+  previous state, and the later rows are still sent. A row with `redeliver` 1 that failed this way, also at its first
+  delivery, is tried again in the same session after 5 s, doubling up to 1 min; a row whose frame went out on this
+  connection is sent again only at the next connect.
 - **S1-CMD-7** Hub restart: nothing in memory is needed. On start, `pending` rows with `redeliver` 0 → `failed`,
   error `hub restarted`; `sent`/`acked` rows keep their times and the sweeper applies S1-CMD-4 to them; `pending`
   redeliver rows wait for the agent (S1-CMD-6).
