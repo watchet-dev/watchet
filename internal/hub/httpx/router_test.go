@@ -313,6 +313,36 @@ func TestS0_HTTP_14_ServerDeadlines(t *testing.T) {
 	}
 }
 
+func TestS0_HTTP_14_DeadlineAnswersBusy(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		wait time.Duration
+		err  error
+		want int
+	}{
+		{"a failure in time", 14 * time.Second, errors.New("query failed"), 500},
+		{"a query stopped by the deadline", 15 * time.Second, errors.New("interrupted"), 503},
+		{"an answer of the handler", 15 * time.Second, &Error{
+			Status: 504, Code: "agent_timeout", Message: "no answer", AgentTimeout: &AgentTimeoutDetails{},
+		}, 504},
+	} {
+		f := clock.NewFake(time.Unix(0, 0))
+		r := fixtureRouter(RouterDeps{Clock: f})
+		r.Handle("GET "+apiPath, access.Public, func(_ http.ResponseWriter, req *http.Request) error {
+			f.Advance(tc.wait)
+			if tc.wait == 15*time.Second {
+				<-req.Context().Done()
+			}
+			return tc.err
+		})
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest("GET", apiPath, nil))
+		if w.Code != tc.want || tc.want == 503 && w.Header().Get("Retry-After") != "1" {
+			t.Errorf("%s = %d, retry %q, want %d", tc.name, w.Code, w.Header().Get("Retry-After"), tc.want)
+		}
+	}
+}
+
 func TestS0_HTTP_15_S0_HTTP_18_CredentialsAndWorkspaceVisibility(t *testing.T) {
 	lookups, cookies, machines, cleanups := 0, 0, 0, 0
 	r := fixtureRouter(RouterDeps{

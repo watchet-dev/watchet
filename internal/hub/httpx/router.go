@@ -514,18 +514,23 @@ func (r *Router) render(w http.ResponseWriter, req *http.Request, err error) {
 	case errors.As(err, &limited):
 		err = &Error{Status: 429, Code: "rate_limited", Message: "too many attempts", RetryAfter: limited.RetryAfter}
 	case errors.Is(err, db.ErrBusy):
-		err = &Error{Status: 503, Code: "busy", Message: "try again shortly"}
+		err = busyError()
 	}
 	id := RequestID(req.Context())
 	if !errors.As(err, &e) || e == nil || !e.renderable() {
 		r.deps.Log.ErrorContext(req.Context(), "HTTP handler failed", "error", redact.String(err.Error()), "request_id", id)
 		e = internalError()
+		if errors.Is(req.Context().Err(), context.DeadlineExceeded) {
+			e = busyError()
+		}
 	}
 	if response, ok := w.(*responseWriter); ok && response.status != 0 {
 		return
 	}
 	writeError(w, id, e)
 }
+
+func busyError() *Error { return &Error{Status: 503, Code: "busy", Message: "try again shortly"} }
 
 func writeError(w http.ResponseWriter, id string, e *Error) {
 	if e.Status == http.StatusUnauthorized && e.Authenticate != "" {
