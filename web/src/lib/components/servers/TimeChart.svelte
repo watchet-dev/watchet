@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { formatStamp } from '#lib/utils/time.js';
+	import { formatStamp, userTz } from '#lib/utils/time.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	// TimeChart: uPlot loaded on demand, a toggling legend for 2+ series (docs/design/app.md
 	// "Charts (uPlot)"). The values under the cursor show in a label in the strip above the plot area: it
@@ -72,6 +72,7 @@
 		void import('uplot').then(({ default: U }) => {
 			if (dead) return;
 			plot?.destroy();
+			const tz = userTz();
 			const opts = chartOptions({
 				width,
 				height,
@@ -81,6 +82,8 @@
 				thresholds,
 				onCursor: handleCursor
 			});
+			// The axis in the zone of the account, as the hover label and the custom range.
+			if (tz) opts.tzDate = (ts) => U.tzDate(new Date(ts * 1000), tz);
 			plot = new U(opts, chartData(ts, series), el);
 			for (const [k, h] of Object.entries(hidden)) plot.setSeries(Number(k) + 1, { show: !h });
 		});

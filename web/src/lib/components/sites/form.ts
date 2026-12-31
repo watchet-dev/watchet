@@ -1,6 +1,7 @@
 // The add/edit site form: its state, defaults and the
 // conversion to the API draft (docs/spec/impl/stage-2/03-api.md, "Writable site fields"; the check
 // types of docs/spec/impl/stage-11/00-tcp-ping.md and docs/spec/impl/stage-22/00-dns-check.md).
+import { fromLocalInput, toLocalInput } from '#lib/utils/time.js';
 import type {
 	DnsMode,
 	DnsType,
@@ -59,6 +60,8 @@ export type SiteForm = {
 	tags: string;
 	/** `datetime-local` value, empty = not muted. */
 	muted_until: string;
+	/** The time `muted_until` was filled from: an untouched field keeps its seconds. */
+	muted_was: number | null;
 	/** Group id, '' = no group. */
 	group_id: string;
 };
@@ -105,6 +108,7 @@ export function emptyForm(): SiteForm {
 		latency_threshold_ms: 0,
 		tags: '',
 		muted_until: '',
+		muted_was: null,
 		group_id: ''
 	};
 }
@@ -136,6 +140,7 @@ export function formFromSite(s: Site, now = Date.now()): SiteForm {
 		latency_threshold_ms: s.latency_threshold_ms,
 		tags: s.tags.join(', '),
 		muted_until: s.muted_until_ms && s.muted_until_ms > now ? toLocalInput(s.muted_until_ms) : '',
+		muted_was: s.muted_until_ms,
 		group_id: s.group_id ?? ''
 	};
 }
@@ -173,7 +178,7 @@ export function toDraft(f: SiteForm): SiteDraft {
 			.filter(Boolean),
 		fail_threshold: f.fail_threshold,
 		latency_threshold_ms: f.latency_threshold_ms,
-		muted_until_ms: f.muted_until ? new Date(f.muted_until).getTime() : null,
+		muted_until_ms: fromLocalInput(f.muted_until, f.muted_was),
 		group_id: f.group_id || null
 	};
 	if (f.type === 'tcp') return { ...shared, type: 'tcp', host: f.host.trim(), port: f.port ?? 0 };
@@ -239,12 +244,6 @@ export function validate(f: SiteForm): Record<string, string> {
 	if (!(f.timeout_s >= 1 && f.timeout_s <= 60)) e.timeout_ms = 'timeout_range';
 	else if (f.timeout_s * 1000 >= f.interval_s * 1000) e.timeout_ms = 'timeout_interval';
 	return e;
-}
-
-/** A unix ms time as a `datetime-local` value in the browser's zone. */
-export function toLocalInput(ms: number): string {
-	const d = new Date(ms - new Date(ms).getTimezoneOffset() * 60_000);
-	return d.toISOString().slice(0, 16);
 }
 
 /** An item of the expected-status grammar: `NNN` or `NNN-NNN`. */

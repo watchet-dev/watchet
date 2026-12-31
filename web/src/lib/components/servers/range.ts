@@ -1,6 +1,7 @@
 // The chart window of the server page (S3-API-4): a preset that ends now or a fixed
 // custom span, and the tier to read.
 import type { Resolution, Series } from '#lib/api/types/servers.js';
+import { fromLocalInput, userTz } from '#lib/utils/time.js';
 import { RANGE_MS, type Range } from './metrics.js';
 
 export type View = { range: Range | 'custom'; from: number; to: number; res: Resolution };
@@ -38,14 +39,17 @@ export function metricsQuery(v: View, now: number, fields: string[], prev?: Seri
 
 export type CustomError = 'invalid' | 'order' | 'span';
 
-/** Two `datetime-local` values (browser zone) as a span the hub accepts. */
+/** Two `datetime-local` values in the user's zone, the one the applied range is shown in, as a span the hub accepts. */
 export function parseCustom(
 	fromText: string,
-	toText: string
+	toText: string,
+	/** The span the inputs were filled from. */
+	was: { from: number; to: number } | null = null,
+	tz = userTz()
 ): { from: number; to: number } | { error: CustomError } {
-	const from = fromText ? new Date(fromText).getTime() : NaN;
-	const to = toText ? new Date(toText).getTime() : NaN;
-	if (Number.isNaN(from) || Number.isNaN(to)) return { error: 'invalid' };
+	const from = fromLocalInput(fromText, was?.from, tz);
+	const to = fromLocalInput(toText, was?.to, tz);
+	if (from == null || to == null) return { error: 'invalid' };
 	if (to <= from) return { error: 'order' };
 	if (to - from > MAX_SPAN_MS) return { error: 'span' };
 	return { from, to };

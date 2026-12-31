@@ -33,6 +33,7 @@ export default {
 	'common.zone.placeholder': 'Pick a time zone',
 	'common.zone.search': 'Find a time zone',
 	'common.zone.none': 'No matches',
+	'common.zone.yours': 'The time is in your time zone, {zone}.',
 	'common.unsaved.title': 'Close the form?',
 	'common.unsaved.text': 'What you entered will be lost.',
 	'common.unsaved.keep': 'Keep editing',

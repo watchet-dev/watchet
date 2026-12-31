@@ -19,7 +19,7 @@
 	import GroupSelect from '#lib/components/groups/GroupSelect.svelte';
 	import SwitchField from '#lib/components/common/SwitchField.svelte';
 	import { errorMessage, fieldErrors } from '#lib/utils/errors.js';
-	import { toLocalInput } from '#lib/components/sites/form.js';
+	import { fromLocalInput, toLocalInput, zoneName } from '#lib/utils/time.js';
 
 	type Props = { open: boolean; slug: string; target: SSLTarget | null; onsaved: () => void };
 	let { open = $bindable(), slug, target, onsaved }: Props = $props();
@@ -44,16 +44,19 @@
 
 	$effect(() => {
 		if (!open) return;
-		host = target?.host ?? '';
-		port = target?.port ?? 443;
-		enabled = target?.enabled ?? true;
-		checkDomain = target ? (target.auto_created ? target.domain_on : target.check_domain) : true;
-		const m = target?.muted_until_ms;
-		muted = m && m > Date.now() ? toLocalInput(m) : '';
-		group = target?.group_id ?? '';
-		initial = untrack(values);
-		errors = {};
-		alert = null;
+		// Only an opening fills the form: the polled target and /me change under it.
+		untrack(() => {
+			host = target?.host ?? '';
+			port = target?.port ?? 443;
+			enabled = target?.enabled ?? true;
+			checkDomain = target ? (target.auto_created ? target.domain_on : target.check_domain) : true;
+			const m = target?.muted_until_ms;
+			muted = m && m > Date.now() ? toLocalInput(m) : '';
+			group = target?.group_id ?? '';
+			initial = values();
+			errors = {};
+			alert = null;
+		});
 	});
 
 	async function handleSubmit(ev: SubmitEvent) {
@@ -64,7 +67,7 @@
 		}
 		saving = true;
 		alert = null;
-		const until = muted ? new Date(muted).getTime() : null;
+		const until = fromLocalInput(muted, target?.muted_until_ms);
 		try {
 			if (target) {
 				const body = canMute
@@ -153,7 +156,7 @@
 						label={t('sites.form.mute_until')}
 						id="ssl-mute"
 						optional
-						help={t('sites.form.mute_until_hint')}
+						help="{t('sites.form.mute_until_hint')} {t('common.zone.yours', { zone: zoneName() })}"
 						error={errors.muted_until_ms}
 					>
 						<Input

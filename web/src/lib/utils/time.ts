@@ -6,6 +6,54 @@ import { auth } from '#lib/stores/auth.svelte.js';
 /** The signed-in user's IANA zone, or undefined for the browser's zone. */
 export const userTz = (): string | undefined => auth.me?.user.tz || undefined;
 
+/** The name of the zone the interface shows times in. */
+export const zoneName = (): string => userTz() ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+const DAY = 86_400_000;
+
+/** How far the wall clock of a zone is ahead of UTC at a time, in ms. */
+function zoneOffset(ms: number, tz: string | undefined): number {
+	const parts = new Intl.DateTimeFormat('en-CA', {
+		timeZone: tz,
+		year: 'numeric',
+		month: 'numeric',
+		day: 'numeric',
+		hour: 'numeric',
+		minute: 'numeric',
+		second: 'numeric',
+		hourCycle: 'h23'
+	}).formatToParts(ms);
+	const v = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+	const wall = Date.UTC(v('year'), v('month') - 1, v('day'), v('hour'), v('minute'), v('second'));
+	return wall - Math.floor(ms / 1000) * 1000;
+}
+
+/** A time as the value of a `datetime-local` input, in the given zone, by default the user's. */
+export function toLocalInput(ms: number, tz = userTz()): string {
+	return new Date(ms + zoneOffset(ms, tz)).toISOString().slice(0, 16);
+}
+
+/**
+ * The time of a `datetime-local` value in the given zone, by default the user's; null when it is empty or
+ * not a date. When the clocks go back an hour comes twice and its first pass counts; when they go forward
+ * a skipped time moves on by the hour. `was` is the time the input was filled from: left as it was, it
+ * gives back that very time.
+ */
+export function fromLocalInput(
+	value: string,
+	was: number | null = null,
+	tz = userTz()
+): number | null {
+	if (was != null && value === toLocalInput(was, tz)) return was;
+	const wall = Date.parse(`${value}Z`);
+	if (Number.isNaN(wall)) return null;
+	// The offsets around a possible clock change of that day.
+	const before = wall - zoneOffset(wall - DAY, tz);
+	const after = wall - zoneOffset(wall + DAY, tz);
+	const real = [before, after].find((ms) => ms + zoneOffset(ms, tz) === wall);
+	return real ?? before;
+}
+
 const steps: [Intl.RelativeTimeFormatUnit, number][] = [
 	['second', 60],
 	['minute', 60],

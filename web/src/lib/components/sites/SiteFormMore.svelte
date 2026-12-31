@@ -5,6 +5,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import Field from '#lib/components/common/Field.svelte';
+	import { zoneName } from '#lib/utils/time.js';
 	import HeadersEditor from './HeadersEditor.svelte';
 	import SwitchField from '#lib/components/common/SwitchField.svelte';
 	import { canCheckSsl, type SiteForm } from './form.js';
@@ -89,7 +90,7 @@
 	label={t('sites.form.mute_until')}
 	id="site-mute"
 	optional
-	help={t('sites.form.mute_until_hint')}
+	help="{t('sites.form.mute_until_hint')} {t('common.zone.yours', { zone: zoneName() })}"
 	error={errors.muted_until_ms}
 >
 	<Input

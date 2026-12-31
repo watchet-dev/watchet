@@ -283,6 +283,9 @@ One layout serves all workspaces and devices of the account. The hub only keeps 
   commands of a server refresh every loaded page, the incidents every 15 s, so a row that left the filter goes. After
   a filter change the old rows are dimmed until the answer and go when it fails; an error stands above the rows, and its
   Retry repeats what failed. `[manual]`
+- **S0-APP-6** Dates and times a person types (a restore's "as of", "Mute until", the custom range of the charts) are read
+  in the time zone of the account, which the form names. An hour that comes twice counts as its first pass, a skipped one
+  moves on by the hour, and an untouched field keeps its exact time. A half-typed "as of" is refused. `[manual]`
 - **S0-APP-9** A dialog that shows a value once (recovery codes, an invite link, a webhook secret, an install command,
   a restore token) closes only by its button, not by Escape or a click outside. `[manual]`
 - **S0-APP-10** A switch in a list shows what the hub holds: after a failed save it stands where it was. `[manual]`
