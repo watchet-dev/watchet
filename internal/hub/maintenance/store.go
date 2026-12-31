@@ -45,6 +45,12 @@ const pruneAudit = `DELETE FROM audit_log WHERE id IN (
 	SELECT id FROM audit_log WHERE ts_ms < ? ORDER BY ts_ms, id LIMIT ?
 )`
 
+// pruneInvites deletes invites some time after they were accepted or expired, with the email address of someone who may
+// never have joined (S1-MNT-7). A revoked one expires too.
+const pruneInvites = `DELETE FROM invites WHERE id IN (
+	SELECT id FROM invites WHERE coalesce(accepted_ms, expires_ms) < ? ORDER BY id LIMIT ?
+)`
+
 func deleteChunk(ctx context.Context, tx *db.Tx, statement string, args ...any) (int64, error) {
 	result, err := tx.ExecContext(ctx, statement, args...)
 	if err != nil {
