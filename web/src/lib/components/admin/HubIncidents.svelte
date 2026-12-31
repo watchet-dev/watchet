@@ -13,12 +13,12 @@
 	// The filter comes from a fixed option list, so it needs no encoding.
 	const list = new Paged<Incident>(
 		() => alertsPath(null, '/incidents') + (stateFilter === 'all' ? '' : `?state=${stateFilter}`),
-		50
+		50,
+		true
 	);
 	$effect(() => {
 		void stateFilter;
-		void list.reload();
-		return list.stop;
+		return list.watch((x) => x.id, 15_000);
 	});
 
 	const states = $derived([

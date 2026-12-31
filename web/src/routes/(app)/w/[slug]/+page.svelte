@@ -20,7 +20,7 @@
 	import ServersCard from '#lib/components/overview/ServersCard.svelte';
 	import SitesCard from '#lib/components/overview/SitesCard.svelte';
 	import StatusHero from '#lib/components/overview/StatusHero.svelte';
-	import { greetingKey, isEmptyWorkspace } from '#lib/components/overview/summary.js';
+	import { greetingKey, isEmptyWorkspace, unreadParts } from '#lib/components/overview/summary.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
 
@@ -45,6 +45,8 @@
 		(channels.data ?? []).filter((c) => c.enabled && c.last_status === 'failed').map((c) => c.name)
 	);
 
+	const unread = $derived(summary.data ? unreadParts(summary.data) : []);
+
 	// Durations of open problems tick every second.
 	let now = $state(Date.now());
 	$effect(() => {
@@ -52,6 +54,8 @@
 		return () => clearInterval(id);
 	});
 </script>
+
+<svelte:head><title>{t('nav.overview')} · {workspace} · Watchet</title></svelte:head>
 
 <div class="mx-auto max-w-[90rem]">
 	<header class="mb-6">
@@ -77,6 +81,13 @@
 								{t('overview.channels.check')}
 							</Button>
 						{/snippet}
+					</Callout>
+				{/if}
+				{#if unread.length}
+					<Callout tone="warning">
+						{t('overview.unread', {
+							names: unread.map((x) => t(x === 'ssl' ? 'ssl.title' : `nav.${x}`)).join(', ')
+						})}
 					</Callout>
 				{/if}
 				{#if isEmptyWorkspace(s)}

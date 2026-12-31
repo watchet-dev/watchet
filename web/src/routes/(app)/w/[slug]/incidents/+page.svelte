@@ -38,13 +38,13 @@
 
 	const list = new Paged<Incident>(
 		() => incidentsPath(slug, { state: stateFilter, source, sourceId, kind }),
-		50
+		50,
+		true
 	);
 	$effect(() => {
-		// Reload page one whenever the workspace or a filter changes.
+		// Page one anew whenever the workspace or a filter changes, then a refresh every 15 s.
 		void [slug, stateFilter, source, sourceId, kind];
-		void list.reload();
-		return list.stop;
+		return list.watch((x) => x.id, 15_000);
 	});
 
 	function handleSource() {

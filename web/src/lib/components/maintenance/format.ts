@@ -1,7 +1,7 @@
 // How a window reads in the lists.
 import type { MaintenanceWindow } from '#lib/api/types/maintenance.js';
 import { t } from '#lib/i18n/index.svelte.js';
-import { formatDate, formatDateTime, formatTime } from '#lib/utils/time.js';
+import { formatDate, formatDateTime, formatTime, toLocalInput } from '#lib/utils/time.js';
 
 /** A local date of the hub (`YYYY-MM-DD…`) as the interface writes dates. */
 const localDate = (iso: string) => formatDate(Date.parse(`${iso.slice(0, 10)}T00:00:00Z`), 'UTC');
@@ -43,16 +43,5 @@ export const untilText = (ms: number, now = Date.now()) =>
 
 /** The next full hour in a zone as the value of a datetime-local input. */
 export function nextHour(zone: string, now = Date.now()): string {
-	const at = new Date(Math.ceil((now + 60_000) / 3_600_000) * 3_600_000);
-	const parts = new Intl.DateTimeFormat('en-CA', {
-		timeZone: zone,
-		year: 'numeric',
-		month: '2-digit',
-		day: '2-digit',
-		hour: '2-digit',
-		minute: '2-digit',
-		hourCycle: 'h23'
-	}).formatToParts(at);
-	const v = (type: string) => parts.find((p) => p.type === type)?.value ?? '00';
-	return `${v('year')}-${v('month')}-${v('day')}T${v('hour')}:${v('minute')}`;
+	return toLocalInput(Math.ceil((now + 60_000) / 3_600_000) * 3_600_000, zone);
 }

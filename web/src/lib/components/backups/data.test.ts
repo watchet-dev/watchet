@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Repo } from '#lib/api/types/backups.js';
-import { groupByServer } from './data.js';
+import { filterServers, groupByServer } from './data.js';
 
 const repo = (id: string, frozen: boolean): Repo =>
 	({
@@ -32,5 +32,23 @@ describe('groupByServer', () => {
 			repos: [repo('old', true), repo('active', false)]
 		});
 		expect(groups.find((g) => g.live)?.repo?.id).toBe('active');
+	});
+});
+
+describe('filterServers', () => {
+	it('offers a server once although its frozen repository is a group of its own', () => {
+		const groups = groupByServer({
+			servers: [],
+			jobs: [],
+			repos: [
+				repo('old', true),
+				repo('live', false),
+				{ ...repo('b', false), server_id: 's2', server_name: 'db-1' }
+			]
+		});
+		expect(filterServers(groups)).toEqual([
+			{ id: 's2', name: 'db-1' },
+			{ id: 's1', name: 'web-1' }
+		]);
 	});
 });

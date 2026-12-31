@@ -7,6 +7,8 @@
 	import LogOut from '@lucide/svelte/icons/log-out';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
+	import { toast } from '#lib/components/common/toast.js';
+	import { errorMessage } from '#lib/utils/errors.js';
 	import AboutDialog from './AboutDialog.svelte';
 	import { initials } from './nav-items.js';
 
@@ -14,6 +16,9 @@
 	let { collapsed }: Props = $props();
 	const user = $derived(auth.me?.user);
 	let aboutOpen = $state(false);
+
+	const signOut = () =>
+		auth.logout().catch((e: unknown) => toast.error(t('shell.sign_out_failed'), errorMessage(e)));
 </script>
 
 {#if user}
@@ -43,7 +48,7 @@
 			<DropdownMenu.Item onSelect={() => (aboutOpen = true)}>
 				<Info class="size-4" aria-hidden="true" />{t('shell.about')}
 			</DropdownMenu.Item>
-			<DropdownMenu.Item onSelect={() => auth.logout()}>
+			<DropdownMenu.Item onSelect={signOut}>
 				<LogOut class="size-4" aria-hidden="true" />{t('shell.sign_out')}
 			</DropdownMenu.Item>
 		</DropdownMenu.Content>

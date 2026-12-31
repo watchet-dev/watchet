@@ -4,7 +4,6 @@
 	import { untrack } from 'svelte';
 	import { ApiError } from '#lib/api/http.js';
 	import Callout from '#lib/components/common/Callout.svelte';
-	import { toLocalInput } from '#lib/components/sites/form.js';
 	import AsOfField from './AsOfField.svelte';
 	import Tabs from '#lib/components/common/Tabs.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -14,7 +13,13 @@
 	import { changed } from '#lib/components/common/unsaved.js';
 	import { issueReadToken } from './data.js';
 	import { when } from './format.js';
-	import { formatDateTime } from '#lib/utils/time.js';
+	import {
+		formatDateTime,
+		formatStamp,
+		fromLocalInput,
+		isHalfTyped,
+		toLocalInput
+	} from '#lib/utils/time.js';
 	import Modal from '#lib/components/common/Modal.svelte';
 	import PasswordForm from './PasswordForm.svelte';
 	import {
@@ -36,6 +41,9 @@
 	const initialAsOf = start == null ? '' : toLocalInput(start);
 	let asOf = $state(initialAsOf);
 	let asOfError = $state('');
+	let asOfInput = $state<HTMLInputElement | null>(null);
+	/** The token is on its way; it is shown only once. */
+	let issuing = $state(false);
 
 	$effect(() => {
 		if (!open) onClose();
@@ -49,13 +57,12 @@
 	);
 
 	async function handleToken(password: string, code: string) {
-		const at = asOf ? new Date(asOf).getTime() : null;
-		asOfError =
-			at == null && !snapshot.present
-				? t('backups.restore.as_of_required')
-				: at != null && at > Date.now()
-					? t('backups.restore.as_of_future')
-					: '';
+		const at = fromLocalInput(asOf, start);
+		// Without this a half-typed time would read as none, and the token as "the repository as it is now".
+		if (isHalfTyped(asOfInput, asOf)) asOfError = t('common.date_incomplete');
+		else if (at == null && !snapshot.present) asOfError = t('backups.restore.as_of_required');
+		else if (at != null && at > Date.now()) asOfError = t('backups.restore.as_of_future');
+		else asOfError = '';
 		if (asOfError) return;
 		try {
 			token = await issueReadToken(slug, snapshot.repo_id, password, at, code);
@@ -74,12 +81,20 @@
 	{title}
 	size={token ? 'xl' : 'md'}
 	{dirty}
+	busy={issuing}
+	held={!!token}
 	description={token ? undefined : t('backups.restore.intro')}
 >
 	{#snippet children(close)}
 		{#if !token}
-			<AsOfField bind:value={asOf} required={!snapshot.present} error={asOfError} />
+			<AsOfField
+				bind:value={asOf}
+				bind:input={asOfInput}
+				required={!snapshot.present}
+				error={asOfError}
+			/>
 			<PasswordForm
+				bind:busy={issuing}
 				action="backup.read_access"
 				submitLabel={t('backups.restore.get')}
 				onSubmit={handleToken}
@@ -92,7 +107,7 @@
 			</Callout>
 			{#if token.as_of_ms != null}
 				<Callout tone="info" class="mb-4">
-					{t('backups.restore.as_of_issued', { time: formatDateTime(token.as_of_ms) })}
+					{t('backups.restore.as_of_issued', { time: formatStamp(token.as_of_ms) })}
 				</Callout>
 			{/if}
 			<div class="mb-3 flex items-end gap-4">
@@ -122,6 +137,9 @@
 				<CodeBlock code={dbCommand(shell, kind, snapshot.file_name)} />
 			{/if}
 			<p class="mt-4 text-[0.8125rem] text-text-tertiary">{t('backups.restore.no_password')}</p>
+			<div class="mt-5 flex justify-end">
+				<Button onclick={() => (open = false)}>{t('common.done')}</Button>
+			</div>
 		{/if}
 	{/snippet}
 </Modal>

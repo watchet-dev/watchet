@@ -11,8 +11,14 @@
 	import { deliveryError } from './deliveryErrors.js';
 	import { alertsPath } from './scope.js';
 
-	type Props = { slug: string | null; channelId: string; size?: 'sm' | 'default' };
-	let { slug, channelId, size = 'sm' }: Props = $props();
+	type Props = {
+		slug: string | null;
+		channelId: string;
+		size?: 'sm' | 'default';
+		/** The hub sent or tried to: the status of the channel changed. */
+		ontested?: () => void;
+	};
+	let { slug, channelId, size = 'sm', ontested }: Props = $props();
 
 	let pending = $state(false);
 	// The raw outcome; its text is chosen at render, so it follows a language switch.
@@ -37,6 +43,7 @@
 		try {
 			const r = await api.post<ChannelTest>(alertsPath(slug, `/channels/${channelId}/test`));
 			result = { ok: r.ok, error: r.error ?? '' };
+			ontested?.();
 		} catch (e) {
 			result = { ok: false, error: '', failure: e };
 		} finally {

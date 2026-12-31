@@ -78,10 +78,9 @@
 		{#snippet actions()}
 			{#if canWrite}
 				<Switch
-					checked={job.enabled}
+					bind:checked={() => job.enabled, (v: boolean) => void jobActions.setEnabled(job, v)}
 					disabled={jobActions.busy || (!job.enabled && !job.source.present)}
 					aria-label={job.enabled ? t('backups.disable') : t('backups.enable')}
-					onCheckedChange={(v: boolean) => jobActions.setEnabled(job, v)}
 				/>
 				<span class="mr-2 text-[0.8125rem] text-text-secondary">
 					{job.enabled ? t('backups.enabled') : t('backups.disabled')}

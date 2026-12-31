@@ -20,6 +20,7 @@
 	import SiteFormMore from './SiteFormMore.svelte';
 	import TestResult from './TestResult.svelte';
 	import { errorMessage } from '#lib/utils/errors.js';
+	import { isHalfTyped } from '#lib/utils/time.js';
 	import { siteFieldErrors } from './fields.js';
 	import { emptyForm, formFromSite, toDraft, validate, type SiteForm } from './form.js';
 
@@ -31,31 +32,42 @@
 	let errors = $state<Record<string, string>>({});
 	let alert = $state<ApiError | null>(null);
 	let loading = $state(false);
+	/** The site to edit is not in the form yet, or could not be read: saving would replace it with defaults. */
+	let unread = $state(false);
 	let saving = $state(false);
 	let testing = $state(false);
 	let tested = $state<CheckResult | null>(null);
+	let muteInput = $state<HTMLInputElement | null>(null);
+	/** Ends with this opening: the sheet can close and open on another site before an answer comes. */
+	let opening = new AbortController();
 
 	$effect(() => {
 		if (!open) return;
+		const ctrl = (opening = new AbortController());
 		errors = {};
 		alert = null;
 		tested = null;
+		loading = testing = false;
 		form = emptyForm();
 		initial = emptyForm();
-		if (siteId) void load(siteId);
+		unread = !!siteId;
+		if (siteId) void load(siteId, ctrl.signal);
+		return () => ctrl.abort();
 	});
 
-	async function load(id: string) {
+	async function load(id: string, signal: AbortSignal) {
 		loading = true;
 		try {
-			const site = await api.get<Site>(ws(slug, `/sites/${id}`));
+			const site = await api.get<Site>(ws(slug, `/sites/${id}`), { signal });
+			if (signal.aborted) return;
+			unread = false;
 			form = formFromSite(site);
 			// A second call would give the header rows other ids and the untouched form would look changed.
 			initial = $state.snapshot(form);
 		} catch (e) {
-			alert = e instanceof ApiError ? e : null;
+			if (!signal.aborted) alert = e instanceof ApiError ? e : null;
 		} finally {
-			loading = false;
+			if (!signal.aborted) loading = false;
 		}
 	}
 
@@ -70,7 +82,9 @@
 		errors = Object.fromEntries(
 			Object.entries(local).map(([k, v]) => [k, t(`sites.form.err.${v}`)])
 		);
-		return Object.keys(local).length === 0;
+		if (isHalfTyped(muteInput, form.muted_until))
+			errors.muted_until_ms = t('common.date_incomplete');
+		return Object.keys(errors).length === 0;
 	}
 
 	function fail(e: unknown) {
@@ -84,16 +98,18 @@
 
 	async function handleTest() {
 		if (!check()) return;
+		const { signal } = opening;
 		testing = true;
 		alert = null;
 		tested = null;
 		try {
 			const body = siteId ? { ...toDraft(form), site_id: siteId } : toDraft(form);
-			tested = await api.post<CheckResult>(ws(slug, '/sites/test'), body);
+			const result = await api.post<CheckResult>(ws(slug, '/sites/test'), body, { signal });
+			if (!signal.aborted) tested = result;
 		} catch (e) {
-			fail(e);
+			if (!signal.aborted) fail(e);
 		} finally {
-			testing = false;
+			if (!signal.aborted) testing = false;
 		}
 	}
 
@@ -117,7 +133,11 @@
 </script>
 
 <Sheet.Root bind:open={() => open, guard.set}>
-	<Sheet.Content class="w-[35rem] gap-0 sm:max-w-[35rem]">
+	<Sheet.Content
+		class="w-[35rem] gap-0 sm:max-w-[35rem]"
+		interactOutsideBehavior={saving ? 'ignore' : 'close'}
+		escapeKeydownBehavior={saving ? 'ignore' : 'close'}
+	>
 		<Sheet.Header class="border-b border-line px-6 py-4">
 			<Sheet.Title>{siteId ? t('sites.form.edit_title') : t('sites.form.add_title')}</Sheet.Title>
 		</Sheet.Header>
@@ -131,22 +151,22 @@
 				{/if}
 				{#if loading}
 					<Skeleton rows={4} height={56} />
-				{:else}
+				{:else if !unread}
 					<SiteFormMain bind:form {errors} editing={!!siteId} {slug} onfail={fail} />
 					<GroupSelect {slug} bind:value={form.group_id} error={errors.group_id} />
 					<Separator class="my-2" />
-					<SiteFormMore bind:form {errors} />
+					<SiteFormMore bind:form bind:muteInput {errors} />
 				{/if}
 				{#if tested}<TestResult result={tested} />{/if}
 			</div>
 			<Sheet.Footer class="flex-row items-center border-t border-line px-6 py-4">
-				<Button variant="outline" disabled={testing || loading} onclick={handleTest}>
+				<Button variant="outline" disabled={testing || unread} onclick={handleTest}>
 					<Play />{testing ? t('sites.test.running') : t('sites.test.now')}
 				</Button>
-				<Button variant="ghost" class="ml-auto" onclick={guard.request}>
+				<Button variant="ghost" class="ml-auto" disabled={saving} onclick={guard.request}>
 					{t('common.cancel')}
 				</Button>
-				<Button type="submit" disabled={saving || loading}>
+				<Button type="submit" disabled={saving || unread}>
 					{siteId ? t('common.save') : t('sites.add')}
 				</Button>
 			</Sheet.Footer>

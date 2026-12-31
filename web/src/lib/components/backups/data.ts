@@ -95,6 +95,10 @@ export function groupByServer(o: Pick<Overview, 'servers' | 'jobs' | 'repos'>): 
 	);
 }
 
+/** The servers of the groups for the filter, each once: a server has a second group for its frozen repository. */
+export const filterServers = (groups: Group[]): { id: string; name: string }[] =>
+	[...new Map(groups.map((g) => [g.serverId, g.serverName]))].map(([id, name]) => ({ id, name }));
+
 export const getJob = (slug: string, id: string, signal?: AbortSignal) =>
 	api.get<Job>(path(slug, `/jobs/${enc(id)}`), { signal });
 

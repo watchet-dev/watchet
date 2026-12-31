@@ -75,10 +75,9 @@
 	</Table.Cell>
 	<Table.Cell>
 		<Switch
-			checked={job.enabled}
+			bind:checked={() => job.enabled, (v: boolean) => void actions.setEnabled(job, v)}
 			disabled={!canWrite || actions.busy || (!job.enabled && !job.source.present)}
 			aria-label={job.enabled ? t('backups.disable') : t('backups.enable')}
-			onCheckedChange={(v: boolean) => actions.setEnabled(job, v)}
 		/>
 	</Table.Cell>
 	<Table.Cell class="text-right whitespace-nowrap">

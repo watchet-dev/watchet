@@ -31,6 +31,7 @@ export default {
 	'shell.user_menu': 'Account menu',
 	'shell.account': 'Account',
 	'shell.sign_out': 'Sign out',
+	'shell.sign_out_failed': 'You are still signed in',
 	'shell.about': 'About Watchet',
 	'shell.about.copyright': '© 2026 The Watchet authors',
 	'shell.about.license':

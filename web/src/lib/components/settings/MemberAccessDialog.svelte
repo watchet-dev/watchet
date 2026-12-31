@@ -2,6 +2,7 @@
 	// Changes a member's role and permission keys (S6-PERM-4). The actor's own keys bound what
 	// can change; the password, and the code with two-factor sign-in on, confirm the change
 	// (member.update, S18-CNF-1).
+	import { untrack } from 'svelte';
 	import { api, ws } from '#lib/api/http.js';
 	import type { Member, Permission, Role } from '#lib/api/types/core.js';
 	import { t } from '#lib/i18n/index.svelte.js';
@@ -44,7 +45,9 @@
 	const dirty = $derived(changed(initial, { role, keys: [...keys].sort() }));
 
 	$effect(() => {
-		if (open) {
+		if (!open) return;
+		// Only an opening fills the form: /me and the member list reload while it is filled in.
+		untrack(() => {
 			role = member.role;
 			const k = member.role === 'developer' ? [...member.permissions] : inviteDefaults(mine);
 			keys = k;
@@ -52,7 +55,7 @@
 			password = code = '';
 			errors = {};
 			message = undefined;
-		}
+		});
 	});
 
 	const roles = $derived([

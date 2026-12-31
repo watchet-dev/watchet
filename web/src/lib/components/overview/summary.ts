@@ -74,9 +74,21 @@ export function daySum(recent: Delivery[], now: number, limit = 20): DayStats {
 	};
 }
 
-/** true while the workspace has nothing to watch yet (first-run checklist). */
+/** The parts of the summary the hub could not read in time: it answers null for them. */
+export const unreadParts = (s: Summary) =>
+	(['sites', 'heartbeats', 'ssl', 'servers', 'errors', 'backups'] as const).filter(
+		(k) => s[k] === null
+	);
+
+/** true while the workspace has nothing to watch yet (first-run checklist); a part that was not read may hold something. */
 export const isEmptyWorkspace = (s: Summary) =>
-	!s.sites?.total && !s.servers?.total && !s.backups?.jobs && !s.ssl?.total;
+	!unreadParts(s).length &&
+	!s.sites?.total &&
+	!s.heartbeats?.total &&
+	!s.servers?.total &&
+	!s.backups?.jobs &&
+	!s.ssl?.total &&
+	!s.errors?.unresolved;
 
 /** Morning / afternoon / evening greeting key for the local hour. */
 export const greetingKey = (hour: number) =>

@@ -110,6 +110,7 @@
 			}
 		}
 		title={t('account.totp.renew_title')}
+		held
 	>
 		<RecoveryCodes codes={fresh} />
 		{#snippet footer()}

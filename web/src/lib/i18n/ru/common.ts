@@ -32,6 +32,8 @@ export default {
 	'common.zone.placeholder': 'Выберите пояс',
 	'common.zone.search': 'Найти часовой пояс',
 	'common.zone.none': 'Ничего не найдено',
+	'common.zone.yours': 'Время в вашем часовом поясе: {zone}.',
+	'common.date_incomplete': 'Укажите дату и время целиком или очистите поле.',
 	'common.unsaved.title': 'Закрыть форму?',
 	'common.unsaved.text': 'Введённые данные пропадут.',
 	'common.unsaved.keep': 'Продолжить ввод',

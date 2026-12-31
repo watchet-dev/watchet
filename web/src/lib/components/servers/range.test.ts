@@ -61,12 +61,15 @@ describe('metricsQuery', () => {
 });
 
 describe('parseCustom', () => {
-	const ms = (s: string) => new Date(s).getTime();
-	it('reads datetime-local values in the browser zone', () => {
-		expect(parseCustom('2026-12-01T10:00', '2026-12-02T10:00')).toEqual({
-			from: ms('2026-12-01T10:00'),
-			to: ms('2026-12-02T10:00')
+	it('S0-APP-6 reads datetime-local values in the zone of the account, over a clock change', () => {
+		expect(parseCustom('2026-10-24T10:00', '2026-10-25T10:00', null, 'Europe/Berlin')).toEqual({
+			from: Date.UTC(2026, 9, 24, 8),
+			to: Date.UTC(2026, 9, 25, 9)
 		});
+	});
+	it('S0-APP-6 keeps the exact span of untouched inputs', () => {
+		const was = { from: Date.UTC(2026, 9, 25, 0, 30, 15), to: Date.UTC(2026, 9, 25, 1, 30, 45) };
+		expect(parseCustom('2026-10-25T02:30', '2026-10-25T02:30', was, 'Europe/Berlin')).toEqual(was);
 	});
 	it('rejects an empty or broken value', () => {
 		expect(parseCustom('', '2026-12-02T10:00')).toEqual({ error: 'invalid' });

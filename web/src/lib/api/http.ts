@@ -45,6 +45,10 @@ export function setUnauthenticatedHandler(fn: () => void) {
 	onUnauthenticated = fn;
 }
 
+/** Counts sign-ins and sign-outs: a 401 to a request sent before one says nothing about the user after it. */
+let session = 0;
+export const newSession = () => void session++;
+
 /** Called on a 403 `totp_required`: a workspace started requiring two-factor sign-in (S18-WS-2). */
 let onTotpRequired: (() => void) | null = null;
 export function setTotpRequiredHandler(fn: () => void) {
@@ -52,6 +56,7 @@ export function setTotpRequiredHandler(fn: () => void) {
 }
 
 export async function request<T>(method: string, path: string, opts: Options = {}): Promise<T> {
+	const asked = session;
 	let url = API + path;
 	if (opts.query) {
 		const q = new URLSearchParams();
@@ -78,9 +83,14 @@ export async function request<T>(method: string, path: string, opts: Options = {
 	}
 
 	if (res.status === 204) return undefined as T;
-	const data: unknown = await (opts.exact ? res.text().then(parseExact) : res.json()).catch(
-		() => null
-	);
+	let data: unknown = null;
+	try {
+		data = await (opts.exact ? res.text().then(parseExact) : res.json());
+	} catch (e) {
+		if (opts.signal?.aborted) throw e;
+		// The hub always sends JSON here, so the answer was cut off or is not the hub's (a proxy, a captive portal).
+		if (res.ok) throw new ApiError(0, 'network', 'Unreadable answer');
+	}
 	if (res.ok) return data as T;
 
 	const b = (data ?? {}) as {
@@ -97,7 +107,8 @@ export async function request<T>(method: string, path: string, opts: Options = {
 		b.request_id ?? res.headers.get('X-Request-Id') ?? '',
 		Number(res.headers.get('Retry-After') ?? 0)
 	);
-	if (res.status === 401 && !path.startsWith('/auth/login')) onUnauthenticated?.();
+	if (res.status === 401 && asked === session && !path.startsWith('/auth/login'))
+		onUnauthenticated?.();
 	if (res.status === 403 && err.code === 'totp_required') onTotpRequired?.();
 	throw err;
 }

@@ -13,6 +13,7 @@ export default {
 	'overview.problem.since': 'Open for {d}',
 
 	'overview.calm.title': 'All systems operational',
+	'overview.calm.no_problems': 'No open incidents',
 	'overview.calm.sites.one': '{n} site up',
 	'overview.calm.sites.other': '{n} sites up',
 	'overview.calm.servers.one': '{n} server online',
@@ -102,6 +103,7 @@ export default {
 
 	'overview.channels.failing':
 		'The last message did not arrive: {names}. Until this is fixed, alerts sent there are lost.',
+	'overview.unread': 'Could not read: {names}. The page tries again by itself.',
 	'overview.channels.check': 'Check the channels',
 
 	'overview.notice.undelivered': 'No channel has delivered this notice yet. Check the channels.',

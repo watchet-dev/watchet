@@ -5,12 +5,18 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import Field from '#lib/components/common/Field.svelte';
+	import { zoneName } from '#lib/utils/time.js';
 	import HeadersEditor from './HeadersEditor.svelte';
 	import SwitchField from '#lib/components/common/SwitchField.svelte';
 	import { canCheckSsl, type SiteForm } from './form.js';
 
-	type Props = { form: SiteForm; errors: Record<string, string> };
-	let { form = $bindable(), errors }: Props = $props();
+	type Props = {
+		form: SiteForm;
+		errors: Record<string, string>;
+		/** The "Mute until" input: a half-typed date shows only in its `validity`. */
+		muteInput?: HTMLInputElement | null;
+	};
+	let { form = $bindable(), errors, muteInput = $bindable(null) }: Props = $props();
 	const sslPossible = $derived(canCheckSsl(form));
 	// The domain is checked through the certificate target (S12-CFG-1).
 	const domainPossible = $derived(sslPossible && form.check_ssl);
@@ -89,7 +95,7 @@
 	label={t('sites.form.mute_until')}
 	id="site-mute"
 	optional
-	help={t('sites.form.mute_until_hint')}
+	help="{t('sites.form.mute_until_hint')} {t('common.zone.yours', { zone: zoneName() })}"
 	error={errors.muted_until_ms}
 >
 	<Input
@@ -97,5 +103,6 @@
 		aria-invalid={!!errors.muted_until_ms}
 		type="datetime-local"
 		bind:value={form.muted_until}
+		bind:ref={() => muteInput, (el) => (muteInput = el)}
 	/>
 </Field>

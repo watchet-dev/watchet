@@ -28,7 +28,7 @@
 	]}
 />
 {#if list.error && list.items.length === 0}
-	<ErrorState error={list.error} onretry={() => void list.reload()} />
+	<ErrorState error={list.error} onretry={() => void list.retry()} />
 {:else if list.loading && list.items.length === 0}
 	<Skeleton class="h-40 rounded-xl" />
 {:else if list.items.length === 0}
@@ -36,7 +36,10 @@
 		<EmptyState title={t(filter ? 'servers.commands.none_state' : 'servers.commands.none')} />
 	</Card.Root>
 {:else}
-	<Card.Root class="gap-0 py-0">
+	{#if list.error}
+		<ErrorState error={list.error} onretry={() => void list.retry()} compact />
+	{/if}
+	<Card.Root class={['gap-0 py-0', list.stale && 'opacity-60']} aria-busy={list.stale}>
 		<ul class="divide-y divide-border-subtle">
 			{#each list.items as c (c.id)}<li class="px-5 py-3"><CommandItem command={c} /></li>{/each}
 		</ul>

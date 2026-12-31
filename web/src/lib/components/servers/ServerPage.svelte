@@ -86,6 +86,8 @@
 	}
 	function handleSaved(s: Server) {
 		server.data = s;
+		// A poll sent before the save would bring the old values back.
+		void server.refresh();
 	}
 	function handleChanged() {
 		void server.refresh();

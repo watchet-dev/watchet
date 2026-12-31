@@ -9,7 +9,7 @@
 	import BackupStats from '#lib/components/backups/BackupStats.svelte';
 	import BackupsTable from '#lib/components/backups/BackupsTable.svelte';
 	import BackupsToolbar from '#lib/components/backups/BackupsToolbar.svelte';
-	import { groupByServer, loadOverview } from '#lib/components/backups/data.js';
+	import { filterServers, groupByServer, loadOverview } from '#lib/components/backups/data.js';
 	import { countByStatus, filterGroups, isJobFilter } from '#lib/components/backups/filters.js';
 	import JobEditSheet from '#lib/components/backups/JobEditSheet.svelte';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
@@ -80,7 +80,7 @@
 		<BackupsToolbar
 			{status}
 			{server}
-			servers={groups.map((g) => ({ id: g.serverId, name: g.serverName }))}
+			servers={filterServers(groups)}
 			{counts}
 			onChange={setFilter}
 		/>

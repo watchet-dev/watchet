@@ -22,6 +22,8 @@ export function useGroups(slug: () => string, kind: () => BulkKind) {
 		return res.start();
 	});
 	const groups = $derived(groupsOf(slug()) ?? []);
+	/** The groups were never read: the list shows none, which does not mean there are none. */
+	const failure = $derived(groupsOf(slug()) ? null : res.error);
 	const filter = $derived(parseGroupFilter(page.url.searchParams.get('group'), groups));
 
 	const setFilter = (v: GroupFilter) =>
@@ -42,6 +44,10 @@ export function useGroups(slug: () => string, kind: () => BulkKind) {
 		get groups() {
 			return groups;
 		},
+		get failure() {
+			return failure;
+		},
+		retry: res.refresh,
 		get filter() {
 			return filter;
 		},

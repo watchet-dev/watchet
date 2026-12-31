@@ -11,8 +11,11 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 
 	const user = $derived(auth.me!.user);
-	let name = $derived(user.name);
-	let tz = $derived(user.tz);
+	// The saved values by themselves: only a change of theirs refills a field, not every reload of /me.
+	const savedName = $derived(user.name);
+	const savedTz = $derived(user.tz);
+	let name = $derived(savedName);
+	let tz = $derived(savedTz);
 	let busy = $state(false);
 	let saved = $state(false);
 	let fields = $state<Record<string, string>>({});

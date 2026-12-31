@@ -1,8 +1,10 @@
 <script lang="ts">
 	import Callout from '#lib/components/common/Callout.svelte';
+	import ErrorState from '#lib/components/common/ErrorState.svelte';
 	// Auth guard + AppShell: loads /me, sends anonymous users to /login?next=,
 	// and shows the "No access" card instead of a workspace page the caller is not a member of, or
-	// the "Turn on two-factor sign-in" card when the workspace requires it (S18-WS-2).
+	// the "Turn on two-factor sign-in" card when the workspace requires it (S18-WS-2). A first /me without an
+	// answer shows the error: only a 401 means signed out.
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { LayoutProps } from './$types';
@@ -22,7 +24,7 @@
 
 	$effect(() => {
 		if (!auth.ready) void auth.load();
-		else if (!auth.me)
+		else if (!auth.me && !auth.leaving)
 			void goto(`/login?next=${encodeURIComponent(page.url.pathname + page.url.search)}`);
 	});
 
@@ -85,7 +87,9 @@
 			tabindex="-1"
 			class="mx-auto w-full max-w-[77.5rem] px-4 pt-5 pb-28 outline-none md:px-10 md:pt-8"
 		>
-			{#if slug && !membership}
+			{#if slug && !membership && auth.error}
+				<ErrorState error={auth.error} onretry={() => auth.load()} />
+			{:else if slug && !membership}
 				{#key slug}<NoAccess {slug} />{/key}
 			{:else if membership?.workspace.totp_required && !auth.me?.user.totp}
 				<TotpRequired name={membership.workspace.name} />
@@ -98,4 +102,10 @@
 		</main>
 	</div>
 	<Toaster />
+{:else if auth.error}
+	<main class="grid min-h-screen place-items-center px-4">
+		<div class="w-full max-w-[30rem]">
+			<ErrorState error={auth.error} onretry={() => auth.load()} />
+		</div>
+	</main>
 {/if}

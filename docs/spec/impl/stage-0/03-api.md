@@ -269,6 +269,36 @@ One layout serves all workspaces and devices of the account. The hub only keeps 
   while it is closed and opens by itself on the page of a hidden section. A right click on a section offers a new
   tab, hiding it (with an undo in the message) or showing it, and the customizing mode. `[manual]`
 
+### What the app shows and keeps
+
+- **S0-APP-1** Only a 401 signs the user out. A `/me` that fails in another way (no network, a 5xx) keeps the signed-in
+  user, and the app asks again after 15 s; when the first `/me` of a tab gets no answer, the page shows the error with
+  Retry instead of the sign-in page. `[manual]`
+- **S0-APP-2** "Sign out" leaves the app only when the hub ended the session or answers 401; otherwise the user stays
+  signed in and a message says so. The sign-in page then opens without the page the user was on. `[manual]`
+- **S0-APP-3** An answer 2xx other than 204 whose body cannot be read (cut off, or a page of a proxy) is a network error:
+  a page keeps its last data and a form stays open. `[manual]`
+- **S0-APP-4** An answer that comes after a newer request of the same view started is dropped, and so is one that comes
+  after the user signed in or out, a 401 included. `[manual]`
+- **S0-APP-5** A list with a filter shows only rows of that filter: the incidents (of a workspace and of the hub) and the
+  commands of a server refresh every loaded page, the incidents every 15 s, so a row that left the filter goes. After
+  a filter change the old rows are dimmed until the answer and go when it fails; an error stands above the rows, and its
+  Retry repeats what failed. `[manual]`
+- **S0-APP-6** Dates and times a person types (a restore's "as of", "Mute until", the custom range of the charts) are read
+  in the time zone of the account, which the form names. An hour that comes twice counts as its first pass, a skipped one
+  moves on by the hour, and an untouched field keeps its exact time. A half-typed "as of" or "Mute until" is
+  refused. `[manual]`
+- **S0-APP-7** An open form keeps what was typed while the app reloads data: `/me`, the member list and a language switch
+  change nothing in it. In the settings of a server a field nobody touched follows a change made elsewhere, so saving
+  sends only what the user edited. A site opens in its form only with its own data, and saves only after they were
+  read. `[manual]`
+- **S0-APP-8** The overview names the parts the hub could not read. It shows the first steps only when every part was
+  read and is empty, and calls all systems operational only when every part was read. A list whose groups could not be
+  read says so instead of "No groups yet". `[manual]`
+- **S0-APP-9** A dialog that shows a value once (recovery codes, an invite link, a webhook secret, an install command,
+  a restore token) closes only by its button, not by Escape or a click outside. `[manual]`
+- **S0-APP-10** A switch in a list shows what the hub holds: after a failed save it stands where it was. `[manual]`
+
 ### Settings (routes 13–14)
 
 - **S0-SET-1** `PATCH` accepts any subset of: `public_url`, `machine_url` (empty string = "same as public URL"),
@@ -399,6 +429,8 @@ type MemberEvent struct {
   entries of those kinds.
 - **S0-AUD-3** No route updates or deletes audit entries; `meta` never contains a secret (canary `S0-A15`), is a
   JSON object built from a typed struct per action, and is at most 4 KiB.
+- **S0-AUD-4** The app shows the action and the details of an entry in words, in the user's language; a code or a field it
+  does not know stays as it is. `[manual]`
 
 ## Access action table (`internal/hub/access`)
 

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CloseGuard } from './closeGuard.svelte.js';
-import { changed } from './unsaved.js';
+import { changed, follow } from './unsaved.js';
 
 describe('changed', () => {
 	const site = { name: '', url: 'https://', interval: 60, enabled: true, headers: [] as string[] };
@@ -75,5 +75,26 @@ describe('CloseGuard', () => {
 		g.set(true);
 		expect(setOpen).toHaveBeenCalledWith(true);
 		expect(g.asking).toBe(false);
+	});
+});
+
+describe('follow', () => {
+	const was = { name: 'web-1', interval_s: 10, tags: ['prod'] };
+
+	it('S0-APP-7 takes a change made elsewhere into the fields nobody touched', () => {
+		const now = { name: 'web-1', interval_s: 60, tags: ['prod', 'eu'] };
+		expect(follow({ ...was, name: 'web-2' }, was, now)).toEqual({
+			name: 'web-2',
+			interval_s: 60,
+			tags: ['prod', 'eu']
+		});
+	});
+
+	it('S0-APP-7 keeps what the user typed over a change of the same field', () => {
+		expect(follow({ ...was, interval_s: 30 }, was, { ...was, interval_s: 60 })).toEqual({
+			name: 'web-1',
+			interval_s: 30,
+			tags: ['prod']
+		});
 	});
 });

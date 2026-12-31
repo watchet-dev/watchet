@@ -65,7 +65,13 @@
 	{t('servers.delete.text')}
 </ConfirmPassword>
 <Dialog.Root bind:open={showCmd}>
-	<Dialog.Content class="sm:max-w-[40rem]">
+	<!-- The install command is shown once: only the button closes it. -->
+	<Dialog.Content
+		class="sm:max-w-[40rem]"
+		showCloseButton={false}
+		interactOutsideBehavior="ignore"
+		escapeKeydownBehavior="ignore"
+	>
 		<Dialog.Header><Dialog.Title>{t('servers.rotate.done')}</Dialog.Title></Dialog.Header>
 		{#if enrollment}
 			<InstallCommand {enrollment} docker={server.docker_enabled} {slug} serverId={server.id} />

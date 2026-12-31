@@ -19,7 +19,7 @@
 	import GroupSelect from '#lib/components/groups/GroupSelect.svelte';
 	import SwitchField from '#lib/components/common/SwitchField.svelte';
 	import { errorMessage, fieldErrors } from '#lib/utils/errors.js';
-	import { toLocalInput } from '#lib/components/sites/form.js';
+	import { fromLocalInput, isHalfTyped, toLocalInput, zoneName } from '#lib/utils/time.js';
 
 	type Props = { open: boolean; slug: string; target: SSLTarget | null; onsaved: () => void };
 	let { open = $bindable(), slug, target, onsaved }: Props = $props();
@@ -29,6 +29,7 @@
 	let enabled = $state(true);
 	let checkDomain = $state(true);
 	let muted = $state('');
+	let muteInput = $state<HTMLInputElement | null>(null);
 	let group = $state('');
 	let errors = $state<Record<string, string>>({});
 	let alert = $state<ApiError | null>(null);
@@ -44,16 +45,19 @@
 
 	$effect(() => {
 		if (!open) return;
-		host = target?.host ?? '';
-		port = target?.port ?? 443;
-		enabled = target?.enabled ?? true;
-		checkDomain = target ? (target.auto_created ? target.domain_on : target.check_domain) : true;
-		const m = target?.muted_until_ms;
-		muted = m && m > Date.now() ? toLocalInput(m) : '';
-		group = target?.group_id ?? '';
-		initial = untrack(values);
-		errors = {};
-		alert = null;
+		// Only an opening fills the form: the polled target and /me change under it.
+		untrack(() => {
+			host = target?.host ?? '';
+			port = target?.port ?? 443;
+			enabled = target?.enabled ?? true;
+			checkDomain = target ? (target.auto_created ? target.domain_on : target.check_domain) : true;
+			const m = target?.muted_until_ms;
+			muted = m && m > Date.now() ? toLocalInput(m) : '';
+			group = target?.group_id ?? '';
+			initial = values();
+			errors = {};
+			alert = null;
+		});
 	});
 
 	async function handleSubmit(ev: SubmitEvent) {
@@ -62,9 +66,13 @@
 			errors = { host: t('sites.form.err.required') };
 			return;
 		}
+		if (isHalfTyped(muteInput, muted)) {
+			errors = { muted_until_ms: t('common.date_incomplete') };
+			return;
+		}
 		saving = true;
 		alert = null;
-		const until = muted ? new Date(muted).getTime() : null;
+		const until = fromLocalInput(muted, target?.muted_until_ms);
 		try {
 			if (target) {
 				const body = canMute
@@ -94,7 +102,11 @@
 </script>
 
 <Sheet.Root bind:open={() => open, guard.set}>
-	<Sheet.Content class="w-[30rem] gap-0 sm:max-w-[30rem]">
+	<Sheet.Content
+		class="w-[30rem] gap-0 sm:max-w-[30rem]"
+		interactOutsideBehavior={saving ? 'ignore' : 'close'}
+		escapeKeydownBehavior={saving ? 'ignore' : 'close'}
+	>
 		<Sheet.Header class="border-b border-line px-6 py-4">
 			<Sheet.Title>
 				{target ? t('ssl.form.edit_title', { host: target.host }) : t('ssl.form.add_title')}
@@ -153,7 +165,7 @@
 						label={t('sites.form.mute_until')}
 						id="ssl-mute"
 						optional
-						help={t('sites.form.mute_until_hint')}
+						help="{t('sites.form.mute_until_hint')} {t('common.zone.yours', { zone: zoneName() })}"
 						error={errors.muted_until_ms}
 					>
 						<Input
@@ -161,6 +173,7 @@
 							aria-invalid={!!errors.muted_until_ms}
 							type="datetime-local"
 							bind:value={muted}
+							bind:ref={() => muteInput, (el) => (muteInput = el)}
 						/>
 					</Field>
 				{:else}
@@ -168,7 +181,9 @@
 				{/if}
 			</div>
 			<Sheet.Footer class="flex-row items-center justify-end border-t border-line px-6 py-4">
-				<Button variant="ghost" onclick={guard.request}>{t('common.cancel')}</Button>
+				<Button variant="ghost" disabled={saving} onclick={guard.request}>
+					{t('common.cancel')}
+				</Button>
 				<Button type="submit" disabled={saving}>
 					{target ? t('common.save') : t('ssl.add')}
 				</Button>
