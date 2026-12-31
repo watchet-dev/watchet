@@ -2,23 +2,26 @@ package sites
 
 import "testing"
 
-func TestS21_BLK_3_DowntimeNeverReadsAs100(t *testing.T) {
+func TestS2_UP_3_S21_BLK_3_DowntimeNeverReadsAs100(t *testing.T) {
 	t.Parallel()
-	full, some := 1.0, 0.9972
-	clean, bad := []UptimeDay{{Pct: &full}, {}}, []UptimeDay{{Pct: &full}, {Pct: &some}}
+	const day = 86400
 	for _, tt := range []struct {
-		name  string
-		share *float64
-		days  []UptimeDay
-		want  *float64
+		name           string
+		down, known    int64
+		share, percent float64
 	}{
-		{"no data", nil, bad, nil}, {"no downtime", &full, clean, &full}, {"already below", &some, bad, &some},
+		{"no downtime", 0, day, 1, 100},
+		{"five minutes in 90 days", 300, 90 * day, 0.9999, 99.99},
+		{"a second in a year", 1, 366 * day, 0.9999, 99.99},
+		{"no noise of a float", 7100, 10000, 0.29, 29},
+		{"nothing but downtime", day, day, 0, 0},
 	} {
-		if got := honest(tt.share, tt.days); got != tt.want {
-			t.Errorf("%s: %v, want %v", tt.name, got, tt.want)
+		totals := uptimeTotals{down: tt.down, known: tt.known}
+		if share, percent := totals.pct(), UptimePercent(tt.down, tt.known); *share != tt.share || *percent != tt.percent {
+			t.Errorf("%s: share %v and %v percent, want %v and %v", tt.name, *share, *percent, tt.share, tt.percent)
 		}
 	}
-	if got := honest(&full, bad); got == nil || *got != 0.9999 {
-		t.Errorf("four minutes down in 90 days: %v, want 0.9999", got)
+	if (uptimeTotals{}).pct() != nil || UptimePercent(0, 0) != nil || percent(nil) != nil {
+		t.Error("a site without data has an uptime")
 	}
 }

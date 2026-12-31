@@ -2,7 +2,6 @@ package sites
 
 import (
 	"context"
-	"math"
 	"slices"
 	"time"
 
@@ -23,14 +22,8 @@ type SLA struct {
 	KnownS       int64    `json:"-"` // the time the uptime is a share of
 }
 
-// UptimePercent is the share of known time that was not down, rounded down to a thousandth: downtime never reads as 100.
-func UptimePercent(down, known int64) *float64 {
-	if known <= 0 {
-		return nil
-	}
-	value := math.Floor((1-float64(down)/float64(known))*1e5+1e-6) / 1e3
-	return &value
-}
+// UptimePercent is the uptime of a report in percent.
+func UptimePercent(down, known int64) *float64 { return percent(uptimeShare(down, known)) }
 
 // liveHours is where the hours begin that may not be rolled up yet, the last three. Everything before them is summed by
 // the database, a year of hours of many sites being too much to hold.

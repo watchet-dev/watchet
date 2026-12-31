@@ -9,7 +9,7 @@
 
 	type Props = { report: SlaReport };
 	let { report }: Props = $props();
-	const percent = (v: number | null) => (v == null ? '—' : formatUptime(v / 100, 3));
+	const percent = (v: number | null) => (v == null ? '—' : formatUptime(v / 100));
 	const seconds = (v: number) => (v ? formatDurationShort(v * 1000) : '—');
 	const rows = $derived(
 		[...report.sites].sort(
