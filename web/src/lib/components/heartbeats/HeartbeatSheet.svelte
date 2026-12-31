@@ -14,6 +14,7 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import CloseConfirm from '#lib/components/common/CloseConfirm.svelte';
 	import { CloseGuard } from '#lib/components/common/closeGuard.svelte.js';
+	import { requestIds } from '#lib/components/common/requestIds.js';
 	import { changed } from '#lib/components/common/unsaved.js';
 	import { errorMessage, fieldErrors, fieldMessage } from '#lib/utils/errors.js';
 	import { userTz } from '#lib/utils/time.js';
@@ -36,6 +37,7 @@
 	let errors = $state<Record<string, string>>({});
 	let alert = $state<ApiError | null>(null);
 	let saving = $state(false);
+	let ridOf = requestIds();
 
 	// Fills the form when the sheet opens; the polled heartbeat must not reset it while it is open.
 	$effect(() => {
@@ -43,6 +45,7 @@
 		untrack(() => {
 			errors = {};
 			alert = null;
+			ridOf = requestIds();
 			form = heartbeat ? formFromHeartbeat(heartbeat, zone()) : emptyForm(zone());
 			initial = $state.snapshot(form);
 		});
@@ -65,7 +68,9 @@
 		alert = null;
 		try {
 			const draft = toDraft(form);
-			const h = heartbeat ? await act.update(heartbeat.id, draft) : await act.create(draft);
+			const h = heartbeat
+				? await act.update(heartbeat.id, draft)
+				: await act.create(draft, ridOf(draft));
 			open = false;
 			onsaved(h);
 		} catch (e) {

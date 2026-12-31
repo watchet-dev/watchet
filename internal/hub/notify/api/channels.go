@@ -52,6 +52,7 @@ type Channel struct {
 type channelRow struct {
 	Channel
 	envelope string
+	rid      *string // of the request that adds the channel, not read back
 }
 
 const channelColumns = `id, name, type, enabled, is_default, lang, tz, config, last_status, last_error, last_sent_ms,
@@ -169,11 +170,13 @@ type createBody struct {
 	Lang      string          `json:"lang"`
 	TZ        string          `json:"tz"`
 	Config    json.RawMessage `json:"config"`
+	RID       *string         `json:"rid"` // a repeated request adds no second channel (S0-HTTP-20)
 }
 
 func (b createBody) Validate() httpx.FieldErrors {
 	f := make(httpx.FieldErrors)
 	f.Add("name", httpx.NameError(b.Name))
+	f.Add("rid", httpx.RIDError(b.RID))
 	if b.Lang != "" {
 		f.Add("lang", httpx.LanguageError(b.Lang))
 	}
@@ -262,6 +265,11 @@ func (a *Routes) createChannel(w http.ResponseWriter, r *http.Request) error {
 		if err := a.Access.Require(ctx, tx, s.manage, s.target); err != nil {
 			return err
 		}
+		if b.RID != nil {
+			if c, err = channelByRID(ctx, tx, s, *b.RID); !errors.Is(err, db.ErrNotFound) {
+				return err
+			}
+		}
 		count, err := countChannels(ctx, tx, s)
 		if err != nil {
 			return err
@@ -280,7 +288,7 @@ func (a *Routes) createChannel(w http.ResponseWriter, r *http.Request) error {
 		if err := insertChannel(ctx, tx, s, channelRow{Channel: Channel{
 			ID: id, Name: name, Type: b.Type, Enabled: orDefault(b.Enabled), IsDefault: orDefault(b.IsDefault),
 			Lang: lang, TZ: tz, CreatedBy: &user.ID,
-		}, envelope: envelope}); err != nil {
+		}, envelope: envelope, rid: b.RID}); err != nil {
 			return err
 		}
 		if c, err = readChannel(ctx, tx, s, id); err != nil {

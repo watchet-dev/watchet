@@ -67,7 +67,7 @@ func (a Routes) createProject(w http.ResponseWriter, r *http.Request) error {
 	}
 	x := b.changes()
 	return a.write(w, r, manage, 201, func(ctx context.Context, tx *db.Tx, ws string) (any, error) {
-		id, err := a.Errors.CreateProject(ctx, tx, a.Quota, ws, x)
+		id, err := a.Errors.CreateProject(ctx, tx, a.Quota, ws, x, b.RID)
 		if err != nil {
 			return nil, err
 		}

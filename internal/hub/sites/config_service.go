@@ -106,8 +106,18 @@ type targetPatchMeta struct {
 	Enabled *enabledChange `json:"enabled,omitempty"`
 }
 
-// CreateSite validates and stores a monitor, its initial state, SSL link and audit.
+// CreateSite validates and stores a monitor, its initial state, SSL link and audit. A repeated request returns the
+// site it already made (S0-HTTP-20).
 func (s *Service) CreateSite(ctx context.Context, tx *db.Tx, limits *quota.Service, ws, actor string, input Fields, lookup HostLookup) (Site, error) {
+	rid, err := httpx.TakeRID(input)
+	if err != nil {
+		return Site{}, err
+	}
+	if rid != nil {
+		if first, err := siteByRID(ctx, tx, ws, *rid); !errors.Is(err, db.ErrNotFound) {
+			return first, err
+		}
+	}
 	site, headers, _, err := s.checkSiteFields(ctx, tx, ws, input, lookup, Site{}, true)
 	if err != nil {
 		return Site{}, err
@@ -119,7 +129,7 @@ func (s *Service) CreateSite(ctx context.Context, tx *db.Tx, limits *quota.Servi
 	if err := limits.Check(ctx, tx, ws, "sites", count); err != nil {
 		return Site{}, err
 	}
-	site.ID = db.NewID(s.clock)
+	site.ID, site.rid = db.NewID(s.clock), rid
 	if err := s.sealSiteHeaders(&site, headers); err != nil {
 		return Site{}, err
 	}

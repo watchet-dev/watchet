@@ -110,7 +110,8 @@ type Heartbeat struct {
 	GroupID          *string
 	Created, Updated int64
 	State
-	token string // the sealed envelope of the ping token
+	token string  // the sealed envelope of the ping token
+	rid   *string // of the request that creates the heartbeat, not read back
 }
 
 // change is what a state transition asks of the alert engine and the status log.

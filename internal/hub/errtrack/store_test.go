@@ -28,7 +28,7 @@ func TestS4_DB_2_ScopedStores(t *testing.T) {
 		if err := workspaces.Create(ctx, tx, "other", "Other", "other"); err != nil {
 			return err
 		}
-		if err := insertProject(ctx, tx, home, 1, "Project", "other", eventID, "test-envelope"); err != nil {
+		if err := insertProject(ctx, tx, home, 1, "Project", "other", eventID, "test-envelope", nil); err != nil {
 			return err
 		}
 		if err := insertIssue(ctx, tx, home, issueRow{id: "issue", fingerprint: strings.Repeat("a", 64), title: "Issue", level: "error", platform: "other"}); err != nil {

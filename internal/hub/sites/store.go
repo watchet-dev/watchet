@@ -22,6 +22,7 @@ type Site struct {
 	Body               string `json:"body"` // plain text; a stored site has it in bodyEnvelope
 	bodyEnvelope       string
 	headerEnvelope     string
+	rid                *string  // of the request that creates the site, not read back
 	DNSType            string   `json:"dns_type"`
 	DNSMode            string   `json:"dns_mode"`
 	DNSRecords         []string `json:"dns_records"`
@@ -130,12 +131,12 @@ func insertSite(ctx context.Context, tx *db.Tx, ws string, s Site) error {
 	now := tx.Now().UnixMilli()
 	if _, err := tx.ExecContext(ctx, `INSERT INTO sites (id,workspace_id,type,host,port,name,url,method,body_sealed,headers,tags,
  interval_s,timeout_ms,expected_status,keyword,keyword_mode,follow_redirects,tls_skip_verify,fail_threshold,
- latency_threshold_ms,check_ssl,check_domain,muted_until_ms,group_id,dns_type,dns_mode,dns_records,dns_server,created,updated)
- VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+ latency_threshold_ms,check_ssl,check_domain,muted_until_ms,group_id,dns_type,dns_mode,dns_records,dns_server,rid,created,updated)
+ VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		s.ID, ws, s.Type, s.Host, s.Port, s.Name, s.URL, s.Method, s.bodyEnvelope, s.headerEnvelope, string(tags), s.IntervalS,
 		s.TimeoutMS, s.ExpectedStatus, s.Keyword, s.KeywordMode, s.FollowRedirects, s.InsecureTLS, s.FailThreshold,
 		s.LatencyThresholdMS, s.CheckSSL, s.CheckDomain, s.MutedUntilMS, s.GroupID, s.DNSType, s.DNSMode, string(records),
-		s.DNSServer, now, now); err != nil {
+		s.DNSServer, s.rid, now, now); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO site_state (site_id,status,status_since_ms)
@@ -158,6 +159,10 @@ const siteSelect = `SELECT s.id,s.name,s.type,s.host,s.port,s.url,s.method,s.bod
 
 func readSite(ctx context.Context, q db.Querier, ws, id string) (Site, error) {
 	return scanSite(q.QueryRowContext(ctx, siteSelect+" AND s.id=?", ws, id))
+}
+
+func siteByRID(ctx context.Context, q db.Querier, ws, rid string) (Site, error) {
+	return scanSite(q.QueryRowContext(ctx, siteSelect+" AND s.rid=?", ws, rid))
 }
 
 type scanner interface{ Scan(...any) error }

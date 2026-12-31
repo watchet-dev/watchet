@@ -27,11 +27,13 @@ CREATE INDEX error_events_received ON error_events (project_id, received_ms);
 CREATE UNIQUE INDEX error_issues_fingerprint ON error_issues (project_id, fingerprint);
 CREATE INDEX error_issues_list ON error_issues (project_id, status, last_seen_ms DESC, id);
 CREATE INDEX error_issues_received ON error_issues (project_id, last_received_ms);
+CREATE UNIQUE INDEX error_projects_rid ON error_projects (workspace_id, rid) WHERE rid IS NOT NULL AND deleted_ms IS NULL;
 CREATE INDEX error_projects_workspace ON error_projects (workspace_id, name, id);
 CREATE INDEX heartbeat_pings_rid ON heartbeat_pings (heartbeat_id, rid, kind) WHERE rid <> '';
 CREATE INDEX heartbeat_pings_time ON heartbeat_pings (heartbeat_id, ts_ms, id);
 CREATE INDEX heartbeats_deadline ON heartbeats (deadline_ms) WHERE deadline_ms IS NOT NULL;
 CREATE INDEX heartbeats_group ON heartbeats (group_id);
+CREATE UNIQUE INDEX heartbeats_rid ON heartbeats (workspace_id, rid) WHERE rid IS NOT NULL;
 CREATE INDEX heartbeats_workspace ON heartbeats (workspace_id, name, id);
 CREATE INDEX incident_messages_incident ON incident_messages (incident_id, created, id);
 CREATE INDEX incidents_held ON incidents (id) WHERE held <> '';
@@ -44,6 +46,7 @@ WHERE accepted_ms IS NULL AND revoked_ms IS NULL;
 CREATE INDEX invites_workspace ON invites (workspace_id, created_ms);
 CREATE INDEX maintenance_runs_workspace ON maintenance_runs (workspace_id, end_ms, id);
 CREATE INDEX maintenance_windows_next ON maintenance_windows (next_start_ms) WHERE next_start_ms IS NOT NULL;
+CREATE UNIQUE INDEX notification_channels_rid ON notification_channels (coalesce(workspace_id, ''), rid) WHERE rid IS NOT NULL;
 CREATE INDEX notification_channels_workspace ON notification_channels (workspace_id, created);
 CREATE INDEX notifications_log_channel ON notifications_log (channel_id, created);
 CREATE INDEX notifications_log_due ON notifications_log (next_attempt_ms) WHERE state = 'pending';
@@ -59,10 +62,12 @@ CREATE INDEX report_sendings_created ON report_sendings (created);
 CREATE UNIQUE INDEX report_sendings_period ON report_sendings (schedule_id, first_day, last_day) WHERE manual = 0;
 CREATE INDEX report_sendings_workspace ON report_sendings (workspace_id, created, id);
 CREATE INDEX servers_group ON servers (group_id);
+CREATE UNIQUE INDEX servers_rid ON servers (workspace_id, rid) WHERE rid IS NOT NULL;
 CREATE INDEX servers_workspace ON servers (workspace_id, name, id);
 CREATE INDEX sessions_expires ON sessions (expires_ms);
 CREATE INDEX sessions_user_active ON sessions (user_id) WHERE revoked_ms IS NULL;
 CREATE INDEX sites_group ON sites (group_id);
+CREATE UNIQUE INDEX sites_rid ON sites (workspace_id, rid) WHERE rid IS NOT NULL;
 CREATE INDEX sites_workspace ON sites (workspace_id, name, id);
 CREATE UNIQUE INDEX ssl_target_sites_site ON ssl_target_sites (site_id);
 CREATE INDEX ssl_targets_group ON ssl_targets (group_id);
@@ -506,7 +511,7 @@ CREATE TABLE error_projects (
     deleted_ms            INTEGER,
     created               INTEGER NOT NULL,
     updated               INTEGER NOT NULL
-, last_event_ms INTEGER) STRICT;
+, last_event_ms INTEGER, rid TEXT CHECK (length(rid) BETWEEN 1 AND 64)) STRICT;
 CREATE TABLE error_user_hashes (
     issue_id TEXT NOT NULL REFERENCES error_issues (id) ON DELETE CASCADE,
     h        BLOB NOT NULL CHECK (length(h) = 16),
@@ -573,7 +578,7 @@ CREATE TABLE heartbeats (
     last_ping_kind   TEXT CHECK (last_ping_kind IN ('start', 'success', 'fail')),
     last_duration_ms INTEGER CHECK (last_duration_ms >= 0),
     created          INTEGER NOT NULL,
-    updated          INTEGER NOT NULL, group_id TEXT REFERENCES item_groups (id) ON DELETE SET NULL,
+    updated          INTEGER NOT NULL, group_id TEXT REFERENCES item_groups (id) ON DELETE SET NULL, rid TEXT CHECK (length(rid) BETWEEN 1 AND 64),
     CHECK (CASE schedule_kind
         WHEN 'period' THEN period_s BETWEEN 60 AND 2678400 AND cron = '' AND time_zone = ''
         ELSE period_s = 0 AND cron <> '' AND time_zone <> '' END),
@@ -778,7 +783,7 @@ CREATE TABLE "notification_channels" (
     updated      INTEGER NOT NULL,
     lang         TEXT NOT NULL DEFAULT 'en' CHECK (lang IN ('en', 'ru')),
     tz           TEXT NOT NULL DEFAULT 'UTC' CHECK (length(tz) BETWEEN 1 AND 64)
-, created_by TEXT REFERENCES users (id)) STRICT;
+, created_by TEXT REFERENCES users (id), rid TEXT CHECK (length(rid) BETWEEN 1 AND 64)) STRICT;
 CREATE TABLE "notifications_log" (
     id              TEXT PRIMARY KEY,
     workspace_id    TEXT REFERENCES workspaces (id),
@@ -887,7 +892,7 @@ CREATE TABLE servers (
     CHECK (json_valid(mounts_exclude) AND json_type(mounts_exclude) = 'array'
            AND json_array_length(mounts_exclude) <= 20 AND length(CAST(mounts_exclude AS BLOB)) <= 2700), nic_exclude TEXT NOT NULL DEFAULT '["lo","veth*","docker*","br-*"]'
     CHECK (json_valid(nic_exclude) AND json_type(nic_exclude) = 'array'
-           AND json_array_length(nic_exclude) <= 20 AND length(CAST(nic_exclude AS BLOB)) <= 700), group_id TEXT REFERENCES item_groups (id) ON DELETE SET NULL, docker_history INTEGER NOT NULL DEFAULT 0 CHECK (docker_history IN (0, 1)),
+           AND json_array_length(nic_exclude) <= 20 AND length(CAST(nic_exclude AS BLOB)) <= 700), group_id TEXT REFERENCES item_groups (id) ON DELETE SET NULL, docker_history INTEGER NOT NULL DEFAULT 0 CHECK (docker_history IN (0, 1)), rid TEXT CHECK (length(rid) BETWEEN 1 AND 64),
     CHECK ((enroll_code_hash IS NULL) = (enroll_expires_ms IS NULL)),
     CHECK ((token_hash IS NULL) = (token_prefix = '')),
     CHECK (connected = 0 OR (session_id IS NOT NULL AND token_hash IS NOT NULL))
@@ -1020,7 +1025,7 @@ CREATE TABLE "sites" (
     dns_records          TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(dns_records)
                              AND json_type(dns_records) = 'array' AND json_array_length(dns_records) <= 20
                              AND length(dns_records) <= 16384),
-    dns_server           TEXT NOT NULL DEFAULT '' CHECK (length(dns_server) <= 270 AND dns_server = lower(dns_server)),
+    dns_server           TEXT NOT NULL DEFAULT '' CHECK (length(dns_server) <= 270 AND dns_server = lower(dns_server)), rid TEXT CHECK (length(rid) BETWEEN 1 AND 64),
     CHECK (timeout_ms < interval_s * 1000),
     CHECK (latency_threshold_ms <= timeout_ms),
     CHECK (method = 'POST' OR body = ''),

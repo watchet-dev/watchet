@@ -8,6 +8,7 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import CloseConfirm from '#lib/components/common/CloseConfirm.svelte';
 	import { CloseGuard } from '#lib/components/common/closeGuard.svelte.js';
+	import { requestIds } from '#lib/components/common/requestIds.js';
 	import { changed } from '#lib/components/common/unsaved.js';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -31,6 +32,7 @@
 	let error = $state<unknown>(null);
 	let warn = $state<unknown>(null);
 	let done = $state<Enrollment | null>(null);
+	let ridOf = requestIds();
 	const nameErr = $derived(error instanceof ApiError ? error.fields.name?.message : undefined);
 	const groupErr = $derived(fieldErrors(error).group_id);
 	const opened = { name: '', tags: '', group: '', cfg: DEFAULT_CONFIG };
@@ -45,6 +47,7 @@
 		name = tags = group = '';
 		cfg = { ...DEFAULT_CONFIG };
 		error = warn = done = null;
+		ridOf = requestIds();
 	});
 
 	async function handleSubmit(e: SubmitEvent) {
@@ -52,11 +55,8 @@
 		busy = true;
 		error = warn = null;
 		try {
-			const r = await api.post<Enrollment>(ws(slug, '/servers'), {
-				name: name.trim(),
-				tags: parseList(tags),
-				group_id: group || null
-			});
+			const draft = { name: name.trim(), tags: parseList(tags), group_id: group || null };
+			const r = await api.post<Enrollment>(ws(slug, '/servers'), { ...draft, rid: ridOf(draft) });
 			done = r;
 			oncreated();
 			const p = r.server ? configPatch(configForm(r.server), cfg) : {};
