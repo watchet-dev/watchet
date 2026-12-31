@@ -63,8 +63,7 @@ func (a *Routes) Register(r *httpx.Router, c clock.Clock) error {
 	ws.Handle("GET /jobs/{id}", access.Member, a.job,
 		httpx.Open("Read a backup job"))
 	ws.Handle("PATCH /jobs/{id}", access.Permitted(workspaces.PermBackupsManage), a.patchJob,
-		httpx.Open("Change the schedule or retention of a backup job"),
-		httpx.Takes("enabled", "schedule", "timeout_s", "label", "retention"))
+		httpx.Open("Change the schedule or retention of a backup job"), httpx.Takes(patchFields))
 	ws.Handle("POST /jobs/{id}/cancel-pending", access.Permitted(workspaces.PermBackupsManage), a.cancelPending,
 		httpx.Open("Withdraw a retention change that waits"))
 	ws.Handle("GET /jobs/{id}/runs", access.Member, a.runs,
@@ -74,7 +73,7 @@ func (a *Routes) Register(r *httpx.Router, c clock.Clock) error {
 	ws.Handle("GET /jobs/{id}/snapshots", access.Member, a.jobSnapshots,
 		httpx.Open("List the stored dumps of a backup job", "limit", "cursor"))
 	ws.Handle("POST /jobs/{id}/run", access.Permitted(workspaces.PermBackupsManage), a.run,
-		httpx.Open("Start a backup now; a repeated request_id starts no second one"), httpx.Takes("request_id"))
+		httpx.Open("Start a backup now; a repeated request_id starts no second one"), httpx.Takes(func() []string { return nil }, "request_id"))
 	ws.Handle("GET /repos", access.Member, a.repos,
 		httpx.Open("List backup repositories", "server", "limit", "cursor"))
 	ws.Handle("POST /repos/{id}/maintain", access.Permitted(workspaces.PermBackupsManage), a.maintain)

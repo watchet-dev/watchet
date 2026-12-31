@@ -107,8 +107,8 @@ func Upgrade() RouteOption { return func(r *route) { r.upgrade = true } }
 type Doc struct {
 	Summary string
 	Query   []string
-	// Fields are the names a body may set when it is decoded into a map, see Takes.
-	Fields []string
+	// Fields returns the names a body may set when it is decoded into a map, see Takes; nil for other bodies.
+	Fields func() []string
 }
 
 // Open lets API tokens call the route and puts it into the API reference. The route's shape is then a promise to
@@ -117,9 +117,10 @@ func Open(summary string, query ...string) RouteOption {
 	return func(r *route) { r.Doc = &Doc{Summary: summary, Query: query} }
 }
 
-// Takes names the fields of an open route's body for the API reference, where the body is a map and not a struct.
-func Takes(fields ...string) RouteOption {
-	return func(r *route) { r.Doc.Fields = fields }
+// Takes names the fields of an open route's body for the API reference, where the body is a map and not a struct: those the
+// code that checks the body knows, and more ones the route takes out before.
+func Takes(known func() []string, more ...string) RouteOption {
+	return func(r *route) { r.Doc.Fields = func() []string { return append(known(), more...) } }
 }
 
 // Confirm records the action whose confirmation a write handler verifies.

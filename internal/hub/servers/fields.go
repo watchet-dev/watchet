@@ -60,6 +60,13 @@ func (s *Service) RegisterFields(f FieldSet) error {
 	return nil
 }
 
+// BodyFields are the names Patch takes (S26-DOC-1), those of other packages once they are registered.
+func (s *Service) BodyFields() []string {
+	fields := slices.AppendSeq([]string{"group_id", "muted_until_ms", "name", "tags"}, maps.Keys(s.writable))
+	slices.Sort(fields)
+	return fields
+}
+
 func (s *Service) Patch(ctx context.Context, tx *db.Tx, ws, id, actor string, fields map[string]json.RawMessage) (Server, error) {
 	keys := slices.Sorted(maps.Keys(fields))
 	if len(keys) == 0 {

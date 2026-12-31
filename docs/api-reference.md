@@ -85,10 +85,11 @@ Change the schedule or retention of a backup job.
 - Needs: `backups.manage`
 - Body, any of:
   - `enabled`: boolean
-  - `schedule`: string
-  - `timeout_s`: integer
   - `label`: string or null
   - `retention`: [backups.Retention](#backupsretention)
+  - `schedule`: string
+  - `shrink_alert`: boolean
+  - `timeout_s`: integer
 - Answer: [backups.JobView](#backupsjobview)
 
 ### POST /backups/jobs/{id}/cancel-pending
@@ -197,7 +198,7 @@ Counts of a workspace: what is up, what is not, open incidents.
 
 List issues.
 
-- Query: `project`, `status`, `level`, `environment`, `q`, `limit`, `cursor`
+- Query: `project`, `status`, `level`, `environment`, `release`, `q`, `limit`, `cursor`
 - Answer:
   - `items`: list of [errtrack.Issue](#errtrackissue)
   - `next_cursor`: string or null
@@ -291,6 +292,7 @@ Create an error project.
   - `alert_include_message`: boolean or null
   - `min_alert_level`: string or null
   - `alert_envs`: list of string or null
+  - `rid`: string or null
 - Answer: [errtrack.ProjectDetail](#errtrackprojectdetail)
 
 ### GET /errors/projects/histogram
@@ -329,6 +331,14 @@ Change an error project, or mute it with muted_until_ms.
   - `min_alert_level`: string or null
   - `alert_envs`: list of string or null
 - Answer: [errtrack.ProjectDetail](#errtrackprojectdetail)
+
+### GET /errors/releases
+
+List the releases of the errors.
+
+- Query: `project`, `q`
+- Answer:
+  - `items`: list of [errtrack.Release](#errtrackrelease)
 
 ## groups
 
@@ -387,8 +397,9 @@ Create a heartbeat monitor.
   - `cron`: string
   - `time_zone`: string
   - `grace_s`: integer
-  - `group_id`: string or null
   - `muted_until_ms`: integer or null
+  - `group_id`: string or null
+  - `rid`
 - Answer: [heartbeats.View](#heartbeatsview)
 
 ### POST /heartbeats/bulk
@@ -425,8 +436,8 @@ Change a heartbeat monitor, or mute it with muted_until_ms.
   - `cron`: string
   - `time_zone`: string
   - `grace_s`: integer
-  - `group_id`: string or null
   - `muted_until_ms`: integer or null
+  - `group_id`: string or null
 - Answer: [heartbeats.View](#heartbeatsview)
 
 ### POST /heartbeats/{id}/pause
@@ -612,6 +623,7 @@ Create a server and get the code its agent installs with.
   - `name`: string
   - `tags`: list of string
   - `group_id`: string or null
+  - `rid`: string or null
 - Answer: [servers.Enrollment](#serversenrollment)
 
 ### POST /servers/bulk
@@ -641,16 +653,18 @@ Change a server, or mute it with muted_until_ms.
 
 - Needs: `servers.manage`
 - Body, any of:
-  - `name`: string
-  - `tags`: list of string
-  - `muted_until_ms`: integer or null
-  - `docker_enabled`
+  - `disk_interval_s`
   - `docker_alert_removed`
+  - `docker_enabled`
+  - `docker_history`
+  - `group_id`: string or null
+  - `mounts_exclude`
+  - `muted_until_ms`: integer or null
+  - `name`: string
+  - `nic_exclude`
   - `sample_interval_s`
   - `send_interval_s`
-  - `disk_interval_s`
-  - `mounts_exclude`
-  - `nic_exclude`
+  - `tags`: list of string
 - Answer: [servers.Server](#serversserver)
 
 ### GET /servers/{id}/commands
@@ -675,12 +689,26 @@ Metrics of a server over time.
 - Query: `from`, `to`, `res`, `fields`
 - Answer: [hostmetrics.SeriesResult](#hostmetricsseriesresult)
 
+### GET /servers/{id}/metrics/containers
+
+CPU and memory of a container over time.
+
+- Query: `name`, `from`, `to`, `res`
+- Answer: [hostmetrics.ContainerSeriesResult](#hostmetricscontainerseriesresult)
+
 ### GET /servers/{id}/metrics/disks
 
 Disk metrics of a server over time.
 
 - Query: `from`, `to`, `res`
 - Answer: [hostmetrics.DiskSeriesResult](#hostmetricsdiskseriesresult)
+
+### GET /servers/{id}/metrics/fans
+
+Fan speeds of a server over time.
+
+- Query: `from`, `to`, `res`
+- Answer: [hostmetrics.FanSeriesResult](#hostmetricsfanseriesresult)
 
 ### GET /servers/{id}/metrics/temperatures
 
@@ -706,32 +734,34 @@ Create a site.
 
 - Needs: `sites.manage`
 - Body, any of:
-  - `type`: string
-  - `name`: string
-  - `url`: string
-  - `host`: string
-  - `port`: integer or null
-  - `group_id`: string or null
-  - `interval_s`: integer
-  - `timeout_ms`: integer
-  - `method`: string
-  - `headers`: object of string by name or ID
   - `body`: string or null
-  - `expected_status`: string
-  - `keyword`: string
-  - `keyword_mode`: string
-  - `follow_redirects`: boolean
-  - `tls_skip_verify`: boolean
-  - `tags`: list of string
-  - `fail_threshold`: integer
-  - `latency_threshold_ms`: integer
-  - `check_ssl`: boolean
   - `check_domain`: boolean
-  - `dns_type`: string
+  - `check_ssl`: boolean
+  - `conditions`: list of [probe.Condition](#probecondition)
   - `dns_mode`: string
   - `dns_records`: list of string
   - `dns_server`: string
+  - `dns_type`: string
+  - `expected_status`: string
+  - `fail_threshold`: integer
+  - `follow_redirects`: boolean
+  - `group_id`: string or null
+  - `headers`: object of string by name or ID
+  - `host`: string
+  - `interval_s`: integer
+  - `keyword`: string
+  - `keyword_mode`: string
+  - `latency_threshold_ms`: integer
+  - `method`: string
   - `muted_until_ms`: integer or null
+  - `name`: string
+  - `port`: integer or null
+  - `tags`: list of string
+  - `timeout_ms`: integer
+  - `tls_skip_verify`: boolean
+  - `type`: string
+  - `url`: string
+  - `rid`
 - Answer: [sites.SiteView](#sitessiteview)
 
 ### POST /sites/bulk
@@ -769,32 +799,33 @@ Change a site, or mute it with muted_until_ms.
 
 - Needs: `sites.manage`
 - Body, any of:
-  - `type`: string
-  - `name`: string
-  - `url`: string
-  - `host`: string
-  - `port`: integer or null
-  - `group_id`: string or null
-  - `interval_s`: integer
-  - `timeout_ms`: integer
-  - `method`: string
-  - `headers`: object of string by name or ID
   - `body`: string or null
-  - `expected_status`: string
-  - `keyword`: string
-  - `keyword_mode`: string
-  - `follow_redirects`: boolean
-  - `tls_skip_verify`: boolean
-  - `tags`: list of string
-  - `fail_threshold`: integer
-  - `latency_threshold_ms`: integer
-  - `check_ssl`: boolean
   - `check_domain`: boolean
-  - `dns_type`: string
+  - `check_ssl`: boolean
+  - `conditions`: list of [probe.Condition](#probecondition)
   - `dns_mode`: string
   - `dns_records`: list of string
   - `dns_server`: string
+  - `dns_type`: string
+  - `expected_status`: string
+  - `fail_threshold`: integer
+  - `follow_redirects`: boolean
+  - `group_id`: string or null
+  - `headers`: object of string by name or ID
+  - `host`: string
+  - `interval_s`: integer
+  - `keyword`: string
+  - `keyword_mode`: string
+  - `latency_threshold_ms`: integer
+  - `method`: string
   - `muted_until_ms`: integer or null
+  - `name`: string
+  - `port`: integer or null
+  - `tags`: list of string
+  - `timeout_ms`: integer
+  - `tls_skip_verify`: boolean
+  - `type`: string
+  - `url`: string
 - Answer: [sites.SiteView](#sitessiteview)
 
 ### POST /sites/{id}/check-now
@@ -858,12 +889,13 @@ Create a certificate host.
 
 - Needs: `sites.manage`
 - Body, any of:
-  - `host`: string
-  - `port`: integer
-  - `enabled`: boolean
   - `check_domain`: boolean
+  - `enabled`: boolean
   - `group_id`: string or null
   - `muted_until_ms`: integer or null
+  - `warn_days`: integer or null
+  - `host`: string
+  - `port`: integer
 - Answer: [sites.TargetView](#sitestargetview)
 
 ### POST /ssl/bulk
@@ -894,10 +926,11 @@ Change a certificate host.
 
 - Needs: `sites.manage`
 - Body, any of:
-  - `enabled`: boolean
   - `check_domain`: boolean
+  - `enabled`: boolean
   - `group_id`: string or null
   - `muted_until_ms`: integer or null
+  - `warn_days`: integer or null
 - Answer: [sites.TargetView](#sitestargetview)
 
 ### POST /ssl/{id}/check-now
@@ -1186,6 +1219,12 @@ Change a status page.
 - `created`: integer
 - `updated`: integer
 - `usage`: [errtrack.ProjectUsage](#errtrackprojectusage)
+
+### errtrack.Release
+
+- `release`: string
+- `first_seen_ms`: integer
+- `last_seen_ms`: integer
 
 ### groups.Group
 
@@ -1485,6 +1524,9 @@ Change a status page.
   - `name`: string
   - `kind`: string
   - `c`: number or null
+- `fans`: list of object
+  - `name`: string
+  - `rpm`: integer or null
 - `docker`: object or null
   - `state`: string
   - `error`: string
@@ -1506,12 +1548,29 @@ Change a status page.
 - `ts_ms`: list of integer
 - `series`: object of list of number or null by name or ID
 
+### hostmetrics.ContainerSeriesResult
+
+- `res`: string
+- `step_s`: integer
+- `ts_ms`: list of integer
+- `cpu`: list of number or null
+- `cpu_max`: list of number or null
+- `mem`: list of number or null
+- `mem_max`: list of number or null
+
 ### hostmetrics.DiskSeriesResult
 
 - `res`: string
 - `step_s`: integer
 - `ts_ms`: list of integer
 - `mounts`: object of [hostmetrics.MountSeries](#hostmetricsmountseries) by name or ID
+
+### hostmetrics.FanSeriesResult
+
+- `res`: string
+- `step_s`: integer
+- `ts_ms`: list of integer
+- `fans`: object of [hostmetrics.FanSeries](#hostmetricsfanseries) by name or ID
 
 ### hostmetrics.TempSeriesResult
 
@@ -1540,6 +1599,7 @@ Change a status page.
 - `expected_status`: string
 - `keyword`: string
 - `keyword_mode`: string
+- `conditions`: list of [probe.Condition](#probecondition)
 - `follow_redirects`: boolean
 - `tls_skip_verify`: boolean
 - `fail_threshold`: integer
@@ -1562,6 +1622,13 @@ Change a status page.
 - `body`: string or null, optional
 - `uptime_24h`: number or null
 
+### probe.Condition
+
+- `source`: string
+- `name`: string
+- `op`: string
+- `value`: string
+
 ### sites.SiteView
 
 - `id`: string
@@ -1582,6 +1649,7 @@ Change a status page.
 - `expected_status`: string
 - `keyword`: string
 - `keyword_mode`: string
+- `conditions`: list of [probe.Condition](#probecondition)
 - `follow_redirects`: boolean
 - `tls_skip_verify`: boolean
 - `fail_threshold`: integer
@@ -1666,6 +1734,7 @@ Change a status page.
 - `hostname_ok`: boolean or null
 - `last_checked_ms`: integer or null
 - `last_ok_ms`: integer or null
+- `warn_days`: integer or null
 - `check_domain`: boolean
 - `domain_on`: boolean
 - `domain`: string
@@ -1824,6 +1893,11 @@ Change a status page.
 - `total`: list of number or null
 - `pct`: list of number or null
 - `pct_max`: list of number or null
+
+### hostmetrics.FanSeries
+
+- `avg`: list of number or null
+- `max`: list of number or null
 
 ### hostmetrics.SensorSeries
 

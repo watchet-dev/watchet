@@ -49,11 +49,11 @@ func (a Routes) registerWrites(r *httpx.Router) error {
 	}
 	ws := r.Workspace("/api/watchet/w/{ws}")
 	ws.Handle("POST /sites", sitesManage, a.createSite, httpx.BodyLimit(160<<10),
-		httpx.Open("Create a site"), httpx.Takes(append(sites.SiteFields(), "rid")...))
+		httpx.Open("Create a site"), httpx.Takes(sites.SiteFields, "rid"))
 	ws.Handle("POST /sites/bulk", sitesManage, a.bulkSites,
 		httpx.Open("Move, pause, resume, mute, unmute or delete up to 100 sites"))
 	ws.Handle("PATCH /sites/{id}", sitesManage, a.patchSite, httpx.BodyLimit(160<<10),
-		httpx.Open("Change a site, or mute it with muted_until_ms"), httpx.Takes(sites.SiteFields()...))
+		httpx.Open("Change a site, or mute it with muted_until_ms"), httpx.Takes(sites.SiteFields))
 	ws.Handle("DELETE /sites/{id}", sitesManage, a.deleteSite,
 		httpx.Open("Delete a site"))
 	ws.Handle("POST /sites/{id}/pause", sitesManage, a.pauseSite,
@@ -61,11 +61,11 @@ func (a Routes) registerWrites(r *httpx.Router) error {
 	ws.Handle("POST /sites/{id}/resume", sitesManage, a.resumeSite,
 		httpx.Open("Resume a site"))
 	ws.Handle("POST /ssl", sitesManage, a.createTarget,
-		httpx.Open("Create a certificate host"), httpx.Takes(sites.TargetFields(true)...))
+		httpx.Open("Create a certificate host"), httpx.Takes(sites.TargetFields, "host", "port"))
 	ws.Handle("POST /ssl/bulk", sitesManage, a.bulkTargets,
 		httpx.Open("Move, pause, resume, mute, unmute or delete up to 100 certificate hosts"))
 	ws.Handle("PATCH /ssl/{id}", sitesManage, a.patchTarget,
-		httpx.Open("Change a certificate host"), httpx.Takes(sites.TargetFields(false)...))
+		httpx.Open("Change a certificate host"), httpx.Takes(sites.TargetFields))
 	ws.Handle("DELETE /ssl/{id}", sitesManage, a.deleteTarget,
 		httpx.Open("Delete a certificate host"))
 	return nil

@@ -80,10 +80,10 @@ func TestS26_ACC_2_S26_ACC_4_S26_ACC_5_S26_DOC_1_OpenRoutes(t *testing.T) {
 					f.want(f.call(f.h.Anon(), req, keeper), 403, "token_delete")
 				}
 				f.want(f.call(f.h.Anon(), req, full), row.expect[3], "")
-				if names := shapes.docs[row.pattern].Doc.Fields; names != nil {
+				if fields := shapes.docs[row.pattern].Doc.Fields; fields != nil {
 					// The route knows every field the reference names and refuses others with bad_request.
 					body := map[string]any{}
-					for _, name := range names {
+					for _, name := range fields() {
 						body[name] = map[string]any{}
 					}
 					req = f.request(row, 3)
@@ -93,6 +93,8 @@ func TestS26_ACC_2_S26_ACC_4_S26_ACC_5_S26_DOC_1_OpenRoutes(t *testing.T) {
 						refusal = "bad_request" // These two answer a wrong type and an unknown field alike.
 					}
 					f.want(f.call(f.h.Anon(), req, full), 400, refusal)
+					// A wrong rid is refused before the other names are looked at.
+					delete(body, "rid")
 					body["no_such_field"] = true
 					f.want(f.call(f.h.Anon(), req, full), 400, "bad_request")
 				}

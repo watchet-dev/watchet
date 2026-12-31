@@ -51,6 +51,11 @@ func (a Routes) listIssues(w http.ResponseWriter, r *http.Request) error {
 	return httpx.WritePage(w, page, rows, func(i errtrack.Issue) []any { return []any{i.LastSeen, i.ID} })
 }
 
+// releaseList is the answer of listReleases.
+type releaseList struct {
+	Items []errtrack.Release `json:"items"`
+}
+
 // listReleases answers without paging: the search narrows the list (S24-REL-4).
 func (a Routes) listReleases(w http.ResponseWriter, r *http.Request) error {
 	query := r.URL.Query()
@@ -59,7 +64,7 @@ func (a Routes) listReleases(w http.ResponseWriter, r *http.Request) error {
 	}
 	ctx := r.Context()
 	list, err := a.Errors.ListReleases(ctx, workspace(ctx), query.Get("project"), query.Get("q"), 50)
-	return respond(w, 200, map[string]any{"items": list}, err)
+	return respond(w, 200, releaseList{list}, err)
 }
 
 func validQuery(query url.Values, allowed ...string) bool {

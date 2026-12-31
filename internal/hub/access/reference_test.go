@@ -97,7 +97,7 @@ func (ref *reference) route(w *strings.Builder, title string, info httpx.RouteIn
 	}
 	if info.Doc.Fields != nil {
 		w.WriteString("- Body, any of:\n")
-		for _, name := range info.Doc.Fields {
+		for _, name := range info.Doc.Fields() {
 			if t := field(out, name); t != nil {
 				fmt.Fprintf(w, "  - `%s`: %s\n", name, ref.name(t))
 			} else {

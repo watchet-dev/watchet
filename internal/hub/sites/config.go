@@ -306,9 +306,9 @@ func targetInputs(target *SSLTarget, create bool) map[string]any {
 	return inputs
 }
 
-// TargetFields are the names a certificate host's body may set (S26-DOC-1).
-func TargetFields(create bool) []string {
-	return slices.Sorted(maps.Keys(targetInputs(new(SSLTarget), create)))
+// TargetFields are the names a change of a certificate host may set (S26-DOC-1).
+func TargetFields() []string {
+	return slices.Sorted(maps.Keys(targetInputs(new(SSLTarget), false)))
 }
 
 func decodeFields(input Fields, known map[string]any, fields httpx.FieldErrors) ([]string, error) {

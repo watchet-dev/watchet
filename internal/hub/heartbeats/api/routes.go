@@ -48,13 +48,13 @@ func (a Routes) Register(r *httpx.Router) error {
 	ws.Handle("GET /heartbeats", access.Member, a.list,
 		httpx.Open("List heartbeat monitors", "limit", "cursor"))
 	ws.Handle("POST /heartbeats", manage, a.create,
-		httpx.Open("Create a heartbeat monitor"), httpx.Takes(append(heartbeats.BodyFields(), "rid")...))
+		httpx.Open("Create a heartbeat monitor"), httpx.Takes(heartbeats.BodyFields, "rid"))
 	ws.Handle("POST /heartbeats/bulk", manage, a.bulk,
 		httpx.Open("Move, pause, resume, mute, unmute or delete up to 100 heartbeat monitors"))
 	ws.Handle("GET /heartbeats/{id}", access.Member, a.get,
 		httpx.Open("Read a heartbeat monitor"))
 	ws.Handle("PATCH /heartbeats/{id}", manage, a.patch,
-		httpx.Open("Change a heartbeat monitor, or mute it with muted_until_ms"), httpx.Takes(heartbeats.BodyFields()...))
+		httpx.Open("Change a heartbeat monitor, or mute it with muted_until_ms"), httpx.Takes(heartbeats.BodyFields))
 	ws.Handle("DELETE /heartbeats/{id}", manage, a.remove,
 		httpx.Open("Delete a heartbeat monitor"))
 	ws.Handle("POST /heartbeats/{id}/pause", manage, a.pause,
