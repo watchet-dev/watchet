@@ -465,7 +465,7 @@ func TestS0_BAK_7_ArchiveOfTheReleasedSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 	version, err := db.MigrationVersion(ctx, old.Reader())
-	if err != nil || version != int64(len(released)) {
+	if sources := provider.ListSources(); err != nil || version != sources[len(sources)-1].Version {
 		t.Fatalf("released schema = %d, %v", version, err)
 	}
 	info, err := selfbackup.New(from, old, a.Keys, clock.Real(), nil).Create(ctx, "cli")
