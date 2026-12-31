@@ -50,6 +50,8 @@ func New(d *db.DB, c clock.Clock, alerts *alerting.Engine) *Service {
 	}
 	s.live = db.NewBatcher(d, db.BatcherOptions{Name: "metrics_live", FlushEvery: 5 * time.Second, MaxRows: 20, QueueCap: 100}, s.write)
 	s.replay = db.NewBatcher(d, db.BatcherOptions{Name: "metrics_replay", FlushEvery: 5 * time.Second, MaxRows: 5, QueueCap: 20, Growth: true}, s.write)
+	s.live.LimitWeight(maxIngestRows, (*ingestItem).rows)
+	s.replay.LimitWeight(maxIngestRows, (*ingestItem).rows)
 	return s
 }
 

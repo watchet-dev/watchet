@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -56,6 +57,29 @@ func TestS0_DB_14_FlushSizeAndTime(t *testing.T) {
 	f.Advance(time.Second)
 	if err := <-done; err != nil || entries(t, d.Reader()) != 3 {
 		t.Fatalf("elapsed threshold error = %v", err)
+	}
+}
+
+func TestS0_DB_14_WeightLimit(t *testing.T) {
+	t.Parallel()
+	d, _ := fixture(t, nil)
+	var batches [][]int
+	b := NewBatcher(d, BatcherOptions{Name: "weight", FlushEvery: time.Hour, MaxRows: 3, QueueCap: 10}, func(_ *Tx, rows []int) error {
+		batches = append(batches, rows)
+		return nil
+	})
+	b.LimitWeight(10, func(row int) int { return row })
+	for _, row := range []int{4, 6, 1, 20, 1, 1, 1, 1} {
+		if err := b.Add(row, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b.Start(t.Context())
+	if err := b.Stop(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if want := [][]int{{4, 6}, {1}, {20}, {1, 1, 1}, {1}}; !reflect.DeepEqual(batches, want) {
+		t.Fatalf("batches = %v, want %v", batches, want)
 	}
 }
 

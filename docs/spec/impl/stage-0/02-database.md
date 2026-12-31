@@ -102,6 +102,8 @@ Store functions take a `Querier` for reads (so they work on the read pool and in
 
 - **S0-DB-14** Rows are flushed in one transaction when `MaxRows` are queued or `FlushEvery` has passed since the
   oldest queued row (fake clock), whichever comes first.
+  A batcher may also have a limit on weight: a batch then ends before the row that would take its weight over it, and
+  a row heavier than the limit is written alone.
 - **S0-DB-15** `done(nil)` is called for every row after its commit. When the batch transaction fails, each row of
   the batch is retried once in its own transaction; rows that fail again get `done(err)`; no row is written twice
   (test: 10 rows with one row violating a constraint → 9 rows stored, one `done(err)`).

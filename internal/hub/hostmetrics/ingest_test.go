@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -128,6 +130,35 @@ func TestS3_ING_3_S3_ING_7_S3_LAT_1_S3_LAT_2_IngestAndDedupe(t *testing.T) {
 		} else if len(rows) != 61 || s.duplicate.Load() != 120 || cache.sample.ts != now || *cache.memPct() != 50 || *cache.diskMaxPct() != 75 {
 			t.Fatal(len(rows), s.duplicate.Load(), cache)
 		}
+	}
+}
+
+func TestS3_ING_3_BatchIsBoundByRows(t *testing.T) {
+	_, s, session, c := fixtureIngest(t, false)
+	ctx := t.Context()
+	big := sample{disks: make([]observedDisk, 64), temps: make([]observedTemp, 64)}
+	batches := make(map[*db.Tx]int)
+	// A revoked item writes nothing, but it is weighed like any other.
+	session.verify = func(_ context.Context, tx *db.Tx) error { batches[tx]++; return gateway.ErrRevoked }
+	done := make(chan error, 8)
+	for range 8 {
+		item := &ingestItem{session: session, peer: session.peer, samples: slices.Repeat([]sample{big}, 10), receivedMS: c.Now().UnixMilli()}
+		if err := s.live.Add(item, func(err error) { done <- err }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c.Advance(5 * time.Second)
+	s.live.Start(ctx)
+	if err := s.live.Stop(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for range 8 {
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := slices.Sorted(maps.Values(batches)); !slices.Equal(got, []int{2, 3, 3}) {
+		t.Fatalf("messages of 1290 rows per transaction = %v", got)
 	}
 }
 

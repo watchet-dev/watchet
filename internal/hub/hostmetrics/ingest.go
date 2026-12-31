@@ -20,6 +20,19 @@ type ingestItem struct {
 	revoked    bool
 }
 
+// maxIngestRows is about how many rows one batch may write: every other write of the hub waits for the transaction
+// (S3-ING-3).
+const maxIngestRows = 5000
+
+// rows is the most rows the item can write.
+func (item *ingestItem) rows() int {
+	n := 0
+	for _, obs := range item.samples {
+		n += 1 + len(obs.disks) + len(obs.temps)
+	}
+	return n
+}
+
 func (s *Service) handleMetrics(_ context.Context, session gateway.Session, envelope proto.Envelope, done func(error)) error {
 	now, peer := s.clock.Now(), session.Peer()
 	msg, err := decodeMetrics(envelope.Data)

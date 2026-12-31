@@ -324,6 +324,8 @@ All readers take the `fs.FS` of `S3-ARCH-1`; tests run them on fixture trees cap
   5 s, `MaxRows` 20, `QueueCap` 100) and `metrics_replay` (`Growth`, `FlushEvery` 5 s, `MaxRows` 5, `QueueCap` 20).
   The item holds the session, the peer, the samples, the replay flag and `received_ms` (hub clock in the handler).
   `Add` → `ErrBusy` → `done(ErrBusy)` (`busy`); `ErrClosed` → `done` with an internal error. While the Stage 0
+  A batch writes at most about 5000 rows (per sample one, plus its disks and sensors) unless a single message has more,
+  so one server cannot hold the writer from everyone else.
   disk guard reports low space (`S0-DB-18`), replayed items fail with `ErrDiskLow` → `busy`, and live items store
   no sample (counted as `skipped`) but still run `S3-ST-2`, the live values, thresholds and containers with the
   admitted samples newer than the last evaluated one, so status and alerts stay correct while the hub protects its
