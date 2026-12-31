@@ -420,7 +420,8 @@ func (s *Service) incidents(ctx context.Context, q db.Querier, ws string, shown 
 	if err != nil {
 		return nil, err
 	}
-	out, ids := []Incident{}, []string{}
+	// The open ones come first, so the cut leaves out only old ones that ended (S21-INC-1).
+	kept := found[:0]
 	for _, o := range found {
 		end := now.UnixMilli()
 		if o.EndMS != nil {
@@ -430,15 +431,21 @@ func (s *Service) incidents(ctx context.Context, q db.Querier, ws string, shown 
 		if inside > 0 && inside >= end-o.StartMS {
 			continue
 		}
+		if kept = append(kept, o); len(kept) == maxIncidents {
+			break
+		}
+	}
+	slices.SortFunc(kept, func(a, b alerting.Outage) int {
+		return cmp.Or(cmp.Compare(b.StartMS, a.StartMS), cmp.Compare(b.ID, a.ID))
+	})
+	out, ids := []Incident{}, []string{}
+	for _, o := range kept {
 		state := Down
 		if o.Degraded {
 			state = Degraded
 		}
 		out = append(out, Incident{Object: shown[o.Object], State: state, StartMS: o.StartMS, EndMS: o.EndMS, Messages: []PublicMessage{}})
 		ids = append(ids, o.ID)
-		if len(out) == maxIncidents {
-			break
-		}
 	}
 	messages, err := messagesOf(ctx, q, ws, ids)
 	for _, m := range messages {
