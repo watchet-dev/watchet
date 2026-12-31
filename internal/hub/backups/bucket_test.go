@@ -228,6 +228,7 @@ func TestS14_HUB_3_S14_STO_1_S14_STO_2_S14_STO_3_S14_STO_4_S14_STO_8_HubBucketOp
 }
 
 func TestS14_STO_5_S14_STO_6_S14_STO_9_S14_LCK_1_S14_LCK_2_S14_LCK_3_S14_LCK_4_TrashViewAndObjectLock(t *testing.T) {
+	t.Parallel()
 	f, m := newBucketFixture(t, "hub", "Enabled", &s3.LockConfig{Enabled: true})
 	h := f.hub
 	start := h.Clock().Now()

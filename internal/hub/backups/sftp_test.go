@@ -228,6 +228,7 @@ func TestS19_STO_1_S19_STO_2_S19_STO_3_S19_STO_4_S19_STO_7_RepositoryOnAServer(t
 }
 
 func TestS19_STO_2_S19_STO_5_S19_STO_6_S19_STO_9_TrashOnAServer(t *testing.T) {
+	t.Parallel()
 	f := newServerFixture(t)
 	h := f.hub
 	f.initialize(t, f.storageFixture, "one")

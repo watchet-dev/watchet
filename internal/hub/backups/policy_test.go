@@ -179,7 +179,8 @@ func waitPolicy(t *testing.T, condition func() bool) {
 func connectPolicyAgent(t *testing.T, f storageFixture, m *policyModule) *gatewaytest.Agent {
 	t.Helper()
 	a := f.hub.WireAgent(t, f.token)
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	// A guard against hangs, not a speed limit: the restic tests run side by side.
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	if err := a.Connect(ctx); err != nil {
 		t.Fatal(err)

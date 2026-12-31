@@ -89,6 +89,7 @@ func TestS5_POL_5_BrakeCountsSeveralWeeks(t *testing.T) {
 
 // A restart in the middle of a window changes nothing for the maintenance in it (S5-POL-6).
 func TestS5_POL_6_BrakeSurvivesARestart(t *testing.T) {
+	t.Parallel()
 	f := newBrakeFixture(t)
 	dumps := files("dump", 8)
 	f.add(t, dumps...)

@@ -139,6 +139,7 @@ func (f answerFunc) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 func TestS14_STO_6_VersionsOfOneKeyAreBounded(t *testing.T) {
+	t.Parallel()
 	const version = "<LastModified>2020-01-01T00:00:00Z</LastModified>"
 	pages, deleted := 0, 0
 	client, err := s3.New(s3.Config{Endpoint: "https://s3.test", Region: "r", Bucket: "bucket", AccessKeyID: "a", SecretAccessKey: "s"},
