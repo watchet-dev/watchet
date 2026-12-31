@@ -14,7 +14,7 @@
 			{title}{#if info}<InfoTip text={info} />{/if}
 		</Card.Title>
 		{#if value}
-			<span class="text-xl font-semibold tabular-nums">
+			<span class="text-xl font-semibold whitespace-nowrap tabular-nums">
 				{value}{#if unit}<span class="ml-0.5 text-xs text-text-tertiary">{unit}</span>{/if}
 			</span>
 		{/if}

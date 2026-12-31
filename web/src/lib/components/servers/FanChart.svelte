@@ -35,6 +35,7 @@
 	const start = $derived(history.data ? cutBefore(history.data, since) : 0);
 	const lines = $derived(fanLines(history.data?.fans ?? {}));
 	const fastest = $derived(Math.max(-1, ...fans.map((f) => f.rpm ?? -1)));
+	const fmt = (v: number) => num(v);
 	const series = $derived(
 		lines.map((l, i) => ({
 			label: l.name,
@@ -60,7 +61,7 @@
 				<TimeChart
 					ts={history.data.ts_ms.slice(start)}
 					{series}
-					fmt={(v) => num(v)}
+					{fmt}
 					visible={visibleFans(lines)}
 				/>
 			{/key}

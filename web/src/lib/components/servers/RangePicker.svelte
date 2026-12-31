@@ -42,7 +42,7 @@
 		onapply={handleCustom}
 	/>
 	<SelectInput
-		class="w-36"
+		class="w-48"
 		aria-label={t('servers.res.label')}
 		bind:value={
 			() => view.res,

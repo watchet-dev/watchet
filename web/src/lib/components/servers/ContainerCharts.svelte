@@ -31,6 +31,7 @@
 	/** The first values are on their way: not for a stopped container or a range in the past. */
 	const waiting = $derived(recording && container.state === 'running' && view.range !== 'custom');
 	const digits = $derived(cpuDigits(shown?.cpu_max ?? []));
+	const cpu = (v: number) => `${num(v, digits)}%`;
 	const lines = (avg: (number | null)[], max: (number | null)[]) => [
 		{ label: t('servers.chart.avg'), values: avg, color: CHART[0] },
 		{ label: t('servers.chart.max'), values: max, color: CHART[0], bandOf: 0 }
@@ -49,11 +50,7 @@
 		value={container.cpu == null ? '' : num(container.cpu, 1)}
 		unit="%"
 	>
-		<TimeChart
-			ts={shown.ts_ms}
-			fmt={(v) => `${num(v, digits)}%`}
-			series={lines(shown.cpu, shown.cpu_max)}
-		/>
+		<TimeChart ts={shown.ts_ms} fmt={cpu} series={lines(shown.cpu, shown.cpu_max)} />
 	</ChartPanel>
 	<ChartPanel
 		title={t('servers.metric.memory')}
