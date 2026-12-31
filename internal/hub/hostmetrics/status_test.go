@@ -72,6 +72,60 @@ func TestS3_ST_3_DeadlineStartGraceAndNetworkHold(t *testing.T) {
 	}
 }
 
+func TestS3_ST_3_HubPauseIsNotSilence(t *testing.T) {
+	for name, back := range map[string]bool{"pause or step forward": false, "step back": true} {
+		t.Run(name, func(t *testing.T) {
+			d, s, session, c := fixtureIngest(t, false)
+			ctx := t.Context()
+			scope := serverScope{"one", "server"}
+			s.network = &fakeNetwork{true, time.Hour}
+			s.started = c.Now().Add(-time.Hour)
+			s.lastCheck = c.Now()
+			live := func() {
+				t.Helper()
+				if err := d.Write(ctx, func(tx *db.Tx) error {
+					return s.write(tx, []*ingestItem{{session: session, peer: session.peer, receivedMS: c.Now().UnixMilli(), samples: []sample{{metricRow: metricRow{ts: c.Now().Unix()}}}}})
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			check := func(want string) {
+				t.Helper()
+				if err := s.checkStatus(ctx); err != nil {
+					t.Fatal(err)
+				}
+				testStatus(t, d, scope, want)
+			}
+			live()
+			if back {
+				// The fake clock only goes forward: leave the state of one that was 10 minutes ahead.
+				s.lastCheck = c.Now().Add(10 * time.Minute)
+				if err := d.Write(ctx, func(tx *db.Tx) error {
+					_, err := tx.ExecContext(tx.Context(), `UPDATE servers SET last_sample_ms=? WHERE id=?`, s.lastCheck.UnixMilli(), scope.id)
+					return err
+				}); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				c.Advance(10 * time.Minute)
+			}
+			check("online")
+			for range 8 {
+				c.Advance(statusTick)
+				check("online")
+			}
+			// A stamp from before the step back is later than now: it must not hide the silence after it.
+			live()
+			for range 9 {
+				c.Advance(statusTick)
+				check("online")
+			}
+			c.Advance(statusTick)
+			check("offline")
+		})
+	}
+}
+
 // droppingNetwork is online for the first check only.
 type droppingNetwork struct{ calls int }
 

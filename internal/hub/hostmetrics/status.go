@@ -27,6 +27,13 @@ func (s *Service) RegisterStatus(sv *servers.Service, ws *workspaces.Service, ne
 // offlineAfter is the liveness deadline in seconds: the agent sends no more often than it samples.
 func offlineAfter(send, sample int) int { return max(90, 3*max(send, sample)) }
 
+const (
+	statusTick = 10 * time.Second
+	// maxStatusGap is the longest time between two checks. More of it means that the hub stood still or that its clock
+	// was set, not that the servers were silent.
+	maxStatusGap = statusTick + 30*time.Second
+)
+
 func (s *Service) statusLoop(ctx context.Context, ticker clock.Ticker) {
 	defer close(s.statusDone)
 	defer ticker.Stop()
@@ -35,11 +42,29 @@ func (s *Service) statusLoop(ctx context.Context, ticker clock.Ticker) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C():
-			if err := s.checkOffline(ctx); err != nil && ctx.Err() == nil {
+			if err := s.checkStatus(ctx); err != nil && ctx.Err() == nil {
 				slog.WarnContext(ctx, "metrics offline check failed", "error", err)
 			}
 		}
 	}
+}
+
+// checkStatus runs once per tick. After a pause of the hub, or a step of its clock, the servers get the same time to
+// report as after its start.
+func (s *Service) checkStatus(ctx context.Context) error {
+	now := s.clock.Now()
+	if gap, jumped := timeJump(s.lastCheck, now); jumped {
+		s.started = now
+		slog.WarnContext(ctx, "the hub stood still or its clock was set, offline checks wait", "gap", gap)
+	}
+	s.lastCheck = now
+	return s.checkOffline(ctx)
+}
+
+// timeJump compares wall times: the monotonic clock of the process stands still while its host sleeps.
+func timeJump(last, now time.Time) (time.Duration, bool) {
+	gap := now.Round(0).Sub(last.Round(0))
+	return gap, gap < 0 || gap > maxStatusGap
 }
 
 func (s *Service) offlineHold(now time.Time) bool {
@@ -56,8 +81,8 @@ func (s *Service) checkOffline(ctx context.Context) error {
 		return err
 	}
 	return s.db.Write(db.WithOp(ctx, "metrics_offline"), func(tx *db.Tx) error {
-		// The network may have dropped while this write waited in the queue (S3-ST-3).
-		if s.offlineHold(tx.Now()) {
+		// The network may have dropped, or the hub stood still, while this write waited in the queue (S3-ST-3).
+		if _, jumped := timeJump(now, tx.Now()); jumped || s.offlineHold(tx.Now()) {
 			return nil
 		}
 		for _, scope := range candidates {

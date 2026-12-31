@@ -19,6 +19,7 @@ func TestS3_ING_2_AdmissionBoundaries(t *testing.T) {
 		{720, 1800223200, 1800223200},
 		{2, 1800223200, 1800223260},
 		{2, 1800223320, 1800223320},
+		{24, 1800230418, 1800144060}, // pruned while the hub's clock ran ahead
 	} {
 		window := newAdmissionWindow(now, test.rawHours, test.pruned)
 		if window.floor != test.wantFloor || window.allows(test.wantFloor-1) || !window.allows(test.wantFloor) {

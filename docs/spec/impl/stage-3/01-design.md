@@ -317,15 +317,16 @@ All readers take the `fs.FS` of `S3-ARCH-1`; tests run them on fixture trees cap
   or before the floor F = max(m(now − min(24 h, `retention_raw_h`)) + 60 s, `metrics_state.raw_pruned_before`),
   where m(x) = x − (x mod 60) is the minute start at or before x and now is `tx.Now()` in Unix seconds, computed
   inside the write transaction. Prune deletes raw rows only before m(now − `retention_raw_h`) and first records
-  that cutoff in `raw_pruned_before` (`S3-MNT-2`), which never decreases. So every admitted sample's dedupe key
+  that cutoff in `raw_pruned_before` (`S3-MNT-2`), which never decreases. A stored cutoff later than now, from a clock that
+  ran ahead, does not count. So every admitted sample's dedupe key
   and its minute's other raw rows are still stored, also after `retention_raw_h` was raised. The rest of the
   message is ingested and acked.
 - **S3-ING-3** Batchers (Stage 0 `db.Batcher`, items = messages): `metrics_live` (normal priority, `FlushEvery`
   5 s, `MaxRows` 20, `QueueCap` 100) and `metrics_replay` (`Growth`, `FlushEvery` 5 s, `MaxRows` 5, `QueueCap` 20).
   The item holds the session, the peer, the samples, the replay flag and `received_ms` (hub clock in the handler).
-  `Add` → `ErrBusy` → `done(ErrBusy)` (`busy`); `ErrClosed` → `done` with an internal error. While the Stage 0
   A batch writes at most about 5000 rows (per sample one, plus its disks and sensors) unless a single message has more,
   so one server cannot hold the writer from everyone else.
+  `Add` → `ErrBusy` → `done(ErrBusy)` (`busy`); `ErrClosed` → `done` with an internal error. While the Stage 0
   disk guard reports low space (`S0-DB-18`), replayed items fail with `ErrDiskLow` → `busy`, and live items store
   no sample (counted as `skipped`) but still run `S3-ST-2`, the live values, thresholds and containers with the
   admitted samples newer than the last evaluated one, so status and alerts stay correct while the hub protects its
@@ -458,14 +459,18 @@ is `max(90 s, 3 × max(send_interval_s, sample_interval_s))`: the agent sends no
 - **S3-ST-1** `servers.status`, `status_since_ms`, `last_sample_ms` (hub receipt time of the newest verified live
   message) and `grace_until_ms` are written only by this package.
 - **S3-ST-2** Liveness, in the ingest transaction of every verified live item, with or without an insert (the
-  disk guard case of `S3-ING-3`): `last_sample_ms` = max(stored, `received_ms`); `pending` or `offline` →
+  disk guard case of `S3-ING-3`): `last_sample_ms` = max(stored, `received_ms`), where a stored value later than now, from
+  a clock that ran ahead, does not count; `pending` or `offline` →
   `online`, `status_since_ms` = now, and `Resolve(server_offline)` with reason `back online`. Freshness is the
   hub's receipt time, so the agent's clock plays no part. Replayed items never run this rule.
 - **S3-ST-3** Offline checker, every 10 s: skipped during the first 90 s after the module started, and while
   `netcheck.Online()` is false or `OnlineFor()` < 2 min. Candidates (read pool): servers `online` in an `active`
   workspace, `last_sample_ms` older than now − deadline, and `grace_until_ms` NULL or past. One `db.Write` per tick
   re-reads each candidate and, when still stale and still `online`, sets `offline`, `status_since_ms` = now and
-  calls `Open(server_offline, critical)` with reason `no data for <N> s` and value N.
+  calls `Open(server_offline, critical)` with reason `no data for <N> s` and value N. When more than 40 s of wall time
+  passed since the last tick, or less than none, the hub stood still (a suspended host, a paused container) or its clock
+  was set: the 90 s start again. Test: a pause of 10 minutes and a step back of 10 minutes open nothing; a server silent
+  after either turns offline at its normal deadline.
 - **S3-ST-4** Token hook (`S3-SRV-1`), in the rotation transaction: `status` `pending`, `status_since_ms` = now,
   `last_sample_ms` NULL, `Resolve(server_offline)` with reason `token rotated`, and a `tx.AfterCommit` that
   removes the server's live state (`S3-ING-6`). Test: rotation followed by re-enrollment and a first live sample before any checker
@@ -552,6 +557,10 @@ and carries `docker` (`S3-ING-5`), on servers with `docker_enabled`. Times are t
   `container_down` rule: nothing opens, open ones resolve with reason `rule disabled`, rows are still tracked.
 - **S3-CTR-6** At most 100 rows per server: a new container beyond that is not tracked, with a warn log once per
   hour.
+- **S3-CTR-7** A container that went (`S3-CTR-2`) and last ran within 24 h leaves a hidden row with `gone_ms` = when it
+  last ran; hidden rows are in no list and no count, at most the 100 newest per server. A container that comes back
+  under that name within 24 h of `gone_ms` starts with `seen_running` 1, so one that never starts after an update opens
+  `container_down` after the delay (owner, 2026-12-31).
 
 ## Alert kinds (`hostmetrics`)
 
@@ -559,10 +568,6 @@ and carries `docker` (`S3-ING-5`), on servers with `docker_enabled`. Times are t
   `cpu` (warning, on, 90, 300 s), `mem` (warning, on, 90, 300 s), `swap` (warning, off, 50, 600 s), `disk`
   (warning, on, 90, 0 s), `load` (warning, on, 2.0, 300 s), `container_down` (warning, on, duration 120 s). None
   is `Point`, `HubLevel` or `Mandatory`. Seeding (`S1-ENG-3`) adds their global rules to existing workspaces at
-- **S3-CTR-7** A container that went (`S3-CTR-2`) and last ran within 24 h leaves a hidden row with `gone_ms` = when it
-  last ran; hidden rows are in no list and no count, at most the 100 newest per server. A container that comes back
-  under that name within 24 h of `gone_ms` starts with `seen_running` 1, so one that never starts after an update opens
-  `container_down` after the delay (owner, 2026-12-31).
   the first start after the upgrade.
 - **S3-ALR-4** `cpu_temp` (warning, on, 80, 300 s) and `disk_temp` (warning, on, 70, 300 s) for source type `server`
   (owner, 2026-12-23). `S3-ALR-1` holds for them, seeding included.
