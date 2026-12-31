@@ -58,12 +58,21 @@ export class IssueView {
 		}
 	}
 
+	#detailCtrl: AbortController | null = null;
+
+	/** The answer for an event chosen before must not land under the newer one. */
 	async loadDetail(eventId: string) {
+		this.#detailCtrl?.abort();
+		const { signal } = (this.#detailCtrl = new AbortController());
 		this.detailError = null;
 		try {
-			this.detail = await api.get<EventDetail>(`${this.path}/events/${eventId}`, { exact: true });
+			const detail = await api.get<EventDetail>(`${this.path}/events/${eventId}`, {
+				exact: true,
+				signal
+			});
+			if (!signal.aborted) this.detail = detail;
 		} catch (e) {
-			this.detailError = toApi(e);
+			if (!signal.aborted) this.detailError = toApi(e);
 		}
 	}
 

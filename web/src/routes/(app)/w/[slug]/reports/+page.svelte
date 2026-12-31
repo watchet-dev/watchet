@@ -69,15 +69,20 @@
 			: null
 	);
 	let report = $state.raw<SlaReport | null>(null);
+	/** The query `report` answers: under newer choices its figures are the old ones. */
+	let answered = $state.raw<unknown>(null);
+	const stale = $derived(!!report && answered !== query);
 	let failure = $state.raw<unknown>(null);
 	let tries = $state(0);
 	$effect(() => {
 		void tries;
-		if (!query) return;
+		const asked = query;
+		if (!asked) return;
 		const ctrl = new AbortController();
-		act.sla(query, ctrl.signal).then(
+		act.sla(asked, ctrl.signal).then(
 			(r) => {
 				report = r;
+				answered = asked;
 				failure = null;
 			},
 			(e: unknown) => {
@@ -144,8 +149,10 @@
 		<Skeleton class="h-24 rounded-xl" />
 		<Skeleton class="h-56 rounded-xl" />
 	{:else if report.sites.length}
-		<SlaTable {report} />
-		<p class="-mt-2 text-xs text-text-tertiary">{t('reports.note', { zone: report.time_zone })}</p>
+		<div class={['flex flex-col gap-3', stale && 'opacity-60']} aria-busy={stale}>
+			<SlaTable {report} />
+			<p class="text-xs text-text-tertiary">{t('reports.note', { zone: report.time_zone })}</p>
+		</div>
 	{:else}
 		<EmptyState title={t('reports.empty.title')} text={t('reports.empty.text')} />
 	{/if}

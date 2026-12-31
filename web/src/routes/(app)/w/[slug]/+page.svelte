@@ -20,7 +20,7 @@
 	import ServersCard from '#lib/components/overview/ServersCard.svelte';
 	import SitesCard from '#lib/components/overview/SitesCard.svelte';
 	import StatusHero from '#lib/components/overview/StatusHero.svelte';
-	import { greetingKey, isEmptyWorkspace } from '#lib/components/overview/summary.js';
+	import { greetingKey, isEmptyWorkspace, unreadParts } from '#lib/components/overview/summary.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { auth } from '#lib/stores/auth.svelte.js';
 
@@ -44,6 +44,8 @@
 	const failingChannels = $derived(
 		(channels.data ?? []).filter((c) => c.enabled && c.last_status === 'failed').map((c) => c.name)
 	);
+
+	const unread = $derived(summary.data ? unreadParts(summary.data) : []);
 
 	// Durations of open problems tick every second.
 	let now = $state(Date.now());
@@ -81,6 +83,13 @@
 				{/if}
 				{#if isEmptyWorkspace(s)}
 					<Checklist
+				{#if unread.length}
+					<Callout tone="warning">
+						{t('overview.unread', {
+							names: unread.map((x) => t(x === 'ssl' ? 'ssl.title' : `nav.${x}`)).join(', ')
+						})}
+					</Callout>
+				{/if}
 						summary={s}
 						hasChannel={channelNames.size > 0}
 						{slug}

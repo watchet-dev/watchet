@@ -21,6 +21,7 @@
 	import { summarize } from './bulk.js';
 	import BulkBar from './BulkBar.svelte';
 	import GroupFilter from './GroupFilter.svelte';
+	import ErrorState from '#lib/components/common/ErrorState.svelte';
 	import GroupsDialog from './GroupsDialog.svelte';
 	import GroupSection from './GroupSection.svelte';
 	import NewGroupDialog from './NewGroupDialog.svelte';
@@ -88,6 +89,7 @@
 </script>
 
 <div class="flex flex-col gap-4">
+	{#if gs.failure}<ErrorState error={gs.failure} onretry={() => void gs.retry()} compact />{/if}
 	{#if canSelect || groups.length || canManage}
 		<div class="flex items-center gap-3">
 			{#if canSelect}
@@ -140,7 +142,14 @@
 </div>
 
 {#if canManage}
-	<GroupsDialog bind:open={manageOpen} {slug} {groups} onchanged={() => void onrefresh()} />
+	<GroupsDialog
+		bind:open={manageOpen}
+		{slug}
+		{groups}
+		failure={gs.failure}
+		onretry={() => void gs.retry()}
+		onchanged={() => void onrefresh()}
+	/>
 {/if}
 {#if canSelect && canManage}
 	<NewGroupDialog

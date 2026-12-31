@@ -102,6 +102,7 @@ export default {
 
 	'overview.channels.failing':
 		'The last message did not arrive: {names}. Until this is fixed, alerts sent there are lost.',
+	'overview.unread': 'Could not read: {names}. The page tries again by itself.',
 	'overview.channels.check': 'Check the channels',
 
 	'overview.notice.undelivered': 'No channel has delivered this notice yet. Check the channels.',

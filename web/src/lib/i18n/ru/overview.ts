@@ -126,6 +126,7 @@ export default {
 
 	'overview.channels.failing':
 		'Последнее сообщение не доставлено: {names}. Пока это не исправлено, оповещения туда теряются.',
+	'overview.unread': 'Не удалось прочитать: {names}. Страница попробует ещё раз сама.',
 	'overview.channels.check': 'Проверить каналы',
 
 	'overview.notice.undelivered': 'Ни один канал ещё не доставил это уведомление. Проверьте каналы.',

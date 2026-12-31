@@ -6,6 +6,7 @@
 	import ConfirmDialog from '#lib/components/common/ConfirmDialog.svelte';
 	import StoppedReports from '#lib/components/reports/StoppedReports.svelte';
 	import Field from '#lib/components/common/Field.svelte';
+	import ErrorState from '#lib/components/common/ErrorState.svelte';
 	import Modal from '#lib/components/common/Modal.svelte';
 	import { changed } from '#lib/components/common/unsaved.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -17,8 +18,16 @@
 	import { sortGroups } from './sections.js';
 	import { loadGroups } from './store.svelte.js';
 
-	type Props = { open: boolean; slug: string; groups: Group[]; onchanged: () => void };
-	let { open = $bindable(), slug, groups, onchanged }: Props = $props();
+	type Props = {
+		open: boolean;
+		slug: string;
+		groups: Group[];
+		/** Why the groups were never read; without them "No groups yet" would be a guess. */
+		failure?: unknown;
+		onretry?: () => void;
+		onchanged: () => void;
+	};
+	let { open = $bindable(), slug, groups, failure = null, onretry, onchanged }: Props = $props();
 
 	let name = $state('');
 	let error = $state<string>();
@@ -78,7 +87,9 @@
 			{t('groups.dialog.add')}
 		</Button>
 	</form>
-	{#if groups.length === 0}
+	{#if failure}
+		<ErrorState class="mt-4" error={failure} {onretry} />
+	{:else if groups.length === 0}
 		<p class="py-6 text-center text-sm text-text-tertiary">{t('groups.dialog.empty')}</p>
 	{:else}
 		<ul class="mt-3 max-h-[50vh] divide-y divide-border-subtle overflow-y-auto">
