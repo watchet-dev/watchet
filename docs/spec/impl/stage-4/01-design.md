@@ -93,12 +93,15 @@ Routes 113–115 (03-api.md) use policy `Machine("sentry")`, `Hosts(AnyHost)`, `
 - **S4-ING-4** Origin: when the request has an `Origin` header and the project's `allowed_origins` is non-empty,
   the origin (lower-cased, default port removed; `null` never matches) must equal one entry, else 403 `forbidden`.
   Requests without `Origin` (server SDKs) skip this check.
-- **S4-ING-5** Slots: the request then takes its project's slot (1), waiting at most 2 s; a project that already
-  has 16 waiting requests, or a wait that times out, → 429 `rate_limited` with `Retry-After: 5`. The wait reads no
-  body. A hub-wide slot (4) is taken only by the handler once the whole compressed body has arrived (`S4-ING-8`),
-  waiting at most 2 s, a timeout → the same 429; so requests waiting on one project, or sending their body slowly,
-  never hold hub-wide slots (test: four projects with stalled bodies, a fifth project still answers 200). Slots are
-  released by the authenticator's cleanup when the request ends, whatever the outcome.
+- **S4-ING-5** Slots: a project has at most 17 requests in work; the next one → 429 `rate_limited` with
+  `Retry-After: 5` at once. Only when its whole compressed body has arrived (`S4-ING-8`) does a request take its
+  project's processing slot (1) and then a hub-wide one (4), waiting at most 2 s for each; a timeout → the same 429. So
+  a slow sender keeps neither its own project nor another one from being served (tests: 16 stalled bodies of a project,
+  its next request answers 200; four projects with stalled bodies, a fifth one answers 200).
+  Memory of the bodies: up to 64 KiB a body needs no place; a larger one takes one of its project's two places as soon
+  as it passes 64 KiB, waiting at most 2 s; the bodies of all requests in work together hold at most 16 MiB. Without a
+  place or memory → the same 429. All of it is released by the authenticator's cleanup when the request ends, whatever
+  the outcome.
 - **S4-ING-6** Rate: events are charged, not requests, because browser SDKs send a `session` envelope with every page
   view. The authenticator takes one token from the project's request bucket (ten times `rate_limit_per_min` per
   minute, burst twice that) and looks, without taking a token, at the project's event bucket (rule:
@@ -115,7 +118,7 @@ Routes 113–115 (03-api.md) use policy `Machine("sentry")`, `Hosts(AnyHost)`, `
 - **S4-ING-8** The handler sets the read deadline to now + 10 s and picks the decoder by `Content-Encoding`: absent
   or `identity` → as is; `gzip` → `compress/gzip`; `deflate` → `compress/zlib`; anything else, including a list of
   several encodings → 415 `unsupported_media_type`. It then reads the whole compressed body into memory, takes the
-  hub-wide slot (`S4-ING-5`) and decodes the buffered body. The decoded stream is limited to 5 MiB. Reading past
+  slots for processing (`S4-ING-5`) and decodes the buffered body. The decoded stream is limited to 5 MiB. Reading past
   the decoded limit, or past the route's 1 MiB compressed limit (the router's `http.MaxBytesError`, also for a
   chunked body without `Content-Length`) → 413 `payload_too_large`. Another decoding error (a corrupt gzip stream,
   a bad checksum) or read error → 400 `bad_request`. In every one of these cases nothing of the request is written, also

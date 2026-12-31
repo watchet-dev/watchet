@@ -112,8 +112,9 @@ User counts use hashes that are only valid inside the project. Each privacy chan
 - A request may be up to 1 MiB, 5 MiB decompressed, with gzip or deflate; anything larger gets 413, another
   encoding 415. An envelope holds at most 100 items and 10 events, 1 MiB each; the rest are dropped. A stored
   event is trimmed to 64 KiB.
-- A project handles one request at a time with up to 16 waiting, the hub four at a time. A request that cannot
-  start within two seconds gets 429 with `Retry-After: 5`.
+- A project processes one request at a time and the hub four, each once it has arrived completely, so a slow sender
+  does not hold up the others. A project may have 17 requests in work, two of them over 64 KiB compressed. A request
+  over these limits, or one that cannot start within two seconds, gets 429 with `Retry-After: 5`.
 - The same event ID is accepted once within 24 hours.
 - The **Storage** card of a project shows its events, issues and the events it dropped, by reason.
 

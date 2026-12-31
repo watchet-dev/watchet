@@ -220,54 +220,129 @@ func waitForSlotWaiters(t *testing.T, f ingestTest, want int) {
 	}
 }
 
-func TestS4_ING_5_ProjectAdmission(t *testing.T) {
-	t.Parallel()
-	f := ingestFixture(t)
+// stall sends a request whose body delivers head and then waits; it returns once the hub waits for the rest.
+func (f ingestTest) stall(t *testing.T, head string) (*holdBody, <-chan *httptest.ResponseRecorder) {
+	t.Helper()
 	holder := &holdBody{started: make(chan struct{}), released: make(chan struct{})}
 	t.Cleanup(func() { _ = holder.Close() })
-	run := func(body io.Reader) <-chan *httptest.ResponseRecorder {
-		result := make(chan *httptest.ResponseRecorder, 1)
-		go func() { result <- f.req("POST", validPath, body, nil) }()
-		return result
-	}
-	first := run(holder)
+	result := f.send(io.MultiReader(strings.NewReader(head), holder))
 	select {
 	case <-holder.started:
 	case <-t.Context().Done():
-		t.Fatal("first request did not read")
+		t.Fatal("the hub did not read the body")
 	}
-	pending := make([]<-chan *httptest.ResponseRecorder, 16)
-	for i := range pending {
-		pending[i] = run(strings.NewReader("{}"))
-	}
-	waitForSlotWaiters(t, f, len(pending))
-	out := f.req("POST", validPath, nil, nil)
+	return holder, result
+}
+
+func (f ingestTest) send(body io.Reader) <-chan *httptest.ResponseRecorder {
+	result := make(chan *httptest.ResponseRecorder, 1)
+	go func() { result <- f.req("POST", validPath, body, nil) }()
+	return result
+}
+
+func wantLimited(t *testing.T, what string, out *httptest.ResponseRecorder) {
+	t.Helper()
 	if out.Code != 429 || out.Header().Get("Retry-After") != "5" {
-		t.Fatalf("17th waiter = %d %q", out.Code, out.Header().Get("Retry-After"))
+		t.Fatalf("%s = %d, retry %q", what, out.Code, out.Header().Get("Retry-After"))
 	}
-	if got := f.req("POST", "/api/2/envelope/?sentry_key="+testKey2, strings.NewReader("{}"), nil).Code; got != 200 {
-		t.Fatalf("other project returned %d", got)
+}
+
+func TestS4_ING_5_SlowSendersDoNotBlockTheirProject(t *testing.T) {
+	t.Parallel()
+	f := ingestFixture(t)
+	holders := make([]*holdBody, projectRequests)
+	slow := make([]<-chan *httptest.ResponseRecorder, projectRequests)
+	for i := range projectRequests {
+		if i == projectRequests-1 {
+			if out := f.req("POST", validPath, strings.NewReader("{}"), nil); out.Code != 200 {
+				t.Fatalf("request beside %d slow senders = %d", i, out.Code)
+			}
+		}
+		holders[i], slow[i] = f.stall(t, "")
 	}
-	_ = holder.Close()
-	if (<-first).Code != 200 {
-		t.Fatal("first request failed")
+	wantLimited(t, "request over the project's places", f.req("POST", validPath, strings.NewReader("{}"), nil))
+	if out := f.req("POST", "/api/2/envelope/?sentry_key="+testKey2, strings.NewReader("{}"), nil); out.Code != 200 {
+		t.Fatalf("other project = %d", out.Code)
 	}
-	for _, result := range pending {
-		if (<-result).Code != 200 {
-			t.Fatal("waiting request failed")
+	for i, holder := range holders {
+		_ = holder.Close()
+		if out := <-slow[i]; out.Code != 200 {
+			t.Fatalf("slow request %d = %d", i, out.Code)
 		}
 	}
-	holder = &holdBody{started: make(chan struct{}), released: make(chan struct{})}
-	first = run(holder)
-	<-holder.started
-	timed := run(strings.NewReader("{}"))
-	waitForSlotWaiters(t, f, 1)
-	f.clock.Advance(2 * time.Second)
-	if out := <-timed; out.Code != 429 || out.Header().Get("Retry-After") != "5" {
-		t.Fatalf("timed waiter = %d %q", out.Code, out.Header().Get("Retry-After"))
+	wantIdle(t, f)
+}
+
+// wantIdle checks that finished requests gave back their places and memory.
+func wantIdle(t *testing.T, f ingestTest) {
+	t.Helper()
+	f.service.mu.Lock()
+	defer f.service.mu.Unlock()
+	if n := f.service.bodyBytes.Load(); n != 0 || len(f.service.slots) != 0 {
+		t.Fatalf("idle hub holds %d body bytes and %d project slots", n, len(f.service.slots))
 	}
+}
+
+func TestS4_ING_5_OneRequestOfAProjectAtATime(t *testing.T) {
+	t.Parallel()
+	f := ingestFixture(t)
+	holder, slow := f.stall(t, "")
+	f.service.mu.Lock()
+	busy := f.service.slots[projectScope{"home", "home"}].busy
+	f.service.mu.Unlock()
+	busy <- struct{}{}
+	waiting := f.send(strings.NewReader("{}"))
+	waitForSlotWaiters(t, f, 1)
+	if out := f.req("POST", "/api/2/envelope/?sentry_key="+testKey2, strings.NewReader("{}"), nil); out.Code != 200 {
+		t.Fatalf("other project = %d", out.Code)
+	}
+	<-busy
+	if out := <-waiting; out.Code != 200 {
+		t.Fatalf("waiting request = %d", out.Code)
+	}
+	busy <- struct{}{}
+	waiting = f.send(strings.NewReader("{}"))
+	waitForSlotWaiters(t, f, 1)
+	f.clock.Advance(slotWait)
+	wantLimited(t, "request behind two seconds of work", <-waiting)
+	<-busy
 	_ = holder.Close()
-	<-first
+	if out := <-slow; out.Code != 200 {
+		t.Fatalf("slow request = %d", out.Code)
+	}
+	wantIdle(t, f)
+}
+
+func TestS4_ING_5_BodyMemory(t *testing.T) {
+	t.Parallel()
+	f := ingestFixture(t)
+	large := "{}\n" + strings.Repeat(" ", smallBody)
+	first, firstResult := f.stall(t, large)
+	second, secondResult := f.stall(t, large)
+	if out := f.req("POST", validPath, strings.NewReader("{}"), nil); out.Code != 200 {
+		t.Fatalf("small request beside two large ones = %d", out.Code)
+	}
+	third := f.send(strings.NewReader(large))
+	waitForSlotWaiters(t, f, 1)
+	f.clock.Advance(slotWait)
+	wantLimited(t, "third large request", <-third)
+	_, _ = first.Close(), second.Close()
+	for _, result := range []<-chan *httptest.ResponseRecorder{firstResult, secondResult, f.send(strings.NewReader(large))} {
+		if out := <-result; out.Code != 200 {
+			t.Fatalf("large request = %d", out.Code)
+		}
+	}
+	wantIdle(t, f)
+	f.service.bodyBytes.Store(bodyMemory)
+	wantLimited(t, "request over the hub's memory for bodies", f.req("POST", validPath, strings.NewReader("{}"), nil))
+	f.service.bodyBytes.Add(-bodyMemory)
+	wantIdle(t, f)
+	if err := f.service.flushDrops(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if n := scalar(t, f, "SELECT dropped_rate FROM error_projects WHERE id='home'"); n != 2 {
+		t.Fatalf("%d refusals counted, want 2", n)
+	}
 }
 
 func TestS4_ING_5_SlowBodiesHoldNoHubWideSlot(t *testing.T) {

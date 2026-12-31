@@ -59,7 +59,7 @@ to these IDs as follows; the reviewer checks the mapping (checklist item 3).
 | spike formula, throttle | not built (change list #3, #10); digest guard `S4-ALR-4` |
 | alert `Reason` without the exception value unless `alert_include_message` | `S4-ALR-5` |
 | the same SDK event id in two projects stays two events | `S4-ISS-2`, `S4-API-10` |
-| a second concurrent envelope of one project waits while another project still ingests | `S4-ING-5`, `S4-A5` |
+| slow senders do not hold up their project, one envelope of a project is processed at a time while another project still ingests, memory of arriving bodies is bounded | `S4-ING-5`, `S4-A5` |
 
 ## Acceptance scenarios
 
