@@ -36,6 +36,12 @@ func (e *Skip) Error() string { return e.Code }
 // Skipped marks the error for the sender.
 func (*Skip) Skipped() bool { return true }
 
+// Note is an error of a send that went out with a remark, such as recipients the mail server refused (S15-MAIL-4): the
+// delivery counts as sent and keeps the text.
+type Note struct{ Text string }
+
+func (n *Note) Error() string { return n.Text }
+
 // ConfigError is one invalid field of a channel config (S15-CH-1); the API reports it on config.<Field>.
 type ConfigError struct{ Field, Code, Message string }
 

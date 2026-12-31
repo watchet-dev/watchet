@@ -397,6 +397,28 @@ func TestS15_LIM_2_FailedAttemptsAreReleased(t *testing.T) {
 	}
 }
 
+// TestS15_MAIL_4_RefusedRecipientIsNoted: the delivery is sent and says whom the server refused, the channel works.
+func TestS15_MAIL_4_RefusedRecipientIsNoted(t *testing.T) {
+	t.Parallel()
+	h, s, f := smtpHub(t)
+	want(t, saveSMTP(s.Adm, smtpBody(300)), http.StatusOK, "")
+	path := "/api/watchet/w/" + s.W.Slug + "/channels"
+	ch := createEmail(t, s.Dev, path, "ops@example.com", "gone@example.com")
+	f.Refuse["gone@example.com"] = "550 5.1.1 <Gone@mail.example.com>: no such user"
+	note := "email: refused 2 of 2 recipients: 550 5.1.1 <***>: no such user"
+	if r := testSend(t, s.Dev, path+"/"+ch.ID); !r.OK || r.Error != note {
+		t.Fatalf("test = %+v", r)
+	}
+	rows := h.Read(t, `SELECT n.state, n.error, c.last_status, c.last_error FROM notifications_log n
+		JOIN notification_channels c ON c.id = n.channel_id WHERE c.id = ?`, ch.ID)
+	if len(rows) != 1 || rows[0]["state"] != "sent" || rows[0]["error"] != note || rows[0]["last_status"] != "ok" || rows[0]["last_error"] != "" {
+		t.Fatalf("delivery and channel = %v", rows)
+	}
+	if v := settingsOf(t, s.Adm); v.Sent24h != 2 {
+		t.Fatalf("sent_24h = %d, want 2", v.Sent24h)
+	}
+}
+
 // TestS1_ENG_18_LastResortNeedsNoDatabase: the message that the database takes no writes goes out by email although the
 // email limits are counted in that database.
 func TestS1_ENG_18_LastResortNeedsNoDatabase(t *testing.T) {
@@ -543,7 +565,7 @@ func TestS15_LIM_4_OneObjectKeepsToItsShare(t *testing.T) {
 	s := h.Seed()
 	base := "/api/watchet/w/" + s.W.Slug
 	want(t, saveSMTP(s.Adm, smtpBody(300)), http.StatusOK, "")
-	h.Exec(t, `UPDATE workspaces SET limit_emails_day = 8 WHERE id = ?`, s.W.ID)
+	h.Exec(t, `UPDATE workspaces SET limit_emails_day = 12 WHERE id = ?`, s.W.ID)
 	createEmail(t, s.Dev, base+"/channels", "a@example.com", "b@example.com")
 	last := func(action, source string) string {
 		t.Helper()
@@ -560,13 +582,18 @@ func TestS15_LIM_4_OneObjectKeepsToItsShare(t *testing.T) {
 		t.Fatal("the message was not handled")
 		return ""
 	}
-	for i, action := range []string{"open", "resolve"} {
+	// The third message uses up the share. The end of that outage goes out over it, the next one stays silent whole.
+	for i, action := range []string{"open", "resolve", "open", "resolve"} {
 		if got := last(action, "flapping"); got != "sent " {
 			t.Fatalf("message %d = %s", i+1, got)
 		}
 	}
-	if got := last("open", "flapping"); got != "skipped "+email.LimitSource {
-		t.Fatalf("over the object's share = %s", got)
+	// The incident opens again, as one that flips all the time does; nobody hears of that, so nobody hears of its end.
+	h.Exec(t, `UPDATE incidents SET state = 'open', resolved_ms = NULL WHERE id = (SELECT max(id) FROM incidents)`)
+	for _, action := range []string{"resolve", "open"} {
+		if got := last(action, "flapping"); got != "skipped "+email.LimitSource {
+			t.Fatalf("%s over the object's share = %s", action, got)
+		}
 	}
 	if got := last("open", "quiet"); got != "sent " {
 		t.Fatalf("another object = %s", got)

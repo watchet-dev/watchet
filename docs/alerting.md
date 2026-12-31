@@ -87,12 +87,16 @@ Saving and removing the settings ask for your own password, and for a code with
 Save, then use **Send test email**: it uses the saved settings and counts against no limit. **Remove settings** stops
 all email until SMTP is set up again; email channels stay.
 
+A mail server may refuse one of the channel's addresses, such as a mailbox that no longer exists. The others get the
+alert, and **Notifications → History** and **Send test** say which address in the list was refused and why.
+
 **Limits**: each recipient counts as one email. A workspace may send 100 emails in any 24 hours, a limit a hub
 admin changes in **Admin → Workspaces → Limits and access** ("Emails a day"); the whole hub may send 300, set
 next to the SMTP settings, where the hub's count of the last 24 hours is shown too. An alert over a limit is not
 sent: **Notifications → History** shows it as skipped because of the workspace's or the hub's daily email limit.
 Emails about one object (a site, a server, a heartbeat) stop at half of the workspace's limit, so one that keeps
-failing and recovering cannot use up the emails of the rest. A tenth of the workspace's limit is kept for objects
+failing and recovering cannot use up the emails of the rest; only the recovery of an outage you got an email about
+still goes out. A tenth of the workspace's limit is kept for objects
 without an email in the last 24 hours, so several noisy ones cannot either. A tenth of the hub's limit is kept for
 [alerts about the hub](#alerts-about-the-hub).
 

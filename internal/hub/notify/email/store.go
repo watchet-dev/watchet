@@ -54,3 +54,14 @@ func deleteSend(ctx context.Context, tx *db.Tx, id string) error {
 	_, err := tx.ExecContext(ctx, `DELETE FROM email_sends WHERE id = ?`, id)
 	return err
 }
+
+// announced reports whether the last message the channel of a delivery got about the same incident said that it goes on.
+// An incident that opens again keeps the messages of its earlier end.
+func announced(ctx context.Context, q db.Querier, delivery string) (bool, error) {
+	var found bool
+	err := q.QueryRowContext(ctx, `SELECT coalesce((SELECT earlier.event <> 'resolved'
+		FROM notifications_log d JOIN notifications_log earlier
+		ON earlier.incident_id = d.incident_id AND earlier.channel_id = d.channel_id
+		WHERE d.id = ? AND earlier.state = 'sent' ORDER BY earlier.created DESC, earlier.id DESC LIMIT 1), 0)`, delivery).Scan(&found)
+	return found, err
+}

@@ -47,6 +47,7 @@ describe('deliveryErrorKey (S9-UI-4)', () => {
 		['ntfy: dial tcp 192.0.2.1:443: connect: connection refused', 'receiver_unreachable'],
 		['webhook: context deadline exceeded', 'receiver_unreachable'],
 		['email: SMTP is not set up', 'smtp_off'],
+		['email: refused 1, 3 of 4 recipients: 550 5.1.1 no such user', 'smtp_refused'],
 		['email: the SMTP password cannot be read, enter it again', 'smtp_password'],
 		['email: 535 5.7.8 Authentication credentials invalid', 'smtp_auth'],
 		['email: the server does not offer STARTTLS', 'smtp_starttls'],

@@ -135,6 +135,8 @@ export default {
 	'notifications.err.smtp_tls':
 		'TLS-соединение с почтовым сервером не удалось: проверьте шифрование, порт и сертификат сервера.',
 	'notifications.err.smtp_unreachable': 'Не удалось связаться с почтовым сервером.',
+	'notifications.err.smtp_refused':
+		'Отправлено, но почтовый сервер отклонил часть адресов канала (№ {n} из {of}): {answer}',
 
 	'notifications.channel.add': 'Добавить канал',
 	'notifications.channel.edit': 'Изменить канал',

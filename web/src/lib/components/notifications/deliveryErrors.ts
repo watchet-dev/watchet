@@ -54,8 +54,12 @@ const RECEIVER: [RegExp, string][] = [
 	]
 ];
 
+// Sent, with some recipients left out: their numbers in the channel, how many it has, the server's answer (S15-MAIL-4).
+const REFUSED = /^email: refused ([\d, ]+) of (\d+) recipients: (.*)$/s;
+
 // Email: "email: <code> <server text>" for an answer of the mail server, else the hub's own text.
 const EMAIL: [RegExp, string][] = [
+	[REFUSED, 'smtp_refused'],
 	[/^email: SMTP is not set up$/, 'smtp_off'],
 	[/^email: the SMTP password cannot be read/, 'smtp_password'],
 	[/^email: 535 /, 'smtp_auth'],
@@ -80,5 +84,6 @@ export function deliveryErrorKey(raw: string): string | null {
 /** A delivery error in the UI language when the hub's text is a known one. */
 export function deliveryError(raw: string): string {
 	const key = deliveryErrorKey(raw);
-	return key ? t(key) : raw;
+	const [, n = '', of = '', answer = ''] = REFUSED.exec(raw) ?? [];
+	return key ? t(key, { n, of, answer }) : raw;
 }

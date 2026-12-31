@@ -111,6 +111,10 @@ allowed.
   fails. A 5xx answer fails it at once without retries (as S9-CH-4), a 4xx answer or a transport failure is
   retried as in S1-OUT-3. Without SMTP settings the attempt fails with `email: SMTP is not set up`. Errors read
   `email: <code> <server text>` and hold no password.
+- **S15-MAIL-4** A message the server took for some recipients and refused for others is `sent`, and its `error` reads
+  `email: refused <numbers> of <n> recipients: <code> <server text>`: the numbers are places in the channel's list, so
+  the text names no address to an observer, and an address in the server's text reads `***`. The channel stays `ok` without an error, and a channel test answers
+  `ok: true` with the same text; history and the test button show it as a warning (owner, 2026-12-31).
 
 ## Limits
 
@@ -124,7 +128,9 @@ allowed.
   its usage is the workspace's emails of the last 24 hours.
 - **S15-LIM-4** Once the emails of the last 24 hours about one object (the incident's source: a site, a server, a
   heartbeat) reached half of the workspace's `emails_day` limit, further ones about it are skipped, without retries,
-  with `email_limit_source`; emails about other objects still go out. A summary (S1-OUT-6) whose alerts are all about one
+  with `email_limit_source`; emails about other objects still go out. The recovery of an incident passes this limit when
+  the last message the channel got about that incident (not in a summary) said that it goes on, so the last email does not say that the object is still down;
+  the workspace's and the hub's limits hold for it too (owner, 2026-12-31). A summary (S1-OUT-6) whose alerts are all about one
   object counts as an email about it; one about several objects counts only against the workspace's limit.
 - **S15-LIM-5** A tenth of the hub's `daily_limit`, rounded down, is kept for the hub's own channels: the emails of
   all workspaces together stay within the rest, over it a workspace's email is skipped with `email_limit_hub`. Emails

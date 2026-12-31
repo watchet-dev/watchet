@@ -136,12 +136,13 @@ func DeleteChannel(ctx context.Context, tx *db.Tx, workspaceID *string, channelI
 
 func recordAttempt(ctx context.Context, tx *db.Tx, d delivery, attempt attemptResult, retry bool, delay time.Duration) (bool, error) {
 	detail, success := attempt.error, attempt.ok
+	channelError := detail
 	now := tx.Now()
 	state, status := "failed", "failed"
 	var sent, next *int64
 	switch {
 	case success:
-		state, status = "sent", "ok"
+		state, status, channelError = "sent", "ok", "" // a note is about this message, the channel works
 		ms := attempt.at.UnixMilli()
 		sent = &ms
 	case retry:
@@ -159,7 +160,7 @@ func recordAttempt(ctx context.Context, tx *db.Tx, d delivery, attempt attemptRe
 	}
 	_, err = tx.ExecContext(ctx, `UPDATE notification_channels SET last_status = ?, last_error = ?,
 		last_sent_ms = coalesce(?, last_sent_ms) WHERE workspace_id IS ? AND id = ?`,
-		status, detail, sent, d.workspaceID, d.channelID)
+		status, channelError, sent, d.workspaceID, d.channelID)
 	if err == nil && success {
 		err = alerting.MarkDelivered(ctx, tx, d.id, attempt.at)
 	}

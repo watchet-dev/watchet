@@ -13,7 +13,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/redact"
 )
 
-// TestResult is the response to a synchronous channel test.
+// TestResult is the response to a synchronous channel test. With OK, Error is a note about the sent message.
 type TestResult struct {
 	OK    bool   `json:"ok"`
 	Error string `json:"error,omitempty"`

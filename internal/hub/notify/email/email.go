@@ -114,13 +114,17 @@ func (s *Service) Send(ctx context.Context, raw json.RawMessage, m notify.Messag
 	if err != nil {
 		return err
 	}
+	note := ""
 	msg, err := Compose(server.From, c.To, m, s.clock.Now())
 	if err == nil {
-		_, err = server.deliver(ctx, s.network, c.To, msg)
+		note, err = server.deliver(ctx, s.network, c.To, msg)
 	}
 	if err != nil && reservation != "" {
 		// Nothing was accepted: the attempt does not count (S15-LIM-2).
 		return errors.Join(err, s.release(context.WithoutCancel(ctx), reservation))
+	}
+	if err == nil && note != "" {
+		return &notify.Note{Text: note}
 	}
 	return err
 }
@@ -132,11 +136,11 @@ const directReserveWait = 3 * time.Second
 // database takes none: at most one an hour does (S1-ENG-18). Limits still hold when they can be read.
 func (s *Service) reserveFor(ctx context.Context, workspaceID *string, m notify.Message, recipients int) (string, error) {
 	if !notify.Direct(ctx) {
-		return s.reserve(ctx, workspaceID, m.ShareKey(), recipients)
+		return s.reserve(ctx, workspaceID, m, recipients)
 	}
 	waitCtx, cancel := clock.WithTimeout(ctx, clock.Real(), directReserveWait)
 	defer cancel()
-	id, err := s.reserve(waitCtx, workspaceID, m.ShareKey(), recipients)
+	id, err := s.reserve(waitCtx, workspaceID, m, recipients)
 	var skip *notify.Skip
 	if err != nil && !errors.As(err, &skip) {
 		return "", ctx.Err()
@@ -146,7 +150,7 @@ func (s *Service) reserveFor(ctx context.Context, workspaceID *string, m notify.
 
 // reserve counts an attempt against the limits before the hub connects (S15-LIM-1). The single writer makes the
 // check and the insert one step, so concurrent sends cannot pass a limit together.
-func (s *Service) reserve(ctx context.Context, workspaceID *string, source string, recipients int) (string, error) {
+func (s *Service) reserve(ctx context.Context, workspaceID *string, m notify.Message, recipients int) (string, error) {
 	id := db.NewID(s.clock)
 	err := s.db.Write(ctx, func(tx *db.Tx) error {
 		since := tx.Now().Add(-window)
@@ -165,18 +169,21 @@ func (s *Service) reserve(ctx context.Context, workspaceID *string, source strin
 			return &notify.Skip{Code: LimitHub}
 		}
 		if workspaceID != nil {
-			if err := s.checkWorkspace(ctx, tx, *workspaceID, source, int64(recipients), int64(stored.DailyLimit), since); err != nil {
+			if err := s.checkWorkspace(ctx, tx, *workspaceID, m, int64(recipients), int64(stored.DailyLimit), since); err != nil {
 				return err
 			}
 		}
-		return insertSend(ctx, tx, id, workspaceID, source, recipients)
+		return insertSend(ctx, tx, id, workspaceID, m.ShareKey(), recipients)
 	})
 	return id, err
 }
 
 // checkWorkspace refuses an email of a workspace that would take the hub's reserve (S15-LIM-5), pass the
-// workspace's limit, or be about an object that used up half of that limit already (S15-LIM-4).
-func (s *Service) checkWorkspace(ctx context.Context, tx *db.Tx, id, source string, recipients, hubLimit int64, since time.Time) error {
+// workspace's limit, or be about an object that used up half of that limit already (S15-LIM-4). The end of an incident
+// the channel was told about may pass that half: the last email must not say that the object is still down.
+func (s *Service) checkWorkspace(
+	ctx context.Context, tx *db.Tx, id string, m notify.Message, recipients, hubLimit int64, since time.Time,
+) error {
 	shared, err := sentByWorkspaces(ctx, tx, since)
 	if err != nil {
 		return err
@@ -193,6 +200,7 @@ func (s *Service) checkWorkspace(ctx context.Context, tx *db.Tx, id, source stri
 		return err
 	}
 	var about int64
+	source := m.ShareKey()
 	if source != "" {
 		if about, err = sentAbout(ctx, tx, id, source, since); err != nil {
 			return err
@@ -203,13 +211,18 @@ func (s *Service) checkWorkspace(ctx context.Context, tx *db.Tx, id, source stri
 		// The rest is for objects without an email yet, or a few noisy ones would silence them (S15-LIM-6).
 		room -= room / quietReserve
 	}
-	switch {
-	case used+recipients > room:
+	if used+recipients > room {
 		return &notify.Skip{Code: LimitWorkspace}
-	case 2*about >= int64(limit) && about > 0:
-		return &notify.Skip{Code: LimitSource}
 	}
-	return nil
+	if about == 0 || 2*about < int64(limit) {
+		return nil
+	}
+	if m.Event == "resolved" {
+		if told, err := announced(ctx, tx, m.Fields["delivery_id"]); err != nil || told {
+			return err
+		}
+	}
+	return &notify.Skip{Code: LimitSource}
 }
 
 func (s *Service) release(ctx context.Context, id string) error {
