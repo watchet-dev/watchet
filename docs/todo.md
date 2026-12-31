@@ -5,78 +5,46 @@ Work the existing features still need: bugs, gaps, tests, performance and cleanu
 
 ## Bugs
 
-- [ ] **A failed /me refresh signs the user out**: `auth.load` (`web/src/lib/stores/auth.svelte.ts`) clears `me` on
-      any error, so a network error or a 500 in the /me reload after a create, a rename, an ownership transfer or
-      "Add me as a member" sends a signed-in user to /login. Clear it only on a 401 and keep it on other errors.
-- [ ] **Two config pushes for one server can arrive in reverse order**: each push builds its snapshot before it
-      waits to send, so two edits close together (or during a welcome) can send the older snapshot last, and the
-      agent keeps it until the next edit or reconnect. Serialize the snapshot and the send per session (S1-GW-11).
-- [ ] **500 on an error project page** when the page request took very long; seen once, a reload worked. Find the
-      cause in the hub logs first (timeout, cancelled context, SQLite lock).
-- [ ] **Some hub error texts are not translated**: known Telegram and delivery errors are translated in the SPA
-      (S9-UI-4), but a Telegram description the hub does not know (a 400 other than "chat not found") and the
-      hub's validation messages without a catalog code still show in English.
-- [ ] **Russian notices leave a bucket's name in English**: `target` (`internal/hub/alerttext/reasons.go`) knows
-      `bucket <name> at <endpoint>`, but `targetName` (`internal/hub/backups/targets.go`) sends `bucket "<name>"`, so a
-      reason about a workspace's own bucket reads half in English.
-- [ ] **Some hub log lines ignore `WATCHET_LOG_FORMAT`**: `internal/hub/backups` and `internal/hub/hostmetrics` log
-      through the `slog` default, which the hub never sets, so their lines come as plain text without the redaction of
-      the hub's own handler. Set the default in the hub as the agent does.
-- [ ] **A channel row keeps its old status after Send test**: the list is not reloaded, so a failed test still
-      shows "Delivered" (or "Not used") until the page is reloaded; refresh the row after a test.
-- [ ] **Audit log shows raw codes**: the Action column shows `channel.create`, `workspace.limits`; Details shows
-      the raw field JSON (workspace and hub audit).
-- [ ] **`/admin` opens the 404 page**: only its subpages exist; redirect it to `/admin/workspaces`.
-- [ ] **The workspace overview keeps the tab title of the previous page**: `routes/(app)/w/[slug]/+page.svelte`
-      sets no `<title>`, so after moving to it inside the app the tab still reads, for example, "Create a
-      workspace · Watchet".
-- [ ] **"Change ignore" opens an empty form**: on an ignored issue the custom dialog keeps the title "Ignore this
-      issue" and does not show the current time or count.
-- [ ] **Custom range mixes time zones** on the server page: the inputs are in browser time, the label after
-      applying is in the account time zone, so the two differ for a user whose zones differ.
-- [ ] **A site check can start right after its workspace is suspended**: `internal/hub/sites/runs.go` can start a
-      scheduled probe in the sub-millisecond window between the suspend commit and the key removal; read the
-      workspace status in the pre-probe query.
-- [ ] **The Thresholds tab of a server fails to save without `alerts.manage`**: the tab shows for members with
-      `servers.manage` (`ServerPage.svelte`), but saving writes alert rules, which need `alerts.manage`. Gate the
-      tab on both, or let `servers.manage` write the server's own overrides.
-- [ ] **A disk or temperature incident stays open when the agent stops sending that group**: an agent rolled back to a
-      version without temperatures, or one whose mount list always fails, sends no such group, and only a missing entry
-      inside the group resolves an incident. The last values also stay on the server page until the hub restarts.
-- [ ] **`backup_missed` never fires for long schedules**: `checkJobMissed` (`internal/hub/backups/schedule.go`)
-      starts after `now - missedPeriod` (7 days), which is already past a slot whose grace ends later than that, so a
-      schedule with gaps over about 14 days (monthly, quarterly) is never checked.
-- [ ] **A moved repository can leave its disk directory behind**: `finishMove` (`internal/hub/backups/move.go`)
-      removes `restic/<server>/` after the switch to the hub bucket commits; a hub stop or a failed removal in
-      between leaves the directory (a duplicate copy) for good, and the move shows an error for a repository that
-      moved. Remove leftover directories of moved repositories in the move job, unless the server has a disk
-      repository again.
-- [ ] **A lock deleted during a move can come back in the hub bucket**: the move copies `locks/` files too; a lock
-      that restic deletes while its copy is in flight reappears in the bucket, and the read-back check skips it as
-      gone from the disk. restic treats it as stale later. Skip `locks/` in the copy, or copy them under the
-      repository lock.
-- [ ] **An apply can switch to hub storage without the frozen repository**: the un-freezing `UPDATE` in
-      `switchRepository` (`internal/hub/backups/store_buckets.go`) does not check rows affected, so a frozen hub
-      repository purged by the CLI between the plan and the write leaves the server without an active
-      repository until its next request creates one. Check it as the freeze does, so the next run plans again.
-- [ ] **Lowering the trash days stops lock extension in an Object Lock bucket**: S3 refuses to shorten a retention,
-      so after `WATCHET_BACKUP_TRASH_DAYS` goes down, `extendLock` (`internal/hub/backups/hub_bucket.go`) fails at
-      the first object locked past the new date, never records the repository, and objects uploaded since lose
-      their lock early. Skip an object whose retention already reaches the new date (read it with HEAD), then
-      record the repository.
+- [ ] **A dead first name server makes checks time out**: when the hub's machine lists two name servers and the first
+      one does not answer, Go waits 5 s for it before it asks the second. The dialer's own limit
+      (`internal/hub/egress/egress.go`) is 5 s too, so HTTP and certificate checks time out although names resolve.
+- [ ] **A half-typed "Until" date makes a window endless**: the date field of a repeating maintenance window
+      (`maintenance/WhenFields.svelte`, `form.ts`) reads as empty while it is incomplete, so the window is saved without
+      an end. Refuse it, as the mute form does.
+- [ ] **Times on the error pages are in the browser's zone**: `clock` (`web/src/lib/components/errors/format.ts`) does
+      not use the zone of the account, as the rest of the app does.
+- [ ] **The chart time axis is always English**: the server charts show "12pm" and 12/31 also in Russian and for people
+      who use 24 hours; `servers/chart.ts` leaves the format to uPlot.
+- [ ] **The overview hides that there are more problems**: the summary holds at most 50 open problems, and the heading
+      counts these 50 without a "50+".
+- [ ] **The servers card says "All 0 online"** while every server is still pending (`overview/ServersCard.svelte`).
+- [ ] **An incident of an error shows an internal ID**: `IncidentRow.svelte` prints the issue's ID next to "New error"
+      and "Error spike"; the reason beside it already names the error.
+- [ ] **A rule is named by its code**: the name field of an alert rule shows `ssl_expiry` and the like until somebody
+      renames the rule.
+- [ ] **The Target column of the audit log shows `type:id`**: name the object where the hub still knows it.
+- [ ] **The browser tab keeps an old title**: only a few pages set their own `<title>`, so after signing in the tab
+      reads "Sign in · Watchet", and other pages keep the title of the page before.
+- [ ] **Cut-off parts at 1280 px**: the Error column of `/ssl` lies outside the visible part of the table (its fixed
+      widths add up to more than the card), the buttons of a pending storage change are cut, and in Russian the search
+      box of the sites list shrinks to one letter (`sites/SitesToolbar.svelte`).
 
 ## Mobile layout
 
-- [ ] **Make the whole SPA work on a phone** (390 px wide and up): no page scrolls sideways, tables either fit
-      or scroll inside their own box, tab strips and pickers wrap or scroll. Known breaks:
+- [ ] **Make the whole SPA work on a phone** (390 px wide and up, as `docs/design/app.md` describes): no page scrolls
+      sideways, tables either fit or scroll inside their own box, tab strips and pickers wrap or scroll. Known breaks:
   - admin section tabs overflow every `/admin` page by about 260 px; the last tab is cut off;
   - `/ssl`: the host column collapses to zero width;
   - overview: the problems column collapses to zero width;
-  - site page: the incidents table overflows the page, and at 375 px the page is 387 px wide (the response time
-    table and the four stat tiles in one row);
-  - issue page: its three-column grid stays on a phone, so the events chart's range picker runs to 505 px;
+  - site page: the incidents table overflows the page, and the four uptime cards stay in one row, so the percent sign
+    leaves its card; in Russian the page is 6 px and the site form 8 px wider than the screen;
+  - issue page: its three-column grid stays on a phone, so the events chart's range picker runs to 505 px; the issue
+    table hides the titles;
+  - settings of an error project, Overview, Sites, Heartbeats and Account: grids without breakpoints;
   - servers list: the page is about 980 px wide, stat cards are cramped, table headers overlap;
-  - server page: the tab strip and the range picker do not wrap.
+  - server page: the tiles and charts have fixed grids, the tab strip and the range picker do not wrap;
+  - Backups: the four cards at the top overflow;
+  - in Russian the tab row overflows on more pages than in English.
 
 ## Gaps in existing features
 
@@ -102,12 +70,10 @@ Work the existing features still need: bugs, gaps, tests, performance and cleanu
       mount from elsewhere, such as `/opt/watchet`, is created without an error but does not show the host
       directory, so the hub would not see the files the installer wrote there. Detect a snap Docker (`docker` is
       `/snap/bin/docker`, or the daemon's root directory is under `/var/snap/docker`) and refuse such a directory.
-- [ ] **Incident reasons are in English in the SPA**: notifications word them per recipient
-      (`internal/hub/alerttext`), but the incident lists of sites and heartbeats show the raw hub text, such as
-      "missed: no ping by 2026-12-16 11:00 UTC", with the time in UTC.
-- [ ] **A purged workspace keeps its groups, channels and alert rules**: the 7-day purge of a deleted workspace
-      runs hooks for sites, servers, heartbeats, errors and backups only, so `item_groups` rows (names that may be
-      client names), notification channels and alert rules stay. Add purge hooks for them.
+- [ ] **Texts from the hub are in English in the SPA**: notifications word reasons per recipient
+      (`internal/hub/alerttext`), but the app shows the raw hub text with times in UTC, such as "missed: no ping by
+      2026-12-16 11:00 UTC": in the incident lists, in the notices of the overview, for the hub's own incidents and the
+      health card on Admin → System, and in the bucket status on Admin → Backup storage.
 - [ ] **Leaving a page drops unsaved input**: a dialog or drawer asks before its form closes with unsaved input,
       but browser back, a reload or closing the tab drop it without a word, and so do the forms on pages (Admin →
       Settings, workspace settings) when a link leads elsewhere. Ask there too (`beforeNavigate` and
@@ -127,14 +93,8 @@ Work the existing features still need: bugs, gaps, tests, performance and cleanu
 
 ## Tests
 
-- [ ] `internal/hub/sites/api/read_test.go`: the read-route test for `S2-API-7`…`11` checks only status 200; seed
-      distinct rows and assert values and order.
-- [ ] `internal/agent/cmd/runner_test.go`: `TestS1_AGT_11_RetryFailedJournalWrite` checks `running` and `slots`
-      right after the result arrives, but the slot is released just after, outside the lock; wait for it as
-      `TestS1_AGT_10_RetryFailedSpoolWrite` does, or the test can fail at random.
-- [ ] **The database packages run close to their test time limit in CI**: every test of `internal/hub/hostmetrics` and
-      `internal/hub/errtrack` runs all migrations on a new database, about ten seconds under the race detector, and
-      each new migration adds to it. Copy a database migrated once, as `internal/hub/apptest/template.go` does.
+- [ ] `internal/hub/sites/api/scenarios_egresstest_test.go`: `TestS2_A5_OfflineChecksDoNotCount` failed once in CI
+      (2026-12-31): its wait for "every 503 is stored as hub offline" was not reached. The cause is not known.
 
 ## Performance
 

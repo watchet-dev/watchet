@@ -2,7 +2,8 @@
 
 All checks run on the host through the `Makefile`; there is no check image. On a Raspberry Pi pass `RACE=0`:
 the race detector cannot run there (39-bit address space). Race runs belong to amd64 CI, which runs on pull
-requests and pushes to `main`, only in `watchet-dev/watchet` (S0-CI-1). A change only to `.agents/`, `README.md`,
+requests and pushes to `main`, only in `watchet-dev/watchet`: the suite in three parts, acceptance, lint, the web app
+with the hub image, and the trace, as parallel jobs (S0-CI-1). A change only to `.agents/`, `README.md`,
 `CONTRIBUTING.md`, `docs/todo.md` or `docs/roadmap.md` starts no CI run (owner, 2026-12-16).
 
 ## End of a task
@@ -17,7 +18,11 @@ The "full run" of the workflow means this, not `make verify`:
 - web changes: `make webcheck` (svelte-check, prettier and eslint, vitest unit tests); a fresh worktree needs
   `pnpm install --frozen-lockfile` in `web/` first
 - a new criterion ID: `trace` reads only Go test results, so one that only vitest covers is tagged `[manual]` with a
-  `pending` row in `docs/evidence/`; S15-CH-4 and S2-API-22 went without it and failed CI (2026-12-22)
+  `pending` row in `docs/evidence/`; S15-CH-4 and S2-API-22 went without it and failed CI (2026-12-22). The tag stands at
+  the end of the item; right after the ID the trace does not read it (2026-12-31)
+- a test that needs a database opens it with `migrated.Open` (`test/migrated`), an upgrade test with `migratedDB`
+  (`internal/hub/db`): both copy a database migrated once. Running every migration per test took ten seconds each under
+  the race detector and brought packages close to their time limit in CI (2026-12-31)
 - `internal/hub/backups` needs the pinned restic: a fresh worktree has no `.cache/restic`, and its real-restic tests
   fail with "build the pinned restic" until `make restic-bin` (2026-12-20)
 - a new API route: also `./internal/hub/access`, whose route matrix needs a row for every route; the Stage 15 SMTP
@@ -33,14 +38,15 @@ the merge waits for it to pass (owner, 2026-12-16: a 12-minute verify before eac
 
 ## `make verify` (only when the owner asks)
 
-`make verify RACE=0`: lint, all tests with coverage, every tagged suite, memtest, size, the license notices,
-proxy, installer and the trace of every stage's IDs (`VERIFY_REQUIRED`). `webcheck` runs only when the branch
-changes `web/` against `main` (`WEBCHECK=1` forces it); fuzz runs nightly in CI instead (owner, 2026-12-16). It took
-12 minutes on a Pi 5 on 2026-12-16 (698 s, branch without web changes), so never run it between edits or after each
-fix. `make test` runs three packages at a time (`TEST_P`): with Go's default of one per core a 3 s wait in
-`hostmetrics` timed out under the load (2026-12-15). It runs every step even after a failure (owner, 2026-12-12: a rerun per failure cost 20+ minutes each): read
-`dist/verify/summary.txt` for the failed steps and their failing tests, `dist/verify/NN-<step>.log` for the full
-output; fix all of them, then rerun once.
+`make verify RACE=0`: lint, all tests with coverage, every tagged suite, memtest, size, the license notices, proxy,
+installer and the trace of every untagged ID (CI leaves out `CI_UNTESTED` of the `Makefile`). `webcheck` runs only when
+the branch changes `web/` against `main` (`WEBCHECK=1` forces it); fuzz runs nightly in CI instead (owner, 2026-12-16).
+It took 12 minutes on a Pi 5 on 2026-12-16 (698 s, branch without web changes), so never run it between edits or after
+each fix. `make test` runs three packages at a time (`TEST_P`): with Go's default of one per core a 3 s wait in
+`hostmetrics` timed out under the load (2026-12-15). It runs every step even after a failure (owner, 2026-12-12: a rerun
+per failure cost 20+ minutes each): read `dist/verify/summary.txt` for the failed steps and their failing tests,
+`dist/verify/NN-<step>.log` for the full output (the log of the test step holds only the failures, all of it is in
+`dist/test.json`); fix all of them, then rerun once.
 
 A verify stopped midway leaves `dist/go-build*` and `dist/Test*` directories (`acceptance-stage5` sets `TMPDIR` to
 `dist`); `go test ./...` then fails on them as packages. Remove them before the next run (2026-12-16).

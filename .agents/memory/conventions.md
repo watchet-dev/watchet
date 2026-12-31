@@ -76,3 +76,19 @@
 - A `PATCH` is decoded over a copy of the stored struct, and `json.Unmarshal` writes a list into the slice the copy
   shares with the original: clone the slice first when the code compares old and new. `dns_records` compared equal to
   itself and a new expected record was not checked at once (2026-12-23).
+- A new table goes into the list of `internal/hub/app/tables_test.go` with its owner package, and with a reason if its
+  rows outlive a purged workspace. A branch cut before the list existed passes its own CI and breaks `main`
+  (2026-12-31).
+- A new create route takes `rid` (`httpx.TakeRID` or a `RID` field) and looks the object up after the permission check
+  and before the quota (S0-HTTP-20); its form sends `requestIds()`.
+- A statement that reads a growing table whole fails `internal/archtest` (S0-DB-22): use an index, or list it there with
+  a reason. Data that may be dropped on a low disk is written with `db.WriteGrowth`, everything else with `Write` or
+  `WriteLow`.
+- A job that works through objects uses `jobs.Each` (S0-JOB-7). A job whose failures are told in another way, or come
+  from a workspace's own storage, sets `jobs.Job.OwnAlert` (S0-JOB-8). A notifier that sent the message but has
+  something to say returns `*notify.Note`: the delivery stays sent, with that text.
+- Two rows created in one millisecond of a fake clock have IDs in random order when a parallel test draws an ID between
+  them (the ULID entropy is shared): a test orders by `rowid`. It broke a certificate test in CI once (2026-12-31).
+- Branches with migrations merge in the order of their numbers, or `main` is not deployed until all are in: goose
+  refuses a lower number on a database that has a higher one, and a hub from an earlier build of `main` does not start
+  (2026-12-31).

@@ -179,6 +179,25 @@ Each never panics; the invariant is checked on every input. Seed corpora live in
 
 `make trace` treats an ID as evidenced only when its row has a result, a date and a commit.
 
+## Traceability (`tools/trace`)
+
+How IDs are written and what the tags mean: [../README.md](../README.md#requirement-ids-and-traceability). Each rule
+has a test over a fixture directory.
+
+- **S0-TRC-1** Definitions are bold IDs at the start of a list item in `docs/spec/impl/**/*.md`; an ID defined twice
+  fails with both locations.
+- **S0-TRC-2** References in `docs/spec/impl/**`, test names and the evidence file to an undefined ID fail.
+- **S0-TRC-3** Every untagged ID needs at least one passing test naming it in the `go test -json` files given
+  (`-results a.json,b.json`); a failed or skipped test naming an ID fails that ID.
+  `-except S0-2,S0-A14` names the IDs whose tests these results leave out: one without a test passes, one with a
+  passing test fails, so that the list stays true. It replaced `IMPLEMENTED` and `VERIFY_REQUIRED`, the lists of required
+  IDs that the plans of the first stages mention.
+- **S0-TRC-4** `[pi]` and `[manual]` IDs need an evidence row with result, date and commit: missing → "pending"
+  (exit 0), or a failure with `-release`; `[review]` IDs are printed for the reviewer; `[out]` IDs are ignored.
+- **S0-TRC-5** Relative Markdown links in `README.md` and `docs/**/*.md` must resolve to an existing file and, when
+  they carry `#anchor`, to a heading with that GitHub-style slug.
+- **S0-TRC-6** `-prefix S0-DB-,S0-MIG-` limits the report to those IDs (used per work package).
+
 ## Reviewer checklist
 
 Done by someone other than the implementer, on the final branch. Each item is answered yes/no with a note.

@@ -36,8 +36,7 @@ contracts except the additions listed under "Changes to earlier stages".
    - [02-database.md](02-database.md): migration 0009 with full DDL, store rules;
    - [03-api.md](03-api.md): ingest routes, session routes, types, validation, access matrix;
    - [04-verification.md](04-verification.md): fixtures and harness additions, acceptance scenarios, NFR proof,
-     evidence, reviewer checklist, Definition of Done;
-   - [05-work-packages.md](05-work-packages.md): the ordered work packages you execute.
+     evidence, reviewer checklist, Definition of Done.
 
 ## Scope
 
@@ -145,7 +144,7 @@ knows they are deliberate.
 
 ## Work packages
 
-Execute in order. Details in [05-work-packages.md](05-work-packages.md).
+The stage was built in these packages, in order. Their details are in the git history.
 
 | WP | Delivers |
 |---|---|

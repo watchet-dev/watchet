@@ -260,9 +260,9 @@ TLS and a reverse proxy are the operator's, with reference configs in `test/prox
   checkout (`make web`, then the hub with the `VERSION`/`COMMIT`/`DATE` build args); the
   final stage is `gcr.io/distroless/static-debian12:nonroot` (UID 65532) holding only `/watchet`; `ENV
   WATCHET_HTTP=0.0.0.0:8090 WATCHET_DATA_DIR=/data`; `VOLUME /data`; `EXPOSE 8090`; `HEALTHCHECK CMD
-  ["/watchet","healthcheck"]` with a start period of 5 minutes, the hub's own limit for its start with migrations;
-  `ENTRYPOINT ["/watchet"]`, `CMD ["serve"]`. `test/proxy` checks with `docker
-  inspect` that the image's user is 65532 and that the container turns healthy.
+  ["/watchet","healthcheck"]` with a start period of 5 minutes for the migration of a large database (a longer one
+  goes on, the container only shows as unhealthy meanwhile); `ENTRYPOINT ["/watchet"]`, `CMD ["serve"]`.
+  `test/proxy` checks with `docker inspect` that the image's user is 65532 and that the container turns healthy.
 - **S0-DEP-2** `compose.yaml` in the repo root: one service `watchet` built from `deploy/Dockerfile` (image
   `watchet:local` unless `WATCHET_IMAGE` names another) with `user: ${WATCHET_UID}:${WATCHET_GID}` (the Makefile
   passes the caller's ids, so the files in the data dir belong to the person who runs it),

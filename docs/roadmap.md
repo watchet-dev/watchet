@@ -6,42 +6,29 @@ features still need is in [todo.md](todo.md).
 
 ## Next
 
-1. **Fan speeds.** The agent reads the fans in `/sys/class/hwmon`, next to the temperatures it already sends; a chart
-   without an alert, since a fan often stands still while the board is cool.
-2. **`error_spike` alert.** An alert when an issue's hourly count jumps
-   ([design](spec/impl/stage-4/00-brief.md#later)).
-3. **Issue filter by release.** `GET /issues` takes project, status, level, environment and a search; add the
-   release, which events already store. The DSN dialog shows how to set `release` in the SDK, since an app that
-   sends none leaves the filter nothing to match.
-4. **Per-target SSL threshold.** Warning days set per certificate instead of per workspace.
-5. **JSON and API assertions.** The HTTP check extended with JSONPath, header and body conditions.
-6. **Setup wizard.** First-run steps "Notification channel" and "First site" after the first admin signs in;
+1. **Setup wizard.** First-run steps "Notification channel" and "First site" after the first admin signs in;
    today the overview checklist stands in.
-7. **Per-container history.** CPU and memory history per Docker container
-   ([design](spec/impl/stage-3/00-brief.md#later)). Off by default: a per-server setting next to Docker
-   monitoring, also offered when a server is added. The agent already sends these values, so turning it on needs
-   no reinstall.
-8. **Docker install of the agent.** `docker run` with `/proc` and `/sys` read-only and `--pid=host`, as the
+2. **Docker install of the agent.** `docker run` with `/proc` and `/sys` read-only and `--pid=host`, as the
    secondary way ([design](spec/impl/stage-3/00-brief.md#later)).
-9. **Hub-wide ingest counters in the UI.** Accepted, dropped, rate-limited and rejected events; today only on the
+3. **Hub-wide ingest counters in the UI.** Accepted, dropped, rate-limited and rejected events; today only on the
    Prometheus endpoint.
-10. **"browser" in the issue tag distribution.** Events store the browser context, but the tag distribution does
-    not show it.
-11. **Backup maintenance settings in the UI.** The maintenance schedule (Sundays at 04:00 UTC) and the share of a
-    repository each check reads (5%) are fixed in the hub; the storage reserve is `WATCHET_BACKUP_MIN_FREE_GB`.
-12. **Checks from agents.** Agents run outbound checks behind the same egress guard as the hub:
-    - *Second opinion.* Before a site goes down, a checkpoint in another network rechecks it, so a problem on the
-    hub's own route does not page anyone. Hub checkpoints are servers the hub admin marks, each serving every
-    workspace or chosen ones. A checkpoint sees the address and request headers of every site it checks, so
-    only servers of workspaces the admin owns can be hub checkpoints, and a workspace uses them only once it
-    turns on a setting that is off by default. Otherwise a workspace uses the servers its managers marked
-    themselves, skipping a server with the site's own IP. With several checkpoints the site goes down only when
-    none reaches it; when only some fail, it gets a warning and no incident. Without a checkpoint the check works
-    as today.
-    - *Checks from inside a private network.* The agent runs HTTP or TCP checks against services the hub cannot
-    reach (internal admin panels, VPN-only or Docker-network services) and reports the result.
-13. **Public API with tokens.** The UI API opened to scripts, with per-user tokens and documentation; a deploy script
-    can then open a maintenance window.
+4. **"browser" in the issue tag distribution.** Events store the browser context, but the tag distribution does
+   not show it.
+5. **Backup maintenance settings in the UI.** The maintenance schedule (Sundays at 04:00 UTC) and the share of a
+   repository each check reads (5%) are fixed in the hub; the storage reserve is `WATCHET_BACKUP_MIN_FREE_GB`.
+6. **Checks from agents.** Agents run outbound checks behind the same egress guard as the hub:
+   - *Second opinion.* Before a site goes down, a checkpoint in another network rechecks it, so a problem on the
+   hub's own route does not page anyone. Hub checkpoints are servers the hub admin marks, each serving every
+   workspace or chosen ones. A checkpoint sees the address and request headers of every site it checks, so
+   only servers of workspaces the admin owns can be hub checkpoints, and a workspace uses them only once it
+   turns on a setting that is off by default. Otherwise a workspace uses the servers its managers marked
+   themselves, skipping a server with the site's own IP. With several checkpoints the site goes down only when
+   none reaches it; when only some fail, it gets a warning and no incident. Without a checkpoint the check works
+   as today.
+   - *Checks from inside a private network.* The agent runs HTTP or TCP checks against services the hub cannot
+   reach (internal admin panels, VPN-only or Docker-network services) and reports the result.
+7. **Public API with tokens.** The UI API opened to scripts, with per-user tokens and documentation; a deploy script
+   can then open a maintenance window.
 
 ## When needed
 
