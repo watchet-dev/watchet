@@ -34,6 +34,10 @@ type dockerState struct {
 	State     string `json:"state"`
 	Error     string `json:"error"`
 	Truncated bool   `json:"truncated"`
+	// incomplete is set when the hub left out a listed container, so that it does not count as removed.
+	incomplete bool
+	// gone names containers that were removed, for a list that is cut and cannot show it.
+	gone []string
 }
 
 type observedContainer struct {
@@ -43,6 +47,7 @@ type observedContainer struct {
 	CPU      *float64 `json:"cpu"`
 	MemUsed  *int64   `json:"mem_used"`
 	MemLimit *int64   `json:"mem_limit"`
+	Ran      bool     `json:"ran"`
 }
 
 type sample struct {
@@ -57,25 +62,20 @@ type sample struct {
 type metricsMessage struct {
 	replay  bool
 	samples []sample
+	// odd names the parts of the samples that were left out or changed because the hub cannot read them.
+	odd map[string]bool
 }
 
+// sampleJSONFields keeps every part raw, so that one the hub cannot read costs the sample only that part.
 type sampleJSONFields struct {
-	TS   int64      `json:"ts"`
-	CPU  *float64   `json:"cpu"`
-	Load []*float64 `json:"load"`
-	Mem  *struct {
-		Used, Total, Cached *int64
-	} `json:"mem"`
-	Swap *struct {
-		Used, Total *int64
-	} `json:"swap"`
-	Net *struct {
-		RX, TX *float64
-	} `json:"net"`
-	IO *struct {
-		Read, Write *float64
-	} `json:"diskio"`
-	Uptime     *int64          `json:"uptime_s"`
+	TS         int64           `json:"ts"`
+	CPU        json.RawMessage `json:"cpu"`
+	Load       json.RawMessage `json:"load"`
+	Mem        json.RawMessage `json:"mem"`
+	Swap       json.RawMessage `json:"swap"`
+	Net        json.RawMessage `json:"net"`
+	IO         json.RawMessage `json:"diskio"`
+	Uptime     json.RawMessage `json:"uptime_s"`
 	Disks      json.RawMessage `json:"disks"`
 	Partial    json.RawMessage `json:"disks_partial"`
 	Docker     json.RawMessage `json:"docker"`
@@ -86,6 +86,8 @@ type sampleJSONFields struct {
 // maxSamples is the most samples of one metrics message.
 const maxSamples = 100
 
+// decodeMetrics refuses only a message whose samples cannot be told apart. An odd value is left out alone: agents and
+// hub are updated independently, and a server must not look offline because of one word its hub does not know (S3-ING-1).
 func decodeMetrics(raw []byte) (metricsMessage, error) {
 	var input struct {
 		Replay  *bool
@@ -98,77 +100,102 @@ func decodeMetrics(raw []byte) (metricsMessage, error) {
 	if err != nil || len(samples) == 0 || len(samples) > maxSamples {
 		return metricsMessage{}, gateway.ErrBadMessage
 	}
-	message := metricsMessage{replay: *input.Replay, samples: make([]sample, 0, len(samples))}
+	message := metricsMessage{replay: *input.Replay, samples: make([]sample, 0, len(samples)), odd: make(map[string]bool)}
 	var previous int64
 	for i, fields := range samples {
 		if fields.TS <= previous || fields.TS > maxNumber {
 			return metricsMessage{}, gateway.ErrBadMessage
 		}
-		item, ok := fields.parse(!message.replay && i == len(samples)-1)
-		if !ok {
-			return metricsMessage{}, gateway.ErrBadMessage
-		}
-		previous = item.ts
-		message.samples = append(message.samples, item)
+		previous = fields.TS
+		message.samples = append(message.samples, fields.parse(!message.replay && i == len(samples)-1, message.odd))
 	}
 	return message, nil
 }
 
-func (input sampleJSONFields) parse(allowDocker bool) (sample, bool) {
-	r := metricRow{ts: input.TS, cpu: input.CPU, uptime: input.Uptime}
-	if input.Load != nil {
-		if len(input.Load) != 3 || input.Load[0] == nil || input.Load[1] == nil || input.Load[2] == nil {
-			return sample{}, false
-		}
-		r.load1, r.load5, r.load15 = input.Load[0], input.Load[1], input.Load[2]
+func (input sampleJSONFields) parse(allowDocker bool, odd map[string]bool) sample {
+	r := metricRow{ts: input.TS}
+	r.cpu = part(input.CPU, "cpu", odd, func(v float64) bool { return bounded(100, &v) })
+	if load := part(input.Load, "load", odd, func(v []*float64) bool {
+		return len(v) == 3 && v[0] != nil && v[1] != nil && v[2] != nil && bounded(maxNumber, v...)
+	}); load != nil {
+		r.load1, r.load5, r.load15 = (*load)[0], (*load)[1], (*load)[2]
 	}
-	if input.Mem != nil {
-		r.memUsed, r.memTotal, r.memCached = input.Mem.Used, input.Mem.Total, input.Mem.Cached
+	type memory struct{ Used, Total, Cached *int64 }
+	if mem := part(input.Mem, "mem", odd, func(v memory) bool {
+		return bounded(maxNumber, v.Used, v.Total, v.Cached) && !exceeds(v.Used, v.Total)
+	}); mem != nil {
+		r.memUsed, r.memTotal, r.memCached = mem.Used, mem.Total, mem.Cached
 	}
-	if input.Swap != nil {
-		r.swapUsed, r.swapTotal = input.Swap.Used, input.Swap.Total
+	type swap struct{ Used, Total *int64 }
+	if mem := part(input.Swap, "swap", odd, func(v swap) bool {
+		return bounded(maxNumber, v.Used, v.Total) && !exceeds(v.Used, v.Total)
+	}); mem != nil {
+		r.swapUsed, r.swapTotal = mem.Used, mem.Total
 	}
-	if input.Net != nil {
-		r.netRX, r.netTX = input.Net.RX, input.Net.TX
+	type network struct{ RX, TX *float64 }
+	if net := part(input.Net, "net", odd, func(v network) bool { return bounded(maxNumber, v.RX, v.TX) }); net != nil {
+		r.netRX, r.netTX = net.RX, net.TX
 	}
-	if input.IO != nil {
-		r.diskRead, r.diskWrite = input.IO.Read, input.IO.Write
+	type diskIO struct{ Read, Write *float64 }
+	if io := part(input.IO, "diskio", odd, func(v diskIO) bool { return bounded(maxNumber, v.Read, v.Write) }); io != nil {
+		r.diskRead, r.diskWrite = io.Read, io.Write
 	}
-	if !bounded(100, r.cpu) ||
-		!bounded(maxNumber, r.load1, r.load5, r.load15, r.netRX, r.netTX, r.diskRead, r.diskWrite) ||
-		!bounded(maxNumber, r.memUsed, r.memTotal, r.memCached, r.swapUsed, r.swapTotal, r.uptime) ||
-		exceeds(r.memUsed, r.memTotal) || exceeds(r.swapUsed, r.swapTotal) {
-		return sample{}, false
-	}
+	r.uptime = part(input.Uptime, "uptime_s", odd, func(v int64) bool { return bounded(maxNumber, &v) })
 
-	item := sample{metricRow: r}
-	if len(input.Disks) > 0 {
-		var ok bool
-		if item.disks, ok = parseDisks(input.Disks); !ok {
-			return sample{}, false
+	item := sample{metricRow: r, temps: parseTemps(input.Temps, odd)}
+	item.disks, item.partial = parseDisks(input.Disks, odd)
+	partial := part(input.Partial, "disks_partial", odd, func(bool) bool { return true })
+	item.partial = item.disks != nil && (item.partial || partial != nil && *partial)
+	if !allowDocker {
+		if len(input.Docker) > 0 || len(input.Containers) > 0 {
+			odd["docker"] = true
+		}
+		return item
+	}
+	if item.docker = parseDocker(input.Docker, odd); item.docker != nil && item.docker.State == "ok" {
+		item.containers, item.docker.incomplete = parseContainers(input.Containers, odd)
+	} else if len(input.Containers) > 0 {
+		odd["containers"] = true
+	}
+	return item
+}
+
+// part decodes one part of a sample, nil when the agent did not measure it. One of another type or outside its range is
+// left out in the same way and named in odd.
+func part[T any](raw []byte, name string, odd map[string]bool, valid func(T) bool) *T {
+	if len(raw) == 0 || isNull(raw) {
+		return nil
+	}
+	var value T
+	if json.Unmarshal(raw, &value) != nil || !valid(value) {
+		odd[name] = true
+		return nil
+	}
+	return &value
+}
+
+// list decodes a part that is a list and calls add for each entry, at most limit. It reports whether the part is a list
+// and whether an entry was left out: one that cannot be decoded, that add refuses, or past the limit.
+func list[T any](raw []byte, name string, limit int, odd map[string]bool, add func(T) bool) (ok, incomplete bool) {
+	if len(raw) == 0 || isNull(raw) {
+		return false, false
+	}
+	entries, err := proto.DecodeList[json.RawMessage](raw, limit)
+	if err != nil {
+		odd[name] = true
+		return false, false
+	}
+	incomplete = len(entries) > limit
+	for _, entry := range entries[:min(limit, len(entries))] {
+		var value T
+		if json.Unmarshal(entry, &value) != nil || !add(value) {
+			incomplete = true
 		}
 	}
-	if len(input.Partial) > 0 &&
-		(item.disks == nil || isNull(input.Partial) || json.Unmarshal(input.Partial, &item.partial) != nil) {
-		return sample{}, false
+	if incomplete {
+		odd[name] = true
 	}
-	if len(input.Temps) > 0 {
-		var ok bool
-		if item.temps, ok = parseTemps(input.Temps); !ok {
-			return sample{}, false
-		}
-	}
-	if len(input.Docker) > 0 {
-		if !allowDocker || json.Unmarshal(input.Docker, &item.docker) != nil || !validDocker(item.docker) {
-			return sample{}, false
-		}
-	}
-	if len(input.Containers) > 0 &&
-		(item.docker == nil || item.docker.State != "ok" || isNull(input.Containers) ||
-			json.Unmarshal(input.Containers, &item.containers) != nil || !validContainers(item.containers)) {
-		return sample{}, false
-	}
-	return item, true
+	return true, incomplete
 }
 
 func isNull(raw []byte) bool { return bytes.Equal(bytes.TrimSpace(raw), []byte("null")) }
@@ -184,33 +211,36 @@ func bounded[T int64 | float64](maxValue T, values ...*T) bool {
 
 func exceeds(a, b *int64) bool { return a != nil && b != nil && *a > *b }
 
-// parseDisks reads the disks of a sample without the mounts over maxDiskBytes: one of them must not cost the sample
-// its other disks.
-func parseDisks(raw []byte) ([]observedDisk, bool) {
-	var input []diskJSON
-	if json.Unmarshal(raw, &input) != nil || input == nil || len(input) > 64 {
-		return nil, false
-	}
-	disks := make([]observedDisk, 0, len(input))
-	seen := make(map[string]bool, len(input))
-	for _, disk := range input {
+// parseDisks reads the disks of a sample; partial means that an odd one was left out. A mount over maxDiskBytes is left
+// out too, but it is a normal state of network file systems and does not make the sample partial.
+func parseDisks(raw []byte, odd map[string]bool) (disks []observedDisk, partial bool) {
+	disks = []observedDisk{}
+	seen := make(map[string]bool)
+	ok, partial := list(raw, "disks", 64, odd, func(disk diskJSON) bool {
 		if len(disk.Mount) > 128 || !strings.HasPrefix(disk.Mount, "/") || seen[disk.Mount] ||
-			disk.Used == nil || disk.Avail == nil || disk.Total == nil || !bounded(100, disk.InodesPct) {
-			return nil, false
+			disk.Used == nil || disk.Avail == nil || disk.Total == nil {
+			return false
 		}
 		seen[disk.Mount] = true
 		used, okUsed := diskBytes(*disk.Used)
 		avail, okAvail := diskBytes(*disk.Avail)
 		total, okTotal := diskBytes(*disk.Total)
 		if !okUsed || !okAvail || !okTotal {
-			continue
+			return true
 		}
 		if 100*(used+avail) > 101*total {
-			return nil, false
+			return false
+		}
+		if !bounded(100, disk.InodesPct) {
+			disk.InodesPct, odd["inodes_pct"] = nil, true
 		}
 		disks = append(disks, observedDisk{Mount: disk.Mount, Used: &used, Avail: &avail, Total: &total, InodesPct: disk.InodesPct})
+		return true
+	})
+	if !ok {
+		return nil, false
 	}
-	return disks, true
+	return disks, partial
 }
 
 func diskBytes(n uint64) (int64, bool) {
@@ -220,30 +250,34 @@ func diskBytes(n uint64) (int64, bool) {
 	return int64(n), true
 }
 
-func validDocker(d *dockerState) bool {
-	if d == nil {
-		return false
+// dockerFailed is the error text for one the hub does not know.
+const dockerFailed = "docker: bad response"
+
+func parseDocker(raw []byte, odd map[string]bool) *dockerState {
+	docker := part(raw, "docker", odd, func(d dockerState) bool { return d.State == "ok" || d.State == "unavailable" })
+	if docker == nil {
+		return nil
 	}
-	switch d.State {
-	case "ok":
-		return d.Error == ""
-	case "unavailable":
-		switch d.Error {
-		case "docker: socket not found", "docker: permission denied", "docker: timeout", "docker: bad response":
-			return true
+	if docker.State == "ok" {
+		docker.Error = ""
+		if removed := part(raw, "docker", odd, func(d struct{ Gone []string }) bool { return len(d.Gone) <= 50 }); removed != nil {
+			docker.gone = removed.Gone
 		}
+		return docker
 	}
-	return false
+	switch docker.Error {
+	case "docker: socket not found", "docker: permission denied", "docker: timeout", dockerFailed:
+	default:
+		docker.Error, odd["docker"] = dockerFailed, true
+	}
+	return docker
 }
 
-func validContainers(containers []observedContainer) bool {
-	if len(containers) > 50 {
-		return false
-	}
-	seen := make(map[string]bool, len(containers))
-	for _, c := range containers {
-		if len(c.Name) == 0 || len(c.Name) > 128 || len(c.Image) > 256 || seen[c.Name] ||
-			!bounded(100, c.CPU) || !bounded(maxNumber, c.MemUsed, c.MemLimit) {
+func parseContainers(raw []byte, odd map[string]bool) (containers []observedContainer, incomplete bool) {
+	containers = []observedContainer{}
+	seen := make(map[string]bool)
+	ok, incomplete := list(raw, "containers", 50, odd, func(c observedContainer) bool {
+		if len(c.Name) == 0 || len(c.Name) > 128 || seen[c.Name] {
 			return false
 		}
 		switch c.State {
@@ -252,6 +286,21 @@ func validContainers(containers []observedContainer) bool {
 			return false
 		}
 		seen[c.Name] = true
+		if len(c.Image) > 256 {
+			c.Image, odd["container image"] = "", true
+		}
+		if !bounded(100, c.CPU) {
+			c.CPU, odd["container cpu"] = nil, true
+		}
+		if !bounded(maxNumber, c.MemUsed, c.MemLimit) {
+			c.MemUsed, c.MemLimit, odd["container memory"] = nil, nil, true
+		}
+		containers = append(containers, c)
+		return true
+	})
+	// Without a readable list nothing is known about the containers, so none of them counts as removed.
+	if !ok {
+		return nil, true
 	}
-	return true
+	return containers, incomplete
 }

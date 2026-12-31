@@ -52,7 +52,7 @@ Latest      {status, status_since_ms, last_sample_ms, offline_after_s, received_
              clock_skew_s | null,
              sample: {ts_ms, cpu, load:[l1, l5, l15], mem:{used, total, cached, pct}, swap:{used, total, pct},
                       net:{rx, tx}, diskio:{read, write}, uptime_s} | null,
-             disks: [{mount, used, total, avail, pct, inodes_pct}],
+             disks: [{mount, used, total, avail, pct, inodes_pct}], disks_partial,
              temps: [{name, kind, c | null}],
              docker: {state, error, truncated} | null,
              containers: [{name, image, state, seen_running, down_since_ms, cpu, mem_used, mem_limit}]}

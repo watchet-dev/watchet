@@ -50,7 +50,7 @@ failing collector gives `null` and one warn per hour.
 **Creates:** `internal/agent/docker` (socket client, error mapping, cgroup v2 reader, container limit and order).
 **IDs:** S3-DOC-1…5.
 **Tests first:** the fake socket cases of `S3-DOC-5`; systemd and cgroupfs driver paths; no cgroup dir → nulls;
-`memory.max` `max`; 60 containers → 50 with running first and `truncated`; a name of 300 bytes cut on a UTF-8
+`memory.max` `max`; 60 containers → 50 in the order of `S3-DOC-4` and `truncated`; a name of 300 bytes cut on a UTF-8
 boundary; an unknown state left out.
 **Check:** `go test -race ./internal/agent/docker/...`, `make trace`.
 
@@ -75,7 +75,7 @@ state publication of `S3-ING-6`, the latest cache, the field set and config sect
 module (wiring tested in WP-10).
 **IDs:** S3-ING-1…4, S3-ING-7, S3-MSG-1…4, S3-ROL-4, S3-LAT-1, S3-LAT-2, S3-ST-1, S3-ST-2, S3-CFG-1,
 S3-CFG-2, S3-VAL-1.
-**Tests first:** each validation rule → `bad_message` and nothing queued; out-of-order `ts`; the admission floor
+**Tests first:** each validation rule → the odd value left out or `bad_message`, as `S3-ING-1` says; out-of-order `ts`; the admission floor
 with `retention_raw_h` 2 and a resend after prune; a raised `retention_raw_h` after a prune keeps the floor at
 `raw_pruned_before`; busy on a full queue; disk guard low (status still updated); the per-server limits of
 `S3-ING-8`…`10` (added after WP-06, owner 2026-12-16); a rotated or suspended item

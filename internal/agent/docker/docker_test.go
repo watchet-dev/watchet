@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -198,15 +199,96 @@ func TestS3_DOC_4_SelectionAndTruncation(t *testing.T) {
 	if obs.State != "ok" || !obs.Truncated || len(got) != 50 {
 		t.Fatalf("observation = %+v, count %d", obs, len(got))
 	}
-	if len(got[0].Name) != 127 || !utf8.ValidString(got[0].Name) || len(got[0].Image) != 256 || !utf8.ValidString(got[0].Image) {
-		t.Fatalf("truncated lengths = %d and %d", len(got[0].Name), len(got[0].Image))
+	// Ten of the stopped ones come first, as after an update that failed; then the running ones, then the rest.
+	if cut := got[10]; len(cut.Name) != 127 || !utf8.ValidString(cut.Name) || len(cut.Image) != 256 || !utf8.ValidString(cut.Image) {
+		t.Fatalf("truncated lengths = %d and %d", len(cut.Name), len(cut.Image))
 	}
 	for i, entry := range got {
-		if entry.Name == "hidden" || (i < 10) != (entry.State == "running") {
+		if entry.Name == "hidden" || (i >= 10 && i < 20) != (entry.State == "running") {
 			t.Fatalf("container %d = %+v", i, entry)
 		}
-		if i > 0 && i != 10 && got[i-1].Name > entry.Name {
+		if i%10 != 0 && got[i-1].Name > entry.Name {
 			t.Fatalf("names not sorted within state group at %d", i)
 		}
+	}
+}
+
+func TestS3_DOC_4_StoppedContainerStaysListed(t *testing.T) {
+	states := make(map[string]string)
+	for n := range 51 {
+		states[fmt.Sprintf("c%02d", n)] = "running"
+	}
+	socket := socketServer(t, func(w http.ResponseWriter, _ *http.Request) {
+		payload := []map[string]any{}
+		for name, state := range states {
+			payload = append(payload, map[string]any{"Names": []string{"/" + name}, "State": state})
+		}
+		if err := json.NewEncoder(w).Encode(payload); err != nil {
+			t.Error(err)
+		}
+	})
+	client := New(fstest.MapFS{}, socket, clock.Real(), nil)
+	gone := []string(nil)
+	first := func(want ...string) {
+		t.Helper()
+		obs, got := client.Read(t.Context(), 1)
+		if !obs.Truncated || len(got) != 50 || !slices.Equal(obs.Gone, gone) {
+			t.Fatalf("observation = %+v, count %d, want gone %v", obs, len(got), gone)
+		}
+		for i, name := range want {
+			if got[i].Name != name || got[i].State != states[name] || !got[i].Ran {
+				t.Fatalf("container %d = %+v, want %s %s", i, got[i], name, states[name])
+			}
+		}
+	}
+	states["d00"] = "running"
+	first("c00", "c01")
+	states["c49"] = "exited"
+	first("c49", "c00")
+	first("c49", "c00")
+	states["c10"] = "exited"
+	first("c10", "c49", "c00")
+	states["c49"] = "running"
+	first("c49", "c10", "c00")
+	delete(states, "c10")
+	gone = []string{"c10"}
+	first("c49", "c00", "c01")
+	// An update brings it back, behind the limit without a place at the front.
+	states["c10"], gone = "running", nil
+	first("c10", "c49", "c00")
+	delete(states, "c10")
+	gone = []string{"c10"}
+	first("c49", "c00", "c01")
+	gone = nil
+	for n := range 12 {
+		states[fmt.Sprintf("c%02d", n)] = "exited"
+	}
+	first("c00", "c01", "c02", "c03", "c04", "c05", "c06", "c07", "c08", "c09", "c12")
+	// A whole stack is removed between two samples.
+	for n := range 20 {
+		states[fmt.Sprintf("x%02d", n)] = "running"
+	}
+	first("c00")
+	for n := range 12 {
+		name := fmt.Sprintf("c%02d", n)
+		delete(states, name)
+		gone = append(gone, name)
+	}
+	first("c12")
+}
+
+func TestS3_DOC_4_StoppedBeforeTheAgentStarted(t *testing.T) {
+	socket := socketServer(t, func(w http.ResponseWriter, _ *http.Request) {
+		payload := []map[string]any{{"Names": []string{"/web"}, "State": "exited"}}
+		for n := range 51 {
+			payload = append(payload, map[string]any{"Names": []string{fmt.Sprintf("/c%02d", n)}, "State": "running"})
+		}
+		if err := json.NewEncoder(w).Encode(payload); err != nil {
+			t.Error(err)
+		}
+	})
+	_, got := New(fstest.MapFS{}, socket, clock.Real(), nil).Read(t.Context(), 1)
+	if len(got) != 50 || got[0].Name != "web" || got[0].State != "exited" || got[0].Ran {
+		t.Fatalf("a stopped container is behind the limit: %d, %+v", len(got), got[0])
 	}
 }

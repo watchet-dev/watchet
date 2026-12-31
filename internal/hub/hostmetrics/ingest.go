@@ -20,13 +20,30 @@ type ingestItem struct {
 	revoked    bool
 }
 
+// maxIngestRows is about how many rows one batch may write: every other write of the hub waits for the transaction
+// (S3-ING-3).
+const maxIngestRows = 5000
+
+// rows is the most rows the item can write.
+func (item *ingestItem) rows() int {
+	n := 0
+	for _, obs := range item.samples {
+		n += 1 + len(obs.disks) + len(obs.temps)
+	}
+	return n
+}
+
 func (s *Service) handleMetrics(_ context.Context, session gateway.Session, envelope proto.Envelope, done func(error)) error {
-	received := s.clock.Now().UnixMilli()
+	now, peer := s.clock.Now(), session.Peer()
 	msg, err := decodeMetrics(envelope.Data)
 	if err != nil {
+		s.warnHourly("message of server "+peer.ServerID, "metrics message refused", now)
 		return err
 	}
-	item := &ingestItem{session: session, peer: session.Peer(), replay: msg.replay, samples: msg.samples, receivedMS: received}
+	for name := range msg.odd {
+		s.warnHourly(name+" of server "+peer.ServerID, "metrics value the hub cannot read left out", now)
+	}
+	item := &ingestItem{session: session, peer: peer, replay: msg.replay, samples: msg.samples, receivedMS: now.UnixMilli()}
 	batch, busy := s.live, &s.busyLive
 	if msg.replay {
 		batch, busy = s.replay, &s.busyReplay
@@ -170,6 +187,7 @@ func (s *Service) writeItem(tx *db.Tx, item *ingestItem, working map[string]late
 	if err := s.evaluate(ctx, tx, scope, cfg, &last, live, newest, item.receivedMS); err != nil {
 		return err
 	}
+	last.dropUnreported(staleAfter(cfg))
 	working[scope.id] = last
 	return nil
 }

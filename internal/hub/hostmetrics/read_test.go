@@ -79,6 +79,26 @@ func TestS3_API_3_S3_API_6_S3_API_8_S3_API_10_LatestAndLaggedSeries(t *testing.T
 	}
 }
 
+func TestS3_LAT_1_PartialDiskListIsShown(t *testing.T) {
+	d, s, session, c := fixtureIngest(t, false)
+	for i, tt := range []struct {
+		obs  sample
+		want bool
+	}{
+		{sample{disks: []observedDisk{}, partial: true}, true},
+		{sample{}, true}, // between two disk ticks the last list counts
+		{sample{disks: []observedDisk{}}, false},
+	} {
+		c.Advance(10 * time.Second)
+		tt.obs.ts = c.Now().Unix()
+		writeEvaluationFixture(t, d, s, &ingestItem{session: session, peer: session.peer, receivedMS: c.Now().UnixMilli(), samples: []sample{tt.obs}})
+		latest, err := s.Latest(t.Context(), "one", "server")
+		if err != nil || latest.Partial != tt.want {
+			t.Fatalf("step %d: partial = %v, %v", i, latest.Partial, err)
+		}
+	}
+}
+
 func TestS3_API_7_DiskAxisAndNewestMounts(t *testing.T) {
 	d, s, _, c := fixtureIngest(t, false)
 	ctx := t.Context()

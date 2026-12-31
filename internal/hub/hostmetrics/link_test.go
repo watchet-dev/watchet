@@ -127,7 +127,7 @@ func TestS3_VAL_1_S3_CFG_2_S3_MSG_4_S3_MNT_5_AgentIngest(t *testing.T) {
 	if got := source.last.Load(); got < sampled {
 		t.Fatalf("no sample after config change: %d", got)
 	}
-	err := sender.Request(ctx, "metrics", json.RawMessage(`{"replay":false,"samples":[{"ts":1,"uptime_s":1.5}]}`))
+	err := sender.Request(ctx, "metrics", json.RawMessage(`{"replay":false,"samples":[{"ts":0}]}`))
 	var badMessage *module.HubError
 	if !errors.As(err, &badMessage) || badMessage.Code != proto.CodeBadMessage {
 		t.Fatalf("bad wire message: %v", err)

@@ -28,6 +28,8 @@ type Batcher[T any] struct {
 	db               *DB
 	o                BatcherOptions
 	write            func(*Tx, []T) error
+	maxWeight        int
+	weigh            func(T) int
 	mu               sync.Mutex
 	pending          []batchRow[T]
 	started, stopped bool
@@ -41,6 +43,10 @@ func NewBatcher[T any](d *DB, o BatcherOptions, write func(tx *Tx, rows []T) err
 	}
 	return &Batcher[T]{db: d, o: o, write: write, wake: make(chan struct{}, 1), done: make(chan struct{})}
 }
+
+// LimitWeight ends a batch before the row that would take its weight over the limit; a row heavier than that has a
+// batch of its own. It is called before Start.
+func (b *Batcher[T]) LimitWeight(limit int, weigh func(T) int) { b.maxWeight, b.weigh = limit, weigh }
 
 // Add queues a row without waiting for a transaction.
 func (b *Batcher[T]) Add(row T, done func(error)) error {
@@ -135,6 +141,14 @@ func (b *Batcher[T]) next(ctx context.Context) ([]batchRow[T], time.Time, bool) 
 		return nil, deadline, false
 	}
 	n := min(len(b.pending), b.o.MaxRows)
+	if b.weigh != nil {
+		weight := b.weigh(b.pending[0].value)
+		for i := 1; i < n; i++ {
+			if weight += b.weigh(b.pending[i].value); weight > b.maxWeight {
+				n = i
+			}
+		}
+	}
 	rows := make([]batchRow[T], n)
 	copy(rows, b.pending[:n])
 	b.pending = append(b.pending[:0], b.pending[n:]...)

@@ -3,6 +3,7 @@ package metrics
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
 	"slices"
@@ -23,43 +24,69 @@ type DiskStats struct {
 	Files, FreeFiles        uint64
 }
 
-func readMounts(root fs.FS, exclude []string) ([]string, bool, error) {
+// mountPoint is one file system of the mount list. A user can mount FUSE ones without any rights.
+type mountPoint struct {
+	path string
+	fuse bool
+}
+
+// readMounts lists the mounts to read; partial means that a line could not be read or that there are more than 64.
+func readMounts(root fs.FS, exclude []string) (mounts []string, partial bool, err error) {
 	raw, err := fs.ReadFile(root, "proc/self/mountinfo")
 	if err != nil {
 		return nil, false, err
 	}
-	byDevice := make(map[string]string)
+	byDevice := make(map[string]mountPoint)
 	for line := range strings.SplitSeq(string(raw), "\n") {
 		if line == "" {
 			continue
 		}
 		before, after, ok := strings.Cut(line, " - ")
 		header, filesystem := strings.Fields(before), strings.Fields(after)
-		if !ok || len(header) < 6 || len(filesystem) < 3 {
-			return nil, false, errMalformed
+		// An empty mount source leaves only two fields after the separator.
+		if !ok || len(header) < 6 || len(filesystem) == 0 {
+			partial = true
+			continue
 		}
 		if pseudoFS(filesystem[0]) {
 			continue
 		}
 		mount, err := decodeMount(header[4])
 		if err != nil || !strings.HasPrefix(mount, "/") {
-			return nil, false, errMalformed
+			partial = true
+			continue
 		}
 		if len(mount) > 128 || matches(exclude, mount, true) {
 			continue
 		}
 		device := header[2]
-		if previous, ok := byDevice[device]; !ok || len(mount) < len(previous) {
-			byDevice[device] = mount
+		if previous, ok := byDevice[device]; !ok || len(mount) < len(previous.path) {
+			byDevice[device] = mountPoint{mount, filesystem[0] == "fuse" || strings.HasPrefix(filesystem[0], "fuse.")}
 		}
 	}
-	mounts := make([]string, 0, len(byDevice))
-	for _, mount := range byDevice {
-		mounts = append(mounts, mount)
+	// FUSE mounts come last, so that those of a user never push the server's own disks over the cap.
+	points := slices.SortedFunc(maps.Values(byDevice), func(a, b mountPoint) int {
+		switch {
+		case a.fuse == b.fuse:
+			return strings.Compare(a.path, b.path)
+		case a.fuse:
+			return 1
+		default:
+			return -1
+		}
+	})
+	seen := make(map[string]bool, len(points))
+	for _, point := range points {
+		if seen[point.path] {
+			continue
+		}
+		seen[point.path] = true
+		if len(mounts) == maxMounts {
+			return mounts, true, nil
+		}
+		mounts = append(mounts, point.path)
 	}
-	slices.Sort(mounts)
-	mounts = slices.Compact(mounts)
-	return mounts[:min(64, len(mounts))], len(mounts) > 64, nil
+	return mounts, partial, nil
 }
 
 func pseudoFS(name string) bool {
@@ -67,7 +94,7 @@ func pseudoFS(name string) bool {
 	case "proc", "sysfs", "tmpfs", "devtmpfs", "devpts", "overlay", "squashfs", "cgroup", "cgroup2", "autofs",
 		"mqueue", "debugfs", "tracefs", "securityfs", "pstore", "bpf", "configfs", "fusectl", "hugetlbfs",
 		"binfmt_misc", "nsfs", "ramfs", "rpc_pipefs", "efivarfs", "fuse.lxcfs", "fuse.snapfuse", "nfsd",
-		"selinuxfs", "devfs":
+		"selinuxfs", "devfs", "iso9660", "udf", "erofs":
 		return true
 	default:
 		return false
@@ -100,19 +127,23 @@ func decodeMount(encoded string) (string, error) {
 
 const (
 	statfsWorkers = 4
+	maxMounts     = 64
 	// maxMountBytes is the largest mount the hub stores (S3-ING-1). Network and FUSE mounts can report more.
 	maxMountBytes = 1 << 50
 )
 
 var (
-	errMountCap      = errors.New("more than 64 mounts")
+	errMountList     = errors.New("more than 64 mounts, or a line that cannot be read")
 	errMountTooLarge = errors.New("mount larger than 1 PiB")
+	// errNoSize is a mount without any blocks: the kernel answers so for a FUSE mount of another user.
+	errNoSize = errors.New("mount without a size")
 )
 
 type diskResult struct {
-	row Disk
-	err error
-	at  time.Time
+	mount string
+	row   Disk
+	err   error
+	at    time.Time
 }
 
 func (c *Collector) readDisks(ctx context.Context, sample *Sample, exclude []string) {
@@ -122,13 +153,15 @@ func (c *Collector) readDisks(ctx context.Context, sample *Sample, exclude []str
 		return
 	}
 	if partial {
-		c.warn("mount_cap", errMountCap)
+		c.warn("mount_list", errMountList)
 	}
 	maps.DeleteFunc(c.tooLarge, func(mount string, _ struct{}) bool { return !slices.Contains(mounts, mount) })
 
 	entries := make([]Disk, 0, len(mounts))
 	defer func() {
-		slices.SortFunc(entries, func(a, b Disk) int { return strings.Compare(a.Mount, b.Mount) })
+		slices.SortStableFunc(entries, func(a, b Disk) int { return strings.Compare(a.Mount, b.Mount) })
+		// Names that differ only in bytes outside UTF-8 become equal, and the hub takes a name once.
+		entries = slices.CompactFunc(entries, func(a, b Disk) bool { return a.Mount == b.Mount })
 		sample.Disks, sample.DisksPartial = &entries, &partial
 	}()
 
@@ -142,10 +175,14 @@ func (c *Collector) readDisks(ctx context.Context, sample *Sample, exclude []str
 		case result.at.After(deadline):
 			partial = true
 		case errors.Is(result.err, errMountTooLarge):
-			c.warnTooLarge(result.row.Mount)
+			c.warnTooLarge(result.mount)
+		case errors.Is(result.err, errNoSize):
+		case errors.Is(result.err, fs.ErrPermission):
+			// A mount in a folder of another user stays out of reach: the rest of the list is complete.
+			c.warn("statfs", fmt.Errorf("%s: %w", result.mount, result.err))
 		case result.err != nil:
 			partial = true
-			c.warn("statfs", result.err)
+			c.warn("statfs", fmt.Errorf("%s: %w", result.mount, result.err))
 		default:
 			entries = append(entries, result.row)
 		}
@@ -160,6 +197,8 @@ func (c *Collector) readDisks(ctx context.Context, sample *Sample, exclude []str
 			}
 		}
 	}()
+	// Only the calls of this tick count against the workers: mounts that hang for longer must not take them from the
+	// others (S3-COL-8).
 	outstanding := 0
 	for len(mounts) != 0 || outstanding != 0 {
 		if tick.Err() != nil {
@@ -167,18 +206,14 @@ func (c *Collector) readDisks(ctx context.Context, sample *Sample, exclude []str
 			c.warn("statfs", tick.Err())
 			return
 		}
-		if len(mounts) != 0 {
-			launched, previous := c.tryMount(mounts[0], results)
-			switch {
-			case launched:
+		if len(mounts) != 0 && outstanding < statfsWorkers {
+			if c.tryMount(mounts[0], results) {
 				outstanding++
-				mounts = mounts[1:]
-				continue
-			case previous:
+			} else {
 				partial = true
-				mounts = mounts[1:]
-				continue
 			}
+			mounts = mounts[1:]
+			continue
 		}
 		select {
 		case <-tick.Done():
@@ -188,7 +223,6 @@ func (c *Collector) readDisks(ctx context.Context, sample *Sample, exclude []str
 		case result := <-results:
 			outstanding--
 			record(result)
-		case <-c.mountWake:
 		}
 	}
 }
@@ -202,14 +236,12 @@ func (c *Collector) warnTooLarge(mount string) {
 	c.log.Warn("mount left out of the disk metrics", "mount", mount, "error", errMountTooLarge)
 }
 
-func (c *Collector) tryMount(mount string, results chan<- diskResult) (launched, previous bool) {
+// tryMount reads a mount on its own goroutine, unless the previous read of it is still running.
+func (c *Collector) tryMount(mount string, results chan<- diskResult) bool {
 	c.mountMu.Lock()
 	defer c.mountMu.Unlock()
-	if _, exists := c.mountCalls[mount]; exists {
-		return false, true
-	}
-	if len(c.mountCalls) >= statfsWorkers {
-		return false, false
+	if _, running := c.mountCalls[mount]; running {
+		return false
 	}
 	c.mountCalls[mount] = struct{}{}
 	go func() {
@@ -222,27 +254,30 @@ func (c *Collector) tryMount(mount string, results chan<- diskResult) (launched,
 		c.mountMu.Lock()
 		delete(c.mountCalls, mount)
 		c.mountMu.Unlock()
-		results <- diskResult{row: row, err: err, at: at}
-		select {
-		case c.mountWake <- struct{}{}:
-		default:
-		}
+		results <- diskResult{mount: mount, row: row, err: err, at: at}
 	}()
-	return true, false
+	return true
 }
 
 func (s DiskStats) disk(mount string) (Disk, error) {
-	if s.Fragment == 0 || s.Free > s.Blocks || s.Available > s.Blocks || s.FreeFiles > s.Files {
+	if s.Blocks == 0 {
+		return Disk{}, errNoSize
+	}
+	if s.Fragment == 0 || s.Free > s.Blocks || s.Available > s.Blocks {
 		return Disk{}, errMalformed
 	}
 	if s.Blocks > maxMountBytes/s.Fragment {
-		return Disk{Mount: mount}, errMountTooLarge
+		return Disk{}, errMountTooLarge
 	}
 	row := Disk{
-		Mount: mount, Total: s.Blocks * s.Fragment, Used: (s.Blocks - s.Free) * s.Fragment,
-		Avail: s.Available * s.Fragment,
+		// JSON would write three bytes for each one outside UTF-8 and could take the name over its limit.
+		Mount: strings.ToValidUTF8(mount, "?"),
+		Total: s.Blocks * s.Fragment, Used: (s.Blocks - s.Free) * s.Fragment,
+		// More available than free would put used and available together over the total.
+		Avail: min(s.Available, s.Free) * s.Fragment,
 	}
-	if s.Files != 0 {
+	// CephFS and other network file systems answer -1 free files when they do not count them.
+	if s.Files != 0 && s.FreeFiles <= s.Files {
 		percent := 100 * float64(s.Files-s.FreeFiles) / float64(s.Files)
 		row.InodesPct = &percent
 	}

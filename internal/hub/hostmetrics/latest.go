@@ -8,11 +8,13 @@ type latestObservation struct {
 	receivedMS int64
 	disks      []observedDisk
 	diskTS     int64
-	docker     *dockerState
-	containers []observedContainer
-	dockerTS   int64
-	temps      []observedTemp
-	tempTS     int64
+	// disksPartial is set while the newest disk list misses a mount (S3-LAT-1).
+	disksPartial bool
+	docker       *dockerState
+	containers   []observedContainer
+	dockerTS     int64
+	temps        []observedTemp
+	tempTS       int64
 	// clockSkew is set while every sample of the newest live message is outside the admission window (S3-ING-11).
 	clockSkew *int64
 }
@@ -23,13 +25,23 @@ func (l *latestObservation) apply(obs sample, receivedMS int64) {
 	}
 	l.receivedMS = max(l.receivedMS, receivedMS)
 	if obs.disks != nil && obs.ts > l.diskTS {
-		l.disks, l.diskTS = obs.disks, obs.ts
+		l.disks, l.diskTS, l.disksPartial = obs.disks, obs.ts, obs.partial
 	}
 	if obs.temps != nil && obs.ts > l.tempTS {
 		l.temps, l.tempTS = mergeTemps(l.temps, obs), obs.ts
 	}
 	if obs.docker != nil && obs.ts > l.dockerTS {
 		l.docker, l.containers, l.dockerTS = obs.docker, obs.containers, obs.ts
+	}
+}
+
+// dropUnreported drops the groups the server stopped sending, once evaluate has seen the sample (S3-THR-9).
+func (l *latestObservation) dropUnreported(after int64) {
+	if l.evaluation.unreported("disk", after) {
+		l.disks, l.diskTS, l.disksPartial = nil, 0, false
+	}
+	if l.evaluation.unreported("cpu_temp", after) {
+		l.temps, l.tempTS = nil, 0
 	}
 }
 

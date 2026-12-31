@@ -34,7 +34,8 @@ type Service struct {
 	minutesDone  chan struct{}
 	stopMinutes  context.CancelFunc
 	network      Network
-	started      time.Time
+	started      time.Time // of the module, or of its return after a pause (S3-ST-3)
+	lastCheck    time.Time
 	statusDone   chan struct{}
 	stopStatus   context.CancelFunc
 
@@ -50,6 +51,8 @@ func New(d *db.DB, c clock.Clock, alerts *alerting.Engine) *Service {
 	}
 	s.live = db.NewBatcher(d, db.BatcherOptions{Name: "metrics_live", FlushEvery: 5 * time.Second, MaxRows: 20, QueueCap: 100}, s.write)
 	s.replay = db.NewBatcher(d, db.BatcherOptions{Name: "metrics_replay", FlushEvery: 5 * time.Second, MaxRows: 5, QueueCap: 20, Growth: true}, s.write)
+	s.live.LimitWeight(maxIngestRows, (*ingestItem).rows)
+	s.replay.LimitWeight(maxIngestRows, (*ingestItem).rows)
 	return s
 }
 
@@ -76,6 +79,7 @@ func (s *Service) agentConfig(ctx context.Context, serverID string) (any, error)
 
 func (s *Service) Start(ctx context.Context) error {
 	s.started = s.clock.Now()
+	s.lastCheck = s.started
 	if err := s.initializeMinutes(ctx); err != nil {
 		return err
 	}
@@ -89,7 +93,7 @@ func (s *Service) Start(ctx context.Context) error {
 		statusCtx, stop := context.WithCancel(ctx)
 		s.stopStatus = stop
 		s.statusDone = make(chan struct{})
-		go s.statusLoop(statusCtx, s.clock.NewTicker(10*time.Second))
+		go s.statusLoop(statusCtx, s.clock.NewTicker(statusTick))
 	}
 	return nil
 }

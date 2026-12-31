@@ -202,6 +202,7 @@ var reasons = []reasonRule{
 	exact("docker unavailable", shown, "Docker is unavailable", "Docker недоступен"),
 	exact("removed", closing, "Container removed", "Контейнер удалён"),
 	exact("mount gone", closing, "Disk no longer mounted", "Диск больше не смонтирован"),
+	exact("disk data gone", closing, "The server no longer reports its disks", "Сервер больше не передаёт данные о дисках"),
 	exact("sensor gone", closing, "Sensor no longer reported", "Датчик больше не передаётся"),
 	exact("exited", shown, "Exited", "Завершён"),
 	exact("dead", shown, "Dead", "Не работает (dead)"),

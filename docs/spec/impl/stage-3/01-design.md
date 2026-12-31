@@ -169,28 +169,38 @@ All readers take the `fs.FS` of `S3-ARCH-1`; tests run them on fixture trees cap
   SwapTotal, `used` = SwapTotal − SwapFree.
 - **S3-COL-4** Network from `/proc/net/dev`: per interface not matching `nic_exclude` (`path.Match` on the name),
   received and sent bytes; `rx`/`tx` = Σ Δbytes ÷ Δt over interfaces present in both readings, with Δt from the
-  monotonic clock. An interface whose counter went backwards contributes 0 for that interval.
+  monotonic clock. Of these only network cards count, the names with `/sys/class/net/<name>/device`: the bytes of a bond,
+  VLAN, bridge or tunnel pass a card as well (owner, 2026-12-31). Without any such name (containers, some virtual
+  servers) all count. An interface whose counter went backwards contributes 0 for that interval.
 - **S3-COL-5** Disk I/O from `/proc/diskstats`: sectors read (field 6) and written (field 10) × 512, summed over
-  whole disks: names present in `/sys/block`, not `loop*`, `ram*` or `zram*`, whose `/sys/block/<name>/slaves` is
+  whole disks: names present in `/sys/block`, not `loop*`, `ram*`, `zram*` or `zd*` (ZFS volumes), whose `/sys/block/<name>/slaves` is
   missing or empty (so `dm-*` and `md*` built on other disks are not counted twice). Rates as in `S3-COL-4`.
 - **S3-COL-6** `uptime_s` = the first field of `/proc/uptime`, rounded down.
 - **S3-COL-7** Mounts from `/proc/self/mountinfo` (octal escapes decoded): skip the file system types `proc`,
   `sysfs`, `tmpfs`, `devtmpfs`, `devpts`, `overlay`, `squashfs`, `cgroup`, `cgroup2`, `autofs`, `mqueue`,
   `debugfs`, `tracefs`, `securityfs`, `pstore`, `bpf`, `configfs`, `fusectl`, `hugetlbfs`, `binfmt_misc`, `nsfs`,
-  `ramfs`, `rpc_pipefs`, `efivarfs`, `fuse.lxcfs`, `fuse.snapfuse`, `nfsd`, `selinuxfs`, `devfs`; skip mount
+  `ramfs`, `rpc_pipefs`, `efivarfs`, `fuse.lxcfs`, `fuse.snapfuse`, `nfsd`, `selinuxfs`, `devfs`, and the read-only
+  images `iso9660`, `udf` and `erofs`, which are always full; skip mount
   points over 128 bytes and those matching `mounts_exclude`: a pattern matches when `path.Match(pattern,
   mountpoint)` is true, or the pattern ends in `/*` and the mount point starts with the pattern minus its `*`.
   Then keep one mount per device (`major:minor`): the one with the shortest mount point, ties by the first line.
-  Sorted by mount point, at most 64; more → the first 64, `disks_partial` true, a warn log once per hour.
+  Sorted by mount point, the file systems `fuse` and `fuse.*` after all others (a user mounts them without any rights),
+  at most 64; more → the first 64, `disks_partial` true, a warn log once per hour. A line that cannot be read is left out
+  with the same flag and log; an empty mount source is not such a line.
 - **S3-COL-8** Per kept mount, `statfs` through an interface: `total` = blocks × fragment size; `used` = (blocks −
-  free) × fragment size; `avail` = available blocks × fragment size; `inodes_pct` = 100 × (files − free files) ÷
-  files, `null` when files is 0. Calls run on at most 4 workers; a disk tick waits at most 3 s for them. A mount
+  free) × fragment size; `avail` = available blocks, at most the free ones, × fragment size; `inodes_pct` = 100 ×
+  (files − free files) ÷ files, `null` when files is 0 or below the free ones (CephFS answers −1 free files). A run of
+  bytes outside UTF-8 in a mount point is sent as `?`, and of mounts with one name then only the first is sent. A tick
+  runs at most 4 calls at a time and waits at most 3 s for them. A mount
   whose call fails or is still running at the end of the tick is left out of that sample (`disks_partial` true).
+  A mount without any blocks is left out without `disks_partial`: the kernel answers so for a FUSE mount of another user.
+  So is one the agent has no permission for, such as a mount in a folder of another user, which is logged at warn.
   A mount whose `total` is above 2^50 bytes, the most the hub stores (`S3-ING-1`), is left out too, without
   `disks_partial`, and logged at warn once until it is unmounted.
   A mount with a call still in flight gets no new call until that call returns, so a hung network share holds at
-  most one blocked goroutine and never blocks sampling. Test: 10 hung mounts across three disk ticks → at most 10
-  blocked calls in total, the other groups sampled on time.
+  most one blocked goroutine and never blocks sampling. Calls left over from earlier ticks do not count against the 4.
+  Tests: 10 hung mounts across three disk ticks → at most 10 blocked calls in total, the other groups sampled on time; 4
+  hung mounts beside `/` and `/var` → both are in every sample from the second tick on.
 - **S3-COL-9** A collector that fails yields `null` for its group and logs at warn at most once per hour per
   collector; the sample is still taken. A test against the real host (`hostproc` build tag, `make
   test-hostproc`, run in CI on amd64 Linux) checks sane values: cpu 0–100 after two readings, memory total > 0,
@@ -231,9 +241,15 @@ All readers take the `fs.FS` of `S3-ARCH-1`; tests run them on fixture trees cap
   `/sys/fs/cgroup/docker/<id>/`: `cpu` = 100 × Δ`usage_usec` (from `cpu.stat`) ÷ (Δt in µs × online cores), clamped
   0–100, `null` on the first reading; `mem_used` = `memory.current` − `inactive_file` (from `memory.stat`, floor 0);
   `mem_limit` = `memory.max`, 0 for `max`. Neither directory → `cpu`, `mem_used`, `mem_limit` are `null`.
-- **S3-DOC-4** At most 50 containers per sample: running ones first, then the rest, each group by name; more →
-  `truncated` true. Names are cut to 128 bytes and images to 256 bytes on a UTF-8 boundary. States other than
-  `created`, `running`, `paused`, `restarting`, `removing`, `exited`, `dead` are left out with a debug log.
+- **S3-DOC-4** At most 50 containers per sample: first the ones that stopped or started since the agent began to watch,
+  at most the 10 newest changes, for as long as they exist; then the running ones, then the rest, each group by name; more →
+  `truncated` true. So a container that stops on a server with more than 50 is still listed. Test: 52 running, one stops
+  → it is in every later sample with its new state. A stopped container that was not in the last list counts as a change,
+  also at the start of the agent: one that did not come back up after an update or a reboot. With a cut list `docker.gone`
+  names the containers removed last, at most 50 and until the name exists again; an older hub ignores it. `ran` is true
+  on a container the agent saw running, so that one the hub hears of only when it stops counts as `seen_running`.
+  Names are cut to 128 bytes and images to 256 bytes on a UTF-8 boundary. States other than `created`, `running`,
+  `paused`, `restarting`, `removing`, `exited`, `dead` are left out with a debug log.
 - **S3-DOC-5** Tested against a fake unix-socket server (scripted responses, delays, wrong status, 5 MiB body,
   socket mode 0600 for the permission case) and a fixture cgroup tree.
 
@@ -279,31 +295,44 @@ All readers take the `fs.FS` of `S3-ARCH-1`; tests run them on fixture trees cap
 
 ## Hub ingest (`hostmetrics`)
 
-- **S3-ING-1** Validation in the async handler, before anything is queued; any failure → `bad_message` for the
-  whole message and nothing is queued: `data` over 256 KiB; `replay` missing or not a boolean; 0 or more than 100
-  samples; `ts` missing, not an integer, not positive, or not above the
-  previous sample's `ts`; a group of the wrong JSON type; a number that is not
-  finite, negative, or above 2^53; a byte count or `uptime_s` that is not an integer (`S3-MSG-2`); `cpu` above 100; `mem.used` above `mem.total` or `swap.used` above
-  `swap.total`; `load` not three numbers; more than 64 disks; a mount empty, over 128 bytes, not starting with
-  `/`, or repeated in one sample; `used` + `avail` above `total` × 1.01; `inodes_pct` outside 0–100;
-  `disks_partial` without `disks`; `docker.state` not `ok` or `unavailable`; `docker.error` not one of the four
-  texts of `S3-DOC-2` (or "" with `ok`); more than 50 containers; a container name empty, over 128 bytes or
-  repeated, an image over 256 bytes, a state outside the seven of `S3-DOC-4`; `docker` or `containers` on a
-  replayed sample or on any but the newest sample; `containers` without `docker.state` `ok`. Unknown fields are
+- **S3-ING-1** Validation in the async handler, before anything is queued. `bad_message` for the whole message, with
+  nothing queued, only when its samples cannot be told apart: `data` over 256 KiB or not JSON; `replay` missing or not a
+  boolean; 0 or more than 100 samples, or one that is not an object; `ts` missing, not an integer, not positive, or not
+  above the previous sample's `ts`. Anything else that the hub cannot read costs only itself (owner, 2026-12-31, replacing
+  the refusal of the whole message: agents and hub are updated independently, and one unknown word of a newer agent
+  made its server look offline):
+  - a group (`cpu`, `load`, `mem`, `swap`, `net`, `diskio`, `uptime_s`) of the wrong JSON type, with a number that is not
+    finite, negative or above 2^53, a byte count or `uptime_s` that is not an integer (`S3-MSG-2`), `cpu` above 100,
+    `used` above `total`, or a `load` of other than three numbers → `null`;
+  - a disk that cannot be decoded, whose mount is empty, over 128 bytes, not starting with `/` or repeated, or with `used`
+    + `avail` above `total` × 1.01, and disks past the first 64 → left out, and the sample counts as partial
+    (`S3-MSG-3`); `inodes_pct` outside 0–100 → `null`; `disks_partial` without `disks` or not a boolean → ignored;
+  - `docker` with a `state` other than `ok` or `unavailable` → ignored; an `error` that is not one of the four texts of
+    `S3-DOC-2` → `docker: bad response`; `docker` or `containers` on a replayed sample or on any but the newest one, and
+    `containers` without `docker.state` `ok` → ignored;
+  - a container that cannot be decoded, whose name is empty, over 128 bytes or repeated, or with a state outside the seven of
+    `S3-DOC-4`, and containers past the first 50 → left out, and no stored container counts as removed by this
+    list (`S3-CTR-2`), nor by an `ok` answer without a readable list; an image over 256 bytes → empty; container values out
+    of range → `null`.
+
+  Unknown fields are
   ignored. A disk with `used`, `avail` or `total` above 2^50 (1 PiB; keeps the hourly disk sums of `S3-ROL-4`
   within SQLite's 64-bit integers at one sample per second), up to the 64 bits an agent can send, is left out of
   its sample and the rest of the message is accepted: network and FUSE mounts report such sizes. It does not count
-  as a partial sample.
+  as a partial sample. A refused message, and each part left out, is logged at warn once per hour per server.
 - **S3-ING-2** Admission window: a sample is skipped (counted as `skipped`) when its `ts` is after hub now + 5 min
   or before the floor F = max(m(now − min(24 h, `retention_raw_h`)) + 60 s, `metrics_state.raw_pruned_before`),
   where m(x) = x − (x mod 60) is the minute start at or before x and now is `tx.Now()` in Unix seconds, computed
   inside the write transaction. Prune deletes raw rows only before m(now − `retention_raw_h`) and first records
-  that cutoff in `raw_pruned_before` (`S3-MNT-2`), which never decreases. So every admitted sample's dedupe key
+  that cutoff in `raw_pruned_before` (`S3-MNT-2`), which never decreases. A stored cutoff later than now, from a clock that
+  ran ahead, does not count. So every admitted sample's dedupe key
   and its minute's other raw rows are still stored, also after `retention_raw_h` was raised. The rest of the
   message is ingested and acked.
 - **S3-ING-3** Batchers (Stage 0 `db.Batcher`, items = messages): `metrics_live` (normal priority, `FlushEvery`
   5 s, `MaxRows` 20, `QueueCap` 100) and `metrics_replay` (`Growth`, `FlushEvery` 5 s, `MaxRows` 5, `QueueCap` 20).
   The item holds the session, the peer, the samples, the replay flag and `received_ms` (hub clock in the handler).
+  A batch writes at most about 5000 rows (per sample one, plus its disks and sensors) unless a single message has more,
+  so one server cannot hold the writer from everyone else.
   `Add` → `ErrBusy` → `done(ErrBusy)` (`busy`); `ErrClosed` → `done` with an internal error. While the Stage 0
   disk guard reports low space (`S0-DB-18`), replayed items fail with `ErrDiskLow` → `busy`, and live items store
   no sample (counted as `skipped`) but still run `S3-ST-2`, the live values, thresholds and containers with the
@@ -359,9 +388,9 @@ All readers take the `fs.FS` of `S3-ARCH-1`; tests run them on fixture trees cap
   is `online`, routes 108 and 110 return it, and the server list and page name it. Test: ahead, behind, a replayed
   message that changes nothing, and a corrected clock.
 
-- **S3-ING-12** `temps` (`S3-MSG-5`) is refused like the groups of `S3-ING-1` when it is not an array, has more than 64
-  sensors, a name empty, over 64 bytes, not printable UTF-8 or repeated, a kind outside the three, or a value outside
-  −100 to 200. A server has at most 64 tracked sensors, the distinct names of its `temp_metrics_1m` rows, with the
+- **S3-ING-12** `temps` (`S3-MSG-5`) is read like the groups of `S3-ING-1`: one that is not an array is left out; so is a
+  sensor whose name is empty, over 64 bytes, not printable or repeated, and every one past the first 64; a value outside
+  −100 to 200 is `null`; a kind outside the three is `other`. A server has at most 64 tracked sensors, the distinct names of its `temp_metrics_1m` rows, with the
   cache, the warning and the reload of `S3-ING-10`.
 
 ## Tiers and rollups (`hostmetrics`)
@@ -418,8 +447,9 @@ prune and read-route statement against a full-retention fixture.
 
 ## Latest cache (`hostmetrics`)
 
-- **S3-LAT-1** Per server, in memory: the newest inserted (with a low disk: evaluated) live sample, the disks of the newest live sample that
-  had them, the newest Docker observation with container values, and `received_ms`. Published by `S3-ING-6`;
+- **S3-LAT-1** Per server, in memory: the newest inserted (with a low disk: evaluated) live sample, the disks of the
+  newest live sample that had them and whether that list was partial, the newest Docker observation with container
+  values, and `received_ms`. Published by `S3-ING-6`;
   removed by a server delete or token rotation tombstone. Empty after a hub start until the next live message.
 - **S3-LAT-2** Derived values: `mem_pct` = 100 × used ÷ total; `disk_max_pct` = the highest `pct` of the cached
   disks; each `null` when its input is missing.
@@ -436,14 +466,19 @@ is `max(90 s, 3 × max(send_interval_s, sample_interval_s))`: the agent sends no
 - **S3-ST-1** `servers.status`, `status_since_ms`, `last_sample_ms` (hub receipt time of the newest verified live
   message) and `grace_until_ms` are written only by this package.
 - **S3-ST-2** Liveness, in the ingest transaction of every verified live item, with or without an insert (the
-  disk guard case of `S3-ING-3`): `last_sample_ms` = max(stored, `received_ms`); `pending` or `offline` →
+  disk guard case of `S3-ING-3`): `last_sample_ms` = max(stored, `received_ms`), where a stored value later than now, from
+  a clock that ran ahead, does not count; `pending` or `offline` →
   `online`, `status_since_ms` = now, and `Resolve(server_offline)` with reason `back online`. Freshness is the
   hub's receipt time, so the agent's clock plays no part. Replayed items never run this rule.
 - **S3-ST-3** Offline checker, every 10 s: skipped during the first 90 s after the module started, and while
   `netcheck.Online()` is false or `OnlineFor()` < 2 min. Candidates (read pool): servers `online` in an `active`
   workspace, `last_sample_ms` older than now − deadline, and `grace_until_ms` NULL or past. One `db.Write` per tick
   re-reads each candidate and, when still stale and still `online`, sets `offline`, `status_since_ms` = now and
-  calls `Open(server_offline, critical)` with reason `no data for <N> s` and value N.
+  calls `Open(server_offline, critical)` with reason `no data for <N> s` and value N. When more than 40 s of wall time
+  passed since the last tick, or less than none, the hub stood still (a suspended host, a paused container) or its clock
+  was set: the 90 s start again, and no server turns offline before its own deadline has passed since then. A
+  `last_sample_ms` later than now, from before the clock was set back, becomes now. Test: a pause of 10 minutes and a step back of 10 minutes open nothing; a server silent
+  after either turns offline at its normal deadline.
 - **S3-ST-4** Token hook (`S3-SRV-1`), in the rotation transaction: `status` `pending`, `status_since_ms` = now,
   `last_sample_ms` NULL, `Resolve(server_offline)` with reason `token rotated`, and a `tx.AfterCommit` that
   removes the server's live state (`S3-ING-6`). Test: rotation followed by re-enrollment and a first live sample before any checker
@@ -497,12 +532,18 @@ Values per inserted live sample: `cpu`; `mem` = 100 × `mem.used` ÷ `mem.total`
   (`S3-THR-1`). Sensors of kind `other` are never evaluated. A `null` value changes nothing. A sensor missing from
   `temps` (for a disk: from a sample that also has `disks`) → its open incident resolves with reason `sensor gone` and
   its streak is dropped. Reason: `CPU at 84.2 °C for 5 min (threshold 80 °C)`.
+- **S3-THR-9** A group a server no longer sends (an agent rolled back to a version without temperatures, a mount list
+  that always fails): once its samples have come without `disks` for more than max(10 min, 3 × the disk interval), the open
+  `disk` incidents resolve with reason `disk data gone` and their streaks are dropped; the same for `cpu_temp` without
+  `temps` and `disk_temp` without disk sensors, with reason `sensor gone`. The time is taken from the samples. It starts again
+  at the first one without in-memory state, after a pause of more than max(90 s, 3 sample intervals) and after a change of the
+  disk interval: that sample may lie between two disk ticks. The latest cache drops the disks and `temps` after the same time.
 
 ## Containers (`hostmetrics`)
 
 Tracked in `server_containers`, once per live message whose newest sample was inserted, or evaluated with a low disk,
-and carries `docker` (`S3-ING-5`), on servers with `docker_enabled`. Times are the item's `received_ms`; the down delay is the
-`container_down` rule's `duration_s` (default 120).
+and carries `docker` (`S3-ING-5`), on servers with `docker_enabled`. Times are the item's `received_ms`; the down
+delay is the `container_down` rule's `duration_s` (default 120).
 
 - **S3-CTR-1** `docker.state` `ok`: each listed container is upserted (written only when `image`, `state`,
   `seen_running` or `down_since_ms` changes). `running` → `seen_running` 1, `down_since_ms` NULL, running streak
@@ -513,7 +554,10 @@ and carries `docker` (`S3-ING-5`), on servers with `docker_enabled`. Times are t
 - **S3-CTR-2** A stored container missing from an untruncated list: with `docker_alert_removed` off, its open
   incident resolves with reason `removed` and the row is deleted; with it on and `seen_running` 1, `state`
   `missing`, `down_since_ms` set when NULL, and after the delay `Open` with reason `removed`; with it on and
-  `seen_running` 0, the row is deleted. A truncated list changes no missing row.
+  `seen_running` 0, the row is deleted. A deleted row of a container that ran is remembered (`S3-CTR-7`). A truncated
+  list, or one with a container left out (`S3-ING-1`), changes no missing row, except those named in `docker.gone`, but
+  one with `down_since_ms` set keeps counting toward its delay, unless its `state` is `running`: it was down only because
+  Docker did not answer (`S3-CTR-3`), so it is cleared and its incident resolves with reason `running`.
 - **S3-CTR-3** `docker.state` `unavailable`: a row with `down_since_ms` set keeps counting toward its delay; a row
   with `seen_running` 1 and no `down_since_ms` is left as it is until Docker has been unavailable for the delay,
   timed in memory from the first unavailable observation of the run (an `ok` one ends the run; a hub restart starts
@@ -528,6 +572,10 @@ and carries `docker` (`S3-ING-5`), on servers with `docker_enabled`. Times are t
   `container_down` rule: nothing opens, open ones resolve with reason `rule disabled`, rows are still tracked.
 - **S3-CTR-6** At most 100 rows per server: a new container beyond that is not tracked, with a warn log once per
   hour.
+- **S3-CTR-7** A container that went (`S3-CTR-2`) and last ran within 24 h leaves a hidden row with `gone_ms` = when it
+  last ran; hidden rows are in no list and no count, at most the 100 newest per server. A container that comes back
+  under that name within 24 h of `gone_ms` starts with `seen_running` 1, so one that never starts after an update opens
+  `container_down` after the delay (owner, 2026-12-31).
 
 ## Alert kinds (`hostmetrics`)
 

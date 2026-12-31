@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/hub/db"
-	"github.com/watchet-dev/watchet/internal/hub/gateway"
 )
 
 func decodeSample(t *testing.T, raw string) sample {
@@ -30,15 +29,28 @@ func TestS3_ING_12_S3_MSG_5_TemperatureValidation(t *testing.T) {
 		}
 		return "[" + strings.Join(sensors, ",") + "]"
 	}
-	for _, temps := range []string{
-		`null`, `{}`, `[{"name":"","kind":"cpu","c":1}]`, `[{"name":"CPU","kind":"fan","c":1}]`,
-		`[{"name":"CPU","kind":"cpu","c":201}]`, `[{"name":"CPU","kind":"cpu","c":-101}]`, `[{"name":"CPU","kind":"cpu","c":"1"}]`,
-		`[{"name":"a\nb","kind":"cpu","c":1}]`, `[{"name":"a","kind":"cpu","c":1},{"name":"a","kind":"disk","c":1}]`,
-		`[{"name":"` + strings.Repeat("é", 33) + `","kind":"cpu","c":1}]`, many(65),
+	for _, tt := range []struct {
+		temps string
+		want  []observedTemp
+	}{
+		{`null`, nil},
+		{`{}`, nil},
+		{`[{"name":"","kind":"cpu","c":1}]`, []observedTemp{}},
+		{`[{"name":"a\nb","kind":"cpu","c":1}]`, []observedTemp{}},
+		{`[{"name":"` + strings.Repeat("é", 33) + `","kind":"cpu","c":1}]`, []observedTemp{}},
+		{`[{"name":"CPU","kind":"cpu","c":"1"}]`, []observedTemp{}},
+		{`[{"name":"CPU","kind":"skin","c":1}]`, []observedTemp{{"CPU", tempOther, ptr(1.0)}}},
+		{`[{"name":"CPU","kind":"cpu","c":201}]`, []observedTemp{{"CPU", tempCPU, nil}}},
+		{`[{"name":"CPU","kind":"cpu","c":-101}]`, []observedTemp{{"CPU", tempCPU, nil}}},
+		{`[{"name":"a","kind":"cpu","c":1},{"name":"a","kind":"disk","c":1}]`, []observedTemp{{"a", tempCPU, ptr(1.0)}}},
 	} {
-		if _, err := decodeMetrics(sampleJSON(`{"ts":100,"temps":` + temps + `}`)); !errors.Is(err, gateway.ErrBadMessage) {
-			t.Errorf("temps %.60s: %v", temps, err)
+		got := decodeSample(t, `{"ts":100,"cpu":7,"temps":`+tt.temps+`}`)
+		if *got.cpu != 7 || !reflect.DeepEqual(got.temps, tt.want) {
+			t.Errorf("temps %.60s = %+v", tt.temps, got.temps)
 		}
+	}
+	if got := decodeSample(t, `{"ts":100,"temps":`+many(65)+`}`); len(got.temps) != maxTracked {
+		t.Errorf("65 sensors: kept %d", len(got.temps))
 	}
 	for _, temps := range []string{`[]`, `[{"name":"CPU","kind":"cpu","c":null}]`, `[{"name":"CPU","kind":"cpu","c":-40.5,"rpm":1}]`, many(64)} {
 		if got := decodeSample(t, `{"ts":100,"temps":`+temps+`}`); got.temps == nil {

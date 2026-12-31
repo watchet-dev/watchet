@@ -20,8 +20,8 @@ type serverView struct {
 
 const viewColumns = `SELECT id,name,status,status_since_ms,last_sample_ms,send_interval_s,sample_interval_s,
  nullif(cast(json_extract(host_info,'$.cores') as integer),0), docker_enabled,
- (SELECT count(*) FROM server_containers WHERE server_id=s.id AND state='running'),
- (SELECT count(*) FROM server_containers WHERE server_id=s.id AND down_since_ms IS NOT NULL)
+ (SELECT count(*) FROM server_containers WHERE server_id=s.id AND gone_ms IS NULL AND state='running' AND down_since_ms IS NULL),
+ (SELECT count(*) FROM server_containers WHERE server_id=s.id AND gone_ms IS NULL AND down_since_ms IS NOT NULL)
  FROM servers s WHERE workspace_id=?`
 
 func scanServerView(row interface{ Scan(...any) error }) (serverView, error) {

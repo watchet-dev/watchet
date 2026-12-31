@@ -75,7 +75,6 @@ type Collector struct {
 
 	mountMu    sync.Mutex
 	mountCalls map[string]struct{}
-	mountWake  chan struct{}
 
 	chipMu    sync.Mutex
 	chipCalls map[string]struct{}
@@ -90,8 +89,7 @@ func NewCollector(root fs.FS, c clock.Clock, log *slog.Logger, statFS StatFS) *C
 	}
 	return &Collector{
 		root: root, clock: c, log: log, statFS: statFS, lastWarn: make(map[string]time.Time),
-		tooLarge: make(map[string]struct{}), mountCalls: make(map[string]struct{}), mountWake: make(chan struct{}, 1),
-		chipCalls: make(map[string]struct{}),
+		tooLarge: make(map[string]struct{}), mountCalls: make(map[string]struct{}), chipCalls: make(map[string]struct{}),
 	}
 }
 

@@ -52,7 +52,12 @@
 	let action = $state<'rotate' | 'delete' | null>(null);
 	const canWrite = $derived(auth.can(slug, 'servers.manage'));
 	// The tab lives in `?tab=`, so a link such as the update badge opens it.
-	const tabs = $derived(tabsOf(server.data?.docker_enabled ?? false, canWrite));
+	const tabs = $derived(
+		tabsOf(server.data?.docker_enabled ?? false, {
+			thresholds: auth.can(slug, 'alerts.manage'),
+			settings: canWrite
+		})
+	);
 	const tab = $derived(tabFrom(page.url.searchParams.get('tab'), tabs));
 	const eff = $derived(rules.data ? effectiveRules(rules.data, id) : null);
 	const cores = $derived(server.data?.host_info?.cores ?? null);

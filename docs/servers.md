@@ -42,12 +42,19 @@ Set them when adding the server or later on its **Settings** tab. The agent appl
 | Monitor Docker containers | off | Collect the state, CPU and memory of containers |
 | Alert when a container is removed | off | Treat a removed container as down instead of forgetting it |
 
+At most 50 containers per server are watched, the running ones first. On a server with more, those that just stopped
+or started come before the others, so a stopped one still alerts.
+
 Docker monitoring needs the agent in the `docker` group: rerun the install command with `--docker`. That group is
 root-equivalent on the host. Container CPU and memory come from cgroup v2.
 
 Filesystem usage matches what `df` reports. Each filesystem is counted once, and the hub keeps at most 64 mounts
 per server. A mount that reports more than 1 PiB is left out, such as AWS EFS, which reports an artificial size.
 The agent's log names such a mount once.
+
+A filesystem that does not answer, such as a network share whose server is gone, does not hold up the others: they are
+read as usual, and the disks on the server page show "Disk data is incomplete" until it answers again. Read-only
+images (ISO, UDF, EROFS) are always full and are not listed.
 
 ## Temperatures
 
@@ -85,8 +92,13 @@ history has no gap.
 ## Charts and history
 
 The server page has the tabs **Overview** (charts of CPU, memory, disk, load, network, disk I/O, swap,
-uptime and temperature), **Containers** (with Docker monitoring on), **Disks**, **Incidents** and **Commands**, and
-**Thresholds** and **Settings** for members who manage servers.
+uptime and temperature), **Containers** (with Docker monitoring on), **Disks**, **Incidents** and **Commands**,
+**Thresholds** for members who manage alerts and **Settings** for members who manage servers.
+
+Network traffic is that of the network cards: bonds, VLANs, bridges and VPN tunnels run over them and would count
+twice. A server without a card of its own, such as a container, adds up all its interfaces. Likewise ZFS volumes do not
+count in the disk I/O. A disk shows its growth per day once there are 24 hours of history, and when it will be full
+after three days.
 
 Charts cover 1 hour to 1 year, or a **Custom** range of up to 400 days. The hub picks the resolution: raw samples for
 up to six hours, minute averages for up to seven days, hourly averages beyond. Minute data lags two to three minutes
@@ -111,9 +123,11 @@ Container history is not kept yet: the **Containers** tab shows the current stat
 | Container down | with Docker monitoring | a container that was running is down for two minutes |
 
 A percentage alert resolves after two readings at least five points below the threshold, a temperature alert after two
-readings at least 5 °C below it, and load after two readings at or below it. Each hot disk has its own incident. A
+readings at least 5 °C below it, and load after two readings at or below it. When a server stops sending its disks or
+temperatures at all, their alerts resolve after 10 minutes, or three disk intervals when that is longer. Each hot disk has its own incident. A
 Raspberry Pi starts to slow its processor down at 80 °C. A container that stops resolves its incident once it runs
-again. A short Docker outage does not count: containers keep their last state until Docker has been unreachable for
+again. A container that is removed and comes back under the same name within a day, as in an update, alerts too when it
+does not start. A short Docker outage does not count: containers keep their last state until Docker has been unreachable for
 the same two minutes.
 
 Change thresholds for one server on its **Thresholds** tab, or for the whole workspace on

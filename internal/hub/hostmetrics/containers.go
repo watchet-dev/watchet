@@ -2,10 +2,16 @@ package hostmetrics
 
 import (
 	"context"
+	"slices"
+	"time"
 
 	"github.com/watchet-dev/watchet/internal/hub/alerting"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 )
+
+// goneMemory is how long the hub remembers that a container ran after it is gone: one that comes back under its name and
+// does not start, as after a failed update, counts as down (S3-CTR-7).
+const goneMemory = 24 * time.Hour
 
 type containerStreak struct {
 	running int
@@ -62,7 +68,29 @@ func (s *Service) evaluateContainers(ctx context.Context, tx *db.Tx, scope serve
 	}
 	known := make(map[string]containerRow, len(rows))
 	for _, row := range rows {
-		if _, listed := present[row.name]; listed || obs.docker.Truncated {
+		if _, listed := present[row.name]; listed || (obs.docker.Truncated || obs.docker.incomplete) && !slices.Contains(obs.docker.gone, row.name) {
+			// The list may leave out a container that is down: its delay goes on (S3-CTR-2).
+			if !listed && row.state == "running" && (row.downSinceMS != nil || e.containers[row.name].open) {
+				// Down only because Docker did not answer, and now it does.
+				if e.containers[row.name].open {
+					if err := s.applyAlert(ctx, tx, scope, thresholdKey{"container_down", row.name}, resolveAction, "running", 0); err != nil {
+						return err
+					}
+				}
+				delete(e.containers, row.name)
+				row.downSinceMS = nil
+				if err := putContainer(ctx, tx, scope, row); err != nil {
+					return err
+				}
+			} else if !listed && row.downSinceMS != nil {
+				reason := row.state
+				if reason == "missing" {
+					reason = "removed"
+				}
+				if err := s.containerDown(ctx, tx, scope, e, &row, reason, receivedMS, rule); err != nil {
+					return err
+				}
+			}
 			known[row.name] = row
 			continue
 		}
@@ -83,7 +111,7 @@ func (s *Service) evaluateContainers(ctx context.Context, tx *db.Tx, scope serve
 			}
 		}
 		delete(e.containers, row.name)
-		if err := deleteContainer(ctx, tx, scope, row.name); err != nil {
+		if err := forgetContainer(ctx, tx, scope, row, receivedMS); err != nil {
 			return err
 		}
 	}
@@ -92,6 +120,12 @@ func (s *Service) evaluateContainers(ctx context.Context, tx *db.Tx, scope serve
 		if !exists && len(known) >= 100 {
 			s.warnHourly("server "+scope.id, "server container tracking limit reached", tx.Now())
 			continue
+		}
+		if !exists {
+			if row.seenRunning, err = ranBefore(ctx, tx, scope, obs.Name, receivedMS); err != nil {
+				return err
+			}
+			row.seenRunning = row.seenRunning || obs.Ran
 		}
 		row.name, row.image, row.state, row.updatedMS = obs.Name, obs.Image, obs.State, receivedMS
 		switch row.state {

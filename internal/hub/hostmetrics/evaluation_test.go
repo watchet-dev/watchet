@@ -2,6 +2,7 @@ package hostmetrics
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -226,6 +227,213 @@ func TestS3_CTR_3_DockerBlipKeepsContainersUp(t *testing.T) {
 	rows, err := readContainers(ctx, d.Reader(), scope)
 	if err != nil || len(rows) != 1 || rows[0].downSinceMS == nil || *rows[0].downSinceMS != first {
 		t.Fatal(rows, err)
+	}
+}
+
+// An agent rolled back to an older version, or one that cannot list its mounts, sends samples without these groups.
+func TestS3_THR_9_GroupNoLongerSent(t *testing.T) {
+	d, s, session, c := fixtureIngest(t, false)
+	ctx := t.Context()
+	if err := s.alerts.Seed(ctx); err != nil {
+		t.Fatal(err)
+	}
+	send := func(after time.Duration, obs sample) {
+		t.Helper()
+		c.Advance(after)
+		obs.ts, obs.cpu = c.Now().Unix(), ptr(5.0)
+		writeEvaluationFixture(t, d, s, &ingestItem{session: session, peer: session.peer, receivedMS: c.Now().UnixMilli(), samples: []sample{obs}})
+	}
+	want := func(open string, disks, temps int) {
+		t.Helper()
+		var got string
+		if err := d.Reader().QueryRowContext(ctx, `SELECT coalesce(group_concat(kind),'') FROM (SELECT kind FROM incidents WHERE state='open' ORDER BY kind)`).Scan(&got); err != nil || got != open {
+			t.Fatalf("open incidents %q, want %q: %v", got, open, err)
+		}
+		latest, err := s.Latest(ctx, "one", "server")
+		if err != nil || len(latest.Disks) != disks || len(latest.Temps) != temps {
+			t.Fatalf("latest = %d disks, %d sensors, want %d and %d: %v", len(latest.Disks), len(latest.Temps), disks, temps, err)
+		}
+	}
+	full := sample{
+		disks: []observedDisk{{Mount: "/", Used: ptr(int64(95)), Avail: ptr(int64(5)), Total: ptr(int64(100))}},
+		temps: []observedTemp{{"CPU", tempCPU, ptr(90.0)}, {"nvme0", tempDisk, ptr(90.0)}},
+	}
+	fill := func() {
+		t.Helper()
+		for range 31 {
+			send(10*time.Second, full)
+		}
+		want("cpu_temp,disk,disk_temp", 1, 2)
+	}
+	// quiet sends samples without either group for ten minutes, the longest time that changes nothing.
+	quiet := func() {
+		t.Helper()
+		for range 20 {
+			send(30*time.Second, sample{})
+		}
+	}
+	fill()
+	quiet()
+	want("cpu_temp,disk,disk_temp", 1, 2)
+	send(30*time.Second, sample{})
+	want("", 0, 0)
+
+	// Without in-memory state the ten minutes start again.
+	fill()
+	s.latest = map[string]latestObservation{}
+	send(30*time.Second, sample{})
+	quiet()
+	want("cpu_temp,disk,disk_temp", 0, 0)
+	send(30*time.Second, sample{})
+	want("", 0, 0)
+
+	// So they do after a pause: its first sample may lie between two disk ticks.
+	fill()
+	if err := d.Write(ctx, func(tx *db.Tx) error {
+		_, err := tx.ExecContext(tx.Context(), `UPDATE servers SET send_interval_s=300 WHERE id='server'`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	send(11*time.Minute, sample{})
+	want("cpu_temp,disk,disk_temp", 1, 2)
+	quiet()
+	want("cpu_temp,disk,disk_temp", 1, 2)
+	send(30*time.Second, sample{})
+	want("", 0, 0)
+}
+
+// containerFixture is a server with Docker monitoring; send stores one live message with its containers after a pause.
+func containerFixture(t *testing.T) (*db.DB, func(time.Duration, *dockerState, ...observedContainer), func() (names []string, open string)) {
+	t.Helper()
+	d, s, session, c := fixtureIngest(t, false)
+	ctx, scope := t.Context(), serverScope{"one", "server"}
+	if err := s.alerts.Seed(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Write(ctx, func(tx *db.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE servers SET docker_enabled=1 WHERE id=?`, scope.id)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	send := func(after time.Duration, info *dockerState, list ...observedContainer) {
+		t.Helper()
+		c.Advance(after)
+		writeEvaluationFixture(t, d, s, &ingestItem{
+			session: session, peer: session.peer, receivedMS: c.Now().UnixMilli(),
+			samples: []sample{{metricRow: metricRow{ts: c.Now().Unix()}, docker: info, containers: list}},
+		})
+	}
+	state := func() ([]string, string) {
+		t.Helper()
+		latest, err := s.Latest(ctx, scope.workspace, scope.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		names := []string{}
+		for _, row := range latest.Containers {
+			names = append(names, row.Name+" "+row.State)
+		}
+		view, err := readServerView(ctx, d.Reader(), scope)
+		if err != nil || view.running+view.down > len(names) {
+			t.Fatalf("%d running and %d down of %v: %v", view.running, view.down, names, err)
+		}
+		var open string
+		if err := d.Reader().QueryRowContext(ctx, `SELECT coalesce(group_concat(detail_id||' '||last_reason),'') FROM incidents
+ WHERE source_id=? AND kind='container_down' AND state='open'`, scope.id).Scan(&open); err != nil {
+			t.Fatal(err)
+		}
+		return names, open
+	}
+	return d, send, state
+}
+
+func wantContainers(t *testing.T, state func() ([]string, string), open string, names ...string) {
+	t.Helper()
+	gotNames, gotOpen := state()
+	if gotOpen != open || !slices.Equal(gotNames, names) {
+		t.Fatalf("containers %q, open %q; want %q, open %q", gotNames, gotOpen, names, open)
+	}
+}
+
+func TestS3_CTR_2_CutListKeepsTheDelay(t *testing.T) {
+	_, send, state := containerFixture(t)
+	cut := &dockerState{State: "ok", Truncated: true}
+	web, stopped, other := observedContainer{Name: "web", State: "running"}, observedContainer{Name: "web", State: "exited"}, observedContainer{Name: "db", State: "running"}
+	send(0, cut, web, other)
+	send(30*time.Second, cut, stopped, other)
+	send(30*time.Second, cut, other)
+	wantContainers(t, state, "", "db running", "web exited")
+	send(90*time.Second, cut, other)
+	wantContainers(t, state, "web exited", "db running", "web exited")
+	send(30*time.Second, cut, web, other)
+	send(30*time.Second, cut, web, other)
+	wantContainers(t, state, "", "db running", "web running")
+	// Docker did not answer for longer than the delay: a running container behind the limit is up again with it.
+	lost := &dockerState{State: "unavailable"}
+	send(30*time.Second, lost)
+	send(3*time.Minute, lost)
+	wantContainers(t, state, "db docker unavailable,web docker unavailable", "db running", "web running")
+	send(30*time.Second, cut, web)
+	send(30*time.Second, cut, web)
+	wantContainers(t, state, "", "db running", "web running")
+	// Listed once after such an outage, then behind the limit again.
+	send(30*time.Second, lost)
+	send(3*time.Minute, lost)
+	send(30*time.Second, cut, web, other)
+	send(30*time.Second, cut, web)
+	send(30*time.Second, cut, web)
+	wantContainers(t, state, "", "db running", "web running")
+	// The hub first hears of a container when it stops: the agent saw it running.
+	send(30*time.Second, cut, web, other, observedContainer{Name: "late", State: "exited", Ran: true}, observedContainer{Name: "job", State: "exited"})
+	send(3*time.Minute, cut, web, other)
+	wantContainers(t, state, "late exited", "db running", "web running", "job exited", "late exited")
+	send(30*time.Second, &dockerState{State: "ok", Truncated: true, gone: []string{"late", "job"}}, web, other)
+	wantContainers(t, state, "", "db running", "web running")
+	// The agent names what was removed, which a cut list does not show.
+	send(30*time.Second, cut, stopped, other)
+	send(30*time.Second, &dockerState{State: "ok", Truncated: true, gone: []string{"web"}}, other)
+	send(3*time.Minute, cut, other)
+	wantContainers(t, state, "", "db running")
+	send(30*time.Second, cut, web, other)
+	// A container the hub had to leave out of an unreadable list is not gone.
+	send(30*time.Second, &dockerState{State: "ok", incomplete: true}, other)
+	wantContainers(t, state, "", "db running", "web running")
+}
+
+func TestS3_CTR_7_ContainerThatDoesNotComeBack(t *testing.T) {
+	d, send, state := containerFixture(t)
+	ok := &dockerState{State: "ok"}
+	web, failed := observedContainer{Name: "web", State: "running"}, observedContainer{Name: "web", State: "exited"}
+	send(0, ok, web)
+	send(30*time.Second, ok)
+	wantContainers(t, state, "")
+	send(23*time.Hour, ok, failed)
+	wantContainers(t, state, "", "web exited")
+	send(2*time.Minute, ok, failed)
+	wantContainers(t, state, "web exited", "web exited")
+
+	// It stopped a day before it went, or has been gone for a day: a new container that never ran.
+	send(24*time.Hour, ok, failed)
+	send(30*time.Second, ok)
+	send(30*time.Second, ok, failed)
+	send(2*time.Minute, ok, failed)
+	wantContainers(t, state, "", "web exited")
+	send(30*time.Second, ok, web)
+	send(30*time.Second, ok)
+	send(24*time.Hour+time.Second, ok, failed)
+	send(2*time.Minute, ok, failed)
+	wantContainers(t, state, "", "web exited")
+
+	for i := range maxGone + 5 {
+		send(30*time.Second, ok, observedContainer{Name: fmt.Sprintf("job%03d", i), State: "running"})
+	}
+	send(30*time.Second, ok)
+	wantContainers(t, state, "")
+	var rows int
+	if err := d.Reader().QueryRowContext(t.Context(), `SELECT count(*) FROM server_containers`).Scan(&rows); err != nil || rows != maxGone {
+		t.Fatalf("%d remembered containers: %v", rows, err)
 	}
 }
 
