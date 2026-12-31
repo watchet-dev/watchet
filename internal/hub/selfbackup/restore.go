@@ -62,15 +62,24 @@ func (s *Service) Restore(ctx context.Context, archive string, out io.Writer) (e
 	}
 	current := filepath.Join(s.dir, "watchet.db")
 	latest, err := readCounters(ctx, current)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	damaged := db.Damaged(err)
+	if err != nil && !damaged && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	var report bytes.Buffer
 	if err := s.transition(ctx, restored, name, manifest, latest, &report); err != nil {
 		return err
 	}
-	if err := s.keepPrevious(ctx, current); err != nil {
-		return err
+	if !damaged {
+		err := s.keepPrevious(ctx, current)
+		if damaged = db.Damaged(err); err != nil && !damaged {
+			return err
+		}
+	}
+	if damaged {
+		if err := s.setDamagedAside(current, &report); err != nil {
+			return err
+		}
 	}
 	if err := s.setWALAside(current, &report); err != nil {
 		return err
@@ -183,6 +192,9 @@ func (s *Service) restoreRows(ctx context.Context, tx *db.Tx, name string, m Man
 	if err := workspaces.RevokeOpenInvites(ctx, tx); err != nil {
 		return err
 	}
+	if err := workspaces.HoldPurges(ctx, tx, report); err != nil {
+		return err
+	}
 	for _, hook := range s.hooks {
 		if err := hook(tx.Context(), tx, report); err != nil { //nolint:contextcheck // Tx.Context derives from ctx and marks nested writes.
 			return err
@@ -245,6 +257,26 @@ func (s *Service) previousPath() (string, error) {
 			}
 		}
 	}
+}
+
+// setDamagedAside moves a database that cannot be read out of the way, with its WAL under the name SQLite pairs with
+// it: something may still be recovered from both. The WAL goes first, so that a restore cut in between never leaves it
+// beside a new database.
+func (s *Service) setDamagedAside(current string, report io.Writer) error {
+	kept, err := s.previousPath()
+	if err != nil {
+		return err
+	}
+	for _, suffix := range []string{"-wal", "-shm", ""} {
+		if err := os.Rename(current+suffix, kept+suffix); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	if err := syncDirectory(s.dir); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(report, "The replaced watchet.db is damaged and was kept as it is: %s.\n", filepath.Base(kept))
+	return err
 }
 
 // setWALAside clears the place of the restored database of the files SQLite would apply to it. keepPrevious leaves a

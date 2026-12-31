@@ -5,6 +5,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"io"
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/hub/db"
@@ -18,6 +20,9 @@ const (
 	Suspended Status = "suspended"
 	Deleted   Status = "deleted"
 )
+
+// purgeDelay is how long a deleted workspace can be restored.
+const purgeDelay = 7 * 24 * time.Hour
 
 // Workspace describes a workspace in storage.
 type Workspace struct {
@@ -66,12 +71,40 @@ func SetStatus(ctx context.Context, tx *db.Tx, id string, status Status) error {
 	now := tx.Now()
 	var purgeAt *int64
 	if status == Deleted {
-		purge := now.Add(7 * 24 * time.Hour).UnixMilli()
+		purge := now.Add(purgeDelay).UnixMilli()
 		purgeAt = &purge
 	}
 	return rowError(tx.QueryRowContext(ctx, `
 		UPDATE workspaces SET status = ?, purge_at = ?, updated = ? WHERE id = ? RETURNING id`,
 		status, purgeAt, now.UnixMilli(), id).Scan(new(string)))
+}
+
+// HoldPurges gives the deleted workspaces of a restored database the full waiting time again and names them in the
+// report: one of them may have been restored after the backup was made (S0-BAK-8).
+func HoldPurges(ctx context.Context, tx *db.Tx, report io.Writer) error {
+	var purges bool
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM pragma_table_info('workspaces') WHERE name='purged_ms')").Scan(&purges); err != nil || !purges {
+		return err
+	}
+	until := tx.Now().Add(purgeDelay)
+	rows, err := tx.QueryContext(ctx, `
+		UPDATE workspaces SET purge_at = max(purge_at, ?) WHERE status = 'deleted' AND purged_ms IS NULL
+		RETURNING name, slug`, until.UnixMilli())
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var name, slug string
+		if err := rows.Scan(&name, &slug); err != nil {
+			return err
+		}
+		if _, err := fmt.Fprintf(report, "Deleted workspace %q (%s) is removed for good on %s unless you restore it.\n",
+			name, slug, until.UTC().Format("2006-01-02 15:04 MST")); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
 }
 
 // SetTOTPRequired sets whether the workspace requires two-factor sign-in from its callers (S18-WS-1).
