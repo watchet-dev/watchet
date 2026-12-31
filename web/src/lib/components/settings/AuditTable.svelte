@@ -47,6 +47,11 @@
 						{#if e.actor.kind === 'user' && e.actor.email}
 							<div class="text-xs text-text-tertiary">{e.actor.email}</div>
 						{/if}
+						{#if e.token}
+							<div class="text-xs text-text-tertiary">
+								{t('settings.audit.token', { name: e.token })}
+							</div>
+						{/if}
 					</Table.Cell>
 					<Table.Cell>
 						<span class="text-text-primary" title={e.action}>{actionLabel(e.action)}</span>

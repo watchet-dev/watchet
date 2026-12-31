@@ -15,7 +15,11 @@
 	import { formatDateTime } from '#lib/utils/time.js';
 	import { describeAgent } from './agent.js';
 	import Section from './Section.svelte';
+	import TokensKept from './TokensKept.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
+
+	type Props = { tokens: number };
+	let { tokens }: Props = $props();
 
 	const sessions = poll((signal) => api.get<SessionList>('/auth/sessions', { signal }), 30_000);
 	$effect(() => sessions.start());
@@ -105,5 +109,6 @@
 				</ul>
 			{/snippet}
 		</Pager>
+		<div class="mt-3"><TokensKept count={tokens} /></div>
 	{/if}
 </Section>

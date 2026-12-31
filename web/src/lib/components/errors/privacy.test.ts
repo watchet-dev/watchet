@@ -6,6 +6,7 @@ const entry = (id: number, target: string, meta: Record<string, unknown>): Audit
 	id,
 	ts_ms: id * 1000,
 	actor: { kind: 'user', id: 'u1', name: 'Ann', email: 'ann@example.com' },
+	token: null,
 	ip: '',
 	workspace: null,
 	action: 'error_project.update',

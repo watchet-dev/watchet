@@ -63,5 +63,52 @@ export default {
 	'account.totp.disable_text':
 		'Your authenticator app and recovery codes stop working, and other devices are signed out.',
 	'account.totp.renew_title': 'New recovery codes',
-	'account.totp.renew_text': 'The old recovery codes stop working.'
+	'account.totp.renew_text': 'The old recovery codes stop working.',
+
+	'account.tokens.title': 'API tokens',
+	'account.tokens.text':
+		'Let your scripts read Watchet and change what you allow. A token works in one workspace and never has more rights than you.',
+	'account.tokens.create': 'Create token',
+	'account.tokens.empty': 'No tokens yet.',
+	'account.tokens.no_workspace':
+		'You are not a member of any workspace, so there is nothing a token could open.',
+	'account.tokens.kept.one':
+		'{n} API token keeps working after that. Revoke it below if you no longer trust it.',
+	'account.tokens.kept.other':
+		'{n} API tokens keep working after that. Revoke below the ones you no longer trust.',
+	'account.tokens.create_title': 'New API token',
+	'account.tokens.create_text': 'You see the token once, right after it is created.',
+	'account.tokens.name': 'Name',
+	'account.tokens.name_help':
+		'What uses it, such as "Deploy script". The audit log shows this name.',
+	'account.tokens.workspace': 'Workspace',
+	'account.tokens.lifetime': 'Valid for',
+	'account.tokens.days': '{n} days',
+	'account.tokens.forever': 'No end date',
+	'account.tokens.rights': 'What it may change',
+	'account.tokens.rights_text':
+		'The token reads everything you see in the workspace. It changes only what you tick here.',
+	'account.tokens.reads_only':
+		'The token only reads: you have no rights to change anything in this workspace.',
+	'account.tokens.perm.sites.manage': 'Add, edit, pause and check sites and certificates',
+	'account.tokens.perm.servers.manage': 'Add and edit servers',
+	'account.tokens.perm.heartbeats.manage':
+		'Add, edit and pause heartbeats, and see their ping URLs',
+	'account.tokens.perm.groups.manage': 'Create and rename groups',
+	'account.tokens.perm.maintenance.manage': 'Plan, start and end maintenance windows',
+	'account.tokens.perm.status.manage': 'Edit status pages and incident messages',
+	'account.tokens.perm.errors.projects': 'Create and edit error projects',
+	'account.tokens.perm.errors.triage': 'Resolve, ignore and reopen issues',
+	'account.tokens.perm.alerts.manage': 'Edit alert rules and acknowledge incidents',
+	'account.tokens.perm.backups.manage': 'Run backup jobs and change their settings',
+	'account.tokens.delete': 'May also delete',
+	'account.tokens.delete_hint':
+		'Without this, the token cannot delete anything, even in the areas ticked above.',
+	'account.tokens.created_title': 'Token created',
+	'account.tokens.once': 'Copy the token now. It will not be shown again.',
+	'account.tokens.try': 'Try it: this command lists the sites of the workspace.',
+	'account.error.token_limit':
+		'You already have 5 tokens in this workspace. Revoke one you no longer need and try again.',
+	'account.field.not_allowed':
+		'Your rights in this workspace have changed. Close the dialog and open it again.'
 };

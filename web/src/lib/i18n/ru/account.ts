@@ -65,5 +65,57 @@ export default {
 	'account.totp.disable_text':
 		'Приложение-аутентификатор и коды восстановления перестанут работать, другие устройства выйдут из аккаунта.',
 	'account.totp.renew_title': 'Новые коды восстановления',
-	'account.totp.renew_text': 'Старые коды восстановления перестанут работать.'
+	'account.totp.renew_text': 'Старые коды восстановления перестанут работать.',
+
+	'account.tokens.title': 'API-токены',
+	'account.tokens.text':
+		'С ними ваши скрипты читают Watchet и меняют то, что вы разрешите. Токен работает в одном пространстве и не может больше, чем вы.',
+	'account.tokens.create': 'Создать токен',
+	'account.tokens.empty': 'Токенов пока нет.',
+	'account.tokens.no_workspace':
+		'Вы не состоите ни в одном пространстве, поэтому токену нечего открывать.',
+	'account.tokens.kept.one':
+		'{n} API-токен продолжит работать и после этого. Отзовите его ниже, если больше ему не доверяете.',
+	'account.tokens.kept.few':
+		'{n} API-токена продолжат работать и после этого. Отзовите ниже те, которым больше не доверяете.',
+	'account.tokens.kept.many':
+		'{n} API-токенов продолжат работать и после этого. Отзовите ниже те, которым больше не доверяете.',
+	'account.tokens.kept.other':
+		'{n} API-токена продолжат работать и после этого. Отзовите ниже те, которым больше не доверяете.',
+	'account.tokens.create_title': 'Новый API-токен',
+	'account.tokens.create_text': 'Токен показывается один раз, сразу после создания.',
+	'account.tokens.name': 'Название',
+	'account.tokens.name_help':
+		'Что им пользуется, например «Скрипт деплоя». Это название видно в журнале аудита.',
+	'account.tokens.workspace': 'Пространство',
+	'account.tokens.lifetime': 'Срок действия',
+	'account.tokens.days': '{n} дней',
+	'account.tokens.forever': 'Без срока',
+	'account.tokens.rights': 'Что он может менять',
+	'account.tokens.rights_text':
+		'Токен читает всё, что вы видите в этом пространстве. Меняет он только отмеченное здесь.',
+	'account.tokens.reads_only':
+		'Токен сможет только читать: у вас нет прав что-либо менять в этом пространстве.',
+	'account.tokens.perm.sites.manage':
+		'Добавлять, менять, приостанавливать и проверять сайты и сертификаты',
+	'account.tokens.perm.servers.manage': 'Добавлять и менять серверы',
+	'account.tokens.perm.heartbeats.manage':
+		'Добавлять, менять и приостанавливать cron-мониторы и видеть их ссылки для пингов',
+	'account.tokens.perm.groups.manage': 'Создавать и переименовывать группы',
+	'account.tokens.perm.maintenance.manage': 'Планировать, начинать и заканчивать окна обслуживания',
+	'account.tokens.perm.status.manage': 'Менять статус-страницы и сообщения об инцидентах',
+	'account.tokens.perm.errors.projects': 'Создавать и менять проекты ошибок',
+	'account.tokens.perm.errors.triage': 'Закрывать, игнорировать и открывать ошибки заново',
+	'account.tokens.perm.alerts.manage': 'Менять правила оповещений и подтверждать инциденты',
+	'account.tokens.perm.backups.manage': 'Запускать задания бэкапов и менять их настройки',
+	'account.tokens.delete': 'Может ещё и удалять',
+	'account.tokens.delete_hint':
+		'Без этого токен ничего не удалит, даже в отмеченных выше разделах.',
+	'account.tokens.created_title': 'Токен создан',
+	'account.tokens.once': 'Скопируйте токен сейчас: больше он показан не будет.',
+	'account.tokens.try': 'Попробуйте: эта команда выводит список сайтов пространства.',
+	'account.error.token_limit':
+		'У вас уже 5 токенов в этом пространстве. Отзовите ненужный и попробуйте снова.',
+	'account.field.not_allowed':
+		'Ваши права в этом пространстве изменились. Закройте окно и откройте его снова.'
 };

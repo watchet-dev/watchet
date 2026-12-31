@@ -10,9 +10,13 @@
 	import { isCodeError } from '#lib/components/common/twofactor.js';
 	import { errorMessage, fieldErrors } from '#lib/utils/errors.js';
 	import Section from './Section.svelte';
+	import TokensKept from './TokensKept.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import Field from '#lib/components/common/Field.svelte';
 	import { Input } from '#lib/components/ui/input/index.js';
+
+	type Props = { tokens: number };
+	let { tokens }: Props = $props();
 
 	let current = $state('');
 	let next = $state('');
@@ -92,6 +96,7 @@
 				<CodeField id="pw-code" bind:value={code} error={fields.code} />
 			</div>
 		{/if}
+		<TokensKept count={tokens} />
 		{#if error}<ErrorState {error} compact />{/if}
 		<div class="flex items-center gap-3">
 			<Button
