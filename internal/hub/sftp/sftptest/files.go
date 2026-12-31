@@ -255,16 +255,14 @@ func (f *files) read(behavior Behavior) ([]byte, uint32) {
 	return text([]byte{103}, string(data[:got])), 0
 }
 
+// readDir answers with the next entries that are still there. Like OpenSSH's server it never sends a list without a name.
 func (f *files) readDir() ([]byte, uint32) {
 	h := f.open[f.text()]
-	n := min(len(h.entries), 50)
-	if n == 0 {
-		return nil, statusEOF
-	}
-	out := []byte{104}
 	count := uint32(0)
 	var body []byte
-	for _, entry := range h.entries[:n] {
+	for len(h.entries) > 0 && count < 50 {
+		entry := h.entries[0]
+		h.entries = h.entries[1:]
 		info, err := os.Lstat(filepath.Join(h.dir, entry.Name()))
 		if err != nil {
 			continue
@@ -272,8 +270,10 @@ func (f *files) readDir() ([]byte, uint32) {
 		count++
 		body = f.attrs(text(text(body, entry.Name()), "-rw------- "+entry.Name()), info)
 	}
-	h.entries = h.entries[n:]
-	return append(binary.BigEndian.AppendUint32(out, count), body...), 0
+	if count == 0 {
+		return nil, statusEOF
+	}
+	return append(binary.BigEndian.AppendUint32([]byte{104}, count), body...), 0
 }
 
 func (f *files) extended(behavior Behavior) ([]byte, uint32) {
