@@ -9,6 +9,9 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
+
+	"github.com/watchet-dev/watchet/internal/clock"
 )
 
 // toolPath resolves programs only through absolute PATH entries. An explicit
@@ -46,6 +49,8 @@ type LocalCommand struct {
 	User           *syscall.Credential
 	Stdin          io.Reader
 	Stdout, Stderr io.Writer
+	// Grace is the time between SIGTERM and SIGKILL when the context ends; 0 kills at once.
+	Grace time.Duration
 }
 
 func (command LocalCommand) Run(ctx context.Context) (int, error) {
@@ -151,7 +156,21 @@ func (command LocalCommand) run(ctx context.Context, group bool) (int, error) {
 	if err != nil {
 		return -1, err
 	}
-	stop := context.AfterFunc(ctx, func() { _ = child.signal(syscall.SIGKILL) })
+	ended := make(chan struct{})
+	defer close(ended)
+	stop := context.AfterFunc(ctx, func() {
+		if command.Grace > 0 {
+			_ = child.signal(syscall.SIGTERM)
+			timer := clock.Real().NewTimer(command.Grace)
+			defer timer.Stop()
+			select {
+			case <-ended:
+				return
+			case <-timer.C():
+			}
+		}
+		_ = child.signal(syscall.SIGKILL)
+	})
 	defer stop()
 	code, err := child.wait()
 	return code, errors.Join(err, ctx.Err())

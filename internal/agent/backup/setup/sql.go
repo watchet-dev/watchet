@@ -16,9 +16,14 @@ import (
 
 const (
 	postgresDatabases = "SELECT datname FROM pg_database WHERE datallowconn ORDER BY datname;"
-	postgresHBA       = "SELECT COALESCE(json_agg(r), '[]') FROM (SELECT type,database,user_name,address,netmask,auth_method FROM pg_hba_file_rules WHERE error IS NULL ORDER BY line_number) r;"
-	postgresRLS       = "SELECT n.nspname || '.' || c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE c.relrowsecurity ORDER BY 1 LIMIT 1;"
-	mysqlHosts        = "SELECT Host FROM mysql.user WHERE User='watchet_backup';"
+	// postgresHBA keeps the order of the view, which is the order PostgreSQL reads: line numbers start again in every
+	// included file.
+	postgresHBA = "SELECT COALESCE(json_agg(r), '[]') FROM (SELECT type,database,user_name,address,netmask,auth_method FROM pg_hba_file_rules WHERE error IS NULL) r;"
+	postgresRLS = "SELECT n.nspname || '.' || c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE c.relrowsecurity ORDER BY 1 LIMIT 1;"
+	// postgresLargeObjects counts the large objects the backup role may not read: pg_read_all_data leaves them out.
+	postgresLargeObjects = "SELECT count(*) FROM pg_largeobject_metadata m WHERE NOT EXISTS (SELECT 1 FROM aclexplode(m.lomacl) a " +
+		"WHERE a.privilege_type='SELECT' AND a.grantee IN (0, (SELECT oid FROM pg_roles WHERE rolname='watchet_backup')));"
+	mysqlHosts = "SELECT Host FROM mysql.user WHERE User='watchet_backup';"
 )
 
 var errAdmin = errors.New("database admin access unavailable")
@@ -109,7 +114,21 @@ func firstNonEmpty(values ...string) string {
 type grantPlan struct {
 	SQL, Password, Issue string
 	Unsafe, Manual       bool
+	// Lines are the pg_hba.conf lines that remove the issue of an unsafe plan.
+	Lines string
+	// Connect chooses between the socket and 127.0.0.1 for a new source of a PostgreSQL on the host; nil keeps them.
+	Connect func(*backup.Source)
+	// Notes are printed with the plan and do not stop it.
+	Notes []string
 }
+
+const (
+	socketRule = "local all watchet_backup scram-sha-256"
+	socketNote = "%s in databases.yaml uses the socket, where PostgreSQL does not take the password of watchet_backup. Put this line first in pg_hba.conf and reload PostgreSQL, or remove the entry and run setup again:\n" + socketRule
+)
+
+const largeObjectsNote = `database %s has large objects that watchet_backup may not read, so its dump fails. Run this as the superuser in the database after setup, and again when the application stored new ones (docs/backups.md, "Large objects"):
+DO $$ DECLARE o oid; BEGIN FOR o IN SELECT oid FROM pg_largeobject_metadata LOOP EXECUTE format('GRANT SELECT ON LARGE OBJECT %%s TO watchet_backup', o); END LOOP; END $$;`
 
 func (o Options) planGrant(ctx context.Context, server databaseServer, selected []backup.Source, opts flags) grantPlan {
 	var databases []string
@@ -134,21 +153,25 @@ func (o Options) planGrant(ctx context.Context, server databaseServer, selected 
 		return plan
 	}
 	if server.Kind == "postgres" {
-		return o.planPostgres(ctx, server, databases, opts)
+		return o.planPostgres(ctx, server, databases, selected, opts)
 	}
 	return o.planMySQL(ctx, server, tcp, opts)
 }
 
-func (o Options) planPostgres(ctx context.Context, server databaseServer, databases []string, opts flags) grantPlan {
+func (o Options) planPostgres(ctx context.Context, server databaseServer, databases []string, selected []backup.Source, opts flags) grantPlan {
 	manual := grantPlan{Password: "<password>", Issue: errAdmin.Error(), Manual: true}
 	version, err := o.query(ctx, server, "", "SHOW server_version_num;")
 	var bypass bool
 	var rlsTable string
+	var notes []string
 	for _, database := range databases {
 		table, _ := o.query(ctx, server, database, postgresRLS)
 		if table != "" {
 			bypass = true
 			rlsTable = table
+		}
+		if count, err := o.query(ctx, server, database, postgresLargeObjects); err == nil && count != "" && count != "0" {
+			notes = append(notes, fmt.Sprintf(largeObjectsNote, database))
 		}
 	}
 	manual.SQL = postgresGrant(databases, bypass, false, opts.rotate, manual.Password)
@@ -167,7 +190,18 @@ func (o Options) planPostgres(ctx context.Context, server databaseServer, databa
 	}
 	password := ""
 	if unsafeHBA(hba, databases, !trust || role == "password") {
-		return grantPlan{Issue: "pg_hba.conf permits remote backup access", Unsafe: true}
+		return grantPlan{Issue: "pg_hba.conf permits remote backup access", Unsafe: true, Lines: rejectLines(server)}
+	}
+	var connect func(*backup.Source)
+	if server.Container == "" {
+		if connect, err = o.planConnection(ctx, server, hba, databases, selected, opts); err != nil {
+			return grantPlan{Issue: err.Error(), Unsafe: true, Lines: socketRule}
+		}
+		for _, source := range selected {
+			if source.Socket != "" && source.User == backupUser && listed(opts.previous, source.Name) && !passwordOnSocket(hba, databases) {
+				notes = append(notes, fmt.Sprintf(socketNote, source.Name))
+			}
+		}
 	}
 	if !trust {
 		password, err = o.databasePassword(server, opts.rotate, role != "")
@@ -179,7 +213,7 @@ func (o Options) planPostgres(ctx context.Context, server databaseServer, databa
 	if opts.dryRun && password != "" {
 		password = "<password>"
 	}
-	plan := grantPlan{SQL: postgresGrant(databases, bypass, role != "", opts.rotate, password), Password: password}
+	plan := grantPlan{SQL: postgresGrant(databases, bypass, role != "", opts.rotate, password), Password: password, Connect: connect, Notes: notes}
 	if bypass {
 		plan.Issue = fmt.Sprintf("table %s has row-level security; grant BYPASSRLS to watchet_backup", rlsTable)
 	}

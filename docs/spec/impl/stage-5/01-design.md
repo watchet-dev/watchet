@@ -109,7 +109,11 @@ func LongRead(d time.Duration) RouteOption // raises the read deadline of the ro
   connection hijacked (`Connection: Upgrade`, `Upgrade: tcp`); `stdin` is copied into the connection and then the
   write side is closed (`CloseWrite`); the multiplexed stream (8-byte frame headers) is split into `stdout` and
   `stderr` without buffering more than one frame of at most 1 MiB; at EOF `GET /exec/{id}/json` gives `ExitCode`.
-  A container that is missing or not running → an error naming it. The context ending closes the connection.
+  A container that is missing or not running → an error naming it. The context ending closes the connection. Docker
+  lets the process go on after that, so `docker-exec` (`S5-DMP-3`) starts the tool through `sh`, which reports its
+  process number on the first line of stderr, and a run that ends early stops that process through another exec.
+  `dump-check` and the test dump of setup send SIGTERM first and SIGKILL 8 or 10 s later, so there is time for it. A
+  container without a shell (`sh -c :` fails) runs the tool directly, and nothing can stop it early.
   Tested against a fake Docker API on a unix socket that sends interleaved and split frames and echoes stdin.
 
 ## Storage constants
@@ -695,7 +699,9 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
   "restic 0.17.1 or newer required" and both commands fail with it. The same holds when the cache directory
   cannot be created or cleaned: the error is "cannot use <cache>: <reason>; run the install command again or sudo
   chown watchet-agent: <cache>", it takes precedence over the version error, the agent logs it as a warning and
-  every other module keeps running (owner, 2026-12-12).
+  every other module keeps running (owner, 2026-12-12). A restic that could not be started or ended with an error →
+  "cannot run restic: <reason>". Until the check succeeds, every reload and every command repeats it;
+  once it does, the sources are checked and reported again.
 - **S5-AGT-8** Restic events and diagnostics are read line by line with a 64 KiB line limit; longer lines are
   skipped. The module decodes `forget --json` and `snapshots --json` arrays as streams, with a 64 KiB limit per
   snapshot item or JSON token. The module holds no dump data (`S5-1`).
@@ -710,7 +716,7 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
   | postgres, `docker` | `watchet-agent docker-exec [--env PGPASSWORD] <container> -- pg_dump -Fc --no-owner -U <user> -d "dbname='<database>'"` | `PGPASSWORD` in the environment, only with a `password_file` |
   | mysql, `host`/`socket` | `<mariadb-dump or mysqldump> --defaults-extra-file=<tmp> --single-transaction --quick --no-tablespaces --routines --triggers --events <database>` | the 0600 temp file holds `[client]` `user`, `password`, `host`/`port` or `socket` |
   | mysql, `docker` | `watchet-agent docker-exec --env MYSQL_PWD <container> -- <tool> --user=<user> --single-transaction --quick --no-tablespaces --routines --triggers --events <database>` | `MYSQL_PWD` in the environment |
-  | sqlite | `sqlite3 -bail <path> ".backup <tmp>"`, then `sqlite3 <tmp> "PRAGMA integrity_check"` must print `ok`; an idle WAL database as below | — |
+  | sqlite | `sqlite3 -bail <path> ".timeout 30000" ["BEGIN; SELECT …"] ".backup <tmp>"`, then `sqlite3 <tmp> "PRAGMA integrity_check"` must print `ok`; an idle WAL database as below | — |
 
   The MySQL tool is the first of `mariadb-dump`, `mysqldump` that exists (inside the container for `docker`).
   `mysqldump` is never given `--databases`, so the dump restores into any database name. The database is passed
@@ -725,6 +731,13 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
   absence of `-wal` are the same after it. A copy during which the database changed, and a plain one that failed while
   the database became idle, are repeated, each time as the file is then; after 3 tries the dump fails. The test dump
   of `S5-SET-12` does the same.
+
+  `.backup` starts over whenever another process commits. In WAL mode with a `-wal` present it runs inside a read
+  transaction, which blocks no writer. Without WAL that transaction locks the writers out, so only the last try uses
+  it (owner, 2026-12-31). A try before it gets a quarter of the remaining time; a lock error is followed by the next
+  try, the end of that time by the last one. A last try that meets a lock fails with "the sqlite database is locked by
+  another process". A path that is not a regular file fails with "the sqlite database is not a regular file" before
+  `sqlite3` starts, and is never opened in a way that waits.
 - **S5-DMP-2** `watchet-agent dump-check --type postgres|mysql|sqlite (--file <f> | -- <argv>)`: runs `argv` (or
   reads `f`), copies its stdout to its own stdout through a 256 KiB buffer, keeps the first 16 bytes and the last
   4 KiB, and passes stderr through. Marks: postgres starts with `PGDMP`; sqlite with `SQLite format 3\0`; mysql's
@@ -746,6 +759,13 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
 - **S5-DMP-7** Unit tests: argv builders per type and placement (no `--databases`, `--no-tablespaces` present, no
   secret); `dump-check` with a missing head, a missing trailer, a failing tool and a good stream of 1 GiB generated
   on the fly with constant memory; `docker-exec` exit codes; temp file modes.
+- **S5-DMP-8** Before a SQLite copy the free space of the target's file system must hold the database with its `-wal`
+  and a reserve: 1 GiB or a twentieth of the file system, whichever is more, but never more than the copy itself. Else
+  the run fails with "not enough free space in <dir> for a copy of the database: needs X, free Y" and nothing is
+  written. The test dump of `S5-SET-12` lies under `/var/tmp`, not in `/tmp`, which is often kept in memory.
+- **S5-DMP-9** `pg_dump` as `watchet_backup` to a loopback address gets `PGREQUIREAUTH=!password`: while PostgreSQL is
+  down, any local program can listen on its port and ask for the password in clear text. libpq before 16 ignores the
+  variable. Other users and hosts are left alone, since a server may ask for clear text on purpose.
 
 ## Agent: `backup setup` and `backup password` (`internal/agent/backup/setup`)
 
@@ -780,6 +800,22 @@ sudo watchet-agent backup password [--confirm]
   (`HOME=/nonexistent`), and its restic runs use no cache: the agent's cache belongs to the service account, which must
   neither pass settings to a client that runs as root nor find files of root there. A restic cache with another owner,
   left by a setup before this rule, is removed before the repository is opened.
+- **S5-SET-17** New sources of a PostgreSQL on the host, from the rules of `pg_hba_file_rules` in their order: the first
+  `local` rule for `watchet_backup` and each database takes a password (or is `trust`) → `socket`, also for a project
+  with `DB_HOST=127.0.0.1`. Else, with a loopback `host` rule that uses `scram-sha-256` or `md5`, a server that
+  listens there and a `pg_dump` of 16 or newer (S5-DMP-9) → `host: 127.0.0.1`; the Debian and Ubuntu packages
+  (`peer` on the socket) come to this. A rule that only PostgreSQL can
+  evaluate (a group, a regular expression, `samenet`, `hostssl`) must allow the same methods to be passed over. Else setup
+  prints `local all watchet_backup scram-sha-256` to put first in `pg_hba.conf`, creates nothing and exits 3; but a project
+  that connects over TCP itself keeps its connection when the loopback rules let `watchet_backup` in. An entry that
+  `databases.yaml` already has is not changed; one on a socket that takes no password gets a note with the same line.
+  The same database and
+  port on the socket and on a loopback address is one source, so a rerun recognizes its own entry.
+- **S5-SET-18** Without `restic.pw` and `--repo-password-file`, setup first opens the repository on the hub with a
+  throwaway password. An existing repository → setup asks for the old password through `--repo-password-file` and exits
+  1; it makes, prints and writes no new password.
+- **S5-SET-19** A PostgreSQL database with large objects that `watchet_backup` may not read: setup names the database and
+  prints the SQL that grants them (owner, 2026-12-31). `pg_read_all_data` does not cover large objects.
 - **S5-SET-4** Admin access, per DB server: host PostgreSQL → `psql` run as OS user `postgres` (process
   credentials, not `sudo`) over the selected socket directory and port; host MySQL/MariaDB → `mariadb` or `mysql` as root over the
   socket without a password; Docker PostgreSQL → `psql -U <POSTGRES_USER or postgres>` through `Exec`; Docker
@@ -802,7 +838,8 @@ sudo watchet-agent backup password [--confirm]
   address is not limited to loopback (`127.0.0.0/8`, `::1/128`; `samehost`, `samenet`, host names and `all` are not
   loopback), and its method is `trust`, or a password method (`password`, `md5`, `scram-sha-256`) while the role
   has a password; unless an earlier `reject` rule for user `watchet_backup` covers all addresses of that family.
-  Any dangerous rule → setup prints the two `reject` lines to put first in `pg_hba.conf` and the reload command,
+  Any dangerous rule → setup prints the two `reject` lines to put first in `pg_hba.conf`, for a server on the host
+  under two lines that keep `127.0.0.1` and `::1` with `scram-sha-256` (S5-SET-17), and the reload command,
   and stops for that server. Tests: the official image's rules with and without a password, a Debian default, a
   `host all all 0.0.0.0/0 md5` rule, the same rule after the reject lines.
 - **S5-SET-7** MySQL/MariaDB: an existing `watchet_backup` user with a host other than `localhost` and `127.0.0.1`

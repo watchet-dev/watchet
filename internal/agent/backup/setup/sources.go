@@ -261,12 +261,23 @@ func nameCandidates(candidates []candidate, existing []backup.Source) []candidat
 	}
 	var results []candidate
 	for _, item := range candidates {
-		if slices.ContainsFunc(results, func(prior candidate) bool { return sameSource(prior.source, item.source) }) {
+		i := slices.IndexFunc(existing, func(prior backup.Source) bool { return sameSource(prior, item.source) })
+		if i < 0 {
+			i = slices.IndexFunc(existing, func(prior backup.Source) bool { return sameHostDatabase(prior, item.source) })
+		}
+		if i >= 0 {
+			item.source = existing[i]
+		}
+		if j := slices.IndexFunc(results, func(prior candidate) bool {
+			return sameSource(prior.source, item.source) || i < 0 && sameHostDatabase(prior.source, item.source)
+		}); j >= 0 {
+			if i < 0 && item.source.Host != "" {
+				// The connection of the project is known to work, the socket may not take a password (S5-SET-17).
+				results[j].source.Host, results[j].source.Socket = item.source.Host, item.source.Socket
+			}
 			continue
 		}
-		if i := slices.IndexFunc(existing, func(prior backup.Source) bool { return sameSource(prior, item.source) }); i >= 0 {
-			item.source = existing[i]
-		} else {
+		if i < 0 {
 			name := item.source.Database
 			if item.source.Type == "sqlite" {
 				name = filepath.Base(item.source.Path)
@@ -277,6 +288,16 @@ func nameCandidates(candidates []candidate, existing []backup.Source) []candidat
 		results = append(results, item)
 	}
 	return results
+}
+
+// sameHostDatabase reports whether two sources are one PostgreSQL database of this host, found on the socket and, in an
+// entry or a project, on the loopback address (S5-SET-17).
+func sameHostDatabase(first, second backup.Source) bool {
+	local := func(source backup.Source) bool {
+		return source.Type == "postgres" && source.Docker == "" && (source.Host == "" || backup.IsLoopback(source.Host))
+	}
+	return local(first) && local(second) && first.Database == second.Database && first.Port == second.Port &&
+		(first.Host != "" || second.Host != "")
 }
 
 func sameSource(first, second backup.Source) bool {

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -28,7 +29,7 @@ func TestS5_DMP_1_S5_DMP_5_S5_DMP_7_DumpPlans(t *testing.T) {
 		{"postgres docker", Source{Type: "postgres", Docker: "db", User: "backup", Database: "db"}, "docker-exec --env PGPASSWORD db -- pg_dump", "PGPASSWORD=" + password},
 		{"mysql host", Source{Type: "mysql", Tool: "mysqldump", Host: "127.0.0.1", Port: 3306, User: "backup", Database: "db"}, "--single-transaction --quick --no-tablespaces --routines --triggers --events db", ""},
 		{"mysql docker", Source{Type: "mysql", Tool: "mariadb-dump", Docker: "db", User: "backup", Database: "app"}, "docker-exec --env MYSQL_PWD db -- mariadb-dump --user=backup", "MYSQL_PWD=" + password},
-		{"sqlite", Source{Type: "sqlite", Path: "/db/app.db"}, "sqlite3 -bail /db/app.db .backup ", ""},
+		{"sqlite", Source{Type: "sqlite", Path: "/db/app.db"}, "sqlite3 -bail /db/app.db", ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			if tt.source.Type != "sqlite" {
@@ -100,14 +101,17 @@ func TestS5_DMP_1_S5_CONF_4_SQLiteToolAndIntegrityCheck(t *testing.T) {
 	const script = `#!/bin/sh
 case "$1" in
   --version) printf 'sqlite fixture\nextra line\n' ;;
-  -bail) case "$3" in '.backup '*) exit 0 ;; *) exit 21 ;; esac ;;
+  -bail) case "$3 $4" in '.timeout 30000 .backup '*) exit 0 ;; *) exit 21 ;; esac ;;
   *) [ "$2" = 'PRAGMA integrity_check' ] && printf '%s\n' "$CHECK_RESULT" ;;
 esac
 `
 	if err := os.WriteFile(tool, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	source := Source{Type: "sqlite", Path: "/db/app.db"}
+	source := Source{Type: "sqlite", Path: filepath.Join(dir, "app.db")}
+	if err := os.WriteFile(source.Path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	version, err := ToolProbe(nil, dir)(t.Context(), source, "sqlite3")
 	if err != nil || version != "sqlite fixture" {
 		t.Fatalf("version %q: %v", version, err)
@@ -146,5 +150,32 @@ func TestS5_DMP_1_PostgresSocketPasswordFileMatchesLocalhost(t *testing.T) {
 	want := "/var/run/postgresql:5432:db:backup:secret\nlocalhost:5432:db:backup:secret\n"
 	if string(contents) != want {
 		t.Fatalf("pgpass lines: %q", contents)
+	}
+}
+
+// The role of setup reads every database: whoever listens on the port of a stopped server must not get its password.
+func TestS5_DMP_9_BackupPasswordIsNeverSentInClearText(t *testing.T) {
+	for _, tt := range []struct {
+		host, user string
+		want       bool
+	}{
+		{"127.0.0.1", "watchet_backup", true},
+		{"localhost", "watchet_backup", true},
+		{"::1", "watchet_backup", true},
+		{"db.example.com", "watchet_backup", false},
+		{"127.0.0.1", "reader", false},
+		{"", "watchet_backup", false},
+	} {
+		source := Source{Type: "postgres", Host: tt.host, Port: 5432, User: tt.user, Database: "db"}
+		if tt.host == "" {
+			source.Socket = "/run/postgresql"
+		}
+		plan, err := PrepareDump(source, "", t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := slices.Contains(plan.Env, "PGREQUIREAUTH=!password"); got != tt.want {
+			t.Errorf("%s at %q: %v", tt.user, tt.host, plan.Env)
+		}
 	}
 }

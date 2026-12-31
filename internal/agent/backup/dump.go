@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -52,27 +53,48 @@ const sqliteAttempts = 3
 
 // copySQLite runs the plan's .backup. The last connection to a WAL database removes the log, and sqlite3 would have to
 // create it again, which the agent's read access does not allow. Such a database is read as an immutable file, and the
-// copy counts only when the database did not change meanwhile.
+// copy counts only when the database did not change meanwhile. A database without WAL that is written all the time is
+// locked against writers for the last attempt: the others would start over for ever (S5-DMP-1).
 func (p DumpPlan) copySQLite(ctx context.Context, command LocalCommand) error {
-	for range sqliteAttempts {
+	if err := checkSQLite(p.sqlite, filepath.Dir(p.Temp)); err != nil {
+		return err
+	}
+	stderr := command.Stderr
+	last := false
+	for attempt := range sqliteAttempts {
 		if err := os.Truncate(p.Temp, 0); err != nil {
 			return errors.New("cannot prepare the sqlite copy")
 		}
+		last = last || attempt == sqliteAttempts-1
 		before := restingWAL(p.sqlite)
-		command.Argv = slices.Clone(p.Argv)
+		// In WAL mode the read transaction blocks nobody. An immutable file has no other process to wait for: its copy
+		// never starts over and needs neither the transaction nor a limit of its own.
+		snapshot := before.path == "" && (last || openLog(p.sqlite))
+		command.Argv = append(slices.Clone(p.Argv), sqliteCommands(p.Temp, snapshot)...)
 		if before.path != "" {
 			uri := url.URL{Scheme: "file", Path: before.path, RawQuery: "mode=ro&immutable=1"}
 			command.Argv[2] = uri.String()
 		}
-		code, err := command.Run(ctx)
+		watch := &lockWatch{out: stderr}
+		command.Stderr = watch
+		bounded, cancel := ctx, context.CancelFunc(func() {})
+		if !snapshot && before.path == "" {
+			bounded, cancel = attemptContext(ctx)
+		}
+		code, err := command.Run(bounded)
+		expired := bounded.Err() != nil
+		cancel()
 		done := err == nil && code == 0
 		after := restingWAL(p.sqlite)
 		switch {
 		case done && (before.path == "" || after == before):
 			return nil
-		case ctx.Err() != nil || !done && after == before:
+		case last && watch.locked:
+			return errors.New("the sqlite database is locked by another process")
+		case ctx.Err() != nil || !done && after == before && !watch.locked && !expired:
 			return fmt.Errorf("sqlite backup failed with code %d", code)
 		}
+		last = expired // another try without the lock would run out of time as well
 	}
 	return errors.New("the sqlite database keeps changing while it is copied")
 }
@@ -91,18 +113,23 @@ func restingWAL(path string) walState {
 	if _, err := os.Lstat(resolved + "-wal"); !errors.Is(err, os.ErrNotExist) {
 		return walState{}
 	}
-	file, err := os.Open(resolved)
+	// O_NONBLOCK: opening a named pipe would wait for its writer, and nothing could end that wait.
+	file, err := os.OpenFile(resolved, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return walState{}
 	}
 	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return walState{}
+	}
 	// Bytes 18 and 19 of the header are the write and read versions, 2 in WAL mode.
 	var header [20]byte
 	if _, err := io.ReadFull(file, header[:]); err != nil || header[18] != 2 || header[19] != 2 {
 		return walState{}
 	}
-	info, err := file.Stat()
-	if err != nil {
+	// Not the size and time from before the read: a commit in between has to show.
+	if info, err = file.Stat(); err != nil {
 		return walState{}
 	}
 	return walState{resolved, info.Size(), info.ModTime().UnixNano()}
@@ -180,6 +207,11 @@ func PrepareDump(source Source, self, tempDir string) (DumpPlan, error) {
 		}
 		plan.Temp, err = createTemp(tempDir, contents)
 		plan.Env = []string{"PGPASSFILE=" + plan.Temp}
+		if source.User == "watchet_backup" && IsLoopback(source.Host) {
+			// While the database is down any local program can listen on its port and ask for the password in clear
+			// text. The role reads every database, so it never sends it that way (S5-DMP-9; libpq 16 and newer).
+			plan.Env = append(plan.Env, "PGREQUIREAUTH=!password")
+		}
 	case "mysql":
 		options := []string{"--single-transaction", "--quick", "--no-tablespaces", "--routines", "--triggers", "--events", source.Database}
 		if source.Docker != "" {
@@ -198,7 +230,7 @@ func PrepareDump(source Source, self, tempDir string) (DumpPlan, error) {
 	case "sqlite":
 		plan.Temp, err = createTemp(tempDir, "")
 		plan.sqlite = source.Path
-		plan.Argv = []string{"sqlite3", "-bail", source.Path, ".backup " + strconv.Quote(plan.Temp)}
+		plan.Argv = []string{"sqlite3", "-bail", source.Path} // copySQLite adds the commands
 	default:
 		return DumpPlan{}, errors.New("unknown database source type")
 	}
@@ -206,6 +238,12 @@ func PrepareDump(source Source, self, tempDir string) (DumpPlan, error) {
 		return DumpPlan{}, err
 	}
 	return plan, nil
+}
+
+// IsLoopback reports whether a source's host is this machine.
+func IsLoopback(host string) bool {
+	ip := net.ParseIP(host)
+	return host == "localhost" || ip != nil && ip.IsLoopback()
 }
 
 func mysqlOption(key, value string) string { return key + `="` + mySQLEscaper.Replace(value) + "\"\n" }
@@ -246,7 +284,7 @@ func DumpCheck(ctx context.Context, args []string, search string, out, errOut io
 	} else {
 		var code int
 		// Keep the dump tool in restic's process group so timeout signals reach it.
-		code, err = runProcess(ctx, args[3:], search, nil, marks, errOut, false)
+		code, err = LocalCommand{Argv: args[3:], Search: search, Stdout: marks, Stderr: errOut, Grace: toolGrace}.run(ctx, false)
 		if code != 0 {
 			fmt.Fprintf(errOut, "dump tool exited with code %d\n", code)
 			return 2

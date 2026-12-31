@@ -360,7 +360,7 @@ func (d *setupDocker) Exec(_ context.Context, _ string, argv, _ []string, in io.
 		return 1, nil
 	}
 	responses := map[string]string{
-		postgresDatabases: "postgres\napp\n", postgresRLS: "public.private_entries", "SHOW server_version_num;": d.version,
+		postgresDatabases: "postgres\napp\n", postgresRLS: "public.private_entries", postgresLargeObjects: "2", "SHOW server_version_num;": d.version,
 		postgresHBA: `[{"type":"local","database":["all"],"user_name":["all"],"auth_method":"trust"}]`,
 	}
 	if response, ok := responses[sql]; ok {
@@ -378,7 +378,7 @@ func (d *setupDocker) Exec(_ context.Context, _ string, argv, _ []string, in io.
 	return 0, nil
 }
 
-func TestS5_SET_1_S5_SET_10_S5_SET_11_S5_SET_12_S5_SET_13_S5_SET_14_SetupWorkflow(t *testing.T) {
+func TestS5_SET_1_S5_SET_10_S5_SET_11_S5_SET_12_S5_SET_13_S5_SET_14_S5_SET_19_SetupWorkflow(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/watchet/agent/self" || !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer wta_") {
 			t.Error("agent identity not requested")
@@ -415,7 +415,7 @@ func TestS5_SET_1_S5_SET_10_S5_SET_11_S5_SET_12_S5_SET_13_S5_SET_14_SetupWorkflo
 		},
 	}
 	if code := Run(t.Context(), []string{"setup", "--yes", "--dry-run"}, strings.NewReader(""), options); code != 0 ||
-		len(docker.writes) != 0 || len(commandCalls) != 0 || !strings.Contains(out.String(), "BYPASSRLS") || strings.Contains(out.String(), "wta_") {
+		len(docker.writes) != 0 || len(commandCalls) != 0 || !strings.Contains(out.String(), "BYPASSRLS") || !strings.Contains(out.String(), "GRANT SELECT ON LARGE OBJECT %s TO watchet_backup") || strings.Contains(out.String(), "wta_") {
 		t.Fatalf("dry run: exit %d, command count %d, SQL write count %d", code, len(commandCalls), len(docker.writes))
 	}
 	if _, err := os.Stat(filepath.Join(etc, "secrets")); !os.IsNotExist(err) {

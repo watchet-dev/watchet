@@ -17,7 +17,20 @@ import (
 	"github.com/watchet-dev/watchet/internal/agent/backup"
 )
 
-const rejectRules = "host all watchet_backup 0.0.0.0/0 reject\nhost all watchet_backup ::/0 reject"
+const (
+	rejectRules = "host all watchet_backup 0.0.0.0/0 reject\nhost all watchet_backup ::/0 reject"
+	// loopbackRules stand above rejectRules, which cover the loopback too: a dump of a database on the host may use it.
+	loopbackRules = "host all watchet_backup 127.0.0.1/32 scram-sha-256\nhost all watchet_backup ::1/128 scram-sha-256"
+	// setupGrace covers the grace dump-check gives to its own tool.
+	setupGrace = 10 * time.Second
+)
+
+func rejectLines(server databaseServer) string {
+	if server.Container != "" {
+		return rejectRules
+	}
+	return loopbackRules + "\n" + rejectRules
+}
 
 func (o Options) configure(ctx context.Context, in *bufio.Reader, candidates []candidate, indices []int, opts flags, existingPassword string) ([]backup.Source, bool, int) {
 	var completed []backup.Source
@@ -95,10 +108,13 @@ func (o Options) configureDatabase(ctx context.Context, server databaseServer, s
 		fmt.Fprintf(o.Out, "%s: %s\n", server.label(), backup.MaskOutput(plan.Issue, plan.Password, server.Env["MYSQL_ROOT_PASSWORD"], server.Env["MARIADB_ROOT_PASSWORD"]))
 		if server.Kind == "postgres" {
 			fmt.Fprintln(o.Out, "Put these lines first in pg_hba.conf and reload PostgreSQL")
-			fmt.Fprintln(o.Out, rejectRules)
+			fmt.Fprintln(o.Out, plan.Lines)
 			fmt.Fprintln(o.Out, "SELECT pg_reload_conf();")
 		}
 		return nil, 3
+	}
+	for _, note := range plan.Notes {
+		fmt.Fprintf(o.Out, "%s: %s\n", server.label(), note)
 	}
 	if opts.dryRun {
 		o.printPlan(server, plan)
@@ -142,6 +158,9 @@ func (o Options) configureDatabase(ctx context.Context, server databaseServer, s
 	}
 	for i := range sources {
 		sources[i].User, sources[i].PasswordFile = dbUser, passwordPath
+		if plan.Connect != nil && !plan.Manual && !listed(opts.previous, sources[i].Name) {
+			plan.Connect(&sources[i])
+		}
 	}
 	return sources, 0
 }
@@ -251,7 +270,7 @@ func (o Options) printPlan(server databaseServer, plan grantPlan) {
 	}
 	if plan.Manual {
 		if server.Kind == "postgres" {
-			fmt.Fprintln(o.Out, rejectRules)
+			fmt.Fprintln(o.Out, rejectLines(server))
 		}
 		command := "sudo watchet-agent backup setup --existing-user watchet_backup --password-file <f>"
 		if server.Manual {
@@ -488,7 +507,8 @@ func (o Options) testDump(ctx context.Context, source backup.Source) bool {
 			return false
 		}
 	}
-	private, err := os.MkdirTemp("/tmp", "watchet-setup-")
+	// Not /tmp, which is often kept in memory: a SQLite dump starts with a copy of the whole database.
+	private, err := os.MkdirTemp("/var/tmp", "watchet-setup-")
 	if err != nil {
 		fmt.Fprintf(o.Out, "%s: cannot prepare test dump directory\n", source.Name)
 		return false
@@ -520,7 +540,7 @@ func (o Options) testDump(ctx context.Context, source backup.Source) bool {
 	} else {
 		argv = append(append(argv, "--"), plan.Argv...)
 	}
-	code, err := o.run(ctx, backup.LocalCommand{Argv: argv, Search: o.Search, Env: env, User: credential, Stdout: &size, Stderr: &diagnostics})
+	code, err := o.run(ctx, backup.LocalCommand{Argv: argv, Search: o.Search, Env: env, User: credential, Stdout: &size, Stderr: &diagnostics, Grace: setupGrace})
 	if err != nil || code != 0 {
 		var password string
 		if source.PasswordFile != "" {

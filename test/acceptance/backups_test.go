@@ -56,8 +56,9 @@ set -eu
 case "$1" in
   --version) echo 'SQLite fixture';;
   -bail)
-    if [ ! -f "$2" ]; then echo 'fixture database is unavailable' >&2; exit 1; fi
-    filename=${3#'.backup '}
+    if [ ! -s "$2" ]; then echo 'fixture database is unavailable' >&2; exit 1; fi
+    for last; do :; done
+    filename=${last#'.backup '}
     filename=${filename#\"}
     filename=${filename%\"}
     cp "$2" "$filename";;
@@ -192,6 +193,8 @@ func (f backupAcceptance) readToken(t *testing.T, repo string, asOf *int64) back
 
 func TestS5_A2_BackupFailureAndRecovery(t *testing.T) {
 	f := newBackupAcceptance(t)
+	// The file is there, so that sqlite3 itself fails: the agent refuses a missing one before it starts sqlite3.
+	backupstest.Write(t, f.source, "", 0o600)
 	result := f.run(t, "failed")
 	if !strings.Contains(result.LogTail, "fixture database is unavailable") {
 		t.Fatal("dump failure omitted stderr")

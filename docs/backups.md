@@ -49,9 +49,11 @@ file, or another database server uses the same file), it prints the `user` and `
 entry and exits with code 3.
 
 **PostgreSQL**: setup checks `pg_hba.conf`. Put these rules above any rule that allows remote access, and reload
-PostgreSQL when setup asks for it:
+PostgreSQL when setup asks for it. PostgreSQL uses the first rule that fits, so the two for this server come first:
 
 ```text
+host all watchet_backup 127.0.0.1/32 scram-sha-256
+host all watchet_backup ::1/128 scram-sha-256
 host all watchet_backup 0.0.0.0/0 reject
 host all watchet_backup ::/0 reject
 ```
@@ -96,6 +98,45 @@ the database's container was still starting, the next backup checks again; no re
 
 A PostgreSQL source with `socket` can set `port` when the socket file is named `.s.PGSQL.<port>`.
 
+### How setup connects to PostgreSQL on the host
+
+Setup prefers the socket. The packages of Debian and Ubuntu let only system accounts in there (`peer`), so setup uses
+`127.0.0.1` when PostgreSQL listens there and `pg_hba.conf` allows a password, which is the default. This needs `pg_dump` 16 or newer:
+an older one would hand the password to any program that listens on the port while PostgreSQL is stopped. When neither
+way works, for example with the packages of Debian 12 and Ubuntu 22.04, setup prints a line. Put it first in
+`pg_hba.conf`, reload PostgreSQL and run setup again:
+
+```
+local all watchet_backup scram-sha-256
+```
+
+An entry that an earlier setup wrote for the socket stays as it is, and setup prints the same line for it. Instead of
+the line you can also remove the entry and run setup again.
+
+A rule with the method `password` for `127.0.0.1` does not work with `watchet_backup`; change it to `scram-sha-256`.
+
+### Large objects
+
+PostgreSQL's right to read all data leaves out large objects (`lo_create`, `@Lob` in Java), and a dump stops at the
+first one with "permission denied for large object". Setup reports such a database. Run this in it as the superuser,
+and again after the application stored new ones:
+
+```sql
+DO $$ DECLARE o oid; BEGIN
+  FOR o IN SELECT oid FROM pg_largeobject_metadata LOOP
+    EXECUTE format('GRANT SELECT ON LARGE OBJECT %s TO watchet_backup', o);
+  END LOOP;
+END $$;
+```
+
+### SQLite databases in use
+
+Every backup first makes a copy in `/var/cache/watchet-agent/tmp`, so the disk needs free space for the whole database
+and a reserve; without it the run fails before it writes anything. Setup makes its test copy in `/var/tmp`. A database
+in WAL mode is copied while the application writes. Without WAL a database that is written all the time is locked for
+the last of up to three tries. The application's writes then wait as long as its own busy timeout allows and fail after
+it with "database is locked". WAL mode avoids that.
+
 ## Keep the repository password
 
 The repository password is in `/etc/watchet-agent/secrets/restic.pw`. Setup generates it and prints it once;
@@ -106,6 +147,17 @@ nobody, the hub's operator included, can read the dumps. Confirm you saved it du
 `restic key add` gives other people keys of their own. The hub never deletes a key, so a leaked password cannot
 be retired by removing its key. Whoever controls a server can read that server's whole repository, old dumps
 included; they already have the live database.
+
+### Reinstall a server
+
+The old backups open only with the old password, so take it from your password manager before you run setup:
+
+1. Press **Rotate token** on the server page and run the new install command with `--backup`.
+2. Save the old password in a file that only root can read and run
+   `sudo watchet-agent backup setup --repo-password-file FILE`. Delete the file afterwards.
+
+Without the option setup finds the old repository, stops and makes no new password. If the old password is lost,
+nobody can read the old backups: delete the server in the hub, add it again and set up its backups anew.
 
 ## Schedule and retention
 
