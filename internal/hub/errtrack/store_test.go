@@ -1,7 +1,6 @@
 package errtrack
 
 import (
-	"context"
 	"errors"
 	"path/filepath"
 	"strings"
@@ -11,24 +10,14 @@ import (
 	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/workspaces"
+	"github.com/watchet-dev/watchet/test/migrated"
 )
 
 func TestS4_DB_2_ScopedStores(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	d, err := db.Open(t.Context(), db.Options{Path: filepath.Join(dir, "errors.db"), Clock: clock.NewFake(time.Unix(10, 0))})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := d.Close(context.WithoutCancel(t.Context())); err != nil {
-			t.Error(err)
-		}
-	})
+	d := migrated.Open(t, db.Options{Path: filepath.Join(dir, "errors.db"), Clock: clock.NewFake(time.Unix(10, 0))})
 	ctx := t.Context()
-	if _, err := d.Migrate(ctx, dir, "test"); err != nil {
-		t.Fatal(err)
-	}
 	home := projectScope{workspace: "home", project: "project"}
 	other := projectScope{workspace: "other", project: "project"}
 	eventID := strings.Repeat("a", 32)

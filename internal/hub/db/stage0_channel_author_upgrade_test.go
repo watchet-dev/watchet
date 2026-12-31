@@ -10,11 +10,8 @@ import (
 func TestS0_MEM_6_ChannelAuthorsComeFromTheAuditLog(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
+	d := migratedDB(t, filepath.Join(dir, "watchet.db"), 26)
 	ctx := t.Context()
-	if err := d.migrateTo(ctx, 26); err != nil {
-		t.Fatal(err)
-	}
 	if err := d.Write(ctx, func(tx *Tx) error {
 		return execSQL(ctx, tx, `
 			INSERT INTO users (id, email, name, password_hash, created, updated) VALUES ('ann', 'ann@example.com', 'Ann', '$argon2id$fixture', 1, 1);

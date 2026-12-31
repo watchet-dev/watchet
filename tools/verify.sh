@@ -49,37 +49,6 @@ web_changed() {
 	! git diff --quiet "$base" -- web/ || [ -n "$(git ls-files --others --exclude-standard -- web/)" ]
 }
 
-# What a failed log says about its failures. From `go test -json` lines: the output of each failed test and of
-# each failed package; from plain lines: go test, vitest, coverage gate and make errors.
-failures() {
-	awk '
-	function field(line, name,    rest) {
-		if (!match(line, "\"" name "\":\"")) return ""
-		rest = substr(line, RSTART + RLENGTH)
-		match(rest, /^([^"\\]|\\.)*/)
-		return substr(rest, 1, RLENGTH)
-	}
-	function text(s) {
-		sub(/\\n$/, "", s)
-		gsub(/\\t/, "\t", s); gsub(/\\"/, "\"", s)
-		gsub(/\\u003c/, "<", s); gsub(/\\u003e/, ">", s); gsub(/\\u0026/, "\\&", s)
-		return s
-	}
-	NR == FNR {
-		if ($0 ~ /^\{.*"Action":"fail"/) failed[field($0, "Package") "|" field($0, "Test")] = 1
-		next
-	}
-	/^\{/ {
-		if ($0 ~ /"Action":"output"/ && (field($0, "Package") "|" field($0, "Test")) in failed) {
-			out = text(field($0, "Output"))
-			if (out !~ /^=== (RUN|PAUSE|CONT)/ && !seen[out]++) print out
-		}
-		next
-	}
-	/--- FAIL|_test\.go:[0-9]+:|panic:|^FAIL|✗|×|Error:|error:|\*\*\*|minimum/ && !seen[$0]++ { print }
-	' "$1" "$1" | head -80
-}
-
 step lint lint
 step test test
 # The SPA checks only for a branch that changes web/ (owner, 2026-12-16); WEBCHECK=1 forces them.
@@ -111,7 +80,10 @@ step trace trace PREFIX= VERIFYING=1 "RELEASE=${RELEASE:-}"
 		for log in $failed; do
 			echo
 			echo "=== FAILED: $log"
-			failures "$log"
+			# `make test` leaves its results in a file and only a summary of them in its log.
+			results=
+			case $log in *-test.log) results=$(ls dist/test.json 2>/dev/null) ;; esac
+			sh tools/failures.sh 80 ${results:+"$results"} "$log"
 		done
 	fi
 } | tee -a "$summary"

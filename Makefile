@@ -120,10 +120,12 @@ build:
 # once fixtures stopped hashing at the production cost (owner, 2026-12-16).
 TEST_P ?= 3
 # -timeout: under the race detector on a slow CI runner the database packages need more than Go's 10 minutes.
-SUITE = $(GO) test -p $(TEST_P) $(if $(filter-out 0,$(RACE)),-race) -timeout 20m -shuffle=on -count=1 -coverpkg=./internal/... -json
+# The test binaries of one run share the database that the first of them migrates (test/migrated).
+TEST_DATABASES := $(CURDIR)/dist/test-databases
+SUITE = rm -rf '$(TEST_DATABASES)' && mkdir -p '$(TEST_DATABASES)' && WATCHET_TEST_DATABASES='$(TEST_DATABASES)' $(GO) test -p $(TEST_P) $(if $(filter-out 0,$(RACE)),-race) -timeout 20m -shuffle=on -count=1 -coverpkg=./internal/... -json
 test: test-sites restic-bin
 	mkdir -p dist
-	@$(SUITE) -coverprofile=dist/coverage.out ./... >dist/test.json || { cat dist/test.json; exit 1; }
+	@$(SUITE) -coverprofile=dist/coverage.out ./... >dist/test.json || { sh tools/failures.sh 500 dist/test.json; exit 1; }
 	@awk '/"Action":"(pass|fail)"/ && !/"Test":/ {print}' dist/test.json
 	@sh tools/coverage.sh dist/coverage.out
 
@@ -135,7 +137,7 @@ test-shard: restic-bin
 	mkdir -p dist
 	@set -eu; packages=$$($(GO) list ./...); packages=$$(printf '%s\n' "$$packages" | sh tools/shard.sh '$(SHARD)' $(SHARDS)); \
 	test -n "$$packages"; \
-	$(SUITE) -coverprofile=dist/shard-$(SHARD).out $$packages >dist/shard-$(SHARD).json || { cat dist/shard-$(SHARD).json; exit 1; }
+	$(SUITE) -coverprofile=dist/shard-$(SHARD).out $$packages >dist/shard-$(SHARD).json || { sh tools/failures.sh 500 dist/shard-$(SHARD).json; exit 1; }
 	@awk '/"Action":"(pass|fail)"/ && !/"Test":/ {print}' dist/shard-$(SHARD).json
 
 merge-shards:

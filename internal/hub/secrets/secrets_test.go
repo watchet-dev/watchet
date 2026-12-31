@@ -17,6 +17,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/settings"
+	"github.com/watchet-dev/watchet/test/migrated"
 )
 
 var (
@@ -208,22 +209,10 @@ func flipEnvelope(s string) string {
 }
 
 func TestS0_KEY_9_KeyCheckRotation(t *testing.T) {
-	// Every migration runs first: under -race on a loaded CI runner they took longer than 5 s.
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
 	dir := t.TempDir()
-	d, err := db.Open(ctx, db.Options{Path: filepath.Join(dir, "watchet.db"), Clock: clock.NewFake(time.Unix(0, 0))})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		if err := d.Close(ctx); err != nil {
-			t.Error(err)
-		}
-	}()
-	if _, err := d.Migrate(ctx, dir, "test"); err != nil {
-		t.Fatal(err)
-	}
+	d := migrated.Open(t, db.Options{Path: filepath.Join(dir, "watchet.db"), Clock: clock.NewFake(time.Unix(0, 0))})
 	log := slog.New(slog.DiscardHandler)
 	original, err := Load(dir, keyA, "", "", log)
 	if err != nil {
@@ -273,22 +262,10 @@ func TestS0_KEY_9_KeyCheckRotation(t *testing.T) {
 }
 
 func TestS0_KEY_11_ReencryptIntegerIDs(t *testing.T) {
-	// Every migration runs first: under -race on a loaded CI runner they took longer than 10 s.
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
 	dir := t.TempDir()
-	d, err := db.Open(ctx, db.Options{Path: filepath.Join(dir, "watchet.db"), Clock: clock.NewFake(time.Unix(0, 0))})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		if err := d.Close(ctx); err != nil {
-			t.Error(err)
-		}
-	}()
-	if _, err := d.Migrate(ctx, dir, "test"); err != nil {
-		t.Fatal(err)
-	}
+	d := migrated.Open(t, db.Options{Path: filepath.Join(dir, "watchet.db"), Clock: clock.NewFake(time.Unix(0, 0))})
 	log := slog.New(slog.DiscardHandler)
 	old, err := Load(dir, keyA, "", "", log)
 	if err != nil {

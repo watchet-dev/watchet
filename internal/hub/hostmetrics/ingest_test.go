@@ -14,6 +14,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/gateway"
 	"github.com/watchet-dev/watchet/internal/proto"
+	"github.com/watchet-dev/watchet/test/migrated"
 )
 
 func fixtureIngest(t *testing.T, low bool) (*db.DB, *Service, metricsSessionFake, *clock.Fake) {
@@ -24,18 +25,7 @@ func fixtureIngest(t *testing.T, low bool) (*db.DB, *Service, metricsSessionFake
 	if low {
 		minimum = ^uint64(0)
 	}
-	d, err := db.Open(t.Context(), db.Options{Path: filepath.Join(dir, "test.db"), Clock: c, MinFreeBytes: minimum})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := d.Close(context.WithoutCancel(t.Context())); err != nil {
-			t.Error(err)
-		}
-	})
-	if _, err := d.Migrate(t.Context(), dir, "test"); err != nil {
-		t.Fatal(err)
-	}
+	d := migrated.Open(t, db.Options{Path: filepath.Join(dir, "test.db"), Clock: c, MinFreeBytes: minimum})
 	scope := serverScope{"one", "server"}
 	if err := d.Write(t.Context(), func(tx *db.Tx) error {
 		if _, err := tx.ExecContext(tx.Context(), `INSERT INTO workspaces (id,name,slug,created,updated) VALUES ('one','One','one',1,1)`); err != nil {

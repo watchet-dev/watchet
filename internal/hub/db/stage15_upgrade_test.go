@@ -10,11 +10,8 @@ import (
 func TestS15_LIM_3_ExistingRowsGetEmailDefaults(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
+	d := migratedDB(t, filepath.Join(dir, "watchet.db"), 18)
 	ctx := t.Context()
-	if err := d.migrateTo(ctx, 18); err != nil {
-		t.Fatal(err)
-	}
 	if err := d.Write(ctx, func(tx *Tx) error {
 		return execSQL(ctx, tx, "INSERT INTO workspaces (id, name, slug, created, updated) VALUES ('team', 'Team', 'team', 1, 1)")
 	}); err != nil {

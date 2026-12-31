@@ -10,11 +10,8 @@ import (
 func TestS9_CH_1_ExistingChannelsReadEnglishUTC(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
+	d := migratedDB(t, filepath.Join(dir, "watchet.db"), 12)
 	ctx := t.Context()
-	if err := d.migrateTo(ctx, 12); err != nil {
-		t.Fatal(err)
-	}
 	if err := d.Write(ctx, func(tx *Tx) error {
 		return execSQL(ctx, tx, `INSERT INTO notification_channels (id, name, type, config, created, updated)
 			VALUES ('old', 'Old', 'telegram', 'v1:fixture', 1, 1)`)

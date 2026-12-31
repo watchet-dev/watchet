@@ -13,6 +13,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
+	"github.com/watchet-dev/watchet/test/migrated"
 )
 
 func setup(t *testing.T) (*Service, *db.DB, *clock.Fake) {
@@ -20,18 +21,7 @@ func setup(t *testing.T) (*Service, *db.DB, *clock.Fake) {
 	start := time.Date(2026, 1, 1, 12, 5, 0, 0, time.UTC)
 	c := clock.NewFake(start)
 	dir := t.TempDir()
-	d, err := db.Open(t.Context(), db.Options{Path: filepath.Join(dir, "watchet.db"), Clock: c})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := d.Close(context.WithoutCancel(t.Context())); err != nil {
-			t.Error(err)
-		}
-	})
-	if _, err := d.Migrate(t.Context(), dir, "test"); err != nil {
-		t.Fatal(err)
-	}
+	d := migrated.Open(t, db.Options{Path: filepath.Join(dir, "watchet.db"), Clock: c})
 	return New(d, c, nil), d, c
 }
 

@@ -18,6 +18,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/secrets"
 	"github.com/watchet-dev/watchet/internal/redact"
+	"github.com/watchet-dev/watchet/test/migrated"
 )
 
 type fakeNotifier func(context.Context, json.RawMessage, Message) error
@@ -39,18 +40,7 @@ func setup(t *testing.T) fixture {
 	t.Helper()
 	dir := t.TempDir()
 	c := clock.NewFake(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
-	d, err := db.Open(t.Context(), db.Options{Path: filepath.Join(dir, "watchet.db"), Clock: c, MinFreeBytes: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := d.Close(context.Background()); err != nil {
-			t.Error(err)
-		}
-	})
-	if _, err := d.Migrate(t.Context(), dir, "test"); err != nil {
-		t.Fatal(err)
-	}
+	d := migrated.Open(t, db.Options{Path: filepath.Join(dir, "watchet.db"), Clock: c, MinFreeBytes: 1})
 	keys, err := secrets.Load(dir, "", "", "", slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)

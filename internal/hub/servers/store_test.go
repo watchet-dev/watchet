@@ -12,19 +12,13 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/auth"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/workspaces"
+	"github.com/watchet-dev/watchet/test/migrated"
 )
 
 func TestS1_DB_8_S1_DB_11_ServerStore(t *testing.T) {
 	ctx := t.Context()
 	dir := t.TempDir()
-	d, err := db.Open(ctx, db.Options{Path: filepath.Join(dir, "watchet.db"), Clock: clock.NewFake(time.Unix(100, 0))})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer d.Close(ctx)
-	if _, err := d.Migrate(ctx, dir, "test"); err != nil {
-		t.Fatal(err)
-	}
+	d := migrated.Open(t, db.Options{Path: filepath.Join(dir, "watchet.db"), Clock: clock.NewFake(time.Unix(100, 0))})
 	code, hash := auth.NewToken("wte_")
 	if err := d.Write(ctx, func(tx *db.Tx) error {
 		if err := workspaces.Create(ctx, tx, "one", "One", "one"); err != nil {

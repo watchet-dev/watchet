@@ -10,12 +10,9 @@ import (
 func TestS4_DB_7_ProjectActivityFromIssues(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
-	ctx := t.Context()
 	const before = 29 // the last migration before 0030_error_project_activity.sql
-	if err := d.migrateTo(ctx, before); err != nil {
-		t.Fatal(err)
-	}
+	d := migratedDB(t, filepath.Join(dir, "watchet.db"), before)
+	ctx := t.Context()
 	if err := d.Write(ctx, func(tx *Tx) error {
 		return execSQL(ctx, tx, `
 INSERT INTO workspaces (id, name, slug, created, updated) VALUES ('team', 'Team', 'team', 1, 1);

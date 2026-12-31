@@ -10,11 +10,8 @@ import (
 func TestS5_DB_1_Stage4Upgrade(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
+	d := migratedDB(t, filepath.Join(dir, "watchet.db"), 9)
 	ctx := t.Context()
-	if err := d.migrateTo(ctx, 9); err != nil {
-		t.Fatal(err)
-	}
 	for _, name := range []string{"stage0_upgrade.sql", "stage1a_upgrade.sql", "stage1b_upgrade.sql", "stage2_upgrade.sql", "stage3_upgrade.sql", "stage4_upgrade.sql"} {
 		fixture, err := os.ReadFile(filepath.Join("testdata", name))
 		if err != nil {
@@ -76,11 +73,8 @@ func TestS5_DB_1_Stage4Upgrade(t *testing.T) {
 func TestS5_DB_3_BackupConstraints(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
+	d := migratedDB(t, filepath.Join(dir, "watchet.db"), latestMigration(t))
 	ctx := t.Context()
-	if _, err := d.Migrate(ctx, dir, "test"); err != nil {
-		t.Fatal(err)
-	}
 	if err := d.Write(ctx, func(tx *Tx) error {
 		return execSQL(ctx, tx, `
 INSERT INTO workspaces(id,name,slug,created,updated) VALUES ('ws','Workspace','ws',1,1);

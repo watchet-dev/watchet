@@ -11,11 +11,8 @@ import (
 func TestS6_MIG_1_S6_OWN_1_WorkspaceAccessBackfill(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
+	d := migratedDB(t, filepath.Join(dir, "watchet.db"), 11)
 	ctx := t.Context()
-	if err := d.migrateTo(ctx, 11); err != nil {
-		t.Fatal(err)
-	}
 	if err := d.Write(ctx, func(tx *Tx) error {
 		return execSQL(ctx, tx, `
 INSERT INTO users (id, email, password_hash, name, created, updated) VALUES

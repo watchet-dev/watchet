@@ -120,8 +120,9 @@ func TestS4_DB_5_GlobalLedgerAtDelayedPruneBound(t *testing.T) {
 	f := ingestFixture(t)
 	f.clock.Advance(26 * time.Hour)
 	now := f.clock.Now()
+	// Oldest first, as the rows arrive: SQLite then appends to the index on received_ms instead of splitting its first page.
 	f.exec(t, fmt.Sprintf(`WITH RECURSIVE seed(n) AS (SELECT 0 UNION ALL SELECT n+1 FROM seed WHERE n<936599)
-		INSERT INTO error_event_ids SELECT 'home',printf('%%032x',n),%d-(n/600)*60000 FROM seed`, now.UnixMilli()))
+		INSERT INTO error_event_ids SELECT 'home',printf('%%032x',n),%d-((936599-n)/600)*60000 FROM seed`, now.UnixMilli()))
 	if scalar(t, f, "SELECT count(*) FROM error_event_ids") != 936600 {
 		t.Fatal("fixture did not fill the delayed prune window")
 	}

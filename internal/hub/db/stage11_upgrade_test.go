@@ -11,11 +11,8 @@ import (
 func TestS11_MIG_1_SiteTypesUpgrade(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
+	d := migratedDB(t, filepath.Join(dir, "watchet.db"), 15)
 	ctx := t.Context()
-	if err := d.migrateTo(ctx, 15); err != nil {
-		t.Fatal(err)
-	}
 	if err := d.Write(ctx, func(tx *Tx) error {
 		return execSQL(ctx, tx, `
 INSERT INTO workspaces (id, name, slug, created, updated) VALUES ('ws', 'Team', 'team', 1, 1);
@@ -96,11 +93,8 @@ VALUES ('down', 'ws', 'site', 'api', 'API', 'site_down', 'critical', 'open', 'ws
 func TestS11_MIG_2_SiteTypeConstraints(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
+	d := migratedDB(t, filepath.Join(dir, "watchet.db"), latestMigration(t))
 	ctx := t.Context()
-	if _, err := d.Migrate(ctx, dir, "test"); err != nil {
-		t.Fatal(err)
-	}
 	if err := d.Write(ctx, func(tx *Tx) error {
 		return execSQL(ctx, tx, "INSERT INTO workspaces (id, name, slug, created, updated) VALUES ('ws', 'Team', 'team', 1, 1)")
 	}); err != nil {

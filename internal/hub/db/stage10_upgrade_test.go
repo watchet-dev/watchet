@@ -10,11 +10,8 @@ import (
 func TestS10_PERM_1_HeartbeatsPermissionBackfill(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
+	d := migratedDB(t, filepath.Join(dir, "watchet.db"), 14)
 	ctx := t.Context()
-	if err := d.migrateTo(ctx, 14); err != nil {
-		t.Fatal(err)
-	}
 	if err := d.Write(ctx, func(tx *Tx) error {
 		return execSQL(ctx, tx, `
 INSERT INTO users (id, email, password_hash, name, created, updated) VALUES

@@ -18,6 +18,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/settings/counters"
 	"github.com/watchet-dev/watchet/internal/hub/users"
 	"github.com/watchet-dev/watchet/internal/hub/workspaces"
+	"github.com/watchet-dev/watchet/test/migrated"
 )
 
 func storeFixture(t *testing.T) (*db.DB, *clock.Fake, context.Context) {
@@ -28,20 +29,7 @@ func storeFixture(t *testing.T) (*db.DB, *clock.Fake, context.Context) {
 	// them in TestS0_STORE_4_ConcurrentCounters outlast 5 s.
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	t.Cleanup(cancel)
-	d, err := db.Open(ctx, db.Options{Path: filepath.Join(dir, "watchet.db"), Clock: f})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
-		defer cancel()
-		if err := d.Close(closeCtx); err != nil {
-			t.Error(err)
-		}
-	})
-	if _, err := d.Migrate(ctx, dir, "test"); err != nil {
-		t.Fatal(err)
-	}
+	d := migrated.Open(t, db.Options{Path: filepath.Join(dir, "watchet.db"), Clock: f})
 	return d, f, ctx
 }
 

@@ -10,11 +10,8 @@ import (
 func TestS1_DB_1_Stage0Upgrade(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
+	d := migratedDB(t, filepath.Join(dir, "watchet.db"), 4)
 	ctx := t.Context()
-	if err := d.migrateTo(ctx, 4); err != nil {
-		t.Fatal(err)
-	}
 	fixture, err := os.ReadFile("testdata/stage0_upgrade.sql")
 	if err != nil {
 		t.Fatal(err)
@@ -54,11 +51,8 @@ func TestS1_DB_1_Stage0Upgrade(t *testing.T) {
 func TestS1_DB_6_Constraints(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
+	d := migratedDB(t, filepath.Join(dir, "watchet.db"), latestMigration(t))
 	ctx := t.Context()
-	if _, err := d.Migrate(ctx, dir, "test"); err != nil {
-		t.Fatal(err)
-	}
 	const incident = "INSERT INTO incidents (id, source_type, source_id, kind, severity, state, dedupe_key, url, started_ms, last_seen_ms, created, updated) VALUES "
 	const rule = "INSERT INTO alert_rules (id, name, kind, target_type, created, updated) VALUES "
 	if err := d.Write(ctx, func(tx *Tx) error {
