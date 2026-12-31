@@ -222,11 +222,12 @@ build-agenttest-hub:
 	mkdir -p dist
 	CGO_ENABLED=0 $(GO) build -tags agenttest -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet-agenttest ./cmd/hub
 
+# The parallel tests mostly wait (for the next check, for a message that must not come), so they all run at once.
 itest: build build-failmigration build-alerttest-hub build-agenttest-agent build-agenttest-hub build-sitestest-hub
 	@# These builds, and a build cache just restored in CI, may still wait to be written. A hub that starts meanwhile waits for
 	@# the disk in the fsync of every migration, longer than a test allows a start.
 	sync
-	$(call tagged_test,itest,./test/acceptance,$(ITEST_FLAGS))
+	$(call tagged_test,itest,./test/acceptance,-parallel 8 $(ITEST_FLAGS))
 
 # The five default profiles sleep through their 60 s windows together; the default -parallel (GOMAXPROCS) would
 # run them in two rounds on four cores.

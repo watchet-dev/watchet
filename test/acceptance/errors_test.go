@@ -614,6 +614,7 @@ func assertEarlyIngestRefusal(t *testing.T, c errtracktest.Client, endpoint stri
 }
 
 func TestS4_5_SIGTERMDrainsIngest(t *testing.T) {
+	t.Parallel()
 	for _, sendOver := range []time.Duration{2 * time.Second, 8 * time.Second} {
 		t.Run(sendOver.String(), func(t *testing.T) {
 			a := alertingHub(t)
