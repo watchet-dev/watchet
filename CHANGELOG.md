@@ -2,6 +2,154 @@
 
 ## Unreleased
 
+- HTTP checks can judge the answer itself: up to 10 conditions on a JSON field, a header or the body. A failed check
+  names the condition, never the value the server sent. See [Sites](docs/sites.md#conditions-on-the-response).
+- A certificate can have warning days of its own instead of the common threshold. See
+  [Certificates](docs/sites.md#certificates).
+- Alerts on error spikes, off by default: turn them on for one project, or for all of them with the rule **Error
+  spike**. See [Errors](docs/errors.md#alerts).
+- Issues can be filtered by release, and the DSN dialog shows how to send one. **Resolve in next release** reopens an
+  issue only for a release first seen after that, not for an older one that still runs.
+- History of the CPU and memory of containers, off by default, per server; its hours are kept for 30 days. The agent
+  needs no update. See [Container history](docs/servers.md#container-history).
+- Fan speeds on the page of a server. They need the new agent. See [Fans](docs/servers.md#fans).
+- Network traffic counts network cards only, without bonds, VLANs, bridges and tunnels, and disk I/O leaves out ZFS
+  volumes. With the new agent the numbers go down on servers that have them.
+- Uptime is rounded down, so downtime never reads as 100%, and reports show two decimals.
+- Two-factor sign-in: changing a workspace's limits and inviting someone to make a new workspace now ask for a code too.
+- Invites are deleted 30 days after they were accepted or expired, with the email address in them.
+- The disk forecast needs 24 hours of history for the growth and three days for "full in".
+
+### Alerts and the hub's health
+
+- A hub that runs low on disk space keeps deleting old data, looking for missed backups, ending unanswered commands and
+  sending held alerts and reminders. It stores no server metrics then, but their alerts still work. Only new application
+  errors and self-backups are refused.
+- Every failing part of the hub (disk space, database, network and so on) is announced on its own and named in the
+  language of the page. Before, a second failure was not announced while the first one lasted.
+- The alert that the hub's database takes no writes also goes out by email and when the database hangs, and a failed try
+  is repeated after a minute instead of an hour. A health check that never returns no longer leaves the hub looking
+  healthy.
+- The hub tells its admins about a background job that fails at every run or never ends. One backup job, heartbeat,
+  maintenance window, domain or incident that cannot be processed no longer stops the ones after it.
+- "Is up again" of an earlier outage no longer arrives after "is DOWN" of the next one. It is emailed even when the site
+  used up its half of the daily emails, if the email about the outage went out.
+- An email channel shows that the mail server refused some of its addresses, in the history and after a test.
+- Every line of the hub's log follows `WATCHET_LOG_FORMAT` and hides secrets.
+- Russian: bucket names in notices, answers of Telegram and mail servers and a few more hub errors are translated.
+
+### Sites, status pages and reports
+
+- When the hub cannot resolve names, sites no longer turn down and nobody is alerted about outages that did not happen;
+  the checks are marked "hub offline".
+- Pausing the last site of a certificate closes its certificate and domain alerts. Alerts of sites paused before the
+  upgrade close when the site is resumed.
+- A failed certificate check no longer hides that the certificate is expired or about to expire.
+- A status page with more than 100 incidents always shows the open ones.
+- A report schedule without a channel or sites is marked "Not sent", and deleting a channel, a group or a site names the
+  schedules that would stop. A hub restored from a backup does not send again the reports that were due.
+
+### Servers and the agent
+
+- The agent starts and connects also when files in its queue or command journal are damaged or its disk is full: a
+  damaged file is set aside as `.bad`, and a command it cannot store fails at once with the reason.
+- The agent's log says why it is offline: a new reason at once, the same one once an hour, and the reconnect.
+- A backup result, a report or a command that failed because the hub's database was busy is sent again after a few
+  seconds. Before, it waited for the next reconnect, which could take weeks. Two quick changes of a server's settings
+  can no longer reach the agent in the wrong order.
+- The server page warns when two machines use one server's token, which happens when a machine is cloned with the agent.
+  See [Cloned machines](docs/agent.md#cloned-machines).
+- **Update agent** warns while a backup of the server runs: the restart stops it, and it starts again.
+- Hanging network mounts no longer stop the disk readings of the whole server; the server page says when disk data is
+  incomplete. CephFS mounts and mounts with an empty source are monitored; read-only images (ISO, UDF, EROFS) are not
+  listed.
+- One value the hub does not know no longer costs a server the whole metrics message, and the server its status.
+- A container that stops on a server with more than 50 containers alerts, and so does one that does not start again
+  after an update.
+- A pause of the hub or a step of its clock no longer reports every server offline.
+- Disk and temperature alerts resolve when the agent stops sending these values.
+- Server charts follow the width of the window, and members who may manage alerts can save the **Thresholds** tab.
+
+### Backups
+
+- "Backup missed" now also comes for weekly, monthly and rarer backups; before, it never came for them.
+- A storage that lost its repository, such as an SFTP server that started without its disk or an emptied bucket, no
+  longer looks like an empty one: the hub keeps its list of dumps and opens the incident "Backups missing from the
+  storage" until the repository is back. A run whose dump did not arrive on the hub's disk now fails.
+- Raising the retention protects the dumps at once, also from a cleanup that already waits for an offline server. A
+  cleanup of a repository goes on when the hub restarts, with the same limits.
+- `backup setup` works with PostgreSQL from the packages of Debian 13 and Ubuntu 24.04 without a change of
+  `pg_hba.conf`; with an older `pg_dump` it stops before it changes anything and prints the line to add. It names
+  databases whose large objects it cannot read, and on a reinstalled server asks for the old repository password instead
+  of making a new one.
+- The agent's PostgreSQL account no longer sends its password in clear text to `127.0.0.1` (`pg_dump` 16 and newer). If
+  its dumps now fail and `pg_hba.conf` has the method `password` for this address, change it to `scram-sha-256`.
+- SQLite databases that are written all the time are backed up; before a copy the agent checks the free space.
+- A dump in a container that was cancelled or timed out also ends inside the container. A restic that did not answer
+  once at boot no longer stops all backups until the agent restarts.
+- Moving dumps to the hub's bucket: the directory left on the disk is removed once the bucket has every file of it, a
+  repository whose disk is not mounted does not move, and one with more than 500,000 files stays on the disk.
+- With Object Lock the key of the hub's bucket also needs `s3:GetObjectRetention`: lowering the trash days no longer
+  stops the extension of locks.
+- The hub reads every hour whether its bucket still has versioning. While it has not, deletes are refused, backups go
+  on, and an incident tells the hub's admins. Every file in the bucket counts at least 4 KiB of the storage limit, as on
+  the disk.
+- Downloads with read access share 12 places per workspace and 32 in the hub, so they cannot use up the storage's
+  connections. An access in use now lasts up to 24 hours, so a long restore does not break off after an hour.
+- The hub no longer repeats a login that an SFTP server refused, for 10 minutes; a new login works at once. Slow backup
+  storage no longer holds up the agents' results.
+- A change of the backup storage cannot be approved once the member who proposed it has left, and removing such a member
+  warns about it.
+
+### Error tracking
+
+- When a storage budget is full, a new event replaces the project's oldest ones instead of being dropped, and the
+  **Storage** card says which limit is full.
+- Errors of a project are no longer refused while one of its senders is slow.
+- Errors refused for their encoding count as "Invalid", and the Python snippet turns gzip on.
+- Stack traces show the source lines nearest to the failing one for SDKs that send more than five.
+- **Load more** no longer skips issues after "N new issues, show", **Change ignore** shows the current conditions, and
+  unsaved project settings survive a change of the project.
+
+### The hub and its installer
+
+- The hub keeps its self-backups by days: many of them made on one day no longer push out the days before. The setting
+  is now **Days to keep archives**, and changing the schedule asks for your password.
+- `backup restore` works over a damaged database and keeps it under another name. Workspaces that were being deleted
+  when the backup was made stay for 7 more days. See [The hub's disk died](docs/install.md#the-hubs-disk-died) for
+  bringing up a hub on a new disk.
+- A large database may take its time to update at the start of the hub.
+- An upgrade that is repeated after a rollback takes a new snapshot of the database. Before, it kept the one of the
+  first upgrade, without what was written since. The names of these snapshots now end with their time.
+- The installer tells visitors over IPv6 apart when the machine already forwards IPv6. Before, the hub saw all of them
+  under one address, so wrong passwords of one could block sign-in for the others. An install made before behind the
+  bundled Caddy whose domain has an AAAA record: see [Visitors over IPv6](docs/install.md#visitors-over-ipv6) for the
+  lines to add to `compose.yaml`.
+- The installer, run again after a first start that failed, installs its own version of the hub, not the one that
+  failed.
+- A request that ran out of time is answered with 503 "busy" instead of an internal error.
+- Deleting a workspace for good also deletes its groups.
+- Migrations 0043 to 0054 add columns, tables and an index; 0052 also removes the groups of workspaces that were deleted
+  for good before.
+
+### The web app
+
+- A lost connection or a busy hub no longer signs you out or shows the sign-in page, and **Sign out** says when it did
+  not work.
+- A form that is sent again after a lost answer no longer makes a second site, notification channel, heartbeat, server
+  or error project. A server made this way shows a new install command: the first one stops working.
+- Dates you type (**Mute until**, the "as of" time of a restore, the custom range of the charts) are read in the time
+  zone of your account, not of the browser, and a half-typed date is refused instead of being dropped.
+- Recovery codes, invite links, webhook secrets, install commands and restore tokens are shown once, so their dialogs
+  now close only by the button, not by Escape or a click outside.
+- Open forms keep what you typed when the app reloads data; server settings take over a change made elsewhere.
+- The lists of incidents and server commands drop rows that no longer match the filter, on every loaded page, and the
+  incidents refresh by themselves.
+- The audit log shows actions and their details in words instead of codes and JSON.
+- The overview names the parts it could not read instead of showing the first steps of an empty workspace. A switch
+  whose save failed goes back, and a channel shows its new status right after **Send test**.
+- `/admin` opens the list of workspaces instead of the 404 page.
+
 ## v0.4.1
 
 - Error tracking: the rate limit counts errors, not requests. Browser SDKs report every page view, and on a busy site
