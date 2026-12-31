@@ -81,7 +81,9 @@ password change does (`S0-AUTH-23`).
   backup cleanup (`backup.allow_large_cleanup`), resetting another user's TOTP (`user.totp_reset`), proposing
   and approving a change of a workspace's backup storage and replacing its bucket's key (`backup.target_propose`,
   `backup.target_approve`, `backup.target_key`, Stage 14), removing a workspace member (`member.remove`), changing a member's role or permissions
-  (`member.update`), inviting someone to a workspace (`invite.create`), a hub admin joining one (`member.self`),
+  (`member.update`), inviting someone to a workspace (`invite.create`) or to make a new one
+  (`workspace_invite.create`), a hub admin joining one (`member.self`), changing a workspace's limits
+  (`workspace.limits`),
   turning off a workspace's requirement (`workspace.totp_off`, `S18-WS-1`), the hub's addresses (`settings.urls`) and
   a lowered limit on history or archives (`settings.retention`, `S0-SET-5`),
   and the hub settings that can redirect or silence alerts: the SMTP settings (`smtp.update`, `smtp.delete`,

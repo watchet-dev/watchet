@@ -70,9 +70,10 @@ With two-factor sign-in on, these actions ask for a code from the app as well as
 
 - changing your password, turning two-factor sign-in off and making new recovery codes;
 - for hub admins: making someone an admin or removing admin rights, disabling or enabling a user, resetting a
-  user's two-factor sign-in, deleting a workspace, giving it a new owner or inviting one, adding yourself to a
-  workspace, changing or removing the SMTP settings, the hub's Telegram bot or the network check targets,
-  changing the hub's addresses, and lowering how long history or how many hub backups are kept;
+  user's two-factor sign-in, deleting a workspace, giving it a new owner or inviting one, inviting someone to make a
+  new workspace, changing a workspace's limits, adding yourself to a workspace, changing or removing the SMTP
+  settings, the hub's Telegram bot or the network check targets, changing the hub's addresses, and lowering how long
+  history or how many hub backups are kept;
 - in a workspace: inviting someone, changing a member's role or permissions, removing a member, and for its owner,
   handing the workspace over to another member and no longer requiring two-factor sign-in;
 - backup read access (restore commands), allowing a large backup cleanup, replacing the key of a workspace's bucket, and
