@@ -71,10 +71,9 @@
 	<Table.Cell>
 		<span title={r.mandatory ? t('notifications.rule.mandatory_text') : undefined}>
 			<Switch
-				checked={r.enabled}
+				bind:checked={() => r.enabled, (v: boolean) => ontoggle(v)}
 				aria-label={t('notifications.field.enabled')}
 				disabled={!canWrite || r.mandatory}
-				onCheckedChange={ontoggle}
 			/>
 		</span>
 	</Table.Cell>

@@ -95,7 +95,6 @@
 			<Switch
 				checked={c.enabled}
 				aria-label={t('notifications.field.enabled')}
-				onCheckedChange={ontoggle}
 			/>
 		{:else}
 			<span class="text-text-secondary">
