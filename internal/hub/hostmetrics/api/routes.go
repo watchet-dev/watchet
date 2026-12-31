@@ -30,6 +30,7 @@ func (a Routes) Register(r *httpx.Router) {
 	ws.Handle("GET /servers/{id}/metrics", access.Member, inTurn(slots, a.series), httpx.Deadline(5*time.Second))
 	ws.Handle("GET /servers/{id}/metrics/disks", access.Member, inTurn(slots, a.disks), httpx.Deadline(5*time.Second))
 	ws.Handle("GET /servers/{id}/metrics/temperatures", access.Member, inTurn(slots, a.temperatures), httpx.Deadline(5*time.Second))
+	ws.Handle("GET /servers/{id}/metrics/fans", access.Member, inTurn(slots, a.fans), httpx.Deadline(5*time.Second))
 	ws.Handle("GET /servers/{id}/metrics/containers", access.Member, inTurn(slots, a.containers), httpx.Deadline(5*time.Second))
 }
 
@@ -104,6 +105,16 @@ func (a Routes) temperatures(w http.ResponseWriter, r *http.Request) error {
 		return respond(w, nil, err)
 	}
 	result, err := a.Metrics.TempSeries(r.Context(), ws.ID, r.PathValue("id"), query)
+	return respond(w, result, err)
+}
+
+func (a Routes) fans(w http.ResponseWriter, r *http.Request) error {
+	ws, _, _ := access.WorkspaceFrom(r.Context())
+	query, err := a.seriesQuery(r)
+	if err != nil {
+		return respond(w, nil, err)
+	}
+	result, err := a.Metrics.FanSeries(r.Context(), ws.ID, r.PathValue("id"), query)
 	return respond(w, result, err)
 }
 

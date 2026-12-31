@@ -10,8 +10,8 @@ import (
 )
 
 const (
-	// maxTracked bounds the distinct mounts, and the distinct sensors, the hub stores for one server
-	// (S3-ING-10, S3-ING-12).
+	// maxTracked bounds the distinct mounts, the distinct sensors and the distinct fans the hub stores for one
+	// server (S3-ING-10, S3-ING-12, S25-FAN-2).
 	maxTracked = 64
 	// trackedReload is how often a server at the cap re-reads its stored names, so pruned ones free their place.
 	trackedReload = time.Hour
@@ -22,16 +22,17 @@ type trackedKind int
 const (
 	trackedMount trackedKind = iota
 	trackedSensor
+	trackedFan
 )
 
-func (k trackedKind) String() string { return [...]string{"mount", "sensor"}[k] }
+func (k trackedKind) String() string { return [...]string{"mount", "sensor", "fan"}[k] }
 
 type trackedKey struct {
 	kind trackedKind
 	id   string
 }
 
-// trackedNames caches the mounts or sensors that have minute rows for one server. Write transactions are
+// trackedNames caches the mounts, sensors or fans that have minute rows for one server. Write transactions are
 // serialized and change it in place, so a later transaction sees every earlier name; a rolled-back
 // transaction may leave a name behind, which only counts against the cap until the next reload.
 type trackedNames struct {
@@ -107,7 +108,8 @@ func (s *Service) forgetTrackedAfterCommit(tx *db.Tx, id string) {
 	tx.AfterCommit(func() {
 		s.trackedMu.Lock()
 		defer s.trackedMu.Unlock()
-		delete(s.tracked, trackedKey{trackedMount, id})
-		delete(s.tracked, trackedKey{trackedSensor, id})
+		for _, kind := range []trackedKind{trackedMount, trackedSensor, trackedFan} {
+			delete(s.tracked, trackedKey{kind, id})
+		}
 	})
 }

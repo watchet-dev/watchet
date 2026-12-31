@@ -88,9 +88,18 @@ func seedServerMetrics(ctx context.Context, tx *db.Tx, scope serverScope, rawEnd
 					return err
 				}
 			}
+			fan := []any{scope.id, ts, "pwmfan", 1210 * tier.n, 1340, tier.n}
+			if _, err := tx.ExecContext(ctx, seedFans[tier.res], fan...); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
+}
+
+var seedFans = [...]string{
+	minute: "INSERT INTO fan_metrics_1m (server_id," + fanFields + ") VALUES (?,?,?,?,?,?)",
+	hour:   "INSERT INTO fan_metrics_1h (server_id," + fanFields + ") VALUES (?,?,?,?,?,?)",
 }
 
 var seedTemps = [...]string{
@@ -108,6 +117,8 @@ var seedCopies = [...]string{
 	"INSERT INTO disk_metrics_1h (server_id," + diskFields + ") SELECT ?," + diskFields + " FROM disk_metrics_1h WHERE server_id=?",
 	"INSERT INTO temp_metrics_1m (server_id," + tempFields + ") SELECT ?," + tempFields + " FROM temp_metrics_1m WHERE server_id=?",
 	"INSERT INTO temp_metrics_1h (server_id," + tempFields + ") SELECT ?," + tempFields + " FROM temp_metrics_1h WHERE server_id=?",
+	"INSERT INTO fan_metrics_1m (server_id," + fanFields + ") SELECT ?," + fanFields + " FROM fan_metrics_1m WHERE server_id=?",
+	"INSERT INTO fan_metrics_1h (server_id," + fanFields + ") SELECT ?," + fanFields + " FROM fan_metrics_1h WHERE server_id=?",
 }
 
 func copySeedMetrics(ctx context.Context, tx *db.Tx, from, to string) error {

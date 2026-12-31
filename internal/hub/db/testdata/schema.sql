@@ -512,6 +512,24 @@ CREATE TABLE error_user_hashes (
     h        BLOB NOT NULL CHECK (length(h) = 16),
     PRIMARY KEY (issue_id, h)
 ) STRICT, WITHOUT ROWID;
+CREATE TABLE fan_metrics_1h (
+    server_id TEXT NOT NULL,
+    fan       TEXT NOT NULL CHECK (length(CAST(fan AS BLOB)) BETWEEN 1 AND 64),
+    ts        INTEGER NOT NULL CHECK (ts % 3600 = 0),
+    rpm_sum   INTEGER NOT NULL CHECK (rpm_sum >= 0),
+    rpm_max   INTEGER NOT NULL CHECK (rpm_max BETWEEN 0 AND 100000),
+    n         INTEGER NOT NULL CHECK (n >= 1),
+    PRIMARY KEY (server_id, ts, fan)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE fan_metrics_1m (
+    server_id TEXT NOT NULL,
+    fan       TEXT NOT NULL CHECK (length(CAST(fan AS BLOB)) BETWEEN 1 AND 64),
+    ts        INTEGER NOT NULL CHECK (ts % 60 = 0),
+    rpm_sum   INTEGER NOT NULL CHECK (rpm_sum >= 0),
+    rpm_max   INTEGER NOT NULL CHECK (rpm_max BETWEEN 0 AND 100000),
+    n         INTEGER NOT NULL CHECK (n >= 1),
+    PRIMARY KEY (server_id, ts, fan)
+) STRICT, WITHOUT ROWID;
 CREATE TABLE goose_db_version (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		version_id INTEGER NOT NULL,

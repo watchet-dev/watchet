@@ -513,7 +513,7 @@ sparklines every 60 s. SSL is a tab of Sites, not its own nav item.
   refresh every 30 s, live mode on the 1 h range (samples every 5 s). Charts
   with a shared cursor: CPU (average and max band), memory (used, cached,
   swap), load 1/5/15, network rx/tx, disk I/O, temperature (one line per
-  device, only on a server with sensors); a disks list (bar, used and
+  device, only on a server with sensors), fan speed (likewise); a disks list (bar, used and
   total, growth per day from the 7-day slope, sparkline); containers (name,
   image, state, CPU, memory; a drawer with the history of one). Offline: "No data
   since HH:MM" with the history still shown. A clock so wrong that the hub

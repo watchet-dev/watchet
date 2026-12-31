@@ -109,6 +109,7 @@ func sampleCrowded(ctx context.Context, q db.Querier, scope serverScope, ts int6
 var trackedNameReads = [...]string{
 	trackedMount:  "SELECT DISTINCT mount FROM disk_metrics_1m WHERE server_id=?",
 	trackedSensor: "SELECT DISTINCT sensor FROM temp_metrics_1m WHERE server_id=?",
+	trackedFan:    "SELECT DISTINCT fan FROM fan_metrics_1m WHERE server_id=?",
 }
 
 func readTrackedNames(ctx context.Context, q db.Querier, kind trackedKind, id string) ([]string, error) {

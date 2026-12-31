@@ -19,10 +19,11 @@ import (
 
 // growingTables grow with time or with traffic, so a statement that reads one whole gets slower for the life of a hub.
 var growingTables = []string{
-	"agent_commands", "audit_log", "backup_runs", "backup_snapshots", "disk_metrics_1h", "disk_metrics_1m", "email_sends",
-	"error_counts_1h", "error_event_ids", "error_events", "error_issues", "error_user_hashes", "heartbeat_pings",
-	"heartbeat_status_log", "incidents", "maintenance_run_items", "maintenance_runs", "metrics_1h", "metrics_1m", "metrics_raw",
-	"notifications_log", "report_sendings", "site_checks", "site_checks_1h", "site_status_log", "temp_metrics_1h", "temp_metrics_1m",
+	"agent_commands", "audit_log", "backup_runs", "backup_snapshots", "container_metrics_1h", "container_metrics_1m",
+	"disk_metrics_1h", "disk_metrics_1m", "email_sends", "error_counts_1h", "error_event_ids", "error_events", "error_issues",
+	"error_user_hashes", "fan_metrics_1h", "fan_metrics_1m", "heartbeat_pings", "heartbeat_status_log",
+	"incidents", "maintenance_run_items", "maintenance_runs", "metrics_1h", "metrics_1m", "metrics_raw", "notifications_log",
+	"report_sendings", "site_checks", "site_checks_1h", "site_status_log", "temp_metrics_1h", "temp_metrics_1m",
 }
 
 // allowedScans are the statements that may read a growing table whole, by file and table, with the reason.

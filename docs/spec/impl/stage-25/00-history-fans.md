@@ -28,3 +28,24 @@ fan that stands still under a hot processor can be seen.
 - **S25-CH-5** The settings of a server and the add dialog offer "Keep the history of containers" under Docker
   monitoring. Every row of the Containers tab opens a drawer with the CPU and the memory of the container and the range
   picker of the page; with the history off it says so and still shows what is stored. English and Russian. `[manual]`
+
+## Fan speeds
+
+- **S25-FAN-1** The agent reads `fan*_input` of the hwmon chips whose temperatures it may read (S3-COL-10, so no
+  graphics cards) with every sample, on a goroutine for each chip next to that of its temperatures (S3-COL-11): fans
+  that do not answer are left out of the sample and hold up nothing else. A fan is named after its chip and its label
+  (`dell_smm Processor Fan`), else its number (`nct6798 fan2`), else the chip alone when it has one fan (`pwmfan`). Of
+  chips with the same name the second and later get a number, in the order of their devices. The sample carries
+  `fans`: `[{"name":"pwmfan","rpm":1210}]`, `rpm` 0 for a fan that stands still and `null` for one that could not be
+  read or reports over 100000; `[]` on a server without fans; at most 64. An older hub ignores it.
+- **S25-FAN-2** `fans` is read like `temps` (S3-ING-12): an odd entry or value costs only itself, and a server has at
+  most 64 tracked fans. An older agent sends none. The newest list is `Latest.fans`; a server that stops sending the
+  group loses it after the time of S3-THR-9. There is no alert: a fan often stands still while the board is cool.
+- **S25-FAN-3** Migration `0045_fans.sql` adds the empty tables `fan_metrics_1m` and `fan_metrics_1h`. Minutes are
+  merged at ingest, hours rolled up, both kept and deleted like the temperatures (S3-ROL-7). A reading of 0 counts, one
+  of `null` does not.
+- **S25-FAN-4** `GET servers/{id}/metrics/fans`, policy Member, like the temperatures route (S3-API-11): 200
+  `{res, step_s, ts_ms, fans: {<name>: {avg, max}}}`, `fans` `{}` on a server without any.
+- **S25-FAN-5** The Overview tab has a chart "Fan speed" in revolutions per minute under the temperatures, only on a
+  server with fans. The fans that turned in the range come first and show, at most five; the others, such as the empty
+  headers of a board, are in the legend. English and Russian. `[manual]`

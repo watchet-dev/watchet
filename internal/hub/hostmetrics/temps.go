@@ -32,11 +32,9 @@ func parseTemps(raw []byte, odd map[string]bool) []observedTemp {
 	temps := []observedTemp{}
 	seen := make(map[string]bool)
 	ok, _ := list(raw, "temps", maxTracked, odd, func(temp observedTemp) bool {
-		if len(temp.Name) == 0 || len(temp.Name) > 64 || seen[temp.Name] ||
-			strings.ContainsFunc(temp.Name, func(r rune) bool { return !unicode.IsPrint(r) }) {
+		if !takeName(temp.Name, seen) {
 			return false
 		}
-		seen[temp.Name] = true
 		if temp.C != nil && (*temp.C < -100 || *temp.C > 200) {
 			temp.C, odd["temps"] = nil, true
 		}
@@ -52,6 +50,16 @@ func parseTemps(raw []byte, odd map[string]bool) []observedTemp {
 		return nil
 	}
 	return temps
+}
+
+// takeName accepts the name of a sensor or fan: printable, at most 64 bytes and not repeated in the sample.
+func takeName(name string, seen map[string]bool) bool {
+	if len(name) == 0 || len(name) > 64 || seen[name] ||
+		strings.ContainsFunc(name, func(r rune) bool { return !unicode.IsPrint(r) }) {
+		return false
+	}
+	seen[name] = true
+	return true
 }
 
 // admitTemps drops new sensors past the cap of S3-ING-12.

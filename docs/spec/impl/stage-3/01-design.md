@@ -206,7 +206,7 @@ All readers take the `fs.FS` of `S3-ARCH-1`; tests run them on fixture trees cap
   test-hostproc`, run in CI on amd64 Linux) checks sane values: cpu 0–100 after two readings, memory total > 0,
   at least one mount, uptime > 0.
 
-- **S3-COL-10** Temperatures from `/sys/class/hwmon/hwmon*` (owner, 2026-12-23: one line per device, no fans, no GPU):
+- **S3-COL-10** Temperatures from `/sys/class/hwmon/hwmon*` (owner, 2026-12-23: one line per device, no GPU; the fans are S25-FAN-1):
   a chip with at least one `temp*_input` file gives a reading in thousandths of a degree. By the chip's `name`:
   - `coretemp`, `k10temp`, `k8temp`, `zenpower`, `via_cputemp`, `soc_thermal` and names starting with `cpu`,
     `bigcore` or `littlecore` are kind `cpu`, all together the one sensor `CPU` with the hottest reading. On a chip
