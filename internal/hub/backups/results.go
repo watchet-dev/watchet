@@ -80,7 +80,15 @@ func (s *Service) onRunResult(ctx context.Context, tx *db.Tx, peer gateway.Peer,
 	var result backupResult
 	decodeErr := json.Unmarshal(command.Result, &result)
 	if command.State == "done" && decodeErr == nil && result.OK != nil && *result.OK && result.validSuccess(job.source) {
-		return s.runSucceeded(ctx, tx, job, run, result)
+		snapshot, err := s.runSnapshot(ctx, tx, job, result)
+		if err != nil {
+			return err
+		}
+		if snapshot.Present {
+			return s.runSucceeded(ctx, tx, job, run, result, snapshot)
+		}
+		arrived := false
+		result.OK, result.Error = &arrived, "the snapshot is not in the hub's storage"
 	}
 	if run.Status == "failed" || run.Status == "outcome_unknown" && command.State == "outcome_unknown" {
 		return nil
@@ -88,30 +96,38 @@ func (s *Service) onRunResult(ctx context.Context, tx *db.Tx, peer gateway.Peer,
 	return s.runFailed(ctx, tx, job, run, command, result, decodeErr)
 }
 
-func (s *Service) runSucceeded(ctx context.Context, tx *db.Tx, job scheduleJob, run Run, result backupResult) error {
+// runSnapshot is the snapshot that a run reports. On the hub disk it is present only when its file is there (S5-RES-1).
+func (s *Service) runSnapshot(ctx context.Context, tx *db.Tx, job scheduleJob, result backupResult) (Snapshot, error) {
 	repo, err := repoForAgent(ctx, tx, job.workspace, job.server)
 	if err != nil {
-		return err
+		return Snapshot{}, err
 	}
 	now := tx.Now().UnixMilli()
 	item := result.Snapshot
 	snapshot := Snapshot{
 		RepoID: repo.id, SnapshotID: item.ID, ShortID: item.ShortID, SourceName: job.source,
-		FileName: item.File, JobID: &job.job, TimeMS: *item.Time * 1000, SizeBytes: *item.Size, ReceivedMS: now, AbsentMS: &now,
+		FileName: item.File, JobID: &job.job, TimeMS: *item.Time * 1000, SizeBytes: *item.Size, ReceivedMS: now, Present: true,
 	}
 	if at, ok := s.landed.get(repo.id, item.ID); ok {
-		snapshot.ReceivedMS, snapshot.Present, snapshot.AbsentMS = at.UnixMilli(), true, nil
+		snapshot.ReceivedMS = at.UnixMilli()
 	} else if repo.place.onDisk() {
 		info, err := diskObjects{base: s.base, server: repo.server}.stat(ctx, objectRef{"snapshots", item.ID})
-		if err == nil {
-			snapshot.ReceivedMS, snapshot.Present, snapshot.AbsentMS = info.received.UnixMilli(), true, nil
+		switch {
+		case err == nil:
+			snapshot.ReceivedMS = info.received.UnixMilli()
+		case notExist(err) || errors.Is(err, errNotRegular):
+			snapshot.Present = false
+		default: // the disk, not the run: reconcile corrects presence
+			slog.WarnContext(ctx, "cannot read a reported backup snapshot", "repo_id", repo.id, "error", err)
 		}
-	} else {
-		// A bucket is not read inside a database write: the file landed before a restart, the run reports it, and
-		// reconcile corrects presence (S14-STO-7).
-		snapshot.Present, snapshot.AbsentMS = true, nil
 	}
-	run.Status, run.SnapshotID, run.DurationMS, run.DumpBytes, run.AddedBytes = "success", &item.ID, result.DurationMS, result.DumpBytes, result.AddedBytes
+	// A bucket is not read inside a database write: the file landed before a restart, the run reports it, and
+	// reconcile corrects presence (S14-STO-7).
+	return snapshot, nil
+}
+
+func (s *Service) runSucceeded(ctx context.Context, tx *db.Tx, job scheduleJob, run Run, result backupResult, snapshot Snapshot) error {
+	run.Status, run.SnapshotID, run.DurationMS, run.DumpBytes, run.AddedBytes = "success", &snapshot.SnapshotID, result.DurationMS, result.DumpBytes, result.AddedBytes
 	run.Error = ""
 	run.LogTail = limitedText(result.LogTail, 4096)
 	if err := finishRun(ctx, tx, run); err != nil {
@@ -156,6 +172,9 @@ func (s *Service) runFailed(ctx context.Context, tx *db.Tx, job scheduleJob, run
 	}
 	if err := finishRun(ctx, tx, run); err != nil {
 		return err
+	}
+	if !job.enabled || !job.present {
+		return nil // no later run would close the alert (S5-RES-2)
 	}
 	return s.policy.alerts.Open(ctx, tx, jobEvent(job, "backup_failed", limitedText(run.Error, 300)))
 }

@@ -136,6 +136,11 @@ Deletions are possible only during this maintenance: the hub accepts them for it
 after, six hours at most, and refuses and alerts on deletions at any other time. Deleted data stays in the hub's
 trash for 30 days.
 
+Every hour the hub also compares its list of snapshots with the storage. Snapshots younger than 14 days that vanished
+from it, for example from your own bucket, raise "Unexpected backup deletion". A storage that answers without the
+repository, such as an SFTP server that restarted without its disk, changes nothing in the list: "Backups missing
+from the storage" opens and stays until the repository is back.
+
 The hub cannot look into a repository, so it cannot tell whether a snapshot still has all its data. The agent checks
 that, but an agent on a server that was taken over can report a good check. For dumps that must survive that, run
 `restic check` with a read token from another machine at least once within the days the trash keeps. After a takeover

@@ -86,6 +86,26 @@ WHERE repo_id=? AND snapshot_id>? ORDER BY snapshot_id LIMIT ?`, repo, after, ho
 	return items, rows.Err()
 }
 
+// lostSnapshots counts the snapshots among items that turn absent though they were received after cutoff. A repository
+// that is being purged loses its files on purpose.
+func lostSnapshots(ctx context.Context, q db.Querier, repo string, items []snapshotPresence, cutoff int64) (int64, error) {
+	var missing []string
+	for _, item := range items {
+		if !item.present {
+			missing = append(missing, item.id)
+		}
+	}
+	data, err := json.Marshal(missing)
+	if err != nil || len(missing) == 0 {
+		return 0, err
+	}
+	var count int64
+	err = q.QueryRowContext(ctx, `SELECT count(*) FROM backup_snapshots s JOIN backup_repos r ON r.id=s.repo_id
+WHERE s.repo_id=? AND s.present=1 AND s.received_ms>? AND r.purge_started_ms IS NULL AND r.workspace_purged_ms IS NULL
+AND s.snapshot_id IN (SELECT value FROM json_each(?))`, repo, cutoff, string(data)).Scan(&count)
+	return count, err
+}
+
 func updateSnapshotPresence(ctx context.Context, tx *db.Tx, repo string, items []snapshotPresence) error {
 	var returned, missing []string
 	for _, item := range items {

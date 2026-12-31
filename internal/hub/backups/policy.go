@@ -61,6 +61,7 @@ type repositoryState struct {
 	revision              uint64
 	dirty                 bool
 	refusal               storageRefusal
+	missingMS             int64 // when the initialized repository was not on its SFTP server, 0 once it is there
 	// landing holds bucket uploads stored but not yet counted; a rescan leaves them out (S14-STO-2).
 	landing map[string]bool
 }

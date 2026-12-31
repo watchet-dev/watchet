@@ -41,6 +41,7 @@ const KIND_SOURCE: Record<string, string> = {
 	backup_target_key_replaced: 'workspace',
 	backup_target_low: 'workspace',
 	backup_check_failed: 'backup_repo',
+	backup_repository_missing: 'backup_repo',
 	backup_maintenance_failed: 'backup_repo',
 	backup_unexpected_delete: 'backup_repo',
 	backup_mass_delete: 'backup_repo',

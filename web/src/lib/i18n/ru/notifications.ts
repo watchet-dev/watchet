@@ -351,6 +351,7 @@ export default {
 	'alerts.kind.backup_failed': 'Бэкап не удался',
 	'alerts.kind.backup_missed': 'Бэкап пропущен',
 	'alerts.kind.backup_check_failed': 'Проверка бэкапа не прошла',
+	'alerts.kind.backup_repository_missing': 'Бэкапов нет в хранилище',
 	'alerts.kind.backup_maintenance_failed': 'Обслуживание бэкапов не удалось',
 	'alerts.kind.backup_unexpected_delete': 'Неожиданное удаление бэкапов',
 	'alerts.kind.backup_mass_delete': 'Массовое удаление бэкапов',

@@ -329,7 +329,7 @@ func (s *Storage) WorkspaceTargets(ctx context.Context, q db.Querier, workspace 
 		switch targets[i].State {
 		case "active":
 			if targets[i].Kind != "hub" {
-				targets[i].Error, targets[i].ErrorMS = s.servers.lastError(targets[i].ID)
+				targets[i].Error, targets[i].ErrorMS = s.targetError(targets[i].ID)
 				out.Current = &targets[i]
 			}
 		case "proposed", "approved":

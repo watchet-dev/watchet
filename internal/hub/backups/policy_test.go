@@ -36,17 +36,37 @@ type backupAlertSpy struct {
 	links map[string]string
 	// reasons holds the last reason of each kind.
 	reasons map[string]string
+	// engine also gets the state events when it is set, for what stays open.
+	engine alerting.Opener
 	alerting.Opener
 }
 
-func (s *backupAlertSpy) Open(_ context.Context, _ *db.Tx, event alerting.Event) error {
+func (s *backupAlertSpy) useEngine(engine alerting.Opener) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.engine = engine
+}
+
+func (s *backupAlertSpy) next() alerting.Opener {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.engine
+}
+
+func (s *backupAlertSpy) Open(ctx context.Context, tx *db.Tx, event alerting.Event) error {
 	s.record(event.Kind)
 	s.recordLink(event)
+	if engine := s.next(); engine != nil {
+		return engine.Open(ctx, tx, event)
+	}
 	return nil
 }
 
-func (s *backupAlertSpy) Resolve(_ context.Context, _ *db.Tx, event alerting.Event) error {
+func (s *backupAlertSpy) Resolve(ctx context.Context, tx *db.Tx, event alerting.Event) error {
 	s.record("resolved:" + event.Kind)
+	if engine := s.next(); engine != nil {
+		return engine.Resolve(ctx, tx, event)
+	}
 	return nil
 }
 

@@ -453,7 +453,7 @@ export default {
 	'backups.server.error.denied':
 		'The SFTP server refused access ({time}). Check the sign-in and the rights on the folder.',
 	'backups.server.error.missing':
-		'Files of the repository are missing on the SFTP server ({time}).',
+		'The repository is missing on the SFTP server ({time}). Check that its disk is mounted.',
 	'backups.server.error.unreachable': 'The hub could not reach the SFTP server ({time}).',
 	'backups.server.error.blocked':
 		'The network rules of the workspace do not allow the address of the SFTP server ({time}). Only a hub admin can allow private addresses.',

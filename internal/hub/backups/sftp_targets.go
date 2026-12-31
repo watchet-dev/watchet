@@ -45,6 +45,7 @@ var targetRefusals = map[string]string{
 	"target_denied":      "the SFTP server refused access",
 	"target_unreachable": "the SFTP server could not be reached",
 	"target_blocked":     "the network rules of the workspace do not allow the address of the SFTP server",
+	"target_missing":     "the repository is not on the SFTP server: check that its disk is mounted",
 }
 
 // WorkspaceDial opens a connection through a workspace's egress (S19-CON-1).
@@ -220,6 +221,47 @@ func (p *storagePolicy) targetWorked(repo policyRepo, op string) {
 	if _, ours := targetRefusals[st.refusal.code]; ours && !outlives(st.refusal.op, op) {
 		st.refusal = storageRefusal{}
 	}
+}
+
+// repositoryFound keeps whether an initialized repository is on its SFTP server, for the Storage card and the run that
+// fails of it: a server whose disk is not mounted answers as if the repository had never been there (S19-STO-10).
+// Each repository has its own answer, so another one on the same server does not hide it.
+func (s *Storage) repositoryFound(repo policyRepo, found bool) {
+	if !repo.place.sftp || s.policy == nil {
+		return
+	}
+	var missing int64
+	if found {
+		s.policy.targetWorked(repo, opRepository)
+	} else {
+		missing = s.clock.Now().UnixMilli()
+		s.policy.refuseTarget(repo, opRepository, "missing")
+	}
+	st := s.policy.track(repo)
+	s.policy.mu.Lock()
+	defer s.policy.mu.Unlock()
+	st.missingMS = missing
+}
+
+// targetError is what the Storage card says about a target: how its server failed last, else that a repository is
+// missing there.
+func (s *Storage) targetError(target string) (string, *int64) {
+	class, at := s.servers.lastError(target)
+	if class != "" || s.policy == nil {
+		return class, at
+	}
+	s.policy.mu.Lock()
+	defer s.policy.mu.Unlock()
+	var last int64
+	for _, st := range s.policy.repos {
+		if st.repo.place.target == target {
+			last = max(last, st.missingMS)
+		}
+	}
+	if last == 0 {
+		return "", nil
+	}
+	return "missing", &last
 }
 
 // sftpFailure answers restic for a failed request to an SFTP server (S19-STO-8).

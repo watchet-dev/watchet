@@ -9,6 +9,8 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/windows"
 )
 
+const repositoryMissingAlert = "backup_repository_missing"
+
 type backupAlertSource struct {
 	db  *db.DB
 	job bool
@@ -53,6 +55,7 @@ func registerBackupAlerts(e *alerting.Engine, d *db.DB) error {
 		{Name: "backup_check_failed", SourceType: "backup_repo", Severity: alerting.Critical},
 		{Name: "backup_maintenance_failed", SourceType: "backup_repo", Severity: alerting.Warning},
 		{Name: "backup_unexpected_delete", SourceType: "backup_repo", Severity: alerting.Critical, Point: true, Mandatory: true},
+		{Name: repositoryMissingAlert, SourceType: "backup_repo", Severity: alerting.Critical},
 		{Name: "backup_mass_delete", SourceType: "backup_repo", Severity: alerting.Critical, Point: true, Mandatory: true},
 		{Name: "backup_large_cleanup_allowed", SourceType: "backup_repo", Severity: alerting.Info, Point: true, Mandatory: true},
 		{Name: "backup_retention_lowered", SourceType: "backup_job", Severity: alerting.Info, Point: true, Mandatory: true},
