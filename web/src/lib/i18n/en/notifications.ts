@@ -135,6 +135,10 @@ export default {
 	'notifications.err.smtp_tls':
 		'TLS with the mail server failed: check the encryption, the port and the server’s certificate.',
 	'notifications.err.smtp_unreachable': 'Could not reach the mail server.',
+	'notifications.err.smtp_answer': 'The mail server answered: {answer}',
+	'notifications.err.telegram_answer': 'Telegram refused the message: {answer}',
+	'notifications.err.smtp_refused':
+		'Sent, but the mail server refused some of the channel’s addresses (no. {n} of {of}): {answer}',
 
 	'notifications.channel.add': 'Add channel',
 	'notifications.channel.edit': 'Edit channel',

@@ -161,12 +161,9 @@ func (s *Service) checkDeadlines(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	for _, item := range items {
-		if err := s.db.Write(ctx, func(tx *db.Tx) error { return s.expire(ctx, tx, item.workspace, item.id) }); err != nil {
-			return err
-		}
-	}
-	return nil
+	return jobs.Each(ctx, items, func(item overdueItem) string { return "heartbeat " + item.id }, func(ctx context.Context, item overdueItem) error {
+		return s.db.Write(ctx, func(tx *db.Tx) error { return s.expire(ctx, tx, item.workspace, item.id) })
+	})
 }
 
 func (s *Service) expire(ctx context.Context, tx *db.Tx, ws, id string) error {

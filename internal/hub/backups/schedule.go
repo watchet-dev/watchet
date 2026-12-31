@@ -86,13 +86,12 @@ func (s *Service) Schedule(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	for _, key := range keys {
-		if err := s.db.Write(ctx, func(tx *db.Tx) error { return s.claimSlot(ctx, tx, key.workspace, key.job) }); err != nil {
-			return err
-		}
-	}
-	return nil
+	return jobs.Each(ctx, keys, scheduleJob.name, func(ctx context.Context, key scheduleJob) error {
+		return s.db.Write(ctx, func(tx *db.Tx) error { return s.claimSlot(ctx, tx, key.workspace, key.job) })
+	})
 }
+
+func (j scheduleJob) name() string { return "backup job " + j.job }
 
 func (s *Service) claimSlot(ctx context.Context, tx *db.Tx, workspace, id string) error {
 	job, err := scheduleJobByID(ctx, tx, workspace, id)
@@ -224,12 +223,9 @@ func (s *Service) CheckMissed(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	for _, key := range keys {
-		if err := s.db.WriteLow(ctx, func(tx *db.Tx) error { return s.checkJobMissed(ctx, tx, key) }); err != nil {
-			return err
-		}
-	}
-	return nil
+	return jobs.Each(ctx, keys, scheduleJob.name, func(ctx context.Context, key scheduleJob) error {
+		return s.db.WriteLow(ctx, func(tx *db.Tx) error { return s.checkJobMissed(ctx, tx, key) })
+	})
 }
 
 func (s *Service) checkJobMissed(ctx context.Context, tx *db.Tx, key scheduleJob) error {

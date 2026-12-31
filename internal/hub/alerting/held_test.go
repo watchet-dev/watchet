@@ -315,3 +315,42 @@ func TestS1_ENG_12_NoticesAreNotHeld(t *testing.T) {
 	f.pass(2 * time.Hour)
 	f.sent("the other one is dropped", "point")
 }
+
+// TestS1_ENG_15_OneFailingIncidentHoldsNobodyBack: held alerts, reminders and held notices of other objects go out when
+// one object cannot be written.
+func TestS1_ENG_15_OneFailingIncidentHoldsNobodyBack(t *testing.T) {
+	t.Parallel()
+	f := newMuteFixture(t)
+	f.sql("UPDATE alert_rules SET repeat_s = 300 WHERE kind = 'test_down'")
+	for _, id := range []string{"a", "b"} {
+		f.write(func(ctx context.Context, tx *db.Tx) error {
+			event := f.event("test_down", Warning, "down")
+			event.SourceID = id
+			if err := f.engine.Open(ctx, tx, event); err != nil {
+				return err
+			}
+			event.Kind, event.Severity = "test_notice", Info
+			return f.engine.Notify(ctx, tx, event)
+		})
+	}
+	f.sql(`DELETE FROM notifications_log; UPDATE incidents SET held = 'opened'`)
+	f.sql(`CREATE TRIGGER refuse_one BEFORE INSERT ON notifications_log
+		WHEN (SELECT source_id FROM incidents WHERE id = NEW.incident_id) = 'a'
+		BEGIN SELECT RAISE(ABORT, 'fixture failure'); END`)
+	minute := func(step string, want ...string) {
+		t.Helper()
+		if err := f.engine.remind(t.Context()); err == nil {
+			t.Fatalf("%s: the failure of one object is hidden", step)
+		}
+		got, err := queryStrings(t.Context(), f.db.Reader(), `SELECT i.source_id || ' ' || n.event FROM notifications_log n
+			JOIN incidents i ON i.id = n.incident_id ORDER BY n.created, n.event`)
+		if err != nil || !slices.Equal(got, want) {
+			t.Fatalf("%s: messages %v, %v, want %v", step, got, err, want)
+		}
+		f.delivered()
+	}
+	minute("held", "b opened", "b point")
+	f.clock.Advance(5 * time.Minute)
+	f.sql(`UPDATE incidents SET held = '', last_notified_ms = 1 WHERE source_id = 'a' AND point = 0`)
+	minute("reminders", "b opened", "b point", "b reminder")
+}

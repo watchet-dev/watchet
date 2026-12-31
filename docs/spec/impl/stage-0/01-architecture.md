@@ -261,7 +261,8 @@ Shutdown on SIGTERM or SIGINT, total budget 10 s:
 ## Logging
 
 - **S0-LOG-1** One `slog` logger, text or JSON per config, to stdout; every handler is wrapped by
-  `redact.NewHandler` (no other path writes logs; `S0-ARCH-5`).
+  `redact.NewHandler` (no other path writes logs; `S0-ARCH-5`). It is also the `slog` default of the process, for
+  packages without a logger of their own.
 - **S0-LOG-2** HTTP request lines are written only for 5xx responses and requests slower than 1 s, with the
   fields `method`, `route` (the registered pattern, never the raw path), `status`, `duration_ms`, `request_id`,
   `ip`. Query strings, bodies, cookies and headers other than `User-Agent` (truncated to 128 bytes) are never

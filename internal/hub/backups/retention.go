@@ -10,6 +10,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/access"
 	"github.com/watchet-dev/watchet/internal/hub/alerting"
 	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/jobs"
 )
 
 type Retention struct {
@@ -225,12 +226,9 @@ func (s *Service) ApplyPendingRetention(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	for _, key := range keys {
-		if err := s.db.WriteLow(ctx, func(tx *db.Tx) error { return applyRetention(ctx, tx, key) }); err != nil {
-			return err
-		}
-	}
-	return nil
+	return jobs.Each(ctx, keys, scheduleJob.name, func(ctx context.Context, key scheduleJob) error {
+		return s.db.WriteLow(ctx, func(tx *db.Tx) error { return applyRetention(ctx, tx, key) })
+	})
 }
 
 func applyRetention(ctx context.Context, tx *db.Tx, key scheduleJob) error {

@@ -381,7 +381,7 @@ type attemptResult struct {
 	ref       string // the ID the service gave the sent message (S16-TG-1)
 	permanent bool   // a retry cannot succeed, such as a bot the chat has blocked (S9-CH-4)
 	skip      bool   // the notifier sent nothing by the hub's own rule, such as an email limit (S15-LIM-1)
-	error     string
+	error     string // of a failed attempt, or a note about a sent message
 	delay     time.Duration
 	at        time.Time // when the attempt ended
 }
@@ -430,6 +430,10 @@ func (s *Sender) attempt(ctx context.Context, state *channelState, workspaceID *
 	}
 	if err == nil {
 		return attemptResult{ok: true, ref: ref, at: s.clock.Now()}, nil
+	}
+	var note *Note
+	if errors.As(err, &note) {
+		return attemptResult{ok: true, ref: ref, error: truncate(clean(note.Text), 500), at: s.clock.Now()}, nil
 	}
 	var skipped interface{ Skipped() bool }
 	if errors.As(err, &skipped) && skipped.Skipped() {

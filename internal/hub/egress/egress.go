@@ -89,6 +89,7 @@ func (s *Service) RegisterJobs(r *jobs.Runner) error {
 	s.jobs.Store(r)
 	return r.Register(jobs.Job{
 		Name: refreshJob, Schedule: s.refreshSchedule(), Timeout: 10 * time.Second, Run: s.RefreshAddresses,
+		OwnAlert: true, // AddressesHealth
 	})
 }
 

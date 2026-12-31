@@ -137,7 +137,8 @@ need a rebuild of `notification_channels`, whose `DROP` cascades into `alert_rul
   Remove; Admin → System shows the bot's state, with a conflict or a refused token as a problem. `[manual]`
 - **S9-UI-4** Known delivery errors (a 403, a refused token, chat not found, rate limits, Telegram unreachable, the
   hub bot not set up or changed, a channel whose settings cannot be read, the skip codes) show translated in the
-  channel list, the test result and the history. `[manual]`
+  channel list, the test result and the history. Any other answer of Telegram or a mail server keeps its own words
+  behind a translated start. `[manual]`
 
 ## Acceptance
 

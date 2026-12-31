@@ -1,6 +1,6 @@
 // Known delivery errors, stored by the hub as stable English texts, shown translated (S9-UI-4,
-// S15-UI-4, S16-SL-3, S16-PO-3). Anything else (a Telegram description or a mail server's answer the hub does not know)
-// is shown as it came.
+// S15-UI-4, S16-SL-3, S16-PO-3). An answer of Telegram or a mail server the hub does not know keeps its own words
+// behind a translated start. Anything else is shown as it came.
 import { t } from '#lib/i18n/index.svelte.js';
 
 const SKIP_CODES = new Set([
@@ -54,8 +54,12 @@ const RECEIVER: [RegExp, string][] = [
 	]
 ];
 
+// Sent, with some recipients left out: their numbers in the channel, how many it has, the server's answer (S15-MAIL-4).
+const REFUSED = /^email: refused ([\d, ]+) of (\d+) recipients: (.*)$/s;
+
 // Email: "email: <code> <server text>" for an answer of the mail server, else the hub's own text.
 const EMAIL: [RegExp, string][] = [
+	[REFUSED, 'smtp_refused'],
 	[/^email: SMTP is not set up$/, 'smtp_off'],
 	[/^email: the SMTP password cannot be read/, 'smtp_password'],
 	[/^email: 535 /, 'smtp_auth'],
@@ -67,7 +71,13 @@ const EMAIL: [RegExp, string][] = [
 	]
 ];
 
-const PATTERNS = [...TELEGRAM, ...RECEIVER, ...EMAIL];
+// An answer of Telegram or the mail server without a text of its own: the service is named, its answer stays as it came.
+const ANSWERS: [RegExp, string][] = [
+	[/^telegram: ([45]\d\d\b.*)$/s, 'telegram_answer'],
+	[/^email: ([45]\d\d .*)$/s, 'smtp_answer']
+];
+
+const PATTERNS = [...TELEGRAM, ...RECEIVER, ...EMAIL, ...ANSWERS];
 
 /** The catalog key of a known error, or null to show the text as it is. */
 export function deliveryErrorKey(raw: string): string | null {
@@ -80,5 +90,8 @@ export function deliveryErrorKey(raw: string): string | null {
 /** A delivery error in the UI language when the hub's text is a known one. */
 export function deliveryError(raw: string): string {
 	const key = deliveryErrorKey(raw);
-	return key ? t(key) : raw;
+	if (!key) return raw;
+	const [, n = '', of = '', refusal = ''] = REFUSED.exec(raw) ?? [];
+	const answer = ANSWERS.map(([pattern]) => pattern.exec(raw)?.[1]).find(Boolean);
+	return t(key, { n, of, answer: answer ?? refusal });
 }

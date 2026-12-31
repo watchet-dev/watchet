@@ -12,6 +12,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/access"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
+	"github.com/watchet-dev/watchet/internal/hub/jobs"
 )
 
 const (
@@ -398,18 +399,18 @@ func (s *Service) Plan(ctx context.Context) error {
 	if err != nil || len(due) == 0 {
 		return err
 	}
-	return s.db.Write(ctx, func(tx *db.Tx) error {
-		// Read again: a window may have changed since.
-		due, err := dueWindows(ctx, tx, tx.Now().Add(Lead).UnixMilli())
-		if err != nil {
-			return err
-		}
-		for _, w := range due {
-			if err := s.plan(ctx, tx, w); err != nil {
+	return jobs.Each(ctx, due, func(w Window) string { return "maintenance window " + w.ID }, func(ctx context.Context, w Window) error {
+		return s.db.Write(ctx, func(tx *db.Tx) error {
+			// Read again: the window may have changed since.
+			w, err := readWindow(ctx, tx, w.workspace, w.ID)
+			if errors.Is(err, db.ErrNotFound) || err == nil && (w.NextStartMS == nil || *w.NextStartMS > tx.Now().Add(Lead).UnixMilli()) {
+				return nil
+			}
+			if err != nil {
 				return err
 			}
-		}
-		return nil
+			return s.plan(ctx, tx, w)
+		})
 	})
 }
 

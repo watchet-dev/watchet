@@ -202,6 +202,7 @@ func Run(ctx context.Context, args []string, env func(string) (string, bool), en
 	syscall.Umask(0o077)
 	config.applyMemory(func(n int64) { debug.SetMemoryLimit(n) }, func(n int) { debug.SetGCPercent(n) })
 	a := newApp(config, clock.Real(), out)
+	slog.SetDefault(a.Log) // packages without a logger of their own use the default one (S0-LOG-1)
 	if err := a.serve(ctx, environ); err != nil {
 		if !errors.Is(err, db.ErrMigrationFailed) {
 			a.Log.Error("hub stopped", "error", err)

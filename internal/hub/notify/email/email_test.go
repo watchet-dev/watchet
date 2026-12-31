@@ -80,9 +80,9 @@ func TestS15_MAIL_2_Session(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			accepted, err := server(tc.security, "watchet").deliver(t.Context(), f.Network, to, msg)
-			if err != nil || accepted != 2 {
-				t.Fatalf("deliver = %d, %v", accepted, err)
+			note, err := server(tc.security, "watchet").deliver(t.Context(), f.Network, to, msg)
+			if err != nil || note != "" {
+				t.Fatalf("deliver = %q, %v", note, err)
 			}
 			mails := f.Mails()
 			if len(mails) != 1 || mails[0].From != "alerts@example.com" || strings.Join(mails[0].To, ",") != strings.Join(to, ",") ||
@@ -238,9 +238,10 @@ func TestS15_MAIL_3_Failures(t *testing.T) {
 	f := NewFakeSMTP(t, "starttls")
 	f.Refuse["gone@example.com"] = "550 5.1.1 no such user"
 	to := []string{"gone@example.com", "ops@example.com"}
-	accepted, err := server("starttls", "").deliver(t.Context(), f.Network, to, []byte("Subject: x\r\n\r\nx\r\n"))
-	if err != nil || accepted != 1 || len(f.Mails()) != 1 || strings.Join(f.Mails()[0].To, ",") != "ops@example.com" {
-		t.Fatalf("partly refused = %d, %v, %+v", accepted, err, f.Mails())
+	note, err := server("starttls", "").deliver(t.Context(), f.Network, to, []byte("Subject: x\r\n\r\nx\r\n"))
+	if err != nil || note != "email: refused 1 of 2 recipients: 550 5.1.1 no such user" ||
+		len(f.Mails()) != 1 || strings.Join(f.Mails()[0].To, ",") != "ops@example.com" {
+		t.Fatalf("partly refused = %q, %v, %+v", note, err, f.Mails())
 	}
 	_, err = server("starttls", "").deliver(t.Context(), f.Network, []string{"gone@example.com"}, []byte("x"))
 	var answer *SMTPError

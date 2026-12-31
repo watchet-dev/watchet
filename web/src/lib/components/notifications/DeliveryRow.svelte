@@ -44,7 +44,15 @@
 		{#if incidentHref}
 			<a href={incidentHref} class="block font-medium hover:underline">{d.title}</a>
 		{:else}<p class="font-medium">{d.title}</p>{/if}
-		{#if d.error}<p class="text-xs text-text-tertiary">{deliveryError(d.error)}</p>{/if}
+		{#if d.error}
+			<p
+				class="min-w-64 text-xs whitespace-normal {d.state === 'sent'
+					? 'text-warning'
+					: 'text-text-tertiary'}"
+			>
+				{deliveryError(d.error)}
+			</p>
+		{/if}
 	</Table.Cell>
 	<Table.Cell class="text-text-secondary">{channel ?? '—'}</Table.Cell>
 	<Table.Cell>

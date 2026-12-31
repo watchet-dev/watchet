@@ -1,5 +1,7 @@
 package alerttext
 
+import "strings"
+
 // phrases are the titles of one alert kind: {name} is the source, {detail} its sub-object.
 type phrases struct {
 	problem, recovery, notice text
@@ -165,6 +167,8 @@ var componentHealth = phrases{
 	recovery: text{"The hub's problem is over: {detail}", "Проблема в работе хаба устранена: {detail}"},
 }
 
+var hubJob = text{"background job {name}", "фоновая задача {name}"}
+
 var components = map[string]text{
 	"checks":           {"site checks", "проверки сайтов"},
 	"database":         {"database writes", "запись в базу данных"},
@@ -174,4 +178,15 @@ var components = map[string]text{
 	"maintenance":      {"hourly cleanup", "ежечасная очистка"},
 	"metrics_rollup":   {"processing of server metrics", "обработка метрик серверов"},
 	"network":          {"internet connection", "подключение к интернету"},
+}
+
+// componentName words a component or a background job of the hub; an unknown one stays as it came.
+func (l Locale) componentName(raw string) (string, bool) {
+	if name, ok := components[raw]; ok {
+		return l.t(name), true
+	}
+	if job, ok := strings.CutPrefix(raw, "job:"); ok {
+		return l.t(hubJob, "name", job), true
+	}
+	return raw, false
 }

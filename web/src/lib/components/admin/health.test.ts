@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { healthRows } from './health.js';
+import { componentLabel, healthRows } from './health.js';
 
 describe('hub health rows', () => {
 	it('lists the database first, then failing components, then the rest by name', () => {
@@ -26,5 +26,13 @@ describe('hub health rows', () => {
 	it('shows a failed database write probe', () => {
 		const rows = healthRows({ ok: false, version: '', db_ok: false, components: {} });
 		expect(rows).toEqual([{ name: 'database', ok: false, detail: '' }]);
+	});
+});
+
+describe('names of the hub parts', () => {
+	it('names a component and a background job, and keeps an unknown one', () => {
+		expect(componentLabel('disk')).toBe('Disk space');
+		expect(componentLabel('job:reports')).toBe('Background job reports');
+		expect(componentLabel('later_part')).toBe('later_part');
 	});
 });

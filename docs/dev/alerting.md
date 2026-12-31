@@ -73,7 +73,8 @@ the incident. The sender:
 - when an incident resolves while its `opened` message is still pending, skips the stale rows and sends only the
   recovery ("Was down 12:03–12:41 (38 min)").
 
-`hub_health` keeps one incident per failing component of the hub. When the database itself fails or its writer hangs,
+`hub_health` keeps one incident per failing component of the hub and one per background job that does not get its work done
+(`jobs.Runner.Late`: failing for 5 minutes and 3 runs, or not ending). When the database itself fails or its writer hangs,
 the alert goes straight to the hub channels without a log row, at most once an hour after one of them accepted it;
 email channels then send it without a reservation against the daily limits. Restoring a self-backup marks pending rows `skipped`.
 
@@ -106,7 +107,7 @@ The notifiers are Telegram, webhook, ntfy, email, Slack (also Mattermost), Disco
 `WATCHET_TELEGRAM_API_URL`. Email goes through the hub's dialer to the SMTP server in the settings, and reserves
 its recipients in `email_sends` in one write transaction before it connects, so concurrent sends never pass the
 workspace's or the hub's limit for the last 24 hours together; a failed attempt gives its reservation back. One
-object gets at most half of the workspace's limit, a tenth of the workspace's is kept for objects without an email in
+object gets at most half of the workspace's limit (plus the recoveries of incidents already announced), a tenth of the workspace's is kept for objects without an email in
 that time, and a tenth of the hub's is reserved for hub channels.
 
 ## The hub's Telegram bot

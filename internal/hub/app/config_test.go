@@ -2,7 +2,10 @@ package app
 
 import (
 	"bytes"
+	"log/slog"
 	"maps"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -272,5 +275,29 @@ func TestS14_CFG_1_BackupBucket(t *testing.T) {
 	if _, err := LoadConfig(nil, envLookup(with(map[string]string{"WATCHET_BACKUP_S3_ENDPOINT": ""}))); err == nil ||
 		!strings.Contains(err.Error(), "WATCHET_BACKUP_S3_ENDPOINT") {
 		t.Fatalf("bucket settings without an endpoint: %v", err)
+	}
+}
+
+// TestS0_LOG_1_DefaultLogger: a package that logs through the slog default writes in the hub's format, masked. The test
+// changes the default of the process, so it does not run in parallel.
+func TestS0_LOG_1_DefaultLogger(t *testing.T) {
+	previous := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	file := filepath.Join(t.TempDir(), "not-a-folder")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var output bytes.Buffer
+	env := envLookup(map[string]string{
+		"WATCHET_DATA_DIR": file, "WATCHET_LOG_FORMAT": "json", "WATCHET_ENCRYPTION_KEY": strings.Repeat("1", 64),
+		"GOMEMLIMIT": "off", "GOGC": "off",
+	})
+	if code := Run(t.Context(), nil, env, nil, &output); code != 1 {
+		t.Fatalf("the hub started in a file: %d, %s", code, output.String())
+	}
+	output.Reset()
+	slog.Warn("fixture")
+	if !strings.HasPrefix(output.String(), "{") || !strings.Contains(output.String(), `"msg":"fixture"`) {
+		t.Fatalf("log line = %q", output.String())
 	}
 }

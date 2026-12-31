@@ -5,9 +5,11 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"fmt"
 	"net"
 	"net/smtp"
 	"net/textproto"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -41,11 +43,15 @@ func (e *SMTPError) Error() string { return "email: " + strconv.Itoa(e.Code) + "
 // Permanent marks an answer a retry cannot change.
 func (e *SMTPError) Permanent() bool { return e.Code >= 500 }
 
+// addressLike finds addresses in an answer of the server: every member may read it, and it can name one that the channel
+// spells in another way.
+var addressLike = regexp.MustCompile(`[^\s<>"'(),;:]+@[^\s<>"'(),;:]+`)
+
 // failure turns a client error into an email error without the password or the user.
 func (s Server) failure(err error) error {
 	var answer *textproto.Error
 	if errors.As(err, &answer) {
-		return &SMTPError{Code: answer.Code, Text: s.clean(oneLine(answer.Msg))}
+		return &SMTPError{Code: answer.Code, Text: addressLike.ReplaceAllString(s.clean(oneLine(answer.Msg)), "***")}
 	}
 	var own *SMTPError
 	if errors.As(err, &own) {
@@ -70,28 +76,38 @@ type transportError struct {
 func (e *transportError) Error() string { return e.message }
 func (e *transportError) Unwrap() error { return e.cause }
 
-// deliver runs one SMTP session that sends msg to every recipient the server accepts (S15-MAIL-2,
-// S15-MAIL-3). It returns how many it accepted.
-func (s Server) deliver(ctx context.Context, n Network, to []string, msg []byte) (int, error) {
-	accepted, err := s.session(ctx, n, to, msg)
+// deliver runs one SMTP session that sends msg to every recipient the server accepts (S15-MAIL-2, S15-MAIL-3). The note
+// says which ones it refused, by their numbers in the channel and not by address: every member may read it (S15-MAIL-4).
+func (s Server) deliver(ctx context.Context, n Network, to []string, msg []byte) (note string, err error) {
+	refused, err := s.session(ctx, n, to, msg)
 	if err != nil {
-		return 0, s.failure(err)
+		return "", s.failure(err)
 	}
-	return accepted, nil
+	if len(refused.numbers) == 0 {
+		return "", nil
+	}
+	answer := strings.TrimPrefix(s.failure(refused.first).Error(), "email: ")
+	return fmt.Sprintf("email: refused %s of %d recipients: %s", strings.Join(refused.numbers, ", "), len(to), answer), nil
+}
+
+// refusal is what a server answered to the recipients it refused while it took the message for others.
+type refusal struct {
+	numbers []string // from 1
+	first   error
 }
 
 // sessionBudget bounds one SMTP session in real time, like a socket deadline; the sender's own timeout ends it
 // sooner by cancelling ctx. A deadline from ctx would follow a test's fake clock, which can stand in the past.
 const sessionBudget = 30 * time.Second
 
-func (s Server) session(ctx context.Context, n Network, to []string, msg []byte) (int, error) {
+func (s Server) session(ctx context.Context, n Network, to []string, msg []byte) (refusal, error) {
 	dialCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	stopDial := context.AfterFunc(ctx, cancel)
 	conn, err := n.Dial(dialCtx, "tcp", net.JoinHostPort(s.Host, strconv.Itoa(s.Port)))
 	stopDial()
 	cancel()
 	if err != nil {
-		return 0, err
+		return refusal{}, err
 	}
 	// The SMTP client has no context: the connection's deadline and a close on cancel bound the session.
 	_ = conn.SetDeadline(clock.Real().Now().Add(sessionBudget))
@@ -103,67 +119,67 @@ func (s Server) session(ctx context.Context, n Network, to []string, msg []byte)
 		secure := tls.Client(conn, config)
 		if err := secure.HandshakeContext(ctx); err != nil {
 			_ = conn.Close()
-			return 0, err
+			return refusal{}, err
 		}
 		conn = secure
 	}
 	c, err := smtp.NewClient(conn, s.Host)
 	if err != nil {
 		_ = conn.Close()
-		return 0, err
+		return refusal{}, err
 	}
 	defer c.Close()
 	// Strict servers refuse the default "localhost"; the sender's domain names this hub well enough.
 	if _, domain, ok := strings.Cut(s.From, "@"); ok && domain != "" {
 		if err := c.Hello(domain); err != nil {
-			return 0, err
+			return refusal{}, err
 		}
 	}
 	if s.Security != "tls" {
 		if ok, _ := c.Extension("STARTTLS"); !ok {
-			return 0, errors.New("email: the server does not offer STARTTLS")
+			return refusal{}, errors.New("email: the server does not offer STARTTLS")
 		}
 		if err := c.StartTLS(config); err != nil {
-			return 0, err
+			return refusal{}, err
 		}
 	}
 	if s.User != "" {
 		if err := s.authenticate(c); err != nil {
-			return 0, err
+			return refusal{}, err
 		}
 	}
 	if err := c.Mail(s.From); err != nil {
-		return 0, err
+		return refusal{}, err
 	}
-	accepted := 0
-	var refused error
-	for _, address := range to {
+	var refused refusal
+	for i, address := range to {
 		err := c.Rcpt(address)
 		var answer *textproto.Error
 		switch {
 		case err == nil:
-			accepted++
+			continue
 		case !errors.As(err, &answer):
-			return 0, err
-		case refused == nil:
-			refused = err
+			return refusal{}, err
+		case refused.first == nil:
+			refused.first = err
 		}
+		refused.numbers = append(refused.numbers, strconv.Itoa(i+1))
 	}
-	if accepted == 0 {
-		return 0, refused
+	if len(refused.numbers) == len(to) {
+		return refusal{}, refused.first
 	}
 	w, err := c.Data()
 	if err != nil {
-		return 0, err
+		return refusal{}, err
 	}
 	if _, err := w.Write(msg); err != nil {
-		return 0, err
+		return refusal{}, err
 	}
 	if err := w.Close(); err != nil {
-		return 0, err
+		return refusal{}, err
 	}
 	_ = c.Quit()
-	return accepted, nil
+	return refused, nil
 }
 
 // authenticate uses AUTH PLAIN, else AUTH LOGIN; both only over TLS, which every session has by then.

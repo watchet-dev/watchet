@@ -187,7 +187,7 @@ func (s *Service) RegisterBuckets(runner *jobs.Runner) error {
 		{Name: "backups_hub_bucket", Schedule: jobs.Every(time.Minute), Timeout: time.Minute, Run: s.checkHubBucket},
 		{Name: "backups_move", Schedule: jobs.Every(time.Minute), Timeout: moveRunLimit + 5*time.Minute, Run: s.moveRepositories},
 		{Name: "backups_lock", Schedule: jobs.Every(time.Hour), Timeout: 50 * time.Minute, Run: s.extendLocks},
-		{Name: "backups_targets", Schedule: jobs.Every(time.Minute), Timeout: 30 * time.Minute, Run: s.applyTargets},
+		{Name: "backups_targets", Schedule: jobs.Every(time.Minute), Timeout: 30 * time.Minute, Run: s.applyTargets, OwnAlert: true},
 	} {
 		if err := runner.Register(job); err != nil {
 			return err

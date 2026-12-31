@@ -392,6 +392,8 @@ var reasons = []reasonRule{
 		"The public or machine URL of the hub does not resolve, so checks and messages are refused",
 		"Публичный или машинный URL хаба не разрешается в DNS, поэтому проверки и сообщения не выполняются"),
 	exact("the database does not take writes", shown, "The database does not take writes", "База данных не принимает записи"),
+	exact("a run of the job does not end", shown, "A run of the job does not end", "Запуск задачи не завершается"),
+	pattern(`^every run of the job fails: (.*)$`, "Every run fails: {1}", "Каждый запуск завершается ошибкой: {1}"),
 }
 
 // applyErrors are the Russian texts of a failed storage change's causes (applyErrorTexts in internal/hub/backups).
@@ -435,7 +437,8 @@ func (l Locale) records(list string) string {
 }
 
 var (
-	bucketTarget = regexp.MustCompile(`^bucket (.+) at (.+)$`)
+	ownBucket    = regexp.MustCompile(`^bucket "(.*)"(?: \((.+) at (.+)\))?$`)
+	bucketTarget = regexp.MustCompile(`^bucket (.+) at (.+)$`) // in incidents of earlier versions
 	serverTarget = regexp.MustCompile(`^SFTP storage "(.*)"(?: \((.+), path (.+)\))?$`)
 )
 
@@ -456,19 +459,26 @@ func (l Locale) component(raw string) string {
 	if !found {
 		return raw
 	}
-	if known, ok := components[name]; ok {
-		name = l.t(known)
+	if known, ok := l.componentName(name); ok {
+		name = known
 		detail, _ = l.reason(detail)
 	}
 	first, size := utf8.DecodeRuneInString(name)
 	return string(unicode.ToUpper(first)) + name[size:] + ": " + detail
 }
 
-// target names a backup storage target of a reason: "hub storage", "bucket <name> at <endpoint>" or
-// `SFTP storage "<name>"`, for hub admins with its address and path.
+// target names a backup storage target of a reason: "hub storage", `bucket "<name>"` or `SFTP storage "<name>"`, for hub
+// admins with the place of the bucket or the server's address and path.
 func (l Locale) target(raw string) string {
 	if raw == "hub storage" {
 		return l.t(text{"hub storage", "хранилище хаба"})
+	}
+	if m := ownBucket.FindStringSubmatch(raw); m != nil {
+		name := l.t(text{"bucket \"{name}\"", "бакет «{name}»"}, "name", m[1])
+		if m[2] == "" {
+			return name
+		}
+		return name + l.t(text{" ({bucket} at {endpoint})", " ({bucket} на {endpoint})"}, "bucket", m[2], "endpoint", m[3])
 	}
 	if m := bucketTarget.FindStringSubmatch(raw); m != nil {
 		return l.t(text{"bucket {bucket} at {endpoint}", "бакет {bucket} на {endpoint}"}, "bucket", m[1], "endpoint", m[2])

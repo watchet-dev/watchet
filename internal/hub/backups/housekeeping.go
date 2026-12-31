@@ -68,6 +68,7 @@ func (s *Service) RegisterHousekeeping(tasks *maintenance.Service, runner *jobs.
 	}
 	return runner.Register(jobs.Job{
 		Name: "backups_reconcile", Schedule: jobs.Every(time.Hour), Timeout: 45 * time.Minute, Run: s.reconcile,
+		OwnAlert: true, // a workspace's own storage may refuse for days, which its backups report
 	})
 }
 

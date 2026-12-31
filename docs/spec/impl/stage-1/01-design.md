@@ -157,7 +157,7 @@ All four calls take `(ctx, tx, …)`, use `tx.Now()` for time, and write only th
   channel becomes `skipped` with error `superseded`, whichever incident it belongs to: a delayed "works again" never
   follows a newer "does not work". When the channel then refuses every attempt of the newer message, it hears of
   neither end.
-- **S1-ENG-15** Reminders: job `alerting_remind`, every minute, in one `db.WriteLow`: for each open incident whose
+- **S1-ENG-15** Reminders: job `alerting_remind`, every minute, in one `db.WriteLow` per incident (`S0-JOB-7`): for each open incident whose
   matched rule has `repeat_s > 0` and `last_notified_ms + repeat_s·1000 ≤ now`, queue `reminder` through the same
   routing and mute rules and set `last_notified_ms`. A channel that still has a pending row of the incident (the
   hub is offline, a send waits for its retry) gets no reminder on top of it. The same run first sends the messages
@@ -186,6 +186,10 @@ All four calls take `(ctx, tx, …)`, use `tx.Now()` for time, and write only th
   `database`. So a second failure is announced while the first one lasts (owner, 2026-12-31). An open incident without
   a component, as versions up to 0.4 kept it, closes at the first run: without a message while a component fails, with
   the usual recovery otherwise. Runs in its own `db.Write`, for at most 20 s of real time.
+- **S1-ENG-21** The same job opens an incident `hub:hub:job:<name>:hub_health` for every late job (`S0-JOB-8`), with its last
+  error as the reason, and resolves it once a run of that job succeeds, or ends in any way when the job has `OwnAlert`. Failures count only from the last moment the
+  snapshot said that the database fails or the write of this job failed: most jobs fail with the database, which has an
+  incident of its own. A late job changes neither `/api/watchet/health` nor the external heartbeat (owner, 2026-12-31).
 - **S1-ENG-18** When that write fails with a DB error (not a cancelled context), or does not end within its 20 s while the
   snapshot says that the database fails, the job sends directly: it reads
   the enabled hub channels through the read pool, renders `hub_health` opened with the failure, and calls each

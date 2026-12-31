@@ -25,6 +25,8 @@ type Job struct {
 	Schedule Schedule
 	Timeout  time.Duration
 	Run      func(ctx context.Context) error
+	// OwnAlert marks a job whose failures are told in another way: only a run that does not end makes it late.
+	OwnAlert bool
 }
 
 // Status is the latest snapshot of job scheduling and execution.
@@ -36,8 +38,11 @@ type Status struct {
 }
 
 type entry struct {
-	job    Job
-	status Status
+	job     Job
+	status  Status
+	failing time.Time           // when the first failed run in a row ended, zero after a good one
+	last    [lateRuns]time.Time // when the last failed runs in a row ended, the oldest first
+	expired time.Time           // when the run in progress passed its time limit
 }
 
 // Runner owns a scheduler and the lifetime of its registered jobs.
@@ -200,8 +205,8 @@ func (r *Runner) schedule(ctx context.Context) clock.Timer {
 				}
 				e.status.NextRun = at
 			} else {
-				r.begin(e, now)
-				go func() { _ = r.run(ctx, e) }()
+				number := r.begin(e, now)
+				go func() { _ = r.run(ctx, e, number) }()
 			}
 		}
 		at = e.status.NextRun
@@ -231,7 +236,7 @@ func (r *Runner) RunNow(ctx context.Context, name string) error {
 		r.mu.Unlock()
 		return ErrRunning
 	}
-	r.begin(e, r.clock.Now())
+	number := r.begin(e, r.clock.Now())
 	runCtx, cancel := context.WithCancel(ctx)
 	stopping := r.stopping
 	r.mu.Unlock()
@@ -244,21 +249,23 @@ func (r *Runner) RunNow(ctx context.Context, name string) error {
 	}()
 	defer cancel()
 	r.notify()
-	return r.run(runCtx, e)
+	return r.run(runCtx, e, number)
 }
 
-func (r *Runner) begin(e *entry, now time.Time) {
+func (r *Runner) begin(e *entry, now time.Time) uint64 {
 	e.status.Running = true
 	e.status.Runs++
 	e.status.LastStart = now
 	e.status.NextRun = e.job.Schedule.Next(now)
 	r.wg.Add(1)
+	return e.status.Runs
 }
 
-func (r *Runner) run(parent context.Context, e *entry) (err error) {
+func (r *Runner) run(parent context.Context, e *entry, number uint64) (err error) {
 	defer r.wg.Done()
 	ctx, cancel := clock.WithTimeout(parent, r.clock, e.job.Timeout)
 	defer cancel()
+	defer context.AfterFunc(ctx, func() { r.expire(e, number) })()
 	defer func() {
 		if recover() != nil {
 			r.log.ErrorContext(ctx, "job panicked", "job", e.job.Name, "stack", string(debug.Stack()))
@@ -268,11 +275,18 @@ func (r *Runner) run(parent context.Context, e *entry) (err error) {
 		defer r.mu.Unlock()
 		e.status.Running = false
 		e.status.LastFinish = r.clock.Now()
+		e.expired = time.Time{}
 		previous := e.status.LastErr
 		e.status.LastErr = ""
 		if err == nil {
 			e.status.LastSuccess = e.status.LastFinish
+			e.failing, e.last = time.Time{}, [lateRuns]time.Time{}
 		} else {
+			if e.failing.IsZero() {
+				e.failing = e.status.LastFinish
+			}
+			copy(e.last[:], e.last[1:])
+			e.last[lateRuns-1] = e.status.LastFinish
 			e.status.LastErr = redact.String(err.Error())
 			e.status.Failures++
 			// A job that fails the same way at every run is logged once.
@@ -286,4 +300,12 @@ func (r *Runner) run(parent context.Context, e *entry) (err error) {
 		return ctx.Err()
 	}
 	return err
+}
+
+func (r *Runner) expire(e *entry, number uint64) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if e.status.Running && e.status.Runs == number {
+		e.expired = r.clock.Now()
+	}
 }
