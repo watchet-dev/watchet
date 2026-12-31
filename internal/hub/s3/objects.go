@@ -34,6 +34,8 @@ type Object struct {
 	LastModified time.Time
 	VersionID    string
 	Metadata     map[string]string
+	// LockedUntil is the end of the object's own retention; zero without one, or when the key may not read it.
+	LockedUntil time.Time
 }
 
 // Put stores body (size bytes) under key and returns the version id when the bucket keeps versions.
@@ -153,6 +155,9 @@ func objectOf(resp *http.Response) (Object, error) {
 		return Object{}, errors.New("s3: answer without Last-Modified")
 	}
 	object := Object{Size: resp.ContentLength, LastModified: modified, VersionID: resp.Header.Get("X-Amz-Version-Id")}
+	if until, err := time.Parse(time.RFC3339, resp.Header.Get("X-Amz-Object-Lock-Retain-Until-Date")); err == nil {
+		object.LockedUntil = until
+	}
 	for name, values := range resp.Header {
 		if key, ok := strings.CutPrefix(strings.ToLower(name), "x-amz-meta-"); ok && len(values) > 0 {
 			if object.Metadata == nil {

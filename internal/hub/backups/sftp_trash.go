@@ -7,7 +7,6 @@ import (
 	"os"
 	"path"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/hub/sftp"
@@ -237,20 +236,20 @@ func (v *sftpView) list(ctx context.Context, kind string, _ bool, visit func(str
 	if kind == "locks" {
 		return nil
 	}
-	// The first eight bytes of each live name, the hash of the file, tell it apart in little memory.
-	var live []uint64
+	var live nameSet
 	if err := v.o.walk(ctx, kind, func(ref objectRef, info objectInfo) error {
 		if !v.had(info) {
 			return nil
 		}
 		if hasHistoricalTrash(kind) {
-			live = append(live, namePrefix(ref.name))
+			if err := live.add(nameKey(ref.name)); err != nil {
+				return err
+			}
 		}
 		return visit(ref.name, info.size)
 	}); err != nil || !hasHistoricalTrash(kind) {
 		return err
 	}
-	slices.Sort(live)
 	c, err := v.o.connect(ctx)
 	if err != nil {
 		return v.o.result("list", err)
@@ -261,7 +260,7 @@ func (v *sftpView) list(ctx context.Context, kind string, _ bool, visit func(str
 	}
 	deleted := map[string]int64{}
 	if err := v.o.visitTrash(ctx, c, days, []string{kind}, func(_ string, ref objectRef, info objectInfo) error {
-		if _, listed := slices.BinarySearch(live, namePrefix(ref.name)); listed || !v.had(info) {
+		if live.has(nameKey(ref.name)) || !v.had(info) {
 			return nil
 		}
 		if len(deleted) == maxTrashNames {
@@ -278,9 +277,4 @@ func (v *sftpView) list(ctx context.Context, kind string, _ bool, visit func(str
 		}
 	}
 	return nil
-}
-
-func namePrefix(name string) uint64 {
-	prefix, _ := strconv.ParseUint(name[:16], 16, 64) // A checked name: 64 hex digits.
-	return prefix
 }

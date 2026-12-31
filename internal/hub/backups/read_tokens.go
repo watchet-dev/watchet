@@ -72,7 +72,7 @@ func (s *Storage) authenticateRead(r *http.Request, user, password string) (acce
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		return access.Principal{}, nil, forbiddenStorage
 	}
-	release, err := s.acquire("read-" + id)
+	release, err := s.acquire(readPlaces(r.Method, "read-"+id, grant.repo.workspace))
 	if err != nil {
 		return access.Principal{}, nil, err
 	}

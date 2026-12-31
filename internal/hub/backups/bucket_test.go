@@ -40,6 +40,8 @@ type bucketModule struct {
 	http   *http.Client
 	bucket string
 	clock  atomic.Value
+	// trashDays 0 is a week.
+	trashDays int
 }
 
 func (m *bucketModule) now() time.Time { return m.clock.Load().(clock.Clock).Now() }
@@ -50,7 +52,11 @@ func (m *bucketModule) Register(a *app.App, r *httpx.Router) error {
 		return err
 	}
 	if m.bucket != "" {
-		m.storage.UseHubBucket(backups.HubBucket{S3: m.config(m.bucket), Prefix: hubPrefix, HTTP: m.http, TrashDays: 7})
+		days := m.trashDays
+		if days == 0 {
+			days = 7
+		}
+		m.storage.UseHubBucket(backups.HubBucket{S3: m.config(m.bucket), Prefix: hubPrefix, HTTP: m.http, TrashDays: days})
 	}
 	m.storage.UseTargets(a.Keys, func(context.Context, string) (*http.Client, error) { return m.http, nil })
 	if m.dial != nil {

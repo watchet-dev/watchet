@@ -57,10 +57,10 @@ hub's own self-backups stay on the disk. The bucket needs:
   `WATCHET_BACKUP_TRASH_DAYS`, in the mode of the bucket's default retention rule (governance without one), and
   extends the lock of live objects every week;
 - a key that may put, get, list and delete objects and their versions under the prefix, read the bucket's
-  versioning and Object Lock configuration and, with Object Lock, set object retention. In AWS terms:
+  versioning and Object Lock configuration and, with Object Lock, read and set object retention. In AWS terms:
   `s3:PutObject`, `s3:GetObject`, `s3:GetObjectVersion`, `s3:ListBucket`, `s3:ListBucketVersions`,
-  `s3:DeleteObject`, `s3:DeleteObjectVersion`, `s3:GetBucketVersioning`, `s3:GetBucketObjectLockConfiguration`
-  and `s3:PutObjectRetention`.
+  `s3:DeleteObject`, `s3:DeleteObjectVersion`, `s3:GetBucketVersioning`, `s3:GetBucketObjectLockConfiguration`,
+  `s3:GetObjectRetention` and `s3:PutObjectRetention`.
 
 The hub starts even when the bucket fails its check, rechecks it every minute and shows the error in
 **Admin → Backup storage**; meanwhile restic gets 503 for repositories in the bucket and retries. Repositories

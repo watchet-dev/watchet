@@ -120,6 +120,7 @@ Provisional values, constants in `backups`.
 |---|---|
 | largest object | 128 MiB |
 | requests in flight per credential (one server's agent token, one read token) | 4 |
+| reads in flight with read tokens (GET of a file or a list) per workspace, in the whole hub | 12, 32 |
 | request deadline (read, write, context) | 15 min; a read token's request also ends at the token's expiry |
 | read-token revalidation during a stream | every 30 s |
 | copy buffer per request | 256 KiB |
@@ -147,8 +148,10 @@ Routes 147–153 (03-api.md), policy `Machine("restic")`, `Hosts(MachineHost)`, 
   read token's repository; another id → 403 `forbidden`. The agent credential reaches only a repository that is
   not archived (a deleted server has no valid token anyway, `S1-SRV-5`).
 - **S5-AUTH-3** In-flight limit: at most 4 requests per credential (agent: per server id; read token: per token
-  id) are handled at once; the 5th → 429 `rate_limited` with `Retry-After: 1`. The slot is released by the
-  authenticator's cleanup when the request ends.
+  id) are handled at once; the 5th → 429 `rate_limited` with `Retry-After: 1`. Reads (GET) with read tokens also
+  share 12 per workspace and 32 in the hub, refused the same way: a workspace can issue any number of tokens, and an
+  answer that is taken slowly holds memory. Agents do not share them, so restores never hold up a backup.
+  The slot is released by the authenticator's cleanup when the request ends.
 
 ### Protocol
 

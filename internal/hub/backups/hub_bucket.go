@@ -225,6 +225,9 @@ func (s *Service) extendLocks(ctx context.Context) error {
 	return result
 }
 
+// maxRefusedLocks is how many objects may refuse a new date before the hub gives up on a key that extends none.
+const maxRefusedLocks = 1000
+
 func (s *Service) extendLock(ctx context.Context, repo policyRepo) error {
 	b, err := s.hubObjects(repo)
 	if err != nil {
@@ -234,13 +237,44 @@ func (s *Service) extendLock(ctx context.Context, repo policyRepo) error {
 	if lock == nil {
 		return nil
 	}
+	extended, unknown := 0, 0
+	var refused error
 	if err := s.hub.client.List(ctx, b.prefix, func(item s3.Listed) error {
 		if strings.HasPrefix(item.Key, b.prefix+"locks/") {
 			return nil
 		}
-		return s.hub.client.Retain(ctx, item.Key, "", *lock)
+		err := s.hub.client.Retain(ctx, item.Key, "", *lock)
+		if err == nil {
+			extended++
+			return nil
+		}
+		if s3.StatusOf(err) == 0 {
+			return err
+		}
+		// A retention cannot be shortened: after the trash days went down, objects are locked past the new date.
+		object, headErr := s.hub.client.Head(ctx, item.Key, "")
+		if headErr != nil {
+			return err
+		}
+		if object.LockedUntil.IsZero() {
+			// S3 tells the date only to a key with s3:GetObjectRetention. The others are extended all the same, unless
+			// the key seems to extend nothing.
+			unknown++
+			refused = fmt.Errorf("%w (the end of the lock of %d objects cannot be read, the key may lack s3:GetObjectRetention)", err, unknown)
+			if extended == 0 && unknown == maxRefusedLocks {
+				return refused
+			}
+			return nil
+		}
+		if object.LockedUntil.Before(lock.Until.Truncate(time.Second)) {
+			return err
+		}
+		return nil
 	}); err != nil {
 		return err
+	}
+	if refused != nil {
+		return refused
 	}
 	return s.db.WriteLow(ctx, func(tx *db.Tx) error {
 		return markLockExtended(ctx, tx, repo.id, tx.Now().UnixMilli())

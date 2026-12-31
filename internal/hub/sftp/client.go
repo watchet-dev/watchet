@@ -54,6 +54,7 @@ type Client struct {
 
 type request struct {
 	id    uint32
+	kind  byte
 	since time.Time
 	reply chan answer
 }
@@ -235,7 +236,8 @@ func (c *Client) read() {
 		delete(c.waiting, id)
 		c.used = clock.Real().Now()
 		c.mu.Unlock()
-		if body.bad || r == nil {
+		// Answers to reads wait in memory until they are used, up to a window of them for a file.
+		if body.bad || r == nil || r.kind == packetRead && len(packet) > maxReadAnswer {
 			c.fail(&ConnError{errMalformed})
 			return
 		}
@@ -277,7 +279,7 @@ func (c *Client) watch() {
 
 // start sends a request; its answer is read with wait.
 func (c *Client) start(ctx context.Context, kind byte, body []byte) (*request, error) {
-	r := &request{since: clock.Real().Now(), reply: make(chan answer, 1)}
+	r := &request{kind: kind, since: clock.Real().Now(), reply: make(chan answer, 1)}
 	c.mu.Lock()
 	if c.err != nil {
 		defer c.mu.Unlock()

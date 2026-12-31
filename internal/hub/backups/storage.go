@@ -27,6 +27,9 @@ const (
 	copyBufferBytes = 256 << 10
 	storageDeadline = 15 * time.Minute
 	maxInFlight     = 4
+	// A client that takes its answer slowly holds memory for as long as it likes, whatever credential it has.
+	maxWorkspaceReads = 12
+	maxReads          = 32
 )
 
 var (
@@ -186,7 +189,7 @@ func (s *Storage) authenticate(r *http.Request) (access.Principal, func(), error
 	if peer.ServerID != r.PathValue("server") || !validRepositoryServer(peer.ServerID) {
 		return access.Principal{}, release, forbiddenStorage
 	}
-	slot, err := s.acquire(peer.ServerID)
+	slot, err := s.acquire(map[string]int{peer.ServerID: maxInFlight})
 	if err != nil {
 		return access.Principal{}, release, err
 	}
@@ -201,20 +204,35 @@ func validRepositoryServer(server string) bool {
 	return filepath.IsLocal(server) && filepath.Base(server) == server && server != "."
 }
 
-func (s *Storage) acquire(key string) (func(), error) {
-	s.mu.Lock()
-	if s.inFlight[key] >= maxInFlight {
-		s.mu.Unlock()
-		return nil, &httpx.Error{Status: http.StatusTooManyRequests, Code: "rate_limited", Message: "too many requests", RetryAfter: time.Second}
+// readPlaces are the places a request with a read token takes. A workspace can issue any number of tokens, so their
+// reads share a limit; a server has its four, which no restore can take from its backup.
+func readPlaces(method, token, workspace string) map[string]int {
+	places := map[string]int{token: maxInFlight}
+	if method == http.MethodGet {
+		places["workspace "+workspace], places["hub"] = maxWorkspaceReads, maxReads
 	}
-	s.inFlight[key]++
-	s.mu.Unlock()
+	return places
+}
+
+// acquire takes a request's places, each with its limit, among those handled at once (S5-AUTH-3).
+func (s *Storage) acquire(places map[string]int) (func(), error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for key, limit := range places {
+		if s.inFlight[key] >= limit {
+			return nil, &httpx.Error{Status: http.StatusTooManyRequests, Code: "rate_limited", Message: "too many requests", RetryAfter: time.Second}
+		}
+	}
+	for key := range places {
+		s.inFlight[key]++
+	}
 	return func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		s.inFlight[key]--
-		if s.inFlight[key] == 0 {
-			delete(s.inFlight, key)
+		for key := range places {
+			if s.inFlight[key]--; s.inFlight[key] == 0 {
+				delete(s.inFlight, key)
+			}
 		}
 	}, nil
 }

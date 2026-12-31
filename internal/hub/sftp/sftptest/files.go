@@ -244,6 +244,9 @@ func (f *files) read(behavior Behavior) ([]byte, uint32) {
 	if behavior.ShortReads && n > 1 {
 		n /= 2
 	}
+	if behavior.LongReads && offset > 0 {
+		n *= 4
+	}
 	data := make([]byte, n)
 	got, err := h.file.ReadAt(data, int64(offset)) // #nosec G115 -- Test data.
 	if got == 0 && errors.Is(err, io.EOF) {

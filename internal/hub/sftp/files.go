@@ -12,6 +12,8 @@ const (
 	chunkBytes = 32 << 10
 	// window is how many reads or writes of one file are in flight (S19-SSH-4).
 	window = 32
+	// maxReadAnswer is a chunk with its kind, id and length.
+	maxReadAnswer = chunkBytes + 9
 	// maxEntries bounds a directory (S19-SSH-5).
 	maxEntries = 1_000_000
 
