@@ -39,21 +39,15 @@ func (a *Routes) target(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return respond(w, http.StatusOK, value, err)
 	}
-	manager, err := a.managesBackups(ctx)
-	if !manager {
+	if !managesBackups(ctx) {
 		value.HideBucketDetails()
 	}
 	return respond(w, http.StatusOK, value, err)
 }
 
 // managesBackups says whether the caller holds the workspace's backups.manage permission (S14-TGT-10).
-func (a *Routes) managesBackups(ctx context.Context) (bool, error) {
-	user, _ := access.UserFrom(ctx)
-	member, err := workspaces.MemberByID(ctx, a.DB.Reader(), workspace(ctx), user.ID)
-	if errors.Is(err, db.ErrNotFound) {
-		return false, nil
-	}
-	return err == nil && member.Can(workspaces.PermBackupsManage), err
+func managesBackups(ctx context.Context) bool {
+	return access.Allowed(ctx, workspaces.PermBackupsManage)
 }
 
 // proposeTarget probes a bucket before the write that burns the confirm token, which is checked first (S14-API-3).

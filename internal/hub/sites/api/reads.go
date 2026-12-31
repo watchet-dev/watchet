@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"errors"
 	"math"
 	"net/http"
 	"slices"
@@ -13,7 +12,6 @@ import (
 	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/access"
 	"github.com/watchet-dev/watchet/internal/hub/auth"
-	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/ratelimit"
 	"github.com/watchet-dev/watchet/internal/hub/sites"
@@ -44,19 +42,29 @@ func (a *Routes) Register(r *httpx.Router, c clock.Clock) error {
 		return err
 	}
 	ws := r.Workspace("/api/watchet/w/{ws}")
-	ws.Handle("GET /sites", access.Member, a.listSites)
-	ws.Handle("GET /sites/{id}", access.Member, a.getSite)
-	ws.Handle("GET /sites/{id}/checks", access.Member, a.checks)
-	ws.Handle("GET /sites/{id}/uptime", access.Member, a.uptime)
-	ws.Handle("GET /sites/{id}/latency", access.Member, a.latency)
+	ws.Handle("GET /sites", access.Member, a.listSites,
+		httpx.Open("List sites", "q", "status", "sort", "limit", "cursor"))
+	ws.Handle("GET /sites/{id}", access.Member, a.getSite,
+		httpx.Open("Read a site"))
+	ws.Handle("GET /sites/{id}/checks", access.Member, a.checks,
+		httpx.Open("List the checks of a site, newest first", "from", "to", "limit", "cursor"))
+	ws.Handle("GET /sites/{id}/uptime", access.Member, a.uptime,
+		httpx.Open("Uptime of a site by day", "days"))
+	ws.Handle("GET /sites/{id}/latency", access.Member, a.latency,
+		httpx.Open("Response times of a site", "range"))
 	ws.Handle("GET /sites/sparklines", access.Member, a.sparklines)
-	ws.Handle("GET /sites/uptime", access.Member, a.uptimeDays)
-	ws.Handle("POST /sites/{id}/check-now", sitesManage, a.checkNow, httpx.Deadline(70*time.Second), httpx.LongWrite(75*time.Second))
+	ws.Handle("GET /sites/uptime", access.Member, a.uptimeDays,
+		httpx.Open("Uptime by day of several sites", "ids", "days"))
+	ws.Handle("POST /sites/{id}/check-now", sitesManage, a.checkNow, httpx.Deadline(70*time.Second), httpx.LongWrite(75*time.Second),
+		httpx.Open("Check a site now and wait for the result"))
 	ws.Handle("POST /sites/test", sitesManage, a.testDraft, httpx.Deadline(70*time.Second), httpx.LongWrite(75*time.Second), httpx.BodyLimit(160<<10))
 	ws.Handle("POST /sites/dns-records", sitesManage, a.dnsRecords, httpx.Deadline(70*time.Second), httpx.LongWrite(75*time.Second))
-	ws.Handle("GET /ssl", access.Member, a.listTargets)
-	ws.Handle("GET /ssl/{id}", access.Member, a.getTarget)
-	ws.Handle("POST /ssl/{id}/check-now", sitesManage, a.checkTarget, httpx.Deadline(20*time.Second))
+	ws.Handle("GET /ssl", access.Member, a.listTargets,
+		httpx.Open("List certificate hosts", "state", "limit", "cursor"))
+	ws.Handle("GET /ssl/{id}", access.Member, a.getTarget,
+		httpx.Open("Read a certificate host"))
+	ws.Handle("POST /ssl/{id}/check-now", sitesManage, a.checkTarget, httpx.Deadline(20*time.Second),
+		httpx.Open("Check a certificate now and wait for the result"))
 	return nil
 }
 
@@ -111,11 +119,7 @@ func (a Routes) listSites(w http.ResponseWriter, r *http.Request) error {
 func (a Routes) getSite(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	ws, _, _ := access.WorkspaceFrom(ctx)
-	manages, err := a.managesSites(ctx)
-	if err != nil {
-		return err
-	}
-	item, err := a.Sites.GetSite(ctx, ws.ID, r.PathValue("id"), manages)
+	item, err := a.Sites.GetSite(ctx, ws.ID, r.PathValue("id"), managesSites(ctx))
 	if err != nil {
 		return found(err)
 	}
@@ -123,15 +127,7 @@ func (a Routes) getSite(w http.ResponseWriter, r *http.Request) error {
 }
 
 // managesSites reports whether the caller holds sites.manage.
-func (a Routes) managesSites(ctx context.Context) (bool, error) {
-	ws, _, _ := access.WorkspaceFrom(ctx)
-	user, _ := access.UserFrom(ctx)
-	member, err := workspaces.MemberByID(ctx, a.DB.Reader(), ws.ID, user.ID)
-	if errors.Is(err, db.ErrNotFound) {
-		return false, nil
-	}
-	return err == nil && slices.Contains(member.Effective(), workspaces.PermSitesManage), err
-}
+func managesSites(ctx context.Context) bool { return access.Allowed(ctx, workspaces.PermSitesManage) }
 
 func (a Routes) checks(w http.ResponseWriter, r *http.Request) error {
 	page, err := httpx.ParsePage(r)

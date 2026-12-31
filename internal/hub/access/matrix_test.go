@@ -128,6 +128,13 @@ var matrix = []matrixRow{
 	{"POST /api/watchet/account/totp/disable", [6]int{401, 409, 409, 409, 409, 401}, ""},
 	{"POST /api/watchet/account/totp/recovery-codes", [6]int{401, 409, 409, 409, 409, 401}, ""},
 	{"DELETE /api/watchet/users/{id}/totp", hubRow(204), "user.totp_reset"},
+	// Stage 26: anyone lists and revokes their own API tokens; the ones of a workspace belong to its owner. The fixture has
+	// no token, so a revocation finds none, and the body of a creation is refused before its confirmation.
+	{"GET /api/watchet/account/tokens", sessionRow, ""},
+	{"POST /api/watchet/account/tokens", [6]int{401, 400, 400, 400, 400, 401}, ""},
+	{"DELETE /api/watchet/account/tokens/{id}", [6]int{401, 404, 404, 404, 404, 401}, ""},
+	{"GET /api/watchet/w/{ws}/tokens", [6]int{401, 404, 403, 403, 403, 401}, ""},
+	{"DELETE /api/watchet/w/{ws}/tokens/{id}", [6]int{401, 404, 403, 403, 403, 401}, ""},
 	{"PATCH /api/watchet/w/{ws}/settings", [6]int{401, 404, 403, 403, 403, 401}, ""},
 	{"GET /api/watchet/settings", adminRow, ""},
 	{"PATCH /api/watchet/settings", adminRow, "settings.urls"},
@@ -390,6 +397,7 @@ func TestS0_HTTP_2_CompleteRouteInventory(t *testing.T) {
 
 type matrixFixture struct {
 	t                           *testing.T
+	router                      *httpx.Router
 	h                           *apptest.Hub
 	seed                        apptest.Seed
 	clients                     []*apptest.Client
@@ -408,7 +416,8 @@ func newMatrixFixture(t *testing.T, pattern string) matrixFixture {
 	if serverMatrixRoute(pattern) {
 		env["WATCHET_MACHINE_URL"] = "https://machine.test"
 	}
-	opts := []apptest.Option{apptest.WithAdmin(), apptest.WithAgents(), apptest.WithModules(new(matrixProbes)), apptest.WithEnv(env)}
+	probes := new(matrixProbes)
+	opts := []apptest.Option{apptest.WithAdmin(), apptest.WithAgents(), apptest.WithModules(probes), apptest.WithEnv(env)}
 	if strings.Contains(pattern, "/sites") || strings.Contains(pattern, "/ssl") {
 		opts = append(opts, apptest.WithFakeNet(true))
 	}
@@ -429,7 +438,7 @@ func newMatrixFixture(t *testing.T, pattern string) matrixFixture {
 		started_ms, last_seen_ms, created, updated) VALUES
 		('mx-inc-w', ?, 'matrix', 'fixture', 'matrix_down', 'warning', 'open', 'mx-w', '/w/fixture', 0, 0, 0, 0),
 		('mx-inc-h', NULL, 'hub', 'hub', 'hub_health', 'critical', 'open', 'mx-h', '/admin/system', 0, 0, 0, 0)`, s.W.ID)
-	f := matrixFixture{t: t, h: h, seed: s, clients: []*apptest.Client{h.Anon(), s.Other, s.Obs, s.Dev, s.Adm, s.Mach}}
+	f := matrixFixture{t: t, router: probes.router, h: h, seed: s, clients: []*apptest.Client{h.Anon(), s.Other, s.Obs, s.Dev, s.Adm, s.Mach}}
 	if strings.Contains(pattern, "/groups") {
 		h.Exec(t, `INSERT INTO item_groups (id, workspace_id, name, created, updated) VALUES ('mx-group', ?, 'Matrix group', 0, 0)`, s.W.ID)
 	}

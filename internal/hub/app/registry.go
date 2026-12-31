@@ -382,7 +382,9 @@ func (operationsModule) Register(a *App, r *httpx.Router) error {
 	routes.Register(r)
 	if err := a.Jobs.Register(jobs.Job{
 		Name: "sessions_gc", Schedule: jobs.Every(6 * time.Hour), Timeout: time.Minute,
-		Run: func(ctx context.Context) error { return auth.CollectSessions(ctx, a.DB) },
+		Run: func(ctx context.Context) error {
+			return errors.Join(auth.CollectSessions(ctx, a.DB), auth.CollectAPITokens(ctx, a.DB))
+		},
 	}); err != nil {
 		return err
 	}

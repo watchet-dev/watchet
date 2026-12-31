@@ -36,10 +36,14 @@ func (a Routes) Register(r *httpx.Router) error {
 		}
 	}
 	ws := r.Workspace("/api/watchet/w/{ws}")
-	ws.Handle("GET /groups", access.Member, a.list)
-	ws.Handle("POST /groups", manage, a.create)
-	ws.Handle("PATCH /groups/{id}", manage, a.rename)
-	ws.Handle("DELETE /groups/{id}", manage, a.remove)
+	ws.Handle("GET /groups", access.Member, a.list,
+		httpx.Open("List groups"))
+	ws.Handle("POST /groups", manage, a.create,
+		httpx.Open("Create a group"))
+	ws.Handle("PATCH /groups/{id}", manage, a.rename,
+		httpx.Open("Rename a group"))
+	ws.Handle("DELETE /groups/{id}", manage, a.remove,
+		httpx.Open("Delete a group; its objects stay"))
 	return nil
 }
 

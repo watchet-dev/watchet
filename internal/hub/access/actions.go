@@ -42,10 +42,13 @@ func stageActions() map[string]Action {
 	add(Owner, true, true, false, "workspace.settings")
 	add(Owner, true, true, true, "workspace.totp_off")
 	add(Admin, false, true, true, "user.totp_reset")
+	add(Member, true, true, true, "token.create")
+	add(Owner, true, false, false, "token.list")
+	add(Owner, true, true, false, "token.revoke")
 	for _, name := range []string{
 		"user.admin", "user.status", "workspace.delete", "workspace.owner", "ownership_invite.create", "owner.transfer",
 		"user.totp_reset", "member.remove", "member.update", "member.self", "invite.create", "settings.netcheck",
-		"settings.urls", "settings.retention", "workspace.totp_off", "workspace_invite.create",
+		"settings.urls", "settings.retention", "workspace.totp_off", "workspace_invite.create", "token.create",
 	} {
 		a := actions[name]
 		a.Code = true
@@ -119,9 +122,12 @@ func (s *Service) Require(ctx context.Context, tx *db.Tx, action, workspaceID st
 	if !ok {
 		return errors.New("unregistered access action")
 	}
-	user, _, err := RequireSession(ctx, tx)
+	token, user, err := requireCaller(ctx, tx)
 	if err != nil {
 		return err
+	}
+	if token != nil && !a.Workspace {
+		return &Fault{Status: 403, Code: "forbidden", Message: "access denied"}
 	}
 	var ws WorkspaceAccess
 	if a.Workspace {
@@ -136,8 +142,31 @@ func (s *Service) Require(ctx context.Context, tx *db.Tx, action, workspaceID st
 		if err != nil {
 			return err
 		}
+		ws = ws.narrow(token, workspace.ID)
 	}
-	return Evaluate(a.Policy, Identity{SignedIn: true, Admin: user.IsAdmin, TOTP: user.TOTP()}, ws, a.Workspace, a.Write)
+	return Evaluate(a.Policy, Identity{SignedIn: true, Admin: user.IsAdmin && token == nil, TOTP: user.TOTP()}, ws, a.Workspace, a.Write)
+}
+
+// requireCaller rechecks the caller of a write in its transaction: the browser session, or the API token when the
+// request came with one (S26-ACC-3).
+func requireCaller(ctx context.Context, tx *db.Tx) (*auth.APIToken, users.User, error) {
+	used := TokenFrom(ctx)
+	if used == nil {
+		user, _, err := RequireSession(ctx, tx)
+		return nil, user, err
+	}
+	token, err := auth.APITokenByID(ctx, tx, used.ID, tx.Now())
+	if errors.Is(err, db.ErrNotFound) {
+		return nil, users.User{}, unauthenticated()
+	}
+	if err != nil {
+		return nil, users.User{}, err
+	}
+	user, err := users.ByID(ctx, tx, token.UserID)
+	if errors.Is(err, db.ErrNotFound) || err == nil && user.Disabled {
+		return nil, users.User{}, unauthenticated()
+	}
+	return &token, user, err
 }
 
 // RequireConfirm burns the supplied token independently of transaction commit. The token must match the account's

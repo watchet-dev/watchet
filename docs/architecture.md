@@ -77,7 +77,7 @@ The operator is the hub admin and does not see inside a client's workspace witho
 
 ```
                  Browser (SPA: Svelte 5, embedded in the hub)
-                         │  HTTPS: REST (cookie session), polling
+                         │  HTTPS: REST (cookie session), polling   Scripts: REST (API token)
                          ▼
  ┌───────────────────────── hub (single Go binary) ─────────────────────────┐
  │ HTTP router (net/http ServeMux) + auth/sessions + access + audit         │
@@ -143,7 +143,7 @@ These win over any other file on conflict.
 | Workspace scope | Every top-level object of Stages 1–5 has a required, immutable `workspace` relation (hub-level alerting rows excepted); children inherit it via their parent; workspace routes live under `/api/watchet/w/{ws}/`, the router resolves membership before the handler, store queries always filter by the workspace; every user write is audited |
 | Stable identifiers | Never reused or renamed once issued: workspace slugs, Sentry `int_id`s, agent/server ids, alert-link URLs (`/w/<slug>/...`), env names, route paths (O-6) |
 | SQL and dependencies | SQL only in `internal/hub/db` and module `store.go` files (PostgreSQL-ready discipline, O-4); every third-party module listed with its reason in `docs/deps.md` |
-| HTTP routes | Under `/api/watchet/` (e.g. `/api/watchet/health`); workspace content under `/api/watchet/w/{ws}/`, hub-level monitoring under `/api/watchet/hub/`; plain handlers, each registered with an access policy (no generic CRUD); writes go through `db.Write` with the access check and audit row inside the transaction |
+| HTTP routes | Under `/api/watchet/` (e.g. `/api/watchet/health`); workspace content under `/api/watchet/w/{ws}/`, hub-level monitoring under `/api/watchet/hub/`; plain handlers, each registered with an access policy (no generic CRUD); writes go through `db.Write` with the access check and audit row inside the transaction; workspace routes marked `httpx.Open` also take [API tokens](api.md) and are in the generated [reference](api-reference.md) (Stage 26) |
 | Agent transport | Single WebSocket at `/api/watchet/agent/ws`, `Authorization: Bearer <agent token>`; JSON messages with a `type` field; feature stages add message types, config sections, reports and commands through the Stage 1 registries |
 | Sentry ingest | Sentry-compatible paths `/api/{project}/envelope/` and `/api/{project}/store/` (fixed by the SDK protocol) |
 | Environment variables | Prefix `WATCHET_` (e.g. `WATCHET_DATA_DIR`, `WATCHET_ENCRYPTION_KEY`, `WATCHET_PUBLIC_URL`, `WATCHET_HUB_URL`, `WATCHET_AGENT_TOKEN`); flag wins over env over default |

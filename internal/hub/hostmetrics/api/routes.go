@@ -23,15 +23,22 @@ type Routes struct {
 
 func (a Routes) Register(r *httpx.Router) {
 	ws := r.Workspace("/api/watchet/w/{ws}")
-	ws.Handle("GET /servers/live", access.Member, a.live)
+	ws.Handle("GET /servers/live", access.Member, a.live,
+		httpx.Open("Current load of every server"))
 	ws.Handle("GET /servers/sparklines", access.Member, a.sparklines)
-	ws.Handle("GET /servers/{id}/latest", access.Member, a.latest)
+	ws.Handle("GET /servers/{id}/latest", access.Member, a.latest,
+		httpx.Open("Latest metrics of a server"))
 	slots := make(chan struct{}, seriesInWork)
-	ws.Handle("GET /servers/{id}/metrics", access.Member, inTurn(slots, a.series), httpx.Deadline(5*time.Second))
-	ws.Handle("GET /servers/{id}/metrics/disks", access.Member, inTurn(slots, a.disks), httpx.Deadline(5*time.Second))
-	ws.Handle("GET /servers/{id}/metrics/temperatures", access.Member, inTurn(slots, a.temperatures), httpx.Deadline(5*time.Second))
-	ws.Handle("GET /servers/{id}/metrics/fans", access.Member, inTurn(slots, a.fans), httpx.Deadline(5*time.Second))
-	ws.Handle("GET /servers/{id}/metrics/containers", access.Member, inTurn(slots, a.containers), httpx.Deadline(5*time.Second))
+	ws.Handle("GET /servers/{id}/metrics", access.Member, inTurn(slots, a.series), httpx.Deadline(5*time.Second),
+		httpx.Open("Metrics of a server over time", "from", "to", "res", "fields"))
+	ws.Handle("GET /servers/{id}/metrics/disks", access.Member, inTurn(slots, a.disks), httpx.Deadline(5*time.Second),
+		httpx.Open("Disk metrics of a server over time", "from", "to", "res"))
+	ws.Handle("GET /servers/{id}/metrics/temperatures", access.Member, inTurn(slots, a.temperatures), httpx.Deadline(5*time.Second),
+		httpx.Open("Temperatures of a server over time", "from", "to", "res"))
+	ws.Handle("GET /servers/{id}/metrics/fans", access.Member, inTurn(slots, a.fans), httpx.Deadline(5*time.Second),
+		httpx.Open("Fan speeds of a server over time", "from", "to", "res"))
+	ws.Handle("GET /servers/{id}/metrics/containers", access.Member, inTurn(slots, a.containers), httpx.Deadline(5*time.Second),
+		httpx.Open("CPU and memory of a container over time", "name", "from", "to", "res"))
 }
 
 // seriesInWork is half of the database's reader connections: long chart queries must leave the rest to other reads.

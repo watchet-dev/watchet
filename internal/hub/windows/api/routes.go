@@ -37,13 +37,20 @@ func (a Routes) Register(r *httpx.Router) error {
 		}
 	}
 	ws := r.Workspace("/api/watchet/w/{ws}")
-	ws.Handle("GET /maintenance", access.Member, a.list)
-	ws.Handle("GET /maintenance/history", access.Member, a.history)
-	ws.Handle("POST /maintenance", manage, a.create)
-	ws.Handle("POST /maintenance/start", manage, a.start)
-	ws.Handle("PATCH /maintenance/{id}", manage, a.update)
-	ws.Handle("DELETE /maintenance/{id}", manage, a.remove)
-	ws.Handle("POST /maintenance/runs/{id}/end", manage, a.end)
+	ws.Handle("GET /maintenance", access.Member, a.list,
+		httpx.Open("List maintenance windows ahead and running"))
+	ws.Handle("GET /maintenance/history", access.Member, a.history,
+		httpx.Open("List past maintenance, newest first", "limit", "cursor"))
+	ws.Handle("POST /maintenance", manage, a.create,
+		httpx.Open("Plan a maintenance window"))
+	ws.Handle("POST /maintenance/start", manage, a.start,
+		httpx.Open("Start maintenance now for a number of minutes"))
+	ws.Handle("PATCH /maintenance/{id}", manage, a.update,
+		httpx.Open("Change a maintenance window"))
+	ws.Handle("DELETE /maintenance/{id}", manage, a.remove,
+		httpx.Open("Delete a maintenance window"))
+	ws.Handle("POST /maintenance/runs/{id}/end", manage, a.end,
+		httpx.Open("End running maintenance now"))
 	return nil
 }
 

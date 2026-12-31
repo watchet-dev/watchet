@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/netip"
+	"reflect"
 	"runtime/debug"
 	"slices"
 	"strings"
@@ -45,6 +46,8 @@ type RouteInfo struct {
 	BodyLimit                                  int64
 	RequestDeadline, ReadTimeout, WriteTimeout time.Duration
 	ConfirmAction                              string
+	// Doc describes a route that is open to API tokens, nil for every other route.
+	Doc *Doc
 }
 
 type route struct {
@@ -99,6 +102,26 @@ func ObserveStatus(observe func(int)) RouteOption {
 // Upgrade removes HTTP connection deadlines for a machine protocol upgrade.
 func Upgrade() RouteOption { return func(r *route) { r.upgrade = true } }
 
+// Doc describes an open route in the API reference (S26-DOC-1): what it does and its query parameters. The types of its
+// body and its answer are recorded from real calls, see RecordShapes.
+type Doc struct {
+	Summary string
+	Query   []string
+	// Fields are the names a body may set when it is decoded into a map, see Takes.
+	Fields []string
+}
+
+// Open lets API tokens call the route and puts it into the API reference. The route's shape is then a promise to
+// people's scripts: see docs/api.md.
+func Open(summary string, query ...string) RouteOption {
+	return func(r *route) { r.Doc = &Doc{Summary: summary, Query: query} }
+}
+
+// Takes names the fields of an open route's body for the API reference, where the body is a map and not a struct.
+func Takes(fields ...string) RouteOption {
+	return func(r *route) { r.Doc.Fields = fields }
+}
+
 // Confirm records the action whose confirmation a write handler verifies.
 func Confirm(action string) RouteOption { return func(r *route) { r.ConfirmAction = action } }
 
@@ -116,6 +139,7 @@ type RouterDeps struct {
 	TrustedProxies []netip.Prefix
 
 	Authenticate        func(*http.Request) (*http.Request, Identity, error)
+	AuthenticateToken   func(*http.Request, string) (*http.Request, Identity, error)
 	AuthenticateMachine func(*http.Request, string) (*http.Request, func(), error)
 	ResolveWorkspace    func(*http.Request, string) (*http.Request, WorkspaceAccess, error)
 }
@@ -128,6 +152,7 @@ type Router struct {
 	frozen              bool
 	routes              []RouteInfo
 	byPattern           map[string]*route
+	shapes              ShapeRecorder
 	responses           [4]atomic.Uint64
 }
 
@@ -168,6 +193,9 @@ func (r *Router) handle(pattern string, p access.Policy, h Handler, workspace bo
 	}
 	if entry.upgrade && p.MachineKind() == "" {
 		panic(errors.New("protocol upgrades require a machine policy"))
+	}
+	if entry.Doc != nil && (!workspace || entry.ConfirmAction != "") {
+		panic(errors.New("only workspace routes without a confirmation are open to API tokens"))
 	}
 	if entry.cors && p.MachineKind() == "" {
 		panic(errors.New("CORS requires a machine policy"))
@@ -222,6 +250,14 @@ func (w *WorkspaceRouter) Handle(pattern string, p access.Policy, h Handler, opt
 	}
 	w.router.handle(method+" "+w.prefix+path, p, h, true, opts)
 }
+
+// ShapeRecorder receives the Go type of a route's decoded body (in) or of its successful JSON answer.
+type ShapeRecorder func(pattern string, in bool, t reflect.Type)
+
+// RecordShapes reports the types of bodies and answers to a test that writes the API reference; the hub never sets it.
+func (r *Router) RecordShapes(record ShapeRecorder) { r.shapes = record }
+
+type shapeKey struct{}
 
 // Routes returns every route in registration order.
 func (r *Router) Routes() []RouteInfo { return slices.Clone(r.routes) }
@@ -340,6 +376,10 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	routePattern = pattern
+	if r.shapes != nil {
+		response.shape = func(t reflect.Type) { r.shapes(pattern, false, t) }
+		req = req.WithContext(context.WithValue(ctx, shapeKey{}, func(t reflect.Type) { r.shapes(pattern, true, t) }))
+	}
 	if machineOnly && entry.HostClass == UIHost {
 		r.render(response, req, notFound())
 		return
@@ -428,6 +468,7 @@ func NewServer(addr string, h http.Handler) *http.Server {
 
 type responseWriter struct {
 	http.ResponseWriter
+	shape  func(reflect.Type)
 	status int
 	head   bool
 	id     string

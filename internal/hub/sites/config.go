@@ -3,6 +3,7 @@ package sites
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"net"
 	"net/netip"
 	"net/url"
@@ -69,16 +70,7 @@ func validateSite(input Fields, site Site, savedURL string, headers map[string]s
 	site.DNSRecords, site.Conditions = slices.Clone(site.DNSRecords), slices.Clone(site.Conditions)
 	var headerJSON json.RawMessage
 	errors := httpx.FieldErrors{}
-	fields, err := decodeFields(input, map[string]any{
-		"type": &site.Type, "host": &site.Host, "port": &site.Port,
-		"name": &site.Name, "url": &site.URL, "method": &site.Method, "body": &site.Body, "headers": &headerJSON,
-		"interval_s": &site.IntervalS, "timeout_ms": &site.TimeoutMS, "expected_status": &site.ExpectedStatus,
-		"keyword": &site.Keyword, "keyword_mode": &site.KeywordMode, "conditions": &site.Conditions,
-		"follow_redirects": &site.FollowRedirects, "tls_skip_verify": &site.InsecureTLS, "tags": &site.Tags, "fail_threshold": &site.FailThreshold,
-		"latency_threshold_ms": &site.LatencyThresholdMS, "check_ssl": &site.CheckSSL, "check_domain": &site.CheckDomain,
-		"muted_until_ms": &site.MutedUntilMS, "group_id": &site.GroupID,
-		"dns_type": &site.DNSType, "dns_mode": &site.DNSMode, "dns_records": &site.DNSRecords, "dns_server": &site.DNSServer,
-	}, errors)
+	fields, err := decodeFields(input, siteInputs(&site, &headerJSON), errors)
 	if err != nil {
 		return Site{}, nil, nil, err
 	}
@@ -283,6 +275,42 @@ func normalizeTags(tags []string) bool {
 	return err == nil && len(encoded) <= 400
 }
 
+// siteInputs are the fields of a site's body and where each is decoded.
+func siteInputs(site *Site, headers *json.RawMessage) map[string]any {
+	return map[string]any{
+		"type": &site.Type, "host": &site.Host, "port": &site.Port,
+		"name": &site.Name, "url": &site.URL, "method": &site.Method, "body": &site.Body, "headers": headers,
+		"interval_s": &site.IntervalS, "timeout_ms": &site.TimeoutMS, "expected_status": &site.ExpectedStatus,
+		"keyword": &site.Keyword, "keyword_mode": &site.KeywordMode, "conditions": &site.Conditions,
+		"follow_redirects": &site.FollowRedirects, "tls_skip_verify": &site.InsecureTLS, "tags": &site.Tags, "fail_threshold": &site.FailThreshold,
+		"latency_threshold_ms": &site.LatencyThresholdMS, "check_ssl": &site.CheckSSL, "check_domain": &site.CheckDomain,
+		"muted_until_ms": &site.MutedUntilMS, "group_id": &site.GroupID,
+		"dns_type": &site.DNSType, "dns_mode": &site.DNSMode, "dns_records": &site.DNSRecords, "dns_server": &site.DNSServer,
+	}
+}
+
+// SiteFields are the names a site's body may set (S26-DOC-1).
+func SiteFields() []string {
+	return slices.Sorted(maps.Keys(siteInputs(new(Site), new(json.RawMessage))))
+}
+
+// targetInputs are the fields of a certificate host's body and where each is decoded.
+func targetInputs(target *SSLTarget, create bool) map[string]any {
+	inputs := map[string]any{
+		"enabled": &target.Enabled, "muted_until_ms": &target.MutedUntilMS, "check_domain": &target.CheckDomain,
+		"group_id": &target.GroupID, "warn_days": &target.WarnDays,
+	}
+	if create {
+		inputs["host"], inputs["port"] = &target.Host, &target.Port
+	}
+	return inputs
+}
+
+// TargetFields are the names a certificate host's body may set (S26-DOC-1).
+func TargetFields(create bool) []string {
+	return slices.Sorted(maps.Keys(targetInputs(new(SSLTarget), create)))
+}
+
 func decodeFields(input Fields, known map[string]any, fields httpx.FieldErrors) ([]string, error) {
 	names := make([]string, 0, len(input))
 	for name, raw := range input {
@@ -314,15 +342,11 @@ func decodeFields(input Fields, known map[string]any, fields httpx.FieldErrors) 
 
 // validateTarget takes warning days above critDays, the common critical threshold, when a write changes them (S23-WRN-1).
 func validateTarget(input Fields, target SSLTarget, create bool, now time.Time, critDays int, allow allowAddress, policy egress.Policy) (SSLTarget, []string, error) {
-	known := map[string]any{
-		"enabled": &target.Enabled, "muted_until_ms": &target.MutedUntilMS, "check_domain": &target.CheckDomain,
-		"group_id": &target.GroupID, "warn_days": &target.WarnDays,
-	}
 	stored := target.WarnDays
 	if create {
 		target.Enabled, target.Port, target.CheckDomain = true, 443, true
-		known["host"], known["port"] = &target.Host, &target.Port
 	}
+	known := targetInputs(&target, create)
 	fields := httpx.FieldErrors{}
 	names, err := decodeFields(input, known, fields)
 	if err != nil {

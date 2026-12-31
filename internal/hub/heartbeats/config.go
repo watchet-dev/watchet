@@ -30,6 +30,9 @@ func (Fields) Validate() httpx.FieldErrors { return nil }
 // knownFields are the fields a body may set; group_id is resolved by the caller, which can read the groups.
 var knownFields = []string{"name", "schedule_kind", "period_s", "cron", "time_zone", "grace_s", "muted_until_ms", "group_id"}
 
+// BodyFields are the names a heartbeat's body may set (S26-DOC-1).
+func BodyFields() []string { return slices.Clone(knownFields) }
+
 func invalid(fields httpx.FieldErrors, name, code, message string) {
 	if _, exists := fields[name]; !exists {
 		fields[name] = httpx.FieldError{Code: code, Message: message}

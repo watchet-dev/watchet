@@ -23,6 +23,10 @@ Pages for people who change Watchet itself. The user guides are listed in the
   health registry.
 - Register every route with a policy. Use `RegisterMachineAuth` for a machine credential and `RegisterAction`
   for access actions. Check access and call the audit writer in the same transaction as a user write.
+- Mark a workspace route with `httpx.Open` to let [API tokens](../api.md) call it, unless it asks for a password, runs
+  something on a server or hands out a secret. Scripts then depend on its fields: add new ones freely, name a removed or
+  renamed one in the changelog. `UPDATE_API_REFERENCE=1 go test ./internal/hub/access -run S26_DOC_1` writes the reference.
+  Ask `access.Allowed` for a permission inside a handler, never the membership itself: a token may have fewer rights.
 - Extend workspace lifecycle through `OnCreate`, `OnStatusChange`, `OnMemberChange` and `RegisterCounter`.
   Register restore work with `selfbackup.OnRestore`.
 - Register encrypted fields with `secrets.RegisterField`. Add settings as typed, namespaced migration columns.

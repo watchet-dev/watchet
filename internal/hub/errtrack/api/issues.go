@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strconv"
 
+	"github.com/watchet-dev/watchet/internal/hub/access"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/errtrack"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
@@ -101,6 +102,11 @@ func (a Routes) bulk(w http.ResponseWriter, r *http.Request) error {
 	b, err := httpx.Decode[bulkBody](r)
 	if err != nil {
 		return err
+	}
+	if b.Action == bulkDelete {
+		if err := access.MayDelete(r.Context()); err != nil {
+			return err
+		}
 	}
 	return a.write(w, r, triage, 200, func(ctx context.Context, tx *db.Tx, ws string) (any, error) {
 		updated := 0

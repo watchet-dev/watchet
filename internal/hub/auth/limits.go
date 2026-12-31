@@ -37,7 +37,7 @@ type limits struct {
 	pair, ip, net, email        *ratelimit.Limiter
 	confirmSession, confirmUser *ratelimit.Limiter
 	hashIP, hashUser            *ratelimit.Limiter
-	codeUser                    *ratelimit.Limiter
+	codeUser, apiToken          *ratelimit.Limiter
 	delayed                     chan struct{}
 	signIns                     *ratelimit.InWork
 }
@@ -52,6 +52,7 @@ func newLimits(c clock.Clock) limits {
 		confirmSession: newLimit("confirm_session", 5), confirmUser: newLimit("confirm_user", 10),
 		hashIP: newLimit("hash_ip", 60), hashUser: newLimit("hash_user", 60),
 		codeUser: ratelimit.New(c, ratelimit.Rule{Name: "code_user", Events: 20, Per: time.Hour}, 4096),
+		apiToken: ratelimit.New(c, ratelimit.Rule{Name: "api_token", Events: 120, Per: time.Minute}, 4096),
 		signIns:  ratelimit.NewInWork(20, 100, 1000),
 	}
 }
@@ -86,7 +87,7 @@ func (s *Service) ChargeSignIn(ip netip.Addr) {
 }
 
 func (l *limits) all() []*ratelimit.Limiter {
-	return []*ratelimit.Limiter{l.pair, l.ip, l.net, l.email, l.confirmSession, l.confirmUser, l.hashIP, l.hashUser, l.codeUser}
+	return []*ratelimit.Limiter{l.pair, l.ip, l.net, l.email, l.confirmSession, l.confirmUser, l.hashIP, l.hashUser, l.codeUser, l.apiToken}
 }
 
 func emailKey(email string) string {

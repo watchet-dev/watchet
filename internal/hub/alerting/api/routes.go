@@ -42,14 +42,22 @@ func (a *Routes) Register(r *httpx.Router) error {
 		}
 	}
 	ws := r.Workspace(root + "/w/{ws}")
-	ws.Handle("GET /alert-rules", access.Member, a.listRules)
-	ws.Handle("POST /alert-rules", alertsManage, a.createRule)
-	ws.Handle("GET /alert-rules/{id}", access.Member, a.getRule)
-	ws.Handle("PATCH /alert-rules/{id}", alertsManage, a.patchRule)
-	ws.Handle("DELETE /alert-rules/{id}", alertsManage, a.deleteRule)
-	ws.Handle("GET /incidents", access.Member, a.listIncidents)
-	ws.Handle("GET /incidents/{id}", access.Member, a.getIncident)
-	ws.Handle("POST /incidents/{id}/ack", access.Developer, a.ackIncident)
+	ws.Handle("GET /alert-rules", access.Member, a.listRules,
+		httpx.Open("List alert rules", "limit", "cursor"))
+	ws.Handle("POST /alert-rules", alertsManage, a.createRule,
+		httpx.Open("Create an alert rule"))
+	ws.Handle("GET /alert-rules/{id}", access.Member, a.getRule,
+		httpx.Open("Read an alert rule"))
+	ws.Handle("PATCH /alert-rules/{id}", alertsManage, a.patchRule,
+		httpx.Open("Change an alert rule"))
+	ws.Handle("DELETE /alert-rules/{id}", alertsManage, a.deleteRule,
+		httpx.Open("Delete an alert rule"))
+	ws.Handle("GET /incidents", access.Member, a.listIncidents,
+		httpx.Open("List incidents", "state", "source_type", "source_id", "kind", "limit", "cursor"))
+	ws.Handle("GET /incidents/{id}", access.Member, a.getIncident,
+		httpx.Open("Read an incident"))
+	ws.Handle("POST /incidents/{id}/ack", access.Developer, a.ackIncident,
+		httpx.Open("Acknowledge an incident; asks for alerts.manage"))
 	hub := root + "/hub"
 	r.Handle("GET "+hub+"/alert-rules", access.Admin, a.listRules)
 	r.Handle("POST "+hub+"/alert-rules", access.Admin, a.createRule)
