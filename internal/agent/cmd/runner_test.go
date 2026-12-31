@@ -211,10 +211,19 @@ func TestS1_AGT_11_RetryFailedJournalWrite(t *testing.T) {
 	if runs != 1 {
 		t.Fatalf("handler ran %d times, want 1", runs)
 	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if len(r.running) != 0 || len(r.slots) != 0 {
-		t.Fatalf("running %d, slots %d after the result was journaled", len(r.running), len(r.slots))
+	// The slot is released just after the result is sent, outside the lock.
+	deadline = time.Now().Add(3 * time.Second)
+	for {
+		r.mu.Lock()
+		running, slots := len(r.running), len(r.slots)
+		r.mu.Unlock()
+		if running == 0 && slots == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("running %d, slots %d after the result was journaled", running, slots)
+		}
+		time.Sleep(time.Millisecond)
 	}
 }
 

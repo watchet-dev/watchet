@@ -1,6 +1,6 @@
 name: CI
-# Run with -race because the reference Pi has a 39-bit address space. Include the tagged results needed by trace.
-# The full verification suite runs locally with `make verify RACE=0` before a push (S0-CI-1).
+# The whole suite under the race detector, which the reference Pi cannot run (39-bit address space), in parallel jobs
+# (S0-CI-1). `trace` puts their results together: the coverage gates and the requirement IDs need all of them.
 # Only the public repository runs the jobs (owner, 2026-12-15); fuzz runs nightly and when started by hand
 # (owner, 2026-12-16). A crasher fails the job, and its input is printed in the log for testdata/fuzz.
 # A change only to project memory or to these notes starts no run (owner, 2026-12-16). Specs and evidence still
@@ -29,8 +29,35 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels the run of its previous one. Every other run is a group of its own.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
+  # `make test` in parts. The matrix counts to SHARDS in the Makefile (checked by internal/archtest).
   test:
+    if: github.repository == 'watchet-dev/watchet' && github.event_name != 'schedule'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.5'
+      # The ping tests (S11-EGR-4, S11-PNG-1) need unprivileged ICMP sockets, which the runner leaves off.
+      - run: sudo sysctl -w net.ipv4.ping_group_range='0 2147483647'
+      - run: make test-shard SHARD=${{ matrix.shard }}
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: results-shard-${{ matrix.shard }}
+          path: dist/shard-*
+          overwrite: true
+  acceptance:
     if: github.repository == 'watchet-dev/watchet' && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
@@ -40,7 +67,28 @@ jobs:
           go-version: '1.27.5'
       # The ping tests (S11-EGR-4, S11-PNG-1) need unprivileged ICMP sockets, which the runner leaves off.
       - run: sudo sysctl -w net.ipv4.ping_group_range='0 2147483647'
-      - run: make test test-hostproc itest memtest trace REQUIRE_STORAGE=0 REQUIRE_BACKUP=0
+      - run: make test-sites test-hostproc itest memtest
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: results-acceptance
+          path: dist/test-*.json
+          overwrite: true
+  trace:
+    needs: [test, acceptance]
+    if: github.repository == 'watchet-dev/watchet' && github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.5'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: results-*
+          path: dist
+          merge-multiple: true
+      - run: make merge-shards trace REQUIRE_STORAGE=0 REQUIRE_BACKUP=0
   fuzz:
     if: github.repository == 'watchet-dev/watchet' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest

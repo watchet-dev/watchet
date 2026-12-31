@@ -285,7 +285,8 @@ create-admin … --password-stdin` in the container), `backup` (a self-backup no
 ## Make targets
 
 `build` (hub for the host) · `agents` (the release files in `dist/release/`, S8-BLD-1) · `build-all` (hub for
-linux/amd64, linux/arm64, darwin/arm64) · `test` (`go test -race -shuffle=on -count=1 ./...` with coverage) · `lint` ·
+linux/amd64, linux/arm64, darwin/arm64) · `test` (`go test -race -shuffle=on -count=1 ./...` with coverage) · `test-shard`
+and `merge-shards` (`test` in parts, for CI) · `lint` ·
 `itest` (acceptance, tag `itest`) · `proxytest` (tag `proxytest`, needs Docker) · `memtest` (`go test -tags
 memtest ./tools/memtest`) · `fuzz` (every fuzz target for `FUZZTIME`, default 30 s) · `trace` · `size` (`go test
 -tags size ./tools/size` after `build-all`) · `web` (runs the frontend build when `web/package.json`
@@ -294,11 +295,15 @@ test, coverage gates, trace, itest, size; no fuzz, owner 2026-12-16).
 
 ## CI (`.github/workflows/ci.yml`)
 
-- **S0-CI-1** `ci.yml` runs only what the reference Pi cannot (owner, 2026-11-25). On pull requests to `main` and
-  pushes to `main`, and only in `watchet-dev/watchet` (owner, 2026-12-15), it runs `test` (`make test` with
-  `-race`, coverage gates, `make trace`); `fuzz` with 60 s per target runs nightly and when started by hand (owner, 2026-12-16). Everything
-  else (lint, `build-all`, `size`, itest, proxytest, memtest and the trace over all results) runs locally with `make verify RACE=0` before every push, and the push report names
-  its result `[review]`.
+- **S0-CI-1** On pull requests to `main` and pushes to `main`, and only in `watchet-dev/watchet` (owner, 2026-12-15),
+  `ci.yml` runs in parallel jobs: `test` (`make test-shard`: the packages of `make test` in `SHARDS` parts, with
+  `-race`), `acceptance` (`test-sites`, `test-hostproc`, `itest`, `memtest`) and, after both, `trace` (`make
+  merge-shards`: the results of the parts together, which fails when a package finished in no part, and the coverage
+  gates; `make trace` over all results). `tools/shard.sh` puts every package into exactly one part. A new push to a pull
+  request cancels the run of its previous one; a run of `main` is never cancelled. `fuzz` with 60 s per target runs
+  nightly and when started by hand (owner, 2026-12-16). No job
+  runs `lint`, `webcheck`, `size`, `notices`, `test-storage`, `acceptance-stage5`, `itest-backup`, `itest-s3`,
+  `itest-sftp`, `proxytest` and `installtest`: they are steps of `make verify` only.
 - **S0-CI-2** Every third-party action is pinned by commit SHA; the default token permission is `contents: read`;
   `ci.yml` and `release.yml` are the only workflows, and only `release.yml` gets write permissions: `contents:
   write` for the release and `packages: write` for the image (checked by a test in `internal/archtest` that reads the

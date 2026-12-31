@@ -573,6 +573,31 @@ func backupImportAllowed(file, imported string) bool {
 	return true
 }
 
+// workflowTargets returns the make targets of each job of a workflow, without the variables passed to them.
+func workflowTargets(body string) map[string][]string {
+	targets := make(map[string][]string)
+	inJobs, job := false, ""
+	for raw := range strings.Lines(body) {
+		if !strings.HasPrefix(raw, " ") && strings.TrimSpace(raw) != "" {
+			inJobs = strings.HasPrefix(raw, "jobs:")
+		}
+		if name, ok := strings.CutPrefix(raw, "  "); inJobs && ok && !strings.HasPrefix(name, " ") && !strings.HasPrefix(name, "#") {
+			job = strings.TrimSuffix(strings.TrimSpace(name), ":")
+		}
+		command, ok := strings.CutPrefix(strings.TrimSpace(raw), "- run: make ")
+		if !ok {
+			continue
+		}
+		for _, word := range strings.Fields(command) {
+			if strings.Contains(word, "=") {
+				break
+			}
+			targets[job] = append(targets[job], word)
+		}
+	}
+	return targets
+}
+
 // workflowTriggers returns the trimmed lines of a workflow's `on:` block, comments dropped.
 func workflowTriggers(body string) []string {
 	var lines []string
