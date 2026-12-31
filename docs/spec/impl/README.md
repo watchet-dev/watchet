@@ -43,9 +43,9 @@ testable without it.
 
 ## How a stage is run
 
-1. **Hand-over.** The implementer gets `stage-N/00-brief.md`. It names the reading order, the rules, and the work
-   packages (WP), done one at a time in order: `07-work-packages.md` in Stage 0, `05-work-packages.md` in
-   Stages 1 to 5.
+1. **Hand-over.** The implementer gets the first file of the stage. It names the reading order, the rules and, in a large
+   stage, the work packages (WP), done one at a time in order. A file with the details of the packages is deleted once
+   the stage is built; those of Stages 0 to 5 are in the git history.
 2. **Per work package.** Tests first for the WP's requirement IDs, then code, then the WP's check command, then
    one commit. The WP report lists the IDs covered, the check output and anything not done.
 3. **Stage acceptance.** `make verify` green (lint, tests with `-race`, coverage gates, architecture tests,

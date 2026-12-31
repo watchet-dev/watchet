@@ -28,8 +28,7 @@ systemd, the requirement files win.
    - [05-operations.md](05-operations.md) — CLI, self-backup and restore, health, metrics, jobs, heartbeat, SPA and
      agent serving, deployment, CI and release;
    - [06-verification.md](06-verification.md) — test levels and harness, acceptance scenarios, fuzzing, coverage,
-     evidence, the reviewer checklist, the stage Definition of Done;
-   - [07-work-packages.md](07-work-packages.md) — the ordered work packages you execute.
+     evidence, the reviewer checklist, the stage Definition of Done.
 
 You do not need the other stages' specs. Later stages are mentioned only where Stage 0 must leave an
 extension point for them; build the extension point, never the later feature.
@@ -108,7 +107,7 @@ knows they are deliberate.
 
 ## Work packages
 
-Execute in order; each depends on the ones before it. Details in [07-work-packages.md](07-work-packages.md).
+The stage was built in these packages, in order. Their details are in the git history.
 
 | WP | Delivers |
 |---|---|
