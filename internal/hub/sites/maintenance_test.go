@@ -2,6 +2,7 @@ package sites
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"slices"
 	"testing"
@@ -176,6 +177,27 @@ func TestS2_REV_1_S2_SCH_8_WorkspaceLifecycle(t *testing.T) {
 		plan := s.scope(key)
 		if plan.rev != int64(i+2) || (plan.interval > 0) != (state == workspaces.Active) {
 			t.Fatalf("scope after %s = %+v", state, plan)
+		}
+	}
+}
+
+func TestS2_RUN_9_NoCheckInASuspendedWorkspace(t *testing.T) {
+	t.Parallel()
+	d, writer := fixtureWriter(t)
+	if err := d.Write(t.Context(), func(tx *db.Tx) error {
+		_, err := tx.ExecContext(tx.Context(), "INSERT INTO ssl_targets (id,workspace_id,host,port,auto_created,created,updated) VALUES ('target','one','shop.example.net',443,0,0,0)")
+		return errors.Join(err, workspaces.SetStatus(tx.Context(), tx, "one", workspaces.Suspended))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// The scopes still hold what they held before the suspension; without probes a check would panic.
+	s := &Service{db: d, clock: writer.clock, writer: writer, scopes: map[schedule.Key]checkScope{
+		"site:site":  {workspace: "one", interval: time.Minute},
+		"ssl:target": {workspace: "one", interval: time.Hour},
+	}}
+	for key := range s.scopes {
+		if out, err := s.run(t.Context(), key, schedule.Scheduled); err != nil || out.(resultOutcome).disposition != resultDropped {
+			t.Errorf("%s: %+v, %v", key, out, err)
 		}
 	}
 }

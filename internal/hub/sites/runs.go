@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/sites/domain"
 	"github.com/watchet-dev/watchet/internal/hub/sites/probe"
 	"github.com/watchet-dev/watchet/internal/hub/sites/schedule"
+	"github.com/watchet-dev/watchet/internal/hub/workspaces"
 )
 
 // confirmation shares one netcheck probe between failed runs. Its 4 s budget is real time, like a socket deadline:
@@ -60,6 +62,9 @@ func (g *confirmation) run(ctx context.Context, cancel context.CancelFunc, call 
 	close(call.done)
 }
 
+// uncountedTLSRetry is when a certificate check that says nothing, because the hub was offline, runs again.
+const uncountedTLSRetry = 5 * time.Minute
+
 func needsRetry(trigger schedule.Trigger, res resultOutcome) bool {
 	return trigger == schedule.Scheduled && res.disposition == applied && !res.check.OK && res.status != down
 }
@@ -68,6 +73,14 @@ func (s *Service) run(ctx context.Context, key schedule.Key, trigger schedule.Tr
 	scope := s.scope(key)
 	if scope.workspace == "" {
 		return resultOutcome{disposition: resultDropped}, nil
+	}
+	// A suspension commits just before it takes the plans out of the scheduler.
+	ws, err := workspaces.ByID(ctx, s.db.Reader(), scope.workspace)
+	if errors.Is(err, db.ErrNotFound) || err == nil && ws.Status != workspaces.Active {
+		return resultOutcome{disposition: resultDropped}, nil
+	}
+	if err != nil {
+		return nil, err
 	}
 	source, id, _ := strings.Cut(string(key), ":")
 	if source == "ssl" {
@@ -90,8 +103,7 @@ func (s *Service) run(ctx context.Context, key schedule.Key, trigger schedule.Tr
 	if err != nil {
 		return nil, err
 	}
-	// A check the hub could not make has nothing to confirm: its result is stored uncounted (S2-RUN-7, S11-PNG-3).
-	offline := !res.OK && !probe.Unavailable(res.Error) && !s.confirm.online(ctx)
+	offline := !res.OK && s.hubOffline(ctx, res.Error, resolvedName(site, res.Error))
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
@@ -120,11 +132,54 @@ func (s *Service) runTLS(ctx context.Context, scope checkScope, id string, trigg
 		return resultOutcome{}, err
 	}
 	observation := s.tls.Check(ctx, scope.workspace, target.Host, target.Port)
-	offline := !observation.Connected && !s.confirm.online(ctx)
+	offline := !observation.Connected && s.hubOffline(ctx, observation.Error, lookupName(target.Host, observation.Error))
 	if ctx.Err() != nil {
 		return resultOutcome{}, ctx.Err()
 	}
+	if offline || probe.Unavailable(observation.Error) {
+		// The next check on schedule is half a day away.
+		s.scheduler.After(schedule.Key("ssl:"+id), uncountedTLSRetry, schedule.Retry, target.Rev) //nolint:contextcheck // The retry belongs to the schedule after this run returns.
+	}
 	return s.commitResult(ctx, resultInput{workspace: scope.workspace, id: id, rev: target.Rev, tls: &observation, offline: offline})
+}
+
+// hubOffline reports whether a failed check says more about the hub than about its target: the hub has no connection,
+// or the check needed the hub's name servers and they answer nothing (S2-RUN-3, S2-RUN-8). name is empty when the
+// failure cannot come from a lookup.
+func (s *Service) hubOffline(ctx context.Context, failure, name string) bool {
+	// A check the hub could not make has nothing to confirm: its result is stored uncounted (S2-RUN-7, S11-PNG-3).
+	if probe.Unavailable(failure) {
+		return false
+	}
+	resolves := make(chan bool, 1)
+	go func() { resolves <- name == "" || s.dns.HubResolves(ctx, name) }()
+	return !s.confirm.online(ctx) || !<-resolves
+}
+
+// resolvedName returns the name whose lookup may explain the failure of a site's check.
+func resolvedName(site Site, failure string) string {
+	switch {
+	case site.Type == typeHTTP:
+		host, _, err := tlsAddress(site.URL)
+		if err != nil {
+			return ""
+		}
+		return lookupName(host, failure)
+	case site.Type != typeDNS:
+		return lookupName(site.Host, failure)
+	case site.DNSServer != "":
+		return lookupName(serverHost(site.DNSServer), failure)
+	case strings.HasPrefix(failure, "connect: "), failure == "dns: query refused": // The hub's own name server refused.
+		return site.Host
+	}
+	return lookupName(site.Host, failure)
+}
+
+func lookupName(host, failure string) string {
+	if _, err := netip.ParseAddr(host); err == nil || !probe.LookupFailed(failure) {
+		return ""
+	}
+	return host
 }
 
 func (s *Service) commitResult(ctx context.Context, row resultInput) (resultOutcome, error) {

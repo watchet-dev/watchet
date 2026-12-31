@@ -51,6 +51,7 @@ type DNSTarget struct {
 // DNSNetwork reaches the hub's name servers and, under a workspace's egress policy, the ones a user names.
 type DNSNetwork interface {
 	Resolvers() []netip.AddrPort
+	LookupHost(ctx context.Context, host string) ([]netip.Addr, error)
 	HubDialContext(ctx context.Context, network, address string) (net.Conn, error)
 	AllowPrivate(ctx context.Context, workspaceID string) (bool, error)
 	ResolveWorkspace(ctx context.Context, workspaceID, host string) ([]netip.Addr, error)
