@@ -71,7 +71,7 @@ type settingsMeta struct {
 	PublicURL       *change  `json:"public_url,omitempty"`
 	MachineURL      *change  `json:"machine_url,omitempty"`
 	NetcheckTargets *change  `json:"netcheck_targets,omitempty"`
-	// lowered: the hub keeps less history or fewer archives than before.
+	// lowered: the hub keeps less history or fewer archives than before, or makes them at other times.
 	lowered bool
 }
 
@@ -205,6 +205,7 @@ func (a *Routes) merge(s settings.Settings, b settingsPatch) (settings.Settings,
 		}
 		if s.SelfBackupCron != *b.SelfBackupCron {
 			s.SelfBackupCron = *b.SelfBackupCron
+			meta.lowered = true
 			meta.Fields = append(meta.Fields, "self_backup_cron")
 		}
 	}

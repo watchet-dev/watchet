@@ -324,12 +324,24 @@ func (s *Service) auditAndPublish(ctx context.Context, trigger string, info Info
 	return errors.Join(err, publishErr)
 }
 
+// retain keeps the newest archive of each of the newest keep days that have one, and the newest keep archives: many
+// archives of one day never push out the days before it (S0-BAK-2).
 func retain(dir string, keep int) error {
 	items, err := listArchives(dir)
 	if err != nil || len(items) <= keep {
 		return err
 	}
-	for _, old := range items[keep:] {
+	days := map[string]bool{}
+	for i, old := range items {
+		at, _, _ := archiveOrder(old.Name)
+		day := at.Format(time.DateOnly)
+		newest := !days[day] && len(days) < keep
+		if newest {
+			days[day] = true
+		}
+		if newest || i < keep {
+			continue
+		}
 		if removeErr := os.Remove(filepath.Join(dir, old.Name)); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
 			err = errors.Join(err, removeErr)
 		}

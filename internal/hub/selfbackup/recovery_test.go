@@ -12,6 +12,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/app"
 	"github.com/watchet-dev/watchet/internal/hub/apptest"
 	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/jobs"
 	"github.com/watchet-dev/watchet/internal/hub/selfbackup"
 )
 
@@ -116,7 +117,10 @@ func TestS0_BAK_8_RestoreHoldsWorkspacePurges(t *testing.T) {
 // Many archives of one day push out no earlier day (S0-BAK-2); nothing that the newest keep archives cover goes either.
 func TestS0_BAK_2_ArchivesAreKeptByDays(t *testing.T) {
 	h, a := fixture(t)
-	admin := h.Login(apptest.AdminEmail, apptest.Password)
+	// The scheduled archive would run beside the ones made here.
+	if err := a.Jobs.Reschedule("selfbackup", jobs.Every(365*24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
 	h.Exec(t, "UPDATE settings SET self_backup_keep=3")
 	for day := range 4 {
 		if day > 0 {
@@ -140,7 +144,7 @@ func TestS0_BAK_2_ArchivesAreKeptByDays(t *testing.T) {
 	if len(daily) != 3 {
 		t.Fatalf("one archive a day, 3 days kept: %v", daily)
 	}
-	admin = h.Login(apptest.AdminEmail, apptest.Password)
+	admin := h.Login(apptest.AdminEmail, apptest.Password)
 	for range 6 {
 		h.Clock().Advance(time.Minute)
 		firstArchive(t, admin, a)

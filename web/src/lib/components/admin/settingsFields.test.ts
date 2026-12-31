@@ -29,6 +29,11 @@ describe('confirmFor', () => {
 		{ name: 'nothing for a raised limit', body: { self_backup_keep: 9, retention_raw_h: 72 } },
 		{ name: 'fewer archives', body: { self_backup_keep: 5 }, want: 'settings.retention' },
 		{
+			name: 'another self-backup schedule',
+			body: { self_backup_cron: '0 0 1 1 *' },
+			want: 'settings.retention'
+		},
+		{
 			name: 'less history',
 			body: { self_backup_keep: 9, retention_raw_h: 24 },
 			want: 'settings.retention'
