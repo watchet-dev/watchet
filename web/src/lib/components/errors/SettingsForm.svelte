@@ -1,6 +1,6 @@
 <script lang="ts">
-	// Project settings form: sends only the changed fields (PATCH, S4-API-6). The parent re-creates it
-	// (keyed by `updated`) when the project changes, so the draft starts from the saved values.
+	// Project settings form: sends only the changed fields (PATCH, S4-API-6). When the project changes under the open
+	// form (a mute, another member's save), the fields the user changed keep their input and the others follow it.
 	import NumberInput from '#lib/components/common/NumberInput.svelte';
 	import { untrack } from 'svelte';
 	import { api, ws } from '#lib/api/http.js';
@@ -9,7 +9,7 @@
 	import Segmented from '#lib/components/common/Segmented.svelte';
 	import { fieldErr } from './format.js';
 	import { errorMessage } from '#lib/utils/errors.js';
-	import { lines, projectChanges } from './logic.js';
+	import { lines, projectChanges, rebaseDraft } from './logic.js';
 	import PlatformPicker from './PlatformPicker.svelte';
 	import PrivacyFields from './PrivacyFields.svelte';
 	import SwitchField from '#lib/components/common/SwitchField.svelte';
@@ -26,13 +26,23 @@
 		origins: p.allowed_origins.join('\n'),
 		envs: p.alert_envs.join('\n')
 	});
+	/** The saved values the draft is compared with. */
+	let base = $state.raw(untrack(() => fromProject(project)));
 	let draft = $state(untrack(() => fromProject(project)));
+	$effect(() => {
+		const next = fromProject(project);
+		untrack(() => rebase(base, next));
+	});
+	function rebase(from: typeof base, next: typeof base) {
+		draft = rebaseDraft(from, draft, next);
+		base = next;
+	}
 	let busy = $state(false);
 	let err = $state<unknown>(null);
 	let saved = $state(false);
 
 	const body = $derived(
-		projectChanges(project, {
+		projectChanges(base, {
 			...draft,
 			name: draft.name.trim(),
 			allowed_origins: lines(draft.origins),
@@ -46,8 +56,12 @@
 		busy = true;
 		err = null;
 		saved = false;
+		const sent = $state.snapshot(draft);
 		try {
-			onsaved(await api.patch<ProjectDetail>(ws(slug, `/errors/projects/${project.id}`), body));
+			const p = await api.patch<ProjectDetail>(ws(slug, `/errors/projects/${project.id}`), body);
+			// The hub may have tidied what was sent; only input since then stays.
+			rebase(sent, fromProject(p));
+			onsaved(p);
 			saved = true;
 		} catch (x) {
 			err = x;

@@ -177,6 +177,16 @@ export function projectChanges(before: Project, draft: ProjectInput): ProjectInp
 	return out;
 }
 
+/**
+ * The settings draft over a newer project: fields changed since `base` keep their input, all others take the new
+ * values. A line just begun is input too, so spaces and line breaks count.
+ */
+export function rebaseDraft<T extends object>(base: T, draft: T, next: T): T {
+	const out = { ...next };
+	for (const k in next) if (JSON.stringify(base[k]) !== JSON.stringify(draft[k])) out[k] = draft[k];
+	return out;
+}
+
 export const IGNORE_OPTIONS = [
 	{ key: 'forever', body: {} },
 	{ key: '1h', body: { ignore_for_s: 3600 } },
