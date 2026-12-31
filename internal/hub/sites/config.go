@@ -36,8 +36,8 @@ const (
 // httpOnly are the fields TCP, ping and DNS checks refuse (S11-VAL-3, S22-VAL-5). The domain check rides on the certificate
 // target of an HTTPS site, so it is HTTP-only like check_ssl.
 var httpOnly = []string{
-	"url", "method", "body", "headers", "expected_status", "keyword", "keyword_mode", "follow_redirects",
-	"tls_skip_verify", "check_ssl", "check_domain",
+	"url", "method", "body", "headers", "expected_status", "keyword", "keyword_mode", "conditions",
+	"follow_redirects", "tls_skip_verify", "check_ssl", "check_domain",
 }
 
 // siteRules is what validateSite checks a write against besides the stored site.
@@ -55,7 +55,7 @@ func validSiteDefaults() Site {
 	return Site{
 		Type: typeHTTP, Method: "GET", FollowRedirects: true, IntervalS: 60, TimeoutMS: 10000,
 		ExpectedStatus: "200-399", KeywordMode: "contains", FailThreshold: 2, Tags: []string{}, CheckDomain: true,
-		DNSRecords: []string{},
+		DNSRecords: []string{}, Conditions: []probe.Condition{},
 	}
 }
 
@@ -65,16 +65,16 @@ func validateSite(input Fields, site Site, savedURL string, headers map[string]s
 		site = validSiteDefaults()
 	}
 	stored := site.Type
-	// Decoding writes into the slice, which the caller's site shares.
-	site.DNSRecords = slices.Clone(site.DNSRecords)
+	// Decoding writes into the slices, which the caller's site shares.
+	site.DNSRecords, site.Conditions = slices.Clone(site.DNSRecords), slices.Clone(site.Conditions)
 	var headerJSON json.RawMessage
 	errors := httpx.FieldErrors{}
 	fields, err := decodeFields(input, map[string]any{
 		"type": &site.Type, "host": &site.Host, "port": &site.Port,
 		"name": &site.Name, "url": &site.URL, "method": &site.Method, "body": &site.Body, "headers": &headerJSON,
 		"interval_s": &site.IntervalS, "timeout_ms": &site.TimeoutMS, "expected_status": &site.ExpectedStatus,
-		"keyword": &site.Keyword, "keyword_mode": &site.KeywordMode, "follow_redirects": &site.FollowRedirects,
-		"tls_skip_verify": &site.InsecureTLS, "tags": &site.Tags, "fail_threshold": &site.FailThreshold,
+		"keyword": &site.Keyword, "keyword_mode": &site.KeywordMode, "conditions": &site.Conditions,
+		"follow_redirects": &site.FollowRedirects, "tls_skip_verify": &site.InsecureTLS, "tags": &site.Tags, "fail_threshold": &site.FailThreshold,
 		"latency_threshold_ms": &site.LatencyThresholdMS, "check_ssl": &site.CheckSSL, "check_domain": &site.CheckDomain,
 		"muted_until_ms": &site.MutedUntilMS, "group_id": &site.GroupID,
 		"dns_type": &site.DNSType, "dns_mode": &site.DNSMode, "dns_records": &site.DNSRecords, "dns_server": &site.DNSServer,
@@ -255,6 +255,7 @@ func validateSiteSettings(site *Site, fields httpx.FieldErrors) {
 		site.LatencyThresholdMS > site.TimeoutMS) {
 		addField(fields, "latency_threshold_ms", "out_of_range", "expected zero or 100 to 60000 milliseconds within the timeout")
 	}
+	validateConditions(site.Conditions, site.Method, fields)
 	status, err := probe.ParseStatusSet(site.ExpectedStatus)
 	if err != nil {
 		addField(fields, "expected_status", "invalid", err.Error())
@@ -289,7 +290,19 @@ func decodeFields(input Fields, known map[string]any, fields httpx.FieldErrors) 
 		if !found {
 			return nil, &httpx.Error{Status: 400, Code: "bad_request", Message: "unknown request field"}
 		}
-		nullable := name == "muted_until_ms" || name == "group_id"
+		// A decoder writes through a pointer that is set, which the caller's stored value shares, and keeps the fields of
+		// an element that the new one leaves out.
+		switch pointer := value.(type) {
+		case *[]probe.Condition:
+			*pointer = nil
+		case **int:
+			*pointer = nil
+		case **int64:
+			*pointer = nil
+		case **string:
+			*pointer = nil
+		}
+		nullable := name == "muted_until_ms" || name == "group_id" || name == "warn_days"
 		if !nullable && bytes.Equal(raw, []byte("null")) || json.Unmarshal(raw, value) != nil {
 			addField(fields, name, "invalid", "field has the wrong type")
 		}
@@ -299,11 +312,13 @@ func decodeFields(input Fields, known map[string]any, fields httpx.FieldErrors) 
 	return names, nil
 }
 
-func validateTarget(input Fields, target SSLTarget, create bool, now time.Time, allow allowAddress, policy egress.Policy) (SSLTarget, []string, error) {
+// validateTarget takes warning days above critDays, the common critical threshold, when a write changes them (S23-WRN-1).
+func validateTarget(input Fields, target SSLTarget, create bool, now time.Time, critDays int, allow allowAddress, policy egress.Policy) (SSLTarget, []string, error) {
 	known := map[string]any{
 		"enabled": &target.Enabled, "muted_until_ms": &target.MutedUntilMS, "check_domain": &target.CheckDomain,
-		"group_id": &target.GroupID,
+		"group_id": &target.GroupID, "warn_days": &target.WarnDays,
 	}
+	stored := target.WarnDays
 	if create {
 		target.Enabled, target.Port, target.CheckDomain = true, 443, true
 		known["host"], known["port"] = &target.Host, &target.Port
@@ -323,6 +338,9 @@ func validateTarget(input Fields, target SSLTarget, create bool, now time.Time, 
 		if target.Port < 1 || target.Port > 65535 {
 			addField(fields, "port", "out_of_range", "expected port 1 to 65535")
 		}
+	}
+	if own := target.WarnDays; own != nil && (*own < 1 || *own > maxWarnDays || *own <= critDays && (stored == nil || *own != *stored)) {
+		addField(fields, "warn_days", "out_of_range", "expected up to 365 days and more than the critical threshold")
 	}
 	if target.AutoCreated && input["muted_until_ms"] != nil {
 		addField(fields, "muted_until_ms", "not_allowed", "mute the linked sites")

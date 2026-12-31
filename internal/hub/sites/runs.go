@@ -266,6 +266,7 @@ func (s *Service) probeRequest(workspace string, site Site) (probe.Request, erro
 	return probe.Request{
 		WorkspaceID: workspace, URL: site.URL, Method: site.Method, Body: []byte(body), Headers: headers,
 		Timeout: time.Duration(site.TimeoutMS) * time.Millisecond, ExpectedStatus: status,
-		Keyword: site.Keyword, KeywordMode: site.KeywordMode, FollowRedirects: site.FollowRedirects, InsecureTLS: site.InsecureTLS,
+		Keyword: site.Keyword, KeywordMode: site.KeywordMode, Conditions: site.Conditions,
+		FollowRedirects: site.FollowRedirects, InsecureTLS: site.InsecureTLS,
 	}, nil
 }

@@ -3,6 +3,7 @@
 	import type { CheckResult } from '#lib/api/types/sites.js';
 	import StatusBadge from '#lib/components/common/StatusBadge.svelte';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import { reasonText } from './conditions.js';
 	import { latency } from './format.js';
 
 	type Props = { result: CheckResult };
@@ -20,5 +21,7 @@
 		{#if result.status_code}<span class="font-mono">HTTP {result.status_code}</span>{/if}
 		<span class="text-text-secondary tabular-nums">{latency(result.latency_ms)}</span>
 	</div>
-	{#if result.error}<p class="font-mono text-xs break-words text-danger">{result.error}</p>{/if}
+	{#if result.error}<p class="font-mono text-xs break-words text-danger">
+			{reasonText(result.error)}
+		</p>{/if}
 </div>

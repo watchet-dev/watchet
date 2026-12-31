@@ -13,6 +13,7 @@
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import { reasonText } from './conditions.js';
 	import { ago, latency } from './format.js';
 
 	/** `http` shows the status code column, which the other checks do not have. */
@@ -54,7 +55,7 @@
 						<Table.Head>{t('sites.checks.trigger')}</Table.Head>
 						{#if http}<Table.Head class="text-right">{t('sites.checks.code')}</Table.Head>{/if}
 						<Table.Head class="text-right">{t('sites.col.response')}</Table.Head>
-						<Table.Head>{t('sites.checks.error')}</Table.Head>
+						<Table.Head class="w-2/5 min-w-56">{t('sites.checks.error')}</Table.Head>
 					</Table.Row>
 				</Table.Header>
 				<Table.Body>
@@ -71,9 +72,9 @@
 							<Table.Cell class="text-right">{latency(c.latency_ms)}</Table.Cell>
 							<Table.Cell
 								class="max-w-0 truncate font-mono text-xs text-danger"
-								title={c.error ?? ''}
+								title={reasonText(c.error ?? '')}
 							>
-								{c.error ?? ''}
+								{reasonText(c.error ?? '')}
 							</Table.Cell>
 						</Table.Row>
 					{/each}

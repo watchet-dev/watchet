@@ -26,6 +26,7 @@ const target = (state: DomainState, days: number | null = null, error = ''): SSL
 	stale: false,
 	error: null,
 	check_domain: false,
+	warn_days: null,
 	domain_on: state !== 'off',
 	domain: 'example.com',
 	domain_expires_ms: null,

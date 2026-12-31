@@ -18,6 +18,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/groups"
 	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/quota"
+	"github.com/watchet-dev/watchet/internal/hub/settings"
 	"github.com/watchet-dev/watchet/internal/hub/sites/schedule"
 	"github.com/watchet-dev/watchet/internal/hub/workspaces"
 	"github.com/watchet-dev/watchet/internal/redact"
@@ -152,7 +153,7 @@ func (s *Service) CreateSite(ctx context.Context, tx *db.Tx, limits *quota.Servi
 func targetChanged(previous, site Site) bool {
 	return site.URL != previous.URL || site.Host != previous.Host || !samePort(site.Port, previous.Port) ||
 		site.DNSType != previous.DNSType || site.DNSMode != previous.DNSMode || site.DNSServer != previous.DNSServer ||
-		!slices.Equal(site.DNSRecords, previous.DNSRecords)
+		!slices.Equal(site.DNSRecords, previous.DNSRecords) || !slices.Equal(site.Conditions, previous.Conditions)
 }
 
 // PatchSite applies a revision, updates SSL links and resets the consecutive counters. A new target runs a
@@ -500,7 +501,11 @@ func (s *Service) CreateTarget(ctx context.Context, tx *db.Tx, limits *quota.Ser
 	if err != nil {
 		return SSLTarget{}, err
 	}
-	target, _, err := validateTarget(input, SSLTarget{}, true, tx.Now(), s.egress.Allows, egress.Policy{AllowPrivate: private})
+	cfg, err := settings.Get(ctx, tx)
+	if err != nil {
+		return SSLTarget{}, err
+	}
+	target, _, err := validateTarget(input, SSLTarget{}, true, tx.Now(), cfg.SSLCritD, s.egress.Allows, egress.Policy{AllowPrivate: private})
 	if err == nil {
 		err = groups.Require(ctx, tx, ws, target.GroupID)
 	}
@@ -523,6 +528,11 @@ func (s *Service) CreateTarget(ctx context.Context, tx *db.Tx, limits *quota.Ser
 	if err := insertTarget(ctx, tx, ws, target); err != nil {
 		return SSLTarget{}, err
 	}
+	if target.WarnDays != nil {
+		if err := s.setWarnDays(ctx, tx, ws, target); err != nil {
+			return SSLTarget{}, err
+		}
+	}
 	if err := auditConfig(ctx, tx, ws, actor, "ssl.create", "ssl", target.ID, targetMeta{Host: target.Host, Port: target.Port}); err != nil {
 		return SSLTarget{}, err
 	}
@@ -538,7 +548,11 @@ func (s *Service) PatchTarget(ctx context.Context, tx *db.Tx, ws, actor, id stri
 	if err != nil {
 		return SSLTarget{}, err
 	}
-	target, names, err := validateTarget(input, previous, false, tx.Now(), s.egress.Allows, egress.Policy{})
+	cfg, err := settings.Get(ctx, tx)
+	if err != nil {
+		return SSLTarget{}, err
+	}
+	target, names, err := validateTarget(input, previous, false, tx.Now(), cfg.SSLCritD, s.egress.Allows, egress.Policy{})
 	if err == nil && input["group_id"] != nil {
 		err = groups.Require(ctx, tx, ws, target.GroupID)
 	}
@@ -558,16 +572,32 @@ func (s *Service) PatchTarget(ctx context.Context, tx *db.Tx, ws, actor, id stri
 	if err := updateTarget(ctx, tx, ws, target); err != nil {
 		return SSLTarget{}, err
 	}
+	warned := !samePort(previous.WarnDays, target.WarnDays)
+	if warned {
+		if err := s.setWarnDays(ctx, tx, ws, target); err != nil {
+			return SSLTarget{}, err
+		}
+	}
 	if err := s.syncDomainCheck(ctx, tx, ws, id); err != nil {
 		return SSLTarget{}, err
 	}
 	if err := auditConfig(ctx, tx, ws, actor, "ssl.update", "ssl", id, meta); err != nil {
 		return SSLTarget{}, err
 	}
-	if err := s.queueTargetPlan(ctx, tx, ws, id, false); err != nil {
+	// A changed threshold may open or close an alert, so the certificate is checked at once.
+	if err := s.queueTargetPlan(ctx, tx, ws, id, warned); err != nil {
 		return SSLTarget{}, err
 	}
 	return readTarget(ctx, tx, ws, id)
+}
+
+// setWarnDays stores the warning days of a target in its override of the ssl_expiry rule (S23-WRN-2).
+func (s *Service) setWarnDays(ctx context.Context, tx *db.Tx, ws string, target SSLTarget) error {
+	days := 0
+	if target.WarnDays != nil {
+		days = *target.WarnDays
+	}
+	return s.engine.SetThreshold(ctx, tx, ws, sslExpiry, target.ID, float64(days))
 }
 
 // DeleteTarget removes a standalone target and resolves its incidents.

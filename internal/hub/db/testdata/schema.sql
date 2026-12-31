@@ -1025,7 +1025,9 @@ CREATE TABLE "sites" (
     dns_records          TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(dns_records)
                              AND json_type(dns_records) = 'array' AND json_array_length(dns_records) <= 20
                              AND length(dns_records) <= 16384),
-    dns_server           TEXT NOT NULL DEFAULT '' CHECK (length(dns_server) <= 270 AND dns_server = lower(dns_server)), rid TEXT CHECK (length(rid) BETWEEN 1 AND 64),
+    dns_server           TEXT NOT NULL DEFAULT '' CHECK (length(dns_server) <= 270 AND dns_server = lower(dns_server)), conditions TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(conditions)
+    AND json_type(conditions) = 'array' AND json_array_length(conditions) <= 10 AND length(conditions) <= 8192
+    AND (type = 'http' OR conditions = '[]')), rid TEXT CHECK (length(rid) BETWEEN 1 AND 64),
     CHECK (timeout_ms < interval_s * 1000),
     CHECK (latency_threshold_ms <= timeout_ms),
     CHECK (method = 'POST' OR body = ''),

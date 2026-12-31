@@ -15,6 +15,7 @@
 	import IncidentFacts from '#lib/components/incidents/IncidentFacts.svelte';
 	import { kindLabel } from '#lib/components/notifications/kinds.js';
 	import { severityTone } from '#lib/components/overview/summary.js';
+	import { reasonText } from '#lib/components/sites/conditions.js';
 	import IncidentMessages from '#lib/components/status/IncidentMessages.svelte';
 	import { onStatusPages } from '#lib/components/status/public.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -99,10 +100,10 @@
 		{#if res.error}<ErrorState error={res.error} onretry={res.refresh} class="mb-5" />{/if}
 		<section class="{card} p-5">
 			<h2 class="text-xs text-text-tertiary">{t('incidents.col.reason')}</h2>
-			<p class="mt-0.5 mb-5 text-sm break-words">{x.last_reason || x.cause || '—'}</p>
+			<p class="mt-0.5 mb-5 text-sm break-words">{reasonText(x.last_reason || x.cause) || '—'}</p>
 			{#if x.cause && x.last_reason && x.cause !== x.last_reason}
 				<h2 class="text-xs text-text-tertiary">{t('incidents.detail.cause')}</h2>
-				<p class="mt-0.5 mb-5 text-sm break-words text-text-secondary">{x.cause}</p>
+				<p class="mt-0.5 mb-5 text-sm break-words text-text-secondary">{reasonText(x.cause)}</p>
 			{/if}
 			<IncidentFacts {slug} {x} rule={rule?.data} {now} />
 		</section>

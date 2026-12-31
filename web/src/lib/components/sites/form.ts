@@ -11,6 +11,12 @@ import type {
 	SiteMethod,
 	SiteType
 } from '#lib/api/types/sites.js';
+import {
+	conditionDrafts,
+	conditionRow,
+	validateConditions,
+	type ConditionRow
+} from './conditions.js';
 
 export const SITE_TYPES: SiteType[] = ['http', 'tcp', 'ping', 'dns'];
 export const DNS_TYPES: DnsType[] = ['A', 'AAAA', 'CNAME', 'MX', 'TXT', 'NS', 'CAA'];
@@ -50,6 +56,7 @@ export type SiteForm = {
 	expected_status: string;
 	keyword: string;
 	keyword_mode: KeywordMode;
+	conditions: ConditionRow[];
 	follow_redirects: boolean;
 	tls_skip_verify: boolean;
 	check_ssl: boolean;
@@ -100,6 +107,7 @@ export function emptyForm(): SiteForm {
 		expected_status: '200-399',
 		keyword: '',
 		keyword_mode: 'contains',
+		conditions: [],
 		follow_redirects: true,
 		tls_skip_verify: false,
 		check_ssl: true,
@@ -132,6 +140,7 @@ export function formFromSite(s: Site, now = Date.now()): SiteForm {
 		expected_status: s.expected_status,
 		keyword: s.keyword,
 		keyword_mode: s.keyword_mode,
+		conditions: s.conditions.map(conditionRow),
 		follow_redirects: s.follow_redirects,
 		tls_skip_verify: s.tls_skip_verify,
 		check_ssl: s.check_ssl,
@@ -203,6 +212,7 @@ export function toDraft(f: SiteForm): SiteDraft {
 		expected_status: f.expected_status.trim(),
 		keyword: f.method === 'HEAD' ? '' : f.keyword,
 		keyword_mode: f.keyword_mode,
+		conditions: conditionDrafts(f.conditions),
 		follow_redirects: f.follow_redirects,
 		tls_skip_verify: f.tls_skip_verify,
 		check_ssl: f.check_ssl && canCheckSsl(f),
@@ -230,6 +240,7 @@ export function validate(f: SiteForm): Record<string, string> {
 		if (!f.url.trim()) e.url = 'required';
 		else if (!HTTP_URL.test(f.url.trim())) e.url = 'scheme';
 		if (!validStatusSet(f.expected_status)) e.expected_status = 'status_set';
+		Object.assign(e, validateConditions(f.conditions, f.method === 'HEAD'));
 	} else {
 		const host = f.host.trim();
 		if (!host) e.host = 'required';

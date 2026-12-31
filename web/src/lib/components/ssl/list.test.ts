@@ -26,6 +26,7 @@ const target = (host: string, state: SSLState, port = 443, sites: string[] = [])
 	stale: false,
 	error: null,
 	check_domain: false,
+	warn_days: null,
 	domain_on: true,
 	domain: '',
 	domain_expires_ms: null,

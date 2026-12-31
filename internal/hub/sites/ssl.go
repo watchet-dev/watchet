@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/hub/alerting"
+	"github.com/watchet-dev/watchet/internal/hub/settings"
 	"github.com/watchet-dev/watchet/internal/hub/sites/probe"
 )
 
@@ -26,7 +27,17 @@ const (
 	// thresholdCleared resolves an expiry alert of a certificate or domain that was not renewed: the threshold changed.
 	thresholdCleared = "expiry threshold cleared"
 	hubOffline       = "hub offline"
+	maxWarnDays      = 365
 )
+
+// warnDays is the number of days before expiry from which a target warns: its own or the common one, never fewer than
+// the critical threshold, which stays common (S23-WRN-3).
+func warnDays(target SSLTarget, cfg settings.Settings) int {
+	if target.WarnDays == nil {
+		return cfg.SSLWarnD
+	}
+	return max(*target.WarnDays, cfg.SSLCritD)
+}
 
 func evaluateTLS(target SSLTarget, result probe.TLSResult, now time.Time, warn, crit int, linked, offline bool) (SSLTarget, []alertAction) {
 	target.LastCheckedMS = &result.CheckedMS

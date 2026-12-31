@@ -100,7 +100,6 @@
 		new Map((ssl.data ?? []).flatMap((x) => x.sites.map((s) => [s.id, x] as const)))
 	);
 	const certs = $derived(ssl.data ? ssl.data.filter(needsAttention).length : null);
-	const warnDays = $derived(auth.me?.thresholds.ssl_warn_d ?? 14);
 
 	let sheetOpen = $state(false);
 	let editId = $state<string | null>(null);
@@ -180,7 +179,7 @@
 		{/snippet}
 	</EmptyState>
 {:else}
-	<SitesStats {sum} {certs} {warnDays} {trend} />
+	<SitesStats {sum} {certs} {trend} />
 	<div class="mt-5 flex flex-col gap-4">
 		{#if sites.error}<ErrorState error={sites.error} onretry={sites.refresh} />{/if}
 		{#if notice}

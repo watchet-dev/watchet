@@ -8,8 +8,8 @@
 	import type { TrendRange } from './periods.js';
 
 	/** `trend`: the sparklines' period, which the average response covers. */
-	type Props = { sum: SitesSummary; certs: number | null; warnDays: number; trend: TrendRange };
-	let { sum, certs, warnDays, trend }: Props = $props();
+	type Props = { sum: SitesSummary; certs: number | null; trend: TrendRange };
+	let { sum, certs, trend }: Props = $props();
 </script>
 
 <div class="grid grid-cols-4 gap-4">
@@ -45,6 +45,6 @@
 		value={certs ?? '—'}
 		unit={t('sites.stat.need_attention')}
 		tone={certs ? 'warning' : undefined}
-		note={t('sites.stat.within', { n: warnDays })}
+		note={t('sites.stat.within')}
 	/>
 </div>

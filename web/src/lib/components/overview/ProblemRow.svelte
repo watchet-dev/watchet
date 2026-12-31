@@ -5,6 +5,7 @@
 	import { kindLabel } from '../notifications/kinds.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { formatDurationShort } from '#lib/utils/format.js';
+	import { reasonText } from '../sites/conditions.js';
 	import { sourceIcon } from './source.js';
 	import { toneTile } from '#lib/components/common/styles.js';
 	import { severityTone } from './summary.js';
@@ -39,7 +40,7 @@
 			{p.name}<span class="font-normal text-text-tertiary"> · {kindLabel(p.kind)}</span>
 		</p>
 		{#if p.reason}
-			<p class="text-[0.8125rem] leading-5 text-text-secondary">{p.reason}</p>
+			<p class="text-[0.8125rem] leading-5 text-text-secondary">{reasonText(p.reason)}</p>
 		{/if}
 	</div>
 	<span

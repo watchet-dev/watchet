@@ -37,6 +37,8 @@ export type SSLTarget = {
 	check_domain: boolean;
 	/** The domain check runs: its own switch or a linked site's (S12-CFG-1). */
 	domain_on: boolean;
+	/** Its own days before expiry to warn from, null for the common ones (S23-WRN-1). */
+	warn_days: number | null;
 	/** The registered domain found, '' before the first answer. */
 	domain: string;
 	domain_expires_ms: number | null;
@@ -50,8 +52,8 @@ export type SSLTarget = {
 };
 
 /**
- * Writable on create (S2-API-12); PATCH takes `enabled`, `muted_until_ms` and `check_domain` only, an
- * automatic target `enabled` only.
+ * Writable on create (S2-API-12); PATCH takes all but the host and the port, for an
+ * automatic target `enabled` and `warn_days` only.
  */
 export type SSLDraft = {
 	host: string;
@@ -59,5 +61,6 @@ export type SSLDraft = {
 	enabled: boolean;
 	muted_until_ms: number | null;
 	check_domain: boolean;
+	warn_days: number | null;
 	group_id: string | null;
 };

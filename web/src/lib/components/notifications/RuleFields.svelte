@@ -18,10 +18,20 @@
 		errors: RuleErrors;
 		kind: string;
 		hasThreshold: boolean;
+		/** The threshold is the warning days of one certificate, empty for the common ones. */
+		warnDays?: boolean;
 		mandatory: boolean;
 		channels: Channel[];
 	};
-	let { draft = $bindable(), errors, kind, hasThreshold, mandatory, channels }: Props = $props();
+	let {
+		draft = $bindable(),
+		errors,
+		kind,
+		hasThreshold,
+		warnDays = false,
+		mandatory,
+		channels
+	}: Props = $props();
 
 	function toggleChannel(id: string, on: boolean) {
 		draft.channel_ids = on ? [...draft.channel_ids, id] : draft.channel_ids.filter((x) => x !== id);
@@ -43,6 +53,25 @@
 					id="r-threshold"
 					step="any"
 					bind:value={() => numOfDraft(draft.threshold), (v) => (draft.threshold = draftOfNum(v))}
+					aria-invalid={!!errors.threshold}
+				/>
+			</Field>
+		{:else if warnDays}
+			<Field
+				id="r-threshold"
+				label={t('notifications.field.warn_days')}
+				help={t('notifications.field.warn_days_help')}
+				error={errors.threshold}
+			>
+				<NumberInput
+					id="r-threshold"
+					min="1"
+					max="365"
+					step="1"
+					bind:value={
+						() => (Number(draft.threshold) ? Number(draft.threshold) : null),
+						(v) => (draft.threshold = draftOfNum(v) || '0')
+					}
 					aria-invalid={!!errors.threshold}
 				/>
 			</Field>

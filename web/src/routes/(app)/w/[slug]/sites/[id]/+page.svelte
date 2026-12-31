@@ -46,6 +46,7 @@
 		siteTarget,
 		siteTone
 	} from '#lib/components/sites/format.js';
+	import { reasonText } from '#lib/components/sites/conditions.js';
 	import type { SiteAction } from '#lib/components/sites/list.js';
 
 	const slug = $derived(page.params.slug ?? '');
@@ -201,7 +202,7 @@
 		{:else if site.last_ok === false && site.last_error}
 			<Alert.Root variant="destructive">
 				<CircleAlert />
-				<Alert.Description>{site.last_error}</Alert.Description>
+				<Alert.Description>{reasonText(site.last_error)}</Alert.Description>
 			</Alert.Root>
 		{/if}
 

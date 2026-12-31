@@ -146,7 +146,7 @@ func TestS11_VAL_3_HTTPFieldsRefused(t *testing.T) {
 	t.Parallel()
 	values := map[string]string{
 		"url": `"https://example.test"`, "method": `"GET"`, "body": `""`, "headers": `{}`, "expected_status": `"200"`,
-		"keyword": `"ok"`, "keyword_mode": `"contains"`, "follow_redirects": `true`, "tls_skip_verify": `false`,
+		"keyword": `"ok"`, "keyword_mode": `"contains"`, "conditions": `[]`, "follow_redirects": `true`, "tls_skip_verify": `false`,
 		"check_ssl": `false`, "check_domain": `false`,
 	}
 	for _, name := range httpOnly {

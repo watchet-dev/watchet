@@ -10,6 +10,12 @@ export function siteFieldErrors(e: ApiError, type: SiteType): Record<string, str
 	const code = (field: string) => e.fields[field]?.code;
 	for (const k of ['url', 'host', 'dns_server'])
 		if (code(k) === 'not_allowed') errors[k] = t('sites.field.target_not_allowed');
+	for (const [k, f] of Object.entries(e.fields)) {
+		const part = CONDITION.exec(k)?.[1];
+		if (part === 'source' && f.code === 'not_allowed') errors[k] = t('sites.form.err.head');
+		if (part === 'name' && f.code === 'invalid') errors[k] = t('sites.form.err.condition_name');
+		if (part === 'value' && f.code === 'invalid') errors[k] = t('sites.form.err.number');
+	}
 	if (type !== 'dns') return errors;
 	if (code('host') === 'not_allowed') errors.host = t('sites.field.internal_name');
 	if (code('host') === 'invalid') errors.host = t('sites.form.err.dns_host');
@@ -17,3 +23,6 @@ export function siteFieldErrors(e: ApiError, type: SiteType): Record<string, str
 	if (code('dns_server') === 'invalid') errors.dns_server = t('sites.field.dns_server');
 	return errors;
 }
+
+/** A field of one condition: `conditions.<n>.<field>` (S23-VAL-1). */
+const CONDITION = /^conditions\.\d+\.(\w+)$/;

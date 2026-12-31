@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -28,6 +29,7 @@ type Request struct {
 	ExpectedStatus  StatusSet
 	Keyword         string
 	KeywordMode     string
+	Conditions      []Condition
 	FollowRedirects bool
 	InsecureTLS     bool
 }
@@ -185,15 +187,28 @@ func checkResponse(ctx context.Context, response *http.Response, r Request) stri
 	if !r.ExpectedStatus.Contains(response.StatusCode) {
 		return "status " + strconv.Itoa(response.StatusCode)
 	}
+	var body io.Reader = response.Body
+	var read []byte
+	if slices.ContainsFunc(r.Conditions, Condition.readsBody) {
+		var err error
+		if read, err = io.ReadAll(io.LimitReader(body, maxBody+1)); err != nil {
+			return bodyError(ctx, err)
+		}
+		body = bytes.NewReader(read)
+	}
+	if failure := checkKeyword(ctx, body, r); failure != "" {
+		return failure
+	}
+	return checkConditions(ctx, r.Conditions, response.Header, read)
+}
+
+func checkKeyword(ctx context.Context, body io.Reader, r Request) string {
 	if r.Keyword == "" {
 		return ""
 	}
-	found, err := findKeyword(io.LimitReader(response.Body, 1<<20), []byte(r.Keyword))
+	found, err := findKeyword(io.LimitReader(body, maxBody), []byte(r.Keyword))
 	if err != nil {
-		if text := errorText(ctx, err); text != requestFailed {
-			return text
-		}
-		return "http: body read failed"
+		return bodyError(ctx, err)
 	}
 	switch {
 	case found && r.KeywordMode == "not_contains":
@@ -203,6 +218,13 @@ func checkResponse(ctx context.Context, response *http.Response, r Request) stri
 	default:
 		return ""
 	}
+}
+
+func bodyError(ctx context.Context, err error) string {
+	if text := errorText(ctx, err); text != requestFailed {
+		return text
+	}
+	return "http: body read failed"
 }
 
 func errorText(ctx context.Context, err error) string {

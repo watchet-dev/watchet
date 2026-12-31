@@ -72,6 +72,12 @@ export const thresholdUnit = (kind: string) =>
 export const hasThreshold = (kind: string) =>
 	percent.has(kind) || celsius.has(kind) || kind === 'load';
 
+/**
+ * The override of "Certificate expires" holds the warning days of one certificate; 0 or none means the common ones, which
+ * a hub admin sets (S23-WRN-2).
+ */
+export const hasWarnDays = (kind: string) => kind === 'ssl_expiry';
+
 /** A threshold the hub evaluates: above 0, and at most 100 for a percentage (S3-THR-1). */
 export const validThreshold = (kind: string, n: number | null | undefined) =>
 	n != null && n > 0 && (!percent.has(kind) || n <= 100);
