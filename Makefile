@@ -219,6 +219,9 @@ build-agenttest-hub:
 	CGO_ENABLED=0 $(GO) build -tags agenttest -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet-agenttest ./cmd/hub
 
 itest: build build-failmigration build-alerttest-hub build-agenttest-agent build-agenttest-hub build-sitestest-hub
+	@# These builds, and a build cache just restored in CI, may still wait to be written. A hub that starts meanwhile waits for
+	@# the disk in the fsync of every migration, longer than a test allows a start.
+	sync
 	$(call tagged_test,itest,./test/acceptance,$(ITEST_FLAGS))
 
 # The five default profiles sleep through their 60 s windows together; the default -parallel (GOMAXPROCS) would
