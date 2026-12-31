@@ -8,7 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
+	"path/filepath"
 	"slices"
 	"sync"
 	"syscall"
@@ -98,9 +100,10 @@ func (s *Service) moveRepositories(ctx context.Context) error {
 	}
 	ctx, cancel := clock.WithTimeout(ctx, s.clock, moveRunLimit)
 	defer cancel()
+	leftover := s.removeMoved(ctx)
 	repos, err := reposToMove(ctx, s.db.Reader())
 	if err != nil {
-		return err
+		return errors.Join(leftover, err)
 	}
 	for _, record := range repos {
 		repo := record.repo
@@ -124,14 +127,43 @@ func (s *Service) moveRepositories(ctx context.Context) error {
 				// The fault is in this repository's files: it must not hold up the others.
 				continue
 			}
-			return nil
+			return leftover
 		}
 		if !finished {
 			// One repository at a time: the next run goes on with this one.
-			return nil
+			return leftover
 		}
 	}
-	return nil
+	return leftover
+}
+
+// removeMoved removes the disk directories that moved repositories left behind when the hub stopped or the removal
+// failed after the switch (S14-MOV-5).
+func (s *Service) removeMoved(ctx context.Context) error {
+	moved, err := movedRepos(ctx, s.db.Reader())
+	if err != nil {
+		return err
+	}
+	var result error
+	for _, record := range moved {
+		disk := diskObjects{base: s.base, server: record.repo.server}
+		if _, err := os.Lstat(filepath.Join(s.base, disk.liveDir())); notExist(err) {
+			continue
+		}
+		if err := s.removeMovedDirectory(ctx, record.repo, disk); err != nil {
+			result = errors.Join(result, fmt.Errorf("remove the moved repository of %s from the disk: %w", record.repo.name, err))
+		}
+	}
+	return result
+}
+
+func (s *Service) removeMovedDirectory(ctx context.Context, repo policyRepo, disk diskObjects) error {
+	st := s.policy.track(repo)
+	if err := st.files.LockContext(ctx); err != nil {
+		return err
+	}
+	defer st.files.Unlock()
+	return disk.removeLive()
 }
 
 // startMove marks a repository as moving unless maintenance is open or pending on it.
@@ -189,7 +221,7 @@ func (s *Service) moveRepository(ctx context.Context, repo policyRepo) (bool, er
 	}
 	defer root.Close()
 	if state == "copying" {
-		if err := s.copyFiles(ctx, root, disk, bucket, files); err != nil {
+		if err := s.copyFiles(ctx, repo, root, disk, bucket, files); err != nil {
 			return false, err
 		}
 		if err := s.db.Write(ctx, func(tx *db.Tx) error { return setMoveState(ctx, tx, repo.id, "verifying") }); err != nil {
@@ -197,7 +229,7 @@ func (s *Service) moveRepository(ctx context.Context, repo policyRepo) (bool, er
 		}
 		s.move.set(func(c *MoveCurrent) { c.Phase, c.FilesDone, c.BytesDone = "verifying", 0, 0 })
 	}
-	done, err := s.verifyFiles(ctx, root, disk, bucket, repo.id, files)
+	done, err := s.verifyFiles(ctx, repo, root, disk, bucket, files)
 	if err != nil || !done {
 		return false, err
 	}
@@ -205,7 +237,7 @@ func (s *Service) moveRepository(ctx context.Context, repo policyRepo) (bool, er
 }
 
 // copyFiles puts every disk file missing in the bucket or there with another size (S14-MOV-3).
-func (s *Service) copyFiles(ctx context.Context, root *os.Root, disk diskObjects, bucket *bucketObjects, files []moveFile) error {
+func (s *Service) copyFiles(ctx context.Context, repo policyRepo, root *os.Root, disk diskObjects, bucket *bucketObjects, files []moveFile) error {
 	current, err := bucket.currentFiles(ctx)
 	if err != nil {
 		return err
@@ -215,8 +247,7 @@ func (s *Service) copyFiles(ctx context.Context, root *os.Root, disk diskObjects
 			return err
 		}
 		if size, ok := current[file.ref.path()]; !ok || size != file.size {
-			err := bucket.putLocal(ctx, root, file.ref, disk.livePath(file.ref))
-			if err != nil && !notExist(err) {
+			if err := s.putMoved(ctx, repo, root, disk, bucket, file.ref); err != nil {
 				return err
 			}
 		}
@@ -225,9 +256,26 @@ func (s *Service) copyFiles(ctx context.Context, root *os.Root, disk diskObjects
 	return nil
 }
 
+// putMoved copies one disk file into the bucket; one deleted meanwhile is left out. A lock goes under the repository
+// lock, as its delete does: restic's delete would otherwise be undone by a copy in flight.
+func (s *Service) putMoved(ctx context.Context, repo policyRepo, root *os.Root, disk diskObjects, bucket *bucketObjects, ref objectRef) error {
+	if ref.kind == "locks" {
+		st := s.policy.track(repo)
+		if err := st.files.LockContext(ctx); err != nil {
+			return err
+		}
+		defer st.files.Unlock()
+	}
+	if err := bucket.putLocal(ctx, root, ref, disk.livePath(ref)); err != nil && !notExist(err) {
+		return err
+	}
+	return nil
+}
+
 // verifyFiles reads every disk file back from the bucket; a mismatch is put again and checked at the next run, unless
 // the disk file itself is damaged: another copy cannot verify, so it moves as it is and is noted as not good (S14-MOV-4).
-func (s *Service) verifyFiles(ctx context.Context, root *os.Root, disk diskObjects, bucket *bucketObjects, id string, files []moveFile) (bool, error) {
+func (s *Service) verifyFiles(ctx context.Context, repo policyRepo, root *os.Root, disk diskObjects, bucket *bucketObjects, files []moveFile) (bool, error) {
+	id := repo.id
 	s.move.mu.Lock()
 	if s.move.verified == nil {
 		s.move.verified = map[string]map[string]bool{}
@@ -255,7 +303,7 @@ func (s *Service) verifyFiles(ctx context.Context, root *os.Root, disk diskObjec
 			}
 			if !ok && !damaged {
 				done = false
-				if err := bucket.putLocal(ctx, root, file.ref, path); err != nil && !notExist(err) {
+				if err := s.putMoved(ctx, repo, root, disk, bucket, file.ref); err != nil {
 					return false, err
 				}
 				continue
@@ -351,7 +399,8 @@ func (s *Service) finishMove(ctx context.Context, repo policyRepo, disk diskObje
 	s.move.current, s.move.err, s.move.errMS = nil, "", 0
 	s.move.mu.Unlock()
 	if err := disk.removeLive(); err != nil {
-		return true, err
+		// The repository has moved: the next runs try the removal again (removeMoved).
+		slog.WarnContext(ctx, "moved backup repository stays on the disk", "repo_id", repo.id, "error", err)
 	}
 	record, err := policyRecordByID(ctx, s.db.Reader(), repo.id)
 	if err != nil {

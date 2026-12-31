@@ -335,6 +335,10 @@ func (s *Server) get(w http.ResponseWriter, r *http.Request, b *Bucket, key, ver
 	for name, value := range e.meta {
 		h.Set("X-Amz-Meta-"+name, value)
 	}
+	if e.lock != nil {
+		h.Set("X-Amz-Object-Lock-Mode", e.lock.Mode)
+		h.Set("X-Amz-Object-Lock-Retain-Until-Date", e.lock.Until.UTC().Format(time.RFC3339))
+	}
 	data, status := e.data, http.StatusOK
 	if spec, ok := strings.CutPrefix(r.Header.Get("Range"), "bytes="); ok && r.Method == http.MethodGet {
 		start, end, _ := strings.Cut(spec, "-")

@@ -238,7 +238,16 @@ func (s *Service) extendLock(ctx context.Context, repo policyRepo) error {
 		if strings.HasPrefix(item.Key, b.prefix+"locks/") {
 			return nil
 		}
-		return s.hub.client.Retain(ctx, item.Key, "", *lock)
+		err := s.hub.client.Retain(ctx, item.Key, "", *lock)
+		if err == nil || s3.StatusOf(err) == 0 {
+			return err
+		}
+		// A retention cannot be shortened: after the trash days went down, objects are locked past the new date.
+		object, headErr := s.hub.client.Head(ctx, item.Key, "")
+		if headErr != nil || object.LockedUntil.Before(lock.Until.Truncate(time.Second)) {
+			return err
+		}
+		return nil
 	}); err != nil {
 		return err
 	}

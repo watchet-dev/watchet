@@ -145,7 +145,9 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
   now plus that duration, except restic's `locks/` files, which restic deletes minutes later.
 - **S14-LCK-3** Job `backups_lock` (hourly) extends, for each active (neither archived nor frozen) hub-bucket
   repository whose last extension is at least 7 days old, the retention of every current version but `locks/` to
-  now plus the duration (PutObjectRetention), then records the time; a failure leaves the repository for the next run. A live object therefore stays locked for at
+  now plus the duration (PutObjectRetention), then records the time; a failure leaves the repository for the next run. An
+  object that refuses the new date because it is locked past it already, as after the trash days were lowered, is no
+  failure (HeadObject tells its date). A live object therefore stays locked for at
   least the trash period, whatever its upload date, and a deleted one stays locked in the trash.
 - **S14-LCK-4** With Object Lock on the hub bucket, trash pruning and `repo purge` leave versions the bucket refuses
   to delete (403, or MinIO's 400 `InvalidRequest`) and retry later; without it, a refusal fails the run.
@@ -161,14 +163,16 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
   accepted (run-now → 409 `invalid_state`). Its counters cover both, each name once.
 - **S14-MOV-3** Copy: every file of the disk repository (`config`, keys, locks, snapshots, index, data) missing in
   the bucket or there with another size is put with its modification time as `watchet-received`, with the
-  checksums of `S14-STO-2` and the Object Lock headers. A run resumes where the bucket stands.
+  checksums of `S14-STO-2` and the Object Lock headers. A run resumes where the bucket stands. A lock is copied under the
+  repository lock, so one that restic deletes meanwhile does not come back in the bucket.
 - **S14-MOV-4** Verify: every disk file is read back from the bucket; its size and SHA-256 must match (the name,
   or the disk file's hash for `config`). A mismatch puts that file again and verification goes on at the next run. When
   the bucket holds exactly what the disk holds, the file was damaged on the disk before the move: it is not put again,
   the move finishes with it, and its last transaction sends `backup_files_damaged` (source `backup_repo`, critical,
   point, mandatory) with the number of such files and the first one.
 - **S14-MOV-5** When every file verified, one write sets the repository's storage to the bucket and records the
-  move's start and end; then the disk repository directory is removed. Its trash on the disk stays until it
+  move's start and end; then the disk repository directory is removed. A directory that stays behind, because the hub
+  stopped or the removal failed, is no error of the move: the next runs remove it. Its trash on the disk stays until it
   expires (`S5-HK-1`) and is still read by the point-in-time view, `trash list` and `trash restore` (which puts a
   restored file into the bucket).
 - **S14-MOV-6** Progress (repositories left, the current one with files and bytes copied or verified of the

@@ -84,6 +84,12 @@ func reposToMove(ctx context.Context, q db.Querier) ([]policyRecord, error) {
 	return policyRecords(ctx, q, moveWhere+` ORDER BY r.move_state IS NULL, r.created_ms, r.id`)
 }
 
+// movedRepos are the repositories in the hub bucket that came from the disk. A server has one repository in hub storage,
+// so none of them has one on the disk again.
+func movedRepos(ctx context.Context, q db.Querier) ([]policyRecord, error) {
+	return policyRecords(ctx, q, `WHERE r.storage='bucket' AND r.target_id IS NULL AND r.moved_ms IS NOT NULL ORDER BY r.id`)
+}
+
 func moveTarget(ctx context.Context, q db.Querier, id string) (maintenanceTarget, error) {
 	record, err := policyRecordByID(ctx, q, id)
 	return maintenanceTarget{repo: record.repo, window: record.window, command: record.command}, err
