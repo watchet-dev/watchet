@@ -100,6 +100,9 @@ export default {
 	'servers.field.docker_alert_removed': 'Alert when a container is removed',
 	'servers.field.docker_alert_removed_hint':
 		'Off: a removed container is forgotten. On: it counts as down.',
+	'servers.field.docker_history': 'Keep the history of containers',
+	'servers.field.docker_history_hint':
+		'CPU and memory of up to 50 containers. The agent does not need a reinstall.',
 	'servers.docker.warning':
 		'Adds --docker: the agent joins the docker group, which is root-equivalent on this host.',
 	'servers.docker.reinstall':
@@ -268,6 +271,14 @@ export default {
 	'servers.containers.running': '{n} of {total} running',
 	'servers.containers.show_all': 'Show all {n}',
 	'servers.containers.down_since': 'down since {time}',
+	'servers.containers.history': 'History',
+	'servers.containers.history_of': 'History of {name}',
+	'servers.containers.history_off':
+		'The history of containers is off for this server, so nothing new is recorded.',
+	'servers.containers.history_settings': 'Open settings',
+	'servers.containers.history_wait':
+		'The first values appear a few minutes after the history is turned on.',
+	'servers.containers.cpu_info': 'Share of all cores of the server.',
 
 	'servers.incidents.none': 'No incidents for this server.',
 	'servers.incidents.open': 'Open',

@@ -105,6 +105,9 @@ export default {
 	'servers.field.docker_alert_removed': 'Оповещать об удалённом контейнере',
 	'servers.field.docker_alert_removed_hint':
 		'Выключено: удалённый контейнер забывается. Включено: он считается упавшим.',
+	'servers.field.docker_history': 'Хранить историю контейнеров',
+	'servers.field.docker_history_hint':
+		'CPU и память до 50 контейнеров. Переустанавливать агент не нужно.',
 	'servers.docker.warning':
 		'Добавляет --docker: агент входит в группу docker, а это равносильно root на этом сервере.',
 	'servers.docker.reinstall':
@@ -277,6 +280,14 @@ export default {
 	'servers.containers.running': 'работает {n} из {total}',
 	'servers.containers.show_all': 'Показать все {n}',
 	'servers.containers.down_since': 'не работает с {time}',
+	'servers.containers.history': 'История',
+	'servers.containers.history_of': 'История {name}',
+	'servers.containers.history_off':
+		'История контейнеров для этого сервера выключена, новые данные не записываются.',
+	'servers.containers.history_settings': 'Открыть настройки',
+	'servers.containers.history_wait':
+		'Первые данные появятся через несколько минут после включения истории.',
+	'servers.containers.cpu_info': 'Доля от всех ядер сервера.',
 
 	'servers.incidents.none': 'У этого сервера нет инцидентов.',
 	'servers.incidents.open': 'Открыт',

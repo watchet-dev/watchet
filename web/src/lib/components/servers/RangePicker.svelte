@@ -18,7 +18,7 @@
 	}
 </script>
 
-<div class="flex items-center justify-end gap-2">
+<div class="flex flex-wrap items-center justify-end gap-2">
 	<ToggleGroup.Root
 		type="single"
 		variant="outline"

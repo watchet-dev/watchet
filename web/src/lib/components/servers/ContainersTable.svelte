@@ -1,15 +1,22 @@
 <script lang="ts">
+	// Containers from the last sample and the stored list; `onhistory` gives each a button for its history.
+	import ChartLine from '@lucide/svelte/icons/chart-line';
 	import Pager from '#lib/components/common/Pager.svelte';
 	import { formatStamp } from '#lib/utils/time.js';
-	// Containers from the last sample and the stored list; history is (later).
 	import type { Container, DockerState } from '#lib/api/types/servers.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import StatusDot from '#lib/components/common/StatusDot.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
 	import { ago, bytes, num } from './format.js';
 
-	type Props = { docker: DockerState | null; containers: Container[]; compact?: boolean };
-	let { docker, containers, compact = false }: Props = $props();
+	type Props = {
+		docker: DockerState | null;
+		containers: Container[];
+		compact?: boolean;
+		onhistory?: (container: Container) => void;
+	};
+	let { docker, containers, compact = false, onhistory }: Props = $props();
 </script>
 
 {#if docker?.state === 'unavailable'}
@@ -66,6 +73,16 @@
 								</span>
 							</div>
 						</div>
+						{#if onhistory}
+							<Button
+								variant="ghost"
+								size="xs"
+								aria-label={t('servers.containers.history_of', { name: c.name })}
+								onclick={() => onhistory(c)}
+							>
+								<ChartLine />{t('servers.containers.history')}
+							</Button>
+						{/if}
 					</li>
 				{/each}
 			</ul>

@@ -47,6 +47,7 @@ export type Server = {
 	last_sample_ms: number | null;
 	docker_enabled: boolean;
 	docker_alert_removed: boolean;
+	docker_history: boolean;
 	sample_interval_s: number;
 	send_interval_s: number;
 	disk_interval_s: number;
@@ -65,6 +66,7 @@ export type ServerPatch = Partial<
 		| 'group_id'
 		| 'docker_enabled'
 		| 'docker_alert_removed'
+		| 'docker_history'
 		| 'sample_interval_s'
 		| 'send_interval_s'
 		| 'disk_interval_s'
@@ -205,6 +207,17 @@ export type TempSeries = {
 	step_s: number;
 	ts_ms: number[];
 	sensors: Record<string, { kind: TempKind; avg: (number | null)[]; max: (number | null)[] }>;
+};
+
+/** History of one container: CPU in percent of the whole host, memory in bytes (S25-CH-4). */
+export type ContainerSeries = {
+	res: '1m' | '1h';
+	step_s: number;
+	ts_ms: number[];
+	cpu: (number | null)[];
+	cpu_max: (number | null)[];
+	mem: (number | null)[];
+	mem_max: (number | null)[];
 };
 
 /** Alert kinds registered for source type `server`. */
