@@ -149,9 +149,19 @@ one included, and Docker's published ports bypass host firewalls such as ufw.
 `data/` holds the database `watchet.db`, self-backups in `backups/`, the encryption key `encryption.key`, and the
 database backup repositories of agents in `restic/` and `restic-trash/` when used.
 
-The key encrypts the hub's own secrets, such as Telegram bot tokens and site headers. Keep an encrypted copy of
-`data/encryption.key` outside the host and apart from the backups: self-backups contain only the database, never
-the key.
+The key encrypts the hub's own secrets, such as Telegram bot tokens and site headers. Self-backups contain only the
+database, never the key.
+
+**Without the key a self-backup cannot be restored.** The hub refuses it, and refuses to start on such a database, even
+though only the secrets are lost. No command gets around that today.
+
+Keep these outside the host, or a lost disk is the end of the hub:
+
+- `data/encryption.key`, encrypted and apart from the backups;
+- a recent self-backup from `data/backups/`;
+- `compose.yaml` and `Caddyfile` with all settings, such as the address of the hub and the keys of its backup bucket:
+  a self-backup does not contain them;
+- `data/restic/`, when repositories are on the hub's disk ([how to copy it](backups.md#deleted-servers-and-recovery-without-the-hub)).
 
 A self-backup is not encrypted as a whole. Without the key its secrets stay closed, but the rest can be read:
 accounts and email addresses, addresses of sites, error events, incidents and the audit log. Encrypt a copy
@@ -175,7 +185,8 @@ Run these next to `compose.yaml`.
 | `docker compose run --rm --no-deps watchet <command>` | a command that needs the hub stopped (`backup restore`, `key reencrypt`), after `docker compose stop watchet` |
 
 The containers start again with Docker after a reboot. Self-backups also run on the schedule set in
-**Admin → Settings → Hub backup**.
+**Admin → Settings → Hub backup**, where you also set for how many days they are kept: the newest archive of each day
+stays, so making many in one day removes no earlier day.
 
 ## Upgrade
 
@@ -208,13 +219,44 @@ server page ([Remote updates](agent.md#remote-updates)).
 
 A restore signs everyone out and cancels open invites. Agent tokens and DSN keys rotated after the backup work
 again, so rotate them once more if they leaked. Changes that were waiting to take effect are held: an approved move of
-backup storage needs a new approval, and a pending reduction of backup retention is dropped. Restoring into an empty
-directory moves every internal counter 10,000 ahead, so identifiers issued after the backup are not reused.
+backup storage needs a new approval, and a pending reduction of backup retention is dropped. A workspace that was
+deleted when the backup was made is kept for 7 more days, and the restore names it: restore it in
+**Admin → Workspaces** if you had saved it since. Restoring into an empty directory moves every internal counter 10,000
+ahead, so identifiers issued after the backup are not reused.
+
+The replaced database stays in `data/` as `pre-restore-*.db`. A damaged one does not stop the restore: it is kept the
+same way, as it is.
+
+## The hub's disk died
+
+On a new host, with the copies from [Data and the encryption key](#data-and-the-encryption-key):
+
+1. Install Docker, create the directory of the hub and put `compose.yaml` and `Caddyfile` in it. Point the domain at the
+   new host.
+2. Create `data/` and put the key at `data/encryption.key` and the self-backup at `data/FILE`. If you have a copy of
+   `restic/`, put it at `data/restic/` with a command that keeps file times (see [Move the hub](#move-the-hub)).
+3. Give all of it to the user in the `user:` line of `compose.yaml`; only that user may read the key. As root, for
+   `user: "1000:1000"`:
+
+   ```sh
+   chown -R 1000:1000 data && chmod 700 data && chmod 600 data/encryption.key
+   ```
+
+4. Run `docker compose run --rm --no-deps watchet backup restore /data/FILE`, then `docker compose up -d`.
+
+The refusal "missing backup key ids" means that `data/encryption.key` is not the key of this backup.
+
+Agents connect by themselves once the address answers. Without a copy of `restic/` the old dumps are gone and backups
+fail with "repository not initialized" until you run `sudo watchet-agent backup setup` on each server: it makes a new,
+empty repository. Repositories in a bucket or on an SFTP server need nothing.
 
 ## Move the hub
 
 1. Run `docker compose down` on the old host and keep the hub stopped while you copy the directory with
-   `compose.yaml`, `Caddyfile` and `data/`.
+   `compose.yaml`, `Caddyfile` and `data/`. Copy it as root with `rsync -aH OLD_HOST:/opt/watchet/ /opt/watchet/`, or
+   pack it with `tar -cpf` and unpack it with `tar -xpf`. The time of a file in `data/restic/` is when the hub received
+   it: after `scp -r` or `cp -r` every old dump looks new, so the cleanup is refused with critical alerts and
+   "Repository as of" shows nothing from before the move. The owners have to stay too, or the hub cannot read its files.
 2. On the new host, point the domain at it, put the directory in place and run `docker compose up -d`.
 3. Sign in at the address.
 

@@ -118,8 +118,9 @@ Each database setup reports appears on the **Backups** page as a disabled job. O
 Then turn the job on. **Run now** starts a backup at once while the agent is online. The **Runs** tab has the log
 of each run, the **Snapshots** tab what is stored.
 
-Lowering retention takes effect after 7 days and can be cancelled until then, so a mistake or a stolen account
-cannot delete backups at once. On top of any retention, the hub refuses to delete a snapshot younger than 14 days, and
+Raising retention takes effect at once, also for a maintenance that waits for its server; one that is already running
+deletes no more snapshots and fails, and the next one follows the new retention. Lowering it takes effect after 7 days and
+can be cancelled until then, so a mistake or a stolen account cannot delete backups at once. On top of any retention, the hub refuses to delete a snapshot younger than 14 days, and
 tells the agent to keep the 3 newest ones ([Configuration](configuration.md#hub)).
 
 "Backup failed" opens when a run fails; "Backup missed" when a scheduled run did not happen within half the
@@ -371,5 +372,6 @@ restic -r s3:https://s3.example.com/BUCKET/PREFIX/LOCATION --password-file /path
 ```
 
 For an off-site copy of disk repositories, copy the whole `restic/` directory while no upload or maintenance runs,
-for example from a filesystem snapshot, and keep the passwords separately, or keep new dumps in a workspace's own
+for example from a filesystem snapshot, with a command that keeps file times, such as `rsync -aH` as root: the hub takes
+the time of a file as the time it received it. Keep the passwords separately, or keep new dumps in a workspace's own
 bucket. Test a restore before relying on a copy.
