@@ -84,6 +84,8 @@ function metaText(key: string, v: string | number | boolean): string {
 		return isTime ? formatDateTime(v) : `${v}`;
 	}
 	if (key === 'fields') return has(`audit.field.${v}`) ? t(`audit.field.${v}`) : metaLabel(v);
+	if (has(`audit.value.${key}.${v}`)) return t(`audit.value.${key}.${v}`);
+	if (key === 'type' && has(`notifications.type.${v}`)) return t(`notifications.type.${v}`);
 	if (key === 'from_status' && has(`admin.ws.status.${v}`)) return t(`admin.ws.status.${v}`);
 	if (key.endsWith('role') && has(`shell.role.${v}`)) return t(`shell.role.${v}`);
 	if (key.endsWith('permissions') && has(`settings.perm.${v}`)) return t(`settings.perm.${v}`);

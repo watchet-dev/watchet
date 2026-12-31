@@ -122,7 +122,7 @@ export default {
 	'audit.meta.created_by': 'создал',
 	'audit.meta.days': 'дни',
 	'audit.meta.dns_type': 'тип записи',
-	'audit.meta.email': 'email',
+	'audit.meta.email': 'почта',
 	'audit.meta.enabled': 'включено',
 	'audit.meta.expires_ms': 'действует до',
 	'audit.meta.fields': 'поля',
@@ -135,7 +135,7 @@ export default {
 	'audit.meta.hostname': 'имя хоста',
 	'audit.meta.interval_s': 'интервал',
 	'audit.meta.ip_mode': 'IP-адреса',
-	'audit.meta.keep_email': 'хранить email',
+	'audit.meta.keep_email': 'хранить почту',
 	'audit.meta.keep_extra': 'хранить доп. данные',
 	'audit.meta.kid': 'ключ',
 	'audit.meta.kind': 'вид',
@@ -266,6 +266,9 @@ export default {
 	'audit.meta.moved': 'восстановлено',
 	'audit.meta.skipped': 'пропущено',
 	'audit.field.from': 'отправитель',
+	'audit.value.kind.workspace': 'в пространство',
+	'audit.value.kind.new_workspace': 'в новое пространство',
+	'audit.value.kind.ownership': 'владельцем',
 
 	'audit.yes': 'да',
 	'audit.no': 'нет'

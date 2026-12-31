@@ -266,6 +266,9 @@ export default {
 	'audit.meta.moved': 'restored',
 	'audit.meta.skipped': 'skipped',
 	'audit.field.from': 'sender',
+	'audit.value.kind.workspace': 'to the workspace',
+	'audit.value.kind.new_workspace': 'to a new workspace',
+	'audit.value.kind.ownership': 'as the owner',
 
 	'audit.yes': 'yes',
 	'audit.no': 'no'

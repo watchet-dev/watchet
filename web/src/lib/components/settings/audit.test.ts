@@ -26,7 +26,9 @@ describe('metaLine', () => {
 	it.each([
 		[{}, ''],
 		[{ name: '', kinds: [] }, ''],
-		[{ name: 'Ops', type: 'telegram' }, 'name: Ops · type: telegram'],
+		[{ name: 'Ops', type: 'telegram' }, 'name: Ops · type: Telegram'],
+		[{ kind: 'workspace', role: 'developer' }, 'kind: to the workspace · role: Developer'],
+		[{ name: 'shop', type: 'http' }, 'name: shop · type: http'],
 		[{ from: 'Old', to: 'New' }, 'Old → New'],
 		[
 			{ from: 'developer', to: 'observer', from_permissions: ['sites.manage'], to_permissions: [] },
