@@ -91,5 +91,16 @@ configuration, state, cache and backup secrets. restic, if `--backup` installed 
   install command.
 - The agent reaches the hub's machine URL over HTTPS on port 443 (or the port in the URL); check that the
   server can open it.
+- The log names every new reason once, then once an hour while the server stays offline: a DNS error, a closed port,
+  a certificate, an answer of a proxy.
+- A line about a damaged file that was set aside means that the disk or the file system lost data. The agent goes on
+  without the file, which stays next to the others as `<id>.bad`.
+
+## Cloned machines
+
+Every machine needs a token of its own. A machine cloned or restored from an image together with
+`/etc/watchet-agent/agent.env` connects as the same server: the two take the connection over from each other, and
+their metrics mix. The server page and both agents' logs warn about it. Press **Rotate token**, run the new install
+command on the machine the server stands for, and add the other one as a new server.
 
 How the agent and the hub talk is in [docs/dev/agent-link.md](dev/agent-link.md).

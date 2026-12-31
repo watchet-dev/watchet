@@ -3,6 +3,7 @@ package cmd
 import (
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -28,6 +29,8 @@ type entry struct {
 	recovered bool
 }
 
+// readJournal loads the journal. A damaged file is set aside: without its entry a command the hub sends again runs
+// again, but the agent starts (S1-AGT-10).
 func (r *Runner) readJournal() error {
 	if err := os.MkdirAll(r.dir, 0o700); err != nil {
 		return err
@@ -40,22 +43,37 @@ func (r *Runner) readJournal() error {
 		if !strings.HasSuffix(file.Name(), ".json") {
 			continue
 		}
-		if !file.Type().IsRegular() {
-			return errors.New("invalid journal file")
-		}
-		raw, err := os.ReadFile(filepath.Join(r.dir, file.Name()))
+		path := filepath.Join(r.dir, file.Name())
+		e, err := readEntry(path)
 		if err != nil {
-			return err
+			spool.SetAside(path, err)
+			continue
 		}
-		var e entry
-		if json.Unmarshal(raw, &e) != nil || e.ID+".json" != file.Name() ||
-			!commandID.MatchString(e.ID) || e.State != "started" && e.State != "done" || e.State == "done" && e.Result == nil {
-			return errors.New("invalid command journal")
-		}
-		r.entries[e.ID] = &e
+		r.entries[e.ID] = e
 		r.sequence = max(r.sequence, e.Sequence)
 	}
-	return r.trimJournal()
+	r.trimJournal()
+	return nil
+}
+
+func readEntry(path string) (*entry, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, errors.New("not a regular file")
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var e entry
+	if json.Unmarshal(raw, &e) != nil || e.ID+".json" != filepath.Base(path) || !commandID.MatchString(e.ID) ||
+		e.State != "started" && e.State != "done" || e.State == "done" && e.Result == nil {
+		return nil, errors.New("invalid command journal")
+	}
+	return &e, nil
 }
 
 func (r *Runner) save(e *entry) error {
@@ -71,12 +89,15 @@ func (r *Runner) save(e *entry) error {
 		return err
 	}
 	r.entries[e.ID] = e
-	return r.trimJournal()
+	r.trimJournal()
+	return nil
 }
 
-func (r *Runner) trimJournal() error {
+// trimJournal drops the oldest finished entries. A failure is only logged: the entry just saved is stored and its
+// command has to run.
+func (r *Runner) trimJournal() {
 	if len(r.entries) <= journalLimit {
-		return nil
+		return
 	}
 	entries := make([]*entry, 0, len(r.entries))
 	for _, e := range r.entries {
@@ -90,11 +111,14 @@ func (r *Runner) trimJournal() error {
 			break
 		}
 		if err := os.Remove(filepath.Join(r.dir, e.ID+".json")); err != nil {
-			return err
+			slog.Warn("cannot remove an old command journal file", "error", err)
+			return
 		}
 		delete(r.entries, e.ID)
 	}
-	return spool.SyncDir(r.dir)
+	if err := spool.SyncDir(r.dir); err != nil {
+		slog.Warn("cannot sync the command journal", "error", err)
+	}
 }
 
 func bySequence(a, b *entry) int {

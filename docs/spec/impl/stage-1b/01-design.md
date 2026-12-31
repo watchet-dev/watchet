@@ -175,7 +175,10 @@ gone; `OnReport` handlers also get the report's envelope `id`.
   Handlers get the `Peer`, never a server id from a message body.
 - **S1-GW-9** Acks (O-8): for `command_result`, `report` and every registered `OnMessage` type, the hub sends
   `ack{re: <message id>}` only after the handler's `Session.Write` committed and the handler returned nil. A
-  handler error → `error{code:"internal", re}`, no ack; the agent resends it after its next reconnect.
+  handler error → `error{code:"internal", re}`, no ack. On `internal` or `busy` for a spooled frame the agent sends
+  the same envelope (same id) again in the same session, 10 s later, doubling up to 5 min, until it is acked; a new
+  session sends the whole spool anyway. On `bad_message` for a spooled frame the agent drops it, counts it in
+  `spool_dropped` and logs a warning: it would be refused at every connect.
 - **S1-GW-10** Reports: `report{name, data}` with an unregistered `name` → `error{code:"bad_message"}`, not acked.
   Registered → the handler runs inside `Session.Write`; handlers must be idempotent by the report's envelope
   `id` (the agent may resend after a lost ack).
@@ -352,7 +355,10 @@ func (s *Service) RegisterPurge(name string, f func(ctx context.Context, tx *db.
   max: proto.Current}`, host facts, capabilities = enabled module names) at once; wait ≤ 10 s for `welcome`.
 - **S1-AGT-6** Reconnect: exponential backoff from 1 s, ×2, cap 60 s, full jitter; reset after 5 min connected.
   HTTP 401, close `4003`, `4005` or `4001` → wait 10 min, log once per attempt at warn (`token rejected`, `server
-  deleted on the hub`, `protocol not supported by the hub`). `4009` and every other failure → normal backoff.
+  deleted on the hub`, `protocol not supported by the hub`). `4009` and every other failure → normal backoff, logged
+  at warn with its reason when it is new and once an hour while it goes on, else at debug; a session of 2 min or more
+  makes every reason new again. The reconnect after a logged failure is logged at info. `4009` says that another
+  agent uses this server's token.
   `run` never exits because the hub is unreachable; it exits only on SIGTERM/SIGINT (graceful, ≤ 5 s).
 - **S1-AGT-7** After `welcome`: each `config` key goes to the module of that name (`ApplyConfig`), unknown keys
   are ignored; then the spool is sent, oldest first; then live messages. A later `config` → `ApplyConfig` per key,
@@ -368,14 +374,19 @@ func (s *Service) RegisterPurge(name string, f func(ctx context.Context, tx *db.
   json.RawMessage, progress func(any)) (any, error)`. On `command`: an id already in the journal → `done` →
   resend the stored `command_result`; `started` and running → `command_ack` again; else unknown name →
   `command_result{ok:false, error.code:"unknown_command"}`; more than 4 commands running → `busy`; else journal
-  `started` (fsync), `command_ack`, run with a context that ends at `timeout_s`. A `CommandFunc` error of type
+  `started` (fsync), `command_ack`, run with a context that ends at `timeout_s`. A journal that cannot be written (a
+  full disk) → nothing runs, `command_result{ok:false, error.code:"internal"}` with the reason, sent without the spool
+  (an unknown name and `busy` keep their code).
+  A `CommandFunc` error of type
   `cmd.BadArgs` → code `bad_args`; another error → code `internal` with its redacted text; the context ending →
   code `timeout`.
 - **S1-AGT-10** Journal `<data>/journal/<id>.json`: `{id, name, state: started|done, result}`; written with fsync;
-  the newest 256 entries are kept. The result is written to the journal and to the spool before the journal
-  entry becomes `done`, so a crash in between reruns nothing that already finished.
+  the newest 256 entries are kept; an old entry that cannot be removed is logged and stops no command. The result is
+  written to the journal and to the spool before the journal entry becomes `done`, so a crash in between reruns nothing
+  that already finished. A damaged file is renamed to `<id>.bad` with a warning and the agent starts without it.
 - **S1-AGT-11** Recovery on start: every `started` entry without a result → `Rerun`: run it again; `Fail`: result
-  `ok:false`, code `internal`, message `interrupted by agent restart`. Either result goes through the spool.
+  `ok:false`, code `internal`, message `interrupted by agent restart`, also for an entry without its arguments. Either
+  result goes through the spool; a write that fails at start is tried again in the background, the agent starts.
 - **S1-AGT-12** Progress: at most one `command_progress` per command per 5 s; extra calls keep only the latest
   data, which is sent when the 5 s pass (or dropped when the result comes first).
 - **S1-AGT-13** Test build `agenttest` (`make build-agenttest-agent`): module `test` (capability `test`, config
@@ -389,7 +400,9 @@ func (s *Service) RegisterPurge(name string, f func(ctx context.Context, tx *db.
   fsync before the first send. At most 64 entries and 5 MiB: adding over either limit drops the oldest entries
   first, counts them in `spool_dropped` and logs a warning with the count. An entry is deleted only after the
   hub's `ack{re}` for its id. After each `welcome` every entry is sent, oldest first, before any live message; an
-  entry stays until acked, across reconnects and restarts.
+  entry stays until acked, across reconnects and restarts. A damaged file is renamed to `<id>.bad`, counted in
+  `spool_dropped` and logged as a warning; one that cannot be read is skipped until the next connect. Neither holds
+  back the other entries or the session.
 
 ### Uninstall
 

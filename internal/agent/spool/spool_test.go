@@ -3,6 +3,8 @@ package spool
 import (
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -34,9 +36,9 @@ func TestS1_AGT_14_SpoolBoundsAndRestart(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		pending, err := s.Pending()
-		if err != nil || len(pending) != tc.remaining {
-			t.Fatal(len(pending), err)
+		pending := s.Pending()
+		if len(pending) != tc.remaining {
+			t.Fatal(len(pending))
 		}
 		for i, e := range pending {
 			if e.ID != fmt.Sprintf("%026d", i+tc.count-tc.remaining) {
@@ -74,12 +76,55 @@ func TestS1_A16_SpoolRedactsEscapedCredential(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pending, err := s.Pending()
-	if err != nil || len(pending) != 1 {
-		t.Fatalf("pending frames = %d, %v", len(pending), err)
+	pending := s.Pending()
+	if len(pending) != 1 {
+		t.Fatalf("pending frames = %d", len(pending))
 	}
 	var values map[string]string
 	if err := json.Unmarshal(pending[0].Data, &values); err != nil || values["literal"] != "wta_***" || values["escaped"] != "wta_***" {
 		t.Fatal("spooled report did not redact both credential spellings")
+	}
+}
+
+func TestS1_AGT_14_DamagedFilesAreSetAside(t *testing.T) {
+	dir := t.TempDir()
+	c := clock.NewFake(time.Unix(10, 0))
+	s, err := Open(dir, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := make([]string, 4)
+	for i := range ids {
+		ids[i] = fmt.Sprintf("%026d", i)
+		if err := s.Put(proto.Envelope{V: 1, Type: "report", ID: ids[i], Data: json.RawMessage("{}")}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files := filepath.Join(dir, "spool")
+	copied, err := os.ReadFile(filepath.Join(files, ids[3]+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, content := range map[string][]byte{ids[0]: nil, ids[1]: []byte(`{"v":1,`), ids[2]: copied} {
+		if err := os.WriteFile(filepath.Join(files, name+".json"), content, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(filepath.Join(files, "folder.json"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	s, err = Open(dir, c)
+	if err != nil {
+		t.Fatalf("a damaged spool stops the agent: %v", err)
+	}
+	if pending := s.Pending(); len(pending) != 1 || pending[0].ID != ids[3] {
+		t.Fatalf("pending = %+v", pending)
+	}
+	if n, dropped := s.Stats(); n != 1 || dropped != 4 {
+		t.Fatalf("entries=%d dropped=%d", n, dropped)
+	}
+	aside, err := filepath.Glob(filepath.Join(files, "*.bad"))
+	if err != nil || len(aside) != 4 {
+		t.Fatalf("set aside: %v, %v", aside, err)
 	}
 }

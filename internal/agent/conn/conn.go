@@ -53,6 +53,7 @@ type Session struct {
 	retired  sync.Once
 	replyMu  sync.Mutex
 	replies  map[string]chan error
+	resends  map[string]*resend // guarded by replyMu
 }
 
 func (s *Session) Send(ctx context.Context, e proto.Envelope) error {
@@ -154,16 +155,18 @@ func (c *Client) Durable(ctx context.Context, e proto.Envelope) error {
 
 func (c *Client) Run(ctx context.Context) {
 	var retry backoff
+	failures := failureLog{clock: c.Clock}
 	for ctx.Err() == nil {
-		duration, status, err := c.attempt(ctx)
+		duration, status, err := c.attempt(ctx, failures.connected)
 		if ctx.Err() != nil {
 			return
 		}
 		code := int(websocket.CloseStatus(err))
 		if reason := retryReason(status, code); reason != "" {
 			slog.Warn(reason)
+			failures.silent = false
 		} else {
-			slog.Debug("agent disconnected", "error", err)
+			failures.failed(duration, code, err)
 		}
 		if c.Clock.Sleep(ctx, retry.next(duration, status, code, jitter)) != nil {
 			return
@@ -173,11 +176,11 @@ func (c *Client) Run(ctx context.Context) {
 
 // Connect runs one session, including its handshake, until it disconnects.
 func (c *Client) Connect(ctx context.Context) error {
-	_, _, err := c.attempt(ctx)
+	_, _, err := c.attempt(ctx, func() {})
 	return err
 }
 
-func (c *Client) attempt(ctx context.Context) (time.Duration, int, error) {
+func (c *Client) attempt(ctx context.Context, connected func()) (time.Duration, int, error) {
 	handshake, cancel := clock.WithTimeout(ctx, c.Clock, 10*time.Second)
 	client := c.HTTP
 	if client == nil {
@@ -209,6 +212,7 @@ func (c *Client) attempt(ctx context.Context) (time.Duration, int, error) {
 		return 0, 0, err
 	}
 	defer c.disconnect(session)
+	connected()
 	if c.Ready != nil {
 		c.Ready()
 	}
@@ -222,11 +226,7 @@ func (c *Client) activate(ctx context.Context, s *Session) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.Spool != nil {
-		frames, err := c.Spool.Pending()
-		if err != nil {
-			return err
-		}
-		for _, frame := range frames {
+		for _, frame := range c.Spool.Pending() {
 			if err := s.Send(ctx, frame); err != nil {
 				return err
 			}
@@ -305,6 +305,7 @@ func (c *Client) readLoop(ctx context.Context, s *Session) error {
 			}
 		}
 		s.handleReply(e)
+		c.refused(ctx, s, e)
 		if c.Receive != nil {
 			c.Receive(ctx, e)
 		}
