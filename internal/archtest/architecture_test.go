@@ -4,7 +4,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -85,6 +87,111 @@ func TestS0_CI_2_Workflows(t *testing.T) {
 			t.Errorf("%s:%s", file, problem)
 		}
 	}
+}
+
+// ciTargets are the checks of a pull request, by the job that runs them (S0-CI-1).
+var ciTargets = map[string][]string{
+	"test":       {"test-shard"},
+	"acceptance": {"test-sites", "test-hostproc", "itest", "memtest"},
+	"trace":      {"merge-shards", "trace"},
+	"fuzz":       {"fuzz"},
+}
+
+func TestS0_CI_1_Jobs(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile(root + "/.github/workflows/ci.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	targets := workflowTargets(string(data))
+	for job, want := range ciTargets {
+		if !slices.Equal(targets[job], want) {
+			t.Errorf("job %s runs make %q, want %q", job, targets[job], want)
+		}
+	}
+	if len(targets) != len(ciTargets) {
+		t.Errorf("jobs that run make = %v, want %v", targets, ciTargets)
+	}
+	makefile, err := os.ReadFile(root + "/Makefile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := regexp.MustCompile(`(?m)^SHARDS \?= (\d+)$`).FindSubmatch(makefile)
+	if count == nil {
+		t.Fatal("the Makefile sets no SHARDS")
+	}
+	parts, err := strconv.Atoi(string(count[1]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var shards []string
+	for i := range parts {
+		shards = append(shards, strconv.Itoa(i+1))
+	}
+	for _, line := range []string{
+		"shard: [" + strings.Join(shards, ", ") + "]",
+		"needs: [test, acceptance]",
+		"group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
+	} {
+		if !strings.Contains(string(data), " "+line+"\n") {
+			t.Errorf("ci.yml has no line %q", line)
+		}
+	}
+}
+
+func TestS0_CI_1_ShardsHoldEveryPackageOnce(t *testing.T) {
+	t.Parallel()
+	const module = "github.com/watchet-dev/watchet/"
+	packages := []string{module + "cmd/hub", module + "internal/hub/db", module + "internal/hub/hostmetrics", module + "internal/hub/new", module + "tools/trace"}
+	var got []string
+	for _, part := range []string{"1", "2"} {
+		out, err := runScript(t, strings.Join(packages, "\n"), "tools/shard.sh", part, "2")
+		if err != nil || out == "" {
+			t.Fatalf("part %s: %v\n%s", part, err, out)
+		}
+		got = append(got, strings.Fields(out)...)
+	}
+	slices.Sort(got)
+	if !slices.Equal(got, packages) {
+		t.Fatalf("packages of all parts = %q, want %q", got, packages)
+	}
+	if out, err := runScript(t, "", "tools/shard.sh", "3", "2"); err == nil {
+		t.Fatalf("part 3 of 2 passed: %s", out)
+	}
+}
+
+func TestS0_CI_1_MergeNeedsEveryPackage(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	for name, body := range map[string]string{
+		"shard-1.json": `{"Action":"pass","Package":"m/a","Test":"TestA"}` + "\n" + `{"Action":"pass","Package":"m/a","Elapsed":1}` + "\n",
+		"shard-2.json": `{"Action":"skip","Package":"m/b","Elapsed":0}` + "\n" + `{"Action":"pass","Package":"m/c","Test":"TestC"}` + "\n",
+		"shard-1.out":  "mode: atomic\nm/a/a.go:1.1,2.1 1 1\n",
+		"shard-2.out":  "mode: atomic\nm/a/a.go:1.1,2.1 1 0\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if out, err := runScript(t, "m/a\nm/b\n", "tools/merge-shards.sh", dir); err != nil {
+		t.Fatalf("merge: %v\n%s", err, out)
+	}
+	profile, err := os.ReadFile(filepath.Join(dir, "coverage.out"))
+	if want := "mode: atomic\nm/a/a.go:1.1,2.1 1 1\nm/a/a.go:1.1,2.1 1 0\n"; err != nil || string(profile) != want {
+		t.Fatalf("profile = %q, error = %v; want %q", profile, err, want)
+	}
+	if out, err := runScript(t, "m/a\nm/b\nm/c\n", "tools/merge-shards.sh", dir); err == nil || !strings.Contains(out, "finished m/c") {
+		t.Fatalf("a package without a result: error = %v\n%s", err, out)
+	}
+}
+
+func runScript(t *testing.T, stdin string, args ...string) (string, error) {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), "sh", args...)
+	cmd.Dir = root
+	cmd.Stdin = strings.NewReader(stdin)
+	out, err := cmd.CombinedOutput()
+	return string(out), err
 }
 
 func TestS0_CI_3_CoverageGate(t *testing.T) {
