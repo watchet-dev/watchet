@@ -50,6 +50,8 @@
 	let pending = $state(false);
 	let saved = $state<'' | 'saved' | 'connected'>('');
 	let bot = $state('');
+	/** A new webhook secret is on its way; it is shown only once. */
+	let replacing = $state(false);
 	let secret = $state('');
 
 	$effect(() => {
@@ -115,6 +117,8 @@
 	{dirty}
 >
 	{#if step === 'type'}
+	busy={pending || replacing}
+	held={!!secret}
 		<ChannelTypes bind:bot onpick={handlePick} />
 	{:else if step === 'link'}
 		<HubBotConnect {slug} {bot} bind:draft onconnected={(c: Channel) => show(c, 'connected')} />
@@ -134,6 +138,7 @@
 				{secret}
 				onreplaced={(c: Channel) => show(c, 'saved')}
 			/>
+				bind:pending={replacing}
 		{/if}
 		{#if saved}
 			<p class="mt-4 flex items-center gap-1.5 text-[0.8125rem] text-success" role="status">
@@ -150,7 +155,7 @@
 					<TestSend {slug} channelId={current.id} size="default" />
 				</span>
 			{/if}
-			<Button variant="ghost" onclick={close}>
+			<Button variant="ghost" disabled={pending || replacing} onclick={close}>
 				{saved ? t('notifications.done') : t('common.cancel')}
 			</Button>
 			<Button variant="default" size="lg" type="submit" form="channel-form" loading={pending}>

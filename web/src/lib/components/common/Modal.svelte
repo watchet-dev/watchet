@@ -2,6 +2,7 @@
 	// docs/design/app.md "Dialogs" on ui/dialog: title, description, body, right-aligned footer.
 	// `busy` blocks Escape, the backdrop and the close button while a request runs. With `dirty` (the
 	// form holds unsaved input) every way to close asks first; the snippets get that close for Cancel.
+	// `held` (a value shown only once is on screen) leaves the footer's button as the only way to close.
 	import type { Snippet } from 'svelte';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import CloseConfirm from './CloseConfirm.svelte';
@@ -15,6 +16,7 @@
 		size?: 'sm' | 'md' | 'lg' | 'xl';
 		busy?: boolean;
 		dirty?: boolean;
+		held?: boolean;
 		children: Snippet<[close: () => void]>;
 		footer?: Snippet<[close: () => void]>;
 	};
@@ -25,6 +27,7 @@
 		size = 'md',
 		busy = false,
 		dirty = false,
+		held = false,
 		children,
 		footer
 	}: Props = $props();
@@ -39,8 +42,9 @@
 	<Dialog.Content
 		{size}
 		closeDisabled={busy}
-		interactOutsideBehavior={busy ? 'ignore' : 'close'}
-		escapeKeydownBehavior={busy ? 'ignore' : 'close'}
+		showCloseButton={!held}
+		interactOutsideBehavior={busy || held ? 'ignore' : 'close'}
+		escapeKeydownBehavior={busy || held ? 'ignore' : 'close'}
 	>
 		<Dialog.Header>
 			<Dialog.Title>{title}</Dialog.Title>

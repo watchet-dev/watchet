@@ -19,12 +19,12 @@
 		channel: Channel | null;
 		/** The secret in full from the last create or replace, '' otherwise. */
 		secret: string;
+		pending?: boolean;
 		onreplaced: (c: Channel) => void;
 	};
-	let { slug, channel, secret, onreplaced }: Props = $props();
+	let { slug, channel, secret, pending = $bindable(false), onreplaced }: Props = $props();
 
 	let confirming = $state(false);
-	let pending = $state(false);
 	let error = $state('');
 	const masked = $derived(channel?.type === 'webhook' ? (channel.config.secret ?? '') : '');
 

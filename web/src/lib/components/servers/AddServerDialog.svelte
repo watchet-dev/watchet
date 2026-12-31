@@ -73,7 +73,14 @@
 </script>
 
 <Dialog.Root bind:open={() => open, guard.set}>
-	<Dialog.Content class="max-h-[90vh] overflow-y-auto sm:max-w-[40rem]">
+	<!-- The install command is shown once: only the buttons close it, and nothing while it is being made. -->
+	<Dialog.Content
+		class="max-h-[90vh] overflow-y-auto sm:max-w-[40rem]"
+		closeDisabled={busy}
+		showCloseButton={!done}
+		interactOutsideBehavior={busy || done ? 'ignore' : 'close'}
+		escapeKeydownBehavior={busy || done ? 'ignore' : 'close'}
+	>
 		<Dialog.Header>
 			<Dialog.Title>{t('servers.add.title')}</Dialog.Title>
 			<Dialog.Description>{t('servers.add.text')}</Dialog.Description>
@@ -108,7 +115,9 @@
 				<AgentConfigFields bind:form={cfg} errors={{}} dockerHint={t('servers.docker.warning')} />
 				{#if error && !nameErr && !groupErr}<ErrorState {error} />{/if}
 				<Dialog.Footer>
-					<Button variant="ghost" onclick={guard.request}>{t('common.cancel')}</Button>
+					<Button variant="ghost" disabled={busy} onclick={guard.request}>
+						{t('common.cancel')}
+					</Button>
 					<Button type="submit" disabled={busy || !name.trim()}>
 						{t('servers.add.submit')}
 					</Button>

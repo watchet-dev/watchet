@@ -283,6 +283,8 @@ One layout serves all workspaces and devices of the account. The hub only keeps 
   commands of a server refresh every loaded page, the incidents every 15 s, so a row that left the filter goes. After
   a filter change the old rows are dimmed until the answer and go when it fails; an error stands above the rows, and its
   Retry repeats what failed. `[manual]`
+- **S0-APP-9** A dialog that shows a value once (recovery codes, an invite link, a webhook secret, an install command,
+  a restore token) closes only by its button, not by Escape or a click outside. `[manual]`
 - **S0-APP-10** A switch in a list shows what the hub holds: after a failed save it stands where it was. `[manual]`
 
 ### Settings (routes 13–14)

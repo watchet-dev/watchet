@@ -35,6 +35,7 @@ installs the image of a published release.
 | S0-APP-3 | Answer a poll and the save of a form with 200 and an HTML page. | Pending | | |
 | S0-APP-4 | Unit tests: two answers in reverse order for a polled view and for a list. | Pending | | |
 | S0-APP-5 | Leave "Incidents, open" on screen while an incident opens and another resolves; change the filter with the request blocked. | Pending | | |
+| S0-APP-9 | Make an invite, a webhook channel and new recovery codes; press Escape and click beside the dialog. | Pending | | |
 | S0-APP-10 | Block the save and switch a channel, an alert rule and a backup job. | Pending | | |
 
 ## Questions and deviations

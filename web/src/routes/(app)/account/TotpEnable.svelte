@@ -91,6 +91,7 @@
 	description={t(`account.totp.step_${step}`)}
 	size={step === 'password' ? 'sm' : 'md'}
 	{busy}
+	held={step === 'codes'}
 >
 	{#if step === 'codes'}
 		<RecoveryCodes {codes} />

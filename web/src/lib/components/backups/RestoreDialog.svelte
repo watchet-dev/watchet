@@ -74,6 +74,7 @@
 	{title}
 	size={token ? 'xl' : 'md'}
 	{dirty}
+	held={!!token}
 	description={token ? undefined : t('backups.restore.intro')}
 >
 	{#snippet children(close)}
@@ -125,3 +126,6 @@
 		{/if}
 	{/snippet}
 </Modal>
+			<div class="mt-5 flex justify-end">
+				<Button onclick={() => (open = false)}>{t('common.done')}</Button>
+			</div>

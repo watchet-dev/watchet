@@ -373,6 +373,9 @@ lost.", with "Keep editing" (ghost) and "Close" (danger). "Close" drops the
 input; "Keep editing", Escape and a click outside the question return to the
 form as it was. A form left as it opened closes at once, closing stays blocked
 while a request runs, and a successful submit closes without asking.
+A dialog that shows a value once (recovery codes, an invite link, a webhook
+secret, an install command, a restore token) has no close button in the corner
+and ignores Escape and the backdrop: only its footer button closes it.
 Destructive confirmations name the object, use the danger button, and ask for
 the password when the action requires it; the confirm button stays disabled
 until the input is valid. A dialog or drawer keeps the object it was opened

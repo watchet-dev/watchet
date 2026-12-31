@@ -129,6 +129,7 @@
 >
 	{#if created}
 		<div class="flex flex-col gap-4">
+	held={!!created}
 			<Callout tone="warning">{t('settings.invites.link_once')}</Callout>
 			<CodeBlock code={created.link} />
 			<p class="text-[0.8125rem] text-text-secondary">
