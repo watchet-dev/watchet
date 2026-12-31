@@ -41,7 +41,7 @@ func manualSteps(server databaseServer, sources []backup.Source, sqlPath, passwo
 	case server.Kind == "mysql":
 		steps = append(steps, step{"Create the backup user", "sudo sh -c " + shellQuote("mysql --socket="+shellQuote(server.Socket)+" < "+shellQuote(sqlPath))})
 	default:
-		note := "Put these lines first in pg_hba.conf, then reload PostgreSQL:\n#   " + strings.ReplaceAll(rejectRules, "\n", "\n#   ")
+		note := "Put these lines first in pg_hba.conf, then reload PostgreSQL:\n#   " + strings.ReplaceAll(rejectLines(server), "\n", "\n#   ")
 		steps = append(steps, step{note, ""})
 		// A server found only through a Laravel project has no socket; its host from the project is used then.
 		host := server.Socket

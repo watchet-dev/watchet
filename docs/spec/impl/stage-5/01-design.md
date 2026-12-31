@@ -800,6 +800,19 @@ sudo watchet-agent backup password [--confirm]
   (`HOME=/nonexistent`), and its restic runs use no cache: the agent's cache belongs to the service account, which must
   neither pass settings to a client that runs as root nor find files of root there. A restic cache with another owner,
   left by a setup before this rule, is removed before the repository is opened.
+- **S5-SET-17** New sources of a PostgreSQL on the host, from the rules of `pg_hba_file_rules` in their order: the first
+  `local` rule for `watchet_backup` and each database takes a password (or is `trust`) → `socket`, also for a project
+  with `DB_HOST=127.0.0.1`. Else, with a loopback `host` rule that uses `scram-sha-256` or `md5`, a server that
+  listens there and a `pg_dump` of 16 or newer (S5-DMP-9) → `host: 127.0.0.1`. A rule that only PostgreSQL can
+  evaluate (a group, a regular expression, `samenet`, `hostssl`) must allow the same methods to be passed over. This is the default of the Debian and Ubuntu packages (`peer`). Else setup
+  prints `local all watchet_backup scram-sha-256` to put first in `pg_hba.conf`, creates nothing and exits 3. A project
+  that connects over TCP itself and an entry that `databases.yaml` already has are not changed. The same database and
+  port on the socket and on a loopback address is one source, so a rerun recognizes its own entry.
+- **S5-SET-18** Without `restic.pw` and `--repo-password-file`, setup first opens the repository on the hub with a
+  throwaway password. An existing repository → setup asks for the old password through `--repo-password-file` and exits
+  1; it makes, prints and writes no new password.
+- **S5-SET-19** A PostgreSQL database with large objects that `watchet_backup` may not read: setup names the database and
+  prints the SQL that grants them (owner, 2026-12-31). `pg_read_all_data` does not cover large objects.
 - **S5-SET-4** Admin access, per DB server: host PostgreSQL → `psql` run as OS user `postgres` (process
   credentials, not `sudo`) over the selected socket directory and port; host MySQL/MariaDB → `mariadb` or `mysql` as root over the
   socket without a password; Docker PostgreSQL → `psql -U <POSTGRES_USER or postgres>` through `Exec`; Docker
@@ -822,7 +835,8 @@ sudo watchet-agent backup password [--confirm]
   address is not limited to loopback (`127.0.0.0/8`, `::1/128`; `samehost`, `samenet`, host names and `all` are not
   loopback), and its method is `trust`, or a password method (`password`, `md5`, `scram-sha-256`) while the role
   has a password; unless an earlier `reject` rule for user `watchet_backup` covers all addresses of that family.
-  Any dangerous rule → setup prints the two `reject` lines to put first in `pg_hba.conf` and the reload command,
+  Any dangerous rule → setup prints the two `reject` lines to put first in `pg_hba.conf`, for a server on the host
+  under two lines that keep `127.0.0.1` and `::1` with `scram-sha-256` (S5-SET-17), and the reload command,
   and stops for that server. Tests: the official image's rules with and without a password, a Debian default, a
   `host all all 0.0.0.0/0 md5` rule, the same rule after the reject lines.
 - **S5-SET-7** MySQL/MariaDB: an existing `watchet_backup` user with a host other than `localhost` and `127.0.0.1`

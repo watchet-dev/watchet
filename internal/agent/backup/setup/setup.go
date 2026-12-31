@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -180,6 +181,11 @@ func (o Options) setup(ctx context.Context, args []string, in *bufio.Reader) int
 		ready = ready || !candidate.server.Manual || opts.existing != "" && candidate.source.Database != ""
 	}
 	if !opts.dryRun && !rerun && ready {
+		if opts.supplied == "" {
+			if err := o.refuseOldRepository(ctx, self); err != nil {
+				return o.fail(err.Error())
+			}
+		}
 		if err := o.ensurePassword(in, opts.supplied, opts.yes); err != nil {
 			return o.fail(err.Error())
 		}
@@ -267,6 +273,33 @@ func (o Options) hubIdentity(ctx context.Context) (identity, error) {
 	}
 	result.token, result.origin, result.caFile = token, origin.String(), env["WATCHET_AGENT_CA_FILE"]
 	return result, nil
+}
+
+// refuseOldRepository keeps a reinstalled server from making a new repository password: its backups on the hub need the
+// old one, and whoever saves the new "only key" over it loses them (S5-SET-18). Any password shows whether there is a
+// repository: a wrong one ends with another exit code than none at all.
+func (o Options) refuseOldRepository(ctx context.Context, id identity) error {
+	if _, err := os.Stat(filepath.Join(o.secretDir(), "restic.pw")); !errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	options := o.Options
+	options.Etc, options.AgentToken, options.CAFile = o.Etc, id.token, id.caFile
+	command := backup.SetupRepositoryCommand(options, id.ServerID, id.RepoURL, "cat", "config")
+	command.Env = slices.DeleteFunc(command.Env, func(assignment string) bool {
+		return strings.HasPrefix(assignment, "RESTIC_PASSWORD_FILE=")
+	})
+	command.Env = append(command.Env, "RESTIC_PASSWORD=watchet-setup-probe")
+	code, err := o.run(ctx, command)
+	switch {
+	case err != nil:
+		return errors.New("cannot check repository")
+	case code == 10:
+		return nil
+	case code == 0 || code == 12:
+		return errOldRepository
+	default:
+		return fmt.Errorf("repository check exited with code %d", code)
+	}
 }
 
 func (o Options) initRepository(ctx context.Context, id identity, supplied string) error {

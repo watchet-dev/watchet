@@ -31,7 +31,7 @@ func runHostStyleDrill(t *testing.T, image, mysql string) {
 	if debian {
 		f.docker(nil, nil, "exec", container, "sh", "-ec", `
 file=/etc/postgresql/17/main/pg_hba.conf
-{ printf 'host all watchet_backup 0.0.0.0/0 reject\nhost all watchet_backup ::/0 reject\nlocal all watchet_backup scram-sha-256\n'; cat "$file"; } >"$file.next"
+{ printf 'host all watchet_backup 127.0.0.1/32 scram-sha-256\nhost all watchet_backup ::1/128 scram-sha-256\nhost all watchet_backup 0.0.0.0/0 reject\nhost all watchet_backup ::/0 reject\n'; cat "$file"; } >"$file.next"
 chown postgres:postgres "$file.next"
 mv "$file.next" "$file"
 pg_ctlcluster 17 main start
@@ -90,6 +90,9 @@ install -d -m 0700 /var/tmp/watchet-fixture-state /var/tmp/watchet-fixture-cache
 			if row.Source.Present && row.Source.Error == "" {
 				jobs[row.Source.Type] = row.ID
 			}
+		}
+		if len(page.Items) > want {
+			t.Fatalf("%d sources after the second setup, want %d", len(page.Items), want)
 		}
 		return len(jobs) == want
 	})

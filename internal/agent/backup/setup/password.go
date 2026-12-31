@@ -16,6 +16,10 @@ import (
 
 const passwordWarning = "This password is the only key to your backups. Watchet does not have it and cannot recover it. Store it in your password manager now."
 
+var errOldRepository = errors.New(`the hub already holds backups of this server, and they open only with their old password.
+Put it into a file and run setup again with --repo-password-file <file>. No new password was made.
+If the old password is lost, these backups cannot be read any more: delete the server in the hub and add it anew`)
+
 var errWrongRepoPassword = errors.New("the repository on the hub was created with another password; run setup with --repo-password-file <the old password>")
 
 func (o Options) secretDir() string { return filepath.Join(o.Etc, "secrets") }
