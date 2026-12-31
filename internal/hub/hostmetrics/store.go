@@ -202,8 +202,9 @@ func readTemps(ctx context.Context, q db.Querier, scope serverScope, res resolut
 
 const containerFields = "name,image,state,seen_running,down_since_ms,updated_ms"
 
+// readContainers lists the containers of a server without those that are gone (S3-CTR-7).
 func readContainers(ctx context.Context, q db.Querier, scope serverScope) ([]containerRow, error) {
-	return readRows(ctx, q, "SELECT "+containerFields+" FROM server_containers WHERE server_id=? AND "+
+	return readRows(ctx, q, "SELECT "+containerFields+" FROM server_containers WHERE server_id=? AND gone_ms IS NULL AND "+
 		serverExists+" ORDER BY state='running' DESC, name", func(rows *sql.Rows) (containerRow, error) {
 		var row containerRow
 		err := rows.Scan(&row.name, &row.image, &row.state, &row.seenRunning, &row.downSinceMS, &row.updatedMS)
@@ -215,9 +216,9 @@ func putContainer(ctx context.Context, tx *db.Tx, scope serverScope, row contain
 	_, err := tx.ExecContext(ctx, "INSERT INTO server_containers (server_id,"+containerFields+
 		") SELECT ?,?,?,?,?,?,? WHERE "+serverExists+`
  ON CONFLICT(server_id,name) DO UPDATE SET image=excluded.image,state=excluded.state,seen_running=excluded.seen_running,
- down_since_ms=excluded.down_since_ms,updated_ms=excluded.updated_ms
+ down_since_ms=excluded.down_since_ms,updated_ms=excluded.updated_ms,gone_ms=NULL
  WHERE image IS NOT excluded.image OR state IS NOT excluded.state OR seen_running IS NOT excluded.seen_running
- OR down_since_ms IS NOT excluded.down_since_ms`, scope.id, row.name, row.image, row.state, row.seenRunning, row.downSinceMS,
+ OR down_since_ms IS NOT excluded.down_since_ms OR gone_ms IS NOT NULL`, scope.id, row.name, row.image, row.state, row.seenRunning, row.downSinceMS,
 		row.updatedMS, scope.id, scope.workspace)
 	return err
 }

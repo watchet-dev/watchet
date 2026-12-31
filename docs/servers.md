@@ -42,6 +42,9 @@ Set them when adding the server or later on its **Settings** tab. The agent appl
 | Monitor Docker containers | off | Collect the state, CPU and memory of containers |
 | Alert when a container is removed | off | Treat a removed container as down instead of forgetting it |
 
+At most 50 containers per server are watched, the running ones first. On a server with more, those that just stopped
+or started come before the others, so a stopped one still alerts.
+
 Docker monitoring needs the agent in the `docker` group: rerun the install command with `--docker`. That group is
 root-equivalent on the host. Container CPU and memory come from cgroup v2.
 
@@ -117,7 +120,8 @@ Container history is not kept yet: the **Containers** tab shows the current stat
 A percentage alert resolves after two readings at least five points below the threshold, a temperature alert after two
 readings at least 5 °C below it, and load after two readings at or below it. Each hot disk has its own incident. A
 Raspberry Pi starts to slow its processor down at 80 °C. A container that stops resolves its incident once it runs
-again. A short Docker outage does not count: containers keep their last state until Docker has been unreachable for
+again. A container that is removed and comes back under the same name within a day, as in an update, alerts too when it
+does not start. A short Docker outage does not count: containers keep their last state until Docker has been unreachable for
 the same two minutes.
 
 Change thresholds for one server on its **Thresholds** tab, or for the whole workspace on

@@ -55,9 +55,36 @@ func readCores(ctx context.Context, q db.Querier, scope serverScope) (int, error
 	return max(1, cores), err
 }
 
-func deleteContainer(ctx context.Context, tx *db.Tx, scope serverScope, name string) error {
-	_, err := tx.ExecContext(ctx, `DELETE FROM server_containers WHERE server_id=? AND name=? AND `+serverExists, scope.id, name, scope.id, scope.workspace)
+// maxGone bounds the remembered containers of one server that are gone.
+const maxGone = 100
+
+// forgetContainer hides the row of a container that is gone, or deletes it when it did not run within goneMemory.
+func forgetContainer(ctx context.Context, tx *db.Tx, scope serverScope, row containerRow, nowMS int64) error {
+	ranMS, since := nowMS, nowMS-goneMemory.Milliseconds()
+	if row.downSinceMS != nil {
+		ranMS = *row.downSinceMS
+	}
+	if !row.seenRunning || ranMS < since {
+		_, err := tx.ExecContext(ctx, `DELETE FROM server_containers WHERE server_id=? AND name=? AND `+serverExists,
+			scope.id, row.name, scope.id, scope.workspace)
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE server_containers SET gone_ms=?,down_since_ms=NULL,updated_ms=? WHERE server_id=? AND name=? AND `+
+		serverExists, ranMS, nowMS, scope.id, row.name, scope.id, scope.workspace); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `DELETE FROM server_containers WHERE server_id=? AND gone_ms IS NOT NULL AND (gone_ms<? OR name NOT IN (
+ SELECT name FROM server_containers WHERE server_id=? AND gone_ms IS NOT NULL ORDER BY gone_ms DESC, name LIMIT ?)) AND `+serverExists,
+		scope.id, since, scope.id, maxGone, scope.id, scope.workspace)
 	return err
+}
+
+// ranBefore tells whether a container that is gone ran under this name within goneMemory.
+func ranBefore(ctx context.Context, q db.Querier, scope serverScope, name string, nowMS int64) (bool, error) {
+	var ran bool
+	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM server_containers WHERE server_id=? AND name=? AND gone_ms>=?)`,
+		scope.id, name, nowMS-goneMemory.Milliseconds()).Scan(&ran)
+	return ran, err
 }
 
 func deleteContainers(ctx context.Context, tx *db.Tx, scope serverScope) error {

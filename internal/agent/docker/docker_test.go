@@ -210,3 +210,47 @@ func TestS3_DOC_4_SelectionAndTruncation(t *testing.T) {
 		}
 	}
 }
+
+func TestS3_DOC_4_StoppedContainerStaysListed(t *testing.T) {
+	states := make(map[string]string)
+	for n := range 51 {
+		states[fmt.Sprintf("c%02d", n)] = "running"
+	}
+	socket := socketServer(t, func(w http.ResponseWriter, _ *http.Request) {
+		payload := []map[string]any{}
+		for name, state := range states {
+			payload = append(payload, map[string]any{"Names": []string{"/" + name}, "State": state})
+		}
+		if err := json.NewEncoder(w).Encode(payload); err != nil {
+			t.Error(err)
+		}
+	})
+	client := New(fstest.MapFS{}, socket, clock.Real(), nil)
+	first := func(want ...string) {
+		t.Helper()
+		obs, got := client.Read(t.Context(), 1)
+		if !obs.Truncated || len(got) != 50 {
+			t.Fatalf("observation = %+v, count %d", obs, len(got))
+		}
+		for i, name := range want {
+			if got[i].Name != name || got[i].State != states[name] {
+				t.Fatalf("container %d = %+v, want %s %s", i, got[i], name, states[name])
+			}
+		}
+	}
+	states["d00"] = "running"
+	first("c00", "c01")
+	states["c49"] = "exited"
+	first("c49", "c00")
+	first("c49", "c00")
+	states["c10"] = "exited"
+	first("c10", "c49", "c00")
+	states["c49"] = "running"
+	first("c49", "c10", "c00")
+	delete(states, "c10")
+	first("c49", "c00", "c01")
+	for n := range 12 {
+		states[fmt.Sprintf("c%02d", n)] = "exited"
+	}
+	first("c00", "c01", "c02", "c03", "c04", "c05", "c06", "c07", "c08", "c09", "c12")
+}

@@ -143,6 +143,7 @@ CREATE TABLE server_containers (
     seen_running  INTEGER NOT NULL DEFAULT 0 CHECK (seen_running IN (0, 1)),
     down_since_ms INTEGER,
     updated_ms    INTEGER NOT NULL,
+    gone_ms       INTEGER,                      -- migration 0043: a container that is gone, when it last ran (S3-CTR-7)
     PRIMARY KEY (server_id, name),
     CHECK (state <> 'missing' OR seen_running = 1)
 ) STRICT, WITHOUT ROWID;

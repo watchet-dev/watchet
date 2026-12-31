@@ -2,6 +2,7 @@
 package docker
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -47,6 +48,10 @@ type Client struct {
 	clock     clock.Clock
 	log       *slog.Logger
 	previous  map[string]usage
+	// running tells for every container of the last list whether it ran; changed names the ones that stopped or started
+	// since, the newest first (S3-DOC-4).
+	running map[string]bool
+	changed []string
 }
 
 func New(root fs.FS, socket string, c clock.Clock, log *slog.Logger) *Client {
@@ -82,16 +87,22 @@ func (c *Client) Read(ctx context.Context, onlineCores int) (Observation, []Cont
 	for i := range entries {
 		entries[i].name = strings.TrimPrefix(entries[i].Names[0], "/")
 	}
-	slices.SortStableFunc(entries, func(a, b entry) int {
-		switch {
-		case a.State == "running" && b.State != "running":
-			return -1
-		case a.State != "running" && b.State == "running":
-			return 1
-		default:
-			return strings.Compare(a.name, b.name)
+	slices.SortStableFunc(entries, func(a, b entry) int { return strings.Compare(a.name, b.name) })
+	c.noteChanges(entries)
+	rank := make(map[string]int, len(c.changed))
+	for i, name := range c.changed {
+		rank[name] = i - len(c.changed)
+	}
+	order := func(item entry) int {
+		if place, changed := rank[item.name]; changed {
+			return place
 		}
-	})
+		if item.State == "running" {
+			return 0
+		}
+		return 1
+	}
+	slices.SortStableFunc(entries, func(a, b entry) int { return cmp.Compare(order(a), order(b)) })
 
 	const limit = 50
 	result := make([]Container, 0, min(limit, len(entries)))
@@ -117,6 +128,31 @@ func (c *Client) Read(ctx context.Context, onlineCores int) (Observation, []Cont
 	}
 	c.previous = nextUsage
 	return observation, result
+}
+
+// maxChanged bounds the containers listed first because they stopped or started: the others need their places too.
+const maxChanged = 10
+
+// noteChanges compares the sorted list with the last one. Without it a container that stops behind the limit of the
+// list would just vanish from it, and the hub would go on showing it as running.
+func (c *Client) noteChanges(entries []entry) {
+	running := make(map[string]bool, len(entries))
+	var changed []string
+	for _, item := range entries {
+		if _, twice := running[item.name]; twice {
+			continue
+		}
+		running[item.name] = item.State == "running"
+		if before, known := c.running[item.name]; known && before != running[item.name] {
+			changed = append(changed, item.name)
+		}
+	}
+	for _, name := range c.changed {
+		if _, exists := running[name]; exists && !slices.Contains(changed, name) {
+			changed = append(changed, name)
+		}
+	}
+	c.running, c.changed = running, changed[:min(len(changed), maxChanged)]
 }
 
 func knownState(state string) bool {

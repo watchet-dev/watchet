@@ -238,8 +238,10 @@ All readers take the `fs.FS` of `S3-ARCH-1`; tests run them on fixture trees cap
   `/sys/fs/cgroup/docker/<id>/`: `cpu` = 100 × Δ`usage_usec` (from `cpu.stat`) ÷ (Δt in µs × online cores), clamped
   0–100, `null` on the first reading; `mem_used` = `memory.current` − `inactive_file` (from `memory.stat`, floor 0);
   `mem_limit` = `memory.max`, 0 for `max`. Neither directory → `cpu`, `mem_used`, `mem_limit` are `null`.
-- **S3-DOC-4** At most 50 containers per sample: running ones first, then the rest, each group by name; more →
-  `truncated` true. Names are cut to 128 bytes and images to 256 bytes on a UTF-8 boundary. States other than
+- **S3-DOC-4** At most 50 containers per sample: first the ones that stopped or started since the agent began to watch,
+  at most the 10 newest changes, for as long as they exist; then the running ones, then the rest, each group by name; more →
+  `truncated` true. So a container that stops on a server with more than 50 is still listed. Test: 52 running, one stops
+  → it is in every later sample with its new state. Names are cut to 128 bytes and images to 256 bytes on a UTF-8 boundary. States other than
   `created`, `running`, `paused`, `restarting`, `removing`, `exited`, `dead` are left out with a debug log.
 - **S3-DOC-5** Tested against a fake unix-socket server (scripted responses, delays, wrong status, 5 MiB body,
   socket mode 0600 for the permission case) and a fixture cgroup tree.
@@ -531,8 +533,9 @@ and carries `docker` (`S3-ING-5`), on servers with `docker_enabled`. Times are t
 - **S3-CTR-2** A stored container missing from an untruncated list: with `docker_alert_removed` off, its open
   incident resolves with reason `removed` and the row is deleted; with it on and `seen_running` 1, `state`
   `missing`, `down_since_ms` set when NULL, and after the delay `Open` with reason `removed`; with it on and
-  `seen_running` 0, the row is deleted. A truncated list, or one with a container left out (`S3-ING-1`), changes no
-  missing row.
+  `seen_running` 0, the row is deleted. A deleted row of a container that ran is remembered (`S3-CTR-7`). A truncated
+  list, or one with a container left out (`S3-ING-1`), changes no missing row, but one with `down_since_ms` set keeps
+  counting toward its delay.
 - **S3-CTR-3** `docker.state` `unavailable`: a row with `down_since_ms` set keeps counting toward its delay; a row
   with `seen_running` 1 and no `down_since_ms` is left as it is until Docker has been unavailable for the delay,
   timed in memory from the first unavailable observation of the run (an `ok` one ends the run; a hub restart starts
@@ -554,6 +557,10 @@ and carries `docker` (`S3-ING-5`), on servers with `docker_enabled`. Times are t
   `cpu` (warning, on, 90, 300 s), `mem` (warning, on, 90, 300 s), `swap` (warning, off, 50, 600 s), `disk`
   (warning, on, 90, 0 s), `load` (warning, on, 2.0, 300 s), `container_down` (warning, on, duration 120 s). None
   is `Point`, `HubLevel` or `Mandatory`. Seeding (`S1-ENG-3`) adds their global rules to existing workspaces at
+- **S3-CTR-7** A container that went (`S3-CTR-2`) and last ran within 24 h leaves a hidden row with `gone_ms` = when it
+  last ran; hidden rows are in no list and no count, at most the 100 newest per server. A container that comes back
+  under that name within 24 h of `gone_ms` starts with `seen_running` 1, so one that never starts after an update opens
+  `container_down` after the delay (owner, 2026-12-31).
   the first start after the upgrade.
 - **S3-ALR-4** `cpu_temp` (warning, on, 80, 300 s) and `disk_temp` (warning, on, 70, 300 s) for source type `server`
   (owner, 2026-12-23). `S3-ALR-1` holds for them, seeding included.
