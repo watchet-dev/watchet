@@ -323,11 +323,10 @@ advances the watermark.
 - **S1-MNT-7** An invite is deleted 30 days after it was accepted or expired, a revoked one 30 days after it would have
   expired: it holds the email address of someone who may never have joined. An open invite stays. The audit log keeps
   who invited whom for its own retention.
-- **S1-MNT-8** Every table of the schema has a named owner package, and the purge of a workspace empties every table that
-  holds something of it: its own rows by the owner's hook or as platform rows, their children by cascade. What stays
-  is named with its reason, such as the workspace's own row, its audit entries until
-  they age out, and its archived backup repositories (S5-REPO-3). Test:
-  one row of the workspace in every table, then the purge.
+- **S1-MNT-8** Every table of the schema has a named owner package, and the purge of a workspace empties every table
+  that holds something of it: its own rows by the owner's hook or as platform rows, their children by cascade. What
+  stays is named with its reason, such as the workspace's own row, its audit entries until they age out, and its
+  archived backup repositories (S5-REPO-3). Test: one row of the workspace in every table, then the purge.
 
 ## Outbound HTTP guard (`internal/hub/egress`)
 

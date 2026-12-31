@@ -21,7 +21,8 @@ group; groups do not nest. Tags stay as they are.
   with the manage keys of the grouped types. No migration grants the key to existing members; the owner grants it.
   A group of another workspace is 404 `not_found`. Each change is audited (`group.create`, `group.rename`,
   `group.delete`) with the group's name.
-- **S17-GRP-3** Deleting a group leaves its items in place without a group; nothing else about them changes.
+- **S17-GRP-3** Deleting a group leaves its items in place without a group; nothing else about them changes. The purge
+  of a deleted workspace deletes its groups (S1-MNT-4).
 
 ## Items
 

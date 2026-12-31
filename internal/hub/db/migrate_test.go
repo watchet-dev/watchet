@@ -583,3 +583,25 @@ func checkReleased(source fs.FS) error {
 	}
 	return nil
 }
+
+func TestS1_MNT_4_UpgradeDropsGroupsOfPurgedWorkspaces(t *testing.T) {
+	t.Parallel()
+	d := migratedDB(t, filepath.Join(t.TempDir(), "watchet.db"), 51)
+	ctx := t.Context()
+	if err := d.Write(ctx, func(tx *Tx) error {
+		return execSQL(ctx, tx, `INSERT INTO workspaces (id, name, slug, status, purge_at, purged_ms, created, updated) VALUES
+			('purged', 'Purged', 'purged', 'deleted', 1, 2, 1, 1), ('deleted', 'Deleted', 'deleted', 'deleted', 1, NULL, 1, 1),
+			('live', 'Live', 'live', 'active', NULL, NULL, 1, 1);
+			INSERT INTO item_groups (id, workspace_id, name, created, updated) VALUES
+			('p', 'purged', 'Shops', 1, 1), ('d', 'deleted', 'Shops', 1, 1), ('l', 'live', 'Shops', 1, 1)`)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.migrateTo(ctx, 52); err != nil {
+		t.Fatal(err)
+	}
+	var left string
+	if err := d.Reader().QueryRowContext(ctx, "SELECT group_concat(id) FROM (SELECT id FROM item_groups ORDER BY id)").Scan(&left); err != nil || left != "d,l" {
+		t.Fatalf("groups left: %q, %v", left, err)
+	}
+}
