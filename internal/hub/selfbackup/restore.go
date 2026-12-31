@@ -43,6 +43,9 @@ func (s *Service) Restore(ctx context.Context, archive string, out io.Writer) (e
 		return err
 	}
 	defer func() { err = errors.Join(err, maintenance.Close()) }()
+	if err := db.RemoveLeftovers(s.dir, ".restore-*"); err != nil {
+		return err
+	}
 	staging, err := os.MkdirTemp(s.dir, ".restore-")
 	if err != nil {
 		return err

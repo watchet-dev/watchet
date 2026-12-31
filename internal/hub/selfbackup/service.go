@@ -165,6 +165,27 @@ func (s *Service) nextName(now time.Time) (string, error) {
 	return base + "-" + strconv.Itoa(number+1) + ".tar.gz", nil
 }
 
+// stagingPrefix names the folder in which an archive is made.
+const stagingPrefix = ".backup-"
+
+// RemoveLeftovers removes what a backup that was killed left, so that its space returns with the next start. A backup
+// that the CLI runs meanwhile is left alone.
+func (s *Service) RemoveLeftovers() (err error) {
+	dir := s.directory()
+	if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	lock, err := backupLock(dir)
+	if errors.Is(err, ErrRunning) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, lock.Close()) }()
+	return db.RemoveLeftovers(dir, stagingPrefix+"*")
+}
+
 func backupLock(dir string) (*os.File, error) {
 	f, err := os.OpenFile(filepath.Join(dir, ".backup.lock"), os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0o600)
 	if err != nil {
@@ -208,6 +229,9 @@ func (s *Service) create(ctx context.Context, trigger string, stage func(*os.Fil
 		return info, err
 	}
 	defer func() { err = errors.Join(err, lock.Close()) }()
+	if err := db.RemoveLeftovers(dir, stagingPrefix+"*"); err != nil {
+		return info, err
+	}
 	if err := s.db.CheckBackupSpace(); err != nil {
 		return info, err
 	}
@@ -216,7 +240,7 @@ func (s *Service) create(ctx context.Context, trigger string, stage func(*os.Fil
 	if err != nil {
 		return info, err
 	}
-	staging, err := os.MkdirTemp(dir, ".backup-")
+	staging, err := os.MkdirTemp(dir, stagingPrefix)
 	if err != nil {
 		return info, err
 	}

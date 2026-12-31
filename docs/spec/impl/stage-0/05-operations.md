@@ -141,7 +141,10 @@ this order: `manifest.json`, `watchet.db`.
 - **S0-BAK-2** `self_backup_keep` is a number of days (owner, 2026-12-31): after each successful backup the newest archive
   of each of the newest `self_backup_keep` UTC days that have one stays, and so do the newest `self_backup_keep`
   archives, whatever their day; the others that match the name pattern go. Many archives of one day therefore push out no
-  earlier day. Other files in `backups/` are never touched.
+  earlier day. Other files in `backups/` are never touched, but
+  for the hub's own folder of a backup that was killed (`.backup-*`): the next backup and the next start remove it. The
+  start also removes from the data dir what a killed restore (`.restore-*`), pre-migration copy (`.pre-*.db.tmp`) or key
+  generation (`.encryption-key-*`) left, and a restore what an earlier one left.
 - **S0-BAK-3** One backup at a time: a second `Create` while one runs → `backup_running` (409 over HTTP). Free space
   below `2 × db size + WATCHET_MIN_FREE_MB`, or the disk guard active → `disk_low` (503) and nothing written. A
   snapshot larger than the restore cap of `S0-BAK-7` (10 GiB) → `backup_too_large` (409): nothing written, no
