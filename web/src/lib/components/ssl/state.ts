@@ -20,6 +20,10 @@ export const stateTone: Record<SSLState, Tone> = {
 	pending: 'neutral'
 };
 
+/** A check the hub could not make: its error says nothing about the certificate (S2-SSL-6). */
+export const hubSide = (x: SSLTarget) =>
+	x.error === 'hub offline' || x.error === 'egress: hub addresses unknown';
+
 /** Targets that need attention: the "Certificates" stat card and the SSL tab dot. */
 export const needsAttention = (x: SSLTarget) =>
 	x.enabled && (x.state === 'expiring' || x.state === 'expired' || x.state === 'invalid');

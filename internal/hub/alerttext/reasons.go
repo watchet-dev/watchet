@@ -155,7 +155,7 @@ var reasons = []reasonRule{
 	exact("linked", closing, "Linked to a site", "Привязан к сайту"),
 	exact("connected", quiet, "Connected", "Подключение есть"),
 	exact("certificate verified", quiet, "Certificate verified", "Сертификат проверен"),
-	exact("expiry threshold cleared", quiet, "Expiry is far enough", "До истечения достаточно времени"),
+	exact("expiry threshold cleared", closing, "Further from expiry than the warning threshold", "До истечения больше, чем порог предупреждения"),
 
 	// Domains (internal/hub/sites/domains.go).
 	custom(`^(\S+) expires in (-?\d+) days \((\d{4}-\d{2}-\d{2})\)$`, func(l Locale, m []string) string {

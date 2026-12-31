@@ -66,7 +66,8 @@ func workspaceSitePlans(ctx context.Context, q db.Querier, ws string, active boo
 const sslInterval = 12 * time.Hour
 
 func workspaceTLSScopes(ctx context.Context, q db.Querier, ws, id string, active bool) ([]storedPlan, error) {
-	query := `SELECT t.id,t.rev,t.last_checked_ms,t.enabled AND (
+	// A check the hub could not make is repeated soon, also when the hub restarts before that (S2-SSL-6).
+	query := `SELECT t.id,t.rev,CASE WHEN t.error NOT IN ('hub offline','egress: hub addresses unknown') THEN t.last_checked_ms END,t.enabled AND (
  NOT EXISTS(SELECT 1 FROM ssl_target_sites l WHERE l.ssl_target_id=t.id) OR
  EXISTS(SELECT 1 FROM ssl_target_sites l JOIN sites s ON s.id=l.site_id
  WHERE l.ssl_target_id=t.id AND s.workspace_id=t.workspace_id AND s.paused=0))

@@ -140,7 +140,7 @@ func (w *resultWriter) applyHTTP(ctx context.Context, tx *db.Tx, ws workspaces.W
 	next, disposition := s.State, applied
 	var actions []alertAction
 	if row.offline && !res.OK {
-		check.Error = "hub offline"
+		check.Error = hubOffline
 	}
 	if s.Paused || s.ConfigRev != row.rev || row.offline && !res.OK || probe.Unavailable(res.Error) {
 		check.Trigger, disposition = triggerUncounted, storedUncounted

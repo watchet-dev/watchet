@@ -229,6 +229,9 @@ func (s *Service) applyDomains(ctx context.Context, changes []domainChange) erro
 			if !change.fresh && !action.open {
 				continue
 			}
+			if !action.open && change.next.domain == t.current.domain && sameStamp(change.next.expires, t.current.expires) {
+				action.reason = thresholdCleared
+			}
 			target := SSLTarget{ID: t.id, Host: t.host, Port: t.port}
 			if err := applyAlert(ctx, tx, s.engine, action.open, sslEvent(t.ws, t.slug, target, action)); err != nil {
 				return err
