@@ -2,7 +2,6 @@ package archtest
 
 import (
 	"go/build"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -41,7 +40,7 @@ func TestS1_DB_9_AgentStoreOwnership(t *testing.T) {
 	if err != nil || len(findings["S1-DB-9"]) != 2 {
 		t.Fatalf("findings: %v, %v", findings, err)
 	}
-	findings, err = inspectSources(os.DirFS(root))
+	findings, err = inspectRepository()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +62,7 @@ func TestS1_WIRE_3_WebsocketLayer(t *testing.T) {
 	if err != nil || len(findings["S1-WIRE-3"]) != 3 {
 		t.Fatalf("findings: %v, %v", findings, err)
 	}
-	findings, err = inspectSources(os.DirFS(root))
+	findings, err = inspectRepository()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +97,7 @@ func TestS1_WIRE_5_AgentLinkLayers(t *testing.T) {
 	if err != nil || len(findings["S1-WIRE-5"]) != 4 {
 		t.Fatalf("findings: %v, %v", findings, err)
 	}
-	findings, err = inspectSources(os.DirFS(root))
+	findings, err = inspectRepository()
 	if err != nil {
 		t.Fatal(err)
 	}

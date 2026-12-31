@@ -1,7 +1,6 @@
 package archtest
 
 import (
-	"os"
 	"strconv"
 	"testing"
 	"testing/fstest"
@@ -23,7 +22,7 @@ func TestS3_DB_4_S3_ST_1_MetricsTableOwnership(t *testing.T) {
 	if err != nil || len(findings["S3-DB-4"]) != 6 {
 		t.Fatalf("findings: %v, %v", findings, err)
 	}
-	findings, err = inspectSources(os.DirFS(root))
+	findings, err = inspectRepository()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +42,7 @@ func TestS3_ARCH_1_S3_6_CollectorFileAccess(t *testing.T) {
 	if err != nil || len(findings["S3-ARCH-1"]) != 5 {
 		t.Fatalf("findings: %v, %v", findings, err)
 	}
-	findings, err = inspectSources(os.DirFS(root))
+	findings, err = inspectRepository()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +85,7 @@ func TestS3_WIRE_2_MetricsDependencies(t *testing.T) {
 	if err != nil || len(findings["S3-WIRE-2"]) != 5 {
 		t.Fatalf("findings: %v, %v", findings, err)
 	}
-	findings, err = inspectSources(os.DirFS(root))
+	findings, err = inspectRepository()
 	if err != nil {
 		t.Fatal(err)
 	}

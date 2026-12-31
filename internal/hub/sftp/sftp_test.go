@@ -197,6 +197,34 @@ func TestS19_SSH_4_FilesRoundTrip(t *testing.T) {
 	}
 }
 
+// Files that go away while their folder is listed are left out, and the session goes on: OpenSSH's server never sends a
+// list without a name, and the client takes one for malformed (S19-SSH-5).
+func TestS19_SSH_7_ListOfFilesThatGoAway(t *testing.T) {
+	s := sftptest.New(t, sftptest.Behavior{Password: fixturePassword})
+	c := session(t, s, config(s))
+	folder := filepath.Join(s.Dir, "d")
+	if err := os.Mkdir(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// More than one answer holds, so that the rest goes away between two of them.
+	for i := range 60 {
+		if err := os.WriteFile(filepath.Join(folder, fmt.Sprintf("n%03d", i)), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seen := 0
+	err := c.ReadDir(t.Context(), "d", func(string, Info) error {
+		seen++
+		return os.RemoveAll(folder)
+	})
+	if err != nil || seen == 0 || seen >= 60 {
+		t.Fatalf("saw %d files, err %v", seen, err)
+	}
+	if _, err := c.Stat(t.Context(), "."); err != nil {
+		t.Fatalf("the session after the list: %v", err)
+	}
+}
+
 func TestS19_SSH_4_ShortReadsAndAFileThatShrank(t *testing.T) {
 	s := sftptest.New(t, sftptest.Behavior{Password: fixturePassword, ShortReads: true})
 	c := session(t, s, config(s))

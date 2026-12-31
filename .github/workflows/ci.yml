@@ -39,7 +39,7 @@ jobs:
   # `make test` in parts. The matrix counts to SHARDS in the Makefile (checked by internal/archtest).
   test:
     if: github.repository == 'watchet-dev/watchet' && github.event_name != 'schedule'
-    strategy:
+    strategy: &parts
       fail-fast: false
       matrix:
         shard: [1, 2, 3]
@@ -77,6 +77,11 @@ jobs:
             dist/shard-*
             dist/test-*.json
           overwrite: true
+      # What this run did not use: Go marks an entry it uses, unless it did so within the last hour. Without this every
+      # save carries all the builds before it. The fuzzing inputs are in a folder of their own and stay.
+      - &trim-go-cache
+        if: github.ref == 'refs/heads/main'
+        run: find ~/.cache/go-build/[0-9a-f][0-9a-f] -mindepth 1 -maxdepth 1 -mmin +90 -exec rm -rf {} +
       - &save-go-cache
         if: github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -100,6 +105,7 @@ jobs:
           name: results-acceptance
           path: dist/test-*.json
           overwrite: true
+      - *trim-go-cache
       - *save-go-cache
   trace:
     needs: [test, acceptance]
@@ -113,7 +119,7 @@ jobs:
           pattern: results-*
           path: dist
           merge-multiple: true
-      - run: make merge-shards trace REQUIRE_STORAGE=0 REQUIRE_BACKUP=0
+      - run: make merge-shards trace CI_ONLY=1
   # Nightly as well: govulncheck then tells of a vulnerability that became known after the last change.
   lint:
     if: github.repository == 'watchet-dev/watchet'
@@ -141,6 +147,7 @@ jobs:
           tar -xzf "$RUNNER_TEMP/lint.tar.gz" -C "$RUNNER_TEMP/lint" --strip-components=1 "$name/golangci-lint"
           echo "$RUNNER_TEMP/lint" >> "$GITHUB_PATH"
       - run: make lint
+      - *trim-go-cache
       - *save-go-cache
       - if: github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -170,7 +177,21 @@ jobs:
         run: |
           docker build --file deploy/Dockerfile --tag watchet:ci .
           docker run --rm watchet:ci version
+      - *trim-go-cache
       - *save-go-cache
+  # The tests of `test` that open a database, with the pointer checks that CHECKPTR=0 leaves out there. A change of the
+  # version of modernc.org/sqlite gets them when the workflow is started by hand on its branch.
+  pointers:
+    if: github.repository == 'watchet-dev/watchet' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    strategy: *parts
+    runs-on: ubuntu-latest
+    steps:
+      - *checkout
+      - *go
+      - *ping
+      - run: make test-sites CHECKPTR=1
+        if: matrix.shard == 1
+      - run: make test-shard SHARD=${{ matrix.shard }} CHECKPTR=1
   fuzz:
     if: github.repository == 'watchet-dev/watchet' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
@@ -186,4 +207,5 @@ jobs:
             cat "$file"
           done
       # The inputs found so far are part of the build cache, so the next night goes on from them.
+      - *trim-go-cache
       - *save-go-cache

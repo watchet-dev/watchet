@@ -444,7 +444,8 @@ func (h *Hub) AwaitHourlyMetrics(t *testing.T) {
 		h.clock.Advance(delay)
 	}
 	want := hour.Add(-time.Minute).Unix()
-	timeout := time.Now().Add(3 * time.Second)
+	// A guard against hangs, not a speed limit.
+	timeout := time.Now().Add(30 * time.Second)
 	for h.Read(t, `SELECT minute_done FROM metrics_state`)[0]["minute_done"].(int64) < want {
 		if time.Now().After(timeout) {
 			t.Fatal("metrics rollup did not finish the previous hour")

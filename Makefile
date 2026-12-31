@@ -10,97 +10,28 @@ COMMIT ?= $(shell git rev-parse --short HEAD)
 DATE ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 FUZZTIME ?= 30s
 RACE ?= 1
+# The race detector also turns on the compiler's checks of unsafe pointers. In the C code of SQLite, translated to Go, they
+# took over a third of the time of the tests and say nothing about this project; CHECKPTR=1 keeps them (nightly in CI).
+CHECKPTR ?= 0
+RACE_FLAGS = $(if $(filter-out 0,$(RACE)),-race $(if $(filter 0,$(CHECKPTR)),-gcflags=modernc.org/...=-d=checkptr=0))
 
 VERSION_PKG := github.com/watchet-dev/watchet/internal/version
 LDFLAGS := -s -w -X $(VERSION_PKG).Version=$(VERSION) -X $(VERSION_PKG).Commit=$(COMMIT) -X $(VERSION_PKG).Date=$(DATE)
-# IDs whose tests run in `make test`: the CI test job enforces them. `make verify` checks every ID over the
-# results of all test levels.
-IMPLEMENTED := S0-ARCH-,S0-TRC-,S0-CI-1,S0-CI-2,S0-CI-3,S0-CLK-,S0-RL-,S0-RED-1,S0-RED-2,S0-RED-3,S0-RED-4,S0-DB-1,S0-DB-2,S0-DB-3,S0-DB-4,S0-DB-5,S0-DB-6,S0-DB-7,S0-DB-9,S0-DB-10,S0-DB-11,S0-DB-12,S0-DB-14,S0-DB-15,S0-DB-16,S0-DB-17,S0-DB-18,S0-DB-19,S0-DB-20,S0-DB-21,S0-DB-22,S0-STORE-1,S0-MIG-1,S0-MIG-2,S0-MIG-3,S0-MIG-4,S0-MIG-5,S0-MIG-7,S0-STORE-2,S0-STORE-3,S0-STORE-4,S0-STORE-5,S0-KEY-1,S0-KEY-2,S0-KEY-3,S0-KEY-4,S0-KEY-5,S0-KEY-6,S0-KEY-7,S0-KEY-8,S0-KEY-9,S0-KEY-10,S0-KEY-12,S0-CFG-,S0-RUN-1,S0-RUN-2,S0-LOG-1,S0-LOG-3,S0-LOG-4,S0-JOB-1,S0-JOB-2,S0-JOB-3,S0-JOB-4,S0-JOB-5,S0-JOB-7,S0-JOB-8,S0-HLT-1,S0-HLT-2,S0-HLT-3,S0-HTTP-1,S0-HTTP-3,S0-HTTP-4,S0-HTTP-5,S0-HTTP-6,S0-HTTP-7,S0-HTTP-8,S0-HTTP-9,S0-HTTP-10,S0-HTTP-11,S0-HTTP-12,S0-HTTP-13,S0-HTTP-14,S0-HTTP-15,S0-HTTP-16,S0-HTTP-17,S0-HTTP-18,S0-STORE-6,S0-LOG-2,S0-TOK-1,S0-AUTH-1,S0-AUTH-2,S0-AUTH-3,S0-AUTH-4,S0-AUTH-5,S0-AUTH-6,S0-AUTH-7,S0-AUTH-8,S0-AUTH-9,S0-AUTH-11,S0-AUTH-12,S0-AUTH-17,S0-AUTH-18,S0-AUTH-19,S0-AUTH-20,S0-ACC-1,S0-ACC-2,S0-HTTP-19,S0-RED-5,S0-RED-6,S0-SETUP-,S0-AUTH-10,S0-AUTH-13,S0-AUTH-14,S0-AUTH-15,S0-AUTH-16
-IMPLEMENTED := $(strip $(IMPLEMENTED)),S0-WS-,S0-MEM-,S0-INV-,S0-USR-,S0-NAV-,S0-AUTH-27
-IMPLEMENTED := $(IMPLEMENTED),S0-SET-,S0-OBS-,S0-HB-1,S0-HB-2,S0-JOB-6,S0-ARCH-11
-IMPLEMENTED := $(IMPLEMENTED),S0-BAK-,S0-KEY-11,S0-HLT-4,S0-CLI-2,S0-CLI-3,S0-AUD-,S0-MAT-,S0-HTTP-2
-IMPLEMENTED := $(IMPLEMENTED),S0-WEB-,S0-RUN-7,S0-HTTP-20
-# Stage 1 Block A by exact ID where Block B shares the prefix (S1-DB-, S1-API-, S1-MAT-, S1-WIRE-, S1-A).
-STAGE1_BLOCK_A := S1-MNT-,S1-ENG-,S1-QTA-,S1-OUT-,S1-TG-,S1-EGR-,S1-NET-,S1-DSH-,S1-DB-1,S1-DB-2,S1-DB-3,S1-DB-4,S1-DB-5,S1-DB-6,S1-API-1,S1-API-2,S1-API-3,S1-API-4,S1-API-5,S1-API-6,S1-API-7,S1-API-8,S1-API-9,S1-API-10,S1-MAT-1,S1-MAT-2,S1-WIRE-1,S1-WIRE-2,S1-A1,S1-A2,S1-A3,S1-A4,S1-A5,S1-A6,S1-A7,S1-A8,S1-1,S1-2,S1-7
-IMPLEMENTED := $(IMPLEMENTED),$(STAGE1_BLOCK_A)
-IMPLEMENTED := $(IMPLEMENTED),S1-DB-7,S1-DB-8,S1-DB-9,S1-DB-10,S1-DB-11,S1-PRO-,S1-WIRE-3
-IMPLEMENTED := $(IMPLEMENTED),S1-SRV-,S1-GW-,S1-CMD-1,S1-CMD-2,S1-CMD-3,S1-CMD-4,S1-CMD-5,S1-CMD-6,S1-CMD-7,S1-CMD-9
-IMPLEMENTED := $(IMPLEMENTED),S1-AGT-1,S1-AGT-2,S1-AGT-3,S1-AGT-4,S1-AGT-5,S1-AGT-6,S1-AGT-7,S1-AGT-8
-IMPLEMENTED := $(IMPLEMENTED),S1-AGT-9,S1-AGT-10,S1-AGT-11,S1-AGT-12,S1-AGT-13,S1-AGT-14,S1-CMD-8
-IMPLEMENTED := $(IMPLEMENTED),S1-AGT-15,S1-INS-,S1-WIRE-4,S1-WIRE-5
-IMPLEMENTED := $(IMPLEMENTED),S2-DB-,S2-WIRE-2,S2-4
-IMPLEMENTED := $(IMPLEMENTED),S2-EGR-1,S2-EGR-3,S2-EGR-4,S2-ARCH-1
-IMPLEMENTED := $(IMPLEMENTED),S2-PRB-1,S2-PRB-2,S2-PRB-3,S2-PRB-4,S2-PRB-5,S2-PRB-6,S2-PRB-7
-IMPLEMENTED := $(IMPLEMENTED),S2-SSL-0,S2-SSL-1,S2-SSL-2,S2-SSL-3,S2-SSL-5
-IMPLEMENTED := $(IMPLEMENTED),S2-REV-2,S2-SM-,S2-WR-
-IMPLEMENTED := $(IMPLEMENTED),S2-SCH-1,S2-SCH-2,S2-SCH-3,S2-SCH-4,S2-SCH-5,S2-REV-3,S2-RUN-2,S2-RUN-3,S2-HLT-1,S2-OBS-1
-IMPLEMENTED := $(IMPLEMENTED),S2-VAL-1,S2-VAL-2,S2-VAL-3,S2-VAL-4,S2-VAL-6,S2-VAL-7,S2-LNK-,S2-API-3,S2-API-4,S2-API-14,S2-API-17,S2-MNT-4
-IMPLEMENTED := $(IMPLEMENTED),S2-API-1,S2-API-6,S2-API-7,S2-API-8,S2-API-9,S2-API-10,S2-API-11,S2-UP-1,S2-UP-2,S2-UP-3,S2-DSH-,S2-RUN-1,S2-RUN-6
-IMPLEMENTED := $(IMPLEMENTED),S2-MNT-1,S2-MNT-2,S2-MNT-3,S2-REV-1
-IMPLEMENTED := $(IMPLEMENTED),S2-6,S2-A5,S2-A8,S2-ALR-,S2-WIRE-1,S2-SCH-7,S2-SSL-4,S2-SCH-9,S2-SCH-10
-IMPLEMENTED := $(IMPLEMENTED),S2-EGR-,S2-TLS-,S2-PRB-8,S2-UP-4,S2-VAL-5,S2-RUN-4,S2-RUN-5,S2-SCH-6,S2-SCH-8,S2-API-,S2-MAT-1,S2-A4
-IMPLEMENTED := $(IMPLEMENTED),S3-DB-0,S3-DB-1,S3-DB-2,S3-DB-3,S3-DB-4
-REQUIRE_STORAGE ?= 1
-ifeq ($(REQUIRE_STORAGE),1)
-IMPLEMENTED := $(IMPLEMENTED),S3-DB-5
-endif
-IMPLEMENTED := $(IMPLEMENTED),S3-GW-1,S3-GW-2,S3-GW-3,S3-SRV-1,S3-SRV-2,S3-SRV-3,S3-AMD-1,S3-AMD-2,S3-ENG-1
-IMPLEMENTED := $(IMPLEMENTED),S3-COL-1,S3-COL-2,S3-COL-3,S3-COL-4,S3-COL-5,S3-COL-6,S3-COL-7,S3-COL-8,S3-COL-9,S3-ARCH-1
-IMPLEMENTED := $(IMPLEMENTED),S3-DOC-1,S3-DOC-2,S3-DOC-3,S3-DOC-4,S3-DOC-5
-IMPLEMENTED := $(IMPLEMENTED),S3-AGM-1,S3-AGM-2,S3-AGM-3,S3-AGM-4,S3-AGM-5,S3-AGM-6,S3-AGM-7,S3-AGM-8
-IMPLEMENTED := $(IMPLEMENTED),S3-ING-1,S3-ING-2,S3-ING-3,S3-ING-4,S3-ING-7,S3-ING-8,S3-ING-9,S3-ING-10,S3-MSG-1,S3-MSG-2,S3-MSG-3,S3-MSG-4,S3-ROL-4,S3-LAT-1,S3-LAT-2,S3-ST-1,S3-ST-2,S3-CFG-1,S3-CFG-2,S3-VAL-1
-IMPLEMENTED := $(IMPLEMENTED),S3-ROL-1,S3-ROL-2,S3-ROL-3,S3-ROL-5,S3-ROL-6,S3-MNT-1,S3-MNT-2,S3-MNT-3,S3-MNT-4,S3-MNT-5,S3-HLT-1,S3-DB-6
-IMPLEMENTED := $(IMPLEMENTED),S3-ST-3,S3-ST-4,S3-ST-5,S3-ST-6,S3-ST-7,S3-ING-6,S3-ALR-2,S3-ALR-3
-IMPLEMENTED := $(IMPLEMENTED),S3-THR-1,S3-THR-2,S3-THR-3,S3-THR-4,S3-THR-5,S3-THR-6,S3-THR-7,S3-CTR-1,S3-CTR-2,S3-CTR-3,S3-CTR-4,S3-CTR-5,S3-CTR-6,S3-ALR-1,S3-ING-5,S3-ING-11
-IMPLEMENTED := $(IMPLEMENTED),S3-API-1,S3-API-2,S3-API-3,S3-API-4,S3-API-5,S3-API-6,S3-API-7,S3-API-8,S3-API-9,S3-API-10,S3-CFG-3,S3-DSH-1,S3-OBS-1,S3-MAT-1,S3-WIRE-1,S3-WIRE-2,S3-4
-IMPLEMENTED := $(IMPLEMENTED),S3-A1,S3-A2,S3-A3,S3-A4,S3-A5,S3-A6,S3-A7,S3-A8,S3-3,S3-5,S3-6,S3-1,S3-2,S3-7,S3-8,S3-MNT-6,S3-REL-1,S3-MAN-1,S3-MAN-2
-IMPLEMENTED := $(IMPLEMENTED),S4-DB-0,S4-DB-1,S4-DB-2,S4-DB-3,S4-DB-4,S4-DB-6
-IMPLEMENTED := $(IMPLEMENTED),S4-HTTP-1,S4-HTTP-2
-IMPLEMENTED := $(IMPLEMENTED),S4-ING-1,S4-ING-2,S4-ING-3,S4-ING-4,S4-ING-5,S4-ING-6,S4-ING-7,S4-ING-8,S4-STO-6,S4-API-1
-IMPLEMENTED := $(IMPLEMENTED),S4-ENV-1,S4-ENV-2,S4-ENV-3,S4-ENV-4,S4-ENV-5,S4-ENV-6,S4-ENV-7,S4-ING-9,S4-2
-IMPLEMENTED := $(IMPLEMENTED),S4-NRM-1,S4-NRM-2,S4-NRM-3,S4-NRM-4,S4-NRM-5,S4-NRM-6,S4-NRM-7,S4-NRM-8,S4-SCR-1,S4-SCR-2,S4-SCR-3,S4-SCR-4,S4-SCR-5,S4-SCR-6,S4-SCR-7
-IMPLEMENTED := $(IMPLEMENTED),S4-GRP-1,S4-GRP-2,S4-GRP-3,S4-GRP-4
-IMPLEMENTED := $(IMPLEMENTED),S4-ING-10,S4-ING-11,S4-ISS-1,S4-ISS-2,S4-ISS-3,S4-ISS-4,S4-ISS-5,S4-ISS-6,S4-ISS-7
-IMPLEMENTED := $(IMPLEMENTED),S4-STO-1,S4-STO-2,S4-STO-3,S4-STO-4,S4-STO-5,S4-STO-7,S4-3
-IMPLEMENTED := $(IMPLEMENTED),S4-ALR-1,S4-ALR-2,S4-ALR-3,S4-ALR-4,S4-ALR-5,S4-ALR-6,S4-ALR-7
-IMPLEMENTED := $(IMPLEMENTED),S4-MNT-1,S4-MNT-2,S4-MNT-3,S4-MNT-4,S4-MNT-5,S4-DB-5
-IMPLEMENTED := $(IMPLEMENTED),S4-API-2,S4-API-3,S4-API-4,S4-API-5,S4-API-6,S4-API-7,S4-API-8,S4-API-9,S4-API-10,S4-API-11,S4-API-12,S4-API-13
-IMPLEMENTED := $(IMPLEMENTED),S4-VAL-1,S4-VAL-2,S4-VAL-3,S4-VAL-4,S4-VAL-5,S4-MAT-1,S4-TST-1,S4-DSH-1,S4-OBS-1,S4-WIRE-1,S4-WIRE-2,S4-6
-IMPLEMENTED := $(IMPLEMENTED),S4-A1,S4-A2,S4-A3,S4-A4,S4-A5,S4-A6,S4-A7,S4-4,S4-5
-IMPLEMENTED := $(IMPLEMENTED),S5-DB-0,S5-DB-1,S5-DB-2,S5-DB-3,S5-DB-4,S5-CFG-1,S5-INS-5
-IMPLEMENTED := $(IMPLEMENTED),S5-GW-1,S5-GW-2,S5-GW-3,S5-GW-4,S5-CMD-1,S5-CMD-2,S5-HTTP-1,S5-HTTP-2,S5-API-9
-IMPLEMENTED := $(IMPLEMENTED),S5-RST-1,S5-RST-2,S5-RST-3,S5-RST-4,S5-RST-6,S5-RST-8,S5-REPO-1
-IMPLEMENTED := $(IMPLEMENTED),S5-RST-5,S5-POL-3,S5-POL-4,S5-POL-5,S5-POL-7,S5-POL-8,S5-BUD-1,S5-BUD-2,S5-BUD-3,S5-BUD-4,S5-BUD-5,S5-BUD-7,S5-ALR-1,S5-ALR-2,S5-2
-IMPLEMENTED := $(IMPLEMENTED),S5-AUTH-1,S5-AUTH-2,S5-AUTH-3,S5-TOK-2,S5-TOK-3,S5-TOK-5,S5-REPO-2,S5-REPO-3,S5-REPO-4,S5-CLI-2,S5-CLI-3,S5-CLI-5
-IMPLEMENTED := $(IMPLEMENTED),S5-CONF-1,S5-CONF-4,S5-DMP-1,S5-DMP-2,S5-DMP-3,S5-DMP-5,S5-DMP-7,S5-DCK-1
-IMPLEMENTED := $(IMPLEMENTED),S5-CONF-3,S5-CONF-5,S5-AGT-1,S5-AGT-2,S5-AGT-3,S5-AGT-4,S5-AGT-5,S5-AGT-7,S5-AGT-8,S5-DMP-4,S5-DMP-6
-IMPLEMENTED := $(IMPLEMENTED),S5-SET-1,S5-SET-3,S5-SET-4,S5-SET-5,S5-SET-6,S5-SET-7,S5-SET-8,S5-SET-9,S5-SET-10,S5-SET-11,S5-SET-12,S5-SET-13,S5-SET-14,S5-PWD-1,S5-PWD-2,S5-PWD-3,S5-PWD-4
-IMPLEMENTED := $(IMPLEMENTED),S5-SRC-1,S5-SRC-2,S5-SRC-3,S5-SCH-1,S5-SCH-2,S5-SCH-3,S5-SCH-4,S5-SCH-5,S5-SCH-6,S5-SCH-7,S5-RES-1,S5-RES-2,S5-RES-3,S5-RES-4,S5-MAI-1,S5-MAI-2,S5-MAI-3,S5-POL-2,S5-RET-1,S5-RET-2,S5-RET-3,S5-RET-4,S5-RET-5,S5-7,S5-A3
-IMPLEMENTED := $(IMPLEMENTED),S5-ALR-4,S5-ALR-5,S5-HK-1,S5-HK-2,S5-HK-3,S5-HK-4,S5-HK-5,S5-HK-6,S5-MAI-4,S5-MAI-5,S5-POL-6,S5-TOK-4
-IMPLEMENTED := $(IMPLEMENTED),S5-API-1,S5-API-2,S5-API-3,S5-API-4,S5-API-5,S5-API-6,S5-API-7,S5-API-8,S5-API-10,S5-VAL-1,S5-VAL-2,S5-TOK-1,S5-MAT-1,S5-DSH-1,S5-OBS-1,S5-WIRE-1,S5-WIRE-2,S5-WIRE-3,S5-ALR-3,S5-DB-5
-IMPLEMENTED := $(IMPLEMENTED),S5-INS-1,S5-INS-2,S5-INS-3,S5-INS-4
-IMPLEMENTED := $(IMPLEMENTED),S5-A6,S5-6
-# Tested only by acceptance-stage5, itest-backup, itest-s3 and itest-sftp (restic, Docker images, OpenSSH's
-# sftp-server), which the CI job does not run.
-REQUIRE_BACKUP ?= 1
-ifeq ($(REQUIRE_BACKUP),1)
-IMPLEMENTED := $(IMPLEMENTED),S5-A1,S5-A2,S5-A4,S5-PWD-5,S5-3,S5-5,S14-A1,S14-A2,S14-A3,S19-A1,S19-A2
-endif
-IMPLEMENTED := $(IMPLEMENTED),S5-CLI-1,S5-CLI-4
-IMPLEMENTED := $(IMPLEMENTED),S5-CONF-2,S5-SET-2,S5-AGT-6,S5-A5,S5-4,S5-POL-1
-IMPLEMENTED := $(IMPLEMENTED),S6-,S7-,S8-,S9-,S10-,S11-,S12-
-# Stage 13 without S13-A1, which only the install test runs (make installtest).
-IMPLEMENTED := $(IMPLEMENTED),S13-REL-,S13-RUN-,S13-DIR-,S13-ADR-,S13-ADM-,S13-INS-,S13-RE-
-IMPLEMENTED := $(IMPLEMENTED),S14-S3-,S14-CFG-,S14-HUB-,S14-STO-,S14-LCK-,S14-MOV-,S14-TGT-,S14-SHR-,S14-MIG-,S14-API-,S14-ALR-
-IMPLEMENTED := $(IMPLEMENTED),S15-
-IMPLEMENTED := $(IMPLEMENTED),S16-
-IMPLEMENTED := $(IMPLEMENTED),S18-
-IMPLEMENTED := $(IMPLEMENTED),S20-
-IMPLEMENTED := $(IMPLEMENTED),S21-
-IMPLEMENTED := $(IMPLEMENTED),S22-
-IMPLEMENTED := $(IMPLEMENTED),S24-
-IMPLEMENTED := $(IMPLEMENTED),S25-
-IMPLEMENTED := $(IMPLEMENTED),S19-SSH-,S19-CON-,S19-STO-,S19-TGT-,S19-SPC-,S19-MIG-,S19-API-
+# Untagged IDs that no CI job tests, under the target that does. `make trace` requires a passing test for every other one, those
+# of a new stage included; with the results of `make verify`, which runs these targets too, it has no exceptions.
+# size
+CI_UNTESTED := S0-2,S0-CI-4,S0-DIST-5
+# test-storage
+CI_UNTESTED := $(CI_UNTESTED),S3-DB-5
+# proxytest
+CI_UNTESTED := $(CI_UNTESTED),S0-A14,S0-DEP-1,S0-DEP-2,S0-DEP-3
+# installtest
+CI_UNTESTED := $(CI_UNTESTED),S1-A15,S13-A1
+# acceptance-stage5 and itest-backup
+CI_UNTESTED := $(CI_UNTESTED),S5-3,S5-5,S5-A1,S5-A2,S5-A4,S5-A7,S5-A8,S5-A9,S5-PWD-5
+# itest-s3 and itest-sftp
+CI_UNTESTED := $(CI_UNTESTED),S14-A1,S14-A2,S14-A3,S19-A1,S19-A2
+CI_ONLY ?= 0
 PREFIX ?=
 VERIFYING ?= 0
 TAGGED_RESULTS = $(sort $(wildcard dist/test-*.json))
@@ -108,9 +39,7 @@ TRACE_RESULTS = dist/test.json$(foreach result,$(TAGGED_RESULTS),$(comma)$(resul
 comma := ,
 empty :=
 space := $(empty) $(empty)
-TRACE_FLAGS = $(if $(filter 1,$(RELEASE)),-release) $(if $(PREFIX),-prefix '$(PREFIX)',$(if $(filter-out 1,$(VERIFYING)),-required '$(IMPLEMENTED)',-required '$(VERIFY_REQUIRED)'))
-# Stages whose every untagged ID `make verify` enforces; a stage under construction is enforced through IMPLEMENTED.
-VERIFY_REQUIRED := S0-,S1-,S2-,S3-,S4-,S6-,S13-,$(IMPLEMENTED)
+TRACE_FLAGS = $(if $(filter 1,$(RELEASE)),-release) $(if $(PREFIX),-prefix '$(PREFIX)') $(if $(filter 1,$(CI_ONLY)),-except '$(CI_UNTESTED)')
 
 .PHONY: build agents build-all test lint itest proxytest memtest fuzz trace size notices web webcheck run verify build-alerttest-hub build-failmigration
 
@@ -124,7 +53,7 @@ TEST_P ?= 3
 # -timeout: under the race detector on a slow CI runner the database packages need more than Go's 10 minutes.
 # The test binaries of one run share the database that the first of them migrates (test/migrated).
 TEST_DATABASES := $(CURDIR)/dist/test-databases
-SUITE = rm -rf '$(TEST_DATABASES)' && mkdir -p '$(TEST_DATABASES)' && WATCHET_TEST_DATABASES='$(TEST_DATABASES)' $(GO) test -p $(TEST_P) $(if $(filter-out 0,$(RACE)),-race) -timeout 20m -shuffle=on -count=1 -coverpkg=./internal/... -json
+SUITE = rm -rf '$(TEST_DATABASES)' && mkdir -p '$(TEST_DATABASES)' && WATCHET_TEST_DATABASES='$(TEST_DATABASES)' $(GO) test -p $(TEST_P) $(RACE_FLAGS) -timeout 20m -shuffle=on -count=1 -coverpkg=./internal/... -json
 test: test-sites restic-bin
 	mkdir -p dist
 	@$(SUITE) -coverprofile=dist/coverage.out ./... >dist/test.json || { sh tools/failures.sh 500 dist/test.json; exit 1; }
@@ -282,7 +211,7 @@ itest-sftp: restic-bin
 
 .PHONY: installtest
 installtest: build agents
-	@WATCHET_INSTALLTEST=1 bash -o pipefail -c '$(GO) test -json -count=1 $(if $(filter-out 0,$(RACE)),-race) -tags installtest,itest ./test/install | tee dist/test-installtest.json'
+	@WATCHET_INSTALLTEST=1 bash -o pipefail -c '$(GO) test -json -count=1 $(RACE_FLAGS) -tags installtest,itest ./test/install | tee dist/test-installtest.json'
 
 .PHONY: build-agenttest-agent build-agenttest-hub
 build-agenttest-agent:
@@ -293,8 +222,12 @@ build-agenttest-hub:
 	mkdir -p dist
 	CGO_ENABLED=0 $(GO) build -tags agenttest -trimpath -ldflags '$(LDFLAGS)' -o dist/watchet-agenttest ./cmd/hub
 
+# The parallel tests mostly wait (for the next check, for a message that must not come), so they all run at once.
 itest: build build-failmigration build-alerttest-hub build-agenttest-agent build-agenttest-hub build-sitestest-hub
-	$(call tagged_test,itest,./test/acceptance,$(ITEST_FLAGS))
+	@# These builds, and a build cache just restored in CI, may still wait to be written. A hub that starts meanwhile waits for
+	@# the disk in the fsync of every migration, longer than a test allows a start.
+	sync
+	$(call tagged_test,itest,./test/acceptance,-parallel 8 $(ITEST_FLAGS))
 
 # The five default profiles sleep through their 60 s windows together; the default -parallel (GOMAXPROCS) would
 # run them in two rounds on four cores.
@@ -314,7 +247,7 @@ memtest-sites: build-sitestest-hub
 
 memtest-sites: export WATCHET_MEMTEST_PROFILE = sites
 
-tagged_test = @bash -o pipefail -c '$(GO) test -json -shuffle=on -count=1 $(if $(filter-out 0,$(RACE)),-race) -tags $(1) $(2) $(3) | tee dist/test-$(or $(4),$(1)).json'
+tagged_test = @bash -o pipefail -c '$(GO) test -json -shuffle=on -count=1 $(RACE_FLAGS) -tags $(1) $(2) $(3) | tee dist/test-$(or $(4),$(1)).json'
 
 proxytest:
 	mkdir -p dist

@@ -25,8 +25,8 @@ var (
 )
 
 type options struct {
-	results, prefixes, required []string
-	release                     bool
+	results, prefixes, except []string
+	release                   bool
 }
 
 type requirementDefinition struct {
@@ -50,16 +50,10 @@ func (r *traceReport) line(format string, args ...any) {
 func main() {
 	results := flag.String("results", "", "comma-separated go test -json files")
 	prefix := flag.String("prefix", "", "comma-separated requirement ID prefixes")
-	required := flag.String("required", "", "during implementation, fail on missing tests for these prefixes")
+	except := flag.String("except", "", "comma-separated requirement IDs whose tests these results do not cover")
 	release := flag.Bool("release", false, "require Pi and manual evidence")
 	flag.Parse()
-	opts := options{prefixes: strings.Split(*prefix, ","), release: *release}
-	if *required != "" && !*release {
-		opts.required = strings.Split(*required, ",")
-	}
-	if *results != "" {
-		opts.results = strings.Split(*results, ",")
-	}
+	opts := options{results: list(*results), prefixes: strings.Split(*prefix, ","), except: list(*except), release: *release}
 	if err := run(os.DirFS("."), opts, os.Stdout); err != nil {
 		_, _ = fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -80,6 +74,11 @@ func run(tree fs.FS, opts options, out io.Writer) error {
 	for _, id := range sortedKeys(refs) {
 		if _, ok := definitions[id]; !ok {
 			report.problem("%s: undefined %s", refs[id], id)
+		}
+	}
+	for _, id := range opts.except {
+		if _, ok := definitions[id]; !ok {
+			report.problem("-except: undefined %s", id)
 		}
 	}
 	for _, id := range sortedKeys(definitions) {
@@ -105,12 +104,12 @@ func run(tree fs.FS, opts options, out io.Writer) error {
 			switch {
 			case failed[id]:
 				report.problem("%s failed or skipped", id)
+			case !passed[id] && slices.Contains(opts.except, id):
+				report.line("%s not tested here (%s)", id, d.location)
 			case !passed[id]:
-				if len(opts.required) > 0 && !slices.ContainsFunc(opts.required, func(prefix string) bool { return matchesID(id, prefix) }) {
-					report.line("%s uncovered (%s)", id, d.location)
-					break
-				}
 				report.problem("%s uncovered (%s)", id, d.location)
+			case slices.Contains(opts.except, id):
+				report.problem("%s passed, but -except says it is not tested here", id)
 			default:
 				report.line("%s passed", id)
 			}
@@ -121,6 +120,14 @@ func run(tree fs.FS, opts options, out io.Writer) error {
 		return errors.New("trace failed")
 	}
 	return nil
+}
+
+// list splits a comma-separated flag; an empty one is no items.
+func list(value string) []string {
+	if value == "" {
+		return nil
+	}
+	return strings.Split(value, ",")
 }
 
 func matchesID(id, selector string) bool {

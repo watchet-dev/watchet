@@ -1,7 +1,6 @@
 package archtest
 
 import (
-	"os"
 	"testing"
 	"testing/fstest"
 )
@@ -24,7 +23,7 @@ const g = "UPDATE workspaces SET limit_backup_gb=1"
 	if err != nil || len(findings["S5-DB-4"]) != 7 {
 		t.Fatalf("ownership findings = %v, %v", findings, err)
 	}
-	findings, err = inspectSources(os.DirFS(root))
+	findings, err = inspectRepository()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +53,7 @@ import _ "github.com/watchet-dev/watchet/internal/agent/config"
 	if err != nil || len(findings["S5-WIRE-2"]) != 5 {
 		t.Fatalf("backup dependency findings = %v, %v", findings, err)
 	}
-	findings, err = inspectSources(os.DirFS(root))
+	findings, err = inspectRepository()
 	if err != nil {
 		t.Fatal(err)
 	}

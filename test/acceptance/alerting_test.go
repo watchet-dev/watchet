@@ -254,6 +254,7 @@ func TestS1_A2_S1_2_CrashDuringDelivery(t *testing.T) {
 }
 
 func TestS1_A3_FailingChannelAndRestart(t *testing.T) {
+	t.Parallel()
 	a := alertingHub(t)
 	a.bot.setMode("fail")
 	a.alert(t, "open", "warning")
@@ -279,6 +280,7 @@ func TestS1_A3_FailingChannelAndRestart(t *testing.T) {
 }
 
 func TestS1_A7_RestoreSkipsPendingAlerts(t *testing.T) {
+	t.Parallel()
 	a := alertingHub(t)
 	a.bot.setMode("fail")
 	a.alert(t, "open", "warning")

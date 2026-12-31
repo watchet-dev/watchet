@@ -16,7 +16,7 @@ const root = "../.."
 func TestArchitecture(t *testing.T) {
 	t.Parallel()
 	rules := []string{"S0-ARCH-1", "S0-ARCH-2", "S0-ARCH-3", "S0-ARCH-4", "S0-ARCH-5", "S0-ARCH-6", "S0-ARCH-7", "S0-ARCH-8", "S0-ARCH-9"}
-	findings, err := inspectSources(os.DirFS(root))
+	findings, err := inspectRepository()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,13 +89,14 @@ func TestS0_CI_2_Workflows(t *testing.T) {
 	}
 }
 
-// ciTargets are the checks of a pull request, by the job that runs them (S0-CI-1).
+// ciTargets are the checks of a pull request and of the night, by the job that runs them (S0-CI-1).
 var ciTargets = map[string][]string{
 	"test":       {"test-sites", "test-hostproc", "test-shard"},
 	"acceptance": {"itest", "memtest"},
 	"trace":      {"merge-shards", "trace"},
 	"lint":       {"lint"},
 	"web":        {"webcheck", "web", "notices"},
+	"pointers":   {"test-sites", "test-shard"},
 	"fuzz":       {"fuzz"},
 }
 

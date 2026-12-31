@@ -41,6 +41,7 @@ func resticFixtureSnapshots(t *testing.T, run func(...string) []byte) []resticFi
 }
 
 func TestS5_A5_ResticRetentionAndTrashRestore(t *testing.T) {
+	t.Parallel()
 	f, m, repoID := housekeepingFixture(t, true)
 	restic := fixtureRestic(t, f)
 	run := func(args ...string) []byte { return restic(f.server, f.token, args...) }
@@ -176,6 +177,7 @@ func TestS5_A5_ResticRetentionAndTrashRestore(t *testing.T) {
 }
 
 func TestS5_A5_ResticBrakeAndArchivedRecovery(t *testing.T) {
+	t.Parallel()
 	f, m, repoID := housekeepingFixtureWithFloor(t, false, 1)
 	restic := fixtureRestic(t, f)
 	run := func(args ...string) []byte { return restic(f.server, f.token, args...) }
@@ -277,7 +279,8 @@ func startFixtureMaintenance(t *testing.T, f storageFixture, agent *gatewaytest.
 		ID string `json:"command_id"`
 	}
 	res.Decode(&reply)
-	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	// A guard against hangs, not a speed limit: tests with restic run side by side.
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	frame, err := agent.Receive(ctx)
 	if err != nil || frame.ID != reply.ID {
@@ -349,6 +352,7 @@ func fixtureMaintenanceRunner(t *testing.T, f storageFixture) func(proto.Envelop
 // A repository of a workspace at its storage limit can still clean itself: restic writes its locks, new indexes and
 // repacked data in a maintenance window before it deletes what they replace (S5-BUD-7). Backups stay refused.
 func TestS5_BUD_7_ResticCleansAFullRepository(t *testing.T) {
+	t.Parallel()
 	f, m, repoID := housekeepingFixtureWithFloor(t, false, 1)
 	restic := fixtureRestic(t, f)
 	run := func(args ...string) []byte { return restic(f.server, f.token, args...) }

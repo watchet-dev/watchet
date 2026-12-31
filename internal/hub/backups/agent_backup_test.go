@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -45,6 +46,9 @@ func (backupFixtureSender) Durable(string, any) error { return nil }
 
 func writeExecutable(t *testing.T, path, script string) {
 	t.Helper()
+	// A process that another test starts now would hold the file open for writing, and running it would fail (ETXTBSY).
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
 	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+script), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -55,6 +59,7 @@ func TestS5_DMP_4_S5_DMP_6_RealResticBackupThroughHub(t *testing.T) {
 		runDumpCheckFixture()
 		return
 	}
+	t.Parallel()
 	fixture := newStorageFixture(t)
 	pinned := fixtureRestic(t, fixture)
 	pinned(fixture.server, fixture.token, "init")
@@ -165,7 +170,7 @@ func TestS5_DMP_4_S5_DMP_6_RealResticBackupThroughHub(t *testing.T) {
 			if err := json.Unmarshal(frame.Data, &result); err != nil || frame.Type != "command_result" || !result.OK {
 				t.Fatalf("backup command result: %v (%v)", result.Error, err)
 			}
-		case <-time.After(20 * time.Second):
+		case <-time.After(60 * time.Second):
 			t.Fatal("real backup did not report a result")
 		}
 		var got backup.RunResult

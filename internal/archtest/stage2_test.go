@@ -3,7 +3,6 @@ package archtest
 import (
 	"bytes"
 	"go/build"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
@@ -23,7 +22,7 @@ func TestS2_WIRE_2_S2_DB_4_SitesBoundaries(t *testing.T) {
 	if err != nil || len(findings["S2-WIRE-2"]) != 4 || len(findings["S2-DB-4"]) != 1 {
 		t.Fatalf("findings: %v, %v", findings, err)
 	}
-	findings, err = inspectSources(os.DirFS(root))
+	findings, err = inspectRepository()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +46,7 @@ func TestS2_ARCH_1_WorkspaceOutboundCalls(t *testing.T) {
 	if err != nil || len(findings["S2-ARCH-1"]) != 5 {
 		t.Fatalf("findings: %v, %v", findings, err)
 	}
-	findings, err = inspectSources(os.DirFS(root))
+	findings, err = inspectRepository()
 	if err != nil {
 		t.Fatal(err)
 	}
