@@ -47,6 +47,10 @@ features still need is in [todo.md](todo.md).
 
 Built once there is a reason for them.
 
+- **System services on a server.** The state, CPU and memory of chosen systemd services (nginx, PHP-FPM, a Node.js
+  app), shown like Docker containers, with an alert when a service that was running stops. Whole services only, not
+  single processes: an app started by PM2 or Supervisor is seen only through that manager's service. Once someone
+  runs apps without Docker and needs more than site checks and server metrics.
 - **More tested SDKs.** The DSN dialog has Node.js, Python and Go snippets; fixtures and live checks exist only for
   Laravel and the browser. Once users outside PHP appear.
 - **DSN in the envelope header** for SDK tunnels ([design](spec/impl/stage-4/00-brief.md#later)). Once someone
