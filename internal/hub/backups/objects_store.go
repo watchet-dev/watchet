@@ -55,23 +55,23 @@ func refOf(path string) (objectRef, bool) {
 type objectInfo struct {
 	size     int64
 	received time.Time
-	onDisk   bool
+	inHub    bool // in hub storage, whose budget it takes
 }
 
 // charge is what the object counts in the byte counters.
 func (i objectInfo) charge() int64 {
-	if i.onDisk {
-		return diskCharge(i.size)
+	if i.inHub {
+		return hubCharge(i.size)
 	}
 	return i.size
 }
 
-// diskBlock is the least a file takes on the hub disk.
-const diskBlock = 4 << 10
+// hubBlock is the least a file takes on the hub disk.
+const hubBlock = 4 << 10
 
-// diskCharge is what an object of size bytes counts on the hub disk: a tiny one still takes a block and an inode
-// (S5-BUD-6).
-func diskCharge(size int64) int64 { return max(size, diskBlock) }
+// hubCharge is what an object of size bytes counts in hub storage: a tiny one still takes a block and an inode on the
+// disk, and in the hub bucket its place in every listing (S5-BUD-6).
+func hubCharge(size int64) int64 { return max(size, hubBlock) }
 
 // spoolFile is an upload's local copy before it is stored, with its digests.
 type spoolFile struct {
@@ -101,7 +101,8 @@ type repoObjects interface {
 	release(file *spoolFile) error
 	// atomic reports whether put is a quick local link that runs under the repository lock.
 	atomic() bool
-	removeLock(ctx context.Context, ref objectRef) (int64, error)
+	// removeLock deletes a lock. trashed is what of it the bucket's default retention keeps in the trash.
+	removeLock(ctx context.Context, ref objectRef) (freed, trashed int64, err error)
 	// trash moves a deleted file into the trash and returns how much the trash grew. Like removeLock and measure it
 	// counts charged bytes (objectInfo.charge), which the counters hold.
 	trash(ctx context.Context, ref objectRef, info objectInfo, now time.Time) (int64, error)

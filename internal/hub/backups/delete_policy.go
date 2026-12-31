@@ -17,7 +17,7 @@ func (p *storagePolicy) remove(ctx context.Context, repo policyRepo, objects rep
 	}
 	defer st.files.Unlock()
 	if ref.kind == "locks" {
-		size, err := objects.removeLock(ctx, ref)
+		freed, trashed, err := objects.removeLock(ctx, ref)
 		if notExist(err) {
 			return nil
 		}
@@ -29,7 +29,8 @@ func (p *storagePolicy) remove(ctx context.Context, repo policyRepo, objects rep
 		}
 		p.mu.Lock()
 		defer p.mu.Unlock()
-		st.used = max(0, st.used-size)
+		st.used = max(0, st.used-freed)
+		st.trash += trashed
 		st.change()
 		return nil
 	}

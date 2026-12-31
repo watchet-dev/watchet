@@ -28,7 +28,7 @@ func (s *Storage) upload(w http.ResponseWriter, r *http.Request) error {
 	if r.ContentLength < 0 || r.ContentLength == 0 && r.Header.Get("Content-Length") == "" {
 		return &httpx.Error{Status: http.StatusLengthRequired, Code: "length_required", Message: "Content-Length is required"}
 	}
-	if r.ContentLength > maxObjectBytes {
+	if r.ContentLength > maxObjectBytes || ref.kind == "locks" && r.ContentLength > maxLockBytes {
 		return &httpx.Error{Status: http.StatusRequestEntityTooLarge, Code: "payload_too_large", Message: "request body is too large"}
 	}
 	repo, err := s.repository(r.Context())
@@ -69,8 +69,8 @@ func (s *Storage) store(w http.ResponseWriter, r *http.Request, repo repoStorage
 	if s.policy != nil {
 		state = s.policy.track(repo.policyRepo)
 		charge := r.ContentLength
-		if objects.atomic() {
-			charge = diskCharge(charge)
+		if !repo.place.ownBucket() {
+			charge = hubCharge(charge)
 		}
 		admission, err = s.policy.reserve(r.Context(), state, repo.workspace, ref.kind, charge)
 		if err != nil {
@@ -368,7 +368,7 @@ func removeWithoutPolicy(ctx context.Context, objects repoObjects, ref objectRef
 	if ref.kind != "locks" {
 		return forbiddenStorage
 	}
-	if _, err := objects.removeLock(ctx, ref); err != nil && !notExist(err) {
+	if _, _, err := objects.removeLock(ctx, ref); err != nil && !notExist(err) {
 		return err
 	}
 	return nil

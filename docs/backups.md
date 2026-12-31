@@ -159,8 +159,8 @@ restic log. When the server will not run maintenance again soon (it is offline o
 closes both incidents after you enter your password.
 
 A workspace has 20 GiB for backups by default, counting live and archived repositories and trash; a hub admin
-changes it in **Admin → Workspaces → Limits and access**. On the hub's disk a file counts at least 4 KiB, the
-least it takes there; for an ordinary repository that adds about 11 KiB per kept backup.
+changes it in **Admin → Workspaces → Limits and access**. In hub storage, its disk or its bucket, a file counts at least
+4 KiB; for an ordinary repository that adds about 11 KiB per kept backup.
 
 A workspace at its limit gets no new dumps, but maintenance still works: while it runs, it may take up to 10% of the
 limit more, at least 128 MiB, because restic writes new files before it deletes old ones. What it deletes stays in

@@ -24,6 +24,7 @@ import (
 const (
 	resticPrefix    = "/api/watchet/restic/{server}"
 	maxObjectBytes  = 128 << 20
+	maxLockBytes    = 1 << 20 // restic's locks take a few hundred bytes
 	copyBufferBytes = 256 << 10
 	storageDeadline = 15 * time.Minute
 	maxInFlight     = 4

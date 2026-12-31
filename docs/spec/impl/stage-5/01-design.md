@@ -170,7 +170,8 @@ Routes 147–153 (03-api.md), policy `Machine("restic")`, `Hosts(MachineHost)`, 
   `data` lists every subdirectory. The response is encoded while the directories are read, so the hub never holds
   more than one directory listing; `.tmp/` and the trash never appear. A missing type directory → `[]`.
 - **S5-RST-5** Upload: `POST /{server}/{type}/{name}` (agent only):
-  1. no `Content-Length` → 411 `length_required`; over 128 MiB → 413 before reading;
+  1. no `Content-Length` → 411 `length_required`; over 128 MiB, or over 1 MiB for a lock → 413
+     before reading;
   2. the name already exists: `config` → 403; any other type → the body is read and hashed and discarded; a hash
      equal to the name → 200, nothing written (a retry of an upload that landed); else 400 `bad_request`;
   3. the budget and reserve checks (`S5-BUD-1`, `S5-BUD-2`) reserve the bytes the upload counts (`S5-BUD-6`);
@@ -280,11 +281,12 @@ Routes 147–153 (03-api.md), policy `Machine("restic")`, `Hosts(MachineHost)`, 
   holds its policy mutex (`S5-POL-8`) and an upload counts its landed file under the same mutex, so a rescan never
   drops or doubles an upload or delete that completes during it; reservations in flight are kept apart from the scanned
   numbers.
-- **S5-BUD-6** An object on the hub disk, live or in the trash, counts max(its size, 4 KiB): a tiny file still takes a
-  block and an inode. Reservations, landed uploads, deletes, the trash, the scan at start and the hourly reconcile
+- **S5-BUD-6** An object in hub storage, live or in the trash, counts max(its size, 4 KiB): on the disk a tiny file still
+  takes a block and an inode, in the hub bucket a place in every listing of the maintenance. Reservations, landed uploads, deletes, the trash, the scan at start and the hourly reconcile
   count alike. The used and trash bytes that the pages, the API and the metrics show are these counted bytes, so they
   add up to the quota; sizes of single files (restic's listings, a snapshot's dump size, `dumps trash list`) are real.
-  An object in a bucket counts its size. Packs are far larger than a block, so in an ordinary repository only the
+  An object in a workspace's own storage counts its size. A lock that the hub bucket's default retention keeps after its
+  delete counts in the trash at once. Packs are far larger than a block, so in an ordinary repository only the
   snapshot, index and lock files and small packs count more: about 11 KiB for each kept backup.
 - **S5-BUD-7** (owner, 2026-12-22) Cleaning a full repository needs room first: restic writes a lock, repacked data and
   new indexes before it deletes, and the deleted files stay in the budget as trash. While a repository's window is open
@@ -558,7 +560,8 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
 - **S5-HK-2** Reconcile (job `backups_reconcile`, hourly, and for one repository after a maintenance result):
   rescans the counters (`S5-BUD-5`); sets `present` from the existence of `snapshots/<id>` (`absent_ms` = now when
   it turns 0, NULL when 1); `unknown_snapshots` = files under `snapshots/` with no row. Row updates in chunks. The
-  hourly job takes the repositories in hub storage first. One in a workspace's own bucket gets at most 5 min; when the
+  hourly job takes the repositories in hub storage first, at most 15 min each, as the trash cleanup does. One in a
+  workspace's own bucket gets at most 5 min; when the
   time runs out, the others of that bucket wait for the next hour, and those of other buckets go on. The reconcile
   after a maintenance has the same limit; one that a restart of the hub cuts off is left to the hourly job.
 - **S5-HK-3** Self-backup restore hook (`selfbackup.OnRestore`): closes every open or closing window in the

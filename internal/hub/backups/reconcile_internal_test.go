@@ -24,8 +24,9 @@ func TestS5_HK_2_S14_STO_7_SlowBucketLeavesOthersTheirTurn(t *testing.T) {
 			<-ctx.Done()
 			return bucketFailure("list", ctx.Err())
 		}
-		if _, limited := ctx.Deadline(); limited != record.repo.place.ownBucket() {
-			t.Errorf("%s: limited = %t", record.repo.id, limited)
+		until, limited := ctx.Deadline()
+		if long := time.Until(until) > hubRepoLimit/2; !limited || long == record.repo.place.ownBucket() {
+			t.Errorf("%s: limited = %t, until %s", record.repo.id, limited, until)
 		}
 		return ctx.Err()
 	})

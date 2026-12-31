@@ -57,6 +57,14 @@ func receivedAt(object s3.Object) time.Time {
 	return object.LastModified
 }
 
+// charge is what an object of the repository counts (S5-BUD-6): a workspace's own bucket is outside of any budget.
+func (b *bucketObjects) charge(size int64) int64 {
+	if b.hub {
+		return hubCharge(size)
+	}
+	return size
+}
+
 func (b *bucketObjects) stat(ctx context.Context, ref objectRef) (objectInfo, error) {
 	object, err := b.client.Head(ctx, b.key(ref), "")
 	if errors.Is(err, s3.ErrNotFound) {
@@ -65,7 +73,7 @@ func (b *bucketObjects) stat(ctx context.Context, ref objectRef) (objectInfo, er
 	if err != nil {
 		return objectInfo{}, bucketFailure("head", err)
 	}
-	return objectInfo{size: object.Size, received: receivedAt(object)}, nil
+	return objectInfo{size: object.Size, received: receivedAt(object), inHub: b.hub}, nil
 }
 
 func (b *bucketObjects) open(ctx context.Context, ref objectRef, end func(int64) int64) (io.ReadSeekCloser, objectInfo, error) {
@@ -82,7 +90,7 @@ func (b *bucketObjects) openVersion(ctx context.Context, key, version string, en
 	}
 	reader := &bucketReader{ctx: ctx, client: b.client, key: key, version: b.pinned(object), size: object.Size}
 	reader.end = min(object.Size, max(0, end(object.Size)))
-	return reader, objectInfo{size: object.Size, received: receivedAt(object)}, nil
+	return reader, objectInfo{size: object.Size, received: receivedAt(object), inHub: b.hub}, nil
 }
 
 func (b *bucketObjects) list(ctx context.Context, kind string, _ bool, visit func(string, int64) error) error {
@@ -137,23 +145,24 @@ func releaseSpool(file *spoolFile) error {
 
 func (*bucketObjects) atomic() bool { return false }
 
-func (b *bucketObjects) removeLock(ctx context.Context, ref objectRef) (int64, error) {
+func (b *bucketObjects) removeLock(ctx context.Context, ref objectRef) (freed, trashed int64, err error) {
 	object, err := b.client.Head(ctx, b.key(ref), "")
 	if errors.Is(err, s3.ErrNotFound) {
-		return 0, os.ErrNotExist
+		return 0, 0, os.ErrNotExist
 	}
 	if err != nil {
-		return 0, bucketFailure("head", err)
+		return 0, 0, bucketFailure("head", err)
 	}
+	size := b.charge(object.Size)
 	err = b.client.Delete(ctx, b.key(ref), b.pinned(object))
 	if s3.Locked(err) && b.versioned {
 		// The bucket's default retention locked it: hide it behind a delete marker, the trash keeps it until then.
-		err = b.client.Delete(ctx, b.key(ref), "")
+		err, trashed = b.client.Delete(ctx, b.key(ref), ""), size
 	}
 	if err != nil && !errors.Is(err, s3.ErrNotFound) {
-		return 0, bucketFailure("delete", err)
+		return 0, 0, bucketFailure("delete", err)
 	}
-	return object.Size, nil
+	return size, trashed, nil
 }
 
 func (b *bucketObjects) trash(ctx context.Context, ref objectRef, info objectInfo, _ time.Time) (int64, error) {
@@ -163,14 +172,14 @@ func (b *bucketObjects) trash(ctx context.Context, ref objectRef, info objectInf
 	if !b.versioned {
 		return 0, nil
 	}
-	return info.size, nil
+	return info.charge(), nil
 }
 
 func (b *bucketObjects) measure(ctx context.Context, landing map[string]bool) (used, trash int64, err error) {
 	if !b.versioned {
 		err = b.client.List(ctx, b.prefix, func(item s3.Listed) error {
 			if !landing[strings.TrimPrefix(item.Key, b.prefix)] {
-				used += item.Size
+				used += b.charge(item.Size)
 			}
 			return nil
 		})
@@ -180,9 +189,9 @@ func (b *bucketObjects) measure(ctx context.Context, landing map[string]bool) (u
 		switch {
 		case v.DeleteMarker:
 		case !v.Latest:
-			trash += v.Size
+			trash += b.charge(v.Size)
 		case !landing[strings.TrimPrefix(v.Key, b.prefix)]:
-			used += v.Size
+			used += b.charge(v.Size)
 		}
 		return nil
 	})
@@ -285,7 +294,7 @@ func (b *bucketObjects) pruneTrash(ctx context.Context, now time.Time, days int)
 				if kept[i] {
 					older = true
 					if i > 0 {
-						trash += v.Size
+						trash += b.charge(v.Size)
 					}
 				}
 				continue

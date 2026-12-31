@@ -27,6 +27,9 @@ const (
 	// ownBucketLimit bounds what one repository in a workspace's bucket may take of a reconcile: that storage is not
 	// the hub's, and may never answer.
 	ownBucketLimit = 5 * time.Minute
+	// hubRepoLimit does the same for hub storage, where one repository of very many files must not take the run from
+	// the others.
+	hubRepoLimit = 15 * time.Minute
 )
 
 // snapshotNames are the snapshot files of a repository, by the hash that is their name.
@@ -99,8 +102,12 @@ func (s *Service) prune(ctx context.Context, now time.Time, trashDays int) error
 			}
 			continue
 		}
-		err := s.policy.pruneTrash(ctx, record.repo, now, trashDays)
-		result = errors.Join(result, err)
+		limited, cancel := context.WithTimeout(ctx, hubRepoLimit)
+		err := s.policy.pruneTrash(limited, record.repo, now, trashDays)
+		cancel()
+		if err != nil {
+			result = errors.Join(result, fmt.Errorf("prune the trash of backup repository %s: %w", record.repo.id, err))
+		}
 	}
 	s.pruneServers(ctx, servers, now, trashDays)
 	return errors.Join(result, s.policy.flush(ctx))
@@ -216,10 +223,10 @@ func reconcileInTurn(ctx context.Context, repos []policyRecord, limit time.Durat
 	return result
 }
 
-// reconcileWithin gives a repository in a workspace's bucket limited time.
+// reconcileWithin gives a repository limited time: limit in a workspace's bucket, hubRepoLimit in hub storage.
 func reconcileWithin(ctx context.Context, record policyRecord, limit time.Duration, reconcile reconcileFunc) error {
 	if !record.repo.place.ownBucket() {
-		return reconcile(ctx, record)
+		limit = hubRepoLimit
 	}
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()

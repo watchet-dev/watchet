@@ -55,7 +55,7 @@ func lstatFile(root *os.Root, path string) (objectInfo, error) {
 	if !info.Mode().IsRegular() {
 		return objectInfo{}, errNotRegular
 	}
-	return objectInfo{size: info.Size(), received: info.ModTime(), onDisk: true}, nil
+	return objectInfo{size: info.Size(), received: info.ModTime(), inHub: true}, nil
 }
 
 func (d diskObjects) stat(_ context.Context, ref objectRef) (objectInfo, error) {
@@ -88,7 +88,7 @@ func openFile(root *os.Root, path string) (io.ReadSeekCloser, objectInfo, error)
 	if err != nil {
 		return nil, objectInfo{}, errors.Join(err, f.Close())
 	}
-	return f, objectInfo{size: info.Size(), received: info.ModTime(), onDisk: true}, nil
+	return f, objectInfo{size: info.Size(), received: info.ModTime(), inHub: true}, nil
 }
 
 func (d diskObjects) list(ctx context.Context, kind string, sized bool, visit func(string, int64) error) error {
@@ -173,20 +173,20 @@ func (d diskObjects) release(file *spoolFile) error {
 
 func (diskObjects) atomic() bool { return true }
 
-func (d diskObjects) removeLock(_ context.Context, ref objectRef) (int64, error) {
+func (d diskObjects) removeLock(_ context.Context, ref objectRef) (freed, trashed int64, err error) {
 	root, err := d.root()
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	defer root.Close()
 	info, err := lstatFile(root, d.livePath(ref))
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	if err := root.Remove(d.livePath(ref)); err != nil {
-		return 0, err
+		return 0, 0, err
 	}
-	return info.charge(), nil
+	return info.charge(), 0, nil
 }
 
 func (d diskObjects) trash(_ context.Context, ref objectRef, info objectInfo, now time.Time) (int64, error) {
@@ -211,7 +211,7 @@ func moveToTrash(root *os.Root, src, dst string, info objectInfo) (int64, error)
 		if !info.received.Before(old.ModTime()) {
 			return 0, root.Remove(src)
 		}
-		delta -= diskCharge(old.Size())
+		delta -= hubCharge(old.Size())
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return 0, err
 	}
@@ -292,7 +292,7 @@ func sumStorageFiles(dir string, skipTmp bool) (int64, error) {
 		if err != nil {
 			return err
 		}
-		bytes += diskCharge(info.Size())
+		bytes += hubCharge(info.Size())
 		return nil
 	})
 	return bytes, err

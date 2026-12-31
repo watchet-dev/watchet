@@ -216,7 +216,7 @@ func TestS14_HUB_3_S14_STO_1_S14_STO_2_S14_STO_3_S14_STO_4_S14_STO_8_HubBucketOp
 	f.do(t, "GET", "snapshots/"+snapshot, nil, 404)
 	runHousekeeping(t, f.hub, "backups_reconcile")
 	counters := f.hub.Read(t, "SELECT used_bytes,trash_bytes FROM backup_repos WHERE server_id=?", f.server)[0]
-	if counters["used_bytes"] != int64(12+3) || counters["trash_bytes"] != int64(8) {
+	if counters["used_bytes"] != int64(5*4096) || counters["trash_bytes"] != int64(4096) {
 		t.Fatalf("counters = %v", counters)
 	}
 	m.s3.SetFail(func(*http.Request) int { return http.StatusInternalServerError })
@@ -526,9 +526,9 @@ func TestS14_MOV_1_S14_MOV_2_S14_MOV_3_S14_MOV_4_S14_MOV_5_S14_MOV_6_DiskMovesTo
 	}
 	runHousekeeping(t, h, "backups_flush")
 	rows = h.Read(t, "SELECT storage,location,move_state,move_started_ms,moved_ms,used_bytes FROM backup_repos WHERE id=?", repo)
-	used := int64(len("during-move"))
+	used := int64(4096)
 	for _, content := range files {
-		used += int64(len(content))
+		used += max(4096, int64(len(content)))
 	}
 	if r := rows[0]; r["storage"] != "bucket" || r["location"] != f.server || r["move_state"] != nil || r["move_started_ms"] == nil ||
 		r["moved_ms"] == nil || r["used_bytes"] != used {
