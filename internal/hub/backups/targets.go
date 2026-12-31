@@ -456,17 +456,22 @@ func probeVersioning(ctx context.Context, client *s3.Client, key, version string
 	if versioning != "Enabled" {
 		return versioning, "", nil
 	}
-	if _, err := client.Head(ctx, key, version); err != nil {
-		return "", "versions", err
-	}
-	found := false
-	if err := client.ListVersions(ctx, key, func(v s3.Version) error {
-		found = found || v.Key == key
-		return nil
-	}); err != nil || !found {
+	if readable, err := versionsReadable(ctx, client, key, version); err != nil || !readable {
 		return "", "versions", err
 	}
 	return versioning, "", nil
+}
+
+func versionsReadable(ctx context.Context, client *s3.Client, key, version string) (bool, error) {
+	if _, err := client.Head(ctx, key, version); err != nil {
+		return false, err
+	}
+	found := false
+	err := client.ListVersions(ctx, key, func(v s3.Version) error {
+		found = found || v.Key == key
+		return nil
+	})
+	return found && err == nil, err
 }
 
 // ProposeTargetTx stores a probed proposal, notifies and audits it (S14-TGT-2).
@@ -598,6 +603,11 @@ func (s *Service) ApproveTargetTx(ctx context.Context, tx *db.Tx, id string, pro
 	if proposed.Kind == "hub" {
 		if allowed, err := hubStorageAllowed(ctx, tx, proposed.WorkspaceID); err != nil || !allowed {
 			return Target{}, cmp.Or(err, ErrHubStorageOff)
+		}
+	}
+	if proposed.State == "proposed" {
+		if stands, err := proposerStands(ctx, tx, id); err != nil || !stands {
+			return Target{}, cmp.Or(err, ErrProposerLeft)
 		}
 	}
 	user, _ := access.UserFrom(ctx)

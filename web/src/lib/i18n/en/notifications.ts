@@ -355,6 +355,7 @@ export default {
 	'alerts.kind.backup_retention_lowered': 'Retention lowered',
 	'alerts.kind.backup_read_access': 'Backup read access',
 	'alerts.kind.backup_storage_low': 'Backup storage low',
+	'alerts.kind.backup_bucket_unversioned': 'Backup bucket without versioning',
 	'alerts.kind.backup_shrunk': 'Backup much smaller',
 	'alerts.kind.backup_source_removed': 'Backup source gone',
 	'alerts.kind.backup_files_damaged': 'Backup files damaged',

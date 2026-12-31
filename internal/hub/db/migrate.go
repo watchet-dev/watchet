@@ -124,6 +124,11 @@ func (d *DB) migrate(ctx context.Context, snapshotDir, binVersion string, source
 		d.cleanupMigrationSnapshots(ctx, snapshotDir)
 		return result, nil
 	}
+	var size int64
+	if info, err := os.Stat(d.path); err == nil {
+		size = info.Size()
+	}
+	d.log.InfoContext(ctx, "migrating the database, a large one takes a while", "from", current, "to", newest, "bytes", size)
 	if current > 0 {
 		if binVersion == "" || filepath.Base(binVersion) != binVersion {
 			return result, errors.New("invalid version for migration snapshot")

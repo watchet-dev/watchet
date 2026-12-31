@@ -235,7 +235,7 @@ export default {
 	'backups.restore.button': 'Restore',
 	'backups.restore.title': 'Restore {name}, {time}',
 	'backups.restore.intro':
-		'Your account password gives a read token valid for 1 hour and the commands to run on any machine with restic 0.17 or later and HTTPS access to the hub.',
+		'Your account password gives a read token valid for 1 hour (up to 24 hours while restic reads with it) and the commands to run on any machine with restic 0.17 or later and HTTPS access to the hub.',
 	'backups.restore.get': 'Get commands',
 	'backups.restore.once': 'Copy the commands now. The token will not be shown again.',
 	'backups.restore.expires': 'It expires {time}.',
@@ -267,6 +267,8 @@ export default {
 		'Not possible in the current state, for example the database was removed on the server.',
 	'backups.error.hub_storage_off':
 		'Hub storage is off for this workspace. Set up its own bucket to keep backups.',
+	'backups.error.proposer_left':
+		'The member who proposed this change has left or may no longer manage backups. Cancel it and have it proposed again.',
 	'backups.error.password_invalid': 'Wrong password.',
 	'backups.error.confirm_invalid': 'The confirmation expired. Enter the password again.',
 	'backups.error.confirm_required': 'Enter your password to confirm.',

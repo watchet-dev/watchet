@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"strings"
 	"time"
 
@@ -121,11 +120,7 @@ func (s *Service) maintenanceActive(ctx context.Context, tx *db.Tx, target maint
 	if target.command == nil {
 		return false, nil
 	}
-	command, err := s.gateway.GetCommand(ctx, tx, target.repo.workspace, target.repo.server, *target.command)
-	if errors.Is(err, db.ErrNotFound) {
-		return false, nil
-	}
-	return command.State == "pending" || command.State == "sent" || command.State == "acked", err
+	return commandRunning(ctx, tx, s.gateway, target.repo, *target.command)
 }
 
 func (s *Service) sendMaintenance(ctx context.Context, tx *db.Tx, target maintenanceTarget, slot *int64, request *string, until time.Time) (string, error) {
@@ -223,11 +218,7 @@ func (s *Service) onMaintenanceResult(ctx context.Context, tx *db.Tx, peer gatew
 			return err
 		}
 	}
-	tx.AfterCommitContext(func(ctx context.Context) {
-		if err := errors.Join(reconcileWithin(ctx, record, ownBucketLimit, s.reconcileRepository), s.policy.flush(ctx)); err != nil {
-			slog.WarnContext(ctx, "backup maintenance reconciliation failed", "repo_id", record.repo.id, "error", err)
-		}
-	})
+	tx.AfterCommitContext(func(ctx context.Context) { s.reconcileSoon(ctx, record.repo.id) })
 	return nil
 }
 

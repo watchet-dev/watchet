@@ -44,7 +44,7 @@ to these IDs as follows; the reviewer checks the mapping (checklist item 3).
 
 | Behavior | IDs |
 |---|---|
-| read tokens refused for observers, non-member admins, other workspaces, without a fresh confirm; audit and one notification; no write, delete, other repository, or use after 1 h; point-in-time view | `S5-MAT-1`, `S5-API-6`, `S5-TOK-1`…`5`, `S5-AUTH-2` |
+| read tokens refused for observers, non-member admins, other workspaces, without a fresh confirm; audit and one notification; no write, delete, other repository, or use after an unused hour; point-in-time view | `S5-MAT-1`, `S5-API-6`, `S5-TOK-1`…`5`, `S5-AUTH-2` |
 | endpoint policy per object type and credential; overwrite; deletes outside a window and the hourly alert; window open, close, 6 h; brake and allowance; floor by receipt time; trash path and expiry | `S5-POL-1`…`8`, `S5-RST-5`, `S5-HK-1` |
 | rotated or revoked agent token rejected and its open upload cancelled ≤ 1 s | `S5-GW-1` (with `S1-GW-12`) |
 | budgets: workspace limit with trash and archives, free-space reserve, per-server concurrency, upload deadline | `S5-BUD-1`…`7`, `S5-AUTH-3` |

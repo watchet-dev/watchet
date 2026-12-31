@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -8,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -155,6 +157,72 @@ func TestS0_CFG_1_RestartWithRelativeDataDir(t *testing.T) {
 		}
 		if err := a.StopInProcess(t.Context()); err != nil {
 			t.Fatal(err)
+		}
+	}
+}
+
+// slowMigration lets time pass on the hub's clock while the database migrates.
+type slowMigration struct {
+	clock *clock.Fake
+	seen  bool
+}
+
+func (s *slowMigration) Write(line []byte) (int, error) {
+	if bytes.Contains(line, []byte("migrating the database")) {
+		s.seen = true
+		s.clock.Advance(time.Hour)
+		time.Sleep(50 * time.Millisecond) // a limit that ran out ends its context in another goroutine
+	}
+	return len(line), nil
+}
+
+func TestS0_RUN_3_SlowMigrationIsNotCut(t *testing.T) {
+	cfg, err := LoadConfig([]string{"--dir", t.TempDir()}, func(string) (string, bool) { return "", false })
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := &slowMigration{clock: clock.NewFake(time.Now())}
+	a, err := StartInProcess(t.Context(), cfg, log.clock, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.StopInProcess(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if !log.seen {
+		t.Fatal("the migration was not logged")
+	}
+}
+
+func TestS0_BAK_2_LeftoversOfAKilledHubAreRemoved(t *testing.T) {
+	dir := t.TempDir()
+	cfg, err := LoadConfig([]string{"--dir", dir}, func(string) (string, bool) { return "", false })
+	if err != nil {
+		t.Fatal(err)
+	}
+	mine := []string{"backups/.backup-123/.watchet.db.tmp", ".restore-123/watchet.db", ".pre-1.0.0-from-v3.db.tmp", ".encryption-key-123"}
+	others := []string{"backups/notes", "backups/.backup", "pre-1.0.0-from-v3.db", "pre-restore-20260102T000000Z.db", ".restore"}
+	for _, name := range slices.Concat(mine, others) {
+		path := filepath.Join(dir, name)
+		if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o700), os.WriteFile(path, []byte("x"), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, err := StartInProcess(t.Context(), cfg, clock.Real(), io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.StopInProcess(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range mine {
+		if _, err := os.Lstat(filepath.Join(dir, strings.Split(name, "/.watchet")[0])); !os.IsNotExist(err) {
+			t.Errorf("%s stayed: %v", name, err)
+		}
+	}
+	for _, name := range others {
+		if _, err := os.Lstat(filepath.Join(dir, name)); err != nil {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }

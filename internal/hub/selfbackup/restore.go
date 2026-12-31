@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -43,6 +44,9 @@ func (s *Service) Restore(ctx context.Context, archive string, out io.Writer) (e
 		return err
 	}
 	defer func() { err = errors.Join(err, maintenance.Close()) }()
+	if err := db.RemoveLeftovers(s.dir, ".restore-*"); err != nil {
+		slog.WarnContext(ctx, "cannot remove the leftovers of an earlier restore", "error", err)
+	}
 	staging, err := os.MkdirTemp(s.dir, ".restore-")
 	if err != nil {
 		return err

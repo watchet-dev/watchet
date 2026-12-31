@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HubMove } from '#lib/api/types/admin.js';
-import { moveCurrentPercent } from './hubStorage.js';
+import { hubStorageRows, moveCurrentPercent } from './hubStorage.js';
 
 const current = (o: Partial<NonNullable<HubMove['current']>>): NonNullable<HubMove['current']> => ({
 	repo_id: 'r1',
@@ -25,5 +25,30 @@ describe('moveCurrentPercent', () => {
 		['nothing known reads 0', {}, 0]
 	])('S14-UI-1 %s', (_, o, want) => {
 		expect(moveCurrentPercent(current(o))).toBe(want);
+	});
+});
+
+describe('hubStorageRows', () => {
+	const bucket = {
+		endpoint: 'https://s3.example.com',
+		bucket: 'dumps',
+		prefix: '',
+		region: 'auto',
+		versioning: 'Suspended',
+		lock_mode: '',
+		lock_days: 0
+	};
+
+	it('S14-HUB-4 names the error of a bucket that still takes dumps', () => {
+		const storage = {
+			used_bytes: 0,
+			trash_bytes: 0,
+			free_bytes: 0,
+			total_bytes: 0,
+			reserve_bytes: 0,
+			hub_bucket: { ...bucket, ok: true, error: 'versioning is off' },
+			move: null
+		};
+		expect(hubStorageRows(storage).map((row) => row.value)).toContain('versioning is off');
 	});
 });

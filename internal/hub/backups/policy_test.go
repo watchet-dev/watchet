@@ -229,13 +229,22 @@ func TestS5_POL_2_S5_POL_3_S5_POL_4_S5_POL_6_S5_POL_7_WindowsAndFloor(t *testing
 		t.Fatalf("window = %v, alerts %d", rows, m.spy.count(kind))
 	}
 	a.Disconnect()
+	// restic goes on deleting when the hub is back: its command still runs.
 	f.hub.Restart()
 	index := nameOf("index")
+	f.do(t, "POST", "index/"+index, strings.NewReader("index"), 200)
+	f.do(t, "DELETE", "index/"+index, nil, 200)
+	f.do(t, "DELETE", "snapshots/"+recent, nil, 403)
+	if m.spy.count(kind) != 2 {
+		t.Fatalf("%d alerts after a restart during the maintenance", m.spy.count(kind))
+	}
+	f.hub.Exec(t, "UPDATE agent_commands SET state='failed',finished_ms=1 WHERE id=?", id)
+	f.hub.Restart()
 	f.do(t, "POST", "index/"+index, strings.NewReader("index"), 200)
 	f.do(t, "DELETE", "index/"+index, nil, 403)
 	rows = f.hub.Read(t, "SELECT window_close_ms FROM backup_repos WHERE server_id=?", f.server)
 	if rows[0]["window_close_ms"] == nil {
-		t.Fatal("restart did not close the window")
+		t.Fatal("restart did not close the window of a command that ended")
 	}
 }
 
@@ -274,6 +283,7 @@ func TestS5_POL_5_S5_POL_8_BrakeAndSingleWindowAllowance(t *testing.T) {
 		t.Fatal("brake did not emit exactly one alert")
 	}
 	a.Disconnect()
+	f.hub.Exec(t, "UPDATE agent_commands SET state='failed',finished_ms=1 WHERE finished_ms IS NULL")
 	f.hub.Restart()
 	f.hub.Exec(t, "UPDATE backup_repos SET large_cleanup_allowed=1 WHERE server_id=?", f.server)
 	a = connectPolicyAgent(t, f, m)

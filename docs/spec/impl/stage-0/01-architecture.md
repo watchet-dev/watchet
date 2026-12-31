@@ -240,7 +240,9 @@ Startup, in this order; any failure logs one error line and exits with the code 
 - **S0-RUN-3** Each numbered failure above exits with its code and leaves no partial state: a failure in steps
   2–6 leaves the DB file byte-identical or not created (acceptance test per step where the step can be forced:
   lock held, bad key file, newer schema). A failing migration is the one exception: the DB stays at the last
-  migration that succeeded and the pre-migration snapshot holds the original (S0-MIG-2, S0-MIG-3).
+  migration that succeeded and the pre-migration snapshot holds the original (S0-MIG-2, S0-MIG-3). Each part of the
+  start has 5 minutes; the snapshot and the migrations of step 5 have no limit, only a stop signal ends them, and one log
+  line names the versions and the size before they begin.
 - **S0-RUN-4** All files the hub creates in the data dir are mode `0600` and directories `0700` (acceptance
   test walks the dir after the first admin, a sign-in, a self-backup and a key file generation).
 

@@ -87,6 +87,35 @@ func TestS5_POL_5_BrakeCountsSeveralWeeks(t *testing.T) {
 	f.window(t, 7, more[6:8], more[8:9]) // 200 MiB left: an allowed cleanup is not held against the next window
 }
 
+// A restart in the middle of a window changes nothing for the maintenance in it (S5-POL-6).
+func TestS5_POL_6_BrakeSurvivesARestart(t *testing.T) {
+	f := newBrakeFixture(t)
+	dumps := files("dump", 8)
+	f.add(t, dumps...)
+	f.window(t, 0, nil, nil)
+	f.add(t, files("junk", 60)...)
+	f.hub.Clock().Advance(7 * 24 * time.Hour)
+	connectPolicyAgent(t, f.storageFixture, f.m)
+	if _, err := f.m.app.Gateway.Send(t.Context(), f.server, maintenanceCommand, struct{}{}, gateway.SendOpts{TimeoutS: 14400, Redeliver: true}); err != nil {
+		t.Fatal(err)
+	}
+	remove := func(status int, name string) {
+		t.Helper()
+		f.do(t, "DELETE", "index/"+nameOf(name), nil, status)
+	}
+	remove(200, dumps[0])
+	remove(200, dumps[1])
+	// A killed hub would start with this.
+	if rows := f.hub.Read(t, "SELECT window_deleted_bytes FROM backup_repos WHERE server_id=?", f.server); rows[0]["window_deleted_bytes"] != int64(100<<20) {
+		t.Fatalf("saved deletes = %v", rows)
+	}
+	f.hub.Restart()
+	remove(200, dumps[2])
+	f.hub.Restart()
+	remove(200, dumps[3])
+	remove(403, dumps[4])
+}
+
 // A repository filled up before a window lends its size to no deletion in it: the limit follows what the repository
 // held a week ago (S5-POL-5).
 func TestS5_POL_5_BrakeIgnoresAFreshlyFilledRepository(t *testing.T) {

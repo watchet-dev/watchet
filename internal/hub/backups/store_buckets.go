@@ -23,6 +23,15 @@ WHERE target_id IS NULL AND (storage='bucket' OR move_state IS NOT NULL))`).Scan
 	return used, err
 }
 
+// hubBucketHolds reports a repository with files in the hub bucket, or on its way there. A server's first request leaves
+// the row of a repository without any.
+func hubBucketHolds(ctx context.Context, q db.Querier) (bool, error) {
+	var holds bool
+	err := q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM backup_repos WHERE target_id IS NULL
+AND (storage='bucket' AND (initialized_ms IS NOT NULL OR used_bytes>0) OR move_state IS NOT NULL))`).Scan(&holds)
+	return holds, err
+}
+
 func writeHubBucketRecord(ctx context.Context, tx *db.Tx, configured bool, r hubBucketRecord) error {
 	if !configured {
 		_, err := tx.ExecContext(ctx, `DELETE FROM backup_hub_bucket`)
@@ -209,6 +218,16 @@ state,proposed_by,proposed_ms,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,
 	return err
 }
 
+// proposerStands tells whether who proposed a change may still do so: an enabled member who manages backups.
+func proposerStands(ctx context.Context, q db.Querier, target string) (bool, error) {
+	var stands bool
+	err := q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM backup_targets t JOIN users u ON u.id=t.proposed_by
+JOIN workspace_members m ON m.user_id=u.id AND m.workspace_id=t.workspace_id WHERE t.id=? AND u.disabled=0 AND (
+    m.role='owner' OR m.role='developer' AND EXISTS(
+    SELECT 1 FROM json_each(m.permissions) WHERE value='backups.manage')))`, target).Scan(&stands)
+	return stands, err
+}
+
 func approveTarget(ctx context.Context, tx *db.Tx, id, user, versioning string, now, effective int64) (Target, error) {
 	res, err := tx.ExecContext(ctx, `UPDATE backup_targets SET state='approved',approved_by=?,approved_ms=?,effective_ms=?,
 versioning=?,updated=? WHERE id=? AND state='proposed'`, user, now, effective, versioning, now, id)
@@ -330,6 +349,11 @@ func targetsAtPlace(ctx context.Context, q db.Querier, t Target) ([]Target, erro
 	return targetsWhere(ctx, q, `WHERE t.workspace_id=? AND t.kind=? AND t.endpoint=? AND t.region=? AND t.bucket=?
 AND t.prefix=? AND t.host=? AND t.port=? AND t.username=? AND t.path=? AND t.state IN ('active','retired') AND t.secret_key IS NOT NULL ORDER BY t.id`,
 		t.WorkspaceID, t.Kind, t.Endpoint, t.Region, t.Bucket, t.Prefix, t.Host, t.Port, t.Username, t.Path)
+}
+
+func writeTargetVersioning(ctx context.Context, tx *db.Tx, id, versioning string) error {
+	_, err := tx.ExecContext(ctx, `UPDATE backup_targets SET versioning=?,updated=? WHERE id=?`, versioning, tx.Now().UnixMilli(), id)
+	return err
 }
 
 func writeTargetKey(ctx context.Context, tx *db.Tx, id, accessKeyID, secret, versioning string) error {

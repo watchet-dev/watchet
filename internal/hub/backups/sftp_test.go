@@ -661,6 +661,37 @@ func TestS19_TGT_5_S19_TGT_6_S19_API_1_StorageChangesInAnyOrder(t *testing.T) {
 	}
 }
 
+// A server that is asked with a wrong password again and again blocks the hub's address.
+func TestS19_CON_2_RefusedLoginIsNotRepeated(t *testing.T) {
+	f := newServerFixture(t)
+	f.initialize(t, f.storageFixture, "one")
+	f.move(t, f.onServer(nil))
+	before := f.server.SignIns.Load()
+	f.server.Set(func(b *sftptest.Behavior) { b.Password = "rotated" })
+	f.server.Drop()
+	waitPolicy(t, func() bool {
+		current, _ := f.targets(t, f.seed.Dev)
+		return f.status(t, "GET", "config") == 503 && current.Error == "denied"
+	})
+	refused := f.server.SignIns.Load() - before
+	for range 5 {
+		f.do(t, "GET", "config", nil, 503)
+	}
+	if err := reconcileRepositories(t, f.hub); err == nil || !strings.Contains(err.Error(), "refused the sign-in") {
+		t.Fatalf("reconcile with the old password = %v", err)
+	}
+	if n := f.server.SignIns.Load() - before; refused == 0 || n != refused {
+		t.Fatalf("%d sign-ins with the old password at first, %d after more requests", refused, n)
+	}
+	f.hub.Clock().Advance(10 * time.Minute)
+	f.do(t, "GET", "config", nil, 503)
+	if n := f.server.SignIns.Load() - before; n != 2*refused {
+		t.Fatalf("%d sign-ins after the pause, want %d", n, 2*refused)
+	}
+	f.login(t, map[string]any{"auth": "password", "password": "rotated"}, 200, "")
+	f.do(t, "GET", "config", nil, 200)
+}
+
 func TestS19_TGT_3_S19_TGT_7_S19_TGT_8_S19_TGT_9_S19_API_4_NewLoginAndHostKey(t *testing.T) {
 	f := newServerFixture(t)
 	f.login(t, map[string]any{"auth": "password", "password": serverPassword}, 409, "invalid_state")

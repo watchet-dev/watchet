@@ -131,6 +131,10 @@ var kinds = map[string]phrases{
 		problem:  text{"Backup storage is running low", "Заканчивается место для бэкапов"},
 		recovery: text{"Backup storage has room again", "Места для бэкапов снова достаточно"},
 	},
+	"backup_bucket_unversioned": {
+		problem:  text{"The hub backup bucket lost its versioning", "В бакете бэкапов хаба выключено версионирование"},
+		recovery: text{"The hub backup bucket has versioning again", "В бакете бэкапов хаба снова включено версионирование"},
+	},
 	"channel_failing":     channelFailing,
 	"hub_channel_failing": channelFailing,
 	"selfbackup_failed": {

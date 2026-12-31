@@ -109,6 +109,8 @@ func respond(w http.ResponseWriter, status int, value any, err error) error {
 		return &httpx.Error{Status: http.StatusConflict, Code: "backup_running", Message: "backup is already active"}
 	case errors.Is(err, backups.ErrHubStorageOff):
 		return &httpx.Error{Status: http.StatusConflict, Code: "hub_storage_off", Message: backups.ErrHubStorageOff.Error()}
+	case errors.Is(err, backups.ErrProposerLeft):
+		return &httpx.Error{Status: http.StatusConflict, Code: "proposer_left", Message: backups.ErrProposerLeft.Error()}
 	case errors.Is(err, backups.ErrBadBackup):
 		return badRequest()
 	case errors.Is(err, backups.ErrAgentOffline):

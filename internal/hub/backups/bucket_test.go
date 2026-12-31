@@ -133,7 +133,7 @@ func repoReadToken(t *testing.T, f storageFixture, repo string, asOf *int64) str
 func openWindow(t *testing.T, f storageFixture, m *bucketModule) {
 	t.Helper()
 	connectPolicyAgent(t, f, &m.policyModule)
-	if _, err := m.app.Gateway.Send(t.Context(), f.server, maintenanceCommand, struct{}{}, gateway.SendOpts{Redeliver: true}); err != nil {
+	if _, err := m.app.Gateway.Send(t.Context(), f.server, maintenanceCommand, struct{}{}, gateway.SendOpts{TimeoutS: 14400, Redeliver: true}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -216,7 +216,7 @@ func TestS14_HUB_3_S14_STO_1_S14_STO_2_S14_STO_3_S14_STO_4_S14_STO_8_HubBucketOp
 	f.do(t, "GET", "snapshots/"+snapshot, nil, 404)
 	runHousekeeping(t, f.hub, "backups_reconcile")
 	counters := f.hub.Read(t, "SELECT used_bytes,trash_bytes FROM backup_repos WHERE server_id=?", f.server)[0]
-	if counters["used_bytes"] != int64(12+3) || counters["trash_bytes"] != int64(8) {
+	if counters["used_bytes"] != int64(5*4096) || counters["trash_bytes"] != int64(4096) {
 		t.Fatalf("counters = %v", counters)
 	}
 	m.s3.SetFail(func(*http.Request) int { return http.StatusInternalServerError })
@@ -318,6 +318,58 @@ func TestS14_STO_5_S14_STO_6_S14_STO_9_S14_LCK_1_S14_LCK_2_S14_LCK_3_S14_LCK_4_T
 	}
 }
 
+func TestS14_HUB_4_BucketThatLosesVersioningKeepsItsDumps(t *testing.T) {
+	const kind = "backup_bucket_unversioned"
+	f, m := newBucketFixture(t, "hub", "Enabled", nil)
+	f.do(t, "POST", "?create=true", nil, 200)
+	f.do(t, "POST", "config", strings.NewReader("config"), 200)
+	index, lock := nameOf("index"), nameOf("lock")
+	f.do(t, "POST", "index/"+index, strings.NewReader("index"), 200)
+	openWindow(t, f, m)
+	check := func(advance time.Duration) {
+		t.Helper()
+		f.hub.Clock().Advance(advance)
+		runHousekeeping(t, f.hub, "backups_hub_bucket")
+	}
+	check(0) // the first run after a start tells that versioning is on
+	resolved := m.spy.count("resolved:" + kind)
+	m.s3.SetVersioning("hub", "Suspended")
+	m.s3.SetFail(func(*http.Request) int { return http.StatusInternalServerError })
+	check(time.Hour)
+	if status := m.storage.HubBucketStatus(); !status.OK || status.Error != "" {
+		t.Fatalf("a bucket that does not answer = %+v", status)
+	}
+	m.s3.SetFail(nil)
+	check(time.Minute)
+	for range 2 { // a restart changes nothing
+		if status := m.storage.HubBucketStatus(); !status.OK || status.Error == "" {
+			t.Fatalf("status without versioning = %+v", status)
+		}
+		f.do(t, "DELETE", "index/"+index, nil, 403)
+		f.do(t, "POST", "locks/"+lock, strings.NewReader("lock"), 200)
+		f.do(t, "DELETE", "locks/"+lock, nil, 200)
+		f.do(t, "GET", "index/"+index, nil, 200)
+		f.hub.Restart()
+	}
+	check(time.Minute)
+	if n := m.spy.count(kind); n == 0 || m.spy.count("backup_unexpected_delete") != 0 {
+		t.Fatalf("%d alerts about versioning, %d about deletes", n, m.spy.count("backup_unexpected_delete"))
+	}
+	if m.spy.count("resolved:"+kind) != resolved {
+		t.Fatal("the incident was closed without versioning")
+	}
+	m.s3.SetVersioning("hub", "Enabled")
+	f.hub.Restart() // the start sees the versioning, the incident is still open
+	check(time.Minute)
+	if m.spy.count("resolved:"+kind) == resolved {
+		t.Fatal("the incident stays open with versioning on")
+	}
+	if status := m.storage.HubBucketStatus(); !status.OK || status.Error != "" {
+		t.Fatalf("status with versioning again = %+v", status)
+	}
+	f.do(t, "DELETE", "index/"+index, nil, 200)
+}
+
 func TestS14_HUB_1_S14_LCK_1_S14_API_6_HubBucketCheck(t *testing.T) {
 	f, m := newBucketFixture(t, "hub", "", nil)
 	status := m.storage.HubBucketStatus()
@@ -327,6 +379,12 @@ func TestS14_HUB_1_S14_LCK_1_S14_API_6_HubBucketCheck(t *testing.T) {
 	if _, headers := f.do(t, "POST", "?create=true", nil, 503); headers.Get("Retry-After") != "60" {
 		t.Fatalf("unchecked bucket headers = %v", headers)
 	}
+	// The refused server has the row of a repository now, but nothing in the bucket.
+	if rows := f.hub.Read(t, "SELECT storage FROM backup_repos WHERE server_id=?", f.server); len(rows) != 1 || rows[0]["storage"] != "bucket" {
+		t.Fatalf("repository rows = %v", rows)
+	}
+	runHousekeeping(t, f.hub, "backups_hub_bucket")
+	f.do(t, "POST", "?create=true", nil, 503)
 	m.s3.AddBucket("hub", "Enabled", &s3.LockConfig{Enabled: true, Mode: "COMPLIANCE", Days: 1})
 	runHousekeeping(t, f.hub, "backups_hub_bucket")
 	status = m.storage.HubBucketStatus()
@@ -526,9 +584,9 @@ func TestS14_MOV_1_S14_MOV_2_S14_MOV_3_S14_MOV_4_S14_MOV_5_S14_MOV_6_DiskMovesTo
 	}
 	runHousekeeping(t, h, "backups_flush")
 	rows = h.Read(t, "SELECT storage,location,move_state,move_started_ms,moved_ms,used_bytes FROM backup_repos WHERE id=?", repo)
-	used := int64(len("during-move"))
+	used := int64(4096)
 	for _, content := range files {
-		used += int64(len(content))
+		used += max(4096, int64(len(content)))
 	}
 	if r := rows[0]; r["storage"] != "bucket" || r["location"] != f.server || r["move_state"] != nil || r["move_started_ms"] == nil ||
 		r["moved_ms"] == nil || r["used_bytes"] != used {

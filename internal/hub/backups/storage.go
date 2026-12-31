@@ -24,6 +24,7 @@ import (
 const (
 	resticPrefix    = "/api/watchet/restic/{server}"
 	maxObjectBytes  = 128 << 20
+	maxLockBytes    = 1 << 20 // restic's locks take a few hundred bytes
 	copyBufferBytes = 256 << 10
 	storageDeadline = 15 * time.Minute
 	maxInFlight     = 4
@@ -94,6 +95,14 @@ func (s *Storage) Register(r *httpx.Router, service *access.Service) error {
 	return nil
 }
 
+// Stop saves the counters, so a maintenance window that outlives the restart goes on with what it deleted.
+func (s *Storage) Stop(ctx context.Context) error {
+	if s.policy == nil {
+		return nil
+	}
+	return s.policy.flush(ctx)
+}
+
 // Start checks the filesystem layout and removes interrupted uploads before serving requests.
 func (s *Storage) Start(ctx context.Context) error {
 	if err := os.MkdirAll(s.root, 0o700); err != nil {
@@ -122,7 +131,9 @@ func (s *Storage) Start(ctx context.Context) error {
 		return err
 	}
 	if s.hub != nil {
-		s.hub.check(ctx, s.clock)
+		if err := s.readHubBucket(ctx); err != nil {
+			return err
+		}
 	}
 	files, err := os.OpenRoot(s.root)
 	if err != nil {

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/hub/gateway"
+	"github.com/watchet-dev/watchet/internal/hub/s3"
 	"github.com/watchet-dev/watchet/internal/hub/s3/s3test"
 )
 
@@ -99,6 +100,44 @@ func TestS5_BUD_6_TinyObjectsCountABlock(t *testing.T) {
 	if !strings.Contains(string(raw), `"size":5000`) {
 		t.Fatalf("listed sizes: %s", raw)
 	}
+}
+
+// The bucket's own default rule locks restic's locks too: a deleted one stays in the bucket and in the budget.
+func TestS5_BUD_6_ObjectsInTheHubBucketCountABlock(t *testing.T) {
+	const block = 4096
+	f, m := newBucketFixture(t, "hub", "Enabled", &s3.LockConfig{Enabled: true, Mode: "GOVERNANCE", Days: 30})
+	f.do(t, "POST", "?create=true", nil, 200)
+	expect := func(step string, used, trash int64) {
+		t.Helper()
+		if u, tr := chargedCounters(t, f); u != used || tr != trash {
+			t.Fatalf("%s: used %v, trash %v, want %d and %d", step, u, tr, used, trash)
+		}
+		runHousekeeping(t, f.hub, "backups_reconcile")
+		if u, tr := chargedCounters(t, f); u != used || tr != trash {
+			t.Fatalf("%s, reconciled: used %v, trash %v, want %d and %d", step, u, tr, used, trash)
+		}
+	}
+	f.do(t, "POST", "config", strings.NewReader("config"), 200)
+	large := strings.Repeat("l", 5000)
+	f.do(t, "POST", "locks/"+nameOf("k"), strings.NewReader("k"), 200)
+	f.do(t, "POST", "locks/"+nameOf(large), strings.NewReader(large), 200)
+	f.do(t, "POST", "index/"+nameOf("i"), strings.NewReader("i"), 200)
+	expect("uploads", 3*block+5000, 0)
+	f.do(t, "DELETE", "locks/"+nameOf("k"), nil, 200)
+	f.do(t, "DELETE", "locks/"+nameOf(large), nil, 200)
+	expect("locks deleted", 2*block, block+5000)
+	openWindow(t, f, m)
+	f.do(t, "DELETE", "index/"+nameOf("i"), nil, 200)
+	expect("index deleted", block, 2*block+5000)
+}
+
+func TestS5_RST_5_LargeLockIsRefused(t *testing.T) {
+	f := newStorageFixture(t)
+	f.do(t, "POST", "?create=true", nil, 200)
+	large := strings.Repeat("l", 1<<20+1)
+	f.do(t, "POST", "locks/"+nameOf(large), strings.NewReader(large), 413)
+	f.do(t, "POST", "locks/"+nameOf(large[1:]), strings.NewReader(large[1:]), 200)
+	f.do(t, "POST", "data/"+nameOf(large), strings.NewReader(large), 200)
 }
 
 func TestS5_BUD_6_TinyObjectsReachTheQuota(t *testing.T) {

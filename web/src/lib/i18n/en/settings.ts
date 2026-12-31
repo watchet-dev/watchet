@@ -61,6 +61,10 @@ export default {
 	'settings.members.disable_channels_hint': 'They keep sending alerts otherwise: {names}.',
 	'settings.members.channels_stay':
 		'Channels they added keep sending alerts: {names}. Someone who can manage alerts can turn them off.',
+	'settings.members.storage_proposal':
+		'They proposed the change of the backup storage that waits for approval. Without them it cannot be approved: propose it again.',
+	'settings.members.storage_change':
+		'They proposed the approved change of the backup storage. It still applies in time: cancel it on the Backups page if it should not.',
 	'settings.members.removed': '{name} removed',
 	'settings.members.access_title': 'Access of {name}',
 	'settings.members.save': 'Save',

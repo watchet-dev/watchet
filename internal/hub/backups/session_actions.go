@@ -46,7 +46,8 @@ func (s *Service) IssueSessionReadToken(ctx context.Context, tx *db.Tx, workspac
 	}); err != nil {
 		return SessionReadToken{}, err
 	}
-	reason := fmt.Sprintf("%s can read the backups of %s until %s", user.Name, repo.name, utcTokenTime(token.ExpiresMS))
+	reason := fmt.Sprintf("%s can read the backups of %s until %s, and up to %s while the access is in use",
+		user.Name, repo.name, utcTokenTime(token.ExpiresMS), utcTokenTime(now.Add(readTokenLongest).UnixMilli()))
 	if asOf != nil {
 		reason += " as they were at " + utcTokenTime(*asOf)
 	}

@@ -39,6 +39,7 @@ const known = new Set([
 	'backup_retention_lowered',
 	'backup_read_access',
 	'backup_storage_low',
+	'backup_bucket_unversioned',
 	'backup_shrunk',
 	'backup_source_removed',
 	'backup_files_damaged',

@@ -80,6 +80,13 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
   variables name another endpoint (compared by scheme and host), bucket or prefix, or none, while repositories are
   in the recorded one, refuses to start ("backup repositories are in bucket <bucket> at <endpoint>;
   WATCHET_BACKUP_S3_* must name it"). Moving from one bucket to another, or back to the disk, is not built.
+- **S14-HUB-4** (owner, 2026-12-31) A bucket that passed is read again every hour; one that does not answer keeps its
+  state. When versioning is off while repositories have files in the bucket, also at a start, a delete would be final: the hub
+  refuses deletes of anything but locks and starts no move, takes uploads and serves reads as before, opens
+  `backup_bucket_unversioned` and shows the error on the admin storage route. Versioning on again ends all of it within a
+  minute. Versioning that a workspace turns on in its own bucket is noticed
+  at the next reconcile, when its key can read versions (as the probe of `S14-TGT-2` checks); turned off it changes nothing
+  there, since the versions it has still are the trash.
 - **S14-HUB-3** A new repository of the hub target goes to the hub bucket when one is configured, else to the
   disk; requests to it, its budget and its trash follow where it is.
 
@@ -206,7 +213,8 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
   (`backup_target_proposed`) and the hub admins (`backup_target_review`, linking to Admin → Backup storage), and
   is audited.
 - **S14-TGT-3** Approve (route `S14-API-5`, hub admin, confirm token checked first, with an authenticator code as
-  in `S14-TGT-2`): a proposed change is probed again (a failure → 422 `probe_failed`, the proposal stays), becomes
+  in `S14-TGT-2`): a change whose proposer is no longer an enabled member with `backups.manage` → 409 `proposer_left`, it
+  stays for someone to cancel or propose again; a proposed change is probed again (a failure → 422 `probe_failed`, the proposal stays), becomes
   approved with `effective_ms` = now + 24 h, notifies the workspace (`backup_target_approved`) and is audited.
   Restoring a self-backup withdraws the approval (`S5-HK-4`).
 - **S14-TGT-4** Cancel (`S14-API-4` by a member with the manage permission, `S14-API-5` by a hub admin): a proposed

@@ -267,17 +267,33 @@ func StartInProcess(ctx context.Context, cfg Config, c clock.Clock, out io.Write
 	return a, nil
 }
 
-func (a *App) start(ctx, background context.Context, environ []string, modules []Module) (err error) {
-	bootCtx, cancel := clock.WithTimeout(ctx, a.Clock, 5*time.Minute)
+// bootLimit bounds each part of the start but the migration.
+const bootLimit = 5 * time.Minute
+
+func (a *App) limited(ctx context.Context, part func(context.Context) error) error {
+	ctx, cancel := clock.WithTimeout(ctx, a.Clock, bootLimit)
 	defer cancel()
+	return part(ctx)
+}
+
+func (a *App) start(ctx, background context.Context, environ []string, modules []Module) (err error) {
 	defer func() {
 		if err != nil && a.DB != nil {
 			err = errors.Join(err, a.DB.Close(context.WithoutCancel(ctx)))
 		}
 	}()
-	if err := a.open(bootCtx); err != nil {
+	// A copy of the database cut by a limit would begin anew at the next start, and a large one never end.
+	if err := a.limited(ctx, a.open); err != nil {
 		return err
 	}
+	if _, err := a.DB.Migrate(ctx, a.Config.DataDir, version.Version); err != nil {
+		return err
+	}
+	if err := a.limited(ctx, a.prepare); err != nil {
+		return err
+	}
+	bootCtx, cancel := clock.WithTimeout(ctx, a.Clock, bootLimit)
+	defer cancel()
 	a.Config.logEffective(a.Log, environ)
 	newAuth := auth.New
 	if a.Config.TestLightHashing {
@@ -291,6 +307,9 @@ func (a *App) start(ctx, background context.Context, environ []string, modules [
 	a.initRegistries()
 	if err := a.Access.RegisterMachineAuth("metrics", access.MetricsAuth(a.Config.MetricsToken)); err != nil {
 		return err
+	}
+	if err := a.SelfBackup.RemoveLeftovers(); err != nil {
+		a.Log.WarnContext(ctx, "leftovers of an unfinished self-backup were not removed", "error", err)
 	}
 	if err := a.startModules(background, modules); err != nil {
 		return err
@@ -415,6 +434,10 @@ func (a *App) initRegistries() {
 }
 
 func (a *App) open(ctx context.Context) error {
+	// The hub holds the lock of its data dir, under which all of these are made.
+	if err := db.RemoveLeftovers(a.Config.DataDir, ".restore-*", ".pre-*.db.tmp", ".encryption-key-*"); err != nil {
+		a.Log.WarnContext(ctx, "leftovers of an unfinished operation were not removed", "error", err)
+	}
 	path := filepath.Join(a.Config.DataDir, "watchet.db")
 	var existing settings.Settings
 	if _, err := os.Stat(path); err == nil {
@@ -446,19 +469,18 @@ func (a *App) open(ctx context.Context) error {
 	}
 	a.Keys = keys
 	a.DB, err = db.Open(ctx, db.Options{Path: path, Clock: a.Clock, Log: a.Log, MinFreeBytes: a.Config.MinFreeMB << 20})
-	if err != nil {
+	return err
+}
+
+// prepare checks and completes the migrated database.
+func (a *App) prepare(ctx context.Context) (err error) {
+	if err := a.Keys.Check(ctx, a.DB); err != nil {
 		return err
 	}
-	if _, err := a.DB.Migrate(ctx, a.Config.DataDir, version.Version); err != nil {
+	if err := sites.SealBodies(ctx, a.DB, a.Keys); err != nil {
 		return err
 	}
-	if err := keys.Check(ctx, a.DB); err != nil {
-		return err
-	}
-	if err := sites.SealBodies(ctx, a.DB, keys); err != nil {
-		return err
-	}
-	if err := auth.KeyRecoveryCodes(ctx, a.DB, keys); err != nil {
+	if err := auth.KeyRecoveryCodes(ctx, a.DB, a.Keys); err != nil {
 		return err
 	}
 	a.noUsers, err = users.Empty(ctx, a.DB.Reader())

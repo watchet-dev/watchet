@@ -104,17 +104,25 @@ func recordWindow(ctx context.Context, tx *db.Tx, repoID string, window *mainten
 	if _, err := tx.ExecContext(ctx, `DELETE FROM backup_windows WHERE repo_id=? AND open_ms<=?`, repoID, oldest); err != nil {
 		return err
 	}
-	window.low, window.high = window.startBytes, window.startBytes
 	if window.allowed {
-		return nil
+		return readWindowLimits(ctx, tx, repoID, window)
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO backup_windows(repo_id,command_id,open_ms,start_bytes) VALUES(?,?,?,?)
 ON CONFLICT DO NOTHING`,
 		repoID, window.command, window.openMS, window.startBytes); err != nil {
 		return err
 	}
-	return tx.QueryRowContext(ctx, `SELECT min(start_bytes) FILTER (WHERE open_ms>?),max(start_bytes) FROM backup_windows WHERE repo_id=?`,
-		window.openMS-brakeRecent.Milliseconds(), repoID).Scan(&window.low, &window.high)
+	return readWindowLimits(ctx, tx, repoID, window)
+}
+
+// readWindowLimits reads the sizes that the brake of a recorded window compares with (S5-POL-5).
+func readWindowLimits(ctx context.Context, q db.Querier, repoID string, window *maintenanceWindow) error {
+	window.low, window.high = window.startBytes, window.startBytes
+	if window.allowed {
+		return nil
+	}
+	return q.QueryRowContext(ctx, `SELECT coalesce(min(start_bytes) FILTER (WHERE open_ms>?),?),coalesce(max(start_bytes),?) FROM backup_windows WHERE repo_id=?`,
+		window.openMS-brakeRecent.Milliseconds(), window.low, window.high, repoID).Scan(&window.low, &window.high)
 }
 
 func closeWindow(ctx context.Context, tx *db.Tx, repoID, command string, now int64) error {

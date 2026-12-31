@@ -152,6 +152,10 @@ repository, or when it and the cleanups of the last four weeks together would le
 repository held at a maintenance in that time. What was uploaded in the last eight days does not raise the first
 limit, and less than 100 MiB never counts as too much. An allowed cleanup starts the four weeks anew.
 
+This stops a sudden loss, not a patient one: who controls a server for about two weeks can first fill its repository with
+junk and then have the old dumps go within the allowed share. What is deleted stays in the trash for its days, so look at
+the dumps of a server that was taken over within that time.
+
 **Repository**, next to each server on the Backups page, opens the repository card: size, trash, how much of the workspace budget is
 used, the last maintenance and check, and **Run maintenance now**. A failed maintenance or check opens an
 incident that the next successful maintenance resolves; the card shows the agent's error and the end of the
@@ -159,8 +163,8 @@ restic log. When the server will not run maintenance again soon (it is offline o
 closes both incidents after you enter your password.
 
 A workspace has 20 GiB for backups by default, counting live and archived repositories and trash; a hub admin
-changes it in **Admin → Workspaces → Limits and access**. On the hub's disk a file counts at least 4 KiB, the
-least it takes there; for an ordinary repository that adds about 11 KiB per kept backup.
+changes it in **Admin → Workspaces → Limits and access**. In hub storage, its disk or its bucket, a file counts at least
+4 KiB; for an ordinary repository that adds about 11 KiB per kept backup.
 
 A workspace at its limit gets no new dumps, but maintenance still works: while it runs, it may take up to 10% of the
 limit more, at least 128 MiB, because restic writes new files before it deletes old ones. What it deletes stays in
@@ -245,8 +249,9 @@ delete dumps outside it.
 compromised server deletes during maintenance (less than half of the repository, but up to 100 MiB even of a small
 one), cannot be brought back, and **Repository as of** cannot show it. Turn versioning on if the provider has it,
 with a lifecycle rule that removes old versions after the days you want, and let the key read the versioning state
-and the versions. Storage **Details** warns while the hub does not know the bucket to have versioning; after turning
-it on, press **Replace key**, with the same key if you like, so that the hub reads the state again.
+and the versions. Storage **Details** warns while the hub does not know the bucket to have versioning; after you turn
+it on, the hub notices within an hour, if the key can read the state and the versions; **Replace key**, with the same key
+if you like, checks it at once and says what is missing.
 
 ### An SFTP server
 
@@ -308,8 +313,8 @@ You need restic 0.17 or later, the repository password and HTTPS access to the h
 
 1. On the job's **Snapshots** tab, press **Restore** on a snapshot and enter your account password.
    **Repository as of** shows the repository as it was at an earlier time, within the days the trash keeps.
-2. **Get commands** gives a read token valid for one hour and the commands for bash or zsh and for PowerShell.
-   Copy them now: the token is not shown again.
+2. **Get commands** gives a read token and the commands for bash or zsh and for PowerShell.
+   Copy them now: the token is not shown again. It is valid for one hour; while restic reads with it, up to 24 hours.
 3. Run them on your machine. They set the repository and token and fetch the dump; restic asks for the
    repository password, or reads it from the file in `RESTIC_PASSWORD_FILE`:
 
@@ -333,6 +338,18 @@ You need restic 0.17 or later, the repository password and HTTPS access to the h
    remove `DATABASE-wal`, `DATABASE-shm` and `DATABASE-journal`, then put the file in place. SQLite would replay an old
    `-wal` file over the restored data without an error. The new file needs the owner the old one had.
 
+`restic dump` cannot continue a download that broke off. For a dump that takes longer than a day, or over an unstable
+line, copy the snapshot into a repository on your machine first; started again, with a new token if needed, the
+copy skips what it already has:
+
+```sh
+restic -r ./copy init --from-repo "$RESTIC_REPOSITORY" --copy-chunker-params
+restic --no-lock -r ./copy copy --from-repo "$RESTIC_REPOSITORY" SHORT_ID
+restic -r ./copy dump SHORT_ID_IN_THE_COPY '/app.dump' > 'app.dump'
+```
+
+`restic -r ./copy snapshots` shows the short id in the copy.
+
 Every read token sends a "Backup read access" notice to the workspace, and so does **Rotate token** on a server with
 backups.
 
@@ -340,7 +357,7 @@ backups.
 
 Deleting a server archives its repository: snapshots stay readable and restorable from the Backups page. After a
 workspace is purged, the hub's operator can still issue a read token on the hub with
-`watchet dumps repo read-token REPO_ID`; it also expires after one hour. A repository in the workspace's own
+`watchet dumps repo read-token REPO_ID`; it also lives an hour, or up to 24 while it is read. A repository in the workspace's own
 bucket is then readable only with the bucket's keys, since the purge forgets them on the hub. Other commands on the
 hub (`REPO_ID` also takes a server id, which names the server's current repository):
 

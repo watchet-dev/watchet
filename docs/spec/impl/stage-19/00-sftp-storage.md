@@ -47,7 +47,8 @@ the hub's own storage.
   (O-18): private addresses need the workspace's private targets. Once that policy changes, an open connection of the
   old policy sends nothing more.
 - **S19-CON-2** Requests of one target share one connection, which is opened when needed, closed after a minute without
-  requests and open files, and replaced once it is lost or the login or the host key changed.
+  requests and open files, and replaced once it is lost or the login or the host key changed. A login the server
+  refused is not sent again for 10 minutes, whatever is asked meanwhile; one saved in the settings is used at once.
 
 ## Repositories on an SFTP server
 

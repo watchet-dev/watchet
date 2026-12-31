@@ -669,4 +669,4 @@ func (m *backupsModule) Register(a *App, r *httpx.Router) error {
 }
 
 func (m *backupsModule) Start(ctx context.Context) error { return m.service.Start(ctx) }
-func (*backupsModule) Stop(context.Context) error        { return nil }
+func (m *backupsModule) Stop(ctx context.Context) error  { return m.service.Stop(ctx) }

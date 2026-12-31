@@ -35,6 +35,8 @@ const (
 	pruneServersLimit = 20 * time.Minute
 	// spaceLimit bounds asking one server for its free space.
 	spaceLimit = 30 * time.Second
+	// refusedLoginPause keeps a login that no longer works from the server, whose protection would block the hub.
+	refusedLoginPause = 10 * time.Minute
 )
 
 // targetRefusals are the reasons of a run that failed on its SFTP server (S19-STO-8); internal/hub/alerttext
@@ -54,6 +56,7 @@ type WorkspaceDial func(ctx context.Context, workspace, network, address string)
 // serverSessions shares one session per target (S19-CON-2) and remembers how its last request ended (S19-TGT-9).
 type serverSessions struct {
 	dial   WorkspaceDial
+	now    func() time.Time
 	mu     sync.Mutex
 	open   map[string]*serverSession
 	errors map[string]serverError
@@ -64,6 +67,7 @@ type serverSession struct {
 	ready  chan struct{}
 	client *sftp.Client
 	err    error
+	at     time.Time
 }
 
 type serverError struct {
@@ -73,7 +77,7 @@ type serverError struct {
 
 // UseServers enables workspace storage on SFTP servers.
 func (s *Storage) UseServers(dial WorkspaceDial) {
-	s.servers = &serverSessions{dial: dial, open: map[string]*serverSession{}, errors: map[string]serverError{}}
+	s.servers = &serverSessions{dial: dial, now: s.clock.Now, open: map[string]*serverSession{}, errors: map[string]serverError{}}
 }
 
 func (p *serverSessions) dialer(workspace string) sftp.Dial {
@@ -82,22 +86,27 @@ func (p *serverSessions) dialer(workspace string) sftp.Dial {
 	}
 }
 
-func (s *serverSession) usable(cfg sftp.Config) bool {
+func (s *serverSession) usable(cfg sftp.Config, now time.Time) bool {
 	if s == nil || s.config != cfg {
 		return false
 	}
 	select {
 	case <-s.ready:
-		return s.err == nil && s.client.Use()
+		return s.refused(now) || s.err == nil && s.client.Use()
 	default:
 		return true
 	}
 }
 
+// refused tells of a ready session whose login the server did not take a moment ago.
+func (s *serverSession) refused(now time.Time) bool {
+	return errors.Is(s.err, sftp.ErrAuth) && now.Before(s.at.Add(refusedLoginPause))
+}
+
 func (p *serverSessions) client(ctx context.Context, target, workspace string, cfg sftp.Config) (*sftp.Client, error) {
 	p.mu.Lock()
 	session := p.open[target]
-	if !session.usable(cfg) {
+	if !session.usable(cfg, p.now()) {
 		session = &serverSession{config: cfg, ready: make(chan struct{})}
 		p.open[target] = session
 		// The session outlives the request that opens it, and others wait for it too.
@@ -105,11 +114,14 @@ func (p *serverSessions) client(ctx context.Context, target, workspace string, c
 			ctx, cancel := context.WithTimeout(ctx, serverDialLimit)
 			defer cancel()
 			session.client, session.err = sftp.Connect(ctx, cfg, p.dialer(workspace))
+			session.at = p.now()
 			close(session.ready)
 			if session.err == nil {
 				<-session.client.Ended()
 			}
-			p.drop(target, session)
+			if !errors.Is(session.err, sftp.ErrAuth) {
+				p.drop(target, session)
+			}
 		}(context.WithoutCancel(ctx))
 	}
 	p.mu.Unlock()
@@ -148,10 +160,12 @@ func (p *serverSessions) note(target, op string, err error, now time.Time) {
 	}
 }
 
+// forget starts anew with a target whose login or host key was saved after a probe.
 func (p *serverSessions) forget(target string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	delete(p.errors, target)
+	delete(p.open, target)
 }
 
 func (p *serverSessions) lastError(target string) (string, *int64) {

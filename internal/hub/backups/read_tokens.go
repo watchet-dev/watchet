@@ -18,8 +18,10 @@ import (
 
 const (
 	readTokenLifetime = time.Hour
-	tokenRecheck      = 30 * time.Second
-	readTokenPrefix   = "wtr_"
+	// readTokenLongest is how long a token lives that restic keeps reading with: a large dump takes hours to download.
+	readTokenLongest = 24 * time.Hour
+	tokenRecheck     = 30 * time.Second
+	readTokenPrefix  = "wtr_"
 )
 
 type readScopeKey struct{}

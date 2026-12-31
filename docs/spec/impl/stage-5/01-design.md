@@ -129,7 +129,7 @@ Provisional values, constants in `backups`.
 | large-cleanup brake | deletes in one window above max(half of the smallest window start of the last 8 days, 100 MiB), or less than half of the largest window start of the last 28 days left (`S5-POL-5`) |
 | storage a maintenance window may take over the workspace's limit | max(10 % of the limit, 128 MiB) (`S5-BUD-7`) |
 | `backup_unexpected_delete` | at most one per repository per hour |
-| read token lifetime | 1 h; rows kept 30 d after expiry |
+| read token lifetime | 1 h, up to 24 h while in use (`S5-TOK-2`); rows kept 30 d after expiry |
 | counters flush / rescan / free-space check | every minute / every hour / every minute |
 | maintenance schedule | Sunday 04:00 UTC; `restic check --read-data-subset=5%` |
 
@@ -170,7 +170,8 @@ Routes 147–153 (03-api.md), policy `Machine("restic")`, `Hosts(MachineHost)`, 
   `data` lists every subdirectory. The response is encoded while the directories are read, so the hub never holds
   more than one directory listing; `.tmp/` and the trash never appear. A missing type directory → `[]`.
 - **S5-RST-5** Upload: `POST /{server}/{type}/{name}` (agent only):
-  1. no `Content-Length` → 411 `length_required`; over 128 MiB → 413 before reading;
+  1. no `Content-Length` → 411 `length_required`; over 128 MiB, or over 1 MiB for a lock → 413
+     before reading;
   2. the name already exists: `config` → 403; any other type → the body is read and hashed and discarded; a hash
      equal to the name → 200, nothing written (a retry of an upload that landed); else 400 `bad_request`;
   3. the budget and reserve checks (`S5-BUD-1`, `S5-BUD-2`) reserve the bytes the upload counts (`S5-BUD-6`);
@@ -236,10 +237,13 @@ Routes 147–153 (03-api.md), policy `Machine("restic")`, `Hosts(MachineHost)`, 
 
   A plain sum of the deleted bytes over the weeks would stop ordinary retention, which replaces about a whole
   repository in four weeks. The first refusal sets `window_held` and sends `backup_mass_delete`; every later delete
-  of that window is refused silently. An accepted delete adds `s` to `window_deleted_bytes`.
-- **S5-POL-6** At hub start, and in its `selfbackup.OnRestore` hook (Stage 0 05-operations.md), every window that is
-  still effectively open or closing (`window_open_ms` set and `window_close_ms` NULL or > now) gets
-  `window_close_ms` = now (one write), so no window survives a restart or a restore.
+  of that window is refused silently. An accepted delete adds `s` to `window_deleted_bytes`, which is saved every
+  minute, at the stop of the hub and after each 100 MiB: a killed hub forgets less than that.
+- **S5-POL-6** In its `selfbackup.OnRestore` hook (Stage 0 05-operations.md) the hub gives every window that is still
+  effectively open or closing (`window_open_ms` set and `window_close_ms` NULL or > now) `window_close_ms` = now (one
+  write), so no window survives a restore. The start of the hub does so only for a window whose command is final or gone
+  (owner, 2026-12-31): a maintenance that runs through a restart goes on, within the 6 h, the brake and the floor, which
+  are all kept in the database.
 - **S5-POL-7** Trash: an accepted delete renames the file to
   `<dir>/restic-trash/<server>/<YYYY-MM-DD>/<type>/<name>` (UTC date of the delete; `data` without its
   subdirectory; directories 0700). If the name already exists there, keep the copy with the earlier modification
@@ -248,7 +252,7 @@ Routes 147–153 (03-api.md), policy `Machine("restic")`, `Hosts(MachineHost)`, 
 - **S5-POL-8** The policy decisions of one repository are serialized by a context-aware lock, so the brake and
   the floor see every earlier accepted delete. Tests: each cell of the `S5-POL-1` table for both credentials; a
   window opened by `OnSent` and not by any agent message; closing after result + 10 min, on `outcome_unknown`, after
-  6 h with progress still arriving, and at restart; the floor by receipt time, never by the snapshot's own
+  6 h with progress still arriving, and at the restart after its command ended; the floor by receipt time, never by the snapshot's own
   time; the brake at exactly the limit and one byte over, over several weeks, and never at a repository under
   ordinary retention; the allowance used by one window only; one alert per hour.
 
@@ -280,11 +284,12 @@ Routes 147–153 (03-api.md), policy `Machine("restic")`, `Hosts(MachineHost)`, 
   holds its policy mutex (`S5-POL-8`) and an upload counts its landed file under the same mutex, so a rescan never
   drops or doubles an upload or delete that completes during it; reservations in flight are kept apart from the scanned
   numbers.
-- **S5-BUD-6** An object on the hub disk, live or in the trash, counts max(its size, 4 KiB): a tiny file still takes a
-  block and an inode. Reservations, landed uploads, deletes, the trash, the scan at start and the hourly reconcile
+- **S5-BUD-6** An object in hub storage, live or in the trash, counts max(its size, 4 KiB): on the disk a tiny file still
+  takes a block and an inode, in the hub bucket a place in every listing of the maintenance. Reservations, landed uploads, deletes, the trash, the scan at start and the hourly reconcile
   count alike. The used and trash bytes that the pages, the API and the metrics show are these counted bytes, so they
   add up to the quota; sizes of single files (restic's listings, a snapshot's dump size, `dumps trash list`) are real.
-  An object in a bucket counts its size. Packs are far larger than a block, so in an ordinary repository only the
+  An object in a workspace's own storage counts its size. A lock that the hub bucket's default retention keeps after its
+  delete counts in the trash at once. Packs are far larger than a block, so in an ordinary repository only the
   snapshot, index and lock files and small packs count more: about 11 KiB for each kept backup.
 - **S5-BUD-7** (owner, 2026-12-22) Cleaning a full repository needs room first: restic writes a lock, repacked data and
   new indexes before it deletes, and the deleted files stay in the budget as trash. While a repository's window is open
@@ -301,7 +306,9 @@ Routes 147–153 (03-api.md), policy `Machine("restic")`, `Hosts(MachineHost)`, 
 - **S5-TOK-2** Auth: username `read-<id>` with `<id>` a ULID, password the token; the row by id, the hash
   compared in constant time; then, on every request: `expires_ms` > now; when `user_id` is set, the user is not
   disabled, is a `developer` member of the repository's workspace, and the workspace is `active`. Any failure → 401
-  (`S5-AUTH-1`). `last_used_ms` is written at most once per minute per token (`db.WriteLow`). A request of a read
+  (`S5-AUTH-1`). `last_used_ms` is written at most once per minute per token (`db.WriteLow`), and with
+  it `expires_ms` moves to an hour from that use, at most 24 h from the issue (owner, 2026-12-31: a large dump takes
+  hours to download). A request of a read
   token has the deadline min(15 min, `expires_ms`); a download that streams longer than 30 s rechecks these
   conditions every 30 s and ends the response when one fails.
 - **S5-TOK-3** A read token allows only `GET` and `HEAD` (`S5-POL-1`), on its repository only, archived or not.
@@ -346,7 +353,7 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
 
 - **S5-CLI-1** `watchet dumps repo list`: one line per repository: id, workspace slug, server name, `archived` or
   `active`, used and trash bytes (from the rows); audit `backup_repo.list` once with the repository count.
-- **S5-CLI-2** `watchet dumps repo read-token <repo-id>`: inserts a read token with `user_id` NULL, valid 1 h,
+- **S5-CLI-2** `watchet dumps repo read-token <repo-id>`: inserts a read token with `user_id` NULL, valid as in `S5-TOK-2`,
   prints `RESTIC_REPOSITORY`, `RESTIC_REST_USERNAME`, `RESTIC_REST_PASSWORD` lines and the expiry; audit
   `backup_repo.read_token` (meta `repo_id`, `expires_ms`). Unknown id → exit 1.
 - **S5-CLI-3** `watchet dumps repo purge <repo-id> --yes`: only an archived repository (else exit 1 "repository is
@@ -475,8 +482,8 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
   `last_check_ms`, `last_check_ok`; the window closes (`S5-POL-2`); `Open`/`Resolve` `backup_maintenance_failed`
   and, when the check ran, `backup_check_failed`. A failure's reason ends with ": <detail>": the agent's `error`
   (`check_error` for the check), or the command's hub error when no result decodes (owner, 2026-12-16: a reason with
-  only the time gave nothing to act on). After commit the snapshot presence of that repository is
-  reconciled (`S5-HK-2`).
+  only the time gave nothing to act on). After commit job `backups_maintained` reconciles that
+  repository (`S5-HK-2`); the result is acknowledged and other commands go on without waiting for its storage.
 - **S5-MAI-5** A maintenance command can wait in the agent's queue behind a backup (`S5-CMD-1`) while its window
   runs; when the window ends before the deletes, they are refused and the maintenance fails with an alert; the next
   week's run repeats it.
@@ -527,6 +534,7 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
   | `backup_retention_lowered` | `backup_job` | info | point, mandatory; `S5-RET-2` |
   | `backup_read_access` | `backup_repo` | info | point, mandatory; route 142 (a CLI token, `S5-CLI-2`, sends none: its audit row records it); `S5-ALR-5` |
   | `backup_storage_low` | `hub` | critical | state, hub level; `S5-BUD-2` |
+  | `backup_bucket_unversioned` | `hub` | critical | state, hub level; `S14-HUB-4` |
   | `backup_source_removed` | `backup_job` | warning | point; `S5-ALR-6` |
 
 - **S5-ALR-3** Event fields: `SourceName` = `<source> @ <server name>` (job) or the server name (repository);
@@ -558,9 +566,10 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
 - **S5-HK-2** Reconcile (job `backups_reconcile`, hourly, and for one repository after a maintenance result):
   rescans the counters (`S5-BUD-5`); sets `present` from the existence of `snapshots/<id>` (`absent_ms` = now when
   it turns 0, NULL when 1); `unknown_snapshots` = files under `snapshots/` with no row. Row updates in chunks. The
-  hourly job takes the repositories in hub storage first. One in a workspace's own bucket gets at most 5 min; when the
+  hourly job takes the repositories in hub storage first, at most 15 min each, as the trash cleanup does. One in a
+  workspace's own bucket gets at most 5 min; when the
   time runs out, the others of that bucket wait for the next hour, and those of other buckets go on. The reconcile
-  after a maintenance has the same limit.
+  after a maintenance has the same limit; one that a restart of the hub cuts off is left to the hourly job.
 - **S5-HK-3** Self-backup restore hook (`selfbackup.OnRestore`): closes every open or closing window in the
   restored database (`S5-POL-6`) and prints the count; counters are rescanned at the next start anyway.
 - **S5-HK-4** The same hook holds the delayed changes of the restored database, which may have been cancelled after

@@ -539,7 +539,7 @@ VALUES ('mx-bucket',?,'bucket','https://s3.example.test','mx-bucket','MXKEY','ac
 			}
 			if row.pattern != "POST /api/watchet/w/{ws}/backups/target" {
 				f.h.Exec(f.t, `INSERT INTO backup_targets(id,workspace_id,kind,state,proposed_by,proposed_ms,updated)
-VALUES ('mx-target',?,'hub','proposed','mx',1,1)`, f.seed.W.ID)
+SELECT 'mx-target',?,'hub','proposed',id,1,1 FROM users WHERE email='dev@test.local'`, f.seed.W.ID)
 			}
 		}
 	}

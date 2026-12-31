@@ -307,16 +307,16 @@ func folderOf(base string) string {
 	return base
 }
 
-func (o *sftpObjects) removeLock(ctx context.Context, ref objectRef) (int64, error) {
+func (o *sftpObjects) removeLock(ctx context.Context, ref objectRef) (freed, trashed int64, err error) {
 	info, err := o.stat(ctx, ref)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	c, err := o.connect(ctx)
 	if err == nil {
 		err = c.Remove(ctx, o.live(ref.path()))
 	}
-	return info.size, o.result("delete", err)
+	return info.size, 0, o.result("delete", err)
 }
 
 func (o *sftpObjects) trash(ctx context.Context, ref objectRef, info objectInfo, now time.Time) (int64, error) {

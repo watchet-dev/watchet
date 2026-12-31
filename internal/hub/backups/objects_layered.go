@@ -173,19 +173,19 @@ func listBoth(ctx context.Context, kind string, sized bool, visit func(string, i
 	})
 }
 
-func (l layeredObjects) removeLock(ctx context.Context, ref objectRef) (int64, error) {
-	size, err := l.bucketObjects.removeLock(ctx, ref)
+func (l layeredObjects) removeLock(ctx context.Context, ref objectRef) (freed, trashed int64, err error) {
+	freed, trashed, err = l.bucketObjects.removeLock(ctx, ref)
 	if !l.moving || err != nil && !notExist(err) {
-		return size, err
+		return freed, trashed, err
 	}
-	diskSize, diskErr := l.disk.removeLock(ctx, ref)
+	diskFreed, _, diskErr := l.disk.removeLock(ctx, ref)
 	if notExist(err) {
-		return diskSize, diskErr
+		return diskFreed, 0, diskErr
 	}
 	if diskErr != nil && !notExist(diskErr) {
-		return size, diskErr
+		return freed, trashed, diskErr
 	}
-	return size, nil
+	return freed, trashed, nil
 }
 
 func (l layeredObjects) trash(ctx context.Context, ref objectRef, info objectInfo, now time.Time) (int64, error) {
@@ -217,7 +217,7 @@ func (l layeredObjects) measure(ctx context.Context, landing map[string]bool) (i
 	}
 	err = l.disk.liveFiles(ctx, func(ref objectRef, size int64) error {
 		if !current.has(fileKey(ref, size)) {
-			used += diskCharge(size)
+			used += hubCharge(size)
 		}
 		return nil
 	})
