@@ -7,11 +7,14 @@
 	import type { Summary } from '#lib/api/types/overview.js';
 	import { t, tn } from '#lib/i18n/index.svelte.js';
 	import ProblemRow from './ProblemRow.svelte';
+	import { unreadParts } from './summary.js';
 
 	type Props = { summary: Summary; now: number };
 	let { summary, now }: Props = $props();
 
 	const problems = $derived(summary.problems);
+	// A part nobody could read may hold trouble the incidents do not show yet.
+	const unread = $derived(unreadParts(summary).length > 0);
 	const critical = $derived(problems.filter((p) => p.severity === 'critical').length);
 
 	// One clause per module the workspace has, e.g. "9 sites up, 4 servers online, backups on schedule".
@@ -58,7 +61,7 @@
 			</div>
 			<div class="min-w-0">
 				<h2 class="text-xl leading-7 font-semibold tracking-[-0.015em]">
-					{t('overview.calm.title')}
+					{t(unread ? 'overview.calm.no_problems' : 'overview.calm.title')}
 				</h2>
 				{#if calm}
 					<p class="text-[0.8125rem] leading-5 text-text-secondary">{calm}.</p>

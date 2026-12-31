@@ -13,6 +13,7 @@ export default {
 	'overview.problem.since': 'Open for {d}',
 
 	'overview.calm.title': 'All systems operational',
+	'overview.calm.no_problems': 'No open incidents',
 	'overview.calm.sites.one': '{n} site up',
 	'overview.calm.sites.other': '{n} sites up',
 	'overview.calm.servers.one': '{n} server online',

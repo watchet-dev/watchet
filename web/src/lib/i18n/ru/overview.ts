@@ -17,6 +17,7 @@ export default {
 	'overview.problem.since': 'Открыта {d}',
 
 	'overview.calm.title': 'Все системы работают',
+	'overview.calm.no_problems': 'Открытых инцидентов нет',
 	'overview.calm.sites.one': '{n} сайт доступен',
 	'overview.calm.sites.few': '{n} сайта доступны',
 	'overview.calm.sites.many': '{n} сайтов доступны',
