@@ -80,7 +80,10 @@ step trace trace PREFIX= VERIFYING=1 "RELEASE=${RELEASE:-}"
 		for log in $failed; do
 			echo
 			echo "=== FAILED: $log"
-			sh tools/failures.sh "$log" 80
+			# `make test` leaves its results in a file and only a summary of them in its log.
+			results=
+			case $log in *-test.log) results=$(ls dist/test.json 2>/dev/null) ;; esac
+			sh tools/failures.sh 80 ${results:+"$results"} "$log"
 		done
 	fi
 } | tee -a "$summary"
