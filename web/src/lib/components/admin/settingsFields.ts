@@ -82,7 +82,8 @@ export type ConfirmAction = 'settings.urls' | 'settings.netcheck' | 'settings.re
 
 /**
  * The confirmation a PATCH body needs, if any (S0-SET-2, S0-SET-5, S1-NET-5): one that changes the network
- * check targets takes `settings.netcheck`, which covers the addresses too, and both cover a lowered limit.
+ * check targets takes `settings.netcheck`, which covers the addresses too, and both cover a lowered limit and a
+ * changed self-backup schedule.
  */
 export function confirmFor(
 	body: Record<string, string | number>,
@@ -93,7 +94,7 @@ export function confirmFor(
 	const lowered = [...RETENTION_FIELDS, ...BACKUP_FIELDS].some(
 		(f) => f.kind === 'number' && f.key in body && Number(body[f.key]) < Number(current[f.key])
 	);
-	return lowered ? 'settings.retention' : undefined;
+	return lowered || 'self_backup_cron' in body ? 'settings.retention' : undefined;
 }
 
 /** Input values; a number input binds numbers (or null when empty). */

@@ -302,7 +302,12 @@ VALUES ('fixture-channel',?,'fixture','ntfy',1,'{}',1,1)`, workspace)
 	if openCount("backup_failed") != 0 {
 		t.Fatal("disabling the job left its incident open")
 	}
+	enabled = true
+	setEnabled()
 	failRun()
+	if openCount("backup_failed") != 1 {
+		t.Fatal("the enabled job opened no incident")
+	}
 	reportSources(t, f, agent)
 	if openCount("backup_failed") != 0 {
 		t.Fatal("removing the source left its incident open")

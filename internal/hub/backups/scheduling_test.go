@@ -253,6 +253,7 @@ func TestS5_SCH_2_S5_SCH_3_S5_SCH_4_S5_RES_1_RunLifecycle(t *testing.T) {
 		return err == nil && got.Status == "running" && got.StartedMS != nil
 	})
 	id := nameOf("snapshot fixture")
+	uploadedSnapshot(t, f, "snapshot fixture")
 	result := fmt.Appendf(nil, `{"name":"backup.run","ok":true,"started_at":1,"finished_at":2,"result":{"ok":true,"snapshot":{"id":%q,"short_id":%q,"time":1234,"size":12,"file":"app.dump"},"dump_bytes":12,"added_bytes":3,"duration_ms":13,"log_tail":""},"error":null}`, id, id[:8])
 	if err := agent.Send(ctx, proto.Envelope{
 		V: 1, ID: db.NewID(f.hub.Clock()), Re: &command.ID, Type: "command_result",
@@ -325,6 +326,7 @@ func TestS5_A3_AgentDisconnectsAtTwoDailySlots(t *testing.T) {
 		t.Fatalf("redelivery: %+v, %v", command, err)
 	}
 	snapshot := nameOf("offline success")
+	uploadedSnapshot(t, f, "offline success")
 	result := fmt.Appendf(nil, `{"name":"backup.run","ok":true,"result":{"ok":true,"snapshot":{"id":%q,"short_id":%q,"file":"daily.dump","time":1234,"size":10},"dump_bytes":10,"added_bytes":6,"duration_ms":10}}`, snapshot, snapshot[:8])
 	if err := agent.Send(ctx, proto.Envelope{
 		V: 1, ID: db.NewID(f.hub.Clock()), Re: &command.ID, Type: "command_result", Data: result,
@@ -500,6 +502,7 @@ func TestS5_RES_2_S5_RES_3_S5_RES_4_FailedRunCanRecoverWithLateSuccess(t *testin
 	reportSources(t, f, agent, "app")
 	workspace := schedulerWorkspace(t, f)
 	job := f.hub.Read(t, `SELECT id FROM backup_jobs`)[0]["id"].(string)
+	f.hub.Exec(t, `UPDATE backup_jobs SET enabled=1,enabled_ms=1`)
 	run, _, err := m.service.RunNow(t.Context(), workspace, job, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -538,6 +541,7 @@ func TestS5_RES_2_S5_RES_3_S5_RES_4_FailedRunCanRecoverWithLateSuccess(t *testin
 		t.Fatalf("storage refusal result: %+v %v", got, err)
 	}
 	snapshot := nameOf("late successful snapshot")
+	uploadedSnapshot(t, f, "late successful snapshot")
 	result := fmt.Appendf(nil, `{"name":"backup.run","ok":true,"result":{"ok":true,"snapshot":{"id":%q,"short_id":%q,"file":"app.dump","time":1234,"size":10},"dump_bytes":10,"added_bytes":6,"duration_ms":10}}`, snapshot, snapshot[:8])
 	send(result, "success")
 	send(result, "success")

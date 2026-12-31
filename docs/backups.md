@@ -118,8 +118,9 @@ Each database setup reports appears on the **Backups** page as a disabled job. O
 Then turn the job on. **Run now** starts a backup at once while the agent is online. The **Runs** tab has the log
 of each run, the **Snapshots** tab what is stored.
 
-Lowering retention takes effect after 7 days and can be cancelled until then, so a mistake or a stolen account
-cannot delete backups at once. On top of any retention, the hub refuses to delete a snapshot younger than 14 days, and
+Raising retention takes effect at once, also for a maintenance that waits for its server; one that is already running
+deletes no more snapshots and fails, and the next one follows the new retention. Lowering it takes effect after 7 days and
+can be cancelled until then, so a mistake or a stolen account cannot delete backups at once. On top of any retention, the hub refuses to delete a snapshot younger than 14 days, and
 tells the agent to keep the 3 newest ones ([Configuration](configuration.md#hub)).
 
 "Backup failed" opens when a run fails; "Backup missed" when a scheduled run did not happen within half the
@@ -135,6 +136,11 @@ Every Sunday at 04:00 UTC the agent applies retention and checks part of the rep
 Deletions are possible only during this maintenance: the hub accepts them for its duration and ten minutes
 after, six hours at most, and refuses and alerts on deletions at any other time. Deleted data stays in the hub's
 trash for 30 days.
+
+Every hour the hub also compares its list of snapshots with the storage. Snapshots younger than 14 days that vanished
+from it, for example from your own bucket, raise "Unexpected backup deletion". A storage that answers without the
+repository, such as an SFTP server that restarted without its disk, changes nothing in the list: "Backups missing
+from the storage" opens and stays until the repository is back.
 
 The hub cannot look into a repository, so it cannot tell whether a snapshot still has all its data. The agent checks
 that, but an agent on a server that was taken over can report a good check. For dumps that must survive that, run
@@ -366,5 +372,6 @@ restic -r s3:https://s3.example.com/BUCKET/PREFIX/LOCATION --password-file /path
 ```
 
 For an off-site copy of disk repositories, copy the whole `restic/` directory while no upload or maintenance runs,
-for example from a filesystem snapshot, and keep the passwords separately, or keep new dumps in a workspace's own
+for example from a filesystem snapshot, with a command that keeps file times, such as `rsync -aH` as root: the hub takes
+the time of a file as the time it received it. Keep the passwords separately, or keep new dumps in a workspace's own
 bucket. Test a restore before relying on a copy.

@@ -78,6 +78,10 @@ the hub's own storage.
   work, such as removing its lock, until a write works.
 - **S19-STO-9** Hub CLI (`S5-CLI-*`): `dumps repo list` shows `sftp`; `trash list` and `trash restore` work on the
   server's trash; `repo purge` deletes only the hub's records, what is on the server is the client's.
+- **S19-STO-10** A server that answers without an initialized repository, as after a restart without its disk, is a failure
+  of the storage (`S5-HK-5`): the Storage card shows it with the class `missing`, and a run that fails says that the
+  repository is not on the server and its disk may not be mounted. It stays until a request or the hourly reconcile
+  finds the `config` of that repository again; another server's repository in the same place does not end it.
 
 ## The storage change
 

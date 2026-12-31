@@ -241,7 +241,7 @@ export default {
 	'admin.set.f.netcheck_targets': 'Адреса проверки сети',
 	'admin.set.f.agent_min_version': 'Минимальная версия агента',
 	'admin.set.f.self_backup_cron': 'Расписание',
-	'admin.set.f.self_backup_keep': 'Сколько архивов хранить',
+	'admin.set.f.self_backup_keep': 'Сколько дней хранить архивы',
 	'admin.set.h.public_url': 'Адрес, который открывают люди, например https://hub.example.com.',
 	'admin.set.h.machine_url': 'Для агентов и SDK ошибок. Пусто — используется публичный адрес.',
 	'admin.set.h.retention_raw_h': '',
@@ -261,7 +261,8 @@ export default {
 	'admin.set.h.netcheck_targets': 'До пяти пар host:port через запятую.',
 	'admin.set.h.agent_min_version': 'Более старые агенты отклоняются. Пусто — любая версия.',
 	'admin.set.h.self_backup_cron': 'Cron из пяти полей в UTC, например 30 3 * * *.',
-	'admin.set.h.self_backup_keep': 'Более старые архивы удаляются после каждой копии.',
+	'admin.set.h.self_backup_keep':
+		'Остаётся последний архив каждого из стольких дней с копиями и столько же самых новых архивов.',
 	'admin.set.g.metrics': 'Метрики серверов',
 	'admin.set.g.checks': 'Проверки сайтов',
 	'admin.set.g.history': 'История',
@@ -292,9 +293,9 @@ export default {
 	'admin.set.netcheck_confirm_title': 'Изменить проверку сети?',
 	'admin.set.netcheck_confirm_text':
 		'Пока ни один из адресов не отвечает, хаб считает, что сети нет, и не отправляет оповещения.',
-	'admin.set.retention_confirm_title': 'Хранить меньше?',
+	'admin.set.retention_confirm_title': 'Изменить, что хранит хаб?',
 	'admin.set.retention_confirm_text':
-		'Всё, что не укладывается в новый срок или число, будет удалено без возможности вернуть.',
+		'Всё, что не укладывается в меньший срок или число, будет удалено без возможности вернуть. Новое расписание определяет, когда появятся следующие копии хаба.',
 
 	'admin.backup.archives': 'Архивы',
 	'admin.backup.next': 'Следующий запуск {date}',

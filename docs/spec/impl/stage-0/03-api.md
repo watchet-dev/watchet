@@ -280,7 +280,8 @@ One layout serves all workspaces and devices of the account. The hub only keeps 
 - **S0-SET-3** After commit a changed `self_backup_cron` reschedules job `selfbackup`; the next run time in
   `/system` changes accordingly.
 - **S0-SET-4** The audit entry lists the changed field names and, for URL fields and `netcheck_targets`, `{from, to}`.
-- **S0-SET-5** A request that lowers `self_backup_keep` or a `retention_*` value needs confirm `settings.retention`
+- **S0-SET-5** A request that lowers `self_backup_keep` or a `retention_*` value, or changes `self_backup_cron` (a rare
+  schedule stops the backups), needs confirm `settings.retention`
   [`global`], with an authenticator code when two-factor sign-in is on (`S18-CNF-1`): what is over the new limit is
   deleted for good. Raising one, or repeating the stored value, needs none. A request has one confirm token, so
   `settings.urls` and `settings.netcheck` cover a limit lowered by the same request.

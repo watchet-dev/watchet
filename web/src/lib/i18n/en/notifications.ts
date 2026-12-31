@@ -347,6 +347,7 @@ export default {
 	'alerts.kind.backup_failed': 'Backup failed',
 	'alerts.kind.backup_missed': 'Backup missed',
 	'alerts.kind.backup_check_failed': 'Backup check failed',
+	'alerts.kind.backup_repository_missing': 'Backups missing from the storage',
 	'alerts.kind.backup_maintenance_failed': 'Backup maintenance failed',
 	'alerts.kind.backup_unexpected_delete': 'Unexpected backup deletion',
 	'alerts.kind.backup_mass_delete': 'Mass backup deletion',

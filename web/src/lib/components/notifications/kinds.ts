@@ -31,6 +31,7 @@ const known = new Set([
 	'backup_failed',
 	'backup_missed',
 	'backup_check_failed',
+	'backup_repository_missing',
 	'backup_maintenance_failed',
 	'backup_unexpected_delete',
 	'backup_mass_delete',

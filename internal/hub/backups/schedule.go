@@ -17,7 +17,10 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/workspaces"
 )
 
-const missedPeriod = 7 * 24 * time.Hour
+const (
+	missedPeriod = 7 * 24 * time.Hour
+	minimumGrace = 2 * time.Hour
+)
 
 type scheduleJob struct {
 	job, workspace, slug, server, serverName, source, label, expression string
@@ -78,7 +81,7 @@ func SlotJitter(job string, slot time.Time) time.Duration {
 }
 
 func slotDeadline(schedule jobs.Schedule, slot time.Time) time.Time {
-	return slot.Add(max(schedule.Next(slot).Sub(slot)/2, 2*time.Hour))
+	return slot.Add(max(schedule.Next(slot).Sub(slot)/2, minimumGrace))
 }
 
 func (s *Service) Schedule(ctx context.Context) error {
@@ -242,8 +245,7 @@ func (s *Service) checkJobMissed(ctx context.Context, tx *db.Tx, key scheduleJob
 		return nil
 	}
 	now := tx.Now()
-	after := missedAfter(job, now)
-	for slot := schedule.Next(time.UnixMilli(after)); !slot.IsZero() && !slot.After(now); slot = schedule.Next(slot) {
+	for slot := firstUnchecked(schedule, job, now); !slot.IsZero() && !slot.After(now); slot = schedule.Next(slot) {
 		deadline := slotDeadline(schedule, slot)
 		if deadline.After(now) {
 			break
@@ -274,9 +276,21 @@ func (s *Service) workspaceChanged(ctx context.Context, tx *db.Tx, ws workspaces
 	return skipPausedSlots(ctx, tx, ws.ID)
 }
 
-// missedAfter is the instant after which the missed detector still checks slots of the job.
-func missedAfter(job scheduleJob, now time.Time) int64 {
-	return max(job.checked, job.from-1, now.Add(-missedPeriod).UnixMilli()-1)
+// firstUnchecked is the first slot of the job that the missed detector still has to check: one whose grace ended
+// within the last missedPeriod or has not ended yet. The grace of a rare schedule is longer than missedPeriod, so the
+// slot itself may be older.
+func firstUnchecked(schedule jobs.Schedule, job scheduleJob, now time.Time) time.Time {
+	oldest := now.Add(-missedPeriod)
+	after := max(job.checked, job.from-1)
+	// The grace of every slot before this one ended by then.
+	if latest := latestSlot(schedule, oldest.Add(-minimumGrace)); !latest.IsZero() {
+		after = max(after, latest.UnixMilli()-1)
+	}
+	slot := schedule.Next(time.UnixMilli(after))
+	for !slot.IsZero() && slotDeadline(schedule, slot).Before(oldest) {
+		slot = schedule.Next(slot)
+	}
+	return slot
 }
 
 // runsInUse says which runs of a job claimSlot and checkJobMissed may still read: the run of a slot at or
@@ -304,7 +318,7 @@ func runsInUseAt(ctx context.Context, q db.Querier, now time.Time) (map[string]r
 		if slot := latestSlot(schedule, now); !slot.IsZero() && now.Before(slotDeadline(schedule, slot)) {
 			k.slot = slot.UnixMilli()
 		}
-		if next := schedule.Next(time.UnixMilli(missedAfter(job, now))); !next.IsZero() {
+		if next := firstUnchecked(schedule, job, now); !next.IsZero() {
 			k.finished = next.UnixMilli()
 		}
 		keep[job.job] = k

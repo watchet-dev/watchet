@@ -239,7 +239,7 @@ export default {
 	'admin.set.f.netcheck_targets': 'Network check targets',
 	'admin.set.f.agent_min_version': 'Minimum agent version',
 	'admin.set.f.self_backup_cron': 'Schedule',
-	'admin.set.f.self_backup_keep': 'Archives to keep',
+	'admin.set.f.self_backup_keep': 'Days to keep archives',
 	'admin.set.h.public_url': 'The address people open, such as https://hub.example.com.',
 	'admin.set.h.machine_url': 'Agents and error SDKs use it. Empty means the public URL.',
 	'admin.set.h.retention_raw_h': '',
@@ -259,7 +259,8 @@ export default {
 	'admin.set.h.netcheck_targets': 'Up to five host:port pairs, comma separated.',
 	'admin.set.h.agent_min_version': 'Older agents are refused. Empty accepts any version.',
 	'admin.set.h.self_backup_cron': 'Five-field cron expression in UTC, such as 30 3 * * *.',
-	'admin.set.h.self_backup_keep': 'Older archives are removed after each backup.',
+	'admin.set.h.self_backup_keep':
+		'The newest archive of each day stays for this many days with a backup, and as many of the newest archives.',
 	'admin.set.g.metrics': 'Server metrics',
 	'admin.set.g.checks': 'Site checks',
 	'admin.set.g.history': 'History',
@@ -290,9 +291,9 @@ export default {
 	'admin.set.netcheck_confirm_title': 'Change the network check?',
 	'admin.set.netcheck_confirm_text':
 		'While none of the targets answers, the hub counts as offline and sends no alerts.',
-	'admin.set.retention_confirm_title': 'Keep less?',
+	'admin.set.retention_confirm_title': 'Change what the hub keeps?',
 	'admin.set.retention_confirm_text':
-		'Whatever is over the new limit is deleted and cannot be brought back.',
+		'Whatever is over a lower limit is deleted and cannot be brought back. A new schedule decides when the next self-backups are made.',
 
 	'admin.backup.archives': 'Archives',
 	'admin.backup.next': 'Next run {date}',

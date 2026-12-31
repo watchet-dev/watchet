@@ -461,7 +461,8 @@ export default {
 	'backups.server.key_accepted': 'Новый ключ хоста принят',
 	'backups.server.error.denied':
 		'SFTP-сервер отказал в доступе ({time}). Проверьте вход и права на папку.',
-	'backups.server.error.missing': 'На SFTP-сервере не хватает файлов репозитория ({time}).',
+	'backups.server.error.missing':
+		'На SFTP-сервере нет репозитория ({time}). Проверьте, подключён ли его диск.',
 	'backups.server.error.unreachable': 'Хаб не смог связаться с SFTP-сервером ({time}).',
 	'backups.server.error.blocked':
 		'Сетевые правила пространства запрещают адрес SFTP-сервера ({time}). Разрешить приватные адреса может только админ хаба.',

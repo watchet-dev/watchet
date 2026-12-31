@@ -57,6 +57,15 @@ func (p *storagePolicy) remove(ctx context.Context, repo policyRepo, objects rep
 	if ref.kind == "snapshots" && info.received.After(now.AddDate(0, 0, -p.config.MinKeepDays)) {
 		return p.unexpected(ctx, repo, "Backup snapshot deletion refused before the minimum retention age")
 	}
+	if ref.kind == "snapshots" {
+		outdated, err := p.outdatedMaintenance(ctx, p.storage.db.Reader(), repo, window.command)
+		if err != nil {
+			return err
+		}
+		if outdated {
+			return forbiddenStorage // the hub's own command, so no alert (S5-RET-2)
+		}
+	}
 	if !window.allowed {
 		if window.held {
 			return forbiddenStorage

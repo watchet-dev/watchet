@@ -220,6 +220,12 @@ func markSent(ctx context.Context, tx *db.Tx, p Peer, sessionID, id string, stam
 	return n == 1, err
 }
 
+func replaceArgs(ctx context.Context, tx *db.Tx, p Peer, id string, args json.RawMessage) error {
+	_, err := tx.ExecContext(ctx, `UPDATE agent_commands SET args=? WHERE id=? AND state='pending'`+owningServer,
+		string(args), id, p.WorkspaceID, p.ServerID)
+	return err
+}
+
 func failUnsent(ctx context.Context, tx *db.Tx, p Peer, id string) error {
 	_, err := retryFinal(ctx, tx, commandFailure(p, commandRow{ID: id}, "agent offline"), "pending", 0)
 	return err

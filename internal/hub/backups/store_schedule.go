@@ -100,9 +100,11 @@ func startRun(ctx context.Context, tx *db.Tx, command string, started int64) err
 	return err
 }
 
+// satisfiedSlot also takes the job's own last success: the row of its run may be pruned by now.
 func satisfiedSlot(ctx context.Context, q db.Querier, job string, start, end int64) (bool, error) {
 	var ok bool
-	err := q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM backup_runs WHERE job_id=? AND status='success' AND finished_ms BETWEEN ? AND ?)`, job, start, end).Scan(&ok)
+	err := q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM backup_runs WHERE job_id=? AND status='success' AND finished_ms BETWEEN ? AND ?)
+OR EXISTS(SELECT 1 FROM backup_jobs WHERE id=? AND last_success_ms BETWEEN ? AND ?)`, job, start, end, job, start, end).Scan(&ok)
 	return ok, err
 }
 

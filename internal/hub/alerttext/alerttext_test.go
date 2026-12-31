@@ -454,6 +454,23 @@ func TestS19_TGT_6_S19_TGT_8_S19_STO_8_S19_SPC_2_SFTPStorageTexts(t *testing.T) 
 			"", "У SFTP-сервера другой ключ хоста: примите его в настройках хранилища",
 		},
 		{"ru", "backup_failed", "opened", "the SFTP server refused access", "", "SFTP-сервер отказал в доступе"},
+		{
+			"ru", "backup_failed", "opened", "the repository is not on the SFTP server: check that its disk is mounted",
+			"", "На SFTP-сервере нет репозитория: проверьте, подключён ли его диск",
+		},
+		{
+			"ru", "backup_repository_missing", "opened", "the storage answers without the repository", "Бэкапов db нет в их хранилище",
+			"Хранилище отвечает, но репозитория в нём нет: проверьте, подключён ли диск сервера и не опустела ли папка или бакет",
+		},
+		{
+			"ru", "backup_failed", "opened", "the snapshot is not in the hub's storage",
+			"", "Агент сообщил о бэкапе, но его снимка нет в хранилище хаба",
+		},
+		{
+			"ru", "backup_unexpected_delete", "notice",
+			"Backups younger than the minimum retention age are missing from the storage: 3",
+			"", "Из хранилища пропали бэкапы моложе минимального срока хранения: 3",
+		},
 		{"ru", "backup_failed", "opened", "the SFTP server could not be reached", "", "Нет связи с SFTP-сервером"},
 		{
 			"ru", "backup_failed", "opened", "the network rules of the workspace do not allow the address of the SFTP server",

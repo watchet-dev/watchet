@@ -44,12 +44,18 @@ type errSFTP struct {
 func (e *errSFTP) Error() string { return "backup server " + e.op + ": " + e.err.Error() }
 func (e *errSFTP) Unwrap() error { return e.err }
 
+// opRepository is the look for the config of an initialized repository.
+const opRepository = "repository"
+
 // outlives reports whether the failure of a request stays the storage's last one after another request worked: on a
-// full disk or in a read-only folder restic still reads, and removes its lock.
+// full disk or in a read-only folder restic still reads, and removes its lock, and a server without the repository
+// answers everything.
 func outlives(failed, worked string) bool {
 	switch failed {
 	case "write", "delete", "create", "restore":
 		return worked != failed && worked != "write"
+	case opRepository:
+		return worked != opRepository
 	}
 	return false
 }

@@ -406,9 +406,9 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
 - **S5-SCH-4** A run is `queued` until the first `command_progress` with state `running` (`OnProgress`, one
   `db.WriteLow` setting `status` `running` and `started_ms`), then final through the result handler (`S5-RES-*`).
 - **S5-SCH-5** Missed detector: job `backups_missed` (every 5 min). For each enabled job whose source is `present`, the slots `s` with
-  `s` > `missed_checked_ms`, `s` ≥ `schedule_from_ms` and `s` + grace(s) ≤ now, oldest first and at most the last
-  7 days of them: the slot is satisfied when a run of either trigger has `status` `success` and `finished_ms` in
-  [`s`, `s` + grace(s)] (a scheduled run that ends after its grace does not satisfy it; its success resolves the
+  `s` > `missed_checked_ms`, `s` ≥ `schedule_from_ms` and `s` + grace(s) ≤ now, oldest first and only those whose
+  grace ended in the last 7 days (the slot of a monthly schedule is over two weeks old by then): the slot is satisfied when a run of either trigger has `status` `success` and `finished_ms` in
+  [`s`, `s` + grace(s)], or the job's `last_success_ms` lies there, as the run may be pruned by then (a scheduled run that ends after its grace does not satisfy it; its success resolves the
   alert later through `S5-RES-1`). Unsatisfied → `Open` `backup_missed` (Reason "backup due at <time>
   did not complete", the time in UTC) and `missed_since_ms` = `s` when NULL. Then
   `missed_checked_ms` = `s`. Alerts follow the deadline by at most 5 min plus the job's own run (`S5-7`). A suspended
@@ -430,7 +430,9 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
   run is `failed` with error `invalid result`. A valid one: run `success` with `finished_ms`, `duration_ms`,
   `snapshot_id`, `dump_bytes`, `added_bytes`, `log_tail`; job `last_status` `success`, `last_run_ms`,
   `last_success_ms`, `last_size_bytes`, `missed_since_ms` NULL; snapshot row inserted (`ON CONFLICT DO NOTHING`)
-  with `received_ms` = the modification time of `snapshots/<id>` when the file exists (else now and `present` 0);
+  with `received_ms` = the modification time of `snapshots/<id>`. A repository on the hub disk without that file (a
+  disk that fails to answer is no proof of that) makes the run `failed` with the error `the snapshot is not in the hub's storage` (owner, 2026-12-31); one in a bucket or on
+  an SFTP server is not read here (`S14-STO-7`). Then
   `Resolve` `backup_failed` and `backup_missed` of the job.
 - **S5-RES-2** A `failed` result, a `done` result with `ok` false (`S5-AGT-4`), or a hub-set final state
   (`S5-GW-3`): run `failed` (or `outcome_unknown`) with `finished_ms` = now, `duration_ms` (from the result when
@@ -439,7 +441,8 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
   500 bytes. When the hub answered one of the agent's uploads of that server with 507 in the run's lifetime, the
   error is "storage refused by hub: workspace storage limit reached" (`storage_quota`) or "storage refused by hub:
   hub disk space low" (`storage_reserve`), from the last 507 reason the hub keeps in memory per server. Job
-  `last_status` and `last_run_ms`; `Open` `backup_failed` with that error as `Reason`.
+  `last_status` and `last_run_ms`; `Open` `backup_failed` with that error as `Reason`, unless the job is disabled or its
+  source is gone: no later run would close the alert, and the run list shows the failure (owner, 2026-12-31).
 - **S5-RES-3** Late results: a result for a run that is already final applies when it is `success` (the run, job,
   snapshot and resolves of `S5-RES-1`) or when the run is `outcome_unknown`; a run that is `success` never changes
   again. The same result twice changes nothing.
@@ -489,7 +492,11 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
   (raises apply at once), `retention_pending` = the requested one, `retention_effective_ms` = now + 7 d, and, in the
   same transaction, `Engine.Notify` `backup_retention_lowered` and the audit row with `{from, to}`. A new lower
   request while one is pending replaces it and restarts the 7 days; a request equal to the pending one changes
-  nothing (no new period, notification or audit row), so a retried PATCH is harmless.
+  nothing (no new period, notification or audit row), so a retried PATCH is harmless. A raise also holds for a
+  maintenance that already exists: one that waits for its server gets the new policies in the same transaction. One that
+  was sent keeps its arguments, so while they keep less than the current retention of one of their sources, its deletes
+  of `snapshots/` are refused with 403 and no alert; it fails with a reason that names the raise, and the next one
+  deletes by the new retention.
 - **S5-RET-3** Job `backups_retention` (every 10 min) applies each pending retention whose
   `retention_effective_ms` ≤ now: `retention` = pending, pending cleared, audit `backup_job.retention_applied`
   (actor `system`).
@@ -509,8 +516,9 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
   | `backup_failed` | `backup_job` | critical | state; open `S5-RES-2`, resolve `S5-RES-1` |
   | `backup_missed` | `backup_job` | critical | state; open `S5-SCH-5`, resolve `S5-RES-1` |
   | `backup_check_failed` | `backup_repo` | critical | state; `S5-MAI-4`, by hand `S5-API-12` |
+  | `backup_repository_missing` | `backup_repo` | critical | state; `S5-HK-5` |
   | `backup_maintenance_failed` | `backup_repo` | warning | state; `S5-MAI-4`, by hand `S5-API-12` |
-  | `backup_unexpected_delete` | `backup_repo` | critical | point, mandatory; `S5-POL-3`, `S5-POL-4` |
+  | `backup_unexpected_delete` | `backup_repo` | critical | point, mandatory; `S5-POL-3`, `S5-POL-4`, `S5-HK-6` |
   | `backup_mass_delete` | `backup_repo` | critical | point, mandatory; `S5-POL-5` |
   | `backup_large_cleanup_allowed` | `backup_repo` | info | point, mandatory; route 141 |
   | `backup_retention_lowered` | `backup_job` | info | point, mandatory; `S5-RET-2` |
@@ -556,6 +564,16 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
   the backup was made and whose waiting time has passed: an approved storage change (`S14-TGT-3`) goes back to
   proposed and needs a new approval, a waiting retention reduction (`S5-RET-2`) is dropped, and the report has a line
   with the count of each. Neither deletes a dump or loses the proposal.
+- **S5-HK-5** An initialized repository outside the hub disk whose `config` is not in its storage is missing, not empty: a
+  server whose disk is not mounted and an emptied bucket both answer every request. Its reconcile ends with an error
+  before it counts or lists anything, so counters, `present` and the snapshot rows stay until the repository is back, and
+  `backup_repository_missing` is open until then. An archived repository keeps its records too, without an
+  incident, which nothing would close: that of a deleted server silently, the old one of a storage change (`S14-TGT-5`)
+  with the error of the job. One that `repo purge` deletes is not checked.
+- **S5-HK-6** A snapshot received less than `WATCHET_BACKUP_MIN_KEEP_DAYS` days ago cannot be deleted through the hub
+  (`S5-POL-4`). When a reconcile finds such snapshots gone, it sends `backup_unexpected_delete` with their number, in the
+  transaction that marks them absent, so each is told once. Older ones are only marked, and a repository that is being
+  purged sends nothing.
 
 ## Agent: local source file (`internal/agent/backup`)
 

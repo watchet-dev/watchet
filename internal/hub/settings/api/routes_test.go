@@ -122,7 +122,9 @@ func TestS0_SET_1_S0_SET_3_S0_SET_4(t *testing.T) {
 			t.Errorf("no validation error for %s", key)
 		}
 	}
-	r = a.Do("PATCH", settingsPath, map[string]any{"self_backup_keep": 8, "self_backup_cron": "15 8 * * *", "ssl_warn_d": 4, "ssl_crit_d": 3})
+	edit := map[string]any{"self_backup_keep": 8, "self_backup_cron": "15 8 * * *", "ssl_warn_d": 4, "ssl_crit_d": 3}
+	expect(t, a.Do("PATCH", settingsPath, edit), 403, "confirm_required") // the schedule changes (S0-SET-5)
+	r = a.Do("PATCH", settingsPath, edit, apptest.Confirm("settings.retention", "global"))
 	expect(t, r, 200, "")
 	var view struct {
 		Keep int `json:"self_backup_keep"`
@@ -168,6 +170,10 @@ func TestS0_SET_5_LoweredRetentionIsConfirmed(t *testing.T) {
 		expect(t, a.Do("PATCH", settingsPath, lower, confirm), 200, "")
 		expect(t, a.Do("PATCH", settingsPath, lower), 200, "")
 	}
+	// A rare schedule stops the self-backups.
+	schedule := map[string]any{"self_backup_cron": "15 8 * * *"}
+	expect(t, a.Do("PATCH", settingsPath, schedule), 403, "confirm_required")
+	expect(t, a.Do("PATCH", settingsPath, schedule, confirm), 200, "")
 	// The confirmation of an address or of the network check covers a limit lowered with it, not the other way.
 	secret, _ := h.EnableTOTP(a)
 	expect(t, a.Do("POST", "/api/watchet/auth/confirm", map[string]string{
@@ -181,7 +187,8 @@ func TestS0_SET_5_LoweredRetentionIsConfirmed(t *testing.T) {
 func TestS0_SET_1_CronWithoutRunIsRefused(t *testing.T) {
 	h := apptest.New(t, apptest.WithAdmin())
 	a := h.Login(apptest.AdminEmail, apptest.Password)
-	expect(t, a.Do("PATCH", settingsPath, map[string]any{"self_backup_cron": "15 8 * * *"}), 200, "")
+	expect(t, a.Do("PATCH", settingsPath, map[string]any{"self_backup_cron": "15 8 * * *"},
+		apptest.Confirm("settings.retention", "global")), 200, "")
 	for _, expr := range []string{"0 0 30 2 *", "0 0 31 4 *"} {
 		r := a.Do("PATCH", settingsPath, map[string]any{"self_backup_cron": expr})
 		expect(t, r, 400, "validation")

@@ -13,6 +13,8 @@ type policyRecord struct {
 	used, trash int64
 	command     *string
 	initialized bool
+	// archived: nothing uploads to it, as its server is deleted (serverDeleted) or stores elsewhere since a storage change.
+	archived, serverDeleted bool
 	// purging: "repo purge" began to delete its files (S14-STO-9).
 	purging bool
 }
@@ -28,7 +30,7 @@ func (p *repoPlace) fields() []any {
 const policyColumns = `SELECT r.id,r.workspace_id,r.server_id,r.server_name,w.slug,r.workspace_purged_ms IS NOT NULL,
  coalesce(r.window_command_id,''),coalesce(r.window_open_ms,0),r.window_close_ms,r.window_start_bytes,
  r.window_deleted_bytes,r.window_allowed,r.window_held,r.used_bytes,r.trash_bytes,r.maint_command_id,
- r.initialized_ms IS NOT NULL,r.purge_started_ms IS NOT NULL,` + placeColumns + `
+ r.initialized_ms IS NOT NULL,r.archived_ms IS NOT NULL,coalesce(r.archived_reason,'')='server_deleted',r.purge_started_ms IS NOT NULL,` + placeColumns + `
  FROM backup_repos r JOIN workspaces w ON w.id=r.workspace_id`
 
 func scanPolicyRecord(row interface{ Scan(...any) error }) (policyRecord, error) {
@@ -36,7 +38,7 @@ func scanPolicyRecord(row interface{ Scan(...any) error }) (policyRecord, error)
 	err := row.Scan(append([]any{
 		&r.repo.id, &r.repo.workspace, &r.repo.server, &r.repo.name, &r.repo.slug, &r.repo.purged,
 		&r.window.command, &r.window.openMS, &r.window.closeMS, &r.window.startBytes, &r.window.deletedBytes, &r.window.allowed,
-		&r.window.held, &r.used, &r.trash, &r.command, &r.initialized, &r.purging,
+		&r.window.held, &r.used, &r.trash, &r.command, &r.initialized, &r.archived, &r.serverDeleted, &r.purging,
 	}, r.repo.place.fields()...)...)
 	return r, storeError(err)
 }

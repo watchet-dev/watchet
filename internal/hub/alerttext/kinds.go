@@ -115,6 +115,10 @@ var kinds = map[string]phrases{
 		problem:  text{"Backup check of {name} failed", "Проверка бэкапов {name} не прошла"},
 		recovery: text{"Backup check of {name} passes again", "Проверка бэкапов {name} снова проходит"},
 	},
+	"backup_repository_missing": {
+		problem:  text{"The backups of {name} are missing from their storage", "Бэкапов {name} нет в их хранилище"},
+		recovery: text{"The backups of {name} are in their storage again", "Бэкапы {name} снова в их хранилище"},
+	},
 	"backup_maintenance_failed": {
 		problem:  text{"Backup maintenance of {name} failed", "Обслуживание бэкапов {name} не удалось"},
 		recovery: text{"Backup maintenance of {name} works again", "Обслуживание бэкапов {name} снова проходит"},

@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"math"
 	"net"
+	"slices"
 	"time"
 
+	"github.com/watchet-dev/watchet/internal/hub/alerting"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
 	"github.com/watchet-dev/watchet/internal/hub/maintenance"
@@ -230,18 +232,37 @@ func (s *Service) reconcileRepository(ctx context.Context, record policyRecord) 
 		return err
 	}
 	defer st.files.Unlock()
-	if err := s.policy.measureRepository(ctx, st, record, false); err != nil {
+	// A move or a storage change may have ended since the caller read the record.
+	record, err := policyRecordByID(ctx, s.db.Reader(), record.repo.id)
+	if errors.Is(err, db.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
 		return err
 	}
+	s.policy.track(record.repo)
 	objects, err := s.objects(ctx, record.repo)
 	if err != nil {
+		return err
+	}
+	found, err := s.checkRepository(ctx, record, objects)
+	if err != nil {
+		return err
+	}
+	if !found && record.serverDeleted {
+		return nil // its files may be gone on purpose: the records stay until "repo purge"
+	}
+	if !found {
+		return errRepositoryMissing
+	}
+	if err := s.policy.measureRepository(ctx, st, record, false); err != nil {
 		return err
 	}
 	present := snapshotNames{}
 	if err := objects.list(ctx, "snapshots", false, func(name string, _ int64) error { return present.add(name) }); err != nil {
 		return err
 	}
-	if err := s.reconcilePresence(ctx, record.repo.id, present); err != nil {
+	if err := s.reconcilePresence(ctx, record.repo, present); err != nil {
 		return err
 	}
 	var candidates []string
@@ -274,10 +295,53 @@ func (s *Service) reconcileRepository(ctx context.Context, record policyRecord) 
 	})
 }
 
-func (s *Service) reconcilePresence(ctx context.Context, repo string, files snapshotNames) error {
+// checkRepository tells whether an initialized repository is in its storage. One that answers without it, such as a
+// server whose disk is not mounted, would look empty, and the hub would forget its dumps after the trash days
+// (S5-HK-5). The hub disk needs no check: it holds the database too.
+func (s *Service) checkRepository(ctx context.Context, record policyRecord, objects repoObjects) (found bool, err error) {
+	found = true
+	if record.initialized && !record.purging && !record.repo.place.onDisk() {
+		_, err := objects.stat(ctx, objectRef{name: "config"})
+		if err != nil && !notExist(err) {
+			return false, err
+		}
+		found = err == nil
+	}
+	// Nothing would close the incident of an archived repository: the old one of a storage change only fails the job.
+	missing := !found && !record.archived
+	s.repositoryFound(record.repo, !missing)
+	return found, s.tellMissing(ctx, record.repo, missing)
+}
+
+// tellMissing opens the incident of a repository that is not in its storage, and closes it once it is.
+func (s *Service) tellMissing(ctx context.Context, repo policyRepo, missing bool) error {
+	open, err := alerting.OpenDetails(ctx, s.db.Reader(), repo.workspace, "backup_repo", repo.id)
+	if err != nil {
+		return err
+	}
+	told := slices.ContainsFunc(open, func(item alerting.OpenDetail) bool { return item.Kind == repositoryMissingAlert })
+	if told == missing {
+		return nil
+	}
+	return s.db.WriteLow(ctx, func(tx *db.Tx) error {
+		if missing {
+			// The repository may have been archived while its storage was asked.
+			if now, err := policyRecordByID(ctx, tx, repo.id); err != nil || now.archived {
+				if errors.Is(err, db.ErrNotFound) {
+					err = nil
+				}
+				return err
+			}
+			return s.policy.alerts.Open(ctx, tx, repoAlert(repo, repositoryMissingAlert, "the storage answers without the repository", tx.Now()))
+		}
+		return s.policy.alerts.Resolve(ctx, tx, repoAlert(repo, repositoryMissingAlert, "the repository is in its storage", tx.Now()))
+	})
+}
+
+func (s *Service) reconcilePresence(ctx context.Context, repo policyRepo, files snapshotNames) error {
 	after := ""
 	for {
-		rows, err := snapshotPresenceChunk(ctx, s.db.Reader(), repo, after)
+		rows, err := snapshotPresenceChunk(ctx, s.db.Reader(), repo.id, after)
 		if err != nil {
 			return err
 		}
@@ -293,7 +357,10 @@ func (s *Service) reconcilePresence(ctx context.Context, repo string, files snap
 		}
 		if len(edits) != 0 {
 			if err := s.db.WriteLow(ctx, func(tx *db.Tx) error {
-				return updateSnapshotPresence(ctx, tx, repo, edits)
+				if err := s.reportLost(ctx, tx, repo, edits); err != nil {
+					return err
+				}
+				return updateSnapshotPresence(ctx, tx, repo.id, edits)
 			}); err != nil {
 				return err
 			}
@@ -302,4 +369,16 @@ func (s *Service) reconcilePresence(ctx context.Context, repo string, files snap
 			return nil
 		}
 	}
+}
+
+// reportLost tells the workspace about snapshots that vanished inside the minimum retention age: no delete through the
+// hub removes those, so something else did (S5-HK-6). Each is told once, when it turns absent.
+func (s *Service) reportLost(ctx context.Context, tx *db.Tx, repo policyRepo, edits []snapshotPresence) error {
+	now := tx.Now()
+	lost, err := lostSnapshots(ctx, tx, repo.id, edits, now.AddDate(0, 0, -s.policy.config.MinKeepDays).UnixMilli())
+	if err != nil || lost == 0 {
+		return err
+	}
+	reason := fmt.Sprintf("Backups younger than the minimum retention age are missing from the storage: %d", lost)
+	return s.policy.alerts.Notify(ctx, tx, repoAlert(repo, "backup_unexpected_delete", reason, now))
 }

@@ -190,6 +190,9 @@ func (s *Storage) download(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	reader, info, err := s.openObject(r, repo, ref)
+	if _, read := readScope(r.Context()); ref.kind == "" && !read && repo.initializedMS != nil && (err == nil || notExist(err)) {
+		s.repositoryFound(repo.policyRepo, err == nil)
+	}
 	if notExist(err) {
 		return storageNotFound
 	}

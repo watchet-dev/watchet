@@ -138,8 +138,10 @@ this order: `manifest.json`, `watchet.db`.
   `fsync`ed under its temp name before the audit transaction; the rename follows the commit. A rename failure after
   the commit is returned as an error and logged; the audit row stays as the record of an attempt, and the temp
   file is removed. The same order applies to `backup download` (S0-BAK-10).
-- **S0-BAK-2** After each successful backup only the newest `self_backup_keep` archives matching the name pattern
-  are kept; other files in `backups/` are never touched.
+- **S0-BAK-2** `self_backup_keep` is a number of days (owner, 2026-12-31): after each successful backup the newest archive
+  of each of the newest `self_backup_keep` UTC days that have one stays, and so do the newest `self_backup_keep`
+  archives, whatever their day; the others that match the name pattern go. Many archives of one day therefore push out no
+  earlier day. Other files in `backups/` are never touched.
 - **S0-BAK-3** One backup at a time: a second `Create` while one runs → `backup_running` (409 over HTTP). Free space
   below `2 × db size + WATCHET_MIN_FREE_MB`, or the disk guard active → `disk_low` (503) and nothing written. A
   snapshot larger than the restore cap of `S0-BAK-7` (10 GiB) → `backup_too_large` (409): nothing written, no
@@ -158,7 +160,8 @@ this order: `manifest.json`, `watchet.db`.
   quick_check` = `ok`. An archive of an older schema keeps it, so a newer binary can restore the backup taken before
   an upgrade and the older one then opens it.
 - **S0-BAK-8** Restore is a security transition: in one transaction on the restored DB it deletes every session,
-  revokes every open invite, runs every `OnRestore` hook in registration order (each may write lines to the
+  revokes every open invite, gives every deleted workspace that is not purged yet its full 7 days again and names it in
+  the report (it may have been restored after the backup), runs every `OnRestore` hook in registration order (each may write lines to the
   report), sets every `counters` value to max(restored value + 10 000, value in the replaced DB + 1) — the
   replaced DB's value counts only when one exists; with a clean data dir the gap of 10 000 is the guarantee
   (documented: identifiers issued after the backup are not reused while fewer than 10 000 were issued) — and
@@ -168,8 +171,10 @@ this order: `manifest.json`, `watchet.db`.
   before the swap); the restored DB is moved into place with a rename, and pending migrations run on the next
   start with the usual snapshot. SQLite would replay a `watchet.db-wal` left beside the restored DB, so none stays
   there: before the rename `watchet.db-shm` is removed, and a WAL whose DB was moved or deleted by hand is kept as
-  `pre-restore-<UTC>.db-wal`, under a name no kept DB has, and named in the report. A restore cut at any point can
-  be run again.
+  `pre-restore-<UTC>.db-wal`, under a name no kept DB has, and named in the report. A replaced DB that SQLite cannot
+  read (damaged, or no database) does not stop the restore: it is renamed with its WAL to `pre-restore-<UTC>.db` as it
+  is, the report says so, and the counters go by the gap of `S0-BAK-8` alone. A restore cut at any point can be run
+  again.
 - **S0-BAK-10** `watchet backup download <name> --out <file>` accepts only names matching the archive pattern (no
   path separators), writes `<file>` with mode `0600`, refuses to overwrite without `--force`, and writes
   `selfbackup.download`.
