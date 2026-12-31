@@ -179,6 +179,19 @@ jobs:
           docker run --rm watchet:ci version
       - *trim-go-cache
       - *save-go-cache
+  # The suite as `test` runs it, with the pointer checks that CHECKPTR=0 leaves out there.
+  pointers:
+    if: github.repository == 'watchet-dev/watchet' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    runs-on: ubuntu-latest
+    steps:
+      - *checkout
+      - *go
+      - *ping
+      - run: make test-shard SHARD=${{ matrix.shard }} CHECKPTR=1
   fuzz:
     if: github.repository == 'watchet-dev/watchet' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest

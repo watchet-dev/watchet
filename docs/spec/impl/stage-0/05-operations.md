@@ -317,14 +317,18 @@ test, coverage gates, trace, itest, size; no fuzz, owner 2026-12-16).
 
 - **S0-CI-1** On pull requests to `main` and pushes to `main`, and only in `watchet-dev/watchet` (owner, 2026-12-15),
   `ci.yml` runs in parallel jobs: `test` (`make test-shard`: the packages of `make test` in `SHARDS` parts, with
-  `-race`; part 1 also runs `test-sites` and `test-hostproc`), `acceptance` (`itest`, `memtest`), `lint`, `web` (`webcheck`, `web`,
-  `notices` and a build of the hub image, which is started once and published nowhere) and, after the first two,
-  `trace` (`make merge-shards`: the results of the parts together, which fails when a package finished in no part, and
-  the coverage gates; `make trace` over all results). `tools/shard.sh` puts every package into exactly one part. A new
-  push to a pull request cancels the run of its previous one; a run of `main` is never cancelled. `fuzz` with 60 s per
-  target runs nightly and when started by hand (owner, 2026-12-16), and so does `lint`, whose `govulncheck` can fail
-  without a change. Only runs of `main` save build caches. No job runs `size`, `test-storage`, `acceptance-stage5`,
-  `itest-backup`, `itest-s3`, `itest-sftp`, `proxytest` and `installtest`: they are steps of `make verify` only.
+  `-race`; part 1 also runs `test-sites` and `test-hostproc`), `acceptance` (`itest`, `memtest`), `lint`, `web`
+  (`webcheck`, `web`, `notices` and a build of the hub image, which is started once and published nowhere) and, after
+  the first two, `trace` (`make merge-shards`: the results of the parts together, which fails when a package finished
+  in no part, and the coverage gates; `make trace CI_ONLY=1` over all results, which requires every untagged ID except
+  those of `CI_UNTESTED` in the `Makefile`). `tools/shard.sh` puts every package into exactly one part. A new push to
+  a pull request cancels the run of its previous one; a run of `main` is never cancelled. `fuzz` with 60 s per target
+  runs nightly and when started by hand (owner, 2026-12-16), and so does `lint`, whose `govulncheck` can fail without
+  a change, and `pointers`: the parts of `test` once more with the compiler's checks of unsafe pointers in the
+  packages of `modernc.org` (SQLite), which the race detector turns on and `CHECKPTR=0` leaves out of the other jobs.
+  Only runs of `main` save build caches, without the entries they did not use. No job runs `size`, `test-storage`,
+  `acceptance-stage5`, `itest-backup`, `itest-s3`, `itest-sftp`, `proxytest` and `installtest`: they are steps of
+  `make verify` only.
 - **S0-CI-2** Every third-party action is pinned by commit SHA; the default token permission is `contents: read`;
   `ci.yml` and `release.yml` are the only workflows, and only `release.yml` gets write permissions: `contents:
   write` for the release and `packages: write` for the image (checked by a test in `internal/archtest` that reads the

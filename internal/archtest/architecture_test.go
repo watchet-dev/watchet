@@ -89,13 +89,14 @@ func TestS0_CI_2_Workflows(t *testing.T) {
 	}
 }
 
-// ciTargets are the checks of a pull request, by the job that runs them (S0-CI-1).
+// ciTargets are the checks of a pull request and of the night, by the job that runs them (S0-CI-1).
 var ciTargets = map[string][]string{
 	"test":       {"test-sites", "test-hostproc", "test-shard"},
 	"acceptance": {"itest", "memtest"},
 	"trace":      {"merge-shards", "trace"},
 	"lint":       {"lint"},
 	"web":        {"webcheck", "web", "notices"},
+	"pointers":   {"test-shard"},
 	"fuzz":       {"fuzz"},
 }
 

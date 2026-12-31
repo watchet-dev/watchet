@@ -10,6 +10,10 @@ COMMIT ?= $(shell git rev-parse --short HEAD)
 DATE ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 FUZZTIME ?= 30s
 RACE ?= 1
+# The race detector also turns on the compiler's checks of unsafe pointers. In the C code of SQLite, translated to Go, they
+# took over a third of the time of the tests and say nothing about this project; CHECKPTR=1 keeps them (nightly in CI).
+CHECKPTR ?= 0
+RACE_FLAGS = $(if $(filter-out 0,$(RACE)),-race $(if $(filter 0,$(CHECKPTR)),-gcflags=modernc.org/...=-d=checkptr=0))
 
 VERSION_PKG := github.com/watchet-dev/watchet/internal/version
 LDFLAGS := -s -w -X $(VERSION_PKG).Version=$(VERSION) -X $(VERSION_PKG).Commit=$(COMMIT) -X $(VERSION_PKG).Date=$(DATE)
@@ -49,7 +53,7 @@ TEST_P ?= 3
 # -timeout: under the race detector on a slow CI runner the database packages need more than Go's 10 minutes.
 # The test binaries of one run share the database that the first of them migrates (test/migrated).
 TEST_DATABASES := $(CURDIR)/dist/test-databases
-SUITE = rm -rf '$(TEST_DATABASES)' && mkdir -p '$(TEST_DATABASES)' && WATCHET_TEST_DATABASES='$(TEST_DATABASES)' $(GO) test -p $(TEST_P) $(if $(filter-out 0,$(RACE)),-race) -timeout 20m -shuffle=on -count=1 -coverpkg=./internal/... -json
+SUITE = rm -rf '$(TEST_DATABASES)' && mkdir -p '$(TEST_DATABASES)' && WATCHET_TEST_DATABASES='$(TEST_DATABASES)' $(GO) test -p $(TEST_P) $(RACE_FLAGS) -timeout 20m -shuffle=on -count=1 -coverpkg=./internal/... -json
 test: test-sites restic-bin
 	mkdir -p dist
 	@$(SUITE) -coverprofile=dist/coverage.out ./... >dist/test.json || { sh tools/failures.sh 500 dist/test.json; exit 1; }
@@ -207,7 +211,7 @@ itest-sftp: restic-bin
 
 .PHONY: installtest
 installtest: build agents
-	@WATCHET_INSTALLTEST=1 bash -o pipefail -c '$(GO) test -json -count=1 $(if $(filter-out 0,$(RACE)),-race) -tags installtest,itest ./test/install | tee dist/test-installtest.json'
+	@WATCHET_INSTALLTEST=1 bash -o pipefail -c '$(GO) test -json -count=1 $(RACE_FLAGS) -tags installtest,itest ./test/install | tee dist/test-installtest.json'
 
 .PHONY: build-agenttest-agent build-agenttest-hub
 build-agenttest-agent:
@@ -242,7 +246,7 @@ memtest-sites: build-sitestest-hub
 
 memtest-sites: export WATCHET_MEMTEST_PROFILE = sites
 
-tagged_test = @bash -o pipefail -c '$(GO) test -json -shuffle=on -count=1 $(if $(filter-out 0,$(RACE)),-race) -tags $(1) $(2) $(3) | tee dist/test-$(or $(4),$(1)).json'
+tagged_test = @bash -o pipefail -c '$(GO) test -json -shuffle=on -count=1 $(RACE_FLAGS) -tags $(1) $(2) $(3) | tee dist/test-$(or $(4),$(1)).json'
 
 proxytest:
 	mkdir -p dist
