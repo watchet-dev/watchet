@@ -126,7 +126,8 @@ export function snippet(tab: SnippetTab, dsn: string): { install: string; config
 		case 'python':
 			return {
 				install: 'pip install sentry-sdk',
-				config: `import sentry_sdk\n\nsentry_sdk.init(dsn="${dsn}")`
+				// With the brotli package installed the SDK sends Brotli, which the hub refuses (S4-ING-8).
+				config: `import sentry_sdk\n\nsentry_sdk.init(\n    dsn="${dsn}",\n    _experiments={"transport_compression_algo": "gzip"},\n)`
 			};
 		case 'go':
 			return {
@@ -173,6 +174,16 @@ export function projectChanges(before: Project, draft: ProjectInput): ProjectInp
 		const b = draft[k];
 		if (b !== undefined && JSON.stringify(a) !== JSON.stringify(b)) out[k] = b;
 	}
+	return out;
+}
+
+/**
+ * The settings draft over a newer project: fields changed since `base` keep their input, all others take the new
+ * values. A line just begun is input too, so spaces and line breaks count.
+ */
+export function rebaseDraft<T extends object>(base: T, draft: T, next: T): T {
+	const out = { ...next };
+	for (const k in next) if (JSON.stringify(base[k]) !== JSON.stringify(draft[k])) out[k] = draft[k];
 	return out;
 }
 

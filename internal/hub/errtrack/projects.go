@@ -71,6 +71,8 @@ type ProjectUsage struct {
 	Events     int64 `json:"events"`
 	Issues     int64 `json:"issues"`
 	Unresolved int64 `json:"unresolved"`
+	// HubFull says that the events of all projects together reached the hub's budget (S4-STO-2).
+	HubFull bool `json:"hub_full"`
 }
 
 func (p projectRow) view() Project {

@@ -59,7 +59,7 @@ to these IDs as follows; the reviewer checks the mapping (checklist item 3).
 | spike formula, throttle | not built (change list #3, #10); digest guard `S4-ALR-4` |
 | alert `Reason` without the exception value unless `alert_include_message` | `S4-ALR-5` |
 | the same SDK event id in two projects stays two events | `S4-ISS-2`, `S4-API-10` |
-| a second concurrent envelope of one project waits while another project still ingests | `S4-ING-5`, `S4-A5` |
+| slow senders do not hold up their project, one envelope of a project is processed at a time while another project still ingests, memory of arriving bodies is bounded | `S4-ING-5`, `S4-A5` |
 
 ## Acceptance scenarios
 
@@ -81,8 +81,8 @@ URL.
   issue within one hour → `event_count` 500, at most 100 event rows were inserted (`dropped_flood` ≥ 400), 50
   stored after every commit; in the next hour events are stored again. `max_issues` 10 and 11 fingerprints → 10
   issues plus `Too many issues` holding the 11th, one new-issue message for each of the 11 groups. A project at its
-  storage budget counts new events without storing them (`dropped_budget`), and `stored_bytes` equals the sum of
-  its event sizes.
+  storage budget stores new events in place of its oldest ones, and `stored_bytes` equals the sum of its event
+  sizes, within the budget.
 - **S4-A4** Privacy canary. `laravel-private` and a generated event carrying canary values in a `password` extra
   key, a breadcrumb `token`, a Luhn-valid card number in the message, `Cookie`, `Authorization: Bearer …`,
   `request.data`, an e-mail and a full IP, plus an e-mail and an IP canary in the exception type, the

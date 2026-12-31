@@ -62,9 +62,11 @@ Provisional values, constants in `errtrack` (change list #7). Every rule below n
 | stored event, serialized | 64 KiB before compression |
 | envelope header line | 64 KiB |
 | item header line | 8 KiB |
-| requests in work | 4 hub-wide, 1 per project |
-| slot wait | 2 s; at most 16 waiting requests per project |
-| body read deadline | 10 s from the slot |
+| requests in work | 17 per project, 1 of them processed; 4 processed hub-wide |
+| bodies on the way | 2 per project over 64 KiB compressed; 16 MiB of them hub-wide |
+| slot wait | 2 s |
+| body read deadline | 10 s |
+| free decoding | 256 KiB per request before its first charged event |
 | global rate | 600 events per minute, burst 600 |
 | hub-wide stored events | 1 GiB of `error_events.size` |
 | events kept per issue | 50 |
@@ -93,12 +95,15 @@ Routes 113–115 (03-api.md) use policy `Machine("sentry")`, `Hosts(AnyHost)`, `
 - **S4-ING-4** Origin: when the request has an `Origin` header and the project's `allowed_origins` is non-empty,
   the origin (lower-cased, default port removed; `null` never matches) must equal one entry, else 403 `forbidden`.
   Requests without `Origin` (server SDKs) skip this check.
-- **S4-ING-5** Slots: the request then takes its project's slot (1), waiting at most 2 s; a project that already
-  has 16 waiting requests, or a wait that times out, → 429 `rate_limited` with `Retry-After: 5`. The wait reads no
-  body. A hub-wide slot (4) is taken only by the handler once the whole compressed body has arrived (`S4-ING-8`),
-  waiting at most 2 s, a timeout → the same 429; so requests waiting on one project, or sending their body slowly,
-  never hold hub-wide slots (test: four projects with stalled bodies, a fifth project still answers 200). Slots are
-  released by the authenticator's cleanup when the request ends, whatever the outcome.
+- **S4-ING-5** Slots: a project has at most 17 requests in work; the next one → 429 `rate_limited` with
+  `Retry-After: 5` at once. Only when its whole compressed body has arrived (`S4-ING-8`) does a request take its
+  project's processing slot (1) and then a hub-wide one (4), waiting at most 2 s for each; a timeout → the same 429. So
+  a slow sender keeps neither its own project nor another one from being served (tests: 16 stalled bodies of a project,
+  its next request answers 200; four projects with stalled bodies, a fifth one answers 200).
+  Memory of the bodies: up to 64 KiB a body needs no place; a larger one takes one of its project's two places as soon
+  as it passes 64 KiB, waiting at most 2 s; the bodies of all requests in work together hold at most 16 MiB. Without a
+  place or memory → the same 429. All of it is released by the authenticator's cleanup when the request ends, whatever
+  the outcome.
 - **S4-ING-6** Rate: events are charged, not requests, because browser SDKs send a `session` envelope with every page
   view. The authenticator takes one token from the project's request bucket (ten times `rate_limit_per_min` per
   minute, burst twice that) and looks, without taking a token, at the project's event bucket (rule:
@@ -115,13 +120,15 @@ Routes 113–115 (03-api.md) use policy `Machine("sentry")`, `Hosts(AnyHost)`, `
 - **S4-ING-8** The handler sets the read deadline to now + 10 s and picks the decoder by `Content-Encoding`: absent
   or `identity` → as is; `gzip` → `compress/gzip`; `deflate` → `compress/zlib`; anything else, including a list of
   several encodings → 415 `unsupported_media_type`. It then reads the whole compressed body into memory, takes the
-  hub-wide slot (`S4-ING-5`) and decodes the buffered body. The decoded stream is limited to 5 MiB. Reading past
+  slots for processing (`S4-ING-5`) and decodes the buffered body. The decoded stream is limited to 5 MiB. Reading past
   the decoded limit, or past the route's 1 MiB compressed limit (the router's `http.MaxBytesError`, also for a
   chunked body without `Content-Length`) → 413 `payload_too_large`. Another decoding error (a corrupt gzip stream,
   a bad checksum) or read error → 400 `bad_request`. In every one of these cases nothing of the request is written, also
   when items before the error were already parsed (`S4-ENV-7`).
 - **S4-ING-9** Each `event` item takes one token from the project's event bucket and the global one; an item without a
-  token is dropped as `rate_limited` and the request still answers 200. Other item types take none. The `store`
+  token is dropped as `rate_limited` and the request still answers 200. Other item types take none, but a request that
+  has decoded more than 256 KiB before its first charged event takes one such token for that work, which its first event
+  then uses; without one → the 429 of `S4-ING-6`, and nothing of the request is written. The `store`
   endpoint, whose body is one event, answers 429 as in `S4-ING-6` when there is no token.
 - **S4-ING-10** Processing: parse the whole body (`S4-ENV-*`), then normalize, scrub and group each kept event
   (`S4-NRM-*`, `S4-SCR-*`, `S4-GRP-*`); then, when at least one event is left to record, one
@@ -175,7 +182,7 @@ Everything not listed in this table is discarded:
 | `level` | fatal/error/warning/info/debug, default error |
 | `platform` | php, javascript, node, python, go, other |
 | `exception` | `values[]` or legacy object; per value `type`, `value` ≤ 1 KiB, `module`, `mechanism.type/handled`, frames; max 5 chained |
-| frames | `filename`, `abs_path`, `module`, `function`, `lineno`, `colno`, `in_app`, `context_line`, pre/post context ≤ 5 lines × 200 chars; ≤ 50 frames (innermost 40 + outermost 10) |
+| frames | `filename`, `abs_path`, `module`, `function`, `lineno`, `colno`, `in_app`, `context_line`, pre/post context the 5 lines nearest to it × 200 chars; ≤ 50 frames (innermost 40 + outermost 10) |
 | `message` | `logentry.formatted` → `logentry.message` → `message` (string/object), ≤ 8 KiB |
 | `logger`, `transaction`, `release`, `environment` (default `production`), `server_name`, `dist` | ≤ 200 chars |
 | `user` | id (a string or a number), username, email, ip_address (after scrubbing) |
@@ -397,15 +404,19 @@ Continuing the per-event steps of the issue transaction:
 
 - **S4-STO-1** Flood guard: when the issue's `error_counts_1h` row of the receipt hour was already at 100 or more
   before this event's increment, the event is counted (`S4-ISS-6`) and not stored (`dropped_flood + 1`).
-- **S4-STO-2** Budgets: when the project's `stored_bytes` + the event's `size` exceeds `storage_budget_mb` MiB, or
-  the sum of `stored_bytes` over every project + `size` exceeds 1 GiB, the event is counted and not stored
-  (`dropped_budget + 1`).
+- **S4-STO-2** Budgets: the project's `stored_bytes` may not grow past `storage_budget_mb` MiB, nor the sum of
+  `stored_bytes` over every project past 1 GiB. An event that would do so first replaces what `S4-STO-3` trims from its
+  own issue; then the project's oldest events by `(received_ms, id)`, those of this envelope excepted, are deleted
+  until it fits. Issues, their counts and the events of other projects stay. One event deletes at most 1 MiB beyond the
+  need, one envelope at most 5000 rows together with `S4-ISS-9`. When the project's older events cannot free the event's
+  size, none of them is deleted and the event is counted and not stored (`dropped_budget + 1`).
 - **S4-STO-7** Lowering `storage_budget_mb` or `max_issues` (route 119) below current usage is allowed and deletes
-  nothing: existing events and issues stay until retention or a delete removes them, while new events are not
-  stored (`S4-STO-2`) and a new fingerprint takes the place of a closed issue (`S4-ISS-9`) or goes to the fallback issue
+  nothing by itself. Over a lowered budget every new event pushes out up to 1 MiB of the oldest ones (`S4-STO-2`), so
+  the usage never grows and reaches the budget after a few events. Existing issues stay until retention or a delete
+  removes them, and a new fingerprint takes the place of a closed issue (`S4-ISS-9`) or goes to the fallback issue
   (`S4-ISS-3`) as long as usage is at or over the new value, so the number of issues does not grow. The bounds of
   `S4-3` and `S4-DB-5` are therefore those of the largest value the project had within its retention. Test: lower
-  both below usage → nothing deleted, new data refused, accepted again once usage falls.
+  both below usage → nothing deleted at once, new events stored while the usage shrinks to the budget.
 - **S4-STO-3** Otherwise the event row is inserted and `stored_bytes` grows by `size`; then the issue's events
   beyond the newest 50 by `(ts_ms, id)` are deleted in the same transaction and `stored_bytes` shrinks by their
   sizes. After any commit no issue holds more than 50 events, and `stored_bytes` equals the sum of the project's
@@ -414,9 +425,9 @@ Continuing the per-event steps of the issue transaction:
   to the project's drop counters in the same transaction.
 - **S4-STO-5** Drop counters on `error_projects`: `dropped_rate` (requests and items refused for rate, slots,
   `paused` or a busy writer), `dropped_size` (`too_large` items and 413 requests), `dropped_invalid` (`invalid` and
-  `too_many` items, 400 requests), `dropped_flood`, `dropped_budget`. They only grow; the API shows them.
-- **S4-STO-6** Refusals that write nothing (`S4-ING-3`, `5`, `6`, `8`, `11` busy or timed out, and 400/413
-  requests of a known project) add to an in-memory counter per project and reason; job `errors_drop_flush` (every minute) adds
+  `too_many` items, 400 requests and requests in an encoding the hub does not take, 415), `dropped_flood`, `dropped_budget`. They only grow; the API shows them.
+- **S4-STO-6** Refusals that write nothing (`S4-ING-3`, `5`, `6`, `8`, `11` busy or timed out, and 400, 413
+  and 415 requests of a known project) add to an in-memory counter per project and reason; job `errors_drop_flush` (every minute) adds
   them to the columns in one `db.WriteLow` and clears what it wrote. Counts not yet flushed are lost on a crash
   (accepted). An abusive client therefore causes at most one write per minute for its refusals.
 

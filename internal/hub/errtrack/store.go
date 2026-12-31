@@ -275,6 +275,43 @@ func trimIssueEvents(ctx context.Context, tx *db.Tx, scope projectScope, issueID
 	return total, rows.Err()
 }
 
+// evictEvents deletes the project's oldest events, those received before received, until they free want bytes. It
+// deletes none when at most limit of them free less than need. It returns the bytes and rows freed.
+func evictEvents(ctx context.Context, tx *db.Tx, scope projectScope, received, want, need, limit int64) (freed, n int64, err error) {
+	rows, err := tx.QueryContext(ctx, `SELECT e.id,e.size FROM error_events e JOIN error_projects p ON p.id=e.project_id
+		WHERE p.workspace_id=? AND p.id=? AND p.deleted_ms IS NULL AND e.received_ms<?
+		ORDER BY e.received_ms,e.id LIMIT ?`, scope.workspace, scope.project, received, limit)
+	if err != nil {
+		return 0, 0, err
+	}
+	defer rows.Close()
+	var ids []string
+	for freed < want && rows.Next() {
+		var id string
+		var size int64
+		if err := rows.Scan(&id, &size); err != nil {
+			return 0, 0, err
+		}
+		ids = append(ids, id)
+		freed += size
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil || freed < need {
+		return 0, 0, err
+	}
+	for _, id := range ids {
+		if err := deleteEvent(ctx, tx, scope, id); err != nil {
+			return 0, 0, err
+		}
+	}
+	return freed, int64(len(ids)), nil
+}
+
+func deleteEvent(ctx context.Context, tx *db.Tx, scope projectScope, id string) error {
+	_, err := tx.ExecContext(ctx, `DELETE FROM error_events WHERE id=? AND project_id=(
+		SELECT id FROM error_projects WHERE workspace_id=? AND id=? AND deleted_ms IS NULL)`, id, scope.workspace, scope.project)
+	return err
+}
+
 func setStoredBytes(ctx context.Context, tx *db.Tx, scope projectScope, amount int64) error {
 	res, err := tx.ExecContext(ctx, `UPDATE error_projects SET stored_bytes=? WHERE workspace_id=? AND id=? AND deleted_ms IS NULL`,
 		amount, scope.workspace, scope.project)

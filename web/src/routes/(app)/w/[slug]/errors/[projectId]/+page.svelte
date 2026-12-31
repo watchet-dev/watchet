@@ -108,7 +108,7 @@
 						<SetupGuide {slug} {project} {canWrite} />
 					</section>
 					{#if canWrite}
-						{#key project.updated}
+						{#key project.id}
 							<SettingsForm {slug} {project} onsaved={handleSaved} />
 						{/key}
 						<DangerZone {slug} {project} onrotated={handleSaved} />

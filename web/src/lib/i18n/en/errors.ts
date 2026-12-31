@@ -70,7 +70,7 @@ export default {
 	'errors.field.retention': 'Keep events, days',
 	'errors.field.retention.help': '1 to 90',
 	'errors.field.budget': 'Storage budget, MB',
-	'errors.field.budget.help': '10 to 1024. Past it, new events are dropped.',
+	'errors.field.budget.help': '10 to 1024. Past it, new events replace the oldest ones.',
 	'errors.field.max_issues': 'Most open issues',
 	'errors.field.max_issues.help': '10 to 10000',
 	'errors.field.paused': 'Paused',
@@ -132,6 +132,9 @@ export default {
 
 	'errors.usage.title': 'Storage',
 	'errors.usage.of': 'of {budget} · {pct}%',
+	'errors.usage.full': 'The budget is full: new events replace the oldest ones.',
+	'errors.usage.hub_full':
+		"The hub's limit of 1 GB for all projects is reached: new events replace this project's oldest ones.",
 	'errors.usage.events': 'Events',
 	'errors.usage.issues': 'Issues',
 	'errors.usage.unresolved': 'Unresolved',

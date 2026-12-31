@@ -52,7 +52,7 @@ Project       {id, int_id, name, platform, dsn, public_key, allowed_origins:[…
                storage_budget_mb, max_issues, paused, muted_until_ms, scrub_enabled, ip_mode, keep_email, keep_extra,
                alert_include_message, min_alert_level, alert_envs:[…], stored_bytes,
                dropped:{rate, size, invalid, flood, budget}, last_event_ms, created, updated}
-ProjectDetail Project + usage:{events, issues, unresolved}
+ProjectDetail Project + usage:{events, issues, unresolved, hub_full}
 Issue         {id, project_id, title, culprit, level, platform, status, first_seen_ms, last_seen_ms, event_count,
                user_count, environments:[…], first_release, last_release, last_env, last_received_ms, resolved_ms,
                resolved_in_release, ignored_until_ms, ignore_until_count, regressed_ms, regression_count}
@@ -115,7 +115,8 @@ Writable project fields (create and PATCH): `name`, `platform`, `allowed_origins
   leave a gap in `int_id`; an `int_id` is never issued twice, including after a delete or a restore (Stage 0
   `AdvanceAfterRestore`).
 - **S4-API-5** Project get: `ProjectDetail` with `usage.events` = the count of the project's stored events,
-  `usage.issues` and `usage.unresolved` the counts of its issues.
+  `usage.issues` and `usage.unresolved` the counts of its issues, and `usage.hub_full` true while the events of all
+  projects together are within 1 MiB of the hub's 1 GiB (`S4-STO-2`), without the total: it covers other workspaces.
 - **S4-API-6** Project PATCH: validation as above; the audit entry lists the changed field names, and for
   `scrub_enabled`, `ip_mode`, `keep_email`, `keep_extra` and `alert_include_message` also `{from, to}` (audit
   catalog below). A change of `rate_limit_per_min` resets the project's bucket (`S4-ING-6`).

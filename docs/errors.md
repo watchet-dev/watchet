@@ -99,8 +99,12 @@ User counts use hashes that are only valid inside the project. Each privacy chan
 | Stored events per issue | the 50 newest, at most 100 an hour | no |
 | Error projects per workspace | 5 | by a hub admin |
 
-- Over the rate, the hub answers 429 with `Retry-After`, and SDKs slow down. Events over a storage budget or
-  over the per-issue hour still count in the issue but are not stored.
+- A request without an event costs nothing up to 256 KiB decompressed, above it as much as one event.
+- Over the rate, the hub answers 429 with `Retry-After`, and SDKs slow down. Events over the per-issue hour still
+  count in the issue but are not stored.
+- At a full storage budget, new events replace the oldest stored events of their project; issues and their counts
+  stay. When the whole hub is full, each project replaces its own oldest events, and an event of a project without
+  older ones is counted but not stored. The **Storage** card says when either budget is full.
 - At the issue limit, a new kind of error replaces the resolved issue that was seen the longest ago, or, when none is
   resolved, the ignored one. The replaced issue is deleted with its events; if its error happens again, it comes back
   as a new issue with an alert. Open issues are never deleted for this.
@@ -109,10 +113,14 @@ User counts use hashes that are only valid inside the project. Each privacy chan
 - A request may be up to 1 MiB, 5 MiB decompressed, with gzip or deflate; anything larger gets 413, another
   encoding 415. An envelope holds at most 100 items and 10 events, 1 MiB each; the rest are dropped. A stored
   event is trimmed to 64 KiB.
-- A project handles one request at a time with up to 16 waiting, the hub four at a time. A request that cannot
-  start within two seconds gets 429 with `Retry-After: 5`.
+- A project processes one request at a time and the hub four, each once it has arrived completely, so a slow sender
+  does not hold up the others. A project may have 17 requests in work, two of them over 64 KiB compressed. A request
+  over these limits, or one that cannot start within two seconds, gets 429 with `Retry-After: 5`.
 - The same event ID is accepted once within 24 hours.
-- The **Storage** card of a project shows its events, issues and the events it dropped, by reason.
+- The **Storage** card of a project shows its events, issues and the events it dropped, by reason. "Invalid" also
+  counts requests in an encoding the hub does not take.
+- The Python SDK compresses with Brotli when the `brotli` package is installed, perhaps by another package, and the hub
+  does not take it. Turn gzip on as in the DSN dialog: `_experiments={"transport_compression_algo": "gzip"}`.
 
 Events older than the retention are deleted hourly; an issue keeps its counts after its events expire, and
 a project keeps the time of its last event. Deleting a project stops intake at once and removes its data in the

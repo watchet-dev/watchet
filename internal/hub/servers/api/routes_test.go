@@ -492,7 +492,7 @@ func TestS1_API_14_SubmissionDeadline(t *testing.T) {
 	h.Clock().Advance(30 * time.Second)
 	select {
 	case r := <-response:
-		want(t, r, 500, "internal")
+		want(t, r, 503, "busy")
 	case <-deadline.C:
 		t.Fatal("command submission did not time out")
 	}

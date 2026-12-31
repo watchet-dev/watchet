@@ -71,6 +71,8 @@ Node, Python and Go SDK fixtures; per-workspace ingest budgets.
 | 2026-12-23 | Project activity: the hourly counts and the time of the last event are kept per project (`S4-DB-7`), so deleting an issue or the end of retention changes neither. In the "By project" list each sparkline has its own scale with the number of events next to it, and moves under the name on a phone (`S4-API-17`). |
 | 2026-12-25 | Grouping tells framework errors apart and survives frontend builds and page addresses (`S4-GRP-5`…`8`). Existing issues of these kinds regroup once; there is no compatibility with the old fingerprints. |
 | 2026-12-25 | A project at its issue limit deletes its oldest resolved issue, or else its oldest ignored one, to make room for a new error (`S4-ISS-9`). Open issues are never deleted. |
+| 2026-12-31 | At a full storage budget a project's oldest stored events are deleted to make room for new ones; issues and their counts stay (`S4-STO-2`). |
+| 2026-12-31 | Still no Brotli package: the Python snippet turns gzip on, and a refused encoding is counted as a dropped event of the project (`S4-STO-5`). |
 
 ## Ground rules
 

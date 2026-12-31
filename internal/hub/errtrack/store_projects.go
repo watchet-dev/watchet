@@ -7,15 +7,18 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/db"
 )
 
+// usageColumns are the counts of ProjectUsage for project p; the argument is hubFull.
+const usageColumns = `(SELECT count(*) FROM error_events e WHERE e.project_id=p.id),
+		(SELECT count(*) FROM error_issues i WHERE i.project_id=p.id),
+		(SELECT count(*) FROM error_issues i WHERE i.project_id=p.id AND i.status='unresolved'),
+		(SELECT COALESCE(sum(stored_bytes),0)>=? FROM error_projects)`
+
 // listProjects reads one page with each project's usage, counted as projectUsage does.
 func listProjects(ctx context.Context, q db.Querier, workspace, afterName, afterID string, limit int) ([]ProjectDetail, error) {
-	rows, err := q.QueryContext(ctx, `SELECT `+projectColumns+`,
-		(SELECT count(*) FROM error_events e WHERE e.project_id=p.id),
-		(SELECT count(*) FROM error_issues i WHERE i.project_id=p.id),
-		(SELECT count(*) FROM error_issues i WHERE i.project_id=p.id AND i.status='unresolved')
+	rows, err := q.QueryContext(ctx, `SELECT `+projectColumns+`,`+usageColumns+`
 		FROM error_projects p
 		WHERE p.workspace_id=? AND p.deleted_ms IS NULL AND (p.name,p.id)>(?,?)
-		ORDER BY p.name,p.id LIMIT ?`, workspace, afterName, afterID, limit)
+		ORDER BY p.name,p.id LIMIT ?`, hubFull, workspace, afterName, afterID, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -32,14 +35,14 @@ func listProjects(ctx context.Context, q db.Querier, workspace, afterName, after
 	return items, rows.Err()
 }
 
-// usageScanner appends the three usage counts to the project columns of a row.
+// usageScanner appends the usage columns to the project columns of a row.
 type usageScanner struct {
 	row   scanner
 	usage *ProjectUsage
 }
 
 func (s usageScanner) Scan(dest ...any) error {
-	return s.row.Scan(append(dest, &s.usage.Events, &s.usage.Issues, &s.usage.Unresolved)...)
+	return s.row.Scan(append(dest, &s.usage.Events, &s.usage.Issues, &s.usage.Unresolved, &s.usage.HubFull)...)
 }
 
 // CountProjects counts a workspace's live error projects: the usage of the error_projects quota.
@@ -50,11 +53,9 @@ func CountProjects(ctx context.Context, q db.Querier, workspace string) (int64, 
 }
 
 func projectUsage(ctx context.Context, q db.Querier, scope projectScope) (u ProjectUsage, err error) {
-	err = q.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM error_events e WHERE e.project_id=p.id),
-		(SELECT count(*) FROM error_issues i WHERE i.project_id=p.id),
-		(SELECT count(*) FROM error_issues i WHERE i.project_id=p.id AND i.status='unresolved')
+	err = q.QueryRowContext(ctx, `SELECT `+usageColumns+`
 		FROM error_projects p WHERE p.workspace_id=? AND p.id=? AND p.deleted_ms IS NULL`,
-		scope.workspace, scope.project).Scan(&u.Events, &u.Issues, &u.Unresolved)
+		hubFull, scope.workspace, scope.project).Scan(&u.Events, &u.Issues, &u.Unresolved, &u.HubFull)
 	return u, storeError(err)
 }
 

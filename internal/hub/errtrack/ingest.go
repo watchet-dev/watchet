@@ -36,6 +36,16 @@ const (
 	slotRetry       = 5 * time.Second
 	pauseRetry      = time.Minute
 	readWindow      = 10 * time.Second
+	// projectRequests is how many requests of one project are in work: one processed, the others arriving or waiting.
+	projectRequests = 17
+	// A compressed body over smallBody takes one of its project's largeBodies places while it arrives and waits, and
+	// all bodies in the hub together may hold bodyMemory (S4-ING-5).
+	smallBody   = 64 << 10
+	largeBodies = 2
+	bodyMemory  = 16 << 20
+	// freeDecoded is how much of a body is decoded before the request costs an event token (S4-ING-9). A session
+	// envelope has under 2 KiB.
+	freeDecoded = 256 << 10
 	// requestsPerEvent is how many requests a project may send for each event of its rate (S4-ING-6).
 	requestsPerEvent = 10
 )
@@ -58,6 +68,7 @@ type Service struct {
 	globalSlots     chan struct{}
 	globalRate      *ratelimit.Limiter
 	inFlight        atomic.Int64
+	bodyBytes       atomic.Int64
 	counts          [4]atomic.Int64
 	projectRejected atomic.Uint64
 
@@ -69,8 +80,9 @@ type Service struct {
 }
 
 type projectSlot struct {
-	busy chan struct{}
-	refs int
+	busy  chan struct{}
+	large chan struct{}
+	refs  int
 }
 
 // projectBucket holds a project's allowance of events and, apart from it, of requests: browser SDKs send a session
@@ -170,7 +182,7 @@ func (s *Service) authenticate(r *http.Request) (access.Principal, func(), error
 			return s.deny(scope, &httpx.Error{Status: 403, Code: "forbidden", Message: "origin denied"})
 		}
 	}
-	admitted, ok := s.acquire(r.Context(), scope)
+	admitted, ok := s.acquire(scope)
 	if !ok {
 		return s.deny(scope, limitedIngest(slotRetry))
 	}
@@ -246,41 +258,41 @@ func CanonicalOrigin(origin string) string {
 	return scheme + "://" + host
 }
 
-// admission is one ingest request's hold on its project's slot and, once its body is read, a hub-wide slot.
-// The authenticator and then the handler use it on the request's goroutine, one after the other.
+// admission is what one ingest request holds: a place in its project, the memory of its body and, once the body has
+// arrived, the project's processing slot and a hub-wide one. The authenticator and then the handler use it on the
+// request's goroutine, one after the other.
 type admission struct {
-	s      *Service
-	scope  projectScope
-	slot   *projectSlot
-	global bool
+	s                      *Service
+	scope                  projectScope
+	slot                   *projectSlot
+	body                   int64
+	large, project, global bool
 }
 
-// acquire takes the project's slot. The hub-wide slot is taken by admit after the body has arrived.
-func (s *Service) acquire(ctx context.Context, scope projectScope) (*admission, bool) {
+// acquire takes a place in the project. The slots for processing are taken by admit after the body has arrived, so a
+// slow sender keeps nobody from them.
+func (s *Service) acquire(scope projectScope) (*admission, bool) {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	slot := s.slots[scope]
 	if slot == nil {
-		slot = &projectSlot{busy: make(chan struct{}, 1)}
+		slot = &projectSlot{busy: make(chan struct{}, 1), large: make(chan struct{}, largeBodies)}
 		s.slots[scope] = slot
 	}
-	if slot.refs >= 17 {
-		s.mu.Unlock()
+	if slot.refs >= projectRequests {
 		return nil, false
 	}
 	slot.refs++
-	s.mu.Unlock()
-	if !s.waitSlot(ctx, slot.busy) {
-		s.freeSlotRef(scope, slot)
-		return nil, false
-	}
 	return &admission{s: s, scope: scope, slot: slot}, true
 }
 
 func (a *admission) admit(ctx context.Context) bool {
-	if !a.s.waitSlot(ctx, a.s.globalSlots) {
+	if a.project = a.s.waitSlot(ctx, a.slot.busy); !a.project {
 		return false
 	}
-	a.global = true
+	if a.global = a.s.waitSlot(ctx, a.s.globalSlots); !a.global {
+		return false
+	}
 	a.s.inFlight.Add(1)
 	return true
 }
@@ -290,17 +302,42 @@ func (a *admission) release() {
 		a.s.inFlight.Add(-1)
 		<-a.s.globalSlots
 	}
-	<-a.slot.busy
-	a.s.freeSlotRef(a.scope, a.slot)
+	if a.project {
+		<-a.slot.busy
+	}
+	if a.large {
+		<-a.slot.large
+	}
+	a.s.bodyBytes.Add(-a.body)
+	a.s.mu.Lock()
+	defer a.s.mu.Unlock()
+	a.slot.refs--
+	if a.slot.refs == 0 {
+		delete(a.s.slots, a.scope)
+	}
 }
 
-func (s *Service) freeSlotRef(scope projectScope, slot *projectSlot) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	slot.refs--
-	if slot.refs == 0 {
-		delete(s.slots, scope)
+var errBodyMemory = errors.New("no memory for the request body")
+
+// arrivingBody charges a compressed body to its admission as it arrives.
+type arrivingBody struct {
+	ctx  context.Context
+	body io.Reader
+	a    *admission
+}
+
+func (b arrivingBody) Read(p []byte) (int, error) {
+	n, err := b.body.Read(p)
+	b.a.body += int64(n)
+	if b.a.s.bodyBytes.Add(int64(n)) > bodyMemory {
+		return n, errBodyMemory
 	}
+	if b.a.body > smallBody && !b.a.large {
+		if b.a.large = b.a.s.waitSlot(b.ctx, b.a.slot.large); !b.a.large {
+			return n, errBodyMemory
+		}
+	}
+	return n, err
 }
 
 func (s *Service) waitSlot(ctx context.Context, slot chan struct{}) bool {
@@ -401,8 +438,11 @@ func (s *Service) ingest(w http.ResponseWriter, r *http.Request, endpoint string
 	if err != nil {
 		return s.transportError(auth.project.scope(), err)
 	}
-	// The whole compressed body arrives under the project's slot alone, so a slow sender holds no hub-wide slot.
-	compressed, err := io.ReadAll(r.Body)
+	compressed, err := io.ReadAll(arrivingBody{r.Context(), r.Body, req.admission})
+	if errors.Is(err, errBodyMemory) {
+		_, _, err := s.deny(auth.project.scope(), limitedIngest(slotRetry))
+		return err
+	}
 	if err != nil {
 		return s.transportError(auth.project.scope(), err)
 	}
@@ -415,7 +455,10 @@ func (s *Service) ingest(w http.ResponseWriter, r *http.Request, endpoint string
 		return s.transportError(auth.project.scope(), err)
 	}
 	defer decoded.Close()
-	bounded := http.MaxBytesReader(w, decoded, decodedLimit)
+	body := &chargedBody{
+		body: http.MaxBytesReader(w, decoded, decodedLimit),
+		take: func() (bool, time.Duration) { return s.takeToken(auth.project) },
+	}
 	clientIP := httpx.ClientIP(r.Context())
 	var events []preparedEvent
 	var prepareErr error
@@ -433,21 +476,25 @@ func (s *Service) ingest(w http.ResponseWriter, r *http.Request, endpoint string
 	}
 	var result parsedEnvelope
 	if endpoint == "store" {
-		if ok, retry := s.takeToken(auth.project); !ok {
+		if ok, retry := body.event(); !ok {
 			_, _, err := s.deny(auth.project.scope(), limitedIngest(retry))
 			return err
 		}
-		result, err = parseStore(bounded, prepare)
+		result, err = parseStore(body, prepare)
 	} else {
-		result, err = parseEnvelope(bounded, func() bool {
-			ok, _ := s.takeToken(auth.project)
+		result, err = parseEnvelope(body, func() bool {
+			ok, _ := body.event()
 			return ok
 		}, prepare)
 	}
 	// A parse error can precede a transport error. Enforce both byte limits and
 	// decoder integrity before choosing the response or consuming any results.
-	if _, readErr := io.Copy(io.Discard, bounded); readErr != nil {
+	if _, readErr := io.Copy(io.Discard, body); readErr != nil {
 		err = readErr
+	}
+	if body.err != nil {
+		_, _, err := s.deny(auth.project.scope(), body.err)
+		return err
 	}
 	if err != nil {
 		return s.transportError(auth.project.scope(), err)
@@ -470,6 +517,44 @@ func (s *Service) ingest(w http.ResponseWriter, r *http.Request, endpoint string
 		result.id = newEventID()
 	}
 	return writeIngestID(w, result.id)
+}
+
+// chargedBody is a decoded body that costs its request an event token once more than freeDecoded of it is unpacked
+// before an event was paid for. The first event then uses that token, so a large event costs one.
+type chargedBody struct {
+	body          io.Reader
+	take          func() (bool, time.Duration)
+	read          int64
+	paid, prepaid bool
+	err           *httpx.Error
+}
+
+func (b *chargedBody) Read(p []byte) (int, error) {
+	if b.err != nil {
+		return 0, b.err
+	}
+	n, err := b.body.Read(p)
+	b.read += int64(n)
+	if b.read > freeDecoded && !b.paid {
+		ok, retry := b.take()
+		if !ok {
+			b.err = limitedIngest(retry)
+			return 0, b.err
+		}
+		b.paid, b.prepaid = true, true
+	}
+	return n, err
+}
+
+// event pays for one event.
+func (b *chargedBody) event() (bool, time.Duration) {
+	if b.prepaid {
+		b.prepaid = false
+		return true, 0
+	}
+	ok, retry := b.take()
+	b.paid = b.paid || ok
+	return ok, retry
 }
 
 func decoder(header http.Header) (func(io.Reader) (io.ReadCloser, error), error) {
@@ -495,6 +580,7 @@ func (s *Service) transportError(scope projectScope, err error) error {
 		s.recordDrop(scope, dropCounts{size: 1})
 		return &httpx.Error{Status: 413, Code: "payload_too_large", Message: "request body too large"}
 	case errors.Is(err, errEncoding):
+		s.recordDrop(scope, dropCounts{invalid: 1})
 		return &httpx.Error{Status: 415, Code: "unsupported_media_type", Message: "unsupported content encoding"}
 	default:
 		s.recordDrop(scope, dropCounts{invalid: 1})

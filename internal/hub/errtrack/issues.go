@@ -19,6 +19,11 @@ const (
 	eventsPerIssue = 50
 	floodThreshold = 100
 	usersPerIssue  = 1000
+	// evictBytes bounds what one event may push out. Only a project far over a lowered budget has more to delete, and
+	// it gets under the budget with its next events.
+	evictBytes = 1 << 20
+	// hubFull is where the hub's budget counts as full: at it, new events keep the total just below the budget.
+	hubFull = hubBudget - evictBytes
 )
 
 type preparedEvent struct {
@@ -32,7 +37,8 @@ type preparedEvent struct {
 type envelopeState struct {
 	hubBytes int64
 	drops    dropCounts
-	// deletable is how many rows the envelope may still delete to make room for new issues (S4-ISS-9).
+	// deletable is how many rows the envelope may still delete to make room for new issues and events (S4-ISS-9,
+	// S4-STO-2).
 	deletable int64
 }
 
@@ -205,27 +211,48 @@ func (s *Service) recordEvent(ctx context.Context, tx *db.Tx, p *projectRow, pre
 	if err != nil {
 		return "", err
 	}
-	size := int64(len(prepared.data))
-	switch {
-	case count > floodThreshold:
+	if count > floodThreshold {
 		state.drops.flood++
-	case p.storedBytes+size > int64(p.budgetMiB)<<20 || state.hubBytes+size > hubBudget:
-		state.drops.budget++
-	default:
-		if err := insertEvent(ctx, tx, scope, issue.id, eventRow{
-			id: e.ID, level: e.Level, release: e.Release,
-			environment: e.Environment, message: e.Title, ts: e.TS, received: e.Received, data: prepared.data,
-		}); err != nil {
-			return "", err
-		}
-		trimmed, err := trimIssueEvents(ctx, tx, scope, issue.id)
-		if err != nil {
-			return "", err
-		}
-		p.storedBytes += size - trimmed
-		state.hubBytes += size - trimmed
+	} else if err := storeEvent(ctx, tx, p, issue.id, prepared, state); err != nil {
+		return "", err
 	}
 	return issue.id, s.emitAlert(ctx, tx, p, issue, e, kind)
+}
+
+// storeEvent keeps the event's detail. An issue keeps its newest events only; at a full budget the project's oldest
+// events make room too. The event is dropped only when the project has too few older events to free its size (S4-STO-2).
+func storeEvent(ctx context.Context, tx *db.Tx, p *projectRow, issueID string, prepared preparedEvent, state *envelopeState) error {
+	e, scope := prepared.event, p.scope()
+	if err := insertEvent(ctx, tx, scope, issueID, eventRow{
+		id: e.ID, level: e.Level, release: e.Release,
+		environment: e.Environment, message: e.Title, ts: e.TS, received: e.Received, data: prepared.data,
+	}); err != nil {
+		return err
+	}
+	trimmed, err := trimIssueEvents(ctx, tx, scope, issueID)
+	if err != nil {
+		return err
+	}
+	grown := int64(len(prepared.data)) - trimmed
+	over := max(p.storedBytes+grown-int64(p.budgetMiB)<<20, state.hubBytes+grown-hubBudget)
+	if over > 0 {
+		freed, rows, err := evictEvents(ctx, tx, scope, e.Received, min(over, evictBytes), min(over, grown), state.deletable)
+		if err != nil {
+			return err
+		}
+		if freed < min(over, grown) {
+			if err := deleteEvent(ctx, tx, scope, e.ID); err != nil {
+				return err
+			}
+			grown = -trimmed
+			state.drops.budget++
+		}
+		grown -= freed
+		state.deletable -= rows
+	}
+	p.storedBytes += grown
+	state.hubBytes += grown
+	return nil
 }
 
 // receiptHour is the start of the hour, in Unix seconds, that counts an event received at ms.

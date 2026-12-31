@@ -6,6 +6,7 @@ import (
 	"compress/zlib"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -220,54 +221,129 @@ func waitForSlotWaiters(t *testing.T, f ingestTest, want int) {
 	}
 }
 
-func TestS4_ING_5_ProjectAdmission(t *testing.T) {
-	t.Parallel()
-	f := ingestFixture(t)
+// stall sends a request whose body delivers head and then waits; it returns once the hub waits for the rest.
+func (f ingestTest) stall(t *testing.T, head string) (*holdBody, <-chan *httptest.ResponseRecorder) {
+	t.Helper()
 	holder := &holdBody{started: make(chan struct{}), released: make(chan struct{})}
 	t.Cleanup(func() { _ = holder.Close() })
-	run := func(body io.Reader) <-chan *httptest.ResponseRecorder {
-		result := make(chan *httptest.ResponseRecorder, 1)
-		go func() { result <- f.req("POST", validPath, body, nil) }()
-		return result
-	}
-	first := run(holder)
+	result := f.send(io.MultiReader(strings.NewReader(head), holder))
 	select {
 	case <-holder.started:
 	case <-t.Context().Done():
-		t.Fatal("first request did not read")
+		t.Fatal("the hub did not read the body")
 	}
-	pending := make([]<-chan *httptest.ResponseRecorder, 16)
-	for i := range pending {
-		pending[i] = run(strings.NewReader("{}"))
-	}
-	waitForSlotWaiters(t, f, len(pending))
-	out := f.req("POST", validPath, nil, nil)
+	return holder, result
+}
+
+func (f ingestTest) send(body io.Reader) <-chan *httptest.ResponseRecorder {
+	result := make(chan *httptest.ResponseRecorder, 1)
+	go func() { result <- f.req("POST", validPath, body, nil) }()
+	return result
+}
+
+func wantLimited(t *testing.T, what string, out *httptest.ResponseRecorder) {
+	t.Helper()
 	if out.Code != 429 || out.Header().Get("Retry-After") != "5" {
-		t.Fatalf("17th waiter = %d %q", out.Code, out.Header().Get("Retry-After"))
+		t.Fatalf("%s = %d, retry %q", what, out.Code, out.Header().Get("Retry-After"))
 	}
-	if got := f.req("POST", "/api/2/envelope/?sentry_key="+testKey2, strings.NewReader("{}"), nil).Code; got != 200 {
-		t.Fatalf("other project returned %d", got)
+}
+
+func TestS4_ING_5_SlowSendersDoNotBlockTheirProject(t *testing.T) {
+	t.Parallel()
+	f := ingestFixture(t)
+	holders := make([]*holdBody, projectRequests)
+	slow := make([]<-chan *httptest.ResponseRecorder, projectRequests)
+	for i := range projectRequests {
+		if i == projectRequests-1 {
+			if out := f.req("POST", validPath, strings.NewReader("{}"), nil); out.Code != 200 {
+				t.Fatalf("request beside %d slow senders = %d", i, out.Code)
+			}
+		}
+		holders[i], slow[i] = f.stall(t, "")
 	}
-	_ = holder.Close()
-	if (<-first).Code != 200 {
-		t.Fatal("first request failed")
+	wantLimited(t, "request over the project's places", f.req("POST", validPath, strings.NewReader("{}"), nil))
+	if out := f.req("POST", "/api/2/envelope/?sentry_key="+testKey2, strings.NewReader("{}"), nil); out.Code != 200 {
+		t.Fatalf("other project = %d", out.Code)
 	}
-	for _, result := range pending {
-		if (<-result).Code != 200 {
-			t.Fatal("waiting request failed")
+	for i, holder := range holders {
+		_ = holder.Close()
+		if out := <-slow[i]; out.Code != 200 {
+			t.Fatalf("slow request %d = %d", i, out.Code)
 		}
 	}
-	holder = &holdBody{started: make(chan struct{}), released: make(chan struct{})}
-	first = run(holder)
-	<-holder.started
-	timed := run(strings.NewReader("{}"))
-	waitForSlotWaiters(t, f, 1)
-	f.clock.Advance(2 * time.Second)
-	if out := <-timed; out.Code != 429 || out.Header().Get("Retry-After") != "5" {
-		t.Fatalf("timed waiter = %d %q", out.Code, out.Header().Get("Retry-After"))
+	wantIdle(t, f)
+}
+
+// wantIdle checks that finished requests gave back their places and memory.
+func wantIdle(t *testing.T, f ingestTest) {
+	t.Helper()
+	f.service.mu.Lock()
+	defer f.service.mu.Unlock()
+	if n := f.service.bodyBytes.Load(); n != 0 || len(f.service.slots) != 0 {
+		t.Fatalf("idle hub holds %d body bytes and %d project slots", n, len(f.service.slots))
 	}
+}
+
+func TestS4_ING_5_OneRequestOfAProjectAtATime(t *testing.T) {
+	t.Parallel()
+	f := ingestFixture(t)
+	holder, slow := f.stall(t, "")
+	f.service.mu.Lock()
+	busy := f.service.slots[projectScope{"home", "home"}].busy
+	f.service.mu.Unlock()
+	busy <- struct{}{}
+	waiting := f.send(strings.NewReader("{}"))
+	waitForSlotWaiters(t, f, 1)
+	if out := f.req("POST", "/api/2/envelope/?sentry_key="+testKey2, strings.NewReader("{}"), nil); out.Code != 200 {
+		t.Fatalf("other project = %d", out.Code)
+	}
+	<-busy
+	if out := <-waiting; out.Code != 200 {
+		t.Fatalf("waiting request = %d", out.Code)
+	}
+	busy <- struct{}{}
+	waiting = f.send(strings.NewReader("{}"))
+	waitForSlotWaiters(t, f, 1)
+	f.clock.Advance(slotWait)
+	wantLimited(t, "request behind two seconds of work", <-waiting)
+	<-busy
 	_ = holder.Close()
-	<-first
+	if out := <-slow; out.Code != 200 {
+		t.Fatalf("slow request = %d", out.Code)
+	}
+	wantIdle(t, f)
+}
+
+func TestS4_ING_5_BodyMemory(t *testing.T) {
+	t.Parallel()
+	f := ingestFixture(t)
+	large := "{}\n" + strings.Repeat(" ", smallBody)
+	first, firstResult := f.stall(t, large)
+	second, secondResult := f.stall(t, large)
+	if out := f.req("POST", validPath, strings.NewReader("{}"), nil); out.Code != 200 {
+		t.Fatalf("small request beside two large ones = %d", out.Code)
+	}
+	third := f.send(strings.NewReader(large))
+	waitForSlotWaiters(t, f, 1)
+	f.clock.Advance(slotWait)
+	wantLimited(t, "third large request", <-third)
+	_, _ = first.Close(), second.Close()
+	for _, result := range []<-chan *httptest.ResponseRecorder{firstResult, secondResult, f.send(strings.NewReader(large))} {
+		if out := <-result; out.Code != 200 {
+			t.Fatalf("large request = %d", out.Code)
+		}
+	}
+	wantIdle(t, f)
+	f.service.bodyBytes.Store(bodyMemory)
+	wantLimited(t, "request over the hub's memory for bodies", f.req("POST", validPath, strings.NewReader("{}"), nil))
+	f.service.bodyBytes.Add(-bodyMemory)
+	wantIdle(t, f)
+	if err := f.service.flushDrops(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if n := scalar(t, f, "SELECT dropped_rate FROM error_projects WHERE id='home'"); n != 2 {
+		t.Fatalf("%d refusals counted, want 2", n)
+	}
 }
 
 func TestS4_ING_5_SlowBodiesHoldNoHubWideSlot(t *testing.T) {
@@ -440,6 +516,56 @@ func TestS4_ING_6_SessionsDoNotCostErrors(t *testing.T) {
 	}
 }
 
+func TestS4_ING_9_LargeRequestsWithoutEventsCostTokens(t *testing.T) {
+	t.Parallel()
+	f := ingestFixture(t)
+	f.exec(t, "UPDATE error_projects SET rate_limit_per_min=2 WHERE id='home'")
+	event := func(n int) string { return item("event", fmt.Sprintf(`{"event_id":"%032x"}`, n), false) }
+	filler := item("transaction", strings.Repeat("x", freeDecoded), true)
+	send := func(body string) *httptest.ResponseRecorder {
+		return f.req("POST", validPath, strings.NewReader(body), nil)
+	}
+	// The event's token pays for the rest of its envelope, so three of the four tokens are left.
+	if out := send("{}\n" + event(1) + filler + filler); out.Code != 200 {
+		t.Fatalf("event with large items = %d", out.Code)
+	}
+	for i := range 3 {
+		if out := send("{}\n" + filler); out.Code != 200 {
+			t.Fatalf("large request %d without an event = %d", i, out.Code)
+		}
+	}
+	f.service.mu.Lock()
+	allowed, _ := f.service.buckets[projectScope{"home", "home"}].events.Check("")
+	f.service.mu.Unlock()
+	if allowed {
+		t.Fatal("large requests without an event cost no tokens")
+	}
+	if out := send("{}\n" + event(2)); out.Code != 429 || stored(t, f, 2) || !stored(t, f, 1) {
+		t.Fatalf("event after the tokens are gone = %d", out.Code)
+	}
+	// The token for the work before the first event pays for that event too.
+	f.clock.Advance(30 * time.Second)
+	if out := send("{}\n" + filler + event(3) + event(4)); out.Code != 200 || !stored(t, f, 3) || stored(t, f, 4) {
+		t.Fatalf("two events after a large item on the last token = %d, stored %v and %v", out.Code, stored(t, f, 3), stored(t, f, 4))
+	}
+}
+
+func TestS4_ING_9_ChargeWithoutATokenStopsTheRequest(t *testing.T) {
+	t.Parallel()
+	source := strings.NewReader(strings.Repeat("x", 4*freeDecoded))
+	body := &chargedBody{body: source, take: func() (bool, time.Duration) { return false, 7 * time.Second }}
+	n, err := io.Copy(io.Discard, body)
+	if n > freeDecoded || body.err == nil || !errors.Is(err, body.err) || body.err.RetryAfter != 7*time.Second {
+		t.Fatalf("read %d bytes, %v", n, err)
+	}
+	if rest := source.Len(); rest < 2*freeDecoded {
+		t.Fatalf("only %d bytes left unread", rest)
+	}
+	if n, err := io.Copy(io.Discard, body); n != 0 || err == nil {
+		t.Fatalf("a stopped body gave %d more bytes, %v", n, err)
+	}
+}
+
 func TestS4_ING_8_S4_API_1_Transport(t *testing.T) {
 	t.Parallel()
 	f := ingestFixture(t)
@@ -481,6 +607,14 @@ func TestS4_ING_8_S4_API_1_Transport(t *testing.T) {
 	var n int
 	if err := f.db.Reader().QueryRowContext(t.Context(), "SELECT count(*) FROM error_events").Scan(&n); err != nil || n != 0 {
 		t.Fatalf("ingest failure wrote events: %d, %v", n, err)
+	}
+	if err := f.service.flushDrops(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	// Two refused encodings and the corrupt body; the oversized one has its own counter.
+	if invalid, size := scalar(t, f, "SELECT dropped_invalid FROM error_projects WHERE id='home'"),
+		scalar(t, f, "SELECT dropped_size FROM error_projects WHERE id='home'"); invalid != 3 || size != 1 {
+		t.Fatalf("counted %d invalid and %d oversized requests, want 3 and 1", invalid, size)
 	}
 	for _, path := range []string{"/api/1/envelope", "/api/1/envelope/", "/api/1/store", "/api/1/store/", "/api/1/security", "/api/1/security/"} {
 		if resp := f.req("OPTIONS", path, nil, nil); resp.Code != 204 {

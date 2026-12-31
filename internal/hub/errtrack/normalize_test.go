@@ -48,6 +48,21 @@ func TestS4_NRM_1_S4_NRM_2_S4_NRM_5_S4_NRM_6_Normalize(t *testing.T) {
 	}
 }
 
+func TestS4_NRM_1_KeepsTheNearestSourceLines(t *testing.T) {
+	t.Parallel()
+	// The Node.js SDK sends seven lines on each side.
+	e := normalize([]byte(`{"exception":[{"type":"E","stacktrace":{"frames":[{"lineno":100,"context_line":"l100",
+		"pre_context":["l93","l94","l95","l96","l97","l98","l99"],
+		"post_context":["l101","l102","l103","l104","l105","l106","l107"]}]}}]}`), "", fixtureReceived, false)
+	frame := e.Exceptions[0].Frames[0]
+	if got := strings.Join(frame.PreContext, " "); got != "l95 l96 l97 l98 l99" {
+		t.Errorf("lines before = %s", got)
+	}
+	if got := strings.Join(frame.PostContext, " "); got != "l101 l102 l103 l104 l105" {
+		t.Errorf("lines after = %s", got)
+	}
+}
+
 func TestS4_NRM_2_WronglyTypedHandledIsAbsent(t *testing.T) {
 	t.Parallel()
 	yes, no := true, false

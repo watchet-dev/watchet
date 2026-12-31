@@ -131,7 +131,7 @@ func WorkspaceFrom(ctx context.Context) (Workspace, Role, bool) // Role = RoleNo
 | 421 | (no body) | foreign `Host` |
 | 429 | `rate_limited` | with `Retry-After` in whole seconds, rounded up |
 | 500 | `internal` | — |
-| 503 | `busy` | writer queue full or password hashing slots busy for 5 s; `Retry-After: 1` |
+| 503 | `busy` | writer queue full, password hashing slots busy for 5 s, or the request's deadline (`S0-HTTP-14`) ran out before the hub could answer; `Retry-After: 1` |
 | 503 | `disk_low` | self-backup refused for free space |
 | 411, 503, 507 | `length_required`, `agent_offline`, `storage_quota`, `storage_reserve` | Stage 5 storage endpoint and command routes (`S5-HTTP-2`) |
 
