@@ -13,6 +13,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { errorMessage } from '#lib/utils/errors.js';
+	import BackupRunning from './BackupRunning.svelte';
 	import CommandList from './CommandList.svelte';
 	import { commandsPath } from './commands.js';
 
@@ -118,7 +119,9 @@
 		tone="primary"
 		scope="servers"
 		onconfirm={handleUpdate}
-	/>
+	>
+		<BackupRunning {slug} {id} />
+	</ConfirmDialog>
 
 	<CommandList {list} filter={stateFilter} onfilter={handleFilter} />
 </div>

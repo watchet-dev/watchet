@@ -69,7 +69,8 @@ result.
 
 The agent only moves to a newer stable version and downloads only from the GitHub releases of the repository it
 was built from, checking each file against `SHA256SUMS`. If the new agent does not start and reconnect within
-60 seconds, the next start brings back the previous one. Agents built from `main` or without a version never
+60 seconds, the next start brings back the previous one. An update does not wait for a running backup: the dialog
+warns about one, and the backup starts again from the beginning after the restart. Agents built from `main` or without a version never
 update remotely.
 
 ## Uninstall
