@@ -156,7 +156,7 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
 
 - **S14-MOV-1** With the hub bucket checked (`S14-HUB-1`), job `backups_move` (every minute, at most 10 minutes of
   work a run) moves the hub-target repositories still on the disk, one at a time, archived ones included; one with a
-  file the disk cannot read stays unfinished while the next ones move. It does
+  file the disk cannot read, or with more than 500,000 files, stays unfinished while the next ones move. It does
   not start a repository whose maintenance window is open or closing or whose maintenance command is not final.
 - **S14-MOV-2** While a repository moves (`move_state` set), uploads go to the bucket; downloads, lists and
   config read the bucket first and the disk second; a lock is deleted from both; no maintenance is claimed or

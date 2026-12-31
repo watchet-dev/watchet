@@ -231,22 +231,17 @@ func (d diskObjects) measure(context.Context, map[string]bool) (int64, int64, er
 }
 
 // liveFiles visits the repository's files with their repository-relative paths.
-func (d diskObjects) liveFiles(ctx context.Context, visit func(ref objectRef, size int64, modified time.Time) error) error {
-	dir := filepath.Join(d.base, d.liveDir())
-	return filepath.WalkDir(dir, func(path string, entry os.DirEntry, err error) error {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
+func (d diskObjects) liveFiles(ctx context.Context, visit func(ref objectRef, size int64) error) error {
+	root, err := d.root()
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	file := func(path string, entry os.DirEntry) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if entry.IsDir() && entry.Name() == ".tmp" {
-			return filepath.SkipDir
-		}
-		rel, err := filepath.Rel(dir, path)
+		rel, err := filepath.Rel(d.liveDir(), path)
 		if err != nil || !entry.Type().IsRegular() {
 			return err
 		}
@@ -261,8 +256,17 @@ func (d diskObjects) liveFiles(ctx context.Context, visit func(ref objectRef, si
 		if err != nil {
 			return err
 		}
-		return visit(ref, info.Size(), info.ModTime())
-	})
+		return visit(ref, info.Size())
+	}
+	if err := walkLiveObjects(root, d.liveDir(), "", file); err != nil {
+		return err
+	}
+	for _, kind := range objectDirectories {
+		if err := walkLiveObjects(root, filepath.Join(d.liveDir(), kind), kind, file); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // sumStorageFiles adds up what the files under dir are charged (S5-BUD-6).

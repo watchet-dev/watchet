@@ -1,6 +1,7 @@
 package backups
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -51,6 +52,33 @@ func TestS14_STO_7_ReceiptsAreBounded(t *testing.T) {
 	}
 	if got := found("busy", uploads); got != 0 {
 		t.Fatalf("%d expired receipts of a repository without new uploads stay", got)
+	}
+}
+
+func TestS14_MOV_1_FilesOfARepositoryAreBounded(t *testing.T) {
+	name := func(i int) string { return fmt.Sprintf("%016x%048x", i, 0) }
+	var files nameSet
+	for i := range maxListedNames {
+		if err := files.add(fileKey(objectRef{"data", name(i)}, 100)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := files.add(0); !errors.Is(err, errTooManyFiles) {
+		t.Fatalf("one file more: %v", err)
+	}
+	for ref, size := range map[objectRef]int64{
+		{"data", name(0)}: 100, {"data", name(maxListedNames - 1)}: 100,
+	} {
+		if !files.has(fileKey(ref, size)) {
+			t.Errorf("%v is not found", ref)
+		}
+	}
+	for ref, size := range map[objectRef]int64{
+		{"data", name(0)}: 1 << 20, {"index", name(0)}: 100, {"data", name(1 << 40)}: 100, {"", "config"}: 100,
+	} {
+		if files.has(fileKey(ref, size)) {
+			t.Errorf("%v of %d bytes is taken for another file", ref, size)
+		}
 	}
 }
 

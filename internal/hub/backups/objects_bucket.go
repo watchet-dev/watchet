@@ -189,12 +189,15 @@ func (b *bucketObjects) measure(ctx context.Context, landing map[string]bool) (u
 	return used, trash, bucketFailure("list", err)
 }
 
-// currentFiles lists the current objects of the repository by their repository-relative paths.
-func (b *bucketObjects) currentFiles(ctx context.Context) (map[string]int64, error) {
-	files := map[string]int64{}
+// currentFiles holds the fileKey of every current file of the repository.
+func (b *bucketObjects) currentFiles(ctx context.Context) (*nameSet, error) {
+	files := &nameSet{}
 	err := b.client.List(ctx, b.prefix, func(item s3.Listed) error {
-		files[strings.TrimPrefix(item.Key, b.prefix)] = item.Size
-		return nil
+		ref, ok := refOf(strings.TrimPrefix(item.Key, b.prefix))
+		if !ok {
+			return nil
+		}
+		return files.add(fileKey(ref, item.Size))
 	})
 	return files, bucketFailure("list", err)
 }

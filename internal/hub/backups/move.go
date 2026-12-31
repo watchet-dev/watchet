@@ -29,9 +29,9 @@ var errDamagedFile = errors.New("damaged on the hub disk")
 type moveProgress struct {
 	mu      sync.Mutex
 	current *MoveCurrent
-	// verified holds the files of each repository read back: true for a good copy, false for a file already damaged on
-	// the disk.
-	verified map[string]map[string]bool
+	// verified holds the files of each repository read back by fileKey: true for a good copy, false for a file already
+	// damaged on the disk.
+	verified map[string]map[uint64]bool
 	err      string
 	errMS    int64
 }
@@ -123,7 +123,7 @@ func (s *Service) moveRepositories(ctx context.Context) error {
 			if ctx.Err() == nil {
 				s.move.fail(fmt.Errorf("%s: %w", repo.name, err), s.clock.Now())
 			}
-			if errors.Is(err, syscall.EIO) {
+			if errors.Is(err, syscall.EIO) || errors.Is(err, errTooManyFiles) {
 				// The fault is in this repository's files: it must not hold up the others.
 				continue
 			}
@@ -183,12 +183,6 @@ func (s *Service) startMove(ctx context.Context, id string) (bool, error) {
 	return started, err
 }
 
-type moveFile struct {
-	ref      objectRef
-	size     int64
-	modified time.Time
-}
-
 // moveRepository runs one step of a repository's move and reports whether the move finished.
 func (s *Service) moveRepository(ctx context.Context, repo policyRepo) (bool, error) {
 	disk := diskObjects{base: s.base, server: repo.server}
@@ -196,10 +190,12 @@ func (s *Service) moveRepository(ctx context.Context, repo policyRepo) (bool, er
 	if err != nil {
 		return false, err
 	}
-	var files []moveFile
+	var files int
 	var total int64
-	if err := disk.liveFiles(ctx, func(ref objectRef, size int64, modified time.Time) error {
-		files = append(files, moveFile{ref, size, modified})
+	if err := disk.liveFiles(ctx, func(_ objectRef, size int64) error {
+		if files++; files > maxListedNames {
+			return errTooManyFiles
+		}
 		total += size
 		return nil
 	}); err != nil {
@@ -212,7 +208,7 @@ func (s *Service) moveRepository(ctx context.Context, repo policyRepo) (bool, er
 	s.move.mu.Lock()
 	s.move.current = &MoveCurrent{
 		RepoID: repo.id, WorkspaceSlug: repo.slug, ServerName: repo.name, Phase: state,
-		FilesTotal: len(files), BytesTotal: total,
+		FilesTotal: files, BytesTotal: total,
 	}
 	s.move.mu.Unlock()
 	root, err := disk.root()
@@ -221,7 +217,7 @@ func (s *Service) moveRepository(ctx context.Context, repo policyRepo) (bool, er
 	}
 	defer root.Close()
 	if state == "copying" {
-		if err := s.copyFiles(ctx, repo, root, disk, bucket, files); err != nil {
+		if err := s.copyFiles(ctx, repo, root, disk, bucket); err != nil {
 			return false, err
 		}
 		if err := s.db.Write(ctx, func(tx *db.Tx) error { return setMoveState(ctx, tx, repo.id, "verifying") }); err != nil {
@@ -229,7 +225,7 @@ func (s *Service) moveRepository(ctx context.Context, repo policyRepo) (bool, er
 		}
 		s.move.set(func(c *MoveCurrent) { c.Phase, c.FilesDone, c.BytesDone = "verifying", 0, 0 })
 	}
-	done, err := s.verifyFiles(ctx, repo, root, disk, bucket, files)
+	done, err := s.verifyFiles(ctx, repo, root, disk, bucket)
 	if err != nil || !done {
 		return false, err
 	}
@@ -237,23 +233,20 @@ func (s *Service) moveRepository(ctx context.Context, repo policyRepo) (bool, er
 }
 
 // copyFiles puts every disk file missing in the bucket or there with another size (S14-MOV-3).
-func (s *Service) copyFiles(ctx context.Context, repo policyRepo, root *os.Root, disk diskObjects, bucket *bucketObjects, files []moveFile) error {
+func (s *Service) copyFiles(ctx context.Context, repo policyRepo, root *os.Root, disk diskObjects, bucket *bucketObjects) error {
 	current, err := bucket.currentFiles(ctx)
 	if err != nil {
 		return err
 	}
-	for _, file := range files {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		if size, ok := current[file.ref.path()]; !ok || size != file.size {
-			if err := s.putMoved(ctx, repo, root, disk, bucket, file.ref); err != nil {
+	return disk.liveFiles(ctx, func(ref objectRef, size int64) error {
+		if !current.has(fileKey(ref, size)) {
+			if err := s.putMoved(ctx, repo, root, disk, bucket, ref); err != nil {
 				return err
 			}
 		}
-		s.move.set(func(c *MoveCurrent) { c.FilesDone++; c.BytesDone += file.size })
-	}
-	return nil
+		s.move.set(func(c *MoveCurrent) { c.FilesDone++; c.BytesDone += size })
+		return nil
+	})
 }
 
 // putMoved copies one disk file into the bucket; one deleted meanwhile is left out. A lock goes under the repository
@@ -274,67 +267,62 @@ func (s *Service) putMoved(ctx context.Context, repo policyRepo, root *os.Root, 
 
 // verifyFiles reads every disk file back from the bucket; a mismatch is put again and checked at the next run, unless
 // the disk file itself is damaged: another copy cannot verify, so it moves as it is and is noted as not good (S14-MOV-4).
-func (s *Service) verifyFiles(ctx context.Context, repo policyRepo, root *os.Root, disk diskObjects, bucket *bucketObjects, files []moveFile) (bool, error) {
+func (s *Service) verifyFiles(ctx context.Context, repo policyRepo, root *os.Root, disk diskObjects, bucket *bucketObjects) (bool, error) {
 	id := repo.id
 	s.move.mu.Lock()
 	if s.move.verified == nil {
-		s.move.verified = map[string]map[string]bool{}
+		s.move.verified = map[string]map[uint64]bool{}
 	}
 	verified := s.move.verified[id]
 	if verified == nil {
-		verified = map[string]bool{}
+		verified = map[uint64]bool{}
 		s.move.verified[id] = verified
 	}
 	s.move.mu.Unlock()
 	done := true
-	for _, file := range files {
-		if err := ctx.Err(); err != nil {
-			return false, err
-		}
-		path := disk.livePath(file.ref)
-		if _, known := verified[file.ref.path()]; !known {
-			ok, err := s.verifyFile(ctx, root, bucket, file, path)
+	err := disk.liveFiles(ctx, func(ref objectRef, size int64) error {
+		key := fileKey(ref, size)
+		if _, known := verified[key]; !known {
+			ok, err := s.verifyFile(ctx, root, bucket, ref, size, disk.livePath(ref))
 			if notExist(err) {
-				continue
+				return nil
 			}
 			damaged := errors.Is(err, errDamagedFile)
 			if err != nil && !damaged {
-				return false, err
+				return err
 			}
 			if !ok && !damaged {
 				done = false
-				if err := s.putMoved(ctx, repo, root, disk, bucket, file.ref); err != nil {
-					return false, err
-				}
-				continue
+				return s.putMoved(ctx, repo, root, disk, bucket, ref)
 			}
 			s.move.mu.Lock()
-			verified[file.ref.path()] = !damaged
+			verified[key] = !damaged
 			s.move.mu.Unlock()
 		}
-		s.move.set(func(c *MoveCurrent) { c.FilesDone++; c.BytesDone += file.size })
-	}
-	return done, nil
+		s.move.set(func(c *MoveCurrent) { c.FilesDone++; c.BytesDone += size })
+		return nil
+	})
+	return done && err == nil, err
 }
 
-func (s *Service) verifyFile(ctx context.Context, root *os.Root, bucket *bucketObjects, file moveFile, path string) (bool, error) {
+func (s *Service) verifyFile(ctx context.Context, root *os.Root, bucket *bucketObjects, ref objectRef, wantSize int64, path string) (bool, error) {
 	if _, err := root.Lstat(path); err != nil {
 		return false, err
 	}
-	want, err := hex.DecodeString(file.ref.name)
-	if file.ref.kind == "" || err != nil {
+	want, err := hex.DecodeString(ref.name)
+	if ref.kind == "" || err != nil {
 		if want, err = hashFile(root, path); err != nil {
 			return false, err
 		}
 	}
-	got, size, err := bucket.hashObject(ctx, file.ref)
+	got, size, err := bucket.hashObject(ctx, ref)
 	if notExist(err) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	if size == file.size && bytes.Equal(got, want) {
+	if size == wantSize && bytes.Equal(got, want) {
 		return true, nil
 	}
 	local, err := hashFile(root, path)
@@ -374,8 +362,8 @@ func (s *Service) finishMove(ctx context.Context, repo policyRepo, disk diskObje
 	s.move.mu.Unlock()
 	late := false
 	var damaged []string
-	if err := disk.liveFiles(ctx, func(ref objectRef, _ int64, _ time.Time) error {
-		good, known := verified[ref.path()]
+	if err := disk.liveFiles(ctx, func(ref objectRef, size int64) error {
+		good, known := verified[fileKey(ref, size)]
 		late = late || !known
 		if known && !good {
 			damaged = append(damaged, ref.path())

@@ -156,15 +156,17 @@ func (l layeredObjects) list(ctx context.Context, kind string, sized bool, visit
 func listBoth(ctx context.Context, kind string, sized bool, visit func(string, int64) error,
 	first, second func(context.Context, string, bool, func(string, int64) error) error,
 ) error {
-	seen := map[string]bool{}
+	var seen nameSet
 	if err := first(ctx, kind, sized, func(name string, size int64) error {
-		seen[name] = true
+		if err := seen.add(nameKey(name)); err != nil {
+			return err
+		}
 		return visit(name, size)
 	}); err != nil {
 		return err
 	}
 	return second(ctx, kind, sized, func(name string, size int64) error {
-		if seen[name] {
+		if seen.has(nameKey(name)) {
 			return nil
 		}
 		return visit(name, size)
@@ -213,8 +215,8 @@ func (l layeredObjects) measure(ctx context.Context, landing map[string]bool) (i
 	if err != nil {
 		return 0, 0, err
 	}
-	err = l.disk.liveFiles(ctx, func(ref objectRef, size int64, _ time.Time) error {
-		if _, ok := current[ref.path()]; !ok {
+	err = l.disk.liveFiles(ctx, func(ref objectRef, size int64) error {
+		if !current.has(fileKey(ref, size)) {
 			used += diskCharge(size)
 		}
 		return nil
