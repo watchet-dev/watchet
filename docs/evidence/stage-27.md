@@ -14,4 +14,4 @@ Owner, 2026-12-31:
 
 | ID | Steps | Result | Date | Commit |
 | --- | --- | --- | --- | --- |
-| S27-UI-1 | Make a token, connect a client with the command from the dialog, list the tools, ask for the overview; the dialog in English and Russian, desktop and phone. | pending | | |
+| S27-UI-1 | Make a token, connect a client with the command from the dialog, list the tools, ask for the overview; the dialog in English and Russian, desktop and phone. | Pass: Claude Code connects with the command and reports the server as connected. A token for maintenance and sites gets 13 tools, the ten that read and three that change; the overview answers with the counts of the workspace. The older revision of the protocol and the newest one both answer. The dialog shows the command under the example for scripts and copies it whole; in Russian on a phone it fits and nothing scrolls sideways. | 2026-12-31 | c6929c1c |
