@@ -97,15 +97,15 @@ describe('conditions in words', () => {
 	it.each([
 		[
 			'condition 2 not met: json data.status equals',
-			'Condition 2 is not met: the JSON field data.status equals the set value'
+			'Condition 2 is not met: expected that the JSON field data.status equals the set value'
 		],
 		[
 			'condition 1 not met: json ["a b"].c not_exists',
-			'Condition 1 is not met: the JSON field ["a b"].c does not exist'
+			'Condition 1 is not met: expected that the JSON field ["a b"].c does not exist'
 		],
 		[
 			'condition 3 not met: body not_contains',
-			'Condition 3 is not met: the body does not contain the set text'
+			'Condition 3 is not met: expected that the body does not contain the set text'
 		],
 		['http: response is not JSON', 'The response is not JSON'],
 		['status 503', 'status 503']

@@ -134,7 +134,7 @@ var reasons = []reasonRule{
 	exact("http: response over 1 MiB", shown, "The response is larger than 1 MB, conditions check only smaller ones",
 		"Ответ больше 1 МБ, условия проверяют только меньшие"),
 	custom(`^condition (\d+) not met: (?:(json|header) (.+)|body) (\w+)$`, func(l Locale, m []string) string {
-		return l.t(text{"Condition {n} is not met: {what}", "Условие {n} не выполнено: {what}"}, "n", m[1], "what", l.condition(m[2], m[3], m[4]))
+		return l.t(text{"Condition {n} is not met: expected that {what}", "Условие {n} не выполнено: ожидалось, что {what}"}, "n", m[1], "what", l.condition(m[2], m[3], m[4]))
 	}),
 	exact("keyword missing", shown, "The expected text is missing from the page", "На странице нет ожидаемого текста"),
 	exact("keyword present", shown, "The page contains the unwanted text", "На странице есть нежелательный текст"),

@@ -156,7 +156,7 @@ export default {
 	'sites.condition.op.less': 'меньше',
 	'sites.condition.text': '{what}: {op} «{value}»',
 	'sites.condition.text_bare': '{what}: {op}',
-	'sites.condition.failed': 'Условие {n} не выполнено: {what}',
+	'sites.condition.failed': 'Условие {n} не выполнено: ожидалось, что {what}',
 	'sites.condition.what.json': 'поле JSON {name}',
 	'sites.condition.what.header': 'заголовок {name}',
 	'sites.condition.what.body': 'тело ответа',

@@ -147,7 +147,7 @@ export default {
 	'sites.condition.op.less': 'is less than',
 	'sites.condition.text': '{what} {op} “{value}”',
 	'sites.condition.text_bare': '{what} {op}',
-	'sites.condition.failed': 'Condition {n} is not met: {what}',
+	'sites.condition.failed': 'Condition {n} is not met: expected that {what}',
 	'sites.condition.what.json': 'the JSON field {name}',
 	'sites.condition.what.header': 'the header {name}',
 	'sites.condition.what.body': 'the body',
