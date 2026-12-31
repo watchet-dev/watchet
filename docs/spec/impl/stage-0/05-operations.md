@@ -301,7 +301,9 @@ test, coverage gates, trace, itest, size; no fuzz, owner 2026-12-16).
   merge-shards`: the results of the parts together, which fails when a package finished in no part, and the coverage
   gates; `make trace` over all results). `tools/shard.sh` puts every package into exactly one part. A new push to a pull
   request cancels the run of its previous one; a run of `main` is never cancelled. `fuzz` with 60 s per target runs
-  nightly and when started by hand (owner, 2026-12-16). What needs Docker, restic or many hours stays in `make verify`.
+  nightly and when started by hand (owner, 2026-12-16). No job
+  runs `lint`, `webcheck`, `size`, `notices`, `test-storage`, `acceptance-stage5`, `itest-backup`, `itest-s3`,
+  `itest-sftp`, `proxytest` and `installtest`: they are steps of `make verify` only.
 - **S0-CI-2** Every third-party action is pinned by commit SHA; the default token permission is `contents: read`;
   `ci.yml` and `release.yml` are the only workflows, and only `release.yml` gets write permissions: `contents:
   write` for the release and `packages: write` for the image (checked by a test in `internal/archtest` that reads the
