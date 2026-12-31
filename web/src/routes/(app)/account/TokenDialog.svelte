@@ -21,7 +21,11 @@
 	import { needsCode } from '#lib/components/common/twofactor.js';
 	import { changed } from '#lib/components/common/unsaved.js';
 	import { toggle } from '#lib/components/settings/permissions.js';
-	import { TOKEN_PERMISSIONS, tryCommand } from '#lib/components/settings/tokens.js';
+	import {
+		connectCommand,
+		TOKEN_PERMISSIONS,
+		tryCommand
+	} from '#lib/components/settings/tokens.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 
@@ -126,6 +130,10 @@
 				<CodeBlock
 					code={tryCommand(window.location.origin, created.token.workspace.slug, created.secret)}
 				/>
+			</div>
+			<div class="flex flex-col gap-1.5">
+				<p class="text-[0.8125rem] text-text-secondary">{t('account.tokens.connect')}</p>
+				<CodeBlock code={connectCommand(window.location.origin, created.secret)} />
 			</div>
 		</div>
 	{:else}
