@@ -91,9 +91,11 @@ func TestS0_CI_2_Workflows(t *testing.T) {
 
 // ciTargets are the checks of a pull request, by the job that runs them (S0-CI-1).
 var ciTargets = map[string][]string{
-	"test":       {"test-shard"},
-	"acceptance": {"test-sites", "test-hostproc", "itest", "memtest"},
+	"test":       {"test-sites", "test-hostproc", "test-shard"},
+	"acceptance": {"itest", "memtest"},
 	"trace":      {"merge-shards", "trace"},
+	"lint":       {"lint"},
+	"web":        {"webcheck", "web", "notices"},
 	"fuzz":       {"fuzz"},
 }
 
@@ -131,6 +133,7 @@ func TestS0_CI_1_Jobs(t *testing.T) {
 	for _, line := range []string{
 		"shard: [" + strings.Join(shards, ", ") + "]",
 		"needs: [test, acceptance]",
+		"docker build --file deploy/Dockerfile --tag watchet:ci .",
 		"group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
 	} {
 		if !strings.Contains(string(data), " "+line+"\n") {

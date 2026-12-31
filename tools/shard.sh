@@ -8,27 +8,24 @@ set -eu
 
 part=$1
 parts=$2
-[ "$part" -ge 1 ] && [ "$part" -le "$parts" ] || { echo "shard.sh: no part $part of $parts" >&2; exit 1; }
+if [ "$part" -lt 1 ] || [ "$part" -gt "$parts" ]; then
+	echo "shard.sh: no part $part of $parts" >&2
+	exit 1
+fi
 
 slow='
-900 internal/hub/hostmetrics
-790 internal/hub/errtrack
-650 internal/hub/alerting
-630 internal/hub/db
-530 internal/hub/access
-420 internal/hub/backups
-370 internal/hub/auth
-320 internal/hub/sites
-310 internal/hub/notify
-170 internal/hub/gateway
-100 internal/archtest
+260 internal/hub/access
+240 internal/hub/backups
+230 internal/hub/db
+210 internal/hub/errtrack
+140 internal/hub/hostmetrics
 80 internal/hub/selfbackup
-70 internal/hub/heartbeats/api
-60 internal/hub/workspaces/api
-50 internal/hub/cli
-50 internal/hub/app
-50 internal/hub/errtrack/api
-50 internal/hub/s3
+80 internal/hub/sites
+50 internal/archtest
+40 internal/hub/alerting
+40 internal/hub/auth
+40 internal/hub/gateway
+40 internal/hub/heartbeats/api
 '
 
 {
@@ -39,9 +36,10 @@ slow='
 	NF {
 		name = $1
 		sub(/^github\.com\/watchet-dev\/watchet\//, "", name)
-		print (name in seconds ? seconds[name] : 20), $1
+		print (name in seconds ? seconds[name] : 10), $1
 	}
 ' | sort -k1,1nr -k2,2 | awk -v part="$part" -v parts="$parts" '
+	BEGIN { load[1] = 150 } # the tagged suites that ci.yml runs in the job of part 1
 	{
 		least = 1
 		for (i = 2; i <= parts; i++) if (load[i] < load[least]) least = i
