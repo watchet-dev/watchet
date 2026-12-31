@@ -105,6 +105,7 @@
 							deleteOpen = true;
 						}}
 						ontoggle={(v: boolean) => handleToggle(c, v)}
+						ontested={() => void channels.refresh()}
 					/>
 				{/each}
 			</Table.Body>
@@ -118,6 +119,7 @@
 		{slug}
 		channel={editing}
 		onsaved={() => channels.refresh()}
+		ontested={() => void channels.refresh()}
 	/>
 	<ConfirmDialog
 		bind:open={deleteOpen}

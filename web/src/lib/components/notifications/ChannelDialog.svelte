@@ -37,8 +37,10 @@
 		slug: string | null;
 		channel: Channel | null;
 		onsaved: (c: Channel) => void;
+		/** A test was sent, so the channel has a new status. */
+		ontested: () => void;
 	};
-	let { open = $bindable(), slug, channel, onsaved }: Props = $props();
+	let { open = $bindable(), slug, channel, onsaved, ontested }: Props = $props();
 
 	let current = $state<Channel | null>(null);
 	let step = $state<'type' | 'link' | 'form'>('type');
@@ -48,10 +50,10 @@
 	const dirty = $derived(changed(initial, draft));
 	let errors = $state<ChannelErrors>({});
 	let pending = $state(false);
-	let saved = $state<'' | 'saved' | 'connected'>('');
-	let bot = $state('');
 	/** A new webhook secret is on its way; it is shown only once. */
 	let replacing = $state(false);
+	let saved = $state<'' | 'saved' | 'connected'>('');
+	let bot = $state('');
 	let secret = $state('');
 
 	$effect(() => {
@@ -115,10 +117,10 @@
 	title={current ? t('notifications.channel.edit') : t('notifications.channel.add')}
 	description={step === 'type' ? t('notifications.channel.pick_type') : undefined}
 	{dirty}
->
-	{#if step === 'type'}
 	busy={pending || replacing}
 	held={!!secret}
+>
+	{#if step === 'type'}
 		<ChannelTypes bind:bot onpick={handlePick} />
 	{:else if step === 'link'}
 		<HubBotConnect {slug} {bot} bind:draft onconnected={(c: Channel) => show(c, 'connected')} />
@@ -136,9 +138,9 @@
 				{slug}
 				channel={current}
 				{secret}
+				bind:pending={replacing}
 				onreplaced={(c: Channel) => show(c, 'saved')}
 			/>
-				bind:pending={replacing}
 		{/if}
 		{#if saved}
 			<p class="mt-4 flex items-center gap-1.5 text-[0.8125rem] text-success" role="status">
@@ -152,7 +154,7 @@
 		{#if step === 'form'}
 			{#if current}
 				<span class="mr-auto min-w-0">
-					<TestSend {slug} channelId={current.id} size="default" />
+					<TestSend {slug} channelId={current.id} size="default" {ontested} />
 				</span>
 			{/if}
 			<Button variant="ghost" disabled={pending || replacing} onclick={close}>

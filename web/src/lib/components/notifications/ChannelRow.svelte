@@ -29,8 +29,9 @@
 		onedit: () => void;
 		ondelete: () => void;
 		ontoggle: (enabled: boolean) => void;
+		ontested: () => void;
 	};
-	let { channel: c, slug, canWrite, onedit, ondelete, ontoggle }: Props = $props();
+	let { channel: c, slug, canWrite, onedit, ondelete, ontoggle, ontested }: Props = $props();
 
 	const icons = {
 		telegram: Send,
@@ -93,7 +94,7 @@
 	<Table.Cell>
 		{#if canWrite}
 			<Switch
-				checked={c.enabled}
+				bind:checked={() => c.enabled, (v: boolean) => ontoggle(v)}
 				aria-label={t('notifications.field.enabled')}
 			/>
 		{:else}
@@ -105,7 +106,7 @@
 	{#if canWrite}
 		<Table.Cell class="text-right">
 			<div class="flex items-center justify-end gap-1">
-				<TestSend {slug} channelId={c.id} />
+				<TestSend {slug} channelId={c.id} {ontested} />
 				<Button variant="ghost" size="icon-sm" aria-label={t('common.edit')} onclick={onedit}>
 					<Pencil class="size-4" />
 				</Button>
