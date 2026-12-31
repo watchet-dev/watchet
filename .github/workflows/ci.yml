@@ -93,6 +93,11 @@ jobs:
       - *go
       - *go-cache
       - *ping
+      # The restored cache is still being written to the disk when the tests begin, and a hub that starts meanwhile waits
+      # for it in the fsync of every migration.
+      - run: |
+          grep -E '^(Dirty|Writeback):' /proc/meminfo
+          time sync
       - run: make itest memtest
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
