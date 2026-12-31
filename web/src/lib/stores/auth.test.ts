@@ -68,6 +68,51 @@ describe('load', () => {
 	});
 });
 
+describe('answers that come late', () => {
+	/** A request whose answer the test gives when it wants. */
+	const held = () => {
+		let answer!: (r: Response) => void;
+		const response = new Promise<Response>((resolve) => (answer = resolve));
+		return { response: () => response, answer };
+	};
+
+	it('S0-APP-4 S0-APP-1 leaves someone who just signed in alone when an older request answers 401', async () => {
+		const old = held();
+		answers(old.response, () => json(200, me()));
+		const read = auth.load();
+		await auth.login('ann@example.com', 'x');
+		old.answer(json(401, { code: 'unauthenticated' }));
+		await read;
+		expect(auth.me?.user.name).toBe('Ann');
+		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it('S0-APP-4 drops a /me that a newer one overtook', async () => {
+		const old = held();
+		answers(old.response, () => json(200, me('New')));
+		const read = auth.load();
+		await auth.load();
+		old.answer(json(200, me('Old')));
+		await read;
+		expect(auth.me?.user.name).toBe('New');
+	});
+
+	it('S0-APP-4 reads /me again when the account was saved meanwhile', async () => {
+		auth.me = me();
+		const old = held();
+		answers(
+			old.response,
+			() => json(200, me('Saved').user),
+			() => json(200, me('Saved'))
+		);
+		const read = auth.load();
+		await auth.updateAccount({ name: 'Saved' });
+		old.answer(json(200, me('Ann')));
+		await read;
+		expect(auth.me?.user.name).toBe('Saved');
+	});
+});
+
 describe('logout', () => {
 	it.each([
 		['the network fails', refused, 0],

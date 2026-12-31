@@ -278,14 +278,16 @@ One layout serves all workspaces and devices of the account. The hub only keeps 
   signed in and a message says so. The sign-in page then opens without the page the user was on. `[manual]`
 - **S0-APP-3** An answer 2xx other than 204 whose body cannot be read (cut off, or a page of a proxy) is a network error:
   a page keeps its last data and a form stays open. `[manual]`
-- **S0-APP-4** An answer that comes after a newer request of the same view started is dropped. `[manual]`
+- **S0-APP-4** An answer that comes after a newer request of the same view started is dropped, and so is one that comes
+  after the user signed in or out, a 401 included. `[manual]`
 - **S0-APP-5** A list with a filter shows only rows of that filter: the incidents (of a workspace and of the hub) and the
   commands of a server refresh every loaded page, the incidents every 15 s, so a row that left the filter goes. After
   a filter change the old rows are dimmed until the answer and go when it fails; an error stands above the rows, and its
   Retry repeats what failed. `[manual]`
 - **S0-APP-6** Dates and times a person types (a restore's "as of", "Mute until", the custom range of the charts) are read
   in the time zone of the account, which the form names. An hour that comes twice counts as its first pass, a skipped one
-  moves on by the hour, and an untouched field keeps its exact time. A half-typed "as of" is refused. `[manual]`
+  moves on by the hour, and an untouched field keeps its exact time. A half-typed "as of" or "Mute until" is
+  refused. `[manual]`
 - **S0-APP-7** An open form keeps what was typed while the app reloads data: `/me`, the member list and a language switch
   change nothing in it. In the settings of a server a field nobody touched follows a change made elsewhere, so saving
   sends only what the user edited. A site opens in its form only with its own data, and saves only after they were
