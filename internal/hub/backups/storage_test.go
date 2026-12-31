@@ -184,6 +184,69 @@ func TestS5_AUTH_3_FourRequestsPerCredential(t *testing.T) {
 	}
 }
 
+func TestS5_AUTH_3_SlowReadsOfAWorkspace(t *testing.T) {
+	f := newStorageFixture(t)
+	f.do(t, "POST", "?create=true", nil, 200)
+	other := f
+	other.server, other.token = f.hub.Enroll(t, "matrix-w2")
+	other.do(t, "POST", "?create=true", nil, 200)
+	// Larger than what the connection buffers take, so that an answer nobody reads stays open.
+	large := nameOf("large")
+	path := filepath.Join(f.root, "restic", f.server, "data", large[:2], large)
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(path, 64<<20); err != nil {
+		t.Fatal(err)
+	}
+	var open []io.Closer
+	for range 3 {
+		header := readTokenHeader(seedReadToken(t, f, true, nil))
+		for range 4 {
+			req, err := f.request(t.Context(), "GET", "data/"+large, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Header.Set("Authorization", header)
+			res, err := f.client.Do(req)
+			if err != nil || res.StatusCode != 200 {
+				t.Fatalf("read %d: %v, %v", len(open), res, err)
+			}
+			open = append(open, res.Body)
+		}
+	}
+	reader := []string{"Authorization", readTokenHeader(seedReadToken(t, f, true, nil))}
+	if _, headers := f.do(t, "GET", "keys/", nil, 429, reader...); headers.Get("Retry-After") != "1" {
+		t.Fatalf("Retry-After: %s", headers.Get("Retry-After"))
+	}
+	f.do(t, "HEAD", "data/"+large, nil, 200, reader...)
+	other.do(t, "GET", "keys/", nil, 200)
+	// The backup of the server goes on beside the restores.
+	f.do(t, "GET", "keys/", nil, 200)
+	f.do(t, "POST", "keys/"+nameOf("key"), strings.NewReader("key"), 200)
+	for _, body := range open {
+		_ = body.Close()
+	}
+	for deadline := time.Now().Add(2 * time.Second); ; time.Sleep(time.Millisecond) {
+		req, err := f.request(t.Context(), "GET", "keys/", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set(reader[0], reader[1])
+		res, err := f.client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		if res.StatusCode == 200 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("after the slow reads ended: %d", res.StatusCode)
+		}
+	}
+}
+
 func TestS5_RST_1_S5_RST_2_S5_REPO_1_RepositoryCreation(t *testing.T) {
 	f := newStorageFixture(t)
 	f.do(t, "POST", "", nil, 400)

@@ -31,6 +31,8 @@ type Behavior struct {
 	Full bool
 	// ShortReads answers a read with half of what was asked.
 	ShortReads bool
+	// LongReads answers a read past the first chunk with more than was asked.
+	LongReads bool
 	// Silent stops the answers, Garbage sends malformed ones.
 	Silent, Garbage bool
 	// RefuseAsk refuses the sign-in by a question without asking one, AskCode asks for a code after the password.

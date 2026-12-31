@@ -32,8 +32,8 @@ the hub's own storage.
 - **S19-SSH-4** The protocol is SFTP version 3 with the OpenSSH extensions `fsync@openssh.com` and
   `statvfs@openssh.com` when the server names them. Reads and writes keep up to 32 requests of 32 KiB in flight. A short
   read is continued; a file that ends before its size is an error.
-- **S19-SSH-5** The server is not trusted: a packet over 256 KiB, a malformed one, or an answer to nothing asked ends
-  the connection, a directory is read as a stream, and one with more than 1,000,000 entries is an error. A request
+- **S19-SSH-5** The server is not trusted: a packet over 256 KiB, a malformed one, an answer to nothing asked, or one
+  to a read that is larger than a read asks for ends the connection, a directory is read as a stream, and one with more than 1,000,000 entries is an error. A request
   without an answer for 60 seconds, or 16,384 of them, end the connection; the end of a request's context ends the
   wait.
 - **S19-SSH-6** No error, log line or response carries the server's own text, a password or a key.

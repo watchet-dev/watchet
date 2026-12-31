@@ -257,6 +257,24 @@ func TestS19_SSH_5_UntrustedServer(t *testing.T) {
 			t.Fatalf("err %v, session %v", err, c.failure())
 		}
 	})
+	t.Run("more than asked", func(t *testing.T) {
+		s := sftptest.New(t, sftptest.Behavior{Password: fixturePassword, LongReads: true})
+		c := session(t, s, config(s))
+		if err := os.WriteFile(filepath.Join(s.Dir, "f"), make([]byte, 40*chunkBytes), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		f, err := c.Open(t.Context(), "f", whole)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The caller takes the first chunk only: the others must not pile up behind it.
+		_, _ = f.Read(make([]byte, 1))
+		select {
+		case <-c.Ended():
+		case <-time.After(5 * time.Second):
+			t.Fatal("answers larger than asked are kept")
+		}
+	})
 	t.Run("packets", func(t *testing.T) {
 		for _, packet := range [][]byte{{0, 0, 0, 0}, {0, 4, 0, 1, 1}, {0xff, 0xff, 0xff, 0xff}} {
 			if _, err := readPacket(bytes.NewReader(packet)); !errors.Is(err, errMalformed) {
