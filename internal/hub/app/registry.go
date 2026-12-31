@@ -287,7 +287,7 @@ func (m *healthModule) Register(a *App, r *httpx.Router) error {
 	if err := a.Jobs.Register(jobs.Job{Name: "health_probe", Schedule: jobs.Every(10 * time.Second), Timeout: 8 * time.Second, Run: a.Health.Probe}); err != nil {
 		return err
 	}
-	return a.Jobs.Register(jobs.Job{Name: "disk_check", Schedule: jobs.Every(30 * time.Second), Timeout: 5 * time.Second, Run: m.checkDisk})
+	return a.Jobs.Register(jobs.Job{Name: "disk_check", Schedule: jobs.Every(30 * time.Second), Timeout: 5 * time.Second, Run: m.checkDisk, OwnAlert: true})
 }
 
 func (m *healthModule) Start(ctx context.Context) error {
@@ -415,7 +415,7 @@ func (m *backupModule) Register(a *App, r *httpx.Router) error {
 		return err
 	}
 	return a.Jobs.Register(jobs.Job{
-		Name: "selfbackup", Schedule: schedule, Timeout: selfbackup.CreateTimeout,
+		Name: "selfbackup", Schedule: schedule, Timeout: selfbackup.CreateTimeout, OwnAlert: true,
 		Run: func(ctx context.Context) error {
 			_, err := a.SelfBackup.Create(ctx, "schedule")
 			return errors.Join(err, m.report(ctx, err))

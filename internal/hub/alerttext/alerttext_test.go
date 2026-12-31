@@ -101,6 +101,8 @@ func TestS1_ENG_17_ComponentOfTheHub(t *testing.T) {
 		{"en", "opened", "disk", "free 97 MB < 512 MB", "The hub has a problem: disk space", "Reason: 97 MB free, the hub needs 512 MB\nSince 11:05"},
 		{"ru", "opened", "disk", "free 97 MB < 512 MB", "Проблема в работе хаба: место на диске", "Причина: Свободно 97 МБ, хабу нужно 512 МБ\nС 11:05"},
 		{"en", "resolved", "db_integrity", "component healthy", "The hub's problem is over: database integrity", "Lasted 11:05–11:12 (7 min)"},
+		{"en", "opened", "job:backups_lock", "every run of the job fails: access denied", "The hub has a problem: background job backups_lock", "Reason: Every run fails: access denied\nSince 11:05"},
+		{"ru", "opened", "job:backups_lock", "a run of the job does not end", "Проблема в работе хаба: фоновая задача backups_lock", "Причина: Запуск задачи не завершается\nС 11:05"},
 		{"ru", "resolved", "newer_one", "component healthy", "Проблема в работе хаба устранена: newer_one", "Длилось 11:05–11:12 (7 мин)"},
 	} {
 		at := opened

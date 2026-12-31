@@ -14,6 +14,7 @@ import (
 
 	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/jobs"
 	"github.com/watchet-dev/watchet/internal/hub/workspaces"
 )
 
@@ -37,8 +38,10 @@ type Engine struct {
 	direct    NotifierLookup
 	fallback  fallbackState
 
-	healthWait    time.Duration
-	healthWriting atomic.Bool
+	healthWait     time.Duration
+	healthWriting  atomic.Bool
+	lateJobs       func(from time.Time) (late []jobs.Late, undecided []string)
+	databaseFailed time.Time // used by the hub health job alone
 }
 
 // New registers the platform's sources and kinds.

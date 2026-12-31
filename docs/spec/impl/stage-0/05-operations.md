@@ -12,12 +12,14 @@ type Job struct {
     Schedule Schedule
     Timeout  time.Duration
     Run      func(ctx context.Context) error
+    OwnAlert bool          // S0-JOB-8
 }
 func NewRunner(c clock.Clock, log *slog.Logger) *Runner
 func (r *Runner) Register(j Job) error                     // before Start only
 func (r *Runner) Reschedule(name string, s Schedule) error
 func (r *Runner) RunNow(ctx context.Context, name string) error // runs now and waits; ErrRunning if a run is in progress
 func (r *Runner) Status() []Status // Name, Schedule, Running, NextRun, LastStart, LastFinish, LastErr, Runs, Failures, Skipped
+func (r *Runner) Late(from time.Time) (late []Late, undecided []string) // S0-JOB-8
 func (r *Runner) Start(ctx context.Context)
 func (r *Runner) Stop(ctx context.Context) error
 ```
@@ -34,6 +36,11 @@ func (r *Runner) Stop(ctx context.Context) error
 - **S0-JOB-7** A job that works through objects (backups, heartbeats, windows, domains, incidents) goes through them with
   `jobs.Each`: every object has its own transaction, and one that fails or panics does not stop those after it. The run
   still counts as failed, and its error names up to 5 of them.
+- **S0-JOB-8** `Late(from)` returns the jobs that do not get their work done: the last 3 runs or more failed and the first
+  of them ended at least 5 minutes ago, or the run in progress is 5 minutes past its timeout. Failed runs and not the
+  time since the last success decide, so a paused process or a clock that jumps makes no job late. Failures before
+  `from` do not count. A job with `OwnAlert` (`selfbackup`, `disk_check`, `maintenance_hourly`, the address refresh,
+  `backups_reconcile`, `backups_targets`) is late only by a run that does not end: its failures are told in another way.
 
 Stage 0 jobs:
 

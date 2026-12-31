@@ -245,6 +245,10 @@ by itself. Backup and hub incidents get only **Acknowledge**, and single notices
 channels are added the same way. Workspace channels never get these, and hub channels never get workspace
 alerts. Only hub admins see this page.
 
+A **background job** in such an alert is a part of the hub's own work, for example the start of scheduled backups. The
+alert means that its runs fail one after another or that one never ends; the reason holds the last error. It closes when
+the job works again. **Admin → System** lists the jobs with their last run.
+
 The hub checks its own internet access every 30 seconds by connecting to the **Network check targets** in
 **Admin → Settings** (by default `1.1.1.1:443`, `8.8.8.8:443` and `9.9.9.9:443`). While none of them answers,
 failed site and server checks open no incidents and nothing is sent. After 2 minutes offline the hub opens a

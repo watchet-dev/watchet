@@ -186,6 +186,10 @@ All four calls take `(ctx, tx, …)`, use `tx.Now()` for time, and write only th
   `database`. So a second failure is announced while the first one lasts (owner, 2026-12-31). An open incident without
   a component, as versions up to 0.4 kept it, closes at the first run: without a message while a component fails, with
   the usual recovery otherwise. Runs in its own `db.Write`, for at most 20 s of real time.
+- **S1-ENG-21** The same job opens an incident `hub:hub:job:<name>:hub_health` for every late job (`S0-JOB-8`), with its last
+  error as the reason, and resolves it once a run of that job succeeds, or ends in any way when the job has `OwnAlert`. Failures count only from the last moment the
+  snapshot said that the database fails or the write of this job failed: most jobs fail with the database, which has an
+  incident of its own. A late job changes neither `/api/watchet/health` nor the external heartbeat (owner, 2026-12-31).
 - **S1-ENG-18** When that write fails with a DB error (not a cancelled context), or does not end within its 20 s while the
   snapshot says that the database fails, the job sends directly: it reads
   the enabled hub channels through the read pool, renders `hub_health` opened with the failure, and calls each

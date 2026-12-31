@@ -100,16 +100,17 @@ func (s *Service) RegisterJobs(r *jobs.Runner) error {
 		name, schedule string
 		timeout        time.Duration
 		run            func(context.Context) error
+		ownAlert       bool
 	}{
-		{"maintenance_hourly", "5 * * * *", 50 * time.Minute, s.hourly},
-		{"maintenance_daily", "15 4 * * *", 10 * time.Minute, s.daily},
-		{"maintenance_weekly", "30 4 * * 0", 10 * time.Minute, s.weekly},
+		{"maintenance_hourly", "5 * * * *", 50 * time.Minute, s.hourly, true}, // health
+		{"maintenance_daily", "15 4 * * *", 10 * time.Minute, s.daily, false},
+		{"maintenance_weekly", "30 4 * * 0", 10 * time.Minute, s.weekly, false},
 	} {
 		schedule, err := jobs.Cron(j.schedule, time.UTC)
 		if err != nil {
 			return err
 		}
-		if err := r.Register(jobs.Job{Name: j.name, Schedule: schedule, Timeout: j.timeout, Run: j.run}); err != nil {
+		if err := r.Register(jobs.Job{Name: j.name, Schedule: schedule, Timeout: j.timeout, Run: j.run, OwnAlert: j.ownAlert}); err != nil {
 			return err
 		}
 	}

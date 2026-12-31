@@ -392,6 +392,8 @@ var reasons = []reasonRule{
 		"The public or machine URL of the hub does not resolve, so checks and messages are refused",
 		"Публичный или машинный URL хаба не разрешается в DNS, поэтому проверки и сообщения не выполняются"),
 	exact("the database does not take writes", shown, "The database does not take writes", "База данных не принимает записи"),
+	exact("a run of the job does not end", shown, "A run of the job does not end", "Запуск задачи не завершается"),
+	pattern(`^every run of the job fails: (.*)$`, "Every run fails: {1}", "Каждый запуск завершается ошибкой: {1}"),
 }
 
 // applyErrors are the Russian texts of a failed storage change's causes (applyErrorTexts in internal/hub/backups).
@@ -456,8 +458,8 @@ func (l Locale) component(raw string) string {
 	if !found {
 		return raw
 	}
-	if known, ok := components[name]; ok {
-		name = l.t(known)
+	if known, ok := l.componentName(name); ok {
+		name = known
 		detail, _ = l.reason(detail)
 	}
 	first, size := utf8.DecodeRuneInString(name)

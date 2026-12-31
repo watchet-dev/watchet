@@ -73,7 +73,8 @@ the incident. The sender:
 - when an incident resolves while its `opened` message is still pending, skips the stale rows and sends only the
   recovery ("Was down 12:03–12:41 (38 min)").
 
-`hub_health` keeps one incident per failing component of the hub. When the database itself fails or its writer hangs,
+`hub_health` keeps one incident per failing component of the hub and one per background job that does not get its work done
+(`jobs.Runner.Late`: failing for 5 minutes and 3 runs, or not ending). When the database itself fails or its writer hangs,
 the alert goes straight to the hub channels without a log row, at most once an hour after one of them accepted it;
 email channels then send it without a reservation against the daily limits. Restoring a self-backup marks pending rows `skipped`.
 

@@ -38,6 +38,7 @@ func (s *fallbackState) sent(now time.Time) {
 
 const (
 	hubHealth = "hub_health"
+	jobPrefix = "job:" // starts the detail of an incident about one job of the hub
 	// healthWriteWait bounds in real time how long the hub health job waits for the database writer.
 	healthWriteWait = 20 * time.Second
 )
@@ -52,6 +53,7 @@ func (e *Engine) RegisterJobs(r *jobs.Runner, snapshot func() health.Snapshot) e
 	if err := r.Register(jobs.Job{Name: "alerting_remind", Schedule: jobs.Every(time.Minute), Timeout: 30 * time.Second, Run: e.remind}); err != nil {
 		return err
 	}
+	e.lateJobs = r.Late
 	return r.Register(jobs.Job{
 		Name: "alerting_hub_health", Schedule: jobs.Every(time.Minute), Timeout: 55 * time.Second,
 		Run: func(ctx context.Context) error { return e.hubHealth(ctx, snapshot()) },
@@ -102,22 +104,25 @@ func (e *Engine) repeat(ctx context.Context, tx *db.Tx, id string) error {
 
 func (i incident) label() string { return "incident " + i.ID }
 
-// hubHealth keeps one incident per failing component of the hub (S1-ENG-17).
+// hubHealth keeps one incident per failing component and per late job of the hub (S1-ENG-17, S1-ENG-21).
 func (e *Engine) hubHealth(ctx context.Context, snapshot health.Snapshot) error {
 	failed := make(map[string]string, len(snapshot.Components)+1)
 	if !snapshot.DBOK {
+		e.databaseFailed = e.clock.Now()
 		failed["database"] = "the database does not take writes"
 	}
+	undecided := e.addLateJobs(failed)
 	for name, status := range snapshot.Components {
 		if !status.OK {
 			failed[name] = cmp.Or(status.Detail, "not healthy")
 		}
 	}
-	err := e.writeBounded(ctx, func(ctx context.Context, tx *db.Tx) error { return e.recordHealth(ctx, tx, failed) })
-	switch {
-	case err == nil || ctx.Err() != nil || errors.Is(err, ErrInvalidEvent):
+	err := e.writeBounded(ctx, func(ctx context.Context, tx *db.Tx) error { return e.recordHealth(ctx, tx, failed, undecided) })
+	if err == nil || ctx.Err() != nil || errors.Is(err, ErrInvalidEvent) {
 		return err
-	case errors.Is(err, errWriterStuck) && snapshot.DBOK:
+	}
+	e.databaseFailed = e.clock.Now()
+	if errors.Is(err, errWriterStuck) && snapshot.DBOK {
 		// One long transaction is not a failure yet: the health probe has to see it several times.
 		return err
 	}
@@ -130,6 +135,27 @@ func (e *Engine) hubHealth(ctx context.Context, snapshot health.Snapshot) error 
 	return err
 }
 
+// addLateJobs adds the late jobs to the failures and returns those that may become late: their incidents stay as they
+// are. Failures count from the moment the database last failed: while it does, most jobs fail too.
+func (e *Engine) addLateJobs(failed map[string]string) (undecided []string) {
+	if e.lateJobs == nil {
+		return nil
+	}
+	late, names := e.lateJobs(e.databaseFailed)
+	for _, job := range late {
+		reason := "a run of the job does not end"
+		if job.Err != "" {
+			// One line, and short: several failures share the message sent past the database.
+			reason = "every run of the job fails: " + truncate(strings.ReplaceAll(job.Err, "\n", ", "), 200)
+		}
+		failed[jobPrefix+job.Name] = reason
+	}
+	for _, name := range names {
+		undecided = append(undecided, jobPrefix+name)
+	}
+	return undecided
+}
+
 func healthEvent(component, reason string) Event {
 	return Event{
 		SourceType: "hub", SourceID: "hub", DetailID: component, SourceName: "Hub health", Kind: hubHealth,
@@ -137,13 +163,13 @@ func healthEvent(component, reason string) Event {
 	}
 }
 
-func (e *Engine) recordHealth(ctx context.Context, tx *db.Tx, failed map[string]string) error {
+func (e *Engine) recordHealth(ctx context.Context, tx *db.Tx, failed map[string]string, undecided []string) error {
 	open, err := OpenDetails(ctx, tx, "", "hub", "hub")
 	if err != nil {
 		return err
 	}
 	for _, i := range open {
-		if _, failing := failed[i.DetailID]; i.Kind != hubHealth || failing {
+		if _, failing := failed[i.DetailID]; i.Kind != hubHealth || failing || slices.Contains(undecided, i.DetailID) {
 			continue
 		}
 		event := healthEvent(i.DetailID, "component healthy")
