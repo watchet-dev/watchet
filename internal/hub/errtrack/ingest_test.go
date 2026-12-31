@@ -6,6 +6,7 @@ import (
 	"compress/zlib"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -512,6 +513,56 @@ func TestS4_ING_6_SessionsDoNotCostErrors(t *testing.T) {
 	}
 	if got := f.req("POST", validPath, strings.NewReader(session), nil); got.Code != 429 {
 		t.Fatalf("request over the project's request allowance = %d", got.Code)
+	}
+}
+
+func TestS4_ING_9_LargeRequestsWithoutEventsCostTokens(t *testing.T) {
+	t.Parallel()
+	f := ingestFixture(t)
+	f.exec(t, "UPDATE error_projects SET rate_limit_per_min=2 WHERE id='home'")
+	event := func(n int) string { return item("event", fmt.Sprintf(`{"event_id":"%032x"}`, n), false) }
+	filler := item("transaction", strings.Repeat("x", freeDecoded), true)
+	send := func(body string) *httptest.ResponseRecorder {
+		return f.req("POST", validPath, strings.NewReader(body), nil)
+	}
+	// The event's token pays for the rest of its envelope, so three of the four tokens are left.
+	if out := send("{}\n" + event(1) + filler + filler); out.Code != 200 {
+		t.Fatalf("event with large items = %d", out.Code)
+	}
+	for i := range 3 {
+		if out := send("{}\n" + filler); out.Code != 200 {
+			t.Fatalf("large request %d without an event = %d", i, out.Code)
+		}
+	}
+	f.service.mu.Lock()
+	allowed, _ := f.service.buckets[projectScope{"home", "home"}].events.Check("")
+	f.service.mu.Unlock()
+	if allowed {
+		t.Fatal("large requests without an event cost no tokens")
+	}
+	if out := send("{}\n" + event(2)); out.Code != 429 || stored(t, f, 2) || !stored(t, f, 1) {
+		t.Fatalf("event after the tokens are gone = %d", out.Code)
+	}
+	// The token for the work before the first event pays for that event too.
+	f.clock.Advance(30 * time.Second)
+	if out := send("{}\n" + filler + event(3) + event(4)); out.Code != 200 || !stored(t, f, 3) || stored(t, f, 4) {
+		t.Fatalf("two events after a large item on the last token = %d, stored %v and %v", out.Code, stored(t, f, 3), stored(t, f, 4))
+	}
+}
+
+func TestS4_ING_9_ChargeWithoutATokenStopsTheRequest(t *testing.T) {
+	t.Parallel()
+	source := strings.NewReader(strings.Repeat("x", 4*freeDecoded))
+	body := &chargedBody{body: source, take: func() (bool, time.Duration) { return false, 7 * time.Second }}
+	n, err := io.Copy(io.Discard, body)
+	if n > freeDecoded || body.err == nil || !errors.Is(err, body.err) || body.err.RetryAfter != 7*time.Second {
+		t.Fatalf("read %d bytes, %v", n, err)
+	}
+	if rest := source.Len(); rest < 2*freeDecoded {
+		t.Fatalf("only %d bytes left unread", rest)
+	}
+	if n, err := io.Copy(io.Discard, body); n != 0 || err == nil {
+		t.Fatalf("a stopped body gave %d more bytes, %v", n, err)
 	}
 }
 

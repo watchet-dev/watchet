@@ -43,6 +43,9 @@ const (
 	smallBody   = 64 << 10
 	largeBodies = 2
 	bodyMemory  = 16 << 20
+	// freeDecoded is how much of a body is decoded before the request costs an event token (S4-ING-9). A session
+	// envelope has under 2 KiB.
+	freeDecoded = 256 << 10
 	// requestsPerEvent is how many requests a project may send for each event of its rate (S4-ING-6).
 	requestsPerEvent = 10
 )
@@ -452,7 +455,10 @@ func (s *Service) ingest(w http.ResponseWriter, r *http.Request, endpoint string
 		return s.transportError(auth.project.scope(), err)
 	}
 	defer decoded.Close()
-	bounded := http.MaxBytesReader(w, decoded, decodedLimit)
+	body := &chargedBody{
+		body: http.MaxBytesReader(w, decoded, decodedLimit),
+		take: func() (bool, time.Duration) { return s.takeToken(auth.project) },
+	}
 	clientIP := httpx.ClientIP(r.Context())
 	var events []preparedEvent
 	var prepareErr error
@@ -470,21 +476,25 @@ func (s *Service) ingest(w http.ResponseWriter, r *http.Request, endpoint string
 	}
 	var result parsedEnvelope
 	if endpoint == "store" {
-		if ok, retry := s.takeToken(auth.project); !ok {
+		if ok, retry := body.event(); !ok {
 			_, _, err := s.deny(auth.project.scope(), limitedIngest(retry))
 			return err
 		}
-		result, err = parseStore(bounded, prepare)
+		result, err = parseStore(body, prepare)
 	} else {
-		result, err = parseEnvelope(bounded, func() bool {
-			ok, _ := s.takeToken(auth.project)
+		result, err = parseEnvelope(body, func() bool {
+			ok, _ := body.event()
 			return ok
 		}, prepare)
 	}
 	// A parse error can precede a transport error. Enforce both byte limits and
 	// decoder integrity before choosing the response or consuming any results.
-	if _, readErr := io.Copy(io.Discard, bounded); readErr != nil {
+	if _, readErr := io.Copy(io.Discard, body); readErr != nil {
 		err = readErr
+	}
+	if body.err != nil {
+		_, _, err := s.deny(auth.project.scope(), body.err)
+		return err
 	}
 	if err != nil {
 		return s.transportError(auth.project.scope(), err)
@@ -507,6 +517,44 @@ func (s *Service) ingest(w http.ResponseWriter, r *http.Request, endpoint string
 		result.id = newEventID()
 	}
 	return writeIngestID(w, result.id)
+}
+
+// chargedBody is a decoded body that costs its request an event token once more than freeDecoded of it is unpacked
+// before an event was paid for. The first event then uses that token, so a large event costs one.
+type chargedBody struct {
+	body          io.Reader
+	take          func() (bool, time.Duration)
+	read          int64
+	paid, prepaid bool
+	err           *httpx.Error
+}
+
+func (b *chargedBody) Read(p []byte) (int, error) {
+	if b.err != nil {
+		return 0, b.err
+	}
+	n, err := b.body.Read(p)
+	b.read += int64(n)
+	if b.read > freeDecoded && !b.paid {
+		ok, retry := b.take()
+		if !ok {
+			b.err = limitedIngest(retry)
+			return 0, b.err
+		}
+		b.paid, b.prepaid = true, true
+	}
+	return n, err
+}
+
+// event pays for one event.
+func (b *chargedBody) event() (bool, time.Duration) {
+	if b.prepaid {
+		b.prepaid = false
+		return true, 0
+	}
+	ok, retry := b.take()
+	b.paid = b.paid || ok
+	return ok, retry
 }
 
 func decoder(header http.Header) (func(io.Reader) (io.ReadCloser, error), error) {

@@ -99,6 +99,7 @@ User counts use hashes that are only valid inside the project. Each privacy chan
 | Stored events per issue | the 50 newest, at most 100 an hour | no |
 | Error projects per workspace | 5 | by a hub admin |
 
+- A request without an event costs nothing up to 256 KiB decompressed, above it as much as one event.
 - Over the rate, the hub answers 429 with `Retry-After`, and SDKs slow down. Events over the per-issue hour still
   count in the issue but are not stored.
 - At a full storage budget, new events replace the oldest stored events of their project; issues and their counts

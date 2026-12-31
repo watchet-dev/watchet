@@ -62,9 +62,11 @@ Provisional values, constants in `errtrack` (change list #7). Every rule below n
 | stored event, serialized | 64 KiB before compression |
 | envelope header line | 64 KiB |
 | item header line | 8 KiB |
-| requests in work | 4 hub-wide, 1 per project |
-| slot wait | 2 s; at most 16 waiting requests per project |
-| body read deadline | 10 s from the slot |
+| requests in work | 17 per project, 1 of them processed; 4 processed hub-wide |
+| bodies on the way | 2 per project over 64 KiB compressed; 16 MiB of them hub-wide |
+| slot wait | 2 s |
+| body read deadline | 10 s |
+| free decoding | 256 KiB per request before its first charged event |
 | global rate | 600 events per minute, burst 600 |
 | hub-wide stored events | 1 GiB of `error_events.size` |
 | events kept per issue | 50 |
@@ -124,7 +126,9 @@ Routes 113–115 (03-api.md) use policy `Machine("sentry")`, `Hosts(AnyHost)`, `
   a bad checksum) or read error → 400 `bad_request`. In every one of these cases nothing of the request is written, also
   when items before the error were already parsed (`S4-ENV-7`).
 - **S4-ING-9** Each `event` item takes one token from the project's event bucket and the global one; an item without a
-  token is dropped as `rate_limited` and the request still answers 200. Other item types take none. The `store`
+  token is dropped as `rate_limited` and the request still answers 200. Other item types take none, but a request that
+  has decoded more than 256 KiB before its first charged event takes one such token for that work, which its first event
+  then uses; without one → the 429 of `S4-ING-6`, and nothing of the request is written. The `store`
   endpoint, whose body is one event, answers 429 as in `S4-ING-6` when there is no token.
 - **S4-ING-10** Processing: parse the whole body (`S4-ENV-*`), then normalize, scrub and group each kept event
   (`S4-NRM-*`, `S4-SCR-*`, `S4-GRP-*`); then, when at least one event is left to record, one
