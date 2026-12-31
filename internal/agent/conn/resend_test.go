@@ -114,9 +114,11 @@ func TestS1_GW_9_UnstoredFrameIsSentAgainInTheSameSession(t *testing.T) {
 			return ""
 		}
 	}
+	// waiting returns once only the resend's timer is left. The timeout of the write before it closes the connection when
+	// the clock passes it before that write returns.
 	waiting := func(delay time.Duration) {
 		t.Helper()
-		for deadline := time.Now().Add(30 * time.Second); c.WaitersIn(delay) == 0; time.Sleep(time.Millisecond) {
+		for deadline := time.Now().Add(30 * time.Second); c.WaitersIn(delay) == 0 || c.Waiters() > 1; time.Sleep(time.Millisecond) {
 			if time.Now().After(deadline) {
 				t.Fatalf("no resend waits %s", delay)
 			}
