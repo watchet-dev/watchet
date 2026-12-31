@@ -5,6 +5,7 @@ package migrated
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -19,20 +20,30 @@ import (
 // for the others. Make empties it before the run, so it never holds the schema of other code.
 const sharedDir = "WATCHET_TEST_DATABASES"
 
-var load = sync.OnceValues(func() ([]byte, error) {
+var load = sync.OnceValues(func() (data []byte, err error) {
 	dir := os.Getenv(sharedDir)
 	if dir == "" {
 		return migrate()
 	}
-	shared := filepath.Join(dir, "migrated.db")
-	data, err := os.ReadFile(shared)
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, root.Close()) }()
+	const shared = "migrated.db"
+	data, err = root.ReadFile(shared)
 	if !errors.Is(err, os.ErrNotExist) {
 		return data, err
 	}
 	if data, err = migrate(); err != nil {
 		return nil, err
 	}
-	return data, publish(shared, data)
+	// A complete file is renamed into place, so another test binary never reads half of one.
+	own := fmt.Sprintf("migrated-%d.tmp", os.Getpid())
+	if err := root.WriteFile(own, data, 0o600); err != nil {
+		return nil, err
+	}
+	return data, root.Rename(own, shared)
 })
 
 // Open opens a migrated database at the path of the options and closes it after the test.
@@ -82,17 +93,4 @@ func migrate() (data []byte, err error) {
 		return nil, err
 	}
 	return os.ReadFile(snapshot)
-}
-
-// publish renames a complete file into place, so another test binary never reads half of one.
-func publish(path string, data []byte) error {
-	file, err := os.CreateTemp(filepath.Dir(path), "migrated-*.tmp")
-	if err != nil {
-		return err
-	}
-	_, err = file.Write(data)
-	if err = errors.Join(err, file.Close()); err != nil {
-		return errors.Join(err, os.Remove(file.Name()))
-	}
-	return os.Rename(file.Name(), path)
 }
