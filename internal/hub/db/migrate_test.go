@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -197,10 +198,10 @@ func TestS0_MIG_2_SnapshotAndUpgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	result, err := d.Migrate(ctx, dir, "test")
-	if err != nil || result.From != 3 || result.To != latestMigration(t) || result.Snapshot != snapshot {
+	if err != nil || result.From != 3 || result.To != latestMigration(t) || !datedSnapshot.MatchString(result.Snapshot) {
 		t.Fatalf("upgrade = %+v, %v", result, err)
 	}
-	after, err := os.ReadFile(snapshot)
+	after, err := os.ReadFile(result.Snapshot)
 	if err != nil || !bytes.Equal(before, after) {
 		t.Fatalf("snapshot changed on retry: %v", err)
 	}
@@ -208,13 +209,51 @@ func TestS0_MIG_2_SnapshotAndUpgrade(t *testing.T) {
 	if err := d.Reader().QueryRowContext(ctx, "SELECT name FROM workspaces WHERE id = 'preserved'").Scan(&name); err != nil || name != "New" {
 		t.Fatalf("seed row after upgrade = %q, %v", name, err)
 	}
-	for _, file := range []string{"pre-b-from-v2.db", "pre-c-from-v3.db", "pre-test-from-v3.db", "pre-restore-20260102T000000Z.db"} {
+	for _, file := range []string{"pre-b-from-v2.db", "pre-c-from-v3.db", filepath.Base(result.Snapshot), "pre-restore-20260102T000000Z.db"} {
 		if _, err := os.Stat(filepath.Join(dir, file)); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if _, err := os.Stat(filepath.Join(dir, "pre-a-from-v1.db")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("old snapshot remains: %v", err)
+	}
+}
+
+// datedSnapshot is the name a snapshot gets once the upgrade it was taken for has finished.
+var datedSnapshot = regexp.MustCompile(`/pre-test-from-v3-[0-9]{8}T[0-9]{6}Z\.db$`)
+
+func TestS0_MIG_2_SecondUpgradeAfterRollbackTakesItsOwnSnapshot(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	first := migratedDB(t, filepath.Join(dir, "first.db"), 3)
+	second := migratedDB(t, filepath.Join(dir, "second.db"), 3)
+	ctx := t.Context()
+	upgrade := func(d *DB, name string) string {
+		if err := d.Write(ctx, func(tx *Tx) error {
+			return execSQL(ctx, tx, "INSERT INTO workspaces (id, name, slug, created, updated) VALUES ('one', '"+name+"', 'one', 1, 1)")
+		}); err != nil {
+			t.Fatal(err)
+		}
+		result, err := d.Migrate(ctx, dir, "test")
+		if err != nil || !datedSnapshot.MatchString(result.Snapshot) {
+			t.Fatalf("upgrade = %+v, %v", result, err)
+		}
+		return result.Snapshot
+	}
+	upgrade(first, "Before the rollback")
+	// The rollback put a database of the old schema back, and work went on in it.
+	snapshot := upgrade(second, "After the rollback")
+	image, err := sql.Open("sqlite", "file:"+snapshot+"?mode=ro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer image.Close()
+	var name string
+	if err := image.QueryRowContext(ctx, "SELECT name FROM workspaces WHERE id='one'").Scan(&name); err != nil || name != "After the rollback" {
+		t.Fatalf("the snapshot of the second upgrade holds %q, %v", name, err)
+	}
+	if left, err := filepath.Glob(filepath.Join(dir, "pre-test-from-v3.db")); err != nil || len(left) != 0 {
+		t.Fatalf("snapshot of a finished upgrade under its plain name: %v, %v", left, err)
 	}
 }
 
