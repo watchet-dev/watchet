@@ -78,6 +78,7 @@
 				{slug}
 				id={server.id}
 				disks={latest?.disks ?? []}
+				partial={latest?.disks_partial ?? false}
 				limit={limit(eff, 'disk')}
 				{view}
 			/>

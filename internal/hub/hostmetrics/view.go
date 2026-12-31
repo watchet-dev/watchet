@@ -92,6 +92,7 @@ type LatestResult struct {
 	statusView
 	Sample     *sampleView     `json:"sample"`
 	Disks      []diskView      `json:"disks"`
+	Partial    bool            `json:"disks_partial"`
 	Temps      []observedTemp  `json:"temps"`
 	Docker     *dockerState    `json:"docker"`
 	Containers []containerView `json:"containers"`
@@ -146,7 +147,7 @@ func (s *Service) Latest(ctx context.Context, workspace, id string) (LatestResul
 	obs := s.latest[id]
 	s.mu.RUnlock()
 	out := LatestResult{
-		statusView: view.statusFor(obs), Docker: obs.docker,
+		statusView: view.statusFor(obs), Docker: obs.docker, Partial: obs.disksPartial,
 		Temps: append([]observedTemp{}, obs.temps...),
 		Disks: make([]diskView, 0, len(obs.disks)), Containers: make([]containerView, 0, len(rows)),
 	}

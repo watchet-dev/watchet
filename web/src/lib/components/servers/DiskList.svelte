@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Disks: bar, used/total, growth per day from the 7-day slope, a sparkline of the
 	// selected window.
+	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import Pager from '#lib/components/common/Pager.svelte';
 	import { api, ws } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
@@ -12,8 +13,16 @@
 	import { daysToFull, growthPerDay, over, RANGE_MS } from './metrics.js';
 	import { bounds, diskRes, type View } from './range.js';
 
-	type Props = { slug: string; id: string; disks: LatestDisk[]; limit: number | null; view: View };
-	let { slug, id, disks, limit, view }: Props = $props();
+	type Props = {
+		slug: string;
+		id: string;
+		disks: LatestDisk[];
+		/** Some mounts are missing from the newest list. */
+		partial: boolean;
+		limit: number | null;
+		view: View;
+	};
+	let { slug, id, disks, partial, limit, view }: Props = $props();
 
 	const path = $derived(ws(slug, `/servers/${id}/metrics/disks`));
 	const hist = poll((signal) => {
@@ -44,6 +53,11 @@
 	);
 </script>
 
+{#if partial}
+	<p class="mb-4 flex items-start gap-1.5 text-xs text-warning">
+		<TriangleAlert class="mt-px size-3.5 shrink-0" />{t('servers.disks.partial')}
+	</p>
+{/if}
 {#if disks.length === 0}
 	<p class="py-6 text-center text-[0.8125rem] text-text-tertiary">{t('servers.disks.none')}</p>
 {:else}

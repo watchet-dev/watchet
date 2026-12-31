@@ -49,6 +49,10 @@ Filesystem usage matches what `df` reports. Each filesystem is counted once, and
 per server. A mount that reports more than 1 PiB is left out, such as AWS EFS, which reports an artificial size.
 The agent's log names such a mount once.
 
+A filesystem that does not answer, such as a network share whose server is gone, does not hold up the others: they are
+read as usual, and the disks on the server page show "Disk data is incomplete" until it answers again. Read-only
+images (ISO, UDF, EROFS) are always full and are not listed.
+
 ## Temperatures
 
 The agent reads the temperature sensors that Linux shows in `/sys/class/hwmon`. It needs no setting and no extra

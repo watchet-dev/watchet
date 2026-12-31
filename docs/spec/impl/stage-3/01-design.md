@@ -177,20 +177,27 @@ All readers take the `fs.FS` of `S3-ARCH-1`; tests run them on fixture trees cap
 - **S3-COL-7** Mounts from `/proc/self/mountinfo` (octal escapes decoded): skip the file system types `proc`,
   `sysfs`, `tmpfs`, `devtmpfs`, `devpts`, `overlay`, `squashfs`, `cgroup`, `cgroup2`, `autofs`, `mqueue`,
   `debugfs`, `tracefs`, `securityfs`, `pstore`, `bpf`, `configfs`, `fusectl`, `hugetlbfs`, `binfmt_misc`, `nsfs`,
-  `ramfs`, `rpc_pipefs`, `efivarfs`, `fuse.lxcfs`, `fuse.snapfuse`, `nfsd`, `selinuxfs`, `devfs`; skip mount
+  `ramfs`, `rpc_pipefs`, `efivarfs`, `fuse.lxcfs`, `fuse.snapfuse`, `nfsd`, `selinuxfs`, `devfs`, and the read-only
+  images `iso9660`, `udf` and `erofs`, which are always full; skip mount
   points over 128 bytes and those matching `mounts_exclude`: a pattern matches when `path.Match(pattern,
   mountpoint)` is true, or the pattern ends in `/*` and the mount point starts with the pattern minus its `*`.
   Then keep one mount per device (`major:minor`): the one with the shortest mount point, ties by the first line.
-  Sorted by mount point, at most 64; more → the first 64, `disks_partial` true, a warn log once per hour.
+  Sorted by mount point, the file systems `fuse` and `fuse.*` after all others (a user mounts them without any rights),
+  at most 64; more → the first 64, `disks_partial` true, a warn log once per hour. A line that cannot be read is left out
+  with the same flag and log; an empty mount source is not such a line.
 - **S3-COL-8** Per kept mount, `statfs` through an interface: `total` = blocks × fragment size; `used` = (blocks −
-  free) × fragment size; `avail` = available blocks × fragment size; `inodes_pct` = 100 × (files − free files) ÷
-  files, `null` when files is 0. Calls run on at most 4 workers; a disk tick waits at most 3 s for them. A mount
+  free) × fragment size; `avail` = available blocks, at most the free ones, × fragment size; `inodes_pct` = 100 ×
+  (files − free files) ÷ files, `null` when files is 0 or below the free ones (CephFS answers −1 free files). A run of
+  bytes outside UTF-8 in a mount point is sent as `?`, and of mounts with one name then only the first is sent. A tick
+  runs at most 4 calls at a time and waits at most 3 s for them. A mount
   whose call fails or is still running at the end of the tick is left out of that sample (`disks_partial` true).
+  A mount without any blocks is left out without `disks_partial`: the kernel answers so for a FUSE mount of another user.
   A mount whose `total` is above 2^50 bytes, the most the hub stores (`S3-ING-1`), is left out too, without
   `disks_partial`, and logged at warn once until it is unmounted.
   A mount with a call still in flight gets no new call until that call returns, so a hung network share holds at
-  most one blocked goroutine and never blocks sampling. Test: 10 hung mounts across three disk ticks → at most 10
-  blocked calls in total, the other groups sampled on time.
+  most one blocked goroutine and never blocks sampling. Calls left over from earlier ticks do not count against the 4.
+  Tests: 10 hung mounts across three disk ticks → at most 10 blocked calls in total, the other groups sampled on time; 4
+  hung mounts beside `/` and `/var` → both are in every sample from the second tick on.
 - **S3-COL-9** A collector that fails yields `null` for its group and logs at warn at most once per hour per
   collector; the sample is still taken. A test against the real host (`hostproc` build tag, `make
   test-hostproc`, run in CI on amd64 Linux) checks sane values: cpu 0–100 after two readings, memory total > 0,
@@ -418,8 +425,9 @@ prune and read-route statement against a full-retention fixture.
 
 ## Latest cache (`hostmetrics`)
 
-- **S3-LAT-1** Per server, in memory: the newest inserted (with a low disk: evaluated) live sample, the disks of the newest live sample that
-  had them, the newest Docker observation with container values, and `received_ms`. Published by `S3-ING-6`;
+- **S3-LAT-1** Per server, in memory: the newest inserted (with a low disk: evaluated) live sample, the disks of the
+  newest live sample that had them and whether that list was partial, the newest Docker observation with container
+  values, and `received_ms`. Published by `S3-ING-6`;
   removed by a server delete or token rotation tombstone. Empty after a hub start until the next live message.
 - **S3-LAT-2** Derived values: `mem_pct` = 100 × used ÷ total; `disk_max_pct` = the highest `pct` of the cached
   disks; each `null` when its input is missing.

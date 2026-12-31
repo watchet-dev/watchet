@@ -260,6 +260,8 @@ export default {
 	'servers.chart.write': 'Запись',
 
 	'servers.disks.none': 'Агент ещё не прислал диски.',
+	'servers.disks.partial':
+		'Данные о дисках неполные: файловая система не отвечает, не читается или их больше 64.',
 	'servers.disks.free': 'свободно {v}',
 	'servers.disks.per_day': '{v} в день',
 	'servers.disks.full_in.one': 'заполнится примерно через {n} день',

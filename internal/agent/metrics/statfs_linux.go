@@ -9,7 +9,7 @@ func (linuxStatFS) StatFS(mount string) (DiskStats, error) {
 	if err := syscall.Statfs(mount, &st); err != nil {
 		return DiskStats{}, err
 	}
-	if st.Frsize <= 0 {
+	if st.Frsize < 0 {
 		return DiskStats{}, errMalformed
 	}
 	return DiskStats{

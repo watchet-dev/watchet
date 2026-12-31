@@ -151,6 +151,8 @@ export type Latest = {
 	clock_skew_s: number | null;
 	sample: LatestSample | null;
 	disks: LatestDisk[];
+	/** The newest disk list misses a mount that did not answer or could not be read. */
+	disks_partial: boolean;
 	temps: LatestTemp[];
 	docker: DockerState | null;
 	containers: Container[];

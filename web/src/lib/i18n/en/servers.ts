@@ -253,6 +253,8 @@ export default {
 	'servers.chart.write': 'Write',
 
 	'servers.disks.none': 'No disks reported yet.',
+	'servers.disks.partial':
+		'Disk data is incomplete: a filesystem does not answer, cannot be read, or there are more than 64.',
 	'servers.disks.free': '{v} free',
 	'servers.disks.per_day': '{v}/day',
 	'servers.disks.full_in.one': 'full in about {n} day',
