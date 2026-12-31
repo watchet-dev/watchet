@@ -97,7 +97,9 @@
 	});
 
 	$effect(() => {
-		if (plot && width > 0) plot.setSize({ width, height });
+		// Read before the check: `plot` is set later and untracked, so the effect would never run again without them.
+		const size = { width, height };
+		if (plot && size.width > 0) plot.setSize(size);
 	});
 
 	function handleToggle(k: number) {
