@@ -236,6 +236,10 @@ export default {
 	'servers.metric.temperature': 'Temperature',
 	'servers.metric.temperature_info':
 		'One line per device: the CPU shows its hottest sensor, each disk and the other chips of the board their own. The value is the CPU now. History is kept in minute averages, two to three minutes behind.',
+	'servers.metric.fans': 'Fan speed',
+	'servers.metric.fans_info':
+		'The fastest fan is shown on the right. A fan that stands still reads 0, and so does a header of the board without a fan: such lines are hidden, press a name to show one.',
+	'servers.metric.fans_unit': 'rpm',
 	'servers.chart.no_data': 'No data for this period',
 	'servers.chart.alert': 'alert {v}',
 	'servers.chart.alert_cpu': 'CPU alert {v}',

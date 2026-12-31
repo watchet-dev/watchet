@@ -4,9 +4,14 @@
 
 | ID | Steps | Result | Date | Commit |
 | --- | --- | --- | --- | --- |
-| `make test-storage RACE=0` | Passed with one fan per server in the fixture. Raw and minute tables used 70,602,752 bytes (80 MB limit), hourly tables 49,766,400 bytes (50 MB limit, so the next hourly table needs a new limit). The container history is not in the fixture: it is off by default. |
 | S25-CH-5 | Turn the history on in the settings of a server and in the add dialog; open the drawer of a running and of a stopped container, change the range, turn the history off and open it again; the same in Russian and as a member without the right to manage servers. | pending | | |
 | S25-FAN-5 | Open the Overview tab of a server with several fans, one of which stands still, and of a server without fans; show a hidden line, change the range; the same in Russian. | pending | | |
+
+## Measurements
+
+| Check | Result |
+| --- | --- |
+| `make test-storage RACE=0` | Passed with one fan per server in the fixture. Raw and minute tables used 70,602,752 bytes (80 MB limit), hourly tables 49,766,400 bytes (50 MB limit, so the next hourly table needs a new limit). The container history is not in the fixture: it is off by default. |
 
 ## Decisions
 

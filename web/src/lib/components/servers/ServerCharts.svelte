@@ -4,11 +4,18 @@
 	import { untrack } from 'svelte';
 	import { api, ws } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
-	import type { LatestSample, LatestTemp, MetricField, Series } from '#lib/api/types/servers.js';
+	import type {
+		LatestFan,
+		LatestSample,
+		LatestTemp,
+		MetricField,
+		Series
+	} from '#lib/api/types/servers.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import ErrorState from '#lib/components/common/ErrorState.svelte';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import ChartPanel from './ChartPanel.svelte';
+	import FanChart from './FanChart.svelte';
 	import MemoryChart from './MemoryChart.svelte';
 	import SwapChart from './SwapChart.svelte';
 	import TemperatureChart from './TemperatureChart.svelte';
@@ -25,6 +32,7 @@
 		view: View;
 		sample: LatestSample | null;
 		temps: LatestTemp[];
+		fans: LatestFan[];
 		limits: {
 			cpu: number | null;
 			load: number | null;
@@ -33,7 +41,7 @@
 			diskTemp: number | null;
 		};
 	};
-	let { slug, id, view, sample, temps, limits }: Props = $props();
+	let { slug, id, view, sample, temps, fans, limits }: Props = $props();
 
 	const FIELDS: MetricField[] = [
 		'cpu',
@@ -153,5 +161,6 @@
 			since={ts[0]}
 			limits={{ cpu: limits.cpuTemp, disk: limits.diskTemp }}
 		/>
+		<FanChart {slug} {id} {view} {fans} since={ts[0]} />
 	</div>
 {/if}
