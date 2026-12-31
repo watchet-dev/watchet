@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"testing/fstest"
@@ -274,8 +275,10 @@ func TestS3_COL_8_HungMountsLeaveTheOthers(t *testing.T) {
 `)}}
 	block := make(chan struct{})
 	defer close(block)
+	var hanging atomic.Int32
 	r := NewCollector(tree, c, nil, statFunc(func(p string) (DiskStats, error) {
 		if strings.HasPrefix(p, "/mnt/") {
+			hanging.Add(1)
 			<-block
 		}
 		return DiskStats{Blocks: 10, Free: 5, Available: 4, Fragment: 1024}, nil
@@ -292,8 +295,9 @@ func TestS3_COL_8_HungMountsLeaveTheOthers(t *testing.T) {
 			case <-deadline:
 				t.Fatal("hung mounts stopped the sampler")
 			case <-time.After(time.Millisecond):
-				// The first tick waits for the hung calls; later ones have no call to wait for.
-				if i == 0 && c.WaitersIn(3*time.Second) != 0 {
+				// The first tick waits for the hung calls; later ones have no call to wait for. Time goes on only once all
+				// four hang: a call left for the next tick would hang there.
+				if i == 0 && hanging.Load() == 4 && c.WaitersIn(3*time.Second) != 0 {
 					c.Advance(3 * time.Second)
 				}
 			}
