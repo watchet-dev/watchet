@@ -42,8 +42,14 @@ describe('metaLine', () => {
 			{ role: 'developer', permissions: ['sites.manage'] },
 			'role: Developer · permissions: Manage sites and SSL checks'
 		],
-		[{ limits: { sites: 5, servers: null } }, 'limits: sites: 5'],
+		[{ limits: { sites: 5, servers: null } }, 'limits: Sites: 5'],
+		[{ limits: { backup_gb: 20 } }, 'limits: Backup storage: 20'],
 		[{ timeout_ms: 5000 }, 'timeout: 5000'],
+		[{ fields: ['from', 'security'] }, 'fields: sender, encryption'],
+		[
+			{ from_status: 'active', purge_at: Date.UTC(2026, 11, 6, 14, 8) },
+			'status before: Active · data erased after: Dec 6, 2026, 2:08 PM'
+		],
 		[{ muted_until_ms: Date.UTC(2026, 11, 6, 14, 8) }, 'muted until: Dec 6, 2026, 2:08 PM']
 	])('S0-AUD-4 reads %j', (meta, text) => {
 		auth.me = { user: { tz: 'UTC' } } as Me;

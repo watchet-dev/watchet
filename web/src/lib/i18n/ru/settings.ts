@@ -128,7 +128,7 @@ export default {
 	'settings.audit.prefix.server.': 'Серверы',
 	'settings.audit.prefix.error_project.': 'Проекты ошибок',
 	'settings.audit.prefix.error_issue.': 'Ошибки',
-	'settings.audit.prefix.heartbeat.': 'Heartbeat',
+	'settings.audit.prefix.heartbeat.': 'Cron-мониторы',
 	'settings.audit.prefix.group.': 'Группы',
 	'settings.audit.prefix.maintenance.': 'Обслуживание',
 	'settings.audit.prefix.status.': 'Статус-страницы',

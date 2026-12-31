@@ -66,16 +66,25 @@ export const actionLabel = (action: string): string =>
 	has(`audit.action.${action}`) ? t(`audit.action.${action}`) : action;
 
 /** `alert_after_s` → "alert after s", for a detail the catalog does not name. */
-const metaLabel = (key: string): string =>
-	has(`audit.meta.${key}`) ? t(`audit.meta.${key}`) : key.replaceAll('_', ' ');
+function metaLabel(key: string): string {
+	const known = [`audit.meta.${key}`, `common.quota.${key}`].find(has);
+	return known ? t(known) : key.replaceAll('_', ' ');
+}
+
+/** Times whose names do not end in `_ms`. */
+const TIMES = ['purge_at', 'backup_created'];
 
 /** Below it an `_ms` number is a duration, such as `timeout_ms`, not a time. */
 const DATE_MS = Date.UTC(2020, 0);
 
 function metaText(key: string, v: string | number | boolean): string {
 	if (typeof v === 'boolean') return t(v ? 'audit.yes' : 'audit.no');
-	if (typeof v === 'number') return key.endsWith('_ms') && v > DATE_MS ? formatDateTime(v) : `${v}`;
-	if (key === 'fields') return metaLabel(v);
+	if (typeof v === 'number') {
+		const isTime = TIMES.includes(key) || (key.endsWith('_ms') && v > DATE_MS);
+		return isTime ? formatDateTime(v) : `${v}`;
+	}
+	if (key === 'fields') return has(`audit.field.${v}`) ? t(`audit.field.${v}`) : metaLabel(v);
+	if (key === 'from_status' && has(`admin.ws.status.${v}`)) return t(`admin.ws.status.${v}`);
 	if (key.endsWith('role') && has(`shell.role.${v}`)) return t(`shell.role.${v}`);
 	if (key.endsWith('permissions') && has(`settings.perm.${v}`)) return t(`settings.perm.${v}`);
 	if ((key === 'kind' || key === 'kinds') && has(`alerts.kind.${v}`)) return t(`alerts.kind.${v}`);
