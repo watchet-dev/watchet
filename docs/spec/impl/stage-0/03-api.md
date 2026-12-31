@@ -269,6 +269,17 @@ One layout serves all workspaces and devices of the account. The hub only keeps 
   while it is closed and opens by itself on the page of a hidden section. A right click on a section offers a new
   tab, hiding it (with an undo in the message) or showing it, and the customizing mode. `[manual]`
 
+### What the app shows and keeps
+
+- **S0-APP-1** Only a 401 signs the user out. A `/me` that fails in another way (no network, a 5xx) keeps the signed-in
+  user, and the app asks again after 15 s; when the first `/me` of a tab gets no answer, the page shows the error with
+  Retry instead of the sign-in page. `[manual]`
+- **S0-APP-2** "Sign out" leaves the app only when the hub ended the session or answers 401; otherwise the user stays
+  signed in and a message says so. The sign-in page then opens without the page the user was on. `[manual]`
+- **S0-APP-3** An answer 2xx other than 204 whose body cannot be read (cut off, or a page of a proxy) is a network error:
+  a page keeps its last data and a form stays open. `[manual]`
+- **S0-APP-4** An answer that comes after a newer request of the same view started is dropped. `[manual]`
+
 ### Settings (routes 13–14)
 
 - **S0-SET-1** `PATCH` accepts any subset of: `public_url`, `machine_url` (empty string = "same as public URL"),

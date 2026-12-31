@@ -26,6 +26,46 @@ describe('totp_required', () => {
 	});
 });
 
+describe('an answer whose body cannot be read', () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	/** A body that sends `start` and then breaks, or waits for the abort of the request. */
+	const cut = (start: string, signal?: AbortSignal | null) =>
+		new ReadableStream({
+			start(c) {
+				c.enqueue(new TextEncoder().encode(start));
+				if (!signal) c.error(new TypeError('terminated'));
+				signal?.addEventListener('abort', () => c.error(signal.reason));
+			}
+		});
+
+	it.each([
+		['is cut off', () => new Response(cut('{"items":['))],
+		['is a page of a proxy', () => new Response('<html>Sign in to the Wi-Fi</html>')],
+		['is empty', () => new Response('')]
+	])('S0-APP-3 is a network error when it %s', async (_name, answer) => {
+		vi.stubGlobal('fetch', () => Promise.resolve(answer()));
+		await expect(api.get('/w/acme/sites')).rejects.toMatchObject({ status: 0, code: 'network' });
+		vi.stubGlobal('fetch', () => Promise.resolve(answer()));
+		await expect(api.get('/w/acme/sites', { exact: true })).rejects.toMatchObject({ status: 0 });
+	});
+
+	it('S0-APP-3 stays an abort when the caller gave up in the middle of it', async () => {
+		vi.stubGlobal('fetch', (_url: string, init: RequestInit) =>
+			Promise.resolve(new Response(cut('{"items":[', init.signal)))
+		);
+		const ctrl = new AbortController();
+		const answer = api.get('/w/acme/sites', { signal: ctrl.signal });
+		setTimeout(() => ctrl.abort());
+		await expect(answer).rejects.toMatchObject({ name: 'AbortError' });
+	});
+
+	it('S0-APP-3 keeps the status of a refusal', async () => {
+		vi.stubGlobal('fetch', () => Promise.resolve(new Response('<html>', { status: 502 })));
+		await expect(api.get('/w/acme/sites')).rejects.toMatchObject({ status: 502, code: 'internal' });
+	});
+});
+
 describe('all', () => {
 	afterEach(() => vi.unstubAllGlobals());
 

@@ -78,9 +78,14 @@ export async function request<T>(method: string, path: string, opts: Options = {
 	}
 
 	if (res.status === 204) return undefined as T;
-	const data: unknown = await (opts.exact ? res.text().then(parseExact) : res.json()).catch(
-		() => null
-	);
+	let data: unknown = null;
+	try {
+		data = await (opts.exact ? res.text().then(parseExact) : res.json());
+	} catch (e) {
+		if (opts.signal?.aborted) throw e;
+		// The hub always sends JSON here, so the answer was cut off or is not the hub's (a proxy, a captive portal).
+		if (res.ok) throw new ApiError(0, 'network', 'Unreadable answer');
+	}
 	if (res.ok) return data as T;
 
 	const b = (data ?? {}) as {

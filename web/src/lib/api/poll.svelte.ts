@@ -42,6 +42,8 @@ export class Resource<T> {
 		const ctrl = (this.#ctrl = new AbortController());
 		try {
 			const fresh = await this.load(ctrl.signal);
+			// A later refresh took over, for a loader that does not pass the signal on.
+			if (ctrl.signal.aborted) return;
 			this.data = reconcile(this.data, fresh);
 			this.error = null;
 			connection.ok();

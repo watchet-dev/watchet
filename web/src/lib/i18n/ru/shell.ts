@@ -31,6 +31,7 @@ export default {
 	'shell.user_menu': 'Меню аккаунта',
 	'shell.account': 'Аккаунт',
 	'shell.sign_out': 'Выйти',
+	'shell.sign_out_failed': 'Выйти не удалось, вы всё ещё в системе',
 	'shell.about': 'О программе',
 	'shell.about.copyright': '© 2026 The Watchet authors',
 	'shell.about.license':

@@ -2,7 +2,6 @@
 	// Active sessions (routes 6–8): revoke one, or sign out everywhere. Revoking the current session
 	// signs this browser out.
 	import Pager from '#lib/components/common/Pager.svelte';
-	import { goto } from '$app/navigation';
 	import { api } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { SessionList } from '#lib/api/types/account.js';
@@ -30,17 +29,12 @@
 		)
 	);
 
-	async function signedOut() {
-		auth.me = null;
-		await goto('/login');
-	}
-
 	async function revoke(s: Session) {
 		busy = s.id;
 		error = null;
 		try {
 			await api.del(`/auth/sessions/${encodeURIComponent(s.id)}`);
-			if (s.current) return signedOut();
+			if (s.current) return await auth.leave();
 			await sessions.refresh();
 		} catch (e) {
 			error = e;
@@ -54,7 +48,7 @@
 		error = null;
 		try {
 			await api.post('/auth/logout-all');
-			await signedOut();
+			await auth.leave();
 		} catch (e) {
 			error = e;
 		} finally {

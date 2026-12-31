@@ -62,6 +62,19 @@
 		}
 	}
 
+	async function retry() {
+		await Promise.all([loadError ? load() : null, auth.ready ? null : auth.load()]);
+	}
+
+	async function signOut() {
+		error = '';
+		try {
+			await auth.logout('/invite');
+		} catch (e) {
+			error = errorMessage(e);
+		}
+	}
+
 	$effect(() => {
 		if (!auth.ready) void auth.load();
 	});
@@ -144,8 +157,8 @@
 					{t(token ? 'auth.invite.invalid' : 'auth.invite.missing')}
 				</p>
 				<Button href="/" variant="outline">{t('auth.invite.home')}</Button>
-			{:else if loadError}
-				<ErrorState error={loadError} onretry={load} />
+			{:else if loadError || (auth.error && !auth.ready)}
+				<ErrorState error={loadError ?? auth.error} onretry={retry} />
 			{:else if !view || !auth.ready}
 				<Skeleton rows={3} />
 			{:else}
@@ -179,7 +192,7 @@
 					<Callout tone="warning">
 						{t('auth.invite.mismatch', { email: view.email, me: auth.me.user.email })}
 					</Callout>
-					<Button variant="outline" onclick={() => auth.logout('/invite')}>
+					<Button variant="outline" onclick={signOut}>
 						{t('auth.invite.sign_out')}
 					</Button>
 				{:else}
