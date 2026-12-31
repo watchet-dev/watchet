@@ -85,12 +85,9 @@ func (s *Service) writeItem(tx *db.Tx, item *ingestItem, working map[string]late
 	if err != nil {
 		return err
 	}
-	if s.db.DiskLow() {
-		if item.replay {
-			return db.ErrDiskLow
-		}
-		tally.skipped += uint64(len(item.samples))
-		return applyLiveness(tx, scope, cfg, item.receivedMS, s.alerts.Resolve)
+	diskLow := s.db.DiskLow()
+	if diskLow && item.replay {
+		return db.ErrDiskLow
 	}
 	state, err := readState(ctx, tx)
 	if err != nil {
@@ -101,12 +98,24 @@ func (s *Service) writeItem(tx *db.Tx, item *ingestItem, working map[string]late
 		return err
 	}
 	window := newAdmissionWindow(tx.Now(), opts.RetentionRawH, state.rawPrunedBefore)
+	last := s.lastObservation(item, working)
 	var live []sample
 	outside := 0
 	for _, obs := range item.samples {
 		if !window.allows(obs.ts) {
 			outside++
 			tally.skipped++
+			continue
+		}
+		if diskLow {
+			tally.skipped++
+			if obs.ts <= last.evaluation.lastTS {
+				continue
+			}
+			if obs, err = s.admitDetails(tx, scope, cfg, obs); err != nil {
+				return err
+			}
+			live = append(live, obs)
 			continue
 		}
 		crowded, err := sampleCrowded(ctx, tx, scope, obs.ts, cfg.sampleInterval)
@@ -126,10 +135,7 @@ func (s *Service) writeItem(tx *db.Tx, item *ingestItem, working map[string]late
 			continue
 		}
 		tally.stored++
-		if obs.disks, err = s.admitDisks(tx, scope, cfg, obs.disks); err != nil {
-			return err
-		}
-		if obs.temps, err = s.admitTemps(tx, scope, obs.temps); err != nil {
+		if obs, err = s.admitDetails(tx, scope, cfg, obs); err != nil {
 			return err
 		}
 		if err := recordTiersAndDirty(tx, scope, state, obs); err != nil {
@@ -144,16 +150,6 @@ func (s *Service) writeItem(tx *db.Tx, item *ingestItem, working map[string]late
 	}
 	if err := applyLiveness(tx, scope, cfg, item.receivedMS, s.alerts.Resolve); err != nil {
 		return err
-	}
-	last, ok := working[scope.id]
-	if !ok {
-		s.mu.RLock()
-		last = s.latest[scope.id]
-		s.mu.RUnlock()
-		last.evaluation = last.evaluation.clone()
-	}
-	if last.tokenGen != item.peer.TokenGen {
-		last = latestObservation{tokenGen: item.peer.TokenGen}
 	}
 	newest := item.samples[len(item.samples)-1].ts
 	skewed := last.clockSkew != nil
@@ -176,6 +172,31 @@ func (s *Service) writeItem(tx *db.Tx, item *ingestItem, working map[string]late
 	}
 	working[scope.id] = last
 	return nil
+}
+
+// lastObservation returns the server's newest observation, with an evaluation the caller may change.
+func (s *Service) lastObservation(item *ingestItem, working map[string]latestObservation) latestObservation {
+	last, ok := working[item.peer.ServerID]
+	if !ok {
+		s.mu.RLock()
+		last = s.latest[item.peer.ServerID]
+		s.mu.RUnlock()
+		last.evaluation = last.evaluation.clone()
+	}
+	if last.tokenGen != item.peer.TokenGen {
+		return latestObservation{tokenGen: item.peer.TokenGen}
+	}
+	return last
+}
+
+// admitDetails applies the hub's mount and sensor limits to a sample.
+func (s *Service) admitDetails(tx *db.Tx, scope serverScope, cfg serverConfig, obs sample) (sample, error) {
+	var err error
+	if obs.disks, err = s.admitDisks(tx, scope, cfg, obs.disks); err != nil {
+		return obs, err
+	}
+	obs.temps, err = s.admitTemps(tx, scope, obs.temps)
+	return obs, err
 }
 
 func recordTiersAndDirty(tx *db.Tx, scope serverScope, state metricsState, obs sample) error {

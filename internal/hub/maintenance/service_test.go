@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"math"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -18,10 +19,16 @@ import (
 
 func setup(t *testing.T) (*Service, *db.DB, *clock.Fake) {
 	t.Helper()
+	return setupDisk(t, 0)
+}
+
+// setupDisk is setup with a floor of free disk space.
+func setupDisk(t *testing.T, minFree uint64) (*Service, *db.DB, *clock.Fake) {
+	t.Helper()
 	start := time.Date(2026, 1, 1, 12, 5, 0, 0, time.UTC)
 	c := clock.NewFake(start)
 	dir := t.TempDir()
-	d := migrated.Open(t, db.Options{Path: filepath.Join(dir, "watchet.db"), Clock: c})
+	d := migrated.Open(t, db.Options{Path: filepath.Join(dir, "watchet.db"), Clock: c, MinFreeBytes: minFree})
 	return New(d, c, nil), d, c
 }
 
@@ -158,6 +165,37 @@ func TestS1_MNT_2_S1_MNT_4_S1_MNT_6_PrunePurgeRestore(t *testing.T) {
 	}
 	if !strings.Contains(report.String(), "1 pending notification skipped") {
 		t.Fatalf("restore report = %q", report.String())
+	}
+}
+
+func TestS1_MNT_1_LowDiskReturnsEveryFreePage(t *testing.T) {
+	for _, low := range []bool{false, true} {
+		var minFree uint64
+		if low {
+			minFree = math.MaxUint64
+		}
+		s, d, _ := setupDisk(t, minFree)
+		ctx := t.Context()
+		if err := d.CheckDisk(ctx); (err != nil) != low {
+			t.Fatalf("disk check with a floor of %d bytes = %v", minFree, err)
+		}
+		for _, query := range []string{
+			`CREATE TABLE filler (data BLOB)`, `INSERT INTO filler VALUES (zeroblob(12000000))`, `DROP TABLE filler`,
+		} {
+			if err := d.Write(ctx, func(tx *db.Tx) error {
+				_, err := tx.ExecContext(ctx, query)
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := s.hourly(ctx); err != nil {
+			t.Fatal(err)
+		}
+		var free int
+		if err := d.Reader().QueryRowContext(ctx, "PRAGMA freelist_count").Scan(&free); err != nil || (free == 0) != low {
+			t.Fatalf("free pages after the hourly run with low disk %t = %d, %v", low, free, err)
+		}
 	}
 }
 

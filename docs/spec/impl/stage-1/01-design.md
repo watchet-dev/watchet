@@ -156,7 +156,7 @@ All four calls take `(ctx, tx, …)`, use `tx.Now()` for time, and write only th
   matched rule has `repeat_s > 0` and `last_notified_ms + repeat_s·1000 ≤ now`, queue `reminder` through the same
   routing and mute rules and set `last_notified_ms`. A channel that still has a pending row of the incident (the
   hub is offline, a send waits for its retry) gets no reminder on top of it. The same run first sends the messages
-  a mute held back (S1-ENG-12).
+  a mute held back (S1-ENG-12). A low disk (`S0-DB-18`) stops neither.
 - **S1-ENG-16** Restart: the engine keeps no state in memory between calls; every call reads the open incident
   by key inside the transaction, so a restart needs no reload step. The partial unique index
   `incidents_open` turns a concurrent duplicate insert into a constraint error, which `Open` retries once as an
@@ -283,7 +283,7 @@ advances the watermark.
 - **S1-MNT-1** Job `maintenance_hourly` on Stage 0 `jobs`, cron `5 * * * *` UTC, timeout 50 min. For each task in
   registration order: `Rollup` for every closed hour after its watermark (none stored → only the previous hour),
   advancing `maintenance_state.watermark_ms` after each hour in the same write; then every `Prune`; then
-  purges (S1-MNT-4); then `PRAGMA incremental_vacuum(2000)`. A failing task is logged and the rest still run;
+  purges (S1-MNT-4); then `PRAGMA incremental_vacuum(2000)`, repeated until no free page is left while the disk is low (`S0-DB-18`). A failing task is logged and the rest still run;
   the run counts as successful only when every step succeeded.
 - **S1-MNT-2** Prune deletes in chunks of at most 5000 rows, each chunk its own `db.WriteLow`, and never deletes a
   row with a time at or after the task's watermark. Platform task `platform`: resolved `incidents` with

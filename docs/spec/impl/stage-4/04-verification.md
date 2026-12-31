@@ -162,7 +162,7 @@ Stage 0's checklist items 1, 2, 4, 5, 6, 7, 11 apply as written. In addition:
 3. Every row of the table above maps to a named test.
 4. No log line, error, metric label or audit meta on the ingest path carries event content (read every log call in
    `errtrack`).
-5. One `db.WriteLow` per envelope; no network I/O inside it; engine calls happen only inside it and in the test
+5. One `db.WriteGrowth` per envelope; no network I/O inside it; engine calls happen only inside it and in the test
    event's transaction.
 6. Fixture captures hold no host name, user name or address beyond loopback and the synthetic apps' values.
 7. `RawBody` and `CORS` change no existing route: the Stage 0 router tests pass unchanged, and `CORS` cannot be

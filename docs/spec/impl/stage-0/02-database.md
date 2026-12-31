@@ -32,7 +32,8 @@ type Options struct {
 func Open(ctx context.Context, o Options) (*DB, error)                      // opens and sets pragmas; does not migrate
 func (d *DB) Migrate(ctx context.Context, snapshotDir, binVersion string) (MigrateResult, error)
 func (d *DB) Write(ctx context.Context, fn func(tx *Tx) error) error         // normal priority
-func (d *DB) WriteLow(ctx context.Context, fn func(tx *Tx) error) error      // low priority (Stage 4 ingest)
+func (d *DB) WriteLow(ctx context.Context, fn func(tx *Tx) error) error      // low priority (background work)
+func (d *DB) WriteGrowth(ctx context.Context, fn func(tx *Tx) error) error   // WriteLow, refused on a low disk (S0-DB-18)
 func (d *DB) Reader() Querier                                                // the read pool
 func (d *DB) Snapshot(ctx context.Context, dstPath string) error             // VACUUM INTO on a snapshot connection
 func (d *DB) DiskLow() bool
@@ -111,9 +112,11 @@ Store functions take a `Querier` for reads (so they work on the read pool and in
 ## Disk and WAL limits
 
 - **S0-DB-18** Job `disk_check` (every 30 s) reads the free bytes of the data dir's filesystem (`statfs`). Below
-  `WATCHET_MIN_FREE_MB`: health component `disk` fails with detail `free <n> MB < <min> MB`, `WriteLow` returns
-  `ErrDiskLow` without queueing, self-backups refuse to start; normal writes continue so an admin can still sign
-  in and act. The state clears when free space is ≥ the minimum + 10 % (hysteresis). Tested with an injected
+  `WATCHET_MIN_FREE_MB`: health component `disk` fails with detail `free <n> MB < <min> MB`, `WriteGrowth` and
+  batchers with `Growth` return `ErrDiskLow` without queueing, self-backups refuse to start. `WriteGrowth` is only for
+  new data the hub can do without (error events, replayed metrics). `Write` and `WriteLow` go on: an admin can sign in
+  and act, and pruning, purges, missed-backup detection, command timeouts, held alerts and reminders do not wait for
+  free space (owner, 2026-12-31). The state clears when free space is ≥ the minimum + 10 % (hysteresis). Tested with an injected
   `statfs` func.
 - **S0-DB-19** The WAL is capped by `journal_size_limit` (64 MiB) after checkpoints. When the `-wal` file exceeds
   256 MiB, a warning is logged at most once per hour with its size (a sign of a reader holding a snapshot).

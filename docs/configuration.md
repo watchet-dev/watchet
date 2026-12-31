@@ -26,7 +26,7 @@ there is one, overrides its variable.
 | `WATCHET_HEARTBEAT_URL` | | unset: no pings | External dead-man's switch URL (HTTPS) the hub pings while it is healthy |
 | `WATCHET_TELEGRAM_API_URL` | | `https://api.telegram.org` | Telegram Bot API base URL; HTTPS, or HTTP on a loopback host |
 | `WATCHET_CHECKS_CONCURRENCY` | | `8` | Workers shared by site checks, 1–64 |
-| `WATCHET_MIN_FREE_MB` | | `512` | Free space the hub keeps on the data disk, in MiB. Below it the disk check fails, error ingest is refused and self-backups stop |
+| `WATCHET_MIN_FREE_MB` | | `512` | Free space the hub keeps on the data disk, in MiB. Below it the disk check fails, error ingest is refused, server metrics are not stored (their alerts go on) and self-backups stop |
 | `WATCHET_BACKUP_MIN_FREE_GB` | | `5` | Free space, in GiB, below which the hub refuses database backup uploads (or 10% of the disk, whichever is larger; it also refuses them with fewer than 10% of the inodes free); must be above `WATCHET_MIN_FREE_MB` |
 | `WATCHET_BACKUP_MIN_KEEP_DAYS` | | `14` | Snapshots younger than this many days, by the time the hub received them, cannot be deleted, 1–365 |
 | `WATCHET_BACKUP_MIN_KEEP_LAST` | | `3` | The newest snapshots of a backup the hub tells the agent to keep, whatever the retention, 1–100 |

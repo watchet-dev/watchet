@@ -400,11 +400,27 @@ func TestS0_DB_18_DiskGuard(t *testing.T) {
 	if err := d.CheckDisk(ctx); err == nil || !strings.Contains(err.Error(), "free 97 MB < 100 MB") || !d.DiskLow() {
 		t.Fatalf("CheckDisk = %v, low = %t", err, d.DiskLow())
 	}
-	if err := d.WriteLow(ctx, func(*Tx) error { return errors.New("low-priority write ran") }); !errors.Is(err, ErrDiskLow) {
-		t.Fatalf("low write = %v", err)
+	if err := d.WriteGrowth(ctx, func(*Tx) error { return errors.New("growth ran") }); !errors.Is(err, ErrDiskLow) {
+		t.Fatalf("growth write = %v", err)
 	}
-	if err := d.Write(ctx, func(*Tx) error { return nil }); err != nil {
-		t.Fatal(err)
+	for _, write := range []func(context.Context, func(*Tx) error) error{d.Write, d.WriteLow} {
+		if err := write(ctx, func(*Tx) error { return nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, growth := range []bool{true, false} {
+		b := NewBatcher(d, BatcherOptions{Name: "guard", FlushEvery: time.Hour, MaxRows: 1, QueueCap: 1, Low: !growth, Growth: growth},
+			func(*Tx, []int) error { return nil })
+		done := make(chan error, 1)
+		if err := b.Add(1, func(err error) { done <- err }); err != nil {
+			t.Fatal(err)
+		}
+		if err := b.Stop(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-done; errors.Is(err, ErrDiskLow) != growth {
+			t.Fatalf("batch with growth %t = %v", growth, err)
+		}
 	}
 	free = 109 << 20
 	if err := d.CheckDisk(ctx); err == nil || !d.DiskLow() {
@@ -414,7 +430,7 @@ func TestS0_DB_18_DiskGuard(t *testing.T) {
 	if err := d.CheckDisk(ctx); err != nil || d.DiskLow() {
 		t.Fatalf("disk did not recover: %v", err)
 	}
-	if err := d.WriteLow(ctx, func(*Tx) error { return nil }); err != nil {
+	if err := d.WriteGrowth(ctx, func(*Tx) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 }

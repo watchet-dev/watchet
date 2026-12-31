@@ -220,7 +220,7 @@ Every table, route, message type and screen is owned by exactly one area. How to
 these registries, never by quietly editing a platform package; a feature that needs a platform change gets it
 in the platform spec first, then in code.
 
-- Foundation (Stage 0): the module registry, nav, settings and health registries, `db.Write` / `db.WriteLow`,
+- Foundation (Stage 0): the module registry, nav, settings and health registries, `db.Write` / `db.WriteLow` / `db.WriteGrowth`,
   `Tx.AfterCommit`, the batcher, the clock, the rate limiter, workspace lifecycle hooks, `selfbackup.OnRestore`
   and the overview content slot.
 - Platform (Stage 1): `alerting.RegisterKind` / `RegisterSource`, `maintenance`, `egress`, `netcheck`, `quota`,

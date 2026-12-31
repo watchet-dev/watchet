@@ -134,7 +134,7 @@ knows they are deliberate.
 | 16 | Acceptance on the Pi 5 plus amd64 collectors in CI; the amd64 host run comes later | owner, 2026-12-05 |
 | 17 | NFR `S3-8`: the combined Pi load profile for sites and metrics | owner, 2026-12-05 |
 | 18 | Batcher sizes count messages, not rows: live `FlushEvery` 5 s, 20 messages, queue 100; replay 5 s, 5 messages, queue 20 | the Stage 0 batcher counts items; 5 s keeps `S3-3` within 20 s with margin |
-| 19 | Liveness counts every verified live message by its hub receipt time; samples older than min(24 h, `retention_raw_h`) or than the recorded prune boundary are not admitted; under the disk guard live samples are not stored but status is kept | a resent or replayed message stores nothing twice; dedupe keys must outlive the admission window |
+| 19 | Liveness counts every verified live message by its hub receipt time; samples older than min(24 h, `retention_raw_h`) or than the recorded prune boundary are not admitted; under the disk guard live samples are not stored but status and alerts are kept | a resent or replayed message stores nothing twice; dedupe keys must outlive the admission window |
 | 20 | Storage bounds of `S3-DB-5` (80 MB for 24 h raw + 7 d of minute rows, 50 MB per year of hour rows, 10 servers) replace "≈ 28 MB + 13 MB/year" | the estimate left out key and page overhead; the owner kept the text key (2026-12-05): an integer key would save about 10–15 % and is not worth the complexity |
 
 ## Work packages

@@ -81,7 +81,7 @@ func (s *Service) commitWithCheck(ctx context.Context, auth authenticatedProject
 		return "", nil
 	}
 	var issueID string
-	err := s.db.WriteLow(db.WithOp(ctx, "errors.ingest"), func(tx *db.Tx) error {
+	err := s.db.WriteGrowth(db.WithOp(ctx, "errors.ingest"), func(tx *db.Tx) error {
 		p, err := check(tx)
 		if err != nil {
 			return err

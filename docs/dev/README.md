@@ -16,8 +16,9 @@ Pages for people who change Watchet itself. The user guides are listed in the
 
 - Append an app module in [the registry](../../internal/hub/app/registry.go). Modules register routes, hooks,
   health checks and jobs before start. Shutdown is in reverse registration order.
-- Keep SQL in stores. Use `db.Write` for normal writes and `db.WriteLow` for low-priority ingestion. Run
-  post-commit work through `Tx.AfterCommit`. Use the batcher for time-series writes.
+- Keep SQL in stores. Use `db.Write` for normal writes, `db.WriteLow` for background work (cleanup, detection,
+  repairs) and `db.WriteGrowth` for new data the hub refuses while its disk is low. Run post-commit work through
+  `Tx.AfterCommit`. Use the batcher for time-series writes.
 - Use the shared clock and rate limiter. Register scheduled work in the job runner and component checks in the
   health registry.
 - Register every route with a policy. Use `RegisterMachineAuth` for a machine credential and `RegisterAction`
