@@ -109,7 +109,11 @@ func LongRead(d time.Duration) RouteOption // raises the read deadline of the ro
   connection hijacked (`Connection: Upgrade`, `Upgrade: tcp`); `stdin` is copied into the connection and then the
   write side is closed (`CloseWrite`); the multiplexed stream (8-byte frame headers) is split into `stdout` and
   `stderr` without buffering more than one frame of at most 1 MiB; at EOF `GET /exec/{id}/json` gives `ExitCode`.
-  A container that is missing or not running → an error naming it. The context ending closes the connection.
+  A container that is missing or not running → an error naming it. The context ending closes the connection. Docker
+  lets the process go on after that, so `docker-exec` (`S5-DMP-3`) starts the tool through `sh`, which reports its
+  process number on the first line of stderr, and a run that ends early stops that process through another exec.
+  `dump-check` and the test dump of setup send SIGTERM first and SIGKILL 8 or 10 s later, so there is time for it. A
+  container without a shell (`sh -c :` fails) runs the tool directly, and nothing can stop it early.
   Tested against a fake Docker API on a unix socket that sends interleaved and split frames and echoes stdin.
 
 ## Storage constants
@@ -712,7 +716,7 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
   | postgres, `docker` | `watchet-agent docker-exec [--env PGPASSWORD] <container> -- pg_dump -Fc --no-owner -U <user> -d "dbname='<database>'"` | `PGPASSWORD` in the environment, only with a `password_file` |
   | mysql, `host`/`socket` | `<mariadb-dump or mysqldump> --defaults-extra-file=<tmp> --single-transaction --quick --no-tablespaces --routines --triggers --events <database>` | the 0600 temp file holds `[client]` `user`, `password`, `host`/`port` or `socket` |
   | mysql, `docker` | `watchet-agent docker-exec --env MYSQL_PWD <container> -- <tool> --user=<user> --single-transaction --quick --no-tablespaces --routines --triggers --events <database>` | `MYSQL_PWD` in the environment |
-  | sqlite | `sqlite3 -bail <path> ".backup <tmp>"`, then `sqlite3 <tmp> "PRAGMA integrity_check"` must print `ok`; an idle WAL database as below | — |
+  | sqlite | `sqlite3 -bail <path> ".timeout 30000" ["BEGIN; SELECT …"] ".backup <tmp>"`, then `sqlite3 <tmp> "PRAGMA integrity_check"` must print `ok`; an idle WAL database as below | — |
 
   The MySQL tool is the first of `mariadb-dump`, `mysqldump` that exists (inside the container for `docker`).
   `mysqldump` is never given `--databases`, so the dump restores into any database name. The database is passed
@@ -727,6 +731,13 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
   absence of `-wal` are the same after it. A copy during which the database changed, and a plain one that failed while
   the database became idle, are repeated, each time as the file is then; after 3 tries the dump fails. The test dump
   of `S5-SET-12` does the same.
+
+  `.backup` starts over whenever another process commits. In WAL mode with a `-wal` present it runs inside a read
+  transaction, which blocks no writer. Without WAL that transaction locks the writers out, so only the last try uses
+  it (owner, 2026-12-31). A try before it gets a quarter of the remaining time; a lock error is followed by the next
+  try, the end of that time by the last one. A last try that meets a lock fails with "the sqlite database is locked by
+  another process". A path that is not a regular file fails with "the sqlite database is not a regular file" before
+  `sqlite3` starts, and is never opened in a way that waits.
 - **S5-DMP-2** `watchet-agent dump-check --type postgres|mysql|sqlite (--file <f> | -- <argv>)`: runs `argv` (or
   reads `f`), copies its stdout to its own stdout through a 256 KiB buffer, keeps the first 16 bytes and the last
   4 KiB, and passes stderr through. Marks: postgres starts with `PGDMP`; sqlite with `SQLite format 3\0`; mysql's
@@ -748,6 +759,13 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
 - **S5-DMP-7** Unit tests: argv builders per type and placement (no `--databases`, `--no-tablespaces` present, no
   secret); `dump-check` with a missing head, a missing trailer, a failing tool and a good stream of 1 GiB generated
   on the fly with constant memory; `docker-exec` exit codes; temp file modes.
+- **S5-DMP-8** Before a SQLite copy the free space of the target's file system must hold the database with its `-wal`
+  and a reserve: 1 GiB or a twentieth of the file system, whichever is more, but never more than the copy itself. Else
+  the run fails with "not enough free space in <dir> for a copy of the database: needs X, free Y" and nothing is
+  written. The test dump of `S5-SET-12` lies under `/var/tmp`, not in `/tmp`, which is often kept in memory.
+- **S5-DMP-9** `pg_dump` as `watchet_backup` to a loopback address gets `PGREQUIREAUTH=!password`: while PostgreSQL is
+  down, any local program can listen on its port and ask for the password in clear text. libpq before 16 ignores the
+  variable. Other users and hosts are left alone, since a server may ask for clear text on purpose.
 
 ## Agent: `backup setup` and `backup password` (`internal/agent/backup/setup`)
 

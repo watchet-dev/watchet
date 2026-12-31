@@ -110,6 +110,10 @@ func TestS5_DMP_4_S5_DMP_6_RealResticBackupThroughHub(t *testing.T) {
 		writeExecutable(t, filepath.Join(tools, tool), helper+tool+` "$@"`)
 	}
 	file := filepath.Join(etc, "databases.yaml")
+	embedded := filepath.Join(etc, "app.sqlite")
+	if err := os.WriteFile(embedded, []byte("SQLite format 3\x00fixture-sqlite"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	config := fmt.Appendf(nil, `sources:
   - name: shop
     type: postgres
@@ -123,13 +127,13 @@ func TestS5_DMP_4_S5_DMP_6_RealResticBackupThroughHub(t *testing.T) {
     password_file: %[1]s
   - name: embedded
     type: sqlite
-    path: /fixture/app.sqlite
+    path: %[2]s
   - name: container
     type: postgres
     database: fixture
     docker: fixture-db
     password_file: %[1]s
-`, filepath.Join(secrets, "database.pw"))
+`, filepath.Join(secrets, "database.pw"), embedded)
 	if err := os.WriteFile(file, config, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -215,8 +219,8 @@ func runDumpCheckFixture() {
 	case "mariadb-dump":
 		fmt.Print("SELECT 1;\n-- Dump completed\n")
 	case "sqlite3":
-		if len(args) == 3 && args[0] == "-bail" {
-			name, err := strconv.Unquote(strings.TrimPrefix(args[2], ".backup "))
+		if command, ok := strings.CutPrefix(args[len(args)-1], ".backup "); ok && args[0] == "-bail" {
+			name, err := strconv.Unquote(command)
 			if err != nil || os.WriteFile(name, []byte("SQLite format 3\x00fixture-sqlite"), 0o600) != nil {
 				os.Exit(2)
 			}
@@ -244,7 +248,16 @@ func fixtureDockerSocket(t *testing.T) string {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /containers/fixture-db/exec", func(w http.ResponseWriter, r *http.Request) {
 		var request struct{ Cmd, Env []string }
-		if err := json.NewDecoder(r.Body).Decode(&request); err != nil || len(request.Cmd) < 2 || request.Cmd[0] != "pg_dump" ||
+		err := json.NewDecoder(r.Body).Decode(&request)
+		if len(request.Cmd) > 2 && request.Cmd[0] == "sh" {
+			if request.Cmd[2] == ":" {
+				w.WriteHeader(http.StatusCreated)
+				_, _ = io.WriteString(w, `{"Id":"shell"}`)
+				return
+			}
+			request.Cmd = request.Cmd[min(4, len(request.Cmd)):]
+		}
+		if err != nil || len(request.Cmd) < 2 || request.Cmd[0] != "pg_dump" ||
 			strings.Contains(strings.Join(request.Cmd, " "), "database-fixture-value") {
 			t.Error("invalid Docker exec argv")
 			http.Error(w, "invalid exec", http.StatusBadRequest)
