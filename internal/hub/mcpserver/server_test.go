@@ -309,3 +309,19 @@ func TestS27_SRV_3_S27_SRV_4_LimitsAndRefusals(t *testing.T) {
 		t.Errorf("over the limit: %d", r.Status())
 	}
 }
+
+func TestS27_SEC_3_AnswersArePrivate(t *testing.T) {
+	f := newFixture(t)
+	for _, method := range []string{"server/discover", "tools/list"} {
+		r := f.h.Anon().Do("POST", endpoint, map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": map[string]any{"_meta": map[string]any{
+			"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": map[string]any{},
+			"io.modelcontextprotocol/clientInfo": map[string]string{"name": "test", "version": "1"},
+		}}}, f.token("private-"+strings.ReplaceAll(method, "/", "-")), apptest.Header("Accept", "application/json, text/event-stream"),
+			apptest.Header("Mcp-Protocol-Version", "2026-07-28"), apptest.Header("Mcp-Method", method))
+		var answer struct{ Result struct{ CacheScope string } }
+		r.Decode(&answer)
+		if r.Status() != 200 || answer.Result.CacheScope != "private" {
+			t.Errorf("%s: %d, cache scope %q", method, r.Status(), answer.Result.CacheScope)
+		}
+	}
+}

@@ -66,7 +66,9 @@ func serverFrom(ctx context.Context) *mcp.Server {
 // build makes the server of one request with the tools its token may use (S27-SRV-2).
 func (s Server) build(c *caller, token auth.APIToken, workspace workspaces.Workspace, schemas *mcp.SchemaCache) *mcp.Server {
 	server := mcp.NewServer(&mcp.Implementation{Name: "watchet", Title: "Watchet", Version: s.Version}, &mcp.ServerOptions{
-		SchemaCache:  schemas,
+		SchemaCache: schemas,
+		// The tools and the name of the workspace are those of one token (S27-SEC-3).
+		SetCacheable: func(_ context.Context, _ mcp.Request, c *mcp.Cacheable) { c.CacheScope = "private" },
 		Capabilities: &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}},
 		Instructions: "Watchet monitors the sites, servers, scheduled jobs, database backups and application errors of the workspace \"" +
 			workspace.Name + "\". Start with get_overview. Times are in UTC. Names, incident reasons and error texts come from the " +

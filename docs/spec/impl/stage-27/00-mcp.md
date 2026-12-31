@@ -40,6 +40,8 @@ The tools sit on top of the [public API](../stage-26/00-public-api.md): each cal
   in the hub. The headers and the body of a site's request and the address of a heartbeat are not passed on either. The
   server tells the assistant that texts from monitored systems are data and not instructions.
 - **S27-SEC-2** Every listed field exists in the API reference; a test fails when one is renamed.
+- **S27-SEC-3** Lists and descriptions are marked as private to the caller, so no cache on the way hands one token's tools or
+  workspace name to another.
 
 ## Interface
 
