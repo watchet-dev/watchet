@@ -195,8 +195,9 @@ Per target, after each TLS check, in the result transaction. `warn` and `crit` a
 **verified** when `ChainValid` and `HostnameOK` are true and now lies inside its validity window.
 
 - **S2-SSL-0** A connected result whose `Serial` differs from a non-empty stored serial first resolves the
-  target's open `ssl_expiry` and `ssl_invalid` with reason `certificate replaced`, then evaluates the new
-  certificate (`S2-SSL-1`, `S2-SSL-2`). One message per level therefore holds per certificate.
+  target's open `ssl_expiry` with reason `certificate replaced`, then evaluates the new certificate (`S2-SSL-1`,
+  `S2-SSL-2`); its open `ssl_invalid` is resolved with that reason only when the new certificate is verified. One
+  message per level therefore holds per certificate.
 - **S2-SSL-1** Connected and not verified → `Open(ssl_invalid, critical)` with reason `expired`, `not yet valid`,
   `untrusted chain` or `hostname mismatch` (the first that applies, in that order). Connected and verified →
   `Resolve(ssl_invalid)`.
@@ -211,6 +212,13 @@ Per target, after each TLS check, in the result transaction. `warn` and `crit` a
   addresses are unknown (`S2-RUN-7`) writes only that error and `last_checked_ms`.
 - **S2-SSL-4** Linking the first site to a target, and disabling a target, reset `consecutive_conn_fails` to 0 and
   resolve its `ssl_unreachable` in the same transaction (reason `linked` / `disabled`).
+- **S2-SSL-6** The state shown for a target rests on what is known of its certificate: a check that says nothing
+  (`hub offline`, `S2-RUN-7`) leaves it, and is repeated 5 minutes later instead of at the next slot. A failed connect
+  shows `error`, unless the known certificate expired (`expired`) or is within the warning threshold (`expiring`); the
+  error is shown beside it. Without any known certificate the state is `pending`, after a failed connect `error`.
+- **S2-SSL-7** An `ssl_expiry` or `domain_expiry` that ends because the warning threshold was lowered, the certificate or
+  the date being the same, resolves with reason `expiry threshold cleared`: the message says that the alert closed, not
+  that something was renewed.
 - **S2-SSL-5** Every SSL event: `SourceType` `ssl`, `SourceID` the target id, `SourceName` `host:port`, `URL`
   `/w/<slug>/ssl`.
 
@@ -342,7 +350,7 @@ func (s *Scheduler) Stop(ctx context.Context) error
   paused.
 - **S2-RUN-5** Check-now (route) uses `RunNow` and returns the committed outcome: `applied` or
   `stored_uncounted` → 200 with the row; `dropped` because the site is gone → 404; paused meanwhile → 409
-  `site_paused`; writer full → 503 `busy`. No outcome within the site's timeout + 5 s → 504 `check_timeout`
+  `site_paused`; writer full → 503 `busy`. No outcome within the site's timeout + 7 s → 504 `check_timeout`
   (`httpx` accepts this code for 504 next to `agent_timeout`, with no details).
 - **S2-RUN-6** Test draft (route) runs `probe.HTTP.Check` with the draft's fields and the caller's workspace
   policy inside `Scheduler.Do`, so it shares the worker pool and the start spacing; no free slot within 5 s →
@@ -352,6 +360,15 @@ func (s *Scheduler) Stop(ctx context.Context) error
   leaves the status, counters and incidents unchanged. A target the policy refuses keeps counting (`S2-A6`). Test:
   a hub whose machine URL does not resolve, a public and a private target, and a webhook channel → the public site
   keeps its status, the private one goes `down`, and the delivery of that alert waits for its retry.
+- **S2-RUN-8** A failure that may come from a name lookup (`timeout`, `dns: lookup failed`, `dns: server not found`, and
+  for a DNS check through the hub's resolver also `connect: …` and `dns: query refused`) of a target given by name also asks whether the hub can
+  resolve names, alongside the confirm of `S2-RUN-3` and within the same 4 s: it looks up the target's name again and,
+  after an error or 2 s without an answer, asks every name server of the hub for a random name under `example.com`. Any
+  answer to either, "no such name" included, means that it can, so the broken domain of one site still counts. A server
+  that only reports failures (SERVFAIL, REFUSED) does not count as an answer: a forwarder says so when the servers
+  behind it are silent. No answer → the result is stored as offline (`S2-RUN-3`). The same holds for SSL runs.
+- **S2-RUN-9** A run whose workspace is not `active` starts no probe and stores nothing, also in the moment between the
+  commit of a suspension and the removal of its plans.
 
 ## Uptime maths (`sites`)
 
@@ -369,7 +386,9 @@ read routes share it.
   over those checks' latency (0 when none). For the current hour the end is now, and the unseen rest of the hour
   counts as neither known nor unknown (it is left out of every sum).
 - **S2-UP-3** Uptime over a set of hours = `1 − Σdown_s / Σknown_s` with `known_s = hour seconds − paused_s −
-  unknown_s − maint_s` (downtime inside maintenance windows, S20-UP-1), rounded to 4 decimals; `null` when `Σknown_s` is 0. Windows are hour-aligned: `h24` = the current
+  unknown_s − maint_s` (downtime inside maintenance windows, S20-UP-1), rounded down to 4 decimals, so that
+  downtime never reads as 100 %; `null` when `Σknown_s` is 0. The status pages and reports of Stage 21 show the same figure.
+  Windows are hour-aligned: `h24` = the current
   hour plus the 23 before it, `d7`, `d30`, `d90` the same with 168, 720, 2160 hours. A UTC day's `pct` uses its
   hours the same way; `avg_ms` = the checks-weighted mean of its hours (`null` without checks); `partial` =
   `Σknown_s / (day seconds − Σpaused_s − Σmaint_s) < 0.5`, false when the whole day was paused or in maintenance
@@ -419,6 +438,10 @@ read routes share it.
   target and its incidents, `enabled` flag and certificate history.
 - **S2-LNK-3** A user-created target whose host and port a site later uses is linked, not duplicated, and keeps
   `auto_created` 0.
+- **S2-LNK-4** A change that leaves a target with paused sites only (a pause, or the removal of its last unpaused site)
+  stops its checks, so the same transaction calls `ResolveAll("ssl", id, "paused")` and clears its domain evaluation.
+  While one linked site is not paused, its incidents stay. A resumed site brings its target's checks back, and they
+  open anew what is still wrong. A certificate checked by hand meanwhile (S2-RUN-4) is stored and opens nothing.
 
 ## Maintenance, purge and lifecycle
 

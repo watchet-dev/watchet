@@ -592,10 +592,11 @@ func (reportsModule) Register(a *App, r *httpx.Router) error {
 		}
 		return service.Prune(ctx, now.AddDate(0, 0, -values.RetentionNotificationsD))
 	}
-	return errors.Join(reportsapi.Routes{DB: a.DB, Access: a.Access, Reports: service}.Register(r),
+	return errors.Join(reportsapi.Routes{DB: a.DB, Clock: a.Clock, Access: a.Access, Reports: service}.Register(r),
 		a.Jobs.Register(jobs.Job{Name: "reports", Schedule: jobs.Every(time.Minute), Timeout: 5 * time.Minute, Run: service.Run}),
 		a.Maintenance.Register(maintenance.Task{Name: "reports", Prune: prune}),
-		a.Maintenance.RegisterPurge("reports", service.Purge))
+		a.Maintenance.RegisterPurge("reports", service.Purge),
+		a.SelfBackup.OnRestore(reports.SkipRestored))
 }
 
 func (reportsModule) Start(context.Context) error { return nil }

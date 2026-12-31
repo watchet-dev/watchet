@@ -34,7 +34,7 @@ func (w words) percent(value *float64, lang string) string {
 	if value == nil {
 		return w.noData
 	}
-	text := strings.TrimRight(strings.TrimRight(strconv.FormatFloat(*value, 'f', 3, 64), "0"), ".")
+	text := strings.TrimRight(strings.TrimRight(strconv.FormatFloat(*value, 'f', 2, 64), "0"), ".")
 	if lang == "ru" {
 		return strings.Replace(text, ".", ",", 1) + " %"
 	}

@@ -127,6 +127,8 @@
 	{/each}
 	{#if selected.size}
 		<BulkBar
+			{slug}
+			ids={[...selected]}
 			kind={cfg.kind}
 			count={selected.size}
 			{groups}

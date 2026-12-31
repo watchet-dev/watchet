@@ -23,6 +23,9 @@ const (
 	sslExpiry      = "ssl_expiry"
 	sslInvalid     = "ssl_invalid"
 	sslUnreachable = "ssl_unreachable"
+	// thresholdCleared resolves an expiry alert of a certificate or domain that was not renewed: the threshold changed.
+	thresholdCleared = "expiry threshold cleared"
+	hubOffline       = "hub offline"
 )
 
 func evaluateTLS(target SSLTarget, result probe.TLSResult, now time.Time, warn, crit int, linked, offline bool) (SSLTarget, []alertAction) {
@@ -32,8 +35,10 @@ func evaluateTLS(target SSLTarget, result probe.TLSResult, now time.Time, warn, 
 	}
 
 	var actions []alertAction
+	verified := "certificate verified"
 	if target.Serial != "" && target.Serial != result.Serial {
-		actions = append(actions, sslResolve(sslExpiry, "certificate replaced"), sslResolve(sslInvalid, "certificate replaced"))
+		verified = "certificate replaced"
+		actions = append(actions, sslResolve(sslExpiry, verified))
 	}
 	target.LastOKMS = &result.CheckedMS
 	target.ConsecutiveConnFails, target.Error = 0, ""
@@ -48,10 +53,10 @@ func evaluateTLS(target SSLTarget, result probe.TLSResult, now time.Time, warn, 
 		actions = append(actions, alertAction{open: true, kind: sslInvalid, severity: alerting.Critical, reason: reason})
 		return target, actions
 	}
-	actions = append(actions, sslResolve(sslInvalid, "certificate verified"))
+	actions = append(actions, sslResolve(sslInvalid, verified))
 	days := certificateDaysLeft(after, now.UnixMilli())
 	if days > int64(warn) {
-		return target, append(actions, sslResolve(sslExpiry, "expiry threshold cleared"))
+		return target, append(actions, sslResolve(sslExpiry, thresholdCleared))
 	}
 	severity := alerting.Warning
 	if days <= int64(crit) {
@@ -65,7 +70,7 @@ func evaluateTLS(target SSLTarget, result probe.TLSResult, now time.Time, warn, 
 
 func failedTLS(target SSLTarget, reason string, linked, offline bool) (SSLTarget, []alertAction) {
 	if offline {
-		target.Error = "hub offline"
+		target.Error = hubOffline
 		return target, nil
 	}
 	target.Error = reason

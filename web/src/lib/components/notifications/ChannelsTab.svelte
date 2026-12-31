@@ -14,6 +14,7 @@
 	import ChannelDialog from './ChannelDialog.svelte';
 	import ChannelRow from './ChannelRow.svelte';
 	import ConfirmDialog from '#lib/components/common/ConfirmDialog.svelte';
+	import StoppedReports from '#lib/components/reports/StoppedReports.svelte';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { alertsPath } from './scope.js';
 
@@ -127,5 +128,7 @@
 			await api.del(alertsPath(slug, `/channels/${deleting?.id ?? ''}`));
 			await channels.refresh();
 		}}
-	/>
+	>
+		{#if slug}<StoppedReports {slug} channel={deleting?.id} />{/if}
+	</ConfirmDialog>
 {/if}

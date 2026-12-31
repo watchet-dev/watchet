@@ -25,7 +25,7 @@ func TestS20_UP_1_DowntimeInsideAWindowIsCountedApart(t *testing.T) {
 	var total uptimeTotals
 	total.add(h, start.Add(2*time.Hour))
 	// 45 minutes count, 15 of them down.
-	if got := total.pct(); got == nil || *got != 0.6667 {
+	if got := total.pct(); got == nil || *got != 0.6666 {
 		t.Fatalf("uptime = %v", got)
 	}
 }

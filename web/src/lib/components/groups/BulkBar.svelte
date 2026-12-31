@@ -9,6 +9,7 @@
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import type { BulkKind, Group } from '#lib/api/types/groups.js';
 	import ConfirmDialog from '#lib/components/common/ConfirmDialog.svelte';
+	import StoppedReports from '#lib/components/reports/StoppedReports.svelte';
 	import { MUTE_OPTIONS } from '#lib/components/common/mute.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
@@ -17,6 +18,9 @@
 	import { sortGroups } from './sections.js';
 
 	type Props = {
+		slug: string;
+		/** The selected items. */
+		ids: string[];
 		kind: BulkKind;
 		count: number;
 		groups: Group[];
@@ -26,7 +30,7 @@
 		onrun: (a: BulkArgs | 'new') => Promise<void>;
 		onclear: () => void;
 	};
-	let { kind, count, groups, canCreate, onrun, onclear }: Props = $props();
+	let { slug, ids, kind, count, groups, canCreate, onrun, onclear }: Props = $props();
 
 	let running = $state(false);
 	let delOpen = $state(false);
@@ -124,4 +128,6 @@
 	description={t('groups.bulk.delete.text')}
 	confirmLabel={t('groups.bulk.delete.confirm')}
 	onconfirm={() => onrun({ action: 'delete' })}
-/>
+>
+	{#if kind === 'sites'}<StoppedReports {slug} sites={ids} />{/if}
+</ConfirmDialog>

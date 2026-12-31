@@ -3,7 +3,10 @@ import { api, ws } from '#lib/api/http.js';
 import type { ReportSchedule, SlaReport } from '#lib/api/types/reports.js';
 import type { Delivery } from './form.js';
 
-export type ScheduleDraft = Omit<ReportSchedule, 'id' | 'next_ms' | 'created' | 'updated'>;
+export type ScheduleDraft = Omit<
+	ReportSchedule,
+	'id' | 'next_ms' | 'created' | 'updated' | 'problem'
+>;
 
 export type ReportQuery = {
 	from: string;

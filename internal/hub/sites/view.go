@@ -6,6 +6,7 @@ import (
 
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/settings"
+	"github.com/watchet-dev/watchet/internal/hub/sites/probe"
 )
 
 // SiteView includes the site's masked headers and summary. Its body replaces the stored one and is nil for a reader
@@ -70,13 +71,23 @@ func certificateView(target SSLTarget, linked []LinkedSite, now time.Time, warn,
 		days := certificateDaysLeft(*target.NotAfterMS, stamp)
 		view.DaysLeft = &days
 	}
+	// A check the hub could not make says nothing about the certificate; a failed connection does not make its known
+	// dates untrue, so expired and expiring win over it and the error is shown beside them (S2-SSL-6).
+	unreachable := target.Error != "" && target.Error != hubOffline && !probe.Unavailable(target.Error)
 	switch {
 	case target.LastCheckedMS == nil:
 		view.State = "pending"
-	case target.Error != "" || target.LastOKMS == nil || target.NotAfterMS == nil:
+	case target.LastOKMS == nil || target.NotAfterMS == nil:
 		view.State = "error"
+		if !unreachable {
+			view.State = "pending"
+		}
 	case *target.NotAfterMS <= stamp:
 		view.State = "expired"
+	case unreachable && *view.DaysLeft <= int64(warn):
+		view.State = "expiring"
+	case unreachable:
+		view.State = "error"
 	case target.ChainValid == nil || !*target.ChainValid || target.HostnameOK == nil || !*target.HostnameOK ||
 		target.NotBeforeMS != nil && *target.NotBeforeMS > stamp:
 		view.State = "invalid"

@@ -310,9 +310,23 @@ func (s *Service) queueTargetPlan(ctx context.Context, tx *db.Tx, ws, id string,
 		return db.ErrNotFound
 	}
 	plan := plans[0]
+	if workspace.Status == workspaces.Active && plan.scope.interval == 0 {
+		if err := s.stopTarget(ctx, tx, ws, id); err != nil {
+			return err
+		}
+	}
 	ctx = context.WithoutCancel(ctx)
 	tx.AfterCommit(func() { s.configure(ctx, plan.key, plan.scope, time.Time{}, immediate) })
 	return nil
+}
+
+// stopTarget resolves the certificate and domain incidents of a target that is no longer checked, since nothing could
+// resolve them until its checks go on, and clears its domain evaluation, so that they start anew (S2-LNK-4).
+func (s *Service) stopTarget(ctx context.Context, tx *db.Tx, ws, id string) error {
+	if err := s.engine.ResolveAll(ctx, tx, "ssl", id, "paused"); err != nil {
+		return err
+	}
+	return clearDomainCheck(ctx, tx, ws, id)
 }
 
 func (s *Service) retireTargetPlan(ctx context.Context, tx *db.Tx, id string, rev int64) {

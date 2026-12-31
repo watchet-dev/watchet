@@ -95,6 +95,14 @@ func setTargetGroup(ctx context.Context, tx *db.Tx, ws, id string, group *string
  AND auto_created=0`, group, tx.Now().UnixMilli(), ws, id))
 }
 
+// targetWatched reports whether checks of a target go on: it stands alone or has a site that is not paused.
+func targetWatched(ctx context.Context, q db.Querier, ws, id string) (bool, error) {
+	var watched bool
+	err := q.QueryRowContext(ctx, `SELECT count(s.id)=0 OR count(CASE WHEN s.paused=0 THEN 1 END)>0 FROM ssl_target_sites l
+ JOIN sites s ON s.id=l.site_id WHERE s.workspace_id=? AND l.ssl_target_id=?`, ws, id).Scan(&watched)
+	return watched, err
+}
+
 func deleteTarget(ctx context.Context, tx *db.Tx, ws, id string) error {
 	return affected(tx.ExecContext(ctx, "DELETE FROM ssl_targets WHERE workspace_id=? AND id=?", ws, id))
 }

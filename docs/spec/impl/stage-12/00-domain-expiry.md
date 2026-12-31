@@ -18,10 +18,10 @@ alert has source `ssl`, one incident per target (owner, 2026-12-16). A site with
 - **S12-CFG-2** A domain is checked only for a target whose certificate checks run: enabled, in an active
   workspace, with an unpaused linked site or none. A site without a target keeps its `check_domain` value and
   checks nothing until it links to one.
-- **S12-CFG-3** When a target's check stops (its switch or its sites' switches off, a site unlinked), its open
-  `domain_expiry` incident is resolved and its evaluation cleared; when the check starts again the target is
-  evaluated anew, from the cache or a new lookup. Disabling or deleting a target resolves the incident as for
-  its other alerts.
+- **S12-CFG-3** When a target's check stops (its switch or its sites' switches off, a site unlinked, its last
+  unpaused site paused), its open `domain_expiry` incident is resolved and its evaluation cleared; when the check
+  starts again the target is evaluated anew, from the cache or a new lookup. Disabling or deleting a target resolves
+  the incident as for its other alerts.
 
 ## Lookups
 

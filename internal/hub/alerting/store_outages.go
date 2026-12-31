@@ -17,8 +17,8 @@ type Outage struct {
 	EndMS    *int64
 }
 
-// Outages returns the open outages of the objects and those that ended since a time, the latest first. Certificates,
-// thresholds, backups and errors do not take an object down.
+// Outages returns the open outages of the objects and those that ended since a time, the open ones first, then
+// the latest. Certificates, thresholds, backups and errors do not take an object down.
 func Outages(ctx context.Context, q db.Querier, ws string, objects []windows.Object, since int64) ([]Outage, error) {
 	encoded, err := json.Marshal(objects)
 	if err != nil {
@@ -27,7 +27,7 @@ func Outages(ctx context.Context, q db.Querier, ws string, objects []windows.Obj
 	rows, err := q.QueryContext(ctx, `SELECT i.id,i.source_type,i.source_id,i.kind='site_degraded',i.started_ms,i.resolved_ms
  FROM incidents i JOIN json_each(?) o ON i.source_type=o.value->>'type' AND i.source_id=o.value->>'id'
  WHERE i.workspace_id=? AND i.kind IN ('site_down','site_degraded','heartbeat_down','server_offline')
- AND (i.state='open' OR i.resolved_ms>=?) ORDER BY i.started_ms DESC,i.id DESC LIMIT 500`, string(encoded), ws, since)
+ AND (i.state='open' OR i.resolved_ms>=?) ORDER BY i.state='open' DESC,i.started_ms DESC,i.id DESC LIMIT 500`, string(encoded), ws, since)
 	if err != nil {
 		return nil, err
 	}

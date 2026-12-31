@@ -1,6 +1,7 @@
 package sites
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -73,10 +74,59 @@ func TestS2_SSL_0_Renewal(t *testing.T) {
 	now := time.Unix(1767225600, 0)
 	res := probe.TLSResult{Connected: true, Serial: "2", NotBefore: now.AddDate(0, 0, -1), NotAfter: now.AddDate(0, 0, 9), ChainValid: true, HostnameOK: true}
 	_, actions := evaluateTLS(SSLTarget{Serial: "1"}, res, now, 14, 3, false, false)
-	if len(actions) < 3 || actions[0].kind != "ssl_expiry" || actions[0].open ||
-		actions[1].kind != "ssl_invalid" || actions[1].open ||
-		actions[0].reason != "certificate replaced" || actions[1].reason != "certificate replaced" {
+	closed := func(kind, reason string) bool {
+		return slices.ContainsFunc(actions, func(a alertAction) bool { return !a.open && a.kind == kind && a.reason == reason })
+	}
+	if actions[0].kind != "ssl_expiry" || !closed("ssl_expiry", "certificate replaced") || !closed("ssl_invalid", "certificate replaced") {
 		t.Fatalf("old certificate was not resolved first: %+v", actions)
+	}
+	// One invalid certificate after another is no recovery in between.
+	res.ChainValid = false
+	_, actions = evaluateTLS(SSLTarget{Serial: "1"}, res, now, 14, 3, false, false)
+	for _, action := range actions {
+		if action.kind == "ssl_invalid" && !action.open {
+			t.Fatalf("an invalid certificate reads as valid again: %+v", actions)
+		}
+	}
+}
+
+func TestS2_SSL_7_LowerThresholdIsNoRenewal(t *testing.T) {
+	t.Parallel()
+	now := time.Unix(1767225600, 0)
+	res := probe.TLSResult{Connected: true, Serial: "1", NotBefore: now.AddDate(0, 0, -1), NotAfter: now.AddDate(0, 0, 20), ChainValid: true, HostnameOK: true}
+	_, actions := evaluateTLS(SSLTarget{Serial: "1"}, res, now, 14, 3, false, false)
+	last := actions[len(actions)-1]
+	if last.kind != "ssl_expiry" || last.open || last.reason != thresholdCleared {
+		t.Fatalf("actions = %+v", actions)
+	}
+}
+
+func TestS2_SSL_6_StateRestsOnTheKnownCertificate(t *testing.T) {
+	t.Parallel()
+	now := time.Unix(1767225600, 0)
+	stamp, valid := now.UnixMilli(), true
+	in := func(days int) *int64 { ms := now.AddDate(0, 0, days).UnixMilli(); return &ms }
+	for _, tc := range []struct {
+		name, failure string
+		expires       *int64
+		want          string
+	}{
+		{"valid, the hub was offline", hubOffline, in(60), "ok"},
+		{"valid, the hub did not know its addresses", probe.AddressesUnknown, in(60), "ok"},
+		{"nothing known, the hub was offline", hubOffline, nil, "pending"},
+		{"nothing known, refused", "connect: refused", nil, "error"},
+		{"valid, refused", "connect: refused", in(60), "error"},
+		{"soon to expire, refused", "connect: refused", in(5), "expiring"},
+		{"expired, refused", "connect: refused", in(-1), "expired"},
+		{"expired, the hub was offline", hubOffline, in(-1), "expired"},
+	} {
+		target := SSLTarget{LastCheckedMS: &stamp, Error: tc.failure, NotAfterMS: tc.expires}
+		if tc.expires != nil {
+			target.LastOKMS, target.ChainValid, target.HostnameOK = &stamp, &valid, &valid
+		}
+		if got := certificateView(target, nil, now, 14, 30); got.State != tc.want || got.Error != tc.failure {
+			t.Errorf("%s: state %q, error %q; want %q", tc.name, got.State, got.Error, tc.want)
+		}
 	}
 }
 

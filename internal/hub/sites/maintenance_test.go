@@ -2,6 +2,7 @@ package sites
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"slices"
 	"testing"
@@ -180,6 +181,27 @@ func TestS2_REV_1_S2_SCH_8_WorkspaceLifecycle(t *testing.T) {
 	}
 }
 
+func TestS2_RUN_9_NoCheckInASuspendedWorkspace(t *testing.T) {
+	t.Parallel()
+	d, writer := fixtureWriter(t)
+	if err := d.Write(t.Context(), func(tx *db.Tx) error {
+		_, err := tx.ExecContext(tx.Context(), "INSERT INTO ssl_targets (id,workspace_id,host,port,auto_created,created,updated) VALUES ('target','one','shop.example.net',443,0,0,0)")
+		return errors.Join(err, workspaces.SetStatus(tx.Context(), tx, "one", workspaces.Suspended))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// The scopes still hold what they held before the suspension; without probes a check would panic.
+	s := &Service{db: d, clock: writer.clock, writer: writer, scopes: map[schedule.Key]checkScope{
+		"site:site":  {workspace: "one", interval: time.Minute},
+		"ssl:target": {workspace: "one", interval: time.Hour},
+	}}
+	for key := range s.scopes {
+		if out, err := s.run(t.Context(), key, schedule.Scheduled); err != nil || out.(resultOutcome).disposition != resultDropped {
+			t.Errorf("%s: %+v, %v", key, out, err)
+		}
+	}
+}
+
 // BenchmarkS2_MNT_5_Rollup measures one hourly rollup and commit against a populated lookback.
 func BenchmarkS2_MNT_5_Rollup(b *testing.B) {
 	d := testDB(b)
@@ -265,4 +287,32 @@ func TestS2_SCH_6_CertificatePlansTrackLinkedSites(t *testing.T) {
 	}
 	assert(true, "ssl:enabled")
 	assert(false)
+}
+
+// S2-LNK-4: a certificate whose sites are all paused opens no alert, also when it is checked by hand.
+func TestS2_LNK_4_TargetIsWatchedWhileASiteIs(t *testing.T) {
+	t.Parallel()
+	d, _ := fixtureWriter(t)
+	ctx := t.Context()
+	watched := func(step string, want bool) {
+		t.Helper()
+		if got, err := targetWatched(ctx, d.Reader(), "one", "target"); err != nil || got != want {
+			t.Fatalf("%s: watched = %v, %v", step, got, err)
+		}
+	}
+	run := func(query string) {
+		t.Helper()
+		if err := d.Write(ctx, func(tx *db.Tx) error {
+			_, err := tx.ExecContext(ctx, query)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run("INSERT INTO ssl_targets (id,workspace_id,host,port,auto_created,created,updated) VALUES ('target','one','shop.example.net',443,0,0,0)")
+	watched("a target without sites", true)
+	run("INSERT INTO ssl_target_sites (ssl_target_id,site_id) VALUES ('target','site')")
+	watched("its site is checked", true)
+	run("UPDATE sites SET paused=1 WHERE id='site'")
+	watched("its site is paused", false)
 }

@@ -19,6 +19,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import ConfirmDialog from '#lib/components/common/ConfirmDialog.svelte';
+	import StoppedReports from '#lib/components/reports/StoppedReports.svelte';
 	import GroupedList from '#lib/components/groups/GroupedList.svelte';
 	import SiteSheet from '#lib/components/sites/SiteSheet.svelte';
 	import SitesStats from '#lib/components/sites/SitesStats.svelte';
@@ -235,5 +236,7 @@
 		description={t('sites.delete.text')}
 		confirmLabel={t('sites.delete.confirm')}
 		onconfirm={handleDelete}
-	/>
+	>
+		<StoppedReports {slug} sites={delSite ? [delSite.id] : []} />
+	</ConfirmDialog>
 {/if}

@@ -139,14 +139,19 @@ once after five seconds; after **Failures before down** failed checks in a row (
 successes in a row make the site **Degraded** and a "Site degraded" incident opens, which sends nothing by default (see
 [Rules](alerting.md#rules)).
 
-While the hub itself has no internet access, failed checks are recorded as "hub offline" and change nothing.
+While the hub itself has no internet access, failed checks are recorded as "hub offline" and change nothing. The same
+goes for the hub's name servers: when a check by name times out or its lookup fails, the hub looks the name up again and,
+without an answer, asks for a made-up name under `example.com`. No answer to that either means that the problem is the
+hub's; otherwise the failure counts, so a broken domain of one site is still reported.
 Ping checks on a hub without ping sockets are recorded the same way. So are the checks with the reason
 `egress: hub addresses unknown`: in a workspace without private targets the hub also refuses its own addresses, and
 until the names in its public and machine URLs resolve it does not know them. It tries again every few seconds. Once
-they have resolved, a later DNS failure does not stop the checks.
+they have resolved, a later DNS failure does not stop the checks. In a closed network
+whose name server refuses outside names, a broken zone of your own therefore reads as "hub offline" too.
 
 On the sites list, **Check now** runs a check at once, and the **More actions** menu pauses, resumes, edits or
-deletes a site. A paused site is not checked and its open incidents resolve. Deleting a site deletes its checks
+deletes a site. A paused site is not checked and its open incidents resolve, those of its certificate and
+domain included, unless another site that is not paused uses the same host. Deleting a site deletes its checks
 and history and resolves its incidents. The site's page adds the **Mute** menu.
 
 ## Groups and bulk actions

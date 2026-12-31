@@ -17,7 +17,8 @@
 	import DaysLeft from './DaysLeft.svelte';
 	import DomainLeft from './DomainLeft.svelte';
 	import SslRowMenu from './SslRowMenu.svelte';
-	import { stateTone, type SslAction } from './state.js';
+	import { cn } from '#lib/utils.js';
+	import { hubSide, stateTone, type SslAction } from './state.js';
 
 	type Props = {
 		slug: string;
@@ -111,7 +112,13 @@
 				{t('ssl.stale', { ago: ago(x.last_ok_ms) })}
 			</div>{/if}
 	</Table.Cell>
-	<Table.Cell class="max-w-0 truncate font-mono text-xs text-danger" title={x.error ?? ''}>
+	<Table.Cell
+		class={cn(
+			'max-w-0 truncate font-mono text-xs',
+			hubSide(x) ? 'text-text-tertiary' : 'text-danger'
+		)}
+		title={x.error ?? ''}
+	>
 		{x.error ?? ''}
 	</Table.Cell>
 	{#if canWrite}

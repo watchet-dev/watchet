@@ -59,9 +59,8 @@ Writable site fields (create and PATCH): `name`, `url`, `method`, `body`, `heade
 `expected_status`, `keyword`, `keyword_mode`, `follow_redirects`, `tls_skip_verify`, `tags`, `fail_threshold`,
 `latency_threshold_ms`, `check_ssl`, `muted_until_ms`. Any other key → 400 `bad_request`.
 
-`uptime_24h` and `pct` are fractions 0–1 or `null`. `SSLTarget.state`, derived on read, the first that applies:
-`pending` (`last_checked_ms` NULL); `error` (the last check failed to connect, or none ever connected);
-`expired`, `invalid`, `expiring`, `ok` from the stored certificate (`expired` = `not_after_ms ≤ now`; `invalid` =
+`uptime_24h` and `pct` are fractions 0–1 or `null`. `SSLTarget.state` is derived on read as S2-SSL-6
+says: `pending`, `error`, or `expired`, `invalid`, `expiring`, `ok` from the stored certificate (`expired` = `not_after_ms ≤ now`; `invalid` =
 chain or hostname not OK or `not_before_ms > now`; `expiring` = `days_left ≤ ssl_warn_d`). `days_left` is `null`
 without a certificate. `stale` = the target was checked and `last_ok_ms` is NULL or older than 24 h.
 
@@ -138,7 +137,7 @@ without a certificate. `stale` = the target was checked and `last_ok_ms` is NULL
   every PATCH bumps `rev` (`S2-REV-1`).
 - **S2-API-14** SSL DELETE: only `auto_created` 0 targets with no linked site; otherwise 409 `ssl_target_linked`.
 - **S2-API-15** SSL check-now: runs the TLS check through `RunNow` (`S2-RUN-4`), waits for its commit and returns
-  the updated target; a disabled target → 409 `ssl_disabled`; no outcome within 15 s → 504 `check_timeout`. Rate
+  the updated target; a disabled target → 409 `ssl_disabled`; no outcome within 17 s → 504 `check_timeout`. Rate
   limit `ssl.check_now`.
 - **S2-API-16** Every id in a path or body that belongs to another workspace → 404 `not_found`, identical to an
   unknown id.

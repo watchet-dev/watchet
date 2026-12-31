@@ -214,10 +214,16 @@ func (t *uptimeTotals) add(h Hour, now time.Time) {
 }
 
 func (t uptimeTotals) pct() *float64 {
-	if t.known == 0 {
+	return uptimeShare(t.down, t.known)
+}
+
+// uptimeShare is the share of known time that was not down, rounded down to four places, so that downtime never reads
+// as 100 percent (S2-UP-3). A site's page, its status page and its reports show the same figure.
+func uptimeShare(down, known int64) *float64 {
+	if known <= 0 {
 		return nil
 	}
-	value := math.Round((1-float64(t.down)/float64(t.known))*10000) / 10000
+	value := float64(max(0, known-down)*10000/known) / 10000
 	return &value
 }
 

@@ -3,6 +3,7 @@ package sites
 import (
 	"context"
 	"errors"
+	"math"
 	"slices"
 	"time"
 
@@ -29,7 +30,7 @@ func (s *Service) PageFacts(ctx context.Context, ws string, ids []string, _ *tim
 		if err != nil {
 			return nil, err
 		}
-		facts := status.Facts{State: site.Status, Uptime: percent(honest(summary.Windows["d90"], summary.Days)), Days: make([]status.Day, len(summary.Days))}
+		facts := status.Facts{State: site.Status, Uptime: percent(summary.Windows["d90"]), Days: make([]status.Day, len(summary.Days))}
 		for i, day := range summary.Days {
 			facts.Days[i] = status.Day{Day: day.Day, Uptime: percent(day.Pct), MaintenanceS: day.MaintS}
 		}
@@ -38,20 +39,11 @@ func (s *Service) PageFacts(ctx context.Context, ws string, ids []string, _ *tim
 	return out, nil
 }
 
-// honest keeps downtime from reading as 100 percent: the share is rounded to four places, which hides a few minutes in
-// 90 days.
-func honest(share *float64, days []UptimeDay) *float64 {
-	if share == nil || *share < 1 || !slices.ContainsFunc(days, func(d UptimeDay) bool { return d.Pct != nil && *d.Pct < 1 }) {
-		return share
-	}
-	value := 0.9999
-	return &value
-}
-
+// percent turns a share of four places into percent without the noise of a float.
 func percent(share *float64) *float64 {
 	if share == nil {
 		return nil
 	}
-	value := *share * 100
+	value := math.Round(*share*10000) / 100
 	return &value
 }

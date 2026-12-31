@@ -644,6 +644,21 @@ func TestS21_INC_1_OutagesOfThePage(t *testing.T) {
 	}
 }
 
+func TestS21_INC_1_AnOpenOutageIsNeverCutOff(t *testing.T) {
+	t.Parallel()
+	s := newScenario(t)
+	s.save(http.MethodPost, "", on("shop", s.site("shop", "Shop", "down")), 201)
+	s.incident("open", "site", "shop", "site_down", 200*time.Hour, -1)
+	for i := range 110 {
+		start := time.Duration(i+2) * time.Hour
+		s.incident(fmt.Sprintf("short%d", i), "site", "shop", "site_down", start, start-time.Minute)
+	}
+	got := s.open("shop").Incidents
+	if len(got) != 100 || got[99].EndMS != nil || got[0].StartMS <= got[1].StartMS {
+		t.Fatalf("%d incidents, the oldest %+v; want the open one last, by time", len(got), got[len(got)-1])
+	}
+}
+
 func TestS21_INC_2_S21_API_2_MessagesOfTheTeam(t *testing.T) {
 	t.Parallel()
 	s := newScenario(t)

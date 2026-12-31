@@ -119,7 +119,7 @@ func (r Report) CSV() ([]byte, error) {
 	for _, s := range r.Sites {
 		uptime, latency := "", ""
 		if s.Uptime != nil {
-			uptime = strconv.FormatFloat(*s.Uptime, 'f', 3, 64)
+			uptime = strconv.FormatFloat(*s.Uptime, 'f', 2, 64)
 		}
 		if s.AvgMS != nil {
 			latency = strconv.FormatInt(*s.AvgMS, 10)

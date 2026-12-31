@@ -26,7 +26,7 @@ func (s *Service) CheckNow(ctx context.Context, ws, id string) (CheckResult, err
 	if site.Paused {
 		return CheckResult{}, pausedError()
 	}
-	ctx, cancel := clock.WithTimeout(ctx, s.clock, time.Duration(site.TimeoutMS)*time.Millisecond+5*time.Second)
+	ctx, cancel := clock.WithTimeout(ctx, s.clock, time.Duration(site.TimeoutMS)*time.Millisecond+7*time.Second)
 	defer cancel()
 	result, err := s.awaitCheck(ctx, ws, schedule.Key("site:"+id))
 	if err != nil {
@@ -54,7 +54,7 @@ func (s *Service) CheckTarget(ctx context.Context, ws, id string) (TargetView, e
 	if !target.Enabled {
 		return TargetView{}, sslDisabled()
 	}
-	wait, cancel := clock.WithTimeout(ctx, s.clock, 15*time.Second)
+	wait, cancel := clock.WithTimeout(ctx, s.clock, 17*time.Second)
 	defer cancel()
 	result, err := s.awaitCheck(wait, ws, schedule.Key("ssl:"+id))
 	if err != nil {

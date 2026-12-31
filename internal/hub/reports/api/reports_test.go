@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"context"
 	"encoding/csv"
 	"errors"
 	"fmt"
@@ -10,8 +11,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/watchet-dev/watchet/internal/hub/app"
 	"github.com/watchet-dev/watchet/internal/hub/apptest"
+	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/httpx"
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
+	"github.com/watchet-dev/watchet/internal/hub/reports"
 )
 
 type row struct {
@@ -39,9 +44,9 @@ type scenario struct {
 	now  time.Time
 }
 
-func newScenario(t *testing.T) scenario {
+func newScenario(t *testing.T, extra ...apptest.Option) scenario {
 	t.Helper()
-	h := apptest.New(t, apptest.WithAdmin(), apptest.WithFakeNet(true))
+	h := apptest.New(t, append([]apptest.Option{apptest.WithAdmin(), apptest.WithFakeNet(true)}, extra...)...)
 	f := h.Seed()
 	h.Exec(t, `UPDATE workspace_members SET permissions='["status.manage"]' WHERE user_id=(SELECT id FROM users WHERE email='dev@test.local')`)
 	h.Exec(t, `INSERT INTO notification_channels (id, workspace_id, name, type, config, enabled, created, updated)
@@ -126,9 +131,9 @@ func TestS21_REP_1_FiguresOfAPeriod(t *testing.T) {
 		t.Fatalf("sites = %+v, want Shop, then Blog without data", got.Sites)
 	}
 	shop := got.Sites[0]
-	// 7200 known seconds less 900 in maintenance, 900 of them down: 85.714 percent.
-	if shop.Uptime == nil || *shop.Uptime != 85.714 || shop.DownS != 900 || shop.MaintenanceS != 900 || shop.NoDataS != 22*3600 ||
-		shop.Outages != 1 || shop.AvgMS == nil || *shop.AvgMS != 120 || *got.Uptime != 85.714 {
+	// 7200 known seconds less 900 in maintenance, 900 of them down: 85.71 percent.
+	if shop.Uptime == nil || *shop.Uptime != 85.71 || shop.DownS != 900 || shop.MaintenanceS != 900 || shop.NoDataS != 22*3600 ||
+		shop.Outages != 1 || shop.AvgMS == nil || *shop.AvgMS != 120 || *got.Uptime != 85.71 {
 		t.Errorf("shop = %+v, uptime %v", shop, *shop.Uptime)
 	}
 	s.do(s.f.Obs, http.MethodGet, "/reports/sla?from=2025-12-10&to=2025-12-10&sites=blog", nil, 200, "").Decode(&got)
@@ -333,6 +338,109 @@ func TestS21_SCH_4_S21_API_2_SendNow(t *testing.T) {
 	if n := len(s.queued()); n != 2 {
 		t.Errorf("%d reports, want the own sending of the period next to the manual one", n)
 	}
+}
+
+func TestS21_SCH_6_NothingLeftToSendOrNobodyToSendTo(t *testing.T) {
+	t.Parallel()
+	s := newScenario(t)
+	s.site("shop", "Shop")
+	s.h.Exec(t, "INSERT INTO item_groups (id, workspace_id, name, created, updated) VALUES ('clients', ?, 'Clients', 1, 1)", s.f.W.ID)
+	s.h.Exec(t, "UPDATE sites SET group_id='clients'")
+	ids := make(map[string]string)
+	for name, fields := range map[string][]any{
+		"channel": {"scope", "all"}, "group": {"scope", "group", "group_id", "clients"}, "chosen": {"scope", "chosen", "site_ids", []string{"shop"}},
+	} {
+		var sc struct{ ID, Problem string }
+		s.do(s.f.Dev, http.MethodPost, "/report-schedules", schedule(append(fields, "name", name)...), 201, "").Decode(&sc)
+		if sc.Problem != "" {
+			t.Errorf("new schedule %s: problem %q", name, sc.Problem)
+		}
+		ids[name] = sc.ID
+	}
+	problems := func() map[string]string {
+		t.Helper()
+		var list struct {
+			Items []struct{ Name, Problem string }
+		}
+		s.do(s.f.Obs, http.MethodGet, "/report-schedules", nil, 200, "").Decode(&list)
+		out := make(map[string]string)
+		for _, item := range list.Items {
+			out[item.Name] = item.Problem
+		}
+		return out
+	}
+	s.h.Exec(t, "DELETE FROM report_schedule_channels WHERE schedule_id=?", ids["channel"])
+	s.h.Exec(t, "DELETE FROM item_groups")
+	if got := problems(); got["channel"] != "no_channels" || got["group"] != "no_sites" || got["chosen"] != "" {
+		t.Errorf("problems = %v", got)
+	}
+	s.h.Exec(t, "DELETE FROM sites")
+	if got := problems(); got["chosen"] != "no_sites" {
+		t.Errorf("after the site was deleted: %v", got)
+	}
+	s.do(s.f.Dev, http.MethodPost, "/report-schedules/"+ids["channel"]+"/send", map[string]any{}, 409, "no_channels")
+	s.h.Exec(t, "UPDATE report_schedules SET next_ms=1")
+	s.run()
+	if n := len(s.h.Read(t, "SELECT 1 FROM report_sendings")); n != 0 || len(s.queued()) != 0 {
+		t.Errorf("%d periods recorded as sent, %d messages", n, len(s.queued()))
+	}
+	if n := len(s.h.Read(t, "SELECT 1 FROM report_schedules WHERE next_ms>1")); n != 3 {
+		t.Errorf("%d schedules moved on, want 3", n)
+	}
+}
+
+func TestS21_SCH_7_ManualSendingsAreLimited(t *testing.T) {
+	t.Parallel()
+	s := newScenario(t)
+	s.site("shop", "Shop")
+	var sc struct{ ID string }
+	s.do(s.f.Dev, http.MethodPost, "/report-schedules", schedule(), 201, "").Decode(&sc)
+	for range 10 {
+		s.do(s.f.Dev, http.MethodPost, "/report-schedules/"+sc.ID+"/send", map[string]any{}, 204, "")
+	}
+	s.do(s.f.Dev, http.MethodPost, "/report-schedules/"+sc.ID+"/send", map[string]any{}, 429, "rate_limited")
+	if n := len(s.queued()); n != 10 {
+		t.Errorf("%d reports, want 10", n)
+	}
+}
+
+func TestS21_SCH_8_RestoreSkipsWhatWasDue(t *testing.T) {
+	t.Parallel()
+	module := new(dbModule)
+	s := newScenario(t, apptest.WithModules(module))
+	s.site("shop", "Shop")
+	for _, name := range []string{"Due", "Later"} {
+		s.do(s.f.Dev, http.MethodPost, "/report-schedules", schedule("name", name, "time_zone", "UTC"), 201, "")
+	}
+	s.h.Exec(t, "UPDATE report_schedules SET next_ms=1 WHERE name='Due'")
+	var out strings.Builder
+	for range 2 {
+		if err := module.db.Write(t.Context(), func(tx *db.Tx) error { return reports.SkipRestored(tx.Context(), tx, &out) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if text := out.String(); strings.Count(text, "2025-12-22 to 2025-12-28") != 1 || !strings.Contains(text, "Due (workspace ") || strings.Contains(text, "Later") {
+		t.Errorf("restore printed %q", text)
+	}
+	s.run()
+	if n := len(s.queued()); n != 0 {
+		t.Errorf("%d reports went out again", n)
+	}
+	if n := len(s.h.Read(t, "SELECT 1 FROM report_schedules WHERE next_ms>?", s.now.UnixMilli())); n != 2 {
+		t.Errorf("%d schedules wait for their next period, want 2", n)
+	}
+}
+
+// dbModule hands the hub's database to a test.
+type dbModule struct{ db *db.DB }
+
+func (*dbModule) Name() string                { return "reports_fixture" }
+func (*dbModule) Start(context.Context) error { return nil }
+func (*dbModule) Stop(context.Context) error  { return nil }
+
+func (m *dbModule) Register(a *app.App, _ *httpx.Router) error {
+	m.db = a.DB
+	return nil
 }
 
 func TestS21_SCH_5_S21_API_2_SendOnce(t *testing.T) {

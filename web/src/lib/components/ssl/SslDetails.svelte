@@ -13,7 +13,7 @@
 	import DaysLeft from './DaysLeft.svelte';
 	import DomainLeft from './DomainLeft.svelte';
 	import { domainReasonKey } from './domain.js';
-	import { stateTone } from './state.js';
+	import { hubSide, stateTone } from './state.js';
 
 	type Props = { slug: string; x: SSLTarget; onClose: () => void };
 	let { slug, x, onClose }: Props = $props();
@@ -40,7 +40,7 @@
 			</StatusBadge>
 			<DaysLeft target={x} />
 		</div>
-		{#if x.error}<Callout tone="danger">
+		{#if x.error}<Callout tone={hubSide(x) ? 'info' : 'danger'}>
 				<span class="font-mono text-xs">{x.error}</span>
 			</Callout>{/if}
 		<dl class="grid grid-cols-2 gap-x-4 gap-y-3">

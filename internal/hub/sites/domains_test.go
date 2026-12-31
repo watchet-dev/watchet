@@ -317,6 +317,40 @@ func TestS12_ALR_3_KnownDateWarnsWhileLookupsFail(t *testing.T) {
 	}
 }
 
+func TestS2_SSL_7_LowerThresholdIsNoDomainRenewal(t *testing.T) {
+	t.Parallel()
+	s, c, lookups := domainService(t)
+	seedTargets(t, s, "one", SSLTarget{ID: "shop", Host: "shop.example.com", Port: 443, Enabled: true, CheckDomain: true})
+	lookups.set("example.com", registered(c.Now().AddDate(0, 0, 20)))
+	runDomains(t, s)
+	reason := func() string {
+		t.Helper()
+		found, err := collect(t.Context(), s.db.Reader(), "SELECT last_reason FROM incidents WHERE state='resolved' ORDER BY id DESC",
+			func(row scanner) (text string, err error) { return text, row.Scan(&text) })
+		if err != nil || len(found) == 0 {
+			t.Fatalf("no resolved incident: %v", err)
+		}
+		return found[0]
+	}
+	// Another reading of the same date with a lower threshold, then a renewal.
+	execTest(t, s, `INSERT INTO settings (id,domain_warn_d,domain_crit_d,created,updated) VALUES ('global',10,3,1,1)
+ ON CONFLICT (id) DO UPDATE SET domain_warn_d=10,domain_crit_d=3`)
+	execTest(t, s, "UPDATE ssl_targets SET domain_checked_ms=1")
+	runDomains(t, s)
+	if got := reason(); got != thresholdCleared {
+		t.Errorf("a lower threshold resolved with %q", got)
+	}
+	execTest(t, s, "UPDATE settings SET domain_warn_d=30,domain_crit_d=7")
+	execTest(t, s, "UPDATE ssl_targets SET domain_checked_ms=1")
+	runDomains(t, s)
+	lookups.set("example.com", registered(c.Now().AddDate(1, 0, 0)))
+	execTest(t, s, "UPDATE domain_lookups SET next_ms=1")
+	runDomains(t, s)
+	if got := reason(); got == thresholdCleared {
+		t.Errorf("a renewal resolved with %q", got)
+	}
+}
+
 func TestS12_CFG_2_OnlyTargetsWhoseChecksRun(t *testing.T) {
 	t.Parallel()
 	s, _, lookups := domainService(t)

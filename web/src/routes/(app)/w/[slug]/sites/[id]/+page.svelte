@@ -24,6 +24,7 @@
 	import MaintenanceChip from '#lib/components/maintenance/MaintenanceChip.svelte';
 	import ChecksCard from '#lib/components/sites/ChecksCard.svelte';
 	import ConfirmDialog from '#lib/components/common/ConfirmDialog.svelte';
+	import StoppedReports from '#lib/components/reports/StoppedReports.svelte';
 	import IncidentsCard from '#lib/components/sites/IncidentsCard.svelte';
 	import LatencyCard from '#lib/components/sites/LatencyCard.svelte';
 	import SiteActions from '#lib/components/sites/SiteActions.svelte';
@@ -222,6 +223,8 @@
 			description={t('sites.delete.text')}
 			confirmLabel={t('sites.delete.confirm')}
 			onconfirm={handleDelete}
-		/>
+		>
+			<StoppedReports {slug} sites={[id]} />
+		</ConfirmDialog>
 	{/if}
 {/if}

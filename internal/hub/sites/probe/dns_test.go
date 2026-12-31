@@ -120,6 +120,7 @@ type fakeDNS struct {
 	private bool
 	refuse  error
 	hub     atomic.Int32
+	lookup  func() ([]netip.Addr, error)
 }
 
 func (f *fakeDNS) Resolvers() []netip.AddrPort                        { return f.servers }

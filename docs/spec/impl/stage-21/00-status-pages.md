@@ -55,6 +55,7 @@ gets: the page's data as of a moment, kept in memory. A **report** is the uptime
 - **S21-INC-1** The page lists the open incidents of its sites, heartbeat monitors and servers, and those of the last
   30 days: the object by its public name, start, end and duration. Kinds that mean the object is down or degraded
   count; certificates, thresholds, backups and errors do not. One that was only inside maintenance is left out.
+  Of more than 100 the page leaves out the oldest that ended, never an open one.
 - **S21-INC-2** With `status.manage` a member adds messages of 1 to 1000 characters to an incident and deletes them.
   They show with their time under the incident on every page that shows its object, as plain text. The messages of an
   incident are read by every member.
@@ -86,11 +87,19 @@ gets: the page's data as of a moment, kept in memory. A **report** is the uptime
   the overall uptime, the worst sites and a link; it says that no site was down only when there is data. A delivery is
   retried and listed like an alert's (S1-OUT-4).
 - **S21-SCH-4** "Send now" sends the last whole period to the schedule's channels and does not count as its sending;
-  409 `no_sites` when none of its sites is left.
+  409 `no_sites` when none of its sites is left, `no_channels` when none of its channels is.
 - **S21-SCH-5** `POST /w/{ws}/reports/send` sends the report of any sites and days S21-REP-1 allows to 1 to 10 channels
   of the workspace one time, in the chosen language and form, without a schedule; its title is the workspace's name.
   The link of the message opens the same report; one of more than 30 chosen sites opens with all sites. 409 `no_sites`
   when the report has none.
+- **S21-SCH-6** A schedule whose last channel was deleted, or that covers no site any more (its group or its chosen sites
+  were deleted, or the group is empty), carries `problem` `no_channels` or `no_sites` and is marked in the list. Its
+  period passes without a sending, is not recorded as sent and is logged. The dialogs that delete a channel, a group or
+  sites name the schedules that would stop.
+- **S21-SCH-7** A report is computed before the transaction that queues it. "Send now" and reports sent once share a limit
+  of 10 a minute per workspace (429 `rate_limited`).
+- **S21-SCH-8** A hub restored from a backup moves every schedule that is already due to its next period without sending:
+  the replaced database may have sent it. The restore prints the name, workspace and period of each.
 
 ## API and data
 
