@@ -175,7 +175,7 @@ Everything not listed in this table is discarded:
 | `level` | fatal/error/warning/info/debug, default error |
 | `platform` | php, javascript, node, python, go, other |
 | `exception` | `values[]` or legacy object; per value `type`, `value` ≤ 1 KiB, `module`, `mechanism.type/handled`, frames; max 5 chained |
-| frames | `filename`, `abs_path`, `module`, `function`, `lineno`, `colno`, `in_app`, `context_line`, pre/post context ≤ 5 lines × 200 chars; ≤ 50 frames (innermost 40 + outermost 10) |
+| frames | `filename`, `abs_path`, `module`, `function`, `lineno`, `colno`, `in_app`, `context_line`, pre/post context the 5 lines nearest to it × 200 chars; ≤ 50 frames (innermost 40 + outermost 10) |
 | `message` | `logentry.formatted` → `logentry.message` → `message` (string/object), ≤ 8 KiB |
 | `logger`, `transaction`, `release`, `environment` (default `production`), `server_name`, `dist` | ≤ 200 chars |
 | `user` | id (a string or a number), username, email, ip_address (after scrubbing) |

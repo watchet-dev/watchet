@@ -17,6 +17,8 @@ import (
 const (
 	shortString   = 200
 	maxStoredJSON = 64 << 10
+	// contextLines is how many source lines are kept on each side of a frame's line.
+	contextLines = 5
 )
 
 // Event is the normalized error event stored by the hub.
@@ -287,7 +289,8 @@ func normalizeFrames(raw json.RawMessage) []Frame {
 		f := Frame{
 			Filename: cutBytes(rawString(r["filename"]), 500), AbsPath: cutBytes(rawString(r["abs_path"]), 500),
 			Module: r.str("module"), Function: r.str("function"), LineNo: r.int("lineno"), ColNo: r.int("colno"),
-			PreContext: normalizeLines(r["pre_context"]), ContextLine: r.str("context_line"), PostContext: normalizeLines(r["post_context"]),
+			ContextLine: r.str("context_line"),
+			PreContext:  normalizeLines(lastItems(r["pre_context"], contextLines)), PostContext: normalizeLines(array(r["post_context"])),
 		}
 		_ = json.Unmarshal(r["in_app"], &f.InApp)
 		frames = append(frames, f)
@@ -295,10 +298,16 @@ func normalizeFrames(raw json.RawMessage) []Frame {
 	return frames
 }
 
-func normalizeLines(raw json.RawMessage) []string {
+// lastItems returns the last n entries of an array: the lines before a failing one are nearest at the end.
+func lastItems(raw json.RawMessage, n int) []json.RawMessage {
 	list := array(raw)
-	lines := make([]string, 0, min(len(list), 5))
-	for _, entry := range list[:min(5, len(list))] {
+	return list[max(0, len(list)-n):]
+}
+
+func normalizeLines(list []json.RawMessage) []string {
+	list = list[:min(contextLines, len(list))]
+	lines := make([]string, 0, len(list))
+	for _, entry := range list {
 		var text string
 		if json.Unmarshal(entry, &text) == nil {
 			lines = append(lines, cutBytes(text, shortString))
