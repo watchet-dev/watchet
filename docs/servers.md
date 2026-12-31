@@ -92,8 +92,13 @@ history has no gap.
 ## Charts and history
 
 The server page has the tabs **Overview** (charts of CPU, memory, disk, load, network, disk I/O, swap,
-uptime and temperature), **Containers** (with Docker monitoring on), **Disks**, **Incidents** and **Commands**, and
-**Thresholds** and **Settings** for members who manage servers.
+uptime and temperature), **Containers** (with Docker monitoring on), **Disks**, **Incidents** and **Commands**,
+**Thresholds** for members who manage alerts and **Settings** for members who manage servers.
+
+Network traffic is that of the network cards: bonds, VLANs, bridges and VPN tunnels run over them and would count
+twice. A server without a card of its own, such as a container, adds up all its interfaces. Likewise ZFS volumes do not
+count in the disk I/O. A disk shows its growth per day once there are 24 hours of history, and when it will be full
+after three days.
 
 Charts cover 1 hour to 1 year, or a **Custom** range of up to 400 days. The hub picks the resolution: raw samples for
 up to six hours, minute averages for up to seven days, hourly averages beyond. Minute data lags two to three minutes
