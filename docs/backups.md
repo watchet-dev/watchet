@@ -308,8 +308,8 @@ You need restic 0.17 or later, the repository password and HTTPS access to the h
 
 1. On the job's **Snapshots** tab, press **Restore** on a snapshot and enter your account password.
    **Repository as of** shows the repository as it was at an earlier time, within the days the trash keeps.
-2. **Get commands** gives a read token valid for one hour and the commands for bash or zsh and for PowerShell.
-   Copy them now: the token is not shown again.
+2. **Get commands** gives a read token and the commands for bash or zsh and for PowerShell.
+   Copy them now: the token is not shown again. It is valid for one hour; while restic reads with it, up to 24 hours.
 3. Run them on your machine. They set the repository and token and fetch the dump; restic asks for the
    repository password, or reads it from the file in `RESTIC_PASSWORD_FILE`:
 
@@ -333,6 +333,18 @@ You need restic 0.17 or later, the repository password and HTTPS access to the h
    remove `DATABASE-wal`, `DATABASE-shm` and `DATABASE-journal`, then put the file in place. SQLite would replay an old
    `-wal` file over the restored data without an error. The new file needs the owner the old one had.
 
+`restic dump` cannot continue a download that broke off. For a dump that takes longer than a day, or over an unstable
+line, copy the snapshot into a repository on your machine first; started again, with a new token if needed, the
+copy skips what it already has:
+
+```sh
+restic -r ./copy init --from-repo "$RESTIC_REPOSITORY" --copy-chunker-params
+restic --no-lock -r ./copy copy --from-repo "$RESTIC_REPOSITORY" SHORT_ID
+restic -r ./copy dump SHORT_ID_IN_THE_COPY '/app.dump' > 'app.dump'
+```
+
+`restic -r ./copy snapshots` shows the short id in the copy.
+
 Every read token sends a "Backup read access" notice to the workspace, and so does **Rotate token** on a server with
 backups.
 
@@ -340,7 +352,7 @@ backups.
 
 Deleting a server archives its repository: snapshots stay readable and restorable from the Backups page. After a
 workspace is purged, the hub's operator can still issue a read token on the hub with
-`watchet dumps repo read-token REPO_ID`; it also expires after one hour. A repository in the workspace's own
+`watchet dumps repo read-token REPO_ID`; it also lives an hour, or up to 24 while it is read. A repository in the workspace's own
 bucket is then readable only with the bucket's keys, since the purge forgets them on the hub. Other commands on the
 hub (`REPO_ID` also takes a server id, which names the server's current repository):
 

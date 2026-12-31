@@ -90,6 +90,31 @@ func TestS5_TOK_2_S5_TOK_3_ReadAccessFollowsIssuer(t *testing.T) {
 	read("keys/"+key, 401)
 }
 
+func TestS5_TOK_2_TokenInUseLivesUpToADay(t *testing.T) {
+	f := newStorageFixture(t)
+	f.do(t, "POST", "?create=true", nil, 200)
+	idle, used := readTokenHeader(seedReadToken(t, f, true, nil)), readTokenHeader(seedReadToken(t, f, true, nil))
+	read := func(header string, want int) {
+		t.Helper()
+		f.do(t, "GET", "keys/", nil, want, "Authorization", header)
+	}
+	const step = 45 * time.Minute
+	for spent := step; spent < 24*time.Hour; spent += step {
+		f.hub.Clock().Advance(step)
+		read(used, 200)
+	}
+	read(idle, 401)
+	f.hub.Clock().Advance(step)
+	read(used, 401)
+
+	revoked := readTokenHeader(seedReadToken(t, f, true, nil))
+	read(revoked, 200)
+	f.hub.Clock().Advance(step)
+	read(revoked, 200)
+	f.hub.Exec(t, "UPDATE users SET disabled=1 WHERE email='dev@test.local'")
+	read(revoked, 401)
+}
+
 func TestS5_TOK_5_PointInTimeView(t *testing.T) {
 	f := newStorageFixture(t)
 	f.do(t, "POST", "?create=true", nil, 200)

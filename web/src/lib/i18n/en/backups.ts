@@ -235,7 +235,7 @@ export default {
 	'backups.restore.button': 'Restore',
 	'backups.restore.title': 'Restore {name}, {time}',
 	'backups.restore.intro':
-		'Your account password gives a read token valid for 1 hour and the commands to run on any machine with restic 0.17 or later and HTTPS access to the hub.',
+		'Your account password gives a read token valid for 1 hour (up to 24 hours while restic reads with it) and the commands to run on any machine with restic 0.17 or later and HTTPS access to the hub.',
 	'backups.restore.get': 'Get commands',
 	'backups.restore.once': 'Copy the commands now. The token will not be shown again.',
 	'backups.restore.expires': 'It expires {time}.',

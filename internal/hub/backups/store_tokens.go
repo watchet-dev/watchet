@@ -35,9 +35,11 @@ VALUES(?,?,?,?,?,?,?)`, id, repoID, userID, hash, now, expires, asOf)
 	return err
 }
 
+// touchReadToken records a use and extends the token by an hour from it, up to a day from its issue (S5-TOK-2).
 func touchReadToken(ctx context.Context, tx *db.Tx, id string, now time.Time) error {
 	_, err := tx.ExecContext(ctx, `
-UPDATE backup_read_tokens SET last_used_ms=? WHERE id=? AND (last_used_ms IS NULL OR last_used_ms<=?)`,
-		now.UnixMilli(), id, now.Add(-time.Minute).UnixMilli())
+UPDATE backup_read_tokens SET last_used_ms=?,expires_ms=max(expires_ms,min(created_ms+?,?))
+WHERE id=? AND (last_used_ms IS NULL OR last_used_ms<=?)`,
+		now.UnixMilli(), readTokenLongest.Milliseconds(), now.Add(readTokenLifetime).UnixMilli(), id, now.Add(-time.Minute).UnixMilli())
 	return err
 }

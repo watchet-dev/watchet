@@ -303,7 +303,9 @@ Routes 147–153 (03-api.md), policy `Machine("restic")`, `Hosts(MachineHost)`, 
 - **S5-TOK-2** Auth: username `read-<id>` with `<id>` a ULID, password the token; the row by id, the hash
   compared in constant time; then, on every request: `expires_ms` > now; when `user_id` is set, the user is not
   disabled, is a `developer` member of the repository's workspace, and the workspace is `active`. Any failure → 401
-  (`S5-AUTH-1`). `last_used_ms` is written at most once per minute per token (`db.WriteLow`). A request of a read
+  (`S5-AUTH-1`). `last_used_ms` is written at most once per minute per token (`db.WriteLow`), and with
+  it `expires_ms` moves to an hour from that use, at most 24 h from the issue (owner, 2026-12-31: a large dump takes
+  hours to download). A request of a read
   token has the deadline min(15 min, `expires_ms`); a download that streams longer than 30 s rechecks these
   conditions every 30 s and ends the response when one fails.
 - **S5-TOK-3** A read token allows only `GET` and `HEAD` (`S5-POL-1`), on its repository only, archived or not.
