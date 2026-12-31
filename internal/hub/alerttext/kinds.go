@@ -145,6 +145,10 @@ var kinds = map[string]phrases{
 		problem:  text{"The hub has a problem", "Проблема в работе хаба"},
 		recovery: text{"The hub works normally again", "Хаб снова работает нормально"},
 	},
+	"error_spike": {
+		problem:  text{"Spike of an error in {name}", "Всплеск ошибки в {name}"},
+		recovery: text{"The error spike in {name} is over", "Всплеск ошибки в {name} закончился"},
+	},
 	"error_new_issue":              notice("New error in {name}", "Новая ошибка в {name}"),
 	"error_regression":             notice("Error came back in {name}", "Ошибка вернулась в {name}"),
 	"backup_unexpected_delete":     notice("Unexpected backup deletion in {name}", "Неожиданное удаление бэкапов в {name}"),

@@ -512,3 +512,32 @@ func TestS19_TGT_6_S19_TGT_8_S19_STO_8_S19_SPC_2_SFTPStorageTexts(t *testing.T) 
 		}
 	}
 }
+
+func TestS24_SPK_3_S24_SPK_7_SpikeTexts(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ lang, event, raw, title, body string }{
+		{
+			"en", "opened", "80 events in the last hour, about 2 an hour before · cart.php", "Spike of an error in shop",
+			"Reason: 80 events in the last hour, about 2 an hour before · cart.php\nSince 11:05",
+		},
+		{
+			"ru", "opened", "80 events in the last hour, about 2 an hour before · cart.php", "Всплеск ошибки в shop",
+			"Причина: Событий за последний час: 80, до этого в среднем 2 в час · cart.php\nС 11:05",
+		},
+		{"en", "resolved", "back to normal", "The error spike in shop is over", "Lasted 11:05–11:12 (7 min)"},
+		{"ru", "resolved", "back to normal", "Всплеск ошибки в shop закончился", "Длилось 11:05–11:12 (7 мин)"},
+		{"en", "resolved", "issue closed", "shop: alert closed", "The error was resolved, ignored or deleted\nWas open 11:05–11:12 (7 min)"},
+		{"ru", "resolved", "issue closed", "shop: оповещение закрыто", "Ошибка решена, игнорируется или удалена\nБыло открыто 11:05–11:12 (7 мин)"},
+	} {
+		at := opened
+		if tc.event == "resolved" {
+			at = resolve
+		}
+		title, body := alerttext.New(tc.lang, "UTC").Message(alerttext.Alert{
+			Event: tc.event, Kind: "error_spike", Name: "shop", Reason: tc.raw, Started: opened, At: at,
+		})
+		if title != tc.title || body != tc.body {
+			t.Errorf("%s %s %s: %q / %q, want %q / %q", tc.lang, tc.event, tc.raw, title, body, tc.title, tc.body)
+		}
+	}
+}
