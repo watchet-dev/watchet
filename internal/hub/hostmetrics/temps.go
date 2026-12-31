@@ -2,12 +2,10 @@ package hostmetrics
 
 import (
 	"context"
-	"encoding/json"
 	"math"
 	"slices"
 	"strings"
 	"unicode"
-	"unicode/utf8"
 
 	"github.com/watchet-dev/watchet/internal/hub/alerting"
 	"github.com/watchet-dev/watchet/internal/hub/db"
@@ -28,26 +26,32 @@ type observedTemp struct {
 
 func (t observedTemp) milli() int64 { return int64(math.Round(*t.C * 1000)) }
 
-func parseTemps(raw []byte) ([]observedTemp, bool) {
-	var temps []observedTemp
-	if json.Unmarshal(raw, &temps) != nil || temps == nil || len(temps) > maxTracked {
-		return nil, false
-	}
-	seen := make(map[string]bool, len(temps))
-	for _, temp := range temps {
-		if len(temp.Name) == 0 || len(temp.Name) > 64 || seen[temp.Name] || !utf8.ValidString(temp.Name) ||
-			strings.ContainsFunc(temp.Name, func(r rune) bool { return !unicode.IsPrint(r) }) ||
-			temp.C != nil && (*temp.C < -100 || *temp.C > 200) {
-			return nil, false
+// parseTemps reads the sensors of a sample, nil when it has none. A value out of range is kept as one that could not be
+// read, and an unknown kind as other, which never alerts (S3-ING-12).
+func parseTemps(raw []byte, odd map[string]bool) []observedTemp {
+	temps := []observedTemp{}
+	seen := make(map[string]bool)
+	ok, _ := list(raw, "temps", maxTracked, odd, func(temp observedTemp) bool {
+		if len(temp.Name) == 0 || len(temp.Name) > 64 || seen[temp.Name] ||
+			strings.ContainsFunc(temp.Name, func(r rune) bool { return !unicode.IsPrint(r) }) {
+			return false
+		}
+		seen[temp.Name] = true
+		if temp.C != nil && (*temp.C < -100 || *temp.C > 200) {
+			temp.C, odd["temps"] = nil, true
 		}
 		switch temp.Kind {
 		case tempCPU, tempDisk, tempOther:
 		default:
-			return nil, false
+			temp.Kind, odd["temps"] = tempOther, true
 		}
-		seen[temp.Name] = true
+		temps = append(temps, temp)
+		return true
+	})
+	if !ok {
+		return nil
 	}
-	return temps, true
+	return temps
 }
 
 // admitTemps drops new sensors past the cap of S3-ING-12.

@@ -62,7 +62,7 @@ func (s *Service) evaluateContainers(ctx context.Context, tx *db.Tx, scope serve
 	}
 	known := make(map[string]containerRow, len(rows))
 	for _, row := range rows {
-		if _, listed := present[row.name]; listed || obs.docker.Truncated {
+		if _, listed := present[row.name]; listed || obs.docker.Truncated || obs.docker.incomplete {
 			known[row.name] = row
 			continue
 		}

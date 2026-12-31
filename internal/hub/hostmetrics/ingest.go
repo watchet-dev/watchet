@@ -21,12 +21,16 @@ type ingestItem struct {
 }
 
 func (s *Service) handleMetrics(_ context.Context, session gateway.Session, envelope proto.Envelope, done func(error)) error {
-	received := s.clock.Now().UnixMilli()
+	now, peer := s.clock.Now(), session.Peer()
 	msg, err := decodeMetrics(envelope.Data)
 	if err != nil {
+		s.warnHourly("server "+peer.ServerID, "metrics message refused", now)
 		return err
 	}
-	item := &ingestItem{session: session, peer: session.Peer(), replay: msg.replay, samples: msg.samples, receivedMS: received}
+	for name := range msg.odd {
+		s.warnHourly(name+" of server "+peer.ServerID, "metrics value the hub cannot read left out", now)
+	}
+	item := &ingestItem{session: session, peer: peer, replay: msg.replay, samples: msg.samples, receivedMS: now.UnixMilli()}
 	batch, busy := s.live, &s.busyLive
 	if msg.replay {
 		batch, busy = s.replay, &s.busyReplay

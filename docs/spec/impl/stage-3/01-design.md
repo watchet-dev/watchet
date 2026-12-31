@@ -286,21 +286,31 @@ All readers take the `fs.FS` of `S3-ARCH-1`; tests run them on fixture trees cap
 
 ## Hub ingest (`hostmetrics`)
 
-- **S3-ING-1** Validation in the async handler, before anything is queued; any failure → `bad_message` for the
-  whole message and nothing is queued: `data` over 256 KiB; `replay` missing or not a boolean; 0 or more than 100
-  samples; `ts` missing, not an integer, not positive, or not above the
-  previous sample's `ts`; a group of the wrong JSON type; a number that is not
-  finite, negative, or above 2^53; a byte count or `uptime_s` that is not an integer (`S3-MSG-2`); `cpu` above 100; `mem.used` above `mem.total` or `swap.used` above
-  `swap.total`; `load` not three numbers; more than 64 disks; a mount empty, over 128 bytes, not starting with
-  `/`, or repeated in one sample; `used` + `avail` above `total` × 1.01; `inodes_pct` outside 0–100;
-  `disks_partial` without `disks`; `docker.state` not `ok` or `unavailable`; `docker.error` not one of the four
-  texts of `S3-DOC-2` (or "" with `ok`); more than 50 containers; a container name empty, over 128 bytes or
-  repeated, an image over 256 bytes, a state outside the seven of `S3-DOC-4`; `docker` or `containers` on a
-  replayed sample or on any but the newest sample; `containers` without `docker.state` `ok`. Unknown fields are
+- **S3-ING-1** Validation in the async handler, before anything is queued. `bad_message` for the whole message, with
+  nothing queued, only when its samples cannot be told apart: `data` over 256 KiB or not JSON; `replay` missing or not a
+  boolean; 0 or more than 100 samples, or one that is not an object; `ts` missing, not an integer, not positive, or not
+  above the previous sample's `ts`. Anything else that the hub cannot read costs only itself (owner, 2026-12-31, replacing
+  the refusal of the whole message: agents and hub are updated independently, and one unknown word of a newer agent
+  made its server look offline):
+  - a group (`cpu`, `load`, `mem`, `swap`, `net`, `diskio`, `uptime_s`) of the wrong JSON type, with a number that is not
+    finite, negative or above 2^53, a byte count or `uptime_s` that is not an integer (`S3-MSG-2`), `cpu` above 100,
+    `used` above `total`, or a `load` of other than three numbers → `null`;
+  - a disk that cannot be decoded, whose mount is empty, over 128 bytes, not starting with `/` or repeated, or with `used`
+    + `avail` above `total` × 1.01, and disks past the first 64 → left out, and the sample counts as partial
+    (`S3-MSG-3`); `inodes_pct` outside 0–100 → `null`; `disks_partial` without `disks` or not a boolean → ignored;
+  - `docker` with a `state` other than `ok` or `unavailable` → ignored; an `error` that is not one of the four texts of
+    `S3-DOC-2` → `docker: bad response`; `docker` or `containers` on a replayed sample or on any but the newest one, and
+    `containers` without `docker.state` `ok` → ignored;
+  - a container that cannot be decoded, whose name is empty, over 128 bytes or repeated, or with a state outside the seven of
+    `S3-DOC-4`, and containers past the first 50 → left out, and no stored container counts as removed by this
+    list (`S3-CTR-2`), nor by an `ok` answer without a readable list; an image over 256 bytes → empty; container values out
+    of range → `null`.
+
+  Unknown fields are
   ignored. A disk with `used`, `avail` or `total` above 2^50 (1 PiB; keeps the hourly disk sums of `S3-ROL-4`
   within SQLite's 64-bit integers at one sample per second), up to the 64 bits an agent can send, is left out of
   its sample and the rest of the message is accepted: network and FUSE mounts report such sizes. It does not count
-  as a partial sample.
+  as a partial sample. A refused message, and each part left out, is logged at warn once per hour per server.
 - **S3-ING-2** Admission window: a sample is skipped (counted as `skipped`) when its `ts` is after hub now + 5 min
   or before the floor F = max(m(now − min(24 h, `retention_raw_h`)) + 60 s, `metrics_state.raw_pruned_before`),
   where m(x) = x − (x mod 60) is the minute start at or before x and now is `tx.Now()` in Unix seconds, computed
@@ -366,9 +376,9 @@ All readers take the `fs.FS` of `S3-ARCH-1`; tests run them on fixture trees cap
   is `online`, routes 108 and 110 return it, and the server list and page name it. Test: ahead, behind, a replayed
   message that changes nothing, and a corrected clock.
 
-- **S3-ING-12** `temps` (`S3-MSG-5`) is refused like the groups of `S3-ING-1` when it is not an array, has more than 64
-  sensors, a name empty, over 64 bytes, not printable UTF-8 or repeated, a kind outside the three, or a value outside
-  −100 to 200. A server has at most 64 tracked sensors, the distinct names of its `temp_metrics_1m` rows, with the
+- **S3-ING-12** `temps` (`S3-MSG-5`) is read like the groups of `S3-ING-1`: one that is not an array is left out; so is a
+  sensor whose name is empty, over 64 bytes, not printable or repeated, and every one past the first 64; a value outside
+  −100 to 200 is `null`; a kind outside the three is `other`. A server has at most 64 tracked sensors, the distinct names of its `temp_metrics_1m` rows, with the
   cache, the warning and the reload of `S3-ING-10`.
 
 ## Tiers and rollups (`hostmetrics`)
@@ -521,7 +531,8 @@ and carries `docker` (`S3-ING-5`), on servers with `docker_enabled`. Times are t
 - **S3-CTR-2** A stored container missing from an untruncated list: with `docker_alert_removed` off, its open
   incident resolves with reason `removed` and the row is deleted; with it on and `seen_running` 1, `state`
   `missing`, `down_since_ms` set when NULL, and after the delay `Open` with reason `removed`; with it on and
-  `seen_running` 0, the row is deleted. A truncated list changes no missing row.
+  `seen_running` 0, the row is deleted. A truncated list, or one with a container left out (`S3-ING-1`), changes no
+  missing row.
 - **S3-CTR-3** `docker.state` `unavailable`: a row with `down_since_ms` set keeps counting toward its delay; a row
   with `seen_running` 1 and no `down_since_ms` is left as it is until Docker has been unavailable for the delay,
   timed in memory from the first unavailable observation of the run (an `ok` one ends the run; a hub restart starts
