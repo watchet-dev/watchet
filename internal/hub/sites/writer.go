@@ -209,7 +209,15 @@ func (w *resultWriter) applyTLS(ctx context.Context, tx *db.Tx, ws workspaces.Wo
 	if err := saveTLSResult(ctx, tx, ws.ID, target); err != nil {
 		return resultOutcome{}, err
 	}
+	// A certificate whose sites are all paused can be checked by hand, but no later check would close its alert.
+	watched, err := targetWatched(ctx, tx, ws.ID, t.ID)
+	if err != nil {
+		return resultOutcome{}, err
+	}
 	for _, action := range actions {
+		if action.open && !watched {
+			continue
+		}
 		if err := applyAlert(ctx, tx, w.engine, action.open, sslEvent(ws.ID, ws.Slug, target, action)); err != nil {
 			return resultOutcome{}, err
 		}

@@ -88,7 +88,7 @@ func TestS2_WIRE_1_S2_ALR_1_S2_ALR_4_FrozenRegistryAndCommittedMute(t *testing.T
 }
 
 // Muting a site also holds back the alerts of its certificate host; the end of the mute sends both. A pause during
-// the mute resolves the site's own incident, so only the certificate's is left.
+// the mute resolves both, so nothing is left to send.
 func TestS1_ENG_12_S2_ALR_3_MutedSiteHoldsItsCertificateAlerts(t *testing.T) {
 	module := new(siteRegistration)
 	h := apptest.New(t, apptest.WithAdmin(), apptest.WithFakeNet(true), apptest.WithModules(module))
@@ -142,7 +142,7 @@ func TestS1_ENG_12_S2_ALR_3_MutedSiteHoldsItsCertificateAlerts(t *testing.T) {
 	messages("the mute was lifted", lifted, "site_down", "ssl_expiry")
 	expect(t, client.Do("POST", sites+"/"+paused.ID+"/pause", nil), 200, "")
 	expect(t, client.Do("PATCH", sites+"/"+paused.ID, map[string]any{"muted_until_ms": nil}), 200, "")
-	messages("the site was paused during the mute", paused, "ssl_expiry")
+	messages("the site was paused during the mute", paused)
 }
 
 func TestS2_SSL_4_LinkingAndDisablingResetUnreachable(t *testing.T) {
@@ -190,6 +190,64 @@ func TestS2_SSL_4_LinkingAndDisablingResetUnreachable(t *testing.T) {
 	setUnreachable()
 	expect(t, client.Do("PATCH", base+"ssl/"+target.ID, map[string]bool{"enabled": false}), 200, "")
 	assertResolved("disabled")
+}
+
+func TestS2_LNK_4_S12_CFG_3_PauseCoversCertificateAndDomain(t *testing.T) {
+	module := new(siteRegistration)
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithFakeNet(true), apptest.WithModules(module))
+	client := h.Login(apptest.AdminEmail, apptest.Password)
+	ws := h.Read(t, "SELECT id FROM workspaces WHERE slug='ws'")[0]["id"].(string)
+	const base = "/api/watchet/w/ws/sites"
+	add := func(path string) siteView {
+		t.Helper()
+		var site siteView
+		r := client.Do("POST", base, map[string]string{"url": "https://localhost/" + path})
+		expect(t, r, 201, "")
+		r.Decode(&site)
+		return site
+	}
+	shop, blog := add("shop"), add("blog")
+	target := h.Read(t, "SELECT id FROM ssl_targets")[0]["id"].(string)
+	open := func() {
+		t.Helper()
+		if err := module.hub.DB.Write(t.Context(), func(tx *db.Tx) error {
+			for _, kind := range []string{"ssl_expiry", "domain_expiry"} {
+				if err := module.hub.Alerting.Open(tx.Context(), tx, alerting.Event{
+					WorkspaceID: ws, SourceType: "ssl", SourceID: target, SourceName: "localhost:443", Kind: kind,
+					Severity: alerting.Warning, Reason: "expires in 10 days (2026-01-11)", URL: "/w/ws/ssl",
+				}); err != nil {
+					return err
+				}
+			}
+			_, err := tx.ExecContext(tx.Context(), "UPDATE ssl_targets SET domain_checked_ms=1 WHERE id=?", target)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	left := func() int {
+		return len(h.Read(t, "SELECT 1 FROM incidents WHERE source_type='ssl' AND source_id=? AND state='open'", target))
+	}
+	open()
+	expect(t, client.Do("POST", base+"/"+shop.ID+"/pause", nil), 200, "")
+	if n := left(); n != 2 {
+		t.Fatalf("%d open incidents while another site uses the host, want 2", n)
+	}
+	expect(t, client.Do("POST", base+"/"+blog.ID+"/pause", nil), 200, "")
+	rows := h.Read(t, "SELECT 1 FROM incidents WHERE source_type='ssl' AND state='resolved' AND last_reason='paused'")
+	if n := left(); n != 0 || len(rows) != 2 {
+		t.Fatalf("%d open and %d paused incidents after the last pause", n, len(rows))
+	}
+	if rows := h.Read(t, "SELECT 1 FROM ssl_targets WHERE domain_checked_ms IS NULL"); len(rows) != 1 {
+		t.Fatal("the domain is not evaluated anew after a resume")
+	}
+
+	expect(t, client.Do("POST", base+"/"+blog.ID+"/resume", nil), 200, "")
+	open()
+	expect(t, client.Do("DELETE", base+"/"+blog.ID, nil), 204, "")
+	if n := left(); n != 0 {
+		t.Fatalf("%d open incidents of a host that only a paused site uses", n)
+	}
 }
 
 func TestS2_API_0_RouteBounds(t *testing.T) {
