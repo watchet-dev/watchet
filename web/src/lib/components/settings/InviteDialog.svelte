@@ -2,6 +2,7 @@
 	// Creates an invite and shows its one-time link (S0-INV-1, S6-INV-1). A workspace invite takes a
 	// role and permission keys; a hub admin's new-workspace and ownership invites take an email only.
 	// Every kind needs a confirm token, so the password is asked here.
+	import { untrack } from 'svelte';
 	import { api, ws } from '#lib/api/http.js';
 	import type { Permission } from '#lib/api/types/core.js';
 	import type { InviteCreated, InviteMode } from '#lib/api/types/settings.js';
@@ -40,7 +41,9 @@
 	const dirty = $derived(!created && changed(initial, { email, role, keys }));
 
 	$effect(() => {
-		if (open) {
+		if (!open) return;
+		// Only an opening fills the form: `mode` holds the permissions of /me, which a code error reloads.
+		untrack(() => {
 			email = password = code = '';
 			role = 'developer';
 			const k = mode.kind === 'workspace' ? inviteDefaults(mode.mine) : [];
@@ -49,7 +52,7 @@
 			errors = {};
 			message = undefined;
 			created = null;
-		}
+		});
 	});
 
 	const roles = $derived([
@@ -126,10 +129,10 @@
 	description={created ? undefined : t(`settings.invites.text.${mode.kind}`)}
 	{busy}
 	{dirty}
+	held={!!created}
 >
 	{#if created}
 		<div class="flex flex-col gap-4">
-	held={!!created}
 			<Callout tone="warning">{t('settings.invites.link_once')}</Callout>
 			<CodeBlock code={created.link} />
 			<p class="text-[0.8125rem] text-text-secondary">

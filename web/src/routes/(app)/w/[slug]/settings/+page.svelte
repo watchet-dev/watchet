@@ -1,5 +1,6 @@
 <script lang="ts">
 	// Workspace settings: Members, Invites, Audit log, and Security for the owner (S18-WS-1).
+	import { untrack } from 'svelte';
 	import { page } from '$app/state';
 	import type { WorkspaceSummary } from '#lib/components/settings/workspace.js';
 	import { t } from '#lib/i18n/index.svelte.js';
@@ -20,12 +21,14 @@
 	let workspace = $state<WorkspaceSummary | null>(null);
 	$effect(() => {
 		const s = slug;
-		workspace = null;
-		resolveWorkspace(s)
-			.then((w) => {
+		// Runs again when /me reloads: the known workspace stays until the answer, or an open dialog would go.
+		if (untrack(() => workspace?.slug) !== s) workspace = null;
+		resolveWorkspace(s).then(
+			(w) => {
 				if (s === slug) workspace = w;
-			})
-			.catch(() => (workspace = null));
+			},
+			() => {}
+		);
 	});
 
 	const tabs = $derived([

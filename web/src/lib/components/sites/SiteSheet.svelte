@@ -31,6 +31,8 @@
 	let errors = $state<Record<string, string>>({});
 	let alert = $state<ApiError | null>(null);
 	let loading = $state(false);
+	/** The site to edit is not in the form yet, or could not be read: saving would replace it with defaults. */
+	let unread = $state(false);
 	let saving = $state(false);
 	let testing = $state(false);
 	let tested = $state<CheckResult | null>(null);
@@ -40,22 +42,30 @@
 		errors = {};
 		alert = null;
 		tested = null;
+		loading = false;
 		form = emptyForm();
 		initial = emptyForm();
-		if (siteId) void load(siteId);
+		unread = !!siteId;
+		if (!siteId) return;
+		// The sheet can close and open on another site before the answer comes.
+		const ctrl = new AbortController();
+		void load(siteId, ctrl.signal);
+		return () => ctrl.abort();
 	});
 
-	async function load(id: string) {
+	async function load(id: string, signal: AbortSignal) {
 		loading = true;
 		try {
-			const site = await api.get<Site>(ws(slug, `/sites/${id}`));
+			const site = await api.get<Site>(ws(slug, `/sites/${id}`), { signal });
+			if (signal.aborted) return;
+			unread = false;
 			form = formFromSite(site);
 			// A second call would give the header rows other ids and the untouched form would look changed.
 			initial = $state.snapshot(form);
 		} catch (e) {
-			alert = e instanceof ApiError ? e : null;
+			if (!signal.aborted) alert = e instanceof ApiError ? e : null;
 		} finally {
-			loading = false;
+			if (!signal.aborted) loading = false;
 		}
 	}
 
@@ -131,7 +141,7 @@
 				{/if}
 				{#if loading}
 					<Skeleton rows={4} height={56} />
-				{:else}
+				{:else if !unread}
 					<SiteFormMain bind:form {errors} editing={!!siteId} {slug} onfail={fail} />
 					<GroupSelect {slug} bind:value={form.group_id} error={errors.group_id} />
 					<Separator class="my-2" />
@@ -140,13 +150,13 @@
 				{#if tested}<TestResult result={tested} />{/if}
 			</div>
 			<Sheet.Footer class="flex-row items-center border-t border-line px-6 py-4">
-				<Button variant="outline" disabled={testing || loading} onclick={handleTest}>
+				<Button variant="outline" disabled={testing || unread} onclick={handleTest}>
 					<Play />{testing ? t('sites.test.running') : t('sites.test.now')}
 				</Button>
 				<Button variant="ghost" class="ml-auto" onclick={guard.request}>
 					{t('common.cancel')}
 				</Button>
-				<Button type="submit" disabled={saving || loading}>
+				<Button type="submit" disabled={saving || unread}>
 					{siteId ? t('common.save') : t('sites.add')}
 				</Button>
 			</Sheet.Footer>

@@ -286,6 +286,10 @@ One layout serves all workspaces and devices of the account. The hub only keeps 
 - **S0-APP-6** Dates and times a person types (a restore's "as of", "Mute until", the custom range of the charts) are read
   in the time zone of the account, which the form names. An hour that comes twice counts as its first pass, a skipped one
   moves on by the hour, and an untouched field keeps its exact time. A half-typed "as of" is refused. `[manual]`
+- **S0-APP-7** An open form keeps what was typed while the app reloads data: `/me`, the member list and a language switch
+  change nothing in it. In the settings of a server a field nobody touched follows a change made elsewhere, so saving
+  sends only what the user edited. A site opens in its form only with its own data, and saves only after they were
+  read. `[manual]`
 - **S0-APP-9** A dialog that shows a value once (recovery codes, an invite link, a webhook secret, an install command,
   a restore token) closes only by its button, not by Escape or a click outside. `[manual]`
 - **S0-APP-10** A switch in a list shows what the hub holds: after a failed save it stands where it was. `[manual]`

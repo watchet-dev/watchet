@@ -36,6 +36,7 @@ installs the image of a published release.
 | S0-APP-4 | Unit tests: two answers in reverse order for a polled view and for a list. | Pending | | |
 | S0-APP-5 | Leave "Incidents, open" on screen while an incident opens and another resolves; change the filter with the request blocked. | Pending | | |
 | S0-APP-6 | With an account zone other than the one of the browser: mute a site until a time, apply a custom range, get a restore token "as of" a time. | Pending | | |
+| S0-APP-7 | Fill in an invite while `/me` reloads; type a name in Account and switch the language; change a server in a second tab while its settings are open. | Pending | | |
 | S0-APP-9 | Make an invite, a webhook channel and new recovery codes; press Escape and click beside the dialog. | Pending | | |
 | S0-APP-10 | Block the save and switch a channel, an alert rule and a backup job. | Pending | | |
 

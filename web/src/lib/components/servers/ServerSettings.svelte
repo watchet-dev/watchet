@@ -11,6 +11,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import Field from '#lib/components/common/Field.svelte';
 	import GroupSelect from '#lib/components/groups/GroupSelect.svelte';
+	import { follow } from '#lib/components/common/unsaved.js';
 	import AgentConfigFields from './AgentConfigFields.svelte';
 	import { configForm, configPatch } from './config.js';
 	import { listText, parseList } from './metrics.js';
@@ -20,6 +21,16 @@
 
 	let f = $state(untrack(() => form(server)));
 	let cfg = $state(untrack(() => configForm(server)));
+	// What the fields were filled from; the polled server moves on under the open form.
+	let base = untrack(() => ({ f: form(server), cfg: configForm(server) }));
+	$effect(() => {
+		const now = { f: form(server), cfg: configForm(server) };
+		untrack(() => {
+			f = follow(f, base.f, now.f);
+			cfg = follow(cfg, base.cfg, now.cfg);
+			base = now;
+		});
+	});
 	let busy = $state(false);
 	let error = $state<unknown>(null);
 	let saved = $state(false);
