@@ -6,12 +6,17 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"os"
 	"path"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 )
+
+// inspectRepository reads the sources of the repository once for all the tests.
+var inspectRepository = sync.OnceValues(func() (map[string][]string, error) { return inspectSources(os.DirFS(root)) })
 
 func inspectSources(tree fs.FS) (map[string][]string, error) {
 	findings := make(map[string][]string)

@@ -23,7 +23,7 @@ func TestS1_WIRE_2_S1_DB_4_Stage1Boundaries(t *testing.T) {
 	if len(findings["S1-WIRE-2"]) != 2 || len(findings["S1-DB-4"]) != 2 {
 		t.Fatalf("violations not reported: %v", findings)
 	}
-	findings, err = inspectSources(os.DirFS(root))
+	findings, err = inspectRepository()
 	if err != nil {
 		t.Fatal(err)
 	}

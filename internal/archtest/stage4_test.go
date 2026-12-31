@@ -1,7 +1,6 @@
 package archtest
 
 import (
-	"os"
 	"testing"
 	"testing/fstest"
 )
@@ -25,7 +24,7 @@ const l = "UPDATE workspaces SET limit_error_projects=2"
 	if err != nil || len(findings["S4-DB-4"]) != 8 {
 		t.Fatalf("ownership findings = %v, %v", findings, err)
 	}
-	findings, err = inspectSources(os.DirFS(root))
+	findings, err = inspectRepository()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +48,7 @@ import (
 	if err != nil || len(findings["S4-WIRE-2"]) != 3 {
 		t.Fatalf("dependency findings = %v, %v", findings, err)
 	}
-	findings, err = inspectSources(os.DirFS(root))
+	findings, err = inspectRepository()
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -16,7 +16,7 @@ const root = "../.."
 func TestArchitecture(t *testing.T) {
 	t.Parallel()
 	rules := []string{"S0-ARCH-1", "S0-ARCH-2", "S0-ARCH-3", "S0-ARCH-4", "S0-ARCH-5", "S0-ARCH-6", "S0-ARCH-7", "S0-ARCH-8", "S0-ARCH-9"}
-	findings, err := inspectSources(os.DirFS(root))
+	findings, err := inspectRepository()
 	if err != nil {
 		t.Fatal(err)
 	}
