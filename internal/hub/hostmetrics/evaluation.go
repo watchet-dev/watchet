@@ -89,6 +89,9 @@ func (s *Service) evaluate(ctx context.Context, tx *db.Tx, scope serverScope, cf
 	if err != nil {
 		return err
 	}
+	observation := inserted[len(inserted)-1]
+	// A message evaluated with a low disk may come again when its samples can be stored: it counts once.
+	fresh := observation.ts > e.lastTS
 	for _, obs := range inserted {
 		if obs.ts <= e.lastTS {
 			continue
@@ -98,8 +101,7 @@ func (s *Service) evaluate(ctx context.Context, tx *db.Tx, scope serverScope, cf
 		}
 		e.lastTS = obs.ts
 	}
-	observation := inserted[len(inserted)-1]
-	if !cfg.dockerEnabled || observation.ts == newest && observation.docker != nil {
+	if !cfg.dockerEnabled || fresh && observation.ts == newest && observation.docker != nil {
 		return s.evaluateContainers(ctx, tx, scope, cfg, e, observation, receivedMS, rules["container_down"])
 	}
 	return nil

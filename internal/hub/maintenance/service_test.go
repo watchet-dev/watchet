@@ -168,8 +168,6 @@ func TestS1_MNT_2_S1_MNT_4_S1_MNT_6_PrunePurgeRestore(t *testing.T) {
 	}
 }
 
-// TestS1_MNT_2_PruneBoundaries checks the watermark bound on its own: the watermark is older than every
-// retention cutoff, so only rows strictly before it may go. Rows of an open incident stay until it resolves.
 func TestS1_MNT_1_LowDiskReturnsEveryFreePage(t *testing.T) {
 	for _, low := range []bool{false, true} {
 		var minFree uint64
@@ -201,6 +199,8 @@ func TestS1_MNT_1_LowDiskReturnsEveryFreePage(t *testing.T) {
 	}
 }
 
+// TestS1_MNT_2_PruneBoundaries checks the watermark bound on its own: the watermark is older than every
+// retention cutoff, so only rows strictly before it may go. Rows of an open incident stay until it resolves.
 func TestS1_MNT_2_PruneBoundaries(t *testing.T) {
 	t.Parallel()
 	s, d, c := setup(t)

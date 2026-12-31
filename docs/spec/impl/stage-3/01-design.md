@@ -318,7 +318,8 @@ All readers take the `fs.FS` of `S3-ARCH-1`; tests run them on fixture trees cap
   `metrics_state` (`minute_done`, `raw_pruned_before`); (3) insert every admitted sample into `metrics_raw` with `ON CONFLICT DO NOTHING`,
   noting which were inserted; (4) for inserted samples, the disk 1-minute merge (`S3-ROL-4`) and
   dirty minutes (`S3-ROL-3`); (5) live items only: `S3-ST-2`, then `S3-THR-*` over the inserted samples and
-  `S3-CTR-*` once for the message's Docker observation when its newest sample was inserted. The batcher's
+  `S3-CTR-*` once for the message's Docker observation when its newest sample was inserted (with a low disk: evaluated
+  for the first time, `S3-ING-3`). The batcher's
   `done(err)` maps to the gateway `done`: an error → that error; outcome `revoked` → `ErrRevoked`; else nil (ack).
 - **S3-ING-6** In-memory state (latest cache, threshold and container streaks) is owned by the service and
   changed only by the `metrics_live` batcher. Inside a transaction, all items of one server share one working copy,
@@ -417,7 +418,7 @@ prune and read-route statement against a full-retention fixture.
 
 ## Latest cache (`hostmetrics`)
 
-- **S3-LAT-1** Per server, in memory: the newest inserted live sample, the disks of the newest live sample that
+- **S3-LAT-1** Per server, in memory: the newest inserted (with a low disk: evaluated) live sample, the disks of the newest live sample that
   had them, the newest Docker observation with container values, and `received_ms`. Published by `S3-ING-6`;
   removed by a server delete or token rotation tombstone. Empty after a hub start until the next live message.
 - **S3-LAT-2** Derived values: `mem_pct` = 100 × used ÷ total; `disk_max_pct` = the highest `pct` of the cached
@@ -499,8 +500,8 @@ Values per inserted live sample: `cpu`; `mem` = 100 × `mem.used` ÷ `mem.total`
 
 ## Containers (`hostmetrics`)
 
-Tracked in `server_containers`, once per live message whose newest sample was inserted and carries `docker`
-(`S3-ING-5`), on servers with `docker_enabled`. Times are the item's `received_ms`; the down delay is the
+Tracked in `server_containers`, once per live message whose newest sample was inserted, or evaluated with a low disk,
+and carries `docker` (`S3-ING-5`), on servers with `docker_enabled`. Times are the item's `received_ms`; the down delay is the
 `container_down` rule's `duration_s` (default 120).
 
 - **S3-CTR-1** `docker.state` `ok`: each listed container is upserted (written only when `image`, `state`,
