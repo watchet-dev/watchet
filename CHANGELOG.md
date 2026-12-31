@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.4.2
+
 - HTTP checks can judge the answer itself: up to 10 conditions on a JSON field, a header or the body. A failed check
   names the condition, never the value the server sent. See [Sites](docs/sites.md#conditions-on-the-response).
 - A certificate can have warning days of its own instead of the common threshold. See
@@ -146,6 +148,8 @@
 - The lists of incidents and server commands drop rows that no longer match the filter, on every loaded page, and the
   incidents refresh by themselves.
 - The audit log shows actions and their details in words instead of codes and JSON.
+- The table of certificates fits its page: an error stands under its host and the date under the days left. The buttons of a
+  row in the lists of sites and certificates are always visible, not only under the mouse.
 - The overview names the parts it could not read instead of showing the first steps of an empty workspace. A switch
   whose save failed goes back, and a channel shows its new status right after **Send test**.
 - `/admin` opens the list of workspaces instead of the 404 page.
