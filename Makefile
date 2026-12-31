@@ -131,7 +131,7 @@ test: test-sites restic-bin
 
 # `make test` in SHARDS parts, for CI jobs that run at the same time (S0-CI-1): part SHARD, then in one more job, with
 # the files of every part in dist/, their results together and the coverage gates.
-SHARDS ?= 2
+SHARDS ?= 3
 .PHONY: test-shard merge-shards
 test-shard: restic-bin
 	mkdir -p dist

@@ -297,7 +297,7 @@ test, coverage gates, trace, itest, size; no fuzz, owner 2026-12-16).
 
 - **S0-CI-1** On pull requests to `main` and pushes to `main`, and only in `watchet-dev/watchet` (owner, 2026-12-15),
   `ci.yml` runs in parallel jobs: `test` (`make test-shard`: the packages of `make test` in `SHARDS` parts, with
-  `-race`), `acceptance` (`test-sites`, `test-hostproc`, `itest`, `memtest`), `lint`, `web` (`webcheck`, `web`,
+  `-race`; part 1 also runs `test-sites` and `test-hostproc`), `acceptance` (`itest`, `memtest`), `lint`, `web` (`webcheck`, `web`,
   `notices` and a build of the hub image, which is started once and published nowhere) and, after the first two,
   `trace` (`make merge-shards`: the results of the parts together, which fails when a package finished in no part, and
   the coverage gates; `make trace` over all results). `tools/shard.sh` puts every package into exactly one part. A new

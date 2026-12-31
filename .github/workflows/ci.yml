@@ -42,7 +42,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     runs-on: ubuntu-latest
     steps:
       - &checkout
@@ -65,12 +65,17 @@ jobs:
       # The ping tests (S11-EGR-4, S11-PNG-1) need unprivileged ICMP sockets, which the runner leaves off.
       - &ping
         run: sudo sysctl -w net.ipv4.ping_group_range='0 2147483647'
+      # tools/shard.sh gives part 1 less of the suite for these.
+      - run: make test-sites test-hostproc
+        if: matrix.shard == 1
       - run: make test-shard SHARD=${{ matrix.shard }}
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: results-shard-${{ matrix.shard }}
-          path: dist/shard-*
+          path: |
+            dist/shard-*
+            dist/test-*.json
           overwrite: true
       - &save-go-cache
         if: github.ref == 'refs/heads/main'
@@ -88,7 +93,7 @@ jobs:
       - *go
       - *go-cache
       - *ping
-      - run: make test-sites test-hostproc itest memtest
+      - run: make itest memtest
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
