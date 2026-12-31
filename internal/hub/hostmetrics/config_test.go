@@ -21,6 +21,7 @@ func TestS3_CFG_1_MetricsFieldLimits(t *testing.T) {
 	}{
 		{"docker_enabled", `1`},
 		{"docker_alert_removed", `null`},
+		{"docker_history", `1`},
 		{"sample_interval_s", `4`},
 		{"sample_interval_s", `61`},
 		{"send_interval_s", `9`},
@@ -104,7 +105,7 @@ func TestS3_CFG_2_AgentSection(t *testing.T) {
 	set := metricsFieldSet()
 	if want := []string{
 		"status", "status_since_ms", "last_sample_ms", "docker_enabled", "docker_alert_removed",
-		"sample_interval_s", "send_interval_s", "disk_interval_s", "mounts_exclude", "nic_exclude",
+		"docker_history", "sample_interval_s", "send_interval_s", "disk_interval_s", "mounts_exclude", "nic_exclude",
 	}; set.Name != "metrics" ||
 		!slices.Equal(want, set.Columns) || !slices.Equal(want[3:], set.Writable) {
 		t.Fatalf("metrics fields = %+v", set)
@@ -130,12 +131,14 @@ func TestS3_CFG_1_ServerViewFieldTypes(t *testing.T) {
 		NICs    []string `json:"nic_exclude"`
 		Docker  *bool    `json:"docker_enabled"`
 		Removed *bool    `json:"docker_alert_removed"`
+		History *bool    `json:"docker_history"`
 	}
 	if err := json.Unmarshal(raw, &view); err != nil {
 		t.Fatalf("server view %s: %v", raw, err)
 	}
 	if !slices.Equal(view.Mounts, []string{"/boot", "/boot/*", "/snap/*"}) || !slices.Contains(view.NICs, "lo") ||
-		view.Docker == nil || *view.Docker || view.Removed == nil || *view.Removed {
+		view.Docker == nil || *view.Docker || view.Removed == nil || *view.Removed ||
+		view.History == nil || *view.History {
 		t.Fatalf("pattern fields = %+v", view)
 	}
 }

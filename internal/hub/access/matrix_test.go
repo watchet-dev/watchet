@@ -216,6 +216,7 @@ var matrix = []matrixRow{
 	{"GET /api/watchet/w/{ws}/servers/{id}/metrics", wsReadRow, ""},
 	{"GET /api/watchet/w/{ws}/servers/{id}/metrics/disks", wsReadRow, ""},
 	{"GET /api/watchet/w/{ws}/servers/{id}/metrics/temperatures", wsReadRow, ""},
+	{"GET /api/watchet/w/{ws}/servers/{id}/metrics/containers", wsReadRow, ""},
 	{"POST /api/watchet/w/{ws}/servers", wsWriteRow(201), ""},
 	{"POST /api/watchet/w/{ws}/servers/bulk", wsWriteRow(200), ""},
 	{"GET /api/watchet/w/{ws}/servers/{id}", wsReadRow, ""},
@@ -694,6 +695,9 @@ func (f matrixFixture) request(row matrixRow, actor int) matrixRequest {
 	}
 	if strings.Contains(path, "/reports/sla") {
 		path += "?from=2025-12-01&to=2025-12-31"
+	}
+	if strings.HasSuffix(path, "/metrics/containers") {
+		path += "?name=web"
 	}
 	if strings.HasSuffix(path, "/latency") {
 		path += "?range=1h"

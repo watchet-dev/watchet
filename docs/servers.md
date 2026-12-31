@@ -41,6 +41,7 @@ Set them when adding the server or later on its **Settings** tab. The agent appl
 | Skip network interfaces | `lo`, `veth*`, `docker*`, `br-*` | Up to 20 patterns |
 | Monitor Docker containers | off | Collect the state, CPU and memory of containers |
 | Alert when a container is removed | off | Treat a removed container as down instead of forgetting it |
+| Keep the history of containers | off | Store their CPU and memory, see [Container history](#container-history) |
 
 At most 50 containers per server are watched, the running ones first. On a server with more, those that just stopped
 or started come before the others, so a stopped one still alerts.
@@ -107,7 +108,17 @@ averages too. Raw samples are kept for 24 hours, minute averages for 7 days and 
 admin changes this in **Admin → Settings → Data retention** (keeping less asks for the password, because the older
 data is deleted).
 
-Container history is not kept yet: the **Containers** tab shows the current state.
+### Container history
+
+The **Containers** tab shows the last sample. To also keep the CPU and memory history of containers, turn on **Keep the
+history of containers** in the server's **Settings**, or when you add the server. The agent needs no reinstall. Then
+**History** next to a container shows its CPU, as a share of all cores of the server, and its memory, with the highest
+value of each period as a band. The first values appear after about three minutes.
+
+Minute averages are kept as long as those of the server (7 days), hourly averages for 30 days, which a hub admin changes
+in **Admin → Settings → Data retention**. With 50 containers, the most the agent reports, a server adds about half a
+million rows of minute averages, some 50 MB, to the hub's database. The history has a gap where the hub could not be
+reached, unlike the charts of the server. A container that is created again under the same name continues its history.
 
 ## Alerts
 

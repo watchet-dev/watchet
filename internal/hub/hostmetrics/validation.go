@@ -276,7 +276,7 @@ func parseDocker(raw []byte, odd map[string]bool) *dockerState {
 func parseContainers(raw []byte, odd map[string]bool) (containers []observedContainer, incomplete bool) {
 	containers = []observedContainer{}
 	seen := make(map[string]bool)
-	ok, incomplete := list(raw, "containers", 50, odd, func(c observedContainer) bool {
+	ok, incomplete := list(raw, "containers", maxContainers, odd, func(c observedContainer) bool {
 		if len(c.Name) == 0 || len(c.Name) > 128 || seen[c.Name] {
 			return false
 		}

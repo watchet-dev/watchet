@@ -28,7 +28,7 @@ const maxIngestRows = 5000
 func (item *ingestItem) rows() int {
 	n := 0
 	for _, obs := range item.samples {
-		n += 1 + len(obs.disks) + len(obs.temps)
+		n += 1 + len(obs.disks) + len(obs.temps) + len(obs.containers)
 	}
 	return n
 }
@@ -188,6 +188,11 @@ func (s *Service) writeItem(tx *db.Tx, item *ingestItem, working map[string]late
 		return err
 	}
 	last.dropUnreported(staleAfter(cfg))
+	if observation := live[len(live)-1]; cfg.dockerEnabled && cfg.dockerHistory && !diskLow && observation.ts == newest {
+		if err := recordContainers(ctx, tx, scope, &last.history, observation); err != nil {
+			return err
+		}
+	}
 	working[scope.id] = last
 	return nil
 }
@@ -199,7 +204,7 @@ func (s *Service) lastObservation(item *ingestItem, working map[string]latestObs
 		s.mu.RLock()
 		last = s.latest[item.peer.ServerID]
 		s.mu.RUnlock()
-		last.evaluation = last.evaluation.clone()
+		last.evaluation, last.history = last.evaluation.clone(), last.history.clone()
 	}
 	if last.tokenGen != item.peer.TokenGen {
 		return latestObservation{tokenGen: item.peer.TokenGen}

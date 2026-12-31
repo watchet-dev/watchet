@@ -13,8 +13,10 @@ type latestObservation struct {
 	docker       *dockerState
 	containers   []observedContainer
 	dockerTS     int64
-	temps        []observedTemp
-	tempTS       int64
+	// history is the newest minute of the container history (S25-CH-2).
+	history containerMinute
+	temps   []observedTemp
+	tempTS  int64
 	// clockSkew is set while every sample of the newest live message is outside the admission window (S3-ING-11).
 	clockSkew *int64
 }

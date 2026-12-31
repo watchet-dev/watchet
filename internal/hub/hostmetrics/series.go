@@ -184,7 +184,9 @@ type bucketAxis struct {
 	fromSec, toSec int64
 }
 
-func (s *Service) bucketAxis(ctx context.Context, scope serverScope, query SeriesQuery) (bucketAxis, error) {
+func (s *Service) bucketAxis(ctx context.Context, scope serverScope, query SeriesQuery,
+	base func(resolution, serverConfig) int64,
+) (bucketAxis, error) {
 	cfg, err := readServer(ctx, s.db.Reader(), scope)
 	if err != nil {
 		return bucketAxis{}, err
@@ -193,7 +195,7 @@ func (s *Service) bucketAxis(ctx context.Context, scope serverScope, query Serie
 	if err != nil {
 		return bucketAxis{}, err
 	}
-	step := bucketSize(query.From, query.To, tierStep(res, cfg))
+	step := bucketSize(query.From, query.To, base(res, cfg))
 	ms := step * 1000
 	start, end := divFloor(query.From, ms), divCeil(query.To, ms)
 	if start < math.MinInt64/ms {
@@ -209,7 +211,7 @@ func (s *Service) bucketAxis(ctx context.Context, scope serverScope, query Serie
 
 func (s *Service) DiskSeries(ctx context.Context, workspace, id string, query SeriesQuery) (DiskSeriesResult, error) {
 	scope := serverScope{workspace: workspace, id: id}
-	axis, err := s.bucketAxis(ctx, scope, query)
+	axis, err := s.bucketAxis(ctx, scope, query, tierStep)
 	if err != nil {
 		return DiskSeriesResult{}, err
 	}
@@ -247,7 +249,7 @@ type SensorSeries struct {
 // TempSeries returns the temperatures of a server's sensors on the axis of the disk series (S3-API-11).
 func (s *Service) TempSeries(ctx context.Context, workspace, id string, query SeriesQuery) (TempSeriesResult, error) {
 	scope := serverScope{workspace: workspace, id: id}
-	axis, err := s.bucketAxis(ctx, scope, query)
+	axis, err := s.bucketAxis(ctx, scope, query, tierStep)
 	if err != nil {
 		return TempSeriesResult{}, err
 	}

@@ -328,6 +328,32 @@ CREATE TABLE backup_windows (
     start_bytes INTEGER NOT NULL CHECK (start_bytes >= 0),
     PRIMARY KEY (repo_id, command_id)
 ) STRICT, WITHOUT ROWID;
+CREATE TABLE container_metrics_1h (
+    server_id TEXT NOT NULL,
+    container TEXT NOT NULL CHECK (length(CAST(container AS BLOB)) BETWEEN 1 AND 128),
+    ts        INTEGER NOT NULL CHECK (ts % 3600 = 0),
+    cpu_sum   REAL NOT NULL CHECK (cpu_sum >= 0),
+    cpu_max   REAL NOT NULL CHECK (cpu_max BETWEEN 0 AND 100),
+    cpu_n     INTEGER NOT NULL CHECK (cpu_n >= 0),
+    mem_sum   INTEGER NOT NULL CHECK (mem_sum >= 0),
+    mem_max   INTEGER NOT NULL CHECK (mem_max >= 0),
+    mem_n     INTEGER NOT NULL CHECK (mem_n >= 0),
+    PRIMARY KEY (server_id, ts, container),
+    CHECK (cpu_n + mem_n >= 1)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE container_metrics_1m (
+    server_id TEXT NOT NULL,
+    container TEXT NOT NULL CHECK (length(CAST(container AS BLOB)) BETWEEN 1 AND 128),
+    ts        INTEGER NOT NULL CHECK (ts % 60 = 0),
+    cpu_sum   REAL NOT NULL CHECK (cpu_sum >= 0),
+    cpu_max   REAL NOT NULL CHECK (cpu_max BETWEEN 0 AND 100),
+    cpu_n     INTEGER NOT NULL CHECK (cpu_n >= 0),
+    mem_sum   INTEGER NOT NULL CHECK (mem_sum >= 0),
+    mem_max   INTEGER NOT NULL CHECK (mem_max >= 0),
+    mem_n     INTEGER NOT NULL CHECK (mem_n >= 0),
+    PRIMARY KEY (server_id, ts, container),
+    CHECK (cpu_n + mem_n >= 1)
+) STRICT, WITHOUT ROWID;
 CREATE TABLE counters (
     name  TEXT PRIMARY KEY CHECK (length(name) BETWEEN 1 AND 64),
     value INTEGER NOT NULL CHECK (value >= 1)
@@ -843,7 +869,7 @@ CREATE TABLE servers (
     CHECK (json_valid(mounts_exclude) AND json_type(mounts_exclude) = 'array'
            AND json_array_length(mounts_exclude) <= 20 AND length(CAST(mounts_exclude AS BLOB)) <= 2700), nic_exclude TEXT NOT NULL DEFAULT '["lo","veth*","docker*","br-*"]'
     CHECK (json_valid(nic_exclude) AND json_type(nic_exclude) = 'array'
-           AND json_array_length(nic_exclude) <= 20 AND length(CAST(nic_exclude AS BLOB)) <= 700), group_id TEXT REFERENCES item_groups (id) ON DELETE SET NULL,
+           AND json_array_length(nic_exclude) <= 20 AND length(CAST(nic_exclude AS BLOB)) <= 700), group_id TEXT REFERENCES item_groups (id) ON DELETE SET NULL, docker_history INTEGER NOT NULL DEFAULT 0 CHECK (docker_history IN (0, 1)),
     CHECK ((enroll_code_hash IS NULL) = (enroll_expires_ms IS NULL)),
     CHECK ((token_hash IS NULL) = (token_prefix = '')),
     CHECK (connected = 0 OR (session_id IS NOT NULL AND token_hash IS NOT NULL))
@@ -888,7 +914,8 @@ CREATE TABLE settings (
     CHECK (retention_commands_d BETWEEN 1 AND 3650), telegram_bot_token TEXT NOT NULL DEFAULT '', telegram_bot_username TEXT NOT NULL DEFAULT ''
     CHECK (length(telegram_bot_username) <= 64), smtp_host TEXT NOT NULL DEFAULT '' CHECK (length(smtp_host) <= 253), smtp_port INTEGER NOT NULL DEFAULT 587 CHECK (smtp_port BETWEEN 1 AND 65535), smtp_security TEXT NOT NULL DEFAULT 'starttls'
     CHECK (smtp_security IN ('starttls', 'tls')), smtp_user TEXT NOT NULL DEFAULT '' CHECK (length(smtp_user) <= 254), smtp_password TEXT NOT NULL DEFAULT '', smtp_from TEXT NOT NULL DEFAULT '' CHECK (length(smtp_from) <= 254), email_daily_limit INTEGER NOT NULL DEFAULT 300
-    CHECK (email_daily_limit BETWEEN 0 AND 10000), recovery_key TEXT NOT NULL DEFAULT '',
+    CHECK (email_daily_limit BETWEEN 0 AND 10000), recovery_key TEXT NOT NULL DEFAULT '', retention_containers_1h_d INTEGER NOT NULL DEFAULT 30
+    CHECK (retention_containers_1h_d BETWEEN 1 AND 3650),
     CHECK (ssl_crit_d < ssl_warn_d),
     CHECK (domain_crit_d < domain_warn_d)
 ) STRICT;

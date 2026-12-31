@@ -151,11 +151,11 @@ func TestS0_SET_1_S0_SET_3_S0_SET_4(t *testing.T) {
 
 // A lower limit deletes history and archives for good, so it needs the password, and the code of an admin with
 // two-factor sign-in on; a higher one deletes nothing and needs neither.
-func TestS0_SET_5_LoweredRetentionIsConfirmed(t *testing.T) {
+func TestS0_SET_5_S25_CH_3_LoweredRetentionIsConfirmed(t *testing.T) {
 	h := apptest.New(t, apptest.WithAdmin())
 	a := h.Login(apptest.AdminEmail, apptest.Password)
 	raise := map[string]any{
-		"self_backup_keep": 8, "retention_raw_h": 25, "retention_1m_d": 8, "retention_1h_d": 366,
+		"self_backup_keep": 8, "retention_raw_h": 25, "retention_1m_d": 8, "retention_1h_d": 366, "retention_containers_1h_d": 31,
 		"retention_checks_d": 8, "retention_checks_1h_d": 366, "retention_incidents_d": 366,
 		"retention_notifications_d": 366, "retention_commands_d": 366, "retention_runs_d": 366, "retention_audit_d": 366,
 	}

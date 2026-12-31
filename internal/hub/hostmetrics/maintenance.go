@@ -10,7 +10,7 @@ import (
 
 const pruneLimit = 5000
 
-type pruneCutoffs struct{ raw, minute, hour int64 }
+type pruneCutoffs struct{ raw, minute, hour, containerHour int64 }
 
 func (s *Service) prune(ctx context.Context, now, watermark time.Time) error {
 	var cutoff pruneCutoffs
@@ -33,7 +33,7 @@ func (s *Service) prune(ctx context.Context, now, watermark time.Time) error {
 		return err
 	}
 	for scopeIndex, scope := range scopes {
-		cuts := [...]int64{cutoff.raw, cutoff.minute, cutoff.hour, cutoff.minute, cutoff.hour, cutoff.minute, cutoff.hour}
+		cuts := [...]int64{cutoff.raw, cutoff.minute, cutoff.hour, cutoff.minute, cutoff.hour, cutoff.minute, cutoff.hour, cutoff.minute, cutoff.containerHour}
 		for i, query := range pruneQueries {
 			if scopeIndex == 0 && i == 0 && firstRemoved < pruneLimit {
 				continue
@@ -73,7 +73,7 @@ func establishPruneCutoffs(ctx context.Context, tx *db.Tx, now, watermark time.T
 		minute = min(minute, hourStart(*dirty))
 	}
 	hour := now.AddDate(0, 0, -cfg.Retention1hD).Unix()
-	return pruneCutoffs{raw, minute, hour}, nil
+	return pruneCutoffs{raw, minute, hour, now.AddDate(0, 0, -cfg.RetentionContainers1hD).Unix()}, nil
 }
 
 func (s *Service) pruneChunks(ctx context.Context, scope serverScope, query string, cutoff int64) error {

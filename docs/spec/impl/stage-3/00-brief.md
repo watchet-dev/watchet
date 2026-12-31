@@ -173,10 +173,7 @@ At the end of the stage: the output of `make verify`, the `[pi]` and `[manual]` 
 
 ## Later
 
-- Per-container history: `container_metrics_1m` / `container_metrics_1h` `(server_id, ts, container, image, cpu,
-  mem_used, mem_limit, net_rx, net_tx, state)`, PK `(server_id, container, ts)`, with the setting
-  `retention_containers_1h_d` (30); the route `GET servers/:id/metrics/containers?from=&to=&res=`; a history
-  drawer in the containers table.
+- Per-container history: done in [Stage 25](../stage-25/00-history-fans.md), CPU and memory only.
 - A Docker install of the agent: `docker run` with `/proc` and `/sys` read-only and `--pid=host`, documented as
   the secondary way.
 - Not planned: an on-disk sample spool, custom metrics, PromQL. Checks run by the agent are on the

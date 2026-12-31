@@ -32,6 +32,7 @@ change to an area starts in its spec.
 | 20 Maintenance windows | [stage-20/00-maintenance-windows.md](stage-20/00-maintenance-windows.md) | backend and SPA |
 | 21 Status pages and SLA reports | [stage-21/00-status-pages.md](stage-21/00-status-pages.md) | backend and SPA |
 | 22 DNS record checks | [stage-22/00-dns-check.md](stage-22/00-dns-check.md) | backend and SPA |
+| 25 Container history and fan speeds | [stage-25/00-history-fans.md](stage-25/00-history-fans.md) | agent, backend and SPA |
 
 **The SPA of Stages 0–5 is out of these specs.** It follows the screens in
 [docs/design/app.md](../../design/app.md#screens) without a spec of this depth. What the SPA relies on (API

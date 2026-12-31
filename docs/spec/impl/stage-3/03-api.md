@@ -7,9 +7,9 @@ admin who is not a member gets 403 `not_member`, as in Stages 1 and 2).
 ## Server fields and agent config
 
 - **S3-CFG-1** `servers.RegisterFields(FieldSet{Name: "metrics", …})` (`S1-SRV-10`) with `Columns` `status`,
-  `status_since_ms`, `last_sample_ms`, `docker_enabled`, `docker_alert_removed`, `sample_interval_s`,
-  `send_interval_s`, `disk_interval_s`, `mounts_exclude`, `nic_exclude`, and `Writable` the last seven.
-  `Validate`: `docker_enabled`, `docker_alert_removed` booleans; `sample_interval_s` 5–60; `send_interval_s`
+  `status_since_ms`, `last_sample_ms`, `docker_enabled`, `docker_alert_removed`, `docker_history` (S25-CH-1),
+  `sample_interval_s`, `send_interval_s`, `disk_interval_s`, `mounts_exclude`, `nic_exclude`, and `Writable` the last
+  eight. `Validate`: `docker_enabled`, `docker_alert_removed`, `docker_history` booleans; `sample_interval_s` 5–60; `send_interval_s`
   10–300; `disk_interval_s` 10–3600; `mounts_exclude` an array of at most 20 distinct patterns, each 1–128 bytes,
   starting with `/`, accepted by `path.Match` (no `ErrBadPattern`); `nic_exclude` at most 20 distinct patterns,
   each 1–32 bytes of `[A-Za-z0-9_.:*?-]`, accepted by `path.Match`; each array, encoded as it will be stored,

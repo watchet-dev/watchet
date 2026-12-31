@@ -43,6 +43,7 @@ type settingsPatch struct {
 	RetentionRawH           *int    `json:"retention_raw_h"`
 	Retention1mD            *int    `json:"retention_1m_d"`
 	Retention1hD            *int    `json:"retention_1h_d"`
+	RetentionContainers1hD  *int    `json:"retention_containers_1h_d"`
 	RetentionChecksD        *int    `json:"retention_checks_d"`
 	RetentionChecks1hD      *int    `json:"retention_checks_1h_d"`
 	RetentionIncidentsD     *int    `json:"retention_incidents_d"`
@@ -218,6 +219,7 @@ func (a *Routes) merge(s settings.Settings, b settingsPatch) (settings.Settings,
 		{"retention_raw_h", b.RetentionRawH, &s.RetentionRawH, 1, 720},
 		{"retention_1m_d", b.Retention1mD, &s.Retention1mD, 1, 90},
 		{"retention_1h_d", b.Retention1hD, &s.Retention1hD, 1, 3650},
+		{"retention_containers_1h_d", b.RetentionContainers1hD, &s.RetentionContainers1hD, 1, 3650},
 		{"retention_checks_d", b.RetentionChecksD, &s.RetentionChecksD, 1, 90},
 		{"retention_checks_1h_d", b.RetentionChecks1hD, &s.RetentionChecks1hD, 1, 3650},
 		{"retention_incidents_d", b.RetentionIncidentsD, &s.RetentionIncidentsD, 1, 3650},
