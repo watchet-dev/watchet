@@ -152,6 +152,10 @@ All four calls take `(ctx, tx, …)`, use `tx.Now()` for time, and write only th
     hub's display zone, UTC when unset);
   - otherwise (all failed or skipped for another reason) → queue nothing for that channel: it never heard of the
     incident.
+
+  A `resolved` row still `pending` when the same dedupe key gets a new `opened`, `escalated` or `reminder` for that
+  channel becomes `skipped` with error `superseded`, whichever incident it belongs to: a delayed "works again" never
+  follows a newer "does not work".
 - **S1-ENG-15** Reminders: job `alerting_remind`, every minute, in one `db.WriteLow`: for each open incident whose
   matched rule has `repeat_s > 0` and `last_notified_ms + repeat_s·1000 ≤ now`, queue `reminder` through the same
   routing and mute rules and set `last_notified_ms`. A channel that still has a pending row of the incident (the

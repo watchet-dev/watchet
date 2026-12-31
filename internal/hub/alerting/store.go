@@ -315,6 +315,17 @@ func skipPending(ctx context.Context, tx *db.Tx, scope *string, id, channelID st
 	return err
 }
 
+// skipRecovery supersedes the unsent recoveries of the same condition on a channel, those of earlier incidents included:
+// sent after a newer alert, they would say that a broken object works. Like the outbox, it reads the pending rows only.
+func skipRecovery(ctx context.Context, tx *db.Tx, scope *string, key, channelID string) error {
+	_, err := tx.ExecContext(ctx, `
+		UPDATE notifications_log SET state = 'skipped', error = 'superseded', next_attempt_ms = NULL, updated = ?
+		WHERE +workspace_id IS ? AND +channel_id = ? AND state = 'pending' AND event = 'resolved'
+			AND EXISTS (SELECT 1 FROM incidents i WHERE i.id = +incident_id AND i.dedupe_key = ?)`,
+		tx.Now().UnixMilli(), scope, channelID, key)
+	return err
+}
+
 // skipAllPending supersedes every pending delivery of the incident on any channel.
 func skipAllPending(ctx context.Context, tx *db.Tx, scope *string, id string) error {
 	_, err := tx.ExecContext(ctx, `
