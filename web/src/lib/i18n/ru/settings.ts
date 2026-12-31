@@ -61,6 +61,8 @@ export default {
 	'settings.members.disable_channels_hint': 'Иначе они продолжат отправлять оповещения: {names}.',
 	'settings.members.channels_stay':
 		'Каналы, которые добавил этот участник, продолжат отправлять оповещения: {names}. Выключить их может тот, кто управляет оповещениями.',
+	'settings.members.storage_change':
+		'Этот участник предложил уже одобренную смену хранилища бэкапов. Она всё равно применится в срок: если этого не нужно, отмените её на странице «Бэкапы».',
 	'settings.members.removed': '{name}: удалён из пространства',
 	'settings.members.access_title': 'Доступ: {name}',
 	'settings.members.save': 'Сохранить',

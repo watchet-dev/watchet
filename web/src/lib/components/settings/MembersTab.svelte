@@ -7,6 +7,7 @@
 	import { all, api, ws } from '#lib/api/http.js';
 	import { poll } from '#lib/api/poll.svelte.js';
 	import type { Channel } from '#lib/api/types/notifications.js';
+	import type { TargetStatus } from '#lib/api/types/backups.js';
 	import type { Member } from '#lib/api/types/settings.js';
 	import { PERMISSIONS } from '#lib/api/types/core.js';
 	import { t } from '#lib/i18n/index.svelte.js';
@@ -44,6 +45,8 @@
 	// Working channels of the member being removed; a failed read only drops the offer.
 	let theirs = $state<Channel[]>([]);
 	let disableChannels = $state(false);
+	// The approved change of the backup storage that the member being removed proposed applies without them.
+	let theirStorage = $state(false);
 
 	function handleEdit(m: Member) {
 		editing = m;
@@ -54,8 +57,22 @@
 		pending = { member: m, kind };
 		theirs = [];
 		disableChannels = false;
+		theirStorage = false;
 		open = true;
-		if (kind === 'remove') void loadChannels(m.user.id);
+		if (kind === 'remove') {
+			void loadChannels(m.user.id);
+			void loadStorageChange(m);
+		}
+	}
+
+	async function loadStorageChange(m: Member) {
+		try {
+			const { pending: change } = await api.get<TargetStatus>(ws(slug, '/backups/target'));
+			if (pending?.member.user.id === m.user.id)
+				theirStorage = change?.state === 'approved' && change.proposed_by === m.user.name;
+		} catch {
+			/* the removal works without the warning */
+		}
 	}
 
 	async function loadChannels(userId: string) {
@@ -198,6 +215,11 @@
 		scope="settings"
 		onconfirm={handleConfirm}
 	>
+		{#if !owner && theirStorage}
+			<p class="text-[0.8125rem] text-text-secondary">
+				{t('settings.members.storage_change')}
+			</p>
+		{/if}
 		{#if !owner && theirs.length}
 			{@const names = theirs.map((c) => c.name).join(', ')}
 			{#if auth.can(slug, 'alerts.manage')}
