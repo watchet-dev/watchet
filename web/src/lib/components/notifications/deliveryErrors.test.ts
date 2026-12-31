@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deliveryErrorKey } from './deliveryErrors.js';
+import { deliveryError, deliveryErrorKey } from './deliveryErrors.js';
 
 describe('deliveryErrorKey (S9-UI-4)', () => {
 	it.each([
@@ -74,11 +74,22 @@ describe('deliveryErrorKey (S9-UI-4)', () => {
 		expect(deliveryErrorKey('pushover: HTTP 429 monthly message limit reached')).toBeNull();
 	});
 
+	it.each([
+		['email: 550 5.1.1 mailbox unavailable', 'smtp_answer', '550 5.1.1 mailbox unavailable'],
+		['email: 451 4.3.0 try again later', 'smtp_answer', '451 4.3.0 try again later'],
+		[
+			'telegram: 400 Bad Request: message is too long',
+			'telegram_answer',
+			'400 Bad Request: message is too long'
+		],
+		['email: refused 2 of 3 recipients: 550 gone', 'smtp_refused', '550 gone']
+	])('keeps the answer of the service: %s', (raw, key, answer) => {
+		expect(deliveryErrorKey(raw)).toBe(`notifications.err.${key}`);
+		expect(deliveryError(raw)).toContain(answer);
+	});
+
 	it('leaves other texts as they came', () => {
 		expect(deliveryErrorKey('webhook: HTTP 404')).toBeNull();
-		expect(deliveryErrorKey('email: 550 5.1.1 mailbox unavailable')).toBeNull();
-		expect(deliveryErrorKey('email: 451 4.3.0 try again later')).toBeNull();
-		expect(deliveryErrorKey('telegram: 400 Bad Request: message is too long')).toBeNull();
 		expect(deliveryErrorKey('telegram: invalid chat_id')).toBeNull();
 		expect(deliveryErrorKey('telegram: unknown config field')).toBeNull();
 		expect(deliveryErrorKey('telegram: could not encode request')).toBeNull();

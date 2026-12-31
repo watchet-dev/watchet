@@ -358,6 +358,15 @@ func TestS14_ALR_1_BackupStorageTexts(t *testing.T) {
 			"Отменена смена хранилища бэкапов в db", "Ann отменяет хранение новых дампов (бакет dumps на https://s3.example.com)",
 		},
 		{
+			"ru", "backup_target_applied", "point", `New dumps now go to bucket "Off-site"`,
+			"Хранилище бэкапов сменилось в db", "Новые дампы теперь хранятся: бакет «Off-site»",
+		},
+		{
+			"ru", "backup_target_review", "point", `Workspace Team proposed to keep new dumps in bucket "Off-site" (dumps at https://s3.example.com)`,
+			"Смена хранилища бэкапов ждёт одобрения",
+			"Пространство Team предлагает хранить новые дампы: бакет «Off-site» (dumps на https://s3.example.com)",
+		},
+		{
 			"ru", "backup_target_applied", "point", "New dumps now go to hub storage",
 			"Хранилище бэкапов сменилось в db", "Новые дампы теперь хранятся: хранилище хаба",
 		},

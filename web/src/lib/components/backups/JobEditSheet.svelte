@@ -2,7 +2,6 @@
 	import NumberInput from '#lib/components/common/NumberInput.svelte';
 	import Callout from '#lib/components/common/Callout.svelte';
 	import { untrack } from 'svelte';
-	import { ApiError } from '#lib/api/http.js';
 	import type { Job } from '#lib/api/types/backups.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { nextRuns } from './cron.js';
@@ -18,7 +17,7 @@
 		validate,
 		type Form
 	} from './editJob.js';
-	import { errorMessage } from '#lib/utils/errors.js';
+	import { errorMessage, fieldErrors } from '#lib/utils/errors.js';
 	import { changed } from '#lib/components/common/unsaved.js';
 	import { formatDateTime } from '#lib/utils/time.js';
 	import Sheet from '#lib/components/common/Sheet.svelte';
@@ -64,8 +63,7 @@
 			onSaved();
 			open = false;
 		} catch (err) {
-			if (err instanceof ApiError && err.code === 'validation')
-				for (const [k, v] of Object.entries(err.fields)) serverErrors[k] = v.message;
+			serverErrors = fieldErrors(err, 'backups');
 			error = errorMessage(err, 'backups');
 		} finally {
 			saving = false;
