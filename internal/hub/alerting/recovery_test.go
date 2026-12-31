@@ -2,6 +2,7 @@ package alerting
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -72,6 +73,37 @@ func TestS1_ENG_14_RecoveryFollowsAnyMessage(t *testing.T) {
 				t.Fatalf("recoveries = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+// TestS1_ENG_14_NewAlertReplacesAWaitingRecovery: a recovery that waits for its retry is not sent after the message
+// that the same object is down again; another object's recovery stays.
+func TestS1_ENG_14_NewAlertReplacesAWaitingRecovery(t *testing.T) {
+	t.Parallel()
+	f := newMuteFixture(t)
+	other := f.event("test_down", Warning, "down")
+	other.SourceID = "other"
+	both := func(change func(context.Context, *db.Tx, Event) error) {
+		t.Helper()
+		f.clock.Advance(time.Second)
+		f.write(func(ctx context.Context, tx *db.Tx) error {
+			return errors.Join(change(ctx, tx, f.event("test_down", Warning, "down")), change(ctx, tx, other))
+		})
+	}
+	both(f.engine.Open)
+	f.delivered()
+	both(f.engine.Resolve)
+	f.clock.Advance(time.Second)
+	f.open(Warning, "down again")
+
+	want := []string{"resolved of other", "opened of object"}
+	got, err := queryStrings(t.Context(), f.db.Reader(), `SELECT n.event || ' of ' || CASE i.source_id WHEN 'other' THEN 'other' ELSE 'object' END
+		FROM notifications_log n JOIN incidents i ON i.id = n.incident_id WHERE n.state = 'pending' ORDER BY n.created, n.id`)
+	if err != nil || !slices.Equal(got, want) {
+		t.Fatalf("waiting messages = %v, %v, want %v", got, err, want)
+	}
+	if n := f.count("source_id = 'other'"); n != 1 {
+		t.Fatalf("incidents of the other object = %d", n)
 	}
 }
 

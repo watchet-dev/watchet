@@ -18,6 +18,15 @@ func Workspace(ctx context.Context) (id string, ok bool) {
 	return id, ok
 }
 
+type directKey struct{}
+
+// Direct reports whether a Send is the hub's last resort while its database fails (Sender.SendDirect): a notifier must
+// not need the database for it.
+func Direct(ctx context.Context) bool {
+	direct, _ := ctx.Value(directKey{}).(bool)
+	return direct
+}
+
 // Skip is an error of a send the hub refused by its own rule, such as a daily email limit (S15-LIM-1): the
 // delivery is skipped with the error's text, without retries.
 type Skip struct{ Code string }

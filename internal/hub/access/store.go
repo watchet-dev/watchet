@@ -96,9 +96,18 @@ type AuditFilter struct {
 	HideIP        bool
 }
 
-// ListAudit reads entries visible in the requested scope.
-func ListAudit(ctx context.Context, q db.Querier, f AuditFilter) (items []AuditView, err error) {
-	rows, err := q.QueryContext(ctx, `
+func auditQuery(f AuditFilter) (string, []any) {
+	// The scope is part of the statement only when it is set: only then SQLite uses the index of the workspace.
+	scope, args := "", []any{f.HideIP}
+	if f.WorkspaceID != nil {
+		scope, args = scope+" AND a.workspace_id = ?", append(args, *f.WorkspaceID)
+	}
+	if f.WorkspaceSlug != "" {
+		scope, args = scope+" AND a.workspace_id = (SELECT id FROM workspaces WHERE slug = ?)", append(args, f.WorkspaceSlug)
+	}
+	args = append(args, f.Before, f.Before, f.Action, f.Action, strings.HasSuffix(f.Action, "."), f.Action, f.Action,
+		f.TargetID, f.TargetID, f.MetadataOnly, f.Limit)
+	return `
 		SELECT a.id, a.ts_ms,
 		       CASE WHEN a.actor IN ('cli', 'system', 'telegram') THEN a.actor ELSE 'user' END,
 		       CASE WHEN a.actor NOT IN ('cli', 'system', 'telegram') THEN a.actor END, u.name, u.email,
@@ -107,15 +116,18 @@ func ListAudit(ctx context.Context, q db.Querier, f AuditFilter) (items []AuditV
 		FROM audit_log a
 		LEFT JOIN users u ON u.id = a.actor
 		LEFT JOIN workspaces w ON w.id = a.workspace_id
-		WHERE (? IS NULL OR a.workspace_id = ?)
-		  AND (? = '' OR w.slug = ?)
-		  AND (? IS NULL OR a.id < ?)
+		WHERE true` + scope + ` AND (? IS NULL OR a.id < ?)
 		  AND (? = '' OR a.action = ? OR (? AND substr(a.action, 1, length(?)) = ?))
 		  AND (? = '' OR a.target_id = ?)
 		  AND (NOT ? OR a.workspace_id IS NULL OR substr(a.action, 1, 7) IN ('member.', 'invite.')
 		       OR substr(a.action, 1, 10) = 'workspace.')
-		ORDER BY a.id DESC LIMIT ?`, f.HideIP, f.WorkspaceID, f.WorkspaceID, f.WorkspaceSlug, f.WorkspaceSlug,
-		f.Before, f.Before, f.Action, f.Action, strings.HasSuffix(f.Action, "."), f.Action, f.Action, f.TargetID, f.TargetID, f.MetadataOnly, f.Limit)
+		ORDER BY a.id DESC LIMIT ?`, args
+}
+
+// ListAudit reads entries visible in the requested scope.
+func ListAudit(ctx context.Context, q db.Querier, f AuditFilter) (items []AuditView, err error) {
+	query, args := auditQuery(f)
+	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

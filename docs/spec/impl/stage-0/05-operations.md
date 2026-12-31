@@ -59,7 +59,9 @@ func (r *Registry) Snapshot() Snapshot                 // cached state; Stage 1 
   Only a signed-in hub admin gets this body; anyone else gets `{"ok":…}` alone with the same status, so the
   version and the failure details stay private.
 - **S0-HLT-2** Job `health_probe` runs a no-op `db.Write` with a 5 s deadline and every registered check with a
-  2 s timeout. The DB and each component turn failing only after 3 consecutive failed evaluations and recover
+  2 s timeout. A check that does not return within a second after its timeout (a read on a stalled disk) counts as
+  failed and is not started again before it returns, so the run always ends and the status never stays green behind it.
+  The DB and each component turn failing only after 3 consecutive failed evaluations and recover
   after one success (R-28: one slow probe under contention is not a failure). Test with a blocked writer fixture
   and the fake clock: 200 after one and two failures, 503 after the third, 200 after one success.
 - **S0-HLT-3** A failing component's `detail` is the check's error text passed through `redact.String`, at most 200

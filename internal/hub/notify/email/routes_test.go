@@ -397,6 +397,41 @@ func TestS15_LIM_2_FailedAttemptsAreReleased(t *testing.T) {
 	}
 }
 
+// TestS1_ENG_18_LastResortNeedsNoDatabase: the message that the database takes no writes goes out by email although the
+// email limits are counted in that database.
+func TestS1_ENG_18_LastResortNeedsNoDatabase(t *testing.T) {
+	t.Parallel()
+	smtp := email.NewFakeSMTP(t, "starttls", "PLAIN", "LOGIN")
+	h := apptest.New(t, apptest.WithAdmin(), apptest.WithSMTP(smtp.Network),
+		apptest.WithEnv(map[string]string{"WATCHET_MIN_FREE_MB": "1048576", "WATCHET_BACKUP_MIN_FREE_GB": "2000"}))
+	s := h.Seed()
+	want(t, saveSMTP(s.Adm, smtpBody(100)), http.StatusOK, "")
+	createEmail(t, s.Adm, "/api/watchet/hub/channels", "admin@example.com")
+	if err := h.RunJob("disk_check"); err == nil {
+		t.Skip("more than 1 TiB is free here, so no component of the hub fails")
+	}
+	for _, table := range []string{"incidents", "email_sends"} {
+		h.Exec(t, "CREATE TRIGGER refuse_"+table+" BEFORE INSERT ON "+table+" BEGIN SELECT RAISE(ABORT, 'fixture failure'); END")
+	}
+	for range 3 {
+		if err := h.RunJob("health_probe"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A refused email is not taken for a sent one: the next run tries again.
+	smtp.Refuse["admin@example.com"] = "451 4.3.0 try again later"
+	for _, want := range []int{0, 1} {
+		before := len(smtp.Mails())
+		if err := h.RunJob("alerting_hub_health"); err == nil {
+			t.Fatal("the job hid that it could not write")
+		}
+		if got := len(smtp.Mails()) - before; got != want {
+			t.Fatalf("mails about the failing database = %d, want %d", got, want)
+		}
+		delete(smtp.Refuse, "admin@example.com")
+	}
+}
+
 func TestS15_LIM_3_QuotaAndUsage(t *testing.T) {
 	t.Parallel()
 	_, s, _ := smtpHub(t)

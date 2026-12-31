@@ -265,7 +265,7 @@ func sweepCommands(ctx context.Context, tx *db.Tx, retries string) ([]hubResult,
   state=CASE WHEN state='pending' THEN 'failed' ELSE 'outcome_unknown' END,
   error=CASE WHEN state<>'pending' THEN 'agent did not report'
              WHEN redeliver=0 THEN 'not delivered' ELSE 'agent offline' END, finished_ms=?
- WHERE id NOT IN (SELECT value FROM json_each(?)) AND (
+ WHERE finished_ms IS NULL AND id NOT IN (SELECT value FROM json_each(?)) AND (
  state='pending' AND (until_ms<=? OR redeliver=0 AND created<?)
  OR state IN('sent','acked') AND
   max(coalesce(sent_ms,0),coalesce(acked_ms,0),coalesce(last_progress_ms,0)) + (timeout_s+30)*1000 < ?)`+
@@ -291,7 +291,7 @@ func hubResults(rows *sql.Rows, err error) ([]hubResult, error) {
 
 func failPendingOnStart(ctx context.Context, tx *db.Tx) ([]hubResult, error) {
 	return hubResults(tx.QueryContext(ctx, `UPDATE agent_commands SET state='failed',error='hub restarted',finished_ms=?
- WHERE state='pending' AND redeliver=0`+hubResultColumns, tx.Now().UnixMilli()))
+ WHERE finished_ms IS NULL AND state='pending' AND redeliver=0`+hubResultColumns, tx.Now().UnixMilli()))
 }
 
 func retryFinal(ctx context.Context, tx *db.Tx, final hubResult, state string, sentMS int64) (bool, error) {

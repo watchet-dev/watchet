@@ -152,6 +152,11 @@ All four calls take `(ctx, tx, …)`, use `tx.Now()` for time, and write only th
     hub's display zone, UTC when unset);
   - otherwise (all failed or skipped for another reason) → queue nothing for that channel: it never heard of the
     incident.
+
+  A `resolved` row still `pending` when the same dedupe key gets a new `opened`, `escalated` or `reminder` for that
+  channel becomes `skipped` with error `superseded`, whichever incident it belongs to: a delayed "works again" never
+  follows a newer "does not work". When the channel then refuses every attempt of the newer message, it hears of
+  neither end.
 - **S1-ENG-15** Reminders: job `alerting_remind`, every minute, in one `db.WriteLow`: for each open incident whose
   matched rule has `repeat_s > 0` and `last_notified_ms + repeat_s·1000 ≤ now`, queue `reminder` through the same
   routing and mute rules and set `last_notified_ms`. A channel that still has a pending row of the incident (the
@@ -175,12 +180,20 @@ All four calls take `(ctx, tx, …)`, use `tx.Now()` for time, and write only th
 
 ### hub_health
 
-- **S1-ENG-17** Job `alerting_hub_health`, every minute: reads the Stage 0 health snapshot; any component not OK
-  → `Open` of `hub:hub::hub_health` (reason = the failing component names and details, sorted, ≤ 500 bytes, URL
-  `/admin/system`); all OK → `Resolve`. Runs in its own `db.Write`.
-- **S1-ENG-18** When that write fails with a DB error (not a cancelled context), the job sends directly: it reads
+- **S1-ENG-17** Job `alerting_hub_health`, every minute: reads the Stage 0 health snapshot; every component that is not
+  OK → `Open` of `hub:hub:<component>:hub_health` (reason = the component's detail, ≤ 500 bytes, URL `/admin/system`),
+  every open `hub_health` incident whose component is OK again → `Resolve`. The database counts as the component
+  `database`. So a second failure is announced while the first one lasts (owner, 2026-12-31). An open incident without
+  a component, as versions up to 0.4 kept it, closes at the first run: without a message while a component fails, with
+  the usual recovery otherwise. Runs in its own `db.Write`, for at most 20 s of real time.
+- **S1-ENG-18** When that write fails with a DB error (not a cancelled context), or does not end within its 20 s while the
+  snapshot says that the database fails, the job sends directly: it reads
   the enabled hub channels through the read pool, renders `hub_health` opened with the failure, and calls each
-  notifier once, with no log row and without waiting for a send slot (S1-OUT-1); at most once per 60 minutes. A read failure is logged and nothing else happens.
+  notifier once, with no log row and without waiting for a send slot (S1-OUT-1); at most once per
+  60 minutes, counted from the moment a channel accepted the message; until then every run tries again. An email
+  channel sends this message without a reservation (S15-LIM-1) when the database takes none within 3 s. A write given up
+  that still commits opens its incidents, and their messages follow the direct one. A read failure
+  is logged and nothing else happens.
 
 ## Delivery (`internal/hub/notify`)
 

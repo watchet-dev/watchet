@@ -73,9 +73,9 @@ the incident. The sender:
 - when an incident resolves while its `opened` message is still pending, skips the stale rows and sends only the
   recovery ("Was down 12:03–12:41 (38 min)").
 
-When the database itself fails, `hub_health` goes straight to the hub channels without a log row, at most once an
-hour. Email channels of the hub miss this alert: a send first writes its reservation against the daily limits,
-and that write fails too. Restoring a self-backup marks pending rows `skipped`.
+`hub_health` keeps one incident per failing component of the hub. When the database itself fails or its writer hangs,
+the alert goes straight to the hub channels without a log row, at most once an hour after one of them accepted it;
+email channels then send it without a reservation against the daily limits. Restoring a self-backup marks pending rows `skipped`.
 
 Retention: resolved incidents and finished deliveries older than their retention settings are pruned hourly in
 chunks. Rows of an open incident are kept until it resolves. A point incident that reached no channel (its

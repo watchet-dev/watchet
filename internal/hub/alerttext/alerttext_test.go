@@ -95,6 +95,46 @@ func TestS9_MSG_2_Spans(t *testing.T) {
 	}
 }
 
+func TestS1_ENG_17_ComponentOfTheHub(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ lang, event, detail, reason, title, body string }{
+		{"en", "opened", "disk", "free 97 MB < 512 MB", "The hub has a problem: disk space", "Reason: 97 MB free, the hub needs 512 MB\nSince 11:05"},
+		{"ru", "opened", "disk", "free 97 MB < 512 MB", "Проблема в работе хаба: место на диске", "Причина: Свободно 97 МБ, хабу нужно 512 МБ\nС 11:05"},
+		{"en", "resolved", "db_integrity", "component healthy", "The hub's problem is over: database integrity", "Lasted 11:05–11:12 (7 min)"},
+		{"ru", "resolved", "newer_one", "component healthy", "Проблема в работе хаба устранена: newer_one", "Длилось 11:05–11:12 (7 мин)"},
+	} {
+		at := opened
+		if tc.event == "resolved" {
+			at = resolve
+		}
+		title, body := alerttext.New(tc.lang, "UTC").Message(alerttext.Alert{
+			Event: tc.event, Kind: "hub_health", Name: "Hub health", Detail: tc.detail, Severity: "critical", Reason: tc.reason, Started: opened, At: at,
+		})
+		if title != tc.title || body != tc.body {
+			t.Errorf("%s %s: %q %q", tc.lang, tc.detail, title, body)
+		}
+	}
+}
+
+// TestS1_ENG_18_DirectReason: the message sent past the database names the components in the channel's language.
+func TestS1_ENG_18_DirectReason(t *testing.T) {
+	t.Parallel()
+	raw := "Could not record hub health in the database. database: the database does not take writes; disk: free 97 MB < 512 MB; newer: some: text"
+	for lang, want := range map[string]string{
+		"en": "Reason: Could not record hub health in the database.\n" +
+			"Database writes: The database does not take writes\nDisk space: 97 MB free, the hub needs 512 MB\nNewer: some: text\nSince 11:05",
+		"ru": "Причина: Не удалось записать состояние хаба в базу данных.\n" +
+			"Запись в базу данных: База данных не принимает записи\nМесто на диске: Свободно 97 МБ, хабу нужно 512 МБ\nNewer: some: text\nС 11:05",
+	} {
+		_, body := alerttext.New(lang, "UTC").Message(alerttext.Alert{
+			Event: "opened", Kind: "hub_health", Name: "Hub health", Severity: "critical", Reason: raw, Started: opened, At: opened,
+		})
+		if body != want {
+			t.Errorf("%s: %q, want %q", lang, body, want)
+		}
+	}
+}
+
 func TestS9_MSG_3_Reasons(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ lang, raw, want string }{

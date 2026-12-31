@@ -200,6 +200,11 @@ func (e *Engine) queue(ctx context.Context, tx *db.Tx, scope *string, i incident
 		return err
 	}
 	for _, c := range routed {
+		if event != "point" {
+			if err := skipRecovery(ctx, tx, scope, dedupeKey(i.Event), c.ID); err != nil {
+				return err
+			}
+		}
 		if err := e.enqueue(ctx, tx, scope, i.ID, c.ID, d.message(c)); err != nil {
 			return err
 		}
