@@ -279,6 +279,10 @@ One layout serves all workspaces and devices of the account. The hub only keeps 
 - **S0-APP-3** An answer 2xx other than 204 whose body cannot be read (cut off, or a page of a proxy) is a network error:
   a page keeps its last data and a form stays open. `[manual]`
 - **S0-APP-4** An answer that comes after a newer request of the same view started is dropped. `[manual]`
+- **S0-APP-5** A list with a filter shows only rows of that filter: the incidents (of a workspace and of the hub) and the
+  commands of a server refresh every loaded page, the incidents every 15 s, so a row that left the filter goes. After
+  a filter change the old rows are dimmed until the answer and go when it fails; an error stands above the rows, and its
+  Retry repeats what failed. `[manual]`
 
 ### Settings (routes 13–14)
 

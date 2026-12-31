@@ -33,7 +33,8 @@
 	const latest: Command | undefined = $derived(updates.data?.items[0]);
 	const list = new Paged<Command>(
 		() => commandsPath(slug, id, { state: stateFilter }),
-		DETAIL_PAGE
+		DETAIL_PAGE,
+		true
 	);
 	const refreshList = () => list.refresh((c) => c.id);
 	// The poll only times the refresh of page one; the list holds the data.
@@ -51,7 +52,7 @@
 	);
 	function handleFilter(value: string) {
 		stateFilter = value;
-		void list.reload();
+		void list.restart();
 	}
 	const refresh = () => {
 		void updates.refresh();

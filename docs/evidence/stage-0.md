@@ -34,6 +34,7 @@ installs the image of a published release.
 | S0-APP-2 | Block the sign-out request and press "Sign out"; unblock it and press again. | Pending | | |
 | S0-APP-3 | Answer a poll and the save of a form with 200 and an HTML page. | Pending | | |
 | S0-APP-4 | Unit tests: two answers in reverse order for a polled view and for a list. | Pending | | |
+| S0-APP-5 | Leave "Incidents, open" on screen while an incident opens and another resolves; change the filter with the request blocked. | Pending | | |
 
 ## Questions and deviations
 

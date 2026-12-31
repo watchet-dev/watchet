@@ -45,6 +45,9 @@
 {:else if list.items.length === 0}
 	<Card.Root><EmptyState title={t('servers.incidents.none')} /></Card.Root>
 {:else}
+	{#if list.error}
+		<ErrorState class="mb-4" error={list.error} onretry={() => void list.retry()} compact />
+	{/if}
 	<Card.Root class="gap-0 py-0">
 		<ul class="divide-y divide-border-subtle">
 			{#each list.items as i (i.id)}

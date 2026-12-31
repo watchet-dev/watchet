@@ -23,13 +23,16 @@
 </script>
 
 {#if list.error && list.items.length === 0}
-	<ErrorState error={list.error} onretry={list.reload} />
+	<ErrorState error={list.error} onretry={() => void list.retry()} />
 {:else if list.loading && list.items.length === 0}
 	<Skeleton class="h-40 rounded-xl" />
 {:else if list.items.length === 0}
 	<Card.Root><EmptyState title={empty} /></Card.Root>
 {:else}
-	<Card.Root class="py-0">
+	{#if list.error}
+		<ErrorState class="mb-4" error={list.error} onretry={() => void list.retry()} compact />
+	{/if}
+	<Card.Root class={['py-0', list.stale && 'opacity-60']} aria-busy={list.stale}>
 		<Table.Root>
 			<Table.Header>
 				<Table.Row>
@@ -43,7 +46,13 @@
 			</Table.Header>
 			<Table.Body>
 				{#each list.items as x (x.id)}
-					<IncidentRow {slug} incident={x} {canWrite} {now} onacked={list.reload} />
+					<IncidentRow
+						{slug}
+						incident={x}
+						{canWrite}
+						{now}
+						onacked={() => void list.refresh((i) => i.id)}
+					/>
 				{/each}
 			</Table.Body>
 		</Table.Root>
