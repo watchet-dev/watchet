@@ -14,7 +14,8 @@ export class IssueList {
 	loadingMore = $state(false);
 	moreError = $state<ApiError | null>(null);
 	res: Resource<Page<Issue>>;
-	#fresh: Issue[] = [];
+	/** The latest first page: its rows and where the page after it starts. */
+	#fresh: Page<Issue> = { items: [], next_cursor: null };
 	#first = true;
 
 	constructor(
@@ -32,11 +33,10 @@ export class IssueList {
 	}
 
 	#apply(p: Page<Issue>) {
-		this.#fresh = p.items;
+		this.#fresh = p;
 		if (this.#first) {
 			this.#first = false;
 			this.show();
-			this.cursor = p.next_cursor;
 			return;
 		}
 		const m = mergeIssues(this.rows, p.items);
@@ -44,20 +44,24 @@ export class IssueList {
 		this.newCount = m.newCount;
 	}
 
-	/** Replaces the rows with the latest first page. */
+	/** Replaces the rows with the latest first page; "Load more" goes on from its end, so no issue is skipped. */
 	show() {
-		this.rows = this.#fresh;
+		this.rows = this.#fresh.items;
+		this.cursor = this.#fresh.next_cursor;
 		this.newCount = 0;
 	}
 
 	async more() {
-		if (!this.cursor) return;
+		const from = this.cursor;
+		if (!from) return;
 		this.loadingMore = true;
 		this.moreError = null;
 		try {
 			const p = await api.get<Page<Issue>>(`${this.base}/issues`, {
-				query: { ...issueQuery(this.filters), cursor: this.cursor }
+				query: { ...issueQuery(this.filters), cursor: from }
 			});
+			// The rows were replaced meanwhile: this page no longer follows them.
+			if (this.cursor !== from) return;
 			const ids = this.rows.map((i) => i.id);
 			this.rows = [...this.rows, ...p.items.filter((i) => !ids.includes(i.id))];
 			this.cursor = p.next_cursor;
