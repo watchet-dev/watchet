@@ -38,7 +38,7 @@
 </script>
 
 <Table.Row
-	class={['group h-[3.375rem] cursor-pointer tabular-nums', !x.enabled && 'opacity-60']}
+	class={['h-[3.375rem] cursor-pointer tabular-nums', !x.enabled && 'opacity-60']}
 	onclick={handleRowClick}
 >
 	{#if select}
