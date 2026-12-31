@@ -48,8 +48,11 @@ type Engine struct {
 	repoMu          sync.RWMutex
 	repoURL, server string
 	version         string
-	// blocked is why backups cannot run on this host (an unusable cache, an old restic); "" when they can.
+	// blocked is why the cache cannot be used; "" when it can. It is set before the engine is ready.
 	blocked string
+	// resticMu guards version and resticIssue, why restic cannot be used, see checkRestic.
+	resticMu    sync.Mutex
+	resticIssue string
 }
 
 func New(options Options) *Engine {
@@ -65,7 +68,7 @@ func New(options Options) *Engine {
 	e.local = LocalSources{
 		Path: file, Secrets: secrets, Confirmation: filepath.Join(secrets, "restic.confirmed"),
 		ToolVersion: ToolProbe(options.Docker, options.Search), RepositoryStatus: e.repositoryStatus,
-		CheckError: func() string { return e.blocked },
+		CheckError: e.issue,
 	}
 	return e
 }
@@ -147,14 +150,7 @@ func (e *Engine) start(ctx context.Context, sender module.Sender) error {
 		case <-ctx.Done():
 			return
 		}
-		check, cancel := clock.WithTimeout(ctx, e.options.Clock, 10*time.Second)
-		defer cancel()
-		var output firstLine
-		code, err := runProcess(check, []string{e.options.Restic, "version"}, e.options.Search, e.baseEnvironment(), &output, io.Discard, true)
-		e.version = output.String()
-		if e.blocked == "" && (err != nil || code != 0 || !supportedRestic(e.version)) {
-			e.blocked = oldRestic
-		}
+		e.checkRestic(ctx)
 		if err := e.local.start(ctx, sender); err != nil {
 			slog.WarnContext(ctx, "cannot send backup source status", "error", err)
 		}
@@ -177,11 +173,52 @@ func (e *Engine) start(ctx context.Context, sender module.Sender) error {
 	return nil
 }
 
+// checkRestic asks restic for its version until the answer is good. One failure, such as a busy machine at boot, must
+// not stop the backups until the agent restarts: a reload and every command ask again (S5-AGT-7). It reports whether an
+// issue is gone.
+func (e *Engine) checkRestic(ctx context.Context) (recovered bool) {
+	e.resticMu.Lock()
+	defer e.resticMu.Unlock()
+	if e.version != "" && e.resticIssue == "" {
+		return false
+	}
+	before := e.resticIssue
+	check, cancel := clock.WithTimeout(ctx, e.options.Clock, 10*time.Second)
+	defer cancel()
+	var output firstLine
+	code, err := runProcess(check, []string{e.options.Restic, "version"}, e.options.Search, e.baseEnvironment(), &output, io.Discard, true)
+	e.version = output.String()
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		e.resticIssue = oldRestic
+	case err != nil:
+		e.resticIssue = "cannot run restic: " + err.Error()
+	case code != 0:
+		e.resticIssue = fmt.Sprintf("cannot run restic: exit code %d", code)
+	case !supportedRestic(e.version):
+		e.resticIssue = oldRestic
+	default:
+		e.resticIssue = ""
+	}
+	return before != "" && e.resticIssue == ""
+}
+
+// issue is why backups cannot run on this host, "" when they can.
+func (e *Engine) issue() string {
+	if e.blocked != "" {
+		return e.blocked
+	}
+	e.resticMu.Lock()
+	defer e.resticMu.Unlock()
+	return e.resticIssue
+}
+
 func (e *Engine) reload(ctx context.Context) error {
 	e.readyMu.Lock()
 	select {
 	case <-e.ready:
 		e.readyMu.Unlock()
+		e.checkRestic(ctx)
 		return e.local.Reload(ctx)
 	default:
 	}
@@ -192,17 +229,28 @@ func (e *Engine) reload(ctx context.Context) error {
 	return nil
 }
 
+// recheckRestic is the issue that stops a command. Once restic answers, a reload clears the issue from every source and
+// at the hub.
+func (e *Engine) recheckRestic(ctx context.Context) string {
+	if e.checkRestic(ctx) {
+		if err := e.local.Reload(ctx); err != nil {
+			slog.WarnContext(ctx, "cannot send backup source status", "error", err)
+		}
+	}
+	return e.issue()
+}
+
 func (e *Engine) waitReady(ctx context.Context) string {
 	select {
 	case <-e.ready:
-		return e.blocked
+		return e.recheckRestic(ctx)
 	default:
 	}
 	timer := e.options.Clock.NewTimer(time.Minute)
 	defer timer.Stop()
 	select {
 	case <-e.ready:
-		return e.blocked
+		return e.recheckRestic(ctx)
 	case <-timer.C():
 		return "backup module not ready"
 	case <-ctx.Done():
@@ -211,16 +259,20 @@ func (e *Engine) waitReady(ctx context.Context) string {
 }
 
 func (e *Engine) repositoryStatus(ctx context.Context) (string, bool) {
-	if e.blocked != "" {
-		return e.version, false
+	issue := e.issue()
+	e.resticMu.Lock()
+	version := e.version
+	e.resticMu.Unlock()
+	if issue != "" {
+		return version, false
 	}
 	if _, err := e.repositoryPassword(); err != nil {
-		return e.version, false
+		return version, false
 	}
 	ctx, cancel := clock.WithTimeout(ctx, e.options.Clock, 10*time.Second)
 	defer cancel()
 	code, err := runProcess(ctx, e.resticArgs("cat", "config"), e.options.Search, e.environment(), io.Discard, io.Discard, true)
-	return e.version, err == nil && code == 0
+	return version, err == nil && code == 0
 }
 
 var (

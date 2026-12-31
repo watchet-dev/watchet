@@ -695,7 +695,9 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
   "restic 0.17.1 or newer required" and both commands fail with it. The same holds when the cache directory
   cannot be created or cleaned: the error is "cannot use <cache>: <reason>; run the install command again or sudo
   chown watchet-agent: <cache>", it takes precedence over the version error, the agent logs it as a warning and
-  every other module keeps running (owner, 2026-12-12).
+  every other module keeps running (owner, 2026-12-12). A restic that could not be started or ended with an error →
+  "cannot run restic: <reason>". Until the check succeeds, every reload and every command repeats it;
+  once it does, the sources are checked and reported again.
 - **S5-AGT-8** Restic events and diagnostics are read line by line with a 64 KiB line limit; longer lines are
   skipped. The module decodes `forget --json` and `snapshots --json` arrays as streams, with a 64 KiB limit per
   snapshot item or JSON token. The module holds no dump data (`S5-1`).

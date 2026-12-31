@@ -327,6 +327,36 @@ func TestS5_AGT_7_S5_CONF_3_WaitsForReadinessAndRejectsOldVersion(t *testing.T) 
 	}
 }
 
+// restic that did not answer once, such as on a busy machine at boot, must not stop the backups for good.
+func TestS5_AGT_7_FailedVersionCheckIsRepeated(t *testing.T) {
+	engine, options := resticFixture(t, "0.18.0", "exit 1")
+	good, err := os.ReadFile(options.Restic)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeExecutable(t, options.Restic, "exit 9\n")
+	registry := &module.Registry{}
+	if err := engine.Register(registry, &cmd.Registry{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.Start(t.Context(), &testSender{}); err != nil {
+		t.Fatal(err)
+	}
+	applyRepository(registry, testRepository)
+	if issue := engine.waitReady(t.Context()); issue != "cannot run restic: exit code 9" {
+		t.Fatalf("issue %q", issue)
+	}
+	if err := os.WriteFile(options.Restic, good, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if issue := engine.waitReady(t.Context()); issue != "" {
+		t.Fatalf("issue after restic answers: %q", issue)
+	}
+	if source, ok := engine.local.Lookup("shop"); !ok || strings.Contains(source.Error, "restic") {
+		t.Fatalf("the source keeps the old issue: %+v", source)
+	}
+}
+
 func TestS5_AGT_7_UnusableCacheKeepsAgentRunning(t *testing.T) {
 	_, options := resticFixture(t, "0.17.1", "exit 1")
 	options.Cache = filepath.Join(t.TempDir(), "file")
