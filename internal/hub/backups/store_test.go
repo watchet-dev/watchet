@@ -1,7 +1,6 @@
 package backups
 
 import (
-	"context"
 	"errors"
 	"path/filepath"
 	"testing"
@@ -9,26 +8,16 @@ import (
 
 	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/test/migrated"
 )
 
 func TestS5_DB_2_WorkspaceStoreReads(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	dir := t.TempDir()
-	database, err := db.Open(ctx, db.Options{
+	database := migrated.Open(t, db.Options{
 		Path: filepath.Join(dir, "watchet.db"), Clock: clock.NewFake(time.Unix(1, 0)),
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := database.Close(context.WithoutCancel(ctx)); err != nil {
-			t.Error(err)
-		}
-	})
-	if _, err := database.Migrate(ctx, dir, "test"); err != nil {
-		t.Fatal(err)
-	}
 	if err := database.Write(ctx, func(tx *db.Tx) error {
 		_, err := tx.ExecContext(ctx, `
 INSERT INTO workspaces(id,name,slug,created,updated) VALUES ('ws','Workspace','ws',1,1),('other','Other','other',1,1);

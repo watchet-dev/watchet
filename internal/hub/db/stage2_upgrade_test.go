@@ -9,11 +9,8 @@ import (
 
 func TestS2_DB_1_BlockBUpgrade(t *testing.T) {
 	dir := t.TempDir()
-	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
+	d := migratedDB(t, filepath.Join(dir, "watchet.db"), 6)
 	ctx := t.Context()
-	if err := d.migrateTo(ctx, 6); err != nil {
-		t.Fatal(err)
-	}
 	for _, name := range []string{"stage0_upgrade.sql", "stage1a_upgrade.sql", "stage1b_upgrade.sql"} {
 		fixture, err := os.ReadFile(filepath.Join("testdata", name))
 		if err != nil {
@@ -51,11 +48,8 @@ func TestS2_DB_1_BlockBUpgrade(t *testing.T) {
 func TestS2_DB_6_SiteConstraints(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
+	d := migratedDB(t, filepath.Join(dir, "watchet.db"), latestMigration(t))
 	ctx := t.Context()
-	if _, err := d.Migrate(ctx, dir, "test"); err != nil {
-		t.Fatal(err)
-	}
 	if err := d.Write(ctx, func(tx *Tx) error {
 		return execSQL(ctx, tx, `
 INSERT INTO workspaces(id,name,slug,created,updated) VALUES ('ws','Workspace','ws',1,1);

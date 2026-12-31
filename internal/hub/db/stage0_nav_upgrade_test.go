@@ -9,11 +9,8 @@ import (
 func TestS0_NAV_3_AccountsStartWithTheStandardMenu(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
+	d := migratedDB(t, filepath.Join(dir, "watchet.db"), 35)
 	ctx := t.Context()
-	if err := d.migrateTo(ctx, 35); err != nil {
-		t.Fatal(err)
-	}
 	if err := d.Write(ctx, func(tx *Tx) error {
 		return execSQL(ctx, tx, `INSERT INTO users (id, email, name, password_hash, tz, lang, totp_since, totp_secret, created, updated)
 			VALUES ('ann', 'ann@example.com', 'Ann', '$argon2id$fixture', 'Asia/Tbilisi', 'ru', 5, 'v1:fixture', 1, 2);`)

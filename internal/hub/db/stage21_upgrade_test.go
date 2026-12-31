@@ -10,12 +10,9 @@ import (
 func TestS21_MIG_1_StoredRowsKeepTheirValues(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
-	ctx := t.Context()
 	const before = 34 // the last migration before 0035_status_pages.sql
-	if err := d.migrateTo(ctx, before); err != nil {
-		t.Fatal(err)
-	}
+	d := migratedDB(t, filepath.Join(dir, "watchet.db"), before)
+	ctx := t.Context()
 	if err := d.Write(ctx, func(tx *Tx) error {
 		return execSQL(ctx, tx, `
 INSERT INTO workspaces (id, name, slug, created, updated) VALUES ('team', 'Team', 'team', 1, 1);
@@ -69,12 +66,9 @@ INSERT INTO notifications_log (id, workspace_id, event, state, next_attempt_ms, 
 func TestS21_MIG_1_APageGetsACode(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
-	ctx := t.Context()
 	const before = 37 // the last migration before 0038_status_page_code.sql
-	if err := d.migrateTo(ctx, before); err != nil {
-		t.Fatal(err)
-	}
+	d := migratedDB(t, filepath.Join(dir, "watchet.db"), before)
+	ctx := t.Context()
 	if err := d.Write(ctx, func(tx *Tx) error {
 		return execSQL(ctx, tx, `
 INSERT INTO workspaces (id, name, slug, created, updated) VALUES ('team', 'Team', 'team', 1, 1);
@@ -99,12 +93,9 @@ INSERT INTO status_page_items (page_id, kind, object_id, position) VALUES ('p', 
 func TestS21_MIG_1_APageKeepsItsLanguage(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
-	ctx := t.Context()
 	const before = 38 // the last migration before 0039_status_page_auto_language.sql
-	if err := d.migrateTo(ctx, before); err != nil {
-		t.Fatal(err)
-	}
+	d := migratedDB(t, filepath.Join(dir, "watchet.db"), before)
+	ctx := t.Context()
 	insert := func(id, lang string) error {
 		return d.Write(ctx, func(tx *Tx) error {
 			return execSQL(ctx, tx, `INSERT INTO status_pages (id, workspace_id, code, slug, title, lang, time_zone, created, updated)

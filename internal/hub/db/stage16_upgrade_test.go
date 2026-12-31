@@ -11,11 +11,8 @@ import (
 func TestS16_CH_1_ChannelTypesUpgrade(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
+	d := migratedDB(t, filepath.Join(dir, "watchet.db"), 20)
 	ctx := t.Context()
-	if err := d.migrateTo(ctx, 20); err != nil {
-		t.Fatal(err)
-	}
 	if err := d.Write(ctx, func(tx *Tx) error {
 		return execSQL(ctx, tx, `
 INSERT INTO workspaces (id, name, slug, created, updated) VALUES ('ws', 'Team', 'team', 1, 1);

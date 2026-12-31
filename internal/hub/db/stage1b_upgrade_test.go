@@ -9,11 +9,8 @@ import (
 
 func TestS1_DB_7_BlockAUpgrade(t *testing.T) {
 	dir := t.TempDir()
-	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
+	d := migratedDB(t, filepath.Join(dir, "watchet.db"), 5)
 	ctx := t.Context()
-	if err := d.migrateTo(ctx, 5); err != nil {
-		t.Fatal(err)
-	}
 	for _, name := range []string{"stage0_upgrade.sql", "stage1a_upgrade.sql"} {
 		fixture, err := os.ReadFile(filepath.Join("testdata", name))
 		if err != nil {
@@ -49,11 +46,8 @@ func TestS1_DB_7_BlockAUpgrade(t *testing.T) {
 
 func TestS1_DB_10_AgentConstraints(t *testing.T) {
 	dir := t.TempDir()
-	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
+	d := migratedDB(t, filepath.Join(dir, "watchet.db"), latestMigration(t))
 	ctx := t.Context()
-	if _, err := d.Migrate(ctx, dir, "test"); err != nil {
-		t.Fatal(err)
-	}
 	fixture := `INSERT INTO workspaces(id,name,slug,created,updated) VALUES ('one','One','one',1,1),('two','Two','two',1,1);
  INSERT INTO servers(id,workspace_id,name,token_hash,token_prefix,created,updated) VALUES ('s','one','Server',zeroblob(32),'wta_12345678',1,1),('t','two','Two',NULL,'',1,1);`
 	if err := d.Write(ctx, func(tx *Tx) error { return execSQL(ctx, tx, fixture) }); err != nil {

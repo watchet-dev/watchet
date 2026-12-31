@@ -19,6 +19,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/hub/users"
+	"github.com/watchet-dev/watchet/test/migrated"
 )
 
 const fixturePassword = "fixture password"
@@ -121,18 +122,7 @@ func authFixture(t *testing.T, engine hashEngine) (*Service, *db.DB, *clock.Fake
 	t.Helper()
 	dir := t.TempDir()
 	f := clock.NewFake(time.Unix(100, 0))
-	d, err := db.Open(t.Context(), db.Options{Path: filepath.Join(dir, "watchet.db"), Clock: f})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := d.Close(context.WithoutCancel(t.Context())); err != nil {
-			t.Error(err)
-		}
-	})
-	if _, err := d.Migrate(t.Context(), dir, "test"); err != nil {
-		t.Fatal(err)
-	}
+	d := migrated.Open(t, db.Options{Path: filepath.Join(dir, "watchet.db"), Clock: f})
 	factory := New
 	if engine != nil {
 		factory = func(ctx context.Context, d *db.DB, c clock.Clock, logger *slog.Logger) (*Service, error) {

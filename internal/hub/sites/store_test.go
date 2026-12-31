@@ -1,7 +1,6 @@
 package sites
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -10,23 +9,13 @@ import (
 
 	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/test/migrated"
 )
 
 func testDB(t testing.TB) *db.DB {
 	t.Helper()
 	dir := t.TempDir()
-	d, err := db.Open(t.Context(), db.Options{Path: filepath.Join(dir, "watchet.db"), Clock: clock.NewFake(time.Unix(3600, 0))})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := d.Close(context.WithoutCancel(t.Context())); err != nil {
-			t.Error(err)
-		}
-	})
-	if _, err := d.Migrate(t.Context(), dir, "test"); err != nil {
-		t.Fatal(err)
-	}
+	d := migrated.Open(t, db.Options{Path: filepath.Join(dir, "watchet.db"), Clock: clock.NewFake(time.Unix(3600, 0))})
 	if err := d.Write(t.Context(), func(tx *db.Tx) error {
 		_, err := tx.ExecContext(tx.Context(), "INSERT INTO workspaces(id,slug,name,created,updated) VALUES ('one','one','One',0,0),('two','two','Two',0,0)")
 		return err

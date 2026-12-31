@@ -10,12 +10,9 @@ import (
 func TestS18_MIG_1_TOTPColumnsStartOff(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
-	ctx := t.Context()
 	const before = 16 // the last migration before 0017_totp.sql
-	if err := d.migrateTo(ctx, before); err != nil {
-		t.Fatal(err)
-	}
+	d := migratedDB(t, filepath.Join(dir, "watchet.db"), before)
+	ctx := t.Context()
 	if err := d.Write(ctx, func(tx *Tx) error {
 		return execSQL(ctx, tx, `
 INSERT INTO users (id, email, password_hash, name, created, updated) VALUES ('user', 'user@test.local', '$argon2id$x', 'User', 1, 1);

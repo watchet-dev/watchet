@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -13,6 +12,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/clock"
 	"github.com/watchet-dev/watchet/internal/hub/db"
 	"github.com/watchet-dev/watchet/internal/proto"
+	"github.com/watchet-dev/watchet/test/migrated"
 )
 
 func TestS1_GW_12_RevokeWhileHandshakeReaderIsBlocked(t *testing.T) {
@@ -162,18 +162,7 @@ func testDB(t *testing.T) *db.DB {
 	t.Helper()
 	ctx := t.Context()
 	dir := t.TempDir()
-	d, err := db.Open(ctx, db.Options{Path: filepath.Join(dir, "watchet.db"), Clock: clock.NewFake(time.Unix(100, 0))})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := d.Close(context.WithoutCancel(t.Context())); err != nil {
-			t.Error(err)
-		}
-	})
-	if _, err := d.Migrate(ctx, dir, "test"); err != nil {
-		t.Fatal(err)
-	}
+	d := migrated.Open(t, db.Options{Path: filepath.Join(dir, "watchet.db"), Clock: clock.NewFake(time.Unix(100, 0))})
 	if err := d.Write(ctx, func(tx *db.Tx) error {
 		_, err := tx.ExecContext(ctx, `INSERT INTO workspaces(id,name,slug,created,updated) VALUES ('one','One','one',1,1), ('two','Two','two',1,1);
   INSERT INTO servers(id,workspace_id,name,created,updated) VALUES ('server','one','Server',1,1), ('other','two','Other',1,1);`)

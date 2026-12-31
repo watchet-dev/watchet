@@ -24,6 +24,7 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/jobs"
 	"github.com/watchet-dev/watchet/internal/hub/secrets"
 	"github.com/watchet-dev/watchet/internal/hub/workspaces"
+	"github.com/watchet-dev/watchet/test/migrated"
 )
 
 const (
@@ -52,18 +53,7 @@ func ingestFixtureOptions(t *testing.T, amend func(*db.Options)) ingestTest {
 	var err error
 	opts := db.Options{Path: filepath.Join(dir, "test.db"), Clock: f.clock}
 	amend(&opts)
-	f.db, err = db.Open(t.Context(), opts)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := f.db.Close(context.WithoutCancel(t.Context())); err != nil {
-			t.Error(err)
-		}
-	})
-	if _, err := f.db.Migrate(t.Context(), dir, "test"); err != nil {
-		t.Fatal(err)
-	}
+	f.db = migrated.Open(t, opts)
 	keys, err := secrets.Load(dir, strings.Repeat("01", 32), "", "", slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)

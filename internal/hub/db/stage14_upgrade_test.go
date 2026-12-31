@@ -12,11 +12,8 @@ import (
 func TestS14_MIG_1_BackupTargetsUpgrade(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
+	d := migratedDB(t, filepath.Join(dir, "watchet.db"), 19)
 	ctx := t.Context()
-	if err := d.migrateTo(ctx, 19); err != nil {
-		t.Fatal(err)
-	}
 	const name = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	if err := d.Write(ctx, func(tx *Tx) error {
 		return execSQL(ctx, tx, `
@@ -87,11 +84,8 @@ INSERT INTO backup_read_tokens(id,repo_id,token_hash,created_ms,expires_ms) VALU
 func TestS14_MIG_2_StorageAccessUpgrade(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
+	d := migratedDB(t, filepath.Join(dir, "watchet.db"), 21)
 	ctx := t.Context()
-	if err := d.migrateTo(ctx, 21); err != nil {
-		t.Fatal(err)
-	}
 	long := strings.Repeat("b", 63)
 	if err := d.Write(ctx, func(tx *Tx) error {
 		return execSQL(ctx, tx, `
@@ -133,11 +127,8 @@ VALUES ('own','ws','bucket','https://s3.example.com','backups','AK','sealed','ac
 func TestS14_MIG_3_TargetErrorsUpgrade(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
+	d := migratedDB(t, filepath.Join(dir, "watchet.db"), 22)
 	ctx := t.Context()
-	if err := d.migrateTo(ctx, 22); err != nil {
-		t.Fatal(err)
-	}
 	if err := d.Write(ctx, func(tx *Tx) error {
 		return execSQL(ctx, tx, `
 INSERT INTO workspaces (id, name, slug, created, updated) VALUES ('ws', 'Team', 'team', 1, 1);
@@ -170,12 +161,9 @@ VALUES ('next','ws','bucket','Next','https://s3.example.com','next','AK','sealed
 func TestS14_MIG_4_WindowHistoryUpgrade(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
-	ctx := t.Context()
 	const before = 24 // the last migration these tables had before 0026_backup_window_history.sql
-	if err := d.migrateTo(ctx, before); err != nil {
-		t.Fatal(err)
-	}
+	d := migratedDB(t, filepath.Join(dir, "watchet.db"), before)
+	ctx := t.Context()
 	if err := d.Write(ctx, func(tx *Tx) error {
 		return execSQL(ctx, tx, `
 INSERT INTO workspaces (id, name, slug, created, updated) VALUES ('ws', 'Team', 'team', 1, 1);

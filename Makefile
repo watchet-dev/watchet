@@ -120,7 +120,9 @@ build:
 # once fixtures stopped hashing at the production cost (owner, 2026-12-16).
 TEST_P ?= 3
 # -timeout: under the race detector on a slow CI runner the database packages need more than Go's 10 minutes.
-SUITE = $(GO) test -p $(TEST_P) $(if $(filter-out 0,$(RACE)),-race) -timeout 20m -shuffle=on -count=1 -coverpkg=./internal/... -json
+# The test binaries of one run share the database that the first of them migrates (test/migrated).
+TEST_DATABASES := $(CURDIR)/dist/test-databases
+SUITE = rm -rf '$(TEST_DATABASES)' && mkdir -p '$(TEST_DATABASES)' && WATCHET_TEST_DATABASES='$(TEST_DATABASES)' $(GO) test -p $(TEST_P) $(if $(filter-out 0,$(RACE)),-race) -timeout 20m -shuffle=on -count=1 -coverpkg=./internal/... -json
 test: test-sites restic-bin
 	mkdir -p dist
 	@$(SUITE) -coverprofile=dist/coverage.out ./... >dist/test.json || { cat dist/test.json; exit 1; }

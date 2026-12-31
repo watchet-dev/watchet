@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -55,6 +56,61 @@ func migrationDB(t *testing.T, path string, logger *slog.Logger) *DB {
 		}
 	})
 	return d
+}
+
+// schemas holds the database file after each migration, from one run through all of them.
+var schemas = sync.OnceValues(func() (files map[int64][]byte, err error) {
+	dir, err := os.MkdirTemp("", "watchet-schemas-")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
+	ctx := context.Background()
+	path := filepath.Join(dir, "watchet.db")
+	d, err := Open(ctx, Options{Path: path, Clock: clock.NewFake(time.Unix(10, 0))})
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, d.Close(ctx)) }()
+	provider, err := newProvider(d.writer, migrationSources())
+	if err != nil {
+		return nil, err
+	}
+	files = make(map[int64][]byte)
+	for _, source := range provider.ListSources() {
+		if _, err := provider.UpTo(ctx, source.Version); err != nil {
+			return nil, err
+		}
+		if _, err := d.writer.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
+			return nil, err
+		}
+		if files[source.Version], err = os.ReadFile(path); err != nil {
+			return nil, err
+		}
+	}
+	return files, nil
+})
+
+// putSchema writes a database with the migrations up to version applied.
+func putSchema(t *testing.T, path string, version int64) {
+	t.Helper()
+	files, err := schemas()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if files[version] == nil {
+		t.Fatalf("no migration %d", version)
+	}
+	if err := os.WriteFile(path, files[version], 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// migratedDB opens a database with the migrations up to version applied, so a test runs only those it is about.
+func migratedDB(t *testing.T, path string, version int64) *DB {
+	t.Helper()
+	putSchema(t, path, version)
+	return migrationDB(t, path, nil)
 }
 
 func TestS0_MIG_1_S4_DB_0_S5_DB_0_FreshSchema(t *testing.T) {
@@ -110,11 +166,8 @@ func assertGoldenSchema(ctx context.Context, t *testing.T, q Querier) {
 func TestS0_MIG_2_SnapshotAndUpgrade(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
+	d := migratedDB(t, filepath.Join(dir, "watchet.db"), 3)
 	ctx := t.Context()
-	if err := d.migrateTo(ctx, 3); err != nil {
-		t.Fatal(err)
-	}
 	if err := d.Write(ctx, func(tx *Tx) error {
 		return execSQL(ctx, tx, "INSERT INTO workspaces (id, name, slug, created, updated) VALUES ('preserved', 'Old', 'old', 1, 1)")
 	}); err != nil {
@@ -169,11 +222,9 @@ func TestS0_MIG_3_FailureLeavesVersionAndSnapshot(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	var log bytes.Buffer
+	putSchema(t, filepath.Join(dir, "watchet.db"), 4)
 	d := migrationDB(t, filepath.Join(dir, "watchet.db"), slog.New(slog.NewTextHandler(&log, nil)))
 	ctx := t.Context()
-	if err := d.migrateTo(ctx, 4); err != nil {
-		t.Fatal(err)
-	}
 	source, succeeded, failing := failingSource(t)
 	result, err := d.migrate(ctx, dir, "failtest", source)
 	snapshot := filepath.Join(dir, "pre-failtest-from-v4.db")
@@ -239,11 +290,8 @@ func TestS0_MIG_2_SnapshotCutByCrashIsRetaken(t *testing.T) {
 	}
 	t.Parallel()
 	dir := t.TempDir()
-	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
+	d := migratedDB(t, filepath.Join(dir, "watchet.db"), 3)
 	ctx := t.Context()
-	if err := d.migrateTo(ctx, 3); err != nil {
-		t.Fatal(err)
-	}
 	if err := d.Write(ctx, func(tx *Tx) error {
 		return errors.Join(
 			execSQL(ctx, tx, "INSERT INTO workspaces (id, name, slug, created, updated) VALUES ('preserved', 'Old', 'old', 1, 1)"),
@@ -333,11 +381,8 @@ func TestS0_MIG_7_KilledBeforeVersionRow(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
-			d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
+			d := migratedDB(t, filepath.Join(dir, "watchet.db"), version)
 			ctx := t.Context()
-			if err := d.migrateTo(ctx, version); err != nil {
-				t.Fatal(err)
-			}
 			// Goose's row is always the last one.
 			if err := d.Write(ctx, func(tx *Tx) error {
 				_, err := tx.ExecContext(ctx, "DELETE FROM goose_db_version WHERE id = (SELECT max(id) FROM goose_db_version WHERE version_id = ?)", version)
@@ -361,10 +406,8 @@ func TestS0_MIG_2_RetentionWarnsAndRetriesWithoutPendingMigrations(t *testing.T)
 	t.Parallel()
 	dir := t.TempDir()
 	var log bytes.Buffer
+	putSchema(t, filepath.Join(dir, "watchet.db"), latestMigration(t))
 	d := migrationDB(t, filepath.Join(dir, "watchet.db"), slog.New(slog.NewTextHandler(&log, nil)))
-	if _, err := d.Migrate(t.Context(), dir, "test"); err != nil {
-		t.Fatal(err)
-	}
 	snapshots := filepath.Join(dir, "snapshots")
 	if _, err := d.Migrate(t.Context(), snapshots, "test"); err != nil {
 		t.Fatal(err)
@@ -438,11 +481,8 @@ func TestS0_MIG_5_ReleasedMigrations(t *testing.T) {
 func TestS0_STORE_5_Triggers(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	d := migrationDB(t, filepath.Join(dir, "watchet.db"), nil)
+	d := migratedDB(t, filepath.Join(dir, "watchet.db"), latestMigration(t))
 	ctx := t.Context()
-	if _, err := d.Migrate(ctx, dir, "test"); err != nil {
-		t.Fatal(err)
-	}
 	if err := d.Write(ctx, func(tx *Tx) error {
 		return execSQL(ctx, tx, `
 			INSERT INTO workspaces (id, name, slug, created, updated) VALUES ('one', 'One', 'one', 1, 1);
