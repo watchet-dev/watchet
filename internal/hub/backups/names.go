@@ -2,13 +2,16 @@ package backups
 
 import (
 	"errors"
+	"hash/maphash"
 	"slices"
-	"strconv"
 )
 
-// maxListedNames bounds the files of a repository whose names the hub holds at once. In packs of 16 MB they make a
-// repository of 8 TB.
-const maxListedNames = 500_000
+// maxListedNames bounds what a nameSet holds, in 32 MB.
+const maxListedNames = 4_000_000
+
+// maxMovedFiles bounds a repository that starts to move: the hub remembers every file it has read back. In packs of
+// 16 MB that is 8 TB.
+var maxMovedFiles = 500_000
 
 var errTooManyFiles = errors.New("the repository has too many files")
 
@@ -36,18 +39,16 @@ func (n *nameSet) has(key uint64) bool {
 	return found
 }
 
-// nameKey tells names of one kind apart by their first eight bytes: names are hashes. It takes a checked name, 64 hex
-// digits.
-func nameKey(name string) uint64 {
-	key, _ := strconv.ParseUint(name[:16], 16, 64)
-	return key
-}
+// keySeed makes the keys of this process: a server that could compute them could hide a file behind another one.
+var keySeed = maphash.MakeSeed()
+
+// nameKey tells names of one kind apart.
+func nameKey(name string) uint64 { return maphash.String(keySeed, name) }
 
 // fileKey tells the files of a repository apart by kind, name and size: a file there with another size is another file.
 func fileKey(ref objectRef, size int64) uint64 {
-	var name uint64
-	if ref.kind != "" { // The config is the only file without a hash for a name.
-		name = nameKey(ref.name)
-	}
-	return (name^uint64(size))<<3 | uint64(slices.Index(objectDirectories, ref.kind)+1)
+	return maphash.Comparable(keySeed, struct {
+		objectRef
+		size int64
+	}{ref, size})
 }

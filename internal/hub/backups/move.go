@@ -32,8 +32,38 @@ type moveProgress struct {
 	// verified holds the files of each repository read back by fileKey: true for a good copy, false for a file already
 	// damaged on the disk.
 	verified map[string]map[uint64]bool
-	err      string
-	errMS    int64
+	// refused holds the repositories that the hub looks at again only after a while: too large to move, or with files
+	// on the disk that have not moved.
+	refused map[string]refusedMove
+	err     string
+	errMS   int64
+}
+
+type refusedMove struct {
+	err error
+	at  time.Time
+}
+
+const refusedMovePause = time.Hour
+
+// refusal is the error that a repository was refused with within the last hour.
+func (m *moveProgress) refusal(repo string, now time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	last := m.refused[repo]
+	if now.Sub(last.at) >= refusedMovePause {
+		return nil
+	}
+	return last.err
+}
+
+func (m *moveProgress) refuse(repo string, err error, now time.Time) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.refused == nil {
+		m.refused = map[string]refusedMove{}
+	}
+	m.refused[repo] = refusedMove{err, now}
 }
 
 // MoveCurrent is the repository being moved.
@@ -107,6 +137,12 @@ func (s *Service) moveRepositories(ctx context.Context) error {
 	}
 	for _, record := range repos {
 		repo := record.repo
+		if err := s.movable(ctx, record); err != nil {
+			if ctx.Err() == nil {
+				s.move.fail(fmt.Errorf("%s: %w", repo.name, err), s.clock.Now())
+			}
+			continue
+		}
 		if !repo.place.moving {
 			started, err := s.startMove(ctx, repo.id)
 			if err != nil || !started {
@@ -123,7 +159,7 @@ func (s *Service) moveRepositories(ctx context.Context) error {
 			if ctx.Err() == nil {
 				s.move.fail(fmt.Errorf("%s: %w", repo.name, err), s.clock.Now())
 			}
-			if errors.Is(err, syscall.EIO) || errors.Is(err, errTooManyFiles) {
+			if errors.Is(err, syscall.EIO) {
 				// The fault is in this repository's files: it must not hold up the others.
 				continue
 			}
@@ -135,6 +171,48 @@ func (s *Service) moveRepositories(ctx context.Context) error {
 		}
 	}
 	return leftover
+}
+
+// movable refuses a repository that must stay where it is. One whose directory is not there, as with a volume that is not
+// mounted, would end its move with nothing in the bucket; one with too many files would take no maintenance while its
+// move cannot end (S14-MOV-1).
+func (s *Service) movable(ctx context.Context, record policyRecord) error {
+	repo, now := record.repo, s.clock.Now()
+	if err := s.move.refusal(repo.id, now); err != nil {
+		return err
+	}
+	disk := diskObjects{base: s.base, server: repo.server}
+	if record.initialized {
+		config := objectRef{name: "config"}
+		_, err := disk.stat(ctx, config)
+		if notExist(err) {
+			bucket, bucketErr := s.hubObjects(repo)
+			if bucketErr != nil {
+				return bucketErr
+			}
+			_, err = bucket.stat(ctx, config)
+		}
+		if notExist(err) {
+			return errRepositoryMissing
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if repo.place.moving {
+		return nil
+	}
+	files := 0
+	err := disk.liveFiles(ctx, func(objectRef, int64) error {
+		if files++; files > maxMovedFiles {
+			return errTooManyFiles
+		}
+		return nil
+	})
+	if errors.Is(err, errTooManyFiles) {
+		s.move.refuse(repo.id, err, now)
+	}
+	return err
 }
 
 // removeMoved removes the disk directories that moved repositories left behind when the hub stopped or the removal
@@ -158,12 +236,29 @@ func (s *Service) removeMoved(ctx context.Context) error {
 }
 
 func (s *Service) removeMovedDirectory(ctx context.Context, repo policyRepo, disk diskObjects) error {
+	if err := s.move.refusal(repo.id, s.clock.Now()); err != nil {
+		return err
+	}
+	bucket, err := s.hubObjects(repo)
+	if err != nil {
+		return err
+	}
+	current, err := bucket.currentFiles(ctx)
+	if err != nil {
+		return err
+	}
 	st := s.policy.track(repo)
 	if err := st.files.LockContext(ctx); err != nil {
 		return err
 	}
 	defer st.files.Unlock()
-	return disk.removeLive()
+	err = disk.removeMoved(ctx, func(ref objectRef, size int64) bool {
+		return ref.kind == "locks" || current.has(fileKey(ref, size))
+	})
+	if err != nil && ctx.Err() == nil {
+		s.move.refuse(repo.id, err, s.clock.Now())
+	}
+	return err
 }
 
 // startMove marks a repository as moving unless maintenance is open or pending on it.
@@ -193,9 +288,7 @@ func (s *Service) moveRepository(ctx context.Context, repo policyRepo) (bool, er
 	var files int
 	var total int64
 	if err := disk.liveFiles(ctx, func(_ objectRef, size int64) error {
-		if files++; files > maxListedNames {
-			return errTooManyFiles
-		}
+		files++
 		total += size
 		return nil
 	}); err != nil {
@@ -386,7 +479,10 @@ func (s *Service) finishMove(ctx context.Context, repo policyRepo, disk diskObje
 	delete(s.move.verified, repo.id)
 	s.move.current, s.move.err, s.move.errMS = nil, "", 0
 	s.move.mu.Unlock()
-	if err := disk.removeLive(); err != nil {
+	if err := disk.removeMoved(ctx, func(ref objectRef, size int64) bool {
+		_, known := verified[fileKey(ref, size)]
+		return known
+	}); err != nil {
 		// The repository has moved: the next runs try the removal again (removeMoved).
 		slog.WarnContext(ctx, "moved backup repository stays on the disk", "repo_id", repo.id, "error", err)
 	}

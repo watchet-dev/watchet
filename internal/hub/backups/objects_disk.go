@@ -442,8 +442,9 @@ func (d diskObjects) purge(ctx context.Context) error {
 	return nil
 }
 
-// removeLive deletes the repository directory once a move has verified the bucket copy (S14-MOV-5).
-func (d diskObjects) removeLive() error {
+// removeMoved deletes the repository directory after the move to the bucket (S14-MOV-5). It deletes nothing while a
+// file there has not moved: that can be the only copy, such as one that "dumps trash restore" put back meanwhile.
+func (d diskObjects) removeMoved(ctx context.Context, moved func(objectRef, int64) bool) error {
 	if !validRepositoryServer(d.server) {
 		return errors.New("invalid repository location")
 	}
@@ -452,7 +453,51 @@ func (d diskObjects) removeLive() error {
 		return err
 	}
 	defer root.Close()
-	return root.RemoveAll(d.liveDir())
+	for _, remove := range []bool{false, true} {
+		kept := 0
+		if err := d.liveFiles(ctx, func(ref objectRef, size int64) error {
+			if !moved(ref, size) {
+				kept++
+				return nil
+			}
+			if remove {
+				return root.Remove(d.livePath(ref))
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+		if kept != 0 {
+			return fmt.Errorf("%d files are not in the bucket, the directory stays", kept)
+		}
+	}
+	return d.removeDirectories(root)
+}
+
+// removeDirectories removes the empty directories of a repository and its unfinished uploads.
+func (d diskObjects) removeDirectories(root *os.Root) error {
+	if err := root.RemoveAll(filepath.Join(d.liveDir(), ".tmp")); err != nil {
+		return err
+	}
+	var empty []string
+	data := filepath.Join(d.liveDir(), "data")
+	if err := scanDirectory(root, data, func(entry os.DirEntry) error {
+		if entry.IsDir() {
+			empty = append(empty, filepath.Join(data, entry.Name()))
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	for _, kind := range objectDirectories {
+		empty = append(empty, filepath.Join(d.liveDir(), kind))
+	}
+	for _, dir := range append(empty, d.liveDir()) {
+		if err := root.Remove(dir); err != nil && !notExist(err) {
+			return err
+		}
+	}
+	return nil
 }
 
 func walkTrashDay(root *os.Root, dir string, visit func(kind, path string, entry os.DirEntry) error) error {

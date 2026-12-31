@@ -147,7 +147,8 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
   repository whose last extension is at least 7 days old, the retention of every current version but `locks/` to
   now plus the duration (PutObjectRetention), then records the time; a failure leaves the repository for the next run. An
   object that refuses the new date because it is locked past it already, as after the trash days were lowered, is no
-  failure (HeadObject tells its date). A live object therefore stays locked for at
+  failure (HeadObject tells its date, to a key with `s3:GetObjectRetention`; without the date the run fails after it has
+  extended the others). A live object therefore stays locked for at
   least the trash period, whatever its upload date, and a deleted one stays locked in the trash.
 - **S14-LCK-4** With Object Lock on the hub bucket, trash pruning and `repo purge` leave versions the bucket refuses
   to delete (403, or MinIO's 400 `InvalidRequest`) and retry later; without it, a refusal fails the run.
@@ -156,7 +157,9 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
 
 - **S14-MOV-1** With the hub bucket checked (`S14-HUB-1`), job `backups_move` (every minute, at most 10 minutes of
   work a run) moves the hub-target repositories still on the disk, one at a time, archived ones included; one with a
-  file the disk cannot read, or with more than 500,000 files, stays unfinished while the next ones move. It does
+  file the disk cannot read stays unfinished while the next ones move. One with more than 500,000 files does not start,
+  so its maintenance goes on, and an initialized one whose `config` is neither on the disk nor in the bucket does not
+  move: its volume may not be mounted. It does
   not start a repository whose maintenance window is open or closing or whose maintenance command is not final.
 - **S14-MOV-2** While a repository moves (`move_state` set), uploads go to the bucket; downloads, lists and
   config read the bucket first and the disk second; a lock is deleted from both; no maintenance is claimed or
@@ -172,7 +175,8 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
   point, mandatory) with the number of such files and the first one.
 - **S14-MOV-5** When every file verified, one write sets the repository's storage to the bucket and records the
   move's start and end; then the disk repository directory is removed. A directory that stays behind, because the hub
-  stopped or the removal failed, is no error of the move: the next runs remove it. Its trash on the disk stays until it
+  stopped or the removal failed, is no error of the move: the next runs remove it, but only when the bucket has every file in it except locks.
+  Otherwise all of it stays, and the job fails with the number of those files. Its trash on the disk stays until it
   expires (`S5-HK-1`) and is still read by the point-in-time view, `trash list` and `trash restore` (which puts a
   restored file into the bucket).
 - **S14-MOV-6** Progress (repositories left, the current one with files and bytes copied or verified of the

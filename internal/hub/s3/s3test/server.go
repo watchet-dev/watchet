@@ -38,9 +38,17 @@ type Server struct {
 	PageSize int
 
 	mu       sync.Mutex
+	noDates  bool
 	fail     func(*http.Request) int
 	buckets  map[string]*Bucket
 	requests map[string]int
+}
+
+// HideRetention serves objects as to a key without s3:GetObjectRetention.
+func (s *Server) HideRetention() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.noDates = true
 }
 
 // SetFail makes the server answer a request with the status fail returns instead of serving it (0 serves it); nil
@@ -335,7 +343,7 @@ func (s *Server) get(w http.ResponseWriter, r *http.Request, b *Bucket, key, ver
 	for name, value := range e.meta {
 		h.Set("X-Amz-Meta-"+name, value)
 	}
-	if e.lock != nil {
+	if e.lock != nil && !s.noDates {
 		h.Set("X-Amz-Object-Lock-Mode", e.lock.Mode)
 		h.Set("X-Amz-Object-Lock-Retain-Until-Date", e.lock.Until.UTC().Format(time.RFC3339))
 	}
