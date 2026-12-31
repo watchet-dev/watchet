@@ -96,7 +96,7 @@ var ciTargets = map[string][]string{
 	"trace":      {"merge-shards", "trace"},
 	"lint":       {"lint"},
 	"web":        {"webcheck", "web", "notices"},
-	"pointers":   {"test-shard"},
+	"pointers":   {"test-sites", "test-shard"},
 	"fuzz":       {"fuzz"},
 }
 

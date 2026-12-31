@@ -39,7 +39,7 @@ jobs:
   # `make test` in parts. The matrix counts to SHARDS in the Makefile (checked by internal/archtest).
   test:
     if: github.repository == 'watchet-dev/watchet' && github.event_name != 'schedule'
-    strategy:
+    strategy: &parts
       fail-fast: false
       matrix:
         shard: [1, 2, 3]
@@ -81,7 +81,7 @@ jobs:
       # save carries all the builds before it. The fuzzing inputs are in a folder of their own and stay.
       - &trim-go-cache
         if: github.ref == 'refs/heads/main'
-        run: find ~/.cache/go-build/[0-9a-f][0-9a-f] -type f -mmin +90 -delete
+        run: find ~/.cache/go-build/[0-9a-f][0-9a-f] -mindepth 1 -maxdepth 1 -mmin +90 -exec rm -rf {} +
       - &save-go-cache
         if: github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -179,18 +179,18 @@ jobs:
           docker run --rm watchet:ci version
       - *trim-go-cache
       - *save-go-cache
-  # The suite as `test` runs it, with the pointer checks that CHECKPTR=0 leaves out there.
+  # The tests of `test` that open a database, with the pointer checks that CHECKPTR=0 leaves out there. A change of the
+  # version of modernc.org/sqlite gets them when the workflow is started by hand on its branch.
   pointers:
     if: github.repository == 'watchet-dev/watchet' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
+    strategy: *parts
     runs-on: ubuntu-latest
     steps:
       - *checkout
       - *go
       - *ping
+      - run: make test-sites CHECKPTR=1
+        if: matrix.shard == 1
       - run: make test-shard SHARD=${{ matrix.shard }} CHECKPTR=1
   fuzz:
     if: github.repository == 'watchet-dev/watchet' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
