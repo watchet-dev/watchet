@@ -422,8 +422,45 @@ func TestS14_TGT_8_S14_STO_9_WorkspacePurgeForgetsBucketKeys(t *testing.T) {
 	}
 }
 
-// approveDue approves a change and makes it due without moving the clock: an advance would let the scheduler start an
-// apply of its own, racing the test's run for the copy hook.
+// The workspace turns versioning on, then off again, in its own bucket (S14-HUB-4).
+func TestS14_HUB_4_VersioningOfAWorkspaceBucketIsNoticed(t *testing.T) {
+	f := newTargetFixture(t)
+	f.initialize(t, f.storageFixture, "one")
+	f.hub.Exec(t, "UPDATE workspaces SET allow_private_targets=1 WHERE id=?", f.seed.W.ID)
+	var change targetView
+	f.propose(t, f.ownBucket(s3test.SecretKey), 201, "").Decode(&change)
+	f.approveAndApply(t, change.ID, false)
+	old := nameOf("before")
+	f.do(t, "POST", "data/"+old, strings.NewReader("before"), 200)
+	check := func(versioning string) {
+		t.Helper()
+		runHousekeeping(t, f.hub, "backups_reconcile")
+		if got := f.hub.Read(t, "SELECT versioning FROM backup_targets WHERE id=?", change.ID)[0]["versioning"]; got != versioning {
+			t.Fatalf("versioning = %q, want %q", got, versioning)
+		}
+		for name, want := range map[string]string{"config": "config one", "data/" + old: "before"} {
+			if raw, _ := f.do(t, "GET", name, nil, 200); string(raw) != want {
+				t.Fatalf("%s = %q", name, raw)
+			}
+		}
+	}
+	check("")
+	f.m.s3.SetVersioning("own", "Enabled")
+	for _, refused := range []string{"versionId", "versions"} {
+		f.m.s3.SetFail(func(r *http.Request) int {
+			if strings.HasPrefix(r.URL.Path, "/own") && r.URL.Query().Has(refused) {
+				return http.StatusForbidden
+			}
+			return 0
+		})
+		check("")
+	}
+	f.m.s3.SetFail(nil)
+	check("Enabled")
+	f.m.s3.SetVersioning("own", "Suspended")
+	check("Enabled")
+}
+
 // The change is the proposer's: without them, or without their right to it, nobody stands behind the new storage.
 func TestS14_TGT_3_ProposerMustStillManageBackups(t *testing.T) {
 	f := newTargetFixture(t)
@@ -441,10 +478,14 @@ func TestS14_TGT_3_ProposerMustStillManageBackups(t *testing.T) {
 	f.hub.Exec(t, "UPDATE users SET disabled=0 WHERE email='dev@test.local'")
 	f.hub.Exec(t, `UPDATE workspace_members SET permissions='["backups.restore"]'`+member, f.seed.W.ID)
 	approve(409, "proposer_left")
+	f.hub.Exec(t, "UPDATE users SET is_admin=1 WHERE email='dev@test.local'")
+	approve(409, "proposer_left")
 	f.hub.Exec(t, `UPDATE workspace_members SET permissions='["backups.manage"]'`+member, f.seed.W.ID)
 	approve(200, "")
 }
 
+// approveDue approves a change and makes it due without moving the clock: an advance would let the scheduler start an
+// apply of its own, racing the test's run for the copy hook.
 func (f targetFixture) approveDue(t *testing.T, id string) {
 	t.Helper()
 	expectStatus(t, f.seed.Adm.Do("POST", "/api/watchet/hub/backups/targets/"+id+"/approve", nil,

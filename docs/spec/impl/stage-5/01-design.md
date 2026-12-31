@@ -129,7 +129,7 @@ Provisional values, constants in `backups`.
 | large-cleanup brake | deletes in one window above max(half of the smallest window start of the last 8 days, 100 MiB), or less than half of the largest window start of the last 28 days left (`S5-POL-5`) |
 | storage a maintenance window may take over the workspace's limit | max(10 % of the limit, 128 MiB) (`S5-BUD-7`) |
 | `backup_unexpected_delete` | at most one per repository per hour |
-| read token lifetime | 1 h; rows kept 30 d after expiry |
+| read token lifetime | 1 h, up to 24 h while in use (`S5-TOK-2`); rows kept 30 d after expiry |
 | counters flush / rescan / free-space check | every minute / every hour / every minute |
 | maintenance schedule | Sunday 04:00 UTC; `restic check --read-data-subset=5%` |
 
@@ -237,7 +237,8 @@ Routes 147–153 (03-api.md), policy `Machine("restic")`, `Hosts(MachineHost)`, 
 
   A plain sum of the deleted bytes over the weeks would stop ordinary retention, which replaces about a whole
   repository in four weeks. The first refusal sets `window_held` and sends `backup_mass_delete`; every later delete
-  of that window is refused silently. An accepted delete adds `s` to `window_deleted_bytes`.
+  of that window is refused silently. An accepted delete adds `s` to `window_deleted_bytes`, which is saved every
+  minute, at the stop of the hub and after each 100 MiB: a killed hub forgets less than that.
 - **S5-POL-6** In its `selfbackup.OnRestore` hook (Stage 0 05-operations.md) the hub gives every window that is still
   effectively open or closing (`window_open_ms` set and `window_close_ms` NULL or > now) `window_close_ms` = now (one
   write), so no window survives a restore. The start of the hub does so only for a window whose command is final or gone
@@ -352,7 +353,7 @@ Each command writes its audit row with actor `cli` (`S0-CLI-2`) and works while 
 
 - **S5-CLI-1** `watchet dumps repo list`: one line per repository: id, workspace slug, server name, `archived` or
   `active`, used and trash bytes (from the rows); audit `backup_repo.list` once with the repository count.
-- **S5-CLI-2** `watchet dumps repo read-token <repo-id>`: inserts a read token with `user_id` NULL, valid 1 h,
+- **S5-CLI-2** `watchet dumps repo read-token <repo-id>`: inserts a read token with `user_id` NULL, valid as in `S5-TOK-2`,
   prints `RESTIC_REPOSITORY`, `RESTIC_REST_USERNAME`, `RESTIC_REST_PASSWORD` lines and the expiry; audit
   `backup_repo.read_token` (meta `repo_id`, `expires_ms`). Unknown id → exit 1.
 - **S5-CLI-3** `watchet dumps repo purge <repo-id> --yes`: only an archived repository (else exit 1 "repository is

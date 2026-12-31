@@ -121,6 +121,7 @@ type maintenanceWindow struct {
 	openMS                   int64
 	closeMS                  *int64
 	startBytes, deletedBytes int64
+	savedBytes               int64 // the deleted bytes that the database has
 	allowed, held            bool
 	// low is the smallest start of the recent windows, high the largest one of the last weeks, this window included.
 	low, high int64
@@ -213,7 +214,7 @@ func (s *Storage) RescanStorage(ctx context.Context) error {
 
 func (p *storagePolicy) scan(ctx context.Context, startup bool) error {
 	if startup {
-		if err := p.storage.db.Write(ctx, func(tx *db.Tx) error { return closeEndedWindows(ctx, tx) }); err != nil {
+		if err := p.storage.db.Write(ctx, func(tx *db.Tx) error { return p.takeOverWindows(ctx, tx) }); err != nil {
 			return err
 		}
 	}
@@ -231,6 +232,47 @@ func (p *storagePolicy) scan(ctx context.Context, startup bool) error {
 		}
 	}
 	return nil
+}
+
+// takeOverWindows closes the windows that the last run of the hub left open, except those whose command still runs: they
+// go on with their brake (S5-POL-6).
+func (p *storagePolicy) takeOverWindows(ctx context.Context, tx *db.Tx) error {
+	now := tx.Now().UnixMilli()
+	records, err := policyRecords(ctx, tx, "WHERE r.window_open_ms IS NOT NULL AND (r.window_close_ms IS NULL OR r.window_close_ms>?)", now)
+	if err != nil {
+		return err
+	}
+	for _, record := range records {
+		running, err := commandRunning(ctx, tx, p.storage.gateway, record.repo, record.window.command)
+		if err != nil {
+			return err
+		}
+		if !running {
+			if err := closeWindow(ctx, tx, record.repo.id, record.window.command, now); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := readWindowLimits(ctx, tx, record.repo.id, &record.window); err != nil {
+			return err
+		}
+		st := p.track(record.repo)
+		tx.AfterCommit(func() {
+			p.mu.Lock()
+			defer p.mu.Unlock()
+			st.window, st.window.savedBytes = record.window, record.window.deletedBytes
+		})
+	}
+	return nil
+}
+
+// commandRunning tells whether a command to the server of a repository has not ended yet.
+func commandRunning(ctx context.Context, tx *db.Tx, gate *gateway.Gateway, repo policyRepo, id string) (bool, error) {
+	command, err := gate.GetCommand(ctx, tx, repo.workspace, repo.server, id)
+	if errors.Is(err, db.ErrNotFound) {
+		return false, nil
+	}
+	return command.State == "pending" || command.State == "sent" || command.State == "acked", err
 }
 
 // knownRepos reads every repository and forgets the counters of those that are gone: the hub command line purges
@@ -264,10 +306,10 @@ func (p *storagePolicy) scanRepository(ctx context.Context, st *repositoryState,
 		// database until the hourly reconcile (S5-HK-2) measures it.
 		p.mu.Lock()
 		defer p.mu.Unlock()
-		st.repo, st.used, st.trash, st.window = record.repo, record.used, record.trash, record.window
+		st.repo, st.used, st.trash = record.repo, record.used, record.trash
 		return nil
 	}
-	err := p.measureRepository(ctx, st, record, startup)
+	err := p.measureRepository(ctx, st, record)
 	if err == nil || !startup || ctx.Err() != nil {
 		return err
 	}
@@ -276,12 +318,12 @@ func (p *storagePolicy) scanRepository(ctx context.Context, st *repositoryState,
 	slog.WarnContext(ctx, "backup repository was not measured at start", "repo_id", record.repo.id, "error", err)
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	st.repo, st.used, st.trash, st.window = record.repo, record.used, record.trash, record.window
+	st.repo, st.used, st.trash = record.repo, record.used, record.trash
 	return nil
 }
 
 // measureRepository rescans a repository's counters; the caller holds its lock.
-func (p *storagePolicy) measureRepository(ctx context.Context, st *repositoryState, record policyRecord, startup bool) error {
+func (p *storagePolicy) measureRepository(ctx context.Context, st *repositoryState, record policyRecord) error {
 	objects, err := p.storage.objects(ctx, record.repo)
 	if err != nil {
 		return err
@@ -297,9 +339,6 @@ func (p *storagePolicy) measureRepository(ctx context.Context, st *repositorySta
 	defer p.mu.Unlock()
 	st.repo = record.repo
 	st.used, st.trash = used, trash
-	if startup {
-		st.window = record.window
-	}
 	st.change()
 	return nil
 }
@@ -342,7 +381,14 @@ func (p *storagePolicy) flush(ctx context.Context) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	for _, edit := range edits {
-		if st := p.repos[edit.repoID]; st != nil && st.revision == edit.revision {
+		st := p.repos[edit.repoID]
+		if st == nil {
+			continue
+		}
+		if st.window.command == edit.command {
+			st.window.savedBytes = edit.deleted
+		}
+		if st.revision == edit.revision {
 			st.dirty = false
 		}
 	}

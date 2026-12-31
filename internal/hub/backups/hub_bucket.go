@@ -1,6 +1,7 @@
 package backups
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -51,9 +52,11 @@ type hubBucketState struct {
 	// go on (S14-HUB-4).
 	unversioned bool
 	checked     time.Time
-	err         string
-	versioning  string
-	lock        s3.LockConfig
+	// told is set once the incident about versioning follows this state.
+	told       bool
+	err        string
+	versioning string
+	lock       s3.LockConfig
 }
 
 // UseHubBucket keeps new hub repositories, and moves the disk ones, in a bucket (S14-HUB-3, S14-MOV-1). Settings
@@ -81,16 +84,16 @@ func (s *Storage) CheckHubBucket(ctx context.Context) error {
 }
 
 func (s *Storage) readHubBucket(ctx context.Context) error {
-	used, err := hubBucketInUse(ctx, s.db.Reader())
+	holds, err := hubBucketHolds(ctx, s.db.Reader())
 	if err == nil {
-		s.hub.check(ctx, s.clock, used)
+		s.hub.check(ctx, s.clock, holds)
 	}
 	return err
 }
 
 // check reads versioning and Object Lock (S14-HUB-1, S14-LCK-1). A bucket that passed before and does not answer now
 // keeps its state.
-func (h *hubBucket) check(ctx context.Context, c clock.Clock, used bool) {
+func (h *hubBucket) check(ctx context.Context, c clock.Clock, holds bool) {
 	if h.client == nil {
 		return
 	}
@@ -105,7 +108,7 @@ func (h *hubBucket) check(ctx context.Context, c clock.Clock, used bool) {
 	switch {
 	case err != nil:
 		state.err = err.Error()
-	case versioning != "Enabled" && !used:
+	case versioning != "Enabled" && !holds:
 		state.err = noVersioning
 	default:
 		state.ok = true
@@ -120,7 +123,7 @@ func (h *hubBucket) check(ctx context.Context, c clock.Clock, used bool) {
 		}
 	}
 	h.mu.Lock()
-	if state.ok || !h.state.ok {
+	if err == nil || !h.state.ok {
 		h.state = state
 	}
 	h.mu.Unlock()
@@ -224,27 +227,34 @@ func (s *Service) checkHubBucket(ctx context.Context) error {
 	if s.hub == nil {
 		return nil
 	}
-	if before := s.hub.current(); before.ok && !before.unversioned && s.clock.Now().Before(before.checked.Add(hubCheckEvery)) {
+	if before := s.hub.current(); before.ok && before.told && !before.unversioned && s.clock.Now().Before(before.checked.Add(hubCheckEvery)) {
 		return nil
 	}
 	if err := s.readHubBucket(ctx); err != nil {
 		return err
 	}
 	state := s.hub.current()
-	if !state.ok {
-		return nil
+	if state.told || !state.ok && state.err != noVersioning {
+		return nil // the bucket did not answer
 	}
-	return s.db.WriteLow(ctx, func(tx *db.Tx) error {
+	if err := s.db.WriteLow(ctx, func(tx *db.Tx) error {
 		e := alerting.Event{
 			SourceType: "hub", SourceID: "hub", SourceName: "Backup storage", Kind: "backup_bucket_unversioned",
 			Severity: alerting.Critical, URL: "/admin/backups", At: tx.Now(),
-			Reason: "Versioning is off on the hub backup bucket: deletes are refused until it is on again",
+			Reason: "versioning is off on the hub backup bucket",
 		}
 		if state.unversioned {
 			return s.policy.alerts.Open(ctx, tx, e)
 		}
+		e.Reason = "the hub backup bucket has versioning, or holds no repository"
 		return s.policy.alerts.Resolve(ctx, tx, e)
-	})
+	}); err != nil {
+		return err
+	}
+	s.hub.mu.Lock()
+	defer s.hub.mu.Unlock()
+	s.hub.state.told = true
+	return nil
 }
 
 // deletesFinal reports a repository whose storage would not keep a deleted file (S14-HUB-4).
@@ -252,17 +262,28 @@ func (s *Storage) deletesFinal(place repoPlace) bool {
 	return s.hub != nil && !place.ownBucket() && !place.onDisk() && s.hub.current().unversioned
 }
 
-// refreshVersioning follows what a workspace did to the versioning of its own bucket since the last probe.
+// refreshVersioning notices that a workspace turned versioning on in its own bucket since the last probe. Reads name
+// versions from then on, so the key has to be able to read them. Versioning turned off changes nothing: the versions
+// there still are the trash.
 func (s *Service) refreshVersioning(ctx context.Context, repo policyRepo, objects repoObjects) error {
 	bucket, ok := objects.(*bucketObjects)
 	if !ok || bucket.hub {
 		return nil
 	}
 	versioning, err := bucket.client.Versioning(ctx)
-	if err != nil || (versioning == "Enabled") == bucket.versioned {
+	if err != nil || versioning != "Enabled" || bucket.versioned {
 		return nil //nolint:nilerr // a bucket that does not tell keeps what the probe read
 	}
-	bucket.versioned = versioning == "Enabled"
+	config, err := bucket.client.Head(ctx, bucket.prefix+"config", "")
+	if err != nil {
+		return nil //nolint:nilerr // as above
+	}
+	// A file from before the versioning has the version "null", which not every store names.
+	version := cmp.Or(config.VersionID, "null")
+	if readable, err := versionsReadable(ctx, bucket.client, bucket.prefix+"config", version); err != nil || !readable {
+		return nil //nolint:nilerr // as above
+	}
+	bucket.versioned = true
 	return s.db.WriteLow(ctx, func(tx *db.Tx) error { return writeTargetVersioning(ctx, tx, repo.place.target, versioning) })
 }
 

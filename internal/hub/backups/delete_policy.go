@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/hub/alerting"
@@ -82,15 +83,27 @@ func (p *storagePolicy) remove(ctx context.Context, repo policyRepo, objects rep
 	if err != nil {
 		return err
 	}
+	if p.countDeleted(st, window.command, size, trashDelta) {
+		if err := p.flush(ctx); err != nil {
+			slog.WarnContext(ctx, "deleted bytes of a backup repository were not saved", "repo_id", repo.id, "error", err)
+		}
+	}
+	return nil
+}
+
+// countDeleted counts an accepted delete and tells whether the database is too far behind: a killed hub starts with what
+// is saved, and the brake must not forget more than a small cleanup (S5-POL-5).
+func (p *storagePolicy) countDeleted(st *repositoryState, command string, size, trashDelta int64) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	st.used = max(0, st.used-size)
 	st.trash = max(0, st.trash+trashDelta)
-	if st.window.command == window.command {
-		st.window.deletedBytes += size
-	}
 	st.change()
-	return nil
+	if st.window.command != command {
+		return false
+	}
+	st.window.deletedBytes += size
+	return st.window.deletedBytes-st.window.savedBytes >= minimumBrakeBytes
 }
 
 func repoAlert(repo policyRepo, kind, reason string, now time.Time) alerting.Event {

@@ -265,7 +265,7 @@ func (s *Service) reconcileRepository(ctx context.Context, record policyRecord) 
 	if err := s.refreshVersioning(ctx, record.repo, objects); err != nil {
 		return err
 	}
-	if err := s.policy.measureRepository(ctx, st, record, false); err != nil {
+	if err := s.policy.measureRepository(ctx, st, record); err != nil {
 		return err
 	}
 	present := snapshotNames{}

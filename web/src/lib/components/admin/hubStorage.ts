@@ -35,7 +35,7 @@ export function hubStorageRows(s: HubBackupStorage): Row[] {
 			},
 			{
 				label: t('admin.sys.bucket_status'),
-				value: b.ok ? t('admin.sys.ok') : b.error || t('admin.sys.bucket_failed')
+				value: b.error || (b.ok ? t('admin.sys.ok') : t('admin.sys.bucket_failed'))
 			}
 		);
 	}

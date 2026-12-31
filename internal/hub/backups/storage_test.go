@@ -34,7 +34,7 @@ func (m *storageModule) Register(a *app.App, router *httpx.Router) error {
 	return m.storage.Register(router, a.Access)
 }
 func (m *storageModule) Start(ctx context.Context) error { return m.storage.Start(ctx) }
-func (*storageModule) Stop(context.Context) error        { return nil }
+func (m *storageModule) Stop(ctx context.Context) error  { return m.storage.Stop(ctx) }
 
 type storageFixture struct {
 	hub                 *apptest.Hub

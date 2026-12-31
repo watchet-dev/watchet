@@ -120,11 +120,7 @@ func (s *Service) maintenanceActive(ctx context.Context, tx *db.Tx, target maint
 	if target.command == nil {
 		return false, nil
 	}
-	command, err := s.gateway.GetCommand(ctx, tx, target.repo.workspace, target.repo.server, *target.command)
-	if errors.Is(err, db.ErrNotFound) {
-		return false, nil
-	}
-	return command.State == "pending" || command.State == "sent" || command.State == "acked", err
+	return commandRunning(ctx, tx, s.gateway, target.repo, *target.command)
 }
 
 func (s *Service) sendMaintenance(ctx context.Context, tx *db.Tx, target maintenanceTarget, slot *int64, request *string, until time.Time) (string, error) {

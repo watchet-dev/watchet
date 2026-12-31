@@ -23,6 +23,15 @@ WHERE target_id IS NULL AND (storage='bucket' OR move_state IS NOT NULL))`).Scan
 	return used, err
 }
 
+// hubBucketHolds reports a repository with files in the hub bucket, or on its way there. A server's first request leaves
+// the row of a repository without any.
+func hubBucketHolds(ctx context.Context, q db.Querier) (bool, error) {
+	var holds bool
+	err := q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM backup_repos WHERE target_id IS NULL
+AND (storage='bucket' AND (initialized_ms IS NOT NULL OR used_bytes>0) OR move_state IS NOT NULL))`).Scan(&holds)
+	return holds, err
+}
+
 func writeHubBucketRecord(ctx context.Context, tx *db.Tx, configured bool, r hubBucketRecord) error {
 	if !configured {
 		_, err := tx.ExecContext(ctx, `DELETE FROM backup_hub_bucket`)
@@ -210,11 +219,12 @@ state,proposed_by,proposed_ms,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,
 }
 
 // proposerStands tells whether who proposed a change may still do so: an enabled member who manages backups.
-func proposerStands(ctx context.Context, q db.Querier, target Target) (bool, error) {
+func proposerStands(ctx context.Context, q db.Querier, target string) (bool, error) {
 	var stands bool
-	err := q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM users u JOIN workspace_members m ON m.user_id=u.id
-WHERE u.id=? AND u.disabled=0 AND m.workspace_id=? AND (m.role='owner' OR m.role='developer' AND EXISTS(
-    SELECT 1 FROM json_each(m.permissions) WHERE value='backups.manage')))`, target.ProposedBy, target.WorkspaceID).Scan(&stands)
+	err := q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM backup_targets t JOIN users u ON u.id=t.proposed_by
+JOIN workspace_members m ON m.user_id=u.id AND m.workspace_id=t.workspace_id WHERE t.id=? AND u.disabled=0 AND (
+    m.role='owner' OR m.role='developer' AND EXISTS(
+    SELECT 1 FROM json_each(m.permissions) WHERE value='backups.manage')))`, target).Scan(&stands)
 	return stands, err
 }
 

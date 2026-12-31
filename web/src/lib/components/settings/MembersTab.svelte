@@ -45,8 +45,8 @@
 	// Working channels of the member being removed; a failed read only drops the offer.
 	let theirs = $state<Channel[]>([]);
 	let disableChannels = $state(false);
-	// The approved change of the backup storage that the member being removed proposed applies without them.
-	let theirStorage = $state(false);
+	// The change of the backup storage that the member being removed proposed: an approved one applies without them.
+	let theirStorage = $state<'proposed' | 'approved' | null>(null);
 
 	function handleEdit(m: Member) {
 		editing = m;
@@ -57,7 +57,7 @@
 		pending = { member: m, kind };
 		theirs = [];
 		disableChannels = false;
-		theirStorage = false;
+		theirStorage = null;
 		open = true;
 		if (kind === 'remove') {
 			void loadChannels(m.user.id);
@@ -69,7 +69,12 @@
 		try {
 			const { pending: change } = await api.get<TargetStatus>(ws(slug, '/backups/target'));
 			if (pending?.member.user.id === m.user.id)
-				theirStorage = change?.state === 'approved' && change.proposed_by === m.user.name;
+				theirStorage =
+					change?.proposed_by !== m.user.name
+						? null
+						: change.state === 'approved'
+							? 'approved'
+							: 'proposed';
 		} catch {
 			/* the removal works without the warning */
 		}
@@ -217,7 +222,11 @@
 	>
 		{#if !owner && theirStorage}
 			<p class="text-[0.8125rem] text-text-secondary">
-				{t('settings.members.storage_change')}
+				{t(
+					theirStorage === 'approved'
+						? 'settings.members.storage_change'
+						: 'settings.members.storage_proposal'
+				)}
 			</p>
 		{/if}
 		{#if !owner && theirs.length}

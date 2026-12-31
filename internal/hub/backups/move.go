@@ -491,5 +491,5 @@ func (s *Service) finishMove(ctx context.Context, repo policyRepo, disk diskObje
 		return true, err
 	}
 	s.policy.track(record.repo)
-	return true, s.policy.measureRepository(ctx, st, record, false)
+	return true, s.policy.measureRepository(ctx, st, record)
 }

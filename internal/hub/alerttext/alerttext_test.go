@@ -459,6 +459,14 @@ func TestS19_TGT_6_S19_TGT_8_S19_STO_8_S19_SPC_2_SFTPStorageTexts(t *testing.T) 
 			"", "На SFTP-сервере нет репозитория: проверьте, подключён ли его диск",
 		},
 		{
+			"ru", "backup_read_access", "point", "Ann can read the backups of db until 10:00 UTC, and up to 09:00 UTC while the access is in use",
+			"", "Ann может читать бэкапы db до 10:00 UTC, а пока доступом пользуются, до 09:00 UTC",
+		},
+		{
+			"ru", "backup_bucket_unversioned", "opened", "versioning is off on the hub backup bucket",
+			"В бакете бэкапов хаба выключено версионирование", "Удаления отклоняются, пока версионирование не включат",
+		},
+		{
 			"ru", "backup_repository_missing", "opened", "the storage answers without the repository", "Бэкапов db нет в их хранилище",
 			"Хранилище отвечает, но репозитория в нём нет: проверьте, подключён ли диск сервера и не опустела ли папка или бакет",
 		},

@@ -249,8 +249,9 @@ delete dumps outside it.
 compromised server deletes during maintenance (less than half of the repository, but up to 100 MiB even of a small
 one), cannot be brought back, and **Repository as of** cannot show it. Turn versioning on if the provider has it,
 with a lifecycle rule that removes old versions after the days you want, and let the key read the versioning state
-and the versions. Storage **Details** warns while the hub does not know the bucket to have versioning; after turning
-it on, press **Replace key**, with the same key if you like, so that the hub reads the state again.
+and the versions. Storage **Details** warns while the hub does not know the bucket to have versioning; after you turn
+it on, the hub notices within an hour, if the key can read the state and the versions; **Replace key**, with the same key
+if you like, checks it at once and says what is missing.
 
 ### An SFTP server
 

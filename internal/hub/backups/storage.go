@@ -95,6 +95,14 @@ func (s *Storage) Register(r *httpx.Router, service *access.Service) error {
 	return nil
 }
 
+// Stop saves the counters, so a maintenance window that outlives the restart goes on with what it deleted.
+func (s *Storage) Stop(ctx context.Context) error {
+	if s.policy == nil {
+		return nil
+	}
+	return s.policy.flush(ctx)
+}
+
 // Start checks the filesystem layout and removes interrupted uploads before serving requests.
 func (s *Storage) Start(ctx context.Context) error {
 	if err := os.MkdirAll(s.root, 0o700); err != nil {

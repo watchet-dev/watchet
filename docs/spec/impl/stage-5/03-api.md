@@ -120,7 +120,7 @@ Job PATCH writable fields: `enabled`, `schedule`, `retention`, `timeout_s`, `lab
   `WATCHET_BACKUP_TRASH_DAYS` days (older views would miss expired trash), else 400 `bad_request`. The machine URL
   not set → 409 `invalid_state`. In one transaction: the token row (`S5-TOK-1`, `user_id` = the caller, 1 h,
   `as_of_ms`), audit meta `{repo_id, server_name, expires_ms, as_of_ms}`, and `Engine.Notify` `backup_read_access`
-  ("<user> can read the backups of <server> until <time UTC>", plus " as they were at <time UTC>" for a
+  ("<user> can read the backups of <server> until <time UTC>, and up to <24 h from now, UTC> while the access is in use", plus " as they were at <time UTC>" for a
   point-in-time token). Response 201 with `username` `read-<token id>`, the token, `expires_ms`, `as_of_ms` (or
   `null`), `repo_url`. Works for archived repositories of the live workspace. The view: `S5-TOK-5`.
 - **S5-API-7** Storage: `limit_bytes` = `limit_backup_gb` GiB; the sums of `S5-BUD-1` without reservations, from

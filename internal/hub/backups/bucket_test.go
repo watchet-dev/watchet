@@ -326,12 +326,14 @@ func TestS14_HUB_4_BucketThatLosesVersioningKeepsItsDumps(t *testing.T) {
 	index, lock := nameOf("index"), nameOf("lock")
 	f.do(t, "POST", "index/"+index, strings.NewReader("index"), 200)
 	openWindow(t, f, m)
-	m.s3.SetVersioning("hub", "Suspended")
 	check := func(advance time.Duration) {
 		t.Helper()
 		f.hub.Clock().Advance(advance)
 		runHousekeeping(t, f.hub, "backups_hub_bucket")
 	}
+	check(0) // the first run after a start tells that versioning is on
+	resolved := m.spy.count("resolved:" + kind)
+	m.s3.SetVersioning("hub", "Suspended")
 	m.s3.SetFail(func(*http.Request) int { return http.StatusInternalServerError })
 	check(time.Hour)
 	if status := m.storage.HubBucketStatus(); !status.OK || status.Error != "" {
@@ -353,8 +355,15 @@ func TestS14_HUB_4_BucketThatLosesVersioningKeepsItsDumps(t *testing.T) {
 	if n := m.spy.count(kind); n == 0 || m.spy.count("backup_unexpected_delete") != 0 {
 		t.Fatalf("%d alerts about versioning, %d about deletes", n, m.spy.count("backup_unexpected_delete"))
 	}
+	if m.spy.count("resolved:"+kind) != resolved {
+		t.Fatal("the incident was closed without versioning")
+	}
 	m.s3.SetVersioning("hub", "Enabled")
+	f.hub.Restart() // the start sees the versioning, the incident is still open
 	check(time.Minute)
+	if m.spy.count("resolved:"+kind) == resolved {
+		t.Fatal("the incident stays open with versioning on")
+	}
 	if status := m.storage.HubBucketStatus(); !status.OK || status.Error != "" {
 		t.Fatalf("status with versioning again = %+v", status)
 	}
@@ -370,6 +379,12 @@ func TestS14_HUB_1_S14_LCK_1_S14_API_6_HubBucketCheck(t *testing.T) {
 	if _, headers := f.do(t, "POST", "?create=true", nil, 503); headers.Get("Retry-After") != "60" {
 		t.Fatalf("unchecked bucket headers = %v", headers)
 	}
+	// The refused server has the row of a repository now, but nothing in the bucket.
+	if rows := f.hub.Read(t, "SELECT storage FROM backup_repos WHERE server_id=?", f.server); len(rows) != 1 || rows[0]["storage"] != "bucket" {
+		t.Fatalf("repository rows = %v", rows)
+	}
+	runHousekeeping(t, f.hub, "backups_hub_bucket")
+	f.do(t, "POST", "?create=true", nil, 503)
 	m.s3.AddBucket("hub", "Enabled", &s3.LockConfig{Enabled: true, Mode: "COMPLIANCE", Days: 1})
 	runHousekeeping(t, f.hub, "backups_hub_bucket")
 	status = m.storage.HubBucketStatus()

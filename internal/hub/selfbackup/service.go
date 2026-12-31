@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"math"
 	"os"
 	"path/filepath"
@@ -230,7 +231,7 @@ func (s *Service) create(ctx context.Context, trigger string, stage func(*os.Fil
 	}
 	defer func() { err = errors.Join(err, lock.Close()) }()
 	if err := db.RemoveLeftovers(dir, stagingPrefix+"*"); err != nil {
-		return info, err
+		slog.WarnContext(ctx, "cannot remove the leftovers of an earlier backup", "error", err)
 	}
 	if err := s.db.CheckBackupSpace(); err != nil {
 		return info, err
