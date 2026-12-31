@@ -52,7 +52,8 @@ hub's own self-backups stay on the disk. The bucket needs:
 
 - **versioning** enabled: deleted backup data stays as older versions, the hub's trash, and the hub removes them
   `WATCHET_BACKUP_TRASH_DAYS` days later. Cloudflare R2 has no versioning, so it can be only a workspace's own
-  bucket;
+  bucket. The hub reads the setting again every hour: when versioning is off, dumps go on, but the hub refuses deletes
+  and opens an incident until it is on again;
 - **Object Lock**, optional: when the bucket has it, the hub locks every object for 7 days more than
   `WATCHET_BACKUP_TRASH_DAYS`, in the mode of the bucket's default retention rule (governance without one), and
   extends the lock of live objects every week;
