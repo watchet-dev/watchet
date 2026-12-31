@@ -34,12 +34,10 @@ func (s *Service) ScheduleMaintenance(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	for _, key := range targets {
-		if err := s.db.Write(ctx, func(tx *db.Tx) error { return s.claimMaintenance(ctx, tx, key.workspace, key.id) }); err != nil {
-			return err
-		}
-	}
-	return nil
+	name := func(repo policyRepo) string { return "backup repository " + repo.id }
+	return jobs.Each(ctx, targets, name, func(ctx context.Context, key policyRepo) error {
+		return s.db.Write(ctx, func(tx *db.Tx) error { return s.claimMaintenance(ctx, tx, key.workspace, key.id) })
+	})
 }
 
 func (s *Service) claimMaintenance(ctx context.Context, tx *db.Tx, workspace, id string) error {

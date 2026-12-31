@@ -85,34 +85,36 @@ func (s *Service) checkDomains(ctx context.Context) error {
 	lookupCtx, cancel := clock.WithTimeout(ctx, s.clock, domainJobTimeout-domainStoreTime)
 	defer cancel()
 	deferred := make(map[string]bool)
+	var failed []error
 	for {
 		changes, due, err := s.planDomains(ctx, deferred)
 		if err != nil {
-			return err
+			return errors.Join(append(failed, err)...)
 		}
-		if err := s.applyDomains(ctx, changes); err != nil {
-			return err
-		}
+		applyErr := s.applyDomains(ctx, changes)
 		asked := false
 		for _, name := range due {
 			if lookupCtx.Err() != nil {
-				return ctx.Err()
+				return errors.Join(append(failed, applyErr, ctx.Err())...)
 			}
 			result := s.domains.Lookup(lookupCtx, name)
 			if lookupCtx.Err() != nil {
-				return ctx.Err()
+				return errors.Join(append(failed, applyErr, ctx.Err())...)
 			}
 			if result.State == domain.Deferred {
 				deferred[name] = true
 				continue
 			}
 			if err := s.storeLookup(ctx, name, result); err != nil {
-				return err
+				// The others go on; this name is asked again at the next run.
+				failed = append(failed, fmt.Errorf("store a domain lookup: %w", err))
+				deferred[name] = true
+				continue
 			}
 			asked = true
 		}
 		if !asked {
-			return nil
+			return errors.Join(append(failed, applyErr)...)
 		}
 	}
 }
@@ -201,44 +203,34 @@ func resolveDomain(names []string, rows map[string]lookupRow, now int64) (domain
 // applyDomains stores the changed evaluations; a known date opens or escalates the target's alert in the same
 // transaction, and only a fresh one resolves it (S12-ALR-1 to S12-ALR-3).
 func (s *Service) applyDomains(ctx context.Context, changes []domainChange) error {
-	if len(changes) == 0 {
+	name := func(c domainChange) string { return "domain of site target " + c.target.id }
+	return jobs.Each(ctx, changes, name, func(ctx context.Context, change domainChange) error {
+		return s.db.Write(ctx, func(tx *db.Tx) error { return s.applyDomain(ctx, tx, change) })
+	})
+}
+
+func (s *Service) applyDomain(ctx context.Context, tx *db.Tx, change domainChange) error {
+	t := change.target
+	eligible, err := domainEligible(ctx, tx, t.ws, t.id, t.host)
+	if err != nil || !eligible {
+		return err
+	}
+	if err := saveDomain(ctx, tx, t.ws, t.id, change.next); err != nil || change.next.expires == nil {
+		return err
+	}
+	cfg, err := settings.Get(ctx, tx)
+	if err != nil {
+		return err
+	}
+	action := domainAction(change.next.domain, *change.next.expires, s.clock.Now(), cfg.DomainWarnD, cfg.DomainCritD)
+	if !change.fresh && !action.open {
 		return nil
 	}
-	return s.db.Write(ctx, func(tx *db.Tx) error {
-		cfg, err := settings.Get(ctx, tx)
-		if err != nil {
-			return err
-		}
-		now := s.clock.Now()
-		for _, change := range changes {
-			t := change.target
-			eligible, err := domainEligible(ctx, tx, t.ws, t.id, t.host)
-			if err != nil {
-				return err
-			}
-			if !eligible {
-				continue
-			}
-			if err := saveDomain(ctx, tx, t.ws, t.id, change.next); err != nil {
-				return err
-			}
-			if change.next.expires == nil {
-				continue
-			}
-			action := domainAction(change.next.domain, *change.next.expires, now, cfg.DomainWarnD, cfg.DomainCritD)
-			if !change.fresh && !action.open {
-				continue
-			}
-			if !action.open && change.next.domain == t.current.domain && sameStamp(change.next.expires, t.current.expires) {
-				action.reason = thresholdCleared
-			}
-			target := SSLTarget{ID: t.id, Host: t.host, Port: t.port}
-			if err := applyAlert(ctx, tx, s.engine, action.open, sslEvent(t.ws, t.slug, target, action)); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
+	if !action.open && change.next.domain == t.current.domain && sameStamp(change.next.expires, t.current.expires) {
+		action.reason = thresholdCleared
+	}
+	target := SSLTarget{ID: t.id, Host: t.host, Port: t.port}
+	return applyAlert(ctx, tx, s.engine, action.open, sslEvent(t.ws, t.slug, target, action))
 }
 
 func domainAction(name string, expiresMS int64, now time.Time, warn, crit int) alertAction {

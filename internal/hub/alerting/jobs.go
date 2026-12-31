@@ -62,36 +62,45 @@ func (e *Engine) remind(ctx context.Context) error {
 	return errors.Join(e.remindIncidents(ctx), e.releaseNotices(ctx))
 }
 
+// remindIncidents gives every incident a transaction of its own, so one that fails does not silence the others. Held
+// messages go first: they count as the incident's last one, so no reminder follows in the same run.
 func (e *Engine) remindIncidents(ctx context.Context) error {
-	return e.db.WriteLow(ctx, func(tx *db.Tx) error {
-		// Held messages go first: they count as the incident's last one, so no reminder follows in the same run.
-		held, err := heldIncidents(ctx, tx)
-		if err != nil {
-			return err
-		}
-		for _, i := range held {
-			if err := e.release(ctx, tx, i); err != nil {
+	held, err := heldIncidents(ctx, e.db.Reader())
+	if err != nil {
+		return err
+	}
+	released := jobs.Each(ctx, held, incident.label, func(ctx context.Context, i incident) error {
+		return e.db.WriteLow(ctx, func(tx *db.Tx) error {
+			again, err := heldIncident(ctx, tx, i.ID)
+			if err != nil || len(again) == 0 {
 				return err
 			}
-		}
-		items, err := reminderCandidates(ctx, tx, tx.Now())
-		if err != nil {
-			return err
-		}
-		for _, i := range items {
-			k, active, err := e.validate(ctx, tx, &i.Event, false)
-			if err != nil {
-				return err
-			}
-			if active {
-				if err := e.queue(ctx, tx, scopeID(i.WorkspaceID), i, k, "reminder"); err != nil {
-					return err
-				}
-			}
-		}
-		return nil
+			return e.release(ctx, tx, again[0])
+		})
 	})
+	items, err := reminderCandidates(ctx, e.db.Reader(), e.clock.Now())
+	if err != nil {
+		return errors.Join(released, err)
+	}
+	return errors.Join(released, jobs.Each(ctx, items, incident.label, func(ctx context.Context, i incident) error {
+		return e.db.WriteLow(ctx, func(tx *db.Tx) error { return e.repeat(ctx, tx, i.ID) })
+	}))
 }
+
+func (e *Engine) repeat(ctx context.Context, tx *db.Tx, id string) error {
+	again, err := reminderCandidate(ctx, tx, tx.Now(), id)
+	if err != nil || len(again) == 0 {
+		return err
+	}
+	i := again[0]
+	k, active, err := e.validate(ctx, tx, &i.Event, false)
+	if err != nil || !active {
+		return err
+	}
+	return e.queue(ctx, tx, scopeID(i.WorkspaceID), i, k, "reminder")
+}
+
+func (i incident) label() string { return "incident " + i.ID }
 
 // hubHealth keeps one incident per failing component of the hub (S1-ENG-17).
 func (e *Engine) hubHealth(ctx context.Context, snapshot health.Snapshot) error {

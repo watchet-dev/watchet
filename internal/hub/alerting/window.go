@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/hub/db"
+	"github.com/watchet-dev/watchet/internal/hub/jobs"
 	"github.com/watchet-dev/watchet/internal/hub/windows"
 )
 
@@ -69,40 +70,57 @@ func (e *Engine) rechecked(ctx context.Context, tx *db.Tx, i incident) (bool, er
 }
 
 // releaseNotices sends the single notices that windows held back: those of a Digester's source as one message for the
-// kinds that go to the same channels, the others as they were (S20-ALR-5). It has a transaction of its own, so many
-// notices do not delay the incidents of the same minute.
+// kinds that go to the same channels, the others as they were (S20-ALR-5). Every source has a transaction of its own:
+// a digest stays whole, and a source that fails does not hold back the others.
 func (e *Engine) releaseNotices(ctx context.Context) error {
-	return e.db.WriteLow(ctx, func(tx *db.Tx) error {
-		groups, err := heldNotices(ctx, tx)
+	groups, err := heldNotices(ctx, e.db.Reader())
+	if err != nil {
+		return err
+	}
+	var sources [][]incident
+	place := make(map[string]int)
+	for _, first := range groups {
+		key := first.WorkspaceID + ":" + first.SourceType + ":" + first.SourceID
+		n, ok := place[key]
+		if !ok {
+			n, place[key] = len(sources), len(sources)
+			sources = append(sources, nil)
+		}
+		sources[n] = append(sources[n], first)
+	}
+	name := func(kinds []incident) string { return kinds[0].SourceType + " " + kinds[0].SourceID }
+	return jobs.Each(ctx, sources, name, func(ctx context.Context, kinds []incident) error {
+		return e.db.WriteLow(ctx, func(tx *db.Tx) error { return e.releaseSource(ctx, tx, kinds) })
+	})
+}
+
+// releaseSource sends the held notices of one source; kinds are the first of each kind.
+func (e *Engine) releaseSource(ctx context.Context, tx *db.Tx, kinds []incident) error {
+	_, digests := e.sources[kinds[0].SourceType].(Digester)
+	batches := make(map[string][]incident)
+	var order []string
+	for _, first := range kinds {
+		held, channels, err := e.takeNotices(ctx, tx, first)
 		if err != nil {
 			return err
 		}
-		batches := make(map[string][]incident)
-		var order []string
-		for _, first := range groups {
-			held, channels, err := e.takeNotices(ctx, tx, first)
-			if err != nil {
-				return err
+		for _, i := range held {
+			key := i.ID
+			if digests {
+				key = channels
 			}
-			_, digests := e.sources[first.SourceType].(Digester)
-			for _, i := range held {
-				key := i.ID
-				if digests {
-					key = i.SourceType + ":" + i.SourceID + ":" + channels
-				}
-				if batches[key] == nil {
-					order = append(order, key)
-				}
-				batches[key] = append(batches[key], i)
+			if batches[key] == nil {
+				order = append(order, key)
 			}
+			batches[key] = append(batches[key], i)
 		}
-		for _, key := range order {
-			if err := e.sendNotices(ctx, tx, batches[key]); err != nil {
-				return err
-			}
+	}
+	for _, key := range order {
+		if err := e.sendNotices(ctx, tx, batches[key]); err != nil {
+			return err
 		}
-		return nil
-	})
+	}
+	return nil
 }
 
 // takeNotices unmarks the held notices of one source and kind once nothing holds them, and returns them with the

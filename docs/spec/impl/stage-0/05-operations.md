@@ -31,6 +31,9 @@ func (r *Runner) Stop(ctx context.Context) error
 - **S0-JOB-4** Runs missed while the hub was down are not replayed: after start the first run is the schedule's
   next time after now.
 - **S0-JOB-5** `Stop` cancels running jobs' contexts and returns when they finish or its context ends.
+- **S0-JOB-7** A job that works through objects (backups, heartbeats, windows, domains, incidents) goes through them with
+  `jobs.Each`: every object has its own transaction, and one that fails or panics does not stop those after it. The run
+  still counts as failed, and its error names up to 5 of them.
 
 Stage 0 jobs:
 

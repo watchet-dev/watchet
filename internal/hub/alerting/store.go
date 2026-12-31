@@ -205,6 +205,11 @@ func heldIncidents(ctx context.Context, q db.Querier) ([]incident, error) {
 	return queryIncidents(ctx, q, "SELECT "+incidentColumns+" FROM incidents WHERE state = 'open' AND held <> '' ORDER BY id")
 }
 
+// heldIncident reads one of heldIncidents again; none when it was resolved or released since.
+func heldIncident(ctx context.Context, q db.Querier, id string) ([]incident, error) {
+	return queryIncidents(ctx, q, "SELECT "+incidentColumns+" FROM incidents WHERE id = ? AND state = 'open' AND held <> ''", id)
+}
+
 // heldNotices is a platform-only traversal: of the single notices that windows held back, the first of each source and
 // kind. A mute never marks one.
 func heldNotices(ctx context.Context, q db.Querier) ([]incident, error) {
@@ -336,9 +341,16 @@ func skipAllPending(ctx context.Context, tx *db.Tx, scope *string, id string) er
 
 // reminderCandidates is a platform-only traversal. Each candidate carries its scope.
 func reminderCandidates(ctx context.Context, q db.Querier, now time.Time) ([]incident, error) {
-	return queryIncidents(ctx, q, "SELECT "+incidentColumns+`
-		FROM incidents i WHERE state = 'open' AND last_notified_ms IS NOT NULL AND EXISTS (
-			SELECT 1 FROM alert_rules r WHERE r.id = i.rule_id AND r.workspace_id IS i.workspace_id
-				AND r.repeat_s > 0 AND i.last_notified_ms + r.repeat_s * 1000 <= ?
-		) ORDER BY id`, now.UnixMilli())
+	return queryIncidents(ctx, q, "SELECT "+incidentColumns+reminderDue+" ORDER BY id", now.UnixMilli())
 }
+
+// reminderCandidate reads one of reminderCandidates again; none when it needs no reminder any more.
+func reminderCandidate(ctx context.Context, q db.Querier, now time.Time, id string) ([]incident, error) {
+	return queryIncidents(ctx, q, "SELECT "+incidentColumns+reminderDue+" AND id = ?", now.UnixMilli(), id)
+}
+
+const reminderDue = `
+	FROM incidents i WHERE state = 'open' AND last_notified_ms IS NOT NULL AND EXISTS (
+		SELECT 1 FROM alert_rules r WHERE r.id = i.rule_id AND r.workspace_id IS i.workspace_id
+			AND r.repeat_s > 0 AND i.last_notified_ms + r.repeat_s * 1000 <= ?
+	)`
