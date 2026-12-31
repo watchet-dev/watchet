@@ -1,19 +1,53 @@
 import { describe, expect, it } from 'vitest';
-import { auditQuery, telegramName } from './audit.js';
+import type { Me } from '#lib/api/types/core.js';
+import { auth } from '#lib/stores/auth.svelte.js';
+import { actionLabel, auditPath, metaLine, telegramName } from './audit.js';
 
-describe('auditQuery', () => {
-	it('reads a workspace log from its route without a workspace filter', () => {
-		expect(auditQuery('acme', { action: 'member.', workspace: 'other' }, 'c2')).toEqual({
-			path: '/w/acme/audit',
-			query: { action: 'member.', workspace: undefined, cursor: 'c2', limit: 50 }
-		});
+describe('auditPath', () => {
+	it.each([
+		['acme', { action: 'member.', workspace: 'other' }, '/w/acme/audit?action=member.'],
+		['acme', { action: '', workspace: '' }, '/w/acme/audit'],
+		[undefined, { action: '', workspace: 'acme' }, '/audit?workspace=acme'],
+		[undefined, { action: 'user.', workspace: '' }, '/audit?action=user.']
+	])('asks for the log of %s with %j', (slug, filters, path) => {
+		expect(auditPath(slug, filters)).toBe(path);
 	});
+});
 
-	it('reads the hub log with the workspace filter', () => {
-		expect(auditQuery(undefined, { action: '', workspace: 'acme' }, null)).toEqual({
-			path: '/audit',
-			query: { action: undefined, workspace: 'acme', cursor: null, limit: 50 }
-		});
+describe('actionLabel', () => {
+	it('S0-AUD-4 puts an action into words and keeps a code it does not know', () => {
+		expect(actionLabel('channel.create')).toBe('Channel created');
+		expect(actionLabel('status.message.create')).toBe('Message added to a status page');
+		expect(actionLabel('later.added')).toBe('later.added');
+	});
+});
+
+describe('metaLine', () => {
+	it.each([
+		[{}, ''],
+		[{ name: '', kinds: [] }, ''],
+		[{ name: 'Ops', type: 'telegram' }, 'name: Ops · type: telegram'],
+		[{ from: 'Old', to: 'New' }, 'Old → New'],
+		[
+			{ from: 'developer', to: 'observer', from_permissions: ['sites.manage'], to_permissions: [] },
+			'Developer → Observer · permissions before: Manage sites and SSL checks'
+		],
+		[{ name: 'New', from: 'Old' }, 'name: New · from: Old'],
+		[
+			{ fields: ['name', 'alert_after_s'], enabled: { from: true, to: false } },
+			'fields: name, alert after s · enabled: yes → no'
+		],
+		[{ server: { from: 'mail.test:25', to: '' } }, 'server: mail.test:25 → —'],
+		[
+			{ role: 'developer', permissions: ['sites.manage'] },
+			'role: Developer · permissions: Manage sites and SSL checks'
+		],
+		[{ limits: { sites: 5, servers: null } }, 'limits: sites: 5'],
+		[{ timeout_ms: 5000 }, 'timeout: 5000'],
+		[{ muted_until_ms: Date.UTC(2026, 11, 6, 14, 8) }, 'muted until: Dec 6, 2026, 2:08 PM']
+	])('S0-AUD-4 reads %j', (meta, text) => {
+		auth.me = { user: { tz: 'UTC' } } as Me;
+		expect(metaLine(meta)).toBe(text);
 	});
 });
 

@@ -426,6 +426,8 @@ type MemberEvent struct {
   entries of those kinds.
 - **S0-AUD-3** No route updates or deletes audit entries; `meta` never contains a secret (canary `S0-A15`), is a
   JSON object built from a typed struct per action, and is at most 4 KiB.
+- **S0-AUD-4** The app shows the action and the details of an entry in words, in the user's language; a code or a field it
+  does not know stays as it is. `[manual]`
 
 ## Access action table (`internal/hub/access`)
 

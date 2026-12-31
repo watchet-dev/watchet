@@ -6,7 +6,7 @@
 	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import TimeAgo from '#lib/components/common/TimeAgo.svelte';
-	import { metaLine, telegramName } from './audit.js';
+	import { actionLabel, metaLine, telegramName } from './audit.js';
 
 	type Props = { entries: AuditEntry[]; showWorkspace?: boolean };
 	let { entries, showWorkspace = false }: Props = $props();
@@ -39,6 +39,7 @@
 		</Table.Header>
 		<Table.Body>
 			{#each entries as e (e.id)}
+				{@const details = metaLine(e.meta)}
 				<Table.Row>
 					<Table.Cell class="text-text-tertiary"><TimeAgo ms={e.ts_ms} style="short" /></Table.Cell>
 					<Table.Cell>
@@ -48,7 +49,7 @@
 						{/if}
 					</Table.Cell>
 					<Table.Cell>
-						<code class="font-mono text-xs text-text-primary">{e.action}</code>
+						<span class="text-text-primary" title={e.action}>{actionLabel(e.action)}</span>
 					</Table.Cell>
 					{#if showWorkspace}
 						<Table.Cell class="font-mono text-xs text-text-secondary">
@@ -59,11 +60,8 @@
 						{e.target.type}:{e.target.id}
 					</Table.Cell>
 					<Table.Cell class="font-mono text-xs text-text-tertiary">{e.ip || '—'}</Table.Cell>
-					<Table.Cell
-						class="max-w-[22.5rem] truncate font-mono text-xs text-text-tertiary"
-						title={metaLine(e.meta)}
-					>
-						{metaLine(e.meta) || '—'}
+					<Table.Cell class="max-w-[22.5rem] truncate text-xs text-text-tertiary" title={details}>
+						{details || '—'}
 					</Table.Cell>
 				</Table.Row>
 			{/each}

@@ -40,6 +40,7 @@ installs the image of a published release.
 | S0-APP-8 | Answer the summary with `servers: null`, then with all parts null; block the request for the groups. | Pending | | |
 | S0-APP-9 | Make an invite, a webhook channel and new recovery codes; press Escape and click beside the dialog. | Pending | | |
 | S0-APP-10 | Block the save and switch a channel, an alert rule and a backup job. | Pending | | |
+| S0-AUD-4 | Open the audit log of a workspace and of the hub, in English and in Russian. | Pending | | |
 
 ## Questions and deviations
 
