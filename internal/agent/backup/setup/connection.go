@@ -43,9 +43,13 @@ func (o Options) planConnection(ctx context.Context, server databaseServer, rule
 	if keepsPassword && err == nil && listens(addresses) && passwordOnLoopback(rules, databases) {
 		return func(source *backup.Source) { source.Host, source.Socket = loopback, "" }, nil
 	}
-	// A project that connects over TCP itself, and an entry that is there already, stay as they are.
+	// An entry that is there already stays as it is, and so does a project that connects over TCP itself, when the rules
+	// let the backup role in there too: the project proves that only for its own role.
+	admits := !slices.ContainsFunc(databases, func(database string) bool {
+		return !allowed(rules, database, append([]string{"trust"}, hashedMethods...), onLoopback)
+	})
 	if slices.ContainsFunc(selected, func(source backup.Source) bool {
-		return source.Host == "" && !listed(opts.previous, source.Name)
+		return !listed(opts.previous, source.Name) && (source.Host == "" || !admits)
 	}) {
 		return nil, errPeer
 	}

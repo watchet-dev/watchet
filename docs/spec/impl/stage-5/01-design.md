@@ -803,10 +803,13 @@ sudo watchet-agent backup password [--confirm]
 - **S5-SET-17** New sources of a PostgreSQL on the host, from the rules of `pg_hba_file_rules` in their order: the first
   `local` rule for `watchet_backup` and each database takes a password (or is `trust`) → `socket`, also for a project
   with `DB_HOST=127.0.0.1`. Else, with a loopback `host` rule that uses `scram-sha-256` or `md5`, a server that
-  listens there and a `pg_dump` of 16 or newer (S5-DMP-9) → `host: 127.0.0.1`. A rule that only PostgreSQL can
-  evaluate (a group, a regular expression, `samenet`, `hostssl`) must allow the same methods to be passed over. This is the default of the Debian and Ubuntu packages (`peer`). Else setup
-  prints `local all watchet_backup scram-sha-256` to put first in `pg_hba.conf`, creates nothing and exits 3. A project
-  that connects over TCP itself and an entry that `databases.yaml` already has are not changed. The same database and
+  listens there and a `pg_dump` of 16 or newer (S5-DMP-9) → `host: 127.0.0.1`; the Debian and Ubuntu packages
+  (`peer` on the socket) come to this. A rule that only PostgreSQL can
+  evaluate (a group, a regular expression, `samenet`, `hostssl`) must allow the same methods to be passed over. Else setup
+  prints `local all watchet_backup scram-sha-256` to put first in `pg_hba.conf`, creates nothing and exits 3; but a project
+  that connects over TCP itself keeps its connection when the loopback rules let `watchet_backup` in. An entry that
+  `databases.yaml` already has is not changed; one on a socket that takes no password gets a note with the same line.
+  The same database and
   port on the socket and on a loopback address is one source, so a rerun recognizes its own entry.
 - **S5-SET-18** Without `restic.pw` and `--repo-password-file`, setup first opens the repository on the hub with a
   throwaway password. An existing repository → setup asks for the old password through `--repo-password-file` and exits

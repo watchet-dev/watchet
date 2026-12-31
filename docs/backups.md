@@ -110,6 +110,9 @@ way works, for example with the packages of Debian 12 and Ubuntu 22.04, setup pr
 local all watchet_backup scram-sha-256
 ```
 
+An entry that an earlier setup wrote for the socket stays as it is, and setup prints the same line for it. Instead of
+the line you can also remove the entry and run setup again.
+
 A rule with the method `password` for `127.0.0.1` does not work with `watchet_backup`; change it to `scram-sha-256`.
 
 ### Large objects

@@ -122,6 +122,11 @@ type grantPlan struct {
 	Notes []string
 }
 
+const (
+	socketRule = "local all watchet_backup scram-sha-256"
+	socketNote = "%s in databases.yaml uses the socket, where PostgreSQL does not take the password of watchet_backup. Put this line first in pg_hba.conf and reload PostgreSQL, or remove the entry and run setup again:\n" + socketRule
+)
+
 const largeObjectsNote = `database %s has large objects that watchet_backup may not read, so its dump fails. Run this as the superuser in the database after setup, and again when the application stored new ones (docs/backups.md, "Large objects"):
 DO $$ DECLARE o oid; BEGIN FOR o IN SELECT oid FROM pg_largeobject_metadata LOOP EXECUTE format('GRANT SELECT ON LARGE OBJECT %%s TO watchet_backup', o); END LOOP; END $$;`
 
@@ -190,7 +195,12 @@ func (o Options) planPostgres(ctx context.Context, server databaseServer, databa
 	var connect func(*backup.Source)
 	if server.Container == "" {
 		if connect, err = o.planConnection(ctx, server, hba, databases, selected, opts); err != nil {
-			return grantPlan{Issue: err.Error(), Unsafe: true, Lines: "local all watchet_backup scram-sha-256"}
+			return grantPlan{Issue: err.Error(), Unsafe: true, Lines: socketRule}
+		}
+		for _, source := range selected {
+			if source.Socket != "" && source.User == backupUser && listed(opts.previous, source.Name) && !passwordOnSocket(hba, databases) {
+				notes = append(notes, fmt.Sprintf(socketNote, source.Name))
+			}
 		}
 	}
 	if !trust {

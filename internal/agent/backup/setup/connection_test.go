@@ -1,8 +1,13 @@
 package setup
 
 import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/watchet-dev/watchet/internal/agent/backup"
@@ -62,6 +67,12 @@ func TestS5_SET_17_HostPostgresConnection(t *testing.T) {
 		},
 		"a pattern that allows a password": {
 			first(hbaRule{Type: "host", Database: []string{"/^sh"}, User: all, Address: "all", Method: "md5"}), "17.6", onSocket, false, "127.0.0.1", "", false, "",
+		},
+		"a project, the loopback is refused": {
+			first(hbaRule{Type: "host", Database: all, User: []string{backupUser}, Address: "0.0.0.0", Netmask: "0.0.0.0", Method: "reject"}), "17.6", project, false, "", "", true, "",
+		},
+		"a project, ident for other roles": {
+			first(hbaRule{Type: "host", Database: all, User: all, Address: "127.0.0.1", Netmask: "255.255.255.255", Method: "ident"}), "17.6", project, false, "", "", true, "",
 		},
 		"no TCP":          {debianRules(), "17.6", onSocket, false, "", "", true, " "},
 		"a LAN address":   {debianRules(), "17.6", onSocket, false, "", "", true, "192.0.2.4"},
@@ -145,5 +156,48 @@ func TestS5_SET_17_RerunRecognizesTheLoopbackEntry(t *testing.T) {
 	socketEntry.Name = "shop-socket"
 	if both := nameCandidates([]candidate{onSocket, project}, []backup.Source{entry, socketEntry}); len(both) != 2 {
 		t.Fatalf("two entries: %+v", both)
+	}
+}
+
+// hostPostgres answers setup's questions like a PostgreSQL 17 of Debian and refuses to be changed.
+func hostPostgres(t *testing.T, client string, out io.Writer) Options {
+	t.Helper()
+	rules, err := json.Marshal(debianRules())
+	if err != nil {
+		t.Fatal(err)
+	}
+	etc := t.TempDir()
+	return Options{Options: backup.Options{Etc: etc}, Etc: etc, TestMode: true, Out: out, RunLocal: func(_ context.Context, command backup.LocalCommand) (int, error) {
+		var sql []byte
+		if command.Stdin != nil {
+			sql, _ = io.ReadAll(command.Stdin)
+		}
+		answer, known := map[string]string{
+			"SHOW server_version_num;": "170004", postgresHBA: string(rules), "SHOW listen_addresses;": "localhost", postgresLargeObjects: "0", "": client,
+		}[strings.TrimSpace(string(sql))]
+		if !known && !strings.HasPrefix(string(sql), "SELECT ") {
+			t.Errorf("setup changes the server: %s", sql)
+		}
+		_, _ = io.WriteString(command.Stdout, answer+"\n")
+		return 0, nil
+	}}
+}
+
+func TestS5_SET_17_NothingIsCreatedWithoutAConnection(t *testing.T) {
+	var out bytes.Buffer
+	o := hostPostgres(t, "pg_dump (PostgreSQL) 15.14", &out)
+	server := databaseServer{Kind: "postgres", Socket: "/run/db", Port: 5432}
+	source := backup.Source{Name: "shop", Type: "postgres", Database: "shop", Socket: server.Socket, Port: 5432}
+	if sources, code := o.configureDatabase(t.Context(), server, []backup.Source{source}, flags{yes: true}, ""); len(sources) != 0 || code != 3 {
+		t.Fatalf("sources %+v, code %d:\n%s", sources, code, out.String())
+	}
+	if !strings.Contains(out.String(), "\n"+socketRule+"\n") {
+		t.Fatalf("the line is not printed:\n%s", out.String())
+	}
+	// An entry of an earlier setup is kept, with the same advice.
+	source.User = backupUser
+	plan := o.planGrant(t.Context(), server, []backup.Source{source}, flags{yes: true, dryRun: true, previous: []backup.Source{source}})
+	if len(plan.Notes) != 1 || !strings.Contains(plan.Notes[0], socketRule) || plan.Unsafe {
+		t.Fatalf("plan for a listed entry: %+v", plan)
 	}
 }
