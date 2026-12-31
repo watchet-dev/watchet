@@ -170,14 +170,32 @@ func (g *Gateway) newCommand(name string, args any, opt SendOpts) (commandRow, e
 		stamp := opt.Until.UnixMilli()
 		until = &stamp
 	}
-	raw, err := json.Marshal(args)
 	if name == "agent.update" && (!opt.Redeliver || opt.Until.IsZero()) {
 		return commandRow{}, ErrInvalidCommand
 	}
-	if err != nil || len(raw) > maxCommandData || !proto.IsObject(raw) {
-		return commandRow{}, fmt.Errorf("%w: arguments", ErrInvalidCommand)
+	raw, err := commandArgs(args)
+	if err != nil {
+		return commandRow{}, err
 	}
 	return commandRow{ID: db.NewID(g.clock), Name: name, Args: raw, TimeoutS: opt.TimeoutS, Redeliver: opt.Redeliver, UntilMS: until}, nil
+}
+
+func commandArgs(args any) (json.RawMessage, error) {
+	raw, err := json.Marshal(args)
+	if err != nil || len(raw) > maxCommandData || !proto.IsObject(raw) {
+		return nil, fmt.Errorf("%w: arguments", ErrInvalidCommand)
+	}
+	return raw, nil
+}
+
+// ReplaceArgsTx gives a command that still waits for its first delivery new arguments. It changes nothing once the
+// command was sent.
+func (g *Gateway) ReplaceArgsTx(ctx context.Context, tx *db.Tx, workspace, server, id string, args any) error {
+	raw, err := commandArgs(args)
+	if err != nil {
+		return err
+	}
+	return replaceArgs(ctx, tx, Peer{WorkspaceID: workspace, ServerID: server}, id, raw)
 }
 
 func (g *Gateway) submitCommand(ctx context.Context, serverID string, c commandRow, check func(context.Context, *db.Tx) error) (string, error) {
@@ -233,18 +251,20 @@ func insertForServer(ctx context.Context, tx *db.Tx, serverID string, c commandR
 }
 
 func (s *session) deliver(ctx context.Context, c commandRow, redelivery bool) error {
-	data, err := json.Marshal(proto.Command{Name: c.Name, Args: c.Args, TimeoutS: c.TimeoutS})
-	if err != nil {
-		return err
-	}
 	var sent bool
 	var stamp int64
 	// Not a low-priority write: the row was inserted with a normal one, and it would wait out a low disk unsent.
-	err = s.Write(ctx, func(tx *db.Tx) error {
+	err := s.Write(ctx, func(tx *db.Tx) error {
 		var err error
 		stamp = tx.Now().UnixMilli()
 		sent, err = markSent(ctx, tx, s.peer, s.id, c.ID, stamp, redelivery)
 		if sent && err == nil {
+			// The arguments may have changed since c was read (ReplaceArgsTx).
+			row, err := getCommand(ctx, tx, s.peer, c.ID)
+			if err != nil {
+				return err
+			}
+			c.Args = row.Args
 			if hook := s.g.sent[c.Name]; hook != nil {
 				return hook(transactionContext(ctx, tx), tx, s.peer, c.ID)
 			}
@@ -269,6 +289,10 @@ func (s *session) deliver(ctx context.Context, c commandRow, redelivery bool) er
 	}
 	if !sent {
 		return nil
+	}
+	data, err := json.Marshal(proto.Command{Name: c.Name, Args: c.Args, TimeoutS: c.TimeoutS})
+	if err != nil {
+		return err
 	}
 	m := s.g.frame(s.version, "command", nil, data)
 	m.ID = c.ID

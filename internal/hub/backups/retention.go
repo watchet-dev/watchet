@@ -146,6 +146,11 @@ func (s *Service) UpdateJobTx(ctx context.Context, tx *db.Tx, workspace, id, act
 	if err := storeJobSettings(ctx, tx, job); err != nil {
 		return Job{}, err
 	}
+	if meta.Retention != nil {
+		if err := s.refreshMaintenance(ctx, tx, workspace, identity.server); err != nil {
+			return Job{}, err
+		}
+	}
 	if err := access.Audit(ctx, tx, access.Entry{
 		Actor: actor, WorkspaceID: &workspace, TargetType: "backup_job", TargetID: id,
 		Action: "backup_job.update", Meta: meta,

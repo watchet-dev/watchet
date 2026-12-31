@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/watchet-dev/watchet/internal/hub/alerting"
@@ -27,6 +28,17 @@ type maintenanceTarget struct {
 type maintenancePolicy struct {
 	Source string    `json:"source"`
 	Keep   Retention `json:"keep"`
+}
+
+type maintenanceArgs struct {
+	Policies []maintenancePolicy `json:"policies"`
+	Days     int                 `json:"keep_within_days"`
+	Subset   int                 `json:"check_subset_pct"`
+}
+
+func (s *Service) maintenanceArgs(ctx context.Context, q db.Querier, server string) (maintenanceArgs, error) {
+	policies, err := repositoryPolicies(ctx, q, server, s.minKeepLast)
+	return maintenanceArgs{Policies: policies, Days: s.policy.config.MinKeepDays + 1, Subset: 5}, err
 }
 
 func (s *Service) ScheduleMaintenance(ctx context.Context) error {
@@ -117,21 +129,63 @@ func (s *Service) maintenanceActive(ctx context.Context, tx *db.Tx, target maint
 }
 
 func (s *Service) sendMaintenance(ctx context.Context, tx *db.Tx, target maintenanceTarget, slot *int64, request *string, until time.Time) (string, error) {
-	policies, err := repositoryPolicies(ctx, tx, target.repo.server, s.minKeepLast)
+	args, err := s.maintenanceArgs(ctx, tx, target.repo.server)
 	if err != nil {
 		return "", err
 	}
-	args := struct {
-		Policies []maintenancePolicy `json:"policies"`
-		Days     int                 `json:"keep_within_days"`
-		Subset   int                 `json:"check_subset_pct"`
-	}{Policies: policies, Days: s.policy.config.MinKeepDays + 1, Subset: 5}
 	id, err := s.gateway.SendTx(ctx, tx, target.repo.server, maintenanceCommand, args,
 		gateway.SendOpts{TimeoutS: 14400, Redeliver: slot != nil, Until: until})
 	if err != nil {
 		return "", err
 	}
 	return id, setMaintenanceCommand(ctx, tx, target.repo.id, id, slot, request)
+}
+
+// refreshMaintenance gives a maintenance that waits for its server the current retention (S5-RET-2). One that was
+// sent before keeps its arguments, and the storage refuses its snapshot deletes (outdatedMaintenance).
+func (s *Service) refreshMaintenance(ctx context.Context, tx *db.Tx, workspace, server string) error {
+	record, err := policyRepoForServer(ctx, tx, workspace, server)
+	if errors.Is(err, db.ErrNotFound) {
+		return nil
+	}
+	if err != nil || record.command == nil || record.window.command == *record.command {
+		return err
+	}
+	args, err := s.maintenanceArgs(ctx, tx, server)
+	if err != nil {
+		return err
+	}
+	return s.gateway.ReplaceArgsTx(ctx, tx, workspace, server, *record.command, args)
+}
+
+// outdatedMaintenance reports a maintenance whose arguments keep less than the retention of its jobs does now.
+func (p *storagePolicy) outdatedMaintenance(ctx context.Context, q db.Querier, repo policyRepo, command string) (bool, error) {
+	row, err := p.storage.gateway.GetCommand(ctx, q, repo.workspace, repo.server, command)
+	if errors.Is(err, db.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	var args maintenanceArgs
+	if err := json.Unmarshal(row.Args, &args); err != nil {
+		return false, err
+	}
+	current, err := repositoryPolicies(ctx, q, repo.server, 0)
+	if err != nil {
+		return false, err
+	}
+	sent := make(map[string]Retention, len(args.Policies))
+	for _, policy := range args.Policies {
+		sent[policy.Source] = policy.Keep
+	}
+	for _, policy := range current {
+		// forget never touches the snapshots of a source that the command does not name.
+		if keep, ok := sent[policy.Source]; ok && keep.maximum(policy.Keep) != keep {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func (s *Service) onMaintenanceResult(ctx context.Context, tx *db.Tx, peer gateway.Peer, result gateway.CommandResult) error {
@@ -145,6 +199,15 @@ func (s *Service) onMaintenanceResult(ctx context.Context, tx *db.Tx, peer gatew
 	body, ok := readMaintenance(result.State, result.Result, result.Error)
 	if err := setMaintenanceResult(ctx, tx, record.repo.id, ok, body.CheckOK); err != nil {
 		return err
+	}
+	if !ok {
+		outdated, err := s.policy.outdatedMaintenance(ctx, tx, record.repo, result.ID)
+		if err != nil {
+			return err
+		}
+		if outdated {
+			body.Error = strings.TrimPrefix(body.Error+"; the retention was raised while it ran", "; ")
+		}
 	}
 	now := tx.Now()
 	maintenance := repoAlert(record.repo, "backup_maintenance_failed",

@@ -500,6 +500,7 @@ func TestS5_RES_2_S5_RES_3_S5_RES_4_FailedRunCanRecoverWithLateSuccess(t *testin
 	reportSources(t, f, agent, "app")
 	workspace := schedulerWorkspace(t, f)
 	job := f.hub.Read(t, `SELECT id FROM backup_jobs`)[0]["id"].(string)
+	f.hub.Exec(t, `UPDATE backup_jobs SET enabled=1`)
 	run, _, err := m.service.RunNow(t.Context(), workspace, job, nil)
 	if err != nil {
 		t.Fatal(err)
