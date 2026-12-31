@@ -122,6 +122,10 @@ Store functions take a `Querier` for reads (so they work on the read pool and in
   256 MiB, a warning is logged at most once per hour with its size (a sign of a reader holding a snapshot).
 - **S0-DB-20** Every read runs with a context deadline: requests carry the router's 15 s deadline, jobs their own
   timeout; store code never uses `context.Background()` (grep in the reviewer checklist) `[review]`.
+- **S0-DB-22** No statement reads a table that keeps growing (history, samples, logs, deliveries) whole, or a
+  workspace's whole part of it, unless `internal/archtest` lists it with a reason. The test asks SQLite for the plan of
+  every SQL literal of the hub on an empty migrated database; a partial index counts as read in part. Statements put
+  together at run time are not seen.
 - **S0-DB-21** A newly created DB has `PRAGMA auto_vacuum` = 2 (incremental) and `journal_mode` = `wal`.
 
 Writer limits are defaults, measured later: the combined Pi load profile (Stages 2–3) may change

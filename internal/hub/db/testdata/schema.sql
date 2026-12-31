@@ -1,3 +1,4 @@
+CREATE INDEX agent_commands_active ON agent_commands (state) WHERE finished_ms IS NULL;
 CREATE INDEX agent_commands_finished ON agent_commands (finished_ms) WHERE finished_ms IS NOT NULL;
 CREATE INDEX agent_commands_recent ON agent_commands (server_id, created DESC, id DESC);
 CREATE INDEX agent_commands_server ON agent_commands (server_id, state);
