@@ -63,6 +63,9 @@ func TestS23_VAL_1_S23_VAL_2_S23_VAL_3_S23_VAL_4_Conditions(t *testing.T) {
 			t.Errorf("%s %s: %s = %q, want %q (%v)", tc.method, tc.condition, tc.field, got, tc.code, err)
 		}
 	}
+	if _, err := withConditions(t, "GET", `[{"source":"json","name":"a","op":"equals","val":"b"}]`); fieldCode(err, "conditions") != "invalid" {
+		t.Errorf("a misspelled key: %v", err)
+	}
 	one := `{"source":"json","name":"a","op":"equals","value":"b"}`
 	if _, err := withConditions(t, "GET", "["+strings.Repeat(one+",", 9)+one+"]"); err != nil {
 		t.Errorf("ten conditions: %v", err)

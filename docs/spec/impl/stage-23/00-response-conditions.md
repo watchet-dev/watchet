@@ -58,6 +58,8 @@ replaces the whole array. Every member sees it, as the keyword (S2-API-20 holds 
   meet them.
 - **S23-CHK-5** A header is found by its name in any case; one of several values is enough. Comparison is exact, letter
   case included. A body condition looks for the exact bytes, as the keyword.
+- **S23-CHK-6** Ten conditions on the largest answer, an array of half a million numbers, take a fraction of a second, and the
+  timeout of the check ends the search inside an array too.
 - **S23-ERR-1** The reason names the condition by its number from 1, its source, its name and its operation:
   `condition 2 not met: json data.status equals`, `condition 1 not met: header Cache-Control contains`, `condition 3 not
   met: body not_contains`. Messages and pages word it in English and Russian.

@@ -331,7 +331,10 @@ func decodeFields(input Fields, known map[string]any, fields httpx.FieldErrors) 
 			*pointer = nil
 		}
 		nullable := name == "muted_until_ms" || name == "group_id" || name == "warn_days"
-		if !nullable && bytes.Equal(raw, []byte("null")) || json.Unmarshal(raw, value) != nil {
+		decoder := json.NewDecoder(bytes.NewReader(raw))
+		// A misspelled key of a condition would leave its value empty, and the condition would compare with that (S23-VAL-1).
+		decoder.DisallowUnknownFields()
+		if !nullable && bytes.Equal(raw, []byte("null")) || decoder.Decode(value) != nil {
 			addField(fields, name, "invalid", "field has the wrong type")
 		}
 		names = append(names, name)
