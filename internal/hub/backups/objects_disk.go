@@ -442,6 +442,29 @@ func (d diskObjects) purge(ctx context.Context) error {
 	return nil
 }
 
+var errNotInBucket = errors.New("files are not in the bucket, the directory stays")
+
+// strangers returns an error that names something in dir which is not restic's, such as a file that an interrupted rsync
+// left: the directory could not be removed, and nothing would say why.
+func (d diskObjects) strangers(root *os.Root, dir string) error {
+	return scanDirectory(root, dir, func(entry os.DirEntry) error {
+		path := filepath.Join(dir, entry.Name())
+		rel, err := filepath.Rel(d.liveDir(), path)
+		if err != nil {
+			return err
+		}
+		rel = filepath.ToSlash(rel)
+		_, file := refOf(rel)
+		switch {
+		case rel == ".tmp", file && !entry.IsDir():
+			return nil
+		case entry.IsDir() && (slices.Contains(objectDirectories, rel) || filepath.Dir(rel) == "data" && hexName(entry.Name(), 2)):
+			return d.strangers(root, path)
+		}
+		return fmt.Errorf("the repository has moved, but its old directory holds something that is not restic's, %s: delete it if nobody needs it", path)
+	})
+}
+
 // removeMoved deletes the repository directory after the move to the bucket (S14-MOV-5). It deletes nothing while a
 // file there has not moved: that can be the only copy, such as one that "dumps trash restore" put back meanwhile.
 func (d diskObjects) removeMoved(ctx context.Context, moved func(objectRef, int64) bool) error {
@@ -453,6 +476,9 @@ func (d diskObjects) removeMoved(ctx context.Context, moved func(objectRef, int6
 		return err
 	}
 	defer root.Close()
+	if err := d.strangers(root, d.liveDir()); err != nil {
+		return err
+	}
 	for _, remove := range []bool{false, true} {
 		kept := 0
 		if err := d.liveFiles(ctx, func(ref objectRef, size int64) error {
@@ -468,7 +494,7 @@ func (d diskObjects) removeMoved(ctx context.Context, moved func(objectRef, int6
 			return err
 		}
 		if kept != 0 {
-			return fmt.Errorf("%d files are not in the bucket, the directory stays", kept)
+			return fmt.Errorf("%d %w", kept, errNotInBucket)
 		}
 	}
 	return d.removeDirectories(root)

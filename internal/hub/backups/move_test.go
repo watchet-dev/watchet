@@ -34,6 +34,24 @@ func moveToBucket(t *testing.T, f storageFixture, repo string) {
 	}
 }
 
+// deleteInBucket deletes the current version of a repository's file, as the maintenance of the bucket does.
+func deleteInBucket(t *testing.T, m *bucketModule, path string) {
+	t.Helper()
+	client, err := s3.New(m.config("hub"), m.http, m.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, object := range m.s3.Versions("hub", "") {
+		if strings.HasSuffix(object.Key, path) {
+			if err := client.Delete(t.Context(), object.Key, ""); err != nil {
+				t.Fatal(err)
+			}
+			return
+		}
+	}
+	t.Fatalf("no %s in the bucket", path)
+}
+
 // A hub that stopped between the switch and the removal leaves the directory; the next runs remove it.
 func TestS14_MOV_5_LeftoverDirectoryIsRemoved(t *testing.T) {
 	f, m, repo := diskRepository(t)
@@ -53,6 +71,32 @@ func TestS14_MOV_5_LeftoverDirectoryIsRemoved(t *testing.T) {
 	}
 	f.do(t, "GET", "config", nil, 200)
 	f.do(t, "GET", "data/"+nameOf("pack"), nil, 200)
+
+	// A file that maintenance has deleted in the bucket since was moved too; one that is not restic's is named.
+	deleteInBucket(t, m, dataPath(nameOf("pack")))
+	pack, stranger := filepath.Join(left, dataPath(nameOf("pack"))), filepath.Join(left, "data", ".pack.Xy12Zq")
+	if err := os.MkdirAll(filepath.Dir(pack), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for path, content := range map[string]string{pack: "pack", stranger: "half"} {
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := runMove(t, f); err == nil || !strings.Contains(err.Error(), ".pack.Xy12Zq") {
+		t.Fatalf("a file that is not restic's: %v", err)
+	}
+	if _, err := os.Lstat(pack); err != nil {
+		t.Fatalf("the directory was emptied: %v", err)
+	}
+	if err := os.Remove(stranger); err != nil {
+		t.Fatal(err)
+	}
+	f.hub.Restart() // a refused directory is looked at again only after a while
+	runHousekeeping(t, f.hub, "backups_move")
+	if _, err := os.Lstat(left); !os.IsNotExist(err) {
+		t.Fatalf("a directory whose files all moved is still there: %v", err)
+	}
 
 	// A pack that only the disk has, put back from the trash while the repository moved, keeps the directory.
 	only := filepath.Join(left, dataPath(nameOf("only copy")))
@@ -97,10 +141,54 @@ func TestS14_MOV_1_RepositoryWithoutItsFilesStays(t *testing.T) {
 	m.bucket = "hub"
 	f.hub.Restart()
 	for range 3 {
-		runHousekeeping(t, f.hub, "backups_move")
+		if err := runMove(t, f); err == nil || !strings.Contains(err.Error(), "the repository is missing") {
+			t.Fatalf("a repository without its files: %v", err)
+		}
 	}
 	if row := f.hub.Read(t, "SELECT storage,move_state FROM backup_repos WHERE id=?", repo)[0]; row["storage"] != "disk" || row["move_state"] != nil {
 		t.Fatalf("a repository without its files moved: %v", row)
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(away, dir); err != nil {
+		t.Fatal(err)
+	}
+	moveToBucket(t, f, repo)
+	f.do(t, "GET", "data/"+nameOf("pack"), nil, 200)
+}
+
+// The volume goes away while the move runs: what was copied by then must not become the repository.
+func TestS14_MOV_1_S14_MOV_7_DirectoryLostDuringTheMove(t *testing.T) {
+	f, m, repo := diskRepository(t)
+	before := f.hub.Clock().Now().Add(-time.Hour)
+	if err := os.Chtimes(filepath.Join(f.root, "restic", f.server, "config"), before, before); err != nil {
+		t.Fatal(err)
+	}
+	m.bucket = "hub"
+	m.s3.SetFail(func(r *http.Request) int {
+		if r.Method == http.MethodPut && strings.Contains(r.URL.Path, "/data/") {
+			return http.StatusServiceUnavailable
+		}
+		return 0
+	})
+	f.hub.Restart()
+	if err := runMove(t, f); err == nil {
+		t.Fatal("a move that cannot write to the bucket reports nothing")
+	}
+	dir, away := filepath.Join(f.root, "restic", f.server), filepath.Join(f.root, "unmounted")
+	if err := os.Rename(dir, away); err != nil {
+		t.Fatal(err)
+	}
+	m.s3.SetFail(nil)
+	f.hub.Restart()
+	for range 3 {
+		if err := runMove(t, f); err == nil || !strings.Contains(err.Error(), "the repository is missing") {
+			t.Fatalf("a move without its source: %v", err)
+		}
+	}
+	if row := f.hub.Read(t, "SELECT storage,move_state FROM backup_repos WHERE id=?", repo)[0]; row["storage"] != "disk" {
+		t.Fatalf("part of a repository became the whole: %v", row)
 	}
 	if err := os.RemoveAll(dir); err != nil {
 		t.Fatal(err)
