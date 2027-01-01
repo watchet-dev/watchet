@@ -116,6 +116,10 @@ func (s *Service) writeItem(tx *db.Tx, item *ingestItem, working map[string]late
 	}
 	window := newAdmissionWindow(tx.Now(), opts.RetentionRawH, state.rawPrunedBefore)
 	last := s.lastObservation(item, working)
+	if max(last.sample.ts, last.evaluation.lastTS) > window.ceiling {
+		// From a clock that ran ahead: every sample would be older until that time comes (S3-THR-6).
+		last = latestObservation{tokenGen: last.tokenGen}
+	}
 	var live []sample
 	outside := 0
 	for _, obs := range item.samples {
