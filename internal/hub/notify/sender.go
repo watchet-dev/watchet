@@ -17,6 +17,8 @@ import (
 type Network struct {
 	Online   func() bool
 	OnOnline func(func())
+	// NamesSilent reports that the hub's name servers do not answer (S2-RUN-10).
+	NamesSilent func() bool
 }
 
 // Sender processes the notification outbox.
@@ -380,6 +382,7 @@ type attemptResult struct {
 	ok        bool
 	ref       string // the ID the service gave the sent message (S16-TG-1)
 	permanent bool   // a retry cannot succeed, such as a bot the chat has blocked (S9-CH-4)
+	uncounted bool   // the hub could not look the receiver up (S1-OUT-11)
 	skip      bool   // the notifier sent nothing by the hub's own rule, such as an email limit (S15-LIM-1)
 	error     string // of a failed attempt, or a note about a sent message
 	delay     time.Duration
@@ -441,25 +444,34 @@ func (s *Sender) attempt(ctx context.Context, state *channelState, workspaceID *
 	}
 	var retryAfter interface{ RetryAfter() time.Duration }
 	var delay time.Duration
-	if errors.As(err, &retryAfter) {
+	answered := errors.As(err, &retryAfter)
+	if answered {
 		delay = retryAfter.RetryAfter()
 	}
 	var permanent interface{ Permanent() bool }
+	answered = errors.As(err, &permanent) || answered
 	detail := truncate(clean(err.Error()), 500)
 	if detail == "" {
 		detail = "delivery failed"
 	}
 	return attemptResult{
-		error: detail, delay: delay, permanent: errors.As(err, &permanent) && permanent.Permanent(), at: s.clock.Now(),
+		error: detail, delay: delay, permanent: permanent != nil && permanent.Permanent(), at: s.clock.Now(),
+		uncounted: !answered && s.network.NamesSilent != nil && s.network.NamesSilent(),
 	}, nil
 }
 
 var retryDelays = [...]time.Duration{10 * time.Second, time.Minute, 5 * time.Minute}
 
+// namesRetry is the pause after an attempt that does not count.
+const namesRetry = time.Minute
+
 func (s *Sender) finish(ctx context.Context, d delivery, attempt attemptResult, test bool) (TestResult, error) {
-	retry := !attempt.ok && !attempt.permanent && !test && d.attempts < len(retryDelays)
+	retry := !attempt.ok && !attempt.permanent && !test && (attempt.uncounted || d.attempts < len(retryDelays))
 	delay := attempt.delay
-	if retry {
+	switch {
+	case retry && attempt.uncounted:
+		delay = namesRetry
+	case retry:
 		delay = max(delay, retryDelays[d.attempts])
 	}
 	if test {

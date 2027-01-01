@@ -153,7 +153,16 @@ func (s *Service) hubOffline(ctx context.Context, failure, name string) bool {
 	}
 	resolves := make(chan bool, 1)
 	go func() { resolves <- name == "" || s.dns.HubResolves(ctx, name) }()
-	return !s.confirm.online(ctx) || !<-resolves
+	if !s.confirm.online(ctx) {
+		return true
+	}
+	if <-resolves {
+		return false
+	}
+	if ctx.Err() == nil {
+		s.names.silent()
+	}
+	return true
 }
 
 // resolvedName returns the name whose lookup may explain the failure of a site's check.

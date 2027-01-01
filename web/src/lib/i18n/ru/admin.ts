@@ -401,6 +401,7 @@ export default {
 	'admin.sys.health.database': 'Запись в базу',
 	'admin.sys.health.disk': 'Место на диске',
 	'admin.sys.health.network': 'Доступ в интернет',
+	'admin.sys.health.name_servers': 'Серверы имён (DNS)',
 	'admin.sys.health.egress_addresses': 'Свои адреса',
 	'admin.sys.health.job': 'Фоновая задача {name}',
 	'admin.sys.health.checks': 'Проверки сайтов',

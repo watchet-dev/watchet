@@ -251,6 +251,9 @@ registers only Telegram.
   A report (Stage 21) over the limit is not collapsed: all due reports of the channel move to the time it may send again.
 - **S1-OUT-7** While `netcheck.Online()` is false the sender attempts nothing for workspace and hub channels, and
   no attempt is counted; due rows wait. On the change back to online it runs a pass at once.
+- **S1-OUT-11** While the hub's name servers are silent (`S2-RUN-10`) an attempt that fails without an answer of the receiver
+  does not count: the row stays `pending` and is tried again after 1 min. A channel given by an address keeps working, so
+  the sender does not stop. An answer with an error counts as always.
 - **S1-OUT-8** Test send (`POST channels/{id}/test`): inserts a `test` row (no incident), sends synchronously in
   the request after the commit through the same `Notifier`, records the result like S1-OUT-3 but with no retry,
   and returns `{ok, error?}`. Rate limit S1-QTA-4 applies.

@@ -397,6 +397,7 @@ export default {
 	'admin.sys.health.database': 'Database writes',
 	'admin.sys.health.disk': 'Disk space',
 	'admin.sys.health.network': 'Internet access',
+	'admin.sys.health.name_servers': 'Name servers (DNS)',
 	'admin.sys.health.egress_addresses': 'Own addresses',
 	'admin.sys.health.job': 'Background job {name}',
 	'admin.sys.health.checks': 'Site checks',

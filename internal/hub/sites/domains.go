@@ -42,9 +42,12 @@ type DomainLookup interface {
 // UseDomainLookup replaces the registry client before Start. In-process tests use it to stay off the network.
 func (s *Service) UseDomainLookup(l DomainLookup) { s.domains = l }
 
-// RegisterJobs schedules the domain expiry lookups (S12-LKP-4).
+// RegisterJobs schedules the domain expiry lookups (S12-LKP-4) and the questions to silent name servers (S2-RUN-10).
 func (s *Service) RegisterJobs(r *jobs.Runner) error {
-	return r.Register(jobs.Job{Name: "domain_expiry", Schedule: jobs.Every(domainEvery), Timeout: domainJobTimeout, Run: s.checkDomains})
+	return errors.Join(
+		r.Register(jobs.Job{Name: "domain_expiry", Schedule: jobs.Every(domainEvery), Timeout: domainJobTimeout, Run: s.checkDomains}),
+		r.Register(jobs.Job{Name: "name_servers", Schedule: jobs.Every(30 * time.Second), Timeout: 10 * time.Second, Run: s.askNameServers}),
+	)
 }
 
 type domainEval struct {

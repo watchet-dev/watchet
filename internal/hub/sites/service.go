@@ -55,6 +55,8 @@ type Service struct {
 	writer        *resultWriter
 	scheduler     *schedule.Scheduler
 	confirm       confirmation
+	online        func() bool
+	names         nameServers
 	metrics       metrics
 	frozen        bool
 	backfillMu    sync.Mutex
@@ -79,8 +81,8 @@ func New(d *db.DB, c clock.Clock, log *slog.Logger, keys *secrets.Keyring,
 		probe: probe.NewHTTP(c, clients), tcp: probe.NewTCP(c, clients), ping: probe.NewPing(c, clients),
 		dns: probe.NewDNS(c, clients),
 		tls: probe.NewTLS(c, clients), domains: domain.NewClient(c, clients), pingAvailable: egress.PingAvailable,
-		confirm: confirmation{confirm: network.Confirm},
-		scopes:  make(map[schedule.Key]checkScope),
+		confirm: confirmation{confirm: network.Confirm}, online: network.Online, names: nameServers{clock: c},
+		scopes: make(map[schedule.Key]checkScope),
 	}
 	s.writer = newResultWriter(d, c, log, engine)
 	s.scheduler = schedule.New(c, workers, s.run, randomBelow)
@@ -108,7 +110,7 @@ func (s *Service) Register(quotas *quota.Service, health *health.Registry, addMe
 	}
 	return errors.Join(registerKinds(s.engine), quotas.Register("sites", 20), quotas.Register("ssl_targets", 20),
 		quotas.Count("sites", countSites), quotas.Count("ssl_targets", countUserTargets),
-		health.Register("checks", s.checkHealth), addMetrics(s.writeMetrics))
+		health.Register("checks", s.checkHealth), health.Register("name_servers", s.names.check), addMetrics(s.writeMetrics))
 }
 
 // Freeze closes registration before startup.

@@ -150,10 +150,14 @@ func recordAttempt(ctx context.Context, tx *db.Tx, d delivery, attempt attemptRe
 		ms := now.Add(delay).UnixMilli()
 		next = &ms
 	}
+	counted := 1
+	if attempt.uncounted {
+		counted = 0
+	}
 	result, err := tx.ExecContext(ctx, `UPDATE notifications_log
-		SET state = ?, error = ?, ref = ?, attempts = attempts + 1, sent_ms = ?, next_attempt_ms = ?, updated = ?
+		SET state = ?, error = ?, ref = ?, attempts = attempts + ?, sent_ms = ?, next_attempt_ms = ?, updated = ?
 		WHERE workspace_id IS ? AND id = ? AND state = 'pending' AND attempts = ?`,
-		state, detail, attempt.ref, sent, next, now.UnixMilli(), d.workspaceID, d.id, d.attempts)
+		state, detail, attempt.ref, counted, sent, next, now.UnixMilli(), d.workspaceID, d.id, d.attempts)
 	applied, err := changed(result, err)
 	if err != nil || !applied || retry {
 		return applied, err
