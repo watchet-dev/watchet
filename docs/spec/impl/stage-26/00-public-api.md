@@ -77,5 +77,6 @@ permission keys name, as long as the member holds them too.
 
 - **S26-UI-1** Account → API tokens lists one's own tokens with their workspace, rights, end and last use, makes one
   (workspace, name, rights, deletions, end; password and code) and shows its secret once in a dialog that closes only by
-  its button. The password form says how many tokens go on working. English and Russian. `[manual]`
+  its button. The password form says how many tokens go on working, or, when the list could not be read, that
+  tokens do. English and Russian. `[manual]`
 - **S26-UI-2** The settings of a workspace show its owner the tokens of all members and revoke them. `[manual]`

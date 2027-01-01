@@ -20,6 +20,8 @@
 	/** The option the keyboard is on. */
 	let active = $state('');
 	let releases = $state.raw<Release[] | null>(null);
+	/** What `releases` answers: after more typing they are of the text before. */
+	let answered = '';
 	let error = $state.raw<unknown>(null);
 
 	$effect(() => {
@@ -41,6 +43,7 @@
 				signal
 			});
 			releases = found.items;
+			answered = q;
 			// The list came after the typing: the keyboard starts on its first release, so Enter picks it at once.
 			if (!releases.some((r) => r.release === active)) active = releases[0]?.release ?? '';
 			error = null;
@@ -54,9 +57,17 @@
 			query = '';
 			active = value ?? '';
 			releases = null;
+			answered = '';
 			error = null;
 		}
 		open = next;
+	}
+	/** Enter right after the typing would pick the first release of the old list. */
+	function handleKey(e: KeyboardEvent) {
+		if (e.key === 'Enter' && query.trim() !== answered) {
+			e.preventDefault();
+			e.stopPropagation();
+		}
 	}
 	function handlePick(release?: string) {
 		value = release;
@@ -86,6 +97,7 @@
 				bind:value={query}
 				maxlength={200}
 				placeholder={t('errors.filter.search_releases')}
+				onkeydown={handleKey}
 			/>
 			<Command.List>
 				{#if value && !query.trim()}

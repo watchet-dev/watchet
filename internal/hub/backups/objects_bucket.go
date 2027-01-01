@@ -73,7 +73,7 @@ func (b *bucketObjects) stat(ctx context.Context, ref objectRef) (objectInfo, er
 	if err != nil {
 		return objectInfo{}, bucketFailure("head", err)
 	}
-	return objectInfo{size: object.Size, received: receivedAt(object), inHub: b.hub}, nil
+	return objectInfo{size: object.Size, received: receivedAt(object), written: object.LastModified, inHub: b.hub}, nil
 }
 
 func (b *bucketObjects) open(ctx context.Context, ref objectRef, end func(int64) int64) (io.ReadSeekCloser, objectInfo, error) {
@@ -209,6 +209,27 @@ func (b *bucketObjects) currentFiles(ctx context.Context) (*nameSet, error) {
 		return files.add(fileKey(ref, item.Size))
 	})
 	return files, bucketFailure("list", err)
+}
+
+// everHeld are the files the bucket holds or held: maintenance may have deleted some since.
+func (b *bucketObjects) everHeld(ctx context.Context) (*nameSet, error) {
+	files := &nameSet{}
+	err := b.keyVersions(ctx, "", func(path string, entries []s3.Version, _ bool) error {
+		ref, ok := refOf(path)
+		if !ok {
+			return nil
+		}
+		for _, entry := range entries {
+			if entry.DeleteMarker {
+				continue
+			}
+			if err := files.add(fileKey(ref, entry.Size)); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return files, err
 }
 
 // keyVersions visits every key of the repository with its versions and delete markers, newest first. cut says that the

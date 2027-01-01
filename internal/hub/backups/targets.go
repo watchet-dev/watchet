@@ -36,24 +36,26 @@ const (
 
 // Target is a workspace's storage target (S14-API-2). Its secret key is never part of it.
 type Target struct {
-	ID          string  `json:"id"`
-	WorkspaceID string  `json:"-"`
-	Kind        string  `json:"kind"`
-	Name        string  `json:"name"`
-	Endpoint    string  `json:"endpoint"`
-	Region      string  `json:"region"`
-	Bucket      string  `json:"bucket"`
-	Prefix      string  `json:"prefix"`
-	PathStyle   bool    `json:"path_style"`
-	AccessKeyID string  `json:"access_key_id"`
-	Versioning  string  `json:"versioning"`
-	State       string  `json:"state"`
-	ProposedBy  string  `json:"proposed_by"`
-	ProposedMS  int64   `json:"proposed_ms"`
-	ApprovedBy  *string `json:"approved_by"`
-	ApprovedMS  *int64  `json:"approved_ms"`
-	EffectiveMS *int64  `json:"effective_ms"`
-	AppliedMS   *int64  `json:"applied_ms"`
+	ID          string `json:"id"`
+	WorkspaceID string `json:"-"`
+	Kind        string `json:"kind"`
+	Name        string `json:"name"`
+	Endpoint    string `json:"endpoint"`
+	Region      string `json:"region"`
+	Bucket      string `json:"bucket"`
+	Prefix      string `json:"prefix"`
+	PathStyle   bool   `json:"path_style"`
+	AccessKeyID string `json:"access_key_id"`
+	Versioning  string `json:"versioning"`
+	State       string `json:"state"`
+	ProposedBy  string `json:"proposed_by"`
+	// ProposedByID tells two people with one name apart (S14-API-2).
+	ProposedByID string  `json:"proposed_by_id"`
+	ProposedMS   int64   `json:"proposed_ms"`
+	ApprovedBy   *string `json:"approved_by"`
+	ApprovedMS   *int64  `json:"approved_ms"`
+	EffectiveMS  *int64  `json:"effective_ms"`
+	AppliedMS    *int64  `json:"applied_ms"`
 	// ApplyError is the class of the last failed try to apply the change, empty when none failed (S14-TGT-12).
 	ApplyError   string `json:"apply_error"`
 	ApplyErrorMS *int64 `json:"apply_error_ms"`

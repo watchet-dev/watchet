@@ -209,13 +209,12 @@ func TestS0_MIG_2_SnapshotAndUpgrade(t *testing.T) {
 	if err := d.Reader().QueryRowContext(ctx, "SELECT name FROM workspaces WHERE id = 'preserved'").Scan(&name); err != nil || name != "New" {
 		t.Fatalf("seed row after upgrade = %q, %v", name, err)
 	}
-	for _, file := range []string{"pre-b-from-v2.db", "pre-c-from-v3.db", filepath.Base(result.Snapshot), "pre-restore-20260102T000000Z.db"} {
-		if _, err := os.Stat(filepath.Join(dir, file)); err != nil {
-			t.Fatal(err)
+	for pattern, want := range map[string]int{
+		"pre-a-from-v1*.db": 0, "pre-b-from-v2-*.db": 1, "pre-c-from-v3-*.db": 1, filepath.Base(result.Snapshot): 1, "pre-restore-20260102T000000Z.db": 1,
+	} {
+		if files, err := filepath.Glob(filepath.Join(dir, pattern)); err != nil || len(files) != want {
+			t.Fatalf("%s: %v, %v, want %d", pattern, files, err, want)
 		}
-	}
-	if _, err := os.Stat(filepath.Join(dir, "pre-a-from-v1.db")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("old snapshot remains: %v", err)
 	}
 }
 
@@ -254,6 +253,26 @@ func TestS0_MIG_2_SecondUpgradeAfterRollbackTakesItsOwnSnapshot(t *testing.T) {
 	}
 	if left, err := filepath.Glob(filepath.Join(dir, "pre-test-from-v3.db")); err != nil || len(left) != 0 {
 		t.Fatalf("snapshot of a finished upgrade under its plain name: %v, %v", left, err)
+	}
+}
+
+// The old version that runs again after a failed upgrade ends that upgrade: the next try takes its own snapshot.
+func TestS0_MIG_2_SnapshotOfAFailedUpgradeIsDated(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	failed := filepath.Join(dir, "pre-next-from-v3.db")
+	if err := os.WriteFile(failed, []byte("before the failed upgrade"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d := migratedDB(t, filepath.Join(dir, "hub.db"), 3)
+	for range 2 {
+		if _, err := d.Migrate(t.Context(), dir, "test"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	left, err := filepath.Glob(filepath.Join(dir, "pre-next-from-v3-*.db"))
+	if _, plain := os.Lstat(failed); err != nil || len(left) != 1 || !os.IsNotExist(plain) {
+		t.Fatalf("dated %v, plain name %v, %v", left, plain, err)
 	}
 }
 

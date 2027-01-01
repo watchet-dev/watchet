@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -236,5 +237,35 @@ func TestS1_AGT_6_FailureLog(t *testing.T) {
 	f.failed(30*time.Second, proto.CloseReplaced, errors.New("received close frame"))
 	if !strings.Contains(out.String(), "token") {
 		t.Fatalf("a takeover is not explained: %s", out.String())
+	}
+}
+
+func TestS1_AGT_14_NewerStateReplacesTheQueuedOne(t *testing.T) {
+	t.Parallel()
+	client := spooled(t, clock.NewFake(time.Unix(1_800_000_000, 0)), t.TempDir())
+	queue := func(name string) string {
+		t.Helper()
+		e, err := client.New("report", nil, proto.Report{Name: name, Data: json.RawMessage(`{"sources":[]}`)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := client.Durable(t.Context(), e); err != nil {
+			t.Fatal(err)
+		}
+		return e.ID
+	}
+	queue("backup.agent_status")
+	other, second := queue("test.report"), queue("test.report")
+	queue("backup.agent_status")
+	newest := queue("backup.agent_status")
+	var got []string
+	for _, e := range client.Spool.Pending() {
+		got = append(got, e.ID)
+	}
+	if want := []string{other, second, newest}; !slices.Equal(got, want) {
+		t.Fatalf("queued = %v, want %v", got, want)
+	}
+	if _, dropped := client.Spool.Stats(); dropped != 0 {
+		t.Fatalf("%d replaced reports count as lost", dropped)
 	}
 }

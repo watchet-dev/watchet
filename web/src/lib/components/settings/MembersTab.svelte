@@ -70,7 +70,7 @@
 			const { pending: change } = await api.get<TargetStatus>(ws(slug, '/backups/target'));
 			if (pending?.member.user.id === m.user.id)
 				theirStorage =
-					change?.proposed_by !== m.user.name
+					change?.proposed_by_id !== m.user.id
 						? null
 						: change.state === 'approved'
 							? 'approved'

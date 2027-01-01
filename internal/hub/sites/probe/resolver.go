@@ -60,6 +60,15 @@ func (p *DNS) HubResolves(ctx context.Context, name string) bool {
 	return false
 }
 
+// ServersAnswer asks the name servers for a name that no check has (S2-RUN-10).
+func (p *DNS) ServersAnswer(ctx context.Context) bool { return p.HubResolves(ctx, unrelatedName()) }
+
+func unrelatedName() string {
+	var label [8]byte
+	_, _ = rand.Read(label[:])
+	return hex.EncodeToString(label[:]) + unrelatedDomain
+}
+
 func (p *DNS) resolves(ctx context.Context, name string) bool {
 	_, err := p.net.LookupHost(ctx, name)
 	var failure *net.DNSError
@@ -68,9 +77,7 @@ func (p *DNS) resolves(ctx context.Context, name string) bool {
 
 // askUnrelated asks every server at once and returns how many answers will come.
 func (p *DNS) askUnrelated(ctx context.Context, servers []netip.AddrPort, answers chan<- bool) int {
-	var label [8]byte
-	_, _ = rand.Read(label[:])
-	query, err := newDNSQuery(hex.EncodeToString(label[:])+unrelatedDomain, recordA)
+	query, err := newDNSQuery(unrelatedName(), recordA)
 	if err != nil {
 		return 0
 	}

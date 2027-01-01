@@ -502,6 +502,38 @@ func TestS1_OUT_7_OnlineTransitionWakesSender(t *testing.T) {
 	}
 }
 
+func TestS1_OUT_11_SilentNameServersCostNoAttempt(t *testing.T) {
+	t.Parallel()
+	f := setup(t)
+	f.channel("a", true, `{}`)
+	f.queue("row", nil, "a", "opened", 0)
+	var silent atomic.Bool
+	failure := errors.New("dial: lookup failed")
+	s := f.sender(func(context.Context, json.RawMessage, Message) error { return failure }, Network{NamesSilent: silent.Load})
+	s.pass(t.Context())
+	silent.Store(true)
+	f.clock.Advance(10 * time.Second)
+	for range 10 {
+		s.pass(t.Context())
+		if r := f.status("row"); r.state != "pending" || r.attempts != 1 || r.next != f.clock.Now().Add(time.Minute).UnixMilli() {
+			t.Fatalf("attempt without name servers: %+v", r)
+		}
+		f.clock.Advance(time.Minute)
+	}
+	failure = throttleError{}
+	s.pass(t.Context())
+	if r := f.status("row"); r.attempts != 2 || r.next != f.clock.Now().Add(90*time.Second).UnixMilli() {
+		t.Fatalf("an answer of the receiver: %+v", r)
+	}
+	silent.Store(false)
+	failure = nil
+	f.clock.Advance(90 * time.Second)
+	s.pass(t.Context())
+	if r := f.status("row"); r.state != "sent" || r.attempts != 3 {
+		t.Fatalf("after the recovery: %+v", r)
+	}
+}
+
 func TestS1_OUT_8_SynchronousFailureDoesNotRetry(t *testing.T) {
 	t.Parallel()
 	f := setup(t)

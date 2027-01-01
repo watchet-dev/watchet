@@ -411,7 +411,8 @@ func (s *Service) RegisterPurge(name string, f func(ctx context.Context, tx *db.
   hub's `ack{re}` for its id. After each `welcome` every entry is sent, oldest first, before any live message; an
   entry stays until acked, across reconnects and restarts. A damaged file is renamed to `<id>.bad`, counted in
   `spool_dropped` and logged as a warning; one that cannot be read is skipped until the next connect. Neither holds
-  back the other entries or the session.
+  back the other entries or the session. A `backup.agent_status` report holds the whole state, so a new one removes the
+  queued ones of the same name: a refused old report that goes out again later must not replace it at the hub.
 
 ### Uninstall
 

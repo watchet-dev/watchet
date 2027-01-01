@@ -522,7 +522,9 @@ func TestS14_MOV_1_S14_MOV_2_S14_MOV_3_S14_MOV_4_S14_MOV_5_S14_MOV_6_DiskMovesTo
 		}
 		return 0
 	})
-	runHousekeeping(t, h, "backups_move")
+	if err := h.RunJob("backups_move"); err == nil {
+		t.Error("a move that could not read the bucket reports nothing")
+	}
 	m.s3.SetFail(nil)
 	status, err := m.storage.MoveStatus(t.Context())
 	if err != nil || status == nil || status.Error == "" || status.ErrorMS == nil || status.Current == nil || status.Current.Phase != "verifying" ||

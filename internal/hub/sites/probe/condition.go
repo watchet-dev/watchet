@@ -79,7 +79,10 @@ func checkConditions(ctx context.Context, conditions []Condition, headers http.H
 					return notJSON
 				}
 			}
-			met = c.meetsJSON(doc)
+			met = c.meetsJSON(ctx, doc)
+		}
+		if err := ctx.Err(); err != nil && !met {
+			return errorText(ctx, err)
 		}
 		if !met {
 			return c.reason(i + 1)
@@ -114,7 +117,7 @@ func (c Condition) meetsHeader(headers http.Header) bool {
 	}
 }
 
-func (c Condition) meetsJSON(doc []byte) bool {
+func (c Condition) meetsJSON(ctx context.Context, doc []byte) bool {
 	path, err := ParsePath(c.Name)
 	if err != nil {
 		return false
@@ -130,7 +133,7 @@ func (c Condition) meetsJSON(doc []byte) bool {
 		return !fieldEquals(field, c.Value)
 	case OpContains:
 		if field[0] == '[' {
-			return hasElement(field, c.Value)
+			return hasElement(ctx, field, c.Value)
 		}
 		text, _ := fieldText(field)
 		return strings.Contains(text, c.Value)
@@ -163,11 +166,32 @@ func fieldEquals(field []byte, want string) bool {
 	return scalar && (text == want || field[0] != '"' && sameNumber(text, want))
 }
 
-func hasElement(array []byte, want string) bool {
+// hasElement looks for an element equal to want. An array may have half a million of them, so the costly comparison of
+// numbers runs only for two that can be equal, and the end of the check is looked at on the way (S23-CHK-4).
+func hasElement(ctx context.Context, array []byte, want string) bool {
+	limit, number := ParseNumber(want)
 	s := scan{doc: array, at: 1}
-	for s.next(']') {
-		if fieldEquals(s.value(nil), want) {
+	for n := 1; s.next(']'); n++ {
+		if n%4096 == 0 && ctx.Err() != nil {
+			return false
+		}
+		element := s.value(nil)
+		switch first := element[0]; {
+		case first == '"':
+			same := string(element[1:len(element)-1]) == want
+			if bytes.IndexByte(element, '\\') >= 0 {
+				same = fieldEquals(element, want)
+			}
+			if same {
+				return true
+			}
+		case first == '{' || first == '[':
+		case string(element) == want:
 			return true
+		case number && (first == '-' || first >= '0' && first <= '9'):
+			if value, _ := strconv.ParseFloat(string(element), 64); value == limit && sameNumber(string(element), want) {
+				return true
+			}
 		}
 	}
 	return false

@@ -73,7 +73,8 @@ Migration `0049_error_spikes.sql` adds `error_issues.last_spike_alert_ms`.
 
 - **S24-UI-1** The issue filters have a "Release" menu with a search field and the releases, newest first. The chosen
   release is in the address of the page (`release`), survives a reload and works with the other filters. Without
-  recorded releases the menu says how to set one. `[manual]`
+  recorded releases the menu says how to set one. Enter picks nothing until the list for the typed text is there.
+  `[manual]`
 - **S24-UI-2** The project's Alerts settings have a switch for spikes, off by default, that says when an issue spikes.
   `[manual]`
 - **S24-UI-3** The DSN dialog shows for every SDK with a snippet how to set `release`. `[manual]`

@@ -135,19 +135,28 @@ func (s *Service) moveRepositories(ctx context.Context) error {
 	if err != nil {
 		return errors.Join(leftover, err)
 	}
+	// The job returns what failed, so that its admins hear of a move that fails at every run (S14-MOV-7).
+	failed := func(name string, err error) {
+		if ctx.Err() != nil {
+			return
+		}
+		err = fmt.Errorf("%s: %w", name, err)
+		s.move.fail(err, s.clock.Now())
+		if !errors.Is(err, errTooManyFiles) { // it stays on the disk and is maintained there
+			leftover = errors.Join(leftover, err)
+		}
+	}
 	for _, record := range repos {
 		repo := record.repo
 		if err := s.movable(ctx, record); err != nil {
-			if ctx.Err() == nil {
-				s.move.fail(fmt.Errorf("%s: %w", repo.name, err), s.clock.Now())
-			}
+			failed(repo.name, err)
 			continue
 		}
 		if !repo.place.moving {
 			started, err := s.startMove(ctx, repo.id)
 			if err != nil || !started {
 				if err != nil {
-					s.move.fail(err, s.clock.Now())
+					failed(repo.name, err)
 				}
 				continue
 			}
@@ -156,9 +165,7 @@ func (s *Service) moveRepositories(ctx context.Context) error {
 		}
 		finished, err := s.moveRepository(ctx, repo)
 		if err != nil {
-			if ctx.Err() == nil {
-				s.move.fail(fmt.Errorf("%s: %w", repo.name, err), s.clock.Now())
-			}
+			failed(repo.name, err)
 			if errors.Is(err, syscall.EIO) {
 				// The fault is in this repository's files: it must not hold up the others.
 				continue
@@ -200,7 +207,7 @@ func (s *Service) movable(ctx context.Context, record policyRecord) error {
 		}
 	}
 	if repo.place.moving {
-		return nil
+		return s.stillOnDisk(ctx, repo, disk)
 	}
 	files := 0
 	err := disk.liveFiles(ctx, func(objectRef, int64) error {
@@ -213,6 +220,35 @@ func (s *Service) movable(ctx context.Context, record policyRecord) error {
 		s.move.refuse(repo.id, err, now)
 	}
 	return err
+}
+
+// moveClockSkew is how far the clock of the bucket may be behind the one of the hub.
+const moveClockSkew = 5 * time.Minute
+
+// stillOnDisk refuses to go on with a move whose source is gone, as after a restart without the volume: the bucket has
+// only what was copied until then (S14-MOV-1). The move deletes nothing before the switch, so a config it copied must
+// still be on the disk. One that the bucket got in another way, from a new repository or an earlier move, need not be.
+func (s *Service) stillOnDisk(ctx context.Context, repo policyRepo, disk diskObjects) error {
+	config := objectRef{name: "config"}
+	if _, err := disk.stat(ctx, config); !notExist(err) {
+		return err
+	}
+	bucket, err := s.hubObjects(repo)
+	if err != nil {
+		return err
+	}
+	copied, err := bucket.stat(ctx, config)
+	if notExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	began := time.UnixMilli(*repo.place.moveStartedMS)
+	if copied.received.Before(began) && copied.written.After(began.Add(-moveClockSkew)) {
+		return errRepositoryMissing
+	}
+	return nil
 }
 
 // removeMoved removes the disk directories that moved repositories left behind when the hub stopped or the removal
@@ -252,9 +288,14 @@ func (s *Service) removeMovedDirectory(ctx context.Context, repo policyRepo, dis
 		return err
 	}
 	defer st.files.Unlock()
-	err = disk.removeMoved(ctx, func(ref objectRef, size int64) bool {
-		return ref.kind == "locks" || current.has(fileKey(ref, size))
-	})
+	held := func(ref objectRef, size int64) bool { return ref.kind == "locks" || current.has(fileKey(ref, size)) }
+	err = disk.removeMoved(ctx, held)
+	if errors.Is(err, errNotInBucket) {
+		// Maintenance of the bucket deletes files too: what it ever held has moved.
+		if current, err = bucket.everHeld(ctx); err == nil {
+			err = disk.removeMoved(ctx, held)
+		}
+	}
 	if err != nil && ctx.Err() == nil {
 		s.move.refuse(repo.id, err, s.clock.Now())
 	}
@@ -463,6 +504,9 @@ func (s *Service) finishMove(ctx context.Context, repo policyRepo, disk diskObje
 		}
 		return nil
 	}); err != nil || late {
+		return false, err
+	}
+	if err := s.stillOnDisk(ctx, repo, disk); err != nil {
 		return false, err
 	}
 	slices.Sort(damaged)

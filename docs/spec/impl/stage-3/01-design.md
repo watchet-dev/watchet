@@ -520,7 +520,8 @@ Values per inserted live sample: `cpu`; `mem` = 100 × `mem.used` ÷ `mem.total`
   partial sample a missing mount changes nothing. Test: a `statfs` timeout keeps the incident; a later complete
   sample without the mount resolves it.
 - **S3-THR-6** Samples are evaluated in `ts` order; a sample whose `ts` is not after the server's last evaluated
-  `ts` is not evaluated (agent clock stepped back).
+  `ts` is not evaluated (agent clock stepped back). When that `ts` is past the admission window (`S3-ING-2`), the clocks of
+  the hub and the agent ran ahead together and were set back: the state in memory starts anew, as after a restart.
 - **S3-THR-7** Reasons (exact, numbers with one decimal, durations as `N min` or `N s` below a minute): `CPU 93.1%
   for 5 min (threshold 90%)`, `memory 91.0% for 5 min (threshold 90%)`, `swap 52.0% for 10 min (threshold 50%)`,
   `load 8.2 for 5 min (threshold 8.0 = 2.0 × 4 cores)`, `/ at 91.2% (threshold 90%)`; `Value` = the observed

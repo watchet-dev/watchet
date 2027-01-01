@@ -15,7 +15,10 @@
 
 	const tokens = poll((signal) => api.get<ApiTokenList>('/account/tokens', { signal }), 30_000);
 	$effect(() => tokens.start());
-	const working = $derived((tokens.data?.items ?? []).filter((x) => !isExpired(x)).length);
+	/** null when the list could not be read: it may hold tokens. */
+	const working = $derived(
+		tokens.data?.items.filter((x) => !isExpired(x)).length ?? (tokens.error ? null : 0)
+	);
 </script>
 
 <PageHeader title={t('account.title')} subtitle={t('account.subtitle')} />

@@ -55,7 +55,8 @@ func refOf(path string) (objectRef, bool) {
 type objectInfo struct {
 	size     int64
 	received time.Time
-	inHub    bool // in hub storage, whose budget it takes
+	written  time.Time // when the bucket got the object; zero on other storage
+	inHub    bool      // in hub storage, whose budget it takes
 }
 
 // charge is what the object counts in the byte counters.

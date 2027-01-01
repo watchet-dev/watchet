@@ -11,6 +11,7 @@ const KNOWN = new Set([
 	'database',
 	'disk',
 	'network',
+	'name_servers',
 	'egress_addresses',
 	'checks',
 	'maintenance',

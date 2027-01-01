@@ -49,7 +49,7 @@ func TestS2_RUN_8_DeadNameServersAreTheHubsProblem(t *testing.T) {
 		{Site{Type: typeDNS, Host: "example.net", DNSServer: "9.9.9.9"}, "connect: refused", false},
 	} {
 		names := &deadNames{}
-		s := Service{dns: probe.NewDNS(clock.Real(), names), confirm: confirmation{confirm: func(context.Context) bool { return true }}}
+		s := Service{dns: probe.NewDNS(clock.Real(), names), names: nameServers{clock: clock.Real()}, confirm: confirmation{confirm: func(context.Context) bool { return true }}}
 		if got := s.hubOffline(t.Context(), item.failure, resolvedName(item.site, item.failure)); got != item.want {
 			t.Errorf("%s %s%s after %q: hub offline = %v", item.site.Type, item.site.URL, item.site.Host, item.failure, got)
 		}

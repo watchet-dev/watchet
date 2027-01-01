@@ -166,7 +166,8 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
   work a run) moves the hub-target repositories still on the disk, one at a time, archived ones included; one with a
   file the disk cannot read stays unfinished while the next ones move. One with more than 500,000 files does not start,
   so its maintenance goes on, and an initialized one whose `config` is neither on the disk nor in the bucket does not
-  move: its volume may not be mounted. It does
+  move: its volume may not be mounted. For the same reason a move that has begun stops while the `config` it copied is no
+  longer on the disk. It does
   not start a repository whose maintenance window is open or closing or whose maintenance command is not final.
 - **S14-MOV-2** While a repository moves (`move_state` set), uploads go to the bucket; downloads, lists and
   config read the bucket first and the disk second; a lock is deleted from both; no maintenance is claimed or
@@ -182,10 +183,13 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
   point, mandatory) with the number of such files and the first one.
 - **S14-MOV-5** When every file verified, one write sets the repository's storage to the bucket and records the
   move's start and end; then the disk repository directory is removed. A directory that stays behind, because the hub
-  stopped or the removal failed, is no error of the move: the next runs remove it, but only when the bucket has every file in it except locks.
+  stopped or the removal failed, is no error of the move: the next runs remove it, but only when the bucket has, or had before its
+  maintenance, every file in it except locks. A file that is not restic's keeps the directory and is named.
   Otherwise all of it stays, and the job fails with the number of those files. Its trash on the disk stays until it
   expires (`S5-HK-1`) and is still read by the point-in-time view, `trash list` and `trash restore` (which puts a
   restored file into the bucket).
+- **S14-MOV-7** The job `backups_move` fails with what stopped a repository, so a move that fails at every run is told to
+  the hub's admins (`S0-JOB-8`). A repository over the limit of files is not such a failure: it is maintained on the disk.
 - **S14-MOV-6** Progress (repositories left, the current one with files and bytes copied or verified of the
   total, the last error and its time) is kept in memory and shown on the admin storage route; an error is retried
   at the next run.
@@ -319,7 +323,8 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
   `repo_id`, so a restore asks the read token of the repository holding the snapshot.
 - **S14-API-2** `GET /api/watchet/w/{ws}/backups/target` (members): `{current, pending, hub_storage, setup_servers}`;
   each a target `{id, kind, name, endpoint, region, bucket, prefix, path_style, access_key_id, versioning, state,
-  proposed_by, proposed_ms, approved_by, approved_ms, effective_ms, applied_ms, apply_error, apply_error_ms}`,
+  proposed_by, proposed_by_id, proposed_ms, approved_by, approved_ms, effective_ms, applied_ms, apply_error,
+  apply_error_ms}`, where `proposed_by` is a name and `proposed_by_id` the user,
   `current` null for the hub, `pending` null when nothing is pending; `hub_storage` says whether the workspace may
   keep dumps in hub storage (`S14-HST-1`); `setup_servers` names the servers of `S14-TGT-13` that wait for setup. No
   route returns a secret key.

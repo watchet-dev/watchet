@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+- API for scripts, in beta: make a token in **Account → API tokens**, for one workspace and only the rights you tick. A
+  deploy script can start maintenance, a cron job can ask which sites are down. See [API](docs/api.md).
+- AI assistants can use the hub over MCP, in beta: connect Claude Code, Codex and others with an API token. They read what
+  the token's workspace shows, without the visitors of application errors, and do only what you tick: create and change
+  sites, certificates, heartbeats and status pages, mute, start maintenance, acknowledge incidents. They never delete
+  anything. See [AI assistants](docs/mcp.md).
+- The owner of a workspace sees the API tokens of its members and can revoke them, and the audit log names the token an
+  action was made with.
+- A hub restored from a backup of its own has no API tokens: make new ones.
+
+### Fixes
+
+- When the hub's name servers stop answering, the hub's admins get an alert: checks by name do not count then, and
+  nothing said so. Messages that cannot be sent for this reason wait instead of being given up after four tries.
+- A condition on a long list in a JSON answer no longer keeps a processor core of the hub busy for seconds.
+- A server on the hub's own machine alerts again at once after a clock that ran ahead is set back. Before, its alerts,
+  values and container history stood still until the old time came.
+- A database added while the hub could not store the agent's report no longer turns to "the agent no longer reports it",
+  which stopped its backups.
+- Moving dumps to the hub's bucket stops when the disk goes away in the middle, instead of taking the part that was
+  copied for the whole repository. A move that fails at every run is announced to the hub's admins.
+- An upgrade that failed and is repeated later takes a new snapshot of the database.
+- **Get started** no longer covers the overview of a workspace that only collects errors. Enter in the release filter
+  waits for the list of what was typed. The audit log names four more settings. Removing a member warns about a storage
+  change only when it is theirs.
+
 ## v0.4.2
 
 - HTTP checks can judge the answer itself: up to 10 conditions on a JSON field, a header or the body. A failed check

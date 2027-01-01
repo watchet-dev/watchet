@@ -367,6 +367,10 @@ func (s *Scheduler) Stop(ctx context.Context) error
   answer to either, "no such name" included, means that it can, so the broken domain of one site still counts. A server
   that only reports failures (SERVFAIL, REFUSED) does not count as an answer: a forwarder says so when the servers
   behind it are silent. No answer → the result is stored as offline (`S2-RUN-3`). The same holds for SSL runs.
+- **S2-RUN-10** From the first check of `S2-RUN-8` that got no answer the hub asks its name servers every 30 s for a
+  random name under `example.com`; without such a check it asks nothing. Health component `name_servers` fails once they
+  have been silent for more than 2 min, so `hub_health` tells the hub admins that checks by name do not count, and is good
+  again after 2 min of answers. A hub without any connection is the matter of `network` (S1-NET-3) and ends the count.
 - **S2-RUN-9** A run whose workspace is not `active` starts no probe and stores nothing, also in the moment between the
   commit of a suspension and the removal of its plans.
 

@@ -485,6 +485,55 @@ VALUES ('cpu-override','one','CPU','cpu','server','server',90,0,1,1,1)`)
 	}
 }
 
+func TestS3_THR_6_ClockSetBackStartsTheStateAnew(t *testing.T) {
+	d, s, session, c := fixtureIngest(t, false)
+	ctx := t.Context()
+	if err := s.alerts.Seed(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Write(ctx, func(tx *db.Tx) error {
+		_, err := tx.ExecContext(tx.Context(), `UPDATE servers SET docker_enabled=1, docker_history=1 WHERE id='server'`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	observe := func(cpu float64, used int64, state string) {
+		t.Helper()
+		c.Advance(10 * time.Second)
+		writeEvaluationFixture(t, d, s, &ingestItem{session: session, peer: session.peer, receivedMS: c.Now().UnixMilli(), samples: []sample{{
+			metricRow: metricRow{ts: c.Now().Unix(), cpu: &cpu},
+			disks:     []observedDisk{{Mount: "/", Used: ptr(used), Avail: ptr(100 - used), Total: ptr(int64(100))}},
+			docker:    &dockerState{State: "ok"}, containers: []observedContainer{{Name: "app", State: state, CPU: ptr(1.5)}},
+		}}})
+	}
+	observe(10, 10, "running")
+	// The fake clock cannot go back, so the state moves ahead: this is what the hub holds after the step.
+	const ahead = int64(3 * 3600)
+	last := s.latest["server"]
+	last.sample.ts, last.evaluation.lastTS, last.history.ts = last.sample.ts+ahead, last.evaluation.lastTS+ahead, last.history.ts+ahead
+	last.diskTS, last.dockerTS = last.diskTS+ahead, last.dockerTS+ahead
+	s.latest["server"] = last
+	for range 14 {
+		observe(99, 99, "exited")
+	}
+	var kinds string
+	var minutes int
+	if err := d.Reader().QueryRowContext(ctx, `SELECT (SELECT coalesce(group_concat(kind), '') FROM (SELECT kind FROM incidents
+		WHERE state='open' ORDER BY kind)), (SELECT count(DISTINCT ts) FROM container_metrics_1m)`).Scan(&kinds, &minutes); err != nil {
+		t.Fatal(err)
+	}
+	if kinds != "container_down,disk" || minutes < 3 {
+		t.Errorf("open incidents %q, %d minutes of container history", kinds, minutes)
+	}
+	latest, err := s.Latest(ctx, "one", "server")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if last := s.latest["server"]; *last.sample.cpu != 99 || last.containers[0].State != "exited" || latest.ClockSkew != nil {
+		t.Errorf("the values from before stay: %+v", last)
+	}
+}
+
 func TestS3_ING_3_LowDiskStillEvaluatesAlerts(t *testing.T) {
 	d, s, session, c := fixtureIngest(t, true)
 	ctx := t.Context()

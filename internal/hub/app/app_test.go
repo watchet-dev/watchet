@@ -201,7 +201,7 @@ func TestS0_BAK_2_LeftoversOfAKilledHubAreRemoved(t *testing.T) {
 		t.Fatal(err)
 	}
 	mine := []string{"backups/.backup-123/.watchet.db.tmp", ".restore-123/watchet.db", ".pre-1.0.0-from-v3.db.tmp", ".encryption-key-123"}
-	others := []string{"backups/notes", "backups/.backup", "pre-1.0.0-from-v3.db", "pre-restore-20260102T000000Z.db", ".restore"}
+	others := []string{"backups/notes", "backups/.backup", "pre-1.0.0-from-v3-20260101T000000Z.db", "pre-restore-20260102T000000Z.db", ".restore"}
 	for _, name := range slices.Concat(mine, others) {
 		path := filepath.Join(dir, name)
 		if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o700), os.WriteFile(path, []byte("x"), 0o600)); err != nil {

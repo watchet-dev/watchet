@@ -20,24 +20,27 @@ The tools sit on top of the [public API](../stage-26/00-public-api.md): each cal
   (`S26-ACC-7`). A tool that runs into the limit says when to try again.
 - **S27-SRV-4** A refusal of a route is an error of the tool with the message and the code of the API and the fields that
   are wrong. When a right is missing it says where a token with more rights is made.
+- **S27-SRV-5** A panic inside a tool is an error of that tool and a line in the hub's log; the hub goes on.
 
 ## Tools
 
 - **S27-TLS-1** Twelve tools read: `get_overview`, `list_sites`, `get_site`, `list_certificates`, `list_servers`,
   `get_server`, `list_incidents`, `list_issues`, `get_issue`, `list_backups`, `list_heartbeats` and `list_status_pages`.
-  They are marked read-only. Times are in RFC 3339 and UTC. The history of a server's load is averaged down to at most 48
+  They are marked read-only. `get_overview` names the areas that could not be read. Times are in RFC 3339 and UTC. The history of a server's load is averaged down to at most 48
   points.
 - **S27-TLS-2** Eight tools change something: `maintenance` (`maintenance.manage`), `mute` (`sites.manage`,
   `servers.manage` or `heartbeats.manage`, by what is muted), `acknowledge_incident` (`alerts.manage`), `check_site`,
   `save_site` and `save_certificate` (`sites.manage`), `save_heartbeat` (`heartbeats.manage`) and `save_status_page`
   (`status.manage`). No tool deletes anything, whatever the token may do, and none changes alert rules.
 - **S27-TLS-3** `maintenance` starts maintenance of the whole workspace or of named objects now, or ends it. A repeated
-  start with the same `request_id` starts no second one. The end needs no ID while only one is running.
+  start, the same call with the same `request_id`, starts no second one, and is refused once that maintenance is over. The
+  end needs no ID while only one is running.
 - **S27-TLS-4** `mute` silences a site, a certificate, a server or a heartbeat for up to a year; 0 minutes end the
   silence. The audit log names the token, as for any other request.
 - **S27-TLS-5** `save_site`, `save_certificate`, `save_heartbeat` and `save_status_page` create an object, or with its `id`
-  change only the settings that are given. A repeated create of a site, a heartbeat or a status page with the same
-  `request_id` makes no second one and answers with the first; a second certificate for the same address is refused.
+  change only the settings that are given. A repeated create of a site, a heartbeat or a status page, the same call with the
+  same `request_id`, makes no second one and answers with the first; another call with that `request_id` makes another
+  object. A second certificate for the same address is refused.
 - **S27-TLS-6** `save_site` makes HTTP, TCP, ping and DNS checks, with [conditions](../../../sites.md#conditions-on-the-response)
   on a response. `get_site` shows every setting the tool can change.
 - **S27-TLS-7** `save_status_page` leaves a new page off unless it is told to turn it on. Its answer and `list_status_pages`

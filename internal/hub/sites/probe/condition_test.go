@@ -261,3 +261,54 @@ func TestS23_CHK_1_TimeoutEndsTheConditions(t *testing.T) {
 		t.Errorf("a met condition after the timeout: %q", got)
 	}
 }
+
+func TestS23_CHK_6_LargeArraysAreCheap(t *testing.T) {
+	doc := []byte(`{"n":[` + strings.Repeat("1,", 1<<19-16) + `2.50]}`)
+	// search returns the best of three times that ten conditions take.
+	search := func(value, want string) time.Duration {
+		conditions := make([]Condition, 10)
+		for i := range conditions {
+			conditions[i] = Condition{Source: FromJSON, Name: "n", Op: OpContains, Value: value}
+		}
+		best := time.Hour
+		for range 3 {
+			start := time.Now()
+			if got := checkConditions(t.Context(), conditions, nil, doc); !strings.HasPrefix(got, want) || (got == "") != (want == "") {
+				t.Fatalf("contains %s: %q", value, got)
+			}
+			best = min(best, time.Since(start))
+		}
+		return best
+	}
+	// The first condition that fails ends the check, so the pass over the array without numbers is a tenth.
+	pass, numbers := 10*search("x", "condition 1"), search("2.5", "")
+	if numbers > 5*pass {
+		t.Errorf("ten numbers took %v, ten plain passes %v", numbers, pass)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if hasElement(ctx, []byte("["+strings.Repeat("1,", 9000)+"7]"), "7") {
+		t.Error("the search goes on after the end of the check")
+	}
+}
+
+func TestS23_CHK_4_ElementsCompareAsFields(t *testing.T) {
+	for _, tc := range []struct {
+		array, want string
+		found       bool
+	}{
+		{`["a\u0062","x"]`, "ab", true},
+		{`["x"]`, `"x"`, false},
+		{`[1.0]`, "1", true},
+		{`["1"]`, "1", true},
+		{`["1.0"]`, "1", false},
+		{`[9007199254740992]`, "9007199254740993", false},
+		{`[true,null]`, "null", true},
+		{`[[1],{"a":1}]`, "1", false},
+		{`[1e999]`, "2e999", false},
+	} {
+		if got := hasElement(t.Context(), []byte(tc.array), tc.want); got != tc.found {
+			t.Errorf("%s contains %s: %v", tc.array, tc.want, got)
+		}
+	}
+}

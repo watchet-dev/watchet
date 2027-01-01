@@ -399,7 +399,9 @@ func (a *App) initRegistries() {
 		return settings.NetcheckTargetList(values.NetcheckTargets), err
 	}, dial)
 	a.Alerting = alerting.New(a.DB, a.Clock, a.Log, func() string { public, _ := a.origins(); return public })
-	a.Notify = notify.New(a.DB, a.Keys, a.Clock, a.Log, notify.Network{Online: a.Netcheck.Online, OnOnline: a.Netcheck.OnChange})
+	a.Notify = notify.New(a.DB, a.Keys, a.Clock, a.Log, notify.Network{
+		Online: a.Netcheck.Online, OnOnline: a.Netcheck.OnChange, NamesSilent: func() bool { return a.Sites.NamesSilent() },
+	})
 	a.Notify.SetChannelHealth(a.Alerting)
 	a.Alerting.SetWake(a.Notify.Wake)
 	a.Alerting.SetNotifierLookup(a.Notify.SendDirect)

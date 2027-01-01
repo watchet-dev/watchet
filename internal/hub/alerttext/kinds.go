@@ -189,6 +189,7 @@ var components = map[string]text{
 	"egress_addresses": {"list of the hub's own addresses", "список собственных адресов хаба"},
 	"maintenance":      {"hourly cleanup", "ежечасная очистка"},
 	"metrics_rollup":   {"processing of server metrics", "обработка метрик серверов"},
+	"name_servers":     {"name lookups (DNS)", "поиск адресов по именам (DNS)"},
 	"network":          {"internet connection", "подключение к интернету"},
 }
 
