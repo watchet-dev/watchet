@@ -76,5 +76,6 @@ func (s Server) build(c *caller, token auth.APIToken, workspace workspaces.Works
 	})
 	c.readTools(server)
 	c.changeTools(server, token)
+	c.saveTools(server, token)
 	return server
 }

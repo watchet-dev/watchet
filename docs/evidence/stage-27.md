@@ -10,6 +10,12 @@ Owner, 2026-12-31:
 - Application errors go out without the data of visitors: message, stack trace and tags only.
 - An assistant changes only what its token allows, and a new token allows nothing. It never deletes.
 
+Owner, 2027-01-01:
+
+- An assistant also creates and changes sites, certificates, heartbeats and status pages: these are everyday actions, and
+  the tick of the token guards them. One tool does both for each, so the list stays short.
+- Alert rules stay out.
+
 ## Manual checks
 
 | ID | Steps | Result | Date | Commit |

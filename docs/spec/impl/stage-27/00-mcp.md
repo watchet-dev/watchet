@@ -1,6 +1,7 @@
 # Stage 27. MCP server
 
-AI assistants ask Watchet what is wrong and act on it: "which sites were down this week", "mute server X for an hour".
+AI assistants ask Watchet what is wrong and act on it: "which sites were down this week", "mute server X for an hour",
+"watch these three domains".
 They speak the [Model Context Protocol](https://modelcontextprotocol.io) with the hub itself, there is nothing else to
 install. The owner's decisions are in [the evidence file](../../../evidence/stage-27.md#decisions), the user guide is
 [mcp.md](../../../mcp.md).
@@ -22,16 +23,25 @@ The tools sit on top of the [public API](../stage-26/00-public-api.md): each cal
 
 ## Tools
 
-- **S27-TLS-1** Ten tools read: `get_overview`, `list_sites`, `get_site`, `list_servers`, `get_server`, `list_incidents`,
-  `list_issues`, `get_issue`, `list_backups` and `list_heartbeats`. They are marked read-only. Times are in RFC 3339 and
-  UTC. The history of a server's load is averaged down to at most 48 points.
-- **S27-TLS-2** Four tools change something: `maintenance` (`maintenance.manage`), `mute` (`sites.manage`,
-  `servers.manage` or `heartbeats.manage`, by what is muted), `acknowledge_incident` (`alerts.manage`) and `check_site`
-  (`sites.manage`). No tool deletes anything, whatever the token may do.
+- **S27-TLS-1** Twelve tools read: `get_overview`, `list_sites`, `get_site`, `list_certificates`, `list_servers`,
+  `get_server`, `list_incidents`, `list_issues`, `get_issue`, `list_backups`, `list_heartbeats` and `list_status_pages`.
+  They are marked read-only. Times are in RFC 3339 and UTC. The history of a server's load is averaged down to at most 48
+  points.
+- **S27-TLS-2** Eight tools change something: `maintenance` (`maintenance.manage`), `mute` (`sites.manage`,
+  `servers.manage` or `heartbeats.manage`, by what is muted), `acknowledge_incident` (`alerts.manage`), `check_site`,
+  `save_site` and `save_certificate` (`sites.manage`), `save_heartbeat` (`heartbeats.manage`) and `save_status_page`
+  (`status.manage`). No tool deletes anything, whatever the token may do, and none changes alert rules.
 - **S27-TLS-3** `maintenance` starts maintenance of the whole workspace or of named objects now, or ends it. A repeated
   start with the same `request_id` starts no second one. The end needs no ID while only one is running.
 - **S27-TLS-4** `mute` silences a site, a certificate, a server or a heartbeat for up to a year; 0 minutes end the
   silence. The audit log names the token, as for any other request.
+- **S27-TLS-5** `save_site`, `save_certificate`, `save_heartbeat` and `save_status_page` create an object, or with its `id`
+  change only the settings that are given. A repeated create of a site, a heartbeat or a status page with the same
+  `request_id` makes no second one and answers with the first; a second certificate for the same address is refused.
+- **S27-TLS-6** `save_site` makes HTTP, TCP, ping and DNS checks, with [conditions](../../../sites.md#conditions-on-the-response)
+  on a response. `get_site` shows every setting the tool can change.
+- **S27-TLS-7** `save_status_page` leaves a new page off unless it is told to turn it on. Its answer and `list_status_pages`
+  hold the address of each page on the hub.
 
 ## What assistants see
 
@@ -42,6 +52,9 @@ The tools sit on top of the [public API](../stage-26/00-public-api.md): each cal
 - **S27-SEC-2** Every listed field exists in the API reference; a test fails when one is renamed.
 - **S27-SEC-3** Lists and descriptions are marked as private to the caller, so no cache on the way hands one token's tools or
   workspace name to another.
+- **S27-SEC-4** The headers, the body and the switch that skips the verification of TLS cannot be set through `save_site`. The
+  address of a site that sends a body or headers does not move to another origin: that would send them to a server of the
+  assistant's choice.
 
 ## Interface
 

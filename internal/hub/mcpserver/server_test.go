@@ -162,7 +162,12 @@ func TestS27_SRV_2_S27_TLS_2_ToolsFollowTheRights(t *testing.T) {
 		"deploy":   {[]string{workspaces.PermMaintenanceManage}, []string{"maintenance"}},
 		"servers":  {[]string{workspaces.PermServersManage}, []string{"mute"}},
 		"projects": {[]string{workspaces.PermErrorsProjects}, nil},
-		"all":      {workspaces.TokenPermissions, []string{"acknowledge_incident", "check_site", "maintenance", "mute"}},
+		"sites":    {[]string{workspaces.PermSitesManage}, []string{"check_site", "mute", "save_certificate", "save_site"}},
+		"beats":    {[]string{workspaces.PermHeartbeatsManage}, []string{"mute", "save_heartbeat"}},
+		"pages":    {[]string{workspaces.PermStatusManage}, []string{"save_status_page"}},
+		"all": {workspaces.TokenPermissions, []string{
+			"acknowledge_incident", "check_site", "maintenance", "mute", "save_certificate", "save_heartbeat", "save_site", "save_status_page",
+		}},
 	} {
 		var reading, changing []string
 		for _, tool := range f.tools(f.token(name, tc.keys...)) {
@@ -173,8 +178,8 @@ func TestS27_SRV_2_S27_TLS_2_ToolsFollowTheRights(t *testing.T) {
 			}
 		}
 		slices.Sort(changing)
-		if len(reading) != 10 || !slices.Equal(changing, tc.tools) {
-			t.Errorf("%s: %d reading tools, changing %v, want 10 and %v", name, len(reading), changing, tc.tools)
+		if len(reading) != 12 || !slices.Equal(changing, tc.tools) {
+			t.Errorf("%s: %d reading tools, changing %v, want 12 and %v", name, len(reading), changing, tc.tools)
 		}
 	}
 }

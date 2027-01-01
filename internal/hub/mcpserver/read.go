@@ -66,6 +66,11 @@ type sitesInput struct {
 	Query  string `json:"query,omitempty" jsonschema:"part of the name or the address"`
 }
 
+type certificatesInput struct {
+	paging
+	State string `json:"state,omitempty" jsonschema:"pending, ok, expiring, expired, invalid or error"`
+}
+
 type serversInput struct {
 	paging
 	Query string `json:"query,omitempty" jsonschema:"part of the name"`
@@ -107,6 +112,11 @@ func (c *caller) readTools(s *mcp.Server) {
 			return c.page("sites.SiteItem", "/sites", with(in.query(), "status", in.Status, "q", in.Query))
 		})
 	add(s, reading("get_site", "Site", "One site: its check settings, uptime for several periods, certificate and latest incidents."), c.site)
+	add(s, reading("list_certificates", "Certificates",
+		"TLS certificates, the first to expire first: when each and its domain end, and what is wrong with it."),
+		func(in certificatesInput) (any, error) {
+			return c.page("sites.TargetView", "/ssl", with(in.query(), "state", in.State))
+		})
 	add(s, reading("list_servers", "Servers", "Servers with their connection and current CPU, memory, disk and load."), c.servers)
 	add(s, reading("get_server", "Server", "One server: current metrics, disks, containers, and the history of its load."), c.server)
 	add(s, reading("list_incidents", "Incidents", "Incidents, newest first: what broke, why, when it began and ended."),
@@ -121,6 +131,7 @@ func (c *caller) readTools(s *mcp.Server) {
 	add(s, reading("list_backups", "Database backups", "Backup jobs of databases: schedule, last result, last success, size."), c.backups)
 	add(s, reading("list_heartbeats", "Heartbeats", "Monitors of scheduled jobs, which report to the hub: status, last report, when the next is due."),
 		func(in paging) (any, error) { return c.page("heartbeats.View", "/heartbeats", in.query()) })
+	add(s, reading("list_status_pages", "Status pages", "Public status pages with their settings, what each shows and its address on the hub."), c.statusPages)
 }
 
 func (c *caller) page(kind, route string, query url.Values) (any, error) {
@@ -342,6 +353,18 @@ func exceptions(raw any) []object {
 		out[i]["frames"] = list("errtrack.Frame", frames[max(0, len(frames)-maxFrames):])
 	}
 	return out
+}
+
+func (c *caller) statusPages(noInput) (any, error) {
+	overview, err := c.get("/status-pages", nil)
+	if err != nil {
+		return nil, err
+	}
+	out := page("status.Page", overview)
+	for _, item := range out["items"].([]object) {
+		withAddress(item)
+	}
+	return out, nil
 }
 
 func (c *caller) backups(in backupsInput) (any, error) {

@@ -19,11 +19,12 @@ var views = map[string][]string{
 	"sites.SiteView": {
 		"id", "name", "type", "url", "host", "port", "tags", "status", "status_since_ms", "paused", "muted_until_ms", "last_check_ms",
 		"last_latency_ms", "last_status_code", "last_error", "uptime_24h", "method", "interval_s", "timeout_ms", "expected_status",
-		"keyword", "keyword_mode", "fail_threshold", "latency_threshold_ms", "dns_type", "dns_mode", "dns_records",
+		"keyword", "keyword_mode", "conditions", "follow_redirects", "fail_threshold", "latency_threshold_ms", "check_ssl", "check_domain",
+		"dns_type", "dns_mode", "dns_records", "dns_server",
 	},
 	"sites.TargetView": {
 		"id", "host", "port", "enabled", "issuer", "not_after_ms", "chain_valid", "hostname_ok", "error", "domain", "domain_expires_ms",
-		"domain_error", "muted_until_ms", "last_checked_ms",
+		"domain_error", "muted_until_ms", "last_checked_ms", "warn_days", "check_domain",
 	},
 	"sites.CheckResult": {"ts_ms", "ok", "status_code", "latency_ms", "error"},
 	"servers.Server": {
@@ -53,6 +54,9 @@ var views = map[string][]string{
 	"heartbeats.View": {
 		"id", "name", "schedule_kind", "period_s", "cron", "time_zone", "grace_s", "status", "status_since_ms", "paused",
 		"muted_until_ms", "last_ping_ms", "last_ping_kind", "last_duration_ms", "next_due_ms",
+	},
+	"status.Page": {
+		"id", "code", "slug", "title", "intro", "lang", "time_zone", "enabled", "indexed", "hide_incidents", "items",
 	},
 	"windows.Window": {"id", "name", "duration_min", "all", "items", "next_start_ms"},
 	"windows.Run":    {"id", "name", "all", "items", "start_ms", "end_ms"},
