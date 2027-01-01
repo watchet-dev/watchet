@@ -170,6 +170,24 @@ func (s *Spool) Drop(id string) bool {
 	return true
 }
 
+// DropOlder removes the frames queued before id that same picks: the newer one says everything they said.
+func (s *Spool) DropOlder(id string, same func(proto.Envelope) bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, i := range slices.Clone(s.items) {
+		if i.id == id {
+			return
+		}
+		if e, ok := s.read(i.id); !ok || !same(e) {
+			continue
+		}
+		index := slices.IndexFunc(s.items, func(queued item) bool { return queued.id == i.id })
+		if err := s.remove(index); err != nil {
+			slog.Warn("cannot remove a spool file", "id", i.id, "error", err)
+		}
+	}
+}
+
 func (s *Spool) Ack(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

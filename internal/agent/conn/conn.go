@@ -128,6 +128,18 @@ func (c *Client) Send(ctx context.Context, e proto.Envelope) error {
 	return session.Send(ctx, e)
 }
 
+// stateReport returns the name of a report that holds the whole state of its module. A refused one that goes out again
+// after a newer one would bring the old state back, so only the newest stays queued (S1-AGT-14).
+func stateReport(e proto.Envelope) string {
+	var report struct {
+		Name string `json:"name"`
+	}
+	if e.Type != "report" || json.Unmarshal(e.Data, &report) != nil || report.Name != "backup.agent_status" {
+		return ""
+	}
+	return report.Name
+}
+
 // Durable records the frame before trying the current session. A write failure
 // leaves the frame queued for the next welcome.
 func (c *Client) Durable(ctx context.Context, e proto.Envelope) error {
@@ -142,6 +154,9 @@ func (c *Client) Durable(ctx context.Context, e proto.Envelope) error {
 	defer c.mu.Unlock()
 	if err := c.Spool.Put(e); err != nil {
 		return err
+	}
+	if name := stateReport(e); name != "" {
+		c.Spool.DropOlder(e.ID, func(queued proto.Envelope) bool { return stateReport(queued) == name })
 	}
 	if session := c.currentSession(); session != nil {
 		ctx, cancel := clock.WithTimeout(ctx, c.Clock, 5*time.Second)
