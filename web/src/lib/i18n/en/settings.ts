@@ -196,5 +196,28 @@ export default {
 	'settings.members.totp_on_hint': 'Two-factor sign-in is on',
 	'settings.members.totp_off': 'No 2FA',
 	'settings.members.totp_off_hint': 'Two-factor sign-in is off',
-	'settings.error.totp_not_enabled': 'Turn on two-factor sign-in for your own account first.'
+	'settings.error.totp_not_enabled': 'Turn on two-factor sign-in for your own account first.',
+
+	'settings.tab.tokens': 'API tokens',
+	'settings.tokens.intro':
+		'Tokens members made for their scripts in this workspace. Nobody can see a token itself, only revoke it.',
+	'settings.tokens.to_account': 'My tokens',
+	'settings.tokens.empty': 'No API tokens',
+	'settings.tokens.empty_text': 'Members create them in their account to use Watchet from scripts.',
+	'settings.tokens.reads': 'read-only',
+	'settings.tokens.changes': 'can change: {areas}',
+	'settings.tokens.deletes': 'may delete',
+	'settings.tokens.expired': 'Expired',
+	'settings.tokens.used': 'last used',
+	'settings.tokens.unused': 'never used',
+	'settings.tokens.until': 'valid until {date}',
+	'settings.tokens.ended': 'expired {date}',
+	'settings.tokens.no_end': 'no end date',
+	'settings.tokens.revoke': 'Revoke',
+	'settings.tokens.revoke_title': 'Revoke “{name}”?',
+	'settings.tokens.revoke_text':
+		'Whatever uses this token stops working at once. This cannot be undone.',
+	'settings.tokens.revoked': 'Token “{name}” revoked',
+	'settings.audit.prefix.token.': 'API tokens',
+	'settings.audit.token': 'with the token “{name}”'
 };

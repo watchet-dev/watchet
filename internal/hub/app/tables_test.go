@@ -27,6 +27,7 @@ const (
 var tables = map[string]table{
 	"agent_commands":           {"gateway", ""},
 	"alert_rule_channels":      {"alerting/api", ""},
+	"api_tokens":               {"auth", ""},
 	"alert_rules":              {"alerting", ""},
 	"audit_log":                {"access", "ages out by the retention of the audit log"},
 	"backup_hub_bucket":        {"backups", hubWide},

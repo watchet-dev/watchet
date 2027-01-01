@@ -40,13 +40,20 @@ func (a Routes) Register(r *httpx.Router) error {
 	}
 	r.Handle("GET /api/watchet/status/{code}", access.Public, a.public, httpx.Shared())
 	ws := r.Workspace("/api/watchet/w/{ws}")
-	ws.Handle("GET /status-pages", access.Member, a.list)
-	ws.Handle("POST /status-pages", manage, a.create)
-	ws.Handle("PATCH /status-pages/{id}", manage, a.update)
-	ws.Handle("DELETE /status-pages/{id}", manage, a.remove)
-	ws.Handle("GET /incidents/{id}/messages", access.Member, a.messages)
-	ws.Handle("POST /incidents/{id}/messages", manage, a.addMessage)
-	ws.Handle("DELETE /incidents/{id}/messages/{message}", manage, a.removeMessage)
+	ws.Handle("GET /status-pages", access.Member, a.list,
+		httpx.Open("List status pages"))
+	ws.Handle("POST /status-pages", manage, a.create,
+		httpx.Open("Create a status page"))
+	ws.Handle("PATCH /status-pages/{id}", manage, a.update,
+		httpx.Open("Change a status page"))
+	ws.Handle("DELETE /status-pages/{id}", manage, a.remove,
+		httpx.Open("Delete a status page"))
+	ws.Handle("GET /incidents/{id}/messages", access.Member, a.messages,
+		httpx.Open("List the public messages of an incident"))
+	ws.Handle("POST /incidents/{id}/messages", manage, a.addMessage,
+		httpx.Open("Add a public message to an incident"))
+	ws.Handle("DELETE /incidents/{id}/messages/{message}", manage, a.removeMessage,
+		httpx.Open("Delete a public message of an incident"))
 	return nil
 }
 

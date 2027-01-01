@@ -39,6 +39,13 @@ var AllPermissions = []string{
 	PermErrorsTriage, PermAlertsManage, PermBackupsManage, PermBackupsRestore,
 }
 
+// TokenPermissions lists the keys an API token may carry (S26-TOK-2). The others guard routes that no token opens:
+// members, invites, commands to servers and the restore of dumps.
+var TokenPermissions = []string{
+	PermServersManage, PermSitesManage, PermHeartbeatsManage, PermGroupsManage, PermMaintenanceManage, PermStatusManage,
+	PermErrorsProjects, PermErrorsTriage, PermAlertsManage, PermBackupsManage,
+}
+
 // NormalizePermissions validates keys and returns them deduplicated in registry order.
 func NormalizePermissions(keys []string) ([]string, bool) {
 	out := make([]string, 0, len(keys))

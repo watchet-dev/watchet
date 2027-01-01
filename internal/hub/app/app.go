@@ -381,6 +381,7 @@ func (a *App) initRegistries() {
 			public, _ := a.origins()
 			return a.Access.Authenticate(r, strings.HasPrefix(public, "https://"))
 		},
+		AuthenticateToken:   a.Access.AuthenticateToken,
 		AuthenticateMachine: a.Access.AuthenticateMachine,
 		ResolveWorkspace:    a.Access.ResolveWorkspace,
 	})

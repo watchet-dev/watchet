@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Workspace settings: Members, Invites, Audit log, and Security for the owner (S18-WS-1).
+	// Workspace settings: Members, Invites, Audit log, and for the owner API tokens (S26-OWN-1) and Security (S18-WS-1).
 	import { untrack } from 'svelte';
 	import { page } from '$app/state';
 	import type { WorkspaceSummary } from '#lib/components/settings/workspace.js';
@@ -9,6 +9,7 @@
 	import InvitesTab from '#lib/components/settings/InvitesTab.svelte';
 	import MembersTab from '#lib/components/settings/MembersTab.svelte';
 	import SecurityTab from '#lib/components/settings/SecurityTab.svelte';
+	import TokensTab from '#lib/components/settings/TokensTab.svelte';
 	import Callout from '#lib/components/common/Callout.svelte';
 	import PageHeader from '#lib/components/common/PageHeader.svelte';
 	import Tabs from '#lib/components/common/Tabs.svelte';
@@ -35,7 +36,12 @@
 		{ id: 'members', label: t('settings.tab.members') },
 		...(canInvite ? [{ id: 'invites', label: t('settings.tab.invites') }] : []),
 		{ id: 'audit', label: t('settings.tab.audit') },
-		...(role === 'owner' ? [{ id: 'security', label: t('settings.tab.security') }] : [])
+		...(role === 'owner'
+			? [
+					{ id: 'tokens', label: t('settings.tab.tokens') },
+					{ id: 'security', label: t('settings.tab.security') }
+				]
+			: [])
 	]);
 	let active = $state(page.url.searchParams.get('tab') ?? 'members');
 	const current = $derived(tabs.some((x) => x.id === active) ? active : 'members');
@@ -58,6 +64,8 @@
 			<MembersTab {slug} wsId={workspace?.id ?? null} selfId={auth.me?.user.id ?? ''} />
 		{:else if current === 'invites'}
 			<InvitesTab {slug} wsId={workspace?.id ?? null} />
+		{:else if current === 'tokens'}
+			<TokensTab {slug} />
 		{:else if current === 'security'}
 			<SecurityTab {slug} />
 		{:else}

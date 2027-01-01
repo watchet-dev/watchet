@@ -58,13 +58,16 @@ func (a *Routes) Register(r *httpx.Router) error {
 		return err
 	}
 	ws := r.Workspace(root + "/w/{ws}")
-	ws.Handle("GET /channels", access.Member, a.listChannels)
+	ws.Handle("GET /channels", access.Member, a.listChannels,
+		httpx.Open("List notification channels, their secrets hidden", "limit", "cursor"))
 	ws.Handle("POST /channels", alertsManage, a.createChannel)
-	ws.Handle("GET /channels/{id}", access.Member, a.getChannel)
+	ws.Handle("GET /channels/{id}", access.Member, a.getChannel,
+		httpx.Open("Read a notification channel, its secrets hidden"))
 	ws.Handle("PATCH /channels/{id}", alertsManage, a.patchChannel)
 	ws.Handle("DELETE /channels/{id}", alertsManage, a.deleteChannel)
 	ws.Handle("POST /channels/{id}/test", alertsManage, a.testChannel)
-	ws.Handle("GET /notifications", access.Member, a.listDeliveries)
+	ws.Handle("GET /notifications", access.Member, a.listDeliveries,
+		httpx.Open("List sent notifications, newest first", "incident", "channel", "event", "ok", "limit", "cursor"))
 	hub := root + "/hub"
 	r.Handle("GET "+hub+"/channels", access.Admin, a.listChannels)
 	r.Handle("POST "+hub+"/channels", access.Admin, a.createChannel)
@@ -90,7 +93,9 @@ func scopeOf(ctx context.Context) scope {
 	if !ok {
 		return scope{manage: HubManage, test: HubManage}
 	}
-	return scope{id: &ws.ID, target: ws.ID, observer: role == "observer", manage: "channel.manage", test: "channel.test"}
+	// An API token without the right to manage alerts sees the addresses of channels masked, as an observer does.
+	masked := role == "observer" || access.TokenFrom(ctx) != nil && !access.Allowed(ctx, workspaces.PermAlertsManage)
+	return scope{id: &ws.ID, target: ws.ID, observer: masked, manage: "channel.manage", test: "channel.test"}
 }
 
 func (s scope) workspaceID() string {

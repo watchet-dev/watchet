@@ -49,6 +49,11 @@ type Bulk struct {
 
 // Check validates a request against the actions of its type; a move's group must be in the workspace.
 func Check(ctx context.Context, q db.Querier, ws string, req Request, now time.Time, actions ...string) (Bulk, error) {
+	if req.Action == Delete {
+		if err := access.MayDelete(ctx); err != nil {
+			return Bulk{}, err
+		}
+	}
 	bad := &httpx.Error{Status: http.StatusBadRequest, Code: "bad_request", Message: "invalid bulk request"}
 	if !slices.Contains(actions, req.Action) || len(req.IDs) == 0 || len(req.IDs) > MaxBulk ||
 		req.GroupID != nil && req.Action != Move || req.MutedUntilMS != nil && req.Action != Mute {

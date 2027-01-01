@@ -258,8 +258,12 @@ func TestS0_BAK_3_S0_BAK_7_OversizeDatabaseIsRefused(t *testing.T) {
 	}
 }
 
-func TestS0_BAK_7_S0_BAK_8_S0_BAK_9_restore(t *testing.T) {
+func TestS0_BAK_7_S0_BAK_8_S0_BAK_9_S26_TOK_8_restore(t *testing.T) {
 	h, a := fixture(t)
+	h.Exec(t, "INSERT INTO workspaces (id, name, slug, status, created, updated) VALUES ('w1', 'One', 'one', 'active', 0, 0)")
+	h.Exec(t, "INSERT INTO workspace_members (workspace_id, user_id, role, created, updated) SELECT 'w1', id, 'owner', 0, 0 FROM users")
+	h.Exec(t, `INSERT INTO api_tokens (id, workspace_id, user_id, name, token_hash, permissions, can_delete, created_ms)
+		SELECT 'token', 'w1', id, 'script', randomblob(32), '[]', 0, 0 FROM users`)
 	admin := h.Login(apptest.AdminEmail, apptest.Password)
 	if r := admin.Do("POST", backups, nil); r.Status() != 201 {
 		t.Fatalf("create: %d %s", r.Status(), r.Code())
@@ -292,8 +296,8 @@ func TestS0_BAK_7_S0_BAK_8_S0_BAK_9_restore(t *testing.T) {
 		t.Fatal(err)
 	}
 	var sessionCount int
-	if err := d.Reader().QueryRowContext(ctx, "SELECT count(*) FROM sessions").Scan(&sessionCount); err != nil || sessionCount != 0 {
-		t.Fatalf("sessions=%d err=%v", sessionCount, err)
+	if err := d.Reader().QueryRowContext(ctx, "SELECT (SELECT count(*) FROM sessions) + (SELECT count(*) FROM api_tokens)").Scan(&sessionCount); err != nil || sessionCount != 0 {
+		t.Fatalf("sessions and tokens=%d err=%v", sessionCount, err)
 	}
 	var auditCount int
 	if err := d.Reader().QueryRowContext(ctx, "SELECT count(*) FROM audit_log WHERE action='hub.restored' AND actor='cli'").Scan(&auditCount); err != nil || auditCount != 1 {

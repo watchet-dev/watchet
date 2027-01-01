@@ -17,6 +17,8 @@ type NewAuditEntry struct {
 	Actor, IP, Action, TargetType, TargetID string
 	WorkspaceID                             *string
 	Meta                                    string
+	// Token is the name of the API token the action was made with, "" for the interface.
+	Token string
 }
 
 // AuditEntry is a stored audit record.
@@ -34,11 +36,17 @@ func InsertAudit(ctx context.Context, tx *db.Tx, entry NewAuditEntry) (int64, er
 	if len(meta) > 4096 || meta[0] != '{' || !json.Valid([]byte(meta)) {
 		return 0, errors.New("audit meta must be a JSON object of at most 4096 bytes")
 	}
+	columns, values := "", ""
+	args := []any{tx.Now().UnixMilli(), entry.Actor, entry.IP, entry.WorkspaceID, entry.Action, entry.TargetType, entry.TargetID, meta}
+	if entry.Token != "" {
+		// Left out otherwise: a restore writes its entry into the schema of the archive, which may lack the column.
+		columns, values = ", token_name", ", ?"
+		args = append(args, entry.Token)
+	}
 	var id int64
 	err := tx.QueryRowContext(ctx, `
-		INSERT INTO audit_log (ts_ms, actor, ip, workspace_id, action, target_type, target_id, meta)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-		tx.Now().UnixMilli(), entry.Actor, entry.IP, entry.WorkspaceID, entry.Action, entry.TargetType, entry.TargetID, meta).Scan(&id)
+		INSERT INTO audit_log (ts_ms, actor, ip, workspace_id, action, target_type, target_id, meta`+columns+`)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?`+values+`) RETURNING id`, args...).Scan(&id)
 	return id, err
 }
 
@@ -65,6 +73,8 @@ type AuditView struct {
 	Action      string          `json:"action"`
 	Target      AuditTarget     `json:"target"`
 	Meta        json.RawMessage `json:"meta"`
+	// Token names the API token the action was made with, null for the interface (S26-AUD-1).
+	Token *string `json:"token"`
 }
 
 type AuditActor struct {
@@ -112,7 +122,7 @@ func auditQuery(f AuditFilter) (string, []any) {
 		       CASE WHEN a.actor IN ('cli', 'system', 'telegram') THEN a.actor ELSE 'user' END,
 		       CASE WHEN a.actor NOT IN ('cli', 'system', 'telegram') THEN a.actor END, u.name, u.email,
 		       CASE WHEN ? THEN '' ELSE a.ip END,
-		       a.workspace_id, w.slug, a.action, a.target_type, a.target_id, a.meta
+		       a.workspace_id, w.slug, a.action, a.target_type, a.target_id, a.meta, nullif(a.token_name, '')
 		FROM audit_log a
 		LEFT JOIN users u ON u.id = a.actor
 		LEFT JOIN workspaces w ON w.id = a.workspace_id
@@ -137,7 +147,7 @@ func ListAudit(ctx context.Context, q db.Querier, f AuditFilter) (items []AuditV
 		var workspaceID, slug *string
 		var meta string
 		if err := rows.Scan(&row.ID, &row.TimestampMS, &row.Actor.Kind, &row.Actor.ID, &row.Actor.Name, &row.Actor.Email,
-			&row.IP, &workspaceID, &slug, &row.Action, &row.Target.Type, &row.Target.ID, &meta); err != nil {
+			&row.IP, &workspaceID, &slug, &row.Action, &row.Target.Type, &row.Target.ID, &meta, &row.Token); err != nil {
 			return nil, err
 		}
 		if workspaceID != nil && slug != nil {

@@ -4,6 +4,8 @@ CREATE INDEX agent_commands_recent ON agent_commands (server_id, created DESC, i
 CREATE INDEX agent_commands_server ON agent_commands (server_id, state);
 CREATE INDEX alert_rule_channels_channel ON alert_rule_channels (channel_id);
 CREATE UNIQUE INDEX alert_rules_key ON alert_rules (ifnull(workspace_id, ''), kind, target_type, target_id);
+CREATE INDEX api_tokens_member ON api_tokens (workspace_id, user_id);
+CREATE INDEX api_tokens_user ON api_tokens (user_id);
 CREATE INDEX audit_log_ts ON audit_log (ts_ms);
 CREATE INDEX audit_log_workspace ON audit_log (workspace_id, id);
 CREATE INDEX backup_read_tokens_expires ON backup_read_tokens (expires_ms);
@@ -117,6 +119,19 @@ CREATE TABLE alert_rules (
     created      INTEGER NOT NULL,
     updated      INTEGER NOT NULL
 ) STRICT;
+CREATE TABLE api_tokens (
+    id           TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL,
+    user_id      TEXT NOT NULL,
+    name         TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 80),
+    token_hash   BLOB NOT NULL UNIQUE CHECK (length(token_hash) = 32),
+    permissions  TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(permissions) AND json_type(permissions) = 'array'),
+    can_delete   INTEGER NOT NULL DEFAULT 0 CHECK (can_delete IN (0, 1)),
+    created_ms   INTEGER NOT NULL,
+    expires_ms   INTEGER,
+    last_used_ms INTEGER,
+    FOREIGN KEY (workspace_id, user_id) REFERENCES workspace_members (workspace_id, user_id) ON DELETE CASCADE
+) STRICT;
 CREATE TABLE audit_log (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     ts_ms        INTEGER NOT NULL,
@@ -127,7 +142,7 @@ CREATE TABLE audit_log (
     target_type  TEXT NOT NULL DEFAULT '',
     target_id    TEXT NOT NULL DEFAULT '',
     meta         TEXT NOT NULL DEFAULT '{}' CHECK (length(meta) <= 4096)
-) STRICT;
+, token_name TEXT NOT NULL DEFAULT '') STRICT;
 CREATE TABLE backup_hub_bucket (
     id         INTEGER PRIMARY KEY CHECK (id = 1),
     endpoint   TEXT NOT NULL,

@@ -10,6 +10,7 @@ import { formatDateTime } from '#lib/utils/time.js';
 export const ACTION_PREFIXES = [
 	'member.',
 	'invite.',
+	'token.',
 	'workspace.',
 	'site.',
 	'ssl.',

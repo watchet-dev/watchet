@@ -37,8 +37,12 @@ func Audit(ctx context.Context, tx *db.Tx, entry Entry) error {
 		entry.Actor = user.ID
 	}
 	data, _ := ctx.Value(requestKey{}).(requestData)
+	name := ""
+	if token := TokenFrom(ctx); token != nil {
+		name = token.Name
+	}
 	_, err := InsertAudit(ctx, tx, NewAuditEntry{
-		Actor: entry.Actor, IP: data.ip, WorkspaceID: entry.WorkspaceID, Action: entry.Action,
+		Actor: entry.Actor, Token: name, IP: data.ip, WorkspaceID: entry.WorkspaceID, Action: entry.Action,
 		TargetType: entry.TargetType, TargetID: entry.TargetID, Meta: string(meta),
 	})
 	return err

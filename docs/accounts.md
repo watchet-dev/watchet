@@ -17,6 +17,8 @@ Open the menu with your name and choose **Account**:
   other device.
 - **Two-factor sign-in**: see below.
 - **Sessions**: the browsers signed in to your account. Revoke one, or sign out everywhere.
+- **API tokens**: access for your scripts, see [API](api.md). A new password and signing out everywhere leave them
+  working.
 
 Repeated wrong passwords slow sign-in down for that email and address, but never lock the account.
 
@@ -76,6 +78,7 @@ With two-factor sign-in on, these actions ask for a code from the app as well as
   history or how many hub backups are kept;
 - in a workspace: inviting someone, changing a member's role or permissions, removing a member, and for its owner,
   handing the workspace over to another member and no longer requiring two-factor sign-in;
+- creating an [API token](api.md);
 - backup read access (restore commands), allowing a large backup cleanup, replacing the key of a workspace's bucket, and
   proposing or approving a change of where its dumps are stored.
 

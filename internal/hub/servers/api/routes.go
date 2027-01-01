@@ -58,14 +58,20 @@ func (a *Routes) Register(r *httpx.Router) error {
 	a.enrollLimit = ratelimit.New(a.Clock, ratelimit.Rule{Name: "agent_enroll", Events: 10, Per: 15 * time.Minute}, 4096)
 	a.commandLimit = ratelimit.New(a.Clock, ratelimit.Rule{Name: "servers.command", Events: 10, Per: time.Minute}, 4096)
 	ws := r.Workspace("/api/watchet/w/{ws}")
-	ws.Handle("GET /servers", access.Member, a.list)
-	ws.Handle("POST /servers", access.Permitted(workspaces.PermServersManage), a.create)
-	ws.Handle("POST /servers/bulk", access.Permitted(workspaces.PermServersManage), a.bulk)
-	ws.Handle("GET /servers/{id}", access.Member, a.get)
-	ws.Handle("PATCH /servers/{id}", access.Permitted(workspaces.PermServersManage), a.patch)
+	ws.Handle("GET /servers", access.Member, a.list,
+		httpx.Open("List servers", "q", "limit", "cursor"))
+	ws.Handle("POST /servers", access.Permitted(workspaces.PermServersManage), a.create,
+		httpx.Open("Create a server and get the code its agent installs with"))
+	ws.Handle("POST /servers/bulk", access.Permitted(workspaces.PermServersManage), a.bulk,
+		httpx.Open("Move, mute or unmute up to 100 servers"))
+	ws.Handle("GET /servers/{id}", access.Member, a.get,
+		httpx.Open("Read a server"))
+	ws.Handle("PATCH /servers/{id}", access.Permitted(workspaces.PermServersManage), a.patch,
+		httpx.Open("Change a server, or mute it with muted_until_ms"), httpx.Takes(a.Servers.BodyFields))
 	ws.Handle("POST /servers/{id}/rotate-token", access.Permitted(workspaces.PermServersManage), a.rotate, httpx.Confirm(rotate))
 	ws.Handle("DELETE /servers/{id}", access.Permitted(workspaces.PermServersManage), a.delete, httpx.Confirm(remove))
-	ws.Handle("GET /servers/{id}/commands", access.Member, a.listCommands)
+	ws.Handle("GET /servers/{id}/commands", access.Member, a.listCommands,
+		httpx.Open("List the commands a server got, newest first", "state", "name", "limit", "cursor"))
 	ws.Handle("POST /servers/{id}/commands", access.Permitted(workspaces.PermServersCommands), a.runCommand, httpx.Deadline(30*time.Second))
 	r.Handle("POST /api/watchet/agent/enroll", access.Public, a.enroll, httpx.Hosts(httpx.MachineHost), httpx.BodyLimit(4<<10), httpx.PreBody(a.checkEnroll))
 	return nil

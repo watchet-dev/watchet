@@ -7,6 +7,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"reflect"
 	"strconv"
 	"time"
 )
@@ -82,6 +83,9 @@ func retrySeconds(after time.Duration) string {
 
 // JSON writes a JSON response with the given status.
 func JSON(w http.ResponseWriter, status int, v any) error {
+	if rw, ok := w.(*responseWriter); ok && rw.shape != nil && status < 300 {
+		rw.shape(reflect.TypeOf(v))
+	}
 	data, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -139,6 +143,9 @@ func unsupportedMedia() *Error {
 // Decode accepts one validated JSON object.
 func Decode[T interface{ Validate() FieldErrors }](r *http.Request) (T, error) {
 	var value T
+	if record, ok := r.Context().Value(shapeKey{}).(func(reflect.Type)); ok {
+		record(reflect.TypeFor[T]())
+	}
 	err := decode(r, &value, func() FieldErrors { return value.Validate() })
 	return value, err
 }

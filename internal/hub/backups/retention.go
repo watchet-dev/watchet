@@ -184,6 +184,9 @@ func (s *Service) updateRetention(ctx context.Context, tx *db.Tx, identity sched
 		job.RetentionPending, job.RetentionEffectiveMS = nil, nil
 		return change, nil
 	}
+	if err := access.MayDelete(ctx); err != nil { // a shorter retention deletes dumps (S26-ACC-5)
+		return nil, err
+	}
 	newValue := requested.json()
 	effective := tx.Now().Add(7 * 24 * time.Hour).UnixMilli()
 	job.RetentionPending, job.RetentionEffectiveMS = &newValue, &effective

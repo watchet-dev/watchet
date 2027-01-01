@@ -13,8 +13,10 @@ import (
 	"github.com/watchet-dev/watchet/internal/hub/users"
 )
 
+// sessionTouch is a use of a session, or of an API token.
 type sessionTouch struct {
 	id, userID string
+	token      bool
 	at         time.Time
 }
 
@@ -23,7 +25,13 @@ func (s *Service) initTouch() {
 		Name: "session_touch", FlushEvery: 10 * time.Second, MaxRows: 500, QueueCap: 1000, Low: true,
 	}, func(tx *db.Tx, rows []sessionTouch) error {
 		for _, row := range rows {
-			if err := touchSession(tx.Context(), tx, row.userID, row.id, row.at); err != nil && !errors.Is(err, db.ErrNotFound) {
+			var err error
+			if row.token {
+				err = touchAPIToken(tx.Context(), tx, row.id, row.at)
+			} else {
+				err = touchSession(tx.Context(), tx, row.userID, row.id, row.at)
+			}
+			if err != nil && !errors.Is(err, db.ErrNotFound) {
 				return err
 			}
 		}
@@ -85,23 +93,23 @@ func (s *Service) Resolve(ctx context.Context, token string) (Session, users.Use
 	if err != nil {
 		return Session{}, users.User{}, err
 	}
-	if now.UnixMilli()-session.LastSeenMS >= (5 * time.Minute).Milliseconds() {
-		s.enqueueTouch(ctx, session, now)
+	if now.UnixMilli()-session.LastSeenMS >= touchEvery.Milliseconds() {
+		s.enqueueTouch(ctx, sessionTouch{id: session.ID, userID: session.UserID, at: now})
 	}
 	return session, user, nil
 }
 
-func (s *Service) enqueueTouch(ctx context.Context, session Session, now time.Time) {
-	if _, exists := s.touching.LoadOrStore(session.ID, struct{}{}); exists {
+func (s *Service) enqueueTouch(ctx context.Context, touch sessionTouch) {
+	if _, exists := s.touching.LoadOrStore(touch.id, struct{}{}); exists {
 		return
 	}
 	complete := func(err error) {
-		s.touching.Delete(session.ID)
+		s.touching.Delete(touch.id)
 		if err != nil {
 			s.log.DebugContext(ctx, "session touch dropped", "error", err)
 		}
 	}
-	if err := s.touch.Add(sessionTouch{id: session.ID, userID: session.UserID, at: now}, complete); err != nil {
+	if err := s.touch.Add(touch, complete); err != nil {
 		complete(err)
 	}
 }

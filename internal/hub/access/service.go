@@ -30,8 +30,9 @@ func notFound() *Fault {
 	return &Fault{Status: 404, Code: "not_found", Message: "not found"}
 }
 
-// Identity is the caller state needed for policy evaluation. TOTP is whether the caller has two-factor sign-in on.
-type Identity struct{ SignedIn, Admin, TOTP bool }
+// Identity is the caller state needed for policy evaluation. TOTP is whether the caller has two-factor sign-in on,
+// NoDelete whether it is an API token without the switch for deletions.
+type Identity struct{ SignedIn, Admin, TOTP, NoDelete bool }
 
 // WorkspaceAccess is the caller's access to the requested workspace. Developer is true for the owner too;
 // Permissions holds the caller's effective keys.
@@ -118,10 +119,11 @@ func New(d *db.DB, a *auth.Service) *Service {
 // Freeze closes both registries after module registration.
 func (s *Service) Freeze() { s.frozen = true }
 
-// Principal holds one authenticated browser or machine identity.
+// Principal holds one authenticated identity: a browser session, an API token of its user, or a machine.
 type Principal struct {
 	User    users.User
 	Session auth.Session
+	Token   *auth.APIToken
 	Machine string
 	Agent   *Agent
 }
@@ -148,8 +150,9 @@ type (
 )
 
 type workspaceContext struct {
-	workspace workspaces.Workspace
-	role      string
+	workspace   workspaces.Workspace
+	role        string
+	permissions []string
 }
 
 type requestData struct {
@@ -161,10 +164,16 @@ func WithRequestData(ctx context.Context, ip, confirm string) context.Context {
 	return context.WithValue(ctx, requestKey{}, requestData{ip: ip, confirm: confirm})
 }
 
-// UserFrom returns the authenticated user associated with ctx.
+// UserFrom returns the authenticated user associated with ctx, signed in or acting through an API token.
 func UserFrom(ctx context.Context) (users.User, bool) {
 	p, ok := ctx.Value(principalKey{}).(Principal)
-	return p.User, ok && p.Session.ID != ""
+	return p.User, ok && (p.Session.ID != "" || p.Token != nil)
+}
+
+// TokenFrom returns the API token of a request, nil for the interface.
+func TokenFrom(ctx context.Context) *auth.APIToken {
+	p, _ := ctx.Value(principalKey{}).(Principal)
+	return p.Token
 }
 
 // SessionFrom returns the authenticated browser session.
@@ -177,6 +186,53 @@ func SessionFrom(ctx context.Context) (auth.Session, bool) {
 func WorkspaceFrom(ctx context.Context) (workspaces.Workspace, string, bool) {
 	w, ok := ctx.Value(workspaceKey{}).(workspaceContext)
 	return w.workspace, w.role, ok
+}
+
+// Allowed reports whether the caller holds a permission key in the workspace of the route: through the membership and,
+// for an API token, through the token too.
+func Allowed(ctx context.Context, key string) bool {
+	w, _ := ctx.Value(workspaceKey{}).(workspaceContext)
+	return slices.Contains(w.permissions, key)
+}
+
+// MayDelete refuses an API token without the switch for deletions (S26-ACC-5). The router refuses
+// every DELETE by Identity.NoDelete; a handler whose request may delete by another method asks here.
+func MayDelete(ctx context.Context) error {
+	if t := TokenFrom(ctx); t != nil && !t.CanDelete {
+		return ErrNoDelete
+	}
+	return nil
+}
+
+// ErrNoDelete answers a deletion by an API token without the switch for them (S26-ACC-5).
+var ErrNoDelete error = &Fault{Status: 403, Code: "token_delete", Message: "this API token may not delete"}
+
+// AuthenticateToken resolves the API token of a request (S26-ACC-1). A token never carries the rights of a hub admin.
+func (s *Service) AuthenticateToken(r *http.Request, secret string) (*http.Request, Identity, error) {
+	token, user, err := s.auth.ResolveAPIToken(r.Context(), secret)
+	if errors.Is(err, db.ErrNotFound) {
+		return r, Identity{}, unauthenticated()
+	}
+	if err != nil {
+		return r, Identity{}, err
+	}
+	ctx := context.WithValue(r.Context(), principalKey{}, Principal{User: user, Token: &token})
+	return r.WithContext(ctx), Identity{SignedIn: true, TOTP: user.TOTP(), NoDelete: !token.CanDelete}, nil
+}
+
+// narrow leaves a membership what the API token of the request allows. What the interface gives to every developer
+// without a permission key, acknowledging an incident, asks a token for alerts.manage (S26-ACC-4).
+func (ws WorkspaceAccess) narrow(token *auth.APIToken, workspaceID string) WorkspaceAccess {
+	if token == nil {
+		return ws
+	}
+	if token.WorkspaceID != workspaceID || !ws.Member {
+		return WorkspaceAccess{}
+	}
+	ws.Owner = false
+	ws.Developer = ws.Developer && token.Allows(workspaces.PermAlertsManage)
+	ws.Permissions = slices.DeleteFunc(slices.Clone(ws.Permissions), func(key string) bool { return !token.Allows(key) })
+	return ws
 }
 
 // Authenticate resolves a browser session, leaving requests with invalid cookies anonymous.
@@ -212,7 +268,10 @@ func (s *Service) ResolveWorkspace(r *http.Request, slug string) (*http.Request,
 	if err != nil {
 		return r, WorkspaceAccess{}, err
 	}
-	return r.WithContext(context.WithValue(ctx, workspaceKey{}, workspaceContext{workspace: workspace, role: role})), ws, nil
+	ws = ws.narrow(TokenFrom(ctx), workspace.ID)
+	return r.WithContext(context.WithValue(ctx, workspaceKey{}, workspaceContext{
+		workspace: workspace, role: role, permissions: ws.Permissions,
+	})), ws, nil
 }
 
 func checkMembership(ctx context.Context, q db.Querier, w workspaces.Workspace, userID string) (WorkspaceAccess, string, error) {

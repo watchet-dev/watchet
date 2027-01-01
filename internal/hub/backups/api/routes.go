@@ -56,22 +56,34 @@ func (a *Routes) Register(r *httpx.Router, c clock.Clock) error {
 	a.readLimit = limiter("backups.read_token")
 	a.targetLimit = limiter("backups.target")
 	ws := r.Workspace("/api/watchet/w/{ws}/backups")
-	ws.Handle("GET /sources", access.Member, a.sources)
-	ws.Handle("GET /jobs", access.Member, a.jobs)
-	ws.Handle("GET /jobs/{id}", access.Member, a.job)
-	ws.Handle("PATCH /jobs/{id}", access.Permitted(workspaces.PermBackupsManage), a.patchJob)
-	ws.Handle("POST /jobs/{id}/cancel-pending", access.Permitted(workspaces.PermBackupsManage), a.cancelPending)
-	ws.Handle("GET /jobs/{id}/runs", access.Member, a.runs)
-	ws.Handle("GET /runs", access.Member, a.recentRuns)
-	ws.Handle("GET /jobs/{id}/snapshots", access.Member, a.jobSnapshots)
-	ws.Handle("POST /jobs/{id}/run", access.Permitted(workspaces.PermBackupsManage), a.run)
-	ws.Handle("GET /repos", access.Member, a.repos)
+	ws.Handle("GET /sources", access.Member, a.sources,
+		httpx.Open("List databases that can be backed up", "server", "limit", "cursor"))
+	ws.Handle("GET /jobs", access.Member, a.jobs,
+		httpx.Open("List backup jobs", "server", "status", "limit", "cursor"))
+	ws.Handle("GET /jobs/{id}", access.Member, a.job,
+		httpx.Open("Read a backup job"))
+	ws.Handle("PATCH /jobs/{id}", access.Permitted(workspaces.PermBackupsManage), a.patchJob,
+		httpx.Open("Change the schedule or retention of a backup job"), httpx.Takes(patchFields))
+	ws.Handle("POST /jobs/{id}/cancel-pending", access.Permitted(workspaces.PermBackupsManage), a.cancelPending,
+		httpx.Open("Withdraw a retention change that waits"))
+	ws.Handle("GET /jobs/{id}/runs", access.Member, a.runs,
+		httpx.Open("List the runs of a backup job, newest first", "limit", "cursor"))
+	ws.Handle("GET /runs", access.Member, a.recentRuns,
+		httpx.Open("Latest runs of several backup jobs", "job_ids", "limit"))
+	ws.Handle("GET /jobs/{id}/snapshots", access.Member, a.jobSnapshots,
+		httpx.Open("List the stored dumps of a backup job", "limit", "cursor"))
+	ws.Handle("POST /jobs/{id}/run", access.Permitted(workspaces.PermBackupsManage), a.run,
+		httpx.Open("Start a backup now; a repeated request_id starts no second one"), httpx.Takes(func() []string { return nil }, "request_id"))
+	ws.Handle("GET /repos", access.Member, a.repos,
+		httpx.Open("List backup repositories", "server", "limit", "cursor"))
 	ws.Handle("POST /repos/{id}/maintain", access.Permitted(workspaces.PermBackupsManage), a.maintain)
 	ws.Handle("POST /repos/{id}/allow-large-cleanup", access.Permitted(workspaces.PermBackupsManage), a.cleanup, httpx.Confirm(cleanupAction))
 	ws.Handle("POST /repos/{id}/resolve-alerts", access.Permitted(workspaces.PermBackupsManage), a.resolveAlerts, httpx.Confirm(resolveAction))
 	ws.Handle("POST /repos/{id}/read-token", access.Permitted(workspaces.PermBackupsRestore), a.readToken, httpx.Confirm(readAction))
-	ws.Handle("GET /repos/{id}/snapshots", access.Member, a.repoSnapshots)
-	ws.Handle("GET /storage", access.Member, a.workspaceStorage)
+	ws.Handle("GET /repos/{id}/snapshots", access.Member, a.repoSnapshots,
+		httpx.Open("List the stored dumps of a repository", "limit", "cursor"))
+	ws.Handle("GET /storage", access.Member, a.workspaceStorage,
+		httpx.Open("Storage used by backups"))
 	// A probe may wait for the disks of a NAS to wake.
 	probing := httpx.Deadline(55 * time.Second)
 	ws.Handle("GET /target", access.Member, a.target)

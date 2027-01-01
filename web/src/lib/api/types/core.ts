@@ -132,6 +132,8 @@ export type AuditEntry = {
 		name: string | null;
 		email: string | null;
 	};
+	/** The name of the API token the actor used, null for the interface (S26-AUD-1). */
+	token: string | null;
 	ip: string;
 	workspace: { id: string; slug: string } | null;
 	action: string;

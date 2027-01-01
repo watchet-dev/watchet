@@ -220,7 +220,14 @@ func (s *Service) UpdateProject(ctx context.Context, tx *db.Tx, workspace, id st
 	if err != nil {
 		return err
 	}
+	stored := p
 	meta := x.apply(&p)
+	if p.retentionDays < stored.retentionDays || p.budgetMiB < stored.budgetMiB || p.maxIssues < stored.maxIssues {
+		// The next cleanup deletes what no longer fits (S26-ACC-5).
+		if err := access.MayDelete(ctx); err != nil {
+			return err
+		}
+	}
 	if err := saveProject(ctx, tx, p); err != nil {
 		return err
 	}

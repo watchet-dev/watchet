@@ -199,5 +199,29 @@ export default {
 	'settings.members.totp_on_hint': 'Двухфакторный вход включён',
 	'settings.members.totp_off': 'Без 2FA',
 	'settings.members.totp_off_hint': 'Двухфакторный вход выключен',
-	'settings.error.totp_not_enabled': 'Сначала включите двухфакторный вход в своём аккаунте.'
+	'settings.error.totp_not_enabled': 'Сначала включите двухфакторный вход в своём аккаунте.',
+
+	'settings.tab.tokens': 'API-токены',
+	'settings.tokens.intro':
+		'Токены, которые участники создали для своих скриптов в этом пространстве. Сам токен никто не увидит, его можно только отозвать.',
+	'settings.tokens.to_account': 'Мои токены',
+	'settings.tokens.empty': 'API-токенов нет',
+	'settings.tokens.empty_text':
+		'Участники создают их в своём аккаунте, чтобы работать с Watchet из скриптов.',
+	'settings.tokens.reads': 'только чтение',
+	'settings.tokens.changes': 'может менять: {areas}',
+	'settings.tokens.deletes': 'может удалять',
+	'settings.tokens.expired': 'Истёк',
+	'settings.tokens.used': 'использован',
+	'settings.tokens.unused': 'не использовался',
+	'settings.tokens.until': 'действует до {date}',
+	'settings.tokens.ended': 'истёк {date}',
+	'settings.tokens.no_end': 'без срока',
+	'settings.tokens.revoke': 'Отозвать',
+	'settings.tokens.revoke_title': 'Отозвать «{name}»?',
+	'settings.tokens.revoke_text':
+		'Всё, что пользуется этим токеном, сразу перестанет работать. Отменить это нельзя.',
+	'settings.tokens.revoked': 'Токен «{name}» отозван',
+	'settings.audit.prefix.token.': 'API-токены',
+	'settings.audit.token': 'с токеном «{name}»'
 };

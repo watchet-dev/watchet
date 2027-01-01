@@ -186,9 +186,17 @@ func CollectSessions(ctx context.Context, d *db.DB) error {
 	}
 }
 
-// ClearSessions invalidates all credentials restored from a snapshot.
+// ClearSessions invalidates all credentials restored from a snapshot, API tokens included: one revoked since would
+// work again (S26-TOK-8).
 func ClearSessions(ctx context.Context, tx *db.Tx) error {
-	_, err := tx.ExecContext(ctx, "DELETE FROM sessions")
+	if _, err := tx.ExecContext(ctx, "DELETE FROM sessions"); err != nil {
+		return err
+	}
+	// A restored archive keeps the schema it was made with until the hub starts.
+	if exists, err := db.HasTable(ctx, tx, "api_tokens"); err != nil || !exists {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, "DELETE FROM api_tokens")
 	return err
 }
 

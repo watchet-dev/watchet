@@ -74,7 +74,8 @@ func (r *Registry) RegisterRoutes(router *httpx.Router, authz *access.Service) e
 	if err := authz.RegisterAction(access.Action{Name: summaryAction, Policy: access.Member, Workspace: true}); err != nil {
 		return err
 	}
-	router.Workspace("/api/watchet/w/{ws}").Handle("GET /dashboard/summary", access.Member, r.summary)
+	router.Workspace("/api/watchet/w/{ws}").Handle("GET /dashboard/summary", access.Member, r.summary,
+		httpx.Open("Counts of a workspace: what is up, what is not, open incidents"))
 	return nil
 }
 

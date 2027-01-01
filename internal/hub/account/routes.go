@@ -46,6 +46,12 @@ func (a Routes) Register(r *httpx.Router) {
 	r.Handle("POST "+prefix+"/account/totp/enable", access.Session, a.totpEnable)
 	r.Handle("POST "+prefix+"/account/totp/disable", access.Session, a.totpDisable)
 	r.Handle("POST "+prefix+"/account/totp/recovery-codes", access.Session, a.totpRecoveryCodes)
+	r.Handle("GET "+prefix+"/account/tokens", access.Session, a.tokens)
+	r.Handle("POST "+prefix+"/account/tokens", access.Session, a.createToken, httpx.Confirm("token.create"), httpx.BodyLimit(4<<10))
+	r.Handle("DELETE "+prefix+"/account/tokens/{id}", access.Session, a.revokeToken)
+	ws := r.Workspace(prefix + "/w/{ws}")
+	ws.Handle("GET /tokens", access.Owner, a.workspaceTokens)
+	ws.Handle("DELETE /tokens/{id}", access.Owner, a.revokeWorkspaceToken)
 }
 
 type loginBody struct {

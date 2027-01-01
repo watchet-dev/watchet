@@ -59,23 +59,37 @@ func (a *Routes) Register(r *httpx.Router, c clock.Clock) error {
 	}
 	a.testLimit = ratelimit.New(c, ratelimit.Rule{Name: "errors.test_event", Events: 10, Burst: 10, Per: time.Minute}, 4096)
 	ws := r.Workspace("/api/watchet/w/{ws}/errors")
-	ws.Handle("GET /projects", access.Member, a.listProjects)
-	ws.Handle("POST /projects", projects, a.createProject)
-	ws.Handle("GET /projects/{id}", access.Member, a.getProject)
-	ws.Handle("GET /projects/histogram", access.Member, a.projectHistograms)
-	ws.Handle("PATCH /projects/{id}", projects, a.patchProject)
+	ws.Handle("GET /projects", access.Member, a.listProjects,
+		httpx.Open("List error projects", "limit", "cursor"))
+	ws.Handle("POST /projects", projects, a.createProject,
+		httpx.Open("Create an error project"))
+	ws.Handle("GET /projects/{id}", access.Member, a.getProject,
+		httpx.Open("Read an error project"))
+	ws.Handle("GET /projects/histogram", access.Member, a.projectHistograms,
+		httpx.Open("Errors by hour of several projects", "ids"))
+	ws.Handle("PATCH /projects/{id}", projects, a.patchProject,
+		httpx.Open("Change an error project, or mute it with muted_until_ms"))
 	ws.Handle("DELETE /projects/{id}", projects, a.deleteProject, httpx.Confirm(remove))
 	ws.Handle("POST /projects/{id}/rotate-key", projects, a.rotateKey, httpx.Confirm(rotate))
 	ws.Handle("POST /projects/{id}/test-event", projects, a.testEvent)
-	ws.Handle("GET /issues", access.Member, a.listIssues, httpx.Deadline(5*time.Second))
-	ws.Handle("GET /releases", access.Member, a.listReleases)
-	ws.Handle("GET /issues/{id}", access.Member, a.getIssue)
-	ws.Handle("PATCH /issues/{id}", triageIssues, a.patchIssue)
-	ws.Handle("DELETE /issues/{id}", triageIssues, a.deleteIssue)
-	ws.Handle("POST /issues/bulk", triageIssues, a.bulk)
-	ws.Handle("GET /issues/{id}/events", access.Member, a.listEvents)
-	ws.Handle("GET /issues/{id}/events/{eventId}", access.Member, a.getEvent)
-	ws.Handle("GET /issues/{id}/histogram", access.Member, a.histogram)
+	ws.Handle("GET /issues", access.Member, a.listIssues, httpx.Deadline(5*time.Second),
+		httpx.Open("List issues", "project", "status", "level", "environment", "release", "q", "limit", "cursor"))
+	ws.Handle("GET /releases", access.Member, a.listReleases,
+		httpx.Open("List the releases of the errors", "project", "q"))
+	ws.Handle("GET /issues/{id}", access.Member, a.getIssue,
+		httpx.Open("Read an issue"))
+	ws.Handle("PATCH /issues/{id}", triageIssues, a.patchIssue,
+		httpx.Open("Resolve, ignore or reopen an issue"))
+	ws.Handle("DELETE /issues/{id}", triageIssues, a.deleteIssue,
+		httpx.Open("Delete an issue"))
+	ws.Handle("POST /issues/bulk", triageIssues, a.bulk,
+		httpx.Open("Resolve, ignore, reopen or delete several issues"))
+	ws.Handle("GET /issues/{id}/events", access.Member, a.listEvents,
+		httpx.Open("List the events of an issue, newest first", "limit", "cursor"))
+	ws.Handle("GET /issues/{id}/events/{eventId}", access.Member, a.getEvent,
+		httpx.Open("Read an event with its stack trace and context"))
+	ws.Handle("GET /issues/{id}/histogram", access.Member, a.histogram,
+		httpx.Open("Events of an issue by hour", "hours"))
 	return nil
 }
 

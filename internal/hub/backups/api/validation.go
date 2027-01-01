@@ -2,8 +2,10 @@ package api
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/watchet-dev/watchet/internal/hub/backups"
@@ -54,6 +56,39 @@ func nonNull[T any](raw json.RawMessage) (*T, error) {
 	return value, nil
 }
 
+// patchInputs decode the fields a job's patch may set.
+var patchInputs = map[string]func(*backups.JobPatch, json.RawMessage) error{
+	"enabled": func(p *backups.JobPatch, raw json.RawMessage) (err error) {
+		p.Enabled, err = nonNull[bool](raw)
+		return err
+	},
+	"schedule": func(p *backups.JobPatch, raw json.RawMessage) (err error) {
+		p.Schedule, err = nonNull[string](raw)
+		return err
+	},
+	"timeout_s": func(p *backups.JobPatch, raw json.RawMessage) (err error) {
+		p.TimeoutS, err = nonNull[int](raw)
+		return err
+	},
+	"label": func(p *backups.JobPatch, raw json.RawMessage) (err error) {
+		if p.Label, err = nonNull[string](raw); err == nil {
+			trimmed := strings.TrimSpace(*p.Label)
+			p.Label = &trimmed
+		}
+		return err
+	},
+	"retention": func(p *backups.JobPatch, raw json.RawMessage) (err error) {
+		p.Retention, err = decodeRetention(raw)
+		return err
+	},
+	"shrink_alert": func(p *backups.JobPatch, raw json.RawMessage) (err error) {
+		p.ShrinkAlert, err = nonNull[bool](raw)
+		return err
+	},
+}
+
+func patchFields() []string { return slices.Sorted(maps.Keys(patchInputs)) }
+
 func decodePatch(r *http.Request) (backups.JobPatch, error) {
 	object, err := httpx.Decode[body](r)
 	if err != nil {
@@ -61,26 +96,11 @@ func decodePatch(r *http.Request) (backups.JobPatch, error) {
 	}
 	var patch backups.JobPatch
 	for key, raw := range object {
-		switch key {
-		case "enabled":
-			patch.Enabled, err = nonNull[bool](raw)
-		case "schedule":
-			patch.Schedule, err = nonNull[string](raw)
-		case "timeout_s":
-			patch.TimeoutS, err = nonNull[int](raw)
-		case "label":
-			if patch.Label, err = nonNull[string](raw); err == nil {
-				trimmed := strings.TrimSpace(*patch.Label)
-				patch.Label = &trimmed
-			}
-		case "retention":
-			patch.Retention, err = decodeRetention(raw)
-		case "shrink_alert":
-			patch.ShrinkAlert, err = nonNull[bool](raw)
-		default:
-			err = badRequest()
+		decode, known := patchInputs[key]
+		if !known {
+			return backups.JobPatch{}, badRequest()
 		}
-		if err != nil {
+		if err := decode(&patch, raw); err != nil {
 			return backups.JobPatch{}, err
 		}
 	}

@@ -28,7 +28,8 @@ const CODE_ACTIONS = new Set([
 	'smtp.update',
 	'smtp.delete',
 	'telegram_bot.update',
-	'telegram_bot.delete'
+	'telegram_bot.delete',
+	'token.create'
 ]);
 
 export function needsCode(action: string | undefined, totp: boolean): boolean {

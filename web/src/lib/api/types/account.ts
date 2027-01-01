@@ -1,6 +1,6 @@
 // Account and sign-in request/response types: docs/spec/impl/stage-0/03-api.md, routes 4–12, and
-// two-factor sign-in (docs/spec/impl/stage-18/00-totp.md).
-import type { Lang, NavLayout, Session } from './core.js';
+// two-factor sign-in (docs/spec/impl/stage-18/00-totp.md); API tokens: docs/spec/impl/stage-26/00-public-api.md.
+import type { Lang, NavLayout, Permission, Session } from './core.js';
 
 /** POST /auth/login → 200 Me, or a LoginChallenge for an account with TOTP on. */
 export type LoginBody = { email: string; password: string };
@@ -25,3 +25,29 @@ export type TotpSetup = { secret: string; uri: string; qr: string; expires_ms: n
 
 /** POST /account/totp/enable `{code}` and /account/totp/recovery-codes `{password, code}`. */
 export type RecoveryCodes = { recovery_codes: string[] };
+
+/** An API token as its owner and the workspace owner see it; the secret is only in ApiTokenCreated (S26-TOK-1). */
+export type ApiToken = {
+	id: string;
+	name: string;
+	user: { id: string; name: string; email: string };
+	workspace: { id: string; slug: string; name: string };
+	permissions: Permission[];
+	can_delete: boolean;
+	created_ms: number;
+	expires_ms: number | null;
+	last_used_ms: number | null;
+};
+
+/** GET /account/tokens and /w/{ws}/tokens (not paged). */
+export type ApiTokenList = { items: ApiToken[] };
+
+/** POST /account/tokens with a confirm token `token.create` → 201 ApiTokenCreated. */
+export type ApiTokenBody = {
+	workspace_id: string;
+	name: string;
+	permissions: Permission[];
+	can_delete: boolean;
+	expires_days: number | null;
+};
+export type ApiTokenCreated = { secret: string; token: ApiToken };

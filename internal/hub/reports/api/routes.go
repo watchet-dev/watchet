@@ -51,10 +51,13 @@ func (a Routes) Register(r *httpx.Router) error {
 	}
 	a.sendLimit = ratelimit.New(a.Clock, ratelimit.Rule{Name: "reports.send", Events: 10, Burst: 10, Per: time.Minute}, 4096)
 	ws := r.Workspace("/api/watchet/w/{ws}")
-	ws.Handle("GET /reports/sla", access.Member, a.sla)
-	ws.Handle("GET /reports/sla.csv", access.Member, a.csv)
+	ws.Handle("GET /reports/sla", access.Member, a.sla,
+		httpx.Open("Uptime report of a period", "from", "to", "time_zone", "group", "sites"))
+	ws.Handle("GET /reports/sla.csv", access.Member, a.csv,
+		httpx.Open("Uptime report of a period as CSV", "from", "to", "time_zone", "group", "sites"))
 	ws.Handle("POST /reports/send", manage, a.sendOnce)
-	ws.Handle("GET /report-schedules", access.Member, a.list)
+	ws.Handle("GET /report-schedules", access.Member, a.list,
+		httpx.Open("List report schedules"))
 	ws.Handle("POST /report-schedules", manage, a.create)
 	ws.Handle("PATCH /report-schedules/{id}", manage, a.update)
 	ws.Handle("DELETE /report-schedules/{id}", manage, a.remove)
