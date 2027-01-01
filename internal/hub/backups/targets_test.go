@@ -57,15 +57,17 @@ func (f targetFixture) propose(t *testing.T, body any, status int, code string) 
 }
 
 type targetView struct {
-	ID          string `json:"id"`
-	Kind        string `json:"kind"`
-	Name        string `json:"name"`
-	Prefix      string `json:"prefix"`
-	State       string `json:"state"`
-	Versioning  string `json:"versioning"`
-	ProposedBy  string `json:"proposed_by"`
-	ApprovedBy  string `json:"approved_by"`
-	EffectiveMS int64  `json:"effective_ms"`
+	ID         string `json:"id"`
+	Kind       string `json:"kind"`
+	Name       string `json:"name"`
+	Prefix     string `json:"prefix"`
+	State      string `json:"state"`
+	Versioning string `json:"versioning"`
+	ProposedBy string `json:"proposed_by"`
+	// ProposedByID tells people of one name apart.
+	ProposedByID string `json:"proposed_by_id"`
+	ApprovedBy   string `json:"approved_by"`
+	EffectiveMS  int64  `json:"effective_ms"`
 }
 
 // approveAndApply approves the change as the hub admin and runs the apply job twice once it is due (S14-TGT-3,
@@ -178,6 +180,9 @@ func TestS14_TGT_1_S14_TGT_2_S14_TGT_3_S14_TGT_5_S14_TGT_6_S14_TGT_7_S14_API_1_S
 	if proposed.Kind != "bucket" || proposed.Prefix != "client/dumps/" || proposed.State != "proposed" || proposed.Versioning != "" ||
 		proposed.ProposedBy == "" || strings.Contains(string(response.Body()), s3test.SecretKey) {
 		t.Fatalf("proposed = %s", response.Body())
+	}
+	if rows := f.hub.Read(t, "SELECT proposed_by FROM backup_targets"); len(rows) != 1 || rows[0]["proposed_by"] != proposed.ProposedByID {
+		t.Fatalf("proposed by %v, answered %q", rows, proposed.ProposedByID)
 	}
 	if versions := f.m.s3.Versions("own", ""); len(versions) != 0 {
 		t.Fatalf("the probe left %d objects", len(versions))

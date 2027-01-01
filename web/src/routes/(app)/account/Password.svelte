@@ -15,7 +15,7 @@
 	import Field from '#lib/components/common/Field.svelte';
 	import { Input } from '#lib/components/ui/input/index.js';
 
-	type Props = { tokens: number };
+	type Props = { tokens: number | null };
 	let { tokens }: Props = $props();
 
 	let current = $state('');

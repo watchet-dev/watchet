@@ -86,6 +86,9 @@ export default {
 	'account.tokens.kept.sessions.few': '«Выйти везде» не отзывает ваши {n} API-токена.',
 	'account.tokens.kept.sessions.many': '«Выйти везде» не отзывает ваши {n} API-токенов.',
 	'account.tokens.kept.sessions.other': '«Выйти везде» не отзывает ваши {n} API-токена.',
+	'account.tokens.kept_unread.password': 'Новый пароль не отзывает ваши API-токены, если они есть.',
+	'account.tokens.kept_unread.sessions':
+		'«Выйти везде» не отзывает ваши API-токены, если они есть.',
 	'account.tokens.copy': 'Скопировать токен',
 	'account.tokens.create_title': 'Новый API-токен',
 	'account.tokens.create_text': 'Токен показывается один раз, сразу после создания.',

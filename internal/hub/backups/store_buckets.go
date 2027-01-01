@@ -162,7 +162,7 @@ WHERE t.workspace_id=w.id AND t.state='active' AND t.kind<>'hub') FROM workspace
 }
 
 const targetColumns = `SELECT t.id,t.workspace_id,t.kind,t.name,t.endpoint,t.region,t.bucket,t.prefix,t.path_style,t.access_key_id,
-t.versioning,t.state,coalesce(p.name,t.proposed_by),t.proposed_ms,coalesce(a.name,t.approved_by),t.approved_ms,
+t.versioning,t.state,coalesce(p.name,t.proposed_by),t.proposed_by,t.proposed_ms,coalesce(a.name,t.approved_by),t.approved_ms,
 t.effective_ms,t.applied_ms,t.apply_error,t.apply_error_ms,
 t.host,t.port,t.username,t.path,t.auth,t.host_key,t.public_key,t.free_bytes,t.total_bytes,t.space_ms,t.secret_key
 FROM backup_targets t LEFT JOIN users p ON p.id=t.proposed_by LEFT JOIN users a ON a.id=t.approved_by`
@@ -171,7 +171,7 @@ func scanTarget(row interface{ Scan(...any) error }) (Target, *string, error) {
 	var t Target
 	var secret *string
 	err := row.Scan(&t.ID, &t.WorkspaceID, &t.Kind, &t.Name, &t.Endpoint, &t.Region, &t.Bucket, &t.Prefix, &t.PathStyle,
-		&t.AccessKeyID, &t.Versioning, &t.State, &t.ProposedBy, &t.ProposedMS, &t.ApprovedBy, &t.ApprovedMS,
+		&t.AccessKeyID, &t.Versioning, &t.State, &t.ProposedBy, &t.ProposedByID, &t.ProposedMS, &t.ApprovedBy, &t.ApprovedMS,
 		&t.EffectiveMS, &t.AppliedMS, &t.ApplyError, &t.ApplyErrorMS, &t.Host, &t.Port, &t.Username, &t.Path, &t.Auth,
 		&t.HostKey, &t.PublicKey, &t.FreeBytes, &t.TotalBytes, &t.SpaceMS, &secret)
 	t.HostFingerprint = hostFingerprint(t.HostKey)

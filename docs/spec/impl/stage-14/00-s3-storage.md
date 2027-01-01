@@ -323,7 +323,8 @@ hub's REST endpoint and never receive storage keys, and the hub enforces windows
   `repo_id`, so a restore asks the read token of the repository holding the snapshot.
 - **S14-API-2** `GET /api/watchet/w/{ws}/backups/target` (members): `{current, pending, hub_storage, setup_servers}`;
   each a target `{id, kind, name, endpoint, region, bucket, prefix, path_style, access_key_id, versioning, state,
-  proposed_by, proposed_ms, approved_by, approved_ms, effective_ms, applied_ms, apply_error, apply_error_ms}`,
+  proposed_by, proposed_by_id, proposed_ms, approved_by, approved_ms, effective_ms, applied_ms, apply_error,
+  apply_error_ms}`, where `proposed_by` is a name and `proposed_by_id` the user,
   `current` null for the hub, `pending` null when nothing is pending; `hub_storage` says whether the workspace may
   keep dumps in hub storage (`S14-HST-1`); `setup_servers` names the servers of `S14-TGT-13` that wait for setup. No
   route returns a secret key.

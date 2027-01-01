@@ -300,8 +300,9 @@ One layout serves all workspaces and devices of the account. The hub only keeps 
   sends only what the user edited. A site opens in its form only with its own data, and saves only after they were
   read. `[manual]`
 - **S0-APP-8** The overview names the parts the hub could not read. It shows the first steps only when every part was
-  read and is empty, and calls all systems operational only when every part was read. A list whose groups could not be
-  read says so instead of "No groups yet". `[manual]`
+  read and is empty, an error project without issues and a certificate switched off included, and calls all systems
+  operational only when every part was read. A list whose groups could not be read says so instead of "No groups yet".
+  `[manual]`
 - **S0-APP-9** A dialog that shows a value once (recovery codes, an invite link, a webhook secret, an install command,
   a restore token) closes only by its button, not by Escape or a click outside. `[manual]`
 - **S0-APP-10** A switch in a list shows what the hub holds: after a failed save it stands where it was. `[manual]`

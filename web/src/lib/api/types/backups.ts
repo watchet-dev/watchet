@@ -181,6 +181,7 @@ export type Target = {
 	versioning: string;
 	state: string;
 	proposed_by: string;
+	proposed_by_id: string;
 	proposed_ms: number;
 	approved_by: string | null;
 	approved_ms: number | null;

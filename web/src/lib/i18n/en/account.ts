@@ -79,6 +79,10 @@ export default {
 	'account.tokens.kept.sessions.one': 'Signing out everywhere does not revoke your {n} API token.',
 	'account.tokens.kept.sessions.other':
 		'Signing out everywhere does not revoke your {n} API tokens.',
+	'account.tokens.kept_unread.password':
+		'A new password does not revoke your API tokens, if you have any.',
+	'account.tokens.kept_unread.sessions':
+		'Signing out everywhere does not revoke your API tokens, if you have any.',
 	'account.tokens.copy': 'Copy token',
 	'account.tokens.create_title': 'New API token',
 	'account.tokens.create_text': 'You see the token once, right after it is created.',

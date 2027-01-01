@@ -80,15 +80,18 @@ export const unreadParts = (s: Summary) =>
 		(k) => s[k] === null
 	);
 
-/** true while the workspace has nothing to watch yet (first-run checklist); a part that was not read may hold something. */
+/**
+ * true while the workspace has nothing to watch yet (first-run checklist); a part that was not read may hold something.
+ * Error projects and certificates come from `usage`: their parts count only unresolved issues and hosts switched on.
+ */
 export const isEmptyWorkspace = (s: Summary) =>
 	!unreadParts(s).length &&
 	!s.sites?.total &&
 	!s.heartbeats?.total &&
 	!s.servers?.total &&
 	!s.backups?.jobs &&
-	!s.ssl?.total &&
-	!s.errors?.unresolved;
+	!s.usage.ssl_targets &&
+	!s.usage.error_projects;
 
 /** Morning / afternoon / evening greeting key for the local hour. */
 export const greetingKey = (hour: number) =>

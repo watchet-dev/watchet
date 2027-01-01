@@ -18,7 +18,7 @@
 	import TokensKept from './TokensKept.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 
-	type Props = { tokens: number };
+	type Props = { tokens: number | null };
 	let { tokens }: Props = $props();
 
 	const sessions = poll((signal) => api.get<SessionList>('/auth/sessions', { signal }), 30_000);
