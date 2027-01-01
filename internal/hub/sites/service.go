@@ -185,8 +185,11 @@ func (s *Service) writeMetrics(w io.Writer) {
 	for i, label := range []string{"ok", "fail", "uncounted"} {
 		fmt.Fprintf(w, "watchet_checks_total{result=%q} %d\n", label, values[i])
 	}
-	fmt.Fprintf(w, "watchet_check_results_dropped_total %d\nwatchet_checks_in_flight %d\n", s.writer.dropped.Load(), s.scheduler.InFlight())
+	fmt.Fprintf(w, "watchet_check_results_dropped_total %d\nwatchet_checks_in_flight %d\n", s.writer.dropped.Load(), s.InFlight())
 }
 
 // Drift reports recent scheduled start delays.
 func (s *Service) Drift() []time.Duration { return s.scheduler.Drift() }
+
+// InFlight counts the checks that run now, until their results are stored.
+func (s *Service) InFlight() int64 { return s.scheduler.InFlight() }

@@ -33,6 +33,13 @@ func (s SitesFixture) WaitResults(t *testing.T, key string, count int) {
 	t.Fatalf("site %s did not commit %d results", id, count)
 }
 
+// InFlight counts the checks that run now, until their results are stored.
+func (s SitesFixture) InFlight() int64 {
+	s.h.appMu.RLock()
+	defer s.h.appMu.RUnlock()
+	return s.h.app.Sites.InFlight()
+}
+
 // Drift returns the recent scheduler start drift.
 func (s SitesFixture) Drift() []time.Duration {
 	s.h.appMu.RLock()
