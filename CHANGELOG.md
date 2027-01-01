@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- API for scripts, in beta: make a token in **Account → API tokens**, for one workspace and only the rights you tick. A
+  deploy script can start maintenance, a cron job can ask which sites are down. See [API](docs/api.md).
+- AI assistants can use the hub over MCP, in beta: connect Claude Code, Codex and others with an API token. They read what
+  the token's workspace shows, without the visitors of application errors, and do only what you tick: create and change
+  sites, certificates, heartbeats and status pages, mute, start maintenance, acknowledge incidents. They never delete
+  anything. See [AI assistants](docs/mcp.md).
+- The owner of a workspace sees the API tokens of its members and can revoke them, and the audit log names the token an
+  action was made with.
+- A hub restored from a backup of its own has no API tokens: make new ones.
+
 ## v0.4.2
 
 - HTTP checks can judge the answer itself: up to 10 conditions on a JSON field, a header or the body. A failed check

@@ -27,8 +27,6 @@ features still need is in [todo.md](todo.md).
    as today.
    - *Checks from inside a private network.* The agent runs HTTP or TCP checks against services the hub cannot
    reach (internal admin panels, VPN-only or Docker-network services) and reports the result.
-7. **Public API with tokens.** The UI API opened to scripts, with per-user tokens and documentation; a deploy script
-   can then open a maintenance window.
 
 ## When needed
 
@@ -45,20 +43,19 @@ Built once there is a reason for them.
 - **zstd for stored events.** Measure first how much space events take on a busy hub. New events are compressed
   and old ones age out with retention, so no migration rewrites them.
 - **Live updates over SSE** instead of polling.
+- **OAuth sign-in for AI assistants.** ChatGPT in the browser connects to an MCP server only with it; today assistants
+  sign in with an API token. Once someone wants to connect one of these.
 
 ## Much later
 
 - **More backup storage.** An append-only restic REST server, Azure Blob, and a long-term archive copy in cold
   storage (Glacier, Deep Archive); cold storage suits only such copies, since restic reads its repository on
   every backup, check and restore.
-- **Config import and export.** Move a hub's setup to another hub, or import it from Uptime Kuma. Needs the public
-  API.
+- **Config import and export.** Move a hub's setup to another hub, or import it from Uptime Kuma.
 - **Deploy markers.** Deploys recorded on site and error timelines, to see whether a deploy broke something; pairs
-  with the release filter. Needs the public API.
+  with the release filter.
 - **Push notifications through a PWA.** Web push to a phone from the installed web app, instead of a native app.
   Needs HTTPS on the hub and a service worker.
-- **MCP server.** Lets AI assistants query Watchet and act on it: "which sites were down this week", "mute
-  server X for an hour". Needs the public API.
 - **SQLite backups for release-based deploys.** Deployer, Capistrano and Envoyer keep the SQLite database in
   `shared/` next to the `current` symlink, outside the project that backup setup now requires it to be in, so
   setup skips it. Supporting it means widening that check safely; not a priority, it adds complexity and risk.
