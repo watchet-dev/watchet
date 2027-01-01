@@ -111,6 +111,7 @@ export default {
 	'account.tokens.created_title': 'Token created',
 	'account.tokens.once': 'Copy the token now. It will not be shown again.',
 	'account.tokens.try': 'Try it: this command lists the sites of the workspace.',
+	'account.tokens.connect': 'Or connect an AI assistant. For Claude Code:',
 	'account.error.token_limit':
 		'You already have 5 tokens in this workspace. Revoke one you no longer need and try again.',
 	'account.field.not_allowed':

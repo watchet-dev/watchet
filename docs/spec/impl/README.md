@@ -36,6 +36,7 @@ change to an area starts in its spec.
 | 24 Error spikes and releases | [stage-24/00-error-spikes-releases.md](stage-24/00-error-spikes-releases.md) | backend and SPA |
 | 25 Container history and fan speeds | [stage-25/00-history-fans.md](stage-25/00-history-fans.md) | agent, backend and SPA |
 | 26 Public API with tokens | [stage-26/00-public-api.md](stage-26/00-public-api.md) | backend and SPA |
+| 27 MCP server | [stage-27/00-mcp.md](stage-27/00-mcp.md) | backend and SPA |
 
 **The SPA of Stages 0–5 is out of these specs.** It follows the screens in
 [docs/design/app.md](../../design/app.md#screens) without a spec of this depth. What the SPA relies on (API

@@ -41,6 +41,7 @@ moving the hub.
 - [Configuration](docs/configuration.md): every setting of the hub and the agent
 - [Accounts and sign-in](docs/accounts.md): passwords, sessions and two-factor sign-in
 - [API](docs/api.md): tokens for your scripts and [every open route](docs/api-reference.md)
+- [AI assistants](docs/mcp.md): ask your hub from Claude Code, Codex and others over MCP
 - [Alerting](docs/alerting.md): channels, incidents, rules, muting
 - [Sites](docs/sites.md): uptime and certificate checks
 - [Heartbeats](docs/heartbeats.md): cron jobs, queues and backup scripts that ping on every run

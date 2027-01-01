@@ -112,7 +112,7 @@ func TestS26_ACC_1_S26_ACC_2_S26_ACC_3_S26_ACC_6_ClosedRoutes(t *testing.T) {
 	s := h.Seed()
 	token := apiToken(t, h, s.W.ID, "full", workspaces.TokenPermissions, true)
 	for _, route := range probes.router.Routes() {
-		if route.Doc != nil || route.Policy == "Public" || strings.HasPrefix(route.Policy, "Machine(") {
+		if route.Doc != nil || route.TokenOnly || route.Policy == "Public" || strings.HasPrefix(route.Policy, "Machine(") {
 			continue
 		}
 		method, path, _ := strings.Cut(route.Pattern, " ")

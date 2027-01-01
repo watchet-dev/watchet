@@ -119,6 +119,7 @@ export default {
 	'account.tokens.created_title': 'Токен создан',
 	'account.tokens.once': 'Скопируйте токен сейчас: больше он показан не будет.',
 	'account.tokens.try': 'Попробуйте: эта команда выводит список сайтов пространства.',
+	'account.tokens.connect': 'Или подключите ИИ-ассистента. Для Claude Code:',
 	'account.error.token_limit':
 		'У вас уже 5 токенов в этом пространстве. Отзовите ненужный и попробуйте снова.',
 	'account.field.not_allowed':

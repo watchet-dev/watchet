@@ -135,6 +135,8 @@ var matrix = []matrixRow{
 	{"DELETE /api/watchet/account/tokens/{id}", [6]int{401, 404, 404, 404, 404, 401}, ""},
 	{"GET /api/watchet/w/{ws}/tokens", [6]int{401, 404, 403, 403, 403, 401}, ""},
 	{"DELETE /api/watchet/w/{ws}/tokens/{id}", [6]int{401, 404, 403, 403, 403, 401}, ""},
+	// Stage 27: only an API token enters, no session.
+	{"POST /api/watchet/mcp", sentryRow, ""},
 	{"PATCH /api/watchet/w/{ws}/settings", [6]int{401, 404, 403, 403, 403, 401}, ""},
 	{"GET /api/watchet/settings", adminRow, ""},
 	{"PATCH /api/watchet/settings", adminRow, "settings.urls"},

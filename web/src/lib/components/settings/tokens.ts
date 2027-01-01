@@ -31,3 +31,11 @@ export const tryCommand = (origin: string, slug: string, secret: string): string
 		'curl -H "Authorization: Bearer $TOKEN" \\',
 		`  ${origin}/api/watchet/w/${slug}/sites`
 	].join('\n');
+
+/** A command that connects Claude Code to the hub with the token (S27-UI-1). */
+export const connectCommand = (origin: string, secret: string): string =>
+	[
+		`TOKEN=${secret}`,
+		`claude mcp add --transport http watchet ${origin}/api/watchet/mcp \\`,
+		'  --header "Authorization: Bearer $TOKEN"'
+	].join('\n');
