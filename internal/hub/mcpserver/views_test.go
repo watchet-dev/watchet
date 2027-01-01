@@ -43,9 +43,7 @@ func TestS27_SEC_2_ViewsNameFieldsOfTheAPI(t *testing.T) {
 
 func TestS27_SRV_5_APanicOfAToolStaysInIt(t *testing.T) {
 	out, err := safely("broken", func(noInput) (any, error) {
-		var missing map[string]int
-		missing["x"]++
-		return "never", nil
+		panic("a broken tool")
 	}, noInput{})
 	if out != nil || err == nil || !strings.Contains(err.Error(), "internal error") {
 		t.Errorf("out %v, error %v", out, err)
