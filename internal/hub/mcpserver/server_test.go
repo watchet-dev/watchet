@@ -193,6 +193,9 @@ func TestS27_TLS_1_S27_SEC_1_Reading(t *testing.T) {
 	f.h.Exec(t, `INSERT INTO incidents (id, workspace_id, source_type, source_id, source_name, kind, severity, state, dedupe_key, url, last_reason, started_ms, last_seen_ms, created, updated)
 		VALUES ('i-1', ?, 'site', ?, 'Shop', 'site_down', 'critical', 'open', 'k', '/', 'timeout', 1767225600000, 1767225600000, 0, 0)`, f.s.W.ID, site)
 
+	if latest, _ := f.ok(token, "get_server", map[string]any{"id": server})["status"].(string); latest == "" {
+		t.Error("get_server has no status")
+	}
 	overview := f.ok(token, "get_overview", nil, `"site_down"`, `"started":"2026-01-01T00:00:00Z"`)
 	if sites := overview["counts"].(map[string]any)["sites"].(map[string]any); sites["total"] != 1.0 {
 		t.Errorf("counts of sites: %v", sites)
@@ -290,11 +293,16 @@ func TestS27_TLS_3_S27_TLS_4_Changing(t *testing.T) {
 
 	f.ok(token, "acknowledge_incident", map[string]any{"id": "i-1"}, `"acked":true`)
 	f.refused(token, "check_site", map[string]any{"id": "nope"}, "not_found")
-	for _, row := range f.h.Read(t, "SELECT DISTINCT token_name FROM audit_log WHERE action IN ('site.update', 'server.update', 'incident.ack') AND token_name <> ''") {
-		if row["token_name"] != "assistant" {
-			t.Errorf("the audit names %v", row["token_name"])
-		}
+	named := f.h.Read(t, "SELECT DISTINCT action FROM audit_log WHERE action IN ('site.update', 'server.update', 'incident.ack') AND token_name = 'assistant'")
+	if len(named) != 3 {
+		t.Errorf("the audit names the token only for %v", named)
 	}
+
+	over := map[string]any{"action": "start", "name": "Deploy", "minutes": 10, "all": true, "request_id": "deploy"}
+	f.ok(token, "maintenance", over)
+	f.ok(token, "maintenance", map[string]any{"action": "end"})
+	f.refused(token, "maintenance", over, "request_id:")
+	f.ok(token, "maintenance", with(over, args{"request_id": "deploy-2"}))
 }
 
 func TestS27_SRV_3_S27_SRV_4_LimitsAndRefusals(t *testing.T) {

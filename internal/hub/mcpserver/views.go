@@ -10,7 +10,8 @@ import (
 type object map[string]any
 
 // views name the fields of the API's types that tools pass on (S27-SEC-1); every other field stays in the hub. The keys
-// are the headings of docs/api-reference.md, where a test looks the fields up.
+// are the headings of docs/api-reference.md, where a test looks the fields up; a second word names a field of the type that is
+// an object or a list of them.
 var views = map[string][]string{
 	"sites.SiteItem": {
 		"id", "name", "type", "url", "host", "port", "tags", "status", "status_since_ms", "paused", "muted_until_ms", "last_check_ms",
@@ -30,6 +31,14 @@ var views = map[string][]string{
 	"servers.Server": {
 		"id", "name", "tags", "connected", "last_seen_ms", "muted_until_ms", "agent_version", "update_available",
 	},
+	"hostmetrics.LiveResult servers":      {"status", "cpu", "mem_pct", "disk_max_pct", "load1", "cores", "containers"},
+	"hostmetrics.LatestResult":            {"status", "disks_partial"},
+	"hostmetrics.LatestResult sample":     {"ts_ms", "cpu", "load", "mem", "swap", "net", "diskio", "uptime_s"},
+	"hostmetrics.LatestResult disks":      {"mount", "used", "total", "avail", "pct", "inodes_pct"},
+	"hostmetrics.LatestResult temps":      {"name", "kind", "c"},
+	"hostmetrics.LatestResult fans":       {"name", "rpm"},
+	"hostmetrics.LatestResult docker":     {"state", "error", "truncated"},
+	"hostmetrics.LatestResult containers": {"name", "image", "state", "down_since_ms", "cpu", "mem_used", "mem_limit"},
 	"Incident": {
 		"id", "source_type", "source_id", "source_name", "kind", "severity", "state", "cause", "last_reason", "value", "started_ms",
 		"resolved_ms", "last_seen_ms", "event_count", "acked", "acked_by",

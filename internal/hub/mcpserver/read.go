@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"math"
 	"net/url"
 	"slices"
@@ -155,16 +156,24 @@ func (c *caller) overview(noInput) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	counts := object{}
+	counts, unread := object{}, []string{}
 	for area, tile := range summary {
+		if tile == nil {
+			unread = append(unread, area)
+		}
 		if numbers := numbersOf(tile); len(numbers) > 0 {
 			counts[area] = numbers
 		}
 	}
-	return object{
+	slices.Sort(unread)
+	out := object{
 		"now": c.clock.Now().UTC().Format(time.RFC3339), "counts": counts, "open_incidents": page("Incident", incidents),
 		"maintenance_running": list("windows.Run", maintenance["running"]), "maintenance_planned": list("windows.Window", maintenance["items"]),
-	}, nil
+	}
+	if len(unread) > 0 {
+		out["could_not_be_read"] = unread
+	}
+	return out, nil
 }
 
 // numbersOf keeps the counts of a tile of the overview page and leaves out its rows, which other tools list.
@@ -216,12 +225,7 @@ func (c *caller) servers(in serversInput) (any, error) {
 	loads, _ := live["servers"].(map[string]any)
 	out := page("servers.Server", servers)
 	for _, server := range out["items"].([]object) {
-		load, _ := loads[server.text("id")].(map[string]any)
-		for _, name := range []string{"status", "cpu", "mem_pct", "disk_max_pct", "load1", "cores", "containers"} {
-			if load[name] != nil {
-				server[name] = load[name]
-			}
-		}
+		maps.Copy(server, view("hostmetrics.LiveResult servers", loads[server.text("id")]))
 	}
 	return out, nil
 }
@@ -251,9 +255,15 @@ func (c *caller) server(in serverInput) (any, error) {
 		return nil, err
 	}
 	out := view("servers.Server", server)
-	for _, name := range []string{"status", "sample", "disks", "temps", "fans", "docker", "containers"} {
+	maps.Copy(out, view("hostmetrics.LatestResult", latest))
+	for _, name := range []string{"sample", "docker"} {
 		if latest[name] != nil {
-			out[name] = latest[name]
+			out[name] = view("hostmetrics.LatestResult "+name, latest[name])
+		}
+	}
+	for _, name := range []string{"disks", "temps", "fans", "containers"} {
+		if latest[name] != nil {
+			out[name] = list("hostmetrics.LatestResult "+name, latest[name])
 		}
 	}
 	out["history"] = history(series)

@@ -31,12 +31,12 @@ type maintenanceInput struct {
 	Minutes int      `json:"minutes,omitempty" jsonschema:"start: how long it lasts"`
 	All     bool     `json:"all,omitempty" jsonschema:"start: true for the whole workspace, otherwise name the objects"`
 	Objects []target `json:"objects,omitempty" jsonschema:"start: the objects under maintenance"`
-	Repeat  string   `json:"request_id,omitempty" jsonschema:"start: an ID of your choice; a repeated call with it starts no second maintenance"`
+	Repeat  string   `json:"request_id,omitempty" jsonschema:"start: an ID of your choice; the same call repeated with it starts no second maintenance"`
 	Run     string   `json:"run_id,omitempty" jsonschema:"end: the ID from maintenance_running of get_overview; may be left out when only one is running"`
 }
 
 type target struct {
-	Type string `json:"type" jsonschema:"site, ssl, server, heartbeat or group"`
+	Type string `json:"type" jsonschema:"site, server, heartbeat or group"`
 	ID   string `json:"id"`
 }
 
@@ -90,11 +90,16 @@ func (c *caller) maintenance(in maintenanceInput) (any, error) {
 	case "start":
 		body := object{"name": in.Name, "duration_min": in.Minutes, "all": in.All, "items": append([]target{}, in.Objects...)}
 		if in.Repeat != "" {
-			body["rid"] = in.Repeat
+			body["rid"] = requestID("/maintenance/start", in.Repeat, body)
 		}
 		window, err := c.send(http.MethodPost, "/maintenance/start", body)
 		if err != nil {
 			return nil, err
+		}
+		if in.Repeat != "" {
+			if err := c.stillRuns(window.text("id")); err != nil {
+				return nil, err
+			}
 		}
 		return view("windows.Window", window), nil
 	case "end":
@@ -110,6 +115,19 @@ func (c *caller) maintenance(in maintenanceInput) (any, error) {
 	default:
 		return nil, errors.New("action: expected start or end")
 	}
+}
+
+// stillRuns refuses to report a maintenance as started when the repeated call found one that is over (S27-TLS-3).
+func (c *caller) stillRuns(window string) error {
+	overview, err := c.get("/maintenance", nil)
+	if err != nil {
+		return err
+	}
+	running, _ := overview["running"].([]any)
+	if slices.ContainsFunc(running, func(item any) bool { run, _ := item.(map[string]any); return run["window_id"] == window }) {
+		return nil
+	}
+	return errors.New("request_id: the maintenance this call started is over, and no new one was started; choose another request_id")
 }
 
 // runToEnd returns the named run, or the only one that is running.

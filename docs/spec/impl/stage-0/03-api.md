@@ -102,7 +102,8 @@ func WorkspaceFrom(ctx context.Context) (Workspace, Role, bool) // Role = RoleNo
   `{"items":[…],"next_cursor":"…"|null}`; bad `limit` or `cursor` → 400 `bad_request`.
 - **S0-HTTP-17** Every response has `X-Request-Id` (a new ULID per request); an incoming `X-Request-Id` is ignored.
 - **S0-HTTP-18** Routes with a `Machine` policy never read the session cookie, and routes with other policies never
-  accept an `Authorization` header as credentials (a valid metrics token on `/api/watchet/me` → 401).
+  accept an `Authorization` header as credentials (a valid metrics token on `/api/watchet/me` → 401), except an API token
+  on the routes open to it (S26-ACC-1, S26-ACC-2).
 - **S0-HTTP-19** A write handler runs one `db.Write`: `access.Require` (and `RequireConfirm` when the action needs
   it) inside the transaction, the change, then `access.Audit` — all or nothing. Test: a test-only route whose
   function fails after the audit insert leaves neither the change nor the audit row.

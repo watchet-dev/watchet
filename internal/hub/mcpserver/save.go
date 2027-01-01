@@ -17,7 +17,7 @@ import (
 // saved names the object a call changes, or the call that creates one.
 type saved struct {
 	ID     string `json:"id,omitempty" jsonschema:"change this object and only the settings given here; a new one is created without it"`
-	Repeat string `json:"request_id,omitempty" jsonschema:"create: an ID of your choice; a repeated call with it creates no second object"`
+	Repeat string `json:"request_id,omitempty" jsonschema:"create: an ID of your choice; the same call repeated with it creates no second object"`
 }
 
 // siteInput leaves out the headers, the body and tls_skip_verify (S27-SEC-4).
@@ -142,7 +142,7 @@ func (c *caller) save(kind, route string, in saved, body object) (object, error)
 	if in.ID != "" {
 		method, route = http.MethodPatch, route+"/"+segment(in.ID)
 	} else if in.Repeat != "" {
-		body["rid"] = in.Repeat
+		body["rid"] = requestID(route, in.Repeat, body)
 	}
 	answer, err := c.send(method, route, body)
 	if err != nil {

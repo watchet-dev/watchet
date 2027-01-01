@@ -83,13 +83,21 @@ func TestS27_TLS_5_CreatesOnceAndChangesOnlyWhatIsGiven(t *testing.T) {
 		if first["id"] == nil || first["id"] != again["id"] || len(items) != 1 {
 			t.Errorf("%s: repeated as %v and %v, %d stored", tool, first["id"], again["id"], len(items))
 		}
+		if tool != "save_status_page" { // a workspace has one page by default
+			other := f.ok(token, tool, with(create, args{"name": "Another"}))
+			if other["id"] == first["id"] {
+				t.Errorf("%s: another object with the same request_id answers with the first one", tool)
+			}
+		}
 		change := with(tc.change, args{"id": first["id"], "request_id": "ask-2"})
 		f.ok(token, tool, change, tc.kept, tc.rewrittens)
 		f.ok(token, tool, change, tc.kept, tc.rewrittens)
 		f.refused(token, tool, with(tc.change, args{"id": "nope"}), "not_found")
 	}
-	if tags := f.stored("/sites")["items"].([]any)[0].(map[string]any)["tags"].([]any); len(tags) != 0 {
-		t.Errorf("an empty list left the tags %v", tags)
+	for _, item := range f.stored("/sites")["items"].([]any) {
+		if site := item.(map[string]any); site["name"] == "Shop" && len(site["tags"].([]any)) != 0 {
+			t.Errorf("an empty list left the tags %v", site["tags"])
+		}
 	}
 	for _, row := range f.h.Read(t, "SELECT DISTINCT token_name FROM audit_log WHERE action LIKE 'site.%' OR action LIKE 'heartbeat.%'") {
 		if row["token_name"] != "assistant" {

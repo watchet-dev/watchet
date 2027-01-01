@@ -4,13 +4,16 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"maps"
 	"net/http"
 	"net/url"
+	"runtime/debug"
 	"slices"
 	"strings"
 
@@ -108,10 +111,29 @@ func refusal(w *answer) error {
 // segment escapes an ID that goes into the path of a route.
 func segment(id string) string { return url.PathEscape(id) }
 
+// requestID is the hub's request ID of a create. An assistant picks short IDs and picks them again, so the ID stands for
+// the whole call: the hub answers with the first object only when the same call comes again (S27-TLS-5).
+func requestID(route, chosen string, body object) string {
+	call, _ := json.Marshal([]any{route, chosen, body})
+	return fmt.Sprintf("%x", sha256.Sum256(call))
+}
+
+// safely runs a tool. The protocol's library runs it in a goroutine of its own, where a panic would end the hub
+// (S27-SRV-5).
+func safely[In any](name string, run func(In) (any, error), in In) (out any, err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			slog.Error("panic in an MCP tool", "tool", name, "panic", p, "stack", string(debug.Stack()))
+			out, err = nil, errors.New("internal error of the hub; its log has the details")
+		}
+	}()
+	return run(in)
+}
+
 // add registers a tool whose answer is JSON in a text, without an output schema: the assistant reads it either way.
 func add[In any](server *mcp.Server, tool mcp.Tool, run func(In) (any, error)) {
 	mcp.AddTool(server, &tool, func(_ context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
-		out, err := run(in)
+		out, err := safely(tool.Name, run, in)
 		if err != nil {
 			return nil, nil, err
 		}
