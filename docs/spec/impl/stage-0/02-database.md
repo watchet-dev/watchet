@@ -147,9 +147,9 @@ rollback = restore the pre-migration snapshot. Go migrations only when data must
   with `VACUUM INTO` before applying them. The image is written to `.<name>.tmp` in the same directory, synced
   and renamed into place, so the final name never holds a partial copy; a temporary file left by a crash is
   removed and the snapshot retaken. An existing file of the final name is kept, not overwritten (a retried
-  upgrade must not replace the original snapshot). Once the schema is current, the snapshots of this version get the
-  time they were taken into their names (`pre-<binVersion>-from-v<dbVersion>-<UTC>.db`), so a second upgrade to the
-  same version after a rollback takes a snapshot of its own. Then only the 3 newest `pre-*.db`
+  upgrade must not replace the original snapshot). Once the schema is current, the snapshots of every version get
+  the time they were taken into their names (`pre-<binVersion>-from-v<dbVersion>-<UTC>.db`), so a second upgrade to the
+  same version after a rollback takes a snapshot of its own, also when the first one failed. Then only the 3 newest `pre-*.db`
   files are kept; a failure of either is logged at warn and retried on the next start, never a start
   failure (`pre-restore-*.db` files are never removed by it).
 - **S0-MIG-3** A failing migration exits 1; the log names the failed file and the snapshot path; the DB stays at

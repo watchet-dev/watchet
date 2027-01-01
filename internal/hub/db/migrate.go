@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/pressly/goose/v3"
@@ -122,7 +121,7 @@ func (d *DB) migrate(ctx context.Context, snapshotDir, binVersion string, source
 		if err := checkForeignKeys(ctx, d.reader); err != nil {
 			return result, err
 		}
-		d.settleMigrationSnapshots(ctx, snapshotDir, binVersion, &result)
+		d.settleMigrationSnapshots(ctx, snapshotDir, &result)
 		return result, nil
 	}
 	var size int64
@@ -155,14 +154,14 @@ func (d *DB) migrate(ctx context.Context, snapshotDir, binVersion string, source
 	if err := checkForeignKeys(ctx, d.reader); err != nil {
 		return result, err
 	}
-	d.settleMigrationSnapshots(ctx, snapshotDir, binVersion, &result)
+	d.settleMigrationSnapshots(ctx, snapshotDir, &result)
 	return result, nil
 }
 
-// settleMigrationSnapshots runs once the schema is current: it dates the snapshots of this version's upgrade and drops
-// the old ones.
-func (d *DB) settleMigrationSnapshots(ctx context.Context, dir, binVersion string, result *MigrateResult) {
-	if err := errors.Join(dateMigrationSnapshots(dir, binVersion, result), retainMigrationSnapshots(dir)); err != nil {
+// settleMigrationSnapshots runs once the schema is current: it dates the snapshots of the upgrades that are over and
+// drops the old ones.
+func (d *DB) settleMigrationSnapshots(ctx context.Context, dir string, result *MigrateResult) {
+	if err := errors.Join(dateMigrationSnapshots(dir, result), retainMigrationSnapshots(dir)); err != nil {
 		d.log.WarnContext(ctx, "migration snapshot cleanup failed; will retry on next start", "error", err)
 	}
 }
@@ -188,18 +187,16 @@ func checkForeignKeys(ctx context.Context, q Querier) (err error) {
 
 var migrationSnapshotName = regexp.MustCompile(`^pre-.+-from-v[0-9]+(-[0-9]{8}T[0-9]{6}Z)?\.db$`)
 
-// dateMigrationSnapshots adds the time to the names of the snapshots a finished upgrade to binVersion took. A retried
-// upgrade finds its first snapshot under the plain name, while a second upgrade to the same version, after a rollback,
-// must take one of its own (S0-MIG-2).
-func dateMigrationSnapshots(dir, binVersion string, result *MigrateResult) error {
+// dateMigrationSnapshots adds the time to the names of the snapshots that upgrades took. A retried upgrade finds its first
+// snapshot under the plain name. A version that runs ends every upgrade before it, its own and one to another version that
+// failed: the next try, after a rollback, must take a snapshot of its own (S0-MIG-2).
+func dateMigrationSnapshots(dir string, result *MigrateResult) error {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return err
 	}
 	for _, entry := range entries {
-		from, ours := strings.CutPrefix(entry.Name(), "pre-"+binVersion+"-from-v")
-		number, plain := strings.CutSuffix(from, ".db")
-		if _, err := strconv.ParseUint(number, 10, 64); !ours || !plain || err != nil || !entry.Type().IsRegular() {
+		if name := migrationSnapshotName.FindStringSubmatch(entry.Name()); name == nil || name[1] != "" || !entry.Type().IsRegular() {
 			continue
 		}
 		info, err := entry.Info()
